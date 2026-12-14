@@ -319,10 +319,15 @@ Map<String, List<SingleActivator>> fileKeysOf(Iterable<ProgramKeymap> files) {
 /// · `Ctrl+T` — the program's command is Scale/Rotate, which is the normal
 ///   transform; the transform tool's own row keeps no key, as in the
 ///   registry.
-/// · `Delete` — the program's 「Erase」 is 픽셀 비우기 outright (the same
-///   command) and only resembles the pill's 삭제, so the first has it and the
-///   second is left without a key (⚠️my reading of 「그 프로그램의 뜻을
-///   따른다」: the same command before a similar one).
+/// · `Delete` — the pill's 삭제, as under anicel's. 🗣️the-clip-studio-keys-
+///   move-layers-on-the-arrows (유저 2026-12-14): 「전 단축키 프리셋에서
+///   del을 애니셀 프리셋처럼 삭제버튼으로」 — the program's 「Erase」 keeps
+///   its other three, and the 삭제 the program does not name takes `Del`
+///   with TVPaint's row (F-417). ↩️Erase (픽셀 비우기, the same command) had
+///   it, and the pill's 삭제, which only resembles it, none of its own.
+/// · `Ctrl+B` — the pill's 링크 붙여넣기, as under anicel's (same day: 「컨트롤b
+///   도 다 링크붙여넣기로」). The program's own has no linked paste, and no
+///   row here held the key.
 ///
 /// ➕Read against the same pages again on 2026-10-10 (유저 10-09: 「클튜
 /// 단축키 제대로 한거 맞는지? … 다시한번 확인하고싶음」): every row below
@@ -352,14 +357,26 @@ final Map<String, ProgramRow> _clipStudioRows = {
     ['toolsizeprevious', 'toolsizeminus'],
     [SingleActivator(LogicalKeyboardKey.bracketLeft)],
   ),
-  // Change Selected Layer > Layer Above / Layer Below.
+  // Change Selected Layer > Layer Above / Layer Below — and ↑ · ↓, which
+  // are not the program's.
+  // 🗣️the-clip-studio-keys-move-layers-on-the-arrows (유저 2026-12-14):
+  // 「클튜기반 단축키, 화살표 위아래가 레이어 위아래가 아닌거 이거
+  // 지금깨달았는데 좀 중요한거같은데」 — the arrows step the rows here as
+  // under every preset; W · S stay off (관제: the user named the arrows
+  // alone). ↩️The program's Alt keys were the rows' only ones.
   EditorActionIds.layerUp: const ProgramRow(
     ['layerselectupperlayer'],
-    [SingleActivator(LogicalKeyboardKey.bracketRight, alt: true)],
+    [
+      SingleActivator(LogicalKeyboardKey.bracketRight, alt: true),
+      SingleActivator(LogicalKeyboardKey.arrowUp),
+    ],
   ),
   EditorActionIds.layerDown: const ProgramRow(
     ['layerselectlowerlayer'],
-    [SingleActivator(LogicalKeyboardKey.bracketLeft, alt: true)],
+    [
+      SingleActivator(LogicalKeyboardKey.bracketLeft, alt: true),
+      SingleActivator(LogicalKeyboardKey.arrowDown),
+    ],
   ),
   // The hand, held on Space — and the view's turn on Shift+Space (I-88:
   // 「Shortcuts usable during operation」, Rotate = Shift + Space + drag).
@@ -437,11 +454,16 @@ final Map<String, ProgramRow> _clipStudioRows = {
       SingleActivator(LogicalKeyboardKey.f4),
     ],
   ),
-  // Erase.
+  // The pill's linked paste on anicel's key — no command of the program's.
+  EditorActionIds.editPasteLinked: const ProgramRow(
+    [],
+    [SingleActivator(LogicalKeyboardKey.keyB, control: true)],
+  ),
+  // Erase. `Del` it gave up (the 🚨 list above): the pill's 삭제, which the
+  // program does not name, takes it from TVPaint's row (F-417).
   EditorActionIds.editClearPixels: const ProgramRow(
     ['clear'],
     [
-      SingleActivator(LogicalKeyboardKey.delete),
       SingleActivator(LogicalKeyboardKey.backspace),
       SingleActivator(LogicalKeyboardKey.delete, control: true),
       SingleActivator(LogicalKeyboardKey.backspace, control: true),
@@ -707,9 +729,13 @@ final Map<String, ProgramRow> _clipStudioRows = {
 /// could be modifiers alone, and the turn kept CLIP STUDIO PAINT's
 /// Shift+Space (F-417). Alt held is Clip Studio's eyedropper too, which the
 /// program's pan leaves with no key here (F-417-Q2).
-/// ⚠️MY READINGS, each the nearest command, not one the user named: `Del`
-/// is the program's second Cut (「選択範囲をカット (設定で定義した)」, the
-/// timeline's, as Ctrl+X is), so it cuts here rather than clearing pixels;
+/// 🗣️the-clip-studio-keys-move-layers-on-the-arrows (유저 2026-12-14):
+/// 「전 단축키 프리셋에서 del을 애니셀 프리셋처럼 삭제버튼으로. 컨트롤b도 다
+/// 링크붙여넣기로」 — `Del` is the pill's 삭제 here, beside the program's
+/// 画像を削除 key, and `Ctrl+B` its linked paste. ↩️`Del` was the
+/// program's second Cut (「選択範囲をカット (設定で定義した)」, the
+/// timeline's, as Ctrl+X is), my reading, and cut here.
+/// ⚠️MY READINGS, each the nearest command, not one the user named:
 /// `F` is the bucket itself, so the bucket's tile takes it and the fill
 /// button keeps no key; `B` (the CutBrush) is the cut tool AND its stamp
 /// here, and the rail tool takes it (the rule `M` · `U` · `G` follow in the
@@ -863,13 +889,11 @@ final Map<String, ProgramRow> _tvpaintRows = {
   // 選択範囲をカット (アダプティブ) and (設定で定義した); 選択範囲をコピー;
   // ペースト — the ordinary paste, the independent one here (F-156).
   // 選択範囲をカット · を削除 (姿勢を崩さない) — similar commands, the same
-  // family's (brushes-for-release-Q1); ⚠️MY READING, as `Del`'s above.
+  // family's (brushes-for-release-Q1); ⚠️MY READING. `Del` went to the
+  // pill's 삭제 (above).
   EditorActionIds.editCut: const ProgramRow(
     ['Cut', 'SelectDel', 'CutStayPut', 'SelectDelStayPut'],
-    [
-      SingleActivator(LogicalKeyboardKey.keyX, control: true),
-      SingleActivator(LogicalKeyboardKey.delete),
-    ],
+    [SingleActivator(LogicalKeyboardKey.keyX, control: true)],
   ),
   EditorActionIds.editCopy: const ProgramRow(
     ['Copy'],
@@ -879,10 +903,19 @@ final Map<String, ProgramRow> _tvpaintRows = {
     ['Paste'],
     [SingleActivator(LogicalKeyboardKey.keyV, control: true)],
   ),
-  // プロジェクト: クリップ: 画像を削除 — a similar command.
+  // プロジェクト: クリップ: 画像を削除 — a similar command — and `Del`, the
+  // pill's 삭제 key under every preset (above).
   EditorActionIds.editDelete: const ProgramRow(
     ['DeleteImageProject'],
-    [SingleActivator(LogicalKeyboardKey.f5, shift: true)],
+    [
+      SingleActivator(LogicalKeyboardKey.delete),
+      SingleActivator(LogicalKeyboardKey.f5, shift: true),
+    ],
+  ),
+  // The pill's linked paste on anicel's key — no command of the program's.
+  EditorActionIds.editPasteLinked: const ProgramRow(
+    [],
+    [SingleActivator(LogicalKeyboardKey.keyB, control: true)],
   ),
   // レイヤー: レイヤーの複製 — a similar command: the shared pill's 복제
   // (brushes-for-release-Q1).
