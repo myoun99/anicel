@@ -98,10 +98,13 @@ void main() {
       expect(keysOf(clipStudio, EditorActionIds.toolSelect), ['M']);
       expect(keysOf(clipStudio, EditorActionIds.toolText), ['T']);
       expect(keysOf(clipStudio, EditorActionIds.toolBrush), ['B', 'P']);
-      // The arrows and W · S leave the rows with them: the program's key
-      // for 「위 레이어」 is the row's only one.
-      expect(keysOf(clipStudio, EditorActionIds.layerUp), ['Alt+]']);
-      expect(keysOf(clipStudio, EditorActionIds.layerDown), ['Alt+[']);
+      // 🗣️the-clip-studio-keys-move-layers-on-the-arrows (유저 12-14): the
+      // program's key for 「위 레이어」 and the arrows — W · S stay off.
+      expect(keysOf(clipStudio, EditorActionIds.layerUp), ['Alt+]', '↑']);
+      expect(keysOf(clipStudio, EditorActionIds.layerDown), ['Alt+[', '↓']);
+      // ← · → are TVPaint's, which the program does not name (F-417).
+      expect(keysOf(clipStudio, EditorActionIds.framePrevious), ['←']);
+      expect(keysOf(clipStudio, EditorActionIds.frameNext), ['→']);
       expect(keysOf(clipStudio, EditorActionIds.redo), [
         'Ctrl+Y',
         'Ctrl+Shift+Z',
@@ -244,20 +247,21 @@ void main() {
         'one: the same command before a similar one, the rail tool before '
         'its tiles', () {
       const clipStudio = ShortcutPreset.clipStudio;
-      // Delete — the program's Erase is 픽셀 비우기; the pill's 삭제 only
-      // resembles it.
+      // Delete — the pill's 삭제, as under anicel's (🗣️the-clip-studio-
+      // keys-move-layers-on-the-arrows, 유저 12-14); the program's Erase
+      // (픽셀 비우기) keeps its other three.
       expect(keysOf(clipStudio, EditorActionIds.editClearPixels), [
-        'Delete',
         'Backspace',
         'Ctrl+Delete',
         'Ctrl+Backspace',
       ]);
       expect(
         keysOf(clipStudio, EditorActionIds.editDelete),
-        ['Shift+F5'],
-        reason: 'no Delete — TVPaint\'s key for it, as Clip Studio names none '
-            '(F-417)',
+        ['Delete', 'Shift+F5'],
+        reason: 'TVPaint\'s row, as Clip Studio names none (F-417)',
       );
+      // Ctrl+B — the pill's linked paste, as under anicel's (same day).
+      expect(keysOf(clipStudio, EditorActionIds.editPasteLinked), ['Ctrl+B']);
       // Ctrl+T — Scale/Rotate is the normal transform.
       expect(keysOf(clipStudio, EditorActionIds.toolTransformNormal), [
         'Ctrl+T',
@@ -329,9 +333,15 @@ void main() {
     test('a TVPaint key goes to the nearest command the app has, and leaves '
         'the row that held it', () {
       const tvpaint = ShortcutPreset.tvpaint;
-      // Del is the program's second Cut — the timeline's, as Ctrl+X is.
-      expect(keysOf(tvpaint, EditorActionIds.editCut), ['Ctrl+X', 'Delete']);
-      expect(keysOf(tvpaint, EditorActionIds.editDelete), ['Shift+F5']);
+      // Del is the pill's 삭제, as under anicel's (🗣️the-clip-studio-keys-
+      // move-layers-on-the-arrows, 유저 12-14) — ↩️it was the program's
+      // second Cut — and Ctrl+B its linked paste.
+      expect(keysOf(tvpaint, EditorActionIds.editCut), ['Ctrl+X']);
+      expect(keysOf(tvpaint, EditorActionIds.editDelete), [
+        'Delete',
+        'Shift+F5',
+      ]);
+      expect(keysOf(tvpaint, EditorActionIds.editPasteLinked), ['Ctrl+B']);
       expect(keysOf(tvpaint, EditorActionIds.editClearPixels), [
         'Backspace',
         'Shift+K',
