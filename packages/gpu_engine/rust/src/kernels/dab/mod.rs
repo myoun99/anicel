@@ -8,7 +8,8 @@
 //!
 //! It lays a square dab, a round tip — its profile along the radius, or a
 //! small circle's square tables, turned and squeezed where it is an
-//! ellipse — and a bitmap tip, turned and squeezed the same way; the edge,
+//! ellipse — and a bitmap tip, turned and squeezed the same way, read
+//! between its texels or averaged over its step's box; the edge,
 //! the ceiling, the paper, the share and the level a dab settles at, over
 //! and erase; and a second tip, whose dabs pile on a plane of their own,
 //! alpha alone, the stroke's bytes then the view of the two planes. The
@@ -52,15 +53,15 @@ use crate::kernels::blend::{BLEND_WGSL, mode};
 use crate::kernels::composite::TileAt;
 use mix::MixRun;
 use crate::kernels::shared::{
-    Encoded, ISQRT_WGSL, Own, Pages, TILE_WGSL, encode, passes_on_the_plan, pipeline, range, runs,
-    sixteen_bit, whole,
+    Encoded, ISQRT_WGSL, Own, Pages, TILE_WGSL, WIDE_WGSL, encode, passes_on_the_plan, pipeline, range,
+    runs, sixteen_bit, whole,
 };
 
 /// A tile's side in pixels (1a ①).
 const TILE: i32 = 128;
 const HEAD_WORDS: usize = 7;
 const TILE_WORDS: usize = 7;
-const DAB_WORDS: usize = 29;
+const DAB_WORDS: usize = 33;
 /// Where a record's colour is, its alpha the word after (dab.wgsl's
 /// DAB_COLOUR, DAB_NORM): what a mixing brush's run puts (`mix`).
 const COLOUR_AT: u32 = 7;
@@ -100,8 +101,9 @@ pub(crate) struct RoundProfile<'a> {
 }
 
 /// A bitmap the kernel reads — a tip's or the paper's: `side` texels a
-/// side, row after row, on the 16-bit scale. Made once; every pile that
-/// reads it after the first finds it on the GPU.
+/// side, row after row, on the 16-bit scale — or a tip's summed table
+/// ([`Texture::summed`]). Made once; every pile that reads it after the
+/// first finds it on the GPU.
 ///
 /// Its words are shared, so a copy is a count: a pile handed over unwaited
 /// holds the textures it reads past the app's free of them, which lets
@@ -111,6 +113,8 @@ pub(crate) struct Texture {
     /// Which texture it is, for the plan to know it again.
     id: u64,
     side: u32,
+    /// Whether its words are a tip's summed table, not its texels.
+    summed: bool,
     words: Arc<[u32]>,
 }
 
@@ -124,12 +128,37 @@ impl Texture {
         if side == 0 || side > 16384 || texels.len() != side as usize * side as usize {
             return fail(format!("a texture of side {side} and {} texels", texels.len()));
         }
+        Some(Texture::made(side, false, texels.iter().map(|&texel| sixteen_bit(texel)).collect()))
+    }
+
+    /// A tip's alphas, row after row, as the table its step's box reads
+    /// (dab.wgsl `dab_tip_boxed`): (side + 1)² words, the one at (column,
+    /// row) the sum of the alphas above and left of it — a row and a column
+    /// of 0 before the first. A box's sum is four of its words, wrapped in
+    /// u32 as the kernel's are: a tip of 4096 texels a side holds less than
+    /// 2^32 (255 · 4096² < 2^32), so the wrapped difference is the sum. The
+    /// app's tips are 256 at most (`maxBrushTipMaskSide`).
+    pub(crate) fn summed(alphas: &[u8], side: u32) -> Option<Texture> {
+        let length = side as usize * side as usize;
+        if side == 0 || side > 4096 || alphas.len() != length {
+            return fail(format!("a summed tip of side {side} and {} alphas", alphas.len()));
+        }
+        let (side, width) = (side as usize, side as usize + 1);
+        let mut words = vec![0u32; width * width];
+        for row in 0..side {
+            let mut along = 0u32;
+            for column in 0..side {
+                along = along.wrapping_add(u32::from(alphas[row * side + column]));
+                let above = words[row * width + column + 1];
+                words[(row + 1) * width + column + 1] = above.wrapping_add(along);
+            }
+        }
+        Some(Texture::made(side as u32, true, words.into()))
+    }
+
+    fn made(side: u32, summed: bool, words: Arc<[u32]>) -> Texture {
         static MADE: AtomicU64 = AtomicU64::new(0);
-        Some(Texture {
-            id: MADE.fetch_add(1, Ordering::Relaxed),
-            side,
-            words: texels.iter().map(|&texel| sixteen_bit(texel)).collect(),
-        })
+        Texture { id: MADE.fetch_add(1, Ordering::Relaxed), side, summed, words }
     }
 }
 
@@ -139,8 +168,12 @@ pub(crate) enum Shape<'a> {
     /// All of its region.
     Square,
     Round(&'a RoundProfile<'a>),
-    /// A bitmap over [-radius, radius] each way of the tip's own frame.
-    Tip { texture: &'a Texture, radius: f64 },
+    /// A bitmap over [-radius, radius] each way of the tip's own frame:
+    /// read between its texels where `across` and `down` are 0, and else
+    /// averaged over a box that many texels wide along its rows and down its
+    /// columns about each pixel — its step's smoothing (H60, the app's
+    /// `brushTipGeometry`) —, the texture then a summed one.
+    Tip { texture: &'a Texture, radius: f64, across: f64, down: f64 },
 }
 
 /// The paper a stroke is drawn on (`BrushDab.texture*`): its texture,
@@ -272,7 +305,7 @@ impl Piles {
         let each = planes.per_pass();
         let (view, levels) = (paged(1, each, "view")?, paged(2, each, "levels")?);
         let paged = [planes.source(), view.source(), levels.source()];
-        let mut sources = vec![ISQRT_WGSL, BLEND_WGSL, TILE_WGSL, include_str!("dab.wgsl")];
+        let mut sources = vec![ISQRT_WGSL, WIDE_WGSL, BLEND_WGSL, TILE_WGSL, include_str!("dab.wgsl")];
         sources.extend(paged.iter().map(String::as_str));
         sources.push(include_str!("pile.wgsl"));
         Some(Self { pipeline: pipeline(engine, &sources, "walk"), planes, view, levels })
@@ -631,6 +664,7 @@ fn planned(
     }
     let paper = match paper {
         None => None,
+        Some(paper) if paper.texture.summed => return fail("a summed table as the paper"),
         Some(paper) => Some((paper, paper_step(paper)?)),
     };
     let mut head = [frame_at as u32, NO_TABLE, 0, 0, 0, NO_TABLE, 0];
@@ -714,6 +748,15 @@ impl Tables {
     }
 }
 
+/// Half a box `width` texels wide, in 2^-15 texel (dab.wgsl `dab_axis`):
+/// no less than 32 — a box of 2^-9 texel smooths nothing a pixel shows,
+/// and the kernel drops 32 bits of a narrower one's sum — and no more than
+/// 2^29, which keeps the box's ends in i32: a box 2^15 texels wide lays
+/// under 1/64 of a level from the app's tips, 256 texels a side at most.
+fn box_half(width: f64) -> u32 {
+    (width * 16384.0).round().clamp(32.0, f64::from(1u32 << 29)) as u32
+}
+
 /// A scale as `per_unit` × 2^point in an integer under [`SCALE_BOUND`],
 /// the point as far as it goes.
 fn fixed(per_unit: f64) -> (u32, u32) {
@@ -791,12 +834,22 @@ fn record(
         major,
         minor,
     ]);
-    if let Shape::Tip { texture, radius } = dab.shape {
+    if let Shape::Tip { texture, radius, across, down } = dab.shape {
         if major == 0 {
             return fail(format!("a tip of radius {radius} reaches no unit"));
         }
+        let boxed = across > 0.0 || down > 0.0;
+        if !(across >= 0.0 && down >= 0.0) || boxed != texture.summed {
+            let kind = if texture.summed { "summed" } else { "plain" };
+            return fail(format!("a box of {across} × {down} texels over a {kind} tip"));
+        }
         words[26] = textures[&texture.id];
         words[27] = texture.side;
+        if boxed {
+            let [half_across, half_down] = [across, down].map(box_half);
+            let area = 4 * u64::from(half_across) * u64::from(half_down);
+            words[29..].copy_from_slice(&[half_across, half_down, area as u32, (area >> 32) as u32]);
+        }
     }
     if let Shape::Round(profile) = dab.shape {
         let (scale, point) = fixed(profile.scale / unit);

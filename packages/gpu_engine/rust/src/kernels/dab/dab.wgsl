@@ -17,14 +17,16 @@
 // reference's `StrokePixel` till 2026-11-14, which went with the commit
 // off the engine's grid.
 //
-// Integers only, every intermediate inside u32 or i32, as blend.wgsl. A dab
+// Integers only, every intermediate inside u32 or i32, as blend.wgsl — a
+// picture tip's box past them on wide.wgsl's words (`dab_tip_boxed`). A dab
 // comes as integers — mod.rs turns the app's numbers into them, the one
 // place a float becomes one —: its centre in 1/256 px, its tables on the
 // 16-bit scale. How a dab lays what it lays is the blend family's: over is
 // blend_composite's normal, the one over the engine has, and erase is
 // blend_erase.
 //
-// Needs shared/isqrt.wgsl, blend/blend.wgsl and shared/tile.wgsl before it.
+// Needs shared/isqrt.wgsl, shared/wide.wgsl, blend/blend.wgsl and
+// shared/tile.wgsl before it.
 
 // The plan: its head; the textures, kept from pile to pile; then the
 // pile's own — the stroke tiles, TILE_WORDS each; the lists of the dabs
@@ -97,12 +99,18 @@ const DAB_ROW: u32 = 23u;
 const DAB_COVERAGE: u32 = 24u;
 const DAB_PILE: u32 = 25u;
 // A bitmap tip's: its texels, a side's worth a row, NO_TABLE for any other
-// dab, and its side.
+// dab — or, where it has a box, its summed table —, and its side.
 const DAB_TIP: u32 = 26u;
 const DAB_SIDE: u32 = 27u;
 // How much of the paper it takes, on the 16-bit scale — NO_TABLE where it
 // takes none.
 const DAB_DENSITY: u32 = 28u;
+// A bitmap tip's box: half its width along the tip's rows and half down its
+// columns, in 2^-15 texel — 0 for none —, and its area, their product four
+// times over, low word then high.
+const DAB_HALF_ACROSS: u32 = 29u;
+const DAB_HALF_DOWN: u32 = 30u;
+const DAB_AREA: u32 = 31u;
 
 // A dab's flags, the ones this kernel reads (mod.rs's, beside `Dab`; the
 // numbers were the C dab kernel's QA_DAB_FLAG_* and outlived it).
@@ -199,8 +207,11 @@ fn dab_tip_texel(tip: u32, side: u32, column: u32, row: u32) -> u32 {
 }
 
 // What a bitmap tip lays at (u, v), between its four nearest texels: along
-// the row, then down (`sampleBrushTipMaskCoverage`).
+// the row, then down (`sampleBrushTipMaskCoverage`) — or over its box.
 fn dab_tip(at: u32, tip: u32, u: i32, v: i32) -> u32 {
+  if (plan[at + DAB_HALF_ACROSS] != 0u) {
+    return dab_tip_boxed(at, tip, u, v);
+  }
   let radius = plan[at + DAB_MAJOR];
   let side = plan[at + DAB_SIDE];
   let x = dab_texel(u, radius, side);
@@ -216,6 +227,203 @@ fn dab_tip(at: u32, tip: u32, u: i32, v: i32) -> u32 {
     x.y,
   );
   return dab_lerp(top, bottom, y.y);
+}
+
+// 🚨★★★A PICTURE TIP'S STEP SMOOTHS IT WHERE IT IS READ (H60, 유저 I-86
+// 2026-11-15 「팁이 소재면 aa off하면 소재 팁 그대로인거고 거기서 aa추가하면
+// 추가로 aa 적용되는거고」 · H60-Q2 (a) 「연산은 하나, 자리는 클튜대로」): what
+// it lays at (u, v) is the picture as dab_tip reads it — linear between
+// texels, nothing past its square — averaged over a box DAB_HALF_ACROSS each
+// way along its rows and DAB_HALF_DOWN down its columns about the pixel's
+// centre (the app's `brushTipBoxCoverage`). The tip comes as its summed
+// table (mod.rs `Texture::summed`), so any box is a few of its words, and
+// a dab of any size reads the one table.
+// ↩️Till 2026-12-14 the app smoothed the picture itself before it came
+// here, one bake on the CPU and one texture for each width a dab asked
+// (`brushTipMaskSmoothedCached`, 16 kept a tip): a pressure stroke of a
+// pencil met 80 widths and the iPad stalled half a second at its end on
+// the bakes (board a-stroke-end-stalls-half-a-second-on-ipad, 유저 「근본/
+// 구조적으로 해결. 급하게 땜빵하지않고」).
+//
+// The sum is exact — the takes 2^-31 a unit, their products on wide.wgsl's
+// words — and rounds once, as it is shared over the box's area.
+fn dab_tip_boxed(at: u32, table: u32, u: i32, v: i32) -> u32 {
+  let radius = plan[at + DAB_MAJOR];
+  let side = plan[at + DAB_SIDE];
+  let half_across = plan[at + DAB_HALF_ACROSS];
+  let half_down = plan[at + DAB_HALF_DOWN];
+  let across = dab_axis(dab_texel(u, radius, side), half_across, side);
+  let down = dab_axis(dab_texel(v, radius, side), half_down, side);
+  var sum: Wide128;
+  if (max(half_across, half_down) < 16384u) {
+    sum = dab_narrow_sum(table, side, across, down);
+  } else {
+    sum = dab_box_sum(table, side, across, down);
+  }
+  // The sum is 2^-62 alpha-texel² a unit, under 2^94, and the area 2^-30
+  // texel² a unit: a level's 257 of the sum over 2^32 of the area. The 32
+  // bits dropped move it under 257 / area of a unit, the area never under
+  // 64² (mod.rs `box_half`).
+  let area = Wide(plan[at + DAB_AREA], plan[at + DAB_AREA + 1u]);
+  return wide128_divr(wide_times_u32(sum.yz, 257u), area, 16u).x;
+}
+
+// What a box takes of the tip, 2^-62 a unit: each row part's take of what
+// the box's width takes of it (`dab_taken`).
+fn dab_box_sum(table: u32, side: u32, across: DabAxis, down: DabAxis) -> Wide128 {
+  let row0 = dab_parts(table, side, across, down.ends_low.x);
+  let row1 = dab_parts(table, side, across, down.ends_low.y);
+  let row2 = dab_parts(table, side, across, down.ends_low.z);
+  let row3 = dab_parts(table, side, across, down.ends_high.x);
+  let row4 = dab_parts(table, side, across, down.ends_high.y);
+  let row5 = dab_parts(table, side, across, down.ends_high.z);
+  // The whole rows take all of theirs, 2^31; each end row its share.
+  let whole = dab_taken(across.takes, dab_parts_between(row3, row2));
+  var sum = Wide128(whole.x << 31u, (whole.x >> 1u) | (whole.y << 31u), whole.y >> 1u, 0u);
+  let first = dab_taken(across.takes, dab_parts_between(row1, row0));
+  let second = dab_taken(across.takes, dab_parts_between(row2, row1));
+  let last_but_one = dab_taken(across.takes, dab_parts_between(row4, row3));
+  let last = dab_taken(across.takes, dab_parts_between(row5, row4));
+  sum = wide128_add(sum, wide_times_u32(first, down.takes.x));
+  sum = wide128_add(sum, wide_times_u32(second, down.takes.y));
+  sum = wide128_add(sum, wide_times_u32(last_but_one, down.takes.z));
+  return wide128_add(sum, wide_times_u32(last, down.takes.w));
+}
+
+// dab_box_sum of a box under a texel each way — a big dab's, a texel then
+// a pixel or more —, the same sum read cheaper: such a box ends in the
+// texel it starts in or the next, so it reaches three texels each way, no
+// whole one between, and each holds a byte. Its 16 words of the table and
+// its products of a take and a byte, each split at 2^16 to stay in u32,
+// are under half dab_box_sum's 36 and its products of two words.
+// 🔬The RTX 4080, 2000 dabs 400 px across over 16 tiles: the box read
+// whole every way cost the dab pass 1.7 times the read between texels.
+fn dab_narrow_sum(table: u32, side: u32, across: DabAxis, down: DabAxis) -> Wide128 {
+  let row0 = dab_narrow_texels(table, side, across, down.ends_low.x);
+  let row1 = dab_narrow_texels(table, side, across, down.ends_low.y);
+  let row2 = dab_narrow_texels(table, side, across, down.ends_low.z);
+  let row3 = dab_narrow_texels(table, side, across, down.ends_high.z);
+  let takes = across.takes.xyw;
+  let first = dab_narrow_taken(takes, row1 - row0);
+  let second = dab_narrow_taken(takes, row2 - row1);
+  let third = dab_narrow_taken(takes, row3 - row2);
+  var sum = wide_times_u32(first, down.takes.x);
+  sum = wide128_add(sum, wide_times_u32(second, down.takes.y));
+  return wide128_add(sum, wide_times_u32(third, down.takes.w));
+}
+
+// The three texels a narrow box reaches along its width, summed over the
+// table's rows before `row`: its first two parts and its last — the two
+// between empty.
+fn dab_narrow_texels(table: u32, side: u32, across: DabAxis, row: u32) -> vec3<u32> {
+  let at = table + row * (side + 1u);
+  let first = plan[at + across.ends_low.x];
+  let second = plan[at + across.ends_low.y];
+  let third = plan[at + across.ends_low.z];
+  let end = plan[at + across.ends_high.z];
+  return vec3<u32>(second - first, third - second, end - third);
+}
+
+// What a narrow box's width takes of a row's three texels, 2^-31 a unit:
+// dab_taken of those parts, each take split at 2^16 — its top under 2^15,
+// a byte by three of either under 2^26.
+fn dab_narrow_taken(takes: vec3<u32>, texels: vec3<u32>) -> Wide {
+  let high = dot(takes >> vec3<u32>(16u), texels);
+  let low = dot(takes & vec3<u32>(0xffffu), texels);
+  return wide_add(Wide(high << 16u, high >> 16u), Wide(low, 0u));
+}
+
+// One way of a tip's box: where its five parts end on the summed table — a
+// word k sums the texels before k, so an end is a texel on —: the texel the
+// box starts in, the one after it, the whole ones between, the texel it
+// ends in and the one after that; and what the box takes of each end
+// texel, 2^-31 a unit — the integral over the box of the tent that texel
+// is read by. A whole texel's tent lies in the box, all of it taken. Where
+// the box ends in the texel it starts in or the next, the parts past it
+// are empty and the texels it reaches take what both its ends give them.
+struct DabAxis {
+  ends_low: vec3<u32>,
+  ends_high: vec3<u32>,
+  takes: vec4<u32>,
+}
+
+// The box half `half` each way of `centre` — dab_texel's place, a texel on
+// and 15 bits of the way to the next — on a tip of `side`: its ends a
+// texel and a fraction f, each tent read to an end giving 1 - (1 - f)²/2
+// of its texel and the next tent f²/2.
+fn dab_axis(centre: vec2<u32>, half: u32, side: u32) -> DabAxis {
+  let at = i32((centre.x << 15u) | centre.y);
+  let low = at - i32(half);
+  let high = at + i32(half);
+  let first = low >> 15u;
+  let last = high >> 15u;
+  let f_low = u32(low & 0x7fff);
+  let f_high = u32(high & 0x7fff);
+  let g_low = 32768u - f_low;
+  let g_high = 32768u - f_high;
+  let whole = 0x80000000u;
+  var takes = vec4<u32>(
+    g_low * g_low,
+    whole - f_low * f_low,
+    whole - g_high * g_high,
+    f_high * f_high,
+  );
+  if (last - first == 1) {
+    takes = vec4<u32>(takes.x, whole - g_high * g_high - f_low * f_low, 0u, takes.w);
+  } else if (last == first) {
+    takes = vec4<u32>(g_low * g_low - g_high * g_high, f_high * f_high - f_low * f_low, 0u, 0u);
+  }
+  let between = max(last - 1, first + 1);
+  let end = max(last, between);
+  let top = vec3<i32>(i32(side));
+  return DabAxis(
+    vec3<u32>(clamp(vec3<i32>(first - 1, first, first + 1), vec3<i32>(0), top)),
+    vec3<u32>(clamp(vec3<i32>(between, end, max(last + 1, end)), vec3<i32>(0), top)),
+    takes,
+  );
+}
+
+// What each part of a box's width holds of some rows: its four end texels'
+// columns, then its whole ones'.
+struct DabParts {
+  ends: vec4<u32>,
+  between: u32,
+}
+
+// The parts of `across` summed over the table's rows before `row`.
+fn dab_parts(table: u32, side: u32, across: DabAxis, row: u32) -> DabParts {
+  let at = table + row * (side + 1u);
+  let low = vec3<u32>(
+    plan[at + across.ends_low.x],
+    plan[at + across.ends_low.y],
+    plan[at + across.ends_low.z],
+  );
+  let high = vec3<u32>(
+    plan[at + across.ends_high.x],
+    plan[at + across.ends_high.y],
+    plan[at + across.ends_high.z],
+  );
+  return DabParts(
+    vec4<u32>(low.y - low.x, low.z - low.y, high.y - high.x, high.z - high.y),
+    high.x - low.z,
+  );
+}
+
+// The parts over the rows from `above`'s row to `below`'s — wrapped in
+// u32, each a true sum under 2^32.
+fn dab_parts_between(below: DabParts, above: DabParts) -> DabParts {
+  return DabParts(below.ends - above.ends, below.between - above.between);
+}
+
+// What a box's width takes of `parts`, 2^-31 a unit: each end texel's
+// column by its take, the whole ones' all — under 2^63, as every part
+// holds under 2^32 together.
+fn dab_taken(takes: vec4<u32>, parts: DabParts) -> Wide {
+  var sum = Wide(parts.between << 31u, parts.between >> 1u);
+  sum = wide_add(sum, wide_mul_u32(takes.x, parts.ends.x));
+  sum = wide_add(sum, wide_mul_u32(takes.y, parts.ends.y));
+  sum = wide_add(sum, wide_mul_u32(takes.z, parts.ends.z));
+  return wide_add(sum, wide_mul_u32(takes.w, parts.ends.w));
 }
 
 // Pixel `local` of a tile on the paper, along one axis: the texel before

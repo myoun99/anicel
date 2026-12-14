@@ -38,7 +38,7 @@ use crate::kernels::effects::blur::boxes::{
 };
 use crate::kernels::mask::{BYTE_WGSL, Mask};
 use crate::kernels::shared::{
-    Encoded, ISQRT_WGSL, Kernel, Own, Pages, TILE_WGSL, encode, encode_on, fits,
+    Encoded, ISQRT_WGSL, Kernel, Own, Pages, TILE_WGSL, WIDE_WGSL, encode, encode_on, fits,
     flat, given, page_table, passes_on_the_plan, pipeline, plane, range, runs, tiles_a_pass, whole,
 };
 
@@ -371,7 +371,7 @@ impl Dispatches {
         let pages = Pages::writable(engine, OWN, PAGES_AT, most)?;
         let (dab, blur) = (include_str!("dab.wgsl"), include_str!("blur.wgsl"));
         let paged = pages.source();
-        let way = [ISQRT_WGSL, BLEND_WGSL, TILE_WGSL, dab, BOX_WGSL, paged.as_str()];
+        let way = [ISQRT_WGSL, WIDE_WGSL, BLEND_WGSL, TILE_WGSL, dab, BOX_WGSL, paged.as_str()];
         let three = [&way[..], &[THREE_WGSL, blur, include_str!("blur_three.wgsl")]].concat();
         let passes = [&way[..], &[PASS_WGSL, blur, include_str!("blur_pass.wgsl")]].concat();
         let entries = ["blur_rows_pass", "blur_columns_pass", "blur_dabs_in_turn"];

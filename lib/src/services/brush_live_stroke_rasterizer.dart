@@ -573,6 +573,12 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
       _textures[mask] ??= GpuDabTexture(mask.alphaOnUnit(), mask.size);
   static final Expando<GpuDabTexture> _textures = Expando('dab textures');
 
+  /// [mask] as the summed table a dab reads it by under its step's box
+  /// (`sampleBrushTipMaskBoxed`): once per mask, whatever the box.
+  static GpuDabTexture _summedOf(BrushTipMask mask) =>
+      _summed[mask] ??= GpuDabTexture.summed(mask.alpha, mask.size);
+  static final Expando<GpuDabTexture> _summed = Expando('summed dab tips');
+
   /// [plan] as the engine piles it — laying the colour of [mixStep] where
   /// it names one.
   GpuDab _gpuDabOf(BrushDabPlan plan, {int? mixStep}) {
@@ -608,7 +614,13 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
               inner: profile.inner,
               rowLength: profile.rowLength,
             ),
-      tip: mask == null ? null : _textureOf(mask),
+      tip: switch (mask) {
+        null => null,
+        _ when tip.boxAcross > 0.0 => _summedOf(mask),
+        _ => _textureOf(mask),
+      },
+      across: tip.boxAcross,
+      down: tip.boxDown,
       radius: tip.radius,
       cos: tip.tipCos,
       sin: tip.tipSin,
