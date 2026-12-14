@@ -29,7 +29,7 @@ use super::source_scan::{Verb, hands_out_bytes, verbs};
 /// The verbs handed the engine that stay on their caller's thread, each
 /// with why: none takes the device in hand, and none hands the engine's
 /// thread anything it waits for.
-const ON_THEIR_CALLERS: [(&str, &str); 23] = [
+const ON_THEIR_CALLERS: [(&str, &str); 24] = [
     ("gpu_engine_adapter_name", "the adapter's own word of itself: no device is asked"),
     (
         "gpu_engine_video_memory",
@@ -124,6 +124,14 @@ const ON_THEIR_CALLERS: [(&str, &str); 23] = [
          the pages' thread, which it waits for none of (`Pool::give_back`): no buffer is made — \
          what stands in a page's place is the engine's, made with it (`Engine::no_page`) — and \
          none is let go here. A memory warning asks it on the UI's thread",
+    ),
+    (
+        "gpu_engine_pool_page_ahead",
+        "the pool's books, read where its verbs are called, and the page asked of the pages' \
+         thread, which it waits for none of (`Pool::make_a_page_ahead`): the driver's budget is \
+         read and the page made there, and where the pool may make no page more the one made \
+         ahead is handed there to go (`Pool::let_the_page_ahead_go`). The app asks it on the \
+         UI's thread as a project opens",
     ),
 ];
 
