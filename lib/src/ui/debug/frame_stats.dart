@@ -996,11 +996,7 @@ abstract final class FrameStats {
       ],
       windowSeconds: spanSeconds,
       displayHertz: _displayHertz(),
-      film: FilmFrames.over(
-        window,
-        seconds: spanSeconds,
-        hertz: _displayHertz(),
-      ),
+      film: FilmFrames.over(window, hertz: _displayHertz()),
       rasterP50: _percentileMillis(raster, 0.50),
       rasterP95: _percentileMillis(raster, 0.95),
       rasterWorst: _percentileMillis(raster, 1.0),
