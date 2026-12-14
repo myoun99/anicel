@@ -16,6 +16,7 @@
 //! against the sheet laid again over the tile and drawn over them.
 
 use std::cell::{Cell, RefCell};
+use std::time::{Duration, Instant};
 
 use super::drawn::DrawStep;
 use super::screen::tests::laid;
@@ -24,7 +25,8 @@ use super::sheet::{Sheet, SheetRow};
 use super::shown::Shown;
 use super::show_cost::row_over;
 use super::tests::{Rig, rig};
-use super::{Outline, Paint, WHOLE};
+use super::{Outline, Paint, TileAt, WHOLE};
+use crate::device::{Encoding, Engine};
 use crate::kernels::fold::cost::{KINDS, timed};
 use crate::kernels::fold::tests::tile_of;
 use crate::kernels::shared::ResampleMode;
@@ -33,6 +35,20 @@ use crate::platform::SURFACE_USES;
 const SCREEN: (u32, u32) = (3584, 2560);
 const CANVAS_TILES: (u32, u32) = (30, 17);
 const PAPER: u32 = 0xffff_ffff;
+
+/// A Galaxy Tab's screen to show on, [`SCREEN`] a side.
+fn galaxy_screen(engine: &Engine) -> wgpu::Texture {
+    engine.device().create_texture(&wgpu::TextureDescriptor {
+        label: Some("a Galaxy Tab's screen"),
+        size: wgpu::Extent3d { width: SCREEN.0, height: SCREEN.1, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: SURFACE_USES,
+        view_formats: &[],
+    })
+}
 
 #[test]
 #[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
@@ -54,16 +70,7 @@ fn what_a_screen_drawn_from_its_sheet_costs() {
     let pen_shown = RefCell::new(Shown::default());
     let sheet = Sheet::new(engine, world, wgpu::TextureFormat::Rgba8Unorm).expect("sheet");
     sheet.laid(engine, composite, &[&screen], &rows, world, budget).expect("lay");
-    let target = engine.device().create_texture(&wgpu::TextureDescriptor {
-        label: Some("a Galaxy Tab's screen"),
-        size: wgpu::Extent3d { width: SCREEN.0, height: SCREEN.1, depth_or_array_layers: 1 },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8Unorm,
-        usage: SURFACE_USES,
-        view_formats: &[],
-    });
+    let target = galaxy_screen(engine);
     let whole = [0, 0, SCREEN.0, SCREEN.1];
     let boxed = |[left, top, right, bottom]: [i32; 4]| {
         let [left, top, right, bottom] = [left, top, right, bottom].map(|edge| edge * 256);
@@ -166,16 +173,7 @@ fn what_a_screen_drawn_from_its_sheet_costs() {
 #[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
 fn what_a_render_pass_costs_on_its_own() {
     let Rig { engine, .. } = rig();
-    let target = engine.device().create_texture(&wgpu::TextureDescriptor {
-        label: Some("a Galaxy Tab's screen"),
-        size: wgpu::Extent3d { width: SCREEN.0, height: SCREEN.1, depth_or_array_layers: 1 },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8Unorm,
-        usage: SURFACE_USES,
-        view_formats: &[],
-    });
+    let target = galaxy_screen(engine);
     let view = target.create_view(&wgpu::TextureViewDescriptor::default());
     let pass = |load: wgpu::LoadOp<wgpu::Color>| {
         let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
@@ -199,4 +197,148 @@ fn what_a_render_pass_costs_on_its_own() {
         &mut || pass(wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)),
     ]);
     println!("drawn cost: a submit of nothing {empty:6.2} · a pass loaded {loaded:6.2} · cleared {cleared:6.2} ms");
+}
+
+/// The rounds [`what_a_played_frame_holds_the_engine_s_thread_for`] says
+/// the middle of, after as many it says nothing of.
+const ROUNDS: usize = 15;
+
+fn millis(took: Duration) -> f64 {
+    took.as_secs_f64() * 1e3
+}
+
+/// What a frame of playback holds the engine's thread for (card
+/// playback-over-green-frames-is-slow-on-the-tab — 🔬the Galaxy Tab on
+/// build 1110, 12-14: a frame's show 32.8–33.5 ms of the engine's thread
+/// and 17.7–20.1 of the GPU, 18.5 frames a second): two screens of the
+/// canvas, no tile of one the other's — a frame and the next —, shown by
+/// turns through one view's sheets at × 1 nearest over the 3090 × 2041 the
+/// Galaxy Tab drew, as a cut played over green frames shows them, and by
+/// the walk's show to set beside it. Each says how long the call held its
+/// thread and how long till the GPU was through as well; then the parts
+/// of the show by its sheets, each on its own: the sheet laid whole —
+/// encoded, then submitted —, the sheet drawn — the same —, and the
+/// frame's tiles held and let go of.
+#[test]
+#[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
+fn what_a_played_frame_holds_the_engine_s_thread_for() {
+    let Rig { engine, composite } = rig();
+    let budget = composite.widest();
+    let info = engine.adapter.get_info();
+    println!("played cost: {} ({:?})", info.name, info.backend);
+    let painted = KINDS.iter().find(|kind| kind.name == "painted").expect("the painted kind");
+    let world = [0, 0, (CANVAS_TILES.0 * 128) as i32, (CANVAS_TILES.1 * 128) as i32];
+    let frame = |shift: u32| {
+        let count = |at, block| (painted.count(at, block) >> shift).max(1);
+        let (pages, set) = row_over(CANVAS_TILES, |at| Some(tile_of(at, |block| count(at, block))));
+        let mut screen = Screen::new(world, 1.0).expect("screen");
+        screen.compose(engine, composite, &laid(&pages, &set), world, budget).expect("compose");
+        screen
+    };
+    let frames = [frame(0), frame(1)];
+    let target = galaxy_screen(engine);
+    let rect = [0, 0, 3090, 2041];
+    let [right, bottom] = [rect[2], rect[3]].map(|edge| edge as i32 * 256);
+    let ground = Outline::new([[0, 0], [right, 0], [right, bottom], [0, bottom]]).expect("a box");
+    let paint = Paint::Colour(PAPER);
+    let camera = Camera { inverse: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0], mode: ResampleMode::Nearest };
+    let steps = [
+        ShowStep::Quad { paint, outline: ground },
+        ShowStep::Screen { screen: 0, camera, opacity: WHOLE },
+    ];
+    let draw = [
+        DrawStep::Quad { paint, outline: ground },
+        DrawStep::Sheet { sheet: 0, camera, floor: 1.0, opacity: WHOLE },
+    ];
+    let rows = [SheetRow { screen: 0, opacity: WHOLE }];
+    let sheet = Sheet::new(engine, world, wgpu::TextureFormat::Rgba8Unorm).expect("sheet");
+    let mut shown = Shown::default();
+    // Held, then through: the call back, then the GPU done too.
+    let timed_through = |show: &mut dyn FnMut()| {
+        let started = Instant::now();
+        show();
+        let held = started.elapsed();
+        engine.wait().expect("wait for the GPU");
+        [millis(held), millis(started.elapsed())]
+    };
+    // A part encoded, then submitted, on the engine's thread.
+    let parted = |encode: &dyn Fn(&mut Encoding) -> Option<()>| {
+        let [encoded, submitted] = engine
+            .on_thread(|| {
+                let mut encoding = Encoding::new(engine);
+                let started = Instant::now();
+                encode(&mut encoding)?;
+                let encoded = started.elapsed();
+                encoding.submit();
+                Some([encoded, started.elapsed() - encoded])
+            })
+            .expect("a part");
+        engine.wait().expect("wait for the GPU");
+        [millis(encoded), millis(submitted)]
+    };
+    let held_and_let_go = |screen: &Screen| {
+        engine
+            .on_thread(|| {
+                let (pictures, set) = screen.canvas()?.held();
+                let places: Vec<TileAt> = set.tiles.iter().flatten().copied().collect();
+                let started = Instant::now();
+                pictures.hold(engine, &places)?;
+                pictures.release(places.iter().copied(), std::iter::empty());
+                Some(millis(started.elapsed()))
+            })
+            .expect("held")
+    };
+    let mut said: Vec<[f64; 9]> = Vec::new();
+    for round in 0..2 * ROUNDS {
+        let screen = &frames[round % 2];
+        let [by_sheets, through_sheets] = timed_through(&mut || {
+            shown.show(engine, composite, &[screen], &steps, &target, rect, budget).expect("show");
+        });
+        let [walked, through_walk] = timed_through(&mut || {
+            show_screens(&[screen], &steps, engine, composite, &target, rect, budget).expect("show");
+        });
+        let [lay_encoded, lay_submitted] =
+            parted(&|encoding| sheet.lay(encoding, engine, composite, &[screen], &rows, world, budget));
+        let [draw_encoded, draw_submitted] =
+            parted(&|encoding| composite.drawn.draw_on(encoding, engine, &[&sheet], &draw, &target, rect));
+        let holds = held_and_let_go(screen);
+        if round >= ROUNDS {
+            said.push([
+                by_sheets,
+                through_sheets,
+                walked,
+                through_walk,
+                lay_encoded,
+                lay_submitted,
+                draw_encoded,
+                draw_submitted,
+                holds,
+            ]);
+        }
+    }
+    let middle: [f64; 9] = std::array::from_fn(|at| {
+        let mut times: Vec<f64> = said.iter().map(|each| each[at]).collect();
+        times.sort_by(f64::total_cmp);
+        times[times.len() / 2]
+    });
+    let [
+        by_sheets,
+        through_sheets,
+        walked,
+        through_walk,
+        lay_encoded,
+        lay_submitted,
+        draw_encoded,
+        draw_submitted,
+        holds,
+    ] = middle;
+    println!(
+        "played cost: by its sheets — held {by_sheets:6.2} · through {through_sheets:6.2} ms | \
+         the walk's show — held {walked:6.2} · through {through_walk:6.2} ms"
+    );
+    println!(
+        "played cost: the sheet laid whole — encoded {lay_encoded:6.2} · submitted {lay_submitted:6.2} ms | \
+         drawn — encoded {draw_encoded:6.2} · submitted {draw_submitted:6.2} ms | \
+         its tiles held and let go {holds:6.2} ms"
+    );
 }
