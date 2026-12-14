@@ -58,6 +58,7 @@ import '../timeline/timeline_frame_ruler_painter.dart'
 import '../timeline/timeline_glyph_cache.dart' show timelineWordSetOnto;
 import '../repaint_props.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
+import '../sheet/sheet_playhead.dart' show SheetPlayheadPainter;
 import '../sheet/sheet_line.dart';
 import '../sheet_painting.dart'
     show
@@ -1265,23 +1266,21 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
       ByList([for (final window in ink) (window.key, window.placement)]);
 }
 
-/// The sheet's PLAYHEAD row highlight as its own repaint-only layer
-/// (R13-2: the cursor-layer discipline, timesheet edition). The playhead
-/// used to be a parameter of [TimesheetDocumentPainter], so every cursor
-/// move, committed seek and playback tick re-recorded the ENTIRE B4 sheet
-/// — with the timesheet docked visible that repaint was the biggest
-/// single share of the frame-flip hitch. This painter repaints one rect
-/// through [CustomPainter.repaint]; the sheet above never hears about the
-/// playhead at all.
-class TimesheetPlayheadPainter extends CustomPainter with RepaintOnProps {
+/// The timesheet's PLAYHEAD ROW — the sheets' one playhead layer
+/// ([SheetPlayheadPainter]) on the row the playhead's frame prints on.
+class TimesheetPlayheadPainter extends SheetPlayheadPainter {
   TimesheetPlayheadPainter({
     required this.document,
     required this.layout,
     required this.resolvePlayheadFrame,
-    this.viewport,
-    this.effectiveRatio = 1.0,
+    super.viewport,
+    super.effectiveRatio,
     super.repaint,
-  });
+  }) : super(
+         placeOf: () => _rowOf(document, layout, resolvePlayheadFrame()),
+         paper: layout.documentSize,
+         facts: ByIdentity(document),
+       );
 
   final TimesheetDocument document;
   final TimesheetDocumentLayout layout;
@@ -1289,46 +1288,25 @@ class TimesheetPlayheadPainter extends CustomPainter with RepaintOnProps {
   /// Reads the CURRENT playhead frame at paint time (the repaint
   /// listenable drives when that happens).
   final int? Function() resolvePlayheadFrame;
-  final CanvasViewport? viewport;
 
-  /// 🚨THE SAME RATIO THE DOCUMENT PAINTER GETS. This overlay sits ON the
-  /// rows that painter drew; a different snap grid puts it a sub-pixel off
-  /// them.
-  final double effectiveRatio;
-
-  static const Color _playhead = Color(0x334FA8A0);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final frame = resolvePlayheadFrame();
+  /// The row [frame] prints on, across its half — none past the sheet.
+  static Rect? _rowOf(
+    TimesheetDocument document,
+    TimesheetDocumentLayout layout,
+    int? frame,
+  ) {
     if (frame == null || frame < 0 || frame >= document.rowCount) {
-      return;
+      return null;
     }
-    // 🚨THE SAME TRANSFORM THE DOCUMENT TOOK, from the same host-snapped
-    // viewport — this overlay highlights the rows that painter drew, so
-    // a different grid would put the playhead a sub-pixel off them. It is
-    // the same CODE now, not a second copy kept in step by hand.
-    _enterDocumentSpace(canvas, size, viewport, effectiveRatio);
     final position = layout.positionOfFrame(frame);
     final left = layout.halfLeft(position.page, position.half);
-    canvas.drawRect(
-      Rect.fromLTRB(
-        left,
-        layout.frameRowTop(frame),
-        left + layout.halfWidth,
-        layout.frameRowBottom(frame),
-      ),
-      Paint()..color = _playhead,
+    return Rect.fromLTRB(
+      left,
+      layout.frameRowTop(frame),
+      left + layout.halfWidth,
+      layout.frameRowBottom(frame),
     );
-    canvas.restore();
   }
-
-  @override
-  Object get props => (
-    ByIdentity(document),
-    viewport,
-    effectiveRatio,
-  );
 }
 
 /// A NAME the sheet prints in a narrow column — a column's title (its

@@ -363,6 +363,30 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('🚨stopped, a stand on the next sheet turns the reader to it '
+        '— and a reader who turns away keeps the page while the playhead '
+        'keeps its sheet', (tester) async {
+      // 관제 2026-12-14 (conte-paper-follows-the-active-cut-and-the-playhead,
+      // 유저에게 알림 · 되돌릴 수 있음): the sheets follow alike, playing or
+      // not — the conte paper's law. ↩️Idle kept the page (e3f383117, no
+      // user's word for it).
+      await pumpHost(tester, render: CanvasViewport());
+      final frames = layoutOf().document.pageFrameCount;
+      expect(reading.value, 0, reason: '⛔전제');
+
+      session.selectFrameIndex(frames + 2);
+      await tester.pumpAndSettle();
+      expect(reading.value, 1);
+
+      await tester.tap(find.byKey(_prevKey));
+      await tester.pumpAndSettle();
+      expect(reading.value, 0, reason: '⛔전제: turned back by hand');
+
+      session.selectFrameIndex(frames + 3);
+      await tester.pumpAndSettle();
+      expect(reading.value, 0, reason: 'the same sheet — the page is kept');
+    });
+
     testWidgets('playback crossing into the next sheet moves the view to it '
         '— the reader goes where the playhead is', (tester) async {
       await pumpHost(tester, render: CanvasViewport());

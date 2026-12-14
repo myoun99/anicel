@@ -9,6 +9,7 @@ import '../../core/page_stack.dart';
 import '../../models/app_input_settings.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/conte/conte_ink_keys.dart' show conteInkRowIdOf;
+import '../../models/conte/conte_playhead_cell.dart';
 import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/conte/conte_sheet_source.dart';
 import '../../models/cut.dart';
@@ -29,6 +30,7 @@ import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
 import '../sheet/sheet_ink_layer.dart'
     show SheetInkStrokes, SheetPictureWindow, SheetWindow;
 import '../sheet/sheet_photo_drop.dart';
+import '../sheet/sheet_playhead.dart' show SheetPlayheadFollow;
 import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/brush_tool_state.dart';
 import '../brush/temporary_tool.dart' show ToolHoldMemory;
@@ -612,13 +614,55 @@ class _ConteTabHostState extends State<ConteTabHost> {
   ];
 
   /// The book on the canvas panel, every page one under another (F-201),
-  /// the page turner reading and turning the page the view is on.
+  /// the page turner reading and turning the page the view is on — and
+  /// turned to the playhead's cell as the timesheet turns to its row
+  /// ([SheetPlayheadFollow]; conte-paper-follows-the-active-cut-and-the-
+  /// playhead Q1 = 3 「쪽 단위로만 — 타임시트와 같은 코드」).
   Widget _panel(List<ContePageLayout> pages) {
+    final book = CanvasBook(pages: _stackOf(pages), reading: _reading);
+    return SheetPlayheadFollow(
+      session: _session,
+      book: book,
+      pageOf: () => _playheadCell(pages)?.page,
+      child: _canvasPanel(pages, book, _metricsOf(pages)),
+    );
+  }
+
+  /// The where of the playhead on [pages] ([ContePlayheadIndex]): the cut
+  /// under it ([CutUnderPlayhead]) and its frame, none in a gap.
+  ContePlayheadCell? _playheadCell(List<ContePageLayout> pages) {
+    final at = _session.cutUnderPlayhead.resolve();
+    if (at == null) {
+      return null;
+    }
+    return _playheadIndex
+        .resolve(identity: pages, build: () => ContePlayheadIndex(pages))
+        .at(at.cut.id.value, at.localFrame);
+  }
+
+  // The playhead's cells by cut, memoized with the pages they index.
+  final _playheadIndex = IdentityMemo<ContePlayheadIndex>();
+
+  /// The playhead's place on [page] — its cell's row band, where that cell
+  /// is on it — read as the playhead moves.
+  Rect? _playheadPlaceOn(
+    List<ContePageLayout> pages,
+    ContePageLayout page,
+  ) {
+    final at = _playheadCell(pages);
+    return at == null || at.page != page.pageIndex
+        ? null
+        : at.cell.rowBandRect(page.metrics);
+  }
+
+  Widget _canvasPanel(
+    List<ContePageLayout> pages,
+    CanvasBook book,
+    ConteSheetMetrics metrics,
+  ) {
     final stack = _stackOf(pages);
-    final book = CanvasBook(pages: stack, reading: _reading);
     final pageIndex = book.page;
     final onBrushAllowedChanged = widget.onBrushAllowedChanged;
-    final metrics = _metricsOf(pages);
     return SheetCanvasPanel(
       cacheInvalidationSink: _cacheInvalidationSink,
       sheetSize: pages.isEmpty
@@ -718,6 +762,8 @@ class _ConteTabHostState extends State<ConteTabHost> {
                 _session,
                 shown[index].page,
               ),
+              playheadPlace: () =>
+                  _playheadPlaceOn(pages, shown[index].page),
             ),
           ),
         if (ink != null) _inkLayer(ink, live, pictures!),
