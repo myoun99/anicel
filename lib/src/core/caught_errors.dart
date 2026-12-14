@@ -1,3 +1,5 @@
+import 'dart:io' show Directory, Platform;
+
 import 'package:flutter/foundation.dart';
 
 import 'call_chain.dart';
@@ -41,14 +43,58 @@ abstract final class CaughtErrors {
     };
   }
 
-  /// [error], thrown down [stack], kept as the newest: its first line, and
-  /// the calls it came down by their names ([callChainOf]) — the app's
-  /// own, which say where in it, or every one where none of them is.
+  /// [error], thrown down [stack], kept as the newest: its first line, the
+  /// user's home in it written `~` ([_homeFolded]), and the calls it came
+  /// down by their names ([callChainOf]) — the app's own, which say where
+  /// in it, or every one where none of them is.
   static void hear(Object error, StackTrace? stack) => keepTheNewest(
     _heard,
-    (said: '$error'.split('\n').first, calls: _callsOf(stack)),
+    (said: _homeFolded('$error'.split('\n').first), calls: _callsOf(stack)),
     kept,
   );
+
+  /// 🗣️the-debug-windows-caught-row-can-show-a-files-place-Q1 = mask (유저
+  /// 2026-12-15, 「제안대로하자.」): a bug is reported with a picture of
+  /// this window, and a file's error names its path — on Windows
+  /// `C:\Users\<name>\…`, the user's name. The home is written `~` once,
+  /// as it is heard, so the window and its copy say the same: the folders
+  /// under it and the file's name stay, for finding the cause.
+  static String _homeFolded(String said) => _homes.fold(
+    said,
+    (folded, home) => folded.replaceAll(home, '~'),
+  );
+
+  /// The homes a path may begin with, each as it may be written — either
+  /// separator, and on Windows any case: `%USERPROFILE%`, `$HOME` (on iOS
+  /// the app's own container) and on Android, where neither is set, the
+  /// app's own folder. Read here, where the error is heard, as
+  /// `dart:io` tells them.
+  static final List<RegExp> _homes = [
+    for (final home in [
+      Platform.environment['USERPROFILE'],
+      Platform.environment['HOME'],
+      if (Platform.isAndroid) Directory.systemTemp.parent.path,
+    ])
+      ?_pathAt(home),
+  ];
+
+  /// [home] wherever it starts a path: not inside a longer folder's name
+  /// on either side. None for a home of fewer than two parts (`/`, `C:`),
+  /// which would fold what is no one's.
+  static RegExp? _pathAt(String? home) {
+    final parts = (home ?? '').split(RegExp(r'[\\/]'));
+    while (parts.isNotEmpty && parts.last.isEmpty) {
+      parts.removeLast();
+    }
+    if (parts.length < 2) {
+      return null;
+    }
+    return RegExp(
+      '(?<![\\w.\\-])${parts.map(RegExp.escape).join(r'[\\/]')}'
+      r'''(?=[\\/'"\s,;)\]]|$)''',
+      caseSensitive: !Platform.isWindows,
+    );
+  }
 
   static List<String> _callsOf(StackTrace? stack) {
     if (stack == null) {
