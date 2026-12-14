@@ -53,8 +53,8 @@ use crate::kernels::blend::{BLEND_WGSL, mode};
 use crate::kernels::composite::TileAt;
 use mix::MixRun;
 use crate::kernels::shared::{
-    Encoded, ISQRT_WGSL, Own, Pages, TILE_WGSL, WIDE_WGSL, encode, passes_on_the_plan, pipeline, range,
-    runs, sixteen_bit, whole,
+    Encoded, ISQRT_WGSL, Own, Pages, TILE_WGSL, WIDE_WGSL, encode, le_words, passes_on_the_plan, pipeline,
+    range, runs, sixteen_bit, whole,
 };
 
 /// A tile's side in pixels (1a ①).
@@ -166,7 +166,7 @@ impl Texture {
             picture[at..at + side].copy_from_slice(alphas);
         }
         picture.resize(picture.len().next_multiple_of(4) + 4, 0);
-        words.extend(picture.chunks_exact(4).map(|bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])));
+        words.extend(le_words(&picture));
         Some(Texture::made(side as u32, true, words.into()))
     }
 
