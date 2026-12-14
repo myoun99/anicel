@@ -260,8 +260,11 @@ class EngineTileLedger implements TilePixelsOnEngine, CelShells {
   ///
   /// 🗣️유저 2026-12-14 (card the-start-of-every-stroke-stalls-on-the-galaxy-
   /// tab, 「미리만들기 대가 24mb쓰는거정도는 문제없어보이는데. 어차피 새
-  /// 프로젝트라 메모리 남을거고 언젠간 쓸 메모리기도하고」): the page is held
-  /// from the open, drawn on or not. 🔬Build 1109 on a Galaxy Tab: the first
+  /// 프로젝트라 메모리 남을거고 언젠간 쓸 메모리기도하고」 — and told the
+  /// page is a binding of the device and 128 MiB at most, 🔬128 MiB on the
+  /// main PC, not the 24 MB first said, -Q3: 「추천대로 어차피 채워질
+  /// 메모리라 문제없어」): the page is held from the open, drawn on or not.
+  /// 🔬Build 1109 on a Galaxy Tab: the first
   /// stroke of an app run painted 39 to 52 ms, a stroke after it, its cel
   /// emptied again by an undo, as little as 1 — its pool had no page till
   /// that first stroke stored one (검증/메인PC 12-14).

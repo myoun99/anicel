@@ -1315,7 +1315,10 @@ impl Pool {
     /// 🗣️AND AS A PROJECT OPENS, ITS FIRST (유저 2026-12-14, card
     /// the-start-of-every-stroke-stalls-on-the-galaxy-tab: 「미리만들기 대가
     /// 24mb쓰는거정도는 문제없어보이는데. 어차피 새 프로젝트라 메모리 남을거고
-    /// 언젠간 쓸 메모리기도하고」): a pool with no page has none free, so the
+    /// 언젠간 쓸 메모리기도하고」 — and told the page is a binding of the
+    /// device and 128 MiB at most, 🔬128 MiB on the main PC, not the 24 MB
+    /// first said, -Q3: 「추천대로 어차피 채워질 메모리라 문제없어」): a pool
+    /// with no page has none free, so the
     /// ask the app makes as a project opens (`gpu_engine_pool_page_ahead`)
     /// makes its first. ↩️Till then no page was kept spare from the first
     /// (캔버스 베이스's call, 11-15: on a weak device it is 128 MiB held for
