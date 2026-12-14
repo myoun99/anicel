@@ -972,15 +972,15 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     );
   }
 
-  /// What a run puts over whatever draws it ([PlaybackRunLayer]): the ticker
-  /// the clock runs on, the press that stops it, the bar — and the streamer
-  /// the ADR scribe rides on the picture (REC1-E).
+  /// What a run puts over whatever draws it ([PlaybackRunLayer]): the press
+  /// that stops it, the bar — and the streamer the ADR scribe rides on the
+  /// picture (REC1-E). The clock's ticker is the workspace's
+  /// (`PlaybackClockMount`), whatever lies on the floor.
   ///
   /// 🚨ONE OF IT, IN ONE PLACE, for every run — the canvas, the composite
   /// view and the track stack alike. A run can change what draws it under
   /// itself (the camera view turned on or off), and a layer for each would
-  /// mount the next before the last was let go, the one going taking the
-  /// clock's ticker with it.
+  /// mount the next before the last was let go.
   Widget _runLayer(EditorSessionManager session) => PlaybackRunLayer(
     controller: session.playbackRig.playback,
     prerenderProgress: session.playbackRig.prerenderScheduler.progress,

@@ -1,6 +1,8 @@
 import '../../helpers/screens_left_of_the_engine.dart';
 import 'dart:io';
 
+import 'package:anicel/src/models/playback_mode.dart';
+import 'package:anicel/src/services/playback/playback_scope.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_value_group.dart';
 import 'package:anicel/src/ui/brush/main_canvas_brush_host.dart';
@@ -176,6 +178,32 @@ void main() {
       tester.getRect(find.byType(TimesheetTabHost)).width,
       greaterThan(floor.width / 2),
     );
+  });
+
+  testWidgets('🚨a run plays with a sheet on the floor — its clock ticks where '
+      'the workspace is, not on the canvas', (tester) async {
+    // 🗣️conte-paper-follows-the-active-cut-and-the-playhead Q4 (유저
+    // 2026-12-14): 「시계를 옮겨 어느 바닥에서나 재생이 돈다 · 버튼은 끄지
+    // 않는다」. ↩️With the canvas off the floor a run stood on its first
+    // frame (🔬12-13: 0 → 0 over sixty frames; the canvas's 0 → 23).
+    await pumpApp(tester);
+    await carry(tester, sheets, () => railGroupButton(top(1)));
+    expect(mainCanvasPanel(), findsNothing, reason: '⛔전제: no canvas');
+    final session = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .session;
+    // The clock alone: a run that waits for no picture.
+    session.playbackRig.setPlaybackMode(PlaybackMode.skipFrames);
+    final playback = session.playbackRig.playback;
+
+    playback.play(scope: PlaybackScope.activeCut);
+    for (var step = 0; step < 30; step += 1) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    expect(playback.globalFrameIndexListenable.value, greaterThan(5));
+    playback.stop();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a top strip button lays its panel, one at a time; the canvas '

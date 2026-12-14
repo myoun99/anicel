@@ -331,9 +331,9 @@ class CanvasPlaybackController extends ChangeNotifier
   /// The run's frames ([PlaybackWindow.frames]); 0 while nothing plays.
   int get totalFrames => _run?.window.frames ?? 0;
 
-  /// The run's layer provides vsync ([PlaybackRunLayer]); transport
-  /// controls can call [play] before or after attachment (ticking starts
-  /// once both are ready).
+  /// The workspace provides vsync (`PlaybackClockMount`), whatever lies on
+  /// its floor; transport controls can call [play] before or after
+  /// attachment (ticking starts once both are ready).
   void attachTicker(TickerProvider vsync) {
     _vsync = vsync;
     if (isPlaying && !isWaiting && !_clock.isRunning) {

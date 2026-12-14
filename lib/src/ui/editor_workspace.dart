@@ -104,6 +104,7 @@ import 'media/media_asset_drag_data.dart';
 import 'media/media_asset_drop_target.dart';
 import 'media/media_drop_verdict.dart';
 import 'media/media_pool_chooser.dart';
+import 'playback/playback_clock_mount.dart';
 import 'media/media_pool_folder_doors.dart';
 import 'media/media_pool_panel.dart';
 import 'media/media_pool_picks.dart' show MediaPoolPicks, mediaPoolItemsApart;
@@ -2867,7 +2868,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         // travels between them.
         child: MediaDropVerdictScope(
           verdict: _mediaDropVerdict,
-          child: _buildWorkspace(context),
+          // A run's clock ticks here, whatever lies on the floor (Q4,
+          // [PlaybackClockMount]).
+          child: PlaybackClockMount(
+            controller: widget.session.playbackRig.playback,
+            child: _buildWorkspace(context),
+          ),
         ),
       ),
     );
