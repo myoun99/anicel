@@ -4,6 +4,8 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/pill_subject.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track_conte_row.dart';
+import 'package:anicel/src/models/track_conte_words_row.dart'
+    show trackConteWordsRowId;
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/models/working_panel.dart';
@@ -106,6 +108,21 @@ void main() {
       s.selectGlobalFrame(16);
 
       expect(flips(s, forward: false, n: 8), [15, 14, 13, 12, 8, 4, 0, 0]);
+    });
+
+    test('🚨the words row walks the conte row\'s panels, as the conte row '
+        'does, both ways', () {
+      // 🗣️유저 2026-12-14 (card the-memo-row-flips-like-every-row):
+      // 「메모레이어에서도 플립가능하게. 서있으면 다른 블록 이동이라던가」 — its
+      // blocks are the conte's panels (I-219). ↩️It did not move at all.
+      final s = session();
+      final words = LayerRowAddress(trackConteWordsRowId(trackId));
+      s.standOnRow(words, panel: WorkingPanel.storyboard);
+      expect(s.currentRow, words, reason: '⛔premise: stood on it');
+      s.selectGlobalFrame(0);
+      expect(flips(s, forward: true, n: 8), [4, 8, 12, 13, 14, 15, 16, 17]);
+      expect(flips(s, forward: false, n: 9), [16, 15, 14, 13, 12, 8, 4, 0, 0]);
+      expect(s.currentRow, words, reason: 'the flip keeps the row it walks');
     });
 
     test('a V-row step lands IN the cut it reaches — the canvas follows', () {
