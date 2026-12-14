@@ -41,7 +41,8 @@ import '../canvas/viewport_canvas_transform.dart' show canvasRectShown;
 import '../layout/device_grid.dart';
 import '../editor_session_manager.dart';
 import '../storyboard_cut_thumbnail_store.dart' show StoryboardThumbnails;
-import '../storyboard_layer_policy.dart' show storyboardLayerForCut;
+import '../storyboard_layer_policy.dart'
+    show conteOwnFrameAt, storyboardLayerForCut;
 import '../timeline/memo_token.dart' show AsPrinted;
 import '../dialogs/conte_format_window.dart';
 import '../dialogs/dialog_verb.dart';
@@ -380,7 +381,18 @@ class _ConteTabHostState extends State<ConteTabHost> {
   /// 그대로둠」).
   void _selectCell(ContePlacedCell cell) {
     final before = _session.activeLayerId;
-    final frame = cell.source.startFrame;
+    // The cell counts the conte's frames, the cut's own begin the のりしろ
+    // earlier in a cut an O.L arrives into (F-227). ↩️The conte's was
+    // landed as the cut's own: there a press stood that many frames early,
+    // and the wash on another cell than the one pressed.
+    final cut = cutPositionOnCurrentTimeline(
+      _session.repository.requireProject(),
+      CutId(cell.cutId),
+    )?.cut;
+    final frame = cut == null
+        ? cell.source.startFrame
+        : conteOwnFrameAt(cut, cell.source.startFrame) ??
+              cell.source.startFrame;
     // The cut, the row and the frame land together, once the frame is
     // there ([EditorSessionManager.goToCut]): the row is seated in the cut
     // it lands in.
@@ -710,6 +722,18 @@ class _ConteTabHostState extends State<ConteTabHost> {
   Listenable? _picturesLandedOn(ContePageLayout page) => widget.thumbnails
       ?.noticesFor([for (final cell in page.cells) CutId(cell.cutId)]);
 
+  /// The pictures [shown] draws: the pen's pages' while its views are
+  /// mounted, the prints' while they are owed, none otherwise.
+  List<List<ContePicture>>? _bookPictures(
+    _InkMount? ink,
+    List<ConteShownPage> shown, {
+    required bool printsOwed,
+  }) => ink != null
+      ? _picturesOf(ink.pages, ink.project)
+      : printsOwed
+      ? _picturesOf(shown, _session.repository.requireProject())
+      : null;
+
   /// The pages the view shows, each drawn through the view moved to where
   /// it lies in the stack — and ONE ink layer over them all, its windows in
   /// the stack's own space, so the pen is heard on every page on screen.
@@ -724,11 +748,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
     final shown = [for (final (:page, standsAt: _) in placed) page];
     final ink = _inkMount(shown);
     final awaited = _awaitingPrints ? widget.thumbnails : null;
-    final pictures = ink != null
-        ? _picturesOf(ink.pages, ink.project)
-        : awaited != null
-        ? _picturesOf(shown, _session.repository.requireProject())
-        : null;
+    final pictures = _bookPictures(ink, shown, printsOwed: awaited != null);
     final live = views.live;
     return Stack(
       children: [

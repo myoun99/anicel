@@ -246,5 +246,32 @@ void main() {
 
     // Its own 27, the conte's 21 — the second cell's 12–23.
     expect(washOn(tester, 2), cells.last.rowBandRect(pages[2].metrics));
+
+    session.selectFrameIndex(15);
+    await tester.pumpAndSettle();
+    expect(
+      washOn(tester, 2),
+      cells.first.rowBandRect(pages[2].metrics),
+      reason: '⛔전제: back on the first cell',
+    );
+
+    // A press on the second cell's picture — the tap layer lays the
+    // page's cells last first.
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey<String>('conte-page-2')),
+            matching: find.descendant(
+              of: find.byKey(const ValueKey<String>('conte-cell-tap-layer')),
+              matching: find.byType(GestureDetector),
+            ),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+
+    // The conte's 12 is its own 18 — where the press lands, on that cell.
+    expect(session.cutUnderPlayhead.resolve()?.localFrame, 18);
+    expect(washOn(tester, 2), cells.last.rowBandRect(pages[2].metrics));
   });
 }

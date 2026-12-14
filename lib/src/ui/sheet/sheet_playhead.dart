@@ -17,6 +17,13 @@ import '../sheet_painting.dart' show enterSheetPaperSpace;
 /// The wash over the playhead's place on a sheet.
 const Color sheetPlayheadTint = Color(0x334FA8A0);
 
+/// [color] as the playhead's place shows it, under [sheetPlayheadTint] —
+/// what a field laid over that place types in and on, so that opening it
+/// changes no pixel but its caret's (opening_a_text_edit_moves_nothing):
+/// the wash is a blend, and a blend of a blend is the blend of the two.
+Color underThePlayhead(Color color) =>
+    Color.alphaBlend(sheetPlayheadTint, color);
+
 /// The playhead's place on a sheet as its own repaint-only layer (R13-2:
 /// the cursor-layer discipline). Every cursor move, committed seek and
 /// playback tick repaints one rect through [CustomPainter.repaint]; the

@@ -24,7 +24,7 @@ import '../sheet/sheet_ink_layer.dart'
         SheetInkWindow,
         sheetInkAbovePicture;
 import '../sheet/sheet_playhead.dart'
-    show SheetPlayheadPainter, sheetPlayheadMoves;
+    show SheetPlayheadPainter, sheetPlayheadMoves, underThePlayhead;
 import '../sheet/sheet_strata.dart';
 import '../sheet/sheet_text_edit_layer.dart';
 import '../sheet_painting.dart' show SheetPictureLookup, SheetPictureOverInk;
@@ -276,7 +276,12 @@ class ConteBookPage extends StatelessWidget {
       rect.top + conteActionWordsDrop(cell, words: _words),
       bottom - 8,
     );
+    // The field types on the paper as the page shows it there: under the
+    // playhead's wash in its cell ([underThePlayhead]).
+    final washed = playheadPlace?.call() == cell.rowBandRect(page.metrics);
+    Color shown(Color color) => washed ? underThePlayhead(color) : color;
     return SheetTextTarget(
+      paper: washed ? shown(const Color(0xFFFFFFFF)) : null,
       keyValue: 'conte-action-edit-${cell.cutId}-${cell.cellIndex}',
       box: Rect.fromLTRB(rect.left, top, rect.right, bottom),
       textRect: Rect.fromLTRB(
@@ -288,7 +293,7 @@ class ConteBookPage extends StatelessWidget {
       text: cell.source.action,
       style: conteTextStyle(
         source.wordsSize,
-        color: const Color(conteInkArgb),
+        color: shown(const Color(conteInkArgb)),
         family: source.fontFamily,
       ),
       onCommitted: (text) => session.storyboardCursor.setStoryboardCellAction(

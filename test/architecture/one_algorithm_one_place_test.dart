@@ -1472,8 +1472,18 @@ final _bodies = cloneBodies('lib');
 /// reads its action's face from the one 「동작 → 아이콘」 table now. Read:
 /// the alikeness fell below the line, nothing was merged — the two rows
 /// are `PanelFlyoutItem`'s shape, each with its own words and verb.
+///
+/// 202 → 203 (2026-12-14, conte-paper-follows-the-active-cut-and-the-
+/// playhead — Q1 · Q2). 🔬`near_clones.dart --top 400` on the lane over
+/// master (`f352aed28`): none gone, one added —
+/// `_OnWhatItShowsState.didUpdateWidget |
+/// _SheetPlayheadFollowState.didUpdateWidget` (70%): a state that takes a
+/// token off what it hears at mount, and hears — and takes it — again
+/// when it is handed another source. Read: one shape, two doors (the
+/// transport row rebuilds on it, the sheet turns its page) and no helper
+/// of the shape anywhere — not merged by the rule of three.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 202;
+  const ceiling = 203;
 
   test(
     'near-miss copies across bodies do not grow past their count',

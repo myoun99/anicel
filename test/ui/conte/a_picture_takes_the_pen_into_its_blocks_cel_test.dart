@@ -980,6 +980,10 @@ void main() {
         fxPlugins: fxPlugins,
       );
       addTearDown(session.dispose);
+      // Off the paper's one cut — parked past it — so its cell lies under
+      // no playhead wash (`SheetPlayheadPainter`): these read the cell's
+      // pictures, not where the playhead stands.
+      session.parkGlobalFrame(project.tracks.single.cuts.single.duration);
       // The editor's canvas put the file's frames on screen: the brush is
       // not switched on over a file just opened, whose first frame stands
       // bare till its picture comes (the-standing-canvas-composes-a-frame-
