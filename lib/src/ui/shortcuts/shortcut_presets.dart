@@ -326,8 +326,8 @@ Map<String, List<SingleActivator>> fileKeysOf(Iterable<ProgramKeymap> files) {
 ///   with TVPaint's row (F-417). ↩️Erase (픽셀 비우기, the same command) had
 ///   it, and the pill's 삭제, which only resembles it, none of its own.
 /// · `Ctrl+B` — the pill's 링크 붙여넣기, as under anicel's (same day: 「컨트롤b
-///   도 다 링크붙여넣기로」). The program's own has no linked paste, and no
-///   row here held the key.
+///   도 다 링크붙여넣기로」), with TVPaint's row (F-417): the program has no
+///   linked paste, and no row here held the key.
 ///
 /// ➕Read against the same pages again on 2026-10-10 (유저 10-09: 「클튜
 /// 단축키 제대로 한거 맞는지? … 다시한번 확인하고싶음」): every row below
@@ -453,11 +453,6 @@ final Map<String, ProgramRow> _clipStudioRows = {
       SingleActivator(LogicalKeyboardKey.keyV, control: true),
       SingleActivator(LogicalKeyboardKey.f4),
     ],
-  ),
-  // The pill's linked paste on anicel's key — no command of the program's.
-  EditorActionIds.editPasteLinked: const ProgramRow(
-    [],
-    [SingleActivator(LogicalKeyboardKey.keyB, control: true)],
   ),
   // Erase. `Del` it gave up (the 🚨 list above): the pill's 삭제, which the
   // program does not name, takes it from TVPaint's row (F-417).
@@ -912,7 +907,8 @@ final Map<String, ProgramRow> _tvpaintRows = {
       SingleActivator(LogicalKeyboardKey.f5, shift: true),
     ],
   ),
-  // The pill's linked paste on anicel's key — no command of the program's.
+  // The pill's linked paste on anicel's key — no command of the
+  // program's; Clip Studio's takes it here (F-417).
   EditorActionIds.editPasteLinked: const ProgramRow(
     [],
     [SingleActivator(LogicalKeyboardKey.keyB, control: true)],
