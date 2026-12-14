@@ -107,6 +107,14 @@ void main() {
     return s.editingCanvas.activeBrushEditorSelection?.toBrushFrameKey();
   }
 
+  /// The pixels [key]'s cel shows ink on — each tile's bytes read once,
+  /// where they lie (`BitmapTile.readPixels`).
+  ///
+  /// ↩️Each byte was read through `pixels`, a copy of the whole tile per
+  /// call: a test took 81–159 s on the trunk's wide run and three timed
+  /// out, and the copies' garbage slowed the strokes after them (card
+  /// the-linked-rows-save-pin-takes-minutes-and-went-flaky — 29 s alone
+  /// for one test, the four now 2 s).
   int inkOn(EditorSessionManager s, BrushFrameKey key) {
     final surface = s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
       key,
@@ -117,11 +125,13 @@ void main() {
     }
     var inked = 0;
     for (final tile in surface.tiles.values) {
-      for (var alpha = 3; alpha < tile.pixels.length; alpha += 4) {
-        if (tile.pixels[alpha] != 0) {
-          inked += 1;
+      tile.readPixels((_, view) {
+        for (var alpha = 3; alpha < view.length; alpha += 4) {
+          if (view[alpha] != 0) {
+            inked += 1;
+          }
         }
-      }
+      });
     }
     return inked;
   }
