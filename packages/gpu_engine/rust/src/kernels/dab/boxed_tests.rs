@@ -4,7 +4,7 @@
 //! box —, not by the kernel's parts and summed table.
 
 use super::super::{Dab, Paper, Shape, Texture, Turn};
-use super::{on_paper, laid, new_dabs, piled, tipped, tried};
+use super::{ONE_PAGE, on_paper, laid, new_dabs, pile_into, piled, read, tipped, tried};
 
 /// A 16-texel tip with no two neighbours alike, opaque and clear
 /// among them and up to its edge.
@@ -38,12 +38,17 @@ fn taken(k: usize, low: f64, high: f64) -> f64 {
 }
 
 /// The 16-bit level a box `width` × `height` texels about (x, y) — texel
-/// k's centre at k — lays of `alphas`, `side` a side.
+/// k's centre at k — lays of `alphas`, `side` a side: summed over the
+/// texels whose tents reach the box, the rest taking none.
 fn law(alphas: &[u8], side: usize, [x, y]: [f64; 2], [width, height]: [f64; 2]) -> u32 {
+    let reached = |centre: f64, half: f64| {
+        let first = (centre - half - 1.0).floor().max(0.0) as usize;
+        first..((centre + half + 1.0).ceil().max(0.0) as usize + 1).min(side)
+    };
     let mut sum = 0.0;
-    for row in 0..side {
+    for row in reached(y, height / 2.0) {
         let down = taken(row, y - height / 2.0, y + height / 2.0);
-        for column in 0..side {
+        for column in reached(x, width / 2.0) {
             let across = taken(column, x - width / 2.0, x + width / 2.0);
             sum += across * down * f64::from(alphas[row * side + column]);
         }
@@ -100,6 +105,41 @@ fn a_tips_box_lays_its_picture_averaged_over_the_box() {
     for box_ in [[0.9, 1.8], [1.5, 2.5]] {
         let off = off_the_law(&alphas, boxed(&table, 8.0, [10.25, 10.125], 0.5, box_));
         assert!(off <= 1, "squeezed {box_:?}: {off} off");
+    }
+}
+
+// A big dab's box — a tip 256 texels a side laid 400 px across, its box
+// under two texels (dab.wgsl `dab_near_sum`) and over —, laid again and
+// again on one tile inside it: each time each pixel the law, to its
+// rounding.
+// 🔬THE TESTS ABOVE HELD ON THE GALAXY TAB AND THIS DID NOT (board
+// a-big-picture-tips-box-lays-other-bytes-each-time-on-the-galaxy,
+// 브러시/렌더링 12-15): of a 16-texel tip 16 px across, its Adreno laid the
+// law; of this, other bytes each time, a tenth of the pixels up to 8% over.
+#[test]
+fn a_big_dabs_box_lays_the_law_each_time() {
+    let side = 256;
+    let alphas: Vec<u8> = (0..side * side).map(|at| ((at * 7919) % 256) as u8).collect();
+    let table = Texture::summed(&alphas, side as u32).expect("table");
+    let (radius, centre) = (200.0, [256.0, 256.0]);
+    let texel = |pixel: usize, centre: f64| (pixel as f64 + 0.5 - centre + radius) * side as f64 / (2.0 * radius) - 0.5;
+    let kernel = &mut new_dabs();
+    for box_ in [[0.63, 0.63], [3.0, 3.0]] {
+        for turn in 0..3 {
+            let dab = boxed(&table, radius, centre, 1.0, box_);
+            let buffers = pile_into(kernel, (&[(1, 1)], ONE_PAGE), [0; 4], None, None, &[dab]).expect("pile");
+            let laid = read(&buffers, 1, 1);
+            let (mut off, mut most) = (0, 0);
+            for y in 0..128 {
+                for x in 0..128 {
+                    let expected = law(&alphas, side, [texel(128 + x, centre[0]), texel(128 + y, centre[1])], box_);
+                    let apart = laid.at(0, x, y).0[3].abs_diff(expected);
+                    off += usize::from(apart > 1);
+                    most = most.max(apart);
+                }
+            }
+            assert!(most <= 1, "{box_:?}, time {turn}: {off} pixels off, at most {most}");
+        }
     }
 }
 
