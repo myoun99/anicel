@@ -73,6 +73,10 @@ pub struct DabSpec {
     inner: f64,
     /// The paper's, where `PAPER` is set.
     density: f64,
+    /// A bitmap tip's box (`Shape::Tip`): its width along the tip's rows
+    /// and down its columns, in texels — 0 for none.
+    across: f64,
+    down: f64,
     texture: *const Texture,
     coverage: *const f64,
     pile: *const f64,
@@ -159,8 +163,13 @@ unsafe fn profile_of(spec: &DabSpec) -> Option<RoundProfile<'_>> {
 unsafe fn dab_of<'a>(spec: &'a DabSpec, profile: Option<&'a RoundProfile<'a>>) -> Dab<'a> {
     let shape = match (profile, spec.texture.is_null()) {
         (Some(profile), _) => Shape::Round(profile),
-        // SAFETY: see the function's contract.
-        (None, false) => Shape::Tip { texture: unsafe { &*spec.texture }, radius: spec.radius },
+        (None, false) => Shape::Tip {
+            // SAFETY: see the function's contract.
+            texture: unsafe { &*spec.texture },
+            radius: spec.radius,
+            across: spec.across,
+            down: spec.down,
+        },
         (None, true) => Shape::Square,
     };
     let has = |flag| spec.flags & flag != 0;
@@ -235,8 +244,23 @@ pub unsafe extern "C" fn gpu_engine_dab_texture_new(texels: *const f64, side: u3
     Texture::new(texels, side).map_or(std::ptr::null_mut(), hands_bytes)
 }
 
+/// A bitmap tip's alphas — `side` a side, row after row — as the summed
+/// table its step's box reads (`Texture::summed`), kept for the piles that
+/// read it and let go of as a texture is. Null where the alphas don't make
+/// one; see the last error.
+///
 /// # Safety
-/// `texture` came from `gpu_engine_dab_texture_new`.
+/// `alphas` holds `side × side`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_dab_summed_tip_new(alphas: *const u8, side: u32) -> *mut Texture {
+    // SAFETY: see the function's contract.
+    let alphas = unsafe { std::slice::from_raw_parts(alphas, side as usize * side as usize) };
+    Texture::summed(alphas, side).map_or(std::ptr::null_mut(), hands_bytes)
+}
+
+/// # Safety
+/// `texture` came from `gpu_engine_dab_texture_new` or
+/// `gpu_engine_dab_summed_tip_new`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_dab_texture_free(texture: *mut Texture) {
     // SAFETY: see the function's contract.

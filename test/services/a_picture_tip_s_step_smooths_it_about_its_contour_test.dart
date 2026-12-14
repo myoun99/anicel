@@ -214,16 +214,27 @@ void main() {
     }
   });
 
-  test('없음 reads the picture itself, and a step one smoothing of it for '
-      'every dab that asks it', () {
-    final none = brushDabTipGeometry(aDab(BrushAntiAlias.none)).tipMask;
-    expect(none, same(block));
-    final high = brushDabTipGeometry(aDab(BrushAntiAlias.high)).tipMask;
-    expect(high, isNot(same(block)));
-    expect(
-      brushDabTipGeometry(aDab(BrushAntiAlias.high)).tipMask,
-      same(high),
-      reason: 'one texture for the engine to keep',
-    );
+  // 🚨THE BOX IS READ, NOT BAKED (board
+  // a-stroke-end-stalls-half-a-second-on-ipad, 2026-12-14): a dab of any
+  // size reads the one picture under its step's box. ↩️Till then a step
+  // read a picture smoothed for its width, one bake a width — 80 a
+  // pressure stroke of a pencil.
+  test('없음 reads the picture itself, and a step reads it too, under a box '
+      'its width in texels at any size', () {
+    final none = brushDabTipGeometry(aDab(BrushAntiAlias.none));
+    expect(none.tipMask, same(block));
+    expect((none.boxAcross, none.boxDown), (0.0, 0.0));
+    for (final step in steps) {
+      for (final size in [0.5, 1.0, 3.3, 8.0, 50.0, 400.0]) {
+        final tip = brushDabTipGeometry(
+          aDab(step, size: size, roundness: 0.5),
+        );
+        expect(tip.tipMask, same(block), reason: '$step at $size');
+        final across =
+            brushTipEdgeWidth(step.edge, size / 2) * block.size / size;
+        expect(tip.boxAcross, across, reason: '$step at $size');
+        expect(tip.boxDown, across / 0.5, reason: '$step at $size');
+      }
+    }
   });
 }

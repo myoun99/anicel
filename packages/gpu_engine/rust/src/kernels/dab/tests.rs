@@ -8,6 +8,9 @@ use crate::kernels::composite::{Composite, Plan, Step, TILE_TEXELS, TileAt, Tile
 use crate::kernels::shared::ResampleMap;
 use crate::testing::{assert_pinned, first_engine, read_buffer};
 
+#[path = "boxed_tests.rs"]
+mod boxed;
+
 const ONE: u32 = 65535;
 const RED: [u8; 4] = [200, 100, 50, 255];
 
@@ -459,7 +462,7 @@ fn tipped<'a>(texture: &'a Texture, radius: f64, turn: Turn, centre: [f64; 2]) -
             (cx + half[0]).ceil() as i32,
             (cy + half[1]).ceil() as i32,
         ],
-        shape: Shape::Tip { texture, radius },
+        shape: Shape::Tip { texture, radius, across: 0.0, down: 0.0 },
         turn,
         ..square([0; 4], RED, 1.0)
     }

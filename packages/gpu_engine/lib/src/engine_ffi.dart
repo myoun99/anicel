@@ -148,6 +148,10 @@ final class DabSpec extends Struct {
   external double inner;
   @Double()
   external double density;
+  @Double()
+  external double across;
+  @Double()
+  external double down;
   external Pointer<DabTexture> texture;
   external Pointer<Double> coverage;
   external Pointer<Double> pile;
@@ -2760,6 +2764,11 @@ external void gridLay(
   symbol: 'gpu_engine_dab_texture_new',
 )
 external Pointer<DabTexture> dabTextureNew(Pointer<Double> texels, int side);
+
+@Native<Pointer<DabTexture> Function(Pointer<Uint8>, Uint32)>(
+  symbol: 'gpu_engine_dab_summed_tip_new',
+)
+external Pointer<DabTexture> dabSummedTipNew(Pointer<Uint8> alphas, int side);
 
 @Native<Void Function(Pointer<DabTexture>)>(
   symbol: 'gpu_engine_dab_texture_free',

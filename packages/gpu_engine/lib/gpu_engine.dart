@@ -1597,10 +1597,18 @@ final class _Held<T extends NativeType> {
 /// it, and let go with this object.
 final class GpuDabTexture implements Finalizable {
   /// [texels], [side] × [side] on 0..=1 row after row.
-  factory GpuDabTexture(Float64List texels, int side) {
-    final made = using(
-      (arena) => rust.dabTextureNew(_doubles(arena, texels), side),
-    );
+  factory GpuDabTexture(Float64List texels, int side) => _kept(
+    using((arena) => rust.dabTextureNew(_doubles(arena, texels), side)),
+  );
+
+  /// A tip's [alphas], [side] × [side] row after row, as the summed table
+  /// a dab with a box reads ([GpuDab.across]; rust/src/kernels/dab/mod.rs
+  /// `Texture::summed`).
+  factory GpuDabTexture.summed(Uint8List alphas, int side) => _kept(
+    using((arena) => rust.dabSummedTipNew(_bytes(arena, alphas), side)),
+  );
+
+  static GpuDabTexture _kept(Pointer<rust.DabTexture> made) {
     if (made == nullptr) {
       throw GpuRefused(_lastError());
     }
@@ -1633,7 +1641,9 @@ typedef GpuRoundTip = ({
 
 /// A dab as a stroke piles it (rust/src/kernels/dab/mod.rs `Dab`). Its tip
 /// is [round] where that is not null, the bitmap [tip] over [-[radius],
-/// [radius]] where that is not, else square.
+/// [radius]] where that is not — averaged over a box [across] × [down]
+/// texels where those are not 0, the tip then a summed table
+/// ([GpuDabTexture.summed]) —, else square.
 final class GpuDab {
   GpuDab({
     required this.centreX,
@@ -1656,6 +1666,8 @@ final class GpuDab {
     this.cos = 1,
     this.sin = 0,
     this.roundness = 1,
+    this.across = 0,
+    this.down = 0,
     this.evening,
     this.density,
     this.mixStep,
@@ -1692,6 +1704,11 @@ final class GpuDab {
 
   /// The tip's minor axis over its major.
   final double roundness;
+
+  /// A bitmap tip's box: its width along the tip's rows and down its
+  /// columns, in texels — 0 for none.
+  final double across;
+  final double down;
 
   /// The table it lays its share through, 1026 entries, or none.
   final Float64List? evening;
@@ -2066,6 +2083,8 @@ Pointer<rust.DabSpec> _specsOf(Arena arena, List<GpuDab> dabs) {
       ..reach = round?.reach ?? 0
       ..inner = round?.inner ?? 0
       ..density = dab.density ?? 0
+      ..across = dab.across
+      ..down = dab.down
       ..texture = dab.tip?._texture ?? nullptr
       ..coverage = round == null ? nullptr : table(round.coverage)
       ..pile = round == null ? nullptr : table(round.pile)
