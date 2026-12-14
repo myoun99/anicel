@@ -16,6 +16,8 @@ import 'dart:isolate';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import '../helpers/poll_until.dart';
+
 typedef _Told = Void Function(Uint64, Bool);
 
 /// Has the engine tell [number] to a listener of its own 300 ms on, then —
@@ -38,7 +40,7 @@ void _anApp((SendPort said, int number, bool goes) handed) {
 Future<Object?> _ran(int number, {required bool goes}) async {
   final said = ReceivePort();
   await Isolate.spawn(_anApp, (said.sendPort, number, goes));
-  final first = await said.first.timeout(const Duration(seconds: 5));
+  final first = await patiently(said.first);
   said.close();
   return first;
 }
