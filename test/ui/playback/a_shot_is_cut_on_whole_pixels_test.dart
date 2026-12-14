@@ -23,12 +23,16 @@ void main() {
   test('a level outline goes out to the whole pixels around it, cut hard', () {
     // At 1.25 its corners are device (0.125, 0.25) and (59.875, 37.875):
     // each inside a pixel.
-    final (:corners, :behavior) = shotClipOnScreen(const [
-      Offset(0.1, 0.2),
-      Offset(47.9, 0.2),
-      Offset(47.9, 30.3),
-      Offset(0.1, 30.3),
-    ], 1.25);
+    final (:corners, :behavior) = shotClipOnScreen(
+      const [
+        Offset(0.1, 0.2),
+        Offset(47.9, 0.2),
+        Offset(47.9, 30.3),
+        Offset(0.1, 30.3),
+      ],
+      1.25,
+      edgeBlended: true,
+    );
 
     expect(corners, const [
       Offset.zero,
@@ -48,7 +52,46 @@ void main() {
       Offset(4, 30.4),
     ];
 
-    expect(shotClipOnScreen(whole, 1.25).corners, whole);
+    expect(shotClipOnScreen(whole, 1.25, edgeBlended: true).corners, whole);
+    expect(shotClipOnScreen(whole, 1.25, edgeBlended: false).corners, whole);
+  });
+
+  test('🔬1110\'s CI: an outline whose picture\'s edge is not blended is cut '
+      'where the pixel centres say, as its last texel is — at 125% the '
+      'camera at rest takes no column past the canvas', () {
+    // At 1.25 its corners are device (0.125, 0.25) and (59.875, 37.875):
+    // the pixels whose centres lie inside, 0 to 59 across and 0 to 37 down.
+    expect(
+      shotClipOnScreen(
+        const [
+          Offset(0.1, 0.2),
+          Offset(47.9, 0.2),
+          Offset(47.9, 30.3),
+          Offset(0.1, 30.3),
+        ],
+        1.25,
+        edgeBlended: false,
+      ).corners,
+      const [Offset.zero, Offset(48, 0), Offset(48, 30.4), Offset(0, 30.4)],
+    );
+
+    const canvasSize = CanvasSize(width: 300, height: 190);
+    final view = CanvasViewport(zoom: 1);
+    final atRest = CameraPose(center: CanvasPoint(x: 150, y: 95));
+    final shot = (
+      pose: atRest,
+      frameSize: canvasSize,
+      frameView: viewportAfter(
+        view,
+        cameraProjectionMatrix(atRest, canvasSize),
+      ),
+      landing: PictureLanding.fitted,
+    );
+    // Fitted, the picture is moved an eighth of a pixel by the snap's
+    // phase: its right edge at device 375.125, its last column 374.
+    final cut = cutToOnScreen(shotOutlines(view, shot, canvasSize), 1.25)!;
+    expect(cut.corners[2].dx * 1.25, 375, reason: 'not 376: none past it');
+    expect(cut.corners[2].dy * 1.25, 238, reason: 'its foot row\'s centre in');
   });
 
   test('🗣️F-695: a camera\'s frame goes in to the whole pixels within it on '
@@ -63,7 +106,12 @@ void main() {
     ];
 
     expect(
-      frameClipOnScreen(frame, 1.25, inside: const [false, true, false, true]),
+      frameClipOnScreen(
+        frame,
+        1.25,
+        inside: const [false, true, false, true],
+        edgeBlended: true,
+      ),
       const [
         Offset(0.8, 0),
         Offset(47.2, 0),
@@ -73,8 +121,13 @@ void main() {
       reason: 'the right and the left in, the top and the bottom out',
     );
     expect(
-      frameClipOnScreen(frame, 1.25, inside: List.filled(4, false)),
-      shotClipOnScreen(frame, 1.25).corners,
+      frameClipOnScreen(
+        frame,
+        1.25,
+        inside: List.filled(4, false),
+        edgeBlended: true,
+      ),
+      shotClipOnScreen(frame, 1.25, edgeBlended: true).corners,
       reason: 'a frame on the canvas\'s edge, or past it, cut as a shot is',
     );
   });
@@ -110,7 +163,7 @@ void main() {
       return cameraFrameOutline(view, shot, canvasSize).cut!(frame, ratio);
     }
 
-    final out = shotClipOnScreen(frame, ratio).corners;
+    final out = shotClipOnScreen(frame, ratio, edgeBlended: true).corners;
     expect(cutOf(0), out, reason: 'at rest, on the canvas\'s edges: out');
     expect(
       cutOf(0.3 * pixel),
@@ -132,12 +185,11 @@ void main() {
 
   test('a turned outline goes out a pixel\'s diagonal, anti-aliased', () {
     // |x − 5| + |y − 5| ≤ 4 at ratio 2: each edge out by √2 / 2 — to ≤ 5.
-    final (:corners, :behavior) = shotClipOnScreen(const [
-      Offset(5, 1),
-      Offset(9, 5),
-      Offset(5, 9),
-      Offset(1, 5),
-    ], 2);
+    final (:corners, :behavior) = shotClipOnScreen(
+      const [Offset(5, 1), Offset(9, 5), Offset(5, 9), Offset(1, 5)],
+      2,
+      edgeBlended: false,
+    );
 
     expect(behavior, Clip.antiAlias);
     expect(convexContains(corners, const Offset(5, 0.01)), isTrue);

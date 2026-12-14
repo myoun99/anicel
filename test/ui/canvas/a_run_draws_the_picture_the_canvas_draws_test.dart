@@ -38,6 +38,8 @@ import 'package:anicel/src/services/playback/playback_frame_mapping.dart';
 import 'package:anicel/src/services/viewport_transform_matrix.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/ui/canvas/display_resample.dart'
+    show displayEdgeAntiAliased;
 import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
 import 'package:anicel/src/ui/playback/camera_shot.dart';
 import 'package:anicel/src/ui/playback/canvas_track_stack_view.dart';
@@ -740,6 +742,64 @@ void main() {
           );
 
           expectCutsNothing(still, running);
+        });
+
+        // 🔬1110's CI (PR 1515's Linux suite, 관제 2026-12-14): at 125% the
+        // pasteboard came through at a fiftieth in the column past the
+        // canvas's last — its planes cut at the frame's own outline,
+        // anti-aliased an eighth of a pixel past the picture (the snap's
+        // phase) — a level apart on one runner where the two are one
+        // colour. A pasteboard of its own colour shows it on any.
+        //
+        // Only where the picture's edge is not blended: zoomed out, the
+        // pixel the canvas covers in part is blended over what lies past
+        // it — the pasteboard standing still, the letterbox through the
+        // camera — and only the one colour above makes the two alike.
+        if (displayEdgeAntiAliased(CanvasViewport(zoom: zoom), ratio)) {
+          continue;
+        }
+        testWidgets('🚨at $where nothing of a pasteboard of its own colour '
+            'comes past the picture through the camera, on a cut\'s run or '
+            'the film', (tester) async {
+          tester.view.devicePixelRatio = ratio;
+          addTearDown(tester.view.resetDevicePixelRatio);
+          const grey = Color(0xFF808080);
+          const ofItsOwn = (
+            pasteboard: (color: grey, none: false),
+            reach: PasteboardReach.whole,
+            paperNone: false,
+          );
+
+          final run = await stillThen(
+            tester,
+            zoom: zoom,
+            lineage: 'a-pasteboard-through-the-camera-$where',
+            planes: ofItsOwn,
+            road: (road, view) {
+              warm(road);
+              return canvas(
+                road,
+                view: view,
+                shot: shotAtRest(view),
+                planes: ofItsOwn,
+              );
+            },
+          );
+          expectCutsNothing(run.still, run.running);
+
+          final onTheFilm = await stillThen(
+            tester,
+            zoom: zoom,
+            lineage: 'a-pasteboard-on-the-film-$where',
+            planes: ofItsOwn,
+            road: (road, view) => film(
+              road,
+              view: view,
+              throughTheCamera: true,
+              pasteboard: grey,
+            ),
+          );
+          expectCutsNothing(onTheFilm.still, onTheFilm.running);
         });
       }
     }

@@ -90,6 +90,22 @@ ui.Rect rectInwardOnGrid(ui.Rect bounds, double scale, {double noise = 0}) {
   );
 }
 
+/// [bounds] on the grid lines the cell centres decide: a cell is inside
+/// exactly when its centre is, each side to `ceil(e·scale − ½)` — where a
+/// picture's edge lands under a nearest sample, not blended
+/// ([displayEdgeAntiAliased]; [cutOnThePixelGrid] cuts it so in a canvas's
+/// own space). A side ON a line stays there by any noise short of half a
+/// cell.
+ui.Rect rectOnGridByCentres(ui.Rect bounds, double scale) {
+  double byCentre(double value) => _lineByCentres(value * scale) / scale;
+  return ui.Rect.fromLTRB(
+    byCentre(bounds.left),
+    byCentre(bounds.top),
+    byCentre(bounds.right),
+    byCentre(bounds.bottom),
+  );
+}
+
 /// The snap of [rectOutwardOnGrid] and [rectInwardOnGrid]: a value down to
 /// the line of [scale] cells per unit at or below it, and up to the one at
 /// or above it, [noise] cells past a line still on it.
@@ -168,12 +184,17 @@ ui.Rect cutOnThePixelGrid(ui.Canvas canvas, ui.Rect rect, double pixelRatio) {
   }
   final (:sx, :sy, :tx, :ty) = grid;
   double cut(double value, double scale, double origin) =>
-      (((value * scale + origin) - 0.5).ceilToDouble() - origin) / scale;
+      (_lineByCentres(value * scale + origin) - origin) / scale;
   return ui.Rect.fromPoints(
     ui.Offset(cut(rect.left, sx, tx), cut(rect.top, sy, ty)),
     ui.Offset(cut(rect.right, sx, tx), cut(rect.bottom, sy, ty)),
   );
 }
+
+/// The grid line an edge at [cells] — in cells of its grid — is cut on
+/// where the cell centres decide: past the last cell whose centre it
+/// passes ([cutOnThePixelGrid], [rectOnGridByCentres]).
+double _lineByCentres(double cells) => (cells - 0.5).ceilToDouble();
 
 /// Whether an edge of a grid of [cell]-wide squares from the origin of
 /// [canvas]'s space falls inside a pixel — where an engine that blends every
