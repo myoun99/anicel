@@ -74,11 +74,16 @@ class SheetPlayheadPainter extends CustomPainter with RepaintOnProps {
   Object get props => (facts, viewport, effectiveRatio, paper);
 }
 
-/// The playhead's moves as a sheet hears them: the cursor, a committed
-/// seek, a gap's parking and playback's ticks.
+/// The playhead's moves as a sheet hears them: the cursor, the cut under
+/// it, a committed seek, a gap's parking and playback's ticks.
+///
+/// ↩️The cut was missing: the cursor is a frame index alone, so a stand
+/// on another cut at the same frame told nothing and the conte paper
+/// stayed on the page it had left.
 Listenable sheetPlayheadMoves(EditorSessionManager session) =>
     Listenable.merge([
       session.editingFrameCursor,
+      session.cutUnderPlayhead.listenable,
       session.frameSeekCommitted,
       session.editingSession.gapParkingListenable,
       session.playbackRig.playback.globalFrameIndexListenable,

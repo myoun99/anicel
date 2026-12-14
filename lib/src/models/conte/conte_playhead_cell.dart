@@ -1,3 +1,6 @@
+import '../conte_group.dart' show storyboardLayerForCut;
+import '../cut.dart';
+import '../storyboard_coverage.dart' show storyboardConteStart;
 import 'conte_sheet_layout.dart';
 
 /// A cell of the conte paper where it lies: the page it is on (the index
@@ -38,10 +41,18 @@ class ContePlayheadIndex {
     return byCut;
   }
 
-  /// The cell of [cutId] that prints its frame [frame], or none where the
-  /// paper prints no cell of that cut.
-  ContePlayheadCell? at(String cutId, int frame) {
-    final cells = _byCut[cutId];
+  /// The cell of [cut] that prints its own frame [ownFrame], or none where
+  /// the paper prints no cell of that cut.
+  ///
+  /// A cell counts the CONTE's frames, which begin [storyboardConteStart]
+  /// into the cut's own in a cut an O.L arrives into (F-227) — the
+  /// builder's count. ↩️The own frame was read as the conte's: in such a
+  /// cut the wash stood that many frames on, a cell late.
+  ContePlayheadCell? at(Cut cut, int ownFrame) {
+    final frame =
+        ownFrame -
+        storyboardConteStart(storyboardLayerForCut(cut)?.timeline);
+    final cells = _byCut[cut.id.value];
     if (cells == null || cells.isEmpty) {
       return null;
     }

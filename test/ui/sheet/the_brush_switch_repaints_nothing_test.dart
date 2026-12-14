@@ -690,8 +690,11 @@ const Color _blue = Color(0xFF0000FF);
 const Color _magenta = Color(0xFFFF00FF);
 const String _photoPath = 'C:/pool/switch-photo.png';
 
+/// The photo's colour — under the playhead's wash too
+/// (`sheetPlayheadTint`, about 0.86 · 0.13 · 0.93 over it): the conte
+/// washes the cell the playhead stands on, which is the photo's.
 bool _isMagenta(Color color) =>
-    color.r > 0.9 && color.b > 0.9 && color.g < 0.1 && color.a > 0.9;
+    color.r > 0.8 && color.b > 0.8 && color.g < 0.2 && color.a > 0.9;
 
 /// The pool's decode of the one photo the sheets hold, [photo] — once it
 /// has [landed].

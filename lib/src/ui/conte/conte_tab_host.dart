@@ -637,7 +637,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
     }
     return _playheadIndex
         .resolve(identity: pages, build: () => ContePlayheadIndex(pages))
-        .at(at.cut.id.value, at.localFrame);
+        .at(at.cut, at.localFrame);
   }
 
   // The playhead's cells by cut, memoized with the pages they index.

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/camera_instruction.dart'
+    show InstructionEvent;
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
@@ -68,9 +70,10 @@ void main() {
 
   /// The paper with its brush off, opened on its first body page.
   Future<(EditorSessionManager, List<ContePageLayout>)> pump(
-    WidgetTester tester,
-  ) async {
-    final session = EditorSessionManager(initialProject: project());
+    WidgetTester tester, {
+    Project? of,
+  }) async {
+    final session = EditorSessionManager(initialProject: of ?? project());
     addTearDown(session.dispose);
     final pages = layoutConteBook(
       buildConteSheetSource(session.repository.requireProject()),
@@ -168,5 +171,80 @@ void main() {
     await tester.pumpAndSettle();
     expect(reading(tester), 3);
     expect(washOn(tester, 3), bandOf(pages, 3, '8'));
+  });
+
+  /// Cuts `1` and `2` of 24 frames joined by an O.L of 12 on frames
+  /// 18–29: `2` runs six frames of its own before its start, and its
+  /// conte — two cells of 12 — begins there (F-227).
+  Project arrivedInto() {
+    Cut cut(String name, Map<int, TimelineExposure> conte) => Cut(
+      id: CutId(name),
+      name: name,
+      duration: 24,
+      canvasSize: const CanvasSize(width: 640, height: 360),
+      layers: [
+        Layer(
+          id: LayerId('$name-sb'),
+          name: 'SB',
+          kind: LayerKind.storyboard,
+          frames: [
+            for (final exposure in conte.values)
+              Frame(id: exposure.frameId!, duration: 1),
+          ],
+          timeline: conte,
+        ),
+      ],
+    );
+    final bare = Track(
+      id: const TrackId('track'),
+      name: 'Video',
+      cuts: [
+        cut('1', {
+          0: const TimelineExposure.drawing(FrameId('1-0'), length: 24),
+        }),
+        cut('2', {
+          6: const TimelineExposure.drawing(FrameId('2-0'), length: 12),
+          18: const TimelineExposure.drawing(FrameId('2-1'), length: 12),
+        }),
+      ],
+    );
+    return Project(
+      id: const ProjectId('arrived'),
+      name: 'Arrived',
+      createdAt: DateTime.utc(2026, 12, 14),
+      tracks: [
+        bare.copyWith(
+          transitionLayer: bare.transitionLayer.copyWith(
+            instructions: {
+              18: const InstructionEvent(instructionId: 'ol', length: 12),
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  testWidgets('🚨in a cut an O.L arrives into, the wash stands on the cell '
+      'that prints the frame — its conte counts from its start, not its '
+      'own first frame', (tester) async {
+    final (session, pages) = await pump(tester, of: arrivedInto());
+    final cells = [
+      for (final cell in pages[2].cells)
+        if (cell.cutId == '2') cell,
+    ];
+    expect(cells, hasLength(2), reason: '⛔전제: two cells of 12');
+
+    session.selectCut(const CutId('2'));
+    session.selectFrameIndex(15);
+    await tester.pumpAndSettle();
+
+    // Its own frame 15 is its conte's 9 — the first cell's 0–11.
+    expect(washOn(tester, 2), cells.first.rowBandRect(pages[2].metrics));
+
+    session.selectFrameIndex(27);
+    await tester.pumpAndSettle();
+
+    // Its own 27, the conte's 21 — the second cell's 12–23.
+    expect(washOn(tester, 2), cells.last.rowBandRect(pages[2].metrics));
   });
 }
