@@ -88,6 +88,12 @@ void main() {
     ));
 
     expect(heard('${home}x${sep}cut.anicel'), contains('${home}x'));
+    expect(heard('x$home${sep}cut.anicel'), contains('x$home'));
+    if (Platform.isWindows) {
+      expect(heard('${home.toUpperCase()}${sep}cut.anicel'), contains(
+        '~${sep}cut.anicel',
+      ), reason: 'a Windows path is one in any case');
+    }
   }, skip: home == null ? 'no home in this environment' : false);
 
   test('installed, it hears a build that threw and a future failed with '
