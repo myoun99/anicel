@@ -33,6 +33,7 @@ import 'package:anicel/src/ui/playback/canvas_playback_controller.dart'
 import 'package:anicel/src/ui/playback/camera_shot.dart';
 import 'package:anicel/src/ui/playback/canvas_track_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
+import 'package:anicel/src/ui/playback/playback_clock_mount.dart';
 import 'package:anicel/src/ui/playback/playback_run_layer.dart';
 import 'package:anicel/src/ui/session/frame_scrub.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
@@ -75,11 +76,16 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: EditorCanvasArea(
-            session: session,
-            brushToolState: brushTool,
-            cameraViewEnabled: camera,
-            cameraDimOpacity: dim,
+          // The run's clock ticks above the canvas, as the workspace's does
+          // (PlaybackClockMount).
+          body: PlaybackClockMount(
+            controller: session.playbackRig.playback,
+            child: EditorCanvasArea(
+              session: session,
+              brushToolState: brushTool,
+              cameraViewEnabled: camera,
+              cameraDimOpacity: dim,
+            ),
           ),
         ),
       ),
