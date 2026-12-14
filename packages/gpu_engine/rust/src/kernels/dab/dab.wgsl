@@ -255,8 +255,8 @@ fn dab_tip_boxed(at: u32, table: u32, u: i32, v: i32) -> u32 {
   let across = dab_axis(dab_texel(u, radius, side), half_across, side);
   let down = dab_axis(dab_texel(v, radius, side), half_down, side);
   var sum: Wide128;
-  if (max(half_across, half_down) < 16384u) {
-    sum = dab_narrow_sum(table, side, across, down);
+  if (max(half_across, half_down) < 32768u) {
+    sum = dab_near_sum(table, side, across, down);
   } else {
     sum = dab_box_sum(table, side, across, down);
   }
@@ -290,46 +290,53 @@ fn dab_box_sum(table: u32, side: u32, across: DabAxis, down: DabAxis) -> Wide128
   return wide128_add(sum, wide_times_u32(last, down.takes.w));
 }
 
-// dab_box_sum of a box under a texel each way — a big dab's, a texel then
-// a pixel or more —, the same sum read cheaper: such a box ends in the
-// texel it starts in or the next, so it reaches three texels each way, no
-// whole one between, and each holds a byte. Its 16 words of the table and
-// its products of a take and a byte, each split at 2^16 to stay in u32,
-// are under half dab_box_sum's 36 and its products of two words.
-// 🔬The RTX 4080, 2000 dabs 400 px across over 16 tiles: the box read
-// whole every way cost the dab pass 1.7 times the read between texels.
-fn dab_narrow_sum(table: u32, side: u32, across: DabAxis, down: DabAxis) -> Wide128 {
-  let row0 = dab_narrow_texels(table, side, across, down.ends_low.x);
-  let row1 = dab_narrow_texels(table, side, across, down.ends_low.y);
-  let row2 = dab_narrow_texels(table, side, across, down.ends_low.z);
-  let row3 = dab_narrow_texels(table, side, across, down.ends_high.z);
-  let takes = across.takes.xyw;
-  let first = dab_narrow_taken(takes, row1 - row0);
-  let second = dab_narrow_taken(takes, row2 - row1);
-  let third = dab_narrow_taken(takes, row3 - row2);
-  var sum = wide_times_u32(first, down.takes.x);
-  sum = wide128_add(sum, wide_times_u32(second, down.takes.y));
-  return wide128_add(sum, wide_times_u32(third, down.takes.w));
+// dab_box_sum of a box under two texels each way — a big dab's: the box is
+// its step's width in pixels a texel's share of them, so a tip 256 texels
+// a side is read here from 384 px across at 3단계's 3 px and from 128 at
+// 1단계's 1 —, the same sum read cheaper: such a box
+// ends at most two texels past the one it starts in, so it reaches four
+// texels each way, no whole one between, and each holds a byte. They are
+// read as bytes, from the picture beside the table (mod.rs
+// `Texture::summed`), two words a row; each product of a take and a byte is
+// split at 2^16 to stay in u32. The sum is the one dab_box_sum makes of the
+// table, to the bit: each part the table gives such a box is one texel, or
+// none where the box's end is held to the tip — and there the picture
+// holds a 0 about its edge.
+// 🔬The RTX 4080, 6000 dabs 400 px across over 16 tiles, the dab pass end
+// to end, medians of nine (one run each, the machine busy — ±10%): the read
+// between texels 783 ms, a box of 0.63 texels over 36 words of the table
+// 1031 ms, over its 16 for three texels each way 922 ms, as bytes 958 ms.
+fn dab_near_sum(table: u32, side: u32, across: DabAxis, down: DabAxis) -> Wide128 {
+  let picture = table + (side + 1u) * (side + 1u);
+  let width = side + 5u;
+  let at = down.start * width + across.start;
+  let first = dab_near_taken(across.near, dab_near_texels(picture, at));
+  let second = dab_near_taken(across.near, dab_near_texels(picture, at + width));
+  let third = dab_near_taken(across.near, dab_near_texels(picture, at + 2u * width));
+  let fourth = dab_near_taken(across.near, dab_near_texels(picture, at + 3u * width));
+  var sum = wide_times_u32(first, down.near.x);
+  sum = wide128_add(sum, wide_times_u32(second, down.near.y));
+  sum = wide128_add(sum, wide_times_u32(third, down.near.z));
+  return wide128_add(sum, wide_times_u32(fourth, down.near.w));
 }
 
-// The three texels a narrow box reaches along its width, summed over the
-// table's rows before `row`: its first two parts and its last — the two
-// between empty.
-fn dab_narrow_texels(table: u32, side: u32, across: DabAxis, row: u32) -> vec3<u32> {
-  let at = table + row * (side + 1u);
-  let first = plan[at + across.ends_low.x];
-  let second = plan[at + across.ends_low.y];
-  let third = plan[at + across.ends_low.z];
-  let end = plan[at + across.ends_high.z];
-  return vec3<u32>(second - first, third - second, end - third);
+// The four bytes of the picture from its byte `at`, four a word: of the
+// word it is in and the next. A shift of 32 is one of 0 in WGSL, the next
+// word's whole then — and none of it is taken.
+fn dab_near_texels(picture: u32, at: u32) -> vec4<u32> {
+  let word = picture + (at >> 2u);
+  let shift = (at & 3u) * 8u;
+  let next = select(plan[word + 1u] << (32u - shift), 0u, shift == 0u);
+  let bytes = (plan[word] >> shift) | next;
+  return (vec4<u32>(bytes) >> vec4<u32>(0u, 8u, 16u, 24u)) & vec4<u32>(255u);
 }
 
-// What a narrow box's width takes of a row's three texels, 2^-31 a unit:
+// What a near box's width takes of a row's four texels, 2^-31 a unit:
 // dab_taken of those parts, each take split at 2^16 — its top under 2^15,
-// a byte by three of either under 2^26.
-fn dab_narrow_taken(takes: vec3<u32>, texels: vec3<u32>) -> Wide {
-  let high = dot(takes >> vec3<u32>(16u), texels);
-  let low = dot(takes & vec3<u32>(0xffffu), texels);
+// a byte by four of either under 2^26.
+fn dab_near_taken(takes: vec4<u32>, texels: vec4<u32>) -> Wide {
+  let high = dot(takes >> vec4<u32>(16u), texels);
+  let low = dot(takes & vec4<u32>(0xffffu), texels);
   return wide_add(Wide(high << 16u, high >> 16u), Wide(low, 0u));
 }
 
@@ -345,6 +352,11 @@ struct DabAxis {
   ends_low: vec3<u32>,
   ends_high: vec3<u32>,
   takes: vec4<u32>,
+  // A box under two texels' four texels from the one before its first:
+  // where the picture beside the table has the first (dab_near_sum), and
+  // what the box takes of each.
+  start: u32,
+  near: vec4<u32>,
 }
 
 // The box half `half` each way of `centre` — dab_texel's place, a texel on
@@ -376,10 +388,15 @@ fn dab_axis(centre: vec2<u32>, half: u32, side: u32) -> DabAxis {
   let between = max(last - 1, first + 1);
   let end = max(last, between);
   let top = vec3<i32>(i32(side));
+  // A box ending a texel or none past its first leaves the parts after
+  // its second empty but its last: that texel's take is the last.
+  let near = select(vec4<u32>(takes.xy, takes.w, 0u), takes, last - first == 2);
   return DabAxis(
     vec3<u32>(clamp(vec3<i32>(first - 1, first, first + 1), vec3<i32>(0), top)),
     vec3<u32>(clamp(vec3<i32>(between, end, max(last + 1, end)), vec3<i32>(0), top)),
     takes,
+    u32(first + 1),
+    near,
   );
 }
 

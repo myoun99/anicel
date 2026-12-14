@@ -81,21 +81,26 @@ fn off_the_law(alphas: &[u8], dab: Dab) -> u32 {
     most
 }
 
-// Boxes under a texel each way (dab.wgsl `dab_narrow_sum`) — inside a
-// texel, the centre an eighth or a quarter off a texel's, and across one
-// texel's centre each way —, then a texel down (`dab_box_sum`), across
-// many, and past the tip whole; a tip squeezed to half, its box down its
-// own columns: each pixel the law, to its rounding.
+// Boxes under two texels each way (dab.wgsl `dab_near_sum`) — inside a
+// texel, the centre an eighth or a quarter off a texel's, across one
+// texel's centre or two each way, out past the tip's edges at its rim —,
+// then two texels and more (`dab_box_sum`), across many, and past the tip
+// whole; a tip squeezed to half, its box down its own columns: each pixel
+// the law, to its rounding.
 #[test]
 fn a_tips_box_lays_its_picture_averaged_over_the_box() {
     let alphas = grain();
     let table = Texture::summed(&alphas, 16).expect("table");
-    for box_ in [[0.375, 0.125], [0.75, 0.875], [0.75, 1.0], [1.5, 2.5], [3.0, 5.0], [40.0, 24.0]] {
+    let near = [[0.375, 0.125], [0.75, 0.875], [0.75, 1.0], [1.5, 1.875], [1.96875, 1.25]];
+    let whole = [[1.5, 2.5], [2.0, 2.0], [3.0, 5.0], [40.0, 24.0]];
+    for box_ in near.into_iter().chain(whole) {
         let off = off_the_law(&alphas, boxed(&table, 8.0, [10.25, 10.125], 1.0, box_));
         assert!(off <= 1, "{box_:?}: {off} off");
     }
-    let off = off_the_law(&alphas, boxed(&table, 8.0, [10.25, 10.125], 0.5, [1.5, 2.5]));
-    assert!(off <= 1, "squeezed: {off} off");
+    for box_ in [[0.9, 1.8], [1.5, 2.5]] {
+        let off = off_the_law(&alphas, boxed(&table, 8.0, [10.25, 10.125], 0.5, box_));
+        assert!(off <= 1, "squeezed {box_:?}: {off} off");
+    }
 }
 
 // A box 2^-9 texel wide within a texel lays the picture as it is read
@@ -120,11 +125,17 @@ fn the_narrowest_box_lays_the_picture_as_it_is_read() {
 }
 
 // The table: each word the alphas above and left of it, a row and a column
-// of nothing first.
+// of nothing first; then the picture two texels on each way, two 0s before
+// it and three after, four bytes a word, and a word more.
 #[test]
 fn a_summed_tip_holds_what_lies_above_and_left_of_each_word() {
     let table = Texture::summed(&[1, 2, 3, 4], 2).expect("table");
-    assert_eq!(table.words[..], [0, 0, 0, 0, 1, 3, 0, 4, 10]);
+    assert_eq!(table.words[..9], [0, 0, 0, 0, 1, 3, 0, 4, 10]);
+    let picture: Vec<u8> = table.words[9..].iter().flat_map(|word| word.to_le_bytes()).collect();
+    let mut drawn = [0u8; 56];
+    drawn[16..18].copy_from_slice(&[1, 2]);
+    drawn[23..25].copy_from_slice(&[3, 4]);
+    assert_eq!(picture, drawn);
 }
 
 // A box reads a summed table and a summed table is read by a box alone —

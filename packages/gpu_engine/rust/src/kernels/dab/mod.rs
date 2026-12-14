@@ -138,6 +138,12 @@ impl Texture {
     /// u32 as the kernel's are: a tip of 4096 texels a side holds less than
     /// 2^32 (255 · 4096² < 2^32), so the wrapped difference is the sum. The
     /// app's tips are 256 at most (`maxBrushTipMaskSide`).
+    ///
+    /// After the table, the picture itself for a box under two texels
+    /// (`dab_near_sum`): side + 5 bytes a row and as many rows — the tip two
+    /// texels on each way, two 0s before it and three after for the texels
+    /// such a box reaches past it —, four bytes a word, the first in its low
+    /// byte, and one word more for a row's four bytes read as two words.
     pub(crate) fn summed(alphas: &[u8], side: u32) -> Option<Texture> {
         let length = side as usize * side as usize;
         if side == 0 || side > 4096 || alphas.len() != length {
@@ -153,6 +159,14 @@ impl Texture {
                 words[(row + 1) * width + column + 1] = above.wrapping_add(along);
             }
         }
+        let wide = side + 5;
+        let mut picture = vec![0u8; wide * wide];
+        for (row, alphas) in alphas.chunks_exact(side).enumerate() {
+            let at = (row + 2) * wide + 2;
+            picture[at..at + side].copy_from_slice(alphas);
+        }
+        picture.resize(picture.len().next_multiple_of(4) + 4, 0);
+        words.extend(picture.chunks_exact(4).map(|bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])));
         Some(Texture::made(side as u32, true, words.into()))
     }
 
