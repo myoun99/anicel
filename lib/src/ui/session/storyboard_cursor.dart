@@ -8,6 +8,7 @@ import '../../models/storyboard_coverage.dart';
 import '../../models/timeline_coverage.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/track_conte_row.dart';
+import '../../models/track_conte_words_row.dart';
 import '../../services/editing/run_id_mint.dart' show mintConteInkId;
 import '../storyboard_layer_policy.dart';
 import 'active_cut_controllers.dart';
@@ -39,6 +40,28 @@ class StoryboardCursor {
   final FrameIds _frameIds;
   final ActiveCutControllers _controllers;
   final RangeSelections _rangeSelections;
+
+  /// The words block the storyboard stands on (I-219): the conte panel
+  /// under the playhead, where the row stood on is a track's words row —
+  /// what its Edit button and a double click on the block open. Null off
+  /// that row, in a gap and where no panel stands there (F-105: 「편집
+  /// 버튼은 빈 칸에서 꺼진다」).
+  ConteWordsBlock? get conteWordsBlockStoodOn {
+    final row = _selection.storyboardStandingRow;
+    final trackId = row is LayerRowAddress
+        ? trackIdOfConteWordsRow(row.layerId)
+        : null;
+    if (trackId == null) {
+      return null;
+    }
+    return conteWordsBlockAt(
+      conteWordsBlocksOn([
+        for (final entry in _timeline.trackFrameAxis().entries)
+          if (entry.trackId == trackId) entry,
+      ]),
+      _selection.editingGlobalFrame,
+    );
+  }
 
   /// Writes a conte cell's ACTION text, undoably.
   ///

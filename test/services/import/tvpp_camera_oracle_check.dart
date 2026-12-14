@@ -19,8 +19,8 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   // Google Drive names its own folder in the system's language.
   final decode = [
-    r'G:\My Drive\Creative\Coding\Anicel\参考\tvp_decode',
-    r'G:\マイドライブ\Creative\Coding\Anicel\参考\tvp_decode',
+    r'G:\My Drive\Creative\Coding\Anicel\reference\formats\tvpaint',
+    r'G:\マイドライブ\Creative\Coding\Anicel\reference\formats\tvpaint',
   ].firstWhere((path) => Directory(path).existsSync(), orElse: () => '');
 
   /// The worst gap from TVPaint's own bake, of the import's bake and of the

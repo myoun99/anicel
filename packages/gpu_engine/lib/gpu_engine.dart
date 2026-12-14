@@ -462,6 +462,9 @@ class GpuEngine {
             reserved: said.reserved,
             allocated: said.allocated,
             blocks: said.blocks,
+            views: said.views == 0
+                ? null
+                : (most: said.viewsMost, held: said.views),
           );
   });
 
@@ -1197,8 +1200,15 @@ typedef GpuVideoMemory = ({
 /// What an engine's device allocator holds of the GPU's memory, in bytes:
 /// all it has taken in blocks (`reserved`) — what the driver bills the
 /// process —, what of them it has handed out (`allocated`), and how many
-/// blocks those are.
-typedef GpuAllocatorBlocks = ({int reserved, int allocated, int blocks});
+/// blocks those are. And the views its shaders' heap holds (`held`), the
+/// most it has had given out at once (`most`) — null where the device
+/// makes no such heap (rust/src/device.rs `VIEWS`).
+typedef GpuAllocatorBlocks = ({
+  int reserved,
+  int allocated,
+  int blocks,
+  ({int most, int held})? views,
+});
 
 /// A tile with nothing on it, as a tile set names one.
 const _noTile = 0xFFFFFFFF;
@@ -4141,6 +4151,65 @@ Pointer<Uint32> _edges(Arena arena, (int, int, int, int) rect) {
   return arena<Uint32>(4)..asTypedList(4).setAll(0, [left, top, right, bottom]);
 }
 
+/// A view's sheets (rust/src/kernels/composite/shown.rs): for each run of
+/// the screens it shows one over another through one camera, their
+/// composite kept at the world's pixels, laid again where
+/// what they hold changed — what [GpuScreen.showStack] draws the view's
+/// shows from, by the GPU's own filter, handed them from its first show to
+/// its last.
+///
+/// 🗣️유저 2026-12-13 (card the-galaxy-tab-canvas-went-slow-on-build-1095-Q18,
+/// 「합성본 한 장을 GPU 필터로 줄이기(구조)」): 🔬on the Galaxy Tab S9 a show
+/// went 25–47 ms to 7 ms, an O.L's 47–97 to 11–15 — read between halvings
+/// under 50% then, which R1's tent over the sheet's own texels took the
+/// place of that day (sheet.rs has why). ⚠️What it costs: the world's
+/// pixels once more for each run of screens a view shows at once
+/// ([bytes]).
+class GpuSheets implements _OfAnEngine {
+  /// None yet, for the shows of a view on [_engine].
+  GpuSheets(this._engine)
+    : _given = _Held(rust.shownNew(_engine._engine), "a view's sheets") {
+    _unfreed.add(this);
+  }
+
+  @override
+  final GpuEngine _engine;
+
+  /// The engine's sheets, for each show handed them; refused by name once
+  /// they are [free]d ([_Held]).
+  Pointer<rust.ShownSheets> get _sheets => _given.ofIt;
+  final _Held<rust.ShownSheets> _given;
+
+  /// The bytes its sheets keep on the GPU, as the last show handed them
+  /// left them.
+  int get bytes => rust.shownBytes(_sheets);
+
+  /// The bytes of every view's sheets not freed ([bytes]): what the memory
+  /// census weighs them by.
+  static int get liveBytes {
+    var bytes = 0;
+    for (final sheets in _unfreed) {
+      bytes += sheets.bytes;
+    }
+    return bytes;
+  }
+
+  static final _unfreed = <GpuSheets>{};
+
+  /// How many views' sheets are not freed: what each test asks as it ends
+  /// (test/flutter_test_config.dart) — a view's sheets hold the tiles they
+  /// were laid from.
+  @visibleForTesting
+  static int get debugLive => _unfreed.length;
+
+  /// Frees the sheets, waiting for none of the shows handed them ahead,
+  /// which still read them: the engine lets go of them behind those.
+  void free() {
+    _unfreed.remove(this);
+    rust.shownFree(_given.letGo());
+  }
+}
+
 /// A canvas's screen (rust/src/kernels/composite/screen.rs): the canvas's
 /// composite kept at its own pixels, made again where it changed
 /// ([compose]), and shown through the camera ([show]) — a pan or a zoom
@@ -4264,11 +4333,17 @@ class GpuScreen implements _OfAnEngine {
   /// 섞어 그린다(근본)」 — the two cuts of an O.L are mixed on one target,
   /// each from its one kept picture, as an export mixes them (the engine's
   /// `show_screens` has what showing each on a texture of its own cost).
+  ///
+  /// Drawn from [sheets] where a view hands its own — laid again first
+  /// where its screens changed since its last show ([GpuSheets]) —; by the
+  /// walk over the screens' tiles where it hands none: a show of one frame
+  /// keeps nothing for the next.
   static void showStack(
     GpuComposite composite,
     GpuSurface target,
     List<GpuShowStep> steps, {
     required (int, int, int, int) rect,
+    GpuSheets? sheets,
   }) {
     final engine = composite._engine;
     final screens = <GpuScreen>[];
@@ -4331,6 +4406,7 @@ class GpuScreen implements _OfAnEngine {
         cameras.length ~/ 6,
         engine._toDrawOn(target, rect),
         _edges(arena, rect),
+        sheets == null ? nullptr : engine._its(sheets)._sheets,
       );
     });
   }
@@ -4367,6 +4443,23 @@ class GpuScreen implements _OfAnEngine {
   /// that screen's to weigh; nobody's once that one is let go
   /// ([GpuEngine.unownedPictureBytes]).
   int get bytes => rust.screenBytes(_screen);
+
+  /// The box round the pixels — [left, top, right, bottom) — where this
+  /// screen shows otherwise than [other], each as a [show] handed over now
+  /// reads it: the tiles each holds at another slot of the engine's
+  /// pictures, empty where none. A slot is one tile's while it is held,
+  /// and a tile made again takes one of its own, so a tile both hold at
+  /// one slot is the same bytes. Null where the engine does not tell it at
+  /// once: a [compose] of either handed over and not yet through, either
+  /// laid this moment, nothing composed on one, or the two over other
+  /// pixels. Waits for nothing.
+  (int, int, int, int)? apartFrom(GpuScreen other) => using((arena) {
+    final apart = arena<Int32>(4);
+    if (!rust.screensApart(_screen, _engine._its(other)._screen, apart)) {
+      return null;
+    }
+    return (apart[0], apart[1], apart[2], apart[3]);
+  });
 
   /// The bytes of every screen's canvas the engine keeps: each screen's
   /// [bytes], counted off as its [free] returns.

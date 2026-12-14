@@ -74,6 +74,7 @@ class _InteractiveCanvasBuild {
     EditorSessionManager session, {
     required bool isCameraLayerActive,
     required bool showCameraOverlay,
+    required int handedDown,
   }) {
     _isPlaybackActive = session.playbackRig.playback.isActive;
     _canvasPlays = _state._playsOnTheCanvas;
@@ -181,7 +182,63 @@ class _InteractiveCanvasBuild {
                 cameraFrameSize: session.camera.cameraFrameSize,
               )
             : null);
-    final canvas = RepaintBoundary(
+    final canvas = keptWhileSame(
+      _state._canvasKept,
+      #canvas,
+      _standsOn(
+        session,
+        handedDown: handedDown,
+        isCameraLayerActive: isCameraLayerActive,
+        showCameraOverlay: showCameraOverlay,
+      ),
+      () => _canvasOf(session, isCameraLayerActive: isCameraLayerActive),
+    );
+    // A press while a move waits for its frame is the frame moved to's.
+    return PressesWaitForTheFrame(
+      moves: _isPlaybackActive ? null : session.standsWithItsPicture,
+      child: canvas,
+    );
+  }
+
+  /// What the host reads that a step of the frame can move, with the count
+  /// of builds handed down to the canvas ([_FrameRetargetScope]): the
+  /// canvas is built anew where any of it moved, and handed back as it was
+  /// where none did. A value with no likeness of its own (an effect
+  /// resolved at the frame) counts as itself — moved at every step.
+  Object _standsOn(
+    EditorSessionManager session, {
+    required int handedDown,
+    required bool isCameraLayerActive,
+    required bool showCameraOverlay,
+  }) {
+    final pose = _interactivePose;
+    return (
+      handedDown: handedDown,
+      camera: (isCameraLayerActive, showCameraOverlay, _cameraOverlayVisible),
+      runs: (_isPlaybackActive, _canvasPlays, _inGap),
+      cut: ByIdentity(session.activeCutOrNull),
+      cel: _selection?.toBrushFrameKey(),
+      pose: pose == null
+          ? null
+          : (pose.a, pose.b, pose.c, pose.d, pose.tx, pose.ty),
+      activeLayer: ByIdentity(_activeLayer),
+      canPose: _canPoseActiveLayer,
+      fit: _fitFocusRect,
+      opacity: _layerStack.activeLayerOpacity,
+      effects: ByList(_layerStack.activeSourceEffects),
+      standingRow: (
+        _EditorCanvasAreaState._standingRowTakesStrokes(session),
+        _EditorCanvasAreaState._standingRowIsDrawn(session),
+      ),
+    );
+  }
+
+  /// The canvas: the host under the keys it is carried by.
+  Widget _canvasOf(
+    EditorSessionManager session, {
+    required bool isCameraLayerActive,
+  }) {
+    return RepaintBoundary(
       // D13: the actuation gate's navigation region — the canvas PANEL's
       // rect (viewport gestures, zoom buttons, panbars), measured by the
       // gate at event time. Attached here so the region is exactly what
@@ -234,11 +291,6 @@ class _InteractiveCanvasBuild {
           ),
         ),
       ),
-    );
-    // A press while a move waits for its frame is the frame moved to's.
-    return PressesWaitForTheFrame(
-      moves: _isPlaybackActive ? null : session.standsWithItsPicture,
-      child: canvas,
     );
   }
 
@@ -364,9 +416,15 @@ class _InteractiveCanvasBuild {
       // I-37: stood on a folder, a transform takes up every drawing row
       // inside it — the same ladder's answer at the playhead.
       transformCelsUnderfoot: session.pixelVerbs.transformCelsUnderfoot,
-      // F-564: the frame range is the one input of that answer the host is
-      // not built again for.
-      transformCelsUnderfootChanges: session.frameRangeSelection,
+      // F-564: the inputs of that answer the host is not built again for —
+      // the frame range, and a step the host is handed back across
+      // ([_FrameRetargetScope]): stood on a folder or a range, the cels a
+      // box walked onto lifts are another frame's though the cel stood on
+      // is not (I-37 · F-329).
+      transformCelsUnderfootChanges: Listenable.merge([
+        session.frameRangeSelection,
+        _state._frameTurnedTo,
+      ]),
       // F-293: the cut tool's stamp lands where 픽셀 붙여넣기 lands — the
       // ground is read by the one that reads it for the paste.
       pieceGround: session.pixelVerbs.pieceGround,
@@ -622,15 +680,7 @@ class _InteractiveCanvasBuild {
       ),
       fillsContinuously: () =>
           _state.widget.brushToolState.value.fillOptions.continuous,
-      fillGradient: switch (_state.widget.colorBackground) {
-        final sub? => () => (
-          options:
-              _state.widget.brushToolState.value.fillOptions
-                  .gradient,
-          sub: sub.value,
-        ),
-        null => null,
-      },
+      colorBackground: _state.widget.colorBackground,
       // The SHAPE fill's pieces. No cut, no frame, no surfaces: a
       // drawn outline is filled whatever is under it, so it never
       // reads the picture — which is why this line is short and
@@ -774,7 +824,12 @@ class _InteractiveCanvasBuild {
               // picture, as a drag does.
               builder: (context, _) => ValueListenableBuilder<ShiageView>(
                 valueListenable: session.shiageView,
-                builder: (context, _, _) => build(context),
+                // The frame the canvas turned to, where a step hands the
+                // host back as it was ([_FrameRetargetScope]).
+                builder: (context, _, _) => ValueListenableBuilder<int>(
+                  valueListenable: _state._frameTurnedTo,
+                  builder: (context, _, _) => build(context),
+                ),
               ),
             ),
           ),
@@ -987,10 +1042,23 @@ class _InteractiveCanvasBuild {
               viewport,
               drawnLive: drawnLive,
             ),
-            around: (picture) => [
+            around: (picture, _) => [
               if (picture != null) StackedGroup([picture], within: cutTo),
             ],
           ),
+        // The shot's name tags over all the frame shows — the ghosts too —
+        // under the fade, which thins the cut they stand on: on the frame
+        // their own picture is ([_nameTagsOver]), whose edge is the shot's.
+        if (_inGap
+            ? null
+            : _nameTagsOver(
+                session,
+                nameTagsPictureOf(cut, session.currentFrameIndex),
+                panelsViewport,
+                shot,
+              )
+            case final tags?)
+          ShownGuest(tags, around: (picture, _) => [?picture]),
         if (fade != null)
           ..._state._cutFadeOver(
             panelsViewport,
@@ -1062,6 +1130,53 @@ class _InteractiveCanvasBuild {
     wholeFrames: false,
     drawnLive: drawnLive,
   );
+
+  /// The SE rows' name tags of the frame the canvas shows — the shot's own
+  /// picture of them (`FrameGhosts.nameTags`) — laid where the camera's
+  /// frame stands: seen through the camera's [shot], on the frame the
+  /// panel's [view] holds still, so a camera's move moves none of them;
+  /// through none, on the frame where the camera stands on the canvas, in
+  /// one sample. Fitted either way, as the frame is laid on a panel
+  /// ([cameraFrameOutline]) and as a canvas seen through no camera lands.
+  /// None where the shot names no one: a picture of nothing is a pass of
+  /// the screen for nothing.
+  ///
+  /// 🗣️F-651 (유저 2026-12-12: 「완성된 카메라 위에 올리는식으로 구조 바꿔서
+  /// 안흔들리게」). ↩️They were rows of the canvas's picture, laid back
+  /// through the camera onto its grid at every frame: they trembled on a
+  /// camera that moved.
+  FramePictureView? _nameTagsOver(
+    EditorSessionManager session,
+    DemandedPicture tags,
+    CanvasViewport view,
+    CameraShotAt? shot,
+  ) {
+    final nodes = session.playbackRig.framePictures.stackOf(tags);
+    if (nodes.isEmpty) {
+      return null;
+    }
+    final standing = !_canvasPlays;
+    return FramePictureView(
+      key: const ValueKey<String>('canvas-name-tags'),
+      run: (
+        landings: session.playbackRig.prerenderScheduler.landings,
+        pictures: session.playbackRig.framePictures,
+      ),
+      picture: tags,
+      nodes: nodes,
+      viewport: shot != null
+          ? view
+          : viewportOfTheShot(
+              view,
+              session.seEntries.shotForCutFrame(tags.cut, tags.frameIndex),
+            ),
+      landing: PictureLanding.fitted,
+      // As the frame under them is: made where it is missed standing, and
+      // made ahead of a run.
+      laysWhatItMisses: standing,
+      wholeFrames: !standing,
+    );
+  }
 
   /// What is stacked OVER the canvas inside the viewport: the guides and
   /// their edit layer, the SE name tags, the fade wash past the cut's end
@@ -1185,7 +1300,7 @@ class _InteractiveCanvasBuild {
   ) => ShotClip(
     // Cut as the picture under it is: a fade that thins the frame thins
     // every pixel the picture shows.
-    cutTo: [if (shot != null) cameraFrameOutline(viewport, shot)],
+    cutTo: [if (shot != null) cameraFrameOutline(viewport, shot, _canvasSize)],
     child: over,
   );
 

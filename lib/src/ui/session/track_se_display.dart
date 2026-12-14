@@ -5,6 +5,7 @@ import '../../models/layer_id.dart';
 import '../../models/timeline_empty_gaps.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/track.dart';
+import '../../models/track_conte_words_row.dart';
 import '../../models/track_projection_row.dart';
 import '../../models/track_frame_range.dart';
 import '../../models/track_se_window.dart';
@@ -108,10 +109,12 @@ class TrackSeDisplay {
     // escalated lane drag anchors the track-axis selection on it. And so are
     // the track's PROJECTION rows (I-73): the cuts' conte layers and camera
     // layers shown as rows of this rail, which no cut's layer id names
-    // ([trackIdOfProjectionRow]).
+    // ([trackIdOfProjectionRow]) — and its words row (I-219), a reading of
+    // the conte.
     final mintedFor =
         trackIdOfTransformLaneCarrier(layerId) ??
-        trackIdOfProjectionRow(layerId);
+        trackIdOfProjectionRow(layerId) ??
+        trackIdOfConteWordsRow(layerId);
     return trackSeAnywhere(layerId)?.track ??
         _transitions.trackTransitionOwner(layerId) ??
         (mintedFor == null ? null : _project.trackById(mintedFor));

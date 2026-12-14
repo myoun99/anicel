@@ -41,6 +41,7 @@ import '../brush/canvas_selection_commands.dart';
 import '../brush/transform_tool_options.dart';
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
+import '../shortcuts/editor_action_icons.dart' show editorActionGlyph;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../text/app_strings.dart' show AppText;
@@ -179,20 +180,15 @@ typedef SelectionPillRows = ({
 /// its order — 「상 · 하 · 좌 · 우 (TVP 와 같게)」: a canvas pixel each way,
 /// each an action of its own (I-40).
 enum SelectionNudgeWay {
-  up(0, -1, 0, EditorActionIds.selectionNudgeUp),
-  down(0, 1, 2, EditorActionIds.selectionNudgeDown),
-  left(-1, 0, 3, EditorActionIds.selectionNudgeLeft),
-  right(1, 0, 1, EditorActionIds.selectionNudgeRight);
+  up(0, -1, EditorActionIds.selectionNudgeUp),
+  down(0, 1, EditorActionIds.selectionNudgeDown),
+  left(-1, 0, EditorActionIds.selectionNudgeLeft),
+  right(1, 0, EditorActionIds.selectionNudgeRight);
 
-  const SelectionNudgeWay(this.dx, this.dy, this.quarterTurns, this.actionId);
+  const SelectionNudgeWay(this.dx, this.dy, this.actionId);
 
   final int dx;
   final int dy;
-
-  /// How far its ▲ is turned clockwise — ONE triangle four ways.
-  /// ⛔Not the shut-twirl glyph for ▶: that glyph is the one twirl's
-  /// (`one_twirl_test`).
-  final int quarterTurns;
 
   final String actionId;
 
@@ -934,6 +930,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// or null.
   _MoveSession? get _session => _box?.session;
 
+  /// The session whose landing 확정 pressed, till that press is taken
+  /// ([_landBehindTheWaitWindow]): a walk carries it nowhere
+  /// ([didUpdateWidget]) — its step lands it as it stood.
+  _MoveSession? _pressedLanding;
+
   /// What floats now — nothing outside a session.
   List<_Float> get _floats => _session?.floats ?? const [];
 
@@ -1435,7 +1436,14 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       _bindCommands();
       widget.selectionCommands?.addListener(_adoptChannelRegion);
     }
-    if (oldWidget.frameToken != widget.frameToken) {
+    // 🚨F-615: 「the box as it stands when 확정 is pressed is what the range
+    // lands with」 — a walk while its press is under way carries nothing.
+    // ↩️It carried the box onto the cel walked to, and the step landed
+    // that one alone: the range's other cels, worked out ahead, were
+    // dropped (보드/인프라 2026-12-12, a press on the ruler 1.7 s into a
+    // confirm — card a-four-row-transform-takes-four-undos ②).
+    if (oldWidget.frameToken != widget.frameToken &&
+        !(_pressedLanding != null && identical(_pressedLanding, _session))) {
       // Build-phase safety (R15-⑤): this runs inside didUpdateWidget —
       // the drag-end notify reaches ancestor setState and must defer.
       //
@@ -1739,6 +1747,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       final session? when _sessionHasChanges => session,
       _ => null,
     };
+    _pressedLanding = landing;
     unawaited(
       takeBehindTheWaitWindow(
         context,
@@ -1759,7 +1768,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         blocks: landing == null
             ? const []
             : widget.confirmLandsOn?.call() ?? const [],
-      ).then((_) => then?.call()),
+      ).whenComplete(() {
+        if (identical(_pressedLanding, landing)) {
+          _pressedLanding = null;
+        }
+      }).then((_) => then?.call()),
     );
   }
 
@@ -4426,10 +4439,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         keyValue: 'selection-pill-nudge-${way.name}',
         shortcuts: [way.actionId],
         tooltip: way.label,
-        icon: RotatedBox(
-          quarterTurns: way.quarterTurns,
-          child: const Icon(Icons.arrow_drop_up),
-        ),
+        icon: editorActionGlyph(way.actionId)!,
         onPressed: switch (widget.nudge) {
           final nudge? => () => nudge(way),
           null => null,
@@ -4455,21 +4465,21 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
           keyValue: 'selection-pill-deselect',
           shortcuts: const [EditorActionIds.selectionDeselect],
           tooltip: editorActionLabel(EditorActionIds.selectionDeselect),
-          icon: const Icon(Icons.deselect),
+          icon: editorActionGlyph(EditorActionIds.selectionDeselect)!,
           onPressed: commands?.deselect,
         ),
         AppIconButton(
           keyValue: 'selection-pill-invert-in-canvas',
           shortcuts: const [EditorActionIds.selectionInvertInCanvas],
           tooltip: editorActionLabel(EditorActionIds.selectionInvertInCanvas),
-          icon: const _InvertGlyph(wall: Icons.crop_square),
+          icon: editorActionGlyph(EditorActionIds.selectionInvertInCanvas)!,
           onPressed: invert(InvertReach.canvas),
         ),
         AppIconButton(
           keyValue: 'selection-pill-invert',
           shortcuts: const [EditorActionIds.selectionInvert],
           tooltip: editorActionLabel(EditorActionIds.selectionInvert),
-          icon: const _InvertGlyph(wall: Icons.crop_free),
+          icon: editorActionGlyph(EditorActionIds.selectionInvert)!,
           onPressed: invert(InvertReach.pasteboard),
         ),
         if (mask == null)
@@ -4923,25 +4933,4 @@ SelectionVisibleRect canvasShownPadded(
     right: bounds.right + padding,
     bottom: bounds.bottom + padding,
   );
-}
-
-/// 선택 반전's glyph: the reversal ([Icons.invert_colors]) inside [wall] —
-/// the canvas whole for the canvas's own inside, its corners alone for past
-/// it (I-165 · I-108's two walls).
-class _InvertGlyph extends StatelessWidget {
-  const _InvertGlyph({required this.wall});
-
-  final IconData wall;
-
-  @override
-  Widget build(BuildContext context) {
-    final size = IconTheme.of(context).size ?? 24;
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Icon(wall),
-        Icon(Icons.invert_colors, size: size / 2),
-      ],
-    );
-  }
 }

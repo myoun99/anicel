@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../widgets/app_window.dart';
 import 'dialog_verb.dart' show submitActions;
 import '../widgets/selected_text_controller.dart';
-import '../text/typed_text.dart';
 
 /// The one "type a short string" window: rename a layer, a cut, a frame, a
 /// brush, a media asset; name a new folder or a preset.
@@ -139,9 +138,6 @@ class _AppPromptDialogState extends State<AppPromptDialog> {
   }
 
   void _submit() {
-    if (!widget.extraHolds) {
-      return;
-    }
     final value = _controller.text.trim();
     final emptyError = widget.emptyError;
     if (value.isEmpty && emptyError != null) {
@@ -149,22 +145,6 @@ class _AppPromptDialogState extends State<AppPromptDialog> {
       return;
     }
     Navigator.of(context).pop(value);
-  }
-
-  /// [field] with [AppPromptDialog.fieldTrailing] on its right, when there
-  /// is one.
-  Widget _besideTrailing(Widget field) {
-    final trailing = widget.fieldTrailing;
-    if (trailing == null) {
-      return field;
-    }
-    return Row(
-      children: [
-        Expanded(child: field),
-        const SizedBox(width: 8),
-        IntrinsicWidth(child: trailing),
-      ],
-    );
   }
 
   @override
@@ -189,27 +169,20 @@ class _AppPromptDialogState extends State<AppPromptDialog> {
             widget.lead!,
             const SizedBox(height: 10),
           ],
-          AppWindowField(
+          AppWindowTextField(
             label: widget.fieldLabel,
             emphasized: true,
-            child: _besideTrailing(
-              TextField(
-          key: widget.fieldKey,
-          controller: _controller,
-          autofocus: true,
-          minLines: widget.multiline ? 8 : 1,
-          maxLines: widget.multiline ? 12 : 1,
-          keyboardType: widget.multiline ? TextInputType.multiline : null,
-          decoration: InputDecoration(errorText: _errorText),
-          onChanged: (_) {
-            if (_errorText != null) {
-              setState(() => _errorText = null);
-            }
-          },
-              onSubmitted: widget.multiline ? null : (_) => _submit(),
-              inputFormatters: typedText(),
-            ),
-            ),
+            fieldKey: widget.fieldKey,
+            controller: _controller,
+            autofocus: true,
+            errorText: _errorText,
+            multiline: widget.multiline,
+            onChanged: (_) {
+              if (_errorText != null) {
+                setState(() => _errorText = null);
+              }
+            },
+            trailing: widget.fieldTrailing,
           ),
           if (widget.extra != null) ...[
             const SizedBox(height: 10),

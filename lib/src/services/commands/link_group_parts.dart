@@ -29,7 +29,7 @@ PartedLinkGroup partLinkGroup(
   List<List<LayerLinkMember>> parts, {
   required String Function(int part) idOf,
 }) {
-  final holder = group.members.first;
+  final holder = group.canonical;
   final held = [
     for (final part in parts)
       if (part.isNotEmpty) part,

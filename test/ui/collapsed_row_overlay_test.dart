@@ -375,6 +375,7 @@ void main() {
                 naturalRailWidth: 100,
                 pixelsPerFrame: 10,
                 framesPerSecond: 24,
+                seLinesRead: true,
                 frameAxisOffset: axis,
                 drawnFrameCount: 13,
                 frameRowBuilder: realRow

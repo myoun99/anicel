@@ -127,6 +127,7 @@ void main() {
           body: TimelineGridLaw(
             ground: host,
             framesPerSecond: 24,
+            seLinesRead: true,
             child: SizedBox(
               width: 600,
               height: 56,

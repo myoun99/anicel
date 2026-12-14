@@ -552,7 +552,11 @@ ConteCellSource _cellSource({
       final inkId? when inkId.isNotEmpty => inkId,
       _ => null,
     },
-    action: exposure?.memo?.actionMemo ?? '',
+    action: storyboardCellWords(
+      storyboard?.timeline,
+      cell,
+      conteStart: conteStart,
+    ),
     camera: camera.work,
     fixedLines: fixedLines,
   );

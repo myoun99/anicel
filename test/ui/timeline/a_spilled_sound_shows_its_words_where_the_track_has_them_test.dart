@@ -134,6 +134,15 @@ void main() {
       [8, line, 'X', 0],
       reason: '⛔전제: the storyboard draws the whole block',
     );
+    // The panel opened: its pictures land before the test goes on — a
+    // shot still laid as the test ends keeps its screen. Its stills lay
+    // the shot's name tags too since F-651, one more lay of the engine's.
+    await untilThePanelPicturesLand(
+      tester,
+      tester
+          .widget<StoryboardTabHost>(find.byType(StoryboardTabHost))
+          .thumbnails!,
+    );
 
     final session = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))

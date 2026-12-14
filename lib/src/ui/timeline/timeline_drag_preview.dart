@@ -363,7 +363,7 @@ class MediaPlacementPreview extends TimelineDragPreview {
   const MediaPlacementPreview({
     this.previewLayers = const {},
     this.silhouette,
-    this.silhouetteRow,
+    this.silhouetteRows = const [],
     this.silhouetteSlot,
   });
 
@@ -375,12 +375,13 @@ class MediaPlacementPreview extends TimelineDragPreview {
   /// do not exist yet differently from the ones that merely moved.
   final ({LayerId layerId, int startIndex, int endIndexExclusive})? silhouette;
 
-  /// The row this drop would ADD, drawn in the gap the rail's caret marks
-  /// (유저 2026-09-12, Q2: 「목업대로 — 실루엣 행을 끼운다」). Null when the
-  /// file is over a row rather than between two.
-  final Layer? silhouetteRow;
+  /// The rows this drop would ADD, top first, drawn in the gap the rail's
+  /// caret marks (유저 2026-09-12, Q2: 「목업대로 — 실루엣 행을 끼운다」) —
+  /// a row a file (🗣️F-702-Q9 「새 레이어는 풀 순서대로 여럿」). Empty when
+  /// the file is over a row rather than between two.
+  final List<Layer> silhouetteRows;
 
-  /// Which gap of the LAYER rows [silhouetteRow] stands in.
+  /// Which gap of the LAYER rows [silhouetteRows] stand in.
   ///
   /// 🚨★★★**DRAWN, NEVER COUNTED.** The gap under the pointer is counted on
   /// the rows WITHOUT this one, and the insert happens where the rows are
@@ -396,14 +397,14 @@ class MediaPlacementPreview extends TimelineDragPreview {
       other is MediaPlacementPreview &&
       mapEquals(other.previewLayers, previewLayers) &&
       other.silhouette == silhouette &&
-      other.silhouetteRow == silhouetteRow &&
+      listEquals(other.silhouetteRows, silhouetteRows) &&
       other.silhouetteSlot == silhouetteSlot;
 
   @override
   int get hashCode => Object.hash(
     mapHash(previewLayers),
     silhouette,
-    silhouetteRow,
+    Object.hashAll(silhouetteRows),
     silhouetteSlot,
   );
 }

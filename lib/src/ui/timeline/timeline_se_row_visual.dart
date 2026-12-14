@@ -15,6 +15,8 @@ import '../../models/timeline_coverage.dart';
 import '../../models/track_frame_range.dart' show frameRangesOverlap;
 import '../../models/track_se_window.dart' show seSoundRunsPast;
 import '../../services/audio/audio_peaks_extractor.dart';
+import '../../services/dialogue_reader.dart'
+    show DialogueReader, sheetDialogueOf;
 import '../audio/sound_cannot_play.dart';
 import '../audio/waveform_painter.dart';
 import '../effective_device_pixel_ratio.dart';
@@ -65,54 +67,70 @@ bool layerKindUsesSeSheetCells(LayerKind kind) => kind == LayerKind.se;
 /// [cutId] is the cut whose delivery each line wears beside its name
 /// ([SeLineTypes.inCut]) — the cut a cut's view shows; null for a strip of
 /// the whole track, where each line wears the one its head's cut has.
+///
+/// [readings]: whether each block shows its line as the timesheet writes
+/// it — in kana, the reading a hand wrote or the draft
+/// ([sheetDialogueOf]) — or as written. 🗣️I-223 (유저 2026-12-14): 「se블록,
+/// 지금 타임라인이나 콘티패널쪽에선 읽기가 아니고 대사 원본이 뜨는데, 어딘가
+/// 설정에서 대사를 표시할지 읽기를 표시할지 정하게하고싶음. 물론
+/// 콘티용지패널이나 타임시트패널이랑 관계없는 얘기」 · 「기본값은 읽기표시」.
 List<Widget> timelineRowSeLabelOverlays({
   required Layer layer,
   required int frameStartIndex,
   required int frameEndIndexExclusive,
   required Axis axis,
+  required bool readings,
   int? spillInLeadFrames,
   CutId? cutId,
   String keyPrefix = 'timeline',
 }) {
   final overlays = <Widget>[];
   final blocks = drawingBlocks(layer.timeline);
-  for (final (index, block) in blocks.indexed) {
-    if (!frameRangesOverlap(
-      block.startIndex,
-      block.endIndexExclusive,
-      frameStartIndex,
-      frameEndIndexExclusive,
-    )) {
-      continue;
+  // The row's lines are read with the dictionary loaded once, as a printed
+  // page's are.
+  if (readings) DialogueReader.hold();
+  try {
+    for (final (index, block) in blocks.indexed) {
+      if (!frameRangesOverlap(
+        block.startIndex,
+        block.endIndexExclusive,
+        frameStartIndex,
+        frameEndIndexExclusive,
+      )) {
+        continue;
+      }
+      final frame = layer.frameById(block.frameId);
+      final line = frame?.name ?? '';
+      final lead = block.startIndex == 0 ? spillInLeadFrames ?? 0 : 0;
+      overlays.add(
+        TimelineFrameSpan(
+          placement: TimelineFrameSpanPlacement(
+            startIndex: block.startIndex - lead,
+            endIndexExclusive: block.endIndexExclusive,
+          ),
+          child: IgnorePointer(
+            key: ValueKey<String>(
+              '$keyPrefix-se-label-${layer.id}-${block.startIndex}',
+            ),
+            child: SeSpanVisual(
+              axis: axis,
+              layer: layer,
+              frames: block.length + lead,
+              dialogue: readings
+                  ? sheetDialogueOf(line, frame?.seReading)
+                  : line,
+              seName: frame?.seName,
+              delivery: frame?.seTypes.inCut(cutId),
+              spacing: frame?.seSpacing ?? SeDialogueSpacing.standard,
+              shownFrom: lead,
+              framesFreeBefore: seFramesFreeBefore(blocks, index),
+            ),
+          ),
+        ),
+      );
     }
-    final frame = layer.frameById(block.frameId);
-    final dialogue = frame?.name;
-    final seName = frame?.seName;
-    final lead = block.startIndex == 0 ? spillInLeadFrames ?? 0 : 0;
-    overlays.add(
-      TimelineFrameSpan(
-        placement: TimelineFrameSpanPlacement(
-          startIndex: block.startIndex - lead,
-          endIndexExclusive: block.endIndexExclusive,
-        ),
-        child: IgnorePointer(
-          key: ValueKey<String>(
-            '$keyPrefix-se-label-${layer.id}-${block.startIndex}',
-          ),
-          child: SeSpanVisual(
-            axis: axis,
-            layer: layer,
-            frames: block.length + lead,
-            dialogue: dialogue ?? '',
-            seName: seName,
-            delivery: frame?.seTypes.inCut(cutId),
-            spacing: frame?.seSpacing ?? SeDialogueSpacing.standard,
-            shownFrom: lead,
-            framesFreeBefore: seFramesFreeBefore(blocks, index),
-          ),
-        ),
-      ),
-    );
+  } finally {
+    if (readings) DialogueReader.letGo();
   }
   return overlays;
 }

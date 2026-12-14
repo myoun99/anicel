@@ -7,10 +7,12 @@ import '../../models/pixel_verb_settings.dart';
 import '../../services/cel_pixel_overwrite.dart' show CelPixelVerb;
 import '../../services/command.dart' show PressedStep;
 import '../brush/tool_glyph.dart'
-    show FillGlyph, FillGlyphIcon, HeldToolGlyph;
+    show HeldToolGlyph;
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
 import '../editor_session_manager.dart';
+import '../shortcuts/editor_action_icons.dart'
+    show editorActionGlyph, editorActionIcon;
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/app_strings.dart';
@@ -80,12 +82,7 @@ class ColourEditRows {
           PixelClipboardVerb.pasteBelow => 'shared-paste-pixels-below-button',
         },
         label: editorActionLabel(pixelClipboardActionIdFor(verb)),
-        icon: switch (verb) {
-          PixelClipboardVerb.cut => Icons.content_cut,
-          PixelClipboardVerb.copy => Icons.content_copy,
-          PixelClipboardVerb.pasteAbove => Icons.flip_to_front,
-          PixelClipboardVerb.pasteBelow => Icons.flip_to_back,
-        },
+        icon: editorActionIcon(pixelClipboardActionIdFor(verb)),
         shortcuts: [pixelClipboardActionIdFor(verb)],
         enabled: session.pixelVerbs.canRunPixelClipboardVerb(verb),
         onSelected: () => _behindTheWaitWindow(
@@ -171,22 +168,12 @@ class ColourEditRows {
     label: editorActionLabel(pixelVerbActionIdFor(verb)),
     // I-192: the fill's bucket and the eyedropper's dropper are held in the
     // hand chosen, as the tools' own buttons wear them.
-    glyph: switch (verb) {
-      CelPixelVerb.replaceColour => const HeldToolGlyph(
-        FillGlyphIcon(FillGlyph.withBar),
-      ),
-      CelPixelVerb.keepColour => const HeldToolGlyph(
-        Icon(Icons.colorize_outlined),
-      ),
-      CelPixelVerb.clearPixels ||
-      CelPixelVerb.binarize ||
-      CelPixelVerb.deleteColour => null,
-    },
+    glyph: _heldFaces[verb],
     icon: switch (verb) {
       CelPixelVerb.replaceColour || CelPixelVerb.keepColour => null,
-      CelPixelVerb.clearPixels => Icons.cleaning_services_outlined,
-      CelPixelVerb.binarize => Icons.contrast,
-      CelPixelVerb.deleteColour => Icons.format_color_reset,
+      CelPixelVerb.clearPixels ||
+      CelPixelVerb.binarize ||
+      CelPixelVerb.deleteColour => editorActionIcon(pixelVerbActionIdFor(verb)),
     },
     shortcuts: [pixelVerbActionIdFor(verb)],
     enabled: session.pixelVerbs.canRunPixelVerb,
@@ -298,3 +285,12 @@ class ColourEditRows {
     );
   }
 }
+
+/// The verbs whose row wears a drawn glyph: the fill's bucket and the
+/// eyedropper's dropper, as the tools' own buttons wear them, held in the
+/// hand chosen. Made once, as the const glyphs they were: the canvas's
+/// pill wears the very glyph its list's row names.
+final Map<CelPixelVerb, Widget> _heldFaces = {
+  for (final verb in [CelPixelVerb.replaceColour, CelPixelVerb.keepColour])
+    verb: HeldToolGlyph(editorActionGlyph(pixelVerbActionIdFor(verb))!),
+};

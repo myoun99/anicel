@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../../models/app_frame_count_settings.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
+import '../../models/dialogue_reading.dart';
 import '../../models/project_frame_rate.dart';
 import '../../models/se_dialogue_spacing.dart';
 import '../../models/se_line_type.dart';
 import '../../services/audio/audio_peaks_extractor.dart';
+import '../../services/dialogue_reader.dart';
 import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
 import '../widgets/ellipsis_text.dart';
@@ -15,10 +17,8 @@ import '../widgets/frame_count_field.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/pill_strip.dart';
 import 'instance_edit_dialog.dart';
-import 'instance_edit_preview.dart';
 import 'se_offset_strip.dart';
 import '../input/control_press_claim.dart';
-import '../text/typed_text.dart';
 
 /// A sound the edited SE instance carries: what to show, and the opaque
 /// token the host uses to find it again (R5 #19) — and, for its start
@@ -42,6 +42,7 @@ class SeInstanceDialogResult {
     required this.dialogue,
     this.seTypes = SeLineTypes.allOn,
     this.spacing = SeDialogueSpacing.standard,
+    this.reading,
     this.unlinkedAudioTokens = const {},
     this.audioOffsets = const {},
     this.audioGains = const {},
@@ -56,6 +57,10 @@ class SeInstanceDialogResult {
 
   /// Where the line's glyphs stand on the block (F-496 ③).
   final SeDialogueSpacing spacing;
+
+  /// The reading a hand wrote for the line (I-217-Q2) — null where the
+  /// window shows the draft.
+  final SeReading? reading;
 
   /// The [SeInstanceAudioLink.token]s of the sounds unlinked in this
   /// sitting. Empty on every dialog that never showed one — unlinking is a
@@ -72,10 +77,15 @@ class SeInstanceDialogResult {
 }
 
 /// The SE layer's instance editor — name (speaker/effect, accent box) +
-/// dialogue, one line each (F-584), with the live paper-block preview.
+/// dialogue, one line each (F-584).
 /// New entries are created ONE frame long, like drawing cels — the comma
 /// grips own the length afterwards (the R3 length input is retired). Pops
 /// a [SeInstanceDialogResult], or nothing on cancel.
+///
+/// 🗣️F-704 (유저 2026-12-13): 「se블록 편집창의 미리보기항목, 낡았기도 한데
+/// 필요없어보이니 삭제」 — the block shows itself on the timeline once OK
+/// lands it. ↩️It showed a paper block of the line below its fields
+/// (`InstanceEditPreview.se`), repainted on every keystroke.
 class SeInstanceDialog extends StatefulWidget {
   const SeInstanceDialog({
     super.key,
@@ -85,16 +95,19 @@ class SeInstanceDialog extends StatefulWidget {
     this.cuts = const [],
     this.initialCutId,
     this.creating = false,
-    this.previewAxis = Axis.horizontal,
     this.linkedAudio = const [],
     this.initialSpacing = SeDialogueSpacing.standard,
-    this.blockFrames,
+    this.initialReading,
     this.frameRate = ProjectFrameRate.fps24,
     this.onCountEntryChanged,
   });
 
   final String initialSeName;
   final String initialDialogue;
+
+  /// The reading a hand wrote for the line (I-217-Q2), or null for the
+  /// draft.
+  final SeReading? initialReading;
 
   /// The deliveries the block has (I-20, F-386) — ON for one that never
   /// chose.
@@ -118,17 +131,9 @@ class SeInstanceDialog extends StatefulWidget {
   /// Whether a new entry is being created (title wording only).
   final bool creating;
 
-  /// Follows the timeline orientation so the preview matches what the
-  /// user is looking at.
-  final Axis previewAxis;
-
   /// Where the line's glyphs stand on the block (F-496 ③) — the standard
   /// for one that never set them.
   final SeDialogueSpacing initialSpacing;
-
-  /// How many frames the edited block runs — what the preview lays its
-  /// glyphs over. Null previews a block filling the strip.
-  final int? blockFrames;
 
   /// The project's rate — what the spacing's counts are typed against as
   /// seconds+frames ([FrameCountField]).
@@ -150,27 +155,66 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
     text: widget.initialDialogue,
   );
 
+  /// The reading a hand wrote — the one the window opened with, or one
+  /// written in this sitting — and none while the field shows the draft.
+  late SeReading? _hand = widget.initialReading;
+
+  late final TextEditingController _readingController = TextEditingController(
+    text: _hand?.kana ?? DialogueReader.kanaDraftOf(widget.initialDialogue),
+  );
+
   @override
   void initState() {
     super.initState();
-    // Live preview: repaint on every keystroke.
-    _seNameController.addListener(_onFieldsChanged);
-    _dialogueController.addListener(_onFieldsChanged);
+    DialogueReader.hold();
+    _dialogueController.addListener(_onDialogueChanged);
+    _readingController.addListener(_onReadingChanged);
   }
 
-  void _onFieldsChanged() => setState(() {});
+  /// 🗣️I-217-Q2 (유저 2026-12-12 → a): a line no hand read is read again as
+  /// it is typed; a line a hand read keeps its reading, and the field says
+  /// it is old ([seReadingIsOld]).
+  void _onDialogueChanged() {
+    if (_hand == null) {
+      _showReading(DialogueReader.kanaDraftOf(_dialogue));
+    }
+    setState(() {});
+  }
 
-  /// The dialogue as typed, which the preview shows and OK keeps: every
-  /// space is a glyph's place on the block, the ends' too. 🗣️F-484 (유저
-  /// 2026-10-27): 「띄어쓰기 할때마다도 라이브로 보여지도록」. ↩️Both
-  /// trimmed it (since 07-09, nobody's order), so a space typed at the end
-  /// showed only once a letter followed it, and OK dropped it.
+  /// A hand that changes the reading writes it for the line as it stands.
+  void _onReadingChanged() {
+    final kana = _readingController.text;
+    if (kana == (_hand?.kana ?? DialogueReader.kanaDraftOf(_dialogue))) {
+      return;
+    }
+    setState(() => _hand = (kana: kana, line: _dialogue.trim()));
+  }
+
+  void _showReading(String kana) {
+    if (_readingController.text != kana) {
+      _readingController.text = kana;
+    }
+  }
+
+  void _backToTheDraft() {
+    setState(() => _hand = null);
+    _showReading(DialogueReader.kanaDraftOf(_dialogue));
+  }
+
+  /// The dialogue as typed, which OK keeps: every space is a glyph's place
+  /// on the block, the ends' too. 🗣️F-484 (유저
+  /// 2026-10-27): 「띄어쓰기 할때마다도 라이브로 보여지도록」. ↩️Both the
+  /// window's preview and OK trimmed it (since 07-09, nobody's order), so a
+  /// space typed at the end showed only once a letter followed it, and OK
+  /// dropped it. The preview has left the window since (F-704).
   String get _dialogue => _dialogueController.text;
 
   @override
   void dispose() {
     _seNameController.dispose();
     _dialogueController.dispose();
+    _readingController.dispose();
+    DialogueReader.letGo();
     super.dispose();
   }
 
@@ -204,6 +248,7 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
         dialogue: _dialogue,
         seTypes: _seTypes.shownIn([for (final cut in widget.cuts) cut.id]),
         spacing: _spacing,
+        reading: _hand,
         unlinkedAudioTokens: Set.unmodifiable(_unlinked),
         audioOffsets: Map.unmodifiable({
           for (final MapEntry(key: token, value: offset) in _offsets.entries)
@@ -257,6 +302,47 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
           ),
         ],
       ),
+    );
+  }
+
+  /// The line in kana as the timesheet writes it (I-217-Q2): the draft, or
+  /// what a hand made of it — and under it, always in its place, the word
+  /// that a hand's reading is of an older line, and the draft offered back.
+  Widget _readingField(AppStrings strings) {
+    final theme = Theme.of(context);
+    final old = seReadingIsOld(_hand, _dialogue);
+    final toDraft = _hand == null ? null : _backToTheDraft;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppWindowTextField(
+          label: strings.seReadingLabel,
+          fieldKey: const ValueKey<String>('se-reading-field'),
+          controller: _readingController,
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                old ? strings.seReadingOld : '',
+                key: const ValueKey<String>('se-reading-old'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ),
+            ControlPressClaim(
+              onPressed: toDraft,
+              child: TextButton(
+                key: const ValueKey<String>('se-reading-to-draft'),
+                onPressed: silentPress(toDraft),
+                child: Text(strings.seReadingToDraft),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -397,42 +483,28 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
           // window (`AppPromptDialog`, the work settings). ↩️The dialogue
           // took line breaks (since 07-09, nobody's order) that a block,
           // laying its glyphs along one line, had no place for.
-          AppWindowField(
+          AppWindowTextField(
             label: strings.seNameLabel,
-            child: TextField(
-              key: const ValueKey<String>('se-name-field'),
-              controller: _seNameController,
-              onSubmitted: (_) => _submit(),
-              inputFormatters: typedText(),
-            ),
+            fieldKey: const ValueKey<String>('se-name-field'),
+            controller: _seNameController,
           ),
           const SizedBox(height: 12),
           _typeField(strings),
           const SizedBox(height: 12),
-          AppWindowField(
+          AppWindowTextField(
             label: strings.seDialogueLabel,
             emphasized: true,
-            child: TextField(
-              key: const ValueKey<String>('se-dialogue-field'),
-              controller: _dialogueController,
-              autofocus: true,
-              onSubmitted: (_) => _submit(),
-              inputFormatters: typedText(),
-            ),
+            fieldKey: const ValueKey<String>('se-dialogue-field'),
+            controller: _dialogueController,
+            autofocus: true,
           ),
+          const SizedBox(height: 12),
+          _readingField(strings),
           const SizedBox(height: 12),
           _spacingField(strings),
           const SizedBox(height: 12),
           _linkedAudioField(strings),
         ],
-      ),
-      preview: InstanceEditPreview.se(
-        axis: widget.previewAxis,
-        dialogue: _dialogue,
-        seName: _seNameController.text.trim(),
-        delivery: _seTypes.inCut(_cutId),
-        spacing: _spacing,
-        blockFrames: widget.blockFrames,
       ),
       onSubmit: _submit,
     );

@@ -10,6 +10,7 @@ import '../../models/timesheet_document.dart';
 import '../../models/transition_geometry.dart';
 import '../../models/xdts_sheet_half.dart';
 import '../../models/xdts_viewer_notation.dart';
+import '../dialogue_reader.dart';
 
 /// Builds an XDTS (exchange digital time sheet, OpenToonz/Toei) document
 /// for one cut, straight from the unified timeline model.
@@ -337,22 +338,34 @@ List<Map<String, dynamic>> _trackFrames(
 }
 
 /// An SE layer's dialog track: each block's speaker — the name its accent
-/// box shows ([Frame.seName]), empty where it has none — and its line
-/// ([_drawingSpans]), the two values `xdtsio`'s spec gives a dialog's first
-/// frame (「enter the speaker name in the first element, and the dialog's
-/// string in the second element」).
+/// box shows ([Frame.seName]), empty where it has none — and its line as the
+/// printed sheet writes it, in kana ([sheetDialogueOf], I-217), the two
+/// values `xdtsio`'s spec gives a dialog's first frame (「enter the speaker
+/// name in the first element, and the dialog's string in the second
+/// element」). A block with no line writes its head ([_drawingSpans]).
 List<Map<String, dynamic>> _dialogTrackFrames(
   Layer layer,
   int duration,
   InbetweenMark unnamedMark,
-) => _trackFrames(
-  _drawingSpans(
-    layer,
-    unnamedMark,
-    (frame, head) => [frame.seName ?? '', head],
-  ),
-  duration,
-);
+) {
+  DialogueReader.hold();
+  final frames = _trackFrames(
+    _drawingSpans(
+      layer,
+      unnamedMark,
+      (frame, head) => [
+        frame.seName ?? '',
+        switch (celNumberOf(frame.name)) {
+          final line? => _xdtsValue(sheetDialogueOf(line, frame.seReading)),
+          null => head,
+        },
+      ],
+    ),
+    duration,
+  );
+  DialogueReader.letGo();
+  return frames;
+}
 
 /// An SE layer's drawing blocks as spans: each drawing's head where its
 /// block starts — what the printed sheet writes there ([drawingHeadOf]), as

@@ -54,6 +54,11 @@ typedef FinishWentMillis = ({
   double togetherP95,
 });
 
+/// What a region has taken since the debug window was last reset — its
+/// images and their megapixels — by its name
+/// ([FrameStatsSnapshot.regionsTaken]).
+typedef RegionTakenSince = ({String region, int takes, double megapixels});
+
 /// One publication of the frame clock: percentiles over a rolling window,
 /// plus the two numbers nobody in this app had ever read.
 ///
@@ -149,6 +154,9 @@ class FrameStatsSnapshot {
     required this.bakedSurfaces,
     required this.bakedMegabytes,
     required this.bakesPerSecond,
+    required this.bakesEver,
+    required this.bakedMegapixelsEver,
+    required this.regionsTaken,
     required this.blockedSurfaces,
     required this.blockedArea,
   });
@@ -484,6 +492,25 @@ class FrameStatsSnapshot {
   /// whether Flutter ran `paint()`, so the rate is the most we can say.
   final double bakesPerSecond;
 
+  /// Bakes taken since the app started, and the megapixels of the regions'
+  /// images among them ([StillRaster.censusBytesTaken]) — totals, so two
+  /// readings apart say what the work between them retook, where
+  /// [bakesPerSecond] says only what the moment of reading did (🔬검증/서피스
+  /// 12-12 02:11, card F-656: 0.0/s in all 47 records, each read once the
+  /// hand had settled).
+  final int bakesEver;
+  final double bakedMegapixelsEver;
+
+  /// What each region has taken since the window was last reset
+  /// ([FrameStats.reset]), by its name, most megapixels first, the regions
+  /// that took none left out ([StillRaster.censusTakenByRegion]): a reset,
+  /// the work, and the window names whose images the work retook, where
+  /// [bakedMegapixelsEver] sums them since the app started (🔬검증/서피스
+  /// 12-12 11:5x, card F-656). Since a reset, not since the start, as the
+  /// row tells the first of them alone — ↩️since the start the first were
+  /// the regions the opening took, and the work's few lay under them.
+  final List<RegionTakenSince> regionsTaken;
+
   /// Surfaces painting through for a reason that could be fixed, and the
   /// screen area they cover in logical px².
   ///
@@ -665,6 +692,7 @@ abstract final class FrameStats {
   /// by it too.
   static void reset() {
     _window.clear();
+    _regionsAtReset = StillRaster.censusTakenByRegion;
     FilmFrames.reset();
     _lastPublishedVsync = null;
     // The slope's previous reading has to go too. Leaving it behind
@@ -681,6 +709,23 @@ abstract final class FrameStats {
     PenIntoTheLine.forget();
     latest.value = null;
   }
+
+  /// What each region had taken when the window was last reset.
+  static Map<String, RegionTaken> _regionsAtReset = const {};
+
+  /// [StillRaster.censusTakenByRegion] since [reset], most megapixels
+  /// first.
+  static List<RegionTakenSince> _regionsTaken() => [
+    for (final MapEntry(key: region, value: (:takes, :bytes))
+        in StillRaster.censusTakenByRegion.entries)
+      if (_regionsAtReset[region] case final at
+          when takes > (at?.takes ?? 0))
+        (
+          region: region,
+          takes: takes - (at?.takes ?? 0),
+          megapixels: (bytes - (at?.bytes ?? 0)) / 4 / 1e6,
+        ),
+  ]..sort((a, b) => b.megapixels.compareTo(a.megapixels));
 
   /// One window-sized RGBA surface, in megabytes.
   ///
@@ -1031,6 +1076,9 @@ abstract final class FrameStats {
       bakedSurfaces: StaticRaster.census.length + StillRaster.census.length,
       bakedMegabytes: bakedBytes / 1024.0 / 1024.0,
       bakesPerSecond: bakesPerSecond,
+      bakesEver: captures,
+      bakedMegapixelsEver: StillRaster.censusBytesTaken / 4 / 1e6,
+      regionsTaken: _regionsTaken(),
       blockedSurfaces: StaticRaster.censusAvoidableCost.$1,
       blockedArea: StaticRaster.censusAvoidableCost.$2,
     );

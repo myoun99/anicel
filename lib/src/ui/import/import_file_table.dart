@@ -22,7 +22,7 @@ import '../timeline/layer_label_controls.dart'
         railSelectedRowColor;
 import '../timeline/layer_rail_columns.dart' show layerRailSlot;
 import '../timeline/layer_row_drag.dart'
-    show FileRowSubject, LayerRowDragTarget, TimelineRowDragHooks;
+    show KeyRowSubject, LayerRowDragTarget, TimelineRowDragHooks;
 import '../timeline/rail_column_swipe.dart';
 import '../timeline/timeline_row_edges.dart';
 import '../timeline/timeline_visible_range.dart';
@@ -32,6 +32,7 @@ import '../widgets/app_scrollbar.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/boolean_dot.dart';
 import '../widgets/ellipsis_text.dart';
+import '../widgets/held_row.dart';
 import '../widgets/instant_tap_region.dart';
 import '../widgets/overflow_scrollers.dart';
 import '../widgets/settings_rows.dart' show settingsHelpTooltip;
@@ -73,6 +74,7 @@ class ImportColumn<T> {
     this.keepsRoomFor,
     this.valuesFor,
     this.help,
+    this.whyLocked,
   });
 
   /// What the keys are built from — the same in every language, which the
@@ -115,6 +117,14 @@ class ImportColumn<T> {
   /// the answer stays on screen, disabled (유저 2026-09-11: 「1:1로
   /// 고정시켜서 노출시키도록. 비활성화된상태로」).
   final bool Function(String path, T value) enabledFor;
+
+  /// Why [path]'s cell is LOCKED ([lockedFor]), as a tooltip on it, where
+  /// the user asked to be told — null where it is not said. Asked of every
+  /// cell, so it answers only for a lock. 🗣️(유저 2026-12-13, a-media-file-picked-from-the-
+  /// android-downloads-tab-cannot-be-linked-Q1: 「흐린 リンク 에 대면 이유
+  /// 한 줄」): a file with no folder path is read through a copy and is
+  /// never linked (PICK-7) — the cell says so.
+  final String? Function(String path)? whyLocked;
 
   final void Function(Iterable<String> paths, T value) onPick;
 
@@ -491,20 +501,17 @@ class _ImportFileTableState extends State<ImportFileTable> {
   late final TimelineRowDragHooks _sweepHooks =
       TimelineRowDragHooks.selectOnly(
         isInRowSelection: (subject) =>
-            subject is FileRowSubject && _selected.contains(subject.path),
+            subject is KeyRowSubject && _selected.contains(subject.key),
         onSelectBegin: (subject) {
-          if (subject is FileRowSubject) {
-            widget.picked.begin(subject.path);
+          if (subject case KeyRowSubject(key: final String path)) {
+            widget.picked.begin(path);
           }
         },
         // 🗣️I-182: Shift selects from the row the window stands on — the
         // one it previews — as the rail's rows do.
         onShiftSelectBegin: (subject) {
-          if (subject is FileRowSubject) {
-            widget.picked.beginFrom(
-              widget.standing ?? subject.path,
-              subject.path,
-            );
+          if (subject case KeyRowSubject(key: final String path)) {
+            widget.picked.beginFrom(widget.standing ?? path, path);
           }
         },
         onSelectEnd: () => widget.picked.end(),
@@ -877,10 +884,10 @@ class _ImportFileTableState extends State<ImportFileTable> {
         child: MouseRegion(cursor: AppCursors.press, child: line),
       ),
     );
-    return _HeldRow(
+    return HeldRow(
       key: ValueKey<String>(row.path),
       builder: (taken, released) => LayerRowDragTarget.selectOnly(
-        subject: FileRowSubject(row.path),
+        subject: KeyRowSubject(row.path),
         rowExtent: metrics.rowHeight,
         axis: Axis.horizontal,
         hooks: widget.enabled ? _sweepHooks : null,
@@ -959,41 +966,6 @@ class _ImportFileTableState extends State<ImportFileTable> {
 /// The swipe's name for the rows' switch column — the questions' columns
 /// go by their ids ([ImportColumn.id]).
 const Object _switchColumn = #importSwitch;
-
-/// A row the list keeps built while a drag holds it — the rail's A5 law
-/// (`HeldRowPin`: the drag's recognizer lives in the row, and a row the
-/// window slid past let the drag go), said in a list's own words: the
-/// list's keep-alive.
-class _HeldRow extends StatefulWidget {
-  const _HeldRow({super.key, required this.builder});
-
-  final Widget Function(VoidCallback taken, VoidCallback released) builder;
-
-  @override
-  State<_HeldRow> createState() => _HeldRowState();
-}
-
-class _HeldRowState extends State<_HeldRow>
-    with AutomaticKeepAliveClientMixin {
-  bool _held = false;
-
-  @override
-  bool get wantKeepAlive => _held;
-
-  void _hold(bool held) {
-    if (!mounted || _held == held) {
-      return;
-    }
-    _held = held;
-    updateKeepAlive();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    return widget.builder(() => _hold(true), () => _hold(false));
-  }
-}
 
 /// The key a column's answer goes by: the enum's name, or the value itself.
 String _optionKey(Object? value) => value is Enum ? value.name : '$value';
@@ -1167,10 +1139,11 @@ class _OptionCell extends StatelessWidget {
     );
     // An on/off cell is a swipe column's button (「불리언 칸은 레이어
     // 비지블처럼 끌어서 일괄로」): a drag from it paints the rows it crosses.
+    final said = settingsHelpTooltip(column.whyLocked?.call(path), claim);
     final cell = Center(
       child: column.style == ImportColumnStyle.toggle
-          ? RailSwipeColumnPointer(column: column.id, child: claim)
-          : claim,
+          ? RailSwipeColumnPointer(column: column.id, child: said)
+          : said,
     );
     // A column that keeps a room ([ImportColumn.keepsRoomFor]) holds its
     // chip to it: a word cut to the room wears the chip the room's own word

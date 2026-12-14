@@ -36,9 +36,10 @@ Future<void> showLaunchNoticeIfDue(
   );
 }
 
-/// The launch notice: the pre-release notice, what changed in this build
-/// (a round's build only) and where feedback goes, in the program language
-/// — each section the bundled file's words ([LaunchNoticeSection]).
+/// The launch notice: where feedback goes and what changed in this build
+/// (a round's build only) — a debug build says first that it is one — in
+/// the program language, each section the bundled file's words
+/// ([LaunchNoticeSection]).
 ///
 /// The feedback section's button is the ⚙ menu's 「의견 보내기」 row: its
 /// window and its name (I-139), one action wherever it is pressed.
@@ -115,6 +116,10 @@ class LaunchNoticeWindow extends StatelessWidget {
   /// 🗣️유저 2026-11-16 (launch-notice-says-debug-build): a debug build has
   /// no what's-new, and no place kept for it — the notice and what it
   /// carries are [LaunchNoticeContent]'s to say.
+  ///
+  /// 🗣️유저 2026-12-14 (the-launch-notice-drops-the-pre-release-warning): a
+  /// round's build opens on the feedback, with no place kept before it —
+  /// what a build carries is its own, as the what's-new is.
   Widget _sections(BuildContext context) {
     final language = AppText.language;
     String text(LaunchNoticeSection section) =>
@@ -123,8 +128,10 @@ class LaunchNoticeWindow extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        MarkdownSubset(content.noticeIn(language)),
-        const Divider(height: 24),
+        if (content.openingIn(language) case final opening?) ...[
+          MarkdownSubset(opening),
+          const Divider(height: 24),
+        ],
         MarkdownSubset(text(LaunchNoticeSection.feedback)),
         const SizedBox(height: 8),
         Align(

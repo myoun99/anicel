@@ -302,26 +302,32 @@ class EditingCanvas {
             dragPreview: null,
             preview: null,
           ),
-        ..._nameTagNodes(
-          cut,
-          frameIndex,
-          dragPreview: null,
-          opacityPreview: null,
-        ),
       ];
 
-  /// [cut]'s SE rows' name tags at its frame [frameIndex], [dragPreview] and
-  /// [opacityPreview] showing — each a row of the frame's own picture over
-  /// every other ([nameTagRows]), outside the V row's fx as a film burns
-  /// them in.
-  List<CompositeNode<CanvasStackRow>> _nameTagNodes(
+  /// [cut]'s SE rows' name tags at its frame [frameIndex] as its SHOT's own
+  /// picture lays them (`FrameGhosts.nameTags`): each standing in the shot
+  /// ([ResolvedSeNameTag.inItsShot]), outside the V row's fx as a film
+  /// burns them in — following a drag in flight (F-195: a lane edit, its
+  /// lines moved or stretched) and the opacity's where [cut] is the one
+  /// open, as the stack at the playhead does.
+  ///
+  /// ⛔No row of the frame's own picture: what stands in the shot is laid
+  /// over it where the shot is shown (🗣️F-651).
+  List<CompositeNode<CanvasStackRow>> nameTagsInTheShotAt(
     Cut cut,
-    int frameIndex, {
-    required TimelineDragPreview? dragPreview,
-    required ({Set<LayerId> layerIds, double opacity})? opacityPreview,
-  }) => nameTagRows(
-    _nameTagsAt(cut, frameIndex, dragPreview, opacityPreview),
-  );
+    int frameIndex,
+  ) {
+    final open = cut.id == _project.activeCutOrNull?.id;
+    return nameTagRows([
+      for (final tag in _nameTagsAt(
+        cut,
+        frameIndex,
+        open ? _dragPreview.value : null,
+        open ? _opacityVerbs.dragPreview.value : null,
+      ))
+        tag.inItsShot,
+    ]);
+  }
 
   ({
     List<CompositeNode<CanvasStackRow>> nodes,
@@ -376,14 +382,6 @@ class EditingCanvas {
         frameIndex: frameIndex,
         dragPreview: dragPreview,
         preview: preview,
-      ),
-      // A tag follows a drag on its row while it moves — a lane edit
-      // (F-195), its lines moved or stretched.
-      ..._nameTagNodes(
-        cut,
-        frameIndex,
-        dragPreview: dragPreview,
-        opacityPreview: preview,
       ),
     ];
     return (

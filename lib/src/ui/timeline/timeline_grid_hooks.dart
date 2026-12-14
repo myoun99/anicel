@@ -5,6 +5,7 @@ import '../../models/cut_id.dart';
 import '../../models/fx_basis.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer.dart';
+import '../../services/import/import_layer_spot.dart' show DroppedFiles;
 import '../../models/layer_id.dart';
 import '../../models/attached_layer_resolve.dart' show AttachGroups;
 import '../../models/attached_placement.dart';
@@ -40,6 +41,7 @@ import 'timeline_frame_scrub.dart' show FrameScrubSinks;
 import 'timeline_ruler_cursor_overlay.dart' show ReadyRunsIn;
 import 'row_picture.dart' show RowPictures;
 import 'timeline_section_policy.dart';
+import '../../models/project.dart' show defaultProjectSeLinesRead;
 import '../../models/project_frame_rate.dart';
 
 /// See [TimelineGridHooks.memoAux].
@@ -101,6 +103,7 @@ class TimelineGridHooks {
     this.soundCannotPlay,
     this.seClipMarkerTooltip,
     this.projectFrameRate = ProjectFrameRate.fps24,
+    this.seLinesRead = defaultProjectSeLinesRead,
     this.rulerView = FrameRulerView.frames,
     this.sheetPages,
     this.onRulerViewChanged,
@@ -326,6 +329,10 @@ class TimelineGridHooks {
 
   final ProjectFrameRate projectFrameRate;
 
+  /// Whether the SE blocks show their lines in kana — the project's
+  /// (`Project.seLinesRead`, I-223).
+  final bool seLinesRead;
+
   /// How the ruler counts (UI-R10 #27 · I-81): the seconds display repeats
   /// 1..fps per second, the page view 1..a page, instead of absolute frame
   /// numbers. The block duration labels share it (R26 #7) — [showSeconds].
@@ -369,19 +376,19 @@ class TimelineGridHooks {
 
   /// A media-browser row dropped on a DRAWING layer: the window opens with
   /// this cut and this layer already answered.
-  final void Function(LayerId layerId, int frameIndex, String path)?
+  final void Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   onDropMediaAssetOnLayer;
 
   /// Whether a file at a frame of a row can land there — the session's
   /// answer the drag's chip wears (「불가능 = 칩의 금지 표시」). Null is yes.
-  final bool Function(LayerId layerId, int frameIndex, String path)?
+  final bool Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   acceptsMediaAssetOnLayer;
 
   /// Where a file being dragged STANDS on a row, per pointer step — the
   /// session draws what letting go there would make (「끄는 동안 보이는
   /// 것은 놓았을 때 생길 것이다」). Both grids hand it over, so the sheet
   /// and the timeline show one answer.
-  final void Function(LayerId layerId, int frameIndex, String path)?
+  final void Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   onHoverMediaAssetOnLayer;
 
   /// The file is off the rows, left or let go: the drawing goes with it.
@@ -390,7 +397,7 @@ class TimelineGridHooks {
   /// A media-browser row let go on the LAYER AREA, at the gap [slot] of
   /// [displayLayers]: a new layer there (「레이어 영역(가로선) → 새
   /// 레이어」). Null leaves the layer area refusing the drag.
-  final void Function(List<Layer> displayLayers, int slot, String path)?
+  final void Function(List<Layer> displayLayers, int slot, DroppedFiles dropped)?
   onDropMediaAssetBetweenLayers;
 
   /// The S row's speaker — a mute toggle — and its Total bar's release, in

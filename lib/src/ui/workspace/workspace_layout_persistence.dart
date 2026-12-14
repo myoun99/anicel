@@ -80,6 +80,7 @@ class _WorkspaceLayoutPersistence {
     }
     _state._storyboardTrackLaneHeight.value =
         StoryboardPanel.defaultTrackLaneHeight;
+    _state._conteWordsHeight.value = StoryboardPanel.defaultConteWordsHeight;
     // Back to "nobody has said", which is the 2/3 default — not to 0,
     // which is now an arrangement rather than the absence of one.
     _state._bottomInsetOverride.value = null;
@@ -167,6 +168,7 @@ class _WorkspaceLayoutPersistence {
       entry.value.value = restored.railExtents[entry.key];
     }
     _restoreTrackLaneHeight(payload[_storyboardTrackLaneHeightKey]);
+    _restoreConteWordsHeight(payload[_conteWordsHeightKey]);
     _state._brushDetailAt.value = _restoredPoint(payload[_brushDetailAtKey]);
     return true;
   }
@@ -219,6 +221,17 @@ class _WorkspaceLayoutPersistence {
     _state._storyboardTrackLaneHeight.value = saved is num && saved.isFinite
         ? math.max(StoryboardPanel.minTrackLaneHeight, saved.toDouble())
         : StoryboardPanel.defaultTrackLaneHeight;
+  }
+
+  /// The layout file's key for the words rows' height (I-219).
+  static const _conteWordsHeightKey = 'conteWordsHeight';
+
+  /// The words rows' height as the file kept it, by the V rows' rule
+  /// ([_restoreTrackLaneHeight]) — held to their floor, and no ceiling.
+  void _restoreConteWordsHeight(Object? saved) {
+    _state._conteWordsHeight.value = saved is num && saved.isFinite
+        ? math.max(StoryboardPanel.minConteWordsHeight, saved.toDouble())
+        : StoryboardPanel.defaultConteWordsHeight;
   }
 
   /// The tool library's view toggles as the file kept them (F-73 ①). A file
@@ -285,6 +298,10 @@ class _WorkspaceLayoutPersistence {
         StoryboardPanel.defaultTrackLaneHeight)
       _storyboardTrackLaneHeightKey:
           _state._storyboardTrackLaneHeight.value,
+    // The words rows' (I-219), by the same rule.
+    if (_state._conteWordsHeight.value !=
+        StoryboardPanel.defaultConteWordsHeight)
+      _conteWordsHeightKey: _state._conteWordsHeight.value,
     'openRails': _state._openRails.toList()..sort(),
     'regionOnTop': _state._regionOnTop,
     'colorView': _state._colorView.value.name,

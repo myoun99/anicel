@@ -102,7 +102,7 @@ void main() {
     final s = session();
     await s.audioConformStore.ensurePeaksFor(sound);
 
-    s.showMediaPlacement(seId, 0, sound);
+    s.showMediaPlacement(seId, 0, (held: sound, files: [sound]));
 
     expect(
       shown(s)?.silhouette,
@@ -122,7 +122,7 @@ void main() {
       final s = session(preset: preset);
       await s.audioConformStore.ensurePeaksFor(sound);
 
-      s.showMediaPlacement(seId, 0, sound);
+      s.showMediaPlacement(seId, 0, (held: sound, files: [sound]));
 
       expect(
         shown(s)?.silhouette,
@@ -136,7 +136,7 @@ void main() {
     final s = session();
     await s.audioConformStore.ensurePeaksFor(sound);
 
-    s.showMediaPlacement(seId, 2, sound);
+    s.showMediaPlacement(seId, 2, (held: sound, files: [sound]));
 
     expect(
       shown(s)?.silhouette,
@@ -146,11 +146,36 @@ void main() {
     );
   });
 
+  // 🗣️F-702-Q3 (유저 2026-12-13): 「고른 것 전부를 풀의 순서대로 이어
+  // 놓기」 — each sound from where the last ended, up to one that would not
+  // land.
+  test('sounds held together, one after another — and none past the next '
+      'block', () async {
+    const other = '/pool/door_open.mp3';
+    final s = session();
+    await s.audioConformStore.ensurePeaksFor(sound);
+    await s.audioConformStore.ensurePeaksFor(other);
+
+    s.showMediaPlacement(seId, 10, (held: sound, files: [sound, other]));
+    expect(
+      shown(s)?.silhouette,
+      (layerId: seId, startIndex: 10, endIndexExclusive: 22),
+      reason: 'six frames, then six more',
+    );
+
+    s.showMediaPlacement(seId, 0, (held: sound, files: [sound, other]));
+    expect(
+      shown(s)?.silhouette,
+      (layerId: seId, startIndex: 0, endIndexExclusive: 6),
+      reason: 'the second meets the block at 6, as its landing would',
+    );
+  });
+
   test('a cell the block already covers draws nothing', () async {
     final s = session();
     await s.audioConformStore.ensurePeaksFor(sound);
 
-    s.showMediaPlacement(seId, 7, sound);
+    s.showMediaPlacement(seId, 7, (held: sound, files: [sound]));
 
     expect(s.dragPreview.value, isNull);
   });
@@ -159,7 +184,7 @@ void main() {
       'is invented', () {
     final s = session();
 
-    s.showMediaPlacement(seId, 0, sound);
+    s.showMediaPlacement(seId, 0, (held: sound, files: [sound]));
 
     expect(
       s.dragPreview.value,

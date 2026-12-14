@@ -3,6 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_cursor_geometry.dart';
 import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
@@ -156,10 +159,26 @@ void main() {
   /// picture it shows, and built the furniture with it — its seats, the
   /// three capsules and the sheets under them, 32 of the 117 widgets a step
   /// built — for bars that had not moved.
+  ///
+  /// ↩️(12-12) A step that moves nothing the host stands on builds no panel
+  /// at all now (`a_step_hands_the_canvas_back_as_it_was_test.dart`), so
+  /// the step asked here is onto another cel: one that builds the panel.
   testWidgets('a step inside a cut builds the deck under the view again '
       'and none of the furniture', (tester) async {
     await pumpApp(tester);
     final session = sessionOf(tester);
+    final row = session.activeLayer!;
+    session.repository.replaceLayer(
+      layer: row.copyWith(
+        frames: [
+          for (final cel in ['c1', 'c2']) Frame(id: FrameId(cel), duration: 1),
+        ],
+        timeline: {
+          for (final (at, cel) in [(1, 'c1'), (2, 'c2')])
+            at: TimelineExposure.drawing(FrameId(cel), length: 1),
+        },
+      ),
+    );
     session.frameScrub.scrubGlobalFrame(1);
     await tester.pumpAndSettle();
     final cut = session.activeCutOrNull;

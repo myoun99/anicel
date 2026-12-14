@@ -630,7 +630,10 @@ void main() {
       // Whether a modifier's key is held, asked for every reader of one as
       // the engine may have let go of it (F-603) — no tool's.
       'lib/src/ui/shortcuts/shortcut_activator_codec.dart',
-      // The shortcut window, hearing a chord being typed in.
+      // The shortcut window, hearing a chord being typed in — and its
+      // keyboard drawing, showing the keys under the modifiers held
+      // (the-shortcut-window-reads-like-the-pros-Q4).
+      'lib/src/ui/shortcuts/shortcut_settings_dialog.dart',
       'lib/src/ui/shortcuts/shortcut_settings_dialog.dart',
       // Off the canvas: a header graph's Alt-click on a line, which picks
       // its keys (graph-key-pick-rest, AE's graph editor) — and its box's

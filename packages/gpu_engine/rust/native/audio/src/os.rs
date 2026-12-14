@@ -1,8 +1,10 @@
 //! The OS's own codec stack — the last stage, for what no bundled decoder
 //! reads (native-to-rust-Q6, the user's answer 2026-11-06: 「symphonia 먼저,
-//! 못 읽는 것만 지금처럼 OS 로」): HE-AAC, AAC whose core runs at 24 kHz or
-//! less (`bundled::core_may_hide_sbr`), AAC of more than two channels, and
-//! what only the OS reads — Windows' WMA, MPEG frames behind a RIFX. A
+//! 못 읽는 것만 지금처럼 OS 로」): HE-AAC, said or carried in the frames of a
+//! core at 24 kHz or less (`bundled::plain_aac`), AAC past 5.1 (7.1, a
+//! layout its PCE gives — 유저 se-fallback-opens-the-original-path-Q5:
+//! 「5.1까지만」), and what only the OS reads — Windows' WMA, MPEG frames
+//! behind a RIFX. A
 //! sound read here can come out a little differently on each device; one a
 //! bundled decoder reads cannot.
 //!

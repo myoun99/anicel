@@ -112,6 +112,7 @@ void main() {
         seName: 'crash',
         seTypes: SeLineTypes(own: SeLineType.mono),
         spacing: const SeDialogueSpacing(offset: 2, komaPerGlyph: 4),
+        reading: null,
       ),
     );
     expect(_frameOf(repository).name, 'B');

@@ -454,7 +454,10 @@ class _ShapeFillSettings extends StatelessWidget {
           value: _options.antiAlias,
           onChanged: (value) => _set(_options.copyWith(antiAlias: value)),
         ),
-        ..._gradientKnobs(_options, _set),
+        ..._gradientKnobs(
+          _options.gradient,
+          (gradient) => _set(_options.copyWith(gradient: gradient)),
+        ),
         ..._polygonCornersRow(state, onChanged),
         ToolSettingActions(
           lines: _closePolygonLine(state.activeShapeKind, traces),
@@ -506,14 +509,19 @@ class _ShapeToolSettings extends StatelessWidget {
         ToolSettingChoiceRow.widthIn(context, _cornersAnswers(strings)),
         ToolSettingChoiceRow.widthIn(context, _roundnessByAnswers(strings)),
         ToolSettingChoiceRow.widthIn(context, _arrowEndsAnswers(strings)),
+        ..._gradientWidthsIn(context),
       ],
     );
   }
 
   /// Whether what is chosen lays a LINE — and whether that line is the
   /// tool's own plain one.
-  bool get _laysLine => state.shapePart == ShapePart.line;
+  bool get _laysLine => state.shapePart.laysLine;
   bool get _laysPlainLine => _laysLine && _options.type == ShapeLineType.plain;
+
+  /// Whether anything it lays is the tool's own — the inside, or a plain
+  /// line: what the edge switch draws by.
+  bool get _laysItsOwn => state.shapePart.laysFill || _laysPlainLine;
 
   @override
   Widget build(BuildContext context) {
@@ -525,12 +533,19 @@ class _ShapeToolSettings extends StatelessWidget {
         if (canvasShapeEncloses(state.drawShape)) _partRow(strings),
         if (_laysLine) _typeRow(strings),
         if (_laysPlainLine) _cornersRow(strings),
-        if (!state.shapeDrawsWithTheBrush)
+        if (_laysItsOwn)
           SettingsSwitchRow(
             tileKey: const ValueKey<String>('shape-tool-anti-alias-switch'),
             label: strings.brAntiAlias,
             value: _options.antiAlias,
             onChanged: (value) => _set(_options.copyWith(antiAlias: value)),
+          ),
+        // 🗣️I-190-Q6: the fill tool's gradient knobs over the inside, with
+        // this tool's own values — under a choice that lays one (F-478-Q1).
+        if (state.shapePart.laysFill)
+          ..._gradientKnobs(
+            _options.gradient,
+            (gradient) => _set(_options.copyWith(gradient: gradient)),
           ),
         SettingsSwitchRow(
           tileKey: const ValueKey<String>('shape-tool-ratio-lock-switch'),
@@ -739,6 +754,11 @@ class _ShapeToolSettings extends StatelessWidget {
   ) => [
     (value: ShapePart.line, key: 'line', label: strings.shapeToolStroke),
     (value: ShapePart.fill, key: 'fill', label: strings.shapeToolFill),
+    (
+      value: ShapePart.lineAndFill,
+      key: 'line-and-fill',
+      label: strings.shapeToolStrokeAndFill,
+    ),
   ];
 
   /// 「타입」: what lays the line — there only where a line is laid.
@@ -2202,15 +2222,19 @@ class _FillSettings extends StatelessWidget {
           value: options.continuous,
           onChanged: (value) => onChanged(options.copyWith(continuous: value)),
         ),
-        ..._gradientKnobs(options, onChanged),
+        ..._gradientKnobs(
+          options.gradient,
+          (gradient) => onChanged(options.copyWith(gradient: gradient)),
+        ),
       ],
     );
   }
 }
 
-/// The fill's GRADIENT knobs (I-160) — the bucket's and the shape fill's,
-/// the same knobs over each tile's own setting (`FloodFillOptions.gradient`,
-/// I-190-Q8 — ↩️one setting for both): 「올가미같은것도
+/// The fill's GRADIENT knobs (I-160) — the bucket's, the shape fill's and
+/// the shape tool's inside's, the same knobs over each tile's own
+/// [gradient] (`FloodFillOptions.gradient`, `ShapeToolOptions.gradient` —
+/// I-190-Q8 · Q6, ↩️one setting for the fill tool's two): 「올가미같은것도
 /// 올가미로 범위고르고 그 다음 드래그」 — a drawn outline is a range as a
 /// flood is, and the drag that lays its gradient is the bucket's.
 ///
@@ -2218,12 +2242,9 @@ class _FillSettings extends StatelessWidget {
 /// gradient is made of stands under it while it is on (the tool settings
 /// show what the mode in hand needs, F-478-Q1).
 List<Widget> _gradientKnobs(
-  FloodFillOptions options,
-  ValueChanged<FloodFillOptions> onChanged,
+  FillGradientOptions gradient,
+  ValueChanged<FillGradientOptions> change,
 ) {
-  final gradient = options.gradient;
-  void change(FillGradientOptions next) =>
-      onChanged(options.copyWith(gradient: next));
   return [
     SettingsSwitchRow(
       tileKey: const ValueKey<String>('fill-gradient-switch'),

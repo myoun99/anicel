@@ -160,6 +160,7 @@ final class _SettingsRowsOfTheWindow {
           holds(key) ? answers(key).isNotEmpty : column.appliesTo(key),
       enabledFor: (key, value) =>
           holds(key) ? answers(key).contains(value) : column.enabledFor(key, value),
+      whyLocked: (key) => holds(key) ? null : column.whyLocked?.call(key),
       onPick: (keys, value) {
         // An answer the files are never asked — a setting's row's own — is
         // not theirs to take; what they take of the rest is [column]'s to

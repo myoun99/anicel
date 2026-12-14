@@ -34,6 +34,7 @@ const MediaSyncPreset _preset = (
   length: 6,
   fit: MediaFitMode.none,
   kind: LayerKind.se,
+  layerName: 'clap',
   nameTag: 'Door',
   words: 'bang',
 );
@@ -223,6 +224,7 @@ void main() {
         length: 7,
         fit: MediaFitMode.none,
         kind: LayerKind.animation,
+        layerName: 'clap',
         nameTag: 'SE',
         words: 'clap',
       ),
@@ -289,6 +291,7 @@ void main() {
         length: null,
         fit: MediaFitMode.contain,
         kind: LayerKind.image,
+        layerName: 'bg',
         nameTag: '',
         words: '',
       ),
@@ -299,6 +302,7 @@ void main() {
       ),
       kind: kind,
       cels: cels,
+      layerName: layer,
     );
     final places = [
       still('p1'),
@@ -317,6 +321,7 @@ void main() {
       ('length', false),
       ('fit', true),
       ('kind', true),
+      ('layerName', true),
       ('nameTag', false),
     ]) {
       expect(
@@ -325,7 +330,11 @@ void main() {
         reason: field,
       );
     }
-    expect(partsOf(tester, 0), strings.mediaSyncSame, reason: 'both off');
+    expect(
+      partsOf(tester, 0),
+      strings.mediaSyncSame,
+      reason: 'the fit, the kind and the name all off',
+    );
     await press(tester, 'media-sync-field-fit-ring');
     await press(tester, 'media-sync-field-kind-ring');
     final fit =
@@ -360,6 +369,19 @@ void main() {
       ...MediaSyncField.asked,
       MediaSyncField.fit,
       MediaSyncField.kind,
+    });
+
+    // 🗣️F-705-Q1 (유저 2026-12-13): 「「레이어 이름」 칸 추가 — 처음엔 꺼
+    // 둠」 — turned on, a row named apart from its file's pool name parts.
+    await tester.pumpWidget(const SizedBox.shrink());
+    final named = await open(tester, places: [places[0]]);
+    expect(partsOf(tester, 0), strings.mediaSyncSame);
+    await press(tester, 'media-sync-field-layerName-ring');
+    expect(partsOf(tester, 0), '${strings.mediaSyncLayerName} p1 → bg');
+    await press(tester, 'media-sync-apply-all');
+    expect(named()?.fields, {
+      ...MediaSyncField.asked,
+      MediaSyncField.layerName,
     });
   });
 

@@ -1,12 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../models/canvas_viewport.dart';
 import '../input/control_press_claim.dart';
 import '../theme/app_theme.dart' show AppColors;
 import '../widgets/cursor_notice.dart' show cursorNotices;
+import '../widgets/in_place_edit.dart';
 import 'sheet_line.dart';
 import '../text/laid_out_glyph.dart' show laidOutWords;
 import '../text/typed_text.dart';
@@ -108,8 +108,11 @@ class SheetTextEditLayer extends StatefulWidget {
 class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
   SheetTextTarget? _target;
   TextEditingController? _controller;
-  FocusNode? _focusNode;
-  bool _cancelled = false;
+
+  /// The open field's edit: once, Escape, a press away and the keyboard
+  /// ([InPlaceEdit]). Its words land trimmed, and only when they are not
+  /// what the target already says.
+  InPlaceEdit? _edit;
 
   @override
   void dispose() {
@@ -119,38 +122,24 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
   }
 
   /// What the open field holds lands when the layer goes, as a tap away
-  /// lands it ([_commit]) — its panel put away is the common way to go: a
+  /// lands it ([_leave]) — its panel put away is the common way to go: a
   /// panel is built only while it shows (유저 2026-10-14), and ↩️unmounting
   /// dropped the words typed so far. After the frame: dispose runs while the
   /// tree is locked, and a landing is a session edit others rebuild for.
   void _landOnTheWayOut() {
-    final target = _target;
-    final typed = _typedChange();
-    if (target == null || typed == null) {
+    final edit = _edit;
+    final typed = _controller?.text;
+    if (edit == null || typed == null) {
       return;
     }
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => target.onCommitted(typed),
-    );
-  }
-
-  /// The open field's words, trimmed, when they are a change to land — not
-  /// cancelled, and not what the target already says; else null.
-  String? _typedChange() {
-    final target = _target;
-    final controller = _controller;
-    if (target == null || controller == null || _cancelled) {
-      return null;
-    }
-    final text = controller.text.trim();
-    return text == target.text.trim() ? null : text;
+    WidgetsBinding.instance.addPostFrameCallback((_) => edit.leave(typed));
   }
 
   void _disposeEditor() {
     _controller?.dispose();
     _controller = null;
-    _focusNode?.dispose();
-    _focusNode = null;
+    _edit?.dispose();
+    _edit = null;
   }
 
   Rect _onScreen(Rect paper) {
@@ -165,32 +154,35 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
 
   void _beginEdit(SheetTextTarget target) {
     _disposeEditor();
-    _cancelled = false;
-    _controller = TextEditingController(text: target.text);
-    _focusNode = FocusNode();
-    _focusNode!.addListener(() {
-      if (!(_focusNode?.hasFocus ?? false)) {
-        _commit();
+    final controller = _controller = TextEditingController(text: target.text);
+    final edit = _edit = InPlaceEdit(
+      seed: target.text,
+      read: (typed) => typed.trim(),
+      onCommit: (words) {
+        _close();
+        target.onCommitted(words);
+      },
+      onAbandon: _close,
+    )..open();
+    // The keyboard taken from the field another way — by another field —
+    // is a press away too.
+    edit.keyboard.addListener(() {
+      if (!edit.keyboard.hasFocus) {
+        edit.leave(controller.text);
       }
     });
     setState(() => _target = target);
   }
 
-  void _commit() {
-    final target = _target;
-    if (!mounted || target == null || _controller == null) {
-      return;
-    }
-    final typed = _typedChange();
-    setState(() => _target = null);
-    if (typed != null) {
-      target.onCommitted(typed);
-    }
-  }
+  /// A press away from the open field.
+  void _leave() => _edit?.leave(_controller?.text ?? '');
 
-  void _cancel() {
-    _cancelled = true;
-    setState(() => _target = null);
+  /// The field shuts — unless the layer went first and its words land on
+  /// the way out ([_landOnTheWayOut]).
+  void _close() {
+    if (mounted) {
+      setState(() => _target = null);
+    }
   }
 
   @override
@@ -207,11 +199,11 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
           // recogniser lost its tap to it whenever the hand moved.
           Positioned.fill(
             child: ControlPressClaim(
-              onPressed: () => _focusNode?.unfocus(),
+              onPressed: _leave,
               child: GestureDetector(
                 key: ValueKey<String>(widget.barrierKey),
                 behavior: HitTestBehavior.opaque,
-                onTap: silentPress(() => _focusNode?.unfocus()),
+                onTap: silentPress(_leave),
               ),
             ),
           ),
@@ -320,14 +312,7 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
   List<Widget> _editor(SheetTextTarget target) {
     final line = target.form.isLine;
     final field = Focus(
-      onKeyEvent: (node, event) {
-        if (event is KeyDownEvent &&
-            event.logicalKey == LogicalKeyboardKey.escape) {
-          _cancel();
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
-      },
+      onKeyEvent: _edit!.escapeAbandons,
       // H24: a drag in the field selects text — the field's own verb — so it
       // takes the STRONG claim, and the canvas surface under the sheet stands
       // down for it rather than holding the drag.
@@ -336,8 +321,7 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
           child: TextField(
             key: ValueKey<String>(widget.fieldKey),
             controller: _controller,
-            focusNode: _focusNode,
-            autofocus: true,
+            focusNode: _edit!.keyboard,
             maxLines: line ? 1 : null,
             expands: !line,
             textAlign: switch (target.form) {

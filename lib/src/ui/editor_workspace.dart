@@ -27,6 +27,7 @@ import '../services/command.dart' show Command, PressedStep;
 import '../models/project_id.dart' show ProjectId;
 import '../models/layer_id.dart';
 import '../models/media_asset.dart' show MediaAsset;
+import '../models/movie_clock.dart' show ProjectClock;
 import '../models/brush_hand_settings.dart' show brushHandSettingsRecalled;
 import '../services/brush_hand_overlay.dart';
 import '../services/brush_preset_file_service.dart';
@@ -86,6 +87,7 @@ import 'session/panel_view_memory.dart' show PanelAxes;
 import 'session/session_row_pictures.dart';
 import 'session/tab_rail_wiring.dart';
 import 'session/text_clipboard.dart' show CanvasTextHand, TextCopy;
+import 'shortcuts/editor_action_icons.dart' show editorActionGlyph;
 import 'shortcuts/editor_action_registry.dart';
 import 'shortcuts/editor_shortcut_scope.dart';
 import 'shortcuts/shortcut_file_import.dart';
@@ -93,15 +95,18 @@ import 'panel_pictures.dart';
 import 'import/import_dialog.dart';
 import 'open_projects.dart';
 import 'import/read_media_again.dart';
-import 'import/reference_swap_words.dart';
 import 'import/settings_rows.dart';
+import 'import/swap_reference_rows.dart';
 import 'menu/opened_files_door.dart';
 import 'menu/project_open_door.dart' show ProjectPick;
 import '../services/import/import_layer_spot.dart';
 import 'media/media_asset_drag_data.dart';
 import 'media/media_asset_drop_target.dart';
 import 'media/media_drop_verdict.dart';
+import 'media/media_pool_chooser.dart';
+import 'media/media_pool_folder_doors.dart';
 import 'media/media_pool_panel.dart';
+import 'media/media_pool_picks.dart' show MediaPoolPicks, mediaPoolItemsApart;
 import 'media/media_pool_view.dart';
 import 'media/media_preset_flow.dart';
 import 'media/media_sync_flow.dart';
@@ -160,7 +165,7 @@ import 'sheet/paper_editing.dart';
 import 'sheet/sheet_image_cache.dart';
 import 'storyboard_cut_thumbnail_store.dart';
 import 'storyboard_cut_blocks_painter.dart'
-    show StandingCut, storyboardCutBlocksPainterFor;
+    show StandingCut, StoryboardCutWash, storyboardCutBlocksPainterFor;
 import 'storyboard_panel.dart'
     show
         StoryboardPanel,
@@ -757,7 +762,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // The rest of the rail pool: declared empty so the ids exist for a
     // restore, and so dragging a panel onto an empty slot has somewhere to
     // put it. The filled slots are spelled out below.
-    for (var slot = 3; slot <= EditorWorkspace.railSlots; slot += 1)
+    for (var slot = 4; slot <= EditorWorkspace.railSlots; slot += 1)
       EditorWorkspace.railGroupId(right: false, slot: slot): null,
     for (var slot = 5; slot <= EditorWorkspace.railSlots; slot += 1)
       EditorWorkspace.railGroupId(right: true, slot: slot): null,
@@ -776,6 +781,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     ),
     EditorWorkspace.railGroupId(right: false, slot: 2): DockGroup(
       tabs: [EditorWorkspace.brushSettingsTabId],
+    ),
+    // 🗣️the-tool-size-panel-opens-under-the-tool-settings (유저 2026-12-14,
+    // 공개 기본 배치): 「툴 사이즈 패널은 왼쪽띠 도구설정 아래로」 — a
+    // button of its own under the tool settings. ↩️It was a tab of the
+    // onion's button on the right strip (I-2, below).
+    EditorWorkspace.railGroupId(right: false, slot: 3): DockGroup(
+      tabs: [EditorWorkspace.toolSizeTabId],
     ),
     // 오른쪽: 컬러(맨 위) (유저 확정). The picker is the top group of the
     // sub-strip, and its button is the swatch itself.
@@ -800,18 +812,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     EditorWorkspace.railGroupId(right: true, slot: 3): DockGroup(
       tabs: [EditorWorkspace.mediaTabId],
     ),
-    // I-2 rides WITH the onion rather than taking a sixth rail button, and
+    // I-2 rode WITH the onion rather than taking a sixth rail button, and
     // that is a measurement rather than a preference: a sixth group
     // overflowed the rail by 14px in the shortest window the shrink-floor
     // test defends ("in a window too short to pay the floor the dock yields
     // rather than pushing the canvas out"). The rail has no room for another
-    // button there, so the tab shares one.
+    // button there, so the tab shared one. ↩️It stands on the LEFT strip
+    // now, under the tool settings (유저 2026-12-14, above) — that strip's
+    // third button, which the same test holds to the shortest window.
     EditorWorkspace.railGroupId(right: true, slot: 4): DockGroup(
       // I-195's stopwatch shares it too, for the same 14px — and I-199's
       // effects panel, and I-213's finishing panel.
       tabs: [
         EditorWorkspace.onionSkinTabId,
-        EditorWorkspace.toolSizeTabId,
         EditorWorkspace.stopwatchTabId,
         EditorWorkspace.effectsTabId,
         EditorWorkspace.shiageTabId,
@@ -1143,6 +1156,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     StoryboardPanel.defaultTrackLaneHeight,
   );
 
+  /// The storyboard's WORDS rows' one height (I-219: 「행 높이는 자유롭게
+  /// 스플리터로 조절가능」), kept here as the V rows' is — set by their
+  /// splitter or a saved layout.
+  final ValueNotifier<double> _conteWordsHeight = ValueNotifier(
+    StoryboardPanel.defaultConteWordsHeight,
+  );
+
   /// The V rows' ceiling on the screen [context] is on, for the film's
   /// camera ([StoryboardPanel.maxTrackLaneHeightFor]).
   double _storyboardLaneCeiling(BuildContext context) =>
@@ -1374,6 +1394,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _storyboardTrackLaneHeight.addListener(
       _layoutPersistence.scheduleLayoutSave,
     );
+    _conteWordsHeight.addListener(_layoutPersistence.scheduleLayoutSave);
     // So is where the brush detail window was left: its title bar moves it.
     _brushDetailAt.addListener(_layoutPersistence.scheduleLayoutSave);
     // And what lies on the floor (I-147).
@@ -1449,7 +1470,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         final tool = widget.brushTool;
         return tool == null
             ? null
-            : _views.paperEditingWith(tool, widget.toolHold);
+            : _views.paperEditingWith(
+                tool,
+                widget.toolHold,
+                widget.colorBackground,
+              );
       },
       fonts: () => _fonts,
     );
@@ -1850,6 +1875,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         (
           tabId: tabId,
           label: _tabs.tabFor(tabId).label,
+          icon: _tabs.tabFor(tabId).icon,
           visible: _layout.locateTab(tabId) != null,
         ),
   ];
@@ -2046,6 +2072,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _views.dispose();
     _timelineOrientation.dispose();
     _storyboardTrackLaneHeight.dispose();
+    _conteWordsHeight.dispose();
     _bottomInsetOverride.dispose();
     _brushPresetView.dispose();
     _colorView.dispose();
@@ -2696,46 +2723,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       return;
     }
     await _door.open(context, [grant]);
-  }
-
-  /// A reference row shows [path] instead of its file (I-47) — no window:
-  /// the row keeps every answer it already gave (Q1 2026-09-27: 「창 없이
-  /// 바로 바꾼다 (언두 하나)」). A file that would not come in is said, as the
-  /// window would have said it — and why ([referenceSwapWords]).
-  ///
-  /// 🗣️F-551 (유저 2026-11-04) · Q1 「전부 늘 띄운다」: the file read in and
-  /// laid behind the app's wait window, under the row's name — a wait, not
-  /// the import window Q1 2026-09-27 left out.
-  Future<void> _swapReference(LayerId layerId, String path) async {
-    final session = widget.session;
-    final swapped = await AppWaitWindow(
-      title: session.layerById(layerId)?.name ?? AppText.strings.commonReplace,
-      runningLabel: AppText.strings.workProgressRunning,
-      windowKey: const ValueKey<String>('reference-swap-progress'),
-    ).standBehind(context, (_) async {
-      final swapped = await session.importDoors.swapReference(
-        layerId: layerId,
-        path: path,
-      );
-      await WidgetsBinding.instance.endOfFrame;
-      return swapped;
-    });
-    if (!mounted) {
-      return;
-    }
-    final words = referenceSwapWords(
-      swapped,
-      path,
-      session.repository.requireProject(),
-    );
-    if (words == null || !mounted) {
-      return;
-    }
-    await showAppNotice(
-      context,
-      title: AppText.strings.commonNotice,
-      message: words,
-    );
   }
 
   /// The one import window, from whichever entrance asked for it — done

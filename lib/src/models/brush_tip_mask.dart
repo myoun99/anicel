@@ -123,9 +123,10 @@ final BoundedMemoOn<_MaskLevels, BrushTipMask> _levelCache = BoundedMemoOn(
 /// 그대로인거고 거기서 aa추가하면 추가로 aa 적용되는거고」 · H60-Q2 (a)
 /// 「연산은 하나, 자리는 클튜대로」): the box sits about the picture's own
 /// contour, as in the user's Clip Studio samples of a picture tip
-/// (`参考/CSP_decode/1115_tipAA`) — its area holds, it spreads out as far
-/// as in, and the grain within is smoothed too. A round tip's ramp of the
-/// same width ends at its rim instead (I-50, `RoundTipProfile`).
+/// (`reference/formats/clip-studio/1115_tipAA`) — its area holds, it
+/// spreads out as far as in, and the grain within is smoothed too. A round
+/// tip's ramp of the same width ends at its rim instead (I-50,
+/// `RoundTipProfile`).
 /// ⚠️What would spread past the square is cut there: the samplers read
 /// nothing past it, and a dab reaches its square (`dirtyRegionForBrushDab`)
 /// — a tip drawn to its square's edge keeps half its smoothing there.

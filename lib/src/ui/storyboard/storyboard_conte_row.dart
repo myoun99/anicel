@@ -36,7 +36,7 @@ typedef _StoryboardStripGrip = ({
 /// edges. The V row above answers for the CUT alone.
 ///
 /// A cut that holds no conte ([cutHoldsConte]) lays no block; its stretch of
-/// the row is the button that makes one ([StoryboardConteCreatePainter]). A gap holds
+/// the row is the button that makes one ([_noConteStretches]). A gap holds
 /// nothing.
 ///
 /// THE ATTACH ROWS of the conte are this row again, at their [seat] (유저:
@@ -610,7 +610,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     final law = TimelineGridLaw.maybeOf(context);
     final clip = _ConteCutsClip(
       geometry: frameGeometry,
-      spans: _cutSpans(laysCells: true),
+      spans: _cellSpans,
     );
     return Positioned.fill(
       child: ClipPath(
@@ -800,24 +800,16 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   >
   _celContents = Expando('conte cel contents');
 
-  /// The button of every cut that holds no conte ([cutHoldsConte])
-  /// ([StoryboardConteCreatePainter]) — drawn, never pressed: the cells'
-  /// press under it answers ([_pressed]).
-  Widget _createButtons(BuildContext context) => Positioned.fill(
-    child: IgnorePointer(
-      child: RepaintBoundary(
-        child: CustomPaint(
-          key: ValueKey<String>('storyboard-conte-create-$_scope'),
-          painter: StoryboardConteCreatePainter(
-            spans: _cutSpans(laysCells: false),
-            geometry: frameGeometry,
-            crossAxisExtent: height,
-            baseTextStyle: DefaultTextStyle.of(context).style,
-            windowBucket: windowBucket,
-          ),
-        ),
-      ),
-    ),
+  /// The button of every cut that holds no conte ([_noConteStretches]) —
+  /// drawn, never pressed: the cells' press under it answers ([_pressed]).
+  Widget _createButtons(BuildContext context) => _noConteStretches(
+    context,
+    key: ValueKey<String>('storyboard-conte-create-$_scope'),
+    layoutEntries: layoutEntries,
+    geometry: frameGeometry,
+    height: height,
+    windowBucket: windowBucket,
+    word: '+',
   );
 
   /// THE range gesture — the timeline's, not a copy of it: a pan paints a
@@ -854,13 +846,11 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     ),
   );
 
-  /// The cuts that lay cells on this row ([_laysCells]) — or lay none — in
-  /// order, each as its frames `[start, endExclusive)` on the track's axis.
-  List<({int start, int endExclusive})> _cutSpans({
-    required bool laysCells,
-  }) => [
+  /// The cuts that lay cells on this row ([_laysCells]), in order, each as
+  /// its frames `[start, endExclusive)` on the track's axis.
+  List<({int start, int endExclusive})> get _cellSpans => [
     for (final entry in layoutEntries)
-      if (_laysCells(entry.cut) == laysCells)
+      if (_laysCells(entry.cut))
         (start: entry.startFrame, endExclusive: entry.endFrame),
   ];
 
@@ -1161,9 +1151,50 @@ class _ConteCutsClip extends TimelineGridScreenClip {
       !listEquals(oldClipper.spans, spans);
 }
 
-/// THE CONTE ROW'S CREATE BUTTON — over every cut that holds no conte,
-/// each its own: a plate the shape of the block that will stand there, with
-/// the `+` where a panel's name would.
+/// The stretch of every cut of [layoutEntries] that holds no conte
+/// ([cutHoldsConte]) on a row [height] tall: the plate the conte row wears
+/// there ([StoryboardNoContePainter]), with [word] where a panel's name
+/// would — the conte row's ＋, and none on the words row.
+///
+/// 🗣️유저 2026-12-14 (card
+/// the-conte-panel-draws-a-grid-in-the-gap-above-the-memo-row): 「콘티레이어
+/// 없는곳은 메모행도 똑같이 검정색 바탕으로」 — the words row lays the conte
+/// row's own plate, where the conte row says there is no conte.
+Widget _noConteStretches(
+  BuildContext context, {
+  required Key key,
+  required List<StoryboardTimelineLayoutEntry> layoutEntries,
+  required TimelineFrameGeometryHandle geometry,
+  required double height,
+  required ValueListenable<int> windowBucket,
+  String? word,
+}) => Positioned.fill(
+  child: IgnorePointer(
+    child: RepaintBoundary(
+      child: CustomPaint(
+        key: key,
+        painter: StoryboardNoContePainter(
+          spans: [
+            for (final entry in layoutEntries)
+              if (!cutHoldsConte(entry.cut))
+                (start: entry.startFrame, endExclusive: entry.endFrame),
+          ],
+          geometry: geometry,
+          crossAxisExtent: height,
+          baseTextStyle: DefaultTextStyle.of(context).style,
+          windowBucket: windowBucket,
+          word: word,
+        ),
+      ),
+    ),
+  ),
+);
+
+/// THE STRETCH OF A CUT WITH NO CONTE — over every cut that holds none,
+/// each its own: a plate the shape of the block that would stand there,
+/// with the [word] where a panel's name would: on the conte row the `+`,
+/// the button that makes one; bare on the words row
+/// ([_noConteStretches]).
 ///
 /// 🗣️유저 2026-09-26: 「지금 콘티블록 생성버튼이 중앙에있는데 그게아니라
 /// 띠에? 콘티블록의 블록이름이 위치할 띠 쪽에 그냥 콘티블록 상단띠 전면을
@@ -1178,13 +1209,14 @@ class _ConteCutsClip extends TimelineGridScreenClip {
 /// of cuts with no conte layer costs a draw call a cut, never a widget.
 /// Where it is drawn is where it is pressed ([_StoryboardConteRow._pressed]
 /// reads the same cuts).
-class StoryboardConteCreatePainter extends CustomPainter with RepaintOnProps {
-  StoryboardConteCreatePainter({
+class StoryboardNoContePainter extends CustomPainter with RepaintOnProps {
+  StoryboardNoContePainter({
     required this.spans,
     required this.geometry,
     required this.crossAxisExtent,
     required this.baseTextStyle,
     required this.windowBucket,
+    this.word,
   }) : super(
          repaint: Listenable.merge([
            timelineFrameDrawing(geometry),
@@ -1192,12 +1224,17 @@ class StoryboardConteCreatePainter extends CustomPainter with RepaintOnProps {
          ]),
        );
 
-  /// The cuts that wear the button, each as its frames on the track's axis.
+  /// The cuts that wear the plate, each as its frames on the track's axis.
   final List<({int start, int endExclusive})> spans;
   final TimelineFrameGeometryHandle geometry;
   final double crossAxisExtent;
   final TextStyle baseTextStyle;
   final ValueListenable<int> windowBucket;
+
+  /// What each plate wears in its band: the conte row's `+` — its press
+  /// makes the conte there ([_StoryboardConteRow._pressed]) — and nothing
+  /// on the words row, whose press makes none.
+  final String? word;
 
   /// How far the view reaches along the frames — the live geometry's
   /// ([TimelineFrameGeometry.viewExtentPx]).
@@ -1237,13 +1274,17 @@ class StoryboardConteCreatePainter extends CustomPainter with RepaintOnProps {
     // button stood there.
     final plate = storyboardCutBlockBackgroundColor;
     final fill = Paint()..color = plate;
+    final word = this.word;
     for (final shape in plates()) {
       canvas.drawRRect(shape, fill);
+      if (word == null) {
+        continue;
+      }
       canvas.save();
       canvas.clipRRect(shape);
       StoryboardCutBlocksPainter.paintBandWord(
         canvas,
-        text: '+',
+        text: word,
         style: StoryboardCutBlocksPainter.bandWordStyleOn(baseTextStyle),
         band: shape.outerRect,
         alignRight: false,
@@ -1260,6 +1301,7 @@ class StoryboardConteCreatePainter extends CustomPainter with RepaintOnProps {
     ByList(spans),
     crossAxisExtent,
     baseTextStyle,
+    word,
   );
 }
 

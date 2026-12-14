@@ -13,6 +13,8 @@ import 'package:anicel/src/ui/session/panel_view_memory.dart';
 import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/timeline/collapsed_row_overlay.dart';
+import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
+    show timelineStandingWashColor;
 import 'package:anicel/src/ui/timeline/frame_ruler_view.dart';
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_row.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
@@ -249,20 +251,28 @@ void main() {
     expect(render.debugNeedsPaint, isTrue, reason: 'the folded row heard it');
   });
 
-  // F-248: the cut you stand on wears the standing wash on its bands here
-  // too, while the conte's row you stand on is this one — one standing place.
-  List<CutId> standing(WidgetTester tester) => [
-    for (final block
-        in (tester.widget<CustomPaint>(_cutBlocks()).painter!
-                as StoryboardCutBlocksPainter)
-            .blocks())
-      if (block.isStanding) block.cutId,
-  ];
+  // F-248: the cut you stand on wears the standing wash over its band
+  // ground here too, while the conte's row you stand on is this one — one
+  // standing place — on a layer over the row (F-657-Q2).
+  List<CutId> standing(WidgetTester tester) {
+    final wash = tester.widget<StoryboardCutWash>(
+      find.byKey(const ValueKey<String>('collapsed-storyboard-cut-wash')),
+    );
+    final cut = wash.cut.value;
+    return [if (cut != null && wash.blocks.washOf(cut) != null) cut];
+  }
 
   testWidgets('F-248: standing on the V row, the cut under the playhead is '
       'the one stood on — the same channel as the open row', (tester) async {
     await _pumpFolded(tester, storyboard: true);
     expect(standing(tester), hasLength(1));
+    // Painted as it is handed: in the cut's corners, its band ground alone.
+    expect(
+      find.byKey(const ValueKey<String>('collapsed-storyboard-cut-wash')),
+      paints
+        ..clipRRect()
+        ..path(color: timelineStandingWashColor),
+    );
   });
 
   // ↩️F-322 (유저 2026-10-09: 「콘티패널 간편오버레이가 … V행고정인데

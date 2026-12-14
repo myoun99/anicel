@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart';
 
+import '../core/display_filter.dart' show PictureLanding;
 import '../core/sync_image_upload.dart';
 import '../models/canvas_size.dart';
 import '../models/canvas_viewport.dart';
@@ -16,6 +17,8 @@ import '../services/camera_frame_corners.dart' show CameraView;
 import '../services/camera_projection_matrix.dart';
 import '../services/cel_looks.dart';
 import '../services/playback/frame_demand.dart';
+import '../services/layer_pose_matrix.dart'
+    show LayerPlacement, viewportOfTheShot;
 import '../services/viewport_transform_matrix.dart' show viewportOfSimilarity;
 import 'canvas/canvas_layer_stack_view.dart'
     show CanvasStackRow, EngineStackScreen, FramePage;
@@ -32,6 +35,15 @@ import 'playback/frame_pictures.dart';
 /// picture of its own (an SE tag with its row's effects) asks it as a
 /// folder does.
 typedef CameraOverlayPass = void Function(ui.Canvas canvas, double rasterScale);
+
+/// The SE rows' name tags a shot lays over its picture (🗣️F-651, I-67-Q1
+/// 「이름표를 카메라 화면 기준으로 읽는다」): their shot's own picture — its
+/// [nodes], `FrameGhosts.nameTags`, stacked as the warmer stacks it — and
+/// where that [shot] lies on the canvas at the frame (`shotPlacement`).
+typedef ShotNameTags = ({
+  List<CompositeNode<CanvasStackRow>> nodes,
+  LayerPlacement shot,
+});
 
 /// The frame [shoot] makes on the engine ([frameOnTheEngine]) read back
 /// once as a picture of the caller's own to dispose ([pictureOfLaid]), and
@@ -151,6 +163,10 @@ ui.Image pictureOfLaid(GpuShown laid) => pictureOf(
 /// front where [shownNow] says it is on screen now
 /// ([FramePictures.pictureOf]).
 ///
+/// Its shot's name [tags] are laid over it, under [over]: their shot's own
+/// picture, shot through the same view after the shot's placement on the
+/// canvas ([ShotNameTags]).
+///
 /// 🚨A SHOT IS WORK OF ONE ENGINE ([_oneShot]) — and shot again, whole, on
 /// the next where the one it began on refused it and another stands in
 /// its place ([EngineRefusals.anotherStandsFor]): the picture it had
@@ -166,6 +182,7 @@ Future<GpuShown> frameOnTheEngine(
   required CanvasSize output,
   required ui.Color ground,
   bool cutsToTheCanvas = true,
+  ShotNameTags? tags,
   CameraOverlayPass? over,
   CelLooks? looks,
   bool shownNow = false,
@@ -187,10 +204,12 @@ Future<GpuShown> frameOnTheEngine(
         nodes: nodes,
         frame: frame,
         page: page,
-        view: view,
+        onTheRaster: panelViewOnRaster(view, output),
+        landing: view.landing,
         output: output,
         ground: ground,
         cutsToTheCanvas: cutsToTheCanvas,
+        tags: tags,
         over: over,
         looks: looking,
         shownNow: shownNow,
@@ -236,10 +255,12 @@ Future<GpuShown> _oneShot(
   required List<CompositeNode<CanvasStackRow>> nodes,
   required DemandedPicture frame,
   required FramePage? page,
-  required CameraView view,
+  required CanvasViewport onTheRaster,
+  required PictureLanding landing,
   required CanvasSize output,
   required ui.Color ground,
   required bool cutsToTheCanvas,
+  required ShotNameTags? tags,
   required CameraOverlayPass? over,
   required CelLooks looks,
   required bool shownNow,
@@ -279,7 +300,6 @@ Future<GpuShown> _oneShot(
                 ),
               )
         : null;
-    final onTheRaster = panelViewOnRaster(view, output);
     final tools = await session.renderCaches.framePictureStore.tools;
     final raster = target = ScreenTexture.surfaceOf(
       tools.composite.engine,
@@ -294,7 +314,7 @@ Future<GpuShown> _oneShot(
           size,
           viewport: onTheRaster,
           devicePixelRatio: 1,
-          landing: view.landing,
+          landing: landing,
         );
       } else {
         final screen = EngineStackScreen(tools.composite, tools.letters);
@@ -310,7 +330,7 @@ Future<GpuShown> _oneShot(
             size,
             viewport: onTheRaster,
             devicePixelRatio: 1,
-            landing: view.landing,
+            landing: landing,
           );
         } finally {
           screen.free();
@@ -338,10 +358,36 @@ Future<GpuShown> _oneShot(
               frame.cut.canvasSize,
               onTheRaster,
               1,
-              view.landing,
+              landing,
             )
           : null,
     );
+    if (tags != null && tags.nodes.isNotEmpty) {
+      // Their shot's own picture, through the view the frame is shot
+      // through after where the shot lies on its canvas — on nothing, laid
+      // over the frame as a screen lays it over the shot (🗣️F-651).
+      final named = await _oneShot(
+        session,
+        pictures: pictures,
+        nodes: tags.nodes,
+        frame: nameTagsPictureOf(frame.cut, frame.frameIndex),
+        page: null,
+        onTheRaster: viewportOfTheShot(onTheRaster, tags.shot),
+        landing: landing,
+        output: output,
+        ground: const ui.Color(0x00000000),
+        cutsToTheCanvas: false,
+        tags: null,
+        over: null,
+        looks: looks,
+        shownNow: shownNow,
+      );
+      try {
+        export.lay(made, named);
+      } finally {
+        named.free();
+      }
+    }
     if (over != null) {
       await layDrawnOver(export, made, (canvas) {
         applyViewportTransform(canvas, onTheRaster);

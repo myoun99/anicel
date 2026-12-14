@@ -10,6 +10,7 @@ import '../theme/app_theme.dart' show AppCursors;
 import '../theme/disabled_ink.dart';
 import 'anchored_popup.dart';
 import 'app_icon_button.dart';
+import 'in_place_edit.dart';
 import 'inline_edit_field.dart';
 import 'selected_text_controller.dart';
 
@@ -346,9 +347,15 @@ class _NumberPadState extends State<_NumberPad> {
   /// Whether the number is typed by the keyboard: its top was pressed.
   bool _keyboard = false;
 
-  /// Whether the pad closed itself — ✓, Enter, Escape — so the pop that
-  /// follows is not a press away ([_closedFromOutside]).
-  bool _settled = false;
+  /// Once, Escape and a press away ([InPlaceEdit]). ✓, Enter and Escape
+  /// close the pad as they settle it; a press away is the pad closing
+  /// already ([_closedFromOutside]).
+  late final InPlaceEdit _entry = InPlaceEdit(
+    seed: widget.initialText,
+    read: (typed) => toHalfWidthNumerals(typed).trim(),
+    onCommit: (number) => widget.onSubmit(number),
+    onAbandon: () {},
+  );
 
   /// The pad and its field are one region: a press on a key is not a
   /// press away from the field.
@@ -357,6 +364,7 @@ class _NumberPadState extends State<_NumberPad> {
   @override
   void dispose() {
     _controller.dispose();
+    _entry.dispose();
     super.dispose();
   }
 
@@ -364,26 +372,17 @@ class _NumberPadState extends State<_NumberPad> {
       setState(() => _controller.value = edit(_controller.value));
 
   void _commit([String? text]) {
-    _settled = true;
-    widget.onSubmit(toHalfWidthNumerals(text ?? _controller.text).trim());
+    _entry.commit(text ?? _controller.text);
     widget.close();
   }
 
   void _abandon() {
-    _settled = true;
+    _entry.abandon();
     widget.close();
   }
 
-  /// Closed from outside — a press away from it: what was typed commits,
-  /// an untouched number does not ([InlineEditField]'s law).
-  void _closedFromOutside() {
-    if (_settled) {
-      return;
-    }
-    if (_controller.text != widget.initialText) {
-      widget.onSubmit(toHalfWidthNumerals(_controller.text).trim());
-    }
-  }
+  /// Closed from outside — a press away from it.
+  void _closedFromOutside() => _entry.leave(_controller.text);
 
   void _typeByKeyboard() => setState(() {
     _keyboard = true;

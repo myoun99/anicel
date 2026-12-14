@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/page_stack.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
@@ -165,6 +166,46 @@ void main() {
       );
     });
   }
+
+  // 🗣️F-703 (유저 2026-12-13): on a scanned conte PDF opened in the viewer,
+  // 「펜/마우스 동일하게 개미행렬안뜸」 — on the page's picture, and the cut
+  // still worked. A PDF's pages lie one under another in one canvas, and
+  // the viewer cut that canvas at 16384 pixels a side: the wall the ants
+  // are cut at stood at twice that, so on every page past it the outline
+  // being drawn was cut away whole — while the cut itself, which nothing
+  // cuts at the wall, still took the page. The book here is that file's
+  // shape: 187 pages of a 300 dpi A4 scan, the last one turned to.
+  testWidgets('a cut on the last page of a long book is seen as it is '
+      'drawn', (tester) async {
+    final pages = List.filled(187, const ui.Size(2480, 3507));
+    PdfRenderService.debugOpenerOverride = (_) async =>
+        FakePdfDocument(pageSizes: pages);
+    // The viewer's book, as it lays the pages.
+    final page = PageStack(pages, margin: 0).pageRect(186);
+    expect(page.top, greaterThan(2 * 16384), reason: '⛔premise');
+    await pumpViewer(tester, CanvasShapeKind.rect);
+    slot.position.value = 186;
+    await tester.pumpAndSettle();
+
+    final from = onScreen(tester, 300, page.top + 200);
+    final to = onScreen(tester, 600, page.top + 500);
+    final at = onScreen(tester, 450, page.top + 200);
+    final before = await screenAround(tester, at);
+    final gesture = await tester.startGesture(
+      from,
+      kind: PointerDeviceKind.mouse,
+    );
+    addTearDown(gesture.up);
+    await tester.pump();
+    await gesture.moveTo(to);
+    await tester.pump();
+
+    expect(
+      await screenAround(tester, at),
+      isNot(before),
+      reason: 'the outline is drawn where it goes, while it is drawn',
+    );
+  });
 
   testWidgets('a polygon tapped out on the viewer closes on its first vertex '
       '— and cuts what it encloses', (tester) async {

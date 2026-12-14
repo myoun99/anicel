@@ -315,6 +315,10 @@ void main() {
       'image and lights where it stands — the frame fills nothing over the '
       'sheet', (tester) async {
     final mouse = await pumpPage(tester);
+    // Its own button on the left strip (유저 2026-12-14 — ↩️a tab of the
+    // onion's group, which [pumpPage] opens).
+    await tester.tap(railGroupButton('rail-L3'));
+    await tester.pumpAndSettle();
     final tab = find.byKey(const ValueKey<String>('panel-tab-tool-size'));
     await tester.ensureVisible(tab);
     await tester.pumpAndSettle();

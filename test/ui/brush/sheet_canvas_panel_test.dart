@@ -66,6 +66,15 @@ void main() {
       const CanvasSize(width: 200, height: 100),
       reason: 'a sheet laid in its paper\'s pixels: a unit is a pixel',
     );
+    expect(
+      shell.panbars,
+      CanvasPanbars.tall,
+      reason: '🗣️I-218: the vertical bar alone, the whole edge long',
+    );
+    expect(
+      find.byKey(const ValueKey<String>('canvas-panbar-horizontal')),
+      findsNothing,
+    );
   });
 
   group('🚨F-294 (유저 2026-10-05: 「타임시트 용지패널 용지크기 너무 작음」 · '

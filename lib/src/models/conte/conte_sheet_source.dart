@@ -263,6 +263,29 @@ class ConteSheetSource {
   final String? fontFamily;
 
   /// The cut [cutId] names. Every cut a layout placed is here.
+  ///
+  /// 🔬Read off one walk of [cuts], made the first time a source is asked
+  /// and kept while it lives — a source is never changed, only made anew:
+  /// `cutPositionOf`'s law for the project's cuts. ↩️Each ask walked
+  /// [cuts], and the book asks a band of every page: laying the 1500-cut
+  /// book spent 5.1 ms of its 6.9 there (test VM, card
+  /// conte-paper-scans-every-cut-for-each-picture, 2026-12-13).
   ConteCutSource cutById(String cutId) =>
-      cuts.firstWhere((cut) => cut.cutId.value == cutId);
+      (_cutsById[this] ??= _cutsByIdIn(cuts))[cutId]!;
+}
+
+/// [ConteSheetSource.cutById]'s walk of each source, held weakly — it goes
+/// when the source does.
+final Expando<Map<String, ConteCutSource>> _cutsById = Expando(
+  'conte cuts by id',
+);
+
+/// Every cut of [cuts] by its id, where the walk meets it first — as
+/// asking them in order found it.
+Map<String, ConteCutSource> _cutsByIdIn(List<ConteCutSource> cuts) {
+  final byId = <String, ConteCutSource>{};
+  for (final cut in cuts) {
+    byId.putIfAbsent(cut.cutId.value, () => cut);
+  }
+  return byId;
 }

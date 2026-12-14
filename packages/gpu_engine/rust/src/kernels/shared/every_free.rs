@@ -33,7 +33,7 @@ use crate::kernels::composite::abi::{
     gpu_engine_chain_read_free, gpu_engine_chain_read_new, gpu_engine_composite_free, gpu_engine_composite_new,
     gpu_engine_composited_free, gpu_engine_held_free,
     gpu_engine_held_new, gpu_engine_mask_free, gpu_engine_mask_new, gpu_engine_plan_free, gpu_engine_plan_new,
-    gpu_engine_screen_free, gpu_engine_screen_new,
+    gpu_engine_screen_free, gpu_engine_screen_new, gpu_engine_shown_free, gpu_engine_shown_new,
 };
 use crate::kernels::composite::tests::rig as composite_rig;
 use crate::kernels::composite::{Composited, TILE_TEXELS};
@@ -108,7 +108,7 @@ fn composited() -> Composited {
 }
 
 /// Each free, by its name, and a box of its own made and let go of.
-fn frees() -> [(&'static str, fn(&'static str)); 41] {
+fn frees() -> [(&'static str, fn(&'static str)); 42] {
     [
         ("gpu_engine_close", |name| {
             gives_back(name, first_engine().clone().boxed(), gpu_engine_close)
@@ -130,6 +130,11 @@ fn frees() -> [(&'static str, fn(&'static str)); 41] {
             // SAFETY: the engine is live, and the extent holds four words.
             let made = unsafe { gpu_engine_screen_new(first_engine(), [0, 0, 4, 4].as_ptr(), 1.0) };
             gives_back_unwaited(name, made, gpu_engine_screen_free)
+        }),
+        ("gpu_engine_shown_free", |name| {
+            // SAFETY: the engine is live.
+            let made = unsafe { gpu_engine_shown_new(first_engine()) };
+            gives_back_unwaited(name, made, gpu_engine_shown_free)
         }),
         ("gpu_engine_mask_free", |name| {
             // SAFETY: the engine is live, and the bytes hold the mask's one.

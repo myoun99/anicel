@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import '../../models/timeline_row_address.dart';
 import '../cut_command_group.dart' show cutMenuEntries, newCutButton;
 import '../editor_session_manager.dart';
 import '../input/held_press.dart';
+import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../text/app_strings.dart';
@@ -103,13 +103,13 @@ class PanelPressMenus implements PressMenus {
       PanelFlyoutItem(
         keyValue: 'press-menu-marker-edit',
         label: editorActionLabel(EditorActionIds.editInstance),
-        icon: Icons.edit_outlined,
+        icon: editorActionIcon(EditorActionIds.editInstance),
         onSelected: edit,
       ),
       PanelFlyoutItem(
         keyValue: 'press-menu-marker-delete',
         label: editorActionLabel(EditorActionIds.editDelete),
-        icon: Icons.delete_outline,
+        icon: editorActionIcon(EditorActionIds.editDelete),
         danger: true,
         onSelected: delete,
       ),
@@ -131,7 +131,7 @@ class PanelPressMenus implements PressMenus {
       PanelFlyoutItem(
         keyValue: 'press-menu-ruler-add-marker',
         label: editorActionLabel(EditorActionIds.rulerMarkerEdit),
-        icon: Icons.bookmark_add_outlined,
+        icon: editorActionIcon(EditorActionIds.rulerMarkerEdit),
         onSelected: add,
       ),
     ],

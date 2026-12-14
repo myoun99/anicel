@@ -114,11 +114,16 @@ void main() {
             const ValueKey<String>('timeline-vertical-scrollbar-thumb'),
           ),
         );
-        // Rows that fit: the lane stands, and holds no thumb (F-692, 유저
-        // 2026-12-10 「필요해지면 보이도록 … 공간은 지금처럼 항상 차지」).
+        // Rows that fit: the thumb fills the lane (🗣️F-697, 유저 2026-12-12
+        // 「타임라인/콘티패널의 스크롤바만 예외로 안차도 항상 보이도록」).
+        // ↩️F-692 left it empty (12-10 to 12-12).
         if (position.maxScrollExtent == 0) {
           expect(lane.height, greaterThan(0), reason: '$why: the lane');
-          expect(thumbFound, findsNothing, reason: '$why: nothing to scroll');
+          expect(
+            tester.getRect(thumbFound).height,
+            moreOrLessEquals(lane.height, epsilon: 0.5),
+            reason: '$why: nothing to scroll, and the thumb stands',
+          );
           return;
         }
         final thumb = tester.getRect(thumbFound);

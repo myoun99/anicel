@@ -91,6 +91,19 @@ const MOST_PAGE_BYTES: u64 = 128 << 20;
 // picture's tiles lie on more pages: to be settled from the Surface's
 // probe (H57).
 const MOST_PICTURE_PAGE_BYTES: u64 = 32 << 20;
+/// The first page of the pictures' pool: each page of tiles after it
+/// twice the one before, to [`MOST_PICTURE_PAGE_BYTES`] — 2, 4, 8, 16
+/// and 32 MiB, then 32 MiB a page ([`Pool::slots`]).
+///
+/// 🗣️관제 2026-12-12 22:26 (card an-empty-project-already-holds-1-8-gb):
+/// 「그림 풀 페이지 2·4·8·16·32 MiB 로 키우기 — 한다(구형 기기 바닥값 · 26
+/// MiB)」 — a light project's pictures take the pages they fill, not a 4K
+/// canvas's first. ⚖️What it costs: a picture past the first pages lies
+/// over more of them, each bound by a pass that reads it; the landing
+/// line has the counts and frame times before and after, and the Galaxy
+/// Tab's GLES is measured on the next build — it goes back where a frame
+/// takes noticeably longer.
+const FIRST_PICTURE_PAGE_BYTES: u64 = 2 << 20;
 /// The pages a pool may have: a `TileAt` names each by a u16.
 const MOST_NAMED: usize = u16::MAX as usize + 1;
 
@@ -277,7 +290,11 @@ pub(crate) struct Pool {
     /// engine's stand-in is its buffer ([`Engine::no_page`]), as a
     /// `TileAt` names a page by its place.
     pages: Vec<Option<Page>>,
-    slots: usize,
+    /// The slots of its first page of tiles, each page after it twice the
+    /// one before to [`Pool::most_slots`] ([`Pool::slots`]): the cels'
+    /// pool's one size, the pictures' growing.
+    first_slots: usize,
+    most_slots: usize,
     most_pages: usize,
     most_bytes: u64,
     /// The budget kept to in place of the one the OS gives this process —
@@ -614,18 +631,35 @@ impl Pool {
     /// [`Pool::paged`] of pages as large as it makes them: the app's.
     #[cfg(test)]
     pub(crate) fn new(engine: &Engine, most_bytes: u64) -> Option<Self> {
-        Self::paged(engine, u64::MAX, most_bytes)
+        Self::paged(engine, u64::MAX, u64::MAX, most_bytes)
     }
 
     /// A pool of pages as large as a binding of this device holds, 128 MiB
-    /// and `most_page_bytes` at most, that makes no more pages than
-    /// `most_bytes` hold — 1a ③'s budget, its store's to give.
-    fn paged(engine: &Engine, most_page_bytes: u64, most_bytes: u64) -> Option<Self> {
-        let slots = (room(engine).min(MOST_PAGE_BYTES).min(most_page_bytes) / TILE_BYTES) as usize;
+    /// and `most_page_bytes` at most — its first `first_page_bytes`, each
+    /// after it twice the one before to that ([`Pool::slots`]) —, that
+    /// makes no more pages than `most_bytes` hold — 1a ③'s budget, its
+    /// store's to give.
+    fn paged(
+        engine: &Engine,
+        first_page_bytes: u64,
+        most_page_bytes: u64,
+        most_bytes: u64,
+    ) -> Option<Self> {
+        let most = room(engine).min(MOST_PAGE_BYTES).min(most_page_bytes);
+        let slots = |bytes: u64| (bytes / TILE_BYTES) as usize;
         // ⚠️No test reaches the pages' bound: 65,536 pages to make. It
         // stands so a page past what a TileAt names is refused, not named
         // as another.
-        Self::sized(slots, MOST_NAMED, most_bytes)
+        let mut pool = Self::sized(slots(most), MOST_NAMED, most_bytes)?;
+        pool.first_slots = slots(most.min(first_page_bytes)).max(1);
+        Some(pool)
+    }
+
+    /// The pictures' pool ([`Pictures`]): its pages from
+    /// [`FIRST_PICTURE_PAGE_BYTES`] to [`MOST_PICTURE_PAGE_BYTES`], as many
+    /// as it makes.
+    fn of_pictures(engine: &Engine) -> Option<Self> {
+        Self::paged(engine, FIRST_PICTURE_PAGE_BYTES, MOST_PICTURE_PAGE_BYTES, u64::MAX)
     }
 
     /// A pool of pages of `slots` tiles, `most_pages` pages and
@@ -639,7 +673,8 @@ impl Pool {
             id: POOLS.fetch_add(1, Ordering::Relaxed) + 1,
             buffers: Vec::new(),
             pages,
-            slots,
+            first_slots: slots,
+            most_slots: slots,
             most_pages,
             most_bytes,
             budget_instead: BUDGET_TILL_ONE_IS_SET,
@@ -788,9 +823,26 @@ impl Pool {
         let_go_on_the_pages_thread(engine, Some(buffer));
     }
 
-    /// The tiles a page holds.
+    /// The tiles the next page of tiles the pool makes holds: the first
+    /// page's, twice that for each page of tiles made — away ones none —,
+    /// to [`Pool::most_slots`]. A page holds the slots it was made with:
+    /// its book is made of its buffer's bytes ([`Pool::tiles_page`]).
     pub(crate) fn slots(&self) -> usize {
-        self.slots
+        let made = self.pages.iter().flatten();
+        let made = made.filter(|page| page.slots().is_some() && page.is_made());
+        let mut slots = self.first_slots;
+        for _ in made {
+            if slots >= self.most_slots {
+                break;
+            }
+            slots *= 2;
+        }
+        slots.min(self.most_slots)
+    }
+
+    /// The tiles the largest page the pool makes holds.
+    pub(crate) fn most_slots(&self) -> usize {
+        self.most_slots
     }
 
     /// A cel: what the pages its tiles go to first are named by.
@@ -1168,19 +1220,8 @@ impl Pool {
                 })
                 .ok_or(Full)?,
         };
-        let book = self.tiles_page(Some(cel));
+        let book = tiles_page(&buffer, Some(cel));
         Ok(self.page_put(given_back, buffer, book))
-    }
-
-    /// The book of a page of tiles just made, every slot of it free:
-    /// `cel`'s, or nobody's where none.
-    fn tiles_page(&self, cel: Option<Cel>) -> Page {
-        // The first slot first: the one handed out last is first in line.
-        let free = (0..self.slots).rev().map(|slot| slot as u16).collect();
-        let (holds, stamps) = (vec![0; self.slots], Arc::new(vec![0; self.slots]));
-        let lying = Arc::new(vec![NO_TILE; self.slots]);
-        let asked_to_fold = vec![0; self.slots];
-        Page::Tiles(Slots { holds, free, cel, stamps, lying, asked_to_fold, away: false })
     }
 
     /// Puts a page made — its buffer and its book — in the place of the
@@ -1250,7 +1291,7 @@ impl Pool {
     /// whose number the half is).
     fn half_a_page_from_its_next(&self) -> bool {
         let free: usize = self.pages.iter().flatten().filter_map(Page::slots).map(Slots::room).sum();
-        2 * free < self.slots
+        2 * free < self.slots()
     }
 
     /// Has the pages' thread ([`Engine::pages_posted`]) make the pool's next
@@ -1304,9 +1345,26 @@ impl Pool {
         let_go_on_the_pages_thread(engine, self.ahead.called_off());
     }
 
+    /// The bytes of the next page of tiles the pool makes ([`Pool::slots`]).
     fn page_bytes(&self) -> u64 {
-        self.slots as u64 * TILE_BYTES
+        self.slots() as u64 * TILE_BYTES
     }
+}
+
+/// The book of a page of tiles just made, every slot of it free: `cel`'s,
+/// or nobody's where none. 🚨OF THE BUFFER'S BYTES, NOT THE POOL'S NEXT
+/// PAGE: a page made ahead was made at the size the pool's next page had
+/// then, and the pages the pictures' pool has made since may have moved it
+/// ([`Pool::slots`]) — a book of more slots than its buffer holds puts
+/// tiles past its end.
+fn tiles_page(buffer: &wgpu::Buffer, cel: Option<Cel>) -> Page {
+    let slots = (buffer.size() / TILE_BYTES) as usize;
+    // The first slot first: the one handed out last is first in line.
+    let free = (0..slots).rev().map(|slot| slot as u16).collect();
+    let (holds, stamps) = (vec![0; slots], Arc::new(vec![0; slots]));
+    let lying = Arc::new(vec![NO_TILE; slots]);
+    let asked_to_fold = vec![0; slots];
+    Page::Tiles(Slots { holds, free, cel, stamps, lying, asked_to_fold, away: false })
 }
 
 /// Lets `page` go on the pages' thread ([`Engine::pages_posted`]), its
@@ -1548,7 +1606,7 @@ impl Pictures {
     ) -> Option<T> {
         let mut kept = self.kept();
         if kept.pool.is_none() {
-            let pool = Pool::paged(engine, MOST_PICTURE_PAGE_BYTES, u64::MAX)?;
+            let pool = Pool::of_pictures(engine)?;
             kept.pool = Some(Self::unbounded(pool));
         }
         let Books { pool, told } = &mut *kept;
@@ -1560,9 +1618,9 @@ impl Pictures {
         self.with(engine, |pool| Some(pool.cel()))
     }
 
-    /// The tiles a page of the pool takes.
+    /// The tiles the largest page of the pool takes ([`Pool::most_slots`]).
     pub(crate) fn slots(&self, engine: &Engine) -> Option<usize> {
-        self.with(engine, |pool| Some(pool.slots()))
+        self.with(engine, |pool| Some(pool.most_slots()))
     }
 
     /// One more hold of each of `places` ([`Pool::hold`]) — and none more
@@ -2006,6 +2064,13 @@ impl Pictures {
     pub(crate) fn idle_bytes(&self) -> u64 {
         self.kept().pool.as_ref().map_or(0, |pool| pool.idle_bytes() + pool.ahead_bytes())
     }
+
+    /// The bytes of the page made ahead ([`Pool::ahead_bytes`]), among the
+    /// idle ones.
+    #[cfg(test)]
+    pub(crate) fn ahead_bytes(&self) -> u64 {
+        self.kept().pool.as_ref().map_or(0, Pool::ahead_bytes)
+    }
 }
 
 /// Where an ask of a rest's folds stands with its telling
@@ -2103,7 +2168,9 @@ pub unsafe extern "C" fn gpu_engine_pool_new(
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
     engine.on_thread(|| {
-        Pool::paged(engine, most_page_bytes, most_bytes).map_or(std::ptr::null_mut(), |pool| engine.hands(pool))
+        // The cels' pool: its pages one size, its first the most it makes.
+        Pool::paged(engine, most_page_bytes, most_page_bytes, most_bytes)
+            .map_or(std::ptr::null_mut(), |pool| engine.hands(pool))
     })
 }
 

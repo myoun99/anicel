@@ -2,7 +2,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../timeline/memo_token.dart' show Kept, keptWhileSame;
-import 'still_raster.dart' show TickSceneLayer;
+import 'still_raster.dart' show PaintsOnATick, TickSceneLayer;
 
 /// Where what a tick moves is laid out, painted and described — ALONE.
 ///
@@ -256,12 +256,9 @@ class _TickBoundary extends SingleChildRenderObjectWidget {
       RenderTickBoundary();
 }
 
-class RenderTickBoundary extends RenderRepaintBoundary {
+class RenderTickBoundary extends RenderRepaintBoundary with PaintsOnATick {
   @override
-  OffsetLayer updateCompositedLayer({
-    required covariant OffsetLayer? oldLayer,
-  }) => (oldLayer is TickSceneLayer ? oldLayer : TickSceneLayer())
-    ..size = size;
+  TickSceneLayer tickOf(Size size) => TickSceneLayer(size: size);
 }
 
 /// The marks a tick moves over a [Stack] — each a `Positioned` of that stack's

@@ -3,8 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/media_asset.dart';
-import 'package:anicel/src/ui/media/media_asset_drag_chip.dart';
+import 'package:anicel/src/ui/media/media_pool_drag_chip.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
+import 'package:anicel/src/ui/media/media_pool_picks.dart';
 import 'package:anicel/src/ui/media/media_pool_view.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
@@ -44,6 +45,7 @@ void main() {
             width: width,
             height: 300,
             child: MediaPoolPanel(
+              picks: MediaPoolPicks(claim: () {}),
               assets: files ?? assets,
               usesOf: (_) => const [],
               onRenameAsset: (_, _) {},
@@ -108,9 +110,10 @@ void main() {
     final strings = AppText.strings;
     final view = ValueNotifier(const MediaPoolView());
     addTearDown(view.dispose);
-    PanelFlyoutItem row(String key) => mediaPoolSettingsEntries(view)
-        .whereType<PanelFlyoutItem>()
-        .singleWhere((row) => row.keyValue == key);
+    PanelFlyoutItem row(String key) =>
+        mediaPoolSettingsEntries(view, onSortByName: () {})
+            .whereType<PanelFlyoutItem>()
+            .singleWhere((row) => row.keyValue == key);
     expect(row('media-view-presets').checked, isFalse);
     expect(row('media-view').label, strings.mediaViewIcons);
 
@@ -162,7 +165,7 @@ void main() {
       await hand.moveBy(const Offset(-20, 0));
       await tester.pump();
     }
-    expect(find.byType(MediaAssetDragChip), findsNothing, reason: 'no grip');
+    expect(find.byType(MediaPoolDragChip), findsNothing, reason: 'no grip');
     await hand.up();
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('cloud')), nameAt, reason: 'pinned');
@@ -172,12 +175,15 @@ void main() {
       reason: 'the columns scrolled',
     );
 
+    // F-702-Q5: what is picked lifts — and a press picks it.
+    await tester.tap(find.text('cloud'));
+    await tester.pump(const Duration(milliseconds: 500));
     final grip = await tester.startGesture(
       tester.getCenter(find.text('cloud')),
     );
     await grip.moveBy(const Offset(0, 20));
     await tester.pump();
-    expect(find.byType(MediaAssetDragChip), findsOneWidget, reason: 'grip');
+    expect(find.byType(MediaPoolDragChip), findsOneWidget, reason: 'grip');
     await grip.up();
     await tester.pumpAndSettle();
   });

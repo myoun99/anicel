@@ -124,6 +124,47 @@ pub struct Engine {
     blocks: Blocks,
 }
 
+/// The blocks the device's allocator takes the GPU's memory in: from 8 MiB
+/// of the device's own (4 of the host's), each next block of a kind twice
+/// the last, up to the 256 MiB the default hint takes (wgpu-hal
+/// `AllocationSizes::from_memory_hints`; gpu-allocator 0.28
+/// `get_memblock_size`).
+///
+/// 🔬an-empty-project-already-holds-1-8-gb (관제 2026-12-12 13:40 ②): under
+/// the default hint (`Performance`) a block is 128 MiB of the device's and
+/// 64 of the host's from the first, and the allocator never gives back the
+/// last block of a kind (gpu-allocator 0.28 d3d12 `free`) — a buffer of a
+/// few KiB kept one for good. The engine alone, the kernels an empty
+/// project compiles ahead made (flutter test, RTX 4080, 12-12): 3 blocks,
+/// 256 MiB held for 1.8 MiB handed out, VRAM 172 MB and the host's 155;
+/// with these, 16 MiB of blocks, VRAM 52 and the host's 35. The Surface's
+/// same 3 blocks, 256 MiB for 9 used (검증/서피스 13:4x). Heavy work grows
+/// them back to 256 MiB a block in five blocks of a kind. ⚠️A block made
+/// is a wait on the allocator's one lock (`platform::buffer_apart`): more
+/// of them while a heavy file opens — measured as the floor is, on the
+/// Surface and the Galaxy Tab.
+const BLOCKS: wgpu::MemoryHints = wgpu::MemoryHints::Manual {
+    suballocated_device_memory_block_size: (8 << 20)..(256 << 20),
+};
+
+/// The views (CBV · SRV · UAV) the shaders' heap holds — the one heap
+/// D3D12's device makes whole at its open, [`wgpu::Limits`]'s
+/// `max_non_sampler_bindings` of them; no other backend makes one of it.
+/// A bind group takes a view a binding of it from there till the GPU is
+/// done with it, and every one of the engine's lives one encode
+/// (`kernels/shared/dispatch.rs` `encode_on` · the grid's `lay.rs`).
+///
+/// 🔬an-empty-project-already-holds-1-8-gb (관제 2026-12-12 13:40 ①, the
+/// rest the census names no row of): wgpu's default is 1,000,000, a view
+/// 32 bytes on the RTX 4080 — the engine alone, the kernels an empty
+/// project compiles ahead made (flutter test, 12-12), VRAM 52.0 MB at it
+/// and 23.5 at 65,536, twice each. Most held at once through
+/// `test/native` and `test/ui/playback` (1,978 tests, 12-12): 100. A
+/// heap run out refuses the next bind group (wgpu-hal `allocate_slice`):
+/// the debug window's `GPU views` row says the most against this, the
+/// one reading of it on a heavy file's work (S5_BA 컷352).
+const VIEWS: u32 = 1 << 16;
+
 /// What the device's allocator said of its blocks when it was last read
 /// ([`gpu_engine_blocks`]) — every clone's, under a lock of its own that
 /// nothing waits under.
@@ -993,6 +1034,7 @@ impl Engine {
                 label: Some("gpu_engine"),
                 required_features,
                 required_limits,
+                memory_hints: BLOCKS,
                 ..Default::default()
             }))
         });
@@ -1003,6 +1045,7 @@ impl Engine {
         match opened {
             Ok((device, queue)) => {
                 platform::keep_shaders(&device);
+                platform::let_go_of_shader_ir(&device);
                 let engine = Self::on_device(adapter, device, queue)?;
                 let (lost, noting) = (engine.refusals.clone(), engine.refusals.clone());
                 engine.device.set_device_lost_callback(move |reason, message| {
@@ -2120,6 +2163,7 @@ fn asked(most: &wgpu::Limits) -> Option<wgpu::Limits> {
         max_storage_buffers_per_shader_stage: most.max_storage_buffers_per_shader_stage,
         max_storage_buffer_binding_size: most.max_storage_buffer_binding_size,
         max_buffer_size: most.max_buffer_size,
+        max_non_sampler_bindings: VIEWS.min(most.max_non_sampler_bindings),
         ..wgpu::Limits::default().or_worse_values_from(most)
     })
 }
@@ -2144,7 +2188,9 @@ fn short(most: &wgpu::Limits) -> Vec<String> {
 ///   the biggest, the lens gather's (gather.wgsl, since a chunk of its band
 ///   is a submit of its own and names its first column — 2026-11-22), the
 ///   composite's pass and the cel pixel verbs' 84 —, one storage texture
-///   and one sampled one (the timeline's grid and wave), and no sampler;
+///   and one sampled one (the timeline's grid and wave), and one sampler
+///   (the screen's draws from a sheet, composite/drawn.wgsl — WebGPU's
+///   least is 16, so no device the app opened is refused for it);
 /// - a workgroup 256 across (the fold, the write, the Gaussian), 256 down
 ///   and one deep, of 256 invocations — a plugin's may be any shape of so
 ///   many (`fx_wgsl::MOST_INVOCATIONS`), the engine's own go 16 down —
@@ -2172,7 +2218,7 @@ fn used(rest: wgpu::Limits) -> wgpu::Limits {
         max_uniform_buffer_binding_size: 88,
         max_storage_textures_per_shader_stage: 1,
         max_sampled_textures_per_shader_stage: 1,
-        max_samplers_per_shader_stage: 0,
+        max_samplers_per_shader_stage: 1,
         max_compute_workgroup_size_x: 256,
         max_compute_workgroup_size_y: 256,
         max_compute_workgroup_size_z: 1,
@@ -3564,6 +3610,11 @@ pub struct BlocksReport {
     pub allocated: u64,
     pub blocks: u32,
     pub said: u32,
+    /// The most views the shaders' heap has had given out at once, and
+    /// how many it holds ([`VIEWS`]) — 0 where the device keeps no such
+    /// heap.
+    pub views_most: u64,
+    pub views: u64,
 }
 
 /// Writes into `report` what the device's allocator said of its blocks the
@@ -3573,9 +3624,9 @@ pub struct BlocksReport {
 ///
 /// 🗣️F-627 (브러시/렌더링 2026-12-01 04:53 · 관제 04:55 「그대로 가라」): the
 /// allocator takes the GPU's memory a block at a time and hands out of it
-/// (wgpu-hal `AllocationSizes`: 128 to 256 MiB a block of device memory
-/// under the hint the engine opens with), so what the driver bills the
-/// process is each block whole. 🔬A Galaxy Tab S9's driver billed 0.8 to
+/// (8 to 256 MiB a block of the device's memory — [`BLOCKS`]; 128 to 256
+/// till 2026-12-12), so what the driver bills the process is each block
+/// whole. 🔬A Galaxy Tab S9's driver billed 0.8 to
 /// 1.2 GB past what the app's census counted of its own (GL mtrack
 /// 1208–1490 MB against 277–413 MB, 2026-12-01 03:3x): this names the
 /// engine's share of that, which nothing said.
@@ -3597,11 +3648,14 @@ pub unsafe extern "C" fn gpu_engine_blocks(engine: *const Engine, report: *mut B
     engine.posted(move || {
         let engine = its.taken();
         if let Some(read) = engine.device().generate_allocator_report() {
+            let (views_most, views) = platform::views_held(engine.device()).unwrap_or((0, 0));
             *kept.said() = BlocksReport {
                 reserved: read.total_reserved_bytes,
                 allocated: read.total_allocated_bytes,
                 blocks: read.blocks.len().try_into().unwrap_or(u32::MAX),
                 said: 1,
+                views_most,
+                views,
             };
         }
         Some(())
@@ -4272,6 +4326,30 @@ mod tests {
             let _ = release.send(());
             assert!(got_through.is_ok(), "the submit waited behind the compile");
         });
+    }
+
+    // A pipeline made lets its module's IR go (`platform::let_go_of_shader_ir`
+    // — 🗣️관제 2026-12-12, card an-empty-project-already-holds-1-8-gb ⓐ),
+    // on every backend the engine runs on: a kernel's, and a render
+    // pipeline's whose two stages read one module — let go once. On a device
+    // of its own, where nothing else compiles meanwhile.
+    #[test]
+    fn a_pipeline_made_lets_its_modules_ir_go() {
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
+        let let_go = || crate::platform::shader_ir_let_go(engine.device());
+        let Some(before) = let_go() else {
+            return assert!(cfg!(not(any(windows, unix))), "a backend that says none");
+        };
+        let source = "@compute @workgroup_size(1)\nfn main() {}\n// its IR let go";
+        let _ = crate::kernels::shared::pipeline(&engine, &[source], "main");
+        assert_eq!(let_go(), Some(before + 1), "the kernel's");
+        let drawn = "@vertex fn cover() -> @builtin(position) vec4f { return vec4f(0.0); }
+@fragment fn paint() -> @location(0) vec4f { return vec4f(1.0); }";
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let render_pipeline = crate::kernels::shared::render_pipeline;
+        let _ = render_pipeline(&engine, &[drawn], ("cover", "paint"), format, None);
+        assert_eq!(let_go(), Some(before + 2), "the render pipeline's one module, once");
     }
 
     // 🗣️유저 2026-11-13 (the-wait-window-stands-seven-seconds-on-the-surface-Q1,
@@ -6056,6 +6134,7 @@ mod tests {
         };
         let asks = wgpu::Limits {
             max_texture_dimension_2d: wgpu::Limits::default().max_texture_dimension_2d,
+            max_non_sampler_bindings: super::VIEWS,
             ..most.clone()
         };
         assert_eq!(asked(&most), Some(asks));
@@ -6084,7 +6163,7 @@ mod tests {
     #[test]
     fn each_limit_the_kernels_use_is_the_least_an_adapter_may_give() {
         type Put = fn(&mut wgpu::Limits, u32);
-        let uses: [(&str, u32, Put); 10] = [
+        let uses: [(&str, u32, Put); 11] = [
             ("max_bind_groups", 1, |most, n| most.max_bind_groups = n),
             ("max_uniform_buffers_per_shader_stage", 2, |most, n| {
                 most.max_uniform_buffers_per_shader_stage = n;
@@ -6098,6 +6177,7 @@ mod tests {
             ("max_sampled_textures_per_shader_stage", 1, |most, n| {
                 most.max_sampled_textures_per_shader_stage = n;
             }),
+            ("max_samplers_per_shader_stage", 1, |most, n| most.max_samplers_per_shader_stage = n),
             ("max_compute_workgroup_size_x", 256, |most, n| most.max_compute_workgroup_size_x = n),
             ("max_compute_workgroup_size_y", 256, |most, n| most.max_compute_workgroup_size_y = n),
             ("max_compute_workgroup_size_z", 1, |most, n| most.max_compute_workgroup_size_z = n),
@@ -6117,8 +6197,6 @@ mod tests {
             let why = format!("the adapter gives the kernels too little: {name} {} of {least}", least - 1);
             assert_eq!(last_error(), why);
         }
-        let no_sampler = wgpu::Limits { max_samplers_per_shader_stage: 0, ..wgpu::Limits::default() };
-        assert!(asked(&no_sampler).is_some());
     }
 
     /// The tests' device: all its adapter's storage, as the app's, and of

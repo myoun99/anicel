@@ -68,8 +68,8 @@ double brushTipEdgeWidth(BrushTipEdge edge, double radius) =>
 /// ramp is the wider of the two, that ramp stands as it was.
 /// ↩️「굵기 안바꾸고」 was first read as "half coverage stays put", and the
 /// first cut of this law centred the ramp there. Measured against the
-/// user's Clip Studio lines (`参考/brush/cls_gpen_AA.png`, board I-50) that
-/// drew every line a pixel and more too thick; the lines fit a ramp that
+/// user's Clip Studio lines (`reference/brush/cls_gpen_AA.png`, board I-50)
+/// that drew every line a pixel and more too thick; the lines fit a ramp that
 /// ENDS at the rim — so the rim is the thickness that holds, and the
 /// half-coverage width narrows with the step as Clip Studio's does. The
 /// ladder `k` below stays for a square, whose edge was never widened.

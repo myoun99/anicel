@@ -29,7 +29,7 @@ import 'package:anicel/src/services/editing/default_layer_helpers.dart'
     show conteRowBornName, createCoveringLayer;
 import 'package:anicel/src/ui/storyboard_layer_policy.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart'
-    show StoryboardConteCreatePainter;
+    show StoryboardNoContePainter;
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/text/model_vocabulary.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
@@ -566,7 +566,7 @@ void main() {
     addTearDown(bucket.dispose);
     List<RRect> plates({double viewport = 400}) {
       geometry.value = over(viewport);
-      return StoryboardConteCreatePainter(
+      return StoryboardNoContePainter(
         spans: const [
           (start: 0, endExclusive: 10),
           (start: far, endExclusive: far + 10),

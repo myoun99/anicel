@@ -9,6 +9,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 import '../../core/display_filter.dart' show PictureLanding;
 import '../../core/one_pass_at_a_time.dart';
 import '../../core/tree_nodes.dart';
+import '../../core/ui_work_clock.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
@@ -22,6 +23,7 @@ import '../../native/engine_frame_tools.dart';
 import '../../native/screen_texture.dart' show ScreenTexture;
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
 import '../../services/playback/frame_demand.dart';
+import '../brush/canvas_floor_insets.dart' show CanvasFloorInsets;
 import '../canvas/bitmap_surface_painter.dart' show BitmapSurfacePainter;
 import '../canvas/canvas_layer_stack_view.dart'
     show
@@ -126,6 +128,7 @@ class FramePictureView extends StatefulWidget {
     this.placedOnPanel,
     this.over = const [],
     this.around,
+    this.drawnAsItsPrint = false,
   });
 
   final StackRun run;
@@ -245,6 +248,11 @@ class FramePictureView extends StatefulWidget {
   /// (관제 11-16 (ㄱ) 「덮는 어니언 = 묶는다」, F-673).
   final bool carriesTheOverlays;
 
+  /// Whether its frames are drawn by the walk over the screens' tiles, as
+  /// the print it stands for is (`frame_shots.dart`), rather than from the
+  /// sheets its texture keeps between them ([ScreenTexture.sheetsOn]).
+  final bool drawnAsItsPrint;
+
   /// Where the view of a panel's paper — [panelsView] — lays this view's
   /// box: its corner on the panel (a conte's picture drawing live, F-673).
   /// Its frame up stands where it was drawn there through a zoom, as a
@@ -295,6 +303,7 @@ typedef _OnTheTexture = ({
   (int, int) corner,
   (int, int, int, int) holding,
   GpuSurface? last,
+  GpuSheets Function(GpuEngine engine)? sheetsOn,
 });
 
 /// What a frame screen's box ([_RenderFrameScreen]) asks, in its paint, of
@@ -1265,8 +1274,11 @@ class _FramePictureViewState extends State<FramePictureView>
   /// Writes the live rows' change at [dirty] into the picture of [key]
   /// shown — or draws the frame as it stands from here on, where it cannot
   /// be: a step that did not go in shows as the frame stands, never as the
-  /// picture without it (F-509).
-  void _writeIn(FramePictureKey key, StackedFrame live, Rect dirty) {
+  /// picture without it (F-509). Its time is the steps' ([UiWork.steps]).
+  void _writeIn(FramePictureKey key, StackedFrame live, Rect dirty) =>
+      UiWorkClock.timed(UiWork.steps, () => _writeInNow(key, live, dirty));
+
+  void _writeInNow(FramePictureKey key, StackedFrame live, Rect dirty) {
     if (_waits) {
       _writeThrough(dirty);
       return;
@@ -1511,50 +1523,63 @@ class _FramePictureViewState extends State<FramePictureView>
         repaint: repaint,
       );
     }
+    // Each guest's view, then its riders' ([ShownGuest.riders]).
     final guests = [
       for (final over in widget.over)
-        if (over case final ShownGuest guest) guest,
+        if (over case final ShownGuest guest) ...[guest.view, ...guest.riders],
     ];
-    // Each guest keeps its slot by its view's key: another coming or going
-    // before it moves it onto no other slot.
-    final left = [..._slots];
-    _slots = [
-      for (final guest in guests)
-        switch (left.indexWhere((slot) => slot.key == guest.view.key)) {
-          -1 => _GuestSlot(guest.view.key),
-          final i => left.removeAt(i),
-        },
-    ];
-    var slot = 0;
+    _keepTheSlots(guests);
     // ⛔Laid in a stack whether or not anything is over the frame: a box
     // that came and went with what is over it would open its texture
     // again — what showing a partner on a screen of its own cost.
     return Stack(
       fit: StackFit.expand,
       children: [
-        _screenOf(context, asItStands, repaint, [
-          for (final over in widget.over)
-            switch (over) {
-              ShownParts(:final parts) => _OverParts(parts),
-              ShownGuest(:final around) => _OverGuest(_slots[slot++], around),
-            },
-        ]),
+        _screenOf(context, asItStands, repaint, _oversOnTheSlots()),
         for (final (i, guest) in guests.indexed)
           _GuestScope(
-            key: switch (guest.view.key) {
+            key: switch (guest.key) {
               final key? => ValueKey<Object>((#guest, key)),
               null => null,
             },
             slot: _slots[i],
-            child: guest.view,
+            child: guest,
           ),
       ],
     );
   }
 
   /// The guests' slots, one for each [ShownGuest] of [FramePictureView.over]
-  /// in order.
+  /// and then each of its riders, in order.
   List<_GuestSlot> _slots = const [];
+
+  /// A slot for each of [guests], each kept by its view's key: another
+  /// coming or going before it moves it onto no other slot.
+  void _keepTheSlots(List<FramePictureView> guests) {
+    final left = [..._slots];
+    _slots = [
+      for (final guest in guests)
+        switch (left.indexWhere((slot) => slot.key == guest.key)) {
+          -1 => _GuestSlot(guest.key),
+          final i => left.removeAt(i),
+        },
+    ];
+  }
+
+  /// What is shown over the frame ([FramePictureView.over]), each guest on
+  /// its slot and its riders on the slots after it ([_keepTheSlots]).
+  List<_Over> _oversOnTheSlots() {
+    var slot = 0;
+    return [
+      for (final over in widget.over)
+        switch (over) {
+          ShownParts(:final parts) => _OverParts(parts),
+          final ShownGuest guest => _OverGuest([
+            for (var i = 0; i <= guest.riders.length; i += 1) _slots[slot++],
+          ], guest.around),
+        },
+    ];
+  }
 
   _FrameScreen _screenOf(
     BuildContext context,
@@ -1567,11 +1592,12 @@ class _FramePictureViewState extends State<FramePictureView>
     asItStands: asItStands,
     over: over,
     around: widget.around,
+    drawnAsItsPrint: widget.drawnAsItsPrint,
     ground: widget.ground,
     cutAtCanvas: widget.cutAtCanvas,
     cut: widget.picture.cut.id,
     viewport: widget.viewport,
-    panelsView: widget.panelsView ?? widget.viewport,
+    panelsView: widget.panelsView,
     landing: widget.landing,
     devicePixelRatio: EffectiveDevicePixelRatio.of(context),
     panel: null,
@@ -1612,6 +1638,17 @@ const int _screenRoom = 3 * _screenMargin;
 /// ([_holdsOver]): a box a few pixels across is not held in a texture a
 /// canvas's step on a side. One a zoom grows past its texture stands on
 /// what it outgrew till the next shows ([EngineScreenTexture.replaced]).
+///
+/// And the floor's ([_RenderFrameScreen._floorsOwn]): the side step is
+/// there so a panel dragged a pixel at a time opens another texture once a
+/// step (관제 2026-11-09 E②), and the floor's box is no panel's to drag —
+/// the docks float over it, and only the window sizes it. 🗣️관제 12-12
+/// 17:25 (card an-empty-project-holds-timeline-screens-and-idle-slots ⓑ,
+/// 유저 확인은 관제가 청함): a window dragged at its edge opens the floor's
+/// anew every 64 px, for what the step spared — 🔬the floor of an empty
+/// project in a 2880×1814 window at 1.5 held 3584×2560 × three surfaces,
+/// 105 MiB, for a box of 2736×1742 (test VM, as the Surface's debug window
+/// counted it); 3136×2176, 78 MiB, at this step.
 const int _windowSideStep = 64;
 
 /// What of a box its screen holds, in the box's device pixels: the [rect]
@@ -1701,6 +1738,7 @@ class _FrameScreen extends LeafRenderObjectWidget {
     required this.placedOnPanel,
     this.over = const [],
     this.around,
+    this.drawnAsItsPrint = false,
   });
 
   final _FrameFeed view;
@@ -1711,6 +1749,9 @@ class _FrameScreen extends LeafRenderObjectWidget {
 
   /// [FramePictureView.around].
   final List<ScreenStackPart> Function(StackedScreen picture)? around;
+
+  /// [FramePictureView.drawnAsItsPrint].
+  final bool drawnAsItsPrint;
   final EngineFramePicture? shown;
   final StackedFrame? asItStands;
   final Color? ground;
@@ -1720,8 +1761,8 @@ class _FrameScreen extends LeafRenderObjectWidget {
   final CutId cut;
   final CanvasViewport viewport;
 
-  /// [FramePictureView.panelsView] — [viewport] where it is the panel's.
-  final CanvasViewport panelsView;
+  /// [FramePictureView.panelsView] — null where [viewport] is the panel's.
+  final CanvasViewport? panelsView;
   /// [FramePictureView.landing].
   final PictureLanding landing;
   final double devicePixelRatio;
@@ -1750,8 +1791,13 @@ class _FrameScreen extends LeafRenderObjectWidget {
   final Offset? placedOnPanel;
 
   @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderFrameScreen(view, windowed: panel != null)..takeFrom(this);
+  RenderObject createRenderObject(BuildContext context) => _RenderFrameScreen(
+    view,
+    windowed: panel != null,
+    floorsOwn:
+        placedOnPanel == null &&
+        context.getInheritedWidgetOfExactType<CanvasFloorInsets>() != null,
+  )..takeFrom(this);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
@@ -1790,13 +1836,24 @@ class _FrameScreen extends LeafRenderObjectWidget {
 /// follows the hand. A pan makes nothing again — the same picture, seen
 /// from another place (관제 2026-11-15).
 class _RenderFrameScreen extends RenderBox implements StandingPicture {
-  _RenderFrameScreen(this._view, {required bool windowed})
-    : _windowed = windowed;
+  _RenderFrameScreen(
+    this._view, {
+    required bool windowed,
+    required bool floorsOwn,
+  }) : _windowed = windowed,
+       _floorsOwn = floorsOwn;
 
   final _FrameFeed _view;
 
   /// Whether this box is a cel's window's ([_FrameScreen.panel]).
   final bool _windowed;
+
+  /// Whether this box is the own of a panel lying on the floor
+  /// ([CanvasFloorInsets], [_FrameScreen.placedOnPanel] none): the window
+  /// sizes it, not a dock ([_windowSideStep]). ⛔Not a picture laid on
+  /// such a panel's paper — a conte's drawing live — which the paper's
+  /// zoom sizes, as it does in a dock.
+  final bool _floorsOwn;
 
   late final EngineScreenTexture _shownThrough = EngineScreenTexture(
     asks: () => attached,
@@ -1813,7 +1870,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       behind ? markNeedsPaint() : _showWhatIsUp();
       _tellTheOverlays();
     },
-    sideStep: _windowed ? _windowSideStep : null,
+    sideStep: _windowed || _floorsOwn ? _windowSideStep : null,
     replaced: (outgrown) => _seen.standOn(outgrown),
   );
 
@@ -1940,6 +1997,19 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// whose camera stands far from the last one's (🔬test, 12-05: the
   /// apron showed, not the picture left up).
   ///
+  /// 🚨A FRAME SEEN THROUGH A CAMERA IS MOVED BY NO MOVE OF THE CAMERA'S
+  /// (camera-view-playback-flashes-the-previous-frame, 검증/서피스
+  /// 2026-12-12; F-695, 유저: 「앱에서 재생중 프레임 외곽쪽이 흔들리는것임」):
+  /// what it is laid with on its texture — the camera's frame and its cut,
+  /// the tags riding the shot ([FramePictureView.around], [over]) — is laid
+  /// through the panel's view, which a camera's move moves none of. It
+  /// stands moved by the panel's own pan: the frame before, whole, till the
+  /// next is up. ↩️Moved by the camera's pan, the picture stood where the
+  /// camera now looks and its frame and tags a camera's step off it: at
+  /// each frame of a pan, for the refresh till the next was up (🔬Surface,
+  /// 120 Hz: 15 to 50% of the captures 3 px off) — the whole pan at the
+  /// loop's turn.
+  ///
   /// A window's frame — its box laid by the panel's view — stands moved by
   /// the pan of the panel's own view, [now] being that ([_standsMovedBy]).
   (double, double) _panStood(_DrawnFor shownFor, CanvasViewport now) {
@@ -1954,14 +2024,15 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
         ),
       );
     }
-    final pan = shownFor.cut == _cut
+    final pan = shownFor.cut == _cut && _panelsViewApart == null
         ? panSince(
             shownFor.viewport,
             now,
             _devicePixelRatio,
             landing: _landing,
           )
-        // The panel's own view is the canvas seen through no camera.
+        // The panel's own view is the canvas seen through no camera — and
+        // the view what is laid with a frame seen through one stands in.
         : panSince(
             shownFor.panel,
             _panelsView,
@@ -2048,7 +2119,13 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   CanvasSize? _cutAtCanvas;
   late CutId _cut;
   late CanvasViewport _viewport;
-  late CanvasViewport _panelsView;
+
+  /// [_FrameScreen.panelsView]: the panel's own view where the box's is
+  /// not — seen through a camera, or laid on a panel's paper.
+  CanvasViewport? _panelsViewApart;
+
+  /// The panel's own view: the box's where it is the panel's.
+  CanvasViewport get _panelsView => _panelsViewApart ?? _viewport;
   PictureLanding _landing = PictureLanding.fitted;
   double _devicePixelRatio = 1;
   Listenable? _repaint;
@@ -2058,6 +2135,9 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
 
   /// What the frame is laid with ([FramePictureView.around]).
   List<ScreenStackPart> Function(StackedScreen picture)? _around;
+
+  /// [FramePictureView.drawnAsItsPrint].
+  bool _drawnAsItsPrint = false;
 
   void takeFrom(_FrameScreen screen) {
     final changed =
@@ -2078,13 +2158,14 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     }
     _shown = screen.shown;
     _around = screen.around;
+    _drawnAsItsPrint = screen.drawnAsItsPrint;
     _asItStands = screen.asItStands;
     _ground = screen.ground;
     _cutAtCanvas = screen.cutAtCanvas;
     _viewportOrNull = screen.viewport;
     _cut = screen.cut;
     _viewport = screen.viewport;
-    _panelsView = screen.panelsView;
+    _panelsViewApart = screen.panelsView;
     _landing = screen.landing;
     _devicePixelRatio = screen.devicePixelRatio;
     _panel = screen.panel;
@@ -2153,11 +2234,13 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// change ([_GuestSlot.host]): while it is attached.
   void _hearTheGuests({required List<_Over> of, required bool hear}) {
     for (final over in of) {
-      if (over case _OverGuest(:final slot)) {
-        if (hear) {
-          slot.host = markNeedsPaint;
-        } else if (slot.host == markNeedsPaint) {
-          slot.host = null;
+      if (over case _OverGuest(:final slots)) {
+        for (final slot in slots) {
+          if (hear) {
+            slot.host = markNeedsPaint;
+          } else if (slot.host == markNeedsPaint) {
+            slot.host = null;
+          }
         }
       }
     }
@@ -2299,8 +2382,8 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       :viewport,
       corner: (cornerX, cornerY),
       cut: _,
-      panel: _,
-      laidAt: _,
+      :panel,
+      :laidAt,
     ) = drawnFor;
     final ratio = _devicePixelRatio;
     final now = landedViewport(_viewport, ratio, _landing);
@@ -2314,6 +2397,19 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     final (movedX, movedY) = (pannedX.roundToDouble(), pannedY.roundToDouble());
     // A float's worth off a whole pixel is the snap's own arithmetic.
     if ((pannedX - movedX).abs() > 1e-6 || (pannedY - movedY).abs() > 1e-6) {
+      return false;
+    }
+    // Seen through a camera, the frame up stands moved by the panel's own
+    // pan ([_panStood]): a move of the camera's it serves none of.
+    final panelsPan = panSince(
+      panel,
+      _panelsView,
+      ratio,
+      landing: PictureLanding.fitted,
+    );
+    if (laidAt == null &&
+        _panelsViewApart != null &&
+        panelsPan != (movedX, movedY)) {
       return false;
     }
     final (:rect, :margin, wanted: _) = _holds;
@@ -2434,6 +2530,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
           corner: corner,
           holding: _holdingOn(corner),
           last: last,
+          sheetsOn: _drawnAsItsPrint ? null : texture.sheetsOn,
         )),
         drawnFor: _drawnFor(corner),
         place: _placeAt(offset),
@@ -2455,7 +2552,8 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   void _showOn(GpuSurface target, (int, int) size, _OnTheTexture on) {
     final guests = [
       for (final over in _overs)
-        if (over case _OverGuest(:final slot)) ?slot.guest,
+        if (over case _OverGuest(:final slots))
+          for (final slot in slots) ?slot.guest,
     ];
     for (final guest in guests) {
       guest._view._catchUp();
@@ -2470,8 +2568,9 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       for (final over in _overs)
         ...switch (over) {
           _OverParts(:final parts) => parts,
-          _OverGuest(:final slot, :final around) => around(
-            slot.guest?._picture(),
+          _OverGuest(:final slots, :final around) => around(
+            slots.first.guest?._picture(),
+            [for (final rider in slots.skip(1)) rider.guest?._picture()],
           ),
         },
     ];
@@ -2483,6 +2582,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       corner: on.corner,
       holding: on.holding,
       last: on.last,
+      sheetsOn: on.sheetsOn,
     );
   }
 
@@ -2506,8 +2606,10 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
         : (layer: _shownThrough.standing(_placeAt(offset)), refused: false);
     _view._waitsAtPaint(refused: refused);
     for (final over in _overs) {
-      if (over case _OverGuest(slot: _GuestSlot(:final guest?))) {
-        guest._view._waitsAtPaint(refused: refused);
+      if (over case _OverGuest(:final slots)) {
+        for (final _GuestSlot(:guest) in slots) {
+          guest?._view._waitsAtPaint(refused: refused);
+        }
       }
     }
     if (_seen.ownUp) {
@@ -2522,7 +2624,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     }
     // Live between what a still region holds: no image can vouch for a
     // texture, and the conte's picture stands in a dock.
-    context.pushLayer(TickSceneLayer(alwaysLive: true)..size = size, (
+    context.pushLayer(TickSceneLayer(size: size, alwaysLive: true), (
       context,
       offset,
     ) {
@@ -2601,13 +2703,24 @@ final class ShownParts extends ShownOver {
 /// [view] keeps no screen: its box paints nothing and opens no texture, and
 /// its picture is shown on this view's.
 final class ShownGuest extends ShownOver {
-  const ShownGuest(this.view, {required this.around});
+  const ShownGuest(this.view, {this.riders = const [], required this.around});
 
   final FramePictureView view;
 
+  /// Views whose pictures are laid with [view]'s, in what is laid [around]
+  /// it — each a guest as [view] is: what stands on a picture and is
+  /// thinned, cut and veiled with it as one, a film's cut and its shot's
+  /// name tags (`CanvasTrackStackView`, 🗣️F-651).
+  final List<FramePictureView> riders;
+
   /// What is laid with the guest's picture — that picture where its view
-  /// has a frame to show ([StackedScreen]), null where it has none yet.
-  final List<ScreenStackPart> Function(StackedScreen? picture) around;
+  /// has a frame to show ([StackedScreen]), null where it has none yet —
+  /// and with its [riders]' pictures, in their order, each the same.
+  final List<ScreenStackPart> Function(
+    StackedScreen? picture,
+    List<StackedScreen?> riders,
+  )
+  around;
 }
 
 /// What a frame box shows over its frame ([_RenderFrameScreen._overs]).
@@ -2622,10 +2735,15 @@ final class _OverParts extends _Over {
 }
 
 final class _OverGuest extends _Over {
-  const _OverGuest(this.slot, this.around);
+  const _OverGuest(this.slots, this.around);
 
-  final _GuestSlot slot;
-  final List<ScreenStackPart> Function(StackedScreen? picture) around;
+  /// The guest's view's slot, then its riders' ([ShownGuest.riders]).
+  final List<_GuestSlot> slots;
+  final List<ScreenStackPart> Function(
+    StackedScreen? picture,
+    List<StackedScreen?> riders,
+  )
+  around;
 }
 
 /// Where a guest's box stands for the screen it is shown on

@@ -6,6 +6,7 @@ import 'package:gpu_engine/gpu_engine.dart'
 
 import '../../models/camera_path_settings.dart';
 import '../../models/camera_pose.dart';
+import '../../models/camera_work_marks.dart' show CameraMarkSizes;
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/cel_number_letters.dart' show celNumberText;
@@ -27,6 +28,7 @@ import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
+import '../../models/movie_cel.dart' show movieCelOf;
 import '../../models/onion_skin_settings.dart' show OnionSkinPlacement;
 import '../../models/transition_geometry.dart'
     show TransitionSpan, TransitionVeil, cutTransitionVeilsAt;
@@ -54,6 +56,7 @@ import '../../services/camera_frame_corners.dart'
 import '../../models/sheet_marks.dart' show SheetMark;
 import '../../models/sheet_paint_layer.dart';
 import '../../services/camera_path.dart';
+import '../../services/camera_projection_matrix.dart' show shotPlacement;
 import '../camera/camera_frame_overlay.dart' show paintCameraDim;
 import '../camera/camera_path_overlay.dart';
 import '../canvas/canvas_layer_stack_view.dart'
@@ -64,8 +67,7 @@ import '../canvas/canvas_layer_stack_view.dart'
         CanvasStackRow,
         FramePage,
         StackedFrame,
-        celAsItself,
-        nameTagRows;
+        celAsItself;
 import '../canvas/guide_overlay.dart' show paintGuideLines;
 import '../conte/conte_fonts.dart' show conteTextStyle;
 import '../sheet_painting.dart';
@@ -518,8 +520,9 @@ class ExportFrameRenderer {
   /// ([frameOnTheEngine]) at [outputSize], on [ground] — this renderer's own
   /// unless another is named ([_clear]) — with [paper] laid with the rows
   /// ([_pageOf]), cut at the canvas's edge where [cutsToTheCanvas] says,
-  /// and [over] laid over the picture: a frame on the engine, for the caller
-  /// to free — or to read back as a picture ([pictureOfShot]).
+  /// its shot's name [tags] over it ([ShotNameTags]), and [over] laid over
+  /// all of it: a frame on the engine, for the caller to free — or to read
+  /// back as a picture ([pictureOfShot]).
   Future<GpuShown> _shot(
     Cut cut,
     int frameIndex,
@@ -530,6 +533,7 @@ class ExportFrameRenderer {
     ProjectBackground? paper,
     FrameGhosts ghosts = FrameGhosts.none,
     bool cutsToTheCanvas = true,
+    ShotNameTags? tags,
     CameraOverlayPass? over,
   }) {
     final on = ground ?? this.ground;
@@ -544,6 +548,7 @@ class ExportFrameRenderer {
       output: outputSize ?? view.frameSize,
       ground: on,
       cutsToTheCanvas: cutsToTheCanvas,
+      tags: tags,
       over: over,
       looks: _looks,
     );
@@ -585,6 +590,21 @@ class ExportFrameRenderer {
       session.renderCaches.brushFrameStore.celHasRenderableContent(
         session.brushFrameKeyForCut(cut, layer.id, frame.id),
       );
+
+  /// The cel whose picture [layer]'s [cel] shows at [frameIndex]: a
+  /// movie's, the movie cel of that position ([resolveExposedFrameAt]) —
+  /// [cel] itself for any other row, or where [frameIndex] shows another.
+  ///
+  /// 🗣️F-700 (유저 2026-12-12, 「최대한 법/규칙 통일하면서」): a movie's
+  /// cel has no pixels of its own, and the list of cels already counts it
+  /// drawn (`LayerStack.celHoldsAPicture`). ↩️Laid as the cel itself, a
+  /// named movie cel the list counted wrote no file (F-700 검증 ③, 12-12).
+  static Frame _shownAt(Layer layer, Frame cel, int frameIndex) {
+    final shown = resolveExposedFrameAt(layer, frameIndex);
+    return shown != null && movieCelOf(shown.id)?.held == cel.id
+        ? shown
+        : cel;
+  }
 
   /// The multi-track layout, built once per export run (the project is
   /// frozen while a run streams).
@@ -726,6 +746,7 @@ class ExportFrameRenderer {
         outputSize: outputSize,
         paper: paper,
         ghosts: _ghostsInPlace ? FrameGhosts.inPlace : FrameGhosts.none,
+        tags: _shotTagsOf(task),
         over: _shownOver(task, view, guideInk),
       ),
     );
@@ -748,7 +769,6 @@ class ExportFrameRenderer {
         _nodesFor(task, ghosts: inPlace ? _ghostsOf(task) : null),
         _stillChainOf(task),
       ),
-      ..._nameTagsOf(task),
       if (!inPlace) ..._ghostsAlone(task),
     ];
   }
@@ -812,34 +832,36 @@ class ExportFrameRenderer {
           session.pasteboardOf(cut.canvasSize).rect,
           veils,
         ),
-      _cameraPathShown(task),
+      _cameraPathShown(task, view),
       _cameraDimShown(task),
     ]);
   }
 
   /// [task]'s camera path as the canvas draws it off the camera's row
   /// ([CameraPathOverlay.standing]): as the canvas's camera path settings
-  /// say, around [task]'s frame where they keep to it, as large as the
-  /// canvas prints it there ([CameraPathOverlay.printedAt]) — the overlay's
-  /// own marks, on a view that is the canvas. Null where it draws none.
-  CameraOverlayPass? _cameraPathShown(ExportFrameTask task) {
+  /// say, around [task]'s frame where they keep to it — its lines as large
+  /// on the picture as the canvas prints them there
+  /// ([CameraPathOverlay.printedAt]), and its labels as large in the file
+  /// [view] makes as a camera at 1 writes them. Null where it draws none.
+  ///
+  /// A file of the canvas writes the labels as the canvas draws them; a
+  /// file of the camera's frame writes them one size in every frame, as it
+  /// always did, where the canvas keeps them one size on the picture
+  /// (camera-key-names-break-at-the-second-key-on-the-canvas-Q1, 유저
+  /// 2026-12-13 「출력될 물건이라 이렇게 멋대로 작아지면안됨」).
+  CameraOverlayPass? _cameraPathShown(ExportFrameTask task, CameraView view) {
     final settings = CameraPathSettings.settings.value;
-    final path = settings.show == CameraPathShow.off
-        ? null
-        : CameraPath.of(task.cut, session.camera.cameraFrameSize);
-    if (path == null) {
+    if (settings.show == CameraPathShow.off) {
       return null;
     }
-    return _marksOver(
+    final (:from, :to) = settings.framesShownAt(task.frameIndex);
+    return _cameraPathOver(
       task.cut,
-      CameraPathOverlay(
-        path: path,
-        playhead: task.frameIndex,
-        settings: settings,
-        viewport: CanvasViewport(),
-        standing: false,
-        printedAt: _poseAt(task),
-      ).marks,
+      CameraPathOverlay.sizesOnTheCanvas(
+        _poseAt(task),
+      ).withWordsOf(CameraPathOverlay.sizesOnTheCanvas(view.pose)),
+      from: from,
+      to: to,
     );
   }
 
@@ -884,14 +906,14 @@ class ExportFrameRenderer {
     final cut = task.cut;
     final view = _viewFor(cut, task.frameIndex, mode);
     final over = _shownOver(task, view, guideInk);
-    // The SE rows' name tags are rows of the canvas's picture, over every
-    // row the file keeps apart, and no row of the file holds one: shown
-    // over them, under the ghosts as the canvas lays them.
-    final names = _nameTagsOf(task);
+    // The SE rows' name tags stand in the shot, over every row the file
+    // keeps apart, and no row of the file holds one: shown over them and
+    // the ghosts, as the canvas lays them ([_shotTagsOf]).
+    final names = _shotTagsOf(task);
     final ghosts = _ghostsAlone(task);
     final store = session.renderCaches.brushFrameStore;
     if (over == null &&
-        names.isEmpty &&
+        names.nodes.isEmpty &&
         stackOfDrawnCels(
           ghosts,
           drawn: store.celHasRenderableContent,
@@ -905,9 +927,10 @@ class ExportFrameRenderer {
         return _pixelsOfShot(_shot(
           cut,
           task.frameIndex,
-          [...names, ..._ghostsAlone(task)],
+          _ghostsAlone(task),
           view: view,
           ground: _clear,
+          tags: names,
           over: over,
         ));
       },
@@ -1237,12 +1260,20 @@ class ExportFrameRenderer {
     return underTheCutsFx(_nodesFor(task), trackEffects);
   }
 
-  /// [task]'s SE rows' name tags, rows of its picture over every other
-  /// ([nameTagRows]) — outside the V row's chain, as a film burns them in.
-  List<CompositeNode<CanvasStackRow>> _nameTagsOf(ExportFrameTask task) =>
-      nameTagRows(
-        session.seEntries.seNameTagsForCutFrame(task.cut, task.frameIndex),
-      );
+  /// [task]'s SE rows' name tags as a film burns them in: their shot's
+  /// own picture over the frame (`FrameGhosts.nameTags`, as the screens
+  /// lay it — 🗣️F-651), outside the V row's chain, where the cut's camera
+  /// stands on its canvas at the frame as this render sees the camera.
+  ShotNameTags _shotTagsOf(ExportFrameTask task) {
+    final camera = _viewFor(task.cut, task.frameIndex, ExportSizeMode.camera);
+    return (
+      nodes: session.editingCanvas.nameTagsInTheShotAt(
+        task.cut,
+        task.frameIndex,
+      ),
+      shot: shotPlacement(camera.pose, camera.frameSize),
+    );
+  }
 
   /// The BACKDROP ground (R3b) under a video frame — null when nothing is
   /// laid down at all, which is what [preserveAlpha] asks for.
@@ -1317,12 +1348,12 @@ class ExportFrameRenderer {
 
   /// [task]'s cut's picture through [view] at [outputSize] — under the V
   /// row's [trackEffects], its SE rows' name tags over it [withItsNames]
-  /// ([_nameTagsOf]), on [ground] with [paper] laid with its rows ([_shot])
-  /// — held ([_pictures]) under the key the engine keeps its picture by
-  /// ([FramePictures.keyOfStack]), the ground, and [route]: whatever of the
-  /// shot that key does not say — which of the renders it is, the view it
-  /// is drawn through and its size. The renderer's own: nobody it is handed
-  /// to disposes it.
+  /// ([_shotTagsOf]), on [ground] with [paper] laid with its rows ([_shot])
+  /// — held ([_pictures]) under the keys the engine keeps its pictures by
+  /// ([FramePictures.keyOfStack]) — the tags' with where their shot lies —,
+  /// the ground, and [route]: whatever of the shot those keys do not say —
+  /// which of the renders it is, the view it is drawn through and its size.
+  /// The renderer's own: nobody it is handed to disposes it.
   ///
   /// Cut at its canvas's edge: a film shows no pasteboard, and a picture of
   /// a sequence is one of its frames.
@@ -1337,23 +1368,29 @@ class ExportFrameRenderer {
     ProjectBackground? paper,
   }) async {
     final cut = task.cut;
-    final nodes = [
-      ...await _cutNodes(task, trackEffects),
-      if (withItsNames) ..._nameTagsOf(task),
-    ];
+    final nodes = await _cutNodes(task, trackEffects);
+    final tags = withItsNames ? _shotTagsOf(task) : null;
     final on = ground ?? this.ground;
     final page = _pageOf(cut, on, paper);
-    final key = session.playbackRig.framePictures.keyOfStack(
+    final pictures = session.playbackRig.framePictures;
+    final key = pictures.keyOfStack(
       nodes,
       _frameOn(cut, task.frameIndex, page),
       page: page,
     );
+    final named = switch (tags) {
+      null => null,
+      (:final nodes, :final shot) => (
+        pictures.keyOfStack(nodes, nameTagsPictureOf(cut, task.frameIndex)),
+        shot,
+      ),
+    };
     // The frame shows these cels whether its picture is made or handed
     // again: a held one reads none of them, and the frame after it that
     // changes one row would read every row again.
     _looks.carry(stackedCelsOf(nodes), canvasSize: page.canvasSize);
     return _onTheEngine(_pictures).of(
-      (route, key, on),
+      (route, key, named, on),
       () => _shot(
         cut,
         task.frameIndex,
@@ -1362,6 +1399,7 @@ class ExportFrameRenderer {
         outputSize: outputSize,
         ground: on,
         paper: paper,
+        tags: tags,
       ),
     );
   }
@@ -1931,6 +1969,9 @@ class ExportFrameRenderer {
     required ui.Color guideColor,
   }) async {
     _startFrame();
+    // A movie member's picture is decoded where the cel shows it, as a
+    // frame's are: the cel export walks cels nobody is looking at.
+    await _hydrate(task.cut, celGroupFirstExposure(task));
     final cel = _celGroupOf(task, mode, guideColor);
     if (cel == null) {
       return null;
@@ -2070,59 +2111,68 @@ class ExportFrameRenderer {
     // cel's FIRST exposure — the same honest frame the camera pose uses,
     // in the cut that shows the cel ([ExportCelGroupTask.cut], F-300).
     final firstExposure = celGroupFirstExposure(task);
-    final rows = <_CelRow>[];
-    // One picture of the stack: [layer]'s [frame] as [cut] holds it.
-    void lay(Cut cut, Layer layer, Frame? frame) {
-      if (frame == null) {
-        return;
-      }
-      if (!_hasArtwork(cut, layer, frame)) {
-        return;
-      }
-      rows.add((
-        cut: cut,
-        layer: layer,
-        frame: frame,
-        // R6: the members' EFFECTS are the chain each row wears in its cut
-        // ([chainWornBy] — an attached row its base's, short of the cel
-        // number), as the tab's 레이어 FX keeps it ([chainAsOutput]) — the
-        // one answer every tab reads.
-        //
-        // The cel tab's FX used to be a hardcoded false ("cels stay raw
-        // artwork"); 유저 2026-08-27 made it the tab's own choice,
-        // defaulting ON — see [CelsExportSpec.layerFx]. Blend and static
-        // opacity are display properties and stay whatever it is.
-        effects: resolveLayerEffectsAt(
-          effects: _outputChainOf(chainWornBy(cut, layer)),
-          frameIndex: firstExposure,
-          blocks: chainBlocksOf(cut, layer),
-          worn: chainWornAs(cut, layer),
+    final rows = [
+      for (var i = 0; i < task.members.length; i += 1)
+        ?_celRowOf(
+          task.cut,
+          task.members[i],
+          task.memberFrames[i],
+          firstExposure,
         ),
-        placement: layerPlacementAt(
-          cut: _cutForRender(cut),
-          layer: _layerForRender(layer),
-          frameIndex: firstExposure,
-        ),
-      ));
-    }
-
-    for (var i = 0; i < task.members.length; i += 1) {
-      lay(task.cut, task.members[i], task.memberFrames[i]);
-    }
+    ];
     if (rows.isEmpty) {
       return null;
     }
     // What is laid over the cel goes on top of all of it — and over a cel
     // with no artwork there is nothing to lay it on (the null above).
-    for (final over in task.overlays) {
-      lay(over.cut, over.layer, over.frame);
-    }
+    rows.addAll([
+      for (final over in task.overlays)
+        ?_celRowOf(over.cut, over.layer, over.frame, firstExposure),
+    ]);
     final view = _viewFor(task.cut, firstExposure, mode);
     return (
       rows: rows,
       view: view,
       guides: _guidesOver(task, view, guideColor),
       camera: _cameraWorkOver(task, view),
+    );
+  }
+
+  /// One picture of a cel's stack ([_celGroupOf]): [layer]'s [cel] as
+  /// [cut] holds it, at the cel's first exposure [frameIndex] — none where
+  /// it shows nothing there.
+  _CelRow? _celRowOf(Cut cut, Layer layer, Frame? cel, int frameIndex) {
+    if (cel == null) {
+      return null;
+    }
+    final frame = _shownAt(layer, cel, frameIndex);
+    if (!_hasArtwork(cut, layer, frame)) {
+      return null;
+    }
+    return (
+      cut: cut,
+      layer: layer,
+      frame: frame,
+      // R6: the members' EFFECTS are the chain each row wears in its cut
+      // ([chainWornBy] — an attached row its base's, short of the cel
+      // number), as the tab's 레이어 FX keeps it ([chainAsOutput]) — the
+      // one answer every tab reads.
+      //
+      // The cel tab's FX used to be a hardcoded false ("cels stay raw
+      // artwork"); 유저 2026-08-27 made it the tab's own choice,
+      // defaulting ON — see [CelsExportSpec.layerFx]. Blend and static
+      // opacity are display properties and stay whatever it is.
+      effects: resolveLayerEffectsAt(
+        effects: _outputChainOf(chainWornBy(cut, layer)),
+        frameIndex: frameIndex,
+        blocks: chainBlocksOf(cut, layer),
+        worn: chainWornAs(cut, layer),
+      ),
+      placement: layerPlacementAt(
+        cut: _cutForRender(cut),
+        layer: _layerForRender(layer),
+        frameIndex: frameIndex,
+      ),
     );
   }
 
@@ -2297,8 +2347,8 @@ class ExportFrameRenderer {
   /// of the cut the hand laid it in ([ExportCelGroupTask.listedCut]): its
   /// path as the canvas writes it off the camera's row
   /// ([CameraPathOverlay.standing]), at its sizes ([CameraPathOverlay.sizes])
-  /// in the file's pixels — as large on the picture as the canvas draws
-  /// them ([CameraPathOverlay.printedAt], F-421) — on the canvas [view]
+  /// in the file's pixels — its lines as large on the picture as the canvas
+  /// draws them ([CameraPathOverlay.printedAt], F-421) — on the canvas [view]
   /// looks at, over everything laid before it. Null where none is laid, or
   /// the camera moves nothing ([CameraPath.of]).
   ///
@@ -2308,7 +2358,13 @@ class ExportFrameRenderer {
   CameraOverlayPass? _cameraWorkOver(
     ExportCelGroupTask task,
     CameraView view,
-  ) => task.cameraLaid ? _cameraPathOver(task.listedCut, view) : null;
+  ) => task.cameraLaid
+      ? _cameraPathOver(
+          task.listedCut,
+          // The file is the view's frame at full size.
+          CameraPathOverlay.sizesOnTheCanvas(view.pose),
+        )
+      : null;
 
   /// [cut]'s camera path alone, on nothing, over its whole canvas — what a
   /// cel of it in the canvas's size lays with the camera's work
@@ -2318,7 +2374,10 @@ class ExportFrameRenderer {
   /// is asked ([_heldShot]).
   Future<GpuShown>? cameraPathOf(Cut cut) {
     final view = cameraViewOver(cut.canvasSize.canvasRect);
-    final pass = _cameraPathOver(cut, view);
+    final pass = _cameraPathOver(
+      cut,
+      CameraPathOverlay.sizesOnTheCanvas(view.pose),
+    );
     if (pass == null) {
       return null;
     }
@@ -2336,9 +2395,15 @@ class ExportFrameRenderer {
     );
   }
 
-  /// [cut]'s camera path as [_cameraWorkOver] lays it through [view] — null
-  /// where the camera moves nothing ([CameraPath.of]).
-  CameraOverlayPass? _cameraPathOver(Cut cut, CameraView view) {
+  /// [cut]'s camera path at [sizes], in canvas pixels — its frames [from]
+  /// to [to] where a surface keeps to some — null where the camera moves
+  /// nothing ([CameraPath.of]).
+  CameraOverlayPass? _cameraPathOver(
+    Cut cut,
+    CameraMarkSizes sizes, {
+    int? from,
+    int? to,
+  }) {
     final path = CameraPath.of(cut, session.camera.cameraFrameSize);
     if (path == null) {
       return null;
@@ -2348,9 +2413,10 @@ class ExportFrameRenderer {
       cameraPathMarks(
         path,
         place: (point) => point,
-        // The file is the view's frame at full size.
-        sizes: CameraPathOverlay.sizesOnTheCanvas(view.pose),
+        sizes: sizes,
         layer: SheetPaintLayer.picture,
+        from: from,
+        to: to,
       ).toList(),
     );
   }

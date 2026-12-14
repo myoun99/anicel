@@ -7,9 +7,9 @@
 
 #[cfg(test)]
 #[path = "screen_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
-use crate::device::Engine;
+use crate::device::{Encoding, Engine};
 use crate::fail;
 use crate::kernels::blend::mode::NORMAL;
 use crate::kernels::shared::{ResampleMap, ResampleMode};
@@ -152,13 +152,34 @@ pub(crate) fn show_screens(
     rect: [u32; 4],
     budget: Budget,
 ) -> Option<usize> {
+    shown_by(screens, steps, |plan| composite.show(engine, plan, target, rect, budget))
+}
+
+/// [`show_screens`] encoded on `encoding` after what it holds, on the
+/// engine's thread ([`Composite::show_on`]).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn show_screens_on(
+    encoding: &mut Encoding,
+    screens: &[&Screen],
+    steps: &[ShowStep],
+    engine: &Engine,
+    composite: &Composite,
+    target: &wgpu::Texture,
+    rect: [u32; 4],
+    budget: Budget,
+) -> Option<usize> {
+    shown_by(screens, steps, |plan| composite.show_on(encoding, engine, plan, target, rect, budget))
+}
+
+/// What `show` answers of the plan `steps` of `screens` are shown by.
+fn shown_by(screens: &[&Screen], steps: &[ShowStep], show: impl FnOnce(&Plan) -> Option<usize>) -> Option<usize> {
     let Some(canvases) = screens.iter().map(|screen| screen.canvas.as_ref()).collect::<Option<Vec<&Kept>>>()
     else {
         return fail("a screen is shown before anything is composed on it");
     };
     let steps = steps.iter().map(|step| step.step(screens)).collect::<Option<Vec<Step>>>()?;
     let laid = kept::laid(&canvases)?;
-    composite.show(engine, &laid.plan(&steps), target, rect, budget)
+    show(&laid.plan(&steps))
 }
 
 /// A canvas's screen: its composite over the pixels it covers once one is
@@ -245,9 +266,31 @@ impl Screen {
         Some(())
     }
 
+    /// Its canvas, once one is laid.
+    pub(crate) fn canvas(&self) -> Option<&Kept> {
+        self.canvas.as_ref()
+    }
+
+    /// The pixels its canvas covers, [left, top, right, bottom).
+    pub(crate) fn extent(&self) -> [i32; 4] {
+        self.extent
+    }
+
+    /// Blend's radius floor it is shown on.
+    pub(crate) fn floor(&self) -> f64 {
+        self.floor
+    }
+
     /// The bytes it keeps: its canvas's tiles.
     pub(crate) fn bytes(&self) -> u64 {
         self.canvas.as_ref().map_or(0, Kept::bytes)
+    }
+
+    /// The box round the pixels its canvas shows otherwise than `other`'s
+    /// ([`Kept::apart`]) — empty where nowhere; none where one of the two
+    /// has nothing composed on it, or they are not told apart so.
+    pub(crate) fn apart(&self, other: &Screen) -> Option<[i32; 4]> {
+        self.canvas.as_ref()?.apart(other.canvas.as_ref()?)
     }
 
     /// Its canvas's tiles weighed again, as the pool keeps them now

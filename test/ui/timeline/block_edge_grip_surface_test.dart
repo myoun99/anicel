@@ -288,13 +288,10 @@ void main() {
       (target) => target.edge == TimelineBlockEdge.end,
     );
     // One ground under the triangle: the cut's top band, in the cut's own
-    // label, as painted: the conte opens standing on the V row, in the cut
-    // under the playhead, whose bands wear the standing wash (F-248).
+    // label, as painted — the wash of the cut you stand on lies over the
+    // row (F-657-Q2). ↩️Its bands wore it (F-248).
     final band = painter.gripGrounds!.read().under(end.rect).single;
-    expect(
-      band.color,
-      Color.alphaBlend(timelineStandingWashColor, layerMarkColor(_cutLabel)),
-    );
+    expect(band.color, layerMarkColor(_cutLabel));
     expect(
       band.rect.expandToInclude(end.rect),
       band.rect,
@@ -370,18 +367,13 @@ void main() {
     )!;
     expect(painter.gripGround, conteSheetInk);
     final grounds = painter.gripGrounds!.read();
-    // The film's one cut is the one stood on, so its bands wear the
-    // standing wash (F-248) — what the edges stand on is the band as
-    // painted.
+    // What the edges stand on is the band as painted — the film's one cut
+    // is the one stood on, and its wash lies over the row (F-657-Q2).
+    // ↩️Its bands wore it (F-248).
     for (final grip in painter.targets.whereType<TimelineRowGripTarget>()) {
       expect(
         grounds.under(grip.rect).map((ground) => ground.color).toSet(),
-        {
-          Color.alphaBlend(
-            timelineStandingWashColor,
-            layerMarkColor(_cutLabel),
-          ),
-        },
+        {layerMarkColor(_cutLabel)},
         reason: '${grip.id}: its cut\'s band, and the plate',
       );
     }

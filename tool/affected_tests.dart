@@ -431,6 +431,11 @@ Future<void> main(List<String> args) async {
     stderr.writeln('${turn.refusal}.');
     exit(2);
   }
+  final here = sessionInTheMainCheckoutHere(runsFlutter: !listOnly);
+  if (here != null) {
+    stderr.writeln('$here.');
+    exit(2);
+  }
   _atIdle();
 
   final root = _repoRoot();

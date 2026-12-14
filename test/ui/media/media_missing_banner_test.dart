@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
+import 'package:anicel/src/ui/media/media_pool_picks.dart';
 
 /// RELINK-2: the loss banner.
 ///
@@ -26,6 +27,7 @@ void main() {
           width: 320,
           height: 400,
           child: MediaPoolPanel(
+            picks: MediaPoolPicks(claim: () {}),
             assets: assets,
             usesOf: (_) => const [],
             onRenameAsset: (_, _) {},

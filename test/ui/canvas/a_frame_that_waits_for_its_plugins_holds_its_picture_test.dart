@@ -1247,6 +1247,14 @@ void main() {
       isTrue,
       reason: 'LIVENESS: shown once they are compiled',
     );
+    expect(
+      tester.layers.whereType<TickSceneLayer>().map((tick) => tick.size),
+      [tester.getSize(find.byType(FramePictureView))],
+      reason:
+          'the texture shown is on a tick as large as the view — what is '
+          'painted over it stays over it only where it is told it reaches '
+          '(a-tick-layer-can-be-made-without-its-box)',
+    );
     expect(debugKernelsCompiledHere, built);
     await theMarkFollows(tester);
     expect(theMark, findsNothing);

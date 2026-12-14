@@ -4,6 +4,7 @@ import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/services/color_palette_file_service.dart';
 import 'package:anicel/src/ui/color/color_panels.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
+import 'package:anicel/src/ui/media/media_pool_picks.dart';
 import 'package:anicel/src/ui/widgets/overflow_scrollers.dart';
 
 /// R10-①: the Color and Media panels must lay out WITHOUT overflow at any
@@ -55,6 +56,7 @@ void main() {
   );
 
   Widget mediaPanel({bool missing = false}) => MediaPoolPanel(
+    picks: MediaPoolPicks(claim: () {}),
     assets: [
       MediaAsset(
         path: 'C:/very/long/path/to/some/audio/file/kick.wav',

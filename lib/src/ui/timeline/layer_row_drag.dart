@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import '../../models/layer_kind.dart';
 
 import '../../models/layer.dart';
+import '../../services/import/import_layer_spot.dart' show DroppedFiles;
 import '../../models/layer_effect.dart' show EffectId;
 import '../../models/layer_id.dart';
 import '../../models/timeline_row_address.dart';
@@ -242,27 +243,29 @@ final class LaneRowSubject extends LayerRowDragSubject {
   int get hashCode => Object.hash(LaneRowSubject, layerId, laneId);
 }
 
-/// A row of the import window's file list, as a SELECTION anchor — swept
-/// as a rail row is and never re-ordered, so, as a [LaneRowSubject], it
-/// raises no caret anywhere.
+/// A row of a list whose rows only SELECT, as a selection anchor, named by
+/// its [key] — swept as a rail row is and never re-ordered, so, as a
+/// [LaneRowSubject], it raises no caret anywhere.
 ///
 /// 🗣️H91 (유저 2026-11-26): 「고르기는 레이어 패널의 선택 로직을 그대로」 —
-/// the drag that sweeps its rows is the rail's own
-/// ([LayerRowDragTarget.selectOnly]).
-final class FileRowSubject extends LayerRowDragSubject {
-  const FileRowSubject(this.path);
+/// the drag that sweeps the import window's file rows is the rail's own
+/// ([LayerRowDragTarget.selectOnly]); and the media pool's files and
+/// folders (F-702: 「우리 타임라인이랑 똑같이」). ↩️It was the import
+/// window's alone, named by a path.
+final class KeyRowSubject extends LayerRowDragSubject {
+  const KeyRowSubject(this.key);
 
-  final String path;
+  final Object key;
 
   @override
   bool sharesLaneWith(LayerRowDragSubject other) => false;
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) || other is FileRowSubject && other.path == path;
+      identical(this, other) || other is KeyRowSubject && other.key == key;
 
   @override
-  int get hashCode => Object.hash(FileRowSubject, path);
+  int get hashCode => Object.hash(KeyRowSubject, key);
 }
 
 /// T5: what a row drag's subject is CALLED in the selection's own words.
@@ -300,8 +303,8 @@ TimelineRowAddress timelineRowAddressOfDragSubject(
   ),
   // A file is not a row: no surface asks a selection about one.
   MediaPlacementSubject() => throw StateError('a pool file is not a row'),
-  // The import window names its rows by their paths, not by addresses.
-  FileRowSubject() => throw StateError('an import row is no rail row'),
+  // A list's rows go by their keys, not by addresses.
+  KeyRowSubject() => throw StateError('a list row is no rail row'),
 };
 
 /// A row drag in flight, as the rails draw it.
@@ -494,7 +497,7 @@ class TimelineRowDragHooks {
   /// of [displayLayers] — the caret the new row a drop makes would take
   /// (「레이어 영역(가로선) → 새 레이어」). Null on surfaces the pool cannot
   /// drop on.
-  final void Function(List<Layer> displayLayers, int slot, String path)?
+  final void Function(List<Layer> displayLayers, int slot, DroppedFiles dropped)?
   onPlacementHover;
 
   /// That file left the layer area, or was let go on it.
@@ -502,7 +505,7 @@ class TimelineRowDragHooks {
 
   /// Whether that file can land at that gap — the drop's own answer, which
   /// the drag's chip wears (「불가능 = 칩의 금지 표시」). Null is yes.
-  final bool Function(List<Layer> displayLayers, int slot, String path)?
+  final bool Function(List<Layer> displayLayers, int slot, DroppedFiles dropped)?
   acceptsPlacement;
 
   /// I-39: the LAYER rows a press on [pressed] picks up — the whole row
@@ -527,7 +530,7 @@ String _keyOf(LayerRowDragSubject subject) => switch (subject) {
   // A file is never a row's subject — here for the same reason.
   MediaPlacementSubject() => 'placement',
   // Select-only, as a lane is.
-  FileRowSubject(:final path) => path,
+  KeyRowSubject(:final key) => '$key',
 };
 
 /// The caret's thickness and colour, shared by every rail that draws one.
@@ -567,7 +570,8 @@ class LayerRowDragTarget extends StatefulWidget {
     this.onGripTaken,
     this.onGripReleased,
     this.grip,
-  }) : canReorder = true;
+  }) : canReorder = true,
+       selectRowDeltaAtPoint = null;
 
   /// 🚨★★★A row that CANNOT BE REORDERED can still be SELECTED.
   ///
@@ -598,6 +602,7 @@ class LayerRowDragTarget extends StatefulWidget {
     required this.hooks,
     required this.onSelectCrossed,
     this.selectRowDeltaAt,
+    this.selectRowDeltaAtPoint,
     required this.child,
     this.grip,
     this.onGripTaken,
@@ -687,6 +692,16 @@ class LayerRowDragTarget extends StatefulWidget {
   /// short of the row under the pointer.
   final int Function(double offset)? selectRowDeltaAt;
 
+  /// Where a SELECT drag has reached, in rows from this one, asked with the
+  /// pointer's place on the screen — for rows that do not stand in one
+  /// line. Before [selectRowDeltaAt] when given.
+  ///
+  /// 🗣️F-702 (유저 2026-12-12): 「드래그해서 여러개 선택 … 리스트보기 ·
+  /// 아이콘보기 둘 다」 — the pool's icon view lays its files in a grid,
+  /// counted in reading order, and a reach along one axis cannot say which
+  /// box of a row the pointer is in.
+  final int Function(Offset globalPosition)? selectRowDeltaAtPoint;
+
   /// Where the pointer stands, in rows from this row's start — fractional,
   /// asked with its distance from this widget's start — for a rail whose
   /// rows are not all one height. Null counts it in [rowExtent].
@@ -740,6 +755,47 @@ class LayerRowDragTarget extends StatefulWidget {
   @override
   State<LayerRowDragTarget> createState() => _LayerRowDragTargetState();
 }
+
+/// The row the pointer sits in, [at] rows from a row's leading edge, and
+/// whether it is in that row's MIDDLE — the rail's rows', and the media
+/// pool's lines' and boxes' (🗣️F-702 ④, 「레이어처럼 똑같은 법으로」).
+///
+/// This and the caret's gap are the SAME measurement read at two
+/// resolutions, and since ④ they cannot disagree: inside a boundary band
+/// the nearest gap IS that boundary (`within < 0.3` rounds to this row's
+/// own edge, `> 0.7` to the next one), and in the middle band the on-row
+/// drop answers instead so the gap is never consulted. They used to
+/// disagree — travel said "one place down" while the pointer was still in
+/// the middle band — and which one you got depended on which path ran.
+///
+/// 🚨★★★TWO ANSWERS, NOT ONE. The middle band is the ON-ROW drop; the
+/// quarters at each end belong to the boundary, so a caret stays reachable
+/// everywhere without aiming. But a caret at a boundary still needs to know
+/// WHICH SIDE the pointer sits on — 유저 2026-08-29 (F-31②): 「어태치 경계
+/// 에 커서 가면 가로선 생기는 거, 그걸 커서 위치에 따라 영역을 반으로
+/// 나눠서 **어태치 안쪽이면** 어태치 유지한 채로 외곽에 두는 로직,
+/// **바깥쪽이면** 어태치 해제하는 로직」.
+///
+/// The row the pointer is IN is that answer: standing in the group's last
+/// row means the inside half, standing in the row past it means the
+/// outside half. So [inRow] is reported at every position, and [onRow] is
+/// the narrower claim.
+({int? onRow, int inRow}) rowBandUnder(double at) {
+  final row = at.floor();
+  final within = at - row;
+  return (onRow: within >= 0.3 && within <= 0.7 ? row : null, inRow: row);
+}
+
+/// How a row a drop goes into is lit — the rail's swallow, and the pool's
+/// folder line or box (F-702 ④).
+BoxDecoration layerRowSwallowDecoration(ColorScheme colorScheme) =>
+    BoxDecoration(
+      color: colorScheme.primary.withValues(alpha: 0.16),
+      border: Border.all(
+        color: colorScheme.primary,
+        width: layerRowCaretThickness,
+      ),
+    );
 
 class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
   /// The rail that draws this row's lines over its rows ([RailRowLines]).
@@ -954,34 +1010,8 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
   }
 
   /// The row the pointer sits in and how far through it, measured from this
-  /// row's leading edge.
-  ///
-  /// This and the caret's gap are the SAME measurement read at two
-  /// resolutions, and since ④ they cannot disagree: inside a boundary band
-  /// the nearest gap IS that boundary (`within < 0.3` rounds to this row's
-  /// own edge, `> 0.7` to the next one), and in the middle band the on-row
-  /// drop answers instead so the gap is never consulted. They used to
-  /// disagree — travel said "one place down" while the pointer was still in
-  /// the middle band — and which one you got depended on which path ran.
-  /// Which row the pointer is in, and whether it is in that row's MIDDLE.
-  ///
-  /// 🚨★★★TWO ANSWERS, NOT ONE. The middle band is the ON-ROW drop; the
-  /// quarters at each end belong to the boundary, so a caret stays reachable
-  /// everywhere without aiming. But a caret at a boundary still needs to know
-  /// WHICH SIDE the pointer sits on — 유저 2026-08-29 (F-31②): 「어태치 경계
-  /// 에 커서 가면 가로선 생기는 거, 그걸 커서 위치에 따라 영역을 반으로
-  /// 나눠서 **어태치 안쪽이면** 어태치 유지한 채로 외곽에 두는 로직,
-  /// **바깥쪽이면** 어태치 해제하는 로직」.
-  ///
-  /// The row the pointer is IN is that answer: standing in the group's last
-  /// row means the inside half, standing in the row past it means the
-  /// outside half. So [inRow] is reported at every position, and [onRow] is
-  /// the narrower claim.
-  ({int? onRow, int inRow}) _bandUnderPointer(double at) {
-    final row = at.floor();
-    final within = at - row;
-    return (onRow: within >= 0.3 && within <= 0.7 ? row : null, inRow: row);
-  }
+  /// row's leading edge ([rowBandUnder]).
+  ({int? onRow, int inRow}) _bandUnderPointer(double at) => rowBandUnder(at);
 
   /// Scrolls the rail when the pointer reaches its edge, and folds what it
   /// scrolled back into the travel (user, 2026-08-09: the caret used to
@@ -1048,13 +1078,9 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
     final at =
         widget.pointerRowsAt?.call(reach) ??
         _grabFraction + _travelled / widget.rowExtent;
-    // ⑨: a SELECT counts whole rows the pointer has entered — its span ends
-    // ON a row, where a move's caret ends BETWEEN two. Same travel, two
-    // readings, which is why this is not the caret's `steps`.
     if (_selecting) {
-      final rowAt = widget.selectRowDeltaAt;
       widget.onSelectCrossed?.call(
-        rowAt == null ? at.floor() : rowAt(reach),
+        _rowsSelectedAt(details.globalPosition, reach: reach, at: at),
       );
       return;
     }
@@ -1065,6 +1091,23 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
     final band = _bandUnderPointer(at);
     widget.onCrossed(steps, band.onRow, band.inRow);
   }
+
+  /// ⑨: the whole rows a SELECT has entered, the pointer at
+  /// [globalPosition] — its span ends ON a row, where a move's caret ends
+  /// BETWEEN two. Same travel, two readings, which is why this is not the
+  /// caret's `steps`. [at] is the pointer in rows from this row's top; a
+  /// surface that lays its rows its own way says it of the point
+  /// ([LayerRowDragTarget.selectRowDeltaAtPoint]) or of the [reach]
+  /// ([LayerRowDragTarget.selectRowDeltaAt]).
+  int _rowsSelectedAt(
+    Offset globalPosition, {
+    required double reach,
+    required double at,
+  }) => switch ((widget.selectRowDeltaAtPoint, widget.selectRowDeltaAt)) {
+    (final placeAt?, _) => placeAt(globalPosition),
+    (null, final rowAt?) => rowAt(reach),
+    (null, null) => at.floor(),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -1226,13 +1269,7 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
       ),
       child: IgnorePointer(
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colorScheme.primary.withValues(alpha: 0.16),
-            border: Border.all(
-              color: colorScheme.primary,
-              width: layerRowCaretThickness,
-            ),
-          ),
+          decoration: layerRowSwallowDecoration(colorScheme),
           child: label == null
               ? null
               : Stack(

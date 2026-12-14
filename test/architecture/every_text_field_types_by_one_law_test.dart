@@ -37,7 +37,9 @@ void main() {
     ];
     // 24 on 2026-12-10: F-683 typed the windows' number boxes on the pad,
     // whose one field (`NumberPadCell`) stands in for the field each built.
-    expect(fields.length, greaterThanOrEqualTo(20));
+    // 6 on 2026-12-13: the windows' fields — 19 of them, over 11 files —
+    // became `AppWindowTextField`'s one (text-fields-share-one-set-of-habits).
+    expect(fields.length, greaterThanOrEqualTo(6));
   });
 
   test('the scan sees a planted field of each kind, and not one typing by '

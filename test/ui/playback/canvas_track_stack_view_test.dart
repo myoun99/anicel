@@ -25,6 +25,13 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/transition_geometry.dart';
 import 'package:anicel/src/native/engine_frame_tools.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/camera_projection_matrix.dart'
+    show shotPlacement;
+import 'package:anicel/src/services/layer_pose_matrix.dart'
+    show placementMatrix;
+import 'package:anicel/src/services/viewport_transform_matrix.dart'
+    show viewportAfter;
+import 'package:anicel/src/services/playback/frame_demand.dart';
 import 'package:anicel/src/services/playback/playback_frame_mapping.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
@@ -122,12 +129,15 @@ void main() {
     layout: buildStoryboardTimelineLayout(project()),
   );
 
-  /// The frames' pictures a stack of [stackOf]'s shows, kept in a store of
+  /// The frames' pictures a stack of [stackOf]'s shows — their shots'
+  /// name tags [tagsOf]'s, none where it is not told —, kept in a store of
   /// their own, landing on [landings] — none where nothing is told.
   StackRun picturesOf(
     List<CompositeNode<CanvasStackRow>> Function(Cut cut, int frameIndex)
     stackOf, {
     ValueNotifier<int>? landings,
+    List<CompositeNode<CanvasStackRow>> Function(Cut cut, int frameIndex)?
+    tagsOf,
   }) {
     final images = LayerFrameImageCache(frameStore: BrushFrameStore());
     addTearDown(images.dispose);
@@ -142,7 +152,11 @@ void main() {
       pictures: FramePictures(
         store: store,
         layerImages: images,
-        stackOf: (picture) => stackOf(picture.cut, picture.frameIndex),
+        stackOf: (picture) => switch (picture.ghosts) {
+          FrameGhosts.nameTags =>
+            tagsOf?.call(picture.cut, picture.frameIndex) ?? const [],
+          _ => stackOf(picture.cut, picture.frameIndex),
+        },
         pageOf: (picture) => (
           canvasSize: picture.cut.canvasSize,
           pasteboardReach: PasteboardReach.whole,
@@ -163,6 +177,9 @@ void main() {
     bool cameraViewEnabled = true,
     bool backdropNone = false,
     bool pasteboardNone = false,
+    CameraPose Function(Cut cut, int frameIndex)? cameraPoseOf,
+    List<CompositeNode<CanvasStackRow>> Function(Cut cut, int frameIndex)?
+    tagsOf,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -175,12 +192,18 @@ void main() {
               globalFrameIndex: globalFrame,
             ),
             stackOf: stackOf,
-            pictures: picturesOf(stackOf, landings: run?.landings),
+            pictures: picturesOf(
+              stackOf,
+              landings: run?.landings,
+              tagsOf: tagsOf,
+            ),
             cameraFrameSize: cameraFrameSize,
             cameraViewEnabled: cameraViewEnabled,
             cameraLanding: PictureLanding.smooth,
-            cameraPoseOf: (cut, frameIndex) =>
-                CameraPose(center: CanvasPoint(x: 4, y: 4)),
+            cameraPoseOf:
+                cameraPoseOf ??
+                (cut, frameIndex) =>
+                    CameraPose(center: CanvasPoint(x: 4, y: 4)),
             run: switch (run) {
               (landings: _, :final frameIsThere) => (
                 frameIsThere: frameIsThere,
@@ -221,7 +244,13 @@ void main() {
     );
     addTearDown(standIn.screen.free);
     double share(int strength) => strength / 65535;
-    final laid = screen.around?.call(standIn) ?? [standIn];
+    // What the first cut lays with its picture, and over it what lies
+    // over that — its shot naming no one here, no picture of its tags.
+    final [ShownOver overFirst, ...guests] = screen.over;
+    final laid = [
+      ...screen.around?.call(standIn) ?? [standIn],
+      ...(overFirst as ShownParts).parts,
+    ];
     // The picture, alone or cut where the camera's shot cuts it.
     final at = laid.indexWhere(
       (part) =>
@@ -244,10 +273,11 @@ void main() {
         picture: screen,
         parts: laid,
       ),
-      for (final over in screen.over)
-        if (over case ShownGuest(:final view, :final around))
+      for (final over in guests)
+        if (over case ShownGuest(:final view, :final around, :final riders))
           () {
-            final unit = around(standIn).single as StackedGroup;
+            expect(riders, isEmpty, reason: 'a shot that names no one');
+            final unit = around(standIn, const []).single as StackedGroup;
             final picture = unit.parts.whereType<StackedGroup>().singleWhere(
               (group) => group.parts.contains(standIn),
             );
@@ -846,6 +876,98 @@ void main() {
       expect(units.single.fade, 1);
       expect(units.single.picture.picture.paintPaper, isTrue);
     });
+  });
+
+  testWidgets('🗣️F-651: each cut\'s shot\'s name tags ride its picture — '
+      'through the camera on the frame the panel holds still, a sub-pixel '
+      'pan moving none of them; through none, where the camera stands on '
+      'the canvas', (tester) async {
+    final f = fixture();
+    // A camera that pans a third of a pixel a frame.
+    CameraPose poseOf(Cut cut, int frameIndex) =>
+        CameraPose(center: CanvasPoint(x: 4 + frameIndex * 0.37, y: 4));
+    final EngineFrameTools(:composite, :letters) = appEngineFrameToolsOpen!;
+    StackedScreen standIn() {
+      final screen = StackedScreen(
+        EngineStackScreen(composite, letters),
+        viewport: CanvasViewport(),
+        landing: PictureLanding.fitted,
+      );
+      addTearDown(screen.screen.free);
+      return screen;
+    }
+
+    final picture = standIn();
+    final tags = standIn();
+    for (final throughTheCamera in [true, false]) {
+      // Both tracks covered at each.
+      for (final frame in [2, 3]) {
+        f.frame.value = frame;
+        await pumpView(
+          tester,
+          frame: f.frame,
+          layout: f.layout,
+          cameraViewEnabled: throughTheCamera,
+          cameraPoseOf: poseOf,
+          // Any row stands for the tags: the shot's own picture of them.
+          tagsOf: stackOf,
+        );
+        final why = 'frame $frame, through the camera: $throughTheCamera';
+        final frames = find.byKey(
+          const ValueKey<String>('canvas-track-stack-frames'),
+        );
+        final screen =
+            tester.widget<Stack>(frames).children[1] as FramePictureView;
+        final over = screen.over;
+        expect(
+          [for (final part in over) part.runtimeType],
+          [ShownGuest, ShownParts, ShownGuest],
+          reason: 'the first cut\'s tags over its picture, under its veils, '
+              'and the cut above with its own riding it — $why',
+        );
+        final first = over[0] as ShownGuest;
+        final above = over[2] as ShownGuest;
+        expect(
+          first.around(tags, const []),
+          [tags],
+          reason: 'laid as they are — $why',
+        );
+        final unit = above.around(picture, [tags]).single as StackedGroup;
+        final [shown, named] = [
+          for (final part in unit.parts)
+            if (part case StackedGroup(:final parts))
+              if (parts.contains(picture) || parts.contains(tags)) part,
+        ];
+        // Over the picture of the cut they stand on, thinned with it,
+        // uncut: their picture is the shot's.
+        expect(shown.parts, [picture], reason: why);
+        expect(named.parts, [tags], reason: why);
+        expect(named.opacity, shown.opacity, reason: why);
+        expect(named.within, isEmpty, reason: why);
+        for (final view in [first.view, ...above.riders]) {
+          final DemandedPicture(:cut, :frameIndex, :ghosts) = view.picture;
+          expect(ghosts, FrameGhosts.nameTags, reason: why);
+          expect(
+            (view.viewport, view.landing),
+            (
+              throughTheCamera
+                  ? CanvasViewport()
+                  : viewportAfter(
+                      CanvasViewport(),
+                      placementMatrix(
+                        shotPlacement(
+                          poseOf(cut, frameIndex),
+                          cameraFrameSize,
+                        ),
+                      ),
+                    ),
+              PictureLanding.fitted,
+            ),
+            reason: '${cut.id.value}@$frameIndex — $why',
+          );
+        }
+      }
+    }
   });
 
   testWidgets('CAMERA VIEW OFF leaves the stack in canvas space — no crop, no '

@@ -1,8 +1,7 @@
 import '../brush/brush_tool_state.dart' show CanvasTool;
 
 /// Where an action's button stands on the screen — the shortcut window's
-/// tree: a PLACE first, then the bar, pill or menu in it, and on the
-/// timeline the pills one level further in.
+/// tree: a PLACE first, then the bar, pill or menu in it.
 ///
 /// 🗣️shortcut-presets-anicel-and-clip-studio-Q1 (유저 2026-10-09), the
 /// answer picked: 「버튼이 있는 자리로」 = 「큰항목 = 화면의 자리.
@@ -14,9 +13,11 @@ import '../brush/brush_tool_state.dart' show CanvasTool;
 /// 곳에 선다」.
 /// ⚠️MY READINGS, each by where the button is: the clipboard rows and the
 /// colour edit list are the timeline's shared pill's, so the canvas's 편집
-/// keeps the rail's undo and redo; the onion and the solo are the rail's
-/// too, beside the view; the guide ＋ and the text 🗑 are their tool's
-/// panel's, so they stand under their tool. ↩️A panel's own buttons (media
+/// keeps the rail's undo and redo; the guide ＋ and the text 🗑 are their
+/// tool's panel's, so they stand under their tool. ↩️The onion and the solo
+/// were read as the rail's, beside the view, till the-shortcut-window-reads-
+/// like-the-pros-Q4 a (유저 2026-12-13) put them where their buttons stand:
+/// the layer header's. ↩️A panel's own buttons (media
 /// · timesheet · conte sheet · cut envelope · palette) stood in a fifth
 /// place, 「패널 안」, until F-580 took them off the list.
 ///
@@ -35,6 +36,15 @@ import '../brush/brush_tool_state.dart' show CanvasTool;
 /// its tiles (`subToolTilesOf`) and the shelf that names it ([tool]). The
 /// brush library's rows and 「패널 안」 went, with their place. ↩️세부 도구
 /// was a shelf of every tool's tiles and the tool library's shelves (F-560).
+///
+/// 🗣️the-shortcut-window-reads-like-the-pros-Q1 a (유저 2026-12-13, through
+/// 관제): 「알약」 단을 없애고 대상 이름으로 — the timeline's pills stand on
+/// the place itself, each named by what it edits: 타임라인 · 콘티 › 이동 ·
+/// 재생 · 컷 · 레이어 · 프레임 · 이펙트 · 공용 편집 · 색 편집 · 레이어 머리
+/// · 타임라인 막대. 「알약」 was our own word for the button groups, out on
+/// the screen only here; 「ピル」 reads as a medicine. ↩️A shelf 「알약」
+/// stood between, with 컷 알약 · 레이어 알약 · 프레임 알약 · FX 알약 · 공용
+/// 버튼 · 색 편집 on it.
 ///
 /// ★AN ACTION NAMES ITS SHELF AND NOTHING ELSE: every heading above it is
 /// the shelf's [parent]s, so a shelf added here arrives in the window, in
@@ -55,15 +65,14 @@ enum ShortcutShelf {
   timeline('Timeline · Conte'),
   moves('Navigation', timeline),
   playback('Playback', timeline),
-  pills('Pills', timeline),
-  cutPill('Cut pill', pills),
-  layerPill('Layer pill', pills),
-  framePill('Frame pill', pills),
-  fxPill('FX pill', pills),
-  // 🗣️I-188-Q4 (유저 2026-12-03): 「공용 알약」만 「공용 버튼」으로 — its
-  // siblings keep 「알약」. ↩️'Shared pill'.
-  sharedPill('Shared buttons', pills),
-  colourEdit('Color Edit', pills),
+  cutPill('Cut', timeline),
+  layerPill('Layer', timeline),
+  framePill('Frame', timeline),
+  fxPill('Effects', timeline),
+  // ↩️'Shared buttons' (I-188-Q4, 「공용 알약」만 「공용 버튼」으로) till
+  // -Q1 a named it by what it edits.
+  sharedPill('Shared edit', timeline),
+  colourEdit('Color Edit', timeline),
   layerHeader('Layer Header', timeline),
   timelineBar('Timeline bar', timeline),
 

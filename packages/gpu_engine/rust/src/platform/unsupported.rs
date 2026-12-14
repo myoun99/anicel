@@ -9,6 +9,13 @@ pub const BACKENDS: wgpu::Backends = wgpu::Backends::empty();
 pub fn keep_shaders(_device: &wgpu::Device, _folder: Option<std::path::PathBuf>) {}
 
 /// No device opens here.
+pub fn let_go_of_shader_ir(_device: &wgpu::Device) {}
+
+#[cfg(test)]
+pub fn shader_ir_let_go(_device: &wgpu::Device) -> Option<u64> {
+    None
+}
+
 pub fn pipelines_found(_device: &wgpu::Device) -> Option<u64> {
     None
 }
@@ -60,6 +67,12 @@ pub fn adapter_luid(_adapter: &wgpu::Adapter) -> Option<u64> {
 /// No adapter is named by LUID here ([`adapter_luid`]), so none is the one
 /// a LUID names.
 pub fn adapter_of(_instance: &wgpu::Instance, _luid: u64) -> Option<wgpu::Adapter> {
+    None
+}
+
+/// No heap of views is made whole here — D3D12's device alone makes
+/// one (device.rs `VIEWS`).
+pub fn views_held(_device: &wgpu::Device) -> Option<(u64, u64)> {
     None
 }
 

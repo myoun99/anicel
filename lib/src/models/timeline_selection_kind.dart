@@ -21,4 +21,9 @@ enum TimelineSelectionKind {
 
   /// Rail ROWS (⑨).
   rows,
+
+  /// The media pool's files and folders — no timeline surface's, and one
+  /// kind among them all the same (🗣️F-702-Q2, 유저 2026-12-12: 「파일
+  /// 항목이 아닌 곳 어디든」, whose answer let another's beginning let it go).
+  mediaPool,
 }

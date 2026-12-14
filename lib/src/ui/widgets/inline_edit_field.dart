@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../text/full_width_numerals.dart';
+import 'in_place_edit.dart';
 import 'selected_text_controller.dart';
 import '../text/typed_text.dart';
 
@@ -120,12 +121,16 @@ class _InlineEditFieldState extends State<InlineEditField> {
   late final TextEditingController _controller =
       widget.controller ?? selectedTextController(widget.initialText);
 
-  /// Commit exactly once. `onSubmitted` and `onTapOutside` can both land
-  /// for one edit (Enter, then the focus loss it causes), and a host that
-  /// treats a commit as an undo step must not get two.
-  bool _done = false;
-
-  final FocusNode _focus = FocusNode(debugLabel: 'inline-edit-field');
+  /// Once, Escape, a press away and the keyboard ([InPlaceEdit]).
+  late final InPlaceEdit _edit = InPlaceEdit(
+    seed: widget.initialText,
+    // Read half-width (F-355): a tap away commits a draft the IME still
+    // holds as it is, which no formatter has seen.
+    read: (typed) =>
+        (widget.number ? toHalfWidthNumerals(typed) : typed).trim(),
+    onCommit: (text) => widget.onSubmit(text),
+    onAbandon: () => widget.onCancel(),
+  );
 
   /// 🚨F-353 (유저 2026-10-14: 「텍스트 편집중인 상황에서 크기쪽 연필누르면
   /// 텍스트 선택되지 않은 상태. 추가로 자간같은거 연필누르면 여러 박스가
@@ -144,7 +149,7 @@ class _InlineEditFieldState extends State<InlineEditField> {
   @override
   void initState() {
     super.initState();
-    _focus.requestFocus();
+    _edit.open();
   }
 
   @override
@@ -152,60 +157,18 @@ class _InlineEditFieldState extends State<InlineEditField> {
     if (widget.controller == null) {
       _controller.dispose();
     }
-    _focus.dispose();
+    _edit.dispose();
     super.dispose();
-  }
-
-  void _submit() {
-    if (_done) {
-      return;
-    }
-    _done = true;
-    // Read half-width (F-355): a tap away commits a draft the IME still
-    // holds as it is, which no formatter has seen.
-    final text = _controller.text;
-    widget.onSubmit((widget.number ? toHalfWidthNumerals(text) : text).trim());
-  }
-
-  /// Tapping AWAY commits what you typed — but if you typed nothing, it
-  /// must not commit anything at all.
-  ///
-  /// The seed goes stale the instant the host's value moves under an open
-  /// field, and the pointer-down that closes the field is usually the one
-  /// that moved it: open the hex field, then pick on the wheel, and a
-  /// commit would write the OLD hex back over the colour you just chose.
-  /// An untouched field abandons instead.
-  void _submitFromOutside() {
-    if (_controller.text == widget.initialText) {
-      _cancel();
-      return;
-    }
-    _submit();
-  }
-
-  void _cancel() {
-    if (_done) {
-      return;
-    }
-    _done = true;
-    widget.onCancel();
   }
 
   @override
   Widget build(BuildContext context) {
     return Focus(
-      onKeyEvent: (node, event) {
-        if (event is KeyDownEvent &&
-            event.logicalKey == LogicalKeyboardKey.escape) {
-          _cancel();
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
-      },
+      onKeyEvent: _edit.escapeAbandons,
       child: TextField(
         key: widget.fieldKey,
         controller: _controller,
-        focusNode: _focus,
+        focusNode: _edit.keyboard,
         groupId: widget.groupId ?? EditableText,
         textAlign: widget.textAlign,
         keyboardType:
@@ -243,8 +206,8 @@ class _InlineEditFieldState extends State<InlineEditField> {
         // (F-353). Kept, the keyboard leaves with the field ([initState]),
         // as it does on Escape and on a tap away.
         onEditingComplete: () {},
-        onSubmitted: (_) => _submit(),
-        onTapOutside: (_) => _submitFromOutside(),
+        onSubmitted: (_) => _edit.commit(_controller.text),
+        onTapOutside: (_) => _edit.leave(_controller.text),
       ),
     );
   }

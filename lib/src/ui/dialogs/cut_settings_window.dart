@@ -74,7 +74,6 @@ class _CutSettingsWindowState extends State<CutSettingsWindow> {
         child: StaffProcessFolds(
           fields: _staff,
           keyPrefix: 'cut-settings',
-          onSubmitted: _submit,
           open: widget.cut.openStaffFolds,
           onOpenChanged: (open) => _open = open,
         ),

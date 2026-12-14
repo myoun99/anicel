@@ -135,6 +135,7 @@ import 'session/session_roles.dart';
 import 'session/media_file_views.dart';
 import 'session/media_fingerprint_ledger.dart';
 import 'session/media_grant_ledger.dart';
+import 'media/media_pool_picks.dart' show MediaPoolPicks;
 import 'session/media_pool.dart';
 import 'session/import_landing.dart';
 import 'session/project_import_doors.dart';
@@ -733,6 +734,10 @@ class EditorSessionManager extends ChangeNotifier
         picture.frameIndex,
         ghostsInPlace: true,
       ),
+      FrameGhosts.nameTags => editingCanvas.nameTagsInTheShotAt(
+        picture.cut,
+        picture.frameIndex,
+      ),
     },
     // What those trees read past their cut, page, cels and whether their
     // cut is the one stood in ([cutStoodIn] below): the project (a new one
@@ -938,7 +943,9 @@ class EditorSessionManager extends ChangeNotifier
         shown.clear();
       }
       return shown[frame] = List.unmodifiable([
-        for (final contribution in rowSpans.trackStackContributionsAt(frame))
+        for (final contribution in rowSpans.trackStackContributionsAt(
+          frame,
+        )) ...[
           (
             cut: contribution.cut,
             frameIndex: contribution.localFrameIndex,
@@ -947,6 +954,9 @@ class EditorSessionManager extends ChangeNotifier
             paintPaper: contribution.isBottomTrack,
             ghosts: FrameGhosts.none,
           ),
+          // Its shot's name tags, laid over it ([FrameGhosts.nameTags]).
+          nameTagsPictureOf(contribution.cut, contribution.localFrameIndex),
+        ],
       ]);
     }
 
@@ -962,13 +972,15 @@ class EditorSessionManager extends ChangeNotifier
                   globalFrameIndex: frame,
                 );
                 return [
-                  if (position != null)
+                  if (position != null) ...[
                     (
                       cut: position.cut,
                       frameIndex: position.localFrameIndex,
                       paintPaper: true,
                       ghosts: FrameGhosts.none,
                     ),
+                    nameTagsPictureOf(position.cut, position.localFrameIndex),
+                  ],
                 ];
               }
             : shownOnTheFilmAt,
@@ -2105,6 +2117,7 @@ class EditorSessionManager extends ChangeNotifier
     () => historyManager.removeListener(_railFollowsTheDocument),
     () => historyManager.removeListener(renderCaches.framesMoved),
     () => historyManager.removeListener(mediaPool.sweepWhereThePoolMoved),
+    mediaPoolPicks.dispose,
     // Off the history it listens to, and its view off the stores, before
     // either goes.
     pixelVerbPreview.dispose,
@@ -2928,23 +2941,27 @@ class EditorSessionManager extends ChangeNotifier
     seWindow: () => trackSe.trackSeWindow,
   );
 
-  /// Where a file being dragged stands on a row — the answer the silhouette
-  /// is drawn from. It asks [dropSpotFor] first, so what is DRAWN and what
+  /// Where files being dragged stand on a row — the answer the silhouette
+  /// is drawn from. It asks [mediaDropOf] first, so what is DRAWN and what
   /// a release DOES are the same question asked twice, never two rules.
-  void showMediaPlacement(LayerId layerId, int frameIndex, String path) {
-    final spot = dropSpotFor(layerId, frameIndex, path);
-    switch (spot) {
+  void showMediaPlacement(
+    LayerId layerId,
+    int frameIndex,
+    DroppedFiles dropped,
+  ) {
+    final drop = mediaDropOf(layerId, frameIndex, dropped);
+    switch (drop?.spot) {
       case SeCellSpot():
         mediaPlacement.showOnSeCell(
           layerId: layerId,
           frameIndex: frameIndex,
-          path: path,
+          paths: drop!.files,
         );
       case RowFramesSpot():
         mediaPlacement.showOnFrames(
           layerId: layerId,
           frameIndex: frameIndex,
-          path: path,
+          paths: drop!.files,
         );
       case ReferenceSwapSpot():
         mediaPlacement.showOnReference(layerId: layerId);
@@ -2955,24 +2972,74 @@ class EditorSessionManager extends ChangeNotifier
     }
   }
 
-  /// A file held over the LAYER AREA, in the gap [slot] of [displayLayers]:
-  /// the rail's caret AND the row the drop would make, from ONE call.
+  /// Where a drop of the pool's [dropped] files on [layerId]'s frame area,
+  /// at [frameIndex], lands — and the files that land there, in the pool's
+  /// order, one after another from that cell. Null where none lands.
+  ///
+  /// 🗣️F-702-Q9 (유저 2026-12-13): 「참조 행은 잡은 파일 하나」 — a
+  /// reference row takes the file held alone, as a swap shows one file.
+  /// Q10: 「받을 수 있는 파일만 이어 놓고 나머지는 건너뜀」 — every other row
+  /// takes the files it takes, each asked [dropSpotFor] alone: the question
+  /// a drop of one file asks.
+  DropLanding? mediaDropOf(
+    LayerId layerId,
+    int frameIndex,
+    DroppedFiles dropped,
+  ) {
+    final held = dropSpotFor(layerId, frameIndex, dropped.held);
+    if (held is ReferenceSwapSpot) {
+      return (spot: held, files: [dropped.held]);
+    }
+    return landingOfEach(
+      dropped,
+      (path) => switch (dropSpotFor(layerId, frameIndex, path)) {
+        ReferenceSwapSpot() => null,
+        final spot => spot,
+      },
+    );
+  }
+
+  /// Files held over the LAYER AREA, in the gap [slot] of [displayLayers]:
+  /// the rail's caret AND the rows the drop would make, from ONE call.
   ///
   /// 🚨Two drawings of one hover, so they cannot disagree about where the
-  /// row goes — the caret marks the gap and the silhouette stands in it
+  /// rows go — the caret marks the gap and the silhouette stands in it
   /// (유저 2026-09-12, Q2). The caret keeps deciding whether a row may go
   /// there at all ([showPlacementCaret] refuses a sound and an illegal
   /// gap); the silhouette is drawn only where the same question said yes.
-  void showLayerPlacement(List<Layer> displayLayers, int slot, String path) {
-    layerRowDragVerbs.showPlacementCaret(displayLayers, slot, path);
-    if (layerSlotSpotFor(displayLayers, slot, path) is LayerSlotSpot) {
-      mediaPlacement.showOnLayerSlot(slot: slot, path: path);
-    } else {
-      // A sound goes to the SE rows whichever way it came in, so no row is
-      // being made here and nothing stands in the gap.
-      mediaPlacement.clear();
-    }
+  void showLayerPlacement(
+    List<Layer> displayLayers,
+    int slot,
+    DroppedFiles dropped,
+  ) {
+    // A sound goes to the SE rows whichever way it came in, so no row is
+    // made of it here and nothing of it stands in the gap.
+    final rows = [
+      for (final path in dropped.files)
+        if (layerSlotSpotFor(displayLayers, slot, path) is LayerSlotSpot) path,
+    ];
+    layerRowDragVerbs.showPlacementCaret(
+      displayLayers,
+      slot,
+      rows.firstOrNull ?? dropped.held,
+    );
+    mediaPlacement.showOnLayerSlot(slot: slot, paths: rows);
   }
+
+  /// Where a drop of the pool's [dropped] files on the LAYER AREA, in the
+  /// gap [slot] of [displayLayers], lands — and the files that land, in the
+  /// pool's order: a new row a file in that gap, the first on top
+  /// (🗣️F-702-Q9 「새 레이어는 풀 순서대로 여럿」), a sound by the SE rows'
+  /// rule as it lands alone (Q10 「받을 수 있는 파일만」). Null where none
+  /// lands.
+  DropLanding? layerSlotDropOf(
+    List<Layer> displayLayers,
+    int slot,
+    DroppedFiles dropped,
+  ) => landingOfEach(
+    dropped,
+    (path) => layerSlotSpotFor(displayLayers, slot, path),
+  );
 
   /// The file left the layer area, or was let go: the caret and the row go
   /// together, because they arrived together.
@@ -3534,6 +3601,25 @@ class EditorSessionManager extends ChangeNotifier
   ImportLayerSpot? storyboardRailDropSpotFor(String path) =>
       _soundOnALayerArea(path);
 
+  /// Where a drop of the pool's [dropped] files on a STORYBOARD row lands,
+  /// at [globalFrame], and the files that land — each asked
+  /// [storyboardDropSpotFor] alone: a new cut a picture, one after another
+  /// in the pool's order (🗣️F-702-Q9 「새 컷은 풀 순서대로 여럿」), sounds
+  /// one after another from an SE cell (Q3), the rest left (Q10).
+  DropLanding? storyboardDropOf(
+    TimelineRowAddress row,
+    int globalFrame,
+    DroppedFiles dropped,
+  ) => landingOfEach(
+    dropped,
+    (path) => storyboardDropSpotFor(row, globalFrame, path),
+  );
+
+  /// Where a drop of the pool's [dropped] files on the STORYBOARD's rail
+  /// lands, and the files that land — its sounds ([storyboardRailDropSpotFor]).
+  DropLanding? storyboardRailDropOf(DroppedFiles dropped) =>
+      landingOfEach(dropped, storyboardRailDropSpotFor);
+
   // ── the shove: its own object, in its own file ────────────────────────
   //
   // Push and pull, aimed at whatever is selected (session/block_shift.dart):
@@ -4080,9 +4166,12 @@ class EditorSessionManager extends ChangeNotifier
       editingFrameCursor.value = frameIndex;
       // A seek is activity (R13-3): rapid frame flipping keeps pushing the
       // warm window, so composite warming never lands a full-canvas build
-      // in the middle of a flip run.
-      playbackRig.prerenderScheduler.notifyEditActivity();
-      warmActiveCut();
+      // in the middle of a flip run. ⛔Not a run's own landing, which the
+      // run's walk already follows — [Standing.selectCut]'s reason (F-657).
+      if (!playbackRig.playback.isActive) {
+        playbackRig.prerenderScheduler.notifyEditActivity();
+        warmActiveCut();
+      }
       frameSeekCommitted.value += 1;
     });
   }
@@ -4456,6 +4545,15 @@ class EditorSessionManager extends ChangeNotifier
     readAgain: _mediaReadAgain,
   );
 
+  /// What the media pool has picked (F-702 ①) — one kind of selection
+  /// among the timeline's ([claimSelection]).
+  late final MediaPoolPicks mediaPoolPicks = MediaPoolPicks(
+    claim: () => claimSelection(TimelineSelectionKind.mediaPool),
+  );
+
+  @override
+  void clearMediaPoolPicks() => mediaPoolPicks.clear();
+
   // ── the fonts registered with the project: their own object ─────────
   //
   // A collaborator (session/project_fonts.dart). The list is the project's
@@ -4491,6 +4589,7 @@ class EditorSessionManager extends ChangeNotifier
     bigRows: railView.bigRowIds,
     hiddenSections: railView.hiddenSections,
     pinnedSections: railView.pinnedSections,
+    conteWordsShown: railView.conteWordsShown,
     mediaFileViews: mediaFileViews,
   );
 

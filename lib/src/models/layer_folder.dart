@@ -1,29 +1,20 @@
+import '../core/chain_upward.dart';
 import 'layer.dart';
 import 'layer_blend_mode.dart';
 import 'layer_id.dart';
 import 'layer_kind.dart';
 
 /// The folder chain above [folderId], NEAREST FIRST, resolved through
-/// [folderById].
-///
-/// ⛔THE `seen` SET IS NOT DEFENSIVE PROGRAMMING. A folder chain that
-/// loops back on itself — a bad file, a half-applied move — would spin
-/// here forever, and this walk runs inside the composite plan's per-layer
-/// resolve. The plain queries and the cached index both walked it; a copy
-/// that lost the set is a HANG, not a wrong answer.
+/// [folderById] — [chainUpward]'s walk, the one the media pool's folders
+/// take too (I-221), and its `seen` set with why it is there.
 List<Layer> folderChainAbove(
   LayerId? folderId,
   Layer? Function(LayerId? id) folderById,
-) {
-  final chain = <Layer>[];
-  final seen = <LayerId>{};
-  var current = folderById(folderId);
-  while (current != null && seen.add(current.id)) {
-    chain.add(current);
-    current = folderById(current.folderId);
-  }
-  return chain;
-}
+) => chainUpward(
+  folderById(folderId),
+  keyOf: (folder) => folder.id,
+  above: (folder) => folderById(folder.folderId),
+);
 
 /// Folder queries over a cut's flat layer stack.
 ///

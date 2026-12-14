@@ -7,7 +7,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/storyboard_layer_policy.dart' show conteRowPieces;
 import 'package:anicel/src/ui/storyboard_panel.dart'
-    show StoryboardConteCreatePainter;
+    show StoryboardNoContePainter;
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_run_labels_painter.dart';
 
@@ -78,7 +78,7 @@ String? conteRowName(WidgetTester tester, String trackId) => tester
 /// conte layer — in the row's own coordinates.
 List<RRect> conteCreatePlates(WidgetTester tester, String trackId) =>
     (tester.widget<CustomPaint>(conteCreateFinder(trackId)).painter!
-            as StoryboardConteCreatePainter)
+            as StoryboardNoContePainter)
         .plates();
 
 /// The stretches of the row its cells are held to, as the path the row is

@@ -110,6 +110,7 @@ impl crate::Adapter for super::Adapter {
                     features,
                     counters: Default::default(),
                     limits: limits.clone(),
+                    let_go: Default::default(),
                 },
                 queue: super::Queue {
                     shared: Arc::new(QueueShared {

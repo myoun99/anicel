@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/media_asset.dart';
-import 'package:anicel/src/ui/media/media_asset_drag_chip.dart';
 import 'package:anicel/src/ui/media/media_asset_drag_data.dart';
 import 'package:anicel/src/ui/media/media_asset_drop_target.dart';
 import 'package:anicel/src/ui/media/media_asset_kind_icon.dart';
 import 'package:anicel/src/ui/media/media_drop_verdict.dart';
+import 'package:anicel/src/ui/media/media_pool_drag_chip.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
+import 'package:anicel/src/ui/media/media_pool_picks.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 
 /// 🚨THE CHIP SAYS NO, AND ONLY THE CHIP (유저 2026-09-11, 미디어 배치 라운드:
@@ -27,33 +28,21 @@ void main() {
   group('the chip', () {
     Future<void> pumpChip(
       WidgetTester tester, {
-      MediaAssetKind kind = MediaAssetKind.audio,
       ValueNotifier<bool?>? verdict,
     }) => tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Center(
-            child: MediaAssetDragChip(
-              kind: kind,
-              name: 'door_close.mp3',
+            child: MediaPoolDragChip(
+              items: [
+                (icon: mediaAssetKindIcon(MediaAssetKind.audio), label: 'door_close.mp3'),
+              ],
               verdict: verdict,
             ),
           ),
         ),
       ),
     );
-
-    testWidgets('its icon is the file\'s kind — the pool row\'s own', (
-      tester,
-    ) async {
-      for (final kind in MediaAssetKind.values) {
-        await pumpChip(tester, kind: kind);
-        expect(
-          tester.widget<Icon>(find.byType(Icon).first).icon,
-          mediaAssetKindIcon(kind),
-        );
-      }
-    });
 
     // 🗣️F-372 (유저 2026-10-17): 「빈공간에 끌면 금지마크도 안떠서 가능한건가
     // 싶은데 … 드롭해도 아무 반응없음」.
@@ -204,6 +193,7 @@ void main() {
           body: MediaDropVerdictScope(
             verdict: verdict,
             child: MediaPoolPanel(
+              picks: MediaPoolPicks(claim: () {}),
               assets: [picture, sound],
               usesOf: (_) => const [],
               onRenameAsset: (_, _) {},
@@ -220,10 +210,15 @@ void main() {
 
     for (final asset in [picture, sound]) {
       final row = find.byKey(ValueKey<String>('media-asset-row-${asset.path}'));
+      // Picked: a line lifts only from a pick (F-702-Q5), and its chip
+      // names what it lifts (F-706).
+      await tester.tapAt(tester.getCenter(row));
+      await tester.pump(const Duration(milliseconds: 500));
       final chip =
           tester.widget<Draggable<MediaAssetDragData>>(row).feedback
-              as MediaAssetDragChip;
-      expect(chip.kind, asset.kind);
+              as MediaPoolDragChip;
+      final icon = chip.items.single.icon;
+      expect(icon, mediaAssetKindIcon(asset.kind));
       expect(chip.verdict, same(verdict));
       expect(
         tester
@@ -231,7 +226,7 @@ void main() {
               find.descendant(of: row, matching: find.byType(Icon)).first,
             )
             .icon,
-        mediaAssetKindIcon(asset.kind),
+        icon,
       );
     }
   });

@@ -59,6 +59,32 @@ fn seven(observer: Observer) -> [f32; 7] {
     out
 }
 
+/// What a poll of eight floats reads once `write` has written the latest
+/// report: asked again till no pen's own report came between the two.
+///
+/// 🔬the-pen-hearing-age-test-goes-red-when-a-hand-moves (관제 12-13 09:15,
+/// 025546 · 브러시 07:5x): the gates run on the user's machine, and a started
+/// observer hears its digitizer — a pen in reach writes its report over the
+/// one written here (`raw::take`), its hearing 4 ms old where 20 was
+/// written. The counter tells it: none moved, none came.
+fn heard_alone(observer: Observer, write: impl Fn()) -> [f32; 8] {
+    let poll = || {
+        let mut out = [f32::NAN; 8];
+        // SAFETY: room for eight floats.
+        assert_eq!(unsafe { (observer.poll)(out.as_mut_ptr(), 8) }, 1, "a live observer");
+        out
+    };
+    for _ in 0..1000 {
+        let counted = poll()[1];
+        write();
+        let out = poll();
+        if out[1] == counted {
+            return out;
+        }
+    }
+    panic!("a pen's report came between every write and its ask");
+}
+
 #[derive(Debug, PartialEq)]
 struct Life {
     abi: i32,
@@ -106,29 +132,30 @@ fn the_latest_report_is_forgotten_at_stop() {
     let _turn = one_at_a_time();
     assert_eq!(crate::qpr_start(), 1);
     // A report no pen makes: all five buttons, and a lean and a twist.
-    FLAGS.store(0x1F, Ordering::SeqCst);
-    POSE.store(pose(Some((10.0, 20.0)), Some(30.0)), Ordering::SeqCst);
-    let heard = seven(RUST);
-    assert_eq!((heard[0], &heard[2..]), (31.0, &[10.0, 20.0, 1.0, 30.0, 1.0][..]));
+    let heard = heard_alone(RUST, || {
+        FLAGS.store(0x1F, Ordering::SeqCst);
+        POSE.store(pose(Some((10.0, 20.0)), Some(30.0)), Ordering::SeqCst);
+    });
+    assert_eq!((heard[0], &heard[2..7]), (31.0, &[10.0, 20.0, 1.0, 30.0, 1.0][..]));
     crate::qpr_stop();
     assert_eq!(crate::qpr_start(), 1);
     let after = seven(RUST);
     crate::qpr_stop();
     assert_ne!(after[0], heard[0], "its buttons, stopped and started");
-    assert_ne!(&after[2..], &heard[2..], "its pose, stopped and started");
+    assert_ne!(&after[2..], &heard[2..7], "its pose, stopped and started");
 }
 
 // the-pen-poll-ticks-while-the-app-idles: Dart reads at the ask whether the
-// report still speaks for the pen — no pen in reach while it runs.
+// report still speaks for the pen.
 #[test]
 fn a_report_is_handed_over_with_its_age_and_its_hearing_forgotten_at_stop() {
     let _turn = one_at_a_time();
     assert_eq!(crate::qpr_start(), 1);
-    HEARD_AT.store(crate::raw::now(), Ordering::SeqCst);
+    // The clock twenty past its first millisecond, so a hearing 20 ms ago is
+    // one of its own.
+    crate::raw::now();
     std::thread::sleep(std::time::Duration::from_millis(20));
-    let mut out = [f32::NAN; 8];
-    // SAFETY: room for eight floats.
-    assert_eq!(unsafe { crate::qpr_poll(out.as_mut_ptr(), 8) }, 1);
+    let out = heard_alone(RUST, || HEARD_AT.store(crate::raw::now() - 20, Ordering::SeqCst));
     crate::qpr_stop();
     assert!((20.0..5_000.0).contains(&out[7]), "heard 20 ms ago: {}", out[7]);
     assert_eq!(HEARD_AT.load(Ordering::SeqCst), 0, "none heard, stopped");

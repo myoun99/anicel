@@ -220,6 +220,7 @@ class _MediaSyncWindowState extends State<MediaSyncWindow> {
     MediaSyncField.length => AppText.strings.mediaLength,
     MediaSyncField.fit => AppText.strings.imFit,
     MediaSyncField.kind => AppText.strings.mediaKindOfLayer,
+    MediaSyncField.layerName => AppText.strings.mediaSyncLayerName,
     MediaSyncField.nameTag => AppText.strings.seNameLabel,
     MediaSyncField.words => AppText.strings.seDialogueLabel,
   };
@@ -237,6 +238,7 @@ class _MediaSyncWindowState extends State<MediaSyncWindow> {
         MediaSyncField.length => _lengthWord(placed.length),
         MediaSyncField.fit => importFitLabel(placed.fit),
         MediaSyncField.kind => layerKindDisplayName(placed.kind),
+        MediaSyncField.layerName => _textWord(placed.layerName),
         MediaSyncField.nameTag => _textWord(placed.nameTag),
         MediaSyncField.words => _textWord(placed.words),
       };
@@ -251,6 +253,7 @@ class _MediaSyncWindowState extends State<MediaSyncWindow> {
         MediaSyncField.kind => [
           if (place.kind case final kind?) layerKindDisplayName(kind),
         ],
+        MediaSyncField.layerName => [_textWord(place.layerName ?? '')],
         MediaSyncField.nameTag => [_textWord(place.nameTag ?? '')],
         MediaSyncField.words => [_textWord(place.words ?? '')],
       }.join(', ');

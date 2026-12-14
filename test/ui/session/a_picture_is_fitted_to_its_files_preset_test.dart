@@ -110,6 +110,9 @@ List<MediaSyncPlace> _placesIn(Project project) =>
 
 const _fitAndKind = {MediaSyncField.fit, MediaSyncField.kind};
 
+/// What a still's row holds: its fit and kind, and its name (F-705-Q1).
+const _rowFields = {..._fitAndKind, MediaSyncField.layerName};
+
 /// 🗣️유저 2026-11-18 (card 「파일마다 배치 기본값」-Q7 kind-too-off · Q8
 /// same-switch · Q9 「키는 유지함. 거기서 크기만 새롭게」 · Q10 「크기 키를
 /// 새 맞춤 비율만큼 함께 바꾼다」): a placed picture's fit is its reference's
@@ -123,7 +126,7 @@ void main() {
       'start and no length, so it parts at neither', () {
     final project = _project();
     final [one, two] = _placesIn(project);
-    expect(one.fields, _fitAndKind);
+    expect(one.fields, _rowFields);
     expect(one.size, (
       held: CanvasPoint(x: 1, y: 1),
       placed: CanvasPoint(x: 0.5, y: 0.5),
@@ -131,7 +134,7 @@ void main() {
     ));
     expect(one.kind, LayerKind.animation);
     expect(one.placed.kind, LayerKind.image);
-    expect(one.partsFrom(MediaSyncField.values.toSet()), _fitAndKind);
+    expect(one.partsFrom(MediaSyncField.values.toSet()), _rowFields);
     expect(one.partsFrom(MediaSyncField.asked), isEmpty);
     expect(one.canSetAt(_fitAndKind), isTrue);
     expect(
@@ -195,5 +198,44 @@ void main() {
     );
     expect(row.kind, LayerKind.animation);
     expect(row.mediaReference!.pose.scale, CanvasPoint(x: 0.5, y: 0.5));
+  });
+
+  // 🗣️F-705 (유저 2026-12-13): 「이름 바꿨을때 이름 동기화가 없음」 and its
+  // Q1 「「레이어 이름」 칸 추가 — 처음엔 꺼 둠」: a row placed from the file
+  // took the pool's name then; renamed in the pool since, the sync names
+  // the row again, as the layer's own rename would.
+  test('syncing the layer name names the row as the pool names its file '
+      'now — one undo; a row already named so parts at nothing', () {
+    final session = EditorSessionManager(initialProject: _project());
+    addTearDown(session.dispose);
+    Layer row(LayerId id) => requireLayer(
+      session.repository.requireProject(),
+      cutId: _cutId,
+      layerId: id,
+    );
+    final before = row(_oneCel);
+    final [one, two] = _placesIn(session.repository.requireProject());
+    expect(one.placed.layerName, 'cloud');
+    expect(one.layerName, 'p1');
+
+    session.mediaPool.syncPlaces(
+      _cloud,
+      fields: {MediaSyncField.layerName},
+      places: [one],
+    );
+
+    expect(row(_oneCel).name, 'cloud');
+    expect(row(_oneCel).mediaReference, before.mediaReference);
+    expect(row(_oneCel).kind, before.kind, reason: 'the kind was not asked');
+    expect(row(_twoCels).name, 'p2', reason: 'a place not picked');
+    expect(
+      _placesIn(
+        session.repository.requireProject(),
+      ).first.partsFrom({MediaSyncField.layerName}),
+      isEmpty,
+    );
+    expect(two.partsFrom(MediaSyncField.asked), isEmpty, reason: 'off');
+    session.historyManager.undo();
+    expect(row(_oneCel), before);
   });
 }

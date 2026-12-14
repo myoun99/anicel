@@ -38,6 +38,8 @@ import 'package:anicel/src/services/playback/playback_frame_mapping.dart';
 import 'package:anicel/src/services/viewport_transform_matrix.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/ui/canvas/display_resample.dart'
+    show displayEdgeAntiAliased;
 import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
 import 'package:anicel/src/ui/playback/camera_shot.dart';
 import 'package:anicel/src/ui/playback/canvas_track_stack_view.dart';
@@ -363,7 +365,12 @@ void main() {
       pictures: FramePictures(
         store: store,
         layerImages: images,
-        stackOf: (_) => rows,
+        // A frame's rows; its shot names no one (F-651: the shot's name
+        // tags are a picture of their own).
+        stackOf: (picture) => switch (picture.ghosts) {
+          FrameGhosts.nameTags => const [],
+          _ => rows,
+        },
         pageOf: (picture) => (
           canvasSize: canvasSize,
           pasteboardReach: PasteboardReach.whole,
@@ -736,6 +743,64 @@ void main() {
 
           expectCutsNothing(still, running);
         });
+
+        // 🔬1110's CI (PR 1515's Linux suite, 관제 2026-12-14): at 125% the
+        // pasteboard came through at a fiftieth in the column past the
+        // canvas's last — its planes cut at the frame's own outline,
+        // anti-aliased an eighth of a pixel past the picture (the snap's
+        // phase) — a level apart on one runner where the two are one
+        // colour. A pasteboard of its own colour shows it on any.
+        //
+        // Only where the picture's edge is not blended: zoomed out, the
+        // pixel the canvas covers in part is blended over what lies past
+        // it — the pasteboard standing still, the letterbox through the
+        // camera — and only the one colour above makes the two alike.
+        if (displayEdgeAntiAliased(CanvasViewport(zoom: zoom), ratio)) {
+          continue;
+        }
+        testWidgets('🚨at $where nothing of a pasteboard of its own colour '
+            'comes past the picture through the camera, on a cut\'s run or '
+            'the film', (tester) async {
+          tester.view.devicePixelRatio = ratio;
+          addTearDown(tester.view.resetDevicePixelRatio);
+          const grey = Color(0xFF808080);
+          const ofItsOwn = (
+            pasteboard: (color: grey, none: false),
+            reach: PasteboardReach.whole,
+            paperNone: false,
+          );
+
+          final run = await stillThen(
+            tester,
+            zoom: zoom,
+            lineage: 'a-pasteboard-through-the-camera-$where',
+            planes: ofItsOwn,
+            road: (road, view) {
+              warm(road);
+              return canvas(
+                road,
+                view: view,
+                shot: shotAtRest(view),
+                planes: ofItsOwn,
+              );
+            },
+          );
+          expectCutsNothing(run.still, run.running);
+
+          final onTheFilm = await stillThen(
+            tester,
+            zoom: zoom,
+            lineage: 'a-pasteboard-on-the-film-$where',
+            planes: ofItsOwn,
+            road: (road, view) => film(
+              road,
+              view: view,
+              throughTheCamera: true,
+              pasteboard: grey,
+            ),
+          );
+          expectCutsNothing(onTheFilm.still, onTheFilm.running);
+        });
       }
     }
   });
@@ -805,6 +870,155 @@ void main() {
             isEmpty,
             reason: 'one paper, absent, through one camera',
           );
+        });
+      }
+    }
+  });
+
+  /// 🗣️F-695 (유저 2026-12-12 「앱에서 재생중 프레임 외곽쪽이 흔들리는것임
+  /// 내보낸 영상은 문제없음」): a camera framing a part of the canvas is a
+  /// window on it, and a run through it shows nothing past its frame — on
+  /// the canvas and on the film, at every zoom that puts the frame's edge
+  /// between device pixels. ↩️The frame was cut out to the whole pixels
+  /// around it, and its edge column showed the canvas past it: lines just
+  /// past the frame flickered through it at every frame of a pan.
+  group('a camera framing a part of the canvas', () {
+    const cameraSize = CanvasSize(width: 200, height: 120);
+    // The frame's right edge on the canvas, the camera at its middle.
+    const frameRight = 250;
+    const stripe = [0xE0, 0x10, 0x10, 0xFF];
+
+    /// A store holding [key]'s cel: rows of [stripe] past the frame's right
+    /// edge, every other canvas row — what a pan slides past it — and
+    /// nothing inside it.
+    BrushFrameStore stripedPastTheFrame() {
+      final tilesAcross = (canvasSize.width + tileSize - 1) ~/ tileSize;
+      final tilesDown = (canvasSize.height + tileSize - 1) ~/ tileSize;
+      BitmapTile tile(int tx, int ty) {
+        final pixels = Uint8List(tileSize * tileSize * 4);
+        for (var y = 0; y < tileSize; y += 1) {
+          for (var x = 0; x < tileSize; x += 1) {
+            final (cx, cy) = (tx * tileSize + x, ty * tileSize + y);
+            if (cx >= frameRight &&
+                cx < canvasSize.width &&
+                cy < canvasSize.height &&
+                cy.isEven) {
+              final at = (y * tileSize + x) * 4;
+              pixels.setRange(at, at + 4, stripe);
+            }
+          }
+        }
+        return BitmapTile(size: tileSize, pixels: pixels);
+      }
+
+      final store = BrushFrameStore();
+      keepInAFile(store, {
+        key: BitmapSurface(
+          canvasSize: canvasSize,
+          tileSize: tileSize,
+          tiles: {
+            for (var ty = 0; ty < tilesDown; ty += 1)
+              for (var tx = 0; tx < tilesAcross; tx += 1)
+                TileCoord(x: tx, y: ty): tile(tx, ty),
+          },
+        ),
+      });
+      return store;
+    }
+
+    /// The camera at the canvas's middle, [right] of it and [down].
+    CameraPose poseAt({double right = 0, double down = 0}) => CameraPose(
+      center: CanvasPoint(x: 150 + right, y: canvasSize.height / 2 + down),
+    );
+
+    CameraShotAt shotAt(CanvasViewport view, CameraPose pose) => (
+      pose: pose,
+      frameSize: cameraSize,
+      frameView: viewportAfter(view, cameraProjectionMatrix(pose, cameraSize)),
+      landing: PictureLanding.smooth,
+    );
+
+    Widget filmAt(Road road, CanvasViewport view, CameraPose pose) =>
+        CanvasTrackStackView(
+          key: const ValueKey<String>('a-part-of-the-canvas'),
+          globalFrame: const AlwaysStoppedAnimation<int?>(0),
+          positionsOf: (frame) => resolveTrackStackContributions(
+            layout: layout,
+            spansOf: (_) => const [],
+            globalFrameIndex: frame,
+          ),
+          stackOf: (_, _) => rows,
+          pictures: road,
+          cameraFrameSize: cameraSize,
+          cameraViewEnabled: true,
+          cameraLanding: PictureLanding.smooth,
+          cameraPoseOf: (_, _) => pose,
+          viewport: view,
+          background: ProjectBackground.defaultBackground,
+          backdropArgb: past.toARGB32(),
+          pasteboardArgb: past.toARGB32(),
+          pasteboardNone: false,
+        );
+
+    /// The device pixels of [shot] where the stripe shows, in part or whole.
+    int stripedPixels(Shot shot) {
+      var striped = 0;
+      for (var at = 0; at < shot.rgba.length; at += 4) {
+        if (shot.rgba[at] - shot.rgba[at + 1] > 24) {
+          striped += 1;
+        }
+      }
+      return striped;
+    }
+
+    for (final onTheFilm in [false, true]) {
+      final road = onTheFilm ? 'the film' : 'a cut\'s run on the canvas';
+      for (final (zoom, ratio) in const [
+        (0.8373, 1.0),
+        (0.75, 1.25),
+        (0.6371, 1.5),
+      ]) {
+        testWidgets('🚨at ${(zoom * ratio * 100).round()}% (ratio $ratio) '
+            '$road shows nothing past the frame, a pan by parts of a pixel '
+            'and all', (tester) async {
+          tester.view.devicePixelRatio = ratio;
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final images = LayerFrameImageCache(
+            frameStore: stripedPastTheFrame(),
+          );
+          addTearDown(images.dispose);
+          final view = CanvasViewport(zoom: zoom);
+          expect(
+            (cameraSize.width * zoom * ratio) % 1,
+            isNot(0),
+            reason: '⛔premise: the frame\'s edge between device pixels',
+          );
+          Future<Shot> through(CameraPose pose) {
+            final played = roadOf(images);
+            if (!onTheFilm) {
+              warm(played);
+            }
+            return shown(
+              tester,
+              onTheFilm
+                  ? filmAt(played, view, pose)
+                  : canvas(played, view: view, shot: shotAt(view, pose)),
+              played,
+            );
+          }
+
+          expect(
+            stripedPixels(await through(poseAt(right: 4))),
+            greaterThan(0),
+            reason: 'LIVENESS: the stripes show where the frame takes them',
+          );
+          for (var step = 0; step <= 8; step += 1) {
+            expect(
+              stripedPixels(await through(poseAt(down: step / 8))),
+              0,
+              reason: 'down by ${step / 8}: nothing past the frame',
+            );
+          }
         });
       }
     }

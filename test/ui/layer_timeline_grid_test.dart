@@ -254,9 +254,10 @@ void main() {
     expect(horizontalScrollbarThumb, findsOneWidget);
     expect(verticalScrollbar, findsOneWidget);
     expect(verticalScrollbarTrack, findsOneWidget);
-    // Two layers fit: the lane stands, and holds no thumb till there is
-    // something to scroll (F-692, 유저 2026-12-10). ↩️The thumb filled it.
-    expect(verticalScrollbarThumb, findsNothing);
+    // Two layers fit, and the thumb stands all the same (🗣️F-697, 유저
+    // 2026-12-12 「타임라인/콘티패널의 스크롤바만 예외로 안차도 항상
+    // 보이도록」). ↩️F-692 left the lane empty (12-10 to 12-12).
+    expect(verticalScrollbarThumb, findsOneWidget);
     expect(verticalScrollbarBottomSpacer, findsOneWidget);
     expect(verticalScrollViewport, findsOneWidget);
     expect(find.text('Layer 1'), findsOneWidget);
@@ -320,6 +321,16 @@ void main() {
     expect(
       find.descendant(of: railScrollbar, matching: horizontalScrollbarThumb),
       findsNothing,
+    );
+    // The rail's names fit its window, and its bar stands a thumb all the
+    // same, as the two rails beside it do (🗣️F-697, 유저 2026-12-12).
+    expect(
+      tester
+          .getSize(
+            find.byKey(const ValueKey<String>('timeline-rail-scrollbar-thumb')),
+          )
+          .width,
+      tester.getSize(railScrollbar).width,
     );
     expect(
       find.descendant(of: frameGridArea, matching: content),
@@ -2521,7 +2532,7 @@ void main() {
         .rows;
     Color groundOf(String layerId) => grounds[sheet.rows.indexWhere(
       (row) => !row.isLane && row.layer.id.value == layerId,
-    )].ground;
+    )].ground!;
     final host = scheme.surfaceContainerHighest;
 
     // _grid pins layer-1 active.

@@ -30,9 +30,6 @@ Future<void> editMediaPreset(
       canvas: session.activeCutOrNull?.canvasSize ?? project.cameraSize,
       picture: session.mediaPool.mediaFactsOf(asset.path)?.picture?.size,
       pictures: pictures,
-      soundFrames: session.audioConformStore
-          .heldPeaksFor(asset.path)
-          ?.durationFrames(rate),
       spanEditor: (inFrame, outFrame, onChanged) => ImportPreview(
         session: session,
         path: asset.path,

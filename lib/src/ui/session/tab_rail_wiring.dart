@@ -45,6 +45,7 @@ class TabRailWiring {
       bigRowIds = _session.railView.bigRowIds.value,
       hiddenSections = _session.railView.hiddenSections.value,
       pinnedSections = _session.railView.pinnedSections.value,
+      conteWordsShown = _session.railView.conteWordsShown.value,
       rowFilter = _session.railView.rowFilter.value,
       attachFoldedRowIds =
           _session.railView.attachFoldedRowIds.value;
@@ -169,6 +170,17 @@ class TabRailWiring {
       return;
     }
     pinned.value = toggledSet(pinned.value, section);
+  }
+
+  /// Whether the conte panel shows its words row (I-219).
+  final bool conteWordsShown;
+
+  /// The sections flyout's words row switch: hiding the row you stand on
+  /// hands the standing on, as a section's hiding does (F-169).
+  void toggleConteWords() {
+    final shown = _session.railView.conteWordsShown;
+    shown.value = !shown.value;
+    _session.standing.keepStandingShown();
   }
 
   /// The legend's row filter.

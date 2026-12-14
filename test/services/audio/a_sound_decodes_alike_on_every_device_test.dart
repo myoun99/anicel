@@ -87,19 +87,36 @@ void main() {
   });
 
   test('a movie\'s AAC decodes to the pinned samples', () {
-    for (final (name, frames) in [
-      ('tone.m4a', 22050),
-      ('tone_with_video.mp4', 22528),
+    // The AAC-LC at 22,050 Hz is the engine's since 2026-12-12 — a core of
+    // 24 kHz or less whose frames carry no SBR (se-fallback-opens-the-
+    // original-path-Q4); the OS's before.
+    for (final (name, rate, frames) in [
+      ('tone.m4a', 44100, 22050),
+      ('tone_with_video.mp4', 44100, 22528),
+      ('tone_aac_22khz.m4a', 22050, 11264),
     ]) {
       expectPinned(
         decodeAudioFile('test/fixtures/$name'),
         format: QaAudioFormat.aac,
         channels: 2,
-        sampleRate: 44100,
+        sampleRate: rate,
         frames: frames,
         ledgerId: 'audio/$name-samples',
       );
     }
+  });
+
+  test('a 5.1 AAC decodes to the pinned samples', () {
+    // The engine's since 2026-12-12, each channel in its position's place
+    // (se-fallback-opens-the-original-path-Q5: up to 5.1); the OS's before.
+    expectPinned(
+      decodeAudioFile('test/fixtures/tone_5_1.m4a'),
+      format: QaAudioFormat.aac,
+      channels: 6,
+      sampleRate: 48000,
+      frames: 12288,
+      ledgerId: 'audio/tone_5_1.m4a-samples',
+    );
   });
 
   test('the WAV decodes to the pinned samples', () {

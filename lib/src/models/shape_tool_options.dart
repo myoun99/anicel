@@ -1,4 +1,5 @@
 import 'corner_roundness.dart';
+import 'fill_gradient_options.dart';
 import 'line_arrowheads.dart';
 
 /// What of the shape the shape tool lays (유저 답 I-69-Q7 메모, 2026-10-08:
@@ -11,6 +12,18 @@ enum ShapePart {
   /// the line's type (유저 답 I-69-Q9: 「채움은 타입과 무관하다」): no brush
   /// is read, and the result is the fill tool's shape fill, by its code.
   fill,
+
+  /// 「선과 채움」 — the inside in the colour behind, and the line over it in
+  /// the colour in hand, as one step (🗣️I-190-Q4, 유저 2026-12-04: 「선 +
+  /// 채움 — 선은 주색, 채움은 보조색」; the answer chosen: 「채움 먼저, 선을
+  /// 그 위에 — 한 번의 실행 취소」). Each is laid as its own answer lays it.
+  lineAndFill;
+
+  /// Whether it lays the shape's line.
+  bool get laysLine => this != fill;
+
+  /// Whether it lays the shape's inside.
+  bool get laysFill => this != line;
 }
 
 /// What lays the shape tool's line.
@@ -61,6 +74,7 @@ class ShapeToolOptions {
     this.snapAngle = defaultSnapAngle,
     this.roundness = CornerRoundness.sharp,
     this.arrowheads = LineArrowheads.none,
+    this.gradient = const FillGradientOptions(),
   });
 
   /// The tool's own line width before anyone has set one, in canvas pixels.
@@ -78,12 +92,14 @@ class ShapeToolOptions {
 
   final ShapePart part;
 
-  /// What lays the line — read only where [part] is the line.
+  /// What lays the line — read only where [part] lays one
+  /// ([ShapePart.laysLine]).
   final ShapeLineType type;
 
   /// 🚨THE TOOL'S OWN, each of them: what it draws by wherever it does not
-  /// draw with the brush ([drawsWithTheBrush]). The line of the brush type
-  /// reads the brush's size, opacity and edge instead, and none of these.
+  /// draw with the brush (the tool state's `shapeDrawsWithTheBrush`). The
+  /// line of the brush type reads the brush's size, opacity and edge
+  /// instead, and none of these.
   ///
   /// [size] is the plain line's width in canvas pixels and [corners] how it
   /// turns; [opacity] (0 to 1) and [antiAlias] are the plain line's and the
@@ -131,10 +147,14 @@ class ShapeToolOptions {
   /// type lays it; an outline that closes has no end to carry one.
   final LineArrowheads arrowheads;
 
-  /// Whether what the tool lays is drawn with the brush in hand: a line, of
-  /// the brush type. Everything else is the tool's own.
-  bool get drawsWithTheBrush =>
-      part == ShapePart.line && type == ShapeLineType.brush;
+  /// The inside's gradient — read only where [part] lays one
+  /// ([ShapePart.laysFill]). On, the inside the drag traced is a range held
+  /// for it, as the fill tool's shape fill holds one (I-160), and the next
+  /// drag lays the gradient across it, with the line over it.
+  /// 🗣️I-190-Q6 (유저 2026-12-04): 「같은 코드를 쓰는건 이해하지만
+  /// 설정자체를 같이쓰는건 별로 … 그부분 해결하면서 그라데이션 두도록」 —
+  /// the fill tool's knobs and its code, and the shape tool's own values.
+  final FillGradientOptions gradient;
 
   ShapeToolOptions copyWith({
     ShapePart? part,
@@ -149,6 +169,7 @@ class ShapeToolOptions {
     int? snapAngle,
     CornerRoundness? roundness,
     LineArrowheads? arrowheads,
+    FillGradientOptions? gradient,
   }) => ShapeToolOptions(
     part: part ?? this.part,
     type: type ?? this.type,
@@ -162,6 +183,7 @@ class ShapeToolOptions {
     snapAngle: snapAngle ?? this.snapAngle,
     roundness: roundness ?? this.roundness,
     arrowheads: arrowheads ?? this.arrowheads,
+    gradient: gradient ?? this.gradient,
   );
 
   Map<String, Object?> toJson() => {
@@ -177,6 +199,7 @@ class ShapeToolOptions {
     'snapAngle': snapAngle,
     'roundness': roundness.toJson(),
     'arrowheads': arrowheads.toJson(),
+    'gradient': gradient.toJson(),
   };
 
   /// The options [json] holds, or null when it holds none. 🚨Every part
@@ -218,6 +241,7 @@ class ShapeToolOptions {
           : fresh.snapAngle,
       roundness: CornerRoundness.fromJson(json['roundness']),
       arrowheads: LineArrowheads.fromJson(json['arrowheads']),
+      gradient: FillGradientOptions.fromJson(json['gradient']),
     );
   }
 
@@ -236,7 +260,8 @@ class ShapeToolOptions {
           other.turnsAfter == turnsAfter &&
           other.snapAngle == snapAngle &&
           other.roundness == roundness &&
-          other.arrowheads == arrowheads;
+          other.arrowheads == arrowheads &&
+          other.gradient == gradient;
 
   @override
   int get hashCode => Object.hash(
@@ -252,5 +277,6 @@ class ShapeToolOptions {
     snapAngle,
     roundness,
     arrowheads,
+    gradient,
   );
 }

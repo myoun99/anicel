@@ -8,7 +8,6 @@ import '../widgets/app_window.dart';
 import 'dialog_verb.dart';
 import '../text/app_strings.dart';
 import '../input/control_press_claim.dart';
-import '../text/typed_text.dart';
 
 /// Edits the project's instruction vocabulary: rename defs, repick their
 /// icons, add custom ones, delete. Pops the edited [CameraInstructionSet]
@@ -216,15 +215,12 @@ class _InstructionDefDialogState extends State<_InstructionDefDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AppWindowField(
+            AppWindowTextField(
               label: strings.instructionDefNameLabel,
               emphasized: true,
-              child: TextField(
-                key: const ValueKey<String>('instruction-def-name-field'),
-                controller: _nameController,
-                autofocus: true,
-                inputFormatters: typedText(),
-              ),
+              fieldKey: const ValueKey<String>('instruction-def-name-field'),
+              controller: _nameController,
+              autofocus: true,
             ),
             const SizedBox(height: 12),
             Align(

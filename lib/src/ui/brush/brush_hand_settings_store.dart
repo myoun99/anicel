@@ -1,8 +1,25 @@
 import '../../services/persistence/versioned_settings_file.dart';
 
 import '../../models/brush_hand_settings.dart';
+import '../../models/brush_preset_id.dart';
 export '../../models/brush_hand_settings.dart' show BrushHandSettings;
 import '../../services/persistence/app_support_path.dart';
+import 'brush_tool_state.dart' show CanvasTool;
+
+/// Where the bank files what [tool] set on [preset].
+///
+/// The BRUSH tool files under the preset's own id — the key exports carry
+/// (`_handSettingsToCarry` in the workspace), so a brush file still takes
+/// what the hand set on it to the other side. The ERASER files under its
+/// own name: each paint tool keeps its own settings (R11-④), and a size set
+/// while erasing must not come back the next time that brush is picked to
+/// draw with — which one key shared by both tools would do.
+///
+/// ⚠️Beside the store rather than in the workspace because a bank a public
+/// release saved is read back by it (`publicSettingsKinds`): a key spelled
+/// another way later finds none of what that release's hand set.
+String brushHandKey(CanvasTool tool, BrushPresetId preset) =>
+    tool == CanvasTool.brush ? preset.value : '${tool.name}:${preset.value}';
 
 /// Where [BrushHandSettings] lives BETWEEN sessions.
 ///
@@ -16,7 +33,7 @@ import '../../services/persistence/app_support_path.dart';
 /// silently resets when it is not in the snapshot.
 ///
 /// ⚠️The axis is the PRESET id — and, for the eraser, the tool as well
-/// (`_handKey` in the workspace): each paint tool keeps its own settings
+/// ([brushHandKey]): each paint tool keeps its own settings
 /// (R11-④), so one preset held by both tools is two memories. Keying by the
 /// tool ALONE would give two brushes one memory, which is why it is not that.
 class BrushHandSettingsStore {

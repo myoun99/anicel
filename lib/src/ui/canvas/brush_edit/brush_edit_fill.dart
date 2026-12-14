@@ -1,10 +1,12 @@
 part of '../interactive_brush_edit_canvas_view.dart';
 
-/// A range held for its gradient (I-160), and the drag laying it once a
-/// press is down: where it went down, and where the gradient runs to.
+/// A range held for its gradient (I-160), the drag laying it once a press
+/// is down — where it went down, and where the gradient runs to — and
+/// what lands over it with it (I-190-Q6).
 typedef _HeldForGradient = ({
   FillRange range,
   ({CanvasPoint from, CanvasPoint to})? drag,
+  OverTheGradient? over,
 });
 
 /// The press that holds the fill: its pointer, where it came down — what
@@ -98,7 +100,7 @@ class _BrushEditFill implements GradientRangeHold {
           at: at,
           range: held.range,
         );
-        _drag(held.range, from: at, to: at);
+        _drag(held, from: at, to: at);
         return;
       }
       // The gradient was switched off since the range was picked: this
@@ -163,7 +165,7 @@ class _BrushEditFill implements GradientRangeHold {
             pointer: held.pointer,
           ) ??
           at;
-      _drag(gradient.range, from: drag.from, to: to);
+      _drag(gradient, from: drag.from, to: to);
       return;
     }
     final fillRangeAt = _state.widget.fillRangeAt;
@@ -318,14 +320,18 @@ class _BrushEditFill implements GradientRangeHold {
         _mark(null);
         return;
       }
-      _state._shapeShow.land(area);
+      if (gradient.over case final over?) {
+        over.land(area);
+      } else {
+        _state._shapeShow.land(area);
+      }
       return;
     }
     final range = held?.range;
     // ⚠️An open range is laid as ever, which lays nothing and says why: it
     // would hold a gradient over nothing.
     if (range != null && !range.open && _gradientOn) {
-      _state._heldForGradient = (range: range, drag: null);
+      _state._heldForGradient = (range: range, drag: null, over: null);
       return;
     }
     final dabs =
@@ -348,20 +354,29 @@ class _BrushEditFill implements GradientRangeHold {
     _state._fillPress = null;
     final held = _state._heldForGradient;
     if (held != null && held.drag != null) {
-      _state._heldForGradient = (range: held.range, drag: null);
-      _state._shapeShow.drop();
+      _state._heldForGradient = (
+        range: held.range,
+        drag: null,
+        over: held.over,
+      );
+      if (held.over case final over?) {
+        over.show(null);
+      } else {
+        _state._shapeShow.drop();
+      }
       _mark(held.range);
       return;
     }
     _mark(null);
   }
 
-  /// [range] — an outline the shape fill closed — held for its gradient as
-  /// the bucket's lift holds its flood ([lift]): marked, for the press that
-  /// lays its gradient.
+  /// [range] — an outline the shape fill or the shape tool closed — held
+  /// for its gradient as the bucket's lift holds its flood ([lift]):
+  /// marked, for the press that lays its gradient. What lands [over] it
+  /// stays shown as the drag that closed the range showed it, over none.
   @override
-  void hold(FillRange range) {
-    _state._heldForGradient = (range: range, drag: null);
+  void hold(FillRange range, {OverTheGradient? over}) {
+    _state._heldForGradient = (range: range, drag: null, over: over);
     _mark(range);
   }
 
@@ -384,17 +399,26 @@ class _BrushEditFill implements GradientRangeHold {
     }
   }
 
-  /// [range]'s gradient dragged [from] [to]: held so, and shown as it will
-  /// land — laid a share of each frame by the dragged shape's own show,
-  /// put up when it is whole ([ShapeShow.show]).
+  /// [held]'s gradient dragged [from] [to]: held so, and shown as it will
+  /// land, with what lands over it — laid a share of each frame by the
+  /// dragged shape's own show, put up when it is whole ([ShapeShow.show]).
   void _drag(
-    FillRange range, {
+    _HeldForGradient held, {
     required CanvasPoint from,
     required CanvasPoint to,
   }) {
-    _state._heldForGradient = (range: range, drag: (from: from, to: to));
-    final area = _gradientArea(range, from, to);
-    if (area != null) {
+    _state._heldForGradient = (
+      range: held.range,
+      drag: (from: from, to: to),
+      over: held.over,
+    );
+    final area = _gradientArea(held.range, from, to);
+    if (area == null) {
+      return;
+    }
+    if (held.over case final over?) {
+      over.show(area);
+    } else {
       _state._shapeShow.show(area);
     }
   }
@@ -520,17 +544,26 @@ class _BrushEditFill implements GradientRangeHold {
     required List<BrushDab> dabs,
     required BrushBlendMode blend,
     required BitmapSurface base,
-  }) {
-    _state._stroke.landPromoted(
-      tiles,
-      BrushStrokeCommitData(
-        sourceDabs: dabs,
-        blendMode: blend,
-        promotedBase: base,
-        promotedTiles: [
-          for (final entry in tiles) (coord: entry.coord, tile: entry.tile),
-        ],
-      ),
-    );
-  }
+  }) => _state._stroke.landPromoted(
+    tiles,
+    resultCommit(tiles: tiles, dabs: dabs, blend: blend, base: base),
+  );
+
+  /// The commit that makes [tiles] — the result of [dabs] on [base] under
+  /// [blend] — the cel's: what [landResult] lands, and what lands under a
+  /// stroke the shape tool lays over its inside
+  /// ([_BrushEditShapeShow.landStroke]).
+  static BrushStrokeCommitData resultCommit({
+    required Iterable<PromotedStrokeTile> tiles,
+    required List<BrushDab> dabs,
+    required BrushBlendMode blend,
+    required BitmapSurface base,
+  }) => BrushStrokeCommitData(
+    sourceDabs: dabs,
+    blendMode: blend,
+    promotedBase: base,
+    promotedTiles: [
+      for (final entry in tiles) (coord: entry.coord, tile: entry.tile),
+    ],
+  );
 }

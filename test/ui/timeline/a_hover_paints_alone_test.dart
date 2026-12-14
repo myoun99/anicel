@@ -145,9 +145,10 @@ void main() {
       );
       expect(rulerHover(tester), 0, reason: '「그 위치의 룰러쪽의 숫자」');
       final block = washed(tester)!;
-      expect(block.decoration.color, timelineStandingWashColor);
+      final blockLook = block.decoration as BoxDecoration;
+      expect(blockLook.color, timelineStandingWashColor);
       expect(
-        block.decoration.borderRadius,
+        blockLook.borderRadius,
         isNot(BorderRadius.zero),
         reason: 'the block\'s corner, as the stood block wears it',
       );
@@ -159,11 +160,12 @@ void main() {
       await tester.pump();
       expect(rulerHover(tester), 3);
       final empty = washed(tester)!;
+      final emptyLook = empty.decoration as BoxDecoration;
       expect(
-        empty.decoration.color,
+        emptyLook.color,
         timelineHoverLift(Theme.of(tester.element(find.byType(TimelineHoverWash))).colorScheme),
       );
-      expect(empty.decoration.borderRadius, isNull, reason: 'a cell is square');
+      expect(emptyLook.borderRadius, isNull, reason: 'a cell is square');
       expect(empty.rect.left, moreOrLessEquals(cell * 3, epsilon: 1));
       expect(empty.rect.width, moreOrLessEquals(cell, epsilon: 1));
 
@@ -311,7 +313,21 @@ void main() {
 
     final enter = await census(tester, () => mouse.moveTo(block.center));
     expect(enter.rebuilt, isEmpty, reason: 'the link buttons stand still');
-    expect(requireCutBlock(tester, cut).isHovered, isTrue, reason: '⛔전제');
+    expect(
+      find
+          .byType(TimelineHoverWash)
+          .evaluate()
+          .map((element) => (element.widget as TimelineHoverWash).hover.value)
+          .any((at) => at?.row is TrackRowAddress),
+      isTrue,
+      reason: '⛔전제: the hover is on the cut row',
+    );
+    expect(
+      paintersOf(enter.painted).whereType<StoryboardCutBlocksPainter>(),
+      isEmpty,
+      reason: 'its wash lies over the row (F-657-Q2): the blocks hear no '
+          'hover',
+    );
 
     final inside = await census(
       tester,

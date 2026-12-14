@@ -6,6 +6,7 @@ import 'package:anicel/src/ui/theme/disabled_ink.dart';
 import 'package:anicel/src/ui/widgets/command_pill.dart';
 import 'package:anicel/src/ui/widgets/boolean_dot.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
+import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/boolean_dot_probe.dart';
 import '../../helpers/text_finders.dart';
 
@@ -331,6 +332,47 @@ void main() {
     expect(inkOf('flyout-item-lit'), AppColors.accent);
     expect(inkOf('flyout-item-out'), isNot(AppColors.accent));
     expect(inkOf('flyout-item-plain'), AppColors.text);
+  });
+
+  testWidgets('a row\'s RESET command lights while it can be pressed, and '
+      'only a reset does (I-176, F-583)', (tester) async {
+    PanelFlyoutRowAction command(String key, PanelFlyoutActionDoes does, {
+      bool enabled = true,
+    }) => PanelFlyoutRowAction(
+      keyValue: key,
+      icon: Icons.restart_alt,
+      tooltip: '',
+      does: does,
+      enabled: enabled,
+      onPressed: () {},
+    );
+    await tester.pumpWidget(
+      harness(
+        PanelFlyoutButton(
+          key: const ValueKey<String>('flyout-under-test'),
+          label: 'Test',
+          entriesBuilder: () => [
+            PanelFlyoutItem(
+              keyValue: 'flyout-item',
+              label: 'Row',
+              actions: [
+                command('lit', PanelFlyoutActionDoes.resets),
+                command('out', PanelFlyoutActionDoes.resets, enabled: false),
+                command('plain', PanelFlyoutActionDoes.other),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('flyout-under-test')));
+    await tester.pumpAndSettle();
+
+    Color? inkOf(String key) =>
+        tester.glyphInkOf(find.byKey(ValueKey<String>(key)));
+    expect(inkOf('lit'), AppColors.accent);
+    expect(inkOf('out'), isNot(AppColors.accent));
+    expect(inkOf('plain'), isNot(AppColors.accent));
   });
 
   testWidgets('a SELECTED row accents and grows no glyph — 유저 R11-①: '

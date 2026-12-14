@@ -17,6 +17,14 @@
 //! the fake's 「the end」 later than that, the read took the stand's road,
 //! and the first reader was let go rather than closed — red, though the
 //! code did as it says.
+//!
+//! [`STALL`] is the reading's own window, the one a movie is read under.
+//! ↩️A test window of 1 s, a third of it, till 2026-12-13: a landing gate's
+//! release run beside three sessions' Flutter tests woke the fresh reader
+//! after a stand later than that, and two of these tests said the movie had
+//! stopped (card gpu-engine-done-and-screen-tests-flicker-under-load). A
+//! fresh reader late against the reading's own window stops the movie in
+//! the app too; against a shorter one, only here.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -25,12 +33,7 @@ use std::time::{Duration, Instant};
 
 use super::super::{PAST_THE_END, Pixels, Shape, Why};
 use crate::colour::Colours;
-use super::{Pull, Reading, SPARES, STOPPED, Wanted, chosen, kept, read};
-
-/// The watch's window where a stand is the point — a stand is seen in a
-/// second, and the at-once answer of the fresh reader after it has as long.
-/// ↩️100 ms till 2026-11-17 (the module's note): ten times it.
-const STALL: Duration = Duration::from_secs(1);
+use super::{Pull, Reading, SPARES, STALL, STOPPED, Wanted, chosen, kept, read};
 
 /// The window of an ask where nothing stands: far past any at-once answer,
 /// so those tests read no clock — and longer than every [`within`] limit,
@@ -176,7 +179,7 @@ fn an_answer_is_copied_out_and_the_thread_is_kept() {
 
 #[test]
 fn a_read_that_stands_is_asked_again_of_a_fresh_reader() {
-    within(Duration::from_secs(10), || {
+    within(STALL * 5, || {
         let (stand, _held) = standing(1);
         let mut reading = Some(reading_of(vec![stand]).0);
         let (fresh, fresh_probe) = reading_of(vec![Step::Paint(5), Step::Paint(6)]);
@@ -194,7 +197,7 @@ fn a_read_that_stands_is_asked_again_of_a_fresh_reader() {
 
 #[test]
 fn a_fresh_reader_that_stands_too_stops_the_movie() {
-    within(Duration::from_secs(10), || {
+    within(STALL * 5, || {
         let ((first, _held), (second, _held_too)) = (standing(1), standing(2));
         let mut reading = Some(reading_of(vec![first]).0);
         let fresh = reading_of(vec![second]).0;
@@ -261,7 +264,7 @@ fn a_long_walk_that_keeps_answering_is_not_a_stall() {
 
 #[test]
 fn a_thread_let_go_never_writes_the_callers_picture_and_closes_its_reader_when_it_wakes() {
-    within(Duration::from_secs(10), || {
+    within(STALL * 5, || {
         let (stand, go) = standing(0xEE);
         let (first, first_probe) = reading_of(vec![stand]);
         let mut reading = Some(first);
@@ -290,7 +293,7 @@ fn a_close_lets_go_of_the_reader_before_it_returns() {
 
 #[test]
 fn a_reopen_that_fails_says_why_and_the_movie_stops() {
-    within(Duration::from_secs(10), || {
+    within(STALL * 5, || {
         let (stand, _held) = standing(1);
         let mut reading = Some(reading_of(vec![stand]).0);
         let mut out = [0u8; 8];

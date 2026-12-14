@@ -31,6 +31,7 @@ import '../models/layer_effect.dart';
 import '../models/layer_id.dart';
 import '../models/layer_kind.dart';
 import '../models/media_asset.dart';
+import '../models/media_folder.dart';
 import '../models/exposure_memo.dart';
 import '../models/timeline_repeat.dart';
 import '../models/timesheet_info.dart';
@@ -1061,8 +1062,16 @@ class ProjectRepository {
     );
   }
 
-  void updateMediaAssets(List<MediaAsset> mediaAssets) {
-    updateProject((project) => project.copyWith(mediaAssets: mediaAssets));
+  /// The pool is [mediaAssets] from here on, and its folders [folders] —
+  /// left as they are when null.
+  void updateMediaPool(
+    List<MediaAsset> mediaAssets, {
+    List<MediaFolder>? folders,
+  }) {
+    updateProject(
+      (project) =>
+          project.copyWith(mediaAssets: mediaAssets, mediaFolders: folders),
+    );
   }
 
   /// The font files registered with the project are [fonts] from here on.

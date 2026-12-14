@@ -26,7 +26,6 @@ import '../media/open_viewer_document.dart';
 import '../sheet_painting.dart' show paintSheetImageIn;
 import '../text/app_face.dart';
 import '../text/app_strings.dart';
-import '../text/typed_text.dart';
 import '../theme/app_theme.dart';
 import '../timesheet/cut_sheet_document.dart' show sampleSheetDocument;
 import '../timesheet/paint_timesheet_page.dart';
@@ -289,13 +288,10 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          AppWindowField(
+          AppWindowTextField(
             label: strings.commonNameField,
-            child: TextField(
-              key: const ValueKey<String>('sheet-form-fitting-name'),
-              controller: _name,
-              inputFormatters: typedText(),
-            ),
+            fieldKey: const ValueKey<String>('sheet-form-fitting-name'),
+            controller: _name,
           ),
           AppWindowField(
             label: strings.sheetFormPaperSize,

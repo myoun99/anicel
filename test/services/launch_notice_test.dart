@@ -29,27 +29,13 @@ LaunchNoticeContent _content({
   String number = '1091',
 }) => LaunchNoticeContent(
   (language, section) => switch (section) {
-    LaunchNoticeSection.notice => '## Pre-release${lineEnd}Body.$lineEnd',
     LaunchNoticeSection.debugOpening => debugOpening,
     LaunchNoticeSection.whatsNew =>
       changedIn == null || language == changedIn
           ? whatsNew
           : '- One thing changed.',
-    LaunchNoticeSection.feedback => 'Feedback ${language.name}.',
-  },
-  number: number,
-);
-
-/// A notice whose own opening is a heading and one sentence, with more
-/// under it — the shape of every bundled notice.md.
-LaunchNoticeContent _withBody({required String number}) => LaunchNoticeContent(
-  (language, section) => switch (section) {
-    LaunchNoticeSection.notice =>
-      '## Pre-release\n\nA build before release.\n\n'
-          'Keep your **files**.\n\nThey open later.\n',
-    LaunchNoticeSection.debugOpening => '## Debug\n\nA **debug** build.\n',
-    LaunchNoticeSection.whatsNew => '- One thing changed.',
-    LaunchNoticeSection.feedback => 'Feedback.',
+    LaunchNoticeSection.feedback =>
+      '## Feedback$lineEnd${language.name}.$lineEnd',
   },
   number: number,
 );
@@ -81,9 +67,9 @@ void main() {
       expect(
         _content(lineEnd: '\r\n').textOf(
           AppLanguage.en,
-          LaunchNoticeSection.notice,
+          LaunchNoticeSection.feedback,
         ),
-        '## Pre-release\nBody.\n',
+        '## Feedback\nen.\n',
       );
     });
   });
@@ -105,21 +91,17 @@ void main() {
       expect(bundled.showsWhatsNew, isFalse);
     });
 
-    test('opens its notice with the debug words, and says the rest as the '
-        'file does', () {
+    test('opens with the debug words, and those alone', () {
       expect(
-        _withBody(number: '').noticeIn(AppLanguage.en),
-        '## Debug\n\nA **debug** build.\n\n'
-        'Keep your **files**.\n\nThey open later.\n',
+        _content(number: '').openingIn(AppLanguage.en),
+        '## Debug\n\nA debug build.\n',
       );
     });
 
-    test('a round\'s build says its notice as the file does', () {
-      expect(
-        _withBody(number: '1091').noticeIn(AppLanguage.en),
-        '## Pre-release\n\nA build before release.\n\n'
-        'Keep your **files**.\n\nThey open later.\n',
-      );
+    // 🗣️유저 2026-12-14 (the-launch-notice-drops-the-pre-release-warning):
+    // 「메시지로 이전파일 안열릴수있으니 의견보내기로 보내란거 없애는거」.
+    test('a round\'s build opens with nothing — no pre-release notice', () {
+      expect(_content(number: '1091').openingIn(AppLanguage.en), isNull);
     });
 
     test('its key is what it shows — the what\'s-new it does not show is '
@@ -155,26 +137,20 @@ void main() {
       );
     });
 
-    test('every bundled notice opens with a heading and its first sentence '
-        'alone, each its own block — and the debug words with the same two',
-        () async {
+    test('every bundled debug opening is a heading and one sentence, each '
+        'its own block', () async {
       final bundled = await LaunchNoticeContent.bundled();
       for (final language in AppLanguage.values) {
-        final notice = bundled
-            .textOf(language, LaunchNoticeSection.notice)
-            .split('\n\n');
         final opening = bundled
             .textOf(language, LaunchNoticeSection.debugOpening)
             .trimRight()
             .split('\n\n');
-        expect(notice.first, startsWith('## '), reason: language.name);
-        expect(notice, hasLength(greaterThan(2)), reason: language.name);
         expect(opening, hasLength(2), reason: language.name);
         expect(opening.first, startsWith('## '), reason: language.name);
         expect(
-          notice[1],
+          opening[1],
           isNot(contains('\n')),
-          reason: '${language.name}: the first sentence, alone',
+          reason: '${language.name}: the sentence, alone',
         );
       }
     });
@@ -230,8 +206,8 @@ void main() {
     // The folders `pubspec.yaml` lists, one per language: a folder entry
     // takes no subfolder, so one language left out of the list fails here.
     expect(
-      LaunchNoticeSection.notice.assetIn(AppLanguage.zhHans),
-      'assets/launch/zhHans/notice.md',
+      LaunchNoticeSection.feedback.assetIn(AppLanguage.zhHans),
+      'assets/launch/zhHans/feedback.md',
     );
     final bundled = await LaunchNoticeContent.bundled();
     for (final language in AppLanguage.values) {

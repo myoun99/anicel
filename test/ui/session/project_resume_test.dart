@@ -243,6 +243,29 @@ void main() {
     });
   });
 
+  group('the words rows hidden (I-219)', () {
+    test('round-trip through the JSON', () {
+      for (final hidden in [true, false]) {
+        expect(
+          ProjectResume.fromJson(
+            ProjectResume(conteWordsHidden: hidden).toJson(),
+          ).conteWordsHidden,
+          hidden,
+        );
+      }
+      expect(
+        ProjectResume.none.toJson().containsKey('conteWordsHidden'),
+        isFalse,
+        reason: 'shown, as a new project shows them, is not written',
+      );
+      expect(
+        ProjectResume.fromJson({'conteWordsHidden': 'yes'}).conteWordsHidden,
+        isFalse,
+        reason: 'not a bool: nothing was saved',
+      );
+    });
+  });
+
   group('the sections pinned to the top of the rows (F-689)', () {
     test('round-trip through the JSON, apart from the hidden ones', () {
       for (final pinned in [

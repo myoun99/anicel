@@ -127,6 +127,7 @@ class _WorkspaceCollapsedRows {
           .activeCutDrawnFrameCount,
       pixelsPerFrame: _state._timelinePixelsPerFrame.value,
       framesPerSecond: _state.widget.session.projectSettings.projectFrameRate.countingBase,
+      seLinesRead: _state.widget.session.projectSettings.seLinesRead,
       railChild: _collapsedRailRow(),
       frameRowBuilder: rowBuilder,
       // The playhead in the frames the row DRAWS: the real row counts the
@@ -207,6 +208,7 @@ class _WorkspaceCollapsedRows {
       naturalRailWidth: StoryboardTrackLabelRow.railWidthIn(_state.context),
       pixelsPerFrame: pixelsPerFrame,
       framesPerSecond: session.projectSettings.projectFrameRate.countingBase,
+      seLinesRead: session.projectSettings.seLinesRead,
       // No track (an empty film) falls back to the overlay's own strip,
       // which draws the snapshot — the same fallback the timeline's lane
       // rows take.
@@ -223,26 +225,46 @@ class _WorkspaceCollapsedRows {
             ),
       frameRowBuilder: track == null
           ? null
-          : (context, geometry) => Stack(
-              fit: StackFit.expand,
-              children: [
-                CustomPaint(
-                  key: const ValueKey<String>(
-                    'collapsed-storyboard-cut-blocks',
+          : (context, geometry) {
+              final blocks = storyboardCutBlocksPainterFor(
+                entries: entries,
+                geometry: geometry,
+                crossAxisExtent: height,
+                minBlockWidth: StoryboardPanel.cutBlockMinWidth,
+                // D15: the folded row shows the link icons too (I-25) — a
+                // 동기컷's its sync glyph (I-150-Q3).
+                linkedCutIds: session.cutVerbs.linkedCutIds,
+                syncedCutIds: session.cutVerbs.syncedCutIds,
+                rowAddress: TrackRowAddress(track.id),
+                colorScheme: Theme.of(context).colorScheme,
+                baseTextStyle: DefaultTextStyle.of(context).style,
+                showSeconds: _state._rulerView.value.seconds,
+                countingBase:
+                    session.projectSettings.projectFrameRate.countingBase,
+                // D15 ③: the thumbnails come from the store the panel draws
+                // from, so a picture rendered for one is already rendered
+                // for the other.
+                thumbnails: _state._storyboardThumbnails.thumbnails,
+                devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+              );
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  CustomPaint(
+                    key: const ValueKey<String>(
+                      'collapsed-storyboard-cut-blocks',
+                    ),
+                    painter: blocks,
                   ),
-                  painter: storyboardCutBlocksPainterFor(
-                    entries: entries,
-                    geometry: geometry,
-                    crossAxisExtent: height,
-                    minBlockWidth: StoryboardPanel.cutBlockMinWidth,
-                    // D15: the folded row shows the link icons too (I-25)
-                    // — a 동기컷's its sync glyph (I-150-Q3).
-                    linkedCutIds: session.cutVerbs.linkedCutIds,
-                    syncedCutIds: session.cutVerbs.syncedCutIds,
-                    // F-248: the cut you stand on wears the standing wash on
-                    // its bands, as on the open row — while the conte's row
-                    // you stand on is this one.
-                    standingCutId: StandingCut(
+                  // F-248: the cut you stand on wears the standing wash on
+                  // its band ground, as on the open row — while the conte's
+                  // row you stand on is this one — over the row (F-657-Q2).
+                  StoryboardCutWash(
+                    key: const ValueKey<String>(
+                      'collapsed-storyboard-cut-wash',
+                    ),
+                    blocks: blocks,
+                    cut: StandingCut(
                       changes: Listenable.merge([
                         session.cutUnderPlayhead.listenable,
                         session.standing.currentRowListenable,
@@ -252,30 +274,20 @@ class _WorkspaceCollapsedRows {
                           TrackRowAddress(track.id),
                       cut: session.cutUnderPlayhead.listenable,
                     ),
-                    rowAddress: TrackRowAddress(track.id),
-                    colorScheme: Theme.of(context).colorScheme,
-                    baseTextStyle: DefaultTextStyle.of(context).style,
-                    showSeconds: _state._rulerView.value.seconds,
-                    countingBase:
-                        session.projectSettings.projectFrameRate.countingBase,
-                    // D15 ③: the thumbnails come from the store the panel
-                    // draws from, so a picture rendered for one is already
-                    // rendered for the other.
-                    thumbnails: _state._storyboardThumbnails.thumbnails,
-                    devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
                   ),
-                ),
-                // 🚨WHERE YOU ARE, the panel's own tint on its own tick layer
-                // (유저 2026-09-27, folded-row-playhead-during-playback-Q1:
-                // 「접힌 오버레이도 재생헤드나 인덱스나 … 다 구조적으로
-                // 동기화」): the folded track row drew no playhead at all.
-                StoryboardPlayheadTint(
-                  playhead: session.playheadCursors.trackFrame,
-                  pixelsPerFrame: pixelsPerFrame,
-                  firstFrame: geometry.value.frameStartIndex,
-                ),
-              ],
-            ),
+                  // 🚨WHERE YOU ARE, the panel's own tint on its own tick
+                  // layer (유저 2026-09-27,
+                  // folded-row-playhead-during-playback-Q1: 「접힌 오버레이도
+                  // 재생헤드나 인덱스나 … 다 구조적으로 동기화」): the folded
+                  // track row drew no playhead at all.
+                  StoryboardPlayheadTint(
+                    playhead: session.playheadCursors.trackFrame,
+                    pixelsPerFrame: pixelsPerFrame,
+                    firstFrame: geometry.value.frameStartIndex,
+                  ),
+                ],
+              );
+            },
       follows: _follows(session.playheadCursors.trackFrame),
     );
   }
@@ -438,6 +450,7 @@ class _WorkspaceCollapsedRows {
       // open when the pair was made is not the one open later.
       session.panelViews.storyboardZoomChanges,
       _state._storyboardTrackLaneHeight,
+      _state._conteWordsHeight,
       _state._rulerView,
       _state._railExtents[LayerRailId.storyboard],
     ]);

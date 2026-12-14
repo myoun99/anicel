@@ -83,13 +83,16 @@ Layer? projectedLayerInHand({
 /// layer row's does (I-73).
 Map<CutId, List<StoryboardCoverageCell>> storyboardCellsByCut(
   Iterable<StoryboardTimelineLayoutEntry> entries,
-) => {
-  for (final entry in entries)
-    entry.cutId: storyboardCoverageCells(
-      timeline: storyboardLayerForCut(entry.cut)?.timeline,
-      cutDuration: entry.duration,
-    ),
-};
+) => {for (final entry in entries) entry.cutId: storyboardCellsOf(entry)};
+
+/// [entry]'s cut's panels ([storyboardCellsByCut]) — what the wash of the
+/// cut you stand on parts around (`storyboardCutWashOn`).
+List<StoryboardCoverageCell> storyboardCellsOf(
+  StoryboardTimelineLayoutEntry entry,
+) => storyboardCoverageCells(
+  timeline: storyboardLayerForCut(entry.cut)?.timeline,
+  cutDuration: entry.duration,
+);
 
 /// THE TRACK'S CONTE ROW AS IT IS DRAWN (I-73, 유저 2026-10-08: 「v행 아래에
 /// 콘티행 만들어서 거기서」 · 「콘티행도 동일하게 하고싶으니까」): the cuts'
@@ -392,6 +395,78 @@ int conteRowGlobalFrameOf(StoryboardTimelineLayoutEntry entry, int ownFrame) =>
 
 int _conteStartOf(StoryboardTimelineLayoutEntry entry) =>
     storyboardConteStart(storyboardLayerForCut(entry.cut)?.timeline);
+
+/// One block of a track's words row (I-219): the conte panel [cellIndex]
+/// of [cutId] — a cell of the cut, as the conte sheet and the words'
+/// writer count them — over the track's frames [startFrame] to
+/// [endFrameExclusive], and the [words] written on it.
+typedef ConteWordsBlock = ({
+  CutId cutId,
+  int cellIndex,
+  int startFrame,
+  int endFrameExclusive,
+  String words,
+});
+
+/// The words row's blocks over [entries] — one track's cuts as they lie:
+/// every panel of every cut that holds a conte base
+/// ([storyboardLayerForCut]), and none of a cut that holds none — there is
+/// no panel for words to hang on (🗣️I-219: 「콘티레이어가 존재해야
+/// 편집가능해지는 레이어」).
+List<ConteWordsBlock> conteWordsBlocksOn(
+  Iterable<StoryboardTimelineLayoutEntry> entries,
+) => [
+  for (final entry in entries)
+    if (storyboardLayerForCut(entry.cut) case final base?)
+      ..._conteWordsBlocksOf(entry, base),
+];
+
+/// [entry]'s cut's panels as the words row lays them: its cells, which
+/// count the conte's frames — from the cut's start on the track
+/// ([conteRowOwnFrameAt]) — each that holds a block. A cell with none
+/// (`frameId`: a cut whose panels are all gone) is no panel the words
+/// could hang on, and the sheet refuses words there too; the conte row
+/// lays no block there.
+List<ConteWordsBlock> _conteWordsBlocksOf(
+  StoryboardTimelineLayoutEntry entry,
+  Layer base,
+) {
+  final conteStart = storyboardConteStart(base.timeline);
+  final cells = storyboardCoverageCells(
+    timeline: base.timeline,
+    cutDuration: entry.cut.duration,
+    conteStart: conteStart,
+  );
+  return [
+    for (final (index, cell) in cells.indexed)
+      if (cell.frameId != null)
+        (
+          cutId: entry.cutId,
+          cellIndex: index,
+          startFrame: entry.startFrame + cell.startIndex,
+          endFrameExclusive: entry.startFrame + cell.endIndexExclusive,
+          words: storyboardCellWords(
+            base.timeline,
+            cell,
+            conteStart: conteStart,
+          ),
+        ),
+  ];
+}
+
+/// The block of [blocks] over the track's [frame]; null in a gap and on a
+/// cut that holds no conte.
+ConteWordsBlock? conteWordsBlockAt(
+  Iterable<ConteWordsBlock> blocks,
+  int frame,
+) {
+  for (final block in blocks) {
+    if (frame >= block.startFrame && frame < block.endFrameExclusive) {
+      return block;
+    }
+  }
+  return null;
+}
 
 
 /// A conte row of a track's band as one cut holds it: the cut's [entry],

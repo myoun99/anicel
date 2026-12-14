@@ -274,6 +274,20 @@ int storyboardCellPictureFrame(
   required int conteStart,
 }) => conteStart + cell.startIndex;
 
+/// The words written on [cell] — the conte sheet's CONTENT column and the
+/// conte panel's words row (I-219) read them here: the memo of the block
+/// [timeline] opens the cell with, at the cell's own division
+/// ([storyboardCellPictureFrame]); empty where none is written.
+String storyboardCellWords(
+  SplayTreeMap<int, TimelineExposure>? timeline,
+  StoryboardCoverageCell cell, {
+  required int conteStart,
+}) =>
+    timeline?[storyboardCellPictureFrame(cell, conteStart: conteStart)]
+        ?.memo
+        ?.actionMemo ??
+    '';
+
 /// [timeline] — a row riding a cut's conte, its ghosts let go — as the cut
 /// keeps it when a lead edge moves the cut's front [by] frames and its end
 /// holds (a growth is positive): every block keeps its place on the track.

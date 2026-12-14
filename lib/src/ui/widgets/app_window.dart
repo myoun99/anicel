@@ -18,6 +18,7 @@ import '../theme/app_scroll_behavior.dart';
 
 import '../theme/app_theme.dart';
 import '../input/control_press_claim.dart';
+import '../text/typed_text.dart';
 
 /// One tab in an [AppWindow]'s strip. The window renders the strip; the
 /// caller owns which one is selected, so Export's domains and Preferences'
@@ -48,6 +49,7 @@ class AppWindowAction {
     this.autofocus = false,
     this.resets = false,
     this.onPressedAt,
+    this.enters = false,
   });
 
   final String label;
@@ -83,6 +85,13 @@ class AppWindowAction {
   /// null where it would change nothing (F-583).
   final bool resets;
 
+  /// 🗣️Whether Enter in any of the window's text fields presses it — the
+  /// submit of a window that hands back what was entered
+  /// (text-fields-share-one-set-of-habits-Q1 a, 유저 12-13: 「값을 돌려주는
+  /// 창만 Enter = 제출」). A window that sets things up, the export window,
+  /// has none: Enter in its fields starts nothing ([AppWindowTextField]).
+  final bool enters;
+
   /// This action, opening its window with the keyboard on it.
   AppWindowAction get focused => AppWindowAction(
     label: label,
@@ -93,6 +102,7 @@ class AppWindowAction {
     autofocus: true,
     resets: resets,
     onPressedAt: onPressedAt,
+    enters: enters,
   );
 }
 
@@ -301,10 +311,19 @@ class AppWindow extends StatelessWidget {
   static const double _roomSideInset = 80;
   static const double _roomVerticalInset = 64;
 
+  /// What Enter in a text field of the window [context] is in presses — its
+  /// [AppWindowAction.enters] action's press, null where it has none or
+  /// the action cannot be pressed now.
+  static VoidCallback? enterOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_WindowEnter>()?.press;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final body = Padding(padding: bodyPadding, child: this.body);
+    final body = _WindowEnter(
+      press: actions.where((action) => action.enters).firstOrNull?.onPressed,
+      child: Padding(padding: bodyPadding, child: this.body),
+    );
     return Dialog(
       key: windowKey,
       // A window the hand places stands where it was put, not inside the
@@ -962,6 +981,89 @@ class AppWindowField extends StatelessWidget {
         ),
         child,
       ],
+    );
+  }
+}
+
+/// What Enter in the window's text fields presses ([AppWindow.enterOf]).
+class _WindowEnter extends InheritedWidget {
+  const _WindowEnter({required this.press, required super.child});
+
+  final VoidCallback? press;
+
+  @override
+  bool updateShouldNotify(_WindowEnter oldWidget) => press != oldWidget.press;
+}
+
+/// A window's text field, under its cap ([AppWindowField]): typed by the
+/// one law ([typedText]), and Enter in it presses the window's
+/// [AppWindowAction.enters] action where the window has one — every field
+/// of the window alike, none wired to the submit by hand
+/// (text-fields-share-one-set-of-habits-Q1 a). A field of many lines takes
+/// Enter as a line break.
+class AppWindowTextField extends StatelessWidget {
+  const AppWindowTextField({
+    super.key,
+    required this.label,
+    required this.controller,
+    this.fieldKey,
+    this.emphasized = false,
+    this.autofocus = false,
+    this.enabled = true,
+    this.hint,
+    this.errorText,
+    this.multiline = false,
+    this.onChanged,
+    this.trailing,
+  });
+
+  /// The cap; null stands the field alone ([AppWindowField.label]).
+  final String? label;
+  final TextEditingController? controller;
+  final Key? fieldKey;
+  final bool emphasized;
+  final bool autofocus;
+  final bool enabled;
+  final String? hint;
+  final String? errorText;
+
+  /// Notes and dialogue: eight to twelve lines, Enter a line break.
+  final bool multiline;
+  final ValueChanged<String>? onChanged;
+
+  /// What stands at the field's right, as wide as it is — a file name's
+  /// extension.
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final press = AppWindow.enterOf(context);
+    final field = TextField(
+      key: fieldKey,
+      controller: controller,
+      autofocus: autofocus,
+      enabled: enabled,
+      minLines: multiline ? 8 : 1,
+      maxLines: multiline ? 12 : 1,
+      keyboardType: multiline ? TextInputType.multiline : null,
+      decoration: InputDecoration(hintText: hint, errorText: errorText),
+      onChanged: onChanged,
+      onSubmitted: press == null ? null : (_) => press(),
+      inputFormatters: typedText(),
+    );
+    final trailing = this.trailing;
+    return AppWindowField(
+      label: label,
+      emphasized: emphasized,
+      child: trailing == null
+          ? field
+          : Row(
+              children: [
+                Expanded(child: field),
+                const SizedBox(width: 8),
+                IntrinsicWidth(child: trailing),
+              ],
+            ),
     );
   }
 }

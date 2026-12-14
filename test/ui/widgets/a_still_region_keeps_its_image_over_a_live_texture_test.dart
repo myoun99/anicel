@@ -165,9 +165,8 @@ class _RenderTextured extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     context.addLayer(
-      TickSceneLayer(alwaysLive: alwaysLive)
+      TickSceneLayer(size: size, alwaysLive: alwaysLive)
         ..offset = offset
-        ..size = size
         ..append(_CountedTexture(Offset.zero & size, added)),
     );
   }

@@ -97,10 +97,16 @@ void main() {
         railGroupButton(toolSettingsGroupId),
         findsOneWidget,
       );
+      // The tool sizes hold the third, under the tool settings (유저
+      // 2026-12-14, the public build's arrangement).
+      expect(
+        railGroupButton(EditorWorkspace.railGroupId(right: false, slot: 3)),
+        findsOneWidget,
+      );
       // An empty slot is not a button you can press — it appears only as a
       // drop target, and only while something is in flight.
       expect(
-        railGroupButton(EditorWorkspace.railGroupId(right: false, slot: 3)),
+        railGroupButton(EditorWorkspace.railGroupId(right: false, slot: 4)),
         findsNothing,
       );
     });
@@ -819,10 +825,11 @@ void main() {
         reason: 'premise',
       );
 
-      // The tool sizes ride with the onion: hidden and asked for again,
-      // they land in the group below the window.
-      await tapPanelsDrawerRow(tester, 'panels-menu-item-tool-size');
-      await tapPanelsDrawerRow(tester, 'panels-menu-item-tool-size');
+      // The stopwatch rides with the onion: hidden and asked for again, it
+      // lands in the group below the window. ↩️The tool sizes did, till
+      // they took the left strip's third button (유저 2026-12-14).
+      await tapPanelsDrawerRow(tester, 'panels-menu-item-stopwatch');
+      await tapPanelsDrawerRow(tester, 'panels-menu-item-stopwatch');
 
       expectInTheWindow(tester, onion);
     });

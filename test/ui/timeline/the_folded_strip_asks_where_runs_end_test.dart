@@ -37,6 +37,7 @@ void main() {
               naturalRailWidth: 100,
               pixelsPerFrame: pixelsPerFrame,
               framesPerSecond: 24,
+              seLinesRead: true,
             ),
           ),
         ),

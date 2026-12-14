@@ -16,14 +16,18 @@ import 'persistence/launch_notice_store.dart';
 /// files to the public site, so the window and the site say one thing from
 /// one source — which is why they are plain markdown and not string-table
 /// rows.
+///
+/// 🗣️the-launch-notice-drops-the-pre-release-warning (유저 2026-12-14,
+/// 1.0.0): 「메시지로 이전파일 안열릴수있으니 의견보내기로 보내란거 없애는거」
+/// — the window says what changed and where feedback goes, and nothing
+/// before them. ↩️A pre-release notice (`notice.md`) opened it till then:
+/// that a save from an older build might not open, and to send such a file
+/// through the feedback. A public build's files open across versions
+/// (files-open-across-versions-from-the-public-release).
 enum LaunchNoticeSection {
-  /// That this is a pre-release build.
-  notice('notice.md'),
-
-  /// That this is a debug build: what opens [notice] in a build with no
-  /// round's number, in place of the file's own opening
-  /// ([LaunchNoticeContent.noticeIn]). Never shown by itself — and never on
-  /// the site, which the release hands [notice] and the rest by name.
+  /// That this is a debug build: what opens the window in a build with no
+  /// round's number ([LaunchNoticeContent.openingIn]). Never on the site,
+  /// which the release hands the other sections by name.
   debugOpening('debug_opening.md'),
 
   /// What changed in this build — rewritten for every release build.
@@ -72,26 +76,16 @@ class LaunchNoticeContent {
   /// older round's.
   bool get showsWhatsNew => !_debug;
 
-  /// The notice as this build says it in [language]: the file's own words in
-  /// a round's build; in a debug build, [LaunchNoticeSection.debugOpening]
-  /// in place of the file's opening — its heading and the sentence under it,
-  /// the first two blocks a blank line apart — and the rest as it stands.
-  ///
-  /// ⚠️THE REST IS NOT COPIED: the site shows the notice as it is, and the
-  /// debug words differ in the heading and the first sentence alone, so
-  /// every notice.md holds that sentence as a paragraph of its own.
-  String noticeIn(AppLanguage language) {
-    final notice = textOf(language, LaunchNoticeSection.notice);
-    if (!_debug) return notice;
-    return [
-      textOf(language, LaunchNoticeSection.debugOpening).trimRight(),
-      ...notice.split('\n\n').skip(2),
-    ].join('\n\n');
-  }
+  /// What opens the window in [language]: that this is a debug build, in a
+  /// build no round stamped; nothing in a round's build, whose window opens
+  /// on the feedback.
+  String? openingIn(AppLanguage language) =>
+      _debug ? textOf(language, LaunchNoticeSection.debugOpening) : null;
 
   /// What the window says in [language], by the file each part comes from.
   List<(LaunchNoticeSection, String)> _shownIn(AppLanguage language) => [
-    (LaunchNoticeSection.notice, noticeIn(language)),
+    if (openingIn(language) case final opening?)
+      (LaunchNoticeSection.debugOpening, opening),
     if (showsWhatsNew)
       (
         LaunchNoticeSection.whatsNew,

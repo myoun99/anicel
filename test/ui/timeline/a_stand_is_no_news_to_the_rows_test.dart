@@ -405,7 +405,7 @@ void main() {
                   )
                   .rows
                   .rows)
-            row.ground,
+            row.ground!,
         ];
         Rect wash() =>
             tester.getRect(find.byKey(const ValueKey('timeline-standing-wash')));

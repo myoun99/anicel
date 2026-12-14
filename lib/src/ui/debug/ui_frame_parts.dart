@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/the_longest.dart';
+import '../../core/ui_work_clock.dart';
 
 /// A frame of the UI's thread part by part, in microseconds — [begin]: its
 /// animations and the other callbacks a frame begins with
@@ -23,6 +24,12 @@ typedef UiFrameParts = ({
   int after,
 });
 
+/// What of a frame's paint ([UiFrameParts.paint]) went on the work the
+/// clock of the UI's work says apart ([UiWork]), in microseconds: the
+/// engine screens' frames drawn, and the steps written into a canvas's
+/// picture — some within a screen's frame, some before it.
+typedef UiPaintWork = ({int screens, int steps});
+
 /// 🔬The UI frame that took the longest since it was last forgotten, part
 /// by part ([UiFrameParts]), with when it began, in microseconds since
 /// 1970 — kept of every frame, the debug window shown or not, as Flutter's
@@ -35,8 +42,10 @@ typedef UiFrameParts = ({
 /// of that first frame built 39 elements. What those frames spent the time
 /// on, building, laying out or painting, no line said.
 abstract final class UiFrameClock {
-  static final TheLongest<({int atMicros, UiFrameParts parts})> longest =
-      TheLongest(1);
+  static final TheLongest<
+    ({int atMicros, UiFrameParts parts, UiPaintWork painting})
+  >
+  longest = TheLongest(1);
 
   static final Stopwatch _clock = Stopwatch()..start();
 
@@ -62,7 +71,11 @@ abstract final class UiFrameClock {
     final parts = stamps.parts;
     longest.tell(
       parts.begin + parts.build + parts.layout + parts.paint + parts.scene,
-      () => (atMicros: stamps.wallMicros, parts: parts),
+      () => (
+        atMicros: stamps.wallMicros,
+        parts: parts,
+        painting: stamps.painting,
+      ),
     );
   }
 }
@@ -71,19 +84,42 @@ abstract final class UiFrameClock {
 /// debug window's row under Flutter's own: its milliseconds, the build
 /// Flutter times, then its parts' — whole milliseconds, as the window's
 /// longest frames are said —; `—` where no frame was told.
-String uiLongestRow(
-  ({int micros, ({int atMicros, UiFrameParts parts}) what})? longest,
-) {
+String uiLongestRow(UiLongestFrame? longest) {
   if (longest == null) {
     return ' longest —';
   }
-  String ms(int micros) => '${(micros / 1000).round()}';
   final parts = longest.what.parts;
-  return ' longest ${ms(longest.micros)}  begin ${ms(parts.begin)}  '
-      'build ${ms(parts.build)}  layout ${ms(parts.layout)}  '
-      'paint ${ms(parts.paint)}  scene ${ms(parts.scene)}  '
-      'after ${ms(parts.after)}';
+  return ' longest ${_ms(longest.micros)}  begin ${_ms(parts.begin)}  '
+      'build ${_ms(parts.build)}  layout ${_ms(parts.layout)}  '
+      'paint ${_ms(parts.paint)}  scene ${_ms(parts.scene)}  '
+      'after ${_ms(parts.after)}';
 }
+
+/// What of the longest UI frame's paint went on the work said apart
+/// ([UiPaintWork]), as words the window puts after the UI's own row —
+/// whole milliseconds, as [uiLongestRow] says the paint; `—` where no
+/// frame was told.
+///
+/// ⚠️Not on [uiLongestRow]: that row at its widest is 79 of the 84
+/// letters a column of the Galaxy Tab holds (the window's fit test), and
+/// the UI's row above it 39.
+String uiLongestPaintWords(UiLongestFrame? longest) {
+  if (longest == null) {
+    return '  longest\'s paint —';
+  }
+  final painting = longest.what.painting;
+  return '  longest\'s paint  screens ${_ms(painting.screens)} · '
+      'step ${_ms(painting.steps)}';
+}
+
+/// The longest UI frame as [UiFrameClock.longest] tells it.
+typedef UiLongestFrame = ({
+  int micros,
+  ({int atMicros, UiFrameParts parts, UiPaintWork painting}) what,
+});
+
+/// Whole milliseconds, as the window's longest frames are said.
+String _ms(int micros) => '${(micros / 1000).round()}';
 
 /// When a frame of the UI's thread did each part ([UiFrameClock]), in
 /// microseconds: a part it never came to stands unstamped.
@@ -99,6 +135,12 @@ final class UiFrameStamps {
   int? laidFrom;
   int? laidTo;
   int? paintTo;
+
+  /// What of each [UiWork] had been spent as the paint began.
+  UiPaintWork? workAtPaint;
+
+  /// What of the paint went on the work said apart ([UiPaintWork]).
+  UiPaintWork painting = (screens: 0, steps: 0);
 
   /// The frame's parts: built from its draw's start to its layout's, laid
   /// out to the layout's end, painted from there — its compositing bits,
@@ -177,12 +219,26 @@ final class _TimedRootPipelineOwner extends PipelineOwner {
   void flushLayout() {
     UiFrameClock._stamps.laidFrom = UiFrameClock._now();
     super.flushLayout();
-    UiFrameClock._stamps.laidTo = UiFrameClock._now();
+    UiFrameClock._stamps
+      ..laidTo = UiFrameClock._now()
+      ..workAtPaint = _work();
   }
+
+  static UiPaintWork _work() => (
+    screens: UiWorkClock.spent(UiWork.screens),
+    steps: UiWorkClock.spent(UiWork.steps),
+  );
 
   @override
   void flushPaint() {
     super.flushPaint();
-    UiFrameClock._stamps.paintTo = UiFrameClock._now();
+    final stamps = UiFrameClock._stamps..paintTo = UiFrameClock._now();
+    if (stamps.workAtPaint case (:final screens, :final steps)?) {
+      final now = _work();
+      stamps.painting = (
+        screens: now.screens - screens,
+        steps: now.steps - steps,
+      );
+    }
   }
 }

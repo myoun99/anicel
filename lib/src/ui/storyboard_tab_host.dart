@@ -15,6 +15,7 @@ import '../models/working_panel.dart';
 import '../services/import/import_layer_spot.dart';
 import 'camera/camera_path_settings_rows.dart' show showCameraPathSettings;
 import 'conte/conte_sheet_builder.dart' show contePageHeadsOf;
+import 'conte/conte_words_window.dart' show editConteWordsStoodOn;
 import 'storyboard/cut_link_window.dart';
 import 'timeline/frame_ruler_view.dart';
 import 'timeline/instance_editor_commands.dart';
@@ -79,6 +80,8 @@ class StoryboardTabHost extends StatefulWidget {
     this.railExtent,
     this.trackLaneHeight = StoryboardPanel.defaultTrackLaneHeight,
     this.onResizeTrackLanes,
+    this.conteWordsHeight = StoryboardPanel.defaultConteWordsHeight,
+    this.onResizeConteWords,
     required this.thumbnails,
     required this.rail,
     this.onRevealOnionSkinPanel,
@@ -162,6 +165,11 @@ class StoryboardTabHost extends StatefulWidget {
   /// The V rows' splitter ([StoryboardPanel.onResizeTrackLanes]).
   final double Function(double delta)? onResizeTrackLanes;
 
+  /// The words rows' shared height and their splitter (I-219), owned
+  /// above the tabs as [trackLaneHeight] is.
+  final double conteWordsHeight;
+  final double Function(double delta)? onResizeConteWords;
+
   /// The panel pictures, owned above the tabs so the cache survives tab
   /// switches — a landed one repaints the blocks, never this host.
   final StoryboardThumbnails? thumbnails;
@@ -171,8 +179,10 @@ class StoryboardTabHost extends StatefulWidget {
   /// ([NewCutSpot]), a new block on an SE row's empty cell ([SeCellSpot]),
   /// or the SE rows' rule on the rail. Null leaves the rows and the rail
   /// refusing the drag, which is what a surface with nowhere to open a
-  /// window should do.
-  final void Function(String path, ImportLayerSpot spot)? onPlaceMediaAsset;
+  /// window should do. The files are the drop's that land, in the pool's
+  /// order ([EditorSessionManager.storyboardDropOf]).
+  final void Function(List<String> files, ImportLayerSpot spot)?
+  onPlaceMediaAsset;
 
   /// What the conte prints of [session], to the panel host that hears the
   /// session through it: all of it but where the stand went and which cut
@@ -476,6 +486,13 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
     ),
   );
 
+  /// …and a WORDS block's (I-219): its words' window, the row's Edit
+  /// ([editConteWordsStoodOn]). The first click was the pick — the row's
+  /// press stood on it at the block — so the window opens on the block
+  /// stood on, in its turn.
+  void _editConteWords(TrackId _, int _) =>
+      _openInTurn(() => editConteWordsStoodOn(context, _session));
+
   /// A double click opens its cell where the press before it stood the
   /// session — in its turn (`StandsWithItsPicture.inTurn`): that press's
   /// move may still wait for its frame, in another cut, and the cell is
@@ -735,6 +752,8 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
     trackFxStateOf: (track) => _session.effectsAndFx.trackFxState(track.id),
     poseDisplaySize: _session.camera.cameraFrameSize,
     trackLaneHeight: widget.trackLaneHeight,
+    conteWordsShown: rail.conteWordsShown,
+    conteWordsHeight: widget.conteWordsHeight,
   );
 
   @override
@@ -816,6 +835,11 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     onToggleSection: widget.rail.toggleSection,
                     pinnedSections: widget.rail.pinnedSections,
                     onTogglePin: widget.rail.togglePin,
+                    conteWordsShown: rail.conteWordsShown,
+                    onToggleConteWords: widget.rail.toggleConteWords,
+                    conteWordsHeight: rail.conteWordsHeight,
+                    onResizeConteWords: widget.onResizeConteWords,
+                    onEditConteWords: _editConteWords,
                     attachFoldedRowIds: rail.attachFoldedRowIds,
                     onToggleGroupFold: widget.rail.toggleGroupFold,
                     groupFoldOpenOf: _session.layerSwitches.isGroupFoldOpen,
@@ -849,34 +873,40 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     // The chip and the drop read that one answer (T25).
                     onDropMediaAsset: widget.onPlaceMediaAsset == null
                         ? null
-                        : (row, globalFrame, path) {
-                            final spot = _session.storyboardDropSpotFor(
+                        : (row, globalFrame, dropped) {
+                            final drop = _session.storyboardDropOf(
                               row,
                               globalFrame,
-                              path,
+                              dropped,
                             );
-                            if (spot != null) {
-                              widget.onPlaceMediaAsset?.call(path, spot);
+                            if (drop != null) {
+                              widget.onPlaceMediaAsset?.call(
+                                drop.files,
+                                drop.spot,
+                              );
                             }
                           },
-                    acceptsMediaAsset: (row, globalFrame, path) =>
-                        _session.storyboardDropSpotFor(row, globalFrame, path) !=
+                    acceptsMediaAsset: (row, globalFrame, dropped) =>
+                        _session.storyboardDropOf(row, globalFrame, dropped) !=
                         null,
                     // …and on the rail, by the layer area's law. Nothing is
                     // stood on: a rail names no row, and the timeline's drop
                     // between rows stands on nothing either.
                     onDropMediaAssetOnRail: widget.onPlaceMediaAsset == null
                         ? null
-                        : (path) {
-                            final spot = _session.storyboardRailDropSpotFor(
-                              path,
+                        : (dropped) {
+                            final drop = _session.storyboardRailDropOf(
+                              dropped,
                             );
-                            if (spot != null) {
-                              widget.onPlaceMediaAsset?.call(path, spot);
+                            if (drop != null) {
+                              widget.onPlaceMediaAsset?.call(
+                                drop.files,
+                                drop.spot,
+                              );
                             }
                           },
-                    acceptsMediaAssetOnRail: (path) =>
-                        _session.storyboardRailDropSpotFor(path) != null,
+                    acceptsMediaAssetOnRail: (dropped) =>
+                        _session.storyboardRailDropOf(dropped) != null,
                     onRowFramePress: _pressRowFrameHere,
                     // The rail speaks ROW ADDRESSES, and selecting one lands
                     // the editing focus on it (user 2026-07-29, superseding
@@ -924,6 +954,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     layerAxisOffset:
                         _axes.layerAxisOffsets[LayerRailId.storyboard],
                     projectFrameRate: _session.projectSettings.projectFrameRate,
+                    seLinesRead: _session.projectSettings.seLinesRead,
                     // The strip's edges preview live and commit ONE undo on
                     // release, like the timeline's comma drags. Which verb a
                     // drag belongs to is settled at BEGIN — by where the grip
@@ -1055,7 +1086,6 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                       const RulerMarkerHolder.timeline(),
                     ),
                     playheadFrame: _session.playheadCursors.trackFrame,
-                    cutUnderPlayhead: _session.cutUnderPlayhead.listenable,
                     // F-110: the gate on the page turn. Null while nothing
                     // plays, which is what keeps a hand's seek on the walk.
                     playbackFrame: _session

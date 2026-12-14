@@ -504,7 +504,7 @@ impl Pool {
         let Some(buffer) = self.ahead.taken_as(self.bounds().asked()) else {
             return false;
         };
-        let book = self.tiles_page(None);
+        let book = super::tiles_page(&buffer, None);
         self.page_put(given_back, buffer, book);
         true
     }
@@ -1026,11 +1026,12 @@ impl Pool {
     /// against another goes, on the pages' thread. Past the pool's own
     /// line too ([`Pool::folded_page_to_come`]).
     fn folded_page_taken(&mut self, engine: &Engine) {
-        let bytes = self.folded_page_bytes();
         let now = self.next_page().ok();
         let made = now.and_then(|given_back| Some((given_back, self.folded_ahead.taken_as(self.bounds().asked())?)));
         if let Some((given_back, page)) = made {
-            let book = Page::Folded(Arena::of((bytes / GRANULE_BYTES) as u32));
+            // Of the buffer's bytes: made ahead at the size a page had then
+            // (`tiles_page`, pool/mod.rs).
+            let book = Page::Folded(Arena::of((page.size() / GRANULE_BYTES) as u32));
             self.page_put(given_back, page, book);
         }
         let_go_on_the_pages_thread(engine, self.folded_ahead.taken());

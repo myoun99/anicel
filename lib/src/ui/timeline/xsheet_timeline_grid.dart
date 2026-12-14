@@ -1053,12 +1053,12 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
   Widget? _frozenBand({
     required double extent,
     required Widget Function() pane,
-  }) => frozenRowsBandOf(
+  }) => frozenRowsBandsOf(
     freeze: _rowFreeze,
     controller: _layerScrollController,
     extent: extent,
     pane: pane,
-  );
+  )[FrozenEdge.trail];
 
   Widget _buildVerticalScrollbar(_SheetGeometry geometry) {
     final bodyViewportHeight = geometry.bodyViewportHeight;
@@ -1247,6 +1247,7 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
     return TimelineGridShell(
       ground: colorScheme.surfaceContainerHighest,
       framesPerSecond: _countingFps,
+      seLinesRead: widget.hooks.seLinesRead,
       activeLayer: widget.hooks.activeLayer,
       controllers: [_frameScrollController, _layerScrollController],
       layers: widget.layers,

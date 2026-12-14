@@ -42,7 +42,7 @@ class _BrushEditStroke {
     _state._activeStrokeInputSettings = strokeSettings;
     _state._opening.startContact(
       _state._pressure.noteSample(press, opening: true),
-      fillsTheFirstGap: _BrushEditOpening.fillsTheFirstGapOf(event.kind),
+      fillsItsGaps: _BrushEditOpening.fillsItsGapsOf(event.kind),
     );
     _arm(
       strokeSettings,
@@ -351,16 +351,11 @@ class _BrushEditStroke {
     required CanvasPoint at,
     required Duration startedAt,
   }) {
-    final correction = strokeSettings.shape.correction;
-    _state._stabilizer = correction.steadies
-        ? StrokeStabilizer(
-            lagAt: correction.lagAt,
-            start: (position: at, readings: _readings),
-            at: startedAt,
-            keepsCorners: correction.sharpenCorners,
-            acrossOnly: BrushCorrection.lagAtClipStudioZero,
-          )
-        : null;
+    _state._stabilizer = StrokeStabilizer.of(
+      strokeSettings.shape.correction,
+      start: (position: at, readings: _readings),
+      at: startedAt,
+    );
   }
 
   /// What the pen reads now.

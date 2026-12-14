@@ -16,6 +16,7 @@ import '../../models/brush_tip_order.dart';
 import '../../models/brush_texture_mode.dart';
 import '../../models/brush_tip_rotation_mode.dart';
 import '../../models/canvas_shape_kind.dart';
+import '../../models/fill_gradient_options.dart';
 import '../../models/per_tile.dart';
 import '../../models/shape_tool_options.dart';
 import '../../models/brush_edit_canvas_input_settings.dart';
@@ -1207,11 +1208,19 @@ class BrushToolState {
       canvasShapeEncloses(drawShape) ? shapeOptions.part : ShapePart.line;
 
   /// Whether the shape tool draws with the BRUSH in hand now: a line, of
-  /// the brush type. Everything else it lays is its own — 「일반은 브러시랑
-  /// 전혀 관계없는 독립적인것임」 (유저 답 I-69-Q8).
+  /// the brush type — with the inside under it or not (I-190-Q4).
+  /// Everything else it lays is its own — 「일반은 브러시랑 전혀 관계없는
+  /// 독립적인것임」 (유저 답 I-69-Q8).
   bool get shapeDrawsWithTheBrush =>
-      shapePart == ShapePart.line &&
-      shapeOptions.type == ShapeLineType.brush;
+      shapePart.laysLine && shapeOptions.type == ShapeLineType.brush;
+
+  /// The gradient the fill in hand is laid with (I-160): the shape tool's
+  /// own on the shape tool (🗣️I-190-Q6), the fill tile's elsewhere — the
+  /// one a held range's next press drags, whichever tool drew the range.
+  FillGradientOptions get activeFillGradient => switch (tool) {
+    CanvasTool.shape => shapeOptions.gradient,
+    _ => fillOptions.gradient,
+  };
 
   /// The FILL's opacity, and the STAMP's (TP1).
   ///
@@ -1352,14 +1361,14 @@ class BrushToolState {
   /// - shape: blend (its own) + size + opacity — the brush's where it draws
   ///   with the brush (유저 2026-10-04: 「브러시 값 따르기 마련(사이즈나
   ///   불투명도나 전부다)」), its own where it does not ([activeSize],
-  ///   [activeOpacity]). Not size where it lays a FILL: the area is the
-  ///   drawn shape's, as the fill tool's is. Not pressure — the tool lays
-  ///   the stroke, and no pen is read while it does.
+  ///   [activeOpacity]). Not size where it lays the FILL alone: the area is
+  ///   the drawn shape's, as the fill tool's is. Not pressure — the tool
+  ///   lays the stroke, and no pen is read while it does.
   bool supports(ToolParameter parameter) => switch (tool) {
     CanvasTool.brush || CanvasTool.eraser => true,
     CanvasTool.shape => switch (parameter) {
       ToolParameter.pressure => false,
-      ToolParameter.size => shapePart == ShapePart.line,
+      ToolParameter.size => shapePart.laysLine,
       _ => true,
     },
     CanvasTool.fill || CanvasTool.fillShape || CanvasTool.cutStamp =>

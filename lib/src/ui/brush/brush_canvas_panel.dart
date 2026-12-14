@@ -60,7 +60,7 @@ import '../../models/canvas_shape_kind.dart';
 import '../../models/shape_tool_options.dart';
 import '../../models/line_arrowheads.dart';
 import '../../services/canvas_flood_fill.dart'
-    show FillRange, FillRangeAt, regionFillPieces;
+    show FillRange, FillRangeAt, regionFillPieces, regionFillRange;
 import '../../services/plain_line_region.dart';
 import '../../services/arrow_line_path.dart';
 import '../../services/mark_under_a_pixel.dart';
@@ -167,6 +167,8 @@ import '../widgets/panel_flyout.dart';
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
 import '../engine_screen_texture.dart' show PicturesLeftUp;
+import '../shortcuts/editor_action_icons.dart'
+    show editorActionGlyph, editorActionIcon;
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/app_strings.dart';
@@ -313,6 +315,32 @@ typedef CanvasFloats = ({
   Map<BrushFrameKey, LiftedCel> liftedRows,
 });
 
+/// Which panbars a view wears ([BrushCanvasPanel.panbars]).
+enum CanvasPanbars {
+  /// Both: on the floor a capsule along each edge, a share of it
+  /// ([_CanvasEditorPanelShell._capsuleTrack]); docked a lane down the
+  /// right and one across the bottom, meeting at a corner of neither's
+  /// (F-209). The drawing canvas's.
+  both,
+
+  /// The vertical bar alone, as long as its edge allows: on the floor its
+  /// capsule runs the height the artwork is framed in, under the pill's
+  /// band; docked its lane runs the panel's right edge, and no lane
+  /// crosses the bottom.
+  ///
+  /// 🗣️I-218 (유저 2026-12-12): 「콘티용지 패널이나 관련 뷰어패널은 세로
+  /// 스크롤바만 최대길이로. 상단띠 도킹인 바닥이면 알약 최대로 길이 늘리고,
+  /// 그 외 일반도킹은 세로 스크롤바 알약말고 자리 잡는 세로스크롤바」 —
+  /// I-218-Q1 3: every panel on the canvas's ground but the drawing canvas
+  /// (the sheets, the sub viewer, the document preview).
+  tall,
+
+  /// None, and no lane: what is shown pans with nothing — a sound's face,
+  /// whose lower row follows the playhead (🗣️F-71-Q7, 유저 2026-11-05:
+  /// 「아래 줄 배율은 알약으로, 스크롤바 없음」).
+  none,
+}
+
 class BrushCanvasPanel extends StatefulWidget {
   const BrushCanvasPanel({
     super.key,
@@ -383,7 +411,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.onEyedropperPick,
     this.fillRangeAt,
     this.fillsContinuously,
-    this.fillGradient,
+    this.colorBackground,
     this.shapeFillDabsFor,
     this.shapeFillRangeFor,
     this.runsAskedAhead,
@@ -408,7 +436,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.toolCursorsEnabled = true,
     this.toolInputEnabled = true,
     this.hasContentToView = true,
-    this.panbars = true,
+    this.panbars = CanvasPanbars.both,
     this.oneToOneOnPill = false,
     this.bottomBarLeading = const <Widget>[],
     this.bottomBarSettings = const <PanelFlyoutEntry>[],
@@ -510,9 +538,10 @@ class BrushCanvasPanel extends StatefulWidget {
   transformCelsUnderfoot;
 
   /// Says [transformCelsUnderfoot]'s answer may have changed with no build
-  /// of this panel — a frame range taken on the timeline. The playhead and
-  /// the row stood on build the panel again; the range did not, so an open
-  /// box never heard it.
+  /// of this panel — a frame range taken on the timeline, or a step of the
+  /// playhead that moves nothing the host stands on (the host is handed
+  /// back as it was, `_FrameRetargetScope`). The row stood on builds the
+  /// panel again; the range did not, so an open box never heard it.
   ///
   /// 🗣️F-564 (유저 2026-11-04): 「변형중 다른행 블록 선택하면 바로 그게
   /// 라이브로 반영되게. 지금은 변형중 다른행블록 선택하면 확정해야 바뀜」. Only
@@ -1015,9 +1044,10 @@ class BrushCanvasPanel extends StatefulWidget {
   /// 「연속 채우기」 (I-160): whether a held fill takes in every region its
   /// press passes over — asked as the press moves.
   final ValueGetter<bool>? fillsContinuously;
-  /// The fill's gradient knobs and the sub colour (I-160) — asked as a
-  /// held fill lifts and as its gradient is dragged.
-  final ValueGetter<FillGradientInHand>? fillGradient;
+  /// The colour behind — the rail swatch's back slot: what the fill's
+  /// gradient may run to (I-160-Q3) and what the shape tool fills the
+  /// inside of its line with (I-190-Q4). Null where no hand draws.
+  final ValueListenable<int>? colorBackground;
 
   /// Builds the stamp pieces of a finished SHAPE FILL — the AREA it fills,
   /// its outline and every copy a guide made of it together. Supplied by
@@ -1207,12 +1237,9 @@ class BrushCanvasPanel extends StatefulWidget {
   /// operate right now" (false DISABLES it in place).
   final bool hasContentToView;
 
-  /// Whether the view wears its panbars. False only where what is shown
-  /// pans with nothing — a sound's face, whose lower row follows the
-  /// playhead: 🗣️F-71-Q7 (유저 2026-11-05) 「아래 줄 배율은 알약으로,
-  /// 스크롤바 없음」. Its lanes go with them, and so does what they hid of
-  /// the window ([CanvasStage]).
-  final bool panbars;
+  /// Which panbars the view wears. With none its lanes go with them, and
+  /// so does what they hid of the window ([CanvasStage]).
+  final CanvasPanbars panbars;
 
   /// Whether the pill keeps its 1:1 out where it is seen, as the floor's
   /// does — folded only for room — instead of behind the gear.
@@ -1431,7 +1458,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
 
   /// How thick the panbars' own lanes stand: [_lane], or none where the
   /// view wears no panbars ([BrushCanvasPanel.panbars]).
-  double get _panbarLane => widget.panbars ? _lane : 0;
+  double get _panbarLane =>
+      widget.panbars == CanvasPanbars.none ? 0 : _lane;
 
   /// The MERGED-mode surface painter, kept ALIVE across rebuilds.
   ///
@@ -1571,6 +1599,25 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// The brush in hand NOW — see [BrushCanvasPanel.brushToolState].
   BrushToolState get _brush =>
       widget.brushToolState?.value ?? BrushToolState.defaults;
+
+  /// The gradient knobs of the fill in hand and the colour behind they may
+  /// run to (I-160) — the fill tool's, or the shape tool's own (I-190-Q6,
+  /// [BrushToolState.activeFillGradient]) — asked as a held fill lifts and
+  /// as its gradient is dragged; none where no colour is behind
+  /// ([BrushCanvasPanel.colorBackground]).
+  ValueGetter<FillGradientInHand>? get _fillGradient =>
+      switch (widget.colorBackground) {
+        final behind? => () => (
+          options: _brush.activeFillGradient,
+          sub: behind.value,
+        ),
+        null => null,
+      };
+
+  /// Whether the fill in hand lays a gradient: its knobs say so and a
+  /// colour is behind for it to run to ([_fillGradient]).
+  bool get _aGradientIsInHand =>
+      _fillGradient?.call().options.enabled ?? false;
 
   /// The brush as a stroke, a fill or a pressure curve reads it when it
   /// runs — the view's getter, a tear-off of this State.
@@ -2521,7 +2568,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
           ? widget.fillRangeAt
           : null,
       fillsContinuously: widget.fillsContinuously,
-      fillGradient: widget.fillGradient,
+      fillGradient: _fillGradient,
       // R26 #18: the live stroke shows clipped to the selection, exactly
       // as the commit will clip it — in the row's own artwork, where this
       // view draws (a-marquee-on-a-posed-row).
@@ -2619,7 +2666,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         _floorCover +
         (_onFloor
             ? EdgeInsets.zero
-            : _CanvasEditorPanelShell.dockedLanesOf(_panbarLane)) +
+            : _CanvasEditorPanelShell.dockedLanesOf(
+                _panbarLane,
+                widget.panbars,
+              )) +
         EdgeInsets.only(
           top: _pillBand,
           bottom: _CanvasEditorPanelShell.transportCover(
@@ -3237,18 +3287,106 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   ///   stroke it is ([ShapeShow.landStroke]). ⚠️So the stroke is handed the
   ///   ORIGINAL alone ([_tracedStroke]): it makes its own copies, and
   ///   handed theirs it would copy every copy;
-  /// - everything else — 「채움」, and a line of the 「일반」 type — as ONE
-  ///   AREA, every copy's together ([_tracedArea]), landed by the road a
-  ///   fill lands by ([ShapeShow.land]). Where two copies overlap the area
-  ///   is covered once (유저 답 I-69-Q6: 「따른다 — 도형 채우기도 같이
-  ///   맞춘다」).
+  /// - everything else — 「채움」, and a line of the 「일반」 type with its
+  ///   inside under it or not — as ONE AREA, every copy's together
+  ///   ([_tracedArea]), landed by the road a fill lands by
+  ///   ([ShapeShow.land]). Where two copies overlap the area is covered
+  ///   once (유저 답 I-69-Q6: 「따른다 — 도형 채우기도 같이 맞춘다」).
   ///
   /// A line carries the heads its tile is set to (I-190-Q7), drawn on each
-  /// copy as part of its path ([arrowLinePath]).
-  void _drawTracedShape(List<DrawnShapePath> copies) => _landTraced(
-    copies,
-    asStroke: _brush.shapeDrawsWithTheBrush,
-    heads: _brush.shapeOptions.arrowheads,
+  /// copy as part of its path ([arrowLinePath]). A stroke laid over the
+  /// shape's inside (「선과 채움」, 🗣️I-190-Q4) lands over it as ONE STEP
+  /// ([ShapeShow.landStroke]).
+  ///
+  /// An inside that waits for its gradient is held for it instead
+  /// ([_holdTracedInside]).
+  void _drawTracedShape(List<DrawnShapePath> copies) {
+    if (_insideWaitsForItsGradient) {
+      _holdTracedInside(copies);
+      return;
+    }
+    _landTraced(
+      copies,
+      laidAs: _shapeLaidAs,
+      heads: _brush.shapeOptions.arrowheads,
+    );
+  }
+
+  /// Whether the inside the shape tool traces waits for its gradient
+  /// (🗣️I-190-Q6): held as a range for the next drag, where a view here
+  /// holds ranges — as the fill tool's shape fill's inside is
+  /// ([_fillDrawnOutline]). Where none does — content laid over the
+  /// canvas, a sheet's windows, which run no fill — it lands at once, as a
+  /// shape fill's does there ([BrushCanvasPanel.shapeFillRangeFor]).
+  bool get _insideWaitsForItsGradient =>
+      _brush.shapePart.laysFill &&
+      _aGradientIsInHand &&
+      _rangeHold.now != null;
+
+  /// Holds the inside [copies] traced — the traced path and every copy the
+  /// guide made of it — as ONE range for its gradient (🗣️I-190-Q6: 「그리고
+  /// → 다음 끌기가 그라데이션」), at the tool's own opacity and edge
+  /// (I-69-Q9), with the line the tool lays over it to land with the
+  /// gradient as one step (🗣️I-190-Q4 「선 + 채움」).
+  void _holdTracedInside(List<DrawnShapePath> copies) {
+    final show = _shapeShow.now;
+    final hold = _rangeHold.now;
+    final onTheRow = _onTheRow(copies);
+    if (show == null || hold == null) {
+      return;
+    }
+    final inside = onTheRow == null
+        ? null
+        : CanvasSelectionRegion.unionOf(_insidesOf(onTheRow));
+    final range = inside == null
+        ? null
+        : regionFillRange(
+            region: inside,
+            opacity: _brush.shapeOptions.opacity,
+            antiAlias: _brush.shapeOptions.antiAlias,
+          );
+    if (range == null) {
+      show.drop();
+      return;
+    }
+    hold.hold(range, over: _overTheGradient(onTheRow!, show));
+  }
+
+  /// What the shape tool lays over the inside [onTheRow] traces — its
+  /// line, where it lays one — landing with the gradient as the line lands
+  /// over the inside without one ([_landTraced]).
+  OverTheGradient? _overTheGradient(
+    List<DrawnShapePath> onTheRow,
+    ShapeShow show,
+  ) {
+    if (!_brush.shapePart.laysLine) {
+      return null;
+    }
+    if (_brush.shapeDrawsWithTheBrush) {
+      final stroke = _tracedStroke(onTheRow);
+      return (
+        show: (gradient) => show.showStroke(stroke, under: gradient),
+        land: (gradient) =>
+            _asOneStep(() => show.landStroke(stroke, under: gradient)),
+      );
+    }
+    final line = _tracedArea(onTheRow);
+    return (
+      show: (gradient) =>
+          show.show(gradient == null ? line : _laidOver(gradient, line)),
+      land: (gradient) => show.land(_laidOver(gradient, line)),
+    );
+  }
+
+  /// [over] laid on [under], as one area — the plain line over the
+  /// gradient across the inside under it.
+  static ShapeArea _laidOver(ShapeArea under, ShapeArea over) => (
+    shape: (under.shape, over.shape),
+    pieces: () => under.pieces().followedBy(over.pieces()),
+    blend: over.blend,
+    selection: over.selection,
+    // Both asked, whether or not the first is ready ([_tracedArea]).
+    ready: () => under.ready() & over.ready(),
   );
 
   /// The shape a shape-tool drag has traced SO FAR — [copies], as
@@ -3257,20 +3395,31 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// 따라오고, 실제 결과는 따라 그린다」).
   void _showTracedShape(List<DrawnShapePath>? copies) => _showTraced(
     copies,
-    asStroke: _brush.shapeDrawsWithTheBrush,
+    laidAs: _shapeLaidAs,
     heads: _brush.shapeOptions.arrowheads,
   );
 
+  /// How the shape tool lays what it traced, as it is set now
+  /// ([_drawTracedShape]) — an inside waiting for its gradient laid by the
+  /// gradient's drag, not here ([_insideWaitsForItsGradient]).
+  _TracedAs get _shapeLaidAs => switch ((
+    _brush.shapeDrawsWithTheBrush,
+    _brush.shapePart.laysFill && !_insideWaitsForItsGradient,
+  )) {
+    (false, _) => _TracedAs.area,
+    (true, false) => _TracedAs.stroke,
+    (true, true) => _TracedAs.strokeOverInside,
+  };
+
   /// Lands [copies] — a traced path and every copy the guide made of it,
-  /// the original first — as ONE STROKE of the tool in hand where
-  /// [asStroke], and as ONE AREA where not ([_drawTracedShape]). The shape
+  /// the original first — as [laidAs] says ([_drawTracedShape]). The shape
   /// tool's line and the line from the last stroke (I-119) both land here:
   /// 「도형도구의 직선이랑 최대한 동일하게 로직 재사용. 법 통일」. A stroke is
   /// laid at [pressure] the whole way ([ShapeShow.landStroke]), and an open
   /// path with [heads] on it ([_withHeads]).
   void _landTraced(
     List<DrawnShapePath> copies, {
-    required bool asStroke,
+    required _TracedAs laidAs,
     double pressure = 1,
     LineArrowheads heads = LineArrowheads.none,
   }) {
@@ -3284,18 +3433,36 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       show.drop();
       return;
     }
-    if (asStroke) {
-      show.landStroke(_tracedStroke(onTheRow), pressure: pressure);
-      return;
+    switch (laidAs) {
+      case _TracedAs.area:
+        show.land(_tracedArea(onTheRow));
+      case _TracedAs.stroke:
+        show.landStroke(_tracedStroke(onTheRow), pressure: pressure);
+      case _TracedAs.strokeOverInside:
+        final stroke = _tracedStroke(onTheRow);
+        final under = _tracedArea(onTheRow);
+        _asOneStep(
+          () => show.landStroke(stroke, pressure: pressure, under: under),
+        );
     }
-    show.land(_tracedArea(onTheRow));
   }
+
+  /// [land] as one step where this panel keeps the history — the inside
+  /// and the stroke over it land as two commits. A sheet's window keeps
+  /// its own, and takes what lands while the stroke is in flight as one.
+  void _asOneStep(VoidCallback land) => switch (widget.historyManager) {
+    final history? => history.runAsOneStep(
+      BrushStrokeHistoryCommand.label,
+      land,
+    ),
+    null => land(),
+  };
 
   /// [_landTraced]'s show: [copies] traced so far, shown as they will land
   /// — or, null, taken back ([_showTracedShape]).
   void _showTraced(
     List<DrawnShapePath>? copies, {
-    required bool asStroke,
+    required _TracedAs laidAs,
     double pressure = 1,
     LineArrowheads heads = LineArrowheads.none,
   }) {
@@ -3314,11 +3481,18 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       show.drop();
       return;
     }
-    if (asStroke) {
-      show.showStroke(_tracedStroke(onTheRow), pressure: pressure);
-      return;
+    switch (laidAs) {
+      case _TracedAs.area:
+        show.show(_tracedArea(onTheRow));
+      case _TracedAs.stroke:
+        show.showStroke(_tracedStroke(onTheRow), pressure: pressure);
+      case _TracedAs.strokeOverInside:
+        show.showStroke(
+          _tracedStroke(onTheRow),
+          pressure: pressure,
+          under: _tracedArea(onTheRow),
+        );
     }
-    show.show(_tracedArea(onTheRow));
   }
 
   /// [onTheRow] with [heads] drawn on every open path, in the row's own
@@ -3368,40 +3542,33 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   }
 
   /// The AREA the shape tool lays for [onTheRow] where it does not draw
-  /// with the brush — every copy's together ([_shapeToolArea]), under the
-  /// tool's blend. Exactly the area — it grows by nothing — at the tool's
-  /// OWN opacity and with the tool's own edge: no brush is read (유저 답
-  /// I-69-Q8: 「일반은 브러시랑 전혀 관계없는 독립적인것임」 · Q9: 「채움은
-  /// 타입과 무관하다」).
+  /// with the brush — the inside, then the plain line over it
+  /// ([_shapeToolCoats]; 🗣️I-190-Q4 「채움 먼저, 선을 그 위에」), every
+  /// copy's together, under the tool's blend: one area, one landing.
+  /// Exactly the area — it grows by nothing — at the tool's OWN opacity
+  /// and with the tool's own edge: no brush is read (유저 답 I-69-Q8:
+  /// 「일반은 브러시랑 전혀 관계없는 독립적인것임」 · Q9: 「채움은 타입과
+  /// 무관하다」).
   ShapeArea _tracedArea(List<DrawnShapePath> onTheRow) {
     final antiAlias = _brush.shapeOptions.antiAlias;
-    final line = markUnderAPixel(
-      _brush.shapeOptions.size,
-      antiAliased: antiAlias,
-    );
-    final region = CanvasSelectionRegion.unionOf([
-      for (final path in onTheRow) ?_shapeToolArea(path, lineWidth: line.width),
-    ]);
-    final color = _brush.color;
-    final opacity = switch (_brush.shapePart) {
-      // An outline's inside has no width for a pixel to hold.
-      ShapePart.fill => _brush.activeOpacity,
-      ShapePart.line => _brush.activeOpacity * line.opacity,
-    };
+    final (:inside, :line) = _shapeToolCoats(onTheRow, antiAlias: antiAlias);
+    final coats = [?inside, ?line];
     final blend = _brush.activeBlendMode;
+    final told = [for (final coat in coats) _toldOnceAsked(coat.region)];
     return (
-      shape: (region, color, opacity, antiAlias, blend),
-      pieces: () => region == null
-          ? const <BrushDab>[]
-          : regionFillPieces(
-              region: region,
-              color: color,
-              opacity: opacity,
-              antiAlias: antiAlias,
-            ),
+      shape: (inside, line, antiAlias, blend),
+      pieces: () => coats.expand(
+        (coat) => regionFillPieces(
+          region: coat.region,
+          color: coat.color,
+          opacity: coat.opacity,
+          antiAlias: antiAlias,
+        ),
+      ),
       blend: blend,
       selection: _selectionSeat.clipNow,
-      ready: region == null ? () => true : _toldOnceAsked(region),
+      // Each asked, the first time, whether or not the one before is told.
+      ready: () => told.fold(true, (all, ready) => ready() && all),
     );
   }
 
@@ -3428,29 +3595,81 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   Future<void> _runsAskedAhead(CanvasSelectionRegion region) =>
       widget.runsAskedAhead?.call(region) ?? region.askRunsAhead();
 
-  /// What the shape tool lays where it does not draw with the brush, as
-  /// the area it covers — [onTheRow] being the traced path in the row's
-  /// own artwork:
+  /// What the shape tool lays as AREAS — [onTheRow] being the traced path
+  /// and its copies in the row's own artwork, each coat every copy's:
   ///
-  /// - 「채움」 (유저 답 I-69-Q7 메모): the shape's inside. Only a shape that
-  ///   HAS one gets here ([BrushToolState.shapePart]), and its path is its
-  ///   outline;
-  /// - a line of the 「일반」 type: the line's own area, [lineWidth] across
-  ///   and turning as the tool says ([plainLineRegion]).
-  CanvasSelectionRegion? _shapeToolArea(
-    DrawnShapePath onTheRow, {
-    required double lineWidth,
-  }) => switch (_brush.shapePart) {
-    ShapePart.fill => CanvasSelectionRegion.shape(
-      CanvasSelectionShape(onTheRow.points),
-    ),
-    ShapePart.line => plainLineRegion(
-      points: onTheRow.points,
-      closed: onTheRow.closed,
-      width: lineWidth,
-      corners: _brush.shapeOptions.corners,
-    ),
+  /// - [inside] where it lays one (「채움」 · 「선과 채움」, 유저 답 I-69-Q7
+  ///   메모): the shape's inside. Only a shape that HAS one gets here
+  ///   ([BrushToolState.shapePart]), and its path is its outline. In the
+  ///   colour in hand, and in the colour behind under a line (🗣️I-190-Q4
+  ///   「선은 주색, 채움은 보조색」); at the tool's OWN opacity whatever
+  ///   lays the line (유저 답 I-69-Q9: 「채움은 타입과 무관하다」), whole —
+  ///   an outline's inside has no width for a pixel to hold;
+  /// - [line], a line of the 「일반」 type: the line's own area, the tool's
+  ///   size across and turning as the tool says ([plainLineRegion]), in the
+  ///   colour in hand. A line of the brush type is no area: it is the
+  ///   stroke laid over the inside ([_drawTracedShape]).
+  ///
+  /// ⚠️No inside under a line where the host hands no colour behind
+  /// ([BrushCanvasPanel.colorBackground]) — and every host a hand draws in
+  /// hands one. Nor an inside waiting for its gradient: the gradient's drag
+  /// lays it ([_holdTracedInside]).
+  ({_Coat? inside, _Coat? line}) _shapeToolCoats(
+    List<DrawnShapePath> onTheRow, {
+    required bool antiAlias,
+  }) {
+    final part = _brush.shapePart;
+    final insideIn = part == ShapePart.lineAndFill
+        ? widget.colorBackground?.value
+        : _brush.color;
+    final mark = markUnderAPixel(
+      _brush.shapeOptions.size,
+      antiAliased: antiAlias,
+    );
+    return (
+      inside: !part.laysFill || insideIn == null || _insideWaitsForItsGradient
+          ? null
+          : _coatOf(
+              _insidesOf(onTheRow),
+              color: insideIn,
+              opacity: _brush.shapeOptions.opacity,
+            ),
+      line: !part.laysLine || _brush.shapeDrawsWithTheBrush
+          ? null
+          : _coatOf(
+              [
+                for (final path in onTheRow)
+                  ?plainLineRegion(
+                    points: path.points,
+                    closed: path.closed,
+                    width: mark.width,
+                    corners: _brush.shapeOptions.corners,
+                  ),
+              ],
+              color: _brush.color,
+              opacity: _brush.activeOpacity * mark.opacity,
+            ),
+    );
+  }
+
+  static _Coat? _coatOf(
+    List<CanvasSelectionRegion> regions, {
+    required int color,
+    required double opacity,
+  }) => switch (CanvasSelectionRegion.unionOf(regions)) {
+    final region? => (region: region, color: color, opacity: opacity),
+    null => null,
   };
+
+  /// The insides of [onTheRow]'s outlines — a shape's path is its outline
+  /// — laid at once ([_shapeToolCoats]) or held for a gradient
+  /// ([_holdTracedInside]).
+  static List<CanvasSelectionRegion> _insidesOf(
+    List<DrawnShapePath> onTheRow,
+  ) => [
+    for (final path in onTheRow)
+      CanvasSelectionRegion.shape(CanvasSelectionShape(path.points)),
+  ];
 
   /// Paint a finished shape-fill outline — with every copy the symmetry
   /// guide made of it, as one region — filled as ONE area, as a selection
@@ -3476,9 +3695,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     }
     final hold = _rangeHold.now;
     final rangeFor = widget.shapeFillRangeFor;
-    if (hold != null &&
-        rangeFor != null &&
-        (widget.fillGradient?.call().options.enabled ?? false)) {
+    if (hold != null && rangeFor != null && _aGradientIsInHand) {
       // Nothing to hold it on where [_layArea] has nothing to lay it on.
       final range = widget._editableCoordinator == null
           ? null
@@ -3840,9 +4057,13 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   /// flush with its right and bottom edges and meeting at a corner square of
   /// neither's. The artwork runs on behind them, and framing keeps out from
   /// under them as it does from under a panel (`_framingInsets`). A lane in
-  /// a column of its own is [lane] wide.
-  static EdgeInsets dockedLanesOf(double lane) =>
-      EdgeInsets.only(right: lane, bottom: lane);
+  /// a column of its own is [lane] wide. A view that wears the vertical
+  /// bar alone ([CanvasPanbars.tall], I-218) has the right lane alone.
+  static EdgeInsets dockedLanesOf(double lane, CanvasPanbars panbars) =>
+      EdgeInsets.only(
+        right: lane,
+        bottom: panbars == CanvasPanbars.both ? lane : 0,
+      );
 
   /// 🗣️(유저 2026-09-30): 「판정을 알약까지 포함해서 판정. 타임시트 최대
   /// 스크롤기준이나 캔버스 재생시나 그런거」 — the pill is part of what hides
@@ -3919,6 +4140,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
     this.leftRailBand,
     this.rightRailBand,
     required this.onLeftPillLaidOut,
+    required this.panbars,
   });
 
   final Widget bottomBar;
@@ -3936,6 +4158,26 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   /// The horizontal panbar: its own capsule on the floor's bottom edge, its
   /// own lane on a docked panel's.
   final Widget horizontalStripBar;
+
+  /// See [BrushCanvasPanel.panbars] — whether [horizontalStripBar] stands
+  /// at all, and how long the vertical bar runs on the floor.
+  final CanvasPanbars panbars;
+
+  /// How thick the bar across the bottom stands: [lane], or none where
+  /// the view wears the vertical bar alone.
+  double get _acrossLane => panbars == CanvasPanbars.both ? lane : 0;
+
+  /// What the floor's bar across the bottom takes above where it is
+  /// seated ([_floorBarBottom]): itself and the gap over it — none where
+  /// it does not stand.
+  double get _acrossBand =>
+      _acrossLane == 0 ? 0 : _acrossLane + _capsuleMargin;
+
+  /// What the floor's vertical bar takes of the bottom right corner, where
+  /// it runs the whole edge ([CanvasPanbars.tall]): itself and the gap
+  /// beside it — none where it is a capsule at the edge's middle.
+  double get _tallBand =>
+      panbars == CanvasPanbars.tall ? lane + _capsuleMargin : 0;
 
   /// See [BrushCanvasPanel.transport] — null means nothing under the bars.
   final CanvasTransportBand? transport;
@@ -4034,7 +4276,9 @@ class _CanvasEditorPanelShell extends StatelessWidget {
           ..._dockedLanes(colorScheme)
         // No lane, no panbars ([BrushCanvasPanel.panbars]).
         else if (lane > 0)
-          _floorCapsules(),
+          _floorCapsules(context),
+        if (transport case final transport?)
+          _transportSeat(transport, colorScheme),
         if (documentName != null || leftPill != null) _leftEdge(context),
         Positioned(
           // The pill answers the same way the horizontal bar does (유저,
@@ -4045,7 +4289,8 @@ class _CanvasEditorPanelShell extends StatelessWidget {
           left: 0,
           top: cover.top,
           right: onFloor ? 0 : lane,
-          bottom: cover.bottom + (onFloor ? 0 : lane + _transportCover),
+          bottom:
+              cover.bottom + (onFloor ? 0 : _acrossLane + _transportCover),
           child: _FloatingCanvasControls(
             children: [
               // 🗣️gpu-canonical-store-Q12 (유저 2026-11-10): 「캔버스 자리에
@@ -4133,7 +4378,12 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   /// panel is built: its layout repainted the shell — the pill and
   /// everything on it — on every notify and every cut crossed, for bars
   /// that had not moved.
-  Widget _floorCapsules() => Positioned.fill(
+  ///
+  /// 🗣️I-218: a view that wears the vertical bar alone ([CanvasPanbars.tall])
+  /// runs it the whole height the artwork is framed in — from under the
+  /// pill's band, which framing keeps the artwork out from under
+  /// ([pillBandIn]), to over what covers the bottom edge.
+  Widget _floorCapsules(BuildContext context) => Positioned.fill(
     child: Stack(
       children: [
         Positioned.fill(
@@ -4143,6 +4393,9 @@ class _CanvasEditorPanelShell extends StatelessWidget {
               bottomCover: _transportCover,
               railBand: rightRailBand,
               lane: lane,
+              wholeFrom: panbars == CanvasPanbars.tall
+                  ? cover.top + pillBandIn(context)
+                  : null,
             ),
             child: CanvasCapsule(
               keyValue: 'canvas-panbar-vertical',
@@ -4154,22 +4407,22 @@ class _CanvasEditorPanelShell extends StatelessWidget {
         // ⑩: …and above whatever lies ON the artwork at that edge. The
         // collapsed row frames nothing, so it is not in `cover` — but it is
         // exactly where this bar was, which is what the user saw. The
-        // transport lies under the bar ([_floorTransportCapsule]), so the
-        // bar stands on it.
-        Positioned.fill(
-          child: CustomSingleChildLayout(
-            delegate: _FloorHorizontalBarSeat(
-              bottom: _floorBarBottom,
-              lane: lane,
-            ),
-            child: CanvasCapsule(
-              keyValue: 'canvas-panbar-horizontal',
-              height: lane,
-              child: horizontalStripBar,
+        // transport lies under the bar ([_transportSeat]), so the bar
+        // stands on it.
+        if (panbars == CanvasPanbars.both)
+          Positioned.fill(
+            child: CustomSingleChildLayout(
+              delegate: _FloorHorizontalBarSeat(
+                bottom: _floorBarBottom,
+                lane: lane,
+              ),
+              child: CanvasCapsule(
+                keyValue: 'canvas-panbar-horizontal',
+                height: lane,
+                child: horizontalStripBar,
+              ),
             ),
           ),
-        ),
-        if (transport case final transport?) _floorTransportCapsule(transport),
       ],
     ),
   );
@@ -4185,6 +4438,38 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   /// panel laid on the floor brings ([_LeftEdgeSeat.centreBottom], F-607).
   double get _floorBarBottomOnTheCanvas =>
       cover.bottom + bottomOverlaySpan + _capsuleMargin;
+
+  /// THE TRANSPORT, where it stands — on the floor, in a capsule under the
+  /// horizontal bar; docked, a band under the lanes, ruled off as they are.
+  /// Wherever a document runs, panbars or none: the other half of the one
+  /// answer [transportCover] gives framing, which keeps the artwork out
+  /// from under it on the same two arms.
+  ///
+  /// ↩️The floor's capsule stood among the panbars' capsules and went with
+  /// them where a view wears none (27ef6dcbf, F-71-Q7 「no scrollbars」):
+  /// a sound laid on the floor had no transport to press play on, and its
+  /// window framed short of the band that was not there
+  /// (a-sound-viewer-on-the-floor-has-no-transport, 2026-12-13).
+  Positioned _transportSeat(
+    CanvasTransportBand transport,
+    ColorScheme colorScheme,
+  ) => onFloor
+      ? _floorTransportCapsule(transport)
+      : Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: _transportCover,
+          child: _dockedStrip(
+            colorScheme,
+            'canvas-transport',
+            Border(top: _laneRing),
+            Padding(
+              padding: const EdgeInsets.only(top: _transportRule),
+              child: transport.child,
+            ),
+          ),
+        );
 
   /// The floor's transport, in a capsule under the horizontal bar — as wide
   /// as what the side panels leave.
@@ -4216,11 +4501,11 @@ class _CanvasEditorPanelShell extends StatelessWidget {
         onFloor: onFloor,
         top: cover.top + pillBandIn(context),
         nameBottom: onFloor
-            ? _floorBarBottom + lane + _capsuleMargin
-            : _transportCover + lane + _capsuleMargin,
+            ? _floorBarBottom + _acrossBand
+            : _transportCover + _acrossLane + _capsuleMargin,
         // Only a floor has a left pill ([CanvasFloorInsets.leftPill]).
-        centreBottom: _floorBarBottomOnTheCanvas + lane + _capsuleMargin,
-        nameRight: (onFloor ? cover.right : lane) + _capsuleMargin,
+        centreBottom: _floorBarBottomOnTheCanvas + _acrossBand,
+        nameRight: (onFloor ? cover.right + _tallBand : lane) + _capsuleMargin,
         railBand: leftRailBand,
         onPillLaidOut: onLeftPillLaidOut,
       ),
@@ -4254,26 +4539,38 @@ class _CanvasEditorPanelShell extends StatelessWidget {
     ),
   );
 
+  /// The ring a docked lane wears on its artwork side, in the backdrop, for
+  /// the capsule's reason ([CanvasCapsule]).
+  static BorderSide get _laneRing => BorderSide(color: AppColors.backdrop);
+
+  /// A docked panel's strip — a lane, its corner, the transport's band —
+  /// ringed where [ringed] says, holding [bar].
+  Widget _dockedStrip(
+    ColorScheme colorScheme,
+    String keyValue,
+    Border ringed, [
+    Widget? bar,
+  ]) => DecoratedBox(
+    key: ValueKey<String>(keyValue),
+    decoration: BoxDecoration(color: colorScheme.surface, border: ringed),
+    child: bar,
+  );
+
   /// A docked panel's panbars ([dockedLanesOf]): each bar in a lane of its
   /// own, flush with its edge, and the corner between them left to neither.
-  /// Each lane is ringed on its artwork side in the backdrop, for the
-  /// capsule's reason ([CanvasCapsule]). The transport of a document that runs
-  /// is a band under them, ruled off the same way.
+  /// The vertical bar alone ([CanvasPanbars.tall], I-218) runs the right
+  /// edge down to the transport ([_transportSeat]), nothing across it.
   List<Widget> _dockedLanes(ColorScheme colorScheme) {
-    final ring = BorderSide(color: AppColors.backdrop);
-    Widget strip(String keyValue, Border ringed, [Widget? bar]) => DecoratedBox(
-      key: ValueKey<String>(keyValue),
-      decoration: BoxDecoration(color: colorScheme.surface, border: ringed),
-      child: bar,
-    );
+    Widget strip(String keyValue, Border ringed, [Widget? bar]) =>
+        _dockedStrip(colorScheme, keyValue, ringed, bar);
+    final ring = _laneRing;
     return [
-      // No lane, no panbars ([BrushCanvasPanel.panbars]) — the transport
-      // under them stands as it does.
+      // No lane, no panbars ([BrushCanvasPanel.panbars]).
       if (lane > 0) ...[
         Positioned(
           top: 0,
           right: 0,
-          bottom: lane + _transportCover,
+          bottom: _acrossLane + _transportCover,
           width: lane,
           child: strip(
             'canvas-panbar-vertical',
@@ -4281,40 +4578,27 @@ class _CanvasEditorPanelShell extends StatelessWidget {
             rightStripBar,
           ),
         ),
-        Positioned(
-          left: 0,
-          right: lane,
-          bottom: _transportCover,
-          height: lane,
-          child: strip(
-            'canvas-panbar-horizontal',
-            Border(top: ring),
-            horizontalStripBar,
-          ),
-        ),
-        Positioned(
-          right: 0,
-          bottom: _transportCover,
-          width: lane,
-          height: lane,
-          child: strip('canvas-panbar-corner', const Border()),
-        ),
-      ],
-      if (transport case final transport?)
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: _transportCover,
-          child: strip(
-            'canvas-transport',
-            Border(top: ring),
-            Padding(
-              padding: const EdgeInsets.only(top: _transportRule),
-              child: transport.child,
+        if (_acrossLane > 0) ...[
+          Positioned(
+            left: 0,
+            right: lane,
+            bottom: _transportCover,
+            height: lane,
+            child: strip(
+              'canvas-panbar-horizontal',
+              Border(top: ring),
+              horizontalStripBar,
             ),
           ),
-        ),
+          Positioned(
+            right: 0,
+            bottom: _transportCover,
+            width: lane,
+            height: lane,
+            child: strip('canvas-panbar-corner', const Border()),
+          ),
+        ],
+      ],
     ];
   }
 
@@ -4504,7 +4788,14 @@ class _FloorVerticalBarSeat extends SingleChildLayoutDelegate {
     required this.bottomCover,
     required this.railBand,
     required this.lane,
+    this.wholeFrom,
   });
+
+  /// Where a bar that runs the whole edge starts down it
+  /// ([CanvasPanbars.tall]), running to [_margin] over the edge's visible
+  /// bottom — or null for the capsule's share of the edge, at its middle
+  /// ([_CanvasEditorPanelShell._capsuleTrack]).
+  final double? wholeFrom;
 
   /// See [_CanvasEditorPanelShell.cover].
   final EdgeInsets cover;
@@ -4525,19 +4816,22 @@ class _FloorVerticalBarSeat extends SingleChildLayoutDelegate {
       math.max(cover.top, height - cover.bottom - bottomCover);
 
   @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      BoxConstraints.tightFor(
-        width: lane,
-        height: _CanvasEditorPanelShell._capsuleTrack(
-          _visibleBottom(constraints.maxHeight) - cover.top,
-        ),
-      );
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final bottom = _visibleBottom(constraints.maxHeight);
+    return BoxConstraints.tightFor(
+      width: lane,
+      height: switch (wholeFrom) {
+        final from? => math.max(0.0, bottom - _margin - from),
+        null => _CanvasEditorPanelShell._capsuleTrack(bottom - cover.top),
+      },
+    );
+  }
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
     final track = childSize.height;
     final centre = (cover.top + _visibleBottom(size.height)) / 2;
-    final barTop = centre - track / 2;
+    final barTop = wholeFrom ?? centre - track / 2;
     final intrudes = canvasFloorBandIntrudes(
       railBand,
       top: barTop,
@@ -4552,7 +4846,8 @@ class _FloorVerticalBarSeat extends SingleChildLayoutDelegate {
       oldDelegate.cover != cover ||
       oldDelegate.bottomCover != bottomCover ||
       oldDelegate.railBand != railBand ||
-      oldDelegate.lane != lane;
+      oldDelegate.lane != lane ||
+      oldDelegate.wholeFrom != wholeFrom;
 }
 
 /// Seats the floor's horizontal panbar on the bottom edge, [bottom] up it,
@@ -5378,3 +5673,12 @@ class _PillFold {
     );
   }
 }
+
+/// A coat of the shape tool's area: where it lies, in what colour, how
+/// opaque (`_BrushCanvasPanelState._shapeToolCoats`).
+typedef _Coat = ({CanvasSelectionRegion region, int color, double opacity});
+
+/// How a traced shape lands (`_BrushCanvasPanelState._landTraced`): as ONE
+/// AREA, as ONE STROKE of the tool in hand, or as one stroke over the
+/// shape's inside (「선과 채움」, 🗣️I-190-Q4).
+enum _TracedAs { area, stroke, strokeOverInside }

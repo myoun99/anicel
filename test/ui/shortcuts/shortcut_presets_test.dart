@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
+import 'package:anicel/src/models/layer_effect.dart' show EffectKind;
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart'
     show CanvasTool, canvasToolRailGroup, canvasToolShapes;
@@ -154,6 +155,16 @@ void main() {
         'Ctrl+Shift+I',
         'Shift+F7',
       ]);
+      // ➕12-13, read a third time: the merges and Hue/Saturation/
+      // Luminosity ship with keys after all.
+      expect(keysOf(clipStudio, EditorActionIds.editMerge), [
+        'Alt+Shift+E',
+        'Ctrl+E',
+      ]);
+      expect(
+        keysOf(clipStudio, addEffectActionId(EffectKind.hueSaturation)),
+        ['Ctrl+U'],
+      );
     });
 
     test('↩️🚨F-417: an action Clip Studio does not name takes TVPaint\'s '
@@ -545,7 +556,7 @@ void main() {
       expect(bindings.isOverridden(EditorActionIds.toolFill), isFalse);
     });
 
-    test('reset all puts back the preset in use and leaves the other\'s '
+    test('a preset\'s reset puts back that preset and leaves the other\'s '
         'recordings', () {
       final bindings = EditorShortcutBindings()
         ..setPreset(ShortcutPreset.anicel);
@@ -556,7 +567,7 @@ void main() {
       bindings.setPreset(ShortcutPreset.clipStudio);
       bindings.setActivators(EditorActionIds.toolFill, const [f]);
 
-      bindings.resetAll();
+      bindings.resetPreset(ShortcutPreset.clipStudio);
       expect(written(bindings.activatorsFor(EditorActionIds.toolFill)), ['G']);
 
       bindings.setPreset(ShortcutPreset.anicel);

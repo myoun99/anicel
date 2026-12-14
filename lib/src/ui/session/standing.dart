@@ -19,6 +19,7 @@ import '../../models/timeline_row_address.dart';
 import '../../models/track.dart' show Track;
 import '../../models/track_camera_row.dart';
 import '../../models/track_conte_row.dart';
+import '../../models/track_conte_words_row.dart';
 import '../../models/track_id.dart';
 import '../../models/track_projection_row.dart';
 import '../../models/track_row_twirls.dart' show trackRowTwirlsOf;
@@ -455,9 +456,12 @@ class Standing {
   /// ([trackIdOfProjectionRow]) and never under a cut's layer.
   TimelineRowAddress get selectedRow {
     final row = _storyboardRow;
+    // A row the rail mints for the selected track lights as itself: a
+    // projection row (I-73), and the words row (I-219).
     if (row is LayerRowAddress &&
         (_trackSe.isTrackOwnedRailLayerId(row.layerId) ||
-            trackIdOfProjectionRow(row.layerId) ==
+            (trackIdOfProjectionRow(row.layerId) ??
+                    trackIdOfConteWordsRow(row.layerId)) ==
                 _selection.selectedTrackId)) {
       return row;
     }
@@ -1304,14 +1308,33 @@ class Standing {
       // (selectFrameIndex also clears the parking).
       _selection.selectFrameIndex(0);
     }
-    // Yield the warm window first, exactly as a frame seek does. A cut
-    // switch used to warm immediately, which was fine while switching was
-    // a click — but the V row's flip switches cuts once per press, so a
-    // run of them queued a full-canvas warm per step and the run stuttered
-    // on work it was about to invalidate anyway.
+    _warmTheCutComeTo();
+    _changes.notifyCrossed();
+  }
+
+  /// What a cut switched to by hand warms: the warm window yielded first,
+  /// exactly as a frame seek does. A cut switch used to warm immediately,
+  /// which was fine while switching was a click — but the V row's flip
+  /// switches cuts once per press, so a run of them queued a full-canvas
+  /// warm per step and the run stuttered on work it was about to
+  /// invalidate anyway.
+  ///
+  /// ⛔Nothing while a run plays: the cut is the run's, landed where it
+  /// crossed (`followPlaybackCut`), and its walk already follows what it
+  /// plays — the cut crossed into among it. A crossing is no edit to stand
+  /// the walk down for, nor a change of the pictures it walked over to walk
+  /// again from the start (`PlaybackPrerenderScheduler.wake`).
+  /// 🔬F-657 (12-12): the walk started over in the crossing's own frame —
+  /// 13 of its 28 ms on the test VM, two cuts of twelve rows. Not what the
+  /// user felt: on the main PC a run's crossing was no heavier than its
+  /// other frames (검증/메인PC 17:01) — a wrong signal and its work, not a
+  /// slow frame.
+  void _warmTheCutComeTo() {
+    if (_playbackRig.playback.isActive) {
+      return;
+    }
     _playbackRig.prerenderScheduler.notifyEditActivity();
     _changes.warmActiveCut();
-    _changes.notifyCrossed();
   }
 
   /// Selects the CUT's row — the active layer, which is the drawing target
@@ -1646,7 +1669,8 @@ class Standing {
   /// of the other rail.
   void _keepStoryboardStandingShown() {
     final hidden = _railView.hiddenSections.value;
-    if (hidden.isEmpty) {
+    final wordsShown = _railView.conteWordsShown.value;
+    if (hidden.isEmpty && wordsShown) {
       return;
     }
     Track? hiddenRowTrack(TimelineRowAddress address) {
@@ -1660,6 +1684,10 @@ class Standing {
           : _trackSe.trackOwnedRailOwner(layerId);
       if (layerId == null || track == null) {
         return null;
+      }
+      // The words row (I-219) is in no section: its own switch hides it.
+      if (trackIdOfConteWordsRow(layerId) != null) {
+        return wordsShown ? null : track;
       }
       // The conte rows and the camera row are rows of this rail by their own
       // addresses, and sit in the sections the timeline puts their kinds in

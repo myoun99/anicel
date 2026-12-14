@@ -975,7 +975,7 @@ void main() {
         ],
       );
 
-      s.showMediaPlacement(const LayerId('b'), 12, path);
+      s.showMediaPlacement(const LayerId('b'), 12, (held: path, files: [path]));
 
       expect(
         (s.dragPreview.value as MediaPlacementPreview?)?.silhouette,

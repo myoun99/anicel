@@ -36,6 +36,10 @@ class TimelineVerticalScrollbarRail extends KeptPiece {
       fallbackContentExtent: contentHeight,
       laneKey: const ValueKey<String>('timeline-vertical-scrollbar-track'),
       thumbKey: const ValueKey<String>('timeline-vertical-scrollbar-thumb'),
+      // 🗣️F-697 (유저 2026-12-12): 「타임라인/콘티패널의 스크롤바만 예외로
+      // 안차도 항상 보이도록」 — the panel's three bars stand a thumb when
+      // nothing scrolls; every other bar waits for something to (F-692).
+      fitted: AppScrollbarFitted.filled,
     );
   }
 }

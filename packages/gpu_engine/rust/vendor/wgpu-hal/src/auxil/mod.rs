@@ -12,6 +12,11 @@ pub(super) mod renderdoc;
 #[cfg(any(dx12, vulkan))]
 pub(crate) mod compile_cache;
 
+// ANICEL: a module's naga IR let go once its pipeline is made (let_go.rs) —
+// D3D12's, Vulkan's and Metal's by one code.
+#[cfg(any(dx12, vulkan, metal))]
+pub(crate) mod let_go;
+
 pub mod db {
     pub mod amd {
         /// cbindgen:ignore

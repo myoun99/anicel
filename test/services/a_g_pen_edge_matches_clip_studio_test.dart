@@ -3,7 +3,7 @@
 // 유저 2026-09-30: 「경도와 따로 — 단계마다 고정 폭, 클튜 샘플로 맞춤」, and
 // 2026-10-25 (board a-one-pixel-dab-drops-out-by-where-it-lies Q3): 「표본을
 // 넣는다」. The samples are their own Clip Studio G펜 lines — I-50's at size
-// 10 and 50 (`参考/brush/cls_gpen_AA.png`), Q4's at sizes 1–8, 10 and 50,
+// 10 and 50 (`reference/brush/cls_gpen_AA.png`), Q4's at sizes 1–8, 10 and 50,
 // Q5's at 100 and 300 (「100 · 300px 표본을 더 준다」) — and
 // `BrushAntiAlias.edge` is fitted to all of them at once. THIS is the
 // pin that the fit still holds: lines drawn the way the canvas draws one
@@ -40,8 +40,8 @@ import '../helpers/surface_rgba_in_place.dart';
 
 /// Clip Studio's G펜 rows at size 10 and 50, measured 2026-10-01 by the same
 /// method (10–90% band, full band) — board I-50 — and at 100 and 300
-/// (`参考/CSP_decode/1024_gpen`, board a-one-pixel-dab-drops-out-by-where-it-lies
-/// Q5, 2026-10-25).
+/// (`reference/formats/clip-studio/1024_gpen`, board
+/// a-one-pixel-dab-drops-out-by-where-it-lies Q5, 2026-10-25).
 const _clipStudio = {
   10: {
     BrushAntiAlias.low: (tenToNinety: 0.79, full: 1.28),
@@ -71,8 +71,8 @@ const _clipStudio = {
 };
 
 /// Clip Studio's 진한 수채 at 60px, step by step (F-521, 유저 2026-11-01,
-/// `参考/CSP_decode/1101_AA`): the 10–90% band, near-level lines read a
-/// column at a time as Q5's were.
+/// `reference/formats/clip-studio/1101_AA`): the 10–90% band, near-level
+/// lines read a column at a time as Q5's were.
 const _denseWatercolorAt60 = {
   BrushAntiAlias.low: 1.01,
   BrushAntiAlias.medium: 1.44,

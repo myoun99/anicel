@@ -25,7 +25,6 @@ import '../widgets/icon_button_box.dart' show resetWearsAccent;
 import '../widgets/panel_flyout.dart';
 import '../widgets/pill_strip.dart';
 import '../widgets/settings_rows.dart' show settingsHelpTooltip;
-import '../text/typed_text.dart';
 
 /// Compact building blocks of the export window's settings column (v10):
 /// one accordion grammar, pill strips, and the shared Format module.
@@ -1382,29 +1381,19 @@ class ExportFileNameModule extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return AppWindowField(
+    return AppWindowTextField(
       label: AppText.strings.exFileLabel,
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              key: const ValueKey<String>('export-file-name-field'),
-              controller: controller,
-              enabled: enabled,
-              decoration: InputDecoration(hintText: ghost),
-              onChanged: (_) => onChanged(),
-              inputFormatters: typedText(),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            '.$extension',
-            key: const ValueKey<String>('export-file-extension'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
+      fieldKey: const ValueKey<String>('export-file-name-field'),
+      controller: controller,
+      enabled: enabled,
+      hint: ghost,
+      onChanged: (_) => onChanged(),
+      trailing: Text(
+        '.$extension',
+        key: const ValueKey<String>('export-file-extension'),
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
       ),
     );
   }
@@ -1437,17 +1426,14 @@ class ExportSequenceNamingModule extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Expanded(
-          child: AppWindowField(
+          child: AppWindowTextField(
             label: AppText.strings.exBaseName,
-            child: TextField(
-              key: const ValueKey<String>('export-naming-base-field'),
-              controller: baseNameController,
-              enabled: enabled,
-              decoration: InputDecoration(hintText: ghost),
-              onChanged: (value) =>
-                  onChanged(naming.copyWith(baseName: value.trim())),
-              inputFormatters: typedText(),
-            ),
+            fieldKey: const ValueKey<String>('export-naming-base-field'),
+            controller: baseNameController,
+            enabled: enabled,
+            hint: ghost,
+            onChanged: (value) =>
+                onChanged(naming.copyWith(baseName: value.trim())),
           ),
         ),
         const SizedBox(width: 8),
@@ -1564,6 +1550,7 @@ class ExportCelNamingModule extends StatelessWidget {
     required this.projectFolderFields,
     required this.cutFolderFields,
     this.cutFolderHeld = false,
+    this.prefixKinds = ExportCelKind.values,
   });
 
   final ExportCelNaming naming;
@@ -1586,26 +1573,27 @@ class ExportCelNamingModule extends StatelessWidget {
   /// hold lets go.
   final bool cutFolderHeld;
 
+  /// The kinds whose files the tab writes, each asked its prefix — every
+  /// kind on the Cels tab; the Simple Cels tab writes no document (I-220).
+  final List<ExportCelKind> prefixKinds;
+
   /// How many prefix fields share a line of the settings column.
   static const int _prefixesPerLine = 3;
 
-  /// 접두사: a field for every kind, empty for none. ⚠️Not trimmed: a
-  /// prefix is whatever was typed, and what leads a file's name is usually
-  /// one character.
+  /// 접두사: a field for every kind of [prefixKinds], empty for none.
+  /// ⚠️Not trimmed: a prefix is whatever was typed, and what leads a file's
+  /// name is usually one character.
   Widget _prefixFields() {
     Widget field(ExportCelKind kind) => Expanded(
-      child: AppWindowField(
+      child: AppWindowTextField(
         label: exportCelKindLabel(kind),
-        child: TextField(
-          key: ValueKey<String>('export-cel-prefix-${kind.jsonValue}'),
-          controller: prefixControllers[kind],
-          enabled: enabled,
-          onChanged: (value) => onChanged(naming.withPrefix(kind, value)),
-          inputFormatters: typedText(),
-        ),
+        fieldKey: ValueKey<String>('export-cel-prefix-${kind.jsonValue}'),
+        controller: prefixControllers[kind],
+        enabled: enabled,
+        onChanged: (value) => onChanged(naming.withPrefix(kind, value)),
       ),
     );
-    const kinds = ExportCelKind.values;
+    final kinds = prefixKinds;
     return Column(
       children: [
         for (var first = 0; first < kinds.length; first += _prefixesPerLine)
@@ -1686,15 +1674,12 @@ class ExportCelNamingModule extends StatelessWidget {
       TextEditingController controller,
       ExportNameAffix Function(String typed) typed,
     ) => Expanded(
-      child: AppWindowField(
+      child: AppWindowTextField(
         label: side == 'prefix' ? strings.exPrefix : strings.exSuffix,
-        child: TextField(
-          key: ValueKey<String>('export-cel-folder-${folder.name}-$side'),
-          controller: controller,
-          enabled: enabled && made,
-          onChanged: (value) => onChanged(named(typed(value))),
-          inputFormatters: typedText(),
-        ),
+        fieldKey: ValueKey<String>('export-cel-folder-${folder.name}-$side'),
+        controller: controller,
+        enabled: enabled && made,
+        onChanged: (value) => onChanged(named(typed(value))),
       ),
     );
     return ExportModuleRow(
@@ -1789,16 +1774,13 @@ class ExportCelNamingModule extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: AppWindowField(
+              child: AppWindowTextField(
                 label: AppText.strings.exSuffix,
-                child: TextField(
-                  key: const ValueKey<String>('export-cel-suffix-field'),
-                  controller: suffixController,
-                  enabled: enabled,
-                  onChanged: (value) =>
-                      onChanged(naming.copyWith(suffix: value.trim())),
-                  inputFormatters: typedText(),
-                ),
+                fieldKey: const ValueKey<String>('export-cel-suffix-field'),
+                controller: suffixController,
+                enabled: enabled,
+                onChanged: (value) =>
+                    onChanged(naming.copyWith(suffix: value.trim())),
               ),
             ),
           ],

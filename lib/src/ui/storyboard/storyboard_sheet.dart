@@ -80,12 +80,11 @@ class _StoryboardSheet {
         if (address == null) {
           continue;
         }
+        final withRuns = !onlyCurrent || hudRows.length == rowIndex;
         hudRows.add(
-          _rowFor(
-            group,
-            address,
-            withRuns: !onlyCurrent || hudRows.length == rowIndex,
-          ),
+          isTrackConteWordsRow(address)
+              ? _wordsRowFor(group, withRuns: withRuns)
+              : _rowFor(group, address, withRuns: withRuns),
         );
       }
     }
@@ -169,6 +168,27 @@ class _StoryboardSheet {
         );
     }
   }
+
+  /// The words row (I-219): each panel's words over its frames, as the row
+  /// lays them — writing, and no drawings.
+  static FlipHudRow _wordsRowFor(
+    _SheetTrackGroup group, {
+    required bool withRuns,
+  }) => FlipHudRow(
+    name: AppText.strings.cnHeadAction,
+    kind: LayerKind.storyboard,
+    showsKindIcon: false,
+    holdsDrawings: false,
+    runs: [
+      if (withRuns)
+        for (final block in conteWordsBlocksOn(group.cuts))
+          FlipHudRun(
+            startIndex: block.startFrame,
+            length: block.endFrameExclusive - block.startFrame,
+            label: block.words,
+          ),
+    ],
+  );
 
   /// The camera row's keys as its strip lays them on [track]: each cut's
   /// union ([cameraUnionHeader]) where the cut's own frames reach.

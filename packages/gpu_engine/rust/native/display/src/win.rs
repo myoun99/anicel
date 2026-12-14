@@ -37,7 +37,7 @@ use windows::Win32::System::Threading::{
     SetWaitableTimer, TIMER_ALL_ACCESS, WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetClientRect, GetWindowThreadProcessId, IsWindowVisible,
+    EnumWindows, GetClassNameW, GetClientRect, GetWindowThreadProcessId, IsWindow, IsWindowVisible,
 };
 use windows::core::{BOOL, GUID, HRESULT, Interface, PCSTR, PCWSTR, s, w};
 
@@ -421,11 +421,22 @@ fn create_device() -> Option<CreateDevice> {
 /// window of any process on the screen; 45-56 in a hundred off without.
 ///
 /// Released in this order: the sway, the visual, the target, the device.
+///
+/// ⛔MADE ONCE, NOT AT EVERY CLOCK'S START: it is kept, the visual taken off
+/// its target while the compositor rests ([rest]) and put back on as a clock
+/// starts ([sway]), till the window it was made on is gone. 🔬Made anew at
+/// each start, a run started in place spent 55% of its first frame's 6-8ms
+/// here (main PC, profile, 2026-12-12 — card playback-start-frame-is-heavy):
+/// a device, a target and a visual, each a trip to the compositor. On the
+/// Surface Pro 11, 0.6-3.1ms to make it; 25-46µs to put it back on, which
+/// a start asked while composing does again rather than keep a flag.
 struct Composing {
     _sway: IDCompositionAnimation,
-    _visual: IDCompositionVisual2,
+    visual: IDCompositionVisual2,
     target: IDCompositionTarget,
     device: IDCompositionDesktopDevice,
+    /// The app's window the target is of.
+    window: HWND,
 }
 
 // SAFETY: one process-wide set, asked from one thread at a time behind
@@ -434,12 +445,29 @@ unsafe impl Send for Composing {}
 
 static COMPOSING: Mutex<Option<Composing>> = Mutex::new(None);
 
+/// How many sets this process has made ([start]): what the tests hold the
+/// keeping to.
+#[cfg(test)]
+pub(crate) static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 /// Takes the swaying visual off the target, so the compositor rests.
 fn rest(target: &IDCompositionTarget, device: &IDCompositionDesktopDevice) {
     // SAFETY: a live target and its device.
     unsafe {
         let _ = target.SetRoot(None);
         let _ = device.Commit();
+    }
+}
+
+/// Puts the swaying visual back on its target: whether the compositor is
+/// kept composing again — not where the window it was made on is gone.
+fn sway(kept: &Composing) -> bool {
+    // SAFETY: a handle asked of, live or not; objects of one device, live
+    // while kept.
+    unsafe {
+        IsWindow(Some(kept.window)).as_bool()
+            && kept.target.SetRoot(&kept.visual).is_ok()
+            && kept.device.Commit().is_ok()
     }
 }
 
@@ -467,7 +495,11 @@ fn start() -> Option<Composing> {
         })()
     };
     match built {
-        Ok((visual, sway)) => Some(Composing { _sway: sway, _visual: visual, target, device }),
+        Ok((visual, sway)) => {
+            #[cfg(test)]
+            MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Some(Composing { _sway: sway, visual, target, device, window })
+        }
         Err(_) => {
             rest(&target, &device);
             None
@@ -478,13 +510,17 @@ fn start() -> Option<Composing> {
 pub(crate) fn compose(on: bool) -> bool {
     let mut composing = COMPOSING.lock().unwrap_or_else(PoisonError::into_inner);
     if !on {
-        if let Some(stopped) = composing.take() {
-            rest(&stopped.target, &stopped.device);
+        if let Some(kept) = composing.as_ref() {
+            rest(&kept.target, &kept.device);
         }
         return false;
     }
-    if composing.is_none() {
-        *composing = start();
+    if composing.as_ref().is_some_and(sway) {
+        return true;
     }
+    // None kept, or the one kept is of a window gone: made anew, the old
+    // one let go first.
+    *composing = None;
+    *composing = start();
     composing.is_some()
 }

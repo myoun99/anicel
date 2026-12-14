@@ -52,6 +52,7 @@ void main() {
                 naturalRailWidth: 100,
                 pixelsPerFrame: 12,
                 framesPerSecond: 24,
+                seLinesRead: true,
                 follows: (
                   playhead: playhead,
                   playing: playing,

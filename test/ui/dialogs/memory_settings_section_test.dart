@@ -15,6 +15,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/cache_budgets.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
+import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/drag_value_label.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
@@ -759,6 +760,109 @@ void main() {
           ),
         )
         .text;
+
+    // 🗣️F-696 (유저 2026-12-12): 「메모리의 재생캐시에 호버하면 뭔지 뜨게.
+    // 설명이 툴팁으로 없으니 뭔지 모르겠음」 — and F-696-Q1 (유저 2026-12-14,
+    // 「툴팁도 a로」): every name of the tab says what it counts.
+    group('every name on the tab says what it counts on its hover', () {
+      /// Each name the section writes — every text but a figure and the two
+      /// columns' headings — and what its hover says, as often as it stands:
+      /// the nearest tooltip over it, none where there is none.
+      Map<String, Set<String?>> saidOnHover(WidgetTester tester) {
+        final said = <String, Set<String?>>{};
+        final texts = find.descendant(
+          of: find.byType(MemorySettingsSection),
+          matching: find.anyText(),
+        );
+        for (final element in texts.evaluate()) {
+          final name = (element.widget as Text).data;
+          final figure = name == null || name.contains(RegExp(r'\d|—'));
+          final heading = {
+            AppText.strings.memoryRam,
+            AppText.strings.memoryVram,
+          }.contains(name);
+          if (figure || heading) {
+            continue;
+          }
+          final tooltips = tester.widgetList<AppTooltip>(
+            find.ancestor(
+              of: find.byWidget(element.widget),
+              matching: find.byType(AppTooltip),
+            ),
+          );
+          (said[name] ??= {}).add(tooltips.firstOrNull?.message);
+        }
+        return said;
+      }
+
+      /// What every column has, the RAM's ([availableHelps] for 「still
+      /// available」 in each column there is).
+      Map<String, Set<String?>> everyColumns(Set<String?> availableHelps) {
+        final s = AppText.strings;
+        return {
+          s.memoryItemUndo: {s.memoryUndoStepsHelp, s.memoryItemUndoHelp},
+          s.memoryPlaybackCache: {s.memoryPlaybackCacheHelp},
+          s.memoryDeviceTotal: {s.memoryDeviceTotalHelp},
+          s.memoryAllowance: {s.memoryAllowanceHelp},
+          s.memoryProcessTotal: {s.memoryProcessTotalHelp},
+          s.memoryTracked: {s.memoryTrackedHelp},
+          s.memoryUntracked: {s.memoryUntrackedHelp},
+          s.memoryAvailable: availableHelps,
+          s.memoryUnderAllowance: {s.memoryUnderAllowanceHelp},
+          s.memoryOutsideAllowance: {s.memoryOutsideAllowanceHelp},
+          s.memoryItemDrawings: {s.memoryItemDrawingsHelp},
+          s.memoryItemSheetInk: {s.memoryItemSheetInkHelp},
+          s.memoryItemBrushTips: {s.memoryItemBrushTipsHelp},
+          s.memoryItemEngineScratch: {s.memoryItemEngineScratchHelp},
+          s.memoryItemMoviePictures: {s.memoryItemMoviePicturesHelp},
+          s.memoryItemMovieDecoders: {s.memoryItemMovieDecodersHelp},
+          s.memoryItemFramePictures: {s.memoryItemFramePicturesHelp},
+          s.memoryItemTileImages: {s.memoryItemTileImagesHelp},
+          s.memoryItemImageCache: {s.memoryItemImageCacheHelp},
+          s.memoryItemPanelRasters: {s.memoryItemPanelRastersHelp},
+          s.memoryItemViewerPages: {s.memoryItemViewerPagesHelp},
+          s.memoryItemStoryboardThumbnails: {
+            s.memoryItemStoryboardThumbnailsHelp,
+          },
+          s.memoryItemSheetImages: {s.memoryItemSheetImagesHelp},
+          s.memoryItemTextImages: {s.memoryItemTextImagesHelp},
+          s.memoryItemStrokePreviews: {s.memoryItemStrokePreviewsHelp},
+          s.memoryItemTimelineTiles: {s.memoryItemTimelineTilesHelp},
+        };
+      }
+
+      testWidgets('a GPU of its own: the RAM\'s names and the VRAM\'s, '
+          '「still available」 said as each column\'s OS says it', (
+        tester,
+      ) async {
+        readsTheGpuAs(discrete);
+        await showTheSection(tester);
+        final s = AppText.strings;
+
+        expect(saidOnHover(tester), {
+          ...everyColumns({s.memoryAvailableHelp, s.memoryVramAvailableHelp}),
+          s.memoryItemGpuInSystem: {s.memoryItemGpuInSystemHelp},
+          s.memoryDeviceVram: {s.memoryDeviceVramHelp},
+          s.memoryBudget: {s.memoryBudgetHelp},
+          s.memoryGpuTotal: {s.memoryGpuTotalHelp},
+          s.memoryVramUntracked: {s.memoryVramUntrackedHelp},
+        });
+        await tester.pump(const Duration(milliseconds: 600));
+      }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+      testWidgets('a GPU that shares the RAM: one column, and that it shares '
+          'it', (tester) async {
+        readsTheGpuAs(integrated);
+        await showTheSection(tester);
+        final s = AppText.strings;
+
+        expect(saidOnHover(tester), {
+          ...everyColumns({s.memoryAvailableHelp}),
+          s.memoryRamSharedWithGpu: {s.memoryRamSharedWithGpuHelp},
+        });
+        await tester.pump(const Duration(milliseconds: 600));
+      }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+    });
 
     testWidgets('above the columns, each its name and its number with the '
         'unit beside it — 200 steps and 10 s to start — dragged, or typed on '

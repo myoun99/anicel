@@ -12,6 +12,7 @@ import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/timeline_coverage.dart' show coveringDrawingBlockAt;
 import '../../models/timeline_row_address.dart';
+import '../../models/track_conte_words_row.dart' show trackIdOfConteWordsRow;
 import '../../models/track_projection_row.dart' show trackIdOfProjectionRow;
 import '../../models/track_transform_lane_carrier.dart'
     show trackIdOfTransformLaneCarrier;
@@ -1080,6 +1081,13 @@ class StoryboardEditLaneKey extends StoryboardEditTarget {
   const StoryboardEditLaneKey();
 }
 
+/// The words block under the cursor on a track's words row — the conte
+/// panel's words, in their window (I-219: 「블록에서 편집버튼 통해서
+/// 편집창 열면 내용 편집가능」).
+class StoryboardEditConteWords extends StoryboardEditTarget {
+  const StoryboardEditConteWords();
+}
+
 /// The timeline's own cells — a cell band (F-186), or the cell a projection
 /// row is stood on (I-73: a conte row's panel, the camera row's key) — so
 /// their Edit is the timeline's ([editSelectionInstance]).
@@ -1504,6 +1512,13 @@ class StoryboardToolbarPanelContext
                 null
             ? const StoryboardEditTransitionSpan()
             : null;
+      case LayerRowAddress(:final layerId)
+          when trackIdOfConteWordsRow(layerId) != null:
+        // I-219: the words block under the playhead — dark where no panel
+        // stands there, as every row's Edit is on an empty cell (F-105).
+        return session.storyboardCursor.conteWordsBlockStoodOn == null
+            ? null
+            : const StoryboardEditConteWords();
       case LayerRowAddress(:final layerId)
           when trackIdOfProjectionRow(layerId) != null:
         // A projection row's cell is the timeline's own, so its Edit is the

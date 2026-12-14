@@ -14,37 +14,23 @@ import 'package:anicel/src/services/brush_tip_coverage.dart';
 
 import 'abr_test_builder.dart';
 
-/// Writes a `brVr` dynamics descriptor (control type + jitter).
-void _writeBrVr(
-  AbrBytes desc,
-  String key, {
-  required int control,
-  required double jitterPercent,
-}) {
-  desc.key(key);
-  desc.asciiChars('Objc');
-  desc.unicode('');
-  desc.key('brVr');
-  desc.i32(2);
-  desc.key('bVTy');
-  desc.asciiChars('long');
-  desc.i32(control);
-  desc.key('jitter');
-  desc.untf('#Prc', jitterPercent);
-}
-
 /// Sampled + computed brush descriptor payload (`desc` section). The first
 /// brush blends with [mainBlend], and its dual tip names [dualBlend] when
 /// one is given — `BlnM` terms, written as Photoshop writes them.
 ///
 /// With [dualWay] the dual tip has a spacing, angle, roundness and
 /// scatter of its own, under the keys the main tip's are written with.
+///
+/// Its tool settings keep [smoothing] on or off, with the options bar's
+/// [smoothingValue] where one is given — none, as older Photoshops wrote.
 Uint8List _descPayload({
   required String sampledUuid,
   int angleControl = 6,
   String mainBlend = 'Mltp',
   String? dualBlend,
   bool dualWay = false,
+  bool smoothing = true,
+  double? smoothingValue,
 }) {
   final desc = AbrBytes();
   desc.i32(16); // descriptor version
@@ -63,13 +49,13 @@ Uint8List _descPayload({
   desc.i32(14);
   desc.key('Nm  ');
   desc.text('Fancy Chalk');
-  // Photoshop's tool-settings bundle: opacity and flow import, blend mode
-  // and smoothing must NOT (they are hand settings, R26 #10).
+  // Photoshop's tool-settings bundle: opacity, flow and smoothing import,
+  // a normal blend mode locks nothing (R26 #10).
   desc.key('toolOptions');
   desc.asciiChars('Objc');
   desc.unicode('');
   desc.key('PbTl');
-  desc.i32(4);
+  desc.i32(smoothingValue == null ? 4 : 5);
   desc.key('Opct');
   desc.asciiChars('long');
   desc.i32(70);
@@ -82,7 +68,12 @@ Uint8List _descPayload({
   desc.key(mainBlend);
   desc.key('smoothing');
   desc.asciiChars('bool');
-  desc.u8(1);
+  desc.u8(smoothing ? 1 : 0);
+  if (smoothingValue != null) {
+    desc.key('smoothingValue');
+    desc.asciiChars('doub');
+    desc.f64(smoothingValue);
+  }
   desc.key('dualBrush');
   desc.asciiChars('Objc');
   desc.unicode('');
@@ -122,19 +113,19 @@ Uint8List _descPayload({
     desc.key('bothAxes');
     desc.asciiChars('bool');
     desc.u8(0);
-    _writeBrVr(desc, 'scatterDynamics', control: 0, jitterPercent: 120);
+    writeBrVr(desc, 'scatterDynamics', control: 0, jitterPercent: 120);
   }
   desc.key('useTipDynamics');
   desc.asciiChars('bool');
   desc.u8(1);
   desc.key('minimumDiameter');
   desc.untf('#Prc', 65);
-  _writeBrVr(desc, 'szVr', control: 2, jitterPercent: 30);
-  _writeBrVr(desc, 'angleDynamics', control: angleControl, jitterPercent: 10);
+  writeBrVr(desc, 'szVr', control: 2, jitterPercent: 30);
+  writeBrVr(desc, 'angleDynamics', control: angleControl, jitterPercent: 10);
   desc.key('usePaintDynamics');
   desc.asciiChars('bool');
   desc.u8(1);
-  _writeBrVr(desc, 'opVr', control: 2, jitterPercent: 0);
+  writeBrVr(desc, 'opVr', control: 2, jitterPercent: 0);
   desc.key('useScatter');
   desc.asciiChars('bool');
   desc.u8(1);
@@ -144,7 +135,7 @@ Uint8List _descPayload({
   desc.key('bothAxes');
   desc.asciiChars('bool');
   desc.u8(1);
-  _writeBrVr(desc, 'scatterDynamics', control: 0, jitterPercent: 200);
+  writeBrVr(desc, 'scatterDynamics', control: 0, jitterPercent: 200);
   desc.key('Brsh');
   desc.asciiChars('Objc');
   desc.unicode('');
@@ -221,76 +212,6 @@ final List<int> _tipOnePixels = [
 /// A 4x4 uniform tip.
 final List<int> _tipTwoPixels = List<int>.filled(16, 200);
 
-/// Writes one `patt` pattern record: header, name, uuid, then a virtual
-/// memory array per channel. [rle] packs the planes the way Photoshop does
-/// once a pattern gets large.
-void _writePatternRecord(
-  AbrBytes patt, {
-  required String name,
-  required String id,
-  required int width,
-  required int height,
-  required List<int> Function(int channel) plane,
-  int channels = 3,
-  bool rle = false,
-}) {
-  final record = AbrBytes();
-  record.i32(1); // record version
-  record.i32(3); // image mode: RGB
-  record.i16(height);
-  record.i16(width);
-  record.unicode(name);
-  record.pascal(id);
-
-  record.i32(3); // array list version
-  record.i32(0); // array list length (unread)
-  record.i32(0); // top
-  record.i32(0); // left
-  record.i32(height);
-  record.i32(width);
-  record.i32(24); // declared channel slots, as Photoshop writes them
-
-  for (var channel = 0; channel < 24; channel += 1) {
-    if (channel >= channels) {
-      record.i32(0); // written = false
-      record.i32(0); // length
-      continue;
-    }
-    final body = AbrBytes();
-    body.i32(8); // pixel depth
-    body.i32(0);
-    body.i32(0);
-    body.i32(height);
-    body.i32(width);
-    body.i16(8); // pixel depth, repeated
-    body.u8(rle ? 1 : 0);
-    final pixels = plane(channel);
-    if (rle) {
-      // One literal run per scanline: a 1-byte count then the row.
-      for (var y = 0; y < height; y += 1) {
-        body.i16(width + 1);
-      }
-      for (var y = 0; y < height; y += 1) {
-        body.u8(width - 1); // literal run of `width` bytes
-        body.raw(pixels.sublist(y * width, (y + 1) * width));
-      }
-    } else {
-      body.raw(pixels);
-    }
-    final bytes = body.bytes;
-    record.i32(1); // written
-    record.i32(bytes.length);
-    record.raw(bytes);
-  }
-
-  final recordBytes = record.bytes;
-  patt.i32(recordBytes.length);
-  patt.raw(recordBytes);
-  while (patt.bytes.length % 4 != 0) {
-    patt.u8(0);
-  }
-}
-
 Uint8List _fixtureAbr({
   bool includeDesc = true,
   bool corruptDesc = false,
@@ -299,6 +220,8 @@ Uint8List _fixtureAbr({
   String mainBlend = 'Mltp',
   String? dualBlend,
   bool dualWay = false,
+  bool smoothing = true,
+  double? smoothingValue,
 }) {
   final samp = AbrBytes();
   writeSampEntry(
@@ -320,7 +243,7 @@ Uint8List _fixtureAbr({
   // Two patterns: a raw one that nothing references, and the RLE one the
   // computed brush asks for by uuid.
   final patt = AbrBytes();
-  _writePatternRecord(
+  writePatternRecord(
     patt,
     name: 'plain paper',
     id: 'pattern-raw-uuid',
@@ -328,7 +251,7 @@ Uint8List _fixtureAbr({
     height: 4,
     plane: (_) => List<int>.filled(16, 90),
   );
-  _writePatternRecord(
+  writePatternRecord(
     patt,
     name: 'packed paper',
     id: 'pattern-rle-uuid',
@@ -357,6 +280,8 @@ Uint8List _fixtureAbr({
             mainBlend: mainBlend,
             dualBlend: dualBlend,
             dualWay: dualWay,
+            smoothing: smoothing,
+            smoothingValue: smoothingValue,
           );
     write8bimSection(file, 'desc', payload);
   }
@@ -519,6 +444,42 @@ void main() {
         );
         expect(chalk.settings.blendMode, mode, reason: term);
       }
+    });
+
+    test('🗣️the smoothing kept with the tool settings is the brush\'s '
+        'stabilization, on the scale the options bar shows it — none where '
+        'it is off or holds no value', () async {
+      // brush-readers-drop-settings-the-app-has-Q2 (유저 2026-12-12) 「가져온다
+      // — 두 리더 한 법」; -Q3: Gouache Detail keeps 26, and Photoshop
+      // shows 「10% 로 나온다」 — a 0..255 scale. 168 is NOAH's. -Q4: NOAH's
+      // ALL PURPOSE keeps 168 with it off, and Photoshop shows none —
+      // 「우리식으로 꺼짐으로 하면될듯」.
+      Future<double> stabilizationOf({
+        bool smoothing = true,
+        double? smoothingValue,
+      }) async => (await decodeAbrBrushFile(
+        _fixtureAbr(smoothing: smoothing, smoothingValue: smoothingValue),
+        sourceName: 'fixture',
+      )).presets
+          .firstWhere((p) => p.name == 'Fancy Chalk')
+          .settings
+          .correction
+          .stabilization;
+
+      expect(await stabilizationOf(smoothingValue: 26), 10);
+      expect(await stabilizationOf(smoothingValue: 168), 66);
+      expect(await stabilizationOf(smoothingValue: 255), 100);
+      expect(
+        await stabilizationOf(smoothing: false, smoothingValue: 168),
+        0,
+        reason: 'off, its value kept for when it comes back on',
+      );
+      expect(
+        await stabilizationOf(),
+        0,
+        reason: 'no value: our 0, as a Clip Studio file without its '
+            '手ブレ補正 reads (F-418-Q6)',
+      );
     });
 
     test('a dual tip combines through linear burn and hard mix', () async {

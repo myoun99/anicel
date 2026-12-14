@@ -129,8 +129,8 @@ void main() {
     final hook = File('packages/gpu_engine/hook/build.dart')
         .readAsStringSync()
         .replaceAll('\r\n', '\n');
-    expect(hook, contains('final windows = input.config.buildCodeAssets &&\n'
-        '        input.config.code.targetOS == OS.windows;'));
+    expect(hook, contains('if (!input.config.buildCodeAssets) return;\n'
+        '  final windows = input.config.code.targetOS == OS.windows;'));
     expect(hook, contains('await withTargetAimed(input.outputDirectory, '
         'folder, linked: windows,'));
   });

@@ -19,7 +19,9 @@ import 'axis_bar_gesture.dart';
 /// 확정 2026-09-18): 「미디어풀처럼 **선택할 필요, 서있는 로직이 없는곳**은
 /// 지금처럼 바로드래그, **브러시처럼 서있어야 하는곳**은 누른 상자 벗어나면
 /// 시작으로」. Not a second law — the same one, asked of a thing you first
-/// have to STAND on, where a tremor must stay a press.
+/// have to STAND on, where a tremor must stay a press. (The pool picks
+/// since F-702: a pick lifts on its first move, and a drag from anything
+/// else sweeps the picks — the rail's law, not a wait.)
 class OwningDraggable<T extends Object> extends Draggable<T> {
   const OwningDraggable({
     super.key,

@@ -308,6 +308,14 @@ pub fn video_memory(adapter: &wgpu::Adapter) -> Option<super::VideoMemory> {
     })
 }
 
+/// The most views the shaders' heap has had given out at once, and how
+/// many it holds (device.rs `VIEWS`; wgpu-hal `Device::views_held`, ours).
+pub fn views_held(device: &wgpu::Device) -> Option<(u64, u64)> {
+    // SAFETY: only reads the heap's two counts.
+    let hal = unsafe { device.as_hal::<Dx12>() }?;
+    Some(hal.views_held())
+}
+
 /// Why the device went, as D3D12 says it was removed
 /// (`GetDeviceRemovedReason`, [`removed_by`]) — unsaid while D3D12 names
 /// no reason: the device is there still, or went by no word of its
@@ -442,6 +450,23 @@ pub fn keep_shaders(device: &wgpu::Device, folder: Option<PathBuf>) {
         hal_device.keep_shaders_in(folder);
         hal_device.read_baked_shaders_from(baked_beside_engine());
     }
+}
+
+/// Lets go of each of `device`'s modules' naga IR once a pipeline is made
+/// of it (vendor/wgpu-hal, auxil/let_go.rs — Vulkan's and Metal's by the same code).
+pub fn let_go_of_shader_ir(device: &wgpu::Device) {
+    // SAFETY: only says what the hal device does after a pipeline.
+    if let Some(hal_device) = unsafe { device.as_hal::<Dx12>() } {
+        hal_device.let_go_of_shader_ir(true);
+    }
+}
+
+/// How many of `device`'s modules' IR was let go of
+/// ([`let_go_of_shader_ir`]).
+#[cfg(test)]
+pub fn shader_ir_let_go(device: &wgpu::Device) -> Option<u64> {
+    // SAFETY: only reads a count.
+    unsafe { device.as_hal::<Dx12>() }.map(|hal_device| hal_device.shader_ir_let_go())
 }
 
 /// How many of `device`'s shaders the folder baked beside the engine has

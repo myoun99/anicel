@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../panels/panel_collapsed_scope.dart';
 import '../playback/shown_pace_readout.dart' show PaceRun;
+import '../shortcuts/editor_action_icons.dart' show editorActionGlyph;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../text/app_strings.dart';
 import '../../models/camera_instruction.dart';
@@ -14,6 +15,7 @@ import '../../models/attached_layer_resolve.dart'
     show attachArrowPlacement, attachGroupRowsBySide;
 import '../../models/attached_placement.dart';
 import '../../models/layer.dart';
+import '../../services/import/import_layer_spot.dart' show DroppedFiles;
 import '../../services/audio/audio_peaks_extractor.dart';
 import '../audio/sound_cannot_play.dart';
 import '../dialogs/link_window.dart' show LinkKind;
@@ -62,6 +64,7 @@ import 'timeline_ruler_cursor_overlay.dart' show ReadyRunsIn;
 import 'timeline_section_policy.dart';
 import 'xsheet_timeline_grid.dart';
 
+import '../../models/project.dart' show defaultProjectSeLinesRead;
 import '../../models/project_frame_rate.dart';
 import 'frame_ruler_view.dart';
 import 'row_picture.dart' show RowPictures;
@@ -155,6 +158,7 @@ class TimelinePanel extends StatefulWidget {
     this.timelineLayerAxisOffset,
     this.xsheetLayerAxisOffset,
     this.projectFrameRate = ProjectFrameRate.fps24,
+    this.seLinesRead = defaultProjectSeLinesRead,
     this.expandedLaneLayerIds = const {},
     this.laneGraphs = LaneGraphsView.none,
     this.laneGraphVerbs,
@@ -323,18 +327,18 @@ class TimelinePanel extends StatefulWidget {
   onDropMediaAssetOnSeBlock;
 
   /// A media-browser row dropped on a drawing layer; null refuses the drag.
-  final void Function(LayerId layerId, int frameIndex, String path)?
+  final void Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   onDropMediaAssetOnLayer;
 
   /// Whether a file at a frame of a row can land there; null is yes.
-  final bool Function(LayerId layerId, int frameIndex, String path)?
+  final bool Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   acceptsMediaAssetOnLayer;
 
   /// Where a file being dragged STANDS on a row, per pointer step — what
   /// the silhouette is drawn from. It travels beside the accepts answer
   /// because they are two halves of one hover: whether it may land, and
   /// where it would.
-  final void Function(LayerId layerId, int frameIndex, String path)?
+  final void Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   onHoverMediaAssetOnLayer;
 
   /// The file left the rows without being let go.
@@ -342,7 +346,7 @@ class TimelinePanel extends StatefulWidget {
 
   /// A media-browser row let go on the layer area, at a gap between rows;
   /// null refuses the drag.
-  final void Function(List<Layer> displayLayers, int slot, String path)?
+  final void Function(List<Layer> displayLayers, int slot, DroppedFiles dropped)?
   onDropMediaAssetBetweenLayers;
 
   /// The S row's speaker — a mute toggle — and its Total bar's release,
@@ -598,6 +602,10 @@ class TimelinePanel extends StatefulWidget {
 
   final ProjectFrameRate projectFrameRate;
 
+  /// Whether the SE blocks show their lines in kana — the project's
+  /// (`Project.seLinesRead`, I-223).
+  final bool seLinesRead;
+
   /// AE-style property lanes (twirl-down rows under a layer): expansion
   /// state, toggle and the generic lane provider.
   final Set<LayerId> expandedLaneLayerIds;
@@ -805,6 +813,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
       soundCannotPlay: widget.soundCannotPlay,
       seClipMarkerTooltip: widget.seClipMarkerTooltip,
       projectFrameRate: widget.projectFrameRate,
+      seLinesRead: widget.seLinesRead,
       rulerView: widget.rulerView,
       sheetPages: widget.sheetPages,
       onRulerViewChanged: widget.onRulerViewChanged,
@@ -1040,6 +1049,6 @@ class TimelineOrientationToggle extends StatelessWidget {
         : AppText.strings.tlShowTimeline,
     shortcuts: const [EditorActionIds.timelineOrientationToggle],
     onPressed: () => onChanged(orientation.toggled),
-    icon: const Icon(Icons.swap_horiz),
+    icon: editorActionGlyph(EditorActionIds.timelineOrientationToggle)!,
   );
 }

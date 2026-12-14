@@ -95,6 +95,7 @@ class SheetCanvasPanel extends StatefulWidget {
     this.brushSwitch,
     required this.drawingOn,
     this.brushToolState,
+    this.colorBackground,
     this.toolHold,
     required this.content,
   });
@@ -177,6 +178,10 @@ class SheetCanvasPanel extends StatefulWidget {
   /// handed no tool at all and ran the brush's defaults, and the windows
   /// laid the brush's stroke under whatever was in hand.
   final ValueListenable<BrushToolState>? brushToolState;
+
+  /// Pass-through — see [BrushCanvasPanel.colorBackground]: a sheet's
+  /// window is drawn in as the canvas is (F-420), with the same colours.
+  final ValueListenable<int>? colorBackground;
 
   /// Pass-through — see [BrushCanvasPanel.toolHold]: a tool held over the
   /// tool in hand is no tool put down on the sheet either.
@@ -308,7 +313,6 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
   @override
   Widget build(BuildContext context) {
     final widget = this.widget;
-    final scale = widget.paperScale;
     final runs = _runs;
     return BrushCanvasPanel(
       coordinator: null,
@@ -323,6 +327,8 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
       allowViewRotation: false,
       // F-179 · F-272: a sheet is a printed page — no pasteboard, on black.
       canvasBase: true,
+      // 🗣️I-218: the vertical bar alone, the whole edge long.
+      panbars: CanvasPanbars.tall,
       bottomBarLeading: _barLeading,
       bottomBarSettings: widget.bottomBarSettings,
       transport: widget.transport,
@@ -348,24 +354,31 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
       // viewer's: a tip over what it cannot draw on is a false
       // affordance).
       brushToolState: runs ? widget.brushToolState : null,
+      colorBackground: widget.colorBackground,
       toolHold: widget.toolHold,
       oneFingerAction: runs ? null : CanvasTouchDragAction.navigate,
       runsTheSelectedTool: runs,
       toolCursorsEnabled: runs,
       contentShapeTargetAt: _shapes.at,
       contentTakesPressAt: _shapes.takesPressAt,
-      contentOverride: (context, paperView) => SheetShapeScope(
+      contentOverride: _paper,
+    );
+  }
+
+  /// The panel's content: the sheet's paper with its pictures, seen as the
+  /// panel's [paperView] sees it, in the sheet's units, under the shapes'
+  /// targets.
+  Widget _paper(BuildContext context, CanvasViewport paperView) =>
+      SheetShapeScope(
         targets: _shapes,
         child: PaperWithItsPictures(
           view: renderSnappedViewport(
-            sheetUnitsView(paperView, scale),
+            sheetUnitsView(paperView, widget.paperScale),
             EffectiveDevicePixelRatio.of(context),
           ),
           builder: widget.content,
         ),
-      ),
-    );
-  }
+      );
 }
 
 /// THE BRUSH SWITCH — 「브러시 허용」 ([SheetCanvasPanel.brushSwitch]): one

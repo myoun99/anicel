@@ -191,10 +191,12 @@ const _ringsOfTheirOwn = <String, String>{
 /// wore one; the pill's pair is written once now (`targetPillVerbs`), so
 /// one file wears it again.
 const _checkMarkVerbs = <String, String>{
-  'lib/src/ui/canvas/canvas_target_pill.dart':
-      'the APPLY button of the pill a canvas verb wears — a move/transform '
-      'session, a canvas or the camera frame adjusted on the canvas: it '
-      'lands what the pill stands under',
+  'lib/src/ui/shortcuts/editor_action_icons.dart':
+      '확정\'s face — the APPLY button of the pill a canvas verb wears (a '
+      'move/transform session, a canvas or the camera frame adjusted on '
+      'the canvas: it lands what the pill stands under) and the rail\'s '
+      'confirm, both ✓ (the-shortcut-window-shows-each-actions-icon-Q1 a, '
+      '유저 2026-12-14). ↩️The pill drew it itself',
   'lib/src/ui/widgets/number_pad.dart':
       'the APPLY key of the number pad a value\'s pencil opens (I-134): it '
       'hands the typed number on and closes the pad, as Enter does',

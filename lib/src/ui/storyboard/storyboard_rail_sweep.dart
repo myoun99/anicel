@@ -43,7 +43,9 @@ class _StoryboardRailSweep {
   /// S2 alone (found by text-scale-storyboard-rows).
   ///
   /// The rows a section pin freezes stand where their band holds them
-  /// (F-689, [railRowsShownAlong]).
+  /// (F-689, [railRowsShownAlong]). The words row the foot's band holds
+  /// (I-219) wears no layer a sweep reaches, so the band past it is the
+  /// carried rows' end.
   List<RailSwipeRow<TimelineDisplayRow>> rowsIn(double fromY, double toY) {
     final table = _rows.windowTable;
     final frozen = _state._freeze.count;

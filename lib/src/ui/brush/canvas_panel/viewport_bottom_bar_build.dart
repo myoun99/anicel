@@ -224,7 +224,7 @@ class _BottomBarBuild {
           keyValue: 'canvas-viewport-reset',
           label: AppText.strings.viewResetView,
           shortcuts: _bar._viewKeys(const [EditorActionIds.canvasResetView]),
-          icon: Icons.crop_free,
+          icon: editorActionIcon(EditorActionIds.canvasResetView),
           onSelected: _bar.onReset,
           enabled: _oneToOneChanges,
           resets: true,
@@ -238,7 +238,7 @@ class _BottomBarBuild {
           keyValue: 'canvas-viewport-zoom-out',
           label: editorActionLabel(EditorActionIds.canvasZoomOut),
           shortcuts: _bar._viewKeys(const [EditorActionIds.canvasZoomOut]),
-          icon: Icons.zoom_out,
+          icon: editorActionIcon(EditorActionIds.canvasZoomOut),
           onSelected: _bar.onZoomOut,
           enabled: _bar.viewEnabled,
         ),
@@ -246,7 +246,7 @@ class _BottomBarBuild {
           keyValue: 'canvas-viewport-zoom-in',
           label: editorActionLabel(EditorActionIds.canvasZoomIn),
           shortcuts: _bar._viewKeys(const [EditorActionIds.canvasZoomIn]),
-          icon: Icons.zoom_in,
+          icon: editorActionIcon(EditorActionIds.canvasZoomIn),
           onSelected: _bar.onZoomIn,
           enabled: _bar.viewEnabled,
         ),
@@ -472,7 +472,7 @@ class _BottomBarBuild {
           keyValue: 'canvas-viewport-rotate-reset',
           tooltip: AppText.strings.viewStraighten,
           shortcuts: const [EditorActionIds.canvasStraighten],
-          icon: const Icon(Icons.refresh),
+          icon: editorActionGlyph(EditorActionIds.canvasStraighten)!,
           // Out where the view is not turned: straightening it would
           // change nothing (F-583).
           onPressed: rotationDegrees == 0 ? null : _bar.onRotateReset,
@@ -497,7 +497,7 @@ class _BottomBarBuild {
     keyValue: 'canvas-viewport-rotate-ccw',
     tooltip: AppText.strings.viewRotateLeft,
     shortcuts: const [EditorActionIds.canvasRotateCcw],
-    icon: const Icon(Icons.rotate_left),
+    icon: editorActionGlyph(EditorActionIds.canvasRotateCcw)!,
     onPressed: _bar.onRotateCcw,
   );
 
@@ -505,7 +505,7 @@ class _BottomBarBuild {
     keyValue: 'canvas-viewport-rotate-cw',
     tooltip: AppText.strings.viewRotateRight,
     shortcuts: const [EditorActionIds.canvasRotateCw],
-    icon: const Icon(Icons.rotate_right),
+    icon: editorActionGlyph(EditorActionIds.canvasRotateCw)!,
     onPressed: _bar.onRotateCw,
   );
 
@@ -522,7 +522,7 @@ class _BottomBarBuild {
     keyValue: 'canvas-viewport-fit',
     tooltip: AppText.strings.viewFitToView,
     shortcuts: const [EditorActionIds.canvasFit],
-    icon: const Icon(Icons.fit_screen),
+    icon: editorActionGlyph(EditorActionIds.canvasFit)!,
     onPressed: _bar.viewEnabled ? _bar.onFit : null,
   );
 
@@ -576,7 +576,7 @@ class _BottomBarBuild {
     keyValue: 'canvas-viewport-zoom-out',
     tooltip: editorActionLabel(EditorActionIds.canvasZoomOut),
     shortcuts: const [EditorActionIds.canvasZoomOut],
-    icon: const Icon(Icons.zoom_out),
+    icon: editorActionGlyph(EditorActionIds.canvasZoomOut)!,
     onPressed: _bar.viewEnabled ? _bar.onZoomOut : null,
   );
 
@@ -584,7 +584,7 @@ class _BottomBarBuild {
     keyValue: 'canvas-viewport-zoom-in',
     tooltip: editorActionLabel(EditorActionIds.canvasZoomIn),
     shortcuts: const [EditorActionIds.canvasZoomIn],
-    icon: const Icon(Icons.zoom_in),
+    icon: editorActionGlyph(EditorActionIds.canvasZoomIn)!,
     onPressed: _bar.viewEnabled ? _bar.onZoomIn : null,
   );
 

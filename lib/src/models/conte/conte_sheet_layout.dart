@@ -677,7 +677,7 @@ List<ContePageLayout> layoutConteSheet(
       final cutId = entry.key;
       final startRow = entry.value;
       final endRow = bandEndRow[cutId]!;
-      final cut = source.cuts.firstWhere((c) => c.cutId.value == cutId);
+      final cut = source.cutById(cutId);
       final top = metrics.rowTop(startRow);
       final bottom = metrics.rowTop(endRow);
       bands.add(

@@ -15,7 +15,9 @@ import '../../models/pasteboard_bounds.dart'
 import '../../models/project_background.dart';
 import '../../native/composite_tree_plan.dart' show strengthOf;
 import '../../services/camera_projection_matrix.dart';
-import '../../services/playback/frame_demand.dart' show FrameGhosts;
+import '../../services/layer_pose_matrix.dart' show viewportOfTheShot;
+import '../../services/playback/frame_demand.dart'
+    show FrameGhosts, nameTagsPictureOf;
 import '../../services/playback/playback_frame_mapping.dart';
 import '../canvas/canvas_layer_stack_view.dart'
     show
@@ -252,7 +254,12 @@ class CanvasTrackStackView extends StatelessWidget {
           first,
           view,
           around: (picture) => _laidFirst(first, view, ratio, picture),
-          over: [for (final unit in rest) _shownOn(unit, view, ratio)],
+          over: [
+            if (_nameTagsOf(first, view) case final tags?)
+              ShownGuest(tags, around: (tags, _) => [?tags]),
+            ShownParts(_overFirst(first, view)),
+            for (final unit in rest) _shownOn(unit, view, ratio),
+          ],
         ),
       ],
     );
@@ -261,27 +268,30 @@ class CanvasTrackStackView extends StatelessWidget {
   /// What the first cut of a frame lays on its screen with its [picture]:
   /// the picture as the editing canvas lays its own ([laidOnItsStage]) —
   /// the stage's planes under it where it is the stage's, cut where the
-  /// camera's shot cuts it —, its veils over it, and where
-  /// the cut is thinned — an O.L dissolving it into nothing — the floor
-  /// over all of it at the share it gives up, as the editing canvas washes
-  /// its own (`backdropShareUnder`): its planes lie on the screen under
-  /// it, and a picture thinned over them would show them through it.
+  /// camera's shot cuts it. What lies over it — its shot's name tags
+  /// ([_nameTagsOf]), then [_overFirst] — goes on the same screen over it.
   List<ScreenStackPart> _laidFirst(
     _Unit unit,
     CanvasViewport view,
     double ratio,
     StackedScreen picture,
-  ) {
+  ) => laidOnItsStage(picture, unit.isStage ? _planes : null, (
+    canvasSize: unit.position.cut.canvasSize,
+    shot: unit.shot,
+    view: view,
+    devicePixelRatio: ratio,
+  ));
+
+  /// What lies over the first cut's picture and its shot's name tags
+  /// ([_laidFirst]): its veils, and where the cut is thinned — an O.L
+  /// dissolving it into nothing — the floor over all of it at the share it
+  /// gives up, as the editing canvas washes its own (`backdropShareUnder`):
+  /// its planes lie on the screen under it, and a picture thinned over them
+  /// would show them through it.
+  List<ScreenStackPart> _overFirst(_Unit unit, CanvasViewport view) {
     final weight = unit.isStage ? unit.unitOpacity : unit.pictureOpacity;
     final floor = stackPaintOfPlane(_floorOnScreen);
-    final canvasSize = unit.position.cut.canvasSize;
     return [
-      ...laidOnItsStage(picture, unit.isStage ? _planes : null, (
-        canvasSize: canvasSize,
-        shot: unit.shot,
-        view: view,
-        devicePixelRatio: ratio,
-      )),
       ..._veilsOf(unit, view, thinnedBy: 1),
       if (floor != null && weight < 1)
         StackedGroup([
@@ -399,8 +409,50 @@ class CanvasTrackStackView extends StatelessWidget {
   ShownGuest _shownOn(_Unit unit, CanvasViewport view, double ratio) =>
       ShownGuest(
         _pictureOf(unit, view),
-        around: (picture) => _partsOf(unit, view, ratio, picture),
+        riders: [?_nameTagsOf(unit, view)],
+        around: (picture, riders) =>
+            _partsOf(unit, view, ratio, picture, tags: riders.firstOrNull),
       );
+
+  /// [unit]'s shot's name tags — its shot's own picture of them
+  /// (`FrameGhosts.nameTags`, stacked as the warmer stacks it) — laid
+  /// where the camera's frame stands: seen through the camera, the frame
+  /// [view] lays, still while the camera moves; through none, where the
+  /// camera stands on the cut's canvas. Fitted, as the frame is laid
+  /// ([cameraFrameOutline]) — kept by its cut's key in this stack, as its
+  /// picture is ([TrackStackPictureKey]). None where the shot names no one:
+  /// a picture of nothing is a pass of the screen for nothing.
+  ///
+  /// 🗣️F-651 (유저 2026-12-12: 「완성된 카메라 위에 올리는식으로 구조
+  /// 바꿔서 안흔들리게」). ↩️Rows of the cut's picture, laid back through
+  /// the camera onto the canvas's grid at every frame.
+  FramePictureView? _nameTagsOf(_Unit unit, CanvasViewport view) {
+    final cut = unit.position.cut;
+    final frame = unit.position.localFrameIndex;
+    final tags = nameTagsPictureOf(cut, frame);
+    final nodes = pictures.pictures.stackOf(tags);
+    if (nodes.isEmpty) {
+      return null;
+    }
+    return FramePictureView(
+      key: TrackStackPictureKey(
+        key ?? const ValueKey<String>('canvas-track-stack-view'),
+        cut.id,
+        FrameGhosts.nameTags,
+      ),
+      run: pictures,
+      picture: tags,
+      nodes: nodes,
+      viewport: unit.shot == null
+          ? viewportOfTheShot(
+              view,
+              shotPlacement(cameraPoseOf(cut, frame), cameraFrameSize),
+            )
+          : view,
+      landing: PictureLanding.fitted,
+      laysWhatItMisses: run == null,
+    );
+  }
 
   /// What [unit] lays on a screen with its [picture] — none yet where null:
   /// the stage's planes under it, its veils over it, the picture cut where
@@ -410,8 +462,9 @@ class CanvasTrackStackView extends StatelessWidget {
     _Unit unit,
     CanvasViewport view,
     double ratio,
-    StackedScreen? picture,
-  ) {
+    StackedScreen? picture, {
+    required StackedScreen? tags,
+  }) {
     final cut = unit.position.cut;
     final shot = unit.shot;
     return [
@@ -429,6 +482,10 @@ class CanvasTrackStackView extends StatelessWidget {
             opacity: strengthOf(unit.pictureOpacity),
             within: shotOutlines(view, shot, cut.canvasSize),
           ),
+        // Its shot's name tags, thinned with its picture — what stands in
+        // the shot ends where the shot does: its picture is the frame's.
+        if (tags != null)
+          StackedGroup([tags], opacity: strengthOf(unit.pictureOpacity)),
         ..._veilsOf(unit, view, thinnedBy: unit.pictureOpacity),
       ], opacity: strengthOf(unit.unitOpacity)),
     ];
@@ -487,17 +544,28 @@ class CanvasTrackStackView extends StatelessWidget {
 /// stacks mounted at once share a [scope]: each mount keys its own
 /// (`EditorCanvasArea`).
 final class TrackStackPictureKey extends GlobalKey<State<StatefulWidget>> {
-  const TrackStackPictureKey(this.scope, this.cut) : super.constructor();
+  const TrackStackPictureKey(
+    this.scope,
+    this.cut, [
+    this.picture = FrameGhosts.none,
+  ]) : super.constructor();
 
   final Key scope;
   final CutId cut;
 
-  @override
-  bool operator ==(Object other) =>
-      other is TrackStackPictureKey && other.scope == scope && other.cut == cut;
+  /// Which of the cut's pictures: its frame's, or its shot's name tags'
+  /// (`FrameGhosts.nameTags`).
+  final FrameGhosts picture;
 
   @override
-  int get hashCode => Object.hash(scope, cut);
+  bool operator ==(Object other) =>
+      other is TrackStackPictureKey &&
+      other.scope == scope &&
+      other.cut == cut &&
+      other.picture == picture;
+
+  @override
+  int get hashCode => Object.hash(scope, cut, picture);
 }
 
 /// A covered cut's share of a frame ([CanvasTrackStackView._unitOf]): seen

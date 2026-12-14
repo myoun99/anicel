@@ -14,9 +14,28 @@ class _XdtsOverlapPass {
   XdtsSheetForm get _form => _page.form;
 
   /// The viewer's mark: its grey, multiplied into what lies under it.
-  static final Paint _mark = Paint()
-    ..color = const Color(0xFFA0A0A4)
-    ..blendMode = BlendMode.multiply;
+  static const Color _grey = Color(0xFFA0A0A4);
+
+  /// The grey's multiply in two blends the GPU lays by itself: [_intoInk]
+  /// the grey times what lies under it (`modulate`: s·d, keeping what lay
+  /// there its own cover), then [_intoBare] the grey where nothing covered
+  /// (`dstOver`: + s·(1 − da)) — s·d + s·(1 − da), an opaque grey's
+  /// multiply, on the paper and on a print of the O.L alone.
+  ///
+  /// 🗣️the-xdts-overlap-grey-still-multiplies-on-the-engine (관제
+  /// 2026-12-13): no blend of the engine's own past these, as the canvas
+  /// lays none (a-blurred-folder-cut-by-the-view-moves-on-vulkan Q3 · Q4,
+  /// 유저 2026-10-16 · 10-22: 「골은 b」) — Vulkan mixes an advanced blend
+  /// twice along the diagonal of the quad it draws (flutter#179547).
+  /// ↩️It was the engine's `BlendMode.multiply` (I-162-Q7, 11-05). ⛔A grey
+  /// mixed beforehand is not this mark: it darkens the form's green rules
+  /// and the camera block's writing it lies over.
+  static final Paint _intoInk = Paint()
+    ..color = _grey
+    ..blendMode = BlendMode.modulate;
+  static final Paint _intoBare = Paint()
+    ..color = _grey
+    ..blendMode = BlendMode.dstOver;
 
   static const String _startWord = '前O.L.';
   static const String _endWord = '後O.L.';
@@ -57,15 +76,15 @@ class _XdtsOverlapPass {
     final bottom = (_form.rowsTop + _form.rowBottom(row)).toDouble();
     final from = into / length;
     final to = (into + 1) / length;
-    canvas.drawPath(
-      Path()
-        ..moveTo(left + width * from, top)
-        ..lineTo(left + width * (1 - from), top)
-        ..lineTo(left + width * (1 - to), bottom)
-        ..lineTo(left + width * to, bottom)
-        ..close(),
-      _mark,
-    );
+    final mark = Path()
+      ..moveTo(left + width * from, top)
+      ..lineTo(left + width * (1 - from), top)
+      ..lineTo(left + width * (1 - to), bottom)
+      ..lineTo(left + width * to, bottom)
+      ..close();
+    canvas
+      ..drawPath(mark, _intoInk)
+      ..drawPath(mark, _intoBare);
   }
 
   /// The lengths in the viewer's words: each end's that has one, in its

@@ -109,6 +109,27 @@ void main() {
     );
   });
 
+  // I-217-Q2: a hand's reading is held with them too — kept and written
+  // with the line it was written for; taken back, the drawing is the one
+  // no hand read.
+  test('a hand\'s reading is kept with its line and read back, and taken '
+      'back it is the drawing no hand read', () {
+    final plain = read(const {'name': '一人'});
+    expect(plain.seReading, isNull);
+    final handRead = plain.copyWith(
+      seReading: (kana: 'ひとり', line: '一人'),
+    );
+    expect(handRead.seReading, (kana: 'ひとり', line: '一人'));
+    expect(handRead.debugHoldsRareFields, isTrue);
+    expect(handRead, isNot(plain));
+    expect(Frame.fromJson(handRead.toJson()), handRead);
+    expect(handRead.toJson(), containsPair('seReadingOf', '一人'));
+    final back = handRead.copyWith(seReading: null);
+    expect(back, plain);
+    expect(back.hashCode, plain.hashCode);
+    expect(back.debugHoldsRareFields, isFalse);
+  });
+
   test('a delivery that is ON in every cut is the one default however it '
       'is made', () {
     expect(identical(SeLineTypes(), SeLineTypes.allOn), isTrue);

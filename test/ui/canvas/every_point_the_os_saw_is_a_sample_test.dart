@@ -246,9 +246,11 @@ void main() {
       );
 
       expect(lines.where((line) => line != null).toSet().toList(), [
-        // The first step: (4, 8) → (20, 10), and (4, 24) → (30, 24).
-        'path pts=4 1st=8ms/16pt open=102ms max=190ms',
-        'path pts=2 1st=8ms/26pt open=8ms max=8ms',
+        // The first step: (4, 8) → (20, 10), and (4, 24) → (30, 24). The
+        // first line bends at its first move, 1.9 px off the chord to the
+        // next: its straight run is that step.
+        'path pts=4 1st=8ms/16pt open=102ms max=190ms run=8ms/16pt',
+        'path pts=2 1st=8ms/26pt open=8ms max=8ms run=8ms/26pt',
       ]);
     },
   );

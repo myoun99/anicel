@@ -235,16 +235,17 @@ void main() {
       expect(stored.panY / _ratio, closeTo(shown.panY, 1e-6));
     }
 
-    /// The window the view is held in: the sheet's box less the lanes a
-    /// docked panel's scrollbars stand in (F-209) and the pill's band
-    /// across its top (유저 2026-09-30: 「판정을 알약까지 포함해서」).
+    /// The window the view is held in: the sheet's box less the lane a
+    /// docked panel's scrollbar stands in (F-209 — the vertical one alone,
+    /// I-218) and the pill's band across its top (유저 2026-09-30: 「판정을
+    /// 알약까지 포함해서」).
     Rect windowOf(WidgetTester tester) {
       final box = tester.getSize(find.byType(CanvasViewportGestureLayer));
       return Rect.fromLTRB(
         0,
         pillBandOf(tester),
         box.width - AppScrollbarLane.thin,
-        box.height - AppScrollbarLane.thin,
+        box.height,
       );
     }
 
@@ -316,8 +317,8 @@ void main() {
       await drag(tester, const Offset(-2000, -2000));
       expect(
         paperOnScreen(tester).bottom,
-        closeTo(band.top - AppScrollbarLane.thin, 1e-6),
-        reason: 'above the band, and the bar\'s lane lying on it',
+        closeTo(band.top, 1e-6),
+        reason: 'right above the band: no lane crosses a sheet (I-218)',
       );
       expectStoreShows(tester, controller);
 
@@ -483,12 +484,9 @@ void main() {
         const Size(400, 300),
         limit: const Rect.fromLTWH(24, 24, 600, 500),
       );
-      // 24 + 500 − (300 − the bottom lane): the shorter paper's bottom on
-      // the window's.
-      expect(
-        controller.value!.panY / _ratio,
-        closeTo(-(24 + 500 - (300 - AppScrollbarLane.thin)), 1e-6),
-      );
+      // 24 + 500 − 300: the shorter paper's bottom on the window's, which
+      // no lane crosses (I-218).
+      expect(controller.value!.panY / _ratio, closeTo(-(24 + 500 - 300), 1e-6));
     });
 
     testWidgets('with no paper the view goes where it is sent — the drawing '

@@ -196,15 +196,15 @@ class AppScrollBehavior extends MaterialScrollBehavior {
 /// its bar, because there the bar is the only thing that says the rest of
 /// the page is out there.
 ///
-/// ★THE FRAME PANELS' COMMAND BAR IS ON THIS LIST AGAIN (🗣️F-685, 유저
-/// 2026-12-10: 「알약쪽, 좌우 길이 좁으면 스크롤바 생기는데 그냥 삭제 …
-/// 빈공간 드래그해서 스크롤가능하니까」): its pills and its zoom scroll by a
-/// drag on the empty space between them, with no bar.
-/// ↩️It left the list on 2026-08-10 (「버튼 사라지기 시작하면 생기는
-/// 스크롤바」) and F-502 (10-29) asked the bar of both its scrollers on every
-/// device: a 36px row of 28px pills, the one strip whose buttons the user
-/// watches disappear as the region narrows, wore the app's bar while it
-/// overflowed.
+/// ★THE FRAME PANELS' COMMAND BAR IS NOT ON THIS LIST (🗣️유저 2026-12-13,
+/// the-squeezed-pill-row-wears-the-thin-bar-again: 「줄어들면 그냥 전처럼
+/// 스크롤바 띄우는데 … 공용에 있는거 얇은거 쓰고」): a 36px row of 28px
+/// pills, the one strip whose buttons the user watches disappear as the
+/// region narrows, wears the app's bar in the thin lane while it overflows
+/// (`timeline_command_bar.dart` says where). ↩️It left the list on
+/// 2026-08-10 (「버튼 사라지기 시작하면 생기는 스크롤바」, and F-502 10-29 on
+/// every device), came back for F-685 (12-10: 「그냥 삭제 … 빈공간
+/// 드래그해서 스크롤가능하니까」), and left again.
 class UnbarredScrollable extends StatelessWidget {
   const UnbarredScrollable({super.key, required this.child});
 

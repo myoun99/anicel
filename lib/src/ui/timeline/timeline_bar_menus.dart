@@ -11,6 +11,7 @@ import '../../models/sound_preset.dart';
 import '../cut_command_group.dart';
 import '../editor_session_manager.dart';
 import '../session/effects_and_fx.dart' show EffectChainHolder;
+import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/app_strings.dart';
@@ -132,7 +133,7 @@ class TimelineBarMenus {
         keyValue: 'add-layer-attach-free-above',
         label: editorActionLabel(EditorActionIds.layerAttachFreeAbove),
         shortcuts: const [EditorActionIds.layerAttachFreeAbove],
-        icon: Icons.subdirectory_arrow_right,
+        icon: editorActionIcon(EditorActionIds.layerAttachFreeAbove),
         iconFlipY: true,
         enabled: panel.canAddAttachedLayer,
         onSelected: () => panel.addAttachedLayer(
@@ -144,7 +145,7 @@ class TimelineBarMenus {
         keyValue: 'add-layer-attach-free-below',
         label: editorActionLabel(EditorActionIds.layerAttachFreeBelow),
         shortcuts: const [EditorActionIds.layerAttachFreeBelow],
-        icon: Icons.subdirectory_arrow_right,
+        icon: editorActionIcon(EditorActionIds.layerAttachFreeBelow),
         enabled: panel.canAddAttachedLayer,
         onSelected: () => panel.addAttachedLayer(
           AttachedPlacement.below,
@@ -155,7 +156,7 @@ class TimelineBarMenus {
         keyValue: 'add-layer-attach-above',
         label: editorActionLabel(EditorActionIds.layerAttachSyncedAbove),
         shortcuts: const [EditorActionIds.layerAttachSyncedAbove],
-        icon: Icons.subdirectory_arrow_right,
+        icon: editorActionIcon(EditorActionIds.layerAttachSyncedAbove),
         iconFlipY: true,
         enabled: panel.canAddAttachedLayer,
         onSelected: () =>
@@ -165,7 +166,7 @@ class TimelineBarMenus {
         keyValue: 'add-layer-attach-below',
         label: editorActionLabel(EditorActionIds.layerAttachSyncedBelow),
         shortcuts: const [EditorActionIds.layerAttachSyncedBelow],
-        icon: Icons.subdirectory_arrow_right,
+        icon: editorActionIcon(EditorActionIds.layerAttachSyncedBelow),
         enabled: panel.canAddAttachedLayer,
         onSelected: () =>
             panel.addAttachedLayer(AttachedPlacement.below),
@@ -284,7 +285,7 @@ class TimelineBarMenus {
         keyValue: 'timeline-rename-layer-button',
         label: editorActionLabel(EditorActionIds.layerRename),
         shortcuts: const [EditorActionIds.layerRename],
-        icon: Icons.drive_file_rename_outline,
+        icon: editorActionIcon(EditorActionIds.layerRename),
         enabled: serves && canEditActiveLayer,
         onSelected: () =>
             unawaited(renameActiveLayerWithDialog(context, session)),
@@ -315,7 +316,7 @@ class TimelineBarMenus {
         keyValue: 'timeline-detach-layer-button',
         label: editorActionLabel(EditorActionIds.layerDetach),
         shortcuts: const [EditorActionIds.layerDetach],
-        icon: Icons.link_off,
+        icon: editorActionIcon(EditorActionIds.layerDetach),
         enabled: serves && session.folders.canDetachRows,
         onSelected: session.folders.detachRows,
       ),
@@ -407,7 +408,7 @@ class TimelineBarMenus {
         keyValue: 'select-row-span-button',
         label: editorActionLabel(EditorActionIds.frameSelectRowSpan),
         shortcuts: const [EditorActionIds.frameSelectRowSpan],
-        icon: Icons.select_all,
+        icon: editorActionIcon(EditorActionIds.frameSelectRowSpan),
         enabled: panel.canSelectRowSpan,
         onSelected: panel.selectRowSpan,
       ),
@@ -424,7 +425,7 @@ class TimelineBarMenus {
         keyValue: 'strip-leading-zeros-button',
         label: editorActionLabel(EditorActionIds.frameStripLeadingZeros),
         shortcuts: const [EditorActionIds.frameStripLeadingZeros],
-        icon: Icons.exposure_zero,
+        icon: editorActionIcon(EditorActionIds.frameStripLeadingZeros),
         enabled: panel.canStripLeadingZeros,
         onSelected: () =>
             unawaited(stripLeadingZerosOn(context, session, panel: panel)),
@@ -449,7 +450,7 @@ PanelFlyoutItem _addEffectItem(
   keyValue: 'add-effect-${kind.jsonValue}',
   label: editorActionLabel(addEffectActionId(kind)),
   shortcuts: [addEffectActionId(kind)],
-  icon: Icons.auto_fix_high_outlined,
+  icon: editorActionIcon(addEffectActionId(kind)),
   enabled: holder != null && session.effectsAndFx.canAddEffect(holder, kind),
   onSelected: holder == null
       ? null
@@ -483,7 +484,7 @@ PanelFlyoutItem _addSoundPresetItem(
   keyValue: 'add-sound-preset-${preset.jsonValue}',
   label: preset.labelFor(AppText.language),
   shortcuts: [soundPresetActionId(preset)],
-  icon: Icons.auto_fix_high_outlined,
+  icon: editorActionIcon(soundPresetActionId(preset)),
   enabled:
       holder != null &&
       session.effectsAndFx.canAddEffectCopies(holder, preset.effects),

@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart' show Listenable, ValueListenable;
 import '../../services/flutter_test_run.dart';
 import '../../services/persistence/app_memory_settings.dart';
 import '../../models/cut_id.dart';
+import '../../models/pasteboard_bounds.dart' show PasteboardReach;
 import '../../models/project_background.dart';
 import '../../models/playback_mode.dart';
 import '../../models/storyboard_timeline_layout.dart';
@@ -150,13 +151,24 @@ class PlaybackRig implements PlaybackRun {
     stackOf: _stackOf,
     treeStamp: _treeStamp,
     cutStoodIn: _cutStoodIn,
-    pageOf: (picture) => (
-      canvasSize: picture.cut.canvasSize,
-      pasteboardReach: _project.repository.requireProject().pasteboardReach,
-      paintPaper: picture.paintPaper,
-      paperBackground: paperShown,
-      look: _shiage.value.lookOver(_selection.activeLayerId),
-    ),
+    pageOf: (picture) => switch (picture.ghosts) {
+      // The shot's own space: the camera frame's pixels, with nothing past
+      // them — the film shows none — and no paper or look of the canvas's.
+      FrameGhosts.nameTags => (
+        canvasSize: _project.repository.requireProject().cameraSize,
+        pasteboardReach: PasteboardReach.none,
+        paintPaper: false,
+        paperBackground: paperShown,
+        look: null,
+      ),
+      FrameGhosts.none || FrameGhosts.alone || FrameGhosts.inPlace => (
+        canvasSize: picture.cut.canvasSize,
+        pasteboardReach: _project.repository.requireProject().pasteboardReach,
+        paintPaper: picture.paintPaper,
+        paperBackground: paperShown,
+        look: _shiage.value.lookOver(_selection.activeLayerId),
+      ),
+    },
     line: playbackCache,
   );
 

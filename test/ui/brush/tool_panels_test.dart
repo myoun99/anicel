@@ -9,6 +9,7 @@ import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
+import 'package:anicel/src/models/shape_tool_options.dart';
 import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/services/fill_gradient.dart';
 import 'package:anicel/src/services/canvas_selection.dart';
@@ -1066,6 +1067,51 @@ void main() {
       await tester.pressRingIn(gradient);
       await tester.pump();
       expect(changes.last.gradient, const FillGradientOptions());
+    });
+
+    // 🗣️I-190-Q6 (유저 2026-12-04): 「같은 코드를 쓰는건 이해하지만
+    // 설정자체를 같이쓰는건 별로」 — the same knobs, the shape tool's own value.
+    testWidgets('I-190-Q6: the shape tool has the same gradient knobs where '
+        'it lays an inside, on its own value — the fill tile\'s untouched', (
+      tester,
+    ) async {
+      final changes = <BrushToolState>[];
+      Future<void> pumpWith(ShapePart part) => tester.pumpWidget(
+        app(
+          ToolSettingsPanel(
+            state: BrushToolState.defaults.copyWith(
+              tool: CanvasTool.shape,
+              drawShape: CanvasShapeKind.rect,
+              shapeOptions: ShapeToolOptions(part: part),
+            ),
+            onChanged: changes.add,
+          ),
+        ),
+      );
+      final gradient = find.byKey(
+        const ValueKey<String>('fill-gradient-switch'),
+      );
+
+      await pumpWith(ShapePart.line);
+      expect(gradient, findsNothing, reason: 'no inside, no gradient');
+
+      for (final part in [ShapePart.fill, ShapePart.lineAndFill]) {
+        await pumpWith(part);
+        await tester.ensureVisible(gradient);
+        await tester.pump();
+        await tester.pressRingIn(gradient);
+        await tester.pump();
+        expect(
+          changes.last.shapeOptions.gradient,
+          const FillGradientOptions(enabled: true),
+          reason: part.name,
+        );
+        expect(
+          changes.last.fillOptions.gradient,
+          const FillGradientOptions(),
+          reason: '${part.name}: ⛔the fill tile\'s',
+        );
+      }
     });
 
     testWidgets('painting tools keep the brush settings panel', (tester) async {

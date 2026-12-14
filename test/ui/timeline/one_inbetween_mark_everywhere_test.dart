@@ -664,6 +664,7 @@ void main() {
               naturalRailWidth: 100,
               pixelsPerFrame: 12,
               framesPerSecond: 24,
+              seLinesRead: true,
             ),
           ),
         ),

@@ -14,7 +14,7 @@ import 'tvpp_slot_rgba.dart';
 
 void main() {
   const klm =
-      'G:\\My Drive\\Creative\\Coding\\Anicel\\参考\\tvp_decode\\KLM_13_tvp12-1\\KLM.tvpp';
+      'G:\\My Drive\\Creative\\Coding\\Anicel\\reference\\formats\\tvpaint\\KLM_13_tvp12-1\\KLM.tvpp';
 
   test('KLM: structure + F_n slot pixel counts match the oracle', () {
     if (!File(klm).existsSync()) {
@@ -112,7 +112,7 @@ void main() {
     // 10 Pro (10.0.16) — the bare-record wrapper is v10's; real v11
     // already zlib-wraps like v12 (see the KG check below).
     const ems =
-        'G:\\My Drive\\Creative\\Coding\\Anicel\\参考\\tvp_decode\\EMS11_tvp11\\EMS11_284.tvpp';
+        'G:\\My Drive\\Creative\\Coding\\Anicel\\reference\\formats\\tvpaint\\EMS11_tvp11\\EMS11_284.tvpp';
     if (!File(ems).existsSync()) {
       markTestSkipped('참고 파일 없음 — 로컬 전용 검증');
       return;
@@ -145,7 +145,7 @@ void main() {
 
   test('KG (tvp11.0.9): the REAL v11 — already ZCHK-wrapped like v12', () {
     const kg =
-        'G:\\My Drive\\Creative\\Coding\\Anicel\\参考\\tvp_decode\\KG07_131_tvp11\\KG_07_131.tvpp';
+        'G:\\My Drive\\Creative\\Coding\\Anicel\\reference\\formats\\tvpaint\\KG07_131_tvp11\\KG_07_131.tvpp';
     if (!File(kg).existsSync()) {
       markTestSkipped('참고 파일 없음 — 로컬 전용 검증');
       return;

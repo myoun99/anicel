@@ -1438,7 +1438,39 @@ void main() {
   /// own painter named those to it. 🔬`clean_code_diff` over master
   /// (`7f07c3d1f`) names that one added and nothing gone. ⛔The cache's own
   /// step under it takes the three bundled — they are the key's tail.
-  const wideSignatures = 481;
+  ///
+  /// 481 → 483 on 2026-12-12, two named (I-220, the Simple Cels tab):
+  /// `frameAsShownFile` (five) is the ONE picture-and-encoder pair a file of
+  /// a frame as shown is written by — the image tab's and the Simple Cels
+  /// tab's — and takes what `writeFrameImage` took to make it: the
+  /// renderer, the frame, the spec, the guides' ink and the paper.
+  /// `buildExportSimpleCelsPlan` (seven) names each drawing of a row once:
+  /// the project and cut its names are told by, the row, the span it reads
+  /// (the timeline's selection, or none for the row whole), the naming and
+  /// extension a cel's file is written under, and whether a cel holds a
+  /// picture — the Cels tab's `buildExportCelGroupPlan` asks the same of a
+  /// spec it is handed whole. 🔬`clean_code_diff` over master (`7de214607`)
+  /// names those two added and nothing gone.
+  ///
+  /// 483 → 484 on 2026-12-12, one named (F-651, a shot's name tags its own
+  /// picture): `CanvasTrackStackView._partsOf` (five) lays a cut the film
+  /// shows on another's screen — the unit, the view and the ratio each of
+  /// a unit's parts takes, and its two pictures, each laid its own way:
+  /// the frame's cut where the camera's shot cuts it, its shot's name tags
+  /// not, both under its veils. 🔬`clean_code_diff` over master
+  /// (`2e4baa602`), the lane rebased on it, names that one added and
+  /// nothing gone. ⛔Not bundled to
+  /// fit: the two pictures are the guest's own slots (`ShownGuest.riders`).
+  ///
+  /// 484 → 485 on 2026-12-13, one named (F-611 again, an iPhone finger's
+  /// opening drawn in straight runs): `gapCurve` (five) is the ONE curve
+  /// every gap of the opening is laid along — the first, a hole, and each
+  /// run UIKit drew straight — and takes that gap's own facts: its two
+  /// ends, the point the device handed after it, the way the line left
+  /// its start (the last gap's arrival) and the run's last point, which
+  /// with the point after says the way it arrives. 🔬`clean_code_diff`
+  /// over master (`0ee59cf53`) names that one added and nothing gone.
+  const wideSignatures = 485;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -1929,7 +1961,22 @@ void main() {
   /// bottom. `sheetFormSample` went under when each kind of its sample
   /// columns became a builder of its own. 🔬`clean_code_diff` over the
   /// lane's base (`2f01114ae`) names those four added and nothing gone.
-  const longBodies = 398;
+  ///
+  /// ⚠️398 → 397 on 2026-12-12, following one down (F-651): the canvas's
+  /// stack at the playhead (`EditingCanvas._stackAtThePlayhead`) went under
+  /// when the shot's name tags left its rows for a picture of their own.
+  /// 🔬`clean_code_diff` over master (`2e4baa602`), the lane rebased on it,
+  /// names that one gone and nothing added.
+  ///
+  /// ⚠️397 holds on 2026-12-14, one gone and one named as the rule above
+  /// asks. Gone: `ColourEditRows.pixelVerbRow` (the-shortcut-window-shows-
+  /// each-actions-icon), its held glyphs made once outside it. Named:
+  /// `MemorySettingsSectionState._namedFor` — F-696-Q1 a (유저 「툴팁도
+  /// a로」): every name of the memory tab with what it counts, a list read
+  /// top to bottom, one arm a row. 🔬`clean_code_diff` over master
+  /// (`5c83beb7a`), the lane rebased on it, names that one added and
+  /// nothing gone; master's own count is the one less.
+  const longBodies = 397;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///

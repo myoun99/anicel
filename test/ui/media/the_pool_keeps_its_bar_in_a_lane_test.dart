@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/ui/media/media_pool_list.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
+import 'package:anicel/src/ui/media/media_pool_picks.dart';
 import 'package:anicel/src/ui/media/media_pool_view.dart';
 import 'package:anicel/src/ui/theme/app_scroll_behavior.dart';
 import 'package:anicel/src/ui/widgets/app_scrollbar.dart';
@@ -41,6 +42,7 @@ void main() {
               width: width,
               height: 300,
               child: MediaPoolPanel(
+                picks: MediaPoolPicks(claim: () {}),
                 assets: assets,
                 usesOf: (_) => const [],
                 onRenameAsset: (_, _) {},
@@ -135,7 +137,8 @@ void main() {
       final files = find.descendant(
         of: find.byType(ContentScrollbar),
         matching: find.byWidgetPredicate(
-          (widget) => widget is ListView || widget is GridView,
+          // The list's lines and the boxes' grid alike.
+          (widget) => widget is ScrollView,
         ),
       );
       expect(

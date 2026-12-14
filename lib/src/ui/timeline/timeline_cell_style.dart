@@ -573,26 +573,19 @@ Color get storyboardCutBlockBackgroundColor => conteSheetInk;
 /// what is not the picture (design), and the bands are that.
 ///
 /// 🗣️F-248 (유저 2026-10-01 「썸네일 제외한 띠 부분. 컷이나 콘티블록 띠만
-/// 칠해지고싶은데」): the cut you stand on ([standing]) wears the standing
-/// wash on the same four bands — never on its pictures or its plate.
-Color storyboardCutBandColor(
-  Color label, {
-  required bool rangeSelected,
-  required bool standing,
-}) {
-  final ground = standing
-      ? Color.alphaBlend(timelineStandingWashColor, label)
-      : label;
-  return rangeSelected
-      // 0.12 = the timeline's selected-CELL tint: the shared range-selection
-      // band ([timelineRangeSelectionBandDecorationAt], 0.18) rides above
-      // this, and the pair must sum to the timeline's look, not overshoot it.
-      ? Color.alphaBlend(
-          timelineSelectedFrameBorderColor.withValues(alpha: 0.12),
-          ground,
-        )
-      : ground;
-}
+/// 칠해지고싶은데」): the cut you stand on wears the standing wash over the
+/// same band ground (`storyboardCutWashOn`) — never on its pictures or its
+/// plate. ↩️It was this colour's, blended in (F-657-Q2).
+Color storyboardCutBandColor(Color label, {required bool rangeSelected}) =>
+    rangeSelected
+    // 0.12 = the timeline's selected-CELL tint: the shared range-selection
+    // band ([timelineRangeSelectionBandDecorationAt], 0.18) rides above
+    // this, and the pair must sum to the timeline's look, not overshoot it.
+    ? Color.alphaBlend(
+        timelineSelectedFrameBorderColor.withValues(alpha: 0.12),
+        label,
+      )
+    : label;
 
 /// The effective ground of the strip's PANEL PICTURES (B1 2026-08-17) —
 /// what writing laid over the pictures reads against.

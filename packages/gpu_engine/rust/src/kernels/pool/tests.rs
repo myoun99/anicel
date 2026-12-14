@@ -1019,14 +1019,38 @@ fn the_pictures_pool_holds_all_that_is_asked_or_none() {
     assert_eq!(pictures.idle_bytes(), 2 * TILE_BYTES, "the hold taken before the refusal");
 }
 
-// A page of the engine's pictures' pool holds a 4K canvas's tiles, 32 MiB
-// — or what one binding of the device does, where that is less.
+// The largest page of the engine's pictures' pool holds a 4K canvas's
+// tiles, 32 MiB — or what one binding of the device does, where that is
+// less.
 #[test]
 fn a_page_of_the_engines_pictures_holds_a_4k_canvass_tiles() {
     let engine = rig().engine;
     let slots = engine.pictures.slots(engine).expect("the pool") as u64;
     assert_eq!(slots, room(engine).min(32 << 20) / TILE_BYTES);
     assert!(room(engine) < 32 << 20 || slots >= 30 * 17, "{slots} slots a page");
+}
+
+// The pictures' pool makes its first page 2 MiB and each after it twice the
+// one before, to 32 MiB (관제 2026-12-12, `FIRST_PICTURE_PAGE_BYTES`): a
+// light project's pictures take the pages they fill — and each page holds
+// the slots it was made with.
+#[test]
+fn the_pictures_pages_grow_from_2_mib_to_32() {
+    let engine = rig().engine;
+    let mut pool = Pool::of_pictures(engine).expect("pool");
+    let cel = pool.cel();
+    let most = room(engine).min(32 << 20) >> 20;
+    let want: Vec<u64> = [2, 4, 8, 16, 32, 32].iter().map(|&mib: &u64| mib.min(most)).collect();
+    let mut made = Vec::new();
+    for _ in &want {
+        let slots = pool.slots();
+        let handed = pool.places(engine, cel, slots).len();
+        assert_eq!(handed, slots, "the next page's slots, every one handed out");
+        made.push(slots as u64 * TILE_BYTES >> 20);
+    }
+    assert_eq!(made, want);
+    assert_eq!(pool.bytes() >> 20, want.iter().sum::<u64>(), "each page made at its own size");
+    assert_eq!(pool.most_slots() as u64, (most << 20) / TILE_BYTES, "and the most a page takes");
 }
 
 // The engine's pictures' pool makes a page past the OS's budget, where the

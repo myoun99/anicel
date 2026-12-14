@@ -14,7 +14,8 @@ import '../canvas/canvas_layer_stack_view.dart'
 import '../canvas/display_resample.dart' show displayEdgeAntiAliased;
 import '../canvas/stage_planes_painter.dart'
     show StagePlane, absentPlaneChecker, stackPaintOfPlane;
-import 'camera_shot.dart' show CameraShotAt, laidCutTo, shotOutlines;
+import 'camera_shot.dart'
+    show CameraShotAt, cameraFrameOutline, laidCutTo, shotOutlines;
 
 /// The planes of the stage a cut's picture lies on, past the floor: its
 /// PASTEBOARD, as far as it [reach]es, and whether its paper is ABSENT
@@ -176,13 +177,10 @@ List<ScreenStackPart> stagePlaneParts(
             landing: PictureLanding.fitted,
           ),
       ],
-      within: [
-        StackedOutline(
-          stackCornersOf(frame),
-          viewport: view,
-          landing: PictureLanding.fitted,
-        ),
-      ],
+      // 🔬Cut where the picture over them is (1110's CI, 관제 12-14):
+      // ↩️on the frame's own outline, anti-aliased, the pasteboard came
+      // through a fiftieth in the column past a magnified picture's last.
+      within: [cameraFrameOutline(view, shot, canvasSize)],
     ),
   ];
 }

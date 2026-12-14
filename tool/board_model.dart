@@ -2111,8 +2111,21 @@ bool onTheShelf(BoardCard e) {
   return false;
 }
 
-/// The questions on this card nobody has answered yet, oldest first.
+/// The questions on this card nobody has answered yet, oldest first — and the
+/// card itself, when it is a question standing on its own.
+///
+/// 🚨A QUESTION THAT STANDS ALONE IS STILL THE USER'S TO ANSWER (card
+/// a-question-whose-card-ended-falls-into-triage-not-the-users-answer-list,
+/// 2026-12-14 — 유저: 「남은 결정카드 둘이란거, 재생이랑 메모리탭 보드에
+/// 안보이는데」). [standQuestionsOfCardsOffTheBoard] stands a question whose
+/// card ended 「where the user can still answer it」 (10-28), and a question
+/// whose card was never in the file stands the same way — but the user's
+/// turn read only the questions FOLDED into a card, so a question standing
+/// as its own card counted none and was drawn in nobody's answer list.
+/// ↩️Until 10-02 the 답할 것 list read `cardAsks(e) && e.answer == null` as
+/// well; the axes round kept only the folded half.
 List<BoardCard> openQuestions(BoardCard e) => [
+      if (e.foldedInto == null && cardAsks(e) && e.answer == null) e,
       for (final l in e.log)
         if (l.ask != null && l.ask!.answer == null) l.ask!,
     ];

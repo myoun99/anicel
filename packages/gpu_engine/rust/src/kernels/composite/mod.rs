@@ -72,6 +72,11 @@
 //! buffers, quadrilaterals and cuts between them in the same walk.
 
 pub(crate) mod abi;
+pub(crate) mod drawn;
+#[cfg(test)]
+mod drawn_cost;
+#[cfg(test)]
+mod drawn_tests;
 #[cfg(test)]
 mod chained_tests;
 pub(crate) mod held;
@@ -85,6 +90,8 @@ mod passes;
 #[cfg(test)]
 mod picture_cost;
 pub(crate) mod screen;
+pub(crate) mod sheet;
+pub(crate) mod shown;
 #[cfg(test)]
 mod show_cost;
 pub(crate) mod spares;
@@ -118,11 +125,15 @@ use crate::platform::stores;
 
 use held::{HeldChains, Made};
 pub(crate) use spares::{Lent, Spares};
-use passes::{Cell, OnePerOutput, Passes};
+use passes::{OnePerOutput, Passes};
+
+/// What a quadrilateral and a cut to one read of an outline, the walk's
+/// and the screen's draws' both (outline.wgsl, [`quad_step`]).
+pub(crate) const OUTLINE_WGSL: &str = include_str!("outline.wgsl");
 
 /// A pass compiled where the executor is made ([`Composite::showing`]),
 /// with the cell it is kept in.
-type Compiling<'a> = Box<dyn FnOnce() -> (Cell, wgpu::ComputePipeline) + Send + 'a>;
+type Compiling<'a> = Box<dyn FnOnce() + Send + 'a>;
 
 /// A tile's side in pixels (1a ①).
 pub(crate) const TILE: u32 = 128;
@@ -593,7 +604,7 @@ pub(crate) enum Paint {
 
 impl Paint {
     /// Its words where a quadrilateral's step keeps them
-    /// (composite.wgsl's quad_colour): light, dark, the cell and the
+    /// (outline.wgsl's quad_colour): light, dark, the cell and the
     /// origin's two — a colour a checker of no cell.
     fn words(self) -> [u32; 5] {
         match self {
@@ -605,25 +616,50 @@ impl Paint {
     }
 }
 
+/// The step's words of a quadrilateral laying `paint` — a cut to one where
+/// none — whose outline's words start at `outline` (outline.wgsl's
+/// quad_colour and outline_cover): the kind, the paint's words, where the
+/// outline is. The walk's plan and the screen's draws lay them alike.
+pub(crate) fn quad_step(paint: Option<Paint>, outline: u32) -> [u32; STEP_WORDS] {
+    let Some(paint) = paint else {
+        return [9, 0, 0, 0, 0, 0, outline, 0, 0, 0, 0, 0, 0, 0];
+    };
+    let [light, dark, cell, x, y] = paint.words();
+    [8, light, dark, cell, x, y, outline, 0, 0, 0, 0, 0, 0, 0]
+}
+
 /// A convex quadrilateral of a plan's pixels: its four corners in order,
 /// either way round, on Q.8 (1/256 of a pixel), none past [`Outline::REACH`]
 /// — made by [`Outline::new`] alone, which refuses one that is not convex.
 ///
 /// What it covers of a pixel is the least of what its four edges do, each
 /// clamp(½ + d, 0, 1) of the distance d, in pixels, of the pixel's centre
-/// inside the edge's line, as a byte (composite.wgsl's outline_cover) — an
+/// inside the edge's line, as a byte (outline.wgsl's outline_cover) — an
 /// edge function's anti-aliasing: an upright box of whole pixels covers its
 /// pixels whole and none past them, as a solid's rect does. Two corners in
 /// one place make no edge, and a quadrilateral of no area covers nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Outline {
     corners: [[i32; 2]; 4],
+    /// A test's: no pixel told covered whole ([`Outline::inner`]), every
+    /// one summed — what the kernel lays without it.
+    #[cfg(test)]
+    summed_everywhere: bool,
 }
 
-/// The words an outline is read by (composite.wgsl's outline_cover): the
+/// The words an outline is read by (outline.wgsl's outline_cover): the
 /// pixels it may cover, [left, top, right, bottom), then each edge's
-/// anchor on Q.8 and its unit normal into the shape on Q.30.
-const OUTLINE_WORDS: usize = 4 + 4 * 4;
+/// anchor on Q.8 and its unit normal into the shape on Q.30, then the
+/// pixels it covers whole ([`Outline::inner`]).
+const OUTLINE_WORDS: usize = 4 + 4 * 4 + 4;
+
+/// Where an outline's words name the pixels it covers whole.
+const OUTLINE_INNER: usize = 4 + 4 * 4;
+
+/// Half a pixel of an edge's sum, on Q.38 (composite.wgsl's
+/// OUTLINE_HALF): a pixel's centre so far inside every edge is covered
+/// whole.
+const OUTLINE_HALF: i64 = 1 << 37;
 
 /// A unit normal's whole on Q.30: a distance comes out on Q.38, a Q.8
 /// offset times it — exact to 2^-23 of a pixel 2^23 pixels from its anchor.
@@ -641,7 +677,11 @@ impl Outline {
         if let Some(far) = corners.iter().flatten().find(|q| q.unsigned_abs() > Self::REACH) {
             return fail(format!("a quadrilateral's corner at {far}/256 px lies past 2^22 px"));
         }
-        let outline = Self { corners };
+        let outline = Self {
+            corners,
+            #[cfg(test)]
+            summed_everywhere: false,
+        };
         let turns: Vec<i128> = (0..4).map(|k| cross(outline.edge(k), outline.edge(k + 1))).collect();
         if turns.iter().any(|&turn| turn > 0) && turns.iter().any(|&turn| turn < 0) {
             return fail(format!("the quadrilateral {corners:?} is not convex"));
@@ -725,8 +765,95 @@ impl Outline {
             };
             words[4 + k * 4..8 + k * 4].copy_from_slice(&edge.map(|word| word as u32));
         }
+        let inner = self.inner(&words).map(|edge| edge as u32);
+        words[OUTLINE_INNER..].copy_from_slice(&inner);
         words
     }
+
+    /// The pixels it covers whole, [left, top, right, bottom) — a box every
+    /// pixel of which lies half a pixel or more inside each edge of
+    /// `words`, by the kernel's own sums ([`edge_sum`]): the largest about
+    /// its corners' middle scaled from their box that holds so at its four
+    /// corners, which, the sums being linear and the box convex, holds it
+    /// everywhere. None, [0; 4], where no such box holds a pixel.
+    ///
+    /// 🔬WHAT IT BUYS (card playback-over-green-frames-is-slow-on-the-tab,
+    /// 2026-12-13): the kernel reads a pixel in it as covered whole and
+    /// sums no edge there — each sum two products of 64 bits made of 32,
+    /// as a tablet's GPU has no wider integer. On the Galaxy Tab S9 (an
+    /// engine test binary over adb, a painted 4K canvas onto 3090 × 2041
+    /// at × 1, one page): a playback's stack of a unit, its stage's apron
+    /// cut to the board and to the frame, and its picture cut to the shot
+    /// 39.6 → 29.3 ms; its four outlines' share 14.8 → 4.8 ms. No byte
+    /// changes: what the kernel laid there was 255 by the same sums.
+    fn inner(&self, words: &[u32; OUTLINE_WORDS]) -> [i32; 4] {
+        #[cfg(test)]
+        if self.summed_everywhere {
+            return [0; 4];
+        }
+        let xs = self.corners.map(|[x, _]| f64::from(x) / 256.0);
+        let ys = self.corners.map(|[_, y]| f64::from(y) / 256.0);
+        let least = |of: [f64; 4]| of.into_iter().fold(f64::MAX, f64::min);
+        let most = |of: [f64; 4]| of.into_iter().fold(f64::MIN, f64::max);
+        let middle = [xs.iter().sum::<f64>() / 4.0, ys.iter().sum::<f64>() / 4.0];
+        let half = [(most(xs) - least(xs)) / 2.0, (most(ys) - least(ys)) / 2.0];
+        let scaled = |by: f64| {
+            let from = |axis: usize| middle[axis] - half[axis] * by;
+            let to = |axis: usize| middle[axis] + half[axis] * by;
+            [from(0).ceil(), from(1).ceil(), to(0).floor(), to(1).floor()].map(|edge| edge as i32)
+        };
+        let inside = |x: i32, y: i32| {
+            words[4..OUTLINE_INNER].chunks(4).all(|edge| edge_sum(edge, x, y) >= OUTLINE_HALF)
+        };
+        let whole = |[left, top, right, bottom]: [i32; 4]| {
+            let (last_x, last_y) = (right - 1, bottom - 1);
+            left < right
+                && top < bottom
+                && [(left, top), (last_x, top), (last_x, last_y), (left, last_y)]
+                    .into_iter()
+                    .all(|(x, y)| inside(x, y))
+        };
+        if whole(scaled(1.0)) {
+            return scaled(1.0);
+        }
+        // The largest that holds: a box scaled less lies within one scaled
+        // more, so whether it holds falls once along the scale.
+        let (mut holds, mut fails) = (0.0, 1.0);
+        for _ in 0..16 {
+            let by = (holds + fails) / 2.0;
+            if whole(scaled(by)) {
+                holds = by;
+            } else {
+                fails = by;
+            }
+        }
+        if whole(scaled(holds)) { scaled(holds) } else { [0; 4] }
+    }
+
+    /// It, every pixel summed by its edges: what the kernel lays of it
+    /// telling none covered whole ([`Outline::inner`]).
+    #[cfg(test)]
+    pub(crate) fn summed_everywhere(self) -> Self {
+        Self { summed_everywhere: true, ..self }
+    }
+
+    /// The pixels it covers whole, as its words tell the kernel.
+    #[cfg(test)]
+    pub(crate) fn covered_whole(&self) -> [i32; 4] {
+        let words = self.words();
+        [0, 1, 2, 3].map(|at| words[OUTLINE_INNER + at] as i32)
+    }
+}
+
+/// Pixel (x, y)'s centre inside the edge of `edge` — its anchor on Q.8 and
+/// its unit normal on Q.30 ([`Outline::words`]) — on Q.38, as the kernel
+/// sums it (outline.wgsl's outline_cover): the offset on 32 bits as it
+/// wraps there, each product on 64.
+pub(crate) fn edge_sum(edge: &[u32], x: i32, y: i32) -> i64 {
+    let [ax, ay, nx, ny] = [0, 1, 2, 3].map(|at| edge[at] as i32);
+    let centre = [x.wrapping_mul(256).wrapping_add(128), y.wrapping_mul(256).wrapping_add(128)];
+    let apart = [centre[0].wrapping_sub(ax), centre[1].wrapping_sub(ay)];
+    i64::from(nx) * i64::from(apart[0]) + i64::from(ny) * i64::from(apart[1])
 }
 
 /// The cross product of two vectors on Q.8.
@@ -1280,6 +1407,8 @@ pub(crate) struct Composite {
     /// The pages a pass puts its output tiles on, past those
     /// ([`ONTO_PAGES`]).
     onto: Pages,
+    /// The screen's draws from sheets ([`drawn::Drawn::draw`]).
+    pub(crate) drawn: drawn::Drawn,
     /// The effect chains' blurs: seven kernels, compiled for a chain of any
     /// ops, a row's colour keys alone too. Not where the engine starts —
     /// the project an app starts on names no chain — and not under the plan
@@ -1348,6 +1477,7 @@ impl Composite {
         let composite = Self {
             fulls: OnePerOutput::default(),
             moves: OnePerOutput::default(),
+            drawn: drawn::Drawn::new(),
             passes: Arc::default(),
             pages,
             onto,
@@ -1360,15 +1490,21 @@ impl Composite {
         let (pages, onto, widest) = (&composite.pages, &composite.onto, composite.pages.per_pass());
         let fulls = outputs.into_iter().flatten().map(|output| {
             let cell = composite.fulls.cell(output);
-            Box::new(move || (cell, compile(engine, (pages, onto), Compiled::full(output, widest)))) as Compiling<'_>
+            let full = Compiled::full(output, widest);
+            Box::new(move || drop(cell.set(compile(engine, (pages, onto), full)))) as Compiling<'_>
         });
         let moves = shown.map(|token| {
             let cell = composite.moves.cell(Some(token));
-            Box::new(move || (cell, moved::compile(engine, token))) as Compiling<'_>
+            Box::new(move || drop(cell.set(moved::compile(engine, token)))) as Compiling<'_>
         });
-        for (cell, pipeline) in engine.side_by_side(fulls.chain(moves)) {
-            let _ = cell.set(pipeline);
-        }
+        // And the draws from a view's sheets onto the surface and onto a
+        // group's buffer (shown.rs): a view's first show compiles nothing
+        // either.
+        let drawn = &composite.drawn;
+        let draws = format.filter(|_| shown.is_some()).into_iter().flat_map(|format| {
+            [format, drawn::BUFFER].map(|onto| Box::new(move || drawn.ready(engine, onto)) as Compiling<'_>)
+        });
+        engine.side_by_side(fulls.chain(moves).chain(draws));
         Some(composite)
     }
 
@@ -1599,6 +1735,27 @@ fn copied_as<T>(pages: &[wgpu::Buffer], set: &TileSet, through: Through, run: im
     run(&plan)
 }
 
+/// The tiles of the output the pixels `rect` of `surface` meet, the
+/// format it is stored in and its first level as a walk's target
+/// ([`Composite::show`]); none, saying why, for a rect not in it or a
+/// format the composite stores none of.
+fn shown_over(surface: &wgpu::Texture, rect: [u32; 4]) -> Option<(Vec<(i32, i32)>, &'static str, Target<'static>)> {
+    let [left, top, right, bottom] = rect;
+    if left >= right || top >= bottom || right > surface.width() || bottom > surface.height() {
+        return fail(format!("{rect:?} is no rectangle of a {} × {} surface", surface.width(), surface.height()));
+    }
+    let Some(token) = storage_format(surface.format()) else {
+        return fail(format!("the composite cannot store to {:?}", surface.format()));
+    };
+    let tiles: Vec<(i32, i32)> = (top / TILE..bottom.div_ceil(TILE))
+        .flat_map(|row| (left / TILE..right.div_ceil(TILE)).map(move |column| (column as i32, row as i32)))
+        .collect();
+    // Its first level: a surface's one, a sheet's whole pixels, which its
+    // halvings are made from (sheet.rs).
+    let first = wgpu::TextureViewDescriptor { mip_level_count: Some(1), ..Default::default() };
+    Some((tiles, token, Target::Surface(surface.create_view(&first))))
+}
+
 impl Composite {
 
     /// Composites `plan` onto the pixels `rect` of `surface` — [left, top,
@@ -1630,25 +1787,25 @@ impl Composite {
         rect: [u32; 4],
         budget: Budget,
     ) -> Option<usize> {
-        let [left, top, right, bottom] = rect;
-        if left >= right || top >= bottom || right > surface.width() || bottom > surface.height() {
-            return fail(format!(
-                "{rect:?} is no rectangle of a {} × {} surface",
-                surface.width(),
-                surface.height()
-            ));
-        }
-        let Some(token) = storage_format(surface.format()) else {
-            return fail(format!("the composite cannot store to {:?}", surface.format()));
-        };
-        let tiles: Vec<(i32, i32)> = (top / TILE..bottom.div_ceil(TILE))
-            .flat_map(|row| {
-                (left / TILE..right.div_ceil(TILE)).map(move |column| (column as i32, row as i32))
-            })
-            .collect();
-        let target = Target::Surface(surface.create_view(&Default::default()));
+        let (tiles, token, target) = shown_over(surface, rect)?;
+        self.walk(engine, plan, &tiles, rect.map(|edge| edge as i32), Some(token), &target, budget)
+    }
+
+    /// [`Composite::show`] encoded on `encoding` after what it holds, on
+    /// the engine's thread: a show that is a part of one submit — a sheet
+    /// laid and drawn (shown.rs).
+    pub(crate) fn show_on(
+        &self,
+        encoding: &mut Encoding,
+        engine: &Engine,
+        plan: &Plan,
+        surface: &wgpu::Texture,
+        rect: [u32; 4],
+        budget: Budget,
+    ) -> Option<usize> {
+        let (tiles, token, target) = shown_over(surface, rect)?;
         let extent = rect.map(|edge| edge as i32);
-        self.walk(engine, plan, &tiles, extent, Some(token), &target, budget)
+        self.walk_here(encoding, engine, plan, &tiles, extent, Some(token), &target, budget)
     }
 
     /// The surface's binding: past the plan, the work buffer and the pages
@@ -2208,10 +2365,13 @@ impl Composite {
         let masked = laid.iter().any(|each| masked_map(&each.step).is_some());
         let windowed = self.windowed.load(Ordering::Relaxed);
         let normal = laid.iter().all(|each| laid_in_normal(&each.step));
+        let outlined = laid.iter().any(|each| outlined(&each.step));
         // One page at least: a walk binds the pages of one batch or more.
         let pages = batches.iter().fold(1, |most, batch| most.max(batch.pages.len()));
         let variant = plan.variant;
-        let wanted = Compiled { surface, modes: written.modes, levels, masked, windowed, normal, pages, variant };
+        let modes = written.modes;
+        let wanted =
+            Compiled { surface, modes, levels, masked, windowed, normal, outlined, pages, variant };
         let (pipeline, binds) = self.pass(engine, wanted);
         let pipeline = &pipeline;
         // The stack is kept between passes only; one pass keeps none.
@@ -2395,9 +2555,10 @@ fn places_of(target: &Target, runs: &[(Range<usize>, Vec<u16>)]) -> Vec<u32> {
 /// plan's mask (composite.wgsl's `composite_with_mask`), whether its
 /// tents read through a workgroup's window (`composite_with_window`,
 /// [`Composite::window`]), whether every step it lays lays in normal
-/// (`composite_normal_only`, [`laid_in_normal`]), the most pages a pass of
-/// its plan binds ([`Pages::fewer`]), and the variant it is made under
-/// (`composite_variant`, [`Plan::variant`]).
+/// (`composite_normal_only`, [`laid_in_normal`]), whether it lays a step
+/// over or cut to an outline (`composite_with_outlines`, [`outlined`]), the
+/// most pages a pass of its plan binds ([`Pages::fewer`]), and the variant
+/// it is made under (`composite_variant`, [`Plan::variant`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Compiled {
     surface: Option<&'static str>,
@@ -2406,6 +2567,14 @@ struct Compiled {
     masked: bool,
     windowed: bool,
     normal: bool,
+    /// 🔬AN OUTLINE'S COVER IS COMPILED IN WHERE A STEP OF ITS PLAN READS ONE
+    /// (card playback-over-green-frames-is-slow-on-the-tab, 2026-12-13): the
+    /// Galaxy Tab S9 took a plan of a row and its paper, no outline in it,
+    /// 11.7–11.9 ms of its GPU before an outline told the pixels it covers
+    /// whole ([`Outline::inner`]) and 12.3–12.4 after, the cover's code
+    /// grown in a pass that never ran it (a painted 4K canvas onto 3090 ×
+    /// 2041 at × 1, three turns of each about).
+    outlined: bool,
     /// 🔬THE PAGES A PASS BINDS ARE COMPILED IN (card
     /// the-galaxy-tab-canvas-went-slow-on-build-1095, 2026-12-11): each is
     /// a case of every word the pass reads, and the Galaxy Tab S9's Adreno
@@ -2425,9 +2594,9 @@ struct Compiled {
 
 impl Compiled {
     /// The pass for `surface`'s output that takes any plan: every mode,
-    /// every level, masked steps, every blend, no window, the `widest`
-    /// pages the device lets a pass bind — what stands in for a plan's own
-    /// while it compiles, the window's too.
+    /// every level, masked steps, every blend, outlines, no window, the
+    /// `widest` pages the device lets a pass bind — what stands in for a
+    /// plan's own while it compiles, the window's too.
     fn full(surface: Option<&'static str>, widest: usize) -> Self {
         Self {
             surface,
@@ -2436,6 +2605,7 @@ impl Compiled {
             masked: true,
             windowed: false,
             normal: false,
+            outlined: true,
             pages: widest,
             variant: 0,
         }
@@ -2446,7 +2616,8 @@ impl Compiled {
     /// output and variant, reading every mode `wanted` reads, holding as
     /// many levels or more, laying under the mask where `wanted` does or
     /// more, through a window only where `wanted` does, in normal alone
-    /// only where `wanted` does, binding as many pages or more.
+    /// only where `wanted` does, reading outlines where `wanted` does or
+    /// more, binding as many pages or more.
     fn takes(&self, wanted: &Self) -> bool {
         self.surface == wanted.surface
             && self.variant == wanted.variant
@@ -2455,6 +2626,7 @@ impl Compiled {
             && (self.masked || !wanted.masked)
             && (!self.windowed || wanted.windowed)
             && (!self.normal || wanted.normal)
+            && (self.outlined || !wanted.outlined)
             && self.pages >= wanted.pages
     }
 }
@@ -2488,6 +2660,7 @@ fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled)
         MATRIX_WGSL,
         PREMULTIPLY_WGSL,
         BYTE_WGSL,
+        OUTLINE_WGSL,
         &pages,
         &body,
     ];
@@ -2495,13 +2668,22 @@ fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled)
     let masked = ("composite_with_mask", f64::from(u8::from(compiled.masked)));
     let windowed = ("composite_with_window", f64::from(u8::from(compiled.windowed)));
     let normal = ("composite_normal_only", f64::from(u8::from(compiled.normal)));
+    let outlined = ("composite_with_outlines", f64::from(u8::from(compiled.outlined)));
     let variant = ("composite_variant", f64::from(compiled.variant));
     // The float division is the blend's switch, which the composite's
     // variant 6 throws (composite.wgsl's VARIANT_FLOAT_DIVISION).
     let by_float = ("blend_divides_by_float", f64::from(u8::from(compiled.variant == FLOAT_DIVISION)));
     // Its window is written before it is read (composite.wgsl's
     // stage_row).
-    pipeline_unzeroed(engine, &sources, "composite", &[blend, pick, nearest, bilinear, masked, windowed, normal, variant, by_float])
+    let constants =
+        [blend, pick, nearest, bilinear, masked, windowed, normal, outlined, variant, by_float];
+    pipeline_unzeroed(engine, &sources, "composite", &constants)
+}
+
+/// Whether `step` reads an outline's cover (composite.wgsl's
+/// `composite_with_outlines`): a quadrilateral, or a cut to one.
+fn outlined(step: &Step) -> bool {
+    matches!(step, Step::Quad { .. } | Step::Within { .. })
 }
 
 /// Whether `step` lays in no mode but normal (composite.wgsl's
@@ -3261,16 +3443,9 @@ fn plan_words(
             Step::Mark { map, shift: [x, y] } => {
                 [6, x as u32, y as u32, 0, 0, 0, 0, 0, 0, 0, poses.posed(&map), 0, 1, 0]
             }
-            // Its paint, then where its outline is among the poses
-            // (composite.wgsl's quad_colour and outline_cover).
-            Step::Quad { paint, outline } => {
-                let [light, dark, cell, x, y] = paint.words();
-                let outline = poses.put(&outline.words());
-                [8, light, dark, cell, x, y, outline, 0, 0, 0, 0, 0, 0, 0]
-            }
-            Step::Within { outline } => {
-                [9, 0, 0, 0, 0, 0, poses.put(&outline.words()), 0, 0, 0, 0, 0, 0, 0]
-            }
+            // Its paint, then where its outline is among the poses.
+            Step::Quad { paint, outline } => quad_step(Some(paint), poses.put(&outline.words())),
+            Step::Within { outline } => quad_step(None, poses.put(&outline.words())),
         };
         words.extend(step);
     }

@@ -98,7 +98,17 @@ impl Frame {
     /// kept here was weighed ahead as what it came to weigh
     /// ([`Kept::tiles_made`]) — the room is asked for that.
     fn kept(&self, pool: &Pool, pictures: &Pictures, told: bool) -> Kept {
-        let Rig { engine, composite } = rig();
+        self.kept_on(rig(), pool, pictures, told)
+    }
+
+    /// [`Self::kept`] by `rig`'s composite: a test that waits for the
+    /// passes compiled apart waits on a composite of its own, whose thread
+    /// has only its passes to get through — ⛔never the shared rig's, which
+    /// has every other test's plans. ↩️Two here waited on it and passed its
+    /// 600 s (card a-pass-compiled-apart-never-came-in-the-crate-gate,
+    /// 2026-12-12: 91 passes asked there, 5 to 26 s each in a debug build).
+    fn kept_on(&self, rig: &Rig, pool: &Pool, pictures: &Pictures, told: bool) -> Kept {
+        let Rig { engine, composite } = rig;
         let stamps = pool.stamps();
         let plan = self.plan(pool, told.then_some(&stamps));
         let ahead = Kept::tiles_made(&plan, PAGE, pictures).expect("weighed");
@@ -836,7 +846,8 @@ fn pictures_of_one_held_chain_hold_one_tile() {
 // of them posed.
 #[test]
 fn a_picture_made_under_a_variant_is_its_own_and_none_is_as_ever() {
-    let Rig { composite, .. } = rig();
+    let own = Rig::new();
+    let composite = &own.composite;
     let (pool, at) = stored(&[tile(1), tile(2), tile(3), tile(4)]);
     let turned = ResampleMap::new([0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0], 1.0, ResampleMode::Blend, TILE, TILE);
     let mut posed = row(0);
@@ -846,20 +857,20 @@ fn a_picture_made_under_a_variant_is_its_own_and_none_is_as_ever() {
     let frame = Frame::of([at[0], at[1]], at[2]).with(|frame| frame.steps.push(posed));
     let pictures = Pictures::sized(SLOTS).expect("a pool");
     let whole = frame.whole(&pool);
-    let none = frame.kept(&pool, &pictures, true);
+    let none = frame.kept_on(&own, &pool, &pictures, true);
     assert!(kept_bytes(&none) == whole, "premise: none, as made whole");
     for variant in 1..=4 {
         pictures.made_under(variant);
-        drop(frame.kept(&pool, &pictures, true));
+        drop(frame.kept_on(&own, &pool, &pictures, true));
         composite.settle();
         let asked = composite.passes.asked_for();
         assert!(asked.iter().any(|pass| pass.variant == variant), "variant {variant}: its pass asked for");
-        let made = frame.kept(&pool, &pictures, true);
+        let made = frame.kept_on(&own, &pool, &pictures, true);
         assert_eq!(made.bytes(), none.bytes(), "variant {variant}: none of none's tiles held");
         assert!(kept_bytes(&made) != whole, "variant {variant}: a part of the pass left out");
     }
     pictures.made_under(0);
-    let again = frame.kept(&pool, &pictures, true);
+    let again = frame.kept_on(&own, &pool, &pictures, true);
     assert_eq!(again.bytes(), 0, "none again: none's tiles held");
     assert!(kept_bytes(&again) == whole, "and its picture none's");
 }
@@ -872,7 +883,8 @@ fn a_picture_made_under_a_variant_is_its_own_and_none_is_as_ever() {
 // frame none's picture to the byte, a posed row's soft edge among it.
 #[test]
 fn the_float_division_and_normal_only_over_normal_rows_are_the_picture() {
-    let Rig { composite, .. } = rig();
+    let own = Rig::new();
+    let composite = &own.composite;
     let (pool, at) = stored(&[tile(1), tile(2), tile(3), tile(4)]);
     let turned = ResampleMap::new([0.9, 0.3, 5.0, -0.3, 0.9, 7.0, 0.0, 0.0, 1.0], 1.0, ResampleMode::Blend, TILE, TILE);
     let mut posed = row(0);
@@ -884,11 +896,11 @@ fn the_float_division_and_normal_only_over_normal_rows_are_the_picture() {
     let whole = frame.whole(&pool);
     for variant in [5, 6] {
         pictures.made_under(variant);
-        drop(frame.kept(&pool, &pictures, true));
+        drop(frame.kept_on(&own, &pool, &pictures, true));
         composite.settle();
         let asked = composite.passes.asked_for();
         assert!(asked.iter().any(|pass| pass.variant == variant), "variant {variant}: its pass asked for");
-        let made = frame.kept(&pool, &pictures, true);
+        let made = frame.kept_on(&own, &pool, &pictures, true);
         assert!(kept_bytes(&made) == whole, "variant {variant}: none's picture");
     }
     pictures.made_under(0);

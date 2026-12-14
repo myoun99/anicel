@@ -955,5 +955,8 @@ final class _Gone implements SummonedTooltipTarget {
   String get tooltipMessage => 'gone';
 
   @override
+  InlineSpan? get tooltipRichMessage => null;
+
+  @override
   Rect? get tooltipGlobalRect => null;
 }

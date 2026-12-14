@@ -429,6 +429,9 @@ enum AppStrings {
   /// The cut's note — empty is allowed, it CLEARS the note.
   String get editNoteAction => _s('editNoteAction');
 
+  /// A conte panel's words — the sheet's content column (I-219).
+  String get editConteWordsAction => _s('editConteWordsAction');
+
   // --- Confirmations ---
   String get deleteLayerTitle => _s('deleteLayerTitle');
 
@@ -468,6 +471,10 @@ enum AppStrings {
   String get seNameLabel => _s('seNameLabel');
   String get seTypeLabel => _s('seTypeLabel');
   String get seDialogueLabel => _s('seDialogueLabel');
+  String get seReadingLabel => _s('seReadingLabel');
+  String get seReadingOld => _s('seReadingOld');
+  String get seReadingToDraft => _s('seReadingToDraft');
+  String get seLinesReadInProject => _s('seLinesReadInProject');
   String get seDialogueOffsetLabel => _s('seDialogueOffsetLabel');
   String get seKomaPerGlyphLabel => _s('seKomaPerGlyphLabel');
   String get seLinkedAudioLabel => _s('seLinkedAudioLabel');
@@ -572,6 +579,8 @@ enum AppStrings {
   String get guideParallelAngle => _s('guideParallelAngle');
   String get guideLineDensity => _s('guideLineDensity');
   String get guideRasterize => _s('guideRasterize');
+  String get referenceStrokeRasterizeAsk =>
+      _s('referenceStrokeRasterizeAsk');
 
   // --- Project lifecycle confirmations ---
   String get closeProjectTitle => _s('closeProjectTitle');
@@ -791,11 +800,46 @@ enum AppStrings {
   String get memoryVramUntracked => _s('memoryVramUntracked');
   String get memoryUnderAllowance => _s('memoryUnderAllowance');
   String get memoryOutsideAllowance => _s('memoryOutsideAllowance');
+  String get memoryUndoStepsHelp => _s('memoryUndoStepsHelp');
+  String get memoryAllowanceHelp => _s('memoryAllowanceHelp');
+  String get memoryBudgetHelp => _s('memoryBudgetHelp');
+  String get memoryDeviceTotalHelp => _s('memoryDeviceTotalHelp');
+  String get memoryDeviceVramHelp => _s('memoryDeviceVramHelp');
+  String get memoryProcessTotalHelp => _s('memoryProcessTotalHelp');
+  String get memoryGpuTotalHelp => _s('memoryGpuTotalHelp');
+  String get memoryTrackedHelp => _s('memoryTrackedHelp');
+  String get memoryAvailableHelp => _s('memoryAvailableHelp');
+  String get memoryVramAvailableHelp => _s('memoryVramAvailableHelp');
+  String get memoryRamSharedWithGpuHelp => _s('memoryRamSharedWithGpuHelp');
+  String get memoryUntrackedHelp => _s('memoryUntrackedHelp');
+  String get memoryVramUntrackedHelp => _s('memoryVramUntrackedHelp');
+  String get memoryUnderAllowanceHelp => _s('memoryUnderAllowanceHelp');
+  String get memoryOutsideAllowanceHelp => _s('memoryOutsideAllowanceHelp');
+  String get memoryItemDrawingsHelp => _s('memoryItemDrawingsHelp');
+  String get memoryItemSheetInkHelp => _s('memoryItemSheetInkHelp');
+  String get memoryItemUndoHelp => _s('memoryItemUndoHelp');
+  String get memoryItemFramePicturesHelp => _s('memoryItemFramePicturesHelp');
+  String get memoryItemBrushTipsHelp => _s('memoryItemBrushTipsHelp');
+  String get memoryItemPanelRastersHelp => _s('memoryItemPanelRastersHelp');
+  String get memoryItemViewerPagesHelp => _s('memoryItemViewerPagesHelp');
+  String get memoryItemImageCacheHelp => _s('memoryItemImageCacheHelp');
+  String get memoryItemStoryboardThumbnailsHelp =>
+      _s('memoryItemStoryboardThumbnailsHelp');
+  String get memoryItemSheetImagesHelp => _s('memoryItemSheetImagesHelp');
+  String get memoryItemTextImagesHelp => _s('memoryItemTextImagesHelp');
+  String get memoryItemStrokePreviewsHelp => _s('memoryItemStrokePreviewsHelp');
+  String get memoryItemTimelineTilesHelp => _s('memoryItemTimelineTilesHelp');
+  String get memoryItemMoviePicturesHelp => _s('memoryItemMoviePicturesHelp');
+  String get memoryItemMovieDecodersHelp => _s('memoryItemMovieDecodersHelp');
+  String get memoryItemTileImagesHelp => _s('memoryItemTileImagesHelp');
+  String get memoryItemEngineScratchHelp => _s('memoryItemEngineScratchHelp');
+  String get memoryItemGpuInSystemHelp => _s('memoryItemGpuInSystemHelp');
   String get memoryItemDrawings => _s('memoryItemDrawings');
   String get memoryItemSheetInk => _s('memoryItemSheetInk');
   String get memoryItemUndo => _s('memoryItemUndo');
   String get memoryUndoStepsTemplate => _s('memoryUndoStepsTemplate');
   String get memoryPlaybackCache => _s('memoryPlaybackCache');
+  String get memoryPlaybackCacheHelp => _s('memoryPlaybackCacheHelp');
   String get memoryPlaybackCacheTemplate =>
       _s('memoryPlaybackCacheTemplate');
   String get memoryItemFramePictures => _s('memoryItemFramePictures');
@@ -1128,6 +1172,10 @@ enum AppStrings {
   String get tlLayerReference => _s('tlLayerReference');
   String get tlSelectedLayers => _s('tlSelectedLayers');
 
+  /// The reference popover's swap — its tooltip, and the title of the
+  /// window it picks the file in (🗣️I-222, 유저 2026-12-13).
+  String get tlReferenceSwap => _s('tlReferenceSwap');
+
   /// The reference popover's warning line: the row runs [frames] PROJECT
   /// frames past the end of the file it points at (유저 2026-09-12).
   ///
@@ -1331,6 +1379,10 @@ enum AppStrings {
   String get tlShowSeRows => _s('tlShowSeRows');
   String get tlShowCameraRows => _s('tlShowCameraRows');
   String get tlPinSeRows => _s('tlPinSeRows');
+
+  /// The conte panel's words row's show (I-219) — the row named as the
+  /// conte sheet heads its column ([cnHeadAction]).
+  String get tlShowConteWordsRows => _s('tlShowConteWordsRows');
   String get tlPinCameraRows => _s('tlPinCameraRows');
 
   // --- The cut command group ---
@@ -1375,6 +1427,14 @@ enum AppStrings {
   /// means every same-size candidate is being fetched.
   String get mediaRelinkScanning => _s('mediaRelinkScanning');
   String get mediaRemove => _s('mediaRemove');
+  String get mediaNewFolder => _s('mediaNewFolder');
+  String get mediaSortByName => _s('mediaSortByName');
+  String get mediaRenameFolder => _s('mediaRenameFolder');
+  String get mediaDeleteFolder => _s('mediaDeleteFolder');
+
+  /// The icon view's way out of the folder it stands in, to the one
+  /// holding it (I-221-Q1).
+  String get mediaFolderUp => _s('mediaFolderUp');
 
   /// F-118: removing a pool file something still uses — the question, and
   /// the heading over the list of uses that it and the in-use mark's window
@@ -1396,6 +1456,10 @@ enum AppStrings {
   String get mediaVideoFacts => _s('mediaVideoFacts');
   String get mediaAudioFacts => _s('mediaAudioFacts');
   String get mediaKindOfLayer => _s('mediaKindOfLayer');
+
+  /// The sync window's field for a placed row's name — the pool's name the
+  /// row took when it was placed (🗣️F-705-Q1, 유저 2026-12-13).
+  String get mediaSyncLayerName => _s('mediaSyncLayerName');
   String get mediaStart => _s('mediaStart');
   String get mediaEnd => _s('mediaEnd');
   String mediaPages(int count) =>
@@ -1642,6 +1706,22 @@ enum AppStrings {
   String get shortcutSearchByKeyClear => _s('shortcutSearchByKeyClear');
   String get shortcutConflictBanner => _s('shortcutConflictBanner');
 
+  /// The keyboard drawing's switch to the Korean board (US · JIS · ISO are
+  /// written so in every language).
+  String get shortcutBoardKorean => _s('shortcutBoardKorean');
+
+  /// What lets go of the search by words and by key at once.
+  String get shortcutFilterClear => _s('shortcutFilterClear');
+
+  /// The found list's heading: [what] was searched for, [count] found.
+  String shortcutFound(String what, int count) => _s('shortcutFoundTemplate')
+      .replaceAll('{what}', what)
+      .replaceAll('{n}', '$count');
+
+  /// The key the list is searched by, in the found list's heading.
+  String shortcutSoughtKey(String key) =>
+      _s('shortcutSoughtKeyTemplate').replaceAll('{key}', key);
+
   /// What a clashing action's name does, pressed (I-158): [key] stays on
   /// [name] alone and leaves [others].
   String shortcutClashKeep(String key, String name, String others) =>
@@ -1716,6 +1796,7 @@ enum AppStrings {
   String get exImage => _s('exImage');
   String get exVideo => _s('exVideo');
   String get exCels => _s('exCels');
+  String get exSimpleCels => _s('exSimpleCels');
   String get exAeScript => _s('exAeScript');
   String get exFormat => _s('exFormat');
   String get exOptions => _s('exOptions');
@@ -2089,6 +2170,7 @@ enum AppStrings {
   /// The cut-folder column's words.
   String get imKeepExplain => _s('imKeepExplain');
   String get imReferenceExplain => _s('imReferenceExplain');
+  String get imLinkNeedsAPath => _s('imLinkNeedsAPath');
 
   /// The media pool's states and its rename prompt.
   String get mpFileMissing => _s('mpFileMissing');
@@ -2249,6 +2331,7 @@ enum AppStrings {
   String get shapeToolDraws => _s('shapeToolDraws');
   String get shapeToolStroke => _s('shapeToolStroke');
   String get shapeToolFill => _s('shapeToolFill');
+  String get shapeToolStrokeAndFill => _s('shapeToolStrokeAndFill');
   String get shapeToolType => _s('shapeToolType');
   String get shapeToolTypePlain => _s('shapeToolTypePlain');
   String get shapeToolLineJoin => _s('shapeToolLineJoin');
@@ -2761,6 +2844,7 @@ enum AppStrings {
     'windowTitleTemplate': '{action} ({target})',
     'editNameAction': 'Edit name',
     'editNoteAction': 'Edit note',
+    'editConteWordsAction': 'Edit action',
     'renameLayerEmpty': 'Layer name cannot be empty.',
     'renameCutEmpty': 'Cut name cannot be empty.',
     'renameGuideTitle': 'Rename guide',
@@ -2797,7 +2881,11 @@ enum AppStrings {
     'seInstanceEditTitle': 'Edit SE',
     'seNameLabel': 'Name (speaker — blank hides the box)',
     'seTypeLabel': 'Type',
-    'seDialogueLabel': 'Dialogue',
+    'seDialogueLabel': 'Dialogue (original)',
+    'seReadingLabel': 'Dialogue (for the sheet)',
+    'seReadingOld': 'The dialogue changed after this reading was written',
+    'seReadingToDraft': 'Back to the draft',
+    'seLinesReadInProject': 'SE blocks: dialogue for the sheet',
     'seDialogueOffsetLabel': 'Dialogue offset',
     'seKomaPerGlyphLabel': 'Frames per character',
     'seLinkedAudioLabel': 'Linked audio',
@@ -2874,6 +2962,7 @@ enum AppStrings {
     'guideParallelAngle': 'Angle',
     'guideLineDensity': 'Line density',
     'guideRasterize': 'Rasterize',
+    'referenceStrokeRasterizeAsk': 'This layer is a reference. Rasterize it?',
     'closeProjectTitle': 'Close project?',
     'untitledProjectTab': 'Untitled {n}',
     'fileOpenInAnotherTab': 'That file is already open in another tab.',
@@ -3040,6 +3129,8 @@ enum AppStrings {
     'memoryUndoStepsTemplate': '{n} steps',
     'memoryPlaybackCache': 'Playback cache',
     'memoryPlaybackCacheTemplate': '{n} s',
+    'memoryPlaybackCacheHelp':
+        'How many seconds ahead of the playhead playback makes its pictures in advance. Nothing further ahead is made. Longer plays more smoothly but takes more memory and CPU.',
     'memoryItemFramePictures': 'Picture cache',
     'memoryItemBrushTips': 'Brush tips',
     'memoryItemPanelRasters': 'Panel rasters',
@@ -3056,6 +3147,72 @@ enum AppStrings {
     'memoryItemEngineScratch': 'Drawing engine scratch',
     'memoryItemGpuInSystem': 'GPU memory in RAM',
     'memoryOutsideAllowance': 'Outside the app allowance',
+    'memoryUndoStepsHelp':
+        'How many edits the undo history keeps to take back. Once it is full, the oldest one goes.',
+    'memoryAllowanceHelp':
+        'The most the rows inside the app allowance may hold together: they share it between them.',
+    'memoryBudgetHelp':
+        "The budget the OS gives this app in the GPU's own memory. Past it, the OS moves this app's pictures out to RAM.",
+    'memoryDeviceTotalHelp':
+        'All the RAM this device has.',
+    'memoryDeviceVramHelp':
+        "All of the memory this device's GPU has of its own, apart from the RAM.",
+    'memoryProcessTotalHelp':
+        "The memory the OS counts as this app's own — the number Task Manager or Activity Monitor shows for it.",
+    'memoryGpuTotalHelp':
+        "What this app uses of the GPU's own memory, as the OS counts it.",
+    'memoryTrackedHelp':
+        "The part of this app's use the rows below name — their sum. It is the accent-coloured part of the bar.",
+    'memoryAvailableHelp':
+        'How much more memory this app can still take, as the OS says: on Windows, Linux and Android the RAM free on this device, on Apple devices what the OS still lets this app use.',
+    'memoryVramAvailableHelp':
+        "What is left of the OS budget in the GPU's own memory.",
+    'memoryRamSharedWithGpuHelp':
+        "This device's GPU has no memory of its own and shares the RAM: the pictures it holds are counted in this RAM.",
+    'memoryUntrackedHelp':
+        'What this app uses that no row names: the Flutter engine, the Dart heap, fonts and the like.',
+    'memoryVramUntrackedHelp':
+        "What this app uses of the GPU's own memory that no row names: the framework's, the driver's and the engine's own pictures and work buffers.",
+    'memoryUnderAllowanceHelp':
+        'The rows the app allowance puts a ceiling on. They share the allowance between them.',
+    'memoryOutsideAllowanceHelp':
+        'The rows the app allowance puts no ceiling on, and what no row names.',
+    'memoryItemDrawingsHelp':
+        "The drawn cels' pixels held in memory, with the pixels picked up to move or transform, the clipboard's pictures, and the records kept to draw them again.",
+    'memoryItemSheetInkHelp':
+        'The handwriting on the sheets — the conte sheet, the cut envelope, the timesheet and the viewer — held in memory.',
+    'memoryItemUndoHelp':
+        'What the undo history holds to take edits back, with the stroke held to be laid down again.',
+    'memoryItemFramePicturesHelp':
+        "The frames' pictures made for the screens and for playback, kept to be shown again without drawing them anew. The figure in brackets is the part shown on screen now, which is kept as long as it is shown.",
+    'memoryItemBrushTipsHelp':
+        "The brushes' tip pictures, and the piece the cut tool holds as its tip.",
+    'memoryItemPanelRastersHelp':
+        'Panels kept as one still picture while nothing in them changes, so they are not drawn again.',
+    'memoryItemViewerPagesHelp':
+        'The pages the viewers, the export preview and the import preview have drawn of what they show, kept to show again.',
+    'memoryItemImageCacheHelp':
+        "Flutter's own image cache: the image files that come with the app, once read.",
+    'memoryItemStoryboardThumbnailsHelp':
+        "The conte's thumbnails — each panel's picture, and the cel pictures a large row shows.",
+    'memoryItemSheetImagesHelp':
+        'The images placed on the sheets — logos, cover pictures, and photos on their handwriting.',
+    'memoryItemTextImagesHelp':
+        'Words drawn once as smooth pictures and drawn from after: text squeezed too small to draw cleanly each time, such as dialogue on a zoomed-out sheet.',
+    'memoryItemStrokePreviewsHelp':
+        'The sample strokes the brush list shows for each preset.',
+    'memoryItemTimelineTilesHelp':
+        "The timeline's pictures: its rows' tiles, the textures the frame grids show them through, and what the grids keep between frames.",
+    'memoryItemMoviePicturesHelp':
+        "The reference movies' frames, decoded to be shown.",
+    'memoryItemMovieDecodersHelp':
+        "The buffers of the reference movies' decoders, for the movies open for reading.",
+    'memoryItemTileImagesHelp':
+        "The canvas's pictures on the GPU: each drawn tile's, the engine's pages that hold them, and the pictures of selections, fills and strokes at work.",
+    'memoryItemEngineScratchHelp':
+        "The drawing engine's work buffer. It grows to its largest job so far and keeps that size.",
+    'memoryItemGpuInSystemHelp':
+        "The GPU's memory that lies in RAM: the buffers this app writes the GPU's work into and reads its results back from.",
     'containerAreaSettings': 'Settings',
     'containerAreaDiagnostics': 'Diagnostics log',
     'containerAreaSessionScratch': 'Session scratch',
@@ -3342,6 +3499,11 @@ enum AppStrings {
     'mediaRelinkFound': 'Found {m} of {n}. Relink them?',
     'mediaRelinkScanning': 'Reading that folder…',
     'mediaRemove': 'Delete media',
+    'mediaNewFolder': 'New folder',
+    'mediaSortByName': 'Sort by name',
+    'mediaRenameFolder': 'Rename folder',
+    'mediaDeleteFolder': 'Delete folder',
+    'mediaFolderUp': 'Up one level',
     'mediaRegisterInProject': 'Keep inside the project file',
     'mediaExportWav': 'Export as WAV',
     'mediaExportWavNoAudio': 'This asset has no audio to export.',
@@ -3354,6 +3516,7 @@ enum AppStrings {
     'mediaVideoFacts': 'Video',
     'mediaAudioFacts': 'Audio',
     'mediaKindOfLayer': 'Kind',
+    'mediaSyncLayerName': 'Layer name',
     'mediaStart': 'Start',
     'mediaEnd': 'End',
     'mediaPagesTemplate': '{n} pp.',
@@ -3505,7 +3668,7 @@ enum AppStrings {
     'onionPegBeforeTemplate': '{n} back',
     'onionPegAfterTemplate': '{n} ahead',
     'shortcutTitle': 'Keyboard shortcuts',
-    'shortcutResetPreset': 'Reset current preset',
+    'shortcutResetPreset': 'Reset preset',
     'shortcutResetPresetTemplate':
         'Reset the keys of the preset "{name}"? What you changed in it '
         'will be lost.',
@@ -3531,6 +3694,10 @@ enum AppStrings {
     'shortcutSearch': 'Search actions',
     'shortcutSearchByKey': 'Search shortcuts',
     'shortcutSearchByKeyClear': 'Clear shortcut search',
+    'shortcutBoardKorean': 'Korean',
+    'shortcutFilterClear': 'Clear filter',
+    'shortcutFoundTemplate': '{what} — {n} found',
+    'shortcutSoughtKeyTemplate': 'Key {key}',
     'shortcutConflictBanner':
         'Some actions share the same key — the highlighted bindings collide.',
     'shortcutClashKeepTemplate': 'Keep {key} on {name} only — off {others}',
@@ -3571,6 +3738,7 @@ enum AppStrings {
     'exImage': 'Image',
     'exVideo': 'Video',
     'exCels': 'Cels',
+    'exSimpleCels': 'Simple Cels',
     'exAeScript': 'AE Script',
     'exFormat': 'Format',
     'exOptions': 'Options',
@@ -3813,6 +3981,8 @@ enum AppStrings {
         'The project file holds these, compressed; the originals are left alone.',
     'imReferenceExplain':
         'The files stay where they are and the project points at them.',
+    'imLinkNeedsAPath':
+        'This file came in as a copy, with no folder path, so it cannot be linked — pick it from the device\'s storage.',
     'mpFileMissing': 'File missing — relink it',
     'mpInUseOnTimeline': 'In use on the timeline',
     'mpNameEmpty': 'Media name cannot be empty.',
@@ -3895,6 +4065,7 @@ enum AppStrings {
     'shapeToolDraws': 'Draw',
     'shapeToolStroke': 'Stroke',
     'shapeToolFill': 'Fill',
+    'shapeToolStrokeAndFill': 'Stroke and fill',
     'shapeToolType': 'Type',
     'shapeToolTypePlain': 'Plain',
     'shapeToolLineJoin': 'Line join',
@@ -4213,6 +4384,7 @@ enum AppStrings {
     'tlLayerReference': 'Reference',
     'tlReferenceSourceShort': 'Runs {n} frames past the source',
     'tlSelectedLayers': 'Selected layers',
+    'tlReferenceSwap': 'Swap the reference',
     'tlAudioGroup': 'Audio',
     'tlSoundVolume': 'Volume',
     'tlNameTagGroup': 'Name Tag',
@@ -4334,6 +4506,7 @@ enum AppStrings {
     'tlShowSeRows': 'Show SE rows',
     'tlShowCameraRows': 'Show camera rows',
     'tlPinSeRows': 'Pin SE rows',
+    'tlShowConteWordsRows': 'Show ACTION row',
     'tlPinCameraRows': 'Pin camera rows',
     'setLengthAction': 'Set exposure length',
     'markEveryField': 'Interval',
@@ -4462,6 +4635,7 @@ enum AppStrings {
     'windowTitleTemplate': '{action}（{target}）',
     'editNameAction': '名前の編集',
     'editNoteAction': 'メモの編集',
+    'editConteWordsAction': '内容の編集',
     'renameLayerEmpty': 'レイヤー名を空にはできません。',
     'renameCutEmpty': 'カット名を空にはできません。',
     'renameGuideTitle': 'ガイド名の変更',
@@ -4497,7 +4671,11 @@ enum AppStrings {
     'seInstanceEditTitle': 'SEの編集',
     'seNameLabel': '名前（話者 — 空欄でボックス非表示）',
     'seTypeLabel': 'タイプ',
-    'seDialogueLabel': 'セリフ',
+    'seDialogueLabel': 'セリフ（原文）',
+    'seReadingLabel': 'セリフ（シート表示用）',
+    'seReadingOld': '読みを書いた後でセリフが変わりました',
+    'seReadingToDraft': '下書きに戻す',
+    'seLinesReadInProject': 'SEブロック：セリフ（シート表示用）',
     'seDialogueOffsetLabel': 'セリフのオフセット',
     'seKomaPerGlyphLabel': '1文字のコマ数',
     'seLinkedAudioLabel': 'リンクされた音声',
@@ -4580,6 +4758,7 @@ enum AppStrings {
     'guideParallelAngle': '角度',
     'guideLineDensity': '線の密度',
     'guideRasterize': 'ラスタライズ',
+    'referenceStrokeRasterizeAsk': '参照された状態です。ラスタライズしますか？',
     'closeProjectTitle': 'プロジェクトを閉じますか？',
     'shortcutAction.file-new': '新規プロジェクト',
     'untitledProjectTab': '無題 {n}',
@@ -4770,6 +4949,8 @@ enum AppStrings {
     'memoryUndoStepsTemplate': '{n}回',
     'memoryPlaybackCache': '再生キャッシュ',
     'memoryPlaybackCacheTemplate': '{n}秒',
+    'memoryPlaybackCacheHelp':
+        '再生ヘッドから何秒先までの絵を前もって作っておくかです。それより先は作りません。長いほど再生が途切れにくくなりますが、メモリとCPUを多く使います。',
     'memoryItemFramePictures': '描画キャッシュ',
     'memoryItemBrushTips': 'ブラシ先端',
     'memoryItemPanelRasters': 'パネルのラスター',
@@ -4786,6 +4967,72 @@ enum AppStrings {
     'memoryItemEngineScratch': '描画エンジンの作業バッファ',
     'memoryItemGpuInSystem': 'RAM上のGPUメモリ',
     'memoryOutsideAllowance': 'アプリの割り当ての外',
+    'memoryUndoStepsHelp':
+        '取り消せるように残しておく編集の数です。いっぱいになると一番古いものから消えます。',
+    'memoryAllowanceHelp':
+        'アプリの割り当ての内にある項目が合わせて使える上限です。それらの項目でこれを分け合います。',
+    'memoryBudgetHelp':
+        'OSがこのアプリにGPU専用メモリで割り当てる予算です。超えるとOSはこのアプリの画像をRAMへ移します。',
+    'memoryDeviceTotalHelp':
+        'この機器のRAMの総量です。',
+    'memoryDeviceVramHelp':
+        'この機器のGPUがRAMとは別に持つ専用メモリの総量です。',
+    'memoryProcessTotalHelp':
+        'OSがこのアプリ自身のものとして数えるメモリです。タスクマネージャーやアクティビティモニタがこのアプリに表示する数と同じです。',
+    'memoryGpuTotalHelp':
+        'このアプリが使っているGPU専用メモリの量で、OSが数えた値です。',
+    'memoryTrackedHelp':
+        'このアプリの使用量のうち、下の項目で内訳がわかる分、つまり項目の合計です。バーの強調色の部分です。',
+    'memoryAvailableHelp':
+        'このアプリがまだ使えるメモリで、OSが示す値です。Windows・Linux・Androidではこの機器の空きRAM、Apple製品ではOSがこのアプリにまだ許す量です。',
+    'memoryVramAvailableHelp':
+        'GPU専用メモリのOSの予算のうち、残っている量です。',
+    'memoryRamSharedWithGpuHelp':
+        'この機器のGPUは専用メモリを持たずRAMを共用します。GPUが持つ画像もこのRAMで数えます。',
+    'memoryUntrackedHelp':
+        'このアプリの使用量のうち、どの項目にも入らない分です。Flutterエンジン、Dartのヒープ、フォントなどです。',
+    'memoryVramUntrackedHelp':
+        'このアプリのGPU専用メモリの使用量のうち、どの項目にも入らない分です。フレームワーク・ドライバー・エンジンが持つ画像や作業バッファです。',
+    'memoryUnderAllowanceHelp':
+        'アプリの割り当てが上限をかける項目です。これらの項目で割り当てを分け合います。',
+    'memoryOutsideAllowanceHelp':
+        'アプリの割り当てが上限をかけない項目と、どの項目にも入らない分です。',
+    'memoryItemDrawingsHelp':
+        'メモリにある、描いたセルのピクセルです。移動や変形のために持ち上げたピクセル、クリップボードの絵、描き直せるよう残した記録もここで数えます。',
+    'memoryItemSheetInkHelp':
+        '用紙の手書き(コンテ用紙・カット袋・タイムシート・ビューア)のうち、メモリにある分です。',
+    'memoryItemUndoHelp':
+        '取り消しのために残した編集と、もう一度置くために持っている一画が使うメモリです。',
+    'memoryItemFramePicturesHelp':
+        '画面と再生のために作ったフレームの絵で、描き直さずにまた見せるために持っています。括弧の中は、そのうちいま画面に表示している分で、表示している間は手放しません。',
+    'memoryItemBrushTipsHelp':
+        'ブラシ先端の画像と、切り取りツールが先端として持っている切れ端です。',
+    'memoryItemPanelRastersHelp':
+        '中身が変わらない間、パネルを一枚の静止画として持っているものです。描き直さないためです。',
+    'memoryItemViewerPagesHelp':
+        'ビューア・書き出しのプレビュー・読み込みのプレビューが表示のために描いたページで、また見せるために持っています。',
+    'memoryItemImageCacheHelp':
+        'Flutter自身の画像キャッシュで、アプリに入っている画像ファイルを読み込んだものです。',
+    'memoryItemStoryboardThumbnailsHelp':
+        'コンテのサムネイルです。コマごとの絵と、大きい行が見せるセルの絵です。',
+    'memoryItemSheetImagesHelp':
+        '用紙に置いた画像です。ロゴ、表紙の絵、手書きの上の写真などです。',
+    'memoryItemTextImagesHelp':
+        '一度なめらかな絵として焼いて、その後はそこから描く文字です。縮小した用紙の台詞のように、毎回きれいに描けないほど小さく詰めた文字です。',
+    'memoryItemStrokePreviewsHelp':
+        'ブラシ一覧がプリセットごとに見せる見本のストロークです。',
+    'memoryItemTimelineTilesHelp':
+        'タイムラインの絵です。行のタイル、フレームのグリッドがそれを見せるテクスチャ、グリッドがフレームの間に持っているものです。',
+    'memoryItemMoviePicturesHelp':
+        '参照動画から、表示するためにデコードしたフレームの絵です。',
+    'memoryItemMovieDecodersHelp':
+        '読むために開いている参照動画の、デコーダーのバッファです。',
+    'memoryItemTileImagesHelp':
+        'GPU上のキャンバスの絵です。描いたタイルごとの絵、それを収めるエンジンのページ、作業中の選択範囲・塗りつぶし・ストロークの絵です。',
+    'memoryItemEngineScratchHelp':
+        '描画エンジンの作業バッファです。これまでで一番大きい作業に合わせて大きくなり、その大きさを保ちます。',
+    'memoryItemGpuInSystemHelp':
+        'RAMに置かれたGPUのメモリです。このアプリがGPUへ仕事を書き込み、結果を読み戻すバッファです。',
     'containerAreaSettings': '設定',
     'containerAreaDiagnostics': '診断ログ',
     'containerAreaSessionScratch': 'セッション作業領域',
@@ -5016,12 +5263,11 @@ enum AppStrings {
     'shortcutShelf.timeline': 'タイムライン・コンテ',
     'shortcutShelf.moves': 'ナビゲーション',
     'shortcutShelf.playback': '再生',
-    'shortcutShelf.pills': 'ピル',
-    'shortcutShelf.cutPill': 'カットのピル',
-    'shortcutShelf.layerPill': 'レイヤーのピル',
-    'shortcutShelf.framePill': 'フレームのピル',
-    'shortcutShelf.fxPill': 'FXのピル',
-    'shortcutShelf.sharedPill': '共用のボタン',
+    'shortcutShelf.cutPill': 'カット',
+    'shortcutShelf.layerPill': 'レイヤー',
+    'shortcutShelf.framePill': 'フレーム',
+    'shortcutShelf.fxPill': 'エフェクト',
+    'shortcutShelf.sharedPill': '共用の編集',
     'shortcutShelf.colourEdit': '色編集',
     'shortcutShelf.layerHeader': 'レイヤーヘッダー',
     'shortcutShelf.timelineBar': 'タイムラインのバー',
@@ -5267,6 +5513,11 @@ enum AppStrings {
     'mediaRelinkFound': '{n} 件中 {m} 件が見つかりました。再リンクしますか？',
     'mediaRelinkScanning': 'フォルダーを読み込み中…',
     'mediaRemove': 'メディアを削除',
+    'mediaNewFolder': '新規フォルダー',
+    'mediaSortByName': '名前順に並べ替え',
+    'mediaRenameFolder': 'フォルダー名を変更',
+    'mediaDeleteFolder': 'フォルダーを削除',
+    'mediaFolderUp': '1 つ上へ',
     'mediaRegisterInProject': 'プロジェクトファイルに取り込む',
     'mediaExportWav': 'WAVで書き出す',
     'mediaExportWavNoAudio': 'この素材には書き出せる音声がありません。',
@@ -5279,6 +5530,7 @@ enum AppStrings {
     'mediaVideoFacts': 'ビデオ情報',
     'mediaAudioFacts': 'オーディオ情報',
     'mediaKindOfLayer': '種類',
+    'mediaSyncLayerName': 'レイヤー名',
     'mediaStart': '開始',
     'mediaEnd': '終了',
     'mediaPagesTemplate': '{n}ページ',
@@ -5424,7 +5676,7 @@ enum AppStrings {
     'onionPegBeforeTemplate': '前 {n}',
     'onionPegAfterTemplate': '後 {n}',
     'shortcutTitle': 'キーボードショートカット',
-    'shortcutResetPreset': '現在のプリセットをリセット',
+    'shortcutResetPreset': 'プリセットをリセット',
     'shortcutResetPresetTemplate': 'プリセット「{name}」のキーをリセットしますか？変更した内容は失われます。',
     'shortcutFileImportedTemplate':
         'ショートカット {taken} 件を新しいプリセット「{preset}」に'
@@ -5448,6 +5700,10 @@ enum AppStrings {
     'shortcutSearch': 'アクションを検索',
     'shortcutSearchByKey': 'ショートカットを検索',
     'shortcutSearchByKeyClear': 'ショートカット検索を解除',
+    'shortcutBoardKorean': '韓国',
+    'shortcutFilterClear': 'フィルターをクリア',
+    'shortcutFoundTemplate': '{what} — {n}件',
+    'shortcutSoughtKeyTemplate': 'キー {key}',
     'shortcutConflictBanner':
         '同じキーを共有しているアクションがあります — 強調された割り当てが'
         '衝突しています。',
@@ -5487,6 +5743,7 @@ enum AppStrings {
     'exImage': '画像',
     'exVideo': '動画',
     'exCels': 'セル',
+    'exSimpleCels': 'シンプルセル',
     'exAeScript': 'AEスクリプト',
     'exFormat': '形式',
     'exOptions': 'オプション',
@@ -5804,6 +6061,7 @@ enum AppStrings {
         '{name}: 展開するレイヤーがありません — 統合で読み込んでください。',
     'imKeepExplain': 'プロジェクトファイルが圧縮して持ちます。元のファイルはそのままです。',
     'imReferenceExplain': 'ファイルはその場所に残り、プロジェクトはそれを指します。',
+    'imLinkNeedsAPath': 'フォルダのパスがなくコピーとして読み込んだファイルなので、リンクできません — 端末のストレージから選んでください。',
     'mpFileMissing': 'ファイルが見つかりません — リンクし直してください',
     'mpInUseOnTimeline': 'タイムラインで使用中',
     'mpNameEmpty': 'メディア名を入力してください。',
@@ -5886,6 +6144,7 @@ enum AppStrings {
     'shapeToolDraws': '描画',
     'shapeToolStroke': '線',
     'shapeToolFill': '塗り',
+    'shapeToolStrokeAndFill': '線と塗り',
     'shapeToolType': '種類',
     'shapeToolTypePlain': '通常',
     'shapeToolLineJoin': '線のつなぎ',
@@ -6040,7 +6299,8 @@ enum AppStrings {
     'builtinBrush.builtin-hard-pencil': '鉛筆 2H',
     'builtinBrush.builtin-dark-pencil': '鉛筆 4B',
     'builtinBrush.builtin-colored-pencil': '色鉛筆',
-    'builtinBrush.builtin-coloring-pencil': '塗り色鉛筆',
+    'builtinBrush.builtin-colored-mechanical-pencil': '色鉛筆シャープ',
+    'builtinBrush.builtin-hard-hb': '硬いHB',
     'builtinBrush.builtin-shading-pencil': '寝かせ鉛筆',
     'builtinBrush.builtin-rough-edge': 'ラフ鉛筆',
     'builtinBrush.builtin-ink-pen': 'ハード円ブラシ',
@@ -6101,7 +6361,7 @@ enum AppStrings {
     'builtinTip.builtin-cold-press': 'コールドプレス紙',
     'builtinTip.builtin-pencil-side': '鉛筆の芯の腹',
     'builtinTip.builtin-graphite-tooth': '鉛筆の紙目',
-    'builtinTip.builtin-color-clumps': '色鉛筆のかすれ',
+    'builtinTip.builtin-colored-pencil-grain': '色鉛筆のかすれ',
     'builtinTip.builtin-pencil-face-0-0': '鉛筆の芯 1-1',
     'builtinTip.builtin-pencil-face-0-1': '鉛筆の芯 1-2',
     'builtinTip.builtin-pencil-face-0-2': '鉛筆の芯 1-3',
@@ -6123,6 +6383,21 @@ enum AppStrings {
     'builtinTip.builtin-pencil-crumb-0': '鉛筆の粒 1',
     'builtinTip.builtin-pencil-crumb-1': '鉛筆の粒 2',
     'builtinTip.builtin-pencil-crumb-2': '鉛筆の粒 3',
+    'builtinTip.builtin-hard-lead-0': '硬い芯 1',
+    'builtinTip.builtin-hard-lead-1': '硬い芯 2',
+    'builtinTip.builtin-hard-lead-2': '硬い芯 3',
+    'builtinTip.builtin-hard-lead-3': '硬い芯 4',
+    'builtinTip.builtin-hard-lead-4': '硬い芯 5',
+    'builtinTip.builtin-hard-lead-5': '硬い芯 6',
+    'builtinTip.builtin-hard-lead-6': '硬い芯 7',
+    'builtinTip.builtin-hard-lead-7': '硬い芯 8',
+    'builtinTip.builtin-hard-lead-8': '硬い芯 9',
+    'builtinTip.builtin-hard-lead-9': '硬い芯 10',
+    'builtinTip.builtin-hard-lead-10': '硬い芯 11',
+    'builtinTip.builtin-hard-lead-11': '硬い芯 12',
+    'builtinTip.builtin-hard-lead-12': '硬い芯 13',
+    'builtinTip.builtin-hard-lead-13': '硬い芯 14',
+    'builtinTip.builtin-hard-lead-14': '硬い芯 15',
     'brRenameGroup': 'グループ名を変更',
     'brDeleteGroup': 'グループを削除',
     'brDeleteEmptyGroupTemplate': '空のグループ「{name}」を削除しますか？',
@@ -6331,6 +6606,7 @@ enum AppStrings {
     'tlLayerReference': '参照',
     'tlReferenceSourceShort': '素材より{n}フレーム長い',
     'tlSelectedLayers': '選択したレイヤー',
+    'tlReferenceSwap': '参照先を差し替え',
     'tlAudioGroup': '音声',
     'tlSoundVolume': '音量',
     'tlNameTagGroup': 'ネームタグ',
@@ -6456,6 +6732,7 @@ enum AppStrings {
     'tlShowSeRows': 'SE行を表示',
     'tlShowCameraRows': 'カメラ行を表示',
     'tlPinSeRows': 'SE行を固定',
+    'tlShowConteWordsRows': '内容行を表示',
     'tlPinCameraRows': 'カメラ行を固定',
     'setLengthAction': '露光の長さの設定',
     'markEveryField': '間隔',
@@ -6585,6 +6862,7 @@ enum AppStrings {
     'windowTitleTemplate': '{action} ({target})',
     'editNameAction': '이름 편집',
     'editNoteAction': '메모 편집',
+    'editConteWordsAction': '내용 편집',
     'renameLayerEmpty': '레이어 이름은 비울 수 없습니다.',
     'renameCutEmpty': '컷 이름은 비울 수 없습니다.',
     'renameGuideTitle': '가이드 이름 변경',
@@ -6620,7 +6898,11 @@ enum AppStrings {
     'seInstanceEditTitle': 'SE 편집',
     'seNameLabel': '이름 (화자 — 비우면 박스 숨김)',
     'seTypeLabel': '타입',
-    'seDialogueLabel': '대사',
+    'seDialogueLabel': '대사(원본)',
+    'seReadingLabel': '대사(시트 표시용)',
+    'seReadingOld': '이 읽기를 쓴 뒤에 대사가 바뀌었습니다',
+    'seReadingToDraft': '초안으로 되돌리기',
+    'seLinesReadInProject': 'SE 블록: 대사(시트 표시용)',
     'seDialogueOffsetLabel': '대사 오프셋',
     'seKomaPerGlyphLabel': '글자별 코마',
     'seLinkedAudioLabel': '링크된 오디오',
@@ -6703,6 +6985,7 @@ enum AppStrings {
     'guideParallelAngle': '각도',
     'guideLineDensity': '선 밀도',
     'guideRasterize': '래스터라이즈',
+    'referenceStrokeRasterizeAsk': '참조된 상태입니다. 래스터라이즈하겠습니까?',
     'closeProjectTitle': '프로젝트를 닫을까요?',
     'shortcutAction.file-new': '새 프로젝트',
     'untitledProjectTab': '제목 없음 {n}',
@@ -6889,6 +7172,8 @@ enum AppStrings {
     'memoryUndoStepsTemplate': '{n}단계',
     'memoryPlaybackCache': '재생 캐시',
     'memoryPlaybackCacheTemplate': '{n}초',
+    'memoryPlaybackCacheHelp':
+        '재생 헤드에서 몇 초 앞까지의 그림을 미리 만들어 둘지입니다. 그보다 앞은 만들지 않습니다. 길수록 재생이 덜 끊기지만 메모리와 CPU 를 더 씁니다.',
     'memoryItemFramePictures': '그림 캐시',
     'memoryItemBrushTips': '브러시 팁',
     'memoryItemPanelRasters': '패널 래스터',
@@ -6905,6 +7190,72 @@ enum AppStrings {
     'memoryItemEngineScratch': '그리기 엔진 작업 버퍼',
     'memoryItemGpuInSystem': 'RAM에 있는 GPU 메모리',
     'memoryOutsideAllowance': '앱 허용치 밖',
+    'memoryUndoStepsHelp':
+        '실행취소로 되돌릴 수 있게 남겨 두는 편집의 수입니다. 다 차면 가장 오래된 것부터 지웁니다.',
+    'memoryAllowanceHelp':
+        '앱 허용치 안의 항목들이 합쳐서 쓸 수 있는 최대치입니다. 그 항목들이 이것을 나눠 씁니다.',
+    'memoryBudgetHelp':
+        'OS가 이 앱에 GPU 전용 메모리에서 내주는 예산입니다. 넘으면 OS가 이 앱의 그림을 RAM으로 옮깁니다.',
+    'memoryDeviceTotalHelp':
+        '이 기기에 달린 RAM 전체입니다.',
+    'memoryDeviceVramHelp':
+        '이 기기의 GPU가 RAM과 따로 가진 전용 메모리 전체입니다.',
+    'memoryProcessTotalHelp':
+        'OS가 이 앱의 몫으로 세는 메모리입니다. 작업 관리자나 활성 상태 보기가 이 앱에 보여 주는 수와 같습니다.',
+    'memoryGpuTotalHelp':
+        '이 앱이 GPU 전용 메모리에서 쓰는 양으로, OS가 센 수입니다.',
+    'memoryTrackedHelp':
+        '이 앱이 쓰는 것 중 아래 항목들로 내역을 댈 수 있는 만큼, 곧 항목들의 합입니다. 막대의 강조색 부분입니다.',
+    'memoryAvailableHelp':
+        '이 앱이 아직 더 쓸 수 있는 메모리로, OS가 알려 주는 값입니다. 윈도·리눅스·안드로이드에서는 이 기기의 빈 RAM, 애플 기기에서는 OS가 이 앱에 더 허락하는 양입니다.',
+    'memoryVramAvailableHelp':
+        'GPU 전용 메모리의 OS 예산 중 남은 양입니다.',
+    'memoryRamSharedWithGpuHelp':
+        '이 기기의 GPU는 따로 메모리가 없어 RAM을 같이 씁니다. GPU가 든 그림도 이 RAM에서 셉니다.',
+    'memoryUntrackedHelp':
+        '이 앱이 쓰는 것 중 어느 항목에도 없는 것입니다. Flutter 엔진, Dart 힙, 글꼴 같은 것들입니다.',
+    'memoryVramUntrackedHelp':
+        '이 앱이 GPU 전용 메모리에서 쓰는 것 중 어느 항목에도 없는 것입니다. 프레임워크·드라이버·엔진이 따로 든 그림과 작업 버퍼들입니다.',
+    'memoryUnderAllowanceHelp':
+        '앱 허용치가 천장을 거는 항목들입니다. 이 항목들이 허용치를 나눠 씁니다.',
+    'memoryOutsideAllowanceHelp':
+        '앱 허용치가 천장을 걸지 않는 항목들과, 어느 항목에도 없는 것입니다.',
+    'memoryItemDrawingsHelp':
+        '메모리에 올라 있는 그린 셀의 픽셀입니다. 옮기거나 변형하려고 집어 든 픽셀, 클립보드의 그림, 다시 그릴 수 있게 남긴 기록도 여기서 셉니다.',
+    'memoryItemSheetInkHelp':
+        '용지(콘티 용지·컷 봉투·타임시트·뷰어)에 쓴 손글씨 중 메모리에 올라 있는 것입니다.',
+    'memoryItemUndoHelp':
+        '실행취소로 되돌릴 수 있게 남긴 편집들과, 다시 놓으려고 들고 있는 획이 쓰는 메모리입니다.',
+    'memoryItemFramePicturesHelp':
+        '화면과 재생에 보여 주려고 만들어 둔 프레임 그림으로, 다시 그리지 않고 또 보여 주려고 들고 있습니다. 괄호 안은 그중 지금 화면에 띄운 그림이고, 띄워져 있는 동안은 내려놓지 않습니다.',
+    'memoryItemBrushTipsHelp':
+        '브러시 팁 그림들과, 잘라내기 도구가 팁으로 들고 있는 조각입니다.',
+    'memoryItemPanelRastersHelp':
+        '안에서 바뀌는 것이 없는 동안 패널을 그림 한 장으로 굳혀 둔 것입니다. 다시 그리지 않으려고 듭니다.',
+    'memoryItemViewerPagesHelp':
+        '뷰어·내보내기 미리보기·가져오기 미리보기가 보여 주려고 그린 페이지로, 다시 보여 주려고 들고 있습니다.',
+    'memoryItemImageCacheHelp':
+        'Flutter가 따로 두는 이미지 캐시로, 앱에 들어 있는 이미지 파일을 읽어 둔 것입니다.',
+    'memoryItemStoryboardThumbnailsHelp':
+        '콘티의 썸네일입니다. 칸마다의 그림과, 큰 행이 보여 주는 셀 그림입니다.',
+    'memoryItemSheetImagesHelp':
+        '용지에 놓은 이미지입니다. 로고, 표지 그림, 손글씨 위의 사진 같은 것들입니다.',
+    'memoryItemTextImagesHelp':
+        '한 번 매끈한 그림으로 구워 두고 그 뒤로는 거기서 그리는 글자입니다. 축소한 용지의 대사처럼, 매번 깨끗하게 그리기엔 너무 작게 줄인 글자가 여기 들어갑니다.',
+    'memoryItemStrokePreviewsHelp':
+        '브러시 목록이 프리셋마다 보여 주는 견본 획입니다.',
+    'memoryItemTimelineTilesHelp':
+        '타임라인의 그림입니다. 행의 타일, 프레임 그리드가 그것을 보여 주는 텍스처, 그리드가 프레임 사이에 들고 있는 것들입니다.',
+    'memoryItemMoviePicturesHelp':
+        '참조 동영상에서 보여 주려고 풀어 둔 프레임 그림입니다.',
+    'memoryItemMovieDecodersHelp':
+        '읽으려고 열어 둔 참조 동영상들의 디코더 버퍼입니다.',
+    'memoryItemTileImagesHelp':
+        'GPU에 있는 캔버스의 그림입니다. 그린 타일마다의 그림, 그것을 담는 엔진의 페이지, 작업 중인 선택 영역·채우기·획의 그림입니다.',
+    'memoryItemEngineScratchHelp':
+        '그리기 엔진의 작업 버퍼입니다. 지금까지 가장 큰 작업만큼 커지고 그 크기를 유지합니다.',
+    'memoryItemGpuInSystemHelp':
+        'RAM에 놓인 GPU 메모리입니다. 이 앱이 GPU에 일을 써 넣고 결과를 읽어 오는 버퍼들입니다.',
     'containerAreaSettings': '설정',
     'containerAreaDiagnostics': '진단 로그',
     'containerAreaSessionScratch': '세션 작업 공간',
@@ -7146,12 +7497,11 @@ enum AppStrings {
     'shortcutShelf.timeline': '타임라인 · 콘티',
     'shortcutShelf.moves': '이동',
     'shortcutShelf.playback': '재생',
-    'shortcutShelf.pills': '알약',
-    'shortcutShelf.cutPill': '컷 알약',
-    'shortcutShelf.layerPill': '레이어 알약',
-    'shortcutShelf.framePill': '프레임 알약',
-    'shortcutShelf.fxPill': 'FX 알약',
-    'shortcutShelf.sharedPill': '공용 버튼',
+    'shortcutShelf.cutPill': '컷',
+    'shortcutShelf.layerPill': '레이어',
+    'shortcutShelf.framePill': '프레임',
+    'shortcutShelf.fxPill': '이펙트',
+    'shortcutShelf.sharedPill': '공용 편집',
     'shortcutShelf.colourEdit': '색 편집',
     'shortcutShelf.layerHeader': '레이어 머리',
     'shortcutShelf.timelineBar': '타임라인 막대',
@@ -7399,6 +7749,11 @@ enum AppStrings {
     'mediaRelinkFound': '{n}개 중 {m}개를 찾았습니다. 다시 연결할까요?',
     'mediaRelinkScanning': '폴더를 읽는 중…',
     'mediaRemove': '미디어 삭제',
+    'mediaNewFolder': '새 폴더',
+    'mediaSortByName': '자동 정렬',
+    'mediaRenameFolder': '폴더 이름 변경',
+    'mediaDeleteFolder': '폴더 삭제',
+    'mediaFolderUp': '위로',
     'mediaRegisterInProject': '프로젝트 파일에 품기',
     'mediaExportWav': 'WAV로 내보내기',
     'mediaExportWavNoAudio': '이 소재에는 내보낼 오디오가 없습니다.',
@@ -7411,6 +7766,7 @@ enum AppStrings {
     'mediaVideoFacts': '비디오 정보',
     'mediaAudioFacts': '오디오 정보',
     'mediaKindOfLayer': '종류',
+    'mediaSyncLayerName': '레이어 이름',
     'mediaStart': '시작',
     'mediaEnd': '끝',
     'mediaPagesTemplate': '{n}쪽',
@@ -7555,7 +7911,7 @@ enum AppStrings {
     'onionPegBeforeTemplate': '이전 {n}',
     'onionPegAfterTemplate': '이후 {n}',
     'shortcutTitle': '키보드 단축키',
-    'shortcutResetPreset': '현재 프리셋 초기화',
+    'shortcutResetPreset': '프리셋 초기화',
     'shortcutResetPresetTemplate': '「{name}」 프리셋의 키를 초기화할까요? 바꾼 내용은 사라집니다.',
     'shortcutFileImportedTemplate':
         '단축키 {taken}개를 새 프리셋 「{preset}」에 가져왔습니다'
@@ -7579,6 +7935,10 @@ enum AppStrings {
     'shortcutSearch': '동작 검색',
     'shortcutSearchByKey': '단축키 검색',
     'shortcutSearchByKeyClear': '단축키 검색 지우기',
+    'shortcutBoardKorean': '한국',
+    'shortcutFilterClear': '필터 지우기',
+    'shortcutFoundTemplate': '{what} — {n}개',
+    'shortcutSoughtKeyTemplate': '키 {key}',
     'shortcutConflictBanner': '같은 키를 쓰는 동작이 있습니다 — 강조된 할당이 충돌합니다.',
     'shortcutClashKeepTemplate': '{name}에만 {key} 할당 — {others}에서 해제',
     'shortcutRecordingHint': '키를 누르세요… (Esc로 취소)',
@@ -7616,6 +7976,7 @@ enum AppStrings {
     'exImage': '이미지',
     'exVideo': '동영상',
     'exCels': '셀',
+    'exSimpleCels': '심플 셀',
     'exAeScript': 'AE 스크립트',
     'exFormat': '형식',
     'exOptions': '옵션',
@@ -7930,6 +8291,7 @@ enum AppStrings {
     'imPsdNoLayersTemplate': '{name}: 펼칠 레이어가 없습니다 — 합치기로 가져오세요.',
     'imKeepExplain': '프로젝트 파일이 압축해서 품습니다. 원본은 그대로 둡니다.',
     'imReferenceExplain': '파일은 그 자리에 두고 프로젝트가 가리킵니다.',
+    'imLinkNeedsAPath': '폴더 경로 없이 사본으로 들어온 파일이라 참조할 수 없습니다 — 기기 저장소에서 고르세요.',
     'mpFileMissing': '파일이 없습니다 — 다시 연결하세요',
     'mpInUseOnTimeline': '타임라인에서 쓰는 중',
     'mpNameEmpty': '미디어 이름을 비울 수 없습니다.',
@@ -8010,6 +8372,7 @@ enum AppStrings {
     'shapeToolDraws': '그리기',
     'shapeToolStroke': '선',
     'shapeToolFill': '채움',
+    'shapeToolStrokeAndFill': '선과 채움',
     'shapeToolType': '타입',
     'shapeToolTypePlain': '일반',
     'shapeToolLineJoin': '선 이음',
@@ -8163,7 +8526,8 @@ enum AppStrings {
     'builtinBrush.builtin-hard-pencil': '2H 연필',
     'builtinBrush.builtin-dark-pencil': '4B 연필',
     'builtinBrush.builtin-colored-pencil': '색연필',
-    'builtinBrush.builtin-coloring-pencil': '칠하는 색연필',
+    'builtinBrush.builtin-colored-mechanical-pencil': '색연필 샤프',
+    'builtinBrush.builtin-hard-hb': '딱딱한 HB',
     // 유저 F-433 (2026-10-21): 「눕혀쓰는연필은 이름 기니 눕힌 연필로」.
     'builtinBrush.builtin-shading-pencil': '눕힌 연필',
     'builtinBrush.builtin-rough-edge': '거친 연필',
@@ -8225,7 +8589,7 @@ enum AppStrings {
     'builtinTip.builtin-cold-press': '콜드프레스 종이',
     'builtinTip.builtin-pencil-side': '연필심 옆면',
     'builtinTip.builtin-graphite-tooth': '연필 종이결',
-    'builtinTip.builtin-color-clumps': '색연필 결',
+    'builtinTip.builtin-colored-pencil-grain': '색연필 결',
     'builtinTip.builtin-pencil-face-0-0': '연필심 1-1',
     'builtinTip.builtin-pencil-face-0-1': '연필심 1-2',
     'builtinTip.builtin-pencil-face-0-2': '연필심 1-3',
@@ -8247,6 +8611,21 @@ enum AppStrings {
     'builtinTip.builtin-pencil-crumb-0': '연필 알갱이 1',
     'builtinTip.builtin-pencil-crumb-1': '연필 알갱이 2',
     'builtinTip.builtin-pencil-crumb-2': '연필 알갱이 3',
+    'builtinTip.builtin-hard-lead-0': '딱딱한 심 1',
+    'builtinTip.builtin-hard-lead-1': '딱딱한 심 2',
+    'builtinTip.builtin-hard-lead-2': '딱딱한 심 3',
+    'builtinTip.builtin-hard-lead-3': '딱딱한 심 4',
+    'builtinTip.builtin-hard-lead-4': '딱딱한 심 5',
+    'builtinTip.builtin-hard-lead-5': '딱딱한 심 6',
+    'builtinTip.builtin-hard-lead-6': '딱딱한 심 7',
+    'builtinTip.builtin-hard-lead-7': '딱딱한 심 8',
+    'builtinTip.builtin-hard-lead-8': '딱딱한 심 9',
+    'builtinTip.builtin-hard-lead-9': '딱딱한 심 10',
+    'builtinTip.builtin-hard-lead-10': '딱딱한 심 11',
+    'builtinTip.builtin-hard-lead-11': '딱딱한 심 12',
+    'builtinTip.builtin-hard-lead-12': '딱딱한 심 13',
+    'builtinTip.builtin-hard-lead-13': '딱딱한 심 14',
+    'builtinTip.builtin-hard-lead-14': '딱딱한 심 15',
     'brRenameGroup': '그룹 이름 변경',
     'brDeleteGroup': '그룹 삭제',
     'brDeleteEmptyGroupTemplate': '「{name}」 빈 그룹을 삭제할까요?',
@@ -8454,6 +8833,7 @@ enum AppStrings {
     'tlLayerReference': '참조',
     'tlReferenceSourceShort': '원본보다 {n}프레임 깁니다',
     'tlSelectedLayers': '선택한 레이어',
+    'tlReferenceSwap': '참조 대상 바꾸기',
     'tlAudioGroup': '오디오',
     'tlSoundVolume': '볼륨',
     'tlNameTagGroup': '이름표',
@@ -8581,6 +8961,7 @@ enum AppStrings {
     'tlShowSeRows': 'SE 행 표시',
     'tlShowCameraRows': '카메라 행 표시',
     'tlPinSeRows': 'SE 행 고정',
+    'tlShowConteWordsRows': '내용 행 표시',
     'tlPinCameraRows': '카메라 행 고정',
     'setLengthAction': '노출 길이 설정',
     'markEveryField': '간격',
@@ -8724,6 +9105,7 @@ enum AppStrings {
     'windowTitleTemplate': '{action} ({target})',
     'editNameAction': 'Modifier le nom',
     'editNoteAction': 'Modifier la note',
+    'editConteWordsAction': "Modifier l'action",
     'renameLayerEmpty': 'Le nom du calque ne peut pas être vide.',
     'renameCutEmpty': 'Le nom du plan ne peut pas être vide.',
     'renameGuideTitle': 'Renommer le repère',
@@ -8761,7 +9143,11 @@ enum AppStrings {
     'seInstanceEditTitle': 'Modifier le SE',
     'seNameLabel': 'Nom (locuteur — vide masque le cadre)',
     'seTypeLabel': 'Type',
-    'seDialogueLabel': 'Dialogue',
+    'seDialogueLabel': 'Dialogue (original)',
+    'seReadingLabel': 'Dialogue (pour la feuille)',
+    'seReadingOld': 'Le dialogue a changé après l’écriture de cette lecture',
+    'seReadingToDraft': 'Revenir au brouillon',
+    'seLinesReadInProject': 'Blocs SE : dialogue pour la feuille',
     'seDialogueOffsetLabel': 'Décalage du dialogue',
     'seKomaPerGlyphLabel': 'Images par caractère',
     'seLinkedAudioLabel': 'Audio lié',
@@ -8850,6 +9236,7 @@ enum AppStrings {
     'guideParallelAngle': 'Angle',
     'guideLineDensity': 'Densité',
     'guideRasterize': 'Pixelliser',
+    'referenceStrokeRasterizeAsk': 'Ce calque est une référence. Le pixelliser ?',
     'closeProjectTitle': 'Fermer le projet ?',
     'shortcutAction.file-new': 'Nouveau projet',
     'untitledProjectTab': 'Sans titre {n}',
@@ -9044,6 +9431,8 @@ enum AppStrings {
     'memoryUndoStepsTemplate': '{n} étapes',
     'memoryPlaybackCache': 'Cache de lecture',
     'memoryPlaybackCacheTemplate': '{n} s',
+    'memoryPlaybackCacheHelp':
+        'Combien de secondes en avance sur la tête de lecture la lecture prépare ses images. Rien n\'est préparé au-delà. Plus c\'est long, plus la lecture est fluide, mais plus elle consomme de mémoire et de processeur.',
     'memoryItemFramePictures': 'Cache de rendu',
     'memoryItemBrushTips': 'Pointes de pinceau',
     'memoryItemPanelRasters': 'Rasters de panneau',
@@ -9060,6 +9449,72 @@ enum AppStrings {
     'memoryItemEngineScratch': 'Tampons de travail du moteur de dessin',
     'memoryItemGpuInSystem': 'Mémoire GPU en RAM',
     'memoryOutsideAllowance': "Hors de l'allocation de l'app",
+    'memoryUndoStepsHelp':
+        "Combien de modifications l'historique garde pour pouvoir les annuler. Une fois plein, la plus ancienne s'en va.",
+    'memoryAllowanceHelp':
+        "Le maximum que les lignes dans l'allocation de l'app peuvent occuper ensemble : elles se la partagent.",
+    'memoryBudgetHelp':
+        "Le budget que le système accorde à l'app dans la mémoire propre du GPU. Au-delà, le système déplace les images de l'app vers la RAM.",
+    'memoryDeviceTotalHelp':
+        'Toute la RAM de cet appareil.',
+    'memoryDeviceVramHelp':
+        'Toute la mémoire propre du GPU de cet appareil, distincte de la RAM.',
+    'memoryProcessTotalHelp':
+        "La mémoire que le système compte comme propre à l'app — le nombre qu'affiche pour elle le Gestionnaire des tâches ou le Moniteur d'activité.",
+    'memoryGpuTotalHelp':
+        "Ce que l'app utilise de la mémoire propre du GPU, tel que le système le compte.",
+    'memoryTrackedHelp':
+        "La part de l'usage de l'app que les lignes ci-dessous nomment — leur somme. C'est la partie de la barre en couleur d'accent.",
+    'memoryAvailableHelp':
+        "La mémoire que l'app peut encore prendre, selon le système : sous Windows, Linux et Android la RAM libre de l'appareil, sur les appareils Apple ce que le système permet encore à l'app.",
+    'memoryVramAvailableHelp':
+        'Ce qui reste du budget du système dans la mémoire propre du GPU.',
+    'memoryRamSharedWithGpuHelp':
+        "Le GPU de cet appareil n'a pas de mémoire propre et partage la RAM : les images qu'il tient sont comptées dans cette RAM.",
+    'memoryUntrackedHelp':
+        "Ce que l'app utilise sans qu'aucune ligne le nomme : le moteur Flutter, le tas Dart, les polices, etc.",
+    'memoryVramUntrackedHelp':
+        "Ce que l'app utilise de la mémoire propre du GPU sans qu'aucune ligne le nomme : les images et tampons de travail du framework, du pilote et du moteur.",
+    'memoryUnderAllowanceHelp':
+        "Les lignes que l'allocation de l'app plafonne. Elles se partagent l'allocation.",
+    'memoryOutsideAllowanceHelp':
+        "Les lignes que l'allocation de l'app ne plafonne pas, et ce qu'aucune ligne ne nomme.",
+    'memoryItemDrawingsHelp':
+        'Les pixels des cellulos dessinés présents en mémoire, avec ceux pris pour un déplacement ou une transformation, les images du presse-papiers et les enregistrements gardés pour les redessiner.',
+    'memoryItemSheetInkHelp':
+        "L'écriture à la main sur les feuilles — feuille de conte, enveloppe de plan, feuille de temps et visionneuse — présente en mémoire.",
+    'memoryItemUndoHelp':
+        "Ce que l'historique garde pour annuler les modifications, avec le tracé tenu pour être reposé.",
+    'memoryItemFramePicturesHelp':
+        "Les images faites pour les écrans et la lecture, gardées pour être remontrées sans être redessinées. Le chiffre entre parenthèses est la part affichée à l'écran en ce moment, gardée tant qu'elle est affichée.",
+    'memoryItemBrushTipsHelp':
+        "Les images des pointes de pinceau, et le morceau que l'outil de découpe tient comme pointe.",
+    'memoryItemPanelRastersHelp':
+        "Des panneaux gardés en une image fixe tant que rien n'y change, pour ne pas les redessiner.",
+    'memoryItemViewerPagesHelp':
+        "Les pages que les visionneuses, l'aperçu d'export et l'aperçu d'import ont dessinées de ce qu'ils montrent, gardées pour les remontrer.",
+    'memoryItemImageCacheHelp':
+        "Le cache d'images propre à Flutter : les fichiers d'image fournis avec l'app, une fois lus.",
+    'memoryItemStoryboardThumbnailsHelp':
+        'Les vignettes du conte — chaque case, et les images de cellulos que montre une grande rangée.',
+    'memoryItemSheetImagesHelp':
+        "Les images placées sur les feuilles — logos, images de couverture et photos posées sur l'écriture.",
+    'memoryItemTextImagesHelp':
+        "Des mots dessinés une fois en images lisses puis repris de là : du texte trop serré pour être dessiné net à chaque fois, comme les dialogues d'une feuille vue de loin.",
+    'memoryItemStrokePreviewsHelp':
+        "Les tracés d'exemple que la liste des pinceaux montre pour chaque préréglage.",
+    'memoryItemTimelineTilesHelp':
+        'Les images de la timeline : les tuiles de ses rangées, les textures par lesquelles les grilles les montrent, et ce que les grilles gardent entre deux images.',
+    'memoryItemMoviePicturesHelp':
+        'Les images des vidéos de référence, décodées pour être affichées.',
+    'memoryItemMovieDecodersHelp':
+        'Les tampons des décodeurs des vidéos de référence ouvertes pour la lecture.',
+    'memoryItemTileImagesHelp':
+        'Les images du canevas sur le GPU : celle de chaque tuile dessinée, les pages du moteur qui les tiennent, et celles des sélections, remplissages et tracés en cours.',
+    'memoryItemEngineScratchHelp':
+        "Le tampon de travail du moteur de dessin. Il grandit jusqu'à sa plus grande tâche jusqu'ici et garde cette taille.",
+    'memoryItemGpuInSystemHelp':
+        "La mémoire du GPU qui se trouve en RAM : les tampons où l'app écrit le travail du GPU et d'où elle relit ses résultats.",
     'containerAreaSettings': 'Réglages',
     'containerAreaDiagnostics': 'Journal de diagnostic',
     'containerAreaSessionScratch': 'Espace de session',
@@ -9323,12 +9778,11 @@ enum AppStrings {
     'shortcutShelf.timeline': 'Timeline · Conte',
     'shortcutShelf.moves': 'Navigation',
     'shortcutShelf.playback': 'Lecture',
-    'shortcutShelf.pills': 'Pilules',
-    'shortcutShelf.cutPill': 'Pilule Plan',
-    'shortcutShelf.layerPill': 'Pilule Calque',
-    'shortcutShelf.framePill': 'Pilule Image',
-    'shortcutShelf.fxPill': 'Pilule FX',
-    'shortcutShelf.sharedPill': 'Boutons communs',
+    'shortcutShelf.cutPill': 'Plan',
+    'shortcutShelf.layerPill': 'Calque',
+    'shortcutShelf.framePill': 'Image',
+    'shortcutShelf.fxPill': 'Effets',
+    'shortcutShelf.sharedPill': 'Édition commune',
     'shortcutShelf.colourEdit': 'Édition couleur',
     'shortcutShelf.layerHeader': 'En-tête des calques',
     'shortcutShelf.timelineBar': 'Barre de la timeline',
@@ -9579,6 +10033,11 @@ enum AppStrings {
     'mediaFindInFolder': 'Chercher dans un dossier',
     'mediaRelinkFound': '{m} sur {n} trouvés. Les relier ?',
     'mediaRemove': 'Supprimer le média',
+    'mediaNewFolder': 'Nouveau dossier',
+    'mediaSortByName': 'Trier par nom',
+    'mediaRenameFolder': 'Renommer le dossier',
+    'mediaDeleteFolder': 'Supprimer le dossier',
+    'mediaFolderUp': 'Niveau supérieur',
     'mediaRegisterInProject': 'Conserver dans le fichier de projet',
     'mediaExportWav': 'Exporter en WAV',
     'mediaExportWavNoAudio': "Cet élément n'a pas d'audio à exporter.",
@@ -9591,6 +10050,7 @@ enum AppStrings {
     'mediaVideoFacts': 'Vidéo',
     'mediaAudioFacts': 'Audio',
     'mediaKindOfLayer': 'Type',
+    'mediaSyncLayerName': 'Nom du calque',
     'mediaStart': 'Début',
     'mediaEnd': 'Fin',
     'mediaPagesTemplate': '{n} p.',
@@ -9746,7 +10206,7 @@ enum AppStrings {
     'onionPegBeforeTemplate': '{n} avant',
     'onionPegAfterTemplate': '{n} après',
     'shortcutTitle': 'Raccourcis clavier',
-    'shortcutResetPreset': 'Réinitialiser le préréglage actuel',
+    'shortcutResetPreset': 'Réinitialiser le préréglage',
     'shortcutResetPresetTemplate':
         'Réinitialiser les touches du préréglage « {name} » ? Vos '
         'modifications seront perdues.',
@@ -9772,6 +10232,10 @@ enum AppStrings {
     'shortcutSearch': 'Rechercher une action',
     'shortcutSearchByKey': 'Rechercher un raccourci',
     'shortcutSearchByKeyClear': 'Effacer la recherche de raccourci',
+    'shortcutBoardKorean': 'Coréen',
+    'shortcutFilterClear': 'Effacer le filtre',
+    'shortcutFoundTemplate': '{what} — {n} trouvé(s)',
+    'shortcutSoughtKeyTemplate': 'Touche {key}',
     'shortcutConflictBanner':
         'Certaines actions partagent la même touche — les assignations '
         'surlignées entrent en conflit.',
@@ -9815,6 +10279,7 @@ enum AppStrings {
     'exImage': 'Image',
     'exVideo': 'Vidéo',
     'exCels': 'Cellulos',
+    'exSimpleCels': 'Cellulos simples',
     'exAeScript': 'Script AE',
     'exFormat': 'Format',
     'exOptions': 'Options',
@@ -10211,6 +10676,8 @@ enum AppStrings {
         'Le fichier du projet les contient, compressés ; les originaux restent intacts.',
     'imReferenceExplain':
         'Les fichiers restent où ils sont et le projet pointe vers eux.',
+    'imLinkNeedsAPath':
+        'Ce fichier est arrivé en copie, sans chemin de dossier : il ne peut pas être lié — choisissez-le dans le stockage de l\'appareil.',
     'mpFileMissing': 'Fichier introuvable — reliez-le',
     'mpInUseOnTimeline': 'Utilisé dans la timeline',
     'mpNameEmpty': 'Le nom du média ne peut pas être vide.',
@@ -10294,6 +10761,7 @@ enum AppStrings {
     'shapeToolDraws': 'Tracé',
     'shapeToolStroke': 'Contour',
     'shapeToolFill': 'Remplissage',
+    'shapeToolStrokeAndFill': 'Contour et remplissage',
     'shapeToolType': 'Type',
     'shapeToolTypePlain': 'Simple',
     'shapeToolLineJoin': 'Jonction',
@@ -10455,7 +10923,8 @@ enum AppStrings {
     'builtinBrush.builtin-hard-pencil': 'Crayon 2H',
     'builtinBrush.builtin-dark-pencil': 'Crayon 4B',
     'builtinBrush.builtin-colored-pencil': 'Crayon de couleur',
-    'builtinBrush.builtin-coloring-pencil': 'Crayon à colorier',
+    'builtinBrush.builtin-colored-mechanical-pencil': 'Porte-mine de couleur',
+    'builtinBrush.builtin-hard-hb': 'HB dur',
     'builtinBrush.builtin-shading-pencil': 'Crayon couché',
     'builtinBrush.builtin-rough-edge': 'Crayon rugueux',
     'builtinBrush.builtin-ink-pen': 'Rond dur',
@@ -10516,7 +10985,7 @@ enum AppStrings {
     'builtinTip.builtin-cold-press': 'Papier grain fin',
     'builtinTip.builtin-pencil-side': 'Flanc de mine',
     'builtinTip.builtin-graphite-tooth': 'Grain du graphite',
-    'builtinTip.builtin-color-clumps': 'Grain de crayon de couleur',
+    'builtinTip.builtin-colored-pencil-grain': 'Grain de crayon de couleur',
     'builtinTip.builtin-pencil-face-0-0': 'Mine 1-1',
     'builtinTip.builtin-pencil-face-0-1': 'Mine 1-2',
     'builtinTip.builtin-pencil-face-0-2': 'Mine 1-3',
@@ -10538,6 +11007,21 @@ enum AppStrings {
     'builtinTip.builtin-pencil-crumb-0': 'Grain de mine 1',
     'builtinTip.builtin-pencil-crumb-1': 'Grain de mine 2',
     'builtinTip.builtin-pencil-crumb-2': 'Grain de mine 3',
+    'builtinTip.builtin-hard-lead-0': 'Mine dure 1',
+    'builtinTip.builtin-hard-lead-1': 'Mine dure 2',
+    'builtinTip.builtin-hard-lead-2': 'Mine dure 3',
+    'builtinTip.builtin-hard-lead-3': 'Mine dure 4',
+    'builtinTip.builtin-hard-lead-4': 'Mine dure 5',
+    'builtinTip.builtin-hard-lead-5': 'Mine dure 6',
+    'builtinTip.builtin-hard-lead-6': 'Mine dure 7',
+    'builtinTip.builtin-hard-lead-7': 'Mine dure 8',
+    'builtinTip.builtin-hard-lead-8': 'Mine dure 9',
+    'builtinTip.builtin-hard-lead-9': 'Mine dure 10',
+    'builtinTip.builtin-hard-lead-10': 'Mine dure 11',
+    'builtinTip.builtin-hard-lead-11': 'Mine dure 12',
+    'builtinTip.builtin-hard-lead-12': 'Mine dure 13',
+    'builtinTip.builtin-hard-lead-13': 'Mine dure 14',
+    'builtinTip.builtin-hard-lead-14': 'Mine dure 15',
     'brRenameGroup': 'Renommer le groupe',
     'brDeleteGroup': 'Supprimer le groupe',
     'brDeleteEmptyGroupTemplate': 'Supprimer le groupe vide « {name} » ?',
@@ -10734,6 +11218,7 @@ enum AppStrings {
     'tlLayerReference': 'Référence',
     'tlReferenceSourceShort': 'Dépasse la source de {n} images',
     'tlSelectedLayers': 'Calques sélectionnés',
+    'tlReferenceSwap': 'Remplacer la référence',
     'tlAudioGroup': 'Audio',
     'tlSoundVolume': 'Volume',
     'tlNameTagGroup': 'Étiquette',
@@ -10910,6 +11395,7 @@ enum AppStrings {
     'tlShowSeRows': 'Afficher les lignes SE',
     'tlShowCameraRows': 'Afficher les lignes caméra',
     'tlPinSeRows': 'Figer les lignes SE',
+    'tlShowConteWordsRows': 'Afficher la ligne ACTION',
     'tlPinCameraRows': 'Figer les lignes caméra',
     'setLengthAction': "Définir la durée d'exposition",
     'markEveryField': 'Intervalle',
@@ -11035,6 +11521,7 @@ enum AppStrings {
     'windowTitleTemplate': '{action}（{target}）',
     'editNameAction': '编辑名称',
     'editNoteAction': '编辑备注',
+    'editConteWordsAction': '编辑内容',
     'renameLayerEmpty': '图层名称不能为空。',
     'renameCutEmpty': '镜头名称不能为空。',
     'renameGuideTitle': '重命名参考线',
@@ -11067,7 +11554,11 @@ enum AppStrings {
     'seInstanceEditTitle': '编辑 SE',
     'seNameLabel': '名称（说话者 — 留空则隐藏名条）',
     'seTypeLabel': '类型',
-    'seDialogueLabel': '台词',
+    'seDialogueLabel': '台词（原文）',
+    'seReadingLabel': '台词（摄影表显示用）',
+    'seReadingOld': '写下读音后台词已更改',
+    'seReadingToDraft': '恢复为草稿',
+    'seLinesReadInProject': 'SE块：台词（摄影表显示用）',
     'seDialogueOffsetLabel': '台词偏移',
     'seKomaPerGlyphLabel': '每字帧数',
     'seLinkedAudioLabel': '已链接音频',
@@ -11147,6 +11638,7 @@ enum AppStrings {
     'guideParallelAngle': '角度',
     'guideLineDensity': '线条密度',
     'guideRasterize': '栅格化',
+    'referenceStrokeRasterizeAsk': '该图层处于参照状态。要栅格化吗？',
     'closeProjectTitle': '关闭项目？',
     'shortcutAction.file-new': '新建项目',
     'untitledProjectTab': '未命名 {n}',
@@ -11314,6 +11806,8 @@ enum AppStrings {
     'memoryUndoStepsTemplate': '{n}步',
     'memoryPlaybackCache': '播放缓存',
     'memoryPlaybackCacheTemplate': '{n}秒',
+    'memoryPlaybackCacheHelp':
+        '决定提前准备播放头之后多少秒的画面。更远的部分不会准备。越长播放越流畅，但会占用更多内存和 CPU。',
     'memoryItemFramePictures': '画面缓存',
     'memoryItemBrushTips': '笔尖',
     'memoryItemPanelRasters': '面板栅格',
@@ -11330,6 +11824,72 @@ enum AppStrings {
     'memoryItemEngineScratch': '绘图引擎工作缓冲区',
     'memoryItemGpuInSystem': '位于内存的显存',
     'memoryOutsideAllowance': '应用配额之外',
+    'memoryUndoStepsHelp':
+        '为撤销而保留的编辑步数。满了以后从最早的一步开始丢弃。',
+    'memoryAllowanceHelp':
+        '应用配额之内各项合计可用的上限，由这些项分着用。',
+    'memoryBudgetHelp':
+        '操作系统在 GPU 专用显存中给本应用的预算。超出后，系统会把本应用的图像移到内存。',
+    'memoryDeviceTotalHelp':
+        '本设备的全部内存。',
+    'memoryDeviceVramHelp':
+        '本设备 GPU 独立于内存的全部专用显存。',
+    'memoryProcessTotalHelp':
+        '操作系统算作本应用自身的内存，与任务管理器或活动监视器为本应用显示的数字相同。',
+    'memoryGpuTotalHelp':
+        '本应用占用的 GPU 专用显存，按操作系统的统计。',
+    'memoryTrackedHelp':
+        '本应用用量中下方各项能说明的部分，即各项之和。是条上的强调色部分。',
+    'memoryAvailableHelp':
+        '本应用还能使用的内存，由操作系统给出：在 Windows、Linux 和 Android 上是本设备的空闲内存，在 Apple 设备上是系统还允许本应用使用的量。',
+    'memoryVramAvailableHelp':
+        'GPU 专用显存中系统预算的剩余量。',
+    'memoryRamSharedWithGpuHelp':
+        '本设备的 GPU 没有独立显存，与内存共用；GPU 持有的图像也计入这里的内存。',
+    'memoryUntrackedHelp':
+        '本应用用量中不属于任何一项的部分：Flutter 引擎、Dart 堆、字体等。',
+    'memoryVramUntrackedHelp':
+        '本应用 GPU 专用显存用量中不属于任何一项的部分：框架、驱动和引擎自身的图像与工作缓冲区。',
+    'memoryUnderAllowanceHelp':
+        '受应用配额限制的各项，由它们分着用配额。',
+    'memoryOutsideAllowanceHelp':
+        '不受应用配额限制的各项，以及不属于任何一项的部分。',
+    'memoryItemDrawingsHelp':
+        '内存中已画赛璐珞的像素，也包括为移动或变形而拿起的像素、剪贴板中的图像，以及为重画而保留的记录。',
+    'memoryItemSheetInkHelp':
+        '纸面(分镜用纸、卡袋、摄影表、查看器)上的手写中，位于内存的部分。',
+    'memoryItemUndoHelp':
+        '为撤销而保留的编辑，以及为再次放下而持有的笔画所占的内存。',
+    'memoryItemFramePicturesHelp':
+        '为屏幕和播放制作的帧画面，保留下来以便不重画就能再次显示。括号内是其中当前显示在屏幕上的部分，显示期间不会释放。',
+    'memoryItemBrushTipsHelp':
+        '笔尖图像，以及剪切工具作为笔尖持有的片段。',
+    'memoryItemPanelRastersHelp':
+        '面板内容不变期间，把面板保存成一张静止图像，以免重画。',
+    'memoryItemViewerPagesHelp':
+        '查看器、导出预览和导入预览为显示而画出的页面，保留下来以便再次显示。',
+    'memoryItemImageCacheHelp':
+        'Flutter 自己的图像缓存：应用自带的图像文件读入后的内容。',
+    'memoryItemStoryboardThumbnailsHelp':
+        '分镜的缩略图：每一格的画面，以及大行显示的赛璐珞画面。',
+    'memoryItemSheetImagesHelp':
+        '放在纸面上的图像：标志、封面图，以及手写上的照片等。',
+    'memoryItemTextImagesHelp':
+        '先烘焙成平滑图像、之后从中绘制的文字：缩得太小、每次都无法画清楚的文字，例如缩小后纸面上的台词。',
+    'memoryItemStrokePreviewsHelp':
+        '笔刷列表为每个预设显示的示例笔画。',
+    'memoryItemTimelineTilesHelp':
+        '时间轴的画面：各行的图块、帧网格用来显示它们的纹理，以及网格在帧之间保留的内容。',
+    'memoryItemMoviePicturesHelp':
+        '引用视频中为显示而解码的帧画面。',
+    'memoryItemMovieDecodersHelp':
+        '为读取而打开的引用视频的解码器缓冲区。',
+    'memoryItemTileImagesHelp':
+        'GPU 上的画布画面：每个已画图块的画面、容纳它们的引擎页面，以及进行中的选区、填充和笔画的画面。',
+    'memoryItemEngineScratchHelp':
+        '绘图引擎的工作缓冲区。它会长到迄今最大任务所需的大小并保持下去。',
+    'memoryItemGpuInSystemHelp':
+        '位于内存中的 GPU 存储：本应用写入 GPU 工作并读回结果的缓冲区。',
     'containerAreaSettings': '设置',
     'containerAreaDiagnostics': '诊断日志',
     'containerAreaSessionScratch': '会话暂存区',
@@ -11525,12 +12085,11 @@ enum AppStrings {
     'shortcutShelf.timeline': '时间轴 · 分镜',
     'shortcutShelf.moves': '导航',
     'shortcutShelf.playback': '播放',
-    'shortcutShelf.pills': '胶囊',
-    'shortcutShelf.cutPill': '镜头胶囊',
-    'shortcutShelf.layerPill': '图层胶囊',
-    'shortcutShelf.framePill': '帧胶囊',
-    'shortcutShelf.fxPill': 'FX胶囊',
-    'shortcutShelf.sharedPill': '共用按钮',
+    'shortcutShelf.cutPill': '镜头',
+    'shortcutShelf.layerPill': '图层',
+    'shortcutShelf.framePill': '帧',
+    'shortcutShelf.fxPill': '效果',
+    'shortcutShelf.sharedPill': '共用编辑',
     'shortcutShelf.colourEdit': '颜色编辑',
     'shortcutShelf.layerHeader': '图层表头',
     'shortcutShelf.timelineBar': '时间轴栏',
@@ -11775,6 +12334,11 @@ enum AppStrings {
     'mediaFindInFolder': '在文件夹中查找',
     'mediaRelinkFound': '在 {n} 个中找到 {m} 个。要重新链接吗？',
     'mediaRemove': '删除媒体',
+    'mediaNewFolder': '新建文件夹',
+    'mediaSortByName': '按名称排序',
+    'mediaRenameFolder': '重命名文件夹',
+    'mediaDeleteFolder': '删除文件夹',
+    'mediaFolderUp': '向上一级',
     'mediaRegisterInProject': '收入项目文件',
     'mediaExportWav': '导出为 WAV',
     'mediaExportWavNoAudio': '此素材没有可导出的音频。',
@@ -11787,6 +12351,7 @@ enum AppStrings {
     'mediaVideoFacts': '视频信息',
     'mediaAudioFacts': '音频信息',
     'mediaKindOfLayer': '类型',
+    'mediaSyncLayerName': '图层名称',
     'mediaStart': '开始',
     'mediaEnd': '结束',
     'mediaPagesTemplate': '{n}页',
@@ -11930,7 +12495,7 @@ enum AppStrings {
     'onionPegBeforeTemplate': '之前 {n}',
     'onionPegAfterTemplate': '之后 {n}',
     'shortcutTitle': '键盘快捷键',
-    'shortcutResetPreset': '重置当前预设',
+    'shortcutResetPreset': '重置预设',
     'shortcutResetPresetTemplate': '要重置预设“{name}”的按键吗？所做的更改将会丢失。',
     'shortcutFileImportedTemplate':
         '已将 {taken} 个快捷键导入新预设“{preset}”（{skipped} 个无对应）。',
@@ -11952,6 +12517,10 @@ enum AppStrings {
     'shortcutSearch': '搜索动作',
     'shortcutSearchByKey': '搜索快捷键',
     'shortcutSearchByKeyClear': '清除快捷键搜索',
+    'shortcutBoardKorean': '韩国',
+    'shortcutFilterClear': '清除筛选',
+    'shortcutFoundTemplate': '{what} — {n} 项',
+    'shortcutSoughtKeyTemplate': '按键 {key}',
     'shortcutConflictBanner': '有动作共用同一按键 — 高亮的绑定发生冲突。',
     'shortcutClashKeepTemplate': '仅将{key}分配给{name} — 从{others}移除',
     'shortcutRecordingHint': '请按键…（Esc 取消）',
@@ -11987,6 +12556,7 @@ enum AppStrings {
     'exImage': '图像',
     'exVideo': '视频',
     'exCels': '赛璐珞',
+    'exSimpleCels': '简易赛璐珞',
     'exAeScript': 'AE 脚本',
     'exFormat': '格式',
     'exOptions': '选项',
@@ -12286,6 +12856,7 @@ enum AppStrings {
     'imPsdNoLayersTemplate': '{name}：没有可展开的图层 — 请以合并方式导入。',
     'imKeepExplain': '项目文件以压缩方式保存这些文件；原文件保持不变。',
     'imReferenceExplain': '文件保留在原处，项目指向它们。',
+    'imLinkNeedsAPath': '此文件没有文件夹路径，是以副本读入的，无法链接 — 请从设备存储中选择。',
     'mpFileMissing': '文件缺失 — 请重新链接',
     'mpInUseOnTimeline': '在时间线中使用',
     'mpNameEmpty': '媒体名称不能为空。',
@@ -12365,6 +12936,7 @@ enum AppStrings {
     'shapeToolDraws': '绘制',
     'shapeToolStroke': '描边',
     'shapeToolFill': '填充',
+    'shapeToolStrokeAndFill': '描边和填充',
     'shapeToolType': '类型',
     'shapeToolTypePlain': '普通',
     'shapeToolLineJoin': '线条连接',
@@ -12514,7 +13086,8 @@ enum AppStrings {
     'builtinBrush.builtin-hard-pencil': '2H铅笔',
     'builtinBrush.builtin-dark-pencil': '4B铅笔',
     'builtinBrush.builtin-colored-pencil': '彩色铅笔',
-    'builtinBrush.builtin-coloring-pencil': '涂色彩铅',
+    'builtinBrush.builtin-colored-mechanical-pencil': '彩色自动铅笔',
+    'builtinBrush.builtin-hard-hb': '硬HB',
     'builtinBrush.builtin-shading-pencil': '侧锋铅笔',
     'builtinBrush.builtin-rough-edge': '粗糙铅笔',
     'builtinBrush.builtin-ink-pen': '硬边圆',
@@ -12575,7 +13148,7 @@ enum AppStrings {
     'builtinTip.builtin-cold-press': '冷压纸',
     'builtinTip.builtin-pencil-side': '铅芯侧面',
     'builtinTip.builtin-graphite-tooth': '铅笔纸纹',
-    'builtinTip.builtin-color-clumps': '彩铅笔触',
+    'builtinTip.builtin-colored-pencil-grain': '彩铅笔触',
     'builtinTip.builtin-pencil-face-0-0': '铅芯 1-1',
     'builtinTip.builtin-pencil-face-0-1': '铅芯 1-2',
     'builtinTip.builtin-pencil-face-0-2': '铅芯 1-3',
@@ -12597,6 +13170,21 @@ enum AppStrings {
     'builtinTip.builtin-pencil-crumb-0': '铅笔颗粒 1',
     'builtinTip.builtin-pencil-crumb-1': '铅笔颗粒 2',
     'builtinTip.builtin-pencil-crumb-2': '铅笔颗粒 3',
+    'builtinTip.builtin-hard-lead-0': '硬铅芯 1',
+    'builtinTip.builtin-hard-lead-1': '硬铅芯 2',
+    'builtinTip.builtin-hard-lead-2': '硬铅芯 3',
+    'builtinTip.builtin-hard-lead-3': '硬铅芯 4',
+    'builtinTip.builtin-hard-lead-4': '硬铅芯 5',
+    'builtinTip.builtin-hard-lead-5': '硬铅芯 6',
+    'builtinTip.builtin-hard-lead-6': '硬铅芯 7',
+    'builtinTip.builtin-hard-lead-7': '硬铅芯 8',
+    'builtinTip.builtin-hard-lead-8': '硬铅芯 9',
+    'builtinTip.builtin-hard-lead-9': '硬铅芯 10',
+    'builtinTip.builtin-hard-lead-10': '硬铅芯 11',
+    'builtinTip.builtin-hard-lead-11': '硬铅芯 12',
+    'builtinTip.builtin-hard-lead-12': '硬铅芯 13',
+    'builtinTip.builtin-hard-lead-13': '硬铅芯 14',
+    'builtinTip.builtin-hard-lead-14': '硬铅芯 15',
     'brRenameGroup': '重命名分组',
     'brDeleteGroup': '删除分组',
     'brDeleteEmptyGroupTemplate': '要删除空分组“{name}”吗？',
@@ -12767,6 +13355,7 @@ enum AppStrings {
     'tlLayerReference': '引用',
     'tlReferenceSourceShort': '超出素材{n}帧',
     'tlSelectedLayers': '所选图层',
+    'tlReferenceSwap': '替换参照对象',
     'tlAudioGroup': '音频',
     'tlSoundVolume': '音量',
     'tlNameTagGroup': '名字条',
@@ -12951,6 +13540,7 @@ enum AppStrings {
     'tlShowSeRows': '显示 SE 行',
     'tlShowCameraRows': '显示摄影机行',
     'tlPinSeRows': '固定 SE 行',
+    'tlShowConteWordsRows': '显示内容行',
     'tlPinCameraRows': '固定摄影机行',
     'setLengthAction': '设置曝光长度',
     'markEveryField': '间隔',

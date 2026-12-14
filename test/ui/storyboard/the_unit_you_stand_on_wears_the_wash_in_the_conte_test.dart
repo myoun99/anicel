@@ -25,11 +25,12 @@ import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart'
     show effectGroupLaneId, effectLaneId;
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
-    show timelineBlockCornerRadiusAt;
+    show timelineBlockCornerRadiusAt, timelineStandingWashColor;
 import 'package:anicel/src/ui/timeline/timeline_frame_coordinate_policy.dart'
     show timelineFrameEdge;
 
 import '../storyboard_cut_block_probe.dart';
+import '../../helpers/repaint_strays.dart';
 import '../../helpers/storyboard_host.dart';
 import '../../helpers/named_finders.dart';
 
@@ -195,8 +196,8 @@ void main() {
       row: rowOf(tester, 'storyboard-se-row-0-1'),
     ));
     expect(
-      cutBlocksPainter(tester).blocks().single.isStanding,
-      isFalse,
+      standingCutWash(tester),
+      isNull,
       reason: 'one standing place — the V row\'s cut wears none',
     );
     expect(corner(tester), blockCorner(tester), reason: 'a sound is round');
@@ -209,13 +210,26 @@ void main() {
     expect(corner(tester), BorderRadius.zero, reason: 'F-268: 빈칸은 각지게');
   });
 
-  testWidgets('a stand on another row repaints the V row at once — its '
-      'bands let go of the wash', (tester) async {
+  testWidgets('a stand on another row takes the wash off the V row\'s cut '
+      'and paints none of the V row', (tester) async {
     final session = await openConte(tester);
-    final render = tester.renderObject(cutBlocksFinder());
-    expect(render.debugNeedsPaint, isFalse, reason: 'premise: settled');
+    expect(standingCutWash(tester), isNotNull, reason: '⛔전제: on the V row');
     session.standing.selectRow(const LayerRowAddress(LayerId('se-row-1')));
-    expect(render.debugNeedsPaint, isTrue);
+    await tester.pump(null, EnginePhase.layout);
+    expect(
+      repaintStrays(
+        tester.renderObject(
+          find.byKey(
+            const ValueKey<String>('storyboard-track-timeline-area-sb-track'),
+          ),
+        ),
+        allowed: const {},
+      ),
+      isEmpty,
+      reason: 'F-657-Q2: the wash lies over the row — ↩️its bands wore it',
+    );
+    await tester.pump();
+    expect(standingCutWash(tester), isNull);
   });
 
   testWidgets('on the transition row, its span', (tester) async {
@@ -239,15 +253,42 @@ void main() {
   });
 
   testWidgets('on the V row, nothing over its pictures — the cut under the '
-      'playhead wears it on its bands', (tester) async {
+      'playhead wears it on its band ground', (tester) async {
     await openConte(tester);
     expect(
       find.byKey(const ValueKey<String>('storyboard-standing-cell')),
       findsOneWidget,
       reason: 'premise: the rail rests on the V row and stands there',
     );
-    expect(wash, findsNothing);
-    expect(cutBlocksPainter(tester).blocks().single.isStanding, isTrue);
+    final cut = cutBlocksPainter(tester).blocks().single.cutId.value;
+    final stood = standingCutWash(tester);
+    expect(stood, isNotNull);
+    expect(washLiesOverCut(tester, stood!.rect, cut), isTrue);
+    final block = cutBlockScreenRect(tester, cut);
+    expect(
+      stood.wash.ground.any(
+        (rect) => rect.contains(block.center - stood.rect.topLeft),
+      ),
+      isFalse,
+      reason: '「썸네일 제외한 띠 부분」',
+    );
+    // Painted so: in the cut's corners, over its band ground and not over
+    // its picture.
+    expect(
+      find.byKey(const ValueKey<String>('storyboard-standing-wash')),
+      paints
+        ..clipRRect(
+          rrect: RRect.fromRectAndRadius(
+            Offset.zero & stood.rect.size,
+            stood.wash.corner,
+          ),
+        )
+        ..path(
+          color: timelineStandingWashColor,
+          includes: [stood.wash.ground.first.center],
+          excludes: [block.center - stood.rect.topLeft],
+        ),
+    );
   });
 
   // 🗣️I-73 (유저 2026-10-08: 「콘티행에 서야 콘티행에 서도록」): the conte row
@@ -269,8 +310,8 @@ void main() {
     ));
     expect(corner(tester), blockCorner(tester), reason: 'a frame block');
     expect(
-      cutBlocksPainter(tester).blocks().single.isStanding,
-      isFalse,
+      standingCutWash(tester),
+      isNull,
       reason: 'one standing place — the V row\'s cut wears none',
     );
 

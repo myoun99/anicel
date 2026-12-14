@@ -10,6 +10,7 @@ import 'package:gpu_engine/gpu_engine.dart'
         GpuPool,
         GpuSampling,
         GpuScreen,
+        GpuSheets,
         GpuShowClose,
         GpuShowOpen,
         GpuShowQuad,
@@ -238,9 +239,11 @@ class CanvasGhostImageRequest extends CanvasLayerImageRequest {
   });
 }
 
-/// An SE row's NAME TAG, a row of the frame's own picture (card
-/// the-flutter-fx-chain-is-a-second-chain, 🗣️-Q1 유저 2026-11-12
-/// 「가이드선이 이름표 위에 그려져도 된다 — 이름표를 엔진 그림 안으로」): its
+/// An SE row's NAME TAG, a row of its SHOT's own picture, which every
+/// screen showing the shot lays over it (`FrameGhosts.nameTags`, 🗣️F-651)
+/// — on the engine (card the-flutter-fx-chain-is-a-second-chain, 🗣️-Q1
+/// 유저 2026-11-12 「가이드선이 이름표 위에 그려져도 된다 — 이름표를 엔진
+/// 그림 안으로」): its
 /// plate in its own space ([seNameTagExtent]), laid by its placement —
 /// normal, whatever the row's blend (🗣️F-387-Q5). It names no cel: it is
 /// drawn from the tag alone.
@@ -261,15 +264,15 @@ final class CanvasNameTagRow extends CanvasStackRow {
   final ResolvedSeNameTag tag;
 }
 
-/// [tags] as a frame's rows ([CanvasNameTagRow]), bottom to top — laid
-/// over every other row of it by whoever stacks the frame. None for a tag
-/// at no strength.
+/// [tags] as the rows of a picture of them ([CanvasNameTagRow]), bottom to
+/// top — their shot's (`FrameGhosts.nameTags`). None for a tag at no
+/// strength.
 ///
 /// A tag at less than full strength or through a chain is a folder round
 /// its row, at its opacity through its chain — normal (🗣️F-387-Q5): the
-/// tag laid on the canvas first and taken as one picture there, the way a
-/// folder takes its members (🗣️F-387) — so its blur is the canvas's
-/// pixels wherever the shot lays it, and repeats the canvas's edge.
+/// tag laid on its page first and taken as one picture there, the way a
+/// folder takes its members (🗣️F-387) — so its blur is the shot's pixels,
+/// and repeats the shot's edge.
 List<CompositeNode<CanvasStackRow>> nameTagRows(
   List<ResolvedSeNameTag> tags,
 ) => [

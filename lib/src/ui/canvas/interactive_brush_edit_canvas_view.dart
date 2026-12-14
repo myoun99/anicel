@@ -38,7 +38,8 @@ import '../../services/brush_ground_color_mixing.dart';
 import '../../services/brush_in_and_out_along.dart';
 import '../../services/brush_fill_promotion.dart';
 import '../../services/canvas_flood_fill.dart' show FillRange, FillRangeAt;
-import '../../services/fill_gradient.dart' show FillGradientOptions;
+import '../../services/fill_gradient.dart'
+    show FillGradientBetween, FillGradientOptions;
 import '../../services/brush_live_stroke_rasterizer.dart';
 import '../../services/brush_second_stroke.dart';
 import '../../services/brush_stroke_dynamics.dart';
@@ -73,6 +74,7 @@ part 'brush_edit/brush_edit_stroke.dart';
 part 'brush_edit/brush_edit_path_stroke.dart';
 part 'brush_edit/brush_edit_shape_show.dart';
 part 'brush_edit/brush_edit_opening.dart';
+part 'brush_edit/brush_edit_opening_gaps.dart';
 part 'brush_edit/brush_edit_fill.dart';
 part 'brush_edit/brush_edit_pressure.dart';
 part 'brush_edit/brush_edit_overlay.dart';
@@ -137,6 +139,15 @@ typedef ShapeArea = ({
 /// slot — a gradient may run to (I-160-Q3).
 typedef FillGradientInHand = ({FillGradientOptions options, int sub});
 
+/// What lands over a held range's gradient, in the same step as it — the
+/// shape tool's line over the inside it drew (🗣️I-190-Q4 「선 + 채움」 · Q6):
+/// [show]n over the gradient as it is dragged, and over none (null) while
+/// the range waits for its drag; [land]ed over it at the drag's lift.
+typedef OverTheGradient = ({
+  void Function(ShapeArea? gradient) show,
+  void Function(ShapeArea gradient) land,
+});
+
 /// This view's hand for a RANGE HELD FOR ITS GRADIENT (I-160: 「올가미같은것도
 /// 올가미로 범위고르고 그 다음 드래그」) — the fill's own hold
 /// ([_BrushEditFill]) handed out, published as [ShapeShow] is. An outline
@@ -144,8 +155,10 @@ typedef FillGradientInHand = ({FillGradientOptions options, int sub});
 /// and the press after it lays the gradient through the bucket's own press:
 /// one hold, one drag, whoever picked the range.
 abstract interface class GradientRangeHold {
-  /// Holds [range] for its gradient, marked as the bucket's held range is.
-  void hold(FillRange range);
+  /// Holds [range] for its gradient, marked as the bucket's held range is
+  /// — with what lands [over] it, in the same step as the gradient, shown
+  /// over none while the range waits as the drag that closed it showed it.
+  void hold(FillRange range, {OverTheGradient? over});
 
   /// Whether a range is held for its gradient now — the next press is its
   /// gradient's, whichever tool's layer would have heard it.
@@ -180,7 +193,7 @@ abstract interface class GradientLine {
 /// A shape is an AREA ([show], [land]) or a PATH drawn as ONE stroke of the
 /// brush in hand ([showStroke], [landStroke]) — two or more points in the
 /// view's own space, laid by the stroke's own code (I-69: 「브러시 상태를
-/// 그대로 사용해서 도형그림」).
+/// 그대로 사용해서 도형그림」) — over an area where it has one (I-190-Q4).
 abstract interface class ShapeShow {
   /// Lays [area] off screen and shows it when it is whole — the hand's
   /// newest shape once the one being laid is done.
@@ -191,14 +204,30 @@ abstract interface class ShapeShow {
   bool land(ShapeArea area);
 
   /// [show] for the stroke along [path], every dab of it at [pressure] —
-  /// full where no pen pressed it, as a shape's is.
-  void showStroke(List<CanvasPoint> path, {double pressure = 1});
+  /// full where no pen pressed it, as a shape's is — laid over [under]
+  /// where it is given: the area first, the stroke on it (🗣️I-190-Q4
+  /// 「선 + 채움」).
+  void showStroke(
+    List<CanvasPoint> path, {
+    double pressure = 1,
+    ShapeArea? under,
+  });
 
-  /// [land] for the stroke along [path] at [pressure] ([showStroke]) — laid
-  /// and landed in one go when nothing of it was laid ahead, asking for the
-  /// cel where there is none — and answers whether it is drawn, or will be
-  /// once that cel is there.
-  bool landStroke(List<CanvasPoint> path, {double pressure = 1});
+  /// [land] for the stroke along [path] at [pressure] over [under]
+  /// ([showStroke]) — laid and landed in one go when nothing of it was laid
+  /// ahead, asking for the cel where there is none and nothing is under it
+  /// — and answers whether it is drawn, or will be once that cel is there.
+  ///
+  /// [under] and the stroke land as two commits, the area's first, with
+  /// the stroke in flight across both
+  /// ([InteractiveBrushEditCanvasView.onActiveStrokeChanged]): a host
+  /// whose history takes what lands while a stroke is in flight as one
+  /// step takes them as one (a sheet's), and any other groups them itself.
+  bool landStroke(
+    List<CanvasPoint> path, {
+    double pressure = 1,
+    ShapeArea? under,
+  });
 
   /// Takes back whatever is shown or being laid: the drag ended without a
   /// shape.

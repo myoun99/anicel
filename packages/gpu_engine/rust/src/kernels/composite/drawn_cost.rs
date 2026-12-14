@@ -1,0 +1,202 @@
+//! What a screen drawn from its sheet costs against the walk's show of the
+//! same screen (card the-galaxy-tab-canvas-went-slow-on-build-1095-Q18):
+//! a measurement, no test — it asserts nothing, prints what it timed, and
+//! no run of the suite takes it. By name, in release, on the machine asked
+//! about:
+//!
+//! `cargo test --release -p gpu_engine --lib -- --ignored --nocapture what_a_screen_drawn_from_its_sheet_costs`
+//!
+//! A canvas of 3840 × 2176, every tile painted (fold/cost.rs's kind),
+//! kept by a screen and by a sheet; a Galaxy Tab's screen (3584 × 2560)
+//! over paper at each of the display law's filters — the walk's show
+//! (screen.rs `show_screens`) and the draws (drawn.rs) alternated —, an
+//! O.L of two cut and laid at half, and what the sheet costs to lay
+//! whole and to lay again over one tile — and a pen's show: one tile
+//! changed, its pixels on the screen shown again, by the walk over them
+//! against the sheet laid again over the tile and drawn over them.
+
+use std::cell::{Cell, RefCell};
+
+use super::drawn::DrawStep;
+use super::screen::tests::laid;
+use super::screen::{Camera, Screen, ShowStep, show_screens};
+use super::sheet::{Sheet, SheetRow};
+use super::shown::Shown;
+use super::show_cost::row_over;
+use super::tests::{Rig, rig};
+use super::{Outline, Paint, WHOLE};
+use crate::kernels::fold::cost::{KINDS, timed};
+use crate::kernels::fold::tests::tile_of;
+use crate::kernels::shared::ResampleMode;
+use crate::platform::SURFACE_USES;
+
+const SCREEN: (u32, u32) = (3584, 2560);
+const CANVAS_TILES: (u32, u32) = (30, 17);
+const PAPER: u32 = 0xffff_ffff;
+
+#[test]
+#[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
+fn what_a_screen_drawn_from_its_sheet_costs() {
+    let Rig { engine, composite } = rig();
+    let budget = composite.widest();
+    let info = engine.adapter.get_info();
+    println!("drawn cost: {} ({:?}), {} × {}", info.name, info.backend, SCREEN.0, SCREEN.1);
+    let painted = KINDS.iter().find(|kind| kind.name == "painted").expect("the painted kind");
+    let (pages, set) = row_over(CANVAS_TILES, |at| Some(tile_of(at, |block| painted.count(at, block))));
+    let world = [0, 0, (CANVAS_TILES.0 * 128) as i32, (CANVAS_TILES.1 * 128) as i32];
+    let mut screen = Screen::new(world, 1.0).expect("screen");
+    screen.compose(engine, composite, &laid(&pages, &set), world, budget).expect("compose");
+    let rows = [SheetRow { screen: 0, opacity: WHOLE }];
+    let (other_pages, other_set) =
+        row_over(CANVAS_TILES, |at| Some(tile_of(at, |block| (painted.count(at, block) / 2).max(1))));
+    let pen_screen = RefCell::new(Screen::new(world, 1.0).expect("screen"));
+    pen_screen.borrow_mut().compose(engine, composite, &laid(&pages, &set), world, budget).expect("compose");
+    let pen_shown = RefCell::new(Shown::default());
+    let sheet = Sheet::new(engine, world, wgpu::TextureFormat::Rgba8Unorm).expect("sheet");
+    sheet.laid(engine, composite, &[&screen], &rows, world, budget).expect("lay");
+    let target = engine.device().create_texture(&wgpu::TextureDescriptor {
+        label: Some("a Galaxy Tab's screen"),
+        size: wgpu::Extent3d { width: SCREEN.0, height: SCREEN.1, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: SURFACE_USES,
+        view_formats: &[],
+    });
+    let whole = [0, 0, SCREEN.0, SCREEN.1];
+    let boxed = |[left, top, right, bottom]: [i32; 4]| {
+        let [left, top, right, bottom] = [left, top, right, bottom].map(|edge| edge * 256);
+        Outline::new([[left, top], [right, top], [right, bottom], [left, bottom]]).expect("a box")
+    };
+    let ground = boxed([0, 0, SCREEN.0 as i32, SCREEN.1 as i32]);
+    let panel = boxed([256, 128, SCREEN.0 as i32 - 256, SCREEN.1 as i32 - 128]);
+    let paint = Paint::Colour(PAPER);
+    let scales = [
+        (1.25, ResampleMode::Nearest),
+        (0.8, ResampleMode::Bilinear),
+        (0.63, ResampleMode::Bilinear),
+        (0.4, ResampleMode::Blend),
+        (0.25, ResampleMode::Blend),
+    ];
+    // Every scene once before anything is said: the device's clock comes up
+    // over its first seconds of work (show_cost.rs has what it was).
+    let tile = [1024, 1024, 1152, 1152];
+    for said in [false, true] {
+        let [laid_whole, laid_a_tile] = timed([
+            &mut || sheet.laid(engine, composite, &[&screen], &rows, world, budget).expect("lay"),
+            &mut || sheet.laid(engine, composite, &[&screen], &rows, tile, budget).expect("lay"),
+        ]);
+        if said {
+            println!("drawn cost: the sheet laid whole {laid_whole:6.2} ms · over a tile {laid_a_tile:6.2} ms");
+        }
+        for (zoom, mode) in scales {
+            let camera = Camera { inverse: [1.0 / zoom, 0.0, 0.0, 0.0, 1.0 / zoom, 0.0], mode };
+            let walk = [
+                ShowStep::Quad { paint, outline: ground },
+                ShowStep::Screen { screen: 0, camera, opacity: WHOLE },
+            ];
+            let draw = [
+                DrawStep::Quad { paint, outline: ground },
+                DrawStep::Sheet { sheet: 0, camera, floor: 1.0, opacity: WHOLE },
+            ];
+            let walk_ol = [
+                walk[0],
+                walk[1],
+                ShowStep::Open,
+                ShowStep::Screen { screen: 1, camera, opacity: WHOLE },
+                ShowStep::Within { outline: panel },
+                ShowStep::Close { opacity: WHOLE / 2 },
+            ];
+            let draw_ol = [
+                draw[0],
+                draw[1],
+                DrawStep::Open,
+                DrawStep::Sheet { sheet: 1, camera, floor: 1.0, opacity: WHOLE },
+                DrawStep::Within { outline: panel },
+                DrawStep::Close { opacity: WHOLE / 2 },
+            ];
+            let [walked, drawn, walked_ol, drawn_ol] = timed([
+                &mut || {
+                    show_screens(&[&screen], &walk, engine, composite, &target, whole, budget).expect("show");
+                },
+                &mut || composite.drawn.draw(engine, &[&sheet], &draw, &target, whole).expect("draw"),
+                &mut || {
+                    let screens = [&screen, &screen];
+                    show_screens(&screens, &walk_ol, engine, composite, &target, whole, budget).expect("show");
+                },
+                &mut || composite.drawn.draw(engine, &[&sheet, &sheet], &draw_ol, &target, whole).expect("draw"),
+            ]);
+            let on_screen = |edge: i32, round: fn(f64) -> f64| (round(f64::from(edge) * zoom) as u32).min(SCREEN.0);
+            let pen = [
+                on_screen(tile[0], f64::floor).saturating_sub(2),
+                on_screen(tile[1], f64::floor).saturating_sub(2),
+                on_screen(tile[2], f64::ceil) + 2,
+                on_screen(tile[3], f64::ceil) + 2,
+            ];
+            // A pen's compose: the tile made again of one plan and the other
+            // by turns, the screen and the sheet each showing it after.
+            let turn = Cell::new(0);
+            let pen_show = |shown: Option<&mut Shown>| {
+                turn.set(turn.get() + 1);
+                let mut screen = pen_screen.borrow_mut();
+                let plan = if turn.get() % 2 == 0 { laid(&pages, &set) } else { laid(&other_pages, &other_set) };
+                screen.compose(engine, composite, &plan, tile, budget).expect("compose");
+                match shown {
+                    Some(shown) => shown.show(engine, composite, &[&screen], &walk, &target, pen, budget),
+                    None => show_screens(&[&screen], &walk, engine, composite, &target, pen, budget).map(drop),
+                }
+                .expect("show");
+            };
+            let [pen_walked, pen_drawn] = timed([&mut || pen_show(None), &mut || {
+                pen_show(Some(&mut pen_shown.borrow_mut()));
+            }]);
+            if said {
+                println!(
+                    "drawn cost: × {zoom:<4} {mode:<9?} walk {walked:6.2} · drawn {drawn:6.2} ms | \
+                     O.L walk {walked_ol:6.2} · drawn {drawn_ol:6.2} ms | \
+                     pen walk {pen_walked:6.2} · laid and drawn {pen_drawn:6.2} ms"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
+fn what_a_render_pass_costs_on_its_own() {
+    let Rig { engine, .. } = rig();
+    let target = engine.device().create_texture(&wgpu::TextureDescriptor {
+        label: Some("a Galaxy Tab's screen"),
+        size: wgpu::Extent3d { width: SCREEN.0, height: SCREEN.1, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: SURFACE_USES,
+        view_formats: &[],
+    });
+    let view = target.create_view(&wgpu::TextureViewDescriptor::default());
+    let pass = |load: wgpu::LoadOp<wgpu::Color>| {
+        let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                resolve_target: None,
+                depth_slice: None,
+                ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
+            })],
+            ..Default::default()
+        }));
+        engine.queue.submit([encoder.finish()]);
+    };
+    let [empty, loaded, cleared] = timed([
+        &mut || {
+            let encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            engine.queue.submit([encoder.finish()]);
+        },
+        &mut || pass(wgpu::LoadOp::Load),
+        &mut || pass(wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)),
+    ]);
+    println!("drawn cost: a submit of nothing {empty:6.2} · a pass loaded {loaded:6.2} · cleared {cleared:6.2} ms");
+}

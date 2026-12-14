@@ -337,6 +337,10 @@ BrushSettings _settingsFromVariant(
       (BrushPressureTarget.spacing, 'BrushIntervalEffector'),
       (BrushPressureTarget.paintAmount, 'BrushMixColorEffector'),
       (BrushPressureTarget.paintDensity, 'BrushMixAlphaEffector'),
+      // テクスチャ濃度's 影響元 (the row F-456's pencils press into the tooth
+      // with). ↩️Unread: 鉛筆R's pressed grain came in as a fixed density
+      // (brush-readers-drop-settings-the-app-has, 12-12).
+      (BrushPressureTarget.textureDensity, 'TextureDensityEffector'),
     ])
       for (final entry in _effectorCurves(variant[column]).entries)
         (target, entry.key): entry.value,
@@ -724,6 +728,10 @@ String _clipStudioBlendName(int index) => switch (index) {
 /// (brush-fidelity-Q14) and until then come in as 乗算, saying which. 高さ
 /// is this engine's own reading of the name, not yet measured against Clip
 /// Studio's. A file without the column is an older one: 乗算, as it drew.
+///
+/// ⛔SECOND: the Photoshop reader's `_textureModeOf` is the same law in its
+/// own vocabulary (12-12). Two, so not merged (the rule of three) — a third
+/// reader of a paper's mode makes them one.
 BrushTextureMode _textureModeOf(
   Object? value, {
   required String brushName,

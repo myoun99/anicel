@@ -256,6 +256,12 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
   /// made before this returned, whoever drew it (till 2026-11-12).
   void showResultTiles(Iterable<PromotedStrokeTile> tiles) {
     pictureOwed();
+    _installResults(tiles);
+    _moves = [];
+    notifyListeners();
+  }
+
+  void _installResults(Iterable<PromotedStrokeTile> tiles) {
     for (final entry in tiles) {
       _install(entry.coord, (
         image: null,
@@ -264,8 +270,6 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
         revision: entry.revision,
       ));
     }
-    _moves = [];
-    notifyListeners();
   }
 
   /// The plates of the texts the cel under this stroke carries that stand
@@ -371,11 +375,18 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
 
   /// Everything [stageRegion] made — the stroke of [strokeDabs] — in place
   /// of everything this overlay showed, in ONE notification, so the old
-  /// stroke and the new never share a frame.
-  void showStaged(List<BrushDab> strokeDabs) {
+  /// stroke and the new never share a frame. Over [ground] where it is
+  /// given: the result tiles of the area the stroke was laid over
+  /// ([showResultTiles]), shown where the stroke does not reach — its own
+  /// tiles hold the ground already, pre-blended against it.
+  void showStaged(
+    List<BrushDab> strokeDabs, {
+    Iterable<PromotedStrokeTile> ground = const [],
+  }) {
     final showed = _shown.isNotEmpty;
     _clearTiles();
-    _shown.addAll(_staged);
+    _installResults(ground);
+    _staged.forEach(_install);
     _staged.clear();
     dabs
       ..clear()

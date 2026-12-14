@@ -57,7 +57,9 @@ use crate::device::storage_texture;
 
 pub const BACKENDS: wgpu::Backends = wgpu::Backends::VULKAN;
 
-pub use super::vulkan::{buffer_apart, keep_shaders, pipelines_found};
+pub use super::vulkan::{buffer_apart, keep_shaders, let_go_of_shader_ir, pipelines_found};
+#[cfg(test)]
+pub use super::vulkan::shader_ir_let_go;
 
 const FORMAT: vk::Format = vk::Format::R8G8B8A8_UNORM;
 const AHB: vk::ExternalMemoryHandleTypeFlags =
@@ -460,6 +462,12 @@ pub fn adapter_luid(_adapter: &wgpu::Adapter) -> Option<u64> {
 /// No adapter is named by LUID here ([`adapter_luid`]), so none is the one
 /// a LUID names.
 pub fn adapter_of(_instance: &wgpu::Instance, _luid: u64) -> Option<wgpu::Adapter> {
+    None
+}
+
+/// No heap of views is made whole here — D3D12's device alone makes
+/// one (device.rs `VIEWS`).
+pub fn views_held(_device: &wgpu::Device) -> Option<(u64, u64)> {
     None
 }
 

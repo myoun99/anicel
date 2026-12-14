@@ -1503,9 +1503,13 @@ RowLinesBeyond linesBeyondRow(
   rail: edges.total,
 );
 
-/// The row a file held over the layer area would make, and the gap it
-/// stands in — what [rowsWithSilhouette] draws.
-typedef LayerAreaSilhouette = ({int slot, Layer row});
+/// The rows the files held over the layer area would make, top first, and
+/// the gap they stand in — what [rowsWithSilhouette] draws.
+///
+/// ⚠️[rows] compares as the list it is, not by what is in it. A slice is
+/// read again only when the preview it comes from changed — and that
+/// preview's own `==` reads its rows whole.
+typedef LayerAreaSilhouette = ({int slot, List<Layer> rows});
 
 /// The [LayerAreaSilhouette] [preview] stands, or null: a file over a ROW
 /// stands none, and no other drag does.
@@ -1519,9 +1523,10 @@ LayerAreaSilhouette? layerAreaSilhouetteOf(TimelineDragPreview? preview) =>
     switch (preview) {
       MediaPlacementPreview(
         silhouetteSlot: final slot?,
-        silhouetteRow: final row?,
-      ) =>
-        (slot: slot, row: row),
+        silhouetteRows: final rows,
+      )
+          when rows.isNotEmpty =>
+        (slot: slot, rows: rows),
       _ => null,
     };
 
@@ -1545,7 +1550,8 @@ List<TimelineDisplayRow> rowsWithSilhouette(
   final at = displayIndexForGap(rows, silhouette.slot);
   return [
     ...rows.take(at),
-    TimelineDisplayRow.layer(silhouette.row, layerIndex: silhouette.slot),
+    for (final row in silhouette.rows)
+      TimelineDisplayRow.layer(row, layerIndex: silhouette.slot),
     ...rows.skip(at),
   ];
 }

@@ -26,6 +26,7 @@ import 'package:anicel/src/services/brush_dab_coverage.dart';
 import 'package:anicel/src/services/brush_preset_defaults.dart';
 import 'package:anicel/src/services/brush_tip_defaults.dart';
 import 'package:anicel/src/services/brush_tip_mask_defaults.dart';
+import 'package:anicel/src/services/brush_tip_masks_the_user_drew.dart';
 
 void main() {
   test('⛔no eraser group, and no preset smuggling one in', () {
@@ -341,13 +342,62 @@ void main() {
       expect(sharp.blendMode, BrushBlendMode.color);
     });
 
-    test('⛔the colouring pencil ships no other program\'s tip (F-433)', () {
-      // The user's own wore a tip taken from another program's brush; a
-      // third party's brush may not ship (`ip-review-clean`).
-      final coloring = byId('builtin-coloring-pencil').settings;
-      expect(coloring.tipMask?.id, 'builtin-color-clumps');
-      expect(coloring.angleJitter, 1.0);
-      expect(coloring.size, 454);
+    test('🗣️the user\'s two pencils ship as their files carried them, but '
+        'for the ids', () {
+      // Card the-two-user-pencils-ship-as-default-brushes, 유저 2026-12-14:
+      // 「저 두개 그냥 그대로 집어넣으면되. 팁 새로만들거나 이런거 하지말고」 ·
+      // 「팁 이름 tvpx-이런식이라면 이름만바꿔줘」. Each value below is what
+      // its `.anibrush` made under its hand (`brushesAsHanded`), read off
+      // the two files the user gave; what the panel shows is the group's.
+      Map<String, Object?> carried(String id) =>
+          byId(id).settings.toJson(withMasks: false)..remove('shown');
+      expect(
+        carried('builtin-colored-mechanical-pencil'),
+        _coloredMechanicalPencilAsCarried,
+      );
+      expect(carried('builtin-hard-hb'), _hardHbAsCarried);
+      for (final id in [
+        'builtin-colored-mechanical-pencil',
+        'builtin-hard-hb',
+      ]) {
+        expect(byId(id).groupId, byId('builtin-pencil').groupId, reason: id);
+      }
+      expect(
+        byId('builtin-colored-mechanical-pencil').settings.tips,
+        [coloredPencilGrainBrushTipMask],
+      );
+      final hardHb = byId('builtin-hard-hb').settings;
+      expect(hardHb.tips, hardLeadBrushTipMasks);
+      // Its paper was the tooth the app makes, byte for byte.
+      expect(hardHb.textureMaskSource, same(graphiteToothTextureMask));
+      // The tips are the user's bytes: their sums, read off the files.
+      const sums = {
+        'builtin-colored-pencil-grain': (256, 946909),
+        'builtin-hard-lead-0': (23, 51694),
+        'builtin-hard-lead-1': (23, 54475),
+        'builtin-hard-lead-2': (23, 43238),
+        'builtin-hard-lead-3': (23, 48366),
+        'builtin-hard-lead-4': (23, 52054),
+        'builtin-hard-lead-5': (23, 41115),
+        'builtin-hard-lead-6': (23, 43826),
+        'builtin-hard-lead-7': (23, 43116),
+        'builtin-hard-lead-8': (23, 55291),
+        'builtin-hard-lead-9': (23, 49849),
+        'builtin-hard-lead-10': (23, 49191),
+        'builtin-hard-lead-11': (23, 56476),
+        'builtin-hard-lead-12': (23, 46303),
+        'builtin-hard-lead-13': (23, 38152),
+        'builtin-hard-lead-14': (23, 52453),
+      };
+      final drawn = [coloredPencilGrainBrushTipMask, ...hardLeadBrushTipMasks];
+      expect([for (final tip in drawn) tip.id], sums.keys);
+      for (final tip in drawn) {
+        expect(
+          (tip.size, tip.alpha.fold<int>(0, (sum, byte) => sum + byte)),
+          sums[tip.id],
+          reason: tip.id,
+        );
+      }
     });
 
     test('one watercolour carries paper, and it is cold-press', () {
@@ -529,7 +579,7 @@ void main() {
       'builtin-chalk-preset': 'its grain is the gap between stamps',
       // The two brushes the user made keep theirs.
       'builtin-mechanical-pen': 'the user\'s own sharp, at its own step',
-      'builtin-coloring-pencil':
+      'builtin-colored-mechanical-pencil':
           'the user\'s own colouring pencil, at its own step',
       'builtin-charcoal': 'its spacing jitter needs a gap to scatter',
       'builtin-dry-brush': 'its spacing jitter needs a gap to scatter',
@@ -656,3 +706,95 @@ void main() {
     expect(tall, greaterThan(wide * 3), reason: '$wide wide, $tall tall');
   });
 }
+
+/// `色鉛筆シャープ.anibrush` under its hand, as the app wrote it out.
+const _coloredMechanicalPencilAsCarried = <String, Object?>{
+  'color': 4282664004,
+  'size': 453.8648836350181,
+  'opacity': 1.0,
+  'flow': 1.0,
+  'hardness': 1.0,
+  'spacing': 0.03980510416549327,
+  'sizePressureCurve': [
+    0.0,
+    0.14880952380952384,
+    0.5246913580246914,
+    0.32738095238095233,
+    0.8333333333333334,
+    0.7797619047619048,
+    1.0,
+    1.0,
+  ],
+  'opacityPressureCurve': [
+    0.0,
+    0.0,
+    0.4012345679012346,
+    0.20833333333333337,
+    0.7037037037037037,
+    0.6607142857142857,
+    1.0,
+    1.0,
+  ],
+  'roundness': 1.0,
+  'angleDegrees': 0.0,
+  'rotationMode': 'fixed',
+  'angleJitter': 1.0,
+  'scatterRadiusRatio': 0.0,
+  'scatterCount': 1,
+  'scatterBothAxes': true,
+  'dualMaskScale': 1.0,
+  'dualDensity': 1.0,
+  'dualSpacing': 0.1,
+  'dualRoundness': 1.0,
+  'dualAngleDegrees': 0.0,
+  'dualRotationMode': 'fixed',
+  'dualAngleJitter': 0.0,
+  'dualScatterRadiusRatio': 0.0,
+  'dualScatterCount': 1,
+  'dualScatterBothAxes': true,
+  'textureScale': 1.4,
+  'textureDensity': 0.7,
+};
+
+/// `딱딱한 HB.anibrush` under its hand, as the app wrote it out.
+const _hardHbAsCarried = <String, Object?>{
+  'color': 4278190080,
+  'size': 4.0,
+  'opacity': 1.0,
+  'flow': 1.0,
+  'hardness': 1.0,
+  'spacing': 0.05,
+  'roundness': 1.0,
+  'angleDegrees': 0.0,
+  'tipOrder': 'random',
+  'rotationMode': 'fixed',
+  'angleJitter': 0.0,
+  'scatterRadiusRatio': 0.0,
+  'scatterCount': 1,
+  'scatterBothAxes': true,
+  'dualMaskScale': 1.0,
+  'dualDensity': 1.0,
+  'dualSpacing': 0.1,
+  'dualRoundness': 1.0,
+  'dualAngleDegrees': 0.0,
+  'dualRotationMode': 'fixed',
+  'dualAngleJitter': 0.0,
+  'dualScatterRadiusRatio': 0.0,
+  'dualScatterCount': 1,
+  'dualScatterBothAxes': true,
+  'textureBrightness': 0.2,
+  'textureContrast': -0.54,
+  'textureScale': 1.0,
+  'textureDensity': 1.0,
+  'textureMode': 'height',
+  'correction': {
+    'sharpenCorners': false,
+    'steadies': true,
+    'stabilization': 6.0,
+    'steadyingBySpeed': 'off',
+    'postStrength': 0.0,
+    'postBySpeed': true,
+    'postByViewScale': true,
+    'postBezier': false,
+  },
+};

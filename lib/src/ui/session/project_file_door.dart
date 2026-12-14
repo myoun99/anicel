@@ -164,6 +164,7 @@ class ProjectFileDoor {
     required ValueNotifier<Set<LayerId>> bigRows,
     required ValueNotifier<Set<TimelineSection>> hiddenSections,
     required ValueNotifier<Set<TimelineSection>> pinnedSections,
+    required ValueNotifier<bool> conteWordsShown,
     required MediaFileViews mediaFileViews,
   }) : _file = file,
        _playback = playback,
@@ -173,6 +174,7 @@ class ProjectFileDoor {
        _bigRows = bigRows,
        _hiddenSections = hiddenSections,
        _pinnedSections = pinnedSections,
+       _conteWordsShown = conteWordsShown,
        _mediaFileViews = mediaFileViews,
        _failedCopies = failedCopies,
        _project = project,
@@ -223,6 +225,11 @@ class ProjectFileDoor {
   /// ([ProjectResume.pinnedSections], F-689) — the rail's
   /// (`RailView.pinnedSections`).
   final ValueNotifier<Set<TimelineSection>> _pinnedSections;
+
+  /// Whose words row's show a save keeps and an open puts back
+  /// ([ProjectResume.conteWordsHidden], I-219) — the rail's
+  /// (`RailView.conteWordsShown`).
+  final ValueNotifier<bool> _conteWordsShown;
 
   /// Whose files' pages and framings in the viewers a save keeps and an
   /// open puts back ([ProjectResume.mediaFileViews], F-382).
@@ -921,31 +928,70 @@ class ProjectFileDoor {
     bool rewriteWhole = false,
     bool adoptRefs = true,
     void Function(String tempPath)? onFullWriteLeftAt,
-  }) => _anicelFileService.save(
-    project: carry.project,
-    brushFrameStore: _renderCaches.brushFrameStore,
-    auxCelStores: _auxCelStores,
-    filePath: filePath,
-    mediaToStore: carry.mediaToStore,
-    conforms: carry.conforms,
-    fonts: carry.fonts,
-    sessionFields: AnicelSessionFields(
-      grants: _grants.grantsToStore(),
-      mediaCrcs: _fingerprints.crcsToStore(),
-      resume: _whereTheWorkStands().toJson(),
+  }) => _warmingStandsDownWhilePressing(
+    carry.told.onStretch,
+    (onStretch) => _anicelFileService.save(
+      project: carry.project,
+      brushFrameStore: _renderCaches.brushFrameStore,
+      auxCelStores: _auxCelStores,
+      filePath: filePath,
+      mediaToStore: carry.mediaToStore,
+      conforms: carry.conforms,
+      fonts: carry.fonts,
+      sessionFields: AnicelSessionFields(
+        grants: _grants.grantsToStore(),
+        mediaCrcs: _fingerprints.crcsToStore(),
+        resume: _whereTheWorkStands().toJson(),
+      ),
+      onProgress: carry.told.onProgress,
+      onStretch: onStretch,
+      onWrote: switch (carry.told.onWrote) {
+        final heard? => (wrote) => heard(filePath, wrote),
+        null => null,
+      },
+      heldEntries: _file.heldArchiveEntries,
+      adoptRefs: adoptRefs,
+      rewriteWhole: rewriteWhole,
+      onFullWriteLeftAt: onFullWriteLeftAt,
+      beforeReplacing: () => _file.readersLetGoOf(filePath),
     ),
-    onProgress: carry.told.onProgress,
-    onStretch: carry.told.onStretch,
-    onWrote: switch (carry.told.onWrote) {
-      final heard? => (wrote) => heard(filePath, wrote),
-      null => null,
-    },
-    heldEntries: _file.heldArchiveEntries,
-    adoptRefs: adoptRefs,
-    rewriteWhole: rewriteWhole,
-    onFullWriteLeftAt: onFullWriteLeftAt,
-    beforeReplacing: () => _file.readersLetGoOf(filePath),
   );
+
+  /// [save], its stretches told to [heard] — and playback's warming
+  /// standing down while it presses the cels it takes from RAM, from
+  /// [SaveStretch.pressing] till the stretch after it or the save's end
+  /// (`PlaybackPrerenderScheduler.beginEngineRead`: each picture warming
+  /// hands the GPU meanwhile is one the next batch read waits behind).
+  ///
+  /// ⚠️Every save is told its stretches here, a clock's that no one
+  /// watches too: the service names [SaveStretch.pressing] only to a save
+  /// that listens.
+  Future<T> _warmingStandsDownWhilePressing<T>(
+    void Function(SaveStretch stretch)? heard,
+    Future<T> Function(void Function(SaveStretch stretch) onStretch) save,
+  ) async {
+    final warming = _playback.prerenderScheduler;
+    var pressing = false;
+    void onStretch(SaveStretch stretch) {
+      if ((stretch == SaveStretch.pressing) != pressing) {
+        pressing = !pressing;
+        if (pressing) {
+          warming.beginEngineRead();
+        } else {
+          warming.endEngineRead();
+        }
+      }
+      heard?.call(stretch);
+    }
+
+    try {
+      return await save(onStretch);
+    } finally {
+      if (pressing) {
+        warming.endEngineRead();
+      }
+    }
+  }
 
   /// What the tools are holding — read at each save and put back on open by
   /// whoever holds them: the shell's tool notifier and the workspace's
@@ -999,6 +1045,7 @@ class ProjectFileDoor {
     bigRows: _bigRows.value,
     hiddenSections: _hiddenSections.value,
     pinnedSections: _pinnedSections.value,
+    conteWordsHidden: !_conteWordsShown.value,
     mediaFileViews: _mediaFileViews.views,
   );
 
@@ -1290,6 +1337,7 @@ class ProjectFileDoor {
     // hid is the file's, not the view's to open, as a folder is.
     _hiddenSections.value = resume.hiddenSections;
     _pinnedSections.value = resume.pinnedSections;
+    _conteWordsShown.value = !resume.conteWordsHidden;
     _keepStandingShown();
     _resumeTools(resume.tools);
     // A file that says nothing plays as a new project does.

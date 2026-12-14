@@ -1,13 +1,26 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/widgets.dart' show SingleActivator;
+
 import 'package:anicel/src/models/brush_group.dart';
 import 'package:anicel/src/models/brush_group_id.dart';
 import 'package:anicel/src/models/brush_preset.dart';
 import 'package:anicel/src/models/brush_preset_id.dart';
 import 'package:anicel/src/models/brush_settings.dart';
+import 'package:anicel/src/services/brush_hand_overlay.dart';
 import 'package:anicel/src/services/brush_preset_file_service.dart';
 import 'package:anicel/src/services/color_palette_file_service.dart';
+import 'package:anicel/src/ui/brush/brush_hand_settings_store.dart';
+import 'package:anicel/src/ui/brush/brush_tool_state.dart' show CanvasTool;
+import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
+    show EditorActionIds;
+import 'package:anicel/src/ui/shortcuts/editor_shortcut_bindings.dart';
+import 'package:anicel/src/ui/shortcuts/shortcut_activator_codec.dart';
+import 'package:anicel/src/ui/shortcuts/shortcut_presets.dart';
+import 'package:anicel/src/ui/shortcuts/shortcut_settings_store.dart';
+import 'package:anicel/src/ui/shortcuts/touch_shortcuts.dart';
 
 /// One kind of file a settings room holds, as a public release saved it:
 /// a new version's first launch copies the last one's room and reads it
@@ -70,6 +83,83 @@ final List<PublicSettingsKind> publicSettingsKinds = [
     read: (path) async => _paletteFactsOf(
       await ColorPaletteFileService(filePath: path).loadOrDefaults(),
     ),
+  ),
+  PublicSettingsKind(
+    name: 'shortcut_overrides',
+    version: ShortcutSettingsStore.version,
+    write: (path) async {
+      final keys = _sampleShortcuts();
+      await ShortcutSettingsStore(filePath: path).save(
+        shortcutSettingsPayload(
+          inUse: keys.inUse,
+          recorded: keys.recorded,
+          userPresets: keys.userPresets,
+          touch: keys.touch,
+        ),
+      );
+      return _shortcutFactsOf(
+        inUse: keys.inUse,
+        userPresets: keys.userPresets,
+        recordedUnder: (layout) => keys.recorded[layout] ?? const {},
+        touch: keys.touch,
+      );
+    },
+    read: (path) async {
+      // As `EditorShortcutBindings.restore` reads it: the same call, the
+      // same idea of which actions are still there.
+      final bindings = EditorShortcutBindings();
+      try {
+        final saved = shortcutSettingsFromPayload(
+          await ShortcutSettingsStore(filePath: path).load(),
+          keeps: bindings.keeps,
+        );
+        if (saved == null) {
+          return const {'read': 'nothing'};
+        }
+        return _shortcutFactsOf(
+          inUse: saved.inUse,
+          userPresets: saved.userPresets,
+          recordedUnder: (layout) => switch (layout) {
+            final ShortcutPreset preset => saved.recorded[preset] ?? const {},
+            final UserShortcutPreset mine => mine.recorded,
+          },
+          touch: saved.touch,
+        );
+      } finally {
+        bindings.dispose();
+      }
+    },
+  ),
+  PublicSettingsKind(
+    name: 'brush_hand_settings',
+    version: BrushHandSettingsStore.version,
+    write: (path) async {
+      await BrushHandSettingsStore(filePath: path).save({
+        for (final MapEntry(key: tool, value: hand) in _sampleHands.entries)
+          brushHandKey(tool, _handBrush): brushHandOverlay(
+            file: _handBrushFile,
+            hand: hand,
+            byName: (_) => true,
+          ),
+      });
+      return {
+        for (final MapEntry(key: tool, value: hand) in _sampleHands.entries)
+          tool.name: _handFactsOf(hand),
+      };
+    },
+    read: (path) async {
+      final bank = await BrushHandSettingsStore(filePath: path).load();
+      return {
+        for (final tool in _sampleHands.keys)
+          tool.name: switch (bank[brushHandKey(tool, _handBrush)]) {
+            // As the workspace lays it back over the brush it picks.
+            final overlay? => _handFactsOf(
+              brushSettingsUnderHand(_handBrushFile, overlay),
+            ),
+            null => 'none',
+          },
+      };
+    },
   ),
 ];
 
@@ -238,3 +328,133 @@ ColorPaletteState _samplePalettes() {
     defaultId: 'public-night',
   );
 }
+
+/// The layout in use, each of the user's layouts — its name, the preset it
+/// stands on, its own keys and what was recorded over them — what was
+/// recorded over each shipped preset, and the touch gestures.
+///
+/// Each key as a PC presses it ([_asAPcPressesIt]): a sample a Mac saved
+/// reads back with its ⌘ as Ctrl on a PC (I-142-Q8), and the facts are the
+/// same either way.
+Map<String, Object?> _shortcutFactsOf({
+  required ShortcutLayout inUse,
+  required List<UserShortcutPreset> userPresets,
+  required Map<String, List<SingleActivator>> Function(ShortcutLayout)
+  recordedUnder,
+  required Map<String, TouchGesture?> touch,
+}) => {
+  'inUse': inUse.id,
+  'presets': [
+    for (final preset in userPresets)
+      {
+        'id': preset.id,
+        'name': preset.name,
+        'base': preset.base.name,
+        'keys': _keysFacts(preset.ownKeys),
+        'recorded': _keysFacts(recordedUnder(preset)),
+      },
+  ],
+  'recorded': {
+    for (final preset in ShortcutPreset.values)
+      if (recordedUnder(preset) case final keys when keys.isNotEmpty)
+        preset.name: _keysFacts(keys),
+  },
+  'touch': {
+    for (final MapEntry(:key, :value) in touch.entries) key: value?.name,
+  },
+};
+
+Map<String, Object?> _keysFacts(Map<String, List<SingleActivator>> keys) => {
+  for (final MapEntry(:key, :value) in keys.entries)
+    key: [for (final activator in value) _asAPcPressesIt(activator)],
+};
+
+Map<String, Object?> _asAPcPressesIt(SingleActivator activator) =>
+    singleActivatorToJson(
+      commandIsMeta() ? commandSwapped(activator) : activator,
+    );
+
+/// Keys someone set: a layout of their own on the TVPaint preset, made
+/// with two keys and with one recorded over it later, and in use; a key
+/// recorded over Clip Studio's; a gesture moved and one taken off. Each
+/// command key as this machine presses it ([platformActivator]).
+({
+  ShortcutLayout inUse,
+  Map<ShortcutLayout, Map<String, List<SingleActivator>>> recorded,
+  List<UserShortcutPreset> userPresets,
+  Map<String, TouchGesture?> touch,
+})
+_sampleShortcuts() {
+  final mine = UserShortcutPreset(
+    id: 'public-my-keys',
+    name: 'My keys',
+    base: ShortcutPreset.tvpaint,
+    keys: {
+      EditorActionIds.frameNext: [
+        const SingleActivator(LogicalKeyboardKey.keyL),
+      ],
+      EditorActionIds.framePrevious: [
+        const SingleActivator(LogicalKeyboardKey.keyJ),
+        const SingleActivator(LogicalKeyboardKey.keyJ, shift: true),
+      ],
+    },
+  );
+  return (
+    inUse: mine,
+    recorded: {
+      ShortcutPreset.clipStudio: {
+        EditorActionIds.redo: [
+          platformActivator(
+            const SingleActivator(
+              LogicalKeyboardKey.keyY,
+              control: true,
+              alt: true,
+            ),
+          ),
+        ],
+      },
+      mine: {
+        EditorActionIds.playbackToggle: [
+          const SingleActivator(LogicalKeyboardKey.keyK),
+        ],
+      },
+    },
+    userPresets: [mine],
+    touch: {
+      EditorActionIds.redo: TouchGesture.fourFingerTap,
+      EditorActionIds.undo: null,
+    },
+  );
+}
+
+/// The brush the hand set things on.
+const BrushPresetId _handBrush = BrushPresetId('public-g-pen');
+
+/// [_handBrush] as its file holds it.
+final BrushSettings _handBrushFile = BrushSettings(
+  size: 10,
+  opacity: 1,
+  flow: 1,
+  hardness: 1,
+  spacing: 0.1,
+);
+
+/// What the hand set on [_handBrush] with each tool — two memories of one
+/// brush ([brushHandKey]).
+final Map<CanvasTool, BrushSettings> _sampleHands = {
+  CanvasTool.brush: _handBrushFile.copyWith(size: 24, opacity: 0.5),
+  CanvasTool.eraser: _handBrushFile.copyWith(
+    size: 60,
+    hardness: 0.25,
+    flow: 0.75,
+  ),
+};
+
+/// How a brush under the hand draws.
+Map<String, Object?> _handFactsOf(BrushSettings settings) => {
+  'size': settings.shape.size,
+  'opacity': settings.shape.opacity,
+  'flow': settings.shape.flow,
+  'hardness': settings.shape.hardness,
+  'spacing': settings.shape.spacing,
+};

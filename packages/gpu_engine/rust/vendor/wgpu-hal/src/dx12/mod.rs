@@ -807,6 +807,9 @@ pub struct Device {
     /// ANICEL: which adapter and driver this is — what the driver makes of
     /// a pipeline is kept by it ([`Device::pipeline_asked`]).
     adapter_named: Vec<u8>,
+    /// ANICEL: whether a module's naga IR is let go once a pipeline is
+    /// made of it ([`crate::auxil::let_go`]).
+    let_go: auxil::let_go::LetGo,
     counters: Arc<wgt::HalCounters>,
     limits: wgt::Limits,
 }
@@ -1352,6 +1355,17 @@ pub struct ShaderModule {
 }
 
 impl crate::DynShaderModule for ShaderModule {}
+
+impl ShaderModule {
+    /// ANICEL: its naga IR, where it was made of one
+    /// ([`crate::auxil::let_go`]).
+    fn naga(&self) -> Option<&auxil::let_go::Naga> {
+        match &self.source {
+            ShaderModuleSource::Naga(naga) => Some(naga),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct ShaderCache {
@@ -1907,7 +1921,9 @@ pub struct HlslPassthroughShader {
 
 #[derive(Debug)]
 pub enum ShaderModuleSource {
-    Naga(crate::NagaShader),
+    /// ANICEL — not wgpu's: let go after the pipeline made of it, where the
+    /// device does so ([`crate::auxil::let_go`]).
+    Naga(auxil::let_go::Naga),
     DxilPassthrough(DxilPassthroughShader),
     HlslPassthrough(HlslPassthroughShader),
 }

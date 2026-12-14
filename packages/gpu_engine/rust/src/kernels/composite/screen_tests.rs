@@ -25,10 +25,10 @@ use std::sync::{Arc, LazyLock, OnceLock, Weak};
 use std::time::Duration;
 
 /// The canvas: odd both ways, its last column and row of tiles part full.
-const CANVAS: (u32, u32) = (517, 301);
+pub(crate) const CANVAS: (u32, u32) = (517, 301);
 /// The canvas's pixels, [left, top, right, bottom): its page.
 const PAGE: [i32; 4] = [0, 0, CANVAS.0 as i32, CANVAS.1 as i32];
-const SCREEN: (u32, u32) = (64, 48);
+pub(crate) const SCREEN: (u32, u32) = (64, 48);
 /// The screen's floor, 1 (`resampleRadiusFloor`), and a wider one: the
 /// camera samples on the floor the screen was made with.
 const FLOORS: [f64; 2] = [1.0, 4.0];
@@ -36,12 +36,15 @@ const FLOORS: [f64; 2] = [1.0, 4.0];
 /// A composite of `pixel` over a canvas of `size`, nothing past it, as a
 /// composite ending at the canvas leaves it: its page, its tile set and its
 /// pixels as R1's harness takes a source.
-fn composite_of(pixel: impl Fn(i32, i32) -> u32, size: (u32, u32)) -> (Vec<wgpu::Buffer>, TileSet, Picture) {
+pub(crate) fn composite_of(
+    pixel: impl Fn(i32, i32) -> u32,
+    size: (u32, u32),
+) -> (Vec<wgpu::Buffer>, TileSet, Picture) {
     composite_on(rig().engine, pixel, size)
 }
 
 /// [`composite_of`] on `engine`.
-fn composite_on(
+pub(crate) fn composite_on(
     engine: &Engine,
     pixel: impl Fn(i32, i32) -> u32,
     (width, height): (u32, u32),
@@ -57,13 +60,13 @@ fn composite_on(
     (pool.upload(engine), set, picture)
 }
 
-fn noise(seed: u32) -> impl Fn(i32, i32) -> u32 {
+pub(crate) fn noise(seed: u32) -> impl Fn(i32, i32) -> u32 {
     move |x, y| texel(seed, x, y)
 }
 
 /// The camera at `scale`, turned by (cos, sin), the canvas's origin at
 /// `pan` on the screen, in Blend.
-fn camera(scale: f64, (cos, sin): (f64, f64), (x, y): (f64, f64)) -> Camera {
+pub(crate) fn camera(scale: f64, (cos, sin): (f64, f64), (x, y): (f64, f64)) -> Camera {
     let (a, b, d, e) = (cos / scale, sin / scale, -sin / scale, cos / scale);
     Camera {
         inverse: [a, b, -(a * x + b * y), d, e, -(d * x + e * y)],
@@ -81,7 +84,7 @@ fn scale_of(camera: Camera) -> f64 {
 static LAID: LazyLock<[Step; 1]> = LazyLock::new(|| [row(0, ResampleMap::moved(0, 0), WHOLE)]);
 
 /// The plan laying `set`, on `pages`, by [`LAID`].
-fn laid<'a>(pages: &'a [wgpu::Buffer], set: &'a TileSet) -> Plan<'a> {
+pub(crate) fn laid<'a>(pages: &'a [wgpu::Buffer], set: &'a TileSet) -> Plan<'a> {
     plan(Tiles { pages, set }, &*LAID)
 }
 
@@ -451,13 +454,20 @@ fn an_engine_counts_what_no_picture_holds_and_gives_it_back() {
         screen.show(&engine, &composite, camera, &texture, whole, composite.widest()).expect("show");
         (screen, engine.read_texture(&texture).expect("read the surface back"))
     };
+    // Every page the screen took — pages grow as the pool does — and the one
+    // made ahead of the next picture, on a thread of its own: waited for.
+    let made = || {
+        engine.on_pages_thread(|| ());
+        let pages: u64 = engine.pictures.pages().iter().map(|page| page.size()).sum();
+        pages + engine.pictures.ahead_bytes()
+    };
     assert_eq!(idle(), 0);
     let (screen, first) = shown();
-    let (page, work) = (engine.pictures.pages()[0].size(), engine.work.bytes());
-    assert!(0 < work && work < page, "the premise");
-    assert_eq!(idle(), page - screen.bytes() + work);
+    let (pages, work) = (made(), engine.work.bytes());
+    assert!(0 < work && work < engine.pictures.pages()[0].size(), "the premise");
+    assert_eq!(idle(), pages - screen.bytes() + work);
     drop(screen);
-    assert_eq!(idle(), page + work);
+    assert_eq!(idle(), pages + work);
     // SAFETY: as above.
     unsafe { gpu_engine_pictures_give_back(&engine, work) };
     assert_eq!(idle(), work);
@@ -467,7 +477,7 @@ fn an_engine_counts_what_no_picture_holds_and_gives_it_back() {
     assert!(engine.pictures.pages().is_empty());
     let (screen, next) = shown();
     assert!(next == first);
-    assert_eq!(idle(), page - screen.bytes() + work);
+    assert_eq!(idle(), made() - screen.bytes() + work);
 }
 
 // A screen is composed over a film before anything is composed on it: the
@@ -1707,6 +1717,66 @@ fn an_outline_s_reach_holds_every_pixel_it_may_cover() {
     // Pixel 6's centre lies 3.5 · 4 / √1616 px outside both long edges.
     let fringe = ((0.5 - 14.0 / 1616f64.sqrt()) * 255.0).round() as i32;
     assert!((alpha(6) - fringe).abs() <= 1, "{} of {fringe} 3.5 px past the sharp corner", alpha(6));
+}
+
+/// Outlines of every kind a cut or a quadrilateral lays: upright boxes of
+/// whole pixels and of parts of them, slivers a pixel or two across,
+/// turned boxes and the sharp kite — every upright one every way round.
+fn every_kind_of_outline() -> Vec<Outline> {
+    let upright = [
+        BOX_SIDES,
+        [8.5, 6.25, 39.75, 29.5],
+        [8.3, 6.7, 40.1, 29.9],
+        [10.2, 20.0, 50.7, 21.3],
+        [30.0, 4.4, 31.6, 44.0],
+    ];
+    let turned = [0.3, 1.1, 2.6, std::f64::consts::FRAC_PI_4].map(|turn| turned_box(turn).0);
+    let upright = upright.into_iter().flat_map(every_way_round);
+    upright.chain(turned).chain([outline_through(KITE).0]).collect()
+}
+
+// A pixel an outline covers whole is laid as its edges lay it: a
+// quadrilateral, and a buffer cut to it, lay the same bytes whether the
+// kernel reads the pixels it covers whole as such or sums every edge at
+// every pixel (card playback-over-green-frames-is-slow-on-the-tab) — of
+// every kind. Opaque, so a coverage a step short shows in the alpha.
+#[test]
+fn a_pixel_an_outline_covers_whole_is_laid_as_its_edges_lay_it() {
+    let close = Step::Close { opacity: WHOLE, mode: NORMAL, matrix: None, chain: None };
+    let everywhere = Step::Solid { colour: 0xffff_ffff, rect: whole_target() };
+    let paint = Paint::Colour(0xff10_e0a0);
+    let quad = |outline: Outline| shown_plan(&[Step::Quad { paint, outline }]);
+    let cut = |outline: Outline| {
+        shown_plan(&[Step::Open, everywhere, Step::Within { outline }, close])
+    };
+    for outline in every_kind_of_outline() {
+        let summed = outline.summed_everywhere();
+        assert!(quad(outline) == quad(summed), "{outline:?}");
+        assert!(cut(outline) == cut(summed), "cut to {outline:?}");
+    }
+}
+
+// What an outline covers whole is all of an upright box's inside — of
+// whole pixels, those pixels; of parts of them, the pixels whose centres
+// lie half a pixel or more inside —, some of every other kind's within its
+// reach, and nothing of one of no area.
+#[test]
+fn an_outline_covers_whole_an_upright_box_s_inside_and_some_of_every_kind() {
+    for outline in every_way_round(BOX_SIDES) {
+        assert_eq!(outline.covered_whole(), BOX, "{outline:?}");
+    }
+    for outline in every_way_round([130.5, 140.25, 300.75, 200.5]) {
+        assert_eq!(outline.covered_whole(), [131, 141, 300, 200], "{outline:?}");
+    }
+    for outline in every_kind_of_outline() {
+        let [left, top, right, bottom] = outline.covered_whole();
+        assert!(left < right && top < bottom, "some of {outline:?} covered whole");
+        let [l, t, r, b] = outline.reach();
+        assert!(l <= left && t <= top && right <= r && bottom <= b, "within reach: {outline:?}");
+    }
+    let corners = [[0, 0], [q8(30.0), q8(20.0)], [q8(60.0), q8(40.0)], [q8(15.0), q8(10.0)]];
+    let flat = Outline::new(corners).expect("flat");
+    assert_eq!(flat.covered_whole(), [0; 4], "no area");
 }
 
 // A quadrilateral lays the tiles its outline may cover, and a cut to one

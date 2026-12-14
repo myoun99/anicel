@@ -1007,8 +1007,22 @@ import '../../tool/refactor/clone_scan.dart';
 /// row's own cell and writes through the one marker write
 /// (`layerWithMarkersEdited`), which every row with blocks shares. Still
 /// the same press as the mark's — its ⛔SECOND stands.
+/// 79 → 80 (2026-12-12, brush-readers-drop-settings-the-app-has — the
+/// Photoshop reader reads its texture's Mode). 🔬`clones.dart` on the lane
+/// over master (`fcb6b5b84`, at 79): this one added, none gone —
+///
+///     69 tokens
+///       lib/src/services/abr/abr_decoder.dart  _textureModeOf
+///       lib/src/services/sut/sut_decoder.dart  _textureModeOf
+///
+/// a clone: one algorithm — a paper mode the file names comes in as the
+/// app's where it has one (multiply, height), and as multiply, saying
+/// which, where it has not — in two vocabularies (Photoshop's `BlnM`
+/// terms, Clip Studio's menu index). ⛔Not merged, by the rule of three
+/// (CLAUDE.md): two readers. 🔜A third reader that reads a paper's mode
+/// merges the three into one law beside `BrushTextureMode`.
 void main() {
-  const ceiling = 79;
+  const ceiling = 80;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',
@@ -1401,8 +1415,65 @@ final _bodies = cloneBodies('lib');
 /// `_SheetTextEditLayerState._paragraphOf | _wordsWidth` (76%): the field
 /// and the printer each laid a word out afresh to measure it; both ask the
 /// one glyph cache now.
+///
+/// 204 → 205 (2026-12-12, brush-readers-drop-settings-the-app-has).
+/// 🔬`near_clones.dart --top 1000` on the lane over master (`fcb6b5b84`):
+/// none gone, one added — `_textureModeOf | _textureModeOf` (abr_decoder ·
+/// sut_decoder, 78%), the clone the candidates' ledger names at 79 → 80,
+/// not merged by the rule of three.
+///
+/// 205 → 204 (2026-12-12, media-pool-folders — card I-221). 🔬
+/// `near_clones.dart --top 1000` on the lane over master (`3f5d43878`):
+/// one gone, none added — `MediaPool.renameMediaAsset |
+/// MediaPool.editMediaPreset`: each mapped the pool's files to change the
+/// one at a path; both hand their edit to `_editAsset` now, which maps with
+/// the one `mappedOrSame`.
+///
+/// 204 → 203 (2026-12-12, a-camera-frame-shows-nothing-past-it — F-695).
+/// 🔬`near_clones.dart --top 1000` on the lane over its base (`10b01c524`):
+/// one gone, none added — `rectOutwardOnGrid | _tilesMet` (70%): the snap
+/// out and the new snap in read one grid (`_onGrid`).
+///
+/// 203 → 204 (2026-12-13, sync-name-and-swap — I-222). 🔬`near_clones.dart
+/// --top 400` on the lane over its base (`e539463cc`): none gone, one added
+/// — `readMediaAgain | swapReferenceRows` (71%): a press on reference rows
+/// behind the wait window as one undo step, the files its rows refused
+/// said in one notice. The drop's swap (`_swapReference`, under the
+/// threshold) moved out to be the popover's as well and now takes every
+/// row of the press. Read: one shape, two doors — not merged by the rule
+/// of three; the rasterize's press keeps a line and a window of its own.
+/// 🔬Sharing only the notice left them 73% alike.
+///
+/// 204 → 205 (2026-12-13, the-shortcut-window-reads-like-the-pros — Q5 a).
+/// 🔬`near_clones.dart --top 400` on the lane over master (`ed3fc887b`):
+/// none gone, one added — `_headerBoxes | _boardSwitch` (73%, the
+/// timesheet format window · the shortcut window): a pill per value of an
+/// enum, the one picked lit. Read: the shape `PillStrip` asks of every
+/// caller — the strip is the one algorithm, each caller names its values
+/// and what a press sets; not merged by the rule of three.
+///
+/// 205 → 204 (2026-12-13, jis-symbol-keys — card
+/// on-windows-a-jis-symbol-key-is-named-by-its-us-twin). 🔬`near_clones.dart
+/// --top 400` on the lane over its base (`3da1cc458`): one gone, none added
+/// — `_headerBoxes | _boardSwitch`: a board switched to lets the drawing's
+/// reading go too, now that the keys are read on the board drawn.
+///
+/// 204 → 203 (2026-12-14, conte-paper-scans-every-cut-for-each-picture).
+/// 🔬`near_clones.dart --top 400` on the lane over master (`618bf6a08`):
+/// one gone, none added — `ExportDialogState._conteCutById |
+/// ProjectAudio.projectHasAnyAudio` (72%): the export's conte cells found
+/// their cut by a walk of the tracks' cuts by hand, and ask the one walk
+/// (`cutPositionOnCurrentTimeline`) now.
+///
+/// 203 → 202 (2026-12-14, the-shortcut-window-shows-each-actions-icon).
+/// 🔬`near_clones.dart --top 400` on the lane over master (`a7899ec6d`):
+/// one gone, none added — `_addEffectItem | _addSoundPresetItem`
+/// (timeline_bar_menus.dart): both spelled the one effect glyph, and each
+/// reads its action's face from the one 「동작 → 아이콘」 table now. Read:
+/// the alikeness fell below the line, nothing was merged — the two rows
+/// are `PanelFlyoutItem`'s shape, each with its own words and verb.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 204;
+  const ceiling = 202;
 
   test(
     'near-miss copies across bodies do not grow past their count',

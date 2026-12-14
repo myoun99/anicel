@@ -8,6 +8,7 @@ import '../dialogs/camera_size_dialog.dart';
 import '../dialogs/fps_audio_choice_dialog.dart';
 import '../editor_session_manager.dart';
 import '../session/canvas_adjust.dart' show CameraSizeDraft;
+import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../text/app_strings.dart';
 import '../text/full_width_numerals.dart';
@@ -175,7 +176,7 @@ class ProjectSettingsMenu {
         keyValue: 'project-settings-fps',
         shortcuts: const [EditorActionIds.projectFrameRate],
         label: 'FPS ${session.projectSettings.projectFrameRate.label}',
-        icon: Icons.speed_outlined,
+        icon: editorActionIcon(EditorActionIds.projectFrameRate),
         onSelected: () => unawaited(_editFrameRate(context)),
       ),
       PanelFlyoutItem(
@@ -184,7 +185,7 @@ class ProjectSettingsMenu {
         label: sampleRateLabel(
           session.projectAudio.projectAudioSampleRate,
         ),
-        icon: Icons.graphic_eq,
+        icon: editorActionIcon(EditorActionIds.projectAudioRate),
         onSelected: () => unawaited(_editSampleRate(context)),
       ),
       PanelFlyoutItem(
@@ -194,7 +195,7 @@ class ProjectSettingsMenu {
           '{size}',
           pixelSizeLabel(cameraSize.width, cameraSize.height),
         ),
-        icon: Icons.videocam_outlined,
+        icon: editorActionIcon(EditorActionIds.projectCameraSize),
         onSelected: () => unawaited(_editCameraSize(context)),
       ),
       PanelFlyoutItem(
@@ -203,8 +204,21 @@ class ProjectSettingsMenu {
         label:
             '${strings.playbackMode} · '
             '${ProjectSettingsMenu.playbackModeLabel(session.playbackRig.playbackMode)}',
-        icon: Icons.slow_motion_video_outlined,
+        icon: editorActionIcon(EditorActionIds.projectPlaybackMode),
         onSelected: () => unawaited(_editPlaybackMode(context)),
+      ),
+      // 🗣️I-223-Q3 (유저 2026-12-14): 「읽기 표시전환은 프로젝트설정에.」 —
+      // one switch, the project's every S row on the timeline and the conte
+      // panel alike ([Project.seLinesRead]).
+      PanelFlyoutItem(
+        keyValue: 'project-settings-se-lines-read',
+        shortcuts: const [EditorActionIds.projectSeLinesRead],
+        label: strings.seLinesReadInProject,
+        icon: editorActionIcon(EditorActionIds.projectSeLinesRead),
+        checked: session.projectSettings.seLinesRead,
+        onSelected: () => session.projectSettings.setSeLinesRead(
+          !session.projectSettings.seLinesRead,
+        ),
       ),
     ];
   }

@@ -7,6 +7,7 @@
 // one does what the row does — only where the row can be pressed.
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,7 @@ import 'package:anicel/src/models/brush_group_id.dart';
 import 'package:anicel/src/native/window_full_screen.dart';
 import 'package:anicel/src/services/persistence/app_window_store.dart';
 import 'package:anicel/src/services/persistence/versioned_settings_file.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:anicel/src/ui/panels/workspace_panels_menu.dart';
 import 'package:anicel/src/ui/shortcuts/brush_actions.dart';
@@ -114,8 +116,9 @@ void main() {
       // Stages under Debug (H66, 2026-11-23); 29 with Debug's five switches
       // one Debug Window (one-debug-window-shows-everything Q2, 2026-11-24);
       // 31 with 「파일 열기 ▸」's photo library and camera (I-189-Q1,
-      // 2026-12-04).
-      expect(menuActions, hasLength(31));
+      // 2026-12-04); 32 with the project's S-rows switch (I-223-Q3,
+      // 2026-12-14).
+      expect(menuActions, hasLength(32));
       expect(
         editorActionDefinitions.last.shelf,
         ShortcutShelf.panels,
@@ -163,14 +166,30 @@ void main() {
 
   group('the panels as rows', () {
     const entries = <WorkspacePanelEntry>[
-      (tabId: 'timesheet', label: 'Timesheet', visible: true),
-      (tabId: 'media', label: 'Media', visible: false),
+      (
+        tabId: 'timesheet',
+        label: 'Timesheet',
+        icon: Icons.table_chart_outlined,
+        visible: true,
+      ),
+      (
+        tabId: 'media',
+        label: 'Media',
+        icon: Icons.library_music_outlined,
+        visible: false,
+      ),
     ];
 
     test('are one row per panel, in the list\'s order, each its menu row', () {
       final rows = panelActionsOf(entries);
       expect(rows.map((row) => row.id), ['panel-timesheet', 'panel-media']);
       expect(rows.map((row) => row.label), ['Timesheet', 'Media']);
+      // 🗣️the-shortcut-window-shows-each-actions-icon-Q2 a: each its tab's
+      // icon, which the shortcut window shows with its name.
+      expect(rows.map((row) => row.icon), [
+        Icons.table_chart_outlined,
+        Icons.library_music_outlined,
+      ]);
       for (final row in rows) {
         expect(row.menuRow, isTrue);
         expect(row.shelf, ShortcutShelf.panels);
@@ -212,7 +231,12 @@ void main() {
       bindings.setPanelActions(
         panelActionsOf([
           for (final entry in entries)
-            (tabId: entry.tabId, label: entry.label, visible: !entry.visible),
+            (
+              tabId: entry.tabId,
+              label: entry.label,
+              icon: entry.icon,
+              visible: !entry.visible,
+            ),
         ]),
       );
       expect(told, 1);
@@ -220,7 +244,12 @@ void main() {
       bindings.setPanelActions(
         panelActionsOf([
           for (final entry in entries)
-            (tabId: entry.tabId, label: '${entry.label}!', visible: true),
+            (
+              tabId: entry.tabId,
+              label: '${entry.label}!',
+              icon: entry.icon,
+              visible: true,
+            ),
         ]),
       );
       expect(told, 2, reason: 'another language\'s names are other rows');
@@ -309,12 +338,21 @@ void main() {
   });
 
   group('the shortcut window', () {
-    testWidgets('lists the panels under ONE heading: the registry\'s, then '
-        'the workspace\'s', (tester) async {
+    // The column of places holds each shelf once
+    // (the-shortcut-window-reads-like-the-pros-Q4 a); picked, Panels lists
+    // the registry's rows and the workspace's under it together. ↩️Searched
+    // for 「panels」, the list held ONE heading over both.
+    testWidgets('lists the panels on ONE shelf: the registry\'s, then the '
+        'workspace\'s', (tester) async {
       final bindings = EditorShortcutBindings()
         ..setPanelActions(
           panelActionsOf(const [
-            (tabId: 'timesheet', label: 'Timesheet', visible: true),
+            (
+              tabId: 'timesheet',
+              label: 'Timesheet',
+              icon: Icons.table_chart_outlined,
+              visible: true,
+            ),
           ]),
         );
       addTearDown(bindings.dispose);
@@ -325,40 +363,57 @@ void main() {
           home: Scaffold(body: ShortcutSettingsDialog(bindings: bindings)),
         ),
       );
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('shortcut-search-field')),
-        'panels',
+      // A drag started on a shelf of the column is that shelf's
+      // (control_press_claim.dart): the wheel turns it.
+      final column = find.byKey(const ValueKey<String>('shortcut-place-list'));
+      final panels = find.byKey(
+        ValueKey<String>('shortcut-shelf-pick-${ShortcutShelf.panels.name}'),
       );
-      await tester.pump();
-      expect(find.text('Panels'), findsOneWidget);
-      final list = find
-          .descendant(
-            of: find.byKey(const ValueKey<String>('shortcut-action-list')),
-            matching: find.byType(Scrollable),
-          )
-          .first;
-      for (final id in [
-        EditorActionIds.toolRailOnRight,
-        EditorActionIds.regionOnTop,
-        EditorActionIds.brushValuesOnStrip,
-        EditorActionIds.railToolsOnly,
-        EditorActionIds.resetLayout,
-        'panel-timesheet',
-      ]) {
-        // The window is 420 tall and its list builds what it shows: each
-        // row is scrolled to, down the list. ↩️All of them stood in it at
-        // once until the shelf grew a row (I-128, 2026-10-30).
-        await tester.scrollUntilVisible(
-          find.byKey(ValueKey<String>('shortcut-record-$id')),
-          40,
-          scrollable: list,
+      for (var turn = 0; panels.evaluate().isEmpty && turn < 40; turn += 1) {
+        tester.binding.handlePointerEvent(
+          PointerScrollEvent(
+            position: tester.getCenter(column),
+            scrollDelta: const Offset(0, 40),
+          ),
         );
-        expect(
-          find.byKey(ValueKey<String>('shortcut-record-$id')),
-          findsOneWidget,
-          reason: id,
-        );
+        await tester.pump();
       }
+      await tester.ensureVisible(panels);
+      await tester.pump();
+      await tester.tap(panels);
+      await tester.pump();
+
+      final rows = [
+        for (final child
+            in (tester
+                        .widget<ListView>(
+                          find.byKey(
+                            const ValueKey<String>('shortcut-action-list'),
+                          ),
+                        )
+                        .childrenDelegate
+                    as SliverChildListDelegate)
+                .children)
+          if (child.key case ValueKey<String>(:final value)
+              when value.startsWith('shortcut-row-'))
+            value.substring('shortcut-row-'.length),
+      ];
+      expect(rows, [
+        for (final row in bindings.definitions)
+          if (row.shelf == ShortcutShelf.panels) row.id,
+      ]);
+      expect(
+        rows,
+        containsAllInOrder([
+          EditorActionIds.toolRailOnRight,
+          EditorActionIds.regionOnTop,
+          EditorActionIds.brushValuesOnStrip,
+          EditorActionIds.railToolsOnly,
+          EditorActionIds.resetLayout,
+          'panel-timesheet',
+        ]),
+      );
+      expect(rows.last, 'panel-timesheet');
     });
   });
 
@@ -529,6 +584,21 @@ void main() {
       await tester.sendKeyEvent(k);
       await tester.pumpAndSettle();
       expect(menu.toolRailOnRight, before);
+    });
+
+    testWidgets('🗣️I-223-Q3: a key turns the project\'s S-rows switch as its '
+        'row does, one level in, and back', (tester) async {
+      await pumpApp(tester);
+      final settings = tester
+          .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+          .session
+          .projectSettings;
+      expect(settings.seLinesRead, isTrue, reason: '⛔premise: the default');
+      await pressKeyOf(tester, EditorActionIds.projectSeLinesRead);
+      expect(settings.seLinesRead, isFalse);
+      await tester.sendKeyEvent(k);
+      await tester.pumpAndSettle();
+      expect(settings.seLinesRead, isTrue);
     });
 
     testWidgets('a panel\'s key shows and hides the panel', (tester) async {

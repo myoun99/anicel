@@ -37,6 +37,7 @@ class ExportPresetRail extends StatelessWidget {
     ExportTab.sequence => AppText.strings.exTabSequence,
     ExportTab.image => AppText.strings.exImage,
     ExportTab.cels => AppText.strings.exCels,
+    ExportTab.simpleCels => AppText.strings.exSimpleCels,
     ExportTab.conte => AppText.strings.panelConte,
     ExportTab.aeScript => AppText.strings.exAeScript,
   };
@@ -51,6 +52,7 @@ class ExportPresetRail extends StatelessWidget {
       '${ExportFormatModule.summarize(spec.format)} · '
           '${exportCelLabelText(spec.label)} · '
           '${exportCelFilterSummary(spec)}',
+    SimpleCelsExportSpec() => ExportFormatModule.summarize(spec.format),
     ConteExportSpec() => switch (spec.format) {
       ExportConteFormat.pdf => AppText.strings.exVectorPdf,
       ExportConteFormat.pageImage => AppText.strings.exPageImage,

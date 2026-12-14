@@ -28,10 +28,10 @@ class _BrushEditOpening {
   /// its own.
   double? _pressDirection;
 
-  /// Whether this contact's first segment waits for the move after its first
-  /// and is filled with the arc they say the hand went along
-  /// ([fillsTheFirstGapOf]).
-  bool _fillsTheFirstGap = false;
+  /// Whether this contact's opening holds what may be a gap the device
+  /// measured nothing in, and lays it along the curve the points around it
+  /// say the hand went along ([fillsItsGapsOf]).
+  bool _fillsItsGaps = false;
 
   /// The press, as it was painted or as it waits — where the first
   /// segment leaves from.
@@ -40,6 +40,10 @@ class _BrushEditOpening {
   /// The contact's first move once the opening has held it — where the first
   /// segment reaches.
   _WaitingSample? _firstMove;
+
+  /// The gaps of a contact that fills them: where the next leaves from, the
+  /// samples it holds, and what came of those laid.
+  final _OpeningGaps _gaps = _OpeningGaps();
 
   /// The samples a stroke took before its first READINGS, in the order
   /// they came, each with what it will paint — null while nothing waits.
@@ -83,9 +87,10 @@ class _BrushEditOpening {
   /// Only an input the brush's curves READ is waited for: any other changes
   /// nothing it draws.
   ///
-  /// ★And the first move of a contact that fills its first segment waits
-  /// for the move after it, which says the way its arc arrives along
-  /// ([fillsTheFirstGapOf], F-611) — from the press, painted or held.
+  /// ★And the samples of an opening that fills its gaps wait while they may
+  /// be one ([_gaps]) for the move after, which says the way its curve
+  /// arrives along ([fillsItsGapsOf], F-611) — from the press, painted or
+  /// held.
   ({Duration since, List<_WaitingSample> samples})? _waiting;
 
   /// How long a stroke waits for its first reading, for the corrections
@@ -112,13 +117,15 @@ class _BrushEditOpening {
   /// Which way the stroke set off, or null until a move has said so.
   double? get pressDirection => _pressDirection;
 
-  /// Whether a contact of [kind] fills its first segment ([openingArc]):
-  /// an iOS finger's, and no other.
+  /// Whether a contact of [kind] fills the gaps of its opening the device
+  /// measured nothing in ([gapCurve]): an iOS finger's, and no other.
   ///
   /// 🔬F-611: UIKit makes no sample of a finger for the first 21–29 ms after
   /// its press — none in the coalesced history the pen ledger reads ahead of
   /// the engine, no public API below it — so that segment was the chord of
-  /// a hole, a straight line at the head of every circle.
+  /// a hole, a straight line at the head of every circle; and past it (12-13,
+  /// build 1109) runs it drew straight between points it measured some
+  /// 16–20 ms apart ([runsStraight]).
   ///
   /// 🗣️★THE ONE PLACE THE LAW DIVIDES BY DEVICE (유저 2026-12-03, F-611-Q2
   /// 「아이폰·아이패드 손가락만」: 「대가가 크고 대상이 좁은데 비해 손해보는
@@ -127,23 +134,25 @@ class _BrushEditOpening {
   /// whose samples come from the press on would pay that for a shape it
   /// already has. ⛔Against 「전플랫폼 최대한 통일」 (유저 2026-11-24) by the
   /// user's own word: the arc and its laying are one code, and only who
-  /// gets it is asked here.
-  static bool fillsTheFirstGapOf(PointerDeviceKind kind) =>
+  /// gets it is asked here. Past the first gap the opening holds each of
+  /// its samples a sample long, and a run till the step that leaves it.
+  static bool fillsItsGapsOf(PointerDeviceKind kind) =>
       kind == PointerDeviceKind.touch &&
       defaultTargetPlatform == TargetPlatform.iOS;
 
-  /// A contact begins with what its press [read], filling its first segment
-  /// or not ([fillsTheFirstGapOf]).
+  /// A contact begins with what its press [read], filling its opening's
+  /// gaps or not ([fillsItsGapsOf]).
   void startContact(
     ({bool pressure, bool speed}) read, {
-    required bool fillsTheFirstGap,
+    required bool fillsItsGaps,
   }) {
     _pressureUnread = !read.pressure;
     _speedMeasured = read.speed;
     _pressDirection = null;
-    _fillsTheFirstGap = fillsTheFirstGap;
+    _fillsItsGaps = fillsItsGaps;
     _press = null;
     _firstMove = null;
+    _gaps.startContact();
   }
 
   /// The press, taken [at] at [position]: [paintPress] now — or held, when
@@ -159,6 +168,7 @@ class _BrushEditOpening {
       position,
       opens: true,
     );
+    _gaps.leaveFrom(press);
     if (_awaitsAReading) {
       _waiting = (since: at, samples: [press]);
       return;
@@ -178,7 +188,59 @@ class _BrushEditOpening {
   }) {
     final waiting = _waiting;
     final opens = _pressureUnread;
-    if (waiting != null) {
+    _takeTheReadings(read, penPosition: penPosition);
+    final press = _press;
+    final isFirstMove = _firstMove == null;
+    // A contact that fills its gaps holds what may be one while its
+    // opening lasts: from its press, the move after its first, and every
+    // run of steps the device did not measure.
+    final fills =
+        _fillsItsGaps &&
+        press != null &&
+        _gaps.from != null &&
+        at - press.at <= _patience;
+    if (_fillsItsGaps && isFirstMove && press != null && !fills) {
+      _state._pressure.noteArc('late');
+    }
+    final held =
+        waiting ?? (fills ? _waiting = (since: press.at, samples: []) : null);
+    if (held == null) {
+      return false;
+    }
+    final sample = _waitingSample(paint, at, penPosition, opens: opens);
+    if (isFirstMove) {
+      _firstMove = sample;
+    }
+    if (fills) {
+      _gaps.hold(sample);
+    }
+    // In the list first: the sample that brought the reading is owed a
+    // correction like the ones it fills.
+    held.samples.add(sample);
+    if (((_awaitsAReading || _awaitsACorrection) &&
+            at - held.since <= _patience) ||
+        (fills && _gaps.awaits)) {
+      return true;
+    }
+    held.samples.removeLast();
+    _gaps.letGo(sample);
+    _paintWaiting(next: penPosition);
+    if (!fills) {
+      return false;
+    }
+    // The sample that ended the gap begins the next.
+    _waiting = (since: press.at, samples: [sample]);
+    _gaps.hold(sample);
+    return true;
+  }
+
+  /// What the sample at [penPosition] [read] stands in for in what waited,
+  /// and is read from here on.
+  void _takeTheReadings(
+    ({bool pressure, bool speed}) read, {
+    required CanvasPoint penPosition,
+  }) {
+    if (_waiting != null) {
       // Only what the brush reads is filled: what it does not read stays as
       // the device reported it, exactly as in a stroke that never waited.
       _fillWaiting(
@@ -204,35 +266,6 @@ class _BrushEditOpening {
     if (read.speed) {
       _speedMeasured = true;
     }
-    final press = _press;
-    final isFirstMove = _firstMove == null;
-    // An opening that waited for nothing else waits from its press for the
-    // move after its first: the press was painted, the first segment not.
-    final held =
-        waiting ??
-        (_fillsTheFirstGap &&
-                isFirstMove &&
-                press != null &&
-                at - press.at <= _patience
-            ? _waiting = (since: press.at, samples: [])
-            : null);
-    if (held == null) {
-      return false;
-    }
-    final sample = _waitingSample(paint, at, penPosition, opens: opens);
-    if (isFirstMove) {
-      _firstMove = sample;
-    }
-    // In the list first: the sample that brought the reading is owed a
-    // correction like the ones it fills.
-    held.samples.add(sample);
-    if ((_awaitsAReading || _awaitsACorrection || _awaitsTheNextMove) &&
-        at - held.since <= _patience) {
-      return true;
-    }
-    held.samples.removeLast();
-    _paintWaiting(next: penPosition);
-    return false;
   }
 
   /// The contact ended before its first readings: what waited lands with
@@ -249,6 +282,7 @@ class _BrushEditOpening {
     _waiting = null;
     _press = null;
     _firstMove = null;
+    _gaps.drop();
   }
 
   /// Whether an input this stroke's brush reads has not been read yet in
@@ -301,11 +335,6 @@ class _BrushEditOpening {
     return false;
   }
 
-  /// Whether the first segment still waits for the move after the first —
-  /// the way the hand went next, which its arc arrives along.
-  bool get _awaitsTheNextMove =>
-      _fillsTheFirstGap && identical(_waiting!.samples.last, _firstMove);
-
   /// Whether this stroke's brush reads [source] at all.
   bool _reads(BrushInputSource source) =>
       (_state._activeStrokeInputSettings ?? _state.widget.inputSettings())
@@ -343,20 +372,35 @@ class _BrushEditOpening {
     final (:since, :samples) = _waiting!;
     _waiting = null;
     final fixed = _takeRecordedPressures(samples);
-    _state._pressure.noteOpened(
-      waited: samples.last.at - since,
-      held: samples.length,
-      fixed: fixed,
-    );
-    final arc = _arcOfTheFirstGap(samples, next: next);
-    if (arc != null) {
+    final from = _gaps.from;
+    final atThePress = identical(from, _press);
+    if (atThePress) {
+      // The opening's own wait; the gaps past it say theirs on `arc`.
+      _state._pressure.noteOpened(
+        waited: samples.last.at - since,
+        held: samples.length,
+        fixed: fixed,
+      );
+    }
+    final gap = _gaps.laying(next: next, atThePress: atThePress);
+    final note = _gaps.note(gap, next: next, atThePress: atThePress);
+    if (note != null) {
+      _state._pressure.noteArc(note);
+    }
+    final arc = gap?.curve.arc;
+    if (arc != null && atThePress) {
       // The line sets off along the arc, so the press is drawn that way.
       _pressDirection =
           strokeDirectionDegrees(from: arc[0], to: arc[1]) ?? _pressDirection;
     }
     for (final sample in samples) {
-      if (arc != null && identical(sample, _firstMove)) {
-        _fillTheFirstGap(arc);
+      if (gap != null && gap.run.contains(sample)) {
+        // A point the device drew toward the one it measured: the curve
+        // stands for it.
+        continue;
+      }
+      if (arc != null && identical(sample, gap!.end)) {
+        _fillTheGap(arc, from: from!, to: sample);
       }
       final own = sample.readings;
       final lean = own.lean;
@@ -369,52 +413,28 @@ class _BrushEditOpening {
         sample.paint,
       );
     }
+    _gaps.pass(gap);
   }
 
-  /// The arc the first segment is filled with ([openingArc]) — null for a
-  /// contact that does not fill it, while its first move is not among
-  /// [samples], or with no move after it to say the way.
-  List<CanvasPoint>? _arcOfTheFirstGap(
-    List<_WaitingSample> samples, {
-    required CanvasPoint? next,
-  }) {
-    final press = _press;
-    final firstMove = _firstMove;
-    if (!_fillsTheFirstGap || press == null || firstMove == null) {
-      return null;
-    }
-    final at = samples.indexOf(firstMove);
-    final after = at < 0
-        ? null
-        : at + 1 < samples.length
-        ? samples[at + 1].position
-        : next;
-    return after == null
-        ? null
-        : openingArc(
-            press: press.position,
-            firstMove: firstMove.position,
-            next: after,
-          );
-  }
-
-  /// Lays the points of [arc] short of the first move, as samples taken in
-  /// the hole between the press and it: each at its share of the way in time
-  /// and in what the pen read, the curve's parameter for the share — as the
+  /// Lays the points of [arc] short of [to], as samples taken in the gap
+  /// between [from] and it: each at its share of the way in time and in what
+  /// the pen read, the curve's parameter for the share — as the
   /// post-correction reads its curve's ([laidBezier]).
-  void _fillTheFirstGap(List<CanvasPoint> arc) {
-    final press = _press!;
-    final firstMove = _firstMove!;
+  void _fillTheGap(
+    List<CanvasPoint> arc, {
+    required _WaitingSample from,
+    required _WaitingSample to,
+  }) {
     final laid = laidBezier(arc);
     final steps = laid.length;
-    final span = firstMove.at - press.at;
+    final span = to.at - from.at;
     for (var step = 1; step < steps; step += 1) {
       final share = step / steps;
       _state._stroke.paintReading(
-        readingsBetween(press.readings, firstMove.readings, share),
+        readingsBetween(from.readings, to.readings, share),
         () => _state._stroke.paintSampleAt(
           laid[step - 1],
-          at: press.at + span * share,
+          at: from.at + span * share,
         ),
       );
     }

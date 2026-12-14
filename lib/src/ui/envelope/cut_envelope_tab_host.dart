@@ -44,6 +44,7 @@ class CutEnvelopeTabHost extends StatefulWidget {
     this.onViewportChanged,
     this.inkController,
     this.brushToolState,
+    this.colorBackground,
     this.toolHold,
     this.brushAllowed = false,
     this.onBrushAllowedChanged,
@@ -73,6 +74,10 @@ class CutEnvelopeTabHost extends StatefulWidget {
   /// The editor's current brush/eraser: only the ink overlay subscribes,
   /// so tool switches never rebuild the sheet.
   final ValueListenable<BrushToolState>? brushToolState;
+
+  /// The colour behind, for the sheet's windows
+  /// ([SheetCanvasPanel.colorBackground]).
+  final ValueListenable<int>? colorBackground;
 
   /// Pass-through — see [SheetCanvasPanel.toolHold].
   final ToolHoldMemory? toolHold;
@@ -247,6 +252,7 @@ class _CutEnvelopeTabHostState extends State<CutEnvelopeTabHost> {
       viewLimit: paper.canvasRect,
       drawingOn: inking,
       brushToolState: brushToolState,
+      colorBackground: widget.colorBackground,
       toolHold: widget.toolHold,
       strokeHold: _strokeHold,
       content: (context, views) => ListenableBuilder(

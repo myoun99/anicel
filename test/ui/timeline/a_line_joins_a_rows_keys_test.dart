@@ -101,6 +101,7 @@ void main() {
       band = TimelineGridLaw(
         ground: ground,
         framesPerSecond: 24,
+        seLinesRead: true,
         child: band,
       );
     }

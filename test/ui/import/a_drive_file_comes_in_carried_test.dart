@@ -10,6 +10,7 @@ import 'package:anicel/src/ui/import/import_dialog.dart';
 import 'package:anicel/src/ui/import/import_file_table.dart';
 import 'package:anicel/src/ui/menu/opened_files_door.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -157,6 +158,17 @@ void main() {
   Finder fileCell(String path) =>
       find.byKey(ValueKey<String>('import-cell-file-$path'));
 
+  /// The tooltip on [path]'s 「파일」 cell that says why it cannot be Link
+  /// (🗣️-Q1, 유저 2026-12-13: 「흐린 リンク 에 대면 이유 한 줄」).
+  Finder whyNoLinkOn(String path) => find.ancestor(
+    of: fileCell(path),
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is AppTooltip &&
+          widget.message == AppText.strings.imLinkNeedsAPath,
+    ),
+  );
+
   testWidgets('🎯a Drive file comes in CARRIED, called what Drive calls it — '
       'and the copy it was read through is gone once its bytes are the '
       'project\'s', (tester) async {
@@ -198,6 +210,11 @@ void main() {
       findsNothing,
       reason: 'a pointer at a copy that goes with the run points at nothing '
           'next time — the answer is locked, not offered',
+    );
+    expect(
+      whyNoLinkOn(copy),
+      findsOneWidget,
+      reason: 'the locked cell says why, on hover or a long press',
     );
 
     await runImport(tester, s);
@@ -244,6 +261,12 @@ void main() {
     expect(
       find.byKey(const ValueKey<String>('import-option-file-reference')),
       findsNothing,
+    );
+    expect(whyNoLinkOn(copy), findsOneWidget);
+    expect(
+      whyNoLinkOn(local),
+      findsNothing,
+      reason: 'a file on the device may be linked: nothing to say',
     );
 
     // Both rows selected: a cell press speaks for every selected row. Each

@@ -8,6 +8,7 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_link_registry.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/timesheet_ink_keys.dart';
 import 'package:anicel/src/models/track.dart';
@@ -239,6 +240,115 @@ void main() {
       ),
       isFalse,
     );
+  });
+
+  group('a linked row', () {
+    // Cut 95's row "b" and cut 98's row "b98" share their pictures, kept
+    // under the group's first member — cut 95's (the store's
+    // `canonicalCelKey`).
+    const canon = CutId('other');
+    Project linked({
+      required List<String> canonical,
+      required List<String> member,
+      List<Frame> memberAlso = const [],
+    }) {
+      final project = projectOf(
+        [
+          Layer(
+            id: const LayerId('b98'),
+            name: 'b98',
+            frames: [for (final id in member) picture(id), ...memberAlso],
+          ),
+        ],
+        otherRows: [row('b', canonical)],
+      );
+      final track = trackOf(project).id;
+      return project.copyWith(
+        linkRegistry: LayerLinkRegistry(
+          groups: [
+            LayerLinkGroup(
+              id: 'g',
+              members: [
+                LayerLinkMember(
+                  trackId: track,
+                  cutId: canon,
+                  layerId: const LayerId('b'),
+                ),
+                LayerLinkMember(
+                  trackId: track,
+                  cutId: cutOf(project).id,
+                  layerId: const LayerId('b98'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    // 🗣️a-drawing-is-gone-after-save-and-reopen (유저 2026-12-14:
+    // 「CSM14의 컷98의 B+1의 2번 프레임에서 그림 그리고 저장하면
+    // 다시열었을때 사라져있어」 · 「컷98은 컷95랑 겸용컷」).
+    test('🎯a picture only a member that is not the first lists is held — '
+        'under the key it is kept by, the first member\'s', () {
+      final mirror = FrameId.mirror(
+        under: const LayerId('b'),
+        base: const FrameId('p327'),
+      );
+      final project = linked(
+        canonical: ['p1'],
+        member: ['p1', 'p327'],
+        memberAlso: [Frame(id: mirror, duration: 1)],
+      );
+      final owners = CelOwners(project);
+
+      expect(owners.stillHold(keyOf(project, 'b', 'p327', cut: canon)), isTrue);
+      expect(
+        owners.stillHold(
+          BrushFrameKey(
+            projectId: project.id,
+            trackId: trackOf(project).id,
+            cutId: canon,
+            layerId: const LayerId('b'),
+            frameId: mirror,
+          ),
+        ),
+        isTrue,
+        reason: 'a mirror row\'s picture, as cut 98\'s B+1 held',
+      );
+      expect(owners.stillHold(keyOf(project, 'b98', 'p327')), isTrue);
+    });
+
+    test('a picture only the first member lists is held through any member '
+        '— and one no member lists is not', () {
+      final project = linked(canonical: ['p1', 'p2'], member: ['p1']);
+      final owners = CelOwners(project);
+
+      expect(owners.stillHold(keyOf(project, 'b', 'p2', cut: canon)), isTrue);
+      expect(owners.stillHold(keyOf(project, 'b98', 'p2')), isTrue);
+      expect(
+        owners.stillHold(keyOf(project, 'b', 'gone', cut: canon)),
+        isFalse,
+        reason: 'what no row of the group lists still goes',
+      );
+    });
+
+    test('the group lends its pictures to its members alone — a row of '
+        'the same name in a cut outside it holds none of them', () {
+      final project = linked(canonical: ['p1'], member: ['p1', 'p3']);
+      final owners = CelOwners(project);
+
+      expect(
+        owners.stillHold(keyOf(project, 'b', 'p3')),
+        isFalse,
+        reason: 'cut 98 has no row "b" of its own',
+      );
+      expect(
+        owners.stillHold(keyOf(project, 'b98', 'p3', cut: canon)),
+        isFalse,
+        reason: 'nor cut 95 a row "b98"',
+      );
+    });
   });
 
   test('a sheet\'s ink is the cut\'s, whatever its row and picture name', () {

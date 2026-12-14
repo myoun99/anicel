@@ -1,5 +1,6 @@
 import '../widgets/empty_state_text.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -32,6 +33,7 @@ import '../effective_device_pixel_ratio.dart';
 import '../brush/brush_canvas_panel.dart';
 import '../brush/canvas_book.dart';
 import '../brush/canvas_selection_commands.dart';
+import '../brush/canvas_stage.dart' show StandsOnTheStage;
 import '../brush/brush_tool_state.dart';
 import '../brush/temporary_tool.dart' show ToolHoldMemory;
 import '../brush/brush_edit_cache_invalidation_sink.dart';
@@ -1566,9 +1568,14 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
       coordinator: null,
       availableFrameKeys: const [],
       cacheInvalidationSink: _cacheInvalidationSink,
+      // The book whole, as the conte paper hands its own: no pixel is kept
+      // on this canvas, and what it spans is the wall the cut's outline is
+      // shown inside. ↩️It was cut at 16384 a side — and 🗣️F-703 (유저
+      // 2026-12-13): on a 187-page scanned conte the outline being drawn
+      // vanished on every page past the ninth, the cut still made.
       canvasSize: CanvasSize(
-        width: canvas.width.ceil().clamp(1, 1 << 14).toInt(),
-        height: canvas.height.ceil().clamp(1, 1 << 14).toInt(),
+        width: math.max(1, canvas.width.ceil()),
+        height: math.max(1, canvas.height.ceil()),
       ),
       viewport: widget.viewport,
       viewportController: widget.viewportController,
@@ -1583,8 +1590,9 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
       // 비활성화」): with no file open there is no view to operate.
       hasContentToView: request != null,
       // A sound's face follows its playhead and pans with nothing
-      // (F-71-Q7 「스크롤바 없음」).
-      panbars: sound == null,
+      // (F-71-Q7 「스크롤바 없음」); anything else wears the vertical bar
+      // alone, the whole edge long (🗣️I-218).
+      panbars: sound == null ? CanvasPanbars.tall : CanvasPanbars.none,
       // 🗣️I-14 (유저 2026-09-11): 「뷰어패널은 기본적으로 드로잉모드
       // 존재안하니 한손가락 핑거시 팬」 — whatever the one-finger slot says,
       // and so a finger drives no tool here: the cut takes a pen or a mouse.
@@ -1704,12 +1712,14 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
         children: [
           if (message != null)
             Positioned.fill(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: EmptyStateText(
-                  message,
-                  key: ValueKey<String>(_key('message')),
-                  place: EmptyStatePlace.stage,
+              child: StandsOnTheStage(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: EmptyStateText(
+                    message,
+                    key: ValueKey<String>(_key('message')),
+                    place: EmptyStatePlace.stage,
+                  ),
                 ),
               ),
             )
@@ -1722,8 +1732,10 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
                   // A run waiting for its sound, over the face it stands on
                   // (F-499).
                   if (_run.buffering)
-                    ViewerPageLoading(
-                      key: ValueKey<String>(_key('loading')),
+                    StandsOnTheStage(
+                      child: ViewerPageLoading(
+                        key: ValueKey<String>(_key('loading')),
+                      ),
                     ),
                 ],
               ),
@@ -1822,8 +1834,10 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
                         if (document == null ||
                             pages.any((page) => page.image == null) ||
                             _run.buffering)
-                          ViewerPageLoading(
-                            key: ValueKey<String>(_key('loading')),
+                          StandsOnTheStage(
+                            child: ViewerPageLoading(
+                              key: ValueKey<String>(_key('loading')),
+                            ),
                           ),
                       ],
                     ),

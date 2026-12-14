@@ -9,7 +9,6 @@ import '../widgets/app_window.dart';
 import 'dialog_verb.dart';
 import '../widgets/panel_flyout.dart';
 import 'staff_process_folds.dart';
-import '../text/typed_text.dart';
 
 /// 작품 설정 — the work's words every paper form prints: its title, its
 /// episode, and who does each stage's work. Pops the edited
@@ -138,7 +137,6 @@ class _WorkSettingsWindowState extends State<WorkSettingsWindow> {
               child: StaffProcessFolds(
                 fields: _staff,
                 keyPrefix: 'work-settings',
-                onSubmitted: _submit,
               ),
             ),
           ],
@@ -151,27 +149,19 @@ class _WorkSettingsWindowState extends State<WorkSettingsWindow> {
   Widget _workFields(AppStrings strings) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      AppWindowField(
+      AppWindowTextField(
         label: strings.sheetFieldTitle,
         emphasized: true,
-        child: TextField(
-          key: const ValueKey<String>('work-settings-title-field'),
-          controller: _title,
-          autofocus: true,
-          decoration: InputDecoration(hintText: widget.projectName),
-          onSubmitted: (_) => _submit(),
-          inputFormatters: typedText(),
-        ),
+        fieldKey: const ValueKey<String>('work-settings-title-field'),
+        controller: _title,
+        autofocus: true,
+        hint: widget.projectName,
       ),
       const SizedBox(height: 12),
-      AppWindowField(
+      AppWindowTextField(
         label: strings.sheetFieldEpisode,
-        child: TextField(
-          key: const ValueKey<String>('work-settings-episode-field'),
-          controller: _episode,
-          onSubmitted: (_) => _submit(),
-          inputFormatters: typedText(),
-        ),
+        fieldKey: const ValueKey<String>('work-settings-episode-field'),
+        controller: _episode,
       ),
       for (final picture in WorkPicture.values) ...[
         const SizedBox(height: 12),

@@ -4,6 +4,7 @@ import '../core/read_each_once.dart';
 import 'frame_id.dart';
 import '../core/copy_with_sentinel.dart';
 import 'app_frame_grid_settings.dart';
+import 'dialogue_reading.dart';
 import 'inbetween_mark.dart';
 import 'layer_kind.dart';
 import 'se_dialogue_spacing.dart';
@@ -149,8 +150,14 @@ class Frame {
     SeLineTypes seTypes = SeLineTypes.allOn,
     SeDialogueSpacing seSpacing = SeDialogueSpacing.standard,
     InbetweenMark? headMark,
+    SeReading? seReading,
     this.filePicture,
-  }) : _rare = _rareOf(seName, seTypes, seSpacing, headMark);
+  }) : _rare = _rareOf((
+         seName: seName,
+         seTypes: seTypes,
+         spacing: seSpacing,
+         reading: seReading,
+       ), headMark);
 
   final FrameId id;
   final int duration;
@@ -185,6 +192,11 @@ class Frame {
   SeDialogueSpacing get seSpacing =>
       _rare?.spacing ?? SeDialogueSpacing.standard;
 
+  /// SE rows only: the reading a hand wrote for the dialogue, and the line
+  /// it was written for (I-217-Q2) — null where none did, and the timesheet
+  /// writes the dialogue's draft.
+  SeReading? get seReading => _rare?.reading;
+
   /// The mark the drawing's HEAD wears, chosen by a hand — on every block
   /// that shows it (I-185): with a name, the name ringed — mark 1 a circle,
   /// a key drawing (원화); mark 2 a triangle, a reference (참고) — and with
@@ -198,7 +210,7 @@ class Frame {
   InbetweenMark? get headMark => _rare?.headMark;
 
   /// The fields most drawings leave at their defaults, as one — the SE
-  /// block's three and the head's mark — held only by a drawing where one
+  /// block's four and the head's mark — held only by a drawing where one
   /// of them is not its default, so every other drawing holds nothing for
   /// them.
   ///
@@ -210,7 +222,7 @@ class Frame {
   /// here rather than as a field of its own, which would have made every
   /// drawing 64 again.
   ///
-  /// 🚨Null exactly where all four are their defaults ([_rareOf]): a
+  /// 🚨Null exactly where all five are their defaults ([_rareOf]): a
   /// drawing whose fields went back to them equals one that never had any.
   final _DrawingRare? _rare;
 
@@ -239,6 +251,7 @@ class Frame {
     SeLineTypes? seTypes,
     SeDialogueSpacing? seSpacing,
     Object? headMark = copyWithSentinel,
+    Object? seReading = copyWithSentinel,
     Object? filePicture = copyWithSentinel,
   }) {
     return Frame(
@@ -253,6 +266,9 @@ class Frame {
       headMark: identical(headMark, copyWithSentinel)
           ? this.headMark
           : headMark as InbetweenMark?,
+      seReading: identical(seReading, copyWithSentinel)
+          ? this.seReading
+          : seReading as SeReading?,
       filePicture: identical(filePicture, copyWithSentinel)
           ? this.filePicture
           : filePicture as int?,
@@ -269,6 +285,10 @@ class Frame {
     ...seTypes.toJson(),
     ...seSpacing.toJson(),
     if (headMark case final mark?) 'headMark': mark.name,
+    if (seReading case (:final kana, :final line)) ...{
+      'seReading': kana,
+      'seReadingOf': line,
+    },
     if (filePicture != null) 'filePicture': filePicture,
   };
 
@@ -279,6 +299,7 @@ class Frame {
   factory Frame.fromJson(Map<String, dynamic> json) {
     final name = json['name'] as String?;
     final seName = json['seName'] as String?;
+    final reading = json['seReading'] as String?;
     return Frame(
       id: FrameId.fromJson(json['id'] as Map<String, dynamic>),
       duration: json['duration'] as int,
@@ -287,6 +308,9 @@ class Frame {
       seTypes: SeLineTypes.fromJson(json),
       seSpacing: SeDialogueSpacing.fromJson(json),
       headMark: InbetweenMark.values.asNameMap()[json['headMark']],
+      seReading: reading == null
+          ? null
+          : (kana: reading, line: json['seReadingOf'] as String? ?? ''),
       filePicture: json['filePicture'] as int?,
     );
   }
@@ -310,23 +334,20 @@ class Frame {
       'seName: $seName, seTypes: $seTypes, seSpacing: $seSpacing'
       '${headMark == null ? '' : ', headMark: $headMark'})';
 
-  /// The fields [Frame._rare] holds: none where all four are their
+  /// The fields [Frame._rare] holds: none where all five are their
   /// defaults.
-  static _DrawingRare? _rareOf(
-    String? seName,
-    SeLineTypes seTypes,
-    SeDialogueSpacing spacing,
-    InbetweenMark? headMark,
-  ) =>
-      seName == null &&
-          seTypes == SeLineTypes.allOn &&
-          spacing == SeDialogueSpacing.standard &&
+  static _DrawingRare? _rareOf(SeEntryFields se, InbetweenMark? headMark) =>
+      se.seName == null &&
+          se.seTypes == SeLineTypes.allOn &&
+          se.spacing == SeDialogueSpacing.standard &&
+          se.reading == null &&
           headMark == null
       ? null
       : (
-          seName: seName,
-          seTypes: seTypes,
-          spacing: spacing,
+          seName: se.seName,
+          seTypes: se.seTypes,
+          spacing: se.spacing,
+          reading: se.reading,
           headMark: headMark,
         );
 }
@@ -337,5 +358,6 @@ typedef _DrawingRare = ({
   String? seName,
   SeLineTypes seTypes,
   SeDialogueSpacing spacing,
+  SeReading? reading,
   InbetweenMark? headMark,
 });

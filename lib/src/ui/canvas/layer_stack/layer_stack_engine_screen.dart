@@ -269,7 +269,9 @@ final class EngineStackScreen {
   /// is this with one frame, and everything it says of a target held,
   /// moved and drawn where it differs is said here of the stack. A stack's
   /// screens are of one engine's pictures (`kept::laid` refuses two
-  /// pools).
+  /// pools). Drawn from the sheets [sheetsOn] gives of that engine where
+  /// the target's view keeps them between its frames ([GpuSheets]); by the
+  /// walk over the screens' tiles where it keeps none.
   ///
   /// 🗣️유저 (card a-cut-change-remounts-every-timeline-row-Q2): 「한 화면에
   /// 섞어 그린다(근본)」 — the two cuts of an O.L are mixed on one target,
@@ -301,6 +303,7 @@ final class EngineStackScreen {
     (int, int) corner = (0, 0),
     (int, int, int, int)? holding,
     GpuSurface? last,
+    GpuSheets Function(GpuEngine engine)? sheetsOn,
   }) {
     final stack = _Stacked(size, devicePixelRatio, corner)..lay(parts);
     // Asked of the whole stack, not of a group in it: a unit's planes are
@@ -330,8 +333,15 @@ final class EngineStackScreen {
     composite.engine.makesPicturesUnder(
       MeasurementMode.compositeVariant.value,
     );
+    final sheets = sheetsOn?.call(composite.engine);
     for (final rect in drawn) {
-      GpuScreen.showStack(composite, target, stack._steps, rect: rect);
+      GpuScreen.showStack(
+        composite,
+        target,
+        stack._steps,
+        rect: rect,
+        sheets: sheets,
+      );
     }
     // A move of its own uncovers texels it draws: a show that drew none
     // moved none, or took the frame before as it is.
@@ -420,6 +430,33 @@ final class EngineStackScreen {
   /// The bytes the kept frame holds on the GPU ([GpuScreen.bytes]) — none
   /// before a frame is laid.
   int get bytes => _screen?.bytes ?? 0;
+
+  /// The world pixels the kept frame holds — none before a frame is laid.
+  @visibleForTesting
+  Rect get debugWorld => _kept;
+
+  /// The world pixels this kept frame shows otherwise than [other]'s, as a
+  /// show handed over now reads them ([GpuScreen.apartFrom]): empty where
+  /// nowhere, null where the engine does not tell — and where either has
+  /// let go of its frame, whose slots may be another's by now.
+  Rect? _apartFrom(EngineStackScreen other) {
+    final (mine, theirs) = (_screen, other._screen);
+    if (mine == null || theirs == null) {
+      return null;
+    }
+    return switch (mine.apartFrom(theirs)) {
+      null => null,
+      (final left, final top, final right, final bottom)
+          when left < right && top < bottom =>
+        Rect.fromLTRB(
+          left.toDouble(),
+          top.toDouble(),
+          right.toDouble(),
+          bottom.toDouble(),
+        ),
+      _ => Rect.zero,
+    };
+  }
 
   /// Frees the kept frame; before its executor is.
   void free() {
@@ -806,10 +843,11 @@ final class _Stacked {
   /// right, bottom) each, and those it holds after. [holding] alone,
   /// unless one of the two holds this stack through these cameras or
   /// their own panned. Through these cameras, the texels that read a tile
-  /// made again since, within what that one holds — no more held then.
-  /// Panned, what it does not hold once moved ([_outside]) — what a pan
-  /// uncovers, and what a show through another camera left of it — and
-  /// those that read a tile made again since: all of it held then.
+  /// made again since, or held otherwise by a screen shown in the place of
+  /// the one held ([_shownOtherwise]), within what that one holds — no
+  /// more held then. Panned, what it does not hold once moved ([_outside])
+  /// — what a pan uncovers, and what a show through another camera left of
+  /// it — and those that read such a tile: all of it held then.
   /// Nothing drawn where none of these is.
   ({
     (int, int)? moved,
@@ -863,12 +901,13 @@ final class _Stacked {
   /// What a target that says it holds [kept] ([GpuSurface.kept]) serves
   /// this stack's show with: the whole texels every camera of it moves by
   /// to this one's ([_movedBy]) — one for them all —, the texels that read
-  /// a tile any of its screens made again since that one was laid
-  /// ([_Lays.since]), null where none did, and the texels it holds — null
-  /// where it serves none: nothing known of it, another stack, a camera
-  /// that is not its own panned by those texels, one panned off the
-  /// target, a screen behind by more lays than are kept apart, or a pan
-  /// of what lies in the target's own cells.
+  /// a tile any of its screens shows otherwise than the one that target
+  /// holds in its place ([_shownOtherwise]), null where none does, and the
+  /// texels it holds — null where it serves none: nothing known of it,
+  /// another stack, a camera that is not its own panned by those texels,
+  /// one panned off the target, a screen behind by more lays than are kept
+  /// apart, one the engine does not tell apart from the one held in its
+  /// place, or a pan of what lies in the target's own cells.
   ({
     (int, int) by,
     (int, int, int, int)? changed,
@@ -892,9 +931,7 @@ final class _Stacked {
     }
 
     for (final (i, now) in _screens.indexed) {
-      final was = kept.screens[i];
-      if (!identical(was.of, now.of) ||
-          !movedAlike(was.through, now.through)) {
+      if (!movedAlike(kept.screens[i].through, now.through)) {
         return null;
       }
     }
@@ -912,7 +949,7 @@ final class _Stacked {
     }
     (int, int, int, int)? changed;
     for (final (i, now) in _screens.indexed) {
-      final again = now.of._lays.since(kept.screens[i].lay);
+      final again = _shownOtherwise(kept.screens[i], now.of);
       if (again == null) {
         return null;
       }
@@ -927,6 +964,31 @@ final class _Stacked {
     }
     return (by: by!, changed: changed, held: kept.held);
   }
+}
+
+/// The world pixels [now] shows otherwise than a target holds the screen
+/// [was] says: where that screen was made again since the target took it
+/// ([_Lays.since]) and, where [now] is another, where the two hold their
+/// tiles apart ([EngineStackScreen._apartFrom]) — empty where nowhere,
+/// null where either is not told.
+///
+/// ↩️ANOTHER SCREEN WAS DRAWN WHOLE till 2026-12-13 (card
+/// playback-over-green-frames-is-slow-on-the-tab): a playback shows each
+/// frame's own picture, so each frame drew all of its target — on the
+/// Galaxy Tab S9 a panel of 3090 × 2041, 84–116 ms of its GPU a frame of a
+/// cut whose camera stands still —, though a cut's frames hold most of
+/// their tiles together (F-610 「같은 타일은 한 벌만」): its paper and every
+/// row no frame of it changes.
+Rect? _shownOtherwise(_ScreenAt was, EngineStackScreen now) {
+  final since = was.of._lays.since(was.lay);
+  if (since == null || identical(was.of, now)) {
+    return since;
+  }
+  final apart = now._apartFrom(was.of);
+  if (apart == null || since.isEmpty) {
+    return apart;
+  }
+  return apart.isEmpty ? since : apart.expandToInclude(since);
 }
 
 /// The box round [a] and [b], [left, top, right, bottom) each.

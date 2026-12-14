@@ -14,6 +14,10 @@ import 'drawn_again_when_the_screen_stands.dart';
 import 'raster_grid_fit.dart';
 import 'static_raster.dart';
 
+/// A region's images taken since the app started, and their bytes
+/// ([StillRaster.censusTakenByRegion]).
+typedef RegionTaken = ({int takes, int bytes});
+
 /// A REGION of the window drawn from ONE image while it stays the same —
 /// the raster cache Impeller does not have.
 ///
@@ -70,7 +74,8 @@ import 'static_raster.dart';
 /// backdrop filter reading what is behind the region, a layer type this
 /// file does not know — makes the region stand down for as long as it
 /// holds one, unless it stands under a tick that is always live
-/// ([TickSceneLayer.alwaysLive]).
+/// ([TickSceneLayer.alwaysLive]). A region inside it is one such tick
+/// ([_StillLayer]).
 ///
 /// ## Where it is, and where not
 ///
@@ -155,6 +160,45 @@ class StillRaster extends SingleChildRenderObjectWidget {
   static int get censusCaptures => _capturesEver;
   static int _capturesEver = 0;
 
+  /// The bytes of every image taken since the app started — what the
+  /// regions have taken, where [censusBytes] is what they hold now.
+  ///
+  /// 🔬Two readings of it apart are what a stretch of work retook (검증/서피스
+  /// 12-12 02:11, card F-656): the debug window's rate is the slope at the
+  /// moment it is read, and a run read after it settles says 0/s.
+  static int get censusBytesTaken => _bytesTakenEver;
+  static int _bytesTakenEver = 0;
+
+  /// What each region has taken since the app started — its images and
+  /// their bytes — by its name ([debugLabel]): two readings apart name the
+  /// regions a stretch of work retook, where [censusBytesTaken] sums them.
+  ///
+  /// 🔬검증/서피스 12-12 11:5x (card F-656): a tool switched retook about
+  /// 1 Mpx a time and a stroke and its undos 10–13 Mpx, with the conte on
+  /// the floor and off it alike — and the sum could not say whose.
+  static Map<String, RegionTaken> get censusTakenByRegion =>
+      Map.unmodifiable(_takenByRegion);
+  static final _takenByRegion = <String, RegionTaken>{};
+
+  static void _tookBy(
+    String region, {
+    required int takes,
+    required int bytes,
+  }) => _takenByRegion.update(
+        region,
+    (taken) => (takes: taken.takes + takes, bytes: taken.bytes + bytes),
+    ifAbsent: () => (takes: takes, bytes: bytes),
+  );
+
+  /// [region] told to have taken [takes] images of [bytes] more — a
+  /// test's, to lay the debug window's retook row at its longest.
+  @visibleForTesting
+  static void debugTook(
+    String region, {
+    required int takes,
+    required int bytes,
+  }) => _tookBy(region, takes: takes, bytes: bytes);
+
   /// The frame the last image of ANY region was taken on — one a frame. A
   /// snapshot cost a fixed price on the real Windows app (1.6–2.0 ms of
   /// raster whatever its size, 2026-09-25) and one that grows with its
@@ -215,7 +259,7 @@ enum StillStandDown {
 }
 
 class RenderStillRaster extends RenderProxyBox
-    with DrawnAgainWhenTheScreenStands {
+    with DrawnAgainWhenTheScreenStands, PaintsOnATick {
   RenderStillRaster({
     required this.debugLabel,
     required bool enabled,
@@ -324,9 +368,15 @@ class RenderStillRaster extends RenderProxyBox
   @override
   bool get isRepaintBoundary => true;
 
+  /// 🚨THE LAYER TELLS A REGION AROUND IT ITS BOX ([TickSceneLayer.size]):
+  /// what the outer paints over it stays over it only where it is told to
+  /// touch it ([_Strata._lay]). ↩️It said none — a box of no size, which
+  /// nothing touches — so every timeline row, a region inside the dock's,
+  /// went over the section bands painted on it once the dock stood still
+  /// (card the-section-ui-vanishes-from-the-timeline-and-conte-panels,
+  /// 유저 12-12).
   @override
-  OffsetLayer updateCompositedLayer({required OffsetLayer? oldLayer}) =>
-      oldLayer is _StillLayer ? oldLayer : _StillLayer(this);
+  TickSceneLayer tickOf(Size size) => _StillLayer(this, size);
 
   @override
   void attach(PipelineOwner owner) {
@@ -432,8 +482,18 @@ typedef _Leaf = ({
 /// they stay the same, its STRATA — what it paints between one moving tick
 /// and the next, each a part of one image — with the moving ticks drawn
 /// live between them ([TickSceneLayer]).
-class _StillLayer extends OffsetLayer {
-  _StillLayer(this._owner);
+///
+/// 🚨TO A REGION AROUND IT, IT IS A TICK ALWAYS DRAWN LIVE: what it shows
+/// is its own image to keep, never the outer region's. Read as the outer's
+/// own pictures, every change of a capsule — and every image it took of
+/// itself — moved the tick it stood in, and the outer took its whole image
+/// again once that stood still (F-656, 유저 2026-12-06: 「언두하고 다음
+/// 스트로크가 멈칫」). 🔬The conte laid on the floor, a tool switched: the
+/// brush pill in it took the centre dock's 2736×1742 again — 5.18 Mpx of
+/// images a switch, 0.41 drawn live (the test VM's census, 12-12); on the
+/// Surface an image of 3.0–3.7 M px took 18–31 ms ([_lastCaptureFrame]).
+class _StillLayer extends TickSceneLayer {
+  _StillLayer(this._owner, Size size) : super(size: size, alwaysLive: true);
 
   final RenderStillRaster _owner;
 
@@ -926,7 +986,10 @@ class _StillLayer extends OffsetLayer {
       _imageSignature = signature;
       _capturedAt = _frame;
       _noteWhoWasTakenBack(layout.live);
+      final bytes = _strata?.bytes ?? 0;
       StillRaster._capturesEver += 1;
+      StillRaster._bytesTakenEver += bytes;
+      StillRaster._tookBy(_owner.debugLabel, takes: 1, bytes: bytes);
       // 🔬A region's image is a bake too, told by its cause as a surface's
       // is (검증/서피스 12-11 13:2x, card F-656): on Impeller it is the only
       // kind there is, and the debug window's bakes said `none` in all 562
@@ -1236,7 +1299,9 @@ abstract final class _StrataPacking {
     _Packing? best;
     for (final width in widths) {
       final room = width - widest.from.width;
-      for (final pieces in [whole, _cut(whole, widest, room)]) {
+      final cut = _cut(whole, widest, room);
+      // A cut that cuts nothing is the whole again, packed alike.
+      for (final pieces in [whole, if (cut.length > whole.length) cut]) {
         final packing = _skyline(parts.length, pieces, width);
         if (best == null ||
             packing.size.width * packing.size.height <
@@ -1303,19 +1368,8 @@ abstract final class _StrataPacking {
     var used = 0.0;
     var height = 0.0;
     for (final (:stratum, :from) in pieces) {
-      Offset? place;
-      for (final step in steps) {
-        if (step.x + from.width > width) {
-          break;
-        }
-        final y = _floorUnder(steps, step.x, step.x + from.width, width);
-        if (place == null ||
-            y < place.dy ||
-            (y == place.dy && step.x < place.dx)) {
-          place = Offset(step.x, y);
-        }
-      }
-      placed[stratum].add((from: from, at: place!));
+      final place = _lowest(steps, from.width, width);
+      placed[stratum].add((from: from, at: place));
       final right = place.dx + from.width;
       final bottom = place.dy + from.height;
       used = used > right ? used : right;
@@ -1325,22 +1379,67 @@ abstract final class _StrataPacking {
     return (pieces: placed, size: Size(used, height));
   }
 
-  /// How far down the skyline [steps] stand anywhere from [left] to [right].
-  static double _floorUnder(
+  /// Where a piece [wide] across goes on the skyline [steps] of an image
+  /// [width] wide: at the start of a step, where the steps it would stand
+  /// over stand least far down — the leftmost of those as low.
+  ///
+  /// 🚨EACH STEP IS READ ONCE A PIECE (card a-play-jump-start-frame-packs-
+  /// every-row-region-since-the-section-fix, 12-13). The steps a piece
+  /// stands over are a run, and from one place to the next both ends of
+  /// the run only move right — so how far down the run stands is kept as
+  /// it moves, the steps it holds in the order they stand, each lower than
+  /// the one before. ↩️Every place read every step again: a region told
+  /// the boxes of the regions in it (c37ee300d) keeps what it paints over
+  /// each above it, a part a row, and the timeline dock's 27 parts took
+  /// 3.5 ms of a play-jump's start frame where its 13 had taken 1.0 (test
+  /// VM).
+  static Offset _lowest(
     List<({double x, double y})> steps,
-    double left,
-    double right,
+    double wide,
     double width,
   ) {
-    var floor = 0.0;
-    for (var i = 0; i < steps.length; i += 1) {
-      final end = i + 1 < steps.length ? steps[i + 1].x : width;
-      if (end > left && steps[i].x < right && steps[i].y > floor) {
-        floor = steps[i].y;
+    Offset? place;
+    // The run from [first] up to [past]; [held] the steps in it that stand
+    // further down than every step after them, from [head] on.
+    var first = 0;
+    var past = 0;
+    final held = <int>[];
+    var head = 0;
+    for (final step in steps) {
+      final right = step.x + wide;
+      if (right > width) {
+        break;
+      }
+      while (past < steps.length && steps[past].x < right) {
+        assert(() {
+          _stepsRead += 1;
+          return true;
+        }());
+        while (held.length > head && steps[held.last].y <= steps[past].y) {
+          held.removeLast();
+        }
+        held.add(past);
+        past += 1;
+      }
+      while (first < past &&
+          (first + 1 < steps.length ? steps[first + 1].x : width) <=
+              step.x) {
+        first += 1;
+      }
+      while (held.length > head && held[head] < first) {
+        head += 1;
+      }
+      final y = held.length > head ? steps[held[head]].y : 0.0;
+      if (place == null || y < place.dy) {
+        place = Offset(step.x, y);
       }
     }
-    return floor;
+    return place!;
   }
+
+  /// How many skyline steps the packings read since a test last counted
+  /// ([debugStrataPacking]) — debug builds only.
+  static int _stepsRead = 0;
 
   /// [steps] with [left] to [right] raised to [bottom], the step after it
   /// standing where it stood.
@@ -1371,6 +1470,18 @@ abstract final class _StrataPacking {
     }
     return raised;
   }
+}
+
+/// How a still region lays [parts] — a stratum's each, null for one that
+/// paints nothing — in its one image ([_StrataPacking.packed]): where each
+/// stratum's pieces go, the image's size, and how many skyline steps the
+/// packing read to say so (debug builds only).
+@visibleForTesting
+({List<List<({Rect from, Offset at})>> pieces, Size size, int stepsRead})
+debugStrataPacking(List<Rect?> parts) {
+  _StrataPacking._stepsRead = 0;
+  final (:pieces, :size) = _StrataPacking.packed(parts);
+  return (pieces: pieces, size: size, stepsRead: _StrataPacking._stepsRead);
 }
 
 class _Strata {
@@ -1916,6 +2027,21 @@ class _Strata {
       '${rect.width.round()}×${rect.height.round()}';
 }
 
+/// A repaint boundary whose own layer is a tick ([TickSceneLayer]) — made
+/// as large as the box, and told the box again every time it is laid.
+mixin PaintsOnATick on RenderBox {
+  /// The tick it lays the first time, as large as [size].
+  TickSceneLayer tickOf(Size size);
+
+  @override
+  OffsetLayer updateCompositedLayer({
+    required covariant OffsetLayer? oldLayer,
+  }) => switch (oldLayer) {
+    final TickSceneLayer tick => tick.._size = size,
+    _ => tickOf(size),
+  };
+}
+
 /// 🚨WHAT A TICK MOVES IS DRAWN LIVE BETWEEN A STILL REGION'S STRATA, NOT IN
 /// THEM (10-12, [TickLayer]'s layer): a cut playing changed the timeline's
 /// dock on every film frame — its cursor, its playhead's writing, its
@@ -1937,19 +2063,30 @@ class _Strata {
 /// every tick in the timeline read as covered and the region was never
 /// still (10-12).
 class TickSceneLayer extends OffsetLayer {
-  TickSceneLayer({this.alwaysLive = false});
+  TickSceneLayer({required Size size, this.alwaysLive = false}) : _size = size;
 
   /// 🚨Drawn live between its region's strata in every frame, and not
   /// looked into: what it holds is not the region's image to keep, and
   /// says nothing of what it shows. A texture is this — the frame grid's
   /// screen (`timeline_grid_screen.dart`) drew a dock live for as long as it
   /// showed one, 🔬the raster's p50 0.80 → 2.45 ms under a stroke on a dock
-  /// that did not change (S5_BA's cut 352, the main PC, 11-09).
+  /// that did not change (S5_BA's cut 352, the main PC, 11-09). So is a
+  /// region inside a region, which keeps an image of its own ([_StillLayer]).
   final bool alwaysLive;
 
-  /// The box the tick paints in, at [offset] — for the region's
-  /// diagnostics.
-  Size size = Size.zero;
+  /// The box the tick paints in, at [offset] — what the region lays the
+  /// pictures painted around it by ([_Strata._lay]).
+  ///
+  /// 🚨NO TICK WITHOUT ITS BOX, AND NONE HOLDING A BOX IT NO LONGER HAS
+  /// (card a-tick-layer-can-be-made-without-its-box, 관제 12-13): it is
+  /// made with one, and a boundary laying it again tells it its own
+  /// ([PaintsOnATick]) — nowhere else is it written. ↩️It was a field of
+  /// no size every maker had to set itself, six of them; the region inside
+  /// a region did not (85914c92f), and the section bands painted over the
+  /// rows went under them (the-section-ui-vanishes-from-the-timeline-and-
+  /// conte-panels, 유저 12-12).
+  Size get size => _size;
+  Size _size;
 
   /// What the tick held the last time its region looked — its place, its
   /// layers and their pictures, as values — and the last frame it changed

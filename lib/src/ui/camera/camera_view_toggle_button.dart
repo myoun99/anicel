@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../session/camera_view_mode.dart';
+import '../shortcuts/editor_action_icons.dart' show editorActionGlyph;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../text/app_strings.dart';
 import '../widgets/app_icon_button.dart';
@@ -42,7 +43,7 @@ class CameraViewToggleButton extends StatelessWidget {
       shortcuts: const [EditorActionIds.cameraViewToggle],
       isSelected: isOn,
       onPressed: view.toggle,
-      icon: const Icon(Icons.videocam_outlined),
+      icon: editorActionGlyph(EditorActionIds.cameraViewToggle)!,
     ),
   );
 }

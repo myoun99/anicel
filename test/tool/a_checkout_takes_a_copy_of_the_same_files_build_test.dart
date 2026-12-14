@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../packages/gpu_engine/hook/build_inputs.dart';
 import '../../packages/gpu_engine/hook/shared_copies.dart';
 import '../helpers/temp_dir.dart';
 
@@ -41,10 +42,14 @@ void main() {
     checkout(name).resolve('rust/Cargo.toml'),
   ];
 
-  void keepFrom(String name, {DateTime? started}) => copies.keep(
+  String? keepFrom(
+    String name, {
+    DateTime? started,
+    List<Uri>? read,
+  }) => copies.keep(
     checkout: checkout(name),
     outputDirectory: checkout(name).resolve('out/'),
-    read: readIn(name),
+    read: read ?? readIn(name),
     hook: checkout(name).resolve('hook/'),
     library: 'engine.dll',
     made: const ['engine.dll', 'dxc/dxcompiler.dll'],
@@ -108,27 +113,47 @@ void main() {
     expect(copies.find(checkout('b')), isNull);
   });
 
-  test('a build whose read file changed after it started is not kept', () {
+  test('a build whose read file changed after it started is not kept, and '
+      'says so', () {
     lay('a');
     lay('b');
-    keepFrom('a', started: before);
+    expect(keepFrom('a', started: before), contains('changed after'));
     expect(copies.find(checkout('b')), isNull);
   });
 
-  test('a read file outside the checkout keeps nothing', () {
+  test('a read file outside the checkout keeps nothing, and says so', () {
     lay('a');
     lay('b');
     final outside = write('elsewhere/lib.rs', 'x');
-    copies.keep(
-      checkout: checkout('a'),
-      outputDirectory: checkout('a').resolve('out/'),
-      read: [...readIn('a'), outside.uri],
-      hook: checkout('a').resolve('hook/'),
-      library: 'engine.dll',
-      made: const ['engine.dll'],
-      started: DateTime.now().add(const Duration(seconds: 5)),
+    expect(
+      keepFrom('a', read: [...readIn('a'), outside.uri]),
+      contains('lies outside'),
     );
     expect(copies.find(checkout('b')), isNull);
+  });
+
+  test('🚨a build whose script is run again on a folder is kept by that '
+      'folder\'s files, and taken by a checkout whose files read the same '
+      '(the-wide-check-batches-compile-past-the-silence-cutoff)', () {
+    for (final name in ['a', 'b']) {
+      lay(name);
+      write('$name/rust/webp/src/enc.c', 'webp');
+    }
+    List<Uri> named(String name) => readByTheBuild(
+      [
+        ...readIn(name),
+        Uri.file('${root.path}/$name/rust/webp'),
+      ],
+      output: checkout(name).resolve('out/'),
+      rust: checkout(name).resolve('rust/'),
+      checkout: checkout(name),
+    );
+    expect(keepFrom('a', read: named('a')), isNull);
+    expect(copies.find(checkout('b')), isNotNull);
+    expect(
+      keepFrom('a', read: [Uri.file('${root.path}/a/rust/webp')]),
+      contains('is not a file'),
+    );
   });
 
   test('of more copies than it keeps, the one taken longest ago goes', () {

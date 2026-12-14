@@ -6,6 +6,7 @@ import '../core/path_names.dart' show fileNameOfPath, pathHash;
 import 'kept_span.dart';
 import 'layer_kind.dart';
 import 'media_identity.dart';
+import 'media_folder.dart';
 
 export 'media_identity.dart' show MediaIdentity, MediaIdentityMatch;
 
@@ -348,6 +349,7 @@ class MediaAsset {
     this.frameCount,
     this.pageCount,
     this.preset = const MediaPreset(),
+    this.folderId,
   }) : path = normalizedMediaPath(path);
 
   /// Absolute file path — the pool key clips reference — in the one
@@ -475,6 +477,10 @@ class MediaAsset {
   /// What the entry is placed with until a placement answers otherwise.
   final MediaPreset preset;
 
+  /// The pool folder the file sits in ([MediaFolder]); null at the top of
+  /// the pool, and read as there when it names a folder that is not.
+  final MediaFolderId? folderId;
+
   MediaAsset copyWith({
     String? path,
     String? name,
@@ -486,6 +492,8 @@ class MediaAsset {
     int? frameCount,
     int? pageCount,
     MediaPreset? preset,
+    // Out to the top of the pool has to WRITE null.
+    Object? folderId = copyWithSentinel,
   }) {
     return MediaAsset(
       path: path ?? this.path,
@@ -498,6 +506,9 @@ class MediaAsset {
       frameCount: frameCount ?? this.frameCount,
       pageCount: pageCount ?? this.pageCount,
       preset: preset ?? this.preset,
+      folderId: identical(folderId, copyWithSentinel)
+          ? this.folderId
+          : folderId as MediaFolderId?,
     );
   }
 
@@ -518,6 +529,7 @@ class MediaAsset {
     if (pageCount != null) 'pageCount': pageCount,
     if (preset.toJson() case final written when written.isNotEmpty)
       'preset': written,
+    if (folderId case final folder?) 'folderId': folder.toJson(),
   };
 
   /// The stored name — except the one a build before 2026-09-12 wrote by
@@ -555,6 +567,7 @@ class MediaAsset {
       frameCount: json['frameCount'] as int?,
       pageCount: json['pageCount'] as int?,
       preset: MediaPreset.fromJson(json['preset']),
+      folderId: MediaFolderId.pointerFromJson(json['folderId']),
     );
   }
 
@@ -571,7 +584,8 @@ class MediaAsset {
           other.sourceFps == sourceFps &&
           other.frameCount == frameCount &&
           other.pageCount == pageCount &&
-          other.preset == preset;
+          other.preset == preset &&
+          other.folderId == folderId;
 
   @override
   int get hashCode => Object.hash(
@@ -585,6 +599,7 @@ class MediaAsset {
     frameCount,
     pageCount,
     preset,
+    folderId,
   );
 
   @override

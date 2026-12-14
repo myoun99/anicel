@@ -771,8 +771,7 @@ class _RenderGridScreen extends RenderBox {
     _measured();
     if (shows) {
       context.addLayer(
-        TickSceneLayer(alwaysLive: true)
-          ..size = size
+        TickSceneLayer(size: size, alwaysLive: true)
           ..append(_ScreenLayer(this)),
       );
     }

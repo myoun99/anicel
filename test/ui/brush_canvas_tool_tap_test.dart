@@ -12,9 +12,11 @@ import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_shape_kind.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/cut_piece.dart';
+import 'package:anicel/src/models/shape_tool_options.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/canvas_flood_fill.dart';
@@ -22,6 +24,7 @@ import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/cut_piece_slot.dart';
 import 'package:anicel/src/services/fill_gradient.dart';
+import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
@@ -43,6 +46,7 @@ import '../helpers/deck_line_ants.dart';
 import '../helpers/cel_text_fixture.dart' show textOf;
 import 'brush_canvas_test_helpers.dart';
 import '../helpers/settle_async.dart';
+import '../helpers/shown_on_the_overlay.dart';
 import '../helpers/surface_rgba_in_place.dart';
 import '../helpers/the_points_the_os_saw.dart';
 import '../helpers/the_tree_goes_first.dart';
@@ -50,6 +54,20 @@ import '../helpers/the_tree_goes_first.dart';
 /// The sub colour a gradient runs to (I-160-Q3), and as a pixel reads it.
 const _sub = 0xFF00FF00;
 const _subRgba = 0x00FF00FF;
+
+/// [brush] with its fill tile's gradient set to [gradient], where one is
+/// given: the panel reads the gradient off the tool in hand.
+ValueNotifier<BrushToolState> _withGradient(
+  ValueNotifier<BrushToolState> brush,
+  FillGradientOptions? gradient,
+) {
+  if (gradient != null) {
+    brush.value = brush.value.copyWith(
+      fillOptions: brush.value.fillOptions.copyWith(gradient: gradient),
+    );
+  }
+  return brush;
+}
 
 /// P5/P6 tool routing: the non-painting tools mount ONE tap layer above
 /// the canvas (no stroke may start), the eyedropper reports through the
@@ -277,6 +295,12 @@ void main() {
       // The app's one hold over [brush], as the shell wires it: a held key
       // and a mapped button switch through it. Null = no hold reaches.
       TemporaryTool? held,
+      // What a region the panel shows asks ahead — a shape's area while it
+      // is shown; null = the engine's, which a test holding time never
+      // hears from.
+      Future<void> Function(CanvasSelectionRegion region)? runsAskedAhead,
+      // Where what lands is recorded; null = nowhere.
+      HistoryManager? history,
     }) async {
       final frameKeys = BrushCanvasFixture.createFrameKeys();
       final coordinator = BrushCanvasFixture.createCoordinator(
@@ -293,11 +317,14 @@ void main() {
             coordinator: coordinator,
             availableFrameKeys: frameKeys,
             cacheInvalidationSink: BrushEditCacheInvalidationSink(),
-            brushToolState:
-                brush ??
-                ValueNotifier(
-                  BrushToolState.defaults.copyWith(tool: CanvasTool.fill),
-                ),
+            brushToolState: _withGradient(
+              brush ??
+                  ValueNotifier(
+                    BrushToolState.defaults.copyWith(tool: CanvasTool.fill),
+                  ),
+              gradient,
+            ),
+            colorBackground: gradient == null ? null : ValueNotifier(_sub),
             activeStrokeOverlayModel: overlay,
             rowAcceptsStrokes: rowAcceptsStrokes,
             // One canvas pixel to a logical one, from the view's corner.
@@ -318,9 +345,6 @@ void main() {
               );
             },
             fillsContinuously: () => continuous,
-            fillGradient: gradient == null
-                ? null
-                : () => (options: gradient, sub: _sub),
             // The shape fill's area, hard-edged, at full opacity.
             shapeFillDabsFor: (area, color) => buildRegionFillDabs(
               region: area,
@@ -334,6 +358,8 @@ void main() {
             toolHold: held?.memory,
             onTemporaryToolHold: held?.hold,
             onTemporaryToolRelease: held?.release,
+            runsAskedAhead: runsAskedAhead,
+            historyManager: history,
           ),
         ),
       );
@@ -894,9 +920,13 @@ void main() {
                 ),
                 availableFrameKeys: frameKeys,
                 cacheInvalidationSink: BrushEditCacheInvalidationSink(),
-                brushToolState: ValueNotifier(
-                  BrushToolState.defaults.copyWith(tool: CanvasTool.fill),
+                brushToolState: _withGradient(
+                  ValueNotifier(
+                    BrushToolState.defaults.copyWith(tool: CanvasTool.fill),
+                  ),
+                  gradient,
                 ),
+                colorBackground: ValueNotifier(_sub),
                 viewport: seedFromRender(tester, CanvasViewport()),
                 // Nothing drawn and the fill let out past the canvas: the
                 // flood reaches the apron's wall wherever it starts.
@@ -919,7 +949,6 @@ void main() {
                   told += 1;
                   return range;
                 },
-                fillGradient: () => (options: gradient, sub: _sub),
               ),
             ),
           );
@@ -948,7 +977,12 @@ void main() {
 
       testWidgets('switched off while a range is held: the next press picks '
           'anew and lands at its lift', (tester) async {
-        var options = gradient;
+        final brush = _withGradient(
+          ValueNotifier(
+            BrushToolState.defaults.copyWith(tool: CanvasTool.fill),
+          ),
+          gradient,
+        );
         final frameKeys = BrushCanvasFixture.createFrameKeys();
         final coordinator = BrushCanvasFixture.createCoordinator(
           frameKeys: frameKeys,
@@ -960,9 +994,8 @@ void main() {
               coordinator: coordinator,
               availableFrameKeys: frameKeys,
               cacheInvalidationSink: BrushEditCacheInvalidationSink(),
-              brushToolState: ValueNotifier(
-                BrushToolState.defaults.copyWith(tool: CanvasTool.fill),
-              ),
+              brushToolState: brush,
+              colorBackground: ValueNotifier(_sub),
               viewport: seedFromRender(tester, CanvasViewport()),
               fillRangeAt: (point, _) async {
                 floods.add(point);
@@ -973,13 +1006,12 @@ void main() {
                   height: 16,
                 );
               },
-              fillGradient: () => (options: options, sub: _sub),
             ),
           ),
         );
         await tester.pump();
         final picked = await pick(tester, floods);
-        options = const FillGradientOptions();
+        _withGradient(brush, const FillGradientOptions());
         final pen = await tester.startGesture(
           picked.origin + Offset(picked.at.x, picked.at.y),
           kind: PointerDeviceKind.stylus,
@@ -991,7 +1023,7 @@ void main() {
         expect(inkWhere(coordinator, picked.at), isNonZero);
 
         // The range picked before is let go, not left waiting.
-        options = gradient;
+        _withGradient(brush, gradient);
         final again = await tester.startGesture(
           picked.origin + Offset(picked.at.x + 60, picked.at.y),
           kind: PointerDeviceKind.stylus,
@@ -1047,6 +1079,40 @@ void main() {
         expect(overlay.fillRange, isNull);
       });
 
+      /// A rectangle dragged from (20, 20) to (52, 36) and let go by the tool
+      /// in hand — the view's corner.
+      Future<Offset> outline(WidgetTester tester) async {
+        final origin = tester.getTopLeft(
+          find.byKey(const ValueKey<String>('brush-canvas-view')),
+        );
+        final pen = await tester.startGesture(
+          origin + const Offset(20, 20),
+          kind: PointerDeviceKind.stylus,
+        );
+        await tester.pump();
+        for (var step = 1; step <= 4; step += 1) {
+          await pen.moveTo(origin + Offset(20 + 8.0 * step, 20 + 4.0 * step));
+          await tester.pump();
+        }
+        await pen.up();
+        await tester.pumpAndSettle();
+        return origin;
+      }
+
+      /// The gradient dragged across the middle of [outline]'s rectangle,
+      /// its left edge to its right, from [origin].
+      Future<void> dragTheGradient(WidgetTester tester, Offset origin) async {
+        final pen = await tester.startGesture(
+          origin + const Offset(20.5, 28.5),
+          kind: PointerDeviceKind.stylus,
+        );
+        await tester.pump();
+        await pen.moveBy(const Offset(31, 0));
+        await tester.pump();
+        await pen.up();
+        await tester.pumpAndSettle();
+      }
+
       /// 🚨I-160: 「올가미같은것도 올가미로 범위고르고 그 다음 드래그 같은느낌」 —
       /// the shape fill's outline is held as the bucket's flood is, and the
       /// next press drags its gradient through the bucket's own press.
@@ -1057,26 +1123,6 @@ void main() {
             color: 0xFFFF0000,
           ),
         );
-
-        /// The shape fill's rectangle dragged from (20, 20) to (52, 36) and
-        /// let go — the view's corner.
-        Future<Offset> outline(WidgetTester tester) async {
-          final origin = tester.getTopLeft(
-            find.byKey(const ValueKey<String>('brush-canvas-view')),
-          );
-          final pen = await tester.startGesture(
-            origin + const Offset(20, 20),
-            kind: PointerDeviceKind.stylus,
-          );
-          await tester.pump();
-          for (var step = 1; step <= 4; step += 1) {
-            await pen.moveTo(origin + Offset(20 + 8.0 * step, 20 + 4.0 * step));
-            await tester.pump();
-          }
-          await pen.up();
-          await tester.pumpAndSettle();
-          return origin;
-        }
 
         testWidgets('let go, the outline is held marked and nothing lands — '
             'the next drag lays its gradient across it, and the one after '
@@ -1090,15 +1136,7 @@ void main() {
           expect(overlay.fillRange, isNotNull, reason: 'held, marked');
           expect(inkAt(coordinator, 30, 28), 0, reason: '⛔not laid');
 
-          final pen = await tester.startGesture(
-            origin + const Offset(20.5, 28.5),
-            kind: PointerDeviceKind.stylus,
-          );
-          await tester.pump();
-          await pen.moveBy(const Offset(31, 0));
-          await tester.pump();
-          await pen.up();
-          await tester.pumpAndSettle();
+          await dragTheGradient(tester, origin);
           expect(inkAt(coordinator, 20, 28), 0xFF0000FF, reason: 'main');
           expect(inkAt(coordinator, 51, 28), _subRgba, reason: 'sub');
           expect(inkAt(coordinator, 52, 28), 0, reason: 'the outline ends');
@@ -1153,6 +1191,220 @@ void main() {
           await outline(tester);
           expect(overlay.fillRange, isNotNull, reason: 'a new outline, held');
           expect(inkAt(coordinator, 30, 28), 0, reason: 'nothing laid');
+        });
+      });
+
+      /// 🚨I-190-Q6 (유저 2026-12-04): the shape tool's inside is a range as
+      /// the shape fill's outline is — held, the next drag laying its
+      /// gradient — by the tool's OWN knobs: 「설정자체를 같이쓰는건 별로 …
+      /// 도구가 다르니까 다르게」. Its line lands over the gradient with it
+      /// (I-190-Q4).
+      group('the shape tool: its inside is the range', () {
+        const main = 0xFF0000FF;
+
+        ValueNotifier<BrushToolState> shapeTool({
+          ShapePart part = ShapePart.fill,
+          ShapeLineType type = ShapeLineType.plain,
+          FillGradientOptions own = gradient,
+        }) => ValueNotifier(
+          BrushToolState.defaults.copyWith(
+            tool: CanvasTool.shape,
+            drawShape: CanvasShapeKind.rect,
+            color: 0xFFFF0000,
+            shapeOptions: ShapeToolOptions(
+              part: part,
+              type: type,
+              antiAlias: false,
+              gradient: own,
+            ),
+          ),
+        );
+
+        // Where a line's case records what lands, as the editor's does.
+        late HistoryManager history;
+        setUp(() => history = HistoryManager());
+
+        // What landed since [steps] is ONE step back — taken here.
+        void expectOneStepBack(int steps) {
+          expect(history.undoCount, steps + 1, reason: 'one step back');
+          history.undo();
+        }
+
+        testWidgets('let go, its inside is held marked and nothing lands — '
+            'the next drag lays its gradient across it', (tester) async {
+          final (:coordinator, :overlay, :floods) = await pumpHeld(
+            tester,
+            gradient: const FillGradientOptions(),
+            brush: shapeTool(),
+          );
+          final origin = await outline(tester);
+          expect(overlay.fillRange, isNotNull, reason: 'held, marked');
+          expect(inkAt(coordinator, 30, 28), 0, reason: '⛔not laid');
+
+          await dragTheGradient(tester, origin);
+          expect(inkAt(coordinator, 20, 28), main, reason: 'main');
+          expect(inkAt(coordinator, 51, 28), _subRgba, reason: 'sub');
+          expect(inkAt(coordinator, 52, 28), 0, reason: 'the inside ends');
+          expect(inkAt(coordinator, 30, 19), 0, reason: 'above it');
+          expect(floods, isEmpty, reason: 'nothing is flooded');
+          expect(overlay.fillRange, isNull, reason: 'laid in its place');
+        });
+
+        testWidgets('its plain line lands over the gradient, with it', (
+          tester,
+        ) async {
+          final (:coordinator, :overlay, :floods) = await pumpHeld(
+            tester,
+            gradient: const FillGradientOptions(),
+            brush: shapeTool(part: ShapePart.lineAndFill),
+            // The plain line's area is shown while the inside waits.
+            runsAskedAhead: (_) => Future<void>.value(),
+            history: history,
+          );
+          final origin = await outline(tester);
+          expect(overlay.fillRange, isNotNull, reason: 'held, marked');
+          expect(inkAt(coordinator, 30, 20), 0, reason: '⛔the line waits');
+          // Laid a share of a frame at a time and put up whole.
+          await settleAsync(tester, () => overlay.hasStrokeContent);
+          expect(overlay.hasStrokeContent, isTrue, reason: 'shown, waiting');
+
+          // A drag given up gives up the drag, not the range — nor the line
+          // shown over it.
+          final given = await tester.startGesture(
+            origin + const Offset(20.5, 28.5),
+            kind: PointerDeviceKind.stylus,
+          );
+          await tester.pump();
+          await given.moveBy(const Offset(31, 0));
+          await tester.pump();
+          await given.cancel();
+          await tester.pumpAndSettle();
+          expect(inkAt(coordinator, 30, 20), 0, reason: 'nothing laid');
+          expect(overlay.fillRange, isNotNull, reason: 'the range, marked');
+          await settleAsync(tester, () => overlay.hasStrokeContent);
+          expect(overlay.hasStrokeContent, isTrue, reason: 'the line, shown');
+
+          // Dragged, the gradient shows under the line, as it will land:
+          // the top edge by the sub end is the line's main colour.
+          final shown = await tester.startGesture(
+            origin + const Offset(20.5, 28.5),
+            kind: PointerDeviceKind.stylus,
+          );
+          await tester.pump();
+          await shown.moveBy(const Offset(31, 0));
+          // Put up whole once laid: the inside, empty while the line alone
+          // was shown, shows the gradient.
+          await settleAsync(
+            tester,
+            () async => await shownRgbaAt(tester, overlay, 40, 28) != 0,
+          );
+          expect(
+            await shownRgbaAt(tester, overlay, 40, 28),
+            isNot(anyOf(0, main)),
+            reason: 'the gradient, shown',
+          );
+          expect(
+            await shownRgbaAt(tester, overlay, 50, 20),
+            main,
+            reason: 'the line over the gradient',
+          );
+          await shown.cancel();
+          await tester.pumpAndSettle();
+
+          final steps = history.undoCount;
+          await dragTheGradient(tester, origin);
+          expect(inkAt(coordinator, 30, 20), main, reason: 'the line, top');
+          expect(inkAt(coordinator, 52, 28), main, reason: 'over the sub end');
+          final between = inkAt(coordinator, 40, 28);
+          expect(
+            [0, main, _subRgba],
+            isNot(contains(between)),
+            reason: 'the gradient inside',
+          );
+          expectOneStepBack(steps);
+          expect(inkAt(coordinator, 30, 20), 0, reason: 'the line, undone');
+          expect(inkAt(coordinator, 40, 28), 0, reason: 'its gradient too');
+        });
+
+        testWidgets('its brush line lands over the gradient, with it', (
+          tester,
+        ) async {
+          final (:coordinator, :overlay, :floods) = await pumpHeld(
+            tester,
+            gradient: const FillGradientOptions(),
+            brush: shapeTool(
+              part: ShapePart.lineAndFill,
+              type: ShapeLineType.brush,
+            ),
+            runsAskedAhead: (_) => Future<void>.value(),
+            history: history,
+          );
+          final origin = await outline(tester);
+          expect(overlay.fillRange, isNotNull, reason: 'held, marked');
+          expect(inkAt(coordinator, 52, 28), 0, reason: '⛔the line waits');
+          int red(int rgba) => (rgba >> 24) & 0xFF;
+          int green(int rgba) => (rgba >> 16) & 0xFF;
+
+          // Dragged, the gradient shows under the stroke, as it will land.
+          final shown = await tester.startGesture(
+            origin + const Offset(20.5, 28.5),
+            kind: PointerDeviceKind.stylus,
+          );
+          await tester.pump();
+          await shown.moveBy(const Offset(31, 0));
+          await settleAsync(
+            tester,
+            () async => await shownRgbaAt(tester, overlay, 40, 28) != 0,
+          );
+          expect(
+            await shownRgbaAt(tester, overlay, 40, 28),
+            isNonZero,
+            reason: 'the gradient, shown',
+          );
+          final shownEdge = await shownRgbaAt(tester, overlay, 52, 28);
+          expect(
+            red(shownEdge),
+            greaterThan(green(shownEdge)),
+            reason: 'the stroke over it, shown',
+          );
+          await shown.cancel();
+          await tester.pumpAndSettle();
+
+          final steps = history.undoCount;
+          await dragTheGradient(tester, origin);
+          final edge = inkAt(coordinator, 52, 28);
+          expect(
+            red(edge),
+            greaterThan(green(edge)),
+            reason: 'the main colour\'s line over the sub end',
+          );
+          expect(inkAt(coordinator, 40, 28), isNonZero, reason: 'inside');
+          expectOneStepBack(steps);
+          expect(inkAt(coordinator, 52, 28), 0, reason: 'the line, undone');
+          expect(inkAt(coordinator, 40, 28), 0, reason: 'its gradient too');
+        });
+
+        testWidgets('each tool its own: the fill tile\'s gradient on, the '
+            'shape tool\'s off — the inside lands at once', (tester) async {
+          final (:coordinator, :overlay, :floods) = await pumpHeld(
+            tester,
+            gradient: gradient,
+            brush: shapeTool(own: const FillGradientOptions()),
+          );
+          await outline(tester);
+          expect(inkAt(coordinator, 30, 28), main, reason: 'laid at once');
+          expect(overlay.fillRange, isNull, reason: 'nothing held');
+        });
+
+        testWidgets('with no colour behind for its gradient to run to, the '
+            'inside lands at once, as the shape fill\'s does', (tester) async {
+          final (:coordinator, :overlay, :floods) = await pumpHeld(
+            tester,
+            brush: shapeTool(),
+          );
+          await outline(tester);
+          expect(inkAt(coordinator, 30, 28), main, reason: 'laid at once');
+          expect(overlay.fillRange, isNull, reason: 'nothing held');
         });
       });
     });

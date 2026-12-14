@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import '../../models/canvas_viewport.dart';
 import '../../services/media/viewer_document.dart';
 import '../brush/brush_canvas_panel.dart';
 import '../brush/brush_edit_cache_invalidation_sink.dart';
+import '../brush/canvas_stage.dart' show StandsOnTheStage;
 import '../canvas/canvas_zoom_scale.dart';
 import '../canvas/flip_hud_controller.dart';
 import '../canvas/viewport_pages_painter.dart';
@@ -156,9 +158,10 @@ class _DocumentPreviewPanelState extends State<DocumentPreviewPanel> {
       coordinator: null,
       availableFrameKeys: const [],
       cacheInvalidationSink: _cacheInvalidationSink,
+      // The page whole, as the viewer hands its book (F-703 there).
       canvasSize: CanvasSize(
-        width: canvas.width.ceil().clamp(1, 1 << 14).toInt(),
-        height: canvas.height.ceil().clamp(1, 1 << 14).toInt(),
+        width: math.max(1, canvas.width.ceil()),
+        height: math.max(1, canvas.height.ceil()),
       ),
       unframedFit: paper,
       fitFocusRect: paper,
@@ -178,7 +181,9 @@ class _DocumentPreviewPanelState extends State<DocumentPreviewPanel> {
       // F-315: the viewer's 1:1, where the viewer keeps it.
       oneToOneOnPill: true,
       hasContentToView: document != null,
-      panbars: widget.face == null,
+      // A sound's face pans with nothing (F-71-Q7); anything else wears the
+      // vertical bar alone, the whole edge long (🗣️I-218).
+      panbars: widget.face == null ? CanvasPanbars.tall : CanvasPanbars.none,
       bottomBarLeading: widget.bottomBarLeading,
       transport: widget.transport,
       documentName: document == null ? null : widget.documentName,
@@ -201,7 +206,7 @@ class _DocumentPreviewPanelState extends State<DocumentPreviewPanel> {
       children: [
         Positioned.fill(
           child: switch ((document, face)) {
-            (null, _) => widget.nothing,
+            (null, _) => StandsOnTheStage(child: widget.nothing),
             (_, final face?) => face(viewport),
             (final document?, null) => _picture(context, viewport, document),
           },
@@ -210,7 +215,9 @@ class _DocumentPreviewPanelState extends State<DocumentPreviewPanel> {
             face == null &&
             widget.pagesAndRun.rasters.imageOf(widget.page) == null)
           Positioned.fill(
-            child: ViewerPageLoading(key: ValueKey<String>(_key('loading'))),
+            child: StandsOnTheStage(
+              child: ViewerPageLoading(key: ValueKey<String>(_key('loading'))),
+            ),
           ),
       ],
     );

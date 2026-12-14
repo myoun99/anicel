@@ -395,7 +395,15 @@ void main() {
     final shown = tester.layers.whereType<TextureLayer>().single;
     expect(
       shown.parent,
-      isA<TickSceneLayer>().having((tick) => tick.alwaysLive, 'alwaysLive', true),
+      isA<TickSceneLayer>()
+          .having((tick) => tick.alwaysLive, 'alwaysLive', true)
+          // The rows painted over it stay over it only where it is told it
+          // reaches (a-tick-layer-can-be-made-without-its-box).
+          .having(
+            (tick) => tick.size,
+            'size',
+            tester.getSize(find.byType(TimelineGridScreenHost)),
+          ),
     );
   });
 

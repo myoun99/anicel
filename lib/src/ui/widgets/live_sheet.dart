@@ -3,7 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-import 'still_raster.dart' show TickSceneLayer;
+import 'still_raster.dart' show PaintsOnATick, TickSceneLayer;
 
 /// WHERE WHAT A POINTER LIGHTS IS DRAWN — two layers, one under what
 /// [child] holds and one over it, each drawn live between a still region's
@@ -205,16 +205,15 @@ class _InPlace extends SingleChildRenderObjectWidget {
 /// changed the strip's tick, and the dock's image was taken again to cut
 /// it out (I-212's sill, master_check 12-11 —
 /// `a_pointer_over_a_panel_sill_takes_no_image_test`).
-class _RenderInPlace extends RenderProxyBox implements HoldsLooksInPlace {
+class _RenderInPlace extends RenderProxyBox
+    with PaintsOnATick
+    implements HoldsLooksInPlace {
   @override
   bool get isRepaintBoundary => true;
 
   @override
-  OffsetLayer updateCompositedLayer({
-    required covariant OffsetLayer? oldLayer,
-  }) =>
-      (oldLayer is TickSceneLayer ? oldLayer : TickSceneLayer(alwaysLive: true))
-        ..size = size;
+  TickSceneLayer tickOf(Size size) =>
+      TickSceneLayer(size: size, alwaysLive: true);
 }
 
 class _LiveSheetScope extends InheritedWidget {
@@ -408,7 +407,7 @@ class _Sheet extends LeafRenderObjectWidget {
 /// One layer of the sheet: as large as what it lies under or over, on a
 /// layer of its own that a still region draws live
 /// ([TickSceneLayer.alwaysLive]).
-class _RenderSheet extends RenderBox {
+class _RenderSheet extends RenderBox with PaintsOnATick {
   _RenderSheet(this._looks);
 
   final LiveLooks _looks;
@@ -444,11 +443,8 @@ class _RenderSheet extends RenderBox {
   bool hitTestSelf(Offset position) => false;
 
   @override
-  OffsetLayer updateCompositedLayer({
-    required covariant OffsetLayer? oldLayer,
-  }) =>
-      (oldLayer is TickSceneLayer ? oldLayer : TickSceneLayer(alwaysLive: true))
-        ..size = size;
+  TickSceneLayer tickOf(Size size) =>
+      TickSceneLayer(size: size, alwaysLive: true);
 
   @override
   void attach(PipelineOwner owner) {

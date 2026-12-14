@@ -11,8 +11,8 @@
 // What a fragment returns is what a store put, byte for byte: the screen
 // is a unorm target and nothing blends, and n/255 comes back as n.
 //
-// Needs shared/wide.wgsl, shared/resample.wgsl and shared/premultiply.wgsl
-// before it.
+// Needs shared/wide.wgsl, shared/resample.wgsl, shared/premultiply.wgsl
+// and shared/cover.wgsl before it.
 
 struct Laid {
   // The tile's pixels across and down.
@@ -39,14 +39,6 @@ fn resample_texel(source: u32, x: i32, y: i32) -> u32 {
   // The one float step: an 8-bit unorm texel read as a float packs back to
   // its byte on every device, as grid.wgsl's store comes back.
   return pack4x8unorm(textureLoad(tile, clamp(vec2<i32>(x, y), vec2<i32>(0), last), 0));
-}
-
-// One triangle over the whole screen, (−1, −1) (3, −1) (−1, 3): the
-// scissor says which of its pixels a draw makes.
-@vertex
-fn lay_cover(@builtin(vertex_index) corner: u32) -> @builtin(position) vec4<f32> {
-  let at = vec2<f32>(f32((corner << 1u) & 2u), f32(corner & 2u));
-  return vec4<f32>(at * 2.0 - 1.0, 0.0, 1.0);
 }
 
 @fragment

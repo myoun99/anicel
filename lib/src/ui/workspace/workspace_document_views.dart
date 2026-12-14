@@ -103,14 +103,16 @@ class _WorkspaceDocumentViews {
   late ViewerInkController _viewerInk;
 
   /// What a window edits the sheets' papers with (I-127): their own ink and
-  /// switches, under the tool in hand [tool] and the hold over it
-  /// [toolHold].
+  /// switches, under the tool in hand [tool], the hold over it [toolHold]
+  /// and the colour behind [colorBackground].
   PaperEditing paperEditingWith(
     ValueListenable<BrushToolState> tool,
     ToolHoldMemory? toolHold,
+    ValueListenable<int>? colorBackground,
   ) => (
     tool: tool,
     toolHold: toolHold,
+    colorBackground: colorBackground,
     timesheetInk: _timesheetInk,
     timesheetBrushAllowed: _timesheetBrushAllowed,
     envelopeInk: _envelopeInk,

@@ -59,10 +59,17 @@ part of '../interactive_brush_edit_canvas_view.dart';
 /// on the engine each such call is a pile of its own, and the frames'
 /// shares went to the calls.
 ///
+/// 🗣️I-190-Q4 (유저 답 2026-12-04): 「선 + 채움 — 선은 주색, 채움은
+/// 보조색」 — 채움 먼저, 선을 그 위에, 한 번에 되돌린다. A stroke over an
+/// area ([ShapeShow.showStroke]'s `under`) is laid over its GROUND: the
+/// area laid first as an area is, the stroke pre-blended against the cel
+/// with it, both put up as one; the release lands the ground, then the
+/// stroke on the cel the ground made — the tiles on screen, each.
+///
 /// ⛔The law is [LaidWhole]'s, and this show holds two of it — the area
-/// and the stroke —, a screen's texture the third: what to ask, how a
-/// piece is laid and when it is whole are this show's, the rest is that
-/// one code's.
+/// and the stroke (with its ground) —, a screen's texture the third: what
+/// to ask, how a piece is laid and when it is whole are this show's, the
+/// rest is that one code's.
 class _BrushEditShapeShow implements ShapeShow {
   _BrushEditShapeShow(this._state);
 
@@ -85,15 +92,15 @@ class _BrushEditShapeShow implements ShapeShow {
 
   /// The path the hand asks for, the stroke being laid along one off
   /// screen and the one on screen, whole.
-  final LaidWhole<_ToolPath, _StrokeLaying> _path = LaidWhole(
-    begin: _StrokeLaying.new,
+  late final LaidWhole<_ToolPath, _StrokeLaying> _path = LaidWhole(
+    begin: _beginStroke,
     holds: (laid, path) => _samePath(laid.path, path),
   );
 
-  /// The path whose stroke is on screen AND whole in the live rasterizer —
-  /// what a release on it lands. Null once a newer path is being laid: the
+  /// The stroke on screen AND whole in the live rasterizer — what a release
+  /// on its path lands. Null once a newer path is being laid: the
   /// rasterizer holds that one now, whatever the screen still shows.
-  _ToolPath? _rasterHolds;
+  _StrokeLaying? _rasterHolds;
 
   bool _frameAsked = false;
 
@@ -157,37 +164,92 @@ class _BrushEditShapeShow implements ShapeShow {
   }
 
   @override
-  void showStroke(List<CanvasPoint> path, {double pressure = 1}) {
+  void showStroke(
+    List<CanvasPoint> path, {
+    double pressure = 1,
+    ShapeArea? under,
+  }) {
     if (!_canLay || path.length < 2) {
       return;
     }
     // The overlay shows one shape: a stroke asked for puts away an area.
     _dropTheArea();
-    _path.ask((points: path, pressure: pressure));
+    _path.ask((points: path, pressure: pressure, under: under));
     _askFrame();
   }
 
   @override
-  bool landStroke(List<CanvasPoint> path, {double pressure = 1}) {
+  bool landStroke(
+    List<CanvasPoint> path, {
+    double pressure = 1,
+    ShapeArea? under,
+  }) {
     _dropTheArea();
-    if (!_strokeOpen || !_canLay || path.length < 2) {
+    if (!_canLay || path.length < 2 || (!_strokeOpen && under == null)) {
       // Nothing laid ahead: the path is laid and landed in one go — the
-      // road that also asks for a cel where there is none.
+      // road that also asks for a cel where there is none. A stroke over
+      // an area lands on a cel there is or not at all: the shape tool's
+      // press asked for its cel already.
       _dropTheStroke();
-      return _state._pathStroke.strokeAlong(path, pressure: pressure);
+      return under == null &&
+          _state._pathStroke.strokeAlong(path, pressure: pressure);
     }
-    final wanted = (points: path, pressure: pressure);
-    if (!_samePath(_rasterHolds, wanted)) {
-      final laying = _path.laying;
-      final landing = laying != null && _samePath(laying.path, wanted)
-          ? laying
-          : _StrokeLaying(wanted);
-      while (_stepStroke(landing)) {}
-      _putUp(landing);
-    }
+    final wanted = (points: path, pressure: pressure, under: under);
+    final held = _rasterHolds;
+    final landing = held != null && _samePath(held.path, wanted)
+        ? held
+        : _laidWholeNow(wanted);
     _forgetTheStroke();
+    // In flight from here: what lands under it lands while it is.
     _state._stroke.flyToolStroke();
-    return _state._press.landActiveStroke();
+    final groundLanded = switch (landing.ground) {
+      final ground? => _landTheGround(ground),
+      null => false,
+    };
+    return _state._press.landActiveStroke() || groundLanded;
+  }
+
+  /// The stroke along [wanted] laid whole now, and up — the one being laid
+  /// carried on where it is [wanted]'s and its ground is laid whole, and
+  /// one begun where not, its ground laid waited as a landing area's is
+  /// ([land]).
+  _StrokeLaying _laidWholeNow(_ToolPath wanted) {
+    final laying = _path.laying;
+    final landing =
+        laying != null &&
+            _samePath(laying.path, wanted) &&
+            _groundWhole(laying)
+        ? laying
+        : _beginStroke(wanted);
+    final ground = landing.ground;
+    if (ground != null) {
+      while (ground.layNext()) {}
+    }
+    while (_stepStroke(landing)) {}
+    _putUp(landing);
+    return landing;
+  }
+
+  /// [ground] — the area the stroke on screen was laid over — landed
+  /// through the commit a fill's result lands by
+  /// ([_BrushEditFill.resultCommit]), its pictures left with the overlay:
+  /// the stroke over it is up still, and goes with its own landing. Its
+  /// pixels are the cel's then, and the stroke's pre-blend stands on the
+  /// cel as it is. Whether anything of it landed.
+  bool _landTheGround(_ShapeLaying ground) {
+    final tiles = ground.tiles.values;
+    if (tiles.isNotEmpty) {
+      _state.widget.onSourceStrokeCommitted(
+        _BrushEditFill.resultCommit(
+          tiles: tiles,
+          dabs: ground.dabs,
+          blend: ground.area.blend,
+          base: ground.base,
+        ),
+      );
+    }
+    _state._overlay._overlayModel.preBlendBase = _state.widget.celNow();
+    return tiles.isNotEmpty;
   }
 
   @override
@@ -242,6 +304,22 @@ class _BrushEditShapeShow implements ShapeShow {
     frameId: _state.widget.frameId,
   );
 
+  /// The stroke along [path] begun — over its ground, the area it is laid
+  /// over, begun with it where it has one.
+  _StrokeLaying _beginStroke(_ToolPath path) => _StrokeLaying(
+    path,
+    ground: switch (path.under) {
+      final under? => _begin(under),
+      null => null,
+    },
+  );
+
+  /// Whether [laying]'s ground is laid whole — or it has none.
+  static bool _groundWhole(_StrokeLaying laying) => switch (laying.ground) {
+    final ground? => ground.done && !ground.failed,
+    null => true,
+  };
+
   void _askFrame() {
     if (_frameAsked) {
       return;
@@ -271,7 +349,10 @@ class _BrushEditShapeShow implements ShapeShow {
       return;
     }
     if (!laying.done) {
-      laying.layOnceTold(_areaTold, unput: _areaUnput);
+      laying.layOnceTold(
+        (laid) => _told(_area, laid, of: _itself),
+        unput: (laid) => _unput(_area, laid, of: _itself, drop: _dropTheArea),
+      );
       return;
     }
     if (_area.laid() != null) {
@@ -287,15 +368,22 @@ class _BrushEditShapeShow implements ShapeShow {
     }
   }
 
-  /// [laying] told whole, or given up: put up the next frame — or, given
-  /// up, the newest asked meanwhile begun. One no longer being laid was let
-  /// go of meanwhile, and is nothing.
-  void _areaTold(_ShapeLaying laying) {
-    if (!_state.mounted || !identical(_area.laying, laying)) {
+  /// [area] told whole, or given up — the area [whole] lays, or the ground
+  /// of the stroke it lays: whichever is [area] [of] what it lays. Whole,
+  /// the next frame puts it up, or lays the stroke over it; given up, so is
+  /// what it lays, and the newest asked meanwhile is begun. An area no
+  /// longer being laid was let go of meanwhile, and is nothing.
+  void _told<W extends Object, L extends Object>(
+    LaidWhole<W, L> whole,
+    _ShapeLaying area, {
+    required _ShapeLaying? Function(L laid) of,
+  }) {
+    final laying = whole.laying;
+    if (!_state.mounted || laying == null || !identical(of(laying), area)) {
       return;
     }
-    if (laying.failed) {
-      if (_area.layingGivenUp() && _area.layTheNewest()) {
+    if (area.failed) {
+      if (whole.layingGivenUp() && whole.layTheNewest()) {
         _askFrame();
       }
       return;
@@ -303,26 +391,38 @@ class _BrushEditShapeShow implements ShapeShow {
     _askFrame();
   }
 
-  /// Tiles [laying] answered were not put after all: up, it is laid again;
-  /// whole and not up yet, it is given up ([_areaTold]); still being laid,
-  /// it is given up as it ends. One landed or let go of is nothing.
-  void _areaUnput(_ShapeLaying laying) {
+  /// Tiles [area] answered were not put after all ([_told]'s [whole] and
+  /// [of]): up, what it is laid for is laid again, [drop]ped first; whole
+  /// and not up yet, it is given up ([_told]); still being laid, it is
+  /// given up as it ends. One landed or let go of is nothing.
+  void _unput<W extends Object, L extends Object>(
+    LaidWhole<W, L> whole,
+    _ShapeLaying area, {
+    required _ShapeLaying? Function(L laid) of,
+    required VoidCallback drop,
+  }) {
     if (!_state.mounted) {
       return;
     }
-    if (identical(_area.laying, laying) && laying.done) {
-      _areaTold(laying);
+    final laying = whole.laying;
+    if (laying != null && identical(of(laying), area) && area.done) {
+      _told(whole, area, of: of);
       return;
     }
-    if (!identical(_area.shown, laying)) {
+    final shown = whole.shown;
+    if (shown == null || !identical(of(shown), area)) {
       return;
     }
-    final wanted = _area.wanted;
-    _dropTheArea();
-    if (wanted != null && _area.ask(wanted)) {
+    final wanted = whole.wanted;
+    drop();
+    if (wanted != null && whole.ask(wanted)) {
       _askFrame();
     }
   }
+
+  static _ShapeLaying? _itself(_ShapeLaying laid) => laid;
+
+  static _ShapeLaying? _groundOf(_StrokeLaying laid) => laid.ground;
 
   void _layStrokeFrame(Stopwatch clock) {
     final laying = _path.laying;
@@ -331,6 +431,10 @@ class _BrushEditShapeShow implements ShapeShow {
     }
     if (!_canLay) {
       _dropTheStroke();
+      return;
+    }
+    if (!_groundWhole(laying)) {
+      _layTheGround(laying.ground!);
       return;
     }
     while (_stepStroke(laying)) {
@@ -353,6 +457,21 @@ class _BrushEditShapeShow implements ShapeShow {
     }
   }
 
+  /// Lays [ground] — the area the stroke being laid goes over — as an area
+  /// is laid ([_layAreaFrame]): with no wait for the GPU, the stroke begun
+  /// on it the frame after it is told whole ([_told]).
+  void _layTheGround(_ShapeLaying ground) {
+    if (!ground.area.ready()) {
+      _askFrame();
+      return;
+    }
+    ground.layOnceTold(
+      (laid) => _told(_path, laid, of: _groundOf),
+      unput: (laid) =>
+          _unput(_path, laid, of: _groundOf, drop: _dropTheStroke),
+    );
+  }
+
   /// Takes [laying] one step on, and answers whether there is more to do —
   /// false once it is whole. A step is one of: the stroke started at the
   /// path's first point, the stroke taken to its next waypoint, or — every
@@ -366,6 +485,11 @@ class _BrushEditShapeShow implements ShapeShow {
         stroke.openToolStroke();
         _strokeOpen = true;
       }
+      // Pre-blended against what it is laid on: the cel, or the cel with
+      // its ground laid — as it will be once the ground lands under it
+      // ([_landTheGround]).
+      _state._overlay._overlayModel.preBlendBase =
+          laying.ground?.laidOn ?? _state.widget.celNow();
       // One path, one roll: the same shape laid again rolls the same
       // scatter and jitter — and lands as the shape laid in one go does.
       stroke.startToolStrokeAt(
@@ -419,14 +543,16 @@ class _BrushEditShapeShow implements ShapeShow {
     }
   }
 
-  /// [laying], whole, in place of the stroke on screen.
+  /// [laying], whole — over its ground where it has one — in place of the
+  /// stroke on screen.
   void _putUp(_StrokeLaying laying) {
-    final overlay = _state._overlay._overlayModel..showStaged(laying.made);
+    final overlay = _state._overlay._overlayModel
+      ..showStaged(laying.made, ground: [...?laying.ground?.tiles.values]);
     final touched = laying.touched;
     if (!laying.staged && touched != null) {
       overlay.updateRegion(source: _state._liveRasterizer!, region: touched);
     }
-    _rasterHolds = laying.path;
+    _rasterHolds = laying;
   }
 }
 
@@ -452,6 +578,10 @@ class _ShapeLaying {
   /// [base] with every piece laid so far: the next piece is laid on it, so
   /// two pieces sharing a tile of the cel make one tile with both.
   BitmapSurface _laidOn;
+
+  /// [base] with every piece laid so far — the cel as it stands once this
+  /// lands, whole: what a stroke laid over it is laid on.
+  BitmapSurface get laidOn => _laidOn;
 
   /// The pieces laid so far, as they were laid ([BrushDab.underBlend]).
   final List<BrushDab> dabs = [];
@@ -564,19 +694,31 @@ class _ShapeLaying {
 }
 
 /// One stroke being laid off screen ([_BrushEditShapeShow._stepStroke]).
-/// A stroke the tool lays: its path, and the one pressure it is laid at
-/// ([ShapeShow.showStroke]). The same path at another pressure is another
-/// stroke.
-typedef _ToolPath = ({List<CanvasPoint> points, double pressure});
+/// A stroke the tool lays: its path, the one pressure it is laid at and
+/// the area it is laid over, if any ([ShapeShow.showStroke]). The same path
+/// at another pressure, or over another area, is another stroke.
+typedef _ToolPath = ({
+  List<CanvasPoint> points,
+  double pressure,
+  ShapeArea? under,
+});
 
-/// Whether [a] is [b] — the same points, at the same pressure.
+/// Whether [a] is [b] — the same points, at the same pressure, over the
+/// same area's shape.
 bool _samePath(_ToolPath? a, _ToolPath b) =>
-    a != null && a.pressure == b.pressure && listEquals(a.points, b.points);
+    a != null &&
+    a.pressure == b.pressure &&
+    a.under?.shape == b.under?.shape &&
+    listEquals(a.points, b.points);
 
 class _StrokeLaying {
-  _StrokeLaying(this.path) : waypoints = _strokeWaypoints(path.points);
+  _StrokeLaying(this.path, {this.ground})
+    : waypoints = _strokeWaypoints(path.points);
 
   final _ToolPath path;
+
+  /// The area the stroke is laid over, laid first ([_ToolPath.under]).
+  final _ShapeLaying? ground;
 
   /// The points the stroke is taken through ([_strokeWaypoints]).
   final List<CanvasPoint> waypoints;

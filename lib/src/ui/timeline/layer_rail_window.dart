@@ -698,8 +698,8 @@ class TimelineRulerViewCorner extends KeptPiece {
 ///
 /// Offset-driven rather than controller-driven: the rail is not a
 /// [Scrollable], it is a clipped box, so the position is a plain notifier
-/// that this bar and [LayerRailWindow] share. Always visible, like every
-/// scrollbar in the app.
+/// that this bar and [LayerRailWindow] share. Its thumb stands when nothing
+/// scrolls, as its two siblings' do ([AppScrollbarFitted.filled], F-697).
 class LayerRailScrollbar extends KeptPiece {
   const LayerRailScrollbar({
     super.key,
@@ -767,6 +767,8 @@ class LayerRailScrollbar extends KeptPiece {
           minThumbExtent: AppScrollbarThumb.minimum,
           laneKey: ValueKey<String>('$keyPrefix-rail-scrollbar-track'),
           thumbKey: ValueKey<String>('$keyPrefix-rail-scrollbar-thumb'),
+          // 🗣️F-697 — the timeline's and the conte panel's, as the rails'.
+          fitted: AppScrollbarFitted.filled,
           onOffsetChanged: (next) => rail.pushTo(
             next,
             naturalExtent: naturalExtent,

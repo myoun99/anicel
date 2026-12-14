@@ -83,7 +83,7 @@ pub(crate) use dispatch::{
 };
 pub(crate) use paged::{Given, Run, cut_by, encoded, given};
 pub(crate) use pages::{NO_PAGE, Own, Pages, page_table, runs};
-pub(crate) use resample::{ResampleMap, ResampleMode, ResampleModes, q};
+pub(crate) use resample::{CEILING, ResampleMap, ResampleMode, ResampleModes, q};
 
 /// `isqrt_round` — the blend family's soft light, the timeline's coverage.
 pub(crate) const ISQRT_WGSL: &str = include_str!("isqrt.wgsl");
@@ -104,6 +104,10 @@ pub(crate) const INK_BOX_WGSL: &str = include_str!("ink_box.wgsl");
 /// `div255_round`, which the cel pixel blend takes too. `one_premultiply.rs`
 /// keeps it the one.
 pub(crate) const PREMULTIPLY_WGSL: &str = include_str!("premultiply.wgsl");
+/// `cover`, the vertex of one triangle over a whole target, whose scissor
+/// says which pixels a draw makes: the grid screen's and the screen's
+/// draws.
+pub(crate) const COVER_WGSL: &str = include_str!("cover.wgsl");
 
 /// A number on 0..=1 on the 16-bit scale — the scale a channel and an
 /// alpha are on (blend.wgsl) — rounded once: a dab's opacity and flow, a
@@ -132,18 +136,19 @@ pub(crate) fn pipeline_with(
 }
 
 /// The render pipeline of `sources`, one after another: `vertex`'s
-/// positions and no vertex buffer, `fragment`'s colour written over what a
-/// target of `format` holds — nothing blends. Compiled as the engine's
+/// positions and no vertex buffer, `fragment`'s colour written onto what a
+/// target of `format` holds by `blend` — over it where none. Compiled as the engine's
 /// kernels are ([`Kernel::pipeline`]): on the engine's thread while the
 /// caller waits, in the engine's turn at the compiler, counted where the
 /// caller is ([`built_here`]). Kept by its caller: there is one of each it
-/// draws with (the grid screen's, `timeline/grid/lay.rs`).
+/// draws with (the grid screen's, `timeline/grid/lay.rs`, and the
+/// screen's draws, `composite/drawn.rs`).
 pub(crate) fn render_pipeline(
     engine: &Engine,
     sources: &[&str],
-    vertex: &str,
-    fragment: &str,
+    (vertex, fragment): (&str, &str),
     format: wgpu::TextureFormat,
+    blend: Option<wgpu::BlendState>,
 ) -> wgpu::RenderPipeline {
     waited_here();
     let device = engine.device().clone();
@@ -172,7 +177,7 @@ pub(crate) fn render_pipeline(
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format,
-                        blend: None,
+                        blend,
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
                 }),

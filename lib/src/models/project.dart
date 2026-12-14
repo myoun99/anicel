@@ -6,6 +6,7 @@ import 'export_overrides.dart';
 import 'layer.dart';
 import 'layer_link_registry.dart';
 import 'media_asset.dart';
+import 'media_folder.dart';
 import 'media_viewer_bookmark.dart';
 import 'pasteboard_bounds.dart';
 import 'project_background.dart';
@@ -59,6 +60,10 @@ const defaultProjectPasteboardArgb = 0xFF141517;
 /// pipeline has targeted since 2B.
 const defaultProjectAudioSampleRate = 48000;
 
+/// A new project's SE blocks show their lines in kana ([Project.seLinesRead],
+/// 🗣️I-223: 「기본값은 읽기표시」).
+const defaultProjectSeLinesRead = true;
+
 class Project {
   Project({
     required this.id,
@@ -74,6 +79,7 @@ class Project {
     this.pasteboardNone = false,
     this.pasteboardSize = PasteboardSize.three,
     this.pasteboardInUse = true,
+    this.seLinesRead = defaultProjectSeLinesRead,
     this.timesheetInfo = TimesheetInfo.empty,
     CameraInstructionSet? cameraInstructions,
     List<MediaAsset> mediaAssets = const [],
@@ -87,8 +93,10 @@ class Project {
     ExportProjectOverrides? exportOverrides,
     MediaViewerBookmarks mediaViewerBookmarks = const {},
     List<ProjectFontFile> fonts = const [],
+    List<MediaFolder> mediaFolders = const [],
   }) : mediaViewerBookmarks = frozenMap(mediaViewerBookmarks),
        fonts = frozenList(fonts),
+       mediaFolders = frozenList(mediaFolders),
        // A project is given its timelines, or the tracks of its one.
        assert(timelines == null || (tracks == null && trailingFrames == 0)),
        assert(timelines?.isNotEmpty ?? tracks != null),
@@ -231,6 +239,17 @@ class Project {
   /// every tool and every picture stops at is the paper itself.
   final bool pasteboardInUse;
 
+  /// Whether this project's SE blocks on the timeline and the conte panel
+  /// show their lines as the timesheet writes them — in kana — rather than
+  /// as written; the conte paper and the timesheet are not this.
+  ///
+  /// 🗣️I-223 (유저 2026-12-14): 「어딘가 설정에서 대사를 표시할지 읽기를
+  /// 표시할지 정하게하고싶음」 · 「기본값은 읽기표시」; -Q3 「읽기
+  /// 표시전환은 프로젝트설정에.」 — kept with the project, every S row of it
+  /// alike. ↩️A ⋮ on the S row turned one value for the app (-Q1 · Q2, never
+  /// landed): 「이럴거면 오디오행에 두는거 말고 프로젝트 설정에 버튼두자」.
+  final bool seLinesRead;
+
   /// How far past the paper this project's pictures reach — the one value
   /// every wall in it is drawn from ([PasteboardReach.of]).
   PasteboardReach get pasteboardReach =>
@@ -247,6 +266,10 @@ class Project {
   /// Loading reconciles it against every clip reference, so a project
   /// always opens with a complete pool.
   final List<MediaAsset> mediaAssets;
+
+  /// The media pool's folders ([MediaFolder]), in the order the pool lists
+  /// them — what each file's `MediaAsset.folderId` points at.
+  final List<MediaFolder> mediaFolders;
 
   /// The font files REGISTERED with this project — the ones it carries
   /// inside its own file, so that its texts are set in the same letters on
@@ -325,9 +348,11 @@ class Project {
     bool? pasteboardNone,
     PasteboardSize? pasteboardSize,
     bool? pasteboardInUse,
+    bool? seLinesRead,
     TimesheetInfo? timesheetInfo,
     CameraInstructionSet? cameraInstructions,
     List<MediaAsset>? mediaAssets,
+    List<MediaFolder>? mediaFolders,
     MediaViewerBookmarks? mediaViewerBookmarks,
     int? trailingFrames,
     RulerMarkers? rulerMarkers,
@@ -372,9 +397,11 @@ class Project {
       pasteboardNone: pasteboardNone ?? this.pasteboardNone,
       pasteboardSize: pasteboardSize ?? this.pasteboardSize,
       pasteboardInUse: pasteboardInUse ?? this.pasteboardInUse,
+      seLinesRead: seLinesRead ?? this.seLinesRead,
       timesheetInfo: timesheetInfo ?? this.timesheetInfo,
       cameraInstructions: cameraInstructions ?? this.cameraInstructions,
       mediaAssets: mediaAssets ?? this.mediaAssets,
+      mediaFolders: mediaFolders ?? this.mediaFolders,
       linkRegistry: linkRegistry ?? this.linkRegistry,
       audioSampleRate: audioSampleRate ?? this.audioSampleRate,
       audioSpeedNumerator: audioSpeedNumerator ?? this.audioSpeedNumerator,
@@ -410,9 +437,14 @@ class Project {
     if (pasteboardSize != PasteboardSize.three)
       'pasteboardSize': pasteboardSize.name,
     if (!pasteboardInUse) 'pasteboardOff': true,
+    if (!seLinesRead) 'seLinesAsWritten': true,
     'timesheetInfo': timesheetInfo.toJson(),
     'cameraInstructions': cameraInstructions.toJson(),
     'mediaAssets': mediaAssets.map((asset) => asset.toJson()).toList(),
+    // Omitted when empty: a pool of no folder keeps the JSON it had before
+    // the pool had folders.
+    if (mediaFolders.isNotEmpty)
+      'mediaFolders': [for (final folder in mediaFolders) folder.toJson()],
     // Omitted when empty: a project that carries no font keeps the JSON it
     // had before fonts could be carried.
     if (fonts.isNotEmpty)
@@ -481,6 +513,7 @@ class Project {
           PasteboardSize.values.asNameMap()[json['pasteboardSize']] ??
           PasteboardSize.three,
       pasteboardInUse: json['pasteboardOff'] != true,
+      seLinesRead: json['seLinesAsWritten'] != true,
       timesheetInfo: json['timesheetInfo'] == null
           ? TimesheetInfo.empty
           : TimesheetInfo.fromJson(
@@ -494,6 +527,10 @@ class Project {
       mediaAssets: reconciledMediaAssets(storedAssets, [
         for (final timeline in timelines) ...timeline.tracks,
       ]),
+      mediaFolders: [
+        for (final folder in json['mediaFolders'] as List<dynamic>? ?? const [])
+          MediaFolder.fromJson(folder as Map<String, dynamic>),
+      ],
       linkRegistry: json['linkRegistry'] == null
           ? null
           : LayerLinkRegistry.fromJson(
@@ -538,9 +575,11 @@ class Project {
           other.cameraSize == cameraSize &&
           other.background == background &&
           other._stage == _stage &&
+          other.seLinesRead == seLinesRead &&
           other.timesheetInfo == timesheetInfo &&
           other.cameraInstructions == cameraInstructions &&
           listEquals(other.mediaAssets, mediaAssets) &&
+          listEquals(other.mediaFolders, mediaFolders) &&
           other.linkRegistry == linkRegistry &&
           other.audioSampleRate == audioSampleRate &&
           other.audioSpeedNumerator == audioSpeedNumerator &&
@@ -563,6 +602,7 @@ class Project {
     timesheetInfo,
     cameraInstructions,
     Object.hashAll(mediaAssets),
+    Object.hashAll(mediaFolders),
     linkRegistry,
     audioSampleRate,
     audioSpeedNumerator,

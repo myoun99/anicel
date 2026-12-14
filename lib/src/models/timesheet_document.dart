@@ -13,6 +13,7 @@ import 'layer_id.dart';
 import 'layer_mark.dart';
 import 'layer_process.dart';
 import 'project_frame_rate.dart' show secondsPlusFramesLabel;
+import 'dialogue_reading.dart';
 import 'se_dialogue_spacing.dart';
 import 'se_line_type.dart';
 import 'sheet_fixed_lines.dart' show SheetLine;
@@ -213,6 +214,7 @@ class TimesheetCell {
     this.seName,
     this.seType,
     this.seSpacing,
+    this.seReading,
     this.keyLabel,
   });
 
@@ -233,6 +235,7 @@ class TimesheetCell {
     seName: seName,
     seType: seType,
     seSpacing: seSpacing,
+    seReading: seReading,
     keyLabel: keyLabel,
   );
 
@@ -289,6 +292,10 @@ class TimesheetCell {
   /// the block's rows (F-496 ③), as the timeline lays them.
   final SeDialogueSpacing? seSpacing;
 
+  /// SE drawing start cells only: the reading a hand wrote for the dialogue
+  /// (I-217-Q2), which the sheet writes in place of its draft.
+  final SeReading? seReading;
+
   /// What a [TimesheetCellKind.cameraKey] row writes for its key: the key's
   /// name, else the frame it stands on — as every surface labels a camera
   /// key ([cameraKeyLabel]; I-89 ⑤, 유저 2026-10-10: 「헤더이름따라서 이름
@@ -316,6 +323,7 @@ class TimesheetCell {
       other.seName == seName &&
       other.seType == seType &&
       other.seSpacing == seSpacing &&
+      other.seReading == seReading &&
       other.keyLabel == keyLabel;
 
   @override
@@ -332,6 +340,7 @@ class TimesheetCell {
     seName,
     seType,
     seSpacing,
+    seReading,
     keyLabel,
   );
 }
@@ -1072,6 +1081,7 @@ class _LayerCellsPass {
                seName: frame.seName,
                seTypes: frame.seTypes,
                spacing: frame.seSpacing,
+               reading: frame.seReading,
              ),
        };
 
@@ -1118,6 +1128,7 @@ class _LayerCellsPass {
       seName: se?.seName,
       seType: se?.seTypes.inCut(seWritingOf),
       seSpacing: se?.spacing,
+      seReading: se?.reading,
     );
   }
 

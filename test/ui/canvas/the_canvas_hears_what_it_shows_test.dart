@@ -66,6 +66,10 @@ const _drawnNowhereOnTheCanvas = {
   'exportOverrides',
   // The media viewer's.
   'mediaViewerBookmarks',
+  // The media pool's: how its own list keeps its files (I-221).
+  'mediaFolders',
+  // The timeline's and the conte's S rows': how they show a line (I-223).
+  'seLinesRead',
 };
 
 DrawingGuide _guide(String id) => DrawingGuide(

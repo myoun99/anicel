@@ -48,8 +48,18 @@ void main() {
 
       controller.attach(
         entriesProvider: () => const [
-          (tabId: 'timeline', label: 'Timeline', visible: true),
-          (tabId: 'storyboard', label: 'Storyboard', visible: false),
+          (
+            tabId: 'timeline',
+            label: 'Timeline',
+            icon: IconDataProbe.icon,
+            visible: true,
+          ),
+          (
+            tabId: 'storyboard',
+            label: 'Storyboard',
+            icon: IconDataProbe.icon,
+            visible: false,
+          ),
         ],
         toggler: toggled.add,
         relay: relay,
@@ -108,7 +118,12 @@ void main() {
     controller.addListener(() => notifies += 1);
     controller.attach(
       entriesProvider: () => const [
-        (tabId: 'timeline', label: 'Timeline', visible: true),
+        (
+          tabId: 'timeline',
+          label: 'Timeline',
+          icon: IconDataProbe.icon,
+          visible: true,
+        ),
       ],
       toggler: (_) {},
       relay: relay,

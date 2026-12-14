@@ -44,8 +44,25 @@ class _StoryboardFolded {
     for (var index = 0; index < tracks.length; index += 1) {
       for (final slot in rows._trackGroupRowGeometry(tracks[index])) {
         if (_standingAddressOf(slot) == standing) {
-          return _rowOf(rows, index, slot, standing);
+          return _rowOf(
+            rows,
+            _readBy(tracks, standing) ?? index,
+            slot,
+            standing,
+          );
         }
+      }
+    }
+    return null;
+  }
+
+  /// The track a row another track's group lays reads: the words row, which
+  /// closes the last group and reads the cut stood in's (I-219-Q1 b) — none
+  /// for every other row, which its own group's track lays.
+  static int? _readBy(List<Track> tracks, TimelineRowAddress standing) {
+    if (standing case LayerRowAddress(:final layerId)) {
+      if (trackIdOfConteWordsRow(layerId) case final id?) {
+        return tracks.indexWhere((track) => track.id == id);
       }
     }
     return null;
@@ -99,6 +116,9 @@ class _StoryboardFolded {
     final project = rows._in.project;
     final track = project.tracks[trackIndex];
     if (slot.standRow case final stood?) {
+      if (isTrackConteWordsRow(stood)) {
+        return _words(track, entries, slot.height);
+      }
       return switch (trackConteRowOf(stood.layerId)) {
         final conte? => _conte(rows, track, conte.seat, entries),
         null => _camera(project, track, entries, slot.height),
@@ -157,6 +177,22 @@ class _StoryboardFolded {
       ),
     );
   }
+
+  /// The WORDS row (I-219), its blocks' words and all, display-only.
+  _FoldedStrip _words(
+    Track track,
+    List<StoryboardTimelineLayoutEntry> entries,
+    double height,
+  ) => (
+    rail: () => _state._rows.conteWordsLabel(track, chromeless: true),
+    frames: (context, geometry) => _StoryboardConteWordsRow(
+      trackId: track.id,
+      layoutEntries: entries,
+      height: height,
+      frameGeometry: geometry,
+      windowBucket: _still,
+    ),
+  );
 
   /// An S row: [at] is its track's place among the tracks and its slot.
   _FoldedStrip _se(

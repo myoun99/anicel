@@ -6,7 +6,7 @@ import '../theme/app_theme.dart';
 import '../widgets/ellipsis_text.dart';
 import 'editor_action_registry.dart';
 import 'editor_shortcut_bindings.dart';
-import 'shortcut_activator_codec.dart';
+import 'keyboard_board.dart';
 
 /// The live shortcut bindings, where every control below can read them.
 ///
@@ -84,7 +84,7 @@ String? shortcutKeys(EditorShortcutBindings? bindings, List<String> actionIds) {
   final keys = [
     for (final actionId in actionIds)
       if (bindings.primaryActivatorFor(actionId) case final activator?)
-        singleActivatorLabel(bindings.shownActivatorFor(actionId, activator)),
+        keyLabelHere(bindings.shownActivatorFor(actionId, activator)),
   ];
   return keys.isEmpty ? null : keys.join(', ');
 }

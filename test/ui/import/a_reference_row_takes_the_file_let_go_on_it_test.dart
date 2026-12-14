@@ -193,6 +193,9 @@ void main() {
               frames.frameCellExtent / 2,
           tester.getSize(target).height / 2,
         );
+    // F-702-Q5: what is picked lifts — and a press picks it.
+    await tester.tap(find.byKey(ValueKey<String>('media-asset-row-$path')));
+    await tester.pump(const Duration(milliseconds: 500));
     final gesture = await tester.startGesture(
       tester.getCenter(find.byKey(ValueKey<String>('media-asset-row-$path'))),
     );

@@ -8,6 +8,8 @@ import 'package:anicel/src/models/onion_skin_settings.dart';
 import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/tools_panel.dart';
+import 'package:anicel/src/ui/debug/frame_stats.dart';
+import 'package:anicel/src/ui/debug/frame_stats_readout.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/repaint_cause.dart';
 import 'package:anicel/src/ui/panels/onion_skin_panel.dart';
@@ -70,6 +72,7 @@ Future<void> _pump(
 
 const _red = Color(0xFFE53935);
 const _blue = Color(0xFF1E88E5);
+const _green = Color(0xFF43A047);
 
 /// An `outer` region holding an `inner` one, and a region `beside` them,
 /// all still at once — the outer one first in the order they paint, the
@@ -420,6 +423,120 @@ void main() {
     }
     expect(_region(tester).debugCaptureCount, 2, reason: '⛔premise: again');
     expect(bakes(), 1, reason: 'one counted with the window up');
+  });
+
+  testWidgets('every image taken adds its bytes to what the regions have '
+      'taken, where what they hold stays one image (F-656)', (tester) async {
+    final before = StillRaster.censusBytesTaken;
+    await _pump(tester, _box());
+    for (var still = 1; still <= StillRaster.stillFrames; still += 1) {
+      await _frame(tester);
+    }
+    final region = _region(tester);
+    expect(region.debugCaptureCount, 1, reason: '⛔premise: taken');
+    final image = region.rasterBytes;
+    expect(image, greaterThan(0), reason: '⛔premise: it holds one');
+    expect(StillRaster.censusBytesTaken - before, image);
+    for (var kept = 0; kept < StillRaster.framesToPay; kept += 1) {
+      await _frame(tester);
+    }
+    await _pump(tester, _box(color: _blue));
+    for (var still = 1; still <= StillRaster.stillFrames; still += 1) {
+      await _frame(tester);
+    }
+    expect(region.debugCaptureCount, 2, reason: '⛔premise: again');
+    expect(
+      StillRaster.censusBytesTaken - before,
+      2 * image,
+      reason: 'taken twice, the total says both',
+    );
+    expect(region.rasterBytes, image, reason: 'held, it is the one image');
+  });
+
+  testWidgets('each region\'s takes are told by its name, and the debug '
+      'window says whose the Σ is, most megapixels first (F-656)', (
+    tester,
+  ) async {
+    RegionTaken takenBy(String region) =>
+        StillRaster.censusTakenByRegion[region] ?? (takes: 0, bytes: 0);
+    expect(
+      [takenBy('f656-narrow'), takenBy('f656-wide')],
+      [(takes: 0, bytes: 0), (takes: 0, bytes: 0)],
+      reason: '⛔premise: names no other test took under',
+    );
+    // The window's reset: the regions the file's other tests took are
+    // none of the row's.
+    FrameStats.reset();
+    addTearDown(FrameStats.reset);
+    await pumpSurface(
+      tester,
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(
+            child: StillRaster(debugLabel: 'f656-narrow', child: _box()),
+          ),
+          Expanded(
+            flex: 3,
+            child: StillRaster(
+              debugLabel: 'f656-wide',
+              child: _box(color: _blue),
+            ),
+          ),
+        ],
+      ),
+      left: _left,
+      width: _width,
+      height: _height,
+    );
+    // One region's image a frame: the second still one is taken on the
+    // frame after the first's.
+    for (var still = 0; still <= StillRaster.stillFrames + 1; still += 1) {
+      await _frame(tester);
+    }
+    final regions = _regionsByLabel(tester);
+    final narrow = regions['f656-narrow']!;
+    final wide = regions['f656-wide']!;
+    expect(
+      [narrow.debugCaptureCount, wide.debugCaptureCount],
+      [1, 1],
+      reason: '⛔premise: each taken once',
+    );
+    expect(
+      wide.rasterBytes,
+      greaterThan(narrow.rasterBytes),
+      reason: '⛔premise: the wide one holds more',
+    );
+    expect(takenBy('f656-narrow'), (takes: 1, bytes: narrow.rasterBytes));
+    expect(takenBy('f656-wide'), (takes: 1, bytes: wide.rasterBytes));
+
+    FrameStats.debugFeed(<ui.FrameTiming>[
+      ui.FrameTiming(
+        vsyncStart: 0,
+        buildStart: 0,
+        buildFinish: 1000,
+        rasterStart: 1000,
+        rasterFinish: 2000,
+        rasterFinishWallTime: 2000,
+      ),
+    ]);
+    FrameStats.publish();
+    final stats = FrameStats.latest.value!;
+    expect(
+      [for (final taken in stats.regionsTaken) taken.region],
+      ['f656-wide', 'f656-narrow'],
+      reason: 'most megapixels first, whichever was taken first',
+    );
+    String said(String region) {
+      final (:takes, :bytes) = takenBy(region);
+      return '$region $takes · ${(bytes / 4 / 1e6).toStringAsFixed(2)}';
+    }
+
+    expect(
+      FrameStatsLines.caches(stats),
+      contains('retook  ${said('f656-wide')}  ${said('f656-narrow')}'),
+      reason: 'whose the Σ is, read off the window by a Copy',
+    );
   });
 
   testWidgets('taking an image asks for no frame of its own', (tester) async {
@@ -868,6 +985,109 @@ void main() {
       capturePixelAt(tester, bytes, const Offset(_left + 100, _top + 100)),
       _blue,
       reason: 'a region kept showing its old image',
+    );
+  });
+
+  testWidgets('a region inside a region that changes is taken again alone: '
+      'the outer keeps its image and draws the inner live (F-656)', (
+    tester,
+  ) async {
+    final color = ValueNotifier<Color>(_red);
+    addTearDown(color.dispose);
+    await _pump(
+      tester,
+      Column(
+        // Stretched: a box with no child of its own is as narrow as it may.
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: _box(color: _blue)),
+          Expanded(
+            child: StillRaster(
+              debugLabel: 'inner',
+              child: CustomPaint(painter: _Fill(color), size: Size.infinite),
+            ),
+          ),
+        ],
+      ),
+    );
+    final regions = _regionsByLabel(tester);
+    final outer = regions['test']!;
+    final inner = regions['inner']!;
+    bool bothTaken() => outer.debugDrawnFromImage && inner.debugDrawnFromImage;
+    for (var i = 0; i < 24 && !bothTaken(); i += 1) {
+      await _frame(tester);
+    }
+    expect(
+      bothTaken(),
+      isTrue,
+      reason: 'each is drawn from an image of its own: the outer holds none '
+          'of the inner\'s pixels',
+    );
+    final outerTaken = outer.debugCaptureCount;
+    final innerTaken = inner.debugCaptureCount;
+
+    color.value = _green;
+    for (var i = 0; i < 24; i += 1) {
+      await _frame(tester);
+    }
+
+    expect(
+      inner.debugCaptureCount,
+      greaterThan(innerTaken),
+      reason: '⛔premise: the inner took its own again',
+    );
+    expect(outer.debugCaptureCount, outerTaken, reason: 'the outer took none');
+    expect(outer.debugDrawnFromImage, isTrue);
+    final bytes = await captureBytes(tester);
+    expect(
+      capturePixelAt(tester, bytes, const Offset(_left + 100, _top + 150)),
+      _green,
+      reason: 'the inner shows what it holds now',
+    );
+    expect(
+      capturePixelAt(tester, bytes, const Offset(_left + 100, _top + 50)),
+      _blue,
+      reason: 'the outer shows its own',
+    );
+  });
+
+  // 🗣️the-section-ui-vanishes-from-the-timeline-and-conte-panels (유저
+  // 12-12): every timeline row is a region inside the dock's, and the
+  // section bands painted over the rows went under them once the dock
+  // stood still.
+  testWidgets('what is painted over a region inside a region stays over it '
+      'when the outer draws from its image', (tester) async {
+    await _pump(
+      tester,
+      Stack(
+        fit: StackFit.expand,
+        children: [
+          StillRaster(debugLabel: 'inner', child: _box()),
+          Positioned(
+            left: 0,
+            top: 0,
+            width: 40,
+            height: 60,
+            child: _box(color: _blue),
+          ),
+        ],
+      ),
+    );
+    final outer = _regionsByLabel(tester)['test']!;
+    for (var i = 0; i < 24 && !outer.debugDrawnFromImage; i += 1) {
+      await _frame(tester);
+    }
+    expect(outer.debugDrawnFromImage, isTrue, reason: '⛔premise');
+    final bytes = await captureBytes(tester);
+    expect(
+      capturePixelAt(tester, bytes, const Offset(_left + 20, _top + 30)),
+      _blue,
+      reason: 'painted after the inner region, over it',
+    );
+    expect(
+      capturePixelAt(tester, bytes, const Offset(_left + 100, _top + 100)),
+      _red,
+      reason: 'not vacuous: the inner region shows around it',
     );
   });
 

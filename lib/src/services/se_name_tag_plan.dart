@@ -119,6 +119,22 @@ class ResolvedSeNameTag {
   /// would stand.
   final TextCelContent? delivery;
 
+  /// This tag as it stands in its SHOT — [shot] the identity, so [placement]
+  /// is [inShot]: what the shot's own picture of its tags lays
+  /// (`FrameGhosts.nameTags`), keyed by tags a camera's move leaves as
+  /// they were.
+  ResolvedSeNameTag get inItsShot => ResolvedSeNameTag(
+    layerId: layerId,
+    content: content,
+    widthBudget: widthBudget,
+    shot: const LayerPlacement.identity(),
+    inShot: inShot,
+    opacity: opacity,
+    effects: effects,
+    line: line,
+    delivery: delivery,
+  );
+
   /// By value: a frame's picture is keyed by the tags it lays
   /// (`SeNameTagRowSignature`), and a key that misses an input merges two
   /// pictures into one.

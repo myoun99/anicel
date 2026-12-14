@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/se_name_tag.dart';
 import '../../models/text_cel_style.dart';
+import '../theme/disabled_ink.dart';
 import '../widgets/ellipsis_text.dart';
 import 'axis_turn.dart'
     show extentAcross, extentAlong, readableText, rectAlong;
@@ -20,6 +21,7 @@ class SeNameTagLanePreview extends StatelessWidget {
     required this.line,
     this.tag = const SeNameTag(),
     this.axis = Axis.horizontal,
+    this.lit = true,
   });
 
   final String name;
@@ -38,6 +40,11 @@ class SeNameTagLanePreview extends StatelessWidget {
   /// across the sheet's 23px column and ran 27px past it.
   final Axis axis;
 
+  /// Whether it stands lit: a file a window does not take shows its tag
+  /// dim (I-222-Q1), each colour of it dimmed itself — never under a layer
+  /// ([dimmedIfDisabled]).
+  final bool lit;
+
   @override
   Widget build(BuildContext context) {
     final box = tag.style.backgroundColor;
@@ -53,7 +60,9 @@ class SeNameTagLanePreview extends StatelessWidget {
         // clip.
         DecoratedBox(
           decoration: BoxDecoration(
-            color: box == null ? null : Color(box),
+            color: box == null
+                ? null
+                : dimmedIfDisabled(Color(box), enabled: lit),
             borderRadius: BorderRadius.circular(2),
           ),
           child: Padding(
@@ -99,18 +108,22 @@ class SeNameTagLanePreview extends StatelessWidget {
   /// [run], a run of the preview's letters in [style], with the lines they
   /// wear drawn over it ([SeNameTagPreviewLines]).
   Widget _lined(TextCelStyle style, Widget run) => CustomPaint(
-    foregroundPainter: SeNameTagPreviewLines(style: style, axis: axis),
+    foregroundPainter: SeNameTagPreviewLines(
+      style: style,
+      axis: axis,
+      lit: lit,
+    ),
     child: run,
   );
 
   /// [style]'s look at the rail's type size.
-  static TextStyle _styleOf(TextCelStyle style) => TextStyle(
+  TextStyle _styleOf(TextCelStyle style) => TextStyle(
     fontSize: 10,
     height: 1.1,
     fontWeight: style.bold ? FontWeight.w700 : FontWeight.w400,
     fontStyle: style.italic ? FontStyle.italic : FontStyle.normal,
     letterSpacing: style.letterSpacing == 0 ? null : style.letterSpacing / 4,
-    color: Color(style.color),
+    color: dimmedIfDisabled(Color(style.color), enabled: lit),
   );
 }
 
@@ -122,16 +135,24 @@ class SeNameTagLanePreview extends StatelessWidget {
 /// `cel_text_columns.dart` sets it), and through the middle — a pixel
 /// thick, not at the face's own numbers.
 class SeNameTagPreviewLines extends CustomPainter {
-  const SeNameTagPreviewLines({required this.style, required this.axis});
+  const SeNameTagPreviewLines({
+    required this.style,
+    required this.axis,
+    this.lit = true,
+  });
 
   final TextCelStyle style;
   final Axis axis;
+
+  /// Whether the lines stand lit ([SeNameTagLanePreview.lit]).
+  final bool lit;
 
   static const double _thickness = 1;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = Color(style.color);
+    final paint = Paint()
+      ..color = dimmedIfDisabled(Color(style.color), enabled: lit);
     final room = extentAcross(axis, size) - _thickness;
     // A line all along the run, [share] of the way across it.
     void lineAt(double share) => canvas.drawRect(
@@ -152,5 +173,7 @@ class SeNameTagPreviewLines extends CustomPainter {
 
   @override
   bool shouldRepaint(SeNameTagPreviewLines oldDelegate) =>
-      oldDelegate.style != style || oldDelegate.axis != axis;
+      oldDelegate.style != style ||
+      oldDelegate.axis != axis ||
+      oldDelegate.lit != lit;
 }

@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 pub(crate) use oracle::TempFile;
 use oracle::framed;
 
+mod five_one;
+mod low_rate_aac;
 mod movies;
 mod os;
 mod pins;
@@ -268,7 +270,7 @@ fn a_flac_behind_an_id3_tag_reads_as_the_flac_alone() {
 
 /// The AAC of `movie` as a bare ADTS stream: each packet behind the header
 /// an ADTS frame carries.
-fn adts_of(movie: &Path) -> Vec<u8> {
+pub(crate) fn adts_of(movie: &Path) -> Vec<u8> {
     use symphonia::core::formats::{FormatOptions, FormatReader, TrackType};
     use symphonia::core::io::{MediaSourceStream, MediaSourceStreamOptions};
     let file = std::fs::File::open(movie).expect("the fixture");

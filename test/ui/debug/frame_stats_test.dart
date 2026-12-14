@@ -27,6 +27,7 @@ import 'package:anicel/src/ui/debug/screen_asked.dart';
 import 'package:anicel/src/ui/debug/stroke_steps.dart';
 import 'package:anicel/src/ui/debug/warm_steps.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
+import 'package:anicel/src/ui/widgets/still_raster.dart';
 
 import '../../helpers/text_finders.dart';
 
@@ -374,6 +375,73 @@ void main() {
         FrameStats.latest.value!.bakesPerSecond,
         0,
         reason: 'no bakes happened between the two, so the slope is flat',
+      );
+    });
+
+    test('whose the bakes are stands on a row of its own whether or not '
+        'a region took any: none reads as a dash (F-656)', () {
+      FrameStats.debugFeed(<FrameTiming>[_frame(uiMs: 1, rasterMs: 1)]);
+      FrameStats.publish();
+      final stats = FrameStats.latest.value!;
+      expect(
+        stats.regionsTaken,
+        isEmpty,
+        reason: '⛔premise: no region took an image in this file',
+      );
+      expect(FrameStatsLines.caches(stats), contains('retook  —'));
+    });
+
+    test('the retook row names the two regions that took the most since '
+        'the window\'s reset, and counts the rest: what one took before it '
+        'is none of the row\'s (F-656)', () {
+      StillRaster.debugTook('f656-before', takes: 1, bytes: 4 * 9000000);
+      FrameStats.reset();
+      StillRaster.debugTook('f656-small', takes: 1, bytes: 4 * 100000);
+      StillRaster.debugTook('f656-large', takes: 2, bytes: 4 * 3000000);
+      StillRaster.debugTook('f656-middle', takes: 1, bytes: 4 * 2000000);
+      StillRaster.debugTook('f656-before', takes: 1, bytes: 4 * 1000000);
+      FrameStats.debugFeed(<FrameTiming>[_frame(uiMs: 1, rasterMs: 1)]);
+      FrameStats.publish();
+
+      expect(
+        FrameStatsLines.caches(FrameStats.latest.value!),
+        contains('retook  f656-large 2 · 3.00  f656-middle 1 · 2.00  +2'),
+        reason: 'f656-before took 10.00 in all, 1.00 of it since the reset',
+      );
+    });
+
+    test('the bakes are told as totals too: two readings apart say what '
+        'the work between them took, where the rate says the moment (F-656)',
+        () {
+      FrameStats.debugFeed(<FrameTiming>[
+        for (var i = 0; i <= 60; i += 1)
+          _frame(uiMs: 1, rasterMs: 1, atMs: i * 16),
+      ]);
+      FrameStats.publish();
+      final first = FrameStats.latest.value!;
+      expect(
+        first.bakesEver,
+        StaticRaster.censusCaptures + StillRaster.censusCaptures,
+      );
+      expect(
+        first.bakedMegapixelsEver,
+        StillRaster.censusBytesTaken / 4 / 1e6,
+      );
+
+      StaticRaster.debugNoteCapture();
+      StaticRaster.debugNoteCapture();
+      FrameStats.publish();
+      final second = FrameStats.latest.value!;
+      expect(second.bakesEver - first.bakesEver, 2);
+      expect(
+        FrameStatsLines.caches(second),
+        contains(
+          endsWith(
+            'Σ ${second.bakesEver} · '
+            '${second.bakedMegapixelsEver.toStringAsFixed(2)} Mpx',
+          ),
+        ),
+        reason: 'the totals on the baked line, read off it by a Copy',
       );
     });
 
@@ -1045,8 +1113,8 @@ void main() {
       expect(_said('12.3'), findsOneWidget);
       expect(_said('LATENCY'), findsOneWidget);
       expect(_said('SCREEN'), findsOneWidget);
-      expect(_said('layer   cache 3'), findsOneWidget);
-      expect(_said('picture cache 0'), findsOneWidget);
+      expect(_said('cache   layer 3'), findsOneWidget);
+      expect(_said('picture 0'), findsOneWidget);
     });
 
     testWidgets('prints the screens\' waits for a buffer Flutter can no '

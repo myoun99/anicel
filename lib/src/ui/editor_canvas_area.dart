@@ -35,7 +35,7 @@ import '../services/camera_path.dart' show CameraPath;
 import '../services/canvas_selection_shape.dart' show CanvasSelectionShape;
 import '../services/cut_piece_slot.dart';
 import '../services/playback/frame_demand.dart'
-    show DemandedPicture, FrameGhosts, standingPicturesOf;
+    show DemandedPicture, FrameGhosts, nameTagsPictureOf, standingPicturesOf;
 import '../services/playback/playback_frame_mapping.dart'
     show TrackStackContribution;
 import '../services/last_stroke_slot.dart';
@@ -101,12 +101,14 @@ import 'debug/device_grid_probe.dart';
 import 'debug/input_inspector.dart';
 import 'text/app_face.dart';
 import 'text/app_strings.dart';
-import 'dialogs/app_confirm_dialog.dart' show showAppNotice;
+import 'dialogs/app_confirm_dialog.dart'
+    show ConfirmChoice, ConfirmQuestion, askConfirm, showAppNotice;
 import 'text/se_name_tag_paint.dart';
 import 'timeline/colour_edit_rows.dart';
 import 'timeline/layer_label_controls.dart';
 import 'timeline/rasterize_reference_rows.dart' show rasterizeReferenceRows;
-import 'timeline/memo_token.dart' show AsPrinted, ByIdentity, ByList;
+import 'timeline/memo_token.dart'
+    show AsPrinted, ByIdentity, ByList, Kept, keptWhileSame;
 import 'timeline/timeline_drag_preview.dart'
     show
         BlockMoveDragPreview,
@@ -123,7 +125,8 @@ import '../services/layer_pose_matrix.dart'
         canvasToArtwork,
         picturePlacement,
         placedCorners,
-        placementOf;
+        placementOf,
+        viewportOfTheShot;
 import '../models/canvas_point.dart';
 import '../models/transform_track.dart'
     show
@@ -431,6 +434,15 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// See [EditorCanvasArea.toolHold].
   late final ToolHoldMemory _toolHold = widget.toolHold ?? ToolHoldMemory();
 
+  /// The frame the canvas was last turned to ([_FrameRetargetScope]): what
+  /// shows the frame hears it ([_InteractiveCanvasBuild._followingDragAndRun])
+  /// where a step hands the host back as it was.
+  final ValueNotifier<int> _frameTurnedTo = ValueNotifier<int>(-1);
+
+  /// The canvas as last built and what it was built on
+  /// ([_InteractiveCanvasBuild.buildInteractiveCanvas]).
+  final Map<Symbol, Kept<Object>> _canvasKept = {};
+
   /// The brush size at the start of a 3-finger size drag (PEN-7b); the
   /// drag maps EXPONENTIALLY from here (120px per doubling) so the feel
   /// is uniform at every size.
@@ -548,6 +560,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     final playback = widget.session.playbackRig.playback;
     playback.globalFrameIndexListenable.removeListener(_followTheRun);
     _activeStrokeOverlay.dispose();
+    _frameTurnedTo.dispose();
     super.dispose();
   }
 
@@ -719,7 +732,8 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
                 return _FrameRetargetScope(
                   session: session,
                   runPlaysHere: () => _playsOnTheCanvas,
-                  builder: (context) {
+                  turnedTo: _frameTurnedTo,
+                  builder: (context, handedDown) {
                     // Derived HERE (not captured above) so a seek-driven
                     // rebuild re-reads them at the new playhead.
                     final isCameraLayerActive = session.camera.isCameraLayerActive;
@@ -732,6 +746,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
                             session,
                             isCameraLayerActive: isCameraLayerActive,
                             showCameraOverlay: showCameraOverlay,
+                            handedDown: handedDown,
                           ),
                     );
                   },
@@ -996,7 +1011,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       return true;
     }
     if (_standingRowRasterizesFirst(session) case final reference?) {
-      unawaited(rasterizeReferenceRows(context, session, [reference]));
+      unawaited(_askThenRasterize(session, reference));
       return false;
     }
     cursorNotices.show(_drawRefusalFor(session));
@@ -1004,21 +1019,51 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   }
 
   /// The REFERENCE row you stand on when a stroke rasterizes it first
-  /// ([StrokeRefusal.rasterizesFirst]) — its press the reference header's
-  /// own (`rasterizeReferenceRows`), behind the wait window, one undo step,
-  /// and the stroke drawn by the next press. Null on any other row, and on
-  /// a property lane of it.
+  /// ([StrokeRefusal.rasterizesFirst]) — asked first ([_askThenRasterize]),
+  /// then its press the reference header's own (`rasterizeReferenceRows`),
+  /// behind the wait window, one undo step, and the stroke drawn by the next
+  /// press. Null on any other row, and on a property lane of it.
   ///
   /// 🗣️I-205 ④ (유저 2026-12-09 「참조레이어도 브러시같은거 사용시 자동
   /// 래스터라이즈? 클튜처럼」) and its Q2 (「애초에 펜 댈때 바로
   /// 안그려져도됨」): the press ends at the rasterize, as a press on an
   /// empty cell ends at its block where nothing makes one.
+  /// ↩️🗣️F-699 (유저 2026-12-12): 「바로 래스터라이즈하는데 참조된
+  /// 상태입니다. 래스터라이즈하겠습니까? 라고 띄우고」 — the press rasterized
+  /// at once (853eb094c); it asks now, and only a yes rasterizes.
   static Layer? _standingRowRasterizesFirst(EditorSessionManager session) =>
       _rowAcceptsStrokes(session.standing.currentRowListenable.value) &&
           session.editingCanvas.activeRowStrokeRefusal ==
               StrokeRefusal.rasterizesFirst
       ? session.activeLayer
       : null;
+
+  /// Asks whether [reference] — the row a stroke was pressed on — is to be
+  /// rasterized, and rasterizes it on a yes alone (🗣️F-699). Any other
+  /// answer leaves the row a reference and the press ends where it is.
+  Future<void> _askThenRasterize(
+    EditorSessionManager session,
+    Layer reference,
+  ) async {
+    final strings = AppText.strings;
+    final yes = await askConfirm(
+      context,
+      ConfirmQuestion(
+        keys: (
+          window: const ValueKey<String>('reference-stroke-rasterize-ask'),
+          decline: const ValueKey<String>('reference-stroke-rasterize-no'),
+          accept: const ValueKey<String>('reference-stroke-rasterize-yes'),
+        ),
+        title: reference.name,
+        message: strings.referenceStrokeRasterizeAsk,
+      ),
+      accept: ConfirmChoice(strings.guideRasterize),
+    );
+    if (yes != true || !mounted) {
+      return;
+    }
+    await rasterizeReferenceRows(context, session, [reference]);
+  }
 
   /// Where a value of [layer]'s OWN pose shows on the canvas, and back —
   /// through the placement of the folders above it
@@ -2202,10 +2247,21 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
 /// ([_InteractiveCanvasBuild._followingDragAndRun]). A committed seek still
 /// retargets, and the run's end builds the canvas again through the
 /// playback flag above, at the frame it stopped on.
+///
+/// 🔬A STEP IS NOT A PASS (card a-scrub-step-builds-the-whole-canvas, the
+/// law F-657 set for the frame panels): a step moves the frame and nothing
+/// else — it notifies no session — so the host is handed back as it was
+/// wherever what it stands on at the new frame is what it stood on
+/// ([_InteractiveCanvasBuild.buildInteractiveCanvas]), and what shows the
+/// frame hears [turnedTo] for itself. A build handed down from above may
+/// have changed anything the host reads, so it counts ([builder]'s second
+/// argument) and builds the host anew. ↩️Every step built the host and the
+/// panel under it again (81 widgets a step inside a cut, 12-12).
 class _FrameRetargetScope extends StatefulWidget {
   const _FrameRetargetScope({
     required this.session,
     required this.runPlaysHere,
+    required this.turnedTo,
     required this.builder,
   });
 
@@ -2215,7 +2271,13 @@ class _FrameRetargetScope extends StatefulWidget {
   /// ([_EditorCanvasAreaState._playsOnTheCanvas]) — then a step of the
   /// cursor is not this scope's to follow.
   final bool Function() runPlaysHere;
-  final WidgetBuilder builder;
+
+  /// Told the frame each time the canvas turns to one.
+  final ValueNotifier<int> turnedTo;
+
+  /// The canvas, with how many builds have been handed down to this scope
+  /// from above — the same count across its own steps.
+  final Widget Function(BuildContext context, int handedDown) builder;
 
   @override
   State<_FrameRetargetScope> createState() => _FrameRetargetScopeState();
@@ -2224,6 +2286,10 @@ class _FrameRetargetScope extends StatefulWidget {
 class _FrameRetargetScopeState extends State<_FrameRetargetScope> {
   int _builtFrameIndex = -1;
   bool _seekDeferredByStroke = false;
+
+  /// How many builds have been handed down from above
+  /// ([_FrameRetargetScope.builder]).
+  int _handedDown = 0;
 
   @override
   void initState() {
@@ -2236,6 +2302,7 @@ class _FrameRetargetScopeState extends State<_FrameRetargetScope> {
   @override
   void didUpdateWidget(covariant _FrameRetargetScope oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _handedDown += 1;
     if (!identical(oldWidget.session, widget.session)) {
       oldWidget.session.frameSeekCommitted.removeListener(_onSeekCommitted);
       oldWidget.session.editingFrameCursor.removeListener(_onCursorStepped);
@@ -2285,16 +2352,18 @@ class _FrameRetargetScopeState extends State<_FrameRetargetScope> {
   }
 
   void _retargetIfFrameChanged() {
-    if (widget.session.currentFrameIndex == _builtFrameIndex) {
+    final frame = widget.session.currentFrameIndex;
+    if (frame == _builtFrameIndex) {
       return;
     }
+    widget.turnedTo.value = frame;
     setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     _builtFrameIndex = widget.session.currentFrameIndex;
-    return widget.builder(context);
+    return widget.builder(context, _handedDown);
   }
 }
 

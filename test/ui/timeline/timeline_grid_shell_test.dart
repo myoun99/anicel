@@ -38,6 +38,7 @@ void main() {
           activeLayer: ValueNotifier(null),
           ground: const Color(0xFF123456),
           framesPerSecond: 30,
+          seLinesRead: true,
           layers: [folder, member],
           attachGroups: const {},
           controllers: [controller],

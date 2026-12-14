@@ -20,7 +20,7 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/audio/audio_peaks_extractor.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart'
-    show StoryboardConteCreatePainter, StoryboardPanel;
+    show StoryboardNoContePainter, StoryboardPanel;
 import 'package:anicel/src/ui/timeline/dialogue_fit_text.dart';
 import 'package:anicel/src/ui/timeline/timeline_current_row.dart';
 import 'package:anicel/src/ui/widgets/tick_layer.dart'
@@ -35,28 +35,8 @@ typedef _Host = ({
   ValueNotifier<Project> project,
   ValueNotifier<AudioPeaks?> heard,
   ValueNotifier<CutId> active,
-  _HeardCut under,
   ValueNotifier<TimelineRowAddress?> standing,
 });
-
-/// The cut under the playhead, counting who hears it.
-class _HeardCut extends ValueNotifier<CutId?> {
-  _HeardCut(super.value);
-
-  int hearers = 0;
-
-  @override
-  void addListener(VoidCallback listener) {
-    hearers += 1;
-    super.addListener(listener);
-  }
-
-  @override
-  void removeListener(VoidCallback listener) {
-    hearers -= 1;
-    super.removeListener(listener);
-  }
-}
 
 /// 🚨I-57 (10-14): A STORYBOARD BUILT AGAIN FOR NOTHING HANDS BACK EVERY ROW
 /// OF ITS TRACK'S STRIP AS IT WAS — and builds one again the moment what it
@@ -131,13 +111,8 @@ void main() {
   );
 
   /// The panel as a host builds it: again whenever [_Host.notify] moves, of
-  /// what [host] holds then — the cut under the playhead [under] where one
-  /// is handed instead.
-  Future<void> pumpHost(
-    WidgetTester tester,
-    _Host host, {
-    _HeardCut? under,
-  }) => tester.pumpWidget(
+  /// what [host] holds then.
+  Future<void> pumpHost(WidgetTester tester, _Host host) => tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
         body: ValueListenableBuilder<int>(
@@ -145,7 +120,6 @@ void main() {
           builder: (_, _, _) => StoryboardPanel(
             project: host.project.value,
             stoodCut: ValueNotifier<CutId?>(host.active.value),
-            cutUnderPlayhead: under ?? host.under,
             currentRowHooks: TimelineCurrentRowHooks(currentRow: host.standing),
             pixelsPerFrame: 8,
             projectFrameRate: ProjectFrameRate.fps24,
@@ -163,14 +137,12 @@ void main() {
       project: ValueNotifier<Project>(projectWith(seLayer())),
       heard: ValueNotifier<AudioPeaks?>(heard),
       active: ValueNotifier<CutId>(const CutId('c1')),
-      under: _HeardCut(const CutId('c1')),
       standing: ValueNotifier<TimelineRowAddress?>(null),
     );
     addTearDown(host.notify.dispose);
     addTearDown(host.project.dispose);
     addTearDown(host.heard.dispose);
     addTearDown(host.active.dispose);
-    addTearDown(host.under.dispose);
     addTearDown(host.standing.dispose);
     return host;
   }
@@ -252,13 +224,12 @@ void main() {
   testWidgets('🚨a cut crossed builds no row of the strip — none of them '
       'shows which cut you stand in', (tester) async {
     final host = newHost(heard: peaks);
-    // Stood on the V row, whose bands wash the cut under the playhead: the
-    // crossing is news to its painter, never a row built again.
+    // Stood on the V row, whose cut under the playhead wears the wash over
+    // the row (F-657-Q2): the crossing is news to no row.
     host.standing.value = const TrackRowAddress(TrackId('t'));
     await pumpHost(tester, host);
     final before = rowsNow(tester);
 
-    host.under.value = const CutId('c2');
     host.active.value = const CutId('c2');
     host.notify.value += 1;
     await tester.pump();
@@ -328,7 +299,7 @@ void main() {
                       ),
                     )
                     .painter!
-                as StoryboardConteCreatePainter)
+                as StoryboardNoContePainter)
             .spans;
     expect(buttons(), [
       (start: 0, endExclusive: 12),
@@ -340,33 +311,6 @@ void main() {
     await tester.pump();
 
     expect(buttons(), [(start: 12, endExclusive: 24)]);
-  });
-
-  testWidgets('🚨what a V row hears it lets go of — when its track goes, '
-      'when it is handed another cut under the playhead, and when the panel '
-      'goes', (tester) async {
-    final host = newHost(heard: peaks);
-    await pumpHost(tester, host);
-    final hearing = host.under.hearers;
-    expect(hearing, greaterThan(0), reason: 'premise: the V row hears it');
-
-    host.project.value = projectWith(seLayer(), trackId: 'u');
-    host.notify.value += 1;
-    await tester.pump();
-    expect(
-      host.under.hearers,
-      hearing,
-      reason: 'the new track hears it, and the gone one no longer',
-    );
-
-    final handedAnew = _HeardCut(const CutId('c1'));
-    addTearDown(handedAnew.dispose);
-    await pumpHost(tester, host, under: handedAnew);
-    expect(host.under.hearers, 0, reason: 'the one it was handed before');
-    expect(handedAnew.hearers, hearing);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    expect(handedAnew.hearers, 0);
   });
 }
 

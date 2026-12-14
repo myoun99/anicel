@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/ui/panel_picture_paint.dart' show panelBandHeight;
 import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_hover.dart'
+    show TimelineHoverWash, TimelineWash;
 
 /// The cut row's blocks are PAINTED, so tests read them off the painter's
 /// probe instead of hunting for a widget key per cut.
@@ -80,6 +82,56 @@ Rect cutBlockScreenRect(WidgetTester tester, String cutId, {String? trackId}) {
     }
   }
   fail('no painted cut block for $cutId');
+}
+
+/// The wash of the V row's cut you stand on, in SCREEN coordinates — the
+/// band ground it covers ([StoryboardCutBandWash]) — or null where no V
+/// row's cut is stood on. It lies over the row, on the group's standing
+/// layer (F-657-Q2).
+({Rect rect, StoryboardCutBandWash wash})? standingCutWash(
+  WidgetTester tester,
+) {
+  final washes = find.byKey(const ValueKey<String>('storyboard-standing-wash'));
+  for (final (index, element) in washes.evaluate().indexed) {
+    if ((element.widget as DecoratedBox).decoration
+        case final StoryboardCutBandWash wash) {
+      return (rect: tester.getRect(washes.at(index)), wash: wash);
+    }
+  }
+  return null;
+}
+
+/// The hover's wash where the pointer stands, in SCREEN coordinates — a
+/// V row's cut's over its band ground ([StoryboardCutBandWash]), any other
+/// unit's over its box — or null where it shows none.
+TimelineWash? hoverWashOnScreen(WidgetTester tester) {
+  final hovers = find.byType(TimelineHoverWash);
+  for (final (index, element) in hovers.evaluate().indexed) {
+    final hover = element.widget as TimelineHoverWash;
+    final at = hover.hover.value;
+    final wash = at == null ? null : hover.washOf(at);
+    if (wash != null) {
+      return (
+        rect: wash.rect.shift(tester.getTopLeft(hovers.at(index))),
+        decoration: wash.decoration,
+      );
+    }
+  }
+  return null;
+}
+
+/// Whether [wash], laid at [rect] on screen, lies over [cutId]'s block.
+bool washLiesOverCut(
+  WidgetTester tester,
+  Rect rect,
+  String cutId, {
+  String? trackId,
+}) {
+  final block = cutBlockScreenRect(tester, cutId, trackId: trackId);
+  return (rect.left - block.left).abs() <= 1 &&
+      (rect.right - block.right).abs() <= 1 &&
+      (rect.top - block.top).abs() <= 0.5 &&
+      (rect.bottom - block.bottom).abs() <= 0.5;
 }
 
 Offset cutBlockCenter(WidgetTester tester, String cutId, {String? trackId}) =>

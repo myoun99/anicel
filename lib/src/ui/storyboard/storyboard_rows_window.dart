@@ -50,10 +50,10 @@ class _StoryboardRowsWindow {
   WindowMoveKeep stripKeepOf(int trackIndex) =>
       _stripKeeps.putIfAbsent(trackIndex, WindowMoveKeep.new);
 
-  /// What the frozen rows' band keeps of the rows each keep keeps where
-  /// the scroll carries them (F-689) — its own, so neither column lets go
-  /// of the other's rows.
-  final Map<WindowMoveKeep, WindowMoveKeep> _bandKeeps = Map.identity();
+  /// What each frozen rows' band keeps of the rows each keep keeps where
+  /// the scroll carries them (F-689) — its own, so no column lets go of
+  /// another's rows: the band at the top's and the foot's (I-219).
+  final Map<(WindowMoveKeep, FrozenEdge), WindowMoveKeep> _bandKeeps = {};
 
   /// The cut stood in as each keep last laid its rows in.
   final Map<WindowMoveKeep, CutId?> _stoodLaid = Map.identity();
@@ -67,9 +67,9 @@ class _StoryboardRowsWindow {
   /// pass, kept by [keep] across the moves ([WindowMoveKeep]); [newPass]
   /// wraps the first lay of a pass.
   ///
-  /// On the frozen rows' band ([onTheFrozenBand]) it lays the frozen rows
-  /// alone, kept by a keep of the band's own; elsewhere it lays none of
-  /// them (F-689).
+  /// On a frozen rows' band ([frozenBandOf]) it lays that band's frozen
+  /// rows alone, kept by a keep of the band's own; elsewhere it lays none
+  /// of them (F-689) — at the top or at the foot (I-219).
   Widget laidColumn(
     WindowMoveKeep keep,
     _LaidRows rows, {
@@ -85,10 +85,10 @@ class _StoryboardRowsWindow {
       // a fifth of a strip's (the test VM, 12-11).
       listenable: Listenable.merge([bucket, _state._stoodCut]),
       builder: (context, _) {
-        final band = onTheFrozenBand(context);
-        final kept = band
-            ? _bandKeeps.putIfAbsent(keep, WindowMoveKeep.new)
-            : keep;
+        final band = frozenBandOf(context);
+        final kept = band == null
+            ? keep
+            : _bandKeeps.putIfAbsent((keep, band), WindowMoveKeep.new);
         final stood = _state._stoodIn;
         final moved = _stoodLaid[kept] != stood;
         _stoodLaid[kept] = stood;
@@ -101,7 +101,7 @@ class _StoryboardRowsWindow {
             fresh && newPass != null ? newPass(laid) : laid();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: band ? _state._rows.onTheBand(lay) : lay(),
+          children: band == null ? lay() : _state._rows.onTheBand(band, lay),
         );
       },
     );
@@ -121,21 +121,23 @@ class _StoryboardRowsWindow {
   }
 
   /// Track [trackIndex]'s rows as this lay lays them, kept by [keep] — on
-  /// the frozen rows' [band], the frozen ones alone; its projection rows
-  /// asked again where the cut stood in moved since [keep] last laid them
-  /// ([stoodMoved]).
+  /// a frozen rows' [band], that band's frozen ones alone; its projection
+  /// rows asked again where the cut stood in moved since [keep] last laid
+  /// them ([stoodMoved]).
   _WindowedRows rowsOf(
     int trackIndex,
     WindowMoveKeep keep, {
-    bool band = false,
+    FrozenEdge? band,
     bool stoodMoved = false,
   }) {
     final table = _state._railRows.windowTable;
+    final freeze = _state._freeze;
     return _WindowedRows(
       table,
       (
         window: _walk.laid(),
-        frozen: _state._freeze.count,
+        frozen: freeze.count,
+        trailFrom: table.slots.length - freeze.trailCount,
         band: band,
         stoodMoved: stoodMoved,
       ),
@@ -205,14 +207,17 @@ typedef _RowsWindowTable = ({
 });
 
 /// Which of the table's rows a lay builds: the ones [window] reaches —
-/// every one while the view has no extent — less the first [frozen],
-/// which the frozen rows' band holds; on the [band], those alone (F-689).
-/// Where the cut stood in moved since the keep last laid ([stoodMoved]),
-/// the projection rows among them are asked again what they show.
+/// every one while the view has no extent — less the first [frozen] and
+/// those from [trailFrom] on, which the frozen rows' bands hold; on a
+/// [band], its own alone (F-689 · I-219) — none, the rows the scroll
+/// carries. Where the cut stood in moved
+/// since the keep last laid ([stoodMoved]), the projection rows among them
+/// are asked again what they show.
 typedef _RowsCut = ({
   TimelineVisibleRange? window,
   int frozen,
-  bool band,
+  int trailFrom,
+  FrozenEdge? band,
   bool stoodMoved,
 });
 
@@ -238,13 +243,19 @@ final class _WindowedRows {
   /// [units] where they stand: each built while a row of it stands in the
   /// window or a pointer holds it — as [_cut] cuts the frozen rows — and a
   /// run of the others one spacer as tall as they lie.
+  ///
+  /// Units all another column's ([_othersAt]) are one gap of their own
+  /// ([_OthersGap]): what a section's zone stands over in that column
+  /// alone ([othersAlone]).
   List<Widget> lay(List<_RowUnit> units) {
     final laid = <Widget>[];
     var gap = 0.0;
+    var own = false;
     for (final unit in units) {
       final first = _slot;
       final last = _table.edges.unitOf(first).last;
       _slot = last + 1;
+      own = own || !_othersAt(first);
       final head = _headOf(first);
       if (_builds(first, last) || _holds(first, head)) {
         if (gap > 0) {
@@ -274,10 +285,17 @@ final class _WindowedRows {
       }
     }
     if (gap > 0) {
-      laid.add(SizedBox(height: gap));
+      laid.add(own ? SizedBox(height: gap) : _OthersGap(gap));
     }
     return laid;
   }
+
+  /// Whether [laid] — a lay of this one's — is rows another column lays
+  /// alone ([lay]): a section's zone over them stands in that column, and
+  /// none here (I-219: the foot's band, always laid, would lay every zone
+  /// again over nothing it shows).
+  static bool othersAlone(List<Widget> laid) =>
+      laid.isNotEmpty && laid.every((row) => row is _OthersGap);
 
   /// [build]'s widget, kept as the rows are while only the window moves —
   /// what stands beside the rows off the pass alone (a section's zone, ④).
@@ -294,24 +312,37 @@ final class _WindowedRows {
   }) => _keep.keptPiece(key, piece, inputs, wrap ?? (piece) => piece);
 
   bool _builds(int first, int last) {
-    final cut = _cut;
-    if (cut.band || first < cut.frozen) {
-      return cut.band && first < cut.frozen;
+    if (_othersAt(first)) {
+      return false;
     }
-    return switch (cut.window) {
+    return switch (_cut.window) {
+      _ when _cut.band != null => true,
       null => true,
       final window =>
         first < window.endIndexExclusive && last >= window.startIndex,
     };
   }
 
+  /// Whether the unit at [first] is another column's to lay: a band's,
+  /// where the scroll carries the rows; the scroll's or the other band's,
+  /// on a band (F-689 · I-219).
+  bool _othersAt(int first) {
+    final own = _paneSlots(
+      _cut.band,
+      frozen: _cut.frozen,
+      trailFrom: _cut.trailFrom,
+      count: _table.slots.length,
+    );
+    return first < own.first || first >= own.end;
+  }
+
   /// Whether a pointer holds the unit at [first], stood on as [head],
-  /// where the scroll carries it — the band builds every row it holds.
+  /// where the scroll carries it — a band builds every row it holds.
   bool _holds(int first, TimelineRowAddress? head) =>
       head != null &&
       _held.held == head &&
-      !_cut.band &&
-      first >= _cut.frozen;
+      _cut.band == null &&
+      !_othersAt(first);
 
   /// The address a unit's head row is stood on by, or null for a row nobody
   /// stands on (an S slot with no layer).
@@ -340,4 +371,24 @@ final class _WindowedRows {
       child: column,
     );
   }
+}
+
+/// The gap a lay leaves where every unit it was handed is another column's
+/// ([_WindowedRows.othersAlone]).
+/// The slots of [count] that [pane] lays: a frozen band's own — the first
+/// [frozen] at the top, from [trailFrom] on at the foot — or, where the
+/// scroll carries the rows, those between (F-689 · I-219).
+({int first, int end}) _paneSlots(
+  FrozenEdge? pane, {
+  required int frozen,
+  required int trailFrom,
+  required int count,
+}) => switch (pane) {
+  FrozenEdge.lead => (first: 0, end: frozen),
+  FrozenEdge.trail => (first: trailFrom, end: count),
+  null => (first: frozen, end: trailFrom),
+};
+
+final class _OthersGap extends SizedBox {
+  const _OthersGap(double height) : super(height: height);
 }

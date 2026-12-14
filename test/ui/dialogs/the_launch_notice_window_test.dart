@@ -39,9 +39,6 @@ LaunchNoticeContent _content({
   String number = '1091',
 }) => LaunchNoticeContent(
   (language, section) => switch (section) {
-    LaunchNoticeSection.notice =>
-      '## Pre-release ${language.name}\n\nA build before release.\n\n'
-          'Files may not open.',
     LaunchNoticeSection.debugOpening =>
       '## Debug ${language.name}\n\nA debug build.',
     LaunchNoticeSection.whatsNew => whatsNew,
@@ -119,7 +116,6 @@ void main() {
     await launch(tester);
 
     expect(_window, findsOneWidget);
-    expect(find.text('Pre-release en'), findsOneWidget);
     expect(find.text('One thing changed.'), findsOneWidget);
     expect(find.text('Tell us en.'), findsOneWidget);
     // The build beside the title (app-version-shown) — `dev`, as a build
@@ -215,7 +211,6 @@ void main() {
     await pumpHost(tester, _MemoryStore());
     await launch(tester);
 
-    expect(find.text('Pre-release ko'), findsOneWidget);
     expect(find.text('Tell us ko.'), findsOneWidget);
     expect(find.text('안내 · dev'), findsOneWidget);
     expect(find.text('다음부터 표시 안 함'), findsOneWidget);
@@ -253,7 +248,7 @@ void main() {
   // 🗣️유저 2026-11-16 (board launch-notice-says-debug-build): 「디버그에서만
   // 앱에서 내역 내리는거고」.
   testWidgets('🎯a build no round stamped has no what\'s-new — not even its '
-      'place — and opens as a debug build; the rest is the notice\'s own', (
+      'place — and opens as a debug build, with those words alone', (
     tester,
   ) async {
     await pumpHost(
@@ -265,9 +260,6 @@ void main() {
 
     expect(find.text('Debug en'), findsOneWidget);
     expect(find.text('A debug build.'), findsOneWidget);
-    expect(find.text('Pre-release en'), findsNothing);
-    expect(find.text('A build before release.'), findsNothing);
-    expect(find.text('Files may not open.'), findsOneWidget);
     expect(find.text('Tell us en.'), findsOneWidget);
     expect(_sendFeedback, findsOneWidget);
     expect(_whatsNewFold, findsNothing);
@@ -275,23 +267,33 @@ void main() {
     expect(
       find.descendant(of: _body, matching: find.byType(Divider)),
       findsOneWidget,
-      reason: 'the one between the notice and the feedback — none kept '
-          'for the what\'s-new',
+      reason: 'the one between the debug words and the feedback — none '
+          'kept for the what\'s-new',
     );
   });
 
-  testWidgets('⛔a round\'s build is as it was: its notice as the file says, '
-      'and the what\'s-new under its own divider', (tester) async {
+  // 🗣️유저 2026-12-14 (the-launch-notice-drops-the-pre-release-warning):
+  // 「메시지로 이전파일 안열릴수있으니 의견보내기로 보내란거 없애는거」.
+  testWidgets('🎯a round\'s build opens on the feedback — nothing before it, '
+      'not even a divider — and the what\'s-new under its own divider', (
+    tester,
+  ) async {
     await pumpHost(tester, _MemoryStore());
     await launch(tester);
 
-    expect(find.text('Pre-release en'), findsOneWidget);
-    expect(find.text('A build before release.'), findsOneWidget);
     expect(find.text('Debug en'), findsNothing);
     expect(find.text('One thing changed.'), findsOneWidget);
+    final body = tester.getRect(_body);
+    final feedback = tester.getRect(find.text('Tell us en.'));
+    expect(
+      feedback.top - body.top,
+      lessThan(feedback.height),
+      reason: 'the feedback\'s words open the window',
+    );
     expect(
       find.descendant(of: _body, matching: find.byType(Divider)),
-      findsNWidgets(2),
+      findsOneWidget,
+      reason: 'the what\'s-new\'s alone',
     );
   });
 

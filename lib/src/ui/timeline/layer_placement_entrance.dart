@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/layer.dart';
+import '../../services/import/import_layer_spot.dart' show DroppedFiles;
 import '../media/media_asset_drop_target.dart';
 import 'axis_turn.dart' show partAlong;
 import 'layer_drop_policy.dart' show layerRowsOf, nearestLayerGap;
@@ -45,15 +46,15 @@ class LayerPlacementEntrance extends StatelessWidget {
   final ({List<TimelineDisplayRow> rows, TimelineRowEdges edges}) Function()
   rows;
 
-  final void Function(List<Layer> displayLayers, int slot, String path)
+  final void Function(List<Layer> displayLayers, int slot, DroppedFiles dropped)
   onDrop;
-  final void Function(List<Layer> displayLayers, int slot, String path)?
+  final void Function(List<Layer> displayLayers, int slot, DroppedFiles dropped)?
   onHover;
   final VoidCallback? onLeave;
 
   /// Whether that file can land at that gap — the chip's answer; null is
   /// yes.
-  final bool Function(List<Layer> displayLayers, int slot, String path)?
+  final bool Function(List<Layer> displayLayers, int slot, DroppedFiles dropped)?
   accepts;
 
   @override
@@ -63,16 +64,16 @@ class LayerPlacementEntrance extends StatelessWidget {
         ? null
         : (data, globalPosition) {
             final gap = _gapAt(context, globalPosition);
-            return accepts!(gap.layers, gap.slot, data.path);
+            return accepts!(gap.layers, gap.slot, data.dropped);
           },
     onHover: (data, globalPosition) {
       final gap = _gapAt(context, globalPosition);
-      onHover?.call(gap.layers, gap.slot, data.path);
+      onHover?.call(gap.layers, gap.slot, data.dropped);
     },
     onLeave: onLeave,
     onDrop: (data, globalPosition) {
       final gap = _gapAt(context, globalPosition);
-      onDrop(gap.layers, gap.slot, data.path);
+      onDrop(gap.layers, gap.slot, data.dropped);
     },
   );
 

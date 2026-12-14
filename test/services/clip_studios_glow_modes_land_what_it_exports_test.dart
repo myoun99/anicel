@@ -9,9 +9,10 @@ import '../helpers/pixels_laid_in_a_mode.dart';
 
 /// 🔬WHAT CLIP STUDIO EXPORTS (brush-fidelity Q3 · Q6, 유저 2026-10-17: 「13개
 /// + 클튜의 발광 둘」): one flat stroke over a grey ramp, exported under each
-/// of its four modes (`参考/CSP_decode/1017`) and read across. `source` and
-/// `ground` are the stroke's channel and the ramp's byte there, `landed` the
-/// byte of the export. ±2: the stroke's own byte is read off the export too.
+/// of its four modes (`reference/formats/clip-studio/1017`) and read across.
+/// `source` and `ground` are the stroke's channel and the ramp's byte there,
+/// `landed` the byte of the export. ±2: the stroke's own byte is read off the
+/// export too.
 const _alpha = 127;
 
 const _exported = <BrushBlendMode, List<({int source, int ground, int landed})>>{

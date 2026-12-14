@@ -458,27 +458,25 @@ void main() {
         ),
       );
       await tester.pump();
-      // Every shelf stands shut (menu-rows-and-panels-are-shortcut-rows,
-      // the brush bundles' own law): these cases are about what stands
-      // INSIDE the two brush shelves, so they open them first — their
-      // place and 도구 (F-580; 세부 도구 from F-560 until then), then each
-      // — as a person would.
-      for (final shelf in [
-        ShortcutShelf.canvas,
-        ShortcutShelf.tools,
-        ...brushActionShelves.values,
-      ]) {
-        final twirl = find.named('shortcut-bundle-shelf-${shelf.name}');
-        await wheelUntilVisible(tester, twirl);
-        await tester.tap(twirl);
-        await tester.pump();
-      }
+      // These cases are about what stands INSIDE the two brush shelves: a
+      // tool's own under its row in 캔버스 › 도구 (F-580), the shelf the
+      // window opens on, each open (the-shortcut-window-reads-like-the-pros
+      // -Q4 a). ↩️Every shelf stood shut, and these opened their place, 도구
+      // and each first.
       return bindings;
     }
 
     Finder rowOf(String actionId) =>
         find.byKey(ValueKey<String>('shortcut-record-$actionId'));
     Finder twirlOf(String bundle) => find.named('shortcut-bundle-$bundle');
+
+    /// What found [actionId]'s row says under its name of where it stands
+    /// (🗣️the-shortcut-window-reads-like-the-pros-Q4: 「검색 · 키로 찾은
+    /// 줄마다 … 자리를 함께 적는다」) — when it says [word].
+    Finder saysWhere(String actionId, String word) => find.descendant(
+      of: find.byKey(ValueKey<String>('shortcut-row-$actionId')),
+      matching: find.textContaining(word),
+    );
 
     /// Whether [bundle]'s twirl stands open — as the twirl itself was told.
     bool isOpen(WidgetTester tester, String bundle) => tester
@@ -574,8 +572,10 @@ void main() {
 
     // 🗣️I-168: a title found by its words shows every brush it holds — by
     // a key, the ones that hold the key.
-    testWidgets('searched by a key, an open bundle shows only the brushes '
-        'that hold it', (tester) async {
+    testWidgets('searched by a key, only the brushes that hold it — each '
+        'saying the group it stands in — and that group stands open after', (
+      tester,
+    ) async {
       final bindings = await pump(tester);
       final maru = presetId('maru');
       bindings.setActivators(maru, const [
@@ -588,7 +588,21 @@ void main() {
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.f9);
       await tester.pump();
-      expect(brushRows(tester), [groupId(inks), maru]);
+      expect(brushRows(tester), [maru]);
+      expect(saysWhere(maru, 'Inks'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('shortcut-search-by-key-clear')),
+      );
+      await tester.pump();
+      expect(brushRows(tester), [
+        groupId(inks),
+        presetId('g-pen'),
+        maru,
+        groupId(empty),
+        groupId(chalks),
+        'brush-root',
+      ]);
     });
 
     testWidgets('holds a bundle per group, shut — once under each tool\'s '
@@ -769,31 +783,25 @@ void main() {
       );
     });
 
-    testWidgets('🗣️「검색하면 맞는 묶음이 펼쳐진다」 — a brush found opens its '
-        'bundle on what was found, in each tool\'s rows, and the bundle '
-        'stays open after', (tester) async {
+    testWidgets('🗣️「검색하면 맞는 묶음이 펼쳐진다」 — a brush found is listed '
+        'saying its group, in each tool\'s rows, and its bundle stands open '
+        'after', (tester) async {
       await pump(tester);
       await tester.enterText(search, 'maru');
       await tester.pump();
-      expect(brushRows(tester), [groupId(inks), presetId('maru')]);
-      expect(brushRows(tester, eraser), [
-        groupId(inks, eraser),
-        presetId('maru', eraser),
-      ]);
-      expect(
-        isOpen(tester, groupId(inks)),
-        isTrue,
-      );
-
-      // The twirl folds a bundle the search opened, like any other.
-      await tester.tap(twirlOf(groupId(inks)));
-      await tester.pump();
-      expect(brushRows(tester), [groupId(inks)]);
-      await tester.tap(twirlOf(groupId(inks)));
-      await tester.pump();
+      expect(brushRows(tester), [presetId('maru')]);
+      expect(brushRows(tester, eraser), [presetId('maru', eraser)]);
+      for (final tool in [brushTool, eraser]) {
+        expect(
+          saysWhere(presetId('maru', tool), 'Inks'),
+          findsOneWidget,
+          reason: tool.name,
+        );
+      }
 
       await tester.enterText(search, '');
       await tester.pump();
+      expect(isOpen(tester, groupId(inks)), isTrue);
       expect(brushRows(tester), [
         groupId(inks),
         presetId('g-pen'),
@@ -802,29 +810,39 @@ void main() {
         groupId(chalks),
         'brush-root',
       ]);
+      expect(brushRows(tester, eraser), contains(presetId('maru', eraser)));
+
+      // The twirl folds a bundle the search opened, like any other.
+      await bringIn(tester, twirlOf(groupId(inks)));
+      await tester.tap(twirlOf(groupId(inks)));
+      await tester.pump();
+      expect(brushRows(tester), [
+        groupId(inks),
+        groupId(empty),
+        groupId(chalks),
+        'brush-root',
+      ]);
     });
 
     testWidgets('a GROUP found shows every brush it holds; a loose brush '
-        'found shows under the root section\'s word', (tester) async {
+        'found says the root section\'s word where it stands', (tester) async {
       await pump(tester);
       await tester.enterText(search, 'chalks');
       await tester.pump();
       expect(brushRows(tester), [groupId(chalks), presetId('soft')]);
-      expect(find.text(brushRootSectionLabel), findsNothing);
+      expect(find.textContaining(brushRootSectionLabel), findsNothing);
 
       await tester.enterText(search, 'orphan');
       await tester.pump();
-      expect(brushRows(tester), ['brush-root', presetId('orphan')]);
-      expect(brushRows(tester, eraser), [
-        'eraser-root',
-        presetId('orphan', eraser),
-      ]);
-      expect(
-        find.text(brushRootSectionLabel),
-        findsNWidgets(2),
-        reason: 'one under each tool\'s heading',
-      );
-      expect(headings(tester), brushActionShelves.values);
+      expect(brushRows(tester), [presetId('orphan')]);
+      expect(brushRows(tester, eraser), [presetId('orphan', eraser)]);
+      for (final tool in [brushTool, eraser]) {
+        expect(
+          saysWhere(presetId('orphan', tool), brushRootSectionLabel),
+          findsOneWidget,
+          reason: tool.name,
+        );
+      }
     });
 
     testWidgets('a tool\'s heading found shows that tool\'s rows alone', (
@@ -834,8 +852,16 @@ void main() {
       await tester.enterText(search, 'eraser tool brushes');
       await tester.pump();
       expect(brushRows(tester), isEmpty);
-      expect(brushRows(tester, eraser), isNotEmpty);
-      expect(headings(tester), [brushActionShelves[eraser]]);
+      final found = brushRows(tester, eraser);
+      expect(found, isNotEmpty);
+      const shelf = ShortcutShelf.eraserToolBrushes;
+      expect(
+        saysWhere(
+          found.first,
+          AppText.strings.shortcutShelfName(shelf.name, shelf.label),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a group\'s key is recorded on its title row — the row of '
@@ -843,6 +869,7 @@ void main() {
       final bindings = await pump(tester);
       await tester.enterText(search, 'chalks');
       await tester.pump();
+      await bringIn(tester, rowOf(groupId(chalks, eraser)));
       await tester.tap(rowOf(groupId(chalks, eraser)));
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.keyK);

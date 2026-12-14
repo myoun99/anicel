@@ -106,6 +106,26 @@ void main() {
     });
   });
 
+  test('🚨a folder a build script is run again on is read as its every '
+      'file, never as the folder (the-wide-check-batches-compile-past-the-'
+      'silence-cutoff)', () {
+    made('checkout/sdk/webp/src/enc.c');
+    made('checkout/sdk/webp/src/dsp/yuv.h');
+    final read = readByTheBuild(
+      [Uri.file('${root.path}/checkout/sdk/webp')],
+      output: Directory('${root.path}/out').uri,
+      rust: rust,
+      checkout: checkout,
+    );
+    expect(
+      names(read).where((name) => name.startsWith('checkout/sdk/webp')),
+      unorderedEquals([
+        'checkout/sdk/webp/src/enc.c',
+        'checkout/sdk/webp/src/dsp/yuv.h',
+      ]),
+    );
+  });
+
   test('on Windows a path lies under its folder whatever their case', () {
     final built = made('out/target/release/lib.d').uri;
     final upper = Uri.file(

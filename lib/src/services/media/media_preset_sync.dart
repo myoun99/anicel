@@ -24,30 +24,35 @@ import 'media_facts.dart' show keptPicturesOf, placedKindOf;
 /// picks the fields as well as the places; Q6 「시안대로」 — the 시안's ③
 /// draws a sound's four: 시작 · 길이 · 이름 · 대사. Q7 (kind-too-off): a
 /// picture's fit and, where its preset keeps one picture, its kind.
+/// 🗣️F-705-Q1 (유저 2026-12-13): 「「레이어 이름」 칸 추가 — 처음엔 꺼 둠」
+/// — a placed row's name, which took the pool's name as it landed and
+/// does not follow a rename of it.
 enum MediaSyncField {
   start,
   length,
   fit,
   kind,
+  layerName,
   nameTag,
   words;
 
   /// What the window starts with: the start and the length. A block's name
   /// tag and words differ from cut to cut as a rule — 시안 ③: 「이름은
-  /// 컷마다 다른 게 정상이라 꺼 둔다」 — and a fit and a kind are asked for
-  /// too (Q7 kind-too-off).
+  /// 컷마다 다른 게 정상이라 꺼 둔다」 — and a fit, a kind (Q7
+  /// kind-too-off) and a row's name (F-705-Q1) are asked for too.
   static const Set<MediaSyncField> asked = {start, length};
 }
 
 /// What a preset places of a file at a place: where in the file the place
 /// starts and how long its block is — null while the file's length is not
-/// known — how it fits a picture to the cut and the kind of row it makes,
-/// and a sound block's name tag and words.
+/// known — how it fits a picture to the cut, the kind of row it makes and
+/// that row's name, and a sound block's name tag and words.
 typedef MediaSyncPreset = ({
   int? start,
   int? length,
   MediaFitMode fit,
   LayerKind kind,
+  String layerName,
   String nameTag,
   String words,
 });
@@ -56,7 +61,8 @@ typedef MediaSyncPreset = ({
 /// in what the placement counts — the start and the length are the first
 /// and the count of [MediaPreset.spanOf], what the file's door lands with
 /// (`ProjectImportDoors`, `kept.first` · `kept.count`); the kind is the
-/// pool's ([placedKindOf]); the name tag and the words are what
+/// pool's ([placedKindOf]); the row's name the one a landing gives it
+/// ([mediaAssetNameFor]); the name tag and the words are what
 /// [placedSoundBlockOf] names a new sound block.
 MediaSyncPreset syncPresetOf(MediaAsset entry, {required int? length}) {
   final block = placedSoundBlockOf(entry, named: entry.name);
@@ -68,6 +74,7 @@ MediaSyncPreset syncPresetOf(MediaAsset entry, {required int? length}) {
     length: kept?.count,
     fit: entry.preset.fit,
     kind: placedKindOf(entry),
+    layerName: mediaAssetNameFor(entry, entry.path),
     nameTag: block.seName,
     words: block.words,
   );
@@ -96,6 +103,7 @@ final class MediaSyncPlace {
     this.size,
     this.kind,
     this.cels = 1,
+    this.layerName,
     this.nameTag,
     this.words,
   });
@@ -129,6 +137,9 @@ final class MediaSyncPlace {
   /// ([layerKindHolds]).
   final int cels;
 
+  /// A row's name — null where the place is no row showing the file.
+  final String? layerName;
+
   /// A sound block's name tag (`Frame.seName`) and its words (`Frame.name`),
   /// empty where it has none — null where the place is no sound block.
   final String? nameTag;
@@ -140,6 +151,7 @@ final class MediaSyncPlace {
     if (lengths != null) MediaSyncField.length,
     if (size != null) MediaSyncField.fit,
     if (kind != null) MediaSyncField.kind,
+    if (layerName != null) MediaSyncField.layerName,
     if (nameTag != null) MediaSyncField.nameTag,
     if (words != null) MediaSyncField.words,
   };
@@ -165,6 +177,8 @@ final class MediaSyncPlace {
     MediaSyncField.length => _anyBut(lengths, placed.length),
     MediaSyncField.fit => size != null && size!.held != size!.placed,
     MediaSyncField.kind => kind != null && kind != placed.kind,
+    MediaSyncField.layerName =>
+      layerName != null && layerName != placed.layerName,
     MediaSyncField.nameTag => nameTag != null && nameTag != placed.nameTag,
     MediaSyncField.words => words != null && words != placed.words,
   };
@@ -261,6 +275,7 @@ MediaSyncPlace? _rowPlaceOf(
     ),
     kind: _kindSetIn(row, entry) ? row.kind : null,
     cels: row.frames.length,
+    layerName: row.name,
   );
 }
 

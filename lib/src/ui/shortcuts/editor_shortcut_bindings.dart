@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -9,6 +10,7 @@ import 'brush_actions.dart';
 import 'editor_action_registry.dart';
 import 'focused_text_field.dart';
 import 'held_key_repeats.dart';
+import 'keyboard_board.dart';
 import 'lone_modifiers.dart';
 import 'panel_actions.dart';
 import 'sheet_arrow.dart';
@@ -227,14 +229,40 @@ class EditorShortcutBindings extends ChangeNotifier {
   /// presses anything the two agree: the engine syncs to Windows first.
   bool presses(String actionId, KeyEvent event) {
     late final held = _keysHeldAsTheyAre();
+    final here = _keysOnThisMachine();
     for (final activator in activatorsFor(actionId)) {
-      for (final form in _pressedBy(actionId, activator, () => held)) {
+      for (final form in _pressedBy(actionId, activator, () => held, here)) {
         if (form.accepts(event, ModifierKeys.keyboard)) {
           return true;
         }
       }
     }
     return false;
+  }
+
+  /// Every action's live keys in the forms they are pressed in on [board]
+  /// under [platform] — the forms [presses] asks one action's of, on the
+  /// machine's board, for every action at once: what the shortcut window's
+  /// keyboard drawing asks of the key-down each of its keys sends
+  /// (`BoardReading`), so a key a layout types differently is coloured
+  /// where it presses and nowhere else.
+  ///
+  /// 🚨[board] is the drawing's — the one looked at; the app's own keys
+  /// are pressed on the machine's ([KeyboardBoard.ofThisMachine], 관제
+  /// 2026-12-13: 「그림은 고른 배열로, 단축키 맵은 실제 배열로 법에 묻기」).
+  Map<String, List<ShortcutActivator>> pressedForms({
+    required KeyboardBoard? board,
+    required TargetPlatform platform,
+  }) {
+    final held = _keysHeldAsTheyAre();
+    final on = (board: board, platform: platform);
+    return {
+      for (final definition in definitions)
+        definition.id: [
+          for (final activator in activatorsFor(definition.id))
+            ..._pressedBy(definition.id, activator, () => held, on),
+        ],
+    };
   }
 
   /// [activator]'s forms for [actionId] ([_formsOf]), and its forms under
@@ -255,11 +283,12 @@ class EditorShortcutBindings extends ChangeNotifier {
     String actionId,
     SingleActivator activator,
     Set<String> Function() held,
+    _KeysOn on,
   ) sync* {
-    yield* _formsOf(actionId, activator);
+    yield* _formsOf(actionId, activator, on);
     final other = otherCommandOf(activator);
     if (other != null && !held().contains(activatorKey(other))) {
-      yield* _formsOf(actionId, other);
+      yield* _formsOf(actionId, other, on);
     }
   }
 
@@ -309,6 +338,7 @@ class EditorShortcutBindings extends ChangeNotifier {
   Iterable<ShortcutActivator> _formsOf(
     String actionId,
     SingleActivator activator,
+    _KeysOn on,
   ) {
     if (isModifiersAlone(activator)) {
       return [
@@ -320,7 +350,7 @@ class EditorShortcutBindings extends ChangeNotifier {
     }
     final place = _turnOf(actionId, activator);
     return place == null
-        ? pressableForms(activator)
+        ? pressableForms(activator, board: on.board, platform: on.platform)
         : [SheetTurnedActivator(activator, () => sheet, place.keys)];
   }
 
@@ -395,6 +425,7 @@ class EditorShortcutBindings extends ChangeNotifier {
   Map<ShortcutActivator, Intent> get shortcuts {
     final map = <ShortcutActivator, Intent>{};
     final held = _keysHeldAsTheyAre();
+    final here = _keysOnThisMachine();
     for (final definition in definitions) {
       // A HELD action is taken on the way past (EditorKeyHolds), never
       // dispatched as an intent.
@@ -402,7 +433,12 @@ class EditorShortcutBindings extends ChangeNotifier {
         continue;
       }
       for (final activator in activatorsFor(definition.id)) {
-        for (final form in _pressedBy(definition.id, activator, () => held)) {
+        for (final form in _pressedBy(
+          definition.id,
+          activator,
+          () => held,
+          here,
+        )) {
           map[form] = EditorActionIntent(definition.id);
         }
       }
@@ -658,20 +694,27 @@ class EditorShortcutBindings extends ChangeNotifier {
     }
   }
 
-  /// Whether [resetAll] would change anything — a key or a touch gesture
-  /// recorded over the preset in use. The button that presses it is out
-  /// where it would not (F-583).
-  bool get resetAllChanges =>
-      _overrides.isNotEmpty || _touchOverrides.isNotEmpty;
+  /// Whether [resetPreset] would change anything on [preset] — a key
+  /// recorded while it was in use. Its reset is out where it would not
+  /// (F-583).
+  bool resetChanges(ShortcutLayout preset) =>
+      _recordedUnder(preset).isNotEmpty;
 
-  /// Back to the keys the preset in use ships with, and the registry's touch
-  /// gestures. What was recorded under another preset stays with it.
-  void resetAll() {
-    if (!resetAllChanges) {
+  /// [preset] back to the keys it was made with — the ones the app ships
+  /// it with, or a preset of the user's its own: what was recorded while it
+  /// was in use goes, and every other preset keeps what it holds.
+  ///
+  /// 🗣️a-built-in-preset-resets-from-its-row-Q1 a (유저 2026-12-13, through
+  /// 관제): its KEYS alone — a touch gesture is no preset's, and goes back
+  /// by its own action's reset ([resetAction]). ↩️The window's one reset, of
+  /// the preset in use, took every touch gesture back with the keys till
+  /// then: a leftover of R11-⑨'s days, when one set held every key.
+  void resetPreset(ShortcutLayout preset) {
+    final recorded = _recordedUnder(preset);
+    if (recorded.isEmpty) {
       return;
     }
-    _overrides.clear();
-    _touchOverrides.clear();
+    recorded.clear();
     _persist();
     notifyListeners();
   }
@@ -783,53 +826,105 @@ class EditorShortcutBindings extends ChangeNotifier {
   }
 }
 
-/// Every form in which [activator] can be pressed: the key itself, and —
-/// where a layout puts the character that key names on Shift — the
-/// combination that TYPES it.
+/// Where the shortcuts' keys are asked of: a keyboard's board, and the
+/// platform that names its keys.
+typedef _KeysOn = ({KeyboardBoard? board, TargetPlatform platform});
+
+/// The keys of the machine the app runs on — its board where the OS says
+/// one ([KeyboardBoard.ofThisMachine]).
+_KeysOn _keysOnThisMachine() =>
+    (board: KeyboardBoard.ofThisMachine(), platform: defaultTargetPlatform);
+
+/// Every form in which [activator] can be pressed on [board], [platform]
+/// naming its keys.
 ///
 /// 🚨★★A KEY IS THE CHARACTER IT TYPES (a-key-is-the-character-it-types).
 /// 🗣️유저 2026-09-13 (I-19): 「일본어 키보드나 한국어 상태등 키보드가 영어가
 /// 아닐때도 대응하도록」. A binding like `=` names a character, but a
-/// [SingleActivator] matches a logical KEY, and Windows names a printable
-/// key by what it types UNSHIFTED. On a JIS keyboard `=` is Shift+-: the
-/// event is `minus` with Shift held, typing '=', and `SingleActivator(equal)`
-/// never sees it — the Solo key had no way in at all. ↩️Solo ships on T
-/// since F-261; the law stands for every binding that names a character,
-/// the ones a user records included.
+/// [SingleActivator] matches a logical KEY — the key the platform names,
+/// which on Windows is its virtual key's US meaning, whatever the layout
+/// prints on it (🔬measured on JIS, [KeyCap.heard]): JIS's ^ key arrives
+/// as `quote`, its @ as `backquote`, its ; as `equal`. ↩️Till 12-13
+/// this read 「Windows names a printable key by what it types UNSHIFTED」 — true
+/// of US alone: on JIS, `^` and Ctrl+`@` (CLIP STUDIO's turn right and
+/// straighten) pressed nothing (card
+/// on-windows-a-jis-symbol-key-is-named-by-its-us-twin, pressed on the
+/// Surface). So on a known board a binding naming a character is pressed
+/// where the board types it:
+///  * on its own key — unless the board's key of that name types another
+///    character (JIS's `equal` key types ;, and is no `=`);
+///  * on the board's key of the character ([KeyboardBoard.capTyping]), as
+///    [platform] names it, with the binding's modifiers — under Ctrl too,
+///    where no character arrives;
+///  * with no Shift of its own, on the key the board types it on under
+///    Shift ([KeyboardBoard.capShifting]) — JIS's `=` is Shift+-.
+/// ⚠️Where no board is known ([KeyboardBoard.ofWindows]: a 101/102-key
+/// keyboard under a layout not the US one; every platform but Windows,
+/// which names a key by its layout's character already): its own key, and
+/// the character TYPED under Shift ([ShiftTypedActivator]) — a form a
+/// known board keeps too, for a layout it guesses wrong.
 ///
-/// ⛔ONLY UNDER SHIFT, and that is not a preference. Shift is the one way a
-/// character arrives under ANOTHER key's name (a key is named by its
-/// unshifted character), so it is exactly the case a key binding misses. A
-/// plain [CharacterActivator] would also answer keys that type the same
-/// character without Shift — the numpad's `.` would step a frame the way
-/// `.` does, which nobody asked for.
+/// ⛔ONLY UNDER SHIFT for a typed form, and ONLY THE BOARD'S ONE KEY of a
+/// character — not a preference. A plain [CharacterActivator] would answer
+/// every key that types the character with no Shift: the number pad's `.`
+/// would step a frame the way `.` does, JIS's ろ would press what ¥ is
+/// bound to — which nobody asked for. A second key typing a character is
+/// a key of its own.
 ///
-/// ⚠️Only a binding with no Shift of its own names a character; Shift+.
-/// names the `>` KEY. And only one printed character that is not a letter:
-/// a letter key reports its own letter on every layout already.
-/// ⚠️Where the platform types no character — Windows under Ctrl — the typed
-/// form never matches, and the key alone answers as it always did.
-/// ⚠️A key bound explicitly beats the typed form of another binding: the
+/// ⚠️Only one printed character that is not a letter names one: a letter
+/// key reports its own letter on every layout already.
+/// ⚠️A binding with Shift of its own names a KEY — Shift+. is the `>` key
+/// — and takes no typed form: on a layout that types `.` under Shift, the
+/// `.` it types belongs to a binding that names `.`.
+/// ⚠️A key bound explicitly beats another binding's typed form: those are
+/// unkeyed ([ShiftTypedActivator], [ShiftedOnBoardActivator]), and the
 /// Shortcuts manager tries keyed activators before unkeyed ones.
-Iterable<ShortcutActivator> pressableForms(SingleActivator activator) sync* {
-  yield activator;
-  final label = activator.trigger.keyLabel;
-  final namesACharacter =
-      !activator.shift &&
-      label.runes.length == 1 &&
-      label.trim().isNotEmpty &&
-      label.toLowerCase() == label.toUpperCase();
-  if (namesACharacter) {
-    yield ShiftTypedActivator(
-      CharacterActivator(
-        label,
-        control: activator.control,
-        alt: activator.alt,
-        meta: activator.meta,
-      ),
-    );
+Iterable<ShortcutActivator> pressableForms(
+  SingleActivator activator, {
+  KeyboardBoard? board,
+  TargetPlatform? platform,
+}) sync* {
+  final on = platform ?? defaultTargetPlatform;
+  final character = characterNamedBy(activator.trigger);
+  final own = board?.capHeardAs(activator.trigger, on);
+  if (character == null || own == null || own.types == character) {
+    yield activator;
   }
+  if (character == null) {
+    return;
+  }
+  if (board?.capTyping(character)?.heardOn(on) case final key?
+      when key != activator.trigger) {
+    yield _onKey(activator, key, shift: activator.shift);
+  }
+  if (activator.shift) {
+    return;
+  }
+  if (board?.capShifting(character)?.heardOn(on) case final key?) {
+    yield ShiftedOnBoardActivator(_onKey(activator, key, shift: true));
+  }
+  yield ShiftTypedActivator(
+    CharacterActivator(
+      character,
+      control: activator.control,
+      alt: activator.alt,
+      meta: activator.meta,
+    ),
+  );
 }
+
+/// [activator]'s modifiers on [key], with [shift] held or not.
+SingleActivator _onKey(
+  SingleActivator activator,
+  LogicalKeyboardKey key, {
+  required bool shift,
+}) => SingleActivator(
+  key,
+  control: activator.control,
+  shift: shift,
+  alt: activator.alt,
+  meta: activator.meta,
+);
 
 /// [timeline] — a direction key written as the timeline reads it — pressed
 /// on whichever sheet is up: the key that arrives is turned by [turn] to its
@@ -904,6 +999,21 @@ class ShiftTypedActivator extends ShortcutActivator {
 
   @override
   String debugDescribeKeys() => 'Shift-typed ${typed.debugDescribeKeys()}';
+}
+/// [key] — the key a known board types a binding's character on under
+/// Shift ([pressableForms]) — tried as a typed form is: after every key
+/// bound explicitly (no [triggers]), so a binding of that very key wins.
+class ShiftedOnBoardActivator extends ShortcutActivator {
+  const ShiftedOnBoardActivator(this.key);
+
+  final SingleActivator key;
+
+  @override
+  bool accepts(KeyEvent event, HardwareKeyboard state) =>
+      key.accepts(event, state);
+
+  @override
+  String debugDescribeKeys() => 'board-shifted ${key.debugDescribeKeys()}';
 }
 
 /// [alone] — a key that is modifiers alone ([modifiersAlone]) — pressed: one

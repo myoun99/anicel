@@ -96,7 +96,7 @@ class ImportMediaCommand implements Command {
 
     if (assetAdditions.isNotEmpty) {
       final known = {for (final asset in project.mediaAssets) asset.path};
-      repository.updateMediaAssets([
+      repository.updateMediaPool([
         ...project.mediaAssets,
         for (final asset in assetAdditions)
           if (known.add(asset.path)) asset,
@@ -162,7 +162,7 @@ class ImportMediaCommand implements Command {
     for (final insertion in (_cutInsertions ?? const <CutInsertion>[]).reversed) {
       insertion.revert(repository);
     }
-    repository.updateMediaAssets(poolBefore);
+    repository.updateMediaPool(poolBefore);
     editingSession.setActiveCutId(previousActiveCutId);
   }
 }

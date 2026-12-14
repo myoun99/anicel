@@ -9,14 +9,16 @@ import 'sheet_image_cache.dart' show SheetImageLookup;
 /// WHAT A PAPER IS EDITED WITH — the workspace's own, handed to a window
 /// that edits the papers its panels edit (I-127, 유저 2026-10-25: 「동일하게
 /// 선택중인 도구로 편집하는느낌」): the tool in hand and the app's memory of a
-/// tool held over it ([ToolHoldMemory]), each sheet's ink and brush switch,
-/// and the pictures the photos and logos are drawn from.
+/// tool held over it ([ToolHoldMemory]), the colour behind the one in hand,
+/// each sheet's ink and brush switch, and the pictures the photos and logos
+/// are drawn from.
 ///
 /// The panels' own controllers and switches, so a page edited in the window
 /// is the page the panel shows, and its switch the panel's.
 typedef PaperEditing = ({
   ValueListenable<BrushToolState> tool,
   ToolHoldMemory? toolHold,
+  ValueListenable<int>? colorBackground,
   TimesheetInkController timesheetInk,
   ValueNotifier<bool> timesheetBrushAllowed,
   CutEnvelopeInkController envelopeInk,

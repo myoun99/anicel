@@ -197,7 +197,7 @@ class _WorkspaceBrushPresets {
     // 2. F-250: the group this tool last held a brush in remembers it — for
     //    every road a brush is taken up by, which all pass here.
     _state._brushGroups.remember(state.tool, preset);
-    final key = _handKey(state.tool, presetId);
+    final key = brushHandKey(state.tool, presetId);
     // The brush's OWN blend rides in its shape — not `activeBlendMode`,
     // which answers 消去 for the eraser tool no matter what the brush says;
     // writing that back would make every eraser preset claim erase as an
@@ -263,7 +263,7 @@ class _WorkspaceBrushPresets {
     BrushPreset preset,
     CanvasTool tool,
   ) {
-    final overlay = _brushHandSettings[_handKey(tool, preset.id)];
+    final overlay = _brushHandSettings[brushHandKey(tool, preset.id)];
     return from.withPreset(
       preset,
       tool: tool,
@@ -287,7 +287,7 @@ class _WorkspaceBrushPresets {
     final id = state.presetId;
     final preset = id == null ? null : _presetNamed(id);
     if (preset == null ||
-        !_brushHandSettings.containsKey(_handKey(state.tool, preset.id))) {
+        !_brushHandSettings.containsKey(brushHandKey(state.tool, preset.id))) {
       return null;
     }
     return () =>
@@ -452,17 +452,6 @@ class _WorkspaceBrushPresets {
     }
     return null;
   }
-
-  /// Where the bank files what [tool] set on [preset].
-  ///
-  /// The BRUSH tool files under the preset's own id — the key exports carry
-  /// ([_handSettingsToCarry]), so a brush file still takes what the hand set
-  /// on it to the other side. The ERASER files under its own
-  /// name: each paint tool keeps its own settings (R11-④), and a size set
-  /// while erasing must not come back the next time that brush is picked to
-  /// draw with — which one key shared by both tools would do.
-  static String _handKey(CanvasTool tool, BrushPresetId preset) =>
-      tool == CanvasTool.brush ? preset.value : '${tool.name}:${preset.value}';
 
   /// 🚨★★★THE LIBRARY OPENS SHOWING THE BRUSH THAT IS IN HAND.
   ///

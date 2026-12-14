@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import '../helpers/dart_sources.dart';
 
@@ -18,10 +20,14 @@ import '../helpers/dart_sources.dart';
 void main() {
   test('every ＋ glyph in the app takes its colour from AppColors.addGlyph', () {
     final offenders = <String>[];
+    final readsOfThePlus = _readsOfThePlus();
     for (final file in dartFilesUnder('lib')) {
       final path = file.path.replaceAll(r'\', '/');
       final source = file.readAsStringSync();
-      for (final match in _plusGlyph.allMatches(source)) {
+      for (final match in [
+        ..._plusGlyph.allMatches(source),
+        ...readsOfThePlus.allMatches(source),
+      ]) {
         // The colour is rarely on the same line as the glyph — it is an
         // argument two or three lines down — so the unit here is a window of
         // source, not a line.
@@ -68,11 +74,31 @@ const String _aFlyoutCommandThatAdds = 'does: PanelFlyoutActionDoes.adds';
 /// glyphs, and the law is about the bare plus.
 final RegExp _plusGlyph = RegExp(r'Icons\.add\b');
 
+/// The ＋ an action's button reads from the one 「동작 → 아이콘」 table
+/// (🗣️the-shortcut-window-shows-each-actions-icon, 유저 2026-12-14) — the
+/// table names it once, as `_add`, and the buttons of the actions it gives
+/// it to are where the accent is painted, so those reads are pluses too.
+RegExp _readsOfThePlus() {
+  final table = File(
+    'lib/src/ui/shortcuts/editor_action_icons.dart',
+  ).readAsStringSync();
+  final ids = [
+    for (final entry in RegExp(
+      r'EditorActionIds\.(\w+): _add,',
+    ).allMatches(table))
+      entry.group(1)!,
+  ];
+  expect(ids, isNotEmpty, reason: '⛔premise: the table gives a ＋');
+  return RegExp(
+    'editorAction(?:Icon|Glyph)\\(EditorActionIds\\.(?:${ids.join('|')})\\)',
+  );
+}
+
 const int _window = 320;
 
 /// Where a plus is NOT an add affordance wearing the accent.
 ///
-/// Both entries are the same shape: a plus that is already inside something
+/// Each entry is the same shape: a plus that is already inside something
 /// that says what it does, where an accent would be shouting a second time.
 const List<String> _allowed = [
   // A LEADING GLYPH IN A MENU ROW. The row's label is right there — "Same
@@ -89,4 +115,9 @@ const List<String> _allowed = [
   // what a rail button shows when its group holds no panels yet, standing
   // in for the icon of the first tab that lands there.
   'tabs.isEmpty ? Icons.add',
+  // THE TABLE'S ONE ＋ (the-shortcut-window-shows-each-actions-icon). It
+  // names the glyph; the buttons that read it are scanned above as pluses
+  // of their own, and the shortcut window lists it among peers, as a menu
+  // row does.
+  'const IconData _add = Icons.add',
 ];

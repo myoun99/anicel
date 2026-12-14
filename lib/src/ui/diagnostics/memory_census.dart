@@ -1,7 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:gpu_engine/gpu_engine.dart'
-    show GpuFloods, GpuMask, GpuReadout, GpuStampPicture, GpuVideoMemory;
+    show
+        GpuFloods,
+        GpuMask,
+        GpuReadout,
+        GpuSheets,
+        GpuStampPicture,
+        GpuVideoMemory;
 
 import '../../native/app_gpu_engine.dart';
 import '../../native/engine_selection_masks.dart';
@@ -532,6 +538,9 @@ MemoryCensus collectMemoryCensus(Iterable<EditorSessionManager> sessions) {
           // in for the reason `drawings` gives above; the canvas's own
         // view, when it takes one, is no timeline's and needs a row.
         (name: 'screen textures', bytes: ScreenTexture.liveBytes),
+        // And what they are drawn from, kept between their frames: the
+        // composite of what each shows, at its world's pixels.
+        (name: 'screen sheets', bytes: GpuSheets.liveBytes),
         // And what the batch that draws them keeps between frames: the
         // words' atlas, the planes, the waves' unders.
         (name: 'grid batch', bytes: AppGpuGridBatch.keptGridBytes),

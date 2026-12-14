@@ -171,6 +171,13 @@ Future<void> main(List<String> handedAtLaunch) async {
     yield licenceEntry(const [
       'Zstandard',
     ], await rootBundle.loadString('assets/licenses/LICENSE-zstd.txt'));
+    // IPADIC, the dictionary the engine drafts a dialogue's reading from
+    // (I-217, packages/gpu_engine/rust/native/reading): NAIST's licence asks
+    // that its notice go with every copy, the ICOT terms within it — not a
+    // registry crate, so rust_crates.json never lists it.
+    yield licenceEntry(const [
+      'IPADIC',
+    ], await rootBundle.loadString('assets/licenses/LICENSE-IPADIC.txt'));
     // FreeBSD msun's sine, cosine and exponential, ported into the app's
     // Dart (lib/src/core/alike_maths.dart) so every device works them out
     // alike: Sun's notice asks to be preserved — the engine's `libm` crate

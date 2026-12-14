@@ -33,6 +33,8 @@ import 'package:anicel/src/ui/canvas/row_transform_box.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
+import '../../helpers/camera_path_drawn.dart';
+
 /// I-89-Q9 — a layer's position walks a path on the canvas by the camera's
 /// code (유저 2026-10-12: 「같은 코드로 레이어 위치 레인에도」): drawn
 /// standing on its position lane, where the box that moves its keys is,
@@ -156,7 +158,7 @@ void main() {
   /// Where the keys' crosses stand on the screen: the middle of each arm a
   /// key's cross reaches with, two a key.
   List<Offset> keyCrosses(WidgetTester tester) => [
-    for (final mark in overlay(tester).marks)
+    for (final mark in cameraPathDrawn(tester).marks)
       if (mark is SheetStroke &&
           !mark.closed &&
           mark.points.length == 2 &&
@@ -215,7 +217,7 @@ void main() {
     ]);
     expect(box(tester).tangents, hasLength(1), reason: 'the key at 5\'s');
     expect(
-      overlay(tester).centreTrail,
+      cameraPathDrawn(tester).centreTrail,
       isEmpty,
       reason: 'a point\'s one trail is its middle\'s — the camera\'s line '
           'is not drawn twice',

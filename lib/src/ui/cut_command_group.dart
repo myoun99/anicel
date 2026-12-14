@@ -15,6 +15,7 @@ import 'dialogs/canvas_size_dialog.dart';
 import 'dialogs/new_cut_dialog.dart';
 import 'editor_session_manager.dart';
 import 'session/canvas_adjust.dart';
+import 'shortcuts/editor_action_icons.dart' show editorActionIcon;
 import 'shortcuts/editor_action_registry.dart';
 import 'shortcuts/editor_shortcut_scope.dart';
 import 'text/app_strings.dart';
@@ -243,7 +244,7 @@ List<PanelFlyoutEntry> cutMenuEntries(
       keyValue: 'rename-cut-button',
       label: editorActionLabel(EditorActionIds.cutRename),
       shortcuts: const [EditorActionIds.cutRename],
-      icon: Icons.drive_file_rename_outline,
+      icon: editorActionIcon(EditorActionIds.cutRename),
       onSelected: () =>
           unawaited(renameActiveCutWithDialog(context, session)),
     ),
@@ -251,7 +252,7 @@ List<PanelFlyoutEntry> cutMenuEntries(
       keyValue: 'edit-cut-note-button',
       label: editorActionLabel(EditorActionIds.cutEditNote),
       shortcuts: const [EditorActionIds.cutEditNote],
-      icon: Icons.note_alt_outlined,
+      icon: editorActionIcon(EditorActionIds.cutEditNote),
       onSelected: () => unawaited(_editActiveCutNote(context, session)),
     ),
     // 🗣️유저 2026-09-26: 「색라벨 정하는건 블록마다 다른거니까 컷버튼안에
@@ -274,7 +275,7 @@ List<PanelFlyoutEntry> cutMenuEntries(
       keyValue: 'cut-settings-button',
       label: editorActionLabel(EditorActionIds.cutSettings),
       shortcuts: const [EditorActionIds.cutSettings],
-      icon: Icons.tune,
+      icon: editorActionIcon(EditorActionIds.cutSettings),
       onSelected: () => unawaited(_editCutSettings(context, session)),
     ),
     _endLineItem(context, session),
@@ -284,7 +285,7 @@ List<PanelFlyoutEntry> cutMenuEntries(
       keyValue: 'resize-cut-canvas-button',
       label: editorActionLabel(EditorActionIds.cutCanvasSize),
       shortcuts: const [EditorActionIds.cutCanvasSize],
-      icon: Icons.aspect_ratio,
+      icon: editorActionIcon(EditorActionIds.cutCanvasSize),
       onSelected: () =>
           unawaited(_resizeActiveCutCanvas(context, session)),
     ),
@@ -296,7 +297,7 @@ List<PanelFlyoutEntry> cutMenuEntries(
       keyValue: 'add-cut-create-linked',
       label: editorActionLabel(EditorActionIds.cutCreateLinked),
       shortcuts: const [EditorActionIds.cutCreateLinked],
-      icon: Icons.link,
+      icon: editorActionIcon(EditorActionIds.cutCreateLinked),
       enabled: session.activeCutOrNull != null,
       onSelected: () => unawaited(_askLinkedCut(context, session)),
     ),
@@ -304,7 +305,7 @@ List<PanelFlyoutEntry> cutMenuEntries(
       keyValue: 'convert-cut-to-linked-button',
       label: editorActionLabel(EditorActionIds.cutConvertLinked),
       shortcuts: const [EditorActionIds.cutConvertLinked],
-      icon: Icons.add_link,
+      icon: editorActionIcon(EditorActionIds.cutConvertLinked),
       enabled: canConvertActiveCutToLinked(session),
       onSelected: () =>
           unawaited(showConvertActiveCutToLinked(context, session)),
@@ -345,7 +346,7 @@ PanelFlyoutItem _endLineItem(
   keyValue: 'cut-end-line-button',
   label: editorActionLabel(EditorActionIds.cutEndLine),
   shortcuts: const [EditorActionIds.cutEndLine],
-  icon: _endLineIcon,
+  icon: editorActionIcon(EditorActionIds.cutEndLine),
   readout: _endLineReadout(session),
   enabled: session.activeCutOrNull != null,
   onSelected: () => unawaited(_askEndLine(context, session)),
@@ -370,9 +371,6 @@ String? _endLineReadout(EditorSessionManager session) {
         );
 }
 
-/// ⚠️Mine (F-633): the row wore no glyph while it was a number.
-const _endLineIcon = Icons.last_page;
-
 /// The active cut's end line asked for, and moved there by the line's
 /// own drag.
 Future<void> _askEndLine(
@@ -388,7 +386,7 @@ Future<void> _askEndLine(
     session,
     keyPrefix: 'cut-end-line',
     title: AppText.strings.cutEndLine,
-    titleIcon: _endLineIcon,
+    titleIcon: editorActionIcon(EditorActionIds.cutEndLine)!,
     initialCount: cut.duration,
   );
   if (end == null ||
@@ -427,7 +425,7 @@ PillButton newCutButton(BuildContext context, EditorSessionManager session) {
       // same glyph (유저 확정).
       label: editorActionLabel(EditorActionIds.cutNew),
       shortcuts: const [EditorActionIds.cutNew],
-      icon: Icons.add,
+      icon: editorActionIcon(EditorActionIds.cutNew),
       enabled: press != null,
       onSelected: press,
     ),

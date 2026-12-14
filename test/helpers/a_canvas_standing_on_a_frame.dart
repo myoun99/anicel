@@ -91,7 +91,8 @@ StackRun runOver(
 
 /// The frame [nodes] stack for [picture] as a canvas that stands on it
 /// shows it — the editing canvas's view standing: the frame's one picture,
-/// made where the view misses it, and the rows [live] holds drawn live.
+/// made where the view misses it, and the rows [live] holds drawn live —
+/// seen through a camera under [panelsView] where one is named.
 FramePictureView standingOn(
   StackRun run, {
   Key? key,
@@ -101,6 +102,7 @@ FramePictureView standingOn(
   required LiveRows live,
   CanvasSize? cutAtCanvas,
   bool carriesTheOverlays = false,
+  CanvasViewport? panelsView,
 }) => FramePictureView(
   key: key,
   run: run,
@@ -113,6 +115,7 @@ FramePictureView standingOn(
   wholeFrames: false,
   cutAtCanvas: cutAtCanvas,
   carriesTheOverlays: carriesTheOverlays,
+  panelsView: panelsView,
 );
 
 /// The frame's own picture where a canvas stands on it or plays it — under

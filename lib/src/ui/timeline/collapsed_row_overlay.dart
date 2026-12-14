@@ -107,6 +107,7 @@ class CollapsedRowOverlay extends StatefulWidget {
     required this.naturalRailWidth,
     required this.pixelsPerFrame,
     required this.framesPerSecond,
+    required this.seLinesRead,
     this.height = defaultHeight,
     this.railChild,
     this.frameRowBuilder,
@@ -191,6 +192,10 @@ class CollapsedRowOverlay extends StatefulWidget {
 
   final double pixelsPerFrame;
   final int framesPerSecond;
+
+  /// Whether the folded S row's blocks show their lines in kana — the
+  /// project's (`Project.seLinesRead`, I-223).
+  final bool seLinesRead;
 
   /// THE ROW'S OWN HEIGHT (유저 확정 2026-08-21: 「간편오버레이 높이도 해당
   /// 행 높이에따라서 맞춤. 이 높이 맞추는건 타임라인의 간편오버레이든
@@ -540,6 +545,7 @@ class _CollapsedRowOverlayState extends State<CollapsedRowOverlay> {
         child: TimelineGridLaw(
           ground: null,
           framesPerSecond: widget.framesPerSecond,
+          seLinesRead: widget.seLinesRead,
           child: switch (snapshot.playbackFrameCount) {
             // A snapshot with no cut end — the storyboard's track — has
             // nowhere the film stops, and the open storyboard shades none.

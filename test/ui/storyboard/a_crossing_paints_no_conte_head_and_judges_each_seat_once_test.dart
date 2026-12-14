@@ -16,8 +16,10 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/timeline/berth_row.dart';
 import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
@@ -25,6 +27,7 @@ import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
 
 import '../../helpers/repaint_strays.dart';
 import '../../helpers/storyboard_host.dart';
+import '../storyboard_cut_block_probe.dart';
 
 /// 🚨A CUT A SCRUB CROSSES PAINTS NO CONTE HEAD WHOSE FACE HOLDS, AND A
 /// BUILD JUDGES EACH CONTE SEAT ONCE (card
@@ -149,6 +152,49 @@ void main() {
       );
     }
     await tester.pump();
+  });
+
+  testWidgets('🚨a cut a scrub crosses while you stand on the V row paints '
+      'none of the V row — the wash of the cut you stand on moves over it '
+      '(F-657-Q2)', (tester) async {
+    final session = await pumpStoryboardHost(tester, _film());
+    session.standOnRow(
+      const TrackRowAddress(_track),
+      panel: WorkingPanel.storyboard,
+    );
+    session.frameScrub.scrubGlobalFrame(2);
+    await tester.pumpAndSettle();
+    final stood = standingCutWash(tester);
+    expect(
+      stood != null && washLiesOverCut(tester, stood.rect, 'c0'),
+      isTrue,
+      reason: '⛔premise: on the V row, in c0',
+    );
+
+    session.frameScrub.scrubGlobalFrame(14);
+    await tester.pump(null, EnginePhase.layout);
+
+    expect(session.activeCutId, const CutId('c1'), reason: '⛔premise');
+    expect(
+      repaintStrays(
+        tester.renderObject(
+          find.byKey(
+            const ValueKey<String>('storyboard-track-timeline-area-t'),
+          ),
+        ),
+        allowed: const {},
+      ),
+      isEmpty,
+      reason: '↩️its blocks\' words and its edges painted again — 🔬1.5 ms '
+          'of a crossing\'s 2.4 ms paint (검증 12-11)',
+    );
+    await tester.pump();
+    final moved = standingCutWash(tester);
+    expect(
+      moved != null && washLiesOverCut(tester, moved.rect, 'c1'),
+      isTrue,
+      reason: 'not vacuous: the wash went with the cut',
+    );
   });
 
   /// What one build of the panel showing [film] asks: each layer's fx

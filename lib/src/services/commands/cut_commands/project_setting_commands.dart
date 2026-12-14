@@ -216,4 +216,16 @@ class _ProjectSettingCommands {
     read: (project) => project.pasteboardInUse,
     command: (_) => _pasteboard(inUse: inUse),
   );
+
+  /// Whether the project's SE blocks show their lines in kana (I-223-Q3);
+  /// one undo step, no-op when unchanged.
+  void setProjectSeLinesRead(bool read) => _coordinator._executeIfChanged(
+    subject: _project,
+    value: read,
+    read: (project) => project.seLinesRead,
+    command: (_) => UpdateProjectSeLinesReadCommand(
+      repository: _coordinator.repository,
+      read: read,
+    ),
+  );
 }

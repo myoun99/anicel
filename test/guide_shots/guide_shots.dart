@@ -1128,12 +1128,15 @@ Future<void> toolShots(WidgetTester tester) async {
 }
 
 /// Every rail button's face; the right rail's panels tab by tab — the
-/// colour panel and the palettes, the onion skin and the tool size;
-/// and the canvas's view pill with each of its buttons.
+/// colour panel and the palettes, the onion skin; the left rail's tool
+/// sizes; and the canvas's view pill with each of its buttons.
 Future<void> panelShots(WidgetTester tester) async {
   await iconShots(tester, [for (final id in railIds) railGroupButtonKey(id)]);
   await railTabShots(tester, 'rail-R1', ['color', 'color-palette']);
-  await railTabShots(tester, 'rail-R4', ['onion-skin', 'tool-size']);
+  await railTabShots(tester, 'rail-R4', ['onion-skin']);
+  // 🗣️유저 2026-12-14: the tool sizes stand under the tool settings, a
+  // button of their own on the left strip.
+  await railTabShots(tester, 'rail-L3', ['tool-size']);
   // A sheet panel carries a canvas and a view pill of its own, the same
   // buttons under the same keys: with every rail group shut, the floor's
   // is the only one.

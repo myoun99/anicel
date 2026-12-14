@@ -59,6 +59,23 @@ pub fn pipelines_found(_device: &wgpu::Device) -> Option<u64> {
     None
 }
 
+/// Lets go of each of `device`'s modules' naga IR once a pipeline is made
+/// of it (vendor/wgpu-hal, auxil/let_go.rs — D3D12's and Vulkan's by the same code).
+pub fn let_go_of_shader_ir(device: &wgpu::Device) {
+    // SAFETY: only says what the hal device does after a pipeline.
+    if let Some(hal_device) = unsafe { device.as_hal::<Metal>() } {
+        hal_device.let_go_of_shader_ir(true);
+    }
+}
+
+/// How many of `device`'s modules' IR was let go of
+/// ([`let_go_of_shader_ir`]).
+#[cfg(test)]
+pub fn shader_ir_let_go(device: &wgpu::Device) -> Option<u64> {
+    // SAFETY: only reads a count.
+    unsafe { device.as_hal::<Metal>() }.map(|hal_device| hal_device.shader_ir_let_go())
+}
+
 /// A buffer of `desc` by wgpu's own allocator, already apart: Metal makes
 /// each buffer of its own (wgpu-hal metal/device.rs, `newBufferWithLength`).
 pub fn buffer_apart(device: &wgpu::Device, desc: &wgpu::BufferDescriptor) -> Option<wgpu::Buffer> {
@@ -246,6 +263,12 @@ pub fn adapter_luid(_adapter: &wgpu::Adapter) -> Option<u64> {
 /// No adapter is named by LUID here ([`adapter_luid`]), so none is the one
 /// a LUID names.
 pub fn adapter_of(_instance: &wgpu::Instance, _luid: u64) -> Option<wgpu::Adapter> {
+    None
+}
+
+/// No heap of views is made whole here — D3D12's device alone makes
+/// one (device.rs `VIEWS`).
+pub fn views_held(_device: &wgpu::Device) -> Option<(u64, u64)> {
     None
 }
 

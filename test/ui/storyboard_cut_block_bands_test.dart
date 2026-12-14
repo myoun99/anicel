@@ -38,15 +38,11 @@ import 'package:anicel/src/ui/theme/conte_ink.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
     show layerMarkColor;
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
-    show
-        storyboardCutBandColor,
-        storyboardCutBlockBackgroundColor,
-        storyboardPanelPictureGroundColor,
-        timelineSelectedFrameBorderColor,
-        timelineStandingWashColor;
+    show storyboardCutBlockBackgroundColor, storyboardPanelPictureGroundColor;
 import 'package:anicel/src/ui/timeline/timeline_current_row.dart'
     show TimelineCurrentRowHooks;
 import '../helpers/fixed_thumbnails.dart';
+import '../helpers/repaint_strays.dart';
 import 'storyboard_conte_row_probe.dart';
 import 'storyboard_cut_block_probe.dart';
 
@@ -143,8 +139,6 @@ Future<void> _pump(
   CutId? activeCutId = const CutId('cut-1'),
   double pixelsPerFrame = 12,
   StoryboardThumbnailResolver? thumbnailFor,
-  ValueListenable<CutId?>? cutUnderPlayhead,
-  TimelineRowAddress? selectedRow,
 }) async {
   await tester.binding.setSurfaceSize(const Size(1400, 700));
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -154,8 +148,6 @@ Future<void> _pump(
         body: StoryboardPanel(
           project: _project(storyboardLayer: storyboardLayer, cutMark: cutMark),
           stoodCut: ValueNotifier<CutId?>(activeCutId),
-          cutUnderPlayhead: cutUnderPlayhead,
-          selectedRow: selectedRow,
           pixelsPerFrame: pixelsPerFrame,
           thumbnails: thumbnailFor == null
               ? null
@@ -312,7 +304,6 @@ StoryboardCutBlocksPainter _painterLike(
   minBlockWidth: painter.minBlockWidth,
   selectedRange: selectedRange ?? painter.selectedRange,
   rowAddress: painter.rowAddress,
-  hoveredCutId: painter.hoveredCutId,
   colorScheme: painter.colorScheme,
   baseTextStyle: painter.baseTextStyle,
   showSeconds: painter.showSeconds,
@@ -512,124 +503,144 @@ void main() {
     );
   });
 
-  group('🗣️F-248: the cut you stand on wears the standing wash on its bands '
-      '— 「썸네일 제외한 띠 부분」', () {
-    Future<ValueNotifier<CutId?>> stand(
-      WidgetTester tester, {
-      TimelineRowAddress? on,
-    }) async {
-      final under = ValueNotifier<CutId?>(const CutId('cut-1'));
-      addTearDown(under.dispose);
-      await _pump(
-        tester,
-        storyboardLayer: _dividedStoryboardLayer('cut-1', mark: _conte),
-        cutMark: _key,
-        cutUnderPlayhead: under,
-        selectedRow: on,
-      );
-      return under;
-    }
-
-    ({List<int> bands, int plate}) painted(WidgetTester tester) {
-      final block = requireCutBlock(tester, 'cut-1');
-      final spy = _painted(tester);
-      return (
-        bands: [
-          for (final band in [block.topBand, block.bottomBand])
-            spy.fillOf(band),
-        ],
-        plate: spy.plates.single.color.toARGB32(),
-      );
-    }
-
-    int washed(Color label) =>
-        Color.alphaBlend(timelineStandingWashColor, label).toARGB32();
-
-    testWidgets('on the V row: the bands, never the plate around its '
-        'pictures — and they go with the cut', (tester) async {
-      final under = await stand(tester, on: const TrackRowAddress(_trackId));
-      final cut = layerMarkColor(_key);
-      final stood = painted(tester);
-      expect(stood.bands, [washed(cut), washed(cut)]);
-      expect(stood.plate, conteSheetInk.toARGB32());
-
-      under.value = null;
-      expect(
-        tester.renderObject(cutBlocksFinder()).debugNeedsPaint,
-        isTrue,
-        reason: 'the crossing repaints the row',
-      );
-      await tester.pump();
-      expect(painted(tester).bands.first, cut.toARGB32());
-    });
-
-    testWidgets('standing nowhere on this rail, none', (tester) async {
-      await stand(tester);
-      expect(
-        painted(tester).bands.first,
-        layerMarkColor(_key).toARGB32(),
-      );
-    });
-
-    // One standing place: the conte row is a row of its own, and standing
-    // on it is not standing on the cut above it.
-    testWidgets('standing on the CONTE row under it, none', (tester) async {
-      await stand(tester, on: LayerRowAddress(trackConteRowId(_trackId)));
-      expect(painted(tester).bands, [
-        layerMarkColor(_key).toARGB32(),
-        layerMarkColor(_key).toARGB32(),
-      ]);
-    });
-
-    /// The panel standing in cut-1 on one project, built again by the test
-    /// itself: the rail's own row [on], the session's [current] row.
+  group('🗣️F-248 ↩️F-657-Q2: the cut you stand on wears the standing wash '
+      'over its band ground — 「썸네일 제외한 띠 부분」 — laid over the row', () {
+    /// The panel with the playhead in cut-1, built again by the test itself:
+    /// the rail's own row [on], the session's [current] row.
     ///
-    /// 🚨I-57 (10-14): the V row is kept while what it shows holds, so what
-    /// the panel is handed about where you stand reaches its bands as news,
-    /// never as a row built again — whatever carries it.
-    Future<Widget Function({
-      TimelineRowAddress? on,
-      ValueListenable<TimelineRowAddress?>? current,
-    })>
+    /// 🚨I-57 (10-14): the V row is kept while what it shows holds, so where
+    /// you stand reaches the wash over it, never a row built again.
+    Future<
+      ({
+        Widget Function({
+          TimelineRowAddress? on,
+          ValueListenable<TimelineRowAddress?>? current,
+        })
+        panel,
+        ValueNotifier<int?> playhead,
+      })
+    >
     standingPanel(WidgetTester tester) async {
-      final under = ValueNotifier<CutId?>(const CutId('cut-1'));
-      addTearDown(under.dispose);
+      final playhead = ValueNotifier<int?>(2);
+      final nowhere = ValueNotifier<TimelineRowAddress?>(null);
+      addTearDown(playhead.dispose);
+      addTearDown(nowhere.dispose);
       final project = _project(
         storyboardLayer: _dividedStoryboardLayer('cut-1', mark: _conte),
         cutMark: _key,
       );
       await tester.binding.setSurfaceSize(const Size(1400, 700));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      return ({on, current}) => MaterialApp(
-        home: Scaffold(
-          body: StoryboardPanel(
-            project: project,
-            stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
-            cutUnderPlayhead: under,
-            selectedRow: on,
-            currentRowHooks: current == null
-                ? null
-                : TimelineCurrentRowHooks(currentRow: current),
-            pixelsPerFrame: 12,
+      return (
+        panel: ({on, current}) => MaterialApp(
+          home: Scaffold(
+            body: StoryboardPanel(
+              project: project,
+              stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
+              playheadFrame: playhead,
+              selectedRow: on,
+              currentRowHooks: TimelineCurrentRowHooks(
+                currentRow: current ?? nowhere,
+              ),
+              pixelsPerFrame: 12,
+            ),
           ),
         ),
+        playhead: playhead,
       );
     }
 
-    testWidgets('🚨stood on by the rail\'s own row while the row is kept: '
-        'its bands are told', (tester) async {
-      final panel = await standingPanel(tester);
+    ValueNotifier<TimelineRowAddress?> row(TimelineRowAddress? at) {
+      final row = ValueNotifier<TimelineRowAddress?>(at);
+      addTearDown(row.dispose);
+      return row;
+    }
+
+    final vRow = find.byKey(
+      const ValueKey<String>('storyboard-track-timeline-area-band-track'),
+    );
+
+    /// What of the V row waits to be painted again.
+    Set<RenderObject> vRowStrays(WidgetTester tester) =>
+        repaintStrays(tester.renderObject(vRow), allowed: const {});
+
+    testWidgets('on the V row: the band ground the row lays, never the plate '
+        'around its pictures — and the row lays its label', (tester) async {
+      final (:panel, playhead: _) = await standingPanel(tester);
+      await tester.pumpWidget(
+        panel(current: row(const TrackRowAddress(_trackId))),
+      );
+      await tester.pumpAndSettle();
+      final block = requireCutBlock(tester, 'cut-1');
+      final spy = _painted(tester);
+      final cut = layerMarkColor(_key).toARGB32();
+      expect(
+        [spy.fillOf(block.topBand), spy.fillOf(block.bottomBand)],
+        [cut, cut],
+        reason: '↩️its bands wore the wash',
+      );
+      expect(spy.plates.single.color.toARGB32(), conteSheetInk.toARGB32());
+
+      final stood = standingCutWash(tester);
+      expect(stood, isNotNull);
+      expect(washLiesOverCut(tester, stood!.rect, 'cut-1'), isTrue);
+      final rowOrigin =
+          cutBlockScreenRect(tester, 'cut-1').topLeft - block.rect.topLeft;
+      expect(
+        [
+          for (final ground in stood.wash.ground)
+            ground.shift(stood.rect.topLeft - rowOrigin),
+        ],
+        unorderedMatches([
+          for (final fill in spy.fills)
+            rectMoreOrLessEquals(fill.rect, epsilon: 1),
+        ]),
+        reason: 'its bands and its partings — what the row lays in the label',
+      );
+    });
+
+    testWidgets('it goes with the cut — and paints none of the row', (
+      tester,
+    ) async {
+      final (:panel, :playhead) = await standingPanel(tester);
+      await tester.pumpWidget(
+        panel(current: row(const TrackRowAddress(_trackId))),
+      );
+      await tester.pumpAndSettle();
+      expect(standingCutWash(tester), isNotNull, reason: '⛔전제');
+
+      playhead.value = 30;
+      await tester.pump(null, EnginePhase.layout);
+      expect(vRowStrays(tester), isEmpty, reason: 'F-657-Q2');
+      await tester.pump();
+      expect(standingCutWash(tester), isNull, reason: 'past the cut');
+    });
+
+    testWidgets('standing nowhere on this rail, none', (tester) async {
+      final (:panel, playhead: _) = await standingPanel(tester);
       await tester.pumpWidget(panel());
       await tester.pumpAndSettle();
-      final row = find.byKey(
-        const ValueKey<String>('storyboard-track-timeline-area-band-track'),
+      expect(standingCutWash(tester), isNull);
+    });
+
+    // One standing place: the conte row is a row of its own, and standing
+    // on it is not standing on the cut above it.
+    testWidgets('standing on the CONTE row under it, none', (tester) async {
+      final (:panel, playhead: _) = await standingPanel(tester);
+      await tester.pumpWidget(
+        panel(current: row(LayerRowAddress(trackConteRowId(_trackId)))),
       );
-      final kept = tester.widget(row);
-      expect(
-        painted(tester).bands.first,
-        layerMarkColor(_key).toARGB32(),
-        reason: 'premise: standing nowhere on this rail',
-      );
+      await tester.pumpAndSettle();
+      expect(standingCutWash(tester), isNull);
+    });
+
+    testWidgets('🚨stood on by the rail\'s own row while the row is kept: '
+        'the wash is told, and the row paints nothing', (tester) async {
+      final (:panel, playhead: _) = await standingPanel(tester);
+      await tester.pumpWidget(panel());
+      await tester.pumpAndSettle();
+      final kept = tester.widget(vRow);
+      expect(standingCutWash(tester), isNull, reason: '⛔전제');
 
       // The rows are built as the panel lays them out.
       await tester.pumpWidget(
@@ -637,51 +648,25 @@ void main() {
         phase: EnginePhase.layout,
       );
 
-      expect(tester.widget(row), same(kept), reason: 'premise: kept');
-      expect(
-        tester.renderObject(cutBlocksFinder()).debugNeedsPaint,
-        isTrue,
-        reason: 'the stand repaints the row',
-      );
+      expect(tester.widget(vRow), same(kept), reason: '⛔전제: kept');
+      expect(vRowStrays(tester), isEmpty);
       await tester.pump();
-      final cut = layerMarkColor(_key);
-      expect(painted(tester).bands, [washed(cut), washed(cut)]);
+      expect(standingCutWash(tester), isNotNull);
     });
 
-    testWidgets('🚨…and a current row handed anew is the one its bands '
-        'hear', (tester) async {
-      final nowhere = ValueNotifier<TimelineRowAddress?>(null);
-      final onTheRow = ValueNotifier<TimelineRowAddress?>(
-        const TrackRowAddress(_trackId),
-      );
-      addTearDown(nowhere.dispose);
-      addTearDown(onTheRow.dispose);
-      final panel = await standingPanel(tester);
-      await tester.pumpWidget(panel(current: nowhere));
+    testWidgets('🚨…and a current row handed anew is the one the wash '
+        'hears', (tester) async {
+      final (:panel, playhead: _) = await standingPanel(tester);
+      await tester.pumpWidget(panel(current: row(null)));
       await tester.pumpAndSettle();
-      final cut = layerMarkColor(_key);
-      expect(
-        painted(tester).bands.first,
-        cut.toARGB32(),
-        reason: 'premise: standing nowhere on this rail',
+      expect(standingCutWash(tester), isNull, reason: '⛔전제');
+
+      await tester.pumpWidget(
+        panel(current: row(const TrackRowAddress(_trackId))),
       );
 
-      await tester.pumpWidget(panel(current: onTheRow));
-
-      expect(painted(tester).bands, [washed(cut), washed(cut)]);
+      expect(standingCutWash(tester), isNotNull);
     });
-  });
-
-  test('a selected band you stand on wears both — the wash under the '
-      'selection\'s tint', () {
-    const label = Color(0xFF406080);
-    expect(
-      storyboardCutBandColor(label, rangeSelected: true, standing: true),
-      Color.alphaBlend(
-        timelineSelectedFrameBorderColor.withValues(alpha: 0.12),
-        Color.alphaBlend(timelineStandingWashColor, label),
-      ),
-    );
   });
 
   // 🗣️cut-blocks-need-a-line-between-them-Q1 (유저 2026-12-02): 「블록 사이에

@@ -139,6 +139,16 @@ class ProjectSettings {
     _changes.notifyChanged();
   }
 
+  /// Whether this project's SE blocks show their lines in kana
+  /// ([Project.seLinesRead], I-223-Q3).
+  bool get seLinesRead => _project.repository.requireProject().seLinesRead;
+
+  /// One undo step; no-op when unchanged (I-223-Q3).
+  void setSeLinesRead(bool read) {
+    _project.cutCommandCoordinator.setProjectSeLinesRead(read);
+    _changes.notifyChanged();
+  }
+
   /// What [setPasteboardSize] to [size] or [setPasteboardInUse] to [inUse]
   /// will cut of the pictures kept in files, worked out ahead on the
   /// machine's workers — what a wait window holds up first (F-432).

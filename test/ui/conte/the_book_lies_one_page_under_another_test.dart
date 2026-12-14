@@ -30,7 +30,6 @@ import 'package:anicel/src/ui/conte/conte_page_painter.dart';
 import 'package:anicel/src/ui/conte/conte_sheet_builder.dart';
 import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
-import 'package:anicel/src/ui/widgets/app_scrollbar_lane.dart';
 import '../../helpers/canvas_pill.dart';
 import '../../helpers/device_viewport.dart';
 import '../../helpers/sheet_paper_view.dart';
@@ -364,12 +363,7 @@ void main() {
     final box = tester.getSize(find.byType(CanvasViewportGestureLayer));
     expect(
       stack.paper.bottom - (stack.pageRect(3).top - stack.gap / 2),
-      lessThan(
-        box.height -
-            pillBandOf(tester) -
-            bandCoverOf(tester) -
-            AppScrollbarLane.thin,
-      ),
+      lessThan(box.height - pillBandOf(tester) - bandCoverOf(tester)),
       reason: '⛔전제: the last page, from half a gap above it to the '
           'paper\'s end, is shorter than the window',
     );
@@ -380,12 +374,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(readout(tester), '4 / 4');
     final shown = printedThrough(tester);
-    // The view ends where the bottom lane begins (F-209: a docked panel's
-    // scrollbars take their room), over the band the book's page turner
-    // stands in (F-383).
+    // The view ends over the band the book's page turner stands in (F-383)
+    // — no lane crosses a sheet's bottom (I-218).
     expect(
       stack.paper.bottom * shown.zoom + shown.panY,
-      closeTo(box.height - bandCoverOf(tester) - AppScrollbarLane.thin, 1),
+      closeTo(box.height - bandCoverOf(tester), 1),
       reason: 'the paper\'s end on the view\'s',
     );
   });

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'brush_tool_state.dart';
 import 'tool_glyph.dart';
 import 'tool_press.dart';
+import '../shortcuts/editor_action_icons.dart' show editorActionGlyph;
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../widgets/static_raster.dart';
@@ -83,16 +84,19 @@ class ToolsPanel extends StatelessWidget {
   Widget _toolButton({
     required String keyValue,
     required CanvasTool group,
-    required Widget icon,
     required bool selected,
+    bool held = false,
   }) {
     final press = RailToolPress(group);
     final actionId = toolActionIdFor(press);
+    // Its face is its action's ([editorActionGlyph]) — mirrored for the
+    // hand that holds it where the tool is held ([HeldToolGlyph]).
+    final glyph = editorActionGlyph(actionId)!;
     return RailButton(
       keyValue: keyValue,
       tooltip: editorActionLabel(actionId),
       shortcuts: [actionId],
-      icon: icon,
+      icon: held ? HeldToolGlyph(glyph) : glyph,
       selected: selected,
       onPressed: () => onPress(press),
     );
@@ -131,23 +135,21 @@ class ToolsPanel extends StatelessWidget {
             _toolButton(
               keyValue: 'tool-brush-button',
               group: CanvasTool.brush,
-              icon: const HeldToolGlyph(Icon(Icons.brush_outlined)),
+              held: true,
               selected: tool == CanvasTool.brush,
             ),
             const SizedBox(height: 4),
             _toolButton(
               keyValue: 'tool-eraser-button',
               group: CanvasTool.eraser,
-              // No dedicated eraser glyph in this icon set; the "magic
-              // eraser" wand reads closest.
-              icon: const HeldToolGlyph(Icon(Icons.auto_fix_normal)),
+              held: true,
               selected: tool == CanvasTool.eraser,
             ),
             const SizedBox(height: 4),
             _toolButton(
               keyValue: 'tool-eyedropper-button',
               group: CanvasTool.eyedropper,
-              icon: const HeldToolGlyph(Icon(Icons.colorize_outlined)),
+              held: true,
               selected: tool == CanvasTool.eyedropper,
             ),
             const SizedBox(height: 4),
@@ -158,7 +160,7 @@ class ToolsPanel extends StatelessWidget {
             _toolButton(
               keyValue: 'tool-fill-button',
               group: CanvasTool.fill,
-              icon: const HeldToolGlyph(FillGlyphIcon(FillGlyph.tool)),
+              held: true,
               selected: canvasToolFills(tool),
             ),
             const SizedBox(height: 4),
@@ -167,7 +169,6 @@ class ToolsPanel extends StatelessWidget {
             _toolButton(
               keyValue: 'tool-text-button',
               group: CanvasTool.text,
-              icon: const Icon(Icons.title),
               selected: tool == CanvasTool.text,
             ),
             const SizedBox(height: 4),
@@ -176,16 +177,12 @@ class ToolsPanel extends StatelessWidget {
             _toolButton(
               keyValue: 'tool-shape-button',
               group: CanvasTool.shape,
-              icon: const Icon(Icons.category_outlined),
               selected: canvasToolDrawsShapes(tool),
             ),
             const SizedBox(height: 4),
             _toolButton(
               keyValue: 'tool-guide-button',
               group: CanvasTool.guide,
-              // A drafting square: the tool sets up the guides, and the
-              // guides steer the brush.
-              icon: const Icon(Icons.architecture_outlined),
               selected: tool == CanvasTool.guide,
             ),
             const SizedBox(height: 4),
@@ -198,14 +195,12 @@ class ToolsPanel extends StatelessWidget {
             _toolButton(
               keyValue: 'tool-select-button',
               group: CanvasTool.select,
-              icon: const Icon(Icons.highlight_alt_outlined),
               selected: tool == CanvasTool.select,
             ),
             const SizedBox(height: 4),
             _toolButton(
               keyValue: 'tool-move-button',
               group: CanvasTool.move,
-              icon: const Icon(Icons.open_with),
               selected: tool == CanvasTool.move,
             ),
             const SizedBox(height: 4),
@@ -223,9 +218,6 @@ class ToolsPanel extends StatelessWidget {
             _toolButton(
               keyValue: 'tool-cut-button',
               group: CanvasTool.cut,
-              // Scissors: the user's own word for this tool is 잘라내기, and
-              // the glyph should say that even though the source survives.
-              icon: const Icon(Icons.content_cut),
               selected: canvasToolUsesCutPiece(tool),
             ),
             // 유저 확정 (rail-and-strip): 「컬러 스와치는 레일에서 빠진다」 —

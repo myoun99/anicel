@@ -627,6 +627,7 @@ unsafe fn shown_alone(
             1,
             target,
             rect.as_ptr(),
+            std::ptr::null(),
         );
     }
 }
@@ -1345,6 +1346,89 @@ fn a_compose_is_told_by_the_stamps_as_it_was_called() {
     }
 }
 
+/// What [`gpu_engine_screens_apart`] tells of `screen` against `other`:
+/// the box written, none where it is false.
+fn apart(
+    screen: *const Arc<ScreenAndBytes>,
+    other: *const Arc<ScreenAndBytes>,
+) -> Option<[i32; 4]> {
+    let mut told = [7; 4];
+    // SAFETY: both are live screens of the tests', and `told` holds four
+    // words.
+    unsafe { gpu_engine_screens_apart(screen, other, told.as_mut_ptr()) }.then_some(told)
+}
+
+// Two screens are told apart where they hold a tile at other slots: the
+// same plan composed on each is held at the same slots (F-610), and a tile
+// of another cel at another — the box round it, within their pixels. Not
+// told while a compose of either is handed over and not yet through, nor
+// while one is in a lay's hands — the show that asks waits for neither —,
+// nor of screens over other pixels or one nothing is composed on; told
+// beside a show, which only reads them.
+#[test]
+fn two_screens_are_told_apart_by_the_slots_they_hold_their_tiles_at() {
+    let engine = an_engine_of_its_own();
+    let composite = Composite::new(&engine).expect("its executor");
+    let mut pool = Pool::new(&engine, u64::MAX).expect("pool");
+    let cel = pool.cel();
+    let cels = [tile(41, true), tile(42, true), tile(43, true)];
+    let at = pool.store(&engine, cel, &[&cels[0], &cels[1], &cels[2]]).expect("store");
+    let side = TILE as i32;
+    // The middle tile, of a row of three.
+    let middle = [side, 0, 2 * side, side];
+    // SAFETY: the engine is live through every call, what is made on it is
+    // let go of once, and each array holds what its call reads.
+    unsafe {
+        let (one, extent) = side_by_side(&engine, &[at[0], at[1], at[0]]);
+        let (other, _) = side_by_side(&engine, &[at[0], at[2], at[0]]);
+        // Of the same row, over pixels a part of a tile in from each edge.
+        let inset = [5, 3, 3 * side - 7, side - 1];
+        let screens = [extent, extent, extent, inset, inset]
+            .map(|over| gpu_engine_screen_new(&engine, over.as_ptr(), 1.0));
+        assert_eq!(apart(screens[0], screens[1]), None, "nothing composed on either");
+        for (screen, plan) in screens.into_iter().zip([one, other, one, one, other]) {
+            let over = if screen == screens[3] || screen == screens[4] { inset } else { extent };
+            gpu_engine_screen_compose(screen, &composite, &engine, &pool, plan, over.as_ptr());
+        }
+        done_here(&engine).expect("composed");
+        let none = Some([0; 4]);
+        assert_eq!(apart(screens[0], screens[2]), none, "the same plan: every tile at its slot");
+        assert_eq!(apart(screens[0], screens[0]), none, "itself");
+        assert_eq!(apart(screens[0], screens[1]), Some(middle), "the tile of another cel");
+        assert_eq!(apart(screens[1], screens[0]), Some(middle), "either way round");
+        let within = [side, 3, 2 * side, side - 1];
+        assert_eq!(apart(screens[3], screens[4]), Some(within), "within its pixels");
+        assert_eq!(apart(screens[0], screens[3]), None, "over other pixels");
+
+        // The engine's thread held: what is handed over from here waits
+        // behind this, in its order.
+        let (open, shut) = std::sync::mpsc::channel::<()>();
+        engine.posted(move || shut.recv().ok());
+        gpu_engine_screen_compose(screens[2], &composite, &engine, &pool, other, extent.as_ptr());
+        assert_eq!(apart(screens[0], screens[2]), None, "a compose of it handed over");
+        assert_eq!(apart(screens[2], screens[0]), None, "either way round");
+        assert_eq!(apart(screens[0], screens[1]), Some(middle), "two neither is laid on");
+        open.send(()).expect("the engine's thread waits");
+        done_here(&engine).expect("composed");
+        assert_eq!(apart(screens[0], screens[2]), Some(middle), "through: of the plan laid last");
+
+        (*screens[1]).with(|_| {
+            assert_eq!(apart(screens[0], screens[1]), None, "in a lay's hands");
+        });
+        assert_eq!(apart(screens[0], screens[1]), Some(middle), "let go of");
+        let shown = (*screens[1]).kept();
+        assert_eq!(apart(screens[0], screens[1]), Some(middle), "read beside a show");
+        drop(shown);
+
+        for screen in screens {
+            gpu_engine_screen_free(screen);
+        }
+        gpu_engine_plan_free(one);
+        gpu_engine_plan_free(other);
+        done_here(&engine).expect("let go");
+    }
+}
+
 /// A plan of one set — `words`, three tiles in a row — laid as it is.
 fn a_row_of_three(words: &[u32]) -> *mut Planned {
     let plan = planned();
@@ -1503,6 +1587,7 @@ fn screens_shown_as_a_stack_call_by_call_are_the_stack_shown_in_rust() {
                 camera_count,
                 &shown,
                 rect.as_ptr(),
+                std::ptr::null(),
             );
         }
         done_here(engine)

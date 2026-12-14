@@ -131,6 +131,35 @@ Future<({int width, int height, Uint8List rgba})?> shownFramePicture(
   }
 }
 
+/// [task] as ONE still file of [spec], as [renderer] draws it: its picture
+/// as the canvas shows it ([_asShown]) on [paper], and the encoder its
+/// format writes it with — a PSD, the cut's rows apart
+/// ([ExportFrameRenderer.frameRows]) with what is shown over them in a row
+/// of its own ([ExportFrameRenderer.rowShownOver]).
+///
+/// ⛔ONE PAIR FOR EVERY SUCH FILE: the image tab's and 「다른 이름으로
+/// 저장」's ([writeFrameImage]), and each of the Simple Cels tab's — the
+/// screen of the frame a drawing first shows at (I-220), a file of a run
+/// that writes many.
+({Future<GpuShown> Function() render, ExportImageEncoder? encoder})
+frameAsShownFile(
+  ExportFrameRenderer renderer,
+  ExportFrameTask task,
+  ImageExportSpec spec, {
+  required Color guideInk,
+  ProjectBackground? paper,
+}) => (
+  render: () =>
+      _asShown(renderer, task, spec, guideInk: guideInk, paper: paper),
+  encoder: layeredEncoderFor(
+    spec.format,
+    () => [
+      ...renderer.frameRows(task, spec.sizeMode, paper: paper),
+      ?renderer.rowShownOver(task, spec.sizeMode, guideInk: guideInk),
+    ],
+  ),
+);
+
 /// Where [writeFrameImage] writes its one file — a folder and the name in
 /// it — and, for a run that can be stopped and shows how far it has come,
 /// what it asks and tells on the way; and who is told what the file, once
@@ -175,19 +204,19 @@ Future<bool> writeFrameImage(
   // The run's pictures and rows are let go when the file is out, as every
   // run of the export window's lets go of its own.
   try {
+    final shown = frameAsShownFile(
+      renderer,
+      task,
+      spec,
+      guideInk: guideInk,
+      paper: paper,
+    );
     final summary = await const PngSequenceExportService().exportImages(
       count: 1,
-      renderImage: (_) =>
-          _asShown(renderer, task, spec, guideInk: guideInk, paper: paper),
+      renderImage: (_) => shown.render(),
       fileNameFor: (_) => file.name,
       directoryPath: file.directory,
-      encoderFor: (_) => layeredEncoderFor(
-        spec.format,
-        () => [
-          ...renderer.frameRows(task, spec.sizeMode, paper: paper),
-          ?renderer.rowShownOver(task, spec.sizeMode, guideInk: guideInk),
-        ],
-      ),
+      encoderFor: (_) => shown.encoder,
       isCancelled: file.isCancelled,
       onProgress: file.onProgress,
     );

@@ -554,40 +554,57 @@ fn a_probe_whose_turns_never_add_enough_is_paced_at_the_most_turns() {
 #[test]
 fn a_probe_run_leaves_out_the_jobs_on_the_turn_it_waited_to_have_back() {
     use super::pace::{PROBE, runs};
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::time::Instant;
     let turn = a_device_of_its_own();
     let engine = &turn.engine();
     let plugin = Plugin::open(engine, open(PROBE).expect("the probe"))
         .unwrap_or_else(|why| panic!("the device refused the probe: {why}"));
     let held = Duration::from_millis(200);
     let over = AtomicBool::new(false);
-    let (own, wall) = std::thread::scope(|scope| {
-        // Jobs on the turn `held` long, one handed as the last is through.
+    let started = AtomicU64::new(0);
+    let (own, wall, behind) = std::thread::scope(|scope| {
+        // Jobs on the turn `held` long, one handed as the last is through,
+        // each counted as it starts.
         scope.spawn(|| {
             while !over.load(Ordering::Relaxed) {
-                engine.on_thread(|| std::thread::sleep(held));
+                engine.on_thread(|| {
+                    started.fetch_add(1, Ordering::Relaxed);
+                    std::thread::sleep(held);
+                });
             }
         });
         let timed = engine.on_thread(|| {
-            // 🚨THE PREMISE IS THE TEST'S TO GIVE: the run goes on once a
-            // job is handed behind it, for its first wait to leave its turn
-            // to. ↩️Left to the side thread's pace, then run again where it
-            // gave none — three runs at the most (12-10) —, a loaded
-            // machine ran it in no time for any of the three (관제 12-11
-            // 01:2x, the crate's release gate beside other sessions' tests:
-            // 2.7 ms, no job behind it).
-            let asked = std::time::Instant::now();
-            while engine.jobs_handed_not_taken() == 0 && asked.elapsed() < Duration::from_secs(20) {
-                std::thread::yield_now();
-            }
+            // 🚨THE PREMISE IS THE TEST'S TO GIVE, AND IT IS A FACT: a job
+            // started while the run went on — the run holds the turn but
+            // where it waits, so a job that started then took the turn its
+            // wait left. Run again till one did. ↩️A job handed behind the
+            // run was taken for it (12-11, after three runs at the most on
+            // 12-10): the job's thread may wake later than the run's wait
+            // ends, and the run takes its turn back before the job has it —
+            // 🔬저장's release gates, 12-13 03:11 · 03:33, a Surface with
+            // three affected runs beside: 18.76 · 31.75 ms, no job in them.
+            let deadline = Instant::now() + Duration::from_secs(20);
             let mut run = runs(engine, &plugin, 16);
-            let wall = std::time::Instant::now();
-            Some((run(256)?, wall.elapsed()))
+            loop {
+                while engine.jobs_handed_not_taken() == 0 && Instant::now() < deadline {
+                    std::thread::yield_now();
+                }
+                let before = started.load(Ordering::Relaxed);
+                let wall = Instant::now();
+                let own = run(256)?;
+                let wall = wall.elapsed();
+                let behind = started.load(Ordering::Relaxed) > before;
+                if behind || Instant::now() >= deadline {
+                    return Some((own, wall, behind));
+                }
+            }
         });
         over.store(true, Ordering::Relaxed);
         timed.expect("the device ran the probe")
     });
-    assert!(wall >= held, "⛔premise: the run waited behind no job, {wall:?}");
+    assert!(behind, "⛔premise: no job took the run's turn in 20 s of runs");
+    assert!(wall >= held, "a job of {held:?} ran inside a run of {wall:?}");
     // A job of `held` behind its first wait at the least: a GPU done within
     // half of that leaves half of it out.
     let left_out = wall.as_secs_f64() - own;

@@ -21,6 +21,9 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../../controllers/timeline_controller.dart' show TimelineController;
+import '../../core/first_unused.dart';
+import '../../core/mapped_or_same.dart';
+import '../../core/names_by_value.dart' show compareNamesByValue;
 import '../../models/audio_clip.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
@@ -28,6 +31,7 @@ import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/media_asset.dart';
+import '../../models/media_folder.dart';
 import '../../models/timeline_coverage.dart';
 import '../../models/timesheet_sheet_kind.dart';
 import '../../models/track_id.dart';
@@ -47,6 +51,58 @@ import '../audio/audio_conform_store.dart';
 import 'media_fingerprint_ledger.dart';
 import 'project_file.dart';
 import 'session_roles.dart';
+
+/// One kind of the pool's — its files, or its folders — seen at one level
+/// of it, with those a drag [carried] (F-702 ④).
+final class _AtLevel<T> {
+  _AtLevel(this.items, {required this.carried, required this.inLevel});
+
+  final List<T> items;
+  final bool Function(T item) carried;
+  final bool Function(T item) inLevel;
+
+  /// How many of the level's own that stay stand before a gap: those before
+  /// the one [at] answers for, and it too when the gap is [after] it and it
+  /// stays; with none answering, none — or all of them, [last].
+  int onesBefore(
+    bool Function(T item) at, {
+    required bool after,
+    required bool last,
+  }) {
+    var before = 0;
+    for (final item in items) {
+      if (at(item)) {
+        return before + (after && !carried(item) ? 1 : 0);
+      }
+      if (inLevel(item) && !carried(item)) {
+        before += 1;
+      }
+    }
+    return last ? before : 0;
+  }
+
+  /// [items] with the carried taken out and put back [moved] into the level,
+  /// together in the order they stood, past [before] of the level's own
+  /// that stay.
+  List<T> placed(int before, T Function(T item) moved) {
+    final going = [
+      for (final item in items)
+        if (carried(item)) moved(item),
+    ];
+    final staying = [
+      for (final item in items)
+        if (!carried(item)) item,
+    ];
+    final level = [
+      for (var index = 0; index < staying.length; index += 1)
+        if (inLevel(staying[index])) index,
+    ];
+    // Only a level's own order is shown, so the gap before all of them is
+    // the front of the list.
+    final place = before == 0 ? 0 : level[before - 1] + 1;
+    return [...staying]..insertAll(place, going);
+  }
+}
 
 /// The pool the media browser draws, and the verbs the browser, the import
 /// window and the relink hunt call on it.
@@ -302,13 +358,11 @@ class MediaPool {
   }
 
   /// Renames the [path] asset's display name; one undo step.
-  void renameMediaAsset(String path, String name) {
-    _project.cutCommandCoordinator.updateMediaAssets([
-      for (final asset in mediaAssets)
-        if (asset.path == path) asset.copyWith(name: name) else asset,
-    ], description: 'Rename media');
-    _changes.notifyChanged();
-  }
+  void renameMediaAsset(String path, String name) => _editAsset(
+    path,
+    (asset) => asset.copyWith(name: name),
+    description: 'Rename media',
+  );
 
   /// [path]'s entry named [name] and placed by [preset] from now on — the
   /// 배치 프리셋 window's answer, one undo step. What is placed already
@@ -318,14 +372,312 @@ class MediaPool {
     String path, {
     required String name,
     required MediaPreset preset,
+  }) => _editAsset(
+    path,
+    (asset) => asset.copyWith(name: name, preset: preset),
+    description: 'Edit placement preset',
+  );
+
+  /// The [path] entry as [edit] makes it; one undo step — a file's
+  /// [_editFolder].
+  void _editAsset(
+    String path,
+    MediaAsset Function(MediaAsset asset) edit, {
+    required String description,
   }) {
-    _project.cutCommandCoordinator.updateMediaAssets([
+    _project.cutCommandCoordinator.updateMediaAssets(
+      mappedOrSame(
+        mediaAssets,
+        (asset) => asset.path == path ? edit(asset) : asset,
+      ),
+      description: description,
+    );
+    _changes.notifyChanged();
+  }
+
+  /// The pool's folders, in the order it lists them (I-221).
+  List<MediaFolder> get mediaFolders =>
+      _project.repository.requireProject().mediaFolders;
+
+  /// A new folder of the pool, at once — 🗣️I-221 (유저 2026-12-12):
+  /// 「폴더아이콘 버튼 둬서 누르면 폴더생김」 · 「미디어풀 빈 공간이나 항목
+  /// 클릭해도 폴더 생성 존재하게」. Named as a layer folder is born
+  /// ([firstFreeFolderName]); one undo step. Its id, for the caller that
+  /// stands on it.
+  ///
+  /// [holdingFile] or [holdingFolder] is the line the press that made it
+  /// was on: as F-563's layer folder holds the rows selected (「선택한
+  /// 레이어들 폴더안에」), the folder is born where that line stood and
+  /// takes it in — the pool's press menu lists only what acts on the line
+  /// pressed (its Q1). Holding none, it is born [into] where the pool
+  /// stands — the folder the big pictures are inside (I-221-Q1), or the top
+  /// of the pool for none.
+  MediaFolderId addMediaFolder({
+    String? holdingFile,
+    MediaFolderId? holdingFolder,
+    MediaFolderId? into,
+  }) {
+    final folders = mediaFolders;
+    final taken = {for (final folder in folders) folder.id.value};
+    final id = MediaFolderId(
+      'media-folder-'
+      '${firstUnusedIndex((n) => taken.contains('media-folder-$n'))}',
+    );
+    final file = holdingFile == null
+        ? null
+        : _project.repository.requireProject().mediaAssetByPath(holdingFile);
+    final folder = folders.byId(holdingFolder);
+    final where = switch ((file, folder)) {
+      (final held?, _) => held.folderId,
+      (_, final held?) => held.folderId,
+      _ => into,
+    };
+    _project.cutCommandCoordinator.updateMediaAssets(
+      [
+        for (final asset in mediaAssets)
+          if (identical(asset, file)) asset.copyWith(folderId: id) else asset,
+      ],
+      folders: [
+        for (final each in folders)
+          if (identical(each, folder)) each.copyWith(folderId: id) else each,
+        MediaFolder(
+          id: id,
+          name: firstFreeFolderName([for (final f in folders) f.name]),
+          folderId: folders.standing(where),
+        ),
+      ],
+      description: 'Add folder',
+    );
+    _changes.notifyChanged();
+    return id;
+  }
+
+  /// Renames the [id] folder; one undo step.
+  void renameMediaFolder(MediaFolderId id, String name) => _editFolder(
+    id,
+    (folder) => folder.copyWith(name: name),
+    description: 'Rename folder',
+  );
+
+  /// Folds the [id] folder shut, or opens it — undoable, as a layer
+  /// folder's fold is (유저 2026-08-29: 「접기도 마찬가지야. 폴더든
+  /// 어태치든」).
+  void toggleMediaFolderCollapsed(MediaFolderId id) => _editFolder(
+    id,
+    (folder) => folder.copyWith(collapsed: !folder.collapsed),
+    description: 'Fold folder',
+  );
+
+  /// The [id] folder as [edit] makes it; one undo step.
+  void _editFolder(
+    MediaFolderId id,
+    MediaFolder Function(MediaFolder folder) edit, {
+    required String description,
+  }) {
+    _project.cutCommandCoordinator.updateMediaAssets(
+      mediaAssets,
+      folders: mappedOrSame(
+        mediaFolders,
+        (folder) => folder.id == id ? edit(folder) : folder,
+      ),
+      description: description,
+    );
+    _changes.notifyChanged();
+  }
+
+  /// Puts the files at [paths] and the [folders] in [into] — null for the
+  /// top of the pool — as one undo step: what a drag of them let go on a
+  /// folder does, as a layer row let go on a layer folder goes in it.
+  ///
+  /// A folder is never put in itself or in a folder it holds — a chain
+  /// that loops is a folder no line can show — so such a folder stays
+  /// where it was, and the rest still go.
+  void moveIntoMediaFolder({
+    Set<String> paths = const {},
+    Set<MediaFolderId> folders = const {},
+    required MediaFolderId? into,
+  }) {
+    final all = mediaFolders;
+    final target = all.standing(into);
+    _project.cutCommandCoordinator.updateMediaAssets(
+      [
+        for (final asset in mediaAssets)
+          if (paths.contains(asset.path))
+            asset.copyWith(folderId: target)
+          else
+            asset,
+      ],
+      folders: [
+        for (final folder in all)
+          // [MediaFolderQueries.holds] counts the folder itself.
+          if (folders.contains(folder.id) && !all.holds(folder.id, target))
+            folder.copyWith(folderId: target)
+          else
+            folder,
+      ],
+      description: 'Move into folder',
+    );
+    _changes.notifyChanged();
+  }
+
+  /// Puts the files at [paths] and the [folders] in the [gap] a drag of them
+  /// was let go on — the one a line's edge shows — as one undo step, as a
+  /// layer row let go between two goes there (🗣️F-702 ④ 「레이어처럼 똑같은
+  /// 법으로 파일끼리 위치이동」).
+  ///
+  /// 🗣️F-702-Q6 (유저 2026-12-13, 「각자 제 종류가 설 수 있는 가장 가까운
+  /// 자리로」): a level's folders stand over its files (I-221), so each kind
+  /// goes to the nearest place its kind may stand — files let go beside a
+  /// folder first among the level's files, folders let go beside a file last
+  /// among its folders. A folder is never put in itself or in a folder it
+  /// holds; such a folder stays where it was, and the rest still go.
+  void moveMediaBeside({
+    Set<String> paths = const {},
+    Set<MediaFolderId> folders = const {},
+    required MediaPoolGap gap,
+  }) {
+    final all = mediaFolders;
+    final target = all.standing(gap.into);
+    final files = _AtLevel(
+      mediaAssets,
+      carried: (asset) => paths.contains(asset.path),
+      inLevel: (asset) => all.standing(asset.folderId) == target,
+    );
+    final kept = _AtLevel(
+      all,
+      // [MediaFolderQueries.holds] counts the folder itself.
+      carried: (folder) =>
+          folders.contains(folder.id) && !all.holds(folder.id, target),
+      inLevel: (folder) => all.standing(folder.folderId) == target,
+    );
+    _project.cutCommandCoordinator.updateMediaAssets(
+      files.placed(
+        files.onesBefore(
+          (asset) => asset.path == gap.besideFile,
+          after: gap.after,
+          last: false,
+        ),
+        (asset) => asset.copyWith(folderId: target),
+      ),
+      folders: kept.placed(
+        kept.onesBefore(
+          (folder) => folder.id == gap.besideFolder,
+          after: gap.after,
+          last: gap.besideFile != null,
+        ),
+        (folder) => folder.copyWith(folderId: target),
+      ),
+      description: 'Move in the pool',
+    );
+    _changes.notifyChanged();
+  }
+
+  /// Puts the pool's files and folders in the order of their names, read as
+  /// a person reads them ([compareNamesByValue]) — as one undo step.
+  ///
+  /// 🗣️F-702-Q1 (유저 2026-12-12, 「이름순 · 안 골랐으면 폴더 안까지 전부 ·
+  /// 골랐으면 고른 것만 · 선택은 남김」): with none given, every file and
+  /// folder at every level; given [paths] and [folders], those alone, each
+  /// level's in the places that level's took — the rest stay where they
+  /// are. A file's name first, its path where two names are alike.
+  void sortMediaByName({
+    Set<String> paths = const {},
+    Set<MediaFolderId> folders = const {},
+  }) {
+    final everything = paths.isEmpty && folders.isEmpty;
+    final all = mediaFolders;
+    final assets = mediaAssets;
+    final sortedAssets = _inTheirPlaces(
+      assets,
+      chosen: (asset) => everything || paths.contains(asset.path),
+      levelOf: (asset) => all.standing(asset.folderId),
+      compare: (a, b) {
+        final byName = compareNamesByValue(a.name, b.name);
+        return byName != 0 ? byName : a.path.compareTo(b.path);
+      },
+    );
+    final sortedFolders = _inTheirPlaces(
+      all,
+      chosen: (folder) => everything || folders.contains(folder.id),
+      levelOf: (folder) => all.standing(folder.folderId),
+      compare: (a, b) {
+        final byName = compareNamesByValue(a.name, b.name);
+        return byName != 0 ? byName : a.id.value.compareTo(b.id.value);
+      },
+    );
+    // A sort that moves nothing is no step: the coordinator keeps none.
+    _project.cutCommandCoordinator.updateMediaAssets(
+      sortedAssets,
+      folders: sortedFolders,
+      description: 'Sort by name',
+    );
+    _changes.notifyChanged();
+  }
+
+  /// [items] with those [chosen] put in order by [compare], level by level
+  /// ([levelOf]), in the places that level's chosen took; the rest where
+  /// they were.
+  static List<T> _inTheirPlaces<T>(
+    List<T> items, {
+    required bool Function(T item) chosen,
+    required Object? Function(T item) levelOf,
+    required Comparator<T> compare,
+  }) {
+    final places = <Object?, List<int>>{};
+    for (var index = 0; index < items.length; index += 1) {
+      if (chosen(items[index])) {
+        (places[levelOf(items[index])] ??= []).add(index);
+      }
+    }
+    final sorted = [...items];
+    for (final level in places.values) {
+      final inOrder = [for (final index in level) items[index]]..sort(compare);
+      for (var place = 0; place < level.length; place += 1) {
+        sorted[level[place]] = inOrder[place];
+      }
+    }
+    return sorted;
+  }
+
+  /// Whether the [folder] folder is [into] or holds it, at any depth —
+  /// where [moveIntoMediaFolder] leaves that folder where it was, which the
+  /// panel says before the drop.
+  bool mediaFolderHolds(MediaFolderId folder, MediaFolderId? into) =>
+      mediaFolders.holds(folder, into);
+
+  /// The files of the [id] folder, and of every folder in it — what
+  /// deleting it takes ([deleteMediaFolder]), and what the panel asks
+  /// about first when any of them is in use.
+  List<MediaAsset> mediaAssetsInFolder(MediaFolderId id) {
+    final folders = mediaFolders;
+    return [
       for (final asset in mediaAssets)
-        if (asset.path == path)
-          asset.copyWith(name: name, preset: preset)
-        else
-          asset,
-    ], description: 'Edit placement preset');
+        if (folders.holds(id, asset.folderId)) asset,
+    ];
+  }
+
+  /// Deletes the [id] folder, every folder in it and every file in them,
+  /// each with every use of it ([removeMediaAsset]) — ONE undo step. The
+  /// layer folder's delete takes every row it holds (「Deletes [folder]
+  /// and every row it holds」) and the brush group's every preset; the
+  /// pool's is the same law, and the panel asks first when anything uses
+  /// a file it takes, as a file's own remove does.
+  void deleteMediaFolder(MediaFolderId id) {
+    final going = mediaAssetsInFolder(id);
+    _project.historyManager.runAsOneStep('Delete folder', () {
+      for (final asset in going) {
+        removeMediaAsset(asset.path);
+      }
+      final folders = mediaFolders;
+      _project.cutCommandCoordinator.updateMediaAssets(
+        mediaAssets,
+        folders: [
+          for (final folder in folders)
+            if (folder.id != id && !folders.holds(id, folder.folderId)) folder,
+        ],
+        description: 'Delete folder',
+      );
+    });
     _changes.notifyChanged();
   }
 
@@ -533,9 +885,10 @@ class MediaPool {
 
   /// A row showing the file ([RowMediaUse]): a movie's start in its file
   /// and the picture's placed size, in one write of its reference
-  /// ([resizedTo]); a movie's blocks' length; and the row's kind, through
+  /// ([resizedTo]); a movie's blocks' length; the row's kind, through
   /// the command the layer menu's conte switch writes with (Q8
-  /// same-switch).
+  /// same-switch); and its name, through the layer's own rename
+  /// (F-705-Q1).
   void _syncPictureRow(
     RowMediaUse use,
     MediaSyncPlace place,
@@ -577,6 +930,13 @@ class MediaPool {
         cutId: use.cutId,
         layerId: use.layerId,
         kind: placed.kind,
+      );
+    }
+    if (place.partsFrom(fields).contains(MediaSyncField.layerName)) {
+      _project.cutCommandCoordinator.renameLayer(
+        cutId: use.cutId,
+        layerId: use.layerId,
+        name: placed.layerName,
       );
     }
   }
@@ -632,6 +992,7 @@ class MediaPool {
         seName: nameTag,
         seTypes: frame.seTypes,
         spacing: frame.seSpacing,
+        reading: frame.seReading,
       ),
     );
   }

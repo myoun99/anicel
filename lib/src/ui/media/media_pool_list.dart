@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../models/media_asset.dart';
+import '../widgets/carry_edge_pan.dart';
+import 'media_pool_lines.dart';
 import '../input/pen_friendly_scroll_controller.dart';
 import '../input/scroller_press_hold.dart';
 import '../layout/device_grid_scroll_controller.dart' show singleScrollPixelsOf;
 import '../layout/render_shifted_child.dart';
 import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
+import '../theme/disabled_ink.dart';
 import '../timeline/timeline_grid_metrics.dart' show timelineLayerRowHeightIn;
 import '../widgets/app_scrollbar.dart';
 import '../widgets/content_scrollbar.dart';
@@ -65,21 +68,28 @@ final class MediaPoolColumn {
 class MediaPoolList extends StatefulWidget {
   const MediaPoolList({
     super.key,
-    required this.assets,
+    required this.lines,
     required this.columns,
     required this.nameLabel,
     required this.nameOf,
     required this.lineOf,
+    this.emptySpace = const SizedBox.expand(),
+    this.lit = everyFileLit,
   });
 
-  final List<MediaAsset> assets;
+  /// Every file stands lit — the pool's own list.
+  static bool everyFileLit(MediaAsset asset) => true;
+
+  /// The folders and the files, top to bottom ([mediaPoolLines]).
+  final List<MediaPoolLine> lines;
   final List<MediaPoolColumn> columns;
 
   /// The head over the names.
   final String nameLabel;
 
   /// The pinned part of a file's line: what it is, what it is called, and
-  /// what can be done to it — and the GRIP that carries it off.
+  /// what can be done to it — and the GRIP that carries it off, and where
+  /// a drag is let go on the line (F-702).
   ///
   /// 🗣️F-693 (유저 2026-12-10): 「품음이나 크기 이런거 … 그냥
   /// 읽기전용 위젯으로 둠. 그러니 그쪽 드래그하면 항목 그립이 아니라
@@ -88,10 +98,19 @@ class MediaPoolList extends StatefulWidget {
   /// the lines either way. ↩️The whole line was the grip: a drag that began
   /// on a column carried the file off, and the columns had no way to be
   /// scrolled by hand.
-  final Widget Function(BuildContext context, MediaAsset asset) nameOf;
+  final Widget Function(BuildContext context, MediaPoolLine line) nameOf;
 
   /// [line] as the pool hands it out — the menu a press on any of it opens.
-  final Widget Function(MediaAsset asset, Widget line) lineOf;
+  final Widget Function(MediaPoolLine line, Widget drawn) lineOf;
+
+  /// What fills the view under the last line — the pool's empty space,
+  /// pressed or let go on as the pool's own (I-221).
+  final Widget emptySpace;
+
+  /// Whether a file's columns stand lit — dim for one a window does not
+  /// take (I-222-Q1), each word and icon its own colour dimmed, never under
+  /// a layer ([dimmedIfDisabled]).
+  final bool Function(MediaAsset asset) lit;
 
   /// How wide the names stand — all of the view where it is narrower.
   static const double nameWidth = 200;
@@ -142,7 +161,9 @@ class _MediaPoolListState extends State<MediaPoolList> {
               heads.widest([column.label]),
               cells.widest([
                     ...column.keepsRoomFor,
-                    for (final asset in widget.assets) column.wordOf(asset),
+                    for (final line in widget.lines)
+                      if (line case MediaPoolFileLine(:final asset))
+                        column.wordOf(asset),
                   ]) +
                   (column.iconOf == null ? 0 : _iconSize + _iconGap),
             ).ceilToDouble() +
@@ -259,31 +280,53 @@ class _MediaPoolListState extends State<MediaPoolList> {
           Expanded(
             child: ContentScrollbar(
               controller: _down,
-              builder: (context, controller) => ListView.builder(
-                controller: controller,
-                padding: EdgeInsets.zero,
-                itemExtent: timelineLayerRowHeightIn(context),
-                itemCount: widget.assets.length,
-                itemBuilder: (context, index) {
-                  final asset = widget.assets[index];
-                  return widget.lineOf(
-                    asset,
-                    _line(
-                      nameWidth,
-                      widths,
-                      name: widget.nameOf(context, asset),
-                      cells: [
-                        for (final column in widget.columns)
-                          _cell(column, asset),
-                      ],
+              builder: (context, controller) => CarryEdgePan(
+                scrolled: controller,
+                child: CustomScrollView(
+                  controller: controller,
+                  slivers: [
+                    SliverFixedExtentList(
+                      itemExtent: timelineLayerRowHeightIn(context),
+                      delegate: SliverChildBuilderDelegate(
+                        childCount: widget.lines.length,
+                        (context, index) {
+                          final line = widget.lines[index];
+                          return widget.lineOf(
+                            line,
+                            _line(
+                              nameWidth,
+                              widths,
+                              name: widget.nameOf(context, line),
+                              cells: _cellsOf(line),
+                            ),
+                          );
+                        },
+                      ),
                     ),
-                  );
-                },
+                    // The view's empty space under the lines, a box of its
+                    // own: no line stands in it, so what is pressed or let
+                    // go there is the pool's, never a line's (I-221).
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: widget.emptySpace,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ],
       );
+
+  /// What [line] says under the columns: a file its answers, a folder
+  /// nothing — the columns are questions of a file (I-221).
+  List<Widget> _cellsOf(MediaPoolLine line) => [
+    for (final column in widget.columns)
+      switch (line) {
+        MediaPoolFileLine(:final asset) => _cell(column, asset),
+        MediaPoolFolderLine() => const SizedBox.shrink(),
+      },
+  ];
 
   /// One line — the head and every file's alike, so a head stands over
   /// exactly the cells it names: the name where it is, the columns right of
@@ -343,11 +386,15 @@ class _MediaPoolListState extends State<MediaPoolList> {
   );
 
   Widget _cell(MediaPoolColumn column, MediaAsset asset) {
+    final ink = dimmedIfDisabled(
+      AppColors.textDim,
+      enabled: widget.lit(asset),
+    );
     final word = EllipsisText(
       column.wordOf(asset),
       key: ValueKey<String>('media-pool-cell-${column.id}-${asset.path}'),
       maxLines: 1,
-      style: _cellLine.copyWith(color: AppColors.textDim),
+      style: _cellLine.copyWith(color: ink),
     );
     final icon = column.iconOf?.call(asset);
     return Padding(
@@ -361,7 +408,7 @@ class _MediaPoolListState extends State<MediaPoolList> {
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, size: _iconSize, color: AppColors.textDim),
+                  Icon(icon, size: _iconSize, color: ink),
                   const SizedBox(width: _iconGap),
                   Flexible(child: word),
                 ],

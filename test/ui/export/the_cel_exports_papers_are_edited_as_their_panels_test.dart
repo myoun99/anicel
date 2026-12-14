@@ -32,6 +32,7 @@ import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_overlay.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_paper.dart';
 import 'package:anicel/src/ui/export/export_dialog.dart';
@@ -261,6 +262,7 @@ void main() {
     );
     expect(layer.controller, same(kit.timesheetInk));
     expect(layer.brushToolState, same(kit.tool));
+    expect(paperCanvas(tester).colorBackground, same(kit.colorBackground));
 
     final pen = await tester.startGesture(
       tester.getCenter(find.byType(InteractiveBrushEditCanvasView).first),
@@ -376,6 +378,7 @@ void main() {
     );
     expect(overlay.controller, same(kit.envelopeInk));
     expect(overlay.brushToolState, same(kit.tool));
+    expect(paperCanvas(tester).colorBackground, same(kit.colorBackground));
     expect(overlay.windows, isNotEmpty);
   });
 
@@ -601,6 +604,13 @@ void main() {
     final window = tester.widget<ExportDialog>(find.byType(ExportDialog));
     expect(window.keys, isNotNull);
     expect(window.paperEditing!.tool, same(tool));
+    expect(
+      window.paperEditing!.colorBackground,
+      same(
+        tester.widget<EditorWorkspace>(find.byType(EditorWorkspace))
+            .colorBackground,
+      ),
+    );
 
     await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
     await tester.pump();

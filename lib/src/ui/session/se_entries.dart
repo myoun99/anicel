@@ -5,6 +5,7 @@ import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/dialogue_reading.dart';
 import '../../models/se_dialogue_spacing.dart';
 import '../../models/se_line_type.dart';
 import '../../models/timeline_coverage.dart' show coveringDrawingBlockAt;
@@ -160,6 +161,10 @@ class SeEntries {
   /// opens on.
   SeDialogueSpacing get selectedFrameSeSpacing =>
       _selection.selectedFrame?.seSpacing ?? SeDialogueSpacing.standard;
+
+  /// The reading a hand wrote for the selected entry's dialogue (I-217-Q2)
+  /// — null where none did.
+  SeReading? get selectedFrameSeReading => _selection.selectedFrame?.seReading;
 
   /// The cuts the block of the SE row [layerId] over its track's frame
   /// [globalFrame] plays in, in the track's order — the cuts the SE dialog

@@ -43,6 +43,8 @@ import 'package:anicel/src/ui/brush/brush_tool_state.dart' show CanvasTool;
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/canvas/canvas_selection_layer.dart';
+import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart'
+    show AppProgressDialog;
 import 'package:anicel/src/ui/canvas/selection_ants_painter.dart';
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart'
     show SelectionFloatPaint;
@@ -302,6 +304,37 @@ void main() {
         reason: 'one undo brings every cel back',
       );
     }
+  });
+
+  // Card a-four-row-transform-takes-four-undos ② (보드/인프라 2026-12-12):
+  // a press on the ruler 1.7 s into a range's confirm left only the cel
+  // the playhead went to moved.
+  testWidgets('🚨the range a confirm lands on is the one 확정 was pressed '
+      'with — let go while its window stands, every cel of it still lands '
+      '(F-615)', (tester) async {
+    final session = await pump(tester);
+    final commands = await openTheBox(tester);
+    commands.editTransformValues((now) => now.copyWith(tx: 20));
+    await tester.pumpAndSettle();
+
+    final stood = await windowBehind(tester, () async {
+      commands.applyTransform();
+      await tester.pump();
+      expect(find.byType(AppProgressDialog), findsOneWidget);
+      session.frameRangeSelection.value = null;
+    });
+    expect(stood, isNotNull);
+    await tester.pumpAndSettle();
+
+    expect(
+      [
+        for (final cel in ['0', '1'])
+          (inked(session, a, cel, 75, 25), inked(session, b, cel, 125, 75)),
+      ],
+      [(true, true), (true, true)],
+      reason: 'A\'s and B\'s cels 0 and 1 moved, as 확정 was pressed over '
+          'them',
+    );
   });
 
   testWidgets('🗣️F-566: with the range let go, the cel you stand on is '

@@ -16,6 +16,7 @@ import '../core/laid_whole.dart';
 import '../core/stroke_by_the_span.dart';
 import '../core/the_longest.dart';
 import '../core/the_newest_kept.dart';
+import '../core/ui_work_clock.dart';
 import 'out_of_flutters_hands.dart';
 import 'screen_turns.dart';
 
@@ -561,7 +562,7 @@ sealed class ScreenTexture with _DrawsAhead {
     _beginning = (draw: draw, drawnFor: drawnFor);
     final bool began;
     try {
-      began = _frames.ask(++_asked);
+      began = UiWorkClock.timed(UiWork.screens, () => _frames.ask(++_asked));
     } on StateError catch (error, stack) {
       _report(error, stack);
       return;
@@ -707,10 +708,28 @@ sealed class ScreenTexture with _DrawsAhead {
   @visibleForTesting
   int? get debugFramesDrawn => null;
 
+  /// What the frames drawn on it by [engine] are drawn from, kept between
+  /// them ([GpuSheets]): made at the first frame that asks, made again for
+  /// a frame of another engine, and freed with it — a test's screen
+  /// ([debugOnSurface]) as the app's.
+  GpuSheets sheetsOn(GpuEngine engine) {
+    if (_sheets case (:final on, :final sheets) when identical(on, engine)) {
+      return sheets;
+    }
+    _sheets?.sheets.free();
+    final sheets = GpuSheets(engine);
+    _sheets = (on: engine, sheets: sheets);
+    return sheets;
+  }
+
+  ({GpuEngine on, GpuSheets sheets})? _sheets;
+
   /// Frees the texture, once Flutter shows it no more — a frame the GPU
   /// is still drawing put up nowhere, though where the GPU fails it that
   /// is reported by name as ever ([present]).
   Future<void> free() {
+    _sheets?.sheets.free();
+    _sheets = null;
     _freed = true;
     _liveBytes -= _bytes;
     _freedInAll += 1;

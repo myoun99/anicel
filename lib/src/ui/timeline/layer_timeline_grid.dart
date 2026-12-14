@@ -771,12 +771,12 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
   Widget? _frozenBand({
     required double extent,
     required Widget Function() pane,
-  }) => frozenRowsBandOf(
+  }) => frozenRowsBandsOf(
     freeze: _rowFreeze,
     controller: _verticalScrollController,
     extent: extent,
     pane: pane,
-  );
+  )[FrozenEdge.lead];
 
   /// Which elements each row is built in — the rail's and the cells' alike.
   final RowBerths _rowBerths = RowBerths();
@@ -1320,6 +1320,7 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     return TimelineGridShell(
       ground: colorScheme.surfaceContainerHighest,
       framesPerSecond: _countingFps,
+      seLinesRead: widget.hooks.seLinesRead,
       activeLayer: widget.hooks.activeLayer,
       controllers: [_horizontalScrollController, _verticalScrollController],
       layers: widget.layers,

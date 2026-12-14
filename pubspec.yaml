@@ -105,6 +105,12 @@ dev_dependencies:
   # pins (test/every_dll_the_engine_ships_is_noticed_test.dart).
   crypto: ^3.0.7
 
+  # Already in the graph via packages/gpu_engine; declared so a test can
+  # hand the engine's build hook an input as the hooks runner writes it and
+  # run the hook in-process (test/tool/the_engine_hook_builds_nothing_when_
+  # asked_for_no_code_test.dart).
+  hooks: ^2.1.0
+
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
   # activated in the `analysis_options.yaml` file located at the root of your

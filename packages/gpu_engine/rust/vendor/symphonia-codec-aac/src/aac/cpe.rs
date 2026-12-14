@@ -10,6 +10,9 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Modified for Anicel (2026-12-12, se-fallback-opens-the-original-path-Q5):
+// writes its channels to the planes it is given, not the stream's places.
 
 use symphonia_core::audio::{AudioBuffer, AudioMut};
 use symphonia_core::errors::{Result, decode_error};
@@ -25,6 +28,8 @@ use crate::aac::ics;
 pub struct ChannelPair {
     pub is_pair: bool,
     pub channel: usize,
+    /// The planes its channels are written to — the second a pair's.
+    planes: [usize; 2],
     ms_mask_present: u8,
     ms_used: [[bool; MAX_SFBS]; MAX_WINDOWS],
     ics0: ics::Ics,
@@ -33,10 +38,11 @@ pub struct ChannelPair {
 }
 
 impl ChannelPair {
-    pub fn new(is_pair: bool, channel: usize, sbinfo: GASubbandInfo) -> Self {
+    pub fn new(is_pair: bool, channel: usize, planes: [usize; 2], sbinfo: GASubbandInfo) -> Self {
         Self {
             is_pair,
             channel,
+            planes,
             ms_mask_present: 0,
             ms_used: [[false; MAX_SFBS]; MAX_WINDOWS],
             ics0: ics::Ics::new(sbinfo),
@@ -168,14 +174,14 @@ impl ChannelPair {
         self.ics0.synth_channel(
             dsp,
             rate_idx,
-            abuf.plane_mut(self.channel).expect("channel index is valid"),
+            abuf.plane_mut(self.planes[0]).expect("channel index is valid"),
         );
 
         if self.is_pair {
             self.ics1.synth_channel(
                 dsp,
                 rate_idx,
-                abuf.plane_mut(self.channel + 1).expect("channel+1 index is valid"),
+                abuf.plane_mut(self.planes[1]).expect("channel+1 index is valid"),
             );
         }
     }

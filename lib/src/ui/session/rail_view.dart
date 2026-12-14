@@ -67,6 +67,12 @@ class RailView {
     const <TimelineSection>{},
   );
 
+  /// Whether the conte panel shows its WORDS row at the foot of each
+  /// track's rows (🗣️I-219, 유저 2026-12-12: 「섹션옵션에서 표시/비표시
+  /// 가능」) — the sections flyout's switch, kept where the sections' shows
+  /// are ([ProjectResume.conteWordsHidden]).
+  final ValueNotifier<bool> conteWordsShown = ValueNotifier(true);
+
   /// The row FILTER (R2): hides layer rows failing its facets. One filter
   /// across the surfaces (R5 #9) — the timeline, the sheet and the
   /// storyboard read this same value.
@@ -293,6 +299,7 @@ class RailView {
   late final Listenable drawn = Listenable.merge([
     hiddenSections,
     pinnedSections,
+    conteWordsShown,
     rowFilter,
     _attachFoldedRowIds,
     _expandedLaneLayerIds,
@@ -305,6 +312,7 @@ class RailView {
   void dispose() {
     hiddenSections.dispose();
     pinnedSections.dispose();
+    conteWordsShown.dispose();
     rowFilter.dispose();
     _attachFoldedRowIds.dispose();
     _expandedLaneLayerIds.dispose();

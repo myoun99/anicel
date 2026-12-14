@@ -4,6 +4,7 @@ import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/ui/import/import_file_table.dart';
 import 'package:anicel/src/ui/session/row_span_selection.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
+import 'package:anicel/src/ui/media/media_pool_picks.dart';
 
 /// A body with a FLOOR — laid out at no less than its minimum, scrolled
 /// when the room is smaller — is the SAME body on both sides of the floor.
@@ -27,6 +28,7 @@ void main() {
   testWidgets('the media pool: a narrowing past the floor keeps the list '
       'where it was scrolled', (tester) async {
     final pool = MediaPoolPanel(
+      picks: MediaPoolPicks(claim: () {}),
       assets: [
         for (var i = 0; i < 40; i += 1)
           MediaAsset(path: 'C:/pool/clip_$i.wav', name: 'clip_$i'),
@@ -39,7 +41,7 @@ void main() {
       onExportAssetWav: (_) async => true,
     );
     final list = find.descendant(
-      of: find.byType(ListView),
+      of: find.byType(CustomScrollView),
       matching: find.byType(Scrollable),
     );
     await tester.pumpWidget(host(300, pool));

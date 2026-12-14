@@ -28,10 +28,12 @@ void main() {
     'lib/src/ui/timeline/timeline_layer_controls_header.dart':
         'the legend column glyph — a heading, not a control with an on '
         'state',
-    'lib/src/ui/timeline/timeline_legend_menus.dart':
-        '모두 보이기/숨기기 flyout entries — menu items, not a control with '
-        'an on state (they moved here from the header with the rest of '
-        'the legend menus, I-40)',
+    'lib/src/ui/shortcuts/editor_action_icons.dart':
+        'the faces of 모두 보이기/숨기기 — the legend flyout\'s entries and '
+        'the shortcut window\'s rows read them here: menu items, not a '
+        'control with an on state (↩️they stood in the legend menus, I-40, '
+        'till the one 「동작 → 아이콘」 table took every action\'s face — '
+        'the-shortcut-window-shows-each-actions-icon)',
   };
 
   test('only the ledger names the eye glyph', () {

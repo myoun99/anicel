@@ -3,6 +3,8 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/core/tree_nodes.dart' show preorderNodes;
 import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/services/playback/frame_demand.dart'
+    show nameTagsPictureOf;
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
@@ -105,8 +107,12 @@ void main() {
     s.selectFrameIndex(0);
     s.seEntries.createSeEntryAtCurrentFrame(name: '쿵');
 
+    // As the canvas stacks its shot's name tags at the playhead.
     double? tagOpacityIn(EditorSessionManager session) {
-      for (final node in preorderNodes(session.editingCanvas.stack.nodes)) {
+      final tags = session.playbackRig.framePictures.stackOf(
+        nameTagsPictureOf(session.requireActiveCut, session.currentFrameIndex),
+      );
+      for (final node in preorderNodes(tags)) {
         if (node case CompositeLeaf(payload: CanvasNameTagRow(:final tag))) {
           return tag.opacity;
         }

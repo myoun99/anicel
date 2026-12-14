@@ -179,6 +179,28 @@ class ImportLanding {
 
   int _importCutSequence = 0;
 
+  /// The last spot a file landed at and the one the next file of the same
+  /// drop takes ([ImportLayerSpot.following]).
+  ({ImportLayerSpot at, ImportLayerSpot next})? _landedLast;
+
+  /// Where the file after one aimed at [spot] lands: right after what it
+  /// laid, where it landed there last — one after another, in the pool's
+  /// order (🗣️F-702-Q3 「고른 것 전부를 풀의 순서대로 이어 놓기」, Q9 「새
+  /// 컷은 풀 순서대로 여럿」) — and [spot] itself where it did not land, so
+  /// a file that does not come in leaves no hole (Q10 「받을 수 있는 파일만
+  /// 이어 놓고 나머지는 건너뜀」).
+  ImportLayerSpot spotAfter(ImportLayerSpot spot) => switch (_landedLast) {
+    (:final at, :final next) when at == spot => next,
+    _ => spot,
+  };
+
+  /// [spot] laid [frames] — what [spotAfter] answers for it.
+  void _laid(ImportLayerSpot? spot, int frames) {
+    if (spot != null) {
+      _landedLast = (at: spot, next: spot.following(frames));
+    }
+  }
+
   /// Whether this import may land where it was aimed, and everything the
   /// door needs about the file once it may — or null when the destination
   /// refuses, which is the door's first `return`.
@@ -445,6 +467,7 @@ class ImportLanding {
         description: description,
       ),
     );
+    _laid(arrival.spot, duration);
     // A new cut is no cut's 겸용 yet.
     return (picturedPanels: const {});
   }
@@ -504,6 +527,7 @@ class ImportLanding {
           description: arrival.undoDescription,
         ),
     ]);
+    _laid(spot, blocks.last.endIndexExclusive - blocks.first.startIndex);
     return true;
   }
 
@@ -623,6 +647,11 @@ class ImportLanding {
           description: arrival.undoDescription,
         ),
     ]);
+    // ⛔Only a block let go on an SE cell: a movie's sound follows its
+    // picture, whose own landing said where the next one goes.
+    if (arrival.spot case final SeCellSpot cell) {
+      _laid(cell, length);
+    }
     return true;
   }
 }

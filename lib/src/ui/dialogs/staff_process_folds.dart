@@ -5,7 +5,6 @@ import '../../models/layer_process.dart';
 import '../export/export_settings_modules.dart' show ExportAccordion;
 import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
-import '../text/typed_text.dart';
 
 /// One name field per colour label [holder] keeps ([staffHolderOf]), in
 /// the order the label popover lists them ([everyLayerMark] — the one
@@ -48,7 +47,6 @@ class StaffProcessFolds extends StatefulWidget {
     super.key,
     required this.fields,
     required this.keyPrefix,
-    this.onSubmitted,
     this.open = staffFoldsOpenAtFirst,
     this.onOpenChanged,
   });
@@ -58,9 +56,6 @@ class StaffProcessFolds extends StatefulWidget {
 
   /// What the folds' and the fields' keys start with — the window's name.
   final String keyPrefix;
-
-  /// Enter in a field.
-  final VoidCallback? onSubmitted;
 
   /// The stages whose folds are open as the window opens — a cut's, as 컷
   /// 설정 last saved them (`CutMetadata.openStaffFolds`).
@@ -125,7 +120,7 @@ class _StaffProcessFoldsState extends State<StaffProcessFolds> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final mark in marks) ...[
-              AppWindowField(
+              AppWindowTextField(
                 label: switch (mark.revise) {
                   null => strings.staffWorker,
                   final revise => strings.layerReviseName(
@@ -133,12 +128,8 @@ class _StaffProcessFoldsState extends State<StaffProcessFolds> {
                     revise.displayName,
                   ),
                 },
-                child: TextField(
-                  key: ValueKey<String>('$prefix-staff-${mark.keySlug}'),
-                  controller: widget.fields[mark],
-                  onSubmitted: (_) => widget.onSubmitted?.call(),
-                  inputFormatters: typedText(),
-                ),
+                fieldKey: ValueKey<String>('$prefix-staff-${mark.keySlug}'),
+                controller: widget.fields[mark],
               ),
               const SizedBox(height: 6),
             ],

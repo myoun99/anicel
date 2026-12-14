@@ -10,9 +10,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/media_asset.dart';
-import 'package:anicel/src/ui/media/media_asset_drag_chip.dart';
 import 'package:anicel/src/ui/media/media_asset_drag_data.dart';
+import 'package:anicel/src/ui/media/media_pool_drag_chip.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
+import 'package:anicel/src/ui/media/media_pool_picks.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
@@ -58,6 +59,7 @@ Future<void> _pump(
         body: SizedBox(
           width: 260,
           child: MediaPoolPanel(
+            picks: MediaPoolPicks(claim: () {}),
             assets: assets,
             usesOf: (path) => callbacks.uses[path] ?? const [],
             onRenameAsset: (path, name) => callbacks.renamed.add((path, name)),
@@ -270,6 +272,9 @@ void main() {
       ],
     );
 
+    // F-702-Q5: what is picked lifts — and a press picks it.
+    await tester.tap(find.text('s0.wav'), kind: PointerDeviceKind.stylus);
+    await tester.pump(const Duration(milliseconds: 500));
     final pen = await tester.startGesture(
       tester.getCenter(
         // On its name, which stays in view however wide the line runs.
@@ -279,13 +284,13 @@ void main() {
     );
     await tester.pump();
     expect(
-      find.byType(MediaAssetDragChip),
+      find.byType(MediaPoolDragChip),
       findsNothing,
       reason: 'fixture premise: a press alone lifts nothing',
     );
     await pen.moveBy(const Offset(2, 0));
     await tester.pump();
-    expect(find.byType(MediaAssetDragChip), findsOneWidget);
+    expect(find.byType(MediaPoolDragChip), findsOneWidget);
 
     await pen.up();
     await tester.pumpAndSettle();

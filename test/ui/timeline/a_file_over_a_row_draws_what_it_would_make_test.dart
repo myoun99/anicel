@@ -101,7 +101,7 @@ void main() {
       'author', () {
     final s = session(pool: [sequence]);
 
-    s.showMediaPlacement(rowId, 3, sequencePath);
+    s.showMediaPlacement(rowId, 3, (held: sequencePath, files: [sequencePath]));
 
     expect(
       shown(s)?.silhouette,
@@ -125,7 +125,7 @@ void main() {
     ]) {
       final s = session(pool: [placing(preset)]);
 
-      s.showMediaPlacement(rowId, 3, sequencePath);
+      s.showMediaPlacement(rowId, 3, (held: sequencePath, files: [sequencePath]));
 
       expect(
         shown(s)?.silhouette,
@@ -169,14 +169,14 @@ void main() {
         read.complete();
       }
     });
-    s.showMediaPlacement(rowId, 3, take);
+    s.showMediaPlacement(rowId, 3, (held: take, files: [take]));
     expect(
       shown(s)?.silhouette,
       (layerId: rowId, startIndex: 3, endIndexExclusive: 4),
       reason: 'its rate not read yet: one cell, as a file with no count',
     );
     await read.future;
-    s.showMediaPlacement(rowId, 3, take);
+    s.showMediaPlacement(rowId, 3, (held: take, files: [take]));
     expect(
       shown(s)?.silhouette,
       (layerId: rowId, startIndex: 3, endIndexExclusive: 3 + 12),
@@ -187,7 +187,7 @@ void main() {
       'plan, not a preview of its own', () {
     final s = session(pool: [sequence]);
 
-    s.showMediaPlacement(rowId, 3, sequencePath);
+    s.showMediaPlacement(rowId, 3, (held: sequencePath, files: [sequencePath]));
 
     final row = shown(s)?.previewLayers[rowId];
     expect(row, isNotNull, reason: 'the row the release would leave');
@@ -219,7 +219,7 @@ void main() {
       ],
     );
 
-    s.showMediaPlacement(rowId, 3, stillPath);
+    s.showMediaPlacement(rowId, 3, (held: stillPath, files: [stillPath]));
 
     expect(
       shown(s)?.silhouette,
@@ -232,7 +232,7 @@ void main() {
     () {
       final s = session(pool: [sequence]);
 
-      s.showMediaPlacement(const LayerId('no-such-row'), 3, sequencePath);
+      s.showMediaPlacement(const LayerId('no-such-row'), 3, (held: sequencePath, files: [sequencePath]));
 
       expect(s.dragPreview.value, isNull);
     },
@@ -240,7 +240,7 @@ void main() {
 
   test('the file leaving takes its drawing with it', () {
     final s = session(pool: [sequence]);
-    s.showMediaPlacement(rowId, 3, sequencePath);
+    s.showMediaPlacement(rowId, 3, (held: sequencePath, files: [sequencePath]));
     expect(s.dragPreview.value, isNotNull, reason: 'the premise');
 
     s.mediaPlacement.clear();

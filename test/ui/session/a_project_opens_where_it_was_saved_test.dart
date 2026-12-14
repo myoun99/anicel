@@ -740,6 +740,42 @@ void main() {
     shown.dispose();
   });
 
+  test('🚨the words rows hidden come back hidden with the file — through '
+      'the append, and shown again too — and hiding them is no edit '
+      '(I-219)', () async {
+    final s = EditorSessionManager(initialProject: twoCuts());
+    await s.projectDoor.saveProjectToFile(
+      projectPath,
+      asked: SaveAsked.byAPerson,
+    );
+    final steps = s.historyManager.undoCount;
+    TabRailWiring.of(s).toggleConteWords();
+    expect(s.historyManager.undoCount, steps);
+    expect(s.projectFile.hasUnsavedChanges, isFalse);
+    await s.projectDoor.saveProjectToFile(
+      projectPath,
+      asked: SaveAsked.byAPerson,
+    );
+    s.dispose();
+
+    final reopened = await openedSession(projectPath);
+    expect(reopened.railView.conteWordsShown.value, isFalse);
+    TabRailWiring.of(reopened).toggleConteWords();
+    await reopened.projectDoor.saveProjectToFile(
+      projectPath,
+      asked: SaveAsked.byAPerson,
+    );
+    reopened.dispose();
+
+    final again = await openedSession(projectPath);
+    expect(
+      again.railView.conteWordsShown.value,
+      isTrue,
+      reason: 'shown again, the file keeps that too',
+    );
+    again.dispose();
+  });
+
   test('🚨the sections pinned come back pinned with the file — a hidden one '
       'too — and pinning one is no edit (F-689)', () async {
     final s = EditorSessionManager(initialProject: twoCuts());

@@ -349,6 +349,7 @@ void main() {
         TimelineGridLaw(
           ground: host,
           framesPerSecond: 30,
+          seLinesRead: true,
           child: Builder(
             builder: (context) {
               inner = context;
@@ -379,6 +380,7 @@ void main() {
             TimelineGridLaw(
               ground: host,
               framesPerSecond: 30,
+              seLinesRead: true,
               child: Builder(
                 builder: (context) {
                   inner = context;
@@ -418,6 +420,7 @@ void main() {
             home: TimelineGridLaw(
               ground: host,
               framesPerSecond: 24,
+              seLinesRead: true,
               child: const Align(
                 alignment: Alignment.topLeft,
                 child: SizedBox(
@@ -474,6 +477,7 @@ void main() {
           home: TimelineGridLaw(
             ground: host,
             framesPerSecond: 24,
+            seLinesRead: true,
             child: const Align(
               alignment: Alignment.topLeft,
               child: SizedBox(

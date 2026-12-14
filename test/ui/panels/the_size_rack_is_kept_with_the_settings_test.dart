@@ -25,13 +25,14 @@ void main() {
     addTearDown(() {
       AppInput.settings.value = AppInputSettings.testCorpusBaseline;
     });
-    // The onion's group, where the rack rides, is clipped on the default
-    // 800×600 surface.
+    // The rack's own button on the left strip (유저 2026-12-14 — ↩️it rode
+    // the onion's group), on a surface larger than the default 800×600,
+    // which clipped it there.
     await tester.binding.setSurfaceSize(const Size(1400, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pumpAndSettle();
-    await tester.tap(railGroupButton('rail-R4'));
+    await tester.tap(railGroupButton('rail-L3'));
     await tester.pumpAndSettle();
     final tab = key('panel-tab-${EditorWorkspace.toolSizeTabId}');
     await tester.ensureVisible(tab);

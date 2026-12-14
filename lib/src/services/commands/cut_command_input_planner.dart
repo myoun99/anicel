@@ -781,11 +781,9 @@ AddLayerCommand plannedAddLayerCommand({
 }
 
 /// "Folder N" with the first free N among [cut]'s folder rows.
-String nextFolderName(Cut cut) {
-  return firstUnusedName({
-    for (final folder in cut.layers.folderLayers) folder.name,
-  }, (index) => 'Folder $index');
-}
+String nextFolderName(Cut cut) => firstFreeFolderName([
+  for (final folder in cut.layers.folderLayers) folder.name,
+]);
 
 /// THE IDS [prefix] HAS TAKEN, and the first `prefix-N` free among them —
 /// searched from where the last search stopped: every number below it is

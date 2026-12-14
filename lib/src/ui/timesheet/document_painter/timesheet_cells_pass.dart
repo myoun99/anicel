@@ -292,7 +292,7 @@ class _TimesheetCellsPass {
       }
       final columnLeft = sheet.left + _painter.layout.columnLeftInHalf(column);
       final columnWidth = _painter.layout.columnWidthFor(kind);
-      final (:glyph, :fit) = columnTitleSetOnto(
+      final (:glyph, :fit) = sheetNameSetOnto(
         _painter.document.columns[column].label,
         TimesheetDocumentPainter.wordsStyle(_painter.face, fontSize: 9),
         columnWidth - 2,

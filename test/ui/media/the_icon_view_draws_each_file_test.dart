@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
+import 'package:anicel/src/ui/media/media_pool_picks.dart';
 import 'package:anicel/src/ui/media/media_pool_pictures.dart';
 import 'package:anicel/src/ui/media/media_pool_view.dart';
 
@@ -205,6 +206,7 @@ void main() {
                 width: 400,
                 height: 600,
                 child: MediaPoolPanel(
+                  picks: MediaPoolPicks(claim: () {}),
                   assets: [movie, still, book],
                   usesOf: (_) => const [],
                   onRenameAsset: (_, _) {},

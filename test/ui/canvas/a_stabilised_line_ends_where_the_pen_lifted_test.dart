@@ -43,8 +43,8 @@ void main() {
   ];
 
   testWidgets('the line runs behind a quick pen; switched off, nothing '
-      'steadies it — and Clip Studio\'s 0 steadies it only across its way, '
-      'level with the pen along it (F-512-Q4)', (
+      'steadies it — and Clip Studio\'s 0 a little, its 4 ms every way the '
+      'pen goes (F-512-Q4, a-stabilizer-at-zero-kinks-the-stroke-Q1)', (
     tester,
   ) async {
     final steadied = await drawWithPen(tester, straight, stabilization: 100);
@@ -54,7 +54,9 @@ void main() {
     expect(_reach(plain.beforeLift), closeTo(160, 1));
 
     final atZero = await drawWithPen(tester, straight, stabilization: 0);
-    expect(_reach(atZero.beforeLift), closeTo(160, 1));
+    final lag = const BrushCorrection(stabilization: 0).lagAt(0);
+    final left = math.exp(-8000 / lag.inMicroseconds);
+    expect(_reach(atZero.beforeLift), closeTo(160 - 30 * left / (1 - left), 1));
   });
 
   testWidgets('the pen lifts and the line goes to where it lifted '

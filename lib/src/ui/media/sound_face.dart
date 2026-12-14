@@ -240,20 +240,10 @@ class _SoundFaceState extends State<SoundFace> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final stage = CanvasStage.maybeOf(context);
-    final face = KeyedSubtree(key: _grip, child: _face(context));
-    return stage == null
-        ? face
-        : Stack(
-            children: [
-              Positioned.fromRect(
-                rect: stage.deflate(SoundFace.insetFromTheStage),
-                child: face,
-              ),
-            ],
-          );
-  }
+  Widget build(BuildContext context) => StandsOnTheStage(
+    inset: SoundFace.insetFromTheStage,
+    child: KeyedSubtree(key: _grip, child: _face(context)),
+  );
 
   Widget _face(BuildContext context) {
     final words = TransportBar.wordsStyleIn(context);

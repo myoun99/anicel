@@ -20,12 +20,13 @@ import 'package:anicel/src/ui/text/se_name_tag_paint.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/app_faces.dart';
 
-/// An SE row's name tag is a row of the frame's own picture (card
-/// the-flutter-fx-chain-is-a-second-chain, 🗣️-Q1 유저 2026-11-12
-/// 「이름표를 엔진 그림 안으로」) — laid by the engine as its row lays a
-/// picture: through its placement in its shot, at its opacity, through its
-/// chain as one picture (🗣️F-387 「같은 fx인데 다른건 말이안됨」), normal
-/// whatever the row's blend (🗣️F-387-Q5).
+/// An SE row's name tag is a row of a frame's picture — its shot's own,
+/// laid over the shot (🗣️F-651, `FrameGhosts.nameTags`) — on the engine
+/// (card the-flutter-fx-chain-is-a-second-chain, 🗣️-Q1 유저 2026-11-12
+/// 「이름표를 엔진 그림 안으로」): laid as its row lays a picture, through its
+/// placement in its shot, at its opacity, through its chain as one picture
+/// (🗣️F-387 「같은 fx인데 다른건 말이안됨」), normal whatever the row's blend
+/// (🗣️F-387-Q5).
 void main() {
   opensTheEnginesScreens();
   setUpAll(loadTheAppFaces);

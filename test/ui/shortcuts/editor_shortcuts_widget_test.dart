@@ -521,8 +521,12 @@ void main() {
       find.byKey(const ValueKey<String>('menu-edit-keyboard-shortcuts')),
     );
     await tester.pumpAndSettle();
+    // The preset in use's reset, on its row of the preset list — Anicel's
+    // here ([useAnicelKeys]).
+    await tester.tap(find.byKey(const ValueKey<String>('shortcut-preset')));
+    await tester.pumpAndSettle();
     await tester.tap(
-      find.byKey(const ValueKey<String>('shortcut-preset-reset-button')),
+      find.byKey(const ValueKey<String>('shortcut-preset-anicel-reset')),
     );
     await tester.pumpAndSettle();
     await tester.tap(

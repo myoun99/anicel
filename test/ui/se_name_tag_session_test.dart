@@ -115,6 +115,7 @@ void main() {
         seName: 'タモツ',
         seTypes: SeLineTypes.allOn,
         spacing: SeDialogueSpacing.standard,
+        reading: null,
       ),
     );
 
@@ -153,6 +154,7 @@ void main() {
         seName: 'タモツ',
         seTypes: SeLineTypes.allOn,
         spacing: SeDialogueSpacing.standard,
+        reading: null,
       ),
     );
 
@@ -183,6 +185,7 @@ void main() {
         seName: 'タモツ',
         seTypes: SeLineTypes.allOn,
         spacing: SeDialogueSpacing.standard,
+        reading: null,
       ),
     );
 

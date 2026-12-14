@@ -90,7 +90,7 @@ class _CanvasPanelLift {
     for (final cel in session.cels) {
       yield cel.key;
     }
-    yield* _state.widget.transformTargetKeys?.call() ?? const [];
+    yield* _ladderOf(session, _state) ?? const [];
   }
 
   void openSession({
@@ -370,6 +370,7 @@ class _CanvasPanelLift {
     if (session == null || session.token != liftToken || coordinator == null) {
       return null;
     }
+    session.pressedLadder ??= _state.widget.transformTargetKeys?.call();
     return (report) async {
       final store = coordinator.frameStore;
       final cels = {for (final key in confirmLandsOn) store.canonicalKeyOf(key)};
@@ -691,7 +692,7 @@ class _ConfirmRange {
   /// past it ([_MoveSession.range]), so its caller works each row before
   /// asking for the next.
   Iterable<_RangeRow> _rangeRows(_MoveSession session) sync* {
-    final ladder = _state.widget.transformTargetKeys?.call();
+    final ladder = _ladderOf(session, _state);
     final coordinator = _state.widget.coordinator;
     if (ladder == null || coordinator == null) {
       return;
@@ -922,7 +923,25 @@ class _MoveSession {
   /// behind the wait window (`_CanvasPanelLift.confirmAhead`) — keyed by
   /// the physical cel, as its step counts them.
   final Map<BrushFrameKey, _OwnWork> own = {};
+
+  /// The cels the ladder named as 확정 was pressed — read then
+  /// (`_CanvasPanelLift.confirmAhead`) and held for its step ([_ladderOf]).
+  ///
+  /// 🚨F-615: 「the box as it stands when 확정 is pressed is what the range
+  /// lands with」 — the range too. ↩️Its step read the ladder again where
+  /// it was taken: a range let go while the window stood (보드/인프라
+  /// 2026-12-12, a press on the ruler at 1.7 s) landed on the one cel left,
+  /// and every row worked out ahead was dropped (card
+  /// a-four-row-transform-takes-four-undos ②).
+  List<BrushFrameKey>? pressedLadder;
 }
+
+/// The ladder [session] lands on: the one 확정 was pressed with, else the
+/// host's as it stands.
+List<BrushFrameKey>? _ladderOf(
+  _MoveSession session,
+  _BrushCanvasPanelState state,
+) => session.pressedLadder ?? state.widget.transformTargetKeys?.call();
 
 /// What one of a session's own cels lands as where its float lands at
 /// [stamp] — on the canvas —: the [landing] that lays it, what that [laid]

@@ -10,10 +10,8 @@ import '../../models/media_asset.dart';
 import '../../models/se_take_placement.dart' show placedSoundBlockOf;
 import '../../services/import/raster_cel_import.dart' show fitPose;
 import '../dialogs/instance_edit_dialog.dart';
-import '../dialogs/instance_edit_preview.dart';
 import '../import/fit_flyout_button.dart';
 import '../text/app_strings.dart';
-import '../text/typed_text.dart';
 import '../theme/app_theme.dart';
 import '../timeline/layer_label_controls.dart'
     show layerKindDisplayName, layerKindIcon;
@@ -38,8 +36,12 @@ typedef MediaSpanEditor =
 
 /// THE 배치 프리셋 WINDOW (🗣️asset-placement-presets Q4 · Q6, 유저
 /// 2026-11-17 「시안대로」): what a placement of [asset] copies, edited where
-/// the 「SE 편집」 window edits a block — its frame, fields, then a preview,
-/// then 취소 · 확인 ([InstanceEditDialogShell]).
+/// the 「SE 편집」 window edits a block — its frame, fields, then a
+/// picture's fit preview, then 취소 · 확인 ([InstanceEditDialogShell]).
+///
+/// 🗣️F-704-Q1 (유저 2026-12-13 「둘 다 지운다」): a sound shows no preview,
+/// as the 「SE 편집」 window shows none (F-704). ↩️It showed the paper block
+/// its words would be written on (`InstanceEditPreview.se`, 11-18).
 ///
 /// A sound sets its block's name tag and words; a picture its layer's name,
 /// its fit, and — one picture — whether it is an image or an animation
@@ -58,7 +60,6 @@ class MediaPresetWindow extends StatefulWidget {
     this.picture,
     this.pictures,
     this.spanEditor,
-    this.soundFrames,
   });
 
   final MediaAsset asset;
@@ -76,10 +77,6 @@ class MediaPresetWindow extends StatefulWidget {
   /// Null leaves start and end out — a test, or a host with nothing to
   /// play the file through.
   final MediaSpanEditor? spanEditor;
-
-  /// How many project frames the sound lasts, where its conform is held —
-  /// how long the preview's block runs.
-  final int? soundFrames;
 
   @override
   State<MediaPresetWindow> createState() => _MediaPresetWindowState();
@@ -101,12 +98,9 @@ class _MediaPresetWindowState extends State<MediaPresetWindow> {
     super.initState();
     final asset = widget.asset;
     final block = placedSoundBlockOf(asset, named: asset.name);
-    _name = TextEditingController(text: _sound ? block.seName : asset.name)
-      ..addListener(_changed);
-    _words = TextEditingController(text: block.words)..addListener(_changed);
+    _name = TextEditingController(text: _sound ? block.seName : asset.name);
+    _words = TextEditingController(text: block.words);
   }
-
-  void _changed() => setState(() {});
 
   @override
   void dispose() {
@@ -149,15 +143,7 @@ class _MediaPresetWindowState extends State<MediaPresetWindow> {
       titleIcon: mediaAssetKindIcon(asset.kind, path: asset.path),
       body: _fields(AppText.strings),
       preview: _sound
-          ? InstanceEditPreview.se(
-              axis: Axis.horizontal,
-              dialogue: _words.text.trim(),
-              seName: _name.text.trim(),
-              blockFrames: switch (widget.soundFrames) {
-                final frames? => _preset.spanOf(frames).count,
-                null => null,
-              },
-            )
+          ? null
           : _FitPreview(
               asset: asset,
               canvas: widget.canvas,
@@ -176,27 +162,19 @@ class _MediaPresetWindowState extends State<MediaPresetWindow> {
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      AppWindowField(
+      AppWindowTextField(
         label: _sound ? strings.seNameLabel : strings.commonNameField,
-        child: TextField(
-          key: const ValueKey<String>('media-preset-name'),
-          controller: _name,
-          onSubmitted: (_) => _submit(),
-          inputFormatters: typedText(),
-        ),
+        fieldKey: const ValueKey<String>('media-preset-name'),
+        controller: _name,
       ),
       const SizedBox(height: 12),
       if (_sound)
-        AppWindowField(
+        AppWindowTextField(
           label: strings.seDialogueLabel,
           emphasized: true,
-          child: TextField(
-            key: const ValueKey<String>('media-preset-words'),
-            controller: _words,
-            autofocus: true,
-            onSubmitted: (_) => _submit(),
-            inputFormatters: typedText(),
-          ),
+          fieldKey: const ValueKey<String>('media-preset-words'),
+          controller: _words,
+          autofocus: true,
         )
       else
         Row(

@@ -30,22 +30,25 @@ class _StoryboardRowsAndLabels {
   /// so (`_KeptRailRows` was a keep of its own until 11-19).
   final WindowMoveKeep _carriedKept = WindowMoveKeep();
 
-  /// What the frozen rows' band keeps of its rows, as [_carriedKept] the
-  /// rows the scroll carries: its own, so neither column's pass lets go of
-  /// the other's rows (F-689). The band lays its rows inside [onTheBand].
-  final WindowMoveKeep _bandKept = WindowMoveKeep();
-  bool _laysTheBand = false;
+  /// What each frozen rows' band keeps of its rows, as [_carriedKept] the
+  /// rows the scroll carries: its own, so no column's pass lets go of
+  /// another's rows (F-689) — the band at the top's, and the foot's
+  /// (I-219). A band lays its rows inside [onTheBand].
+  final Map<FrozenEdge, WindowMoveKeep> _bandKept = {
+    for (final edge in FrozenEdge.values) edge: WindowMoveKeep(),
+  };
+  WindowMoveKeep? _laysABand;
 
-  /// The keep of the rows being laid: the band's inside [onTheBand].
-  WindowMoveKeep get _kept => _laysTheBand ? _bandKept : _carriedKept;
+  /// The keep of the rows being laid: a band's inside [onTheBand].
+  WindowMoveKeep get _kept => _laysABand ?? _carriedKept;
 
-  /// [lay]'s rows, laid on the frozen rows' band ([_bandKept]).
-  List<Widget> onTheBand(List<Widget> Function() lay) {
-    _laysTheBand = true;
+  /// [lay]'s rows, laid on the frozen rows' band at [edge] ([_bandKept]).
+  List<Widget> onTheBand(FrozenEdge edge, List<Widget> Function() lay) {
+    _laysABand = _bandKept[edge];
     try {
       return lay();
     } finally {
-      _laysTheBand = false;
+      _laysABand = null;
     }
   }
 
@@ -631,6 +634,49 @@ class _StoryboardRowsAndLabels {
       ],
     );
   }
+
+  /// The WORDS row's rail label (I-219): no layer to wear — it reads the
+  /// conte's — so the headless row ([_StoryboardHeadlessLabel]) under the
+  /// word the conte sheet heads its column with, the conte's glyph beside
+  /// it, made to select as the camera row's is, with the words rows'
+  /// splitter along its bottom edge.
+  Widget conteWordsLabelRow(Track track) {
+    final rowId = trackConteWordsRowId(track.id);
+    return _state._railRows._withConteWordsSplitter(
+      track.id,
+      _keptSelectOnly(
+        (piece: _conteWordsHeadless(track), wears: null),
+        LayerRowSubject(rowId),
+        _state._railRows._in.conteWordsHeight,
+        grip: () => [
+          (
+            icon: layerKindIcon(LayerKind.storyboard),
+            label: AppText.strings.cnHeadAction,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// [conteWordsLabelRow]'s label alone, [chromeless] on the folded
+  /// overlay.
+  Widget conteWordsLabel(Track track, {bool chromeless = false}) =>
+      _conteWordsHeadless(track, chromeless: chromeless);
+
+  _StoryboardHeadlessLabel _conteWordsHeadless(
+    Track track, {
+    bool chromeless = false,
+  }) => _headlessLabel(
+    track,
+    (
+      id: trackConteWordsRowId(track.id),
+      kind: LayerKind.storyboard,
+      keyName: 'conte-words',
+      name: AppText.strings.cnHeadAction,
+      height: _state._railRows._in.conteWordsHeight,
+    ),
+    chromeless: chromeless,
+  );
 
   /// [transitionLabelRow]'s label alone, [chromeless] on the folded overlay.
   Widget _transitionLabel(Track track, {bool chromeless = false}) =>
@@ -1298,7 +1344,7 @@ class _StoryboardRowsAndLabels {
     final hooks = _state.widget.rowDragHooks;
     final trackCount = _state.widget.project.tracks.length;
     final subject = TrackRowSubject(trackId);
-    final extent = _state._railRows._trackGroupExtent(track);
+    final extent = _state._railRows._trackRowsExtent(track);
     final resizable = _state.widget.onResizeTrackLanes != null;
     List<DragChipItem> grip() => [
       (icon: _vRowGlyph, label: storyboardVideoRowName(index)),

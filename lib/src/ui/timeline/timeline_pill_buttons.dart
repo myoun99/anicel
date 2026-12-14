@@ -8,6 +8,7 @@ import '../../models/frame.dart' show InbetweenMark;
 import '../../models/ruler_marker.dart' show RulerMarkerColor;
 import '../dialogs/marker_dialog.dart' show markerColorName;
 import '../editor_session_manager.dart';
+import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/app_strings.dart';
@@ -15,7 +16,6 @@ import '../theme/ruler_marker_palette.dart';
 import '../widgets/panel_flyout.dart';
 import 'colour_edit_rows.dart';
 import 'frame_pill_windows.dart';
-import 'inbetween_mark_icon.dart';
 import 'instance_editor_commands.dart'
     show autoNameWithWindow;
 import 'merge_layer_rows.dart' show mergeSelectionSubject;
@@ -41,19 +41,18 @@ class TimelinePillButtons {
   /// panel's.
   final ToolbarPanelContext panel;
 
-  /// A button that IS [actionId]'s entrance: its name, its key, [icon], lit
-  /// where [press] is.
+  /// A button that IS [actionId]'s entrance: its name, its key and its icon,
+  /// lit where [press] is.
   static PillButton _action(
     String keyValue,
     String actionId,
-    IconData icon,
     VoidCallback? press,
   ) => PillButton(
     PanelFlyoutItem(
       keyValue: keyValue,
       label: editorActionLabel(actionId),
       shortcuts: [actionId],
-      icon: icon,
+      icon: editorActionIcon(actionId),
       enabled: press != null,
       onSelected: press,
     ),
@@ -66,7 +65,7 @@ class TimelinePillButtons {
       keyValue: 'shared-delete-button',
       label: editorActionLabel(EditorActionIds.editDelete),
       shortcuts: const [EditorActionIds.editDelete],
-      icon: Icons.delete_outline,
+      icon: editorActionIcon(EditorActionIds.editDelete),
       danger: true,
       enabled: press != null,
       onSelected: press,
@@ -97,7 +96,6 @@ class TimelinePillButtons {
     _action(
       'shared-edit-button',
       EditorActionIds.editInstance,
-      Icons.edit_outlined,
       onEditInstance != null && panel.canEditInstance ? onEditInstance : null,
     ),
     // 🗣️I-18 — 자동 이름 지정, beside Edit (유저: 「타임라인 공용 알약에
@@ -107,7 +105,6 @@ class TimelinePillButtons {
     _action(
       'shared-auto-name-button',
       EditorActionIds.editAutoName,
-      Icons.format_list_numbered,
       panel.canAutoName
           ? () => unawaited(autoNameWithWindow(context, session, panel: panel))
           : null,
@@ -133,7 +130,6 @@ class TimelinePillButtons {
     _action(
       'shared-cut-button',
       EditorActionIds.editCut,
-      Icons.content_cut,
       panel.cutPress,
     ),
     // I-77: with rows selected the copy takes the ROWS, and the two
@@ -142,7 +138,6 @@ class TimelinePillButtons {
     _action(
       'shared-copy-button',
       EditorActionIds.editCopy,
-      Icons.content_copy,
       panel.copyPress,
     ),
     // ㉕ 확정 #8: the paste that makes a REAL frame, not a link. Two
@@ -153,13 +148,11 @@ class TimelinePillButtons {
     _action(
       'shared-paste-independent-button',
       EditorActionIds.editPasteIndependent,
-      Icons.content_paste,
       panel.pasteIndependentPress,
     ),
     _action(
       'shared-paste-linked-button',
       EditorActionIds.editPasteLinked,
-      Icons.link,
       panel.pasteLinkedPress,
     ),
     // 🚨I-45 — 링크 독립, beside the paste that makes a link (유저
@@ -170,7 +163,6 @@ class TimelinePillButtons {
     _action(
       'shared-unlink-button',
       EditorActionIds.editUnlink,
-      Icons.link_off,
       panel.unlinkPress,
     ),
     // 🗣️F-455 (유저 2026-10-23): 「공용알약에 복제 버튼 만들고 레이어랑
@@ -181,7 +173,6 @@ class TimelinePillButtons {
     _action(
       'shared-duplicate-button',
       EditorActionIds.editDuplicate,
-      Icons.control_point_duplicate,
       panel.duplicatePress,
     ),
     // 🗣️I-78 (유저 2026-10-06): 「병합버튼. 우선 레이어 다중선택하고
@@ -190,7 +181,6 @@ class TimelinePillButtons {
     _action(
       'shared-merge-button',
       EditorActionIds.editMerge,
-      Icons.merge,
       panel.canMerge
           ? () => unawaited(
               mergeSelectionSubject(context, session, panel.mergeSubject),
@@ -245,7 +235,7 @@ class TimelinePillButtons {
           keyValue: 'push-blocks-button',
           label: AppText.strings.tlPush,
           shortcuts: const [EditorActionIds.timelinePushBlocks],
-          icon: Icons.keyboard_tab,
+          icon: editorActionIcon(EditorActionIds.timelinePushBlocks),
           enabled: shift.canPushBlocks(currentRow: currentRow),
           onSelected: () => shift.pushBlocks(1, currentRow: currentRow),
         ),
@@ -255,7 +245,7 @@ class TimelinePillButtons {
           keyValue: 'pull-blocks-button',
           label: AppText.strings.tlPull,
           shortcuts: const [EditorActionIds.timelinePullBlocks],
-          icon: Icons.keyboard_backspace,
+          icon: editorActionIcon(EditorActionIds.timelinePullBlocks),
           enabled: shift.canPullBlocks(currentRow: currentRow),
           onSelected: () => shift.pullBlocks(1, currentRow: currentRow),
         ),
@@ -283,7 +273,7 @@ class TimelinePillButtons {
         panel: panel,
       ).addLayer,
       // The pill paints it as an add (accent); a menu row as its peers.
-      icon: Icons.add,
+      icon: editorActionIcon(EditorActionIds.layerAdd),
     ),
     accent: true,
   );
@@ -319,7 +309,7 @@ class TimelinePillButtons {
       keyValue: 'new-frame-button',
       label: editorActionLabel(EditorActionIds.frameNewDrawing),
       shortcuts: const [EditorActionIds.frameNewDrawing],
-      icon: Icons.add,
+      icon: editorActionIcon(EditorActionIds.frameNewDrawing),
       enabled: panel.canCreateInstance,
       onSelected: panel.createInstance,
     ),
@@ -330,7 +320,6 @@ class TimelinePillButtons {
   PillButton blankButton() => _action(
     'blank-exposure-button',
     EditorActionIds.frameBlankExposure,
-    Icons.close,
     panel.canBlankExposure ? panel.blankExposure : null,
   );
 
@@ -360,7 +349,7 @@ class TimelinePillButtons {
       keyValue: 'auto-frame-toggle-button',
       label: editorActionLabel(EditorActionIds.frameAutoCreate),
       shortcuts: const [EditorActionIds.frameAutoCreate],
-      icon: Icons.auto_awesome,
+      icon: editorActionIcon(EditorActionIds.frameAutoCreate),
       checked: AppInput.settings.value.autoCreateFrameOnDraw,
       onSelected: () => toggleAutoCreateFrameOnDraw(session),
     ),
@@ -376,7 +365,6 @@ class TimelinePillButtons {
       _action(
         key,
         markToggleActionOf(mark),
-        inbetweenMarkIcon(mark),
         panel.canToggleMark ? () => panel.toggleMark(mark) : null,
       ),
   ];
@@ -385,7 +373,6 @@ class TimelinePillButtons {
   PillButton markEveryButton(BuildContext context) => _action(
     'mark-every-button',
     EditorActionIds.frameMarkEvery,
-    markEveryIcon,
     panel.canMarkEvery
         ? () => unawaited(showMarkEveryDialog(context, session, panel: panel))
         : null,
@@ -406,7 +393,7 @@ class TimelinePillButtons {
         keyValue: 'block-marker-button',
         label: editorActionLabel(EditorActionIds.frameBlockMarker),
         shortcuts: const [EditorActionIds.frameBlockMarker],
-        icon: Icons.bookmark,
+        icon: editorActionIcon(EditorActionIds.frameBlockMarker),
         ink: rulerMarkerRibbon(picked),
         enabled: panel.canToggleMarker,
         onSelected: panel.toggleMarker,

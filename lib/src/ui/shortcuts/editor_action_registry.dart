@@ -11,7 +11,6 @@ import '../../models/layer_blend_mode.dart';
 import '../../models/layer_effect.dart'
     show EffectKind, effectKindsAddedAlone;
 import '../../models/layer_kind.dart';
-import '../../models/layer_mark.dart';
 import '../../models/pixel_clipboard_verb.dart';
 import '../../models/sound_preset.dart';
 import '../../native/window_full_screen.dart';
@@ -26,9 +25,7 @@ import '../text/model_vocabulary.dart'
     show
         BrushBlendModeWords,
         EffectKindWords,
-        LayerBlendModeWords,
         LayerKindWords,
-        LayerMarkWords,
         SoundPresetWords;
 import 'sheet_arrow.dart' show SheetArrow, SheetKeys, SheetMove;
 import 'shortcut_activator_codec.dart' show modifiersAlone;
@@ -67,6 +64,7 @@ class EditorActionDefinition {
     this.menuRow = false,
     this.panelButton = false,
     this.platforms,
+    this.icon,
   }) : composedName = null;
 
   /// An action whose name is COMPOSED rather than tabled: [name] says it in
@@ -90,10 +88,18 @@ class EditorActionDefinition {
        pixelClipboardVerb = null,
        sheetMove = null,
        brushPress = null,
-       platforms = null;
+       platforms = null,
+       icon = null;
 
   final String id;
   final String label;
+
+  /// The icon of an action the workspace tells of, which the icon table
+  /// (`editor_action_icons.dart`) cannot know: a panel's, its tab's
+  /// (🗣️the-shortcut-window-shows-each-actions-icon-Q2 a, 유저 2026-12-14
+  /// 「탭 아이콘을 메뉴 줄과 단축키 창에」). Null for every other action —
+  /// the table says theirs.
+  final IconData? icon;
 
   /// Where its button stands — the shortcut window's heading for it, and
   /// every heading above that one ([ShortcutShelf.path]).
@@ -455,6 +461,7 @@ abstract final class RailLegendActionIds {
   static const sectionCamera = 'rail-section-camera';
   static const pinSe = 'rail-pin-se';
   static const pinCamera = 'rail-pin-camera';
+  static const sectionConteWords = 'rail-section-conte-words';
   static const sheetAllOn = 'rail-sheet-all-on';
   static const sheetAllOff = 'rail-sheet-all-off';
   static const soloSheet = 'rail-solo-sheet';
@@ -471,25 +478,9 @@ abstract final class RailLegendActionIds {
   static const eyeHideAll = 'rail-eye-hide-all';
 }
 
-/// A colour solo's action: one per label there can be, though the column
-/// lists only the labels on the rows (and the ones the filter holds).
-String railSoloMarkActionId(LayerMark mark) =>
-    'rail-solo-mark-${mark.keySlug}';
-
-/// A take solo's action: one per take there can be
-/// ([LayerMark.takeChoices]), though the column lists only the takes on
-/// the rows (and the ones the filter holds).
-String railSoloTakeActionId(int take) => 'rail-solo-take-$take';
-
-/// A kind solo's action: one per kind.
-String railSoloKindActionId(LayerKind kind) => 'rail-solo-kind-${kind.name}';
-
-/// The blend column's sweep to [mode] — one per mode it offers.
-String railBlendActionId(LayerBlendMode mode) => 'rail-blend-${mode.name}';
-
-/// The modes the blend column's sweep offers — its rows and their actions
-/// are both made from this list. The sweep writes drawing rows; pass-through
-/// is a group's answer alone.
+/// The modes the blend column's sweep offers — its rows are made from this
+/// list. The sweep writes drawing rows; pass-through is a group's answer
+/// alone.
 final List<LayerBlendMode> railBlendModes = LayerBlendMode.optionsFor(
   isGroup: false,
 );
@@ -524,6 +515,11 @@ List<EditorActionDefinition> _railLegendActions() {
     _railLegendAction(
       RailLegendActionIds.sectionSe,
       (l) => s(l).tlShowSeRows,
+    ),
+    // I-219: the conte panel's words row, under the sections.
+    _railLegendAction(
+      RailLegendActionIds.sectionConteWords,
+      (l) => s(l).tlShowConteWordsRows,
     ),
     _railLegendAction(
       RailLegendActionIds.sheetAllOn,
@@ -578,35 +574,21 @@ List<EditorActionDefinition> _railLegendActions() {
       RailLegendActionIds.eyeHideAll,
       (l) => '${s(l).tlColVisibility}: ${s(l).tlHideAll}',
     ),
-    for (final mark in everyLayerMark())
-      if (!mark.isNone)
-        _railLegendAction(
-          railSoloMarkActionId(mark),
-          (l) => '${s(l).tlSoloColor}: ${mark.labelFor(l)}',
-        ),
-    for (final take in LayerMark.takeChoices)
-      _railLegendAction(
-        railSoloTakeActionId(take),
-        (l) => '${s(l).tlSoloTake}: ${s(l).tlLayerTakeNumber(take)}',
-      ),
-    for (final kind in LayerKind.known)
-      _railLegendAction(
-        railSoloKindActionId(kind),
-        (l) => '${s(l).tlSoloKind}: ${kind.labelFor(l)}',
-      ),
-    for (final mode in railBlendModes)
-      _railLegendAction(
-        railBlendActionId(mode),
-        (l) => '${s(l).tlAllDisplayedLayers}: ${mode.labelFor(l)}',
-      ),
+    // 🗣️the-shortcut-window-reads-like-the-pros (유저 2026-12-13, through
+    // 관제): 「색솔로 테이크솔로 종류솔로 표시중 전레이어 이거 그냥 싹 다
+    // 삭제. 필요없음」 — and 「표시중 전 레이어는 이해한게맞음」: the blend
+    // column's sweep. Their rows stay in the columns' lists, as buttons that
+    // name no action. ↩️Every colour label, take, kind and mode was an
+    // action here till then (I-40), one row of the window each.
   ];
 }
 
 /// The project settings' rows as actions, in the menu's order — each named
 /// by the window it opens, since the row itself wears its value as it
-/// stands (「FPS 24」), which no key could be called by.
+/// stands (「FPS 24」), which no key could be called by; a switch by the
+/// words it wears, which stay as it turns.
 List<EditorActionDefinition> _projectSettingsActions() {
-  EditorActionDefinition opens(
+  EditorActionDefinition named(
     String id,
     String Function(AppStrings strings) title,
   ) => EditorActionDefinition.composed(
@@ -617,10 +599,11 @@ List<EditorActionDefinition> _projectSettingsActions() {
     menuRow: true,
   );
   return [
-    opens(EditorActionIds.projectFrameRate, (s) => s.projectFpsTitle),
-    opens(EditorActionIds.projectAudioRate, (s) => s.tlProjectAudioRate),
-    opens(EditorActionIds.projectCameraSize, (s) => s.cameraSizeTitle),
-    opens(EditorActionIds.projectPlaybackMode, (s) => s.playbackMode),
+    named(EditorActionIds.projectFrameRate, (s) => s.projectFpsTitle),
+    named(EditorActionIds.projectAudioRate, (s) => s.tlProjectAudioRate),
+    named(EditorActionIds.projectCameraSize, (s) => s.cameraSizeTitle),
+    named(EditorActionIds.projectPlaybackMode, (s) => s.playbackMode),
+    named(EditorActionIds.projectSeLinesRead, (s) => s.seLinesReadInProject),
   ];
 }
 
@@ -891,6 +874,9 @@ abstract final class EditorActionIds {
   static const projectAudioRate = 'project-audio-rate';
   static const projectCameraSize = 'project-camera-size';
   static const projectPlaybackMode = 'project-playback-mode';
+
+  /// The S rows' switch (I-223-Q3) — a row that turns, not a window.
+  static const projectSeLinesRead = 'project-se-lines-read';
   static const keyboardShortcuts = 'edit-keyboard-shortcuts';
   static const preferences = 'edit-preferences';
   static const about = 'help-about';
@@ -1784,7 +1770,12 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   const EditorActionDefinition(
     id: EditorActionIds.onionSkinToggle,
     label: 'Toggle Onion Skin',
-    shelf: ShortcutShelf.view,
+    // 🗣️the-shortcut-window-reads-like-the-pros-Q4 a (유저 2026-12-13, 관제
+    // 12:46: 「어니언 스킨 켜기/끄기 · 현재 레이어 솔로를 레이어 머리로 옮기는
+    // 것도 시안대로」) — where its button stands (workspace_rail.dart).
+    // ↩️Canvas › View since F-580's reading: 「the onion and the solo stand
+    // by the view」.
+    shelf: ShortcutShelf.layerHeader,
     // 🗣️F-261 (유저 2026-10-02): 「우선 어니언스킨을 Q로」 — the left hand's.
     // ↩️I-63 (유저 2026-10-03): 「활성레이어솔로 그냥 q로 이동,
     // 어니언스킨을 t로이동」 — the two trade places.
@@ -2037,7 +2028,10 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   const EditorActionDefinition(
     id: EditorActionIds.layerVisibilitySolo,
     label: 'Solo active layer',
-    shelf: ShortcutShelf.view,
+    // 🗣️the-shortcut-window-reads-like-the-pros-Q4 a (유저 2026-12-13): on
+    // the layer header's shelf, where its button stands — as the onion
+    // skin's. ↩️Canvas › View since F-580's reading.
+    shelf: ShortcutShelf.layerHeader,
     defaultActivators: [SingleActivator(LogicalKeyboardKey.keyQ)],
   ),
   // 🗣️I-40 (유저 2026-09-18): 「버튼 전수감사해서 숏컷리스트에 등록. 타임라인

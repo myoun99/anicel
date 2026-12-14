@@ -29,8 +29,28 @@ void main() {
         reserved: 768 << 20,
         allocated: (401 << 20) + (1 << 19),
         blocks: 5,
+        views: null,
       )),
       'GPU blocks  taken 768.0 MB  handed out 401.5  unused 366.5  in 5',
+    );
+  });
+
+  test("the engine's row says the most the shaders' heap has given out at "
+      'once of all it holds — and none where none was said: no blocks '
+      'read, a device that makes no such heap', () {
+    expect(viewsWords(null), 'views —');
+    expect(
+      viewsWords((reserved: 0, allocated: 0, blocks: 0, views: null)),
+      'views —',
+    );
+    expect(
+      viewsWords((
+        reserved: 0,
+        allocated: 0,
+        blocks: 0,
+        views: (most: 100, held: 65536),
+      )),
+      'views 100/65536',
     );
   });
 
@@ -44,7 +64,12 @@ void main() {
         gpuMemoryIsRam: false,
         videoMemory: null,
       ),
-      blocks: (reserved: 64 << 20, allocated: 16 << 20, blocks: 1),
+      blocks: (
+        reserved: 64 << 20,
+        allocated: 16 << 20,
+        blocks: 1,
+        views: (most: 7, held: 65536),
+      ),
       stages: null,
       clocked: false,
       paths: [],
@@ -147,5 +172,13 @@ void main() {
       findsOneWidget,
       reason: 'the read the first reading began',
     );
+    expect(
+      said(RegExp('^ENGINE  .*  views ')),
+      findsOneWidget,
+      reason: "the engine's row says its heap of views",
+    );
+    if (Platform.isWindows) {
+      expect(said(RegExp(r'  views \d+/65536$')), findsOneWidget);
+    }
   });
 }

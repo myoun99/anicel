@@ -110,7 +110,14 @@ void main() {
     // 11-15 18:17). What it counts is counted off in the verb before it
     // hands the screen over (`ScreenAndBytes::counted_off`,
     // kernels/composite/abi.rs). ⏳브러시/렌더링; the user's to overturn.
-    const standingBehindItsBodies = {'gpu_engine_screen_free'};
+    // A view's sheets are the same (card the-galaxy-tab-canvas-went-slow-
+    // on-build-1095-Q18 「one」, 12-13): freed with the view's texture,
+    // behind every show handed them, counted off in Dart as it is called
+    // (`GpuSheets.free`). ⏳브러시/렌더링; the user's to overturn.
+    const standingBehindItsBodies = {
+      'gpu_engine_screen_free',
+      'gpu_engine_shown_free',
+    };
     expect(
       unwaited,
       containsAll(standingBehindItsBodies),

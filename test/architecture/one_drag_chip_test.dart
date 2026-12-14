@@ -12,7 +12,7 @@ import '../helpers/dart_sources.dart';
 /// wrapper, whose only addition is the verdict it listens to), unless it is
 /// in the ledger with the reason it is not.
 void main() {
-  const chips = ['feedback: DragChip(', 'feedback: MediaAssetDragChip('];
+  const chips = ['feedback: DragChip(', 'feedback: MediaPoolDragChip('];
 
   /// A drag whose feedback is its subject, carried live — the user's own
   /// line between the two: 「프레임블록은 애초에 라이브로 보여주니

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import '../../core/on_a_worker.dart';
 import '../../models/canvas_size.dart';
 import '../photoshop/psd_image.dart' show readPsdComposite;
 import '../photoshop/psd_reader.dart'
@@ -65,7 +66,7 @@ final class ImageViewerDocument implements ViewerDocument {
       return await _decoded(await ui.ImmutableBuffer.fromUint8List(bytes)) ??
           await StraightRgbaDocument.readByPackage(bytes);
     }
-    if (looksLikePsdBytes(_frontOf(source, 4))) {
+    if (looksLikePsdBytes(await _frontOf(source, 4))) {
       return StraightRgbaDocument.readPsd(await File(file).readAsBytes());
     }
     return await _decoded(await ui.ImmutableBuffer.fromFilePath(file)) ??
@@ -90,7 +91,7 @@ final class ImageViewerDocument implements ViewerDocument {
   static Future<({CanvasSize size, int pictures})> factsOf(
     MediaByteSource source,
   ) async {
-    final head = _frontOf(source, psdHeaderLength);
+    final head = await _frontOf(source, psdHeaderLength);
     if (looksLikePsdBytes(head)) {
       return (size: _psdSize(head), pictures: 1);
     }
@@ -130,7 +131,7 @@ final class ImageViewerDocument implements ViewerDocument {
   /// 🔬Surface Pro 11, a 7 MB PNG already cached: the whole 4.0 ms, the
   /// front 0.17 ms.
   static Future<CanvasSize> sizeOf(MediaByteSource source) async {
-    final front = _frontOf(source, sizeFront);
+    final front = await _frontOf(source, sizeFront);
     if (looksLikePsdBytes(front)) {
       return _psdSize(front);
     }
@@ -227,11 +228,23 @@ final class ImageViewerDocument implements ViewerDocument {
   /// Drive pick replaced while the import preview was reading it kept its
   /// copy's folder (`ProviderDocuments.letGo` gave up in silence). A few
   /// bytes cost nothing on the thread that asks.
-  static Uint8List _frontOf(MediaByteSource source, int length) {
-    final front = Uint8List(length);
-    final landed = source.readIntoSync(front, 0, length);
-    return Uint8List.sublistView(front, 0, landed);
-  }
+  ///
+  /// ↩️ON A WORKER, STILL IN ONE BREATH (F-678, 2026-12-12). 「A few bytes
+  /// cost nothing on the thread that asks」 is false for a file a cloud
+  /// drive has not brought down: the drive brings it down INSIDE the read.
+  /// 🔬검증/서피스, Google Drive for desktop streaming a numbered run of ten
+  /// 15.5 MB TGAs: the window stood frozen about 12 s — every picture's
+  /// size read here, one after another — and the OS called the app 「応答
+  /// なし」. On a worker the screen paints, and the row's wait turns, while
+  /// the drive brings them down. The open, read and close are still one
+  /// breath — on the worker, with nothing between them; a local file's
+  /// front costs about 0.1 ms there (here 0.04 ms, 🔬this Surface, AOT).
+  static Future<Uint8List> _frontOf(MediaByteSource source, int length) =>
+      onAWorker(() {
+        final front = Uint8List(length);
+        final landed = source.readIntoSync(front, 0, length);
+        return Uint8List.sublistView(front, 0, landed);
+      });
 
   /// [buffer] through the platform codec; null where it reads no such file.
   /// The buffer is released here, whichever way this ends.

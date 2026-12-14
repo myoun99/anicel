@@ -1863,6 +1863,7 @@ class _ImportDialogState extends State<ImportDialog> {
     final paths = _rowsPlaced(placing);
     final count = paths.length;
     final from = waited ? waitShare : 0.0;
+    var spot = widget.spot;
     for (final (index, path) in paths.indexed) {
       void within(double fraction) => report(
         runShare(
@@ -1872,14 +1873,18 @@ class _ImportDialogState extends State<ImportDialog> {
         ),
       );
       within(0);
-      final kind = mediaAssetKindForPath(path);
       if (!await _readsForPlacement(path, tally)) {
         continue;
       }
       if (!mounted) {
         return false;
       }
-      await _placeOneFile(path, kind, tally, within);
+      await _placeOneFile(path, tally, within, spot: spot);
+      // The next file lands where this one ended (🗣️F-702-Q3 「고른 것
+      // 전부를 풀의 순서대로 이어 놓기」).
+      if (spot != null) {
+        spot = widget.session.importLanding.spotAfter(spot);
+      }
     }
     report(1);
     return true;
@@ -1920,15 +1925,16 @@ class _ImportDialogState extends State<ImportDialog> {
     ];
   }
 
-  /// One file through its door, telling [within] how far it is. ⛔A file
-  /// that fails does NOT abort the batch: it leaves a named warning and the
-  /// loop moves on (the image path's per-file contract).
+  /// One file through its door to [spot], telling [within] how far it is.
+  /// ⛔A file that fails does NOT abort the batch: it leaves a named warning
+  /// and the loop moves on (the image path's per-file contract).
   Future<void> _placeOneFile(
     String path,
-    MediaAssetKind? kind,
     _ImportTally tally,
-    void Function(double) within,
-  ) async {
+    void Function(double) within, {
+    required ImportLayerSpot? spot,
+  }) async {
+    final kind = mediaAssetKindForPath(path);
     final fileReport = _FileReport(within, (step) => _step.value = step);
     final bool ok;
     try {
@@ -1937,7 +1943,7 @@ class _ImportDialogState extends State<ImportDialog> {
           : await _placeCarryingOnlyTheSpan(
               (
                 session: widget.session,
-                spot: widget.spot,
+                spot: spot,
                 settings: _settingsFor(path),
               ),
               path,
@@ -3065,6 +3071,8 @@ class _ImportDialogState extends State<ImportDialog> {
         lasting: _lasting(path),
       );
     },
+    whyLocked: (path) =>
+        _lasting(path) ? null : AppText.strings.imLinkNeedsAPath,
     onPick: (paths, value) => _setSettings(
       paths,
       (settings) => settings.copyWith(mode: value! as ImportFileMode),

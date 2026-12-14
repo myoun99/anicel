@@ -15,6 +15,7 @@ import '../dashed_path.dart' show DashPattern, dashesAlong;
 import '../effective_device_pixel_ratio.dart';
 import '../sheet_painting.dart';
 import '../theme/app_theme.dart' show AppColors;
+import '../timeline/memo_token.dart' show ByIdentity, Kept, keptWhileSame;
 
 /// The camera's path over the canvas (I-89 ④): the trail each corner of its
 /// frame draws, every key's frame with its cross and its label
@@ -25,16 +26,25 @@ import '../theme/app_theme.dart' show AppColors;
 ///
 /// It only draws. What the export writes of a camera's path — its trails,
 /// and every key's frame, cross and label ([cameraPathMarks]) — lies on the
-/// picture's pixels, as large as the export prints it ([printedAt]); the
-/// rest, and a path no export writes, at the size the screen reads it
-/// whatever the zoom.
+/// picture's pixels: its lines as large as the export prints them
+/// ([printedAt]), its labels as a camera at 1 prints them, whatever the
+/// camera's zoom. The rest, and a path no export writes, at the size the
+/// screen reads it whatever the zoom.
 ///
 /// 🗣️F-421 (유저 2026-10-20): 「캔버스 확대해도 축소해도 크기 안바뀌는
 /// 벡터?느낌인데 크기는 100%인 상태에서 고정되도록」 · 「사각형 라인도
 /// 글자도 픽셀에 올리고싶단느낌」 — and F-421-Q1: 「출력시 남는 것만 캔버스
 /// 픽셀에 올리고싶은게 목적임. 이유는 출력할때 선의 굵기같은게 참고가
 /// 되기때문」. ↩️It was all drawn at the screen's size.
-class CameraPathOverlay extends StatelessWidget {
+///
+/// 🗣️camera-key-names-break-at-the-second-key-on-the-canvas-Q1 (유저
+/// 2026-12-13): 「TU로 당기면 사각형같은건 작아지더라도 22f같은 글자는
+/// 안작아지게. 캔버스 확대하면 글자 커진다거나 하는건 그대로. 출력될
+/// 물건이라 이렇게 멋대로 작아지면안됨」. ↩️The labels were printed at the
+/// playhead's camera with the lines, so a key pulled in two times wrote
+/// every key's label at half, and the one it stood on sank under its box's
+/// corner handle. The file has written them at one size all along.
+class CameraPathOverlay extends StatefulWidget {
   const CameraPathOverlay({
     super.key,
     required this.path,
@@ -92,10 +102,11 @@ class CameraPathOverlay extends StatelessWidget {
   final bool standing;
 
   /// The camera's pose where its path is printed — the frame the playhead
-  /// stands on: the marks the export writes ([cameraPathMarks]) are drawn
+  /// stands on: the lines the export writes ([cameraPathMarks]) are drawn
   /// as large on the picture as it writes them there
-  /// ([sizesOnTheCanvas]). Null for a path no export writes — a layer's —
-  /// all of it at the screen's size.
+  /// ([sizesOnTheCanvas]), and its labels as large as a camera at 1 writes
+  /// them. Null for a path no export writes — a layer's — all of it at the
+  /// screen's size.
   final CameraPose? printedAt;
 
   /// Where a point of [path] stands on the canvas — a layer's position
@@ -130,12 +141,15 @@ class CameraPathOverlay extends StatelessWidget {
   }
 
   /// [sizes] on the screen: on the picture's pixels where the path is
-  /// printed ([printedAt]), else as they are.
+  /// printed ([printedAt]) — its lines at the camera there, its labels at
+  /// a camera at 1 — else as they are.
   CameraMarkSizes get _shownSizes {
     final printed = printedAt;
     return printed == null
         ? sizes
-        : sizesOnTheCanvas(printed).scaledBy(viewport.zoom);
+        : sizesOnTheCanvas(
+            printed,
+          ).withWordsOf(sizes).scaledBy(viewport.zoom);
   }
 
   /// What it draws, in screen pixels.
@@ -168,20 +182,58 @@ class CameraPathOverlay extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: CustomPaint(
-      key: const ValueKey<String>('camera-path-overlay'),
-      painter: _CameraPathPainter(
-        marks: marks,
-        centreTrail: centreTrail,
-        // The handles' colour: a row's box wears the accent
-        // (F-222-box-Q5, `RowTransformBox`).
-        centreTrailColor: AppColors.accent,
-        devicePixelRatio: EffectiveDevicePixelRatio.of(context),
+  State<CameraPathOverlay> createState() => _CameraPathOverlayState();
+
+  /// What the path is drawn from: the playhead only where the drawing reads
+  /// it — the frames shown around it ([CameraPathSettings.framesShownAt]),
+  /// the ticks inked either side of it ([cameraPathTicks]) — and of the pose
+  /// it is printed at only its zoom ([sizesOnTheCanvas]), so a camera that
+  /// pans draws its path no more.
+  Object _drawnFrom(BuildContext context) => (
+    path: ByIdentity(path),
+    settings: settings,
+    shown: settings.framesShownAt(playhead),
+    ticksAt: standing && settings.show == CameraPathShow.spaceAndTime
+        ? playhead
+        : null,
+    viewport: viewport,
+    standing: standing,
+    printedZoom: printedAt?.zoom,
+    toCanvas: toCanvas,
+    accent: AppColors.accent,
+    devicePixelRatio: EffectiveDevicePixelRatio.of(context),
+  );
+}
+
+/// The path as drawn, handed back while what it is drawn from is the same
+/// ([keptWhileSame]): 🔬F-657 (12-11, the main PC's hand) — the canvas builds
+/// it again at every step of the playhead, and each build made every mark
+/// again, where a path drawn through no window and from no row stands still
+/// (0.1–0.3 ms a step in the test VM; and the painter told one list of them
+/// from another mark by mark).
+class _CameraPathOverlayState extends State<CameraPathOverlay> {
+  final Map<Symbol, Kept<Object>> _held = {};
+
+  @override
+  Widget build(BuildContext context) => keptWhileSame(
+    _held,
+    #path,
+    widget._drawnFrom(context),
+    () => IgnorePointer(
+      child: CustomPaint(
+        key: const ValueKey<String>('camera-path-overlay'),
+        painter: _CameraPathPainter(
+          marks: widget.marks,
+          centreTrail: widget.centreTrail,
+          // The handles' colour: a row's box wears the accent
+          // (F-222-box-Q5, `RowTransformBox`).
+          centreTrailColor: AppColors.accent,
+          devicePixelRatio: EffectiveDevicePixelRatio.of(context),
+        ),
+        // A bare CustomPaint sizes to zero under loose constraints; the path
+        // is drawn over the whole viewport.
+        child: const SizedBox.expand(),
       ),
-      // A bare CustomPaint sizes to zero under loose constraints; the path
-      // is drawn over the whole viewport.
-      child: const SizedBox.expand(),
     ),
   );
 }

@@ -4,6 +4,7 @@ import '../../models/layer_blend_mode.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_mark.dart';
+import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../text/app_strings.dart';
@@ -116,6 +117,8 @@ final class TimelineSectionSwitches {
     this.pinned = const {},
     this.onToggleShow,
     this.onTogglePin,
+    this.conteWordsShown = true,
+    this.onToggleConteWords,
   });
 
   final Set<TimelineSection> hidden;
@@ -125,6 +128,11 @@ final class TimelineSectionSwitches {
   final ValueChanged<TimelineSection>? onToggleShow;
   final ValueChanged<TimelineSection>? onTogglePin;
 
+  /// Whether the conte panel's words row shows, and its switch (I-219) —
+  /// null on a panel with no such row, whose flyout lists none.
+  final bool conteWordsShown;
+  final VoidCallback? onToggleConteWords;
+
   /// What a keep compares: the sets by their members, each press by
   /// whether it is wired.
   Object get facts => (
@@ -132,6 +140,8 @@ final class TimelineSectionSwitches {
     BySet(pinned),
     onToggleShow != null,
     onTogglePin != null,
+    conteWordsShown,
+    onToggleConteWords != null,
   );
 }
 
@@ -239,14 +249,23 @@ class TimelineLegendMenus {
         AppText.strings.tlShowCameraRows,
         RailLegendActionIds.sectionCamera,
       ),
-      icon: Icons.videocam_outlined,
     ),
     ..._sectionRows(
       TimelineSection.se,
       pin: (AppText.strings.tlPinSeRows, RailLegendActionIds.pinSe),
       show: (AppText.strings.tlShowSeRows, RailLegendActionIds.sectionSe),
-      icon: Icons.music_note_outlined,
     ),
+    // 🗣️I-219 (유저 2026-12-12): 「섹션옵션에서 표시/비표시 가능」 — the
+    // conte panel's words row, at the foot as the row is.
+    if (sections.onToggleConteWords case final toggle?)
+      PanelFlyoutItem(
+        keyValue: 'legend-section-conte-words',
+        label: AppText.strings.tlShowConteWordsRows,
+        shortcuts: const [RailLegendActionIds.sectionConteWords],
+        icon: editorActionIcon(RailLegendActionIds.sectionConteWords),
+        checked: sections.conteWordsShown,
+        onSelected: toggle,
+      ),
   ];
 
   /// [section]'s two rows: its pin — lit while pinned, hidden or not
@@ -255,7 +274,6 @@ class TimelineLegendMenus {
     TimelineSection section, {
     required (String, String) pin,
     required (String, String) show,
-    required IconData icon,
   }) {
     final key = 'legend-section-${section.name}';
     return [
@@ -263,7 +281,7 @@ class TimelineLegendMenus {
         keyValue: '$key-pin',
         label: pin.$1,
         shortcuts: [pin.$2],
-        icon: Icons.push_pin_outlined,
+        icon: editorActionIcon(pin.$2),
         enabled: sections.onTogglePin != null,
         checked: sections.pinned.contains(section),
         onSelected: () => sections.onTogglePin?.call(section),
@@ -272,7 +290,7 @@ class TimelineLegendMenus {
         keyValue: key,
         label: show.$1,
         shortcuts: [show.$2],
-        icon: icon,
+        icon: editorActionIcon(show.$2),
         enabled: sections.onToggleShow != null,
         checked: !sections.hidden.contains(section),
         onSelected: () => sections.onToggleShow?.call(section),
@@ -309,23 +327,20 @@ class TimelineLegendMenus {
     };
   }
 
-  /// The one glyph a column's SOLO row wears.
-  static const IconData _soloGlyph = Icons.center_focus_strong_outlined;
-
   LegendFlyout? get sheet => _bulkThenSolos(
     (legend) => [
       PanelFlyoutItem(
         keyValue: 'legend-sheet-all-on',
         label: AppText.strings.tlAllOnTimesheet,
         shortcuts: const [RailLegendActionIds.sheetAllOn],
-        icon: Icons.table_chart,
+        icon: editorActionIcon(RailLegendActionIds.sheetAllOn),
         onSelected: legend.onSheetAllOn,
       ),
       PanelFlyoutItem(
         keyValue: 'legend-sheet-all-off',
         label: AppText.strings.tlAllOffTimesheet,
         shortcuts: const [RailLegendActionIds.sheetAllOff],
-        icon: Icons.table_chart_outlined,
+        icon: editorActionIcon(RailLegendActionIds.sheetAllOff),
         onSelected: legend.onSheetAllOff,
       ),
     ],
@@ -334,7 +349,7 @@ class TimelineLegendMenus {
         keyValue: 'legend-filter-sheet',
         label: AppText.strings.tlSoloSheetOnRows,
         shortcuts: const [RailLegendActionIds.soloSheet],
-        icon: _soloGlyph,
+        icon: editorActionIcon(RailLegendActionIds.soloSheet),
         checked: rowFilter.onTimesheetOnly,
         onSelected: legend.onToggleSheetOnlyFilter,
       ),
@@ -355,7 +370,7 @@ class TimelineLegendMenus {
         keyValue: 'legend-mark-filter-clear',
         label: AppText.strings.tlClearMarkFilter,
         shortcuts: const [RailLegendActionIds.markFilterClear],
-        icon: Icons.filter_alt_off_outlined,
+        icon: editorActionIcon(RailLegendActionIds.markFilterClear),
         enabled: rowFilter.markColors.isNotEmpty,
         onSelected: legend.onClearMarkFilter,
       );
@@ -390,7 +405,6 @@ class TimelineLegendMenus {
               PanelFlyoutItem(
                 keyValue: 'legend-filter-mark-${mark.keySlug}',
                 label: layerMarkDisplayName(mark),
-                shortcuts: [railSoloMarkActionId(mark)],
                 checked: rowFilter.markColors.contains(mark),
                 onSelected: () => legend.onToggleMarkFilter(mark),
               ),
@@ -409,7 +423,7 @@ class TimelineLegendMenus {
         keyValue: 'legend-take-filter-clear',
         label: AppText.strings.tlClearTakeFilter,
         shortcuts: const [RailLegendActionIds.takeFilterClear],
-        icon: Icons.filter_alt_off_outlined,
+        icon: editorActionIcon(RailLegendActionIds.takeFilterClear),
         enabled: rowFilter.takes.isNotEmpty,
         onSelected: legend.onClearTakeFilter,
       );
@@ -430,7 +444,6 @@ class TimelineLegendMenus {
               PanelFlyoutItem(
                 keyValue: 'legend-filter-take-$take',
                 label: AppText.strings.tlLayerTakeNumber(take),
-                shortcuts: [railSoloTakeActionId(take)],
                 checked: rowFilter.takes.contains(take),
                 onSelected: () => legend.onToggleTakeFilter(take),
               ),
@@ -456,7 +469,6 @@ class TimelineLegendMenus {
             PanelFlyoutItem(
               keyValue: 'legend-filter-kind-${kind.name}',
               label: layerKindDisplayName(kind),
-              shortcuts: [railSoloKindActionId(kind)],
               icon: layerKindIcon(kind),
               checked: rowFilter.kinds.contains(kind),
               onSelected: () => legend.onToggleKindFilter(kind),
@@ -471,7 +483,7 @@ class TimelineLegendMenus {
         keyValue: 'legend-clip-clear',
         label: AppText.strings.tlClearAllClips,
         shortcuts: const [RailLegendActionIds.clipClear],
-        icon: Icons.layers_clear_outlined,
+        icon: editorActionIcon(RailLegendActionIds.clipClear),
         onSelected: legend.onClearAllClips,
       ),
     ],
@@ -480,7 +492,7 @@ class TimelineLegendMenus {
         keyValue: 'legend-filter-clip',
         label: AppText.strings.tlSoloClips,
         shortcuts: const [RailLegendActionIds.soloClip],
-        icon: _soloGlyph,
+        icon: editorActionIcon(RailLegendActionIds.soloClip),
         checked: rowFilter.clippedOnly,
         onSelected: legend.onToggleClippedOnlyFilter,
       ),
@@ -507,7 +519,7 @@ class TimelineLegendMenus {
         keyValue: 'legend-filter-fx',
         label: AppText.strings.tlSoloFxOnRows,
         shortcuts: const [RailLegendActionIds.soloFx],
-        icon: _soloGlyph,
+        icon: editorActionIcon(RailLegendActionIds.soloFx),
         checked: rowFilter.fxOnly,
         onSelected: legend.onToggleFxOnlyFilter,
       ),
@@ -532,7 +544,7 @@ class TimelineLegendMenus {
             ? AppText.strings.tlClearOnionOnDisplayed
             : AppText.strings.tlApplyOnionToDisplayed,
         shortcuts: const [RailLegendActionIds.onionOnDisplayed],
-        icon: Icons.filter_none,
+        icon: editorActionIcon(RailLegendActionIds.onionOnDisplayed),
         checked: displayedOnionSkinOn,
         onSelected: toggle,
       ),
@@ -541,7 +553,7 @@ class TimelineLegendMenus {
           keyValue: 'legend-onion-open-panel',
           label: AppText.strings.tlOpenOnionPanel,
           shortcuts: const [RailLegendActionIds.onionOpenPanel],
-          icon: Icons.open_in_new,
+          icon: editorActionIcon(RailLegendActionIds.onionOpenPanel),
           onSelected: legend.onRevealOnionSkinPanel,
         ),
     ];
@@ -555,14 +567,14 @@ class TimelineLegendMenus {
         keyValue: 'legend-eye-show-all',
         label: AppText.strings.tlShowAll,
         shortcuts: const [RailLegendActionIds.eyeShowAll],
-        icon: Icons.visibility,
+        icon: editorActionIcon(RailLegendActionIds.eyeShowAll),
         onSelected: legend.onShowAllLayers,
       ),
       PanelFlyoutItem(
         keyValue: 'legend-eye-hide-all',
         label: AppText.strings.tlHideAll,
         shortcuts: const [RailLegendActionIds.eyeHideAll],
-        icon: Icons.visibility_off,
+        icon: editorActionIcon(RailLegendActionIds.eyeHideAll),
         onSelected: legend.onHideAllLayers,
       ),
       PanelFlyoutItem(
@@ -570,7 +582,7 @@ class TimelineLegendMenus {
         // The registry's name: `=` presses this item (I-19).
         label: editorActionLabel(EditorActionIds.layerVisibilitySolo),
         shortcuts: const [EditorActionIds.layerVisibilitySolo],
-        icon: _soloGlyph,
+        icon: editorActionIcon(EditorActionIds.layerVisibilitySolo),
         checked: visibilitySoloEnabled,
         onSelected: legend.onToggleVisibilitySolo,
       ),
@@ -591,7 +603,6 @@ class TimelineLegendMenus {
         PanelFlyoutItem(
           keyValue: 'legend-blend-${mode.name}',
           label: mode.labelFor(AppText.language),
-          shortcuts: [railBlendActionId(mode)],
           onSelected: () => sweep(displayed(), mode),
         ),
     ];

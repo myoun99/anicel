@@ -206,10 +206,14 @@ SingleActivator? otherCommandOf(SingleActivator activator) =>
 /// the rest, '⇧⌘Z' on a Mac or an iPad — the modifier glyphs in the order
 /// Apple's own menus print them (⌃⌥⇧⌘), with no separators. The settings
 /// dialog's chips and every tooltip read this one spelling. A key that is
-/// modifiers alone is its modifiers: 'Alt', '⌥' ([modifiersAlone]).
+/// modifiers alone is its modifiers: 'Alt', '⌥' ([modifiersAlone]). Its
+/// key is written [printed] where that is given — what the machine's
+/// keyboard prints on a key the platform names by none of its own
+/// (`keyLabelHere`).
 String singleActivatorLabel(
   SingleActivator activator, [
   TargetPlatform? platform,
+  String? printed,
 ]) {
   final alone = isModifiersAlone(activator);
   if (commandIsMeta(platform)) {
@@ -218,7 +222,7 @@ String singleActivatorLabel(
       if (activator.alt) '⌥',
       if (activator.shift) '⇧',
       if (activator.meta) '⌘',
-      if (!alone) _triggerLabel(activator.trigger, apple: true),
+      if (!alone) printed ?? _triggerLabel(activator.trigger, apple: true),
     ].join();
   }
   final parts = <String>[
@@ -230,7 +234,7 @@ String singleActivatorLabel(
         'Win'
       else
         'Meta',
-    if (!alone) _triggerLabel(activator.trigger, apple: false),
+    if (!alone) printed ?? _triggerLabel(activator.trigger, apple: false),
   ];
   return parts.join('+');
 }
@@ -271,13 +275,33 @@ String _triggerLabel(LogicalKeyboardKey trigger, {required bool apple}) {
       return '⎋';
     }
   }
-  final label = trigger.keyLabel;
+  final label = characterNamedBy(trigger) ?? trigger.keyLabel;
   if (label.isEmpty) {
     return trigger.debugName ?? '?';
   }
   // A letter reads in capitals (Ctrl+Z); a NAMED key keeps its own case —
   // upper-casing every label printed ENTER and BACKSPACE.
   return label.length == 1 ? label.toUpperCase() : label;
+}
+
+/// The one printed character, no letter, that [key] names — or null: what
+/// a binding of it means (`pressableForms`) and what its chip writes.
+///
+/// 🔬`quote` names ' — Flutter labels the key 0x22 ", but its own maps hand
+/// the US ' key as it (Android, Windows, GLFW: `keyboard_maps.g.dart`), and
+/// Windows JIS's ^ too (read off the app's key manager on the Surface,
+/// 2026-12-13, card on-windows-a-jis-symbol-key-is-named-by-its-us-twin).
+/// ↩️Its chip wrote " till then.
+String? characterNamedBy(LogicalKeyboardKey key) {
+  if (key == LogicalKeyboardKey.quote) {
+    return "'";
+  }
+  final label = key.keyLabel;
+  return label.runes.length == 1 &&
+          label.trim().isNotEmpty &&
+          label.toLowerCase() == label.toUpperCase()
+      ? label
+      : null;
 }
 
 /// Value equality for activators (SingleActivator has none of its own):

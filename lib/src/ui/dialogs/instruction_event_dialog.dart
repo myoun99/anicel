@@ -7,7 +7,6 @@ import 'instance_edit_preview.dart';
 import '../widgets/app_window.dart';
 import '../widgets/panel_flyout.dart';
 import '../text/app_strings.dart';
-import '../text/typed_text.dart';
 
 /// What the instruction event dialog resolved to: an event to apply, a
 /// deletion, or (when the user edited the vocabulary meanwhile) the edited
@@ -133,13 +132,9 @@ class _InstructionEventDialogState extends State<InstructionEventDialog> {
     return text.isEmpty ? null : text;
   }
 
-  /// The primary button's — and Enter's in any of the written fields, as
-  /// in the SE window of the same shell (F-584), where the button being
-  /// off stops nothing: it asks [_canSubmit] itself.
+  /// The primary button's — and so Enter's in any of the written fields
+  /// ([AppWindowAction.enters]), off while the button is.
   void _submit() {
-    if (!_canSubmit) {
-      return;
-    }
     final written = widget.namedByItsCuts == null;
     Navigator.of(context).pop(
       InstructionEventDialogResult(
@@ -214,40 +209,30 @@ class _InstructionEventDialogState extends State<InstructionEventDialog> {
           ),
           if (widget.namedByItsCuts == null) ...[
             const SizedBox(height: 12),
-            AppWindowField(
+            AppWindowTextField(
               label: strings.instructionNameLabel,
-              child: TextField(
-                key: const ValueKey<String>('instruction-text-field'),
-                controller: _textController,
-                onSubmitted: (_) => _submit(),
-                inputFormatters: typedText(),
-              ),
+              fieldKey: const ValueKey<String>('instruction-text-field'),
+              controller: _textController,
             ),
             const SizedBox(height: 12),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: AppWindowField(
+                  child: AppWindowTextField(
                     label: strings.instructionStartLabel,
-                    child: TextField(
-                      key: const ValueKey<String>('instruction-value-a-field'),
-                      controller: _valueAController,
-                      onSubmitted: (_) => _submit(),
-                      inputFormatters: typedText(),
-                    ),
+                    fieldKey:
+                        const ValueKey<String>('instruction-value-a-field'),
+                    controller: _valueAController,
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: AppWindowField(
+                  child: AppWindowTextField(
                     label: strings.instructionEndLabel,
-                    child: TextField(
-                      key: const ValueKey<String>('instruction-value-b-field'),
-                      controller: _valueBController,
-                      onSubmitted: (_) => _submit(),
-                      inputFormatters: typedText(),
-                    ),
+                    fieldKey:
+                        const ValueKey<String>('instruction-value-b-field'),
+                    controller: _valueBController,
                   ),
                 ),
               ],

@@ -39,7 +39,7 @@ void main() {
 
   MediaPlacementPreview standing(int slot) => MediaPlacementPreview(
     silhouetteSlot: slot,
-    silhouetteRow: row('silhouette'),
+    silhouetteRows: [row('silhouette')],
   );
 
   group('drawn, never counted', () {
@@ -153,18 +153,18 @@ void main() {
       final s = session();
       final rows = s.requireActiveCut.layers;
 
-      s.showLayerPlacement(rows, 0, picture);
+      s.showLayerPlacement(rows, 0, (held: picture, files: [picture]));
 
       final preview = s.dragPreview.value as MediaPlacementPreview?;
       expect(preview?.silhouetteSlot, 0);
       expect(
-        preview?.silhouetteRow?.kind,
+        preview?.silhouetteRows.singleOrNull?.kind,
         LayerKind.image,
         reason: 'one picture becomes an image row — the landing\'s own '
             'branch, asked while it hovers',
       );
       expect(
-        preview?.silhouetteRow?.name,
+        preview?.silhouetteRows.singleOrNull?.name,
         '거리',
         reason: 'the name the drop would give it — the pool entry\'s',
       );
@@ -184,18 +184,18 @@ void main() {
         preset: const MediaPreset(pictureKind: LayerKind.animation),
       );
 
-      s.showLayerPlacement(s.requireActiveCut.layers, 0, picture);
+      s.showLayerPlacement(s.requireActiveCut.layers, 0, (held: picture, files: [picture]));
 
       final preview = s.dragPreview.value as MediaPlacementPreview?;
-      expect(preview?.silhouetteRow?.kind, LayerKind.animation);
-      expect(preview?.silhouetteRow?.frames, hasLength(1));
+      expect(preview?.silhouetteRows.singleOrNull?.kind, LayerKind.animation);
+      expect(preview?.silhouetteRows.singleOrNull?.frames, hasLength(1));
     });
 
     test('a SOUND raises neither: it goes to the SE rows whichever way it '
         'came in', () {
       final s = session();
 
-      s.showLayerPlacement(s.requireActiveCut.layers, 0, sound);
+      s.showLayerPlacement(s.requireActiveCut.layers, 0, (held: sound, files: [sound]));
 
       expect(s.dragPreview.value, isNull);
       expect(s.layerRowDragVerbs.inFlight.value, isNull);
@@ -203,7 +203,7 @@ void main() {
 
     test('leaving takes both away', () {
       final s = session();
-      s.showLayerPlacement(s.requireActiveCut.layers, 0, picture);
+      s.showLayerPlacement(s.requireActiveCut.layers, 0, (held: picture, files: [picture]));
       expect(s.dragPreview.value, isNotNull, reason: 'the premise');
 
       s.clearLayerPlacement();

@@ -196,32 +196,32 @@ void main() {
     const room = 22.0;
 
     test('that fits is set as it is', () {
-      final (:glyph, :fit) = columnTitleSetOnto('AB', style, room);
+      final (:glyph, :fit) = sheetNameSetOnto('AB', style, room);
       expect((glyph.plainText, fit.x), ('AB', 1.0));
     });
 
     test('of three letters narrows to show all three, at its size', () {
-      final (:glyph, :fit) = columnTitleSetOnto('ABC', style, room);
+      final (:glyph, :fit) = sheetNameSetOnto('ABC', style, room);
       expect(glyph.plainText, 'ABC');
-      expect(fit.x, inExclusiveRange(columnTitleNarrowest, 1));
+      expect(fit.x, inExclusiveRange(sheetNameNarrowest, 1));
       expect(glyph.width * fit.x, lessThanOrEqualTo(room));
-      expect(glyph.height, columnTitleSetOnto('AB', style, room).glyph.height);
+      expect(glyph.height, sheetNameSetOnto('AB', style, room).glyph.height);
     });
 
     test('that would narrow past half is cut short to what narrows no '
         'further', () {
-      final (:glyph, :fit) = columnTitleSetOnto('ABCDEFGH', style, room);
+      final (:glyph, :fit) = sheetNameSetOnto('ABCDEFGH', style, room);
       expect(glyph.plainText, 'ABCD…');
-      expect(fit.x, greaterThanOrEqualTo(columnTitleNarrowest));
+      expect(fit.x, greaterThanOrEqualTo(sheetNameNarrowest));
       expect(
-        columnTitleSetOnto('ABCDE…', style, room).glyph.plainText,
+        sheetNameSetOnto('ABCDE…', style, room).glyph.plainText,
         'ABCD…',
         reason: '⛔premise: one letter more would narrow past half',
       );
     });
 
     test('⛔in no room is still there', () {
-      final (:glyph, :fit) = columnTitleSetOnto('A', style, 0);
+      final (:glyph, :fit) = sheetNameSetOnto('A', style, 0);
       expect(glyph.plainText, '…');
       expect(fit.x, greaterThan(0));
     });

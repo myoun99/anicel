@@ -308,6 +308,69 @@ void main() {
         expect(wide, greaterThanOrEqualTo(5));
       });
     });
+
+    // 🗣️camera-key-names-break-at-the-second-key-on-the-canvas-Q1 (유저
+    // 2026-12-13): 「TU로 당기면 사각형같은건 작아지더라도 22f같은 글자는
+    // 안작아지게 … 출력될 물건이라 이렇게 멋대로 작아지면안됨」.
+    group('a key\'s label, under a camera pulled in two times, is as tall '
+        'as under one at 1', () {
+      /// The rows of ink in [rgba], [width] wide, from the first to the
+      /// last, in the box [left] to [right] and [top] to [bottom].
+      int inkRows(
+        Uint8List rgba, {
+        required int width,
+        required int left,
+        required int top,
+        required int right,
+        required int bottom,
+      }) {
+        int? first;
+        var last = 0;
+        for (var y = top; y < bottom; y += 1) {
+          for (var x = left; x < right; x += 1) {
+            if (at(rgba, x, y, width: width)[3] > 0) {
+              first ??= y;
+              last = y;
+              break;
+            }
+          }
+        }
+        return first == null ? 0 : last - first + 1;
+      }
+
+      /// The height of the first key's label inside its frame's top-left
+      /// corner, stood on it, under a camera at [zoom] — in a file [mode]
+      /// makes. Clear of the frame's edges, its cross and the other key's
+      /// frame.
+      Future<int> labelRows(double zoom, ExportSizeMode mode) async {
+        final s = sessionOf();
+        pan(s, zoom: zoom);
+        s.selectFrameIndex(0);
+        final rgba = await shown(s, mode: mode);
+        final (width, corner) = switch (mode) {
+          ExportSizeMode.camera => (cameraSize.width, 0),
+          _ => (canvas.width, (100 - 50 / zoom).round()),
+        };
+        return inkRows(
+          rgba,
+          width: width,
+          left: corner + 2,
+          top: corner + 2,
+          right: corner + 20,
+          bottom: corner + 40,
+        );
+      }
+
+      for (final mode in [ExportSizeMode.canvas, ExportSizeMode.camera]) {
+        testWidgets('in a file of the ${mode.name}', (tester) async {
+          await tester.runAsync(() async {
+            final atOne = await labelRows(1, mode);
+            expect(atOne, greaterThanOrEqualTo(12), reason: '⛔전제: a label');
+            expect(await labelRows(2, mode), closeTo(atOne, 1));
+          });
+        });
+      }
+    });
   });
 
   group('the guides', () {

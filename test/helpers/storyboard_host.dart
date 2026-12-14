@@ -8,6 +8,7 @@ import 'package:anicel/src/ui/session/tab_rail_wiring.dart';
 import 'package:anicel/src/ui/sliced_value_listenable_builder.dart'
     show SlicedListenableBuilder;
 import 'package:anicel/src/ui/storyboard/storyboard_rows_channel.dart';
+import 'package:anicel/src/ui/storyboard_panel.dart' show StoryboardPanel;
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/row_picture.dart' show RowPictures;
@@ -32,8 +33,11 @@ Future<EditorSessionManager> pumpStoryboardHost(
   Size surface = const Size(1500, 800),
   double pixelsPerFrame = PanelViewMemory.defaultStoryboardPixelsPerFrame,
   ValueChanged<double> onPixelsPerFrameChanged = _unheard,
+  StoryboardRowsChannel? rowsChannel,
   FrameRulerView rulerView = FrameRulerView.frames,
   RowPictures? pictures,
+  double conteWordsHeight = StoryboardPanel.defaultConteWordsHeight,
+  double Function(double delta)? onResizeConteWords,
 }) async {
   final session = EditorSessionManager(initialProject: project);
   addTearDown(session.dispose);
@@ -43,8 +47,11 @@ Future<EditorSessionManager> pumpStoryboardHost(
     surface: surface,
     pixelsPerFrame: pixelsPerFrame,
     onPixelsPerFrameChanged: onPixelsPerFrameChanged,
+    rowsChannel: rowsChannel,
     rulerView: rulerView,
     pictures: pictures,
+    conteWordsHeight: conteWordsHeight,
+    onResizeConteWords: onResizeConteWords,
   );
   return session;
 }
@@ -59,7 +66,9 @@ Future<EditorSessionManager> pumpStoryboardHost(
 ///
 /// [rowsChannel] is the workspace's, where the ↑/↓ walk and the flip
 /// window read the rows while the conte is worked in; [pictures] the big
-/// rows' pictures, where the workspace hands its own.
+/// rows' pictures, where the workspace hands its own; [conteWordsHeight]
+/// and [onResizeConteWords] the words rows' height and splitter, which the
+/// workspace owns (I-219).
 Future<void> pumpStoryboardHostOn(
   WidgetTester tester,
   EditorSessionManager session, {
@@ -69,6 +78,8 @@ Future<void> pumpStoryboardHostOn(
   StoryboardRowsChannel? rowsChannel,
   FrameRulerView rulerView = FrameRulerView.frames,
   RowPictures? pictures,
+  double conteWordsHeight = StoryboardPanel.defaultConteWordsHeight,
+  double Function(double delta)? onResizeConteWords,
 }) async {
   await tester.binding.setSurfaceSize(surface);
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -106,6 +117,8 @@ Future<void> pumpStoryboardHostOn(
               onRulerViewChanged: (_) {},
               thumbnails: null,
               rowsChannel: rowsChannel,
+              conteWordsHeight: conteWordsHeight,
+              onResizeConteWords: onResizeConteWords,
             ),
           ),
         ),

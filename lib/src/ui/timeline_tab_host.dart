@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../models/camera_instruction.dart' show CameraInstructionDef;
 import '../models/layer.dart';
+import '../services/import/import_layer_spot.dart' show DroppedFiles;
 import '../models/layer_id.dart';
 import '../models/movie_cel.dart' show isMovieReference;
 import '../models/sheet_sources.dart' show sheetPageFramesOf;
@@ -14,6 +15,7 @@ import '../models/ruler_marker.dart' show RulerMarkerHolder;
 import '../models/working_panel.dart';
 import 'panels/working_panel_surface.dart';
 import 'camera/camera_path_settings_rows.dart' show showCameraPathSettings;
+import 'media/media_pool_chooser.dart' show MediaFileChooser;
 import 'timeline/cut_list.dart' show cutListButton;
 import 'timeline/frame_ruler_view.dart';
 import 'timeline/layer_link_window.dart';
@@ -77,6 +79,7 @@ class TimelineTabHost extends StatefulWidget {
     required this.session,
     this.onPlaceMediaAsset,
     this.onPlaceMediaAssetBetweenLayers,
+    this.onChooseReferenceFile,
     required this.orientation,
     required this.onOrientationChanged,
     required this.pixelsPerFrame,
@@ -98,14 +101,19 @@ class TimelineTabHost extends StatefulWidget {
   /// place window with the drop's answers filled in. Null leaves the rows
   /// refusing the drag, which is what a surface with nowhere to open a
   /// window should do.
-  final void Function(LayerId layerId, int frameIndex, String path)?
+  final void Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   onPlaceMediaAsset;
 
   /// A media-browser row let go on the LAYER AREA, at the gap [slot] of
   /// [displayLayers] — the host opens the place window for a new layer
   /// there. Null leaves the layer area refusing the drag.
-  final void Function(List<Layer> displayLayers, int slot, String path)?
+  final void Function(List<Layer> displayLayers, int slot, DroppedFiles dropped)?
   onPlaceMediaAssetBetweenLayers;
+
+  /// The file the reference popover's 「참조 대상 바꾸기」 swaps its rows to
+  /// (I-222) — the host's window holding the pool's view. Null leaves the
+  /// button dark: a surface with no pool to show has nothing to pick from.
+  final MediaFileChooser? onChooseReferenceFile;
   final TimelineOrientation orientation;
   final ValueChanged<TimelineOrientation> onOrientationChanged;
   final double pixelsPerFrame;
@@ -221,8 +229,8 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
     // showing half of what the release does.
     onPlacementHover: _session.showLayerPlacement,
     onPlacementLeave: _session.clearLayerPlacement,
-    acceptsPlacement: (displayLayers, slot, path) =>
-        _session.layerSlotSpotFor(displayLayers, slot, path) != null,
+    acceptsPlacement: (displayLayers, slot, dropped) =>
+        _session.layerSlotDropOf(displayLayers, slot, dropped) != null,
     // ⑨: the first drag SELECTS, and a drag that starts INSIDE the
     // selection moves it — the cells' grammar, transposed.
     //
@@ -695,8 +703,8 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             onDropMediaAssetOnLayer: widget.onPlaceMediaAsset,
             // The same question the drop's door asks, asked while the file
             // only hovers — so the chip wears the answer before the release.
-            acceptsMediaAssetOnLayer: (layerId, frameIndex, path) =>
-                _session.dropSpotFor(layerId, frameIndex, path) != null,
+            acceptsMediaAssetOnLayer: (layerId, frameIndex, dropped) =>
+                _session.mediaDropOf(layerId, frameIndex, dropped) != null,
             // And what that landing would MAKE, drawn where it would make
             // it (미디어 배치 라운드 2d 2부). The verb asks the same door
             // again rather than being told the answer: 그려지는 것과 놓았을
@@ -716,6 +724,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
                   anchorContext,
                   session: _session,
                   layerId: layerId,
+                  chooseFile: widget.onChooseReferenceFile,
                 ),
             onOpenLayerLinks: (anchorContext, layerId, kind) =>
                 showLayerLinkWindow(
@@ -925,6 +934,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
                 _axes.layerAxisOffsets[LayerRailId.timeline],
             xsheetLayerAxisOffset: _axes.layerAxisOffsets[LayerRailId.xsheet],
             projectFrameRate: _session.projectSettings.projectFrameRate,
+            seLinesRead: _session.projectSettings.seLinesRead,
             expandedLaneLayerIds: widget.rail.expandedLaneLayerIds,
             laneGraphs: widget.rail.laneGraphs,
             laneGraphVerbs: widget.rail.laneGraphVerbs,

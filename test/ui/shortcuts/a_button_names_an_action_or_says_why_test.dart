@@ -110,6 +110,11 @@ const ledger = <String, Why>{
   // them.
   "timeline/layer_reference_popover.dart | 'layer-reference-read-again'":
       Why.aRow,
+  // The reference popover's swap (I-222): it points the rows the popover
+  // was opened on at a file the pool's window picks, as the refresh beside
+  // it reads theirs again.
+  "timeline/layer_reference_popover.dart | 'layer-reference-swap'":
+      Why.aRow,
   'timeline/timeline_layer_controls_row.dart | '
           "'\$keyPrefix-layer-onion-\${layer.id}'":
       Why.aRow,
@@ -282,6 +287,13 @@ const ledger = <String, Why>{
   "envelope/cut_envelope_tab_host.dart | 'envelope-format-button'":
       Why.declined,
   "media/media_pool_panel.dart | 'media-import-button'": Why.declined,
+  // I-221 (2026-12-12): the pool's new folder, right of its import on the
+  // same sill — 「패널 안 항목」 as the import is.
+  "media/media_pool_folder_doors.dart | 'media-new-folder-button'":
+      Why.declined,
+  // I-221-Q1 (2026-12-12): the icon view's way up, on the line over its
+  // pictures — 「패널 안 항목」 as the sill's are.
+  "media/media_pool_panel.dart | 'media-folder-up'": Why.declined,
   "timesheet_tab_host.dart | 'timesheet-format-button'": Why.declined,
   "timesheet_tab_host.dart | 'timesheet-data-mode-toggle-button'":
       Why.declined,
