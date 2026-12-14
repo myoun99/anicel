@@ -88,8 +88,9 @@ void main() {
   }
 
   test('the engine lays a picture under its box as the CPU reads it', () {
-    // Boxes over a texel and under one each way: dab.wgsl reads the first
-    // whole (dab_box_sum) and the second cheaper (dab_narrow_sum).
+    // Boxes of two texels or more one way and under two each way: dab.wgsl
+    // reads the first from the summed table (dab_box_sum) and the second
+    // from the picture beside it (dab_near_sum).
     final dabs = [
       aDab(size: 8, step: BrushAntiAlias.high),
       aDab(size: 21, step: BrushAntiAlias.medium),
@@ -101,8 +102,9 @@ void main() {
       for (final dab in dabs)
         (brushDabTipGeometry(dab).boxAcross, brushDabTipGeometry(dab).boxDown),
     ];
-    expect(boxes.where((box) => box.$1 > 1), hasLength(3), reason: '$boxes');
-    expect(boxes.where((box) => box.$2 < 1), hasLength(2), reason: '$boxes');
+    bool near((double, double) box) => box.$1 < 2 && box.$2 < 2;
+    expect(boxes.where(near), hasLength(3), reason: '$boxes');
+    expect(boxes.where((box) => box.$1 < 1 && box.$2 < 1), hasLength(2));
     for (final dab in dabs) {
       final engine = onTheEngine(dab);
       final cpu = {
