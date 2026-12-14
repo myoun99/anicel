@@ -216,6 +216,33 @@ fn held_words(from: Held, to: Held, rect: TileRect) -> Vec<u32> {
     words
 }
 
+/// Which of the two planes each of `dispatches` reads and puts — none
+/// where it reads or puts the tiles: a read the plane the last put went
+/// to, a put the other.
+///
+/// 🚨NOT BY ITS PLACE AMONG THE DISPATCHES (board a-gaussian-blur-in-bands-
+/// lays-other-bytes-each-time-on-the-galaxy, 브러시/렌더링 12-15): bands of
+/// two passes each put every band's plane in the first, the next band's
+/// rows putting it right after the band before's columns read it — and on
+/// the Galaxy Tab's Adreno the rows near the bands' edges came out other
+/// bytes each time, though wgpu set a barrier between the two. A compute
+/// pass a dispatch, or the next band's rows put in the other plane, laid
+/// the same bytes each time and the whole's.
+fn plane_turns(dispatches: &[Dispatch]) -> Vec<[Option<usize>; 2]> {
+    let mut last = 1;
+    dispatches
+        .iter()
+        .map(|dispatch| {
+            let read = matches!(dispatch.from, Held::Plane { .. }).then_some(last);
+            let put = matches!(dispatch.to, Held::Plane { .. }).then(|| {
+                last ^= 1;
+                last
+            });
+            [read, put]
+        })
+        .collect()
+}
+
 /// Runs `dispatches` of `pipeline` over `tiles` — straight RGBA8 over
 /// `rect` — with planes of `plane` bytes between them, on bindings of
 /// `room` bytes, and `taps` bound fifth where given; returns the tiles the
@@ -258,16 +285,10 @@ fn run(
     let encoded: Vec<Encoded> = dispatches
         .iter()
         .zip(&uniforms)
-        .enumerate()
-        .map(|(index, (dispatch, [held, own]))| {
-            let from = match dispatch.from {
-                Held::Tiles => tiles,
-                Held::Plane { .. } => planes[(index + 1) % 2].buffer(),
-            };
-            let to = match dispatch.to {
-                Held::Tiles => out.buffer(),
-                Held::Plane { .. } => planes[index % 2].buffer(),
-            };
+        .zip(plane_turns(dispatches))
+        .map(|((dispatch, [held, own]), [read, put])| {
+            let from = read.map_or(tiles, |plane| planes[plane].buffer());
+            let to = put.map_or(out.buffer(), |plane| planes[plane].buffer());
             let mut bound = vec![(0, held), (1, from), (2, to), (3, own)];
             bound.extend(taps.map(|taps| (4, taps)));
             Encoded {

@@ -8,7 +8,7 @@ use std::ops::Range;
 use std::sync::OnceLock;
 
 use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, WHITE, pattern, tiles, white};
-use super::super::{TileRect, bands};
+use super::super::{Dispatch, Held, TileRect, bands, plane_turns};
 use super::{Blur, Edge, Gaussian, MOST_REACH, Way, integers, planes, weights};
 use crate::device::Engine;
 use crate::kernels::composite::TILE_TEXELS;
@@ -398,6 +398,26 @@ fn a_picture_in_bands_is_blurred_as_it_is_whole() {
         let banded = blur_in(LEDGER_TILES, &blur, pattern, room).expect("bands");
         assert!(banded.words == whole.words, "{blur:?}: the bands put the whole's bytes");
     }
+}
+
+/// A pass reads the plane the pass before put and puts the other, so no
+/// pass puts the plane the pass before read (mod.rs `plane_turns`): bands
+/// of a rows' pass and a columns' each take the planes in turn, and three
+/// passes go from one plane to the other.
+#[test]
+fn no_pass_puts_the_plane_the_pass_before_read() {
+    let plane = Held::Plane { x0: 0, y0: 0, width: 1 };
+    let pass = |from, to| Dispatch { from, to, words: Vec::new(), groups: (1, 1) };
+    let bands: Vec<Dispatch> =
+        (0..3).flat_map(|_| [pass(Held::Tiles, plane), pass(plane, Held::Tiles)]).collect();
+    let turns = |passes: &[Dispatch]| plane_turns(passes);
+    assert_eq!(
+        turns(&bands),
+        [[None, Some(0)], [Some(0), None], [None, Some(1)], [Some(1), None], [None, Some(0)], [Some(0), None]]
+    );
+    let three = [pass(Held::Tiles, plane), pass(plane, plane), pass(plane, Held::Tiles)];
+    assert_eq!(turns(&three), [[None, Some(0)], [Some(0), Some(1)], [Some(1), None]]);
+    assert_eq!(turns(&[pass(Held::Tiles, Held::Tiles)]), [[None, None]]);
 }
 
 /// The cut halves until every band fits, its bands one after another, as
