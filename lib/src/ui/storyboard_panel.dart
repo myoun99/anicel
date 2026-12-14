@@ -220,6 +220,7 @@ import 'timeline/timeline_beat_lines.dart'
         TimelineGridLaw,
         TimelineGridRow,
         TimelineGridRows,
+        TimelineGridRowsOnly,
         TimelineGridSheet,
         timelineBlockPaperShape,
         timelineGridLineSnap,
@@ -2749,13 +2750,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     final preview = widget.dragPreview ?? _noDragPreview;
     return SlicedListenableBuilder<TimelineGridRows>(
       listenable: preview,
-      slice: () => ground == null
-          ? TimelineGridRows.none
-          : _railRows.gridRows(
-              frame.project.tracks,
-              ground,
-              preview: preview.value,
-            ),
+      slice: () => _sheetRows(frame, ground, preview: preview.value),
       builder: (context, rows) => _onTheZoom(
         (scale) => TimelineGridSheet(
           key: const ValueKey<String>('storyboard-grid-sheet'),
@@ -2763,6 +2758,56 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
           rows: rows,
           geometry: _windowedFrameGeometry,
           windowBucket: _horizontalWindowBucket,
+        ),
+      ),
+    );
+  }
+
+  /// The rows the grid sheet lays on [ground], the law's
+  /// ([_StoryboardRailRows.gridRows]) — none without one.
+  TimelineGridRows _sheetRows(
+    _StoryboardBodyFrame frame,
+    Color? ground, {
+    TimelineDragPreview? preview,
+  }) => ground == null
+      ? TimelineGridRows.none
+      : _railRows.gridRows(frame.project.tracks, ground, preview: preview);
+
+  /// The playhead's tint and the movie's end over the strips, shown only
+  /// where a row stands ([TimelineGridRowsOnly]) — the rows the sheet
+  /// under them lays, so the room over the words row shows neither.
+  ///
+  /// ↩️Both filled the strips whole and crossed the foot's room (🔬12-14:
+  /// the tint and the end's red along its line).
+  Widget _overTheRows(_StoryboardBodyFrame frame) {
+    final playheadListenable = frame.playheadListenable;
+    return Positioned.fill(
+      child: Builder(
+        builder: (context) => TimelineGridRowsOnly(
+          rows: _sheetRows(frame, TimelineGridLaw.maybeOf(context)?.ground),
+          child: Stack(
+            children: [
+              if (playheadListenable != null)
+                Positioned.fill(
+                  child: _onTheZoom(
+                    (scale) => StoryboardPlayheadTint(
+                      playhead: playheadListenable,
+                      pixelsPerFrame: scale.pixelsPerFrame,
+                    ),
+                  ),
+                ),
+              // The MOVIE-END line through the STRIPS (UI-R20 #3): the
+              // ruler's red line extended vertically, and draggable — it
+              // edits the movie's FINAL LENGTH (the project's trailing
+              // gap), never the cuts; the panel's internal preview
+              // substitution makes it follow live.
+              // 🚨F-18: the line and its grip follow the DRAG, not the
+              // committed project. The body around them still builds
+              // committed-once on purpose — only these two read the
+              // preview, so nothing else rebuilds per step.
+              if (frame.totalFrames > 0) _movieEndMarks(frame),
+            ],
+          ),
         ),
       ),
     );
@@ -3025,7 +3070,6 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     Widget rows, {
     Map<FrozenEdge, Widget> bands = const {},
   }) {
-    final playheadListenable = frame.playheadListenable;
     return Stack(
       children: [
         // THE grid sheet under the rows (D8/D38 — the storyboard's own copy
@@ -3049,25 +3093,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
         // playback tick; without the boundary each move re-rasterizes every
         // strip, thumbnail and waveform in this column.
         RepaintBoundary(child: rows),
-        if (playheadListenable != null)
-          Positioned.fill(
-            child: _onTheZoom(
-              (scale) => StoryboardPlayheadTint(
-                playhead: playheadListenable,
-                pixelsPerFrame: scale.pixelsPerFrame,
-              ),
-            ),
-          ),
-        // The MOVIE-END line through the STRIPS (UI-R20 #3): the ruler's
-        // red line extended vertically, and draggable — it edits the
-        // movie's FINAL LENGTH (the project's trailing gap), never the
-        // cuts; the panel's internal preview substitution makes it follow
-        // live.
-        // 🚨F-18: the line and its grip follow the DRAG, not the committed
-        // project. The body around them still builds committed-once on
-        // purpose — only these two read the preview, so nothing else
-        // rebuilds per step.
-        if (frame.totalFrames > 0) _movieEndMarks(frame),
+        _overTheRows(frame),
         ..._laidBands(bands),
       ],
     );
