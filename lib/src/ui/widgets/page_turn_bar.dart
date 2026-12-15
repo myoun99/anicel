@@ -76,17 +76,19 @@ class PageTurnBar extends StatelessWidget {
         .ceilToDouble();
   }
 
+  // A book of one page turns nowhere: its band keeps the turner's height
+  // and holds none of it — the still's law of the transport, in its place
+  // (🗣️a-still-picture-preview-shows-no-playbar-Q2, [TransportBar]).
   @override
-  Widget build(BuildContext context) {
-    // A book of one page turns nowhere: its band keeps the turner's height
-    // and holds none of it — the still's law of the transport, in its place
-    // (🗣️a-still-picture-preview-shows-no-playbar-Q2, [TransportBar]).
-    if (page.count <= 1) {
-      return SizedBox(
-        key: ValueKey<String>('$keyPrefix-page-still'),
-        height: heightIn(context),
-      );
-    }
+  Widget build(BuildContext context) => page.count <= 1
+      ? SizedBox(
+          key: ValueKey<String>('$keyPrefix-page-still'),
+          height: heightIn(context),
+        )
+      : _turner(context);
+
+  /// ◀ · the page · ▶ and the pencil, in the middle of the band.
+  Widget _turner(BuildContext context) {
     final strings = AppText.strings;
     final turnTo = onTurnTo;
     return Center(
