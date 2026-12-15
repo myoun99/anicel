@@ -708,35 +708,43 @@ void main() {
       }
     }
 
-    // At 878 the window's share is under 520, so a window wider than 520
-    // is exactly as wide as its rows need: its widest row's name is 64. At
-    // 1366 × 768, a laptop's, the share is 557.
-    testWidgets('⛔on a screen with the room — every preset, every language '
-        '— no list scrolls sideways, and every name is one line and 64 wide '
-        'or more: exactly 64 on the row the window widened for', (
-      tester,
-    ) async {
-      final before = AppText.settings.value;
-      addTearDown(() => AppText.settings.value = before);
-      const tight = Size(878, 700);
-      for (final (screen, preset) in [
-        for (final screen in const [tight, Size(1366, 768)])
-          for (final preset in ShortcutPreset.values) (screen, preset),
-      ]) {
-        for (final language in AppLanguage.values) {
+    // ⛔ONE SCREEN IS ENOUGH: 878 wide. Its width share — under 439, half
+    // its width — is under 520, so the window stands at exactly its least —
+    // 520, or what its widest row needs — and every row is laid out at the
+    // narrowest it ever is. A wider screen only widens the window
+    // (max(least, share) ≥ least), and a row's name is its room less its
+    // keys, the keys no wider than min(0.6 · (row − face), room − 64): the
+    // name only grows with the window. ↩️A 1366 × 768 pass beside it
+    // doubled the time and pinned nothing more. 2400 tall: the window's
+    // height share lets the list show a long page of rows at a time.
+    for (final preset in ShortcutPreset.values) {
+      for (final language in AppLanguage.values) {
+        final held = '${preset.name} ${language.name}';
+        testWidgets('⛔on a screen with the room ($held), no list scrolls '
+            'sideways, and every name is one line and 64 wide or more — '
+            'exactly 64 on the row the window widened for', (tester) async {
+          final before = AppText.settings.value;
+          addTearDown(() => AppText.settings.value = before);
           AppText.settings.value = AppLanguageSettings(
             programLanguage: language,
           );
-          final held = '$screen ${preset.name} ${language.name}';
-          await tester.pumpWidget(const SizedBox());
           final bindings = await pump(
             tester,
             bindings: EditorShortcutBindings()..setPreset(preset),
             inTheAppsFaces: true,
           );
-          await tester.binding.setSurfaceSize(screen);
+          await tester.binding.setSurfaceSize(const Size(878, 700));
+          await tester.pump();
+          final least = windowSize(tester).width;
+          await tester.binding.setSurfaceSize(const Size(878, 2400));
           await tester.pump();
           final window = windowSize(tester).width;
+          expect(
+            window,
+            least,
+            reason: '⛔premise: 2400 tall, the window is as wide as its '
+                'least still',
+          );
           final names = <String, double>{};
           await everyRow(
             tester,
@@ -762,18 +770,18 @@ void main() {
               );
             },
           );
-          final least = names.values.reduce(math.min);
+          final narrowest = names.values.reduce(math.min);
           expect(
-            least,
-            screen == tight && window > 520
+            narrowest,
+            window > 520
                 ? closeTo(floor, 0.01)
                 : greaterThanOrEqualTo(floor - 0.01),
-            reason: '$held: the least name (window $window, ${names.length} '
-                'rows)',
+            reason: '$held: the narrowest name (window $window, '
+                '${names.length} rows)',
           );
-        }
+        });
       }
-    }, timeout: const Timeout(Duration(minutes: 10)));
+    }
 
     // The 400 the card names (「앱 약 400 px」), in the Anicel preset: Clip
     // Studio's longer name overflows the line of the preset and the boards
