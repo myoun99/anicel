@@ -217,9 +217,59 @@ final class _TooltipHover
 /// Flutter's rule for nested tooltips (its `_ExclusiveMouseRegion`): only
 /// the first tooltip hit in hit-testing order — the innermost — answers a
 /// hover. The outermost tooltip's hit test resets both.
+///
+/// And a long press: the innermost tooltip with something to say takes it.
 abstract final class _Nesting {
   static bool outermost = true;
   static bool innermostFound = false;
+
+  /// The down whose long press a tooltip has taken.
+  static PointerEvent? _longPressTaken;
+
+  /// Whether [down] is the first a box with something to say hears of its
+  /// press — the innermost on the press's path, as a down is dispatched
+  /// deepest first — and so the one whose long press it is.
+  ///
+  /// ⚠️What Flutter's arena kept for free: the inner tooltip's long press,
+  /// due first, won it, and the outer's was rejected. A long press deaf to
+  /// the arena ([_LongPressHeardPastTheArena]) has to be told, or the outer
+  /// window takes the inner's place a moment after it opens. One test per
+  /// press, read off the press itself — every box on the path hears the one
+  /// event, transformed or not.
+  static bool takesLongPress(PointerDownEvent down) {
+    final press = down.original ?? down;
+    if (identical(press, _longPressTaken)) {
+      return false;
+    }
+    _longPressTaken = press;
+    return true;
+  }
+}
+
+/// Flutter's long press, all of it — its time, its slop, its lift, its
+/// cancel — but for one thing: the arena's verdict does not end it.
+///
+/// 🚨WHY (a locked cell of the import window, held four to five seconds by
+/// a finger and by a pen on a Galaxy Tab, never said why — 2026-12-15):
+/// every control's claim takes the arena on the hand's FIRST move, however
+/// short (`ControlPressClaim` — 「클릭이 버튼이면 스크롤 절대
+/// 발생안하게한다」), and a hand on glass is never still: it reports moves a
+/// fraction of a pixel long, and pressure, from the moment it lands. The
+/// long press lost that arena with everyone else, so no claimed control —
+/// a light face, a cell, a swipe column's button — told a held finger or
+/// pen what it was. `tester.longPress` holds stiller than any hand and
+/// never saw it.
+///
+/// The claim fires its own press from the raw pointer for the same reason
+/// (whatever wins the arena kills the button's own tap), and a control's
+/// long press is its tooltip (I-188 — `PressMenuRegion` leaves it to the
+/// control), so it hears the pointer the same way. It still wins the arena
+/// when its time comes first, as Flutter's does.
+final class _LongPressHeardPastTheArena extends LongPressGestureRecognizer {
+  _LongPressHeardPastTheArena({super.debugOwner, super.supportedDevices});
+
+  @override
+  void rejectGesture(int pointer) {}
 }
 
 /// HOW THE APP'S TOOLTIPS LOOK AND TIME — [TooltipState]'s resolution,
@@ -483,11 +533,12 @@ mixin SummonsTooltip on RenderBox implements SummonedTooltipTarget {
   set tooltipContext(BuildContext value) => _tooltipContext = value;
 
   /// The tooltip's own trigger on a touch or a pen: Flutter's, the devices
-  /// that cannot hover. Made at the first press: a label that is only ever
-  /// looked at never needs one.
-  LongPressGestureRecognizer? _longPress;
+  /// that cannot hover — deaf to the arena's verdict
+  /// ([_LongPressHeardPastTheArena]). Made at the first press: a label that
+  /// is only ever looked at never needs one.
+  _LongPressHeardPastTheArena? _longPress;
 
-  LongPressGestureRecognizer _makeLongPress() => LongPressGestureRecognizer(
+  _LongPressHeardPastTheArena _makeLongPress() => _LongPressHeardPastTheArena(
     debugOwner: this,
     supportedDevices: const {
       PointerDeviceKind.invertedStylus,
@@ -502,10 +553,14 @@ mixin SummonsTooltip on RenderBox implements SummonedTooltipTarget {
     ..onLongPressCancel = _onLongPressCancel;
 
   /// Enters the press [event] begins into the long press that opens the
-  /// window, where [mode] says a long press does.
+  /// window, where [mode] says a long press does — and only for the
+  /// innermost box on the press's path with something to say
+  /// ([_Nesting.takesLongPress]).
   @protected
   void summonOnLongPress(PointerDownEvent event, TooltipTriggerMode mode) {
-    if (mode == TooltipTriggerMode.longPress) {
+    if (mode == TooltipTriggerMode.longPress &&
+        tooltipMessage.isNotEmpty &&
+        _Nesting.takesLongPress(event)) {
       (_longPress ??= _makeLongPress()).addPointer(event);
     }
   }
