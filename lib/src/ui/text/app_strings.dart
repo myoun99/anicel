@@ -1308,6 +1308,21 @@ enum AppStrings {
   String get tlEffectPresets => _s('tlEffectPresets');
   String get tlEffectsOfSound => _s('tlEffectsOfSound');
   String get tlEffectsOfPicture => _s('tlEffectsOfPicture');
+
+  /// The fx presets this device keeps (I-224): the window's title — and
+  /// the library's name, as the settings file's row reads it — its buttons,
+  /// the name a preset is asked for under, and what bringing one says.
+  String get fxPresetsTitle => _s('fxPresetsTitle');
+  String get fxPresetSave => _s('fxPresetSave');
+  String get fxPresetNameEmpty => _s('fxPresetNameEmpty');
+  String get fxPresetRename => _s('fxPresetRename');
+  String get fxPresetExport => _s('fxPresetExport');
+  String get fxPresetImport => _s('fxPresetImport');
+  String get fxPresetDelete => _s('fxPresetDelete');
+  String fxPresetDeleteBody(String name) =>
+      _s('fxPresetDeleteTemplate').replaceAll('{name}', name);
+  String fxPresetBrought(String name) =>
+      _s('fxPresetBroughtTemplate').replaceAll('{name}', name);
   String get tlAddEffectTemplate => _s('tlAddEffectTemplate');
   String get tlDropIntoFolderTemplate => _s('tlDropIntoFolderTemplate');
   String get tlDropOutOfFolder => _s('tlDropOutOfFolder');
@@ -4492,6 +4507,15 @@ enum AppStrings {
     'tlEffectPresets': 'Presets',
     'tlEffectsOfSound': 'Audio',
     'tlEffectsOfPicture': 'Video',
+    'fxPresetsTitle': 'Effect presets',
+    'fxPresetSave': 'Save selected effects',
+    'fxPresetNameEmpty': 'Preset name cannot be empty.',
+    'fxPresetRename': 'Rename preset',
+    'fxPresetExport': 'Export…',
+    'fxPresetImport': 'Import…',
+    'fxPresetDelete': 'Delete preset',
+    'fxPresetDeleteTemplate': 'Delete the preset "{name}"?',
+    'fxPresetBroughtTemplate': 'Added the preset "{name}".',
     'tlAddEffectTemplate': 'Add {name}',
     'tlDropIntoFolderTemplate': 'into {name}',
     'tlDropOutOfFolder': 'out of the folder',
@@ -5976,6 +6000,11 @@ enum AppStrings {
     'importWarning.sheetFormNewer':
         'この用紙ファイルは新しいバージョンの Anicel で書かれています（形式 {version}）。'
         'このビルドが読めるのは {readable} までです。',
+    'importWarning.fxPresetNotOurs':
+        'このファイルは Anicel のエフェクトプリセットファイルではありません。',
+    'importWarning.fxPresetNewer':
+        'このエフェクトプリセットファイルは新しいバージョンの Anicel で書かれています'
+        '（形式 {version}）。このビルドが読めるのは {readable} までです。',
     'importWarning.brushPackDamaged': 'このブラシファイルは壊れていて読み込めませんでした。',
     'importWarning.abrTooShort': 'ABR ファイルとしては短すぎます。',
     'importWarning.abrOldVersion':
@@ -6751,6 +6780,15 @@ enum AppStrings {
     'tlEffectPresets': 'プリセット',
     'tlEffectsOfSound': '音声',
     'tlEffectsOfPicture': '映像',
+    'fxPresetsTitle': 'エフェクトプリセット',
+    'fxPresetSave': '選んだエフェクトを保存',
+    'fxPresetNameEmpty': 'プリセット名を空にはできません。',
+    'fxPresetRename': 'プリセット名を変更',
+    'fxPresetExport': '書き出し…',
+    'fxPresetImport': '読み込み…',
+    'fxPresetDelete': 'プリセットを削除',
+    'fxPresetDeleteTemplate': 'プリセット「{name}」を削除しますか？',
+    'fxPresetBroughtTemplate': 'プリセット「{name}」を追加しました。',
     'tlAddEffectTemplate': '{name}を追加',
     'tlDropIntoFolderTemplate': '{name} の中へ',
     'tlDropOutOfFolder': 'フォルダの外へ',
@@ -8238,6 +8276,10 @@ enum AppStrings {
     'importWarning.sheetFormNewer':
         '이 용지 파일은 더 새 버전의 Anicel 에서 썼습니다(형식 {version}). '
         '이 빌드는 {readable} 까지 읽습니다.',
+    'importWarning.fxPresetNotOurs': '이 파일은 Anicel 이펙트 프리셋 파일이 아닙니다.',
+    'importWarning.fxPresetNewer':
+        '이 이펙트 프리셋 파일은 더 새 버전의 Anicel 에서 썼습니다(형식 {version}). '
+        '이 빌드는 {readable} 까지 읽습니다.',
     'importWarning.brushPackDamaged': '이 브러시 파일은 손상되어 읽지 못했습니다.',
     'importWarning.abrTooShort': 'ABR 파일이라기엔 너무 짧습니다.',
     'importWarning.abrOldVersion':
@@ -9009,6 +9051,15 @@ enum AppStrings {
     'tlEffectPresets': '프리셋',
     'tlEffectsOfSound': '오디오',
     'tlEffectsOfPicture': '영상',
+    'fxPresetsTitle': '이펙트 프리셋',
+    'fxPresetSave': '고른 이펙트 저장',
+    'fxPresetNameEmpty': '프리셋 이름은 비울 수 없습니다.',
+    'fxPresetRename': '프리셋 이름 바꾸기',
+    'fxPresetExport': '내보내기…',
+    'fxPresetImport': '불러오기…',
+    'fxPresetDelete': '프리셋 삭제',
+    'fxPresetDeleteTemplate': '「{name}」 프리셋을 삭제할까요?',
+    'fxPresetBroughtTemplate': '「{name}」 프리셋을 추가했습니다.',
     'tlAddEffectTemplate': '{name} 추가',
     'tlDropIntoFolderTemplate': '{name} 안으로',
     'tlDropOutOfFolder': '폴더 밖으로',
@@ -10638,6 +10689,12 @@ enum AppStrings {
         'Ce fichier de papier a été écrit par une version plus récente '
         'd’Anicel (format {version}) ; cette version lit jusqu’au format '
         '{readable}.',
+    'importWarning.fxPresetNotOurs':
+        'Ce fichier n’est pas un fichier de préréglage d’effets Anicel.',
+    'importWarning.fxPresetNewer':
+        'Ce fichier de préréglage d’effets a été écrit par une version plus '
+        'récente d’Anicel (format {version}) ; cette version lit jusqu’au '
+        'format {readable}.',
     'importWarning.brushPackDamaged':
         'Ce fichier de pinceaux est endommagé et n’a pas pu être lu.',
     'importWarning.abrTooShort':
@@ -11426,6 +11483,15 @@ enum AppStrings {
     'tlEffectPresets': 'Préréglages',
     'tlEffectsOfSound': 'Audio',
     'tlEffectsOfPicture': 'Vidéo',
+    'fxPresetsTitle': 'Préréglages d’effets',
+    'fxPresetSave': 'Enregistrer les effets choisis',
+    'fxPresetNameEmpty': 'Le nom du préréglage ne peut pas être vide.',
+    'fxPresetRename': 'Renommer le préréglage',
+    'fxPresetExport': 'Exporter…',
+    'fxPresetImport': 'Importer…',
+    'fxPresetDelete': 'Supprimer le préréglage',
+    'fxPresetDeleteTemplate': 'Supprimer le préréglage « {name} » ?',
+    'fxPresetBroughtTemplate': 'Préréglage « {name} » ajouté.',
     'tlAddEffectTemplate': 'Ajouter {name}',
     'tlDropIntoFolderTemplate': 'dans {name}',
     'tlDropOutOfFolder': 'hors du dossier',
@@ -12870,6 +12936,9 @@ enum AppStrings {
     'importWarning.sheetFormNotOurs': '此文件不是 Anicel 用纸文件。',
     'importWarning.sheetFormNewer':
         '此用纸文件由更新版本的 Anicel 写入（格式 {version}）；此版本最多读取到 {readable}。',
+    'importWarning.fxPresetNotOurs': '此文件不是 Anicel 效果预设文件。',
+    'importWarning.fxPresetNewer':
+        '此效果预设文件由更新版本的 Anicel 写入（格式 {version}）；此版本最多读取到 {readable}。',
     'importWarning.brushPackDamaged': '此画笔文件已损坏，无法读取。',
     'importWarning.abrTooShort': '文件太短，不是 ABR 文件。',
     'importWarning.abrOldVersion':
@@ -13589,6 +13658,15 @@ enum AppStrings {
     'tlEffectPresets': '预设',
     'tlEffectsOfSound': '音频',
     'tlEffectsOfPicture': '视频',
+    'fxPresetsTitle': '效果预设',
+    'fxPresetSave': '保存所选效果',
+    'fxPresetNameEmpty': '预设名称不能为空。',
+    'fxPresetRename': '重命名预设',
+    'fxPresetExport': '导出…',
+    'fxPresetImport': '导入…',
+    'fxPresetDelete': '删除预设',
+    'fxPresetDeleteTemplate': '要删除预设“{name}”吗？',
+    'fxPresetBroughtTemplate': '已添加预设“{name}”。',
     'tlAddEffectTemplate': '添加{name}',
     'tlDropIntoFolderTemplate': '移入 {name}',
     'tlDropOutOfFolder': '移出文件夹',

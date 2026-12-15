@@ -127,6 +127,7 @@ import 'dialogs/app_prompt_dialog.dart';
 import 'dialogs/behind_the_wait_window.dart';
 import 'dialogs/folder_pick_flow.dart';
 import 'dialogs/fx_plugin_install_flow.dart';
+import 'dialogs/fx_preset_doors.dart' show bringFxPresetFile;
 import 'dialogs/sheet_form_doors.dart' show bringSheetFormFile;
 import 'dialogs/app_confirm_dialog.dart'
     show
@@ -2679,6 +2680,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         installFxPluginFile(context, widget.session.fxPlugins, name, bytes),
     bringSheetForms: (name, bytes) =>
         bringSheetFormFile(widget.session.sheetForms, name, bytes),
+    bringFxPresets: (name, bytes) =>
+        bringFxPresetFile(widget.session.fxPresets, name, bytes),
   );
 
   /// The top strip's 「파일 열기」 — and the media panel's ＋, which
@@ -2834,6 +2837,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
             await AppExportSettingsStore().load() ?? AppExportSettings();
       case SettingsReader.sheetForms:
         await widget.session.sheetForms.load();
+      case SettingsReader.fxPresets:
+        await widget.session.fxPresets.load();
     }
   }
 

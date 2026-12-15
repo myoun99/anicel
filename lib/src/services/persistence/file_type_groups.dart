@@ -43,6 +43,7 @@ import 'anicel_project_archive.dart';
 import 'provider_documents.dart';
 import 'settings_file.dart';
 import '../sheet_form_file.dart' show anicelSheetFormExtension;
+import '../fx_preset_file.dart' show anicelFxPresetExtension;
 
 /// The exported type for a project file — the identifier declared in both
 /// Apple Info.plists. Public because a test pins the two together.
@@ -67,6 +68,10 @@ const String anicelSettingsUti = 'com.myoun.anicel.settings';
 /// The exported type for a company paper this app writes (I-197) — ours,
 /// declared beside the settings files for the same reason.
 const String anicelSheetFormUti = 'com.myoun.anicel.sheetform';
+
+/// The exported type for an fx preset this app writes (I-224) — ours,
+/// declared beside the papers for the same reason.
+const String anicelFxPresetUti = 'com.myoun.anicel.fxpreset';
 
 /// Apple's umbrella types. Filtering on the umbrella rather than on a dozen
 /// concrete identifiers is deliberate: it keeps working for formats the OS
@@ -166,6 +171,9 @@ enum OpenedAs {
   /// Goes into this device's company papers ([anicelSheetFormExtension],
   /// I-197).
   sheetForm,
+
+  /// Goes into this device's fx presets ([anicelFxPresetExtension], I-224).
+  fxPreset,
 }
 
 /// What the file [pathOrUri] names opens as — null for a file nothing in the
@@ -205,6 +213,9 @@ OpenedAs? openedAs(String pathOrUri) {
   if (extension == anicelSheetFormExtension) {
     return OpenedAs.sheetForm;
   }
+  if (extension == anicelFxPresetExtension) {
+    return OpenedAs.fxPreset;
+  }
   return mediaAssetKindForPath(name) == null ? null : OpenedAs.media;
 }
 
@@ -224,6 +235,7 @@ const List<String> openableExtensions = [
   anicelSettingsExtension,
   anicelFxPluginExtension,
   anicelSheetFormExtension,
+  anicelFxPresetExtension,
 ];
 
 /// What each identifier means to Android, which filters by MIME and has
@@ -251,6 +263,7 @@ const Map<String, String> mimeForUti = {
   anicelShortcutUti: '*/*',
   anicelSettingsUti: '*/*',
   anicelSheetFormUti: '*/*',
+  anicelFxPresetUti: '*/*',
 };
 
 /// Every identifier this file hands to a picker. Public so the test can
@@ -268,6 +281,7 @@ const List<String> allPickerUtis = [
   anicelShortcutUti,
   anicelSettingsUti,
   anicelSheetFormUti,
+  anicelFxPresetUti,
 ];
 
 /// The picker filters, one per surface that opens a file dialog.
@@ -351,6 +365,13 @@ abstract final class FileTypeGroups {
     label: 'Anicel timesheet paper',
     extensions: [anicelSheetFormExtension],
     uniformTypeIdentifiers: [anicelSheetFormUti],
+  );
+
+  /// One fx preset, from its row in the fx preset window (I-224).
+  static const XTypeGroup anicelFxPreset = XTypeGroup(
+    label: 'Anicel fx preset',
+    extensions: [anicelFxPresetExtension],
+    uniformTypeIdentifiers: [anicelFxPresetUti],
   );
 
   /// Brush files for the IMPORT picker — ours plus the two it borrows

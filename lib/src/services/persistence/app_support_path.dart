@@ -170,6 +170,7 @@ const List<String> appSettingsEntries = <String>[
   'fonts',
   'frame_count_settings.json',
   'fx_plugins',
+  'fx_presets.json',
   'frame_grid_settings.json',
   'input_settings.json',
   'language_settings.json',

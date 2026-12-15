@@ -7,6 +7,7 @@ import '../services/flutter_test_run.dart';
 import '../services/font_library_service.dart';
 import '../services/fx_plugins/device_fx_plugin_binding.dart';
 import '../services/fx_plugins/installed_fx_plugins.dart';
+import '../services/fx_preset_library.dart';
 import '../services/sheet_form_library.dart';
 import '../services/persistence/failed_save_copies.dart';
 import '../services/persistence/media_staging_store.dart';
@@ -245,6 +246,7 @@ class EditorSessionManager extends ChangeNotifier
     FontLibraryService? fontLibrary,
     InstalledFxPlugins? fxPlugins,
     SheetFormLibrary? sheetForms,
+    FxPresetLibrary? fxPresets,
     ImageCache? frameworkImageCache,
     FailedSaveCopies? failedSaveCopies,
     AppClipboard? appClipboard,
@@ -264,6 +266,8 @@ class EditorSessionManager extends ChangeNotifier
        _ownsFxPlugins = fxPlugins == null,
        sheetForms = sheetForms ?? SheetFormLibrary(),
        _ownsSheetForms = sheetForms == null,
+       fxPresets = fxPresets ?? FxPresetLibrary(),
+       _ownsFxPresets = fxPresets == null,
        appSettings = appSettings ?? (EditorAppSettings()..restore()),
        repository = ProjectRepository(initialProject: initialProject) {
     historyManager = HistoryManager()
@@ -446,6 +450,14 @@ class EditorSessionManager extends ChangeNotifier
 
   /// Whether [sheetForms] is this session's own to let go of.
   final bool _ownsSheetForms;
+
+  /// The fx presets this device keeps (I-224) — the app's one, as
+  /// [sheetForms] is, or this session's own, never read, where none was
+  /// handed it (a test's).
+  final FxPresetLibrary fxPresets;
+
+  /// Whether [fxPresets] is this session's own to let go of.
+  final bool _ownsFxPresets;
 
   /// The program + notation languages — a value-only channel (widgets
   /// subscribe where they read strings; no whole-session notify).
@@ -2177,6 +2189,9 @@ class EditorSessionManager extends ChangeNotifier
       }
       if (_ownsSheetForms) {
         sheetForms.dispose();
+      }
+      if (_ownsFxPresets) {
+        fxPresets.dispose();
       }
     },
     editingFrameCursor.dispose,

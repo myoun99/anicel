@@ -211,6 +211,7 @@ void main() {
       bringPalettes: (name, _) => brought('palettes', name),
       bringFxPlugins: (name, _) => brought('fx plugins', name),
       bringSheetForms: (name, _) => brought('sheet forms', name),
+      bringFxPresets: (name, _) => brought('fx presets', name),
     );
     var finished = false;
     await tester.pumpWidget(

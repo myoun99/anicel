@@ -90,15 +90,11 @@ Future<void> pickSheetFormFiles(
       openedAs(_nameOf(grant)) == OpenedAs.sheetForm;
   final said = [
     for (final grant in picked.where(isPaperFile))
-      switch (await OpenedFilesDoor.readGrantedFile(grant)) {
-        (:final name, bytes: null) => AppText.strings.imUnreadable(name),
-        (:final name, :final bytes?) => await bringSheetFormFile(
-          papers,
-          name,
-          bytes,
-        ),
-      },
-  ];
+      await OpenedFilesDoor.bringGranted(
+        grant,
+        (name, bytes) => bringSheetFormFile(papers, name, bytes),
+      ),
+  ].nonNulls.toList();
   if (said.isNotEmpty && context.mounted) {
     await showAppNotice(
       context,

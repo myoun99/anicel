@@ -35,6 +35,7 @@ import '../services/brush_preset_file_service.dart';
 import '../services/brush_tip_library_service.dart';
 import '../services/font_library_service.dart';
 import '../services/fx_plugins/installed_fx_plugins.dart';
+import '../services/fx_preset_library.dart';
 import '../services/sheet_form_library.dart';
 import '../services/last_stroke_slot.dart';
 import '../services/launch_notice.dart';
@@ -170,6 +171,7 @@ class HomePage extends StatefulWidget {
     this.fontLibraryService,
     this.fxPlugins,
     this.sheetForms,
+    this.fxPresets,
     this.languageSettingsStore,
     this.launchNotice,
     this.usageStatsStore,
@@ -212,6 +214,10 @@ class HomePage extends StatefulWidget {
   /// The company papers this device keeps — null keeps the app's own, as
   /// [fxPlugins] says.
   final SheetFormLibrary? sheetForms;
+
+  /// The fx presets this device keeps — null keeps the app's own, as
+  /// [fxPlugins] says.
+  final FxPresetLibrary? fxPresets;
 
   /// Where the program language is restored from, beside the two services
   /// above. Null reads the saved file outside tests and nothing inside them.
@@ -296,6 +302,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// tab's list of papers.
   late final SheetFormLibrary _sheetForms =
       widget.sheetForms ?? SheetFormLibrary();
+
+  /// The fx presets this device keeps (I-224) — ONE for every open project,
+  /// as [_sheetForms] is: a preset kept in one tab is in every tab's Fx list.
+  late final FxPresetLibrary _fxPresets =
+      widget.fxPresets ?? FxPresetLibrary();
 
   /// The tool a temporary hold sprang from — the app's, beside the tool
   /// ([ToolHoldMemory]).
@@ -632,6 +643,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     AppRecent.projects.value = RecentProjectsStore().load();
     unawaited(_fxPlugins.load());
     unawaited(_sheetForms.load());
+    unawaited(_fxPresets.load());
     _projects = OpenProjects(
       first: widget.initialProject ?? newUntitledProject(),
       openSession: _openSession,
@@ -854,6 +866,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       appClipboard: _clipboard,
       fxPlugins: _fxPlugins,
       sheetForms: _sheetForms,
+      fxPresets: _fxPresets,
       // The library the workspace lists its fonts from, so a project is
       // saved with the files a person sees in that list.
       fontLibrary: widget.fontLibraryService,
@@ -1365,6 +1378,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     if (widget.sheetForms == null) {
       _sheetForms.dispose();
+    }
+    if (widget.fxPresets == null) {
+      _fxPresets.dispose();
     }
     _panelsMenu.removeListener(_showPanelsToShortcuts);
     _panelsMenu.dispose();
