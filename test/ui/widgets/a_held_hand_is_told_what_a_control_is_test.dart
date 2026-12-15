@@ -5,6 +5,7 @@ import 'package:anicel/src/ui/input/control_press_claim.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
+import 'package:anicel/src/ui/widgets/drag_value_label.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 
 import '../../helpers/text_finders.dart';
@@ -236,6 +237,35 @@ void main() {
       expect(value.value, greaterThan(pressed), reason: 'the drag moved it');
       expect(SummonedTooltip.debugTarget, isNull);
       expect(says(tester, 'Brush size'), isFalse);
+      await letGo(tester, hand);
+    });
+  }
+
+  // 🔬검증/메인PC 12-15 (card
+  // a-control-that-takes-the-drag-cancels-its-tooltips-hold): a grip that
+  // offers no drag — a number box switched off has no recogniser — takes no
+  // step from a hand trembling on it, so the hand is still told why it is
+  // off. Only a drag that USED the press takes the tooltip's hold.
+  for (final kind in kinds) {
+    testWidgets('a ${kind.name} held trembling on a number box switched off '
+        'is told why — a grip with no drag takes no step', (tester) async {
+      await pump(
+        tester,
+        DragValueLabel(
+          keyValue: 'number',
+          text: '12',
+          onDragDelta: (_) {},
+          enabled: false,
+          tooltip: 'Why it is off',
+        ),
+      );
+
+      final hand = await holdTrembling(
+        tester,
+        tester.getCenter(find.byKey(const ValueKey<String>('number'))),
+        kind,
+      );
+      expect(SummonedTooltip.debugShownMessage, 'Why it is off');
       await letGo(tester, hand);
     });
   }
