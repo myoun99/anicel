@@ -48,8 +48,13 @@ void main() {
     deleteTempQuietly(room);
   });
 
-  /// The window open on [scan], fitted from [form] where given.
-  Future<void> open(WidgetTester tester, {UserSheetForm? form}) async {
+  /// The window open on [scan], fitted from [form] where given — asked
+  /// [whileOpening] once it stands, its file still opening.
+  Future<void> open(
+    WidgetTester tester, {
+    UserSheetForm? form,
+    void Function()? whileOpening,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -73,6 +78,7 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pump();
+    whileOpening?.call();
     expect(
       await settleAsync(tester, () => find.byKey(_picture).evaluate().isNotEmpty &&
           _pictureOf(tester) != null),
@@ -80,6 +86,24 @@ void main() {
       reason: 'the page is made the paper\'s picture',
     );
   }
+
+  // 🗣️H92-Q1 「자리는 남기고 비운다」 · a-still-picture-preview-shows-no-
+  // playbar-Q2 「빈 자리로 남긴다」. ↩️No turner stood while the file
+  // opened: it came with the file, and the paper's place shrank under it.
+  testWidgets('the page turner\'s place stands while the file opens, as '
+      'tall as once it is open', (tester) async {
+    final band = find.byKey(const ValueKey<String>('canvas-transport'));
+    double? opening;
+    await open(
+      tester,
+      whileOpening: () {
+        expect(_pictureOf(tester), isNull, reason: '⛔premise: opening');
+        expect(band, findsOneWidget);
+        opening = tester.getSize(band).height;
+      },
+    );
+    expect(tester.getSize(band).height, opening);
+  });
 
   testWidgets('a new paper starts as the viewer\'s A3 sheet — its numbers '
       'beside the picture, the picture at the A3 paper\'s pixels', (
