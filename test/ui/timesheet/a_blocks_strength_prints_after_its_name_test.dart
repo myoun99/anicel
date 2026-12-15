@@ -82,19 +82,22 @@ void main() {
     return s;
   }
 
+  String? startLabel(List<TimesheetCell> cells) => cells
+      .firstWhere((cell) => cell.kind == TimesheetCellKind.instructionStart)
+      .label;
+
   /// What the sheet's column for the direction row writes where the block
-  /// starts.
-  String? sheetWrites(EditorSessionManager s) {
-    final sheet = cutSheetDocument(
-      s,
-      cut: s.activeTrack.cuts.single,
-      cutStartFrame: 0,
+  /// starts — at rest, and while a drag reshapes the row (the column
+  /// re-derives its cells from the row in flight).
+  ({String? atRest, String? inFlight}) sheetWrites(EditorSessionManager s) {
+    final cut = s.activeTrack.cuts.single;
+    final column = cutSheetDocument(s, cut: cut, cutStartFrame: 0).columns
+        .firstWhere((column) => column.layerId == directionRow);
+    final row = cut.layers.firstWhere((layer) => layer.id == directionRow);
+    return (
+      atRest: startLabel(column.cells),
+      inFlight: startLabel(column.previewCellsBuilder!(row)),
     );
-    return sheet.columns
-        .firstWhere((column) => column.layerId == directionRow)
-        .cells
-        .firstWhere((cell) => cell.kind == TimesheetCellKind.instructionStart)
-        .label;
   }
 
   /// What the XDTS's camerawork track writes on the block's first frame.
@@ -128,17 +131,17 @@ void main() {
   test('🎯the sheet and the XDTS write 「DF(強)」 in a Japanese notation and '
       '「DF(강)」 in a Korean one, though the program speaks English', () {
     final ja = session(InstructionStrength.strong);
-    expect(sheetWrites(ja), 'DF(強)');
+    expect(sheetWrites(ja), (atRest: 'DF(強)', inFlight: 'DF(強)'));
     expect(xdtsWrites(ja), 'DF(強)');
 
     final ko = session(InstructionStrength.weak, notation: AppLanguage.ko);
-    expect(sheetWrites(ko), 'DF(약)');
+    expect(sheetWrites(ko), (atRest: 'DF(약)', inFlight: 'DF(약)'));
     expect(xdtsWrites(ko), 'DF(약)');
   });
 
   test('a block with no strength writes its name alone, as it did', () {
     final s = session(null);
-    expect(sheetWrites(s), 'DF');
+    expect(sheetWrites(s), (atRest: 'DF', inFlight: 'DF'));
     expect(xdtsWrites(s), 'DF');
   });
 
