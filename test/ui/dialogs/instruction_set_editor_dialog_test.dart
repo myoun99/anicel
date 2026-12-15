@@ -21,7 +21,10 @@ void main() {
     ],
   );
 
-  Future<List<CameraInstructionSet?>> open(WidgetTester tester) async {
+  Future<List<CameraInstructionSet?>> open(
+    WidgetTester tester, {
+    CameraInstructionSet? set,
+  }) async {
     final results = <CameraInstructionSet?>[];
     await tester.binding.setSurfaceSize(const Size(900, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -34,8 +37,9 @@ void main() {
                 results.add(
                   await showDialog<CameraInstructionSet>(
                     context: context,
-                    builder: (context) =>
-                        InstructionSetEditorDialog(initialSet: initial()),
+                    builder: (context) => InstructionSetEditorDialog(
+                      initialSet: set ?? initial(),
+                    ),
                   ),
                 );
               },
@@ -175,6 +179,99 @@ void main() {
       (added.name, added.iconKey, added.colorValue, added.markType),
       ('TRACK', icon, tint, CameraInstructionMarkType.fi),
     );
+  });
+
+  // 검증/메인PC (12-16, ae30b03f4): the edit window filled from the def —
+  // its name, icon, tint and mark — was outside every pin, each def here
+  // wearing the default looks. A def of looks of its own, one of the four
+  // changed: the other three are as they were.
+  group('🎯edited, a def is the one it was but for what was changed', () {
+    final icon = instructionIconPalette.keys.firstWhere((k) => k != 'note');
+    final tint = instructionColorPalette.last;
+    final dressed = CameraInstructionDef(
+      id: 'track',
+      name: 'TRACK',
+      iconKey: icon,
+      colorValue: tint,
+      markType: CameraInstructionMarkType.fo,
+    );
+    (String, String, int?, CameraInstructionMarkType) looksOf(
+      CameraInstructionDef def,
+    ) => (def.name, def.iconKey, def.colorValue, def.markType);
+
+    Future<CameraInstructionDef> editedBy(
+      WidgetTester tester,
+      Future<void> Function() change,
+    ) async {
+      final results = await open(
+        tester,
+        set: CameraInstructionSet(defs: [dressed]),
+      );
+      await tapKey(tester, 'instruction-def-edit-track');
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(
+                of: nameField(),
+                matching: find.byType(EditableText),
+                matchRoot: true,
+              ),
+            )
+            .controller
+            .text,
+        'TRACK',
+        reason: 'the window opens on its name',
+      );
+      await change();
+      await tapKey(tester, 'instruction-def-save-button');
+      await tapKey(tester, 'instruction-set-save-button');
+      return results.single!.defs.single;
+    }
+
+    testWidgets('nothing changed', (tester) async {
+      expect(looksOf(await editedBy(tester, () async {})), looksOf(dressed));
+    });
+
+    testWidgets('its name', (tester) async {
+      final edited = await editedBy(
+        tester,
+        () => tester.enterText(nameField(), 'TRUCK'),
+      );
+      expect(looksOf(edited), ('TRUCK', icon, tint, dressed.markType));
+    });
+
+    testWidgets('its icon', (tester) async {
+      final edited = await editedBy(
+        tester,
+        () => tapKey(tester, 'instruction-icon-note'),
+      );
+      expect(looksOf(edited), ('TRACK', 'note', tint, dressed.markType));
+    });
+
+    testWidgets('its tint', (tester) async {
+      final other = instructionColorPalette.first;
+      final edited = await editedBy(
+        tester,
+        () => tapKey(tester, 'instruction-color-${other.toRadixString(16)}'),
+      );
+      expect(looksOf(edited), ('TRACK', icon, other, dressed.markType));
+    });
+
+    testWidgets('its mark', (tester) async {
+      final edited = await editedBy(
+        tester,
+        () => tapKey(
+          tester,
+          'instruction-mark-${CameraInstructionMarkType.wi.jsonValue}',
+        ),
+      );
+      expect(looksOf(edited), (
+        'TRACK',
+        icon,
+        tint,
+        CameraInstructionMarkType.wi,
+      ));
+    });
   });
 
   testWidgets('cancel pops nothing', (tester) async {
