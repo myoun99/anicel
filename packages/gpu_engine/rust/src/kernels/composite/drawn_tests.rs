@@ -435,14 +435,15 @@ fn a_view_s_sheet_keeps_its_texture_through(view: Camera) {
         let shown = shown_through(&mut kept, &[&screen], &steps);
         let anew = shown_through(&mut Shown::default(), &[&screen], &steps);
         assert!(shown == anew, "{:?} over {world:?}: as laid anew", view.mode);
-        kept.bytes()
+        (kept.bytes(), kept.textures())
     };
-    assert_eq!(shown(wide), bytes((right - left, bottom - top - 20)), "the premise: a sheet of its world");
-    assert_eq!(shown(tall), bytes((right - left, bottom - top)), "as large as both");
-    assert_eq!(shown(wide), bytes((right - left, bottom - top)), "kept");
-    assert_eq!(shown(tall), bytes((right - left, bottom - top)), "kept");
+    assert_eq!(shown(wide).0, bytes((right - left, bottom - top - 20)), "the premise: a sheet of its world");
+    let both = shown(tall);
+    assert_eq!(both.0, bytes((right - left, bottom - top)), "as large as both");
+    assert_eq!(shown(wide), both, "kept");
+    assert_eq!(shown(tall), both, "kept");
     let small = [left, top, left + (right - left) / 2, top + (bottom - top) / 2];
-    assert_eq!(shown(small), bytes((small[2] - left, small[3] - top)), "held more than twice over: its own size");
+    assert_eq!(shown(small).0, bytes((small[2] - left, small[3] - top)), "held more than twice over: its own size");
 }
 
 // A view's sheets hold the tiles they were laid from while they are kept

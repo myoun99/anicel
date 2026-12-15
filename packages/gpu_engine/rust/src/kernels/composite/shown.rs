@@ -59,6 +59,12 @@ impl Shown {
         self.runs.iter().map(|run| run.sheet.bytes()).sum()
     }
 
+    /// Test seam: its sheets' textures, which compare as the one texture.
+    #[cfg(test)]
+    pub(crate) fn textures(&self) -> Vec<wgpu::Texture> {
+        self.runs.iter().map(|run| run.sheet.texture().clone()).collect()
+    }
+
     /// `steps` of `screens` drawn onto the pixels `rect` of `target` —
     /// [left, top, right, bottom) — from its sheets, each laid again first
     /// where its screens changed since (the module's doc): the walk's show
