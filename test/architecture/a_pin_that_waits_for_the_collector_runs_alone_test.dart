@@ -270,9 +270,10 @@ void main() {
     });
 
     test("🗣️the build's wide check stands at the head of the line — every "
-        'run master_check makes says so, and no other run does', () {
+        'run master_check makes says so, and no other affected run does', () {
       // 유저 10-22, tests-crowd-the-machine-Q18 「맨 앞에 세우고, 칸 몫은 지금
-      // 법대로」.
+      // 법대로」. The build's own runs stand there by its mark, not by this
+      // word (a_release_build_stands_first_in_both_lines_test).
       expect(lineFor([kWideCheckStandsFirst, '--wide']).first, isTrue);
       expect(lineFor(['--wide']).first, isFalse);
       expect(lineFor(const []).first, isFalse);

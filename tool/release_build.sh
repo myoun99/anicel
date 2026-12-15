@@ -35,6 +35,19 @@ esac
 commit=$(git rev-parse --short=7 HEAD) || exit 1
 echo "build number: $number, commit: $commit"
 
+# 🗣️THE BUILD STANDS FIRST (유저 10-22, tests-crowd-the-machine-Q18 「빌드는
+# 애초에 대기열 끝에 안 서고 제일 앞으로 끼워넣게」): while it runs, a build
+# lays this mark in its checkout, and the machine's line (tool/test_queue.dart,
+# aReleaseBuildRunsIn) and the shared cargo target's turn (tool/cargo_turn.sh)
+# put the checkout's runs at their head — the DXIL bake's `flutter test`s and
+# the engine hook's cargo. ↩️The law reached the build's wide check alone:
+# round 1109's Windows build took eight minutes, and its bake then waited in
+# the line for about seventy behind the lanes' runs (관제 12-14, card
+# a-build-round-spends-hours-waiting-not-building ①). The mark goes when the
+# build ends; one a killed build leaves stands three hours at most.
+mkdir -p build && date +%s > build/.release-build
+trap 'rm -f build/.release-build' EXIT
+
 flutter build "$platform" --release \
   --build-number="$number" \
   --dart-define=ANICEL_BUILD="$number" \

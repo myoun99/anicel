@@ -174,6 +174,40 @@ check "one that came later waits behind one already waiting" \
 check "and no ticket is left in the line" \
   "$([ -z "$(ls "$TURN.line" 2>/dev/null)" ]; echo $?)"
 
+# 8b. The build stands first (유저 10-22 Q18, 관제 12-14 a-build-round-
+# spends-hours-waiting-not-building ①): one that comes later from a
+# checkout where a release build runs goes before one already waiting —
+# after the holder, which runs to its end — and a mark three hours old
+# puts nobody first.
+: > "$LOG"
+(cd "$STAGE" && FAKE_SECONDS=3 bash tool/cargo_turn.sh first) 2>/dev/null &
+sleep 0.3
+(cd "$LANE" && FAKE_SECONDS=0 bash tool/cargo_turn.sh second) 2>/dev/null &
+sleep 0.3
+mkdir -p "$STAGE/build" && date +%s > "$STAGE/build/.release-build"
+(cd "$STAGE" && FAKE_SECONDS=0 bash tool/cargo_turn.sh third) 2>/dev/null &
+wait
+first_end=$(awk '$1 == "end" { print $3; exit }' "$LOG")
+second_start=$(awk '$1 == "start" && $5 == "second" { print $3 }' "$LOG")
+third_start=$(awk '$1 == "start" && $5 == "third" { print $3 }' "$LOG")
+check "a release build's cargo goes before one already waiting" \
+  "$([ -n "$second_start" ] && [ -n "$third_start" ] && [ "$third_start" -lt "$second_start" ]; echo $?)"
+check "after the holder, which ran to its end" \
+  "$([ -n "$first_end" ] && [ "$first_end" -lt "$third_start" ]; echo $?)"
+: > "$LOG"
+touch -d '-181 minutes' "$STAGE/build/.release-build"
+(cd "$STAGE" && FAKE_SECONDS=3 bash tool/cargo_turn.sh first) 2>/dev/null &
+sleep 0.3
+(cd "$LANE" && FAKE_SECONDS=0 bash tool/cargo_turn.sh second) 2>/dev/null &
+sleep 0.3
+(cd "$STAGE" && FAKE_SECONDS=0 bash tool/cargo_turn.sh third) 2>/dev/null &
+wait
+second_start=$(awk '$1 == "start" && $5 == "second" { print $3 }' "$LOG")
+third_start=$(awk '$1 == "start" && $5 == "third" { print $3 }' "$LOG")
+check "a mark past three hours puts nobody first" \
+  "$([ -n "$second_start" ] && [ -n "$third_start" ] && [ "$second_start" -lt "$third_start" ]; echo $?)"
+rm -rf "$STAGE/build"
+
 # 9. A waiter that was killed leaves its ticket: it holds no one back.
 : > "$LOG"
 mkdir -p "$TURN.line"

@@ -172,8 +172,19 @@ fi
 
 LINE="$TURN.line"
 mkdir -p "$LINE"
+# 🗣️THE BUILD STANDS FIRST (유저 10-22, tests-crowd-the-machine-Q18 「빌드는
+# 애초에 대기열 끝에 안 서고 제일 앞으로 끼워넣게」; tool/release_build.sh
+# says why): a waiter from a checkout where a release build runs — its mark,
+# younger than three hours — takes a ticket that sorts before every other,
+# `0-<time>-<pid>`, so it is next after the holder. The holder is never cut
+# short. ⚠️TWO READERS of the mark: this and tool/test_queue.dart
+# (kReleaseBuildMark · kReleaseBuildMarkLasts) — change both or neither.
+CHECKOUT="$(cd "$TOOL_DIR/.." && pwd)"
 take_ticket() {
-  TICKET="$(date +%s)-$$"
+  local first=
+  [ -n "$(find "$CHECKOUT/build/.release-build" -mmin -180 2>/dev/null)" ] \
+    && first=0-
+  TICKET="$first$(date +%s)-$$"
   : >"$LINE/$TICKET"
 }
 take_ticket
