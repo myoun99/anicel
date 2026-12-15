@@ -249,6 +249,10 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
     waits: appEngineFrameToolsOpen == null || refused,
   );
 
+  /// A cel's live screen shows the cel the pen is on, which no run hands.
+  @override
+  ScreenHanded? get _handed => null;
+
   @override
   Widget build(BuildContext context) {
     // It says which cel it shows — the one the steps of an undo are read

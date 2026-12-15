@@ -334,6 +334,11 @@ abstract interface class _FrameFeed {
   /// from the screen at this paint — [refused] where the paint's lay met
   /// kernels still to be compiled ([FrameKernelsToCome]).
   void _waitsAtPaint({required bool refused});
+
+  /// The frame it was handed last, and whether what it lays is that
+  /// frame's picture — null for a feed no run hands frames
+  /// ([PlayheadTrace.screenPainted]).
+  ScreenHanded? get _handed;
 }
 
 /// Reports [thrown], the first throw a cel's reading gave while [doing]
@@ -353,6 +358,19 @@ void _report((Object, StackTrace)? thrown, String doing) {
 
 class _FramePictureViewState extends State<FramePictureView>
     implements _FrameFeed {
+  /// The frame [_look] was handed last, and the key of its picture.
+  ({FramePictureKey key, String cut, int frame})? _looked;
+
+  @override
+  ScreenHanded? get _handed => switch (_looked) {
+    (:final key, :final cut, :final frame) => (
+      cut: cut,
+      frame: frame,
+      shows: key == _showing,
+    ),
+    null => null,
+  };
+
   /// The key of the frame shown — its picture, held for this view by the
   /// store; or the frame as it stands.
   FramePictureKey? _showing;
@@ -759,6 +777,11 @@ class _FramePictureViewState extends State<FramePictureView>
   /// it is not yet.
   void _look() {
     final key = _pictures.keyOfStack(widget.nodes, widget.picture);
+    _looked = (
+      key: key,
+      cut: widget.picture.cut.id.value,
+      frame: widget.picture.frameIndex,
+    );
     if (key == _showing && _shown != null) {
       // Shown for the frame handed now, which may be another of its key's.
       _shown!.tellAs(pluginStepsOf(widget.nodes));
@@ -2605,20 +2628,26 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
         : drawAsked
         ? _layerNow(offset)
         : (layer: _shownThrough.standing(_placeAt(offset)), refused: false);
+    final texture = _shownThrough.texture;
+    // Each frame laid on this screen — its own, and each guest's over it —
+    // is up with the screen's frame.
+    void told(Object box, _FrameFeed view) => PlayheadTrace.screenPainted(
+      box,
+      handed: view._handed,
+      asked: texture?.askedLast,
+      up: texture?.shownAsked,
+    );
     _view._waitsAtPaint(refused: refused);
+    told(this, _view);
     for (final over in _overs) {
       if (over case _OverGuest(:final slots)) {
         for (final _GuestSlot(:guest) in slots) {
           guest?._view._waitsAtPaint(refused: refused);
+          if (guest != null) {
+            told(guest, guest._view);
+          }
         }
       }
-    }
-    if (_shownThrough.texture case final texture?) {
-      PlayheadTrace.screenPainted(
-        this,
-        asked: texture.askedLast,
-        up: texture.shownAsked,
-      );
     }
     if (_seen.ownUp) {
       _letGoOfTheStandIn();

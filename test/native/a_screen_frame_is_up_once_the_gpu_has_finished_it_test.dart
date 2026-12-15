@@ -833,13 +833,9 @@ void main() {
 
       MeasurementMode.debugWindow.value = true;
       (int, int) lastPaint() {
-        final [asked, up] = PlayheadTrace.debugScreensPainted.last
-            .split(':')
-            .last
-            .split('/')
-            .map(int.parse)
-            .toList();
-        return (asked, up);
+        final [..., asked, up] = PlayheadTrace.debugScreensPainted.last
+            .split(':');
+        return (int.parse(asked), int.parse(up));
       }
 
       hold();

@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/display_filter.dart' show PictureLanding;
-import '../debug/playhead_trace.dart';
 import '../../models/camera_pose.dart';
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
@@ -671,10 +670,5 @@ class _WholeFilmFramesState extends State<_WholeFilmFrames> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (widget.run != null) {
-      PlayheadTrace.canvasShows(_shown);
-    }
-    return widget.builder(context, _shown);
-  }
+  Widget build(BuildContext context) => widget.builder(context, _shown);
 }

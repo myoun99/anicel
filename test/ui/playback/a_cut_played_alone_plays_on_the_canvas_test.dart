@@ -26,6 +26,8 @@ import 'package:anicel/src/ui/brush/main_canvas_brush_host.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/guide_overlay.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
+import 'package:anicel/src/ui/debug/measurement_mode.dart';
+import 'package:anicel/src/ui/debug/playhead_trace.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/playback/canvas_playback_controller.dart'
@@ -736,4 +738,49 @@ void main() {
       expect(s.currentFrameIndex, 0);
     });
   });
+
+  // card the-playhead-cell-draws-a-frame-or-two-behind-the-camera-view-in-
+  // playback (검증/서피스 12-16): a cut played alone through the camera on
+  // the editing canvas — the very scene measured — wrote no frame shown in
+  // 55 seconds of the playhead trace: it was heard from the whole film's
+  // stack alone. The canvas's screen tells it as it paints.
+  for (final up in [true, false]) {
+    testWidgets('🔬the playhead trace ${up ? 'hears' : '⛔with the window '
+        'down hears none of'} the frame the canvas played alone through the '
+        'camera is handed, and whether it lays its picture', (tester) async {
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      PlayheadTrace.install();
+      PlayheadTrace.debugReset();
+      addTearDown(PlayheadTrace.debugReset);
+      MeasurementMode.debugWindow.value = up;
+      final (s, _) = await pumpArea(tester, cameraView: true);
+      final playback = s.playbackRig.playback;
+      playback.play(scope: PlaybackScope.activeCut);
+      await tester.pump();
+
+      playback.seekToGlobalFrame(3);
+      await tester.pump();
+      await tester.pump();
+      final cut = s.requireActiveCut.id.value;
+      final shownAt3 = [
+        for (final line in PlayheadTrace.debugGathered.split('\n'))
+          if (line.split('\t') case ['F', _, _, '3', '3', _, _, final screens])
+            for (final screen in screens.split(','))
+              if (screen.split(':') case [_, final c, '3', final shows, _, _]
+                  when c == cut)
+                shows,
+      ];
+      expect(
+        shownAt3,
+        up ? isNotEmpty : isEmpty,
+        reason: 'the frame the head is on, handed to the canvas\'s screen',
+      );
+      if (up) {
+        expect(shownAt3.last, '1', reason: 'its picture laid, as it stands');
+      }
+      playback.stop();
+      await drain(tester);
+    });
+  }
 }

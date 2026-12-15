@@ -606,7 +606,9 @@ void main() {
 
   // card the-playhead-cell-draws-a-frame-or-two-behind-the-camera-view-in-
   // playback (관제 12-15): the playhead trace reads the frame the film
-  // shows while the debug window is up — and nothing while it is down.
+  // shows while the debug window is up — and nothing while it is down. It
+  // hears it from each screen as it paints (검증/서피스 12-16: heard from
+  // this stack alone, a cut played on the canvas told none).
   for (final up in [true, false]) {
     testWidgets('the playhead trace ${up ? 'hears' : '⛔with the window down '
         'hears none of'} the frame a run shows: the last whole one while the '
@@ -626,20 +628,35 @@ void main() {
         layout: f.layout,
         run: (landings: landings, frameIsThere: (frame) => frame != 2 || made),
       );
-      final shown = <int?>[];
+      // The frames the screens painted since last asked, as `cut@frame`.
+      Set<String> heard() {
+        final frames = {
+          for (final screen in PlayheadTrace.debugScreensPainted)
+            if (screen.split(':') case [_, final cut, final frame, ...])
+              '$cut@$frame',
+        };
+        PlayheadTrace.debugReset();
+        return frames;
+      }
 
       f.frame.value = 1;
       await pump();
-      shown.add(PlayheadTrace.debugShown);
+      final first = heard();
       f.frame.value = 2;
       await pump();
-      shown.add(PlayheadTrace.debugShown);
+      final held = heard();
       made = true;
       landings.value += 1;
       await tester.pump();
-      shown.add(PlayheadTrace.debugShown);
+      final landed = heard();
 
-      expect(shown, up ? [1, 1, 2] : [null, null, null]);
+      if (!up) {
+        expect([first, held, landed], everyElement(isEmpty));
+        return;
+      }
+      expect(first, contains('cut-a@1'));
+      expect(held, everyElement('cut-a@1'), reason: 'the last whole stands');
+      expect(landed, containsAll(['cut-a@2', 'cut-c@0']), reason: 'whole');
     });
   }
 
