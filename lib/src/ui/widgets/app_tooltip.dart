@@ -13,6 +13,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../input/value_control_pointers.dart' show pointerDragTookAStep;
+
 /// THE APP'S TOOLTIP around anything that is not a light face — ONE box
 /// that summons the window every tooltip in the app shares
 /// ([SummonedTooltip]), as the light faces do ([SummonsTooltip]).
@@ -247,7 +249,8 @@ abstract final class _Nesting {
 }
 
 /// Flutter's long press, all of it — its time, its slop, its lift, its
-/// cancel — but for one thing: the arena's verdict does not end it.
+/// cancel — but for two things: the arena's verdict does not end it, and a
+/// drag that has changed something on its press does ([didExceedDeadline]).
 ///
 /// 🚨WHY (a locked cell of the import window, held four to five seconds by
 /// a finger and by a pen on a Galaxy Tab, never said why — 2026-12-15):
@@ -270,6 +273,33 @@ final class _LongPressHeardPastTheArena extends LongPressGestureRecognizer {
 
   @override
   void rejectGesture(int pointer) {}
+
+  /// The long press is due — unless a drag on its press has changed
+  /// something by now ([pointerDragTookAStep]): then the press is that
+  /// drag's, and the long press goes as Flutter's goes past its slop.
+  ///
+  /// 🚨WHY (card a-control-that-takes-the-drag-cancels-its-tooltips-hold,
+  /// 2026-12-15): deaf to the arena, the long press had only its slop left
+  /// to end it, and a slider drawn slowly, within the slop for longer than
+  /// the long-press time, opened its tooltip under the hand still moving
+  /// it. ⛔Not a shorter distance: the press is the control's and no
+  /// distance decides what it is (「컨트롤 위에서 시작한 제스처는 그
+  /// 컨트롤의 것」 · 「거리(px)로 판단 금지」). What decides is whether the
+  /// drag USED it — the question a tap asks on its release and a press menu
+  /// asks at this same moment (`InstantTapRegion.pressIsATap`, F-238), so a
+  /// press is not a drag to one and a long press to the other. A control
+  /// whose drag only holds the pointer — a button, a locked cell — uses
+  /// nothing, and a trembling hand held on it is still told what it is.
+  @override
+  void didExceedDeadline() {
+    final pointer = primaryPointer!;
+    if (pointerDragTookAStep(pointer)) {
+      resolve(GestureDisposition.rejected);
+      stopTrackingPointer(pointer);
+      return;
+    }
+    super.didExceedDeadline();
+  }
 }
 
 /// HOW THE APP'S TOOLTIPS LOOK AND TIME — [TooltipState]'s resolution,

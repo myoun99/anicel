@@ -5,6 +5,8 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/material.dart';
 import '../../services/history_manager.dart';
 import '../input/control_press_claim.dart' show PressFireWatch;
+import '../input/value_control_pointers.dart'
+    show forgetPointerDragStep, markPointerDragStepped;
 import 'layer_label_controls.dart'
     show RailSwipeColumn, RailSwipeColumnPointer, railSwipeColumnPressedBy;
 import '../widgets/axis_bar_gesture.dart' show OwningPanGestureRecognizer;
@@ -318,6 +320,10 @@ class _RailColumnSwipeState<TRow> extends State<RailColumnSwipe<TRow>> {
   /// The column the press the drag holds landed on.
   int _pressedColumn = -1;
 
+  /// The pointer of that press — what the sweep says it has changed
+  /// something on ([_sweepTo]).
+  int? _pressedPointer;
+
   /// The press's line, opened just before a column's button fired on it
   /// ([PressFireWatch]) — the button writes its step before the sweep can
   /// hear the down, and the sweep writes after it ([RailSweepHistory]).
@@ -462,6 +468,13 @@ class _RailColumnSwipeState<TRow> extends State<RailColumnSwipe<TRow>> {
     if (home) {
       return;
     }
+    // Past the press's place the press is the sweep's — a drag that changes
+    // rows, however short its travel — and a long press waiting on it gives
+    // way (card a-control-that-takes-the-drag-cancels-its-tooltips-hold).
+    // A tremble at home is not this: it sweeps nothing (above).
+    if (_pressedPointer case final pointer?) {
+      markPointerDragStepped(pointer);
+    }
     final forward = along >= _stretchStart;
     final stretch = widget.rowsIn(_stretchStart, along);
     for (final row in forward ? stretch : stretch.reversed) {
@@ -497,6 +510,7 @@ class _RailColumnSwipeState<TRow> extends State<RailColumnSwipe<TRow>> {
       (column) => column.column == pressed,
     );
     _pressedRow = _rowAt(_along(event.localPosition));
+    _pressedPointer = event.pointer;
     _drag.addPointer(event);
   }
 
@@ -589,6 +603,18 @@ class _RailColumnSwipeState<TRow> extends State<RailColumnSwipe<TRow>> {
     _strokes.clear();
     _held.clear();
     _pressedRow = null;
+    _forgetPressedPointer();
+  }
+
+  /// Lets the press's step go with the sweep — its recogniser lets the
+  /// pointer go after the boxes on its path heard the lift, so a tap asked
+  /// on the release still reads it, as an edit drag's
+  /// ([forgetPointerDragStep]).
+  void _forgetPressedPointer() {
+    if (_pressedPointer case final pointer?) {
+      forgetPointerDragStep(pointer);
+    }
+    _pressedPointer = null;
   }
 
   @override
@@ -606,6 +632,7 @@ class _RailColumnSwipeState<TRow> extends State<RailColumnSwipe<TRow>> {
   @override
   void dispose() {
     _closeLine();
+    _forgetPressedPointer();
     _drag.dispose();
     super.dispose();
   }

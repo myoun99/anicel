@@ -5,6 +5,7 @@ import 'package:anicel/src/ui/input/control_press_claim.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
+import 'package:anicel/src/ui/widgets/field_slider.dart';
 
 import '../../helpers/text_finders.dart';
 
@@ -182,6 +183,60 @@ void main() {
         expect(SummonedTooltip.debugShownMessage, 'Outer');
         await letGo(tester, hand);
       });
+    });
+  }
+
+  // 🚨Card a-control-that-takes-the-drag-cancels-its-tooltips-hold
+  // (2026-12-15): a slider drawn slowly, inside the long press's slop for
+  // longer than its time, opened its tooltip under the hand moving it. The
+  // press is the drag's once the drag uses it, however short its travel.
+  for (final kind in kinds) {
+    testWidgets('⛔a ${kind.name} drawing a slider SLOWLY, inside the long '
+        'press\'s slop past its time, moves the value and summons nothing — '
+        'the drag took the press', (tester) async {
+      final value = ValueNotifier<double>(50);
+      addTearDown(value.dispose);
+      const slider = ValueKey<String>('slider');
+      await pump(
+        tester,
+        SizedBox(
+          width: 240,
+          child: AppTooltip(
+            message: 'Brush size',
+            child: ValueListenableBuilder<double>(
+              valueListenable: value,
+              builder: (context, at, _) => FieldSlider(
+                key: slider,
+                value: at,
+                min: 0,
+                max: 100,
+                onChanged: (next) => value.value = next,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final hand = await tester.startGesture(
+        tester.getCenter(
+          find.descendant(
+            of: find.byKey(slider),
+            matching: find.byType(FieldSliderTrack),
+          ),
+        ),
+        kind: kind,
+      );
+      await tester.pump();
+      final pressed = value.value;
+      for (var i = 0; i < 12; i += 1) {
+        await hand.moveBy(const Offset(1, 0));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(value.value, greaterThan(pressed), reason: 'the drag moved it');
+      expect(SummonedTooltip.debugTarget, isNull);
+      expect(says(tester, 'Brush size'), isFalse);
+      await letGo(tester, hand);
     });
   }
 

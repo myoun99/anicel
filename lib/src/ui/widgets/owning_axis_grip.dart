@@ -1,9 +1,12 @@
 import 'package:flutter/gestures.dart'
     show DragGestureRecognizer;
+import 'package:flutter/rendering.dart' show BoxHitTestEntry;
 import 'package:flutter/widgets.dart';
 
 import '../input/control_press_claim.dart';
 import '../input/recognizer_box.dart';
+import '../input/value_control_pointers.dart'
+    show forgetPointerDragStep, markPointerDragStepped;
 import 'axis_bar_gesture.dart';
 
 /// A GRIP that owns its press: the claim and the eager recogniser, together.
@@ -112,4 +115,27 @@ class OwningAxisGrip extends RecognizerBox<DragGestureRecognizer> {
 /// cursor, its wheel and its value too (`FieldSlider`) — so that one is
 /// this box and not boxes around it.
 class RenderOwningAxisGrip extends RenderRecognizerBox<DragGestureRecognizer>
-    with HoldsDragVerb {}
+    with HoldsDragVerb {
+  /// A live grip's press is a drag from its first movement on: its
+  /// recogniser takes that movement, and every one after it is the grip
+  /// being worked — along its axis it moves the value, across it holds it
+  /// ([OwningHorizontalDragGestureRecognizer]: 「you are operating the
+  /// slider now」). Said where a press's long press hears it
+  /// ([markPointerDragStepped]), so a tooltip over a bar drawn slowly does
+  /// not open under the hand moving it (card
+  /// a-control-that-takes-the-drag-cancels-its-tooltips-hold). A dead grip
+  /// offers no drag, and its held press still says why.
+  ///
+  /// Forgotten as the press lifts, here, before any box around the grip
+  /// hears it — so a tap around it reads what it always read.
+  @override
+  void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
+    super.handleEvent(event, entry);
+    switch (event) {
+      case PointerMoveEvent() when recognizer != null:
+        markPointerDragStepped(event.pointer);
+      case PointerUpEvent() || PointerCancelEvent():
+        forgetPointerDragStep(event.pointer);
+    }
+  }
+}

@@ -198,6 +198,51 @@ void main() {
     );
   });
 
+  // 🚨Card a-control-that-takes-the-drag-cancels-its-tooltips-hold
+  // (2026-12-15): a drag drawn slowly, inside the long press's slop for
+  // longer than its time, opened the tooltip under the hand moving it.
+  for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.stylus]) {
+    testWidgets('⛔a ${kind.name} drawn SLOWLY from an on/off cell into the '
+        'next, inside the long press\'s slop past its time, paints it and '
+        'summons nothing — the sweep took the press', (tester) async {
+      final table = await pumpTable(tester);
+      final a = tester.getRect(bakeCell('a.png'));
+      final b = tester.getRect(bakeCell('b.png'));
+      // The line between the two rows. ⚠️The hand stops short of b's own
+      // cell: a pen hovers what it is drawn over, and b's tooltip answering
+      // that is the hover's rule (Flutter's), not this press's long press.
+      final line = (a.center.dy + b.center.dy) / 2;
+      final rest = Offset(a.center.dx, line + 2);
+      expect(rest.dy, lessThan(b.top));
+
+      // Pressed on a's cell just above that line, drawn over it a pixel at a
+      // time, and held there past the long-press time — never past the slop.
+      var at = Offset(a.center.dx, a.bottom - 1);
+      final hand = await tester.startGesture(at, kind: kind);
+      await tester.pump();
+      while (at.dy < rest.dy) {
+        at += const Offset(0, 1);
+        await hand.moveTo(at);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(
+        table.bake[pathOf('b.png')],
+        isTrue,
+        reason: 'swept before the long-press time',
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(SummonedTooltip.debugTarget, isNull);
+      expect(says(tester, bakeSays), isFalse);
+      await hand.up();
+      await tester.pumpAndSettle();
+
+      expect(
+        [for (final file in files) table.bake[pathOf(file)]],
+        [true, true, false, false],
+      );
+    });
+  }
+
   testWidgets('⛔a finger drawn straight down an on/off column sweeps it as '
       'before, and summons nothing on the way', (tester) async {
     final table = await pumpTable(tester);

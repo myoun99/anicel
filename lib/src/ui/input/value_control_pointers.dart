@@ -145,9 +145,18 @@ bool pressIsSpokenFor(int pointer) => _tapHeld.contains(pointer);
 /// here, where a tap can ask. ⛔Not 「the pan won the arena」: a mouse's pan
 /// wins at one pixel, and a click that wobbles is still a click (H24) — it
 /// clears like any other.
+///
+/// ★AND WHERE A HELD PRESS ASKS: a tooltip's long press gives way to a drag
+/// that has used its press (`app_tooltip.dart`, card
+/// a-control-that-takes-the-drag-cancels-its-tooltips-hold), so the owners
+/// of a CONTROL's drag say it here too — a grip, worked from its first
+/// movement (`RenderOwningAxisGrip`), and a rail's sweep, once it has left
+/// the press's row (`RailColumnSwipe`). ⛔A drag source does not: its drag
+/// lifts on a tap's first tremble where nothing stands it still (F-126),
+/// and saying so here would make that tap no tap.
 final Set<int> _dragStepped = <int>{};
 
-/// Records that an edit drag on [pointer] changed something.
+/// Records that a drag on [pointer] changed something.
 void markPointerDragStepped(int pointer) {
   _dragStepped.add(pointer);
 }
@@ -159,8 +168,8 @@ void forgetPointerDragStep(int pointer) {
   _dragStepped.remove(pointer);
 }
 
-/// Whether an edit drag on [pointer] took a step — the press is a DRAG,
-/// however short its travel.
+/// Whether a drag on [pointer] took a step — the press is a DRAG, however
+/// short its travel.
 bool pointerDragTookAStep(int pointer) => _dragStepped.contains(pointer);
 
 /// Test-only: drops every claim.
