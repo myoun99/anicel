@@ -282,6 +282,23 @@ pub unsafe extern "C" fn gpu_engine_stroke_new(engine: *const Engine) -> *mut St
     })
 }
 
+/// [`gpu_engine_stroke_new`], its first page made ahead on the calling
+/// thread ([`Stroke::page_ahead`]) — the stroke the app compiles ahead,
+/// made off its isolates (`off.rs`). A page refused fails nothing here: the
+/// first pile makes it, and fails by that.
+///
+/// # Safety
+/// As [`gpu_engine_stroke_new`]'s.
+pub(crate) unsafe fn stroke_with_a_page_ahead(engine: *const Engine) -> *mut Stroke {
+    // SAFETY: see the function's contract.
+    let stroke = unsafe { gpu_engine_stroke_new(engine) };
+    // SAFETY: just made, and handed to nobody yet; `engine` is live.
+    if let Some(made) = unsafe { stroke.as_mut() } {
+        let _ = made.page_ahead(unsafe { &*engine });
+    }
+    stroke
+}
+
 /// # Safety
 /// `stroke` came from `gpu_engine_stroke_new`.
 #[unsafe(no_mangle)]

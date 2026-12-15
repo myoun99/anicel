@@ -318,6 +318,50 @@ fn a_stroke_asked_nothing_lands_nothing() {
     assert!(f.land(&[], &NORMAL_WHOLE, true).is_empty());
 }
 
+// 🔬A launch's first stroke on the Surface took a block of wgpu's allocator
+// more for its pages, and its screen 61 ms (검증/서피스 2026-12-16): they
+// are made apart, as the pool's are, and the allocator names none of them.
+#[test]
+fn a_strokes_pages_are_made_apart_from_wgpus_allocator() {
+    let f = fixture();
+    let premise = f.engine.device().create_buffer(&wgpu::BufferDescriptor {
+        label: Some("premise: a stroke test's buffer of wgpu's own"),
+        size: TILE_BYTES,
+        usage: wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut stroke = Stroke::new(f.engine).expect("a stroke");
+    stroke.page_ahead(f.engine).expect("a page ahead");
+    stroke.pile(f.engine, &[square(tile_region(0, 0), RED)], None, Some((NORMAL, 1.0))).expect("a pile");
+    assert_eq!((stroke.planes.len(), stroke.view.len(), stroke.levels.len()), (1, 1, 1));
+    let report = f.engine.device().generate_allocator_report().expect("an allocator of blocks");
+    let named = |name: &str| report.allocations.iter().filter(|made| made.name == name).count();
+    assert_eq!(named("premise: a stroke test's buffer of wgpu's own"), 1, "premise: the report names it");
+    for page in ["stroke planes", "stroke view", "stroke levels"] {
+        assert_eq!(named(page), 0, "{page} in wgpu's allocator");
+    }
+    drop(premise);
+}
+
+// A page made apart holds what the driver handed over (Vulkan's), where a
+// pile adds to what the planes hold: a page the stroke makes is zeroed
+// before a pass runs over it. ⚠️Only the page made ahead can be handed
+// other bytes here — a page a pile makes is zeroed in that pile, and
+// D3D12's start at zero.
+#[test]
+fn a_page_made_ahead_starts_at_nothing_whatever_the_driver_handed() {
+    let mut f = fixture();
+    f.stroke.page_ahead(f.engine).expect("a page ahead");
+    for page in f.stroke.planes.iter().chain(&f.stroke.view) {
+        f.engine.queue.write_buffer(page, 0, &vec![0xA5; page.size() as usize]);
+    }
+    f.pile(&[square([10, 10, 20, 20], RED)]);
+    let landed = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false);
+    let tile = f.read(landed[0].1.expect("a slot"));
+    assert_eq!(pixel(&tile, 15, 15), RED);
+    assert_eq!(pixel(&tile, 64, 64), [0; 4]);
+}
+
 // --- a blur stroke ----------------------------------------------------------
 
 /// A blur dab, whole, over `region`, at a box radius of 2: three boxes of

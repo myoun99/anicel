@@ -16,6 +16,10 @@
 //! isolate: the process ends over it. And it tells the app through the one
 //! door (`crate::told`), which tells nothing once the app has gone.
 
+#[cfg(test)]
+#[path = "off_tests.rs"]
+mod tests;
+
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -25,7 +29,7 @@ use crate::kernels::cel_pixel::abi::{gpu_engine_cel_pixels_new, gpu_engine_ink_n
 use crate::kernels::composite::abi::{gpu_engine_composite_chains, gpu_engine_composite_showing};
 use crate::kernels::dab::abi::{
     gpu_engine_blurs_compile_strips, gpu_engine_blurs_new, gpu_engine_stamp_landing_new,
-    gpu_engine_stroke_new,
+    stroke_with_a_page_ahead,
 };
 use crate::kernels::export::abi::gpu_engine_export_warm;
 use crate::kernels::flood::abi::gpu_engine_floods_new;
@@ -105,7 +109,7 @@ impl Bundle {
         unsafe {
             match self {
                 Self::Blurs => handed(gpu_engine_blurs_new(engine)),
-                Self::Stroke => handed(gpu_engine_stroke_new(engine)),
+                Self::Stroke => handed(stroke_with_a_page_ahead(engine)),
                 Self::StampLanding => handed(gpu_engine_stamp_landing_new(engine)),
                 Self::Fold => handed(gpu_engine_fold_new(engine)),
                 Self::Ink => handed(gpu_engine_ink_new(engine)),

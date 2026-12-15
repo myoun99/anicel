@@ -502,7 +502,7 @@ impl Spare {
 
     /// Has the pages' thread ([`Engine::pages_posted`]) make `page` — its
     /// label and its bytes — within `bounds` grown by `grows`
-    /// ([`Bounds::fits`], [`made`]), its caller waiting for none of it,
+    /// ([`Bounds::fits`], [`page_made`]), its caller waiting for none of it,
     /// and run `then` there once it is made or refused: where none is made
     /// or being made, and none was refused within these bounds
     /// ([`Ahead::Refused`]). Whether it was asked; where not, `then` is
@@ -532,7 +532,7 @@ impl Spare {
         engine.pages_posted(move || {
             let (engine, ahead) = handed.taken();
             let page = match bounds.fits(platform::video_memory(&engine.adapter), grows) {
-                true => made(&engine, label, bytes),
+                true => page_made(&engine, label, bytes),
                 false => None,
             };
             // A refusal fails nothing: the pool is full where a store next
@@ -1218,7 +1218,7 @@ impl Pool {
                     // lets a pass's own buffers go over it a while instead.
                     // Nor `for_device_loss`: the canonical tiles are on the
                     // device (브러시/렌더링 11-07, 관제 09:04).
-                    made(engine, "pool page", self.page_bytes())
+                    page_made(engine, "pool page", self.page_bytes())
                 })
                 .ok_or(Full)?,
         };
@@ -1301,7 +1301,7 @@ impl Pool {
     /// where less than half a page is free on the pages made, none is made
     /// or being made, and the pool may make one — within its bytes, asked
     /// here; within the budget and as the driver allows, asked there
-    /// ([`Bounds::fits`], [`made`]),
+    /// ([`Bounds::fits`], [`page_made`]),
     /// and not again till the pool's bytes or the budget kept to instead
     /// move. [`Pool::claimed`] takes it. Where the pool may make no page
     /// more, one made goes.
@@ -2142,7 +2142,10 @@ fn nobody_s(page: &Option<Page>) -> bool {
 }
 
 /// A page's buffer of `size` bytes — a page or a page given back's stand-in
-/// —, or none where the device refuses it for want of memory.
+/// —, or none where the device refuses it for want of memory. A stroke's
+/// pages are made here too (dab/stroke.rs), its first in the launch that
+/// waited 61 ms for a block of wgpu's ③; ⚠️what the driver hands over is
+/// their bytes, which a stroke zeroes itself ([`platform::buffer_apart`]).
 ///
 /// ⚠️No test reaches a driver's refusal: a 0% threshold opens no device,
 /// wgpu's own zero buffer refused first
@@ -2160,13 +2163,16 @@ fn nobody_s(page: &Option<Page>) -> bool {
 /// thread that made a buffer meanwhile; ②a Galaxy Tab's (F-627) — a page
 /// in one of the allocator's blocks holds the block whole till nothing
 /// else lies in it, and the pages left standing as a heavy tab closed held
-/// 768 MiB of them.
+/// 768 MiB of them; ③the Surface's again (검증/서피스 2026-12-16) — a
+/// stroke's first pages, made in the allocator at a launch's first
+/// pen-down, made it take a block more, 64 to 128 MiB, and that screen
+/// took 61 ms where every stroke after took 14 at most.
 /// ↩️Till 2026-12-03 on Windows alone: whether Vulkan's allocator held the
 /// bodies so was to be measured on Android — the old devices', the
 /// weakest — and its pages made apart too where it did (관제 2026-11-16
 /// 08:28, card a-picture-lay-holds-the-raster-thread). F-627's blocks made
 /// them apart first; the lock stays unmeasured there.
-fn made(engine: &Engine, label: &str, size: u64) -> Option<wgpu::Buffer> {
+pub(crate) fn page_made(engine: &Engine, label: &str, size: u64) -> Option<wgpu::Buffer> {
     let desc = wgpu::BufferDescriptor {
         label: Some(label),
         size,

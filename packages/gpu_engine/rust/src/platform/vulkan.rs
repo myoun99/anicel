@@ -7,8 +7,9 @@ use ash::vk;
 use wgpu::hal::api::Vulkan;
 
 /// A buffer of `desc` that the GPU alone reads and writes — no map, and no
-/// use but a pool page's — with device memory of its own, apart from wgpu's
-/// allocator; none where the driver refuses it, or `desc` asks another use.
+/// use but a page's, a pool's or a stroke's — with device memory of its
+/// own, apart from wgpu's allocator; none where the driver refuses it, or
+/// `desc` asks another use.
 ///
 /// 🔬WHY APART (F-627 — 검증/메인PC 2026-12-03 17:38, a Galaxy Tab S9,
 /// build 1106, a heavy project played and its tab closed): wgpu's
@@ -24,7 +25,9 @@ use wgpu::hal::api::Vulkan;
 ///
 /// What wgpu would have done for it is none of a page's: no slot is read
 /// before a store writes it (dab/landing.rs `placed`), so the bytes the
-/// driver hands over are never seen.
+/// driver hands over are never seen. ⚠️A stroke's page is read first — a
+/// pile adds to what its planes hold —, and the stroke zeroes it before
+/// any pass runs over it (dab/stroke.rs `Stroke::zeroed`).
 pub fn buffer_apart(device: &wgpu::Device, desc: &wgpu::BufferDescriptor) -> Option<wgpu::Buffer> {
     let usage = page_usage(desc.usage)?;
     // SAFETY: the raw device only makes a buffer and its memory, never
