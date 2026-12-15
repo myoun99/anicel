@@ -250,6 +250,28 @@ void main() {
     expect(refused, findsNothing, reason: 'nothing selected says nothing');
   });
 
+  // Card the-failed-copy-picker-and-file-errors-show-the-users-folder: the
+  // reason under the sentence is a reader's own words, and a file's error
+  // names its path — the user's home in it is written ~, in the well and
+  // the viewer alike.
+  final home =
+      Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
+
+  test('the reason writes the user\'s home as ~ — the folders under it and '
+      'the file\'s name stay', () {
+    final sep = Platform.pathSeparator;
+
+    final said = viewerCouldNotOpen(
+      FileSystemException(
+        'Cannot open file',
+        '$home${sep}Videos${sep}take.mov',
+      ),
+    );
+
+    expect(said, contains("'~${sep}Videos${sep}take.mov'"));
+    expect(said, isNot(contains(home)));
+  }, skip: home == null);
+
   testWidgets('a build with no movie reader says which absence, as the '
       'viewer does', (tester) async {
     debugVideoDecodeBackend = FakeVideoBackend(supported: false);

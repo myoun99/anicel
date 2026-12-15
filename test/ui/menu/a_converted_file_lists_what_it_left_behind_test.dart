@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/import/import_warnings_notice.dart';
 import 'package:anicel/src/ui/menu/project_open_door.dart';
 import 'package:anicel/src/ui/open_projects.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
@@ -138,4 +140,46 @@ void main() {
       reason: 'the reason said once, not once a name',
     );
   });
+
+  // Card the-failed-copy-picker-and-file-errors-show-the-users-folder: a
+  // file not read says its reader's error, a sound not found its place —
+  // the user's home in them is written ~, said of a name or of none.
+  final home =
+      Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
+
+  testWidgets('what a warning says writes the user\'s home as ~', (
+    tester,
+  ) async {
+    final sep = Platform.pathSeparator;
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (built) {
+            context = built;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+
+    unawaited(
+      showImportWarnings(
+        context,
+        windowKey: const ValueKey<String>('home-warnings-notice'),
+        warnings: [
+          (
+            about: 'a.psd',
+            says: "Could not read the file — path = '$home${sep}a.psd'",
+          ),
+          (about: null, says: 'No sound here: $home${sep}take.wav'),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining("path = '~${sep}a.psd'"), findsOneWidget);
+    expect(find.textContaining('No sound here: ~${sep}take.wav'), findsOne);
+    expect(find.textContaining(home!), findsNothing);
+  }, skip: home == null);
 }

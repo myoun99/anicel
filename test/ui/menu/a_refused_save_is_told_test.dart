@@ -304,6 +304,65 @@ void main() {
     );
   });
 
+  // Card the-failed-copy-picker-and-file-errors-show-the-users-folder: the
+  // picker among several failed copies writes its 詳細 as the notice does.
+  testWidgets('the failed-copy picker\'s 詳細 write the user\'s home as '
+      '~ — and the copy picked is backed up beside its real project', (
+    tester,
+  ) async {
+    final (:session, :context) = await mounted(tester);
+    final slashed = home!.replaceAll('\\', '/');
+    for (final name in ['a.anicel', 'b.anicel']) {
+      final copy = '${folder.path.replaceAll('\\', '/')}/room/$name';
+      File(copy)
+        ..createSync(recursive: true)
+        ..writeAsStringSync('the work');
+      session.failedSaveCopies.record(copy, '$slashed/work/$name');
+    }
+    final asked = <String?>[];
+    FolderPicker.debugSaveDestinationPicker = ({
+      required String suggestedName,
+      String? initialDirectory,
+    }) async {
+      asked.add(initialDirectory);
+      return const FolderGrant.cancelled();
+    };
+
+    unawaited(backUpFailedCopy(context, session));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('app-notice-details-toggle')),
+    );
+    await tester.pumpAndSettle();
+    final shown = [
+      for (final line in tester.widgetList<Text>(find.descendant(
+        of: find.byKey(const ValueKey<String>('app-notice-details-list')),
+        matching: find.anyText(),
+      )))
+        line.data!,
+    ];
+
+    expect(shown, hasLength(2));
+    for (final line in shown) {
+      expect(line, startsWith('~/work/'));
+    }
+    expect(
+      shown.join('\n').toLowerCase(),
+      isNot(contains(slashed.toLowerCase())),
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('failed-copy-pick-0')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      asked,
+      ['$slashed/work'],
+      reason: 'the backup asks beside the real project, not the ~ shown',
+    );
+  }, skip: home == null);
+
   testWidgets('🎯where a picker PLACES the file (iPad), the backup is the '
       'failed copy, staged, placed — and no window follows the picker', (
     tester,

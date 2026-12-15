@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../core/home_folded.dart';
 import '../dialogs/app_confirm_dialog.dart';
 import '../text/app_strings.dart';
 import '../text/model_vocabulary.dart' show WarningLine;
@@ -19,6 +20,11 @@ import '../text/model_vocabulary.dart' show WarningLine;
 /// And an export's, under its own [message]: what a file it wrote could not
 /// hold — 🗣️I-117-Q2 (유저 2026-10-22): 「내보내기가 끝나면 무엇이
 /// 빠졌는지 알린다(PSD 를 읽을 때 못 담은 것을 알리듯이)」.
+///
+/// The user's home in what a warning says is written `~` ([homeFolded],
+/// card the-failed-copy-picker-and-file-errors-show-the-users-folder): a
+/// file not read says its reader's error, and a sound not found its place.
+/// What it is said of is a name, as the window names the file.
 Future<void> showImportWarnings(
   BuildContext context, {
   required Key windowKey,
@@ -27,7 +33,8 @@ Future<void> showImportWarnings(
 }) {
   final alone = <String>[];
   final named = <String, List<String>>{};
-  for (final (:about, :says) in warnings) {
+  for (final (:about, says: said) in warnings) {
+    final says = homeFolded(said);
     if (about == null) {
       alone.add(says);
     } else {

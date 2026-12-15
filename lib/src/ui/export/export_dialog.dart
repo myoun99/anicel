@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
 
+import '../../core/home_folded.dart';
 import '../../core/path_names.dart';
 import '../../core/set_toggle.dart';
 import '../../models/kept_span.dart';
@@ -2941,10 +2942,15 @@ class ExportDialogState extends State<ExportDialog> {
       );
       return status;
     } on Object catch (error) {
+      // The row says the error's own words, the user's home written `~`
+      // ([homeFolded], card
+      // the-failed-copy-picker-and-file-errors-show-the-users-folder).
       _queue.update(
         job.id,
-        (current) =>
-            current.copyWith(status: ExportJobStatus.failed, message: '$error'),
+        (current) => current.copyWith(
+          status: ExportJobStatus.failed,
+          message: homeFolded('$error'),
+        ),
       );
       return ExportJobStatus.failed;
     } finally {

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/home_folded.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -23,6 +24,7 @@ import 'package:anicel/src/ui/export/export_format_availability.dart';
 import '../../helpers/export_format_pick.dart';
 import '../../helpers/files_written_under.dart';
 import '../../helpers/temp_dir.dart';
+import '../../helpers/text_finders.dart';
 import '../../helpers/export_preview_probe.dart';
 import '../../helpers/the_tree_goes_first.dart';
 
@@ -195,6 +197,22 @@ void main() {
       'Cut_0002.png',
       'blocker',
     ]);
+    // Card the-failed-copy-picker-and-file-errors-show-the-users-folder:
+    // the failed job's line says the error's own words, the user's home in
+    // them written ~ — where this temp stands under the home (Windows).
+    final failure = [
+      for (final text in tester.widgetList<Text>(find.anyText()))
+        if ((text.data ?? '').contains('blocker')) text.data!,
+    ];
+    expect(failure, hasLength(1), reason: 'the failed job\'s line');
+    if (homeFolded(temp.path) != temp.path) {
+      expect(failure.single, contains('~'));
+      expect(
+        homeFolded(failure.single),
+        failure.single,
+        reason: 'no home is left in it to fold',
+      );
+    }
   });
 
   testWidgets('clicking a queued job restores its setup and removes it',

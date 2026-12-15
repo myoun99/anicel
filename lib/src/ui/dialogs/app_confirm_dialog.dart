@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/home_folded.dart';
 import '../../native/lost_screen.dart';
 import '../../services/persistence/anicel_project_archive.dart'
     show AnicelFormatRefused, anicelOldestReadFormatVersion;
@@ -377,11 +378,15 @@ Future<void> showAppNotice(
 ///
 /// Fire-and-forget on purpose: the caller is on its way out of a failed
 /// operation and does not wait for the notice to be dismissed.
+///
+/// The user's home in what it says is written `~` ([homeFolded], card
+/// the-failed-copy-picker-and-file-errors-show-the-users-folder): HERE,
+/// once, not at each caller — a file's error names its path.
 void showFileError(BuildContext context, Object error) => unawaited(
   showAppNotice(
     context,
     title: AppText.strings.commonNotice,
-    message: fileErrorWords(error),
+    message: homeFolded(fileErrorWords(error)),
   ),
 );
 

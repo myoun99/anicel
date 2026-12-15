@@ -1,3 +1,5 @@
+import 'dart:io' show FileSystemException, Platform;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/dialogs/app_confirm_dialog.dart';
@@ -47,6 +49,31 @@ void main() {
       findsOneWidget,
     );
   });
+
+  // Card the-failed-copy-picker-and-file-errors-show-the-users-folder: a
+  // file's error names its path, and the notice is sent as a picture — the
+  // user's home, on Windows their name, is written ~, here and not at the
+  // callers.
+  final home =
+      Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
+
+  testWidgets('the user\'s home in the error is written ~ — the folders '
+      'under it and the file\'s name stay', (tester) async {
+    final sep = Platform.pathSeparator;
+    await pumpAndFail(
+      tester,
+      FileSystemException(
+        'Cannot open file',
+        '$home${sep}Documents${sep}cut.anicel',
+      ),
+    );
+
+    expect(
+      find.textContaining("'~${sep}Documents${sep}cut.anicel'"),
+      findsOneWidget,
+    );
+    expect(find.textContaining(home!), findsNothing);
+  }, skip: home == null);
 
   testWidgets('the notice is not awaited: the caller returns while it is '
       'still open', (tester) async {

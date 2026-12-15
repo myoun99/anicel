@@ -12,10 +12,24 @@ import 'dart:io' show Directory, Platform;
 ///   2026-12-15 — `CaughtErrors.hear`);
 /// - 🗣️the save-failure notice's 詳細 (card
 ///   the-save-failure-details-show-the-users-folder-Q1, 유저 2026-12-15:
-///   「~ 로 접기」), the failed copy and the error alike.
+///   「~ 로 접기」), the failed copy and the error alike;
+/// - the rest of that family, every window that says a file's failure or
+///   refusal (card
+///   the-failed-copy-picker-and-file-errors-show-the-users-folder — the
+///   law set by 관제 2026-12-15, 「a path the user READS on screen writes
+///   the home as ~; a path an ACTION uses stays the real one」, the user's
+///   word on it pending): the failed-copy picker's 詳細
+///   (`_pickFailedCopy`), a caught file error (`showFileError`), an
+///   import's or an export's warnings (`showImportWarnings`), the files an
+///   open refused (`noticeUnsupportedFiles`), a viewer that could not open
+///   its file (`viewerCouldNotOpen`), the error a sentence of a failed
+///   write or pick carries (`AppStrings` — `_withTheError`) and a failed
+///   export job's line.
 ///
 /// ⛔Only what is SHOWN is folded: a path an action opens or backs up stays
-/// the real one — `~` names no file.
+/// the real one — `~` names no file. ⚠️A path shown as information, with
+/// no failure about it, is not folded: whether it is, is the user's to say
+/// (same card).
 String homeFolded(String text) => _homes.fold(
   text,
   (folded, home) => folded.replaceAll(home, '~'),

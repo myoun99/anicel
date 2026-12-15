@@ -1926,7 +1926,10 @@ String _backupNameFor(FailedSaveCopy copy) {
 String _twoDigits(int value) => value.toString().padLeft(2, '0');
 
 /// Which of several failed copies to back up — each answer names its
-/// project and when it was written; the full paths are in the fold.
+/// project and when it was written; the full paths are in the fold, the
+/// user's home written `~` there ([homeFolded], card
+/// the-failed-copy-picker-and-file-errors-show-the-users-folder), as the
+/// save-failure notice's 詳細 write it. The copy picked is the real one.
 Future<FailedSaveCopy?> _pickFailedCopy(
   BuildContext context,
   List<FailedSaveCopy> copies,
@@ -1944,7 +1947,7 @@ Future<FailedSaveCopy?> _pickFailedCopy(
       details: [
         NoticeDetails([
           for (final copy in copies)
-            '${copy.projectPath} — ${clock(copy.savedAt)}',
+            '${homeFolded(copy.projectPath)} — ${clock(copy.savedAt)}',
         ], heading: strings.saveFailedDetailsHeading),
       ],
       actions: [

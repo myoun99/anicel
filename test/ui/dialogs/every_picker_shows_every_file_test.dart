@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/dialogs/open_file_flow.dart';
 import '../../helpers/dart_sources.dart';
@@ -60,6 +64,46 @@ void main() {
       expect(fileIsSupported('C:/a/b/README', const ['md']), isFalse);
       expect(fileIsSupported('C:/a/b/trailing.', const ['md']), isFalse);
     });
+
+    // Card the-failed-copy-picker-and-file-errors-show-the-users-folder:
+    // the refused files are listed by their paths, and the notice is sent
+    // as a picture — the user's home in them is written ~.
+    final home =
+        Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
+
+    testWidgets('the files it lists write the user\'s home as ~', (
+      tester,
+    ) async {
+      final sep = Platform.pathSeparator;
+      late BuildContext context;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (built) {
+              context = built;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+
+      unawaited(
+        noticeUnsupportedFiles(context, [
+          '$home${sep}Downloads${sep}clip.xyz',
+        ], const ['png']),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('app-notice-details-toggle')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('~${sep}Downloads${sep}clip.xyz'),
+        findsOneWidget,
+      );
+      expect(find.textContaining(home!), findsNothing);
+    }, skip: home == null);
   });
 }
 
