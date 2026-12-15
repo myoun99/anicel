@@ -213,13 +213,8 @@ class CameraInstructionSet {
     defs: const [
       // Camera work.
       CameraInstructionDef(id: 'fix', name: 'FIX', iconKey: 'fix'),
+      // 🗣️I-225 (유저 2026-12-14): 「PAN만 남기고 PAN up이랑 down 삭제」.
       CameraInstructionDef(id: 'pan', name: 'PAN', iconKey: 'pan'),
-      CameraInstructionDef(id: 'pan-up', name: 'PAN UP', iconKey: 'pan-up'),
-      CameraInstructionDef(
-        id: 'pan-down',
-        name: 'PAN DOWN',
-        iconKey: 'pan-down',
-      ),
       CameraInstructionDef(id: 'sl', name: 'SL', iconKey: 'slide'),
       CameraInstructionDef(id: 'follow', name: 'Follow', iconKey: 'follow'),
       CameraInstructionDef(id: 'tu', name: 'T.U', iconKey: 'track-up'),
@@ -228,7 +223,11 @@ class CameraInstructionSet {
       CameraInstructionDef(id: 'qtb', name: 'Q T.B', iconKey: 'track-back'),
       // 🗣️I-89 (유저 2026-10-10): 「회전은 모아트기준대로」 — the turn's
       // own word, which a camera move names (`cameraMoves`).
-      CameraInstructionDef(id: 'rotate', name: '回転', iconKey: 'rotate'),
+      // ↩️It stood here as a term to pick until 🗣️I-225 (유저 2026-12-14:
+      // 「회전도 일단 삭제」 · 「회전은 시트에 카메라 움직일때 표시하는건
+      // 그대로 두되, 지시레이어에서 지시명으로서만 없앤다는거야」, -Q1 a):
+      // the word a turning camera writes is the camera's own now
+      // (`cameraTurnWord`), read here only where a vocabulary still holds it.
       // Transitions. Fades seed the sheet's wedge marks: the wedge is wide
       // where the screen is covered (FI/WI clear it, FO/WO close it).
       CameraInstructionDef(
@@ -266,6 +265,8 @@ class CameraInstructionSet {
       CameraInstructionDef(id: 'si', name: 'S.I', iconKey: 'super-impose'),
       CameraInstructionDef(id: 'df', name: 'DF', iconKey: 'diffusion'),
       CameraInstructionDef(id: 'fog', name: 'FOG', iconKey: 'fog'),
+      // 🗣️I-225 (유저 2026-12-14): 「Blur 추가」.
+      CameraInstructionDef(id: 'blur', name: 'Blur', iconKey: 'blur'),
     ],
   );
 

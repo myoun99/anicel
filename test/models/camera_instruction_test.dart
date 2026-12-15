@@ -121,14 +121,17 @@ void main() {
       expect(
         ids,
         containsAll([
-          'fix', 'pan', 'pan-up', 'pan-down', 'sl', 'follow', //
+          'fix', 'pan', 'sl', 'follow', //
           'tu', 'tb', 'qtu', 'qtb', //
           'fi', 'fo', 'wi', 'wo', 'ol', 'wipe', //
-          'si', 'df', 'fog',
+          'si', 'df', 'fog', 'blur',
         ]),
       );
       expect(CameraInstructionSet.standard.defById('ol')!.name, 'O.L');
       expect(CameraInstructionSet.standard.defById('missing'), isNull);
+      // 🗣️I-225: PAN alone, and the turn off the list it is picked from.
+      expect(ids, isNot(anyOf(contains('pan-up'), contains('pan-down'))));
+      expect(ids, isNot(contains('rotate')));
 
       // The fades seed the sheet's wedge marks (wide where the screen is
       // covered), O.L the bowtie; every other term stays the straight
