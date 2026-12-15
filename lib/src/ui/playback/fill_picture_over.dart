@@ -6,6 +6,7 @@ import '../../models/dirty_region.dart';
 import '../../models/drawing_guide.dart' show SymmetryShape;
 import '../../models/layer_id.dart';
 import '../../native/app_gpu_engine.dart' show FrameKernelsToCome;
+import '../../native/engine_frame_tools.dart';
 import '../../services/canvas_flood_fill.dart';
 import '../../services/canvas_read_source.dart';
 import '../../services/cut_frame_composite_plan.dart' show rowAsRead;
@@ -105,24 +106,7 @@ GpuFloodPicture? fillPictureOver(
   required LayerId? activeLayerId,
   required LayerPlacement? space,
 }) {
-  final tools = pictures.store.toolsOpen;
-  if (tools == null) {
-    // A launch holds the hand till the engine is open
-    // (`appEngineGetsReady`): a fill asked before it came through a door
-    // left open, and says so by name — 🗣️관제 2026-11-08: 「멈춘 화면보다
-    // 이름 있는 실패」. The words fit the other two times the tools are not
-    // there: an engine that would not open, and a lost device's till the
-    // new one opens. ↩️It filled nothing, and said nothing (a test that
-    // pressed the bucket before the engine opened went red as a fill that
-    // missed — card a-fill-before-the-engine-tools-open-says-nothing);
-    // then it said 「before the engine was open」 of all three (검증/메인PC
-    // 12-15, card a-fill-says-before-the-engine-was-open-when-the-engine-
-    // was-lost).
-    throw StateError(
-      'A fill asked for the frame\'s picture while the engine\'s tools were '
-      'not open.',
-    );
-  }
+  final tools = _toolsOpenFor(pictures);
   final shown = (
     cut: cut,
     frameIndex: frameIndex,
@@ -170,3 +154,23 @@ GpuFloodPicture? fillPictureOver(
     return null;
   }
 }
+
+/// The engine's tools a fill reads [pictures] with — or a failure by name
+/// where they are not open.
+///
+/// A launch holds the hand till the engine is open (`appEngineGetsReady`):
+/// a fill asked before it came through a door left open, and says so by
+/// name — 🗣️관제 2026-11-08: 「멈춘 화면보다 이름 있는 실패」. The words fit
+/// the other two times the tools are not there: an engine that would not
+/// open, and a lost device's till the new one opens. ↩️It filled nothing,
+/// and said nothing (a test that pressed the bucket before the engine
+/// opened went red as a fill that missed — card
+/// a-fill-before-the-engine-tools-open-says-nothing); then it said 「before
+/// the engine was open」 of all three (검증/메인PC 12-15, card
+/// a-fill-says-before-the-engine-was-open-when-the-engine-was-lost).
+EngineFrameTools _toolsOpenFor(FramePictures pictures) =>
+    pictures.store.toolsOpen ??
+    (throw StateError(
+      'A fill asked for the frame\'s picture while the engine\'s tools were '
+      'not open.',
+    ));
