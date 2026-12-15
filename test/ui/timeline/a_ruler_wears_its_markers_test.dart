@@ -1,5 +1,9 @@
 import 'package:flutter/gestures.dart'
-    show PointerDeviceKind, kSecondaryMouseButton;
+    show
+        PointerDeviceKind,
+        kLongPressTimeout,
+        kPrimaryMouseButton,
+        kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -105,28 +109,42 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// The ruler's press menu, right-clicked at [at], and its one row: a
-  /// marker made there (F-670).
-  Future<void> addFromTheMenu(WidgetTester tester, Offset at) async {
+  /// The rows of the menu standing open, by key — none where none is.
+  List<String> menuRows(WidgetTester tester) => [
+    for (final item in tester.widgetList<PopupMenuItem<PanelFlyoutItem>>(
+      find.byType(PopupMenuItem<PanelFlyoutItem>),
+    ))
+      ?item.value?.keyValue,
+  ];
+
+  /// The ruler's press menu, opened at [at] by a right click — or by a
+  /// double click on that cell ([byDoubleClick], F-709), its second press
+  /// held as the menu comes up — and its one row: a marker made there
+  /// (F-670).
+  Future<void> addFromTheMenu(
+    WidgetTester tester,
+    Offset at, {
+    bool byDoubleClick = false,
+  }) async {
+    if (byDoubleClick) {
+      await tester.tapAt(at);
+      await tester.pump(const Duration(milliseconds: 60));
+    }
     final hand = await tester.startGesture(
       at,
       kind: PointerDeviceKind.mouse,
-      buttons: kSecondaryMouseButton,
+      buttons: byDoubleClick ? kPrimaryMouseButton : kSecondaryMouseButton,
     );
     await tester.pump();
     await hand.up();
     await hand.removePointer();
     await tester.pumpAndSettle();
     expect(
-      [
-        for (final item in tester.widgetList<PopupMenuItem<PanelFlyoutItem>>(
-          find.byType(PopupMenuItem<PanelFlyoutItem>),
-        ))
-          ?item.value?.keyValue,
-      ],
+      menuRows(tester),
       ['press-menu-ruler-add-marker'],
       reason: 'the ruler\'s menu: one row, the marker made there',
     );
+    expect(find.byKey(window), findsNothing, reason: 'the menu\'s (F-670)');
     await tester.tap(
       find.byKey(const ValueKey<String>('press-menu-ruler-add-marker')),
     );
@@ -148,20 +166,15 @@ void main() {
 
   group('the ruler across', () {
     testWidgets('🚨the ruler\'s press menu on a cell — the numbers\' half of '
-        'it — opens the window, and Enter stands a marker on that frame of '
-        'the cut: in the upper half, a ribbon, its text on it; ONE undo '
-        'step — and a double click there makes none', (
-      tester,
-    ) async {
+        'it, opened by a double click there (F-709) — opens the window, and '
+        'Enter stands a marker on that frame of the cut: in the upper half, '
+        'a ribbon, its text on it; ONE undo step', (tester) async {
       final session = await pumpTimelineHost(tester, project());
       final cut = cutOf(session);
       final cell = timelineHeaderGlobalRect(tester, 5);
       expect(ribbon(0), findsNothing, reason: 'premise');
 
-      await doubleClick(tester, numbersHalf(cell));
-      expect(find.byKey(window), findsNothing, reason: 'F-670');
-      await rest(tester);
-      await addFromTheMenu(tester, numbersHalf(cell));
+      await addFromTheMenu(tester, numbersHalf(cell), byDoubleClick: true);
       expect(find.byKey(window), findsOneWidget);
       expect(find.text(AppText.strings.rulerMarkerNewTitle), findsOneWidget);
       await typeAndPressEnter(tester, 'メモ');
@@ -451,16 +464,34 @@ void main() {
       );
     });
 
-    testWidgets('two presses on two cells are two seeks, never a window', (
-      tester,
-    ) async {
+    testWidgets('two presses on two cells are two seeks, never a window nor '
+        'the menu', (tester) async {
       final session = await pumpTimelineHost(tester, project());
       await tester.tapAt(numbersHalf(timelineHeaderGlobalRect(tester, 5)));
       await tester.pump(const Duration(milliseconds: 60));
       await tester.tapAt(numbersHalf(timelineHeaderGlobalRect(tester, 6)));
       await tester.pumpAndSettle();
       expect(find.byKey(window), findsNothing);
+      expect(menuRows(tester), isEmpty);
       expect(session.currentFrameIndex, 6);
+    });
+
+    // 🗣️F-709 (유저 2026-12-15): 「룰러는 한 칸에서 길게 눌러서 좀
+    // 고민한다던가 하는 상황 많아서 길게누르기가 아니라 같은칸
+    // 더블클릭으로」.
+    testWidgets('🎯a hand held on a ruler\'s cell opens no menu, whatever '
+        'it is', (tester) async {
+      await pumpTimelineHost(tester, project());
+      final at = numbersHalf(timelineHeaderGlobalRect(tester, 5));
+
+      for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.mouse]) {
+        final hand = await tester.startGesture(at, kind: kind);
+        await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+        await tester.pump();
+        expect(menuRows(tester), isEmpty, reason: '$kind');
+        await hand.up();
+        await rest(tester);
+      }
     });
 
     testWidgets('the ruler\'s own writing shows over a ribbon: the second '

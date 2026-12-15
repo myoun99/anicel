@@ -2057,6 +2057,7 @@ Widget timelineRowCellsPaintArea({
   // 🗣️I-188: right-clicked or held, a cell opens the frame's press menu
   // after the very pick a tap there makes ([select]).
   return PressMenuRegion(
+    buttonAt: frameAt,
     onMenu: (menuContext, held) {
       final frameIndex = frameAt(held.at);
       return inWindow(frameIndex) &&

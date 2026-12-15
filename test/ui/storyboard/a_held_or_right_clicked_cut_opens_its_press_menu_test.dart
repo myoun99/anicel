@@ -104,6 +104,30 @@ void main() {
     expect(session.activeCutId, stoodOn);
   });
 
+  // 🗣️F-709 (유저 2026-12-15): 「버튼안의 제스처만 인식하도록」.
+  testWidgets('🎯a touch held on a cut that crept onto the next one opens '
+      'no menu', (tester) async {
+    final session = await pumpTwoCuts(tester);
+    final cuts = trackOf(session).cuts;
+    final first = cutBlockScreenRect(tester, cuts.first.id.value);
+    expect(
+      cutBlockScreenRect(tester, cuts.last.id.value).left,
+      first.right,
+      reason: '⛔premise: the two cuts meet',
+    );
+
+    final hand = await tester.startGesture(
+      Offset(first.right - 2, first.center.dy),
+      kind: PointerDeviceKind.touch,
+    );
+    await hand.moveBy(const Offset(4, 0));
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await tester.pump();
+    expect(_menuRows(tester), isEmpty);
+    await hand.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a touch held on a cut block opens the same menu', (
     tester,
   ) async {

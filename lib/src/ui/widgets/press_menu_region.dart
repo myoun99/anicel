@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../input/control_press_claim.dart' show pointerIsStillOnBox;
 import '../input/held_press.dart';
 import '../input/value_control_pointers.dart';
 import 'instant_tap_region.dart';
@@ -15,10 +16,19 @@ import 'instant_tap_region.dart';
 /// right button, a pen's barrel — and a primary press HELD for the
 /// platform's long-press time. Both call [onMenu], the one menu.
 ///
-/// A held press opens it only while it is still the TAP it would be if let
-/// go now ([InstantTapRegion.pressIsATap]): it has not travelled as far as no
-/// tap does, and no edit drag took a step with it. Past that it is the sweep
+/// A held press opens it only while it has stayed on the BUTTON it came
+/// down on — this box ([pointerIsStillOnBox]) and, where the box is a strip
+/// of buttons, the one [buttonAt] says it came down on — and no edit drag
+/// took a step with it ([pointerDragTookAStep]). Past that it is the sweep
 /// or the move it already is, and no menu comes.
+///
+/// 🗣️F-709 (유저 2026-12-15): 「이 앱은 항상 그런데 버튼안의 제스처만
+/// 인식하도록. 지금은 룰러에서 클릭하고 미세하게 다른 칸 이동해도
+/// 우클릭창이뜸. 같은 룰러 버튼 안에만 길게 있어야 우클릭창떠야하는데」 —
+/// the one question a press on a control asks (`pointerIsStillOn`), with
+/// no threshold. ↩️It asked the tap's slop (12px, I-188): a hold that
+/// crept into the next cell opened that one's menu, and one that wandered
+/// 13px inside its own button opened none.
 ///
 /// ★THE MENU TAKES THE PRESS. Once [onMenu] says it opened, the pointer is
 /// cancelled for everyone on its path ([HeldPress.take]), so the hand let
@@ -42,6 +52,9 @@ class PressMenuRegion extends SingleChildRenderObjectWidget {
   const PressMenuRegion({
     super.key,
     required this.onMenu,
+    this.buttonAt,
+    this.opensOnHold = true,
+    this.opensOnPress,
     required Widget super.child,
   });
 
@@ -50,6 +63,22 @@ class PressMenuRegion extends SingleChildRenderObjectWidget {
   /// whether a menu opened — only then is the press taken. Null: no menu
   /// here.
   final bool Function(BuildContext context, HeldPress held)? onMenu;
+
+  /// Which of its buttons a point of the box is, compared by equality —
+  /// a strip's cell, a row's cut. Null where the box is one button.
+  final Object? Function(Offset local)? buttonAt;
+
+  /// Whether a primary press held for the long-press time opens the menu.
+  /// ↩️F-709 (유저 2026-12-15): 「룰러는 한 칸에서 길게 눌러서 좀
+  /// 고민한다던가 하는 상황 많아서 길게누르기가 아니라 같은칸 더블클릭으로
+  /// 바꾸고싶음. 우클릭창 여는거」 — not on a ruler ([opensOnPress]).
+  final bool opensOnHold;
+
+  /// Whether a primary press opens the menu as it comes down — the second
+  /// click of a ruler's double click on one cell (F-709), which its host
+  /// heard first: a press reaches the deepest handler first. Null: none
+  /// does.
+  final bool Function(PointerDownEvent press)? opensOnPress;
 
   @override
   RenderPressMenuRegion createRenderObject(BuildContext context) =>
@@ -67,6 +96,9 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
   RenderPressMenuRegion() : super(behavior: HitTestBehavior.translucent);
 
   bool Function(BuildContext context, HeldPress held)? _onMenu;
+  Object? Function(Offset local)? _buttonAt;
+  bool _opensOnHold = true;
+  bool Function(PointerDownEvent press)? _opensOnPress;
 
   /// The region's own element — the box [_onMenu]'s presses are in. A
   /// render object lives exactly as long as the element that made it.
@@ -74,12 +106,17 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
 
   void _wear(PressMenuRegion region, BuildContext context) {
     _onMenu = region.onMenu;
+    _buttonAt = region.buttonAt;
+    _opensOnHold = region.opensOnHold;
+    _opensOnPress = region.opensOnPress;
     _context = context;
   }
 
-  /// The primary press being held toward the long-press time.
+  /// The primary press being held toward the long-press time, and the
+  /// button it came down on ([PressMenuRegion.buttonAt]).
   PointerDownEvent? _press;
-  bool _travelled = false;
+  Object? _button;
+  bool _leftItsButton = false;
   Timer? _hold;
 
   @override
@@ -87,10 +124,15 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
     switch (event) {
       case PointerDownEvent():
         _down(event);
-      case PointerMoveEvent(:final pointer, :final position)
+      case PointerMoveEvent(
+            :final pointer,
+            :final position,
+            :final localPosition,
+          )
           when pointer == _press?.pointer:
-        if (InstantTapRegion.travelledPast(_press!.position, position)) {
-          _travelled = true;
+        if (!pointerIsStillOnBox(this, position) ||
+            _buttonAt?.call(localPosition) != _button) {
+          _leftItsButton = true;
         }
       case PointerUpEvent(:final pointer) || PointerCancelEvent(:final pointer)
           when pointer == _press?.pointer:
@@ -110,24 +152,31 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
     if (!InstantTapRegion.pressIsPrimary(event)) {
       return;
     }
+    if (_opensOnPress?.call(event) ?? false) {
+      _open(event);
+      return;
+    }
+    if (!_opensOnHold) {
+      return;
+    }
     _forget();
     _press = event;
+    _button = _buttonAt?.call(event.localPosition);
     _hold = Timer(kLongPressTimeout, _held);
   }
 
-  /// The press held for the long-press time: still a tap, it opens the menu.
+  /// The press held for the long-press time: still on its button, it opens
+  /// the menu.
   void _held() {
     final press = _press;
     _hold = null;
     if (press == null) {
       return;
     }
-    final stillATap = InstantTapRegion.pressIsATap(
-      press.pointer,
-      travelled: _travelled,
-    );
+    final stillOnIt =
+        !_leftItsButton && !pointerDragTookAStep(press.pointer);
     _forget();
-    if (stillATap) {
+    if (stillOnIt) {
       _open(press);
     }
   }
@@ -148,7 +197,8 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
     _hold?.cancel();
     _hold = null;
     _press = null;
-    _travelled = false;
+    _button = null;
+    _leftItsButton = false;
   }
 
   @override

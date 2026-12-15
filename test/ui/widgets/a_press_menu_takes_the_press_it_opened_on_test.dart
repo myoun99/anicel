@@ -6,7 +6,8 @@ import 'package:anicel/src/ui/widgets/press_menu_region.dart';
 /// 🗣️I-188 (유저 2026-12-02): 「우클릭 말고도 길게누르기로도
 /// 통일작동하게」 — and the drawing: 「그 뒤 손을 떼도 아무것도 안 함」.
 /// [PressMenuRegion]'s own two promises, on a bare box with a tap and a drag
-/// under it: a held press opens the menu only while it is still a tap, and
+/// under it: a held press opens the menu only while it stays on the button
+/// it came down on (F-709), and
 /// once the menu opened the press is the menu's — what lies under it hears
 /// neither the release nor a drag.
 void main() {
@@ -74,18 +75,110 @@ void main() {
     expect(heard, isEmpty);
   });
 
-  testWidgets('a finger that travelled past a tap and then held opens no '
-      'menu, though nothing under it took a step', (tester) async {
-    final (:menus, heard: _) = await pumpRegion(tester);
-    final hand = await tester.startGesture(
-      tester.getCenter(find.byType(GestureDetector)),
-      kind: PointerDeviceKind.touch,
-    );
-    await hand.moveBy(const Offset(30, 0));
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+  // 🗣️F-709 (유저 2026-12-15): 「버튼안의 제스처만 인식하도록 … 같은 룰러
+  // 버튼 안에만 길게 있어야 우클릭창떠야하는데」.
+  group('a held press is its button\'s while it stays on it', () {
+    Future<List<Offset>> holdAfter(
+      WidgetTester tester,
+      List<Offset> moves, {
+      Object? Function(Offset local)? buttonAt,
+    }) async {
+      final menus = <Offset>[];
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: SizedBox(
+              width: 300,
+              height: 200,
+              child: PressMenuRegion(
+                onMenu: (context, held) {
+                  menus.add(held.at);
+                  return true;
+                },
+                buttonAt: buttonAt,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      );
+      final hand = await tester.startGesture(
+        tester.getCenter(find.byType(PressMenuRegion)),
+        kind: PointerDeviceKind.touch,
+      );
+      for (final move in moves) {
+        await hand.moveBy(move);
+      }
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await hand.up();
+      await tester.pump();
+      return menus;
+    }
 
-    expect(menus, isEmpty);
-    await hand.up();
+    testWidgets('🎯wandered inside its box, however far, it opens', (
+      tester,
+    ) async {
+      expect(await holdAfter(tester, [const Offset(120, 80)]), hasLength(1));
+    });
+
+    testWidgets('🎯off its box and back, it opens none', (tester) async {
+      expect(
+        await holdAfter(tester, [
+          const Offset(160, 0),
+          const Offset(-160, 0),
+        ]),
+        isEmpty,
+      );
+    });
+
+    // A strip of cells 40 wide, pressed 10 short of the fourth one's end.
+    Object? cellAt(Offset local) => (local.dx / 40).floor();
+
+    testWidgets('🎯on a strip, crept into the next cell, it opens none', (
+      tester,
+    ) async {
+      expect(
+        await holdAfter(tester, [const Offset(20, 0)], buttonAt: cellAt),
+        isEmpty,
+      );
+    });
+
+    testWidgets('…and wandered inside its own cell, it opens', (tester) async {
+      expect(
+        await holdAfter(tester, [const Offset(4, 90)], buttonAt: cellAt),
+        hasLength(1),
+      );
+    });
+  });
+
+  testWidgets('a region that opens on no hold opens on the press it is told '
+      'of, and on no other', (tester) async {
+    final menus = <Offset>[];
+    var told = false;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: PressMenuRegion(
+          onMenu: (context, held) {
+            menus.add(held.at);
+            return true;
+          },
+          opensOnHold: false,
+          opensOnPress: (_) => told,
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+    final held = await tester.startGesture(const Offset(50, 50));
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    expect(menus, isEmpty, reason: 'no hold opens it');
+    await held.up();
+
+    told = true;
+    final pressed = await tester.startGesture(const Offset(50, 50));
+    expect(menus, hasLength(1), reason: 'on the press, as it comes down');
+    await pressed.up();
     await tester.pump();
   });
 }

@@ -139,6 +139,26 @@ void main() {
     expect(session.currentFrameIndex, 6);
   });
 
+  // 🗣️F-709 (유저 2026-12-15): 「버튼안의 제스처만 인식하도록」.
+  testWidgets('🎯a touch held on a cell that crept into the next opens no '
+      'menu', (tester) async {
+    final session = await pumpTwoRows(tester);
+    final row = session.activeLayerId!.value;
+    final two = timelineCellCenter(tester, row, 2);
+    final edge = (two.dx + timelineCellCenter(tester, row, 3).dx) / 2;
+
+    final hand = await tester.startGesture(
+      Offset(edge - 2, two.dy),
+      kind: PointerDeviceKind.touch,
+    );
+    await hand.moveBy(const Offset(4, 0));
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await tester.pump();
+    expect(_menuRows(tester), isEmpty);
+    await hand.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a held mouse opens it too; a hand that travelled does not', (
     tester,
   ) async {
