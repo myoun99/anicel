@@ -754,20 +754,6 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   /// is two: the preset and the boards, then the two searches. One line
   /// left the French field nothing on the least window (관제 · 공통
   /// 2026-12-13: 「창 너비 · 검색 줄 너비를 언어 다섯 모두에서」).
-  ///
-  /// 🗣️the-shortcut-windows-heading-overflows-in-a-narrow-app (found
-  /// 2026-12-15 by 저장 during two-chips-fold-a-shortcut-name-into-three-
-  /// lines; the user's law there, -Q3 b 「창의 최소 폭을 줄들이 서는 폭으로」,
-  /// and -Q2 b's name floor and sideways scroll): the line of the preset and
-  /// the boards overflowed a window 320 wide (the app 400) — Clip Studio's
-  /// name whole beside the boards, 9.9 px past it in English, 2.8 in French.
-  /// It is laid as a row of the list is: the preset's name cut with … down
-  /// to [rowNameFloor], and the line scrolling sideways in its own lane
-  /// below its least ([_headingLeast]), as the list does ([_ActionList]).
-  /// ⚠️MY READING: that least is no term of the window's ([_leastWidth]):
-  /// with the body's padding it came to 282 at most against the window's
-  /// 520 (measured 2026-12-15, every preset and language), so a screen with
-  /// the room never squeezes it — the pin at 878 says so if that changes.
   Widget _head(BuildContext context) {
     final bindings = widget.bindings;
     // 🗣️I-63: the preset the keys below start from — from a list, as every
@@ -817,29 +803,48 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                OverflowScrollers(
-                  minWidth: _headingLeast(context, preset),
-                  child: Row(
-                    children: [
-                      // The preset's room is what the boards leave; its
-                      // name is cut where that room ends.
-                      Expanded(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: preset,
-                        ),
-                      ),
-                      const SizedBox(width: _headGap),
-                      _boardSwitch(),
-                    ],
-                  ),
-                ),
+                _presetAndBoards(context, preset),
                 const SizedBox(height: 8),
                 Row(children: searches),
               ],
             ),
     );
   }
+
+  /// The line of [preset] and the boards, over the searches where the
+  /// window is narrower than the keyboard at its full size.
+  ///
+  /// 🗣️the-shortcut-windows-heading-overflows-in-a-narrow-app (found
+  /// 2026-12-15 by 저장 during two-chips-fold-a-shortcut-name-into-three-
+  /// lines; the user's law there, -Q3 b 「창의 최소 폭을 줄들이 서는 폭으로」,
+  /// and -Q2 b's name floor and sideways scroll): the line overflowed a
+  /// window 320 wide (the app 400) — Clip Studio's name whole beside the
+  /// boards, 9.9 px past it in English, 2.8 in French. It is laid as a row of
+  /// the list is: the preset's name cut with … down to [rowNameFloor], and
+  /// the line scrolling sideways in its own lane below its least
+  /// ([_headingLeast]), as the list does ([_ActionList]).
+  /// ⚠️MY READING: that least is no term of the window's ([_leastWidth]):
+  /// with the body's padding it came to 282 at most against the window's
+  /// 520 (measured 2026-12-15, every preset and language), so a screen with
+  /// the room never squeezes it — the pin at 878 says so if that changes.
+  Widget _presetAndBoards(BuildContext context, PanelFlyoutButton preset) =>
+      OverflowScrollers(
+        minWidth: _headingLeast(context, preset),
+        child: Row(
+          children: [
+            // The preset's room is what the boards leave; its name is cut
+            // where that room ends.
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: preset,
+              ),
+            ),
+            const SizedBox(width: _headGap),
+            _boardSwitch(),
+          ],
+        ),
+      );
 
   /// Between two things on the line over the keyboard.
   static const double _headGap = 8;
