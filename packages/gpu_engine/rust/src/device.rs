@@ -1299,6 +1299,9 @@ impl Engine {
     /// again as it goes — through [`Self::posted`].
     #[track_caller]
     pub(crate) fn on_thread<T: Unanswered>(&self, work: impl FnOnce() -> T) -> T {
+        if !self.thread.is_here() {
+            no_lock_held();
+        }
         self.thread.run_lent(work)
     }
 
@@ -1843,6 +1846,48 @@ thread_local! {
     /// of theirs, which [`gpu_engine_waits_here`] and
     /// `gpu_engine_kernels_built_here` answer with.
     static POSTED_HERE: Arc<PostedCounts> = Arc::default();
+    /// How many of the engine's locks this thread holds, which no wait is
+    /// held through ([`NoWaitHeld`]).
+    #[cfg(test)]
+    static LOCKS_HELD: Cell<u32> = const { Cell::new(0) };
+}
+
+/// One of the engine's locks held on this thread ([`EngineThread`]'s 「No
+/// lock of the engine's is held through a wait」): counted while it lives,
+/// where a test runs, and a wait that finds one held there fails at once
+/// ([`no_lock_held`]) — two bodies that would stand each other off only
+/// now and then, each holding what the other waits for, fail every time.
+/// 🔬Card the-engine-lib-tests-crashed-once-with-an-access-violation
+/// (브러시/렌더링 12-15 21:10, cdb): the crate's composite tests stood 26
+/// minutes on the main PC, holding the landing line — a test's read of a
+/// kept picture held the pictures' books through its map's wait, stood
+/// aside there, and the body that took the turn asked for the books; the
+/// first could go on only with the turn back (12-09). The read was the
+/// tests' alone, which the law's reading at every wait (12-09) passed by.
+pub(crate) struct NoWaitHeld(());
+
+impl NoWaitHeld {
+    pub(crate) fn now() -> Self {
+        #[cfg(test)]
+        LOCKS_HELD.with(|held| held.set(held.get() + 1));
+        Self(())
+    }
+}
+
+impl Drop for NoWaitHeld {
+    fn drop(&mut self) {
+        #[cfg(test)]
+        LOCKS_HELD.with(|held| held.set(held.get() - 1));
+    }
+}
+
+/// Fails where this thread holds one of the engine's locks ([`NoWaitHeld`])
+/// as it waits for the engine's thread or the GPU — where a test runs. Not
+/// for the pages' thread ([`Engine::on_pages_thread`]): what runs there
+/// takes none of them, and a pool's books are held through it by design.
+fn no_lock_held() {
+    #[cfg(test)]
+    assert_eq!(LOCKS_HELD.get(), 0, "a lock of the engine's is held through a wait");
 }
 
 /// A body's own clock: the time since it was started, less what its
@@ -2982,6 +3027,7 @@ impl EngineThread {
     /// ([`Engine::posted`]), where the app's pin holds it at none — the
     /// app compiles ahead what such a body runs.
     fn stands_aside<T>(&self, wait: impl FnOnce() -> T) -> T {
+        no_lock_held();
         if !self.is_here() || TURN.get() != Turn::Held || POSTED.get() {
             return wait();
         }
@@ -4158,7 +4204,7 @@ pub unsafe extern "C" fn gpu_engine_apart_held(engine: *const Engine) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Apart, Engine, asked, gpu_engine_close, opened, used};
+    use super::{Apart, Engine, NoWaitHeld, asked, gpu_engine_close, opened, used};
     use crate::testing::{a_device_of_its_own, done_here, first_engine};
     use crate::told::Listener;
     use crate::{fail, last_error};
@@ -4906,6 +4952,29 @@ mod tests {
         submitting.join().expect("the submit");
         assert_eq!(asking.join().expect("the body"), 7);
         assert!(!shared.gone(), "taken for gone");
+    }
+
+    // 🚨A lock of the engine's held through a wait fails where a test runs
+    // (`NoWaitHeld`) — a caller's wait for the engine's thread, and a
+    // body's for the GPU, where it stands aside: what would stand two
+    // bodies off now and then fails every time.
+    #[test]
+    #[should_panic(expected = "a lock of the engine's is held through a wait")]
+    fn a_lock_held_through_a_wait_for_the_engine_s_thread_fails() {
+        let _held = NoWaitHeld::now();
+        first_engine().on_thread(|| ());
+    }
+
+    #[test]
+    fn a_lock_held_through_a_body_s_wait_for_the_gpu_fails() {
+        let engine = first_engine();
+        let failed = engine.on_thread(|| {
+            let _held = NoWaitHeld::now();
+            let waited = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine.wait()));
+            waited.is_err().then_some(())
+        });
+        assert_eq!(failed, Some(()), "the wait failed, the lock held");
+        assert_eq!(engine.on_thread(|| engine.wait()), Some(()), "and one with none held waits");
     }
 
     // 🚨A poll is a step of its engine's: a body whose waits for the GPU

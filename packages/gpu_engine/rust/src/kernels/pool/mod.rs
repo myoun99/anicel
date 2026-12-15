@@ -62,7 +62,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
-use crate::device::{Encoding, Engine, Sent, let_go};
+use crate::device::{Encoding, Engine, NoWaitHeld, Sent, let_go};
 use crate::fail;
 use crate::kernels::composite::{FOLDED, MadeOf, NO_TILE, TILE, TILE_BYTES, TileAt};
 use crate::kernels::fold::Fold;
@@ -1554,9 +1554,30 @@ impl Told {
     }
 }
 
+/// The pictures' books, held — through no wait ([`NoWaitHeld`]).
+struct HeldBooks<'a> {
+    books: MutexGuard<'a, Books>,
+    _held: NoWaitHeld,
+}
+
+impl std::ops::Deref for HeldBooks<'_> {
+    type Target = Books;
+
+    fn deref(&self) -> &Books {
+        &self.books
+    }
+}
+
+impl std::ops::DerefMut for HeldBooks<'_> {
+    fn deref_mut(&mut self) -> &mut Books {
+        &mut self.books
+    }
+}
+
 impl Pictures {
-    fn kept(&self) -> MutexGuard<'_, Books> {
-        self.0.books.lock().unwrap_or_else(PoisonError::into_inner)
+    fn kept(&self) -> HeldBooks<'_> {
+        let books = self.0.books.lock().unwrap_or_else(PoisonError::into_inner);
+        HeldBooks { books, _held: NoWaitHeld::now() }
     }
 
     /// 🔬Its pictures are made under the composite variant `variant` from
@@ -1988,6 +2009,13 @@ impl Pictures {
     /// each as it is, till the pictures' tiles could lie folded
     /// (2026-11-21).
     ///
+    /// 🚨THE BOOKS LET GO BEFORE ITS WAIT: the copy out is submitted with
+    /// them held, ahead of whatever is submitted after ([`Pool::read_out`]),
+    /// and mapped once they are let go — a wait stands aside, and a body
+    /// that takes the turn meanwhile may ask for the books
+    /// ([`NoWaitHeld`] has the stand it made). ↩️They were held through the
+    /// map till 2026-12-15.
+    ///
     /// 🚨ON THE ENGINE'S THREAD, THE BOOKS TAKEN THERE: a read submits,
     /// and a submit is that thread's (`Queue::submit`) — the books taken
     /// on the caller's would be held through its wait for the thread,
@@ -2003,7 +2031,13 @@ impl Pictures {
     #[cfg(test)]
     pub(crate) fn read(&self, engine: &Engine, places: &[TileAt]) -> Option<Vec<u8>> {
         let mut bytes = vec![0; places.len() * TILE_BYTES as usize];
-        engine.on_thread(|| self.kept().pool.as_ref()?.read(engine, places, &mut bytes))?;
+        if places.is_empty() {
+            return Some(bytes);
+        }
+        engine.on_thread(|| {
+            let out = self.kept().pool.as_ref()?.read_out(engine, places)?;
+            engine.mapped_into(&out, &mut bytes)
+        })?;
         Some(bytes)
     }
 
