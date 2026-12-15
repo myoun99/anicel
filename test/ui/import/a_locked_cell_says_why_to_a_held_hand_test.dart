@@ -208,9 +208,11 @@ void main() {
       final table = await pumpTable(tester);
       final a = tester.getRect(bakeCell('a.png'));
       final b = tester.getRect(bakeCell('b.png'));
-      // The line between the two rows. ⚠️The hand stops short of b's own
-      // cell: a pen hovers what it is drawn over, and b's tooltip answering
-      // that is the hover's rule (Flutter's), not this press's long press.
+      // The line between the two rows. The hand stops short of b's own
+      // cell, so this asks of the long press alone. ↩️It had to: a held pen
+      // hovered what it was drawn over, and b's tooltip answered that —
+      // until a held pen hovered nothing (card a-held-pen-sweeping-over-
+      // cells-raises-their-hover-tooltips, below).
       final line = (a.center.dy + b.center.dy) / 2;
       final rest = Offset(a.center.dx, line + 2);
       expect(rest.dy, lessThan(b.top));
@@ -243,26 +245,34 @@ void main() {
     });
   }
 
-  testWidgets('⛔a finger drawn straight down an on/off column sweeps it as '
-      'before, and summons nothing on the way', (tester) async {
-    final table = await pumpTable(tester);
-    final start = tester.getCenter(bakeCell('b.png'));
-    final end = Offset(start.dx, tester.getCenter(bakeCell('d.png')).dy);
+  // 🚨Card a-held-pen-sweeping-over-cells-raises-their-hover-tooltips
+  // (2026-12-15): a PEN drawn down the column raised every crossed cell's
+  // hover tooltip — the mouse tracker tells a cell a held pen is drawn onto
+  // that it entered — so the pen is drawn here too, and asked at each step.
+  for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.stylus]) {
+    testWidgets('⛔a ${kind.name} drawn straight down an on/off column '
+        'sweeps it as before, and summons nothing on the way', (tester) async {
+      final table = await pumpTable(tester);
+      final start = tester.getCenter(bakeCell('b.png'));
+      final end = Offset(start.dx, tester.getCenter(bakeCell('d.png')).dy);
 
-    final hand = await tester.startGesture(start);
-    await tester.pump();
-    for (var step = 1; step <= 6; step += 1) {
-      await hand.moveTo(Offset.lerp(start, end, step / 6)!);
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    await tester.pump(const Duration(seconds: 1));
-    expect(SummonedTooltip.debugTarget, isNull);
-    await hand.up();
-    await tester.pumpAndSettle();
+      final hand = await tester.startGesture(start, kind: kind);
+      await tester.pump();
+      for (var step = 1; step <= 6; step += 1) {
+        await hand.moveTo(Offset.lerp(start, end, step / 6)!);
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(SummonedTooltip.debugTarget, isNull, reason: 'step $step');
+      }
+      await tester.pump(const Duration(seconds: 1));
+      expect(SummonedTooltip.debugTarget, isNull);
+      expect(says(tester, bakeSays), isFalse);
+      await hand.up();
+      await tester.pumpAndSettle();
 
-    expect(
-      [for (final file in files) table.bake[pathOf(file)]],
-      [false, true, true, true],
-    );
-  });
+      expect(
+        [for (final file in files) table.bake[pathOf(file)]],
+        [false, true, true, true],
+      );
+    });
+  }
 }

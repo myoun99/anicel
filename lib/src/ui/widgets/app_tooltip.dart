@@ -34,7 +34,10 @@ import '../input/value_control_pointers.dart' show pointerDragTookAStep;
 /// ⛔The rules are Flutter's — the hover, the nesting (only the innermost
 /// tooltip shows), the long press, the fade, the position and the Material
 /// look from [TooltipTheme] ([AppTooltipLook]). Changing any of it here is
-/// changing the app's tooltip, not fixing a cost.
+/// changing the app's tooltip, not fixing a cost. ★The app changed two of
+/// them on purpose, each by its card: the long press is deaf to the arena
+/// ([_LongPressHeardPastTheArena]), and a pointer held down hovers nothing
+/// ([_HeldOver]).
 class AppTooltip extends SingleChildRenderObjectWidget {
   const AppTooltip({
     super.key,
@@ -203,7 +206,7 @@ final class _TooltipHover
 
   @override
   PointerEnterEventListener? get onEnter =>
-      (_) => SummonedTooltip.hover(_box);
+      (event) => SummonedTooltip.hover(_box, event);
 
   @override
   PointerExitEventListener? get onExit =>
@@ -644,7 +647,8 @@ mixin SummonsTooltip on RenderBox implements SummonedTooltipTarget {
 /// a hovering mouse opens the window after the hover wait (zero here, 유저
 /// F-53) and lets it go after the exit delay; a long press opens it and the
 /// lift lets it go after the show duration; a press anywhere else dismisses
-/// it. It looks and times as [AppTooltipLook] says.
+/// it. It looks and times as [AppTooltipLook] says. ★But for the app's own
+/// law: a pointer held down hovers nothing ([_HeldOver]).
 abstract final class SummonedTooltip {
   static _Window? _window;
 
@@ -663,14 +667,24 @@ abstract final class SummonedTooltip {
   static String? get debugShownMessage =>
       _window?.isShown ?? false ? _window!.target.tooltipMessage : null;
 
-  /// A mouse entered [target].
-  static void hover(SummonedTooltipTarget target) {
+  /// A mouse or a pen entered [target] — [event] says how. One that came in
+  /// HELD down is no hover yet ([_HeldOver]).
+  static void hover(SummonedTooltipTarget target, PointerEnterEvent event) {
+    if (event.down) {
+      _HeldOver.owe(target, event.device);
+      return;
+    }
+    _hovered(target);
+  }
+
+  static void _hovered(SummonedTooltipTarget target) {
     final window = _windowFor(target);
     window?.showAfter(window.look.hoverDelay);
   }
 
   /// The mouse left [target].
   static void unhover(SummonedTooltipTarget target) {
+    _HeldOver.forgive(target);
     final window = _window;
     if (window != null && identical(window.target, target)) {
       window.hideAfter(window.look.dismissDelay);
@@ -715,6 +729,7 @@ abstract final class SummonedTooltip {
 
   /// [target] is gone: its window goes with it, at once.
   static void forget(SummonedTooltipTarget target) {
+    _HeldOver.forgive(target);
     final window = _window;
     if (window != null && identical(window.target, target)) {
       window.close();
@@ -760,6 +775,70 @@ abstract final class SummonedTooltip {
       overlay: overlay,
       look: AppTooltipLook.of(context),
     );
+  }
+}
+
+/// 🚨A POINTER HELD DOWN HOVERS NOTHING — the one hover rule the app does
+/// not take from Flutter's, whose tooltip opens to whatever enters it,
+/// pressed or not (`MouseRegion.onEnter`: 「with or without buttons
+/// pressed」; `RawTooltipState._handleMouseEnter`, Flutter 3.47.4).
+///
+/// 🗣️Card a-held-pen-sweeping-over-cells-raises-their-hover-tooltips
+/// (2026-12-15): a pen pressed on one cell and drawn across the next raised
+/// the tooltip of every cell it crossed. The mouse tracker hit-tests every
+/// MOVE of a held mouse or pen anew, not only its hovers, and tells each
+/// box it reaches that it entered (`RendererBinding.dispatchEvent`,
+/// `MouseTracker.updateWithEvent`) — an enter that says `down`. The law is
+/// the app's: 「컨트롤 위에서 시작한 제스처는 그 컨트롤의 것」 (CLAUDE.md,
+/// 유저 three times) — what a press passes over does not answer it, its
+/// tooltip included. A finger never hovers: the tracker hears a mouse and a
+/// pen alone.
+///
+/// The hover is owed, not lost. A hover is Flutter's own word for a pointer
+/// that moves over a box with NO button pressed (`MouseRegion.onHover`), so
+/// a press let go over a box hovers it at the first move after — the move
+/// that opens its window, with the hover's wait. A press before that move
+/// forfeits it, as a press dismisses an open window ([_Window]): a pointer
+/// let go over a box and pressed there again is told nothing as it moves on
+/// inside it — no more than one that hovered it, clicked and moved on.
+///
+/// Its route is held only while a hover is owed, as the window's is.
+abstract final class _HeldOver {
+  static ({SummonedTooltipTarget target, int device})? _owed;
+
+  /// [device] came onto [target] held down: [target]'s hover waits for the
+  /// device's first move with nothing pressed.
+  static void owe(SummonedTooltipTarget target, int device) {
+    if (_owed == null) {
+      GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointer);
+    }
+    _owed = (target: target, device: device);
+  }
+
+  /// [target] was left, or is gone: no hover is owed to it.
+  static void forgive(SummonedTooltipTarget target) {
+    if (identical(_owed?.target, target)) {
+      _settle();
+    }
+  }
+
+  static void _settle() {
+    _owed = null;
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onGlobalPointer);
+  }
+
+  static void _onGlobalPointer(PointerEvent event) {
+    final owed = _owed;
+    if (owed == null) {
+      return;
+    }
+    switch (event) {
+      case PointerDownEvent():
+        _settle();
+      case PointerHoverEvent(:final device) when device == owed.device:
+        _settle();
+        SummonedTooltip._hovered(owed.target);
+    }
   }
 }
 

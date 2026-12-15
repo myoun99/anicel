@@ -745,7 +745,7 @@ void main() {
       final bare = globalRoutes();
       // A hover's wait is zero in this app (유저 F-53), so the show runs at
       // once — and finds no box to stand by.
-      SummonedTooltip.hover(_Gone(context));
+      SummonedTooltip.hover(_Gone(context), const PointerEnterEvent());
       expect(SummonedTooltip.debugTarget, isNull, reason: 'it closed');
       expect(globalRoutes(), bare);
     });
