@@ -91,6 +91,22 @@ class AnicelOpenResult {
 /// ([BrushFrameStore.parkedForSave]) — or null, and the save presses it.
 typedef _ParkOf = Future<AnicelCelFileRef?> Function(BrushFrameKey key);
 
+/// The file a picture a save could not carry had its only copy in, gone
+/// while the project was open ([AnicelFileService.save]).
+///
+/// 🚨Told to the person as it was (관제 12-16, card
+/// an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read):
+/// the notice said 「the project file was removed」 for a picture the app
+/// had moved into its own room while memory was full — a wrong reason is
+/// no transparency.
+enum LostWithItsFile {
+  /// The saved project file the picture was read from.
+  projectFile,
+
+  /// The copy the app kept in this run's room ([SessionScratch]).
+  runsRoom,
+}
+
 /// One dirty cel's save payload, resolved on the UI isolate to a
 /// sendable form (hot surfaces are native-backed and cannot cross).
 class _CelWork {
@@ -621,15 +637,16 @@ class AnicelFileService {
   /// shadowed/removed garbage exceeds this fraction of the file.
   static const double _compactionGarbageRatio = 0.5;
 
-  /// Writes the project, answering the cels it could NOT write.
+  /// Writes the project, answering the cels it could NOT write, each with
+  /// the file it was lost with.
   ///
-  /// 🚨An empty set is the normal answer and the only one anybody expected
+  /// 🚨An empty map is the normal answer and the only one anybody expected
   /// until 2026-08-30. A non-empty one means the file some cels' bytes
   /// lived in was deleted while the project was open (유저, on an iPad:
   /// delete it in the Files app, draw, press Save). Those cels are gone —
   /// what this returns is WHICH, so the app can say so instead of the
   /// person finding out later.
-  Future<Set<BrushFrameKey>> save({
+  Future<Map<BrushFrameKey, LostWithItsFile>> save({
     required Project project,
     required BrushFrameStore brushFrameStore,
     List<BrushFrameStore> auxCelStores = const [],
@@ -792,7 +809,7 @@ class AnicelFileService {
     /// [BrushFrameStore.forgetCelsLostWithTheirFile] for where it would
     /// still have pointed. Only a full save can lose one: an append runs
     /// only when every clean cel is already in the file it appends to.
-    void forgetEach(Set<BrushFrameKey> lostKeys) {
+    void forgetEach(Iterable<BrushFrameKey> lostKeys) {
       if (!adoptRefs) {
         return;
       }
@@ -808,8 +825,10 @@ class AnicelFileService {
     /// file the refs now point into is HELD ([OpenProjectFile.hold] — a full
     /// save's rename had to let go of it), and an archive waiting to go
     /// that nothing reads any more is retired ([retireWhenUnread]).
-    Set<BrushFrameKey> settle(Set<BrushFrameKey> lostKeys) {
-      forgetEach(lostKeys);
+    Map<BrushFrameKey, LostWithItsFile> settle(
+      Map<BrushFrameKey, LostWithItsFile> lostKeys,
+    ) {
+      forgetEach(lostKeys.keys);
       if (adoptRefs) {
         OpenProjectFile.instance.hold(filePath);
       }
@@ -871,14 +890,26 @@ class AnicelFileService {
     ///
     /// ⚠️What the save [left] unwritten on purpose — a picture no owner
     /// shows, kept where its bytes are — is not lost.
-    Set<BrushFrameKey> lost(
+    /// The file [key] was read from, as the writers choose it: a clean cel
+    /// with a ref streams from that ref, and a dirty one is read from RAM,
+    /// its park in the room, or — held nowhere else — its ref
+    /// ([_workForDirtyKey]). RAM loses nothing, so a lost cel read from no
+    /// ref was read from the room.
+    LostWithItsFile lostWith(BrushFrameKey key) =>
+        baked.fileRefs.containsKey(key) &&
+            (!dirty.contains(key) ||
+                !baked.hot.containsKey(key) && !baked.cold.containsKey(key))
+        ? LostWithItsFile.projectFile
+        : LostWithItsFile.runsRoom;
+
+    Map<BrushFrameKey, LostWithItsFile> lost(
       Map<BrushFrameKey, AnicelCelFileRef> adopted, {
       Iterable<BrushFrameKey>? wrote,
       required Set<BrushFrameKey> left,
     }) => {
       for (final key in wrote ?? everyKey.expand((keys) => keys))
         if (holds(key) && !adopted.containsKey(key) && !left.contains(key))
-          key,
+          key: lostWith(key),
     };
 
     /// Every ref into [filePath], in every store, follows its bytes before

@@ -8,6 +8,8 @@ import '../../controllers/default_project_helpers.dart'
     show newUntitledProject;
 import '../../core/build_stamp.dart';
 import '../../core/path_names.dart';
+import '../../services/persistence/anicel_file_service.dart'
+    show LostWithItsFile;
 import '../../services/persistence/anicel_project_archive.dart';
 import '../../services/persistence/app_documents.dart';
 import '../../services/persistence/cel_places.dart';
@@ -1993,25 +1995,47 @@ void _tellWhatTheSaveCouldNotCarry(
     return;
   }
   final strings = AppText.strings;
+  // Each by the file it went with, said as it was (LostWithItsFile).
+  final told = [
+    for (final (file, sentence, heading) in [
+      (
+        LostWithItsFile.projectFile,
+        strings.saveCelsLostTemplate,
+        strings.saveCelsLostHeading,
+      ),
+      (
+        LostWithItsFile.runsRoom,
+        strings.saveCelsLostRoomTemplate,
+        strings.saveCelsLostRoomHeading,
+      ),
+    ])
+      if ([
+            for (final MapEntry(:key, :value) in lost.entries)
+              if (value == file) key,
+          ]
+          case final cels when cels.isNotEmpty)
+        (cels: cels, sentence: sentence, heading: heading),
+  ];
   unawaited(
     showAppNotice(
       context,
       title: strings.commonNotice,
-      message: strings.saveCelsLostTemplate.replaceAll(
-        '{count}',
-        '${lost.length}',
-      ),
+      message: [
+        for (final (:cels, :sentence, heading: _) in told)
+          sentence.replaceAll('{count}', '${cels.length}'),
+      ].join('\n\n'),
       // WHICH pictures, not only how many (C-save-percent, 유저 2026-09-11:
       // 「사라진 그림이 뭔지 이름 리스트로 표시하는게 필요해보임」) — in the
       // fold every notice has for what its sentence is about.
       details: [
-        NoticeDetails([
-          for (final place in celPlacesOf(
-            session.repository.requireProject(),
-            lost,
-          ))
-            celPlaceLine(place, framePlace: session.framePlaceLabel),
-        ], heading: strings.saveCelsLostHeading),
+        for (final (:cels, sentence: _, :heading) in told)
+          NoticeDetails([
+            for (final place in celPlacesOf(
+              session.repository.requireProject(),
+              cels,
+            ))
+              celPlaceLine(place, framePlace: session.framePlaceLabel),
+          ], heading: heading),
       ],
       windowKey: const ValueKey<String>('save-cels-lost-notice'),
     ),

@@ -270,7 +270,7 @@ void main() {
 
     expect(
       lost,
-      {key('p', 'f1')},
+      {key('p', 'f1'): LostWithItsFile.projectFile},
       reason:
           '⛔f1 lived only in the deleted file. Writing a project one cel '
           'short WITHOUT saying so is the shape this repo refuses for '
@@ -351,7 +351,7 @@ void main() {
       return store;
     }
 
-    Future<Set<BrushFrameKey>> savedAgain(
+    Future<Map<BrushFrameKey, LostWithItsFile>> savedAgain(
       BrushFrameStore store,
       String path,
     ) async {
@@ -392,7 +392,7 @@ void main() {
 
       expect(
         await savedAgain(store, path),
-        {key('p', 'f2')},
+        {key('p', 'f2'): LostWithItsFile.runsRoom},
         reason:
             '⛔what was drawn on f2 went with its park: an append that says '
             'it lost nothing tells the person the picture is saved',
@@ -625,7 +625,10 @@ void main() {
         brushFrameStore: store,
         filePath: path,
       ),
-      {key('p', 'f1'), key('p', 'f3')},
+      {
+        key('p', 'f1'): LostWithItsFile.projectFile,
+        key('p', 'f3'): LostWithItsFile.projectFile,
+      },
       reason: 'fixture: the two cels that lived only in the file that went',
     );
 

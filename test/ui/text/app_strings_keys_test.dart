@@ -423,6 +423,8 @@ void main() {
     'saveCelsLostTemplate': (s) => s.saveCelsLostTemplate,
     'saveCelsLostHeading': (s) => s.saveCelsLostHeading,
     'saveCelsLostGone': (s) => s.saveCelsLostGone,
+    'saveCelsLostRoomTemplate': (s) => s.saveCelsLostRoomTemplate,
+    'saveCelsLostRoomHeading': (s) => s.saveCelsLostRoomHeading,
     'saveFailedTitle': (s) => s.saveFailedTitle,
     'saveFailedFileInUse': (s) => s.saveFailedFileInUse,
     'saveFailedReadOnly': (s) => s.saveFailedReadOnly,

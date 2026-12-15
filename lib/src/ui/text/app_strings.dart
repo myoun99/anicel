@@ -872,6 +872,13 @@ enum AppStrings {
 
   /// A line of that fold for a picture the project holds no place for.
   String get saveCelsLostGone => _s('saveCelsLostGone');
+
+  /// [saveCelsLostTemplate] for drawings whose only copy was the one the app
+  /// set aside in its own room — the project file is not what went.
+  String get saveCelsLostRoomTemplate => _s('saveCelsLostRoomTemplate');
+
+  /// The fold over those drawings, beside [saveCelsLostHeading]'s.
+  String get saveCelsLostRoomHeading => _s('saveCelsLostRoomHeading');
   String get projectFileVanished => _s('projectFileVanished');
 
   /// What the common window says of a job the graphics device refused
@@ -3240,6 +3247,11 @@ enum AppStrings {
         'file they were stored in was removed while the project was open.',
     'saveCelsLostHeading': 'Affected drawings',
     'saveCelsLostGone': 'A drawing the project no longer has',
+    'saveCelsLostRoomTemplate':
+        'Saved, but {count} drawing(s) could not be included: the copy the '
+        'app had set aside in its own working folder while memory was full '
+        'was removed while the project was open.',
+    'saveCelsLostRoomHeading': 'Drawings the app had set aside',
     'saveFailedTitle': 'Could not save',
     'saveFailedFileInUse':
         'Another program is using this file — a sync client, a virus '
@@ -5065,6 +5077,9 @@ enum AppStrings {
         '保存しましたが、{count} 枚の絵を含められませんでした。それらが入っていたプロジェクトファイルが、開いている間に削除されました。',
     'saveCelsLostHeading': '該当する絵',
     'saveCelsLostGone': 'プロジェクトにもう無い絵',
+    'saveCelsLostRoomTemplate':
+        '保存しましたが、{count} 枚の絵を含められませんでした。メモリが足りないときにアプリが自分の作業フォルダーへ退避しておいたそれらのコピーが、開いている間に削除されました。',
+    'saveCelsLostRoomHeading': 'アプリが退避していた絵',
     'saveFailedTitle': '保存できませんでした',
     'saveFailedFileInUse':
         '別のプログラム（同期・ウイルス対策、またはこのファイルを開いているアプリ）がこのファイルを使っているため、書き換えられませんでした。',
@@ -7294,6 +7309,9 @@ enum AppStrings {
         '저장했지만 그림 {count}장을 담지 못했습니다. 그 그림들이 들어 있던 프로젝트 파일이 열려 있는 동안 삭제되었습니다.',
     'saveCelsLostHeading': '해당 그림들',
     'saveCelsLostGone': '프로젝트에 더는 없는 그림',
+    'saveCelsLostRoomTemplate':
+        '저장했지만 그림 {count}장을 담지 못했습니다. 메모리가 찼을 때 앱이 자기 작업 폴더에 옮겨 둔 그 그림들의 사본이 열려 있는 동안 삭제되었습니다.',
+    'saveCelsLostRoomHeading': '앱이 옮겨 두었던 그림들',
     'saveFailedTitle': '저장하지 못했습니다',
     'saveFailedFileInUse':
         '다른 프로그램(동기화·백신 또는 이 파일을 연 앱)이 이 파일을 사용하고 있어서 바꿔 쓸 수 없었습니다.',
@@ -9561,6 +9579,12 @@ enum AppStrings {
         'ouvert.',
     'saveCelsLostHeading': 'Dessins concernés',
     'saveCelsLostGone': 'Dessin absent du projet',
+    'saveCelsLostRoomTemplate':
+        'Enregistré, mais {count} dessin(s) manquent : la copie que '
+        'l\'application avait mise de côté dans son propre dossier de travail '
+        'quand la mémoire était pleine a été supprimée pendant que le projet '
+        'était ouvert.',
+    'saveCelsLostRoomHeading': 'Dessins mis de côté par l\'application',
     'saveFailedTitle': 'Enregistrement impossible',
     'saveFailedFileInUse':
         'Un autre programme utilise ce fichier (synchronisation, antivirus '
@@ -11939,6 +11963,8 @@ enum AppStrings {
     'saveCelsLostTemplate': '已保存，但有 {count} 张画面未能包含：存放它们的项目文件在项目打开期间被删除了。',
     'saveCelsLostHeading': '相关画面',
     'saveCelsLostGone': '项目中已不存在的画面',
+    'saveCelsLostRoomTemplate': '已保存，但有 {count} 张画面未能包含：内存不足时应用移到自己工作文件夹里的那些画面的副本，在项目打开期间被删除了。',
+    'saveCelsLostRoomHeading': '应用暂存过的画面',
     'saveFailedTitle': '无法保存',
     'saveFailedFileInUse': '另一个程序（同步、杀毒软件或打开了此文件的应用）正在使用此文件，因此无法覆盖。',
     'saveFailedReadOnly': '此文件或其文件夹为只读，无法写入。',
