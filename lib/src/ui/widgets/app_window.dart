@@ -1058,6 +1058,13 @@ class AppWindowTextField extends StatelessWidget {
       keyboardType: multiline ? TextInputType.multiline : null,
       decoration: InputDecoration(hintText: hint, errorText: errorText),
       onChanged: onChanged,
+      // ⛔Enter does not let go of the keyboard — the in-place field's law
+      // ([InlineEditField], F-353). A stock field lets go of it on Enter,
+      // and a window Enter left open kept no field that typed: a name left
+      // empty was told so, and what was typed next went nowhere till the
+      // field was pressed again (🔬검증/서피스 12-15, the new cut and the
+      // layer name windows). Closed, the window takes the field with it.
+      onEditingComplete: () {},
       onSubmitted: press == null ? null : (_) => press(),
       inputFormatters: typedText(),
     );

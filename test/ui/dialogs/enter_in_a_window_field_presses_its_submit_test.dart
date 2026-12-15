@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/ui/dialogs/app_prompt_dialog.dart';
 import 'package:anicel/src/ui/dialogs/dialog_verb.dart';
 import 'package:anicel/src/ui/dialogs/rename_cut_dialog.dart';
 import 'package:anicel/src/ui/widgets/app_window.dart';
@@ -104,6 +105,36 @@ void main() {
     await enterIn(tester, 'first');
     expect(tester.takeException(), isNull);
     expect(find.text('off'), findsOneWidget);
+  });
+
+  // ⛔An Enter the window stays open on leaves the keyboard in its field,
+  // as the in-place field's does (F-353): a name left empty is told so,
+  // and what is typed next goes in (🔬검증/서피스 12-15: it went nowhere
+  // till the field was pressed again, in the new cut and the layer name
+  // windows).
+  testWidgets('an Enter the window stays open on leaves the keyboard in '
+      'its field', (tester) async {
+    await open(
+      tester,
+      const AppPromptDialog(
+        title: 'name',
+        initialValue: '',
+        confirmLabel: 'ok',
+        emptyError: 'empty',
+        fieldKey: ValueKey<String>('name'),
+      ),
+    );
+
+    await enterIn(tester, 'name');
+
+    expect(find.text('empty'), findsOneWidget, reason: 'the premise');
+    final field = tester.widget<EditableText>(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('name')),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(field.focusNode.hasFocus, isTrue);
   });
 
   testWidgets('in a window that sets things up, Enter in a field presses '
