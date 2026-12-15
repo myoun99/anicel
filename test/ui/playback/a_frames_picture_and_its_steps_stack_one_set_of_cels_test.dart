@@ -78,12 +78,13 @@ void main() {
     ghosts: FrameGhosts.none,
   );
 
-  BitmapSurface inked() => BitmapSurface(
-    canvasSize: canvasSize,
+  /// A cel inked whole, recorded on a canvas of [at].
+  BitmapSurface inked({CanvasSize at = canvasSize}) => BitmapSurface(
+    canvasSize: at,
     tileSize: tileSize,
     tiles: {
-      for (var ty = 0; ty < 2; ty += 1)
-        for (var tx = 0; tx < 2; tx += 1)
+      for (var ty = 0; ty < at.height ~/ tileSize; ty += 1)
+        for (var tx = 0; tx < at.width ~/ tileSize; tx += 1)
           TileCoord(x: tx, y: ty): BitmapTile(
             size: tileSize,
             pixels: Uint8List.fromList([
@@ -106,13 +107,14 @@ void main() {
     ),
   ];
 
-  /// A run over the hand parked in the run's room, the frame stacked as
-  /// [tree] says now.
+  /// A run over the hand parked in the run's room, recorded on a canvas of
+  /// [recordedAt], the frame stacked as [tree] says now.
   ({StackRun run, BrushFrameStore cels, LayerFrameImageCache images}) aRun(
-    List<CompositeNode<CanvasStackRow>> Function() tree,
-  ) {
+    List<CompositeNode<CanvasStackRow>> Function() tree, {
+    CanvasSize recordedAt = canvasSize,
+  }) {
     final cels = BrushFrameStore();
-    parkCold(cels, {hand: inked()});
+    parkCold(cels, {hand: inked(at: recordedAt)});
     final images = LayerFrameImageCache(frameStore: cels);
     addTearDown(images.dispose);
     final store = aStoreOfPictures();
@@ -206,6 +208,29 @@ void main() {
         ),
       ),
       reason: 'the cel is drawn',
+    );
+  });
+
+  testWidgets('a cel held at another canvas size is drawn of nothing, and no '
+      'miss: its frame is laid without it', (tester) async {
+    final tree = treeOf(withTheHand: true);
+    final (:run, cels: _, images: _) = aRun(
+      () => tree,
+      recordedAt: const CanvasSize(width: tileSize, height: tileSize),
+    );
+    await itsToolsOpen(tester, run.pictures.store);
+
+    expect(
+      await tester.runAsync(
+        () => run.pictures.make(frame, shouldAbort: () => false),
+      ),
+      isTrue,
+      reason: 'laid, nothing thrown',
+    );
+    expect(
+      run.pictures.keyOfStack(tree, frame),
+      run.pictures.keyOfStack(treeOf(withTheHand: false), frame),
+      reason: 'the picture is made without it till a resize reseeds it',
     );
   });
 }
