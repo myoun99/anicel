@@ -131,7 +131,7 @@ class _RenderOutsideField extends RenderBox {
 
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
-    if (event is PointerDownEvent && route.isCurrent) {
+    if (event is PointerDownEvent) {
       route.navigator?.maybePop();
     }
   }

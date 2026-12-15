@@ -134,6 +134,18 @@ void main() {
         });
       }
 
+      testWidgets('is gone while the press that closed it is still down', (
+        tester,
+      ) async {
+        await _pumpOpener(tester, kind.value);
+
+        final press = await tester.startGesture(_outside);
+        await tester.pumpAndSettle();
+
+        expect(_standing(), findsNothing);
+        await press.up();
+      });
+
       testWidgets('stays for a press inside it', (tester) async {
         await _pumpOpener(tester, kind.value);
         final inside = _standing().first;
@@ -149,23 +161,51 @@ void main() {
     });
   }
 
-  testWidgets('a window that stays until it is answered stays for a drag '
-      'outside it as for a click', (tester) async {
+  final staying = <String, void Function(BuildContext anchor)>{
+    'one that stays until it is answered': (anchor) => showDialogVerb<int>(
+      anchor,
+      (_) => _windowOf('stays'),
+      staysUntilAnswered: true,
+    ),
+    'one its barrier would not dismiss': (anchor) => showDialog<int>(
+      context: anchor,
+      barrierDismissible: false,
+      builder: (_) => _windowOf('held'),
+    ),
+  };
+  for (final stays in staying.entries) {
+    testWidgets('a window ${stays.key} stays for a drag outside it as for a '
+        'click', (tester) async {
+      await _pumpOpener(tester, stays.value);
+
+      await _presses['a drag']!(tester);
+      await tester.pumpAndSettle();
+      await _presses['a click']!(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(_win), findsOneWidget);
+    });
+  }
+
+  testWidgets('a press while a window is on its way out is not the '
+      'window\'s — it reaches what is under it, as the barrier lets it', (
+    tester,
+  ) async {
+    var reached = 0;
     await _pumpOpener(
       tester,
-      (anchor) => showDialogVerb<int>(
-        anchor,
-        (_) => _windowOf('stays'),
-        staysUntilAnswered: true,
-      ),
+      _kinds['a window asked through the dialog verb']!,
+      underPressed: () => reached += 1,
     );
 
-    await _presses['a drag']!(tester);
-    await tester.pumpAndSettle();
-    await _presses['a click']!(tester);
+    await tester.tapAt(_outside);
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(find.byKey(_win), findsOneWidget, reason: 'still fading out');
+    await tester.tapAt(_outside);
     await tester.pumpAndSettle();
 
-    expect(find.byKey(_win), findsOneWidget);
+    expect(find.byKey(_win), findsNothing);
+    expect(reached, 1);
   });
 
   testWidgets('a list opened from inside a window closes alone — the press '
