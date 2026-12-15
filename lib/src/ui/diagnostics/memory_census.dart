@@ -542,7 +542,8 @@ MemoryCensus collectMemoryCensus(Iterable<EditorSessionManager> sessions) {
         // composite of what each shows, at its world's pixels.
         (name: 'screen sheets', bytes: GpuSheets.liveBytes),
         // And what the batch that draws them keeps between frames: the
-        // words' atlas, the planes, the waves' unders.
+        // words' atlas, the planes, the waves' unders — and the records
+        // its lays put on the screens.
         (name: 'grid batch', bytes: AppGpuGridBatch.keptGridBytes),
         // And the pictures of what a frame draws itself of them, kept to be
         // laid again — a grip's, a cold span's stand-in.

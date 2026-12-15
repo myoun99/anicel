@@ -2312,7 +2312,10 @@ void main() {
       collectMemoryCensusWhereTexturesAreRam(
         const [],
       ).items.singleWhere((item) => item.id == 'timelineTiles').bytes,
-      TimelineGridTileStore.instance.tileImageBytes + ScreenTexture.liveBytes,
+      // ...beside what the grids' batch and lay keep for their next.
+      TimelineGridTileStore.instance.tileImageBytes +
+          ScreenTexture.liveBytes +
+          AppGpuGridBatch.keptGridBytes,
     );
 
     await tester.pumpWidget(const SizedBox());
