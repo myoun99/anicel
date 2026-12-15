@@ -203,11 +203,12 @@ void main() {
     // Card the-failed-copy-picker-and-file-errors-show-the-users-folder-Q1
     // = c (유저 2026-12-15: 「디버그창만 접음」) — of the paths shown as
     // information only the debug window's maps rows write the home `~`.
-    final home =
-        Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'];
-    final slash = Platform.isWindows ? r'\' : '/';
+    // The home is named, so the premise below holds on every machine — not
+    // only where the machine's home is set (검증/메인PC 2026-12-16).
+    debugHomesInstead = ['/home/someone'];
+    addTearDown(() => debugHomesInstead = null);
     final clip = MediaAsset(
-      path: '${home ?? ''}${slash}Videos${slash}clip.mp4',
+      path: '/home/someone/Videos/clip.mp4',
       name: 'clip.mp4',
     );
     expect(
