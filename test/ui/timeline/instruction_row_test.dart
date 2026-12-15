@@ -287,8 +287,8 @@ void main() {
   // 생겨서 약/중/강 고를수있게」 · -Q2 (12-15): 「효과 계열(Blur · DF · FOG ·
   // S.I)」.
   testWidgets('🎯the window\'s strength stands on every term, live on the '
-      'effects alone: picked on DF it lands on the block, and a term that '
-      'takes none hands none back', (tester) async {
+      'effects alone: picked on DF it lands on the block, none takes it '
+      'off again, and a term that takes none hands none back', (tester) async {
     late ProjectRepository repository;
     await _open(
       tester,
@@ -329,6 +329,18 @@ void main() {
       _camLayer(repository).instructions[2]!.strength,
       InstructionStrength.strong,
     );
+
+    await _doubleTapCell(tester, 'inst-cam', 2);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('instruction-strength-none')),
+    );
+    await tester.pumpAndSettle();
+    expect(pill('none').selected, isTrue, reason: 'none takes it off');
+    await tester.tap(
+      find.byKey(const ValueKey<String>('instance-edit-ok-button')),
+    );
+    await tester.pumpAndSettle();
+    expect(_camLayer(repository).instructions[2]!.strength, isNull);
 
     await _doubleTapCell(tester, 'inst-cam', 2);
     await pick('fix');
