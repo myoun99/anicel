@@ -13,7 +13,7 @@ use super::{Composite, Outline, Paint, WHOLE};
 use crate::testing::an_engine_of_its_own;
 use crate::device::Engine;
 use crate::kernels::shared::ResampleMode;
-use crate::platform::SURFACE_USES;
+use crate::platform::{SURFACE_USES, stores};
 use crate::testing::last_error;
 
 /// The page and what a camera sees past it: the world a screen keeps.
@@ -41,14 +41,19 @@ fn sheet_of(screens: &[&Screen], rows: &[SheetRow]) -> Sheet {
 }
 
 /// A screen's surface as the app's are made: stored to, drawn on, read.
-fn target(engine: &Engine, (width, height): (u32, u32)) -> wgpu::Texture {
+fn target(engine: &Engine, size: (u32, u32)) -> wgpu::Texture {
+    target_as(engine, size, wgpu::TextureFormat::Rgba8Unorm)
+}
+
+/// [`target`], stored as `format`.
+fn target_as(engine: &Engine, (width, height): (u32, u32), format: wgpu::TextureFormat) -> wgpu::Texture {
     engine.device().create_texture(&wgpu::TextureDescriptor {
         label: Some("a screen drawn"),
         size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8Unorm,
+        format,
         usage: SURFACE_USES | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     })
@@ -323,8 +328,13 @@ fn a_show_out_of_turn_or_of_no_sheet_is_refused() {
 /// `steps` of `screens` shown through a view's sheets `shown` onto a screen
 /// holding nothing before, read back.
 fn shown_through(shown: &mut Shown, screens: &[&Screen], steps: &[ShowStep]) -> Vec<u8> {
+    shown_as(shown, screens, steps, wgpu::TextureFormat::Rgba8Unorm)
+}
+
+/// [`shown_through`] onto a target stored as `format`.
+fn shown_as(shown: &mut Shown, screens: &[&Screen], steps: &[ShowStep], format: wgpu::TextureFormat) -> Vec<u8> {
     let Rig { engine, composite } = rig();
-    let texture = target(engine, SCREEN);
+    let texture = target_as(engine, SCREEN, format);
     shown.show(engine, composite, screens, steps, &texture, WHOLE_SCREEN, composite.widest()).expect("show");
     engine.read_texture(&texture).expect("read the screen back")
 }
@@ -400,7 +410,8 @@ fn a_view_s_sheets_show_its_screens_as_sheets_laid_anew_do() {
 // A view's sheet keeps its texture as the world it shows moves, where the
 // texture holds the world no more than twice over — a played cut's frames
 // each hold a world of their own (sheet.rs `Sheet::over`) —, and shows as
-// a sheet laid anew does, by either filter: of one picture over a world
+// a sheet laid anew does, by either filter and onto a target of another
+// format, of which it then is: of one picture over a world
 // moved, nothing it laid stays where it was, and nothing past its world is
 // read — the worlds' right and bottom cut into the page, and the view sees
 // the page's ink past them, where the texture holds what an earlier world
@@ -408,8 +419,13 @@ fn a_view_s_sheets_show_its_screens_as_sheets_laid_anew_do() {
 // it holds where they meet (kept.rs `Kept::made_over`, as a frame over its
 // ghosts is): a sheet that kept its rows over a moved world would lay again
 // the tiles the film does not hold alone. Two worlds shown by turns,
-// neither holding the other, come to one texture as large as both; a world
-// held more than twice over is a sheet of its own size.
+// neither holding the other, come to one texture as large as both — by its
+// height alone too —; a world held more than twice over is a sheet of its
+// own size, one held twice over or less is kept. 🔬검증/메인PC 12-15 (card
+// a-twelve-row-screen-stack-takes-38-ms-of-the-galaxys-engine-thread): a
+// texture kept with the height check gone, or the format's, or twice
+// thrice, left this green till the steps of a world grown in height alone,
+// of a target of another format and of either side of twice came in.
 #[test]
 fn a_view_s_sheet_keeps_its_texture_as_its_world_moves() {
     for mode in [ResampleMode::Nearest, ResampleMode::Blend] {
@@ -430,19 +446,21 @@ fn a_view_s_sheet_keeps_its_texture_through(view: Camera) {
     let [left, top, right, bottom] = WORLD;
     let (wide, tall) = ([left, top + 20, right, bottom - 100], [left + 30, top, right - 100, bottom]);
     let (mut kept, mut film) = (Shown::default(), None::<Screen>);
-    let mut shown = |world: [i32; 4]| {
+    let mut shown_as = |world: [i32; 4], format| {
         let mut screen = Screen::new(world, 1.0).expect("screen");
         match &film {
             Some(before) => screen.compose_over(engine, composite, &plan, before, [0; 4], budget),
             None => screen.compose(engine, composite, &plan, world, budget),
         }
         .expect("compose");
-        let shown = shown_through(&mut kept, &[&screen], &steps);
-        let anew = shown_through(&mut Shown::default(), &[&screen], &steps);
-        assert!(shown == anew, "{:?} over {world:?}: as laid anew", view.mode);
+        let shown = shown_as(&mut kept, &[&screen], &steps, format);
+        let anew = shown_as(&mut Shown::default(), &[&screen], &steps, format);
+        assert!(shown == anew, "{:?} over {world:?} as {format:?}: as laid anew", view.mode);
         film = Some(screen);
         (kept.bytes(), kept.textures())
     };
+    let rgba = wgpu::TextureFormat::Rgba8Unorm;
+    let mut shown = |world: [i32; 4]| shown_as(world, rgba);
     assert_eq!(shown(tall).0, bytes((right - left - 130, bottom - top)), "the premise: a sheet of its world");
     let both = shown(wide);
     assert_eq!(both.0, bytes((right - left, bottom - top)), "as large as both");
@@ -450,6 +468,27 @@ fn a_view_s_sheet_keeps_its_texture_through(view: Camera) {
     assert_eq!(shown(wide), both, "kept");
     let small = [left, top, left + (right - left) / 2, top + (bottom - top) / 2];
     assert_eq!(shown(small).0, bytes((small[2] - left, small[3] - top)), "held more than twice over: its own size");
+    // Worlds at the world's bottom right, where the view looks: as wide and
+    // half as high, then narrower and higher — within twice its texture.
+    let at_corner = |(width, height): (i32, i32)| [right - width, bottom - height, right, bottom];
+    let low = at_corner((right - left, (bottom - top) / 2));
+    assert_eq!(shown(low).0, bytes((right - left, (bottom - top) / 2)), "the premise: as large as both");
+    let (higher, high_size) = ((right - left) * 3 / 5, (bottom - top) * 3 / 5);
+    let high = at_corner((higher, high_size));
+    assert_eq!(shown(high).0, bytes((right - left, high_size)), "grown in height alone: as large as both");
+    // The texture's texels twice over a world's, either side.
+    let texels = i64::from(right - left) * i64::from(high_size);
+    let (across, down) = (higher - 28, high_size - 20);
+    assert!(i64::from(across) * i64::from(down) * 2 >= texels, "⛔premise: held twice over or less");
+    assert!(i64::from(across) * i64::from(down - 2) * 2 < texels, "⛔premise: held more than twice over");
+    let held = shown(at_corner((across, down)));
+    assert_eq!(held.0, bytes((right - left, high_size)), "held twice over or less: kept");
+    assert_eq!(shown(at_corner((across, down - 2))).0, bytes((across, down - 2)), "more: its own size");
+    let bgra = wgpu::TextureFormat::Bgra8Unorm;
+    if stores(engine, bgra) {
+        let (_, textures) = shown_as(at_corner((across, down - 2)), bgra);
+        assert!(textures.iter().all(|texture| texture.format() == bgra), "a sheet of the target's format");
+    }
 }
 
 // A view's sheets hold the tiles they were laid from while they are kept
