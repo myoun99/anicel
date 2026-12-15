@@ -77,6 +77,35 @@ Project newProjectToImportInto({ProjectFrameRate? frameRate}) {
   );
 }
 
+/// A NEW project for cuts of [source] split out into one (I-227, 유저
+/// 2026-12-16: 「대상 컷을 새 프로젝트로 분리함」): [newProjectToImportInto]
+/// — no cut on its track yet, the cuts land as a paste lands them — run as
+/// [source] runs. Its rate as the import's is its movie's (I-156-Q2); and
+/// what the cuts are shown, printed and heard through stays what it was:
+/// the camera, the stage's planes, the sheet's header, the instruction
+/// words, the sound's rate and speed, the lines' reading.
+///
+/// ⚠️Mine, pending I-227-Q3: the user said only 「새 프로젝트에 넣음」.
+/// What a cut's rows name — media, terms — comes with the paste
+/// (`CutClipboard.putDownInANewProject`), as into any other project.
+Project newProjectToSplitInto(Project source) =>
+    newProjectToImportInto(frameRate: source.frameRate).copyWith(
+      cameraSize: source.cameraSize,
+      background: source.background,
+      backdropArgb: source.backdropArgb,
+      backdropNone: source.backdropNone,
+      pasteboardArgb: source.pasteboardArgb,
+      pasteboardNone: source.pasteboardNone,
+      pasteboardSize: source.pasteboardSize,
+      pasteboardInUse: source.pasteboardInUse,
+      seLinesRead: source.seLinesRead,
+      timesheetInfo: source.timesheetInfo,
+      cameraInstructions: source.cameraInstructions,
+      audioSampleRate: source.audioSampleRate,
+      audioSpeedNumerator: source.audioSpeedNumerator,
+      audioSpeedDenominator: source.audioSpeedDenominator,
+    );
+
 /// A NEW TIMELINE for [project] (I-150): the track a new project opens with
 /// ([newUntitledProject] — 🗣️「새 프로젝트를 만드는것과 동일하게」), under
 /// ids [project] holds nowhere — the run's for its track and its cut, and

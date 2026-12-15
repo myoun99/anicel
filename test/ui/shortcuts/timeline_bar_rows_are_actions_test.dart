@@ -53,6 +53,8 @@ final barRows = [
   EditorActionIds.cutCanvasSize,
   EditorActionIds.cutCreateLinked,
   EditorActionIds.cutConvertLinked,
+  EditorActionIds.cutSplitIntoOneProject,
+  EditorActionIds.cutSplitEachIntoAProject,
   EditorActionIds.layerRename,
   EditorActionIds.layerDetach,
   for (final kind in addLayerKinds) addLayerKindActionId(kind),

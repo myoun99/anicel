@@ -4861,6 +4861,10 @@ enum AppStrings {
     'menuAction.project-settings': 'プロジェクト設定',
     'shortcutAction.cut-create-linked': '兼用カットを作成',
     'shortcutAction.cut-convert-linked': '兼用カットに変換',
+    'shortcutAction.cut-split-into-one-project':
+        'カットを新規プロジェクトに分離（全カットで1プロジェクト）',
+    'shortcutAction.cut-split-each-into-a-project':
+        'カットを新規プロジェクトに分離（カットごとに1プロジェクト）',
     'shortcutAction.cut-canvas-size': 'カンバスサイズ',
     'menuAction.window-panels': 'パネル',
     'shortcutAction.window-tool-rail-right': 'ツールバーを右端に',
@@ -7101,6 +7105,10 @@ enum AppStrings {
     'menuAction.project-settings': '프로젝트 설정',
     'shortcutAction.cut-create-linked': '겸용컷 만들기',
     'shortcutAction.cut-convert-linked': '겸용컷으로 변환',
+    'shortcutAction.cut-split-into-one-project':
+        '컷을 새 프로젝트로 분리 (컷 전부 한 프로젝트)',
+    'shortcutAction.cut-split-each-into-a-project':
+        '컷을 새 프로젝트로 분리 (컷마다 한 프로젝트)',
     'shortcutAction.cut-canvas-size': '캔버스 크기',
     'menuAction.window-panels': '패널',
     'shortcutAction.window-tool-rail-right': '툴 바를 오른쪽에',
@@ -9365,6 +9373,10 @@ enum AppStrings {
     'menuAction.project-settings': 'Réglages du projet',
     'shortcutAction.cut-create-linked': 'Créer un plan lié',
     'shortcutAction.cut-convert-linked': 'Convertir en plan lié',
+    'shortcutAction.cut-split-into-one-project':
+        'Séparer les plans dans un nouveau projet (tous en un)',
+    'shortcutAction.cut-split-each-into-a-project':
+        'Séparer les plans en nouveaux projets (un par plan)',
     'shortcutAction.cut-canvas-size': 'Taille du canevas',
     'menuAction.window-panels': 'Panneaux',
     'shortcutAction.window-tool-rail-right': "Barre d'outils à droite",
@@ -11779,6 +11791,8 @@ enum AppStrings {
     'menuAction.project-settings': '项目设置',
     'shortcutAction.cut-create-linked': '创建链接镜头',
     'shortcutAction.cut-convert-linked': '转换为链接镜头',
+    'shortcutAction.cut-split-into-one-project': '将镜头分离为新项目（全部镜头一个项目）',
+    'shortcutAction.cut-split-each-into-a-project': '将镜头分离为新项目（每个镜头一个项目）',
     'shortcutAction.cut-canvas-size': '画布尺寸',
     'menuAction.window-panels': '面板',
     'shortcutAction.window-tool-rail-right': '工具条在右侧',

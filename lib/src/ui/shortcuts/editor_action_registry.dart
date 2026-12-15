@@ -923,6 +923,11 @@ abstract final class EditorActionIds {
   static const cutEndLine = 'cut-end-line';
   static const cutCanvasSize = 'cut-canvas-size';
   static const cutConvertLinked = 'cut-convert-linked';
+
+  /// 🗣️I-227 (유저 2026-12-16): 「컷을 새 프로젝트로 분리 (컷 전부 한
+  /// 프로젝트)」 · 「컷을 새 프로젝트로 분리 (컷마다 한 프로젝트)」.
+  static const cutSplitIntoOneProject = 'cut-split-into-one-project';
+  static const cutSplitEachIntoAProject = 'cut-split-each-into-a-project';
   static const layerRename = 'layer-rename';
   static const layerDetach = 'layer-detach';
   static const layerAttachFreeAbove = 'layer-attach-free-above';
@@ -2109,6 +2114,20 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   const EditorActionDefinition(
     id: EditorActionIds.cutConvertLinked,
     label: 'Convert to linked cut',
+    shelf: ShortcutShelf.cutPill,
+    defaultActivators: [],
+    menuRow: true,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.cutSplitIntoOneProject,
+    label: 'Split cuts into a new project (all in one)',
+    shelf: ShortcutShelf.cutPill,
+    defaultActivators: [],
+    menuRow: true,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.cutSplitEachIntoAProject,
+    label: 'Split cuts into new projects (one per cut)',
     shelf: ShortcutShelf.cutPill,
     defaultActivators: [],
     menuRow: true,

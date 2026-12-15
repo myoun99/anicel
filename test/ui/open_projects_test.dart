@@ -247,6 +247,42 @@ void main() {
     expect(name(two), 'cut12', reason: 'the file names it from then on');
   });
 
+  test('🗣️I-227-Q2 = b (「새 탭 + 컷 이름」): a project filled NAMED is '
+      'called what it was named — its tab, and the name its first save '
+      'suggests — one filled unnamed is an untitled tab, and one that '
+      'filled nothing is let go, never shown', () async {
+    final projects = make();
+    await projects.fillANewProject(
+      createDefaultProject().copyWith(name: 'C12'),
+      (_) async => true,
+      named: true,
+    );
+    final cut = projects.active;
+    expect(projects.sessions, hasLength(2));
+    expect(projectTabLabel(projects, cut), 'C12');
+    expect(projects.untitledNumberOf(cut), isNull);
+    expect(
+      cut.repository.requireProject().name,
+      'C12',
+      reason: 'what the first save suggests (`promptSaveProjectAs`)',
+    );
+
+    await projects.fillANewProject(
+      createDefaultProject(),
+      (_) async => true,
+      named: false,
+    );
+    expect(projectTabLabel(projects, projects.active), untitledProjectName(2));
+
+    await projects.fillANewProject(
+      createDefaultProject().copyWith(name: 'C13'),
+      (_) async => false,
+      named: true,
+    );
+    expect(projects.sessions, hasLength(3));
+    expect(letGo, hasLength(1));
+  });
+
   test('🗣️a project READ out of a file takes no number even before it is '
       'bound to one — a .tvpp or .clip names it (유저 10-09: 「클튜 '
       '임포트하니까 프로젝트이름 제목없음 이런식인데 파일이름대로」)', () {

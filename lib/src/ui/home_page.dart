@@ -852,6 +852,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         final bound = _projects.boundTo(path);
         return bound != null && !identical(bound, session);
       },
+      fillANewProject: (project, fill, {required named}) =>
+          _projects.fillANewProject(project, fill, named: named),
     );
     _hooks[session] = _ProjectHooks(
       session,

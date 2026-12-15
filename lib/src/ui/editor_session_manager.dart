@@ -180,6 +180,7 @@ import 'session/app_clipboard.dart';
 import 'session/frame_clipboard.dart';
 import 'session/layer_clipboard.dart';
 import 'session/cut_clipboard.dart';
+import 'session/cuts_into_new_projects.dart';
 import 'session/effect_clipboard.dart';
 import 'session/key_clipboard.dart';
 import 'session/text_clipboard.dart';
@@ -248,6 +249,7 @@ class EditorSessionManager extends ChangeNotifier
     FailedSaveCopies? failedSaveCopies,
     AppClipboard? appClipboard,
     bool Function(String path)? fileIsOpenElsewhere,
+    FillANewProject? fillANewProject,
   }) : editingSession = EditingSessionState.forProject(initialProject),
        _injectedAudioConformStore = audioConformStore,
        _injectedMediaStagingStore = mediaStagingStore,
@@ -256,6 +258,7 @@ class EditorSessionManager extends ChangeNotifier
        failedSaveCopies = failedSaveCopies ?? FailedSaveCopies(),
        _appClipboard = appClipboard ?? AppClipboard(),
        _fileIsOpenElsewhere = fileIsOpenElsewhere,
+       _fillANewProject = fillANewProject,
        _ownsAppSettings = appSettings == null,
        fxPlugins = fxPlugins ?? InstalledFxPlugins(),
        _ownsFxPlugins = fxPlugins == null,
@@ -1110,6 +1113,19 @@ class EditorSessionManager extends ChangeNotifier
     mediaBytesOf: projectFile.mediaByteSourceFor,
     staging: mediaStagingStore,
   );
+
+  /// The cuts in hand split out into new projects (I-227), through the
+  /// shell's tabs ([FillANewProject]).
+  late final CutsIntoNewProjects cutsIntoNewProjects = CutsIntoNewProjects(
+    project: this,
+    cutVerbs: cutVerbs,
+    clipboard: cutClipboard,
+    fill: _fillANewProject,
+  );
+
+  /// See [FillANewProject] — the shell's tabs, handed down; null in a
+  /// session no tabs hold.
+  final FillANewProject? _fillANewProject;
 
   /// What the boards above hold — the APP's, handed to every open project
   /// by the shell (I-7, 유저 2026-09-26: 「탭사이에 복사나 붙여넣기 뭐든

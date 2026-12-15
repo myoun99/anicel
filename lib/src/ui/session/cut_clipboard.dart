@@ -143,34 +143,38 @@ class CutClipboard implements BringsMedia {
 
   /// Puts [copied] in hand, with what their rows name in this project.
   void _bank(List<_CopiedCut> copied) {
+    _board._take(_copiedCuts(copied));
+    _changes.notifyChanged();
+  }
+
+  /// [copied], with what their rows name in this project — what a paste
+  /// elsewhere lands with ([CopiedNames]).
+  _CopiedCuts _copiedCuts(List<_CopiedCut> copied) {
     final rows = [
       for (final cut in copied) ...cut.source.layers,
     ];
-    _board._take(
-      _CopiedCuts(
-        from: this,
-        cuts: copied,
-        names: namesOfACopy(
-          project: _project.repository.requireProject(),
-          media: {
-            for (final row in rows) ...{
-              ?row.mediaReference?.assetPath,
-              for (final sound in row.audioClips) sound.filePath,
-            },
-            // The paper a cut prints on, carried with it (I-197-Q1).
-            for (final cut in copied)
-              if (cut.source.metadata.sheetKind case CompanySheet(:final form))
-                form.picture,
+    return _CopiedCuts(
+      from: this,
+      cuts: copied,
+      names: namesOfACopy(
+        project: _project.repository.requireProject(),
+        media: {
+          for (final row in rows) ...{
+            ?row.mediaReference?.assetPath,
+            for (final sound in row.audioClips) sound.filePath,
           },
-          terms: {
-            for (final row in rows)
-              ...termsSpelledBy(row.timeline.values, row.instructions.values),
-          },
-          bytesOf: _mediaBytesOf,
-        ),
+          // The paper a cut prints on, carried with it (I-197-Q1).
+          for (final cut in copied)
+            if (cut.source.metadata.sheetKind case CompanySheet(:final form))
+              form.picture,
+        },
+        terms: {
+          for (final row in rows)
+            ...termsSpelledBy(row.timeline.values, row.instructions.values),
+        },
+        bytesOf: _mediaBytesOf,
       ),
     );
-    _changes.notifyChanged();
   }
 
   _CopiedCut _copyOf(Cut cut) =>
@@ -241,6 +245,53 @@ class CutClipboard implements BringsMedia {
     if (copy == null || landing == null) {
       return;
     }
+    _putDown(copy, landing);
+  }
+
+  /// I-227 (유저 2026-12-16: 「대상 컷을 새 프로젝트로 분리함」): [cutIds] of
+  /// [from]'s project — another one, open in its own tab — put down in
+  /// THIS one, a NEW project with no cut yet, at the head of its track, as
+  /// a paste of a copy of them lands them ([paste]): their pictures, their
+  /// sheets' handwriting, the media and the terms their rows name. Whether
+  /// any landed.
+  ///
+  /// ⛔The board is left as it was: a split is no copy the hand took. They
+  /// are read as [from] holds them now — its pictures thawed by its
+  /// [takeAhead] first — then the media they carry are held here, as a
+  /// paste from another project holds them ([holdWhatThePasteBrings]).
+  Future<bool> putDownInANewProject(
+    CutClipboard from,
+    List<CutId> cutIds,
+  ) async {
+    final copy = from._copiedCuts([
+      for (final cutId in cutIds)
+        if (from._project.cutById(cutId) case final cut?) from._copyOf(cut),
+    ]);
+    if (copy.cuts.isEmpty) {
+      return false;
+    }
+    final project = _project.repository.requireProject();
+    if (_held.mustHold(copy, project)) {
+      await _held.hold(copy, project, _staging);
+    }
+    // ⚠️Mine: a cut split out is the cut it was, in a project of its own —
+    // not a copy beside it, so it keeps its name (I-227, card line).
+    _putDown(
+      copy,
+      (trackId: project.tracks.first.id, index: 0, leadingGapFrames: 0),
+      keepNames: true,
+    );
+    return true;
+  }
+
+  /// [copy]'s cuts, each a cut of its own, as ONE block at [landing] —
+  /// [paste]'s, named as copies, and a split's into a new project, which
+  /// [keepNames].
+  void _putDown(
+    _CopiedCuts copy,
+    CutLanding landing, {
+    bool keepNames = false,
+  }) {
     final arrival = _held.arrivalFor(
       copy,
       _project.repository.requireProject(),
@@ -251,6 +302,7 @@ class CutClipboard implements BringsMedia {
         final landed = _project.cutCommandCoordinator.copyCut(
           _respelled(cut.source, arrival.respell),
           landing: _nth(landing, at),
+          newName: keepNames ? cut.source.name : null,
         );
         _copies.carry(
           shown: cut.pictures,

@@ -211,6 +211,8 @@ final Map<String, IconData> _icons = {
   EditorActionIds.cutCanvasSize: Icons.aspect_ratio,
   EditorActionIds.cutCreateLinked: Icons.link,
   EditorActionIds.cutConvertLinked: Icons.add_link,
+  EditorActionIds.cutSplitIntoOneProject: Icons.open_in_new,
+  EditorActionIds.cutSplitEachIntoAProject: Icons.call_split,
   // The layer and frame menus (timeline_bar_menus.dart).
   EditorActionIds.layerRename: Icons.drive_file_rename_outline,
   EditorActionIds.layerDetach: Icons.link_off,
