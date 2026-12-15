@@ -1482,8 +1482,14 @@ final _bodies = cloneBodies('lib');
 /// when it is handed another source. Read: one shape, two doors (the
 /// transport row rebuilds on it, the sheet turns its page) and no helper
 /// of the shape anywhere — not merged by the rule of three.
+///
+/// 203 → 202 (2026-12-16, timesheet-export-words-are-flutters, folded).
+/// 🔬`near_clones.dart --top 400` on the lane over master (`b3d6b4b3c`):
+/// one gone, none added — `SheetLinePlace.paint | paintScaledText`
+/// (76%): a sheet line set its scale out again, the paper's way of setting
+/// a word narrow; it calls that way now.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 203;
+  const ceiling = 202;
 
   test(
     'near-miss copies across bodies do not grow past their count',
