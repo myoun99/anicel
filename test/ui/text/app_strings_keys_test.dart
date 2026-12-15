@@ -535,6 +535,7 @@ void main() {
     'instructionAddButton': (s) => s.instructionAddButton,
     'instructionDefTitle': (s) => s.instructionDefTitle,
     'instructionDefNameLabel': (s) => s.instructionDefNameLabel,
+    'instructionDefNameEmpty': (s) => s.instructionDefNameEmpty,
     'instructionEventEditTitle': (s) => s.instructionEventEditTitle,
     'instructionEventAddTitle': (s) => s.instructionEventAddTitle,
     'instructionMarkLabel': (s) => s.instructionMarkLabel,

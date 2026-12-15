@@ -9,6 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/ui/dialogs/instruction_set_editor_dialog.dart';
+import 'package:anicel/src/ui/text/app_strings.dart' show AppText;
+import 'package:anicel/src/ui/timeline/instruction_icon_palette.dart'
+    show instructionIconPalette;
 
 void main() {
   CameraInstructionSet initial() => CameraInstructionSet(
@@ -102,6 +105,76 @@ void main() {
       (def) => def.id == 'custom-1',
     );
     expect(added.name, 'TRACK');
+  });
+
+  Finder defWindow() =>
+      find.byKey(const ValueKey<String>('instruction-def-dialog'));
+  Finder nameField() =>
+      find.byKey(const ValueKey<String>('instruction-def-name-field'));
+  Future<void> tapKey(WidgetTester tester, String key) async {
+    await tester.tap(find.byKey(ValueKey<String>(key)));
+    await tester.pumpAndSettle();
+  }
+
+  // card an-empty-direction-mark-name-closes-the-window-with-save-lit
+  // (검증/서피스 12-15): Enter on an empty name shut the window, Save lit,
+  // and nothing came of it — a name is asked here as every name is.
+  testWidgets('🎯an empty name is refused as every name is: Enter and Save '
+      'keep the window up with its warning, and nothing joins', (
+    tester,
+  ) async {
+    final results = await open(tester);
+    await tapKey(tester, 'instruction-def-add-button');
+    await tester.enterText(nameField(), '   ');
+    // Enter in the field, as the platform hands it to a text field.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(defWindow(), findsOneWidget, reason: 'Enter kept it up');
+    expect(find.text(AppText.strings.instructionDefNameEmpty), findsOneWidget);
+    await tapKey(tester, 'instruction-def-save-button');
+    expect(defWindow(), findsOneWidget, reason: 'Save kept it up');
+
+    await tapKey(tester, 'instruction-def-cancel-button');
+    await tapKey(tester, 'instruction-set-save-button');
+    expect(results.single!.defs.map((def) => def.id), ['pan', 'zoom']);
+  });
+
+  testWidgets('a def renamed to nothing is refused too, and keeps its name', (
+    tester,
+  ) async {
+    final results = await open(tester);
+    await tapKey(tester, 'instruction-def-edit-pan');
+    await tester.enterText(nameField(), '');
+    await tapKey(tester, 'instruction-def-save-button');
+    expect(defWindow(), findsOneWidget);
+    expect(find.text(AppText.strings.instructionDefNameEmpty), findsOneWidget);
+
+    await tapKey(tester, 'instruction-def-cancel-button');
+    await tapKey(tester, 'instruction-set-save-button');
+    expect(results.single!.defs.first.name, 'PAN');
+  });
+
+  testWidgets('the icon, tint and mark picked under the name are saved with '
+      'it', (tester) async {
+    final results = await open(tester);
+    final icon = instructionIconPalette.keys.firstWhere((k) => k != 'note');
+    final tint = instructionColorPalette.first;
+    await tapKey(tester, 'instruction-def-add-button');
+    await tapKey(tester, 'instruction-icon-$icon');
+    await tapKey(tester, 'instruction-color-${tint.toRadixString(16)}');
+    await tapKey(
+      tester,
+      'instruction-mark-${CameraInstructionMarkType.fi.jsonValue}',
+    );
+    await tester.enterText(nameField(), 'TRACK');
+    await tapKey(tester, 'instruction-def-save-button');
+    await tapKey(tester, 'instruction-set-save-button');
+
+    final added = results.single!.defs.last;
+    expect(
+      (added.name, added.iconKey, added.colorValue, added.markType),
+      ('TRACK', icon, tint, CameraInstructionMarkType.fi),
+    );
   });
 
   testWidgets('cancel pops nothing', (tester) async {

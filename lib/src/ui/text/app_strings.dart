@@ -1135,6 +1135,7 @@ enum AppStrings {
   String get instructionAddButton => _s('instructionAddButton');
   String get instructionDefTitle => _s('instructionDefTitle');
   String get instructionDefNameLabel => _s('instructionDefNameLabel');
+  String get instructionDefNameEmpty => _s('instructionDefNameEmpty');
   String get instructionEventEditTitle => _s('instructionEventEditTitle');
   String get instructionEventAddTitle => _s('instructionEventAddTitle');
   String get instructionMarkLabel => _s('instructionMarkLabel');
@@ -3473,6 +3474,7 @@ enum AppStrings {
     'instructionAddButton': 'New instruction',
     'instructionDefTitle': 'Instruction',
     'instructionDefNameLabel': 'Name (FI, PAN, …)',
+    'instructionDefNameEmpty': 'Instruction name cannot be empty.',
     'instructionEventEditTitle': 'Edit instruction',
     'instructionEventAddTitle': 'New instruction',
     'instructionMarkLabel': 'Instruction (mark)',
@@ -5253,6 +5255,7 @@ enum AppStrings {
     'instructionAddButton': '新規指示記号',
     'instructionDefTitle': '指示記号',
     'instructionDefNameLabel': '名前（FI、PAN など）',
+    'instructionDefNameEmpty': '指示記号の名前を空にはできません。',
     'instructionEventEditTitle': '指示の編集',
     'instructionEventAddTitle': '新規指示',
     'instructionMarkLabel': '指示（記号）',
@@ -7492,6 +7495,7 @@ enum AppStrings {
     'instructionAddButton': '새 지시 기호',
     'instructionDefTitle': '지시 기호',
     'instructionDefNameLabel': '이름 (FI, PAN 등)',
+    'instructionDefNameEmpty': '지시 기호 이름은 비울 수 없습니다.',
     'instructionEventEditTitle': '지시 편집',
     'instructionEventAddTitle': '새 지시',
     'instructionMarkLabel': '지시 (기호)',
@@ -9775,6 +9779,7 @@ enum AppStrings {
     'instructionAddButton': 'Nouvelle indication',
     'instructionDefTitle': 'Indication',
     'instructionDefNameLabel': 'Nom (FI, PAN, …)',
+    'instructionDefNameEmpty': "Le nom de l'indication ne peut pas être vide.",
     'instructionEventEditTitle': "Modifier l'indication",
     'instructionEventAddTitle': 'Nouvelle indication',
     'instructionMarkLabel': 'Indication (repère)',
@@ -12092,6 +12097,7 @@ enum AppStrings {
     'instructionAddButton': '新建指示记号',
     'instructionDefTitle': '指示记号',
     'instructionDefNameLabel': '名称（FI、PAN 等）',
+    'instructionDefNameEmpty': '指示记号名称不能为空。',
     'instructionEventEditTitle': '编辑指示',
     'instructionEventAddTitle': '新建指示',
     'instructionMarkLabel': '指示（记号）',
