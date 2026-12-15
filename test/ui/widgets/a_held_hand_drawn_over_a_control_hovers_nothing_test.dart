@@ -183,6 +183,39 @@ void main() {
         );
         await settle(tester);
       });
+
+      // Every other walk here lets go over a control, so nothing went red
+      // with the leaving's forgiveness taken out (검증/메인PC's adversarial
+      // check, 2026-12-15): a hand held onto a control and drawn off it
+      // owed that control nothing more, wherever it was let go.
+      testWidgets('drawn held onto a control and off it to where nothing '
+          'is, let go there and moved on, raises that control\'s tooltip '
+          'nowhere — the hover owed went with the leaving', (tester) async {
+        await pump(tester);
+        final first = centerOf(tester, 'first');
+        final second = centerOf(tester, 'second');
+        const nowhere = Offset(1, 1);
+
+        final hand = await hoverOnto(tester, kind, first);
+        await hand.down(first);
+        await tester.pump();
+        await hand.moveTo(second);
+        await tester.pump();
+        await hand.moveTo(nowhere);
+        await tester.pump();
+        await hand.up();
+        await settle(tester);
+
+        await hand.moveBy(const Offset(1, 0));
+        expect(
+          SummonedTooltip.debugShownMessage,
+          isNull,
+          reason: 'the first move after, where nothing is',
+        );
+        await settle(tester);
+        expect(SummonedTooltip.debugTarget, isNull);
+        expect(says(tester, 'Second'), isFalse);
+      });
     });
   }
 
