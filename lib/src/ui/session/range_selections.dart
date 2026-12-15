@@ -366,6 +366,19 @@ class RangeSelections {
     rows: _selection.rowSelection.value,
   );
 
+  /// The selections as the press [pointer] found them: noted where its
+  /// down let them go ([noteFoundBy]), else as they stand.
+  HeldSelections foundBy(int pointer) => switch (_foundOnDown) {
+    (pointer: final down, :final found) when down == pointer => found,
+    _ => holdSelections(),
+  };
+
+  /// Notes the selections as they stand for the press [pointer], whose
+  /// down is about to let them go (`PressMenus.downLetsGo`).
+  void noteFoundBy(int pointer) =>
+      _foundOnDown = (pointer: pointer, found: holdSelections());
+  ({int pointer, HeldSelections found})? _foundOnDown;
+
   /// What a press menu does to the selections as it closes (🗣️I-188-Q7,
   /// 유저 2026-12-03: 「모든 우클릭 메뉴에 같은 규칙으로」): where its PRESS
   /// changed them — [before] to [made] — and none has begun since, they

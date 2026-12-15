@@ -392,6 +392,40 @@ void main() {
       expect(session.rowSelection.value, [drawn.last]);
     });
 
+    // A pen's hold is its right-click (I-188 「우클릭 또는 꾹」) — but a
+    // pen's down lets a selection go before any hold is known (R5 #12, the
+    // range layer): what comes back is what the PRESS found.
+    for (final inside in [true, false]) {
+      testWidgets('🎯a pen held on a block ${inside ? 'on' : 'off'} the rows '
+          'the hand selected — the menu closed gives them back', (
+        tester,
+      ) async {
+        final (session, drawn) = await blockOnFirstRow(tester);
+        final picked = inside ? drawn : [drawn.last];
+        session.rowSelectionVerbs
+          ..beginRowSelection(picked.first)
+          ..updateRowSelectionOver(drawn, picked.length - 1)
+          ..endRowSelection();
+        await tester.pumpAndSettle();
+        expect(session.rowSelection.value, picked, reason: '⛔premise');
+
+        final pen = await tester.startGesture(
+          timelineCellCenter(tester, session.activeLayerId!.value, 2),
+          kind: PointerDeviceKind.stylus,
+        );
+        await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+        await tester.pump();
+        await pen.up();
+        await tester.pumpAndSettle();
+        expect(_menuRows(tester), isNotEmpty, reason: '⛔premise: it opened');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(_menuRows(tester), isEmpty, reason: '⛔premise: it closed');
+
+        expect(session.rowSelection.value, picked);
+      });
+    }
+
     testWidgets('🎯a delete that asks first takes the rows it asked about — '
         'the selection goes once the window is answered', (tester) async {
       final session = await pumpTwoRows(tester);

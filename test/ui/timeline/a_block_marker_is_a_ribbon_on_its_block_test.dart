@@ -546,6 +546,9 @@ class _HeardMenus implements PressMenus {
     say('ruler menu');
     return true;
   }
+
+  @override
+  void downLetsGo(int pointer) {}
 }
 
 /// The ribbon a block marker on [frame] is drawn by.

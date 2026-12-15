@@ -602,6 +602,9 @@ class _TimelineFrameRangeGestureLayerState
                 _frameAt(event.localPosition),
               );
           if (_clearedOnDown) {
+            // 🗣️F-676: a held pen or mouse opens the menu after this down
+            // has let go — the menu puts back what the press found.
+            PressMenuScope.maybeOf(context)?.downLetsGo(event.pointer);
             widget.callbacks.onTapClear(row);
           }
         },

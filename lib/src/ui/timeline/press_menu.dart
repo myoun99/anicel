@@ -137,6 +137,10 @@ class PanelPressMenus implements PressMenus {
     ],
   );
 
+  @override
+  void downLetsGo(int pointer) =>
+      session.rangeSelections.noteFoundBy(pointer);
+
   /// [noun]'s menu ([entriesFor]), after [pick].
   bool _openOn(
     BuildContext context,
@@ -166,7 +170,7 @@ class PanelPressMenus implements PressMenus {
     required List<PanelFlyoutEntry> Function() entries,
   }) {
     final selections = session.rangeSelections;
-    final before = selections.holdSelections();
+    final before = selections.foundBy(held.down.pointer);
     pick();
     final made = selections.holdSelections();
     unawaited(
