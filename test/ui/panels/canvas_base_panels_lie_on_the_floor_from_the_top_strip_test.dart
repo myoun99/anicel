@@ -196,7 +196,7 @@ void main() {
   ) async {
     await pumpApp(tester);
     final tab = find.byKey(
-      ValueKey<String>('panel-tab-${EditorWorkspace.stopwatchTabId}'),
+      const ValueKey<String>('panel-tab-${EditorWorkspace.stopwatchTabId}'),
     );
     await tester.ensureVisible(tab);
     await tester.pumpAndSettle();
