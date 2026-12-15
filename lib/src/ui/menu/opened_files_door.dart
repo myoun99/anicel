@@ -38,8 +38,9 @@ typedef SortedOpen = ({
 /// picture · movie · sound · PDF and a settings file come in through the
 /// import window, a brush goes to the brush library, a font to this
 /// device's fonts, a program's shortcut files into a preset, a palette into
-/// the palettes and an fx plugin into this device's plugins — and what
-/// nothing opens is named.
+/// the palettes, an fx plugin into this device's plugins, a company paper
+/// and an fx preset into this device's own — and what nothing opens is
+/// named.
 ///
 /// A FOLDER is the files directly inside it, each sorted as it would be
 /// were they picked together ([filesDirectlyIn]) — one on a disk, or one
@@ -57,16 +58,10 @@ typedef SortedOpen = ({
 /// rules into the layers of one cut, through a door of its own.
 Future<SortedOpen> sortOpened(List<FolderGrant> handed) async {
   final projects = <ProjectPick>[];
-  final media = <FolderGrant>[];
-  final brushes = <FolderGrant>[];
-  final fonts = <FolderGrant>[];
-  final shortcuts = <FolderGrant>[];
-  final palettes = <FolderGrant>[];
-  final settings = <FolderGrant>[];
-  final fxPlugins = <FolderGrant>[];
-  final sheetForms = <FolderGrant>[];
-  final fxPresets = <FolderGrant>[];
   final refused = <String>[];
+  // A grant goes with the others of what it opens as — a project's pick
+  // with the projects, every other kind as the grant it came as.
+  final grants = {for (final kind in OpenedAs.values) kind: <FolderGrant>[]};
   final (:picked, :folders, :unlisted) = await _openFolders(handed);
   for (final grant in picked) {
     final named = grant.document?.uri ?? grant.path;
@@ -76,41 +71,26 @@ Future<SortedOpen> sortOpened(List<FolderGrant> handed) async {
     switch (openedAs(named)) {
       case OpenedAs.project:
         projects.add(projectPickOf(grant)!);
-      case OpenedAs.media:
-        media.add(grant);
-      case OpenedAs.brush:
-        brushes.add(grant);
-      case OpenedAs.font:
-        fonts.add(grant);
-      case OpenedAs.shortcuts:
-        shortcuts.add(grant);
-      case OpenedAs.settings:
-        settings.add(grant);
-      case OpenedAs.fxPlugin:
-        fxPlugins.add(grant);
-      case OpenedAs.palette:
-        palettes.add(grant);
-      case OpenedAs.sheetForm:
-        sheetForms.add(grant);
-      case OpenedAs.fxPreset:
-        fxPresets.add(grant);
+      case final kind?:
+        grants[kind]!.add(grant);
       case null:
         // Named as every pick's refusal names it: a file by its path, a
         // document by its own name (its URI says nothing).
         refused.add(grant.path ?? ProviderDocuments.nameOf(named));
     }
   }
+  List<FolderGrant> openedAsA(OpenedAs kind) => grants[kind]!;
   return (
     projects: projects,
-    media: media,
-    brushes: brushes,
-    fonts: fonts,
-    shortcuts: shortcuts,
-    palettes: palettes,
-    settings: settings,
-    fxPlugins: fxPlugins,
-    sheetForms: sheetForms,
-    fxPresets: fxPresets,
+    media: openedAsA(OpenedAs.media),
+    brushes: openedAsA(OpenedAs.brush),
+    fonts: openedAsA(OpenedAs.font),
+    shortcuts: openedAsA(OpenedAs.shortcuts),
+    palettes: openedAsA(OpenedAs.palette),
+    settings: openedAsA(OpenedAs.settings),
+    fxPlugins: openedAsA(OpenedAs.fxPlugin),
+    sheetForms: openedAsA(OpenedAs.sheetForm),
+    fxPresets: openedAsA(OpenedAs.fxPreset),
     refused: refused,
     folders: folders,
     unlisted: unlisted,

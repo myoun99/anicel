@@ -1510,8 +1510,17 @@ final _bodies = cloneBodies('lib');
 /// the engine read on 0..1 by hand, eight bytes for each of its own; the
 /// engine takes its bytes as they are now (`GpuDabTexture`), and the read
 /// by hand is gone.
+///
+/// 201 → 202 (2026-12-16, I-224 fx-presets-window). 🔬`near_clones.dart
+/// --top 400` on the lane over master (`4801302d3`): none gone, one added
+/// — `bringFxPresetFile | bringSheetFormFile` (75%): a library file read
+/// or refused with the refusal's words, kept, and what it added said.
+/// Read: one shape, two libraries (the papers' keep fits a picture, the
+/// presets' does not) — not merged by the rule of three. The step that
+/// reads a picked file for either was already one, and both windows call
+/// it now (`OpenedFilesDoor.bringGranted`).
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 201;
+  const ceiling = 202;
 
   test(
     'near-miss copies across bodies do not grow past their count',
