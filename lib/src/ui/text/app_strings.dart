@@ -890,6 +890,30 @@ enum AppStrings {
   /// (`EngineRefusals`, gpu-canonical-store-Q14).
   String get gpuRefusedNotice => _s('gpuRefusedNotice');
 
+  /// The window a cel whose picture would not read opens
+  /// (`unread_cel_window.dart`): its title, the fold over WHAT would not
+  /// read, and WHY — the file it is kept in, gone or not reading.
+  String get unreadCelTitle => _s('unreadCelTitle');
+  String get unreadCelHeading => _s('unreadCelHeading');
+  String get unreadCelFileGone => _s('unreadCelFileGone');
+  String get unreadCelFileBusy => _s('unreadCelFileBusy');
+  String get unreadCelRoomGone => _s('unreadCelRoomGone');
+  String get unreadCelRoomBusy => _s('unreadCelRoomBusy');
+
+  /// Its ways out, each with what pressing it leaves behind — what is lost,
+  /// and whether Undo brings it back.
+  String get unreadCelReadAgain => _s('unreadCelReadAgain');
+  String get unreadCelReadAgainToDraw => _s('unreadCelReadAgainToDraw');
+  String get unreadCelReadAgainToExport => _s('unreadCelReadAgainToExport');
+  String get unreadCelLastSaved => _s('unreadCelLastSaved');
+  String get unreadCelLastSavedTip => _s('unreadCelLastSavedTip');
+  String get unreadCelNoLastSavedTip => _s('unreadCelNoLastSavedTip');
+  String get unreadCelReset => _s('unreadCelReset');
+  String get unreadCelResetTip => _s('unreadCelResetTip');
+  String get unreadCelCancelTip => _s('unreadCelCancelTip');
+  String get unreadCelLeaveOut => _s('unreadCelLeaveOut');
+  String get unreadCelLeaveOutTip => _s('unreadCelLeaveOutTip');
+
   /// What the common window says once the app stands on another engine,
   /// its graphics device gone (`EngineRefusals.openedAnother`,
   /// a-lost-gpu-device-keeps-the-unsaved-tiles-Q1) …
@@ -3329,6 +3353,46 @@ enum AppStrings {
         "This project's file is no longer there — deleted or moved. Restore "
         'it now if it is still in a trash: the drawings already saved live '
         'only inside that file.',
+    'unreadCelTitle': 'Could not read a drawing',
+    'unreadCelHeading': 'Drawing not read',
+    'unreadCelFileGone':
+        'The project file this drawing is kept in is no longer there — '
+        'deleted or moved.',
+    'unreadCelFileBusy':
+        'The project file this drawing is kept in is there, but it does not '
+        'read, even read again.',
+    'unreadCelRoomGone':
+        'The copy of this drawing the app had set aside in its own working '
+        'folder while memory was full is no longer there.',
+    'unreadCelRoomBusy':
+        'The copy of this drawing the app had set aside in its own working '
+        'folder while memory was full is there, but it does not read, even '
+        'read again.',
+    'unreadCelReadAgain': 'Read again',
+    'unreadCelReadAgainToDraw':
+        'Nothing is lost. If it reads, this window closes and you draw on the '
+        'drawing as it was; if not, the window stays.',
+    'unreadCelReadAgainToExport':
+        'Nothing is lost. If it reads, the export goes on with it; if not, '
+        'the window stays.',
+    'unreadCelLastSaved': 'Load the last saved',
+    'unreadCelLastSavedTip':
+        'Puts this drawing as it was last saved in its place. What was done '
+        'to it since that save is lost, and Undo does not bring it back.',
+    'unreadCelNoLastSavedTip':
+        'The project file holds no saved version of this drawing — it was '
+        'never saved.',
+    'unreadCelReset': 'Reset',
+    'unreadCelResetTip':
+        'Starts this drawing over, empty. The drawing that does not read is '
+        'lost, and Undo does not bring it back.',
+    'unreadCelCancelTip':
+        'Changes nothing. The drawing stays as it is and is read again the '
+        'next time you draw on it.',
+    'unreadCelLeaveOut': 'Export without it',
+    'unreadCelLeaveOutTip':
+        'The export goes on with this drawing left out of its files, and says '
+        'what was left out when it ends. The project keeps the drawing.',
     'gpuRefusedNotice':
         'The graphics card could not complete an operation. What you just '
         'did may not have been applied. Save, then restart the program.',
@@ -5140,6 +5204,29 @@ enum AppStrings {
         'このプロジェクトが保存できなかった作業はアプリ内の失敗版にしかなく、失敗版はプログラムを閉じると消えます。残すには「名前を付けて保存」するか、ファイルメニューの「失敗版をバックアップ…」を使ってください。',
     'projectFileVanished':
         'このプロジェクトのファイルが見つかりません — 削除か移動された可能性があります。ゴミ箱に残っていれば今すぐ戻してください。保存済みの絵はそのファイルの中にしかありません。',
+    'unreadCelTitle': '絵を読めませんでした',
+    'unreadCelHeading': '読めなかった絵',
+    'unreadCelFileGone': 'この絵が入っているプロジェクトファイルがありません — 削除されたか移動されました。',
+    'unreadCelFileBusy': 'この絵が入っているプロジェクトファイルはありますが、読み直しても読めません。',
+    'unreadCelRoomGone':
+        'メモリが足りないときにアプリが自分の作業フォルダーへ退避しておいたこの絵のコピーがありません。',
+    'unreadCelRoomBusy':
+        'メモリが足りないときにアプリが自分の作業フォルダーへ退避しておいたこの絵のコピーはありますが、読み直しても読めません。',
+    'unreadCelReadAgain': '読み直す',
+    'unreadCelReadAgainToDraw':
+        '失うものはありません。読めればこの画面が閉じ、その絵にそのまま描けます。読めなければ画面は残ります。',
+    'unreadCelReadAgainToExport':
+        '失うものはありません。読めればその絵を入れて書き出しを続けます。読めなければ画面は残ります。',
+    'unreadCelLastSaved': '最後の保存版を読み込む',
+    'unreadCelLastSavedTip':
+        'この絵を最後に保存したときの絵に置き換えます。その保存のあとにこの絵にした作業は失われ、元に戻すでは戻りません。',
+    'unreadCelNoLastSavedTip': 'プロジェクトファイルにこの絵の保存版がありません — 一度も保存されていない絵です。',
+    'unreadCelReset': '初期化',
+    'unreadCelResetTip': 'この絵を空の絵からやり直します。読めなかった絵は失われ、元に戻すでは戻りません。',
+    'unreadCelCancelTip': '何も変えません。絵はそのままにし、次に描くときにもう一度読みます。',
+    'unreadCelLeaveOut': '除いて書き出す',
+    'unreadCelLeaveOutTip':
+        'この絵を除いたまま書き出しを続け、終わったら抜けたものを知らせます。プロジェクトの絵はそのままです。',
     'gpuRefusedNotice':
         'グラフィックカードが処理を完了できませんでした。直前の操作が反映されていない可能性があります。保存してからプログラムを再起動してください。',
     'gpuStartedAgainNotice':
@@ -5930,6 +6017,7 @@ enum AppStrings {
     'importWarning.soundMissing': 'この場所に音声ファイルがありません: {path}',
     'importWarning.celUnreadable': '{file}: 絵を読めませんでした — {detail}',
     'importWarning.fileUnreadable': '{file}: ファイルを読めませんでした — {detail}',
+    'importWarning.celLeftOutUnread': '{place}: 読めなかったため除きました',
     'importWarning.psdBitDepth': '{depth}ビットのドキュメントを8ビットに落としました。',
     'importWarning.psdVectorMask': '{name}: ベクターマスクを無視しました。',
     'importWarning.psdComposite': '合成画像の圧縮形式 {compression} には対応していません — 飛ばしました。',
@@ -7410,6 +7498,27 @@ enum AppStrings {
         '이 프로젝트의 파일이 사라졌습니다 — 지워졌거나 옮겨졌습니다. 휴지통에 아직 있다면 지금 되살리세요. 이미 저장했던 그림들은 그 파일 안에만 있습니다.',
     // 🗣️유저 2026-11-11 (gpu-canonical-store-Q14) chose this sentence as
     // it stands: the other languages say it after this one.
+    'unreadCelTitle': '그림을 읽지 못했습니다',
+    'unreadCelHeading': '읽지 못한 그림',
+    'unreadCelFileGone': '이 그림이 들어 있는 프로젝트 파일이 없습니다 — 지워지거나 옮겨졌습니다.',
+    'unreadCelFileBusy': '이 그림이 들어 있는 프로젝트 파일은 있지만, 다시 읽어도 읽히지 않습니다.',
+    'unreadCelRoomGone': '메모리가 찼을 때 앱이 자기 작업 폴더에 옮겨 둔 이 그림의 사본이 없습니다.',
+    'unreadCelRoomBusy':
+        '메모리가 찼을 때 앱이 자기 작업 폴더에 옮겨 둔 이 그림의 사본은 있지만, 다시 읽어도 읽히지 않습니다.',
+    'unreadCelReadAgain': '다시 읽기',
+    'unreadCelReadAgainToDraw':
+        '잃는 것은 없습니다. 읽히면 창이 닫히고 그 그림에 그대로 그립니다. 안 읽히면 창이 남습니다.',
+    'unreadCelReadAgainToExport':
+        '잃는 것은 없습니다. 읽히면 그 그림을 넣어 내보내기를 이어 갑니다. 안 읽히면 창이 남습니다.',
+    'unreadCelLastSaved': '마지막 저장 판 불러오기',
+    'unreadCelLastSavedTip':
+        '이 그림을 마지막으로 저장했을 때의 그림으로 바꿉니다. 그 저장 뒤 이 그림에 한 작업은 사라지고, 실행 취소로 돌아오지 않습니다.',
+    'unreadCelNoLastSavedTip': '프로젝트 파일에 이 그림의 저장 판이 없습니다 — 저장한 적이 없는 그림입니다.',
+    'unreadCelReset': '초기화',
+    'unreadCelResetTip': '이 그림을 빈 그림에서 다시 시작합니다. 읽지 못한 그림은 사라지고, 실행 취소로 돌아오지 않습니다.',
+    'unreadCelCancelTip': '아무것도 바꾸지 않습니다. 그림은 그대로 두고, 다음에 그릴 때 다시 읽습니다.',
+    'unreadCelLeaveOut': '뺀 채로 내보내기',
+    'unreadCelLeaveOutTip': '이 그림을 뺀 채로 내보내기를 이어 가고, 끝나면 빠진 것을 알립니다. 프로젝트의 그림은 그대로입니다.',
     'gpuRefusedNotice':
         '그래픽 장치가 작업을 처리하지 못했습니다. 방금 한 작업이 반영되지 않았을 수 있습니다. 저장한 뒤 앱을 다시 시작해 주세요.',
     // 🗣️유저 2026-11-11 (a-lost-gpu-device-keeps-the-unsaved-tiles-Q1):
@@ -8208,6 +8317,7 @@ enum AppStrings {
     'importWarning.soundMissing': '사운드 파일이 이 자리에 없습니다: {path}',
     'importWarning.celUnreadable': '{file}: 그림을 읽지 못했습니다 — {detail}',
     'importWarning.fileUnreadable': '{file}: 파일을 읽지 못했습니다 — {detail}',
+    'importWarning.celLeftOutUnread': '{place}: 읽지 못해 뺐습니다',
     'importWarning.psdBitDepth': '{depth}비트 문서를 8비트로 낮췄습니다.',
     'importWarning.psdVectorMask': '{name}: 벡터 마스크를 무시했습니다.',
     'importWarning.psdComposite': '합성 이미지의 압축 방식 {compression} 은(는) 지원하지 않습니다 — 건너뛰었습니다.',
@@ -9739,6 +9849,47 @@ enum AppStrings {
         "Le fichier de ce projet n'est plus là — supprimé ou déplacé. "
         "Restaurez-le maintenant s'il est encore dans une corbeille : les "
         'dessins déjà enregistrés ne vivent que dans ce fichier.',
+    'unreadCelTitle': 'Impossible de lire un dessin',
+    'unreadCelHeading': 'Dessin non lu',
+    'unreadCelFileGone':
+        "Le fichier de projet qui contient ce dessin n'est plus là — supprimé "
+        'ou déplacé.',
+    'unreadCelFileBusy':
+        'Le fichier de projet qui contient ce dessin est là, mais il ne se '
+        'lit pas, même relu.',
+    'unreadCelRoomGone':
+        "La copie de ce dessin que l'application avait mise de côté dans son "
+        "propre dossier de travail quand la mémoire était pleine n'est plus "
+        'là.',
+    'unreadCelRoomBusy':
+        "La copie de ce dessin que l'application avait mise de côté dans son "
+        'propre dossier de travail quand la mémoire était pleine est là, mais '
+        'elle ne se lit pas, même relue.',
+    'unreadCelReadAgain': 'Relire',
+    'unreadCelReadAgainToDraw':
+        "Rien n'est perdu. S'il se lit, cette fenêtre se ferme et vous "
+        "dessinez sur le dessin tel qu'il était ; sinon, la fenêtre reste.",
+    'unreadCelReadAgainToExport':
+        "Rien n'est perdu. S'il se lit, l'export continue avec lui ; sinon, "
+        'la fenêtre reste.',
+    'unreadCelLastSaved': "Charger l'enregistré",
+    'unreadCelLastSavedTip':
+        'Remplace ce dessin par celui du dernier enregistrement. Ce qui y a '
+        'été fait depuis est perdu, et Annuler ne le ramène pas.',
+    'unreadCelNoLastSavedTip':
+        'Le fichier de projet ne contient aucune version enregistrée de ce '
+        "dessin — il n'a jamais été enregistré.",
+    'unreadCelReset': 'Réinitialiser',
+    'unreadCelResetTip':
+        'Recommence ce dessin à vide. Le dessin qui ne se lit pas est perdu, '
+        'et Annuler ne le ramène pas.',
+    'unreadCelCancelTip':
+        'Ne change rien. Le dessin reste tel quel et sera relu la prochaine '
+        'fois que vous dessinerez dessus.',
+    'unreadCelLeaveOut': 'Exporter sans lui',
+    'unreadCelLeaveOutTip':
+        "L'export continue sans ce dessin dans ses fichiers et dit, à la fin, "
+        'ce qui manque. Le projet garde le dessin.',
     'gpuRefusedNotice':
         "La carte graphique n'a pas pu terminer une opération. Ce que vous "
         "venez de faire n'a peut-être pas été appliqué. Enregistrez, puis "
@@ -10567,6 +10718,8 @@ enum AppStrings {
         '{file} : impossible de lire l\'image — {detail}',
     'importWarning.fileUnreadable':
         '{file} : impossible de lire le fichier — {detail}',
+    'importWarning.celLeftOutUnread':
+        '{place} : laissé de côté — le dessin ne se lisait pas',
     'importWarning.psdBitDepth': 'Document {depth} bits ramené à 8 bits.',
     'importWarning.psdVectorMask': '{name} : masque vectoriel ignoré.',
     'importWarning.psdComposite':
@@ -12128,6 +12281,23 @@ enum AppStrings {
         '此项目未能保存的工作只存在于应用内的失败副本中，程序关闭后失败副本会消失。如需保留，请使用“另存为”，或文件菜单中的“备份失败副本…”。',
     'projectFileVanished':
         '此项目的文件已不在原处 — 可能被删除或移动了。若还能从回收站恢复，请现在恢复：已保存过的画面只存在于该文件中。',
+    'unreadCelTitle': '无法读取画面',
+    'unreadCelHeading': '未能读取的画面',
+    'unreadCelFileGone': '存放此画面的项目文件已不存在——已被删除或移动。',
+    'unreadCelFileBusy': '存放此画面的项目文件仍在，但重新读取也无法读取。',
+    'unreadCelRoomGone': '内存不足时应用移到自己工作文件夹里的此画面的副本已不存在。',
+    'unreadCelRoomBusy': '内存不足时应用移到自己工作文件夹里的此画面的副本仍在，但重新读取也无法读取。',
+    'unreadCelReadAgain': '重新读取',
+    'unreadCelReadAgainToDraw': '不会丢失任何内容。读取成功则关闭此窗口，可在该画面上照常绘制；读取失败则窗口保留。',
+    'unreadCelReadAgainToExport': '不会丢失任何内容。读取成功则带上该画面继续导出；读取失败则窗口保留。',
+    'unreadCelLastSaved': '载入上次保存的画面',
+    'unreadCelLastSavedTip': '将此画面换成上次保存时的画面。该次保存之后对此画面所做的工作将丢失，且撤销无法恢复。',
+    'unreadCelNoLastSavedTip': '项目文件中没有此画面的保存版本——它从未被保存过。',
+    'unreadCelReset': '重置',
+    'unreadCelResetTip': '将此画面从空白重新开始。未能读取的画面将丢失，且撤销无法恢复。',
+    'unreadCelCancelTip': '不做任何更改。画面保持原样，下次绘制时会重新读取。',
+    'unreadCelLeaveOut': '不含此画面导出',
+    'unreadCelLeaveOutTip': '不含此画面继续导出，结束后告知缺少的内容。项目中的画面保持不变。',
     'gpuRefusedNotice': '显卡未能完成操作。刚才的操作可能没有生效。请保存后重新启动程序。',
     'gpuStartedAgainNotice': '显卡已重新启动。您可以继续工作。正在绘制的笔画可能没有生效。',
     'gpuWentUnsaid': '无法确定原因。常见原因是显卡驱动更新、从睡眠中唤醒或驱动程序错误。',
@@ -12878,6 +13048,7 @@ enum AppStrings {
     'importWarning.soundMissing': '此位置没有声音文件：{path}',
     'importWarning.celUnreadable': '{file}：无法读取该画面——{detail}',
     'importWarning.fileUnreadable': '{file}：无法读取文件——{detail}',
+    'importWarning.celLeftOutUnread': '{place}：未能读取，已略去',
     'importWarning.psdBitDepth': '{depth} 位文档已降为 8 位。',
     'importWarning.psdVectorMask': '{name}：已忽略矢量蒙版。',
     'importWarning.psdComposite': '合成图像使用压缩方式 {compression}——已跳过。',

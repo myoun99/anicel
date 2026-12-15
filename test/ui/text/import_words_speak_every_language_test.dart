@@ -100,6 +100,7 @@ void main() {
     'clippingNotApplied',
     'layerMaskNotApplied',
     'lockNotImported',
+    'celLeftOutUnread',
   ];
 
   for (final language in translated) {
