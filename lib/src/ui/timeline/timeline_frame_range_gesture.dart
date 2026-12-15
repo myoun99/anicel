@@ -585,8 +585,16 @@ class _TimelineFrameRangeGestureLayerState
           // 🗣️I-182: nor a SHIFT press — it makes the selection itself, from
           // where the surface stands ([_shiftPress]), and its region has
           // heard the down before this listener does.
+          //
+          // 🗣️F-676: nor a right-click — the press menu's
+          // ([InstantTapRegion.pressIsPrimary], as the release below asks):
+          // its pick lets go what a tap would, where the menu sees it go and
+          // puts it back as it closes (`RangeSelections.letGoWhatThePressMade`).
+          // ↩️Till 12-15 this down let the rows go before the menu opened,
+          // and nothing came back.
           final row = _rowNow;
           _clearedOnDown =
+              InstantTapRegion.pressIsPrimary(event) &&
               AppInput.timelineEditPanDevices.contains(event.kind) &&
               !_takesShift(event.kind) &&
               !widget.callbacks.isInSelection(

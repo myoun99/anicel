@@ -322,6 +322,76 @@ void main() {
       expect(session.rowSelection.value, drawn);
     });
 
+    // 검증/서피스 12-15 on the F-676 card: the user's first words were
+    // 「레이어나 블록 우클릭」.
+    Future<(EditorSessionManager, List<LayerRowAddress>)> blockOnFirstRow(
+      WidgetTester tester,
+    ) async {
+      final session = await pumpTwoRows(tester);
+      session
+        ..selectFrameIndex(2)
+        ..createDrawingAtCurrentFrame();
+      final drawn = [
+        for (final layer in session.requireActiveCut.layers)
+          if (layer.kind == LayerKind.animation) LayerRowAddress(layer.id),
+      ];
+      expect(
+        drawn.first.layerId,
+        session.activeLayerId,
+        reason: '⛔premise: the block is on the first drawing row',
+      );
+      return (session, drawn);
+    }
+
+    Future<void> rightClickTheBlockAndClose(
+      WidgetTester tester,
+      EditorSessionManager session,
+      List<TimelineRowAddress> rowsWhileOpen,
+    ) async {
+      await _rightClick(
+        tester,
+        timelineCellCenter(tester, session.activeLayerId!.value, 2),
+      );
+      expect(_menuRows(tester), isNotEmpty, reason: '⛔premise: it opened');
+      expect(session.currentFrameIndex, 2, reason: '⛔premise');
+      expect(session.rowSelection.value, rowsWhileOpen, reason: 'while open');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(_menuRows(tester), isEmpty, reason: '⛔premise: it closed');
+    }
+
+    testWidgets('🎯rows the hand selected, a block on one of them '
+        'right-clicked — inside them: the menu closed leaves them all', (
+      tester,
+    ) async {
+      final (session, drawn) = await blockOnFirstRow(tester);
+      session.rowSelectionVerbs
+        ..beginRowSelection(drawn.first)
+        ..updateRowSelectionOver(drawn, 1)
+        ..endRowSelection();
+      await tester.pumpAndSettle();
+      expect(session.rowSelection.value, drawn, reason: '⛔premise');
+
+      await rightClickTheBlockAndClose(tester, session, drawn);
+
+      expect(session.rowSelection.value, drawn);
+    });
+
+    testWidgets('🎯a row the hand selected, a block on another row '
+        'right-clicked — the press lets it go, the menu closed gives it '
+        'back', (tester) async {
+      final (session, drawn) = await blockOnFirstRow(tester);
+      session.rowSelectionVerbs
+        ..beginRowSelection(drawn.last)
+        ..endRowSelection();
+      await tester.pumpAndSettle();
+      expect(session.rowSelection.value, [drawn.last], reason: '⛔premise');
+
+      await rightClickTheBlockAndClose(tester, session, const []);
+
+      expect(session.rowSelection.value, [drawn.last]);
+    });
+
     testWidgets('🎯a delete that asks first takes the rows it asked about — '
         'the selection goes once the window is answered', (tester) async {
       final session = await pumpTwoRows(tester);
