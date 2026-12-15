@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import 'ellipsis_text.dart';
+import 'press_outside_closes.dart';
 
 /// Builds an anchored popup's content. [close] is how the content dismisses
 /// itself — a picker that closes on pick, a Done button. Both kinds of
@@ -173,42 +174,35 @@ Future<T?> showAnchoredPopup<T>(
     // ↩️`false` from R27 #5 (2026-07-22) to F-450 (2026-10-23), and Escape
     // went with it: Flutter hands a route's Escape to this flag
     // (`_DismissModalAction`), and R27 #5 meant only the barrier's TAP. That
-    // tap cannot come — the field below takes every press first — so the
-    // flag now says only the window's other ways out, Escape and a screen
-    // reader's dismiss, as every other window has them (`showDialogVerb`).
+    // tap cannot come — the field ([PressOutsideCloses]) takes every press
+    // outside first — so the flag says the window's other ways out, Escape
+    // and a screen reader's dismiss, as every other window has them
+    // (`showDialogVerb`), and it is what lays the field.
     // 유저 2026-10-23 (F-450), the pressure window up: 「키보드도 안먹힘」.
     barrierDismissible: true,
     barrierColor: Colors.transparent,
     // Flyout rule (R4 #2): the popup appears in one frame.
     transitionDuration: Duration.zero,
     pageBuilder: (context, _, _) {
-      return Stack(
-        children: [
-          // Dismissal is on pointer DOWN outside, NOT the barrier's tap
-          // (R27 #5): Flutter's modal barrier closes on a completed TAP, so
-          // a drag started outside — a slider grab, a canvas stroke — left
-          // the popup hanging. "드래그든 뭐든 다른곳 조작하면 사라지도록".
-          // 🗣️fx-button-first-click-after-install-is-swallowed-Q1 (유저
-          // 11-11): 「지금대로 — 닫기만 한다」 — the press outside closes
-          // the popup and reaches nothing under it.
-          Positioned.fill(
-            key: ValueKey<String>('$label-dismiss-field'),
-            child: Listener(
-              behavior: HitTestBehavior.opaque,
-              onPointerDown: (_) => Navigator.of(context).maybePop(),
-            ),
-          ),
-          Positioned(
-            left: placement.left,
-            top: placement.top,
-            width: width,
-            child: Builder(
-              builder: (context) => _AnchoredPopupSurface(
-                child: builder(context, () => Navigator.of(context).maybePop()),
+      return PressOutsideCloses(
+        label: label,
+        child: Stack(
+          children: [
+            Positioned(
+              left: placement.left,
+              top: placement.top,
+              width: width,
+              child: Builder(
+                builder: (context) => _AnchoredPopupSurface(
+                  child: builder(
+                    context,
+                    () => Navigator.of(context).maybePop(),
+                  ),
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     },
   ).whenComplete(() => open?.remove(popup));

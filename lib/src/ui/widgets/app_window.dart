@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'app_tooltip.dart';
 import 'app_icon_button.dart';
 import 'ellipsis_text.dart';
+import 'press_outside_closes.dart';
 import 'settings_rows.dart' show settingsHelpTooltip;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
@@ -319,11 +320,17 @@ class AppWindow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final body = _WindowEnter(
       press: actions.where((action) => action.enters).firstOrNull?.onPressed,
       child: Padding(padding: bodyPadding, child: this.body),
     );
+    // F-712: every window closes on a press outside it the moment the press
+    // comes down, a drag as much as a click.
+    return PressOutsideCloses(label: 'window', child: _dialog(context, body));
+  }
+
+  Widget _dialog(BuildContext context, Widget body) {
+    final theme = Theme.of(context);
     return Dialog(
       key: windowKey,
       // A window the hand places stands where it was put, not inside the

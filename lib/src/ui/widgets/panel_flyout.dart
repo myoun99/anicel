@@ -18,6 +18,7 @@ import 'app_icon_button.dart';
 import 'boolean_dot.dart';
 import 'ellipsis_text.dart';
 import 'keyboard_press.dart';
+import 'press_outside_closes.dart';
 import 'rail_glyph_button.dart';
 
 /// One entry of a [showPanelFlyout] list.
@@ -839,6 +840,9 @@ Future<bool?> _showFlyout(
     popUpAnimationStyle: instantMenuAnimation,
     constraints: _MenuWidth.rows,
     items: [
+      // F-712: the list closes on a press outside it the moment the press
+      // comes down — a drag as much as a click.
+      const _PressOutsideEntry(),
       for (final entry in shown)
         switch (entry) {
           PanelFlyoutHeader(:final label, :final action) =>
@@ -2455,6 +2459,28 @@ class PanelFlyoutChip extends StatelessWidget {
             child: body,
           );
   }
+}
+
+/// The list's [PressOutsideCloses], as an entry of no height: the list's
+/// page is Flutter's ([showMenu]), and its entries are the one part of it
+/// the flyout builds.
+class _PressOutsideEntry extends PopupMenuEntry<PanelFlyoutItem> {
+  const _PressOutsideEntry();
+
+  @override
+  double get height => 0;
+
+  @override
+  bool represents(PanelFlyoutItem? value) => false;
+
+  @override
+  State<_PressOutsideEntry> createState() => _PressOutsideEntryState();
+}
+
+class _PressOutsideEntryState extends State<_PressOutsideEntry> {
+  @override
+  Widget build(BuildContext context) =>
+      const PressOutsideCloses(label: 'flyout', child: SizedBox.shrink());
 }
 
 /// A flyout control row's CONTENTS, drawn as if the row were enabled.
