@@ -173,6 +173,7 @@ void main() {
     'seNameTagPreviewLine': (s) => s.seNameTagPreviewLine,
     'seLinkedAudioLabel': (s) => s.seLinkedAudioLabel,
     'seLinkedAudioNone': (s) => s.seLinkedAudioNone,
+    'seAudioOffsetLabel': (s) => s.seAudioOffsetLabel,
     'seUnlinkAudio': (s) => s.seUnlinkAudio,
     'keySideIncoming': (s) => s.keySideIncoming,
     'keySideOutgoing': (s) => s.keySideOutgoing,
