@@ -617,12 +617,24 @@ void main() {
       ),
     );
     await pumpCels(tester, session);
-    await tapKey(tester, 'export-cels-kind-direction');
-
     String strongIn(AppLanguage language) => AppStrings.of(
       language,
     ).instructionStrengthWord(InstructionStrength.strong);
     final language = session.languageSettings.value.notationLanguage;
+    final drawn = session
+        .cutById(cut1)!
+        .layers
+        .singleWhere((layer) => layer.kind == LayerKind.instruction)
+        .frames
+        .single
+        .id;
+    expect(
+      pill(tester, 'export-cels-direction-inst-${drawn.spelling}').label,
+      'DF(${strongIn(language)})',
+      reason: 'the pill that lays it names it so too',
+    );
+
+    await tapKey(tester, 'export-cels-kind-direction');
     expect(tester.celsBoardBlocksOf('inst'), [
       ('DF(${strongIn(language)})', true),
     ]);
