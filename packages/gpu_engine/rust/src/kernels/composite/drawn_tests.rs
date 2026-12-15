@@ -404,9 +404,10 @@ fn a_view_s_sheets_show_its_screens_as_sheets_laid_anew_do() {
 // moved, nothing it laid stays where it was, and nothing past its world is
 // read — the worlds' right and bottom cut into the page, and the view sees
 // the page's ink past them, where the texture holds what an earlier world
-// laid there; the interior's tiles are one pool's for both worlds (kept.rs
-// `Kept::made`: a tile made of the same holds the one made before), so a
-// sheet that kept its rows would lay the worlds' edges alone. Two worlds shown by turns,
+// laid there. Each screen is laid over the one before, a film whose tiles
+// it holds where they meet (kept.rs `Kept::made_over`, as a frame over its
+// ghosts is): a sheet that kept its rows over a moved world would lay again
+// the tiles the film does not hold alone. Two worlds shown by turns,
 // neither holding the other, come to one texture as large as both; a world
 // held more than twice over is a sheet of its own size.
 #[test]
@@ -424,27 +425,29 @@ fn a_view_s_sheet_keeps_its_texture_through(view: Camera) {
         ShowStep::Screen { screen: 0, camera: view, opacity: WHOLE },
     ];
     let (pages, set, _) = composite_of(noise(3), CANVAS);
-    let screen_over = |world: [i32; 4]| {
-        let mut screen = Screen::new(world, 1.0).expect("screen");
-        screen.compose(engine, composite, &laid(&pages, &set), world, composite.widest()).expect("compose");
-        screen
-    };
+    let (plan, budget) = (laid(&pages, &set), composite.widest());
     let bytes = |(width, height): (i32, i32)| (width * height * 4) as u64;
     let [left, top, right, bottom] = WORLD;
     let (wide, tall) = ([left, top + 20, right, bottom - 100], [left + 30, top, right - 100, bottom]);
-    let mut kept = Shown::default();
+    let (mut kept, mut film) = (Shown::default(), None::<Screen>);
     let mut shown = |world: [i32; 4]| {
-        let screen = screen_over(world);
+        let mut screen = Screen::new(world, 1.0).expect("screen");
+        match &film {
+            Some(before) => screen.compose_over(engine, composite, &plan, before, [0; 4], budget),
+            None => screen.compose(engine, composite, &plan, world, budget),
+        }
+        .expect("compose");
         let shown = shown_through(&mut kept, &[&screen], &steps);
         let anew = shown_through(&mut Shown::default(), &[&screen], &steps);
         assert!(shown == anew, "{:?} over {world:?}: as laid anew", view.mode);
+        film = Some(screen);
         (kept.bytes(), kept.textures())
     };
-    assert_eq!(shown(wide).0, bytes((right - left, bottom - top - 120)), "the premise: a sheet of its world");
-    let both = shown(tall);
+    assert_eq!(shown(tall).0, bytes((right - left - 130, bottom - top)), "the premise: a sheet of its world");
+    let both = shown(wide);
     assert_eq!(both.0, bytes((right - left, bottom - top)), "as large as both");
-    assert_eq!(shown(wide), both, "kept");
     assert_eq!(shown(tall), both, "kept");
+    assert_eq!(shown(wide), both, "kept");
     let small = [left, top, left + (right - left) / 2, top + (bottom - top) / 2];
     assert_eq!(shown(small).0, bytes((small[2] - left, small[3] - top)), "held more than twice over: its own size");
 }
