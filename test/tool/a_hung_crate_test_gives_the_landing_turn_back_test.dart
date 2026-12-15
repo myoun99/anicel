@@ -21,9 +21,9 @@ void main() {
     expect(
       lane,
       contains(
-        r'CARGO_TURN_LIMIT="${LANE_CRATE_LIMIT:-'
+        r'&& export CARGO_TURN_LIMIT="${LANE_CRATE_LIMIT:-'
         r'$((CRATE_LIMIT_MINUTES * 60))}" \'
-        '\n        bash "\$ROOT/tool/cargo_turn.sh" \\\n'
+        '\n      && bash "\$ROOT/tool/cargo_turn.sh" \\\n'
         '        test --locked --offline --no-fail-fast --workspace',
       ),
     );

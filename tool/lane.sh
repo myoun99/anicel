@@ -1196,8 +1196,8 @@ cmd_crate() {
     # crate at a time, and not always the one: with cpal gone it said no
     # `symphonia` was found, so the list is crates_not_here's.
     (cd "$p/packages/gpu_engine/rust" \
-      && CARGO_TURN_LIMIT="${LANE_CRATE_LIMIT:-$((CRATE_LIMIT_MINUTES * 60))}" \
-        bash "$ROOT/tool/cargo_turn.sh" \
+      && export CARGO_TURN_LIMIT="${LANE_CRATE_LIMIT:-$((CRATE_LIMIT_MINUTES * 60))}" \
+      && bash "$ROOT/tool/cargo_turn.sh" \
         test --locked --offline --no-fail-fast --workspace ${flag:+"$flag"}) >>"$log" 2>&1 || {
       code=$?
       if [ "$code" -eq 124 ]; then
