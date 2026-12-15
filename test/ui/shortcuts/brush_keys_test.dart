@@ -760,6 +760,59 @@ void main() {
       ]);
     });
 
+    // 🗣️two-chips-fold-a-shortcut-name-into-three-lines-Q3 b: the window's
+    // least is what every row the list can show needs — a brush in a
+    // group's bundle too, shut as every bundle stands when the window opens
+    // (I-56-Q1). Were it only the rows the bundles leave showing, opening
+    // the bundle over the widest row would widen the window under the hand,
+    // and shutting it narrow it again.
+    testWidgets('the window is as wide with a bundle shut as open, where its '
+        'widest row is a brush in it', (tester) async {
+      final bindings = await pump(tester);
+      double window() => tester
+          .getSize(
+            find
+                .descendant(
+                  of: find.byKey(
+                    const ValueKey<String>('shortcut-settings-dialog'),
+                  ),
+                  matching: find.byType(ConstrainedBox),
+                )
+                .first,
+          )
+          .width;
+      final stock = window();
+      bindings.setActivators(presetId('maru'), const [
+        SingleActivator(
+          LogicalKeyboardKey.numpadSubtract,
+          control: true,
+          shift: true,
+          alt: true,
+        ),
+      ]);
+      await tester.pump();
+      final shut = window();
+      final inksTwirl = twirlOf(groupId(inks));
+      for (final open in [true, false]) {
+        await bringIn(tester, inksTwirl);
+        await tester.tap(inksTwirl);
+        await tester.pump();
+        expect(isOpen(tester, groupId(inks)), open, reason: '⛔premise');
+        if (open) {
+          expect(
+            window(),
+            greaterThan(stock),
+            reason: '⛔premise: the brush is the widest row',
+          );
+        }
+        expect(
+          window(),
+          shut,
+          reason: open ? 'the bundle opened' : 'the bundle shut again',
+        );
+      }
+    });
+
     testWidgets('the eraser\'s bundles open by their own twirls', (
       tester,
     ) async {
