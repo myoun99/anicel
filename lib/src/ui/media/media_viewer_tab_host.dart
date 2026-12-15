@@ -1158,7 +1158,8 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
   /// 없애고, 동영상같은거면 아래에 재생ui 넣고」): a document that RUNS — its
   /// pages advance by themselves, or it sounds ([MediaRun.canPlay]) — gets
   /// the transport under it ([_player]); a book gets the page turner there
-  /// instead (F-383); a single picture gets neither ([_transport]).
+  /// instead (F-383); a single picture gets the transport's place, empty
+  /// ([_transport]).
   ///
   /// ↩️Every document wore the strip on the left edge, and one that ran had
   /// PLAY at the head of it — a movie turned its frames by the page
@@ -1167,21 +1168,31 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
 
   /// The band under the document stood on — page [pageIndex] of
   /// [pageCount]: the transport of one that runs, the page turner of a
-  /// book ([CanvasTransportBand.ofPages] — none below two pages).
-  CanvasTransportBand? _transport(
+  /// book ([CanvasTransportBand.ofPages] — none below two pages), and the
+  /// transport of a still, its place kept and empty ([TransportBar], one
+  /// frame — the import window's preview's, the same bar).
+  ///
+  /// 🗣️H92-Q1 (유저 2026-11-26): 「자리는 남기고 비운다」 — 「다른곳에서도
+  /// 동일적용되게 통일」. ↩️Till 12-15 a still had no band here (F-289
+  /// 「한장짜리면 그 알약조차 없애고」), and a picture turned to a movie
+  /// grew the band under it (검증/서피스 12-15, card
+  /// a-still-picture-preview-shows-no-playbar).
+  CanvasTransportBand _transport(
     BuildContext context,
     int pageIndex,
     int pageCount,
   ) => _runs
       ? _player(context)
       : CanvasTransportBand.ofPages(
-          context,
-          keyPrefix: widget.viewerId,
-          page: viewerPage(pageIndex, pageCount),
-          onTurnTo: _turnToPage,
-        );
+              context,
+              keyPrefix: widget.viewerId,
+              page: viewerPage(pageIndex, pageCount),
+              onTurnTo: _turnToPage,
+            ) ??
+            _player(context);
 
-  /// The transport under a document that runs. What it counts is the run's
+  /// The transport under a document that runs — and under a still, where
+  /// its one frame keeps the place empty. What it counts is the run's
   /// ([MediaRun.frameCount]): a movie's own frames, and a sound's length in
   /// the project's frames — the frames the import window counts the same
   /// sound in.
