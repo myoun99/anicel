@@ -754,6 +754,20 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   /// is two: the preset and the boards, then the two searches. One line
   /// left the French field nothing on the least window (관제 · 공통
   /// 2026-12-13: 「창 너비 · 검색 줄 너비를 언어 다섯 모두에서」).
+  ///
+  /// 🗣️the-shortcut-windows-heading-overflows-in-a-narrow-app (found
+  /// 2026-12-15 by 저장 during two-chips-fold-a-shortcut-name-into-three-
+  /// lines; the user's law there, -Q3 b 「창의 최소 폭을 줄들이 서는 폭으로」,
+  /// and -Q2 b's name floor and sideways scroll): the line of the preset and
+  /// the boards overflowed a window 320 wide (the app 400) — Clip Studio's
+  /// name whole beside the boards, 9.9 px past it in English, 2.8 in French.
+  /// It is laid as a row of the list is: the preset's name cut with … down
+  /// to [rowNameFloor], and the line scrolling sideways in its own lane
+  /// below its least ([_headingLeast]), as the list does ([_ActionList]).
+  /// ⚠️MY READING: that least is no term of the window's ([_leastWidth]):
+  /// with the body's padding it came to 282 at most against the window's
+  /// 520 (measured 2026-12-15, every preset and language), so a screen with
+  /// the room never squeezes it — the pin at 878 says so if that changes.
   Widget _head(BuildContext context) {
     final bindings = widget.bindings;
     // 🗣️I-63: the preset the keys below start from — from a list, as every
@@ -780,7 +794,7 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
           inputFormatters: typedText(),
         ),
       ),
-      const SizedBox(width: 8),
+      const SizedBox(width: _headGap),
       _KeySearch(
         sought: _sought,
         recording: _recording is _ForSearch,
@@ -794,22 +808,61 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
           ? Row(
               children: [
                 preset,
-                const SizedBox(width: 8),
+                const SizedBox(width: _headGap),
                 ...searches,
-                const SizedBox(width: 8),
+                const SizedBox(width: _headGap),
                 _boardSwitch(),
               ],
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(children: [preset, const Spacer(), _boardSwitch()]),
+                OverflowScrollers(
+                  minWidth: _headingLeast(context, preset),
+                  child: Row(
+                    children: [
+                      // The preset's room is what the boards leave; its
+                      // name is cut where that room ends.
+                      Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: preset,
+                        ),
+                      ),
+                      const SizedBox(width: _headGap),
+                      _boardSwitch(),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 8),
                 Row(children: searches),
               ],
             ),
     );
   }
+
+  /// Between two things on the line over the keyboard.
+  static const double _headGap = 8;
+
+  /// The least width the line of [preset] and the boards is laid out at,
+  /// where [context] lays it out: the preset's name whole or at its floor
+  /// ([rowNameFloor]), whichever is narrower, and the boards whole.
+  static double _headingLeast(
+    BuildContext context,
+    PanelFlyoutButton preset,
+  ) =>
+      math.min(
+        preset.widthHolding(context, preset.label),
+        preset.widthHolding(context, '') + rowNameFloor,
+      ) +
+      _headGap +
+      PillStrip.naturalWidthIn(context, [
+        for (final board in KeyboardBoard.values) _boardLabel(board),
+      ]);
+
+  /// What [board]'s pill says.
+  static String _boardLabel(KeyboardBoard board) =>
+      board.shortName ?? AppText.strings.shortcutBoardKorean;
 
   /// The drawing's head: the board drawn, and the others to switch to
   /// (Q5 a).
@@ -818,7 +871,7 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
       for (final board in KeyboardBoard.values)
         PillItem(
           keyValue: 'shortcut-board-pick-${board.name}',
-          label: board.shortName ?? AppText.strings.shortcutBoardKorean,
+          label: _boardLabel(board),
           selected: _board == board,
           onTap: () => setState(() {
             _board = board;

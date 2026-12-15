@@ -25,6 +25,8 @@ import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_bindings.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
     show actionLabelOf, labelWithKeys;
+import 'package:anicel/src/ui/shortcuts/keyboard_board.dart'
+    show KeyboardBoard;
 import 'package:anicel/src/ui/shortcuts/shortcut_activator_codec.dart'
     show activatorKey, isModifiersAlone, singleActivatorLabel;
 import 'package:anicel/src/ui/shortcuts/shortcut_presets.dart';
@@ -783,10 +785,11 @@ void main() {
       }
     }
 
-    // The 400 the card names (「앱 약 400 px」), in the Anicel preset: Clip
-    // Studio's longer name overflows the line of the preset and the boards
-    // there in English and French — that line, not the list, and not this
-    // card's.
+    // The 400 the card names (「앱 약 400 px」), in the Anicel preset.
+    // ↩️Clip Studio's longer name overflowed the line of the preset and the
+    // boards there in English and French — that line, not the list, and not
+    // this card's: its own card's pin is `the line of the preset and the
+    // boards`.
     testWidgets('⛔where the window is narrower than its rows need, the list '
         'scrolls sideways and nothing overflows — a name still exactly 64 '
         'beside its widest key, which stands whole', (tester) async {
@@ -879,6 +882,92 @@ void main() {
         }
       }
     });
+  });
+
+  // 🗣️the-shortcut-windows-heading-overflows-in-a-narrow-app (found
+  // 2026-12-15 during two-chips-fold-a-shortcut-name-into-three-lines; the
+  // user's law there, -Q3 b 「창의 최소 폭을 줄들이 서는 폭으로」): the line of
+  // the preset and the boards is laid as a row of the list — the preset's
+  // name cut down to 64, the line scrolling sideways under that.
+  group('the line of the preset and the boards', () {
+    /// The user's number (「이름 바닥 64」), written here as the rows' pin
+    /// writes it.
+    const floor = 64.0;
+    final presetButton = find.byKey(const ValueKey<String>('shortcut-preset'));
+
+    /// Whether a press in [control]'s middle reaches it, once it is brought
+    /// into view.
+    Future<bool> reached(WidgetTester tester, Finder control) async {
+      await tester.ensureVisible(control);
+      await tester.pump();
+      final box = tester.renderObject<RenderBox>(control);
+      final hits = tester.hitTestOnBinding(
+        box.localToGlobal(box.size.center(Offset.zero)),
+      );
+      return hits.path.any((entry) => entry.target == box);
+    }
+
+    // The app 878 wide is a screen with the room (`a row's name keeps 64`
+    // says why one is enough); 400 is the card's, where Clip Studio's name
+    // overflowed; 300 is under the line's least in every preset whose name
+    // is cut there, so it scrolls and the name stands at exactly its floor.
+    for (final preset in ShortcutPreset.values) {
+      testWidgets('⛔(${preset.name}) in every language nothing overflows, '
+          'every control on the line is reached, and the preset\'s name '
+          'stands whole with the room, cut to no less than 64 without it', (
+        tester,
+      ) async {
+        final before = AppText.settings.value;
+        addTearDown(() => AppText.settings.value = before);
+        for (final language in AppLanguage.values) {
+          AppText.settings.value = AppLanguageSettings(
+            programLanguage: language,
+          );
+          await tester.pumpWidget(const SizedBox());
+          await pump(
+            tester,
+            bindings: EditorShortcutBindings()..setPreset(preset),
+            inTheAppsFaces: true,
+          );
+          for (final app in const [878.0, 400.0, 300.0]) {
+            final held = '${language.name}, app $app';
+            await tester.binding.setSurfaceSize(Size(app, 700));
+            await tester.pump();
+            expect(tester.takeException(), isNull, reason: held);
+            final name = tester.renderObject<RenderParagraph>(
+              find.descendant(
+                of: presetButton,
+                matching: find.byType(EllipsisText),
+              ),
+            );
+            final whole = name.getMaxIntrinsicWidth(double.infinity);
+            final least = math.min(whole, floor);
+            expect(
+              name.size.width,
+              switch (app) {
+                878.0 => closeTo(whole, 0.01),
+                400.0 => greaterThanOrEqualTo(least - 0.01),
+                _ => closeTo(least, 0.01),
+              },
+              reason: '$held: the name (whole $whole)',
+            );
+            for (final control in [
+              presetButton,
+              for (final board in KeyboardBoard.values)
+                find.byKey(
+                  ValueKey<String>('shortcut-board-pick-${board.name}'),
+                ),
+            ]) {
+              expect(
+                await reached(tester, control),
+                isTrue,
+                reason: '$held: $control reached',
+              );
+            }
+          }
+        }
+      });
+    }
   });
 
   // 🗣️the-shortcut-window-reads-like-the-pros-Q4 a (유저 2026-12-13,
