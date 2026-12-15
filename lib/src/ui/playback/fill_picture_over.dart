@@ -67,8 +67,10 @@ Future<FillRange?> fillRangeOn(
 /// they are stored now ([FramePictures.drawingNow]), kept on the engine
 /// ([fillPictureOf]). Null where there is none to read now: a frame whose
 /// effect chains' kernels are still to be compiled — one the canvas does
-/// not show yet either ([FrameKernelsToCome]). Asked before the engine is
-/// open, it throws: no tap comes then.
+/// not show yet either ([FrameKernelsToCome]). Asked while the engine's
+/// tools are not open, it throws: before the engine opens, once it would
+/// not, and after its device was lost till the new one opens
+/// ([EngineFramePictureStore.letGoWithItsTools]).
 ///
 /// 🚨NO PAPER UNDER IT (board F-416, 🗣️유저 2026-10-20: 「레이어에 그린것도
 /// 흰색일때 … 캔버스 전체를 칠해버리는거같음. 그림부분만 칠해야하는데」): the
@@ -108,11 +110,17 @@ GpuFloodPicture? fillPictureOver(
     // A launch holds the hand till the engine is open
     // (`appEngineGetsReady`): a fill asked before it came through a door
     // left open, and says so by name — 🗣️관제 2026-11-08: 「멈춘 화면보다
-    // 이름 있는 실패」. ↩️It filled nothing, and said nothing (a test that
+    // 이름 있는 실패」. The words fit the other two times the tools are not
+    // there: an engine that would not open, and a lost device's till the
+    // new one opens. ↩️It filled nothing, and said nothing (a test that
     // pressed the bucket before the engine opened went red as a fill that
-    // missed — card a-fill-before-the-engine-tools-open-says-nothing).
+    // missed — card a-fill-before-the-engine-tools-open-says-nothing);
+    // then it said 「before the engine was open」 of all three (검증/메인PC
+    // 12-15, card a-fill-says-before-the-engine-was-open-when-the-engine-
+    // was-lost).
     throw StateError(
-      'A fill asked for the frame\'s picture before the engine was open.',
+      'A fill asked for the frame\'s picture while the engine\'s tools were '
+      'not open.',
     );
   }
   final shown = (
