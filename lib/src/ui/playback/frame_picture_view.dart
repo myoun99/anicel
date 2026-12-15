@@ -2616,6 +2616,35 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     devicePixelRatio: _devicePixelRatio,
   );
 
+  /// What feeds the frames laid on this screen: its own view, and each
+  /// guest's over it.
+  Iterable<_FrameFeed> get _feedsLaid sync* {
+    yield _view;
+    for (final over in _overs) {
+      if (over case _OverGuest(:final slots)) {
+        for (final _GuestSlot(:guest) in slots) {
+          if (guest != null) {
+            yield guest._view;
+          }
+        }
+      }
+    }
+  }
+
+  /// Each frame laid on this screen, told the playhead trace with the
+  /// screen's frame asked and its frame up ([PlayheadTrace.screenPainted]).
+  void _tellTheTrace() {
+    final texture = _shownThrough.texture;
+    for (final view in _feedsLaid) {
+      PlayheadTrace.screenPainted(
+        texture,
+        handed: view._handed,
+        asked: texture?.askedLast,
+        up: texture?.shownAsked,
+      );
+    }
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
     // Written before it is shown: what this frame's paint moves is what
@@ -2628,27 +2657,10 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
         : drawAsked
         ? _layerNow(offset)
         : (layer: _shownThrough.standing(_placeAt(offset)), refused: false);
-    final texture = _shownThrough.texture;
-    // Each frame laid on this screen — its own, and each guest's over it —
-    // is up with the screen's frame.
-    void told(_FrameFeed view) => PlayheadTrace.screenPainted(
-      texture,
-      handed: view._handed,
-      asked: texture?.askedLast,
-      up: texture?.shownAsked,
-    );
-    _view._waitsAtPaint(refused: refused);
-    told(_view);
-    for (final over in _overs) {
-      if (over case _OverGuest(:final slots)) {
-        for (final _GuestSlot(:guest) in slots) {
-          guest?._view._waitsAtPaint(refused: refused);
-          if (guest != null) {
-            told(guest._view);
-          }
-        }
-      }
+    for (final view in _feedsLaid) {
+      view._waitsAtPaint(refused: refused);
     }
+    _tellTheTrace();
     if (_seen.ownUp) {
       _letGoOfTheStandIn();
     }
