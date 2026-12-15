@@ -864,6 +864,51 @@ void main() {
       expect(ups, [asked], reason: 'its number, on the screen painted');
     });
 
+    testWidgets('🔬…and a frame goes up written by the number it was asked '
+        'by, with a newer one asked meanwhile', (tester) async {
+      final (:gates, :hold) = aGpuHeld();
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      PlayheadTrace.debugReset();
+      addTearDown(PlayheadTrace.debugReset);
+      MeasurementMode.debugWindow.value = true;
+      PlayheadNow playing() =>
+          (playing: true, head: 0, cutFrame: 0, whole: true, dropped: 0);
+      PlayheadTrace.follow(playing);
+      addTearDown(() => PlayheadTrace.unfollow(playing));
+      final seenThrough = await standOver(tester, float);
+      int lastAsked() {
+        final [..., asked, _] = PlayheadTrace.debugScreensPainted.last
+            .split(':');
+        return int.parse(asked);
+      }
+
+      hold();
+      await seenThrough(CanvasViewport(zoom: 0.5));
+      final first = lastAsked();
+      await seenThrough(CanvasViewport(zoom: 0.25));
+      expect(lastAsked(), greaterThan(first), reason: '⛔premise: a newer');
+      PlayheadTrace.debugReset();
+      gates.first.complete();
+      await tester.pump();
+      await tester.pump();
+
+      final ups = [
+        for (final line in PlayheadTrace.debugGathered.split('\n'))
+          if (line.split('\t') case ['U', _, _, final number, ...])
+            int.parse(number),
+      ];
+      expect(ups, isNotEmpty, reason: '⛔premise: one went up');
+      expect(ups.first, first, reason: 'the one finished, not the newest');
+      for (final gate in gates.skip(1)) {
+        gate.complete();
+      }
+      await tester.pump();
+      await tester.pump();
+    });
+
     // 🚨camera-view-playback-flashes-the-previous-frame (검증/서피스
     // 2026-12-12): a run through the camera pans the camera's view and not
     // the panel's, and what a frame is laid with on its texture — the
