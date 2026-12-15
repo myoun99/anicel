@@ -33,19 +33,23 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),
+        // ⚠️In the middle: a tap on the barrier's corner must not land on
+        // the button that opens the window again.
         home: Scaffold(
-          body: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => unawaited(
-                askOfAnUnreadCel(
-                  context,
-                  what: what,
-                  why: AppText.strings.unreadCelRoomGone,
-                  ways: ways(),
-                  staysUntilAnswered: staysUntilAnswered,
+          body: Center(
+            child: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => unawaited(
+                  askOfAnUnreadCel(
+                    context,
+                    what: what,
+                    why: AppText.strings.unreadCelRoomGone,
+                    ways: ways(),
+                    staysUntilAnswered: staysUntilAnswered,
+                  ),
                 ),
+                child: const Text('go'),
               ),
-              child: const Text('go'),
             ),
           ),
         ),
@@ -209,6 +213,31 @@ void main() {
     });
   });
 
+  /// The ways out of the window that are none of its buttons.
+  final walkingAway = <(String, Future<void> Function(WidgetTester))>[
+    ('a tap on the barrier', (tester) => tester.tapAt(const Offset(3, 3))),
+    ('escape', (tester) => tester.sendKeyEvent(LogicalKeyboardKey.escape)),
+  ];
+
+  for (final (way, leave) in walkingAway) {
+    testWidgets('⛔premise: $way takes an edit\'s window down, doing nothing '
+        '— as its cancel does', (tester) async {
+      var did = 0;
+      await open(
+        tester,
+        () => waysToDrawOnAnUnreadCel(
+          readAgain: () async => (did += 1) < 0,
+          takeLastSaved: () async => did += 1,
+          startBlank: () => did += 1,
+        ),
+      );
+      await leave(tester);
+      await tester.pumpAndSettle();
+      expect(find.byKey(window), findsNothing);
+      expect(did, 0);
+    });
+  }
+
   group('an export', () {
     var left = 0;
     var reads = 0;
@@ -235,11 +264,11 @@ void main() {
         AppText.strings.unreadCelReadAgainToExport,
       );
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      await tester.tapAt(const Offset(4, 4));
-      await tester.pumpAndSettle();
-      expect(find.byKey(window), findsOneWidget, reason: 'walked away from');
+      for (final (way, leave) in walkingAway) {
+        await leave(tester);
+        await tester.pumpAndSettle();
+        expect(find.byKey(window), findsOneWidget, reason: way);
+      }
 
       await tester.tap(find.byKey(readAgain));
       await tester.pumpAndSettle();
