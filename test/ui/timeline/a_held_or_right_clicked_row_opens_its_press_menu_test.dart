@@ -394,12 +394,14 @@ void main() {
 
     // A pen's hold is its right-click (I-188 「우클릭 또는 꾹」) — but a
     // pen's down lets a selection go before any hold is known (R5 #12, the
-    // range layer): what comes back is what the PRESS found.
+    // range layer): the menu opens on what the PRESS found, and what comes
+    // back is that. ↩️Till 12-15 it opened on what the down left: rows
+    // picked and a block on one of them held, the menu stood with none —
+    // the mouse's stood with them all (검증/서피스 12-15, the F-676 card).
     for (final inside in [true, false]) {
       testWidgets('🎯a pen held on a block ${inside ? 'on' : 'off'} the rows '
-          'the hand selected — the menu closed gives them back', (
-        tester,
-      ) async {
+          'the hand selected — its menu stands as the mouse\'s, and the '
+          'menu closed gives them back', (tester) async {
         final (session, drawn) = await blockOnFirstRow(tester);
         final picked = inside ? drawn : [drawn.last];
         session.rowSelectionVerbs
@@ -418,6 +420,11 @@ void main() {
         await pen.up();
         await tester.pumpAndSettle();
         expect(_menuRows(tester), isNotEmpty, reason: '⛔premise: it opened');
+        expect(
+          session.rowSelection.value,
+          inside ? drawn : const <TimelineRowAddress>[],
+          reason: 'while open, as a right-click leaves them',
+        );
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
         expect(_menuRows(tester), isEmpty, reason: '⛔premise: it closed');

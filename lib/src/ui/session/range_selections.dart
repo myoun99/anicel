@@ -366,12 +366,23 @@ class RangeSelections {
     rows: _selection.rowSelection.value,
   );
 
-  /// The selections as the press [pointer] found them: noted where its
-  /// down let them go ([noteFoundBy]), else as they stand.
-  HeldSelections foundBy(int pointer) => switch (_foundOnDown) {
-    (pointer: final down, :final found) when down == pointer => found,
-    _ => holdSelections(),
-  };
+  /// The selections as the press [pointer] found them, standing again
+  /// where its down let them go ([noteFoundBy]): a press that opens a menu
+  /// was the menu's, not a selection's — what it picks it picks from what
+  /// it found, as a right-click, whose down lets nothing go.
+  ///
+  /// ↩️Till 12-15 a pen held on a block opened its menu on what its down
+  /// left: rows picked and a block on one of them held, the menu stood
+  /// with none, where the mouse's stood with them all (검증/서피스 12-15,
+  /// the F-676 card) — they came back only as it closed.
+  HeldSelections standAsFoundBy(int pointer) {
+    if (_foundOnDown case (pointer: final down, :final found)
+        when down == pointer) {
+      _putBack(found);
+      return found;
+    }
+    return holdSelections();
+  }
 
   /// Notes the selections as they stand for the press [pointer], whose
   /// down is about to let them go (`PressMenus.downLetsGo`).
@@ -407,13 +418,15 @@ class RangeSelections {
     if (made == before || _selectionsBegun != made.begun) {
       return;
     }
-    _selection
-      ..frameRangeSelection.value = before.cells
-      ..laneRangeSelection.value = before.lanes
-      ..trackFrameRangeSelection.value = before.track
-      ..clearRowSelection()
-      ..rowSelection.value = before.rows;
+    _putBack(before);
   }
+
+  void _putBack(HeldSelections held) => _selection
+    ..frameRangeSelection.value = held.cells
+    ..laneRangeSelection.value = held.lanes
+    ..trackFrameRangeSelection.value = held.track
+    ..clearRowSelection()
+    ..rowSelection.value = held.rows;
 
   /// Asks the rails to scroll whatever is selected back into view.
   void revealSelection() => revealSelectionTick.value += 1;

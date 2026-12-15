@@ -170,7 +170,7 @@ class PanelPressMenus implements PressMenus {
     required List<PanelFlyoutEntry> Function() entries,
   }) {
     final selections = session.rangeSelections;
-    final before = selections.foundBy(held.down.pointer);
+    final before = selections.standAsFoundBy(held.down.pointer);
     pick();
     final made = selections.holdSelections();
     unawaited(
