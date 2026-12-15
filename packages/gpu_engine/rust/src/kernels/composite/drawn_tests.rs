@@ -386,6 +386,7 @@ fn a_view_s_sheets_show_its_screens_as_sheets_laid_anew_do() {
     let moved = [steps[0], ShowStep::Screen { screen: 0, camera: view, opacity: WHOLE }];
     let there = shown_through(&mut kept, &[&elsewhere], &moved);
     assert!(there == shown_through(&mut Shown::default(), &[&elsewhere], &moved));
+    assert_eq!(kept.bytes(), one, "its texture kept: it holds that world");
     // What lies between two rows of one camera parts them: two runs, each
     // drawn under what is laid over it — the walk's show, to a rounding
     // of each run's draw.
@@ -394,6 +395,54 @@ fn a_view_s_sheets_show_its_screens_as_sheets_laid_anew_do() {
     let parted = shown_through(&mut Shown::default(), &[&screen, &tags], &between);
     let (_, past, _) = apart(&parted, &walked(&[&screen, &tags], &between, WHOLE_SCREEN), 2);
     assert_eq!(past, 0);
+}
+
+// A view's sheet keeps its texture as the world it shows moves, where the
+// texture holds the world no more than twice over — a played cut's frames
+// each hold a world of their own (sheet.rs `Sheet::over`) —, and shows as
+// a sheet laid anew does, by either filter: of one picture over a world
+// moved, nothing it laid stays where it was, and nothing past its world is
+// read — the view sees past the world's right and bottom, where the texture
+// holds what an earlier world laid there. Two worlds shown by turns,
+// neither holding the other, come to one texture as large as both; a world
+// held more than twice over is a sheet of its own size.
+#[test]
+fn a_view_s_sheet_keeps_its_texture_as_its_world_moves() {
+    for mode in [ResampleMode::Nearest, ResampleMode::Blend] {
+        a_view_s_sheet_keeps_its_texture_through(Camera { mode, ..camera(1.0, (1.0, 0.0), (-520.0, -300.0)) });
+    }
+}
+
+fn a_view_s_sheet_keeps_its_texture_through(view: Camera) {
+    let Rig { engine, composite } = rig();
+    let ground = boxed([0, 0, SCREEN.0 as i32, SCREEN.1 as i32]);
+    let steps = [
+        ShowStep::Quad { paint: CHECKER, outline: ground },
+        ShowStep::Screen { screen: 0, camera: view, opacity: WHOLE },
+    ];
+    let (pages, set, _) = composite_of(noise(3), CANVAS);
+    let screen_over = |world: [i32; 4]| {
+        let mut screen = Screen::new(world, 1.0).expect("screen");
+        screen.compose(engine, composite, &laid(&pages, &set), world, composite.widest()).expect("compose");
+        screen
+    };
+    let bytes = |(width, height): (i32, i32)| (width * height * 4) as u64;
+    let [left, top, right, bottom] = WORLD;
+    let (wide, tall) = ([left, top + 20, right, bottom], [left + 30, top, right, bottom]);
+    let mut kept = Shown::default();
+    let mut shown = |world: [i32; 4]| {
+        let screen = screen_over(world);
+        let shown = shown_through(&mut kept, &[&screen], &steps);
+        let anew = shown_through(&mut Shown::default(), &[&screen], &steps);
+        assert!(shown == anew, "{:?} over {world:?}: as laid anew", view.mode);
+        kept.bytes()
+    };
+    assert_eq!(shown(wide), bytes((right - left, bottom - top - 20)), "the premise: a sheet of its world");
+    assert_eq!(shown(tall), bytes((right - left, bottom - top)), "as large as both");
+    assert_eq!(shown(wide), bytes((right - left, bottom - top)), "kept");
+    assert_eq!(shown(tall), bytes((right - left, bottom - top)), "kept");
+    let small = [left, top, left + (right - left) / 2, top + (bottom - top) / 2];
+    assert_eq!(shown(small), bytes((small[2] - left, small[3] - top)), "held more than twice over: its own size");
 }
 
 // A view's sheets hold the tiles they were laid from while they are kept

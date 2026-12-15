@@ -76,7 +76,10 @@ fn drawn_sheet(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
     own_f32(0u) * centre.x + own_f32(1u) * centre.y + own_f32(2u),
     own_f32(3u) * centre.x + own_f32(4u) * centre.y + own_f32(5u),
   );
-  let side = vec2<i32>(textureDimensions(sheet, 0));
+  // The world's texels, which a sheet's texture may hold more than
+  // (sheet.rs `Sheet::over`): none past them is read.
+  let world = plan[DRAW_OWN + 10u];
+  let side = vec2<i32>(i32(world & 0xffffu), i32(world >> 16u));
   let opacity = own_f32(7u);
   // 🔬NEAREST BY R1'S OWN POINT, NOT THE SAMPLER'S (drawn_tests.rs, 12-13):
   // a centre on a texel's border reads the texel right of it and under it
@@ -115,7 +118,7 @@ fn drawn_sheet(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
   }
   let start = max(first, vec2<i32>(0));
   let stop = min(last, side - 1);
-  let texel = 1.0 / vec2<f32>(side);
+  let texel = 1.0 / vec2<f32>(textureDimensions(sheet, 0));
   var sum = vec4<f32>(0.0);
   for (var j = start.y; j <= stop.y; j = j + 2) {
     let y = tent_pair(j, p.y, r.y, side.y);

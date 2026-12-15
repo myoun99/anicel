@@ -55,8 +55,9 @@ pub(crate) enum DrawStep {
 }
 
 /// The words of a draw's own, past its step and outline (drawn.wgsl's
-/// `DRAW_OWN`): a sheet's map, tent radii, opacity and filter, and R1's
-/// map (`DRAW_MAP`, 11 on); a closed buffer's opacity.
+/// `DRAW_OWN`): a sheet's map, tent radii, opacity and filter, its
+/// world's size (`Sheet::world_word`), and R1's map (`DRAW_MAP`, 11 on);
+/// a closed buffer's opacity.
 const OWN_WORDS: usize = 11 + ResampleMap::WORDS;
 const RECORD_WORDS: usize = STEP_WORDS + OUTLINE_WORDS + OWN_WORDS;
 const RECORD_BYTES: u64 = RECORD_WORDS as u64 * 4;
@@ -396,6 +397,7 @@ fn record_of(sheets: &[&Sheet], step: &DrawStep) -> Option<[u32; RECORD_WORDS]> 
             record[own + 7] = opacity(strength).to_bits();
             record[own + 8] = filter as u32;
             record[own + 9] = (down as f32).to_bits();
+            record[own + 10] = sheet.world_word();
             if filter == Filter::Nearest {
                 let Some(r1) = ResampleMap::new(affine(map), 1.0, ResampleMode::Nearest, 1, 1) else {
                     return fail("the camera lands nothing on the sheet");
