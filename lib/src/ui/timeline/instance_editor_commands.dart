@@ -561,25 +561,31 @@ Future<void> _editSeEntryWithDialog(
   }
 
   final seName = result.seName.isEmpty ? null : result.seName;
-  // SE edits never hit the link-conflict flow (duplicates allowed).
-  commit(result.dialogue, (
-    seName: seName,
-    seTypes: result.seTypes,
-    spacing: result.spacing,
-    reading: result.reading,
-  ));
-  // ⚠️The offsets and gains BEFORE the unlink: a token is the clip's index,
-  // and taking a sound off shifts every index after it.
-  for (final MapEntry(key: token, value: offset)
-      in result.audioOffsets.entries) {
-    sounds.setAudioClipOffset(layerId, token, offset);
-  }
-  for (final MapEntry(key: token, value: gain) in result.audioGains.entries) {
-    sounds.setAudioClipGain(layerId, token, gain);
-  }
-  if (result.unlinkedAudioTokens.isNotEmpty) {
-    sounds.unlinkAudioClipsFromLayer(layerId, result.unlinkedAudioTokens);
-  }
+  // ↩️Each write was a step of its own: an OK that moved two sounds took
+  // three undos to take back (검증/메인PC 12-15, card F-710). One OK, one
+  // undo — what every window's save is ([HistoryManager.runAsOneStep]).
+  session.historyManager.runAsOneStep('Edit SE', () {
+    // SE edits never hit the link-conflict flow (duplicates allowed).
+    commit(result.dialogue, (
+      seName: seName,
+      seTypes: result.seTypes,
+      spacing: result.spacing,
+      reading: result.reading,
+    ));
+    // ⚠️The offsets and gains BEFORE the unlink: a token is the clip's
+    // index, and taking a sound off shifts every index after it.
+    for (final MapEntry(key: token, value: offset)
+        in result.audioOffsets.entries) {
+      sounds.setAudioClipOffset(layerId, token, offset);
+    }
+    for (final MapEntry(key: token, value: gain)
+        in result.audioGains.entries) {
+      sounds.setAudioClipGain(layerId, token, gain);
+    }
+    if (result.unlinkedAudioTokens.isNotEmpty) {
+      sounds.unlinkAudioClipsFromLayer(layerId, result.unlinkedAudioTokens);
+    }
+  });
 }
 
 /// Instruction cells: covered cells edit/delete the covering event in the

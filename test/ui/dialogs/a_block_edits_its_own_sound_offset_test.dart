@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_frame_count_settings.dart';
 import 'package:anicel/src/models/audio_clip.dart';
+import 'package:anicel/src/models/layer.dart' show Layer;
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/services/audio/wav16_header.dart';
@@ -484,6 +485,60 @@ void main() {
           expect(s.dragPreview.value, isNull);
         });
       }
+
+      // 검증/메인PC 12-15 (card F-710): every pin above held one sound,
+      // and showing the first sound's offset whichever field moved stayed
+      // green under them.
+      testWidgets('🚨two sounds: the field moved shows its own sound, and '
+          'the other stands', (tester) async {
+        final s = await standingOnSounds(tester, [
+          (path: take('first.wav'), offsetFrames: 2),
+          (path: take('second.wav'), offsetFrames: 4),
+        ]);
+        final row = s.activeTrack.seLayers.first.id;
+        final context = await contextFrom(tester);
+
+        final editing = doors['timeline']!(context, s);
+        await tester.pumpAndSettle();
+        await typeOnThePad(tester, 'se-offset-1-field', '9');
+
+        final preview = s.dragPreview.value;
+        List<int>? offsets(Layer? row) =>
+            row?.audioClips.map((clip) => clip.offsetFrames).toList();
+        expect(offsets(timelineDragPreviewLayerFor(preview, row)), [2, 9]);
+        expect(offsets(timelineDragPreviewGlobalLayerFor(preview, row)), [
+          2,
+          9,
+        ]);
+        await pressOk(tester);
+        await editing;
+      });
+
+      // 검증/메인PC 12-15 (card F-710): each sound's offset was a step of
+      // its own, so an OK that moved two took two undos and more.
+      testWidgets('🚨one OK is one undo: two sounds moved, and the words with '
+          'them, come back together', (tester) async {
+        final s = await standingOnSounds(tester, [
+          (path: take('first.wav'), offsetFrames: 2),
+          (path: take('second.wav'), offsetFrames: 4),
+        ]);
+        List<int> held() => [
+          for (final clip in s.activeTrack.seLayers.first.audioClips)
+            clip.offsetFrames,
+        ];
+        final context = await contextFrom(tester);
+
+        final editing = doors['timeline']!(context, s);
+        await tester.pumpAndSettle();
+        await typeOnThePad(tester, 'se-offset-0-field', '7');
+        await typeOnThePad(tester, 'se-offset-1-field', '9');
+        await pressOk(tester);
+        await editing;
+        expect(held(), [7, 9], reason: '⛔premise: both written');
+
+        s.undo();
+        expect(held(), [2, 4]);
+      });
 
       testWidgets('🚨on a cut past the first the block is shown where it '
           'stands: the cut\'s row on the cut\'s frames, the storyboard\'s on '
