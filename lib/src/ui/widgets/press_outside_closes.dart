@@ -20,7 +20,6 @@
 /// on its way out, or under another — takes no press through it.
 library;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
