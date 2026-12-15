@@ -224,27 +224,31 @@ class TimelineBarMenus {
       PanelFlyoutItem(
         keyValue: 'fx-of-picture',
         label: AppText.strings.tlEffectsOfPicture,
-        submenuBuilder: () => [
-          for (final category in EffectCategory.values)
-            PanelFlyoutItem(
-              keyValue: 'fx-category-${category.name}',
-              label: category.labelFor(AppText.language),
-              // ⛔EVERY KIND IS LISTED, ALWAYS; the ones this row cannot
-              // take are DIMMED. Same rule the two pixel verbs on the shared
-              // pill follow ("Dimmed with nothing to act on, never hidden")
-              // — a menu that grew and shrank under the pointer would make
-              // the artist look for an entry that is simply not there today.
-              submenuBuilder: () => [
-                for (final kind in effectKindsAddedAlone)
-                  if (kind.category == category)
-                    _addEffectItem(session, holder, kind),
-              ],
-            ),
-          ..._plugins(holder),
-        ],
+        submenuBuilder: () => _pictureKinds(holder),
       ),
     ];
   }
+
+  /// The 映像 level: a row an AE category, opening its kinds, then the
+  /// device's plugins ([_plugins]).
+  List<PanelFlyoutEntry> _pictureKinds(EffectChainHolder? holder) => [
+    for (final category in EffectCategory.values)
+      PanelFlyoutItem(
+        keyValue: 'fx-category-${category.name}',
+        label: category.labelFor(AppText.language),
+        // ⛔EVERY KIND IS LISTED, ALWAYS; the ones this row cannot take are
+        // DIMMED. Same rule the two pixel verbs on the shared pill follow
+        // ("Dimmed with nothing to act on, never hidden") — a menu that grew
+        // and shrank under the pointer would make the artist look for an
+        // entry that is simply not there today.
+        submenuBuilder: () => [
+          for (final kind in effectKindsAddedAlone)
+            if (kind.category == category)
+              _addEffectItem(session, holder, kind),
+        ],
+      ),
+    ..._plugins(holder),
+  ];
 
   /// The plugins this device has installed (I-132), a level of their own at
   /// the end of the picture kinds' — each added as an effect of it, and
