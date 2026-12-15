@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import '../widgets/app_icon_button.dart';
 import '../widgets/app_tooltip.dart';
@@ -41,9 +42,11 @@ import '../widgets/app_window.dart';
 import '../widgets/content_scrollbar.dart';
 import '../widgets/drag_chip.dart';
 import '../widgets/ellipsis_text.dart';
+import '../widgets/overflow_scrollers.dart';
 import '../widgets/owning_draggable.dart';
 import '../widgets/pill_strip.dart';
 import '../theme/app_theme.dart';
+import '../text/text_measure.dart';
 import '../text/typed_text.dart';
 
 /// The Keyboard Shortcuts editor (Edit menu): a searchable action list
@@ -850,17 +853,55 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   /// 작게. 가로는 지금의 절반이 되고, 세로는 지금의 2/3가 되도록」 — half
   /// that share's width and two thirds of its height, this window alone; the
   /// 520 × 520 its columns lay out at still holds.
+  ///
+  /// 🗣️two-chips-fold-a-shortcut-name-into-three-lines-Q3 b (유저 2026-12-15
+  /// 「결정대로 추천대로하고」): 「창의 최소 폭을 줄들이 서는 폭으로 — 이름 64 를
+  /// 지키는 만큼 창이 넓다」 — never narrower than what every row the list
+  /// can show needs ([_leastWidth]), so where the screen has that room the
+  /// list never scrolls sideways; where it has not, it does ([_ActionList]).
+  /// The least is asked on every build, as the share is: a preset switched
+  /// or a wider key recorded while the window is open widens it there and
+  /// then. ↩️F-580 · F-644's 「520 × 520 … still holds」: 520 is the least
+  /// only where no row needs more — the card measured a Clip Studio preset's
+  /// rows at 34 px of name in it, and wanted 568.
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, screen) => _window(
       context,
       AppWindow.screenShare(
         screen,
-        least: const Size(520, 520),
+        least: Size(_leastWidth(context), _leastWindow.height),
         sides: (width: 1 / 2, height: 2 / 3),
       ),
     ),
   );
+
+  /// The 520 × 520 the window stood at (F-580).
+  static const Size _leastWindow = Size(520, 520);
+
+  /// The window's least width: [_leastWindow]'s, or what its rows need —
+  /// the widest row the list can show ([_everyRow]), its name at its
+  /// floor, beside the column of places, in the window's own body padding.
+  double _leastWidth(BuildContext context) => math.max(
+    _leastWindow.width,
+    AppWindow.defaultBodyPadding.horizontal +
+        _placesWidth +
+        _columnsGap +
+        _ActionList.leastWidthOf(context, _everyRow(Theme.of(context))),
+  );
+
+  /// Every row the list can show: each shelf's in the column of places,
+  /// every fold open. A found row stands no wider than its shelf's — no
+  /// step in, no twirl ([_actionRow]).
+  List<Widget> _everyRow(ThemeData theme) {
+    final lister = _ShelfLister(this, theme, unfolded: true);
+    for (final place in ShortcutShelf.places) {
+      for (final shelf in place.shelves) {
+        lister.shelve(shelf, 0);
+      }
+    }
+    return lister.rows;
+  }
 
   Widget _window(BuildContext context, Size room) {
     final theme = Theme.of(context);
@@ -953,14 +994,11 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         SizedBox(width: _placesWidth, child: _places(theme)),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: _columnsGap),
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _listHeading(theme, rows.length),
-                              Expanded(child: _ActionList(rows: rows)),
-                            ],
+                          child: _ActionList(
+                            heading: _listHeading(theme, rows.length),
+                            rows: rows,
                           ),
                         ),
                       ],
@@ -1225,13 +1263,17 @@ const double _clashNamesHeight = 28;
 /// The column of places' width (Q4 a: the drawing approved, 176 of 784).
 const double _placesWidth = 176;
 
+/// Between the column of places and the list.
+const double _columnsGap = 8;
+
 /// The list's heading's line, as tall with its button as without.
 const double _listHeadingHeight = 28;
 
 /// The rows of a shelf picked in the column of places, laid one shelf at a
 /// time ([_ShortcutSettingsDialogState._shelfRows]).
 final class _ShelfLister {
-  _ShelfLister(this.window, this.theme) : clashed = window._clashed() {
+  _ShelfLister(this.window, this.theme, {this.unfolded = false})
+    : clashed = window._clashed() {
     for (final definition in window.widget.bindings.definitions) {
       (_byShelf[definition.shelf] ??= []).add(definition);
     }
@@ -1239,6 +1281,10 @@ final class _ShelfLister {
 
   final _ShortcutSettingsDialogState window;
   final ThemeData theme;
+
+  /// Whether every fold is laid open, whatever the window holds shut — the
+  /// rows the window is as wide as ([_ShortcutSettingsDialogState._everyRow]).
+  final bool unfolded;
   final Set<String> clashed;
   final rows = <Widget>[];
   final _byShelf = <ShortcutShelf, List<EditorActionDefinition>>{};
@@ -1265,6 +1311,7 @@ final class _ShelfLister {
     }
     if (bundle == null ||
         definition.brushPress is BrushGroupPress ||
+        unfolded ||
         window._openBundles.contains(bundle)) {
       rows.add(window._actionRow(definition, depth, clashed));
     }
@@ -1316,7 +1363,7 @@ final class _ShelfLister {
     rows.add(
       window._shelfHeading(theme, shelf, depth, red: clashed.contains(fold)),
     );
-    if (window._shelfOpen(shelf)) {
+    if (unfolded || window._shelfOpen(shelf)) {
       shelve(shelf, depth + 1);
     }
   }
@@ -1484,6 +1531,15 @@ class _KeyPill extends StatelessWidget {
   final bool red;
   final VoidCallback onPressed;
 
+  /// How much wider a pill stands than its label: a compact chip's
+  /// paddings and edge in the app's theme — 34 whatever the label
+  /// (measured 2026-12-15), as the import table keeps its chips' own.
+  static const double chrome = 34;
+
+  /// How wide a pill showing [label] stands, measured by [measure].
+  static double widthOf(TextMeasure measure, String label) =>
+      measure.size(label).width + chrome;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1612,19 +1668,66 @@ class _KeySearch extends StatelessWidget {
 /// ↩️The list scrolled under the app root's bar, laid OVER its end edge
 /// while it overflowed — and a row ends flush with that edge, in its reset
 /// button (measured: 0px between them, under an 8px bar).
+///
+/// 🗣️two-chips-fold-a-shortcut-name-into-three-lines-Q2 b (유저 2026-12-15
+/// 「제안대로하자.」): 「그래도 모자라는 아주 작은 창(앱 약 400 px)에선 목록이
+/// 옆으로 스크롤」 — the list is laid out no narrower than its widest row
+/// stands whole in ([_ActionRow.leastWith]) and scrolls sideways at that
+/// width, the import window's law for its table (「이름은 표시도안되고」,
+/// 유저 2026-09-11) — its lane along the bottom only while it does.
+/// ⚠️MY READING: its [heading] is the list's, laid over the rows' width
+/// and scrolled with them, as the import table's header is — on its own it
+/// overflowed that window, its button wider than the list (French, 22 px).
+/// 🗣️-Q3 b (유저 2026-12-15): the window is as wide as its rows need where
+/// the screen has the room ([_ShortcutSettingsDialogState._leastWidth]), so
+/// this scroll is for the screen that has not.
 class _ActionList extends StatelessWidget {
-  const _ActionList({required this.rows});
+  const _ActionList({required this.heading, required this.rows});
 
+  final Widget heading;
   final List<Widget> rows;
 
+  /// The least width a list of [rows] is laid out at, where [context] lays
+  /// it out: its widest row's ([_ActionRow.leastWith]) and its lane.
+  static double leastWidthOf(BuildContext context, Iterable<Widget> rows) {
+    final measure = TextMeasure(
+      context,
+      Theme.of(context).textTheme.labelSmall,
+    );
+    // A glyph narrower than its box: an icon button stands at its least.
+    final button = appIconButtonBoxOnGrid(
+      context,
+      AppIconButtonSize.bar,
+    ).minWidth;
+    final widest = rows.whereType<_ActionRow>().fold(
+      0.0,
+      (widest, row) =>
+          math.max(widest, row.leastWith(measure, buttonWidth: button)),
+    );
+    return widest + ContentScrollbar.laneIn(context);
+  }
+
   @override
-  Widget build(BuildContext context) => ContentScrollbar(
-    builder: (context, controller) => ListView(
-      key: const ValueKey<String>('shortcut-action-list'),
-      controller: controller,
-      children: rows,
-    ),
-  );
+  Widget build(BuildContext context) {
+    return OverflowScrollers(
+      minWidth: leastWidthOf(context, rows),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          heading,
+          Expanded(
+            child: ContentScrollbar(
+              builder: (context, controller) => ListView(
+                key: const ValueKey<String>('shortcut-action-list'),
+                controller: controller,
+                children: rows,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// One action's row: its name, its keys and touch gesture, and its record ·
@@ -1690,12 +1793,80 @@ class _ActionRow extends StatelessWidget {
   /// on the least window, 2026-12-13).
   static const double _keysShare = 0.6;
 
+  /// The keys' box in a row [row] wide whose name and keys share [room]:
+  /// their share of the row, and never into the name's floor.
+  static double _keysIn({required double row, required double room}) =>
+      math.max(
+        0,
+        // The share was measured on rows with no face: its room comes off
+        // the row before the keys take theirs.
+        math.min((row - _faceRoom) * _keysShare, room - rowNameFloor),
+      );
+
+  /// What stands after a pill on its line.
+  static const double _pillGap = 4;
+
+  /// The touch gesture's hand, alone while none is set, and how far its
+  /// trigger reaches past what it shows on either side.
+  static const double _touchGlyph = 18;
+  static const double _touchInset = 4;
+
+  /// How much wider the gesture's chip stands than its word: a pill's
+  /// chrome ([_KeyPill.chrome]) and the hand before the word (measured
+  /// 2026-12-15).
+  static const double _touchChipChrome = 50;
+
+  /// The record · unassign · reset buttons at the row's end.
+  static const int _buttons = 3;
+
+  /// How wide the touch gesture's trigger stands, showing [touch].
+  static double _touchWidthOf(TextMeasure measure, TouchGesture? touch) =>
+      2 * _touchInset +
+      switch (touch) {
+        null => _touchGlyph,
+        final gesture => measure.size(gesture.label).width + _touchChipChrome,
+      };
+
+  bool get _titlesBundle => definition.brushPress is BrushGroupPress;
+
+  /// How many steps in the row stands: its shelf's [depth], and a brush a
+  /// step in from its bundle's title — each row's words where the words of
+  /// the row it folds under start.
+  int get _steps => bundle != null && !_titlesBundle ? depth + 1 : depth;
+
+  /// The bundle this row's twirl folds — a brush group's title's — or null.
+  String? get _folds => bundle != null && _titlesBundle ? bundle : null;
+
+  /// [activator] as its pill says it.
+  String _keyLabel(SingleActivator activator) =>
+      keyLabelHere(bindings.shownActivatorFor(definition.id, activator));
+
+  /// The least width the row stands whole in, its buttons [buttonWidth]
+  /// each: its steps in, its twirl and face, its name's floor, its keys
+  /// wrapped as narrow as the widest of them — a pill or the gesture — and
+  /// its buttons; and a row whose share holds that widest ([_keysIn]).
+  /// ⚠️A recording's hint is not counted: it is words, and wraps.
+  double leastWith(TextMeasure measure, {required double buttonWidth}) {
+    final widestKey = [
+      _touchWidthOf(measure, bindings.touchGestureFor(definition.id)),
+      for (final activator in bindings.activatorsFor(definition.id))
+        _KeyPill.widthOf(measure, _keyLabel(activator)) + _pillGap,
+    ].reduce(math.max);
+    final beside =
+        (_folds == null ? 0 : _step) +
+        _faceRoom +
+        rowNameFloor +
+        widestKey +
+        _buttons * buttonWidth;
+    return _steps * _step +
+        math.max(beside, _faceRoom + widestKey / _keysShare);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final activators = bindings.activatorsFor(definition.id);
     final touchGesture = bindings.touchGestureFor(definition.id);
-    final titlesBundle = definition.brushPress is BrushGroupPress;
 
     // The keys recorded on the row and its touch gesture — what stands
     // between its name and its buttons.
@@ -1708,13 +1879,11 @@ class _ActionRow extends StatelessWidget {
           _recordingHint(theme, 'shortcut-recording-hint')
         else
           Padding(
-            padding: const EdgeInsets.only(right: 4),
+            padding: const EdgeInsets.only(right: _pillGap),
             child: _KeyPill(
               keyValue: 'shortcut-key-${definition.id}-'
                   '${singleActivatorLabel(activator)}',
-              label: keyLabelHere(
-                bindings.shownActivatorFor(definition.id, activator),
-              ),
+              label: _keyLabel(activator),
               red: conflicted,
               onPressed: () => onRecordOver(activator),
             ),
@@ -1733,7 +1902,7 @@ class _ActionRow extends StatelessWidget {
       PanelFlyoutTrigger(
         key: ValueKey<String>('shortcut-touch-${definition.id}'),
         tooltip: AppText.strings.shortcutTouch,
-        padding: const EdgeInsets.symmetric(horizontal: 4),
+        padding: const EdgeInsets.symmetric(horizontal: _touchInset),
         entriesBuilder: () =>
             <TouchGesture?>[null, ...TouchGesture.values]
                 .asFlyoutValueChoices(
@@ -1752,7 +1921,7 @@ class _ActionRow extends StatelessWidget {
         child: touchGesture == null
             ? Icon(
                 Icons.touch_app_outlined,
-                size: 18,
+                size: _touchGlyph,
                 color: theme.colorScheme.onSurfaceVariant.withValues(
                   alpha: 0.5,
                 ),
@@ -1772,81 +1941,51 @@ class _ActionRow extends StatelessWidget {
       ),
     ];
 
-    // A row stands a step in from its shelf's heading ([depth] steps), and
-    // a brush a step in from its bundle's title — each row's words where
-    // the words of the row it folds under start.
-    final steps = bundle != null && !titlesBundle ? depth + 1 : depth;
-    final folds = bundle != null && titlesBundle ? bundle : null;
+    final folds = _folds;
     return Padding(
-      padding: EdgeInsets.only(left: steps * _step, top: 2, bottom: 2),
+      padding: EdgeInsets.only(left: _steps * _step, top: 2, bottom: 2),
       // 🗣️F-318: the row gained a button, and a row with several keys
       // and a touch gesture was already within a few pixels of its
       // width. The keys and the gesture take what they need up to
       // [_keysShare] of the row and WRAP past it — the name keeps the
       // rest, and no row overflows whatever is recorded on it.
+      // ↩️「the name keeps the rest」 — down to nothing: a 440 window left
+      // names 2 px, and at 320 the rows overflowed (measured 2026-12-15).
+      // 🗣️two-chips-fold-a-shortcut-name-into-three-lines-Q2 b (유저
+      // 2026-12-15 「제안대로하자.」): 「더 좁아지면 키 상자가 먼저 더 접히고
+      // 이름은 64 px(약 한자 5 · 영문 10자) + … 를 지킨다」 — the keys take no
+      // more than leaves the name its floor ([_keysIn], [rowNameFloor]),
+      // and the list scrolls sideways where even their widest cannot stand
+      // beside it ([_ActionList]).
       child: LayoutBuilder(
         builder: (context, constraints) {
-          // 🗣️-Q4 a: in the approved drawing a row's name is ONE line, cut
-          // where its room ends, as its path is — the keys wrap, the name
-          // does not (card two-chips-fold-a-shortcut-name-into-three-lines:
-          // two keys folded 「カンバス表示を右に回転」 into three lines).
-          final name = EllipsisText(
-            actionLabelOf(definition),
-            maxLines: 1,
-            style: _wordsIn(theme, theme.textTheme.bodyMedium, red: red),
-          );
-          final where = path;
           final row = Row(
             children: [
               if (folds != null) _twirl(folds, open: bundleOpen),
               ..._face(definition),
-              // 🗣️Q2 a: 「목록에서 동작을 키 위로 끌어 놓아 지정」 — the
-              // name is the grip: a drag that starts on it is the row's
-              // (control_press_claim.dart), and it drops on a key of the
-              // drawing.
+              // The name's and the keys' room, exactly what the twirl, the
+              // face and the buttons leave.
               Expanded(
-                child: OwningDraggable<String>(
-                  data: definition.id,
-                  dragAnchorStrategy: pointerDragAnchorStrategy,
-                  feedback: DragChip(
-                    items: [
-                      (
-                        icon:
-                            definition.icon ??
-                            editorActionIcon(definition.id) ??
-                            Icons.keyboard_outlined,
-                        label: actionLabelOf(definition),
+                child: LayoutBuilder(
+                  builder: (context, room) => Row(
+                    children: [
+                      Expanded(child: _grip(theme)),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: _keysIn(
+                            row: constraints.maxWidth,
+                            room: room.maxWidth,
+                          ),
+                        ),
+                        child: Wrap(
+                          alignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          runSpacing: 2,
+                          children: keys,
+                        ),
                       ),
                     ],
                   ),
-                  child: where == null
-                      ? name
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            name,
-                            EllipsisText(
-                              where,
-                              maxLines: 1,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: AppColors.textDim,
-                              ),
-                            ),
-                          ],
-                        ),
-                ),
-              ),
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  // The share was measured on rows with no face: its room
-                  // comes off the row before the keys take theirs.
-                  maxWidth: (constraints.maxWidth - _faceRoom) * _keysShare,
-                ),
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  runSpacing: 2,
-                  children: keys,
                 ),
               ),
               _recordButton(
@@ -1879,6 +2018,54 @@ class _ActionRow extends StatelessWidget {
           return folds == null ? row : _foldRow(onToggleBundle!, row);
         },
       ),
+    );
+  }
+
+  /// The row's name — and, a found row's, where it stands under it.
+  ///
+  /// 🗣️Q2 a: 「목록에서 동작을 키 위로 끌어 놓아 지정」 — the name is the
+  /// grip: a drag that starts on it is the row's (control_press_claim.dart),
+  /// and it drops on a key of the drawing.
+  Widget _grip(ThemeData theme) {
+    // 🗣️-Q4 a: in the approved drawing a row's name is ONE line, cut where
+    // its room ends, as its path is — the keys wrap, the name does not
+    // (card two-chips-fold-a-shortcut-name-into-three-lines: two keys
+    // folded 「カンバス表示を右に回転」 into three lines).
+    final name = EllipsisText(
+      actionLabelOf(definition),
+      maxLines: 1,
+      style: _wordsIn(theme, theme.textTheme.bodyMedium, red: red),
+    );
+    final where = path;
+    return OwningDraggable<String>(
+      data: definition.id,
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: DragChip(
+        items: [
+          (
+            icon:
+                definition.icon ??
+                editorActionIcon(definition.id) ??
+                Icons.keyboard_outlined,
+            label: actionLabelOf(definition),
+          ),
+        ],
+      ),
+      child: where == null
+          ? name
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                name,
+                EllipsisText(
+                  where,
+                  maxLines: 1,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: AppColors.textDim,
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }

@@ -617,15 +617,19 @@ void main() {
           '${tool.name}-root',
         ], reason: tool.name);
       }
-      await bringIn(tester, twirlOf(groupId(inks)));
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey<String>('shortcut-row-brush-root')),
-          matching: find.text(brushRootSectionLabel),
-        ),
-        findsOneWidget,
+      // Each brought in on its own: the window is as wide as its rows need
+      // (-Q3 b — 687 in the test font, which sets a pill an em a letter),
+      // the keyboard drawing grows with it, and the list under it holds two
+      // rows. ↩️It held three (91 px) and the root's title stood two rows
+      // under the inks' twirl.
+      final rootWords = find.descendant(
+        of: find.byKey(const ValueKey<String>('shortcut-row-brush-root')),
+        matching: find.text(brushRootSectionLabel),
       );
+      await bringIn(tester, rootWords);
+      expect(rootWords, findsOneWidget);
       for (final bundle in [groupId(inks), groupId(chalks), 'brush-root']) {
+        await bringIn(tester, twirlOf(bundle));
         expect(
           isOpen(tester, bundle),
           isFalse,
