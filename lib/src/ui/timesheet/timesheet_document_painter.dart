@@ -1277,7 +1277,7 @@ class TimesheetPlayheadPainter extends SheetPlayheadPainter {
     super.effectiveRatio,
     super.repaint,
   }) : super(
-         placeOf: () => _rowOf(document, layout, resolvePlayheadFrame()),
+         placeOf: () => [?_rowOf(document, layout, resolvePlayheadFrame())],
          paper: layout.documentSize,
          facts: ByIdentity(document),
        );

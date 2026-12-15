@@ -24,7 +24,7 @@ import '../sheet/sheet_ink_layer.dart'
         SheetInkWindow,
         sheetInkAbovePicture;
 import '../sheet/sheet_playhead.dart'
-    show SheetPlayheadPainter, sheetPlayheadMoves, underThePlayhead;
+    show SheetPlayheadPainter, sheetPlayheadMoves;
 import '../sheet/sheet_strata.dart';
 import '../sheet/sheet_text_edit_layer.dart';
 import '../sheet_painting.dart' show SheetPictureLookup, SheetPictureOverInk;
@@ -126,10 +126,10 @@ class ConteBookPage extends StatelessWidget {
   /// or off: the page's printed ink shows nowhere there (F-216).
   final List<SheetPictureOverInk> picturesOverInk;
 
-  /// The row band of the cell the playhead stands on, where that cell is
-  /// on this page — read as it moves ([SheetPlayheadPainter]); none lays
-  /// no wash.
-  final Rect? Function()? playheadPlace;
+  /// The two ends of the cell the playhead stands on — its CUT and TIME
+  /// columns across its rows (F-711), where that cell is on this page —
+  /// read as it moves ([SheetPlayheadPainter]); none lays no wash.
+  final List<Rect> Function()? playheadPlace;
 
   @override
   Widget build(BuildContext context) {
@@ -169,16 +169,17 @@ class ConteBookPage extends StatelessWidget {
     );
   }
 
-  /// The cell the playhead stands on, washed over everything the page
-  /// shows — its ink too — as the timesheet washes its row: the sheets' one
-  /// playhead layer ([SheetPlayheadPainter]), on a tick layer, repainted
-  /// alone as the playhead moves. It takes no press.
+  /// The ends of the cell the playhead stands on, washed over everything
+  /// the page shows there — its ink too — as the timesheet washes its row:
+  /// the sheets' one playhead layer ([SheetPlayheadPainter]), on a tick
+  /// layer, repainted alone as the playhead moves. It takes no press. The
+  /// picture and the words between the ends stay clear (F-711).
   ///
   /// 🗣️conte-paper-follows-the-active-cut-and-the-playhead Q2 (유저
   /// 2026-12-14): 「타임시트처럼 위에 반투명으로 덮는다」. The paper still
   /// marks no cell being WORKED on (유저 2026-09-25, [_strata]) — this is
   /// where the playhead stands, the timesheet's row.
-  Widget _playhead(BuildContext context, Rect? Function() place) =>
+  Widget _playhead(BuildContext context, List<Rect> Function() place) =>
       Positioned.fill(
         child: IgnorePointer(
           child: TickLayer.heard(
@@ -276,12 +277,7 @@ class ConteBookPage extends StatelessWidget {
       rect.top + conteActionWordsDrop(cell, words: _words),
       bottom - 8,
     );
-    // The field types on the paper as the page shows it there: under the
-    // playhead's wash in its cell ([underThePlayhead]).
-    final washed = playheadPlace?.call() == cell.rowBandRect(page.metrics);
-    Color shown(Color color) => washed ? underThePlayhead(color) : color;
     return SheetTextTarget(
-      paper: washed ? shown(const Color(0xFFFFFFFF)) : null,
       keyValue: 'conte-action-edit-${cell.cutId}-${cell.cellIndex}',
       box: Rect.fromLTRB(rect.left, top, rect.right, bottom),
       textRect: Rect.fromLTRB(
@@ -293,7 +289,7 @@ class ConteBookPage extends StatelessWidget {
       text: cell.source.action,
       style: conteTextStyle(
         source.wordsSize,
-        color: shown(const Color(conteInkArgb)),
+        color: const Color(conteInkArgb),
         family: source.fontFamily,
       ),
       onCommitted: (text) => session.storyboardCursor.setStoryboardCellAction(

@@ -28,8 +28,8 @@ import 'package:anicel/src/ui/sheet/sheet_playhead.dart';
 /// 🗣️conte-paper-follows-the-active-cut-and-the-playhead (유저 2026-12-14,
 /// 관제 전달): Q1 = 3 「쪽 단위로만 — 타임시트와 같은 코드」 · Q2 = 「타임시트
 /// 처럼 위에 반투명으로 덮는다」 — the paper turns to the page of the cell the
-/// playhead stands on, and washes that cell, as the timesheet turns to its
-/// row's sheet and washes the row.
+/// playhead stands on, and washes that cell's two ends (F-711), as the
+/// timesheet turns to its row's sheet and washes the row.
 void main() {
   /// Eight one-cell cuts: five rows a page, so two body pages (2 and 3)
   /// after the cover and its blank back.
@@ -117,7 +117,7 @@ void main() {
       .page;
 
   /// Where page [pageIndex] washes the playhead's place, now.
-  Rect? washOn(WidgetTester tester, int pageIndex) =>
+  List<Rect> washOn(WidgetTester tester, int pageIndex) =>
       (tester
                   .widget<CustomPaint>(
                     find.descendant(
@@ -131,22 +131,56 @@ void main() {
               as SheetPlayheadPainter)
           .placeOf();
 
-  Rect bandOf(List<ContePageLayout> pages, int pageIndex, String cutId) =>
-      pages[pageIndex].cells
-          .firstWhere((cell) => cell.cutId == cutId)
-          .rowBandRect(pages[pageIndex].metrics);
+  /// [cell]'s two ends across its rows — its CUT column and its TIME
+  /// column (F-711) — measured off the page, not asked of the host.
+  List<Rect> endsOfCell(ContePlacedCell cell, ConteSheetMetrics metrics) {
+    final top = metrics.rowTop(cell.rowOnPage);
+    final bottom = metrics.rowTop(cell.rowOnPage + cell.rowSpan);
+    return [
+      Rect.fromLTRB(metrics.cutColumnLeft, top, metrics.cutColumnRight, bottom),
+      Rect.fromLTRB(metrics.timeLeft, top, metrics.bodyRight, bottom),
+    ];
+  }
+
+  List<Rect> endsOf(
+    List<ContePageLayout> pages,
+    int pageIndex,
+    String cutId,
+  ) => endsOfCell(
+    pages[pageIndex].cells.firstWhere((cell) => cell.cutId == cutId),
+    pages[pageIndex].metrics,
+  );
+
+  testWidgets('🚨F-711: the wash lies on the cell\'s cut name and its '
+      'seconds alone — its picture and its words stay clear', (tester) async {
+    final (_, pages) = await pump(tester);
+    final cell = pages[2].cells.firstWhere((cell) => cell.cutId == '1');
+
+    final wash = washOn(tester, 2);
+
+    expect(wash, endsOfCell(cell, pages[2].metrics));
+    for (final rect in wash) {
+      for (final clear in [
+        cell.pictureRect,
+        cell.actionRect,
+        cell.dialogueRect,
+      ]) {
+        expect(rect.intersect(clear).isEmpty, isTrue, reason: '$rect × $clear');
+      }
+    }
+  });
 
   testWidgets('🚨a stand on a cut on another page turns the paper to it and '
       'washes its cell', (tester) async {
     final (session, pages) = await pump(tester);
     expect(reading(tester), 2, reason: '⛔전제: open on the first body page');
-    expect(washOn(tester, 2), bandOf(pages, 2, '1'), reason: '⛔전제: cut 1');
+    expect(washOn(tester, 2), endsOf(pages, 2, '1'), reason: '⛔전제: cut 1');
 
     session.selectCut(const CutId('7'));
     await tester.pumpAndSettle();
 
     expect(reading(tester), 3);
-    expect(washOn(tester, 3), bandOf(pages, 3, '7'));
+    expect(washOn(tester, 3), endsOf(pages, 3, '7'));
   });
 
   testWidgets('a reader who turns away keeps the page while the playhead '
@@ -161,7 +195,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(reading(tester), 2, reason: '⛔전제: turned back by hand');
-    expect(washOn(tester, 2), isNull, reason: 'its cell is on page 3');
+    expect(washOn(tester, 2), isEmpty, reason: 'its cell is on page 3');
 
     session.selectFrameIndex(5);
     await tester.pumpAndSettle();
@@ -170,7 +204,7 @@ void main() {
     session.selectCut(const CutId('8'));
     await tester.pumpAndSettle();
     expect(reading(tester), 3);
-    expect(washOn(tester, 3), bandOf(pages, 3, '8'));
+    expect(washOn(tester, 3), endsOf(pages, 3, '8'));
   });
 
   /// Cuts `1` and `2` of 24 frames joined by an O.L of 12 on frames
@@ -239,19 +273,19 @@ void main() {
     await tester.pumpAndSettle();
 
     // Its own frame 15 is its conte's 9 — the first cell's 0–11.
-    expect(washOn(tester, 2), cells.first.rowBandRect(pages[2].metrics));
+    expect(washOn(tester, 2), endsOfCell(cells.first, pages[2].metrics));
 
     session.selectFrameIndex(27);
     await tester.pumpAndSettle();
 
     // Its own 27, the conte's 21 — the second cell's 12–23.
-    expect(washOn(tester, 2), cells.last.rowBandRect(pages[2].metrics));
+    expect(washOn(tester, 2), endsOfCell(cells.last, pages[2].metrics));
 
     session.selectFrameIndex(15);
     await tester.pumpAndSettle();
     expect(
       washOn(tester, 2),
-      cells.first.rowBandRect(pages[2].metrics),
+      endsOfCell(cells.first, pages[2].metrics),
       reason: '⛔전제: back on the first cell',
     );
 
@@ -272,6 +306,6 @@ void main() {
 
     // The conte's 12 is its own 18 — where the press lands, on that cell.
     expect(session.cutUnderPlayhead.resolve()?.localFrame, 18);
-    expect(washOn(tester, 2), cells.last.rowBandRect(pages[2].metrics));
+    expect(washOn(tester, 2), endsOfCell(cells.last, pages[2].metrics));
   });
 }

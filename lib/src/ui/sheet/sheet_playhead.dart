@@ -17,16 +17,9 @@ import '../sheet_painting.dart' show enterSheetPaperSpace;
 /// The wash over the playhead's place on a sheet.
 const Color sheetPlayheadTint = Color(0x334FA8A0);
 
-/// [color] as the playhead's place shows it, under [sheetPlayheadTint] —
-/// what a field laid over that place types in and on, so that opening it
-/// changes no pixel but its caret's (opening_a_text_edit_moves_nothing):
-/// the wash is a blend, and a blend of a blend is the blend of the two.
-Color underThePlayhead(Color color) =>
-    Color.alphaBlend(sheetPlayheadTint, color);
-
 /// The playhead's place on a sheet as its own repaint-only layer (R13-2:
 /// the cursor-layer discipline). Every cursor move, committed seek and
-/// playback tick repaints one rect through [CustomPainter.repaint]; the
+/// playback tick repaints its rects through [CustomPainter.repaint]; the
 /// sheet under it never hears of the playhead.
 ///
 /// ↩️It was the timesheet's own (`TimesheetPlayheadPainter`): the playhead
@@ -42,10 +35,11 @@ class SheetPlayheadPainter extends CustomPainter with RepaintOnProps {
     super.repaint,
   });
 
-  /// The place the playhead stands now, in the sheet's paper units — or
-  /// null where it stands on none of this sheet. Read at paint time (the
-  /// repaint listenable drives when that happens).
-  final Rect? Function() placeOf;
+  /// The place the playhead stands now, in the sheet's paper units — the
+  /// timesheet's one row, the conte cell's two ends — or none where it
+  /// stands on none of this sheet. Read at paint time (the repaint
+  /// listenable drives when that happens).
+  final List<Rect> Function() placeOf;
 
   /// The sheet's paper, for a view of none ([enterSheetPaperSpace]).
   final Size paper;
@@ -63,7 +57,7 @@ class SheetPlayheadPainter extends CustomPainter with RepaintOnProps {
   @override
   void paint(Canvas canvas, Size size) {
     final place = placeOf();
-    if (place == null) {
+    if (place.isEmpty) {
       return;
     }
     // 🚨THE SAME WAY IN THE SHEET TOOK, from the same host-snapped view.
@@ -73,7 +67,10 @@ class SheetPlayheadPainter extends CustomPainter with RepaintOnProps {
       devicePixelRatio: effectiveRatio,
       paper: paper,
     ));
-    canvas.drawRect(place, Paint()..color = sheetPlayheadTint);
+    final wash = Paint()..color = sheetPlayheadTint;
+    for (final rect in place) {
+      canvas.drawRect(rect, wash);
+    }
     canvas.restore();
   }
 

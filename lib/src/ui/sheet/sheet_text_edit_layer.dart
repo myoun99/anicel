@@ -28,14 +28,7 @@ class SheetTextTarget {
     required this.onCommitted,
     this.form = SheetTextForm.paragraph,
     this.refusal,
-    this.paper,
   });
-
-  /// The paper as the page shows it under this box, where that is not the
-  /// layer's ([SheetTextEditLayer.paper]) — under the playhead's wash
-  /// (`underThePlayhead`): the field lays it over the printed words, so
-  /// opening it moves nothing there either.
-  final Color? paper;
 
   /// How the sheet sets these words.
   final SheetTextForm form;
@@ -377,9 +370,7 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
     return [
       Positioned.fromRect(
         rect: _onScreen(_printedWords(target)),
-        child: IgnorePointer(
-          child: ColoredBox(color: target.paper ?? widget.paper),
-        ),
+        child: IgnorePointer(child: ColoredBox(color: widget.paper)),
       ),
       // A line stands as the words typed so far will print, so it keeps to
       // its box as they grow (I-127-Q4).

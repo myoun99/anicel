@@ -655,16 +655,28 @@ class _ConteTabHostState extends State<ConteTabHost> {
   // The playhead's cells by cut, memoized with the pages they index.
   final _playheadIndex = IdentityMemo<ContePlayheadIndex>();
 
-  /// The playhead's place on [page] — its cell's row band, where that cell
-  /// is on it — read as the playhead moves.
-  Rect? _playheadPlaceOn(
+  /// The playhead's place on [page] — its cell's two ends across the cell's
+  /// rows, the CUT column and the TIME column, where that cell is on it —
+  /// read as the playhead moves.
+  ///
+  /// 🗣️F-711 (유저 2026-12-15): 「…그림영역까지 덮고있어서 그림 확인에
+  /// 방해됨. 그러니 전에 말한대로 왼쪽끝의 컷 이름 칸이랑 오른쪽끝의 초수
+  /// 칸에만 칠하도록. 즉 사각형 두개가됨? 그 사이는 칠하지않음」 — 전에 =
+  /// 12-03: 「내부 칸에 칠하면 그림이랑 방해되니까 컷번호랑 샤쿠쪽 칸만」.
+  List<Rect> _playheadPlaceOn(
     List<ContePageLayout> pages,
     ContePageLayout page,
   ) {
     final at = _playheadCell(pages);
-    return at == null || at.page != page.pageIndex
-        ? null
-        : at.cell.rowBandRect(page.metrics);
+    if (at == null || at.page != page.pageIndex) {
+      return const [];
+    }
+    final metrics = page.metrics;
+    final band = at.cell.rowBandRect(metrics);
+    return [
+      Rect.fromLTRB(band.left, band.top, metrics.cutColumnRight, band.bottom),
+      Rect.fromLTRB(metrics.timeLeft, band.top, band.right, band.bottom),
+    ];
   }
 
   Widget _canvasPanel(
