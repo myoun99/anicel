@@ -44,10 +44,37 @@ void main() {
         .allMatches(manifest)
         .map((m) => m[1]!)
         .toSet();
-    expect(open, {'NAME', 'PUBLISHER', 'PUBLISHER_DISPLAY_NAME', 'VERSION'});
+    expect(open, {
+      'NAME',
+      'PUBLISHER',
+      'PUBLISHER_DISPLAY_NAME',
+      'VERSION',
+      'ARCH',
+    });
     for (final value in open) {
       expect(script, contains('s|@$value@|'), reason: value);
     }
+  });
+
+  test('the ARM build is packed by the same script and manifest, from its '
+      'own build, beside the x64 package — and its build uploads it', () {
+    // 관제 12-14 (the-windows-arm64-build-ships-an-msix-for-the-store):
+    // one identity, version and set of capabilities, so one submission
+    // takes both with no new review of what the app may do.
+    expect(manifest, contains('ProcessorArchitecture="@ARCH@"'));
+    expect(script, contains('  x64|arm64) ;;'));
+    expect(script, contains(r'build=build/windows/$arch/runner/Release'));
+    expect(script, contains('out=build/windows/msix\n'));
+    expect(
+      script,
+      contains(r'[ "$arch" = x64 ] || out=build/windows/msix-$arch'),
+    );
+    final arm = File('.github/workflows/windows-arm64-release.yml')
+        .readAsStringSync()
+        .replaceAll('\r\n', '\n');
+    expect(arm, contains(r'bash tool/msix_pack.sh "$BUILD_NUMBER" arm64'));
+    expect(arm, contains('ProcessorArchitecture="arm64"'));
+    expect(arm, contains(r'${{ runner.temp }}/Anicel-windows-arm64.msix'));
   });
 
   test('the version is one the Store takes: four parts, the first not 0, '

@@ -4,7 +4,14 @@
 # what it publishes (Microsoft Learn, "App package requirements").
 #
 #   bash tool/release_build.sh windows <build number>    the build, first
-#   bash tool/msix_pack.sh <build number>
+#   bash tool/msix_pack.sh <build number> [x64|arm64]
+#
+# arm64 packs the ARM build (build/windows/arm64) into
+# build/windows/msix-arm64/Anicel.msix, with the same manifest but its
+# architecture — the same identity, version and capabilities, so the Store
+# takes both in one submission with no new review of what the app may do
+# (관제 12-14, card the-windows-arm64-build-ships-an-msix-for-the-store;
+# 유저 release-readiness-Q8 「arm 제안대로」 — from 1.0.1). x64 by default.
 #
 # Exits 2, packing nothing, while the Store identity below is empty.
 #
@@ -25,9 +32,17 @@ store_publisher='CN=EBBB3139-61E9-4F76-A901-7FDDBBE4398E'
 store_publisher_display_name='MYOUN'
 
 number=$1
+arch=${2:-x64}
 case "$number" in
   ''|*[!0-9]*)
     echo "::error::build number must be digits, got '$number'"
+    exit 1
+    ;;
+esac
+case "$arch" in
+  x64|arm64) ;;
+  *)
+    echo "::error::the architecture is x64 or arm64, got '$arch'"
     exit 1
     ;;
 esac
@@ -48,7 +63,7 @@ if [ "$number" -gt 65535 ]; then
 fi
 version="1.0.$number.0"
 
-build=build/windows/x64/runner/Release
+build=build/windows/$arch/runner/Release
 if [ ! -f "$build/Anicel.exe" ]; then
   echo "::error::no $build/Anicel.exe — build Windows first"
   exit 1
@@ -66,7 +81,9 @@ xml() {
     -e 's/>/\&gt;/g' -e 's/"/\&quot;/g' -e 's/[\\|&]/\\&/g'
 }
 
+# x64's where the round has always read it; arm64's beside it.
 out=build/windows/msix
+[ "$arch" = x64 ] || out=build/windows/msix-$arch
 rm -rf "$out"
 mkdir -p "$out/layout" "$out/pri"
 cp -r "$build/." "$out/layout/" || exit 1
@@ -77,6 +94,7 @@ for dir in "$out/layout" "$out/pri"; do
     -e "s|@PUBLISHER@|$(xml "$store_publisher")|" \
     -e "s|@PUBLISHER_DISPLAY_NAME@|$(xml "$store_publisher_display_name")|" \
     -e "s|@VERSION@|$version|" \
+    -e "s|@ARCH@|$arch|" \
     windows/msix/AppxManifest.xml > "$dir/AppxManifest.xml" || exit 1
   cp -r windows/msix/Assets "$dir/" || exit 1
 done
