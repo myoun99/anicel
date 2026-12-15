@@ -201,6 +201,24 @@ check "a release build's cargo goes before one already waiting" \
   "$([ -n "$second_start" ] && [ -n "$third_start" ] && [ "$third_start" -lt "$second_start" ]; echo $?)"
 check "after the holder, which ran to its end" \
   "$([ -n "$first_end" ] && [ "$first_end" -lt "$third_start" ]; echo $?)"
+# The mark is the checkout's, wherever in it the cargo is called from: the
+# engine's build hook gives it no working folder and the engine's tests run
+# in packages/gpu_engine/rust (🔬검증/메인PC 12-15 — asked from $PWD, every
+# check above stayed green).
+: > "$LOG"
+mkdir -p "$STAGE/packages/x"
+(cd "$STAGE" && FAKE_SECONDS=3 bash tool/cargo_turn.sh first) 2>/dev/null &
+sleep 0.3
+(cd "$LANE" && FAKE_SECONDS=0 bash tool/cargo_turn.sh second) 2>/dev/null &
+sleep 0.3
+(cd "$STAGE/packages/x" && FAKE_SECONDS=0 bash ../../tool/cargo_turn.sh deep) \
+  2>/dev/null &
+wait
+second_start=$(awk '$1 == "start" && $5 == "second" { print $3 }' "$LOG")
+deep_start=$(awk '$1 == "start" && $5 == "deep" { print $3 }' "$LOG")
+check "and so does one called from a folder below the checkout's root" \
+  "$([ -n "$second_start" ] && [ -n "$deep_start" ] && [ "$deep_start" -lt "$second_start" ]; echo $?)"
+rm -rf "$STAGE/packages"
 : > "$LOG"
 touch -d '-181 minutes' "$STAGE/build/.release-build"
 (cd "$STAGE" && FAKE_SECONDS=3 bash tool/cargo_turn.sh first) 2>/dev/null &
