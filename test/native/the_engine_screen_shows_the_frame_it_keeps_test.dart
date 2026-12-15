@@ -1833,6 +1833,55 @@ void main() {
       );
     });
 
+    // 🚨A TARGET HOLDING ITS FRAME PANNED TAKES THE FRAME BEFORE'S WHERE
+    // THAT ONE DRAWS LESS (layer_stack_engine_screen.dart `toShow`): a pan
+    // come to rest leaves the camera as it stands on the target drawn on
+    // last, and the next target holds a frame of the pan's before it — a
+    // stroke's first frame drew all its own pan uncovered (card the-first-
+    // stroke-after-launch-holds-one-screen-61-ms-on-the-surface).
+    test('a target that holds its frame panned takes the frame before\'s '
+        'through the camera as it stands, and draws what was made again '
+        'alone', () async {
+      final (columns, rows) = roomy;
+      final screen = EngineStackScreen(engine.composite, engine.letters);
+      addTearDown(screen.free);
+      Camera at(int y) => (
+        name: 'panned to (30, $y)',
+        viewport: CanvasViewport(panX: 30, panY: y.toDouble()),
+        devicePixelRatio: 1,
+        size: roomy,
+        drawn: null,
+      );
+      final targets = [
+        for (var turn = 0; turn < 3; turn++) shownSurfaceOf(columns, rows),
+      ];
+      for (final target in targets) {
+        addTearDown(target.free);
+      }
+      final [mine, alone, before] = targets;
+      await screen.compose(frameOf(celOf(const [5, 7, 5])));
+      // A pan's frames: the next targets', then the last one's, 12 on.
+      expect(drawnOn(mine, screen, at(12)), roomy);
+      expect(drawnOn(alone, screen, at(12)), roomy);
+      expect(drawnOn(before, screen, at(24)), roomy);
+
+      await screen.compose(
+        frameOf(celOf(const [5, 3, 5])),
+        changed: inTheFirst,
+      );
+      // With no frame before, its own pan is all there is to take.
+      final panned = askedOn(alone, screen, at(24));
+      expect(panned?.moved, isNot((0, 0)), reason: 'the premise: panned');
+      final asked = askedOn(mine, screen, at(24), last: before);
+      expect(asked?.moved, (0, 0), reason: 'taken from the frame before');
+      expect(
+        asked!.texels,
+        lessThan(panned!.texels),
+        reason: 'what was made again alone — not what its own pan uncovers',
+      );
+      expect(mine.fingerprint(), whole(screen, at(24)));
+    });
+
     // What the frame before's target serves no frame with, nothing is
     // taken from: one another screen of another world drew on — not told
     // apart from this one —, one drawn on since, one through another

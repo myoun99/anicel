@@ -838,8 +838,10 @@ final class _Stacked {
   /// the texels its view holds, [last] what the target the frame before
   /// was drawn on says it holds: the move of what the target holds — or,
   /// where it holds nothing of this stack's that moves to these cameras
-  /// ([_serving]), of what the frame before's does ([lent]), by nothing
-  /// too; none where neither does —, the texels it draws then, [left, top,
+  /// ([_serving]), or holds it panned and the frame before's serves it with
+  /// fewer texels to draw, of what the frame before's does ([lent]), by
+  /// nothing too; none where neither does —, the texels it draws then,
+  /// [left, top,
   /// right, bottom) each, and those it holds after. [holding] alone,
   /// unless one of the two holds this stack through these cameras or
   /// their own panned. Through these cameras, the texels that read a tile
@@ -856,21 +858,58 @@ final class _Stacked {
     (int, int, int, int) held,
   })
   toShow(Object? kept, Object? last, (int, int, int, int) holding) {
-    final (columns, rows) = size;
     final (fromX, _, toX, _) = holding;
     final own = _serving(kept);
-    final serving = own ?? _serving(last);
-    if (serving == null) {
-      return (
+    final mine = own == null ? null : _showFrom(own, lent: false);
+    // Its own where it lies: nothing to take, nothing to move.
+    if (mine != null && mine.moved == null) {
+      return mine;
+    }
+    // 🚨ITS OWN PANNED, THE FRAME BEFORE'S WHERE THAT DRAWS LESS (card
+    // the-first-stroke-after-launch-holds-one-screen-61-ms-on-the-surface,
+    // 브러시/렌더링 12-15): a pan come to rest leaves the camera as it
+    // stands on the target drawn on last alone, the other two holding the
+    // pan's frames before it — and a stroke's first frame moved its own
+    // and drew all its pan uncovered: 🔬Surface Pro 11, 검증/서피스 12-15,
+    // a scrollbar dragged 35 px at × 1.65 — 756k texels drawn, beside the
+    // move. ↩️Its own was taken whenever it served (11-24 till then).
+    final before = _serving(last);
+    final theirs = before == null ? null : _showFrom(before, lent: true);
+    return switch ((mine, theirs)) {
+      (final mine?, final theirs?) =>
+        _texels(theirs.drawn) < _texels(mine.drawn) ? theirs : mine,
+      (final mine?, null) => mine,
+      (null, final theirs?) => theirs,
+      (null, null) => (
         moved: null,
         lent: false,
         drawn: [if (fromX < toX) holding],
         held: holding,
-      );
-    }
+      ),
+    };
+  }
+
+  /// What a show does with what a target serves it with ([_serving]) —
+  /// [lent], the target the frame before was drawn on's — as [toShow]
+  /// says.
+  ({
+    (int, int)? moved,
+    bool lent,
+    List<(int, int, int, int)> drawn,
+    (int, int, int, int) held,
+  })
+  _showFrom(
+    ({
+      (int, int) by,
+      (int, int, int, int)? changed,
+      (int, int, int, int) held,
+    })
+    serving, {
+    required bool lent,
+  }) {
+    final (columns, rows) = size;
     final (:by, :changed, held: (left, top, right, bottom)) = serving;
     final (dx, dy) = by;
-    final lent = own == null;
     // Its own, where they lie: nothing to move.
     final still = !lent && dx == 0 && dy == 0;
     final stillHeld = _within(
@@ -1168,6 +1207,14 @@ List<(int, int, int, int)> _outside(
     if (bottom < rows) (left, bottom, right, rows),
   ];
 }
+
+/// How many texels [boxes] cover, each [left, top, right, bottom) — those
+/// two of them cover counted twice: what a show draws ([toShow]'s), whose
+/// boxes lie apart.
+int _texels(List<(int, int, int, int)> boxes) => boxes.fold(
+  0,
+  (sum, box) => sum + (box.$3 - box.$1) * (box.$4 - box.$2),
+);
 
 /// How many lays a canvas's screen holds apart ([_Lays]): what a target
 /// falls behind by — two frames' lays, two textures being drawn on in
