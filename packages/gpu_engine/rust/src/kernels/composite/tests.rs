@@ -2291,10 +2291,15 @@ fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go
 
 // 🚨A compile apart that panics ends its thread and says so: a wait for
 // it fails at once saying what the panic said, and the next pass asked
-// for starts another thread, which makes the pass the first could not.
+// for starts another thread, which makes the passes those before could not.
 // Till 2026-12-15 the thread was said to run for ever: each wait stood its
 // 600 s and failed saying nothing (card the-engine-lib-tests-crashed-once-
 // with-an-access-violation — three land gates on the main PC stood so).
+//
+// What a panic says is heard in both its shapes: a literal's (`&str`) and
+// a formatted one's (`String`) — wgpu's and the drivers' are formatted. A
+// pin with the literal alone stayed green with the `String` unread (🔬검증/
+// 메인PC 12-15, same card: 「실제 드라이버 패닉에서 「왜」가 빠진다」).
 #[test]
 fn a_compile_apart_that_panics_says_why_and_the_next_pass_asked_is_compiled() {
     let engine = an_engine_of_its_own();
@@ -2310,25 +2315,36 @@ fn a_compile_apart_that_panics_says_why_and_the_next_pass_asked_is_compiled() {
         pages,
         variant: 0,
     };
+    let heard = |what: &str| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while composite.passes.compiling() {
+            assert!(std::time::Instant::now() < deadline, "the thread is still said to run");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| composite.settle()))
+            .expect_err("the wait heard the panic");
+        let said = said.downcast_ref::<String>().cloned().unwrap_or_default();
+        assert!(said.contains(what), "{said}");
+    };
     let (_, begins) = composite.passes.asked(own(1));
     assert!(begins, "⛔premise: the first pass asked starts the thread");
     compiles_apart(&engine, Arc::clone(&composite.passes), |_, _| panic!("the driver said no"));
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while composite.passes.compiling() {
-        assert!(std::time::Instant::now() < deadline, "the thread is still said to run");
-        std::thread::sleep(std::time::Duration::from_millis(1));
-    }
-    let said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| composite.settle()))
-        .expect_err("the wait heard the panic");
-    let said = said.downcast_ref::<String>().cloned().unwrap_or_default();
-    assert!(said.contains("the driver said no"), "{said}");
+    heard("the driver said no");
 
     let (_, begins) = composite.passes.asked(own(2));
     assert!(begins, "another thread starts");
+    let how = String::from("in words it formatted");
+    compiles_apart(&engine, Arc::clone(&composite.passes), move |_, _| panic!("the driver said no {how}"));
+    heard("the driver said no in words it formatted");
+
+    let (_, begins) = composite.passes.asked(own(3));
+    assert!(begins, "another thread starts");
     composite.apart.begin(&engine);
     composite.settle();
-    assert!(composite.passes.made(own(2)).is_some(), "the pass asked next");
-    assert!(composite.passes.made(own(1)).is_some(), "the pass the first could not make");
+    assert!(composite.passes.made(own(3)).is_some(), "the pass asked next");
+    for pages in [1, 2] {
+        assert!(composite.passes.made(own(pages)).is_some(), "a pass those before could not make: {pages}");
+    }
 }
 
 // What the compiler made, and each pass that ran on the pass that takes
