@@ -255,6 +255,19 @@ if [ "${LANE_TEST_CARGO:-ok}" = absent ]; then
     *) echo "downloaded cpal v0.18.2: cargo $*" >> "$LANE_TEST_LOG.downloads" ;;
   esac
 fi
+# When it says hang, its tests hang as behind-at-rest's did (2026-12-15):
+# two say they ran past 60 seconds, and the time goes in a process it
+# started — whose pid, and its own, it writes down.
+if [ "${LANE_TEST_CARGO:-ok}" = hang ] && [ "$1" = test ]; then
+  echo "running 2 tests"
+  echo "test grid::a_stuck_test has been running for over 60 seconds"
+  echo "test grid::one_behind_it has been running for over 60 seconds"
+  echo "$$" > "$LANE_TEST_LOG.hung"
+  sleep 300 &
+  echo "$!" >> "$LANE_TEST_LOG.hung"
+  wait
+  exit 0
+fi
 [ "${LANE_TEST_CARGO:-ok}" = red ] && { echo "test grid ... FAILED"; exit 101; }
 if [ "${LANE_TEST_CARGO:-ok}" = redrelease ] && [ "$1" = test ]; then
   case " $* " in *" --release "*) echo "test grid ... FAILED"; exit 101 ;; esac
@@ -669,6 +682,22 @@ O=$(LANE_TEST_CARGO=empty out "$E/home" land none)
 has "a crate run that passed no test is refused, though it exits 0" \
   "$O" "ran no test in debug — this is refusal 8"
 check "master did not move" "$(git -C "$E/home" rev-parse master)" "$BEFORE"
+# A hung crate test gives the landing turn back (관제 2026-12-15, card
+# a-hung-crate-test-holds-the-landing-turn-for-everyone).
+quiet "$E/home" open hang; mkdir -p "$HW/lane-hang/packages/gpu_engine/rust"
+commit "$HW/lane-hang" packages/gpu_engine/rust/s.wgsl "a kernel whose test hangs"
+: > "$LANE_TEST_LOG"; rm -f "$LANE_TEST_LOG.hung"; BEFORE=$(git -C "$E/home" rev-parse master)
+O=$(LANE_TEST_CARGO=hang LANE_CRATE_LIMIT=3 out "$E/home" land hang)
+has "a hung crate test ends at the limit, naming the test that waited first" "$O" \
+  "crate tests ran past 45 min — grid::a_stuck_test (and 1 more past 60 s)"
+has "and the land is refused for it, holding the turn no longer" "$O" \
+  "red in debug(ran past 45 min — grid::a_stuck_test (and 1 more past 60 s)) — this is refusal 8"
+check "master did not move" "$(git -C "$E/home" rev-parse master)" "$BEFORE"
+check "the landing turn is free" "$(ls -d "$E/home/.git/lane-land.turn" 2>/dev/null | wc -l | tr -d ' ')" 0
+check "the shared target's turn is free" "$(ls -d "$E/home/.git/cargo-target.turn" 2>/dev/null | wc -l | tr -d ' ')" 0
+check "and neither the hung cargo nor what it started runs on" \
+  "$(for pid in $(cat "$LANE_TEST_LOG.hung" 2>/dev/null); do kill -0 "$pid" 2>/dev/null && echo "$pid"; done | wc -l | tr -d ' ')" 0
+check "it hung, and wrote down both" "$(wc -l < "$LANE_TEST_LOG.hung" | tr -d ' ')" 2
 say "T THE SAME INPUT, GREEN HERE, IS NOT ASKED AGAIN — by a crate run, or by the land after it"
 quiet "$E/home" open twice; mkdir -p "$HW/lane-twice/packages/gpu_engine/rust"
 commit "$HW/lane-twice" packages/gpu_engine/rust/t.wgsl "a kernel tested before it lands"

@@ -47,7 +47,14 @@ cat > "$TMP/bin/cargo" <<CARGO
 #!/usr/bin/env bash
 echo "start \$\$ \$(date +%s%N) \$CARGO_TARGET_DIR \$*" >> "$LOG"
 echo "incremental \${CARGO_INCREMENTAL-unset}" >> "$TMP/env"
-sleep "\${FAKE_SECONDS:-1}"
+if [ -n "\${FAKE_CHILD:-}" ]; then
+  # As cargo test does: the time goes in a process it started.
+  sleep "\${FAKE_SECONDS:-1}" &
+  echo "child \$!" >> "$LOG"
+  wait
+else
+  sleep "\${FAKE_SECONDS:-1}"
+fi
 for f in \${FAKE_BUILD:-}; do
   mkdir -p "\$(dirname "\$CARGO_TARGET_DIR/\$f")"
   : > "\$CARGO_TARGET_DIR/\$f"
@@ -360,6 +367,43 @@ printf '%s\t%s\n' "$(( $(date +%s) - 1 ))" "지난 창" > "$WINDOW"
 check "a window past its deadline holds nothing" \
   "$(grep -q ' build$' "$LOG" && ! grep -q '측정 창' "$TMP/past.err"; echo $?)"
 rm -f "$WINDOW"
+
+# 13 (a-hung-crate-test-holds-the-landing-turn-for-everyone, 2026-12-15).
+# CARGO_TURN_LIMIT: a cargo that hangs is ended at it, with what it
+# started, and the turn goes back; one that ends inside it keeps its code;
+# the wait for the turn is not counted.
+: > "$LOG"
+t0=$SECONDS
+(cd "$STAGE" && CARGO_TURN_LIMIT=2 FAKE_CHILD=1 FAKE_SECONDS=600 \
+  timeout 60 bash tool/cargo_turn.sh test) 2>"$TMP/hung.err"
+code=$?
+took=$((SECONDS - t0))
+check "a hung cargo ends at the limit with timeout's code (got $code in ${took}s)" \
+  "$([ "$code" -eq 124 ] && [ "$took" -lt 15 ]; echo $?)"
+check "and says so" "$(grep -q 'cargo ran past 2 s' "$TMP/hung.err"; echo $?)"
+hung_cargo="$(awk '$1 == "start" { print $2 }' "$LOG")"
+hung_child="$(awk '$1 == "child" { print $2 }' "$LOG")"
+check "the cargo is gone" \
+  "$([ -n "$hung_cargo" ] && ! kill -0 "$hung_cargo" 2>/dev/null; echo $?)"
+check "and what it started is gone with it" \
+  "$([ -n "$hung_child" ] && ! kill -0 "$hung_child" 2>/dev/null; echo $?)"
+check "and the turn is free" "$([ ! -e "$TURN" ]; echo $?)"
+: > "$LOG"
+(cd "$STAGE" && CARGO_TURN_LIMIT=30 FAKE_SECONDS=0 FAKE_EXIT=5 \
+  bash tool/cargo_turn.sh test) 2>"$TMP/inside.err"
+code=$?
+check "a cargo that ends inside the limit keeps its code" \
+  "$([ "$code" -eq 5 ] && ! grep -q 'ran past' "$TMP/inside.err"; echo $?)"
+: > "$LOG"
+(cd "$STAGE" && FAKE_SECONDS=4 bash tool/cargo_turn.sh build) 2>/dev/null &
+sleep 1
+(cd "$LANE" && CARGO_TURN_LIMIT=3 FAKE_SECONDS=1 bash tool/cargo_turn.sh test) \
+  2>"$TMP/waited.err"
+code=$?
+wait
+check "the wait for the turn is not counted (got $code)" \
+  "$([ "$code" -eq 0 ] && grep -q 'held' "$TMP/waited.err" \
+    && ! grep -q 'ran past' "$TMP/waited.err"; echo $?)"
 
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

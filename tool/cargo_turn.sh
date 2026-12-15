@@ -21,6 +21,12 @@
 # does, for the hook to look there for what another checkout built from the
 # same files before it asks for the turn (hook/shared_copies.dart).
 #
+# CARGO_TURN_LIMIT=<seconds> gives cargo that long from the moment the turn
+# is its — the wait for the turn is not counted. Past it, cargo and what it
+# started (a test binary) are ended, the turn goes back, and the exit code
+# is 124, as `timeout`'s. Unset, cargo runs as long as it runs. lane.sh's
+# crate gate sets it (cmd_crate says the number and why).
+#
 # `--folder hook` is the build hook's folder of its own,
 # packages/gpu_engine/rust/target-hook, with a turn of its own — the same
 # law on a second folder (관제 2026-11-08 00:24, connection-round-checklist
@@ -318,6 +324,47 @@ if [ "$1" = --hold ]; then
   say_folder
   cat >/dev/null
   exit 0
+fi
+
+# Ends process [1] and every process it started, deepest first. Killing a
+# process ends none of its children — a test binary would run on, holding
+# the GPU and the target folder. Git Bash keeps who started whom in
+# /proc/<pid>/ppid; what a native program started itself (cargo's test
+# binary) is in Windows' own tree, which taskkill /T ends by the Windows
+# pid. ↩️taskkill /T alone left the stand-in's child running (measured
+# 2026-12-15, tool/cargo_turn_test.sh 13). pkill -P is for a system with
+# neither.
+end_tree() {
+  local pid=$1 kid win
+  for kid in $(grep -lx "$pid" /proc/[0-9]*/ppid 2>/dev/null | cut -d/ -f3); do
+    end_tree "$kid"
+  done
+  pkill -KILL -P "$pid" 2>/dev/null
+  win="$(cat "/proc/$pid/winpid" 2>/dev/null || true)"
+  [ -z "$win" ] || taskkill //F //T //PID "$win" >/dev/null 2>&1
+  kill -KILL "$pid" 2>/dev/null
+}
+
+# 🆕A HUNG RUN GIVES THE TURN BACK (관제 2026-12-15, card a-hung-crate-
+# test-holds-the-landing-turn-for-everyone): a land's crate tests hung at
+# CPU 0 from 15:11, holding this turn and the land's, and eight lanes waited
+# until 15:48, when a person found it. The caller says how long is too long
+# (CARGO_TURN_LIMIT, the header).
+if [ -n "${CARGO_TURN_LIMIT:-}" ]; then
+  CARGO_TARGET_DIR="$SHARED_TARGET" CARGO_INCREMENTAL=0 cargo "$@" &
+  run=$!
+  started=$SECONDS
+  while kill -0 "$run" 2>/dev/null; do
+    if [ $((SECONDS - started)) -ge "$CARGO_TURN_LIMIT" ]; then
+      end_tree "$run"
+      wait "$run" 2>/dev/null
+      echo "cargo_turn: cargo ran past ${CARGO_TURN_LIMIT} s — ended, with what it started" >&2
+      exit 124
+    fi
+    sleep 1
+  done
+  wait "$run"
+  exit $?
 fi
 
 CARGO_TARGET_DIR="$SHARED_TARGET" CARGO_INCREMENTAL=0 cargo "$@"
