@@ -235,6 +235,12 @@ EOF
 cat > "$E/bin/cargo" <<'EOF'
 #!/bin/bash
 echo "$(basename "$(dirname "$(dirname "$(dirname "$PWD")")")") cargo $*" >> "$LANE_TEST_LOG"
+# Asked for a target, it writes down the C compiler and archiver it was
+# handed for Android.
+case " $* " in *" --target "*)
+  echo "$(basename "$(dirname "$(dirname "$(dirname "$PWD")")")") cc ${CC_aarch64_linux_android##*/} ar ${AR_aarch64_linux_android##*/}" \
+    >> "$LANE_TEST_LOG" ;;
+esac
 # Asked for the members' manifests, it answers as the absent lane's
 # workspace would: one member, one of its dependencies for Android and one
 # for Windows.
@@ -351,10 +357,24 @@ cp "$(dirname "${BASH_SOURCE[0]}")/run.sh" "$(dirname "${BASH_SOURCE[0]}")/exe_s
 # And the packages the app does not depend on, with one to resolve.
 cp "$(dirname "${BASH_SOURCE[0]}")/resolve_packages.sh" "$E/home/tool/"
 mkdir -p "$E/home/packages/gpu_engine"; echo "name: gpu_engine" > "$E/home/packages/gpu_engine/pubspec.yaml"
+# The app's minSdk, and an SDK of the run's own whose newest NDK has that
+# API's clang and llvm-ar: the crate's Android check takes them (ndk_tools,
+# bdf9d2d5f), and with none here every crate land was refused as a machine
+# without an NDK — lane_test red from 12-10 to 12-15 (card
+# lane-test-has-been-red-since-the-ndk-check). The older NDK has no tools:
+# only a version sort puts 27 after 9.
+mkdir -p "$E/home/android/app"
+printf 'android {\n    defaultConfig {\n        minSdk = 24\n    }\n}\n' \
+  > "$E/home/android/app/build.gradle.kts"
+mkdir -p "$E/sdk/ndk/9.0.0/toolchains/llvm/prebuilt/lane-test/bin" \
+  "$E/sdk/ndk/27.0.0/toolchains/llvm/prebuilt/lane-test/bin"
+touch "$E/sdk/ndk/27.0.0/toolchains/llvm/prebuilt/lane-test/bin/aarch64-linux-android24-clang" \
+  "$E/sdk/ndk/27.0.0/toolchains/llvm/prebuilt/lane-test/bin/llvm-ar"
+export ANDROID_HOME="$E/sdk"; unset ANDROID_SDK_ROOT
 printf '.claude/\nbuild/\n.dart_tool/\n' > "$E/home/.gitignore"
 git -C "$E/home" add -f tool/lane.sh tool/run.sh tool/exe_stamp.sh tool/machine_folder.sh tool/measure_window.sh tool/cargo_turn.sh \
   tool/crates_for_host.dart tool/source_brackets.dart tool/resolve_packages.sh \
-  packages/gpu_engine/pubspec.yaml a.txt .gitignore 2>/dev/null
+  packages/gpu_engine/pubspec.yaml android/app/build.gradle.kts a.txt .gitignore 2>/dev/null
 git -C "$E/home" commit -q -m first
 git -C "$E/home" remote add backup "$E/mirror.git"
 quiet "$E/home" backup
@@ -636,6 +656,8 @@ has "a lane that changed the crate lands" "$O" "merged work/kern"
 check "and its tests ran, debug and release" "$(cargo_runs lane-kern)" 2
 has "and each says what passed in all the crates, debug" "$O" "debug green (2 passed)"
 has "and release, its own run alone" "$O" "release green (2 passed)"
+check "and they compiled for Android with the newest NDK's clang at the app's minSdk" \
+  "$(grep -c 'lane-kern cc aarch64-linux-android24-clang ar llvm-ar' "$LANE_TEST_LOG")" 1
 : > "$LANE_TEST_LOG"
 O=$(out "$E/home" gate dart4)
 has "a lane opened before the trunk took the crate is gated" "$O" "gated work/dart4"
