@@ -102,6 +102,10 @@ impl Passes {
         let at = held.passes.iter().position(|ask| ask.wanted == wanted);
         let ask = match at {
             Some(at) if held.passes[at].made.is_some() || !held.passes[at].behind => {
+                // A plan's from here on, made at a rest or not: one made
+                // behind kept the mark, counted with no plan's (🔬검증/메인PC
+                // 12-16, card the-first-stretch-of-a-box-waits-for-the-lift-to-answer).
+                held.passes[at].behind = false;
                 return (held.passes[at].made.clone(), false);
             }
             // Asked behind, a plan's now: the latest asked.

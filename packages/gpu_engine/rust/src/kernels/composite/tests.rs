@@ -2665,6 +2665,39 @@ fn the_app_s_rest_makes_the_passes_asked_behind() {
     assert!(composite.passes.made(grown).is_some(), "made at the app's rest");
 }
 
+// A pass made at a rest that a plan then asks for is the plan's from then
+// on, counted with the plans' — it came back made and kept the mark of one
+// asked behind (🔬검증/메인PC 12-16, card
+// the-first-stretch-of-a-box-waits-for-the-lift-to-answer).
+#[test]
+fn a_pass_made_at_a_rest_then_asked_by_a_plan_is_the_plans() {
+    let engine = an_engine_of_its_own();
+    let composite = Composite::new(&engine).expect("compile the composite");
+    let own = Compiled {
+        surface: None,
+        modes: ResampleModes::default(),
+        levels: 1,
+        masked: false,
+        windowed: false,
+        normal: true,
+        outlined: false,
+        pages: 1,
+        variant: 0,
+    };
+    let _ = composite.pass(&engine, own, ResampleModes::default());
+    composite.settle();
+    let grown = Compiled { pages: 2, ..own };
+    // SAFETY: the engine is live through the call, and till what it hands
+    // over has run — waited for on its thread below.
+    unsafe { gpu_engine_pictures_rest(&engine, Listener::of(told), numbered()) };
+    engine.on_thread(|| ());
+    composite.settle();
+    assert!(composite.passes.made(grown).is_some(), "⛔premise: made at the rest");
+    assert!(!composite.passes.asked_by_plans().contains(&grown), "⛔premise: asked behind");
+    let _ = composite.pass(&engine, grown, ResampleModes::default());
+    assert!(composite.passes.asked_by_plans().contains(&grown), "a plan's from here on");
+}
+
 // A pass asked behind that a plan then asks for is the plan's: compiled
 // apart as any plan's own is, the hand at work or at rest.
 #[test]
