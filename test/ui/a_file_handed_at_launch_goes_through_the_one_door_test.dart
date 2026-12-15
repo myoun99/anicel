@@ -65,8 +65,13 @@ void main() {
   setUp(() {
     folder = Directory.systemTemp.createTempSync('qa_handed_');
     deleteAfterSessionEnds(folder);
+    // The temp is the home here, so a fold would change the paths the
+    // notice names on every machine — not only where the temp stands under
+    // the user's home.
+    debugHomesInstead = [folder.path];
   });
   tearDown(() {
+    debugHomesInstead = null;
     AppRecent.projects.value = const RecentProjects();
     RecentProjectsStore().save(const RecentProjects());
   });
@@ -115,9 +120,11 @@ void main() {
 
   final notice = find.byKey(const ValueKey<String>('unsupported-file-notice'));
 
-  /// The files the notice on screen names — by their paths, the user's
-  /// home written ~ (card
-  /// the-failed-copy-picker-and-file-errors-show-the-users-folder).
+  /// The files the notice on screen names — by their real paths whole, the
+  /// user's home and all (🗣️유저 2026-12-16, card
+  /// the-failed-copy-picker-and-file-errors-show-the-users-folder). ↩️The
+  /// home was written ~ (2026-12-15); the fold is the debug window's alone
+  /// now.
   List<String> named(WidgetTester tester) => tester
       .widget<AppConfirmDialog>(find.byType(AppConfirmDialog))
       .details
@@ -235,7 +242,7 @@ void main() {
     final said = tester.widget<AppConfirmDialog>(find.byType(AppConfirmDialog));
     expect(said.title, ja.unsupportedFileTitle);
     expect(said.message, ja.unsupportedFileMessage(openableExtensions));
-    expect(named(tester), [homeFolded(path)]);
+    expect(named(tester), [path]);
   });
 
   // The channel's files can come as early: Android says the file that
@@ -269,7 +276,7 @@ void main() {
 
     final said = tester.widget<AppConfirmDialog>(find.byType(AppConfirmDialog));
     expect(said.title, ja.unsupportedFileTitle);
-    expect(named(tester), [homeFolded(path)]);
+    expect(named(tester), [path]);
   });
 
   // The same card's 덤: the import window named a file Windows opened the
@@ -287,7 +294,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(named(tester), [homeFolded(path)]);
+    expect(named(tester), [path]);
   });
 
   testWidgets('the app hands its shell what it was opened with', (
@@ -326,7 +333,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(notice, findsOneWidget);
-    expect(named(tester), [homeFolded(path)]);
+    expect(named(tester), [path]);
 
     await tester.pumpWidget(const SizedBox());
     expect(
@@ -372,7 +379,7 @@ void main() {
     ]);
     await tester.pumpAndSettle();
     expect(notice, findsOneWidget, reason: 'a FILE: no folder is handed');
-    expect(named(tester), [homeFolded(path)]);
+    expect(named(tester), [path]);
     await closeTheNotice();
   });
 

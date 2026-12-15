@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../core/home_folded.dart';
 import '../../native/lost_screen.dart';
 import '../../services/persistence/anicel_project_archive.dart'
     show AnicelFormatRefused, anicelOldestReadFormatVersion;
@@ -379,14 +378,17 @@ Future<void> showAppNotice(
 /// Fire-and-forget on purpose: the caller is on its way out of a failed
 /// operation and does not wait for the notice to be dismissed.
 ///
-/// The user's home in what it says is written `~` ([homeFolded], card
-/// the-failed-copy-picker-and-file-errors-show-the-users-folder): HERE,
-/// once, not at each caller — a file's error names its path.
+/// 🗣️A path in what it says is the real one whole, the user's home and
+/// all — the user reads it to judge (유저 2026-12-16, card
+/// the-failed-copy-picker-and-file-errors-show-the-users-folder: 「사용자가
+/// 보고 판단하는 그런 창들은 투명하게 경로 보여야되」). ↩️It wrote the
+/// home `~` here, once, not at each caller (2026-12-15) — the fold is
+/// the debug window's alone now (`homeFolded`).
 void showFileError(BuildContext context, Object error) => unawaited(
   showAppNotice(
     context,
     title: AppText.strings.commonNotice,
-    message: homeFolded(fileErrorWords(error)),
+    message: fileErrorWords(error),
   ),
 );
 

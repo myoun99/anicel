@@ -315,6 +315,10 @@ void main() {
 
   testWidgets('🎯a file nothing opens is named — and goes nowhere, the '
       'import window least of all', (tester) async {
+    // The temp is the home here, so a fold would change the path named on
+    // every machine — not only where the temp stands under the user's home.
+    debugHomesInstead = [folder.path];
+    addTearDown(() => debugHomesInstead = null);
     List<String>? named;
     String? said;
     await knock(
@@ -331,9 +335,10 @@ void main() {
 
     expect(
       named,
-      [homeFolded(spelled('${folder.path}/notes.docx'))],
-      reason: 'named as every pick names a refusal — a file by its path, '
-          'the user\'s home written ~',
+      [spelled('${folder.path}/notes.docx')],
+      reason: 'named as every pick names a refusal — a file by its real '
+          'path whole, the user\'s home and all (🗣️유저 2026-12-16; ↩️it '
+          'was written ~)',
     );
     expect(
       said,

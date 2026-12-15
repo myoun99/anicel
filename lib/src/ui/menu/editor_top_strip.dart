@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import '../../controllers/default_project_helpers.dart'
     show newUntitledProject;
 import '../../core/build_stamp.dart';
-import '../../core/home_folded.dart';
 import '../../core/path_names.dart';
 import '../../services/persistence/anicel_project_archive.dart';
 import '../../services/persistence/app_documents.dart';
@@ -1760,10 +1759,14 @@ class _SaveLine extends ValueNotifier<String> {
 /// notice offers is there whenever there is a failed copy to back up —
 /// and greyed out, not missing, when even that could not be written.
 ///
-/// 🗣️the-save-failure-details-show-the-users-folder-Q1 (유저 2026-12-15:
-/// 「~ 로 접기」): the 詳細 write the user's home `~` ([homeFolded]) — the
-/// failed copy's path and any the error names; the backup takes the real
-/// one.
+/// 🗣️The 詳細 write the real paths whole, the user's home and all — the
+/// failed copy's path and any the error names; the user reads them to judge
+/// (유저 2026-12-16, card
+/// the-failed-copy-picker-and-file-errors-show-the-users-folder: 「사용자가
+/// 보고 판단하는 그런 창들은 투명하게 경로 보여야되」). ↩️They wrote the
+/// home `~` (the-save-failure-details-show-the-users-folder-Q1, 유저
+/// 2026-12-15: 「~ 로 접기」) — the fold is the debug window's alone now
+/// (`homeFolded`). The backup took, and takes, the real one.
 Future<void> showSaveFailure(
   BuildContext context,
   EditorSessionManager session,
@@ -1780,11 +1783,8 @@ Future<void> showSaveFailure(
       message: saveFailureMessage(failure),
       details: [
         NoticeDetails([
-          for (final line in [
-            if (copy != null) strings.saveFailedCopyLine(copy),
-            strings.saveFailedErrorLine('${failure.error}'),
-          ])
-            homeFolded(line),
+          if (copy != null) strings.saveFailedCopyLine(copy),
+          strings.saveFailedErrorLine('${failure.error}'),
         ], heading: strings.saveFailedDetailsHeading),
       ],
       actions: [
@@ -1927,9 +1927,11 @@ String _twoDigits(int value) => value.toString().padLeft(2, '0');
 
 /// Which of several failed copies to back up — each answer names its
 /// project and when it was written; the full paths are in the fold, the
-/// user's home written `~` there ([homeFolded], card
-/// the-failed-copy-picker-and-file-errors-show-the-users-folder), as the
-/// save-failure notice's 詳細 write it. The copy picked is the real one.
+/// real ones whole, as the save-failure notice's 詳細 write them — the user
+/// reads them to judge (유저 2026-12-16, card
+/// the-failed-copy-picker-and-file-errors-show-the-users-folder).
+/// ↩️They wrote the user's home `~` (2026-12-15) — the fold is the debug
+/// window's alone now (`homeFolded`). The copy picked is the real one.
 Future<FailedSaveCopy?> _pickFailedCopy(
   BuildContext context,
   List<FailedSaveCopy> copies,
@@ -1947,7 +1949,7 @@ Future<FailedSaveCopy?> _pickFailedCopy(
       details: [
         NoticeDetails([
           for (final copy in copies)
-            '${homeFolded(copy.projectPath)} — ${clock(copy.savedAt)}',
+            '${copy.projectPath} — ${clock(copy.savedAt)}',
         ], heading: strings.saveFailedDetailsHeading),
       ],
       actions: [

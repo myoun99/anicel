@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 
-import '../../core/home_folded.dart';
 import '../../models/app_language.dart';
 import '../../models/exposure_instruction.dart' show InstructionStrength;
 import '../../models/timesheet_info.dart'
@@ -73,15 +72,6 @@ enum AppStrings {
   final Map<String, String> _values;
 
   String _s(String key) => _values[key] ?? _enValues[key]!;
-
-  /// [key]'s sentence of a failed file write or pick, [error]'s own words
-  /// in its `{error}` — the user's home in them written `~` ([homeFolded],
-  /// card the-failed-copy-picker-and-file-errors-show-the-users-folder):
-  /// a file's error names its path. One fold for every such sentence, at
-  /// whichever window says it. ⚠️[saveFailedErrorLine] is folded by the
-  /// notice that writes it, with the failed copy's line.
-  String _withTheError(String key, Object error) =>
-      _s(key).replaceAll('{error}', homeFolded('$error'));
 
   /// The shortcut registry's action label. The registry is `const`, so it
   /// cannot hold a translated string — it holds the id and its own English
@@ -1974,7 +1964,8 @@ enum AppStrings {
     'exDoneConteDocumentTemplate',
   ).replaceAll('{name}', name).replaceAll('{count}', count);
   String get exNothingInFrame => _s('exNothingInFrame');
-  String exFailed(Object error) => _withTheError('exFailedTemplate', error);
+  String exFailed(Object error) =>
+      _s('exFailedTemplate').replaceAll('{error}', '$error');
   String exQueueRest(String count, {required int failed, required bool kept}) =>
       _s('exQueueRestTemplate')
           .replaceAll(
@@ -2537,14 +2528,14 @@ enum AppStrings {
   String get brExportGroup => _s('brExportGroup');
   String get brExportNothing => _s('brExportNothing');
   String fileExportPlaceUnchosen(Object error) =>
-      _withTheError('fileExportPlaceUnchosenTemplate', error);
+      _s('fileExportPlaceUnchosenTemplate').replaceAll('{error}', '$error');
 
   /// A settings file (I-142) — one palette's, one shortcut preset's — and
   /// what came of writing it.
   String settingsExported(String name) =>
       _s('settingsExportedTemplate').replaceAll('{name}', name);
   String settingsExportNotWritten(Object error) =>
-      _withTheError('settingsExportNotWrittenTemplate', error);
+      _s('settingsExportNotWrittenTemplate').replaceAll('{error}', '$error');
 
   /// The preferences window's 「설정 전부 내보내기」 (I-142-Q1), and the name
   /// its file is offered under.
@@ -2560,7 +2551,7 @@ enum AppStrings {
   String get imSettingsGoInPlace => _s('imSettingsGoInPlace');
   String get imSettingsUnreadable => _s('imSettingsUnreadable');
   String brExportNotWritten(Object error) =>
-      _withTheError('brExportNotWrittenTemplate', error);
+      _s('brExportNotWrittenTemplate').replaceAll('{error}', '$error');
   String brExportedOne(String name) =>
       _s('brExportedOneTemplate').replaceAll('{name}', name);
   String brExportedMany(int count) =>
@@ -2570,7 +2561,7 @@ enum AppStrings {
   String get brExportFallbackName => _s('brExportFallbackName');
   String get brImportUnreadable => _s('brImportUnreadable');
   String brImportPickFailed(Object error) =>
-      _withTheError('brImportPickFailedTemplate', error);
+      _s('brImportPickFailedTemplate').replaceAll('{error}', '$error');
   String brImported(int count, String file) =>
       _s(count == 1 ? 'brImportedOneTemplate' : 'brImportedManyTemplate')
           .replaceAll('{count}', '$count')

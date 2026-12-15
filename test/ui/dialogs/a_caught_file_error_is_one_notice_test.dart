@@ -2,6 +2,7 @@ import 'dart:io' show FileSystemException, Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/home_folded.dart';
 import 'package:anicel/src/ui/dialogs/app_confirm_dialog.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 
@@ -50,29 +51,24 @@ void main() {
     );
   });
 
-  // Card the-failed-copy-picker-and-file-errors-show-the-users-folder: a
-  // file's error names its path, and the notice is sent as a picture — the
-  // user's home, on Windows their name, is written ~, here and not at the
-  // callers.
+  // 🗣️Card the-failed-copy-picker-and-file-errors-show-the-users-folder
+  // (유저 2026-12-16: 「사용자가 보고 판단하는 그런 창들은 투명하게 경로
+  // 보여야되」): a file's error names its path, and the user reads it to
+  // judge — the real path whole, the home and all. ↩️It was written with
+  // the home ~, here and not at the callers (2026-12-15); the fold is the
+  // debug window's alone now.
   final home =
       Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
 
-  testWidgets('the user\'s home in the error is written ~ — the folders '
-      'under it and the file\'s name stay', (tester) async {
+  testWidgets('the error names its path whole, the user\'s home and all — '
+      'no ~ stands for it', (tester) async {
     final sep = Platform.pathSeparator;
-    await pumpAndFail(
-      tester,
-      FileSystemException(
-        'Cannot open file',
-        '$home${sep}Documents${sep}cut.anicel',
-      ),
-    );
+    final path = '$home${sep}Documents${sep}cut.anicel';
+    expect(homeFolded(path), isNot(path), reason: 'a fold would change it');
+    await pumpAndFail(tester, FileSystemException('Cannot open file', path));
 
-    expect(
-      find.textContaining("'~${sep}Documents${sep}cut.anicel'"),
-      findsOneWidget,
-    );
-    expect(find.textContaining(home!), findsNothing);
+    expect(find.textContaining("'$path'"), findsOneWidget);
+    expect(find.textContaining('~'), findsNothing);
   }, skip: home == null);
 
   testWidgets('the notice is not awaited: the caller returns while it is '

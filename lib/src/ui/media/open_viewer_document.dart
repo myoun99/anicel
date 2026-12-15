@@ -1,4 +1,3 @@
-import '../../core/home_folded.dart';
 import '../../models/media_asset.dart';
 import '../../models/movie_clock.dart' show ProjectClock;
 import '../../services/audio/audio_peaks_extractor.dart';
@@ -90,11 +89,14 @@ Future<ViewerDocument?> openViewerDocument(
 /// this codec」 — and the viewer used to drop it on the floor, so every
 /// unreadable file looked identical to every other one.
 /// ⚠️The detail is the engine's own words and is not translated; the
-/// export path made the same call with the encoder's. The user's home in
-/// them is written `~` ([homeFolded], card
+/// export path made the same call with the encoder's. 🗣️A path in them is
+/// the real one whole, the user's home and all — the user reads it to judge
+/// (유저 2026-12-16, card
 /// the-failed-copy-picker-and-file-errors-show-the-users-folder).
+/// ↩️It wrote the home `~` (2026-12-15) — the fold is the debug window's
+/// alone now (`homeFolded`).
 String viewerCouldNotOpen(Object error) =>
-    '${AppText.strings.mediaViewerLoadFailed}\n${homeFolded('$error')}';
+    '${AppText.strings.mediaViewerLoadFailed}\n$error';
 
 /// What a surface says when this build has nothing that opens a [kind] —
 /// [openViewerDocument] answered null. The honest-absence states, each

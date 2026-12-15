@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../../core/home_folded.dart';
 import '../dialogs/app_confirm_dialog.dart';
 import '../text/app_strings.dart';
 import '../text/model_vocabulary.dart' show WarningLine;
@@ -21,10 +20,13 @@ import '../text/model_vocabulary.dart' show WarningLine;
 /// hold — 🗣️I-117-Q2 (유저 2026-10-22): 「내보내기가 끝나면 무엇이
 /// 빠졌는지 알린다(PSD 를 읽을 때 못 담은 것을 알리듯이)」.
 ///
-/// The user's home in what a warning says is written `~` ([homeFolded],
-/// card the-failed-copy-picker-and-file-errors-show-the-users-folder): a
-/// file not read says its reader's error, and a sound not found its place.
-/// What it is said of is a name, as the window names the file.
+/// 🗣️A path in what a warning says is the real one whole, the user's home
+/// and all — a file not read says its reader's error, and a sound not found
+/// its place, and the user reads it to judge (유저 2026-12-16, card
+/// the-failed-copy-picker-and-file-errors-show-the-users-folder: 「사용자가
+/// 보고 판단하는 그런 창들은 투명하게 경로 보여야되」). ↩️It wrote the
+/// home `~` (2026-12-15) — the fold is the debug window's alone now
+/// (`homeFolded`).
 Future<void> showImportWarnings(
   BuildContext context, {
   required Key windowKey,
@@ -33,8 +35,7 @@ Future<void> showImportWarnings(
 }) {
   final alone = <String>[];
   final named = <String, List<String>>{};
-  for (final (:about, says: said) in warnings) {
-    final says = homeFolded(said);
+  for (final (:about, :says) in warnings) {
     if (about == null) {
       alone.add(says);
     } else {

@@ -1,7 +1,6 @@
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/home_folded.dart';
 import '../../core/path_names.dart';
 import '../text/app_strings.dart';
 import 'app_confirm_dialog.dart';
@@ -17,9 +16,14 @@ typedef LooseFilePicker = Future<List<String>> Function();
 /// sentence.
 ///
 /// ⚠️The paths go in [NoticeDetails], not the message: one refusal reads
-/// the same as forty, and forty do not push the buttons off screen. Each
-/// writes the user's home `~` ([homeFolded], card
-/// the-failed-copy-picker-and-file-errors-show-the-users-folder).
+/// the same as forty, and forty do not push the buttons off screen.
+///
+/// 🗣️Each is the real path whole, the user's home and all — the user reads
+/// it to judge (유저 2026-12-16, card
+/// the-failed-copy-picker-and-file-errors-show-the-users-folder: 「사용자가
+/// 보고 판단하는 그런 창들은 투명하게 경로 보여야되」). ↩️Each wrote the
+/// home `~` (2026-12-15) — the fold is the debug window's alone now
+/// (`homeFolded`).
 Future<void> noticeUnsupportedFiles(
   BuildContext context,
   List<String> refused,
@@ -28,9 +32,7 @@ Future<void> noticeUnsupportedFiles(
   context,
   title: AppText.strings.unsupportedFileTitle,
   message: AppText.strings.unsupportedFileMessage(supportedExtensions),
-  details: [
-    NoticeDetails([for (final path in refused) homeFolded(path)]),
-  ],
+  details: [NoticeDetails(refused)],
   windowKey: const ValueKey<String>('unsupported-file-notice'),
 );
 

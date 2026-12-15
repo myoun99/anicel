@@ -54,7 +54,9 @@ abstract final class CaughtErrors {
   /// as it is heard, so the window and its copy say the same: the folders
   /// under it and the file's name stay, for finding the cause.
   /// ↩️The fold was this class's own until the save-failure notice asked
-  /// for the same (2026-12-15); it is [homeFolded] now, for both.
+  /// for the same (2026-12-15); it is [homeFolded] now, shared with the
+  /// debug window's maps rows — ↩️the notice's fold was reversed (유저
+  /// 2026-12-16: the fold is the debug window's alone).
   static void hear(Object error, StackTrace? stack) => keepTheNewest(
     _heard,
     (said: homeFolded('$error'.split('\n').first), calls: _callsOf(stack)),

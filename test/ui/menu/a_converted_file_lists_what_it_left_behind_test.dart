@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/home_folded.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_warnings_notice.dart';
 import 'package:anicel/src/ui/menu/project_open_door.dart';
@@ -141,16 +142,21 @@ void main() {
     );
   });
 
-  // Card the-failed-copy-picker-and-file-errors-show-the-users-folder: a
-  // file not read says its reader's error, a sound not found its place —
-  // the user's home in them is written ~, said of a name or of none.
+  // 🗣️Card the-failed-copy-picker-and-file-errors-show-the-users-folder
+  // (유저 2026-12-16: 「사용자가 보고 판단하는 그런 창들은 투명하게 경로
+  // 보여야되」): a file not read says its reader's error, a sound not found
+  // its place — the real paths whole, the home and all, said of a name or
+  // of none. ↩️The home in them was written ~ (2026-12-15); the fold is
+  // the debug window's alone now.
   final home =
       Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
 
-  testWidgets('what a warning says writes the user\'s home as ~', (
-    tester,
-  ) async {
+  testWidgets('what a warning says names its paths whole, the user\'s home '
+      'and all', (tester) async {
     final sep = Platform.pathSeparator;
+    final psd = '$home${sep}a.psd';
+    final wav = '$home${sep}take.wav';
+    expect(homeFolded(psd), isNot(psd), reason: 'a fold would change it');
     late BuildContext context;
     await tester.pumpWidget(
       MaterialApp(
@@ -168,18 +174,15 @@ void main() {
         context,
         windowKey: const ValueKey<String>('home-warnings-notice'),
         warnings: [
-          (
-            about: 'a.psd',
-            says: "Could not read the file — path = '$home${sep}a.psd'",
-          ),
-          (about: null, says: 'No sound here: $home${sep}take.wav'),
+          (about: 'a.psd', says: "Could not read the file — path = '$psd'"),
+          (about: null, says: 'No sound here: $wav'),
         ],
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining("path = '~${sep}a.psd'"), findsOneWidget);
-    expect(find.textContaining('No sound here: ~${sep}take.wav'), findsOne);
-    expect(find.textContaining(home!), findsNothing);
+    expect(find.textContaining("path = '$psd'"), findsOneWidget);
+    expect(find.textContaining('No sound here: $wav'), findsOne);
+    expect(find.textContaining('~'), findsNothing);
   }, skip: home == null);
 }

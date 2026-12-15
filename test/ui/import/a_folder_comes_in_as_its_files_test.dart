@@ -257,6 +257,11 @@ void main() {
   testWidgets('🎯through the one door a folder does what picking its files '
       'together does — a brush to the brushes, a file nothing opens named, '
       'the pictures into the window', (tester) async {
+    // The temp is the home here, so a fold would change the path the
+    // refusal names on every machine — not only where the temp stands under
+    // the user's home.
+    debugHomesInstead = [tempDir.path];
+    addTearDown(() => debugHomesInstead = null);
     final cut = await writeFolder(tester);
     final files = [
       for (final name in ['A1.png', 'A2.png', 'B1.png', 'notes.xyz'])
@@ -269,10 +274,11 @@ void main() {
     final fromFolder = await knock(tester, [handedPath(cut.folder)]);
 
     expect(fromFiles, [
-      // The refusal names its file with the user's home written ~; the
-      // window is handed the real paths.
+      // The refusal names its file by its real path whole, the user's home
+      // and all (🗣️유저 2026-12-16; ↩️it was written ~), as the window is
+      // handed the real paths.
       'notice: ${AppText.strings.unsupportedFileMessage(openableExtensions)} '
-          '${[homeFolded(files[3].path!)]}',
+          '${[files[3].path!]}',
       'brushes: Pack.abr',
       'notice: brushes from Pack.abr []',
       'window: ${[for (final file in files.take(3)) file.path]}',
