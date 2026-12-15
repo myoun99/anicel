@@ -65,6 +65,10 @@ pub(super) struct Passes(Mutex<Asked>);
 struct Asked {
     passes: Vec<(Compiled, Option<wgpu::ComputePipeline>)>,
     compiling: bool,
+    /// What the thread that compiles apart said as it panicked, till a
+    /// wait for it hears it ([`Passes::broken`]).
+    #[cfg_attr(not(test), allow(dead_code))]
+    broke: Option<String>,
 }
 
 impl Passes {
@@ -138,6 +142,35 @@ impl Passes {
         if let Some((_, made)) = held.passes.iter_mut().find(|(asked, _)| *asked == wanted) {
             *made = Some(pipeline);
         }
+    }
+
+    /// The thread that compiles apart ended under `panic`: none runs now,
+    /// so the next pass asked for starts another — which tries again the
+    /// pass this one could not make, as it is still not made.
+    ///
+    /// 🚨Till 2026-12-15 a panic there left the thread said to run for
+    /// ever: no pass compiled apart came again, and a wait for one stood
+    /// its 600 s, then failed saying nothing of why (card
+    /// the-engine-lib-tests-crashed-once-with-an-access-violation, 관제
+    /// 12-14 04:31: 「죽은 컴파일 스레드가 compiling 을 붙든 채 남지 않게
+    /// 하면서, 그 패닉 문구를 기다리는 쪽(settle)의 실패 메시지에 실어라」 —
+    /// three land gates on the main PC that day stood so).
+    pub(super) fn broke(&self, panic: &(dyn std::any::Any + Send)) {
+        let said = panic
+            .downcast_ref::<&str>()
+            .map(|said| (*said).to_owned())
+            .or_else(|| panic.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "a panic that said nothing in words".to_owned());
+        let mut held = self.held();
+        held.compiling = false;
+        held.broke = Some(said);
+    }
+
+    /// What the thread that compiles apart said as it last panicked, once:
+    /// heard here, it is no longer held.
+    #[cfg(test)]
+    pub(super) fn broken(&self) -> Option<String> {
+        self.held().broke.take()
     }
 
     /// Whether the thread that compiles apart runs.

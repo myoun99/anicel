@@ -3,11 +3,12 @@
 //! the formulas give by hand — never against a CPU copy of them
 //! (`kernels/mod.rs` has why).
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use super::{
     Batch, Budget, BufferChain, Compiled, Composite, DEPTH, KeyChain, Laid, NO_EDGE, Plan, Step,
-    TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE, check_depth, compile, cut,
+    TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE, check_depth, compile, compiles_apart,
+    cut,
 };
 use crate::device::{Encoding, Engine};
 use crate::kernels::blend::mode::{
@@ -2286,6 +2287,48 @@ fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go
     engine.apart.let_go();
     composite.settle();
     assert!(made().is_some_and(|its_own| its_own != any));
+}
+
+// 🚨A compile apart that panics ends its thread and says so: a wait for
+// it fails at once saying what the panic said, and the next pass asked
+// for starts another thread, which makes the pass the first could not.
+// Till 2026-12-15 the thread was said to run for ever: each wait stood its
+// 600 s and failed saying nothing (card the-engine-lib-tests-crashed-once-
+// with-an-access-violation — three land gates on the main PC stood so).
+#[test]
+fn a_compile_apart_that_panics_says_why_and_the_next_pass_asked_is_compiled() {
+    let engine = an_engine_of_its_own();
+    let composite = Composite::new(&engine).expect("compile the composite");
+    let own = |pages| Compiled {
+        surface: None,
+        modes: ResampleModes::default(),
+        levels: 1,
+        masked: false,
+        windowed: false,
+        normal: false,
+        outlined: false,
+        pages,
+        variant: 0,
+    };
+    let (_, begins) = composite.passes.asked(own(1));
+    assert!(begins, "⛔premise: the first pass asked starts the thread");
+    compiles_apart(&engine, Arc::clone(&composite.passes), |_, _| panic!("the driver said no"));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while composite.passes.compiling() {
+        assert!(std::time::Instant::now() < deadline, "the thread is still said to run");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    let said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| composite.settle()))
+        .expect_err("the wait heard the panic");
+    let said = said.downcast_ref::<String>().cloned().unwrap_or_default();
+    assert!(said.contains("the driver said no"), "{said}");
+
+    let (_, begins) = composite.passes.asked(own(2));
+    assert!(begins, "another thread starts");
+    composite.compile_apart(&engine);
+    composite.settle();
+    assert!(composite.passes.made(own(2)).is_some(), "the pass asked next");
+    assert!(composite.passes.made(own(1)).is_some(), "the pass the first could not make");
 }
 
 // What the compiler made, and each pass that ran on the pass that takes

@@ -102,7 +102,7 @@ pub(crate) mod tests;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
-use std::panic::Location;
+use std::panic::{AssertUnwindSafe, Location, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -1904,19 +1904,15 @@ impl Composite {
     /// Each waits its turn behind what the app compiles ahead for a hand
     /// (`Apart`, in `device.rs`): no one waits for a pass of a plan's own.
     fn compile_apart(&self, engine: &Engine) {
-        let (engine, passes) = (engine.clone(), Arc::clone(&self.passes));
         let (pages, onto) = (self.pages.clone(), self.onto.clone());
-        std::thread::spawn(move || loop {
-            engine.apart.wait();
-            let Some(wanted) = passes.next() else {
-                return;
-            };
-            let pipeline = compile(&engine, (&pages, &onto), wanted);
-            passes.put(wanted, pipeline);
+        compiles_apart(engine, Arc::clone(&self.passes), move |engine, wanted| {
+            compile(engine, (&pages, &onto), wanted)
         });
     }
 
-    /// Waits for the thread compiling passes apart to end.
+    /// Waits for the thread compiling passes apart to end — and fails
+    /// saying what it said, where it ended under a panic
+    /// ([`Passes::broke`]).
     #[cfg(test)]
     pub(crate) fn settle(&self) {
         // Only a thread that never ends should fail here, never a slow one.
@@ -1924,6 +1920,9 @@ impl Composite {
         while self.passes.compiling() {
             assert!(std::time::Instant::now() < deadline, "a pass compiled apart never came");
             std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        if let Some(said) = self.passes.broken() {
+            panic!("the thread compiling passes apart panicked: {said}");
         }
     }
 
@@ -2645,6 +2644,28 @@ impl Compiled {
             && (self.outlined || !wanted.outlined)
             && self.pages >= wanted.pages
     }
+}
+
+/// The thread [`Composite::compile_apart`] starts: each pass `passes` has
+/// asked for and not made, made by `make`, till none is left — or till
+/// `make` panics, which ends it as no pass left does and says what it said
+/// ([`Passes::broke`]): a panic is not left to end the thread unheard.
+fn compiles_apart(
+    engine: &Engine,
+    passes: Arc<Passes>,
+    make: impl Fn(&Engine, Compiled) -> wgpu::ComputePipeline + Send + 'static,
+) {
+    let engine = engine.clone();
+    std::thread::spawn(move || loop {
+        engine.apart.wait();
+        let Some(wanted) = passes.next() else {
+            return;
+        };
+        match catch_unwind(AssertUnwindSafe(|| make(&engine, wanted))) {
+            Ok(pipeline) => passes.put(wanted, pipeline),
+            Err(panic) => return passes.broke(&*panic),
+        }
+    });
 }
 
 /// The composite pass binding `compiled`'s count of the pages it reads
