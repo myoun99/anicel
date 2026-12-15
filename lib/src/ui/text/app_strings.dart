@@ -479,6 +479,7 @@ enum AppStrings {
   String get seKomaPerGlyphLabel => _s('seKomaPerGlyphLabel');
   String get seLinkedAudioLabel => _s('seLinkedAudioLabel');
   String get seLinkedAudioNone => _s('seLinkedAudioNone');
+  String get seAudioOffsetLabel => _s('seAudioOffsetLabel');
   String get seUnlinkAudio => _s('seUnlinkAudio');
 
   /// The key window's two sides (I-89 ②), a row each — the kinds a side can
@@ -2890,6 +2891,7 @@ enum AppStrings {
     'seKomaPerGlyphLabel': 'Frames per character',
     'seLinkedAudioLabel': 'Linked audio',
     'seLinkedAudioNone': 'None',
+    'seAudioOffsetLabel': 'Offset',
     'seUnlinkAudio': 'Unlink',
     'keySideIncoming': 'In',
     'keySideOutgoing': 'Out',
@@ -4680,6 +4682,7 @@ enum AppStrings {
     'seKomaPerGlyphLabel': '1文字のコマ数',
     'seLinkedAudioLabel': 'リンクされた音声',
     'seLinkedAudioNone': 'なし',
+    'seAudioOffsetLabel': 'オフセット',
     'seUnlinkAudio': 'リンクを解除',
     'keySideIncoming': 'イン',
     'keySideOutgoing': 'アウト',
@@ -6907,6 +6910,7 @@ enum AppStrings {
     'seKomaPerGlyphLabel': '글자별 코마',
     'seLinkedAudioLabel': '링크된 오디오',
     'seLinkedAudioNone': '없음',
+    'seAudioOffsetLabel': '오프셋',
     'seUnlinkAudio': '링크 해제',
     'keySideIncoming': '도착',
     'keySideOutgoing': '출발',
@@ -9152,6 +9156,7 @@ enum AppStrings {
     'seKomaPerGlyphLabel': 'Images par caractère',
     'seLinkedAudioLabel': 'Audio lié',
     'seLinkedAudioNone': 'Aucun',
+    'seAudioOffsetLabel': 'Décalage',
     'seUnlinkAudio': 'Dissocier',
     'keySideIncoming': 'Entrée',
     'keySideOutgoing': 'Sortie',
@@ -11563,6 +11568,7 @@ enum AppStrings {
     'seKomaPerGlyphLabel': '每字帧数',
     'seLinkedAudioLabel': '已链接音频',
     'seLinkedAudioNone': '无',
+    'seAudioOffsetLabel': '偏移',
     'seUnlinkAudio': '解除链接',
     'keySideIncoming': '进入',
     'keySideOutgoing': '离开',

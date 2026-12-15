@@ -341,10 +341,6 @@ Future<void> _editSeLabel(
   // unlink below address the same list.
   final linked = session.audioClips.selectedSeAudioClips;
   final layerId = session.activeLayer!.id;
-  // The window its sounds play in, which the offset strip draws (09-27); 1
-  // where no block covers the playhead.
-  final row = _trackSeRowAt(session, layerId, session.editingGlobalFrame);
-  final blockFrames = row?.block?.length ?? 1;
   await _editSeEntryWithDialog(
     context,
     session,
@@ -361,7 +357,7 @@ Future<void> _editSeLabel(
     initialCutId: session.activeCutId,
     linkedAudio: [
       for (final entry in linked)
-        _audioLink(session, entry.clip, entry.index, blockFrames),
+        _audioLink(session, entry.clip, entry.index),
     ],
     commit: (dialogue, fields) => session.seEntries.updateSelectedSeEntry(
       dialogue: dialogue,
@@ -376,21 +372,20 @@ Future<void> _editSeLabel(
 }
 
 /// One sound of the edited instance as the window shows it — its start
-/// offset strip reads the block the sound plays in and the waveform the
-/// timeline draws.
+/// offset kept inside the file as long as the waveform the timeline draws
+/// says it is, at the project's rate.
 SeInstanceAudioLink _audioLink(
   EditorSessionManager session,
   AudioClip clip,
   int index,
-  int blockFrames,
 ) => (
   label: session.repository.requireProject().shownNameOfMedia(clip.filePath),
   token: index,
   offsetFrames: clip.offsetFrames,
   gain: clip.gain,
-  blockFrames: blockFrames,
-  frameRate: session.projectSettings.projectFrameRate,
-  peaks: session.voiceRecording.audioPeaksForDisplay(clip.filePath),
+  fileFrames: session.voiceRecording
+      .audioPeaksForDisplay(clip.filePath)
+      ?.durationFrames(session.projectSettings.projectFrameRate),
 );
 
 /// The SE row [layerId] as the TRACK has it, and its block under
@@ -508,7 +503,7 @@ Future<void> editSeEntryInstance(
     linkedAudio: [
       for (var index = 0; index < layer.audioClips.length; index += 1)
         if (layer.audioClips[index].frameId == entryId)
-          _audioLink(session, layer.audioClips[index], index, block.length),
+          _audioLink(session, layer.audioClips[index], index),
     ],
     commit: (dialogue, fields) => session.seEntries.updateSeEntryForLayer(
       layerId,
