@@ -34,6 +34,9 @@ void main() {
 
   const keySteps = [
     'paper-layer',
+    'conte-viewer',
+    'conte-layer',
+    'conte-koma',
     'cut-length',
     'se-line',
     'cel-layer',
@@ -63,6 +66,8 @@ void main() {
       'sheets',
       'export',
       'conte-layer',
+      'media-pool',
+      'tools',
     ]) {
       page(linked, '# $linked title\n\nbody');
     }
