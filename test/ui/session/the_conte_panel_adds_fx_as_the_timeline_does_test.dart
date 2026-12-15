@@ -126,10 +126,9 @@ void main() {
     EditorSessionManager session,
     ToolbarPanelContext panel,
     EffectKind kind,
-  ) => TimelineBarMenus(session: session, panel: panel)
-      .effects()
-      .whereType<PanelFlyoutItem>()
-      .firstWhere((item) => item.keyValue == 'add-effect-${kind.jsonValue}');
+  ) => flyoutRowsOf(
+    TimelineBarMenus(session: session, panel: panel).effects(),
+  ).firstWhere((item) => item.keyValue == 'add-effect-${kind.jsonValue}');
 
   List<EffectKind> effectsOf(EditorSessionManager session, String id) => [
     for (final cut in session.repository.requireProject().tracks.single.cuts)

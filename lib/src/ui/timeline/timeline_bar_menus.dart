@@ -15,7 +15,8 @@ import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/app_strings.dart';
-import '../text/model_vocabulary.dart' show SoundPresetWords;
+import '../text/model_vocabulary.dart'
+    show EffectCategoryWords, SoundPresetWords;
 import '../widgets/panel_flyout.dart';
 import 'colour_edit_rows.dart';
 import 'instance_editor_commands.dart' show stripLeadingZerosOn;
@@ -192,33 +193,64 @@ class TimelineBarMenus {
     // 삭제누르면 해당 fx 삭제. 그리고 fx버튼에 있는 해당 fx 삭제버튼은
     // 필요없으니 삭제하고 관련로직 싹 제거」): an effect is removed by a range
     // over its header and the one Delete.
+    // 🗣️I-224-Q1 (유저 2026-12-16): 「리스트안 리스트식으로 ae처럼. fx버튼
+    // 누르면 프리셋이란 버튼있고, 거기호버하면 프리셋 보여지는식. fx쪽도
+    // 음성,영상항목있고, 영상항목에서 블러나 색 조정이나 이런식으로 ae
+    // 기반/이름따라서 항목화」 — three rows, each opening its level: the
+    // presets, the sound kinds as they are (AE's Audio lists its own so),
+    // and the picture kinds by AE's categories ([EffectCategory]).
+    // ↩️audio-fx-grows-like-the-pros Q2 (11-17) drew the three as sections
+    // of one list, under headings and rules.
+    //
+    // A row takes one level's alone (Q3: 「s행은 그냥 영상fx안붙게? 오디오fx만
+    // 기본으로」); the other's rows are dimmed by the gate, never hidden.
     return [
-      // 🗣️audio-fx-grows-like-the-pros Q2 (유저 2026-11-17): 「시안 3 · 시안
-      // 1 + 성격 프리셋」 — design 3's presets ([_soundPresetSection]), then
-      // design 1's menu: the 音声 section, a rule, the 映像 one. A row takes
-      // one section's alone (Q3: 「s행은 그냥 영상fx안붙게? 오디오fx만 기본으로」);
-      // the other is dimmed by the gate, never hidden.
-      ..._soundPresetSection(session, holder),
-      PanelFlyoutHeader(AppText.strings.tlEffectsOfSound),
-      for (final kind in effectKindsAddedAlone)
-        if (kind.filtersSound) _addEffectItem(session, holder, kind),
-      const PanelFlyoutDivider(),
-      PanelFlyoutHeader(AppText.strings.tlEffectsOfPicture),
-      // ⛔EVERY KIND IS LISTED, ALWAYS; the ones this row cannot take are
-      // DIMMED. Same rule the two pixel verbs on the shared pill follow
-      // ("Dimmed with nothing to act on, never hidden") — a menu that grew
-      // and shrank under the pointer would make the artist look for an
-      // entry that is simply not there today.
-      for (final kind in effectKindsAddedAlone)
-        if (!kind.filtersSound) _addEffectItem(session, holder, kind),
-      ..._plugins(holder),
+      PanelFlyoutItem(
+        keyValue: 'fx-presets',
+        label: AppText.strings.tlEffectPresets,
+        submenuBuilder: () => [
+          for (final preset in SoundPreset.values)
+            _addSoundPresetItem(session, holder, preset),
+        ],
+      ),
+      PanelFlyoutItem(
+        keyValue: 'fx-of-sound',
+        label: AppText.strings.tlEffectsOfSound,
+        submenuBuilder: () => [
+          for (final kind in effectKindsAddedAlone)
+            if (kind.filtersSound) _addEffectItem(session, holder, kind),
+        ],
+      ),
+      PanelFlyoutItem(
+        keyValue: 'fx-of-picture',
+        label: AppText.strings.tlEffectsOfPicture,
+        submenuBuilder: () => [
+          for (final category in EffectCategory.values)
+            PanelFlyoutItem(
+              keyValue: 'fx-category-${category.name}',
+              label: category.labelFor(AppText.language),
+              // ⛔EVERY KIND IS LISTED, ALWAYS; the ones this row cannot
+              // take are DIMMED. Same rule the two pixel verbs on the shared
+              // pill follow ("Dimmed with nothing to act on, never hidden")
+              // — a menu that grew and shrank under the pointer would make
+              // the artist look for an entry that is simply not there today.
+              submenuBuilder: () => [
+                for (final kind in effectKindsAddedAlone)
+                  if (kind.category == category)
+                    _addEffectItem(session, holder, kind),
+              ],
+            ),
+          ..._plugins(holder),
+        ],
+      ),
     ];
   }
 
-  /// The plugins this device has installed (I-132), under their own
-  /// heading — each added as an effect of it, and deleted off the device
-  /// from its row, as the text tool's list keeps this device's fonts. None
-  /// of either, heading included, on a device that has none.
+  /// The plugins this device has installed (I-132), a level of their own at
+  /// the end of the picture kinds' — each added as an effect of it, and
+  /// deleted off the device from its row, as the text tool's list keeps
+  /// this device's fonts. No such level, nor the rule before it, on a
+  /// device that has none.
   List<PanelFlyoutEntry> _plugins(EffectChainHolder? holder) {
     final installed = session.fxPlugins;
     if (installed.plugins.isEmpty) {
@@ -229,30 +261,36 @@ class TimelineBarMenus {
         session.effectsAndFx.canAddEffect(holder, EffectKind.plugin);
     return [
       const PanelFlyoutDivider(),
-      PanelFlyoutHeader(AppText.strings.fxPluginsOfDevice),
-      for (final (:description, source: _) in installed.plugins)
-        PanelFlyoutItem(
-          keyValue: 'add-effect-plugin-${description.id}',
-          label: addEffectLabel(description.name, AppText.language),
-          icon: Icons.extension_outlined,
-          enabled: canAdd,
-          onSelected: holder == null
-              ? null
-              : () => session.effectsAndFx.addEffect(
-                  holder,
-                  EffectKind.plugin,
-                  plugin: description,
+      PanelFlyoutItem(
+        keyValue: 'fx-plugins-of-device',
+        label: AppText.strings.fxPluginsOfDevice,
+        submenuBuilder: () => [
+          for (final (:description, source: _) in installed.plugins)
+            PanelFlyoutItem(
+              keyValue: 'add-effect-plugin-${description.id}',
+              label: addEffectLabel(description.name, AppText.language),
+              icon: Icons.extension_outlined,
+              enabled: canAdd,
+              onSelected: holder == null
+                  ? null
+                  : () => session.effectsAndFx.addEffect(
+                      holder,
+                      EffectKind.plugin,
+                      plugin: description,
+                    ),
+              actions: [
+                PanelFlyoutRowAction(
+                  keyValue: 'add-effect-plugin-${description.id}-delete',
+                  icon: Icons.delete_outline,
+                  tooltip: AppText.strings.fxPluginDelete,
+                  does: PanelFlyoutActionDoes.deletes,
+                  onPressed: () =>
+                      unawaited(installed.uninstall(description.id)),
                 ),
-          actions: [
-            PanelFlyoutRowAction(
-              keyValue: 'add-effect-plugin-${description.id}-delete',
-              icon: Icons.delete_outline,
-              tooltip: AppText.strings.fxPluginDelete,
-              does: PanelFlyoutActionDoes.deletes,
-              onPressed: () => unawaited(installed.uninstall(description.id)),
+              ],
             ),
-          ],
-        ),
+        ],
+      ),
     ];
   }
 
@@ -457,24 +495,11 @@ PanelFlyoutItem _addEffectItem(
       : () => session.effectsAndFx.addEffect(holder, kind),
 );
 
-/// Design 3's プリセット, over the 音声 and 映像 sections, as approved
-/// (board audio-fx-second-effect-and-presets ②): a sound's character,
-/// whose bundle of effects comes onto the row as a paste of them does — a
-/// heading, a row a preset, the rule under them.
-List<PanelFlyoutEntry> _soundPresetSection(
-  EditorSessionManager session,
-  EffectChainHolder? holder,
-) => [
-  PanelFlyoutHeader(AppText.strings.tlEffectPresets),
-  for (final preset in SoundPreset.values)
-    _addSoundPresetItem(session, holder, preset),
-  const PanelFlyoutDivider(),
-];
-
 /// The entry that adds [preset]'s effects to [holder]'s chain on [session],
 /// as a paste of them does — dimmed where the chain takes none of them
-/// (`EffectsAndFx.canAddEffectCopies`). Its row is the preset's name under
-/// the プリセット header; its action is named with the column
+/// (`EffectsAndFx.canAddEffectCopies`). A sound's character, as approved
+/// (board audio-fx-second-effect-and-presets ②). Its row is the preset's
+/// name in the プリセット level; its action is named with the column
 /// ([soundPresetActionLabel]).
 PanelFlyoutItem _addSoundPresetItem(
   EditorSessionManager session,

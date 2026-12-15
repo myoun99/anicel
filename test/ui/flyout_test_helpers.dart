@@ -19,8 +19,9 @@ const Map<String, String> flyoutOwnerByItemKey = {
   // lived and the only one left.
   'legend-section-se': 'legend-sections',
   'legend-section-camera': 'legend-sections',
-  // R5 #6: the effect chain has a button of its own now.
-  'add-effect-blur': 'timeline-effects-button',
+  // ⛔'add-effect-blur' left this map (I-224-Q1): the Fx list's blur is two
+  // levels down now (映像 ▸ ブラー＆シャープ ▸), which one owner cannot
+  // open, and no test reached it through here.
   // 'timeline-se-name-tag-button' is gone (R5 #7): the tag's controls are
   // lanes on the SE row now, so the window it opened had nothing left to
   // hold.

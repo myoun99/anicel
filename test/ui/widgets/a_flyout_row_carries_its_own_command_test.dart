@@ -96,6 +96,49 @@ void main() {
     expect(key('row-b'), findsNothing, reason: 'the list closed');
   });
 
+  // 🗣️I-224-Q1 (유저 2026-12-16): 「리스트안 리스트식으로 ae처럼」 — the Fx
+  // list's device plugins went one level down, each with its delete.
+  testWidgets('one level down too: the command is drawn, pressed INSTEAD of '
+      'its row, and the list and its level close', (tester) async {
+    final heard = <String>[];
+    await pumpList(
+      tester,
+      () => [
+        PanelFlyoutItem(
+          keyValue: 'level',
+          label: 'Level',
+          submenuBuilder: () => [
+            PanelFlyoutItem(
+              keyValue: 'row-a',
+              label: 'a',
+              onSelected: () => heard.add('chose a'),
+              actions: [
+                PanelFlyoutRowAction(
+                  keyValue: 'row-a-delete',
+                  icon: Icons.delete_outline,
+                  tooltip: 'Delete',
+                  does: PanelFlyoutActionDoes.deletes,
+                  onPressed: () => heard.add('deleted a'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    await tester.tap(key('level'));
+    await tester.pumpAndSettle();
+    expect(key('row-a'), findsOneWidget, reason: '⛔fixture: the level open');
+    expect(key('row-a-delete'), findsOneWidget);
+
+    await tester.tap(key('row-a-delete'));
+    await tester.pumpAndSettle();
+
+    expect(heard, ['deleted a']);
+    expect(key('row-a'), findsNothing, reason: 'the level closed');
+    expect(key('level'), findsNothing, reason: 'the list closed');
+  });
+
   testWidgets('a row carries several commands at its end, in the order it '
       'gives them — each pressed alone, instead of the row', (tester) async {
     final heard = <String>[];

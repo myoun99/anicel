@@ -1319,12 +1319,13 @@ Future<void> effectsShots(WidgetTester tester) async {
   s.selectLayer(ballLayer);
   await settleReal(tester, 4);
   await openEffectsMenu(tester);
+  await openTheBlurs(tester);
   await shot(
     tester,
     'menu-effects',
     rect: keyed(
       tester,
-      ['timeline-effects-button', 'add-effect-'],
+      ['timeline-effects-button', 'fx-', 'add-effect-'],
     ).inflate(12),
     ratio: 2,
   );
@@ -1418,6 +1419,15 @@ Future<void> openEffectsMenu(WidgetTester tester) async {
   await settleReal(tester, 4);
 }
 
+/// The open Fx list's blurs, two levels down (I-224-Q1): 映像 ▸, then
+/// ブラー＆シャープ ▸ — a tap on a level's row opens it, as a hover does.
+Future<void> openTheBlurs(WidgetTester tester) async {
+  await tester.tap(byKey('fx-of-picture'));
+  await settleReal(tester, 4);
+  await tester.tap(byKey('fx-category-blurAndSharpen'));
+  await settleReal(tester, 4);
+}
+
 /// The command bar scrolled back to its start, where it opens.
 Future<void> barToItsStart(WidgetTester tester) async {
   final bar = find
@@ -1489,6 +1499,7 @@ Future<void> layerKindShots(WidgetTester tester) async {
   await tester.tap(byKey('add-layer-kind-adjustment'));
   await settleReal(tester, 4);
   await openEffectsMenu(tester);
+  await openTheBlurs(tester);
   await tester.tap(byKey('add-effect-blur'));
   await settleReal(tester, 4);
   await barToItsStart(tester);

@@ -140,6 +140,11 @@ enum AppStrings {
   String effectKindName(String key, String fallback) =>
       _values['effectKind.$key'] ?? fallback;
 
+  /// An effect category's name, by its `name` — that language's After
+  /// Effects', the English its enum keeps where a table has none.
+  String effectCategoryName(String key, String fallback) =>
+      _values['effectCategory.$key'] ?? fallback;
+
   /// A sound preset's name, by its key (`SoundPreset.jsonValue`) — the
   /// English its enum keeps where a table has none.
   String soundPresetName(String key, String fallback) =>
@@ -5461,6 +5466,10 @@ enum AppStrings {
     'effectKind.equalizer': 'イコライザー',
     'effectKind.compressor': 'コンプレッサー',
     'effectKind.noiseRemoval': 'ノイズ除去',
+    'effectCategory.blurAndSharpen': 'ブラー＆シャープ',
+    'effectCategory.colorCorrection': 'カラー補正',
+    'effectCategory.keying': 'キーイング',
+    'effectCategory.text': 'テキスト',
     'soundPreset.dialogue': 'セリフ',
     'soundPreset.music': '音楽',
     'soundPreset.soundEffects': '効果音',
@@ -7704,6 +7713,10 @@ enum AppStrings {
     'effectKind.equalizer': '이퀄라이저',
     'effectKind.compressor': '컴프레서',
     'effectKind.noiseRemoval': '노이즈 제거',
+    'effectCategory.blurAndSharpen': '흐림/선명',
+    'effectCategory.colorCorrection': '색상 교정',
+    'effectCategory.keying': '키잉',
+    'effectCategory.text': '텍스트',
     'soundPreset.dialogue': '대사',
     'soundPreset.music': '음악',
     'soundPreset.soundEffects': '효과음',
@@ -9992,17 +10005,21 @@ enum AppStrings {
     'blendMode.saturation': 'Saturation',
     'blendMode.chroma': 'Couleur',
     'blendMode.luminosity': 'Luminosité',
-    'effectKind.brightnessContrast': 'Luminosité/Contraste',
+    'effectKind.brightnessContrast': 'Luminosité et contraste',
     'effectKind.hueSaturation': 'Teinte/Saturation',
     'effectKind.blur': 'Flou gaussien',
     'effectKind.directionalBlur': 'Flou directionnel',
     'effectKind.radialBlur': 'Flou radial',
-    'effectKind.cameraLensBlur': "Flou d'objectif",
+    'effectKind.cameraLensBlur': 'Flou objectif appareil photo',
     'effectKind.colorKey': 'Masquage par couleur',
     'effectKind.celNumber': 'Numéro de cellulo',
     'effectKind.equalizer': 'Égaliseur',
     'effectKind.compressor': 'Compresseur',
     'effectKind.noiseRemoval': 'Réduction du bruit',
+    'effectCategory.blurAndSharpen': 'Flou & Netteté',
+    'effectCategory.colorCorrection': 'Correction colorimétrique',
+    'effectCategory.keying': 'Incrustations',
+    'effectCategory.text': 'Texte',
     'soundPreset.dialogue': 'Dialogue',
     'soundPreset.music': 'Musique',
     'soundPreset.soundEffects': 'Effets sonores',
@@ -12306,12 +12323,16 @@ enum AppStrings {
     'effectKind.blur': '高斯模糊',
     'effectKind.directionalBlur': '定向模糊',
     'effectKind.radialBlur': '径向模糊',
-    'effectKind.cameraLensBlur': '相机镜头模糊',
+    'effectKind.cameraLensBlur': '摄像机镜头模糊',
     'effectKind.colorKey': '颜色键',
     'effectKind.celNumber': '赛璐珞编号',
     'effectKind.equalizer': '均衡器',
     'effectKind.compressor': '压缩器',
     'effectKind.noiseRemoval': '降噪',
+    'effectCategory.blurAndSharpen': '模糊和锐化',
+    'effectCategory.colorCorrection': '颜色校正',
+    'effectCategory.keying': '抠像',
+    'effectCategory.text': '文本',
     'soundPreset.dialogue': '对白',
     'soundPreset.music': '音乐',
     'soundPreset.soundEffects': '音效',

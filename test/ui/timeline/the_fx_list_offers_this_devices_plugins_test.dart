@@ -24,6 +24,8 @@ import 'package:anicel/src/ui/session/effects_and_fx.dart' show TrackChain;
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
     show addEffectLabel;
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/text/model_vocabulary.dart'
+    show EffectCategoryWords;
 import 'package:anicel/src/ui/timeline/timeline_bar_menus.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
@@ -32,10 +34,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/temp_dir.dart';
 
-/// I-132: the Fx list offers the plugins this device has installed, under
-/// a heading of their own after the app's kinds — each added as an effect
-/// of it, and deleted off the device from its row, as the text tool's list
-/// keeps this device's fonts. A device that has none shows none of either.
+/// I-132: the Fx list offers the plugins this device has installed, a
+/// level of their own after the app's picture kinds (I-224-Q1) — each
+/// added as an effect of it, and deleted off the device from its row, as
+/// the text tool's list keeps this device's fonts. A device that has none
+/// shows no such level.
 void main() {
   late Directory room;
   setUp(() => room = Directory.systemTemp.createTempSync('anicel_fx_list_'));
@@ -138,10 +141,22 @@ void main() {
         panel: TimelineToolbarPanelContext(session),
       ).effects();
 
+  /// Every row of the list, every level down ([flyoutRowsOf]).
+  List<PanelFlyoutItem> rowsOf(EditorSessionManager session) =>
+      flyoutRowsOf(listOf(session)).toList();
+
+  PanelFlyoutItem entryOf(EditorSessionManager session, String key) =>
+      rowsOf(session).singleWhere((item) => item.keyValue == key);
+
+  /// The level [key]'s row opens in [list].
+  List<PanelFlyoutEntry> levelOf(List<PanelFlyoutEntry> list, String key) =>
+      list
+          .whereType<PanelFlyoutItem>()
+          .singleWhere((item) => item.keyValue == key)
+          .submenuBuilder!();
+
   PanelFlyoutItem rowOf(EditorSessionManager session, String id) =>
-      listOf(session).whereType<PanelFlyoutItem>().singleWhere(
-        (item) => item.keyValue == 'add-effect-plugin-$id',
-      );
+      entryOf(session, 'add-effect-plugin-$id');
 
   List<LayerEffect> chainOf(EditorSessionManager session) => session
       .repository
@@ -154,27 +169,21 @@ void main() {
       .single
       .effects;
 
-  /// The menu's own entries, before a plugin's: the presets' heading, a
-  /// row each and the rule under them; the sound and picture headings and
-  /// the rule between; a row a kind.
-  final ownEntries =
-      2 + SoundPreset.values.length + 3 + effectKindsAddedAlone.length;
-
-  test('after the app\'s kinds, under their own heading, one row each — '
-      'named as an add of it is', () async {
+  test('after the picture kinds\' categories and a rule, a level of their '
+      'own, one row each — named as an add of it is', () async {
     final session = sessionOn(await deviceWith(['a.b', 'c.d']));
-    final list = listOf(session);
+    final picture = levelOf(listOf(session), 'fx-of-picture');
+    final categories = EffectCategory.values.length;
 
-    expect(list.length, ownEntries + 2 + 2);
-    expect(list[ownEntries], isA<PanelFlyoutDivider>());
-    expect(
-      (list[ownEntries + 1] as PanelFlyoutHeader).label,
-      AppText.strings.fxPluginsOfDevice,
-    );
+    expect(picture.length, categories + 2);
+    expect(picture[categories], isA<PanelFlyoutDivider>());
+    final head = picture.last as PanelFlyoutItem;
+    expect(head.keyValue, 'fx-plugins-of-device');
+    expect(head.label, AppText.strings.fxPluginsOfDevice);
     expect(
       [
-        for (final entry in list.skip(ownEntries + 2))
-          (entry as PanelFlyoutItem).label,
+        for (final row in levelOf(picture, head.keyValue))
+          (row as PanelFlyoutItem).label,
       ],
       [
         addEffectLabel('Plugin a.b', AppText.language),
@@ -190,61 +199,114 @@ void main() {
     );
   });
 
-  test('a device with none shows none — no heading, no rule of its own',
+  test('a device with none shows none — no level, no rule of its own',
       () async {
     final session = sessionOn(await deviceWith([]));
-    expect(listOf(session).length, ownEntries);
-    expect(listOf(session).whereType<PanelFlyoutDivider>(), hasLength(2));
+    final picture = levelOf(listOf(session), 'fx-of-picture');
+    expect(picture, hasLength(EffectCategory.values.length));
+    expect(picture.whereType<PanelFlyoutDivider>(), isEmpty);
     expect(
-      listOf(session).whereType<PanelFlyoutHeader>().map((h) => h.label),
+      rowsOf(session).map((row) => row.label),
       isNot(contains(AppText.strings.fxPluginsOfDevice)),
     );
   });
 
-  // 🗣️audio-fx-grows-like-the-pros Q2 (유저 2026-11-17): 「시안 3 · 시안 1
-  // + 성격 프리셋」 — design 3's menu as drawn: プリセット, a rule, 音声, a
-  // rule, 映像.
-  test('🎯the presets lead, then the sound section, then the picture one, '
-      'each after a rule; a picture row\'s sound rows are dimmed, never '
-      'hidden', () async {
+  // 🗣️I-224-Q1 (유저 2026-12-16): 「리스트안 리스트식으로 ae처럼. fx버튼
+  // 누르면 프리셋이란 버튼있고, 거기호버하면 프리셋 보여지는식. fx쪽도
+  // 음성,영상항목있고, 영상항목에서 블러나 색 조정이나 이런식으로 ae
+  // 기반/이름따라서 항목화」.
+  test('🎯three heads, each opening its level: the presets, the sound kinds '
+      'as they are, the picture kinds by AE\'s categories in AE\'s order; '
+      'a picture row\'s sound rows are dimmed, never hidden', () async {
     final session = sessionOn(await deviceWith([]));
     final list = listOf(session);
-    const presets = SoundPreset.values;
-    final sound = [
-      for (final kind in effectKindsAddedAlone)
-        if (kind.filtersSound) kind,
+    List<String> keysOf(List<PanelFlyoutEntry> level) => [
+      for (final entry in level) (entry as PanelFlyoutItem).keyValue,
     ];
-    List<String> keysOf(int from, int count) => [
-      for (final entry in list.skip(from).take(count))
-        (entry as PanelFlyoutItem).keyValue,
+
+    expect(keysOf(list), ['fx-presets', 'fx-of-sound', 'fx-of-picture']);
+    expect(
+      [for (final head in list) (head as PanelFlyoutItem).label],
+      [
+        AppText.strings.tlEffectPresets,
+        AppText.strings.tlEffectsOfSound,
+        AppText.strings.tlEffectsOfPicture,
+      ],
+    );
+    expect(keysOf(levelOf(list, 'fx-presets')), [
+      for (final preset in SoundPreset.values)
+        'add-sound-preset-${preset.jsonValue}',
+    ]);
+    expect(keysOf(levelOf(list, 'fx-of-sound')), [
+      'add-effect-equalizer',
+      'add-effect-compressor',
+      'add-effect-noiseRemoval',
+    ]);
+    final picture = levelOf(list, 'fx-of-picture');
+    expect(keysOf(picture), [
+      'fx-category-blurAndSharpen',
+      'fx-category-colorCorrection',
+      'fx-category-keying',
+      'fx-category-text',
+    ]);
+    expect(
+      [for (final row in picture) (row as PanelFlyoutItem).label],
+      [
+        for (final category in EffectCategory.values)
+          category.labelFor(AppText.language),
+      ],
+    );
+    // Where AE keeps each (Adobe's effect list, read 2026-12-16) — the
+    // colour key is AE's Linear Color Key; the cel number is I-224-Q2's
+    // recommendation, beside AE's Timecode.
+    expect(
+      {
+        for (final category in picture)
+          (category as PanelFlyoutItem).keyValue: keysOf(
+            levelOf(picture, category.keyValue),
+          ),
+      },
+      {
+        'fx-category-blurAndSharpen': [
+          'add-effect-blur',
+          'add-effect-directionalBlur',
+          'add-effect-radialBlur',
+          'add-effect-cameraLensBlur',
+        ],
+        'fx-category-colorCorrection': [
+          'add-effect-brightnessContrast',
+          'add-effect-hueSaturation',
+        ],
+        'fx-category-keying': ['add-effect-colorKey'],
+        'fx-category-text': ['add-effect-celNumber'],
+      },
+    );
+    // ⛔EVERY KIND IS LISTED: each added alone, once, somewhere down.
+    final adds = [
+      for (final row in rowsOf(session))
+        if (row.keyValue.startsWith('add-effect-')) row.keyValue,
     ];
     expect(
-      (list.first as PanelFlyoutHeader).label,
-      AppText.strings.tlEffectPresets,
+      adds,
+      unorderedEquals([
+        for (final kind in effectKindsAddedAlone)
+          'add-effect-${kind.jsonValue}',
+      ]),
     );
-    expect(keysOf(1, presets.length), [
-      for (final preset in presets) 'add-sound-preset-${preset.jsonValue}',
-    ]);
-    expect(list[1 + presets.length], isA<PanelFlyoutDivider>());
-    final soundAt = 2 + presets.length;
+    expect(entryOf(session, 'add-sound-preset-dialogue').enabled, isFalse);
+    expect(entryOf(session, 'add-effect-equalizer').enabled, isFalse);
+    expect(entryOf(session, 'add-effect-blur').enabled, isTrue);
+  });
+
+  test('the picture level speaks each language\'s AE — the Japanese as '
+      'Adobe\'s effect list writes it', () {
     expect(
-      (list[soundAt] as PanelFlyoutHeader).label,
-      AppText.strings.tlEffectsOfSound,
+      [
+        for (final category in EffectCategory.values)
+          category.labelFor(AppLanguage.ja),
+      ],
+      ['ブラー＆シャープ', 'カラー補正', 'キーイング', 'テキスト'],
     );
-    expect(keysOf(soundAt + 1, sound.length), [
-      for (final kind in sound) 'add-effect-${kind.jsonValue}',
-    ]);
-    expect(list[soundAt + 1 + sound.length], isA<PanelFlyoutDivider>());
-    expect(
-      (list[soundAt + 2 + sound.length] as PanelFlyoutHeader).label,
-      AppText.strings.tlEffectsOfPicture,
-    );
-    PanelFlyoutItem entryOf(String key) => list
-        .whereType<PanelFlyoutItem>()
-        .singleWhere((item) => item.keyValue == key);
-    expect(entryOf('add-sound-preset-dialogue').enabled, isFalse);
-    expect(entryOf('add-effect-equalizer').enabled, isFalse);
-    expect(entryOf('add-effect-blur').enabled, isTrue);
   });
 
   test('its row adds an effect of it, at its own values', () async {
@@ -288,10 +350,7 @@ void main() {
     )..selectLayer(const LayerId('camera'));
 
     expect(
-      listOf(session)
-          .whereType<PanelFlyoutItem>()
-          .singleWhere((row) => row.keyValue == 'add-effect-blur')
-          .enabled,
+      entryOf(session, 'add-effect-blur').enabled,
       isFalse,
       reason: '⛔전제',
     );
@@ -313,10 +372,7 @@ void main() {
     )..selectLayer(const LayerId('adjust'));
 
     expect(
-      listOf(session)
-          .whereType<PanelFlyoutItem>()
-          .singleWhere((row) => row.keyValue == 'add-effect-celNumber')
-          .enabled,
+      entryOf(session, 'add-effect-celNumber').enabled,
       isFalse,
       reason: '⛔전제',
     );
@@ -337,7 +393,7 @@ void main() {
 
     expect([for (final p in device.plugins) p.description.id], ['c.d']);
     expect(
-      listOf(session).whereType<PanelFlyoutItem>().map((i) => i.keyValue),
+      rowsOf(session).map((i) => i.keyValue),
       isNot(contains('add-effect-plugin-a.b')),
     );
     expect(chainOf(session).single.plugin!.id, 'a.b');

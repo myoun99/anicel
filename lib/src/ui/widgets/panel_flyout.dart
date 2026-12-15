@@ -267,7 +267,7 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
 
   /// The value this row's command runs with, turned at the row's end
   /// ([PanelFlyoutKnob]) — on every level ([_rowFace]): a knob runs nothing,
-  /// so it needs no route of its own to close, as [actions] do.
+  /// so it closes no route, where [actions] close the list.
   ///
   /// ↩️Top-level rows only until 🗣️I-188-Q5 (유저 2026-12-03: 「셋 다
   /// 넣는다」) put the colour edit list one level down.
@@ -296,7 +296,12 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
   final String? warning;
 
   /// The small commands at the row's end, in this order
-  /// ([PanelFlyoutRowAction]). Top-level rows only: a submenu draws none.
+  /// ([PanelFlyoutRowAction]) — on every level ([_rowFace]). Pressed one
+  /// level down, it closes the top list's route, as a row picked there does.
+  ///
+  /// ↩️Top-level rows only until 🗣️I-224-Q1 (유저 2026-12-16: 「리스트안
+  /// 리스트식으로 ae처럼」) put the Fx list's device plugins, each with its
+  /// delete, one level down.
   final List<PanelFlyoutRowAction> actions;
 
   /// Widget key string — menu items that replaced toolbar buttons reuse the
@@ -826,6 +831,12 @@ Future<bool?> _showFlyout(
                       // answered is not a level you want to be left
                       // staring at.
                       unawaited(Navigator.of(anchorContext).maybePop());
+                    },
+                    // A row's command one level down closes the list as a
+                    // pick there does, and runs in the chosen row's place.
+                    onAction: (action) {
+                      open.value = const [];
+                      pressAction(action);
                     },
                   ),
               ],
@@ -1706,6 +1717,7 @@ class _SubmenuLayer extends StatelessWidget {
     required this.pointing,
     required this.bindings,
     required this.onPicked,
+    required this.onAction,
   });
 
   final _OpenSubmenu request;
@@ -1720,6 +1732,9 @@ class _SubmenuLayer extends StatelessWidget {
   final ValueNotifier<List<_OpenSubmenu>> open;
   final EditorShortcutBindings? bindings;
   final ValueChanged<PanelFlyoutItem> onPicked;
+
+  /// A row's command pressed on this level ([PanelFlyoutItem.actions]).
+  final ValueChanged<PanelFlyoutRowAction> onAction;
 
   /// How far a level stays inside the window — the PARENT's inset.
   ///
@@ -1750,20 +1765,20 @@ class _SubmenuLayer extends StatelessWidget {
       'a submenu cannot draw a PanelFlyoutRow or PanelFlyoutLiveRows — put '
       'it on the top level',
     );
-    // ⛔Nor a command — a row's own or a header's: it closes the ROUTE the
-    // top list is, and a level down there is none of its own to close. Nor
-    // a row's warning: this level lays out from the table of fixed heights,
-    // and a sentence is as tall as it turns out. No caller passes either.
+    // ⛔Nor a header's command: a header here is drawn as its label alone.
+    // Nor a row's warning: this level lays out from the table of fixed
+    // heights, and a sentence is as tall as it turns out. No caller passes
+    // either. A ROW's commands it draws ([onAction]).
     assert(
       !request.entries.any(
         (entry) => switch (entry) {
-          PanelFlyoutItem(:final actions, :final warning) =>
-            actions.isNotEmpty || warning != null,
+          PanelFlyoutItem(:final warning) => warning != null,
           PanelFlyoutHeader(:final action) => action != null,
           _ => false,
         },
       ),
-      'a submenu draws no command and no warning — put them on the top level',
+      'a submenu draws no header command and no warning — put them on the '
+      'top level',
     );
     final height =
         request.entries.fold(16.0, (sum, entry) => sum + _entryHeight(entry));
@@ -1833,7 +1848,11 @@ class _SubmenuLayer extends StatelessWidget {
                     child: item.submenuBuilder != null && !item.splits
                         ? KeyedSubtree(
                             key: ValueKey<String>(item.keyValue),
-                            child: _rowFace(item, bindings: bindings),
+                            child: _rowFace(
+                              item,
+                              bindings: bindings,
+                              onAction: onAction,
+                            ),
                           )
                         : _pickedOnItsOwnInk(
                             item,
@@ -1843,7 +1862,11 @@ class _SubmenuLayer extends StatelessWidget {
                             // parent list draws — a submenu that laid
                             // itself out would drift from the list it
                             // belongs to.
-                            child: _rowFace(item, bindings: bindings),
+                            child: _rowFace(
+                              item,
+                              bindings: bindings,
+                              onAction: onAction,
+                            ),
                           ),
                   ),
                 },

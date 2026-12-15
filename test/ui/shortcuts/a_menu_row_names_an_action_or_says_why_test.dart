@@ -159,6 +159,16 @@ const ledger = <String, Why>{
   // I-188: a frame's press menu lists the comma pill's five one level down —
   // each of them an action; the row over them only opens them.
   "timeline/press_menu.dart | 'press-menu-commas'": Why.aSecondLevel,
+  // I-224-Q1 (「리스트안 리스트식으로 ae처럼」): the Fx list's three heads,
+  // the picture level's AE categories and the device's plugins — each opens
+  // the next level and runs nothing; the rows under them are the actions.
+  "timeline/timeline_bar_menus.dart | 'fx-presets'": Why.aSecondLevel,
+  "timeline/timeline_bar_menus.dart | 'fx-of-sound'": Why.aSecondLevel,
+  "timeline/timeline_bar_menus.dart | 'fx-of-picture'": Why.aSecondLevel,
+  "timeline/timeline_bar_menus.dart | 'fx-category-\${category.name}'":
+      Why.aSecondLevel,
+  "timeline/timeline_bar_menus.dart | 'fx-plugins-of-device'":
+      Why.aSecondLevel,
   // ⚠️MY READING of I-40-Q2's answer, as the palettes' above: a marker's
   // menu (I-202) is a thing's own menu as a file's ⋮ is — which marker
   // would a key take?

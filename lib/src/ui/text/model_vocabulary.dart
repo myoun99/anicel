@@ -56,6 +56,12 @@ extension EffectKindWords on EffectKind {
       AppStrings.of(language).effectKindName(jsonValue, label);
 }
 
+/// A category of AE's Effect menu — the Fx list's 映像 level.
+extension EffectCategoryWords on EffectCategory {
+  String labelFor(AppLanguage language) =>
+      AppStrings.of(language).effectCategoryName(name, label);
+}
+
 /// An effect's name — its kind's, or a plugin's in its own words
 /// ([EffectParameterSpec.ownWords]'s reason), or the word a file named a
 /// kind this build has none for by ([LayerEffect.unread]).

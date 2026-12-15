@@ -100,6 +100,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: false,
+    category: EffectCategory.colorCorrection,
   ),
   // 🗣️I-132-Q4 (유저 2026-10-27): 「이름 · 범위만 AE 에 맞추고 식은 지금대로」
   // — the names and ranges are AE's Hue/Saturation (Adobe's help, read
@@ -141,6 +142,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: false,
+    category: EffectCategory.colorCorrection,
   ),
 
   /// AE's Gaussian Blur: `blurriness` each way along its `blurDimensions`.
@@ -194,6 +196,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
   ),
 
   /// Every pixel the average of the line through it — AE's Directional
@@ -235,6 +238,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
   ),
 
   /// Every pixel the average of the arc through it about its `center`
@@ -288,6 +292,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
   ),
 
   /// Every pixel the mean of the pixels about it its iris covers — AE's
@@ -441,6 +446,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
   ),
 
   /// THE colour key: its Key Operation erases every pixel within the
@@ -465,6 +471,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: false,
+    category: EffectCategory.keying,
   ),
 
   /// The CEL NUMBER (I-65): the row's name and its drawing's, in letters
@@ -506,6 +513,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: false,
     filtersSound: false,
+    category: EffectCategory.text,
   ),
 
   /// The EQUALIZER (board audio-fx-grows-like-the-pros ③): a sound row's
@@ -564,6 +572,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: true,
+    category: null,
   ),
 
   /// The COMPRESSOR (board audio-fx-second-effect-and-presets ①): what
@@ -632,6 +641,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: true,
+    category: null,
   ),
 
   /// The NOISE REMOVAL (board audio-fx-second-effect-and-presets, Q1 = 1):
@@ -666,6 +676,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: true,
+    category: null,
   ),
 
   /// A plugin's effect: its parameters, the words they go by and what it
@@ -693,6 +704,7 @@ enum EffectKind {
     // pixel at its first value.
     changesNothingAtItsDefaults: false,
     filtersSound: false,
+    category: null,
   ),
 
   /// An effect of a kind this build has no word for — one a newer Anicel
@@ -717,6 +729,7 @@ enum EffectKind {
     addedByItsKind: false,
     changesNothingAtItsDefaults: true,
     filtersSound: false,
+    category: null,
   );
 
   const EffectKind(
@@ -731,6 +744,7 @@ enum EffectKind {
     required this.addedByItsKind,
     required this.changesNothingAtItsDefaults,
     required this.filtersSound,
+    required this.category,
     this.strength,
   });
 
@@ -834,6 +848,21 @@ enum EffectKind {
   /// 영상fx안붙게? 오디오fx만 기본으로」 — and no picture row takes a sound's.
   final bool filtersSound;
 
+  /// The category of After Effects' Effect menu this kind stands in — the
+  /// Fx list's 映像 level lists a row a category, and a category its kinds
+  /// ([EffectCategory]). Null for a kind no category holds: a sound's (the
+  /// 音声 level lists them as they are, as AE's Audio lists its own), a
+  /// plugin's (a level of its own) and the unread.
+  ///
+  /// 🗣️I-224-Q1 (유저 2026-12-16): 「리스트안 리스트식으로 ae처럼 … 영상항목에서
+  /// 블러나 색 조정이나 이런식으로 ae 기반/이름따라서 항목화」. Each kind stands
+  /// where AE keeps the effect it is (Adobe's effect list, read 2026-12-16)
+  /// — the colour key in Keying, being AE's Linear Color Key. 🚧The cel
+  /// number is no effect of AE's: it stands in Text, beside AE's Timecode,
+  /// the one effect there that letters a layer — I-224-Q2's recommendation,
+  /// asked and not yet answered.
+  final EffectCategory? category;
+
   /// Whether the chain of a row that [playsSound] (`LayerKind.playsSound`)
   /// takes this kind — a sound's filter on a sound's row, a picture's on a
   /// picture's, never across ([filtersSound]). Every gate an add passes
@@ -858,6 +887,23 @@ enum EffectKind {
     }
     return null;
   }
+}
+
+/// A category of After Effects' Effect menu that a kind of this app stands
+/// in ([EffectKind.category]) — the Fx list's 映像 level, a row each, in
+/// the order Adobe's effect list gives them.
+///
+/// [label] is AE's English; every other language reads its own AE's
+/// (`EffectCategoryWords`, keyed by [name] in the string tables).
+enum EffectCategory {
+  blurAndSharpen(label: 'Blur & Sharpen'),
+  colorCorrection(label: 'Color Correction'),
+  keying(label: 'Keying'),
+  text(label: 'Text');
+
+  const EffectCategory({required this.label});
+
+  final String label;
 }
 
 /// The kinds added as themselves ([EffectKind.addedByItsKind]), in their

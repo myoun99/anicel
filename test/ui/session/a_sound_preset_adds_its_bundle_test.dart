@@ -37,10 +37,12 @@ void main() {
       session.activeTrack.seLayers.firstWhere((layer) => layer.id == se);
 
   PanelFlyoutItem rowOf(SoundPreset preset) =>
-      TimelineBarMenus(
-        session: session,
-        panel: TimelineToolbarPanelContext(session),
-      ).effects().whereType<PanelFlyoutItem>().singleWhere(
+      flyoutRowsOf(
+        TimelineBarMenus(
+          session: session,
+          panel: TimelineToolbarPanelContext(session),
+        ).effects(),
+      ).singleWhere(
         (item) => item.keyValue == 'add-sound-preset-${preset.jsonValue}',
       );
 
