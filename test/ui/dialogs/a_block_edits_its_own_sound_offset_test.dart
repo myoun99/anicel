@@ -11,6 +11,8 @@ import 'package:anicel/src/ui/dialogs/se_instance_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/instance_editor_commands.dart';
+import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart'
+    show timelineDragPreviewGlobalLayerFor, timelineDragPreviewLayerFor;
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -235,10 +237,19 @@ void main() {
       WidgetTester tester,
       List<({String path, int offsetFrames})> sounds, {
       int fps = 24,
+      bool onCut2 = false,
     }) async {
       final s = EditorSessionManager(initialProject: createDefaultProject());
       addTearDown(s.dispose);
       s.projectSettings.setProjectFps(fps);
+      if (onCut2) {
+        s.cutVerbs.createCut();
+        expect(
+          s.activeCutGlobalStartFrame,
+          greaterThan(0),
+          reason: 'CONTROL: the cut the block stands in starts past 0',
+        );
+      }
       final row = s.activeTrack.seLayers.first.id;
       s.selectLayer(row);
       s.selectFrameIndex(0);
@@ -384,6 +395,123 @@ void main() {
         59,
         reason: 'two seconds at 30 fps, less one',
       );
+    });
+
+    // 🗣️F-710 (유저 2026-12-15): 「se블록의 링크된오디오 오프셋 움직이는거
+    // 라이브로 타임라인쪽 블록에서 보이도록」.
+    group('🎯while the window is open the block shows the offset its field '
+        'stands at — the track holding the one it had until OK writes it', () {
+      /// The sound's offset as the open cut's row shows it, and as the
+      /// storyboard's (the track's own axis) does — the forms every row
+      /// gate reads off the preview channel.
+      ({int? cut, int? track}) shownOffsets(EditorSessionManager s) {
+        final row = s.activeTrack.seLayers.first.id;
+        final preview = s.dragPreview.value;
+        return (
+          cut: timelineDragPreviewLayerFor(preview, row)
+              ?.audioClips
+              .single
+              .offsetFrames,
+          track: timelineDragPreviewGlobalLayerFor(preview, row)
+              ?.audioClips
+              .single
+              .offsetFrames,
+        );
+      }
+
+      int heldOffset(EditorSessionManager s) =>
+          s.activeTrack.seLayers.first.audioClips.single.offsetFrames;
+
+      final doors = <String, Future<void> Function(
+        BuildContext context,
+        EditorSessionManager s,
+      )>{
+        'timeline': (context, s) => activateCellEditor(
+          context,
+          s,
+          layerId: s.activeTrack.seLayers.first.id,
+          frameIndex: 0,
+        ),
+        'storyboard': (context, s) => editSeEntryInstance(
+          context,
+          s,
+          layerId: s.activeTrack.seLayers.first.id,
+          globalFrame: s.activeCutGlobalStartFrame,
+        ),
+      };
+
+      for (final MapEntry(key: name, value: door) in doors.entries) {
+        testWidgets('the $name door: OK writes what was shown', (
+          tester,
+        ) async {
+          final s = await standingOnSounds(tester, [
+            (path: take('only.wav'), offsetFrames: 2),
+          ]);
+          final context = await contextFrom(tester);
+
+          final editing = door(context, s);
+          await tester.pumpAndSettle();
+          await typeOnThePad(tester, 'se-offset-0-field', '7');
+
+          expect(shownOffsets(s), (cut: 7, track: 7));
+          expect(heldOffset(s), 2, reason: 'shown, not written');
+
+          await pressOk(tester);
+          await editing;
+
+          expect(heldOffset(s), 7);
+          expect(s.dragPreview.value, isNull, reason: 'let go with the window');
+        });
+
+        testWidgets('the $name door: Cancel lets the showing go and '
+            'writes nothing', (tester) async {
+          final s = await standingOnSounds(tester, [
+            (path: take('only.wav'), offsetFrames: 2),
+          ]);
+          final context = await contextFrom(tester);
+
+          final editing = door(context, s);
+          await tester.pumpAndSettle();
+          await typeOnThePad(tester, 'se-offset-0-field', '7');
+          expect(shownOffsets(s), (cut: 7, track: 7));
+          await tester.tap(
+            find.byKey(const ValueKey<String>('instance-edit-cancel-button')),
+          );
+          await tester.pumpAndSettle();
+          await editing;
+
+          expect(heldOffset(s), 2);
+          expect(s.dragPreview.value, isNull);
+        });
+      }
+
+      testWidgets('🚨on a cut past the first the block is shown where it '
+          'stands: the cut\'s row on the cut\'s frames, the storyboard\'s on '
+          'the track\'s', (tester) async {
+        final s = await standingOnSounds(tester, [
+          (path: take('only.wav'), offsetFrames: 0),
+        ], onCut2: true);
+        final start = s.activeCutGlobalStartFrame;
+        final row = s.activeTrack.seLayers.first.id;
+        final context = await contextFrom(tester);
+
+        final editing = doors['timeline']!(context, s);
+        await tester.pumpAndSettle();
+        await typeOnThePad(tester, 'se-offset-0-field', '5');
+
+        final preview = s.dragPreview.value;
+        final cutRow = timelineDragPreviewLayerFor(preview, row);
+        final trackRow = timelineDragPreviewGlobalLayerFor(preview, row);
+        expect(
+          cutRow?.timeline.keys.toList(),
+          [0],
+          reason: 'the cut\'s row starts the block at its own frame 0',
+        );
+        expect(cutRow?.audioClips.single.offsetFrames, 5);
+        expect(trackRow?.timeline.keys.toList(), [start]);
+        await pressOk(tester);
+        await editing;
+      });
     });
 
     // 🗣️F-376 (유저 2026-10-17): 「미디어풀에서 이름바꾸고 … 파일이름

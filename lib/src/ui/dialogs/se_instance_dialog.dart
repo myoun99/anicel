@@ -107,6 +107,7 @@ class SeInstanceDialog extends StatefulWidget {
     this.initialReading,
     this.frameRate = ProjectFrameRate.fps24,
     this.onCountEntryChanged,
+    this.onOffsetsShown,
   });
 
   final String initialSeName;
@@ -149,6 +150,12 @@ class SeInstanceDialog extends StatefulWidget {
   /// The way a count was just switched to be typed — what every count
   /// window opens on next (I-24-open-entry-Q1).
   final ValueChanged<FrameCountEntry>? onCountEntryChanged;
+
+  /// Every offset moved so far in this sitting, by token, each time one
+  /// moves — what the host shows on the block while the window is open
+  /// (F-710: 「라이브로 타임라인쪽 블록에서 보이도록」). OK hands them back
+  /// to be written ([SeInstanceDialogResult.audioOffsets]).
+  final ValueChanged<Map<int, int>>? onOffsetsShown;
 
   @override
   State<SeInstanceDialog> createState() => _SeInstanceDialogState();
@@ -451,12 +458,15 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
                     initialEntry: AppFrameCountSettings.settings.value.lastEntry,
                     count: _offsets[link.token] ?? link.offsetFrames,
                     onEntryChanged: widget.onCountEntryChanged,
-                    onChanged: (offset) => setState(
-                      () => _offsets[link.token] = audioOffsetInFile(
-                        offset,
-                        fileFrames: link.fileFrames,
-                      ),
-                    ),
+                    onChanged: (offset) {
+                      setState(
+                        () => _offsets[link.token] = audioOffsetInFile(
+                          offset,
+                          fileFrames: link.fileFrames,
+                        ),
+                      );
+                      widget.onOffsetsShown?.call(Map.unmodifiable(_offsets));
+                    },
                   ),
                   const SizedBox(height: 6),
                   // Its own gain — the level it was brought in at, a pro

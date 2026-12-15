@@ -1840,8 +1840,8 @@ class EditorSessionManager extends ChangeNotifier
 
   // ── the sounds an SE row carries: their own object ───────────────────
   //
-  // A collaborator (session/audio_clips.dart). It OWNS the in-flight slide
-  // drag, which was the one host field this cluster wrote.
+  // A collaborator (session/audio_clips.dart). A sound's offset in flight
+  // rides the lane verbs' preview channel (F-710).
   late final AudioClips audioClips = AudioClips(
     project: this,
     selection: this,
@@ -1849,6 +1849,7 @@ class EditorSessionManager extends ChangeNotifier
     controllers: activeCutControllers,
     pool: mediaPool,
     seEntries: seEntries,
+    showRow: (row) => laneVerbs.showRowInFlight(row),
   );
 
   // `activeSeNameTagDefaultPosition` seeded the placement dialog's x/y

@@ -344,6 +344,7 @@ Future<void> _editSeLabel(
   await _editSeEntryWithDialog(
     context,
     session,
+    layerId: layerId,
     initialSeName: session.seEntries.selectedFrameSeName ?? '',
     initialDialogue: session.selectedFrameName ?? '',
     initialSeTypes: session.seEntries.selectedFrameSeTypes,
@@ -363,11 +364,6 @@ Future<void> _editSeLabel(
       dialogue: dialogue,
       fields: fields,
     ),
-    setGain: (token, gain) =>
-        session.audioClips.setAudioClipGain(layerId, token, gain),
-    setOffset: (token, offset) =>
-        session.audioClips.setAudioClipOffset(layerId, token, offset),
-    unlink: session.audioClips.unlinkAudioClipsFromActiveLayer,
   );
 }
 
@@ -493,6 +489,7 @@ Future<void> editSeEntryInstance(
   await _editSeEntryWithDialog(
     context,
     session,
+    layerId: layerId,
     initialSeName: entry.seName ?? '',
     initialDialogue: entry.name ?? '',
     initialSeTypes: entry.seTypes,
@@ -511,20 +508,21 @@ Future<void> editSeEntryInstance(
       dialogue: dialogue,
       fields: fields,
     ),
-    setGain: (token, gain) =>
-        session.audioClips.setAudioClipGain(layerId, token, gain),
-    setOffset: (token, offset) =>
-        session.audioClips.setAudioClipOffset(layerId, token, offset),
-    unlink: (tokens) => session.audioClips.unlinkAudioClipsFromLayer(layerId, tokens),
   );
 }
 
 /// The dialog + commit core BOTH SE entrances share — the timeline's
 /// standing-addressed one and the storyboard's row-addressed one. One body,
 /// so "delete works from one door but not the other" has nowhere to start.
+///
+/// The sounds' writes are [layerId]'s, whichever door opened it — the row
+/// the block stands on. ↩️Each door handed in its own offset, gain and
+/// unlink, written out twice the same (F-710 folded them in here with the
+/// offset the window shows while it is open).
 Future<void> _editSeEntryWithDialog(
   BuildContext context,
   EditorSessionManager session, {
+  required LayerId layerId,
   required String initialSeName,
   required String initialDialogue,
   required SeLineTypes initialSeTypes,
@@ -534,10 +532,8 @@ Future<void> _editSeEntryWithDialog(
   required CutId? initialCutId,
   required List<SeInstanceAudioLink> linkedAudio,
   required void Function(String dialogue, SeEntryFields fields) commit,
-  required void Function(int token, int offsetFrames) setOffset,
-  required void Function(int token, double gain) setGain,
-  required void Function(Iterable<int> tokens) unlink,
 }) async {
+  final sounds = session.audioClips;
   final result = await showDialogVerb<SeInstanceDialogResult>(
     context,
     (_) => SeInstanceDialog(
@@ -553,8 +549,13 @@ Future<void> _editSeEntryWithDialog(
       cuts: cuts,
       initialCutId: initialCutId,
       linkedAudio: linkedAudio,
+      // 🗣️F-710 (유저 2026-12-15): 「se블록의 링크된오디오 오프셋 움직이는거
+      // 라이브로 타임라인쪽 블록에서 보이도록」 — shown, not written: OK writes
+      // it below, and the window's close lets the showing go either way.
+      onOffsetsShown: (offsets) =>
+          sounds.showAudioClipOffsets(layerId, offsets),
     ),
-  );
+  ).whenComplete(session.laneVerbs.endLaneEditPreview);
   if (result == null) {
     return;
   }
@@ -571,13 +572,13 @@ Future<void> _editSeEntryWithDialog(
   // and taking a sound off shifts every index after it.
   for (final MapEntry(key: token, value: offset)
       in result.audioOffsets.entries) {
-    setOffset(token, offset);
+    sounds.setAudioClipOffset(layerId, token, offset);
   }
   for (final MapEntry(key: token, value: gain) in result.audioGains.entries) {
-    setGain(token, gain);
+    sounds.setAudioClipGain(layerId, token, gain);
   }
   if (result.unlinkedAudioTokens.isNotEmpty) {
-    unlink(result.unlinkedAudioTokens);
+    sounds.unlinkAudioClipsFromLayer(layerId, result.unlinkedAudioTokens);
   }
 }
 

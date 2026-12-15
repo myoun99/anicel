@@ -892,6 +892,12 @@ class LaneVerbs {
     }
   }
 
+  /// [row] SHOWN as an edit in flight leaves it, writing nothing — a
+  /// window's edit the rows follow while it is open (F-710: a sound's
+  /// offset), on the channel a lane's drag rides and let go as it is
+  /// ([endLaneEditPreview]).
+  void showRowInFlight(Layer row) => _dragPreview.value = _rowPreview(row);
+
   /// Shows [target] on the preview channel — the committed row when it is
   /// null.
   void _previewLaneEdit(({Layer layer, LaneEdit edit})? target) {
