@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/ms_store_submission.dart';
+import '../helpers/project_scratch_folder.dart';
 
 /// Card the-round-submits-to-the-stores-itself (🗣️유저 12-14 Q7 = submit):
 /// the Microsoft Store submission the round makes from the one Partner
@@ -92,7 +93,7 @@ void main() {
   test('🗣️what the round writes for its PUT is the changed submission, '
       'not the clone — published by hand, its notes, its packages', () {
     final at = Directory.systemTemp.createTempSync('ms-store');
-    addTearDown(() => at.deleteSync(recursive: true));
+    deleteAfterSessionEnds(at);
     File('${at.path}/cloned.json').writeAsStringSync(jsonEncode(cloned()));
     Directory('${at.path}/notes').createSync();
     File('${at.path}/notes/en.txt').writeAsStringSync('New\n• Folders');

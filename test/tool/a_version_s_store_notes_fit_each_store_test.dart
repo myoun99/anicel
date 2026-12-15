@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/store_notes.dart';
+import '../helpers/project_scratch_folder.dart';
 
 /// Card the-round-submits-to-the-stores-itself (🗣️유저 12-14 Q7 = submit):
 /// the round hands each store a version's notes in five languages, read off
@@ -94,7 +95,7 @@ void main() {
       'zhHans': 'assets/launch/zhHans/whats_new.md',
     };
     final out = Directory.systemTemp.createTempSync('store-notes');
-    addTearDown(() => out.deleteSync(recursive: true));
+    deleteAfterSessionEnds(out);
     writeStoreNotes(out.path);
     for (final MapEntry(key: language, value: path) in paths.entries) {
       final head = notesSections(File(path).readAsStringSync()).first.head;
