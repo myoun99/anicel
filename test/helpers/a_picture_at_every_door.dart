@@ -1,6 +1,11 @@
 /// The three doors that ask the engine's codec for a picture, and read it
 /// themselves where the codec refuses it (`byEngineElsePackage`, F-663):
 /// the import, the viewer and the import window's rows, a brush tip.
+///
+/// The viewer by both of its roads: a file whole, and bytes — a picture
+/// inside a saved project, as a project opened again hands its pool's
+/// (🔬검증/메인PC 12-15: the bytes road could leave the app's reader and
+/// every test stayed green, the viewer here opening files only).
 library;
 
 import 'dart:io';
@@ -36,20 +41,62 @@ StillPixels fourByFour() {
 
 /// What each door read of a file: what kind of picture the import made of
 /// it and its pixels, what kind of document the viewer opened and its
-/// pixels, and the brush tip's alpha against what [fourByFour] lays as one.
+/// pixels — from the file, and from the same bytes inside a project — and
+/// the brush tip's alpha against what [fourByFour] lays as one.
 typedef ReadAtEveryDoor = ({
   Type imported,
   Uint8List importedRgba,
   Type viewed,
   Uint8List viewedRgba,
+  Type viewedFromBytes,
+  Uint8List viewedFromBytesRgba,
   Uint8List tipAlpha,
 });
+
+/// [bytes] where a saved project holds a picture: behind other bytes of
+/// its file, read as a window of it ([MediaArchiveBytes]) — the viewer's
+/// road for a file it is not handed whole.
+MediaByteSource insideAProject(Uint8List bytes, Directory dir) {
+  const before = 7;
+  final file = File('${dir.path}${Platform.pathSeparator}a.project')
+    ..writeAsBytesSync([...List.filled(before, 0x50), ...bytes]);
+  return MediaArchiveBytes(
+    archivePath: file.path,
+    dataOffset: before,
+    length: bytes.length,
+  );
+}
+
+/// What kind of document the viewer opens from [source], and its pixels.
+Future<(Type, Uint8List)> _viewed(
+  WidgetTester tester,
+  MediaByteSource source,
+) async {
+  final document = (await tester.runAsync(
+    () => ImageViewerDocument.open(source),
+  ))!;
+  try {
+    final size = document.pageSize(0);
+    final rgba = (await tester.runAsync(
+      () => document.readRegionRgba(0, (
+        left: 0,
+        top: 0,
+        width: size.width.toInt(),
+        height: size.height.toInt(),
+      )),
+    ))!;
+    return (document.runtimeType, rgba);
+  } finally {
+    await tester.runAsync(document.dispose);
+  }
+}
 
 /// The alpha a brush tip of [picture]'s pixels holds.
 Uint8List tipAlphaOf(StillPixels picture) =>
     brushTipCoverageOfRgba(picture.pixels);
 
-/// [bytes] through each door — the viewer's from a file in [dir].
+/// [bytes] through each door — the viewer's from a file in [dir], and from
+/// a project there.
 Future<ReadAtEveryDoor> readAtEveryDoor(
   WidgetTester tester,
   Uint8List bytes,
@@ -66,23 +113,14 @@ Future<ReadAtEveryDoor> readAtEveryDoor(
 
   final file = File('${dir.path}${Platform.pathSeparator}a.picture')
     ..writeAsBytesSync(bytes);
-  final document = (await tester.runAsync(
-    () => ImageViewerDocument.open(MediaFileBytes(file.path)),
-  ))!;
-  final Uint8List viewedRgba;
-  try {
-    final size = document.pageSize(0);
-    viewedRgba = (await tester.runAsync(
-      () => document.readRegionRgba(0, (
-        left: 0,
-        top: 0,
-        width: size.width.toInt(),
-        height: size.height.toInt(),
-      )),
-    ))!;
-  } finally {
-    await tester.runAsync(document.dispose);
-  }
+  final (viewed, viewedRgba) = await _viewed(
+    tester,
+    MediaFileBytes(file.path),
+  );
+  final (viewedFromBytes, viewedFromBytesRgba) = await _viewed(
+    tester,
+    insideAProject(bytes, dir),
+  );
 
   final tip = (await tester.runAsync(
     () => decodeBrushTipImage(bytes, id: 'tip'),
@@ -90,13 +128,16 @@ Future<ReadAtEveryDoor> readAtEveryDoor(
   return (
     imported: picture.runtimeType,
     importedRgba: importedRgba,
-    viewed: document.runtimeType,
+    viewed: viewed,
     viewedRgba: viewedRgba,
+    viewedFromBytes: viewedFromBytes,
+    viewedFromBytesRgba: viewedFromBytesRgba,
     tipAlpha: tip.alpha,
   );
 }
 
-/// Whether each door refuses [bytes] — the viewer's from a file in [dir].
+/// Whether each door refuses [bytes] — the import, the viewer from a file
+/// in [dir] and from a project there, the brush tip.
 Future<List<bool>> refusedAtEveryDoor(
   WidgetTester tester,
   Uint8List bytes,
@@ -122,6 +163,10 @@ Future<List<bool>> refusedAtEveryDoor(
     }),
     await refused(() async {
       await (await ImageViewerDocument.open(MediaFileBytes(file.path)))
+          .dispose();
+    }),
+    await refused(() async {
+      await (await ImageViewerDocument.open(insideAProject(bytes, dir)))
           .dispose();
     }),
     await refused(() => decodeBrushTipImage(bytes, id: 'tip')),

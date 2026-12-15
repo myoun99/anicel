@@ -48,12 +48,15 @@ void main() {
     };
     final picture = fourByFour();
     final read = await readAtEveryDoor(tester, encodeBmp(picture), dir);
-    // The import's frame, the viewer's and the brush tip's.
-    expect(framesAsked, 3);
+    // The import's frame, the viewer's from a file and from a project, and
+    // the brush tip's.
+    expect(framesAsked, 4);
     expect(read.imported, PixelsPicture);
     expect(read.importedRgba, picture.pixels);
     expect(read.viewed, StraightRgbaDocument);
     expect(read.viewedRgba, picture.pixels);
+    expect(read.viewedFromBytes, StraightRgbaDocument);
+    expect(read.viewedFromBytesRgba, picture.pixels);
     expect(read.tipAlpha, tipAlphaOf(picture));
   });
 

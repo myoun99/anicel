@@ -56,6 +56,7 @@ void main() {
       );
       expect(read.importedRgba, picture.pixels);
       expect(read.viewedRgba, picture.pixels);
+      expect(read.viewedFromBytesRgba, picture.pixels);
       expect(read.tipAlpha, tipAlphaOf(picture));
     });
   }
@@ -72,10 +73,13 @@ void main() {
     final read = await readAtEveryDoor(tester, _pngOf(picture), dir);
     expect(read.imported, FilePicture);
     expect(read.viewed, ImageViewerDocument);
-    // The viewer's first frame, and the brush tip's.
-    expect(framesAsked, 2);
+    expect(read.viewedFromBytes, ImageViewerDocument);
+    // The viewer's first frame from a file and from a project, and the
+    // brush tip's.
+    expect(framesAsked, 3);
     expect(read.importedRgba, picture.pixels);
     expect(read.viewedRgba, picture.pixels);
+    expect(read.viewedFromBytesRgba, picture.pixels);
     expect(read.tipAlpha, tipAlphaOf(picture));
   });
 
@@ -88,7 +92,7 @@ void main() {
         Uint8List.fromList(List.filled(64, 0x2A)),
         dir,
       ),
-      [true, true, true],
+      [true, true, true, true],
     );
   });
 }
