@@ -30,11 +30,29 @@ import 'playback_pictures.dart';
 import 'stacked_frame_picture.dart';
 
 /// A frame as its cels stand now ([StackedFrame]), and the first throw a
-/// cel's reading gave — the cel noted and drawn without.
+/// cel's reading gave — the cel drawn without, and noted unless it was the
+/// first [missed]: held at the frame's size and read as nothing this time
+/// ([CelReadAsNothing]), noted nowhere.
 typedef FrameDrawingNow = ({
   StackedFrame frame,
   (Object, StackTrace)? thrown,
+  (CelReadAsNothing, StackTrace)? missed,
 });
+
+/// A cel held at the size a frame is drawn at that read as nothing this
+/// time ([BrushFrameStore.holdsAt]) — kept bytes that would not read a
+/// moment, which the next read tries again.
+final class CelReadAsNothing implements Exception {
+  CelReadAsNothing(this.cel);
+
+  /// The cel read.
+  final BrushFrameKey cel;
+
+  @override
+  String toString() =>
+      'CelReadAsNothing: ${cel.layerId.value}/${cel.frameId.value} is held '
+      'at the size it was read at, and read as nothing this time';
+}
 
 /// A cel as a frame's key reads it at one moment
 /// ([FramePictures.celNow]): whether the picture is made of it, and at
@@ -1375,6 +1393,13 @@ class FramePictures implements PlaybackPictures {
       looks: looks,
       ahead: ahead,
     );
+    // 🚨A CEL MISSED IS NAMED BY THE KEY: laid, the picture would be kept
+    // as one made of a cel it is not made of, and shown so till the cel
+    // changes. Given up on, as a making that threw — its next making reads
+    // the cel again ([CelReadAsNothing]).
+    if (made.missed case (final missed, final stack)) {
+      Error.throwWithStackTrace(missed, stack);
+    }
     // Asked once the drawing is: a cel it was made without is noted now.
     final key = keyedBy?.call(nodes) ?? keyOfStack(nodes, picture, page: page);
     final ghosts = film != null && store.holds(film)
@@ -1479,21 +1504,23 @@ class FramePictures implements PlaybackPictures {
   }) {
     final on = page ?? pageOf(picture);
     (Object, StackTrace)? thrown;
+    (CelReadAsNothing, StackTrace)? missed;
+    void threw(Object error, StackTrace stack) {
+      thrown ??= (error, stack);
+      if (error is CelReadAsNothing) {
+        missed ??= (error, stack);
+      }
+    }
+
     final frame = stackedFrameOf(
       nodes,
       page: on,
       surfaceOf: (cel) => _drawn(cel)
-          ? _readNow(
-              cel,
-              on,
-              (error, stack) => thrown ??= (error, stack),
-              looks: looks,
-              ahead: ahead,
-            )
+          ? _readNow(cel, on, threw, looks: looks, ahead: ahead)
           : null,
       revisionOf: _revisionOf,
     );
-    return (frame: frame, thrown: thrown);
+    return (frame: frame, thrown: thrown, missed: missed);
   }
 
   /// [readInStack] on this thread for the cels [onScreen] says are on screen
@@ -1521,6 +1548,16 @@ class FramePictures implements PlaybackPictures {
   /// [looks] where a render reads them ([drawingNow]), what its frame read
   /// [ahead] read by no one again — or null, the cel noted, where they are
   /// held at another canvas size or [thrown] says why they cannot be read.
+  ///
+  /// 🚨★A CEL HELD AT THE PAGE'S SIZE THAT READ AS NOTHING IS NOTED
+  /// NOWHERE: it was not read this time ([CelReadAsNothing], handed to
+  /// [thrown]), and its next read tries again. ↩️It was noted as one drawn
+  /// of nothing, held at another size ([_drawnNothing]), whatever answered
+  /// null — every picture made without it till the store's content moved,
+  /// and a frame whose rows changed by that cel alone kept the picture of
+  /// it before (card stroke-tiles-show-another-frames-picture, 12-16:
+  /// after a block moved, the cel was missing from the screen and shown
+  /// only where a stroke's step was composed).
   BitmapSurface? _readNow(
     BrushFrameKey cel,
     FramePage page,
@@ -1545,10 +1582,15 @@ class FramePictures implements PlaybackPictures {
       thrown(error, stack);
       return null;
     }
-    if (stored == null) {
+    if (stored != null) {
+      return stored;
+    }
+    if (layerImages.frameStore.holdsAt(cel, canvasSize)) {
+      thrown(CelReadAsNothing(cel), StackTrace.current);
+    } else {
       _drawnNothing.note(cel);
     }
-    return stored;
+    return null;
   }
 
   /// [nodes] for [picture] as they stand, drawn from the cels in hand
@@ -1557,8 +1599,18 @@ class FramePictures implements PlaybackPictures {
   /// frame a still screen shows while its picture is not there
   /// ([makeShown]), and the body its strokes are composed in by.
   ///
-  /// ⛔Not [_drawnOf]: the row a pen is on draws what it holds live, a cel
-  /// with nothing stored in it included — the first stroke on it.
+  /// 🚨★★★OF THE CELS ITS PICTURE IS MADE OF ([_drawn]), AS THE KEY
+  /// ([keyOfStack]) AND THE DRAWING ([drawingNow]) ARE: a step is composed
+  /// into the picture by this body, so a cel in hand that the picture is
+  /// made without showed where the step was and nowhere else (card
+  /// stroke-tiles-show-another-frames-picture, 12-16 — 관제 「같은 프레임을
+  /// 두 길이 서로 다른 줄로 답하는 사본」). ↩️Every cel in hand stood here.
+  ///
+  /// ⛔Not [_drawnOf], which drops a row its picture is not made of: the
+  /// row a pen is on stands with nothing stored on it — its stroke drawn
+  /// live by that row's opacity, blend and pose, the first stroke on an
+  /// empty cel included ([StackedFrame.of]). Its cel's stored pixels follow
+  /// [_drawn] as every row's do.
   StackedFrame frameAsItStands(
     List<CompositeNode<CanvasStackRow>> nodes,
     DemandedPicture picture, {
@@ -1568,7 +1620,7 @@ class FramePictures implements PlaybackPictures {
     return stackedFrameOf(
       nodes,
       page: page,
-      surfaceOf: (cel) => inHand(cel, picture)
+      surfaceOf: (cel) => _drawn(cel) && inHand(cel, picture)
           ? layerImages.storedSurfaceOrNull(cel, canvasSize: page.canvasSize)
           : null,
       live: live,

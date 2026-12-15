@@ -3138,25 +3138,42 @@ class BrushFrameStore {
     CelRead read = CelRead.use,
   }) {
     key = _canonicalize(key);
-    final cached = validPreviewSurfaceOrNull(key);
-    if (cached != null && cached.canvasSize == canvasSize) {
-      return cached;
+    return switch (_tierAt(key, canvasSize)) {
+      _HeldAt.preview => validPreviewSurfaceOrNull(key),
+      _HeldAt.movie => _movieReadAsUse(key),
+      _HeldAt.hot || _HeldAt.kept => bakedSurfaceOrNull(key, read: read),
+      null => null,
+    };
+  }
+
+  /// Whether [key]'s pixels are held at [canvasSize] in some tier — what
+  /// [currentSurfaceWithoutReplay] reads there. One it read as nothing
+  /// that is held so was not read THIS time: kept bytes that would not
+  /// read a moment ([_keptBlobOrNull]), which the next read tries again.
+  bool holdsAt(BrushFrameKey key, CanvasSize canvasSize) =>
+      _tierAt(_canonicalize(key), canvasSize) != null;
+
+  /// The tier [key]'s pixels at [canvasSize] are read from — the ONE order
+  /// [currentSurfaceWithoutReplay] reads by and [holdsAt] asks — or null
+  /// where none holds them at that size: an empty cel, or one held at
+  /// another size till a resize reseeds it.
+  _HeldAt? _tierAt(BrushFrameKey key, CanvasSize canvasSize) {
+    if (validPreviewSurfaceOrNull(key)?.canvasSize == canvasSize) {
+      return _HeldAt.preview;
     }
-    final movie = _movieCels.remove(key);
-    if (movie != null) {
-      // Read is use: it goes back in as the newest.
-      _movieCels[key] = movie;
-      return movie.canvasSize == canvasSize ? movie : null;
+    if (_movieCels[key] case final movie?) {
+      return movie.canvasSize == canvasSize ? _HeldAt.movie : null;
     }
-    final hot = _bakedSurfaces[key];
-    if (hot != null) {
-      return hot.canvasSize == canvasSize
-          ? bakedSurfaceOrNull(key, read: read)
-          : null;
+    if (_bakedSurfaces[key] case final hot?) {
+      return hot.canvasSize == canvasSize ? _HeldAt.hot : null;
     }
-    return _keptAt(key, canvasSize) == null
-        ? null
-        : bakedSurfaceOrNull(key, read: read);
+    return _keptAt(key, canvasSize) == null ? null : _HeldAt.kept;
+  }
+
+  /// [key]'s movie picture, read as a use: it goes back in as the newest.
+  BitmapSurface _movieReadAsUse(BrushFrameKey key) {
+    final movie = _movieCels.remove(key)!;
+    return _movieCels[key] = movie;
   }
 
   // --- Cooling (hot → cold) -------------------------------------------
@@ -4611,6 +4628,12 @@ typedef _RemadeCel = ({BitmapSurface from, BitmapSurface? made});
 /// A tile a use took kept in the file
 /// ([BrushFrameStore._usedAsItsShell]), and where it lies in its cel.
 typedef _TakenTile = ({WeakReference<BitmapTile> tile, TileCoord at});
+
+/// The tier a cel's pixels at a canvas size are read from
+/// ([BrushFrameStore._tierAt]): a valid display cache, a decoded movie, the
+/// hot tier, or its kept bytes — a park in the run's room or its stretch
+/// of the saved file.
+enum _HeldAt { preview, movie, hot, kept }
 
 /// A cel's kept bytes as the tiles of its shells read them again
 /// ([BrushFrameStore._readAgain]): the cel's own, by its [key], while it
