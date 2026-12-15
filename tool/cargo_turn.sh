@@ -21,11 +21,12 @@
 # does, for the hook to look there for what another checkout built from the
 # same files before it asks for the turn (hook/shared_copies.dart).
 #
-# CARGO_TURN_LIMIT=<seconds> gives cargo that long from the moment the turn
-# is its — the wait for the turn is not counted. Past it, cargo and what it
-# started (a test binary) are ended, the turn goes back, and the exit code
-# is 124, as `timeout`'s. Unset, cargo runs as long as it runs. lane.sh's
-# crate gate sets it (cmd_crate says the number and why).
+# Every cargo run here has a ceiling, counted from the moment the turn is
+# its — the wait for the turn is not counted: 45 minutes (A HUNG RUN GIVES
+# THE TURN BACK, below, says why), or CARGO_TURN_LIMIT=<seconds>. Past it,
+# cargo and what it started (a test binary) are ended, the turn goes back,
+# and the exit code is 124, as `timeout`'s. Interrupted or stopped, it ends
+# them too.
 #
 # `--folder hook` is the build hook's folder of its own,
 # packages/gpu_engine/rust/target-hook, with a turn of its own — the same
@@ -348,23 +349,32 @@ end_tree() {
 # 🆕A HUNG RUN GIVES THE TURN BACK (관제 2026-12-15, card a-hung-crate-
 # test-holds-the-landing-turn-for-everyone): a land's crate tests hung at
 # CPU 0 from 15:11, holding this turn and the land's, and eight lanes waited
-# until 15:48, when a person found it. The caller says how long is too long
-# (CARGO_TURN_LIMIT, the header).
-if [ -n "${CARGO_TURN_LIMIT:-}" ]; then
-  CARGO_TARGET_DIR="$SHARED_TARGET" CARGO_INCREMENTAL=0 cargo "$@" &
-  run=$!
-  started=$SECONDS
-  while kill -0 "$run" 2>/dev/null; do
-    if [ $((SECONDS - started)) -ge "$CARGO_TURN_LIMIT" ]; then
-      end_tree "$run"
-      wait "$run" 2>/dev/null
-      echo "cargo_turn: cargo ran past ${CARGO_TURN_LIMIT} s — ended, with what it started" >&2
-      exit 124
-    fi
-    sleep 1
-  done
-  wait "$run"
-  exit $?
-fi
-
-CARGO_TARGET_DIR="$SHARED_TARGET" CARGO_INCREMENTAL=0 cargo "$@"
+# until 15:48, when a person found it. The land's gate was given a ceiling
+# first; at 20:48 the same day a session's own run of the composite kernel
+# tests hung at CPU 0 the same way, holding this turn while a land's release
+# tests waited behind it. So the ceiling is the turn's, whoever calls —
+# ⛔not a waiter judging the holder (CPU, a silent log: stand-ins for a
+# hang). The number, measured over the cargo logs this machine kept
+# (.claude/lane-logs, 11-09~12-11): a compile at most 687 s (median 54 s,
+# 964 runs), gpu_engine_core's whole run at most 928 s (median 254 s, 34
+# runs), the other crates seconds — the land's workspace run, the longest
+# one cargo here makes, about 28 minutes at worst, 6 at the median. 45 is
+# half again the worst and seven medians. A caller whose run is longer says
+# so (CARGO_TURN_LIMIT). A script's `&` would leave cargo deaf to an
+# interrupt, so one ends what it started.
+LIMIT="${CARGO_TURN_LIMIT:-$((45 * 60))}"
+CARGO_TARGET_DIR="$SHARED_TARGET" CARGO_INCREMENTAL=0 cargo "$@" <&0 &
+run=$!
+trap 'end_tree "$run"; exit 130' INT
+trap 'end_tree "$run"; exit 143' TERM
+started=$SECONDS
+while kill -0 "$run" 2>/dev/null; do
+  if [ $((SECONDS - started)) -ge "$LIMIT" ]; then
+    end_tree "$run"
+    wait "$run" 2>/dev/null
+    echo "cargo_turn: cargo ran past ${LIMIT} s — ended, with what it started" >&2
+    exit 124
+  fi
+  sleep 1
+done
+wait "$run"

@@ -1098,19 +1098,6 @@ crate_compiles_for() {
   keep_crate_green "$input" "compile-$target" "compiled"
 }
 
-# 🆕HOW LONG ONE PROFILE'S CRATE TESTS MAY TAKE (관제 2026-12-15, card
-# a-hung-crate-test-holds-the-landing-turn-for-everyone): a land's debug
-# tests hung at CPU 0 from 15:11, holding the landing turn while eight lanes
-# waited till 15:48, when a person found it — nothing ended it. Measured
-# over the cargo logs this machine kept (.claude/lane-logs, 11-09~12-11):
-# a compile at most 687 s (median 54 s, 964 runs), gpu_engine_core's whole
-# run at most 928 s (median 254 s, 34 runs), the other crates seconds —
-# about 28 minutes at worst, 6 at the median. 45 is half again the worst
-# and seven medians. From the moment the run holds the shared target: the
-# wait for it is not counted (cargo_turn.sh, CARGO_TURN_LIMIT).
-# LANE_CRATE_LIMIT (seconds) is tool/lane_test.sh's, to hang in seconds.
-CRATE_LIMIT_MINUTES=45
-
 # The test cargo named running past 60 seconds first in [1] — the one that
 # began to wait first, where a hang holds the rest behind it — and how many
 # said so. Empty when none did (a hang in the build).
@@ -1132,7 +1119,7 @@ cmd_crate() {
   command -v cargo >/dev/null 2>&1 || die "cargo is not on PATH — this is refusal 8
   The lane changed what the GPU engine crate's tests answer to. Put this
   machine's Rust on PATH, with its RUSTUP_HOME and CARGO_HOME, and run it again."
-  local log="$p/build/lane-crate.log" profile flag from passed red= unasked= code hung
+  local log="$p/build/lane-crate.log" profile flag from passed red= unasked= code hung past
   mkdir -p "$p/build"
   : >"$log"
   # 🆕THE SAME INPUT, GREEN HERE, IS NOT ASKED AGAIN (관제 2026-11-14, card
@@ -1195,16 +1182,21 @@ cmd_crate() {
     # Offline — the law is above resolve_offline. Cargo names one missing
     # crate at a time, and not always the one: with cpal gone it said no
     # `symphonia` was found, so the list is crates_not_here's.
+    # 🆕A HUNG RUN ENDS AT THE TURN'S CEILING (cargo_turn.sh, A HUNG RUN
+    # GIVES THE TURN BACK — card
+    # a-hung-crate-test-holds-the-landing-turn-for-everyone): red here,
+    # naming the test that waited first, and the land gives its turn back.
     (cd "$p/packages/gpu_engine/rust" \
-      && export CARGO_TURN_LIMIT="${LANE_CRATE_LIMIT:-$((CRATE_LIMIT_MINUTES * 60))}" \
       && bash "$ROOT/tool/cargo_turn.sh" \
         test --locked --offline --no-fail-fast --workspace ${flag:+"$flag"}) >>"$log" 2>&1 || {
       code=$?
       if [ "$code" -eq 124 ]; then
-        hung="$(tail -n +$((from + 1)) "$log" >"$log.part"; hung_tests "$log.part")"
+        tail -n +$((from + 1)) "$log" >"$log.part"
+        hung="$(hung_tests "$log.part")"
+        past="$(grep -ao 'cargo ran past [0-9]* s' "$log.part" | tail -n 1 | sed 's/cargo //')"
         rm -f "$log.part"
-        echo "lane: crate tests ran past $CRATE_LIMIT_MINUTES min — ${hung:-no test said it ran past 60 s (the build, or between crates)}" >&2
-        red="$red $profile(ran past $CRATE_LIMIT_MINUTES min — ${hung:-in the build})"
+        echo "lane: crate tests $past — ${hung:-no test said it ran past 60 s (the build, or between crates)}" >&2
+        red="$red $profile($past — ${hung:-in the build})"
         kept="$p/build/lane-crate-$profile-red-$(date +%Y%m%d-%H%M%S).log"
         tail -n +$((from + 1)) "$log" >"$kept"
         echo "lane: crate — $profile red (kept: $kept)" >&2

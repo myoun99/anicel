@@ -423,5 +423,25 @@ check "the wait for the turn is not counted (got $code)" \
   "$([ "$code" -eq 0 ] && grep -q 'held' "$TMP/waited.err" \
     && ! grep -q 'ran past' "$TMP/waited.err"; echo $?)"
 
+# 14 (2026-12-15): the ceiling is every run's, so cargo runs behind a `&`,
+# deaf to an interrupt — stopped, the turn ends what it started. (A script's
+# `&` ignores INT from its start, which no trap can take back: TERM it is.)
+: > "$LOG"
+(cd "$STAGE" && FAKE_CHILD=1 FAKE_SECONDS=600 exec bash tool/cargo_turn.sh test) \
+  2>/dev/null &
+outer=$!
+for _ in $(seq 1 50); do grep -q '^child ' "$LOG" && break; sleep 0.2; done
+kill -TERM "$outer"
+wait "$outer"
+code=$?
+stopped_cargo="$(awk '$1 == "start" { print $2 }' "$LOG")"
+stopped_child="$(awk '$1 == "child" { print $2 }' "$LOG")"
+check "a stopped run says so (got $code)" "$([ "$code" -eq 143 ]; echo $?)"
+check "its cargo is gone" \
+  "$([ -n "$stopped_cargo" ] && ! kill -0 "$stopped_cargo" 2>/dev/null; echo $?)"
+check "and what it started" \
+  "$([ -n "$stopped_child" ] && ! kill -0 "$stopped_child" 2>/dev/null; echo $?)"
+check "and the turn is free" "$([ ! -e "$TURN" ]; echo $?)"
+
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

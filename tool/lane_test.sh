@@ -733,11 +733,11 @@ check "master did not move" "$(git -C "$E/home" rev-parse master)" "$BEFORE"
 quiet "$E/home" open hang; mkdir -p "$HW/lane-hang/packages/gpu_engine/rust"
 commit "$HW/lane-hang" packages/gpu_engine/rust/s.wgsl "a kernel whose test hangs"
 : > "$LANE_TEST_LOG"; rm -f "$LANE_TEST_LOG.hung"; BEFORE=$(git -C "$E/home" rev-parse master)
-O=$(LANE_TEST_CARGO=hang LANE_CRATE_LIMIT=3 out "$E/home" land hang)
-has "a hung crate test ends at the limit, naming the test that waited first" "$O" \
-  "crate tests ran past 45 min — grid::a_stuck_test (and 1 more past 60 s)"
+O=$(LANE_TEST_CARGO=hang CARGO_TURN_LIMIT=3 out "$E/home" land hang)
+has "a hung crate test ends at the turn's ceiling, naming the test that waited first" "$O" \
+  "crate tests ran past 3 s — grid::a_stuck_test (and 1 more past 60 s)"
 has "and the land is refused for it, holding the turn no longer" "$O" \
-  "red in debug(ran past 45 min — grid::a_stuck_test (and 1 more past 60 s)) — this is refusal 8"
+  "red in debug(ran past 3 s — grid::a_stuck_test (and 1 more past 60 s)) — this is refusal 8"
 check "master did not move" "$(git -C "$E/home" rev-parse master)" "$BEFORE"
 check "the landing turn is free" "$(ls -d "$E/home/.git/lane-land.turn" 2>/dev/null | wc -l | tr -d ' ')" 0
 check "the shared target's turn is free" "$(ls -d "$E/home/.git/cargo-target.turn" 2>/dev/null | wc -l | tr -d ' ')" 0
