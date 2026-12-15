@@ -22,6 +22,7 @@ import 'timeline_se_row_visual.dart'
     show SeSoundWarnings, seSoundWarningsOf, timelineBlockWarningBar;
 import 'timeline_span_name.dart';
 import '../repaint_props.dart';
+import '../text/app_strings.dart' show AppText;
 
 /// Instruction rows render like the paper sheet's CAM column on white
 /// frame blocks: the cells paint the paper (via
@@ -297,8 +298,12 @@ class _InstructionSpan extends StatelessWidget {
       ink: timelineInstructionInk(def),
     ).ink;
     // The mark and the writing are independent: free per-event text wins,
-    // the vocabulary name is the fallback.
-    final name = event.displayLabel(def);
+    // the vocabulary name is the fallback — and its strength after it in
+    // the sheet's words, as the sheet prints it (I-225-Q3: 「블록 · 시트」).
+    final name = event.displayLabel(
+      def,
+      strengthWords: AppText.notation.instructionStrengthWord,
+    );
     final base = DefaultTextStyle.of(context).style;
     // The A/B instance names read exactly like frame names on drawing
     // blocks — the block word's own print: ink, bold, ambient size.

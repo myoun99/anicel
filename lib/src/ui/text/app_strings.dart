@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/home_folded.dart';
 import '../../models/app_language.dart';
+import '../../models/exposure_instruction.dart' show InstructionStrength;
 import '../../models/timesheet_info.dart'
     show TimesheetHeaderField, WorkPicture;
 import '../../models/sheet_form_fitting.dart' show SheetFormNumber;
@@ -1141,6 +1142,16 @@ enum AppStrings {
   String get instructionStrengthWeak => _s('instructionStrengthWeak');
   String get instructionStrengthMedium => _s('instructionStrengthMedium');
   String get instructionStrengthStrong => _s('instructionStrengthStrong');
+
+  /// A strength's word — the window's pill in the program's table, and
+  /// what a block and a sheet print after its name in the notation's
+  /// (I-225-Q3).
+  String instructionStrengthWord(InstructionStrength strength) =>
+      switch (strength) {
+        InstructionStrength.weak => instructionStrengthWeak,
+        InstructionStrength.medium => instructionStrengthMedium,
+        InstructionStrength.strong => instructionStrengthStrong,
+      };
   String get instructionMarkNone => _s('instructionMarkNone');
   String get instructionNameLabel => _s('instructionNameLabel');
   String get instructionStartLabel => _s('instructionStartLabel');

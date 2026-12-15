@@ -3,6 +3,7 @@ import '../../models/cut.dart';
 import '../../models/project.dart';
 import '../../models/sheet_sources.dart';
 import '../../models/camera_instruction.dart' show CameraInstructionSet;
+import '../../models/exposure_instruction.dart' show StrengthWords;
 import '../../models/sheet_form_sample.dart';
 import '../../models/timesheet_document.dart';
 import '../../models/user_sheet_form.dart';
@@ -19,6 +20,13 @@ import '../text/app_strings.dart';
 String sheetOlWord(EditorSessionManager session) => AppStrings.of(
   session.languageSettings.value.notationLanguage,
 ).tlTransitionCutOl;
+
+/// The words a direction block's strength prints as on a sheet — the
+/// NOTATION language's (🗣️I-225-Q3: 「이름 뒤 괄호, 시트 표기 언어로」).
+StrengthWords sheetStrengthWords(EditorSessionManager session) =>
+    AppStrings.of(
+      session.languageSettings.value.notationLanguage,
+    ).instructionStrengthWord;
 
 /// The words every paper form writes its fixed lines in — the conte's and
 /// the timesheet's alike — in the NOTATION language.
@@ -50,6 +58,7 @@ TimesheetDocument cutSheetDocument(
     fps: session.projectSettings.projectFps,
     info: session.timesheetInfo,
     instructionDefById: session.camera.cameraInstructionSet.defById,
+    strengthWords: sheetStrengthWords(session),
     trackSeLayers: track.seLayers,
     cutStartFrame: cutStartFrame,
     transitionSpans: session.transitions.activeTrackTransitionSpans,
@@ -136,6 +145,7 @@ String cutXdtsContent(
   cutLabel: cut.name,
   unnamedMark: AppFrameGridSettings.settings.value.unnamedMark,
   instructionDefById: session.camera.cameraInstructionSet.defById,
+  strengthWords: sheetStrengthWords(session),
   trackSeLayers: session.activeTrack.seLayers,
   cutStartFrame: cutStartFrame,
   transitionSpans: session.transitions.activeTrackTransitionSpans,

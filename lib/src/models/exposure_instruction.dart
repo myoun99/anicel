@@ -110,6 +110,11 @@ class ExposureInstruction {
 /// 지시는 세기 항목 생겨서 약/중/강 고를수있게」.
 enum InstructionStrength { weak, medium, strong }
 
+/// The word a strength is written as where a block's words print — handed
+/// in already in the NOTATION language by whoever prints (⛔a model keeps
+/// no words per language: `TimesheetWords`).
+typedef StrengthWords = String Function(InstructionStrength strength);
+
 /// The terms a block's strength is picked for — the standard vocabulary's
 /// effects, by id, so a vocabulary a project saved before Blur still has
 /// three of them.

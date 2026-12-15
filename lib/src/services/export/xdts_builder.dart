@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../models/camera_instruction.dart';
 import '../../models/cut.dart';
+import '../../models/exposure_instruction.dart' show StrengthWords;
 import '../../models/frame.dart';
 import '../../models/layer.dart';
 import '../../models/sheet_sources.dart';
@@ -69,6 +70,10 @@ String buildXdtsContent({
   /// (`AppFrameGridSettings.unnamedMark`), as the printed sheet is handed it.
   required InbetweenMark unnamedMark,
   CameraInstructionDef? Function(String instructionId)? instructionDefById,
+
+  /// The words a direction block's strength writes as after its name — the
+  /// NOTATION language's, as its printed sheet's ([TimesheetDocument]).
+  StrengthWords? strengthWords,
 
   /// The owning track's SE lanes (GLOBAL frame axis) and this cut's start
   /// on that axis. SE rows are track-owned now, so a sheet built from
@@ -171,6 +176,7 @@ String buildXdtsContent({
                 instructionLayers[track],
                 duration,
                 instructionDefById,
+                strengthWords,
               ),
             },
         ],
@@ -432,13 +438,14 @@ List<Map<String, dynamic>> _instructionTrackFrames(
   Layer layer,
   int duration,
   CameraInstructionDef? Function(String instructionId)? defById,
+  StrengthWords? strengthWords,
 ) => _trackFrames(
   layer.instructions.entries
       .map(
         (entry) => (
           start: entry.key,
           endExclusive: entry.key + entry.value.length,
-          values: [_instructionLabel(entry.value, defById)],
+          values: [_instructionLabel(entry.value, defById, strengthWords)],
         ),
       )
       .where((span) => span.values.single.isNotEmpty),
@@ -446,12 +453,18 @@ List<Map<String, dynamic>> _instructionTrackFrames(
 );
 
 /// An instruction event's writing: free text, vocabulary-name fallback,
-/// with `(A→B)` appended when either value is present.
+/// its strength in [strengthWords]' words after it as the printed sheet
+/// writes it (I-225-Q3), with `(A→B)` appended when either value is
+/// present.
 String _instructionLabel(
   InstructionEvent event,
   CameraInstructionDef? Function(String instructionId)? defById,
+  StrengthWords? strengthWords,
 ) {
-  final label = event.displayLabel(event.defIn(defById));
+  final label = event.displayLabel(
+    event.defIn(defById),
+    strengthWords: strengthWords,
+  );
   final valueA = event.valueA;
   final valueB = event.valueB;
   if (valueA == null && valueB == null) {

@@ -236,18 +236,15 @@ class _InstructionEventDialogState extends State<InstructionEventDialog> {
             label: strings.instructionStrengthLabel,
             child: PillStrip.even(
               items: [
-                for (final (key, label, strength) in [
-                  ('none', strings.commonNone, null),
-                  ('weak', strings.instructionStrengthWeak,
-                      InstructionStrength.weak),
-                  ('medium', strings.instructionStrengthMedium,
-                      InstructionStrength.medium),
-                  ('strong', strings.instructionStrengthStrong,
-                      InstructionStrength.strong),
-                ])
+                for (final strength in [null, ...InstructionStrength.values])
                   PillItem(
-                    keyValue: 'instruction-strength-$key',
-                    label: label,
+                    keyValue: 'instruction-strength-'
+                        '${strength?.name ?? 'none'}',
+                    label: switch (strength) {
+                      final strength? =>
+                        strings.instructionStrengthWord(strength),
+                      null => strings.commonNone,
+                    },
                     selected: _takesStrength && _strength == strength,
                     onTap: _takesStrength
                         ? () => setState(() => _strength = strength)

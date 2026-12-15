@@ -184,6 +184,38 @@ void main() {
       expect(bare.toJson().containsKey('text'), isFalse);
     });
 
+    // 🗣️I-225-Q3 (유저 2026-12-15): 「이름 뒤 괄호, 시트 표기 언어로」.
+    test('🎯a strength is written after what the block says — its term or '
+        'its own words — in the words handed in, and not where none are', () {
+      String words(InstructionStrength strength) => '<${strength.name}>';
+      const df = ExposureInstruction(
+        instructionId: 'df',
+        strength: InstructionStrength.strong,
+      );
+      expect(labelOfWriting(df, null, strengthWords: words), 'df(<strong>)');
+      expect(labelOfWriting(df, null), 'df');
+      expect(
+        labelOfWriting(
+          const ExposureInstruction(
+            instructionId: 'df',
+            text: 'Bloom',
+            strength: InstructionStrength.weak,
+          ),
+          null,
+          strengthWords: words,
+        ),
+        'Bloom(<weak>)',
+      );
+      expect(
+        labelOfWriting(
+          const ExposureInstruction(instructionId: 'df'),
+          null,
+          strengthWords: words,
+        ),
+        'df',
+      );
+    });
+
     // 🗣️I-225 (유저 2026-12-14): 「세기도 추가 … 약/중/강 고를수있게」.
     test('🎯a strength round-trips through json; none writes no key, and a '
         'name it does not know reads as none', () {

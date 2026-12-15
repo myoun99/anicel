@@ -378,9 +378,12 @@ class InstructionEvent {
   final Map<int, BlockMarker> markers;
 
   /// What displays/prints for this event given its vocabulary [def] — with
-  /// no mark and no text, nothing.
-  String displayLabel(CameraInstructionDef? def) =>
-      labelOfWriting(writing, def);
+  /// no mark and no text, nothing; its strength after it in
+  /// [strengthWords]' words where it prints them ([labelOfWriting]).
+  String displayLabel(
+    CameraInstructionDef? def, {
+    StrengthWords? strengthWords,
+  }) => labelOfWriting(writing, def, strengthWords: strengthWords);
 
   /// The vocabulary entry this span's mark names in [defById] — null with no
   /// mark, as with a dangling one or no vocabulary at hand.
@@ -576,8 +579,27 @@ String instructionTermName(String id, CameraInstructionDef? def) =>
     def?.name ?? id;
 
 /// What [writing] says, given its mark's [def]: its own words, else its
-/// mark's term name — nothing with neither.
-String labelOfWriting(ExposureInstruction? writing, CameraInstructionDef? def) {
+/// mark's term name — nothing with neither — and, where [strengthWords]
+/// are handed in, its strength after it in brackets: `DF(強)`.
+///
+/// 🗣️I-225-Q3 (유저 2026-12-15): 「이름 뒤 괄호, 시트 표기 언어로」 — 「DF(強)」
+/// · 「DF(강)」, and 「DF」 as it was with no strength picked. ⚠️What a block
+/// LINKS by reads it with no words ([linkNameOfWriting]): two blocks apart
+/// only in strength share their drawing until -Q5 says otherwise.
+String labelOfWriting(
+  ExposureInstruction? writing,
+  CameraInstructionDef? def, {
+  StrengthWords? strengthWords,
+}) {
+  final said = _saidOfWriting(writing, def);
+  return switch ((writing?.strength, strengthWords)) {
+    (final strength?, final words?) => '$said(${words(strength)})',
+    _ => said,
+  };
+}
+
+/// [writing]'s own words, else its mark's term name.
+String _saidOfWriting(ExposureInstruction? writing, CameraInstructionDef? def) {
   final text = writing?.text;
   if (text != null && text.isNotEmpty) {
     return text;
