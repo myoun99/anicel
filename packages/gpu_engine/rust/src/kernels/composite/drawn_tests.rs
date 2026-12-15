@@ -402,14 +402,17 @@ fn a_view_s_sheets_show_its_screens_as_sheets_laid_anew_do() {
 // each hold a world of their own (sheet.rs `Sheet::over`) —, and shows as
 // a sheet laid anew does, by either filter: of one picture over a world
 // moved, nothing it laid stays where it was, and nothing past its world is
-// read — the view sees past the world's right and bottom, where the texture
-// holds what an earlier world laid there. Two worlds shown by turns,
+// read — the worlds' right and bottom cut into the page, and the view sees
+// the page's ink past them, where the texture holds what an earlier world
+// laid there; the interior's tiles are one pool's for both worlds (kept.rs
+// `Kept::made`: a tile made of the same holds the one made before), so a
+// sheet that kept its rows would lay the worlds' edges alone. Two worlds shown by turns,
 // neither holding the other, come to one texture as large as both; a world
 // held more than twice over is a sheet of its own size.
 #[test]
 fn a_view_s_sheet_keeps_its_texture_as_its_world_moves() {
     for mode in [ResampleMode::Nearest, ResampleMode::Blend] {
-        a_view_s_sheet_keeps_its_texture_through(Camera { mode, ..camera(1.0, (1.0, 0.0), (-520.0, -300.0)) });
+        a_view_s_sheet_keeps_its_texture_through(Camera { mode, ..camera(1.0, (1.0, 0.0), (-420.0, -200.0)) });
     }
 }
 
@@ -428,7 +431,7 @@ fn a_view_s_sheet_keeps_its_texture_through(view: Camera) {
     };
     let bytes = |(width, height): (i32, i32)| (width * height * 4) as u64;
     let [left, top, right, bottom] = WORLD;
-    let (wide, tall) = ([left, top + 20, right, bottom], [left + 30, top, right, bottom]);
+    let (wide, tall) = ([left, top + 20, right, bottom - 100], [left + 30, top, right - 100, bottom]);
     let mut kept = Shown::default();
     let mut shown = |world: [i32; 4]| {
         let screen = screen_over(world);
@@ -437,7 +440,7 @@ fn a_view_s_sheet_keeps_its_texture_through(view: Camera) {
         assert!(shown == anew, "{:?} over {world:?}: as laid anew", view.mode);
         (kept.bytes(), kept.textures())
     };
-    assert_eq!(shown(wide).0, bytes((right - left, bottom - top - 20)), "the premise: a sheet of its world");
+    assert_eq!(shown(wide).0, bytes((right - left, bottom - top - 120)), "the premise: a sheet of its world");
     let both = shown(tall);
     assert_eq!(both.0, bytes((right - left, bottom - top)), "as large as both");
     assert_eq!(shown(wide), both, "kept");
