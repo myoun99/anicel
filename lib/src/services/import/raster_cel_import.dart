@@ -133,13 +133,14 @@ Future<List<DecodedImageFrame>> _framesOnTheEnginesRoad(
 }
 
 /// Every frame of [descriptor]'s picture through the engine's codec, at its
-/// own size.
+/// own size. A frame the codec refuses lets go of those before it: the
+/// picture goes to the app's reader whole ([byEngineElsePackage]).
 Future<List<DecodedImageFrame>> _framesDecoded(
   ui.ImageDescriptor descriptor,
 ) async {
   final codec = await descriptor.instantiateCodec();
+  final frames = <DecodedImageFrame>[];
   try {
-    final frames = <DecodedImageFrame>[];
     for (var i = 0; i < codec.frameCount; i += 1) {
       final frame = await engineFrameOf(codec);
       frames.add(
@@ -150,6 +151,11 @@ Future<List<DecodedImageFrame>> _framesDecoded(
       );
     }
     return frames;
+  } on Object {
+    for (final frame in frames) {
+      frame.picture.dispose();
+    }
+    rethrow;
   } finally {
     codec.dispose();
   }

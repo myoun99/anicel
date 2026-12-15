@@ -67,14 +67,8 @@ Future<({Uint8List rgba, int width, int height})> _readByEngine(
     codec.dispose();
   }
   try {
-    final byteData = await image.toByteData(
-      format: ui.ImageByteFormat.rawStraightRgba,
-    );
-    if (byteData == null) {
-      throw const FormatException('image pixels unavailable');
-    }
     return (
-      rgba: byteData.buffer.asUint8List(),
+      rgba: await straightRgbaOf(image),
       width: image.width,
       height: image.height,
     );
