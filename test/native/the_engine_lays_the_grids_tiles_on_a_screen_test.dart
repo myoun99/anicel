@@ -233,6 +233,25 @@ void main() {
     expect(batch.keptBytes, 0);
   });
 
+  test('what a lay keeps is counted, and let go of when it is told', () {
+    final surface = shownSurfaceOf(1, 1);
+    addTearDown(surface.free);
+    lay.lay(surface, (0, 0, 1, 1), [
+      (
+        picture: aTile(1, 1, [(0, 0, 1, 1, const Color(0xFFFF0000))]),
+        from: (0, 0, 1, 1),
+        onto: (0, 0, 1, 1),
+      ),
+    ]);
+    // Read back once its body has run, which tells what it keeps.
+    surface.fingerprint();
+    expect(lay.keptBytes, greaterThan(0), reason: 'its records, kept');
+
+    lay.letGoKept();
+
+    expect(lay.keptBytes, 0);
+  });
+
   // A word put on an earlier flush is read by a tile still held: memory
   // running short lets go of the atlas only once that tile is drawn.
   test('what a batch holds is drawn before it lets go of its atlas', () {

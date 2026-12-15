@@ -2800,6 +2800,16 @@ external void gridLayReady(
 @Native<Void Function(Pointer<GridLay>)>(symbol: 'gpu_engine_grid_lay_free')
 external void gridLayFree(Pointer<GridLay> lay);
 
+@Native<Uint64 Function(Pointer<GridLay>)>(
+  symbol: 'gpu_engine_grid_lay_kept_bytes',
+)
+external int gridLayKeptBytes(Pointer<GridLay> lay);
+
+@Native<Void Function(Pointer<GridLay>, Pointer<Engine>)>(
+  symbol: 'gpu_engine_grid_lay_let_go_kept',
+)
+external void gridLayLetGoKept(Pointer<GridLay> lay, Pointer<Engine> engine);
+
 @Native<
   Void Function(
     Pointer<GridLay>,

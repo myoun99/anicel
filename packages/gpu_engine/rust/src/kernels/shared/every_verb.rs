@@ -248,6 +248,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
             "gpu_engine_pool_ahead_bytes",
             "gpu_engine_pool_folded_bytes",
             "gpu_engine_grid_kept_bytes",
+            "gpu_engine_grid_lay_kept_bytes",
             "gpu_engine_grid_most_side",
             "gpu_engine_surface_texture",
             "gpu_engine_surface_handle",

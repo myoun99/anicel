@@ -39,7 +39,7 @@ struct Own {
     engine: *mut Engine,
     grid: *mut GridPass,
     wave: *mut Held<WaveTile>,
-    lay: *mut GridLay,
+    lay: *mut Held<GridLay>,
 }
 
 impl Own {

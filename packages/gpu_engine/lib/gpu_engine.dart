@@ -7432,6 +7432,14 @@ class GpuGridLay {
     );
   });
 
+  /// The bytes it keeps between its lays — its tiles' records — for the
+  /// memory census: as the last body on the engine's thread that held them
+  /// told them, no hand on a pass a body may hold.
+  int get keptBytes => rust.gridLayKeptBytes(_lay);
+
+  /// What it keeps between its lays, let go of: the next makes its own.
+  void letGoKept() => rust.gridLayLetGoKept(_lay, _engine._engine);
+
   void free() => rust.gridLayFree(_given.letGo());
 }
 
