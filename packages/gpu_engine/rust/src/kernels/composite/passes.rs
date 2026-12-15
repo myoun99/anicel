@@ -215,4 +215,11 @@ impl Passes {
     pub(super) fn asked_for(&self) -> Vec<Compiled> {
         self.held().passes.iter().map(|ask| ask.wanted).collect()
     }
+
+    /// The passes asked for by a plan: none asked behind alone
+    /// ([`Passes::asked_behind`]).
+    #[cfg(test)]
+    pub(super) fn asked_by_plans(&self) -> Vec<Compiled> {
+        self.held().passes.iter().filter(|ask| !ask.behind).map(|ask| ask.wanted).collect()
+    }
 }

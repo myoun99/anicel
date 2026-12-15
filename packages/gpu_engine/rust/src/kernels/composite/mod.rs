@@ -1873,9 +1873,28 @@ impl Composite {
     /// (`Compiled::pages`), and one binding a page more costs the Galaxy Tab
     /// next to nothing (36.2 → 36.6 ms, one page to two).
     ///
+    /// 🚨A PASS ASKS TOO, BEHIND EVERY PASS ASKED FOR, FOR THE ONE LIKE IT
+    /// THAT READS IN EVERY MODE ITS ROWS' MAPS READ IN ONCE THEY MOVE OFF
+    /// WHOLE PIXELS (`once_moved`, [`ResampleModes::once_moved`]) — the
+    /// pass its plan asks the day a copy first moves so. 🔬Card
+    /// the-first-stretch-of-a-box-waits-for-the-lift-to-answer (검증/서피스 ·
+    /// 캔버스 베이스 12-15): a box's first stretch after launch moved its
+    /// picture 0.28 s later than the second (the press to the first move
+    /// +394 ms against +119 on the Surface, S5_BA cut 352) — the held row's
+    /// map, a copy as the box opened, read in the canvas's mode from that
+    /// step on: a plan no pass made took, the debug window's 「made」 +3 and
+    /// 「full pass」 +13 there. The app asks every row in the canvas's one
+    /// mode (composite_tree_plan.dart's `sampling`), so the pass asked so is
+    /// the stretch's own.
+    ///
     /// What is asked behind is compiled while the hand rests alone
     /// ([`CompilesApart::begin`]): a pass asked is a hand at work.
-    fn pass(&self, engine: &Engine, wanted: Compiled) -> (wgpu::ComputePipeline, usize) {
+    fn pass(
+        &self,
+        engine: &Engine,
+        wanted: Compiled,
+        once_moved: ResampleModes,
+    ) -> (wgpu::ComputePipeline, usize) {
         engine.apart.works();
         let widest = self.pages.per_pass();
         let full = Compiled::full(wanted.surface, widest);
@@ -1890,6 +1909,10 @@ impl Composite {
         let wider = Compiled { pages: wanted.pages + 1, ..wanted };
         if wider.pages <= widest && wider != full {
             self.passes.asked_behind(wider);
+        }
+        let moved = Compiled { modes: wanted.modes.and(once_moved), ..wanted };
+        if moved != full {
+            self.passes.asked_behind(moved);
         }
         if begins {
             self.apart.begin(engine);
@@ -2392,7 +2415,7 @@ impl Composite {
         let modes = written.modes;
         let wanted =
             Compiled { surface, modes, levels, masked, windowed, normal, outlined, pages, variant };
-        let (pipeline, binds) = self.pass(engine, wanted);
+        let (pipeline, binds) = self.pass(engine, wanted, written.once_moved);
         let pipeline = &pipeline;
         // The stack is kept between passes only; one pass keeps none.
         let kept = batches[..batches.len() - 1]
@@ -3374,22 +3397,26 @@ fn cut(laid: &[Laid], pages_per_pass: usize, levels: usize) -> Option<Vec<Batch>
 
 /// The plan buffer's words, where its output tiles start and how many words
 /// each takes, where its passes' tables of pages start, one after another,
-/// and the R1 modes its rows' maps hold.
+/// the R1 modes its rows' maps hold and those they read in once they move
+/// off whole pixels ([`Poses`]).
 struct PlanWords {
     words: Vec<u8>,
     tiles_at: u32,
     tile_words: u32,
     tables_at: u32,
     modes: ResampleModes,
+    once_moved: ResampleModes,
 }
 
 /// What the steps read past their own words, put after the colour matrices
 /// from the plan's word `at` on — each row's and range mark's R1 map, each
-/// quadrilateral's outline — and the R1 modes the maps hold.
+/// quadrilateral's outline — the R1 modes the maps hold, and those they
+/// read in once they move off whole pixels, the copies' too.
 struct Poses {
     at: u32,
     words: Vec<u32>,
     modes: ResampleModes,
+    once_moved: ResampleModes,
 }
 
 impl Poses {
@@ -3404,6 +3431,7 @@ impl Poses {
     fn posed(&mut self, map: &ResampleMap) -> u32 {
         let pose = map.words();
         self.modes = self.modes.with(&pose);
+        self.once_moved = self.once_moved.once_moved(map);
         self.put(&pose)
     }
 }
@@ -3454,7 +3482,8 @@ fn plan_words(
     let matrix_at = |matrix: Option<usize>| {
         matrix.map_or(NO_MATRIX, |at| matrices_at + (at * MATRIX_WORDS) as u32)
     };
-    let mut poses = Poses { at: poses_at, words: Vec::new(), modes: ResampleModes::default() };
+    let none = ResampleModes::default();
+    let mut poses = Poses { at: poses_at, words: Vec::new(), modes: none, once_moved: none };
     for each in laid {
         let step = match each.step {
             Step::Row {
@@ -3553,5 +3582,6 @@ fn plan_words(
         tile_words: 2 + masks as u32,
         tables_at,
         modes: poses.modes,
+        once_moved: poses.once_moved,
     }
 }

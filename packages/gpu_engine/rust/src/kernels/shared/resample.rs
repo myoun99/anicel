@@ -338,6 +338,13 @@ impl ResampleModes {
         read & other.0 == other.0
     }
 
+    /// These and the mode `map` reads in once it moves off whole pixels:
+    /// the mode it was asked in, a copy's too, which reads in none
+    /// ([`Self::with`]).
+    pub(crate) fn once_moved(self, map: &ResampleMap) -> Self {
+        Self(self.0 | 1 << map.mode as u32)
+    }
+
     /// These and the mode of `words`, a map's as [`ResampleMap::words`]
     /// wrote them — none for the copy, in every pass. A pass's modes are
     /// taken from the very words it is handed, so no map of a mode left

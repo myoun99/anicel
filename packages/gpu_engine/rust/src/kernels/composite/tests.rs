@@ -2247,7 +2247,7 @@ fn a_pass_is_compiled_once_for_its_output_and_modes() {
         variant: 0,
     };
     let composite = &apart().composite;
-    let (taken, binds) = composite.pass(apart().engine, own);
+    let (taken, binds) = composite.pass(apart().engine, own, ResampleModes::default());
     assert_eq!(composite.passes.asked_for().iter().filter(|asked| **asked == own).count(), 1);
     assert_eq!(composite.fulls.outputs().iter().filter(|of| **of == own.surface).count(), 1);
     assert!(composite.fulls.cell(own.surface).get().is_some());
@@ -2276,14 +2276,15 @@ fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go
     };
     let made = || composite.passes.made(own);
     engine.apart.hold();
-    let (any, _) = composite.pass(&engine, own);
+    let (any, _) = composite.pass(&engine, own, ResampleModes::default());
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     while engine.apart.waiting() == 0 {
         assert!(std::time::Instant::now() < deadline, "the pass did not wait for the hold");
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     assert!(made().is_none(), "⛔not compiled while it is held");
-    assert!(composite.pass(&engine, own) == (any.clone(), composite.pages.per_pass()), "the pass that takes any serves meanwhile");
+    let given = composite.pass(&engine, own, ResampleModes::default());
+    assert!(given == (any.clone(), composite.pages.per_pass()), "the pass that takes any serves meanwhile");
     engine.apart.let_go();
     composite.settle();
     assert!(made().is_some_and(|its_own| its_own != any));
@@ -2379,12 +2380,12 @@ fn a_pass_that_stands_in_for_its_own_is_counted_and_its_own_compile_too() {
     assert!(longest <= micros);
     assert_eq!((under_way, stood_in), (0, 0));
     engine.apart.hold();
-    let _ = composite.pass(&engine, own);
-    let _ = composite.pass(&engine, own);
+    let _ = composite.pass(&engine, own, ResampleModes::default());
+    let _ = composite.pass(&engine, own, ResampleModes::default());
     assert_eq!(compiles()[4], 2, "each pass on the one that takes any, its own to come");
     engine.apart.let_go();
     composite.settle();
-    let _ = composite.pass(&engine, own);
+    let _ = composite.pass(&engine, own, ResampleModes::default());
     let [made, micros_after, _, under_way, stood_in, _] = compiles();
     assert_eq!(made, opened + 1, "its own pass made — the one behind it waits for the hand to rest");
     assert!(micros_after > micros, "with the time it took");
@@ -2392,14 +2393,6 @@ fn a_pass_that_stands_in_for_its_own_is_counted_and_its_own_compile_too() {
     engine.apart.rests(&engine);
     composite.settle();
     assert_eq!(compiles()[0], opened + 2, "at the rest, the one binding a page more");
-}
-
-/// The passes `composite` was asked for, less each asked for behind one
-/// as the one like it binding a page more (`Composite::pass`).
-fn asked_but_a_page_more(composite: &Composite) -> Vec<Compiled> {
-    let asked = composite.passes.asked_for();
-    let fewer = |each: &Compiled| Compiled { pages: each.pages - 1, ..*each };
-    asked.iter().copied().filter(|each| !asked.contains(&fewer(each))).collect()
 }
 
 /// How many passes ran on the full one while their own was to come
@@ -2475,21 +2468,22 @@ fn a_pass_made_that_takes_a_plan_stands_in_for_its_own_while_it_compiles() {
     };
     let two = Compiled { levels: 2, pages: 2, ..own };
     let three = Compiled { pages: 3, ..own };
-    let _ = composite.pass(&engine, three);
-    let _ = composite.pass(&engine, two);
+    let _ = composite.pass(&engine, three, ResampleModes::default());
+    let _ = composite.pass(&engine, two, ResampleModes::default());
     composite.settle();
     let made = |compiled| composite.passes.made(compiled).expect("made");
     let before = stood_in(&engine);
     engine.apart.hold();
-    assert!(composite.pass(&engine, own) == (made(two), 2), "the one binding the fewest pages");
+    let given = composite.pass(&engine, own, ResampleModes::default());
+    assert!(given == (made(two), 2), "the one binding the fewest pages");
     assert_eq!(stood_in(&engine), before, "none stands in");
     let every_mode = Compiled { modes: ResampleModes::ALL, ..own };
     let full = (composite.full(&engine, None), most);
-    assert!(composite.pass(&engine, every_mode) == full, "no pass made takes it");
+    assert!(composite.pass(&engine, every_mode, ResampleModes::default()) == full, "no pass made takes it");
     assert_eq!(stood_in(&engine), before + 1);
     engine.apart.let_go();
     composite.settle();
-    assert!(composite.pass(&engine, own) == (made(own), 1), "its own once made");
+    assert!(composite.pass(&engine, own, ResampleModes::default()) == (made(own), 1), "its own once made");
 }
 
 // A pass a surface is shown by asks, behind it, for the one like it that
@@ -2517,7 +2511,7 @@ fn a_shown_pass_readies_the_one_that_reads_every_camera_mode() {
         pages: 1,
         variant: 0,
     };
-    let _ = composite.pass(engine, shown);
+    let _ = composite.pass(engine, shown, ResampleModes::default());
     composite.settle();
     engine.apart.rests(engine);
     composite.settle();
@@ -2526,9 +2520,9 @@ fn a_shown_pass_readies_the_one_that_reads_every_camera_mode() {
     assert_eq!(composite.passes.asked_for(), [wider, camera, shown], "behind it");
     let made = composite.passes.made(camera).expect("made");
     let bilinear = Compiled { modes: turned(ResampleMode::Bilinear), ..shown };
-    assert!(composite.pass(engine, bilinear) == (made, 1), "it stands in");
+    assert!(composite.pass(engine, bilinear, ResampleModes::default()) == (made, 1), "it stands in");
     let tiles = Compiled { surface: None, ..shown };
-    let _ = composite.pass(engine, tiles);
+    let _ = composite.pass(engine, tiles, ResampleModes::default());
     composite.settle();
     assert!(!composite.passes.asked_for().contains(&Compiled { surface: None, ..camera }));
 }
@@ -2558,7 +2552,7 @@ fn a_pass_readies_the_one_that_binds_a_page_more() {
             pages: 1,
             variant: 0,
         };
-        let _ = composite.pass(&engine, own);
+        let _ = composite.pass(&engine, own, ResampleModes::default());
         composite.settle();
         let grown = Compiled { pages: 2, ..own };
         assert!(composite.passes.made(grown).is_none(), "{surface:?}: a hand at work, none till it rests");
@@ -2567,22 +2561,70 @@ fn a_pass_readies_the_one_that_binds_a_page_more() {
         let made = composite.passes.made(grown).expect("made behind it at the rest");
         let before = stood_in(&engine);
         engine.apart.hold();
-        assert!(composite.pass(&engine, grown) == (made, 2), "{surface:?}: its own, made");
+        assert!(composite.pass(&engine, grown, ResampleModes::default()) == (made, 2), "{surface:?}: its own, made");
         assert_eq!(stood_in(&engine), before, "{surface:?}: none stands in");
         engine.apart.let_go();
         composite.settle();
         // The top step too: the one below the widest readies the widest.
         let below = Compiled { pages: widest - 1, ..own };
-        let _ = composite.pass(&engine, below);
+        let _ = composite.pass(&engine, below, ResampleModes::default());
         engine.apart.rests(&engine);
         composite.settle();
         let last = Compiled { pages: widest, ..own };
         assert!(composite.passes.made(last).is_some(), "{surface:?}: the widest, made behind the one below");
-        let _ = composite.pass(&engine, last);
+        let _ = composite.pass(&engine, last, ResampleModes::default());
         composite.settle();
         let past = Compiled { pages: widest + 1, ..own };
         assert!(!composite.passes.asked_for().contains(&past), "{surface:?}: none past the widest");
     }
+}
+
+// 🚨A pass asks, behind it, for the one like it that reads in every mode
+// its rows' maps read in once they move off whole pixels — the copies' too
+// —: the plan's own the day a copy first moves so. A box's first stretch
+// finds it made at the rest before: nothing compiles then, nor does the
+// full one stand in (the-first-stretch-of-a-box-waits-for-the-lift-to-
+// answer). Every row in the canvas's one mode, as the app asks them
+// (composite_tree_plan.dart). On an engine of its own: the stand-ins are
+// counted on the engine.
+#[test]
+fn a_pass_readies_the_one_its_copies_read_in_once_they_move() {
+    let engine: &'static Engine = Box::leak(Box::new(an_engine_of_its_own()));
+    let rig = Rig { engine, composite: Composite::new(engine).expect("compile the composite") };
+    let canvas = |inverse| {
+        ResampleMap::new(inverse, 1.0, ResampleMode::Bilinear, 2 * TILE, 2 * TILE).expect("a map")
+    };
+    let moved = |dx: f64, dy: f64| canvas([1.0, 0.0, -dx, 0.0, 1.0, -dy, 0.0, 0.0, 1.0]);
+    let held = |map| {
+        let mut scene = rows();
+        scene.steps = vec![
+            with_map(0, moved(0.0, 0.0), WHOLE, NORMAL),
+            with_map(1, map, 40000, MULTIPLY),
+            with_map(2, moved(-129.0, 3.0), WHOLE, SCREEN),
+        ];
+        scene
+    };
+    let lifted = moved(37.0, -50.0);
+    // Half again as wide, from where it was lifted to.
+    let stretched = canvas([1.0 / 1.5, 0.0, 0.0, 0.0, 1.0, 50.0, 0.0, 0.0, 1.0]);
+    assert!(lifted.is_copy() && !stretched.is_copy(), "⛔premise: a copy, then not");
+    let _ = widest_on(&rig, &held(lifted));
+    rig.composite.settle();
+    let own = *rig.composite.passes.asked_for().last().expect("the lifted plan's own");
+    assert_eq!(own.modes, ResampleModes::default(), "⛔premise: every row a copy, read in none");
+    let its_own = Compiled { modes: ResampleModes::default().with(&stretched.words()), ..own };
+    assert!(rig.composite.passes.made(its_own).is_none(), "a hand at work, none till it rests");
+    engine.apart.rests(engine);
+    rig.composite.settle();
+    assert!(rig.composite.passes.made(its_own).is_some(), "made behind it at the rest");
+    let before = stood_in(engine);
+    engine.apart.hold();
+    let picture = widest_on(&rig, &held(stretched));
+    assert_eq!(stood_in(engine), before, "none stands in");
+    assert!(!rig.composite.passes.compiling(), "none compiles for it");
+    engine.apart.let_go();
+    rig.composite.settle();
+    assert!(picture == widest(&held(stretched)), "the stretched rows' picture");
 }
 
 // A pass asked behind that a plan then asks for is the plan's: compiled
@@ -2602,11 +2644,11 @@ fn a_pass_asked_behind_then_by_a_plan_comes_with_no_rest() {
         pages: 1,
         variant: 0,
     };
-    let _ = composite.pass(&engine, own);
+    let _ = composite.pass(&engine, own, ResampleModes::default());
     composite.settle();
     let grown = Compiled { pages: 2, ..own };
     assert!(composite.passes.made(grown).is_none(), "⛔premise: asked behind, a hand at work");
-    let _ = composite.pass(&engine, grown);
+    let _ = composite.pass(&engine, grown, ResampleModes::default());
     composite.settle();
     assert!(composite.passes.made(grown).is_some(), "a plan's own now");
 }
@@ -2629,7 +2671,7 @@ fn a_plan_on_a_pass_that_takes_it_is_the_picture_of_its_own() {
         variant: 0,
     };
     let wider = Compiled { levels: 2, pages: rig.composite.pages.per_pass(), ..own };
-    let _ = rig.composite.pass(engine, wider);
+    let _ = rig.composite.pass(engine, wider, ResampleModes::default());
     rig.composite.settle();
     let before = stood_in(engine);
     engine.apart.hold();
@@ -2736,13 +2778,13 @@ fn a_plan_laid_in_normal_alone_takes_a_pass_without_the_modes() {
     normal.steps = normal.steps.into_iter().map(in_normal).collect();
     let by_the_full = widest_on(&rig, &normal);
     rig.composite.settle();
-    let asked = asked_but_a_page_more(&rig.composite);
+    let asked = rig.composite.passes.asked_by_plans();
     let [own] = asked[..] else { panic!("one pass asked for: {asked:?}") };
     assert!(own.normal, "a folder of normal rows closed in normal asks for normal alone: {own:?}");
     assert!(widest_on(&rig, &normal) == by_the_full, "the same bytes by its own pass");
     let _ = widest_on(&rig, &folders());
     rig.composite.settle();
-    let asked = asked_but_a_page_more(&rig.composite);
+    let asked = rig.composite.passes.asked_by_plans();
     let every_mode = asked.iter().copied().find(|each| !each.normal);
     assert!(
         every_mode.is_some_and(|each| Compiled { normal: true, ..each } == own),
@@ -3693,11 +3735,11 @@ fn a_composite_switched_to_its_window_asks_for_its_pass_with_it() {
     let show = || shown_on(&own, &page, halved, &texture, whole_screen());
     let off = show();
     own.composite.settle();
-    let asked = || asked_but_a_page_more(&own.composite);
+    let asked = || own.composite.passes.asked_by_plans();
     let first = asked();
-    // Its own, and behind it the one that reads every camera mode.
-    let [camera, without] = first[..] else { panic!("its own and the camera's: {first:?}") };
-    assert_eq!(camera, Compiled { modes: ResampleModes::CAMERA, ..without });
+    let [without] = first[..] else { panic!("its own: {first:?}") };
+    let camera = Compiled { modes: ResampleModes::CAMERA, ..without };
+    assert!(own.composite.passes.asked_for().contains(&camera), "behind it, the one that reads every camera mode");
     assert!(!without.windowed, "off: its pass has no window");
     // 「기본은 끔」 is the pass that stands in too: what runs while its own
     // compiles, switch off or on, reads no window.
@@ -3708,7 +3750,8 @@ fn a_composite_switched_to_its_window_asks_for_its_pass_with_it() {
     // pass that runs is its own without the window — reading the fewest
     // modes of the two made that take it —, not the full one.
     let made_without = own.composite.passes.made(without).expect("its own without the window");
-    assert!(own.composite.pass(engine, with) == (made_without, without.pages), "its own without it stands in");
+    let given = own.composite.pass(engine, with, ResampleModes::default());
+    assert!(given == (made_without, without.pages), "its own without it stands in");
     let _asks = show();
     own.composite.settle();
     let on = show();
