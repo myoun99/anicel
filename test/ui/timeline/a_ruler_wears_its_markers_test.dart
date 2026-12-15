@@ -494,6 +494,26 @@ void main() {
       }
     });
 
+    testWidgets('🎯the double click\'s menu is its second press\'s alone: '
+        'after it, a press on the ruler is a seek again', (tester) async {
+      final session = await pumpTimelineHost(tester, project());
+      await doubleClick(
+        tester,
+        numbersHalf(timelineHeaderGlobalRect(tester, 5)),
+      );
+      expect(menuRows(tester), isNotEmpty, reason: '⛔premise: it opened');
+      await tester.tapAt(const Offset(1, 1));
+      await tester.pumpAndSettle();
+      expect(menuRows(tester), isEmpty, reason: '⛔premise: it closed');
+      await rest(tester);
+
+      await tester.tapAt(numbersHalf(timelineHeaderGlobalRect(tester, 7)));
+      await tester.pumpAndSettle();
+      expect(menuRows(tester), isEmpty);
+      expect(session.currentFrameIndex, 7);
+      await rest(tester);
+    });
+
     testWidgets('the ruler\'s own writing shows over a ribbon: the second '
         'its ribbon hides is written again on it, and the layer hears the '
         'drag', (tester) async {
