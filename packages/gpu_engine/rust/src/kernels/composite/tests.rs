@@ -2555,7 +2555,13 @@ fn a_pass_readies_the_one_that_binds_a_page_more() {
         assert_eq!(stood_in(&engine), before, "{surface:?}: none stands in");
         engine.apart.let_go();
         composite.settle();
+        // The top step too: the one below the widest readies the widest.
+        let below = Compiled { pages: widest - 1, ..own };
+        let _ = composite.pass(&engine, below);
+        engine.apart.rests(&engine);
+        composite.settle();
         let last = Compiled { pages: widest, ..own };
+        assert!(composite.passes.made(last).is_some(), "{surface:?}: the widest, made behind the one below");
         let _ = composite.pass(&engine, last);
         composite.settle();
         let past = Compiled { pages: widest + 1, ..own };
