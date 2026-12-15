@@ -1,10 +1,10 @@
 /// A version's notes as the stores show them, read off the app's own what's
-/// new (assets/launch/<language>/whats_new.md) — card the-round-submits-to-
+/// new (`assets/launch/<language>/whats_new.md`) — card the-round-submits-to-
 /// the-stores-itself (🗣️유저 12-14, release-train-after-launch-Q7 = submit:
 /// the round submits each store's review itself, with 「이번 버전」 in five
 /// languages; 관제: from whats_new.md, within each store's limit).
 ///
-///   dart run tool/store_notes.dart <folder>
+///   `dart tool/store_notes.dart <folder>`
 ///
 /// writes `<folder>/<App Store locale>/release_notes.txt` for fastlane's
 /// deliver, and `<folder>/microsoft/<language>.txt` for the Microsoft Store.

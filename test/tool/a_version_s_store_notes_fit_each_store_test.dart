@@ -90,8 +90,8 @@ void main() {
       final more = kStoreLanguages[language]!.more;
       for (final limit in [kAppStoreNotesLimit, kMicrosoftStoreNotesLimit]) {
         final notes = storeNotes(whatsNew, limit: limit, more: more);
-        expect(notes.length, lessThanOrEqualTo(limit), reason: '$language');
-        expect(notes, isNot(contains('**')), reason: '$language');
+        expect(notes.length, lessThanOrEqualTo(limit), reason: language);
+        expect(notes, isNot(contains('**')), reason: language);
         expect(notes.split('\n').first, notesSections(whatsNew).first.head);
       }
     }

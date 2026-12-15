@@ -4,9 +4,13 @@
 /// itself (🗣️유저 12-14 Q7 = submit: the round submits the review, the user
 /// presses 「지금 게시」).
 ///
-///   dart tool/ms_store_submission.dart <cloned.json> <out.json> <notes> <package>…
+/// ```
+/// dart tool/ms_store_submission.dart \
+///   <cloned.json> <out.json> <notes> <package>…
+/// ```
 ///
-/// <notes> is the folder of tool/store_notes.dart's `microsoft/<language>.txt`.
+/// `<notes>` is the folder of tool/store_notes.dart's
+/// `microsoft/<language>.txt`.
 ///
 /// What changes, and nothing else (유저 12-14 실측: a submission that only
 /// swaps its packages keeps the listing — screenshots and words): the
@@ -56,7 +60,7 @@ Map<String, Object?> nextSubmission(
     final language = kListingLanguages[code.split('-').first.toLowerCase()];
     final said = notes[language];
     if (said == null) continue;
-    final base = ((listing as Map)['baseListing'] as Map?)
+    final base = ((listing as Map?)?['baseListing'] as Map?)
         ?.cast<String, Object?>();
     if (base != null) base['releaseNotes'] = said;
   }
