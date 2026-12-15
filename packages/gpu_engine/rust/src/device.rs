@@ -4941,10 +4941,18 @@ mod tests {
         let shared = first_engine();
         let turn = a_device_of_its_own();
         let submitting = std::thread::spawn(move || shared.queue.submit(std::iter::empty()));
-        let asking = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(50));
-            shared.thread.run_lent_within(Duration::from_millis(100), || 7i32)
-        });
+        // Asked once a submit waits on the engine's thread for this test's
+        // device: asked before, the body goes ahead of it and is answered.
+        // ↩️Asked 50 ms after the submit's thread began — 🔬1 of 4 release
+        // runs red on the main PC (12-16, card
+        // the-engine-lib-tests-crashed-once-with-an-access-violation).
+        let since = std::time::Instant::now();
+        while crate::testing::submits_waiting() == 0 {
+            assert!(since.elapsed() < Duration::from_secs(10), "⛔premise: the submit waits");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let asking =
+            std::thread::spawn(move || shared.thread.run_lent_within(Duration::from_millis(100), || 7i32));
         std::thread::sleep(Duration::from_millis(500));
         assert!(!asking.is_finished(), "answered while the test held its device: taken back");
 
