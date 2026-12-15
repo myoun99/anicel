@@ -2631,20 +2631,20 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     final texture = _shownThrough.texture;
     // Each frame laid on this screen — its own, and each guest's over it —
     // is up with the screen's frame.
-    void told(Object box, _FrameFeed view) => PlayheadTrace.screenPainted(
-      box,
+    void told(_FrameFeed view) => PlayheadTrace.screenPainted(
+      texture,
       handed: view._handed,
       asked: texture?.askedLast,
       up: texture?.shownAsked,
     );
     _view._waitsAtPaint(refused: refused);
-    told(this, _view);
+    told(_view);
     for (final over in _overs) {
       if (over case _OverGuest(:final slots)) {
         for (final _GuestSlot(:guest) in slots) {
           guest?._view._waitsAtPaint(refused: refused);
           if (guest != null) {
-            told(guest, guest._view);
+            told(guest._view);
           }
         }
       }

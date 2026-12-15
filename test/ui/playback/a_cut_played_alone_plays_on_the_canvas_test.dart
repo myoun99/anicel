@@ -39,6 +39,7 @@ import 'package:anicel/src/ui/playback/playback_clock_mount.dart';
 import 'package:anicel/src/ui/playback/playback_run_layer.dart';
 import 'package:anicel/src/ui/session/frame_scrub.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/draw_on_current_frame.dart' show inkEveryCel;
 import '../../helpers/name_tags_laid.dart';
 
 /// playback-plays-the-screen-material ① (10-09) and ② (10-10): a cut played
@@ -783,4 +784,45 @@ void main() {
       await drain(tester);
     });
   }
+
+  testWidgets('🔬…and a frame whose picture is not there yet is told as '
+      'handed, the picture before standing in for it', (tester) async {
+    final counted = MeasurementMode.debugWindow.value;
+    addTearDown(() => MeasurementMode.debugWindow.value = counted);
+    PlayheadTrace.install();
+    PlayheadTrace.debugReset();
+    addTearDown(PlayheadTrace.debugReset);
+    MeasurementMode.debugWindow.value = true;
+    final (s, _) = await pumpArea(
+      tester,
+      cameraView: true,
+      prepare: (session) {
+        // A drawing of its own on 3, inked: a picture to wait for, which
+        // nothing makes here.
+        session.selectFrameIndex(3);
+        session.createDrawingAtCurrentFrame();
+        session.selectFrameIndex(0);
+        inkEveryCel(session);
+      },
+    );
+    final playback = s.playbackRig.playback;
+    playback.play(scope: PlaybackScope.activeCut);
+    await tester.pump();
+
+    playback.seekToGlobalFrame(3);
+    await tester.pump();
+    final cut = s.requireActiveCut.id.value;
+    final shows = [
+      for (final line in PlayheadTrace.debugGathered.split('\n'))
+        if (line.split('\t') case ['F', _, _, '3', '3', _, _, final screens])
+          for (final screen in screens.split(','))
+            if (screen.split(':') case [_, final c, '3', final shows, _, _]
+                when c == cut)
+              shows,
+    ];
+    expect(shows, isNotEmpty, reason: '⛔premise: 3 handed');
+    expect(shows, everyElement('0'));
+    playback.stop();
+    await drain(tester);
+  });
 }

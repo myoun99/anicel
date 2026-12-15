@@ -17,6 +17,7 @@ import '../core/stroke_by_the_span.dart';
 import '../core/the_longest.dart';
 import '../core/the_newest_kept.dart';
 import '../core/ui_work_clock.dart';
+import '../ui/debug/playhead_trace.dart' show PlayheadTrace;
 import 'out_of_flutters_hands.dart';
 import 'screen_turns.dart';
 
@@ -664,6 +665,12 @@ sealed class ScreenTexture with _DrawsAhead {
       went: _finishWent(heard),
     );
     _wentUp(up, () => _submitsOf(_engine));
+    PlayheadTrace.screenWentUp(
+      this,
+      asked: shownAsked,
+      inItsPaint: inItsPaint,
+      took: up,
+    );
     final (told, engine) = (tookAsItWentUp, _engine);
     if (told != null && engine != null) {
       told(up, engine.took());

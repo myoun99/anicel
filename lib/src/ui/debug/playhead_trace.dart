@@ -27,6 +27,18 @@ typedef PlayheadNow = ({
 /// in for it till it is there ([PlayheadTrace.screenPainted]).
 typedef ScreenHanded = ({String cut, int frame, bool shows});
 
+/// What a screen's frame took on its way up, in microseconds — the shape
+/// of the screen's own record of it (`ScreenUp`): its draw, its finish —
+/// and what that went to where the engine said: in turn on the engine's
+/// thread, the GPU and the work before it, this isolate hearing so, the
+/// canvas's other pictures —, and its show.
+typedef UpTook = ({
+  int draw,
+  int finish,
+  int show,
+  ({int queued, int polled, int heard, int together})? went,
+});
+
 /// 🔬THE PLAYHEAD BESIDE THE PICTURE, FRAME BY FRAME, ON ONE CLOCK: written
 /// to [path] while the debug window is up and a run plays — nothing is
 /// gathered and nothing written while it is down
@@ -50,21 +62,28 @@ typedef ScreenHanded = ({String cut, int frame, bool shows});
 ///  * `F` a frame drawn while the run plays: its number, when it was drawn,
 ///    the head's frame (the run's, the cut's), whether the head's frame's
 ///    picture is there, the drop count, and each frame screen painted in it
-///    ([screenPainted]) as `box:cut:frame:shows:asked:up` — the frame it
-///    was handed, whether what it lays is that frame's picture (1) or an
-///    earlier one standing in (0), the number of the screen frame it asked
-///    for, and of the one up on its texture, which is what the screen
-///    shows. ↩️The frame shown was heard from the whole film's stack alone
-///    (`_WholeFilmFrames`), and a cut played alone on the editing canvas
-///    never told it: a column of `-` the length of a 55-second run
-///    (검증/서피스 12-16). Every way a run's picture reaches the screen
-///    paints a frame screen, so the screen tells it.
+///    ([screenPainted]) as `screen:cut:frame:shows:asked:up` — the screen,
+///    the frame it was handed, whether what it lays is that frame's
+///    picture (1) or an earlier one standing in (0), the number of the
+///    screen frame it asked for, and of the one up on its texture, which is
+///    what the screen shows. ↩️The frame shown was heard from the whole
+///    film's stack alone (`_WholeFilmFrames`), and a cut played alone on
+///    the editing canvas never told it: a column of `-` the length of a
+///    55-second run (검증/서피스 12-16). Every way a run's picture reaches
+///    the screen paints a frame screen, so the screen tells it.
 ///  * `T` that frame's own timings: vsync, build start and end, raster
 ///    start and end.
 ///  * `W` a step of the playhead ([stepped]): from, to, whether it wrapped,
 ///    the frames gone over, whether the frame it left had its picture, and
 ///    the drop count after.
 ///  * `L` a picture landed ([landed]): its cut and the cut's frame.
+///  * `U` a screen's frame put up ([screenWentUp]): the screen, the number
+///    it was asked by, whether it went up in the paint that asked for it,
+///    and what it took ([UpTook]) — draw, finish, show, and the finish's
+///    queued, polled, heard and together. 🗣️관제 12-16: the up an `F` line
+///    reads is this isolate's own word, a paint or two behind the GPU's
+///    finish — the GPU's share (queued + polled) told from that word's
+///    (heard + together + show) before the lag is read.
 abstract final class PlayheadTrace {
   static const String fileName = 'playhead-trace.tsv';
 
@@ -108,12 +127,12 @@ abstract final class PlayheadTrace {
   static bool get _gathering =>
       MeasurementMode.debugWindow.value && (_now?.call().playing ?? false);
 
-  /// A frame screen [box] painted in the frame being drawn: the frame it
-  /// was [handed] — null for one no run hands frames —, the number of its
-  /// frame [asked] for last, and of the one [up] on its texture — null
-  /// for a screen that has none yet.
+  /// A frame painted on [screen] in the frame being drawn — null for a
+  /// screen with no texture yet: the frame it was [handed] — null for one
+  /// no run hands frames —, the number of the screen's frame [asked] for
+  /// last, and of the one [up] on it.
   static void screenPainted(
-    Object box, {
+    Object? screen, {
     required ScreenHanded? handed,
     required int? asked,
     required int? up,
@@ -127,7 +146,7 @@ abstract final class PlayheadTrace {
     };
     _screens.add(
       [
-        identityHashCode(box),
+        if (screen == null) '-' else identityHashCode(screen),
         cut,
         frame,
         shows,
@@ -135,6 +154,33 @@ abstract final class PlayheadTrace {
         up ?? '-',
       ].join(':'),
     );
+  }
+
+  /// [screen]'s frame asked for by [asked] went up — in the paint that
+  /// asked for it where [inItsPaint] — having taken [took].
+  static void screenWentUp(
+    Object screen, {
+    required int asked,
+    required bool inItsPaint,
+    required UpTook took,
+  }) {
+    if (!_gathering) {
+      return;
+    }
+    final went = took.went;
+    _line('U', [
+      Timeline.now,
+      identityHashCode(screen),
+      asked,
+      _bit(inItsPaint),
+      took.draw,
+      took.finish,
+      took.show,
+      went?.queued ?? '-',
+      went?.polled ?? '-',
+      went?.heard ?? '-',
+      went?.together ?? '-',
+    ]);
   }
 
   /// The playhead went [from] a frame [to] another over [passed] frames,
@@ -244,10 +290,12 @@ abstract final class PlayheadTrace {
   static const String _head =
       '# playhead trace — Timeline.now microseconds\n'
       '# F number drawn head cutFrame whole dropped '
-      'box:cut:frame:shows:asked:up,…\n'
+      'screen:cut:frame:shows:asked:up,…\n'
       '# T number vsync buildStart buildFinish rasterStart rasterFinish\n'
       '# W at from to wrapped passed leftShown dropped\n'
-      '# L at cut frame\n';
+      '# L at cut frame\n'
+      '# U at screen asked inItsPaint draw finish show '
+      'queued polled heard together\n';
 
   /// What was gathered, written out — the file begun afresh by the first
   /// write of the app's run. ⚠️A measurement that cannot write is dropped
@@ -281,7 +329,7 @@ abstract final class PlayheadTrace {
   static String get debugGathered => _lines.toString();
 
   /// The frame screens painted since the frame drawn last,
-  /// `box:cut:frame:shows:asked:up`.
+  /// `screen:cut:frame:shows:asked:up`.
   @visibleForTesting
   static List<String> get debugScreensPainted => List.unmodifiable(_screens);
 

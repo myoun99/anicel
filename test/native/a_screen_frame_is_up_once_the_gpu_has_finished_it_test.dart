@@ -844,10 +844,24 @@ void main() {
       final (asked, up) = lastPaint();
       expect(up, lessThan(asked), reason: 'the frame before stands');
 
+      // A run plays: what goes up is written as it goes (`U`), on the
+      // screen the paints name.
+      PlayheadNow playing() =>
+          (playing: true, head: 0, cutFrame: 0, whole: true, dropped: 0);
+      PlayheadTrace.follow(playing);
+      addTearDown(() => PlayheadTrace.unfollow(playing));
+      final screen = PlayheadTrace.debugScreensPainted.last.split(':').first;
       gates.last.complete();
       await tester.pump();
       await tester.pump();
       expect(lastPaint(), (asked, asked), reason: 'up once it is finished');
+      final ups = [
+        for (final line in PlayheadTrace.debugGathered.split('\n'))
+          if (line.split('\t') case ['U', _, final on, final number, ...]
+              when on == screen)
+            int.parse(number),
+      ];
+      expect(ups, [asked], reason: 'its number, on the screen painted');
     });
 
     // 🚨camera-view-playback-flashes-the-previous-frame (검증/서피스
