@@ -14,15 +14,25 @@
 # what follows (`NAME=value` · timeout · env · nice · time · command · exec
 # — hook_reads.sh, `command_starts`) — running a subcommand that builds (build · check · test · run · bench ·
 # clippy · doc · rustc · rustdoc · fix, and their one-letter forms), in a
-# call that names the shared folder: the trunk's
-# `packages/gpu_engine/rust/target`, or the trunk's crate folders, whose
-# own target that folder is — written out, or relative from the main
-# checkout where a session stands.
+# call that names the engine's crate folders or their `target` in any
+# checkout — the trunk's or a lane's, written out, relative, or under a
+# variable — or that builds where it cannot be read: a `cd` · `pushd` to a
+# variable, or a `--manifest-path` in one.
 # WHAT RUNS: the turn itself (`bash tool/cargo_turn.sh …`, where `cargo`
 # is an argument); a cargo whose CARGO_TARGET_DIR is somewhere else; a
-# cargo in a lane's folder (its own `target`) or in the fuzz crate (a
-# workspace of its own); a cargo that builds nothing (metadata · tree ·
+# cargo in the fuzz crate (a workspace of its own) or in a crate outside
+# the engine written out; a cargo that builds nothing (metadata · tree ·
 # fmt …); `cargo` that is only a word in a sentence.
+# 🆕A LANE TOO, AND A PLACE NOT READ (관제 2026-12-14 00:21, card the-
+# shared-target-guard-misses-a-cargo-run-through-a-variable-path): a lane's
+# `cd $R && cargo …` built a target of its own, 3.4 GB on C:. Until then a
+# lane's folder was let through as 「its own target」 — true of the builds
+# it replaces (none), not of the disk: cargo_turn.sh's WHY is that one
+# target per checkout does not fit on C:, so every checkout builds in the
+# trunk's. And the guard read only the trunk's path written out, so a
+# variable walked past it. ⚠️A variable may hold anything; what it holds is
+# not read, so it is taken for the engine — the refusal says how to run a
+# cargo elsewhere.
 #
 # ⚠️This reads words, not the whole shell (guard_bare_cd.sh does that for
 # `cd`): a heredoc whose body has a line starting with a building cargo, in
@@ -36,30 +46,26 @@ set -u
 payload=$(cat)
 case "$payload" in *cargo*) ;; *) exit 0 ;; esac
 
-# The trunk is where this script was installed from (install.dart hands
-# every hook the main checkout's path), in both spellings a command uses.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-root="$(cd "$here/../.." && pwd)"
-root_w="$(cd "$here/../.." && pwd -W 2>/dev/null || pwd)"
 
 . "$here/hook_reads.sh"
 text=$(printf '%s' "$payload" | command_text)
-names=$(printf '%s' "$text" | awk -v root="$root" -v root_w="$root_w" '
+names=$(printf '%s' "$text" | awk '
 BEGIN { RS = "^$" }
 {
   low = tolower($0)
   gsub(/\/\/+/, "/", low)
   # The fuzz crate is a workspace of its own, with its own target.
-  gsub(/packages\/gpu_engine\/rust\/fuzz/, "", low)
-  # The crate folder of the trunk, written out in either spelling.
-  crate = "/packages/gpu_engine/rust"
-  trunk = index(low, tolower(root) crate) || index(low, tolower(root_w) crate)
-  shared = index(low, tolower(root) crate "/target") ||
-    index(low, tolower(root_w) crate "/target")
-  # Or relative, from the main checkout where a session stands.
-  trunk = trunk || (low ~ /(^|[ \t\n"'"'"'=(])packages\/gpu_engine\/rust/)
+  gsub(/gpu_engine\/rust\/fuzz/, "", low)
+  # The engine in any checkout, however it is written before it.
+  engine = index(low, "gpu_engine/rust")
+  shared = index(low, "gpu_engine/rust/target")
+  # Where a cargo builds, under a variable.
+  q = "[\"'"'"']?"
+  unread = low ~ ("(^|[;&|(){}`\n][ \t]*)(cd|pushd)[ \t]+" q "[$`]") ||
+    low ~ ("--manifest-path[ \t=]+" q "[$`]")
   elsewhere = (low ~ /cargo_target_dir=/) && !shared
-  if (shared || (trunk && !elsewhere)) print "names"
+  if (shared || ((engine || unread) && !elsewhere)) print "names"
 }')
 [ "$names" = names ] || exit 0
 
@@ -87,4 +93,4 @@ verdict=$(printf '%s' "$text" | command_starts | awk '
 [ "$verdict" = refuse ] || exit 0
 
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/hook_says.sh"
-say_deny '⛔ 트렁크의 공유 target(packages/gpu_engine/rust/target)에 짓는 cargo 는 차례를 잡고 돈다: `bash tool/cargo_turn.sh <cargo 인자>` — 트렁크든 레인이든 그 자리에서. 두 cargo 가 겹치면 서로의 빌드를 갈아 끼운다(11-06 착지 게이트의 doc-test 가 `E0463 can'"'"'t find crate for media` 로 두 번 떨어졌다). 공유가 필요 없으면 CARGO_TARGET_DIR 를 다른 곳(예: D:\rust\target-<이름>)에 두면 그대로 돈다.'
+say_deny '⛔ 트렁크의 공유 target(packages/gpu_engine/rust/target)에 짓는 cargo 는 차례를 잡고 돈다: `bash tool/cargo_turn.sh <cargo 인자>` — 트렁크든 레인이든 그 자리에서. 두 cargo 가 겹치면 서로의 빌드를 갈아 끼운다(11-06 착지 게이트의 doc-test 가 `E0463 can'"'"'t find crate for media` 로 두 번 떨어졌다). 레인도 같다 — 레인 폴더의 제 target 은 C: 에 3.4 GB 를 쌓았다(12-14). 변수로 적은 자리(cd $R · --manifest-path $M)는 읽지 못해 엔진으로 본다 — 엔진 밖이면 경로를 글자로 쓴다. 공유가 필요 없으면 CARGO_TARGET_DIR 를 다른 곳(예: D:\rust\target-<이름>)에 두면 그대로 돈다.'

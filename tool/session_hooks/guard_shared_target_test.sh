@@ -36,14 +36,31 @@ t "cargo by its full path"     "( cd $TRUNK/packages/gpu_engine/rust && /d/rust/
 t "two env words in front"     "( cd $TRUNK/packages/gpu_engine/rust && RUSTUP_HOME='D:\\\\rust' QA=1 cargo clippy )" block
 t "past timeout"               "( cd $TRUNK/packages/gpu_engine/rust && timeout 600 cargo test )" block
 t "past nice and its value"    "( cd $TRUNK/packages/gpu_engine/rust && nice -n 19 cargo build )" block
+# 🆕A lane builds in the shared folder too, and a place the guard cannot read
+# is the engine's (card the-shared-target-guard-misses-a-cargo-run-through-
+# a-variable-path: a lane's own target, 3.4 GB on C:).
+t "a lane's crate, own target" "( cd $LANE/packages/gpu_engine/rust && cargo test --release )" block
+t "a lane's crate, windows"    "( cd $WIN/.claude/worktrees/lane-x/packages/gpu_engine/rust && cargo t )" block
+t "a lane's target named"      "CARGO_TARGET_DIR=$LANE/packages/gpu_engine/rust/target cargo build" block
+t "crate under a variable"     "R=$LANE; ( cd \$R/packages/gpu_engine/rust && cargo test )" block
+t "the place is a variable"    "( cd \$R && cargo test --release )" block
+t "the place, braced"          "cd \${W}/x && cargo check" block
+t "pushd to a variable"        "pushd \$R && cargo check" block
+t "manifest in a variable"     "cargo test --manifest-path \$M" block
+t "manifest=, a variable"      "cargo build --manifest-path=\$R/Cargo.toml" block
 
 # --- must ALLOW: the turn, and cargos with a target of their own ---
 t "the turn, trunk crate"      "( cd $TRUNK/packages/gpu_engine/rust && bash $TRUNK/tool/cargo_turn.sh test --release )" allow
 t "the turn, relative"         "( cd packages/gpu_engine/rust && bash ../../../tool/cargo_turn.sh test )" allow
 t "the turn past timeout"      "( cd $TRUNK/packages/gpu_engine/rust && timeout 900 bash $TRUNK/tool/cargo_turn.sh test )" allow
 t "own target on D:"           "export CARGO_TARGET_DIR='D:\\\\rust\\\\target-fuzzcheck'; ( cd $TRUNK/packages/gpu_engine/rust && cargo test )" allow
-t "a lane's own target"        "( cd $LANE/packages/gpu_engine/rust && cargo test --release )" allow
+t "a variable place, D: target" "export CARGO_TARGET_DIR='D:\\\\rust\\\\target-x'; ( cd \$R && cargo test )" allow
+t "the turn from a variable"   "( cd \$R && bash $TRUNK/tool/cargo_turn.sh test )" allow
+t "a variable, builds nothing" "( cd \$R && cargo metadata --format-version 1 )" allow
 t "the fuzz crate"             "( cd $TRUNK/packages/gpu_engine/rust/fuzz && cargo build )" allow
+t "a lane's fuzz crate"        "( cd $LANE/packages/gpu_engine/rust/fuzz && cargo build )" allow
+t "the reading dictionary"     "( cd $TRUNK/tool/reading_dictionary && cargo test )" allow
+t "home, written out"          "( cd ~/scratch && cargo build )" allow
 t "a scratch crate"            "( cd /c/tmp/fuzzcheck && cargo +1.99.1 build --offline )" allow
 t "builds nothing: metadata"   "( cd $TRUNK/packages/gpu_engine/rust && cargo metadata --offline --format-version 1 )" allow
 t "builds nothing: tree"       "( cd $TRUNK/packages/gpu_engine/rust && cargo tree -p media )" allow
