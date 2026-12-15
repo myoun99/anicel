@@ -151,6 +151,16 @@
 # get` passes, as pub does. ⚠️The script before THIS fails 8 of the 16
 # there: it resolves nothing in the trunk, so the studio on it reads the
 # old list.
+# 🆕And the line is a bundle (2026-12-16, the-land-turn-takes-every-waiting-
+# lane-as-one-bundle — section 3, 324 checks in all): the land that takes
+# the turn takes the lanes of the lands waiting in the line into its
+# bundle, under one run of the gates, and the trunk's log names them all;
+# each land taken is told what became of its lanes and ends as its own
+# land would — a red one on 1, one left out back in the line to land
+# alone; a ticket that names no lane (a land the script before began) and
+# a lane holding work nobody committed are not taken. ⚠️The script before
+# THIS fails 10 of the 26 there: it takes nothing from the line, and every
+# land lands alone.
 #
 # usage: bash tool/lane_test.sh [<another lane.sh to try>]
 SCRIPT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lane.sh}"
@@ -521,7 +531,9 @@ sleep 1
 ( LANE_TEST_FLUTTER=slow out "$E/home" land q > "$E/land_q.txt" ) &
 wait
 P=$(cat "$E/land_p.txt"); Q=$(cat "$E/land_q.txt")
-has "p landed" "$P" "merged work/p"
+# q in line when p took the turn comes into p's bundle (3 THE LINE IS A
+# BUNDLE); a moment later, it lands after p, alone. Either is one at a time.
+check "p landed, alone or with q in its bundle" "$(printf '%s' "$P" | grep -cE 'merged (work/p |p q )')" 1
 has "q landed" "$Q" "merged work/q"
 has "q waited for its turn" "$Q" "another lane is landing"
 lacks "nobody's fast-forward was refused" "$P$Q" "fast-forward refused"
@@ -997,7 +1009,10 @@ kill "$HOLDER" 2>/dev/null; rm -rf "$T"
 ( out "$E/home" land z2 > "$E/land_z2.txt" ) &
 wait
 Z1=$(cat "$E/land_z1.txt"); Z2=$(cat "$E/land_z2.txt")
-has "the one that waited lands" "$Z1" "merged work/z1"
+# The one that waited takes the one that came later into its bundle, on top
+# of its own (3 THE LINE IS A BUNDLE) — or, had it tried the turn before the
+# later one stood in the line, lands before it alone.
+check "the one that waited lands" "$(printf '%s' "$Z1" | grep -cE 'merged (work/z1 |z1 z2 )')" 1
 has "the one that came later lands" "$Z2" "merged work/z2"
 check "and the one that waited landed first" "$(git -C "$E/home" log --format=%s -2 master | tr '\n' ' ')" "z2 z1 "
 has "the one that came later waited for it" "$Z2" "another lane is landing"
@@ -1125,6 +1140,72 @@ stale "$E/away"; : > "$LANE_TEST_LOG"
 O=$(out "$E/away" sync)
 check "and one that moves the lock resolves the away machine's trunk again" "$(resolved_in away)" 1
 has "and says so" "$O" "the trunk's pubspec moved — its packages are resolved again, offline"
+
+say "3 THE LINE IS A BUNDLE: the land that takes the turn takes the lanes waiting in the line, each told what became of its own — a red one refused, one left out back to land alone, and a ticket that names no lane not taken"
+# (관제 2026-12-16 for 유저 06:2x 「메인pc 레인도 묶어서 착지하면 안되나?」,
+# card the-land-turn-takes-every-waiting-lane-as-one-bundle.)
+# in_line <lane>…: a land holds the turn while one land for each lane named
+# comes into the line, in that order; then it lets go, and the lands run to
+# their end. Each one's output is in $E/land_<lane>.txt.
+in_line() {
+  local name pids=() holder
+  sleep 300 & holder=$!
+  mkdir -p "$T"; echo "$holder" > "$T/pid"
+  for name in "$@"; do
+    ( out "$E/home" land "$name" > "$E/land_$name.txt" ) & pids+=($!)
+    for _ in $(seq 1 80); do grep -qx "$name" "$T.line"/* 2>/dev/null && break; sleep 0.25; done
+    sleep 1
+  done
+  kill "$holder" 2>/dev/null; rm -rf "$T"
+  wait "${pids[@]}"
+}
+for n in 1 2 3 4; do quiet "$E/home" open "q$n"; commit "$HW/lane-q$n" "q$n.txt" "q$n"; done
+echo "nobody's" >> "$HW/lane-q4/q4.txt"
+# A land waiting since before this script landed — or one back to land
+# alone — names no lane on its ticket.
+sleep 300 & OLD=$!
+mkdir -p "$T.line"; : > "$T.line/9999999999-$OLD"
+G0=$(gates_run)
+in_line q1 q2 q3 q4
+Q1=$(cat "$E/land_q1.txt"); Q2=$(cat "$E/land_q2.txt"); Q3=$(cat "$E/land_q3.txt"); Q4=$(cat "$E/land_q4.txt")
+has "the land that takes the turn takes the lanes waiting behind it — a clean worktree each" "$Q1" "come into this land's bundle — q2 q3 lane: a bundle of 3"
+has "a lane with work nobody committed is left to its own land, which refuses it in its own words" "$Q4" "uncommitted changes in work/q4"
+has "and ends so" "$Q4" "[exit 1]"
+git -C "$HW/lane-q4" checkout -q -- . && quiet "$E/home" drop q4
+has "and lands them with its own" "$Q1" "merged q1 q2 q3"
+has "and says so" "$Q1" "[exit 0]"
+check "under one run of the gates" "$(( $(gates_run) - G0 ))" 2
+check "in the line's order, master at the last" "$(git -C "$E/home" log --format=%s -3 master | tr '\n' ' ')" "q3 q2 q1 "
+check "and the trunk's log names every lane of the stack" \
+  "$(git -C "$E/home" reflog -1 --format=%gs master)" "merge work/q1 work/q2 work/q3: Fast-forward"
+has "a land whose lane was taken is told it landed" "$Q2" "merged work/q2 in the bundle of the land that took it"
+has "and ends as a landed lane's land does" "$Q2" "[exit 0]"
+has "every one of them" "$Q3" "merged work/q3 in the bundle of the land that took it"
+has "every one of them ends so" "$Q3" "[exit 0]"
+check "no lane of them is left" "$(ls -d "$HW"/lane-q* 2>/dev/null | wc -l | tr -d ' ')" 0
+check "the ticket that names no lane was not taken" "$(ls "$T.taken" 2>/dev/null | wc -l | tr -d ' ')" 0
+check "and waits on in the line, alone" "$(ls "$T.line" 2>/dev/null | tr '\n' ' ')" "9999999999-$OLD "
+kill "$OLD" 2>/dev/null; rm -f "$T.line/9999999999-$OLD"
+quiet "$E/home" open x; commit "$HW/lane-x" x.txt "x"
+quiet "$E/home" open rr; commit "$HW/lane-rr" f.txt "rr's f"; commit "$HW/lane-rr" breaks.txt "rr breaks the build"
+quiet "$E/home" open ll; commit "$HW/lane-ll" f.txt "ll's f"
+G0=$(gates_run)
+LANE_TEST_FLUTTER=red_with in_line x rr ll
+X=$(cat "$E/land_x.txt"); RR=$(cat "$E/land_rr.txt"); LL=$(cat "$E/land_ll.txt")
+has "the taker's own lane lands past a red lane it took" "$X" "landed — x"
+has "and the taker ends as its own lane's land does" "$X" "[exit 0]"
+has "a red lane taken is told it was refused" "$RR" "is red on the lanes before it in the bundle of the land that took it — refused"
+has "and says so as a bundle does" "$RR" "refused, red — rr"
+has "and ends as its own red land would" "$RR" "[exit 1]"
+has "a lane left out is told so, and goes back in the line" "$LL" "does not rebase onto the lanes before it in the bundle of the land that took it — back in the line, to land alone"
+has "where it lands alone" "$LL" "merged work/ll ->"
+has "and ends as a landed lane's land does" "$LL" "[exit 0]"
+check "master holds the taker's lane and the one that landed alone, not the red one" \
+  "$(git -C "$E/home" log --format=%s -2 master | tr '\n' ' ')" "ll's f x "
+# The top (red), the halves down to rr (x green), then ll alone.
+check "three runs of the gates in all" "$(( $(gates_run) - G0 ))" 6
+check "nothing is left in the line" "$(find "$T.line" "$T.taken" -type f 2>/dev/null | wc -l | tr -d ' ')" 0
+quiet "$E/home" drop rr
 
 say "CARRY: commits master holds go onto release/<version> — picked in master's order, measured, then the branch moves and is pushed"
 git init -q --bare "$E/origin.git"

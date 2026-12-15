@@ -1478,12 +1478,19 @@ cmd_gate() {
 land_turn() {
   local turn; turn="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/lane-land.turn"
   local line="$turn.line" ticket holder told=
-  mkdir -p "$line"
+  mkdir -p "$line" "$turn.taken"
   ticket="$(date +%s)-$$"
-  : >"$line/$ticket"
+  # The ticket names the lanes this land waits to land (THE LINE IS A
+  # BUNDLE, below); a land that lands alone names none.
+  if [ -n "$ALONE" ]; then : >"$line/$ticket"; else printf '%s\n' "${NAMES[@]}" >"$line/$ticket"; fi
   # shellcheck disable=SC2064
-  trap "rm -f '$line/$ticket'" EXIT
-  until [ "$(first_in_line "$line")" = "$ticket" ] && mkdir "$turn" 2>/dev/null; do
+  trap "rm -f '$line/$ticket' '$turn.taken/$ticket'" EXIT
+  while :; do
+    if [ -e "$turn.taken/$ticket" ]; then
+      told_what_was_taken "$turn.taken/$ticket" "$line/$ticket" || sleep 10
+      continue
+    fi
+    [ "$(first_in_line "$line")" = "$ticket" ] && mkdir "$turn" 2>/dev/null && break
     holder="$(cat "$turn/pid" 2>/dev/null || true)"
     # Its age is its newest sign of life: when it was taken (the pid inside
     # it), or the last time its land moved on and stamped it
@@ -1503,8 +1510,9 @@ land_turn() {
   HELD_TURN="$turn"
   # What the land runs keeps it alive while it waits too (cargo_turn.sh).
   export LANE_LAND_TURN="$turn"
+  # The lands whose lanes it takes are told before the turn is free.
   # shellcheck disable=SC2064
-  trap "give_turn_back '$turn'" EXIT
+  trap "tell_the_taken; give_turn_back '$turn'" EXIT
 }
 
 # The oldest ticket in the line at $1 of a waiter that lives; a dead
@@ -1538,26 +1546,29 @@ cmd_land() {
   # a merge into it would be a second trunk that no other machine has.
   away && die "nothing lands on an away machine ($MACHINE) — \`send\` the lane to the trunk's"
   [ $# -gt 0 ] || die "land needs a name"
-  local name p names=()
+  local name p
   for name in "$@"; do
     name="$(lane_named "$name")" || exit 1
     p="$(lane_path "$name")"
     require_worktree "$p"
-    names+=("$name")
+    ASKED+=("$name")
   done
+  NAMES=("${ASKED[@]}")
 
   land_turn
 
-  for name in "${names[@]}"; do
+  for name in "${NAMES[@]}"; do
     p="$(lane_path "$name")"
     lane_is_clean "$p" || die "uncommitted changes in work/$name — commit them first
   A '??' line is a file nobody added; it does NOT travel with the merge."
   done
-  if [ "${#names[@]}" -gt 1 ]; then
-    land_bundle "${names[@]}"
+  take_the_waiting
+  if [ $(( ${#NAMES[@]} + ${#TAKEN[@]} )) -gt 1 ]; then
+    land_bundle "${NAMES[@]}" ${TAKEN[@]+"${TAKEN[@]}"}
+    land_said
     return
   fi
-  name="${names[0]}"
+  name="${NAMES[0]}"
   p="$(lane_path "$name")"
 
   # MEASURED ONCE: the gates passed on this very commit, and the trunk has
@@ -1599,6 +1610,9 @@ cmd_land() {
   git -C "$ROOT" merge --ff-only "work/$name" >/dev/null || die "fast-forward refused — someone moved $TRUNK under you; run land again"
   echo "lane: merged work/$name -> $(git -C "$ROOT" log --oneline -1)"
   lanes_landed "$name"
+  LANDED+=("$name")
+  # Asked for more than this one, it says what became of each.
+  [ "${#ASKED[@]}" -eq 1 ] || land_said
 }
 
 # What follows a merge, for each lane named that master now holds — one
@@ -1718,8 +1732,8 @@ trunk_resolved() {
 # is unmoved since its stack was measured) — and 3 and 8 for the stack,
 # which is what merges. ⚠️A stamp is for a lane on the trunk alone, not for
 # a stack: a bundle measures every lane in it.
-# Its exit is 0 when every lane landed, and 1 when one was refused or left
-# out; the last lines say which.
+# Its exit is 0 when every lane it was asked for landed, and 1 when one was
+# refused or left out; the last lines say which (`land_said`).
 
 # The commit a lane's OWN commits sit on — the one a land rebases from, a
 # lone land and a bundle alike. Below a lane is the trunk where it forked,
@@ -1782,10 +1796,6 @@ land_bundle() {
     BELOW=("${BELOW[@]:$(( first + 1 ))}")
     ORIG=("${ORIG[@]:$(( first + 1 ))}")
   done
-  echo "lane: landed — ${LANDED[*]:-none}"
-  [ "${#REFUSED[@]}" -eq 0 ] || echo "lane: refused, red — ${REFUSED[*]}"
-  [ "${#LEFT_OUT[@]}" -eq 0 ] || echo "lane: left out, a conflict — ${LEFT_OUT[*]}"
-  [ "${#REFUSED[@]}" -eq 0 ] && [ "${#LEFT_OUT[@]}" -eq 0 ] || exit 1
 }
 
 # Rebases each lane of the bundle onto the one before it, the first onto the
@@ -1861,14 +1871,149 @@ first_red() {
 # measured green: refusal 7 for each, master to the last, and then each
 # leaves as a land's lane does.
 land_stack() {
-  local i
+  local i merging=()
   for (( i = 0; i <= $1; i++ )); do
     unmoved_since "$(lane_path "${BUNDLE[$i]}")" "${HEADS[$i]}" land
+    merging+=("work/${BUNDLE[$i]}")
   done
-  git -C "$ROOT" merge --ff-only "work/${BUNDLE[$1]}" >/dev/null || die "fast-forward refused — someone moved $TRUNK under you; run land again"
+  # The trunk's log names every lane of the stack, for whatever reads a
+  # landing from it (관제's watch finds each lane's card by its name).
+  GIT_REFLOG_ACTION="merge ${merging[*]}" git -C "$ROOT" merge --ff-only "work/${BUNDLE[$1]}" >/dev/null || die "fast-forward refused — someone moved $TRUNK under you; run land again"
   echo "lane: merged ${BUNDLE[*]:0:$(( $1 + 1 ))} -> $(git -C "$ROOT" log --oneline -1)"
   lanes_landed "${BUNDLE[@]:0:$(( $1 + 1 ))}"
   LANDED+=("${BUNDLE[@]:0:$(( $1 + 1 ))}")
+}
+
+# 🧺THE LINE IS A BUNDLE (card the-land-turn-takes-every-waiting-lane-as-
+# one-bundle, 관제 2026-12-16 for 유저 06:2x 「메인pc 레인도 묶어서 착지하면
+# 안되나? 프로들어떻게하지」). Sixteen lands stood in the line that morning,
+# five to six hours from the last of them to the turn, each paying the gates
+# alone: only the landing chain's `land a b …` bundled. A merge queue
+# batches what is queued when its turn comes (GitHub's merge queue, Bors,
+# Zuul), and so does this: the land that takes the turn takes the lanes of
+# every land that waits and lives into its bundle — its own first, theirs in
+# the line's order — the bundle above as it is, no gate or refusal of its
+# own. A lane taken is measured on the lanes before it, so taking never
+# refuses the taker's own lane or leaves it out; a red one costs the
+# halving's runs.
+# A land whose lanes were taken waits, reads what became of each, and ends
+# as its own land would have: landed — said, and 0 (the taker cleared its
+# worktree as any landed lane's); refused — said, and 1: the stack that
+# refused it is the trunk now under it, the very tree its own land would
+# measure; left out, or not reached when the taker ended — back in the line
+# on the ticket it had, to land ALONE, where its conflict is resolved.
+# ⚠️A TICKET NAMES ITS LANES, AND ONE THAT NAMES NONE IS NOT TAKEN: a land
+# back to land alone writes none, and so did every lane.sh before this one —
+# the lands already waiting when it landed run on as they were read (the
+# dispatch is read whole, the_lane_script_reads_nothing_after_its_dispatch_
+# test) and could not be told; they land alone, as before. Nor is a lane
+# that is not a clean worktree: its own land refuses it, in its own words.
+# The lanes this land was asked for, those it still waits to land, those it
+# took from the line and the tickets they waited on, and whether it lands
+# alone.
+ASKED=() NAMES=() TAKEN=() TAKEN_TICKETS=() ALONE=
+
+# Whether $1 is one of the names after it.
+named_in() {
+  local name="$1" other; shift
+  for other in "$@"; do [ "$other" = "$name" ] && return 0; done
+  return 1
+}
+
+# Takes into this land's bundle the lanes of every land that waits and lives,
+# oldest first, and tells each land at once that its lanes are this one's.
+take_the_waiting() {
+  [ -z "$ALONE" ] || return 0
+  local line="$HELD_TURN.line" taken="$HELD_TURN.taken" ticket name names ok
+  # A note whose land is gone (its ticket goes with it) is nobody's.
+  for ticket in $(ls "$taken" 2>/dev/null); do
+    [ -e "$line/$ticket" ] || rm -f "$taken/$ticket"
+  done
+  for ticket in $(ls "$line" 2>/dev/null | sort); do
+    kill -0 "${ticket##*-}" 2>/dev/null || continue
+    [ -e "$taken/$ticket" ] && continue
+    mapfile -t names <"$line/$ticket" 2>/dev/null || continue
+    [ "${#names[@]}" -gt 0 ] || continue
+    ok=1
+    for name in "${names[@]}"; do
+      { (lane_named "$name") >/dev/null 2>&1 \
+        && ! named_in "$name" "${NAMES[@]}" ${TAKEN[@]+"${TAKEN[@]}"} \
+        && [ -f "$(lane_path "$name")/.git" ] \
+        && lane_is_clean "$(lane_path "$name")" 2>/dev/null; } || ok=
+    done
+    [ -n "$ok" ] || continue
+    echo "taken by $$" >"$taken/$ticket"
+    TAKEN+=("${names[@]}")
+    TAKEN_TICKETS+=("$ticket")
+  done
+  [ "${#TAKEN[@]}" -eq 0 ] \
+    || echo "lane: the lanes waiting in the line come into this land's bundle — ${TAKEN[*]}"
+}
+
+# What became of every lane taken, on the tickets they were taken from, and
+# then `end`. It runs as the taker exits, however it exits: a lane it never
+# reached is named on no line.
+tell_the_taken() {
+  [ "${#TAKEN_TICKETS[@]}" -gt 0 ] || return 0
+  local told=() name ticket
+  for name in "${TAKEN[@]}"; do
+    if named_in "$name" ${LANDED[@]+"${LANDED[@]}"}; then told+=("landed $name")
+    elif named_in "$name" ${REFUSED[@]+"${REFUSED[@]}"}; then told+=("refused $name")
+    elif named_in "$name" ${LEFT_OUT[@]+"${LEFT_OUT[@]}"}; then told+=("left out $name")
+    fi
+  done
+  told+=("$TRUNK $(git -C "$ROOT" log --oneline -1 "$TRUNK")" end)
+  for ticket in "${TAKEN_TICKETS[@]}"; do
+    printf '%s\n' "${told[@]}" >>"$HELD_TURN.taken/$ticket"
+  done
+}
+
+# A land whose lanes were taken reads what became of them from $1 once the
+# land that took them has ended — 1 while it still lands. What landed or was
+# refused is said, and a land with nothing left ends there; the rest wait in
+# the line again on the ticket $2, to land alone.
+told_what_was_taken() {
+  local told="$1" ticket="$2" by name left=()
+  by="$(sed -n 's/^taken by //p' "$told" | head -1)"
+  if ! grep -qx end "$told" && kill -0 "$by" 2>/dev/null; then return 1; fi
+  for name in "${NAMES[@]}"; do
+    if grep -qxF "landed $name" "$told"; then
+      LANDED+=("$name")
+      echo "lane: merged work/$name in the bundle of the land that took it -> $(sed -n "s/^$TRUNK //p" "$told" | tail -1)"
+    elif grep -qxF "refused $name" "$told"; then
+      REFUSED+=("$name")
+      echo "lane: work/$name is red on the lanes before it in the bundle of the land that took it — refused; its gates' logs: $(lane_path "$name")/build"
+    else
+      [ -f "$(lane_path "$name")/.git" ] || die "work/$name's worktree is gone — the land that took it ended without saying what became of it; $TRUNK's log says whether it landed"
+      if grep -qxF "left out $name" "$told"; then
+        echo "lane: work/$name does not rebase onto the lanes before it in the bundle of the land that took it — back in the line, to land alone"
+      else
+        echo "lane: the land that took work/$name ended before it was landed — back in the line, to land alone"
+      fi
+      left+=("$name")
+    fi
+  done
+  if [ "${#left[@]}" -eq 0 ]; then
+    land_said
+    exit 0
+  fi
+  NAMES=("${left[@]}")
+  ALONE=1
+  # Its ticket names nothing before it is free to be taken again.
+  : >"$ticket"
+  rm -f "$told"
+}
+
+# What the land says last of the lanes it was asked for and those it took,
+# and its exit: 0 only when every lane it was asked for landed.
+land_said() {
+  local name
+  echo "lane: landed — ${LANDED[*]:-none}"
+  [ "${#REFUSED[@]}" -eq 0 ] || echo "lane: refused, red — ${REFUSED[*]}"
+  [ "${#LEFT_OUT[@]}" -eq 0 ] || echo "lane: left out, a conflict — ${LEFT_OUT[*]}"
+  for name in "${ASKED[@]}"; do
+    named_in "$name" ${LANDED[@]+"${LANDED[@]}"} || exit 1
+  done
 }
 
 # 🆕CARRY — A FIX ONTO A RELEASE BRANCH (2026-12-14, card

@@ -571,9 +571,9 @@ void main() {
       // sixteen minutes — only the oldest ticket in the line tries it.
       final taken = taking.indexWhere(
         (l) =>
-            l.trimLeft().startsWith('until ') &&
-            l.contains(r'first_in_line "$line"') &&
-            l.contains(r'mkdir "$turn"'),
+            l.contains(r'[ "$(first_in_line "$line")" = "$ticket" ]') &&
+            l.contains(r'mkdir "$turn"') &&
+            l.trimRight().endsWith('&& break'),
       );
       // The ticket's own trap comes first; the turn's replaces it.
       final handedBack = taking.lastIndexWhere((l) => l.contains('trap '));
