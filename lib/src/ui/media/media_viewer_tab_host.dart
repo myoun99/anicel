@@ -1181,15 +1181,14 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
     BuildContext context,
     int pageIndex,
     int pageCount,
-  ) => _runs
+  ) => _runs || pageCount <= 1
       ? _player(context)
       : CanvasTransportBand.ofPages(
-              context,
-              keyPrefix: widget.viewerId,
-              page: viewerPage(pageIndex, pageCount),
-              onTurnTo: _turnToPage,
-            ) ??
-            _player(context);
+          context,
+          keyPrefix: widget.viewerId,
+          page: viewerPage(pageIndex, pageCount),
+          onTurnTo: _turnToPage,
+        );
 
   /// The transport under a document that runs — and under a still, where
   /// its one frame keeps the place empty. What it counts is the run's

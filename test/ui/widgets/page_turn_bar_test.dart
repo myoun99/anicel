@@ -13,8 +13,8 @@ import '../../helpers/text_finders.dart';
 
 /// The one page turner every panel that turns pages wears in the band under
 /// it (F-383, 「최대한 통일」): ◀ n/N ▶ lying in a row, a drag on the
-/// readout and a typed page from the pencil after them, no band below two
-/// pages, inert with nowhere to turn to.
+/// readout and a typed page from the pencil after them, an empty band for
+/// one page, inert with nowhere to turn to.
 void main() {
   const prev = ValueKey<String>('sheet-previous-page-button');
   const next = ValueKey<String>('sheet-next-page-button');
@@ -22,8 +22,8 @@ void main() {
   const input = ValueKey<String>('sheet-page-input');
   const pencil = ValueKey<String>('sheet-page-readout-edit');
 
-  /// The band [page] puts under a panel, null where it puts none.
-  CanvasTransportBand? bandOf(
+  /// The band [page] puts under a panel.
+  CanvasTransportBand bandOf(
     BuildContext context,
     TurnedPage page,
     ValueChanged<int>? onTurnTo,
@@ -53,16 +53,14 @@ void main() {
               page ?? viewerPage(pageIndex, pageCount),
               onTurnTo,
             );
-            return band == null
-                ? const SizedBox.shrink()
-                : Center(
-                    child: SizedBox(
-                      key: const ValueKey<String>('band'),
-                      width: width,
-                      height: band.height,
-                      child: band.child,
-                    ),
-                  );
+            return Center(
+              child: SizedBox(
+                key: const ValueKey<String>('band'),
+                width: width,
+                height: band.height,
+                child: band.child,
+              ),
+            );
           },
         ),
       ),
@@ -72,10 +70,20 @@ void main() {
   bool enabled(WidgetTester tester, Key key) =>
       tester.appIconButton(find.byKey(key)).onPressed != null;
 
-  testWidgets('below two pages there is no band — no permanently disabled '
-      'promise', (tester) async {
+  // 🗣️a-still-picture-preview-shows-no-playbar-Q2 (유저 2026-12-15): 「빈
+  // 자리로 남긴다」. ↩️Below two pages there was no band (유저 확정 ⑥).
+  testWidgets('a book of one page keeps the band, as high as three pages\' — '
+      'and holds none of the turner', (tester) async {
+    await pump(tester, pageIndex: 0, pageCount: 3, onTurnTo: (_) {});
+    final three = tester.getRect(find.byKey(const ValueKey<String>('band')));
+
     await pump(tester, pageIndex: 0, pageCount: 1, onTurnTo: (_) {});
-    expect(find.byKey(const ValueKey<String>('band')), findsNothing);
+
+    expect(tester.getRect(find.byKey(const ValueKey<String>('band'))), three);
+    expect(
+      find.byKey(const ValueKey<String>('sheet-page-still')),
+      findsOneWidget,
+    );
     expect(find.byKey(prev), findsNothing);
     expect(find.byKey(readout), findsNothing);
     expect(find.byKey(next), findsNothing);

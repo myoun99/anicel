@@ -262,24 +262,22 @@ class CanvasTransportBand {
   const CanvasTransportBand({required this.height, required this.child});
 
   /// The band under a BOOK, [page] the page it stands on: its page turner
-  /// ([PageTurnBar], F-383). None below two pages — 유저 확정 ⑥ (2026-08-13)
-  /// is about a page turner that could never turn: 「a still image gets no
-  /// strip rather than a permanently disabled one」.
-  static CanvasTransportBand? ofPages(
+  /// ([PageTurnBar], F-383) — a book of one page keeps its place, empty.
+  ///
+  /// 🗣️a-still-picture-preview-shows-no-playbar-Q2 (유저 2026-12-15):
+  /// 「빈 자리로 남긴다」 — the transport's law for a still (H92-Q1 「자리는
+  /// 남기고 비운다」), the turner's too. ↩️None below two pages (유저 확정 ⑥
+  /// 2026-08-13: 「a still image gets no strip rather than a permanently
+  /// disabled one」): a book turned from one page to three grew the band.
+  static CanvasTransportBand ofPages(
     BuildContext context, {
     required String keyPrefix,
     required TurnedPage page,
     required ValueChanged<int>? onTurnTo,
-  }) => page.count <= 1
-      ? null
-      : CanvasTransportBand(
-          height: PageTurnBar.heightIn(context),
-          child: PageTurnBar(
-            keyPrefix: keyPrefix,
-            page: page,
-            onTurnTo: onTurnTo,
-          ),
-        );
+  }) => CanvasTransportBand(
+    height: PageTurnBar.heightIn(context),
+    child: PageTurnBar(keyPrefix: keyPrefix, page: page, onTurnTo: onTurnTo),
+  );
 
   final double height;
   final Widget child;
