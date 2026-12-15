@@ -430,6 +430,28 @@ lacks "and its stamp" "$(mirror_heads)" "gated/surface11/fix"
 check "and the stamp left this machine" "$(stamp "$E/home" surface11/fix)" none
 quiet "$E/away" sync
 
+say "D2 an offer SENT AGAIN while its land waited stays on the mirror, with its stamp, for the next receive — the copy the trunk holds all of goes"
+quiet "$E/away" open again; commit "$AW/lane-surface11-again" a2.txt "first"
+quiet "$E/away" send again; quiet "$E/away" backup
+quiet "$E/home" receive surface11/again
+commit "$AW/lane-surface11-again" a3.txt "a fix sent while the land waited"
+quiet "$E/away" gate again; quiet "$E/away" send again
+AGAIN=$(git -C "$AW/lane-surface11-again" rev-parse HEAD)
+O=$(out "$E/home" land surface11/again)
+has "the commit received lands" "$O" "merged work/surface11/again"
+has "and says the offer stays" "$O" "sent/surface11/again on backup is at ${AGAIN:0:10}, which master does not hold — it stays"
+check "the offer sent again is still on the mirror" "$(git -C "$E/mirror.git" rev-parse -q --verify sent/surface11/again)" "$AGAIN"
+check "with its stamp" "$(git -C "$E/mirror.git" rev-parse -q --verify gated/surface11/again)" "$AGAIN"
+lacks "the copy of the commit that landed left it" "$(mirror_heads)" "work/surface11/again"
+check "incoming offers it again" "$(cd "$E/home" && bash tool/lane.sh incoming | grep -c '^surface11/again$')" 1
+quiet "$E/home" receive surface11/again
+O=$(out "$E/home" land surface11/again)
+has "the next receive lands what was sent again" "$O" "merged work/surface11/again"
+check "the fix is on master" "$(cat "$E/home/a3.txt" 2>/dev/null)" "a fix sent while the land waited"
+lacks "and now the offer left the mirror" "$(mirror_heads)" "sent/surface11/again"
+lacks "and its stamp" "$(mirror_heads)" "gated/surface11/again"
+quiet "$E/away" sync
+
 say "E home: a lane gated on its very commit, on a trunk that has not moved, lands UNMEASURED AGAIN"
 quiet "$E/away" open two; commit "$AW/lane-surface11-two" d.txt "two"
 quiet "$E/away" gate two; quiet "$E/away" send two

@@ -1612,7 +1612,7 @@ cmd_land() {
 # What follows a merge, for each lane named that master now holds — one
 # `land`'s lane, or the lanes of a bundle's stack (A BUNDLE, below).
 lanes_landed() {
-  local name gone
+  local name
   for name in "$@"; do
     # rm, and not `git worktree remove`, as `drop` says why.
     rm -rf "$(lane_path "$name")" 2>/dev/null
@@ -1633,18 +1633,46 @@ lanes_landed() {
   # A landed lane is finished on the mirror too: its OFFER goes — that is
   # how the machine that sent it, and `incoming` here, see that it landed —
   # and so do its stamp and its copy. (A lane that was never there has
-  # nothing to take off; the push says so and is not listened to.)
+  # nothing to take off.)
   # ⚠️AFTER THE TRUNK IS MIRRORED, never before: the machine that sent the
   # lane reads 「the offer is gone」 as 「look in the trunk」, and the trunk
   # it looks in is the mirror's. Gone before the trunk was there, the lane
   # read as one nobody took (card
   # a-lane-landed-during-a-sync-is-kept-as-turned-down, 2026-10-08).
   for name in "$@"; do
-    for gone in "sent/$name" "gated/$name" "work/$name"; do
-      mirror_git push --quiet "$MIRROR" --delete "$gone" >/dev/null 2>&1 || true
-    done
+    mirror_lets_go_of_what_landed "$name"
   done
   trunk_resolved
+}
+
+# The mirror's offer, stamp and copy of the lane $1 — each taken off only
+# when the trunk holds every commit of it, and only at the commit that was
+# asked about.
+# ⚠️WHAT LANDED GOES, AND NOTHING ELSE. A machine may send its lane again
+# while the land waits its turn: the offer is then a commit the land never
+# saw. Taken off unasked, it was on no machine but its own, whose sync
+# reads 「the offer is gone」 as 「look in the trunk」 (card
+# a-landing-drops-an-offer-sent-again-while-it-waited, 관제 2026-12-15:
+# paths-fold-home was sent again at 17:22, and the land of the commit
+# received at 16:54 took the new one off at 19:18). The question is the
+# one the away machine asks of its own lanes (trunk_holds, by patch): a
+# branch the trunk holds all of goes, a lease keeping a send made since;
+# one that holds more stays, and the next `receive` takes it.
+mirror_lets_go_of_what_landed() {
+  local name="$1" at ref
+  mirror_git ls-remote "$MIRROR" "refs/heads/sent/$name" \
+    "refs/heads/gated/$name" "refs/heads/work/$name" 2>/dev/null \
+    | while read -r at ref; do
+        git -C "$ROOT" cat-file -e "$at^{commit}" 2>/dev/null \
+          || mirror_git fetch --quiet --no-write-fetch-head "$MIRROR" "$ref" \
+            >/dev/null 2>&1
+        if trunk_holds "$at"; then
+          mirror_git push --quiet "$MIRROR" --force-with-lease="$ref:$at" \
+            --delete "${ref#refs/heads/}" >/dev/null 2>&1 || true
+        else
+          echo "lane: ⚠️${ref#refs/heads/} on $MIRROR is at ${at:0:10}, which $TRUNK does not hold — it stays: a lane sent again while this land waited is taken by the next receive" >&2
+        fi
+      done
 }
 
 # 🚨THE TRUNK'S PACKAGES FOLLOW ITS PUBSPEC, wherever it moves — a land's
