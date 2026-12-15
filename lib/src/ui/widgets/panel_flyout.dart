@@ -833,11 +833,9 @@ Future<bool?> _showFlyout(
                       unawaited(Navigator.of(anchorContext).maybePop());
                     },
                     // A row's command one level down closes the list as a
-                    // pick there does, and runs in the chosen row's place.
-                    onAction: (action) {
-                      open.value = const [];
-                      pressAction(action);
-                    },
+                    // pick there does — its levels with it — and runs in
+                    // the chosen row's place.
+                    onAction: pressAction,
                   ),
               ],
             ),
