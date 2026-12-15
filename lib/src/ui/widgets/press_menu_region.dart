@@ -17,10 +17,12 @@ import 'instant_tap_region.dart';
 /// platform's long-press time. Both call [onMenu], the one menu.
 ///
 /// A held press opens it only while it has stayed on the BUTTON it came
-/// down on — this box ([pointerIsStillOnBox]) and, where the box is a strip
-/// of buttons, the one [buttonAt] says it came down on — and no edit drag
-/// took a step with it ([pointerDragTookAStep]). Past that it is the sweep
-/// or the move it already is, and no menu comes.
+/// down on — this box ([pointerIsStillOnBox]) — and no edit drag took a
+/// step with it ([pointerDragTookAStep]). Past that it is the sweep or the
+/// move it already is, and no menu comes. A strip of cells is a box of
+/// buttons whose own drag tells them apart: a select takes its first step
+/// as the press leaves the cell it pressed (F-138-Q1), a move as its block
+/// leaves its seat.
 ///
 /// 🗣️F-709 (유저 2026-12-15): 「이 앱은 항상 그런데 버튼안의 제스처만
 /// 인식하도록. 지금은 룰러에서 클릭하고 미세하게 다른 칸 이동해도
@@ -52,7 +54,6 @@ class PressMenuRegion extends SingleChildRenderObjectWidget {
   const PressMenuRegion({
     super.key,
     required this.onMenu,
-    this.buttonAt,
     this.opensOnHold = true,
     this.opensOnPress,
     required Widget super.child,
@@ -63,10 +64,6 @@ class PressMenuRegion extends SingleChildRenderObjectWidget {
   /// whether a menu opened — only then is the press taken. Null: no menu
   /// here.
   final bool Function(BuildContext context, HeldPress held)? onMenu;
-
-  /// Which of its buttons a point of the box is, compared by equality —
-  /// a strip's cell, a row's cut. Null where the box is one button.
-  final Object? Function(Offset local)? buttonAt;
 
   /// Whether a primary press held for the long-press time opens the menu.
   /// ↩️F-709 (유저 2026-12-15): 「룰러는 한 칸에서 길게 눌러서 좀
@@ -96,7 +93,6 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
   RenderPressMenuRegion() : super(behavior: HitTestBehavior.translucent);
 
   bool Function(BuildContext context, HeldPress held)? _onMenu;
-  Object? Function(Offset local)? _buttonAt;
   bool _opensOnHold = true;
   bool Function(PointerDownEvent press)? _opensOnPress;
 
@@ -106,16 +102,13 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
 
   void _wear(PressMenuRegion region, BuildContext context) {
     _onMenu = region.onMenu;
-    _buttonAt = region.buttonAt;
     _opensOnHold = region.opensOnHold;
     _opensOnPress = region.opensOnPress;
     _context = context;
   }
 
-  /// The primary press being held toward the long-press time, and the
-  /// button it came down on ([PressMenuRegion.buttonAt]).
+  /// The primary press being held toward the long-press time.
   PointerDownEvent? _press;
-  Object? _button;
   bool _leftItsButton = false;
   Timer? _hold;
 
@@ -124,14 +117,9 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
     switch (event) {
       case PointerDownEvent():
         _down(event);
-      case PointerMoveEvent(
-            :final pointer,
-            :final position,
-            :final localPosition,
-          )
+      case PointerMoveEvent(:final pointer, :final position)
           when pointer == _press?.pointer:
-        if (!pointerIsStillOnBox(this, position) ||
-            _buttonAt?.call(localPosition) != _button) {
+        if (!pointerIsStillOnBox(this, position)) {
           _leftItsButton = true;
         }
       case PointerUpEvent(:final pointer) || PointerCancelEvent(:final pointer)
@@ -161,7 +149,6 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
     }
     _forget();
     _press = event;
-    _button = _buttonAt?.call(event.localPosition);
     _hold = Timer(kLongPressTimeout, _held);
   }
 
@@ -197,7 +184,6 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
     _hold?.cancel();
     _hold = null;
     _press = null;
-    _button = null;
     _leftItsButton = false;
   }
 

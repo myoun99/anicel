@@ -80,9 +80,8 @@ void main() {
   group('a held press is its button\'s while it stays on it', () {
     Future<List<Offset>> holdAfter(
       WidgetTester tester,
-      List<Offset> moves, {
-      Object? Function(Offset local)? buttonAt,
-    }) async {
+      List<Offset> moves,
+    ) async {
       final menus = <Offset>[];
       await tester.pumpWidget(
         Directionality(
@@ -96,7 +95,6 @@ void main() {
                   menus.add(held.at);
                   return true;
                 },
-                buttonAt: buttonAt,
                 child: const SizedBox.expand(),
               ),
             ),
@@ -129,25 +127,6 @@ void main() {
           const Offset(-160, 0),
         ]),
         isEmpty,
-      );
-    });
-
-    // A strip of cells 40 wide, pressed 10 short of the fourth one's end.
-    Object? cellAt(Offset local) => (local.dx / 40).floor();
-
-    testWidgets('🎯on a strip, crept into the next cell, it opens none', (
-      tester,
-    ) async {
-      expect(
-        await holdAfter(tester, [const Offset(20, 0)], buttonAt: cellAt),
-        isEmpty,
-      );
-    });
-
-    testWidgets('…and wandered inside its own cell, it opens', (tester) async {
-      expect(
-        await holdAfter(tester, [const Offset(4, 90)], buttonAt: cellAt),
-        hasLength(1),
       );
     });
   });
