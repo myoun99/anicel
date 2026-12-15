@@ -65,7 +65,7 @@ BEGIN { RS = "^$" }
   unread = low ~ ("(^|[;&|(){}`\n][ \t]*)(cd|pushd)[ \t]+" q "[$`]") ||
     low ~ ("--manifest-path[ \t=]+" q "[$`]")
   elsewhere = (low ~ /cargo_target_dir=/) && !shared
-  if (shared || ((engine || unread) && !elsewhere)) print "names"
+  if ((engine || unread) && !elsewhere) print "names"
 }')
 [ "$names" = names ] || exit 0
 
