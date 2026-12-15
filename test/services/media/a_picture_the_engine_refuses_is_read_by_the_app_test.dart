@@ -2,12 +2,17 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' show Size;
 
+import 'package:anicel/src/services/import/cel_picture.dart';
 import 'package:anicel/src/services/import/raster_cel_import.dart';
 import 'package:anicel/src/services/media/image_viewer_document.dart';
 import 'package:anicel/src/services/media/media_byte_source.dart';
+import 'package:anicel/src/services/media/package_picture.dart';
+import 'package:anicel/src/services/media/still_file_writing.dart';
+import 'package:anicel/src/services/media/straight_rgba_document.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
+import '../../helpers/a_picture_at_every_door.dart';
 import '../../helpers/temp_dir.dart';
 
 /// 🗣️유저 2026-12-06 (F-663): 「임포트되는파일 최대한 확장」. A picture the
@@ -25,7 +30,32 @@ void main() {
     dir = Directory.systemTemp.createTempSync('anicel-the-app-reads');
   });
 
-  tearDown(() => deleteTempQuietly(dir));
+  tearDown(() {
+    debugEngineFrameOf = null;
+    deleteTempQuietly(dir);
+  });
+
+  testWidgets('🚨a picture the codec describes and then refuses at its first '
+      'frame is read by the app at every door — as the release engine '
+      'refuses a TIFF (🔬검증/서피스 12-15)', (tester) async {
+    // The codec is made for real; its first frame is refused as Impeller
+    // refused each TIFF, in its words. A BMP, as every tester's engine
+    // describes one and the app reads one; a TIFF only Windows' describes.
+    var framesAsked = 0;
+    debugEngineFrameOf = (codec) {
+      framesAsked += 1;
+      return Future.error(Exception('Could not decompress image.'));
+    };
+    final picture = fourByFour();
+    final read = await readAtEveryDoor(tester, encodeBmp(picture), dir);
+    // The import's frame, the viewer's and the brush tip's.
+    expect(framesAsked, 3);
+    expect(read.imported, PixelsPicture);
+    expect(read.importedRgba, picture.pixels);
+    expect(read.viewed, StraightRgbaDocument);
+    expect(read.viewedRgba, picture.pixels);
+    expect(read.tipAlpha, tipAlphaOf(picture));
+  });
 
   const red = [200, 60, 30, 255];
   const clear = [0, 0, 0, 0];

@@ -1,6 +1,7 @@
 /// A picture as the app reads it itself — through the image package's
 /// decoders, where the engine's codec, and the platform's decoders behind
-/// it, read no such file: a TGA everywhere, a TIFF on Android.
+/// it, read no such file: a TGA everywhere, a TIFF on Windows' release
+/// engine ([byEngineElsePackage]).
 ///
 /// 🗣️유저 2026-12-06 (F-663): 「임포트되는파일 최대한 확장」. Every door that
 /// asks the engine's codec for a picture asks this when the codec refuses
@@ -12,11 +13,56 @@ library;
 
 import 'dart:isolate';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:image/image.dart' as img;
 
 import '../../core/on_a_worker.dart';
 import '../../core/rgba_premultiply.dart';
+
+/// What [byEngine] reads of a picture through the engine's codec — or,
+/// where the codec refuses it ANYWHERE on that road, what [byPackage]
+/// reads of it. ONE law for every door that asks the codec (the library's
+/// note).
+///
+/// 🚨ANYWHERE, NOT AT ITS FIRST STEP. The codec refuses a file it has no
+/// decoder for when it is asked to describe it, and a file it describes
+/// but cannot decode when it is asked for a frame. ↩️Each door asked the
+/// app's reader only on the first (2026-12-08), and 🔬검증/서피스 (12-15,
+/// the Windows release 1111) found every TIFF refused at the second — four
+/// the app wrote (LZW, uncompressed, two Deflate) and one System.Drawing
+/// wrote, each 「Exception: Could not decompress image.」: the engine there
+/// describes a TIFF and its Impeller decodes none. The 12-08 reading was
+/// the Skia tester's (`flutter test`), which decodes one; 🔬12-15 the
+/// Surface's Impeller tester (`--enable-impeller`) refuses the same bytes
+/// at the same frame, with the same words.
+///
+/// A refusal is an [Exception], as the codec throws each; an [Error] is a
+/// fault, never a file to read another way.
+Future<T> byEngineElsePackage<T>(
+  Future<T> Function() byEngine,
+  Future<T> Function() byPackage,
+) async {
+  try {
+    return await byEngine();
+  } on Exception {
+    return byPackage();
+  }
+}
+
+/// [codec]'s next frame — where the engine refuses a picture it described
+/// but cannot decode ([byEngineElsePackage]). Each door's road reads its
+/// picture's frames here.
+Future<ui.FrameInfo> engineFrameOf(ui.Codec codec) =>
+    debugEngineFrameOf?.call(codec) ?? codec.getNextFrame();
+
+/// What decodes a frame in place of the engine in a test ([engineFrameOf]),
+/// or null. 🧪The tester every run uses (Skia) decodes a TIFF the release's
+/// Impeller refuses at its frame (🔬12-15), so a test stands that refusal
+/// here to see each door hand the picture to the app's reader.
+@visibleForTesting
+Future<ui.FrameInfo> Function(ui.Codec codec)? debugEngineFrameOf;
 
 /// The picture file [bytes] through the image package — its [frame] alone,
 /// or every frame.

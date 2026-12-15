@@ -33,6 +33,8 @@ import '../guide_geometry.dart' show GuideTransform;
 import '../layer_pose_matrix.dart';
 import '../media/colour_profile.dart' show readsTheColoursOf;
 import '../media/image_viewer_document.dart' show ImageViewerDocument;
+import '../media/package_picture.dart'
+    show byEngineElsePackage, engineFrameOf;
 import '../persistence/brush_drawing_binary_codec.dart'
     show AnicelLaidCel, LaidPixels, laidCelSurface;
 import '../photoshop/psd_image.dart';
@@ -68,8 +70,10 @@ class DecodedImageFrame {
 ///
 /// A picture the engine's codec refuses — no decoder of its own, nor of
 /// the platform's it hands such a file to, reads it — is the app's to read
-/// ([_framesReadByTheApp]): a TGA, a TIFF on Android (F-663). ↩️Such a file
-/// failed the import until 2026-12-08.
+/// ([_framesReadByTheApp]), wherever on its road the codec refuses it
+/// ([byEngineElsePackage]): a TGA, a TIFF on Windows (F-663). ↩️Such a
+/// file failed the import until 2026-12-08, and one the codec described
+/// but did not decode until 2026-12-15.
 ///
 /// A picture longer on a side than this device's engine hands back
 /// ([pictureSideLimit]) never reaches the codec: it is the app's to read,
@@ -95,12 +99,22 @@ Future<List<DecodedImageFrame>> decodeImageFrames(Uint8List bytes) async {
       ),
     ];
   }
+  return byEngineElsePackage(
+    () => _framesOnTheEnginesRoad(bytes),
+    () => _framesReadByTheApp(bytes),
+  );
+}
+
+/// [bytes]' frames as the engine's codec describes them — decoded by it,
+/// or as their file where the app reads it ([decodeImageFrames]). Throws
+/// where the codec refuses the file.
+Future<List<DecodedImageFrame>> _framesOnTheEnginesRoad(
+  Uint8List bytes,
+) async {
   final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
   final ui.ImageDescriptor descriptor;
   try {
     descriptor = await ui.ImageDescriptor.encoded(buffer);
-  } on Exception {
-    return _framesReadByTheApp(bytes);
   } finally {
     buffer.dispose();
   }
@@ -127,7 +141,7 @@ Future<List<DecodedImageFrame>> _framesDecoded(
   try {
     final frames = <DecodedImageFrame>[];
     for (var i = 0; i < codec.frameCount; i += 1) {
-      final frame = await codec.getNextFrame();
+      final frame = await engineFrameOf(codec);
       frames.add(
         DecodedImageFrame(
           picture: EnginePicture(frame.image),

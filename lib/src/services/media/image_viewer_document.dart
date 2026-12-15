@@ -42,8 +42,10 @@ final class ImageViewerDocument implements ViewerDocument {
   /// its framed copy — are read once and handed over the same way.
   ///
   /// A picture the codec refuses is the app's to read
-  /// ([StraightRgbaDocument.readByPackage]) — a TGA, a TIFF on Android
-  /// (F-663, 2026-12-08).
+  /// ([StraightRgbaDocument.readByPackage]), wherever on its road the codec
+  /// refuses it ([byEngineElsePackage]) — a TGA, a TIFF on Windows (F-663,
+  /// 2026-12-08; ↩️one it described but did not decode was refused till
+  /// 12-15).
   ///
   /// 🚨A PHOTOSHOP DOCUMENT IS ASKED FOR FIRST, and opens as its composite
   /// ([StraightRgbaDocument.readPsd]): no platform codec reads one, and
@@ -63,16 +65,19 @@ final class ImageViewerDocument implements ViewerDocument {
       if (looksLikePsdBytes(bytes)) {
         return StraightRgbaDocument.readPsd(bytes);
       }
-      return await _decoded(await ui.ImmutableBuffer.fromUint8List(bytes)) ??
-          await StraightRgbaDocument.readByPackage(bytes);
+      return byEngineElsePackage<ViewerDocument>(
+        () async => _decoded(await ui.ImmutableBuffer.fromUint8List(bytes)),
+        () => StraightRgbaDocument.readByPackage(bytes),
+      );
     }
     if (looksLikePsdBytes(await _frontOf(source, 4))) {
       return StraightRgbaDocument.readPsd(await File(file).readAsBytes());
     }
-    return await _decoded(await ui.ImmutableBuffer.fromFilePath(file)) ??
-        await StraightRgbaDocument.readByPackage(
-          await File(file).readAsBytes(),
-        );
+    return byEngineElsePackage<ViewerDocument>(
+      () async => _decoded(await ui.ImmutableBuffer.fromFilePath(file)),
+      () async =>
+          StraightRgbaDocument.readByPackage(await File(file).readAsBytes()),
+    );
   }
 
   /// How big the picture in [source] is and how many pictures it holds, from
@@ -246,16 +251,13 @@ final class ImageViewerDocument implements ViewerDocument {
         return Uint8List.sublistView(front, 0, landed);
       });
 
-  /// [buffer] through the platform codec; null where it reads no such file.
+  /// [buffer] through the platform codec; throws where it refuses the file
+  /// — describing it, or decoding its first frame ([byEngineElsePackage]).
   /// The buffer is released here, whichever way this ends.
-  static Future<ImageViewerDocument?> _decoded(
-    ui.ImmutableBuffer buffer,
-  ) async {
+  static Future<ImageViewerDocument> _decoded(ui.ImmutableBuffer buffer) async {
     final ui.ImageDescriptor descriptor;
     try {
       descriptor = await ui.ImageDescriptor.encoded(buffer);
-    } on Exception {
-      return null;
     } finally {
       buffer.dispose();
     }
@@ -276,7 +278,7 @@ final class ImageViewerDocument implements ViewerDocument {
       final frameCount = probe.frameCount;
       // The probe is already going to decode a 1×1 frame; reading its stated
       // duration on the way past is what tells an animation from a still.
-      final first = await probe.getNextFrame();
+      final first = await engineFrameOf(probe);
       final frameGap = first.duration;
       first.image.dispose();
       return ImageViewerDocument._(descriptor, frameCount, frameGap);
