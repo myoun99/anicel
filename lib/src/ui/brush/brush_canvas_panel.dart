@@ -714,7 +714,9 @@ class BrushCanvasPanel extends StatefulWidget {
   /// 알약쓰고, 한장짜리면 그 알약조차 없애고, 동영상같은거면 아래에 재생ui
   /// 넣고」. So a panel wears what its DOCUMENT is, and the host says which
   /// by what it hands over: the transport for one that runs, the turner for
-  /// one that turns pages, nothing for a single picture.
+  /// one that turns pages. ↩️Nothing stood under a single picture till
+  /// H92-Q1 (유저 2026-11-26: 「자리는 남기고 비운다」): a still keeps the
+  /// transport's place, empty ([TransportBar], one frame).
   ///
   /// 🗣️F-383 (유저 2026-10-17): the turner stands here too — 「밑에
   /// 알약말고 비디오파일일때 처럼 공간만들고 거기다 기존 버튼 배치」. ↩️It

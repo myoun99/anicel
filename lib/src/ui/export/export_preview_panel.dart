@@ -44,6 +44,7 @@ class ExportPreviewPanel extends StatefulWidget {
   const ExportPreviewPanel({
     super.key,
     required this.session,
+    required this.shape,
     required this.document,
     required this.page,
     required this.onPage,
@@ -59,6 +60,10 @@ class ExportPreviewPanel extends StatefulWidget {
   /// The session the window exports from: the memory census this panel's
   /// pages are counted in, and the warnings they hear.
   final EditorSessionManager session;
+
+  /// What the tab's file is — the band under the preview, there with a file
+  /// to show or none yet.
+  final ExportPreviewShape shape;
 
   /// The file under preview, or null while the tab has nothing to write.
   final ExportPreviewDocument? document;
@@ -262,20 +267,46 @@ class ExportPreviewPanelState extends State<ExportPreviewPanel>
   // --- What the panel wears ------------------------------------------------
 
   /// The band under the document: the transport of one that runs
-  /// ([_player]), the page turner of a book, nothing under one picture.
-  CanvasTransportBand? _transport(
+  /// ([_player]), the page turner of a book, a still's under one picture
+  /// ([_still]) — each its place kept, empty, while there is nothing to
+  /// write ([ExportPreviewShape]).
+  CanvasTransportBand _transport(
     BuildContext context,
     ExportPreviewDocument? document,
-  ) => switch (document?.shape) {
+  ) => switch (widget.shape) {
     ExportPreviewShape.runs => _player(context),
     ExportPreviewShape.book => CanvasTransportBand.ofPages(
       context,
       keyPrefix: 'export-preview',
-      page: viewerPage(_page, document!.pageCount),
+      page: viewerPage(_page, document?.pageCount ?? 0),
       onTurnTo: widget.enabled ? turnToPage : null,
     ),
-    ExportPreviewShape.single || null => null,
+    ExportPreviewShape.single => _still(context),
   };
+
+  /// The transport's place under ONE picture: the bar of a still, which
+  /// keeps its height and holds nothing ([TransportBar], one frame) — the
+  /// viewer's under a still, the same bar. The pictures beside it are the
+  /// list's to turn, so the run's count of them is not asked.
+  CanvasTransportBand _still(BuildContext context) {
+    final range = widget.range;
+    final rate = widget.session.projectSettings.projectFrameRate;
+    return CanvasTransportBand(
+      height: TransportBar.heightIn(context, range: range != null),
+      child: TransportBar(
+        keyPrefix: 'export-transport',
+        frameCount: 1,
+        framesPerSecond: rate.countingBase,
+        rulerView: widget.session.panelViews.rulerView,
+        currentFrame: 0,
+        playing: false,
+        onSeek: null,
+        onStep: null,
+        onPlayPause: null,
+        range: range,
+      ),
+    );
+  }
 
   /// The transport under a document that runs — there whatever its length
   /// (a cut of one frame keeps the rows, with nowhere to go).

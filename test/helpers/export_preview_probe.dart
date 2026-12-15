@@ -25,6 +25,11 @@ extension ExportPreviewProbe on WidgetTester {
   ExportPreviewDocument? get exportPreviewDocument =>
       widget<ExportPreviewPanel>(_exportPreview).document;
 
+  /// What the tab's file is, as the window tells the panel — there with a
+  /// file to show or none yet.
+  ExportPreviewShape get exportPreviewShape =>
+      widget<ExportPreviewPanel>(_exportPreview).shape;
+
   /// Waits for the picture of the page stood on to land, and draws it.
   Future<void> settleExportPreview() async {
     await runAsync(exportPreview.debugSettle);

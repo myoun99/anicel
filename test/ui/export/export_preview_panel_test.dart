@@ -58,20 +58,20 @@ void main() {
   const turner = ValueKey<String>('export-preview-page-readout');
   final loading = find.byKey(const ValueKey<String>('export-preview-loading'));
 
-  /// A document of [pages] pages whose renders wait for [land].
+  /// A document of [pages] pages whose renders wait for [land] — one that
+  /// [runs] at a rate, or whose pages a hand turns.
   ExportPreviewDocument document({
     Object subject = 'file',
     Object look = 'plain',
-    ExportPreviewShape shape = ExportPreviewShape.runs,
+    bool runs = true,
     int pages = 4,
     CanvasSize size = small,
     bool opensAlpha = false,
   }) => ExportPreviewDocument(
     subject: subject,
     look: look,
-    shape: shape,
     pageCount: pages,
-    framesPerSecond: shape == ExportPreviewShape.runs ? 24 : null,
+    framesPerSecond: runs ? 24 : null,
     opensAlpha: opensAlpha,
     sizeOf: (_) => size,
     renderAt: (page, size) {
@@ -82,11 +82,13 @@ void main() {
     },
   );
 
-  /// The panel over [shown], standing where [at] says — which a turn of the
-  /// panel writes, as the window's own state does.
+  /// The panel over [shown], of a tab whose file is [shape], standing where
+  /// [at] says — which a turn of the panel writes, as the window's own
+  /// state does.
   Future<void> pump(
     WidgetTester tester,
     ExportPreviewDocument? shown, {
+    ExportPreviewShape shape = ExportPreviewShape.runs,
     TransportRange? range,
     String? fileName,
     bool fileAbsent = false,
@@ -103,6 +105,7 @@ void main() {
                 valueListenable: at,
                 builder: (context, page, _) => ExportPreviewPanel(
                   session: session,
+                  shape: shape,
                   document: shown,
                   page: page,
                   onPage: (next) => at.value = next,
@@ -173,7 +176,7 @@ void main() {
 
   group('the panel wears what its document is', () {
     testWidgets('🚨one that runs stands on its player, a book on its page '
-        'turner in the same band; a single picture has neither', (
+        'turner in the same band; a single picture on a still\'s', (
       tester,
     ) async {
       await pump(tester, document());
@@ -187,18 +190,64 @@ void main() {
             'stays where it is, off',
       );
 
-      await pump(tester, document(shape: ExportPreviewShape.book, pages: 3));
+      await pump(
+        tester,
+        document(runs: false, pages: 3),
+        shape: ExportPreviewShape.book,
+      );
       expect(find.byKey(transport), findsOneWidget);
       expect(tester.exportTransportBar, findsNothing);
       expect(find.byKey(turner), findsOneWidget);
 
-      await pump(tester, document(shape: ExportPreviewShape.single, pages: 3));
-      expect(
-        find.byKey(transport),
-        findsNothing,
-        reason: 'the drawings of a row are each ONE picture — what turns '
-            'from one to the next is the list under the panel',
+      await pump(
+        tester,
+        document(runs: false, pages: 3),
+        shape: ExportPreviewShape.single,
       );
+      expect(find.byKey(transport), findsOneWidget);
+      expect(
+        tester.exportTransport.frameCount,
+        1,
+        reason: 'the drawings of a row are each ONE picture — what turns '
+            'from one to the next is the list under the panel, and the '
+            'band under each is a still\'s, its place kept and empty '
+            '(H92-Q1)',
+      );
+      expect(find.byKey(turner), findsNothing);
+    });
+
+    // 🗣️H92-Q1 「자리는 남기고 비운다」 · -Q2 「빈 자리로 남긴다」 — and the
+    // UI law: no band that comes and goes. ↩️A tab with nothing to write
+    // had no band, nor a cel's one picture (검증/서피스 12-15, card
+    // a-still-picture-preview-shows-no-playbar).
+    double band(WidgetTester tester) =>
+        tester.getSize(find.byKey(transport)).height;
+
+    for (final shape in ExportPreviewShape.values) {
+      testWidgets('🚨a tab whose file is ${shape.name} keeps its band\'s '
+          'place, as tall, while it has nothing to write', (tester) async {
+        await pump(tester, null, shape: shape);
+        expect(find.byKey(transport), findsOneWidget);
+        final empty = band(tester);
+
+        final runs = shape == ExportPreviewShape.runs;
+        await pump(tester, document(runs: runs, pages: 3), shape: shape);
+        expect(band(tester), empty);
+      });
+    }
+
+    testWidgets('🚨a cel\'s one picture keeps the place a film\'s transport '
+        'stands in: the Cels list turned from one to the other moves '
+        'nothing', (tester) async {
+      await pump(
+        tester,
+        document(runs: false, pages: 3),
+        shape: ExportPreviewShape.single,
+      );
+      final cel = band(tester);
+
+      await pump(tester, document(pages: 3));
+      expect(band(tester), cel);
     });
 
     testWidgets('a run of ONE frame keeps its transport — the rows are there, '
@@ -244,8 +293,10 @@ void main() {
       );
     });
 
-    testWidgets('with nothing to write the panel says so, wears nothing and '
-        'names nothing', (tester) async {
+    // ↩️It wore no band (H92-Q1 「자리는 남기고 비운다」 since, card
+    // a-still-picture-preview-shows-no-playbar).
+    testWidgets('with nothing to write the panel says so, keeps its band\'s '
+        'place empty and names nothing', (tester) async {
       await pump(tester, null, fileName: 'A1.png');
       expect(
         find.descendant(
@@ -254,7 +305,8 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.byKey(transport), findsNothing);
+      expect(find.byKey(transport), findsOneWidget);
+      expect(tester.exportTransport.frameCount, 1, reason: 'a still\'s');
       expect(
         find.byKey(const ValueKey<String>('canvas-document-name')),
         findsNothing,
@@ -483,7 +535,11 @@ void main() {
     testWidgets('🗣️F-617: a book\'s page lands at once, under the loading '
         'ring on that page alone (「pdf 볼때처럼 여러 페이지가 존재할땐 해당 '
         '페이지만 로딩창」)', (tester) async {
-      await pump(tester, document(shape: ExportPreviewShape.book, pages: 3));
+      await pump(
+        tester,
+        document(runs: false, pages: 3),
+        shape: ExportPreviewShape.book,
+      );
       await landed(tester, 0);
       await tester.tap(
         find.byKey(const ValueKey<String>('export-preview-next-page-button')),
@@ -668,7 +724,11 @@ void main() {
     });
 
     testWidgets('a book\'s page is turned on its page turner', (tester) async {
-      await pump(tester, document(shape: ExportPreviewShape.book, pages: 3));
+      await pump(
+        tester,
+        document(runs: false, pages: 3),
+        shape: ExportPreviewShape.book,
+      );
       await tester.tap(
         find.byKey(const ValueKey<String>('export-preview-next-page-button')),
       );
@@ -699,7 +759,8 @@ void main() {
 
       await pump(
         tester,
-        document(shape: ExportPreviewShape.book, pages: 3),
+        document(runs: false, pages: 3),
+        shape: ExportPreviewShape.book,
         enabled: false,
       );
       await tester.tap(

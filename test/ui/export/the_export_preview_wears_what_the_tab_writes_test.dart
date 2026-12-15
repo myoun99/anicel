@@ -149,14 +149,14 @@ void main() {
     addTearDown(session.dispose);
     await pumpWindow(tester, session);
 
-    expect(tester.exportPreviewDocument!.shape, ExportPreviewShape.runs);
+    expect(tester.exportPreviewShape, ExportPreviewShape.runs);
     expect(find.byKey(transport), findsOneWidget);
     expect(tester.exportTransport.frameCount, 3);
     expect(tester.exportTransport.range, isNotNull);
     expect(find.byKey(turner), findsNothing);
 
     await openTab(tester, 'image');
-    expect(tester.exportPreviewDocument!.shape, ExportPreviewShape.runs);
+    expect(tester.exportPreviewShape, ExportPreviewShape.runs);
     expect(tester.exportTransport.frameCount, 3);
     expect(
       tester.exportTransport.range,
@@ -166,15 +166,20 @@ void main() {
 
     await openTab(tester, 'conte');
     final book = tester.exportPreviewDocument!;
-    expect(book.shape, ExportPreviewShape.book);
+    expect(tester.exportPreviewShape, ExportPreviewShape.book);
     expect(book.pageCount, greaterThan(1), reason: 'LIVENESS — pages to turn');
     expect(find.byKey(transport), findsOneWidget);
     expect(tester.exportTransportBar, findsNothing);
     expect(find.byKey(turner), findsOneWidget);
 
     await openTab(tester, 'cels');
-    expect(tester.exportPreviewDocument!.shape, ExportPreviewShape.single);
-    expect(find.byKey(transport), findsNothing);
+    expect(tester.exportPreviewShape, ExportPreviewShape.single);
+    expect(find.byKey(transport), findsOneWidget);
+    expect(
+      tester.exportTransport.frameCount,
+      1,
+      reason: 'one picture: a still\'s band, its place kept and empty',
+    );
   });
 
   testWidgets('a page is the pixels its FILE is written at: the camera\'s, '
@@ -345,6 +350,11 @@ void main() {
     await press(tester, 'export-cels-kind-cel');
 
     expect(tester.exportPreviewDocument, isNull);
+    expect(
+      find.byKey(transport),
+      findsOneWidget,
+      reason: 'the band keeps its place while there is nothing to write',
+    );
     expect(
       find.descendant(
         of: keyed('export-preview-empty'),

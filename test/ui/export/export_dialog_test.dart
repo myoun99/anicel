@@ -1526,10 +1526,11 @@ void main() {
       await pumpDialog(tester, exportSession());
       await switchTab(tester, 'timesheet');
       expect(
-        find.byKey(const ValueKey<String>('canvas-transport')),
-        findsNothing,
-        reason: 'a cel is one picture — no player, no page turner: the '
-            'list\'s band turns the pages',
+        tester.exportTransport.frameCount,
+        1,
+        reason: 'a cel is one picture — no player, no page turner, a '
+            'still\'s band kept empty (H92-Q1): the list\'s band turns the '
+            'pages',
       );
       expect(tester.celsBoardRowIds, ['document-timesheet']);
       expect(tester.celsBoardBlocksOf('document-timesheet'), [('Cut', true)]);

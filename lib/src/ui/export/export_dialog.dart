@@ -1758,6 +1758,19 @@ class ExportDialogState extends State<ExportDialog> {
     ExportTab.conte => _contePreview(),
   };
 
+  /// What the file the tab stood on is — the band its preview wears, with a
+  /// file to show or none yet ([ExportPreviewShape]): frames that run (the
+  /// Sequence and Image tabs, and a cut's film the Cels list stands on),
+  /// pages a book turns, or one picture (a cel).
+  ExportPreviewShape _previewShape() => switch (_tab) {
+    ExportTab.sequence || ExportTab.image => ExportPreviewShape.runs,
+    ExportTab.cels || ExportTab.aeScript =>
+      _filmShown() == null
+          ? ExportPreviewShape.single
+          : ExportPreviewShape.runs,
+    ExportTab.simpleCels || ExportTab.conte => ExportPreviewShape.book,
+  };
+
   /// The page of it the window stands on — on a cut's film, its frame.
   int _previewPage() => switch (_tab) {
     ExportTab.sequence => _sequencePosition,
@@ -1845,7 +1858,6 @@ class ExportDialogState extends State<ExportDialog> {
     return ExportPreviewDocument(
       subject: subject,
       look: (sizeMode, layerFx, cameraLook, _groundKeyOf(format), film),
-      shape: ExportPreviewShape.runs,
       framesPerSecond: _previewRate,
       pageCount: plan.length,
       opensAlpha: format.wantsAlpha,
@@ -1896,7 +1908,6 @@ class ExportDialogState extends State<ExportDialog> {
         _groundKeyOf(spec.format),
         spec.format.keepsRowsApart,
       ),
-      shape: ExportPreviewShape.runs,
       framesPerSecond: _previewRate,
       pageCount: math.max(1, cut.duration),
       opensAlpha: spec.format.wantsAlpha,
@@ -1990,7 +2001,6 @@ class ExportDialogState extends State<ExportDialog> {
         spec.format.keepsRowsApart,
         [for (final file in plan) file.task.frameIndex].join(','),
       ),
-      shape: ExportPreviewShape.book,
       pageCount: plan.length,
       opensAlpha: spec.format.wantsAlpha,
       sizeOf: (page) => _frameSizeOf(plan[page].task.cut, spec.sizeMode),
@@ -2033,7 +2043,6 @@ class ExportDialogState extends State<ExportDialog> {
       // Every setting that changes a picture is in its look: two papers of
       // the same cut must not share a render.
       look: [for (final picture in pictures) picture.look].join('\n'),
-      shape: ExportPreviewShape.single,
       pageCount: pages.length,
       // A cel is open where its format says; a document is its paper.
       opensAlpha:
@@ -2136,7 +2145,6 @@ class ExportDialogState extends State<ExportDialog> {
     return ExportPreviewDocument(
       subject: ExportTab.conte,
       look: (language, _specs.conte.cameraLook),
-      shape: ExportPreviewShape.book,
       pageCount: pages.length,
       sizeOf: (page) => pages[page].metrics.paperPixelSize,
       renderAt: (page, size) => _renderContePage(
@@ -4604,6 +4612,7 @@ class ExportDialogState extends State<ExportDialog> {
       slice: () => history.revision,
       builder: (context, revision) => ExportPreviewPanel(
         session: _session,
+        shape: _previewShape(),
         document: _previewDocument()?.lookingAlso(revision),
         page: _previewPage(),
         onPage: _turnPreviewTo,

@@ -1168,7 +1168,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
 
   /// The band under the document stood on — page [pageIndex] of
   /// [pageCount]: the transport of one that runs, the page turner of a
-  /// book ([CanvasTransportBand.ofPages] — none below two pages), and the
+  /// book of two pages or more ([CanvasTransportBand.ofPages]), and the
   /// transport of a still, its place kept and empty ([TransportBar], one
   /// frame — the import window's preview's, the same bar).
   ///
