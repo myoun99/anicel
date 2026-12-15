@@ -37,6 +37,7 @@ import 'package:anicel/src/services/commands/cel_photo_edit_command.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 import '../helpers/cel_photo_fixture.dart';
 import '../helpers/reference_to.dart';
+import '../helpers/home_page_probes.dart' show tapToolbarButton;
 import '../helpers/named_finders.dart';
 import '../helpers/rail_group_button.dart';
 import '../helpers/text_finders.dart';
@@ -325,7 +326,7 @@ void main() {
       'the highlighted shape tile follows the shape that was picked',
       (tester) async {
         await _pumpHome(tester);
-        await tester.tap(find.byKey(const ValueKey<String>('tool-cut-button')));
+        await tapToolbarButton(tester, const ValueKey<String>('tool-cut-button'));
         await tester.pumpAndSettle();
 
         expect(await tileSelected(tester, 'sub-tool-cut-rect'), isTrue);
@@ -352,7 +353,7 @@ void main() {
       tester,
     ) async {
       await _pumpHome(tester);
-      await tester.tap(find.byKey(const ValueKey<String>('tool-fill-button')));
+      await tapToolbarButton(tester, const ValueKey<String>('tool-fill-button'));
       await tester.pumpAndSettle();
 
       // Enter the shape verb FIRST. Coming from the bucket is a different
@@ -375,9 +376,9 @@ void main() {
       // 이동하면 모드 선택한게 초기화됨"). It used to land on the bucket,
       // which threw the choice away every time a hand reached for the
       // brush.
-      await tester.tap(find.byKey(const ValueKey<String>('tool-brush-button')));
+      await tapToolbarButton(tester, const ValueKey<String>('tool-brush-button'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey<String>('tool-fill-button')));
+      await tapToolbarButton(tester, const ValueKey<String>('tool-fill-button'));
       await tester.pumpAndSettle();
       expect(await tileSelected(tester, 'sub-tool-fill-polygon'), isTrue);
       expect(await tileSelected(tester, 'sub-tool-fill-bucket'), isFalse);
@@ -394,9 +395,9 @@ void main() {
 
       // The memory is the LAST tile either way, not a preference for the
       // shapes: leaving on the bucket comes back on the bucket.
-      await tester.tap(find.byKey(const ValueKey<String>('tool-brush-button')));
+      await tapToolbarButton(tester, const ValueKey<String>('tool-brush-button'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey<String>('tool-fill-button')));
+      await tapToolbarButton(tester, const ValueKey<String>('tool-fill-button'));
       await tester.pumpAndSettle();
       expect(await tileSelected(tester, 'sub-tool-fill-bucket'), isTrue);
 
@@ -418,7 +419,7 @@ void main() {
       // 선택되도록」. ↩️It came back to the grab (유저 확정 2026-08-15:
       // 「찍기는 아예 성질이 다른거니까 그 외만 기억하도록」).
       await _pumpHome(tester);
-      await tester.tap(find.byKey(const ValueKey<String>('tool-cut-button')));
+      await tapToolbarButton(tester, const ValueKey<String>('tool-cut-button'));
       await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const ValueKey<String>('sub-tool-cut-lasso')),
@@ -430,14 +431,14 @@ void main() {
 
       // Pressing the button while the stamp is armed leaves it alone — the
       // older half of the rule, and the reason the two halves are apart.
-      await tester.tap(find.byKey(const ValueKey<String>('tool-cut-button')));
+      await tapToolbarButton(tester, const ValueKey<String>('tool-cut-button'));
       await tester.pumpAndSettle();
       expect(await tileSelected(tester, 'sub-tool-cut-stamp'), isTrue);
 
       // Away and back: the stamp is what waited.
-      await tester.tap(find.byKey(const ValueKey<String>('tool-brush-button')));
+      await tapToolbarButton(tester, const ValueKey<String>('tool-brush-button'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey<String>('tool-cut-button')));
+      await tapToolbarButton(tester, const ValueKey<String>('tool-cut-button'));
       await tester.pumpAndSettle();
       expect(await tileSelected(tester, 'sub-tool-cut-stamp'), isTrue);
       expect(await tileSelected(tester, 'sub-tool-cut-lasso'), isFalse);
@@ -453,7 +454,7 @@ void main() {
       tester,
     ) async {
       await _pumpHome(tester);
-      await tester.tap(find.byKey(const ValueKey<String>('tool-cut-button')));
+      await tapToolbarButton(tester, const ValueKey<String>('tool-cut-button'));
       await tester.pumpAndSettle();
       expect(await tileSelected(tester, 'sub-tool-cut-stamp'), isFalse);
 

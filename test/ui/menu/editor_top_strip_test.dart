@@ -2,6 +2,7 @@ import '../../helpers/screens_left_of_the_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/brush_values_on_strip.dart';
+import '../../helpers/home_page_probes.dart' show tapToolbarButton;
 import '../../helpers/settings_flyout.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/brush_blend_mode.dart';
@@ -664,7 +665,7 @@ void main() {
     // The FIRST switch carries the settings across — the eraser's bank is
     // empty until it has been the active tool once (R11-④), so this is not
     // where the split shows.
-    await tester.tap(find.byKey(const ValueKey<String>('tool-eraser-button')));
+    await tapToolbarButton(tester, const ValueKey<String>('tool-eraser-button'));
     await tester.pumpAndSettle();
     await dragBarTo(-50);
     final eraserSize = sizeOnBar();
@@ -672,11 +673,11 @@ void main() {
 
     // Now both banks are filled, and the bar is a WINDOW onto whichever
     // tool is active rather than one global number.
-    await tester.tap(find.byKey(const ValueKey<String>('tool-brush-button')));
+    await tapToolbarButton(tester, const ValueKey<String>('tool-brush-button'));
     await tester.pumpAndSettle();
     expect(sizeOnBar(), brushSize, reason: 'the brush gets its own back');
 
-    await tester.tap(find.byKey(const ValueKey<String>('tool-eraser-button')));
+    await tapToolbarButton(tester, const ValueKey<String>('tool-eraser-button'));
     await tester.pumpAndSettle();
     expect(sizeOnBar(), eraserSize, reason: 'and the eraser keeps its own');
   });
@@ -773,7 +774,7 @@ void main() {
     final sizeBar = find.byKey(const ValueKey<String>('top-strip-size-bar'));
     final barLeftWithBrush = tester.getTopLeft(sizeBar).dx;
 
-    await tester.tap(find.byKey(const ValueKey<String>('tool-eraser-button')));
+    await tapToolbarButton(tester, const ValueKey<String>('tool-eraser-button'));
     await tester.pumpAndSettle();
 
     final button = find.byKey(_blendButton);

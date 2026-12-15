@@ -265,8 +265,12 @@ void main() {
         // to the thumb (a_pointer_on_a_scrollbar_takes_no_image_test). It
         // stands only while the room is short of the floor (floor-lanes-
         // show-only-when-the-panel-overflows, 유저 2026-12-08): a window
-        // too short to give it.
-        await tester.binding.setSurfaceSize(const Size(1600, 300));
+        // too short to give it — the shortest the workspace is laid out
+        // for (panel_shrink_floor_test). ↩️300, under that shortest, till
+        // the left strip took two more buttons (the-onion-group-holds-
+        // five-panels-Q5 = keep-a, 유저 2026-12-15: 「A 그대로 착지」 — the
+        // card's what said 300 → 320).
+        await tester.binding.setSurfaceSize(const Size(1600, 320));
         await tester.pumpAndSettle();
         final floorBar = tester.getRect(
           find
