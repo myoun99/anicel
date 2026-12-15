@@ -185,4 +185,27 @@ void main() {
       });
     });
   }
+
+  testWidgets('the hover owed is the held hand\'s own — a pen hovering '
+      'elsewhere pays nothing for a mouse let go over a control', (
+    tester,
+  ) async {
+    await pump(tester);
+    final first = centerOf(tester, 'first');
+    final second = centerOf(tester, 'second');
+
+    final mouse = await hoverOnto(tester, PointerDeviceKind.mouse, first);
+    await mouse.down(first);
+    await mouse.moveTo(second);
+    await mouse.up();
+    await settle(tester);
+
+    await hoverOnto(tester, PointerDeviceKind.stylus, const Offset(2, 2));
+    await settle(tester);
+    expect(SummonedTooltip.debugShownMessage, isNull);
+
+    await mouse.moveBy(const Offset(1, 0));
+    expect(SummonedTooltip.debugShownMessage, 'Second');
+    await settle(tester);
+  });
 }
