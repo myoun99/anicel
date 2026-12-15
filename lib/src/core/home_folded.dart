@@ -1,5 +1,7 @@
 import 'dart:io' show Directory, Platform;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 /// [text] with the user's home written `~` wherever a path in it begins
 /// there: the folders under the home and the file's name stay, for finding
 /// the cause.
@@ -34,10 +36,20 @@ import 'dart:io' show Directory, Platform;
 /// ⛔Only what is SHOWN is folded: a path an action opens or backs up stays
 /// the real one — `~` names no file. ↩️A path shown as information was
 /// left for the user to say (same card) — said, above.
-String homeFolded(String text) => _homes.fold(
-  text,
-  (folded, home) => folded.replaceAll(home, '~'),
-);
+String homeFolded(String text) =>
+    (debugHomesInstead?.map(_pathAt).nonNulls ?? _homes).fold(
+      text,
+      (folded, home) => folded.replaceAll(home, '~'),
+    );
+
+/// The homes a test names in the machine's stead; `null` (the default)
+/// reads the machine's. A pin whose path is a real file in a temp folder
+/// names that folder, and sees the fold on every machine — ↩️it was read
+/// only where the temp stands under the home, so on Linux and macOS
+/// (`/tmp`) it saw nothing (검증/메인PC 2026-12-15, card
+/// the-failed-copy-picker-and-file-errors-show-the-users-folder).
+@visibleForTesting
+List<String>? debugHomesInstead;
 
 /// The homes a path may begin with, each as it may be written — either
 /// separator, and on Windows any case: `%USERPROFILE%`, `$HOME` (on iOS

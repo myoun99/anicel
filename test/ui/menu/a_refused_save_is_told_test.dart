@@ -268,11 +268,12 @@ void main() {
   testWidgets('🚨the backup takes the failed copy\'s real path — the ~ is '
       'only what the 詳細 write', (tester) async {
     final (:session, :context) = await mounted(tester);
+    // The temp is the home here, so the copy's 詳細 are written ~ on every
+    // machine — not only where the temp stands under the user's home.
+    debugHomesInstead = [folder.path];
+    addTearDown(() => debugHomesInstead = null);
     final copy = keptCopy(session, 'take.anicel');
-    if (homeFolded(copy) == copy) {
-      markTestSkipped('this temp does not stand under the home');
-      return;
-    }
+    expect(homeFolded(copy), isNot(copy), reason: 'the 詳細 fold this copy');
     final asked = <String?>[];
     FolderPicker.debugSaveDestinationPicker = ({
       required String suggestedName,

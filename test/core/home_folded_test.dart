@@ -46,4 +46,15 @@ void main() {
       expect(homeFolded(text), text);
     }
   }, skip: noHome);
+
+  test('a home a test names folds in the machine\'s stead — the pins whose '
+      'file is in a temp folder see the fold on every machine', () {
+    debugHomesInstead = ['/named/home'];
+    addTearDown(() => debugHomesInstead = null);
+    expect(homeFolded("path = '/named/home/a.png'"), "path = '~/a.png'");
+    if (noHome == false) {
+      expect(homeFolded('$home/a.png'), '$home/a.png',
+          reason: 'the machine\'s home is not read while one is named');
+    }
+  });
 }

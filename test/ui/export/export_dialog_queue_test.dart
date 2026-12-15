@@ -164,6 +164,10 @@ void main() {
 
   testWidgets('a failing job marks itself and the rest still run',
       (tester) async {
+    // The temp is the home here, so the fold below is seen on every
+    // machine — not only where the temp stands under the user's home.
+    debugHomesInstead = [temp.path];
+    addTearDown(() => debugHomesInstead = null);
     // Job 1 aims INSIDE A FILE — the write must fail.
     final blocker = File('${temp.path}/blocker')..createSync();
     final asked = ['${blocker.path}/nested', temp.path];
@@ -199,20 +203,18 @@ void main() {
     ]);
     // Card the-failed-copy-picker-and-file-errors-show-the-users-folder:
     // the failed job's line says the error's own words, the user's home in
-    // them written ~ — where this temp stands under the home (Windows).
+    // them written ~.
     final failure = [
       for (final text in tester.widgetList<Text>(find.anyText()))
         if ((text.data ?? '').contains('blocker')) text.data!,
     ];
     expect(failure, hasLength(1), reason: 'the failed job\'s line');
-    if (homeFolded(temp.path) != temp.path) {
-      expect(failure.single, contains('~'));
-      expect(
-        homeFolded(failure.single),
-        failure.single,
-        reason: 'no home is left in it to fold',
-      );
-    }
+    expect(failure.single, contains('~'));
+    expect(
+      homeFolded(failure.single),
+      failure.single,
+      reason: 'no home is left in it to fold',
+    );
   });
 
   testWidgets('clicking a queued job restores its setup and removes it',
