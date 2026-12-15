@@ -36,7 +36,7 @@ import 'package:anicel/src/ui/shortcuts/touch_shortcuts.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_scroll_behavior.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart'
-    show AppColors, buildAppTheme;
+    show AppColors, AppTypography, buildAppTheme;
 import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
     show LayerFoldTwirl;
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
@@ -538,18 +538,38 @@ void main() {
     // 관제 · 공통 (2026-12-13): 「창 너비 · 검색 줄 너비를 언어 다섯 모두에서」
     // — the recording hint, laid beside the field, left the French one 119
     // on the least window, and 68 with the keyboard's boards beside it.
-    testWidgets('⛔the search field is as wide in every language, on the '
-        'least window', (tester) async {
+    // ↩️「as wide in every language」: since -Q3 b (유저 2026-12-15) the
+    // window is as wide as its rows need, and the Chinese face sets the keys'
+    // Latin names narrower — 544.9 against 568.1 here (검증/서피스 on the
+    // Surface 2026-12-15: a field of 491 against 527 px). That pin passed
+    // only measuring each language in the face of the one before: the
+    // theme eases from face to face (MaterialApp's AnimatedTheme). What the
+    // line holds beside the field is the same in every language.
+    testWidgets('⛔the search field takes the window\'s width less the same '
+        'in every language, on the least window', (tester) async {
       final before = AppText.settings.value;
       addTearDown(() => AppText.settings.value = before);
-      final widths = <AppLanguage, double>{};
+      final besides = <AppLanguage, double>{};
       for (final language in AppLanguage.values) {
         AppText.settings.value = AppLanguageSettings(programLanguage: language);
         await pump(tester, inTheAppsFaces: true);
-        widths[language] = tester.getSize(search).width;
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(
+          Theme.of(tester.element(search)).textTheme.labelSmall?.fontFamily,
+          AppTypography.familyFor(language),
+          reason: 'premise: $language measured in its own face',
+        );
+        final field = tester.getSize(search).width;
+        expect(field, greaterThan(200), reason: '$language');
+        besides[language] = windowSize(tester).width - field;
       }
-      expect(widths.values.toSet(), hasLength(1), reason: '$widths');
-      expect(widths.values.first, greaterThan(200), reason: '$widths');
+      for (final beside in besides.values) {
+        expect(
+          beside,
+          closeTo(besides.values.first, 0.01),
+          reason: '$besides',
+        );
+      }
     });
 
     testWidgets('⛔the search line keeps its place: the field is as wide '
