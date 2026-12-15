@@ -122,6 +122,7 @@ impl Composite {
         }
         let most = cut.iter().map(|band| band.len() as u64).max().unwrap_or(0);
         let pass = kept_or_made(&self.moves.cell(Some(token)), || compile(engine, token)).clone();
+        engine.apart.works();
         let copied = engine.spares.of(engine, u64::from(stride) * most);
         let view = surface.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());

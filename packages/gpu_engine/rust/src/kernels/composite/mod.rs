@@ -107,7 +107,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 
-use crate::device::{Encoding, Engine};
+use crate::device::{Encoding, Engine, GoesOnAtRest};
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
 use crate::kernels::blend::mode::{NORMAL, PLUS};
@@ -1402,6 +1402,8 @@ pub(crate) struct Composite {
     /// A plan's own passes — shared with the thread that compiles them
     /// apart.
     passes: Arc<Passes>,
+    /// What compiles them apart ([`CompilesApart`]).
+    apart: Arc<CompilesApart>,
     /// The pages of the pool a pass binds, past the plan and the work.
     pages: Pages,
     /// The pages a pass puts its output tiles on, past those
@@ -1474,11 +1476,20 @@ impl Composite {
         let pages = Pages::new(engine, own, OWN_BUFFERS + 1)?;
         let beside = Own { storage: OWN_BUFFERS + pages.per_pass() as u32, uniform: 1 };
         let onto = Pages::writable(engine, beside, pages.end(), ONTO_PAGES)?.named("onto");
+        let passes = Arc::<Passes>::default();
+        let apart = Arc::new(CompilesApart {
+            passes: Arc::clone(&passes),
+            pages: pages.clone(),
+            onto: onto.clone(),
+        });
+        let woken: std::sync::Weak<CompilesApart> = Arc::downgrade(&apart);
+        engine.apart.wakes_at_rest(woken);
         let composite = Self {
             fulls: OnePerOutput::default(),
             moves: OnePerOutput::default(),
             drawn: drawn::Drawn::new(),
-            passes: Arc::default(),
+            passes,
+            apart,
             pages,
             onto,
             chain: OnceLock::new(),
@@ -1859,7 +1870,11 @@ impl Composite {
     /// pages where all before bound one. Each count of pages is its own pass
     /// (`Compiled::pages`), and one binding a page more costs the Galaxy Tab
     /// next to nothing (36.2 → 36.6 ms, one page to two).
+    ///
+    /// What is asked behind is compiled while the hand rests alone
+    /// ([`CompilesApart::begin`]): a pass asked is a hand at work.
     fn pass(&self, engine: &Engine, wanted: Compiled) -> (wgpu::ComputePipeline, usize) {
+        engine.apart.works();
         let widest = self.pages.per_pass();
         let full = Compiled::full(wanted.surface, widest);
         if wanted == full {
@@ -1867,11 +1882,15 @@ impl Composite {
         }
         let (made, begins) = self.passes.asked(wanted);
         let camera = Compiled { modes: wanted.modes.and(ResampleModes::CAMERA), ..wanted };
-        let readies = wanted.surface.is_some() && camera != full && self.passes.asked_behind(camera);
+        if wanted.surface.is_some() && camera != full {
+            self.passes.asked_behind(camera);
+        }
         let wider = Compiled { pages: wanted.pages + 1, ..wanted };
-        let grows = wider.pages <= widest && wider != full && self.passes.asked_behind(wider);
-        if begins || readies || grows {
-            self.compile_apart(engine);
+        if wider.pages <= widest && wider != full {
+            self.passes.asked_behind(wider);
+        }
+        if begins {
+            self.apart.begin(engine);
         }
         if let Some(made) = made {
             return (made, wanted.pages);
@@ -1892,22 +1911,6 @@ impl Composite {
     fn full(&self, engine: &Engine, surface: Option<&'static str>) -> wgpu::ComputePipeline {
         let (cell, full) = (self.fulls.cell(surface), Compiled::full(surface, self.pages.per_pass()));
         kept_or_made(&cell, || compile(engine, (&self.pages, &self.onto), full)).clone()
-    }
-
-    /// Compiles the passes asked for and not made, the latest asked first,
-    /// on a thread of its own that ends once none is left. One thread, one
-    /// pass at a time: it takes one core from the frames, whatever a session
-    /// asks for at once — a tablet has few. The latest first, as the plan on
-    /// screen now is the one likeliest to be asked again; which goes first
-    /// changes only when each is made, and no test sees it.
-    ///
-    /// Each waits its turn behind what the app compiles ahead for a hand
-    /// (`Apart`, in `device.rs`): no one waits for a pass of a plan's own.
-    fn compile_apart(&self, engine: &Engine) {
-        let (pages, onto) = (self.pages.clone(), self.onto.clone());
-        compiles_apart(engine, Arc::clone(&self.passes), move |engine, wanted| {
-            compile(engine, (&pages, &onto), wanted)
-        });
     }
 
     /// Waits for the thread compiling passes apart to end — and fails
@@ -2563,6 +2566,43 @@ fn places_of(target: &Target, runs: &[(Range<usize>, Vec<u16>)]) -> Vec<u32> {
     runs.iter().flat_map(|(run, bound)| run.clone().map(move |tile| place(run, bound, tile))).collect()
 }
 
+/// What compiles a composite's passes apart: the passes asked for, and the
+/// pages a pass binds — what its thread takes with it, and what a rest
+/// wakes for the passes asked behind ([`GoesOnAtRest`]).
+struct CompilesApart {
+    passes: Arc<Passes>,
+    pages: Pages,
+    onto: Pages,
+}
+
+impl CompilesApart {
+    /// Compiles the passes asked for and not made, the latest asked first,
+    /// on a thread of its own that ends once none is left. One thread, one
+    /// pass at a time: it takes one core from the frames, whatever a session
+    /// asks for at once — a tablet has few. The latest first, as the plan on
+    /// screen now is the one likeliest to be asked again; which goes first
+    /// changes only when each is made, and no test sees it.
+    ///
+    /// Each waits its turn behind what the app compiles ahead for a hand
+    /// (`Apart`, in `device.rs`): no one waits for a pass of a plan's own.
+    /// Those asked behind, for no plan now, wait for the hand to rest — the
+    /// law and its card are at `Apart`'s head.
+    fn begin(&self, engine: &Engine) {
+        let (pages, onto) = (self.pages.clone(), self.onto.clone());
+        compiles_apart(engine, Arc::clone(&self.passes), move |engine, wanted| {
+            compile(engine, (&pages, &onto), wanted)
+        });
+    }
+}
+
+impl GoesOnAtRest for CompilesApart {
+    fn rests(self: Arc<Self>, engine: &Engine) {
+        if self.passes.begins_at_rest() {
+            self.begin(engine);
+        }
+    }
+}
+
 /// What a composite pass is compiled for: where it puts its pixels — the
 /// output tiles, or a surface of the format `surface` names —, the R1
 /// modes its plan's maps hold, the rest compiled out (resample.wgsl), the
@@ -2646,8 +2686,9 @@ impl Compiled {
     }
 }
 
-/// The thread [`Composite::compile_apart`] starts: each pass `passes` has
-/// asked for and not made, made by `make`, till none is left — or till
+/// The thread [`CompilesApart::begin`] starts: each pass `passes` has
+/// asked for and not made — those asked behind while the hand rests
+/// ([`Passes::next`]) —, made by `make`, till none is left — or till
 /// `make` panics, which ends it as no pass left does and says what it said
 /// ([`Passes::broke`]): a panic is not left to end the thread unheard.
 fn compiles_apart(
@@ -2658,7 +2699,7 @@ fn compiles_apart(
     let engine = engine.clone();
     std::thread::spawn(move || loop {
         engine.apart.wait();
-        let Some(wanted) = passes.next() else {
+        let Some(wanted) = passes.next(|| engine.apart.resting()) else {
             return;
         };
         match catch_unwind(AssertUnwindSafe(|| make(&engine, wanted))) {

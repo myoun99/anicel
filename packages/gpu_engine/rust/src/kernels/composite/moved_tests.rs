@@ -112,6 +112,20 @@ fn every_move_from_another_on(engine: &Engine) {
     }
 }
 
+// A move is a hand at work, as a compose is: what is compiled apart for no
+// plan now waits for the next rest (device.rs, `Apart`).
+#[test]
+fn a_move_is_a_hand_at_work() {
+    let engine = an_engine_of_its_own();
+    let format = wgpu::TextureFormat::Rgba8Unorm;
+    let composite = Composite::showing(&engine, Some(format)).expect("the executor");
+    let surface = filled(&engine, SIZE, format);
+    engine.apart.rests(&engine);
+    assert!(engine.apart.resting(), "⛔premise: the hand rests");
+    composite.moved(&engine, &surface, &surface, (1, 0)).expect("the move");
+    assert!(!engine.apart.resting(), "a move puts it to work");
+}
+
 #[test]
 fn a_move_puts_every_texel_that_stays_where_it_goes_word_for_word() {
     every_move_on(first_engine());

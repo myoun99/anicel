@@ -1786,8 +1786,8 @@ pub unsafe extern "C" fn gpu_engine_pictures_give_back(engine: *const Engine, mo
 /// kept for the next ([`super::Spares`]), and keeps none that comes home
 /// from then till a compose takes one again (`Spares::rest`); and folds
 /// the tiles of the pictures it keeps, till a picture is made again
-/// (`Pictures::rests`) — on the
-/// engine's thread, in turn behind what was handed to it before
+/// (`Pictures::rests`); and wakes what is compiled apart for no plan now
+/// (`Apart::rests`) — on the engine's thread, in turn behind what was handed to it before
 /// ([`Engine::posted`]), its caller waiting for none of it. ⛔Not ahead of
 /// that turn: a compose handed over and not yet run takes a spare as it
 /// runs, a hand at work by the engine's books, and what it brought home
@@ -1823,6 +1823,7 @@ pub unsafe extern "C" fn gpu_engine_pictures_rest(
         // SAFETY: live till this has run (the function's contract).
         let engine = unsafe { &*handed.taken() };
         engine.spares.rest();
+        engine.apart.rests(engine);
         engine.pictures.rests(engine, told_by(told, number));
         Some(())
     });

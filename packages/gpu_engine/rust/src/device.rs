@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe, Location};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{mpsc, Arc, Condvar, Mutex, OnceLock, PoisonError};
+use std::sync::{mpsc, Arc, Condvar, Mutex, OnceLock, PoisonError, Weak};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
@@ -439,14 +439,30 @@ impl Kernels {
 /// isolate waiting here outlived it: the app closed while it compiled ahead
 /// stayed till it was killed (the-windows-app-stays-after-its-window-closes,
 /// 2026-11-16 — `GpuEngine.compilesApartLetGo` has the measure).
+///
+/// 🚨WHAT IS COMPILED APART FOR NO PLAN NOW TAKES IT WHILE THE HAND RESTS
+/// ALONE ([`Apart::rests`] till [`Apart::works`]) — a composite's passes
+/// asked behind (`Composite::pass`), woken at the next rest where a hand
+/// came first ([`GoesOnAtRest`]). 🔬Card the-first-stroke-after-launch-
+/// holds-one-screen-61-ms-on-the-surface (브러시/렌더링 · 검증/서피스
+/// 12-15): a compile under way as a stroke began held its first frame
+/// 57–70 ms on the Surface Pro 11 — the engine's thread 11–29 ms in a move
+/// and 11–20 in a show that take 2–4 ms with none running. A compile is not
+/// cut short: one begun at rest is through before the next is taken.
 #[derive(Clone, Default)]
 pub(crate) struct Apart(Arc<(Mutex<ApartHolds>, Condvar)>);
 
-/// How many hold what is compiled apart, and — for the tests — how many
-/// wait for them.
+/// How many hold what is compiled apart, whether the hand rests and what
+/// goes on then, and — for the tests — how many wait for the holds.
 #[derive(Default)]
 struct ApartHolds {
     holds: usize,
+    /// Whether the hand rests: from a rest ([`Apart::rests`]) till a hand
+    /// is at work again ([`Apart::works`]).
+    resting: bool,
+    /// What goes on while the hand rests, woken at each rest, each till it
+    /// is dropped ([`GoesOnAtRest`]).
+    waking: Vec<Weak<dyn GoesOnAtRest>>,
     #[cfg(test)]
     waiting: usize,
 }
@@ -489,11 +505,51 @@ impl Apart {
         self.holds().holds
     }
 
+    /// A hand is at work — a compose, a move: what goes on at rest waits
+    /// for the next ([`Apart::rests`]).
+    pub(crate) fn works(&self) {
+        self.holds().resting = false;
+    }
+
+    /// The hand rests: what goes on at rest is woken ([`GoesOnAtRest`]),
+    /// here, past the lock.
+    pub(crate) fn rests(&self, engine: &Engine) {
+        let waking: Vec<Arc<dyn GoesOnAtRest>> = {
+            let mut held = self.holds();
+            held.resting = true;
+            held.waking.iter().filter_map(Weak::upgrade).collect()
+        };
+        for each in waking {
+            each.rests(engine);
+        }
+    }
+
+    /// Whether the hand rests ([`Apart::rests`] till [`Apart::works`]).
+    pub(crate) fn resting(&self) -> bool {
+        self.holds().resting
+    }
+
+    /// `goes_on` woken at each rest from here on, till it is dropped.
+    pub(crate) fn wakes_at_rest(&self, goes_on: Weak<dyn GoesOnAtRest>) {
+        let mut held = self.holds();
+        held.waking.retain(|each| each.strong_count() > 0);
+        held.waking.push(goes_on);
+    }
+
     /// How many wait for the holds to be let go.
     #[cfg(test)]
     pub(crate) fn waiting(&self) -> usize {
         self.holds().waiting
     }
+}
+
+/// What goes on while the hand rests ([`Apart::rests`]): woken at each
+/// rest, and asking [`Apart::resting`] before each step of it, it stops
+/// once a hand is at work — for the next rest to wake it again.
+pub(crate) trait GoesOnAtRest: Send + Sync {
+    /// The hand rests: goes on with what it has, its caller waiting for
+    /// none of it.
+    fn rests(self: Arc<Self>, engine: &Engine);
 }
 
 /// A turn at the device's shader compiler: what [`Engine::compiling`] runs
