@@ -890,15 +890,14 @@ class AnicelFileService {
     ///
     /// ⚠️What the save [left] unwritten on purpose — a picture no owner
     /// shows, kept where its bytes are — is not lost.
-    /// The file [key] was read from, as the writers choose it: a clean cel
-    /// with a ref streams from that ref, and a dirty one is read from RAM,
-    /// its park in the room, or — held nowhere else — its ref
-    /// ([_workForDirtyKey]). RAM loses nothing, so a lost cel read from no
-    /// ref was read from the room.
+    /// The file [key] was read from: its ref, where it has one — a clean
+    /// cel streams from it, a moved one is read from it —, else its park in
+    /// the room ([_workForDirtyKey]); RAM loses nothing. ⚠️No cel with a
+    /// ref is read from a park: an edit lets the ref go with the picture
+    /// it replaces ([BrushFrameStore.storeBakedSurface]), and a hot cel
+    /// with a ref is written from RAM.
     LostWithItsFile lostWith(BrushFrameKey key) =>
-        baked.fileRefs.containsKey(key) &&
-            (!dirty.contains(key) ||
-                !baked.hot.containsKey(key) && !baked.cold.containsKey(key))
+        baked.fileRefs.containsKey(key)
         ? LostWithItsFile.projectFile
         : LostWithItsFile.runsRoom;
 
