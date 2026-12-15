@@ -432,7 +432,9 @@ quiet "$E/away" sync
 
 say "D2 an offer SENT AGAIN while its land waited stays on the mirror, with its stamp, for the next receive — the copy the trunk holds all of goes"
 quiet "$E/away" open again; commit "$AW/lane-surface11-again" a2.txt "first"
-quiet "$E/away" send again; quiet "$E/away" backup
+quiet "$E/away" backup
+git -C "$AW/lane-surface11-again" commit -q --amend -m "first, said again"
+quiet "$E/away" send again
 quiet "$E/home" receive surface11/again
 commit "$AW/lane-surface11-again" a3.txt "a fix sent while the land waited"
 quiet "$E/away" gate again; quiet "$E/away" send again
@@ -442,7 +444,7 @@ has "the commit received lands" "$O" "merged work/surface11/again"
 has "and says the offer stays" "$O" "sent/surface11/again on backup is at ${AGAIN:0:10}, which master does not hold — it stays"
 check "the offer sent again is still on the mirror" "$(git -C "$E/mirror.git" rev-parse -q --verify sent/surface11/again)" "$AGAIN"
 check "with its stamp" "$(git -C "$E/mirror.git" rev-parse -q --verify gated/surface11/again)" "$AGAIN"
-lacks "the copy of the commit that landed left it" "$(mirror_heads)" "work/surface11/again"
+lacks "the copy the trunk holds left it — backed up before an amend, a commit this machine never had" "$(mirror_heads)" "work/surface11/again"
 check "incoming offers it again" "$(cd "$E/home" && bash tool/lane.sh incoming | grep -c '^surface11/again$')" 1
 quiet "$E/home" receive surface11/again
 O=$(out "$E/home" land surface11/again)
