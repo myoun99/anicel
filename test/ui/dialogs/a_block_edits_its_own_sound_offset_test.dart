@@ -5,6 +5,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_frame_count_settings.dart';
 import 'package:anicel/src/models/audio_clip.dart';
 import 'package:anicel/src/models/media_asset.dart';
+import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/services/audio/wav16_header.dart';
 import 'package:anicel/src/ui/dialogs/se_instance_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -61,6 +62,7 @@ void main() {
     Future<ValueNotifier<SeInstanceDialogResult?>> open(
       WidgetTester tester,
       List<SeInstanceAudioLink> links,
+      {ProjectFrameRate rate = ProjectFrameRate.fps24}
     ) async {
       final result = ValueNotifier<SeInstanceDialogResult?>(null);
       await tester.binding.setSurfaceSize(const Size(900, 900));
@@ -73,7 +75,10 @@ void main() {
                 onPressed: () async => result.value =
                     await showDialog<SeInstanceDialogResult>(
                       context: context,
-                      builder: (_) => SeInstanceDialog(linkedAudio: links),
+                      builder: (_) => SeInstanceDialog(
+                        linkedAudio: links,
+                        frameRate: rate,
+                      ),
                     ),
                 child: const Text('go'),
               ),
@@ -144,6 +149,28 @@ void main() {
           shownIn(tester, 'se-offset-0-koma-field'),
         ),
         ('1', '6'),
+      );
+    });
+
+    testWidgets('…counted at the PROJECT\'s rate: thirty frames at 30 fps are '
+        'one second and no koma', (tester) async {
+      addTearDown(
+        () => AppFrameCountSettings.settings.value =
+            const AppFrameCountSettings(),
+      );
+      AppFrameCountSettings.settings.value = const AppFrameCountSettings(
+        lastEntry: FrameCountEntry.secondsPlusFrames,
+      );
+      await open(tester, [
+        link(0, offsetFrames: 30),
+      ], rate: const ProjectFrameRate.integer(30));
+
+      expect(
+        (
+          shownIn(tester, 'se-offset-0-seconds-field'),
+          shownIn(tester, 'se-offset-0-koma-field'),
+        ),
+        ('1', '0'),
       );
     });
 
