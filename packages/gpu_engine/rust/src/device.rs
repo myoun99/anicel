@@ -1042,9 +1042,10 @@ impl Engine {
     /// where it could be caught. With [`used`] asked again, the keys test
     /// ran green alone on WSL's lavapipe — mesa 25.2.8 and 26.0.8, the CI
     /// runners' — so the kernels since 11-23 may be why it stands now. CI
-    /// is the experiment that is left: the first bundle after build 1110
-    /// carries this, and its Linux shards are read. Green, and this stays;
-    /// red, and [`asked`] comes back with the stack the run left.
+    /// is the experiment that is left: the next bundle carries this, and its
+    /// Linux shards are read (관제 12-16 03:0x — the first bundle after build
+    /// 1110 went by without it). Green, and this stays; red, and [`asked`]
+    /// comes back with the stack the run left.
     #[cfg(not(test))]
     fn open_for_flutter_test() -> Option<Self> {
         Self::first_within(|most| asked(most).map(used))
