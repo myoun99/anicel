@@ -813,12 +813,16 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       ],
     ),
     // 타임시트+콘티+컷봉투 한 버튼 — the three sheets that describe the same
-    // cut, read beside the drawing.
+    // cut, read beside the drawing. I-195's stopwatch shares it
+    // (the-onion-group-holds-five-panels-Q3, 유저 2026-12-15: 「시트 버튼에
+    // 넣고, 상단 띠로 옮길 땐 깔 수 있는 패널만 간다」): carried to the top
+    // strip, the sheets go and it stays ([_WorkspaceRail.floorPanelsOf]).
     EditorWorkspace.railGroupId(right: true, slot: 2): DockGroup(
       tabs: [
         EditorWorkspace.timesheetTabId,
         EditorWorkspace.conteTabId,
         EditorWorkspace.envelopeTabId,
+        EditorWorkspace.stopwatchTabId,
       ],
     ),
     // 해당버튼 밑에 미디어브라우저, 미디어브라우저밑에 어니언스킨.
@@ -833,17 +837,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // button there, so the tab shared one. ↩️It stands on the LEFT strip
     // now, under the tool settings (유저 2026-12-14, above) — that strip's
     // third button, which the same test holds to the shortest window.
-    // I-195's stopwatch shares it too, for the same 14px. I-199's effects
-    // panel and I-213's finishing panel did, until they stood apart (유저
-    // 2026-12-15, the-onion-group-holds-five-panels-Q2 = A, above): 「그 외
-    // 어니언스킨패널에 너무 모여있는것도 알기쉽게 항목화해서 다른곳에」 — the
-    // onion stays where it was put, under the media browser.
-    // ⚠️A put the stopwatch in the sheets' button, but a top strip group
-    // holds canvas-base panels alone (I-147, [_placeHolds]): with it there
-    // the sheets could no longer be carried to the top strip. Where it goes
-    // is the user's: the-onion-group-holds-five-panels-Q3.
+    // I-195's stopwatch, I-199's effects panel and I-213's finishing panel
+    // did too, until they stood apart (유저 2026-12-15, the-onion-group-
+    // holds-five-panels-Q2 = A, above): 「그 외 어니언스킨패널에 너무
+    // 모여있는것도 알기쉽게 항목화해서 다른곳에」 — the onion stays where it
+    // was put, under the media browser; the stopwatch is in the sheets'
+    // button (-Q3, above).
     EditorWorkspace.railGroupId(right: true, slot: 4): DockGroup(
-      tabs: [EditorWorkspace.onionSkinTabId, EditorWorkspace.stopwatchTabId],
+      tabs: [EditorWorkspace.onionSkinTabId],
     ),
     // 서브 뷰어 (유저 확정 ⑥): right under the media pool it is opened
     // from, and its group ships CLOSED — a reference panel earns its

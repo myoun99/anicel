@@ -818,28 +818,31 @@ void main() {
       await press(tester, EditorWorkspace.rightGroupId);
       await press(tester, media);
       await press(tester, onion);
-      // Four groups, and the rail between its ends: the colours above the
-      // window, the onion below it.
-      railPosition(tester, right: true).jumpTo(330);
+      // Four groups, and the rail scrolled past the sheets: the colours
+      // and the sheets above the window.
+      final position = railPosition(tester, right: true);
+      position.jumpTo(
+        position.pixels +
+            bodyOf(tester, sheets).bottom -
+            tester.getRect(railScroll(right: true)).top +
+            10,
+      );
       await tester.pumpAndSettle();
       expect(
-        bodyOf(tester, EditorWorkspace.rightGroupId).bottom,
+        bodyOf(tester, sheets).bottom,
         lessThan(tester.getRect(railScroll(right: true)).top),
         reason: 'premise',
       );
-      expect(
-        bodyOf(tester, onion).top,
-        greaterThan(tester.getRect(railScroll(right: true)).bottom),
-        reason: 'premise',
-      );
 
-      // The stopwatch rides with the onion: hidden and asked for again, it
-      // lands in the group below the window. ↩️The tool sizes did, till
-      // they took the left strip's third button (유저 2026-12-14).
+      // The stopwatch rides with the sheets: hidden and asked for again, it
+      // lands in the group above the window. ↩️It rode with the onion till
+      // it took the sheets' button (the-onion-group-holds-five-panels-Q3,
+      // 유저 2026-12-15); the tool sizes did, till they took the left
+      // strip's third button (유저 2026-12-14).
       await tapPanelsDrawerRow(tester, 'panels-menu-item-stopwatch');
       await tapPanelsDrawerRow(tester, 'panels-menu-item-stopwatch');
 
-      expectInTheWindow(tester, onion);
+      expectInTheWindow(tester, sheets);
     });
 
     testWidgets('a group already in view leaves the rail where it was', (

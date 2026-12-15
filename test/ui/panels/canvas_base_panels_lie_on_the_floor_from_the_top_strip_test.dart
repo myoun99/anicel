@@ -15,6 +15,7 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/media/media_viewer_tab_host.dart';
 import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
+import 'package:anicel/src/ui/panels/stopwatch_panel.dart';
 import 'package:anicel/src/ui/panels/workspace_layout_store.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
@@ -153,11 +154,14 @@ void main() {
 
     await carry(tester, sheets, () => railGroupButton(top(1)));
 
-    expect(railGroupButton(sheets), findsNothing);
     for (final slot in [1, 2, 3]) {
       expect(railGroupButton(top(slot)), findsOneWidget, reason: top(slot));
     }
     expect(railGroupButton(top(4)), findsNothing);
+    // 🗣️the-onion-group-holds-five-panels-Q3 (유저 2026-12-15): 「시트 버튼에
+    // 넣고, 상단 띠로 옮길 땐 깔 수 있는 패널만 간다」 — the stopwatch, no
+    // canvas-base panel, stays on the sheets' side button, alone.
+    expect(railGroupButton(sheets), findsOneWidget);
     // The rule's margin stands before them, as on its other side.
     final first = tester.getRect(railGroupButton(top(1)));
     final ruleFinder = find.byType(StripGroupRule);
@@ -178,6 +182,33 @@ void main() {
       tester.getRect(find.byType(TimesheetTabHost)).width,
       greaterThan(floor.width / 2),
     );
+    // What stayed behind is the side button's: it opens the stopwatch.
+    expect(find.byType(StopwatchPanel), findsNothing, reason: '⛔premise');
+    await tester.tap(railGroupButton(sheets));
+    await tester.pumpAndSettle();
+    expect(find.byType(StopwatchPanel), findsOneWidget);
+    expect(find.byType(TimesheetTabHost), findsOneWidget);
+  });
+
+  testWidgets('the stopwatch in front, the sheets carried up: the first that '
+      'went lies on the floor — what stayed behind lands nowhere', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    final tab = find.byKey(
+      ValueKey<String>('panel-tab-${EditorWorkspace.stopwatchTabId}'),
+    );
+    await tester.ensureVisible(tab);
+    await tester.pumpAndSettle();
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    expect(find.byType(StopwatchPanel), findsOneWidget, reason: '⛔premise');
+
+    await carry(tester, sheets, () => railGroupButton(top(1)));
+
+    expect(find.byType(TimesheetTabHost), findsOneWidget);
+    expect(mainCanvasPanel(), findsNothing);
+    expect(find.byType(StopwatchPanel), findsNothing, reason: 'its button shut');
   });
 
   testWidgets('🚨a run plays with a sheet on the floor — its clock ticks where '

@@ -11,7 +11,6 @@ import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/overflow_scrollers.dart';
 
-import '../../helpers/rail_group_button.dart';
 import '../../helpers/text_finders.dart';
 
 /// 🗣️I-195 (유저 2026-12-05): 「스톱워치 패널? 콘티작업용? 최대한 심플하면서
@@ -230,7 +229,8 @@ void main() {
     });
   });
 
-  testWidgets('in the app: the stopwatch rides the onion\'s group, and its '
+  testWidgets('in the app: the stopwatch rides the sheets\' group, open from '
+      'the start, and its '
       '「블록에 적용」 is the timeline\'s N코마 — the block it stands on takes '
       'the frames, and it is dark where 1코마 is', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1600, 1000));
@@ -242,8 +242,6 @@ void main() {
     final session = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;
-    await tester.tap(railGroupButton('rail-R4'));
-    await tester.pumpAndSettle();
     final tab = key('panel-tab-${EditorWorkspace.stopwatchTabId}');
     await tester.ensureVisible(tab);
     await tester.pumpAndSettle();
