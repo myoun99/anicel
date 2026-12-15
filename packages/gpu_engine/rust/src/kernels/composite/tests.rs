@@ -23,10 +23,14 @@ use crate::kernels::effects::matrix_tests::{Matrix, each, graded};
 use crate::kernels::effects::{KeyRun, MATRIX_WORDS, matrix_words};
 use crate::kernels::mask::tests::masked;
 use crate::kernels::mask::{Mask, MaskBox};
+use crate::kernels::pool::folded_tests::{numbered, told};
 use crate::kernels::shared::tests::{Picture, premultiplied, window};
 use crate::kernels::shared::{ResampleMap, ResampleMode, ResampleModes, words_buffer};
 use crate::kernels::warp::Boxed;
 use crate::testing::{an_engine_of_its_own, assert_pinned, first_engine, read_buffer};
+use crate::told::Listener;
+
+use super::abi::gpu_engine_pictures_rest;
 
 pub(crate) struct Rig {
     pub(crate) engine: &'static Engine,
@@ -2625,6 +2629,40 @@ fn a_pass_readies_the_one_its_copies_read_in_once_they_move() {
     engine.apart.let_go();
     rig.composite.settle();
     assert!(picture == widest(&held(stretched)), "the stretched rows' picture");
+}
+
+// 🚨The app's rest is the rest the passes asked behind wait for: told
+// the hand rests (`gpu_engine_pictures_rest`, the app's
+// `GpuEngine._rests`), the engine makes them — the one call out of the
+// tests that says a hand rests. 🔬검증/메인PC 12-15 (card the-first-stroke-
+// after-launch-holds-one-screen-61-ms-on-the-surface): with that call's
+// rest gone every test stayed green, the tests each saying it themselves,
+// and in the app no pass asked behind would ever be made.
+#[test]
+fn the_app_s_rest_makes_the_passes_asked_behind() {
+    let engine = an_engine_of_its_own();
+    let composite = Composite::new(&engine).expect("compile the composite");
+    let own = Compiled {
+        surface: None,
+        modes: ResampleModes::default(),
+        levels: 1,
+        masked: false,
+        windowed: false,
+        normal: true,
+        outlined: false,
+        pages: 1,
+        variant: 0,
+    };
+    let _ = composite.pass(&engine, own, ResampleModes::default());
+    composite.settle();
+    let grown = Compiled { pages: 2, ..own };
+    assert!(composite.passes.made(grown).is_none(), "⛔premise: asked behind, a hand at work");
+    // SAFETY: the engine is live through the call, and till what it hands
+    // over has run — waited for on its thread below.
+    unsafe { gpu_engine_pictures_rest(&engine, Listener::of(told), numbered()) };
+    engine.on_thread(|| ());
+    composite.settle();
+    assert!(composite.passes.made(grown).is_some(), "made at the app's rest");
 }
 
 // A pass asked behind that a plan then asks for is the plan's: compiled
