@@ -6,7 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 /// the Microsoft Store package is the Windows release build, packed by
 /// `tool/msix_pack.sh` with `windows/msix/AppxManifest.xml`. Only the
 /// control tower's round runs that script, so what would fail first at
-/// Partner Center is read here.
+/// Partner Center is read here — and what it packs is read back out of the
+/// package by `tool/msix_pack_test.sh`, by hand (the suite starts no
+/// process).
 void main() {
   final manifest = File('windows/msix/AppxManifest.xml').readAsStringSync();
   final script = File('tool/msix_pack.sh').readAsStringSync();
