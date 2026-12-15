@@ -515,29 +515,53 @@ void main() {
       });
 
       // 검증/메인PC 12-15 (card F-710): each sound's offset was a step of
-      // its own, so an OK that moved two took two undos and more.
-      testWidgets('🚨one OK is one undo: two sounds moved, and the words with '
-          'them, come back together', (tester) async {
+      // its own, so an OK that moved two took two undos and more. And 12-16
+      // (card an-se-window-s-ok-takes-one-undo): the gain and the sound
+      // taken off are writes of the same OK — a pin that moved offsets
+      // alone stayed green with them out of the step.
+      testWidgets('🚨one OK is one undo: two sounds moved, a gain set and a '
+          'sound taken off come back together', (tester) async {
+        final first = take('first.wav');
+        final second = take('second.wav');
+        final third = take('third.wav');
         final s = await standingOnSounds(tester, [
-          (path: take('first.wav'), offsetFrames: 2),
-          (path: take('second.wav'), offsetFrames: 4),
+          (path: first, offsetFrames: 2),
+          (path: second, offsetFrames: 4),
+          (path: third, offsetFrames: 6),
         ]);
-        List<int> held() => [
+        List<(String, int, double)> held() => [
           for (final clip in s.activeTrack.seLayers.first.audioClips)
-            clip.offsetFrames,
+            (clip.filePath, clip.offsetFrames, clip.gain),
         ];
+        final before = held();
+        final gain = before[1].$3;
+        expect(gain, isNot(0.25), reason: '⛔premise: the gain moves');
         final context = await contextFrom(tester);
 
         final editing = doors['timeline']!(context, s);
         await tester.pumpAndSettle();
         await typeOnThePad(tester, 'se-offset-0-field', '7');
         await typeOnThePad(tester, 'se-offset-1-field', '9');
+        tester
+            .widget<FieldSlider>(
+              find.byKey(const ValueKey<String>('se-gain-1')),
+            )
+            .onChanged!(0.25);
+        await tester.pumpAndSettle();
+        final unlink = find.byKey(const ValueKey<String>('se-unlink-audio-2'));
+        await tester.ensureVisible(unlink);
+        await tester.pumpAndSettle();
+        await tester.tap(unlink);
+        await tester.pumpAndSettle();
         await pressOk(tester);
         await editing;
-        expect(held(), [7, 9], reason: '⛔premise: both written');
+        expect(held(), [
+          (first, 7, before[0].$3),
+          (second, 9, 0.25),
+        ], reason: '⛔premise: all three written');
 
         s.undo();
-        expect(held(), [2, 4]);
+        expect(held(), before);
       });
 
       testWidgets('🚨on a cut past the first the block is shown where it '
