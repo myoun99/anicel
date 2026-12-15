@@ -194,9 +194,12 @@ void main() {
       );
       expect(strong.toJson()['strength'], 'strong');
       expect(InstructionEvent.fromJson(strong.toJson()), strong);
+      final weak = strong.copyWith(strength: () => InstructionStrength.weak);
+      expect(strong, isNot(weak));
       expect(
-        strong,
-        isNot(strong.copyWith(strength: () => InstructionStrength.weak)),
+        strong.writing,
+        isNot(weak.writing),
+        reason: 'what a block says, as its block keeps it',
       );
       const bare = InstructionEvent(instructionId: 'df', length: 6);
       expect(bare.toJson().containsKey('strength'), isFalse);

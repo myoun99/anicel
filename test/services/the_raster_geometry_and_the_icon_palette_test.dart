@@ -282,6 +282,14 @@ void main() {
       expect(instructionIconFor('fade-in'), Icons.visibility);
     });
 
+    // 🗣️I-225-Q1 (유저 2026-12-15): 「고르는 목록에서만 뺀다」 — a vocabulary
+    // a project saved still holds PAN UP and PAN DOWN, and its blocks keep
+    // their faces.
+    test('🎯the terms the standard list let go keep their faces', () {
+      expect(instructionIconFor('pan-up'), Icons.arrow_upward);
+      expect(instructionIconFor('pan-down'), Icons.arrow_downward);
+    });
+
     test('the keys are symbolic, not glyph names — the model stores THESE', () {
       expect(instructionIconPalette.keys, contains('track-up'));
       expect(instructionIconPalette.keys, isNot(contains('zoom_in')));
