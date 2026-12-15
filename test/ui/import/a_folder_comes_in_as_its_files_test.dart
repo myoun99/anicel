@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/home_folded.dart';
 import 'package:anicel/src/services/persistence/file_type_groups.dart'
     show openableExtensions;
 import 'package:anicel/src/services/persistence/folder_grant.dart';
@@ -268,8 +269,10 @@ void main() {
     final fromFolder = await knock(tester, [handedPath(cut.folder)]);
 
     expect(fromFiles, [
+      // The refusal names its file with the user's home written ~; the
+      // window is handed the real paths.
       'notice: ${AppText.strings.unsupportedFileMessage(openableExtensions)} '
-          '${[files[3].path]}',
+          '${[homeFolded(files[3].path!)]}',
       'brushes: Pack.abr',
       'notice: brushes from Pack.abr []',
       'window: ${[for (final file in files.take(3)) file.path]}',

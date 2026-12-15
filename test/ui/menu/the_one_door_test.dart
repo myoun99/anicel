@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/home_folded.dart';
 import 'package:anicel/src/services/persistence/file_type_groups.dart'
     show openableExtensions;
 import 'package:anicel/src/services/persistence/folder_grant.dart';
@@ -330,8 +331,9 @@ void main() {
 
     expect(
       named,
-      [spelled('${folder.path}/notes.docx')],
-      reason: 'named as every pick names a refusal — a file by its path',
+      [homeFolded(spelled('${folder.path}/notes.docx'))],
+      reason: 'named as every pick names a refusal — a file by its path, '
+          'the user\'s home written ~',
     );
     expect(
       said,

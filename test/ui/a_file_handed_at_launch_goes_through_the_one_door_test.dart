@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/main.dart' show AnicelApp;
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/home_folded.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/brush_preset.dart';
 import 'package:anicel/src/models/brush_preset_id.dart';
@@ -114,7 +115,9 @@ void main() {
 
   final notice = find.byKey(const ValueKey<String>('unsupported-file-notice'));
 
-  /// The files the notice on screen names.
+  /// The files the notice on screen names — by their paths, the user's
+  /// home written ~ (card
+  /// the-failed-copy-picker-and-file-errors-show-the-users-folder).
   List<String> named(WidgetTester tester) => tester
       .widget<AppConfirmDialog>(find.byType(AppConfirmDialog))
       .details
@@ -232,7 +235,7 @@ void main() {
     final said = tester.widget<AppConfirmDialog>(find.byType(AppConfirmDialog));
     expect(said.title, ja.unsupportedFileTitle);
     expect(said.message, ja.unsupportedFileMessage(openableExtensions));
-    expect(named(tester), [path]);
+    expect(named(tester), [homeFolded(path)]);
   });
 
   // The channel's files can come as early: Android says the file that
@@ -266,7 +269,7 @@ void main() {
 
     final said = tester.widget<AppConfirmDialog>(find.byType(AppConfirmDialog));
     expect(said.title, ja.unsupportedFileTitle);
-    expect(named(tester), [path]);
+    expect(named(tester), [homeFolded(path)]);
   });
 
   // The same card's 덤: the import window named a file Windows opened the
@@ -284,7 +287,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(named(tester), [path]);
+    expect(named(tester), [homeFolded(path)]);
   });
 
   testWidgets('the app hands its shell what it was opened with', (
@@ -323,7 +326,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(notice, findsOneWidget);
-    expect(named(tester), [path]);
+    expect(named(tester), [homeFolded(path)]);
 
     await tester.pumpWidget(const SizedBox());
     expect(
@@ -369,7 +372,7 @@ void main() {
     ]);
     await tester.pumpAndSettle();
     expect(notice, findsOneWidget, reason: 'a FILE: no folder is handed');
-    expect(named(tester), [path]);
+    expect(named(tester), [homeFolded(path)]);
     await closeTheNotice();
   });
 
