@@ -591,8 +591,9 @@ void main() {
       expect(brushRows(tester), [maru]);
       expect(saysWhere(maru, 'Inks'), findsOneWidget);
 
+      // The chip with the key sought lets it go (-Q6 a).
       await tester.tap(
-        find.byKey(const ValueKey<String>('shortcut-search-by-key-clear')),
+        find.byKey(const ValueKey<String>('shortcut-search-by-key')),
       );
       await tester.pump();
       expect(brushRows(tester), [

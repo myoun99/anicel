@@ -45,6 +45,7 @@ import '../widgets/ellipsis_text.dart';
 import '../widgets/overflow_scrollers.dart';
 import '../widgets/owning_draggable.dart';
 import '../widgets/pill_strip.dart';
+import '../widgets/settings_rows.dart' show settingsHelpTooltip;
 import '../theme/app_theme.dart';
 import '../text/text_measure.dart';
 import '../text/typed_text.dart';
@@ -785,7 +786,7 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
         sought: _sought,
         recording: _recording is _ForSearch,
         onRecord: () => _startRecording(const _ForSearch()),
-        onClear: _sought == null ? null : () => setState(() => _sought = null),
+        onClear: () => setState(() => _sought = null),
       ),
     ];
     return LayoutBuilder(
@@ -1565,16 +1566,8 @@ Widget _recordingHint(
   ),
 );
 
-/// A key as the window shows it — [red] where it clashes.
-Widget _keyChip(ThemeData theme, String label, {bool red = false}) => Chip(
-  label: Text(label, style: theme.textTheme.labelSmall),
-  visualDensity: VisualDensity.compact,
-  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-  backgroundColor: red ? theme.colorScheme.errorContainer : null,
-);
-
-/// A row's key as the window shows it ([_keyChip]), pressed to record
-/// another in its place (🗣️I-204: 「기존 단축키 변경은 해당 키 알약 눌러서
+/// A row's key as the window shows it — red where it clashes — pressed to
+/// record another in its place (🗣️I-204: 「기존 단축키 변경은 해당 키 알약 눌러서
 /// 바꿀수있게」).
 class _KeyPill extends StatelessWidget {
   const _KeyPill({
@@ -1618,8 +1611,9 @@ class _KeyPill extends StatelessWidget {
   }
 }
 
-/// The ⌨ that starts a recording: a row's new key, or the key the list is
-/// searched by (I-168: 「키보드 단축키 지정하는거 재사용해서」).
+/// The ⌨ that starts a row's recording: its new key. ↩️The key the list
+/// is searched by too (I-168: 「키보드 단축키 지정하는거 재사용해서」), till
+/// that became the search's chip ([_KeySearch], -Q6 a).
 Widget _recordButton({
   required String keyValue,
   required String tooltip,
@@ -1650,18 +1644,25 @@ final class _ForSearch extends _Recording {
   const _ForSearch();
 }
 
-/// The search by key beside the search by words (I-168): the rows' own ⌨
-/// — pressed, the next key is the one sought, and the list keeps the
-/// actions that hold it — and a ↺ that lets the key go, dead while none
-/// is sought.
+/// The search by key beside the search by words (I-168): ONE chip — ⌨
+/// and 「단축키 검색」 while no key is sought, pressed to take the next key
+/// as the one sought, and the list keeps the actions that hold it; the
+/// key sought and ✕ once one is, pressed to let it go.
 ///
-/// ⛔Its PLACE is always there (「없다가 생기는 UI 금지」): the key sought
-/// stands in a slot of its own width whether one is sought or not — a long
-/// one shrunk to fit it. The recording's hint stands in the list's heading
-/// ([_ShortcutSettingsDialogState._listHeading]), a line that is always
-/// there. ↩️The hint and the key shared this slot, laid as wide as the
-/// hint — the French one took 301 of the line, and with the keyboard's
-/// boards beside it (Q4 a) the search field came to 68.
+/// 🗣️the-shortcut-window-reads-like-the-pros-Q6 a (유저 2026-12-16,
+/// 「시안대로 칩 하나」): the drawing approved (-Q4 a) has this one chip.
+/// ↩️I-168's ⌨ (a tooltip and no words), a ↺ that let the key go (「리셋
+/// 버튼으로 리셋」) and a slot the key stood in — kept from before the
+/// drawing, unasked, when the window was built to it (저장, 12-13).
+///
+/// ⛔Its PLACE is always the same ([width]), whatever it says (「없다가
+/// 생기는 UI 금지」 — the search field beside it keeps its width): words or
+/// a key longer than that are shrunk to fit it. The recording's hint
+/// stands in the list's heading ([_ShortcutSettingsDialogState.
+/// _listHeading]), a line that is always there. ↩️The hint and the key
+/// shared the slot, laid as wide as the hint — the French one took 301 of
+/// the line, and with the keyboard's boards beside it (Q4 a) the search
+/// field came to 68.
 class _KeySearch extends StatelessWidget {
   const _KeySearch({
     required this.sought,
@@ -1673,46 +1674,63 @@ class _KeySearch extends StatelessWidget {
   final SingleActivator? sought;
   final bool recording;
   final VoidCallback onRecord;
-  final VoidCallback? onClear;
+  final VoidCallback onClear;
 
-  /// The sought key's slot: Ctrl+Shift+Alt+K's chip at its own size.
-  static const double _slotWidth = 132;
+  /// The chip's place: Ctrl+Shift+Alt+K with its ✕ at its own size, 179.4
+  /// in the app's faces, which holds the words of every language but the
+  /// French (en 162.1 · ja 153.6 · ko 108.4 · zh 107.5; fr 211.6, shrunk —
+  /// measured 2026-12-16).
+  static const double width = 180;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final key = sought;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: _slotWidth,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: key == null || recording
-                ? null
-                : FittedBox(
-                    key: const ValueKey<String>(
-                      'shortcut-search-by-key-sought',
-                    ),
-                    fit: BoxFit.scaleDown,
-                    child: _keyChip(theme, keyLabelHere(key)),
-                  ),
+    final key = recording ? null : sought;
+    final onPressed = key == null ? onRecord : onClear;
+    final words = theme.textTheme.labelSmall;
+    return SizedBox(
+      width: width,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: width),
+          child: settingsHelpTooltip(
+            key == null ? null : AppText.strings.shortcutSearchByKeyClear,
+            ControlPressClaim(
+              onPressed: onPressed,
+              child: ActionChip(
+                key: const ValueKey<String>('shortcut-search-by-key'),
+                avatar: const Icon(Icons.keyboard, size: 16),
+                label: key == null
+                    ? Text(AppText.strings.shortcutSearchByKey, style: words)
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            keyLabelHere(key),
+                            key: const ValueKey<String>(
+                              'shortcut-search-by-key-sought',
+                            ),
+                            style: words,
+                          ),
+                          const SizedBox(width: 4),
+                          const Icon(Icons.close, size: 12),
+                        ],
+                      ),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                // The key sought wears the accent's wash — a state shown
+                // by colour alone, as a picked pill is.
+                backgroundColor: key == null
+                    ? null
+                    : theme.colorScheme.primaryContainer,
+                onPressed: silentPress(onPressed),
+              ),
+            ),
           ),
         ),
-        _recordButton(
-          keyValue: 'shortcut-search-by-key',
-          tooltip: AppText.strings.shortcutSearchByKey,
-          onPressed: onRecord,
-        ),
-        AppIconButton(
-          keyValue: 'shortcut-search-by-key-clear',
-          tooltip: AppText.strings.shortcutSearchByKeyClear,
-          icon: const Icon(Icons.restart_alt),
-          onPressed: onClear,
-          resets: true,
-        ),
-      ],
+      ),
     );
   }
 }

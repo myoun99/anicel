@@ -229,13 +229,11 @@ const ledger = <String, Why>{
       Why.inAWindow,
   // The import window's 「모두 선택」 (H91): its list's rows, in its window.
   "import/import_file_table.dart | 'import-select-all'": Why.inAWindow,
-  // The ⌨ of a row and of the search by key (I-168): one button, built by
-  // `_recordButton`.
+  // The ⌨ of a row, built by `_recordButton`. ↩️The search by key's too
+  // (I-168), and its ↺, till the two became one chip (-Q6 a).
   'shortcuts/shortcut_settings_dialog.dart | keyValue': Why.inAWindow,
   'shortcuts/shortcut_settings_dialog.dart | '
           "'shortcut-reset-\${definition.id}'":
-      Why.inAWindow,
-  "shortcuts/shortcut_settings_dialog.dart | 'shortcut-search-by-key-clear'":
       Why.inAWindow,
   'shortcuts/shortcut_settings_dialog.dart | '
           "'shortcut-unassign-\${definition.id}'":

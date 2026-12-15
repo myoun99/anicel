@@ -361,25 +361,32 @@ void main() {
 
   // 🗣️I-168 (유저 2026-11-10): 「동작검색 말고 단축키검색도 생성. 키보드
   // 단축키 지정하는거 재사용해서 버튼누르고 단축키입력하면 그 키의 단축키
-  // 보이게. 리셋버튼으로 리셋」.
+  // 보이게. 리셋버튼으로 리셋」. 🗣️the-shortcut-window-reads-like-the-pros-
+  // Q6 a (유저 2026-12-16, 「시안대로 칩 하나」): one chip — the ⌨ and its
+  // words, or the key sought and ✕, which pressed lets it go (the reset).
   group('🗣️I-168: the search by key', () {
     final seekButton = find.byKey(
       const ValueKey<String>('shortcut-search-by-key'),
     );
-    final clearButton = find.byKey(
-      const ValueKey<String>('shortcut-search-by-key-clear'),
+    final soughtKey = find.byKey(
+      const ValueKey<String>('shortcut-search-by-key-sought'),
     );
     const f9 = LogicalKeyboardKey.f9;
     const save = EditorActionIds.fileSave;
     const undo = EditorActionIds.undo;
 
-    /// Presses the ⌨ beside the search, then [key] — Ctrl held where
+    /// Presses the chip beside the search — letting go of a key sought
+    /// first, as a press on it does — then [key], Ctrl held where
     /// [control] says.
     Future<void> seek(
       WidgetTester tester,
       LogicalKeyboardKey key, {
       bool control = false,
     }) async {
+      if (soughtKey.evaluate().isNotEmpty) {
+        await tester.tap(seekButton);
+        await tester.pump();
+      }
       await tester.tap(seekButton);
       await tester.pump();
       if (control) {
@@ -454,45 +461,83 @@ void main() {
         'shortcut-row-${EditorActionIds.eyedropperHold}',
       ]);
     });
-    testWidgets('the ↺ lets the key go — and stands dead while none is '
-        'sought', (tester) async {
+    Finder chipSays(String words) =>
+        find.descendant(of: seekButton, matching: find.text(words));
+
+    testWidgets('the chip says its words while no key is sought — the key '
+        'and ✕ once one is, and pressed then lets it go', (tester) async {
       final bindings = await pump(tester);
       bindings.setActivators(save, const [SingleActivator(f9)]);
       await tester.pump();
       final all = rowsListed(tester);
-      expect(tester.appIconButton(clearButton).onPressed, isNull);
+      final words = chipSays(AppText.strings.shortcutSearchByKey);
+      expect(words, findsOneWidget);
+      expect(soughtKey, findsNothing);
 
       await seek(tester, f9);
       expect(rowsListed(tester), ['shortcut-row-$save'], reason: '⛔premise: '
           'it narrowed');
-      expect(tester.appIconButton(clearButton).onPressed, isNotNull);
-      await tester.tap(clearButton);
-      await tester.pump();
-      expect(rowsListed(tester), all);
-      expect(tester.appIconButton(clearButton).onPressed, isNull);
-    });
-
-    testWidgets('Esc while it waits takes nothing — the key sought stays', (
-      tester,
-    ) async {
-      final bindings = await pump(tester);
-      bindings.setActivators(save, const [SingleActivator(f9)]);
-      await tester.pump();
-      await seek(tester, f9);
+      expect(words, findsNothing);
+      expect(
+        chipSays(singleActivatorLabel(const SingleActivator(f9))),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: seekButton, matching: find.byIcon(Icons.close)),
+        findsOneWidget,
+      );
 
       await tester.tap(seekButton);
       await tester.pump();
+      expect(rowsListed(tester), all);
+      expect(words, findsOneWidget);
+      expect(soughtKey, findsNothing);
+    });
+
+    testWidgets('Esc while it waits takes nothing — no key is sought, and '
+        'the chip says its words', (tester) async {
+      final bindings = await pump(tester);
+      bindings.setActivators(save, const [SingleActivator(f9)]);
+      await tester.pump();
+      final all = rowsListed(tester);
+
+      await tester.tap(seekButton);
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('shortcut-search-by-key-hint')),
+        findsOneWidget,
+        reason: '⛔premise: it waits',
+      );
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
-      expect(rowsListed(tester), ['shortcut-row-$save']);
+      expect(rowsListed(tester), all);
+      expect(soughtKey, findsNothing);
+      expect(chipSays(AppText.strings.shortcutSearchByKey), findsOneWidget);
+    });
+
+    // Q6 a: 「다섯 언어가 칸 폭 안에 — 긴 프랑스어는 줄임」.
+    testWidgets('⛔one chip, as wide in every language, its words whole — '
+        'and no ↺ beside it', (tester) async {
+      final before = AppText.settings.value;
+      addTearDown(() => AppText.settings.value = before);
+      final widths = <AppLanguage, double>{};
+      for (final language in AppLanguage.values) {
+        AppText.settings.value = AppLanguageSettings(programLanguage: language);
+        await tester.pumpWidget(const SizedBox());
+        await pump(tester, inTheAppsFaces: true);
+        expect(
+          chipSays(AppText.strings.shortcutSearchByKey),
+          findsOneWidget,
+          reason: '$language',
+        );
+        widths[language] = tester.getRect(seekButton).width;
+      }
+      for (final width in widths.values) {
+        expect(width, closeTo(widths.values.first, 0.01), reason: '$widths');
+      }
       expect(
-        find.descendant(
-          of: find.byKey(
-            const ValueKey<String>('shortcut-search-by-key-sought'),
-          ),
-          matching: find.text(singleActivatorLabel(const SingleActivator(f9))),
-        ),
-        findsOneWidget,
+        find.byKey(const ValueKey<String>('shortcut-search-by-key-clear')),
+        findsNothing,
       );
     });
 
