@@ -24,12 +24,16 @@ import 'dart:io' show Directory, Platform;
 ///   open refused (`noticeUnsupportedFiles`), a viewer that could not open
 ///   its file (`viewerCouldNotOpen`), the error a sentence of a failed
 ///   write or pick carries (`AppStrings` — `_withTheError`) and a failed
-///   export job's line.
+///   export job's line;
+/// - 🗣️of the paths shown as information, with no failure about them, the
+///   debug window's maps rows only (`mappingLines` — card
+///   the-failed-copy-picker-and-file-errors-show-the-users-folder-Q1 = c,
+///   유저 2026-12-15: 「디버그창만 접음」). ⛔The media pool's hover keeps
+///   the real path whole — where a linked file lies is what it is for.
 ///
 /// ⛔Only what is SHOWN is folded: a path an action opens or backs up stays
-/// the real one — `~` names no file. ⚠️A path shown as information, with
-/// no failure about it, is not folded: whether it is, is the user's to say
-/// (same card).
+/// the real one — `~` names no file. ↩️A path shown as information was
+/// left for the user to say (same card) — said, above.
 String homeFolded(String text) => _homes.fold(
   text,
   (folded, home) => folded.replaceAll(home, '~'),

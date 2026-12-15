@@ -8,6 +8,7 @@ import 'package:gpu_engine/gpu_engine.dart'
     show GpuAllocatorBlocks, GpuCompositeVariant, GpuHeldChains, GpuScreen;
 
 import '../../core/caught_errors.dart';
+import '../../core/home_folded.dart';
 import '../../core/press_aftermath.dart';
 import '../../core/stroke_by_the_span.dart';
 import '../../core/the_longest.dart';
@@ -508,6 +509,12 @@ String viewsWords(GpuAllocatorBlocks? blocks) => switch (blocks?.views) {
 /// keeps its end, where a path says its file, to the room of a row on the
 /// Galaxy Tab (🗣️관제 2026-11-24: 「갤탭 한 화면에 잘림 없이」) — the
 /// engine names a mapping as the OS does, at any length.
+///
+/// 🗣️The user's home in a name is written `~` ([homeFolded]) before the
+/// name is cut, so the cut keeps the folders under it — card
+/// the-failed-copy-picker-and-file-errors-show-the-users-folder-Q1 = c
+/// (유저 2026-12-15: 「디버그창만 접음」): a file the app maps from the
+/// user's own folders names the user on a window sent as a picture.
 List<String> mappingLines(String? said) {
   final parts = said?.split('  ') ?? const <String>[];
   final read = parts.lastOrNull;
@@ -516,7 +523,7 @@ List<String> mappingLines(String? said) {
   return [
     ' maps   ${timed ? read : '—'}',
     for (var at = 0; at < mappingsNamed; at += 1)
-      '  ${at < named.length ? _endOf(named[at]) : '—'}',
+      '  ${at < named.length ? _endOf(homeFolded(named[at])) : '—'}',
   ];
 }
 

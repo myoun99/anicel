@@ -368,6 +368,11 @@ class MediaPoolPanel extends StatelessWidget {
   /// asset's key, which nothing shows. ↩️The hover named the path on every
   /// row since 2c5176b0f (08-30), when size and date took its place on the
   /// line — nobody asked for it on a carried row.
+  ///
+  /// 🗣️The path is the real one whole, the user's home and all — card
+  /// the-failed-copy-picker-and-file-errors-show-the-users-folder-Q1 = c
+  /// (유저 2026-12-15: 「디버그창만 접음」): of the paths shown as
+  /// information only the debug window's write the home `~`.
   Widget _placeOnHover(MediaAsset asset, Widget name) => asset.carried
       ? name
       : AppTooltip(message: asset.path, child: name);

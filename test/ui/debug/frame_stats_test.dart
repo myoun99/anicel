@@ -1,5 +1,5 @@
 import 'dart:developer' show Timeline;
-import 'dart:io' show File;
+import 'dart:io' show File, Platform;
 import 'dart:ui' show FrameTiming;
 
 import 'package:flutter/material.dart';
@@ -1309,6 +1309,19 @@ void main() {
         '  …${long.substring(long.length - 39)} 64.5',
         '  —',
       ]);
+
+      // 🗣️A file mapped from the user's own folders names the user: its
+      // row writes the home `~`, the folders under it kept — card
+      // the-failed-copy-picker-and-file-errors-show-the-users-folder-Q1 = c
+      // (유저 2026-12-15: 「디버그창만 접음」).
+      final home =
+          Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'];
+      if (home != null) {
+        final slash = Platform.isWindows ? r'\' : '/';
+        said = '$home${slash}Doc${slash}a.anicel 12.0  read 5 ms';
+        await shown();
+        expect(rows()[1], '  ~${slash}Doc${slash}a.anicel 12.0');
+      }
 
       // As many as the engine names.
       expect(
