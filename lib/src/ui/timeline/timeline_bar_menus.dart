@@ -5,10 +5,13 @@ import 'package:flutter/material.dart';
 import '../../models/app_input_settings.dart' show AppInput;
 import '../../models/attached_mode.dart';
 import '../../models/attached_placement.dart';
+import '../../models/fx_preset.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_kind.dart';
 import '../../models/sound_preset.dart';
 import '../cut_command_group.dart';
+import '../dialogs/fx_preset_window.dart'
+    show FxPresetWindow, showFxPresetWindow;
 import '../editor_session_manager.dart';
 import '../session/effects_and_fx.dart' show EffectChainHolder;
 import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
@@ -70,7 +73,7 @@ class TimelineBarMenus {
     ...addLayer(),
     ...frame(context),
     ...colourEdit(context),
-    ...effects(),
+    ...effects(context),
   ]).toList();
 
   /// The key suffix each kind's Add entry has always used — spelled out
@@ -181,7 +184,9 @@ class TimelineBarMenus {
   /// Adding one changes nothing until a value moves — the work happens in
   /// the row's FX lanes, which is why this is a menu and not a control on
   /// an already crowded row.
-  List<PanelFlyoutEntry> effects() {
+  ///
+  /// [context] is where the preset window opens ([_presets]).
+  List<PanelFlyoutEntry> effects(BuildContext context) {
     // B8: the chain shown and edited here is the CUT's active layer's — the
     // timeline panel's noun, and the storyboard's where a projection row
     // stands on it (I-99) — or the V row's, stood on there
@@ -208,10 +213,7 @@ class TimelineBarMenus {
       PanelFlyoutItem(
         keyValue: 'fx-presets',
         label: AppText.strings.tlEffectPresets,
-        submenuBuilder: () => [
-          for (final preset in SoundPreset.values)
-            _addSoundPresetItem(session, holder, preset),
-        ],
+        submenuBuilder: () => _presets(context, holder),
       ),
       PanelFlyoutItem(
         keyValue: 'fx-of-sound',
@@ -225,6 +227,40 @@ class TimelineBarMenus {
         keyValue: 'fx-of-picture',
         label: AppText.strings.tlEffectsOfPicture,
         submenuBuilder: () => _pictureKinds(holder),
+      ),
+    ];
+  }
+
+  /// The プリセット level: the app's own presets, then those this device
+  /// keeps (I-224) — each put on as a paste of its effects is — and the row
+  /// that opens the one window they are kept in, at [context].
+  ///
+  /// 🗣️I-224-Q1 (유저 2026-12-16): 「메뉴엔 적용만, 관리는 창 하나」 — a row
+  /// here applies; saving, naming, the order, the file and deleting are the
+  /// window's ([FxPresetWindow]).
+  List<PanelFlyoutEntry> _presets(
+    BuildContext context,
+    EffectChainHolder? holder,
+  ) {
+    final kept = session.fxPresets.presets;
+    return [
+      for (final preset in SoundPreset.values)
+        _addSoundPresetItem(session, holder, preset),
+      const PanelFlyoutDivider(),
+      for (final preset in kept) _addFxPresetItem(session, holder, preset),
+      if (kept.isNotEmpty) const PanelFlyoutDivider(),
+      PanelFlyoutItem(
+        keyValue: 'fx-preset-manage',
+        label: editorActionLabel(EditorActionIds.effectPresetsManage),
+        shortcuts: const [EditorActionIds.effectPresetsManage],
+        icon: editorActionIcon(EditorActionIds.effectPresetsManage),
+        onSelected: () => unawaited(
+          showFxPresetWindow(
+            context,
+            presets: session.fxPresets,
+            selected: session.effectClipboard.copyHere,
+          ),
+        ),
       ),
     ];
   }
@@ -509,19 +545,64 @@ PanelFlyoutItem _addSoundPresetItem(
   EditorSessionManager session,
   EffectChainHolder? holder,
   SoundPreset preset,
-) => PanelFlyoutItem(
-  keyValue: 'add-sound-preset-${preset.jsonValue}',
-  label: preset.labelFor(AppText.language),
-  shortcuts: [soundPresetActionId(preset)],
-  icon: editorActionIcon(soundPresetActionId(preset)),
+) {
+  final (:enabled, :onSelected) = _putOn(
+    session,
+    holder,
+    preset.effects,
+    description: 'Add the ${preset.label} preset',
+  );
+  return PanelFlyoutItem(
+    keyValue: 'add-sound-preset-${preset.jsonValue}',
+    label: preset.labelFor(AppText.language),
+    shortcuts: [soundPresetActionId(preset)],
+    icon: editorActionIcon(soundPresetActionId(preset)),
+    enabled: enabled,
+    onSelected: onSelected,
+  );
+}
+
+/// The entry that adds the effects of [preset] — one this device keeps
+/// (I-224) — to [holder]'s chain on [session], as an app's own preset's
+/// entry does, under the name it was given. No action of its own: a row a
+/// kept preset is a row a recent project is (I-40-Q5).
+PanelFlyoutItem _addFxPresetItem(
+  EditorSessionManager session,
+  EffectChainHolder? holder,
+  FxPreset preset,
+) {
+  final (:enabled, :onSelected) = _putOn(
+    session,
+    holder,
+    preset.effects,
+    description: 'Add the ${preset.name} preset',
+  );
+  return PanelFlyoutItem(
+    keyValue: 'add-fx-preset-${preset.id}',
+    label: preset.name,
+    enabled: enabled,
+    onSelected: onSelected,
+  );
+}
+
+/// [effects] put at the end of [holder]'s chain on [session] as a paste of
+/// them is (`EffectsAndFx.addEffectCopies`), as one step [description]
+/// names — and whether the chain takes any of them. ONE way a bundle goes
+/// on, the app's presets' and the person's alike.
+({bool enabled, VoidCallback? onSelected}) _putOn(
+  EditorSessionManager session,
+  EffectChainHolder? holder,
+  List<LayerEffect> effects, {
+  required String description,
+}) => (
   enabled:
       holder != null &&
-      session.effectsAndFx.canAddEffectCopies(holder, preset.effects),
+      session.effectsAndFx.canAddEffectCopies(holder, effects),
   onSelected: holder == null
       ? null
       : () => session.effectsAndFx.addEffectCopies(
           holder,
-          preset.effects,
-          description: 'Add the ${preset.label} preset',
+          effects,
+          description: description,
         ),
 );

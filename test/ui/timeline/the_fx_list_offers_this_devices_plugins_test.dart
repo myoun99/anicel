@@ -33,6 +33,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/temp_dir.dart';
+import '../flyout_test_helpers.dart' show noScreen;
 
 /// I-132: the Fx list offers the plugins this device has installed, a
 /// level of their own after the app's picture kinds (I-224-Q1) — each
@@ -139,7 +140,7 @@ void main() {
       TimelineBarMenus(
         session: session,
         panel: TimelineToolbarPanelContext(session),
-      ).effects();
+      ).effects(noScreen);
 
   /// Every row of the list, every level down ([flyoutRowsOf]).
   List<PanelFlyoutItem> rowsOf(EditorSessionManager session) =>
@@ -221,7 +222,8 @@ void main() {
     final session = sessionOn(await deviceWith([]));
     final list = listOf(session);
     List<String> keysOf(List<PanelFlyoutEntry> level) => [
-      for (final entry in level) (entry as PanelFlyoutItem).keyValue,
+      for (final entry in level)
+        if (entry is PanelFlyoutItem) entry.keyValue else '—',
     ];
 
     expect(keysOf(list), ['fx-presets', 'fx-of-sound', 'fx-of-picture']);
@@ -233,9 +235,13 @@ void main() {
         AppText.strings.tlEffectsOfPicture,
       ],
     );
+    // With no preset of the device's (I-224), its rule and the window's
+    // row stand after the app's own.
     expect(keysOf(levelOf(list, 'fx-presets')), [
       for (final preset in SoundPreset.values)
         'add-sound-preset-${preset.jsonValue}',
+      '—',
+      'fx-preset-manage',
     ]);
     expect(keysOf(levelOf(list, 'fx-of-sound')), [
       'add-effect-equalizer',

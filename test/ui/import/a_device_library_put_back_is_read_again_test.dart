@@ -1,0 +1,121 @@
+import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/fx_preset.dart';
+import 'package:anicel/src/native/handed_files.dart';
+import 'package:anicel/src/services/fx_preset_library.dart';
+import 'package:anicel/src/services/persistence/settings_file.dart';
+import 'package:anicel/src/services/persistence/settings_room_file.dart'
+    show settingsRoomPath;
+import 'package:anicel/src/services/sheet_form_library.dart';
+import 'package:anicel/src/services/sheet_form_library_service.dart';
+import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/import/import_dialog.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart';
+
+import '../../helpers/a_company_paper.dart';
+import '../../helpers/project_scratch_folder.dart';
+import '../../helpers/settle_async.dart';
+import '../../helpers/wait_window.dart';
+
+/// 🗣️I-142-Q3 (유저 2026-10-29): 「전부 갈아끼운다」 — THE DEVICE'S OWN
+/// LIBRARIES a settings file puts in place are read again, as the others
+/// are: the company papers (I-197) and the fx presets (I-224), one law
+/// (`EditorWorkspace._readAgain`), through the whole app — from the file
+/// handed in to the lists the open project reads.
+void main() {
+  opensTheEnginesScreens();
+
+  testWidgets('a file that brings an fx preset and puts the papers at their '
+      'defaults leaves the presets it brought and no paper', (tester) async {
+    // The room's own places, so what the import puts in the room is what
+    // the libraries read again.
+    final papers = SheetFormLibrary(
+      service: SheetFormLibraryService(
+        directoryPath: settingsRoomPath('sheet_forms'),
+      ),
+    );
+    final presets = FxPresetLibrary(
+      filePath: settingsRoomPath('fx_presets.json'),
+    );
+    addTearDown(papers.dispose);
+    addTearDown(presets.dispose);
+    await tester.runAsync(() async {
+      await papers.keep(
+        aCompanyPaper.form,
+        picture: Uint8List.fromList([1, 2, 3]),
+      );
+      await presets.keep(
+        const FxPreset(id: 'mine', name: 'mine', effects: []),
+      );
+    });
+
+    const brought = FxPreset(id: 'brought', name: 'brought', effects: []);
+    final folder = Directory.systemTemp.createTempSync('qa_put_back_');
+    deleteAfterSessionEnds(folder);
+    final path = '${folder.path.replaceAll(r'\', '/')}/Mine.anisettings';
+    File(path).writeAsStringSync(
+      encodeSettingsFile(
+        {
+          'fx_presets.json': {
+            'version': FxPresetLibrary.version,
+            'presets': [brought.toJson()],
+          },
+        },
+        atDefaults: {'sheet_forms'},
+      ),
+    );
+    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: HomePage(sheetForms: papers, fxPresets: presets),
+      ),
+    );
+    await tester.pumpAndSettle();
+    List<String> presetIds() => [
+      for (final preset in presets.presets) preset.id,
+    ];
+    expect(
+      await settleAsync(
+        tester,
+        () => presetIds().contains('mine') && papers.forms.isNotEmpty,
+      ),
+      isTrue,
+      reason: 'CONTROL: the app read both libraries as it started',
+    );
+
+    // As the platform hands the running app a file — a double-click on it.
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      HandedFiles.channel.name,
+      const StandardMethodCodec().encodeMethodCall(
+        MethodCall(HandedFiles.openMethod, [path]),
+      ),
+      (_) {},
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(ImportDialog), findsOneWidget, reason: 'CONTROL');
+    await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
+    await pumpPastTheWaitWindow(tester);
+
+    await settleAsync(
+      tester,
+      () => presetIds().contains('brought') && papers.forms.isEmpty,
+    );
+    expect(
+      presetIds(),
+      ['brought'],
+      reason: 'the presets the file brought, read again',
+    );
+    expect(
+      papers.forms,
+      isEmpty,
+      reason: 'no paper in the room is none, read again',
+    );
+  });
+}

@@ -378,7 +378,12 @@ void main() {
   /// (`shortcutAction.cut-split-into-one-project` ·
   /// `-each-into-a-project`). The ceiling stood at the count (147) when they
   /// came.
-  const untranslatedElsewhere = 149;
+  ///
+  /// 150 (I-224, 이펙트 프리셋, 2026-12-16): the English row of one new
+  /// registry action, 「Manage presets」 — answered in the other four
+  /// languages by id (`shortcutAction.effect-presets-manage`). The ceiling
+  /// stood at the count (149) when it came.
+  const untranslatedElsewhere = 150;
 
   test('🚨F-37: the rest of lib/src/ui only ever gets more translated', () {
     final hasLetter = RegExp('[A-Za-z]');

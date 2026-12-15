@@ -169,6 +169,11 @@ const ledger = <String, Why>{
       Why.aSecondLevel,
   "timeline/timeline_bar_menus.dart | 'fx-plugins-of-device'":
       Why.aSecondLevel,
+  // ⚠️MY READING of I-40-Q5's answer, as the plugins' above: a row per
+  // preset this device keeps (I-224) is a row per recent project — 「몇 번째
+  // 줄」 or 「그 프리셋」?
+  "timeline/timeline_bar_menus.dart | 'add-fx-preset-\${preset.id}'":
+      Why.declined,
   // ⚠️MY READING of I-40-Q2's answer, as the palettes' above: a marker's
   // menu (I-202) is a thing's own menu as a file's ⋮ is — which marker
   // would a key take?

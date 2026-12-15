@@ -4,6 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
+/// A place no window opens — what a list built for its rows alone is
+/// handed where a row's window would open (`TimelineBarMenus.effects`): a
+/// test that READS the rows, or presses one that opens nothing, has no
+/// screen for it. A row whose window opens is pressed on a screen's own.
+final BuildContext noScreen = StatelessElement(const Placeholder());
+
 /// R-toolbar round: these command keys moved from standalone toolbar
 /// buttons into the Layer ▾ / Frame ▾ / Cut ▾ flyouts. Key strings were
 /// preserved as the menu ITEM keys, so tests reach them by opening the

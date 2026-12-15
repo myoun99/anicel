@@ -939,6 +939,11 @@ abstract final class EditorActionIds {
   /// The frame pill's standing switch (F-61), a button rather than a row.
   static const frameAutoCreate = 'frame-auto-create';
 
+  /// The fx pill's プリセット row that opens the window the device's presets
+  /// are kept in (I-224-Q1: 「관리는 창 하나」) — a row that runs one thing,
+  /// as the cut pill's settings row is (I-40).
+  static const effectPresetsManage = 'effect-presets-manage';
+
   /// 「캔버스 확대축소버튼. 키보드에서 shift+>(확대) shift+<(축소). 배율은
   /// 설정에 줌 스냅 설정한대로」. ↩️The keys are Shift+E and Shift+Q since
   /// F-261.
@@ -2207,6 +2212,13 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   // The fx pill's rows, after the frame pill's — the bar's order: its
   // presets first, as its menu shows them.
   ..._soundPresetActions(),
+  const EditorActionDefinition(
+    id: EditorActionIds.effectPresetsManage,
+    label: 'Manage presets',
+    shelf: ShortcutShelf.fxPill,
+    defaultActivators: [],
+    menuRow: true,
+  ),
   ..._addEffectActions(),
   // The rail legend's rows, under the bar: its columns from left to right.
   ..._railLegendActions(),

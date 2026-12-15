@@ -65,6 +65,7 @@ final barRows = [
   EditorActionIds.frameSelectRowSpan,
   EditorActionIds.frameStripLeadingZeros,
   for (final preset in SoundPreset.values) soundPresetActionId(preset),
+  EditorActionIds.effectPresetsManage,
   for (final kind in effectKindsAddedAlone) addEffectActionId(kind),
 ];
 
@@ -164,6 +165,7 @@ void main() {
       );
       expect(ids.sublist(theSwitch + 1), [
         for (final preset in SoundPreset.values) soundPresetActionId(preset),
+        EditorActionIds.effectPresetsManage,
         for (final kind in effectKindsAddedAlone) addEffectActionId(kind),
       ]);
     });

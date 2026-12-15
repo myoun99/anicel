@@ -42,6 +42,7 @@ import '../widgets/content_scrollbar.dart';
 Widget effectsFxPill(EditorSessionManager session) => ListenableBuilder(
   listenable: session.workingPanelListenable,
   builder: (context, _) => fxCommandPill(
+    context,
     TimelineBarMenus(
       session: session,
       panel: workingPanelContextOf(session, waitIn: context),
