@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../controllers/default_project_helpers.dart'
     show newUntitledProject;
 import '../../core/build_stamp.dart';
+import '../../core/home_folded.dart';
 import '../../core/path_names.dart';
 import '../../services/persistence/anicel_project_archive.dart';
 import '../../services/persistence/app_documents.dart';
@@ -1758,6 +1759,11 @@ class _SaveLine extends ValueNotifier<String> {
 /// and the clock's (the shell hears the autosave's failure). The backup the
 /// notice offers is there whenever there is a failed copy to back up —
 /// and greyed out, not missing, when even that could not be written.
+///
+/// 🗣️the-save-failure-details-show-the-users-folder-Q1 (유저 2026-12-15:
+/// 「~ 로 접기」): the 詳細 write the user's home `~` ([homeFolded]) — the
+/// failed copy's path and any the error names; the backup takes the real
+/// one.
 Future<void> showSaveFailure(
   BuildContext context,
   EditorSessionManager session,
@@ -1774,8 +1780,11 @@ Future<void> showSaveFailure(
       message: saveFailureMessage(failure),
       details: [
         NoticeDetails([
-          if (copy != null) strings.saveFailedCopyLine(copy),
-          strings.saveFailedErrorLine('${failure.error}'),
+          for (final line in [
+            if (copy != null) strings.saveFailedCopyLine(copy),
+            strings.saveFailedErrorLine('${failure.error}'),
+          ])
+            homeFolded(line),
         ], heading: strings.saveFailedDetailsHeading),
       ],
       actions: [

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/home_folded.dart';
 import 'package:anicel/src/services/persistence/app_save_settings.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/provider_documents.dart';
@@ -18,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/poll_until.dart';
 import '../../helpers/temp_dir.dart';
+import '../../helpers/text_finders.dart';
 
 /// 🚨★★★**A SAVE ITS FILE REFUSED SAYS SO THEN — WHY, AND WHERE THE WORK
 /// IS, AND THAT IT GOES WHEN THE PROGRAM DOES.**
@@ -212,6 +214,93 @@ void main() {
       find.byKey(const ValueKey<String>('save-failure-notice')),
       findsNothing,
       reason: 'the notice gave way to the backup',
+    );
+  });
+
+  // 🗣️the-save-failure-details-show-the-users-folder-Q1 (유저 2026-12-15:
+  // 「~ 로 접기」): the 詳細 write the user's home ~, by the debug window's
+  // own fold — and the backup still takes the real path.
+  final home =
+      Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
+
+  testWidgets('the 詳細 write the user\'s home as ~ — in the failed copy\'s '
+      'path and in the path the error names', (tester) async {
+    final (:session, :context) = await mounted(tester);
+    final sep = Platform.pathSeparator;
+
+    unawaited(showSaveFailure(
+      context,
+      session,
+      SaveFailure(
+        cause: SaveFailureCause.fileInUse,
+        error: FileSystemException(
+          'Cannot open file',
+          '$home${sep}Documents${sep}take.anicel',
+        ),
+        failedCopy: '$home${sep}room${sep}take.anicel',
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('app-notice-details-toggle')),
+    );
+    await tester.pumpAndSettle();
+    final shown = [
+      for (final line in tester.widgetList<Text>(find.descendant(
+        of: find.byKey(const ValueKey<String>('app-notice-details-list')),
+        matching: find.anyText(),
+      )))
+        line.data!,
+    ];
+
+    expect(shown, hasLength(2));
+    expect(
+      shown.first,
+      AppText.strings.saveFailedCopyLine('~${sep}room${sep}take.anicel'),
+    );
+    expect(shown.last, contains("'~${sep}Documents${sep}take.anicel'"));
+    expect(
+      shown.join('\n').toLowerCase(),
+      isNot(contains(home!.toLowerCase())),
+    );
+  }, skip: home == null);
+
+  testWidgets('🚨the backup takes the failed copy\'s real path — the ~ is '
+      'only what the 詳細 write', (tester) async {
+    final (:session, :context) = await mounted(tester);
+    final copy = keptCopy(session, 'take.anicel');
+    if (homeFolded(copy) == copy) {
+      markTestSkipped('this temp does not stand under the home');
+      return;
+    }
+    final asked = <String?>[];
+    FolderPicker.debugSaveDestinationPicker = ({
+      required String suggestedName,
+      String? initialDirectory,
+    }) async {
+      asked.add(initialDirectory);
+      return const FolderGrant.cancelled();
+    };
+
+    unawaited(showSaveFailure(
+      context,
+      session,
+      SaveFailure(
+        cause: SaveFailureCause.fileInUse,
+        error: const FileSystemException('refused'),
+        failedCopy: copy,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('save-failure-back-up')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      asked,
+      ['${folder.path.replaceAll('\\', '/')}/work'],
+      reason: 'the backup found the copy it was handed, beside its project',
     );
   });
 

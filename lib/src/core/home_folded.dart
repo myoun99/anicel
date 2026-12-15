@@ -1,0 +1,53 @@
+import 'dart:io' show Directory, Platform;
+
+/// [text] with the user's home written `~` wherever a path in it begins
+/// there: the folders under the home and the file's name stay, for finding
+/// the cause.
+///
+/// ONE FOLD for every place a person reads a path off a window they may
+/// send as a picture — on Windows the home is `C:\Users\<name>\…`, the
+/// user's name:
+/// - the debug window's caught errors, as they are heard (card
+///   the-debug-windows-caught-row-can-show-a-files-place-Q1 = mask, 유저
+///   2026-12-15 — `CaughtErrors.hear`);
+/// - 🗣️the save-failure notice's 詳細 (card
+///   the-save-failure-details-show-the-users-folder-Q1, 유저 2026-12-15:
+///   「~ 로 접기」), the failed copy and the error alike.
+///
+/// ⛔Only what is SHOWN is folded: a path an action opens or backs up stays
+/// the real one — `~` names no file.
+String homeFolded(String text) => _homes.fold(
+  text,
+  (folded, home) => folded.replaceAll(home, '~'),
+);
+
+/// The homes a path may begin with, each as it may be written — either
+/// separator, and on Windows any case: `%USERPROFILE%`, `$HOME` (on iOS
+/// the app's own container) and on Android, where neither is set, the
+/// app's own folder. Read once, as `dart:io` tells them.
+final List<RegExp> _homes = [
+  for (final home in [
+    Platform.environment['USERPROFILE'],
+    Platform.environment['HOME'],
+    if (Platform.isAndroid) Directory.systemTemp.parent.path,
+  ])
+    ?_pathAt(home),
+];
+
+/// [home] wherever it starts a path: not inside a longer folder's name
+/// on either side. None for a home of fewer than two parts (`/`, `C:`),
+/// which would fold what is no one's.
+RegExp? _pathAt(String? home) {
+  final parts = (home ?? '').split(RegExp(r'[\\/]'));
+  while (parts.isNotEmpty && parts.last.isEmpty) {
+    parts.removeLast();
+  }
+  if (parts.length < 2) {
+    return null;
+  }
+  return RegExp(
+    '(?<![\\w.\\-])${parts.map(RegExp.escape).join(r'[\\/]')}'
+    r'''(?=[\\/'"\s,;)\]]|$)''',
+    caseSensitive: !Platform.isWindows,
+  );
+}
