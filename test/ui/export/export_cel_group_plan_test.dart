@@ -131,12 +131,14 @@ void main() {
     List<Layer> layers, {
     CelsExportSpec spec = celsAlone,
     ExportProjectOverrides? overrides,
+    StrengthWords? strengthWords,
   }) => buildExportCelGroupPlan(
     project: projectWith(layers),
     activeCutId: const CutId('cut'),
     drawn: everyFrameDrawn,
     spec: spec,
     overrides: overrides,
+    strengthWords: strengthWords,
   );
 
   List<String> names(Iterable<Layer> layers) => [
@@ -797,6 +799,38 @@ void main() {
         '_Camera_T.U_A-B.png',
         reason: 'a name is not a number: nothing in it is padded',
       );
+    });
+
+    // 🗣️I-225-Q5 (유저 2026-12-16): 「세기까지 같아야 같은 링크」 — DF(強)
+    // and DF(弱) between the same ends are two drawings, so two files.
+    test('🎯a strength is in the file as the block writes it — '
+        '`Camera_DF(強)_A-B`', () {
+      String sheets(InstructionStrength strength) => switch (strength) {
+        InstructionStrength.weak => '弱',
+        InstructionStrength.medium => '中',
+        InstructionStrength.strong => '強',
+      };
+      String fileOf(InstructionStrength? strength) => files(
+        plan(
+          [
+            instructionRow(
+              says: InstructionEvent(
+                instructionId: 'df',
+                length: 12,
+                text: 'DF',
+                valueA: 'A',
+                valueB: 'B',
+                strength: strength,
+              ),
+            ),
+          ],
+          spec: const CelsExportSpec(kinds: withDirection),
+          strengthWords: sheets,
+        ),
+      ).single;
+      expect(fileOf(InstructionStrength.strong), '_Camera_DF(強)_A-B.png');
+      expect(fileOf(InstructionStrength.weak), '_Camera_DF(弱)_A-B.png');
+      expect(fileOf(null), '_Camera_DF_A-B.png', reason: 'none, none written');
     });
 
     test('a block that says nothing is the row\'s name alone, and two of '

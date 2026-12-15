@@ -584,8 +584,8 @@ String instructionTermName(String id, CameraInstructionDef? def) =>
 ///
 /// 🗣️I-225-Q3 (유저 2026-12-15): 「이름 뒤 괄호, 시트 표기 언어로」 — 「DF(強)」
 /// · 「DF(강)」, and 「DF」 as it was with no strength picked. ⚠️What a block
-/// LINKS by reads it with no words ([linkNameOfWriting]): two blocks apart
-/// only in strength share their drawing until -Q5 says otherwise.
+/// LINKS by reads its strength as itself, not as its words
+/// ([linkNameOfWriting]).
 String labelOfWriting(
   ExposureInstruction? writing,
   CameraInstructionDef? def, {
@@ -622,6 +622,14 @@ String _saidOfWriting(ExposureInstruction? writing, CameraInstructionDef? def) {
 /// note (10-25): 「독립붙여넣기나 복제는 프레임블록은 링크발동안되게 이름
 /// 없음으로 태어나니 디렉션도 시작이름 끝이름만 없음으로 태어나게」 — the
 /// ends are the name, and a block without them links to none.
+///
+/// 🗣️I-225-Q5 (유저 2026-12-16): 「세기까지 같아야 같은 링크」 — 「바뀌면
+/// 다른것도 바뀌는 프레임 링크 규칙 그대로」: DF(強) and DF(弱) between the
+/// same ends are two drawings, and a strength changed on one block is
+/// changed on every block of its drawing, as anything it says is. ↩️Till
+/// then the strength was left out, and blocks apart only in it shared one
+/// drawing. Read as the strength itself, not its words: a sheet language
+/// switched moves no link.
 String? linkNameOfWriting(
   ExposureInstruction? writing,
   CameraInstructionDef? def,
@@ -631,5 +639,10 @@ String? linkNameOfWriting(
   if (from.isEmpty && to.isEmpty) {
     return null;
   }
-  return writtenDrawingName([from, to, labelOfWriting(writing, def).trim()]);
+  return writtenDrawingName([
+    from,
+    to,
+    labelOfWriting(writing, def).trim(),
+    if (writing?.strength case final strength?) strength.name,
+  ]);
 }

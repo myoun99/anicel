@@ -963,6 +963,7 @@ class ExportDialogState extends State<ExportDialog> {
     for (final direction in exportDirectionDrawingsOf(
       cut,
       _project.cameraInstructions,
+      strengthWords: sheetStrengthWords(_session),
     )) {
       final (:laid, :onPressed) = _celLaying(
         cut,
@@ -1254,12 +1255,15 @@ class ExportDialogState extends State<ExportDialog> {
     final spec = _celsSpec;
     final project = _project;
     final drawnAt = _session.layerStack.celTintRevision.value;
+    // The language a direction cel's strength is written in names its file.
+    final language = _notationLanguage;
     final cached = _celPlanCache;
     if (cached != null &&
         identical(cached.$1, project) &&
         cached.$2 == spec &&
-        cached.$3 == drawnAt) {
-      return cached.$4;
+        cached.$3 == drawnAt &&
+        cached.$4 == language) {
+      return cached.$5;
     }
     final plan = buildExportCelGroupPlan(
       project: project,
@@ -1269,12 +1273,14 @@ class ExportDialogState extends State<ExportDialog> {
       overrides: _overrides,
       fileExtension: spec.format.stillFormat.fileExtension,
       sheetPagesOf: _sheetPagesOf,
+      strengthWords: sheetStrengthWords(_session),
     );
-    _celPlanCache = (project, spec, drawnAt, plan);
+    _celPlanCache = (project, spec, drawnAt, language, plan);
     return plan;
   }
 
-  (Object, CelsExportSpec, int, ExportCelGroupPlan)? _celPlanCache;
+  (Object, CelsExportSpec, int, AppLanguage, ExportCelGroupPlan)?
+  _celPlanCache;
 
   AppLanguage get _notationLanguage =>
       _session.languageSettings.value.notationLanguage;
