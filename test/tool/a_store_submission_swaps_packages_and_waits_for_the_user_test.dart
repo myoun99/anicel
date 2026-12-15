@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -88,6 +89,36 @@ void main() {
     expect(next['targetPublishMode'], 'Manual');
   });
 
+  test('🗣️what the round writes for its PUT is the changed submission, '
+      'not the clone — published by hand, its notes, its packages', () {
+    final at = Directory.systemTemp.createTempSync('ms-store');
+    addTearDown(() => at.deleteSync(recursive: true));
+    File('${at.path}/cloned.json').writeAsStringSync(jsonEncode(cloned()));
+    Directory('${at.path}/notes').createSync();
+    File('${at.path}/notes/en.txt').writeAsStringSync('New\n• Folders');
+    writeNextSubmission(
+      '${at.path}/cloned.json',
+      '${at.path}/next.json',
+      '${at.path}/notes',
+      ['${at.path}/out/Anicel-windows-1.0.1-1120.msix'],
+    );
+    final next =
+        jsonDecode(File('${at.path}/next.json').readAsStringSync()) as Map;
+    expect(next['targetPublishMode'], 'Manual');
+    final listings = next['listings'] as Map;
+    expect(
+      ((listings['en-us'] as Map)['baseListing'] as Map)['releaseNotes'],
+      'New\n• Folders',
+    );
+    expect(
+      [
+        for (final p in next['applicationPackages'] as List)
+          (p as Map)['fileName'],
+      ],
+      ['Anicel-windows-1.0.0-1111.msix', 'Anicel-windows-1.0.1-1120.msix'],
+    );
+  });
+
   test('the submission made from the clone leaves the clone as it was', () {
     final before = cloned();
     nextSubmission(before, packages: const ['a.msix'], notes: const {'en': 'x'});
@@ -106,8 +137,17 @@ void main() {
     expect(script, isNot(contains('/publish')));
     expect(
       script,
-      contains(r'dart "$HERE/ms_store_submission.dart"'),
+      contains(
+        r'dart "$HERE/ms_store_submission.dart" '
+        r'"$TMP/cloned.json" "$TMP/next.json"',
+      ),
       reason: 'the changes are this file\'s, tested here',
+    );
+    expect(
+      script,
+      contains(r'code=$(store PUT "$API/submissions/$id" "$TMP/next.json")'),
+      reason: "the clone keeps the last publish's mode — it is not what goes "
+          'back (검증/메인PC 12-16: Immediate)',
     );
   });
 }

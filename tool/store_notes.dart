@@ -115,7 +115,12 @@ void main(List<String> args) {
     exitCode = 64;
     return;
   }
-  final out = args.single;
+  writeStoreNotes(args.single);
+}
+
+/// Every store's notes of every language in [out], from the app's own
+/// what's new — what the round's `dart tool/store_notes.dart` writes.
+void writeStoreNotes(String out) {
   for (final MapEntry(key: language, value: store) in kStoreLanguages.entries) {
     final whatsNew =
         File('assets/launch/$language/whats_new.md').readAsStringSync();

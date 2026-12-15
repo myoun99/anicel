@@ -78,6 +78,18 @@ void main(List<String> args) {
     return;
   }
   final [cloned, out, folder, ...packages] = args;
+  writeNextSubmission(cloned, out, folder, packages);
+}
+
+/// The submission at [out] that the one Partner Center cloned at [cloned]
+/// makes — [folder]'s notes, [packages] by path — what the round's
+/// `dart tool/ms_store_submission.dart` writes for its PUT.
+void writeNextSubmission(
+  String cloned,
+  String out,
+  String folder,
+  List<String> packages,
+) {
   final notes = {
     for (final language in kListingLanguages.values)
       if (File('$folder/$language.txt').existsSync())

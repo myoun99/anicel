@@ -28,6 +28,23 @@ void main() {
     ]) {
       expect(helper, contains(word));
     }
+    final keys = [
+      for (final key in RegExp(r'^ +(\w+):', multiLine: true)
+          .allMatches(helper))
+        key.group(1),
+    ];
+    expect(
+      keys.toSet(),
+      hasLength(keys.length),
+      reason: 'Ruby lets a key said twice take its last word — '
+          '「automatic_release: true,」 under the false one released '
+          '(검증/메인PC 12-16)',
+    );
+    expect(
+      'automatic_release'.allMatches(fastfile),
+      hasLength(1),
+      reason: '⛔no lane here releases',
+    );
     expect(fastfile, contains('submit_for_review(platform: "ios")'));
     expect(fastfile, contains('submit_for_review(platform: "osx")'));
     expect(
@@ -40,9 +57,18 @@ void main() {
   test('the workflow is asked for, runs on Linux, and hands its inputs '
       'through the environment', () {
     final workflow = read('.github/workflows/store-submit.yml');
-    expect(workflow, contains('on:\n  workflow_dispatch:\n'));
-    expect(workflow, isNot(contains('schedule:')));
-    expect(workflow, isNot(contains('push:')));
+    final on = RegExp(r'^on:\n(.*?)^\S', multiLine: true, dotAll: true)
+        .firstMatch(workflow)!
+        .group(1)!;
+    expect(
+      [
+        for (final key in RegExp(r'^  (\S+):', multiLine: true).allMatches(on))
+          key.group(1),
+      ],
+      ['workflow_dispatch'],
+      reason: '⛔no schedule, push or pull request starts a submission — '
+          'only the round asks (검증/메인PC 12-16: pull_request stayed green)',
+    );
     expect(workflow, contains('    runs-on: ubuntu-latest\n'));
     expect(workflow, contains(r'BUILD_NUMBER: ${{ inputs.build_number }}'));
     expect(workflow, isNot(contains(r'run: ${{')));

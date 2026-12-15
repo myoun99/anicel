@@ -68,7 +68,8 @@ void main() {
     expect(notes, isNot(contains('Fixed')));
   });
 
-  test("every language's own what's new fits both stores", () {
+  test("what the round writes from every language's own what's new fits "
+      "each store — by the stores' own numbers", () {
     final launch = Directory('assets/launch').listSync();
     expect(
       kStoreLanguages.keys.toSet(),
@@ -78,6 +79,13 @@ void main() {
       },
       reason: 'a language of the app with no store locale, or the reverse',
     );
+    // ⚖️The stores' numbers, written out rather than read off the tool's
+    // constants (검증/메인PC 12-16: 1500 → 15000 stayed green, and every
+    // language's notes at the App Store's limit run past Partner Center's):
+    // App Store Connect's What's New takes 4000 characters, Partner
+    // Center's What's new in this version 1500.
+    const appStore = 4000;
+    const partnerCenter = 1500;
     const paths = {
       'ja': 'assets/launch/ja/whats_new.md',
       'ko': 'assets/launch/ko/whats_new.md',
@@ -85,14 +93,20 @@ void main() {
       'fr': 'assets/launch/fr/whats_new.md',
       'zhHans': 'assets/launch/zhHans/whats_new.md',
     };
+    final out = Directory.systemTemp.createTempSync('store-notes');
+    addTearDown(() => out.deleteSync(recursive: true));
+    writeStoreNotes(out.path);
     for (final MapEntry(key: language, value: path) in paths.entries) {
-      final whatsNew = File(path).readAsStringSync();
-      final more = kStoreLanguages[language]!.more;
-      for (final limit in [kAppStoreNotesLimit, kMicrosoftStoreNotesLimit]) {
-        final notes = storeNotes(whatsNew, limit: limit, more: more);
-        expect(notes.length, lessThanOrEqualTo(limit), reason: language);
-        expect(notes, isNot(contains('**')), reason: language);
-        expect(notes.split('\n').first, notesSections(whatsNew).first.head);
+      final head = notesSections(File(path).readAsStringSync()).first.head;
+      final store = kStoreLanguages[language]!.appStore;
+      for (final (file, limit) in [
+        ('${out.path}/$store/release_notes.txt', appStore),
+        ('${out.path}/microsoft/$language.txt', partnerCenter),
+      ]) {
+        final notes = File(file).readAsStringSync();
+        expect(notes.length, lessThanOrEqualTo(limit), reason: file);
+        expect(notes, isNot(contains('**')), reason: file);
+        expect(notes.split('\n').first, head, reason: file);
       }
     }
   });
