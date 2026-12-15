@@ -275,7 +275,7 @@ void main() {
     /// places an image, where the sync sets its kind.
     MediaSyncPlace still(
       String layer, {
-      int cels = 1,
+      bool turns = true,
       CanvasPoint? held,
       MediaFitMode? heldFit = MediaFitMode.none,
       LayerKind? kind = LayerKind.animation,
@@ -301,12 +301,12 @@ void main() {
         heldFit: heldFit,
       ),
       kind: kind,
-      cels: cels,
+      turnsIntoThePlacedKind: turns,
       layerName: layer,
     );
     final places = [
       still('p1'),
-      still('p2', cels: 2),
+      still('p2', turns: false),
       still(
         'p3',
         held: CanvasPoint(x: 0.8, y: 0.8),
@@ -360,7 +360,7 @@ void main() {
     expect(
       find.text(strings.mediaSyncApplyAllOf(2)),
       findsOneWidget,
-      reason: 'p2 holds two cels: an image holds one',
+      reason: 'p2 cannot turn into an image (it holds two cels)',
     );
     await press(tester, 'media-sync-place-1-ring');
     await press(tester, 'media-sync-apply-all');
