@@ -252,6 +252,31 @@ void main() {
     expect(lay.keptBytes, 0);
   });
 
+  // The app's: the memory census reads what its lays keep with what its
+  // batch keeps, and the OS's word that memory is tight lets both go.
+  test("the app's grids count what their lay keeps, and let it go", () async {
+    final (batch: appBatch, lay: appLay) = await appGpuGridKernels.warm();
+    final surface = shownSurfaceOf(1, 1);
+    addTearDown(surface.free);
+    appLay.lay(surface, (0, 0, 1, 1), [
+      (
+        picture: aTile(1, 1, [(0, 0, 1, 1, const Color(0xFFFF0000))]),
+        from: (0, 0, 1, 1),
+        onto: (0, 0, 1, 1),
+      ),
+    ]);
+    surface.fingerprint();
+    expect(appLay.keptBytes, greaterThan(0), reason: 'the premise');
+    expect(
+      AppGpuGridBatch.keptGridBytes,
+      appBatch.keptBytes + appLay.keptBytes,
+    );
+
+    AppGpuGridBatch.letGoKept();
+
+    expect(appLay.keptBytes, 0);
+  });
+
   // A word put on an earlier flush is read by a tile still held: memory
   // running short lets go of the atlas only once that tile is drawn.
   test('what a batch holds is drawn before it lets go of its atlas', () {
