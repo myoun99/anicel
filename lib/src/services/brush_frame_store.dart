@@ -77,6 +77,22 @@ enum CelRead {
   look,
 }
 
+/// A cel that keeps a picture whose bytes would not read this moment — its
+/// park in the run's room unreadable now (a volume that blinked, a file an
+/// antivirus holds) — read by one who may not take it for none
+/// ([BrushFrameStore.bakedSurfaceOrNone]). Its next read tries again.
+final class CelUnreadableNow implements Exception {
+  CelUnreadableNow(this.cel);
+
+  /// The cel read.
+  final BrushFrameKey cel;
+
+  @override
+  String toString() =>
+      'CelUnreadableNow: the picture of ${cel.layerId.value}/'
+      '${cel.frameId.value} would not read this moment';
+}
+
 class BrushFrameStore {
   /// [shells] keeps what the engine holds of a cel a look let go of
   /// ([keepShellOf]) — the app's engine's where none is given
@@ -1281,6 +1297,23 @@ class BrushFrameStore {
         _keepThawed(key, surface);
       case CelRead.look:
         _lookedOf[_kept(key)!.ref] = WeakReference(surface);
+    }
+    return surface;
+  }
+
+  /// [bakedSurfaceOrNull] for a reader whose read is written back as the
+  /// cel — an edit seeded of it, an undo's picture of it before — or goes
+  /// out with it: null only where the cel holds no picture. One kept whose
+  /// bytes would not read this moment ([_keptBlobOrNull]) throws
+  /// [CelUnreadableNow] — never an answer of none, which such a reader
+  /// writes over the picture.
+  BitmapSurface? bakedSurfaceOrNone(
+    BrushFrameKey key, {
+    CelRead read = CelRead.use,
+  }) {
+    final surface = bakedSurfaceOrNull(key, read: read);
+    if (surface == null && _kept(_canonicalize(key)) != null) {
+      throw CelUnreadableNow(key);
     }
     return surface;
   }

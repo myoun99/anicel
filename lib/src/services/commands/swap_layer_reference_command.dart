@@ -92,12 +92,16 @@ class SwapLayerReferenceCommand
         cutId: cutId,
         layerId: layerId,
       ).mediaReference;
+      // 🚨A cel whose picture would not read stops the swap before a cel is
+      // put (BrushFrameStore.bakedSurfaceOrNone): taken for none, its undo
+      // put nothing back over the picture the swap replaced (card
+      // an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read).
       _surfaces = [
         for (final MapEntry(key: key, value: picture) in pictures.entries)
           UndoSurfacePair(
             key: key,
             before:
-                store.bakedSurfaceOrNull(key) ??
+                store.bakedSurfaceOrNone(key) ??
                 BitmapSurface(
                   canvasSize: picture.canvasSize,
                   tileSize: picture.tileSize,

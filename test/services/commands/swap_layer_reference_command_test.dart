@@ -25,6 +25,7 @@ import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/services/project_lookup.dart';
 import 'package:anicel/src/services/project_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/reference_to.dart';
 
 /// I-47 (유저 2026-09-25 · Q1 2026-09-27 「창 없이 바로 바꾼다 (언두 하나)」):
@@ -278,6 +279,30 @@ void main() {
         referenceTo('/work/take1.mp4', frameOffset: 12),
       );
     });
+  });
+
+  test('🚨a cel whose picture would not read stops the swap before a cel is '
+      'put — taken for none, its undo would put nothing back over the '
+      'picture', () {
+    seed('/work/bg_v1.png');
+    parkCold(store, {key: solid(0x11)});
+    final before = pointsAt();
+    // Its file in the room away a moment — a volume that blinked.
+    final park = File(store.bakedSnapshotForSave().cold[key]!.filePath);
+    final away = park.renameSync('${park.path}.away');
+    final history = HistoryManager();
+    addTearDown(history.dispose);
+
+    expect(
+      () => history.execute(
+        swapTo('/work/bg_v2.png', pictures: {key: solid(0x22)}),
+      ),
+      throwsA(isA<CelUnreadableNow>()),
+    );
+    away.renameSync(park.path);
+
+    expect(pointsAt(), before, reason: 'the row points where it did');
+    expect(shown(), 0x11, reason: 'the cel holds its picture');
   });
 }
 

@@ -107,7 +107,34 @@ class BrushFrameEditingCoordinator {
   /// of the store is on its way before the pen lifts
   /// ([BrushFrameStore.holdOnAhead]).
   void aStrokeGoesUp() => unawaited(frameStore.holdOnAhead(_activeFrameKey));
-  BrushEditSessionState get activeSessionState => _sessionFor(_activeFrameKey);
+
+  /// The active cel's session as a screen shows it — a session of nothing
+  /// while its picture would not read ([CelUnreadableNow]), kept for no
+  /// cel and read again at the next asking. An edit of it refuses
+  /// ([_sessionFor]).
+  BrushEditSessionState get activeSessionState {
+    try {
+      return _sessionFor(_activeFrameKey);
+    } on CelUnreadableNow {
+      final shown = _shownMeanwhile;
+      return shown != null &&
+              shown.canvasState.currentSurface.canvasSize ==
+                  sessionStore.canvasSize
+          ? shown
+          : _shownMeanwhile = sessionStore.keptByNone();
+    }
+  }
+
+  /// What a cel whose picture would not read is shown as
+  /// ([activeSessionState]): one, so a screen that keeps what it drew by
+  /// its surface draws it once.
+  BrushEditSessionState? _shownMeanwhile;
+
+  /// The cels whose picture would not read the last time a session was
+  /// seeded of them ([_seedSession]) — written to by no picture
+  /// ([restoreSurfaceSnapshot]): one worked out of what they were shown
+  /// as meanwhile is worked out of nothing.
+  final Set<BrushFrameKey> _unread = {};
 
   /// The cel's CURRENT pixels — the pre-image capture point for
   /// surface-snapshot undo entries.
@@ -116,7 +143,7 @@ class BrushFrameEditingCoordinator {
 
   void selectFrame(BrushFrameKey key) {
     frameStore.getOrCreateFrame(key);
-    _sessionFor(key);
+    _seededIfItReads(() => _sessionFor(key));
     _activeFrameKey = key;
     // Session-count budget (R13): sessions are thin now (current surface
     // only, shared with the baked truth), but unbounded growth is still
@@ -146,7 +173,7 @@ class BrushFrameEditingCoordinator {
     sessionStore.resizeCanvas(canvasSize);
     frameStore.clearDisplayCaches();
     frameStore.resizeBakedSurfaces(canvasSize, cutId: cutId);
-    _seedSession(_activeFrameKey);
+    _seededIfItReads(() => _seedSession(_activeFrameKey));
   }
 
   /// Adopts [canvasSize] WITHOUT touching any baked cel — the cut-switch
@@ -159,7 +186,19 @@ class BrushFrameEditingCoordinator {
     }
     sessionStore.resizeCanvas(canvasSize);
     frameStore.clearDisplayCaches();
-    _seedSession(_activeFrameKey);
+    _seededIfItReads(() => _seedSession(_activeFrameKey));
+  }
+
+  /// [seed] where a seed goes along with another step — a frame chosen, a
+  /// canvas adopted — which goes on whether or not the cel's picture reads:
+  /// one that would not this moment ([CelUnreadableNow]) is left with no
+  /// session, seeded by its next asking.
+  void _seededIfItReads(void Function() seed) {
+    try {
+      seed();
+    } on CelUnreadableNow {
+      // Read again by its next asking.
+    }
   }
 
   BrushEditSessionState _sessionFor(BrushFrameKey key) {
@@ -205,8 +244,23 @@ class BrushFrameEditingCoordinator {
   /// cache is fresh whenever a session exists (e.g. right after a resize
   /// cleared every old-size cache) — and a cel laid on the canvas as it
   /// seeds ([_laysCelsOnItsCanvas]) is the store's truth at that size.
+  ///
+  /// 🚨★★★A CEL WHOSE PICTURE WOULD NOT READ IS SEEDED BY NOTHING
+  /// ([BrushFrameStore.bakedSurfaceOrNone] throws [CelUnreadableNow], and
+  /// no session is kept): seeded blank, its first edit was committed over
+  /// nothing and the picture written away — 🔬read in the code 12-16 (card
+  /// an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read,
+  /// 관제: 「빈 셀로 시작하지 않고, 편집을 거절하고 알립니다」). [_unread]
+  /// holds it till a seed reads it.
   BrushEditSessionState _seedSession(BrushFrameKey key) {
-    final baked = frameStore.bakedSurfaceOrNull(key);
+    final BitmapSurface? baked;
+    try {
+      baked = frameStore.bakedSurfaceOrNone(key);
+    } on CelUnreadableNow {
+      _unread.add(frameStore.canonicalKeyOf(key));
+      rethrow;
+    }
+    _unread.remove(frameStore.canonicalKeyOf(key));
     if (baked == null || !_standsOn(baked)) {
       return sessionStore.reset(key);
     }
@@ -485,6 +539,9 @@ class BrushFrameEditingCoordinator {
     );
     if (surface.canvasSize != sessionStore.canvasSize) {
       return;
+    }
+    if (_unread.contains(frameStore.canonicalKeyOf(key))) {
+      throw CelUnreadableNow(key);
     }
     final state = _sessionAfresh(key, surface);
     frameStore.markCelEdited(key);
