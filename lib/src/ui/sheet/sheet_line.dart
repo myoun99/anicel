@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/painting.dart';
 
 import '../text/laid_out_glyph.dart' show laidOutGlyph;
+import '../text/word_condensation.dart' show paintScaledText;
 
 /// How a sheet sets the words of a text box — the form the field types them
 /// in, so the editing happens on the printed glyphs.
@@ -80,17 +81,9 @@ class SheetLinePlace {
   /// How far it is scaled down: 1 where it fits.
   final double scale;
 
-  /// Prints [line] here.
-  void paint(Canvas canvas, TextPainter line) {
-    if (scale == 1) {
-      line.paint(canvas, rect.topLeft);
-      return;
-    }
-    canvas
-      ..save()
-      ..translate(rect.left, rect.top)
-      ..scale(scale);
-    line.paint(canvas, Offset.zero);
-    canvas.restore();
-  }
+  /// Prints [line] here, as paper sets a word narrow ([paintScaledText]).
+  /// ↩️It wrote that scale out again (card
+  /// timesheet-export-words-are-flutters, 12-16).
+  void paint(Canvas canvas, TextPainter line) =>
+      paintScaledText(canvas, line, rect.topLeft, (x: scale, y: scale));
 }
