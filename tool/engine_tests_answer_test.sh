@@ -32,26 +32,46 @@ git -C "$REPO" init -q
 git -C "$REPO" add .
 git -C "$REPO" -c user.name=t -c user.email=t@t commit -q -m files
 TREE=$(git -C "$REPO" rev-parse 'HEAD^{tree}')
+# The stand-in lists runs as GitHub does: every workflow's, every outcome's,
+# unless --workflow and --status narrow them. ↩️It once listed whatever it
+# held whatever it was asked, so a script that dropped --workflow — any
+# workflow's green run on these files answering — still passed (검증/
+# 메인PC 12-15).
 cat > "$STUB/gh" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >> "$STUB/calls"
 [ -f "$STUB/fail" ] && exit 1
 case "$1 $2" in
-  "run list") cat "$STUB/runs" ;;
+  "run list")
+    workflow= status=
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --workflow) workflow=$2; shift ;;
+        --status) status=$2; shift ;;
+      esac
+      shift
+    done
+    while read -r w s sha; do
+      [ -z "$workflow" ] || [ "$w" = "$workflow" ] || continue
+      [ -z "$status" ] || [ "$s" = "$status" ] || continue
+      echo "$sha"
+    done < "$STUB/runs"
+    ;;
   "api "*) sha="${2##*/}"; sed -n "s/^$sha //p" "$STUB/trees" ;;
 esac
 EOF
 chmod +x "$STUB/gh"
 
-runs() { # sha tree, sha tree …
+runs() { # workflow outcome sha tree, …
   rm -f "$STUB/runs" "$STUB/trees" "$STUB/calls" "$STUB/fail"
   : > "$STUB/runs"; : > "$STUB/trees"
-  while [ $# -gt 1 ]; do
-    echo "$1" >> "$STUB/runs"
-    echo "$1 $2" >> "$STUB/trees"
-    shift 2
+  while [ $# -gt 3 ]; do
+    echo "$1 $2 $3" >> "$STUB/runs"
+    echo "$3 $4" >> "$STUB/trees"
+    shift 4
   done
 }
+E=apple-engine-tests.yml
 run() { # answered-by; sets OUT, ERR, CODE
   (cd "$REPO" && ANSWERED_BY="$1" GITHUB_REPOSITORY=o/r RUNNER_TEMP="$TMP" \
     RUNNER_OS=Test STUB="$STUB" PATH="$STUB:$PATH" \
@@ -62,31 +82,44 @@ run() { # answered-by; sets OUT, ERR, CODE
 }
 
 # A green run on these very files answers: not run again, and it says which.
-runs aaa1 other-tree bbb2 "$TREE"
-run apple-engine-tests.yml
+runs $E success aaa1 other-tree  $E success bbb2 "$TREE"
+run $E
 [ "$CODE" -eq 0 ] || say_fail "same files: exit $CODE ($ERR)"
 case "$OUT" in *"went green at bbb2"*"not run again"*) ;; *) say_fail "same files said: $OUT";; esac
 case "$ERR" in *"the selector ran"*) say_fail "same files still ran the tests";; esac
 
 # Green runs on other files answer nothing: the tests run.
-runs aaa1 other-tree bbb2 another-tree
-run apple-engine-tests.yml
+runs $E success aaa1 other-tree  $E success bbb2 another-tree
+run $E
 [ "$CODE" -eq 3 ] || say_fail "other files: exit $CODE"
 case "$OUT" in *"they run here"*) ;; *) say_fail "other files said: $OUT";; esac
 case "$ERR" in *"the selector ran"*) ;; *) say_fail "other files did not run the tests";; esac
 
+# Another workflow green on these very files is no answer — an Android or a
+# Windows build never ran the Apple engine tests: they run.
+runs $E success aaa1 other-tree  android.yml success ccc3 "$TREE"  windows-release.yml success ddd4 "$TREE"
+run $E
+[ "$CODE" -eq 3 ] || say_fail "another workflow's green: exit $CODE ($OUT)"
+case "$ERR" in *"the selector ran"*) ;; *) say_fail "another workflow's green run on these files skipped the engine tests";; esac
+
+# The engine tests failing on these very files is no answer: they run.
+runs $E failure eee5 "$TREE"  $E success aaa1 other-tree
+run $E
+[ "$CODE" -eq 3 ] || say_fail "a failed run: exit $CODE ($OUT)"
+case "$ERR" in *"the selector ran"*) ;; *) say_fail "a failed run on these files skipped the engine tests";; esac
+
 # GitHub not answering is no answer: the tests run.
-runs bbb2 "$TREE"
+runs $E success bbb2 "$TREE"
 : > "$STUB/fail"
-run apple-engine-tests.yml
+run $E
 [ "$CODE" -eq 3 ] || say_fail "no answer: exit $CODE"
 case "$ERR" in *"the selector ran"*) ;; *) say_fail "no answer did not run the tests";; esac
 
 # No answering workflow named: nothing is asked, the tests run.
-runs bbb2 "$TREE"
+runs $E success bbb2 "$TREE"
 run ""
 [ "$CODE" -eq 3 ] || say_fail "none named: exit $CODE"
 [ -f "$STUB/calls" ] && say_fail "none named, and gh was asked: $(cat "$STUB/calls")"
 
-[ $fail -eq 0 ] && echo "ALL OK (same files · other files · no answer · none named)"
+[ $fail -eq 0 ] && echo "ALL OK (same files · other files · another workflow · a failed run · no answer · none named)"
 exit $fail

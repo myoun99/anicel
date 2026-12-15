@@ -54,7 +54,11 @@ void main() {
     expect(action, contains(r'if [ -n "$ANSWERED_BY" ]; then'));
     expect(action, contains("tree=\$(git rev-parse 'HEAD^{tree}')"));
     expect(action, contains('--jq .tree.sha'));
-    expect(action, contains('--status success'));
+    // 🔬검증/메인PC 12-15: with no --workflow, any workflow's green run on
+    // the same files — an Android or Windows build — skipped the Apple
+    // engine tests on files they never passed. Only the named workflow's
+    // green runs answer (tool/engine_tests_answer_test.sh drives it).
+    expect(action, contains(r'--workflow "$ANSWERED_BY" --status success'));
     expect(action, contains('ANSWERED_BY: \${{ inputs.answered-by }}'));
   });
 }
