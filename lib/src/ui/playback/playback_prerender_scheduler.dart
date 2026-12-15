@@ -9,6 +9,7 @@ import '../../models/cut_warm_extent.dart';
 import '../../models/onion_skin_settings.dart';
 import '../../services/playback/frame_demand.dart';
 import '../../core/dev_profile.dart';
+import '../debug/playhead_trace.dart';
 import '../debug/warm_steps.dart';
 import 'playback_pictures.dart';
 
@@ -755,6 +756,7 @@ class PlaybackPrerenderScheduler {
     }
     final took = watch.elapsed;
     WarmSteps.made(took.inMicroseconds);
+    PlayheadTrace.landed(cut: cut.id.value, frame: frameIndex);
     _composeTime = _composeTime == Duration.zero
         ? took
         : (_composeTime * 3 + took) ~/ 4;

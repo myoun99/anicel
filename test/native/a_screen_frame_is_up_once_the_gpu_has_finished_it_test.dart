@@ -36,6 +36,7 @@ import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/picture_writes.dart';
+import 'package:anicel/src/ui/debug/playhead_trace.dart';
 import 'package:anicel/src/ui/debug/screen_asked.dart';
 import 'package:anicel/src/ui/engine_screen_texture.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
@@ -810,6 +811,47 @@ void main() {
         home.shift(const Offset(20, 0)),
         reason: 'the frame drawn a step back stands a step from the view',
       );
+    });
+
+    // card the-playhead-cell-draws-a-frame-or-two-behind-the-camera-view-
+    // in-playback (관제 12-15): what a screen shows is the frame up on it,
+    // which is the one asked for only once the GPU has finished it — the
+    // playhead trace hears both at each paint, and nothing while the debug
+    // window is down.
+    testWidgets('🔬the playhead trace hears each paint\'s frame asked and the '
+        'one up — behind it till the GPU has finished it', (tester) async {
+      final (:gates, :hold) = aGpuHeld();
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      PlayheadTrace.debugReset();
+      addTearDown(PlayheadTrace.debugReset);
+      MeasurementMode.debugWindow.value = false;
+      final seenThrough = await standOver(tester, float);
+      expect(PlayheadTrace.debugScreensPainted, isEmpty, reason: '⛔down');
+
+      MeasurementMode.debugWindow.value = true;
+      (int, int) lastPaint() {
+        final [asked, up] = PlayheadTrace.debugScreensPainted.last
+            .split(':')
+            .last
+            .split('/')
+            .map(int.parse)
+            .toList();
+        return (asked, up);
+      }
+
+      hold();
+      await seenThrough(CanvasViewport(zoom: 0.5));
+      expect(gates, hasLength(1), reason: '⛔premise: a frame was asked');
+      final (asked, up) = lastPaint();
+      expect(up, lessThan(asked), reason: 'the frame before stands');
+
+      gates.last.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(lastPaint(), (asked, asked), reason: 'up once it is finished');
     });
 
     // 🚨camera-view-playback-flashes-the-previous-frame (검증/서피스

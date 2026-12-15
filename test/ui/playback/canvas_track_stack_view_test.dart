@@ -35,6 +35,8 @@ import 'package:anicel/src/services/playback/frame_demand.dart';
 import 'package:anicel/src/services/playback/playback_frame_mapping.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
+import 'package:anicel/src/ui/debug/measurement_mode.dart';
+import 'package:anicel/src/ui/debug/playhead_trace.dart';
 import 'package:anicel/src/ui/playback/canvas_track_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
@@ -601,6 +603,45 @@ void main() {
       reason: 'a frame already whole goes up as it is asked for',
     );
   });
+
+  // card the-playhead-cell-draws-a-frame-or-two-behind-the-camera-view-in-
+  // playback (관제 12-15): the playhead trace reads the frame the film
+  // shows while the debug window is up — and nothing while it is down.
+  for (final up in [true, false]) {
+    testWidgets('the playhead trace ${up ? 'hears' : '⛔with the window down '
+        'hears none of'} the frame a run shows: the last whole one while the '
+        'one asked for is not there', (tester) async {
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      PlayheadTrace.debugReset();
+      addTearDown(PlayheadTrace.debugReset);
+      MeasurementMode.debugWindow.value = up;
+      final f = fixture();
+      final landings = ValueNotifier<int>(0);
+      addTearDown(landings.dispose);
+      var made = false;
+      Future<void> pump() => pumpView(
+        tester,
+        frame: f.frame,
+        layout: f.layout,
+        run: (landings: landings, frameIsThere: (frame) => frame != 2 || made),
+      );
+      final shown = <int?>[];
+
+      f.frame.value = 1;
+      await pump();
+      shown.add(PlayheadTrace.debugShown);
+      f.frame.value = 2;
+      await pump();
+      shown.add(PlayheadTrace.debugShown);
+      made = true;
+      landings.value += 1;
+      await tester.pump();
+      shown.add(PlayheadTrace.debugShown);
+
+      expect(shown, up ? [1, 1, 2] : [null, null, null]);
+    });
+  }
 
   testWidgets('a run that takes over a parked stack leaves its frame '
       'standing until the run\'s is whole — and parked again, the frame '

@@ -16,6 +16,7 @@ import '../../services/playback/shown_pace.dart';
 import '../../models/storyboard_timeline_layout.dart';
 import 'playback_transport.dart';
 import 'looking_ticker.dart';
+import '../debug/playhead_trace.dart';
 import '../present_pacing.dart';
 
 export '../../services/playback/playback_scope.dart' show PlaybackScope;
@@ -621,10 +622,14 @@ class CanvasPlaybackController extends ChangeNotifier
     if (to == _currentGlobalFrame) {
       return;
     }
-    _way.went(
-      back: to < _currentGlobalFrame,
+    final shown = frameIsThere?.call(_currentGlobalFrame) ?? true;
+    _way.went(back: to < _currentGlobalFrame, passed: passed, shown: shown);
+    PlayheadTrace.stepped(
+      from: _currentGlobalFrame,
+      to: to,
       passed: passed,
-      shown: frameIsThere?.call(_currentGlobalFrame) ?? true,
+      leftShown: shown,
+      dropped: _way.dropped,
     );
   }
 

@@ -161,6 +161,7 @@ import 'session/camera.dart';
 import 'session/camera_view_mode.dart';
 import 'session/cut_under_playhead.dart';
 import 'session/playhead_cursors.dart';
+import 'debug/playhead_trace.dart';
 import 'session/frame_scrub.dart';
 import 'session/row_selection.dart';
 import 'session/row_spans.dart';
@@ -391,6 +392,20 @@ class EditorSessionManager extends ChangeNotifier
     playhead.addListener(playheadCursors.sync);
     playheadMoved.addListener(playheadCursors.sync);
     addListener(playheadCursors.sync);
+    PlayheadTrace.follow(_playheadNow);
+  }
+
+  /// Where the run stands, for the debug window's playhead trace.
+  PlayheadNow _playheadNow() {
+    final playback = playbackRig.playback;
+    final head = playback.globalFrameIndexListenable.value;
+    return (
+      playing: playback.isActive,
+      head: head,
+      cutFrame: playheadCursors.cutFrame.value,
+      whole: head == null || playbackRig.frameIsThere(head),
+      dropped: playback.droppedFrames,
+    );
   }
 
   @override
@@ -2109,6 +2124,7 @@ class EditorSessionManager extends ChangeNotifier
     ),
     () => playheadMoved.removeListener(playheadCursors.sync),
     () => removeListener(playheadCursors.sync),
+    () => PlayheadTrace.unfollow(_playheadNow),
     playheadCursors.dispose,
     // The guard in [_hydrateShownMovieCels] is the belt and this the braces
     // — the same pair as the lane range above.

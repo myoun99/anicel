@@ -42,6 +42,7 @@ import '../canvas/picture_up_view.dart';
 import '../canvas/shown_cels.dart' show ShownCels;
 import '../canvas/viewport_canvas_transform.dart' show landedViewport;
 import '../debug/picture_writes.dart';
+import '../debug/playhead_trace.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../engine_screen_texture.dart';
 import '../picture_seen_through.dart';
@@ -2611,6 +2612,13 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
           guest?._view._waitsAtPaint(refused: refused);
         }
       }
+    }
+    if (_shownThrough.texture case final texture?) {
+      PlayheadTrace.screenPainted(
+        this,
+        asked: texture.askedLast,
+        up: texture.shownAsked,
+      );
     }
     if (_seen.ownUp) {
       _letGoOfTheStandIn();

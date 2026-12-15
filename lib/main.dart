@@ -30,6 +30,7 @@ import 'src/native/window_full_screen.dart';
 import 'src/native/window_place.dart';
 import 'src/ui/debug/engine_stages.dart';
 import 'src/ui/debug/frame_stats.dart';
+import 'src/ui/debug/playhead_trace.dart';
 import 'src/ui/debug/debug_window.dart';
 import 'src/ui/debug/repaint_cause.dart';
 import 'src/ui/effective_device_pixel_ratio.dart';
@@ -240,6 +241,7 @@ Future<void> main(List<String> handedAtLaunch) async {
   // recorder is inert until the switch is on — it costs one bool per
   // frame batch.
   FrameStats.install();
+  PlayheadTrace.install();
   EngineStages.install();
   RepaintCause.install();
   // Inert until `DeviceGridAudit.strict` is set — the per-frame cost while
