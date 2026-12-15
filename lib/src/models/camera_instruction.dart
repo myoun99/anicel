@@ -308,6 +308,7 @@ class InstructionEvent {
     this.text,
     this.valueA,
     this.valueB,
+    this.strength,
     this.markers = const {},
   });
 
@@ -319,18 +320,24 @@ class InstructionEvent {
       text = writing?.text,
       valueA = writing?.valueA,
       valueB = writing?.valueB,
+      strength = writing?.strength,
       markers = const {};
 
   /// What this span says, without the length a block answers — null when it
   /// says nothing, so a block holds no writing of nothing beside none.
   ExposureInstruction? get writing =>
-      instructionId == null && text == null && valueA == null && valueB == null
+      instructionId == null &&
+          text == null &&
+          valueA == null &&
+          valueB == null &&
+          strength == null
       ? null
       : ExposureInstruction(
           instructionId: instructionId,
           text: text,
           valueA: valueA,
           valueB: valueB,
+          strength: strength,
         );
 
   /// References a [CameraInstructionDef.id]; a dangling reference (its def
@@ -356,6 +363,10 @@ class InstructionEvent {
   /// The sheet's A → B endpoint values, free text ('A', '1.5倍', …).
   final String? valueA;
   final String? valueB;
+
+  /// How strongly its effect is laid, on the terms that take one
+  /// ([instructionTermsWithStrength]); null where none was picked.
+  final InstructionStrength? strength;
 
   /// The MARKERS on this span's cells (I-186), each by its offset from the
   /// span's start — a stored span is the transition row's block, and holds
@@ -398,6 +409,7 @@ class InstructionEvent {
     String? Function()? text,
     String? Function()? valueA,
     String? Function()? valueB,
+    InstructionStrength? Function()? strength,
     Map<int, BlockMarker>? markers,
   }) {
     final nextLength = length ?? this.length;
@@ -407,6 +419,7 @@ class InstructionEvent {
       text: text == null ? this.text : text(),
       valueA: valueA == null ? this.valueA : valueA(),
       valueB: valueB == null ? this.valueB : valueB(),
+      strength: strength == null ? this.strength : strength(),
       markers: BlockMarker.onBlock(markers ?? this.markers, nextLength),
     );
   }
@@ -447,6 +460,7 @@ class InstructionEvent {
           other.text == text &&
           other.valueA == valueA &&
           other.valueB == valueB &&
+          other.strength == strength &&
           mapEquals(other.markers, markers);
 
   @override
@@ -456,6 +470,7 @@ class InstructionEvent {
     text,
     valueA,
     valueB,
+    strength,
     Object.hashAllUnordered([
       for (final MapEntry(:key, :value) in markers.entries)
         Object.hash(key, value),
@@ -465,7 +480,8 @@ class InstructionEvent {
   @override
   String toString() =>
       'InstructionEvent(instructionId: $instructionId, length: $length, '
-      'text: $text, valueA: $valueA, valueB: $valueB, markers: $markers)';
+      'text: $text, valueA: $valueA, valueB: $valueB, strength: $strength, '
+      'markers: $markers)';
 }
 
 /// The span covering [frameIndex], as (startIndex, event); null on empty

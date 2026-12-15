@@ -1127,6 +1127,10 @@ enum AppStrings {
   String get instructionEventEditTitle => _s('instructionEventEditTitle');
   String get instructionEventAddTitle => _s('instructionEventAddTitle');
   String get instructionMarkLabel => _s('instructionMarkLabel');
+  String get instructionStrengthLabel => _s('instructionStrengthLabel');
+  String get instructionStrengthWeak => _s('instructionStrengthWeak');
+  String get instructionStrengthMedium => _s('instructionStrengthMedium');
+  String get instructionStrengthStrong => _s('instructionStrengthStrong');
   String get instructionMarkNone => _s('instructionMarkNone');
   String get instructionNameLabel => _s('instructionNameLabel');
   String get instructionStartLabel => _s('instructionStartLabel');
@@ -3452,6 +3456,10 @@ enum AppStrings {
     'instructionEventEditTitle': 'Edit instruction',
     'instructionEventAddTitle': 'New instruction',
     'instructionMarkLabel': 'Instruction (mark)',
+    'instructionStrengthLabel': 'Strength',
+    'instructionStrengthWeak': 'Weak',
+    'instructionStrengthMedium': 'Medium',
+    'instructionStrengthStrong': 'Strong',
     'instructionMarkNone': '(None)',
     'instructionNameLabel': 'Name (blank = instruction name)',
     'instructionStartLabel': 'Start name (A)',
@@ -5228,6 +5236,10 @@ enum AppStrings {
     'instructionEventEditTitle': '指示の編集',
     'instructionEventAddTitle': '新規指示',
     'instructionMarkLabel': '指示（記号）',
+    'instructionStrengthLabel': '強さ',
+    'instructionStrengthWeak': '弱',
+    'instructionStrengthMedium': '中',
+    'instructionStrengthStrong': '強',
     'instructionMarkNone': '（なし）',
     'instructionNameLabel': '名前（空欄なら記号名）',
     'instructionStartLabel': '始点名（A）',
@@ -7463,6 +7475,10 @@ enum AppStrings {
     'instructionEventEditTitle': '지시 편집',
     'instructionEventAddTitle': '새 지시',
     'instructionMarkLabel': '지시 (기호)',
+    'instructionStrengthLabel': '세기',
+    'instructionStrengthWeak': '약',
+    'instructionStrengthMedium': '중',
+    'instructionStrengthStrong': '강',
     'instructionMarkNone': '(없음)',
     'instructionNameLabel': '이름 (비우면 기호 이름)',
     'instructionStartLabel': '시작 이름 (A)',
@@ -9742,6 +9758,10 @@ enum AppStrings {
     'instructionEventEditTitle': "Modifier l'indication",
     'instructionEventAddTitle': 'Nouvelle indication',
     'instructionMarkLabel': 'Indication (repère)',
+    'instructionStrengthLabel': 'Intensité',
+    'instructionStrengthWeak': 'Faible',
+    'instructionStrengthMedium': 'Moyenne',
+    'instructionStrengthStrong': 'Forte',
     'instructionMarkNone': '(Aucune)',
     'instructionNameLabel': "Nom (vide = nom de l'indication)",
     'instructionStartLabel': 'Nom de début (A)',
@@ -12055,6 +12075,10 @@ enum AppStrings {
     'instructionEventEditTitle': '编辑指示',
     'instructionEventAddTitle': '新建指示',
     'instructionMarkLabel': '指示（记号）',
+    'instructionStrengthLabel': '强度',
+    'instructionStrengthWeak': '弱',
+    'instructionStrengthMedium': '中',
+    'instructionStrengthStrong': '强',
     'instructionMarkNone': '（无）',
     'instructionNameLabel': '名称（留空则用记号名）',
     'instructionStartLabel': '起点名称（A）',

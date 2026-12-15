@@ -279,6 +279,7 @@ TimelineExposure respelledExposure(
       text: instruction.text,
       valueA: instruction.valueA,
       valueB: instruction.valueB,
+      strength: instruction.strength,
     ),
   );
 }

@@ -618,6 +618,7 @@ Future<InstructionEventDialogResult?> _showInstructionEditor(
     initialText: span.covering.text,
     initialValueA: span.covering.valueA,
     initialValueB: span.covering.valueB,
+    initialStrength: span.covering.strength,
     editing: true,
     onEditInstructionSet: span.editsSet
         ? () => _editInstructionSet(dialogContext, session)
@@ -692,6 +693,7 @@ Future<void> _editSpanInstance(
       text: result.text,
       valueA: result.valueA,
       valueB: result.valueB,
+      strength: result.strength,
     ),
   );
 }

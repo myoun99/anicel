@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
+import 'package:anicel/src/models/exposure_instruction.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -181,6 +182,42 @@ void main() {
       expect(InstructionEvent.fromJson(full.toJson()), full);
       expect(bare.toJson().containsKey('valueA'), isFalse);
       expect(bare.toJson().containsKey('text'), isFalse);
+    });
+
+    // 🗣️I-225 (유저 2026-12-14): 「세기도 추가 … 약/중/강 고를수있게」.
+    test('🎯a strength round-trips through json; none writes no key, and a '
+        'name it does not know reads as none', () {
+      const strong = InstructionEvent(
+        instructionId: 'df',
+        length: 6,
+        strength: InstructionStrength.strong,
+      );
+      expect(strong.toJson()['strength'], 'strong');
+      expect(InstructionEvent.fromJson(strong.toJson()), strong);
+      expect(
+        strong,
+        isNot(strong.copyWith(strength: () => InstructionStrength.weak)),
+      );
+      const bare = InstructionEvent(instructionId: 'df', length: 6);
+      expect(bare.toJson().containsKey('strength'), isFalse);
+      expect(
+        InstructionEvent.fromJson({...strong.toJson(), 'strength': 'loud'}),
+        bare,
+      );
+      expect(
+        const InstructionEvent(
+          instructionId: null,
+          length: 1,
+          strength: InstructionStrength.weak,
+        ).writing?.strength,
+        InstructionStrength.weak,
+        reason: 'a strength alone is still something the block says',
+      );
+      expect(
+        strong.writing!.unnamed?.strength,
+        InstructionStrength.strong,
+        reason: 'a copy that leaves the ends keeps how strong it is',
+      );
     });
 
     // I-72 (유저 2026-10-05): the memo a span carried fed one thing, the line
