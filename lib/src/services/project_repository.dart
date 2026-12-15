@@ -1136,8 +1136,11 @@ class ProjectRepository {
   }) {
     _mutate(_cut, cutId, (cut) {
       final updatedCut = updateLayerInCut(cut, layerId, (layer) {
+        // A row riding another is no second conte ([holdsSingletonOfKind])
+        // — the conte's riders turn with it (F-708).
         if (kind == LayerKind.storyboard &&
             layer.kind != LayerKind.storyboard &&
+            !isAttachedLayer(layer) &&
             storyboardLayerForCut(cut) != null) {
           throw StateError('Cut $cutId already has a storyboard layer.');
         }

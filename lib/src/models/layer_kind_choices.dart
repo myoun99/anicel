@@ -1,3 +1,4 @@
+import 'attached_layer_resolve.dart' show attachedLayersOf;
 import 'cel_bank_lanes.dart' show laneBlockStarts;
 import 'conte_group.dart' show cutAcceptsAnotherStoryboardLayer;
 import 'cut.dart';
@@ -43,7 +44,8 @@ bool turnsBetweenKinds(Layer layer) =>
 /// the kinds already keep (「규칙은 다른거 참고해서」): a cut's ONE conte
 /// ([cutAcceptsAnotherStoryboardLayer]), and an image holding one cel
 /// ([layerKindHolds] — 「셀이 여럿인 곳은 그 차이를 보여 주되 고를
-/// 수 없다」). The kind it is now it can always stay.
+/// 수 없다」), the base's and each of [ridersTurningWith]'s. The kind it is
+/// now it can always stay.
 bool canTurnInto(Layer layer, LayerKind kind, {required Cut cut}) {
   if (!turnsBetweenKinds(layer) || !layerKindChoices.contains(kind)) {
     return false;
@@ -53,10 +55,28 @@ bool canTurnInto(Layer layer, LayerKind kind, {required Cut cut}) {
   }
   return switch (kind) {
     LayerKind.storyboard => cutAcceptsAnotherStoryboardLayer(cut),
-    LayerKind.image => layerKindHolds(
-      LayerKind.image,
-      laneBlockStarts(layer.timeline).length,
+    LayerKind.image => [layer, ...ridersTurningWith(layer, cut)].every(
+      (row) => layerKindHolds(
+        LayerKind.image,
+        laneBlockStarts(row.timeline).length,
+      ),
     ),
     _ => true,
   };
 }
+
+/// The rows that turn with [layer] in [cut]: its attach rows of a kind the
+/// type button turns between ([layerKindChoices]). An attach row wears its
+/// base's kind (F-650), so the kind the base turns into is theirs too.
+///
+/// 🗣️F-708 (유저 2026-12-14): 「레이어에서 기준행 도중에 이미지에서
+/// 애니메이션으로 바꾸면 싱크행의 아이콘이 안따라감」. ↩️The base turned
+/// alone, and its riders kept the kind they were born with.
+///
+/// ⚠️A direction row mounted on a base keeps its own: a kind does not
+/// cross into or out of the instruction rows
+/// (`CutCommandCoordinator.updateLayerKind`).
+List<Layer> ridersTurningWith(Layer layer, Cut cut) => [
+  for (final rider in attachedLayersOf(layer.id, cut.layers))
+    if (layerKindChoices.contains(rider.kind)) rider,
+];
