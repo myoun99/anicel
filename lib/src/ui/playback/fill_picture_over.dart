@@ -65,9 +65,10 @@ Future<FillRange?> fillRangeOn(
 /// [space], the artwork of the row the dab lands on where that is posed:
 /// the frame as the canvas shows it standing still, drawn of its cels as
 /// they are stored now ([FramePictures.drawingNow]), kept on the engine
-/// ([fillPictureOf]). Null where there is none to read now: no engine, or a
-/// frame whose effect chains' kernels are still to be compiled — one the
-/// canvas does not show yet either ([FrameKernelsToCome]).
+/// ([fillPictureOf]). Null where there is none to read now: a frame whose
+/// effect chains' kernels are still to be compiled — one the canvas does
+/// not show yet either ([FrameKernelsToCome]). Asked before the engine is
+/// open, it throws: no tap comes then.
 ///
 /// 🚨NO PAPER UNDER IT (board F-416, 🗣️유저 2026-10-20: 「레이어에 그린것도
 /// 흰색일때 … 캔버스 전체를 칠해버리는거같음. 그림부분만 칠해야하는데」): the
@@ -104,7 +105,15 @@ GpuFloodPicture? fillPictureOver(
 }) {
   final tools = pictures.store.toolsOpen;
   if (tools == null) {
-    return null;
+    // A launch holds the hand till the engine is open
+    // (`appEngineGetsReady`): a fill asked before it came through a door
+    // left open, and says so by name — 🗣️관제 2026-11-08: 「멈춘 화면보다
+    // 이름 있는 실패」. ↩️It filled nothing, and said nothing (a test that
+    // pressed the bucket before the engine opened went red as a fill that
+    // missed — card a-fill-before-the-engine-tools-open-says-nothing).
+    throw StateError(
+      'A fill asked for the frame\'s picture before the engine was open.',
+    );
   }
   final shown = (
     cut: cut,
