@@ -326,7 +326,10 @@ class AppWindow extends StatelessWidget {
     );
     // F-712: every window closes on a press outside it the moment the press
     // comes down, a drag as much as a click.
-    return PressOutsideCloses(label: 'window', child: _dialog(context, body));
+    return PressOutsideCloses(
+      keyPrefix: 'window',
+      child: _dialog(context, body),
+    );
   }
 
   Widget _dialog(BuildContext context, Widget body) {

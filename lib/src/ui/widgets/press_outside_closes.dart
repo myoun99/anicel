@@ -25,7 +25,7 @@ import 'package:flutter/widgets.dart';
 
 /// Lays [child] out as it is, and over the route it stands in a field that
 /// takes every press the route's page does not and closes the route on that
-/// press's down. The field wears the key `<label>-dismiss-field`.
+/// press's down. The field wears the key `<keyPrefix>-dismiss-field`.
 ///
 /// ⚠️Over the page, not under it: a window's page is not always the app's
 /// to build (the flyout's list is Flutter's `showMenu`), and an entry of
@@ -38,12 +38,12 @@ import 'package:flutter/widgets.dart';
 class PressOutsideCloses extends StatefulWidget {
   const PressOutsideCloses({
     super.key,
-    required this.label,
+    required this.keyPrefix,
     required this.child,
   });
 
-  /// Names the field: `<label>-dismiss-field`.
-  final String label;
+  /// Names the field: `<keyPrefix>-dismiss-field`.
+  final String keyPrefix;
 
   final Widget child;
 
@@ -69,7 +69,7 @@ class _PressOutsideClosesState extends State<PressOutsideCloses> {
     return OverlayPortal(
       controller: _field,
       overlayChildBuilder: (_) => _OutsideField(
-        key: ValueKey<String>('${widget.label}-dismiss-field'),
+        key: ValueKey<String>('${widget.keyPrefix}-dismiss-field'),
         route: route,
       ),
       child: widget.child,
@@ -107,15 +107,8 @@ class _RenderOutsideField extends RenderBox {
   Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
 
   @override
-  bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    if (!size.contains(position) ||
-        !route.isCurrent ||
-        _thePageIsAt(position)) {
-      return false;
-    }
-    result.add(BoxHitTestEntry(this, position));
-    return true;
-  }
+  bool hitTestSelf(Offset position) =>
+      route.isCurrent && !_thePageIsAt(position);
 
   bool _thePageIsAt(Offset position) {
     final page = route.subtreeContext?.findRenderObject();

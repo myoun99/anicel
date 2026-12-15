@@ -2480,7 +2480,10 @@ class _PressOutsideEntry extends PopupMenuEntry<PanelFlyoutItem> {
 class _PressOutsideEntryState extends State<_PressOutsideEntry> {
   @override
   Widget build(BuildContext context) =>
-      const PressOutsideCloses(label: 'flyout', child: SizedBox.shrink());
+      const PressOutsideCloses(
+        keyPrefix: 'flyout',
+        child: SizedBox.shrink(),
+      );
 }
 
 /// A flyout control row's CONTENTS, drawn as if the row were enabled.

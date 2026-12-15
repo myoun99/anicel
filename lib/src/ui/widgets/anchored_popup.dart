@@ -185,7 +185,7 @@ Future<T?> showAnchoredPopup<T>(
     transitionDuration: Duration.zero,
     pageBuilder: (context, _, _) {
       return PressOutsideCloses(
-        label: label,
+        keyPrefix: label,
         child: Stack(
           children: [
             Positioned(
