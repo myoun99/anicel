@@ -76,6 +76,8 @@ pub(crate) mod drawn;
 #[cfg(test)]
 mod drawn_cost;
 #[cfg(test)]
+mod first_run_cost;
+#[cfg(test)]
 mod drawn_tests;
 #[cfg(test)]
 mod chained_tests;
