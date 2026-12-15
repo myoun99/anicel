@@ -1845,6 +1845,20 @@ impl Composite {
     /// session's first pinch into a mode found no pass made that reads it,
     /// and the full one stood in, 130 to 167 ms a frame there, through its
     /// own pass's compile.
+    ///
+    /// 🚨A PASS ASKS TOO, BEHIND EVERY PASS ASKED FOR, FOR THE ONE LIKE IT
+    /// THAT BINDS ONE PAGE MORE — which takes its plan the day the plan's
+    /// ink first lies on another page. 🔬Card the-first-stroke-after-launch-
+    /// holds-one-screen-61-ms-on-the-surface (브러시/렌더링 · 검증/서피스
+    /// 12-15): a fresh launch's first stroke began a compile there — the
+    /// debug window's 「full pass」 2 → 3, one or two kernels of 0.6–1.8 s —
+    /// and its first frame held the screen 57–70 ms, the engine's thread
+    /// 11–29 ms in a move and 11–20 in a show that take 2–4 ms where no
+    /// compile runs; 90 s of rest before it changed none of it. In the test
+    /// VM the plan of a second stroke asked for the tiles' pass binding two
+    /// pages where all before bound one. Each count of pages is its own pass
+    /// (`Compiled::pages`), and one binding a page more costs the Galaxy Tab
+    /// next to nothing (36.2 → 36.6 ms, one page to two).
     fn pass(&self, engine: &Engine, wanted: Compiled) -> (wgpu::ComputePipeline, usize) {
         let widest = self.pages.per_pass();
         let full = Compiled::full(wanted.surface, widest);
@@ -1854,7 +1868,9 @@ impl Composite {
         let (made, begins) = self.passes.asked(wanted);
         let camera = Compiled { modes: wanted.modes.and(ResampleModes::CAMERA), ..wanted };
         let readies = wanted.surface.is_some() && camera != full && self.passes.asked_behind(camera);
-        if begins || readies {
+        let wider = Compiled { pages: wanted.pages + 1, ..wanted };
+        let grows = wider.pages <= widest && wider != full && self.passes.asked_behind(wider);
+        if begins || readies || grows {
             self.compile_apart(engine);
         }
         if let Some(made) = made {
