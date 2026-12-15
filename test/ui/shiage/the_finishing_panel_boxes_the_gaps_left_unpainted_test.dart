@@ -155,7 +155,7 @@ void main() {
     final session = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;
-    await tester.tap(railGroupButton('rail-R4'));
+    await tester.tap(railGroupButton('rail-L5'));
     await tester.pumpAndSettle();
     await tester.tap(key('panel-tab-${EditorWorkspace.shiageTabId}'));
     await tester.pumpAndSettle();

@@ -42,7 +42,7 @@ void main() {
 
   /// The effects tab, in the rail group it ships in.
   Future<void> openThePanel(WidgetTester tester) async {
-    await tester.tap(railGroupButton('rail-R4'));
+    await tester.tap(railGroupButton('rail-L4'));
     await tester.pumpAndSettle();
     await pressFound(tester, key('panel-tab-${EditorWorkspace.effectsTabId}'));
   }
