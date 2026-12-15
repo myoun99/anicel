@@ -43,6 +43,8 @@ import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_scrollbar.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/ellipsis_text.dart' show EllipsisText;
+import 'package:anicel/src/ui/widgets/overflow_scrollers.dart'
+    show OverflowScrollers;
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
 import '../../helpers/app_faces.dart';
@@ -292,6 +294,68 @@ void main() {
         reason: '⛔premise: a Clip Studio row needs more — its 「Ctrl+Numpad '
             'Subtract」 ($widths)',
       );
+    });
+
+    // -Q3 b's least is what every row the list can show needs, a shut
+    // fold's too ([_everyRow] lays them all open): the window asks it on
+    // every build, so were it only what the folds leave showing, shutting
+    // the fold over the widest row would narrow the window under the hand
+    // and opening it widen it again. ⚠️Measured 2026-12-15 (Clip Studio,
+    // English, the app 878): the widest row is Zoom Out on View, a shelf of
+    // the column that no fold holds — so a row on the text tool's own shelf
+    // is given a key wider than Zoom Out's.
+    testWidgets('as wide with a fold shut as open: its least is every row '
+        'the list can show', (tester) async {
+      final before = AppText.settings.value;
+      addTearDown(() => AppText.settings.value = before);
+      AppText.settings.value = const AppLanguageSettings(
+        programLanguage: AppLanguage.en,
+      );
+      final bindings = await pump(
+        tester,
+        bindings: EditorShortcutBindings()
+          ..setPreset(ShortcutPreset.clipStudio),
+        inTheAppsFaces: true,
+      );
+      await tester.binding.setSurfaceSize(const Size(878, 700));
+      await tester.pump();
+      final stock = windowSize(tester).width;
+      const folded = EditorActionIds.textDeleteText;
+      bindings.setActivators(folded, const [
+        SingleActivator(
+          LogicalKeyboardKey.numpadSubtract,
+          control: true,
+          shift: true,
+          alt: true,
+        ),
+      ]);
+      await tester.pump();
+      final open = windowSize(tester).width;
+      expect(
+        open,
+        greaterThan(stock),
+        reason: '⛔premise: the row under the fold is the widest now',
+      );
+      final heading = find.byKey(
+        ValueKey<String>(headingKeyOf(ShortcutShelf.texts)),
+      );
+      for (final shut in [true, false]) {
+        await wheelTo(tester, 'shortcut-action-list', heading);
+        await tester.tap(
+          find.descendant(of: heading, matching: find.anyText()),
+        );
+        await tester.pump();
+        expect(
+          listed(tester).contains('shortcut-row-$folded'),
+          !shut,
+          reason: '⛔premise: the fold ${shut ? 'shut' : 'open again'}',
+        );
+        expect(
+          windowSize(tester).width,
+          open,
+          reason: shut ? 'the fold shut' : 'the fold open again',
+        );
+      }
     });
   });
 
@@ -895,6 +959,11 @@ void main() {
     const floor = 64.0;
     final presetButton = find.byKey(const ValueKey<String>('shortcut-preset'));
 
+    /// The line itself: the box it scrolls sideways in under its least.
+    final line = find
+        .ancestor(of: presetButton, matching: find.byType(OverflowScrollers))
+        .first;
+
     /// Whether a press in [control]'s middle reaches it, once it is brought
     /// into view.
     Future<bool> reached(WidgetTester tester, Finder control) async {
@@ -951,6 +1020,16 @@ void main() {
               },
               reason: '$held: the name (whole $whole)',
             );
+            // The room the boards leave is the name's to be cut in, not the
+            // chip's to stand anywhere in: with the room the chip stands at
+            // the line's start, where it stood before the line was cut.
+            if (app == 878.0) {
+              expect(
+                tester.getRect(presetButton).left,
+                closeTo(tester.getRect(line).left, 0.01),
+                reason: '$held: the preset at the line\'s start',
+              );
+            }
             for (final control in [
               presetButton,
               for (final board in KeyboardBoard.values)
