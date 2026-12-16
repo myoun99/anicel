@@ -141,7 +141,10 @@ function on_command(scope, n, words) { judge(scope, n, words, 1) }
 function judge(scope, n, words, k,
     j, rest, w, prog, front, target, manifest, verb, place, here, wrapper) {
   scope_of(scope)
-  while (k <= n && prefix_word(words[k])) k++
+  # Not time nor command: they are wrappers, read below with their options.
+  # (2026-12-16, pinning the wrapper table beside 검증/메인PC: eaten here,
+  # `time -p cargo test` and `command -p cargo test` ran -p.)
+  while (k <= n && prefix_word(words[k]) && words[k] !~ /^(time|command)$/) k++
   if (k > n) return
   rest = drop_wrappers(joined(words, k, n))
   for (j = k; j <= n; j++) if (joined(words, j, n) == rest) break

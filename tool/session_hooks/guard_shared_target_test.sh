@@ -83,6 +83,22 @@ t "a manifest read from env -C" "env -C packages/gpu_engine/rust cargo test --ma
 t "wsl --cd read from env -C"  "env -C packages/gpu_engine wsl.exe --cd rust -- cargo check" block
 TOOL=PowerShell t "PowerShell: \$env: to the shared" "\$env:CARGO_TARGET_DIR='$WIN_JSON\\\\packages\\\\gpu_engine\\\\rust\\\\target'; cargo build" block
 TOOL=PowerShell t "PowerShell: another variable" "\$env:CARGO_TARGET_DIRS='D:\\\\rust\\\\t'; cd packages\\\\gpu_engine\\\\rust; cargo test" block
+# Every option the wrapper table says takes a value, as its own word: its
+# value read as the program let the cargo after it by. (검증/메인PC
+# 2026-12-16: with nice's --adjustment gone from the table, every case
+# here stayed green.) A bare time is the shell's, whose one option is -p
+# (`time -f` runs -f); the program time is the one after command.
+for w in "nice -n 5" "nice --adjustment 5" \
+    "timeout -s KILL 600" "timeout -k 10 600" \
+    "timeout --signal KILL 600" "timeout --kill-after 10 600" \
+    "env -u QA" "env --unset QA" "env -C ." "env --chdir ." \
+    "time -p" "command -p" "command time -f %e" "command time -o t.txt" \
+    "command time --format %e" "command time --output t.txt" \
+    "exec -a c" "unshare -S 0" "unshare -G 0" "unshare -R /" "unshare -w ." \
+    "unshare --setuid 0" "unshare --setgid 0" "unshare --root /" \
+    "unshare --wd ."; do
+  t "past $w" "$w cargo test --manifest-path $TRUNK/packages/gpu_engine/rust/Cargo.toml" block
+done
 
 # --- must ALLOW: the turn, and cargos with a target of their own ---
 t "the turn, trunk crate"      "( cd $TRUNK/packages/gpu_engine/rust && bash $TRUNK/tool/cargo_turn.sh test --release )" allow
@@ -122,9 +138,12 @@ TOOL=PowerShell t "PowerShell: the dictionary" "cd $WIN_JSON\\\\tool\\\\reading_
 # 🆕The same 12-16: the most usual PowerShell form, its value one word with
 # the name; and a wrapper or cargo that moves out of the crate.
 TOOL=PowerShell t "PowerShell: \$env:X='D:\\…'" "\$env:CARGO_TARGET_DIR='D:\\\\rust\\\\target-x'; Set-Location packages\\\\gpu_engine\\\\rust; cargo test" allow
-TOOL=PowerShell t "PowerShell: \$env:X='D:/…'" "\$env:CARGO_TARGET_DIR='D:/rust/target-x'; cd packages/gpu_engine/rust; cargo test" allow
+# The drive in small letters: a script here names no path of one machine
+# (a_machine_is_set_up_by_one_command_test reads every line for one).
+TOOL=PowerShell t "PowerShell: \$env:X='d:/…'" "\$env:CARGO_TARGET_DIR='d:/rust/target-x'; cd packages/gpu_engine/rust; cargo test" allow
 t "env -C out of the crate"    "( cd packages/gpu_engine/rust && env -C ../../../tool/reading_dictionary cargo test )" allow
 t "cargo -C out of the crate"  "( cd packages/gpu_engine/rust && cargo -C ../../../tool/reading_dictionary test )" allow
+t "command -v cargo, in it"    "( cd packages/gpu_engine/rust && command -v cargo )" allow
 
 # --- the description after the command is never read as one ---
 out=$(printf '{"tool_input":{"command":"ls","description":"x; cd %s/packages/gpu_engine/rust && cargo test"}}' "$TRUNK" | bash "$G")
