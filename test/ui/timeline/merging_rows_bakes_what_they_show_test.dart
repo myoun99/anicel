@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/conte_key.dart';
@@ -32,7 +34,8 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/models/track_id.dart';
-import 'package:anicel/src/services/brush_frame_store.dart' show CelRead;
+import 'package:anicel/src/services/brush_frame_store.dart'
+    show CelRead, CelUnreadableNow;
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/editing/layer_merge_plan.dart'
     show LayerMergeChange;
@@ -46,6 +49,7 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/merge_layer_rows.dart';
 
 import '../../helpers/cel_text_fixture.dart' show pixelOf;
+import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/wait_window.dart';
 
 /// 🗣️I-78 (유저 2026-10-06 · 10-28): MERGE makes the selected rows ONE row
@@ -1188,6 +1192,61 @@ void main() {
         for (final id in [cutId, other]) id: s.cutById(id)!.layers,
       }, before);
     });
+  });
+
+  // 🚨Card an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read
+  // (③): a merge read a cel whose picture would not read as none, laid
+  // the rows' one cel without it and landed — the row it took gone, its
+  // picture nowhere but in the undo. A merge stops on it now: the miss
+  // told, nothing landed.
+  testWidgets('🚨a merge of rows holding a cel that would not read lands '
+      'nothing, and tells the miss', (tester) async {
+    final s = session();
+    addTearDown(s.dispose);
+    final store = s.renderCaches.brushFrameStore;
+    final cut = s.requireActiveCut;
+    BrushFrameKey keyOf(String id) =>
+        s.brushFrameKeyForCut(cut, LayerId(id), FrameId('$id-1'));
+    parkCold(store, {
+      for (final id in ['a', 'b'])
+        keyOf(id): store.bakedSurfaceOrNull(keyOf(id))!,
+    });
+    final path = store.bakedSnapshotForSave().cold[keyOf('b')]!.filePath;
+    final away = File(path).renameSync('$path.away');
+    addTearDown(() {
+      if (away.existsSync()) {
+        away.renameSync(path);
+      }
+    });
+    final before = s.repository.requireProject();
+    final context = await hostedContext(tester);
+
+    Object? told;
+    unawaited(
+      mergeLayerRows(context, s).catchError((Object error) {
+        told = error;
+      }),
+    );
+    await settleBehindTheWaitWindow(
+      tester,
+      () => told != null && windowGone(),
+    );
+
+    expect(
+      told,
+      isA<CelUnreadableNow>().having((miss) => miss.cel, 'cel', keyOf('b')),
+    );
+    expect(
+      identical(s.repository.requireProject(), before),
+      isTrue,
+      reason: 'nothing landed',
+    );
+    away.renameSync(path);
+    expect(
+      at(store.bakedSurfaceOrNull(keyOf('b'), read: CelRead.look)!, 160, 40),
+      red,
+      reason: '⛔CONTROL: b\'s picture, where it was',
+    );
   });
 
   test('one row alone lights nothing', () {
