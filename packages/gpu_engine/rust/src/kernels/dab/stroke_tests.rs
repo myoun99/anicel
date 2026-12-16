@@ -378,11 +378,7 @@ fn landed_over(driver: Option<u8>, drawn: impl Fn(&mut Fixture), column: i32, ro
     DRIVER_HANDS.set(driver);
     let mut f = fixture();
     drawn(&mut f);
-    let landed = if f.blurs.is_some() {
-        f.land_blur(&[asked(column, row, None)], WHOLE_COVER, false)
-    } else {
-        f.land(&[asked(column, row, None)], &NORMAL_WHOLE, false)
-    };
+    let landed = f.land(&[asked(column, row, None)], &NORMAL_WHOLE, false);
     let tile = f.read(landed[0].1.expect("a slot"));
     DRIVER_HANDS.set(None);
     tile
@@ -416,12 +412,16 @@ fn a_stroke_lands_the_same_whatever_its_pages_held_when_made() {
     };
     let made = landed_over(None, seconded, 0, 0);
     assert_eq!(landed_over(Some(0xA5), seconded, 0, 0), made, "a second tip's plane");
-    // A rub's planes.
+    // A rub's page, and the stroke after it: the rub fills the tiles it
+    // meets alone, and the next stroke takes the slots past them.
     let rubbed = |f: &mut Fixture| {
         f.rub(&[rubbing([40, 40, 60, 60])], |_| None);
+        f.stroke.clear(f.engine);
+        f.pile(&[square([10, 10, 20, 20], RED), square([SIDE + 10, 10, SIDE + 20, 20], RED)]);
     };
-    let made = landed_over(None, rubbed, 0, 0);
-    assert_eq!(landed_over(Some(0xA5), rubbed, 0, 0), made, "a rub's planes");
+    let made = landed_over(None, rubbed, 1, 0);
+    assert_eq!(pixel(&made, 15, 15), RED, "⛔premise: the dab");
+    assert_eq!(landed_over(Some(0xA5), rubbed, 1, 0), made, "a rub's page");
 }
 
 // --- a blur stroke ----------------------------------------------------------
