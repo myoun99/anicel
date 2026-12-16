@@ -219,6 +219,15 @@ impl Edge {
     }
 }
 
+/// The paper a blur keeps to — [left, top, right, bottom), nothing put past
+/// it — and what it reads past it: one of the menu's edges but Black, a
+/// blur that reads nothing past its picture keeping to none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Paper {
+    pub(crate) rect: [i32; 4],
+    pub(crate) edge: Edge,
+}
+
 /// A blur's sources: held.wgsl, edge.wgsl and what they need, `more`, then
 /// `own`.
 fn sources<'a>(more: &[&'a str], own: &'a str) -> Vec<&'a str> {

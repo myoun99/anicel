@@ -7,7 +7,9 @@
 use std::ops::Range;
 use std::sync::OnceLock;
 
-use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, WHITE, pattern, tiles, white};
+use super::super::pictures::{
+    Blurred, LEDGER_TILES, ONE_TILE, WHITE, mirrored, pattern, tiles, white, wrapped,
+};
 use super::super::{Dispatch, Edge, Hands, Held, TileRect, bands, plane_turns};
 use super::{Blur, Gaussian, MOST_REACH, Way, integers, planes, weights};
 use crate::device::Engine;
@@ -255,21 +257,6 @@ fn repeat_reads_the_nearest_pixel_inside_and_puts_nothing_outside() {
     for (x, y) in [(9, 20), (14, 21), (10, 19), (13, 22), (0, 0), (127, 127)] {
         assert_eq!(blurred.at(x, y), 0, "({x}, {y})");
     }
-}
-
-/// Where a read at `p` past the paper's `[first, end)` lands mirrored, the
-/// edge pixel the first again — Reflect, fedcba|abcdef — and the mirror
-/// mirrored again past the far side.
-fn mirrored(p: i32, [first, end]: [i32; 2]) -> i32 {
-    let n = end - first;
-    let q = (p - first).rem_euclid(2 * n);
-    first + if q < n { q } else { 2 * n - 1 - q }
-}
-
-/// Where a read at `p` past the paper's `[first, end)` lands wrapped round
-/// — Wrap Around —, however many times round.
-fn wrapped(p: i32, [first, end]: [i32; 2]) -> i32 {
-    first + (p - first).rem_euclid(end - first)
 }
 
 /// 🗣️I-226-Q4 A (유저 2026-12-16): the menu's Reflect and Wrap Around read

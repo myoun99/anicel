@@ -594,7 +594,7 @@ void main() {
     double threshold = 1,
     double saturation = 0,
     bool linear = false,
-    (int, int, int, int)? paper,
+    ({(int, int, int, int) rect, GpuEdge edge})? paper,
   }) {
     (double, double) turn(double degrees) {
       final radians = degrees * math.pi / 180;
@@ -617,6 +617,41 @@ void main() {
       paper: paper,
     );
   }
+
+  // 🗣️I-226-Q4 A: a round iris of 9 about the dot at 64 of a paper
+  // [50, 70) — 13 short of 51, save wrapped round to 44; 5 short of 69,
+  // and read again mirrored at 75 where the edge read 69 again.
+  test("a chain's lens blur reads past its paper as its edge has it", () {
+    final tiles = aWhitePixel();
+    int at(GpuEdge edge, int x) {
+      final hexagonal = hexagon(9);
+      final plan = throughRow(tiles, (plan) {
+        final chain = plan.chain(0, 0, 1, 1);
+        plan.chainLens(chain, (0, 0, gpuTileSide, gpuTileSide), (
+          sides: hexagonal.sides,
+          roundness: 1,
+          aspect: 1,
+          turn: hexagonal.turn,
+          halfSide: hexagonal.halfSide,
+          side: hexagonal.side,
+          radius: 9,
+          fringe: 0,
+          gain: 0,
+          threshold: 1,
+          saturation: 0,
+          linear: false,
+          paper: (rect: (50, 60, 70, 80), edge: edge),
+        ));
+        return (keys: null, chain: chain);
+      });
+      return alphaAt(plan, x, 64);
+    }
+
+    expect(at(GpuEdge.wrapAround, 51), greaterThan(0));
+    expect([at(GpuEdge.replicate, 51), at(GpuEdge.reflect, 51)], [0, 0]);
+    expect(at(GpuEdge.reflect, 69), greaterThan(at(GpuEdge.replicate, 69)));
+    expect(at(GpuEdge.replicate, 69), greaterThan(0));
+  });
 
   /// A row of tile set [set] over three tiles, posed by [inverse], keyed
   /// by [keys] or run through [chain] if any.
@@ -767,7 +802,7 @@ void main() {
       threshold: 0.3,
       saturation: 0.4,
       linear: true,
-      paper: (0, 0, 250, 128),
+      paper: (rect: (0, 0, 250, 128), edge: GpuEdge.replicate),
     );
     plan
       ..chainMatrix(rowChain, const [
@@ -905,6 +940,11 @@ void main() {
     expect(
       () => plan.chainLens(chain, (0, 0, 8, 8), hexagon(2), map: 0),
       saying('no blur map 0'),
+    );
+    const black = (rect: (0, 0, 8, 8), edge: GpuEdge.black);
+    expect(
+      () => plan.chainLens(chain, (0, 0, 8, 8), hexagon(2, paper: black)),
+      saying('an edge of 0 for a paper'),
     );
     expect(
       () => plan.mapDrawn(1, channel: GpuMapChannel.red, focal: 0),

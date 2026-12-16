@@ -23,7 +23,7 @@ use crate::device::{Engine, Sent, let_go, let_go_unwaited, posted_of};
 use crate::fail;
 use crate::kernels::chain::{Against, ChainRead, Chained, MapTiles, Op};
 use crate::kernels::effects::blur::TileRect;
-use crate::kernels::effects::blur::Edge;
+use crate::kernels::effects::blur::{Edge, Paper};
 use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
@@ -1146,9 +1146,11 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_line(
 /// iris's roundness and aspect, its rotation's, half a side's and a whole
 /// side's turns as cosine and sine; the radius and the fringe; the light's
 /// gain, threshold and saturation —, the light linear where `linear`,
-/// repeating the paper `paper` past it where not null, through blur map
-/// `map` where not -1. 0, or -1 where the plan has no such chain or map;
-/// see the last error.
+/// keeping to the paper `paper` where not null and reading past it as
+/// `edge` has it, the menu's word (`Edge::of_menu`) — 0 for none, where
+/// there is no paper —, through blur map `map` where not -1. 0, or -1 where
+/// the plan has no such chain or map, or the edge is none of the menu's or
+/// not the paper's; see the last error.
 ///
 /// # Safety
 /// `plan` is live, `picture` holds four words, `lens` thirteen doubles and
@@ -1163,11 +1165,20 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_lens(
     lens: *const f64,
     linear: bool,
     paper: *const i32,
+    edge: u32,
     map: i32,
 ) -> i32 {
     // SAFETY: see the function's contract.
     let (plan, picture, l, paper) =
         unsafe { (&mut *plan, *picture.cast::<[i32; 4]>(), &*lens.cast::<[f64; 13]>(), rect_or_none(paper)) };
+    let paper = match (paper, Edge::of_menu(edge)) {
+        (None, Some(Edge::Nothing)) => None,
+        (Some(rect), Some(edge)) if edge != Edge::Nothing => Some(Paper { rect, edge }),
+        _ => {
+            fail::<()>(format!("an edge of {edge} for a paper of {paper:?}"));
+            return -1;
+        }
+    };
     let lens = Lens {
         iris: Iris {
             sides,
@@ -1184,6 +1195,7 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_lens(
     };
     plan.op(chain, Op::Lens { picture, lens, map: None }, named(map))
 }
+
 
 /// Adds a blur map read from the tiles `composited` holds — over the blur's
 /// own rectangle, as a run over its tiles put them — through channel

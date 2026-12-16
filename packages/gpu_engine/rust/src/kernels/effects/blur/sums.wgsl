@@ -12,15 +12,19 @@
 //
 // The picture is held.wgsl's target plane — eight words a pixel.
 //
-// Needs shared/wide.wgsl, held.wgsl and light.wgsl before it.
+// Needs shared/wide.wgsl, held.wgsl, edge.wgsl and light.wgsl before it.
 
 const SUMS_RUN: u32 = 64u;
 
-// The light, then the picture's rows and its runs a row.
+// The light, then the plane's rows and its runs a row, and what a row of
+// it past [top, bottom) reads (edge.wgsl) — the plane's own where nothing.
 struct SumsPass {
   light: Light,
   rows: u32,
   runs: u32,
+  edge: u32,
+  top: i32,
+  bottom: i32,
 }
 
 @group(0) @binding(3) var<uniform> sums_: SumsPass;
@@ -43,10 +47,11 @@ fn sums_runs(@builtin(global_invocation_id) id: vec3<u32>) {
     return;
   }
   let y = held.target_y0 + i32(id.y);
+  let read = edge_at(y, sums_.top, sums_.bottom, sums_.edge);
   let run = sums_run(id.x);
   var sum = vec4<u32>(0u);
   for (var x = run.x; x < run.y; x++) {
-    sum += light_read(held_straight(x, y), sums_.light);
+    sum += light_read(held_straight(x, read), sums_.light);
     let at = sums_word(x, y);
     for (var c = 0u; c < 4u; c++) {
       pixels_out[at + c * 2u] = sum[c];

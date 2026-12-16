@@ -289,7 +289,7 @@ fn lens_words(rest: [f64; 5]) -> [f64; 13] {
 }
 
 /// The lens of `l`, as `gpu_engine_plan_chain_lens` reads it.
-fn lens_of(l: &[f64; 13], linear: bool, paper: Option<[i32; 4]>) -> Lens {
+fn lens_of(l: &[f64; 13], linear: bool, paper: Option<Paper>) -> Lens {
     let (sides, _) = hexagon();
     Lens {
         iris: Iris {
@@ -365,7 +365,11 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         let blurred = gpu_engine_plan_chain_gaussian(plan, 0, sigmas.as_ptr(), reaches.as_ptr(), repeat.as_ptr(), 1, repeat.as_ptr());
         assert_eq!(blurred, 0);
         assert_eq!(gpu_engine_plan_chain_line(plan, 0, plate.as_ptr(), taps.as_ptr(), passes.as_ptr(), 2), 0);
-        let lensed = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), true, paper.as_ptr(), 0);
+        for (on, edge) in [(paper.as_ptr(), 0), (std::ptr::null(), 2), (paper.as_ptr(), 4)] {
+            let refused = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), true, on, edge, 0);
+            assert_eq!(refused, -1, "an edge of {edge}, a paper or none");
+        }
+        let lensed = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), true, paper.as_ptr(), 2, 0);
         assert_eq!(lensed, 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 0, 30000, 0), 0);
         assert_eq!(gpu_engine_plan_chain(plan, 0, 0, 3, 1), 1);
@@ -416,7 +420,11 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                     puts: repeat,
                 }),
                 Op::Line { plate, passes: vec![line(0), line(1)] },
-                Op::Lens { picture, lens: lens_of(&lens, true, Some(paper)), map: Some(drawn) },
+                Op::Lens {
+                    picture,
+                    lens: lens_of(&lens, true, Some(Paper { rect: paper, edge: Edge::Reflect })),
+                    map: Some(drawn),
+                },
                 Op::Mix { mix: 30000, against: Against::Op },
             ],
             rect: TileRect { x0: 0, y0: 0, columns: 2, rows: 1 },
@@ -468,7 +476,7 @@ fn a_map_laid_from_a_run_is_read_as_its_tiles() {
         gpu_engine_plan_set(plan, 0, 0, 3, 1, words.as_ptr());
         assert_eq!(gpu_engine_plan_map_laid(plan, out, 2, 90.0, false), 0);
         gpu_engine_plan_chain(plan, 0, 0, 3, 1);
-        gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), false, std::ptr::null(), 0);
+        gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), false, std::ptr::null(), 0, 0);
         gpu_engine_plan_row(plan, 0, -1, -1, 0, IDENTITY.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 65535, NORMAL);
         out
     };
@@ -522,7 +530,7 @@ fn what_a_chain_s_call_refuses_says_why() {
         assert_eq!(gpu_engine_plan_chain_keys(plan, 0, 1), -1);
         assert!(last_error().contains("no key chain 1"), "{}", last_error());
         gpu_engine_plan_chain(plan, 0, 0, 1, 1);
-        let lensed = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), false, std::ptr::null(), 0);
+        let lensed = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), false, std::ptr::null(), 0, 0);
         assert_eq!(lensed, -1);
         assert!(last_error().contains("no blur map 0"), "{}", last_error());
         assert_eq!(gpu_engine_plan_map_drawn(plan, 1, 0, 0.0, false), -1);

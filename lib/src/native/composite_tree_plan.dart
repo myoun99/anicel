@@ -984,7 +984,7 @@ class _TreePlan {
       threshold: light?.threshold ?? 1,
       saturation: light?.saturation ?? 0,
       linear: light?.linear ?? false,
-      paper: cut,
+      paper: cut == null ? null : (rect: cut, edge: GpuEdge.replicate),
     ), map: read);
   }
 

@@ -1258,6 +1258,7 @@ external int planChainLine(
     Pointer<Double>,
     Bool,
     Pointer<Int32>,
+    Uint32,
     Int32,
   )
 >(symbol: 'gpu_engine_plan_chain_lens')
@@ -1269,6 +1270,7 @@ external int planChainLens(
   Pointer<Double> lens,
   bool linear,
   Pointer<Int32> paper,
+  int edge,
   int map,
 );
 

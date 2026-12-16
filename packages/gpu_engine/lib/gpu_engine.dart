@@ -3266,7 +3266,8 @@ typedef GpuLinePass = ({
 /// `roundness` (0 to 1) and `aspect`, its rotation's, half a side's and a
 /// whole side's turns as cosine and sine; the `radius` and the `fringe` (0
 /// to 500); the light's `gain`, `threshold` and `saturation`, `linear` or
-/// not; and the `paper` whose edge pixels it repeats past it, if any.
+/// not; and the `paper` it keeps to, if any, and what it reads past it —
+/// an edge but [GpuEdge.black], which keeps to none.
 typedef GpuLens = ({
   int sides,
   double roundness,
@@ -3280,7 +3281,7 @@ typedef GpuLens = ({
   double threshold,
   double saturation,
   bool linear,
-  (int, int, int, int)? paper,
+  ({(int, int, int, int) rect, GpuEdge edge})? paper,
 });
 
 /// A plan the executor runs, built step by step, bottom to top
@@ -3542,7 +3543,8 @@ class GpuPlan implements _OfAnEngine {
           lens.saturation,
         ]),
         lens.linear,
-        _rectOrNull(arena, lens.paper),
+        _rectOrNull(arena, lens.paper?.rect),
+        (lens.paper?.edge ?? GpuEdge.black).id,
         map ?? -1,
       ),
     ),

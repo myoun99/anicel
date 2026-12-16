@@ -105,3 +105,18 @@ pub(super) const LEDGER_TILES: TileRect = TileRect {
     columns: 3,
     rows: 2,
 };
+
+/// Where a read at `p` past the paper's `[first, end)` lands mirrored, the
+/// edge pixel the first again — Reflect, fedcba|abcdef — and the mirror
+/// mirrored again past the far side.
+pub(super) fn mirrored(p: i32, [first, end]: [i32; 2]) -> i32 {
+    let n = end - first;
+    let q = (p - first).rem_euclid(2 * n);
+    first + if q < n { q } else { 2 * n - 1 - q }
+}
+
+/// Where a read at `p` past the paper's `[first, end)` lands wrapped round
+/// — Wrap Around —, however many times round.
+pub(super) fn wrapped(p: i32, [first, end]: [i32; 2]) -> i32 {
+    first + (p - first).rem_euclid(end - first)
+}
