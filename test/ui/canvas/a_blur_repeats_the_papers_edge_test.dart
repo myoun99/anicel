@@ -99,28 +99,42 @@ void main() {
   });
 
   // 🗣️I-226-Q4 A: the checkbox grew to Resolve's Border Type, a menu of
-  // four. Ink two pixels square in the paper's corner: Replicate reads the
-  // corner's pixel again however far, Reflect the two mirrored, Black
-  // nothing — and Wrap Around brings it in at the far corner.
+  // four, the Gaussian's and the camera lens blur's. Ink two pixels square
+  // in the paper's corner: Replicate reads the corner's pixel again however
+  // far, Reflect the two mirrored, Black nothing — and Wrap Around brings
+  // it in at the far corner.
   test('each word of Border Type reads past the paper as its own', () async {
     final ink = picture(inkTo: 2);
-    final corner = <int>[];
-    final far = <int>[];
-    for (final edge in BlurEdge.values) {
-      final bytes = await laid(ink, [
+    ResolvedLayerEffect blur(EffectKind kind, BlurEdge edge) =>
         ResolvedLayerEffect(
-          kind: EffectKind.blur,
-          values: [4, 0, edge.index.toDouble()],
-        ),
-      ]);
-      corner.add(alphaAt(bytes, 0, 0));
-      far.add(alphaAt(bytes, side - 1, side - 1));
+          kind: kind,
+          values: [
+            for (final spec in kind.parameters)
+              {
+                    'blurriness': 4.0,
+                    'blurRadius': 4.0,
+                    // Round, its radius every way: the default square
+                    // read Replicate and Reflect alike here (163 both).
+                    'irisRoundness': 100.0,
+                    'repeatEdgePixels': edge.index.toDouble(),
+                  }[spec.id] ??
+                  spec.defaultValue,
+          ],
+        );
+    for (final kind in [EffectKind.blur, EffectKind.cameraLensBlur]) {
+      final corner = <int>[];
+      final far = <int>[];
+      for (final edge in BlurEdge.values) {
+        final bytes = await laid(ink, [blur(kind, edge)]);
+        corner.add(alphaAt(bytes, 0, 0));
+        far.add(alphaAt(bytes, side - 1, side - 1));
+      }
+      final [black, replicate, reflect, _] = corner;
+      expect(replicate, greaterThan(reflect), reason: '$kind');
+      expect(reflect, greaterThan(black), reason: '$kind');
+      expect(far.take(3), [0, 0, 0], reason: '$kind');
+      expect(far.last, greaterThan(0), reason: '$kind wrapped round');
     }
-    final [black, replicate, reflect, _] = corner;
-    expect(replicate, greaterThan(reflect));
-    expect(reflect, greaterThan(black));
-    expect(far.take(3), [0, 0, 0]);
-    expect(far.last, greaterThan(0), reason: 'wrapped round');
   });
 
   test('what follows it in its step comes after it, on the paper', () async {
