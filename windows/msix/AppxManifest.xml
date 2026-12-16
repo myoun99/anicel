@@ -5,12 +5,19 @@
   @…@ values and packs it beside the Windows release build; the identity is
   Partner Center's (Product identity), the version the round's number.
   Unsigned: the Store signs what it publishes.
+  It associates .anicel, and no other type, with the app (유저 2026-12-16,
+  open-door-windows-open-with-Q3 「.anicel 만 연결 — 1.0.1 부터」): a
+  project double-clicked in Explorer opens in Anicel, through the one door
+  a file handed at launch goes (open-door-windows-open-with). What Anicel
+  only imports (.psd · .tvpp · pictures …) keeps whatever opens it now.
+  Its icon is the app's own mark, the logo set the Start menu shows.
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap rescap">
+  IgnorableNamespaces="uap uap3 rescap">
   <Identity
     Name="@NAME@"
     Publisher="@PUBLISHER@"
@@ -45,6 +52,16 @@
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="anicel">
+            <uap:Logo>Assets\Square44x44Logo.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.anicel</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap:Extension>
+      </Extensions>
     </Application>
   </Applications>
   <Capabilities>

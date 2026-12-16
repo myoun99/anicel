@@ -64,6 +64,24 @@ same_but_arch() {
     <(sed 's/ProcessorArchitecture="arm64"/ARCH/' "$TMP/arm64.xml") >/dev/null
 }
 check "the two manifests differ in the architecture alone" same_but_arch
+# A .anicel double-clicked in Explorer opens in Anicel (유저 2026-12-16,
+# open-door-windows-open-with-Q3 「.anicel 만 연결 — 1.0.1 부터」): the
+# package says so for that type alone, with a logo it holds at the sizes
+# Explorer asks for.
+for arch in x64 arm64; do
+  check "$arch: a .anicel opens in the app" \
+    says "$TMP/$arch.xml" '<uap:FileType>\.anicel</uap:FileType>'
+done
+one_type() { [ "$(grep -c '<uap:FileType>' "$TMP/x64.xml")" = 1 ]; }
+check "and no other type does" one_type
+logo_held() {
+  local logo
+  logo=$(sed -n 's|.*<uap:Logo>Assets\\\([A-Za-z0-9]*\)\.png</uap:Logo>.*|\1|p' \
+    "$TMP/x64.xml")
+  [ -n "$logo" ] && ( cd "$(dirname "$X64")" && "$TAR" -tf "$(basename "$X64")" ) \
+    | grep -q "^Assets/$logo\.targetsize-"
+}
+check "the type's logo is in the package, at Explorer's sizes" logo_held
 holds() { [ "$(inside "$1" Anicel.exe)" = "$2 stand-in" ]; }
 check "the x64 package holds the x64 build" holds "$X64" x64
 check "the arm64 package holds the arm64 build" holds "$ARM" arm64

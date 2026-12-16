@@ -79,6 +79,21 @@ void main() {
     expect(arm, contains(r'${{ runner.temp }}/Anicel-windows-arm64.msix'));
   });
 
+  // 🗣️open-door-windows-open-with-Q3 (유저 2026-12-16 「.anicel 만 연결 —
+  // 1.0.1 부터」): Explorer opens a project in Anicel; what Anicel only
+  // imports keeps whatever opens it now.
+  test('the package opens .anicel in the app, and no other type', () {
+    final types = RegExp('<uap:FileType>([^<]*)</uap:FileType>')
+        .allMatches(manifest)
+        .map((m) => m[1])
+        .toList();
+    expect(types, ['.anicel']);
+    expect(
+      manifest,
+      contains('<uap:Extension Category="windows.fileTypeAssociation">'),
+    );
+  });
+
   test('the version is one the Store takes: four parts, the first not 0, '
       'the fourth 0', () {
     final version = RegExp('^version="([^"]+)"', multiLine: true)
