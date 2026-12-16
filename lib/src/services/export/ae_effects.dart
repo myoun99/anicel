@@ -119,7 +119,7 @@ class _AeKin {
     '0002': _number(
       (at) => at.parameter('blurLength') * aeBlurLengthPerBlurLength,
     ),
-  });
+  }, nearer: _edgeAsBlack());
 
   AeEffect radialBlur() => _ae('ADBE Radial Blur', {
     '0001': _same('amount'),
@@ -130,7 +130,7 @@ class _AeKin {
     '0003': _menu('type'),
     // The app's Best is AE's High, its second word; Draft its Low.
     '0004': _number((at) => at.parameter('antialiasing').round() == 0 ? 2 : 1),
-  });
+  }, nearer: _edgeAsBlack());
 
   AeEffect cameraLensBlur() => _ae('ADBE Camera Lens Blur', {
     '0001': _same('blurRadius'),
@@ -222,6 +222,14 @@ class _AeKin {
       },
     ))
       AeNearer.edgeAsRepeated,
+  };
+
+  /// Any Border Type but Black taken as Black, where a frame of the comp
+  /// reads one: AE's Directional and Radial Blur read nothing past the
+  /// layer.
+  Set<AeNearer> _edgeAsBlack() => {
+    if (samples.any((at) => BlurEdge.of(at).keepsToThePaper))
+      AeNearer.edgeAsBlack,
   };
 
   AeChannel _byte(String id) => _number((at) => at.parameter(id) / 255);

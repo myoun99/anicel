@@ -91,6 +91,24 @@ void main() {
     }
   });
 
+  // 🗣️I-226-Q4 A: AE's Directional and Radial Blur read nothing past the
+  // layer — Black, and every other word written as it.
+  test('a directional or a radial blur\'s Border Type but Black is said '
+      'as Black', () {
+    for (final kind in [EffectKind.directionalBlur, EffectKind.radialBlur]) {
+      final ae = [
+        for (var word = 0; word < 4; word++)
+          aeOf(effectOf(kind, {'repeatEdgePixels': word.toDouble()})),
+      ];
+      expect([for (final at in ae) at.nearer], [
+        <AeNearer>{},
+        {AeNearer.edgeAsBlack},
+        {AeNearer.edgeAsBlack},
+        {AeNearer.edgeAsBlack},
+      ], reason: '$kind');
+    }
+  });
+
   // 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — every effect's opacity
   // is AE's Compositing Options ▸ Effect Opacity, as it is.
   test('an effect\'s opacity is AE\'s Effect Opacity, whole where it is '

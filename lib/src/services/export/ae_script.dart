@@ -188,6 +188,11 @@ enum AeNearer {
   /// A blur's Border Type Reflect or Wrap Around, as its Repeat Edge Pixels
   /// on (🗣️I-226-Q4 A).
   edgeAsRepeated,
+
+  /// A directional or a radial blur's Border Type but Black, as Black:
+  /// After Effects' Directional and Radial Blur read nothing past the
+  /// layer (🗣️I-226-Q4 A).
+  edgeAsBlack,
 }
 
 /// One property's value over a comp: the one value it holds, or its value

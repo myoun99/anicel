@@ -99,10 +99,11 @@ void main() {
   });
 
   // 🗣️I-226-Q4 A: the checkbox grew to Resolve's Border Type, a menu of
-  // four, the Gaussian's and the camera lens blur's. Ink two pixels square
-  // in the paper's corner: Replicate reads the corner's pixel again however
-  // far, Reflect the two mirrored, Black nothing — and Wrap Around brings
-  // it in at the far corner.
+  // four, every blur's. Ink two pixels square in the paper's corner:
+  // Replicate reads the corner's pixel again however far, Reflect the two
+  // mirrored, Black nothing — and Wrap Around brings it in at the far
+  // corner. The directional blur runs down the diagonal through the
+  // corner, the radial blur zooms out along it.
   test('each word of Border Type reads past the paper as its own', () async {
     final ink = picture(inkTo: 2);
     ResolvedLayerEffect blur(EffectKind kind, BlurEdge edge) =>
@@ -116,12 +117,21 @@ void main() {
                     // Round, its radius every way: the default square
                     // read Replicate and Reflect alike here (163 both).
                     'irisRoundness': 100.0,
+                    'direction': 135.0,
+                    'blurLength': 16.0,
+                    'amount': 20.0,
+                    'type': 1.0,
                     'repeatEdgePixels': edge.index.toDouble(),
                   }[spec.id] ??
                   spec.defaultValue,
           ],
         );
-    for (final kind in [EffectKind.blur, EffectKind.cameraLensBlur]) {
+    for (final kind in [
+      EffectKind.blur,
+      EffectKind.cameraLensBlur,
+      EffectKind.directionalBlur,
+      EffectKind.radialBlur,
+    ]) {
       final corner = <int>[];
       final far = <int>[];
       for (final edge in BlurEdge.values) {

@@ -225,6 +225,7 @@ enum EffectKind {
         maximum: 500,
         unit: EffectParameterUnit.pixels,
       ),
+      blurEdgeSpec,
     ],
     spreadsPixels: true,
     runsOnSourcePixels: false,
@@ -279,6 +280,7 @@ enum EffectKind {
           EffectChoice(id: 'draft', label: 'Draft'),
         ],
       ),
+      blurEdgeSpec,
     ],
     spreadsPixels: true,
     runsOnSourcePixels: false,
@@ -976,11 +978,13 @@ const EffectParameterSpec effectOpacitySpec = EffectParameterSpec(
 );
 
 /// What a blur reads past the paper — Resolve's Border Type, a menu of four
-/// where AE has the checkbox Repeat Edge Pixels (🗣️I-226-Q4 A, 유저
-/// 2026-12-16): nothing; the edge pixels again; the paper mirrored about its
-/// edge; its far side ([BlurEdge]). The Gaussian's and the camera lens
-/// blur's alike. Its first two words are the checkbox's off and on, under
-/// the checkbox's id, so a file that holds the checkbox reads as it did.
+/// where AE's Gaussian and Camera Lens Blur have the checkbox Repeat Edge
+/// Pixels and its Directional and Radial Blur nothing (🗣️I-226-Q4 A, 유저
+/// 2026-12-16: 「가우스 · 렌즈 · 방향 · 방사 블러 넷 다」): nothing; the edge
+/// pixels again; the paper mirrored about its edge; its far side
+/// ([BlurEdge]). Every blur's alike. Its first two words are the checkbox's
+/// off and on, under the checkbox's id, so a file that holds the checkbox
+/// reads as it did.
 /// Its words are Resolve's own in Japanese; ⏳Korean, French and Chinese
 /// read its English till Resolve's own in them are found (I-226).
 const EffectParameterSpec blurEdgeSpec = EffectParameterSpec.choice(

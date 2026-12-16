@@ -794,9 +794,12 @@ class _TreePlan {
         ),
       ],
       final passes => [
-        (chain) => plan.chainLine(chain, picture, [
-          for (final pass in passes.cast<LineBoxPass>()) _lineOf(pass),
-        ]),
+        (chain) => _line(
+          chain,
+          passes.cast<LineBoxPass>(),
+          BlurEdge.of(effect),
+          picture,
+        ),
       ],
     },
     PaperEdgeEffect(:final effect) => switch (paperEdgeBlurOf(effect)) {
@@ -904,37 +907,68 @@ class _TreePlan {
     return run;
   }
 
+  /// [rect], a paper on whole pixels, cut out of [picture] — or null where
+  /// none of it is there, [chain] then left with nothing: the cut leaves
+  /// nothing.
+  // The one cut of the paper out of a chain's picture — a Gaussian's
+  // ([_onThePaper]), a lens's ([_lens]) and a blur along a way's ([_line]),
+  // made one at the third (rule of three, I-226 ④c).
+  (int, int, int, int)? _cutOrNothing(
+    int chain,
+    ui.Rect rect,
+    (int, int, int, int) picture,
+  ) {
+    final (left, top, right, bottom) = picture;
+    final cut = (
+      math.max(rect.left.toInt(), left),
+      math.max(rect.top.toInt(), top),
+      math.min(rect.right.toInt(), right),
+      math.min(rect.bottom.toInt(), bottom),
+    );
+    if (cut case (final l, final t, final r, final b) when l >= r || t >= b) {
+      plan.chainMatrix(chain, List.filled(20, 0));
+      return null;
+    }
+    return cut;
+  }
+
   /// [blur] on [chain] over the paper on whole pixels cut out of
   /// [picture], its edge repeated past it and nothing put outside it, as
-  /// the walk draws it over the paper cut out alone (`cutAndBlurred`):
-  /// where none of the paper is there, the cut leaves nothing.
-  // The second cut of the paper out of a chain's picture — the lens's the
-  // other ([_lens]): a third joins them (rule of three).
+  /// the walk draws it over the paper cut out alone (`cutAndBlurred`).
   void _onThePaper(
     int chain,
     GaussianBlur blur,
     (int, int, int, int) picture,
   ) {
-    final (left, top, right, bottom) = picture;
-    final whole = paperOnWholePixels(paper);
-    final cut = (
-      math.max(whole.left.toInt(), left),
-      math.max(whole.top.toInt(), top),
-      math.min(whole.right.toInt(), right),
-      math.min(whole.bottom.toInt(), bottom),
-    );
-    if (cut case (final l, final t, final r, final b) when l >= r || t >= b) {
-      plan.chainMatrix(chain, List.filled(20, 0));
-      return;
+    final cut = _cutOrNothing(chain, paperOnWholePixels(paper), picture);
+    if (cut != null) {
+      _gaussian(chain, blur, reads: cut, puts: cut);
     }
-    _gaussian(chain, blur, reads: cut, puts: cut);
+  }
+
+  /// [passes] — a directional or a radial blur's — on [chain] over
+  /// [picture]; where they read past the paper as [edge] has it, over the
+  /// paper on whole pixels cut out of it, nothing put outside it.
+  void _line(
+    int chain,
+    List<LineBoxPass> passes,
+    BlurEdge edge,
+    (int, int, int, int) picture,
+  ) {
+    final plate = edge.keepsToThePaper
+        ? _cutOrNothing(chain, paperOnWholePixels(paper), picture)
+        : picture;
+    if (plate != null) {
+      plan.chainLine(chain, plate, [
+        for (final pass in passes) _lineOf(pass),
+      ], edge: _edgeOf(edge));
+    }
   }
 
   /// [gather] — a camera lens blur's iris gathered out of its row sums —
   /// on [chain] over [picture], the paper it repeats past it cut to the
-  /// picture: where none of the paper is there, the cut leaves nothing. Its
-  /// blur map is the row [drawn] draw; where none draw it, the row it names
-  /// is none of the cut's, and it blurs at its whole radius
+  /// picture. Its blur map is the row [drawn] draw; where none draw it, the
+  /// row it names is none of the cut's, and it blurs at its whole radius
   /// ([IrisGatherPass.unmapped]).
   void _lens(
     int chain,
@@ -942,25 +976,15 @@ class _TreePlan {
     (int, int, int, int) picture, {
     required _Drawn? drawn,
   }) {
-    final (left, top, right, bottom) = picture;
-    // The first cut of the paper out of a chain's picture — the Gaussian's
-    // the second ([_onThePaper]).
-    final cut = switch (gather.paper) {
-      null => null,
-      (:final rect, :final edge) => (
-        rect: (
-          math.max(rect.left.toInt(), left),
-          math.max(rect.top.toInt(), top),
-          math.min(rect.right.toInt(), right),
-          math.min(rect.bottom.toInt(), bottom),
-        ),
-        edge: _edgeOf(edge),
-      ),
-    };
-    if (cut?.rect case (final l, final t, final r, final b)
-        when l >= r || t >= b) {
-      plan.chainMatrix(chain, List.filled(20, 0));
-      return;
+    final paper = gather.paper;
+    final (int, int, int, int)? cut;
+    if (paper == null) {
+      cut = null;
+    } else {
+      cut = _cutOrNothing(chain, paper.rect, picture);
+      if (cut == null) {
+        return;
+      }
     }
     final IrisGatherPass(:iris, :light, :map) = drawn == null
         ? gather.unmapped
@@ -988,7 +1012,10 @@ class _TreePlan {
       threshold: light?.threshold ?? 1,
       saturation: light?.saturation ?? 0,
       linear: light?.linear ?? false,
-      paper: cut,
+      paper: switch ((paper, cut)) {
+        (final paper?, final cut?) => (rect: cut, edge: _edgeOf(paper.edge)),
+        _ => null,
+      },
     ), map: read);
   }
 

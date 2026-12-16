@@ -208,6 +208,18 @@ ImportWarning borderTypeAsRepeatEdgePixels(String name) => ImportWarning(
   {'name': name},
 );
 
+/// A directional or a radial blur reading past the paper — any Border
+/// Type but Black — which After Effects' Directional and Radial Blur have
+/// none of, written as reading nothing there (🗣️I-226-Q4 A), named by the
+/// layer that wears it: what an export left out, said when it ends
+/// (🗣️I-117-Q2).
+ImportWarning borderTypeAsBlack(String name) => ImportWarning(
+  'borderTypeAsBlack',
+  "{name}: After Effects' Directional and Radial Blur have no Border Type "
+      '— written as Black.',
+  {'name': name},
+);
+
 /// A layer that was locked, come in unlocked — no row here carries a lock
 /// — named, as every decoder says it (the same card, by the same 10-07 law
 /// as [layerEffectsNotApplied]; 유저 10-09 「다른 디코드 마찬가지 통일해서」).

@@ -6,7 +6,7 @@ import '../../models/cut_id.dart';
 import '../../models/export_cel_kind.dart';
 import '../../models/frame_id.dart';
 import '../../models/import/import_warning.dart'
-    show ImportWarning, borderTypeAsRepeatEdgePixels;
+    show ImportWarning, borderTypeAsBlack, borderTypeAsRepeatEdgePixels;
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_folder.dart';
@@ -121,6 +121,7 @@ List<ImportWarning> aeLeftOutOf(List<AeComp> comps) => {
             AeNearer.edgeAsRepeated => borderTypeAsRepeatEdgePixels(
               layer.name,
             ),
+            AeNearer.edgeAsBlack => borderTypeAsBlack(layer.name),
           },
 }.toList();
 

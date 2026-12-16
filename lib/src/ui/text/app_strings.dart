@@ -5921,6 +5921,8 @@ enum AppStrings {
     'importWarning.lockNotImported': '{name}: ロックを外して読み込みました。',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name}: 境界の種類の反射・ラップアラウンドは After Effects にないため、「エッジピクセルを繰り返す」で書き出しました。',
+    'importWarning.borderTypeAsBlack':
+        '{name}: After Effects のブラー（方向）・ブラー（放射状）には境界の種類がないため、ブラックで書き出しました。',
     'importWarning.psdBlend': '{name}: 描画モード「{mode}」に相当するものがありません — 通常にしました。',
     'importWarning.folderNoCutNumber': 'フォルダー名にカット番号が見つかりません。',
     'importWarning.tvpMuted': '{file}: トラックはミュートでした — 音はそのまま繋いでいます。',
@@ -8180,6 +8182,8 @@ enum AppStrings {
     'importWarning.lockNotImported': '{name}: 잠금을 푼 채로 가져왔습니다.',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name}: Border Type 의 Reflect · Wrap Around 는 After Effects 에 없어 「가장자리 픽셀 반복」으로 내보냈습니다.',
+    'importWarning.borderTypeAsBlack':
+        '{name}: After Effects 의 방향 흐림 · 방사형 흐림에는 Border Type 이 없어 Black 으로 내보냈습니다.',
     'importWarning.psdBlend': '{name}: 블렌드 모드 "{mode}" 에 해당하는 것이 없습니다 — 보통으로 설정했습니다.',
     'importWarning.folderNoCutNumber': '폴더 이름에서 컷 번호를 찾지 못했습니다.',
     'importWarning.tvpMuted': '{file}: 트랙이 뮤트 상태였습니다 — 소리는 그대로 연결합니다.',
@@ -10529,6 +10533,8 @@ enum AppStrings {
     'importWarning.lockNotImported': '{name} : importé déverrouillé.',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name} : Border Type Reflect et Wrap Around n\'existent pas dans After Effects — exportés en « Répéter les pixels du contour ».',
+    'importWarning.borderTypeAsBlack':
+        '{name} : Flou directionnel et Flou radial d\'After Effects n\'ont pas de Border Type — exportés en Black.',
     'importWarning.psdBlend':
         '{name} : le mode de fusion « {mode} » n\'a pas d\'équivalent — réglé '
         'sur normal.',
@@ -12812,6 +12818,8 @@ enum AppStrings {
     'importWarning.lockNotImported': '{name}：已解除锁定后导入。',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name}：After Effects 中没有 Border Type 的 Reflect 与 Wrap Around，已按“重复边缘像素”导出。',
+    'importWarning.borderTypeAsBlack':
+        '{name}：After Effects 的定向模糊与径向模糊没有 Border Type，已按 Black 导出。',
     'importWarning.psdBlend': '{name}：混合模式“{mode}”没有对应项——已设为正常。',
     'importWarning.folderNoCutNumber': '文件夹名中找不到镜头编号。',
     'importWarning.tvpMuted': '{file}：该轨道处于静音——声音仍然链接。',

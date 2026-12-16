@@ -431,10 +431,10 @@ void main() {
     final mirrored = layer('A', {AeNearer.edgeAsRepeated});
     expect(
       aeLeftOutOf([
-        comp([mirrored, layer('B', {})]),
+        comp([mirrored, layer('B', {}), layer('C', {AeNearer.edgeAsBlack})]),
         comp([mirrored]),
       ]),
-      [borderTypeAsRepeatEdgePixels('A')],
+      [borderTypeAsRepeatEdgePixels('A'), borderTypeAsBlack('C')],
     );
   });
 }
