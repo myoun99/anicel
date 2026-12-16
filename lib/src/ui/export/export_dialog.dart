@@ -127,7 +127,6 @@ import '../dialogs/folder_pick_flow.dart';
 import '../text/app_face.dart';
 import '../text/app_strings.dart';
 import '../text/imported_fonts.dart' show ImportedFonts, LetterFaceFile;
-import '../text/model_vocabulary.dart' show ImportWarningWords;
 import '../text/printed_letter_faces.dart' show leftOutOfPrint;
 import '../input/control_press_claim.dart';
 import '../theme/app_theme.dart' show AppColors, AppCursors, AppShapes;
@@ -2446,23 +2445,12 @@ class ExportDialogState extends State<ExportDialog> {
   /// What the files of the run just ended left out of them ([_leftOut]),
   /// in the notice a reader of a file says what it could not bring in —
   /// 🗣️I-117-Q2 (유저 2026-10-22): 「내보내기가 끝나면 무엇이 빠졌는지
-  /// 알린다(PSD 를 읽을 때 못 담은 것을 알리듯이)」.
+  /// 알린다(PSD 를 읽을 때 못 담은 것을 알리듯이)」 — the one notice
+  /// 「다른 이름으로 저장」's picture says it in too ([showWhatTheFileLeftOut]).
   void _sayWhatWasLeftOut() {
-    if (_leftOut.isEmpty) {
-      return;
-    }
-    final warnings = [
-      for (final warning in _leftOut) warning.partsFor(AppText.language),
-    ];
+    final leftOut = [..._leftOut];
     _leftOut.clear();
-    unawaited(
-      showImportWarnings(
-        context,
-        windowKey: const ValueKey<String>('export-left-out-notice'),
-        message: AppText.strings.exLeftOutOfTheFile,
-        warnings: warnings,
-      ),
-    );
+    unawaited(showWhatTheFileLeftOut(context, leftOut));
   }
 
   /// [run] where the destination sends it: into [_location] — its lone file

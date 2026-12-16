@@ -1,8 +1,9 @@
 import 'package:flutter/widgets.dart';
 
+import '../../models/import/import_warning.dart' show ImportWarning;
 import '../dialogs/app_confirm_dialog.dart';
 import '../text/app_strings.dart';
-import '../text/model_vocabulary.dart' show WarningLine;
+import '../text/model_vocabulary.dart' show ImportWarningWords, WarningLine;
 
 /// THE notice an import's [warnings] are read in — a converted project's on
 /// the Open door, and the import window's behind its 「경고 N가지」: each
@@ -50,6 +51,27 @@ Future<void> showImportWarnings(
     details: [
       for (final MapEntry(key: says, value: names) in named.entries)
         NoticeDetails(names, heading: says, open: true, oneLineEach: true),
+    ],
+  );
+}
+
+/// What a file the app wrote left out of it ([leftOut]) — the export
+/// window's files and 「다른 이름으로 저장」's picture (F-716: a PSD is one of
+/// its formats now) said in the one notice, once the file is out. Nothing
+/// when nothing was (I-117-Q2 above).
+Future<void> showWhatTheFileLeftOut(
+  BuildContext context,
+  List<ImportWarning> leftOut,
+) async {
+  if (leftOut.isEmpty) {
+    return;
+  }
+  await showImportWarnings(
+    context,
+    windowKey: const ValueKey<String>('export-left-out-notice'),
+    message: AppText.strings.exLeftOutOfTheFile,
+    warnings: [
+      for (final warning in leftOut) warning.partsFor(AppText.language),
     ],
   );
 }

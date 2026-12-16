@@ -61,7 +61,9 @@ import '../workspace/workspace_door_commands.dart';
 import '../export/export_plan.dart'
     show ExportFrameTask, sanitizeExportFileComponent, unnamedExportName;
 import '../export/frame_image_file.dart';
+import '../import/import_warnings_notice.dart' show showWhatTheFileLeftOut;
 import '../../models/export_format_selection.dart';
+import '../../models/import/import_warning.dart' show ImportWarning;
 import '../panels/workspace_panels_menu.dart';
 import 'project_open_door.dart';
 import 'project_settings_menu.dart';
@@ -2203,11 +2205,13 @@ Future<void> saveFrameAsImage(
   if (frame == null) {
     return;
   }
+  final leftOut = <ImportWarning>[];
   final writePicture = _pictureSaveAsWrites(
     session,
     frame,
     format,
     guideColorOf(context),
+    onLeftOut: leftOut.addAll,
   );
   // The export window's image, and named as it is: after the cut it is a
   // frame of (F-404 — 「이미지는 기본적으로 현재컷이 대상인거니 … 컷이름」).
@@ -2222,7 +2226,7 @@ Future<void> saveFrameAsImage(
   // bundle-red-paste-behind-the-wait-window-Q1 · Q2).
   final staged = writtenFileIsStagedFirst;
   try {
-    await handWrittenFileToUser(
+    final placed = await handWrittenFileToUser(
       context,
       suggestedName: '$name.${format.fileExtension}',
       write: (path) => runWithAppProgress<bool>(
@@ -2241,6 +2245,12 @@ Future<void> saveFrameAsImage(
         },
       ),
     );
+    // What a PSD could not hold of the rows, said once the file is where
+    // the person put it, as the export window says it — a picture handed
+    // over by no one (the picker backed out of) told of nothing.
+    if (placed != null && context.mounted) {
+      await showWhatTheFileLeftOut(context, leftOut);
+    }
   } on Object catch (error) {
     if (context.mounted) {
       showFileError(context, error);
@@ -2281,8 +2291,9 @@ Future<bool> Function(String path) _pictureSaveAsWrites(
   EditorSessionManager session,
   ExportFrameTask task,
   ExportStillFormat format,
-  Color guideInk,
-) {
+  Color guideInk, {
+  required void Function(List<ImportWarning> leftOut) onLeftOut,
+}) {
   final spec = saveAsPictureSpec(format);
   final paper = session.projectSettings.projectBackground;
   return (path) => writeFrameImage(
@@ -2294,9 +2305,7 @@ Future<bool> Function(String path) _pictureSaveAsWrites(
       name: fileNameOfPath(path),
       isCancelled: null,
       onProgress: null,
-      // Its pictures are the picture alone ([saveAsImageFormats] has no
-      // PSD): nothing is left out of one.
-      onLeftOut: null,
+      onLeftOut: onLeftOut,
     ),
     guideInk: guideInk,
     paper: paper,

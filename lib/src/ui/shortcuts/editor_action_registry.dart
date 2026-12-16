@@ -618,18 +618,18 @@ String addEffectLabel(String name, AppLanguage language) =>
 /// level's order after the project — its rows and their actions are both
 /// made from this list.
 ///
-/// 🗣️backlog-21-Q1 (유저 2026-10-08): 「「다른 이름으로 저장」에 둘째 단 —
+/// 🗣️F-716 (유저 2026-12-16): 「다른이름저장에 psd도 추가. 이 버튼엔
+/// 기본적으로 이미지출력에 있는 형식 왠만하면 넣고싶음」 — the image tab's
+/// formats, in its order (`ExportFormatCapabilities(stills:
+/// ExportStillFormat.values)`): ONE list, so a format that tab learns is a
+/// row here the same day. Each is the image tab's one picture
+/// (`writeFrameImage`) — a PSD the cut's rows apart, as there — and a copy:
+/// the project stays the file it was, as every picture Save As writes.
+/// ↩️backlog-21-Q1 (유저 2026-10-08): 「「다른 이름으로 저장」에 둘째 단 —
 /// 프로젝트(.anicel) · PNG · JPG」 — and I-117-Q1 (유저 2026-10-21): the
 /// four formats the export window learned then, after them: 「넷 다 넣음」.
-/// The formats the answers name, and no more.
-const saveAsImageFormats = [
-  ExportStillFormat.png,
-  ExportStillFormat.jpg,
-  ExportStillFormat.bmp,
-  ExportStillFormat.tga,
-  ExportStillFormat.tiff,
-  ExportStillFormat.webp,
-];
+/// It named the formats those answers named, by hand, and PSD was not one.
+const saveAsImageFormats = ExportStillFormat.values;
 
 /// Save As's picture rows as actions, one per format it writes.
 ///

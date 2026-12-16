@@ -101,6 +101,9 @@ void main() {
           EditorActionIds.fileSaveAs,
           'file-save-as-png',
           'file-save-as-jpg',
+          // F-716 (유저 2026-12-16): 「다른이름저장에 psd도 추가」 — in the
+          // image tab's order.
+          'file-save-as-psd',
           // I-117-Q1 (유저 2026-10-21): 「넷 다 넣음」.
           'file-save-as-bmp',
           'file-save-as-tga',
@@ -117,8 +120,8 @@ void main() {
       // one Debug Window (one-debug-window-shows-everything Q2, 2026-11-24);
       // 31 with 「파일 열기 ▸」's photo library and camera (I-189-Q1,
       // 2026-12-04); 32 with the project's S-rows switch (I-223-Q3,
-      // 2026-12-14).
-      expect(menuActions, hasLength(32));
+      // 2026-12-14); 33 with Save As's PSD (F-716, 2026-12-16).
+      expect(menuActions, hasLength(33));
       expect(
         editorActionDefinitions.last.shelf,
         ShortcutShelf.panels,

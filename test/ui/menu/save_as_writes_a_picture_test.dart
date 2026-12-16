@@ -9,10 +9,13 @@ import 'package:image/image.dart' as img;
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/export_format_selection.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_section_defaults.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/native/qa_image_encoder.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
+import 'package:anicel/src/services/photoshop/psd_reader.dart';
 import 'package:anicel/src/ui/export/export_plan.dart'
     show sanitizeExportFileComponent;
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -91,6 +94,30 @@ void main() {
   }
 
   bool noWindowUp() => find.byType(AppWindow).evaluate().isEmpty;
+
+  /// The default project on a small canvas, its cut holding an adjustment
+  /// row 「FX」 — whose filter no row of a PSD holds, so a PSD of it leaves
+  /// that out.
+  Project aCutWithAnAdjustment() {
+    final bare = createDefaultProject();
+    final track = bare.tracks.single;
+    final cut = track.cuts.single;
+    return bare.copyWith(
+      tracks: [
+        track.copyWith(
+          cuts: [
+            cut.copyWith(
+              canvasSize: const CanvasSize(width: 64, height: 48),
+              layers: [
+                ...cut.layers,
+                createAdjustmentLayer(id: const LayerId('fx'), name: 'FX'),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 
   /// The save labels that reached the screen, in the order they first did,
   /// and whether any window stood — while the work runs on the real clock
@@ -177,15 +204,17 @@ void main() {
     ];
   }
 
-  testWidgets('「다른 이름으로 저장」 opens a second level of seven — the '
-      'project, then PNG, JPG and I-117-Q1\'s BMP, TGA, TIFF, WEBP — and '
-      'runs nothing itself', (tester) async {
+  testWidgets('「다른 이름으로 저장」 opens a second level of eight — the '
+      'project, then the image tab\'s formats in its order: PNG, JPG, '
+      'F-716\'s PSD and I-117-Q1\'s BMP, TGA, TIFF, WEBP — and runs nothing '
+      'itself', (tester) async {
     await pumpApp(tester);
     await tapKey(tester, 'top-strip-project-button');
     const rows = [
       'menu-file-save-as',
       'menu-file-save-as-png',
       'menu-file-save-as-jpg',
+      'menu-file-save-as-psd',
       'menu-file-save-as-bmp',
       'menu-file-save-as-tga',
       'menu-file-save-as-tiff',
@@ -217,6 +246,7 @@ void main() {
       'Project (.anicel)',
       'PNG',
       'JPG',
+      'PSD',
       'BMP',
       'TGA',
       'TIFF',
@@ -409,6 +439,66 @@ void main() {
         reason: '$format: 「캔버스색이 없으면 투명」',
       );
     }
+  });
+
+  testWidgets('🚨F-716: a PSD is the image tab\'s — the cut\'s rows apart — '
+      'and once it is where it was put it says what it left out, as the '
+      'export window does; the project stays the file it was', (
+    tester,
+  ) async {
+    // 🗣️F-716 (유저 2026-12-16): 「다른이름저장에 psd도 추가」. A flat
+    // picture says nothing: the tests above wait for no window once their
+    // file is written, and would wait out the clock on a notice.
+    final strip = await pumpApp(tester, project: aCutWithAnAdjustment());
+    final session = strip.projects.active;
+    drawOnCurrentFrame(session);
+    final inked = session.requireActiveCut.layers
+        .singleWhere(
+          (layer) =>
+              layer.id ==
+              session.editingCanvas.activeBrushEditorSelection!.layerId,
+        )
+        .name;
+    final pathBefore = session.projectFile.path;
+    final target = '${folder.path}${Platform.pathSeparator}frame.psd';
+    FolderPicker.debugSaveDestinationPicker = ({
+      required String suggestedName,
+      String? initialDirectory,
+    }) async => FolderGrant.granted(path: target, kind: GrantKind.file);
+    final notice = find.byKey(const ValueKey<String>('export-left-out-notice'));
+
+    await pressRow(
+      tester,
+      'menu-${saveAsImageActionId(ExportStillFormat.psd)}',
+    );
+    await watchUntil(
+      tester,
+      () => File(target).existsSync() && notice.evaluate().isNotEmpty,
+    );
+
+    final read = readPsdDocument(File(target).readAsBytesSync());
+    expect(
+      [
+        for (final row in read.layers)
+          if (row.role == PsdLayerRole.raster) row.name,
+      ],
+      contains(inked),
+      reason: 'the inked row is a row of the file, not a flat picture',
+    );
+    expect(
+      find.descendant(
+        of: notice,
+        matching: find.text(AppText.strings.exLeftOutOfTheFile),
+      ),
+      findsOneWidget,
+      reason: 'the export window\'s own sentence',
+    );
+    expect(find.descendant(of: notice, matching: find.text('FX')), findsOne);
+    expect(
+      session.projectFile.path,
+      pathBefore,
+      reason: 'a copy — never where the project saves from now',
+    );
   });
 
   testWidgets('🚨F-371: the JPG stands on the paper too — its colour, and '
@@ -652,6 +742,43 @@ void main() {
       isFalse,
       reason: '🗣️no window follows the picker to say 「Saved」: no wait '
           'window says its work is over (11-05)',
+    );
+  });
+
+  testWidgets('⛔a PSD whose picker was backed out of (iPad) says nothing it '
+      'left out — written for the picker, it was handed to no one (F-716)', (
+    tester,
+  ) async {
+    FolderPicker.debugOperatingSystem = 'ios';
+    final pickerOpened = Completer<void>();
+    final letPickerAnswer = Completer<FolderGrant>();
+    FolderPicker.debugFileExporter = ({
+      required String sourcePath,
+      String? suggestedName,
+    }) {
+      pickerOpened.complete();
+      return letPickerAnswer.future;
+    };
+    final strip = await pumpApp(tester, project: aCutWithAnAdjustment());
+    drawOnCurrentFrame(strip.projects.active);
+
+    await pressRow(
+      tester,
+      'menu-${saveAsImageActionId(ExportStillFormat.psd)}',
+    );
+    await watchUntil(tester, () => pickerOpened.isCompleted);
+    expect(
+      pickerOpened.isCompleted,
+      isTrue,
+      reason: '⛔premise: the PSD, and what it left out, were written first',
+    );
+
+    letPickerAnswer.complete(const FolderGrant.cancelled());
+    var rounds = 0;
+    await watchUntil(tester, () => (rounds += 1) > 30);
+    expect(
+      find.byKey(const ValueKey<String>('export-left-out-notice')),
+      findsNothing,
     );
   });
 }
