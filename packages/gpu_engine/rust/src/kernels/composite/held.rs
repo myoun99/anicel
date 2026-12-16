@@ -42,28 +42,15 @@ pub(crate) fn held_bytes() -> u64 {
     HELD_BYTES.load(Ordering::Relaxed)
 }
 
-/// What a chain put over its rectangle and, for a buffer crossfaded with it
-/// at a mix under whole, the buffer's own tiles it ran on — each its
-/// holders' for as long as one of them lives ([`Lent`]): a hold's, past
-/// the walk that made it.
-#[derive(Clone)]
-pub(crate) struct Made {
-    pub(crate) put: Lent,
-    pub(crate) under: Option<Lent>,
-}
-
-/// [`Made`] over the tiles of `rect`, counted while it is kept.
+/// What a chain put over the tiles of `rect` — its holders' for as long as
+/// one of them lives ([`Lent`]): a hold's, past the walk that made it —,
+/// counted while it is kept. ↩️It held the buffer's own tiles beside it
+/// where a close crossfaded the two at a mix; the chain lays its mix
+/// itself now (`chain::Op::Mix`, I-226 ②).
 struct Held {
     rect: TileRect,
-    made: Made,
+    put: Lent,
     _counted: Counted,
-}
-
-impl Made {
-    fn bytes(&self) -> u64 {
-        let under = self.under.as_ref().map_or(0, |under| under.buffer().size());
-        self.put.buffer().size() + under
-    }
 }
 
 /// The holds made so far: each takes the next count for its own name
@@ -98,20 +85,18 @@ impl HeldChains {
         Self { id, held: Arc::default() }
     }
 
-    /// What `id` keeps, where it was made over `rect` — and holds the tiles
-    /// its chain ran on where it is laid `mixed`.
-    pub(crate) fn over(&self, id: u32, rect: TileRect, mixed: bool) -> Option<Made> {
+    /// What `id` keeps, where it was made over `rect`.
+    pub(crate) fn over(&self, id: u32, rect: TileRect) -> Option<Lent> {
         let held = self.held();
         let held = held.get(&id)?;
-        let fits = held.rect == rect && (!mixed || held.made.under.is_some());
-        fits.then(|| held.made.clone())
+        (held.rect == rect).then(|| held.put.clone())
     }
 
-    /// Keeps `made` over `rect` under `id`, letting go of what it kept —
+    /// Keeps `put` over `rect` under `id`, letting go of what it kept —
     /// past the lock ([`Self::let_go`] has why).
-    pub(crate) fn keep(&self, id: u32, rect: TileRect, made: Made) {
-        let counted = Counted::among(&HELD_BYTES, made.bytes());
-        let kept = self.held().insert(id, Held { rect, made, _counted: counted });
+    pub(crate) fn keep(&self, id: u32, rect: TileRect, put: Lent) {
+        let counted = Counted::among(&HELD_BYTES, put.buffer().size());
+        let kept = self.held().insert(id, Held { rect, put, _counted: counted });
         drop(kept);
     }
 
@@ -132,7 +117,7 @@ impl HeldChains {
 
     /// The bytes `id` keeps — none where it keeps nothing.
     pub(crate) fn bytes_of(&self, id: u32) -> u64 {
-        self.held().get(&id).map_or(0, |held| held.made.bytes())
+        self.held().get(&id).map_or(0, |held| held.put.buffer().size())
     }
 
     fn held(&self) -> MutexGuard<'_, HashMap<u32, Held>> {

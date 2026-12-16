@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, Weak};
 
 use crate::device::{Engine, Sent, let_go, let_go_unwaited, posted_of};
 use crate::fail;
-use crate::kernels::chain::{ChainRead, Chained, MapTiles, Op};
+use crate::kernels::chain::{Against, ChainRead, Chained, MapTiles, Op};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::effects::blur::gaussian::{Blur, Edge, Way};
 use crate::kernels::effects::blur::iris::{Focus, Iris};
@@ -40,7 +40,7 @@ use super::kept::Kept;
 use super::screen::{Camera, Screen, ShowStep, show_screens};
 use super::shown::Shown;
 use super::{
-    BufferChain, Composite, Composited, KeyChain, Named, Nesting, Outline, Over, Paint, Plan, Step,
+    Composite, Composited, KeyChain, Named, Nesting, Outline, Over, Paint, Plan, Step,
     TILE_BYTES, TileSet, WHOLE,
 };
 
@@ -428,25 +428,18 @@ pub unsafe extern "C" fn gpu_engine_plan_open(plan: *mut Planned, opaque: bool) 
 }
 
 /// Closes the open buffer onto the one under it at `opacity` in `mode`,
-/// through effect chain `chain` if not -1 — what it puts laid against the
-/// buffer it ran on at `mix` (65535 whole) — then colour matrix `matrix`
-/// if not -1.
+/// through effect chain `chain` if not -1 — an adjustment's mix its last
+/// op ([`gpu_engine_plan_chain_mix`]) — then colour matrix `matrix` if not
+/// -1.
 ///
 /// # Safety
 /// `plan` is live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_plan_close(
-    plan: *mut Planned,
-    opacity: u32,
-    mode: u32,
-    matrix: i32,
-    chain: i32,
-    mix: u32,
-) {
+pub unsafe extern "C" fn gpu_engine_plan_close(plan: *mut Planned, opacity: u32, mode: u32, matrix: i32, chain: i32) {
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
-    let chain = named(chain).map(|chain| BufferChain { chain, mix });
-    plan.steps.push(Step::Close { opacity, mode, matrix: named(matrix), chain });
+    let step = Step::Close { opacity, mode, matrix: named(matrix), chain: named(chain) };
+    plan.steps.push(step);
 }
 
 /// Closes the open buffer — opened on nothing, its steps laid in a row's
@@ -1016,6 +1009,33 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_matrix(plan: *mut Planned, chain:
         return -1;
     };
     plan.op(chain, Op::Matrix(words), None)
+}
+
+/// Adds to effect chain `chain` its mix: what the op before put laid
+/// against what that op was handed — or, where `head` is 1, what the chain
+/// was: an adjustment's — at `mix` of 65535 (I-226 ②). 0, or -1 where the
+/// plan has no such chain, the mix is past whole or `head` is neither 0
+/// nor 1; see the last error.
+///
+/// # Safety
+/// `plan` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_mix(plan: *mut Planned, chain: u32, mix: u32, head: u32) -> i32 {
+    // SAFETY: see the function's contract.
+    let plan = unsafe { &mut *plan };
+    let against = match head {
+        0 => Against::Op,
+        1 => Against::Head,
+        _ => {
+            fail::<()>(format!("a mix against {head}, neither an op's nor the chain's head"));
+            return -1;
+        }
+    };
+    if mix > WHOLE {
+        fail::<()>(format!("a mix of {mix}, past whole"));
+        return -1;
+    }
+    plan.op(chain, Op::Mix { mix, against }, None)
 }
 
 /// Adds to effect chain `chain` the runs of key chain `keys`, every key

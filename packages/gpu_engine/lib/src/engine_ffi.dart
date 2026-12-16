@@ -717,16 +717,15 @@ external int planRow(
 @Native<Void Function(Pointer<Planned>, Bool)>(symbol: 'gpu_engine_plan_open')
 external void planOpen(Pointer<Planned> plan, bool opaque);
 
-@Native<
-  Void Function(Pointer<Planned>, Uint32, Uint32, Int32, Int32, Uint32)
->(symbol: 'gpu_engine_plan_close')
+@Native<Void Function(Pointer<Planned>, Uint32, Uint32, Int32, Int32)>(
+  symbol: 'gpu_engine_plan_close',
+)
 external void planClose(
   Pointer<Planned> plan,
   int opacity,
   int mode,
   int matrix,
   int chain,
-  int mix,
 );
 
 @Native<
@@ -1119,6 +1118,11 @@ external int planChainMatrix(
   int chain,
   Pointer<Double> matrix,
 );
+
+@Native<Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32)>(
+  symbol: 'gpu_engine_plan_chain_mix',
+)
+external int planChainMix(Pointer<Planned> plan, int chain, int mix, int head);
 
 @Native<Int32 Function(Pointer<Planned>, Uint32, Uint32)>(
   symbol: 'gpu_engine_plan_chain_keys',

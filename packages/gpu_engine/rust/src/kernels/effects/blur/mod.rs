@@ -12,6 +12,9 @@
 //! - `colour` — no blur: a chain's colour matrix where a blur hands it a
 //!   plane or it hands one to a blur, kept here as it reads and stores a
 //!   pixel as they do (I-226 ①).
+//! - `mix` — no blur: what an op of a chain put laid against what it was
+//!   handed, or what the chain was — AE's Effect Opacity, an adjustment's
+//!   mix (I-226 ②) —, kept here as `colour` is.
 //!
 //! They read and store a pixel alike, and keep it premultiplied on the
 //! 16-bit scale in planes between their passes (`held.wgsl`) — one way in
@@ -23,6 +26,7 @@ pub(crate) mod gaussian;
 pub(crate) mod iris;
 pub(crate) mod lens;
 pub(crate) mod line;
+pub(crate) mod mix;
 #[cfg(test)]
 mod pictures;
 

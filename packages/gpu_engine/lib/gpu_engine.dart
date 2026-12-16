@@ -3374,6 +3374,12 @@ class GpuPlan implements _OfAnEngine {
     ),
   );
 
+  /// Adds to effect chain [chain] its mix: what the op before put laid
+  /// against what that op was handed — or, where [head], what the chain
+  /// was: an adjustment's — at [mix] (65535 whole).
+  void chainMix(int chain, int mix, {bool head = false}) =>
+      _checked(rust.planChainMix(_plan, chain, mix, head ? 1 : 0));
+
   /// Adds to effect chain [chain] the runs of key chain [keys], every key
   /// against the alpha of what the op reads.
   void chainKeys(int chain, int keys) =>
@@ -3694,16 +3700,14 @@ class GpuPlan implements _OfAnEngine {
   void open({bool opaque = false}) => rust.planOpen(_plan, opaque);
 
   /// Closes the open buffer onto the one under it at [opacity] in [mode],
-  /// through effect chain [chain] if any — what it puts laid against the
-  /// buffer it ran on at [mix] (65535 whole) — then colour matrix [matrix]
-  /// if any.
+  /// through effect chain [chain] if any — an adjustment's mix its last op
+  /// ([chainMix]) — then colour matrix [matrix] if any.
   void close({
     required int mode,
     int opacity = 65535,
     int? matrix,
     int? chain,
-    int mix = 65535,
-  }) => rust.planClose(_plan, opacity, mode, matrix ?? -1, chain ?? -1, mix);
+  }) => rust.planClose(_plan, opacity, mode, matrix ?? -1, chain ?? -1);
 
   /// Closes the open buffer — opened on nothing, its steps laid in a row's
   /// own space — as that row: drawn over effect chain [chain]'s tiles and

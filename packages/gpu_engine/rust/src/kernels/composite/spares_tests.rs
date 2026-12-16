@@ -10,13 +10,13 @@ use super::abi::{
 use crate::told::Listener;
 use crate::kernels::pool::folded_tests::{numbered, told};
 use super::chained_tests::{
-    Laying, OWN, RECT, TILES, across, close, closed_as_a_row, held_chain, lensed,
+    Laying, OWN, RECT, TILES, across, at_a_mix, close, closed_as_a_row, held_chain, lensed,
 };
 use super::held::HeldChains;
 use super::kept::Kept;
 use super::screen::Screen;
 use super::spares::Spares;
-use super::tests::{chained, matrixed, mixed, row, with_map};
+use super::tests::{chained, matrixed, row, with_map};
 use super::{Composite, NO_EDGE, Over, Step, TILE, TILE_BYTES, WHOLE};
 use crate::device::{Engine, Sent, gpu_engine_stand_hold, gpu_engine_stand_let};
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
@@ -344,18 +344,24 @@ fn two_chains(held: Option<&HeldChains>) -> Vec<Chained<'_>> {
     held_chain(first, false).into_iter().chain(held_chain(second, false)).collect()
 }
 
-// Two buffers of a size crossfaded at a mix in one plan are each
-// crossfaded with its own tiles — the walk holds what the first's chain
-// ran on while the second is run, a buffer each —, as the two show where
-// a hold keeps each one's.
+/// [`two_chains`], each laying what it put against what it ran on at a
+/// mix: an adjustment's ([`at_a_mix`]).
+fn two_mixed(held: Option<&HeldChains>) -> Vec<Chained<'_>> {
+    let mixed = |Chained { ops, rect, held }| Chained { ops: at_a_mix(ops, 20000), rect, held };
+    two_chains(held).into_iter().map(mixed).collect()
+}
+
+// Two buffers of a size whose chains mix in one plan are each mixed with
+// its own tiles — the walk runs each on a buffer of its own —, as the two
+// show where a hold keeps each one's: what its chain put, mixed, alone.
 #[test]
-fn two_buffers_at_a_mix_are_each_crossfaded_with_their_own_tiles() {
+fn two_buffers_at_a_mix_are_each_mixed_with_their_own_tiles() {
     let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let own = Own { engine: &engine, composite: &composite };
     let laying = Laying::on(&engine, &[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
     let held = HeldChains::default();
-    let crossfaded = |chain| mixed(close(45000, SCREEN, Some(0)), chain, 20000);
+    let crossfaded = |chain| chained(close(45000, SCREEN, Some(0)), chain);
     let steps = [
         row(0, (0, 0), WHOLE, NORMAL),
         Step::Open,
@@ -365,18 +371,18 @@ fn two_buffers_at_a_mix_are_each_crossfaded_with_their_own_tiles() {
         row(2, (-5, 4), WHOLE, NORMAL),
         crossfaded(1),
     ];
-    let unheld = own.run(&laying, &two_chains(None), &steps);
-    // What the first ran on, of six tiles, and four planes of twelve: each
-    // blur's one and the one it hands its matrix — the second running on
-    // what the first's handed —, the rest put in those idle, the smallest
-    // that hold six tiles being planes (I-226 ①: a blur hands a matrix its
-    // pixels unrounded).
-    assert_eq!(engine.spares.made(), 1 + 4, "the premise: each ran on a buffer of its own");
-    assert_eq!(engine.spares.bytes(), (6 + 4 * 12) * TILE_BYTES);
-    assert!(unheld == own.run(&laying, &two_chains(Some(&held)), &steps));
-    // What the first ran on, the six tiles idle, and what its matrix put,
-    // in a plane.
-    assert_eq!(held.bytes_of(5), (6 + 12) * TILE_BYTES, "the premise: a hold keeps each one's");
+    let unheld = own.run(&laying, &two_mixed(None), &steps);
+    // What the first ran on, of six tiles, and three planes of twelve: the
+    // first's blur's one and the one it hands its matrix (I-226 ①), and
+    // the second's that hands its matrix — the second running on what the
+    // first ran on, idle once its mix had read it, its blur's own plane
+    // the first's —, the rest put in those idle, the smallest that hold
+    // six tiles being planes.
+    assert_eq!(engine.spares.made(), 1 + 3, "the premise: each ran on a buffer of its own");
+    assert_eq!(engine.spares.bytes(), (6 + 3 * 12) * TILE_BYTES);
+    assert!(unheld == own.run(&laying, &two_mixed(Some(&held)), &steps));
+    // What its mix put, in a plane, alone.
+    assert_eq!(held.bytes_of(5), 12 * TILE_BYTES, "the premise: a hold keeps each one's");
 }
 
 // What a plug-in's read keeps of a chain — here the buffer the walk ran
@@ -538,27 +544,27 @@ fn a_picture_made_in_several_walks_keeps_the_buffers_of_each() {
     assert_eq!(engine.spares.bytes(), 3 * TILE_BYTES);
 }
 
-// A hold of a buffer closed at the whole mix keeps what its chain put
-// alone — its matrix's, in a plane its blur had made, of twelve tiles:
-// the smallest idle that held the six —, and what the chain ran on is a
-// spare again as the walk ends: the next walk's.
+// A hold of a chained buffer keeps what its chain put alone — its
+// matrix's, in the six tiles the chain ran on, idle once its blur had
+// read them: the smallest that held the six —, and its blur's two planes
+// are spares again as the walk ends: the next walk's.
 #[test]
-fn a_hold_at_the_whole_mix_keeps_what_its_chain_put_alone() {
+fn a_hold_keeps_what_its_chain_put_alone() {
     let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let own = Own { engine: &engine, composite: &composite };
     let laying = Laying::on(&engine, &[((0, 0), (2, 2)), ((0, 0), (2, 1))]);
     let held = HeldChains::default();
-    let whole = mixed(close(45000, SCREEN, Some(0)), 0, WHOLE);
+    let whole = chained(close(45000, SCREEN, Some(0)), 0);
     let buffer = [row(0, (0, 0), WHOLE, NORMAL), Step::Open, row(1, (3, -2), 50000, NORMAL), whole];
     own.run(&laying, &held_chain(Some((&held, 5)), false), &buffer);
-    assert_eq!(held.bytes_of(5), 12 * TILE_BYTES, "what its chain put, and no more");
+    assert_eq!(held.bytes_of(5), 6 * TILE_BYTES, "what its chain put, and no more");
     let (made, kept) = (engine.spares.made(), engine.spares.bytes());
-    // What it ran on and the plane its blur handed its matrix (I-226 ①):
-    // the blur's own one is what the matrix put.
-    assert_eq!(kept, (6 + 12) * TILE_BYTES, "what it ran on is a spare again");
+    // Its blur's own plane and the one it handed its matrix (I-226 ①);
+    // what the chain ran on is what the matrix put (I-226 ②).
+    assert_eq!(kept, 2 * 12 * TILE_BYTES, "its planes are spares again");
     held.let_go(5);
-    assert_eq!(engine.spares.bytes(), kept + 12 * TILE_BYTES, "let go, what it put is one too");
+    assert_eq!(engine.spares.bytes(), kept + 6 * TILE_BYTES, "let go, what it put is one too");
     own.run(&laying, &held_chain(None, false), &buffer);
     assert_eq!(engine.spares.made(), made, "and the walk after makes none");
 }
@@ -601,33 +607,3 @@ fn a_plan_of_chains_walked_again_makes_no_buffer_and_shows_the_same() {
     assert!(shown[0] != shown[1], "the premise: the map shows");
 }
 
-// A hold keeps the buffer its chain ran under for as long as it keeps what
-// the chain put: no walk takes it meanwhile, and it is a spare once the
-// hold lets go.
-#[test]
-fn a_hold_keeps_the_buffer_its_chain_ran_under_from_the_spares() {
-    let engine = an_engine_of_its_own();
-    let composite = Composite::new(&engine).expect("its executor");
-    let own = Own { engine: &engine, composite: &composite };
-    let laying = Laying::on(&engine, &[((0, 0), (2, 2)), ((0, 0), (2, 1))]);
-    let held = HeldChains::default();
-    let holding = held_chain(Some((&held, 5)), false);
-    let base = row(0, (0, 0), WHOLE, NORMAL);
-    let crossfaded = mixed(close(45000, SCREEN, Some(0)), 0, 20000);
-    let buffer = [base, Step::Open, row(1, (3, -2), 50000, NORMAL), crossfaded];
-    let first = own.run(&laying, &holding, &buffer);
-    // The chain's rectangle is six tiles: what it ran on, and what its
-    // matrix put — in a plane its blur had made, of twelve: the smallest
-    // idle that held the tiles.
-    assert_eq!(held.bytes_of(5), (6 + 12) * TILE_BYTES, "the premise: it holds what its chain ran on");
-    // The plane the blur handed its matrix (I-226 ①): the hold's are no
-    // spares.
-    assert_eq!(engine.spares.made(), 3);
-    assert_eq!(engine.spares.bytes(), 12 * TILE_BYTES, "which are the hold's, and no spares");
-    assert!(own.run(&laying, &held_chain(None, false), &buffer) == first);
-    assert_eq!(engine.spares.made(), 3 + 2, "a walk beside it makes its own: two planes");
-    assert!(own.run(&laying, &holding, &buffer) == first, "and the hold lays as it did");
-    let beside = engine.spares.bytes();
-    held.let_go(5);
-    assert_eq!(engine.spares.bytes(), beside + (6 + 12) * TILE_BYTES, "let go, they are spares");
-}

@@ -5,13 +5,15 @@
 
 use std::sync::OnceLock;
 
-use super::{Chain, ChainRead, MapTiles, Op, Stored, each_pixel, laid_as, picture_bytes, reaching, tiles_of};
+use super::{
+    Against, Chain, ChainRead, MapTiles, Op, Stored, each_pixel, laid_as, picture_bytes, reaching, tiles_of,
+};
 use crate::kernels::composite::tests::{
     KEY_GREEN, KEY_RED, Pool, contrast, half, key_run, keyed_by_hand, pixel_at, rig as composite_rig,
     spotted, texel,
 };
 use crate::device::Engine;
-use crate::kernels::composite::{Composite, KeyChain, Lent, TILE, TILE_TEXELS, TileAt};
+use crate::kernels::composite::{Composite, KeyChain, Lent, TILE, TILE_TEXELS, TileAt, WHOLE};
 use crate::kernels::effects::blur::{Hands, TileRect};
 use crate::kernels::effects::blur::gaussian::{Blur, Edge, Way};
 use crate::kernels::effects::blur::iris::{Focus, Iris};
@@ -19,6 +21,7 @@ use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::matrix_tests::{each, graded};
 use crate::kernels::effects::matrix_words;
+use crate::kernels::effects::tests::rgba;
 use crate::kernels::shared::le_words;
 use crate::testing::{an_engine_of_its_own, read_buffer};
 
@@ -637,4 +640,80 @@ fn a_chain_runs_over_whole_tiles_as_far_as_it_reaches() {
     assert_eq!(rect(TILE), Some((1, -2, 5, 4)));
     assert_eq!(rect(TILE + 1), Some((0, -3, 7, 6)));
     assert!(reaching(&[], 5).is_none());
+}
+
+/// A mix of what [`RECT`]'s tiles hand — every pixel `handed`, straight
+/// RGBA8 — and a plane of `put` everywhere, premultiplied on the 16-bit
+/// scale, at `mix`: each pixel of the plane it puts.
+fn mixed_by(handed: u32, put: [u32; 4], mix: u32) -> Vec<[u32; 4]> {
+    let engine = composite_rig().engine;
+    let pixels = (RECT.columns * RECT.rows) as usize * TILE_TEXELS as usize;
+    let pair = [put[0] | put[1] << 16, put[2] | put[3] << 16];
+    let words: Vec<u32> = (0..pixels).flat_map(|_| pair).collect();
+    let usage = wgpu::BufferUsages::STORAGE;
+    let put = crate::kernels::shared::words_buffer(engine, "a put plane", &words, usage);
+    let hands = [Hands::Tiles, Hands::Plane];
+    let out = chain().mix.run(engine, (&tiles(|_, _| handed), RECT, hands), &put, mix);
+    let words = le_words(&read_buffer(engine, out.expect("mix").buffer()));
+    let channels = |pair: &[u32]| [pair[0] & 0xffff, pair[0] >> 16, pair[1] & 0xffff, pair[1] >> 16];
+    words.chunks_exact(2).map(channels).collect()
+}
+
+/// 🚨A mix is (1 − m)·handed + m·put, premultiplied on the 16-bit scale and
+/// rounded once, to the nearest (I-226 ②): an opaque (128, 255, 0) against
+/// (0, 1000, 65535, 65535) at 30000 is 32896 · 35535 / 65535 = 17837.18 —
+/// 17837 —, 35535 + 30,000,000 / 65535 = 35992.77 — 35993, where a
+/// division alone gives 35992 —, 30000 and whole; at nothing it is what
+/// was handed, and at whole what was put.
+#[test]
+fn a_mix_lays_what_was_put_over_what_was_handed_by_its_share() {
+    let handed = rgba(128, 255, 0, 255);
+    let put = [0, 1000, 65535, 65535];
+    let at = |mix| mixed_by(handed, put, mix);
+    assert!(at(30000).iter().all(|&pixel| pixel == [17837, 35993, 30000, 65535]));
+    assert!(at(0).iter().all(|&pixel| pixel == [32896, 65535, 0, 65535]));
+    assert!(at(65535).iter().all(|&pixel| pixel == put));
+}
+
+/// A mix between two blurs takes the first's pixels and hands its own on
+/// as the blurs keep them, no byte rounded (I-226 ②): at whole it is no op
+/// at all, at nothing the second blurs what the first was handed, and
+/// between them it is neither — what the first was handed laid against
+/// what it put, not the chain's head. A mix the chain's head names lays
+/// what the chain put against what it was handed, wherever it stands.
+#[test]
+fn a_mix_between_two_blurs_hands_its_pixels_on_unrounded() {
+    let picture = |x, y| spotted(98, x, y);
+    let in_turn = |ops: &[Op]| held(&chained(tiles(picture), ops).expect("chain"));
+    let first = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
+    let second = Op::Line {
+        plate: PICTURE,
+        passes: vec![LinePass::along([1.5, 0.5], 7)],
+    };
+    let mixed = |mix, against| {
+        let mix = Op::Mix { mix, against };
+        in_turn(&[first.clone(), mix, second.clone()])
+    };
+    assert_same(&mixed(WHOLE, Against::Op), &in_turn(&[first.clone(), second.clone()]));
+    assert_same(&mixed(0, Against::Op), &in_turn(std::slice::from_ref(&second)));
+    let halfway = mixed(32768, Against::Op);
+    assert_ne!(halfway, mixed(WHOLE, Against::Op));
+    assert_ne!(halfway, mixed(0, Against::Op));
+    let second_first = Op::Gaussian(blur(0.6, 1.2, Edge::Nothing));
+    let after = |against| {
+        let mix = Op::Mix { mix: 32768, against };
+        in_turn(&[second_first.clone(), first.clone(), mix, second.clone()])
+    };
+    assert_ne!(after(Against::Op), after(Against::Head), "against the op, not the head");
+    assert_same(&mixed(32768, Against::Head), &halfway);
+    // A mix of what keys put — their pass on bytes, no plane of theirs —
+    // hands the blur after it tiles.
+    let keys = Op::Keys(KeyChain {
+        runs: vec![key_run(KEY_RED, false, half)],
+    });
+    let keyed = |mix| {
+        let mix = Op::Mix { mix, against: Against::Op };
+        in_turn(&[keys.clone(), mix, second.clone()])
+    };
+    assert_same(&keyed(WHOLE), &in_turn(&[keys.clone(), second.clone()]));
 }

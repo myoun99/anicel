@@ -112,8 +112,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use crate::device::{Encoding, Engine, GoesOnAtRest};
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
-use crate::kernels::blend::mode::{NORMAL, PLUS};
-use crate::kernels::chain::{Chain, Chained, Op, Stored, laid_as, live, tiles_of, with_drawn};
+use crate::kernels::blend::mode::NORMAL;
+use crate::kernels::chain::{Against, Chain, Chained, Op, Stored, laid_as, live, mixes_against, tiles_of, with_drawn};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::effects::{KEY_WGSL, MATRIX_WGSL, MATRIX_WORDS};
 use crate::kernels::mask::{BYTE_WGSL, Mask};
@@ -125,7 +125,7 @@ use crate::kernels::shared::{
 };
 use crate::platform::stores;
 
-use held::{HeldChains, Made};
+use held::HeldChains;
 pub(crate) use spares::{Lent, Spares};
 use passes::{OnePerOutput, Passes};
 
@@ -488,13 +488,14 @@ pub(crate) enum Step {
     /// matrix runs on bytes, so the buffer is rounded to them first, as a
     /// stored pixel is — as the app's scope is, drawn to its layer's
     /// bytes before the filter runs. Through effect chain `chain` before
-    /// the matrix, if one is named, at its mix: a folder's or an
-    /// adjustment's, on a buffer opened on nothing ([`Step::Open`]).
+    /// the matrix, if one is named: a folder's or an adjustment's — its
+    /// mix the chain's last op ([`Op::Mix`]) —, on a buffer opened on
+    /// nothing ([`Step::Open`]).
     Close {
         opacity: u32,
         mode: u32,
         matrix: Option<usize>,
-        chain: Option<BufferChain>,
+        chain: Option<usize>,
     },
     /// Closes a clip's scope onto its base by the base's alpha (srcATop).
     CloseAtop,
@@ -901,17 +902,6 @@ pub(crate) enum Over {
     Chain(usize),
 }
 
-/// A buffer's effect chain: chain `chain` of the plan, and how much of what
-/// it puts the close lays against the buffer it ran on — an adjustment's
-/// mix, (1−m)·U + m·F in one buffer, the second added by plus
-/// (`composeAdjustmentScope`); whole for a folder's, which lays what its
-/// chain puts alone. A row has no mix: its chain is an index alone.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct BufferChain {
-    pub(crate) chain: usize,
-    pub(crate) mix: u32,
-}
-
 /// What one pass may take: pages to bind, output tiles — as many as the
 /// work buffer, stack and all, fits in one binding — and stack levels to
 /// hold, 2 (a buffer and the one it closes onto) to [`DEPTH`].
@@ -1100,8 +1090,7 @@ impl Telling<'_> {
     /// `step` of `plan` that names an effect chain, told as the walk lays
     /// it once the chain has put ([`unchained`]): a row of what the chain
     /// put — as much of it as lies on the tile, none where its pose reads
-    /// none of the chain's tiles there —, at the mix a buffer's close lays
-    /// it against the tiles the chain ran on. What the chain put is told by
+    /// none of the chain's tiles there. What the chain put is told by
     /// what holds it: the hold, the number it is kept under there, and the
     /// rectangle it runs over. None where the step names no chain, its
     /// chain no hold — it runs each time, on what nothing names —, or the
@@ -1136,7 +1125,7 @@ impl Telling<'_> {
             return Some(());
         }
         self.posed = true;
-        self.words.extend([TOLD_PUT, opacity, mode, mix_of(step)]);
+        self.words.extend([TOLD_PUT, opacity, mode]);
         self.words.extend(map.words());
         self.matrix(plan, matrix)?;
         self.keys(plan, keys)?;
@@ -2141,11 +2130,12 @@ impl Composite {
     /// buffer's steps — from its open to its close, their own chains run —
     /// are composited alone over its chain's rectangle, through the chain,
     /// and laid as one row in their place, unposed, at the close's opacity,
-    /// mode and matrix — or, at a mix under whole, as the app's crossfade
-    /// lays an adjustment's scope (`composeAdjustmentScope`): in a buffer
-    /// of their own, closed at the close's opacity and mode, the steps' tiles
-    /// at the rest of the mix and what the chain put added by plus at the
-    /// mix, through the matrix. Alone with no edge: the walk holds a buffer
+    /// mode and matrix — an adjustment's mix laid by its chain, against
+    /// what it ran on ([`Op::Mix`]). ↩️A mix under whole was the walk's: a
+    /// buffer of its own, the steps' tiles at the rest of the mix and what
+    /// the chain put added by plus at the mix, each rounded to bytes —
+    /// one mix law kept in two places, the chain's ops having none (I-226
+    /// ②, 캔버스 베이스 2026-12-16). Alone with no edge: the walk holds a buffer
     /// whole and cuts only what a run puts to its extent. A lens blur's map
     /// drawn from the rows it reads (`MapTiles::Drawn`) is those rows drawn
     /// so over the chain's rectangle first, as they show by themselves.
@@ -2179,7 +2169,7 @@ impl Composite {
         let mut opens: Vec<(usize, bool)> = Vec::new();
         let closes = closes_of(plan.steps);
         // A buffer whose chain's hold keeps what it put: its close, and that.
-        let mut kept: Option<(usize, Made)> = None;
+        let mut kept: Option<(usize, Lent)> = None;
         for (index, step) in plan.steps.iter().enumerate() {
             if kept.as_ref().is_some_and(|&(close, _)| index < close) {
                 continue;
@@ -2241,44 +2231,9 @@ impl Composite {
                     made
                 }
             };
-            let put = laid_on(&mut pages, &mut sets, made.put.buffer().clone(), rect)?;
-            lent.push(made.put);
-            match (*step, made.under) {
-                (
-                    Step::Close {
-                        opacity,
-                        mode,
-                        matrix,
-                        chain: Some(BufferChain { mix, .. }),
-                    },
-                    Some(under),
-                ) if mix < WHOLE => {
-                    let read = laid_on(&mut pages, &mut sets, under.buffer().clone(), rect)?;
-                    lent.push(under);
-                    let laid = |set, opacity, mode, matrix| Step::Row {
-                        set,
-                        keys: None,
-                        chain: None,
-                        map: ResampleMap::moved(0, 0),
-                        matrix,
-                        opacity,
-                        mode,
-                        masked: false,
-                    };
-                    steps.extend([
-                        Step::Open,
-                        laid(read, WHOLE - mix, NORMAL, None),
-                        laid(put, mix, PLUS, matrix),
-                        Step::Close {
-                            opacity,
-                            mode,
-                            matrix: None,
-                            chain: None,
-                        },
-                    ]);
-                }
-                _ => steps.push(unchained(*step, put)),
-            }
+            let put = laid_on(&mut pages, &mut sets, made.buffer().clone(), rect)?;
+            lent.push(made);
+            steps.push(unchained(*step, put));
         }
         Some((pages, sets, steps, lent))
     }
@@ -2287,7 +2242,7 @@ impl Composite {
     /// ([`Composite::chained`]): a row's tiles as they are stored, or the
     /// steps of the buffer it closes — taken off the steps laid so far where
     /// the opens say it opened — composited alone, through its chain where
-    /// it names one; and those tiles where it is laid crossfaded with them.
+    /// it names one.
     fn made(
         &self,
         engine: &Engine,
@@ -2296,7 +2251,7 @@ impl Composite {
         rect: TileRect,
         (opens, steps): (&mut Vec<(usize, bool)>, &mut Vec<Step>),
         budget: Budget,
-    ) -> Option<Made> {
+    ) -> Option<Lent> {
         let read = tiles_of(rect);
         let page = tiles_a_page(engine)?;
         // ⚠️No test reaches this refusal, as none reaches `gathered`'s:
@@ -2307,11 +2262,13 @@ impl Composite {
         }
         let chained = chain_of(step).map(|at| &plan.chains[at]);
         // What it runs on is made where its chain reads it — one that puts
-        // first reads none ([`live`]) — or it is laid crossfaded with it.
-        let puts_first = chained.is_some_and(|chained| matches!(live(&chained.ops), [Op::Put(_), ..]));
-        let made_under = mixed(step) || !puts_first;
+        // first reads none ([`live`]), but where it mixes against it.
+        let reads_under = chained.is_none_or(|chained| {
+            let live = live(&chained.ops);
+            !matches!(live, [Op::Put(_), ..]) || mixes_against(live, Against::Head)
+        });
         let under = match *step {
-            Step::Row { set, .. } if made_under => {
+            Step::Row { set, .. } if reads_under => {
                 let (set, stored) = (&plan.sets[set], Through::default());
                 Some(self.copied_spare(engine, plan.pages, set, &read, stored, budget)?)
             }
@@ -2329,15 +2286,13 @@ impl Composite {
                     steps: &alone,
                     ..*plan
                 };
-                if made_under { Some(self.run_spare(engine, &plan, &read, budget)?) } else { None }
+                if reads_under { Some(self.run_spare(engine, &plan, &read, budget)?) } else { None }
             }
         };
-        let put = match chained {
-            Some(chained) => self.through(engine, plan, chained, under.clone(), &read, budget)?,
-            None => under.clone()?,
-        };
-        let under = under.filter(|_| mixed(step));
-        Some(Made { put, under })
+        match chained {
+            Some(chained) => self.through(engine, plan, chained, under, &read, budget),
+            None => under,
+        }
     }
 
     /// `under` — tiles over `chained`'s rectangle, `read` — through its ops:
@@ -2822,7 +2777,7 @@ fn check_mask(plan: &Plan) -> Option<()> {
 fn chain_of(step: &Step) -> Option<usize> {
     match *step {
         Step::Row { chain, .. } => chain,
-        Step::Close { chain, .. } => chain.map(|named| named.chain),
+        Step::Close { chain, .. } => chain,
         Step::CloseRow { over: Over::Chain(chain), .. } => Some(chain),
         _ => None,
     }
@@ -2845,26 +2800,10 @@ fn named_hold<'a>(plan: &Plan<'a>, step: &Step) -> Option<(TileRect, &'a HeldCha
 }
 
 /// What the hold of the chain `step` names keeps of it, over the chain's
-/// rectangle and — where `step` is laid crossfaded with them — with the
-/// tiles it ran on; none where it names no chain or none held.
-fn held_over(plan: &Plan, step: &Step) -> Option<Made> {
+/// rectangle; none where it names no chain or none held.
+fn held_over(plan: &Plan, step: &Step) -> Option<Lent> {
     let (rect, held, number) = named_hold(plan, step)?;
-    held.over(number, rect, mixed(step))
-}
-
-/// The mix `step` lays what its chain put at, against the tiles the chain
-/// ran on: a chained buffer's close's — whole for any other step.
-fn mix_of(step: &Step) -> u32 {
-    match *step {
-        Step::Close { chain: Some(BufferChain { mix, .. }), .. } => mix,
-        _ => WHOLE,
-    }
-}
-
-/// Whether `step` closes a chained buffer at a mix under whole: laid as a
-/// crossfade of its tiles with what its chain put ([`Composite::chained`]).
-fn mixed(step: &Step) -> bool {
-    mix_of(step) < WHOLE
+    held.over(number, rect)
 }
 
 /// For each step that opens a buffer, the step that closes it, if one does.
@@ -3076,20 +3015,13 @@ fn check_depth(
                 chain: Some(chain), ..
             }
             | Step::Close {
-                chain: Some(BufferChain { chain, .. }),
-                ..
+                chain: Some(chain), ..
             }
             | Step::CloseRow {
                 over: Over::Chain(chain),
                 ..
             } if chain >= chains => {
                 return fail(format!("step {index} runs effect chain {chain} of {chains}"));
-            }
-            Step::Close {
-                chain: Some(BufferChain { mix, .. }),
-                ..
-            } if mix > WHOLE => {
-                return fail(format!("step {index} mixes its chain at {mix}, past whole"));
             }
             Step::Quad {
                 paint: Paint::Checker { cell, origin, .. },

@@ -115,13 +115,13 @@ fn a_plan_built_call_by_call_composites_as_one_built_in_rust() {
         gpu_engine_plan_open(plan, false);
         assert_eq!(gpu_engine_plan_row(plan, 0, -1, -1, -1, IDENTITY.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 65535, NORMAL), 1);
         assert_eq!(gpu_engine_plan_row(plan, 1, 0, -1, -1, POSED.as_ptr(), 2.0, PICK, 3 * TILE, TILE, 41000, SCREEN), 1);
-        gpu_engine_plan_close(plan, 40000, MULTIPLY, -1, -1, 65535);
+        gpu_engine_plan_close(plan, 40000, MULTIPLY, -1, -1);
         gpu_engine_plan_open(plan, false);
         assert_eq!(gpu_engine_plan_row(plan, 1, -1, -1, -1, IDENTITY.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 65535, NORMAL), 1);
         gpu_engine_plan_open(plan, true);
         assert_eq!(gpu_engine_plan_row(plan, 0, -1, -1, -1, OVER.as_ptr(), 1.0, NEAREST, 3 * TILE, TILE, 30000, MULTIPLY), 1);
         gpu_engine_plan_close_atop(plan);
-        gpu_engine_plan_close(plan, 50000, NORMAL, 1, -1, 65535);
+        gpu_engine_plan_close(plan, 50000, NORMAL, 1, -1);
     }
     let sets = [
         TileSet { x0: 0, y0: 0, columns: 2, rows: 1, tiles: vec![Some(at[0]), Some(at[1])] },
@@ -367,13 +367,17 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(gpu_engine_plan_chain_line(plan, 0, plate.as_ptr(), taps.as_ptr(), passes.as_ptr(), 2), 0);
         let lensed = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), true, paper.as_ptr(), 0);
         assert_eq!(lensed, 0);
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 0, 30000, 0), 0);
         assert_eq!(gpu_engine_plan_chain(plan, 0, 0, 3, 1), 1);
         let across = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 0, wide.as_ptr());
         assert_eq!(across, 0);
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 1), 0);
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 65536, 1), -1, "a mix past whole");
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 2), -1, "against neither");
         gpu_engine_plan_open(plan, false);
         assert_eq!(gpu_engine_plan_row(plan, 0, -1, 0, -1, POSED.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 60000, MULTIPLY), 1);
         assert_eq!(gpu_engine_plan_row(plan, 0, -1, -1, 0, IDENTITY.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 50000, SCREEN), 1);
-        gpu_engine_plan_close(plan, 45000, NORMAL, -1, 1, 40000);
+        gpu_engine_plan_close(plan, 45000, NORMAL, -1, 1);
     }
     let sets = [
         TileSet { x0: 0, y0: 0, columns: 2, rows: 1, tiles: vec![Some(at[0]), Some(at[1])] },
@@ -411,6 +415,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 }),
                 Op::Line { plate, passes: vec![line(0), line(1)] },
                 Op::Lens { picture, lens: lens_of(&lens, true, Some(paper)), map: Some(drawn) },
+                Op::Mix { mix: 30000, against: Against::Op },
             ],
             rect: TileRect { x0: 0, y0: 0, columns: 2, rows: 1 },
             held: None,
@@ -422,7 +427,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 picture: wide,
                 edge: Edge::Nothing,
                 puts: wide,
-            })],
+            }), Op::Mix { mix: 40000, against: Against::Head }],
             rect: TileRect { x0: 0, y0: 0, columns: 3, rows: 1 },
             held: None,
         },
@@ -431,7 +436,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         Step::Open,
         row(0, Some(0), None, map(POSED, ResampleMode::Blend), 60000, MULTIPLY),
         row(0, None, Some(0), map(IDENTITY, ResampleMode::Blend), 50000, SCREEN),
-        Step::Close { opacity: 45000, mode: NORMAL, matrix: None, chain: Some(BufferChain { chain: 1, mix: 40000 }) },
+        Step::Close { opacity: 45000, mode: NORMAL, matrix: None, chain: Some(1) },
     ];
     let built = ran(&pool, plan, [0, 0, 300, 120]).unwrap_or_else(|| panic!("{}", last_error()));
     // SAFETY: `plan` came from `gpu_engine_plan_new`.
@@ -818,7 +823,7 @@ fn a_buffer_closed_as_a_row_whose_pose_lands_nothing_is_taken_out() {
         gpu_engine_plan_open(plan, false);
         gpu_engine_plan_open(plan, false);
         gpu_engine_plan_row(plan, 0, -1, -1, -1, IDENTITY.as_ptr(), 1.0, BLEND, TILE, TILE, 65535, NORMAL);
-        gpu_engine_plan_close(plan, 65535, NORMAL, -1, -1, 65535);
+        gpu_engine_plan_close(plan, 65535, NORMAL, -1, -1);
         gpu_engine_plan_row(plan, 0, -1, -1, -1, IDENTITY.as_ptr(), 1.0, BLEND, TILE, TILE, 65535, NORMAL);
         let closed = gpu_engine_plan_close_row(plan, -1, own.as_ptr(), -1, nowhere.as_ptr(), 1.0, BLEND, TILE, TILE, 65535, NORMAL);
         assert_eq!(closed, 0);

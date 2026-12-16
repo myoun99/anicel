@@ -12,7 +12,7 @@ use crate::kernels::composite::kept::Kept;
 use crate::kernels::composite::kept::tests::{kept_bytes, moved, rested_on};
 use crate::kernels::composite::tests::{Rig, contrast, rig, texel};
 use crate::kernels::composite::{
-    BufferChain, KeyChain, MadeOf, Over, Plan, Step, TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE,
+    KeyChain, MadeOf, Over, Plan, Step, TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE,
 };
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::effects::{MATRIX_WORDS, matrix_words};
@@ -512,7 +512,7 @@ fn a_tile_whose_plan_cannot_name_its_pixels_is_told_by_nothing() {
         ("a row through a matrix the plan holds none of", row_as(|step| if let Step::Row { matrix, .. } = step { *matrix = Some(0) })),
         ("a row keyed by a chain the plan holds none of", row_as(|step| if let Step::Row { keys, .. } = step { *keys = Some(0) })),
         ("a buffer closed through a chain no hold names", frame().with(|frame| {
-            frame.steps.push(close(Some(BufferChain { chain: 0, mix: WHOLE })));
+            frame.steps.push(close(Some(0)));
         })),
         ("a buffer closed as a row through a chain no hold names", frame().with(|frame| {
             frame.steps.push(Step::CloseRow { over: Over::Chain(0), map: unposed, matrix: None, opacity: WHOLE, mode: NORMAL });
@@ -585,9 +585,9 @@ fn chain(rect: TileRect, held: Option<(&'static HeldChains, u32)>) -> Chained<'s
     Chained { ops: vec![Op::Matrix(contrast)], rect, held }
 }
 
-/// A buffer's close through chain 0 at `mix`, whole in normal.
-fn closing(mix: u32) -> Step {
-    Step::Close { opacity: WHOLE, mode: NORMAL, matrix: None, chain: Some(BufferChain { chain: 0, mix }) }
+/// A buffer's close through chain 0, whole in normal.
+fn closing() -> Step {
+    Step::Close { opacity: WHOLE, mode: NORMAL, matrix: None, chain: Some(0) }
 }
 
 impl Frame {
@@ -612,13 +612,13 @@ fn a_buffer_closed_through_a_held_chain_is_told_by_the_number_it_is_kept_under()
     let (ours, theirs) = (hold(), hold());
     let far: &'static HeldChains = Box::leak(Box::new(HeldChains::named(ours.id() + (1 << 32))));
     let framed = |chain, close| Frame::of([at[0], at[1]], at[2]).buffered(chain, close);
-    let held_as = |held, rect| told(&framed(chain(rect, Some(held)), closing(WHOLE)), &pool, (0, 0), PAGE);
-    let close = |opacity, mode, mix| Step::Close { opacity, mode, matrix: None, chain: Some(BufferChain { chain: 0, mix }) };
+    let held_as = |held, rect| told(&framed(chain(rect, Some(held)), closing()), &pool, (0, 0), PAGE);
+    let close = |opacity, mode| Step::Close { opacity, mode, matrix: None, chain: Some(0) };
     let closed_as = |close| told(&framed(chain(OVER_PAGE, Some((ours, 7))), close), &pool, (0, 0), PAGE);
     let base = held_as((ours, 7), OVER_PAGE).expect("told");
     assert_eq!(held_as((ours, 7), OVER_PAGE), Some(base.clone()), "premise: the same, told again");
-    assert_eq!(closed_as(close(WHOLE, NORMAL, WHOLE)), Some(base.clone()), "premise: the same close");
-    let unheld = framed(chain(OVER_PAGE, None), closing(WHOLE));
+    assert_eq!(closed_as(close(WHOLE, NORMAL)), Some(base.clone()), "premise: the same close");
+    let unheld = framed(chain(OVER_PAGE, None), closing());
     assert!(told(&unheld, &pool, (0, 0), PAGE).is_none(), "a chain no hold names runs each time");
     let changed = [
         ("its number", held_as((ours, 8), OVER_PAGE)),
@@ -628,22 +628,21 @@ fn a_buffer_closed_through_a_held_chain_is_told_by_the_number_it_is_kept_under()
         ("where its rectangle starts down", held_as((ours, 7), TileRect { y0: -1, ..OVER_PAGE })),
         ("how far across its rectangle runs", held_as((ours, 7), TileRect { columns: 5, ..OVER_PAGE })),
         ("how far down its rectangle runs", held_as((ours, 7), TileRect { rows: 3, ..OVER_PAGE })),
-        ("its mix", closed_as(close(WHOLE, NORMAL, WHOLE / 2))),
-        ("its close's opacity", closed_as(close(WHOLE / 2, NORMAL, WHOLE))),
-        ("its close's mode", closed_as(close(WHOLE, MULTIPLY, WHOLE))),
+        ("its close's opacity", closed_as(close(WHOLE / 2, NORMAL))),
+        ("its close's mode", closed_as(close(WHOLE, MULTIPLY))),
     ];
     for (what, other) in &changed {
         assert!(other.is_some() && *other != Some(base.clone()), "{what}");
     }
     let through = |words| {
-        let close = Step::Close { opacity: WHOLE, mode: NORMAL, matrix: Some(0), chain: Some(BufferChain { chain: 0, mix: WHOLE }) };
+        let close = Step::Close { opacity: WHOLE, mode: NORMAL, matrix: Some(0), chain: Some(0) };
         let frame = framed(chain(OVER_PAGE, Some((ours, 7))), close).with(|frame| frame.matrices.push(words));
         told(&frame, &pool, (0, 0), PAGE)
     };
     let (one, other) = (through([7; MATRIX_WORDS]), through([8; MATRIX_WORDS]));
     assert!(one.is_some() && one != Some(base.clone()), "a matrix it closes through");
     assert_ne!(one, other, "the matrix's words");
-    let beside = told(&framed(chain(OVER_PAGE, Some((ours, 7))), closing(WHOLE)), &pool, (1, 0), PAGE);
+    let beside = told(&framed(chain(OVER_PAGE, Some((ours, 7))), closing()), &pool, (1, 0), PAGE);
     assert!(beside.is_some() && beside != Some(base), "where the tile lies: what the chain put there");
 }
 
@@ -656,7 +655,7 @@ fn a_buffer_closed_through_a_held_chain_is_told_by_the_number_it_is_kept_under()
 fn a_held_buffer_is_told_whatever_its_steps_are() {
     let (pool, at) = stored(&[tile(1), tile(2), tile(3), tile(4)]);
     let ours = hold();
-    let framed = |tiles: [TileAt; 2]| Frame::of(tiles, at[2]).buffered(chain(OVER_PAGE, Some((ours, 7))), closing(WHOLE));
+    let framed = |tiles: [TileAt; 2]| Frame::of(tiles, at[2]).buffered(chain(OVER_PAGE, Some((ours, 7))), closing());
     let frame = || framed([at[0], at[1]]);
     let on = |frame: &Frame, tile| told(frame, &pool, tile, PAGE);
     let base = on(&frame(), (0, 0)).expect("told");
@@ -696,7 +695,7 @@ fn a_held_buffer_is_told_whatever_its_steps_are() {
         Frame::of(inner, own).with(|frame| {
             frame.chains.push(chain(OVER_PAGE, Some((ours, 7))));
             let (paper, unchanged, own) = (frame.steps[0], frame.steps[1], frame.steps[2]);
-            frame.steps = vec![paper, Step::Open, Step::Open, unchanged, closing(WHOLE), own, plain];
+            frame.steps = vec![paper, Step::Open, Step::Open, unchanged, closing(), own, plain];
         })
     };
     let first = nested([at[0], at[1]], at[2]);
@@ -714,7 +713,7 @@ fn a_held_buffer_is_told_whatever_its_steps_are() {
 fn what_a_chain_put_is_told_where_it_is_laid_and_nowhere_else() {
     let (pool, at) = stored(&[tile(1), tile(2), tile(3)]);
     let ours = hold();
-    let frame = Frame::of([at[0], at[1]], at[2]).buffered(chain(OVER_ROW, Some((ours, 7))), closing(WHOLE));
+    let frame = Frame::of([at[0], at[1]], at[2]).buffered(chain(OVER_ROW, Some((ours, 7))), closing());
     let bare = Frame::of([at[0], at[1]], at[2]).with(|frame| frame.steps.truncate(1));
     let on = |frame: &Frame, tile| told(frame, &pool, tile, PAGE);
     for tile in [(2, 0), (0, 1), (3, 1)] {
@@ -808,7 +807,7 @@ fn pictures_of_one_held_chain_hold_one_tile() {
         Frame::of([at[0], at[1]], own).with(|frame| {
             frame.chains.push(chain(OVER_ROW, held));
             frame.steps.insert(1, Step::Open);
-            frame.steps.insert(3, closing(WHOLE));
+            frame.steps.insert(3, closing());
         })
     };
     let (one, other) = (framed(at[2], Some((ours, 3))), framed(at[3], Some((ours, 3))));

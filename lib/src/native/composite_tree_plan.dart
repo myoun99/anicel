@@ -363,12 +363,15 @@ class _TreePlan {
     _lay(children);
     // A mix is no fade (R6b): half strength is half a grade, never a
     // half-transparent stack. A colour's is folded into its matrix, a grade
-    // of that strength, and a chain's lays the scope under what the chain
-    // puts, graded. ↩️The Flutter routes crossfaded it in a buffer, a
-    // `1 − mix` pass with the graded one ADDED — src-over had compounded a
-    // translucent scope's alpha (a 50 % layer under a 50 % mix came out at
-    // 62.5 %) — till the Flutter chain went
-    // (the-flutter-fx-chain-is-a-second-chain).
+    // of that strength, and a chain's is its last op: what it put laid
+    // against the scope it ran on (chainMix). ↩️The Flutter routes
+    // crossfaded it in a buffer, a `1 − mix` pass with the graded one
+    // ADDED — src-over had compounded a translucent scope's alpha (a 50 %
+    // layer under a 50 % mix came out at 62.5 %) — till the Flutter chain
+    // went (the-flutter-fx-chain-is-a-second-chain). ↩️The engine's close
+    // then crossfaded it so, two passes of bytes, till the mix became the
+    // chain's, on the 16-bit scale and rounded once (I-226 ②: the effect
+    // opacity every effect is to have mixes by the same law).
     if (resolveColorOnlyMatrix(effects) case final colour? when mix < 1) {
       plan.close(
         mode: GpuBlend.normal,
@@ -383,12 +386,10 @@ class _TreePlan {
       reads: reads,
     );
     _hold(chain, shows);
-    plan.close(
-      mode: GpuBlend.normal,
-      chain: chain,
-      mix: strengthOf(mix),
-      matrix: _matrixOf(colour),
-    );
+    if (chain != null && mix < 1) {
+      plan.chainMix(chain, strengthOf(mix), head: true);
+    }
+    plan.close(mode: GpuBlend.normal, chain: chain, matrix: _matrixOf(colour));
   }
 
   /// [clip]'s base and its scope opened on it, closed atop it, the two

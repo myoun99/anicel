@@ -788,7 +788,8 @@ void main() {
         ),
       ])
       ..chainLens(rowChain, (0, 0, 2 * gpuTileSide, gpuTileSide), lens,
-          map: map);
+          map: map)
+      ..chainMix(rowChain, 30000);
     final closeChain = plan.chain(0, 0, 3, 1);
     plan
       ..chainGaussian(
@@ -798,6 +799,7 @@ void main() {
         picture: (0, 0, 3 * gpuTileSide, gpuTileSide),
         puts: (0, 0, 3 * gpuTileSide, gpuTileSide),
       )
+      ..chainMix(closeChain, 40000, head: true)
       ..open();
     threeTileRow(
       plan,
@@ -812,7 +814,6 @@ void main() {
       mode: GpuBlend.normal,
       opacity: 45000,
       chain: closeChain,
-      mix: 40000,
     );
     final put = ran(plan, [(0, 0), (1, 0), (2, 0)], (0, 0, 300, 120));
 
@@ -938,19 +939,17 @@ void main() {
           row(plan, set, keys: plan.keys(), chain: plan.chain(0, 0, 1, 1)),
       'names keys and an effect chain',
     );
-    refused((plan, set) {
-      final chain = plan.chain(0, 0, 1, 1);
-      plan
-        ..chainGaussian(
-          chain,
-          across: (sigma: 1 / 3, reach: 1),
-          down: (sigma: 1 / 3, reach: 1),
-          picture: (0, 0, gpuTileSide, gpuTileSide),
-          puts: (0, 0, gpuTileSide, gpuTileSide),
-        )
-        ..open();
-      row(plan, set);
-      plan.close(mode: GpuBlend.normal, chain: chain, mix: 70000);
-    }, 'mixes its chain at 70000');
+    final plan = GpuPlan(appGpuEngine);
+    addTearDown(plan.free);
+    expect(
+      () => plan.chainMix(plan.chain(0, 0, 1, 1), 70000),
+      throwsA(
+        isA<GpuRefused>().having(
+          (error) => error.message,
+          'message',
+          contains('a mix of 70000, past whole'),
+        ),
+      ),
+    );
   });
 }
