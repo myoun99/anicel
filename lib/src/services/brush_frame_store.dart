@@ -2596,6 +2596,40 @@ class BrushFrameStore {
     }
   }
 
+  /// [saved] — [key]'s cel as the project file last saved it
+  /// (`AnicelFileService.lastSavedOf`) — read and thawed on a worker as a
+  /// kept cel is ([_layThawed]), for 마지막 저장 판 불러오기 (-Q2). Null
+  /// where it would not read, or what it read is not [key]'s cel; the
+  /// error heard.
+  ///
+  /// ⚠️Read once, at once, and its head's key asked: a ref this store keeps
+  /// none of, so a save moving the file's stretches meanwhile moves no ref
+  /// of it ([_withKeptRead] hands on only bytes read under a ref kept) —
+  /// what lies at its stretch by then is another cel's, or no cel.
+  Future<BitmapSurface?> lastSavedPicture(
+    BrushFrameKey key,
+    AnicelCelFileRef saved,
+  ) async {
+    try {
+      final read = await WorkerFileReads.read(
+        saved.filePath,
+        saved.dataOffset,
+        saved.length,
+      );
+      try {
+        if (AnicelCelBlob(read.bytes).key != _canonicalize(key)) {
+          return null;
+        }
+        return await _layThawed(read);
+      } finally {
+        read.giveBack();
+      }
+    } on Object catch (error, stack) {
+      CaughtErrors.hear(error, stack);
+      return null;
+    }
+  }
+
   /// The kept cel [kept] holds thawed on a worker as a read here would thaw
   /// it — behind the wall there too.
   Future<BitmapSurface> _layThawed(ReadBlock kept) async {

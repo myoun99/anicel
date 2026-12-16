@@ -28,6 +28,7 @@ import 'brush_edit_session_state_operations.dart';
 import 'brush_frame_edit_session_store.dart';
 import 'brush_frame_store.dart';
 import 'cache_invalidation_executor.dart';
+import 'persistence/anicel_file_service.dart';
 import 'selection_clip.dart';
 
 /// The brush editing spine (R19 P3b): sessions hold the CURRENT surface
@@ -205,7 +206,7 @@ class BrushFrameEditingCoordinator {
     final current = session.canvasState.currentSurface;
     final baked = frameStore.bakedSurfaceOrNull(key);
     if (baked != null) {
-      return !identical(baked, current) && _standsOn(baked);
+      return !identical(baked, current) && _standsAt(baked.canvasSize);
     }
     if (current.holdsNothing) {
       return current.pasteboardReach != frameStore.pasteboardReach;
@@ -236,7 +237,7 @@ class BrushFrameEditingCoordinator {
       rethrow;
     }
     _unread.read(frameStore.canonicalKeyOf(key));
-    if (baked == null || !_standsOn(baked)) {
+    if (baked == null || !_standsAt(baked.canvasSize)) {
       return sessionStore.reset(key);
     }
     final seeded = _sessionAfresh(
@@ -262,11 +263,11 @@ class BrushFrameEditingCoordinator {
         .copyWith(canvasState: CanvasSurfaceState(currentSurface: surface)),
   );
 
-  /// Whether a session stands on [baked]: one at the canvas's size, or of
-  /// any size where this coordinator lays its cels on the canvas
-  /// ([_laysCelsOnItsCanvas]).
-  bool _standsOn(BitmapSurface baked) =>
-      _laysCelsOnItsCanvas || baked.canvasSize == sessionStore.canvasSize;
+  /// Whether a session stands on a picture of [size]: one at the canvas's
+  /// size, or of any size where this coordinator lays its cels on the
+  /// canvas ([_laysCelsOnItsCanvas]).
+  bool _standsAt(CanvasSize size) =>
+      _laysCelsOnItsCanvas || size == sessionStore.canvasSize;
 
   /// Donates the session's post-edit surface to the store's display cache.
   ///
@@ -550,6 +551,61 @@ class BrushFrameEditingCoordinator {
       return false;
     }
     _invalidateBrushFrame(cacheInvalidationSink, key);
+    return true;
+  }
+
+  /// The cel [key] as the project file at [projectFile] last saved it, for
+  /// 마지막 저장 판 불러오기 (-Q2): its entry and head
+  /// ([AnicelFileService.lastSavedOf]), by the canonical key its entry is
+  /// named by. Null where the file holds none of it, would not be read, or
+  /// holds it at a size no session here stands on ([_standsAt]): no last
+  /// saved picture to take.
+  Future<AnicelCelFileRef?> lastSaved(
+    BrushFrameKey key, {
+    required String projectFile,
+  }) async {
+    final saved = await AnicelFileService.lastSavedOf(
+      filePath: projectFile,
+      key: frameStore.canonicalKeyOf(key),
+    );
+    return saved != null && _standsAt(saved.canvasSize) ? saved : null;
+  }
+
+  /// 마지막 저장 판 불러오기 (-Q2): [key]'s cel whose picture would not read
+  /// ([CelUnreadableNow]) made [saved] — the cel as the project file last
+  /// saved it ([lastSaved]) — read and thawed off this thread
+  /// ([BrushFrameStore.lastSavedPicture]), laid at the canvas's size as a
+  /// seed lays a cel ([_seedSession]) and put as a restore puts a picture
+  /// ([restoreSurfaceSnapshot]): true once it is the cel's, an edit of it
+  /// then starting from that picture; false where it would not read,
+  /// nothing of the cel changed.
+  ///
+  /// 🗣️유저 (card an-edit-can-start-from-an-empty-cel-when-its-room-file-
+  /// misses-a-read, -Q2): as 초기화, 「되돌리기로 안 돌아옴」 — no history
+  /// step is made of it.
+  ///
+  /// ⛔Not kept as the file's stretch, clean: an edit, which the next save
+  /// writes. A ref taken while a save ran could name an entry that save
+  /// took out of the file — the hazard of a cel that comes home
+  /// (`BrushFrameStore._homes`) — and a picture in hand names none.
+  Future<bool> takeLastSaved(
+    BrushFrameKey key,
+    AnicelCelFileRef saved, {
+    CacheInvalidationSink? cacheInvalidationSink,
+  }) async {
+    final picture = await frameStore.lastSavedPicture(key, saved);
+    if (picture == null || !_standsAt(picture.canvasSize)) {
+      return false;
+    }
+    _unread.read(frameStore.canonicalKeyOf(key));
+    _restore(
+      key,
+      _sessionAfresh(
+        key,
+        resizeBitmapSurfaceCanvas(picture, sessionStore.canvasSize),
+      ),
+      cacheInvalidationSink,
+    );
     return true;
   }
 

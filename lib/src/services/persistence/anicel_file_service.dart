@@ -2205,6 +2205,60 @@ class AnicelFileService {
     );
   }
 
+  /// The cel in [entry] of the file at [filePath] kept where it lies, as
+  /// its [head] tells it.
+  static AnicelCelFileRef _refOf(
+    String filePath,
+    AnicelZipEntry entry,
+    AnicelCelSummary head,
+  ) => AnicelCelFileRef(
+    filePath: filePath,
+    dataOffset: entry.dataOffset,
+    length: entry.length,
+    canvasSize: head.canvasSize,
+    tileSize: head.tileSize,
+    photoPaths: head.photoPaths,
+    showsSomething: head.showsSomething,
+  );
+
+  /// The cel [key] as the project file at [filePath] last saved it, for
+  /// 마지막 저장 판 불러오기 (-Q2): its entry ([anicelCelEntryName]) and
+  /// head, read on a worker as an open reads them ([_celHeadOf]). Null
+  /// where the file holds no entry of it, or is gone, held or torn this
+  /// moment.
+  ///
+  /// The entry of the name [key] wears — the cel as reopening the file
+  /// would show it: one moved to another name since the save finds what
+  /// the file holds under its new name. [key] is the cel's canonical key,
+  /// the one its entry is named by.
+  ///
+  /// ⚠️A ref no store keeps: a save that moves the file's stretches moves
+  /// only the refs kept, so what it names is read once and checked
+  /// ([BrushFrameStore.lastSavedPicture]).
+  static Future<AnicelCelFileRef?> lastSavedOf({
+    required String filePath,
+    required BrushFrameKey key,
+  }) => onAWorker(() {
+    try {
+      final entry = readAnicelZipLayoutFile(
+        filePath,
+      ).entryNamed(anicelCelEntryName(key));
+      if (entry == null) {
+        return null;
+      }
+      final raf = File(filePath).openSync();
+      try {
+        return _refOf(filePath, entry, _celHeadOf(entry, raf).head);
+      } finally {
+        raf.closeSync();
+      }
+    } on FileSystemException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  });
+
   /// Opens [filePath].
   ///
   /// 🪦It took a recovery `overlayPath` to lay over the base until
@@ -2276,15 +2330,7 @@ class AnicelFileService {
         final cels = <BrushFrameKey, AnicelCelFileRef>{};
         for (final entry in celEntries) {
           final (:key, :head) = read.reading(() => _celHeadOf(entry, raf));
-          cels[key] = AnicelCelFileRef(
-            filePath: filePath,
-            dataOffset: entry.dataOffset,
-            length: entry.length,
-            canvasSize: head.canvasSize,
-            tileSize: head.tileSize,
-            photoPaths: head.photoPaths,
-            showsSomething: head.showsSomething,
-          );
+          cels[key] = _refOf(filePath, entry, head);
           done += _headReadOf(entry);
           report(doneShare(done, budget));
         }
