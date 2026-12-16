@@ -235,6 +235,45 @@ int? cutMediaStartFrame(Project project, CutId cutId) {
   return found == null ? null : found.start - found.handles.head;
 }
 
+/// The frames the block [cutIds] — cuts of one track, in its order, as the
+/// hand holds them (`CutVerbs.cutsInHand`) — is played over on [track]:
+/// from its first cut's media start to its last cut's media end
+/// ([cutMediaRange]), the のりしろ an O.L arriving into the first asks
+/// ([head]) and the one leaving the last owes. Null when no track holds
+/// either end.
+///
+/// 🗣️I-227-Q4 = a (유저 2026-12-16: 「만약 앞에 ol이 붙어있다면, ol만큼 빈
+/// 공간 만들도록」) — the head; the tail by the same law (타임라인/콘티
+/// 2026-12-16, card I-227: 「꼬리도 같은 법으로」).
+({Track track, int start, int end, int head})? blockMediaRangeIn(
+  Project project,
+  List<CutId> cutIds,
+) {
+  if (cutIds.isEmpty) {
+    return null;
+  }
+  final first = _handlesOfOne(project, cutIds.first);
+  final last = _handlesOfOne(project, cutIds.last);
+  if (first == null || last == null) {
+    return null;
+  }
+  return (
+    track: first.track,
+    start: _mediaOf(first).start,
+    end: _mediaOf(last).end,
+    head: first.handles.head,
+  );
+}
+
+/// [one]'s [cutMediaRange].
+({int start, int end}) _mediaOf(
+  ({Cut cut, int start, CutTransitionHandles handles, Track track}) one,
+) => cutMediaRange(
+  cutStart: one.start,
+  cutEnd: one.start + one.cut.duration,
+  handles: one.handles,
+);
+
 /// [cutId] as its own track places it, in whichever timeline holds it: a
 /// step mirrors a linked row into a 동기컷's member in another timeline
 /// (I-150-Q3), and that member is drawn for as long as ITS track asks.
@@ -245,10 +284,8 @@ int? cutMediaStartFrame(Project project, CutId cutId) {
 /// isolate's 20,070 sampled ms over the Surface's 1500-cut test file
 /// (2026-12-03, card conte-view-playback-costs-three-times-the-cpu-on-a-
 /// 1500-cut-file).
-({Cut cut, int start, CutTransitionHandles handles})? _handlesOfOne(
-  Project project,
-  CutId cutId,
-) {
+({Cut cut, int start, CutTransitionHandles handles, Track track})?
+_handlesOfOne(Project project, CutId cutId) {
   final position = cutPositionOf(project, cutId);
   if (position == null) {
     return null;
@@ -258,6 +295,7 @@ int? cutMediaStartFrame(Project project, CutId cutId) {
   return (
     cut: cut,
     start: start,
+    track: position.track,
     handles: cutTransitionHandles(
       cutStart: start,
       cutEnd: start + cut.duration,

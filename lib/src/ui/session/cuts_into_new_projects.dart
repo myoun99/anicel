@@ -35,8 +35,9 @@ typedef FillANewProject =
 /// on its own is a project CALLED the cut — its tab, its first save's file
 /// name; cuts split out together are an untitled tab, 「제목 없음 N」.
 ///
-/// ⚠️The track's own rows — SE, transitions, effects, its conte — are not
-/// split with them yet: their cut is 타임라인/콘티's to say (I-227).
+/// The track's own rows — SE, transitions, effects — go with them, cut to
+/// the frames the cuts are played over (`TrackSeWindow.trackCutOut`; the
+/// window 타임라인/콘티's, card I-227). ↩️They were left behind until then.
 class CutsIntoNewProjects {
   CutsIntoNewProjects({
     required ProjectAccess project,

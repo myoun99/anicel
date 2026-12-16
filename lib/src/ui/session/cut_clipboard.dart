@@ -4,12 +4,17 @@ import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/timesheet_sheet_kind.dart' show CompanySheet;
+import '../../models/track.dart';
+import '../../models/track_se_window.dart' show TrackSeWindow;
+import '../../models/track_transitions.dart'
+    show blockMediaRangeIn, cutDrawnFrameCount;
 import '../../services/command.dart' show WorkAhead;
 import '../../services/commands/cut_command_coordinator.dart'
     show DuplicatedCut;
 import '../../services/commands/cut_insertion.dart'
     show BlockEdges, CutLanding, cutLandingInBlock, noBlockEdges;
 import '../../services/commands/link_mirror.dart' show linksWithinBlock;
+import '../../services/commands/track_rows_laid.dart' show trackRowsLaid;
 import '../../services/media/media_byte_source.dart' show MediaByteSource;
 import '../../services/persistence/media_staging_store.dart';
 import '../../services/project_lookup.dart' show cutPositionOf;
@@ -154,15 +159,17 @@ class CutClipboard implements BringsMedia {
     _changes.notifyChanged();
   }
 
-  /// [copied], with what their rows name in this project — what a paste
-  /// elsewhere lands with ([CopiedNames]) — and the [edges] they go down
-  /// with ([cutLandingInBlock]).
+  /// [copied], with what their rows — and [trackRows], a split's — name in
+  /// this project: what a paste elsewhere lands with ([CopiedNames]) — and
+  /// the [edges] they go down with ([cutLandingInBlock]).
   _CopiedCuts _copiedCuts(
     List<_CopiedCut> copied, {
     BlockEdges edges = noBlockEdges,
+    List<Layer> trackRows = const [],
   }) {
     final rows = [
       for (final cut in copied) ...cut.source.layers,
+      ...trackRows,
     ];
     return _CopiedCuts(
       from: this,
@@ -273,21 +280,38 @@ class CutClipboard implements BringsMedia {
   /// are read as [from] holds them now — its pictures thawed by its
   /// [takeAhead] first — then the media they carry are held here, as a
   /// paste from another project holds them ([holdWhatThePasteBrings]).
+  ///
+  /// The track's own rows come with them — its SE rows, its transitions,
+  /// its effect chain — cut out to the frames the cuts are played over
+  /// ([blockMediaRangeIn], [TrackSeWindow.trackCutOut]), and the first cut
+  /// lands that far in: its head のりしろ before it, empty (🗣️I-227-Q4 = a).
   Future<bool> putDownInANewProject(
     CutClipboard from,
     List<CutId> cutIds,
   ) async {
-    // Copied together, as a copy of them is: 겸용 cuts among them stay 겸용
-    // among themselves (F-720, 「컷을 프로젝트 분리 규칙도 이거 참고해서」).
-    final copy = from._copiedCuts(
-      from._copiesOf([
-        for (final cutId in cutIds) ?from._project.cutById(cutId),
-      ]),
-    );
-    if (copy.cuts.isEmpty) {
+    final cuts = [for (final cutId in cutIds) ?from._project.cutById(cutId)];
+    final source = from._project.repository.requireProject();
+    final block = blockMediaRangeIn(source, [for (final cut in cuts) cut.id]);
+    if (block == null) {
       return false;
     }
     final project = _project.repository.requireProject();
+    final rows =
+        TrackSeWindow(
+          cutStartFrame: block.start,
+          cutDurationFrames: block.end - block.start,
+        ).trackCutOut(
+          block.track,
+          into: project.tracks.first,
+          drawnFrameCount: cutDrawnFrameCount(source, cuts.first.id)!,
+          newFrameId: FrameId.minted,
+        );
+    // Copied together, as a copy of them is: 겸용 cuts among them stay 겸용
+    // among themselves (F-720, 「컷을 프로젝트 분리 규칙도 이거 참고해서」).
+    final copy = from._copiedCuts(
+      from._copiesOf(cuts),
+      trackRows: [...rows.seLayers, rows.transitionLayer],
+    );
     if (_held.mustHold(copy, project)) {
       await _held.hold(copy, project, _staging);
     }
@@ -295,19 +319,31 @@ class CutClipboard implements BringsMedia {
     // not a copy beside it, so it keeps its name (I-227, card line).
     _putDown(
       copy,
-      (trackId: project.tracks.first.id, index: 0, leadingGapFrames: 0),
+      (trackId: rows.id, index: 0, leadingGapFrames: block.head),
       keepNames: true,
+      laidFirst: (respell) {
+        for (final step in trackRowsLaid(
+          _project.repository,
+          _respelledTrack(rows, respell),
+        )) {
+          _project.historyManager.execute(step);
+        }
+      },
     );
     return true;
   }
 
   /// [copy]'s cuts, each a cut of its own, as ONE block at [landing] —
   /// [paste]'s, named as copies, and a split's into a new project, which
-  /// [keepNames].
+  /// [keepNames] and whose track's rows go down first ([laidFirst], the
+  /// arrival's respelling in hand): an O.L laid AFTER a cut stood on it
+  /// would move that cut's end, and its camera with it
+  /// (`CamerasFollowTheirEnds`).
   void _putDown(
     _CopiedCuts copy,
     CutLanding landing, {
     bool keepNames = false,
+    void Function(Map<String, String> respell)? laidFirst,
   }) {
     final arrival = _held.arrivalFor(
       copy,
@@ -315,6 +351,7 @@ class CutClipboard implements BringsMedia {
     );
     _project.historyManager.runAsOneStep('Paste cuts', () {
       landArrival(_project, arrival);
+      laidFirst?.call(arrival.respell);
       final made = <CutId>[];
       final block = [for (final cut in copy.cuts) cut.source];
       for (final (at, cut) in copy.cuts.indexed) {
@@ -447,21 +484,37 @@ class CutClipboard implements BringsMedia {
     if (respell.isEmpty) {
       return cut;
     }
-    Layer respelledRow(Layer row) => row.copyWith(
-      timeline: row.timeline.map(
-        (index, exposure) =>
-            MapEntry(index, respelledExposure(exposure, respell)),
-      ),
-      instructions: row.kind.spansRideBlocks
-          ? null
-          : row.instructions.map(
-              (index, span) => MapEntry(index, respelledSpan(span, respell)),
-            ),
-    );
     return cut.copyWith(
-      layers: [for (final row in cut.layers) respelledRow(row)],
+      layers: [for (final row in cut.layers) _respelledRow(row, respell)],
     );
   }
+
+  /// [track]'s own rows — its SE rows and its transition row — respelled
+  /// as a cut's are ([_respelled]).
+  static Track _respelledTrack(Track track, Map<String, String> respell) {
+    if (respell.isEmpty) {
+      return track;
+    }
+    return track.copyWith(
+      seLayers: [
+        for (final row in track.seLayers) _respelledRow(row, respell),
+      ],
+      transitionLayer: _respelledRow(track.transitionLayer, respell),
+    );
+  }
+
+  static Layer _respelledRow(Layer row, Map<String, String> respell) =>
+      row.copyWith(
+        timeline: row.timeline.map(
+          (index, exposure) =>
+              MapEntry(index, respelledExposure(exposure, respell)),
+        ),
+        instructions: row.kind.spansRideBlocks
+            ? null
+            : row.instructions.map(
+                (index, span) => MapEntry(index, respelledSpan(span, respell)),
+              ),
+      );
 }
 
 /// What the app holds from the last CUT copy — one board for every open

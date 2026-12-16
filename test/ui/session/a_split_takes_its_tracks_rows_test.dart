@@ -1,0 +1,287 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/audio_clip.dart';
+import 'package:anicel/src/models/camera_instruction.dart'
+    show InstructionEvent;
+import 'package:anicel/src/models/camera_pose.dart';
+import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_camera.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/property_track.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_transitions.dart'
+    show cutDrawnFrameCount;
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/session/app_clipboard.dart';
+import 'package:anicel/src/ui/session/cut_clipboard.dart';
+
+import '../../helpers/project_scratch_folder.dart';
+import '../../helpers/staged_carry.dart';
+
+/// 🗣️I-227 (유저 2026-12-16): 「대상 컷을 새 프로젝트로 분리함」 — and the
+/// track's own rows go with the cuts: its SE rows, its transitions, its
+/// effect chain, over the frames the cuts are played over. 🗣️-Q4 = a:
+/// 「만약 앞에 ol이 붙어있다면, ol만큼 빈 공간 만들도록」 — the tail by the same
+/// law (타임라인/콘티, card I-227). 🗣️-Q5 = b: the window's ends cut.
+///
+/// Cuts 10 11 12 13 of four frames each on V — [0, 4) [4, 8) [8, 12)
+/// [12, 16) — an O.L of four across 10|11 (11's head のりしろ two) and one
+/// across 12|13 (12's tail two). S1 sounds one block over all sixteen;
+/// S2 is empty. 11's camera is keyed on 0, 3 and 5 — its last drawn frame.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const v = TrackId('v');
+
+  late AppClipboard clipboard;
+  late List<EditorSessionManager> opened;
+  late List<Project> born;
+  late String sound;
+  setUp(() {
+    clipboard = AppClipboard();
+    opened = [];
+    born = [];
+    final folder = Directory.systemTemp.createTempSync('anicel-split-rows');
+    deleteAfterSessionEnds(folder);
+    sound = '${folder.path.replaceAll(r'\', '/')}/sound.bin';
+    File(sound).writeAsBytesSync(List<int>.generate(64, (i) => i));
+  });
+
+  InstructionEvent ol(int length) =>
+      InstructionEvent(instructionId: 'ol', length: length);
+
+  Cut cut(String name, {List<int> cameraKeys = const []}) => Cut(
+    id: CutId('cut-$name'),
+    name: name,
+    duration: 4,
+    canvasSize: const CanvasSize(width: 32, height: 32),
+    camera: CutCamera(
+      keyframes: {
+        for (final frame in cameraKeys)
+          frame: CameraPose(center: CanvasPoint(x: 16.0 + frame, y: 16)),
+      },
+    ),
+    layers: [Layer(id: LayerId('cut-$name-a'), name: 'A', frames: const [])],
+  );
+
+  final blurriness = PropertyTrack<double>(
+    keys: {0: const PropertyKey(0), 16: const PropertyKey(32)},
+  );
+
+  Project fourCuts() {
+    final track = Track(
+      id: v,
+      name: 'V',
+      cuts: [
+        cut('10'),
+        cut('11', cameraKeys: [0, 3, 5]),
+        cut('12'),
+        cut('13'),
+      ],
+      seLayers: [
+        Layer(
+          id: const LayerId('v-se-1'),
+          name: 'S1',
+          kind: LayerKind.se,
+          frames: [Frame(id: const FrameId('long'), duration: 1)],
+          timeline: {
+            0: const TimelineExposure.drawing(FrameId('long'), length: 16),
+          },
+          audioClips: [
+            AudioClip(filePath: sound, frameId: const FrameId('long')),
+          ],
+        ),
+        Layer(
+          id: const LayerId('v-se-2'),
+          name: 'S2',
+          kind: LayerKind.se,
+          frames: const [],
+        ),
+      ],
+      effects: [
+        LayerEffect(
+          id: const EffectId('fx-1'),
+          kind: EffectKind.blur,
+          parameters: {'blurriness': EffectParameter(track: blurriness)},
+        ),
+      ],
+      fxEnabled: false,
+      lanesExpanded: true,
+    );
+    return Project(
+      id: const ProjectId('cut-split-rows'),
+      name: 'Cuts',
+      createdAt: DateTime.utc(2026, 12, 16),
+      tracks: [
+        track.copyWith(
+          transitionLayer: track.transitionLayer.copyWith(
+            instructions: {2: ol(4), 10: ol(4)},
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> fill(
+    Project project,
+    Future<bool> Function(CutClipboard into) into, {
+    required bool named,
+  }) async {
+    final session = EditorSessionManager(
+      initialProject: project,
+      appClipboard: clipboard,
+    );
+    addTearDown(session.dispose);
+    born.add(project);
+    if (await into(session.cutClipboard)) {
+      opened.add(session);
+    }
+  }
+
+  Future<EditorSessionManager> source() async {
+    final s = EditorSessionManager(
+      initialProject: fourCuts(),
+      appClipboard: clipboard,
+      fillANewProject: fill,
+    );
+    addTearDown(s.dispose);
+    await s.mediaPool.addMediaAssets([sound], carried: true);
+    return s;
+  }
+
+  /// Cuts 11 and 12 in a band.
+  void bandOf11And12(EditorSessionManager s) {
+    s.selectGlobalFrame(5);
+    s.selectTrackRow(v);
+    s.updateStoryboardCutSelectionByFrame(
+      anchorGlobalFrame: 5,
+      headGlobalFrame: 9,
+    );
+    expect(
+      s.storyboardRows.storyboardSelectedCutIds,
+      [const CutId('cut-11'), const CutId('cut-12')],
+      reason: '⛔premise',
+    );
+  }
+
+  Track trackOf(EditorSessionManager session) =>
+      session.repository.requireProject().tracks.single;
+
+  /// The block S1 sounds on the track of [session], its length, and where
+  /// in its sound it starts.
+  ({int at, int? length, int offset}) s1Of(EditorSessionManager session) {
+    final s1 = trackOf(session).seLayers.first;
+    final at = s1.timeline.keys.single;
+    return (
+      at: at,
+      length: s1.timeline[at]!.length,
+      offset: s1.audioClips.single.offsetFrames,
+    );
+  }
+
+  test('🗣️ALL IN ONE: the band takes its track\'s rows over the frames it '
+      'is played over — its head O.L\'s room before its first cut, its '
+      'tail O.L after its last', () async {
+    final s = await source();
+    bandOf11And12(s);
+
+    await s.cutsIntoNewProjects.split(oneEach: false);
+
+    final into = opened.single;
+    final project = into.repository.requireProject();
+    final track = trackOf(into);
+    expect([for (final cut in track.cuts) cut.name], ['11', '12']);
+    expect(
+      [for (final cut in track.cuts) cut.leadingGapFrames],
+      [2, 0],
+      reason: '-Q4 a: the O.L\'s room before 11, empty',
+    );
+    expect(track.transitionLayer.instructions, {0: ol(4), 8: ol(4)});
+    expect([
+      for (final cut in track.cuts) cutDrawnFrameCount(project, cut.id),
+    ], [6, 6], reason: 'each drawn for as long as it was');
+    expect([for (final row in track.seLayers) row.name], ['S1', 'S2']);
+    expect(
+      s1Of(into),
+      (at: 0, length: 12, offset: 2),
+      reason: 'frames 2 to 14 of the sound, from where frame 2 heard it',
+    );
+    expect(
+      carryIn(into, sound),
+      isNotNull,
+      reason: 'the sound S1 plays came with it, carried',
+    );
+    expect(
+      track.effects.single.parameters['blurriness']!.track.keys.keys,
+      [0, 11],
+      reason: 'the chain\'s keys at the window\'s ends',
+    );
+    expect(track.fxEnabled, isFalse);
+    expect(track.lanesExpanded, isTrue);
+    expect(
+      track.cuts.first.camera.keyframes.keys,
+      [0, 3, 5],
+      reason:
+          '🚨the rows went down before the cuts — an O.L laid after 11 '
+          'stood would have moved its end, and its camera with it',
+    );
+  });
+
+  test('🗣️ONE EACH: each new project takes what its own cut is played '
+      'over', () async {
+    final s = await source();
+    bandOf11And12(s);
+
+    await s.cutsIntoNewProjects.split(oneEach: true);
+
+    expect([
+      for (final one in opened) trackOf(one).cuts.single.leadingGapFrames,
+    ], [2, 0]);
+    expect(
+      [for (final one in opened) trackOf(one).transitionLayer.instructions],
+      [
+        {0: ol(4)},
+        {2: ol(4)},
+      ],
+    );
+    expect([for (final one in opened) s1Of(one)], [
+      (at: 0, length: 6, offset: 2),
+      (at: 0, length: 6, offset: 8),
+    ]);
+  });
+
+  test('one undo takes the cuts and the rows back together — the project '
+      'as it was born', () async {
+    final s = await source();
+    bandOf11And12(s);
+
+    await s.cutsIntoNewProjects.split(oneEach: false);
+
+    final into = opened.single;
+    expect(into.historyManager.undoCount, 1);
+    into.undo();
+    expect(trackOf(into), born.single.tracks.single);
+  });
+
+  test('this project is left as it was', () async {
+    final s = await source();
+    final was = trackOf(s);
+    bandOf11And12(s);
+
+    await s.cutsIntoNewProjects.split(oneEach: false);
+
+    expect(trackOf(s), was);
+  });
+}

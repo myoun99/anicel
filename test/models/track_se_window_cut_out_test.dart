@@ -13,6 +13,10 @@ import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/se_name_tag.dart';
 import 'package:anicel/src/models/se_sound.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_repeat.dart'
+    show rederiveRunBehaviors;
+import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/track_se_window.dart';
 import 'package:anicel/src/models/transform_track.dart';
 
@@ -469,6 +473,84 @@ void main() {
 
       expect(out.keys, {2: rotation.keys[14], 18: rotation.keys[30]});
     });
+  });
+
+  test('a track\'s own rows laid on another track: its SE rows cut out with '
+      'their ghosts derived again for the cut drawn there, its spans on '
+      'that track\'s transition row, its chain, its switch and twirls', () {
+    final held = Layer(
+      id: const LayerId('se-1'),
+      name: 'S1',
+      kind: LayerKind.se,
+      frames: [Frame(id: const FrameId('held'), duration: 1)],
+      timeline: {
+        14: const TimelineExposure.drawing(
+          FrameId('held'),
+          length: 2,
+          endEdge: holdMark,
+        ),
+      },
+    );
+    final blur = LayerEffect(
+      id: const EffectId('fx-1'),
+      kind: EffectKind.blur,
+      parameters: {
+        'blurriness': EffectParameter(
+          track: PropertyTrack<double>(
+            keys: {2: const PropertyKey(0), 60: const PropertyKey(30)},
+          ),
+        ),
+      },
+    );
+    final bare = Track(
+      id: const TrackId('v'),
+      name: 'V',
+      cuts: const [],
+      seLayers: [rederiveRunBehaviors(held, drawnFrameCount: 60)],
+      effects: [blur],
+      fxEnabled: false,
+      lanesExpanded: true,
+      expandedLaneGroups: const {'fx-1'},
+    );
+    expect(
+      bare.seLayers.single.timeline[16]?.length,
+      44,
+      reason: '⛔premise: held to the track\'s frame 60',
+    );
+    final source = bare.copyWith(
+      transitionLayer: bare.transitionLayer.copyWith(
+        instructions: {
+          12: const InstructionEvent(instructionId: 'ol', length: 8),
+          36: const InstructionEvent(instructionId: 'ol', length: 8),
+        },
+      ),
+    );
+    final into = Track(id: const TrackId('n'), name: 'N', cuts: const []);
+
+    final out = window.trackCutOut(
+      source,
+      into: into,
+      drawnFrameCount: 10,
+      newFrameId: mint,
+    );
+
+    expect(out.id, into.id);
+    final timeline = out.seLayers.single.timeline;
+    expect(timeline.keys, [2, 4]);
+    expect(timeline[4]!.ghostOf, endHoldGhost);
+    expect(
+      timeline[4]!.length,
+      6,
+      reason: 'held to the frame the cut there is drawn to, not the track\'s',
+    );
+    expect(out.transitionLayer.id, into.transitionLayer.id);
+    expect(out.transitionLayer.instructions, {
+      0: const InstructionEvent(instructionId: 'ol', length: 8),
+    });
+    expect(out.effects, window.cutOutEffects([blur]));
+    expect(out.fxEnabled, isFalse);
+    expect(out.lanesExpanded, isTrue);
+    expect(out.expandedLaneGroups, {'fx-1'});
   });
 
   test('a transition span stands in the window when it stands wholly in it '

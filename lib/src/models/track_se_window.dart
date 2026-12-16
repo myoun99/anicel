@@ -19,7 +19,8 @@ import 'property_track_cut.dart'
         trackKeptWithin;
 import 'se_name_tag.dart';
 import 'se_take_placement.dart' show seRowClearedOver;
-import 'timeline_repeat.dart' show ghostFreeTimeline;
+import 'timeline_repeat.dart' show ghostFreeTimeline, rederiveRunBehaviors;
+import 'track.dart';
 import 'transform_track.dart';
 
 /// A cut-local DISPLAY window over a track-global SE layer.
@@ -200,6 +201,37 @@ class TrackSeWindow {
       _keptWithin,
     );
   }
+
+  /// [source]'s OWN rows cut out to this window and laid on [into]: its SE
+  /// rows ([cutOut]) — their ghosts derived again for a cut drawn for
+  /// [drawnFrameCount] frames, as an edit of them derives them — its
+  /// transitions ([cutOutSpans]) on [into]'s transition row, and its chain
+  /// ([cutOutEffects]), worn with [source]'s fx master and V row twirls
+  /// (I-227, a track's rows split out with its cuts).
+  ///
+  /// ⚠️Mine (저장 2026-12-16, card I-227): the switch and the twirls come as
+  /// [source] wears them — the rows are its rows, and nobody said otherwise.
+  Track trackCutOut(
+    Track source, {
+    required Track into,
+    required int drawnFrameCount,
+    required FrameId Function() newFrameId,
+  }) => into.copyWith(
+    seLayers: [
+      for (final row in source.seLayers)
+        rederiveRunBehaviors(
+          cutOut(row, newFrameId: newFrameId),
+          drawnFrameCount: drawnFrameCount,
+        ),
+    ],
+    transitionLayer: into.transitionLayer.copyWith(
+      instructions: cutOutSpans(source.transitionLayer.instructions),
+    ),
+    effects: cutOutEffects(source.effects),
+    fxEnabled: source.fxEnabled,
+    lanesExpanded: source.lanesExpanded,
+    expandedLaneGroups: source.expandedLaneGroups,
+  );
 
   /// [effects] — a track's, on its global axis — cut out to this window as
   /// a row's are ([cutOut]).
