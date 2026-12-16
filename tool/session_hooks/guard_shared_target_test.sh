@@ -79,6 +79,8 @@ t "unshare --wd="              "unshare --wd=packages/gpu_engine/rust cargo chec
 t "cargo -C into the crate"    "cargo -C packages/gpu_engine/rust test" block
 t "env -C, then a shell"       "env -C packages/gpu_engine/rust bash -c 'cargo test'" block
 t "a target read from env -C"  "env -C packages/gpu_engine/rust CARGO_TARGET_DIR=target cargo build" block
+t "a manifest read from env -C" "env -C packages/gpu_engine/rust cargo test --manifest-path Cargo.toml" block
+t "wsl --cd read from env -C"  "env -C packages/gpu_engine wsl.exe --cd rust -- cargo check" block
 TOOL=PowerShell t "PowerShell: \$env: to the shared" "\$env:CARGO_TARGET_DIR='$WIN_JSON\\\\packages\\\\gpu_engine\\\\rust\\\\target'; cargo build" block
 TOOL=PowerShell t "PowerShell: another variable" "\$env:CARGO_TARGET_DIRS='D:\\\\rust\\\\t'; cd packages\\\\gpu_engine\\\\rust; cargo test" block
 
