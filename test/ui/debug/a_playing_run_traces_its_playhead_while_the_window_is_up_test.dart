@@ -133,6 +133,21 @@ void main() {
     expect(await traceOfARun(tester, up: false), isNull);
   });
 
+  // 🔬검증/메인PC 12-17: the stack's pin asks its paints be turned away
+  // none — green with the counting gone, a pin of nothing standing empty.
+  testWidgets('a paint handed in with the window down is counted turned '
+      'away, and told nowhere', (tester) async {
+    MeasurementMode.debugWindow.value = false;
+    PlayheadTrace.screenPainted(
+      Object(),
+      handed: (cut: 'down', frame: 0, shows: true),
+      asked: 1,
+      up: 1,
+    );
+    expect(PlayheadTrace.debugTurnedAway, 1);
+    expect(PlayheadTrace.debugScreensPainted, isEmpty);
+  });
+
   // 🔬검증/메인PC 12-16 (card the-playhead-cell-draws-…): a test binding
   // reports no timings, so what the timings carry out — the writing, and
   // the frames waiting on them — went unread: each mutant below was green.
