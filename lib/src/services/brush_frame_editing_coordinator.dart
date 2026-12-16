@@ -133,16 +133,17 @@ class BrushFrameEditingCoordinator {
   late final _unread = _CelsThatWouldNotRead(sessionStore);
 
   /// Why an edit of [key]'s cel would be refused this moment — its picture
-  /// would not read ([CelUnreadableNow]) — or null where one can begin.
-  /// Asked as an edit begins, so it is refused before anything of it shows
-  /// (card an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-
-  /// a-read, 관제: 「빈 셀로 시작하지 않고, 편집을 거절하고 알립니다」).
-  CelReadMiss? whyAnEditOfItIsRefused(BrushFrameKey key) {
+  /// would not read: why, and which file kept it ([CelUnreadableNow]) — or
+  /// null where one can begin. Asked as an edit begins, so it is refused
+  /// before anything of it shows (card an-edit-can-start-from-an-empty-cel-
+  /// when-its-room-file-misses-a-read, 관제: 「빈 셀로 시작하지 않고, 편집을
+  /// 거절하고 알립니다」).
+  CelUnreadableNow? whyAnEditOfItIsRefused(BrushFrameKey key) {
     try {
       _sessionFor(key);
       return null;
     } on CelUnreadableNow catch (unread) {
-      return unread.why;
+      return unread;
     }
   }
 

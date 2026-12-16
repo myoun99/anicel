@@ -145,10 +145,13 @@ void main() {
     final brush = workspaceOf(tester).brushTool!;
     brush.value = brush.value.copyWith(tool: tool);
     await tester.pumpAndSettle();
+    final refused = session.pixelEditing.coordinator!.whyAnEditOfItIsRefused(
+      c1,
+    );
     expect(
-      session.pixelEditing.coordinator!.whyAnEditOfItIsRefused(c1),
-      CelReadMiss.gone,
-      reason: '⛔premise: c1 would not read',
+      (refused?.why, refused?.keptIn),
+      (CelReadMiss.gone, CelKeptIn.runsRoom),
+      reason: '⛔premise: c1 would not read — its copy in the run\'s room gone',
     );
     expect(find.byKey(window), findsNothing, reason: '⛔premise: unasked');
     return (session: session, store: store);
@@ -208,10 +211,10 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(window),
-        matching: find.text(AppText.strings.unreadCelFileGone),
+        matching: find.text(AppText.strings.unreadCelRoomGone),
       ),
       findsOneWidget,
-      reason: 'and says why: its file is gone',
+      reason: 'and says why: the copy the app kept in its room is gone',
     );
     expect(
       store.isCelCold(keyOf(session, 'c1')),

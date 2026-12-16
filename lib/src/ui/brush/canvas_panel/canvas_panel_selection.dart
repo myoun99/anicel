@@ -242,17 +242,7 @@ class _CanvasPanelSelection {
           holed: holed,
         ),
       );
-      final showsOn = ownSlot ?? _state._activeRowFloatSlot;
-      final (:stampDab, :surface) = _floatAtThePress(cut, under);
-      floats.add((
-        stampDab: stampDab,
-        surface: surface,
-        showsOn: showsOn,
-        // Landed in a row only where a row shows it.
-        landsOn: showsOn == null
-            ? null
-            : _CelUnderFloat(_state._lift, under.key),
-      ));
+      floats.add(_floatShown(cut, under, ownSlot));
     }
     if (cels.isEmpty) {
       return null;
@@ -267,6 +257,26 @@ class _CanvasPanelSelection {
     );
     _state._rebuild(() {});
     return (liftToken: token, floats: floats);
+  }
+
+  /// [cut]'s float as [under] shows it while it is lifted: in [ownSlot],
+  /// or the live row's where it has none of its own.
+  LiftedFloat _floatShown(
+    _Cut cut,
+    _Underfoot under,
+    SelectionFloatOverlay? ownSlot,
+  ) {
+    final showsOn = ownSlot ?? _state._activeRowFloatSlot;
+    final (:stampDab, :surface) = _floatAtThePress(cut, under);
+    return (
+      stampDab: stampDab,
+      surface: surface,
+      showsOn: showsOn,
+      // Landed in a row only where a row shows it.
+      landsOn: showsOn == null
+          ? null
+          : _CelUnderFloat(_state._lift, under.key),
+    );
   }
 
   /// The mask a lift cuts with now.

@@ -27,9 +27,8 @@ void main() {
 
   Future<void> open(
     WidgetTester tester,
-    List<UnreadCelWay> Function() ways, {
-    bool staysUntilAnswered = false,
-  }) async {
+    List<UnreadCelWay> Function() ways,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),
@@ -45,7 +44,6 @@ void main() {
                     what: what,
                     why: AppText.strings.unreadCelRoomGone,
                     ways: ways(),
-                    staysUntilAnswered: staysUntilAnswered,
                   ),
                 ),
                 child: const Text('go'),
@@ -256,7 +254,7 @@ void main() {
 
     testWidgets('has two ways — leave it out, read again — and stands till '
         'one is pressed', (tester) async {
-      await open(tester, export, staysUntilAnswered: true);
+      await open(tester, export);
       expect(order(tester), [leaveOut, readAgain]);
       expect(tooltipOf(tester, leaveOut), AppText.strings.unreadCelLeaveOutTip);
       expect(

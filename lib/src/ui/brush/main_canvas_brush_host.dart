@@ -513,34 +513,37 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
     if (coordinator == null) {
       return true;
     }
-    final unread = {
+    final misses = {
       for (final cel in cels) cel: ?coordinator.whyAnEditOfItIsRefused(cel),
     };
-    if (unread.isEmpty) {
+    if (misses.isEmpty) {
       return true;
     }
     // A verb pressed after this canvas went has no window to put up: it is
     // refused all the same.
     if (mounted) {
-      unawaited(_askOfTheUnreadCels(coordinator, unread));
+      unawaited(
+        _askOfTheUnreadCels(
+          UnreadCelsOfAnEdit(
+            coordinator,
+            misses,
+            cacheInvalidationSink: _cacheInvalidationSink,
+          ),
+        ),
+      );
     }
     return false;
   }
 
-  Future<void> _askOfTheUnreadCels(
-    BrushFrameEditingCoordinator coordinator,
-    Map<BrushFrameKey, CelReadMiss> unread,
-  ) async {
+  Future<void> _askOfTheUnreadCels(UnreadCelsOfAnEdit unread) async {
     final named = widget.celNamed;
     await askOfAnEditOfUnreadCels(
       context,
-      coordinator: coordinator,
       unread: unread,
       what: [
         if (named != null)
-          for (final cel in unread.keys) ?named(cel),
+          for (final cel in unread.misses.keys) ?named(cel),
       ],
-      cacheInvalidationSink: _cacheInvalidationSink,
     );
     // What it read, or the blank it began again on, shows.
     if (mounted) {
