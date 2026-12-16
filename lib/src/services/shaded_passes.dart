@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show immutable;
 import '../core/alike_maths.dart';
 
 import '../core/color_matrix.dart' show luminanceB, luminanceG, luminanceR;
+import '../models/layer_effect.dart' show BlurEdge;
 
 /// One raster of a step a fragment shader draws ([ShadedEffect]): the whole
 /// raster at the identity, over the picture the raster before it made
@@ -169,6 +170,10 @@ irisTurnsOf({required int sides, required double rotation}) {
   );
 }
 
+/// The paper a blur keeps to, on whole pixels, and what it reads past it —
+/// any [BlurEdge] but Black, which keeps to none.
+typedef BlurPaper = ({ui.Rect rect, BlurEdge edge});
+
 /// A camera lens blur's iris gathered out of its row sums (the engine's
 /// sums.wgsl, then gather.wgsl): every pixel the mean of the pixels the
 /// iris covers about it — the ones of each row two reads of its sums. Its
@@ -176,8 +181,8 @@ irisTurnsOf({required int sides, required double rotation}) {
 /// pixels out, as its [iris] shapes it, at one level, or — where it reads
 /// a blur [map] — at each of the map's 256.
 ///
-/// [paper] is the paper on whole pixels where the iris repeats its edge
-/// pixels past it — read where it reads past the paper, and cut to it —
+/// [paper] is the paper on whole pixels where the iris reads past it as
+/// its edge has it — read where it reads past the paper, and cut to it —
 /// and null where past the raster there is nothing to read.
 ///
 /// [light] is how its sums read the light: the edge pixels it reads are
@@ -194,7 +199,7 @@ final class IrisGatherPass extends ShadedPass {
 
   final double radius;
   final IrisProperties iris;
-  final ui.Rect? paper;
+  final BlurPaper? paper;
   final LensLight? light;
   final IrisMap? map;
 

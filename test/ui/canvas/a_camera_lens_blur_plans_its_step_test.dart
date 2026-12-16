@@ -24,7 +24,7 @@ void main() {
     int shape = 3,
     double roundness = 0,
     double fringe = 0,
-    bool repeats = false,
+    BlurEdge edge = BlurEdge.black,
   }) => ResolvedLayerEffect(
     kind: EffectKind.cameraLensBlur,
     values: [
@@ -34,7 +34,7 @@ void main() {
               'irisShape': shape.toDouble(),
               'irisRoundness': roundness,
               'irisDiffractionFringe': fringe,
-              'repeatEdgePixels': repeats ? 1.0 : 0.0,
+              'repeatEdgePixels': edge.index.toDouble(),
             }[spec.id] ??
             spec.defaultValue,
     ],
@@ -58,13 +58,19 @@ void main() {
     );
   });
 
-  test('the paper whose edge it repeats is on whole pixels', () {
-    final iris =
-        shadedPassesOf(
-              lens(radius: 8, shape: 1, roundness: 20, repeats: true),
-              paper: const Rect.fromLTWH(20.4, 9.6, 70, 30),
-            ).last
-            as IrisGatherPass;
-    expect(iris.paper, const Rect.fromLTRB(20, 10, 90, 40));
+  // 🗣️I-226-Q4 A: past the paper it reads as its Border Type has it.
+  test('the paper it reads past is on whole pixels, with its edge', () {
+    BlurPaper? paperOf(BlurEdge edge) =>
+        (shadedPassesOf(
+                  lens(radius: 8, shape: 1, roundness: 20, edge: edge),
+                  paper: const Rect.fromLTWH(20.4, 9.6, 70, 30),
+                ).last
+                as IrisGatherPass)
+            .paper;
+    const whole = Rect.fromLTRB(20, 10, 90, 40);
+    expect(paperOf(BlurEdge.black), isNull);
+    for (final edge in BlurEdge.values.skip(1)) {
+      expect(paperOf(edge), (rect: whole, edge: edge));
+    }
   });
 }

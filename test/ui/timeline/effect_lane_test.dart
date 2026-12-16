@@ -195,23 +195,49 @@ void main() {
       expect(parseEffectLaneValue(spec, '1'), isNull);
     });
 
-    test('a FLAG lane is a ring that reads on and off, takes them back, and '
-        'is no number (I-132-Q14)', () {
+    // The Gaussian's Border Type is the menu of four the checkbox Repeat
+    // Edge Pixels grew to, its first two words the checkbox's off and on
+    // (🗣️I-226-Q4 A).
+    test("a blur's Border Type is a menu lane of Resolve's four words", () {
       final rows = effectPropertyLanes(
         [blur()],
         isExpanded: (_) => true,
         valueAt: (effectId, parameterId, frameIndex) =>
             parameterId == 'repeatEdgePixels' ? frameIndex : 0.0,
       );
+      final lane = rows.firstWhere((row) => row.label == 'Border Type');
+      expect(lane.valueKind, PropertyLaneValueKind.choice);
+      expect(lane.choices, ['Black', 'Replicate', 'Reflect', 'Wrap Around']);
+      expect(lane.valueLabel!(1), 'Replicate');
+      expect(lane.valueLabel!(3), 'Wrap Around');
+      final spec = EffectKind.blur.parameterSpec('repeatEdgePixels')!;
+      expect(parseEffectLaneValue(spec, 'Wrap Around'), 3);
+      expect(parseEffectLaneValue(spec, 'Black'), 0);
+    });
+
+    test('a FLAG lane is a ring that reads on and off, takes them back, and '
+        'is no number (I-132-Q14)', () {
+      final lens = LayerEffect.defaults(
+        id: const EffectId('l'),
+        kind: EffectKind.cameraLensBlur,
+      );
+      final rows = effectPropertyLanes(
+        [lens],
+        isExpanded: (_) => true,
+        valueAt: (effectId, parameterId, frameIndex) =>
+            parameterId == 'useLinearWorkingSpace' ? frameIndex : 0.0,
+      );
       final lane = rows.firstWhere(
-        (row) => row.label == 'Repeat Edge Pixels',
+        (row) => row.label == 'Use Linear Working Space',
       );
       expect(lane.valueKind, PropertyLaneValueKind.boolean);
       expect(lane.valueLabel!(0), flagLaneWord(false));
       expect(lane.valueLabel!(1), flagLaneWord(true));
       expect(lane.scrubValue, isNull, reason: 'nothing between on and off');
       expect(lane.curve, isNull);
-      final spec = EffectKind.blur.parameterSpec('repeatEdgePixels')!;
+      final spec = EffectKind.cameraLensBlur.parameterSpec(
+        'useLinearWorkingSpace',
+      )!;
       expect(parseEffectLaneValue(spec, flagLaneWord(true)), 1);
       expect(parseEffectLaneValue(spec, flagLaneWord(false)), 0);
       expect(parseEffectLaneValue(spec, 'wide'), isNull);

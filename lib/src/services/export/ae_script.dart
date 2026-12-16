@@ -168,12 +168,26 @@ class AeEffect {
     required this.values,
     this.opacity,
     this.enabled = true,
+    this.nearer = const {},
   });
 
   final String matchName;
   final Map<String, AeChannel> values;
   final AeChannel? opacity;
   final bool enabled;
+
+  /// What of the app's effect After Effects has no kin of and takes as the
+  /// nearest it has ([AeNearer]).
+  final Set<AeNearer> nearer;
+}
+
+/// What of an app's effect After Effects has no kin of and takes as the
+/// nearest it has — said when the export ends, by the layer that wears it
+/// (🗣️I-117-Q2, `aeLeftOutOf`).
+enum AeNearer {
+  /// A blur's Border Type Reflect or Wrap Around, as its Repeat Edge Pixels
+  /// on (🗣️I-226-Q4 A).
+  edgeAsRepeated,
 }
 
 /// One property's value over a comp: the one value it holds, or its value

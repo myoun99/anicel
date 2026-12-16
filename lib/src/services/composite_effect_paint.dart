@@ -156,10 +156,11 @@ final class _StepPart extends _PaintPart {
   final double reach;
 }
 
-/// A blur that reads past the paper's edge as its edge's own pixels and
-/// paints no further than it — AE's Repeat Edge Pixels ([PaperEdgeEffect]):
-/// its filter repeats the edge of the image it is drawn with, so it is
-/// drawn over the paper cut out alone, a step of its own.
+/// A blur that reads past the paper's edge as its [BlurEdge] has it and
+/// paints no further than it — AE's Repeat Edge Pixels, Resolve's Border
+/// Type ([PaperEdgeEffect]): its filter reads past the edge of the image
+/// it is drawn with, so it is drawn over the paper cut out alone, a step of
+/// its own.
 final class _PaperEdgePart extends _PaintPart {
   const _PaperEdgePart(this.blur);
 
@@ -332,7 +333,7 @@ _ColourPart _colourPart(ResolvedLayerEffect effect, List<double> matrix) {
 }
 
 /// A Gaussian: a filter the composite draw carries, or a step where it
-/// repeats the paper's edge ([PaperEdgeEffect]).
+/// reads past the paper's edge ([PaperEdgeEffect]).
 _PaintPart _blurPart(ResolvedLayerEffect effect) {
   final radius = effect.parameter('blurriness');
   // The words of Blur Dimensions, in order: both, across, up and down.
@@ -344,9 +345,11 @@ _PaintPart _blurPart(ResolvedLayerEffect effect) {
     sigmaY: radiusY * blurSigmaPerRadius,
     reachX: blurSpreadForRadius(radiusX),
     reachY: blurSpreadForRadius(radiusY),
-    repeatsTheEdge: effect.flag('repeatEdgePixels'),
+    edge: BlurEdge.of(effect),
   );
-  return blur.repeatsTheEdge ? _PaperEdgePart(blur) : _SpatialPart(blur);
+  return blur.edge.keepsToThePaper
+      ? _PaperEdgePart(blur)
+      : _SpatialPart(blur);
 }
 
 /// What a run of a chain's painted effects paints, one after another
@@ -374,7 +377,7 @@ final class GaussianBlur extends PaintedEffect {
     required this.sigmaY,
     required this.reachX,
     required this.reachY,
-    required this.repeatsTheEdge,
+    required this.edge,
   });
 
   final double sigmaX;
@@ -382,13 +385,14 @@ final class GaussianBlur extends PaintedEffect {
   final double reachX;
   final double reachY;
 
-  /// Whether it reads past its input as the input's edge pixels. Not as a
+  /// What it reads past its input's edge ([BlurEdge]) — nothing, Black, or
+  /// the input's own pixels: again, mirrored or wrapped round. Not as a
   /// rule: a layer's artwork must not smear its edge pixels outward forever
   /// — outside its coverage there is nothing, and that is what the picture
   /// should show. Over the paper cut out alone, the edge is the paper's.
   /// ↩️The Flutter walk drew it by a `ui.ImageFilter.blur`, DECAL, CLAMP for
   /// this, till the Flutter chain went (the-flutter-fx-chain-is-a-second-chain).
-  final bool repeatsTheEdge;
+  final BlurEdge edge;
 
   /// How far past its input it paints: the farther way's reach.
   double get reach => math.max(reachX, reachY);
@@ -521,15 +525,15 @@ LayerId? effectReadsRow(ResolvedLayerEffect effect) =>
 /// A camera lens blur of no radius changes no pixel, whatever its iris —
 /// as [_directionalBlurPart]'s length. Its iris covers pixel centres within
 /// its radius (the engine's iris_table.wgsl): that is how far it reaches
-/// past its input. Its edge, repeated, is the paper's on whole pixels, as
-/// the Gaussian's is ([paperOnWholePixels]).
+/// past its input. What it reads past the paper is the paper's, on whole
+/// pixels, as the Gaussian's is ([paperOnWholePixels]).
 _PaintPart _cameraLensBlurPart(ResolvedLayerEffect effect, ui.Rect? paper) {
   final radius = effect.parameter('blurRadius');
-  final repeatsTheEdge = effect.flag('repeatEdgePixels');
+  final edge = BlurEdge.of(effect);
   return _StepPart(
-    // Asked with no paper where it repeats the paper's edge: a reader that
+    // Asked with no paper where it reads past the paper: a reader that
     // does no spatial work, which skips the part, so nothing in it is read.
-    repeatsTheEdge && paper == null
+    edge.keepsToThePaper && paper == null
         ? const []
         : cameraLensBlurPasses(
             (
@@ -550,7 +554,9 @@ _PaintPart _cameraLensBlurPart(ResolvedLayerEffect effect, ui.Rect? paper) {
                 linear: effect.flag('useLinearWorkingSpace'),
               ),
             ),
-            paper: repeatsTheEdge ? paperOnWholePixels(paper!) : null,
+            paper: edge.keepsToThePaper
+                ? (rect: paperOnWholePixels(paper!), edge: edge)
+                : null,
             map: effectReadsRow(effect) == null
                 ? null
                 : (
@@ -565,8 +571,8 @@ _PaintPart _cameraLensBlurPart(ResolvedLayerEffect effect, ui.Rect? paper) {
   );
 }
 
-/// [paper] on whole pixels: where a blur that repeats the paper's edge
-/// pixels reads them past it and is cut to it — the Gaussian's
+/// [paper] on whole pixels: where a blur that reads past the paper reads
+/// its edge as its [BlurEdge] has it, and is cut to it — the Gaussian's
 /// ([PaperEdgeEffect]) and the camera lens blur's alike.
 ui.Rect paperOnWholePixels(ui.Rect paper) => ui.Rect.fromLTRB(
   paper.left.roundToDouble(),

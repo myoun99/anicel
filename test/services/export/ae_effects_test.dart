@@ -68,6 +68,29 @@ void main() {
     expect(still(ae, '0003'), [1]);
   });
 
+  // 🗣️I-226-Q4 A: AE has but Repeat Edge Pixels — Black off, the rest
+  // on, Reflect and Wrap Around as the nearest it has.
+  test('a blur\'s Border Type is AE\'s Repeat Edge Pixels, off for Black '
+      'alone', () {
+    for (final (kind, box) in [
+      (EffectKind.blur, '0003'),
+      (EffectKind.cameraLensBlur, '0021'),
+    ]) {
+      final ae = [
+        for (var word = 0; word < 4; word++)
+          aeOf(effectOf(kind, {'repeatEdgePixels': word.toDouble()})),
+      ];
+      expect([for (final at in ae) still(at, box).single], [0, 1, 1, 1]);
+      // Said when the export ends (🗣️I-117-Q2, aeLeftOutOf).
+      expect([for (final at in ae) at.nearer], [
+        <AeNearer>{},
+        <AeNearer>{},
+        {AeNearer.edgeAsRepeated},
+        {AeNearer.edgeAsRepeated},
+      ], reason: '$kind');
+    }
+  });
+
   // 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — every effect's opacity
   // is AE's Compositing Options ▸ Effect Opacity, as it is.
   test('an effect\'s opacity is AE\'s Effect Opacity, whole where it is '

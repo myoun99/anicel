@@ -5,6 +5,8 @@ import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/export_cel_kind.dart';
 import '../../models/frame_id.dart';
+import '../../models/import/import_warning.dart'
+    show ImportWarning, borderTypeAsRepeatEdgePixels;
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_folder.dart';
@@ -105,6 +107,22 @@ List<AeComp> aeCompsOf({
   }
   return comps;
 }
+
+/// What [comps] took as the nearest After Effects has of what it has none
+/// of ([AeNearer]), by the layer that wears it, once a layer — said when
+/// the export ends, as a PSD's reader says what it could not bring in
+/// (🗣️I-117-Q2).
+List<ImportWarning> aeLeftOutOf(List<AeComp> comps) => {
+  for (final comp in comps)
+    for (final layer in comp.layers)
+      for (final effect in layer.effects)
+        for (final nearer in effect.nearer)
+          switch (nearer) {
+            AeNearer.edgeAsRepeated => borderTypeAsRepeatEdgePixels(
+              layer.name,
+            ),
+          },
+}.toList();
 
 /// A cut as its comps run: [frames] long — its sheet's rows, the のりしろ an
 /// O.L asks included, as its XDTS (`cutSheetFrameCount`) — the sound heard

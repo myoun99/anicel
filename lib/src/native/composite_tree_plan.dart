@@ -736,7 +736,7 @@ class _TreePlan {
       across: (sigma: blur.sigmaX, reach: x),
       down: (sigma: blur.sigmaY, reach: y),
       picture: reads,
-      edge: blur.repeatsTheEdge ? GpuEdge.replicate : GpuEdge.black,
+      edge: _edgeOf(blur.edge),
       puts: puts,
     );
   }
@@ -947,14 +947,18 @@ class _TreePlan {
     // the second ([_onThePaper]).
     final cut = switch (gather.paper) {
       null => null,
-      final paper => (
-        math.max(paper.left.toInt(), left),
-        math.max(paper.top.toInt(), top),
-        math.min(paper.right.toInt(), right),
-        math.min(paper.bottom.toInt(), bottom),
+      (:final rect, :final edge) => (
+        rect: (
+          math.max(rect.left.toInt(), left),
+          math.max(rect.top.toInt(), top),
+          math.min(rect.right.toInt(), right),
+          math.min(rect.bottom.toInt(), bottom),
+        ),
+        edge: _edgeOf(edge),
       ),
     };
-    if (cut case (final l, final t, final r, final b) when l >= r || t >= b) {
+    if (cut?.rect case (final l, final t, final r, final b)
+        when l >= r || t >= b) {
       plan.chainMatrix(chain, List.filled(20, 0));
       return;
     }
@@ -984,7 +988,7 @@ class _TreePlan {
       threshold: light?.threshold ?? 1,
       saturation: light?.saturation ?? 0,
       linear: light?.linear ?? false,
-      paper: cut == null ? null : (rect: cut, edge: GpuEdge.replicate),
+      paper: cut,
     ), map: read);
   }
 
@@ -1170,6 +1174,14 @@ GpuMapChannel _channelOf(IrisMapChannel channel) => switch (channel) {
   IrisMapChannel.green => GpuMapChannel.green,
   IrisMapChannel.blue => GpuMapChannel.blue,
   IrisMapChannel.alpha => GpuMapChannel.alpha,
+};
+
+/// [edge] by the engine's id.
+GpuEdge _edgeOf(BlurEdge edge) => switch (edge) {
+  BlurEdge.black => GpuEdge.black,
+  BlurEdge.replicate => GpuEdge.replicate,
+  BlurEdge.reflect => GpuEdge.reflect,
+  BlurEdge.wrapAround => GpuEdge.wrapAround,
 };
 
 /// The rect [row] stands for over [paper], as a buffer holding it covers

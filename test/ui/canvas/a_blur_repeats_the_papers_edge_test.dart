@@ -98,6 +98,31 @@ void main() {
     }
   });
 
+  // 🗣️I-226-Q4 A: the checkbox grew to Resolve's Border Type, a menu of
+  // four. Ink two pixels square in the paper's corner: Replicate reads the
+  // corner's pixel again however far, Reflect the two mirrored, Black
+  // nothing — and Wrap Around brings it in at the far corner.
+  test('each word of Border Type reads past the paper as its own', () async {
+    final ink = picture(inkTo: 2);
+    final corner = <int>[];
+    final far = <int>[];
+    for (final edge in BlurEdge.values) {
+      final bytes = await laid(ink, [
+        ResolvedLayerEffect(
+          kind: EffectKind.blur,
+          values: [4, 0, edge.index.toDouble()],
+        ),
+      ]);
+      corner.add(alphaAt(bytes, 0, 0));
+      far.add(alphaAt(bytes, side - 1, side - 1));
+    }
+    final [black, replicate, reflect, _] = corner;
+    expect(replicate, greaterThan(reflect));
+    expect(reflect, greaterThan(black));
+    expect(far.take(3), [0, 0, 0]);
+    expect(far.last, greaterThan(0), reason: 'wrapped round');
+  });
+
   test('what follows it in its step comes after it, on the paper', () async {
     final effects = [
       gaussian(repeats: true),

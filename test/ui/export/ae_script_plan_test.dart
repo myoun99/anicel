@@ -7,6 +7,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/export_spec.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/import/import_warning.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_effect.dart';
@@ -412,5 +413,28 @@ void main() {
     final f = layerNamed(compNamed(comps, 'C1 canvas'), 'F');
     expect(f.source, isA<AeCompSource>());
     expect(f.effects.single.matchName, 'ADBE Gaussian Blur 2');
+  });
+
+  // 🗣️I-117-Q2: what an export left out is said when it ends — and an AE
+  // layer whose blur went as the nearest After Effects has is that
+  // (🗣️I-226-Q4 A), once a layer however many comps lay it.
+  test('what AE took as the nearest it has is said, once a layer', () {
+    AeLayer layer(String name, Set<AeNearer> nearer) => AeLayer(
+      name: name,
+      source: const AeNullSource(),
+      effects: [
+        AeEffect(matchName: 'ADBE Gaussian Blur 2', values: {}, nearer: nearer),
+      ],
+    );
+    AeComp comp(List<AeLayer> layers) =>
+        AeComp(name: 'C', width: 8, height: 8, frames: 1, layers: layers);
+    final mirrored = layer('A', {AeNearer.edgeAsRepeated});
+    expect(
+      aeLeftOutOf([
+        comp([mirrored, layer('B', {})]),
+        comp([mirrored]),
+      ]),
+      [borderTypeAsRepeatEdgePixels('A')],
+    );
   });
 }

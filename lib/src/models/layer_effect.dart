@@ -182,10 +182,7 @@ enum EffectKind {
       // the edge is the paper's (canvas's), on a layer and a folder alike,
       // AE's comp-sized solid and precomp; artwork on the pasteboard stays
       // out of sight while it is on. Off, as AE's is.
-      EffectParameterSpec.flag(
-        id: 'repeatEdgePixels',
-        label: 'Repeat Edge Pixels',
-      ),
+      blurEdgeSpec,
     ],
     spreadsPixels: true,
     runsOnSourcePixels: false,
@@ -428,10 +425,7 @@ enum EffectKind {
       ),
       // The Gaussian's own (🗣️I-132-Q14 a): past the paper's edge the iris
       // reads the edge's pixels, and what it draws stays on the paper.
-      EffectParameterSpec.flag(
-        id: 'repeatEdgePixels',
-        label: 'Repeat Edge Pixels',
-      ),
+      blurEdgeSpec,
       EffectParameterSpec.flag(
         id: 'useLinearWorkingSpace',
         label: 'Use Linear Working Space',
@@ -980,6 +974,41 @@ const EffectParameterSpec effectOpacitySpec = EffectParameterSpec(
   minimum: 0,
   maximum: 100,
 );
+
+/// What a blur reads past the paper — Resolve's Border Type, a menu of four
+/// where AE has the checkbox Repeat Edge Pixels (🗣️I-226-Q4 A, 유저
+/// 2026-12-16): nothing; the edge pixels again; the paper mirrored about its
+/// edge; its far side ([BlurEdge]). The Gaussian's and the camera lens
+/// blur's alike. Its first two words are the checkbox's off and on, under
+/// the checkbox's id, so a file that holds the checkbox reads as it did.
+/// Its words are Resolve's own in Japanese; ⏳Korean, French and Chinese
+/// read its English till Resolve's own in them are found (I-226).
+const EffectParameterSpec blurEdgeSpec = EffectParameterSpec.choice(
+  id: 'repeatEdgePixels',
+  label: 'Border Type',
+  choices: [
+    EffectChoice(id: 'black', label: 'Black'),
+    EffectChoice(id: 'replicate', label: 'Replicate'),
+    EffectChoice(id: 'reflect', label: 'Reflect'),
+    EffectChoice(id: 'wrapAround', label: 'Wrap Around'),
+  ],
+);
+
+/// The words of [blurEdgeSpec], in order.
+enum BlurEdge {
+  black,
+  replicate,
+  reflect,
+  wrapAround;
+
+  /// [effect]'s, by its [blurEdgeSpec].
+  factory BlurEdge.of(ResolvedLayerEffect effect) =>
+      values[effect.parameter(blurEdgeSpec.id).round()];
+
+  /// Whether it reads past the paper, and so keeps to it — every word but
+  /// Black, which reads nothing past what it is handed.
+  bool get keepsToThePaper => this != black;
+}
 
 /// The spec of [specs] whose id is [id] — null for none.
 EffectParameterSpec? _specOf(List<EffectParameterSpec> specs, String id) {

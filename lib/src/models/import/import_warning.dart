@@ -197,6 +197,17 @@ ImportWarning layerMaskNotApplied(String name) => ImportWarning(
   {'name': name},
 );
 
+/// A blur whose Border Type After Effects has none of — Reflect, Wrap
+/// Around — written as its Repeat Edge Pixels on, the nearest it has
+/// (🗣️I-226-Q4 A), named by the layer that wears it: what an export left
+/// out, said when it ends (🗣️I-117-Q2).
+ImportWarning borderTypeAsRepeatEdgePixels(String name) => ImportWarning(
+  'borderTypeAsRepeatEdgePixels',
+  '{name}: Border Type Reflect and Wrap Around are not in After Effects '
+      '— written as Repeat Edge Pixels.',
+  {'name': name},
+);
+
 /// A layer that was locked, come in unlocked — no row here carries a lock
 /// — named, as every decoder says it (the same card, by the same 10-07 law
 /// as [layerEffectsNotApplied]; 유저 10-09 「다른 디코드 마찬가지 통일해서」).

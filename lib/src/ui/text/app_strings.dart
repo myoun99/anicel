@@ -5486,7 +5486,9 @@ enum AppStrings {
     'effectParameter.lightness': 'マスターの明度',
     'effectParameter.blurriness': 'ブラー',
     'effectParameter.blurDimensions': 'ブラーの方向',
-    'effectParameter.repeatEdgePixels': 'エッジピクセルを繰り返す',
+    // Resolve's own (I-226-Q4 A): Studio 19's Japanese, as a table of its
+    // ResolveFX blurs gives them (ytktfeelfree.com, read 2026-12-16).
+    'effectParameter.repeatEdgePixels': '境界の種類',
     'effectParameter.direction': '方向',
     'effectParameter.blurLength': 'ブラーの長さ',
     'effectParameter.keyColor': 'キー色',
@@ -5526,6 +5528,10 @@ enum AppStrings {
     'effectChoice.horizontalAndVertical': '水平および垂直',
     'effectChoice.horizontal': '水平',
     'effectChoice.vertical': '垂直',
+    'effectChoice.black': 'ブラック',
+    'effectChoice.replicate': '複製',
+    'effectChoice.reflect': '反射',
+    'effectChoice.wrapAround': 'ラップアラウンド',
     'effectChoice.spin': '回転',
     'effectChoice.zoom': 'ズーム',
     'effectChoice.best': '最高',
@@ -5913,6 +5919,8 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name}: レイヤー効果は適用しませんでした。',
     'importWarning.layerMaskNotApplied': '{name}: レイヤーマスクは適用しませんでした。',
     'importWarning.lockNotImported': '{name}: ロックを外して読み込みました。',
+    'importWarning.borderTypeAsRepeatEdgePixels':
+        '{name}: 境界の種類の反射・ラップアラウンドは After Effects にないため、「エッジピクセルを繰り返す」で書き出しました。',
     'importWarning.psdBlend': '{name}: 描画モード「{mode}」に相当するものがありません — 通常にしました。',
     'importWarning.folderNoCutNumber': 'フォルダー名にカット番号が見つかりません。',
     'importWarning.tvpMuted': '{file}: トラックはミュートでした — 音はそのまま繋いでいます。',
@@ -7738,7 +7746,9 @@ enum AppStrings {
     'effectParameter.lightness': '마스터 밝기',
     'effectParameter.blurriness': '흐림 정도',
     'effectParameter.blurDimensions': '흐림 방향',
-    'effectParameter.repeatEdgePixels': '가장자리 픽셀 반복',
+    // ⏳Resolve's Border Type in its English till its own word in this
+    // language is found (I-226-Q4 A), and so its four words below.
+    'effectParameter.repeatEdgePixels': 'Border Type',
     'effectParameter.direction': '방향',
     'effectParameter.blurLength': '흐림 길이',
     'effectParameter.keyColor': '키 색',
@@ -7778,6 +7788,10 @@ enum AppStrings {
     'effectChoice.horizontalAndVertical': '가로 및 세로',
     'effectChoice.horizontal': '가로',
     'effectChoice.vertical': '세로',
+    'effectChoice.black': 'Black',
+    'effectChoice.replicate': 'Replicate',
+    'effectChoice.reflect': 'Reflect',
+    'effectChoice.wrapAround': 'Wrap Around',
     'effectChoice.spin': '회전',
     'effectChoice.zoom': '확대/축소',
     'effectChoice.best': '최고',
@@ -8164,6 +8178,8 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name}: 레이어 효과는 적용하지 않았습니다.',
     'importWarning.layerMaskNotApplied': '{name}: 레이어 마스크는 적용하지 않았습니다.',
     'importWarning.lockNotImported': '{name}: 잠금을 푼 채로 가져왔습니다.',
+    'importWarning.borderTypeAsRepeatEdgePixels':
+        '{name}: Border Type 의 Reflect · Wrap Around 는 After Effects 에 없어 「가장자리 픽셀 반복」으로 내보냈습니다.',
     'importWarning.psdBlend': '{name}: 블렌드 모드 "{mode}" 에 해당하는 것이 없습니다 — 보통으로 설정했습니다.',
     'importWarning.folderNoCutNumber': '폴더 이름에서 컷 번호를 찾지 못했습니다.',
     'importWarning.tvpMuted': '{file}: 트랙이 뮤트 상태였습니다 — 소리는 그대로 연결합니다.',
@@ -10046,7 +10062,9 @@ enum AppStrings {
     'effectParameter.lightness': 'Luminosité globale',
     'effectParameter.blurriness': 'Flou',
     'effectParameter.blurDimensions': 'Dimensions du flou',
-    'effectParameter.repeatEdgePixels': 'Répéter les pixels du contour',
+    // ⏳Resolve's Border Type in its English till its own word in this
+    // language is found (I-226-Q4 A), and so its four words below.
+    'effectParameter.repeatEdgePixels': 'Border Type',
     'effectParameter.direction': 'Direction',
     'effectParameter.blurLength': 'Longueur du flou',
     'effectParameter.keyColor': 'Couleur de la clé',
@@ -10086,6 +10104,10 @@ enum AppStrings {
     'effectChoice.horizontalAndVertical': 'Horizontale et verticale',
     'effectChoice.horizontal': 'Horizontale',
     'effectChoice.vertical': 'Verticale',
+    'effectChoice.black': 'Black',
+    'effectChoice.replicate': 'Replicate',
+    'effectChoice.reflect': 'Reflect',
+    'effectChoice.wrapAround': 'Wrap Around',
     'effectChoice.spin': 'Rotation',
     'effectChoice.zoom': 'Zoom',
     'effectChoice.best': 'Optimal',
@@ -10505,6 +10527,8 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name} : effets de calque non appliqués.',
     'importWarning.layerMaskNotApplied': '{name} : masque de fusion non appliqué.',
     'importWarning.lockNotImported': '{name} : importé déverrouillé.',
+    'importWarning.borderTypeAsRepeatEdgePixels':
+        '{name} : Border Type Reflect et Wrap Around n\'existent pas dans After Effects — exportés en « Répéter les pixels du contour ».',
     'importWarning.psdBlend':
         '{name} : le mode de fusion « {mode} » n\'a pas d\'équivalent — réglé '
         'sur normal.',
@@ -12362,7 +12386,9 @@ enum AppStrings {
     'effectParameter.lightness': '主亮度',
     'effectParameter.blurriness': '模糊度',
     'effectParameter.blurDimensions': '模糊方向',
-    'effectParameter.repeatEdgePixels': '重复边缘像素',
+    // ⏳Resolve's Border Type in its English till its own word in this
+    // language is found (I-226-Q4 A), and so its four words below.
+    'effectParameter.repeatEdgePixels': 'Border Type',
     'effectParameter.direction': '方向',
     'effectParameter.blurLength': '模糊长度',
     'effectParameter.keyColor': '键色',
@@ -12402,6 +12428,10 @@ enum AppStrings {
     'effectChoice.horizontalAndVertical': '水平和垂直',
     'effectChoice.horizontal': '水平',
     'effectChoice.vertical': '垂直',
+    'effectChoice.black': 'Black',
+    'effectChoice.replicate': 'Replicate',
+    'effectChoice.reflect': 'Reflect',
+    'effectChoice.wrapAround': 'Wrap Around',
     'effectChoice.spin': '旋转',
     'effectChoice.zoom': '缩放',
     'effectChoice.best': '最佳',
@@ -12780,6 +12810,8 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name}：未应用图层效果。',
     'importWarning.layerMaskNotApplied': '{name}：未应用图层蒙版。',
     'importWarning.lockNotImported': '{name}：已解除锁定后导入。',
+    'importWarning.borderTypeAsRepeatEdgePixels':
+        '{name}：After Effects 中没有 Border Type 的 Reflect 与 Wrap Around，已按“重复边缘像素”导出。',
     'importWarning.psdBlend': '{name}：混合模式“{mode}”没有对应项——已设为正常。',
     'importWarning.folderNoCutNumber': '文件夹名中找不到镜头编号。',
     'importWarning.tvpMuted': '{file}：该轨道处于静音——声音仍然链接。',
