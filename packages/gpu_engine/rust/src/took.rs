@@ -55,6 +55,17 @@ pub(crate) enum Whose {
     /// The GPU's, of one submit, by its own clock: from its first command
     /// to its last ([`crate::clock`]).
     Gpu,
+    /// A piece of a body, done where it is told by: its time inside the
+    /// body's own, told apart from it and summed with nothing
+    /// ([`Took::part`]) — what a body did in part, which its place, where
+    /// it was handed over, does not say.
+    ///
+    /// 🔬관제 2026-12-16 (card the-first-stroke-after-launch-holds-one-
+    /// screen-61-ms-on-the-surface): whether the first pile of a stroke
+    /// still wrote the brush's paper, placed ahead as the hand rested — the
+    /// pile's place could not tell; and who made the page a first stroke
+    /// takes a block of memory more for (`pool::page_made`).
+    Part,
 }
 
 impl Whose {
@@ -63,6 +74,7 @@ impl Whose {
             Self::Cpu => "cpu",
             Self::Ask => "ask",
             Self::Gpu => "gpu",
+            Self::Part => "part",
         }
     }
 }
@@ -131,6 +143,15 @@ impl Took {
         }
     }
 
+    /// The part of a body [`Self::begun`] on this thread, done `at` there,
+    /// ended: told apart from the body's time, which holds it too
+    /// ([`Whose::Part`]).
+    pub(crate) fn part(&self, begun: Option<Instant>, at: &'static Location<'static>) {
+        if let Some(begun) = begun {
+            self.add(Whose::Part, at, micros(begun.elapsed()), 0);
+        }
+    }
+
     /// The call asked `by` there [`Self::begun`] its wait on this thread,
     /// answered: what its caller waited is its own ([`Whose::Ask`]).
     pub(crate) fn answered(&self, asked: Option<Instant>, by: &'static Location<'static>) {
@@ -188,6 +209,21 @@ mod tests {
         took.stamped(here, Duration::from_micros(500), 0);
         let place = format!("{}:{line}", file!());
         assert_eq!(took.told(), format!("gpu {place} times=3 micros=1700 longest=900 groups=10\n"));
+    }
+
+    #[test]
+    fn a_part_of_a_body_is_told_apart_after_the_submits() {
+        let took = timed();
+        let here = Location::caller();
+        took.stamped(here, Duration::from_micros(1), 0);
+        took.part(took.begun(), here);
+        took.ended(took.begun(), here);
+        let told = took.told();
+        let kinds: Vec<_> = told.lines().map(|line| line.split(' ').next().unwrap_or_default()).collect();
+        assert_eq!(kinds, ["cpu", "gpu", "part"], "{told}");
+        let untimed = Took::default();
+        untimed.part(untimed.begun(), here);
+        assert_eq!(untimed.told(), "", "untimed, no part is told");
     }
 
     #[test]

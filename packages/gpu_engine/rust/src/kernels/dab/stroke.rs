@@ -475,7 +475,9 @@ thread_local! {
 
 /// Makes `pages` of `tile_bytes` tiles, those not made yet, each as the
 /// pool makes its own ([`pool::page_made`]) and among `unzeroed` till a pass
-/// runs ([`Stroke::zeroed`]) — nothing where the device refuses one.
+/// runs ([`Stroke::zeroed`]) — nothing where the device refuses one. Each
+/// is told as made where it was asked ([`pool::page_made`]).
+#[track_caller]
 fn make_pages(
     engine: &Engine,
     (made, unzeroed): (&mut Vec<wgpu::Buffer>, &mut Vec<wgpu::Buffer>),

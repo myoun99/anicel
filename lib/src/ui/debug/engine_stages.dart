@@ -5,6 +5,7 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuPlaceTook, GpuPlaceWhose;
 
 import '../../core/the_newest_kept.dart';
 import '../../native/screen_texture.dart';
+import 'frame_stats.dart';
 import 'measurement_mode.dart';
 import 'screen_asked.dart';
 
@@ -120,6 +121,10 @@ abstract final class EngineStages {
   /// How many places of asks the readout names, the longest waited first.
   @visibleForTesting
   static const int asksShown = 6;
+
+  /// How many of the slowest frame's waits its line names.
+  @visibleForTesting
+  static const int waitsShown = 2;
 
   /// 🗣️관제 2026-11-25 13:17 (card
   /// the-ui-isolate-still-waits-for-the-gpu-in-places-Q2): what a call
@@ -280,6 +285,46 @@ abstract final class EngineStages {
   static String _groups(num groups) =>
       groups == 0 ? '' : '  ${(groups / 1000).toStringAsFixed(1)}k';
 
+  /// [went] — the slowest frame's finish — part by part, as the window
+  /// names its parts ([finishPartsNamed]): its turn on the engine's
+  /// thread, the GPU's wait, the hearing so and the canvas's other
+  /// pictures; ` —` where it said none.
+  ///
+  /// 🔬관제 2026-12-16 (card the-first-stroke-after-launch-holds-one-
+  /// screen-61-ms-on-the-surface): a first stroke's slowest frame took 18
+  /// to 43 ms past what its places say, and only the longest screen's
+  /// finish — the launch's — was told part by part.
+  static String _went(ScreenFinish? went) => switch (went) {
+    null => ' —',
+    final went => [
+      for (final (name, micros) in finishPartsNamed(
+        queued: went.queued,
+        polled: went.polled,
+        heard: went.heard,
+        together: went.together,
+      ))
+        '  $name${_ms(micros, width: 6)}',
+    ].join(),
+  };
+
+  /// What callers waited for the engine's thread within the slowest frame
+  /// ([GpuPlaceWhose.ask]) — the app's frame among them, the longest once
+  /// first: each its place, the longest once and its times; ` —` where
+  /// none waited.
+  static String _waited(List<GpuPlaceTook> took) {
+    final asks = [
+      for (final one in took)
+        if (one.whose == GpuPlaceWhose.ask) one,
+    ]..sort((a, b) => b.longest.compareTo(a.longest));
+    return asks.isEmpty
+        ? ' —'
+        : [
+            for (final ask in asks.take(waitsShown))
+              '  ${shortPlace(ask.place)}${_ms(ask.longest, width: 6)} '
+                  '${ask.times}x',
+          ].join();
+  }
+
   static String _placeLine(StagedPlace place, int frames, {String most = ''}) =>
       ' ${place.whose.name} ${place.place.padRight(28)}'
       '${_ms(place.micros / frames)}$most  '
@@ -331,6 +376,8 @@ abstract final class EngineStages {
           }}',
       '        gpu${gpu(of(summary.slowestPlaces, GpuPlaceWhose.gpu))}  '
           'cpu${_ms(of(summary.slowestPlaces, GpuPlaceWhose.cpu))}',
+      '        went${_went(slowest.up.went)}',
+      '        waited${_waited(slowest.took)}',
       for (final place in summary.slowestPlaces.take(slowestPlacesShown))
         _placeLine(place, 1),
       'ASKS    ${summary.asks.length} places since on',

@@ -53,6 +53,8 @@ void main() {
       'groups=0\n'
       'gpu src/kernels/composite/screen.rs:412 times=2 micros=28000 '
       'longest=16000 groups=18000\n'
+      'part src/kernels/dab/mod.rs:401 times=1 micros=2100 longest=2100 '
+      'groups=0\n'
       'gpu src/device.rs:1040 times=1 mic',
     );
 
@@ -81,6 +83,14 @@ void main() {
         longest: 16000,
         groups: 18000,
       ),
+      (
+        whose: GpuPlaceWhose.part,
+        place: 'src/kernels/dab/mod.rs:401',
+        times: 1,
+        micros: 2100,
+        longest: 2100,
+        groups: 0,
+      ),
     ]);
     expect(GpuEngine.placesTook(''), isEmpty);
   });
@@ -103,7 +113,13 @@ void main() {
     for (final whose in GpuPlaceWhose.values) {
       expect(
         took.where((place) => place.whose == whose),
-        whose == GpuPlaceWhose.gpu ? theGpusShare() : isNotEmpty,
+        switch (whose) {
+          GpuPlaceWhose.gpu => theGpusShare(),
+          // A part is a brush's paper written: none of these writes one
+          // (rust/src/kernels/dab/stroke_tests.rs pins where one is told).
+          GpuPlaceWhose.part => isEmpty,
+          GpuPlaceWhose.cpu || GpuPlaceWhose.ask => isNotEmpty,
+        },
         reason: '$whose: $took',
       );
     }

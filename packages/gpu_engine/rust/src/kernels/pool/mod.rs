@@ -2172,7 +2172,14 @@ fn nobody_s(page: &Option<Page>) -> bool {
 /// weakest — and its pages made apart too where it did (관제 2026-11-16
 /// 08:28, card a-picture-lay-holds-the-raster-thread). F-627's blocks made
 /// them apart first; the lock stays unmeasured there.
+///
+/// What making it took is told as a part of the body that asked, by where
+/// it was asked ([`Engine::part_ended`]) while the engine is timed: 🔬관제
+/// 2026-12-17 (card the-first-stroke-after-launch-holds-one-screen-61-ms-
+/// on-the-surface), a Galaxy Tab's first stroke took a 32 MB block more.
+#[track_caller]
 pub(crate) fn page_made(engine: &Engine, label: &str, size: u64) -> Option<wgpu::Buffer> {
+    let making = engine.part_begun();
     let desc = wgpu::BufferDescriptor {
         label: Some(label),
         size,
@@ -2182,7 +2189,9 @@ pub(crate) fn page_made(engine: &Engine, label: &str, size: u64) -> Option<wgpu:
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
         mapped_at_creation: false,
     };
-    platform::buffer_apart(engine.device(), &desc)
+    let page = platform::buffer_apart(engine.device(), &desc);
+    engine.part_ended(making, std::panic::Location::caller());
+    page
 }
 
 /// A pool that makes no page past `most_bytes` (1a ③ — its store gives

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use super::super::blur::{Blurs, Cover, window_of};
 use super::super::{Dab, Edge, Paper, Shape, TEXTURE_WORDS, Texture, Turn};
 use super::{Asked, DRIVER_HANDS, Laid, Landed, Stroke, TILES_A_PAGE, ground_of_rubs};
-use crate::device::Engine;
+use crate::device::{Engine, gpu_engine_timed, gpu_engine_took};
 use crate::kernels::blend::mode::{ERASE, NORMAL};
 use crate::kernels::cel_pixel::ink::InkBox;
 use crate::kernels::composite::{Composite, TILE_BYTES, TileAt};
@@ -14,7 +14,7 @@ use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::pool::{Cel, Pool};
 use crate::kernels::shared::words_buffer;
 use crate::kernels::write::Change;
-use crate::testing::first_engine;
+use crate::testing::{an_engine_of_its_own, first_engine};
 
 const WHOLE: u32 = 65535;
 const SIDE: i32 = 128;
@@ -756,6 +756,87 @@ fn a_paper_placed_ahead_is_written_by_no_pile_after_it() {
     assert_eq!(TEXTURE_WORDS.get() - before, 256, "the paper written as it is placed");
     f.stroke.pile(f.engine, &papered_dabs(1), Some(&over(&paper)), None).expect("a pile");
     assert_eq!(TEXTURE_WORDS.get() - before, 256, "and by no pile after");
+}
+
+// 🔬A paper written onto the plan is told as a part of the body that wrote
+// it, apart, by where it was asked — ahead of a pile, or by one (took.rs,
+// `Whose::Part`): what tells on a device whether a first pile still wrote
+// the brush's paper (관제 12-16, card the-first-stroke-after-launch-holds-
+// one-screen-61-ms-on-the-surface).
+#[test]
+fn a_paper_written_is_told_apart_by_where_it_was_asked() {
+    let engine = an_engine_of_its_own();
+    let mut stroke = Stroke::new(&engine).expect("a stroke");
+    // SAFETY: the engine is live through every call.
+    unsafe { gpu_engine_timed(&engine, true) };
+    // The parts told since last asked, each where it was asked, of `file`.
+    let parts = |file: &str| {
+        let mut buffer = vec![0u8; 1 << 16];
+        // SAFETY: as above, and the buffer holds what it is said to.
+        let length = unsafe { gpu_engine_took(&engine, buffer.as_mut_ptr(), buffer.len()) };
+        let told = String::from_utf8_lossy(&buffer[..length.min(buffer.len())]).replace('\\', "/");
+        let places: Vec<String> = told
+            .lines()
+            .filter_map(|line| line.strip_prefix("part "))
+            .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
+            .filter(|place| place.contains(file))
+            .collect();
+        places
+    };
+    let (paper, another) = (a_paper(), Texture::of_alphas(&(0..=255).rev().collect::<Vec<u8>>(), 16).expect("a paper"));
+    stroke.plans().place(&engine, &paper).expect("placed");
+    let ahead = parts("dab/mod.rs:");
+    assert_eq!(ahead.len(), 1, "the paper placed ahead: one part");
+    stroke.pile(&engine, &papered_dabs(1), Some(&over(&paper)), None).expect("a pile");
+    assert_eq!(parts("dab/mod.rs:"), Vec::<String>::new(), "a pile over it writes none of it");
+    stroke.pile(&engine, &papered_dabs(1), Some(&over(&another)), None).expect("a pile");
+    let by_a_pile = parts("dab/mod.rs:");
+    assert_eq!(by_a_pile.len(), 1, "a paper not placed ahead: written by its pile");
+    assert_ne!(by_a_pile, ahead, "told apart by where it was asked");
+}
+
+// 🔬A page a stroke makes on the device is told as a part, by where its
+// stroke asked for it (pool::page_made, through `make_pages`): who asks
+// for the block of memory a launch's first stroke takes more of (관제
+// 2026-12-17, card the-first-stroke-after-launch-holds-one-screen-61-ms-
+// on-the-surface).
+#[test]
+fn a_page_a_stroke_makes_is_told_by_where_it_was_asked() {
+    let engine = an_engine_of_its_own();
+    // SAFETY: the engine is live through every call.
+    unsafe { gpu_engine_timed(&engine, true) };
+    // The places of the parts told since last asked.
+    let pages = || {
+        let mut buffer = vec![0u8; 1 << 16];
+        // SAFETY: as above, and the buffer holds what it is said to.
+        let length = unsafe { gpu_engine_took(&engine, buffer.as_mut_ptr(), buffer.len()) };
+        let told = String::from_utf8_lossy(&buffer[..length.min(buffer.len())]).replace('\\', "/");
+        let places: Vec<String> = told
+            .lines()
+            .filter_map(|line| line.strip_prefix("part "))
+            .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
+            .collect();
+        places
+    };
+    let mut ahead = Stroke::new(&engine).expect("a stroke");
+    assert_eq!(pages(), Vec::<String>::new(), "a stroke made makes no page");
+    ahead.page_ahead(&engine).expect("a page ahead");
+    let made_ahead = pages();
+    assert_eq!(made_ahead.len(), 2, "its planes and its view, each where it asked: {made_ahead:?}");
+    assert!(
+        made_ahead.iter().all(|place| place.contains("dab/stroke.rs:")),
+        "by the stroke's lines that asked, not the maker's: {made_ahead:?}"
+    );
+    ahead.pile(&engine, &papered_dabs(1), None, None).expect("a pile");
+    assert_eq!(pages(), Vec::<String>::new(), "a first pile over a page ahead makes none");
+    let mut by_a_pile = Stroke::new(&engine).expect("a stroke");
+    by_a_pile.pile(&engine, &papered_dabs(1), None, None).expect("a pile");
+    let made_by_a_pile = pages();
+    assert_eq!(made_by_a_pile.len(), 2, "{made_by_a_pile:?}");
+    assert!(
+        made_by_a_pile.iter().all(|place| place.contains("dab/stroke.rs:") && !made_ahead.contains(place)),
+        "a first pile's pages told apart from those made ahead: {made_by_a_pile:?} {made_ahead:?}"
+    );
 }
 
 #[test]

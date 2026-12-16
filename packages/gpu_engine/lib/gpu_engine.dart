@@ -790,7 +790,7 @@ class GpuEngine {
   /// A line of what the engine's places took. One cut short by the
   /// buffer's room is no line.
   static final RegExp _placeTook = RegExp(
-    r'^(cpu|ask|gpu) (.+:\d+) times=(\d+) micros=(\d+) longest=(\d+) '
+    r'^(cpu|ask|gpu|part) (.+:\d+) times=(\d+) micros=(\d+) longest=(\d+) '
     r'groups=(\d+)$',
   );
 
@@ -1264,6 +1264,12 @@ enum GpuPlaceWhose {
   /// The GPU's, of the submits made there, by its own clock
   /// ([GpuEngine.clocked]).
   gpu,
+
+  /// A piece of a body, done where it is told by: its time inside the
+  /// body's own, told apart from it and summed with nothing — a brush's
+  /// paper written onto its plan, ahead of a pile or by one, and a page
+  /// made on the device, each by where it was asked.
+  part,
 }
 
 /// What one place of the engine took since it was last asked

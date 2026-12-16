@@ -22,6 +22,11 @@ import '../helpers/source_ledger.dart' show codeOfLines;
 ///   second-Q1 = b (유저 2026-11-20): 「손을 떼면 바로 놓는다」 — the buffers
 ///   the engine's composes run in, let go by the rest the ledger's
 ///   landings are taken to rest by: one number.
+/// - 🗣️관제 2026-12-16 11:26 (card the-first-stroke-after-launch-holds-one-
+///   screen-61-ms-on-the-surface): 「설계 그대로 가세요」 — the paper of
+///   the brush in hand on the engine once the hand rests from picking it.
+///   🔬검증/메인PC 12-16: with its line gone every test stayed green, each
+///   turning it on itself.
 void main() {
   test('main turns on what is done as the hand rests before it runs the '
       'app', () {
@@ -33,6 +38,7 @@ void main() {
       'EngineTileLedger.copiesAtRest = true;',
       'EngineTileLedger.foldsAtRest = true;',
       'GpuEngine.restsAfter = EngineTileLedger.rest;',
+      'BrushLiveStrokeRasterizer.papersAtRest = true;',
     ]) {
       final at = source.indexOf(said);
       expect(at, greaterThan(0), reason: said);

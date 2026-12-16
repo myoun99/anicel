@@ -44,6 +44,7 @@ mod tests;
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
+use std::panic::Location;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -422,6 +423,12 @@ impl Plans {
     /// this use's own, at twice what it takes. Writes the textures it
     /// placed; gives the buffer and the use's words, for the use to write
     /// from its start.
+    ///
+    /// The textures it writes are told as a part of the body that asked
+    /// ([`Engine::part_ended`]), by where it was asked — ahead of a pile
+    /// ([`Self::place`]) or by one ([`Self::plan`]) — while the engine is
+    /// timed.
+    #[track_caller]
     fn room<T>(
         &mut self,
         engine: &Engine,
@@ -472,11 +479,15 @@ impl Plans {
             }
         };
         let buffer = self.buffer.as_ref()?;
+        let (writing, wrote) = (engine.part_begun(), !fresh.is_empty());
         for texture in fresh {
             let at = u64::from(placed[&texture.id]) * 4;
             engine.queue.write_buffer(buffer, at, &bytes(&texture.words));
             #[cfg(test)]
             TEXTURE_WORDS.set(TEXTURE_WORDS.get() + texture.words.len());
+        }
+        if wrote {
+            engine.part_ended(writing, Location::caller());
         }
         self.placed = placed;
         self.floor = floor;

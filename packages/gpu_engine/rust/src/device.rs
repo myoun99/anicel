@@ -986,6 +986,18 @@ fn ahead_of_none() {
 }
 
 impl Engine {
+    /// When a part of a body begins on the engine's thread — none while
+    /// the engine is not timed ([`Took::begun`]).
+    pub(crate) fn part_begun(&self) -> Option<Instant> {
+        self.thread.took.begun()
+    }
+
+    /// The part [`Self::part_begun`] there, done `at`, ended: told apart
+    /// from the body that holds it ([`Took::part`]).
+    pub(crate) fn part_ended(&self, begun: Option<Instant>, at: &'static Location<'static>) {
+        self.thread.took.part(begun, at);
+    }
+
     /// Opens on the adapter whose LUID is `luid`, of the others none
     /// ([`platform::adapter_of`]) — or says, with none of that LUID, what
     /// the driver said of its adapters ([`platform::adapters_said`]).
