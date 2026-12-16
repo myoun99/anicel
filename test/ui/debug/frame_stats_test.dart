@@ -1111,7 +1111,14 @@ void main() {
       await tester.pump();
 
       expect(_said('RASTER'), findsOneWidget);
-      expect(_said('12.3'), findsOneWidget);
+      // The RASTER line whole, start to end: a figure alone is found in
+      // whatever line the clock's digits run into it on the day
+      // (the-frame-stats-pin-finds-12-3-twice-by-the-clock — 「frames
+      // …11.2114412.311…」 said it again).
+      expect(
+        _said(RegExp(r'^RASTER  p50  12\.3  p95  12\.3  max  12\.3$')),
+        findsOneWidget,
+      );
       expect(_said('LATENCY'), findsOneWidget);
       expect(_said('SCREEN'), findsOneWidget);
       expect(_said('cache   layer 3'), findsOneWidget);
