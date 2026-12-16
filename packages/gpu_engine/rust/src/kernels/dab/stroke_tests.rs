@@ -371,6 +371,39 @@ fn the_pages_made_ahead_are_zeroed_where_they_are_made() {
     assert!(f.stroke.unzeroed.is_empty(), "none left for the first pile");
 }
 
+// A rub zeroes the pages it makes where it makes them, as a page made ahead
+// is: left among the unzeroed, the next stroke's first pile would zero them
+// in its frame, the cost the pages made ahead took out of it. What lands is
+// the same either way — a rub reads only what it filled whole, and a pile
+// zeroes what is left before it runs —, so only where they are zeroed says
+// it (🔬검증/메인PC 12-16, card the-first-stroke-after-launch-holds-one-
+// screen-61-ms-on-the-surface: the rub's zeroing taken out, all green).
+#[test]
+fn a_rub_zeroes_the_pages_it_makes_where_it_makes_them() {
+    let mut f = fixture();
+    f.rub(&[rubbing([40, 40, 60, 60])], |_| None);
+    assert_eq!(f.stroke.planes.len(), 1, "⛔premise: a page the rub made");
+    assert!(f.stroke.unzeroed.is_empty(), "none left for the next pile");
+}
+
+// ⛔The hand the pins below hand pages over with ([`DRIVER_HANDS`]): a page
+// made where a test names a byte holds it till it is zeroed — else each
+// pin that lands the same over 0xA5 as over nothing compares nothing with
+// nothing (🔬검증/메인PC 12-16, the same card: the hand taken out, every
+// pin of it green).
+#[test]
+fn a_page_made_over_a_drivers_byte_holds_it_till_it_is_zeroed() {
+    let f = fixture();
+    DRIVER_HANDS.set(Some(0xA5));
+    let (mut made, mut unzeroed) = (Vec::new(), Vec::new());
+    let page = super::make_pages(f.engine, (&mut made, &mut unzeroed), 1, TILE_BYTES, "a test's page");
+    DRIVER_HANDS.set(None);
+    page.expect("a page");
+    let held = f.engine.read_buffer(&made[0]).expect("read the page back");
+    assert!(held.iter().all(|&byte| byte == 0xA5), "every byte the hand's");
+    assert_eq!(unzeroed.len(), 1, "and among those a pass zeroes");
+}
+
 /// What a stroke lands at (`column`, `row`) after `drawn`, every page it
 /// makes holding `driver` till it is written — what a Vulkan device may
 /// hand over ([`DRIVER_HANDS`]).
@@ -413,7 +446,12 @@ fn a_stroke_lands_the_same_whatever_its_pages_held_when_made() {
     let made = landed_over(None, seconded, 0, 0);
     assert_eq!(landed_over(Some(0xA5), seconded, 0, 0), made, "a second tip's plane");
     // A rub's page, and the stroke after it: the rub fills the tiles it
-    // meets alone, and the next stroke takes the slots past them.
+    // meets alone, and the next stroke takes the slots past them — zeroed
+    // by the rub, or by that stroke's pile where the rub left them, alike
+    // here (where, a_rub_zeroes_the_pages_it_makes_where_it_makes_them
+    // says). ⚠️What the stroke before left in the slots it took is the
+    // clear's to zero, and the clear's pins say so: both strokes here leave
+    // it alike, over 0xA5 or nothing (🔬검증/메인PC 12-16).
     let rubbed = |f: &mut Fixture| {
         f.rub(&[rubbing([40, 40, 60, 60])], |_| None);
         f.stroke.clear(f.engine);
