@@ -707,3 +707,18 @@ fn a_show_s_buffers_are_let_go_of_at_a_rest_and_given_back_with_the_idle_bytes()
     unsafe { gpu_engine_pictures_give_back(&engine, 0) };
     assert_eq!(engine.drawn_spares.bytes(), 0, "given back where memory is asked for");
 }
+
+// A show's buffers, let go of with no one waiting for it, are dropped on
+// the engine's thread for pages, as a walk's are (spares.rs: the driver's
+// letting go of one stood 48 to 62 ms on the Surface).
+#[test]
+fn an_engines_draw_buffers_drop_on_its_thread_for_pages() {
+    let engine = an_engine_of_its_own();
+    let (tell, told) = std::sync::mpsc::channel();
+    engine.drawn_spares.unwaited(move || {
+        let _ = tell.send(std::thread::current().id());
+    });
+    let pages = engine.on_pages_thread(|| std::thread::current().id());
+    assert_eq!(told.recv_timeout(std::time::Duration::from_secs(20)), Ok(pages));
+    assert_ne!(pages, engine.on_thread(|| std::thread::current().id()), "the premise: not the bodies' thread");
+}
