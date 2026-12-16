@@ -857,10 +857,10 @@ enum EffectKind {
   /// 🗣️I-224-Q1 (유저 2026-12-16): 「리스트안 리스트식으로 ae처럼 … 영상항목에서
   /// 블러나 색 조정이나 이런식으로 ae 기반/이름따라서 항목화」. Each kind stands
   /// where AE keeps the effect it is (Adobe's effect list, read 2026-12-16)
-  /// — the colour key in Keying, being AE's Linear Color Key. 🚧The cel
+  /// — the colour key in Keying, being AE's Linear Color Key. The cel
   /// number is no effect of AE's: it stands in Text, beside AE's Timecode,
-  /// the one effect there that letters a layer — I-224-Q2's recommendation,
-  /// asked and not yet answered.
+  /// the one effect there that letters a layer — 🗣️I-224-Q2 (유저
+  /// 2026-12-16): 「テキスト 분류」.
   final EffectCategory? category;
 
   /// Whether the chain of a row that [playsSound] (`LayerKind.playsSound`)

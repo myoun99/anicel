@@ -263,8 +263,8 @@ void main() {
       ],
     );
     // Where AE keeps each (Adobe's effect list, read 2026-12-16) — the
-    // colour key is AE's Linear Color Key; the cel number is I-224-Q2's
-    // recommendation, beside AE's Timecode.
+    // colour key is AE's Linear Color Key; the cel number stands in Text,
+    // beside AE's Timecode (I-224-Q2's answer).
     expect(
       {
         for (final category in picture)
