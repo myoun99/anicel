@@ -314,19 +314,6 @@ class CutCommandCoordinator {
   void deleteCuts({required List<CutId> cutIds}) =>
       _cuts.deleteCuts(cutIds: cutIds);
   List<Command> deletionOf(List<CutId> cutIds) => _cuts.deletionOf(cutIds);
-  DuplicatedCut duplicateCut({
-    required CutId sourceCutId,
-    required TrackId targetTrackId,
-    String? newName,
-    int? index,
-    int leadingGapFrames = 0,
-  }) => _cuts.duplicateCut(
-    sourceCutId: sourceCutId,
-    targetTrackId: targetTrackId,
-    newName: newName,
-    index: index,
-    leadingGapFrames: leadingGapFrames,
-  );
   DuplicatedCut copyCut(
     Cut source, {
     required CutLanding landing,

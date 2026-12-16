@@ -318,11 +318,9 @@ class CutVerbs {
   /// Duplicates [cutId] into [trackId] at [index], pictures and all
   /// ([CutCopies]).
   void _duplicateCut(Cut source, CutLanding landing) {
-    final copy = _project.cutCommandCoordinator.duplicateCut(
-      sourceCutId: source.id,
-      targetTrackId: landing.trackId,
-      index: landing.index,
-      leadingGapFrames: landing.leadingGapFrames,
+    final copy = _project.cutCommandCoordinator.copyCut(
+      source,
+      landing: landing,
     );
     _copies.duplicate(
       source,
