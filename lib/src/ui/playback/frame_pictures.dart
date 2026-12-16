@@ -1502,7 +1502,10 @@ class FramePictures implements PlaybackPictures {
     (CelUnreadableNow, StackTrace)? missed;
     void threw(Object error, StackTrace stack) {
       thrown ??= (error, stack);
-      if (error is CelUnreadableNow) {
+      // Missed where the key names it still: one its read noted is no
+      // part of the key, and the frame is laid without it — one cel's
+      // failure is one cel's ([make]).
+      if (error is CelUnreadableNow && _drawn(error.cel)) {
         missed ??= (error, stack);
       }
     }
