@@ -4,7 +4,8 @@ import '../../models/cut_id.dart';
 import '../../models/layer.dart';
 import '../../models/timesheet_sheet_kind.dart' show CompanySheet;
 import '../../services/command.dart' show WorkAhead;
-import '../../services/commands/cut_insertion.dart' show CutLanding;
+import '../../services/commands/cut_insertion.dart'
+    show CutLanding, cutLandingInBlock;
 import '../../services/media/media_byte_source.dart' show MediaByteSource;
 import '../../services/persistence/media_staging_store.dart';
 import '../../services/project_lookup.dart' show cutPositionOf;
@@ -205,18 +206,6 @@ class CutClipboard implements BringsMedia {
     );
   }
 
-  /// [landing] for the cut [at] places into a block put down there: one
-  /// after another, in the order they were copied, the first walking into
-  /// the gap.
-  static CutLanding _nth(CutLanding landing, int at) => (
-    trackId: landing.trackId,
-    index: switch (landing.index) {
-      null => null,
-      final index => index + at,
-    },
-    leadingGapFrames: at == 0 ? landing.leadingGapFrames : 0,
-  );
-
   /// Whether a paste here must first HOLD the bytes of media the copy
   /// carries from another project — the UI's cue for its wait window
   /// (F-53: every wait has one).
@@ -301,7 +290,7 @@ class CutClipboard implements BringsMedia {
       for (final (at, cut) in copy.cuts.indexed) {
         final landed = _project.cutCommandCoordinator.copyCut(
           _respelled(cut.source, arrival.respell),
-          landing: _nth(landing, at),
+          landing: cutLandingInBlock(landing, at: at, cut: cut.source),
           newName: keepNames ? cut.source.name : null,
         );
         _copies.carry(
@@ -358,7 +347,7 @@ class CutClipboard implements BringsMedia {
             coordinator.createLinkedCutAsItStands(
               cut.source,
               sourceCutId: here,
-              landing: _nth(landing, at),
+              landing: cutLandingInBlock(landing, at: at, cut: cut.source),
               carry: (landed, replaced) => _copies.carry(
                 shown: cut.pictures.withoutCels({
                   for (final MapEntry(key: cel, value: copy)
@@ -373,7 +362,7 @@ class CutClipboard implements BringsMedia {
           case null:
             coordinator.createSyncedCut(
               sourceCutId: cut.source.id,
-              landing: _nth(landing, at),
+              landing: cutLandingInBlock(landing, at: at, cut: cut.source),
             );
         }
       }

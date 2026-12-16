@@ -508,15 +508,20 @@ class _CutCommands {
       );
 
   /// Copies [sourceCutId] into [targetTrackId] at [index] — the track's end
-  /// when null.
+  /// when null — walking [leadingGapFrames] into the gap it lands in.
   DuplicatedCut duplicateCut({
     required CutId sourceCutId,
     required TrackId targetTrackId,
     String? newName,
     int? index,
+    int leadingGapFrames = 0,
   }) => copyCut(
     _coordinator._requireCut(sourceCutId),
-    landing: (trackId: targetTrackId, index: index, leadingGapFrames: 0),
+    landing: (
+      trackId: targetTrackId,
+      index: index,
+      leadingGapFrames: leadingGapFrames,
+    ),
     newName: newName,
   );
 

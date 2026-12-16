@@ -319,11 +319,13 @@ class CutCommandCoordinator {
     required TrackId targetTrackId,
     String? newName,
     int? index,
+    int leadingGapFrames = 0,
   }) => _cuts.duplicateCut(
     sourceCutId: sourceCutId,
     targetTrackId: targetTrackId,
     newName: newName,
     index: index,
+    leadingGapFrames: leadingGapFrames,
   );
   DuplicatedCut copyCut(
     Cut source, {

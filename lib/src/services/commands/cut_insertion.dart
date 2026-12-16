@@ -13,6 +13,29 @@ import 'transitions_ride_the_cuts.dart';
 /// lands in, as a new cut landing there would (`CutPlacement`).
 typedef CutLanding = ({TrackId trackId, int? index, int leadingGapFrames});
 
+/// [landing] for [cut], the one [at] places in a block of cuts put down
+/// there — a paste's, a duplicate's: one after another in the order they
+/// stood, the first walking into the gap it lands in, each after it
+/// keeping the gap it had behind the one before ([Cut.leadingGapFrames] —
+/// a block is a run of one track, so that gap is the block's own).
+///
+/// 🗣️a-multi-cut-paste-closes-the-gaps-between-cuts (유저 2026-12-16):
+/// 「복수선택은 선택한 그대로. 빈공간도 그대로 하는게 법인데. 프레임블록도
+/// 그렇게 작동하고. 만약 이어붙인다면 그게 버그임」. ↩️Every cut after the
+/// first landed with no gap (562724f24, asked by no one): the block closed.
+CutLanding cutLandingInBlock(
+  CutLanding landing, {
+  required int at,
+  required Cut cut,
+}) => (
+  trackId: landing.trackId,
+  index: switch (landing.index) {
+    null => null,
+    final index => index + at,
+  },
+  leadingGapFrames: at == 0 ? landing.leadingGapFrames : cut.leadingGapFrames,
+);
+
 /// [project] with [cut] put into [trackId] at [index] — after the track's
 /// last cut when null — and the leading gaps of the cuts it took room
 /// from, AS THEY WERE: what [projectWithCutTakenOut] hands the room back by.

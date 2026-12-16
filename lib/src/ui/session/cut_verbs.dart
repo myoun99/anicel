@@ -19,6 +19,8 @@ import '../../models/timesheet_document.dart' show sheetArtistMark;
 import '../../models/timesheet_info.dart';
 import '../../services/command.dart' show Command, WorkAhead;
 import '../../services/commands/convert_to_linked_cut_plan.dart';
+import '../../services/commands/cut_insertion.dart'
+    show CutLanding, cutLandingInBlock;
 import '../../services/commands/link_mirror.dart'
     show linkedCutsBeyondItsSync;
 import '../../services/project_lookup.dart' show cutPositionOf;
@@ -264,12 +266,17 @@ class CutVerbs {
     if (last == null) {
       return;
     }
+    final landing = (
+      trackId: last.trackId,
+      index: last.cutIndex + 1,
+      leadingGapFrames: 0,
+    );
     _project.historyManager.runAsOneStep('Duplicate cuts', () {
-      for (final (offset, source) in block.indexed) {
+      for (final (at, cutId) in block.indexed) {
+        final source = _project.cutById(cutId)!;
         _duplicateCut(
           source,
-          last.trackId,
-          index: last.cutIndex + 1 + offset,
+          cutLandingInBlock(landing, at: at, cut: source),
         );
       }
     });
@@ -310,12 +317,12 @@ class CutVerbs {
 
   /// Duplicates [cutId] into [trackId] at [index], pictures and all
   /// ([CutCopies]).
-  void _duplicateCut(CutId cutId, TrackId trackId, {required int index}) {
-    final source = _project.cutById(cutId)!;
+  void _duplicateCut(Cut source, CutLanding landing) {
     final copy = _project.cutCommandCoordinator.duplicateCut(
-      sourceCutId: cutId,
-      targetTrackId: trackId,
-      index: index,
+      sourceCutId: source.id,
+      targetTrackId: landing.trackId,
+      index: landing.index,
+      leadingGapFrames: landing.leadingGapFrames,
     );
     _copies.duplicate(
       source,
