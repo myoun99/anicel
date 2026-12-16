@@ -451,6 +451,33 @@ void main() {
     expect(CanvasViewHold.held.value, isNull);
   });
 
+  // Card a-held-modifiers-repeat-is-heard-as-a-press: under a pen's move
+  // Windows' engine lets go of Shift with the key still down, and hands the
+  // key's next repeat on as a new key-down (`ModifierKeys`).
+  testWidgets('🚨a Shift held before the stroke and gone down again under '
+      'the pen is not the stroke\'s — the Space after it turns', (
+    tester,
+  ) async {
+    var windowsHoldsShift = true;
+    ModifierKeys.debugWindowsKeyDown = (key) =>
+        key == vkShift && windowsHoldsShift;
+    addTearDown(() => ModifierKeys.debugWindowsKeyDown = null);
+    await pumpRoad(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    strokeLive.value = true;
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    strokeLive.value = false;
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+    expect(CanvasViewHold.held.value, ViewHold.turn);
+    windowsHoldsShift = false;
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(CanvasViewHold.held.value, ViewHold.pan);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+  });
+
   testWidgets('a stroke that ends inside a TEARDOWN — a panel unmounting '
       'mid-stroke — switches the tool after it, never inside it', (
     tester,

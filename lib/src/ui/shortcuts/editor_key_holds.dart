@@ -14,7 +14,8 @@ import '../canvas/canvas_under_the_hand.dart';
 import '../canvas/canvas_view_hold.dart';
 import 'editor_action_registry.dart';
 import 'editor_shortcut_bindings.dart';
-import 'shortcut_activator_codec.dart' show isModifierKey, modifierHeld;
+import 'shortcut_activator_codec.dart'
+    show isModifierKey, modifierHeld, modifierKindOf, modifierKinds;
 
 /// The keys that are HELD rather than pressed (I-15).
 ///
@@ -49,6 +50,8 @@ final class EditorKeyHolds {
     strokeLive.addListener(_onTheEyedroppersGround);
     CanvasDragInFlight.live.addListener(_onTheEyedroppersGround);
     CanvasUnderTheHand.live.addListener(_onTheEyedroppersGround);
+    strokeLive.addListener(_onThePress);
+    CanvasDragInFlight.live.addListener(_onThePress);
     CanvasUnderTheHand.awaitsTheHand = _awaitsTheHand;
     CanvasUnderTheHand.takeAtThePress = _takeAtThePress;
   }
@@ -94,10 +97,15 @@ final class EditorKeyHolds {
     if (identical(next, _strokeLive)) {
       return;
     }
-    _strokeLive.removeListener(_onTheEyedroppersGround);
+    _strokeLive
+      ..removeListener(_onTheEyedroppersGround)
+      ..removeListener(_onThePress);
     _strokeLive = next;
-    next.addListener(_onTheEyedroppersGround);
+    next
+      ..addListener(_onTheEyedroppersGround)
+      ..addListener(_onThePress);
     _onTheEyedroppersGround();
+    _onThePress();
   }
 
   final Map<LogicalKeyboardKey, _KeyHold> _held = {};
@@ -129,6 +137,18 @@ final class EditorKeyHolds {
   /// that very Alt (F-615-Q2).
   final Set<LogicalKeyboardKey> _thePresses = {};
 
+  /// The modifiers held as the press in flight began, each by its left key
+  /// ([modifierKindOf]) — asked of [modifierHeld] then, and each let go of
+  /// as none of its kind is held ([_letGoOfModifiersNoLongerHeld]).
+  ///
+  /// 🚨One of them going down again is not the press's ([_goesToThePress]):
+  /// under a pen's move Windows' engine lets go of Shift and Ctrl with the
+  /// key still down, and hands the key's next repeat on as a new key-down
+  /// (card a-held-modifiers-repeat-is-heard-as-a-press) — a Shift held
+  /// before the stroke, made the stroke's by that, would take the turn from
+  /// the Space after it under a pen and not under a mouse.
+  final Set<LogicalKeyboardKey> _heldAsThePressBegan = {};
+
   /// 🗣️F-714-Q1 (유저 2026-12-16: 「겹치는경우는 그냥 b로. 우선순위 동작을
   /// 할당한다고 하는느낌」): a key that holds holds whatever tool is in
   /// hand. Held BEFORE a press, the press is the hold's — the pan, the
@@ -153,9 +173,7 @@ final class EditorKeyHolds {
       return _takes(key) ? _taken(key) : KeyEventResult.ignored;
     }
     final hold = _holdOf(event);
-    // Any modifier, a hold's or not: a Shift that locks a stroke's line
-    // turns no Space into the turn after it.
-    if (_pressInFlight && (hold != null || isModifierKey(key))) {
+    if (_goesToThePress(key, hold)) {
       _thePresses.add(key);
       return _taken(key);
     }
@@ -179,6 +197,15 @@ final class EditorKeyHolds {
     }
     return _taken(key);
   }
+
+  /// Whether [key], gone down now, is the press's ([_thePresses]): a press
+  /// is in flight, and [key] is a hold's — or any modifier, a Shift that
+  /// locks a stroke's line turning no Space into the turn after it — but
+  /// not a modifier held as the press began ([_heldAsThePressBegan]).
+  bool _goesToThePress(LogicalKeyboardKey key, _KeyHold? hold) =>
+      _pressInFlight &&
+      (hold != null || isModifierKey(key)) &&
+      !_heldAsThePressBegan.contains(modifierKindOf(key));
 
   /// Whether [key] holds anything, waits to, or is a press's.
   bool _takes(LogicalKeyboardKey key) =>
@@ -263,8 +290,9 @@ final class EditorKeyHolds {
   /// The modifiers held that count toward a hold, each as its left key —
   /// but one a press took ([_thePresses]), on either side.
   Set<LogicalKeyboardKey> _counted() => {
-    for (final kind in _modifierKinds)
-      if (modifierHeld(kind) && !_thePresses.any((key) => _kindOf(key) == kind))
+    for (final kind in modifierKinds)
+      if (modifierHeld(kind) &&
+          !_thePresses.any((key) => modifierKindOf(key) == kind))
         kind,
   };
 
@@ -288,6 +316,15 @@ final class EditorKeyHolds {
   /// goes; switching the tool there would rebuild a tree that is being
   /// taken down.
   void _onTheEyedroppersGround() => scheduleMicrotask(_settleTheEyedropper);
+
+  /// A press came or went ([_pressInFlight]): the modifiers held as it
+  /// began are noted ([_heldAsThePressBegan]) — none, where none is in
+  /// flight.
+  void _onThePress() {
+    _heldAsThePressBegan
+      ..clear()
+      ..addAll(_pressInFlight ? modifierKinds.where(modifierHeld) : const []);
+  }
 
   /// A held eyedropper follows the hand, but never under a press — a press
   /// in flight keeps the tool it began with: taken where the hand is on a
@@ -390,6 +427,7 @@ final class EditorKeyHolds {
   /// and outlived the second. Both Alt keys, or both Ctrl keys, are one
   /// modifier: neither lets go while the other is held.
   bool _letGoOfModifiersNoLongerHeld() {
+    _heldAsThePressBegan.removeWhere((kind) => !modifierHeld(kind));
     final modifiers = [
       for (final key in {..._held.keys, ..._waiting, ..._thePresses})
         if (isModifierKey(key) && !modifierHeld(key)) key,
@@ -450,8 +488,12 @@ final class EditorKeyHolds {
     if (CanvasViewHold.reask == _reaskTheView) {
       CanvasViewHold.reask = null;
     }
-    _strokeLive.removeListener(_onTheEyedroppersGround);
-    CanvasDragInFlight.live.removeListener(_onTheEyedroppersGround);
+    _strokeLive
+      ..removeListener(_onTheEyedroppersGround)
+      ..removeListener(_onThePress);
+    CanvasDragInFlight.live
+      ..removeListener(_onTheEyedroppersGround)
+      ..removeListener(_onThePress);
     CanvasUnderTheHand.live.removeListener(_onTheEyedroppersGround);
     if (CanvasUnderTheHand.awaitsTheHand == _awaitsTheHand) {
       CanvasUnderTheHand.awaitsTheHand = () => false;
@@ -459,6 +501,7 @@ final class EditorKeyHolds {
     }
     _waiting.clear();
     _thePresses.clear();
+    _heldAsThePressBegan.clear();
     _viewPresses.clear();
     _held.clear();
     CanvasViewHold.held.value = null;
@@ -474,27 +517,6 @@ enum _KeyHold { view, line, eyedropper }
 /// The keys a hold is pressed with ([EditorKeyHolds._chordOf]) — how
 /// many, and whether they are every counted modifier held.
 typedef _Chord = ({int keys, bool whole});
-
-/// Each modifier by its left key.
-const _modifierKinds = [
-  LogicalKeyboardKey.controlLeft,
-  LogicalKeyboardKey.shiftLeft,
-  LogicalKeyboardKey.altLeft,
-  LogicalKeyboardKey.metaLeft,
-];
-
-/// [key]'s modifier by its left key — null for a key that is none.
-LogicalKeyboardKey? _kindOf(LogicalKeyboardKey key) => switch (key) {
-  LogicalKeyboardKey.controlLeft ||
-  LogicalKeyboardKey.controlRight => LogicalKeyboardKey.controlLeft,
-  LogicalKeyboardKey.shiftLeft ||
-  LogicalKeyboardKey.shiftRight => LogicalKeyboardKey.shiftLeft,
-  LogicalKeyboardKey.altLeft ||
-  LogicalKeyboardKey.altRight => LogicalKeyboardKey.altLeft,
-  LogicalKeyboardKey.metaLeft ||
-  LogicalKeyboardKey.metaRight => LogicalKeyboardKey.metaLeft,
-  _ => null,
-};
 
 /// Every part of [keys], the most first.
 Iterable<Set<LogicalKeyboardKey>> _fewerAndFewer(
