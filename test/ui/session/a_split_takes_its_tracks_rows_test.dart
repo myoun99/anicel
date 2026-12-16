@@ -29,6 +29,7 @@ import 'package:anicel/src/ui/session/app_clipboard.dart';
 import 'package:anicel/src/ui/session/cut_clipboard.dart';
 
 import '../../helpers/project_scratch_folder.dart';
+import '../../helpers/run_edge_fixtures.dart';
 import '../../helpers/staged_carry.dart';
 
 /// 🗣️I-227 (유저 2026-12-16): 「대상 컷을 새 프로젝트로 분리함」 — and the
@@ -40,7 +41,8 @@ import '../../helpers/staged_carry.dart';
 /// Cuts 10 11 12 13 of four frames each on V — [0, 4) [4, 8) [8, 12)
 /// [12, 16) — an O.L of four across 10|11 (11's head のりしろ two) and one
 /// across 12|13 (12's tail two). S1 sounds one block over all sixteen;
-/// S2 is empty. 11's camera is keyed on 0, 3 and 5 — its last drawn frame.
+/// S2 holds one frame's block on 2. 11's camera is keyed on 0, 3 and 5 —
+/// its last drawn frame.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const v = TrackId('v');
@@ -112,7 +114,14 @@ void main() {
           id: const LayerId('v-se-2'),
           name: 'S2',
           kind: LayerKind.se,
-          frames: const [],
+          frames: [Frame(id: const FrameId('held'), duration: 1)],
+          timeline: {
+            2: const TimelineExposure.drawing(
+              FrameId('held'),
+              length: 1,
+              endEdge: holdMark,
+            ),
+          },
         ),
       ],
       effects: [
@@ -231,6 +240,14 @@ void main() {
       carryIn(into, sound),
       isNotNull,
       reason: 'the sound S1 plays came with it, carried',
+    );
+    final s2 = track.seLayers[1].timeline;
+    expect(s2.keys, [0, 1]);
+    expect(s2[1]!.ghostOf, endHoldGhost);
+    expect(
+      s2[1]!.length,
+      5,
+      reason: 'S2 held to the frame 11 is drawn to, as an edit there holds it',
     );
     expect(
       track.effects.single.parameters['blurriness']!.track.keys.keys,
