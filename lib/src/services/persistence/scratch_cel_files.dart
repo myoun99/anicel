@@ -102,4 +102,8 @@ class ScratchCelFiles {
     final bytes = ScratchFile.read(path);
     return bytes == null ? null : AnicelCelBlob(bytes);
   }
+
+  /// [read], the file's refusal thrown ([ScratchFile.readOrRefused]).
+  static AnicelCelBlob readOrRefused(String path) =>
+      AnicelCelBlob(ScratchFile.readOrRefused(path));
 }

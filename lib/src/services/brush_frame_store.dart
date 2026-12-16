@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show FileSystemException, Platform;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart' show GpuReadFailed;
 
+import '../core/caught_errors.dart';
 import '../core/in_flight.dart';
 import '../core/one_pass_at_a_time.dart';
 import '../core/worker_count.dart';
@@ -27,8 +28,11 @@ import 'hot_cel_weights.dart';
 import 'memory_pressure_budget.dart';
 import 'persistence/brush_drawing_binary_codec.dart';
 import 'persistence/compress_in_worker.dart';
+import 'persistence/busy_file.dart';
 import 'persistence/open_project_file.dart';
 import 'persistence/anicel_incremental_writer.dart' show AnicelRelocation;
+import 'persistence/save_failure.dart'
+    show SaveFailureCause, saveFailureCauseOf;
 import 'persistence/scratch_cel_files.dart';
 import 'persistence/scratch_file.dart';
 import 'persistence/thaw_in_worker.dart';
@@ -77,20 +81,46 @@ enum CelRead {
   look,
 }
 
+/// Why a cel's kept bytes would not read ([CelUnreadableNow.why]).
+enum CelReadMiss {
+  /// The file is there and refused the read this moment — a sync client, a
+  /// scanner, an antivirus holding it: read again, it may answer
+  /// ([BrushFrameStore.readAgain]).
+  busy,
+
+  /// The file, or the place it was, is not there any more: no read brings
+  /// the picture back from it.
+  gone;
+
+  /// Why [refused] refused a read of [path] — the cause a save is told by
+  /// ([saveFailureCauseOf]), with a file that stands no longer as gone
+  /// whatever the code.
+  static CelReadMiss of(FileSystemException refused, String path) =>
+      saveFailureCauseOf(refused, projectPath: path) ==
+                  SaveFailureCause.locationGone ||
+              !ScratchFile.holds(path)
+          ? gone
+          : busy;
+}
+
 /// A cel that keeps a picture whose bytes would not read this moment — its
-/// park in the run's room unreadable now (a volume that blinked, a file an
-/// antivirus holds) — read by one who may not take it for none
-/// ([BrushFrameStore.bakedSurfaceOrNone]). Its next read tries again.
+/// park in the run's room or its stretch of the project file, a volume
+/// that blinked, a file an antivirus holds, one removed — read by one who
+/// may not take it for none ([BrushFrameStore.bakedSurfaceOrNone]). Its
+/// next read tries again.
 final class CelUnreadableNow implements Exception {
-  CelUnreadableNow(this.cel);
+  CelUnreadableNow(this.cel, {required this.why});
 
   /// The cel read.
   final BrushFrameKey cel;
 
+  /// Why its bytes would not read.
+  final CelReadMiss why;
+
   @override
   String toString() =>
       'CelUnreadableNow: the picture of ${cel.layerId.value}/'
-      '${cel.frameId.value} would not read this moment';
+      '${cel.frameId.value} would not read this moment (${why.name})';
 }
 
 class BrushFrameStore {
@@ -1261,7 +1291,26 @@ class BrushFrameStore {
   BitmapSurface? bakedSurfaceOrNull(
     BrushFrameKey key, {
     CelRead read = CelRead.use,
-  }) {
+  }) => _baked(key, read, _keptBlobOrNull);
+
+  /// [bakedSurfaceOrNull] for a reader whose read is written back as the
+  /// cel — an edit seeded of it, an undo's picture of it before — or goes
+  /// out with it: null only where the cel holds no picture. One kept whose
+  /// bytes would not read this moment ([_keptBlob]) throws
+  /// [CelUnreadableNow], why told — never an answer of none, which such a
+  /// reader writes over the picture.
+  BitmapSurface? bakedSurfaceOrNone(
+    BrushFrameKey key, {
+    CelRead read = CelRead.use,
+  }) => _baked(key, read, _keptBlob);
+
+  /// [key]'s picture as [read] asks for it, its kept bytes read by [kept]
+  /// where it is not in hand.
+  BitmapSurface? _baked(
+    BrushFrameKey key,
+    CelRead read,
+    AnicelCelBlob? Function(BrushFrameKey) kept,
+  ) {
     key = _canonicalize(key);
     final hot = _bakedSurfaces[key];
     if (hot != null) {
@@ -1287,7 +1336,7 @@ class BrushFrameStore {
     if (inHand != null) {
       return inHand;
     }
-    final blob = _keptBlobOrNull(key);
+    final blob = kept(key);
     if (blob == null) {
       return null;
     }
@@ -1297,23 +1346,6 @@ class BrushFrameStore {
         _keepThawed(key, surface);
       case CelRead.look:
         _lookedOf[_kept(key)!.ref] = WeakReference(surface);
-    }
-    return surface;
-  }
-
-  /// [bakedSurfaceOrNull] for a reader whose read is written back as the
-  /// cel — an edit seeded of it, an undo's picture of it before — or goes
-  /// out with it: null only where the cel holds no picture. One kept whose
-  /// bytes would not read this moment ([_keptBlobOrNull]) throws
-  /// [CelUnreadableNow] — never an answer of none, which such a reader
-  /// writes over the picture.
-  BitmapSurface? bakedSurfaceOrNone(
-    BrushFrameKey key, {
-    CelRead read = CelRead.use,
-  }) {
-    final surface = bakedSurfaceOrNull(key, read: read);
-    if (surface == null && _kept(_canonicalize(key)) != null) {
-      throw CelUnreadableNow(key);
     }
     return surface;
   }
@@ -2016,26 +2048,105 @@ class BrushFrameStore {
   }
 
   /// The bytes a cel that is not hot is kept as ([_kept]), or null when it
-  /// has none.
-  AnicelCelBlob? _keptBlobOrNull(BrushFrameKey key) {
+  /// has none — thrown as [CelUnreadableNow] where they would not read, its
+  /// file asked why ([CelReadMiss.of]): its park in the run's room or its
+  /// stretch of the project file alike.
+  ///
+  /// ↩️Till 2026-12-16 a park that would not read answered null here and
+  /// a stretch of the file threw the file's own refusal, which no reader
+  /// that may not take a picture for none caught (card an-edit-can-start-
+  /// from-an-empty-cel-when-its-room-file-misses-a-read).
+  AnicelCelBlob? _keptBlob(BrushFrameKey key) {
     final kept = _kept(key);
     if (kept == null) {
       return null;
     }
-    if (!kept.parked) {
-      // The ref stays: the file still holds these exact bytes, so a
-      // later cooling of this (clean) cel is a free drop.
-      return AnicelCelBlob(_readFileRefBytes(kept.ref));
+    try {
+      return _read(kept);
+    } on FileSystemException catch (refused) {
+      throw CelUnreadableNow(
+        key,
+        why: CelReadMiss.of(refused, kept.ref.filePath),
+      );
     }
-    // 🚨★★★**THE REF STAYS AND SO DOES THE FILE when this answers null.**
-    // A cold cel is the only copy of that picture outside the hot tier, so
-    // a read that fails right now — a volume that blinked, an antivirus
-    // holding the file — must not be turned into 「this cel is empty」,
-    // which is what dropping the ref would say to every caller and to the
-    // next save. The picture is UNAVAILABLE this moment; the next access
-    // tries again.
-    return _readScratchBlob(kept.ref);
   }
+
+  /// [_keptBlob] for a reader that takes a park that would not read for
+  /// none this moment ([bakedSurfaceOrNull]), heard as an error caught
+  /// ([CaughtErrors]) so the debug window says why a picture was missing;
+  /// a stretch of the project file that would not read is thrown still,
+  /// as it was.
+  AnicelCelBlob? _keptBlobOrNull(BrushFrameKey key) {
+    try {
+      return _keptBlob(key);
+    } on CelUnreadableNow catch (unread, stack) {
+      if (!_kept(key)!.parked) {
+        rethrow;
+      }
+      // 🚨★★★**THE REF STAYS AND SO DOES THE FILE when this answers
+      // null.** A cold cel is the only copy of that picture outside the
+      // hot tier, so a read that fails right now — a volume that blinked,
+      // an antivirus holding the file — must not be turned into 「this cel
+      // is empty」, which is what dropping the ref would say to every
+      // caller and to the next save. The picture is UNAVAILABLE this
+      // moment; the next access tries again.
+      CaughtErrors.hear(unread, stack);
+      return null;
+    }
+  }
+
+  /// [kept]'s bytes, the file's refusal thrown where they would not read.
+  static AnicelCelBlob _read(({AnicelCelFileRef ref, bool parked}) kept) =>
+      kept.parked
+      ? ScratchCelFiles.readOrRefused(kept.ref.filePath)
+      // The ref stays: the file still holds these exact bytes, so a later
+      // cooling of this (clean) cel is a free drop.
+      : AnicelCelBlob(_readFileRefBytes(kept.ref));
+
+  /// [key]'s kept bytes read again where they would not read
+  /// ([CelUnreadableNow]), tried as a file held this moment is
+  /// ([BusyFile.retriedAwaited]) — at once given up where it is gone —,
+  /// this isolate going on between tries: true once the cel reads, its
+  /// bytes thawed as a use keeps them ([_keepThawed]); false where they
+  /// still would not.
+  Future<bool> readAgain(BrushFrameKey key) async {
+    key = _canonicalize(key);
+    final kept = _kept(key);
+    if (kept == null || _bakedSurfaces.containsKey(key)) {
+      // In hand, or keeping nothing to read: it reads.
+      return _readAnew(key);
+    }
+    final AnicelCelBlob blob;
+    try {
+      blob = await BusyFile.retriedAwaited(
+        () => _read(kept),
+        busy: (refused) =>
+            CelReadMiss.of(refused, kept.ref.filePath) == CelReadMiss.busy,
+      );
+    } on FileSystemException {
+      return false;
+    }
+    if (!identical(_kept(key)?.ref, kept.ref)) {
+      // Moved on meanwhile — made hot, kept anew, gone: what it is now is
+      // read by its next asking.
+      return _bakedSurfaces.containsKey(key) && _readAnew(key);
+    }
+    _keepThawed(key, _behind(blob.toSurface()));
+    return _readAnew(key);
+  }
+
+  /// [key] read anew by the hand ([readsAgainOf]): true.
+  bool _readAnew(BrushFrameKey key) {
+    _readsAgain.update(key, (reads) => reads + 1, ifAbsent: () => 1);
+    return true;
+  }
+
+  /// How many times [key]'s kept bytes were read again by the hand
+  /// ([readAgain]) — what a note made of a read that failed holds till
+  /// besides the cel's content (`CelContentNotes`): a file that comes back
+  /// changes no content.
+  int readsAgainOf(BrushFrameKey key) => _readsAgain[_canonicalize(key)] ?? 0;
+  final Map<BrushFrameKey, int> _readsAgain = {};
 
   /// A thawed cel made the app's: hot, its display cache reseeded from the
   /// same object so first paint after a promotion is O(1) (mirroring what
@@ -3186,6 +3297,12 @@ class BrushFrameStore {
   bool holdsAt(BrushFrameKey key, CanvasSize canvasSize) =>
       _tierAt(_canonicalize(key), canvasSize) != null;
 
+  /// Whether [key]'s pixels at [canvasSize] are only its kept bytes — none
+  /// of them in hand: what a thaw ahead that would not read leaves it as
+  /// ([thawAhead]), the read here then the one that says why.
+  bool keepsOnlyItsBytesAt(BrushFrameKey key, CanvasSize canvasSize) =>
+      _tierAt(_canonicalize(key), canvasSize) == _HeldAt.kept;
+
   /// The tier [key]'s pixels at [canvasSize] are read from — the ONE order
   /// [currentSurfaceWithoutReplay] reads by and [holdsAt] asks — or null
   /// where none holds them at that size: an empty cel, or one held at
@@ -3957,8 +4074,9 @@ class BrushFrameStore {
   ) {
     var edited = false;
     for (final key in celKeysOfCut(cutId)) {
-      // Cold cels of the cut materialize first (cut-scoped = bounded).
-      final from = bakedSurfaceOrNull(key)!;
+      // Cold cels of the cut materialize first (cut-scoped = bounded); one
+      // that would not read stops the walk, named ([CelUnreadableNow]).
+      final from = bakedSurfaceOrNone(key)!;
       // Before the remake reads it: a shell's bytes come at once, not a
       // tile at a time from the engine.
       _letTheKeptGo(key);
@@ -4445,10 +4563,12 @@ class BrushFrameStore {
   /// The cut's baked surfaces by key — cold cels of the cut materialize
   /// (cut-scoped = bounded); surfaces are immutable, so the snapshot is
   /// reference-cheap from there (the anchored-resize command keeps one
-  /// for its exact undo).
+  /// for its exact undo). A cel that would not read throws
+  /// [CelUnreadableNow] before the snapshot is had — ↩️a null forced till
+  /// 2026-12-16, which named nothing.
   Map<BrushFrameKey, BitmapSurface> bakedSurfacesForCut(CutId cutId) {
     return {
-      for (final key in celKeysOfCut(cutId)) key: bakedSurfaceOrNull(key)!,
+      for (final key in celKeysOfCut(cutId)) key: bakedSurfaceOrNone(key)!,
     };
   }
 

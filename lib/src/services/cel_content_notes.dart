@@ -38,7 +38,7 @@ final class CelContentNotes {
 
   final BrushFrameStore _store;
   final ValueListenable<int>? _generation;
-  final Map<BrushFrameKey, (int?, int?)> _notedAt = {};
+  final Map<BrushFrameKey, (int?, int?, int)> _notedAt = {};
 
   /// Bumps whenever a note is made or taken back — one the content has moved
   /// past included, so whoever waits for this number to look again does not
@@ -46,9 +46,14 @@ final class CelContentNotes {
   ValueListenable<int> get revision => _revision;
   final ValueNotifier<int> _revision = ValueNotifier<int>(0);
 
-  (int?, int?) _contentOf(BrushFrameKey key) => (
+  /// What a note of [key] holds till: its content — and the store's, where
+  /// it lapses on that too — and how many times the hand read it again
+  /// ([BrushFrameStore.readAgain]): a cel the file refused does not change
+  /// when the file comes back, and read again it is read anew.
+  (int?, int?, int) _contentOf(BrushFrameKey key) => (
     _generation?.value,
     _store.frameOrNull(key)?.sourceRevision,
+    _store.readsAgainOf(key),
   );
 
   /// Whether [key] is noted at the content it holds now.

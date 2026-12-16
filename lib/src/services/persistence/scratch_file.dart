@@ -144,11 +144,16 @@ class ScratchFile {
   /// file somebody removed under us.
   static Uint8List? read(String path) {
     try {
-      return File(path).readAsBytesSync();
+      return readOrRefused(path);
     } on Object {
       return null;
     }
   }
+
+  /// The bytes at [path], the file's refusal thrown where it will not read
+  /// ([FileSystemException]): for a reader that tells a file held this
+  /// moment from one gone (`BrushFrameStore.bakedSurfaceOrNone`).
+  static Uint8List readOrRefused(String path) => File(path).readAsBytesSync();
 
   /// Whether a file stands at [path] — what a save asks of a park before
   /// it takes the park for a cel that is hot too

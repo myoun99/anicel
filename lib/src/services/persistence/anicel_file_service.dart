@@ -24,6 +24,7 @@ import '../media/project_font_sources.dart';
 import '../media/project_media_sources.dart'
     show ProjectConforms, mediaEntryNamesFor;
 import 'brush_drawing_binary_codec.dart';
+import 'busy_file.dart';
 import 'compress_in_worker.dart';
 import 'anicel_incremental_writer.dart';
 import 'open_project_file.dart';
@@ -194,8 +195,8 @@ class _CelWork {
       return AnicelCelBlob(pressed.materialize().asUint8List());
     }
     final file = File(refPath!);
-    for (var attempt = 0; ; attempt += 1) {
-      try {
+    try {
+      return BusyFile.retried(() {
         final raf = file.openSync();
         try {
           raf.setPositionSync(refOffset);
@@ -204,15 +205,12 @@ class _CelWork {
         } finally {
           raf.closeSync();
         }
-      } on FileSystemException {
-        if (!file.existsSync()) {
-          return null;
-        }
-        if (attempt >= 3) {
-          rethrow;
-        }
-        sleep(const Duration(milliseconds: 80));
+      }, busy: (_) => file.existsSync());
+    } on FileSystemException {
+      if (!file.existsSync()) {
+        return null;
       }
+      rethrow;
     }
   }
 }
@@ -2006,17 +2004,7 @@ class AnicelFileService {
     // attempts and then throw, and the message would blame a sync client.
     // ⚠️Nothing to restore afterwards: the next cel read opens it again.
     OpenProjectFile.instance.releaseFor(filePath);
-    for (var attempt = 0; ; attempt += 1) {
-      try {
-        temp.renameSync(filePath);
-        return;
-      } on FileSystemException {
-        if (attempt >= 3) {
-          rethrow;
-        }
-        sleep(const Duration(milliseconds: 80));
-      }
-    }
+    BusyFile.retried(() => temp.renameSync(filePath));
   }
 
   /// Collects `<project>.anicel.tmp-<micros>` strays beside the project.

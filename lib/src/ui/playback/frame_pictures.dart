@@ -1089,6 +1089,15 @@ class FramePictures implements PlaybackPictures {
         canvasSize: (page ?? pageOf(picture)).canvasSize,
       );
 
+  /// Whether [cel] on [picture]'s page is held by its kept bytes alone —
+  /// what a read ahead that would not read leaves it as
+  /// ([BrushFrameStore.keepsOnlyItsBytesAt]).
+  bool keptUnread(BrushFrameKey cel, DemandedPicture picture) =>
+      layerImages.frameStore.keepsOnlyItsBytesAt(
+        cel,
+        pageOf(picture).canvasSize,
+      );
+
   /// Reads every cel [picture] draws ahead of its making, at once, off the
   /// UI thread — as the looks of a frame made ahead ([_aheadLooks]): none
   /// another frame holds is read again.

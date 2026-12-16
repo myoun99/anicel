@@ -762,9 +762,23 @@ class _FramePictureViewState extends State<FramePictureView>
     final inHand = _onScreen;
     unawaited(
       _pictures.readInStack(nodes, picture).then((_) {
-        if (mounted &&
-            identical(_live, frame) &&
-            stackedCelsOf(nodes).any(
+        if (!mounted || !identical(_live, frame)) {
+          return;
+        }
+        // 🚨A CEL WHOSE READ AHEAD WOULD NOT READ IS READ HERE, as the
+        // picture reads it ([FramePictures.readInStackNow]): the miss told,
+        // and the cel in the frame once a read brings it. ↩️Left out of the
+        // body till its row changed, and told nowhere (관제's reading of
+        // card stroke-tiles-show-another-frames-picture, 12-16).
+        _report(
+          _pictures.readInStackNow(
+            nodes,
+            picture,
+            onScreen: (cel) => _pictures.keptUnread(cel, picture),
+          ),
+          'reading a cel its read ahead missed',
+        );
+        if (stackedCelsOf(nodes).any(
               (cel) => !inHand.contains(cel) && _pictures.inHand(cel, picture),
             )) {
           setState(_standLive);

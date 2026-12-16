@@ -131,10 +131,10 @@ class BrushFrameEditingCoordinator {
   BrushEditSessionState? _shownMeanwhile;
 
   /// The cels whose picture would not read the last time a session was
-  /// seeded of them ([_seedSession]) — written to by no picture
+  /// seeded of them ([_seedSession]), and why — written to by no picture
   /// ([restoreSurfaceSnapshot]): one worked out of what they were shown
   /// as meanwhile is worked out of nothing.
-  final Set<BrushFrameKey> _unread = {};
+  final Map<BrushFrameKey, CelReadMiss> _unread = {};
 
   /// The cel's CURRENT pixels — the pre-image capture point for
   /// surface-snapshot undo entries.
@@ -256,8 +256,8 @@ class BrushFrameEditingCoordinator {
     final BitmapSurface? baked;
     try {
       baked = frameStore.bakedSurfaceOrNone(key);
-    } on CelUnreadableNow {
-      _unread.add(frameStore.canonicalKeyOf(key));
+    } on CelUnreadableNow catch (unread) {
+      _unread[frameStore.canonicalKeyOf(key)] = unread.why;
       rethrow;
     }
     _unread.remove(frameStore.canonicalKeyOf(key));
@@ -540,13 +540,59 @@ class BrushFrameEditingCoordinator {
     if (surface.canvasSize != sessionStore.canvasSize) {
       return;
     }
-    if (_unread.contains(frameStore.canonicalKeyOf(key))) {
-      throw CelUnreadableNow(key);
+    if (_unread[frameStore.canonicalKeyOf(key)] case final why?) {
+      throw CelUnreadableNow(key, why: why);
     }
-    final state = _sessionAfresh(key, surface);
+    _restore(key, _sessionAfresh(key, surface), cacheInvalidationSink);
+  }
+
+  /// [state] made [key]'s cel as it stands — the session, the baked truth
+  /// and its display cache — and the cel's tiles put through the one door
+  /// ([_invalidateBrushFrame]): an edit of it.
+  void _restore(
+    BrushFrameKey key,
+    BrushEditSessionState state,
+    CacheInvalidationSink? cacheInvalidationSink,
+  ) {
     frameStore.markCelEdited(key);
     _donateSessionSurfaceToDisplayCache(key, state);
     _invalidateBrushFrame(cacheInvalidationSink, key);
+  }
+
+  /// 다시 읽기 (-Q2): [key]'s cel whose picture would not read
+  /// ([CelUnreadableNow]) read again — tried as a file held this moment is
+  /// ([BrushFrameStore.readAgain]) — and its session seeded of what it
+  /// read: true once it reads, an edit of it then starting from its
+  /// picture; false where it still would not, nothing of it changed.
+  Future<bool> readAgain(
+    BrushFrameKey key, {
+    CacheInvalidationSink? cacheInvalidationSink,
+  }) async {
+    if (!await frameStore.readAgain(key)) {
+      return false;
+    }
+    try {
+      _seedSession(key);
+    } on CelUnreadableNow {
+      return false;
+    }
+    _invalidateBrushFrame(cacheInvalidationSink, key);
+    return true;
+  }
+
+  /// 초기화 (-Q2): [key]'s cel begun again on nothing — the picture it kept
+  /// let go, its session and its baked truth blank, an edit of it from
+  /// then on starting from nothing.
+  ///
+  /// 🗣️유저 (card an-edit-can-start-from-an-empty-cel-when-its-room-file-
+  /// misses-a-read, -Q2): its button says 「되돌리기로 안 돌아옴」 — no
+  /// history step is made of it, and no undo brings the picture back.
+  void startBlank(
+    BrushFrameKey key, {
+    CacheInvalidationSink? cacheInvalidationSink,
+  }) {
+    _unread.remove(frameStore.canonicalKeyOf(key));
+    _restore(key, sessionStore.reset(key), cacheInvalidationSink);
   }
 
   /// [picture] — [key]'s cel as it stands — once the tiles pen-up handed it
