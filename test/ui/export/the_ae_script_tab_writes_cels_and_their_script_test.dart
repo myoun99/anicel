@@ -235,45 +235,61 @@ void main() {
     expect(script, contains('comp("CUT1", 32, 18, 2, bin)'));
   });
 
+  final notice = find.byKey(const ValueKey<String>('export-left-out-notice'));
+  Finder inNotice(String text) =>
+      find.descendant(of: notice, matching: find.text(text));
+
+  /// The AE Script tab's run over the film, row A wearing [effectsOfA] —
+  /// pumped till the notice of what the files left out has stood.
+  Future<void> exportWith(
+    WidgetTester tester,
+    List<LayerEffect> effectsOfA,
+  ) async {
+    final temp = Directory.systemTemp.createTempSync('qa-ae-script');
+    deleteAfterSessionEnds(temp);
+    final session = film(effectsOfA: effectsOfA);
+    addTearDown(session.dispose);
+    draw(session);
+    final state = await pumpAeScript(tester, session, temp);
+    await tester.runAsync(state.export);
+    await tester.pump();
+    await tester.pump();
+  }
+
   // 🗣️I-117-Q2: once the run is over it says what the files left out — a
   // Border Type AE has none of, taken as Repeat Edge Pixels (🗣️I-226-Q4
   // A), under the row that wears it; Replicate, AE's own, says nothing.
   testWidgets('a blur\'s Border Type AE has none of is said under its row '
       'when the run ends', (tester) async {
-    final notice = find.byKey(const ValueKey<String>('export-left-out-notice'));
-    Future<void> exportWith(BlurEdge edge) async {
-      final temp = Directory.systemTemp.createTempSync('qa-ae-script');
-      deleteAfterSessionEnds(temp);
-      final session = film(
-        effectsOfA: [
-          LayerEffect(
-            id: const EffectId('blur'),
-            kind: EffectKind.blur,
-            parameters: {
-              'blurriness': EffectParameter(value: 2),
-              blurEdgeSpec.id: EffectParameter(value: edge.index.toDouble()),
-            },
-          ),
-        ],
-      );
-      addTearDown(session.dispose);
-      draw(session);
-      final state = await pumpAeScript(tester, session, temp);
-      await tester.runAsync(state.export);
-      await tester.pump();
-      await tester.pump();
-    }
+    LayerEffect blur(BlurEdge edge) => LayerEffect(
+      id: const EffectId('blur'),
+      kind: EffectKind.blur,
+      parameters: {
+        'blurriness': EffectParameter(value: 2),
+        blurEdgeSpec.id: EffectParameter(value: edge.index.toDouble()),
+      },
+    );
 
-    await exportWith(BlurEdge.replicate);
+    await exportWith(tester, [blur(BlurEdge.replicate)]);
     expect(notice, findsNothing, reason: 'AE has Replicate');
 
-    await exportWith(BlurEdge.reflect);
-    Finder inNotice(String text) =>
-        find.descendant(of: notice, matching: find.text(text));
+    await exportWith(tester, [blur(BlurEdge.reflect)]);
     expect(inNotice(AppText.strings.exLeftOutOfTheFile), findsOneWidget);
     expect(inNotice('A'), findsOneWidget);
   });
 
+  // 🗣️I-117-Q2 (the-ae-export-drops-what-ae-lacks-without-a-word): an
+  // effect AE has no kin of is not carried (Q2) — said under the row that
+  // wears it, once however many it wears.
+  testWidgets('an effect AE has no kin of is said under its row when the '
+      'run ends', (tester) async {
+    LayerEffect number() =>
+        LayerEffect(id: const EffectId('n'), kind: EffectKind.celNumber);
+
+    await exportWith(tester, [number(), number()]);
+    expect(inNotice(AppText.strings.exLeftOutOfTheFile), findsOneWidget);
+    expect(inNotice('A'), findsOneWidget);
+  });
   testWidgets('a cel is the drawing alone — no paper under it, its ground '
       'open', (tester) async {
     final temp = Directory.systemTemp.createTempSync('qa-ae-script-paper');

@@ -220,6 +220,17 @@ ImportWarning borderTypeAsBlack(String name) => ImportWarning(
   {'name': name},
 );
 
+/// A layer's blend After Effects has none of — a glow's dodge or add —
+/// written as the nearest it has, named by the layer that wears it: what an
+/// export left out, said when it ends (🗣️I-117-Q2).
+ImportWarning blendAsNearest(String name, String mode, String nearest) =>
+    ImportWarning(
+      'blendAsNearest',
+      '{name}: blend mode "{mode}" is not in After Effects — written as '
+          '"{nearest}".',
+      {'name': name, 'mode': mode, 'nearest': nearest},
+    );
+
 /// A layer that was locked, come in unlocked — no row here carries a lock
 /// — named, as every decoder says it (the same card, by the same 10-07 law
 /// as [layerEffectsNotApplied]; 유저 10-09 「다른 디코드 마찬가지 통일해서」).
