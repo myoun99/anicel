@@ -3,6 +3,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -114,6 +115,60 @@ void main() {
     pill.pasteIndependentFrame();
 
     expect(rotation(), {3: 10, 5: 30, 7: 20, 12: 30});
+  });
+
+  // F-713 asked of every family: each pastes through the one splice
+  // (`laneKeysSpliced`), and each keeps the keys after where they stand.
+  group('🚨every family of keys makes its key and moves none after it', () {
+    test('an effect\'s keys', () {
+      s.effectsAndFx.addEffectToActiveLayer(EffectKind.blur);
+      final blur = now().effects.single.id;
+      final lane = effectLaneId(blur, 'blurriness');
+      for (final (frame, value) in [(4, '40'), (12, '60')]) {
+        s.laneVerbs.setLaneValueAt(
+          before.id,
+          lane,
+          frame,
+          value,
+          frameIsGlobal: false,
+          description: 'Type',
+          scaleLinked: false,
+        );
+      }
+      standOn(lane, at: 4);
+      pill.copyFrame();
+      standOn(lane, at: 8);
+      pill.pasteIndependentFrame();
+
+      final keys = now().effects.single.parameterOf('blurriness').track.keys;
+      expect(keys.keys, [4, 8, 12]);
+    });
+
+    test('a name tag\'s keys', () {
+      final se = s.activeTrack.seLayers.first;
+      for (final (frame, value) in [(4, '40'), (12, '60')]) {
+        s.laneVerbs.setLaneValueAt(
+          se.id,
+          seNameTagSizeLaneId,
+          frame,
+          value,
+          frameIsGlobal: false,
+          description: 'Type',
+          scaleLinked: false,
+        );
+      }
+      PropertyTrack<double>? size() =>
+          s.activeTrack.seLayers.first.seNameTag?.track?.fontSize;
+      expect(size()?.keys.keys, [4, 12], reason: '⛔전제');
+      s.selectFrameIndex(4);
+      s.standOnRow(LaneRowAddress(se.id, seNameTagSizeLaneId));
+      pill.copyFrame();
+      s.selectFrameIndex(8);
+      s.standOnRow(LaneRowAddress(se.id, seNameTagSizeLaneId));
+      pill.pasteIndependentFrame();
+
+      expect(size()?.keys.keys, [4, 8, 12]);
+    });
   });
 
   test('a header\'s copy goes down on every member — one with no key in it '
