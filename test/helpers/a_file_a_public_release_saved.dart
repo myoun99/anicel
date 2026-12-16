@@ -40,7 +40,15 @@ List<File> publicSamplesIn(String folder) {
 
 /// The format [sample] says it was saved in — read off the file, not its
 /// name.
-int formatSavedIn(File sample) {
+int formatSavedIn(File sample) =>
+    _documentIn(sample)['formatVersion'] as int;
+
+/// The oldest format whose reader [sample] says reads its bones — what an
+/// older Anicel weighs before it opens it
+/// ([anicelReadableFromFormatVersion]).
+int readableFromIn(File sample) => _documentIn(sample)['readableFrom'] as int;
+
+Map<String, dynamic> _documentIn(File sample) {
   final archive = ZipDecoder().decodeBytes(sample.readAsBytesSync());
   final project =
       archive.find(anicelProjectEntryNameCompressed) ??
@@ -49,8 +57,7 @@ int formatSavedIn(File sample) {
     project.name,
     project.readBytes()!,
   );
-  final document = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-  return document['formatVersion'] as int;
+  return jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
 }
 
 /// The facts [sample] was saved with.

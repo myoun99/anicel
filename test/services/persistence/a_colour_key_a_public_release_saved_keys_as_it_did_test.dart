@@ -17,6 +17,7 @@ import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_project_carry.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_file_a_public_release_saved.dart';
 import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/project_scratch_folder.dart';
 
@@ -75,6 +76,33 @@ void main() {
     );
     expect(applied['fresh'], everyElement(_blueWhole));
     expect(_appliedOf([key])['fresh'], everyElement(_blueWhole));
+  });
+
+  // ⚖️The save law (`anicelReadableFromFormatVersion`): a format an older
+  // reader would misread raises what it says its bones are read from — and
+  // 1.0.0 reads a key this build writes as switched off and black. 🔜
+  // I-226-Q9 asks the user whether 1.0.0 should open it instead, the key
+  // left as an effect it cannot read.
+  test('1.0.0 turns away a file this build saves, as one whose bones it '
+      'cannot read', () async {
+    final folder = await Directory.systemTemp.createTemp('qa-colour-key');
+    deleteAfterSessionEnds(folder);
+    final saved = File('${folder.path}/past-1.0.0.anicel');
+    await const AnicelFileService().save(
+      project: _projectKeyedBy([
+        LayerEffect.defaults(
+          id: const EffectId('k'),
+          kind: EffectKind.colorKey,
+        ),
+      ]),
+      brushFrameStore: BrushFrameStore(),
+      filePath: saved.path,
+    );
+
+    final released = formatSavedIn(
+      File('test/fixtures/public_files/anicel_v41.anicel'),
+    );
+    expect(readableFromIn(saved), greaterThan(released));
   });
 
   test('a format 41 colour key is carried wherever a chain holds it, and '
