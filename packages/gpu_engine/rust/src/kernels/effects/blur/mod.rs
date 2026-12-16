@@ -9,12 +9,16 @@
 //! - `lens` — fx Camera Lens Blur: its row sums, its light, and the mean
 //!   of each pixel's iris over them.
 //! - `iris` — the lens blur's iris, the table its gather reads rows by.
+//! - `colour` — no blur: a chain's colour matrix where a blur hands it a
+//!   plane or it hands one to a blur, kept here as it reads and stores a
+//!   pixel as they do (I-226 ①).
 //!
 //! They read and store a pixel alike, and keep it premultiplied on the
 //! 16-bit scale in planes between their passes (`held.wgsl`) — one way in
 //! and one way out, so two blurs of one picture cannot store it apart.
 
 pub(crate) mod boxes;
+pub(crate) mod colour;
 pub(crate) mod gaussian;
 pub(crate) mod iris;
 pub(crate) mod lens;

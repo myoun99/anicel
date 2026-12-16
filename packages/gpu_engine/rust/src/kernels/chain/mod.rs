@@ -8,7 +8,8 @@
 //! rasters at one rect ("ONE number for ONE buffer", `outsetPixels`).
 //!
 //! A colour matrix and a key run are the executor's own row laid over
-//! nothing ([`Composite::copied_through`]); a blur is its kernel's
+//! nothing ([`Composite::copied_through`]) — a matrix a blur meets its own
+//! pass, unrounded (`effects::blur::colour`, I-226 ①); a blur is its kernel's
 //! (`effects::blur`). A plan names a chain on a row or on a buffer's close
 //! ([`Chained`]), and the executor runs it before it walks the steps,
 //! laying what it puts as a row ([`laid_as`]): a row's chain runs in the
@@ -37,6 +38,7 @@ use crate::kernels::composite::{
     Composite, KeyChain, Lent, Step, TILE, TILE_TEXELS, TileAt, TileSet, Through,
 };
 use crate::kernels::effects::MATRIX_WORDS;
+use crate::kernels::effects::blur::colour::ColourPass;
 use crate::kernels::effects::blur::gaussian::{Blur, Gaussian};
 use crate::kernels::effects::blur::{Hands, TileRect};
 use crate::kernels::shared::room;
@@ -208,12 +210,13 @@ pub(crate) enum MapTiles<'a> {
 }
 
 impl<'a> Op<'a> {
-    /// Whether it takes its pixels unrounded from a blur before it and
-    /// hands them on so to a blur after it ([`Hands::Plane`]): fx Gaussian
-    /// Blur and Directional or Radial Blur, whose passes read and put
-    /// through held.wgsl.
-    fn blurs(&self) -> bool {
-        matches!(self, Op::Gaussian(_) | Op::Line { .. })
+    /// Whether it takes its pixels unrounded from the op before it and
+    /// hands them on so to the op after it, where that one does too
+    /// ([`Hands::Plane`]): fx Gaussian Blur and Directional or Radial Blur,
+    /// whose passes read and put through held.wgsl, and a colour matrix,
+    /// whose pass does where it meets one of them ([`ColourPass`]).
+    fn holds_planes(&self) -> bool {
+        matches!(self, Op::Gaussian(_) | Op::Line { .. } | Op::Matrix(_))
     }
 
     /// The steps this op's map is drawn from, where it names a map drawn
@@ -268,11 +271,13 @@ pub(crate) struct Chained<'a> {
     pub(crate) held: Option<(&'a HeldChains, u32)>,
 }
 
-/// The chain's blurs, compiled once; its colour runs on the executor's.
+/// The chain's blurs and its colour's pass, compiled once; its colour runs
+/// on the executor's where no blur meets it.
 pub(crate) struct Chain {
     gaussian: Gaussian,
     line: LineBlur,
     lens: LensBlur,
+    colour: ColourPass,
 }
 
 impl Chain {
@@ -281,6 +286,7 @@ impl Chain {
             gaussian: Gaussian::new(engine),
             line: LineBlur::new(engine),
             lens: LensBlur::new(engine),
+            colour: ColourPass::new(engine),
         }
     }
 
@@ -294,8 +300,9 @@ impl Chain {
     /// [`live`] ones: where the first is a put, `tiles` are read by none,
     /// and none need be handed.
     ///
-    /// From one blur to the next what is handed on is no tiles but the
-    /// pixels unrounded ([`Hands::Plane`]) — where a binding holds the
+    /// From one blur to the next, and between a blur and a colour matrix,
+    /// what is handed on is no tiles but the pixels unrounded
+    /// ([`Hands::Plane`], [`Op::holds_planes`]) — where a binding holds the
     /// plane, twice the tiles' bytes. ⚠️Past that the two hand tiles, as
     /// every op did before (I-226 ①, 캔버스 베이스 2026-12-16: the device's
     /// binding is what holds a chain's rectangle at all).
@@ -317,7 +324,7 @@ impl Chain {
         let mut hands = Hands::Tiles;
         for (at, op) in ops.iter().enumerate() {
             let next = match ops.get(at + 1) {
-                Some(next) if op.blurs() && next.blurs() && Hands::Plane.bytes(rect) <= room(engine) => {
+                Some(next) if op.holds_planes() && next.holds_planes() && Hands::Plane.bytes(rect) <= room(engine) => {
                     Hands::Plane
                 }
                 _ => Hands::Tiles,
@@ -338,8 +345,8 @@ impl Chain {
         op: &Op,
     ) -> Option<Lent> {
         let tiles = held.buffer();
-        if !op.blurs() && hands != [Hands::Tiles; 2] {
-            return fail("only a blur is handed a plane, or hands one on");
+        if !op.holds_planes() && hands != [Hands::Tiles; 2] {
+            return fail("only a blur or a colour is handed a plane, or hands one on");
         }
         let coloured = |through: Through| {
             let (set, pages) = (laid_as(rect, 0), std::slice::from_ref(tiles));
@@ -347,7 +354,13 @@ impl Chain {
             composite.copied_spare(engine, pages, &set, &tiles_of(rect), through, budget)
         };
         match op {
-            Op::Matrix(matrix) => coloured(Through { keys: None, matrix: Some(matrix) }),
+            // Between tiles the row laid over nothing, the walk's bytes (the
+            // head's law); where a blur meets it, the same matrix
+            // (matrix.wgsl's matrix_sums) unrounded — no row shows that.
+            Op::Matrix(matrix) if hands == [Hands::Tiles; 2] => {
+                coloured(Through { keys: None, matrix: Some(matrix) })
+            }
+            Op::Matrix(matrix) => self.colour.run(engine, (tiles, rect, hands), matrix),
             Op::Keys(keys) => coloured(Through { keys: Some(keys), matrix: None }),
             Op::Gaussian(blur) => self.gaussian.run(engine, (tiles, rect, hands), blur),
             Op::Line { plate, passes } => {

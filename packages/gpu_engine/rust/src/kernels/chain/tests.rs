@@ -289,6 +289,39 @@ fn a_blur_cut_into_its_passes_is_the_blur() {
     assert_ne!(one_by_one(&each), along, "the premise: a byte between the two is lost");
 }
 
+/// A colour matrix a blur meets takes the blur's pixels and hands its own
+/// on as the blur keeps them, no byte rounded (I-226 ①): the straight
+/// pixel worked out of a plane's and premultiplied again is the very
+/// pixel, and a stored word's widened and premultiplied is what a blur
+/// reads of it — so the identity before a blur, after it and between two
+/// is no op at all. A matrix that changes the pixels puts other bytes than
+/// it puts handed tiles.
+#[test]
+fn a_colour_a_blur_meets_is_handed_unrounded() {
+    let picture = |x, y| spotted(98, x, y);
+    let in_turn = |ops: &[Op]| held(&chained(tiles(picture), ops).expect("chain"));
+    let one_by_one = |ops: &[Op]| {
+        let first = chained(tiles(picture), &ops[..1]).expect("chain");
+        held(&chained(first.buffer().clone(), &ops[1..]).expect("chain"))
+    };
+    let matrix = |m| Op::Matrix(matrix_words(&m).expect("a matrix in range"));
+    let identity = matrix(graded(1.0, 0.0));
+    let gaussian = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
+    let line = Op::Line {
+        plate: PICTURE,
+        passes: vec![LinePass::along([1.5, 0.5], 7)],
+    };
+    let both = in_turn(&[gaussian.clone(), line.clone()]);
+    assert_same(&in_turn(&[gaussian.clone(), identity.clone(), line.clone()]), &both);
+    for blurred in [gaussian, line] {
+        let alone = in_turn(std::slice::from_ref(&blurred));
+        assert_same(&in_turn(&[blurred.clone(), identity.clone()]), &alone);
+        assert_same(&in_turn(&[identity.clone(), blurred.clone()]), &alone);
+        let steep = [blurred, matrix(graded(3.0, -255.0))];
+        assert_ne!(in_turn(&steep), one_by_one(&steep), "the premise: a byte between the two is lost");
+    }
+}
+
 /// What each op puts into buffers taken again — every spare scribbled
 /// over, as holding what another run left there — is what it puts into
 /// ones made new: a blur zeroes the tiles it puts before its passes and
@@ -353,9 +386,10 @@ fn each_op_puts_into_buffers_taken_again_what_it_puts_into_new_ones() {
 }
 
 /// A chain's ops run one after another, each on what the one before put —
-/// so the chain is its ops chained one at a time, but a blur and the blur
-/// after it at once, which hand their pixels on unrounded
-/// ([`a_blur_cut_into_its_passes_is_the_blur`]); and not them in
+/// so the chain is its ops chained one at a time, but a blur or a colour and
+/// the blur after it at once, which hand their pixels on unrounded
+/// ([`a_blur_cut_into_its_passes_is_the_blur`],
+/// [`a_colour_a_blur_meets_is_handed_unrounded`]); and not them in
 /// another order.
 #[test]
 fn a_chain_runs_its_ops_one_after_another() {
@@ -392,8 +426,8 @@ fn a_chain_runs_its_ops_one_after_another() {
 
     let steps = ops();
     let mut put = Lent::alone(tiles(picture));
-    // The Gaussian and the blur along a way after it, at once.
-    for at in [0..1, 1..2, 2..4, 4..5, 5..6] {
+    // The contrast, the Gaussian and the blur along a way after it, at once.
+    for at in [0..1, 1..4, 4..5, 5..6] {
         put = chained(put.buffer().clone(), &steps[at]).expect("chain");
     }
     assert_same(&whole, &held(&put));
