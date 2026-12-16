@@ -1497,6 +1497,9 @@ final _bodies = cloneBodies('lib');
 /// is left is the loop's wait, a sleep where the caller cannot hand the
 /// wait over (a save's walk of its cels, its swap) and an await where it
 /// can (the hand's read again, 관제 ②) — one function cannot be both.
+/// The pair is `BusyFile._slept | BusyFile.retriedAwaited` since
+/// a-gone-file-is-read-once (2026-12-16) gave the swap a door of its own
+/// and every read the one judgment (`BusyFile.stands`): 203 measured again.
 void _nearMissCopiesHoldTheirCeiling() {
   const ceiling = 203;
 

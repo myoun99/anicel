@@ -196,7 +196,7 @@ class _CelWork {
     }
     final file = File(refPath!);
     try {
-      return BusyFile.retried(() {
+      return BusyFile.retried(file.path, () {
         final raf = file.openSync();
         try {
           raf.setPositionSync(refOffset);
@@ -205,9 +205,9 @@ class _CelWork {
         } finally {
           raf.closeSync();
         }
-      }, busy: (_) => file.existsSync());
+      });
     } on FileSystemException {
-      if (!file.existsSync()) {
+      if (!BusyFile.stands(file.path)) {
         return null;
       }
       rethrow;
@@ -2004,7 +2004,7 @@ class AnicelFileService {
     // attempts and then throw, and the message would blame a sync client.
     // ⚠️Nothing to restore afterwards: the next cel read opens it again.
     OpenProjectFile.instance.releaseFor(filePath);
-    BusyFile.retried(() => temp.renameSync(filePath));
+    BusyFile.renamed(temp, filePath);
   }
 
   /// Collects `<project>.anicel.tmp-<micros>` strays beside the project.

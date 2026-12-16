@@ -31,8 +31,6 @@ import 'persistence/compress_in_worker.dart';
 import 'persistence/busy_file.dart';
 import 'persistence/open_project_file.dart';
 import 'persistence/anicel_incremental_writer.dart' show AnicelRelocation;
-import 'persistence/save_failure.dart'
-    show SaveFailureCause, saveFailureCauseOf;
 import 'persistence/scratch_cel_files.dart';
 import 'persistence/scratch_file.dart';
 import 'persistence/thaw_in_worker.dart';
@@ -92,15 +90,10 @@ enum CelReadMiss {
   /// the picture back from it.
   gone;
 
-  /// Why [refused] refused a read of [path] — the cause a save is told by
-  /// ([saveFailureCauseOf]), with a file that stands no longer as gone
-  /// whatever the code.
-  static CelReadMiss of(FileSystemException refused, String path) =>
-      saveFailureCauseOf(refused, projectPath: path) ==
-                  SaveFailureCause.locationGone ||
-              !ScratchFile.holds(path)
-          ? gone
-          : busy;
+  /// Why a read of the file at [path] was refused: held this moment where
+  /// the file stands, gone where it does not — the one judgment a save's
+  /// read and the hand's read again ask ([BusyFile.stands]).
+  static CelReadMiss of(String path) => BusyFile.stands(path) ? busy : gone;
 }
 
 /// A cel that keeps a picture whose bytes would not read this moment — its
@@ -1684,7 +1677,7 @@ class BrushFrameStore {
       return null;
     }
     if (kept.parked) {
-      return ScratchFile.holds(kept.ref.filePath) ? kept.ref : null;
+      return BusyFile.stands(kept.ref.filePath) ? kept.ref : null;
     }
     if (ahead != null) {
       return ahead;
@@ -2063,11 +2056,8 @@ class BrushFrameStore {
     }
     try {
       return _read(kept);
-    } on FileSystemException catch (refused) {
-      throw CelUnreadableNow(
-        key,
-        why: CelReadMiss.of(refused, kept.ref.filePath),
-      );
+    } on FileSystemException {
+      throw CelUnreadableNow(key, why: CelReadMiss.of(kept.ref.filePath));
     }
   }
 
@@ -2119,9 +2109,8 @@ class BrushFrameStore {
     final AnicelCelBlob blob;
     try {
       blob = await BusyFile.retriedAwaited(
+        kept.ref.filePath,
         () => _read(kept),
-        busy: (refused) =>
-            CelReadMiss.of(refused, kept.ref.filePath) == CelReadMiss.busy,
       );
     } on FileSystemException {
       return false;
@@ -2963,10 +2952,13 @@ class BrushFrameStore {
       .where(EngineTileLedger.lostItsLanding)
       .length;
 
-  /// Whether [key] is parked and its park's file stands in the room.
+  /// Whether [key] is parked and its park's file stands in the room — what
+  /// a save asks of a park before it takes the park for a cel that is hot
+  /// too ([bakedSnapshotForSave]). No where it cannot be asked: the cel's
+  /// own tiles are then what is written.
   bool _parkIsThere(BrushFrameKey key) {
     final parked = _coldCels[key];
-    return parked != null && ScratchFile.holds(parked.filePath);
+    return parked != null && BusyFile.stands(parked.filePath);
   }
 
   void _clearAllTiers() {

@@ -3,33 +3,55 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/services/persistence/busy_file.dart';
 
+import '../../helpers/temp_dir.dart';
+
 /// 🚨One law for a file refused this moment (card
 /// an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read, 관제
 /// ②): four tries, 80 ms apart — a save's read of a cel, its swap onto the
 /// project file and a cel read again by the hand alike. ↩️The save's read
 /// and its swap each wrote the loop.
+///
+/// 🚨And a file gone is tried once (관제 12-16, 검증/메인PC): tried four
+/// times, a gone cel held a save's walk 240 ms and every pin stayed green —
+/// only the clock saw it. So the tries are counted here, not timed.
 void main() {
-  FileSystemException refused() =>
-      const FileSystemException('refused', 'a', OSError('held', 32));
+  late Directory directory;
+
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('anicel-busy-file');
+  });
+
+  tearDown(() => deleteTempQuietly(directory));
+
+  FileSystemException refused(String path) =>
+      FileSystemException('refused', path, const OSError('held', 32));
+
+  /// A file that stands — refused by whoever holds it.
+  String standing() =>
+      (File('${directory.path}/held.bin')..writeAsBytesSync([1])).path;
+
+  /// Where no file stands.
+  String gone() => '${directory.path}/gone.bin';
 
   /// [BusyFile.retried] or [BusyFile.retriedAwaited], by [awaited].
   Future<int> tried(
-    int Function() attempt, {
+    String path,
+    int Function() read, {
     required bool awaited,
-    bool Function(FileSystemException)? busy,
   }) async => awaited
-      ? await BusyFile.retriedAwaited(attempt, busy: busy ?? (_) => true)
-      : BusyFile.retried(attempt, busy: busy ?? (_) => true);
+      ? await BusyFile.retriedAwaited(path, read)
+      : BusyFile.retried(path, read);
 
   for (final awaited in [false, true]) {
     final how = awaited ? 'awaited' : 'slept';
     test('$how: a file held through every try is tried four times, and its '
         'last refusal thrown', () async {
+      final path = standing();
       var tries = 0;
       await expectLater(
-        tried(() {
+        tried(path, () {
           tries += 1;
-          throw refused();
+          throw refused(path);
         }, awaited: awaited),
         throwsA(isA<FileSystemException>()),
       );
@@ -38,11 +60,12 @@ void main() {
     });
 
     test('$how: one let go meanwhile answers', () async {
+      final path = standing();
       var tries = 0;
-      final answer = await tried(() {
+      final answer = await tried(path, () {
         tries += 1;
         if (tries < 3) {
-          throw refused();
+          throw refused(path);
         }
         return 7;
       }, awaited: awaited);
@@ -50,19 +73,41 @@ void main() {
       expect(tries, 3);
     });
 
-    test('$how: one the asker says is not held — gone — is tried once',
+    test('🚨$how: a file gone is tried once, its refusal thrown at once',
         () async {
+      final path = gone();
       var tries = 0;
       await expectLater(
-        tried(() {
+        tried(path, () {
           tries += 1;
-          throw refused();
-        }, awaited: awaited, busy: (_) => false),
+          return File(path).readAsBytesSync().length;
+        }, awaited: awaited),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(tries, 1);
+    });
+
+    test('$how: one that goes between tries is tried no more', () async {
+      final path = standing();
+      var tries = 0;
+      await expectLater(
+        tried(path, () {
+          tries += 1;
+          File(path).deleteSync();
+          throw refused(path);
+        }, awaited: awaited),
         throwsA(isA<FileSystemException>()),
       );
       expect(tries, 1);
     });
   }
+
+  test('a file stands where it is, and not where it is not — nor where it '
+      'cannot be asked', () {
+    expect(BusyFile.stands(standing()), isTrue);
+    expect(BusyFile.stands(gone()), isFalse);
+    expect(BusyFile.stands('${gone()}/under/a/file/gone'), isFalse);
+  });
 
   test('the tries are 80 ms apart', () {
     expect(BusyFile.apart, const Duration(milliseconds: 80));
