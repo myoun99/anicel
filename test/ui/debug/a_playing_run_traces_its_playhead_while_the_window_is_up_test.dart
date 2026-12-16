@@ -1,4 +1,5 @@
 import 'dart:io' show File;
+import 'dart:ui' show FrameTiming;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -130,5 +131,102 @@ void main() {
     tester,
   ) async {
     expect(await traceOfARun(tester, up: false), isNull);
+  });
+
+  // 🔬검증/메인PC 12-16 (card the-playhead-cell-draws-…): a test binding
+  // reports no timings, so what the timings carry out — the writing, and
+  // the frames waiting on them — went unread: each mutant below was green.
+  group('what a window up gathers is written once, and kept no longer than '
+      'it is asked for', () {
+    PlayheadNow playing() =>
+        (playing: true, head: 0, cutFrame: 0, whole: true, dropped: 0);
+    var number = 0;
+    setUp(() {
+      number = 0;
+      PlayheadTrace.debugFrameNumberOverride = () => number;
+      PlayheadTrace.follow(playing);
+    });
+    tearDown(() {
+      PlayheadTrace.debugFrameNumberOverride = null;
+      PlayheadTrace.unfollow(playing);
+    });
+
+    Future<void> drawn(WidgetTester tester, Iterable<int> numbers) async {
+      for (final each in numbers) {
+        number = each;
+        tester.binding.scheduleFrame();
+        await tester.pump();
+      }
+    }
+
+    void timed(WidgetTester tester, List<int> numbers) =>
+        tester.binding.platformDispatcher.onReportTimings!([
+          for (final each in numbers)
+            FrameTiming(
+              vsyncStart: 0,
+              buildStart: 0,
+              buildFinish: 0,
+              rasterStart: 0,
+              rasterFinish: 0,
+              rasterFinishWallTime: 0,
+              frameNumber: each,
+            ),
+        ]);
+
+    /// Each [kind] line written, its fields after the kind.
+    List<List<String>> written(String kind) => [
+      for (final line in traceFile().readAsLinesSync())
+        if (line.split('\t') case [final at, ...final fields] when at == kind)
+          fields,
+    ];
+    List<int> numbers(String kind) => [
+      for (final [number, ...] in written(kind)) int.parse(number),
+    ];
+
+    testWidgets('each line is written once, however many times the '
+        'timings come', (tester) async {
+      MeasurementMode.debugWindow.value = true;
+      await drawn(tester, [1, 2]);
+      timed(tester, [1]);
+      await drawn(tester, [3]);
+      timed(tester, [2, 3]);
+      MeasurementMode.debugWindow.value = false;
+      expect(numbers('F'), [1, 2, 3]);
+      expect(numbers('T'), [1, 2, 3]);
+    });
+
+    testWidgets('a frame whose timings never come is let go six hundred '
+        'frames on', (tester) async {
+      MeasurementMode.debugWindow.value = true;
+      await drawn(tester, [for (var each = 1; each <= 601; each += 1) each]);
+      timed(tester, [1, 2, 601]);
+      MeasurementMode.debugWindow.value = false;
+      expect(numbers('T'), [2, 601]);
+    });
+
+    testWidgets('a window brought up again begins afresh: what was drawn '
+        'and painted before it went down is not written after', (
+      tester,
+    ) async {
+      MeasurementMode.debugWindow.value = true;
+      await drawn(tester, [1]);
+      PlayheadTrace.screenPainted(
+        Object(),
+        handed: (cut: 'before', frame: 0, shows: true),
+        asked: 1,
+        up: 1,
+      );
+      MeasurementMode.debugWindow.value = false;
+      MeasurementMode.debugWindow.value = true;
+      await drawn(tester, [2]);
+      timed(tester, [1, 2]);
+      MeasurementMode.debugWindow.value = false;
+      expect(numbers('T'), [2], reason: 'the frame before, not timed');
+      expect(
+        [for (final [number, ..., screens] in written('F')) (number, screens)],
+        [('1', ''), ('2', '')],
+        reason: 'the screen painted before, on no frame after',
+      );
+    });
   });
 }
