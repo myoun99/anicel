@@ -7,8 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/brush_stamp_image.dart';
+import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/cel_text.dart';
 import 'package:anicel/src/models/cut_piece.dart';
@@ -21,12 +23,14 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/brush_stroke_commit_data.dart';
 import 'package:anicel/src/services/cel_pixel_overwrite.dart'
     show CelPixelVerb;
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart'
     show CelReadAsNothing;
 
@@ -202,6 +206,14 @@ void main() {
       reason: 'it names the cel',
     );
     expect(
+      find.descendant(
+        of: find.byKey(window),
+        matching: find.text(AppText.strings.unreadCelFileGone),
+      ),
+      findsOneWidget,
+      reason: 'and says why: its file is gone',
+    );
+    expect(
       store.isCelCold(keyOf(session, 'c1')),
       isTrue,
       reason: 'the cel is as it was kept — nothing written to it',
@@ -322,6 +334,32 @@ void main() {
       await tester.tap(find.byKey(cancel));
       await tester.pumpAndSettle();
     }
+
+    testWidgets('🚨확정\'s 재입력 — the last stroke laid down again', (
+      tester,
+    ) => nothingElseThrows(() async {
+      final (:session, :store) = await pump(tester, CanvasTool.brush);
+      final last = workspaceOf(tester).lastStroke!
+        ..hold(
+          BrushStrokeCommitData(
+            sourceDabs: [
+              BrushDab(
+                center: CanvasPoint(x: 20, y: 20),
+                color: 0xFF000000,
+                size: 8,
+                opacity: 1,
+                flow: 1,
+                hardness: 1,
+                tipShape: BrushTipShape.round,
+                pressure: 1,
+                sequence: 0,
+              ),
+            ],
+          ),
+        );
+      expect(last.canReinput, isTrue, reason: '⛔premise');
+      await askedOf(tester, session, store, last.reinput);
+    }));
 
     testWidgets('🚨a pixel verb', (tester) => nothingElseThrows(() async {
       final (:session, :store) = await pump(tester, CanvasTool.brush);
