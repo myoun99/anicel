@@ -143,6 +143,7 @@ abstract final class PlayheadTrace {
     required int? up,
   }) {
     if (!windowUp) {
+      debugTurnedAway += 1;
       return;
     }
     final (cut, frame, shows) = switch (handed) {
@@ -338,10 +339,18 @@ abstract final class PlayheadTrace {
   @visibleForTesting
   static List<String> get debugScreensPainted => List.unmodifiable(_screens);
 
+  /// The paints [screenPainted] turned away with the window down — each
+  /// gathered what it told for nothing, as a paint that asks [windowUp]
+  /// first never does. 🔬검증/메인PC 12-16: with the paint's question gone
+  /// nothing told, the trace turning the paint away itself.
+  @visibleForTesting
+  static int debugTurnedAway = 0;
+
   /// Test hygiene: nothing gathered, and the next write begins the file.
   @visibleForTesting
   static void debugReset() {
     _forget();
     _begun = false;
+    debugTurnedAway = 0;
   }
 }

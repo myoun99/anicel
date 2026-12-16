@@ -629,12 +629,14 @@ void main() {
         run: (landings: landings, frameIsThere: (frame) => frame != 2 || made),
       );
       // The frames the screens painted since last asked, as `cut@frame`.
+      var turnedAway = 0;
       Set<String> heard() {
         final frames = {
           for (final screen in PlayheadTrace.debugScreensPainted)
             if (screen.split(':') case [_, final cut, final frame, ...])
               '$cut@$frame',
         };
+        turnedAway += PlayheadTrace.debugTurnedAway;
         PlayheadTrace.debugReset();
         return frames;
       }
@@ -652,6 +654,13 @@ void main() {
 
       if (!up) {
         expect([first, held, landed], everyElement(isEmpty));
+        // 🔬검증/메인PC 12-16: without the paint's own question, the trace
+        // turned each paint away and nothing told.
+        expect(
+          turnedAway,
+          0,
+          reason: 'a paint asks the window before it gathers what it tells',
+        );
         return;
       }
       expect(first, contains('cut-a@1'));
