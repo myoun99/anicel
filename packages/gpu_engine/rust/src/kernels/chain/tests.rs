@@ -230,7 +230,7 @@ fn each_blur_of_a_chain_is_its_kernel_s() {
         },
     };
     let by_lens = |map| {
-        let out = chain().lens.run(engine, &tiles(picture), RECT, PICTURE, &lens(), map);
+        let out = chain().lens.run(engine, (&tiles(picture), RECT, [Hands::Tiles; 2]), PICTURE, &lens(), map);
         held(&out.expect("blur"))
     };
     let mapped = Op::Lens {
@@ -326,6 +326,63 @@ fn a_colour_a_blur_meets_is_handed_unrounded() {
         assert_same(&in_turn(&[identity.clone(), blurred.clone()]), &alone);
         let steep = [blurred, matrix(graded(3.0, -255.0))];
         assert_ne!(in_turn(&steep), one_by_one(&steep), "the premise: a byte between the two is lost");
+    }
+}
+
+/// A lens blur a blur meets takes the blur's pixels and hands its own on
+/// as the blur keeps them, no byte rounded (I-226 ①): a lens of one pixel
+/// in its stored light gives each pixel back — so before a blur, after it
+/// and between two it is no op at all, as is a lens wherever its map is in
+/// focus. In linear light it hands an opaque picture's bytes back through
+/// sRGB's curve on the 16-bit scale, so is no op before a blur either; and
+/// it puts other bytes than it puts handed tiles.
+#[test]
+fn a_lens_a_blur_meets_is_handed_unrounded() {
+    let picture = |x, y| spotted(99, x, y);
+    let in_turn = |ops: &[Op]| held(&chained(tiles(picture), ops).expect("chain"));
+    let one_by_one = |ops: &[Op]| {
+        let first = chained(tiles(picture), &ops[..1]).expect("chain");
+        held(&chained(first.buffer().clone(), &ops[1..]).expect("chain"))
+    };
+    let opaque = |ops: &[Op]| {
+        held(&chained(tiles(|x, y| texel(97, x, y) | 0xff00_0000), ops).expect("chain"))
+    };
+    let lensed = |radius, light| Op::Lens {
+        picture: PICTURE,
+        lens: Lens { radius, light, ..lens() },
+        map: None,
+    };
+    let pixel = lensed(0.5, Light::STORED);
+    let gaussian = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
+    let line = Op::Line {
+        plate: PICTURE,
+        passes: vec![LinePass::along([1.5, 0.5], 7)],
+    };
+    let blurred = in_turn(std::slice::from_ref(&gaussian));
+    assert_same(&in_turn(&[gaussian.clone(), pixel.clone()]), &blurred);
+    assert_same(&in_turn(&[pixel.clone(), gaussian.clone()]), &blurred);
+    // Where its map is in focus the lens gives the pixel it is handed back.
+    let map_tiles = tiles(|_, _| 0xff00_0000);
+    let in_focus = Op::Lens {
+        picture: PICTURE,
+        lens: lens(),
+        map: Some(BlurMap {
+            tiles: MapTiles::Laid(&map_tiles),
+            channel: MapChannel::Red,
+            focus: Focus {
+                focal: 0.0,
+                inverts: false,
+            },
+        }),
+    };
+    assert_same(&in_turn(&[gaussian.clone(), in_focus]), &blurred);
+    let both = in_turn(&[gaussian.clone(), line.clone()]);
+    assert_same(&in_turn(&[gaussian.clone(), pixel, line]), &both);
+    let linear = Light { linear: true, ..Light::STORED };
+    let gaussian_alone = opaque(std::slice::from_ref(&gaussian));
+    assert_same(&opaque(&[lensed(0.5, linear), gaussian.clone()]), &gaussian_alone);
+    for ops in [[gaussian.clone(), lensed(3.0, linear)], [lensed(3.0, linear), gaussian]] {
+        assert_ne!(in_turn(&ops), one_by_one(&ops), "the premise: a byte between the two is lost");
     }
 }
 
@@ -435,8 +492,8 @@ fn a_chain_runs_its_ops_one_after_another() {
 
     let steps = ops();
     let mut put = Lent::alone(tiles(picture));
-    // The contrast, the Gaussian and the blur along a way after it, at once.
-    for at in [0..1, 1..4, 4..5, 5..6] {
+    // The contrast, the three blurs and the tint after them, at once.
+    for at in [0..1, 1..6] {
         put = chained(put.buffer().clone(), &steps[at]).expect("chain");
     }
     assert_same(&whole, &held(&put));

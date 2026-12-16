@@ -46,7 +46,7 @@ fn sums_runs(@builtin(global_invocation_id) id: vec3<u32>) {
   let run = sums_run(id.x);
   var sum = vec4<u32>(0u);
   for (var x = run.x; x < run.y; x++) {
-    sum += light_read(pixels_in[held_tile_word(x, y)], sums_.light);
+    sum += light_read(held_straight(x, y), sums_.light);
     let at = sums_word(x, y);
     for (var c = 0u; c < 4u; c++) {
       pixels_out[at + c * 2u] = sum[c];

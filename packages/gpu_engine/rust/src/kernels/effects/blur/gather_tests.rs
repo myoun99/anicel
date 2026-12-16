@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 
 use super::super::iris::{Focus, Iris};
 use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, WHITE, pattern, tiles};
-use super::super::{GROUP, TileRect};
+use super::super::{GROUP, Hands, TileRect};
 use super::{BlurMap, Lens, LensBlur, Light, MOST_FRINGE, MapChannel, gather_share, sums_bytes};
 use crate::device::Engine;
 use crate::kernels::effects::tests::rgba;
@@ -92,7 +92,7 @@ fn blurred_in(
         focus,
     });
     let tiles = tiles(engine, rect, pixel);
-    let out = blur.run_in(engine, &tiles, rect, picture, (lens, map), (room, pace))?;
+    let out = blur.run_in(engine, (&tiles, rect, [Hands::Tiles; 2]), picture, (lens, map), (room, pace))?;
     Some(Blurred::read(engine, rect, &out))
 }
 
@@ -388,7 +388,7 @@ fn a_map_short_of_its_rectangle_is_refused() {
     };
     let picture = two.pixels();
     let white = tiles(engine, two, |_, _| WHITE);
-    assert!(blur.run(engine, &white, two, picture, &lens(1.5), Some(map)).is_none());
+    assert!(blur.run(engine, (&white, two, [Hands::Tiles; 2]), picture, &lens(1.5), Some(map)).is_none());
 }
 
 // ---- The ledger ----
@@ -502,7 +502,8 @@ fn a_map_past_a_binding_is_refused() {
     let bytes = map_tiles.size();
     for (room, kept) in [(bytes, true), (bytes - 1, false)] {
         let lens = (&lens(1.5), Some(map));
-        let out = blur.run_in(engine, &picture_tiles, ONE_TILE, ONE_TILE.pixels(), lens, (room, quick()));
+        let handed = (&picture_tiles, ONE_TILE, [Hands::Tiles; 2]);
+        let out = blur.run_in(engine, handed, ONE_TILE.pixels(), lens, (room, quick()));
         assert_eq!(out.is_some(), kept, "a binding of {room}");
     }
 }
@@ -557,7 +558,8 @@ fn a_gather_goes_in_submits_the_budget_holds() {
     let most = pace.chunk(gather_share(3, false), GROUP * GROUP);
     let tiles = tiles(&engine, LEDGER_TILES, pattern);
     let before = engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
-    let out = blur.run_in(&engine, &tiles, LEDGER_TILES, picture, (&lens, None), (room(&engine), pace));
+    let handed = (&tiles, LEDGER_TILES, [Hands::Tiles; 2]);
+    let out = blur.run_in(&engine, handed, picture, (&lens, None), (room(&engine), pace));
     assert!(out.is_some(), "the blur ran");
     let gathers: Vec<u64> = engine
         .queue
@@ -603,7 +605,8 @@ fn a_row_of_the_iris_charges() {
         let run = || {
             let started = std::time::Instant::now();
             let lens = (&lens(radius), None);
-            let out = blur.run_in(engine, &tiles, rect, picture, lens, (room(engine), quick()));
+            let handed = (&tiles, rect, [Hands::Tiles; 2]);
+            let out = blur.run_in(engine, handed, picture, lens, (room(engine), quick()));
             let out = out.expect("blur");
             crate::testing::done_here(engine).expect("done");
             drop(out);

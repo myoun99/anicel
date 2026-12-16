@@ -83,7 +83,7 @@ fn gather_between(a: i32, b: i32, first: i32, last: i32, y: i32) -> array<Wide, 
 
 // Adds `count` of the pixel at (x, y), as the light reads it, to `sum`.
 fn gather_add_pixel(sum: ptr<function, array<Wide, 4>>, x: i32, y: i32, count: i32) {
-  let pixel = light_read(pixels_in[held_tile_word(x, y)], gather.light);
+  let pixel = light_read(held_straight(x, y), gather.light);
   for (var c = 0u; c < 4u; c++) {
     (*sum)[c] = wide_add((*sum)[c], wide_mul_u32(pixel[c], u32(count)));
   }
@@ -189,7 +189,6 @@ fn iris_gather(@builtin(global_invocation_id) id: vec3<u32>) {
   // pushed — where the edge holds a pixel the core does not.
   let pushed = select(0u, gather.fringe, on_outline > on_core);
   let weight = wide_sub(wide_mul_u32(on_outline, 65536u), wide_mul_u32(on_core, pushed));
-  let at = held_tile_word(x, y);
   var mean: vec4<u32>;
   if (wide_less(Wide(0u, 0u), weight)) {
     for (var c = 0u; c < 4u; c++) {
@@ -202,7 +201,12 @@ fn iris_gather(@builtin(global_invocation_id) id: vec3<u32>) {
     }
   } else {
     // An iris that covers no centre — a blur map's in focus — is the pixel.
-    mean = light_read(pixels_in[at], gather.light);
+    mean = light_read(held_straight(x, y), gather.light);
   }
-  pixels_out[at] = light_stored(mean, gather.light);
+  // Stored as a picture stores it, or handed on unrounded (I-226 ①).
+  if (held.target_tiles == 1u) {
+    pixels_out[held_tile_word(x, y)] = light_stored(mean, gather.light);
+  } else {
+    held_write(x, y, light_handed(mean, gather.light));
+  }
 }

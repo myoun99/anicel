@@ -212,11 +212,11 @@ pub(crate) enum MapTiles<'a> {
 impl<'a> Op<'a> {
     /// Whether it takes its pixels unrounded from the op before it and
     /// hands them on so to the op after it, where that one does too
-    /// ([`Hands::Plane`]): fx Gaussian Blur and Directional or Radial Blur,
-    /// whose passes read and put through held.wgsl, and a colour matrix,
-    /// whose pass does where it meets one of them ([`ColourPass`]).
+    /// ([`Hands::Plane`]): fx Gaussian Blur, Directional or Radial Blur and
+    /// Camera Lens Blur, whose passes read and put through held.wgsl, and a
+    /// colour matrix, whose pass does where it meets one ([`ColourPass`]).
     fn holds_planes(&self) -> bool {
-        matches!(self, Op::Gaussian(_) | Op::Line { .. } | Op::Matrix(_))
+        matches!(self, Op::Gaussian(_) | Op::Line { .. } | Op::Lens { .. } | Op::Matrix(_))
     }
 
     /// The steps this op's map is drawn from, where it names a map drawn
@@ -383,7 +383,7 @@ impl Chain {
                         ..
                     }) => return fail("a map drawn from rows is the executor's to draw first"),
                 };
-                self.lens.run(engine, tiles, rect, *picture, lens, map)
+                self.lens.run(engine, (tiles, rect, hands), *picture, lens, map)
             }
             Op::Read { read, rows } => {
                 let rows = rows

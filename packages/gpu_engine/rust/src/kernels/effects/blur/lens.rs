@@ -123,20 +123,21 @@ impl LensSums {
         picture: [i32; 4],
         light: Light,
     ) -> Option<wgpu::Buffer> {
-        let laid = self.lay(engine, tiles, (rect, room(engine)), picture, light)?;
+        let laid = self.lay(engine, tiles, (rect, [Hands::Tiles; 2], room(engine)), picture, light)?;
         let sums = plane(engine, "lens sums", laid.bytes[0]);
         let totals = plane(engine, "lens run totals", laid.bytes[1]);
         encode(engine, &self.passes(tiles, &laid, [&sums, &totals]));
         Some(sums)
     }
 
-    /// The sums' two passes over `picture` as `run` lays them, on bindings
-    /// of `room` bytes — none where it refuses them.
+    /// The sums' two passes over `picture` as `run` lays them — what is
+    /// handed in read as `hands[0]` says, the blur handing on as `hands[1]`
+    /// —, on bindings of `room` bytes: none where it refuses them.
     fn lay(
         &self,
         engine: &Engine,
         tiles: &wgpu::Buffer,
-        (rect, room): (TileRect, u64),
+        (rect, hands, room): (TileRect, [Hands; 2], u64),
         picture: [i32; 4],
         light: Light,
     ) -> Option<Sums> {
@@ -146,14 +147,15 @@ impl LensSums {
         let runs = width.div_ceil(RUN);
         let groups = (runs.div_ceil(GROUP), rows.div_ceil(GROUP));
         let bytes = sums_bytes(picture);
-        checked(engine, tiles, (rect, [Hands::Tiles; 2], room), &bytes, [groups].into_iter())?;
+        checked(engine, tiles, (rect, hands, room), &bytes, [groups].into_iter())?;
         let to = Held::Plane {
             x0: left,
             y0: top,
             width,
         };
         let uniform = wgpu::BufferUsages::UNIFORM;
-        let held = words_buffer(engine, "lens held", &held_words(Held::Tiles, to, rect), uniform);
+        let held = held_words(hands[0].held(rect), to, rect);
+        let held = words_buffer(engine, "lens held", &held, uniform);
         let mut own = light_words.to_vec();
         own.extend([rows, runs]);
         let own = words_buffer(engine, "lens sums pass", &own, uniform);
@@ -290,25 +292,26 @@ impl LensBlur {
         }
     }
 
-    /// Blurs `tiles` — straight RGBA8 over `rect` — by `lens` over the
+    /// Blurs what is handed in over `rect` (`hands[0]`: straight RGBA8
+    /// tiles, or a plane a blur before it put unrounded) by `lens` over the
     /// `picture`, [left, top, right, bottom) inside them, each pixel at the
-    /// level `map` names where there is one. Returns the blurred tiles over
-    /// the same rectangle, nothing outside the picture — or the paper, where
-    /// the lens repeats it. Submits the work; the caller waits. The sums and
-    /// the tiles put are the engine's spares, as a Gaussian's planes and
-    /// tiles are ([`super::run`]). Its gather goes in chunks the device's
-    /// pace sizes, each a submit of its own ([`Self::run_in`]).
+    /// level `map` names where there is one. Returns what it puts over the
+    /// same rectangle as `hands[1]` says, nothing outside the picture — or
+    /// the paper, where the lens repeats it. Submits the work; the caller
+    /// waits. The sums and what it puts are the engine's spares, as a
+    /// Gaussian's planes and tiles are ([`super::run`]). Its gather goes in
+    /// chunks the device's pace sizes, each a submit of its own
+    /// ([`Self::run_in`]).
     pub(crate) fn run(
         &self,
         engine: &Engine,
-        tiles: &wgpu::Buffer,
-        rect: TileRect,
+        (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
         picture: [i32; 4],
         lens: &Lens,
         map: Option<BlurMap<&wgpu::Buffer>>,
     ) -> Option<Lent> {
         let pace = Pace::of(engine)?;
-        self.run_in(engine, tiles, rect, picture, (lens, map), (room(engine), pace))
+        self.run_in(engine, (tiles, rect, hands), picture, (lens, map), (room(engine), pace))
     }
 
     /// `run`, in bands whose sums a binding of `room` bytes holds
@@ -332,8 +335,7 @@ impl LensBlur {
     fn run_in(
         &self,
         engine: &Engine,
-        tiles: &wgpu::Buffer,
-        rect: TileRect,
+        (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
         picture: [i32; 4],
         (lens, map): (&Lens, Option<BlurMap<&wgpu::Buffer>>),
         (room, pace): (u64, Pace),
@@ -375,7 +377,7 @@ impl LensBlur {
         fits(engine, &[], bands.iter().copied().map(groups))?;
         let sums: Vec<Sums> = bands
             .iter()
-            .map(|&band| self.sums.lay(engine, tiles, (rect, room), sums_over(band), lens.light))
+            .map(|&band| self.sums.lay(engine, tiles, (rect, hands, room), sums_over(band), lens.light))
             .collect::<Option<_>>()?;
         let most = [0, 1].map(|k| sums.iter().map(|laid| laid.bytes[k]).max().unwrap_or(0));
         let planes = most.map(|bytes| engine.spares.of(engine, bytes));
@@ -384,10 +386,10 @@ impl LensBlur {
         own.extend([u32::from(lens.paper.is_some()), fringe as u32, laid.reach, laid.rows]);
         own.extend([laid.levels, map.map_or(0, |map| map.channel as u32)]);
         let uniform = wgpu::BufferUsages::UNIFORM;
-        let held = held_words(Held::Tiles, Held::Tiles, rect);
+        let held = held_words(hands[0].held(rect), hands[1].held(rect), rect);
         let held = words_buffer(engine, "lens held", &held, uniform);
         // Nothing outside the pixels the gather puts: zeroed with the passes.
-        let put_bytes = rect.tiles() * TILE_TEXELS * 4;
+        let put_bytes = hands[1].bytes(rect);
         let out = engine.spares.of(engine, put_bytes);
         let map_tiles = map.map_or(tiles, |map| map.tiles);
         let most = pace.chunk(gather_share(laid.reach, fringe > 0), GROUP * GROUP);

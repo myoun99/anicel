@@ -3,15 +3,17 @@
 // on held.wgsl's scale: a channel is 65535 at one, so a pixel read in its
 // stored light with nothing boosted is held_read's, exactly.
 //
-// A stored pixel's straight colour is its bytes widened, or — in linear
-// light — sRGB's curve out of LIGHT_LINEAR. Its luma is Rec. 709's, by
-// the app's weights (`light_luma`). Past the threshold its colour gains
-// t · tint: t = luma · gain · (luma − threshold), tint its own colour over
-// the luma by the saturation and white by the rest — as bright as each
-// other. Then premultiplied, which past 65535 a boosted channel may be:
-// the sums are wide. And back (`light_stored`): what the blur gathered, as
-// a picture stores it — ⛔both ways here, lens_light.glsl's ONE COPY: a
-// pixel read one way and stored another would seam.
+// A pixel's straight colour is held_straight's — a stored word's bytes
+// widened, or what a blur hands on unrounded (I-226 ①) — or, in linear
+// light, sRGB's curve out of LIGHT_LINEAR (light_linear). Its luma is
+// Rec. 709's, by the app's weights (`light_luma`). Past the threshold its
+// colour gains t · tint: t = luma · gain · (luma − threshold), tint its own
+// colour over the luma by the saturation and white by the rest — as bright
+// as each other. Then premultiplied, which past 65535 a boosted channel may
+// be: the sums are wide. And back (`light_stored`, or `light_handed` to an
+// op after it unrounded): what the blur gathered, as a picture stores it —
+// ⛔both ways here, lens_light.glsl's ONE COPY: a pixel read one way and
+// stored another would seam.
 //
 // Needs shared/wide.wgsl, blend/blend.wgsl and held.wgsl.
 
@@ -77,10 +79,37 @@ fn light_luma(colour: vec3<u32>) -> u32 {
   return (2126u * colour.x + 7152u * colour.y + 722u * colour.z + 5000u) / 10000u;
 }
 
-// A stored word as the lens blur sums it: premultiplied on the 16-bit
-// scale, a boosted channel up to 101 times 65535.
-fn light_read(word: u32, light: Light) -> vec4<u32> {
-  let pixel = blend_unpack8(word);
+// sRGB's curve to linear light of a straight channel on the 16-bit scale
+// (I-226 ①: the light of what a blur hands on unrounded): between bytes b
+// and b + 1 the line from the one's light to the next's, to the nearest —
+// LIGHT_LINEAR itself at 257·b, a stored word's light as before. The last
+// line, 254's to 255's, ends at white, so no byte past it is read.
+fn light_linear(channel: u32) -> u32 {
+  let byte = min(channel / 257u, 254u);
+  let low = LIGHT_LINEAR[byte];
+  return low + ((LIGHT_LINEAR[byte + 1u] - low) * (channel - 257u * byte) + 128u) / 257u;
+}
+
+// light_linear the other way: linear light on the 16-bit scale back
+// through sRGB's curve on that scale, by the line it lies on — the last
+// byte up to 254 whose light is no more than it —, a byte's light giving
+// back 257·b, half a step up.
+fn light_unlinear(linear: u32) -> u32 {
+  var byte = 0u;
+  for (var step = 128u; step > 0u; step = step >> 1u) {
+    if (byte + step < 255u && LIGHT_LINEAR[byte + step] <= linear) {
+      byte = byte + step;
+    }
+  }
+  let low = LIGHT_LINEAR[byte];
+  let span = LIGHT_LINEAR[byte + 1u] - low;
+  return 257u * byte + (257u * (linear - low) + span / 2u) / span;
+}
+
+// A straight pixel on the 16-bit scale (held.wgsl's held_straight) as the
+// lens blur sums it: premultiplied on that scale, a boosted channel up to
+// 101 times 65535.
+fn light_read(pixel: vec4<u32>, light: Light) -> vec4<u32> {
   // A clear pixel is nothing, as premultiplying by no alpha below would
   // also make it — skipped for the boost's work, not changed (mutant t1,
   // 11-05: no value tells this line from its absence).
@@ -89,11 +118,7 @@ fn light_read(word: u32, light: Light) -> vec4<u32> {
   }
   var colour = pixel.xyz;
   if (light.linear == 1u) {
-    colour = vec3<u32>(
-      LIGHT_LINEAR[word & 0xffu],
-      LIGHT_LINEAR[(word >> 8u) & 0xffu],
-      LIGHT_LINEAR[(word >> 16u) & 0xffu],
-    );
+    colour = vec3<u32>(light_linear(colour.x), light_linear(colour.y), light_linear(colour.z));
   }
   let luma = light_luma(colour);
   var lit = colour;
@@ -134,12 +159,8 @@ fn light_read(word: u32, light: Light) -> vec4<u32> {
 // (blend_pack8_premultiplied); in linear light each straight channel is put
 // back through sRGB's curve.
 fn light_stored(gathered: vec4<u32>, light: Light) -> u32 {
-  let brightest = max(gathered.x, max(gathered.y, gathered.z));
-  let alpha = min(max(gathered.w, brightest), 65535u);
-  // Past white a channel is cut to it: in linear light the division's bound
-  // below — no byte tells it from its absence, the curve and
-  // blend_pack8_premultiplied stopping at white too (gather mutant l5, 11-05).
-  let covered = vec4<u32>(min(gathered.xyz, vec3<u32>(alpha)), alpha);
+  let covered = light_covered(gathered);
+  let alpha = covered.w;
   if (light.linear == 0u) {
     return blend_pack8_premultiplied(covered);
   }
@@ -153,6 +174,34 @@ fn light_stored(gathered: vec4<u32>, light: Light) -> u32 {
     word = word | (light_encoded(straight) << (c * 8u));
   }
   return word;
+}
+
+// What a lens blur gathered as light_stored covers it, premultiplied on the
+// 16-bit scale: no channel past its alpha.
+fn light_covered(gathered: vec4<u32>) -> vec4<u32> {
+  let brightest = max(gathered.x, max(gathered.y, gathered.z));
+  let alpha = min(max(gathered.w, brightest), 65535u);
+  // Past white a channel is cut to it: in linear light the division's bound
+  // below — no byte tells it from its absence, the curve and
+  // blend_pack8_premultiplied stopping at white too (gather mutant l5, 11-05).
+  return vec4<u32>(min(gathered.xyz, vec3<u32>(alpha)), alpha);
+}
+
+// What a lens blur gathered as it hands it on unrounded (I-226 ①): covered
+// as light_stored covers it, premultiplied on the 16-bit scale — in linear
+// light each straight channel back through sRGB's curve on that scale
+// (light_unlinear).
+fn light_handed(gathered: vec4<u32>, light: Light) -> vec4<u32> {
+  let covered = light_covered(gathered);
+  if (light.linear == 0u || covered.w == 0u) {
+    return covered;
+  }
+  var handed = vec4<u32>(0u, 0u, 0u, covered.w);
+  for (var c = 0u; c < 3u; c++) {
+    let straight = wide_divr(wide_mul_u32(covered[c], 65535u), Wide(covered.w, 0u), 16u);
+    handed[c] = blend_mul(light_unlinear(straight), covered.w);
+  }
+  return handed;
 }
 
 // The least straight light — on the 16-bit scale — each byte from 1 is
