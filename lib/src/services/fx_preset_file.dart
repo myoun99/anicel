@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../models/fx_preset.dart';
 import '../models/import/import_warning.dart';
+import 'anicel_file_head.dart';
 
 /// The extension of an fx preset file Anicel writes itself (I-224).
 const String anicelFxPresetExtension = 'anifxpreset';
@@ -12,7 +13,7 @@ class FxPresetFileException extends ImportRefusal {
 }
 
 /// The format's version. A reader refuses a HIGHER one rather than guess,
-/// as the paper file's does (`sheetFormFileVersion`).
+/// as every library file's does ([readAnicelFileHead]).
 const int fxPresetFileVersion = 1;
 
 /// ONE FX PRESET AS A FILE — what a preset of the library leaves this
@@ -24,32 +25,24 @@ String encodeFxPresetFile(FxPreset preset) => jsonEncode({
 });
 
 FxPreset decodeFxPresetFile(String source) {
-  final Object? decoded;
-  try {
-    decoded = jsonDecode(source);
-  } on FormatException {
-    throw const FxPresetFileException(_notOurs);
-  }
-  if (decoded is! Map<String, dynamic>) {
-    throw const FxPresetFileException(_notOurs);
-  }
-  final version = decoded['anicelFxPreset'];
-  if (version is! int) {
-    throw const FxPresetFileException(_notOurs);
-  }
-  if (version > fxPresetFileVersion) {
-    throw FxPresetFileException(
-      ImportWarning(
-        'fxPresetNewer',
-        'This fx preset file was written by a newer version of Anicel '
-            '(format {version}); this build reads up to {readable}.',
-        {'version': '$version', 'readable': '$fxPresetFileVersion'},
-      ),
-    );
-  }
-  return FxPreset.fromJson(decoded['preset']) ??
-      (throw const FxPresetFileException(_notOurs));
+  final head = readAnicelFileHead(
+    source,
+    kind: 'anicelFxPreset',
+    readable: fxPresetFileVersion,
+    unreadable: _notOurs,
+    notOurs: _notOurs,
+    newer: (
+      key: 'fxPresetNewer',
+      template:
+          'This fx preset file was written by a newer version of Anicel '
+          '(format {version}); this build reads up to {readable}.',
+    ),
+    refuse: _refuse,
+  );
+  return FxPreset.fromJson(head['preset']) ?? _refuse(_notOurs);
 }
+
+Never _refuse(ImportWarning reason) => throw FxPresetFileException(reason);
 
 const ImportWarning _notOurs = ImportWarning(
   'fxPresetNotOurs',

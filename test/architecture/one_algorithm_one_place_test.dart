@@ -1021,8 +1021,24 @@ import '../../tool/refactor/clone_scan.dart';
 /// terms, Clip Studio's menu index). ⛔Not merged, by the rule of three
 /// (CLAUDE.md): two readers. 🔜A third reader that reads a paper's mode
 /// merges the three into one law beside `BrushTextureMode`.
+/// 80 → 78 (2026-12-17, I-224 fx-presets-window). 🔬`clones.dart` on the
+/// lane over master (`86d7d6802`, at 77): one gone, two added. Gone —
+/// `decodeBrushPack | decodeSheetFormFile`: the fx preset's reader made
+/// the third of one head (a JSON object naming its kind and its format, a
+/// newer one refused), read once now (`readAnicelFileHead`). Added —
+///
+///     80 tokens
+///       lib/src/ui/dialogs/fx_preset_doors.dart  pickFxPresetFiles
+///       lib/src/ui/dialogs/sheet_form_doors.dart  pickSheetFormFiles
+///     45 tokens
+///       lib/src/ui/dialogs/fx_preset_doors.dart  bringFxPresetFile
+///       lib/src/ui/dialogs/sheet_form_doors.dart  bringSheetFormFile
+///
+/// a library's door — its files picked, each read and kept, what it added
+/// said — in two libraries (the brush library's door reads every brush
+/// format, not this one): ⛔not merged, by the rule of three.
 void main() {
-  const ceiling = 80;
+  const ceiling = 78;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',
