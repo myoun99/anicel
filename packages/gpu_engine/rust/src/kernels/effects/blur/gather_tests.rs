@@ -272,25 +272,31 @@ fn past_the_paper_its_edge_repeats() {
     }
 }
 
-/// 🗣️I-226-Q4 A (유저 2026-12-16): the menu's Reflect and Wrap Around read
-/// past the paper as if it went on mirrored or wrapped round, however far
-/// the iris reaches — what a lens keeping to no paper puts on a picture
-/// laid out so by hand, on the paper, and nothing off it. A paper four
-/// wide is reached past its far side; in bands of six rows the sums hold
-/// the rows past the paper, each as the edge reads it.
+/// 🗣️I-226-Q4 A (유저 2026-12-16): the menu's Replicate, Reflect and Wrap
+/// Around read past the paper as if it went on, its edge pixels again,
+/// mirrored or wrapped round, however far the iris reaches — what a lens
+/// keeping to no paper puts on a picture laid out so by hand, on the
+/// paper, and nothing off it. A paper four wide is reached past its far
+/// side; in bands of six rows the sums hold the rows past the paper, each
+/// as the edge reads it; and so they do past a picture that is the paper.
 #[test]
-fn past_the_paper_its_pixels_mirror_or_wrap_round() {
-    let [left, top, right, bottom] = [10, 20, 14, 40];
-    let edges: [(Edge, fn(i32, [i32; 2]) -> i32); 2] =
-        [(Edge::Reflect, mirrored), (Edge::Wrap, wrapped)];
+fn past_the_paper_it_reads_as_its_edge_has_it() {
+    let paper = [10, 20, 14, 40];
+    let [left, top, right, bottom] = paper;
+    let edges: [(Edge, fn(i32, [i32; 2]) -> i32); 3] = [
+        (Edge::Repeat, |p, [first, end]| p.clamp(first, end - 1)),
+        (Edge::Reflect, mirrored),
+        (Edge::Wrap, wrapped),
+    ];
     let picture = ONE_TILE.pixels();
     // Sixteen rows of sums: the tile's bytes, bands of six rows.
     let bands = sums_bytes([0, 0, 128, 16])[0];
+    let ways = [("whole", picture, room(rig().engine)), ("bands", picture, bands), ("flush", paper, bands)];
     for (edge, lands) in edges {
         let laid = |x: i32, y: i32| pattern(lands(x, [left, right]), lands(y, [top, bottom]));
         let by_hand = blurred(ONE_TILE, picture, &lens(5.5), laid, None).expect("by hand");
-        let lens = Lens { paper: Some(Paper { rect: [left, top, right, bottom], edge }), ..lens(5.5) };
-        for (how, room) in [("whole", room(rig().engine)), ("bands", bands)] {
+        let lens = Lens { paper: Some(Paper { rect: paper, edge }), ..lens(5.5) };
+        for (how, picture, room) in ways {
             let got = blurred_in(ONE_TILE, picture, (&lens, None), pattern, (room, quick()));
             let got = got.unwrap_or_else(|| panic!("{edge:?} {how}: {}", crate::last_error()));
             for (x, y) in (0..128).flat_map(|y| (0..128).map(move |x| (x, y))) {
