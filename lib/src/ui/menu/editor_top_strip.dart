@@ -8,8 +8,7 @@ import '../../controllers/default_project_helpers.dart'
     show newUntitledProject;
 import '../../core/build_stamp.dart';
 import '../../core/path_names.dart';
-import '../../services/persistence/anicel_file_service.dart'
-    show LostWithItsFile;
+import '../../services/brush_frame_store.dart' show CelKeptIn;
 import '../../services/persistence/anicel_project_archive.dart';
 import '../../services/persistence/app_documents.dart';
 import '../../services/persistence/cel_places.dart';
@@ -1997,16 +1996,16 @@ void _tellWhatTheSaveCouldNotCarry(
     return;
   }
   final strings = AppText.strings;
-  // Each by the file it went with, said as it was (LostWithItsFile).
+  // Each by the file it went with, said as it was (CelKeptIn).
   final told = [
     for (final (file, sentence, heading) in [
       (
-        LostWithItsFile.projectFile,
+        CelKeptIn.projectFile,
         strings.saveCelsLostTemplate,
         strings.saveCelsLostHeading,
       ),
       (
-        LostWithItsFile.runsRoom,
+        CelKeptIn.runsRoom,
         strings.saveCelsLostRoomTemplate,
         strings.saveCelsLostRoomHeading,
       ),

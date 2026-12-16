@@ -2,8 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
-import 'package:anicel/src/services/persistence/anicel_file_service.dart'
-    show LostWithItsFile;
+import 'package:anicel/src/services/brush_frame_store.dart' show CelKeptIn;
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/open_project_file.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -191,7 +190,7 @@ void main() {
 
     // What an earlier, lossy save would have left behind.
     s.projectDoor.celsLostToAMissingFile = {
-      drawnKey: LostWithItsFile.projectFile,
+      drawnKey: CelKeptIn.projectFile,
     };
     await s.projectDoor.writeArchiveCopy(
       '$base/copy.anicel',
@@ -233,7 +232,7 @@ void main() {
     );
     expect(
       s.projectDoor.celsLostToAMissingFile,
-      {drawnKey: LostWithItsFile.projectFile},
+      {drawnKey: CelKeptIn.projectFile},
       reason: 'a copy one cel short says so',
     );
   });

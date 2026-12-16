@@ -232,7 +232,7 @@ class BrushFrameEditingCoordinator {
     try {
       baked = frameStore.bakedSurfaceOrNone(key);
     } on CelUnreadableNow catch (unread) {
-      _unread.missed(frameStore.canonicalKeyOf(key), unread.why);
+      _unread.missed(frameStore.canonicalKeyOf(key), unread);
       rethrow;
     }
     _unread.read(frameStore.canonicalKeyOf(key));
@@ -643,24 +643,25 @@ final class BrushStrokeLanding {
 }
 
 /// A coordinator's cels whose picture would not read the last time a
-/// session was seeded of them, and why — written to by no picture
+/// session was seeded of them, and why and from where — written to by no picture
 /// (`BrushFrameEditingCoordinator.restoreSurfaceSnapshot`): one worked out
 /// of what they were shown as meanwhile is worked out of nothing.
 final class _CelsThatWouldNotRead {
   _CelsThatWouldNotRead(this._sessions);
 
   final BrushFrameEditSessionStore _sessions;
-  final Map<BrushFrameKey, CelReadMiss> _why = {};
+  final Map<BrushFrameKey, CelUnreadableNow> _missed = {};
 
   /// What such a cel is shown as ([shownMeanwhile]): one, so a screen that
   /// keeps what it drew by its surface draws it once.
   BrushEditSessionState? _shown;
 
-  /// [cel] seeded of a picture that would not read, for [why].
-  void missed(BrushFrameKey cel, CelReadMiss why) => _why[cel] = why;
+  /// [cel] seeded of a picture that would not read, as [unread] said.
+  void missed(BrushFrameKey cel, CelUnreadableNow unread) =>
+      _missed[cel] = unread;
 
   /// [cel] seeded of what it holds.
-  void read(BrushFrameKey cel) => _why.remove(cel);
+  void read(BrushFrameKey cel) => _missed.remove(cel);
 
   /// [seed] where a seed goes along with another step — a frame chosen, a
   /// canvas adopted — which goes on whether or not the cel's picture reads:
@@ -676,8 +677,8 @@ final class _CelsThatWouldNotRead {
 
   /// Throws [CelUnreadableNow] for [asked] where [cel] is one.
   void refuseAWriteTo(BrushFrameKey cel, {required BrushFrameKey asked}) {
-    if (_why[cel] case final why?) {
-      throw CelUnreadableNow(asked, why: why);
+    if (_missed[cel] case final unread?) {
+      throw unread.askedAs(asked);
     }
   }
 

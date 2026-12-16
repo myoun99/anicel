@@ -79,6 +79,48 @@ enum CelRead {
   look,
 }
 
+/// Where a cel's bytes are kept when no picture of it is in RAM — the file
+/// a read of them reads ([CelUnreadableNow.keptIn]), and the file a
+/// picture a save could not carry had its only copy in
+/// (`AnicelFileService.save`).
+///
+/// 🚨Told to the person as it was (관제 12-16, card
+/// an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read):
+/// the notice said 「the project file was removed」 for a picture the app
+/// had moved into its own room while memory was full — a wrong reason is
+/// no transparency.
+enum CelKeptIn {
+  /// The saved project file, a stretch of it.
+  projectFile,
+
+  /// The copy the app kept in this run's room ([SessionScratch]).
+  runsRoom;
+
+  /// Where [key] is kept, of its [parks] in the run's room and its
+  /// [stretches] of the project file — its park first: the ONE order every
+  /// read of kept bytes takes, asked by the store ([BrushFrameStore]), by a
+  /// save's writer and by what a save says it lost (`AnicelFileService`).
+  ///
+  /// 🔬Read with the store's every setter (12-16, 관제's keptIn ask): a
+  /// cel is kept in one of the two at most — a park is kept only where
+  /// nothing was, a stretch lets the park go, a cel renamed takes the one
+  /// its old name had — so the order says only where a cel is kept, and
+  /// ↩️till 2026-12-16 three answers that each wrote it out agreed.
+  static ({AnicelCelFileRef ref, CelKeptIn keptIn})? of(
+    BrushFrameKey key, {
+    required Map<BrushFrameKey, AnicelCelFileRef> parks,
+    required Map<BrushFrameKey, AnicelCelFileRef> stretches,
+  }) {
+    if (parks[key] case final parked?) {
+      return (ref: parked, keptIn: runsRoom);
+    }
+    if (stretches[key] case final stretch?) {
+      return (ref: stretch, keptIn: projectFile);
+    }
+    return null;
+  }
+}
+
 /// Why a cel's kept bytes would not read ([CelUnreadableNow.why]).
 enum CelReadMiss {
   /// The file is there and refused the read this moment — a sync client, a
@@ -102,7 +144,7 @@ enum CelReadMiss {
 /// may not take it for none ([BrushFrameStore.bakedSurfaceOrNone]). Its
 /// next read tries again.
 final class CelUnreadableNow implements Exception {
-  CelUnreadableNow(this.cel, {required this.why});
+  CelUnreadableNow(this.cel, {required this.why, required this.keptIn});
 
   /// The cel read.
   final BrushFrameKey cel;
@@ -110,10 +152,19 @@ final class CelUnreadableNow implements Exception {
   /// Why its bytes would not read.
   final CelReadMiss why;
 
+  /// The file its bytes would not read from — what the window says of it
+  /// (공통's four: the project file or the run's room, gone or busy).
+  final CelKeptIn keptIn;
+
+  /// This refusal, said of [asked] — the name a reader asked the cel by.
+  CelUnreadableNow askedAs(BrushFrameKey asked) =>
+      CelUnreadableNow(asked, why: why, keptIn: keptIn);
+
   @override
   String toString() =>
       'CelUnreadableNow: the picture of ${cel.layerId.value}/'
-      '${cel.frameId.value} would not read this moment (${why.name})';
+      '${cel.frameId.value} would not read this moment from the '
+      '${keptIn.name} (${why.name})';
 }
 
 class BrushFrameStore {
@@ -1676,7 +1727,7 @@ class BrushFrameStore {
     if (kept == null) {
       return null;
     }
-    if (kept.parked) {
+    if (kept.keptIn == CelKeptIn.runsRoom) {
       return BusyFile.stands(kept.ref.filePath) ? kept.ref : null;
     }
     if (ahead != null) {
@@ -1927,7 +1978,7 @@ class BrushFrameStore {
     key = _canonicalize(key);
     final kept = _kept(key);
     if (kept == null ||
-        kept.parked ||
+        kept.keptIn == CelKeptIn.runsRoom ||
         _heldAhead.containsKey(key) ||
         !(_keptBytes[key]?.tiles.any(_waits) ?? false)) {
       return Future<void>.value();
@@ -2023,15 +2074,9 @@ class BrushFrameStore {
 
   /// Where a cel that is not hot is kept — its parked blob in the room,
   /// else its stretch of the saved file — or null when it has neither: the
-  /// ONE order every read of the kept bytes takes.
-  ({AnicelCelFileRef ref, bool parked})? _kept(BrushFrameKey key) {
-    final parked = _coldCels[key];
-    if (parked != null) {
-      return (ref: parked, parked: true);
-    }
-    final fileRef = _fileCels[key];
-    return fileRef == null ? null : (ref: fileRef, parked: false);
-  }
+  /// ONE order every read of the kept bytes takes ([CelKeptIn.of]).
+  ({AnicelCelFileRef ref, CelKeptIn keptIn})? _kept(BrushFrameKey key) =>
+      CelKeptIn.of(key, parks: _coldCels, stretches: _fileCels);
 
   /// [_kept]'s ref when it was kept at [canvasSize]: a read at another size
   /// thaws nothing ([currentSurfaceWithoutReplay]).
@@ -2057,7 +2102,11 @@ class BrushFrameStore {
     try {
       return _read(kept);
     } on FileSystemException {
-      throw CelUnreadableNow(key, why: CelReadMiss.of(kept.ref.filePath));
+      throw CelUnreadableNow(
+        key,
+        why: CelReadMiss.of(kept.ref.filePath),
+        keptIn: kept.keptIn,
+      );
     }
   }
 
@@ -2070,7 +2119,7 @@ class BrushFrameStore {
     try {
       return _keptBlob(key);
     } on CelUnreadableNow catch (unread, stack) {
-      if (!_kept(key)!.parked) {
+      if (unread.keptIn == CelKeptIn.projectFile) {
         rethrow;
       }
       // 🚨★★★**THE REF STAYS AND SO DOES THE FILE when this answers
@@ -2086,8 +2135,9 @@ class BrushFrameStore {
   }
 
   /// [kept]'s bytes, the file's refusal thrown where they would not read.
-  static AnicelCelBlob _read(({AnicelCelFileRef ref, bool parked}) kept) =>
-      kept.parked
+  static AnicelCelBlob _read(
+    ({AnicelCelFileRef ref, CelKeptIn keptIn}) kept,
+  ) => kept.keptIn == CelKeptIn.runsRoom
       ? ScratchCelFiles.readOrRefused(kept.ref.filePath)
       // The ref stays: the file still holds these exact bytes, so a later
       // cooling of this (clean) cel is a free drop.
@@ -3876,7 +3926,10 @@ class BrushFrameStore {
       parkAt: ScratchCelFiles.newPath(),
     )) {
       case (blob: final copy, path: final path?, was: _):
-        _keepCopy(key, (ref: _parkedRef(path, copy), parked: true));
+        _keepCopy(
+          key,
+          (ref: _parkedRef(path, copy), keptIn: CelKeptIn.runsRoom),
+        );
       case (blob: final copy, path: null, was: _):
         storeBakedSurface(key, copy.toSurface());
       case null:
@@ -3889,12 +3942,12 @@ class BrushFrameStore {
   /// the copy's — a picture new to its key, and unsaved.
   void _keepCopy(
     BrushFrameKey key,
-    ({AnicelCelFileRef ref, bool parked}) kept,
+    ({AnicelCelFileRef ref, CelKeptIn keptIn}) kept,
   ) {
     _hotWeights.letGo(key);
     _bakedSurfaces.remove(key);
     _letTheFileRefGo(key);
-    if (kept.parked) {
+    if (kept.keptIn == CelKeptIn.runsRoom) {
       // Kept BEFORE what the key kept is let go: it can be the very file.
       _keepCold(key, kept.ref);
     } else {

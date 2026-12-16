@@ -105,8 +105,13 @@ void main() {
   int redAt(BrushFrameStore store, {required int x, required int y}) =>
       byteAt(store, x: x, y: y);
 
-  Matcher unreadAs(CelReadMiss why) =>
-      isA<CelUnreadableNow>().having((miss) => miss.why, 'why', why);
+  /// Refused as unread for [why], its bytes kept in [keptIn] — what the
+  /// window says of it (공통's four: the project file or the run's room,
+  /// gone or busy).
+  Matcher unreadAs(CelReadMiss why, CelKeptIn keptIn) =>
+      isA<CelUnreadableNow>()
+          .having((miss) => miss.why, 'why', why)
+          .having((miss) => miss.keptIn, 'keptIn', keptIn);
 
   /// The cel kept by [family] — parked in the run's room, or a stretch of
   /// the project file — its file away a moment, and how to bring it back.
@@ -142,21 +147,24 @@ void main() {
   // session planted by the screen's asking or by a frame chosen, and a
   // stretch of the file threw its own error out of the screen's asking.
   for (final family in ['room', 'file']) {
+    final keptIn = family == 'room'
+        ? CelKeptIn.runsRoom
+        : CelKeptIn.projectFile;
     group('a cel kept in the $family whose file is gone', () {
       test('🚨is told so, and its first stroke refused', () {
         final (:store, :back) = awayIn(family);
         expect(
           () => store.bakedSurfaceOrNone(cel),
-          throwsA(unreadAs(CelReadMiss.gone)),
+          throwsA(unreadAs(CelReadMiss.gone, keptIn)),
         );
         final coordinator = over(store);
         expect(
           () => coordinator.commitSourceStroke(sourceDabs: [dab(x: 1, y: 1)]),
-          throwsA(unreadAs(CelReadMiss.gone)),
+          throwsA(unreadAs(CelReadMiss.gone, keptIn)),
         );
         expect(
           () => coordinator.restoreSurfaceSnapshot(cel, inked()),
-          throwsA(unreadAs(CelReadMiss.gone)),
+          throwsA(unreadAs(CelReadMiss.gone, keptIn)),
         );
         untouched(store, back);
       });
@@ -172,11 +180,11 @@ void main() {
         );
         expect(
           () => coordinator.commitSourceStroke(sourceDabs: [dab(x: 1, y: 1)]),
-          throwsA(isA<CelUnreadableNow>()),
+          throwsA(unreadAs(CelReadMiss.gone, keptIn)),
         );
         expect(
           () => coordinator.commitSourceStroke(sourceDabs: [dab(x: 1, y: 1)]),
-          throwsA(isA<CelUnreadableNow>()),
+          throwsA(unreadAs(CelReadMiss.gone, keptIn)),
           reason: 'the second stroke too',
         );
         untouched(store, back);
@@ -191,7 +199,7 @@ void main() {
         final coordinator = over(store)..selectFrame(cel);
         expect(
           () => coordinator.commitSourceStroke(sourceDabs: [dab(x: 1, y: 1)]),
-          throwsA(isA<CelUnreadableNow>()),
+          throwsA(unreadAs(CelReadMiss.gone, keptIn)),
           reason: 'chosen',
         );
         coordinator
@@ -199,7 +207,7 @@ void main() {
           ..adoptCanvasSize(canvasSize);
         expect(
           () => coordinator.commitSourceStroke(sourceDabs: [dab(x: 1, y: 1)]),
-          throwsA(isA<CelUnreadableNow>()),
+          throwsA(unreadAs(CelReadMiss.gone, keptIn)),
           reason: 'its canvas adopted there and back',
         );
         untouched(store, back);
@@ -213,7 +221,7 @@ void main() {
     addTearDown(back);
     expect(
       () => store.bakedSurfacesForCut(cel.cutId),
-      throwsA(unreadAs(CelReadMiss.gone)),
+      throwsA(unreadAs(CelReadMiss.gone, CelKeptIn.runsRoom)),
     );
   });
 
@@ -270,7 +278,27 @@ void main() {
       addTearDown(held.closeSync);
       expect(
         () => store.bakedSurfaceOrNone(cel),
-        throwsA(unreadAs(CelReadMiss.busy)),
+        throwsA(unreadAs(CelReadMiss.busy, CelKeptIn.runsRoom)),
+      );
+    },
+    skip: Platform.isWindows ? false : 'a lock refuses a read on Windows',
+  );
+
+  // The window's four (공통, card an-export-goes-out-without-a-cel-it-
+  // could-not-read-a-moment): the room or the project file, gone or busy
+  // — the two gone in the families above, a park busy just before.
+  test(
+    '🚨a stretch of the project file held by another this moment is told '
+    'as busy, and as the project file\'s',
+    () {
+      final store = BrushFrameStore();
+      final file = File(keepInAFile(store, {cel: inked()})[cel]!.filePath);
+      final held = file.openSync(mode: FileMode.append)
+        ..lockSync(FileLock.exclusive);
+      addTearDown(held.closeSync);
+      expect(
+        () => store.bakedSurfaceOrNone(cel),
+        throwsA(unreadAs(CelReadMiss.busy, CelKeptIn.projectFile)),
       );
     },
     skip: Platform.isWindows ? false : 'a lock refuses a read on Windows',
@@ -324,7 +352,7 @@ void main() {
       final coordinator = over(store);
       expect(
         () => coordinator.commitSourceStroke(sourceDabs: [dab(x: 1, y: 1)]),
-        throwsA(unreadAs(CelReadMiss.busy)),
+        throwsA(unreadAs(CelReadMiss.busy, CelKeptIn.runsRoom)),
       );
       Timer(const Duration(milliseconds: 100), held.closeSync);
 

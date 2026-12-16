@@ -144,4 +144,54 @@ void main() {
 
     expect(store.dirtyCelKeysSinceSave, contains(home));
   });
+
+  // 🔬관제 12-16 (card an-edit-can-start-from-an-empty-cel-when-its-room-
+  // file-misses-a-read): a rename moves both of a cel's places, so the one
+  // it lands on could be kept in the room and the file at once — and a
+  // save would read the room while saying the file was lost. It lets what
+  // the name kept go first, so the one order ([CelKeptIn.of]) says only
+  // where it is kept.
+  group('a cel renamed onto one kept elsewhere is kept where it was alone',
+      () {
+    /// [store] with a cel kept in the file ('file') and one parked in the
+    /// run's room ('room'), drawn on — and one drawn after it, kept hot.
+    Future<BrushFrameStore> keptBoth() async {
+      final store = BrushFrameStore();
+      keepInAFile(store, {key('file'): ink(7), key('room'): ink(9)});
+      store
+        ..hotCelByteBudget = 0
+        ..storeBakedSurface(key('room'), ink(11))
+        ..storeBakedSurface(key('last'), ink(13));
+      await store.drainCooling();
+      return store;
+    }
+
+    /// Where [cel] is kept in [store]: in the room, in the file.
+    (bool, bool) keptAt(BrushFrameStore store, BrushFrameKey cel) {
+      final kept = store.bakedSnapshotForSave();
+      return (kept.cold.containsKey(cel), kept.fileRefs.containsKey(cel));
+    }
+
+    test('a park renamed onto a stretch of the file', () async {
+      final store = await keptBoth();
+      expect(keptAt(store, key('room')), (true, false), reason: '⛔premise');
+      expect(keptAt(store, key('file')), (false, true), reason: '⛔premise');
+
+      store.rekeyFrames([(key('room'), key('file'))]);
+
+      expect(keptAt(store, key('file')), (true, false));
+      expect(keptAt(store, key('room')), (false, false));
+    });
+
+    test('a stretch of the file renamed onto a park', () async {
+      final store = await keptBoth();
+      expect(keptAt(store, key('room')), (true, false), reason: '⛔premise');
+      expect(keptAt(store, key('file')), (false, true), reason: '⛔premise');
+
+      store.rekeyFrames([(key('file'), key('room'))]);
+
+      expect(keptAt(store, key('room')), (false, true));
+      expect(keptAt(store, key('file')), (false, false));
+    });
+  });
 }

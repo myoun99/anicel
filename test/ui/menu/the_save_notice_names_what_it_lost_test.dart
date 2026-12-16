@@ -10,8 +10,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track_id.dart';
-import 'package:anicel/src/services/persistence/anicel_file_service.dart'
-    show LostWithItsFile;
+import 'package:anicel/src/services/brush_frame_store.dart' show CelKeptIn;
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/menu/editor_top_strip.dart';
@@ -74,7 +73,7 @@ void main() {
   /// gone — and the notice that tells it, up.
   Future<void> saveLosing(
     WidgetTester tester,
-    Map<BrushFrameKey, LostWithItsFile> lost,
+    Map<BrushFrameKey, CelKeptIn> lost,
   ) async {
     FolderPicker.debugFileExporter =
         ({required String sourcePath, String? suggestedName}) async =>
@@ -136,8 +135,8 @@ void main() {
     );
 
     await saveLosing(tester, {
-      setAside: LostWithItsFile.runsRoom,
-      inTheFile: LostWithItsFile.projectFile,
+      setAside: CelKeptIn.runsRoom,
+      inTheFile: CelKeptIn.projectFile,
     });
 
     final strings = AppText.strings;
@@ -183,8 +182,8 @@ void main() {
       frameId: FrameId('f'),
     );
     await saveLosing(tester, {
-      gone: LostWithItsFile.projectFile,
-      lostDrawing: LostWithItsFile.projectFile,
+      gone: CelKeptIn.projectFile,
+      lostDrawing: CelKeptIn.projectFile,
     });
 
     final strings = AppText.strings;

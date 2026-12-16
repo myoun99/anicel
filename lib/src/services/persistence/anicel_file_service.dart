@@ -92,22 +92,6 @@ class AnicelOpenResult {
 /// ([BrushFrameStore.parkedForSave]) — or null, and the save presses it.
 typedef _ParkOf = Future<AnicelCelFileRef?> Function(BrushFrameKey key);
 
-/// The file a picture a save could not carry had its only copy in, gone
-/// while the project was open ([AnicelFileService.save]).
-///
-/// 🚨Told to the person as it was (관제 12-16, card
-/// an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read):
-/// the notice said 「the project file was removed」 for a picture the app
-/// had moved into its own room while memory was full — a wrong reason is
-/// no transparency.
-enum LostWithItsFile {
-  /// The saved project file the picture was read from.
-  projectFile,
-
-  /// The copy the app kept in this run's room ([SessionScratch]).
-  runsRoom,
-}
-
 /// One dirty cel's save payload, resolved on the UI isolate to a
 /// sendable form (hot surfaces are native-backed and cannot cross).
 class _CelWork {
@@ -644,7 +628,7 @@ class AnicelFileService {
   /// delete it in the Files app, draw, press Save). Those cels are gone —
   /// what this returns is WHICH, so the app can say so instead of the
   /// person finding out later.
-  Future<Map<BrushFrameKey, LostWithItsFile>> save({
+  Future<Map<BrushFrameKey, CelKeptIn>> save({
     required Project project,
     required BrushFrameStore brushFrameStore,
     List<BrushFrameStore> auxCelStores = const [],
@@ -823,8 +807,8 @@ class AnicelFileService {
     /// file the refs now point into is HELD ([OpenProjectFile.hold] — a full
     /// save's rename had to let go of it), and an archive waiting to go
     /// that nothing reads any more is retired ([retireWhenUnread]).
-    Map<BrushFrameKey, LostWithItsFile> settle(
-      Map<BrushFrameKey, LostWithItsFile> lostKeys,
+    Map<BrushFrameKey, CelKeptIn> settle(
+      Map<BrushFrameKey, CelKeptIn> lostKeys,
     ) {
       forgetEach(lostKeys.keys);
       if (adoptRefs) {
@@ -894,12 +878,15 @@ class AnicelFileService {
     /// ref is read from a park: an edit lets the ref go with the picture
     /// it replaces ([BrushFrameStore.storeBakedSurface]), and a hot cel
     /// with a ref is written from RAM.
-    LostWithItsFile lostWith(BrushFrameKey key) =>
-        baked.fileRefs.containsKey(key)
-        ? LostWithItsFile.projectFile
-        : LostWithItsFile.runsRoom;
+    CelKeptIn lostWith(BrushFrameKey key) =>
+        CelKeptIn.of(
+          key,
+          parks: baked.cold,
+          stretches: baked.fileRefs,
+        )?.keptIn ??
+        CelKeptIn.runsRoom;
 
-    Map<BrushFrameKey, LostWithItsFile> lost(
+    Map<BrushFrameKey, CelKeptIn> lost(
       Map<BrushFrameKey, AnicelCelFileRef> adopted, {
       Iterable<BrushFrameKey>? wrote,
       required Set<BrushFrameKey> left,
@@ -1223,25 +1210,22 @@ class AnicelFileService {
         hot: await pressedBlobOnAWorker(key, surface),
       );
     }
-    final cold = baked.cold[key];
-    if (cold != null) {
-      // 🚨★★★**A PARKED CEL IS A REF, NOT A BLOB — and that is the whole
-      // point of the round that parked it.** Cooled cels used to arrive
-      // here as `AnicelCelBlob`s held in RAM, so a save of a project big
-      // enough to have cooled anything had every one of those blobs
-      // resident at once, on top of whatever the save itself needed. They
-      // are files in the run's 이사대기 room now, and the isolate streams
-      // them exactly the way it already streams a cel out of the saved
-      // archive: same path/offset/length, different file.
-      return _CelWork.reading(key, name, cold);
-    }
-    final ref = baked.fileRefs[key];
-    if (ref != null) {
-      // Dirty yet file-backed = a rekeyed cel: pixels unchanged, label
-      // stale — the isolate re-splices the header.
-      return _CelWork.reading(key, name, ref);
-    }
-    return null;
+    // 🚨★★★**A PARKED CEL IS A REF, NOT A BLOB — and that is the whole
+    // point of the round that parked it.** Cooled cels used to arrive here
+    // as `AnicelCelBlob`s held in RAM, so a save of a project big enough to
+    // have cooled anything had every one of those blobs resident at once,
+    // on top of whatever the save itself needed. They are files in the
+    // run's 이사대기 room now, and the isolate streams them exactly the way
+    // it already streams a cel out of the saved archive: same
+    // path/offset/length, different file. Dirty yet file-backed = a
+    // rekeyed cel: pixels unchanged, label stale — the isolate re-splices
+    // the header. Each where [CelKeptIn.of] says it is kept.
+    final kept = CelKeptIn.of(
+      key,
+      parks: baked.cold,
+      stretches: baked.fileRefs,
+    );
+    return kept == null ? null : _CelWork.reading(key, name, kept.ref);
   }
 
   /// Whether the archive at [filePath] is the one [projectIdValue] names.
@@ -1860,10 +1844,14 @@ class AnicelFileService {
     bool fileMissing(String path) =>
         missing[path] ??= !File(path).existsSync();
     bool streamsFromItsRef(BrushFrameKey key) {
-      final ref = baked.fileRefs[key];
-      return ref != null &&
+      final kept = CelKeptIn.of(
+        key,
+        parks: baked.cold,
+        stretches: baked.fileRefs,
+      );
+      return kept?.keptIn == CelKeptIn.projectFile &&
           !dirty.contains(key) &&
-          !(baked.hot.containsKey(key) && fileMissing(ref.filePath));
+          !(baked.hot.containsKey(key) && fileMissing(kept!.ref.filePath));
     }
 
     bool fromRam(BrushFrameKey key) =>

@@ -270,7 +270,7 @@ void main() {
 
     expect(
       lost,
-      {key('p', 'f1'): LostWithItsFile.projectFile},
+      {key('p', 'f1'): CelKeptIn.projectFile},
       reason:
           '⛔f1 lived only in the deleted file. Writing a project one cel '
           'short WITHOUT saying so is the shape this repo refuses for '
@@ -280,6 +280,51 @@ void main() {
       lost,
       isNot(contains(key('p', 'f2'))),
       reason: 'f2 was in RAM, so it was written',
+    );
+  });
+
+  // 관제 12-16 (card an-edit-can-start-from-an-empty-cel-when-its-room-
+  // file-misses-a-read): each kind was pinned by a save that lost that
+  // kind alone, so a save that told every loss by one of them stood green
+  // on the other's pin.
+  test('🚨one save that lost a picture to each — the project file gone, a '
+      'park gone — names each by its own file', () async {
+    const service = AnicelFileService();
+    final path = '${directory.path}/both.anicel';
+    final store = BrushFrameStore();
+    store.storeBakedSurface(key('p', 'f1'), inked(3));
+    store.storeBakedSurface(key('p', 'f2'), inked(5));
+    final project = showingItsCels('p');
+    await service.save(
+      project: project,
+      brushFrameStore: store,
+      filePath: path,
+    );
+    // f1 cools to the file alone; f2 is drawn on and parked in the room,
+    // its only copy; f3, drawn last, stays.
+    store.hotCelByteBudget = 0;
+    store.storeBakedSurface(key('p', 'f2'), inked(9));
+    store.storeBakedSurface(key('p', 'f3'), inked(11));
+    await store.drainCooling();
+    final kept = store.bakedSnapshotForSave();
+    expect(
+      (kept.fileRefs.containsKey(key('p', 'f1')), kept.hot[key('p', 'f1')]),
+      (true, null),
+      reason: '⛔premise: f1 kept in the project file alone',
+    );
+    File(kept.cold[key('p', 'f2')]!.filePath).deleteSync();
+    takeTheFileAway(path);
+
+    expect(
+      await service.save(
+        project: project,
+        brushFrameStore: store,
+        filePath: path,
+      ),
+      {
+        key('p', 'f1'): CelKeptIn.projectFile,
+        key('p', 'f2'): CelKeptIn.runsRoom,
+      },
     );
   });
 
@@ -351,7 +396,7 @@ void main() {
       return store;
     }
 
-    Future<Map<BrushFrameKey, LostWithItsFile>> savedAgain(
+    Future<Map<BrushFrameKey, CelKeptIn>> savedAgain(
       BrushFrameStore store,
       String path,
     ) async {
@@ -392,7 +437,7 @@ void main() {
 
       expect(
         await savedAgain(store, path),
-        {key('p', 'f2'): LostWithItsFile.runsRoom},
+        {key('p', 'f2'): CelKeptIn.runsRoom},
         reason:
             '⛔what was drawn on f2 went with its park: an append that says '
             'it lost nothing tells the person the picture is saved',
@@ -626,8 +671,8 @@ void main() {
         filePath: path,
       ),
       {
-        key('p', 'f1'): LostWithItsFile.projectFile,
-        key('p', 'f3'): LostWithItsFile.projectFile,
+        key('p', 'f1'): CelKeptIn.projectFile,
+        key('p', 'f3'): CelKeptIn.projectFile,
       },
       reason: 'fixture: the two cels that lived only in the file that went',
     );

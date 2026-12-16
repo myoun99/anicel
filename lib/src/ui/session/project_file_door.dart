@@ -279,7 +279,7 @@ class ProjectFileDoor {
   /// not. ⛔The UI has to SHOW this: a save that quietly wrote fewer cels
   /// than it holds is the shape this repo refuses for media, and a cel is
   /// the picture itself.
-  Map<BrushFrameKey, LostWithItsFile> celsLostToAMissingFile = const {};
+  Map<BrushFrameKey, CelKeptIn> celsLostToAMissingFile = const {};
 
   /// Saves the project + every drawn frame into ONE .anicel file (atomic
   /// temp-then-rename write; media stays external with relative paths
@@ -728,7 +728,7 @@ class ProjectFileDoor {
   ///
   /// Answers what the staging save could not carry, as the direct save
   /// does — this path used to drop the answer (F-72).
-  Future<Map<BrushFrameKey, LostWithItsFile>> _saveViaCoordinatedReplace(
+  Future<Map<BrushFrameKey, CelKeptIn>> _saveViaCoordinatedReplace(
     String filePath,
     _SaveCarry carry,
   ) async {
@@ -753,13 +753,13 @@ class ProjectFileDoor {
   /// grant reaches the item and nothing next to it) throws out of the
   /// service, and the staging road takes over — the same swap, from this
   /// run's own room.
-  Future<Map<BrushFrameKey, LostWithItsFile>> _saveCoordinated(
+  Future<Map<BrushFrameKey, CelKeptIn>> _saveCoordinated(
     String filePath,
     _SaveCarry carry, {
     required bool rewriteWhole,
   }) async {
     String? leftBeside;
-    final Map<BrushFrameKey, LostWithItsFile> lost;
+    final Map<BrushFrameKey, CelKeptIn> lost;
     try {
       lost = await _saveArchive(
         filePath,
@@ -922,7 +922,7 @@ class ProjectFileDoor {
   /// itself to say `adoptRefs: false`. It goes through here now (F-123,
   /// 2026-09-15): a field the session adds to every save would otherwise
   /// have had to be remembered there as well.
-  Future<Map<BrushFrameKey, LostWithItsFile>> _saveArchive(
+  Future<Map<BrushFrameKey, CelKeptIn>> _saveArchive(
     String filePath,
     _SaveCarry carry, {
     bool rewriteWhole = false,
