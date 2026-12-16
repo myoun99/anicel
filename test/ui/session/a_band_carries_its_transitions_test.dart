@@ -113,6 +113,23 @@ void main() {
     expect(transitionsOf(s), {11: made});
   });
 
+  // 🔬검증/메인PC 12-17 (card three-band-paste-doors-no-pin-sees-after-f-
+  // 715 ①): the link's door asks the same — its row refusing the cells,
+  // the spans light it.
+  test('a linked paste whose cells its row refuses still lays its spans', () {
+    final s = session();
+    final made = transitionsOf(s)[1]!;
+    final mirror = mirrorsOn(s, drawingRow(s, const []), 1).single;
+    bandOver(s, from: 0, to: made.length + 2).cutRun();
+
+    s.clearFrameRangeSelection();
+    s.standOnRow(LayerRowAddress(mirror), frameIndex: 10);
+    final pill = TimelineToolbarPanelContext(s);
+    expect(pill.canPasteLinkedFrame, isTrue);
+    pill.pasteLinkedFrame();
+    expect(transitionsOf(s), {11: made});
+  });
+
   test('a span that would lie over one standing there is left out', () {
     final s = session();
     final made = transitionsOf(s)[1]!;
@@ -150,6 +167,28 @@ void main() {
       to: other + made.length,
     ).pasteIndependentFrame();
     expect(transitionsOf(s), {1: made, other: made});
+  });
+
+  // 🔬검증/메인PC 12-17 (③): 「선택이 있으면 갈아끼우기」 — the band's spans
+  // go even where every span the paste brings is left out.
+  test('over a band that sweeps the row, a paste whose spans are all left '
+      'out still takes the ones it holds', () {
+    final s = session();
+    final made = transitionsOf(s)[1]!;
+    bandOver(s, from: 0, to: made.length + 2).copyFrame();
+    final nearEnd = s.requireActiveCut.duration - 3;
+    s.transitions.updateTransitionInstructions({
+      ...transitionsOf(s),
+      nearEnd: const InstructionEvent(instructionId: 'fo', length: 2),
+    });
+
+    // The fade would start at nearEnd and reach past the cut's end.
+    bandOver(
+      s,
+      from: nearEnd - 1,
+      to: s.requireActiveCut.duration - 1,
+    ).pasteIndependentFrame();
+    expect(transitionsOf(s), {1: made});
   });
 
   test('an O.L the cut draws but does not edit stays where it is', () {
