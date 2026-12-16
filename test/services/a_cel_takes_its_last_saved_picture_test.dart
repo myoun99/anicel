@@ -21,6 +21,8 @@ import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
+import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
+import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 
 import '../helpers/a_project_showing_its_cels.dart';
 import '../helpers/cels_parked_cold.dart';
@@ -150,6 +152,7 @@ void main() {
       reason: 'an edit the next save writes — no ref into the file kept',
     );
     expect(store.isCelFileBacked(cel), isFalse);
+    coordinator.restoreSurfaceSnapshot(cel, coordinator.currentSurfaceOf(cel));
 
     coordinator.commitSourceStroke(sourceDabs: [dab(x: 1, y: 1)]);
     expect(redAt(store, x: 1, y: 1), lessThan(0x30), reason: 'it landed');
@@ -189,6 +192,18 @@ void main() {
       await coordinator.lastSaved(cel, projectFile: notAProject.path),
       isNull,
     );
+  });
+
+  test('an entry of the cel\'s name that is no cel — a file torn there — '
+      'has no last saved picture', () async {
+    final path = await savedWith({other: inked(0x70)});
+    appendAnicelEntries(
+      path: path,
+      newEntries: {anicelCelEntryName(cel): Uint8List(64)..fillRange(0, 64, 7)},
+    );
+    final coordinator = over(drawnOnAndGone());
+
+    expect(await coordinator.lastSaved(cel, projectFile: path), isNull);
   });
 
   test('a picture saved at a size no session here stands on is none to '
