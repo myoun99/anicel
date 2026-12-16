@@ -9694,16 +9694,31 @@ void main() {
       expect(selects(region, 130, 130), isFalse, reason: 'outside the box');
     });
 
-    testWidgets('🚨a polygon reads it at the tap that closes it', (
-      tester,
-    ) async {
+    /// Over a box traced as a polygon from (20,20) to (120,120), a second
+    /// outline from (70,10) to (140,140), Alt held at the tap that closes
+    /// it — and Shift at the tap that begins it when [shiftAtTheFirst].
+    /// Whether an outline stays open, and the region.
+    Future<(bool, CanvasSelectionRegion)> secondOutline(
+      WidgetTester tester, {
+      bool shiftAtTheFirst = false,
+    }) async {
       final env = await pumpSelectionPanel(
         tester,
         shapeKind: CanvasShapeKind.polygon,
       );
-      Future<void> outline(List<Offset> corners, {bool alt = false}) async {
+      Future<void> outline(
+        List<Offset> corners, {
+        bool alt = false,
+        bool shift = false,
+      }) async {
         for (final corner in corners) {
+          if (shift && corner == corners.first) {
+            await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+          }
           await tapOnLayer(tester, corner);
+          if (shift && corner == corners.first) {
+            await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+          }
         }
         final origin = tester.getTopLeft(find.byKey(layerKey));
         final closing = await tester.startGesture(origin + corners.first);
@@ -9724,16 +9739,39 @@ void main() {
         Offset(120, 120),
         Offset(20, 120),
       ]);
-      await outline(const [
-        Offset(70, 10),
-        Offset(140, 10),
-        Offset(140, 140),
-        Offset(70, 140),
-      ], alt: true);
-      expect(env.commands.hasOpenPolygon, isFalse);
-      final region = env.commands.region!;
+      await outline(
+        const [
+          Offset(70, 10),
+          Offset(140, 10),
+          Offset(140, 140),
+          Offset(70, 140),
+        ],
+        alt: true,
+        shift: shiftAtTheFirst,
+      );
+      return (env.commands.hasOpenPolygon, env.commands.region!);
+    }
+
+    testWidgets('🚨a polygon reads it at the tap that closes it', (
+      tester,
+    ) async {
+      final (open, region) = await secondOutline(tester);
+      expect(open, isFalse);
       expect(selects(region, 45, 60), isTrue);
       expect(selects(region, 100, 60), isFalse, reason: 'taken away');
+    });
+
+    testWidgets('🚨with the Shift its first tap took, a polygon intersects', (
+      tester,
+    ) async {
+      final (open, region) = await secondOutline(
+        tester,
+        shiftAtTheFirst: true,
+      );
+      expect(open, isFalse);
+      expect(selects(region, 45, 60), isFalse, reason: 'outside the outline');
+      expect(selects(region, 100, 60), isTrue, reason: 'in both');
+      expect(selects(region, 130, 130), isFalse, reason: 'outside the box');
     });
   });
 
