@@ -1762,6 +1762,12 @@ class LaneVerbs {
     return null;
   }
 
+  /// Whether the live band holds a key on any lane it sweeps — what a copy
+  /// of it takes beside its cells ([bandKeysOf], [bandKeysBesides]), so
+  /// what the copy is lit for with no drawing in it (F-715).
+  bool get bandHoldsKeys =>
+      _bandLaneSpans().any((lane) => keyCopyOf(lane) != null);
+
   /// What a copy of the live band takes of the lane rows of layers whose
   /// cells it does not take ([cellRows] — those it takes with their cells,
   /// [bandKeysOf]): a layer it swept only the lanes of, and the camera row.

@@ -185,11 +185,14 @@ class FrameClipboard implements BringsMedia {
       return null;
     }
     final active = _selection.activeLayer;
-    if (active == null || !active.kind.takesAuthoredCels) {
+    if (active == null) {
       return null;
     }
     final band = _band;
-    final row = band?.seatOf(active) ?? active;
+    final row = _rowPressedOn(active, band);
+    if (row == null) {
+      return null;
+    }
     return ClipboardPlace._(
       row: row,
       panel: panel,
@@ -204,6 +207,33 @@ class FrameClipboard implements BringsMedia {
       band: band,
     );
   }
+
+  /// The row a press on [active] works on: the seat [band] gives it, or —
+  /// stood on a row the band holds that takes no cels, the camera's or the
+  /// transition's — the band's first row that does; with no band, [active]
+  /// where it takes cels.
+  ///
+  /// 🗣️F-715 (유저 2026-12-16): 「선택범위 안 잘라내기는 자유롭게」 — a band
+  /// swept down from the camera row cuts what one swept up to it does.
+  /// ↩️The row stood on had to take cels: a sweep begun on the camera row
+  /// sat dark over the drawings it held.
+  Layer? _rowPressedOn(Layer active, _ClipboardBand? band) =>
+      switch ((band, band?.seatOf(active))) {
+        (_, final seat?) when seat.kind.takesAuthoredCels => seat,
+        (final band?, _?) => band.rows
+            .map((id) => _celRowOf(band, id))
+            .nonNulls
+            .firstOrNull,
+        _ => active.kind.takesAuthoredCels ? active : null,
+      };
+
+  /// [id]'s row as a band seats it ([_seatsOf]) — a conte line by its first
+  /// piece — where it takes cels; else null.
+  Layer? _celRowOf(_ClipboardBand band, LayerId id) =>
+      switch (band.lineOf[id]?.first.layer ?? _project.rangeLayerById(id)) {
+        final row? when row.kind.takesAuthoredCels => row,
+        _ => null,
+      };
 
   /// The STORYBOARD's place: the track's S row its rail stands on, at the
   /// track's playhead — the row and the frame as the row itself keys them,
@@ -322,7 +352,14 @@ class FrameClipboard implements BringsMedia {
     if (place == null || place._bandMissesTheRow) {
       return false;
     }
-    return _drawingNamedAt(place) != null;
+    // 🗣️F-715 (유저 2026-12-16): 「선택범위에 있는건 잘라내기 가능하면 다
+    // 잘라내고 붙여넣을때 불가능한 행이나 상황이면 무시되도록. 즉 선택범위 안
+    // 잘라내기는 자유롭게 가능해야하는게 규칙」. A band takes what it holds —
+    // a drawing, or keys on the lanes it sweeps (the camera's among them).
+    // ↩️A drawing was asked of the band, the standing copy's gate (2026-07):
+    // a band of keys and empty cells sat dark, the camera's keys in it.
+    return _drawingNamedAt(place) != null ||
+        (place._band != null && _laneVerbs.bandHoldsKeys);
   }
 
   /// The drawing a copy — or a cut — at [place] names: standing, the one
@@ -470,15 +507,17 @@ class FrameClipboard implements BringsMedia {
     // 잘라내기 lifted them out and orphaned them. They come BACK on the
     // paste (same ids, so it is the same cel), and gating on "the layer
     // still has it" would have made cut-then-paste-back impossible while
-    // the button sat lit.
-    if (copied.cels.any((cel) => cel.id == copied.frameId)) {
+    // the button sat lit. A band that held no drawing has none to link
+    // (F-715): its room is all it asks.
+    final anchor = copied.frameId;
+    if (anchor == null || copied.cels.any((cel) => cel.id == anchor)) {
       return _onRoomFor(landing);
     }
 
     return _controllers.timelineController.canPasteLinkedFrameAt(
       layer: row,
       frameIndex: landing.at.index,
-      copiedFrameId: copied.frameId,
+      copiedFrameId: anchor,
     );
   }
 
@@ -489,7 +528,9 @@ class FrameClipboard implements BringsMedia {
     }
 
     final label =
-        celNumberOf(copiedFrame.frameName) ?? copiedFrame.frameId.value;
+        celNumberOf(copiedFrame.frameName) ??
+        copiedFrame.frameId?.value ??
+        '-';
     return 'Copy: $label';
   }
 
@@ -908,8 +949,12 @@ class FrameClipboard implements BringsMedia {
   void cutRunAtCurrentFrame() => cutAt(timelinePlace);
 
   void cutAt(ClipboardPlace? place) {
-    final frame = place == null ? null : _drawingNamedAt(place);
-    if (place == null || frame == null || !canCutAt(place)) {
+    if (place == null || !canCutAt(place)) {
+      return;
+    }
+    final frame = _drawingNamedAt(place);
+    final clip = _clipToBank(place, frame);
+    if (clip == null) {
       return;
     }
     final layer = place._row;
@@ -930,7 +975,7 @@ class FrameClipboard implements BringsMedia {
     // What the cut empties on the rows whose blocks are their base's — read
     // off the row as the press found it, before anything is lifted.
     final emptied = _picturesACutEmpties(place);
-    _bank(place: place, frame: frame, clip: _clipToBank(place, frame));
+    _bank(place: place, frame: frame, clip: clip);
     // 🚨결정 14 ②ⓐ — the lift takes every row the copy just banked, in ONE
     // undo. ⛔It reads the CLIPBOARD's rows rather than re-resolving the
     // band: the two must not be able to disagree about which rows were
@@ -1057,11 +1102,13 @@ class FrameClipboard implements BringsMedia {
   void copyFrameAtCurrentFrame() => copyAt(timelinePlace);
 
   void copyAt(ClipboardPlace? place) {
-    final frame = place == null ? null : _drawingNamedAt(place);
-    if (place == null || frame == null || !canCopyAt(place)) {
+    if (place == null || !canCopyAt(place)) {
       return;
     }
-    _bank(place: place, frame: frame, clip: _clipToBank(place, frame));
+    final frame = _drawingNamedAt(place);
+    if (_clipToBank(place, frame) case final clip?) {
+      _bank(place: place, frame: frame, clip: clip);
+    }
   }
 
   /// The clip a copy — or a 잘라내기 (F-277) — of [frame] on [layer] banks.
@@ -1089,13 +1136,17 @@ class FrameClipboard implements BringsMedia {
   /// along would ghost the paste past the one comma it was asked to be.
   ///
   /// ⛔The gate leaves no third case: a selection that misses this row
-  /// stood the press down ([canCopyAt]).
-  TimelineClipRow _clipToBank(ClipboardPlace place, Frame frame) {
-    final band = place._band;
-    return band == null
-        ? _oneCellOf(frame.id, saying: _sayingOf(place._row, frame.id))
-        : _bandRunOf(place._row, band);
-  }
+  /// stood the press down ([canCopyAt]) — null only standing on no drawing,
+  /// which the gate stands down too.
+  TimelineClipRow? _clipToBank(ClipboardPlace place, Frame? frame) =>
+      switch ((place._band, frame)) {
+        (final band?, _) => _bandRunOf(place._row, band),
+        (null, final frame?) => _oneCellOf(
+          frame.id,
+          saying: _sayingOf(place._row, frame.id),
+        ),
+        (null, null) => null,
+      };
 
   /// One comma of [frameId] — the whole clip a copy or a cut with nothing
   /// selected banks — [saying] what the drawing's blocks say.
@@ -1132,7 +1183,7 @@ class FrameClipboard implements BringsMedia {
   /// ([cutRunAtCurrentFrame]).
   void _bank({
     required ClipboardPlace place,
-    required Frame frame,
+    required Frame? frame,
     required TimelineClipRow clip,
   }) {
     final layer = place._row;
@@ -1156,8 +1207,8 @@ class FrameClipboard implements BringsMedia {
     _board._take(_CopiedFrameReference(
       from: this,
       layerId: layer.id,
-      frameId: frame.id,
-      frameName: frame.name,
+      frameId: frame?.id,
+      frameName: frame?.name,
       clip: clip,
       cels: cels,
       sounds: _soundsCarriedOn(layers, cels),
@@ -1752,10 +1803,8 @@ class FrameClipboard implements BringsMedia {
       for (final id in band.rows)
         if (id == stoodOn.id || band.lineHolds(id, stoodOn.id))
           stoodOn
-        else if (band.lineOf[id]?.first.layer ??
-                _project.rangeLayerById(id)
-            case final row? when row.kind.takesAuthoredCels)
-          row,
+        else
+          ?_celRowOf(band, id),
     ];
   }
 
@@ -2661,8 +2710,9 @@ class _CopiedFrameReference implements BoardCopy {
   /// The ANCHOR cel — what the status line names and what the old one-cel
   /// paste gate asks about. It is the clip's first drawing, kept as its own
   /// field because "is there something to paste into this row" is a
-  /// question about a cel belonging to a layer, not about a run.
-  final FrameId frameId;
+  /// question about a cel belonging to a layer, not about a run. Null for a
+  /// band that held no drawing — its keys alone (F-715).
+  final FrameId? frameId;
   final String? frameName;
 
   /// 🚨T3 — the run that was copied, 코마째 — or, copied standing, one comma
