@@ -6,11 +6,12 @@ import '../helpers/source_body.dart';
 
 /// 🔬F-718 (유저 2026-12-16 「출력버튼 누르면 윈도우 알림음 … 필요없어보이니
 /// 관련 알림음 삭제」): a pen's tap on 出力 opened the save dialog, and the
-/// tap's mouse echo, which Windows sends after the tip comes up, landed on
-/// the window the dialog had disabled — Windows' beep for a click on a
-/// blocked window, five of five; a real mouse's click, none (검증/서피스
-/// 12-17 02:13). The runner answers that echo's WM_SETCURSOR itself, so
-/// DefWindowProc never beeps for it.
+/// tap's mouse echo, which Windows sends after the tip comes up, came to the
+/// window the dialog had disabled — Windows' beep for a click on a blocked
+/// window, five of five; a real mouse's click, none (검증/서피스 12-17 02:13).
+/// The WM_SETCURSOR Windows sends the blocked window for it carries no mark
+/// — a real click's carries the same (04:22) — so the runner tells the echo
+/// by the lift that owes it.
 ///
 /// ⚠️A SOURCE PIN, because this suite runs no runner: it can say what the
 /// window answers; no beep under a pen and the beep under a mouse are the
@@ -21,31 +22,73 @@ void main() {
     'windows/runner/flutter_window.cpp',
   ).readAsStringSync().replaceAll('\r\n', '\n');
 
-  test('an echo on a blocked window is a button going down where Windows '
-      'found a disabled window, marked as made from a pen or a touch', () {
+  test('a lift that owes an echo is a pen or a finger coming up', () {
     expect(
-      sourceBodyOf(source, 'bool IsAnEchoOnABlockedWindow('),
+      sourceBodyOf(source, 'bool IsATapsLift('),
       contains(
-        'return LOWORD(set_cursor) == HTERROR &&\n'
-        '         IsMouseButtonDown(HIWORD(set_cursor)) && '
-        'MadeFromAPointer();',
+        'return message == WM_POINTERUP &&\n'
+        '         ::GetPointerType(GET_POINTERID_WPARAM(wparam), &type) &&\n'
+        '         (type == PT_PEN || type == PT_TOUCH);',
       ),
     );
   });
 
-  test('the window answers it before DefWindowProc can — and lets every '
-      'other WM_SETCURSOR on', () {
+  test('half a click on a blocked window: HTERROR read signed, a button '
+      'going down or up', () {
+    expect(
+      sourceBodyOf(source, 'bool IsAClickOnABlockedWindow('),
+      contains(
+        'return static_cast<short>(LOWORD(set_cursor)) == HTERROR &&\n'
+        '         (IsMouseButtonDown(mouse) || IsMouseButtonUp(mouse));',
+      ),
+    );
+  });
+
+  test('the view owes an echo from a lift, and is paid by any button '
+      'coming up to it', () {
+    final view = sourceBodyOf(
+      source,
+      'LRESULT CALLBACK FlutterWindow::LetGoWithWindows(',
+    );
+    expect(
+      view,
+      contains(
+        '    if (IsMouseButtonUp(message)) {\n'
+        '      self->echo_owed_ = false;\n'
+        '    }\n'
+        '  } else if (IsATapsLift(message, wparam)) {\n'
+        '    self->echo_owed_ = true;',
+      ),
+    );
+  });
+
+  test('the blocked window answers both halves of the echo owed before '
+      'DefWindowProc can, its lift paying it — and a window that hears '
+      'again is owed nothing', () {
     final window = sourceBodyOf(source, 'FlutterWindow::MessageHandler(');
     expect(
       window,
       contains(
         '    case WM_SETCURSOR:\n'
-        '      // The view\'s own goes to DefWindowProc, which asks this '
-        'window first.\n'
-        '      if (IsAnEchoOnABlockedWindow(lparam)) {\n'
+        '      // The echo a lift owes, handed to no window: both its halves '
+        'are\n'
+        '      // answered here, and its lift pays it.\n'
+        '      if (echo_owed_ && IsAClickOnABlockedWindow(lparam)) {\n'
+        '        echo_owed_ = !IsMouseButtonUp(HIWORD(lparam));\n'
         '        return TRUE;\n'
         '      }\n'
         '      break;',
+      ),
+    );
+    expect(
+      window,
+      contains(
+        '    case WM_ENABLE:\n'
+        '      if (wparam) {\n'
+        '        // A window that hears again is owed no echo of a lift '
+        'before it.\n'
+        '        echo_owed_ = false;\n'
+        '      }',
       ),
     );
     expect(
