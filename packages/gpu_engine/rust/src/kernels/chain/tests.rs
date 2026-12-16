@@ -279,7 +279,9 @@ fn a_blur_cut_into_its_passes_is_the_blur() {
     };
     assert_same(&in_turn(&[still, Op::Gaussian(whole)]), &gaussian);
 
-    let plate = [-100, 10, 200, 240];
+    // Over the whole rectangle, so what is handed reaches its first column
+    // and its last (a plane a pixel off lost one, mutant m8, 12-16).
+    let plate = PICTURE;
     let passes = [LinePass::along([1.5, 0.5], 7), LinePass::along([-0.5, 1.5], 5)];
     let along = in_turn(&[Op::Line { plate, passes: passes.to_vec() }]);
     let each = passes.map(|pass| Op::Line { plate, passes: vec![pass] });
