@@ -161,6 +161,13 @@
 # a lane holding work nobody committed are not taken. ⚠️The script before
 # THIS fails 10 of the 30 there: it takes nothing from the line, and every
 # land lands alone.
+# 🆕And the lease (same day, a-landing-drops-an-offer-sent-again-while-it-
+# waited — section D3, 334 checks in all): an offer sent again after the
+# land asked the mirror what it held, and before the land took it off,
+# stays there — the `git` in front of the real one makes that send in that
+# very gap — and the next receive lands it. ⚠️A land whose delete holds no
+# lease fails 4 of the 6 there, and section D2 none: it takes the new
+# offer off, and nothing lands it.
 #
 # usage: bash tool/lane_test.sh [<another lane.sh to try>]
 SCRIPT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lane.sh}"
@@ -305,13 +312,23 @@ EOF
 # `git` writes down every call that reaches the mirror (the remote named
 # backup) and whether it was let ask for a login, then hands every call,
 # that one too, to the real git.
+# Told LANE_TEST_SEND_AGAIN="<branch> <worktree>", it first sends that
+# worktree's commit to the mirror as <branch> when a call comes to take
+# <branch> off it: a send made after the land asked what the branch held
+# and before it took it off — the race, every time (section D3).
 REAL_GIT="$(command -v git)"
 cat > "$E/bin/git" <<EOF
 #!/bin/bash
 case " \$* " in *" backup "*)
   case " \$* " in *" push "*|*" fetch "*|*" ls-remote "*)
     echo "\$* prompt=\${GIT_TERMINAL_PROMPT:-} gcm=\${GCM_INTERACTIVE:-}" >> "\$LANE_TEST_LOG.mirror" ;;
-  esac ;;
+  esac
+  if [ -n "\${LANE_TEST_SEND_AGAIN:-}" ]; then
+    case " \$* " in *" push "*" --delete \${LANE_TEST_SEND_AGAIN%% *} "*)
+      "$REAL_GIT" -C "\${LANE_TEST_SEND_AGAIN#* }" push -q --force "$E/mirror.git" \\
+        "HEAD:refs/heads/\${LANE_TEST_SEND_AGAIN%% *}" ;;
+    esac
+  fi ;;
 esac
 exec "$REAL_GIT" "\$@"
 EOF
@@ -464,6 +481,23 @@ has "the next receive lands what was sent again" "$O" "merged work/surface11/aga
 check "the fix is on master" "$(cat "$E/home/a3.txt" 2>/dev/null)" "a fix sent while the land waited"
 lacks "and now the offer left the mirror" "$(mirror_heads)" "sent/surface11/again"
 lacks "and its stamp" "$(mirror_heads)" "gated/surface11/again"
+quiet "$E/away" sync
+
+say "D3 an offer sent again AFTER the land asked what it held, and BEFORE the land took it off, stays — the lease is on the commit asked about"
+quiet "$E/away" open race; commit "$AW/lane-surface11-race" r1.txt "the commit received"
+quiet "$E/away" send race
+quiet "$E/home" receive surface11/race
+commit "$AW/lane-surface11-race" r2.txt "a fix sent in the race"
+RACE=$(git -C "$AW/lane-surface11-race" rev-parse HEAD)
+O=$(LANE_TEST_SEND_AGAIN="sent/surface11/race $AW/lane-surface11-race" out "$E/home" land surface11/race)
+has "the commit received lands" "$O" "merged work/surface11/race"
+check "the offer sent in the race is still on the mirror" "$(git -C "$E/mirror.git" rev-parse -q --verify sent/surface11/race)" "$RACE"
+check "incoming offers it again" "$(cd "$E/home" && bash tool/lane.sh incoming | grep -c '^surface11/race$')" 1
+quiet "$E/home" receive surface11/race
+O=$(out "$E/home" land surface11/race)
+has "the next receive lands it" "$O" "merged work/surface11/race"
+check "the fix is on master" "$(cat "$E/home/r2.txt" 2>/dev/null)" "a fix sent in the race"
+lacks "and now the offer left the mirror" "$(mirror_heads)" "sent/surface11/race"
 quiet "$E/away" sync
 
 say "E home: a lane gated on its very commit, on a trunk that has not moved, lands UNMEASURED AGAIN"
