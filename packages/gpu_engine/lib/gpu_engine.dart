@@ -3476,12 +3476,14 @@ class GpuPlan implements _OfAnEngine {
   );
 
   /// Adds to effect chain [chain] fx Directional or Radial Blur's [passes]
-  /// over [plate], inside the chain's tiles.
+  /// over [plate] — past it as its [edge] has it — inside the chain's
+  /// tiles.
   void chainLine(
     int chain,
     (int, int, int, int) plate,
-    List<GpuLinePass> passes,
-  ) {
+    List<GpuLinePass> passes, {
+    GpuEdge edge = GpuEdge.black,
+  }) {
     if (passes.any((pass) => pass.first.length != 4 || pass.each.length != 4)) {
       throw ArgumentError('maps of four, column by column');
     }
@@ -3505,6 +3507,7 @@ class GpuPlan implements _OfAnEngine {
           _plan,
           chain,
           _rect(arena, plate),
+          edge.id,
           taps,
           maps,
           passes.length,

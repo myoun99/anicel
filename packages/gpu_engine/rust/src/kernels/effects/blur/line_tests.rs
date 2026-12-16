@@ -6,8 +6,10 @@
 
 use std::sync::OnceLock;
 
-use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, WHITE, pattern, tiles, white};
-use super::super::{Hands, TileRect, bands};
+use super::super::pictures::{
+    Blurred, LEDGER_TILES, ONE_TILE, WHITE, mirrored, pattern, tiles, white, wrapped,
+};
+use super::super::{Edge, Hands, TileRect, bands};
 use super::{IDENTITY, LineBlur, LinePass, MOST_TAPS, planes, puts};
 use crate::device::Engine;
 use crate::kernels::composite::TILE_TEXELS;
@@ -37,6 +39,16 @@ fn rig() -> &'static Rig {
 fn blur(
     rect: TileRect,
     plate: [i32; 4],
+    passes: &[LinePass],
+    pixel: impl Fn(i32, i32) -> u32,
+) -> Option<Blurred> {
+    blur_past(rect, (plate, Edge::Nothing), passes, pixel)
+}
+
+/// `blur`, reading past the plate as its edge has it.
+fn blur_past(
+    rect: TileRect,
+    plate: ([i32; 4], Edge),
     passes: &[LinePass],
     pixel: impl Fn(i32, i32) -> u32,
 ) -> Option<Blurred> {
@@ -211,9 +223,11 @@ fn a_pass_past_its_words_is_refused() {
 // ---- The ledger ----
 
 /// A line, two lines one after the other, a zoom and a spin with a shift,
-/// on plates inside the tiles and on all of them. Every map is a sum of
+/// on plates inside the tiles and on all of them, nothing read past them;
+/// then the spin, the zoom and the two lines on a plate inside the tiles
+/// read past as each edge but Black has it. Every map is a sum of
 /// products, the same double on every device.
-fn scenes() -> Vec<([i32; 4], Vec<LinePass>)> {
+fn scenes() -> Vec<(([i32; 4], Edge), Vec<LinePass>)> {
     let whole = LEDGER_TILES.pixels();
     let spin = LinePass {
         taps: 9,
@@ -222,16 +236,19 @@ fn scenes() -> Vec<([i32; 4], Vec<LinePass>)> {
         first: [0.6, 0.8, -0.8, 0.6],
         each: [0.96, -0.28, 0.28, 0.96],
     };
+    let zoom = about([100.25, 130.5], IDENTITY, [1.0625, 0.0, 0.0, 1.0625], 8);
+    let lines = vec![LinePass::along([3.0, 0.0], 5), LinePass::along([0.0, 2.25], 3)];
+    let inside = [-100, 10, 250, 200];
     vec![
-        (whole, vec![LinePass::along([1.5, -0.5], 7)]),
-        (
-            [-100, 10, 250, 200],
-            vec![LinePass::along([3.0, 0.0], 5), LinePass::along([0.0, 2.25], 3)],
-        ),
-        (whole, vec![about([100.25, 130.5], IDENTITY, [1.0625, 0.0, 0.0, 1.0625], 8)]),
+        ((whole, Edge::Nothing), vec![LinePass::along([1.5, -0.5], 7)]),
+        ((inside, Edge::Nothing), lines.clone()),
+        ((whole, Edge::Nothing), vec![zoom]),
         // Inside the tiles on every side, so each side's pixels past the
         // plate are there to be wrongly read.
-        ([-120, 6, 200, 250], vec![spin]),
+        (([-120, 6, 200, 250], Edge::Nothing), vec![spin]),
+        ((inside, Edge::Repeat), vec![spin]),
+        ((inside, Edge::Reflect), vec![zoom]),
+        ((inside, Edge::Wrap), lines),
     ]
 }
 
@@ -240,7 +257,7 @@ fn every_device_blurs_the_pinned_picture() {
     let bytes: Vec<u8> = scenes()
         .into_iter()
         .flat_map(|(plate, passes)| {
-            blur(LEDGER_TILES, plate, &passes, pattern).expect("blur").words
+            blur_past(LEDGER_TILES, plate, &passes, pattern).expect("blur").words
         })
         .flat_map(|word| word.to_le_bytes())
         .collect();
@@ -249,9 +266,10 @@ fn every_device_blurs_the_pinned_picture() {
 
 // ---- Bands ----
 
-/// `blur`, its planes in bands a binding of `room` bytes holds.
+/// `blur_past` of the ledger's pattern, its planes in bands a binding of
+/// `room` bytes holds.
 fn blur_in(
-    plate: [i32; 4],
+    plate: ([i32; 4], Edge),
     passes: &[LinePass],
     room: u64,
 ) -> Option<Blurred> {
@@ -269,13 +287,13 @@ fn blur_in(
 #[test]
 fn a_pass_reads_the_rows_its_taps_land_on() {
     let down = LinePass::along([0.0, 2.25], 3);
-    assert_eq!(down.reads(WHOLE_TILE, [10, 20]), [5, 25]);
-    assert_eq!(down.reads(WHOLE_TILE, [0, 4]), [0, 9]);
-    assert_eq!(down.reads(WHOLE_TILE, [124, 128]), [119, 128]);
-    assert_eq!(down.reads(WHOLE_TILE, [7, 7]), [7, 7]);
+    assert_eq!(down.reads((WHOLE_TILE, Edge::Nothing), [10, 20]), [5, 25]);
+    assert_eq!(down.reads((WHOLE_TILE, Edge::Nothing), [0, 4]), [0, 9]);
+    assert_eq!(down.reads((WHOLE_TILE, Edge::Nothing), [124, 128]), [119, 128]);
+    assert_eq!(down.reads((WHOLE_TILE, Edge::Nothing), [7, 7]), [7, 7]);
     let turn = about(MIDDLE, QUARTER_TURN, IDENTITY, 1);
-    assert_eq!(turn.reads(WHOLE_TILE, [10, 12]), [0, 128]);
-    assert_eq!(turn.reads([40, 0, 50, 128], [10, 12]), [38, 53]);
+    assert_eq!(turn.reads((WHOLE_TILE, Edge::Nothing), [10, 12]), [0, 128]);
+    assert_eq!(turn.reads(([40, 0, 50, 128], Edge::Nothing), [10, 12]), [38, 53]);
 }
 
 /// The last pass puts the band, each before it what the next reads; the
@@ -286,10 +304,10 @@ fn the_passes_before_the_last_put_what_the_next_reads() {
     let down = LinePass::along([0.0, 2.25], 3);
     let across = LinePass::along([3.0, 0.0], 5);
     let passes = [across, down, down];
-    assert_eq!(puts(&passes, WHOLE_TILE, [10, 20]), vec![[0, 30], [5, 25], [10, 20]]);
-    assert_eq!(planes(&passes, WHOLE_TILE, [10, 20]), 128 * 30 * 8);
-    assert_eq!(puts(&[down], WHOLE_TILE, [10, 20]), vec![[10, 20]]);
-    assert_eq!(planes(&[down], WHOLE_TILE, [10, 20]), 0);
+    assert_eq!(puts(&passes, (WHOLE_TILE, Edge::Nothing), [10, 20]), vec![[0, 30], [5, 25], [10, 20]]);
+    assert_eq!(planes(&passes, (WHOLE_TILE, Edge::Nothing), [10, 20]), 128 * 30 * 8);
+    assert_eq!(puts(&[down], (WHOLE_TILE, Edge::Nothing), [10, 20]), vec![[10, 20]]);
+    assert_eq!(planes(&[down], (WHOLE_TILE, Edge::Nothing), [10, 20]), 0);
 }
 
 /// Pictures of more than one pass blurred in bands, a binding holding the
@@ -298,7 +316,10 @@ fn the_passes_before_the_last_put_what_the_next_reads() {
 /// for byte (connection-round-checklist
 /// ④): two lines, a line, a zoom and a line, and a line and a small spin —
 /// what a band's taps read past it, and what those read in turn, are worked
-/// out again as the whole works them out.
+/// out again as the whole works them out —, read past the plate as nothing,
+/// its nearest pixel and its pixels mirrored. Wrapped, a band at either
+/// side reads the far one: its planes hold the whole plate, so the whole
+/// goes as one.
 #[test]
 fn a_picture_in_bands_is_blurred_as_it_is_whole() {
     let zoom = about([100.25, 130.5], IDENTITY, [1.02, 0.0, 0.0, 1.02], 4);
@@ -317,15 +338,19 @@ fn a_picture_in_bands_is_blurred_as_it_is_whole() {
     ];
     for (plate, passes) in scenes {
         let [_, top, _, bottom] = plate;
-        let middle = top + (bottom - top) / 2;
-        let quarter = planes(&passes, plate, [middle - (bottom - top + 3) / 4, middle]);
-        let room = quarter.max(LEDGER_TILES.tiles() * TILE_TEXELS * 4);
-        let cut = bands([top, bottom], |band| planes(&passes, plate, band) <= room);
-        let count = cut.map_or(0, |cut| cut.len());
-        assert!(count >= 2, "{plate:?}: {count} bands");
-        let whole = blur(LEDGER_TILES, plate, &passes, pattern).expect("whole");
-        let banded = blur_in(plate, &passes, room).expect("bands");
-        assert!(banded.words == whole.words, "{plate:?}: the bands put the whole's bytes");
+        for edge in [Edge::Nothing, Edge::Repeat, Edge::Reflect] {
+            let middle = top + (bottom - top) / 2;
+            let quarter = planes(&passes, (plate, edge), [middle - (bottom - top + 3) / 4, middle]);
+            let room = quarter.max(LEDGER_TILES.tiles() * TILE_TEXELS * 4);
+            let cut = bands([top, bottom], |band| planes(&passes, (plate, edge), band) <= room);
+            let count = cut.map_or(0, |cut| cut.len());
+            assert!(count >= 2, "{plate:?} {edge:?}: {count} bands");
+            let whole = blur_past(LEDGER_TILES, (plate, edge), &passes, pattern).expect("whole");
+            let banded = blur_in((plate, edge), &passes, room).expect("bands");
+            assert!(banded.words == whole.words, "{plate:?} {edge:?}: the bands put the whole's bytes");
+        }
+        let wrapped = |band| planes(&passes, (plate, Edge::Wrap), band);
+        assert_eq!(wrapped([top, top + 1]), wrapped([top, bottom]), "{plate:?}");
     }
 }
 
@@ -337,8 +362,8 @@ fn tiles_past_a_binding_are_refused() {
     let tiles = tiles(engine, LEDGER_TILES, pattern);
     let (plate, one) = (LEDGER_TILES.pixels(), [LinePass::along([1.5, -0.5], 7)]);
     let bytes = tiles.size();
-    assert!(blur.run_in(engine, (&tiles, LEDGER_TILES, [Hands::Tiles; 2]), plate, &one, bytes).is_some());
-    assert!(blur.run_in(engine, (&tiles, LEDGER_TILES, [Hands::Tiles; 2]), plate, &one, bytes - 1).is_none());
+    assert!(blur.run_in(engine, (&tiles, LEDGER_TILES, [Hands::Tiles; 2]), (plate, Edge::Nothing), &one, bytes).is_some());
+    assert!(blur.run_in(engine, (&tiles, LEDGER_TILES, [Hands::Tiles; 2]), (plate, Edge::Nothing), &one, bytes - 1).is_none());
 }
 
 /// A pass alone reads the tiles and puts them, and holds no plane: it goes
@@ -351,9 +376,129 @@ fn a_pass_alone_needs_no_plane() {
     let one = [LinePass::along([1.5, -0.5], 7)];
     let room = LEDGER_TILES.tiles() * TILE_TEXELS * 4;
     let whole = blur(LEDGER_TILES, plate, &one, pattern).expect("whole");
-    let alone = blur_in(plate, &one, room).expect("a pass alone");
+    let alone = blur_in((plate, Edge::Nothing), &one, room).expect("a pass alone");
     assert!(alone.words == whole.words);
     let turned = [one[0], about([64.5, 128.5], QUARTER_TURN, IDENTITY, 1)];
-    assert_eq!(planes(&turned, plate, [0, 1]), room * 2);
-    assert!(blur_in(plate, &turned, room).is_none());
+    assert_eq!(planes(&turned, (plate, Edge::Nothing), [0, 1]), room * 2);
+    assert!(blur_in((plate, Edge::Nothing), &turned, room).is_none());
+}
+
+// ---- Past the plate ----
+
+/// Where `edge` reads `p` of the plate's `[first, end)`, by hand.
+fn read_at(edge: Edge, p: i32, span: [i32; 2]) -> i32 {
+    match edge {
+        Edge::Nothing => p,
+        Edge::Repeat => p.clamp(span[0], span[1] - 1),
+        Edge::Reflect => mirrored(p, span),
+        Edge::Wrap => wrapped(p, span),
+    }
+}
+
+/// The ledger's pattern laid past `plate` as `edge` reads it there.
+fn laid_past(plate: [i32; 4], edge: Edge) -> impl Fn(i32, i32) -> u32 {
+    let [left, top, right, bottom] = plate;
+    move |x, y| pattern(read_at(edge, x, [left, right]), read_at(edge, y, [top, bottom]))
+}
+
+/// A read past the plate's lines takes one run of them, first to last:
+/// held to the plate where nothing is read past it; its nearest line where
+/// it repeats; the lines it mirrors to, over a fold the first or the last
+/// too; the far side's where it wraps — and the whole plate once a run
+/// would break in two.
+#[test]
+fn a_read_past_the_plate_takes_one_run_of_its_lines() {
+    let plate = [10, 20];
+    let cases = [
+        (Edge::Nothing, [5, 15], [10, 15]),
+        (Edge::Nothing, [22, 30], [20, 20]),
+        (Edge::Repeat, [5, 15], [10, 15]),
+        (Edge::Repeat, [22, 30], [19, 20]),
+        (Edge::Repeat, [0, 5], [10, 11]),
+        (Edge::Reflect, [12, 14], [12, 14]),
+        (Edge::Reflect, [-5, 0], [15, 20]),
+        (Edge::Reflect, [5, 15], [10, 15]),
+        (Edge::Reflect, [15, 25], [15, 20]),
+        (Edge::Reflect, [0, 12], [10, 20]),
+        (Edge::Reflect, [5, 25], [10, 20]),
+        (Edge::Wrap, [22, 25], [12, 15]),
+        (Edge::Wrap, [-8, -2], [12, 18]),
+        (Edge::Wrap, [5, 15], [10, 20]),
+    ];
+    for (edge, span, run) in cases {
+        assert_eq!(edge.hull(span, plate), run, "{edge:?} over {span:?}");
+    }
+}
+
+/// Past its plate a pass reads the picture as the edge has it, and puts
+/// nothing: a line, a zoom and a spin, each edge but Black, are the same
+/// passes over the pattern the hand laid so past the plate, read by a
+/// plate wider than they reach. Two lines are too, mirrored and wrapped:
+/// what the first put, read past the plate as the edge has it, is what it
+/// puts out there over the pattern laid so.
+#[test]
+fn past_the_plate_a_pass_reads_as_its_edge_has_it() {
+    let plate = [-60, 30, 140, 200];
+    let spin = LinePass {
+        taps: 5,
+        step: [0.5, 0.25],
+        centre: [10.25, 120.75],
+        first: [0.995, 0.0998, -0.0998, 0.995],
+        each: [0.9988, -0.0499, 0.0499, 0.9988],
+    };
+    let zoom = about([100.25, 130.5], [0.97, 0.0, 0.0, 0.97], [1.02, 0.0, 0.0, 1.02], 3);
+    let along = LinePass::along;
+    let lines = [along([3.0, 0.0], 5), along([0.0, 2.25], 3)];
+    let mut cases: Vec<(Edge, Vec<LinePass>)> = Vec::new();
+    for edge in [Edge::Repeat, Edge::Reflect, Edge::Wrap] {
+        cases.extend([(edge, vec![along([1.5, -0.5], 7)]), (edge, vec![zoom]), (edge, vec![spin])]);
+    }
+    cases.extend([(Edge::Reflect, lines.to_vec()), (Edge::Wrap, lines.to_vec())]);
+    let [left, top, right, bottom] = plate;
+    for (edge, passes) in cases {
+        let past = blur_past(LEDGER_TILES, (plate, edge), &passes, pattern).expect("past");
+        let laid = blur(LEDGER_TILES, LEDGER_TILES.pixels(), &passes, laid_past(plate, edge))
+            .expect("laid");
+        let [x0, y0, x1, y1] = LEDGER_TILES.pixels();
+        for (x, y) in (y0..y1).flat_map(|y| (x0..x1).map(move |x| (x, y))) {
+            let on = (left..right).contains(&x) && (top..bottom).contains(&y);
+            let want = if on { laid.at(x, y) } else { 0 };
+            assert_eq!(past.at(x, y), want, "{edge:?} {passes:?} at ({x}, {y})");
+        }
+    }
+}
+
+/// Each pass reads past the plate what the pass before it put, as the edge
+/// has it: two remaps, every pixel's centre to a pixel's centre — a
+/// quarter turn, then twice as far out, both reading far past the plate —
+/// are each pass alone over what the one before put, whole and in bands.
+#[test]
+fn each_pass_reads_past_the_plate_what_the_one_before_put() {
+    let plate = [-60, 30, 140, 200];
+    let passes = [
+        about([20.5, 90.5], QUARTER_TURN, IDENTITY, 1),
+        about([100.5, 60.5], [2.0, 0.0, 0.0, 2.0], IDENTITY, 1),
+    ];
+    let room = LEDGER_TILES.tiles() * TILE_TEXELS * 4;
+    for edge in [Edge::Repeat, Edge::Reflect, Edge::Wrap] {
+        let first = blur_past(LEDGER_TILES, (plate, edge), &passes[..1], pattern).expect("first");
+        let then = blur_past(LEDGER_TILES, (plate, edge), &passes[1..], |x, y| first.at(x, y))
+            .expect("then");
+        let both = blur_past(LEDGER_TILES, (plate, edge), &passes, pattern).expect("both");
+        assert!(both.words == then.words, "{edge:?}: whole");
+        let banded = blur_in((plate, edge), &passes, room).expect("bands");
+        assert!(banded.words == then.words, "{edge:?}: in bands");
+    }
+}
+
+/// Read past the plate, a tap lands where line.wgsl takes it, inside an
+/// i32 of Q.16: a zoom thrice as far out about a centre 30000 pixels off
+/// lands past it and is refused. Reading nothing past the plate, the same
+/// pass reads nothing there and goes.
+#[test]
+fn a_tap_read_past_the_plate_lands_inside_its_words() {
+    let far = about([-30000.5, 64.5], [3.0, 0.0, 0.0, 3.0], IDENTITY, 1);
+    assert!(blur(ONE_TILE, WHOLE_TILE, &[far], pattern).is_some());
+    assert!(blur_past(ONE_TILE, (WHOLE_TILE, Edge::Reflect), &[far], pattern).is_none());
+    assert!(crate::last_error().contains("lands a tap past"), "{}", crate::last_error());
 }

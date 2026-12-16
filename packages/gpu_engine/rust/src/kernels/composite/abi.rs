@@ -1104,10 +1104,11 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_gaussian(
 }
 
 /// Adds to effect chain `chain` fx Directional or Radial Blur's `count`
-/// passes over `plate`, [left, top, right, bottom): pass i of `taps[i]`
-/// taps and twelve of `maps` — its step, centre, first and each, as
-/// [`LinePass`] has them. 0, or -1 where the plan has no such chain; see
-/// the last error.
+/// passes over `plate`, [left, top, right, bottom) — past it read as
+/// `edge` has it, the app's menu word (`Edge::of_menu`) —: pass i of
+/// `taps[i]` taps and twelve of `maps` — its step, centre, first and each,
+/// as [`LinePass`] has them. 0, or -1 where the plan has no such chain or
+/// the edge is none of the menu's; see the last error.
 ///
 /// # Safety
 /// `plan` is live, `plate` holds four words, `taps` `count` and `maps`
@@ -1117,10 +1118,15 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_line(
     plan: *mut Planned,
     chain: u32,
     plate: *const i32,
+    edge: u32,
     taps: *const u32,
     maps: *const f64,
     count: usize,
 ) -> i32 {
+    let Some(edge) = Edge::of_menu(edge) else {
+        fail::<()>(format!("an edge of {edge}, none of the menu's four"));
+        return -1;
+    };
     // SAFETY: see the function's contract.
     let (plan, plate, taps, maps) = unsafe {
         (
@@ -1138,7 +1144,7 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_line(
         each: [m[8], m[9], m[10], m[11]],
     };
     let passes = taps.iter().zip(maps.chunks_exact(12)).map(pass).collect();
-    plan.op(chain, Op::Line { plate, passes }, None)
+    plan.op(chain, Op::Line { plate, edge, passes }, None)
 }
 
 /// Adds to effect chain `chain` fx Camera Lens Blur over `picture`, [left,

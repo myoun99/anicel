@@ -364,7 +364,9 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(gpu_engine_plan_chain_keys(plan, 0, 0), 0);
         let blurred = gpu_engine_plan_chain_gaussian(plan, 0, sigmas.as_ptr(), reaches.as_ptr(), repeat.as_ptr(), 1, repeat.as_ptr());
         assert_eq!(blurred, 0);
-        assert_eq!(gpu_engine_plan_chain_line(plan, 0, plate.as_ptr(), taps.as_ptr(), passes.as_ptr(), 2), 0);
+        let refused = gpu_engine_plan_chain_line(plan, 0, plate.as_ptr(), 4, taps.as_ptr(), passes.as_ptr(), 2);
+        assert_eq!(refused, -1, "an edge of 4");
+        assert_eq!(gpu_engine_plan_chain_line(plan, 0, plate.as_ptr(), 3, taps.as_ptr(), passes.as_ptr(), 2), 0);
         for (on, edge) in [(paper.as_ptr(), 0), (std::ptr::null(), 2), (paper.as_ptr(), 4)] {
             let refused = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), true, on, edge, 0);
             assert_eq!(refused, -1, "an edge of {edge}, a paper or none");
@@ -419,7 +421,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                     edge: Edge::Repeat,
                     puts: repeat,
                 }),
-                Op::Line { plate, passes: vec![line(0), line(1)] },
+                Op::Line { plate, edge: Edge::Wrap, passes: vec![line(0), line(1)] },
                 Op::Lens {
                     picture,
                     lens: lens_of(&lens, true, Some(Paper { rect: paper, edge: Edge::Reflect })),

@@ -221,8 +221,13 @@ fn each_blur_of_a_chain_is_its_kernel_s() {
 
     let plate = [-100, 10, 200, 240];
     let passes = vec![LinePass::along([1.5, 0.5], 7)];
-    let line = chain().line.run(engine, (&tiles(picture), RECT, [Hands::Tiles; 2]), plate, &passes);
-    assert_same(&blurred(Op::Line { plate, passes }), &held(&line.expect("blur")));
+    let line = |edge| {
+        let out = chain().line.run(engine, (&tiles(picture), RECT, [Hands::Tiles; 2]), (plate, edge), &passes);
+        held(&out.expect("blur"))
+    };
+    let wrapped = Op::Line { plate, edge: Edge::Wrap, passes: passes.clone() };
+    assert_same(&blurred(wrapped), &line(Edge::Wrap));
+    assert_ne!(line(Edge::Wrap), line(Edge::Nothing));
 
     let map_tiles = tiles(|x, y| texel(94, x, y));
     let map = BlurMap {
@@ -286,6 +291,7 @@ fn a_blur_cut_into_its_passes_is_the_blur() {
     // Gaussian alone.
     let still = Op::Line {
         plate: [-100, 10, 200, 240],
+        edge: Edge::Nothing,
         passes: vec![LinePass::along([0.0, 0.0], 1)],
     };
     assert_same(&in_turn(&[still, Op::Gaussian(whole)]), &gaussian);
@@ -294,8 +300,8 @@ fn a_blur_cut_into_its_passes_is_the_blur() {
     // and its last (a plane a pixel off lost one, mutant m8, 12-16).
     let plate = PICTURE;
     let passes = [LinePass::along([1.5, 0.5], 7), LinePass::along([-0.5, 1.5], 5)];
-    let along = in_turn(&[Op::Line { plate, passes: passes.to_vec() }]);
-    let each = passes.map(|pass| Op::Line { plate, passes: vec![pass] });
+    let along = in_turn(&[Op::Line { plate, edge: Edge::Nothing, passes: passes.to_vec() }]);
+    let each = passes.map(|pass| Op::Line { plate, edge: Edge::Nothing, passes: vec![pass] });
     assert_same(&in_turn(&each), &along);
     assert_ne!(one_by_one(&each), along, "the premise: a byte between the two is lost");
 }
@@ -320,6 +326,7 @@ fn a_colour_a_blur_meets_is_handed_unrounded() {
     let gaussian = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
     let line = Op::Line {
         plate: PICTURE,
+        edge: Edge::Nothing,
         passes: vec![LinePass::along([1.5, 0.5], 7)],
     };
     let both = in_turn(&[gaussian.clone(), line.clone()]);
@@ -360,6 +367,7 @@ fn a_lens_a_blur_meets_is_handed_unrounded() {
     let gaussian = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
     let line = Op::Line {
         plate: PICTURE,
+        edge: Edge::Nothing,
         passes: vec![LinePass::along([1.5, 0.5], 7)],
     };
     let blurred = in_turn(std::slice::from_ref(&gaussian));
@@ -418,6 +426,7 @@ fn each_op_puts_into_buffers_taken_again_what_it_puts_into_new_ones() {
         Op::Gaussian(blur(1.0, 0.7, Edge::Nothing)),
         Op::Line {
             plate: [-100, 10, 200, 240],
+            edge: Edge::Nothing,
             passes: vec![LinePass::along([1.5, 0.5], 7), LinePass::along([-0.5, 1.5], 5)],
         },
         // Over a picture inside the rectangle, as the other two put.
@@ -475,6 +484,7 @@ fn a_chain_runs_its_ops_one_after_another() {
             Op::Gaussian(blur(1.0, 0.7, Edge::Nothing)),
             Op::Line {
                 plate: [-100, 10, 200, 240],
+                edge: Edge::Nothing,
                 passes: vec![LinePass::along([1.5, 0.5], 7)],
             },
             Op::Lens {
@@ -689,6 +699,7 @@ fn a_mix_between_two_blurs_hands_its_pixels_on_unrounded() {
     let first = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
     let second = Op::Line {
         plate: PICTURE,
+        edge: Edge::Nothing,
         passes: vec![LinePass::along([1.5, 0.5], 7)],
     };
     let mixed = |mix, against| {

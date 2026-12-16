@@ -217,6 +217,46 @@ impl Edge {
             Self::Wrap => 4,
         }
     }
+
+    /// The run of the paper's lines, [first, end), that reads over the
+    /// lines `span`, [from, to), take as edge.wgsl's `edge_at` has them —
+    /// one run, first to last: held to the paper where nothing is read
+    /// past it; past it its nearest line where it repeats; where it mirrors
+    /// or wraps, the lines they land on, or the whole paper once that run
+    /// would break in two.
+    pub(crate) fn hull(self, [from, to]: [i32; 2], [first, end]: [i32; 2]) -> [i32; 2] {
+        let n = end - first;
+        match self {
+            Self::Nothing => {
+                let from = from.clamp(first, end);
+                [from, to.clamp(from, end)]
+            }
+            Self::Repeat => [from.clamp(first, end - 1), (to - 1).clamp(first, end - 1) + 1],
+            Self::Reflect | Self::Wrap => {
+                let period = if self == Self::Wrap { n } else { 2 * n };
+                // Where edge_at takes a read at `p` (edge.wgsl's own sum —
+                // a wrap's never mirrors), and the paper's length the
+                // line lies in, counted from its first.
+                let at = |p: i32| {
+                    let q = (p - first).rem_euclid(period);
+                    first + if q >= n { period - 1 - q } else { q }
+                };
+                let piece = |p: i32| (p - first).div_euclid(n);
+                let (a, b) = (at(from), at(to - 1));
+                let (low, high) = (a.min(b), a.max(b));
+                match (self, piece(to - 1) - piece(from)) {
+                    (_, 0) => [low, high + 1],
+                    // Over one fold: the paper's last line where it turns
+                    // back from going on, its first where it turns again.
+                    (Self::Reflect, 1) => {
+                        let fold = if piece(from).rem_euclid(2) == 0 { end - 1 } else { first };
+                        [low.min(fold), high.max(fold) + 1]
+                    }
+                    _ => [first, end],
+                }
+            }
+        }
+    }
 }
 
 /// The paper a blur keeps to — [left, top, right, bottom), nothing put past

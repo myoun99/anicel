@@ -41,7 +41,7 @@ use crate::kernels::effects::MATRIX_WORDS;
 use crate::kernels::effects::blur::colour::ColourPass;
 use crate::kernels::effects::blur::mix::MixPass;
 use crate::kernels::effects::blur::gaussian::{Blur, Gaussian};
-use crate::kernels::effects::blur::{Hands, TileRect};
+use crate::kernels::effects::blur::{Edge, Hands, TileRect};
 use crate::kernels::shared::room;
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, LensBlur};
 use crate::kernels::effects::blur::line::{LineBlur, LinePass};
@@ -59,8 +59,9 @@ pub(crate) enum Op<'a> {
     Keys(KeyChain),
     /// fx Gaussian Blur, the Gaussian itself a way a pass.
     Gaussian(Blur),
-    /// fx Directional or Radial Blur's passes over `plate`.
-    Line { plate: [i32; 4], passes: Vec<LinePass> },
+    /// fx Directional or Radial Blur's passes over `plate`, reading past it
+    /// as `edge` has it.
+    Line { plate: [i32; 4], edge: Edge, passes: Vec<LinePass> },
     /// fx Camera Lens Blur over `picture`, through the blur map where one
     /// is named — its tiles laid, or drawn from the rows it reads
     /// ([`MapTiles`]).
@@ -396,8 +397,8 @@ impl Chain {
             Op::Matrix(matrix) => self.colour.run(engine, (tiles, rect, hands), matrix),
             Op::Keys(keys) => coloured(Through { keys: Some(keys), matrix: None }),
             Op::Gaussian(blur) => self.gaussian.run(engine, (tiles, rect, hands), blur),
-            Op::Line { plate, passes } => {
-                self.line.run(engine, (tiles, rect, hands), *plate, passes)
+            Op::Line { plate, edge, passes } => {
+                self.line.run(engine, (tiles, rect, hands), (*plate, *edge), passes)
             }
             Op::Lens { picture, lens, map } => {
                 let map = match *map {
