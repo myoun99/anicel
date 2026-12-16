@@ -105,24 +105,28 @@ final class UnreadCelsOfAnEdit {
     }
   }
 
-  /// The window's one sentence of why they would not read: of the cel that
-  /// says the most — ⚠️공통's choice (12-16): 「gone」 over 「busy」, as a
-  /// file that is gone does not come back by waiting, and a sentence of
-  /// 「busy」 would let the person wait for it — the first of them, and the
-  /// file it was kept in (브러시/렌더링, `CelKeptIn`, 12-17).
-  String get whyWords {
-    final said = misses.values.firstWhere(
-      (miss) => miss.why == CelReadMiss.gone,
-      orElse: () => misses.values.first,
-    );
-    final strings = AppText.strings;
-    return switch ((said.keptIn, said.why)) {
-      (CelKeptIn.projectFile, CelReadMiss.gone) => strings.unreadCelFileGone,
-      (CelKeptIn.projectFile, CelReadMiss.busy) => strings.unreadCelFileBusy,
-      (CelKeptIn.runsRoom, CelReadMiss.gone) => strings.unreadCelRoomGone,
-      (CelKeptIn.runsRoom, CelReadMiss.busy) => strings.unreadCelRoomBusy,
-    };
-  }
+  /// The window's one sentence of why they would not read
+  /// ([unreadCelWhyWords]).
+  String get whyWords => unreadCelWhyWords(misses.values);
+}
+
+/// The window's one sentence of why [misses] would not read: of the cel
+/// that says the most — ⚠️공통's choice (12-16): 「gone」 over 「busy」, as a
+/// file that is gone does not come back by waiting, and a sentence of
+/// 「busy」 would let the person wait for it — the first of them, and the
+/// file it was kept in (브러시/렌더링, `CelKeptIn`, 12-17).
+String unreadCelWhyWords(Iterable<CelUnreadableNow> misses) {
+  final said = misses.firstWhere(
+    (miss) => miss.why == CelReadMiss.gone,
+    orElse: () => misses.first,
+  );
+  final strings = AppText.strings;
+  return switch ((said.keptIn, said.why)) {
+    (CelKeptIn.projectFile, CelReadMiss.gone) => strings.unreadCelFileGone,
+    (CelKeptIn.projectFile, CelReadMiss.busy) => strings.unreadCelFileBusy,
+    (CelKeptIn.runsRoom, CelReadMiss.gone) => strings.unreadCelRoomGone,
+    (CelKeptIn.runsRoom, CelReadMiss.busy) => strings.unreadCelRoomBusy,
+  };
 }
 
 /// 🚨THE window an edit of cels whose pictures would not read puts up —

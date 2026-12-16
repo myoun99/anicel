@@ -4,6 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/brush_frame_store.dart'
+    show CelKeptIn, CelReadMiss, CelUnreadableNow;
 import 'package:anicel/src/ui/dialogs/unread_cel_window.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
@@ -23,6 +31,40 @@ void main() {
   const reset = ValueKey<String>('unread-cel-reset');
   const lastSaved = ValueKey<String>('unread-cel-last-saved');
   const readAgain = ValueKey<String>('unread-cel-read-again');
+
+  test('the window says why of the cel that says the most — gone over '
+      'busy, then the first — in the file it was kept in', () {
+    CelUnreadableNow miss(String frame, CelReadMiss why, CelKeptIn keptIn) =>
+        CelUnreadableNow(
+          BrushFrameKey(
+            projectId: const ProjectId('p'),
+            trackId: const TrackId('t'),
+            cutId: const CutId('c'),
+            layerId: const LayerId('l'),
+            frameId: FrameId(frame),
+          ),
+          why: why,
+          keptIn: keptIn,
+        );
+    final strings = AppText.strings;
+    final (gone, busy) = (CelReadMiss.gone, CelReadMiss.busy);
+    final (file, room) = (CelKeptIn.projectFile, CelKeptIn.runsRoom);
+
+    expect(unreadCelWhyWords([miss('1', gone, file)]), strings.unreadCelFileGone);
+    expect(unreadCelWhyWords([miss('1', busy, file)]), strings.unreadCelFileBusy);
+    expect(unreadCelWhyWords([miss('1', gone, room)]), strings.unreadCelRoomGone);
+    expect(unreadCelWhyWords([miss('1', busy, room)]), strings.unreadCelRoomBusy);
+    expect(
+      unreadCelWhyWords([miss('1', busy, file), miss('2', gone, room)]),
+      strings.unreadCelRoomGone,
+      reason: 'a gone one is said over a busy one before it',
+    );
+    expect(
+      unreadCelWhyWords([miss('1', busy, room), miss('2', busy, file)]),
+      strings.unreadCelRoomBusy,
+      reason: 'of two alike, the first',
+    );
+  });
   const leaveOut = ValueKey<String>('unread-cel-leave-out');
 
   Future<void> open(
