@@ -1226,7 +1226,7 @@ external int planChainGaussian(
   Pointer<Double> sigmas,
   Pointer<Uint32> reaches,
   Pointer<Int32> picture,
-  int repeats,
+  int edge,
   Pointer<Int32> puts,
 );
 

@@ -58,7 +58,6 @@ void main() {
       across: (sigma: 10 / 3, reach: 10),
       down: (sigma: 0, reach: 0),
       picture: whole,
-      repeats: false,
       puts: whole,
     );
     final added = plan.row(

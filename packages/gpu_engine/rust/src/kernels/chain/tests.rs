@@ -15,7 +15,8 @@ use crate::kernels::composite::tests::{
 use crate::device::Engine;
 use crate::kernels::composite::{Composite, KeyChain, Lent, TILE, TILE_TEXELS, TileAt, WHOLE};
 use crate::kernels::effects::blur::{Hands, TileRect};
-use crate::kernels::effects::blur::gaussian::{Blur, Edge, Way};
+use crate::kernels::effects::blur::Edge;
+use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;

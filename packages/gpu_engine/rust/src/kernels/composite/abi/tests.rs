@@ -369,7 +369,9 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(lensed, 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 0, 30000, 0), 0);
         assert_eq!(gpu_engine_plan_chain(plan, 0, 0, 3, 1), 1);
-        let across = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 0, wide.as_ptr());
+        let past = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 4, wide.as_ptr());
+        assert_eq!(past, -1, "an edge past the menu's four");
+        let across = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 3, wide.as_ptr());
         assert_eq!(across, 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 1), 0);
         assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 65536, 1), -1, "a mix past whole");
@@ -425,7 +427,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 across: Way { sigma: 0.7, reach: 2 },
                 down: Way { sigma: 0.0, reach: 0 },
                 picture: wide,
-                edge: Edge::Nothing,
+                edge: Edge::Wrap,
                 puts: wide,
             }), Op::Mix { mix: 40000, against: Against::Head }],
             rect: TileRect { x0: 0, y0: 0, columns: 3, rows: 1 },

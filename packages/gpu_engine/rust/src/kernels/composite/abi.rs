@@ -23,7 +23,8 @@ use crate::device::{Engine, Sent, let_go, let_go_unwaited, posted_of};
 use crate::fail;
 use crate::kernels::chain::{Against, ChainRead, Chained, MapTiles, Op};
 use crate::kernels::effects::blur::TileRect;
-use crate::kernels::effects::blur::gaussian::{Blur, Edge, Way};
+use crate::kernels::effects::blur::Edge;
+use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
@@ -1058,10 +1059,11 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_keys(plan: *mut Planned, chain: u
 /// Adds to effect chain `chain` fx Gaussian Blur: across by sigma
 /// `sigmas[0]` reaching `reaches[0]` pixels either side, down by
 /// `sigmas[1]` reaching `reaches[1]` — a way of no reach not blurred —,
-/// reading `picture` — past it nothing, or where `repeats` is 1 its nearest
-/// pixel — and putting `puts`, nothing outside it: [left, top, right,
-/// bottom) each, inside the chain's tiles. 0, or -1 where the plan has no
-/// such chain; see the last error.
+/// reading `picture` — past it as `edge` has it, the app's menu word:
+/// 0 nothing, 1 its nearest pixel, 2 its pixels mirrored, 3 its far side
+/// (`Edge::of_menu`) — and putting `puts`, nothing outside it: [left, top,
+/// right, bottom) each, inside the chain's tiles. 0, or -1 where the plan
+/// has no such chain or the edge is none of the four; see the last error.
 ///
 /// # Safety
 /// `plan` is live, `sigmas` and `reaches` hold two words each, `picture`
@@ -1073,9 +1075,13 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_gaussian(
     sigmas: *const f64,
     reaches: *const u32,
     picture: *const i32,
-    repeats: u32,
+    edge: u32,
     puts: *const i32,
 ) -> i32 {
+    let Some(edge) = Edge::of_menu(edge) else {
+        fail::<()>(format!("an edge of {edge}, none of the menu's four"));
+        return -1;
+    };
     // SAFETY: see the function's contract.
     let (plan, sigmas, reaches, picture, puts) = unsafe {
         (
@@ -1091,7 +1097,7 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_gaussian(
         across: way(0),
         down: way(1),
         picture,
-        edge: if repeats == 1 { Edge::Repeat } else { Edge::Nothing },
+        edge,
         puts,
     };
     plan.op(chain, Op::Gaussian(blur), None)

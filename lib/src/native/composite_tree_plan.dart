@@ -732,7 +732,7 @@ class _TreePlan {
       across: (sigma: blur.sigmaX, reach: x),
       down: (sigma: blur.sigmaY, reach: y),
       picture: reads,
-      repeats: blur.repeatsTheEdge,
+      edge: blur.repeatsTheEdge ? GpuEdge.replicate : GpuEdge.black,
       puts: puts,
     );
   }

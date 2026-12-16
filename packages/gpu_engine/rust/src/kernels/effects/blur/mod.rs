@@ -184,12 +184,48 @@ fn compile_unzeroed(
     pipeline_unzeroed(engine, &sources(more, own), entry, &[])
 }
 
-/// A blur's sources: held.wgsl and what it needs, `more`, then `own`.
+/// What a blur reads past its paper — Resolve's Border Type, the app's
+/// menu of four (🗣️I-226-Q4 A, 유저 2026-12-16), written once for every blur
+/// in edge.wgsl.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Edge {
+    /// Nothing (Black — the walk's decal).
+    Nothing,
+    /// The nearest pixel inside (Replicate — AE's Repeat Edge Pixels, the
+    /// walk's clamp).
+    Repeat,
+    /// The pixels inside mirrored about the edge, the edge pixel the first
+    /// again (Reflect, fedcba|abcdef).
+    Reflect,
+    /// The paper's other side (Wrap Around).
+    Wrap,
+}
+
+impl Edge {
+    /// The app's menu, in its order: Black, Replicate, Reflect, Wrap Around
+    /// — the ABI's word for each, none past them.
+    pub(crate) fn of_menu(word: u32) -> Option<Self> {
+        [Self::Nothing, Self::Repeat, Self::Reflect, Self::Wrap].get(word as usize).copied()
+    }
+
+    /// edge.wgsl's word for it.
+    pub(crate) fn word(self) -> u32 {
+        match self {
+            Self::Nothing => 1,
+            Self::Repeat => 2,
+            Self::Reflect => 3,
+            Self::Wrap => 4,
+        }
+    }
+}
+
+/// A blur's sources: held.wgsl, edge.wgsl and what they need, `more`, then
+/// `own`.
 fn sources<'a>(more: &[&'a str], own: &'a str) -> Vec<&'a str> {
     [ISQRT_WGSL, BLEND_WGSL, TILE_WGSL]
         .iter()
         .chain(more)
-        .chain(&[include_str!("held.wgsl"), own])
+        .chain(&[include_str!("held.wgsl"), include_str!("edge.wgsl"), own])
         .copied()
         .collect()
 }

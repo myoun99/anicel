@@ -3228,6 +3228,22 @@ enum GpuMapChannel {
   final int id;
 }
 
+/// What a blur reads past its paper, by the engine's ids — Resolve's
+/// Border Type, the app's menu of four (🗣️I-226-Q4 A, 유저 2026-12-16):
+/// nothing; the nearest pixel inside (AE's Repeat Edge Pixels); the pixels
+/// inside mirrored about the edge, the edge pixel the first again; the
+/// paper's other side (rust/src/kernels/effects/blur/edge.wgsl).
+enum GpuEdge {
+  black(0),
+  replicate(1),
+  reflect(2),
+  wrapAround(3);
+
+  const GpuEdge(this.id);
+
+  final int id;
+}
+
 /// One way of fx Gaussian Blur: its sigma in pixels, and how many pixels
 /// either side of a pixel its weights reach — none where the way is not
 /// blurred (rust/src/kernels/effects/blur/gaussian.rs).
@@ -3431,15 +3447,15 @@ class GpuPlan implements _OfAnEngine {
       _checked(rust.planChainPut(_plan, chain, made));
 
   /// Adds to effect chain [chain] fx Gaussian Blur, the Gaussian itself a
-  /// way a pass, [across] and [down]: reading [picture] — past it nothing,
-  /// or its nearest pixel where it [repeats] (Repeat Edge Pixels) — and
-  /// putting [puts], nothing outside it; both inside the chain's tiles.
+  /// way a pass, [across] and [down]: reading [picture] — past it as its
+  /// [edge] has it — and putting [puts], nothing outside it; both inside
+  /// the chain's tiles.
   void chainGaussian(
     int chain, {
     required GpuGaussianWay across,
     required GpuGaussianWay down,
     required (int, int, int, int) picture,
-    bool repeats = false,
+    GpuEdge edge = GpuEdge.black,
     required (int, int, int, int) puts,
   }) => _checked(
     using((arena) {
@@ -3452,7 +3468,7 @@ class GpuPlan implements _OfAnEngine {
         _doubles(arena, [across.sigma, down.sigma]),
         reaches,
         _rect(arena, picture),
-        repeats ? 1 : 0,
+        edge.id,
         _rect(arena, puts),
       );
     }),

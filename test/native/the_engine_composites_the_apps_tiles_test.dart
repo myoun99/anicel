@@ -527,28 +527,42 @@ void main() {
       'nothing past what it puts', () {
     final tiles = aWhitePixel();
     final whole = (0, 0, gpuTileSide, gpuTileSide);
-    GpuPlan blurred((int, int, int, int) puts, {bool repeats = false}) {
+    GpuPlan blurred(
+      (int, int, int, int) puts, {
+      GpuEdge edge = GpuEdge.black,
+    }) {
       return throughRow(tiles, (plan) {
         final chain = plan.chain(0, 0, 1, 1);
         plan.chainGaussian(
           chain,
           across: (sigma: 10 / 3, reach: 10),
           down: (sigma: 0, reach: 0),
-          picture: repeats ? (50, 60, 70, 80) : whole,
-          repeats: repeats,
+          picture: edge == GpuEdge.black ? whole : (50, 60, 70, 80),
+          edge: edge,
           puts: puts,
         );
         return (keys: null, chain: chain);
       });
     }
 
-    final repeated = blurred((50, 60, 70, 80), repeats: true);
+    final repeated = blurred((50, 60, 70, 80), edge: GpuEdge.replicate);
 
     expect(alphaAt(repeated, 55, 64), greaterThan(0));
     expect(alphaAt(repeated, 64, 70), 0);
     expect(alphaAt(repeated, 72, 64), 0);
     expect(alphaAt(blurred(whole), 72, 64), greaterThan(0));
     expect(alphaAt(blurred((0, 0, 70, gpuTileSide)), 72, 64), 0);
+
+    // 🗣️I-226-Q4 A: the dot at 64 of a paper [50, 70) is 13 short of 51,
+    // past a reach of 10 — save wrapped round, from 61 on; and mirrored at
+    // 69, a reach past 70 reads it once more, where the edge read 69 again.
+    int at51(GpuEdge edge) =>
+        alphaAt(blurred((50, 60, 70, 80), edge: edge), 51, 64);
+    int at69(GpuEdge edge) =>
+        alphaAt(blurred((50, 60, 70, 80), edge: edge), 69, 64);
+    expect(at51(GpuEdge.wrapAround), greaterThan(0));
+    expect([at51(GpuEdge.replicate), at51(GpuEdge.reflect)], [0, 0]);
+    expect(at69(GpuEdge.reflect), greaterThan(at69(GpuEdge.replicate)));
   });
 
   // Five taps a pixel apart about each pixel: the dot spreads two each way
@@ -768,7 +782,7 @@ void main() {
         across: (sigma: 1, reach: 3),
         down: (sigma: 2 / 3, reach: 2),
         picture: (4, 6, 200, 120),
-        repeats: true,
+        edge: GpuEdge.replicate,
         puts: (0, 0, 250, 128),
       )
       ..chainLine(rowChain, (6, 0, 250, 128), const [

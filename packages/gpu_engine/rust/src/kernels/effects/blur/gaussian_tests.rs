@@ -8,8 +8,8 @@ use std::ops::Range;
 use std::sync::OnceLock;
 
 use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, WHITE, pattern, tiles, white};
-use super::super::{Dispatch, Hands, Held, TileRect, bands, plane_turns};
-use super::{Blur, Edge, Gaussian, MOST_REACH, Way, integers, planes, weights};
+use super::super::{Dispatch, Edge, Hands, Held, TileRect, bands, plane_turns};
+use super::{Blur, Gaussian, MOST_REACH, Way, integers, planes, weights};
 use crate::device::Engine;
 use crate::kernels::composite::TILE_TEXELS;
 use crate::kernels::effects::tests::rgba;
@@ -257,6 +257,53 @@ fn repeat_reads_the_nearest_pixel_inside_and_puts_nothing_outside() {
     }
 }
 
+/// Where a read at `p` past the paper's `[first, end)` lands mirrored, the
+/// edge pixel the first again — Reflect, fedcba|abcdef — and the mirror
+/// mirrored again past the far side.
+fn mirrored(p: i32, [first, end]: [i32; 2]) -> i32 {
+    let n = end - first;
+    let q = (p - first).rem_euclid(2 * n);
+    first + if q < n { q } else { 2 * n - 1 - q }
+}
+
+/// Where a read at `p` past the paper's `[first, end)` lands wrapped round
+/// — Wrap Around —, however many times round.
+fn wrapped(p: i32, [first, end]: [i32; 2]) -> i32 {
+    first + (p - first).rem_euclid(end - first)
+}
+
+/// 🗣️I-226-Q4 A (유저 2026-12-16): the menu's Reflect and Wrap Around read
+/// past the paper as if the paper went on mirrored or wrapped round, and
+/// put nothing outside it — what a blur reading nothing past a picture
+/// laid out so by hand puts on the paper, byte for byte. On a paper four
+/// wide the way across reaches past its far side; on one most of the
+/// ledger's tiles, a band whose plane a binding of the tiles holds reads
+/// the lines past the paper, and the whole of it the paper's own.
+#[test]
+fn reflect_and_wrap_read_the_paper_mirrored_and_wrapped_round() {
+    assert_eq!([9, 7, 4, 14, 17].map(|p| mirrored(p, [10, 14])), [10, 12, 12, 13, 10]);
+    assert_eq!([9, 6, 2, 14, 19].map(|p| wrapped(p, [10, 14])), [13, 10, 10, 10, 11]);
+    let (across, down) = (Way { sigma: 2.0, reach: 6 }, Way { sigma: 1.3, reach: 4 });
+    let edges: [(Edge, fn(i32, [i32; 2]) -> i32); 2] =
+        [(Edge::Reflect, mirrored), (Edge::Wrap, wrapped)];
+    for (edge, lands) in edges {
+        for (rect, paper) in [(ONE_TILE, [10, 20, 14, 40]), (LEDGER_TILES, [-118, 10, 246, 246])] {
+            let [left, top, right, bottom] = paper;
+            let laid = |x: i32, y: i32| pattern(lands(x, [left, right]), lands(y, [top, bottom]));
+            let by_hand = Blur { across, down, picture: rect.pixels(), edge: Edge::Nothing, puts: paper };
+            let want = blurred(rect, &by_hand, laid).expect("by hand");
+            assert!(want.words.iter().any(|&word| word != 0), "⛔premise: the paper shows");
+            let blur = Blur { across, down, picture: paper, edge, puts: paper };
+            let room = (rect.tiles() * TILE_TEXELS * 4).max(planes(&blur, [top, top + 1]));
+            let cut = bands([top, bottom], |band| planes(&blur, band) <= room).map_or(0, |cut| cut.len());
+            assert_eq!(cut > 1, rect == LEDGER_TILES, "⛔premise: {edge:?} on {rect:?} in {cut} bands");
+            for (got, how) in [(blurred(rect, &blur, pattern), "whole"), (blur_in(rect, &blur, pattern, room), "bands")] {
+                assert!(got.expect("blur").words == want.words, "{edge:?} on {rect:?}, {how}");
+            }
+        }
+    }
+}
+
 /// White stays white however far a way reaches: 65535 under weights of
 /// 65536 is 65535 · 65536 — what a u32 holds with the half beside it.
 #[test]
@@ -374,6 +421,21 @@ fn scenes() -> Vec<Blur> {
             puts: tiles,
         },
         whole(LEDGER_TILES, Way { sigma: 0.3, reach: 1 }, Way { sigma: 11.0, reach: 33 }),
+        // I-226-Q4 A: the menu's two edges past the walk's.
+        Blur {
+            across: Way { sigma: 2.0, reach: 6 },
+            down: Way { sigma: 1.3, reach: 4 },
+            picture: tiles,
+            edge: Edge::Reflect,
+            puts: tiles,
+        },
+        Blur {
+            across: Way { sigma: 1.0, reach: 3 },
+            down: Way { sigma: 2.0, reach: 6 },
+            picture: tiles,
+            edge: Edge::Wrap,
+            puts: tiles,
+        },
     ]
 }
 
