@@ -85,7 +85,8 @@ Project newProjectToImportInto({ProjectFrameRate? frameRate}) {
 /// the camera, the stage's planes, the sheet's header, the instruction
 /// words, the sound's rate and speed, the lines' reading.
 ///
-/// ⚠️Mine, pending I-227-Q3: the user said only 「새 프로젝트에 넣음」.
+/// 🗣️I-227-Q3 = a (유저 2026-12-16: 「원래 설정 그대로」). ↩️Mine until the
+/// answer: the user had said only 「새 프로젝트에 넣음」.
 /// What a cut's rows name — media, terms — comes with the paste
 /// (`CutClipboard.putDownInANewProject`), as into any other project.
 Project newProjectToSplitInto(Project source) =>

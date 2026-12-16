@@ -1,10 +1,25 @@
+import 'dart:math' as math;
+
+import 'camera_instruction.dart' show InstructionEvent;
+import 'frame_id.dart';
 import 'layer.dart';
 import 'timeline_coverage.dart';
 import 'timeline_exposure.dart';
 import 'layer_effect.dart';
 import 'property_track.dart';
+import 'property_track_cut.dart'
+    show
+        LaneValues,
+        colourValues,
+        flagValues,
+        numberValues,
+        placeValues,
+        sameNumber,
+        scaleValues,
+        trackKeptWithin;
 import 'se_name_tag.dart';
-import 'se_sound.dart';
+import 'se_take_placement.dart' show seRowClearedOver;
+import 'timeline_repeat.dart' show ghostFreeTimeline;
 import 'transform_track.dart';
 
 /// A cut-local DISPLAY window over a track-global SE layer.
@@ -130,28 +145,87 @@ class TrackSeWindow {
         );
       }
     }
-    return globalLayer.copyWith(
-      timeline: local,
-      transformTrack: _rebasedTrack(globalLayer.transformTrack),
-      effects: _rebasedEffects(globalLayer.effects),
-      seNameTag: globalLayer.seNameTag?.track == null
-          ? globalLayer.seNameTag
-          : globalLayer.seNameTag!.copyWith(
-              track: _rebasedNameTag(globalLayer.seNameTag!.track!),
-            ),
-      seSound: _rebasedSound(globalLayer.seSound),
+    final rebased = globalLayer.copyWith(timeline: local);
+    return cutStartFrame == 0 ? rebased : _lanesTaken(rebased, _shifted);
+  }
+
+  /// [globalLayer] CUT OUT to this window — a row of its own whose frame 0
+  /// is the window's first, CLOSED at both ends (I-227, a track's rows
+  /// split out to a project of their own, 유저 2026-12-16: 「대상 컷을 새
+  /// 프로젝트로 분리함」).
+  ///
+  /// 🗣️I-227-Q5 (→ b): 「창 끝에서 자름」. Unlike [displayLayer] nothing
+  /// runs past either end: a sound the window's ends cut keeps the part
+  /// inside, as a take landing there would clear it ([seRowClearedOver] —
+  /// the head's sound playing from where the window's first frame heard
+  /// it), and every lane keeps the keys inside, the edges keyed at what
+  /// they showed ([trackKeptWithin]). A frame of the window plays and shows
+  /// what it did on the track.
+  ///
+  /// Its run edges' ghosts are left out ([ghostFreeTimeline]): they are
+  /// derived again where it lands (`rederiveRunBehaviors`). [newFrameId]
+  /// mints an instance for a part of a sound shared with another block.
+  Layer cutOut(Layer globalLayer, {required FrameId Function() newFrameId}) {
+    final authored = globalLayer.copyWith(
+      timeline: ghostFreeTimeline(globalLayer),
+    );
+    final reach = authored.timeline.entries.fold(
+      cutEndFrameExclusive,
+      (far, entry) => math.max(far, entry.key + (entry.value.length ?? 1)),
+    );
+    var kept = reach > cutEndFrameExclusive
+        ? seRowClearedOver(
+            authored,
+            start: cutEndFrameExclusive,
+            end: reach,
+            newFrameId: newFrameId,
+          )
+        : authored;
+    if (cutStartFrame > 0) {
+      kept = seRowClearedOver(
+        kept,
+        start: 0,
+        end: cutStartFrame,
+        newFrameId: newFrameId,
+      );
+    }
+    return _lanesTaken(
+      kept.copyWith(
+        timeline: {
+          for (final MapEntry(key: frame, value: exposure)
+              in kept.timeline.entries)
+            if (_holds(frame)) toLocalFrame(frame): exposure,
+        },
+      ),
+      _keptWithin,
     );
   }
 
-  /// The row's volume and pan keys on the local axis (I-140 · Q7) — its
-  /// total is one value and has no frame to move.
-  SeSound _rebasedSound(SeSound sound) =>
-      cutStartFrame == 0 || (!sound.isKeyed && !sound.isPanKeyed)
-      ? sound
-      : sound.copyWith(volume: _shift(sound.volume), pan: _shift(sound.pan));
+  /// [effects] — a track's, on its global axis — cut out to this window as
+  /// a row's are ([cutOut]).
+  List<LayerEffect> cutOutEffects(List<LayerEffect> effects) =>
+      _effectsTaken(effects, _keptWithin);
+
+  /// The spans of [spans] — a track transition row's, on its global axis
+  /// (`Track.transitionLayer`) — that stand wholly in this window, on its
+  /// frames ([cutOut]).
+  ///
+  /// ⚠️Mine (저장 2026-12-16, card I-227): a span the window's ends cut is
+  /// left out. The window is a cut's media range (`cutMediaRange`), so an
+  /// O.L or a fade of its own never crosses it; what does is a neighbour's
+  /// fade refused for crossing (D26), which fires for no cut it lands with.
+  Map<int, InstructionEvent> cutOutSpans(Map<int, InstructionEvent> spans) => {
+    for (final MapEntry(key: start, value: span) in spans.entries)
+      if (_holds(start) && start + span.length <= cutEndFrameExclusive)
+        toLocalFrame(start): span,
+  };
+
+  /// Whether [globalFrame] is one of the window's.
+  bool _holds(int globalFrame) =>
+      globalFrame >= cutStartFrame && globalFrame < cutEndFrameExclusive;
 
   /// ONE lane's keys moved onto the local axis — the primitive every rebase
-  /// below is made of.
+  /// is made of.
   ///
   /// Keys landing BEFORE local 0 are dropped: they belong to an earlier cut
   /// and have no frame on this rail. The value such a key holds into the cut
@@ -163,63 +237,123 @@ class TrackSeWindow {
     },
   );
 
-  SeNameTagTrack _rebasedNameTag(SeNameTagTrack track) {
-    if (cutStartFrame == 0) {
-      return track;
-    }
-    return SeNameTagTrack(
-      fontSize: _shift(track.fontSize),
-      letterSpacing: _shift(track.letterSpacing),
-      bold: _shift(track.bold),
-      italic: _shift(track.italic),
-      underline: _shift(track.underline),
-      strikethrough: _shift(track.strikethrough),
-      nameInk: _shift(track.nameInk),
-      boxColor: _shift(track.boxColor),
-      lineInk: _shift(track.lineInk),
-      showLine: _shift(track.showLine),
-    );
-  }
+  /// [_shift] as a [_LaneTaken] — the display clone's.
+  PropertyTrack<T> _shifted<T>(PropertyTrack<T> lane, LaneValues<T> _) =>
+      _shift(lane);
 
-  TransformTrack _rebasedTrack(TransformTrack track) {
-    if (cutStartFrame == 0) {
-      return track;
-    }
-    return track.copyWith(
-      anchorPoint: _shift(track.anchorPoint),
-      position: _shift(track.position),
-      scale: _shift(track.scale),
-      rotation: _shift(track.rotation),
-      opacity: _shift(track.opacity),
-    );
-  }
+  /// One lane kept within the window and moved onto its frames — the cut
+  /// out's ([cutOut]).
+  PropertyTrack<T> _keptWithin<T>(
+    PropertyTrack<T> lane,
+    LaneValues<T> values,
+  ) => _shift(
+    trackKeptWithin(
+      lane,
+      window: (start: cutStartFrame, end: cutEndFrameExclusive),
+      values: values,
+    ),
+  );
 
-  List<LayerEffect> _rebasedEffects(List<LayerEffect> effects) {
-    if (cutStartFrame == 0 || effects.isEmpty) {
+  /// Every keyed lane of [row] — its transform's, its effects', its name
+  /// tag's, its sound's volume and pan (I-140 · Q7; its total is one value
+  /// and has no frame) — as [lane] takes it. The one walk both the display
+  /// clone ([displayLayer]) and the cut out ([cutOut]) take.
+  static Layer _lanesTaken(Layer row, _LaneTaken lane) => row.copyWith(
+    transformTrack: _transformTaken(row.transformTrack, lane),
+    effects: _effectsTaken(row.effects, lane),
+    seNameTag: switch (row.seNameTag) {
+      final tag? when tag.track != null => tag.copyWith(
+        track: _nameTagTaken(tag.track!, lane),
+      ),
+      final tag => tag,
+    },
+    seSound: switch (row.seSound) {
+      final sound when !sound.isKeyed && !sound.isPanKeyed => sound,
+      final sound => sound.copyWith(
+        volume: _taken(sound.volume, numberValues, lane),
+        pan: _taken(sound.pan, numberValues, lane),
+      ),
+    },
+  );
+
+  /// [keys] as [lane] takes them — an empty lane stays as it is.
+  static PropertyTrack<T> _taken<T>(
+    PropertyTrack<T> keys,
+    LaneValues<T> values,
+    _LaneTaken lane,
+  ) => keys.isEmpty ? keys : lane(keys, values);
+
+  static SeNameTagTrack _nameTagTaken(SeNameTagTrack track, _LaneTaken lane) =>
+      SeNameTagTrack(
+        fontSize: _taken(track.fontSize, numberValues, lane),
+        letterSpacing: _taken(track.letterSpacing, numberValues, lane),
+        bold: _taken(track.bold, flagValues, lane),
+        italic: _taken(track.italic, flagValues, lane),
+        underline: _taken(track.underline, flagValues, lane),
+        strikethrough: _taken(track.strikethrough, flagValues, lane),
+        nameInk: _taken(track.nameInk, colourValues, lane),
+        boxColor: _taken(track.boxColor, colourValues, lane),
+        lineInk: _taken(track.lineInk, colourValues, lane),
+        showLine: _taken(track.showLine, flagValues, lane),
+      );
+
+  static TransformTrack _transformTaken(
+    TransformTrack track,
+    _LaneTaken lane,
+  ) => track.copyWith(
+    anchorPoint: _taken(track.anchorPoint, placeValues, lane),
+    position: _taken(track.position, placeValues, lane),
+    scale: _taken(track.scale, scaleValues, lane),
+    rotation: _taken(track.rotation, numberValues, lane),
+    opacity: _taken(track.opacity, numberValues, lane),
+  );
+
+  static List<LayerEffect> _effectsTaken(
+    List<LayerEffect> effects,
+    _LaneTaken lane,
+  ) {
+    if (effects.isEmpty) {
       return effects;
     }
     return [
       for (final effect in effects)
         effect.copyWith(
           parameters: {
-            for (final entry in effect.parameters.entries)
-              entry.key: entry.value.copyWith(
-                track: _shift(entry.value.track),
+            for (final MapEntry(key: id, value: parameter)
+                in effect.parameters.entries)
+              id: parameter.copyWith(
+                track: _taken(
+                  parameter.track,
+                  // A parameter its effect does not declare is read by
+                  // nothing (`sampleLayerEffectAt` walks the declared
+                  // ones): its keys walk as a number's.
+                  (
+                    space: effect.specOf(id)?.keySpace ?? doubleKeySpace,
+                    same: sameNumber,
+                  ),
+                  lane,
+                ),
               ),
           },
           colors: {
-            for (final entry in effect.colors.entries)
-              entry.key: _shift(entry.value),
+            for (final MapEntry(key: id, value: keys) in effect.colors.entries)
+              id: _taken(keys, colourValues, lane),
           },
           points: {
-            for (final entry in effect.points.entries)
-              entry.key: _rebasedTrack(entry.value),
+            for (final MapEntry(key: id, value: track)
+                in effect.points.entries)
+              id: _transformTaken(track, lane),
           },
-          stand: _rebasedTrack(effect.stand),
+          stand: _transformTaken(effect.stand, lane),
         ),
     ];
   }
 }
+
+/// One lane's keys as a window takes them ([TrackSeWindow._lanesTaken]),
+/// what its values are told.
+typedef _LaneTaken =
+    PropertyTrack<T> Function<T>(PropertyTrack<T> keys, LaneValues<T> values);
 
 /// Whether a sound of [window] — a cut's display clone of an SE row —
 /// starts before [frame] and runs past it: the crossing the cut marks with
