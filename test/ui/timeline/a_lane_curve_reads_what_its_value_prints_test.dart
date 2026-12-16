@@ -94,6 +94,7 @@ void main() {
     expect([for (final lane in drawn) lane.laneId], [
       effectLaneId(grade.id, 'brightness'),
       effectLaneId(grade.id, 'contrast'),
+      effectLaneId(grade.id, effectOpacitySpec.id),
       'anchor-point',
       'position',
       'scale',
@@ -291,6 +292,9 @@ void main() {
     expect(partsOf(lanesOf(layer)), {
       effectLaneId(grade.id, 'brightness'): [LaneCurvePalette.effectParameter(0)],
       effectLaneId(grade.id, 'contrast'): [LaneCurvePalette.effectParameter(1)],
+      effectLaneId(grade.id, effectOpacitySpec.id): [
+        LaneCurvePalette.effectParameter(2),
+      ],
       'anchor-point': point,
       'position': point,
       'scale': [LaneCurvePalette.scale, LaneCurvePalette.scaleDown],

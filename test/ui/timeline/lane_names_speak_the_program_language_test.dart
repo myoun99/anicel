@@ -162,8 +162,13 @@ void main() {
       );
     }
 
-    expect(lanesIn(AppLanguage.ja), ['輝度＆コントラスト', '輝度', 'コントラスト']);
-    expect(lanesIn(AppLanguage.ko), ['명도 및 대비', '명도', '대비']);
+    expect(lanesIn(AppLanguage.ja), [
+      '輝度＆コントラスト',
+      '輝度',
+      'コントラスト',
+      'エフェクトの不透明度',
+    ]);
+    expect(lanesIn(AppLanguage.ko), ['명도 및 대비', '명도', '대비', '효과 불투명도']);
   });
 }
 
@@ -219,6 +224,7 @@ const _rail = <AppLanguage, _RailWords>{
       'Blurriness',
       'Blur Dimensions',
       'Repeat Edge Pixels',
+      'Effect Opacity',
       'Linear Color Key',
       'Key Operation',
       'Key Color',
@@ -247,6 +253,7 @@ const _rail = <AppLanguage, _RailWords>{
       'ブラー',
       'ブラーの方向',
       'エッジピクセルを繰り返す',
+      'エフェクトの不透明度',
       'リニアカラーキー',
       'キー操作',
       'キー色',
@@ -275,6 +282,7 @@ const _rail = <AppLanguage, _RailWords>{
       '흐림 정도',
       '흐림 방향',
       '가장자리 픽셀 반복',
+      '효과 불투명도',
       '선형 색상 키',
       '키 작업',
       '키 색',
@@ -311,6 +319,7 @@ const _rail = <AppLanguage, _RailWords>{
       'Flou',
       'Dimensions du flou',
       'Répéter les pixels du contour',
+      "Opacité de l'effet",
       'Masquage linéaire par couleur',
       'Opération',
       'Couleur de la clé',
@@ -339,6 +348,7 @@ const _rail = <AppLanguage, _RailWords>{
       '模糊度',
       '模糊方向',
       '重复边缘像素',
+      '效果不透明度',
       '线性颜色键',
       '主要操作',
       '键色',

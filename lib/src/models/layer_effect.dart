@@ -904,7 +904,7 @@ enum EffectKind {
 
   static final List<List<EffectParameterSpec>> _specs = [
     for (final kind in values)
-      List.unmodifiable([
+      frozenList([
         ...kind.parameters,
         if (kind.takesEffectOpacity) effectOpacitySpec,
       ]),

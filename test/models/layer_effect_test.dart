@@ -122,7 +122,12 @@ void main() {
           'blurriness': EffectParameter(value: 9),
         },
       );
-      expect(partial.parameters.keys, ['hue', 'saturation', 'lightness']);
+      expect(partial.parameters.keys, [
+        'hue',
+        'saturation',
+        'lightness',
+        effectOpacitySpec.id,
+      ]);
       expect(partial.parameterOf('saturation').value, 0);
       // …which is what makes equality mean "the same pixels".
       expect(

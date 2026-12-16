@@ -62,7 +62,13 @@ void main() {
       expect(fresh.points.keys, ['center']);
       expect(fresh.points['center']!.isEmpty, isTrue);
       expect(fresh.parameters.keys, isNot(contains('center')));
-      expect(fresh.lanes, ['amount', 'center', 'type', 'antialiasing']);
+      expect(fresh.lanes, [
+        'amount',
+        'center',
+        'type',
+        'antialiasing',
+        effectOpacitySpec.id,
+      ]);
     });
 
     test('its keys round-trip, and an unkeyed one writes nothing', () {
@@ -125,6 +131,7 @@ void main() {
         center,
         effectLaneId(id, 'type'),
         effectLaneId(id, 'antialiasing'),
+        effectLaneId(id, effectOpacitySpec.id),
       ]);
       final row = rows.singleWhere((it) => it.laneId == center);
       expect(row.label, AppText.strings.effectParameterName('center', 'Center'));

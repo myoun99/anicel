@@ -121,6 +121,8 @@ void main() {
         'Master Hue',
         'Master Saturation',
         'Master Lightness',
+        // Every picture effect's own opacity, last (I-226 ②).
+        'Effect Opacity',
       ]);
       expect(rows.skip(1).every((row) => row.showsKeyNavigator), isTrue);
     });
