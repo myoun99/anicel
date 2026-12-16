@@ -528,8 +528,8 @@ class _TreePlan {
   /// the rect [over] answers for how far they reach past it, in [space]:
   /// the chain their steps run on that picture, reading the rows [reads]
   /// draw, then the Gaussians the draw carries — none where nothing past
-  /// colour changes a pixel — and the colour the draw lays it through
-  /// after them.
+  /// colour changes a pixel — and the colour after them: their last op, or
+  /// where nothing runs, the colour the draw lays it through.
   ///
   /// A step rasters on the picture, so what it blurs is the picture and is
   /// cut there. The draw's filter paints past the image it is drawn from:
@@ -616,7 +616,17 @@ class _TreePlan {
       }
     }
     final chain = _chainLaid(ops, carried.take(last + 1), picture);
-    return (chain: chain, keys: null, colour: colour);
+    // 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — fx 사이 16bit 이상:
+    // where a chain runs, the colour after it is its last op, so a blur
+    // before it hands it the pixels unrounded (kernels/chain) — between
+    // tiles the same bytes the row's matrix lays. ↩️It was the row's
+    // matrix, as the walk's draw took its colour filter after its image
+    // filter (36b200879). With no chain the row still takes it.
+    if (chain == null || colour == null || colorMatrixIsIdentity(colour)) {
+      return (chain: chain, keys: null, colour: colour);
+    }
+    plan.chainMatrix(chain, colour);
+    return (chain: chain, keys: null, colour: null);
   }
 
   /// What [steps] — [gaussians] of them carried by the draw — lay with no
