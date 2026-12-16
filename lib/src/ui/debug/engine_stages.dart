@@ -109,11 +109,13 @@ abstract final class EngineStages {
   static const int framesKept = 120;
 
   /// How many places the readout names of the frames kept, and of the
-  /// slowest.
+  /// slowest — one fewer since its finish is told part by part (`went`,
+  /// 관제 12-16): the column is a Galaxy Tab's screen tall
+  /// (test/ui/debug/the_debug_window_fits_the_galaxy_tab_test.dart).
   @visibleForTesting
   static const int placesShown = 8;
   @visibleForTesting
-  static const int slowestPlacesShown = 6;
+  static const int slowestPlacesShown = 5;
 
   static final List<StagedFrame> _frames = <StagedFrame>[];
   static bool _installed = false;
@@ -121,10 +123,6 @@ abstract final class EngineStages {
   /// How many places of asks the readout names, the longest waited first.
   @visibleForTesting
   static const int asksShown = 6;
-
-  /// How many of the slowest frame's waits its line names.
-  @visibleForTesting
-  static const int waitsShown = 2;
 
   /// 🗣️관제 2026-11-25 13:17 (card
   /// the-ui-isolate-still-waits-for-the-gpu-in-places-Q2): what a call
@@ -307,24 +305,6 @@ abstract final class EngineStages {
     ].join(),
   };
 
-  /// What callers waited for the engine's thread within the slowest frame
-  /// ([GpuPlaceWhose.ask]) — the app's frame among them, the longest once
-  /// first: each its place, the longest once and its times; ` —` where
-  /// none waited.
-  static String _waited(List<GpuPlaceTook> took) {
-    final asks = [
-      for (final one in took)
-        if (one.whose == GpuPlaceWhose.ask) one,
-    ]..sort((a, b) => b.longest.compareTo(a.longest));
-    return asks.isEmpty
-        ? ' —'
-        : [
-            for (final ask in asks.take(waitsShown))
-              '  ${shortPlace(ask.place)}${_ms(ask.longest, width: 6)} '
-                  '${ask.times}x',
-          ].join();
-  }
-
   static String _placeLine(StagedPlace place, int frames, {String most = ''}) =>
       ' ${place.whose.name} ${place.place.padRight(28)}'
       '${_ms(place.micros / frames)}$most  '
@@ -377,7 +357,6 @@ abstract final class EngineStages {
       '        gpu${gpu(of(summary.slowestPlaces, GpuPlaceWhose.gpu))}  '
           'cpu${_ms(of(summary.slowestPlaces, GpuPlaceWhose.cpu))}',
       '        went${_went(slowest.up.went)}',
-      '        waited${_waited(slowest.took)}',
       for (final place in summary.slowestPlaces.take(slowestPlacesShown))
         _placeLine(place, 1),
       'ASKS    ${summary.asks.length} places since on',

@@ -272,7 +272,6 @@ void main() {
           'nearest',
       ' gpu 96.00 cpu 20.00',
       ' went —',
-      ' waited —',
       ' gpu stroke/pile:88 90.00 25.0x 0.4k',
       ' cpu device:1040 20.00 1.0x',
       ' gpu platform/android:237 6.00 1.0x',
@@ -280,9 +279,9 @@ void main() {
     ]);
   });
 
-  test('🚨the slowest frame says its finish part by part, what callers '
-      'waited for the engine\'s thread in it, and a part of a body apart '
-      'from the bodies (관제 12-16, a first stroke past its places)', () {
+  test('🚨the slowest frame says its finish part by part, and a part of a '
+      'body apart from the bodies (관제 12-16, a first stroke past its '
+      'places)', () {
     GpuPlaceTook part(String place, int micros) => (
       whose: GpuPlaceWhose.part,
       place: place,
@@ -303,9 +302,6 @@ void main() {
         took: [
           cpu(pile, 11400),
           part('src/kernels/dab/mod.rs:401', 2100),
-          ask('src/kernels/dab/abi.rs:401', 15100),
-          ask('src/device.rs:900', 2000, times: 3),
-          ask('src/device.rs:950', 1000),
         ],
       ),
     ]);
@@ -317,11 +313,6 @@ void main() {
     expect(
       words,
       contains(' went queue 0.90 gpu 3.40 heard 52.00 together 1.30'),
-    );
-    expect(
-      words,
-      contains(' waited dab/abi:401 15.10 1x device:900 2.00 3x'),
-      reason: 'the two that waited longest once',
     );
     expect(words, contains(' part dab/mod:401 2.10 1.0x'));
     expect(
@@ -357,7 +348,7 @@ void main() {
 
     expect(
       lines.length,
-      1 + EngineStages.placesShown + 4 + EngineStages.slowestPlacesShown + 1,
+      1 + EngineStages.placesShown + 3 + EngineStages.slowestPlacesShown + 1,
     );
     expect(lines[1], contains('a:20 '), reason: 'the one that took most');
   });
