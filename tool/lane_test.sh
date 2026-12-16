@@ -1198,7 +1198,7 @@ O=$(out "$E/away" sync)
 check "and one that moves the lock resolves the away machine's trunk again" "$(resolved_in away)" 1
 has "and says so" "$O" "the trunk's pubspec moved — its packages are resolved again, offline"
 
-say "3 THE LINE IS A BUNDLE: the land that takes the turn takes the lanes waiting in the line, each told what became of its own — a red one refused, one left out back to land alone, and a ticket that names no lane not taken"
+say "3 THE LINE IS A BUNDLE: the land that takes the turn takes the lanes waiting in the line, each told what became of its own — a red one refused, one left out back to land alone, and neither a ticket that names no lane nor a dead land's taken"
 # (관제 2026-12-16 for 유저 06:2x 「메인pc 레인도 묶어서 착지하면 안되나?」,
 # card the-land-turn-takes-every-waiting-lane-as-one-bundle.)
 # in_line <lane>…: a land holds the turn while one land for each lane named
@@ -1228,6 +1228,14 @@ echo "nobody's" >> "$HW/lane-q4/q4.txt"
 # alone — names no lane on its ticket.
 sleep 300 & OLD=$!
 mkdir -p "$T.line"; : > "$T.line/9999999999-$OLD"
+# A land that ended where its own trap never ran (killed outright, a stopped
+# task) leaves its ticket behind in the line, naming a clean lane: its owner
+# gave that land up, and no other land may land it.
+# (검증/메인PC 2026-12-16: with take_the_waiting's living check gone, the
+# whole section stayed green.)
+quiet "$E/home" open q5; commit "$HW/lane-q5" q5.txt "q5"
+sleep 0 & DEAD=$!; wait "$DEAD"
+echo q5 > "$T.line/9999999998-$DEAD"
 G0=$(gates_run)
 # The gates take longer than a waiting land takes to look again, so each
 # land taken looks at least once while its lanes are still being landed.
@@ -1248,6 +1256,10 @@ has "a land whose lane was taken is told it landed" "$Q2" "merged work/q2 in the
 has "and ends as a landed lane's land does" "$Q2" "[exit 0]"
 has "every one of them" "$Q3" "merged work/q3 in the bundle of the land that took it"
 has "every one of them ends so" "$Q3" "[exit 0]"
+check "a dead land's ticket is not taken, though the lane it names is clean" \
+  "$([ -f "$HW/lane-q5/.git" ] \
+    && ! git -C "$E/home" log --format=%s master | grep -qx q5; echo $?)" 0
+rm -f "$T.line/9999999998-$DEAD"; quiet "$E/home" drop q5
 check "no lane of them is left" "$(ls -d "$HW"/lane-q* 2>/dev/null | wc -l | tr -d ' ')" 0
 check "the ticket that names no lane was not taken" "$(ls "$T.taken" 2>/dev/null | wc -l | tr -d ' ')" 0
 check "and waits on in the line, alone" "$(ls "$T.line" 2>/dev/null | tr '\n' ' ')" "9999999999-$OLD "
