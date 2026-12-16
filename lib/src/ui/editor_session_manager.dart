@@ -1089,6 +1089,7 @@ class EditorSessionManager extends ChangeNotifier
     mediaBytesOf: projectFile.mediaByteSourceFor,
     staging: mediaStagingStore,
     laneVerbs: laneVerbs,
+    transitions: transitions,
     conteLineOf: (band, row) => rangeSelections.conteLinePieces(band, row),
   );
   late final LayerClipboard layerClipboard = LayerClipboard(board: _appClipboard.layers, project: this, selection: this, changes: this, layerStack: layerStack, renderCaches: renderCaches, mediaBytesOf: projectFile.mediaByteSourceFor, staging: mediaStagingStore, rowSelection: rowSelectionVerbs, layerVerbs: layerVerbs);
