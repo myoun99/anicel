@@ -24,14 +24,10 @@ abstract final class BusyFile {
     bool Function(FileSystemException) busy = _held,
   }) {
     for (var tried = 1; ; tried += 1) {
-      try {
-        return attempt();
-      } on FileSystemException catch (refused) {
-        if (!_triesAgain(tried, refused, busy)) {
-          rethrow;
-        }
-        sleep(apart);
+      if (_answer(attempt, tried, busy) case (final answer,)) {
+        return answer;
       }
+      sleep(apart);
     }
   }
 
@@ -41,23 +37,30 @@ abstract final class BusyFile {
     bool Function(FileSystemException) busy = _held,
   }) async {
     for (var tried = 1; ; tried += 1) {
-      try {
-        return attempt();
-      } on FileSystemException catch (refused) {
-        if (!_triesAgain(tried, refused, busy)) {
-          rethrow;
-        }
-        await Future<void>.delayed(apart);
+      if (_answer(attempt, tried, busy) case (final answer,)) {
+        return answer;
       }
+      await Future<void>.delayed(apart);
     }
   }
 
-  /// Whether a [tried]th try refused as [refused] is tried again.
-  static bool _triesAgain(
+  /// [attempt]'s answer at its [tried]th try — none where it was refused
+  /// as a file held this moment that is tried again; its refusal thrown
+  /// where it is not.
+  static (T,)? _answer<T>(
+    T Function() attempt,
     int tried,
-    FileSystemException refused,
     bool Function(FileSystemException) busy,
-  ) => tried < tries && busy(refused);
+  ) {
+    try {
+      return (attempt(),);
+    } on FileSystemException catch (refused) {
+      if (tried < tries && busy(refused)) {
+        return null;
+      }
+      rethrow;
+    }
+  }
 
   static bool _held(FileSystemException _) => true;
 }

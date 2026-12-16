@@ -116,25 +116,11 @@ class BrushFrameEditingCoordinator {
     try {
       return _sessionFor(_activeFrameKey);
     } on CelUnreadableNow {
-      final shown = _shownMeanwhile;
-      return shown != null &&
-              shown.canvasState.currentSurface.canvasSize ==
-                  sessionStore.canvasSize
-          ? shown
-          : _shownMeanwhile = sessionStore.keptByNone();
+      return _unread.shownMeanwhile();
     }
   }
 
-  /// What a cel whose picture would not read is shown as
-  /// ([activeSessionState]): one, so a screen that keeps what it drew by
-  /// its surface draws it once.
-  BrushEditSessionState? _shownMeanwhile;
-
-  /// The cels whose picture would not read the last time a session was
-  /// seeded of them ([_seedSession]), and why — written to by no picture
-  /// ([restoreSurfaceSnapshot]): one worked out of what they were shown
-  /// as meanwhile is worked out of nothing.
-  final Map<BrushFrameKey, CelReadMiss> _unread = {};
+  late final _unread = _CelsThatWouldNotRead(sessionStore);
 
   /// The cel's CURRENT pixels — the pre-image capture point for
   /// surface-snapshot undo entries.
@@ -143,7 +129,7 @@ class BrushFrameEditingCoordinator {
 
   void selectFrame(BrushFrameKey key) {
     frameStore.getOrCreateFrame(key);
-    _seededIfItReads(() => _sessionFor(key));
+    _unread.seededIfItReads(() => _sessionFor(key));
     _activeFrameKey = key;
     // Session-count budget (R13): sessions are thin now (current surface
     // only, shared with the baked truth), but unbounded growth is still
@@ -166,39 +152,28 @@ class BrushFrameEditingCoordinator {
   /// OTHER cut's cels to the newly active size (the 8K fill data-loss
   /// report). On a switch, the target cut's cels already sit at its
   /// size, so the scoped resize degenerates to pure adoption.
-  void resizeCanvas(CanvasSize canvasSize, {required CutId cutId}) {
-    if (canvasSize == sessionStore.canvasSize) {
-      return;
-    }
-    sessionStore.resizeCanvas(canvasSize);
-    frameStore.clearDisplayCaches();
-    frameStore.resizeBakedSurfaces(canvasSize, cutId: cutId);
-    _seededIfItReads(() => _seedSession(_activeFrameKey));
-  }
+  void resizeCanvas(CanvasSize canvasSize, {required CutId cutId}) =>
+      _adopt(
+        canvasSize,
+        cels: () => frameStore.resizeBakedSurfaces(canvasSize, cutId: cutId),
+      );
 
   /// Adopts [canvasSize] WITHOUT touching any baked cel — the cut-switch
   /// path when the new cut has no editable cels to scope a resize to, and
   /// every sheet's ink plane, whose cels are laid on the canvas one at a
   /// time as sessions seed from them ([_laysCelsOnItsCanvas]).
-  void adoptCanvasSize(CanvasSize canvasSize) {
+  void adoptCanvasSize(CanvasSize canvasSize) => _adopt(canvasSize);
+
+  /// [canvasSize] taken by the sessions, with what [cels] does to the
+  /// baked cels before the active one is seeded at it.
+  void _adopt(CanvasSize canvasSize, {void Function()? cels}) {
     if (canvasSize == sessionStore.canvasSize) {
       return;
     }
     sessionStore.resizeCanvas(canvasSize);
     frameStore.clearDisplayCaches();
-    _seededIfItReads(() => _seedSession(_activeFrameKey));
-  }
-
-  /// [seed] where a seed goes along with another step — a frame chosen, a
-  /// canvas adopted — which goes on whether or not the cel's picture reads:
-  /// one that would not this moment ([CelUnreadableNow]) is left with no
-  /// session, seeded by its next asking.
-  void _seededIfItReads(void Function() seed) {
-    try {
-      seed();
-    } on CelUnreadableNow {
-      // Read again by its next asking.
-    }
+    cels?.call();
+    _unread.seededIfItReads(() => _seedSession(_activeFrameKey));
   }
 
   BrushEditSessionState _sessionFor(BrushFrameKey key) {
@@ -257,10 +232,10 @@ class BrushFrameEditingCoordinator {
     try {
       baked = frameStore.bakedSurfaceOrNone(key);
     } on CelUnreadableNow catch (unread) {
-      _unread[frameStore.canonicalKeyOf(key)] = unread.why;
+      _unread.missed(frameStore.canonicalKeyOf(key), unread.why);
       rethrow;
     }
-    _unread.remove(frameStore.canonicalKeyOf(key));
+    _unread.read(frameStore.canonicalKeyOf(key));
     if (baked == null || !_standsOn(baked)) {
       return sessionStore.reset(key);
     }
@@ -540,9 +515,7 @@ class BrushFrameEditingCoordinator {
     if (surface.canvasSize != sessionStore.canvasSize) {
       return;
     }
-    if (_unread[frameStore.canonicalKeyOf(key)] case final why?) {
-      throw CelUnreadableNow(key, why: why);
-    }
+    _unread.refuseAWriteTo(frameStore.canonicalKeyOf(key), asked: key);
     _restore(key, _sessionAfresh(key, surface), cacheInvalidationSink);
   }
 
@@ -591,7 +564,7 @@ class BrushFrameEditingCoordinator {
     BrushFrameKey key, {
     CacheInvalidationSink? cacheInvalidationSink,
   }) {
-    _unread.remove(frameStore.canonicalKeyOf(key));
+    _unread.read(frameStore.canonicalKeyOf(key));
     _restore(key, sessionStore.reset(key), cacheInvalidationSink);
   }
 
@@ -667,6 +640,56 @@ final class BrushStrokeLanding {
 
   /// The cel's picture once it has landed.
   BitmapSurface get afterSurface => _landed.canvasState.currentSurface;
+}
+
+/// A coordinator's cels whose picture would not read the last time a
+/// session was seeded of them, and why — written to by no picture
+/// (`BrushFrameEditingCoordinator.restoreSurfaceSnapshot`): one worked out
+/// of what they were shown as meanwhile is worked out of nothing.
+final class _CelsThatWouldNotRead {
+  _CelsThatWouldNotRead(this._sessions);
+
+  final BrushFrameEditSessionStore _sessions;
+  final Map<BrushFrameKey, CelReadMiss> _why = {};
+
+  /// What such a cel is shown as ([shownMeanwhile]): one, so a screen that
+  /// keeps what it drew by its surface draws it once.
+  BrushEditSessionState? _shown;
+
+  /// [cel] seeded of a picture that would not read, for [why].
+  void missed(BrushFrameKey cel, CelReadMiss why) => _why[cel] = why;
+
+  /// [cel] seeded of what it holds.
+  void read(BrushFrameKey cel) => _why.remove(cel);
+
+  /// [seed] where a seed goes along with another step — a frame chosen, a
+  /// canvas adopted — which goes on whether or not the cel's picture reads:
+  /// one that would not this moment ([CelUnreadableNow]) is left with no
+  /// session, seeded by its next asking.
+  void seededIfItReads(void Function() seed) {
+    try {
+      seed();
+    } on CelUnreadableNow {
+      // Read again by its next asking.
+    }
+  }
+
+  /// Throws [CelUnreadableNow] for [asked] where [cel] is one.
+  void refuseAWriteTo(BrushFrameKey cel, {required BrushFrameKey asked}) {
+    if (_why[cel] case final why?) {
+      throw CelUnreadableNow(asked, why: why);
+    }
+  }
+
+  /// A session of nothing at the canvas's size, kept for no cel — the one
+  /// shown till the canvas changes size.
+  BrushEditSessionState shownMeanwhile() {
+    final shown = _shown;
+    return shown != null &&
+            shown.canvasState.currentSurface.canvasSize == _sessions.canvasSize
+        ? shown
+        : _shown = _sessions.keptByNone();
+  }
 }
 
 class _NoopCacheInvalidationSink implements CacheInvalidationSink {
