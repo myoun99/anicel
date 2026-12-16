@@ -2871,6 +2871,15 @@ external void strokePlace(
   Pointer<DabTexture> paper,
 );
 
+@Native<Bool Function(Pointer<Stroke>, Pointer<Engine>, Pointer<DabTexture>)>(
+  symbol: 'gpu_engine_stroke_holds',
+)
+external bool strokeHolds(
+  Pointer<Stroke> stroke,
+  Pointer<Engine> engine,
+  Pointer<DabTexture> paper,
+);
+
 @Native<
   Void Function(
     Pointer<Stroke>,
@@ -3102,6 +3111,15 @@ external int blursBytes(Pointer<Blurs> blurs);
   symbol: 'gpu_engine_blurs_place',
 )
 external void blursPlace(
+  Pointer<Blurs> blurs,
+  Pointer<Engine> engine,
+  Pointer<DabTexture> paper,
+);
+
+@Native<Bool Function(Pointer<Blurs>, Pointer<Engine>, Pointer<DabTexture>)>(
+  symbol: 'gpu_engine_blurs_holds',
+)
+external bool blursHolds(
   Pointer<Blurs> blurs,
   Pointer<Engine> engine,
   Pointer<DabTexture> paper,

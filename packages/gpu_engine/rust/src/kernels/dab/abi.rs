@@ -301,6 +301,29 @@ pub unsafe extern "C" fn gpu_engine_blurs_place(blurs: *const Blurs, engine: *co
     placed_ahead(placing);
 }
 
+/// Test seam: whether `paper` is on `stroke`'s plan, asked on the engine's
+/// thread behind what was handed there before ([`gpu_engine_stroke_place`]).
+///
+/// # Safety
+/// `stroke`, `engine` and `paper` are live, the stroke made on `engine`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_stroke_holds(stroke: *const Stroke, engine: *const Engine, paper: *const Texture) -> bool {
+    // SAFETY: see the function's contract.
+    let (plans, engine, paper) = unsafe { ((*stroke).plans(), &*engine, &*paper) };
+    engine.on_thread(|| plans.holds(paper))
+}
+
+/// Test seam: [`gpu_engine_stroke_holds`] of the blur brush's plan.
+///
+/// # Safety
+/// `blurs`, `engine` and `paper` are live, the blurs made on `engine`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_blurs_holds(blurs: *const Blurs, engine: *const Engine, paper: *const Texture) -> bool {
+    // SAFETY: see the function's contract.
+    let (plans, engine, paper) = unsafe { ((*blurs).plans(), &*engine, &*paper) };
+    engine.on_thread(|| plans.holds(paper))
+}
+
 /// `paper` placed on `plans` on `engine`'s thread, handed there: the plan
 /// held by the body till it runs, past a free of its kernel ([`KeptPlans`]).
 fn placed_ahead((plans, engine, paper): (KeptPlans, &Engine, Texture)) {

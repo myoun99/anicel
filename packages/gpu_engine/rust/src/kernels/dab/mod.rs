@@ -505,6 +505,11 @@ impl KeptPlans {
     pub(crate) fn place(&self, engine: &Engine, texture: &Texture) -> Option<()> {
         self.held().place(engine, &[texture])
     }
+
+    /// Whether `texture` is on the plan.
+    pub(crate) fn holds(&self, texture: &Texture) -> bool {
+        self.held().placed.contains_key(&texture.id)
+    }
 }
 
 impl Dabs {

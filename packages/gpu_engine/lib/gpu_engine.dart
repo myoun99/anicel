@@ -2144,6 +2144,12 @@ final class GpuBlurs implements _OfAnEngine {
   void placeAhead(GpuDabTexture paper) =>
       rust.blursPlace(_blurs, _engine._engine, paper._texture);
 
+  /// Test seam: whether [paper] is on the engine for the rubs, asked
+  /// behind what was handed to the engine before ([placeAhead]).
+  @visibleForTesting
+  bool debugHolds(GpuDabTexture paper) =>
+      rust.blursHolds(_blurs, _engine._engine, paper._texture);
+
   /// Lets go of what it keeps between its strokes.
   void letGo() => rust.blursLetGo(_blurs);
 
@@ -2623,6 +2629,12 @@ class GpuStroke {
   /// Of a stroke at rest alone — no pile of it on its way.
   void placeAhead(GpuDabTexture paper) =>
       rust.strokePlace(_stroke, _engine._engine, paper._texture);
+
+  /// Test seam: whether [paper] is on the engine for the piles, asked
+  /// behind what was handed to the engine before ([placeAhead]).
+  @visibleForTesting
+  bool debugHolds(GpuDabTexture paper) =>
+      rust.strokeHolds(_stroke, _engine._engine, paper._texture);
 
   /// Frees the stroke; before its engine is closed.
   void free() => rust.strokeFree(_given.letGo());
