@@ -190,6 +190,11 @@ void main() {
       expect(ToolModifier.fromCentre.isHeld, isTrue, reason: 'Alt as was');
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       expect(ToolModifier.farCorner.isHeld, isTrue);
+      expect(
+        ToolModifier.fromCentre.isHeld,
+        isTrue,
+        reason: 'Alt with more held is held — as Alt was read till then',
+      );
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     });
