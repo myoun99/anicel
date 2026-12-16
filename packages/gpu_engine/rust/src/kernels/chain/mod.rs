@@ -228,13 +228,10 @@ impl<'a> Op<'a> {
     /// hands them on so to the op after it, where that one does too
     /// ([`Hands::Plane`]): fx Gaussian Blur, Directional or Radial Blur and
     /// Camera Lens Blur, whose passes read and put through held.wgsl, and a
-    /// colour matrix and a mix, whose passes do where they meet one
-    /// ([`ColourPass`], [`MixPass`]).
+    /// colour matrix, whose pass does where it meets one ([`ColourPass`]).
+    /// A mix hands on as the op it mixes does ([`hands_on`]).
     fn holds_planes(&self) -> bool {
-        matches!(
-            self,
-            Op::Gaussian(_) | Op::Line { .. } | Op::Lens { .. } | Op::Matrix(_) | Op::Mix { .. }
-        )
+        matches!(self, Op::Gaussian(_) | Op::Line { .. } | Op::Lens { .. } | Op::Matrix(_))
     }
 
     /// The steps this op's map is drawn from, where it names a map drawn
@@ -444,7 +441,8 @@ pub(crate) fn mixes_against(ops: &[Op], against: Against) -> bool {
 /// ([`Op::holds_planes`]) and a binding holds it (`plane_fits`), else
 /// tiles. An op a mix follows hands what the mix does — the mix reads what
 /// it put laid out as it lays its own (mix.wgsl) —, so a mix hands a plane
-/// only where the op before it puts one.
+/// only where the op it mixes puts one: the last before it that is no mix,
+/// an adjustment's mixing what an effect's own did.
 fn hands_on(ops: &[Op], plane_fits: bool) -> Vec<Hands> {
     let mut hands = vec![Hands::Tiles; ops.len()];
     for at in (0..ops.len()).rev() {
@@ -452,10 +450,7 @@ fn hands_on(ops: &[Op], plane_fits: bool) -> Vec<Hands> {
         hands[at] = if let Some(Op::Mix { .. }) = next {
             hands[at + 1]
         } else {
-            let from = match &ops[at] {
-                Op::Mix { .. } => at.checked_sub(1).map(|before| &ops[before]),
-                op => Some(op),
-            };
+            let from = ops[..=at].iter().rev().find(|op| !matches!(op, Op::Mix { .. }));
             let both = from.is_some_and(Op::holds_planes) && next.is_some_and(Op::holds_planes);
             if plane_fits && both { Hands::Plane } else { Hands::Tiles }
         };

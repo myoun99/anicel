@@ -716,4 +716,12 @@ fn a_mix_between_two_blurs_hands_its_pixels_on_unrounded() {
         in_turn(&[keys.clone(), mix, second.clone()])
     };
     assert_same(&keyed(WHOLE), &in_turn(&[keys.clone(), second.clone()]));
+    // A mix of a mix — an adjustment's of an effect's own — hands on as the
+    // op they mix does: a blur's plane, keys' tiles.
+    let twice = |mixed: &Op| {
+        let mixes = [Against::Op, Against::Head].map(|against| Op::Mix { mix: WHOLE, against });
+        in_turn(&[mixed.clone(), mixes[0].clone(), mixes[1].clone(), second.clone()])
+    };
+    assert_same(&twice(&first), &in_turn(&[first.clone(), second.clone()]));
+    assert_same(&twice(&keys), &in_turn(&[keys.clone(), second.clone()]));
 }
