@@ -708,6 +708,32 @@ fn a_show_s_buffers_are_let_go_of_at_a_rest_and_given_back_with_the_idle_bytes()
     assert_eq!(engine.drawn_spares.bytes(), 0, "given back where memory is asked for");
 }
 
+// 🚨Given back to a budget, a show's buffers leave what is kept past it
+// where without them it fits: they go, and the composite's work buffer,
+// within the room left, stays (gpu_engine_pictures_give_back). A memory
+// warning that asks for part of what is kept — an old device's — goes
+// this road. 🔬검증/메인PC 12-16: every give back of a test was to none, so
+// leaving the show's buffers out of what is kept showed nowhere.
+#[test]
+fn a_show_s_buffers_past_a_budget_are_given_back_and_what_fits_stays() {
+    let (engine, composite, sheets) = own_sheets([13, 17]);
+    drawn_on(&engine, &composite, &sheets, &grouped(1, false), SCREEN);
+    // SAFETY: the engine is live through every call.
+    let idle = || unsafe { gpu_engine_pictures_idle_bytes(&engine) };
+    let shows = engine.drawn_spares.bytes();
+    assert_eq!(shows, buffer_bytes(SCREEN), "the premise: a show's buffer kept");
+    let pages = engine.pictures.idle_bytes();
+    let work = engine.work.bytes();
+    assert!(work > 0, "the premise: a work buffer kept");
+    let budget = idle() - shows;
+    // SAFETY: as above.
+    unsafe { gpu_engine_pictures_give_back(&engine, budget) };
+    assert_eq!(engine.drawn_spares.bytes(), 0, "past the budget by the show's: given back");
+    assert_eq!(engine.work.bytes(), work, "the work buffer fits what is left: kept");
+    assert_eq!(engine.pictures.idle_bytes(), pages, "no page given back: the pages fit");
+    assert!(idle() <= budget, "within the budget");
+}
+
 // A show's buffers, let go of with no one waiting for it, are dropped on
 // the engine's thread for pages, as a walk's are (spares.rs: the driver's
 // letting go of one stood 48 to 62 ms on the Surface).
