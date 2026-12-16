@@ -285,8 +285,8 @@ pub unsafe extern "C" fn gpu_engine_dab_texture_free(texture: *mut Texture) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_stroke_place(stroke: *const Stroke, engine: *const Engine, paper: *const Texture) {
     // SAFETY: see the function's contract.
-    let placing = unsafe { ((*stroke).plans(), &*engine, (*paper).clone()) };
-    placed_ahead(placing);
+    let (plans, engine, paper) = unsafe { ((*stroke).plans(), &*engine, (*paper).clone()) };
+    engine.posted(placed_ahead(plans, engine, paper));
 }
 
 /// [`gpu_engine_stroke_place`] on the blur brush's plan.
@@ -297,8 +297,8 @@ pub unsafe extern "C" fn gpu_engine_stroke_place(stroke: *const Stroke, engine: 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_blurs_place(blurs: *const Blurs, engine: *const Engine, paper: *const Texture) {
     // SAFETY: see the function's contract.
-    let placing = unsafe { ((*blurs).plans(), &*engine, (*paper).clone()) };
-    placed_ahead(placing);
+    let (plans, engine, paper) = unsafe { ((*blurs).plans(), &*engine, (*paper).clone()) };
+    engine.posted(placed_ahead(plans, engine, paper));
 }
 
 /// Test seam: whether `paper` is on `stroke`'s plan, asked on the engine's
@@ -324,15 +324,17 @@ pub unsafe extern "C" fn gpu_engine_blurs_holds(blurs: *const Blurs, engine: *co
     engine.on_thread(|| plans.holds(paper))
 }
 
-/// `paper` placed on `plans` on `engine`'s thread, handed there: the plan
-/// held by the body till it runs, past a free of its kernel ([`KeptPlans`]).
-fn placed_ahead((plans, engine, paper): (KeptPlans, &Engine, Texture)) {
+/// The body that places `paper` on `plans`, for the engine's thread — each
+/// verb hands it there itself (`Engine::posted`), where the device law reads
+/// it (`shared::every_verb`): the plan held by the body till it runs, past
+/// a free of its kernel ([`KeptPlans`]).
+fn placed_ahead(plans: KeptPlans, engine: &Engine, paper: Texture) -> impl FnOnce() -> Option<()> + Send + 'static {
     let handed = Sent((engine.clone(), plans, paper));
-    engine.posted(move || {
+    move || {
         let (engine, plans, paper) = handed.taken();
         let _ = plans.place(&engine, &paper);
         Some(())
-    });
+    }
 }
 
 /// A stroke of no tiles, its kernels compiled. Null on failure; see the last
