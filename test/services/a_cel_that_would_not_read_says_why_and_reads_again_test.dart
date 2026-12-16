@@ -182,16 +182,25 @@ void main() {
         untouched(store, back);
       });
 
-      test('🚨chosen, its canvas adopted there and back — a stroke after '
-          'refused', () {
+      // ⚠️Each its own stroke: a size adopted lets the sessions go, so a
+      // blank one planted by the choice would be gone by a stroke after
+      // both (base lane's mutant M13, 12-16).
+      test('🚨chosen — a stroke after refused; its canvas adopted there '
+          'and back — a stroke after refused', () {
         final (:store, :back) = awayIn(family);
         final coordinator = over(store)..selectFrame(cel);
+        expect(
+          () => coordinator.commitSourceStroke(sourceDabs: [dab(x: 1, y: 1)]),
+          throwsA(isA<CelUnreadableNow>()),
+          reason: 'chosen',
+        );
         coordinator
           ..adoptCanvasSize(const CanvasSize(width: 16, height: 16))
           ..adoptCanvasSize(canvasSize);
         expect(
           () => coordinator.commitSourceStroke(sourceDabs: [dab(x: 1, y: 1)]),
           throwsA(isA<CelUnreadableNow>()),
+          reason: 'its canvas adopted there and back',
         );
         untouched(store, back);
       });
