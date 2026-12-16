@@ -458,9 +458,13 @@ enum EffectKind {
   /// Color and Keep Color, the second erasing every pixel the key did NOT
   /// name — AE keeps a colour by keying it twice, all out and then the
   /// colour back.
+  ///
+  /// 🗣️I-224-Q3 (유저 2026-12-16): 「AE 이름으로」 — named as AE names it in
+  /// every language (Adobe's keying effects help, 2026-03-27); AE's plain
+  /// Color Key is the Obsolete one, without Keep Colors. ↩️「Color Key」.
   colorKey(
     'colorKey',
-    label: 'Color Key',
+    label: 'Linear Color Key',
     parameters: colorKeyParameterSpecs,
     spreadsPixels: false,
     runsOnSourcePixels: true,
