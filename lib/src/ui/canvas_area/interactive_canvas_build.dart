@@ -458,6 +458,8 @@ class _InteractiveCanvasBuild {
       // surfaces; every surface write goes through this coordinator.
       onCoordinatorChanged: (coordinator) =>
           session.pixelEditing.coordinator = coordinator,
+      // ...and ask before they write whether those cels read.
+      onEditDoor: (door) => session.pixelEditing.anEditMayBegin = door,
       historyManager: session.historyManager,
       // ⛔The notifier ITSELF. Null in it means "not framed yet",
       // which the panel resolves to the identity at read time — so

@@ -67,6 +67,7 @@ class MainCanvasBrushHost extends StatefulWidget {
     this.frameStore,
     this.cacheInvalidationSink,
     this.onCoordinatorChanged,
+    this.onEditDoor,
     this.historyManager,
     this.viewport,
     this.viewportController,
@@ -175,6 +176,12 @@ class MainCanvasBrushHost extends StatefulWidget {
   /// back as an injection, so 「the session holds the shared brush state」 is
   /// an existing fact rather than a new one.
   final ValueChanged<BrushFrameEditingCoordinator?>? onCoordinatorChanged;
+
+  /// The door every edit of the published coordinator's cels asks first
+  /// (`_anEditMayBegin`), published with it — for the pixel verbs pressed
+  /// on the timeline, for the reason [onCoordinatorChanged] gives.
+  final ValueChanged<bool Function(Iterable<BrushFrameKey> cels)>?
+  onEditDoor;
 
   final HistoryManager? historyManager;
   final CanvasViewport? viewport;
@@ -512,7 +519,11 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
     if (unread.isEmpty) {
       return true;
     }
-    unawaited(_askOfTheUnreadCels(coordinator, unread));
+    // A verb pressed after this canvas went has no window to put up: it is
+    // refused all the same.
+    if (mounted) {
+      unawaited(_askOfTheUnreadCels(coordinator, unread));
+    }
     return false;
   }
 
@@ -794,6 +805,7 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
     }
     _published = coordinator;
     widget.onCoordinatorChanged?.call(coordinator);
+    widget.onEditDoor?.call(_anEditMayBegin);
   }
 
   /// The stack the session was last handed — see [_publish].

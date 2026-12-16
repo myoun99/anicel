@@ -9,14 +9,20 @@ import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/brush_stamp_image.dart';
+import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/cel_text.dart';
 import 'package:anicel/src/models/cut_piece.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/pixel_clipboard_verb.dart';
+import 'package:anicel/src/models/text_cel_style.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/cel_pixel_overwrite.dart'
+    show CelPixelVerb;
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
@@ -301,4 +307,85 @@ void main() {
       reason: 'the stroke landed on it',
     );
   }));
+
+  group('the verbs pressed off the canvas ask the same door', () {
+    /// [press] pressed, the window answered by cancelling.
+    Future<void> askedOf(
+      WidgetTester tester,
+      EditorSessionManager session,
+      BrushFrameStore store,
+      void Function() press,
+    ) async {
+      press();
+      await tester.pumpAndSettle();
+      asked(tester, session, store);
+      await tester.tap(find.byKey(cancel));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('🚨a pixel verb', (tester) => nothingElseThrows(() async {
+      final (:session, :store) = await pump(tester, CanvasTool.brush);
+      await askedOf(
+        tester,
+        session,
+        store,
+        session.pixelVerbs.pixelVerbStep(CelPixelVerb.clearPixels).step,
+      );
+    }));
+
+    testWidgets('🚨a nudge — the paste\'s landing door', (tester) =>
+        nothingElseThrows(() async {
+      final (:session, :store) = await pump(tester, CanvasTool.brush);
+      await askedOf(
+        tester,
+        session,
+        store,
+        session.pixelVerbs.nudgeStep(dx: 1, dy: 0).step,
+      );
+    }));
+
+    testWidgets('🚨a text pasted', (tester) => nothingElseThrows(() async {
+      final (:session, :store) = await pump(tester, CanvasTool.brush);
+      final clipboard = session.textClipboard
+        ..canvasText = (
+          heldByItsBox: () => (
+            content: CelTextContent(
+              spans: const [
+                CelTextSpan(text: 'hi', style: TextLetterStyle()),
+              ],
+              anchor: CanvasPoint(x: 10, y: 10),
+            ),
+            plate: const {},
+          ),
+          landingWith: (landing, _) => landing,
+          takeOff: () {},
+        )
+        ..copy();
+      await askedOf(tester, session, store, clipboard.pasteIndependent);
+    }));
+
+    testWidgets('a verb\'s preview shows nothing of it, and throws nothing', (
+      tester,
+    ) => nothingElseThrows(() async {
+      final (:session, :store) = await pump(tester, CanvasTool.brush);
+      expect(session.pixelVerbs.previewOf(CelPixelVerb.clearPixels), isEmpty);
+      expect(find.byKey(window), findsNothing);
+    }));
+
+    testWidgets('a copy takes nothing of it — what it tells waits for -Q3', (
+      tester,
+    ) => nothingElseThrows(() async {
+      final (:session, :store) = await pump(tester, CanvasTool.brush);
+      session.pixelVerbs.pixelClipboardVerbStep(PixelClipboardVerb.copy).step();
+      await tester.pumpAndSettle();
+      expect(find.byKey(window), findsNothing);
+      expect(
+        session.pixelVerbs.canRunPixelClipboardVerb(
+          PixelClipboardVerb.pasteAbove,
+        ),
+        isFalse,
+        reason: 'the board took nothing',
+      );
+    }));
+  });
 }

@@ -535,7 +535,10 @@ class PixelVerbs {
   /// could not run is a step that does nothing.
   PressedStep pixelVerbStep(CelPixelVerb verb) {
     final keys = canRunPixelVerb ? pixelVerbCellKeys() : const <Never>[];
-    final command = keys.isEmpty ? null : _commandFor(verb, keys);
+    // Every cel it writes is asked first ([PixelEditing.mayEdit]).
+    final command = keys.isEmpty || !_pixelEditing.mayEdit(keys)
+        ? null
+        : _commandFor(verb, keys);
     if (command == null) {
       return (ahead: null, step: () {});
     }
@@ -555,9 +558,13 @@ class PixelVerbs {
       return const {};
     }
     final shown = _celsTheCanvasShows(cut);
+    final coordinator = _pixelEditing.coordinator;
     final keys = [
       for (final key in pixelVerbCellKeys())
-        if (shown.contains(key)) key,
+        // A cel whose picture would not read shows nothing to work it on.
+        if (shown.contains(key) &&
+            coordinator?.whyAnEditOfItIsRefused(key) == null)
+          key,
     ];
     return keys.isEmpty
         ? const {}
@@ -764,7 +771,14 @@ class PixelVerbs {
   ) {
     final key = _standingDrawing();
     final coordinator = _pixelEditing.coordinator;
-    if (key == null || coordinator == null) {
+    // ⚠️A cel whose picture would not read is read of nothing: what a copy
+    // or a cut tells of it waits for the copy · cut window's answer
+    // (an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-
+    // read-Q3) — till then it takes nothing, as a frame's 복사 · 잘라내기
+    // does.
+    if (key == null ||
+        coordinator == null ||
+        coordinator.whyAnEditOfItIsRefused(key) != null) {
       return null;
     }
     final surface = coordinator.currentSurfaceOf(key);
@@ -906,9 +920,20 @@ class PixelVerbs {
     if (read == null || read.piece == null || coordinator == null) {
       return null;
     }
+    // ⚠️A cel whose picture would not read showed nothing to the piece, so
+    // nothing of it is taken off: what a cut tells of it waits for the copy
+    // · cut window's answer (an-edit-can-start-from-an-empty-cel-when-its-
+    // room-file-misses-a-read-Q3).
+    final readable = [
+      for (final key in read.shown)
+        if (coordinator.whyAnEditOfItIsRefused(key) == null) key,
+    ];
+    if (readable.isEmpty) {
+      return null;
+    }
     return CelPixelOverwriteCommand.clearPixels(
       coordinator: coordinator,
-      targets: _targetsFor(read.shown, read.region),
+      targets: _targetsFor(readable, read.region),
       // Without the hub the canvas keeps the old composite until you
       // leave the frame (see [pixelVerbStep]).
       cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
@@ -1193,10 +1218,12 @@ class PixelVerbs {
     landings,
   ) {
     final coordinator = _pixelEditing.coordinator;
+    final ground = pieceGround();
+    // Every cel it lands on is asked first ([PixelEditing.mayEdit]).
     return _pressOf(
-      coordinator == null
+      coordinator == null || !_pixelEditing.mayEdit(ground.cels)
           ? null
-          : oneStepOf(description, [...landings(coordinator, pieceGround())]),
+          : oneStepOf(description, [...landings(coordinator, ground)]),
     );
   }
 
