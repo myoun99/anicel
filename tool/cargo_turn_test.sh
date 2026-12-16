@@ -49,7 +49,18 @@ cat > "$TMP/bin/cargo" <<CARGO
 #!/usr/bin/env bash
 echo "start \$\$ \$(date +%s%N) \$CARGO_TARGET_DIR \$*" >> "$LOG"
 echo "incremental \${CARGO_INCREMENTAL-unset}" >> "$TMP/env"
-if [ -n "\${FAKE_CHILD:-}" ]; then
+if [ -n "\${FAKE_STARTS:-}" ]; then
+  # One that starts processes all the while: one each tenth of a second,
+  # each named for this cargo, so what is left of them is found by name.
+  for _ in \$(seq "\$FAKE_STARTS"); do
+    sleep "601.\$\$" &
+    sleep 0.1
+  done
+  wait
+elif [ -n "\${FAKE_NATIVE:-}" ]; then
+  # A Windows program, as cargo is, and one it started.
+  exec cmd //c "ping -n 30 127.0.0.1 >nul"
+elif [ -n "\${FAKE_CHILD:-}" ]; then
   # As cargo test does: the time goes in a process it started.
   sleep "\${FAKE_SECONDS:-1}" &
   echo "child \$!" >> "$LOG"
@@ -436,6 +447,34 @@ check "the cargo is gone" "$(gone "$hung_cargo" bin/cargo; echo $?)"
 check "and what it started is gone with it" \
   "$(gone "$hung_child" 'sleep 600'; echo $?)"
 check "and the turn is free" "$([ ! -e "$TURN" ]; echo $?)"
+# One that goes on starting processes while it is ended leaves none: ended
+# last, it started more while the ones before were read and ended
+# (2026-12-17, card the-hung-cargo-check-goes-red-under-load).
+: > "$LOG"
+(cd "$STAGE" && CARGO_TURN_LIMIT=1 FAKE_STARTS=100 \
+  timeout 60 bash tool/cargo_turn.sh test) 2>/dev/null
+code=$?
+starter="$(awk '$1 == "start" { print $2 }' "$LOG")"
+left=1
+for _ in $(seq 15); do
+  left="$(ps -ef | grep -c "[s]leep 601\.$starter")"
+  [ "$left" -eq 0 ] && break
+  sleep 0.2
+done
+check "one starting processes while it is ended leaves none (got $code, $left left)" \
+  "$([ "$code" -eq 124 ] && [ -n "$starter" ] && [ "$left" -eq 0 ]; echo $?)"
+ps -ef | awk -v m="sleep 601.$starter" 'index($0, m) { print $2 }' \
+  | xargs -r kill -KILL 2>/dev/null
+# A Windows program is ended unstopped: Git Bash cannot stop one, and says
+# so on the error stream of what it was told to stop.
+if [ -e "/proc/$$/winpid" ]; then
+  : > "$LOG"
+  (cd "$STAGE" && CARGO_TURN_LIMIT=1 FAKE_NATIVE=1 \
+    timeout 60 bash tool/cargo_turn.sh test) 2>"$TMP/native.err"
+  code=$?
+  check "a Windows program is ended unstopped (got $code)" \
+    "$([ "$code" -eq 124 ] && ! grep -q 'Suppressing signal' "$TMP/native.err"; echo $?)"
+fi
 : > "$LOG"
 (cd "$STAGE" && CARGO_TURN_LIMIT=30 FAKE_SECONDS=0 FAKE_EXIT=5 \
   bash tool/cargo_turn.sh test) 2>"$TMP/inside.err"
