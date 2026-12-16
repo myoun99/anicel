@@ -31,6 +31,16 @@ import '../helpers/cels_kept_in_a_file.dart';
 /// its shell from there; those bytes are given back once nothing waits on
 /// them ([LaidInPlace]). How the ledger hands the bytes back is the
 /// ledger's (a_looks_thaw_stored_as_a_shell_gives_its_blocks_back_test).
+///
+/// ⚠️Blocks are counted as this isolate asked for them and let them go
+/// ([TileBlocks.debugAskedHere], [TileBlocks.debugFreedHere]), not by the
+/// process's books, which count every thread's and isolate's: they went
+/// 28 → 29 twice in a busy wide run, green alone (관제 12-16, card
+/// the-thaw-pin-counts-the-whole-process-s-blocks). 🔬Whose block it was
+/// is not known: 400 looks in four processes at once laid none past their
+/// own (브러시/렌더링 12-16, a probe of this file's look). What each test
+/// says is what it counts — its own isolate's blocks, and the look's
+/// tiles —, and a reason names which moved.
 void main() {
   const side = defaultCelTileSize;
   final bytes = BitmapTile.bytesFor(side);
@@ -100,7 +110,7 @@ void main() {
       'for one —, one of one colour as its word, and one the cut made anew '
       'copied', () {
     final blob = aBlob();
-    final blocks = TileBlocks.debugLaid(bytes);
+    final blocks = TileBlocks.debugAskedHere(bytes);
     final laid = laidInPlace(blob);
     final held = LaidInPlace(laid);
     addTearDown(() {
@@ -119,7 +129,7 @@ void main() {
     expect(pixelsAt(laid.laid, clear), isA<LaidWord>());
     expect(pixelsAt(laid.laid, cut), isA<LaidBlock>());
     expect(
-      TileBlocks.debugLaid(bytes),
+      TileBlocks.debugAskedHere(bytes),
       blocks + 1,
       reason: 'the one block is the copy\'s',
     );
@@ -212,13 +222,13 @@ void main() {
     final laid = laidInPlace();
     final held = LaidInPlace(laid);
     final block = (pixelsAt(laid.laid, cut) as LaidBlock).address;
-    final blocks = TileBlocks.debugHeld(bytes);
+    final freed = TileBlocks.debugFreedHere;
 
     held
       ..adopted({block: aStoredTile()})
       ..copied([block]);
 
-    expect(TileBlocks.debugHeld(bytes), blocks - 1);
+    expect(TileBlocks.debugFreedHere, freed + 1);
   });
 
   test('🚨a look\'s thaw on the engine reads the cel\'s pixels — its bytes '
@@ -228,14 +238,24 @@ void main() {
     final store = BrushFrameStore(shells: EngineTileLedger(appGpuEngine));
     keepInAFile(store, {key('f'): aCel()});
     final holding = LaidInPlace.debugHolding;
-    final blocks = TileBlocks.debugLaid(bytes);
+    final blocks = TileBlocks.debugAskedHere(bytes);
 
     final looked = (await store.lookAhead(key('f'), canvasSize: canvasSize))!;
 
-    expect(TileBlocks.debugLaid(bytes), blocks, reason: 'no block a tile');
+    // No block a tile: laid where they lie on the worker — the codec's
+    // laying, the first test's —, and each with ink stored on the engine,
+    // none adopted as a copy of its own (a span the engine did not store
+    // would be).
+    for (final at in [inked, cut]) {
+      expect(looked.tiles[at]!.isOnEngine, isTrue, reason: '$at');
+      expect(looked.tiles[at]!.hasItsBytesHere, isFalse, reason: '$at');
+    }
+    expect(
+      TileBlocks.debugAskedHere(bytes),
+      blocks,
+      reason: 'no block asked here as the look was adopted',
+    );
     final tile = looked.tiles[inked]!;
-    expect(tile.isOnEngine, isTrue);
-    expect(tile.hasItsBytesHere, isFalse);
     await appGpuEngine.done();
     await pumpEventQueue();
     expect(LaidInPlace.debugHolding, holding);
