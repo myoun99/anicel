@@ -309,9 +309,9 @@ void main() {
     expect(_keysOf(s, _b), {
       1: (7.0, 'N'),
       6: (1.0, null),
-      17: (3.0, null),
-      26: (5.0, null),
-    }, reason: '⛔전제: A\'s key went in on B at 6, B\'s after it moved back');
+      11: (3.0, null),
+      20: (5.0, null),
+    }, reason: '⛔전제: A\'s key made on B at 6, B\'s where they stood');
     expect(_keysOf(s, _a), {0: (1.0, 'K')});
   });
 

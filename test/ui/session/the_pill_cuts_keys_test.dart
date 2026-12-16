@@ -88,7 +88,7 @@ void main() {
 
     standOn('rotation', at: 3);
     pill.pasteIndependentFrame();
-    expect(rotation(), {3: 20, 4: 10, 13: 30});
+    expect(rotation(), {3: 20, 12: 30});
   });
 
   test('over a range, every key inside it goes, and undo brings them '

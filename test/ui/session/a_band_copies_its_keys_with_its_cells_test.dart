@@ -248,8 +248,8 @@ void main() {
     expect(_blocksOf(_cutRow(s, _b)), {6: 3});
     expect(_keysOf(_cutRow(s, _b)), {
       6: (5.0, 'K'),
-      16: (5.0, 'K'),
-    }, reason: 'the keys from there on moved back by what went in (F-388-Q1)');
+      10: (5.0, 'K'),
+    }, reason: 'the keys after it stay where they stand (F-713)');
     expect(s.historyManager.undoCount, steps + 1);
   });
 
