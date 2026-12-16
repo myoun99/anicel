@@ -208,43 +208,53 @@ void main() {
   // 🚨A linked cel (겸용) is kept under the cel it is linked to: told by the
   // name its row asks it by, the run leaves it out by that name — told by
   // the name it is kept by, the run asked again for every frame.
-  testWidgets('🚨a linked cel that would not read is told by the name its '
-      'row asks it by, and left out by it', (tester) async {
-    await tester.runAsync(() async {
-      final s = session();
-      addTearDown(s.dispose);
-      final store = s.renderCaches.brushFrameStore;
-      final asked = celOf(s, over);
-      final keptBy = BrushFrameKey(
-        projectId: asked.projectId,
-        trackId: asked.trackId,
-        cutId: asked.cutId,
-        layerId: const LayerId('kept-by'),
-        frameId: drawing,
-      );
-      store.setLinkResolver((cel) => cel == asked ? keptBy : cel);
-      parkCold(store, {celOf(s, under): ink(40), keptBy: ink(200)});
-      final file = File(store.bakedSnapshotForSave().cold[keptBy]!.filePath);
-      final away = file.renameSync('${file.path}.away');
-      addTearDown(() {
-        if (away.existsSync()) {
-          away.renameSync(file.path);
-        }
-      });
+  for (final keptIn in CelKeptIn.values) {
+    testWidgets('🚨a linked cel kept in the ${keptIn.name} that would not '
+        'read is told by the name its row asks it by, and left out by it', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        final s = session();
+        addTearDown(s.dispose);
+        final store = s.renderCaches.brushFrameStore;
+        final asked = celOf(s, over);
+        final keptBy = BrushFrameKey(
+          projectId: asked.projectId,
+          trackId: asked.trackId,
+          cutId: asked.cutId,
+          layerId: const LayerId('kept-by'),
+          frameId: drawing,
+        );
+        store.setLinkResolver((cel) => cel == asked ? keptBy : cel);
+        final cels = {celOf(s, under): ink(40), keptBy: ink(200)};
+        final file = File(switch (keptIn) {
+          CelKeptIn.runsRoom => () {
+            parkCold(store, cels);
+            return store.bakedSnapshotForSave().cold[keptBy]!.filePath;
+          }(),
+          CelKeptIn.projectFile => keepInAFile(store, cels)[keptBy]!.filePath,
+        });
+        final away = file.renameSync('${file.path}.away');
+        addTearDown(() {
+          if (away.existsSync()) {
+            away.renameSync(file.path);
+          }
+        });
 
-      await expectLater(
-        redOf(s, rendererOf(s)),
-        throwsA(
-          isA<CelUnreadableNow>().having((miss) => miss.cel, 'cel', asked),
-        ),
-      );
-      expect(await redOf(s, rendererOf(s, leaveOut: {asked})), 40);
-      away.renameSync(file.path);
-      expect(
-        await redOf(s, rendererOf(s)),
-        200,
-        reason: '⛔CONTROL: the row draws the cel it is linked to',
-      );
+        await expectLater(
+          redOf(s, rendererOf(s)),
+          throwsA(
+            isA<CelUnreadableNow>().having((miss) => miss.cel, 'cel', asked),
+          ),
+        );
+        expect(await redOf(s, rendererOf(s, leaveOut: {asked})), 40);
+        away.renameSync(file.path);
+        expect(
+          await redOf(s, rendererOf(s)),
+          200,
+          reason: '⛔CONTROL: the row draws the cel it is linked to',
+        );
+      });
     });
-  });
+  }
 }
