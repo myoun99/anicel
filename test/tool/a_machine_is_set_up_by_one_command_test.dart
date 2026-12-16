@@ -319,6 +319,8 @@ void main() {
     // takes its turn (tool/cargo_turn.sh), and a call that would not is
     // refused before it runs. What the guard refuses is pinned by
     // guard_shared_target_test.sh, run by hand.
+    // 🆕And "$CARGO", and the PowerShell tool, on every call (card the-
+    // target-guard-reads-the-target-dir-flag).
     test('🚨a Bash call with cargo in it goes past the shared-target guard '
         'first', () {
       final guards = {
@@ -327,10 +329,28 @@ void main() {
             for (final hook in group['hooks'] as List)
               '${(hook as Map)['if']}': '${hook['command']}',
       };
-      expect(
-        guards['Bash(*cargo*)'],
-        endsWith('/tool/session_hooks/guard_shared_target.sh"'),
-      );
+      for (final name in ['cargo', 'CARGO']) {
+        expect(
+          guards['Bash(*$name*)'],
+          endsWith('/tool/session_hooks/guard_shared_target.sh"'),
+          reason: name,
+        );
+      }
+    });
+
+    test('🚨every PowerShell call goes past the shared-target guard first',
+        () {
+      final guards = [
+        for (final group in hooksFor(holder)['PreToolUse'] as List)
+          if ((group as Map)['matcher'] == 'PowerShell')
+            for (final hook in group['hooks'] as List)
+              if ('${(hook as Map)['command']}'.endsWith(
+                '/tool/session_hooks/guard_shared_target.sh"',
+              ))
+                hook,
+      ];
+      expect(guards, hasLength(1));
+      expect(guards.single, isNot(contains('if')));
     });
 
     // 관제 2026-11-07 (connection-round-checklist 22:10): `dart run` builds

@@ -62,11 +62,13 @@
 #
 # ⛔EVERY CARGO THAT BUILDS INTO THAT FOLDER TAKES IT: the land's crate gate
 # (lane.sh, cmd_crate), the engine's build hook (`--hold`) and every
-# hand-run one alike — a session's Bash call
+# hand-run one alike — a session's Bash or PowerShell call
 # that would build there any other way is refused before it runs
-# (session_hooks/guard_shared_target.sh). A cargo with a target folder of
-# its own — CARGO_TARGET_DIR elsewhere, or a lane's own default `target` —
-# shares nothing, and needs no turn.
+# (session_hooks/guard_shared_target.sh). A cargo whose target folder is
+# elsewhere — --target-dir or CARGO_TARGET_DIR off this folder — shares
+# nothing, and needs no turn. ↩️A lane's own default `target` was let
+# through as one too, till a lane built 3.4 GB of it on C: (2026-12-14):
+# every checkout builds here, which is this turn's WHY.
 #
 # ⛔NO INCREMENTAL CACHE IN A SHARED FOLDER (관제 2026-11-08 01:10,
 # connection-round-checklist 01:06): cargo keeps one per crate and checkout

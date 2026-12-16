@@ -120,13 +120,16 @@ Map<String, dynamic> hooksFor(MachineSetup setup) {
             'timeout': 10,
           },
           // A `*` on both sides: cargo behind its full path, or a
-          // `NAME=value` in front, is still in the subcommand.
-          {
-            'type': 'command',
-            'command': run('guard_shared_target.sh'),
-            'if': 'Bash(*cargo*)',
-            'timeout': 10,
-          },
+          // `NAME=value` in front, is still in the subcommand. And upper
+          // case: a cargo run through "$CARGO" names it no other way
+          // (card the-target-guard-reads-the-target-dir-flag).
+          for (final name in const ['cargo', 'CARGO'])
+            {
+              'type': 'command',
+              'command': run('guard_shared_target.sh'),
+              'if': 'Bash(*$name*)',
+              'timeout': 10,
+            },
           // The same on both sides: dart behind the SDK's full path.
           {
             'type': 'command',
@@ -144,13 +147,21 @@ Map<String, dynamic> hooksFor(MachineSetup setup) {
           },
         ],
       },
-      // The PowerShell tool starts programs too: Start-Process, `&`.
+      // The PowerShell tool starts programs too: Start-Process, `&`. And
+      // runs cargo (card the-target-guard-reads-the-target-dir-flag): with
+      // no filter, as PowerShell takes `Cargo` and `CARGO` for it too — the
+      // script ends at once on a call with none.
       {
         'matcher': 'PowerShell',
         'hooks': [
           {
             'type': 'command',
             'command': run('guard_app_launch.sh'),
+            'timeout': 10,
+          },
+          {
+            'type': 'command',
+            'command': run('guard_shared_target.sh'),
             'timeout': 10,
           },
         ],

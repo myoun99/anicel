@@ -5,8 +5,245 @@
 # guard_dart_run.sh and guard_shared_target.sh each read both with the same
 # awk, and guard_app_launch.sh (2026-12-02) would have been the third copy,
 # so the reading is here once.
-# guard_bare_cd.sh reads the whole shell (quotes, brackets, heredocs), and
-# guard_git_add.sh reads `git` lines with sed; neither reads these.
+# guard_git_add.sh reads `git` lines with sed, and reads none of this.
+# 🆕THE SHELL'S OWN READING, ONCE (2026-12-16, card the-target-guard-reads-
+# the-target-dir-flag): guard_bare_cd.sh walked the shell by its quoting,
+# nesting and heredoc rules; guard_shared_target.sh now asks where each
+# cargo runs, which is the same walk. It moved here (READS_AWK below), and
+# the words in front of a program that only run it went into one function
+# both readings call.
+
+# READS_AWK: awk functions for a guard's own awk program —
+# `awk "$READS_AWK"'<its program>'`:
+#  · drop_wrappers(s): s past the words in front of a command that only run
+#    what follows (command_starts, below, says which);
+#  · payload_command(): $0, a hook's payload, → .tool_input.command with its
+#    JSON escapes undone and nothing else — a backslash stays one, for the
+#    shell to read; NO_COMMAND set when the payload has none;
+#  · shell_walk(text, base, ps): calls the program's own
+#    on_command(scope, n, words) for each simple command in text, in order:
+#    words[1..n] as the shell hands them on (quotes off, escapes undone, a
+#    redirection and its target left out, nothing of a comment or a
+#    heredoc's body), scope `base` with one `.<k>` more for each `( )`,
+#    `$( )` or backticks the command sits in. ps reads PowerShell's
+#    quoting instead: a backslash is a letter, a backtick escapes, and a
+#    bracket opens no scope. ⚠️It runs one walk at a time: a string found
+#    in a walk (bash -c '…') is walked after that walk returns;
+#  · prefix_word(word): a word in front of a command that leaves the next
+#    word the command (if · then · do · { · ! · time · builtin · command …);
+#  · norm_path(path): a path as the shell on either side spells it, read
+#    the same — lower case, `\` as `/`, one `/` at a time, no `/` at the
+#    end, `/c/…` as `c:/…`.
+READS_AWK=$(cat <<'AWK'
+BEGIN {
+  WRAPPER_TAKES["nice"] = " -n "
+  WRAPPER_TAKES["timeout"] = " -s -k "
+  WRAPPER_TAKES["env"] = " -u -C "
+  WRAPPER_TAKES["time"] = " -f -o "
+  WRAPPER_TAKES["exec"] = " -a "
+  WRAPPER_TAKES["unshare"] = " -S -G -R -w "
+}
+# [s] without its first word and the blanks after it.
+function drop_word(s) { sub(/^[^ \t]+[ \t]*/, "", s); return s }
+function drop_wrappers(s,    wrapper, option) {
+  sub(/^[ \t]+/, "", s)
+  for (;;) {
+    if (s ~ /^[A-Za-z_][A-Za-z0-9_]*=/) {
+      if (!sub(/^[A-Za-z_][A-Za-z0-9_]*=("[^"]*"|'[^']*'|[^ \t]*)[ \t]+/, "", s)) break
+      continue
+    }
+    if (s !~ /^(exec|command|time|env|nice|timeout|unshare)[ \t]/) break
+    wrapper = s
+    sub(/[ \t].*$/, "", wrapper)
+    s = drop_word(s)
+    while (s ~ /^-/) {
+      option = s
+      sub(/[ \t].*$/, "", option)
+      s = drop_word(s)
+      if (index(WRAPPER_TAKES[wrapper], " " option " ")) s = drop_word(s)
+    }
+    if (wrapper == "timeout" && s ~ /^[0-9.]+[smhd]?[ \t]/) s = drop_word(s)
+  }
+  return s
+}
+
+function prefix_word(word) {
+  return word == "if" || word == "then" || word == "elif" ||
+    word == "else" || word == "do" || word == "while" || word == "until" ||
+    word == "!" || word == "{" || word == "time" || word == "builtin" ||
+    word == "command"
+}
+
+function norm_path(path) {
+  path = tolower(path)
+  gsub(/\\/, "/", path)
+  gsub(/\/\/+/, "/", path)
+  sub(/\/+$/, "", path)
+  if (path ~ /^\/[a-z](\/|$)/) path = substr(path, 2, 1) ":" substr(path, 3)
+  return path
+}
+
+function payload_command(    n, i, c, d, text) {
+  NO_COMMAND = !match($0, /"command"[ \t\r\n]*:[ \t\r\n]*"/)
+  if (NO_COMMAND) return ""
+  n = length($0)
+  text = ""
+  for (i = RSTART + RLENGTH; i <= n; i++) {
+    c = substr($0, i, 1)
+    if (c == "\"") break
+    if (c == "\\" && i < n) {
+      d = substr($0, ++i, 1)
+      if (d == "n") c = "\n"
+      else if (d == "t") c = "\t"
+      else if (d == "r") continue
+      else if (d == "u") { c = "?"; i += 4 }
+      else c = d
+    }
+    text = text c
+  }
+  return text
+}
+
+# A word ended: it is one of the command's, unless it is where a
+# redirection goes.
+function sw_end_word() {
+  if (!sw_has) return
+  if (sw_skip) sw_skip = 0
+  else sw_words[++sw_n] = sw_w
+  sw_w = ""
+  sw_has = 0
+}
+function sw_end_command() {
+  sw_end_word()
+  if (sw_n > 0) on_command(sw_scope, sw_n, sw_words)
+  sw_n = 0
+  sw_skip = 0
+}
+# Into a substitution (its word goes on after it) or a subshell (a command
+# of its own): what the level outside was reading is kept to come back to.
+function sw_open(kind,    k) {
+  sw_kind[++sw_sp] = kind
+  sw_saved_w[sw_sp] = sw_w
+  sw_saved_has[sw_sp] = sw_has
+  sw_saved_n[sw_sp] = sw_n
+  for (k = 1; k <= sw_n; k++) sw_saved[sw_sp, k] = sw_words[k]
+  sw_saved_scope[sw_sp] = sw_scope
+  if (!sw_ps) sw_scope = sw_scope "." (++sw_count)
+  sw_w = ""
+  sw_has = 0
+  sw_n = 0
+}
+# Out of it. A substitution leaves a `$` in its word: what it printed is
+# not read.
+function sw_close(    k) {
+  sw_end_command()
+  sw_n = sw_saved_n[sw_sp]
+  for (k = 1; k <= sw_n; k++) sw_words[k] = sw_saved[sw_sp, k]
+  sw_scope = sw_saved_scope[sw_sp]
+  if (sw_kind[sw_sp] == "substitution") {
+    sw_w = sw_saved_w[sw_sp] "$"
+    sw_has = 1
+  }
+  sw_sp--
+}
+function shell_walk(text, base, ps,    m, i, c, d, h, line, delim) {
+  delete sw_ch
+  m = split(text, sw_ch, "")
+  sw_scope = base; sw_ps = ps; sw_sp = 0; sw_w = ""; sw_has = 0; sw_n = 0
+  sw_skip = 0; sw_pending = 0; sw_tick = 0
+  i = 1
+  while (i <= m) {
+    c = sw_ch[i]
+    if (c == "\047") {
+      for (i++; i <= m && sw_ch[i] != "\047"; i++) sw_w = sw_w sw_ch[i]
+      sw_has = 1; i++; continue
+    }
+    # In double quotes bash takes a backslash only in front of $ ` " \ or
+    # a line break; PowerShell takes a backtick in front of anything.
+    if (c == "\"") {
+      for (i++; i <= m && sw_ch[i] != "\""; i++) {
+        d = sw_ch[i]
+        if (ps && d == "`" && i < m) d = sw_ch[++i]
+        else if (!ps && d == "\\" && i < m && index("$`\"\\\n", sw_ch[i + 1])) {
+          d = sw_ch[++i]
+          if (d == "\n") continue
+        }
+        sw_w = sw_w d
+      }
+      sw_has = 1; i++; continue
+    }
+    if (c == (ps ? "`" : "\\")) {
+      if (sw_ch[i + 1] != "\n") { sw_w = sw_w sw_ch[i + 1]; sw_has = 1 }
+      i += 2; continue  # a line break escaped: the line goes on
+    }
+    if (c == "#" && !sw_has) {
+      while (i <= m && sw_ch[i] != "\n") i++
+      continue
+    }
+    if (c == "$" && sw_ch[i + 1] == "(") {
+      sw_open("substitution"); i += 2; continue
+    }
+    if (c == "`") {
+      if (sw_tick) { sw_close(); sw_tick = 0 }
+      else { sw_open("substitution"); sw_tick = 1 }
+      i++; continue
+    }
+    if (c == "(") {
+      sw_end_word(); sw_open("subshell"); i++; continue
+    }
+    if (c == ")") {
+      if (sw_sp > 0) sw_close()
+      else sw_end_command()  # a case pattern: its body starts here
+      i++; continue
+    }
+    if (c == "<" && sw_ch[i + 1] == "<" && sw_ch[i + 2] != "<") {
+      sw_end_word()
+      i += 2
+      if (sw_ch[i] == "-") { sw_strip[sw_pending + 1] = 1; i++ }
+      else sw_strip[sw_pending + 1] = 0
+      while (sw_ch[i] == " " || sw_ch[i] == "\t") i++
+      delim = ""
+      while (i <= m && sw_ch[i] !~ /[ \t\n;&|<>()]/) {
+        if (sw_ch[i] != "\047" && sw_ch[i] != "\"" && sw_ch[i] != "\\") delim = delim sw_ch[i]
+        i++
+      }
+      if (delim != "") sw_heredoc[++sw_pending] = delim
+      continue
+    }
+    if (c == "<" || c == ">") {
+      if (c == ">" && sw_ch[i + 1] == "&") i++
+      if (sw_w ~ /^[0-9]+$/) { sw_w = ""; sw_has = 0 }  # the fd it redirects
+      sw_end_word()
+      sw_skip = 1
+      i++; continue
+    }
+    if (c == "&" && sw_ch[i + 1] == ">") {
+      sw_end_word(); sw_skip = 1; i += 2; continue
+    }
+    if (c == ";" || c == "&" || c == "|" || c == "\n") {
+      sw_end_command()
+      if (c == "\n" && sw_pending > 0) {
+        # The heredocs this line opened: their bodies are text.
+        for (h = 1; h <= sw_pending; h++) {
+          for (;;) {
+            i++
+            line = ""
+            while (i <= m && sw_ch[i] != "\n") line = line sw_ch[i++]
+            if (sw_strip[h]) sub(/^\t+/, "", line)
+            if (line == sw_heredoc[h] || i > m) break
+          }
+        }
+        sw_pending = 0
+      }
+      i++; continue
+    }
+    if (c == " " || c == "\t") { sw_end_word(); i++; continue }
+    sw_w = sw_w c; sw_has = 1; i++
+  }
+  sw_end_command()
+}
+AWK
+)
 
 # command_text: the payload on stdin → .tool_input.command, its JSON escapes
 # undone, a `\\` as `/` so a Windows path and a bash path read the same.
@@ -50,40 +287,16 @@ BEGIN { RS = "^$" }
 # `NAME=value` after `env` was not skipped.
 # ⚠️`env -S` is not taken to carry a value: its string is the command, and
 # read as words its first word is still the program.
+# 🆕And unshare (2026-12-16, card the-target-guard-reads-the-target-dir-
+# flag): the brush session's `unshare -n cargo …` read `unshare` as the
+# program.
 command_starts() {
-  awk '
-BEGIN {
-  RS = "^$"
-  takes["nice"] = " -n "
-  takes["timeout"] = " -s -k "
-  takes["env"] = " -u -C "
-  takes["time"] = " -f -o "
-  takes["exec"] = " -a "
-}
-# [s] without its first word and the blanks after it.
-function drop(s) { sub(/^[^ \t]+[ \t]*/, "", s); return s }
+  awk "$READS_AWK"'
+BEGIN { RS = "^$" }
 {
   n = split($0, segments, /[;&|\n(){}`]/)
   for (i = 1; i <= n; i++) {
-    s = segments[i]
-    sub(/^[ \t]+/, "", s)
-    for (;;) {
-      if (s ~ /^[A-Za-z_][A-Za-z0-9_]*=/) {
-        if (!sub(/^[A-Za-z_][A-Za-z0-9_]*=("[^"]*"|'"'"'[^'"'"']*'"'"'|[^ \t]*)[ \t]+/, "", s)) break
-        continue
-      }
-      if (s !~ /^(exec|command|time|env|nice|timeout)[ \t]/) break
-      wrapper = s
-      sub(/[ \t].*$/, "", wrapper)
-      s = drop(s)
-      while (s ~ /^-/) {
-        option = s
-        sub(/[ \t].*$/, "", option)
-        s = drop(s)
-        if (index(takes[wrapper], " " option " ")) s = drop(s)
-      }
-      if (wrapper == "timeout" && s ~ /^[0-9.]+[smhd]?[ \t]/) s = drop(s)
-    }
+    s = drop_wrappers(segments[i])
     if (s != "") print s
   }
 }'

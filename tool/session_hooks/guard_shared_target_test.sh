@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Adversarial test for guard_shared_target.sh, run by hand:
 #   bash tool/session_hooks/guard_shared_target_test.sh
-# The payloads are what Claude Code hands a PreToolUse hook: the command as
-# a JSON string (a Windows backslash doubled), the call's description after.
+# The payloads are what Claude Code hands a PreToolUse hook: the tool's
+# name, the command as a JSON string (a Windows backslash doubled), the
+# call's description after. TOOL=PowerShell hands it as that tool would.
 G="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/guard_shared_target.sh"
 pass=0; fail=0
 
 t() { # name, command as JSON string text, expected(block|allow)
-  out=$(printf '{"tool_input":{"command":"%s","description":"x"}}' "$2" | bash "$G")
+  out=$(printf '{"tool_name":"%s","tool_input":{"command":"%s","description":"x"}}' \
+    "${TOOL:-Bash}" "$2" | bash "$G")
   got=$([ -n "$out" ] && echo block || echo allow)
   if [ "$got" = "$3" ]; then pass=$((pass+1)); mark="ok  "
   else fail=$((fail+1)); mark="FAIL"; fi
@@ -48,6 +50,21 @@ t "the place, braced"          "cd \${W}/x && cargo check" block
 t "pushd to a variable"        "pushd \$R && cargo check" block
 t "manifest in a variable"     "cargo test --manifest-path \$M" block
 t "manifest=, a variable"      "cargo build --manifest-path=\$R/Cargo.toml" block
+# 🆕EACH CARGO WHERE IT RUNS (관제 2026-12-16, card the-target-guard-reads-
+# the-target-dir-flag, from 검증/메인PC's probes of 71abfc383): the place,
+# the target and the program are read for each cargo, not for the call.
+t "cd --, to a variable"       "( cd -- \$W && cargo test )" block
+t "past unshare"               "unshare -n cargo test --manifest-path $TRUNK/packages/gpu_engine/rust/Cargo.toml" block
+t "past if"                    "if cargo test --manifest-path $TRUNK/packages/gpu_engine/rust/Cargo.toml; then echo; fi" block
+t "cargo in a variable"        "( cd $TRUNK/packages/gpu_engine/rust && \\\"\$CARGO\\\" test )" block
+t "sh -c, its last word"       "sh -c 'cd $TRUNK/packages/gpu_engine/rust && cargo test'" block
+t "a target for another cargo" "CARGO_TARGET_DIR=D:/x cargo fmt; ( cd $TRUNK/packages/gpu_engine/rust && cargo test )" block
+t "an export that ended"       "( export CARGO_TARGET_DIR=D:/x ); ( cd $TRUNK/packages/gpu_engine/rust && cargo test )" block
+t "--target-dir, the shared"   "cargo build --target-dir $TRUNK/packages/gpu_engine/rust/target" block
+t "a clean of the shared"      "( cd $TRUNK/packages/gpu_engine/rust && cargo clean )" block
+t "wsl into the trunk's crate" "wsl.exe -d Ubuntu-24.04 -- bash -c \\\"cd /mnt$TRUNK/packages/gpu_engine/rust && cargo check\\\"" block
+TOOL=PowerShell t "PowerShell: cd, then cargo" "cd $WIN_JSON\\\\packages\\\\gpu_engine\\\\rust; cargo test" block
+TOOL=PowerShell t "PowerShell: Set-Location" "Set-Location -Path '$WIN_JSON\\\\packages\\\\gpu_engine\\\\rust'; & cargo build --release" block
 
 # --- must ALLOW: the turn, and cargos with a target of their own ---
 t "the turn, trunk crate"      "( cd $TRUNK/packages/gpu_engine/rust && bash $TRUNK/tool/cargo_turn.sh test --release )" allow
@@ -68,6 +85,19 @@ t "no cargo at all"            "ls $TRUNK/packages/gpu_engine/rust/target" allow
 t "cargo only in prose"        "echo run cargo test in $TRUNK/packages/gpu_engine/rust later" allow
 t "cargo in a grep pattern"    "grep -n 'cargo test' $TRUNK/packages/gpu_engine/rust/README.md" allow
 t "lane.sh land"               "bash tool/lane.sh land some-lane" allow
+# 🆕Each cargo where it runs (same card): a call that names the engine for
+# one command does not refuse another's cargo.
+t "--target-dir elsewhere"     "cargo build --target-dir D:/rust/target-x --manifest-path packages/gpu_engine/rust/Cargo.toml" allow
+t "--target-dir=, elsewhere"   "( cd $TRUNK/packages/gpu_engine/rust && cargo test --target-dir=D:/rust/t )" allow
+t "the dictionary, then a turn" "( cd tool/reading_dictionary && cargo test ) && ( cd packages/gpu_engine/rust && bash ../../../tool/cargo_turn.sh test )" allow
+t "a scratch build, a look"    "( cd ~/scratch/x && cargo build ) ; ls packages/gpu_engine/rust/src" allow
+t "out of the crate by .."     "( cd $TRUNK/packages/gpu_engine/rust && cd ../../../tool/reading_dictionary && cargo test )" allow
+t "a commit message heredoc"   "git -C $TRUNK commit -q -F - <<'EOF'\\nRun it in packages/gpu_engine/rust:\\ncargo test --release\\nEOF" allow
+t "a clean elsewhere"          "( cd /c/tmp/x && cargo clean )" allow
+t "wsl, its own tree"          "wsl.exe -d Ubuntu-24.04 -- bash -c \\\"cd /root/anicel-verify/packages/gpu_engine/rust && cargo check --offline\\\"" allow
+t "wsl, unshare in its own"    "MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu-24.04 -- bash -c \\\"cd /root/anicel-brush/packages/gpu_engine/rust && unshare -n cargo check --offline\\\"" allow
+TOOL=PowerShell t "PowerShell: a target elsewhere" "\$env:CARGO_TARGET_DIR = 'D:\\\\rust\\\\t'; cd $WIN_JSON\\\\packages\\\\gpu_engine\\\\rust; cargo test" allow
+TOOL=PowerShell t "PowerShell: the dictionary" "cd $WIN_JSON\\\\tool\\\\reading_dictionary; cargo test" allow
 
 # --- the description after the command is never read as one ---
 out=$(printf '{"tool_input":{"command":"ls","description":"x; cd %s/packages/gpu_engine/rust && cargo test"}}' "$TRUNK" | bash "$G")
