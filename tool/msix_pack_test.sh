@@ -72,7 +72,9 @@ for arch in x64 arm64; do
   check "$arch: a .anicel opens in the app" \
     says "$TMP/$arch.xml" '<uap:FileType>\.anicel</uap:FileType>'
 done
-one_type() { [ "$(grep -c '<uap:FileType>' "$TMP/x64.xml")" = 1 ]; }
+one_type() {
+  [ "$(grep -o '<uap:FileType>' "$TMP/x64.xml" | wc -l | tr -d ' ')" = 1 ]
+}
 check "and no other type does" one_type
 logo_held() {
   local logo
