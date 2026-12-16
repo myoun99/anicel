@@ -21,7 +21,9 @@
 # crate's builds that run keep its newest alone, and the floor says what it
 # took with the size before and after (2026-11-26) · a
 # cargo waits out the machine's measurement window holding no place, and
-# the hook's --hold does not wait (2026-11-17).
+# the hook's --hold does not wait (2026-11-17) · a hold names its caller,
+# and past the ceiling ends what that caller started besides it; every
+# kind of run says the ceiling it holds the turn with (2026-12-16).
 #
 # usage: bash tool/cargo_turn_test.sh
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -76,6 +78,30 @@ check() { # name, condition result (0 = holds)
   if [ "$2" -eq 0 ]; then pass=$((pass+1)); echo "ok    $1"
   else fail=$((fail+1)); echo "FAIL  $1"; fi
 }
+# This run, as its system numbers it: the caller a hold names (on Windows
+# the Windows pid, as the hook's own).
+ME="$(cat "/proc/$$/winpid" 2>/dev/null || echo "$$")"
+# Whether process $1, written down as running $2 (a word of its command
+# line), runs on. ⚠️A pid alone is not that process (관제 2026-12-16, card
+# the-build-hook-s-own-cargo-has-no-ceiling): the system gives a gone
+# process's pid to the next one, and lane_test's check of a pid alone went
+# red once with a second run beside it, never in 80 alone.
+runs_as() {
+  kill -0 "$1" 2>/dev/null || return 1
+  { tr '\0' ' ' <"/proc/$1/cmdline" 2>/dev/null || ps -p "$1" -o args= 2>/dev/null; } \
+    | grep -q -- "$2"
+}
+# Whether it is gone — given 3 s: a process ended goes a moment after, not
+# at once (Windows' TerminateProcess returns before it is done).
+gone() {
+  [ -n "$1" ] || return 1
+  local _
+  for _ in $(seq 15); do
+    runs_as "$1" "$2" || return 0
+    sleep 0.2
+  done
+  return 1
+}
 
 # 1. One run from the trunk: the trunk's target, the arguments, the code.
 : > "$LOG"
@@ -117,7 +143,7 @@ check "a dead holder's turn is taken over" "$(grep -q ' check$' "$LOG"; echo $?)
 # what it reads ends (the engine's build hook).
 : > "$LOG"
 { sleep 2; date +%s%N > "$TMP/fed"; } \
-  | (cd "$LANE" && bash tool/cargo_turn.sh --hold) > "$TMP/hold.out" 2>/dev/null &
+  | (cd "$LANE" && bash tool/cargo_turn.sh --hold "$ME") > "$TMP/hold.out" 2>/dev/null &
 sleep 0.5
 (cd "$STAGE" && FAKE_SECONDS=0 bash tool/cargo_turn.sh build) 2>/dev/null
 wait
@@ -129,6 +155,11 @@ check "--hold runs no cargo" "$([ "$(grep -c '^start' "$LOG")" -eq 1 ]; echo $?)
 check "a cargo started while it holds waits until what it reads ends" \
   "$(awk -v fed="$(cat "$TMP/fed")" '$1 == "start" { exit !($3 >= fed) }' "$LOG"; echo $?)"
 check "and the turn is let go then" "$([ ! -e "$TURN" ]; echo $?)"
+(cd "$LANE" && : | bash tool/cargo_turn.sh --hold) 2>"$TMP/nopid.err"
+code=$?
+check "a hold that names no caller is refused, and takes no turn (got $code)" \
+  "$([ "$code" -eq 2 ] && grep -q -- '--hold <pid>' "$TMP/nopid.err" \
+    && [ -z "$(ls "$TURN.line")" ] && [ ! -e "$TURN" ]; echo $?)"
 
 # 6. --folder hook: the build hook's folder and a turn of its own — a run
 # there and one in the crate folder at once do not wait for each other.
@@ -245,7 +276,7 @@ check "and goes" "$([ ! -e "$TURN.line/1000000000-999999" ]; echo $?)"
 # 10 (2026-11-14). --where: the folder --hold says, while another holds the
 # turn — no wait and no cargo.
 : > "$LOG"
-{ sleep 2; } | (cd "$STAGE" && bash tool/cargo_turn.sh --folder hook --hold) \
+{ sleep 2; } | (cd "$STAGE" && bash tool/cargo_turn.sh --folder hook --hold "$ME") \
   > /dev/null 2>&1 &
 sleep 0.5
 said_where="$(cd "$LANE" && timeout 3 bash tool/cargo_turn.sh --folder hook \
@@ -346,7 +377,7 @@ mkdir -p "$HD" "$H/copies/0123456789abcdef/key"
 for i in 1 2 3 4 5 6 7 8 9; do
   built "$HD" fx "00000000000000f$i" $((100 - i))
 done
-: | (cd "$LANE" && bash tool/cargo_turn.sh --folder hook --hold) >/dev/null 2>&1
+: | (cd "$LANE" && bash tool/cargo_turn.sh --folder hook --hold "$ME") >/dev/null 2>&1
 check "a target's folder in the hook's floors too, after a --hold" \
   "$([ -z "$(ls "$HD" | grep 00000000000000f1)" ] \
     && [ "$(ls "$HD" | grep -c '^\(lib\)\?fx-')" -eq 24 ]; echo $?)"
@@ -367,7 +398,7 @@ for _ in $(seq 40); do
 done
 check "a cargo waiting for the window holds no place in the line" \
   "$([ -z "$(ls "$TURN.line")" ]; echo $?)"
-{ sleep 0.5; } | (cd "$LANE" && bash tool/cargo_turn.sh --hold) >/dev/null 2>&1
+{ sleep 0.5; } | (cd "$LANE" && bash tool/cargo_turn.sh --hold "$ME") >/dev/null 2>&1
 held_at=$(date +%s)
 wait
 started=$(awk '$1 == "start" { print substr($3, 1, 10); exit }' "$LOG")
@@ -401,10 +432,9 @@ check "a hung cargo ends at the limit with timeout's code (got $code in ${took}s
 check "and says so" "$(grep -q 'cargo ran past 2 s' "$TMP/hung.err"; echo $?)"
 hung_cargo="$(awk '$1 == "start" { print $2 }' "$LOG")"
 hung_child="$(awk '$1 == "child" { print $2 }' "$LOG")"
-check "the cargo is gone" \
-  "$([ -n "$hung_cargo" ] && ! kill -0 "$hung_cargo" 2>/dev/null; echo $?)"
+check "the cargo is gone" "$(gone "$hung_cargo" bin/cargo; echo $?)"
 check "and what it started is gone with it" \
-  "$([ -n "$hung_child" ] && ! kill -0 "$hung_child" 2>/dev/null; echo $?)"
+  "$(gone "$hung_child" 'sleep 600'; echo $?)"
 check "and the turn is free" "$([ ! -e "$TURN" ]; echo $?)"
 : > "$LOG"
 (cd "$STAGE" && CARGO_TURN_LIMIT=30 FAKE_SECONDS=0 FAKE_EXIT=5 \
@@ -437,11 +467,144 @@ code=$?
 stopped_cargo="$(awk '$1 == "start" { print $2 }' "$LOG")"
 stopped_child="$(awk '$1 == "child" { print $2 }' "$LOG")"
 check "a stopped run says so (got $code)" "$([ "$code" -eq 143 ]; echo $?)"
-check "its cargo is gone" \
-  "$([ -n "$stopped_cargo" ] && ! kill -0 "$stopped_cargo" 2>/dev/null; echo $?)"
-check "and what it started" \
-  "$([ -n "$stopped_child" ] && ! kill -0 "$stopped_child" 2>/dev/null; echo $?)"
+check "its cargo is gone" "$(gone "$stopped_cargo" bin/cargo; echo $?)"
+check "and what it started" "$(gone "$stopped_child" 'sleep 600'; echo $?)"
 check "and the turn is free" "$([ ! -e "$TURN" ]; echo $?)"
+
+# 15 (관제 2026-12-16, card the-build-hook-s-own-cargo-has-no-ceiling): the
+# ceiling every kind of run holds the turn with, as the turn says it to a
+# waiter — 45 minutes, unless the caller says otherwise.
+HOOK_TURN="$STAGE/.git/cargo-target-hook.turn"
+ceiling_said() { # the turn a run in the background holds for 2 s
+  local _
+  for _ in $(seq 50); do
+    if [ -s "$1/what" ]; then
+      sed -n 's/.* · at most \([0-9]*\) s$/\1/p' "$1/what"
+      return
+    fi
+    sleep 0.2
+  done
+}
+(cd "$STAGE" && env -u CARGO_TURN_LIMIT FAKE_SECONDS=2 \
+  bash tool/cargo_turn.sh test) 2>/dev/null &
+got="$(ceiling_said "$TURN")"
+wait
+check "a run holds the turn for 45 minutes (got $got)" \
+  "$([ "$got" = 2700 ]; echo $?)"
+(cd "$LANE" && env -u CARGO_TURN_LIMIT FAKE_SECONDS=2 \
+  bash tool/cargo_turn.sh --folder hook build --release) 2>/dev/null &
+got="$(ceiling_said "$HOOK_TURN")"
+wait
+check "so does one in the hook's folder (got $got)" \
+  "$([ "$got" = 2700 ]; echo $?)"
+{ sleep 2; } | (cd "$LANE" && env -u CARGO_TURN_LIMIT \
+  bash tool/cargo_turn.sh --folder hook --hold "$ME") >/dev/null 2>&1 &
+got="$(ceiling_said "$HOOK_TURN")"
+wait
+check "and a hold (got $got)" "$([ "$got" = 2700 ]; echo $?)"
+(cd "$STAGE" && CARGO_TURN_LIMIT=7 FAKE_SECONDS=2 \
+  bash tool/cargo_turn.sh test --release) 2>/dev/null &
+got="$(ceiling_said "$TURN")"
+wait
+check "a caller that says otherwise is held to its word (got $got)" \
+  "$([ "$got" = 7 ]; echo $?)"
+
+# 16 (the same card): a hold past the ceiling ends what its caller started
+# besides the hold — the build, a program that started another, as rustup
+# starts cargo — and gives the turn back; the caller lives on, as does the
+# hold's own bash. On Windows the caller is a native program, as the hook
+# (dart) is: PowerShell, holding through each bash the hook may start —
+# Git's usr\bin one, and its bin\ launcher that starts that one in turn.
+: > "$LOG"
+if [ -e "/proc/$$/winpid" ]; then
+  cat > "$TMP/caller.ps1" <<'PS'
+param([string]$Bash, [string]$Lane, [string]$Err)
+$hold = New-Object System.Diagnostics.Process
+$hold.StartInfo.FileName = $Bash
+$hold.StartInfo.Arguments = "tool/cargo_turn.sh --folder hook --hold $PID"
+$hold.StartInfo.WorkingDirectory = $Lane
+$hold.StartInfo.UseShellExecute = $false
+$hold.StartInfo.RedirectStandardInput = $true
+$hold.StartInfo.RedirectStandardOutput = $true
+$hold.StartInfo.RedirectStandardError = $true
+[void]$hold.Start()
+$said = $hold.StandardError.ReadToEndAsync()
+$folder = $hold.StandardOutput.ReadLine()
+$build = Start-Process -PassThru -NoNewWindow `
+  -FilePath "$env:SystemRoot\System32\cmd.exe" `
+  -ArgumentList '/c', 'ping -n 600 127.0.0.1 >nul'
+[void]$build.Handle
+$child = $null
+foreach ($i in 1..50) {
+  $c = Get-CimInstance Win32_Process `
+    -Filter "ParentProcessId=$($build.Id) AND Name='PING.EXE'"
+  if ($c) { $child = Get-Process -Id $c.ProcessId; [void]$child.Handle; break }
+  Start-Sleep -Milliseconds 100
+}
+$ended = $hold.WaitForExit(60000)
+"folder $folder"
+"hold $(if ($ended) { $hold.ExitCode } else { 'held on' })"
+"build gone $($build.WaitForExit(3000))"
+"its child gone $(if ($child) { $child.WaitForExit(3000) } else { 'never seen' })"
+"caller lives"
+$said.Result | Out-File -Encoding utf8 $Err
+if (-not $ended) { $hold.Kill() }
+if (-not $build.HasExited) { & taskkill /F /T /PID $build.Id | Out-Null }
+PS
+  for bash_exe in "$(cygpath -w /usr/bin/bash.exe)" \
+    "$(cygpath -w /)bin\\bash.exe"; do
+    CARGO_TURN_LIMIT=3 powershell.exe -NoProfile -NonInteractive \
+      -ExecutionPolicy Bypass -File "$(cygpath -w "$TMP/caller.ps1")" \
+      -Bash "$bash_exe" -Lane "$(cygpath -w "$LANE")" \
+      -Err "$(cygpath -w "$TMP/caller.err")" | tr -d '\r' > "$TMP/caller.out"
+    check "through $bash_exe: past the ceiling the hold ends, with timeout's code" \
+      "$(grep -qx 'hold 124' "$TMP/caller.out"; echo $?)"
+    check "and says so" "$(grep -q 'cargo ran past 3 s' "$TMP/caller.err"; echo $?)"
+    check "its caller's build is gone" \
+      "$(grep -qx 'build gone True' "$TMP/caller.out"; echo $?)"
+    check "and what the build started" \
+      "$(grep -qx 'its child gone True' "$TMP/caller.out"; echo $?)"
+    check "the caller lives on" "$(grep -qx 'caller lives' "$TMP/caller.out"; echo $?)"
+    check "and the hook's turn is free" "$([ ! -e "$HOOK_TURN" ]; echo $?)"
+  done
+  # A process born before the caller is no build of it, whatever parent its
+  # line names. The table here is one of pids no process has (Windows'
+  # are multiples of 4), so a hold that read it wrong ends nobody.
+  mkdir -p "$TMP/table"
+  printf '%s\n' '#!/bin/sh' 'echo "4000003 4 1000"' \
+    'echo "4000005 4000003 500"' 'echo "4000007 4000003 2000"' \
+    > "$TMP/table/powershell.exe"
+  chmod +x "$TMP/table/powershell.exe"
+  { sleep 4; } | (cd "$LANE" && PATH="$TMP/table:$PATH" CARGO_TURN_LIMIT=1 \
+    bash tool/cargo_turn.sh --folder hook --hold 4000003) >/dev/null \
+    2>"$TMP/table.err"
+  check "a process born before the caller is not its build, whatever its parent's pid" \
+    "$(grep -q 'what process 4000003 started ended — 4000007$' \
+      "$TMP/table.err"; echo $?)"
+else
+  mkfifo "$TMP/feed"
+  cat > "$TMP/caller.sh" <<'CALLER'
+cd "$1" || exit 2
+bash tool/cargo_turn.sh --folder hook --hold $$ <"$2/feed" >/dev/null \
+  2>"$2/caller.err" &
+hold=$!
+exec 3>"$2/feed"
+sh -c 'echo $$ >"$0/build"; sleep 600 & echo $! >>"$0/build"; wait' "$2" &
+wait "$hold"
+echo "hold $?"
+echo "caller lives"
+CALLER
+  CARGO_TURN_LIMIT=3 bash "$TMP/caller.sh" "$LANE" "$TMP" > "$TMP/caller.out"
+  check "past the ceiling the hold ends, with timeout's code" \
+    "$(grep -qx 'hold 124' "$TMP/caller.out"; echo $?)"
+  check "and says so" "$(grep -q 'cargo ran past 3 s' "$TMP/caller.err"; echo $?)"
+  check "its caller's build is gone" \
+    "$(gone "$(sed -n 1p "$TMP/build")" 'sh -c'; echo $?)"
+  check "and what the build started" \
+    "$(gone "$(sed -n 2p "$TMP/build")" 'sleep 600'; echo $?)"
+  check "the caller lives on" "$(grep -qx 'caller lives' "$TMP/caller.out"; echo $?)"
+  check "and the hook's turn is free" "$([ ! -e "$HOOK_TURN" ]; echo $?)"
+fi
 
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

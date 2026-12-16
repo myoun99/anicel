@@ -365,6 +365,27 @@ out() {  # out <dir> <lane.sh args...>: the command's output and exit, on one li
   (cd "$d" && bash tool/lane.sh "$@" 2>&1 | grep -v "^Preparing worktree" | tr '\n' ' '; echo "[exit ${PIPESTATUS[0]}]")
 }
 quiet() { local d=$1; shift; (cd "$d" && bash tool/lane.sh "$@" >/dev/null 2>&1); }
+# Whether process $1, written down as running $2 (a word of its command
+# line), runs on. ⚠️A pid alone is not that process (관제 2026-12-16, card
+# the-build-hook-s-own-cargo-has-no-ceiling): the system gives a gone
+# process's pid to the next one, and the check of a pid alone below went
+# red once with a second run of this beside it, never in 80 alone.
+runs_as() {
+  kill -0 "$1" 2>/dev/null || return 1
+  { tr '\0' ' ' <"/proc/$1/cmdline" 2>/dev/null || ps -p "$1" -o args= 2>/dev/null; } \
+    | grep -q -- "$2"
+}
+# Whether it is gone — given 3 s: a process ended goes a moment after, not
+# at once (Windows' TerminateProcess returns before it is done).
+gone() {
+  [ -n "$1" ] || return 1
+  local _
+  for _ in $(seq 15); do
+    runs_as "$1" "$2" || return 0
+    sleep 0.2
+  done
+  return 1
+}
 gates_run() { grep -c "flutter analyze\|flutter test.* test/architecture" "$LANE_TEST_LOG"; }
 mirror_heads() { git -C "$E/mirror.git" for-each-ref --format='%(refname:short)' refs/heads | tr '\n' ' '; }
 commit() { echo "$3" > "$1/$2"; git -C "$1" add "$2" 2>/dev/null; git -C "$1" commit -q -m "$3" 2>/dev/null; }
@@ -790,7 +811,7 @@ check "master did not move" "$(git -C "$E/home" rev-parse master)" "$BEFORE"
 check "the landing turn is free" "$(ls -d "$E/home/.git/lane-land.turn" 2>/dev/null | wc -l | tr -d ' ')" 0
 check "the shared target's turn is free" "$(ls -d "$E/home/.git/cargo-target.turn" 2>/dev/null | wc -l | tr -d ' ')" 0
 check "and neither the hung cargo nor what it started runs on" \
-  "$(for pid in $(cat "$LANE_TEST_LOG.hung" 2>/dev/null); do kill -0 "$pid" 2>/dev/null && echo "$pid"; done | wc -l | tr -d ' ')" 0
+  "$(set -- $(cat "$LANE_TEST_LOG.hung" 2>/dev/null); gone "$1" bin/cargo && gone "$2" 'sleep 300'; echo $?)" 0
 check "it hung, and wrote down both" "$(wc -l < "$LANE_TEST_LOG.hung" | tr -d ' ')" 2
 say "T THE SAME INPUT, GREEN HERE, IS NOT ASKED AGAIN — by a crate run, or by the land after it"
 quiet "$E/home" open twice; mkdir -p "$HW/lane-twice/packages/gpu_engine/rust"
