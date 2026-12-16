@@ -864,6 +864,36 @@ void main() {
       expect(ups, [asked], reason: 'its number, on the screen painted');
     });
 
+    // 검증/메인PC 12-16: the window's half of what holds a frame going up
+    // back had no run to see it — a gate asking the run alone wrote a `U`
+    // line each frame up into a buffer nothing empties with the window
+    // down, for as long as the run played.
+    testWidgets('⛔with the window down, a run playing writes nothing of a '
+        'frame going up', (tester) async {
+      final (:gates, :hold) = aGpuHeld();
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      PlayheadTrace.debugReset();
+      addTearDown(PlayheadTrace.debugReset);
+      MeasurementMode.debugWindow.value = false;
+      PlayheadNow playing() =>
+          (playing: true, head: 0, cutFrame: 0, whole: true, dropped: 0);
+      PlayheadTrace.follow(playing);
+      addTearDown(() => PlayheadTrace.unfollow(playing));
+      final seenThrough = await standOver(tester, float);
+
+      hold();
+      await seenThrough(CanvasViewport(zoom: 0.5));
+      expect(gates, hasLength(1), reason: '⛔premise: a frame was asked');
+      gates.last.complete();
+      await tester.pump();
+      await tester.pump();
+
+      expect(PlayheadTrace.debugGathered, isEmpty);
+    });
+
     testWidgets('🔬…and a frame goes up written by the number it was asked '
         'by, with a newer one asked meanwhile', (tester) async {
       final (:gates, :hold) = aGpuHeld();

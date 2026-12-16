@@ -2632,8 +2632,14 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   }
 
   /// Each frame laid on this screen, told the playhead trace with the
-  /// screen's frame asked and its frame up ([PlayheadTrace.screenPainted]).
+  /// screen's frame asked and its frame up ([PlayheadTrace.screenPainted])
+  /// — nothing gathered for it while the trace hears no screen: a run
+  /// passes here every frame, and with the debug window down a paint
+  /// would make what it tells only to have it turned away.
   void _tellTheTrace() {
+    if (!PlayheadTrace.windowUp) {
+      return;
+    }
     final texture = _shownThrough.texture;
     for (final view in _feedsLaid) {
       PlayheadTrace.screenPainted(

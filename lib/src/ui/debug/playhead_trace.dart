@@ -125,7 +125,12 @@ abstract final class PlayheadTrace {
   }
 
   static bool get _gathering =>
-      MeasurementMode.debugWindow.value && (_now?.call().playing ?? false);
+      windowUp && (_now?.call().playing ?? false);
+
+  /// Whether the debug window is up — all the trace gathers anything for,
+  /// a screen's paint ([screenPainted]) as much as a run: what a paint asks
+  /// before it gathers what to tell.
+  static bool get windowUp => MeasurementMode.debugWindow.value;
 
   /// A frame painted on [screen] in the frame being drawn — null for a
   /// screen with no texture yet: the frame it was [handed] — null for one
@@ -137,7 +142,7 @@ abstract final class PlayheadTrace {
     required int? asked,
     required int? up,
   }) {
-    if (!MeasurementMode.debugWindow.value) {
+    if (!windowUp) {
       return;
     }
     final (cut, frame, shows) = switch (handed) {
@@ -226,7 +231,7 @@ abstract final class PlayheadTrace {
   /// A frame drawn: its `F` line, where the run plays. By its draw the
   /// frame's number is its own (`FilmFrames.changed`).
   static void _drew() {
-    if (!MeasurementMode.debugWindow.value) {
+    if (!windowUp) {
       return;
     }
     final now = _now?.call();
@@ -253,7 +258,7 @@ abstract final class PlayheadTrace {
   /// so far written out — a release build hands timings over a few times a
   /// second.
   static void _timed(List<FrameTiming> timings) {
-    if (!MeasurementMode.debugWindow.value) {
+    if (!windowUp) {
       return;
     }
     for (final timing in timings) {
@@ -276,7 +281,7 @@ abstract final class PlayheadTrace {
   ];
 
   static void _onSwitch() {
-    if (!MeasurementMode.debugWindow.value) {
+    if (!windowUp) {
       _write();
       _forget();
     }
