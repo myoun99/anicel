@@ -267,6 +267,55 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
   });
 
+  // The ties of -Q1 a's 「키가 더 많은 홀드가 이긴다」, which no preset
+  // reaches — each holds the view with keys of its own count — and keys
+  // rebound to one count do: both are kept from before it (59fe01c9c~1),
+  // which asked the turn first and let the latest press set the view.
+  testWidgets('one press that is the turn and the pan with as many keys is '
+      'the turn', (tester) async {
+    await pumpRoad(tester);
+    bindings.setActivators(EditorActionIds.canvasPanHold, const [
+      SingleActivator(LogicalKeyboardKey.space, control: true),
+    ]);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space, character: ' ');
+    expect(CanvasViewHold.held.value, ViewHold.turn);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(
+      CanvasViewHold.held.value,
+      ViewHold.pan,
+      reason: 'premise: Ctrl+Space alone is the pan',
+    );
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  });
+
+  testWidgets('two presses holding the view with as many keys: the latest '
+      'holds it, in either order', (tester) async {
+    await pumpRoad(tester);
+    bindings
+      ..setActivators(EditorActionIds.canvasPanHold, const [
+        SingleActivator(LogicalKeyboardKey.keyH),
+      ])
+      ..setActivators(EditorActionIds.canvasRotateHold, const [
+        SingleActivator(LogicalKeyboardKey.keyR),
+      ]);
+
+    for (final (first, second, latest) in [
+      (LogicalKeyboardKey.keyH, LogicalKeyboardKey.keyR, ViewHold.turn),
+      (LogicalKeyboardKey.keyR, LogicalKeyboardKey.keyH, ViewHold.pan),
+    ]) {
+      await tester.sendKeyDownEvent(first);
+      await tester.sendKeyDownEvent(second);
+      expect(CanvasViewHold.held.value, latest, reason: '$first, then $second');
+      await tester.sendKeyUpEvent(second);
+      await tester.sendKeyUpEvent(first);
+      expect(CanvasViewHold.held.value, isNull);
+    }
+  });
+
   /// 🗣️F-299 (유저 2026-10-05): 「채우기 도구인상태에서 스포이드 단축키로 도구
   /// 안바뀜. **어떤 도구 들고있던 규칙 만들지말고 법 통일해서 작동하도록**」.
   /// ↩️The hold took only over the brush, the eraser and the bucket.
