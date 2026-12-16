@@ -300,6 +300,13 @@ void main() {
       ),
       [cpu(pile, 11400), part('src/kernels/dab/mod.rs:401', 2100)],
     );
+    final kept = EngineStages.summary!;
+    expect(
+      [for (final place in kept.places) (place.whose, place.place)],
+      [(GpuPlaceWhose.cpu, 'stroke/pile:88')],
+      reason: 'a part is inside its body\'s time: no place of the frames',
+    );
+    expect(kept.cpuMicros, 11400);
     // Past the frames kept, ranked under none of their places.
     for (var at = 0; at < EngineStages.framesKept; at += 1) {
       EngineStages.wentUp(
@@ -323,11 +330,6 @@ void main() {
       'SINCE ON asks 0 parts 1',
       ' part dab/mod:401 once 2.10 1x',
     ]);
-    expect(
-      [for (final place in summary.places) place.whose],
-      everyElement(GpuPlaceWhose.cpu),
-      reason: 'a part is inside its body\'s time: no place of the frames',
-    );
   });
 
   test('the slowest frame says its finish part by part', () {
