@@ -160,18 +160,25 @@ fn a_chain_s_tiles_lie_row_by_row() {
 }
 
 /// A colour matrix lays what the executor's row lays through it: every
-/// stored pixel through the matrix, and nothing where that leaves no alpha.
+/// stored pixel through the matrix, and nothing where that leaves no alpha
+/// — a faint pixel's colour through a matrix of no exact sums too, which
+/// premultiplied on the 16-bit scale and stored back would lie a level off
+/// it here and there (mutant m17, 12-16: the colour's pass between tiles).
 #[test]
 fn a_colour_matrix_is_the_executor_s_row_through_it() {
-    let picture = |x, y| texel(91, x, y);
-    let words = matrix_words(&contrast()).expect("a matrix in range");
-    let out = chained(tiles(picture), &[Op::Matrix(words)]).expect("chain");
-    let stored: Vec<u32> = pixels().map(|(x, y)| picture(x, y)).collect();
-    let want: Vec<u32> = each(contrast(), &stored)
-        .into_iter()
-        .map(|word| if word >> 24 == 0 { 0 } else { word })
-        .collect();
-    assert_same(&held(&out), &want);
+    let hashed: fn(i32, i32) -> u32 = |x, y| texel(91, x, y);
+    let faint: fn(i32, i32) -> u32 =
+        |x, y| texel(92, x, y) & 0x00ff_ffff | (1 + (x + y).rem_euclid(3) as u32) << 24;
+    for (picture, matrix) in [(hashed, contrast()), (faint, graded(1.37, -41.2))] {
+        let words = matrix_words(&matrix).expect("a matrix in range");
+        let out = chained(tiles(picture), &[Op::Matrix(words)]).expect("chain");
+        let stored: Vec<u32> = pixels().map(|(x, y)| picture(x, y)).collect();
+        let want: Vec<u32> = each(matrix, &stored)
+            .into_iter()
+            .map(|word| if word >> 24 == 0 { 0 } else { word })
+            .collect();
+        assert_same(&held(&out), &want);
+    }
 }
 
 /// A run of keys keys every pixel it reads against that pixel's alpha, in

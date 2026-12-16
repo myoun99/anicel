@@ -21,6 +21,9 @@ fn colour_straight(x: i32, y: i32) -> vec4<u32> {
     return blend_unpack8(pixels_in[held_tile_word(x, y)]);
   }
   let pixel = held_read(x, y);
+  // A clear pixel holds no colour in a plane, so what this gives it is
+  // what it is (mutant m13, 12-16: no value tells the two apart) — and no
+  // division by no alpha below.
   if (pixel.w == 0u) {
     return vec4<u32>(0u);
   }
