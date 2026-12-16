@@ -7,7 +7,7 @@
 use std::sync::OnceLock;
 
 use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, WHITE, pattern, tiles, white};
-use super::super::{TileRect, bands};
+use super::super::{Hands, TileRect, bands};
 use super::{IDENTITY, LineBlur, LinePass, MOST_TAPS, planes, puts};
 use crate::device::Engine;
 use crate::kernels::composite::TILE_TEXELS;
@@ -41,7 +41,7 @@ fn blur(
     pixel: impl Fn(i32, i32) -> u32,
 ) -> Option<Blurred> {
     let Rig { engine, blur } = rig();
-    let out = blur.run(engine, &tiles(engine, rect, pixel), rect, plate, passes)?;
+    let out = blur.run(engine, (&tiles(engine, rect, pixel), rect, [Hands::Tiles; 2]), plate, passes)?;
     Some(Blurred::read(engine, rect, &out))
 }
 
@@ -257,7 +257,7 @@ fn blur_in(
 ) -> Option<Blurred> {
     let Rig { engine, blur } = rig();
     let tiles = tiles(engine, LEDGER_TILES, pattern);
-    let out = blur.run_in(engine, &tiles, LEDGER_TILES, plate, passes, room)?;
+    let out = blur.run_in(engine, (&tiles, LEDGER_TILES, [Hands::Tiles; 2]), plate, passes, room)?;
     Some(Blurred::read(engine, LEDGER_TILES, &out))
 }
 
@@ -337,8 +337,8 @@ fn tiles_past_a_binding_are_refused() {
     let tiles = tiles(engine, LEDGER_TILES, pattern);
     let (plate, one) = (LEDGER_TILES.pixels(), [LinePass::along([1.5, -0.5], 7)]);
     let bytes = tiles.size();
-    assert!(blur.run_in(engine, &tiles, LEDGER_TILES, plate, &one, bytes).is_some());
-    assert!(blur.run_in(engine, &tiles, LEDGER_TILES, plate, &one, bytes - 1).is_none());
+    assert!(blur.run_in(engine, (&tiles, LEDGER_TILES, [Hands::Tiles; 2]), plate, &one, bytes).is_some());
+    assert!(blur.run_in(engine, (&tiles, LEDGER_TILES, [Hands::Tiles; 2]), plate, &one, bytes - 1).is_none());
 }
 
 /// A pass alone reads the tiles and puts them, and holds no plane: it goes

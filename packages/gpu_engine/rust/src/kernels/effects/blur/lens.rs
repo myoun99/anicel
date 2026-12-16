@@ -19,7 +19,7 @@ mod gather_tests;
 
 use super::iris::{Focus, Iris, IrisTable};
 use super::{
-    Encoded, GROUP, Held, TileRect, bands, checked, compile, encode, encode_cleared, fits, flat,
+    Encoded, GROUP, Hands, Held, TileRect, bands, checked, compile, encode, encode_cleared, fits, flat,
     held_words, plane, whole, words_buffer,
 };
 use crate::device::Engine;
@@ -146,7 +146,7 @@ impl LensSums {
         let runs = width.div_ceil(RUN);
         let groups = (runs.div_ceil(GROUP), rows.div_ceil(GROUP));
         let bytes = sums_bytes(picture);
-        checked(engine, tiles, (rect, room), &bytes, [groups].into_iter())?;
+        checked(engine, tiles, (rect, [Hands::Tiles; 2], room), &bytes, [groups].into_iter())?;
         let to = Held::Plane {
             x0: left,
             y0: top,

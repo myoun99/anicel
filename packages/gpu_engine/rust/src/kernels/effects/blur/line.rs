@@ -18,7 +18,7 @@
 #[path = "line_tests.rs"]
 mod tests;
 
-use super::{Dispatch, GROUP, Held, TileRect, bands, compile, run, words_buffer};
+use super::{Dispatch, GROUP, Hands, Held, TileRect, bands, compile, run, words_buffer};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::Lent;
@@ -161,19 +161,19 @@ impl LineBlur {
         }
     }
 
-    /// Blurs `tiles` — straight RGBA8 over `rect` — by `passes` in turn
-    /// over the `plate`, [left, top, right, bottom) inside them: past it a
-    /// pass reads nothing, and nothing is put. Returns the blurred tiles over
-    /// the same rectangle; submits the work, the caller waits.
+    /// Blurs `tiles` — what is handed in over `rect`, as `hands[0]` says —
+    /// by `passes` in turn over the `plate`, [left, top, right, bottom)
+    /// inside them: past it a pass reads nothing, and nothing is put.
+    /// Returns what it blurred over the same rectangle, as `hands[1]` says;
+    /// submits the work, the caller waits.
     pub(crate) fn run(
         &self,
         engine: &Engine,
-        tiles: &wgpu::Buffer,
-        rect: TileRect,
+        (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
         plate: [i32; 4],
         passes: &[LinePass],
     ) -> Option<Lent> {
-        self.run_in(engine, tiles, rect, plate, passes, room(engine))
+        self.run_in(engine, (tiles, rect, hands), plate, passes, room(engine))
     }
 
     /// `run`, in bands whose planes a binding of `room` bytes holds
@@ -181,8 +181,7 @@ impl LineBlur {
     fn run_in(
         &self,
         engine: &Engine,
-        tiles: &wgpu::Buffer,
-        rect: TileRect,
+        (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
         plate: [i32; 4],
         passes: &[LinePass],
         room: u64,
@@ -232,8 +231,8 @@ impl LineBlur {
             let puts = puts(passes, plate, band);
             for (k, (words, put)) in own.iter().zip(&puts).enumerate() {
                 dispatches.push(Dispatch {
-                    from: if k == 0 { Held::Tiles } else { plane_of(puts[k - 1]) },
-                    to: if k + 1 == puts.len() { Held::Tiles } else { plane_of(*put) },
+                    from: if k == 0 { hands[0].held(rect) } else { plane_of(puts[k - 1]) },
+                    to: if k + 1 == puts.len() { hands[1].held(rect) } else { plane_of(*put) },
                     words: [&words[..], &[put[0] as u32, put[1] as u32]].concat(),
                     groups: (width.div_ceil(GROUP), ((put[1] - put[0]) as u32).div_ceil(GROUP)),
                 });
@@ -241,6 +240,6 @@ impl LineBlur {
         }
         let taps = words_buffer(engine, "line blur taps", &taps, wgpu::BufferUsages::STORAGE);
         let plane = bands.iter().map(|&band| planes(passes, plate, band)).max().unwrap_or(0);
-        run(engine, &self.pipeline, (tiles, rect), (plane, room), &dispatches, Some(&taps))
+        run(engine, &self.pipeline, (tiles, rect, hands), (plane, room), &dispatches, Some(&taps))
     }
 }

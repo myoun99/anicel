@@ -12,7 +12,7 @@ use crate::kernels::composite::tests::{
 };
 use crate::device::Engine;
 use crate::kernels::composite::{Composite, KeyChain, Lent, TILE, TILE_TEXELS, TileAt};
-use crate::kernels::effects::blur::TileRect;
+use crate::kernels::effects::blur::{Hands, TileRect};
 use crate::kernels::effects::blur::gaussian::{Blur, Edge, Way};
 use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
@@ -200,7 +200,7 @@ fn each_blur_of_a_chain_is_its_kernel_s() {
     let blurred = |op: Op| held(&chained(tiles(picture), &[op]).expect("chain"));
 
     let gaussian = |blur: Blur| {
-        let out = chain().gaussian.run(engine, &tiles(picture), RECT, &blur);
+        let out = chain().gaussian.run(engine, (&tiles(picture), RECT, [Hands::Tiles; 2]), &blur);
         held(&out.expect("blur"))
     };
     let repeated = blur(1.0, 0.7, Edge::Repeat);
@@ -210,7 +210,7 @@ fn each_blur_of_a_chain_is_its_kernel_s() {
 
     let plate = [-100, 10, 200, 240];
     let passes = vec![LinePass::along([1.5, 0.5], 7)];
-    let line = chain().line.run(engine, &tiles(picture), RECT, plate, &passes);
+    let line = chain().line.run(engine, (&tiles(picture), RECT, [Hands::Tiles; 2]), plate, &passes);
     assert_same(&blurred(Op::Line { plate, passes }), &held(&line.expect("blur")));
 
     let map_tiles = tiles(|x, y| texel(94, x, y));
@@ -237,6 +237,45 @@ fn each_blur_of_a_chain_is_its_kernel_s() {
     };
     assert_same(&blurred(mapped), &by_lens(Some(map)));
     assert_ne!(by_lens(Some(map)), by_lens(None));
+}
+
+/// From one blur to the next a chain hands the pixels on as a blur keeps
+/// them between its own passes, no byte rounded (I-226 ①, 🗣️유저
+/// 2026-12-16 「공통 바닥부터」 — fx 사이 16bit 이상): so a blur cut into
+/// its passes, an op each, is the blur byte for byte — a Gaussian's two
+/// ways, the columns' reading the whole of what the rows' put, and a blur
+/// along a way's passes. Handed tiles between them, as each op run alone
+/// hands, it is not.
+#[test]
+fn a_blur_cut_into_its_passes_is_the_blur() {
+    let picture = |x, y| spotted(97, x, y);
+    let in_turn = |ops: &[Op]| held(&chained(tiles(picture), ops).expect("chain"));
+    let one_by_one = |ops: &[Op]| {
+        let first = chained(tiles(picture), &ops[..1]).expect("chain");
+        held(&chained(first.buffer().clone(), &ops[1..]).expect("chain"))
+    };
+
+    let whole = blur(1.0, 0.7, Edge::Nothing);
+    let rows = Blur {
+        down: Way { sigma: 0.0, reach: 0 },
+        ..whole
+    };
+    let columns = Blur {
+        across: Way { sigma: 0.0, reach: 0 },
+        picture: whole.puts,
+        ..whole
+    };
+    let gaussian = in_turn(&[Op::Gaussian(whole)]);
+    let ways = [Op::Gaussian(rows), Op::Gaussian(columns)];
+    assert_same(&in_turn(&ways), &gaussian);
+    assert_ne!(one_by_one(&ways), gaussian, "the premise: a byte between the two is lost");
+
+    let plate = [-100, 10, 200, 240];
+    let passes = [LinePass::along([1.5, 0.5], 7), LinePass::along([-0.5, 1.5], 5)];
+    let along = in_turn(&[Op::Line { plate, passes: passes.to_vec() }]);
+    let each = passes.map(|pass| Op::Line { plate, passes: vec![pass] });
+    assert_same(&in_turn(&each), &along);
+    assert_ne!(one_by_one(&each), along, "the premise: a byte between the two is lost");
 }
 
 /// What each op puts into buffers taken again — every spare scribbled
@@ -303,8 +342,10 @@ fn each_op_puts_into_buffers_taken_again_what_it_puts_into_new_ones() {
 }
 
 /// A chain's ops run one after another, each on what the one before put —
-/// so the chain is its ops chained one at a time, and not them in another
-/// order.
+/// so the chain is its ops chained one at a time, but a blur and the blur
+/// after it at once, which hand their pixels on unrounded
+/// ([`a_blur_cut_into_its_passes_is_the_blur`]); and not them in
+/// another order.
 #[test]
 fn a_chain_runs_its_ops_one_after_another() {
     let picture = |x, y| spotted(95, x, y);
@@ -338,9 +379,11 @@ fn a_chain_runs_its_ops_one_after_another() {
     };
     let whole = held(&chained(tiles(picture), &ops()).expect("chain"));
 
+    let steps = ops();
     let mut put = Lent::alone(tiles(picture));
-    for op in &ops() {
-        put = chained(put.buffer().clone(), std::slice::from_ref(op)).expect("chain");
+    // The Gaussian and the blur along a way after it, at once.
+    for at in [0..1, 1..2, 2..4, 4..5, 5..6] {
+        put = chained(put.buffer().clone(), &steps[at]).expect("chain");
     }
     assert_same(&whole, &held(&put));
 

@@ -27,7 +27,7 @@
 #[path = "gaussian_tests.rs"]
 mod tests;
 
-use super::{Dispatch, Held, TileRect, bands, compile_unzeroed, run, words_buffer};
+use super::{Dispatch, Hands, Held, TileRect, bands, compile_unzeroed, run, words_buffer};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::Lent;
@@ -173,8 +173,9 @@ impl Pass {
 /// both go, the rows' put the lines of the picture the columns' read for
 /// the band ([`lines_read`]) in a plane as wide as the rectangle — which
 /// the columns' read whole, their edge across its own — and the columns'
-/// read past the picture by its edge.
-fn passes(blur: &Blur, band: [i32; 2]) -> Vec<Pass> {
+/// read past the picture by its edge. The first reads what is handed in,
+/// and the last puts what is handed out (`ends`).
+fn passes(blur: &Blur, band: [i32; 2], ends: [Held; 2]) -> Vec<Pass> {
     let [left, top, right, bottom] = blur.picture;
     let [put_left, _, put_right, _] = blur.puts;
     let edge = match blur.edge {
@@ -190,7 +191,7 @@ fn passes(blur: &Blur, band: [i32; 2]) -> Vec<Pass> {
         edge,
         edge_along: [left, right],
         edge_across: [top, bottom],
-        from: Held::Tiles,
+        from: ends[0],
         to,
     };
     let columns = |edge_across, from| Pass {
@@ -203,11 +204,11 @@ fn passes(blur: &Blur, band: [i32; 2]) -> Vec<Pass> {
         edge_along: [top, bottom],
         edge_across,
         from,
-        to: Held::Tiles,
+        to: ends[1],
     };
     match (blur.across.reach, blur.down.reach) {
-        (_, 0) => vec![rows(band, Held::Tiles)],
-        (0, _) => vec![columns([left, right], Held::Tiles)],
+        (_, 0) => vec![rows(band, ends[1])],
+        (0, _) => vec![columns([left, right], ends[0])],
         (_, down) => {
             let lines = lines_read(band, down, [top, bottom]);
             let plane = Held::Plane {
@@ -259,16 +260,16 @@ impl Gaussian {
         }
     }
 
-    /// `tiles` — straight RGBA8 over `rect` — through `blur`: the tiles it
-    /// put over the same rectangle. Submits the work; the caller waits.
+    /// `tiles` — what is handed in over `rect`, as `hands[0]` says —
+    /// through `blur`: what it put over the same rectangle, as `hands[1]`
+    /// says (`Hands`). Submits the work; the caller waits.
     pub(crate) fn run(
         &self,
         engine: &Engine,
-        tiles: &wgpu::Buffer,
-        rect: TileRect,
+        (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
         blur: &Blur,
     ) -> Option<Lent> {
-        self.run_in(engine, tiles, rect, blur, room(engine))
+        self.run_in(engine, (tiles, rect, hands), blur, room(engine))
     }
 
     /// `run`, in bands whose plane a binding of `room` bytes holds
@@ -276,8 +277,7 @@ impl Gaussian {
     fn run_in(
         &self,
         engine: &Engine,
-        tiles: &wgpu::Buffer,
-        rect: TileRect,
+        (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
         blur: &Blur,
         room: u64,
     ) -> Option<Lent> {
@@ -305,9 +305,10 @@ impl Gaussian {
             let row = planes(blur, [top, top + 1]);
             return fail(format!("a band of one row holds {row} bytes, past a binding of {room}"));
         };
+        let ends = hands.map(|hand| hand.held(rect));
         let dispatches: Vec<Dispatch> = bands
             .iter()
-            .flat_map(|&band| passes(blur, band))
+            .flat_map(|&band| passes(blur, band, ends))
             .map(|pass| pass.dispatch())
             .collect();
         let words: Vec<u32> = ways
@@ -319,6 +320,6 @@ impl Gaussian {
             .collect();
         let weights = words_buffer(engine, "gaussian weights", &words, wgpu::BufferUsages::STORAGE);
         let plane = bands.iter().map(|&band| planes(blur, band)).max().unwrap_or(0);
-        run(engine, &self.pipeline, (tiles, rect), (plane, room), &dispatches, Some(&weights))
+        run(engine, &self.pipeline, (tiles, rect, hands), (plane, room), &dispatches, Some(&weights))
     }
 }

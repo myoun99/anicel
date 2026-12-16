@@ -8,7 +8,7 @@ use std::ops::Range;
 use std::sync::OnceLock;
 
 use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, WHITE, pattern, tiles, white};
-use super::super::{Dispatch, Held, TileRect, bands, plane_turns};
+use super::super::{Dispatch, Hands, Held, TileRect, bands, plane_turns};
 use super::{Blur, Edge, Gaussian, MOST_REACH, Way, integers, planes, weights};
 use crate::device::Engine;
 use crate::kernels::composite::TILE_TEXELS;
@@ -43,7 +43,7 @@ fn blur_in(
     room: u64,
 ) -> Option<Blurred> {
     let Rig { engine, blur: gaussian } = rig();
-    let out = gaussian.run_in(engine, &tiles(engine, rect, pixel), rect, blur, room)?;
+    let out = gaussian.run_in(engine, (&tiles(engine, rect, pixel), rect, [Hands::Tiles; 2]), blur, room)?;
     Some(Blurred::read(engine, rect, &out))
 }
 
