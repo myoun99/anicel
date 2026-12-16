@@ -13,7 +13,7 @@ import '../../helpers/temp_dir.dart';
 ///
 /// 🚨And a file gone is tried once (관제 12-16, 검증/메인PC): tried four
 /// times, a gone cel held a save's walk 240 ms and every pin stayed green —
-/// only the clock saw it. So the tries are counted here, not timed.
+/// only the clock saw it. So a read's tries are counted here, not timed.
 void main() {
   late Directory directory;
 
@@ -112,4 +112,34 @@ void main() {
   test('the tries are 80 ms apart', () {
     expect(BusyFile.apart, const Duration(milliseconds: 80));
   });
+
+  // 🚨Timed, where the reads above are counted: a swap's try is its own
+  // rename, and the sleeps between its tries are all a held one leaves.
+  // A sleep is never short, so this is never red by a slow machine — a
+  // swap tried once throws at once (🔬검증/메인PC 12-17: its retry turned
+  // off, every pin stayed green).
+  test('🚨a save\'s swap onto a file held through every try is tried as a '
+      'read is, and its last refusal thrown', () {
+    final to = standing();
+    final temp = File('${directory.path}/swapped.bin')..writeAsBytesSync([2]);
+    // Held as the session holds its project file ([OpenProjectFile]):
+    // a rename onto it is refused as a scanner's hold refuses it.
+    final holding = File(to).openSync();
+    final took = Stopwatch()..start();
+    try {
+      expect(
+        () => BusyFile.renamed(temp, to),
+        throwsA(isA<FileSystemException>()),
+      );
+    } finally {
+      holding.closeSync();
+    }
+    expect(
+      took.elapsed,
+      greaterThanOrEqualTo(BusyFile.apart * (BusyFile.tries - 1)),
+      reason: 'slept between its four tries',
+    );
+    expect(File(to).readAsBytesSync(), [1], reason: 'what stood stays');
+  }, skip: Platform.isWindows ? false : 'a rename onto a file held open is '
+      'refused on Windows alone');
 }
