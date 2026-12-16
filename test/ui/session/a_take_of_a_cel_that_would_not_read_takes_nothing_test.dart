@@ -6,8 +6,10 @@ import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/conte/conte_ink_keys.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/exposure_memo.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -19,8 +21,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
-import 'package:anicel/src/services/brush_frame_store.dart'
-    show CelUnreadableNow;
+import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import '../../helpers/cels_parked_cold.dart';
@@ -30,7 +31,9 @@ import '../../helpers/cels_parked_cold.dart';
 /// read a cel whose picture would not read as none, and its clip carried
 /// the cel empty; a 잘라내기 then lifted the original — the picture nowhere
 /// but in the undo. A take of such a cel takes nothing now, from any
-/// board: the project as it was, every picture where it was.
+/// board: the project as it was, every picture where it was — and so of a
+/// block whose handwriting on the conte would not read, which a copy
+/// takes by value as it takes a cel's picture (`conteHandwritingShownBy`).
 const _v = TrackId('v');
 const _a = LayerId('unread-a');
 const _b = LayerId('unread-b');
@@ -39,7 +42,8 @@ const _canvas = CanvasSize(
   height: defaultCelTileSize,
 );
 
-/// [id] holding [cels] one after another, two frames each.
+/// [id] holding [cels] one after another, two frames each — each block
+/// writing on the conte under `ink-<cel>`.
 Layer _row(LayerId id, List<String> cels) => Layer(
   id: id,
   name: id.value,
@@ -49,7 +53,11 @@ Layer _row(LayerId id, List<String> cels) => Layer(
   ],
   timeline: {
     for (final (index, cel) in cels.indexed)
-      index * 2: TimelineExposure.drawing(FrameId(cel), length: 2),
+      index * 2: TimelineExposure.drawing(
+        FrameId(cel),
+        length: 2,
+        memo: ExposureMemo(inkId: 'ink-$cel'),
+      ),
   },
 );
 
@@ -104,83 +112,109 @@ BitmapSurface _ink(int seed) {
   );
 }
 
-/// Every drawing of cut 1 parked cold, and a1's park away a moment — a
-/// volume that blinked: how to bring it back, and a1's key.
-({BrushFrameKey a1, void Function() back}) _a1Away(EditorSessionManager s) {
+/// What would not read a moment — a volume that blinked: in the store it
+/// is kept in, under its key, and how to bring it back.
+typedef _Away = ({
+  BrushFrameStore store,
+  BrushFrameKey key,
+  void Function() back,
+});
+
+/// [key] parked cold in [store] among [parked], and its park away a moment.
+_Away _parkedAway(
+  BrushFrameStore store,
+  BrushFrameKey key,
+  Map<BrushFrameKey, BitmapSurface> parked,
+) {
+  parkCold(store, parked);
+  final path = store.bakedSnapshotForSave().cold[key]!.filePath;
+  final away = File(path).renameSync('$path.away');
+  return (store: store, key: key, back: () => away.renameSync(path));
+}
+
+/// Every drawing of cut 1 parked cold, and a1's park away a moment.
+_Away _a1Away(EditorSessionManager s) {
   final cut = s.repository.requireProject().tracks.single.cuts.first;
   final store = s.renderCaches.brushFrameStore;
   final keys = [
     for (final (row, cel) in [(_a, 'a1'), (_a, 'a2'), (_b, 'b1')])
       s.brushFrameKeyForCut(cut, row, FrameId(cel)),
   ];
-  parkCold(store, {
+  return _parkedAway(store, keys.first, {
     for (final (index, key) in keys.indexed) key: _ink(index + 1),
   });
-  final path = store.bakedSnapshotForSave().cold[keys.first]!.filePath;
-  final away = File(path).renameSync('$path.away');
-  return (a1: keys.first, back: () => away.renameSync(path));
+}
+
+/// The handwriting a1's block writes on cut 1's conte parked cold, and its
+/// park away a moment — every cel's picture as it is.
+_Away _a1sHandwritingAway(EditorSessionManager s) {
+  final cut = s.repository.requireProject().tracks.single.cuts.first;
+  final key = conteInkRowKey(cut.id, 'ink-a1');
+  return _parkedAway(s.renderCaches.conteInkRowStore, key, {key: _ink(1)});
 }
 
 void main() {
-  for (final lifted in [false, true]) {
-    final verb = lifted ? '잘라내기' : 'copy';
+  for (final (holding, away) in [
+    ('a cel that would not read', _a1Away),
+    ('a block whose handwriting would not read', _a1sHandwritingAway),
+  ]) {
+    for (final lifted in [false, true]) {
+      final verb = lifted ? '잘라내기' : 'copy';
 
-    /// The take off [board] refused by a1's miss, and — a1 back — the
-    /// project as it was and a1's picture whole.
-    void takesNothing(
-      EditorSessionManager s,
-      ToolbarPanelContext board,
-    ) {
-      final (:a1, :back) = _a1Away(s);
-      final before = s.repository.requireProject();
-      expect(
-        () => lifted ? board.cutRun() : board.copyFrame(),
-        throwsA(isA<CelUnreadableNow>()),
-      );
-      back();
-      expect(
-        identical(s.repository.requireProject(), before),
-        isTrue,
-        reason: 'nothing lifted, nothing written',
-      );
-      expect(
-        s.renderCaches.brushFrameStore
-            .bakedSurfaceOrNull(a1)!
-            .tiles[TileCoord(x: 0, y: 0)]!
-            .pixels,
-        _ink(1).tiles[TileCoord(x: 0, y: 0)]!.pixels,
-        reason: 'a1\'s picture, every byte',
-      );
+      /// The take off [board] refused by the miss, and — what missed back —
+      /// the project as it was and what missed whole.
+      void takesNothing(
+        EditorSessionManager s,
+        ToolbarPanelContext board,
+      ) {
+        final (:store, :key, :back) = away(s);
+        final before = s.repository.requireProject();
+        expect(
+          () => lifted ? board.cutRun() : board.copyFrame(),
+          throwsA(isA<CelUnreadableNow>()),
+        );
+        back();
+        expect(
+          identical(s.repository.requireProject(), before),
+          isTrue,
+          reason: 'nothing lifted, nothing written',
+        );
+        expect(
+          store.bakedSurfaceOrNull(key)!.tiles[TileCoord(x: 0, y: 0)]!.pixels,
+          _ink(1).tiles[TileCoord(x: 0, y: 0)]!.pixels,
+          reason: 'what missed, every byte',
+        );
+      }
+
+      test('🚨the frame board: a $verb of a band holding $holding takes '
+          'nothing', () {
+        final s = _session();
+        s.standOnRow(const LayerRowAddress(_a), frameIndex: 0);
+        s.updateFrameRangeSelectionDrag(
+          layerId: _a,
+          anchorIndex: 0,
+          headIndex: 3,
+          spanRows: const [LayerRowAddress(_a)],
+        );
+        takesNothing(s, TimelineToolbarPanelContext(s));
+      });
+
+      test('🚨the row board: a $verb of a row holding $holding takes '
+          'nothing', () {
+        final s = _session();
+        s.rowSelectionVerbs.beginRowSelection(const LayerRowAddress(_a));
+        takesNothing(s, TimelineToolbarPanelContext(s));
+        expect(s.layerClipboard.hasLayerClipboard, isFalse);
+      });
+
+      test('🚨the cut board: a $verb of a cut holding $holding takes '
+          'nothing', () {
+        final s = _session();
+        s.selectGlobalFrame(1);
+        s.selectTrackRow(_v);
+        takesNothing(s, StoryboardToolbarPanelContext(s));
+        expect(s.cutClipboard.holdsCuts, isFalse);
+      });
     }
-
-    test('🚨the frame board: a $verb of a band holding a cel that would not '
-        'read takes nothing', () {
-      final s = _session();
-      s.standOnRow(const LayerRowAddress(_a), frameIndex: 0);
-      s.updateFrameRangeSelectionDrag(
-        layerId: _a,
-        anchorIndex: 0,
-        headIndex: 3,
-        spanRows: const [LayerRowAddress(_a)],
-      );
-      takesNothing(s, TimelineToolbarPanelContext(s));
-    });
-
-    test('🚨the row board: a $verb of a row holding a cel that would not '
-        'read takes nothing', () {
-      final s = _session();
-      s.rowSelectionVerbs.beginRowSelection(const LayerRowAddress(_a));
-      takesNothing(s, TimelineToolbarPanelContext(s));
-      expect(s.layerClipboard.hasLayerClipboard, isFalse);
-    });
-
-    test('🚨the cut board: a $verb of a cut holding a cel that would not '
-        'read takes nothing', () {
-      final s = _session();
-      s.selectGlobalFrame(1);
-      s.selectTrackRow(_v);
-      takesNothing(s, StoryboardToolbarPanelContext(s));
-      expect(s.cutClipboard.holdsCuts, isFalse);
-    });
   }
 }
