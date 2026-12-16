@@ -336,6 +336,7 @@ void main() {
 
     coordinator.startBlank(cel);
     expect(store.isCelParked(cel), isFalse, reason: 'its park let go');
+    coordinator.restoreSurfaceSnapshot(cel, coordinator.currentSurfaceOf(cel));
     expect(
       coordinator.activeSessionState.canvasState.currentSurface.holdsNothing,
       isTrue,
