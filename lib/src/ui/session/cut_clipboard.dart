@@ -284,7 +284,10 @@ class CutClipboard implements BringsMedia {
   /// The track's own rows come with them — its SE rows, its transitions,
   /// its effect chain — cut out to the frames the cuts are played over
   /// ([blockMediaRangeIn], [TrackSeWindow.trackCutOut]), and the first cut
-  /// lands that far in: its head のりしろ before it, empty (🗣️I-227-Q4 = a).
+  /// lands that far in: its head のりしろ before it, empty (🗣️I-227-Q4 = a:
+  /// 「ol만큼 빈 공간」). ⛔Not the band's empty ends besides, which a copy
+  /// carries (a-multi-cut-paste-closes-the-gaps-between-cuts-Q1): the room
+  /// before it is the O.L's, once — the copy goes with no edges.
   Future<bool> putDownInANewProject(
     CutClipboard from,
     List<CutId> cutIds,

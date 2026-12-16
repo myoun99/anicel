@@ -343,6 +343,61 @@ void main() {
     );
   });
 
+  // 🗣️a-multi-cut-paste-closes-the-gaps-between-cuts-Q1 (유저 2026-12-16 →
+  // 「양 끝도 싣는다」) is a copy's: a split's room before its first cut is
+  // its head O.L's (-Q4 a: 「ol만큼 빈 공간」), and only that.
+  for (final oneEach in [false, true]) {
+    test('🚨${oneEach ? 'ONE EACH' : 'ALL IN ONE'}: a band begun in the gap '
+        'before its first cut puts the head O.L\'s room before it once — '
+        'not the band\'s empty end as well', () async {
+      // 10 on [0, 4), 11 on [7, 11) after a gap of three, 12 on [11, 15);
+      // an O.L on [5, 9) — 11's head のりしろ two.
+      final four = fourCuts();
+      final track = four.tracks.single;
+      final s = await source(
+        project: four.copyWith(
+          tracks: [
+            track.copyWith(
+              cuts: [
+                for (final one in track.cuts)
+                  one.copyWith(
+                    leadingGapFrames: one.name == '11' ? 3 : 0,
+                  ),
+              ],
+              transitionLayer: track.transitionLayer.copyWith(
+                instructions: {5: ol(4)},
+              ),
+            ),
+          ],
+        ),
+      );
+      s.selectGlobalFrame(5);
+      s.selectTrackRow(v);
+      s.updateStoryboardCutSelectionByFrame(
+        anchorGlobalFrame: 5,
+        headGlobalFrame: 12,
+      );
+      expect(
+        s.storyboardRows.storyboardSelectedCutIds,
+        [const CutId('cut-11'), const CutId('cut-12')],
+        reason: '⛔premise',
+      );
+      expect(
+        s.storyboardRows.storyboardBandEdges.before,
+        2,
+        reason: '⛔premise: the band holds two empty frames before 11',
+      );
+
+      await s.cutsIntoNewProjects.split(oneEach: oneEach);
+
+      expect(
+        trackOf(opened.first).cuts.first.leadingGapFrames,
+        2,
+        reason: 'the O.L\'s two — not four, its room and the band\'s',
+      );
+    });
+  }
+
   test('this project is left as it was', () async {
     final s = await source();
     final was = trackOf(s);
