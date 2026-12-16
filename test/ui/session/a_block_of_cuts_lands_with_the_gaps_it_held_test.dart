@@ -218,6 +218,22 @@ void main() {
       expect(gapsFrom(s, 3, 3), [2, 2, 3]);
     });
 
+    test('a linked paste into another timeline — its 동기컷 — lays them the '
+        'same way', () {
+      final s = session();
+      bandOver11And12(s).copyFrame();
+      s.timelineVerbs.addTimeline();
+      s.cutVerbs.createCut();
+      expect(cutsOf(s), hasLength(2), reason: '⛔전제: a cut to push');
+      s.clearFrameRangeSelection();
+      s.selectGlobalFrame(1);
+      s.selectTrackRow(s.repository.requireProject().tracks.single.id);
+
+      StoryboardToolbarPanelContext(s).pasteLinkedFrame();
+      expect(cutsOf(s), hasLength(4), reason: '⛔전제: both put down');
+      expect(gapsFrom(s, 1, 3), [2, 2, 3]);
+    });
+
     test('a duplicate carries them too, stood in the gap the band began in '
         '— ONE undo', () {
       final s = session();
