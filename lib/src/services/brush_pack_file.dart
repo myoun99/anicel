@@ -92,19 +92,7 @@ String encodeBrushPack(BrushPack pack) => jsonEncode({
 BrushPack decodeBrushPack(String source) {
   final decoded = readAnicelFileHead(
     source,
-    kind: 'anicelBrushPack',
-    readable: brushPackVersion,
-    unreadable: _unreadable,
-    notOurs: const ImportWarning(
-      'brushPackNotOurs',
-      'This file is not an Anicel brush file.',
-    ),
-    newer: (
-      key: 'brushPackNewer',
-      template:
-          'This brush file was written by a newer version of Anicel '
-          '(format {version}); this build reads up to {readable}.',
-    ),
+    _brushPackFile,
     refuse: (reason) => throw BrushPackFormatException(reason),
   );
   final presetsJson = decoded['presets'];
@@ -137,6 +125,22 @@ BrushPack decodeBrushPack(String source) {
   }
   return BrushPack(presets: presets, handSettings: hand);
 }
+
+const AnicelFileKind _brushPackFile = (
+  key: 'anicelBrushPack',
+  readable: brushPackVersion,
+  unreadable: _unreadable,
+  notOurs: ImportWarning(
+    'brushPackNotOurs',
+    'This file is not an Anicel brush file.',
+  ),
+  newer: (
+    key: 'brushPackNewer',
+    template:
+        'This brush file was written by a newer version of Anicel '
+        '(format {version}); this build reads up to {readable}.',
+  ),
+);
 
 /// What a file that is not JSON, or not a JSON object, is told.
 const _unreadable = ImportWarning(

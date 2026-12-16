@@ -35,20 +35,7 @@ String encodeSheetFormFile(SheetFormFile file) => jsonEncode({
 });
 
 SheetFormFile decodeSheetFormFile(String source) {
-  final head = readAnicelFileHead(
-    source,
-    kind: 'anicelSheetForm',
-    readable: sheetFormFileVersion,
-    unreadable: _notOurs,
-    notOurs: _notOurs,
-    newer: (
-      key: 'sheetFormNewer',
-      template:
-          'This paper file was written by a newer version of Anicel '
-          '(format {version}); this build reads up to {readable}.',
-    ),
-    refuse: _refuse,
-  );
+  final head = readAnicelFileHead(source, _sheetFormFile, refuse: _refuse);
   final form = UserSheetForm.fromJson(head['form']);
   final Uint8List picture;
   try {
@@ -63,6 +50,19 @@ SheetFormFile decodeSheetFormFile(String source) {
 }
 
 Never _refuse(ImportWarning reason) => throw SheetFormFileException(reason);
+
+const AnicelFileKind _sheetFormFile = (
+  key: 'anicelSheetForm',
+  readable: sheetFormFileVersion,
+  unreadable: _notOurs,
+  notOurs: _notOurs,
+  newer: (
+    key: 'sheetFormNewer',
+    template:
+        'This paper file was written by a newer version of Anicel '
+        '(format {version}); this build reads up to {readable}.',
+  ),
+);
 
 const ImportWarning _notOurs = ImportWarning(
   'sheetFormNotOurs',

@@ -25,24 +25,24 @@ String encodeFxPresetFile(FxPreset preset) => jsonEncode({
 });
 
 FxPreset decodeFxPresetFile(String source) {
-  final head = readAnicelFileHead(
-    source,
-    kind: 'anicelFxPreset',
-    readable: fxPresetFileVersion,
-    unreadable: _notOurs,
-    notOurs: _notOurs,
-    newer: (
-      key: 'fxPresetNewer',
-      template:
-          'This fx preset file was written by a newer version of Anicel '
-          '(format {version}); this build reads up to {readable}.',
-    ),
-    refuse: _refuse,
-  );
+  final head = readAnicelFileHead(source, _fxPresetFile, refuse: _refuse);
   return FxPreset.fromJson(head['preset']) ?? _refuse(_notOurs);
 }
 
 Never _refuse(ImportWarning reason) => throw FxPresetFileException(reason);
+
+const AnicelFileKind _fxPresetFile = (
+  key: 'anicelFxPreset',
+  readable: fxPresetFileVersion,
+  unreadable: _notOurs,
+  notOurs: _notOurs,
+  newer: (
+    key: 'fxPresetNewer',
+    template:
+        'This fx preset file was written by a newer version of Anicel '
+        '(format {version}); this build reads up to {readable}.',
+  ),
+);
 
 const ImportWarning _notOurs = ImportWarning(
   'fxPresetNotOurs',
