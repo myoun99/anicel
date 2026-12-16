@@ -752,10 +752,12 @@ void main() {
     FolderPicker.debugOperatingSystem = 'ios';
     final pickerOpened = Completer<void>();
     final letPickerAnswer = Completer<FolderGrant>();
+    late String offered;
     FolderPicker.debugFileExporter = ({
       required String sourcePath,
       String? suggestedName,
     }) {
+      offered = sourcePath;
       pickerOpened.complete();
       return letPickerAnswer.future;
     };
@@ -774,6 +776,21 @@ void main() {
     );
 
     letPickerAnswer.complete(const FolderGrant.cancelled());
+    // Backed out of, it is asked 「다시 고르기 · 버리기」 (F-221-Q6), and let
+    // go the file written for the picker goes — the save is over then — and
+    // a notice it ran into would stand by a beat later.
+    final discard = find.byKey(
+      const ValueKey<String>('hand-over-pending-discard'),
+    );
+    await watchUntil(tester, () => discard.evaluate().isNotEmpty);
+    await tester.tap(discard);
+    await tester.pump();
+    await watchUntil(tester, () => !File(offered).existsSync());
+    expect(
+      File(offered).existsSync(),
+      isFalse,
+      reason: '⛔premise: the save ran to its end',
+    );
     var rounds = 0;
     await watchUntil(tester, () => (rounds += 1) > 30);
     expect(
