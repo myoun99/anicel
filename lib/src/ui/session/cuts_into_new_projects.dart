@@ -38,6 +38,9 @@ typedef FillANewProject =
 /// The track's own rows — SE, transitions, effects — go with them, cut to
 /// the frames the cuts are played over (`TrackSeWindow.trackCutOut`; the
 /// window 타임라인/콘티's, card I-227). ↩️They were left behind until then.
+/// Its conte's structure comes as a paste's does: laid from the contes the
+/// cuts bring (`trackWithItsConteLaid`) — the same rows, order, heads and
+/// folders, under keys of the new project (저장 2026-12-16, measured).
 class CutsIntoNewProjects {
   CutsIntoNewProjects({
     required ProjectAccess project,

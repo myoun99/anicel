@@ -41,8 +41,8 @@ import '../../helpers/staged_carry.dart';
 /// Cuts 10 11 12 13 of four frames each on V — [0, 4) [4, 8) [8, 12)
 /// [12, 16) — an O.L of four across 10|11 (11's head のりしろ two) and one
 /// across 12|13 (12's tail two). S1 sounds one block over all sixteen;
-/// S2 holds one frame's block on 2. 11's camera is keyed on 0, 3 and 5 —
-/// its last drawn frame.
+/// S2 holds one frame's block on 2. 11's camera is keyed on 0 and 3 — the
+/// frame its end would stand on without its O.L.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const v = TrackId('v');
@@ -93,7 +93,7 @@ void main() {
       name: 'V',
       cuts: [
         cut('10'),
-        cut('11', cameraKeys: [0, 3, 5]),
+        cut('11', cameraKeys: [0, 3]),
         cut('12'),
         cut('13'),
       ],
@@ -258,7 +258,7 @@ void main() {
     expect(track.lanesExpanded, isTrue);
     expect(
       track.cuts.first.camera.keyframes.keys,
-      [0, 3, 5],
+      [0, 3],
       reason:
           '🚨the rows went down before the cuts — an O.L laid after 11 '
           'stood would have moved its end, and its camera with it',
