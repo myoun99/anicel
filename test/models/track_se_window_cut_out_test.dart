@@ -275,6 +275,52 @@ void main() {
       );
     });
 
+    // The key before the window's first frame shows that frame's very value,
+    // so clearing the frames before it moves no side and no path — and
+    // dropping it does: the first key's AUTO side and path read no key
+    // before it any more, unless they are kept as they were read.
+    test('…and where the key before it shows the very value the first '
+        'frame does, its AUTO side and path are kept as they were read', () {
+      final rotation = PropertyTrack<double>(
+        keys: {
+          11: const PropertyKey(40),
+          12: const PropertyKey(40, outgoing: KeySide.auto),
+          24: const PropertyKey(10, incoming: KeySide.auto),
+          30: const PropertyKey(-20),
+        },
+      );
+      final position = PropertyTrack<CanvasPoint>(
+        keys: {
+          11: PropertyKey(CanvasPoint(x: 0, y: 0)),
+          12: PropertyKey(CanvasPoint(x: 0, y: 0), path: KeyPath.auto),
+          24: PropertyKey(CanvasPoint(x: 100, y: 50), path: KeyPath.auto),
+          30: PropertyKey(CanvasPoint(x: 150, y: 0), path: KeyPath.auto),
+        },
+      );
+      final out = window
+          .cutOut(
+            seRow(
+              transform: TransformTrack.empty().copyWith(
+                rotation: rotation,
+                position: position,
+              ),
+            ),
+            newFrameId: mint,
+          )
+          .transformTrack;
+
+      expect(out.rotation.keys.keys, [0, 12, 18]);
+      expect(
+        widestMove(rotation, out.rotation, doubleKeySpace, number),
+        lessThanOrEqualTo(1e-6 * 40),
+      );
+      expect(out.position.keys.keys, [0, 12, 18]);
+      expect(
+        widestMove(position, out.position, pathKeySpace, place),
+        lessThanOrEqualTo(1e-2),
+      );
+    });
+
     test('a Position walking an AUTO path keeps its path through the '
         'window', () {
       PropertyKey<CanvasPoint> at(double x, double y) =>
@@ -364,6 +410,17 @@ void main() {
         ),
         0,
         reason: 'a colour rounded on its way is keyed on each frame it must',
+      );
+
+      final volumeAlone = window
+          .cutOut(seRow(sound: SeSound(volume: volume)), newFrameId: mint)
+          .seSound
+          .volume;
+      expectEveryKeyInside(volumeAlone);
+      expect(
+        widestMove(volume, volumeAlone, doubleKeySpace, number),
+        lessThanOrEqualTo(1e-6 * 1.5),
+        reason: 'a Volume keyed with no Pan is cut all the same',
       );
     });
 
