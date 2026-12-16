@@ -222,10 +222,12 @@ class FrameClipboard implements BringsMedia {
   /// cells ([LaneVerbs.cellBandTakesThePressFromLanes]), the lane is its row's, and the
   /// band's lanes ride with its cells (one-band-no-lane-tail-Q1).
   ///
-  /// Null too on a row that holds no cels — the transition row, the camera
-  /// row, a folder's — as [storyboardPlace] is on its V and transition rows
-  /// (F-281). ↩️Such a row was a place whose verbs all stood down, until a
-  /// band read it as one that holds cels (2026-11-04).
+  /// A row that holds no cels — the transition row, the camera row, a
+  /// folder's — is a place too, with no cel ([_rowPressedOn]): a band's
+  /// keys and spans go where its cels do, and a paste stood there lays
+  /// them (🗣️F-715 「선택범위 안 잘라내기는 자유롭게」).
+  /// ↩️Null there, as [storyboardPlace] was on its transition row (F-281,
+  /// 2026-11-04) — and before that a place whose verbs all stood down.
   ClipboardPlace? get timelinePlace => timelinePlaceIn(WorkingPanel.timeline);
 
   /// [timelinePlace] for a press in [panel]: the conte panel's projection
@@ -1567,11 +1569,6 @@ class FrameClipboard implements BringsMedia {
     required bool independent,
   }) {
     final board = copied.rows;
-    // A band's keys and spans banked with no cel row under it (F-715): no
-    // row of cells to land.
-    if (board.isEmpty) {
-      return const [];
-    }
     final band = place._band;
     final landings = <_PasteLanding>[];
     for (final (i, target) in _pasteSeatsOf(place, board.length).indexed) {
@@ -1865,6 +1862,11 @@ class FrameClipboard implements BringsMedia {
   /// ⚠️「Below」 is the ↑/↓ walk's: on the X-sheet that is the same stack
   /// turned (`adjacentDisplayedRow`) — my reading, not the user's words.
   List<Layer?> _pasteSeatsOf(ClipboardPlace place, int rows) {
+    // A band's keys and spans banked with no cel row under it (F-715): a
+    // clip no rows deep seats none.
+    if (rows == 0) {
+      return const [];
+    }
     // A band that misses the row stood on never gets here
     // ([ClipboardPlace._bandMissesTheRow]).
     if (place._band != null) {

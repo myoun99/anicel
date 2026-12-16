@@ -231,4 +231,43 @@ void main() {
     sweptOnTheRail(deleted).deleteSelectionSubject();
     expect(transitionsOf(deleted), isEmpty, reason: 'what the cut takes');
   });
+
+
+  test('an O.L the storyboard\'s band took goes down from the storyboard\'s '
+      'paste — the cut\'s leaves it out, the cut not editing it', () {
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    addTearDown(s.dispose);
+    s.cutVerbs.createCut();
+    final boundary = s.activeCutGlobalStartFrame;
+    final end = boundary + s.requireActiveCut.duration;
+    const overlap = InstructionEvent(instructionId: 'ol', length: 4);
+    s.transitions.updateTransitionInstructions({boundary - 2: overlap});
+    final row = LayerRowAddress(s.activeTrack.transitionLayer.id);
+    s.standOnRow(
+      row,
+      panel: WorkingPanel.storyboard,
+      globalFrameIndex: boundary - 3,
+    );
+    s.trackFrameRangeSelection.value = TrackFrameRangeSelection(
+      trackId: s.activeTrack.id,
+      anchorRow: row,
+      startFrame: boundary - 3,
+      endFrameExclusive: boundary + 3,
+    );
+    StoryboardToolbarPanelContext(s).cutRun();
+    expect(transitionsOf(s), isEmpty, reason: '⛔전제: the rail takes it');
+
+    // Over the cut's end, where it would fire: one frame from the band's
+    // first, as it was.
+    standAt(s, end - 3 - boundary).pasteIndependentFrame();
+    expect(transitionsOf(s), isEmpty, reason: 'the cut edits no O.L');
+
+    s.standOnRow(
+      row,
+      panel: WorkingPanel.storyboard,
+      globalFrameIndex: end - 3,
+    );
+    StoryboardToolbarPanelContext(s).pasteIndependentFrame();
+    expect(transitionsOf(s), {end - 2: overlap});
+  });
 }
