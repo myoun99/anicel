@@ -23,8 +23,6 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
-import 'package:anicel/src/ui/playback/frame_pictures.dart'
-    show CelReadAsNothing;
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/cels_kept_in_a_file.dart';
@@ -138,10 +136,16 @@ void main() {
     return () => away.renameSync(path);
   }
 
-  for (final (family, missed) in [
-    ('room', isA<CelReadAsNothing>()),
-    ('file', isA<CelUnreadableNow>()),
+  // ↩️Told as two kinds till 2026-12-17, the room's as one read as nothing
+  // that said no why: one now, which says where it was kept and why.
+  for (final (family, keptIn) in [
+    ('room', CelKeptIn.runsRoom),
+    ('file', CelKeptIn.projectFile),
   ]) {
+    final missed = isA<CelUnreadableNow>()
+        .having((miss) => miss.cel, 'cel', inked)
+        .having((miss) => miss.keptIn, 'kept in', keptIn)
+        .having((miss) => miss.why, 'why', CelReadMiss.gone);
     testWidgets('🚨a cel kept in the $family whose read ahead would not read '
         'is read here — the miss told — and the frame stands on it once it '
         'reads', (tester) async {

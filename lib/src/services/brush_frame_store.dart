@@ -2102,13 +2102,22 @@ class BrushFrameStore {
     try {
       return _read(kept);
     } on FileSystemException {
-      throw CelUnreadableNow(
-        key,
-        why: CelReadMiss.of(kept.ref.filePath),
-        keptIn: kept.keptIn,
-      );
+      throw _unread(key, kept);
     }
   }
+
+  /// [key], kept as [kept], said unread: why, as its file is asked
+  /// ([CelReadMiss.of]) — the one refusal of kept bytes, thrown where they
+  /// are read ([_keptBlob]) and answered where a read took them for none
+  /// ([unreadNow]).
+  CelUnreadableNow _unread(
+    BrushFrameKey key,
+    ({AnicelCelFileRef ref, CelKeptIn keptIn}) kept,
+  ) => CelUnreadableNow(
+    key,
+    why: CelReadMiss.of(kept.ref.filePath),
+    keptIn: kept.keptIn,
+  );
 
   /// [_keptBlob] for a reader that takes a park that would not read for
   /// none this moment ([bakedSurfaceOrNull]), heard as an error caught
@@ -3372,6 +3381,14 @@ class BrushFrameStore {
   /// read a moment ([_keptBlobOrNull]), which the next read tries again.
   bool holdsAt(BrushFrameKey key, CanvasSize canvasSize) =>
       _tierAt(_canonicalize(key), canvasSize) != null;
+
+  /// Why [key] — held at a size a read of it answered none at ([holdsAt])
+  /// — was not read: only its kept bytes answer none so, a park or a
+  /// stretch that would not read this moment, and it is said of them as a
+  /// read of them throws it ([_keptBlob]). Its file is asked, its bytes
+  /// are not read again.
+  CelUnreadableNow unreadNow(BrushFrameKey key) =>
+      _unread(key, _kept(_canonicalize(key))!);
 
   /// Whether [key]'s pixels at [canvasSize] are only its kept bytes — none
   /// of them in hand: what a thaw ahead that would not read leaves it as

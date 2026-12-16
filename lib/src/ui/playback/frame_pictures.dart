@@ -17,6 +17,7 @@ import '../../models/pasteboard_bounds.dart';
 import '../../native/app_gpu_engine.dart' show FrameKernelsToCome;
 import '../../native/engine_chain_holds.dart';
 import '../../native/engine_frame_tools.dart' show appEngineFrameToolsOpen;
+import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/cel_content_notes.dart';
 import '../../services/cel_looks.dart';
 import '../../services/playback/cut_frame_composite_signature.dart';
@@ -31,28 +32,13 @@ import 'stacked_frame_picture.dart';
 
 /// A frame as its cels stand now ([StackedFrame]), and the first throw a
 /// cel's reading gave — the cel drawn without, and noted unless it was the
-/// first [missed]: held at the frame's size and read as nothing this time
-/// ([CelReadAsNothing]), noted nowhere.
+/// first [missed]: one whose kept bytes would not read this moment
+/// ([CelUnreadableNow]), noted nowhere.
 typedef FrameDrawingNow = ({
   StackedFrame frame,
   (Object, StackTrace)? thrown,
-  (CelReadAsNothing, StackTrace)? missed,
+  (CelUnreadableNow, StackTrace)? missed,
 });
-
-/// A cel held at the size a frame is drawn at that read as nothing this
-/// time ([BrushFrameStore.holdsAt]) — kept bytes that would not read a
-/// moment, which the next read tries again.
-final class CelReadAsNothing implements Exception {
-  CelReadAsNothing(this.cel);
-
-  /// The cel read.
-  final BrushFrameKey cel;
-
-  @override
-  String toString() =>
-      'CelReadAsNothing: ${cel.layerId.value}/${cel.frameId.value} is held '
-      'at the size it was read at, and read as nothing this time';
-}
 
 /// A cel as a frame's key reads it at one moment
 /// ([FramePictures.celNow]): whether the picture is made of it, and at
@@ -1405,7 +1391,7 @@ class FramePictures implements PlaybackPictures {
     // 🚨A CEL MISSED IS NAMED BY THE KEY: laid, the picture would be kept
     // as one made of a cel it is not made of, and shown so till the cel
     // changes. Given up on, as a making that threw — its next making reads
-    // the cel again ([CelReadAsNothing]).
+    // the cel again ([CelUnreadableNow]).
     if (made.missed case (final missed, final stack)) {
       Error.throwWithStackTrace(missed, stack);
     }
@@ -1513,10 +1499,10 @@ class FramePictures implements PlaybackPictures {
   }) {
     final on = page ?? pageOf(picture);
     (Object, StackTrace)? thrown;
-    (CelReadAsNothing, StackTrace)? missed;
+    (CelUnreadableNow, StackTrace)? missed;
     void threw(Object error, StackTrace stack) {
       thrown ??= (error, stack);
-      if (error is CelReadAsNothing) {
+      if (error is CelUnreadableNow) {
         missed ??= (error, stack);
       }
     }
@@ -1559,8 +1545,13 @@ class FramePictures implements PlaybackPictures {
   /// held at another canvas size or [thrown] says why they cannot be read.
   ///
   /// 🚨★A CEL HELD AT THE PAGE'S SIZE THAT READ AS NOTHING IS NOTED
-  /// NOWHERE: it was not read this time ([CelReadAsNothing], handed to
-  /// [thrown]), and its next read tries again. ↩️It was noted as one drawn
+  /// NOWHERE: it was not read this time, its kept bytes refused a moment
+  /// ([BrushFrameStore.unreadNow], handed to [thrown] as a read that
+  /// refused it is — said of the cel as the frame asks it), and its next
+  /// read tries again. ↩️Till 2026-12-17 one read as nothing was told apart
+  /// from one thrown (`CelReadAsNothing`), and why it was not read was
+  /// lost: an export could not say it (card an-export-goes-out-without-a-
+  /// cel-it-could-not-read-a-moment). ↩️It was noted as one drawn
   /// of nothing, held at another size ([_drawnNothing]), whatever answered
   /// null — every picture made without it till the store's content moved,
   /// and a frame whose rows changed by that cel alone kept the picture of
@@ -1587,6 +1578,9 @@ class FramePictures implements PlaybackPictures {
                 ahead: ahead,
               ),
             );
+    } on CelUnreadableNow catch (unread, stack) {
+      thrown(unread.askedAs(cel), stack);
+      return null;
     } on Object catch (error, stack) {
       thrown(error, stack);
       return null;
@@ -1595,7 +1589,7 @@ class FramePictures implements PlaybackPictures {
       return stored;
     }
     if (layerImages.frameStore.holdsAt(cel, canvasSize)) {
-      thrown(CelReadAsNothing(cel), StackTrace.current);
+      thrown(layerImages.frameStore.unreadNow(cel), StackTrace.current);
     } else {
       _drawnNothing.note(cel);
     }

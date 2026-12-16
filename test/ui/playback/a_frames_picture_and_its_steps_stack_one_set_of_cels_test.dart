@@ -22,8 +22,6 @@ import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart' show FrameGhosts;
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart' show StackRun;
-import 'package:anicel/src/ui/playback/frame_pictures.dart'
-    show CelReadAsNothing;
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/cels_parked_cold.dart';
@@ -173,13 +171,19 @@ void main() {
     await tester.runAsync(() async {
       try {
         await run.pictures.make(frame, shouldAbort: () => false);
-      } on CelReadAsNothing catch (error) {
+      } on CelUnreadableNow catch (error) {
         missed = error;
       }
     });
     away.renameSync(park.path);
 
-    expect(missed, isA<CelReadAsNothing>(), reason: 'the miss is told');
+    expect(
+      missed,
+      isA<CelUnreadableNow>()
+          .having((miss) => miss.cel, 'cel', hand)
+          .having((miss) => miss.keptIn, 'kept in', CelKeptIn.runsRoom),
+      reason: 'the miss is told, and where it was kept',
+    );
     final key = run.pictures.keyOfStack(tree, frame);
     expect(
       key,
