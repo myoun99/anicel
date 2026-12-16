@@ -169,6 +169,9 @@ class _AeKin {
   );
 
   /// [matchName] with [values] by its properties' numbers.
+  /// [matchName]'s effect of [values], at [opacity] — its effect opacity
+  /// where its kind takes one ([EffectKind.takesEffectOpacity]), AE's
+  /// Compositing Options ▸ Effect Opacity, the app's own (I-226 ②).
   AeEffect _ae(
     String matchName,
     Map<String, AeChannel> values, {
@@ -176,7 +179,11 @@ class _AeKin {
   }) => AeEffect(
     matchName: matchName,
     enabled: effect.enabled,
-    opacity: opacity,
+    opacity:
+        opacity ??
+        (effect.kind.takesEffectOpacity
+            ? _same(effectOpacitySpec.id)
+            : null),
     values: {
       for (final MapEntry(key: number, value: value) in values.entries)
         '$matchName-$number': value,

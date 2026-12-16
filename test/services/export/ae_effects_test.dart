@@ -68,6 +68,17 @@ void main() {
     expect(still(ae, '0003'), [1]);
   });
 
+  // 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — every effect's opacity
+  // is AE's Compositing Options ▸ Effect Opacity, as it is.
+  test('an effect\'s opacity is AE\'s Effect Opacity, whole where it is '
+      'whole', () {
+    for (final kind in [EffectKind.blur, EffectKind.hueSaturation]) {
+      final half = aeOf(effectOf(kind, {'effectOpacity': 40}));
+      expect(half.opacity!.value, [40], reason: '$kind');
+      expect(aeOf(effectOf(kind, {})).opacity!.value, [100], reason: '$kind');
+    }
+  });
+
   test('a Directional Blur\'s length is turned to AE\'s tent', () {
     final ae = aeOf(
       effectOf(EffectKind.directionalBlur, {'direction': 90, 'blurLength': 40}),

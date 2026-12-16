@@ -204,13 +204,15 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     return const _NoPart();
   }
   return switch (effect.kind) {
-    EffectKind.brightnessContrast => _ColourPart(
+    EffectKind.brightnessContrast => _colourPart(
+      effect,
       brightnessContrastMatrix(
         brightness: effect.parameter('brightness'),
         contrast: effect.parameter('contrast'),
       ),
     ),
-    EffectKind.hueSaturation => _ColourPart(
+    EffectKind.hueSaturation => _colourPart(
+      effect,
       hueSaturationMatrix(
         hueDegrees: effect.parameter('hue'),
         saturation: effect.parameter('saturation'),
@@ -315,6 +317,20 @@ _PaintPart _pluginPart(ResolvedLayerEffect effect, ui.Rect? paper) {
   return _PluginPart(reach: math.min(math.max(0, reach).toDouble(), across));
 }
 
+/// A colour kind's [matrix] at [effect]'s opacity
+/// ([ResolvedLayerEffect.effectOpacity]): the matrix itself where it lays
+/// all it makes, else the blend with the identity — its mix folded in, as
+/// an adjustment's is ([lerpColorMatrixFromIdentity]). A colour kind keeps
+/// alpha, so the fold is the mix wherever the matrix leaves a pixel in
+/// range, as AE's float mix is everywhere; where it would clip, the fold
+/// mixes before the clip.
+_ColourPart _colourPart(ResolvedLayerEffect effect, List<double> matrix) {
+  final opacity = effect.effectOpacity;
+  return _ColourPart(
+    opacity >= 1 ? matrix : lerpColorMatrixFromIdentity(matrix, opacity),
+  );
+}
+
 /// A Gaussian: a filter the composite draw carries, or a step where it
 /// repeats the paper's edge ([PaperEdgeEffect]).
 _PaintPart _blurPart(ResolvedLayerEffect effect) {
@@ -384,6 +400,17 @@ final class GaussianBlur extends PaintedEffect {
   (int, int) get wholeReach => (reachX.ceil(), reachY.ceil());
 }
 
+/// What the effect before it made laid over what that effect was handed at
+/// [share] of it, 0…1 ([ResolvedLayerEffect.effectOpacity]) — the engine
+/// lays it (`Op::Mix`, composite_tree_plan.dart). A colour's is folded
+/// into its matrix instead ([_colourPart]).
+@immutable
+final class PaintedMix extends PaintedEffect {
+  const PaintedMix(this.share);
+
+  final double share;
+}
+
 /// What [effects] — a run of a chain's painted effects, which a draw
 /// carries ([CompositeEffectPlan.finalEffects], a step's `then`) — paint,
 /// in their order: each Gaussian, and the colour between them folded into
@@ -414,6 +441,9 @@ List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
         }
       case _SpatialPart(:final blur):
         painted.add(blur);
+        if (effect.effectOpacity case final share when share < 1) {
+          painted.add(PaintedMix(share));
+        }
     }
   }
   return painted;
@@ -818,11 +848,12 @@ double _reachOf(List<PaintedEffect> painted) => painted.fold(
 );
 
 /// Whether [painted] changes a pixel: a Gaussian does, a colour where it is
-/// not the identity.
+/// not the identity — and a mix lays over what one of those made.
 bool _paints(List<PaintedEffect> painted) => painted.any(
   (each) => switch (each) {
     GaussianBlur() => true,
     PaintedColour(:final matrix) => !colorMatrixIsIdentity(matrix),
+    PaintedMix() => false,
   },
 );
 

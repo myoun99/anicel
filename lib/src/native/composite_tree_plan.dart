@@ -27,6 +27,7 @@ import '../services/composite_effect_paint.dart'
         KeyRun,
         PaintedColour,
         PaintedEffect,
+        PaintedMix,
         PaperEdgeEffect,
         PluginEffect,
         ShadedEffect,
@@ -563,14 +564,14 @@ class _TreePlan {
     _chainHasAStepOff = false;
     final steps = resolveCompositeEffectPlan(effects, paper: paper);
     final carried = paintedEffectsOf(steps.finalEffects);
-    final last = carried.lastIndexWhere((painted) => painted is GaussianBlur);
+    final last = carried.lastIndexWhere((painted) => painted is! PaintedColour);
     final colour = switch (carried.sublist(last + 1)) {
       [PaintedColour(:final matrix)] => matrix,
       _ => null,
     };
     if (_withoutAChain(
       steps,
-      gaussians: last + 1,
+      pastColour: last + 1,
       keysOnTheRow: keysOnTheRow,
       keyedBy: keyedBy,
     ) case (:final keys)) {
@@ -636,19 +637,20 @@ class _TreePlan {
     return null;
   }
 
-  /// What [steps] — [gaussians] of them carried by the draw — lay with no
-  /// chain's picture between: nothing, or a run of keys the row takes as
-  /// its own where [keysOnTheRow] — [keyedBy] where nothing past colour
-  /// follows, the chain's keys where they are all of it and nothing keys
+  /// What [steps] — [pastColour] of them carried by the draw before its
+  /// colour, its Gaussians and their mixes — lay with no chain's picture
+  /// between: nothing, or a run of keys the row takes as its own where
+  /// [keysOnTheRow] — [keyedBy] where nothing past colour follows, the
+  /// chain's keys where they are all of it and nothing keys
   /// the row first. Null where they need a chain.
   ({int? keys})? _withoutAChain(
     CompositeEffectPlan steps, {
-    required int gaussians,
+    required int pastColour,
     required bool keysOnTheRow,
     required List<KeyRgbaTables> keyedBy,
   }) {
     final keyedFirst = keyedBy.isNotEmpty;
-    if (gaussians > 0) {
+    if (pastColour > 0) {
       return null;
     }
     if (steps.preSteps.isEmpty && (!keyedFirst || keysOnTheRow)) {
@@ -702,8 +704,9 @@ class _TreePlan {
     }
   }
 
-  /// The op [painted] lays on a chain: a colour over its tiles, or a
-  /// Gaussian reading [reads] and putting [puts].
+  /// The op [painted] lays on a chain: a colour over its tiles, a Gaussian
+  /// reading [reads] and putting [puts], or a mix of what the one before
+  /// made.
   void Function(int chain) _paintedOp(
     PaintedEffect painted, {
     required (int, int, int, int) reads,
@@ -716,6 +719,7 @@ class _TreePlan {
       reads: reads,
       puts: puts,
     ),
+    PaintedMix(:final share) => _mixed(share),
   };
 
   /// [blur] on [chain] — the Gaussian itself over the whole pixels each
@@ -738,9 +742,32 @@ class _TreePlan {
   }
 
   /// The ops [lead] lays on a chain whose picture is [picture], in
-  /// [space], reading the rows [reads] draw — none for none, nor where it
-  /// changes no pixel there.
+  /// [space], reading the rows [reads] draw ([_leadOpsOf]) — and what they
+  /// made laid over what they were handed where its effect lays less than
+  /// all of it ([ResolvedLayerEffect.effectOpacity]): one op each.
   List<void Function(int chain)> _opsOf(
+    EffectStepLead? lead,
+    (int, int, int, int) picture, {
+    required LayerPlacement? space,
+    required _Reads reads,
+  }) {
+    final ops = _leadOpsOf(lead, picture, space: space, reads: reads);
+    final share = switch (lead) {
+      ShadedEffect(:final effect) ||
+      PaperEdgeEffect(:final effect) => effect.effectOpacity,
+      _ => 1.0,
+    };
+    return ops.isEmpty || share >= 1 ? ops : [...ops, _mixed(share)];
+  }
+
+  /// What the op before it made laid over what it was handed at [share]
+  /// of it ([PaintedMix]).
+  void Function(int chain) _mixed(double share) =>
+      (chain) => plan.chainMix(chain, strengthOf(share));
+
+  /// The ops [lead] lays — none for none, nor where it changes no pixel
+  /// there.
+  List<void Function(int chain)> _leadOpsOf(
     EffectStepLead? lead,
     (int, int, int, int) picture, {
     required LayerPlacement? space,

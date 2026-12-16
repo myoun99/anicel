@@ -874,8 +874,44 @@ enum EffectKind {
   bool isTakenByARow({required bool playsSound}) =>
       filtersSound == playsSound;
 
+  /// Whether an effect of this kind lays what it makes over what it was
+  /// handed at a share of its own, its last parameter
+  /// ([effectOpacitySpec]) — AE's Compositing Options ▸ Effect Opacity.
+  ///
+  /// 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — one mix for every
+  /// effect, the chain's (`Op::Mix`, I-226 ②). 🚧Three take it later, each
+  /// its own piece of I-226 ②: the colour key's Amount is that share by
+  /// another name and becomes it once I-226-Q5 is answered (관제 2026-12-16:
+  /// 「c3 는 Q5 답 뒤」); a plug-in's step puts a picture the chain's run
+  /// did not make, so what it was handed is its read's; a cel number's
+  /// letters are a picture of their own laid over the row
+  /// (`celNumberedRow`). A sound's filter and an unread kind lay no
+  /// picture.
+  bool get takesEffectOpacity => switch (this) {
+    brightnessContrast ||
+    hueSaturation ||
+    blur ||
+    directionalBlur ||
+    radialBlur ||
+    cameraLensBlur => true,
+    colorKey || celNumber || plugin => false,
+    equalizer || compressor || noiseRemoval || unread => false,
+  };
+
+  /// Every parameter an effect of this kind has: its own ([parameters]),
+  /// then its effect opacity where it takes one ([takesEffectOpacity]).
+  List<EffectParameterSpec> get specs => _specs[index];
+
+  static final List<List<EffectParameterSpec>> _specs = [
+    for (final kind in values)
+      List.unmodifiable([
+        ...kind.parameters,
+        if (kind.takesEffectOpacity) effectOpacitySpec,
+      ]),
+  ];
+
   /// The parameter [id] of this kind — null for an id it does not declare.
-  EffectParameterSpec? parameterSpec(String id) => _specOf(parameters, id);
+  EffectParameterSpec? parameterSpec(String id) => _specOf(specs, id);
 
   String toJson() => jsonValue;
 
@@ -931,6 +967,19 @@ const double equalizerLowShelfHz = 250;
 
 /// Where an equalizer's High shelf turns, Hz ([EffectKind.equalizer]).
 const double equalizerHighShelfHz = 4000;
+
+/// AE's Compositing Options ▸ Effect Opacity: how much of what an effect
+/// makes is laid over what it was handed — (1 − m)·handed + m·made on
+/// premultiplied pixels, no fade (R6b) —, 100 the effect whole and 0 none
+/// of it ([ResolvedLayerEffect.isNoOp]). Every kind that takes it
+/// ([EffectKind.takesEffectOpacity]) has it last ([LayerEffect.specs]).
+const EffectParameterSpec effectOpacitySpec = EffectParameterSpec(
+  id: 'effectOpacity',
+  label: 'Effect Opacity',
+  defaultValue: 100,
+  minimum: 0,
+  maximum: 100,
+);
 
 /// The spec of [specs] whose id is [id] — null for none.
 EffectParameterSpec? _specOf(List<EffectParameterSpec> specs, String id) {
@@ -1194,7 +1243,7 @@ class LayerEffect {
   static List<EffectParameterSpec> _specsOf(
     EffectKind kind,
     FxPluginDescription? plugin,
-  ) => kind == EffectKind.plugin ? plugin!.parameters : kind.parameters;
+  ) => kind == EffectKind.plugin ? plugin!.parameters : kind.specs;
 
   /// The effect's own switch (AE's per-effect fx eyeball). A disabled
   /// effect resolves to nothing at all — it keeps its keys for later.
@@ -1644,6 +1693,13 @@ class ResolvedLayerEffect {
   /// Whether the flag parameter [id] is on ([EffectParameterUnit.flag]).
   bool flag(String id) => effectFlagIsOn(parameter(id));
 
+  /// How much of what it makes it lays over what it was handed, 0…1
+  /// ([effectOpacitySpec]) — whole for a kind that takes no such share
+  /// ([EffectKind.takesEffectOpacity]).
+  double get effectOpacity => kind.takesEffectOpacity
+      ? parameter(effectOpacitySpec.id) / effectOpacitySpec.maximum
+      : 1;
+
   /// This sample naming no row ([layers]) — as a row a chain reads wears
   /// its own: 🗣️I-132-Q22 a, a blur map's own blur map is not read.
   ResolvedLayerEffect get namingNoRow =>
@@ -1661,10 +1717,10 @@ class ResolvedLayerEffect {
           run: run,
         );
 
-  /// Whether this sample changes no pixel: at its defaults, or at its kind's
-  /// [EffectKind.strength] of nothing. Such an effect is dropped by the
-  /// resolver, so nothing downstream ever pays for a filter that does
-  /// nothing.
+  /// Whether this sample changes no pixel: at its defaults, at its kind's
+  /// [EffectKind.strength] of nothing, or laying none of what it makes
+  /// ([effectOpacity]). Such an effect is dropped by the resolver, so
+  /// nothing downstream ever pays for a filter that does nothing.
   ///
   /// A kind whose defaults change pixels never is
   /// ([EffectKind.changesNothingAtItsDefaults]): a cel number's letters are
@@ -1674,6 +1730,9 @@ class ResolvedLayerEffect {
   /// what it does is the row's sound's, baked a span at a time.
   bool get isNoOp {
     if (kind.filtersSound) {
+      return true;
+    }
+    if (kind.takesEffectOpacity && effectOpacity <= 0) {
       return true;
     }
     if (!kind.changesNothingAtItsDefaults) {
