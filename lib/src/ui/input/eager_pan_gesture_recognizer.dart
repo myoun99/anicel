@@ -57,13 +57,13 @@ class EagerPanGestureRecognizer extends PanGestureRecognizer {
     }
     super.handleEvent(event);
     if (event is PointerMoveEvent && (draggedAStep?.call() ?? false)) {
-      markPointerDragStepped(event.pointer);
+      markPointerDragStepped(event.pointer, by: this);
     }
   }
 
   @override
   void didStopTrackingLastPointer(int pointer) {
-    forgetPointerDragStep(pointer);
+    forgetPointerDragStep(pointer, by: this);
     super.didStopTrackingLastPointer(pointer);
   }
 

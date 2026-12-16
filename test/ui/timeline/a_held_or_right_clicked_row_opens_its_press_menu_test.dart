@@ -12,6 +12,8 @@ import 'package:anicel/src/ui/dialogs/rename_layer_dialog.dart';
 import 'package:anicel/src/services/cel_pixel_overwrite.dart'
     show CelPixelVerb;
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/input/value_control_pointers.dart'
+    show pointerDragTookAStep;
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
     show editorActionLabel;
@@ -157,6 +159,76 @@ void main() {
     expect(_menuRows(tester), isEmpty);
     await hand.up();
     await tester.pumpAndSettle();
+  });
+
+  // 🗣️F-506 (유저 2026-10-29): 「두손가락 터치로 타임라인줌변경도
+  // 가능하게」 — fingers that land together are one gesture (PEN-12 #4), and
+  // no finger of it is a press held for a menu.
+
+  /// Two fingers landed on [at] and held past the long-press time, moved
+  /// [by] apart at each of six steps a sixth of it — slower than a long
+  /// press, as the 검증 hand's (12-17: 1.5 s).
+  Future<void> holdTwoFingers(
+    WidgetTester tester,
+    List<Offset> at, {
+    double by = 0,
+  }) async {
+    final fingers = [
+      for (final (index, place) in at.indexed)
+        await tester.startGesture(
+          place,
+          kind: PointerDeviceKind.touch,
+          pointer: 30 + index,
+        ),
+    ];
+    for (var step = 0; step < 6; step += 1) {
+      await fingers[0].moveBy(Offset(-by, 0));
+      await fingers[1].moveBy(Offset(by, 0));
+      await tester.pump(kLongPressTimeout ~/ 4);
+    }
+    expect(_menuRows(tester), isEmpty);
+    for (final finger in fingers) {
+      await finger.up();
+    }
+    await tester.pumpAndSettle();
+    expect(_menuRows(tester), isEmpty);
+    expect(
+      [for (final (index, _) in at.indexed) pointerDragTookAStep(30 + index)],
+      [false, false],
+      reason: 'lifted, the fingers are no one\'s drag',
+    );
+  }
+
+  testWidgets('🎯two fingers pinching on the cells slower than a long press '
+      'open no menu — the pinch took them (F-506)', (tester) async {
+    final session = await pumpTwoRows(tester);
+    final row = session.activeLayerId!.value;
+    await holdTwoFingers(tester, [
+      timelineCellCenter(tester, row, 2),
+      timelineCellCenter(tester, row, 6),
+    ], by: 2);
+  });
+
+  testWidgets('two fingers resting on the cells past a long press open no '
+      'menu either', (tester) async {
+    final session = await pumpTwoRows(tester);
+    final row = session.activeLayerId!.value;
+    await holdTwoFingers(tester, [
+      timelineCellCenter(tester, row, 2),
+      timelineCellCenter(tester, row, 6),
+    ]);
+  });
+
+  testWidgets('two fingers held on the rows\' heads open no menu — the layer '
+      'area\'s pull is the same one gesture', (tester) async {
+    final session = await pumpTwoRows(tester);
+    final layers = session.requireActiveCut.layers;
+    await holdTwoFingers(tester, [
+      for (final row in [layers.first, layers.last])
+        tester.getCenter(
+          theNameOf(find.named('timeline-layer-row-${row.id}')),
+        ),
+    ]);
   });
 
   testWidgets('a held mouse opens it too; a hand that travelled does not', (

@@ -133,9 +133,9 @@ class RenderOwningAxisGrip extends RenderRecognizerBox<DragGestureRecognizer>
     super.handleEvent(event, entry);
     switch (event) {
       case PointerMoveEvent() when recognizer != null:
-        markPointerDragStepped(event.pointer);
+        markPointerDragStepped(event.pointer, by: this);
       case PointerUpEvent() || PointerCancelEvent():
-        forgetPointerDragStep(event.pointer);
+        forgetPointerDragStep(event.pointer, by: this);
     }
   }
 }

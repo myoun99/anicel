@@ -188,7 +188,7 @@ void main() {
       if (stepped) {
         // As the drag under the same pointer does, once it has changed
         // something.
-        markPointerDragStepped(pointer);
+        markPointerDragStepped(pointer, by: 'the drag under it');
       }
       await gesture.up();
       await tester.pump();
