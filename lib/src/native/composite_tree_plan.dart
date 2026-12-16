@@ -616,17 +616,23 @@ class _TreePlan {
       }
     }
     final chain = _chainLaid(ops, carried.take(last + 1), picture);
-    // 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — fx 사이 16bit 이상:
-    // where a chain runs, the colour after it is its last op, so a blur
-    // before it hands it the pixels unrounded (kernels/chain) — between
-    // tiles the same bytes the row's matrix lays. ↩️It was the row's
-    // matrix, as the walk's draw took its colour filter after its image
-    // filter (36b200879). With no chain the row still takes it.
+    return (chain: chain, keys: null, colour: _colourAfter(chain, colour));
+  }
+
+  /// [colour] after [chain] run as its last op where it runs one, and so
+  /// none left for the row; else the row's own.
+  ///
+  /// 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — fx 사이 16bit 이상:
+  /// so a blur before it hands it the pixels unrounded (kernels/chain) —
+  /// between tiles the same bytes the row's matrix lays. ↩️It was the row's
+  /// matrix, as the walk's draw took its colour filter after its image
+  /// filter (36b200879).
+  List<double>? _colourAfter(int? chain, List<double>? colour) {
     if (chain == null || colour == null || colorMatrixIsIdentity(colour)) {
-      return (chain: chain, keys: null, colour: colour);
+      return colour;
     }
     plan.chainMatrix(chain, colour);
-    return (chain: chain, keys: null, colour: null);
+    return null;
   }
 
   /// What [steps] — [gaussians] of them carried by the draw — lay with no
