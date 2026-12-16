@@ -10,6 +10,7 @@ import 'package:anicel/src/models/brush_preset_id.dart';
 import 'package:anicel/src/models/brush_pressure_curve.dart';
 import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/brush_tip_mask.dart';
+import 'package:anicel/src/models/import/import_warning.dart';
 import 'package:anicel/src/services/brush_pack_file.dart';
 
 /// 유저 확정 (`brush-export-format-Q1`, 답 1): Anicel's OWN brush format,
@@ -145,6 +146,30 @@ void main() {
           ),
         ),
       );
+    });
+
+    // The head every library file opens with is read once
+    // (`readAnicelFileHead`): which refusal each of its faults is, in the
+    // brush pack's own words — unreadable, not a pack, newer by how much.
+    test('each fault of the head is its own refusal', () {
+      ImportWarning reasonOf(String source) {
+        try {
+          decodeBrushPack(source);
+        } on BrushPackFormatException catch (refusal) {
+          return refusal.reason;
+        }
+        fail('$source was read');
+      }
+
+      expect(reasonOf('not json').key, 'brushPackUnreadable');
+      expect(reasonOf('[1]').key, 'brushPackUnreadable');
+      expect(reasonOf('{"presets": []}').key, 'brushPackNotOurs');
+      final newer = reasonOf('{"anicelBrushPack":${brushPackVersion + 1}}');
+      expect(newer.key, 'brushPackNewer');
+      expect(newer.values, {
+        'version': '${brushPackVersion + 1}',
+        'readable': '$brushPackVersion',
+      });
     });
 
     test('a pack with no brushes in it', () {
