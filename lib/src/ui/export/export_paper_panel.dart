@@ -11,6 +11,7 @@ import '../sheet/paper_editing.dart';
 import '../timesheet/timesheet_document_painter.dart'
     show TimesheetDocumentLayout;
 import '../timesheet/timesheet_paper.dart';
+import 'export_preview_panel.dart' show exportStillBand;
 
 /// Which of a cut's papers a page of the Cels list is, as it is ruled.
 sealed class ExportPaper {
@@ -163,6 +164,7 @@ class _ExportPaperPanelState extends State<ExportPaperPanel> {
       fitFocusRect: paper,
       viewLimit: paper,
       brushSwitch: _brushSwitch(allowed, 'export-timesheet'),
+      transport: exportStillBand(context, widget.session),
       documentName: widget.fileName,
       documentAbsent: widget.fileAbsent,
       oneToOneOnPill: true,
@@ -210,6 +212,7 @@ class _ExportPaperPanelState extends State<ExportPaperPanel> {
       fitFocusRect: paper,
       viewLimit: paper,
       brushSwitch: _brushSwitch(allowed, 'export-envelope'),
+      transport: exportStillBand(context, widget.session),
       documentName: widget.fileName,
       documentAbsent: widget.fileAbsent,
       oneToOneOnPill: true,

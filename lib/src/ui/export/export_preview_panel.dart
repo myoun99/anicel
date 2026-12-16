@@ -268,8 +268,8 @@ class ExportPreviewPanelState extends State<ExportPreviewPanel>
 
   /// The band under the document: the transport of one that runs
   /// ([_player]), the page turner of a book, a still's under one picture
-  /// ([_still]) — each its place kept, empty, while there is nothing to
-  /// write ([ExportPreviewShape]).
+  /// ([exportStillBand]) — each its place kept, empty, while there is
+  /// nothing to write ([ExportPreviewShape]).
   CanvasTransportBand _transport(
     BuildContext context,
     ExportPreviewDocument? document,
@@ -281,32 +281,12 @@ class ExportPreviewPanelState extends State<ExportPreviewPanel>
       page: viewerPage(_page, document?.pageCount ?? 0),
       onTurnTo: widget.enabled ? turnToPage : null,
     ),
-    ExportPreviewShape.single => _still(context),
+    ExportPreviewShape.single => exportStillBand(
+      context,
+      widget.session,
+      range: widget.range,
+    ),
   };
-
-  /// The transport's place under ONE picture: the bar of a still, which
-  /// keeps its height and holds nothing ([TransportBar], one frame) — the
-  /// viewer's under a still, the same bar. The pictures beside it are the
-  /// list's to turn, so the run's count of them is not asked.
-  CanvasTransportBand _still(BuildContext context) {
-    final range = widget.range;
-    final rate = widget.session.projectSettings.projectFrameRate;
-    return CanvasTransportBand(
-      height: TransportBar.heightIn(context, range: range != null),
-      child: TransportBar(
-        keyPrefix: 'export-transport',
-        frameCount: 1,
-        framesPerSecond: rate.countingBase,
-        rulerView: widget.session.panelViews.rulerView,
-        currentFrame: 0,
-        playing: false,
-        onSeek: null,
-        onStep: null,
-        onPlayPause: null,
-        range: range,
-      ),
-    );
-  }
 
   /// The transport under a document that runs — there whatever its length
   /// (a cut of one frame keeps the rows, with nowhere to go).
@@ -402,3 +382,34 @@ class _AskedDocument implements ViewerDocument {
   @override
   Future<void> dispose() => _document.dispose();
 }
+
+/// The export window's band under ONE picture: the bar of a still, which
+/// keeps its height and holds nothing ([TransportBar], one frame) — the
+/// viewer's under a still, the same bar. The pictures beside it are the
+/// list's to turn, so the run's count of them is not asked.
+///
+/// 🗣️H92-Q1 (「자리는 남기고 비운다」): every picture of one page the window
+/// shows stands over it — a cel's ([ExportPreviewPanel]) and a page of a
+/// cut's papers as it is edited (`ExportPaperPanel`) — so the Cels list
+/// moving between them moves no picture's place. ↩️The papers stood on no
+/// band, their picture 80 px taller than the film's and a cel's beside them
+/// (검증/서피스 2026-12-16, card a-still-picture-preview-shows-no-playbar).
+CanvasTransportBand exportStillBand(
+  BuildContext context,
+  EditorSessionManager session, {
+  TransportRange? range,
+}) => CanvasTransportBand(
+  height: TransportBar.heightIn(context, range: range != null),
+  child: TransportBar(
+    keyPrefix: 'export-transport',
+    frameCount: 1,
+    framesPerSecond: session.projectSettings.projectFrameRate.countingBase,
+    rulerView: session.panelViews.rulerView,
+    currentFrame: 0,
+    playing: false,
+    onSeek: null,
+    onStep: null,
+    onPlayPause: null,
+    range: range,
+  ),
+);
