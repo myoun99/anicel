@@ -202,6 +202,32 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
   });
 
+  // 🗣️a-focused-button-is-not-pressed-by-enter-or-space-Q1 = move (유저
+  // 2026-12-17: 「Space 는 이동 — Enter 만 버튼」): where the editor's keys
+  // are laid, a held key wins over the button the keyboard is on — F-450-Q1's
+  // 「Space 로 눌린다」 gives way here. The button is pressed by Enter.
+  testWidgets('🚨a button with the keyboard on it does not take the space '
+      'bar: Space held is the pan, and the button is not pressed', (
+    tester,
+  ) async {
+    final pressed = <String>[];
+    await pumpRoad(
+      tester,
+      focused: () => FilledButton(
+        autofocus: true,
+        onPressed: () => pressed.add('出力'),
+        child: const Text('出力'),
+      ),
+    );
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+    expect(CanvasViewHold.held.value, ViewHold.pan);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(CanvasViewHold.held.value, isNull);
+    expect(pressed, isEmpty);
+  });
+
   testWidgets('the pan follows its binding: moved to Z, Z holds it and Space '
       'does not — a chord it was not bound as is not it, and two keys '
       'bound to it are one hold', (tester) async {
