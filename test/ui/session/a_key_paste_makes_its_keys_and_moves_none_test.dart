@@ -216,6 +216,33 @@ void main() {
     );
   });
 
+  // 검증/메인PC (2026-12-16, on 6d5d0fa97): a key taken off just before
+  // where the paste goes down, or just past the frames it replaces, was
+  // seen by no pin.
+  test('the keys just before a paste and just past what it replaces stay '
+      'on their frames — standing and over a selection', () {
+    key('rotation', {2: 9, 5: 1, 7: 3});
+    standOn('rotation', at: 2);
+    pill.copyFrame();
+
+    standOn('rotation', at: 6);
+    pill.pasteIndependentFrame();
+    expect(rotation(), {2: 9, 5: 1, 6: 9, 7: 3}, reason: 'standing');
+
+    key('rotation', {10: 1, 11: 2, 13: 3, 14: 4});
+    select('rotation', 11, 14);
+    pill.pasteIndependentFrame();
+    expect(rotation(), {
+      2: 9,
+      5: 1,
+      6: 9,
+      7: 3,
+      10: 1,
+      11: 9,
+      14: 4,
+    }, reason: 'over 11–13: 10 and 14 where they stood');
+  });
+
   test('독립 붙여넣기 puts every key down unnamed — the copied one keeps its '
       'name', () {
     key('rotation', {7: 20}, name: 'A');
