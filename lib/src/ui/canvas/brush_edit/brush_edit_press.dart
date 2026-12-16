@@ -226,6 +226,15 @@ class _BrushEditPress {
     // off-canvas artwork; only the pasteboard wall stops them.
     final canvasPosition = _state._canvasPositionFromLocal(event.localPosition);
 
+    // Then the CEL: drawn on as it stands, where its picture reads — the
+    // shell's window up over it where it would not
+    // ([InteractiveBrushEditCanvasView.anEditMayBegin]). A fill beyond the
+    // wall spends nothing, so it asks nothing.
+    if (!fillSpendsNothingAt(canvasPosition) &&
+        !(_state.widget.anEditMayBegin?.call() ?? true)) {
+      return;
+    }
+
     // FILL tap (R22-A / R23, a stroke of one dab since 2026-09-17): the
     // flood's result tiles become the overlay's pictures on the tap frame,
     // and the commit itself DEFERS past it — the finished fill shows while

@@ -109,19 +109,42 @@ class BrushFrameEditingCoordinator {
   /// ([BrushFrameStore.holdOnAhead]).
   void aStrokeGoesUp() => unawaited(frameStore.holdOnAhead(_activeFrameKey));
 
-  /// The active cel's session as a screen shows it — a session of nothing
-  /// while its picture would not read ([CelUnreadableNow]), kept for no
-  /// cel and read again at the next asking. An edit of it refuses
-  /// ([_sessionFor]).
-  BrushEditSessionState get activeSessionState {
+  /// The active cel's session as a screen shows it ([_shownSessionOf]).
+  BrushEditSessionState get activeSessionState =>
+      _shownSessionOf(_activeFrameKey);
+
+  /// [key]'s cel's pixels as a screen shows them ([_shownSessionOf]) —
+  /// ⛔never an edit's pre-image: an edit asks [currentSurfaceOf], which
+  /// refuses.
+  BitmapSurface shownSurfaceOf(BrushFrameKey key) =>
+      _shownSessionOf(key).canvasState.currentSurface;
+
+  /// [key]'s session as a screen shows it — a session of nothing while its
+  /// picture would not read ([CelUnreadableNow]), kept for no cel and read
+  /// again at the next asking. An edit of it refuses ([_sessionFor]).
+  BrushEditSessionState _shownSessionOf(BrushFrameKey key) {
     try {
-      return _sessionFor(_activeFrameKey);
+      return _sessionFor(key);
     } on CelUnreadableNow {
       return _unread.shownMeanwhile();
     }
   }
 
   late final _unread = _CelsThatWouldNotRead(sessionStore);
+
+  /// Why an edit of [key]'s cel would be refused this moment — its picture
+  /// would not read ([CelUnreadableNow]) — or null where one can begin.
+  /// Asked as an edit begins, so it is refused before anything of it shows
+  /// (card an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-
+  /// a-read, 관제: 「빈 셀로 시작하지 않고, 편집을 거절하고 알립니다」).
+  CelReadMiss? whyAnEditOfItIsRefused(BrushFrameKey key) {
+    try {
+      _sessionFor(key);
+      return null;
+    } on CelUnreadableNow catch (unread) {
+      return unread.why;
+    }
+  }
 
   /// The cel's CURRENT pixels — the pre-image capture point for
   /// surface-snapshot undo entries.

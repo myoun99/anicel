@@ -2,6 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../models/brush_frame_key.dart';
+import '../../services/brush_frame_editing_coordinator.dart';
+import '../../services/brush_frame_store.dart' show CelReadMiss;
+import '../../services/cache_invalidation_executor.dart'
+    show CacheInvalidationSink;
 import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
 import 'app_confirm_dialog.dart';
@@ -58,6 +63,77 @@ Future<void> askOfAnUnreadCel(
   (context) => _UnreadCelWindow(what: what, why: why, ways: ways),
   staysUntilAnswered: staysUntilAnswered,
 );
+
+/// 🚨THE window an edit of cels whose pictures would not read puts up —
+/// every edit's alike, asked as it begins
+/// ([BrushFrameEditingCoordinator.whyAnEditOfItIsRefused]) of every cel it
+/// reaches: [unread] those that would not and why, [what] their names, and
+/// the edit's ways ([waysToDrawOnAnUnreadCel]) act on them all through
+/// [coordinator]. The edit itself is refused — 「다시 읽기」 leaves the
+/// pictures read for the next one.
+///
+/// One at a time: an edit that asks while the window is up
+/// ([_anEditAsks]) puts up no second over it.
+Future<void> askOfAnEditOfUnreadCels(
+  BuildContext context, {
+  required BrushFrameEditingCoordinator coordinator,
+  required Map<BrushFrameKey, CelReadMiss> unread,
+  required List<String> what,
+  CacheInvalidationSink? cacheInvalidationSink,
+}) async {
+  if (_anEditAsks) {
+    return;
+  }
+  _anEditAsks = true;
+  try {
+    await askOfAnUnreadCel(
+      context,
+      what: what,
+      why: _whyWords(unread.values),
+      ways: waysToDrawOnAnUnreadCel(
+        readAgain: () async {
+          var all = true;
+          for (final cel in unread.keys) {
+            all &= await coordinator.readAgain(
+              cel,
+              cacheInvalidationSink: cacheInvalidationSink,
+            );
+          }
+          return all;
+        },
+        // ⚠️The project file's saved picture of a cel is the store's to
+        // hand (브러시/렌더링, card an-export-goes-out-without-a-cel-it-
+        // could-not-read-a-moment, 12-16): till it does, the way stands
+        // greyed in its place with its tooltip saying why.
+        takeLastSaved: null,
+        startBlank: () {
+          for (final cel in unread.keys) {
+            coordinator.startBlank(
+              cel,
+              cacheInvalidationSink: cacheInvalidationSink,
+            );
+          }
+        },
+      ),
+    );
+  } finally {
+    _anEditAsks = false;
+  }
+}
+
+/// Whether the window of an edit ([askOfAnEditOfUnreadCels]) is up.
+bool _anEditAsks = false;
+
+/// [whys] in the window's one sentence. ⚠️The file's two (busy · gone):
+/// which file it was — the run's room or the project file — is the store's
+/// to say (브러시/렌더링, 12-16), and its two room sentences wait for it.
+/// ⚠️공통's choice (12-16): of cels that missed for both, the window says
+/// 「gone」 — a file that is gone does not come back by waiting, and a
+/// sentence of 「busy」 would let the person wait for it.
+String _whyWords(Iterable<CelReadMiss> whys) =>
+    whys.contains(CelReadMiss.gone)
+    ? AppText.strings.unreadCelFileGone
+    : AppText.strings.unreadCelFileBusy;
 
 /// The ways out of an edit of a picture that would not read — 🗣️-Q2 (유저
 /// 12-16: 「버튼4개. 다시읽기, 대상 그림 마지막 기록 불러오기, 대상 그림

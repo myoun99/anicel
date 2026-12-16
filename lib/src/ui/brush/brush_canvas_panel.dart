@@ -71,6 +71,7 @@ import '../../services/guide_stroke_input.dart' show ShiftLine, StrokeLock;
 import '../../models/canvas_viewport.dart';
 import '../../models/viewport_point.dart';
 import '../../services/brush_frame_editing_coordinator.dart';
+import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/commands/brush_lift_move_history_command.dart';
 import '../../services/commands/brush_stroke_history_command.dart';
 import '../../services/piece_landing.dart';
@@ -358,6 +359,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.historyManager,
     this.takeStrokePrefixCommand,
     this.onPressNeedsCel,
+    this.anEditMayBegin,
     this.markMakesItsOwnCel,
     this.onStrokeNeedsCel,
     this.onAutoFrameSettled,
@@ -616,6 +618,15 @@ class BrushCanvasPanel extends StatefulWidget {
   /// [InteractiveBrushEditCanvasView.onPressNeedsCel], which is where it
   /// goes. The shell answers 「make one, or say why not」.
   final bool Function()? onPressNeedsCel;
+
+  /// Whether an edit of [cels] may begin — false where a picture of one
+  /// would not read, the shell's window up over them
+  /// (`MainCanvasBrushHost._anEditMayBegin`). 🚨Asked by EVERY edit as it
+  /// begins, of every cel it reaches ([_BrushCanvasPanelState.
+  /// _anEditMayBegin]) — a press of a tool that marks or moves pixels, and
+  /// every pixel verb — and by nothing that only reads or shows them. Null
+  /// where nothing refuses.
+  final bool Function(Iterable<BrushFrameKey> cels)? anEditMayBegin;
 
   /// I-113: whether a mark pressed now makes a cel of its own although one
   /// stands under the playhead — see
@@ -1646,7 +1657,20 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     if (!widget.rowAcceptsStrokes || ownCel == null) {
       return null;
     }
-    return () => !ownCel() || door();
+    // A cel that stays is drawn on as it stands — where its picture reads.
+    return () => ownCel() ? door() : _anEditMayBegin();
+  }
+
+  /// Whether an edit of [cels] — the cel this panel stands on where none
+  /// are named — may begin ([BrushCanvasPanel.anEditMayBegin]): false where
+  /// a picture of one would not read, the shell's window up over it.
+  bool _anEditMayBegin([Iterable<BrushFrameKey>? cels]) {
+    final ask = widget.anEditMayBegin;
+    final coordinator = widget.coordinator;
+    if (ask == null || coordinator == null) {
+      return true;
+    }
+    return ask(cels ?? [coordinator.activeFrameKey]);
   }
 
   /// The structure the last build was made for — see
@@ -2546,12 +2570,16 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       // interactive subtree on every frame flip — the constant flip
       // hitch. Cel changes reset in place via didUpdateWidget.
       key: const ValueKey<String>('brush-canvas-view'),
-      celNow: () => coordinator.currentSurfaceOf(activeKey),
+      // As the screen shows it: nothing meanwhile where its picture would
+      // not read — a press there is refused before it reads this
+      // ([BrushCanvasPanel.anEditMayBegin]).
+      celNow: () => coordinator.shownSurfaceOf(activeKey),
       layerId: activeKey.layerId,
       frameId: activeKey.frameId,
       inputSettings: _inputSettingsNow,
       viewport: _viewportState._viewport,
       onPressNeedsCel: widget.onPressNeedsCel,
+      anEditMayBegin: _anEditMayBegin,
       markMakesItsOwnCel: widget.markMakesItsOwnCel,
       // The pen's tail and a button mapped to the eraser — the holds that
       // DRAW. A held pick and the history verbs are [_mappedButtons]'.
@@ -2817,7 +2845,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     }
     final rows = [
       for (final under in _celsUnderfoot())
-        (surface: coordinator.currentSurfaceOf(under.key), under: under),
+        // A cel whose picture would not read shows none of its ink.
+        if (coordinator.whyAnEditOfItIsRefused(under.key) == null)
+          (surface: coordinator.currentSurfaceOf(under.key), under: under),
     ];
     // 🗣️브러시/렌더링 2026-11-20: the ink of every row not known yet is
     // found in one scan — the scan waits for the GPU once a call.
@@ -2940,6 +2970,18 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // the row's own coordinates, as confirmed above.
     final onTheRow = _selectionSeat.regionOnTheRow(outline);
     if (slot == null) {
+      return;
+    }
+    // A cel whose picture would not read is cut of nothing — the hand keeps
+    // what it held. ⚠️What a cut tells of it waits for the copy · cut
+    // window's answer (an-edit-can-start-from-an-empty-cel-when-its-room-
+    // file-misses-a-read-Q3) — till then it takes nothing, as a frame's
+    // 복사 · 잘라내기 does (`a_take_of_a_cel_that_would_not_read_takes_
+    // nothing_test`).
+    if (coordinator != null &&
+        onTheRow != null &&
+        coordinator.whyAnEditOfItIsRefused(coordinator.activeFrameKey) !=
+            null) {
       return;
     }
     final read = coordinator == null || onTheRow == null
@@ -3137,7 +3179,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     if (show == null) {
       return;
     }
-    if (preview == null || coordinator == null) {
+    if (preview == null ||
+        coordinator == null ||
+        // A press there lays nothing: the cel's picture would not read.
+        coordinator.whyAnEditOfItIsRefused(coordinator.activeFrameKey) !=
+            null) {
       if (_ghostShown) {
         _ghostShown = false;
         show.drop();
@@ -3712,7 +3758,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// shape fill, the shape tool's fill, its plain line: the stamp pieces
   /// are [build]'s, and everything after them is one road.
   void _layArea(List<BrushDab> Function(int color) build) {
-    if (widget._editableCoordinator == null) {
+    // Laid on the cel as it stands — where its picture reads: an area
+    // traced with no press of its own (the shape fill's) is asked here.
+    if (widget._editableCoordinator == null || !_anEditMayBegin()) {
       return;
     }
     final dabs = build(_brush.color);
@@ -3942,7 +3990,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       return;
     }
     if (widget._editableCoordinator != null) {
-      _landStroke(stroke);
+      // Laid on the cel as it stands — where its picture reads.
+      if (_anEditMayBegin()) {
+        _landStroke(stroke);
+      }
       return;
     }
     // No cel to lay it on: the door a stroke on an empty cell takes — the

@@ -102,15 +102,22 @@ class _CanvasPanelText implements CelTextToolHost {
   }
 
   /// The cel a press sets a text on or takes one from — null where none
-  /// is under the playhead, or its row takes no marks.
+  /// is under the playhead, or its row takes no marks — and where its
+  /// picture would not read: its texts are not there to show or take, and
+  /// a press asks the door, which puts up the window
+  /// ([_BrushCanvasPanelState._markDoorOverTheView]).
   @override
   CelTextCel? get cel {
     final coordinator = _state.widget._editableCoordinator;
     if (coordinator == null) {
       return null;
     }
+    final key = coordinator.activeFrameKey;
+    if (coordinator.whyAnEditOfItIsRefused(key) != null) {
+      return null;
+    }
     return (
-      key: coordinator.activeFrameKey,
+      key: key,
       coordinator: coordinator,
       cacheInvalidationSink: _state.widget.cacheInvalidationSink,
     );

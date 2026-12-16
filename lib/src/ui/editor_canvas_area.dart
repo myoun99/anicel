@@ -100,6 +100,7 @@ import 'playback/transition_veil_paint.dart';
 import 'debug/device_grid_probe.dart';
 import 'debug/input_inspector.dart';
 import 'text/app_face.dart';
+import 'export/export_cel_group_plan.dart' show firstExposureOf;
 import 'text/app_strings.dart';
 import 'dialogs/app_confirm_dialog.dart'
     show ConfirmChoice, ConfirmQuestion, askConfirm, showAppNotice;
@@ -116,7 +117,7 @@ import 'timeline/timeline_drag_preview.dart'
         TimelineDragPreview,
         timelineDragPreviewGlobalLayerFor,
         timelineDragPreviewLayerFor;
-import '../models/layer.dart' show Layer;
+import '../models/layer.dart' show Layer, LayerStackQueries;
 import '../models/layer_kind.dart';
 import '../models/reference_swap.dart' show referenceRedrawFor;
 import '../services/layer_pose_matrix.dart'
@@ -895,6 +896,21 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// brush has nothing to write on.
   static bool _rowAcceptsStrokes(TimelineRowAddress? row) =>
       row is! LaneRowAddress;
+
+  /// [cel] as the window of a picture that would not read names it
+  /// (`MainCanvasBrushHost.celNamed`): its row, and the frame it first
+  /// shows on ([firstExposureOf] — a cel has no time of its own, as an
+  /// export's is sampled there). Null where its row is gone.
+  static String? _celNamed(EditorSessionManager session, BrushFrameKey cel) {
+    final layer = session.cutById(cel.cutId)?.layers.byId(cel.layerId);
+    if (layer == null) {
+      return null;
+    }
+    return switch (firstExposureOf(layer, cel.frameId)) {
+      final frame? => AppText.strings.imIntoRowCell(layer.name, frame + 1),
+      null => layer.name,
+    };
+  }
 
   /// Whether the row you stand on takes a stroke — H19's ROW question, the
   /// one a press and every pixel verb ask: not a property lane

@@ -209,10 +209,16 @@ class _CanvasPanelSelection {
     if (coordinator == null) {
       return null;
     }
+    // Every cel underfoot is lifted as it stands — where its picture reads:
+    // a lift refused leaves the shape liftable, the shell's window up.
+    final underfoot = _state._celsUnderfoot();
+    if (!_state._anEditMayBegin([for (final under in underfoot) under.key])) {
+      return null;
+    }
     final liftId = '${DateTime.now().microsecondsSinceEpoch}';
     final cels = <_LiftedCel>[];
     final floats = <LiftedFloat>[];
-    for (final under in _state._celsUnderfoot()) {
+    for (final under in underfoot) {
       final cut = _cutAtThePress(
         coordinator,
         under,
@@ -509,7 +515,15 @@ class _CanvasPanelSelection {
     String liftId,
   ) async {
     final options = _maskOptions;
-    final surface = coordinator.currentSurfaceOf(under.key);
+    final BitmapSurface surface;
+    try {
+      surface = coordinator.currentSurfaceOf(under.key);
+    } on CelUnreadableNow {
+      // ⓒ as a refusal is: a cel whose picture would not read is left to
+      // the press, whose door puts up the window
+      // ([BrushCanvasPanel.anEditMayBegin]).
+      return run == _ahead.run;
+    }
     bool stands() =>
         run == _ahead.run &&
         identical(coordinator.currentSurfaceOf(under.key), surface);

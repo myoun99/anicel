@@ -284,6 +284,7 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
     this.editable = true,
     this.rowAcceptsStrokes = true,
     this.onPressNeedsCel,
+    this.anEditMayBegin,
     this.markMakesItsOwnCel,
     CanvasViewport? viewport,
     CutGuides? guides,
@@ -344,6 +345,12 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
   /// timesheet, the cut envelope): they pass nothing and stand down exactly
   /// as before.
   final bool Function()? onPressNeedsCel;
+
+  /// Whether a mark on the cel that stands here may begin — false where its
+  /// picture would not read, the shell's window up over it
+  /// (`BrushCanvasPanel.anEditMayBegin`): asked by a press that would draw,
+  /// after the row's own question (F-196). Null where nothing refuses.
+  final bool Function()? anEditMayBegin;
 
   /// Whether a mark pressed NOW makes a cel of its own although one stands
   /// under the playhead — the 프레임 자동 생성 toggle answering a held cell

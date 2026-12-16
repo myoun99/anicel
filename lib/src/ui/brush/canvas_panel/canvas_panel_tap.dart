@@ -582,7 +582,11 @@ class _StampTrail {
     // row's pure pixels, so it lands in the row's own coordinates.
     final onTheRow = _state._selectionSeat.pointOnTheRow(pressed);
     final coordinator = _state.widget.coordinator;
-    if (piece == null || onTheRow == null || coordinator == null) {
+    // Laid on the cel as it stands — where its picture reads.
+    if (piece == null ||
+        onTheRow == null ||
+        coordinator == null ||
+        !_state._anEditMayBegin()) {
       return;
     }
     final standing = coordinator.frameStore.canonicalKeyOf(

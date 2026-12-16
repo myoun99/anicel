@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import '../canvas/interactive_brush_edit_canvas_view.dart'
@@ -35,6 +37,7 @@ import '../canvas/active_stroke_overlay.dart';
 import '../canvas/canvas_selection_layer.dart'
     show SelectionNudge, SelectionPillRows;
 import '../../services/layer_pose_paint.dart';
+import '../dialogs/unread_cel_window.dart';
 import 'brush_canvas_panel.dart';
 import 'temporary_tool.dart' show ToolHoldMemory;
 import 'brush_editor_selection.dart';
@@ -138,6 +141,7 @@ class MainCanvasBrushHost extends StatefulWidget {
     this.transformCelsUnderfoot,
     this.transformCelsUnderfootChanges,
     this.pieceGround,
+    this.celNamed,
   });
 
   final BrushFrameKey? activeFrameKey;
@@ -466,6 +470,10 @@ class MainCanvasBrushHost extends StatefulWidget {
   /// the panel ([BrushCanvasPanel.pieceGround]).
   final PieceGround Function()? pieceGround;
 
+  /// [cel] named as the window of a picture that would not read names it
+  /// ([askOfAnEditOfUnreadCels]) — null where it cannot be named.
+  final String? Function(BrushFrameKey cel)? celNamed;
+
   BrushFrameKey? get resolvedActiveFrameKey =>
       activeFrameKey ?? selection?.toBrushFrameKey();
 
@@ -481,6 +489,53 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
 
   late List<BrushFrameKey> _frameKeys = _resolveFrameKeys();
   BrushFrameEditingCoordinator? _coordinator;
+
+  /// 🚨WHETHER AN EDIT OF [cels] MAY BEGIN — the one question every edit's
+  /// entrance asks as it begins ([BrushCanvasPanel.anEditMayBegin]), of
+  /// every cel it reaches: false where a picture of one would not read this
+  /// moment, the window up over them ([askOfAnEditOfUnreadCels]) and the
+  /// edit refused.
+  ///
+  /// 관제 (card an-edit-can-start-from-an-empty-cel-when-its-room-file-
+  /// misses-a-read): 「빈 셀로 시작하지 않고, 편집을 거절하고 알립니다」 —
+  /// asked at the press, as the reference row's rasterize is
+  /// (`_EditorCanvasAreaState._strokeNeedsCel`), so nothing of the edit
+  /// shows before the answer.
+  bool _anEditMayBegin(Iterable<BrushFrameKey> cels) {
+    final coordinator = _coordinator;
+    if (coordinator == null) {
+      return true;
+    }
+    final unread = {
+      for (final cel in cels) cel: ?coordinator.whyAnEditOfItIsRefused(cel),
+    };
+    if (unread.isEmpty) {
+      return true;
+    }
+    unawaited(_askOfTheUnreadCels(coordinator, unread));
+    return false;
+  }
+
+  Future<void> _askOfTheUnreadCels(
+    BrushFrameEditingCoordinator coordinator,
+    Map<BrushFrameKey, CelReadMiss> unread,
+  ) async {
+    final named = widget.celNamed;
+    await askOfAnEditOfUnreadCels(
+      context,
+      coordinator: coordinator,
+      unread: unread,
+      what: [
+        if (named != null)
+          for (final cel in unread.keys) ?named(cel),
+      ],
+      cacheInvalidationSink: _cacheInvalidationSink,
+    );
+    // What it read, or the blank it began again on, shows.
+    if (mounted) {
+      setState(() {});
+    }
+  }
 
   @override
   void initState() {
@@ -593,6 +648,7 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
       historyManager: widget.historyManager,
       takeStrokePrefixCommand: widget.takeStrokePrefixCommand,
       onPressNeedsCel: widget.onPressNeedsCel,
+      anEditMayBegin: _anEditMayBegin,
       markMakesItsOwnCel: widget.markMakesItsOwnCel,
       onStrokeNeedsCel: widget.onStrokeNeedsCel,
       onAutoFrameSettled: widget.onAutoFrameSettled,
