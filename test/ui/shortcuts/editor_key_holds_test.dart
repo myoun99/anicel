@@ -70,7 +70,6 @@ void main() {
     bindings = EditorShortcutBindings()..setPreset(ShortcutPreset.anicel);
     holds = EditorKeyHolds(
       bindings: bindings,
-      tool: tool,
       temporaryTool: TemporaryTool(
         memory: memory,
         current: () => tool.value,
@@ -252,22 +251,18 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
   });
 
-  testWidgets('⛔Shift+Space is still not the pan — the typed form is for a '
-      'printed character a layout puts on Shift, and a space is none', (
-    tester,
-  ) async {
+  // 🗣️a-turn-outlives-the-alt-let-go-under-tvpaint-keys-Q1 a (유저
+  // 2026-12-16, 「더 눌려도 그대로」): a hold is held while its keys are,
+  // more held or not. ↩️Shift+Space was nobody's with the turn unbound —
+  // a key pressed with a modifier past its own pressed nothing.
+  testWidgets('Shift+Space with the turn unbound is the pan — Shift more '
+      'than its keys', (tester) async {
     await pumpRoad(tester);
-    // ↩️I-88-Q1 put the turn on Shift+Space: with the turn unbound,
-    // Shift+Space is nobody's — and still not Space.
     bindings.setActivators(EditorActionIds.canvasRotateHold, const []);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.space, character: ' ');
-    expect(
-      CanvasViewHold.held.value,
-      isNull,
-      reason: 'Shift+Space is not Space',
-    );
+    expect(CanvasViewHold.held.value, ViewHold.pan);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
   });
@@ -275,15 +270,16 @@ void main() {
   /// 🗣️F-299 (유저 2026-10-05): 「채우기 도구인상태에서 스포이드 단축키로 도구
   /// 안바뀜. **어떤 도구 들고있던 규칙 만들지말고 법 통일해서 작동하도록**」.
   /// ↩️The hold took only over the brush, the eraser and the bucket.
-  testWidgets('🚨Alt IS the eyedropper while held, whatever tool is in hand; '
-      'letting go returns the tool it replaced', (tester) async {
-    expect(
-      {..._whereAltIsTheEyedropper, ..._whereAltIsTheToolsOwn},
-      CanvasTool.values.toSet(),
-      reason: 'a new tool has to say where its Alt goes',
-    );
+  ///
+  /// 🗣️F-714-Q1 (유저 2026-12-16 「겹치는경우는 그냥 b로」): the three
+  /// tools whose drag reads Alt hand an Alt held BEFORE a press to the
+  /// hold too — pressed during the drag, it is theirs. ↩️They kept it
+  /// (F-299-Q1, F-672-Q1).
+  testWidgets('🚨Alt IS the eyedropper while held, whatever tool is in hand '
+      '— the select, move and shape tools too; letting go returns the '
+      'tool it replaced', (tester) async {
     await pumpRoad(tester);
-    for (final inHand in _whereAltIsTheEyedropper) {
+    for (final inHand in CanvasTool.values) {
       tool.value = tool.value.copyWith(tool: inHand);
       expect(
         await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft),
@@ -347,8 +343,10 @@ void main() {
     tester,
   ) async {
     await pumpRoad(tester, handOnACanvas: false);
-    strokeLive.value = true;
+    // Held before the press (a key pressed in it is the press's —
+    // F-714-Q3 a), waiting for the hand.
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    strokeLive.value = true;
     CanvasUnderTheHand.report(aCanvas, aimed: true);
     await tester.pump();
     expect(tool.value.tool, CanvasTool.brush);
@@ -378,22 +376,6 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
   });
 
-  testWidgets('the three tools whose own drag reads Alt keep it — the '
-      'selection subtracts with it, the transform scales about the far '
-      'corner (F-299-Q1), the shape tool draws from the centre (I-190-Q2)', (
-    tester,
-  ) async {
-    await pumpRoad(tester);
-    for (final own in _whereAltIsTheToolsOwn) {
-      tool.value = tool.value.copyWith(tool: own);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-      expect(tool.value.tool, own);
-      expect(memory.sprangFrom, isNull, reason: 'no hold was taken');
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
-      expect(tool.value.tool, own);
-    }
-  });
-
   testWidgets('both Alt keys are one hold — the tool returns only when the '
       'last of them lets go', (tester) async {
     await pumpRoad(tester);
@@ -410,33 +392,63 @@ void main() {
     expect(tool.value.tool, CanvasTool.brush);
   });
 
-  testWidgets('an Alt that comes down mid-stroke never takes the live line '
-      '— it takes hold when the stroke ends, and not before', (tester) async {
+  // 🗣️F-714-Q3 a (유저 2026-12-16, 「놓을 때까지 도구의 것」): a key that
+  // goes down in the middle of a press is the press's till it is let go.
+  // ↩️It waited for the stroke to end and then took the tool (I-110,
+  // 검증/서피스 11-17).
+  testWidgets('🚨an Alt that comes down mid-stroke is the stroke\'s till '
+      'it is let go — the stroke ends and nothing is taken; pressed '
+      'again, it is the eyedropper', (tester) async {
     await pumpRoad(tester);
     strokeLive.value = true;
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
     expect(tool.value.tool, CanvasTool.brush);
 
-    // A stroke that ends and a new one that starts before the wait
-    // resolved: the new one is live, so the wait goes on.
     strokeLive.value = false;
-    strokeLive.value = true;
     await tester.pump();
-    expect(tool.value.tool, CanvasTool.brush);
+    expect(tool.value.tool, CanvasTool.brush, reason: 'the hand up, Alt held');
 
-    strokeLive.value = false;
-    await tester.pump();
-    expect(tool.value.tool, CanvasTool.eyedropper);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
-    expect(tool.value.tool, CanvasTool.brush);
-
-    // Let go mid-stroke, and nothing is left waiting.
-    strokeLive.value = true;
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    expect(tool.value.tool, CanvasTool.eyedropper, reason: 'pressed again');
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    expect(tool.value.tool, CanvasTool.brush);
+  });
+
+  testWidgets('a Space that comes down mid-stroke is spent on the stroke — '
+      'no pan for the press after it, till it is pressed again', (
+    tester,
+  ) async {
+    await pumpRoad(tester);
+    strokeLive.value = true;
+    expect(await tester.sendKeyDownEvent(LogicalKeyboardKey.space), isTrue);
+    expect(CanvasViewHold.held.value, isNull);
     strokeLive.value = false;
     await tester.pump();
-    expect(tool.value.tool, CanvasTool.brush);
+    expect(CanvasViewHold.held.value, isNull, reason: 'the hand up');
+
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+    expect(CanvasViewHold.held.value, ViewHold.pan, reason: 'again');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+  });
+
+  testWidgets('a Shift that locks a stroke stays the stroke\'s — the Space '
+      'after it pans, and the Shift pressed again turns', (tester) async {
+    await pumpRoad(tester);
+    strokeLive.value = true;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    strokeLive.value = false;
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+    expect(CanvasViewHold.held.value, ViewHold.pan);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    expect(CanvasViewHold.held.value, ViewHold.turn);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+    expect(CanvasViewHold.held.value, isNull);
   });
 
   testWidgets('a stroke that ends inside a TEARDOWN — a panel unmounting '
@@ -453,9 +465,19 @@ void main() {
         if (panel) _EndsTheStrokeOnDispose(strokeLive),
       ],
     );
-    await pumpRoad(tester, focused: () => deck(panel: true));
-    strokeLive.value = true;
+    await pumpRoad(
+      tester,
+      focused: () => deck(panel: true),
+      handOnACanvas: false,
+    );
+    // Held before the press, waiting for the hand — which comes onto a
+    // canvas in the middle of the stroke (F-714-Q3 a: a key pressed in
+    // it would be the stroke's).
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    strokeLive.value = true;
+    CanvasUnderTheHand.report(aCanvas, aimed: true);
+    await tester.pump();
+    expect(find.text(CanvasTool.brush.name), findsOneWidget);
 
     await tester.pumpWidget(road(deck(panel: false)));
     expect(tester.takeException(), isNull);
@@ -514,13 +536,13 @@ void main() {
     expect(tool.value.tool, CanvasTool.brush);
   });
 
-  testWidgets('and an Alt that came down mid-stroke, still waiting for the '
-      'stroke to end, is let go of too', (tester) async {
+  testWidgets('and an Alt that came down mid-stroke, the stroke\'s, is let '
+      'go of too', (tester) async {
     await pumpRoad(tester);
     tool.value = tool.value.copyWith(tool: CanvasTool.brush);
     strokeLive.value = true;
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-    expect(tool.value.tool, CanvasTool.brush, reason: 'fixture: it waits');
+    expect(tool.value.tool, CanvasTool.brush, reason: 'fixture: the stroke\'s');
 
     holds.letGoOfEverything();
     strokeLive.value = false;
@@ -617,20 +639,19 @@ void main() {
     holds.strokeLive = onScreen;
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
     expect(tool.value.tool, CanvasTool.brush, reason: 'its stroke is live');
-
-    strokeLive.value = true;
-    strokeLive.value = false;
-    await tester.pump();
-    expect(
-      tool.value.tool,
-      CanvasTool.brush,
-      reason: 'the project behind finishing a stroke frees nothing',
-    );
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
 
     onScreen.value = false;
+    strokeLive.value = true;
     await tester.pump();
-    expect(tool.value.tool, CanvasTool.eyedropper);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    expect(
+      tool.value.tool,
+      CanvasTool.eyedropper,
+      reason: 'the project behind drawing a stroke takes no key',
+    );
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    strokeLive.value = false;
     expect(tool.value.tool, CanvasTool.brush);
   });
 
@@ -681,31 +702,56 @@ void main() {
       expect(CanvasViewHold.held.value, isNull);
     });
 
-    testWidgets('⛔Alt with another key is that key, not the pan', (
+    // 🗣️F-714-Q3 a: the pan is no wait-and-take either.
+    testWidgets('🚨an Alt that comes down mid-stroke pans nothing — not '
+        'the press after it either, till it is pressed again', (
       tester,
     ) async {
       await pumpTvpaint(tester);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      strokeLive.value = true;
       await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-      expect(CanvasViewHold.held.value, isNull, reason: 'Shift+Alt is not');
+      expect(CanvasViewHold.held.value, isNull);
+      strokeLive.value = false;
+      await tester.pump();
+      expect(CanvasViewHold.held.value, isNull, reason: 'the hand up');
       await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      expect(CanvasViewHold.held.value, ViewHold.pan, reason: 'again');
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     });
 
-    testWidgets('🚨the tools whose own drag reads Alt keep it from whatever '
-        'Alt holds — the pan, and a turn on Ctrl+Alt in either order '
-        '(F-299-Q1)', (tester) async {
+    // 🗣️F-714 (유저 2026-12-16): 「tvp기반 단축키, alt가 캔버스 팬일때,
+    // 변형중에 alt로 팬하려 해도 동작안함」 — and -Q1 b: held before a
+    // press, the pan and the turn are the press's whatever tool is in
+    // hand. ↩️The select, move and shape tools kept every Alt from them.
+    testWidgets('🚨the pan, and a turn on Ctrl+Alt in either order, hold '
+        'whatever tool is in hand — the three whose drag reads Alt too', (
+      tester,
+    ) async {
       await pumpTvpaint(tester);
-      for (final own in _whereAltIsTheToolsOwn) {
-        tool.value = tool.value.copyWith(tool: own);
+      for (final inHand in CanvasTool.values) {
+        tool.value = tool.value.copyWith(tool: inHand);
         await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-        expect(CanvasViewHold.held.value, isNull, reason: '$own');
+        expect(CanvasViewHold.held.value, ViewHold.pan, reason: '$inHand');
         await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-        expect(CanvasViewHold.held.value, isNull, reason: '$own, Ctrl after');
+        expect(
+          CanvasViewHold.held.value,
+          ViewHold.turn,
+          reason: '$inHand, Ctrl after',
+        );
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        expect(CanvasViewHold.held.value, ViewHold.pan, reason: '$inHand');
         await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+        expect(CanvasViewHold.held.value, isNull, reason: '$inHand');
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
         await tester.sendKeyDownEvent(LogicalKeyboardKey.altRight);
-        expect(CanvasViewHold.held.value, isNull, reason: '$own, Alt after');
+        expect(
+          CanvasViewHold.held.value,
+          ViewHold.turn,
+          reason: '$inHand, Alt after',
+        );
         await tester.sendKeyUpEvent(LogicalKeyboardKey.altRight);
+        expect(CanvasViewHold.held.value, isNull, reason: '$inHand');
         await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       }
     });
@@ -846,31 +892,88 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyQ);
     expect(tool.value.tool, CanvasTool.brush);
   });
+
+  // 🗣️I-88 (유저 2026-10-09): 「스페이스바+컨트롤상태에선 회전」 — the
+  // keys held are a STATE, not an order. 🗣️-Q1 a of card
+  // a-turn-outlives-the-alt-let-go-under-tvpaint-keys (유저 2026-12-16):
+  // 「더 눌려도 그대로 — 키가 더 많은 홀드가 이긴다」. ↩️Thirteen sets of
+  // these four keys held one thing pressed in one order and another in
+  // another (measured 12-16), and a turn outlived its Alt.
+  group('🚨every set of Space · Shift · Alt · Ctrl, held down in every '
+      'order and let go in every order, holds what the set holds', () {
+    const keys = [
+      LogicalKeyboardKey.space,
+      LogicalKeyboardKey.shiftLeft,
+      LogicalKeyboardKey.altLeft,
+      LogicalKeyboardKey.controlLeft,
+    ];
+
+    /// What [held] holds under [preset] — spelled from the keys each
+    /// preset binds, not asked of the code.
+    String holds(ShortcutPreset preset, Set<LogicalKeyboardKey> held) {
+      bool down(LogicalKeyboardKey key) => held.contains(key);
+      final (base, turn, eyedropper) = switch (preset) {
+        // The pan on Alt, the turn on Ctrl+Alt; no eyedropper among them.
+        ShortcutPreset.tvpaint => (
+          LogicalKeyboardKey.altLeft,
+          LogicalKeyboardKey.controlLeft,
+          null,
+        ),
+        // The pan on Space, the turn on Shift+Space, the eyedropper on Alt.
+        _ => (
+          LogicalKeyboardKey.space,
+          LogicalKeyboardKey.shiftLeft,
+          LogicalKeyboardKey.altLeft,
+        ),
+      };
+      final view = !down(base) ? '-' : (down(turn) ? 'turn' : 'pan');
+      return '$view/${eyedropper != null && down(eyedropper) ? 'eye' : '-'}';
+    }
+
+    List<List<LogicalKeyboardKey>> orders(List<LogicalKeyboardKey> set) => [
+      if (set.isEmpty) [],
+      for (final key in set)
+        for (final rest in orders([...set]..remove(key))) [key, ...rest],
+    ];
+
+    for (final preset in ShortcutPreset.values) {
+      testWidgets(preset.name, (tester) async {
+        await pumpRoad(tester);
+        bindings.setPreset(preset);
+        await tester.pump();
+        String now() =>
+            '${CanvasViewHold.held.value?.name ?? '-'}/'
+            '${tool.value.tool == CanvasTool.eyedropper ? 'eye' : '-'}';
+        for (var mask = 1; mask < 1 << keys.length; mask += 1) {
+          final set = [
+            for (var i = 0; i < keys.length; i += 1)
+              if (mask & (1 << i) != 0) keys[i],
+          ];
+          for (final down in orders(set)) {
+            for (final up in orders(set)) {
+              final held = <LogicalKeyboardKey>{};
+              for (final key in down) {
+                await tester.sendKeyDownEvent(key);
+                held.add(key);
+                expect(now(), holds(preset, held), reason: 'down $down');
+              }
+              for (final key in up) {
+                await tester.sendKeyUpEvent(key);
+                held.remove(key);
+                expect(
+                  now(),
+                  held.isEmpty ? '-/-' : holds(preset, held),
+                  reason: 'down $down, up $up',
+                );
+              }
+            }
+          }
+        }
+        expect(tool.value.tool, CanvasTool.brush);
+      });
+    }
+  });
 }
-
-/// Every tool but the three below — spelled out, so that a tool added later
-/// is in neither list until someone has said which it belongs in.
-const _whereAltIsTheEyedropper = [
-  CanvasTool.brush,
-  CanvasTool.eraser,
-  CanvasTool.eyedropper,
-  CanvasTool.fill,
-  CanvasTool.fillShape,
-  CanvasTool.guide,
-  CanvasTool.cut,
-  CanvasTool.cutStamp,
-  CanvasTool.cutWhole,
-  CanvasTool.text,
-];
-
-/// The tools whose own drag reads Alt: the selection (subtract; with Shift,
-/// intersect), the transform (scale about the far corner) and the shape tool
-/// (a box drawn from its centre, I-190-Q2).
-const _whereAltIsTheToolsOwn = [
-  CanvasTool.select,
-  CanvasTool.move,
-  CanvasTool.shape,
-];
 
 /// What the canvas panel does on the way out: a mid-stroke teardown lets
 /// go of the stroke.

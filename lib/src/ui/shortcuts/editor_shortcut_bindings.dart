@@ -227,12 +227,16 @@ class EditorShortcutBindings extends ChangeNotifier {
   /// lets go of Shift in the engine's record with the key still down —
   /// Shift+Space turned into the pan under a pen (I-61). At a key that
   /// presses anything the two agree: the engine syncs to Windows first.
-  bool presses(String actionId, KeyEvent event) {
+  ///
+  /// [keyboard] stands in for the keys as held where some of the modifiers
+  /// are left out — a hold is pressed with more of them held
+  /// (`EditorKeyHolds`).
+  bool presses(String actionId, KeyEvent event, {HardwareKeyboard? keyboard}) {
     late final held = _keysHeldAsTheyAre();
     final here = _keysOnThisMachine();
     for (final activator in activatorsFor(actionId)) {
       for (final form in _pressedBy(actionId, activator, () => held, here)) {
-        if (form.accepts(event, ModifierKeys.keyboard)) {
+        if (form.accepts(event, keyboard ?? ModifierKeys.keyboard)) {
           return true;
         }
       }

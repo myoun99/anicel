@@ -40,7 +40,6 @@ import 'shortcut_activator_codec.dart' show isModifierKey, modifierHeld;
 final class EditorKeyHolds {
   EditorKeyHolds({
     required this.bindings,
-    required this.tool,
     required this.temporaryTool,
     required ValueListenable<bool> strokeLive,
   }) : _strokeLive = strokeLive {
@@ -55,29 +54,25 @@ final class EditorKeyHolds {
   }
 
   final EditorShortcutBindings bindings;
-  final ValueListenable<BrushToolState> tool;
   final TemporaryTool temporaryTool;
 
-  /// True while a stroke is being drawn. A tool switch WAITS for it to end
-  /// — the pen's own law: a barrel button that rises mid-stroke never
-  /// hijacks the live line. The pan needs no wait: a press already down
-  /// keeps its route, so the pan only ever takes the NEXT press.
+  /// True while a stroke is being drawn — a press in flight
+  /// ([_pressInFlight]).
   ValueListenable<bool> get strokeLive => _strokeLive;
   ValueListenable<bool> _strokeLive;
 
-  /// Whether the canvas is in the middle of a press a tool switch would
-  /// take the tool from under: a stroke ([strokeLive]), or a drag on a
-  /// canvas's layer ([CanvasDragInFlight]) — what a canvas's mapped
-  /// buttons wait out too (`_busy`).
+  /// Whether the canvas is in the middle of a press: a stroke
+  /// ([strokeLive]), or a drag on a canvas's layer ([CanvasDragInFlight])
+  /// — what a canvas's mapped buttons wait out too (`_busy`). A key that
+  /// goes down then is the press's ([_thePresses]).
   ///
   /// 🔎I-110 (검증/서피스 11-17, 실기): Alt pressed while a lasso fill was
   /// traced painted nothing. ↩️A stroke alone, till then.
   bool get _pressInFlight =>
       strokeLive.value || CanvasDragInFlight.live.value;
 
-  /// Whether a held eyedropper waits rather than takes the tool: a press in
-  /// flight would have the tool taken from under it ([_pressInFlight]), or
-  /// the hand is on no canvas ([CanvasUnderTheHand]).
+  /// Whether a held eyedropper waits rather than takes the tool: the hand
+  /// is on no canvas ([CanvasUnderTheHand]).
   ///
   /// 🗣️F-658-Q2 (유저 2026-12-08, 「Alt 는 손이 있는 곳의 것」): Alt held with
   /// the pointer on a canvas is the eyedropper; over a timeline's or a
@@ -88,8 +83,7 @@ final class EditorKeyHolds {
   /// ↩️It took the tool wherever the pointer was, till then: a zoom put the
   /// eyedropper in hand, and landed a box carried on the canvas
   /// (F-615-Q2's landing before a tool changes).
-  bool get _eyedropperWaits =>
-      _pressInFlight || !CanvasUnderTheHand.live.value;
+  bool get _eyedropperWaits => !CanvasUnderTheHand.live.value;
 
   /// Hears [next] instead — the stroke of the project that came on screen.
   ///
@@ -120,6 +114,34 @@ final class EditorKeyHolds {
   /// ([_eyedropperWaits]): held, and in force the moment it may.
   final Set<LogicalKeyboardKey> _waiting = {};
 
+  /// Keys that went down in the middle of a press ([_pressInFlight]) — a
+  /// hold's, or any modifier: the press's until they are let go. They hold
+  /// nothing, then or after, and count toward no hold ([_counted]).
+  ///
+  /// 🗣️F-714-Q3 a (유저 2026-12-16, 「놓을 때까지 도구의 것」): a key
+  /// pressed during a drag is the tool's modifier till it is let go; the
+  /// hand lifted with it held takes neither the eyedropper nor the view —
+  /// the key let go and pressed again does. Whatever the tool, whatever
+  /// the key: the meaning of a key is fixed where it went down, as
+  /// I-110-Q1's Shift is. ↩️It waited for the press to end and then took
+  /// the tool (I-110, 검증/서피스 11-17) — and under the move tool the
+  /// eyedropper that came then landed the box the drag had scaled with
+  /// that very Alt (F-615-Q2).
+  final Set<LogicalKeyboardKey> _thePresses = {};
+
+  /// 🗣️F-714-Q1 (유저 2026-12-16: 「겹치는경우는 그냥 b로. 우선순위 동작을
+  /// 할당한다고 하는느낌」): a key that holds holds whatever tool is in
+  /// hand. Held BEFORE a press, the press is the hold's — the pan, the
+  /// turn, the eyedropper; pressed DURING one, the key is the press's
+  /// ([_thePresses]) and the tool reads it as its own modifier, as the
+  /// transform's far corner and the shape's centre read Alt at every move.
+  /// ↩️A tool whose drag read Alt — the select, move and shape tools —
+  /// kept every Alt from the holds: F-299-Q1's answer for the eyedropper
+  /// (「Alt 가 그 도구의 자기 수정자가 아닌 곳 전부에서」), stretched to the
+  /// pan with F-603 (3b6043439) though nobody had asked it of the pan —
+  /// so under TVPaint's keys the transform never panned (F-714). F-672-Q1
+  /// (2026-12-09 「지금대로」) had kept the eyedropper's half of it.
+  ///
   /// A key event on the shortcut road. HANDLED when its key holds anything
   /// — the space bar then does nothing else, its repeats included — but
   /// for a modifier, which passes on because it still modifies whatever it
@@ -130,73 +152,128 @@ final class EditorKeyHolds {
     if (event is! KeyDownEvent || _takes(key)) {
       return _takes(key) ? _taken(key) : KeyEventResult.ignored;
     }
-    if (_theToolsOwn(key)) {
+    final hold = _holdOf(event);
+    // Any modifier, a hold's or not: a Shift that locks a stroke's line
+    // turns no Space into the turn after it.
+    if (_pressInFlight && (hold != null || isModifierKey(key))) {
+      _thePresses.add(key);
+      return _taken(key);
+    }
+    if (hold == null) {
       return KeyEventResult.ignored;
     }
-    final view = _viewHoldOf(event);
-    if (view != null) {
-      _held[key] = _KeyHold.view;
-      _viewPresses[key] = event;
-      CanvasViewHold.held.value = view;
-    } else if (bindings.presses(EditorActionIds.canvasLineHold, event)) {
-      _held[key] = _KeyHold.line;
-      CanvasLineHold.held.value = true;
-    } else if (bindings.presses(EditorActionIds.eyedropperHold, event)) {
-      if (_eyedropperWaits) {
-        _waiting.add(key);
-      } else {
-        _holdEyedropper(key);
-      }
-    } else {
-      return KeyEventResult.ignored;
+    switch (hold) {
+      case _KeyHold.view:
+        _held[key] = _KeyHold.view;
+        _viewPresses[key] = event;
+        CanvasViewHold.held.value = _viewNow();
+      case _KeyHold.line:
+        _held[key] = _KeyHold.line;
+        CanvasLineHold.held.value = true;
+      case _KeyHold.eyedropper:
+        if (_eyedropperWaits) {
+          _waiting.add(key);
+        } else {
+          _holdEyedropper(key);
+        }
     }
     return _taken(key);
   }
 
-  /// Whether [key] holds anything, or waits to.
+  /// Whether [key] holds anything, waits to, or is a press's.
   bool _takes(LogicalKeyboardKey key) =>
-      _held.containsKey(key) || _waiting.contains(key);
+      _held.containsKey(key) ||
+      _waiting.contains(key) ||
+      _thePresses.contains(key);
 
   /// What [engage] answers for a key that holds: the key is spent — but a
   /// modifier's passes on.
   static KeyEventResult _taken(LogicalKeyboardKey key) =>
       isModifierKey(key) ? KeyEventResult.ignored : KeyEventResult.handled;
 
-  /// Whether [key] going down is the tool's own modifier rather than a key
-  /// that holds: a modifier going down with Alt held, under a tool whose
-  /// own drag reads Alt ([canvasToolReadsAlt]) — whatever Alt holds, alone
-  /// or with Ctrl, in whichever order they went down. A second Alt joins
-  /// the hold the first is in.
+  /// What [press] holds — the view, the line or the eyedropper — or null.
   ///
-  /// 🗣️F-299-Q1 (유저 2026-10-06), the answer picked: 「Alt 가 그 도구의 자기
-  /// 수정자가 아닌 곳 전부에서 스포이드」 — the selection's subtract and the
-  /// transform's scale keep their Alt — 🗣️F-672-Q1 (유저 2026-12-09)
-  /// 「지금대로」, asked again. ↩️Asked of the eyedropper alone till
-  /// F-603 (2026-11-16) put the pan on Alt under TVPaint's keys: the answer
-  /// is Alt's, so it stands for whatever Alt holds.
-  /// ⚠️Alt is the one modifier a tool's drag reads that has an answer. No
-  /// tool's drag reads Ctrl or ⌘; a hold on Shift alone takes the Shift of
-  /// the tools that read it — nobody has asked otherwise.
-  bool _theToolsOwn(LogicalKeyboardKey key) =>
-      isModifierKey(key) &&
-      ModifierKeys.isAltPressed &&
-      !_held.keys.any(_isAlt) &&
-      canvasToolReadsAlt(tool.value.tool);
+  /// 🗣️a-turn-outlives-the-alt-let-go-under-tvpaint-keys-Q1 a (유저
+  /// 2026-12-16, 「더 눌려도 그대로 — 키가 더 많은 홀드가 이긴다」): a hold
+  /// is pressed while its keys are held, more modifiers held or not
+  /// ([_chordOf]) — but where another action's own key is [press] as it
+  /// is held, that action wins (「정확히 묶인 쪽이 먼저」): Shift+Z is
+  /// 「처음으로」, not the line. ↩️A hold was pressed by its keys exactly,
+  /// so the keys held in one order held what the same keys in another
+  /// did not (I-88's 「키의 상태」 broken thirteen ways, measured 12-16).
+  _KeyHold? _holdOf(KeyEvent press) {
+    final (hold, chord) = switch (_viewHoldOf(press)) {
+      final view? => (_KeyHold.view, view.chord),
+      null => switch (_chordOf(EditorActionIds.canvasLineHold, press)) {
+        final line? => (_KeyHold.line, line),
+        null => (
+          _KeyHold.eyedropper,
+          _chordOf(EditorActionIds.eyedropperHold, press),
+        ),
+      },
+    };
+    if (chord == null || (!chord.whole && _anotherActionPresses(press))) {
+      return null;
+    }
+    return hold;
+  }
 
   /// What [press] holds the view for, with the modifiers as they stand —
-  /// or null.
-  ViewHold? _viewHoldOf(KeyEvent press) {
-    if (bindings.presses(EditorActionIds.canvasRotateHold, press)) {
-      return ViewHold.turn;
+  /// the turn or the pan, whichever is pressed with more keys (the turn
+  /// where they tie) — or null.
+  ({ViewHold view, _Chord chord})? _viewHoldOf(KeyEvent press) {
+    final turn = _chordOf(EditorActionIds.canvasRotateHold, press);
+    final pan = _chordOf(EditorActionIds.canvasPanHold, press);
+    if (turn != null && (pan == null || turn.keys >= pan.keys)) {
+      return (view: ViewHold.turn, chord: turn);
     }
-    if (bindings.presses(EditorActionIds.canvasPanHold, press)) {
-      return ViewHold.pan;
+    return pan == null ? null : (view: ViewHold.pan, chord: pan);
+  }
+
+  /// The view the held keys hold now: of every press holding it, the one
+  /// pressed with the most keys, the latest where they tie — or none.
+  ViewHold? _viewNow() {
+    ({ViewHold view, _Chord chord})? most;
+    for (final press in _viewPresses.values) {
+      final answer = _viewHoldOf(press);
+      if (answer != null &&
+          (most == null || answer.chord.keys >= most.chord.keys)) {
+        most = answer;
+      }
+    }
+    return most?.view;
+  }
+
+  /// The keys [press] presses [actionId] with — its own, and the
+  /// modifiers it asks for among those counted ([_counted]), the others
+  /// left out; [_Chord.whole] when none was. Null where it does not.
+  _Chord? _chordOf(String actionId, KeyEvent press) {
+    final counted = _counted();
+    for (final kept in _fewerAndFewer(counted)) {
+      if (bindings.presses(actionId, press, keyboard: _HeldOnly(kept))) {
+        return (
+          keys: kept.length + (isModifierKey(press.logicalKey) ? 0 : 1),
+          whole: kept.length == counted.length,
+        );
+      }
     }
     return null;
   }
 
-  /// The eyedropper takes hold whatever tool is in hand (F-299) — but for
-  /// the tools whose own drag reads its Alt ([_theToolsOwn]).
+  /// The modifiers held that count toward a hold, each as its left key —
+  /// but one a press took ([_thePresses]), on either side.
+  Set<LogicalKeyboardKey> _counted() => {
+    for (final kind in _modifierKinds)
+      if (modifierHeld(kind) && !_thePresses.any((key) => _kindOf(key) == kind))
+        kind,
+  };
+
+  /// Whether another action's own key is [press] as it is held.
+  bool _anotherActionPresses(KeyEvent press) => bindings.shortcuts.keys.any(
+    (activator) => activator.accepts(press, ModifierKeys.keyboard),
+  );
+
+  /// The eyedropper takes hold whatever tool is in hand (F-299, F-714-Q1).
   void _holdEyedropper(LogicalKeyboardKey key) {
     _held[key] = _KeyHold.eyedropper;
     temporaryTool.hold(CanvasTool.eyedropper);
@@ -292,9 +369,12 @@ final class EditorKeyHolds {
   /// [key] lets go of what it holds or waits to.
   void _letGoOf(LogicalKeyboardKey key) {
     _waiting.remove(key);
+    _thePresses.remove(key);
     _viewPresses.remove(key);
     final hold = _held.remove(key);
-    if (hold != null) {
+    if (hold == _KeyHold.view) {
+      CanvasViewHold.held.value = _viewNow();
+    } else if (hold != null) {
       _end(hold);
     }
   }
@@ -311,7 +391,7 @@ final class EditorKeyHolds {
   /// modifier: neither lets go while the other is held.
   bool _letGoOfModifiersNoLongerHeld() {
     final modifiers = [
-      for (final key in {..._held.keys, ..._waiting})
+      for (final key in {..._held.keys, ..._waiting, ..._thePresses})
         if (isModifierKey(key) && !modifierHeld(key)) key,
     ];
     modifiers.forEach(_letGoOf);
@@ -321,18 +401,17 @@ final class EditorKeyHolds {
   /// The held keys asked again, with the modifiers as they are held now:
   /// when one goes down or up, and when a press reads the hold
   /// ([CanvasViewHold.atThePress]) — a modifier let go unheard lets go of
-  /// what it held, and the view press is asked again. A modifier that
-  /// turns the press into neither keeps the hold as it is: Alt under Space
-  /// is not a reason to let the view go.
+  /// what it held, and the view is what the keys held now hold
+  /// ([_viewNow]) — none, where none is pressed. ↩️A modifier that turned
+  /// the press into neither kept the hold as it was (10-10, for an Alt
+  /// under Space): under TVPaint's keys the turn outlived its Alt, held on
+  /// Ctrl alone (card a-turn-outlives-the-alt-let-go-under-tvpaint-keys).
   void _reaskTheView() {
     _letGoOfModifiersNoLongerHeld();
     if (_viewPresses.isEmpty) {
       return;
     }
-    final view = _viewHoldOf(_viewPresses.values.last);
-    if (view != null) {
-      CanvasViewHold.held.value = view;
-    }
+    CanvasViewHold.held.value = _viewNow();
   }
 
   /// Ends [hold] — unless another key still holds it.
@@ -355,6 +434,7 @@ final class EditorKeyHolds {
   /// release this window gets, and that one it does not get).
   void letGoOfEverything() {
     _waiting.clear();
+    _thePresses.clear();
     _viewPresses.clear();
     final holds = {..._held.values};
     _held.clear();
@@ -378,6 +458,7 @@ final class EditorKeyHolds {
       CanvasUnderTheHand.takeAtThePress = () => false;
     }
     _waiting.clear();
+    _thePresses.clear();
     _viewPresses.clear();
     _held.clear();
     CanvasViewHold.held.value = null;
@@ -390,5 +471,80 @@ final class EditorKeyHolds {
 /// ([CanvasLineHold]) or the eyedropper.
 enum _KeyHold { view, line, eyedropper }
 
-bool _isAlt(LogicalKeyboardKey key) =>
-    key == LogicalKeyboardKey.altLeft || key == LogicalKeyboardKey.altRight;
+/// The keys a hold is pressed with ([EditorKeyHolds._chordOf]) — how
+/// many, and whether they are every counted modifier held.
+typedef _Chord = ({int keys, bool whole});
+
+/// Each modifier by its left key.
+const _modifierKinds = [
+  LogicalKeyboardKey.controlLeft,
+  LogicalKeyboardKey.shiftLeft,
+  LogicalKeyboardKey.altLeft,
+  LogicalKeyboardKey.metaLeft,
+];
+
+/// [key]'s modifier by its left key — null for a key that is none.
+LogicalKeyboardKey? _kindOf(LogicalKeyboardKey key) => switch (key) {
+  LogicalKeyboardKey.controlLeft ||
+  LogicalKeyboardKey.controlRight => LogicalKeyboardKey.controlLeft,
+  LogicalKeyboardKey.shiftLeft ||
+  LogicalKeyboardKey.shiftRight => LogicalKeyboardKey.shiftLeft,
+  LogicalKeyboardKey.altLeft ||
+  LogicalKeyboardKey.altRight => LogicalKeyboardKey.altLeft,
+  LogicalKeyboardKey.metaLeft ||
+  LogicalKeyboardKey.metaRight => LogicalKeyboardKey.metaLeft,
+  _ => null,
+};
+
+/// Every part of [keys], the most first.
+Iterable<Set<LogicalKeyboardKey>> _fewerAndFewer(
+  Set<LogicalKeyboardKey> keys,
+) {
+  final all = keys.toList();
+  final parts = [
+    for (var mask = 0; mask < 1 << all.length; mask += 1)
+      {
+        for (var i = 0; i < all.length; i += 1)
+          if (mask & (1 << i) != 0) all[i],
+      },
+  ];
+  return parts..sort((a, b) => b.length.compareTo(a.length));
+}
+
+/// The keyboard as held ([ModifierKeys.keyboard]) with [kept] alone of
+/// its modifiers — what a hold is asked with, the others left out.
+///
+/// ⚠️A view to be read, as [ModifierKeys.keyboard] is.
+final class _HeldOnly extends HardwareKeyboard {
+  _HeldOnly(this.kept);
+
+  final Set<LogicalKeyboardKey> kept;
+
+  HardwareKeyboard get _held => ModifierKeys.keyboard;
+
+  @override
+  Set<LogicalKeyboardKey> get logicalKeysPressed => {
+    for (final key in _held.logicalKeysPressed)
+      if (!isModifierKey(key)) key,
+    ...kept,
+  };
+
+  @override
+  bool isLogicalKeyPressed(LogicalKeyboardKey key) =>
+      logicalKeysPressed.contains(key);
+
+  @override
+  Set<PhysicalKeyboardKey> get physicalKeysPressed =>
+      _held.physicalKeysPressed;
+
+  @override
+  bool isPhysicalKeyPressed(PhysicalKeyboardKey key) =>
+      _held.isPhysicalKeyPressed(key);
+
+  @override
+  LogicalKeyboardKey? lookUpLayout(PhysicalKeyboardKey physicalKey) =>
+      _held.lookUpLayout(physicalKey);
+
+  @override
+  Set<KeyboardLockMode> get lockModesEnabled => _held.lockModesEnabled;
+}

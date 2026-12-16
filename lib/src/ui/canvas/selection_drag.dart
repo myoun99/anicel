@@ -247,6 +247,7 @@ final class MarqueeDrag extends SelectionDrag {
             )
           : null,
       combine: combine,
+      foldsWithShift: shiftIsTheFolds,
       shiftIsTheFolds: shiftIsTheFolds,
       byTouch: byTouch,
     );
@@ -259,6 +260,7 @@ final class MarqueeDrag extends SelectionDrag {
     required this.start,
     required StrokeLock? lock,
     required this.combine,
+    required this.foldsWithShift,
     required bool shiftIsTheFolds,
     required this.byTouch,
   }) : _current = start,
@@ -283,6 +285,10 @@ final class MarqueeDrag extends SelectionDrag {
   /// pressed while the drag runs is the trace's and not the fold's. Null
   /// for the verbs that fold nothing (cut, shape fill, the shape tool).
   final SelectionCombineMode? combine;
+
+  /// Whether [combine] took a Shift held at the press — what an Alt held
+  /// as the hand comes up folds with (`_foldedAtTheLift`).
+  final bool foldsWithShift;
 
   /// The traced path's lock — the stroke's own ([StrokeLock]): Shift's
   /// eight ways while it is held, the snapping perspectives' rays where it

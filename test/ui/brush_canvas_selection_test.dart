@@ -9627,6 +9627,116 @@ void main() {
     });
   });
 
+  // 🗣️F-714-Q2 a (유저 2026-12-16, 「손을 뗄 때 Alt 가 눌려 있으면 빼기」):
+  // an Alt held before the press is the hold's (-Q1 b), so the subtract
+  // is an Alt pressed after the outline began, held as the hand comes
+  // up — with a Shift the fold took at the press, the intersect.
+  group('an Alt held as the hand comes up', () {
+    /// Over a box selected from (20,20) to (120,120), a second drag from
+    /// (70,10) to (140,140) — Alt pressed once it is under way, and let
+    /// go before the hand when [altFirst].
+    Future<CanvasSelectionRegion> secondDrag(
+      WidgetTester tester, {
+      bool shiftAtThePress = false,
+      bool altFirst = false,
+    }) async {
+      final env = await pumpSelectionPanel(tester);
+      await dragOnLayer(tester, const Offset(20, 20), const Offset(120, 120));
+      final origin = tester.getTopLeft(find.byKey(layerKey));
+      if (shiftAtThePress) {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      }
+      final hand = await tester.startGesture(origin + const Offset(70, 10));
+      await tester.pump();
+      await hand.moveTo(origin + const Offset(100, 80));
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await hand.moveTo(origin + const Offset(140, 140));
+      await tester.pump();
+      if (altFirst) {
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      }
+      await hand.up();
+      await tester.pump();
+      if (!altFirst) {
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      }
+      if (shiftAtThePress) {
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      }
+      return env.commands.region!;
+    }
+
+    bool selects(CanvasSelectionRegion region, double x, double y) =>
+        region.containsPoint(CanvasPoint(x: x, y: y));
+
+    testWidgets('🚨held, it subtracts', (tester) async {
+      final region = await secondDrag(tester);
+      expect(selects(region, 45, 60), isTrue, reason: 'the box left of it');
+      expect(selects(region, 100, 60), isFalse, reason: 'taken away');
+      expect(selects(region, 130, 130), isFalse, reason: 'never selected');
+    });
+
+    testWidgets('let go before the hand, it is no subtract — the tool\'s '
+        'own mode folds it', (tester) async {
+      final region = await secondDrag(tester, altFirst: true);
+      expect(selects(region, 45, 60), isTrue);
+      expect(selects(region, 100, 60), isTrue);
+      expect(selects(region, 130, 130), isTrue, reason: 'added');
+    });
+
+    testWidgets('🚨with the Shift the press took, it intersects', (
+      tester,
+    ) async {
+      final region = await secondDrag(tester, shiftAtThePress: true);
+      expect(selects(region, 45, 60), isFalse, reason: 'outside the drag');
+      expect(selects(region, 100, 60), isTrue, reason: 'in both');
+      expect(selects(region, 130, 130), isFalse, reason: 'outside the box');
+    });
+
+    testWidgets('🚨a polygon reads it at the tap that closes it', (
+      tester,
+    ) async {
+      final env = await pumpSelectionPanel(
+        tester,
+        shapeKind: CanvasShapeKind.polygon,
+      );
+      Future<void> outline(List<Offset> corners, {bool alt = false}) async {
+        for (final corner in corners) {
+          await tapOnLayer(tester, corner);
+        }
+        final origin = tester.getTopLeft(find.byKey(layerKey));
+        final closing = await tester.startGesture(origin + corners.first);
+        await tester.pump();
+        if (alt) {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+        }
+        await closing.up();
+        await tester.pump();
+        if (alt) {
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+        }
+      }
+
+      await outline(const [
+        Offset(20, 20),
+        Offset(120, 20),
+        Offset(120, 120),
+        Offset(20, 120),
+      ]);
+      await outline(const [
+        Offset(70, 10),
+        Offset(140, 10),
+        Offset(140, 140),
+        Offset(70, 140),
+      ], alt: true);
+      expect(env.commands.hasOpenPolygon, isFalse);
+      final region = env.commands.region!;
+      expect(selects(region, 45, 60), isTrue);
+      expect(selects(region, 100, 60), isFalse, reason: 'taken away');
+    });
+  });
+
   group('polygon', () {
     testWidgets('taps place vertices and the first one closes the outline', (
       tester,

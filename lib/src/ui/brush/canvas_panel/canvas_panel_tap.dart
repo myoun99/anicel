@@ -656,8 +656,8 @@ class _StampTrail {
     }
     // The cel you stand on lands as it shows, its undo the picture the
     // press found there; the others take every stamp now. ⚠️Anything else
-    // written on that cel since the press undoes with the trail — the
-    // window's held keys wait a drag out ([CanvasDragInFlight]).
+    // written on that cel since the press undoes with the trail — a key
+    // held down in a drag is the drag's ([CanvasDragInFlight]).
     final pressed = _state._landStamp(
       drag.stamp,
       ground: drag.ground,

@@ -542,7 +542,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// The window's: it follows the stroke of the project on screen.
   late final EditorKeyHolds _keyHolds = EditorKeyHolds(
     bindings: _shortcuts,
-    tool: _brushTool,
     temporaryTool: TemporaryTool(
       memory: _toolHold,
       current: () => _brushTool.value,

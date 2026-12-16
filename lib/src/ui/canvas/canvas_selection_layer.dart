@@ -1228,7 +1228,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   ///
   /// ⚠️Read at EVERY solve, which is the whole of 유저's 「입구 하나로 하되
   /// 두개의 동작을 지원」: held before the press and pressed during the drag
-  /// are the same question asked at the same place.
+  /// are the same question asked at the same place. 🗣️F-714-Q1 (유저
+  /// 2026-12-16): a key held BEFORE the press is the hold it is bound to
+  /// where one is — Alt is the eyedropper's, or TVPaint's pan — so there
+  /// it is the key pressed during the drag that reaches this.
   bool get _scaleModifierHeld => ModifierKeys.isAltPressed || _aModifierFinger;
 
   /// Whether the drag in hand reads a finger laid down beside it as the
@@ -1288,8 +1291,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// the key alone: a finger beside the drag is the ratio lock's modifier
   /// ([_shiftHeld]), and the switch is the tablet's way in.
   ///
-  /// ⚠️Read at every move, like [_scaleModifierHeld] and for its reason:
-  /// held before the press and pressed during the drag are one question.
+  /// ⚠️Read at every move, like [_scaleModifierHeld]. 🗣️F-714-Q1 (유저
+  /// 2026-12-16): an Alt held BEFORE the press is the hold it is bound
+  /// to — the eyedropper, or TVPaint's pan — so it is Alt pressed during
+  /// the drag that reaches this. ↩️I-190-Q2's cost 「도형 도구 위에서는
+  /// Alt 가 스포이트가 아니게 됩니다」 was paid till then.
   ShapeDrawnAs get _shapeDrawnAsNow {
     final corners = widget.polygonCorners();
     if (widget.tool != CanvasSelectionTool.drawShape) {
@@ -2685,7 +2691,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// canvas stopped panning" an hour later.
   void _notifyDragActive(bool active) {
     widget.onDragActiveChanged?.call(active);
-    // The window's held keys and every canvas's mapped buttons wait it out.
+    // A key held down in it is its own (F-714-Q3 a), and every canvas's
+    // mapped buttons wait it out.
     CanvasDragInFlight.report(this, active: active);
     // ⚠️Said at the press and not again. A finger's shape drag takes no
     // modifier touch yet at its press ([_dragTakesAModifierTouch]) and is
@@ -3787,6 +3794,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     commands.addPolygonPoint(
       tapped,
       combine: _toolFolds ? _foldModeNow() : null,
+      foldsWithShift: _toolFolds && ModifierKeys.isShiftPressed,
     );
   }
 
@@ -3802,7 +3810,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     if (commands == null || !commands.hasOpenPolygon) {
       return false;
     }
-    final combine = commands.polygonCombine;
+    final combine = _foldedAtTheLift(
+      commands.polygonCombine,
+      withShift: commands.polygonFoldsWithShift,
+    );
     final drawn = commands.takePolygonShape();
     if (drawn != null) {
       _commitDrawnOutline(drawn, before: _region, combine: combine);
@@ -3906,9 +3917,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// vertex (I-110-Q1, 유저 2026-10-20: 「누른 시점으로 가른다」): a Shift
   /// pressed while a lasso runs is its 45° lock ([MarqueeDrag.update]), as
   /// a stroke's is. ↩️It was read at the RELEASE, for changing one's mind
-  /// mid-drag, until the lasso's Shift came to lock the trace. (Alt's held
-  /// eyedropper stands down for the tools whose drag reads Alt —
-  /// `canvasToolReadsAlt`, this one, the transform and the shape tool.)
+  /// mid-drag, until the lasso's Shift came to lock the trace. An Alt is
+  /// read again as the hand comes up ([_foldedAtTheLift], F-714-Q2 a).
   SelectionCombineMode _foldModeNow() {
     final shift = ModifierKeys.isShiftPressed;
     final alt = ModifierKeys.isAltPressed;
@@ -3922,6 +3932,29 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       return SelectionCombineMode.subtract;
     }
     return _toolsFoldMode;
+  }
+
+  /// The mode an outline folds under as the hand comes up: [begun], read
+  /// where it began ([_foldModeNow]) — but with Alt held now, a subtract,
+  /// or an intersect where [begun] took a Shift ([withShift]). Null stays
+  /// null: the verbs that fold nothing.
+  ///
+  /// 🗣️F-714-Q2 a (유저 2026-12-16, 「손을 뗄 때 Alt 가 눌려 있으면
+  /// 빼기」): an Alt held before the press is the hold's — the eyedropper,
+  /// or TVPaint's pan (-Q1 b) — so the subtract is reached by an Alt
+  /// pressed after the outline began, read as the hand comes up, as the
+  /// transform's far corner and the shape's centre read theirs while they
+  /// are held. ↩️Alt was read where the outline began alone (I-110-Q1).
+  SelectionCombineMode? _foldedAtTheLift(
+    SelectionCombineMode? begun, {
+    required bool withShift,
+  }) {
+    if (begun == null || !ModifierKeys.isAltPressed) {
+      return begun;
+    }
+    return withShift
+        ? SelectionCombineMode.intersect
+        : SelectionCombineMode.subtract;
   }
 
   /// The tool setting's mode, which no chord has overridden.
@@ -3954,7 +3987,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     _commitDrawnOutline(
       drag.shape(),
       before: drag.before,
-      combine: drag.combine,
+      combine: _foldedAtTheLift(
+        drag.combine,
+        withShift: drag.foldsWithShift,
+      ),
     );
   }
 
