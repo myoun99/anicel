@@ -431,9 +431,10 @@ class EditorShortcutBindings extends ChangeNotifier {
     final held = _keysHeldAsTheyAre();
     final here = _keysOnThisMachine();
     for (final definition in definitions) {
-      // A HELD action is taken on the way past (EditorKeyHolds), never
+      // A HELD action is taken on the way past (EditorKeyHolds), and a tool
+      // modifier read by the tools (`ToolModifierHeld`) — neither is
       // dispatched as an intent.
-      if (definition.hold) {
+      if (!definition.dispatched) {
         continue;
       }
       for (final activator in activatorsFor(definition.id)) {
@@ -454,31 +455,47 @@ class EditorShortcutBindings extends ChangeNotifier {
   /// settings dialog highlights them).
   Set<String> get conflictedActionIds => _conflictedIds(_keyboardKeysOf);
 
-  /// Every key two or more actions hold, with its holders in the registry's
-  /// order — what the settings window names beside its warning (I-158).
+  /// Every key actions CLASH on ([_clashing]), with those holders in the
+  /// registry's order — what the settings window names beside its warning
+  /// (I-158).
   List<KeyClash> get keyClashes => [
     for (final MapEntry(key: at, value: holders)
         in _holdersByKey(_keyboardKeysOf).entries)
-      if (holders.length > 1)
+      if (_clashing(holders) case final clashing when clashing.isNotEmpty)
         (
           key: activatorsFor(
-            holders.first,
+            clashing.first,
           ).firstWhere((activator) => activatorKey(activator) == at),
-          holders: holders,
+          holders: clashing,
         ),
   ];
 
   Iterable<String> _keyboardKeysOf(String actionId) =>
       activatorsFor(actionId).map(activatorKey);
 
-  /// Every action id that shares one of its [keysOf] keys with another
-  /// action.
+  /// Every action id that CLASHES with another on one of its [keysOf] keys
+  /// ([_clashing]).
   Set<String> _conflictedIds<K>(
     Iterable<K> Function(String actionId) keysOf,
   ) => {
-    for (final ids in _holdersByKey(keysOf).values)
-      if (ids.length > 1) ...ids,
+    for (final ids in _holdersByKey(keysOf).values) ..._clashing(ids),
   };
+
+  /// Those of [holders] — the actions holding one key — that clash with
+  /// another of them ([EditorActionDefinition.clashesOnOneKeyWith]): a tool
+  /// modifier sharing its key with a hold is none (F-714-Q4).
+  List<String> _clashing(List<String> holders) => [
+    for (final id in holders)
+      if (holders.any((other) => other != id && _clash(id, other))) id,
+  ];
+
+  bool _clash(String a, String b) {
+    final first = definitionFor(a);
+    final second = definitionFor(b);
+    return first == null ||
+        second == null ||
+        first.clashesOnOneKeyWith(second);
+  }
 
   /// Each of the [keysOf] keys and the actions holding it — the key→actions
   /// inversion every conflict query is.

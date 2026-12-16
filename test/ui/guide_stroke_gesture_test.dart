@@ -537,11 +537,11 @@ void main() {
     });
 
     // Between strokes the line asks whether Shift is held, as its owners
-    // have it ask ([CanvasTouchContacts.shiftIsHeld]) — a hand's release
+    // have it ask ([CanvasTouchContacts.constrainIsHeld]) — a hand's release
     // lasts longer than the question takes to come round (`ShiftLine`).
     testWidgets('🚨let go and pressed again between the strokes is a new hold: '
         'the next stroke picks its own way', (tester) async {
-      final line = ShiftLine(held: CanvasTouchContacts.shiftIsHeld);
+      final line = ShiftLine(held: CanvasTouchContacts.constrainIsHeld);
       addTearDown(line.letGo);
       await tester.pumpWidget(app(CutGuides.empty, line: line));
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
@@ -567,7 +567,7 @@ void main() {
         'after, whatever the keyboard said of Shift meanwhile', (tester) async {
       ModifierKeys.debugWindowsKeyDown = (key) => key == vkShift;
       addTearDown(() => ModifierKeys.debugWindowsKeyDown = null);
-      final line = ShiftLine(held: CanvasTouchContacts.shiftIsHeld);
+      final line = ShiftLine(held: CanvasTouchContacts.constrainIsHeld);
       addTearDown(line.letGo);
       await tester.pumpWidget(app(CutGuides.empty, line: line));
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);

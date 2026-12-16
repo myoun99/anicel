@@ -60,6 +60,11 @@ import 'package:anicel/src/ui/debug/input_inspector.dart'
     show InputInspectorHost;
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
     show EditorActionIds;
+import 'package:anicel/src/ui/shortcuts/editor_shortcut_bindings.dart';
+import 'package:anicel/src/ui/shortcuts/shortcut_activator_codec.dart'
+    show modifiersAlone;
+import 'package:anicel/src/ui/shortcuts/tool_modifier.dart';
+import 'package:anicel/src/ui/shortcuts/tool_modifier_held.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 
@@ -9772,6 +9777,86 @@ void main() {
       expect(selects(region, 45, 60), isFalse, reason: 'outside the outline');
       expect(selects(region, 100, 60), isTrue, reason: 'in both');
       expect(selects(region, 130, 130), isFalse, reason: 'outside the box');
+    });
+  });
+
+  // 🗣️F-714-Q4 a (유저 2026-12-16 「뜻마다 한 줄」): a tool reads its
+  // modifier's ROW. Each case binds the meaning it drives to a key no other
+  // row holds — the rest of the rows on no key at all — so a tool reading
+  // another row, or the old key, does nothing it should.
+  group('a tool modifier rebound, the tool follows its row', () {
+    /// Every tool modifier on no key, but [keys].
+    void rebound(Map<ToolModifier, SingleActivator> keys) {
+      final bindings = EditorShortcutBindings();
+      for (final definition in bindings.definitions) {
+        final meaning = definition.toolModifier;
+        if (meaning != null) {
+          bindings.setActivators(definition.id, [?keys[meaning]]);
+        }
+      }
+      ToolModifierKeys.bound = bindings.activatorsFor;
+      addTearDown(() {
+        ToolModifierKeys.bound = null;
+        bindings.dispose();
+      });
+    }
+
+    const ctrl = SingleActivator(modifiersAlone, control: true);
+    const alt = SingleActivator(modifiersAlone, alt: true);
+
+    testWidgets('the far corner on Ctrl: Ctrl anchors the opposite corner', (
+      tester,
+    ) async {
+      rebound({ToolModifier.farCorner: ctrl});
+      final env = await pumpSelectionPanel(tester);
+      await dragOnLayer(tester, const Offset(20, 20), const Offset(70, 70));
+      env.commands.beginTransform();
+      await tester.pump();
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await dragOnLayer(tester, const Offset(70, 70), const Offset(95, 95));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await windowBehind(tester, () async => env.commands.applyTransform());
+      await tester.pump();
+
+      // 1.5× about the held TL corner (20,20), as Alt did on its own key.
+      expect(inkAt(env.coordinator, 57, 57), isNonZero);
+      expect(inkAt(env.coordinator, 80, 80), isNonZero);
+      expect(
+        inkAt(env.coordinator, 15, 15),
+        0,
+        reason: 'the far side stays — no scale about the centre',
+      );
+    });
+
+    testWidgets('the add on Ctrl, the subtract on Alt: Ctrl at the press '
+        'and Alt as the hand comes up intersect', (tester) async {
+      rebound({
+        ToolModifier.addToSelection: ctrl,
+        ToolModifier.subtractFromSelection: alt,
+      });
+      final env = await pumpSelectionPanel(tester);
+      await dragOnLayer(tester, const Offset(20, 20), const Offset(120, 120));
+      final origin = tester.getTopLeft(find.byKey(layerKey));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      final hand = await tester.startGesture(origin + const Offset(70, 10));
+      await tester.pump();
+      await hand.moveTo(origin + const Offset(100, 80));
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await hand.moveTo(origin + const Offset(140, 140));
+      await tester.pump();
+      await hand.up();
+      await tester.pump();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+
+      final region = env.commands.region!;
+      bool selects(double x, double y) =>
+          region.containsPoint(CanvasPoint(x: x, y: y));
+      expect(selects(45, 60), isFalse, reason: 'outside the drag');
+      expect(selects(100, 60), isTrue, reason: 'in both');
+      expect(selects(130, 130), isFalse, reason: 'outside the box');
     });
   });
 

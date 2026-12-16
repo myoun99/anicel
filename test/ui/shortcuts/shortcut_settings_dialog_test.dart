@@ -459,6 +459,10 @@ void main() {
       await tester.pump();
       expect(rowsListed(tester), [
         'shortcut-row-${EditorActionIds.eyedropperHold}',
+        // The tool modifiers on Alt (F-714-Q4 a), read during a drag.
+        'shortcut-row-${EditorActionIds.subtractFromSelectionModifier}',
+        'shortcut-row-${EditorActionIds.farCornerModifier}',
+        'shortcut-row-${EditorActionIds.fromCentreModifier}',
       ]);
     });
     Finder chipSays(String words) =>
@@ -1558,6 +1562,42 @@ void main() {
       expect(
         bindings.activatorsFor(pan).map(singleActivatorLabel),
         ['Alt+F9'],
+      );
+    });
+
+    // 🗣️F-714-Q4 a: a tool asks whether its modifier's keys are held.
+    testWidgets('a tool modifier\'s row takes modifiers alone — a key past '
+        'them is none, and the row waits on', (tester) async {
+      const constrain = EditorActionIds.constrainModifier;
+      final bindings = await pump(tester);
+      // Its shelf stands under 도구's rows: the row is found by its name.
+      await tester.enterText(
+        search,
+        bindings.definitionFor(constrain)!.label,
+      );
+      await tester.pump();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('shortcut-unassign-$constrain')),
+      );
+      await tester.pump();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('shortcut-record-$constrain')),
+      );
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f9);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pump();
+      expect(hint(), findsOneWidget, reason: 'still waiting');
+      expect(bindings.activatorsFor(constrain), isEmpty);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(hint(), findsNothing);
+      expect(
+        bindings.activatorsFor(constrain).map(singleActivatorLabel),
+        ['Ctrl'],
       );
     });
 

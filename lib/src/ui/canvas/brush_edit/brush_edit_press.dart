@@ -35,8 +35,9 @@ class _BrushEditPress {
     _state._activeDrawingPointer,
   );
 
-  /// Whether the stroke's Shift is held now — the key, or a finger.
-  bool get shiftHeld => ModifierKeys.isShiftPressed || aFingerHoldsShift;
+  /// Whether the stroke's constraint is held now — its key
+  /// ([ToolModifier.constrain], F-714-Q4 a), or a finger.
+  bool get constrainHeld => ToolModifier.constrain.isHeld || aFingerHoldsShift;
 
   /// R26 #5: a second finger landed SOMEWHERE on the ink surfaces — maybe
   /// on a sibling view, whose pointer this view will never see. A live

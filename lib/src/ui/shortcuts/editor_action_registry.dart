@@ -30,6 +30,7 @@ import '../text/model_vocabulary.dart'
 import 'sheet_arrow.dart' show SheetArrow, SheetKeys, SheetMove;
 import 'shortcut_activator_codec.dart' show modifiersAlone;
 import 'shortcut_shelf.dart';
+import 'tool_modifier.dart';
 
 /// The single shortcut intent: every editor action dispatches through ONE
 /// intent type carrying its [actionId], so the app mounts exactly one
@@ -65,6 +66,7 @@ class EditorActionDefinition {
     this.panelButton = false,
     this.platforms,
     this.icon,
+    this.toolModifier,
   }) : composedName = null;
 
   /// An action whose name is COMPOSED rather than tabled: [name] says it in
@@ -89,7 +91,8 @@ class EditorActionDefinition {
        sheetMove = null,
        brushPress = null,
        platforms = null,
-       icon = null;
+       icon = null,
+       toolModifier = null;
 
   final String id;
   final String label;
@@ -215,6 +218,36 @@ class EditorActionDefinition {
   /// 🗣️I-103-Q2 (유저 2026-10-16): the window's full screen is a switch on
   /// the desktops only — 「아이패드 · 안드로이드에는 이 줄이 없다」.
   final Set<TargetPlatform>? platforms;
+
+  /// The meaning a TOOL MODIFIER row holds the keys of, or null for every
+  /// other action (F-714-Q4 a). Like a [hold] it is never an intent — a
+  /// tool reads whether its keys are held (`ToolModifierHeld`) — and its
+  /// keys are modifiers alone.
+  final ToolModifier? toolModifier;
+
+  /// Whether the action runs as an intent through the Shortcuts map — not
+  /// a [hold], taken on the way past, nor a [toolModifier], read by tools.
+  bool get dispatched => !hold && toolModifier == null;
+
+  /// Whether this action and [other], holding one key, CLASH: the key would
+  /// answer both at once.
+  ///
+  /// 🗣️F-714-Q4 (the why its answer was given on): 「누르기 전 홀드와 끄는
+  /// 도중 수정자가 같은 키여도 충돌로 안 세고, 같은 때 읽는 두 줄이 같은
+  /// 키면 충돌」. Two rows that are no tool modifier always clash; a tool
+  /// modifier and a row that is none never do — a key held before a press
+  /// is the hold's, one pressed during it the tool's (-Q1 b), and a key
+  /// pressed alone runs only with nothing between (F-603-Q1); two tool
+  /// modifiers clash where one drag reads both in one moment
+  /// ([toolModifiersReadTogether]).
+  bool clashesOnOneKeyWith(EditorActionDefinition other) {
+    final mine = toolModifier;
+    final theirs = other.toolModifier;
+    if (mine == null || theirs == null) {
+      return mine == theirs;
+    }
+    return toolModifiersReadTogether(mine, theirs);
+  }
 
   /// Whether this platform offers the action ([platforms]).
   bool get offeredHere => platforms?.contains(defaultTargetPlatform) ?? true;
@@ -683,6 +716,16 @@ abstract final class EditorActionIds {
 
   /// The eyedropper while its key is held (I-15, F-603).
   static const eyedropperHold = 'eyedropper-hold';
+
+  /// The TOOL MODIFIERS, a meaning's row each (F-714-Q4 a —
+  /// [EditorActionDefinition.toolModifier]).
+  static const constrainModifier = 'tool-modifier-constrain';
+  static const addToSelectionModifier = 'tool-modifier-add-to-selection';
+  static const subtractFromSelectionModifier =
+      'tool-modifier-subtract-from-selection';
+  static const farCornerModifier = 'tool-modifier-far-corner';
+  static const fromCentreModifier = 'tool-modifier-from-centre';
+  static const grabTextBoxModifier = 'tool-modifier-grab-text-box';
   static const playbackToggle = 'playback-toggle';
 
   /// The frame panels' transport's 「처음으로」 (F-261).
@@ -1482,6 +1525,51 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     shelf: ShortcutShelf.tools,
     defaultActivators: [SingleActivator(modifiersAlone, alt: true)],
     hold: true,
+  ),
+  // 🗣️F-714-Q1 ① · -Q4 a (유저 2026-12-16 「도구 수정자도 그냥 단축키에 싹
+  // 등록하자」 · 「뜻마다 한 줄」): each with the key every tool read for it
+  // till then (the law card's modifier table, 2026-11-01).
+  const EditorActionDefinition(
+    id: EditorActionIds.constrainModifier,
+    label: 'Constrain (one way · 45° · ratio)',
+    shelf: ShortcutShelf.toolModifiers,
+    defaultActivators: [SingleActivator(modifiersAlone, shift: true)],
+    toolModifier: ToolModifier.constrain,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.addToSelectionModifier,
+    label: 'Add to the selection',
+    shelf: ShortcutShelf.toolModifiers,
+    defaultActivators: [SingleActivator(modifiersAlone, shift: true)],
+    toolModifier: ToolModifier.addToSelection,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.subtractFromSelectionModifier,
+    label: 'Subtract from the selection',
+    shelf: ShortcutShelf.toolModifiers,
+    defaultActivators: [SingleActivator(modifiersAlone, alt: true)],
+    toolModifier: ToolModifier.subtractFromSelection,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.farCornerModifier,
+    label: 'Scale from the far corner',
+    shelf: ShortcutShelf.toolModifiers,
+    defaultActivators: [SingleActivator(modifiersAlone, alt: true)],
+    toolModifier: ToolModifier.farCorner,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.fromCentreModifier,
+    label: 'Draw from the centre',
+    shelf: ShortcutShelf.toolModifiers,
+    defaultActivators: [SingleActivator(modifiersAlone, alt: true)],
+    toolModifier: ToolModifier.fromCentre,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.grabTextBoxModifier,
+    label: 'Grab the text box while typing',
+    shelf: ShortcutShelf.toolModifiers,
+    defaultActivators: [SingleActivator(modifiersAlone, control: true)],
+    toolModifier: ToolModifier.grabTextBox,
   ),
   // 🗣️F-560 (유저 2026-11-04): 「채우기도구의 채우기를 F로. 채우기도구 자체
   // 단축키는 해제」 — F went from the tool to its 채우기 tile.

@@ -205,7 +205,7 @@ class _CanvasPanelLine implements GradientLine {
     // ↩️The key alone till 2026-11-30: a finger on the glass is the shape
     // tool line's Shift (I-69-Q5, 유저 10-08 「그냥 터치면 수정자」), and
     // this is that line (H119).
-    keepsRatio: CanvasTouchContacts.shiftIsHeld(besides: besides),
+    keepsRatio: CanvasTouchContacts.constrainIsHeld(besides: besides),
   );
 
   /// The shape tool's line from [from] to [to], both on the canvas — kept
@@ -243,7 +243,7 @@ class _CanvasPanelLine implements GradientLine {
     final line = _straight(
       seat.pointOnTheCanvas(from),
       seat.pointOnTheCanvas(hand),
-      keepsRatio: CanvasTouchContacts.shiftIsHeld(besides: pointer),
+      keepsRatio: CanvasTouchContacts.constrainIsHeld(besides: pointer),
     );
     return line == null ? hand : seat.pointOnTheRow(line.points.last) ?? hand;
   }

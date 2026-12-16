@@ -1016,12 +1016,12 @@ class _SheetInkLayerState extends State<SheetInkLayer> {
 
   /// Each window's line Shift holds past a stroke ([ShiftLine], I-121) —
   /// its own, as its view draws in its own cel. Each asks whether Shift is
-  /// still held as the canvas's does ([CanvasTouchContacts.shiftIsHeld],
+  /// still held as the canvas's does ([CanvasTouchContacts.constrainIsHeld],
   /// F-592), and goes with its window ([_releaseWindowsGone]).
   final Map<String, ShiftLine> _shiftLines = {};
 
   static ShiftLine _aShiftLine() =>
-      ShiftLine(held: CanvasTouchContacts.shiftIsHeld);
+      ShiftLine(held: CanvasTouchContacts.constrainIsHeld);
 
   /// Where the sheet's panel asks what takes a shape (F-420).
   SheetShapeTargets? _shapeTargets;

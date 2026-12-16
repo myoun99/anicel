@@ -17,7 +17,6 @@ import '../timeline/memo_token.dart'
 import '../timeline/axis_turn.dart' show sizedAlong;
 import '../debug/repaint_cause.dart';
 import '../../services/command.dart';
-import '../../services/input/modifier_keys.dart';
 import '../../services/input/pen_path.dart';
 import '../../services/input/pen_pose.dart';
 import '../../services/input/pen_sidecars.dart';
@@ -172,6 +171,8 @@ import '../shortcuts/editor_action_icons.dart'
     show editorActionGlyph, editorActionIcon;
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
+import '../shortcuts/tool_modifier.dart';
+import '../shortcuts/tool_modifier_held.dart';
 import '../text/app_strings.dart';
 import '../text/text_measure.dart';
 import '../listenable_rebind.dart';
@@ -3075,10 +3076,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// hand draws here, the stroke's, the lasso's and the stamp's, so a line
   /// a hold kept goes on whichever of them draws next. It asks whether
   /// Shift is still held, by the key or by a finger resting on the glass
-  /// ([CanvasTouchContacts.shiftIsHeld]), for as long as it keeps one
+  /// ([CanvasTouchContacts.constrainIsHeld]), for as long as it keeps one
   /// (F-592), and goes with the panel ([_stopHearingTheHand]).
   final ShiftLine _shiftLine = ShiftLine(
-    held: CanvasTouchContacts.shiftIsHeld,
+    held: CanvasTouchContacts.constrainIsHeld,
   );
 
   /// The hand as the app hears it beyond this canvas, for the panel's life:

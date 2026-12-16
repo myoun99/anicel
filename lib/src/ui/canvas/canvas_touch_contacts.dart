@@ -8,7 +8,8 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/foundation.dart' show VoidCallback;
 
 import '../../models/app_input_settings.dart';
-import '../../services/input/modifier_keys.dart';
+import '../shortcuts/tool_modifier.dart';
+import '../shortcuts/tool_modifier_held.dart';
 
 /// The ink views' SHARED finger census (R26 #5).
 ///
@@ -84,9 +85,10 @@ class CanvasTouchContacts {
   static bool aFingerDownBesides(int? pointer) =>
       _appWide.any((finger) => finger != pointer);
 
-  /// Whether Shift is held at all — by the key ([ModifierKeys], which on
-  /// Windows asks Windows) or by a finger resting on the glass beside the
-  /// press [besides], if one is down ([aFingerDownBesides]). Asked BETWEEN
+  /// Whether the constraint is held at all — by its key
+  /// ([ToolModifier.constrain], F-714-Q4 a — Shift unless rebound) or by a
+  /// finger resting on the glass beside the press [besides], if one is down
+  /// ([aFingerDownBesides]). Asked BETWEEN
   /// presses by what the line Shift holds past a stroke, for as long as it
   /// keeps one (`ShiftLine`, F-592), and by the line run from the last
   /// stroke while the hand aims and lands it (`_CanvasPanelLine`, H119).
@@ -95,8 +97,8 @@ class CanvasTouchContacts {
   /// ([aFingerHoldsAStrokesShift]): that is the next press's to say, of the
   /// stroke it starts. ↩️The canvas panel and the timesheet's layer each
   /// spelled this at a finger's lift, and each heard the keyboard beside it.
-  static bool shiftIsHeld({int? besides}) =>
-      ModifierKeys.isShiftPressed || aFingerDownBesides(besides);
+  static bool constrainIsHeld({int? besides}) =>
+      ToolModifier.constrain.isHeld || aFingerDownBesides(besides);
 
   /// Whether a finger beside [pointer] holds a STROKE'S Shift: one resting
   /// on the glass ([aFingerDownBesides]), behind the switch that gives a

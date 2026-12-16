@@ -22,6 +22,8 @@ import '../debug/input_inspector.dart';
 import '../debug/pen_into_the_line.dart';
 import '../debug/stroke_steps.dart';
 import '../brush/brush_tool_state.dart' show CanvasTool;
+import '../shortcuts/tool_modifier.dart';
+import '../shortcuts/tool_modifier_held.dart';
 import '../../models/app_input_settings.dart';
 import '../../models/brush_blend_mode.dart';
 import '../../models/brush_correction.dart';

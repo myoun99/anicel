@@ -262,6 +262,13 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
     if (isModifierKey(key)) {
       return KeyEventResult.handled;
     }
+    // ⚠️MY READING (F-714-Q4 a): a tool modifier's row takes modifiers
+    // alone — a tool asks whether they are held, and a key past them would
+    // stand on the row reading nothing. The row waits on.
+    if (recording case _ForAction(:final actionId)
+        when widget.bindings.definitionFor(actionId)?.toolModifier != null) {
+      return KeyEventResult.handled;
+    }
     // 🚨Recorded by the character it types on the machine's keyboard
     // (`KeyboardBoard.nameOf`): JIS's ^ key is `caret`, not the `quote`
     // Windows hands it as — the key its own law presses it on

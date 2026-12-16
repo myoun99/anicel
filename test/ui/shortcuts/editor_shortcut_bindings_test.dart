@@ -28,8 +28,11 @@ void main() {
       };
 
       // One entry per key the preset gives an action, each dispatching its
-      // action id — a HELD action excepted (I-15, pinned below).
-      for (final definition in editorActionDefinitions.where((d) => !d.hold)) {
+      // action id — a HELD action excepted (I-15, pinned below), and a tool
+      // modifier, which tools read (F-714-Q4 a).
+      for (final definition in editorActionDefinitions.where(
+        (d) => d.dispatched,
+      )) {
         for (final activator in presetActivators(preset, definition)) {
           final intent = map[activator];
           expect(intent, isA<EditorActionIntent>(), reason: definition.id);

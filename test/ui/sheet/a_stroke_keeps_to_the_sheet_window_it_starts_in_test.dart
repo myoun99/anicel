@@ -488,7 +488,7 @@ void main() {
 
       // I-121-Q1: a finger's Shift (the switch on) let go is the key let go:
       // the one question the windows' lines ask counts the fingers on the
-      // glass with the key ([CanvasTouchContacts.shiftIsHeld]).
+      // glass with the key ([CanvasTouchContacts.constrainIsHeld]).
       testWidgets('🚨a finger holding Shift, lifted and laid down again, is a '
           'new hold: the press lands where it is', (tester) async {
         AppInput.settings.value = AppInputSettings.testCorpusBaseline

@@ -96,7 +96,8 @@ class _BrushEditStroke {
   /// kept. Asked once the pen is the stroke's, so the finger drawing it is
   /// no Shift.
   CanvasPoint _onTheShiftLine(CanvasPoint pressed) {
-    final line = _state.widget.shiftLine?..heldNow(_state._press.shiftHeld);
+    final line = _state.widget.shiftLine
+      ?..heldNow(_state._press.constrainHeld);
     return line?.onTheLine(pressed, space: _state.widget.guideSpace) ??
         pressed;
   }
@@ -574,7 +575,7 @@ class _BrushEditStroke {
   /// HERE as the stroke goes, and at its press only for the line a hold
   /// kept ([beginStroke], I-121): of the keyboard, and of a finger resting
   /// on the glass where the switch says so (I-61-Q3,
-  /// [_BrushEditPress.shiftHeld]).
+  /// [_BrushEditPress.constrainHeld]).
   ///
   /// 🚨The keyboard through [ModifierKeys], whatever draws: a pen's stroke
   /// on Windows never locked while the engine's own record said Shift was
@@ -588,7 +589,7 @@ class _BrushEditStroke {
     }
     for (final locked in lock.follow(
       canvasPosition,
-      shift: _state._press.shiftHeld,
+      shift: _state._press.constrainHeld,
     )) {
       advanceStrokeTo(locked);
     }

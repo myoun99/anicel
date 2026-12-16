@@ -12,7 +12,8 @@ import '../../models/canvas_viewport.dart';
 import '../../models/cut_piece.dart';
 import '../../models/drawing_guide.dart';
 import '../../services/guide_geometry.dart';
-import '../../services/input/modifier_keys.dart' show ModifierKeys;
+import '../shortcuts/tool_modifier.dart';
+import '../shortcuts/tool_modifier_held.dart';
 import '../../services/transform_box_law.dart';
 import '../../models/app_input_settings.dart';
 import '../export/offscreen_raster.dart' show rasterizeOffscreen;
@@ -949,9 +950,10 @@ class _GuideEditLayerState extends State<GuideEditLayer> {
   CanvasPoint _canvasPoint(Offset local) =>
       widget.viewport.viewportOffsetToCanvas(local);
 
-  /// Where the hand at [local] puts [handle]: under it — or, while Shift is
-  /// held, only as far from where the handle stood as the hand went the
-  /// one way it went further (I-136, [TransformBoxLaw.oneWay]): the key, or
+  /// Where the hand at [local] puts [handle]: under it — or, while the
+  /// constraint is held, only as far from where the handle stood as the
+  /// hand went the one way it went further (I-136,
+  /// [TransformBoxLaw.oneWay]): its key ([ToolModifier.constrain]), or
   /// a finger beside a pen's or a mouse's drag
   /// ([CanvasTouchContacts.aFingerHoldsAMovesShift]). An angle's handle
   /// turns a line rather than moving a point, and takes none.
@@ -961,7 +963,7 @@ class _GuideEditLayerState extends State<GuideEditLayer> {
         handle.kind == GuideHandleKind.origin ||
         handle.kind == GuideHandleKind.vanishingPoint;
     final held =
-        ModifierKeys.isShiftPressed ||
+        ToolModifier.constrain.isHeld ||
         CanvasTouchContacts.aFingerHoldsAMovesShift(byTouch: _byTouch);
     if (!movesAPoint || !held) {
       return pointer;

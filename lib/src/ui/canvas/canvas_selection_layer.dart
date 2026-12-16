@@ -31,7 +31,6 @@ import '../../services/canvas_selection_region.dart';
 import '../../services/command.dart' show WorkAhead;
 import '../../services/guide_geometry.dart';
 import '../../services/guide_stroke_input.dart' show ShiftLine;
-import '../../services/input/modifier_keys.dart';
 import '../../services/input/pen_path.dart';
 import '../../services/resample/resample_kernel.dart';
 import '../../services/stamp_carry.dart';
@@ -44,6 +43,8 @@ import '../dialogs/behind_the_wait_window.dart';
 import '../shortcuts/editor_action_icons.dart' show editorActionGlyph;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
+import '../shortcuts/tool_modifier.dart';
+import '../shortcuts/tool_modifier_held.dart';
 import '../text/app_strings.dart' show AppText;
 import '../timeline/memo_token.dart';
 import '../widgets/app_icon_button.dart';
@@ -1174,7 +1175,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       dy: _moveScreenDelta.dy,
     );
     return TransformBoxLaw.wholePixels(
-      _shiftHeld ? TransformBoxLaw.oneWay(travel) : travel,
+      _constrainHeld ? TransformBoxLaw.oneWay(travel) : travel,
     );
   }
 
@@ -1224,7 +1225,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   bool _aModifierFingerBeside(int? pointer, {required bool taken}) =>
       taken && CanvasTouchContacts.aFingerDownBesides(pointer);
 
-  /// Whether the scale modifier is held — by key or by finger.
+  /// Whether the scale modifier is held — by its key
+  /// ([ToolModifier.farCorner], F-714-Q4 a) or by finger.
   ///
   /// ⚠️Read at EVERY solve, which is the whole of 유저's 「입구 하나로 하되
   /// 두개의 동작을 지원」: held before the press and pressed during the drag
@@ -1232,7 +1234,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// 2026-12-16): a key held BEFORE the press is the hold it is bound to
   /// where one is — Alt is the eyedropper's, or TVPaint's pan — so there
   /// it is the key pressed during the drag that reaches this.
-  bool get _scaleModifierHeld => ModifierKeys.isAltPressed || _aModifierFinger;
+  bool get _scaleModifierHeld =>
+      ToolModifier.farCorner.isHeld || _aModifierFinger;
 
   /// Whether the drag in hand reads a finger laid down beside it as the
   /// MODIFIER, rather than as the navigate signal that cancels it: a
@@ -1285,11 +1288,12 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// its regular polygon, which are every verb's ([polygonCorners]). Its
   /// ratio is kept by the
   /// tool's switch turned the other way round while the modifier is held —
-  /// Shift, or the finger ([_aModifierFinger]). It is drawn from the centre
-  /// by the switch turned the other way round while Alt is held (🗣️I-190-Q2:
-  /// 「설정 스위치 + Alt(누르는 동안 반대로)」 — the ratio lock's law); Alt by
-  /// the key alone: a finger beside the drag is the ratio lock's modifier
-  /// ([_shiftHeld]), and the switch is the tablet's way in.
+  /// the constraint's key, or the finger ([_aModifierFinger]). It is drawn
+  /// from the centre by the switch turned the other way round while
+  /// [ToolModifier.fromCentre]'s key is held (🗣️I-190-Q2: 「설정 스위치 +
+  /// Alt(누르는 동안 반대로)」 — the ratio lock's law); by the key alone: a
+  /// finger beside the drag is the ratio lock's modifier
+  /// ([_constrainHeld]), and the switch is the tablet's way in.
   ///
   /// ⚠️Read at every move, like [_scaleModifierHeld]. 🗣️F-714-Q1 (유저
   /// 2026-12-16): an Alt held BEFORE the press is the hold it is bound
@@ -1303,17 +1307,18 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     }
     final options = widget.shapeOptions();
     return ShapeDrawnAs(
-      keepsRatio: options.ratioLock != _shiftHeld,
+      keepsRatio: options.ratioLock != _constrainHeld,
       lineStep: options.snapAngle,
-      fromCenter: options.fromCenter != ModifierKeys.isAltPressed,
+      fromCenter: options.fromCenter != ToolModifier.fromCentre.isHeld,
       roundness: options.roundness,
       corners: corners,
     );
   }
 
-  /// Whether the drag's Shift is held now — the key, or the finger the drag
-  /// reads as one ([_dragTakesAModifierTouch]).
-  bool get _shiftHeld => ModifierKeys.isShiftPressed || _aModifierFinger;
+  /// Whether the drag's constraint is held now — its key
+  /// ([ToolModifier.constrain], F-714-Q4 a), or the finger the drag reads
+  /// as one ([_dragTakesAModifierTouch]).
+  bool get _constrainHeld => ToolModifier.constrain.isHeld || _aModifierFinger;
 
   /// A selection the USER made.
   ///
@@ -3161,9 +3166,9 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       _noSessionUnderANewOutline();
       final folds = _toolFolds;
       final byTouch = event.kind == PointerDeviceKind.touch;
-      // [_shiftHeld], of the drag this press starts — there is none yet.
+      // [_constrainHeld], of the drag this press starts — there is none yet.
       widget.shiftLine?.heldNow(
-        ModifierKeys.isShiftPressed ||
+        ToolModifier.constrain.isHeld ||
             _aModifierFingerBeside(
               event.pointer,
               taken: _aMarqueeTakesAModifierTouch(byTouch: byTouch, travel: 0),
@@ -3180,7 +3185,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
           guides: widget.guides ?? CutGuides(),
           zoom: widget.viewport.zoom,
           combine: folds ? _foldModeNow() : null,
-          shiftAtThePress: ModifierKeys.isShiftPressed,
+          addAtThePress: ToolModifier.addToSelection.isHeld,
           byTouch: byTouch,
           line: widget.shiftLine,
         );
@@ -3504,7 +3509,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         ..update(
           _toCanvas(point.localPosition),
           drawnAs: _shapeDrawnAsNow,
-          shift: _shiftHeld,
+          shift: _constrainHeld,
         );
 
   /// Every branch below mutates the open warp, and every one of them must
@@ -3595,7 +3600,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// anchor, a warp point: kept to one way from where it went down while
   /// Shift is held (I-136, [TransformBoxLaw.oneWayFrom]).
   CanvasPoint _movedPointer(TransformDrag drag, CanvasPoint pointer) =>
-      _shiftHeld
+      _constrainHeld
       ? TransformBoxLaw.oneWayFrom(drag.startPointer, pointer)
       : pointer;
 
@@ -3794,7 +3799,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     commands.addPolygonPoint(
       tapped,
       combine: _toolFolds ? _foldModeNow() : null,
-      foldsWithShift: _toolFolds && ModifierKeys.isShiftPressed,
+      foldsWithAdd: _toolFolds && ToolModifier.addToSelection.isHeld,
     );
   }
 
@@ -3812,7 +3817,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     }
     final combine = _foldedAtTheLift(
       commands.polygonCombine,
-      withShift: commands.polygonFoldsWithShift,
+      withAdd: commands.polygonFoldsWithAdd,
     );
     final drawn = commands.takePolygonShape();
     if (drawn != null) {
@@ -3911,33 +3916,35 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
 
   /// The mode an outline begun now folds under (R26 #16): the tool
   /// setting, unless the PS/CSP modifier chord overrides it for this one
-  /// outline — Shift adds, Alt subtracts, Shift+Alt intersects.
+  /// outline — [ToolModifier.addToSelection]'s key adds (Shift),
+  /// [ToolModifier.subtractFromSelection]'s subtracts (Alt), both
+  /// intersect (F-714-Q4 a: their rows' keys).
   ///
   /// 🗣️READ WHERE THE OUTLINE BEGINS — a drag's press, a polygon's first
   /// vertex (I-110-Q1, 유저 2026-10-20: 「누른 시점으로 가른다」): a Shift
   /// pressed while a lasso runs is its 45° lock ([MarqueeDrag.update]), as
   /// a stroke's is. ↩️It was read at the RELEASE, for changing one's mind
-  /// mid-drag, until the lasso's Shift came to lock the trace. An Alt is
-  /// read again as the hand comes up ([_foldedAtTheLift], F-714-Q2 a).
+  /// mid-drag, until the lasso's Shift came to lock the trace. The subtract
+  /// is read again as the hand comes up ([_foldedAtTheLift], F-714-Q2 a).
   SelectionCombineMode _foldModeNow() {
-    final shift = ModifierKeys.isShiftPressed;
-    final alt = ModifierKeys.isAltPressed;
-    if (shift && alt) {
+    final add = ToolModifier.addToSelection.isHeld;
+    final subtract = ToolModifier.subtractFromSelection.isHeld;
+    if (add && subtract) {
       return SelectionCombineMode.intersect;
     }
-    if (shift) {
+    if (add) {
       return SelectionCombineMode.add;
     }
-    if (alt) {
+    if (subtract) {
       return SelectionCombineMode.subtract;
     }
     return _toolsFoldMode;
   }
 
   /// The mode an outline folds under as the hand comes up: [begun], read
-  /// where it began ([_foldModeNow]) — but with Alt held now, a subtract,
-  /// or an intersect where [begun] took a Shift ([withShift]). Null stays
-  /// null: the verbs that fold nothing.
+  /// where it began ([_foldModeNow]) — but with the subtract held now, a
+  /// subtract, or an intersect where [begun] took the add ([withAdd]).
+  /// Null stays null: the verbs that fold nothing.
   ///
   /// 🗣️F-714-Q2 a (유저 2026-12-16, 「손을 뗄 때 Alt 가 눌려 있으면
   /// 빼기」): an Alt held before the press is the hold's — the eyedropper,
@@ -3947,12 +3954,12 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// are held. ↩️Alt was read where the outline began alone (I-110-Q1).
   SelectionCombineMode? _foldedAtTheLift(
     SelectionCombineMode? begun, {
-    required bool withShift,
+    required bool withAdd,
   }) {
-    if (begun == null || !ModifierKeys.isAltPressed) {
+    if (begun == null || !ToolModifier.subtractFromSelection.isHeld) {
       return begun;
     }
-    return withShift
+    return withAdd
         ? SelectionCombineMode.intersect
         : SelectionCombineMode.subtract;
   }
@@ -3989,7 +3996,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       before: drag.before,
       combine: _foldedAtTheLift(
         drag.combine,
-        withShift: drag.foldsWithShift,
+        withAdd: drag.foldsWithAdd,
       ),
     );
   }

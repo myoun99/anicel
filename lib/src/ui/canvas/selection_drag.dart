@@ -216,7 +216,8 @@ final class TurningShape {
 final class MarqueeDrag extends SelectionDrag {
   /// A drag pressed at [at]. A path traced under the hold that kept [line]
   /// starts on it and goes along it, as a stroke does (I-121) — unless the
-  /// Shift held at the press is the fold's, whose hold keeps no line.
+  /// add held at the press ([addAtThePress]) is the fold's, whose hold
+  /// keeps no line.
   factory MarqueeDrag({
     required int pointer,
     required CanvasShapeKind shapeKind,
@@ -225,12 +226,12 @@ final class MarqueeDrag extends SelectionDrag {
     required CutGuides guides,
     required double zoom,
     SelectionCombineMode? combine,
-    bool shiftAtThePress = false,
+    bool addAtThePress = false,
     bool byTouch = false,
     ShiftLine? line,
   }) {
-    final shiftIsTheFolds = combine != null && shiftAtThePress;
-    final traceLine = shiftIsTheFolds ? null : line;
+    final addIsTheFolds = combine != null && addAtThePress;
+    final traceLine = addIsTheFolds ? null : line;
     final traces = tracesPointerPath(shapeKind);
     final pressed = traces ? traceLine?.onTheLine(at) ?? at : at;
     return MarqueeDrag._(
@@ -247,8 +248,7 @@ final class MarqueeDrag extends SelectionDrag {
             )
           : null,
       combine: combine,
-      foldsWithShift: shiftIsTheFolds,
-      shiftIsTheFolds: shiftIsTheFolds,
+      foldsWithAdd: addIsTheFolds,
       byTouch: byTouch,
     );
   }
@@ -260,14 +260,13 @@ final class MarqueeDrag extends SelectionDrag {
     required this.start,
     required StrokeLock? lock,
     required this.combine,
-    required this.foldsWithShift,
-    required bool shiftIsTheFolds,
+    required this.foldsWithAdd,
     required this.byTouch,
   }) : _current = start,
        _corner = start,
        _traced = [if (lock != null) start],
        _lock = lock,
-       _shiftIsTheFolds = shiftIsTheFolds;
+       _constrainIsTheFolds = foldsWithAdd;
 
   /// Which outline this drag traces — fixed at the press, because the tool
   /// setting must not change what a gesture already started drawing.
@@ -286,9 +285,9 @@ final class MarqueeDrag extends SelectionDrag {
   /// for the verbs that fold nothing (cut, shape fill, the shape tool).
   final SelectionCombineMode? combine;
 
-  /// Whether [combine] took a Shift held at the press — what an Alt held
-  /// as the hand comes up folds with (`_foldedAtTheLift`).
-  final bool foldsWithShift;
+  /// Whether [combine] took the add held at the press — what the subtract
+  /// held as the hand comes up folds with (`_foldedAtTheLift`).
+  final bool foldsWithAdd;
 
   /// The traced path's lock — the stroke's own ([StrokeLock]): Shift's
   /// eight ways while it is held, the snapping perspectives' rays where it
@@ -297,10 +296,13 @@ final class MarqueeDrag extends SelectionDrag {
   /// corners, which have no path to lock.
   final StrokeLock? _lock;
 
-  /// Whether the Shift held now is still the one the FOLD took at the
-  /// press (I-110-Q1 — Photoshop's read: held before the drag it adds, and
-  /// only a Shift pressed again during it locks the trace).
-  bool _shiftIsTheFolds;
+  /// Whether the constraint held now is still the key the FOLD took at the
+  /// press (I-110-Q1 — Photoshop's read: Shift held before the drag adds,
+  /// and only a Shift pressed again during it locks the trace). ⚠️MY
+  /// READING where the two rows hold different keys (F-714-Q4 a): an add
+  /// held at the press keeps the constraint held with it from locking, as
+  /// the one Shift did, till the constraint is let go.
+  bool _constrainIsTheFolds;
 
   /// Where the drag went down, in canvas space.
   final CanvasPoint start;
@@ -368,8 +370,8 @@ final class MarqueeDrag extends SelectionDrag {
   /// went down, the hand at one corner and its mirror at the other
   /// (`ShapeToolOptions.fromCenter`, I-190-Q2) — a kept ratio kept about it
   /// too. A shape that is the hand's own path has neither, and goes where
-  /// its lock takes it, [shift] being whether Shift is held now
-  /// ([StrokeLock.follow]).
+  /// its lock takes it, [shift] being whether the constraint is held now
+  /// (Shift unless rebound — [StrokeLock.follow]).
   void update(
     CanvasPoint at, {
     ShapeDrawnAs drawnAs = ShapeDrawnAs.dragged,
@@ -393,9 +395,9 @@ final class MarqueeDrag extends SelectionDrag {
     final lock = _lock;
     if (lock != null) {
       if (!shift) {
-        _shiftIsTheFolds = false;
+        _constrainIsTheFolds = false;
       }
-      _trace(lock.follow(at, shift: shift && !_shiftIsTheFolds));
+      _trace(lock.follow(at, shift: shift && !_constrainIsTheFolds));
     } else if (shapeKind == CanvasShapeKind.line) {
       // The line has no outline for the ants to walk; what they draw while
       // it is dragged is the line itself, end to end.
