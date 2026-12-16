@@ -1,11 +1,15 @@
 import '../../models/bitmap_surface.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
+import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/timesheet_sheet_kind.dart' show CompanySheet;
 import '../../services/command.dart' show WorkAhead;
+import '../../services/commands/cut_command_coordinator.dart'
+    show DuplicatedCut;
 import '../../services/commands/cut_insertion.dart'
     show CutLanding, cutLandingInBlock;
+import '../../services/commands/link_mirror.dart' show linksWithinBlock;
 import '../../services/media/media_byte_source.dart' show MediaByteSource;
 import '../../services/persistence/media_staging_store.dart';
 import '../../services/project_lookup.dart' show cutPositionOf;
@@ -120,7 +124,7 @@ class CutClipboard implements BringsMedia {
     if (cuts.isEmpty || handHoldsUnreadRows) {
       return;
     }
-    _bank([for (final cut in cuts) _copyOf(cut)]);
+    _bank(_copiesOf(cuts));
   }
 
   /// Whether a 잘라내기 lifts the cuts in hand — the delete's own answer
@@ -137,7 +141,7 @@ class CutClipboard implements BringsMedia {
     if (!canCut || handHoldsUnreadRows) {
       return;
     }
-    final taken = [for (final cut in _cutsInHand) _copyOf(cut)];
+    final taken = _copiesOf(_cutsInHand);
     _cutVerbs.deleteActiveCut();
     _bank(taken);
   }
@@ -178,8 +182,22 @@ class CutClipboard implements BringsMedia {
     );
   }
 
-  _CopiedCut _copyOf(Cut cut) =>
-      _CopiedCut(source: cut, pictures: _copies.shownBy(cut));
+  /// [cuts] as the board takes them: each as it stands, what it shows, and
+  /// which of those before it it is a 겸용 of (F-720, [linksWithinBlock]) —
+  /// read in the project they stand in, before a 잘라내기 lifts them.
+  List<_CopiedCut> _copiesOf(List<Cut> cuts) {
+    final partners = linksWithinBlock(_project.repository.requireProject(), [
+      for (final cut in cuts) cut.id,
+    ]);
+    return [
+      for (final (at, cut) in cuts.indexed)
+        _CopiedCut(
+          source: cut,
+          pictures: _copies.shownBy(cut),
+          partner: partners[at],
+        ),
+    ];
+  }
 
   /// WHERE A PASTE LANDS: right after the band of cuts when one is up —
   /// where a duplicate of them lands (F-455-Q1) — and elsewhere where a new
@@ -287,23 +305,44 @@ class CutClipboard implements BringsMedia {
     );
     _project.historyManager.runAsOneStep('Paste cuts', () {
       landArrival(_project, arrival);
+      final made = <CutId>[];
       for (final (at, cut) in copy.cuts.indexed) {
-        final landed = _project.cutCommandCoordinator.copyCut(
+        final coordinator = _project.cutCommandCoordinator;
+        final landed = coordinator.copyCut(
           _respelled(cut.source, arrival.respell),
           landing: cutLandingInBlock(landing, at: at, cut: cut.source),
           newName: keepNames ? cut.source.name : null,
         );
-        _copies.carry(
-          shown: cut.pictures,
-          copy: landed.cutId,
-          rows: landed.rows,
-          cels: landed.minted,
-        );
+        made.add(landed.cutId);
+        switch (cut.partner) {
+          case final partner?:
+            coordinator.linkAsItStands(
+              landed,
+              sourceCutId: made[partner],
+              carry: (landed, replaced) => _carry(cut, landed, replaced),
+            );
+          case null:
+            _carry(cut, landed, const {});
+        }
       }
     });
     _changes.refreshAfterCutCommand();
     _changes.notifyChanged();
   }
+
+  /// What [cut] showed onto its copy [landed] — but the cels of it a 겸용
+  /// conversion [replaced] with its source's namesakes: no row shows those,
+  /// so they are never stored.
+  void _carry(_CopiedCut cut, DuplicatedCut landed, Set<FrameId> replaced) =>
+      _copies.carry(
+        shown: cut.pictures.withoutCels({
+          for (final MapEntry(key: cel, value: copy) in landed.minted.entries)
+            if (replaced.contains(copy)) cel,
+        }),
+        copy: landed.cutId,
+        rows: landed.rows,
+        cels: landed.minted,
+      );
 
   /// The board's cuts a LINKED paste makes 겸용 cuts of: those that still
   /// stand in the project they were copied in, in whichever of its
@@ -348,16 +387,7 @@ class CutClipboard implements BringsMedia {
               cut.source,
               sourceCutId: here,
               landing: cutLandingInBlock(landing, at: at, cut: cut.source),
-              carry: (landed, replaced) => _copies.carry(
-                shown: cut.pictures.withoutCels({
-                  for (final MapEntry(key: cel, value: copy)
-                      in landed.minted.entries)
-                    if (replaced.contains(copy)) cel,
-                }),
-                copy: landed.cutId,
-                rows: landed.rows,
-                cels: landed.minted,
-              ),
+              carry: (landed, replaced) => _carry(cut, landed, replaced),
             );
           case null:
             coordinator.createSyncedCut(
@@ -458,8 +488,16 @@ class _CopiedCuts implements BoardCopy {
 /// One cut on the board: as it stood when it was copied, and what it
 /// showed then.
 class _CopiedCut {
-  const _CopiedCut({required this.source, required this.pictures});
+  const _CopiedCut({
+    required this.source,
+    required this.pictures,
+    this.partner,
+  });
 
   final Cut source;
   final CutPictures pictures;
+
+  /// The place on the board of the cut before it that it was a 겸용 of
+  /// when copied — its copy is made a 겸용 of that one's (F-720) — or null.
+  final int? partner;
 }

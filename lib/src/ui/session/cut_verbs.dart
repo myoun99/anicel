@@ -7,6 +7,7 @@ import '../../models/canvas_size.dart';
 import '../../models/conte/conte_camera_room.dart';
 import '../../models/cut.dart';
 import '../../models/drawing_guide.dart';
+import '../../models/frame_id.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_metadata.dart';
 import '../../models/layer.dart' show LayerStackQueries;
@@ -19,10 +20,12 @@ import '../../models/timesheet_document.dart' show sheetArtistMark;
 import '../../models/timesheet_info.dart';
 import '../../services/command.dart' show Command, WorkAhead;
 import '../../services/commands/convert_to_linked_cut_plan.dart';
+import '../../services/commands/cut_command_coordinator.dart'
+    show DuplicatedCut;
 import '../../services/commands/cut_insertion.dart'
     show CutLanding, cutLandingInBlock;
 import '../../services/commands/link_mirror.dart'
-    show linkedCutsBeyondItsSync;
+    show linkedCutsBeyondItsSync, linksWithinBlock;
 import '../../services/project_lookup.dart' show cutPositionOf;
 import '../../services/commands/set_cut_guides_command.dart';
 import '../../services/wait_window.dart' show drawingsOf;
@@ -271,12 +274,23 @@ class CutVerbs {
       index: last.cutIndex + 1,
       leadingGapFrames: 0,
     );
+    final partners = linksWithinBlock(
+      _project.repository.requireProject(),
+      block,
+    );
     _project.historyManager.runAsOneStep('Duplicate cuts', () {
+      final made = <CutId>[];
       for (final (at, cutId) in block.indexed) {
         final source = _project.cutById(cutId)!;
-        _duplicateCut(
-          source,
-          cutLandingInBlock(landing, at: at, cut: source),
+        made.add(
+          _duplicateCut(
+            source,
+            cutLandingInBlock(landing, at: at, cut: source),
+            linkedTo: switch (partners[at]) {
+              final partner? => made[partner],
+              null => null,
+            },
+          ),
         );
       }
     });
@@ -315,19 +329,30 @@ class CutVerbs {
       ? canDeleteSelectedCuts
       : _timeline.editingSession.activeCutId != null;
 
-  /// Duplicates [cutId] into [trackId] at [index], pictures and all
-  /// ([CutCopies]).
-  void _duplicateCut(Cut source, CutLanding landing) {
-    final copy = _project.cutCommandCoordinator.copyCut(
-      source,
-      landing: landing,
-    );
-    _copies.duplicate(
-      source,
-      copy: copy.cutId,
-      rows: copy.rows,
-      cels: copy.minted,
-    );
+  /// Duplicates [source] onto [landing], pictures and all ([CutCopies]) —
+  /// made a 겸용 of [linkedTo] where it was one of that one's source
+  /// (F-720, `linksWithinBlock`); the copy made.
+  CutId _duplicateCut(Cut source, CutLanding landing, {CutId? linkedTo}) {
+    final coordinator = _project.cutCommandCoordinator;
+    final copy = coordinator.copyCut(source, landing: landing);
+    void carry(DuplicatedCut landed, Set<FrameId> replaced) =>
+        _copies.duplicate(
+          source,
+          copy: landed.cutId,
+          rows: landed.rows,
+          cels: {
+            for (final MapEntry(key: cel, value: minted)
+                in landed.minted.entries)
+              if (!replaced.contains(minted)) cel: minted,
+          },
+        );
+    switch (linkedTo) {
+      case final origin?:
+        coordinator.linkAsItStands(copy, sourceCutId: origin, carry: carry);
+      case null:
+        carry(copy, const {});
+    }
+    return copy.cutId;
   }
 
   late final CutCopies _copies = CutCopies(

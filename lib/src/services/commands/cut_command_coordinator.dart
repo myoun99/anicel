@@ -512,6 +512,11 @@ class CutCommandCoordinator {
     landing: landing,
     carry: carry,
   );
+  void linkAsItStands(
+    DuplicatedCut landed, {
+    required CutId sourceCutId,
+    required void Function(DuplicatedCut landed, Set<FrameId> replaced) carry,
+  }) => _links.linkAsItStands(landed, sourceCutId: sourceCutId, carry: carry);
   void createSyncedCut({
     required CutId sourceCutId,
     required CutLanding landing,
