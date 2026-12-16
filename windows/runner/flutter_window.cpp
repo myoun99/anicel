@@ -340,6 +340,27 @@ bool IsAMoveNoMouseMade(UINT message, WPARAM wparam,
          (wparam & kMouseButtonsDown) != 0 && !MadeFromAPointer();
 }
 
+// 🔬F-718 (유저 2026-12-16 「출력버튼 누르면 윈도우 알림음 … 필요없어보이니
+// 관련 알림음 삭제」 — 관제: take away its cause, ⛔a guard on the sound).
+// A pen's tap reaches the view as the pen, and Windows sends its echo after
+// it — a press and a lift, marked, some 70 to 110 ms after the tip came up
+// (검증/서피스 12-17 02:13, a synthetic pen tap on 出力: the beep 71-111 ms
+// after the lift, the save dialog shown 113-154 ms after it, five of five; a
+// real mouse's click, none of five). The button the tap pressed opened a
+// window that blocks this one in between, so the echo lands on a window
+// Windows has disabled, and DefWindowProc answers the WM_SETCURSOR it sends
+// for that click (HTERROR, a button going down) with MessageBeep — the
+// answer to a click no one made. The echo is no input (F-400: the engine
+// drops a marked press, PenEchoes the rest); this is the one place Windows
+// answers it before anything of the app's can drop it. A real mouse's click
+// on the blocked window still beeps and flashes the dialog.
+// ⚠️MY READING, for the Surface to measure: that the mark read while Windows
+// sends WM_SETCURSOR is the echo's — no page of Microsoft's says.
+bool IsAnEchoOnABlockedWindow(LPARAM set_cursor) {
+  return LOWORD(set_cursor) == HTERROR &&
+         IsMouseButtonDown(HIWORD(set_cursor)) && MadeFromAPointer();
+}
+
 // Puts the property on |window|, or takes it off.
 void SayNoPressAndHold(HWND window, bool on) {
   if (on) {
@@ -618,6 +639,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       }
       break;
     }
+    case WM_SETCURSOR:
+      // The view's own goes to DefWindowProc, which asks this window first.
+      if (IsAnEchoOnABlockedWindow(lparam)) {
+        return TRUE;
+      }
+      break;
     case WM_ENABLE:
       if (wparam && flutter_controller_) {
         flutter_controller_->engine()->messenger()->Send(
