@@ -31,8 +31,6 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
-import 'package:anicel/src/ui/playback/frame_pictures.dart'
-    show CelReadAsNothing;
 
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/panel_finders.dart';
@@ -158,7 +156,7 @@ void main() {
   }
 
   /// [body] run with what the app reports collected: a picture that reads
-  /// as nothing is the pictures' to tell ([CelReadAsNothing]) — anything
+  /// as nothing is the pictures' to tell ([CelUnreadableNow]) — anything
   /// else reported fails, a screen that threw building over the cel above
   /// all.
   Future<void> nothingElseThrows(Future<void> Function() body) async {
@@ -172,7 +170,7 @@ void main() {
     }
     expect([
       for (final details in told)
-        if (details.exception is! CelReadAsNothing) '${details.exception}',
+        if (details.exception is! CelUnreadableNow) '${details.exception}',
     ], isEmpty, reason: 'nothing else is reported');
   }
 
