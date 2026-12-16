@@ -478,6 +478,22 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
   });
 
+  testWidgets('a Shift held before the stroke, let go in it and pressed '
+      'again, is the stroke\'s — the Space after it pans', (tester) async {
+    await pumpRoad(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    strokeLive.value = true;
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    strokeLive.value = false;
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+    expect(CanvasViewHold.held.value, ViewHold.pan);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+  });
+
   testWidgets('a stroke that ends inside a TEARDOWN — a panel unmounting '
       'mid-stroke — switches the tool after it, never inside it', (
     tester,
