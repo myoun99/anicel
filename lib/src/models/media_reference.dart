@@ -3,6 +3,14 @@ import 'canvas_size.dart';
 import 'media_asset.dart' show normalizedMediaPath;
 import 'transform_track.dart';
 
+/// A reference's FILE ([MediaReference.file]): what its cels are made of.
+///
+/// 🗣️F-374-Q10 (유저 2026-10-17: 「같은 셀을 보는 쓰임을 전부 같이」): the
+/// uses of one cel — a 겸용 link group — show one file, so this is the
+/// group's, written to every use at once (`SwapLayerReferenceCommand`);
+/// where each use stands the picture is its own fx (`linkMirrorTargets`).
+typedef ReferenceFile = ({String assetPath, CanvasSize pictureSize});
+
 /// A layer's link to an EXTERNAL media source (§6-z23, the two-axis
 /// model): the layer KIND says what the row is (image vs animation), and
 /// THIS field alone says whether its pixels come from a library asset.
@@ -97,6 +105,14 @@ class MediaReference {
   /// Whether the file stands where its pixels are laid at every frame:
   /// its fx holds no key, and its unkeyed value is [laid].
   bool get standsWhereLaid => fx.isEmpty && pose == laid;
+
+  /// What the row's cels are made from — the file and the size of its
+  /// picture — apart from where each use stands it ([pose], [fx], [laid]).
+  ReferenceFile get file => (assetPath: assetPath, pictureSize: pictureSize);
+
+  /// This reference showing [file], standing where it stood.
+  MediaReference showing(ReferenceFile file) =>
+      copyWith(assetPath: file.assetPath, pictureSize: file.pictureSize);
 
   /// This reference with no fx: the file standing where its pixels are
   /// laid — what an output's 끔 hands the plan (`layerAsOutput`), and what

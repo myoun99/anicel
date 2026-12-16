@@ -9,14 +9,25 @@ import '../cache_invalidation_executor.dart';
 import '../cels_ahead.dart';
 import '../command.dart';
 import '../import/raster_cel_import.dart' show bakeCelSurface;
-import '../project_lookup.dart';
 import '../project_repository.dart';
 import '../undo_surface_snapshot.dart';
+import 'link_mirrored_layer_field_command.dart';
 
 /// I-47 (유저 2026-09-25 · Q1 2026-09-27 「창 없이 바로 바꾼다 (언두 하나)」):
 /// a REFERENCE row shows another file. Its reference and the pictures that
 /// came from the file change as ONE step, and nothing else about the row
 /// does — its name, its transform, its frames.
+///
+/// 🗣️F-374-Q10 (유저 2026-10-17: 「같은 셀을 보는 쓰임을 전부 같이」 —
+/// 「겸용컷이니까 다른컷이 바뀌는거는 인지하고있는게 사용자 기준」): the
+/// cel is its 겸용 link group's, so the [file] it is made from is every
+/// use's — written to each in the same step, the way a row's name is
+/// ([LinkMirroredLayerFieldCommand]) — and where each use stands the
+/// picture stays its own reference fx. ↩️The row pressed alone took it
+/// until 2026-12-16 (card a-reference-row-s-swap-and-carry-seem-dead-on-
+/// a-linked-cut): its 겸용 sibling showed the new picture still pointing
+/// at the old file, and reading that file again drew the old picture back
+/// into the cel both show.
 ///
 /// A still's cel holds the picture its file was baked into, so the new
 /// picture goes into THE SAME CEL (the door bakes [pictures] before this is
@@ -48,7 +59,7 @@ class SwapLayerReferenceCommand
     required this.repository,
     required this.cutId,
     required this.layerId,
-    required this.reference,
+    required this.file,
     required this.store,
     Map<BrushFrameKey, BitmapSurface> pictures = const {},
     this.cacheInvalidationSink,
@@ -59,8 +70,8 @@ class SwapLayerReferenceCommand
   final CutId cutId;
   final LayerId layerId;
 
-  /// What the row points at once the swap is done.
-  final MediaReference reference;
+  /// The file every use of the row's cels shows once the swap is done.
+  final ReferenceFile file;
 
   /// Where the cels' pictures are.
   final BrushFrameStore store;
@@ -74,7 +85,25 @@ class SwapLayerReferenceCommand
   Map<BrushFrameKey, BitmapSurface>? _pictures;
 
   List<UndoSurfacePair> _surfaces = const [];
-  MediaReference? _before;
+
+  /// [file] written to every use of the row's cels — and, undone, each
+  /// use's own back.
+  late final Command _shows = LinkMirroredLayerFieldCommand<ReferenceFile?>(
+    repository: repository,
+    cutId: cutId,
+    layerId: layerId,
+    value: file,
+    fieldName: 'reference',
+    read: (layer) => layer.mediaReference?.file,
+    write: (layer, file) => switch ((layer.mediaReference, file)) {
+      (final reference?, final file?) => layer.copyWith(
+        mediaReference: reference.showing(file),
+      ),
+      _ => layer,
+    },
+    // The cel bank's, never the head's ([headMirrorTargets]).
+    ofTheHead: false,
+  );
 
   @override
   final String description;
@@ -87,11 +116,6 @@ class SwapLayerReferenceCommand
         _restore(pair.after);
       }
     } else {
-      _before = requireLayer(
-        repository.requireProject(),
-        cutId: cutId,
-        layerId: layerId,
-      ).mediaReference;
       // 🚨A cel whose picture would not read stops the swap before a cel is
       // put (BrushFrameStore.bakedSurfaceOrNone): taken for none, its undo
       // put nothing back over the picture the swap replaced (card
@@ -112,7 +136,7 @@ class SwapLayerReferenceCommand
       _pictures = null;
       pictures.forEach(_put);
     }
-    _point(reference);
+    _shows.execute();
   }
 
   @override
@@ -120,13 +144,8 @@ class SwapLayerReferenceCommand
     for (final pair in _surfaces) {
       _restore(pair.before);
     }
-    _point(_before);
+    _shows.undo();
   }
-
-  void _point(MediaReference? to) => repository.updateLayer(
-    layerId: layerId,
-    update: (layer) => layer.copyWith(mediaReference: to),
-  );
 
   /// Puts [snapshot]'s picture back — or leaves the cel as it is when a
   /// parked payload will not come back (`restoreCelSnapshot` says why a

@@ -109,7 +109,7 @@ void main() {
     repository: repository,
     cutId: cutId,
     layerId: rowId,
-    reference: referenceTo(path),
+    file: referenceTo(path).file,
     store: store,
     pictures: pictures,
   );
@@ -217,7 +217,7 @@ void main() {
         repository: repository,
         cutId: cutId,
         layerId: rowId,
-        reference: referenceTo('/work/bg_v2.png'),
+        file: referenceTo('/work/bg_v2.png').file,
         store: store,
         pictures: {key: solid(0x22)},
         cacheInvalidationSink: sink,
@@ -268,7 +268,7 @@ void main() {
           repository: repository,
           cutId: cutId,
           layerId: rowId,
-          reference: pointsAt()!.copyWith(assetPath: '/work/take2.mp4'),
+          file: pointsAt()!.copyWith(assetPath: '/work/take2.mp4').file,
           store: store,
         ),
       );
