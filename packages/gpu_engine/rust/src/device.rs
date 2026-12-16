@@ -108,6 +108,9 @@ pub struct Engine {
     /// The buffers a walk made for itself, kept for the next
     /// (kernels/composite's `Spares`).
     pub(crate) spares: crate::kernels::composite::Spares,
+    /// The buffers a show was drawn through, kept for the next show
+    /// (kernels/composite's `Spares`, `Drawn::draw_on`).
+    pub(crate) drawn_spares: crate::kernels::composite::Spares<wgpu::Texture>,
     /// What the device refused that no wait has told yet, and whether it
     /// is gone ([`Refusals`]).
     refusals: Refusals,
@@ -1152,9 +1155,12 @@ impl Engine {
         }
         // What the spares let go of with no one waiting for it is dropped on
         // the thread for pages (kernels/composite/spares.rs has why).
-        let spares = {
-            let pages = pages.clone();
-            crate::kernels::composite::Spares::dropping_on(move |work| pages.post(work))
+        let (spares, drawn_spares) = {
+            let (pages, drawn) = (pages.clone(), pages.clone());
+            (
+                crate::kernels::composite::Spares::dropping_on(move |work| pages.post(work)),
+                crate::kernels::composite::Spares::dropping_on(move |work| drawn.post(work)),
+            )
         };
         Some(Self {
             queue: Queue {
@@ -1179,6 +1185,7 @@ impl Engine {
             pictures: Default::default(),
             work: Default::default(),
             spares,
+            drawn_spares,
             refusals,
             ended: Ended::default(),
             waits_went: WaitsWent::default(),

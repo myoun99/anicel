@@ -568,8 +568,9 @@ class GpuEngine {
   /// cel's tiles do in a [GpuPool]'s, and a page of it stays made for the
   /// next picture: its slots nobody holds are these —
   /// and the composite's work buffer, kept from one run to the next, and
-  /// the buffers its composes run in, kept from one compose to the next
-  /// while a hand is at work and none at rest ([restsAfter]). Till they
+  /// the buffers its composes run in and its shows are drawn through,
+  /// kept from one to the next while a hand is at work and none at rest
+  /// ([restsAfter]). Till they
   /// are given back ([givePicturesBackPast]).
   int get idlePictureBytes => rust.picturesIdleBytes(_engine);
 
@@ -599,7 +600,8 @@ class GpuEngine {
 
   /// How long after the last compose handed to an engine the hand is
   /// taken to rest: the engine then lets go of the buffers its composes
-  /// ran in and kept for the next (rust/src/kernels/composite/spares.rs,
+  /// ran in and its shows were drawn through, kept for the next
+  /// (rust/src/kernels/composite/spares.rs,
   /// `gpu_engine_pictures_rest`). Null where no launch said so — a
   /// test's engine arms no timer, which a widget test's clock would not
   /// end (as the app's `EngineTileLedger.copiesAtRest`).
@@ -615,7 +617,8 @@ class GpuEngine {
 
   /// A compose was handed over — [GpuComposite.run], [GpuComposite.show],
   /// [GpuScreen.compose], [GpuScreen.composeOver] — or a move, which keeps
-  /// a buffer as they do ([GpuComposite.move]): a hand is at work,
+  /// a buffer as they do ([GpuComposite.move]), or a stack shown with a
+  /// buffer opened ([GpuScreen.showStack]): a hand is at work,
   /// and rests once none is for [restsAfter]. The engine takes the rest
   /// in turn behind what it was handed before, this isolate waiting for
   /// none of it.
@@ -4521,6 +4524,12 @@ class GpuScreen implements _OfAnEngine {
         sheets == null ? nullptr : engine._its(sheets)._sheets,
       );
     });
+    // A buffer opened is kept for the next show as a compose's are, till
+    // the hand rests (rust/src/kernels/composite/spares.rs) — drawn from
+    // [sheets], what it is drawn through; by the walk, what it runs in.
+    if (steps.any((step) => step is GpuShowOpen)) {
+      engine._composed();
+    }
   }
 
   /// Where [screen] is among [screens], the C ABI's place of it — put

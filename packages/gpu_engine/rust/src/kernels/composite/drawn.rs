@@ -33,6 +33,7 @@ use crate::kernels::shared::{
 
 use super::screen::{Camera, affine};
 use super::sheet::Sheet;
+use super::spares::Lent;
 use super::{OUTLINE_WGSL, OUTLINE_WORDS, Outline, Paint, STEP_WORDS, quad_step};
 
 /// One step of a show drawn from sheets ([`Drawn::draw`]), bottom to top —
@@ -220,11 +221,15 @@ impl Drawn {
         let onto = self.pipelines(engine, target.format())?;
         let buffered = if segments.len() > 1 { Some(self.pipelines(engine, BUFFER)?) } else { None };
         let records = records(engine, sheets, steps)?;
-        let buffers: Vec<wgpu::Texture> = (1..segments.iter().map(|each| each.onto + 1).max().unwrap_or(1))
+        // This show is the compose of the buffers it takes: what it did not
+        // take of those kept is let go of as it ends (spares.rs) — after
+        // its own are back, as they are let go of before it.
+        let _drawing = engine.drawn_spares.composing();
+        let buffers: Vec<Lent<wgpu::Texture>> = (1..segments.iter().map(|each| each.onto + 1).max().unwrap_or(1))
             .map(|_| buffer(engine, target.width(), target.height()))
             .collect();
         let views: Vec<wgpu::TextureView> = std::iter::once(target)
-            .chain(&buffers)
+            .chain(buffers.iter().map(Lent::texture))
             .map(|texture| texture.create_view(&wgpu::TextureViewDescriptor::default()))
             .collect();
         let sheets_read = sheets
@@ -297,16 +302,21 @@ struct Segment {
 /// `steps` cut where a buffer opens or closes: each run of draws onto one
 /// buffer a render pass. None where a close has no open under it or an
 /// open is never closed, saying so.
+///
+/// A buffer is opened at its depth: one opened after another closed at
+/// that depth is drawn in that one's buffer, cleared — closed, the other
+/// was laid where it closes, and nothing reads it after. So a show takes
+/// as many buffers as it opens one within another, not as it opens
+/// (card the-release-engine-carries-the-read-signal, 2026-12-16).
 fn segments(steps: &[DrawStep]) -> Option<Vec<Segment>> {
     let mut stack = vec![0usize];
-    let mut opened = 0;
     let mut segments = vec![Segment { onto: 0, cleared: false, draws: vec![Draw::Clear] }];
     for (at, step) in steps.iter().enumerate() {
         match step {
             DrawStep::Open => {
-                opened += 1;
-                stack.push(opened);
-                segments.push(Segment { onto: opened, cleared: true, draws: Vec::new() });
+                let depth = stack.len();
+                stack.push(depth);
+                segments.push(Segment { onto: depth, cleared: true, draws: Vec::new() });
             }
             DrawStep::Close { .. } => {
                 let closed = stack.pop().filter(|&buffer| buffer != 0);
@@ -335,11 +345,19 @@ fn kind_of(step: &DrawStep) -> usize {
 }
 
 /// A buffer a group is laid on, the target's size: a draw onto it lays
-/// the target's pixels.
+/// the target's pixels. One kept from an earlier show of that size where
+/// one is (spares.rs), holding what that show left — an open clears it
+/// before anything is drawn on it ([`segments`]).
 ///
 /// ⚠️Mine (12-13): the rect's alone would hold what a part takes, but
 /// every map and outline would be moved by its corner first.
-fn buffer(engine: &Engine, width: u32, height: u32) -> wgpu::Texture {
+fn buffer(engine: &Engine, width: u32, height: u32) -> Lent<wgpu::Texture> {
+    let serves = |kept: &wgpu::Texture| (kept.width(), kept.height()) == (width, height);
+    engine.drawn_spares.taken(serves, || made_buffer(engine, width, height))
+}
+
+/// [`buffer`], new.
+fn made_buffer(engine: &Engine, width: u32, height: u32) -> wgpu::Texture {
     engine.device().create_texture(&wgpu::TextureDescriptor {
         label: Some("a screen's buffer"),
         size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },

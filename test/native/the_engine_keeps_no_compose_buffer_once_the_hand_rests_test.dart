@@ -133,6 +133,52 @@ void main() {
     }
   });
 
+  // 🚨A stack shown with a buffer opened keeps it for the next show, as a
+  // compose keeps its own (spares.rs; card the-release-engine-carries-the-
+  // read-signal — the playback's film opens two a frame): it puts the rest
+  // off, drawn from a view's sheets or by the walk. One that opens none
+  // keeps nothing, and puts nothing off.
+  testWidgets('a stack shown with a buffer opened puts the rest off, and '
+      'one with none does not', (tester) async {
+    final plan = GpuPlan(appGpuEngine)..solid(0xFF0000FF, 0, 0, 1, 1);
+    addTearDown(plan.free);
+    final screen = GpuScreen(appGpuComposite, whole);
+    addTearDown(screen.free);
+    final sheets = GpuSheets(appGpuEngine);
+    addTearDown(sheets.free);
+    final surface = shownSurfaceOf(gpuTileSide, gpuTileSide);
+    addTearDown(surface.free);
+    unawaited(screen.compose(pool, plan, whole));
+    await tester.pump(rest);
+    final shown = GpuShowScreen(
+      screen,
+      inverse: const [1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+      sampling: GpuSampling.nearest,
+    );
+    final grouped = [const GpuShowOpen(), shown, const GpuShowClose()];
+    void show(List<GpuShowStep> steps, {GpuSheets? from}) =>
+        GpuScreen.showStack(
+          appGpuComposite,
+          surface,
+          steps,
+          rect: whole,
+          sheets: from,
+        );
+    final doors = <String, void Function()>{
+      'from its sheets': () => show(grouped, from: sheets),
+      'by the walk': () => show(grouped),
+    };
+
+    for (final MapEntry(key: door, value: handOver) in doors.entries) {
+      expect(appGpuEngine.debugRestOnItsWay, isFalse, reason: '⛔at $door');
+      handOver();
+      expect(appGpuEngine.debugRestOnItsWay, isTrue, reason: door);
+      await tester.pump(rest);
+    }
+    show([shown], from: sheets);
+    expect(appGpuEngine.debugRestOnItsWay, isFalse, reason: 'none opened');
+  });
+
   // A widget test's clock would not end a timer nothing asked for: an
   // engine no launch told when a hand rests arms none.
   testWidgets('no rest is on its way where no launch said when a hand '

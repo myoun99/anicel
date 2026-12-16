@@ -1711,9 +1711,9 @@ pub extern "C" fn gpu_engine_kept_bytes() -> u64 {
 /// The bytes `engine` keeps for pictures that are no picture's: the slots
 /// nobody holds on the pages of their pool (kernels/pool's `Pictures`) —
 /// they stay made for the next picture — the composite's work buffer
-/// ([`super::Work`]) and the buffers its composes run in, kept from one
-/// to the next while a hand is at work and none at rest
-/// ([`super::Spares`]). For the memory census, which weighs each picture
+/// ([`super::Work`]) and the buffers its composes run in and its shows
+/// are drawn through, kept from one to the next while a hand is at work
+/// and none at rest ([`super::Spares`]). For the memory census, which weighs each picture
 /// by its own tiles (`gpu_engine_screen_bytes`).
 ///
 /// # Safety
@@ -1722,7 +1722,13 @@ pub extern "C" fn gpu_engine_kept_bytes() -> u64 {
 pub unsafe extern "C" fn gpu_engine_pictures_idle_bytes(engine: *const Engine) -> u64 {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
-    engine.pictures.idle_bytes() + engine.work.bytes() + engine.spares.bytes()
+    engine.pictures.idle_bytes() + engine.work.bytes() + spares_bytes(engine)
+}
+
+/// The bytes `engine`'s spares keep, a walk's and a show's
+/// ([`super::Spares`]).
+fn spares_bytes(engine: &Engine) -> u64 {
+    engine.spares.bytes() + engine.drawn_spares.bytes()
 }
 
 /// The bytes of the pages `engine`'s pictures have their tiles on, made
@@ -1758,7 +1764,8 @@ pub unsafe extern "C" fn gpu_engine_pictures_unowned_bytes(engine: *const Engine
 /// (`gpu_engine_pictures_idle_bytes`) till it is `most_idle` bytes: the
 /// pages of their pool with every slot free, the last first
 /// (`Pictures::give_back`), then the buffers the last walk made for
-/// itself ([`super::Spares`]) and then the composite's work buffer
+/// itself and the last show was drawn through ([`super::Spares`]) and
+/// then the composite's work buffer
 /// ([`super::Work`]), each where what is left is still past it. All of it at a
 /// memory warning; where a budget moved, what lies past the room the
 /// budget has left — as the cels' pool keeps within its own
@@ -1772,9 +1779,10 @@ pub unsafe extern "C" fn gpu_engine_pictures_give_back(engine: *const Engine, mo
     let engine = unsafe { &*engine };
     engine.on_thread(|| {
         engine.pictures.give_back(engine, most_idle);
-        let kept = || engine.pictures.idle_bytes() + engine.work.bytes() + engine.spares.bytes();
+        let kept = || engine.pictures.idle_bytes() + engine.work.bytes() + spares_bytes(engine);
         if kept() > most_idle {
             engine.spares.let_go();
+            engine.drawn_spares.let_go();
         }
         if kept() > most_idle {
             engine.work.let_go();
@@ -1783,8 +1791,9 @@ pub unsafe extern "C" fn gpu_engine_pictures_give_back(engine: *const Engine, mo
 }
 
 /// The hand rests: lets go of every buffer `engine`'s composes ran in and
-/// kept for the next ([`super::Spares`]), and keeps none that comes home
-/// from then till a compose takes one again (`Spares::rest`); and folds
+/// its shows were drawn through, kept for the next ([`super::Spares`]),
+/// and keeps none that comes home from then till a compose or a show
+/// takes one again (`Spares::rest`); and folds
 /// the tiles of the pictures it keeps, till a picture is made again
 /// (`Pictures::rests`); and wakes what is compiled apart for no plan now
 /// (`Apart::rests`) — on the engine's thread, in turn behind what was handed to it before
@@ -1823,6 +1832,7 @@ pub unsafe extern "C" fn gpu_engine_pictures_rest(
         // SAFETY: live till this has run (the function's contract).
         let engine = unsafe { &*handed.taken() };
         engine.spares.rest();
+        engine.drawn_spares.rest();
         engine.apart.rests(engine);
         engine.pictures.rests(engine, told_by(told, number));
         Some(())
