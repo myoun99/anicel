@@ -95,6 +95,24 @@ void main() {
     expect(transitionsOf(s), isEmpty);
   });
 
+  // F-715 「불가능한 행이나 상황이면 무시」 — mutant Q3: the row refusing the
+  // cells once it is a landing, a synced row with no block to hang them
+  // in, lights the paste by its spans as one refusing before does.
+  test('a paste whose cells its row refuses still lays its spans', () {
+    final s = session();
+    final made = transitionsOf(s)[1]!;
+    final mirror = mirrorsOn(s, drawingRow(s, const []), 1).single;
+    bandOver(s, from: 0, to: made.length + 2).cutRun();
+    expect(transitionsOf(s), isEmpty, reason: '⛔전제');
+
+    s.clearFrameRangeSelection();
+    s.standOnRow(LayerRowAddress(mirror), frameIndex: 10);
+    final pill = TimelineToolbarPanelContext(s);
+    expect(pill.canPasteIndependentFrame, isTrue);
+    pill.pasteIndependentFrame();
+    expect(transitionsOf(s), {11: made});
+  });
+
   test('a span that would lie over one standing there is left out', () {
     final s = session();
     final made = transitionsOf(s)[1]!;

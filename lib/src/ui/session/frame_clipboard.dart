@@ -251,9 +251,7 @@ class FrameClipboard implements BringsMedia {
         WorkingPanel.timeline => LayerRowAddress(row.id),
         WorkingPanel.storyboard => _selection.storyboardStandingRow,
       },
-      cel: identical(row, active) && row.kind.takesAuthoredCels
-          ? _selection.selectedFrame
-          : null,
+      cel: identical(row, active) ? _selection.selectedFrame : null,
       index:
           _controllers.timelineController.currentFrameIndex +
           _project.rowAxisOffset(row.id),
@@ -553,7 +551,7 @@ class FrameClipboard implements BringsMedia {
     // the cut's other half, [canCutRunAtCurrentFrame]).
     final landings = _landingsOn(place, copiedFrame, independent: false);
     return landings.any((landing) => _linksTheCopy(landing, copiedFrame)) ||
-        _laysWithNoCells(place, copiedFrame, landings);
+        _laysBesidesCells(place, copiedFrame, landings);
   }
 
   /// Whether [landing]'s row takes its row of [copied] by a 링크 붙여넣기.
@@ -1432,27 +1430,28 @@ class FrameClipboard implements BringsMedia {
     // over a cel row that takes the copy.
     final landings = _landingsOn(place, copied, independent: true);
     return landings.any(_takesTheCopy) ||
-        _laysWithNoCells(place, copied, landings);
+        _laysBesidesCells(place, copied, landings);
   }
 
-  /// Whether a paste of [copied] on [place] whose cells land on no row
-  /// ([landings] empty) — a board of keys and spans alone, a press stood
-  /// on the camera's row — puts down what else it holds: keys on lanes
-  /// ([_keysLaidBy]), transition spans ([_transitionRowPastedOn]).
+  /// Whether a paste of [copied] on [place] puts down anything besides its
+  /// cells — keys on lanes ([_keysLaidBy]), transition spans
+  /// ([_transitionRowPastedOn]): what lights it where no row takes the
+  /// cells, as on a board of keys and spans alone, or stood on the
+  /// camera's row.
   ///
   /// 🗣️F-715: 「붙여넣을때 불가능한 행이나 상황이면 무시」 — the cells are
-  /// what is ignored there, not the paste. ⚠️Only where no row takes
-  /// cells: a landing that does not take its row ([_takesTheCopy]) still
-  /// goes down with one that does, and lit by keys alone it would go down
-  /// by itself (my call, 2026-12-16).
-  bool _laysWithNoCells(
+  /// what is ignored there, not the paste. ↩️Only where no row was a
+  /// landing at all (my call, 2026-12-16): a row refusing the cells once
+  /// a landing — a reference row's, one under a conte's floor — went dark
+  /// where one refused before, holding its picture, lit; one refusal
+  /// answered two ways, and no pin told them apart (mutant Q3).
+  bool _laysBesidesCells(
     ClipboardPlace place,
     _CopiedFrameReference copied,
     List<_PasteLanding> landings,
   ) =>
-      landings.isEmpty &&
-      (_keysLaidBy(place, copied, landings).isNotEmpty ||
-          _transitionRowPastedOn(place, copied.transitions) != null);
+      _keysLaidBy(place, copied, landings).isNotEmpty ||
+      _transitionRowPastedOn(place, copied.transitions) != null;
 
   /// Whether [landing]'s row takes its row of the board by an independent
   /// paste.
