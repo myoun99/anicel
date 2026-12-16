@@ -43,13 +43,15 @@ void main() {
       lastSpecs: const ExportTabSpecs().withSpec(
         const SequenceExportSpec(inFrame: 23, outFrame: 94),
       ),
+      lastTab: ExportTab.conte,
       lastFolder: 'D:/deliver/ep03/rush',
       presetsDrawerOpen: false,
     );
     await store.save(settings);
     final restored = await store.load();
     expect(restored, settings);
-    expect(restored!.presetsFor(ExportTab.sequence), hasLength(1));
+    expect(restored!.lastTab, ExportTab.conte, reason: 'F-719');
+    expect(restored.presetsFor(ExportTab.sequence), hasLength(1));
     expect(restored.presetsFor(ExportTab.cels).single.name, '납품 셀');
   });
 
@@ -88,6 +90,8 @@ void main() {
       'another', () {
     expect(AppExportSettings().lastFolder, isNull);
     expect(AppExportSettings().toJson().containsKey('lastLocation'), isFalse);
+    expect(AppExportSettings().toJson().containsKey('lastTab'), isFalse);
+    expect(AppExportSettings.fromJson(const {}).lastTab, ExportTab.sequence);
     expect(
       AppExportSettings(lastFolder: 'D:/o').copyWith(lastFolder: null),
       AppExportSettings(),

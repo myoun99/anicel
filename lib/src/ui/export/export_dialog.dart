@@ -197,7 +197,7 @@ class ExportDialog extends StatefulWidget {
 class ExportDialogState extends State<ExportDialog> {
   static const _exportService = PngSequenceExportService();
 
-  ExportTab _tab = ExportTab.sequence;
+  late ExportTab _tab;
   late ExportTabSpecs _specs;
 
   /// Where the outputs of the run under way go — asked when Export is
@@ -414,6 +414,7 @@ class ExportDialogState extends State<ExportDialog> {
     final underThePlayhead = frameUnderThePlayhead(_session);
     _anchorCut = underThePlayhead?.cut;
     final restored = AppExport.settings.value;
+    _tab = restored.lastTab;
     _specs = restored.lastSpecs;
     _presetsOpen = restored.presetsDrawerOpen;
     _queueOpen = restored.queueDrawerOpen;
@@ -467,6 +468,7 @@ class ExportDialogState extends State<ExportDialog> {
     }
     AppExport.settings.value = loaded;
     setState(() {
+      _tab = loaded.lastTab;
       _specs = loaded.lastSpecs;
       _presetsOpen = loaded.presetsDrawerOpen;
       _queueOpen = loaded.queueDrawerOpen;
@@ -550,6 +552,7 @@ class ExportDialogState extends State<ExportDialog> {
   void _persist() {
     final next = AppExport.settings.value.copyWith(
       lastSpecs: _specs,
+      lastTab: _tab,
       presetsDrawerOpen: _presetsOpen,
       queueDrawerOpen: _queueOpen,
     );
@@ -4329,6 +4332,7 @@ class ExportDialogState extends State<ExportDialog> {
             // The naming fields show the picking of the tab stood on.
             _syncControllersFromSpecs();
           });
+          _persist();
           _settleStanding();
         },
       ),
