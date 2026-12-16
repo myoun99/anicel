@@ -576,6 +576,18 @@ fn an_ellipse_reads_its_profile_at_the_stretched_distance() {
 // would leave u32 is refused rather than read wrong. (Past 16384 texels a
 // side a texture is refused too; it is 2 GiB of texels and doesn't fit a
 // test.)
+// A mask's alphas make the texture their bytes over 255 make, each of the
+// 256 (the app's `alphaByteOnUnit`), and are refused as texels are.
+#[test]
+fn a_masks_alphas_make_the_texture_their_bytes_over_255_make() {
+    let alphas: Vec<u8> = (0..=255).collect();
+    let on_unit: Vec<f64> = alphas.iter().map(|&alpha| f64::from(alpha) / 255.0).collect();
+    let made = Texture::of_alphas(&alphas, 16).expect("a texture of the alphas");
+    assert_eq!(made.words, texture(&on_unit, 16).words);
+    assert!(Texture::of_alphas(&[255, 128, 64], 2).is_none());
+    assert!(Texture::of_alphas(&[], 0).is_none());
+}
+
 #[test]
 fn a_tip_past_what_the_integers_hold_is_refused() {
     assert!(Texture::new(&CORNERS, 3).is_none());

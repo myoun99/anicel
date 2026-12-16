@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -13,6 +13,7 @@ import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
 import '../models/brush_blend_mode.dart';
 import '../models/brush_dab.dart';
+import '../models/brush_edit_canvas_input_settings.dart';
 import '../models/brush_tip_mask.dart';
 import '../models/brush_texture_mode.dart';
 import '../models/dirty_region.dart';
@@ -568,9 +569,45 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// stroke under a selection.
   GpuMask? _selectionMask() => selectionClip?.maskOnEngine();
 
+  /// Whether the paper of the brush in hand goes on the engine once the
+  /// hand rests from picking it ([readyThePaperOf]): a launch's word,
+  /// before its first frame (`main`). False where no launch said so — a
+  /// test's arms no timer, which a widget test's clock would not end of its
+  /// own accord.
+  static bool papersAtRest = false;
+
+  static Timer? _paperRest;
+
+  /// The brush in hand changed — [brush] reads it as it stands: its paper
+  /// goes on the engine ahead of its first dab ([EngineStrokes.placeAhead])
+  /// once the hand has rested from it [EngineTileLedger.rest]. A slider
+  /// dragged bakes a paper at each value it passes
+  /// (`brushTipMaskWithCachedLevels`); the one it rests on is drawn with.
+  ///
+  /// The tip still goes with its first dab: whether it is read as its
+  /// texels or its summed table is the dab's, by its size against the
+  /// tip's (`boxAcross`), and a tip is 256 a side at most
+  /// ([maxBrushTipMaskSide]) — 🔬its summed table a quarter of the 1,348
+  /// KiB a first pile wrote beside a paper of 512 (12-16, card the-first-
+  /// stroke-after-launch-holds-one-screen-61-ms-on-the-surface).
+  static void readyThePaperOf(BrushEditCanvasInputSettings Function() brush) {
+    if (!papersAtRest) {
+      return;
+    }
+    _paperRest?.cancel();
+    _paperRest = Timer(EngineTileLedger.rest, () {
+      final settings = brush();
+      final paper = settings.textureMask;
+      EngineStrokes.placeAhead(
+        paper == null ? null : _textureOf(paper),
+        blurs: settings.blurs,
+      );
+    });
+  }
+
   /// The tile of [mask] as the engine reads a bitmap: once per mask.
   static GpuDabTexture _textureOf(BrushTipMask mask) =>
-      _textures[mask] ??= GpuDabTexture(mask.alphaOnUnit(), mask.size);
+      _textures[mask] ??= GpuDabTexture(mask.alpha, mask.size);
   static final Expando<GpuDabTexture> _textures = Expando('dab textures');
 
   /// [mask] as the summed table a dab reads it by under its step's box

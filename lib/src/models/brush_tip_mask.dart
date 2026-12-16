@@ -11,7 +11,17 @@ import '../core/bounded_memo.dart';
 const int maxBrushTipMaskSide = 256;
 
 /// A coverage byte on 0..=1, at its own index: `byte / 255.0`, the value
-/// every reader of a mask's texel takes ([BrushTipMask.alphaOnUnit]).
+/// every reader of a mask's texel takes — the engine's too, from the bytes
+/// themselves (rust/src/kernels/dab/mod.rs `Texture::of_alphas`).
+///
+/// 🚨NO MASK IS HELD ON 0..=1 — F-627 (유저 12-01 「RAM에 남는 그림 항목?
+/// 아직 뭐가 있는지 확인하고 vram으로 싹 이주가능한지」): ↩️till
+/// 2026-12-03 a mask kept its texels on 0..=1 beside its bytes once any
+/// reader asked, 8 bytes a texel to its alpha's 1, for as long as it lived;
+/// till 2026-12-16 one was made anew for the engine at a brush's first dab
+/// (`BrushTipMask.alphaOnUnit`), 8 MiB for a paper of 1024 a side, on the
+/// thread frames are built on (card the-first-stroke-after-launch-holds-
+/// one-screen-61-ms-on-the-surface).
 final Float64List alphaByteOnUnit = Float64List.fromList([
   for (var byte = 0; byte < 256; byte += 1) byte / 255.0,
 ]);
@@ -156,25 +166,6 @@ class BrushTipMask {
 
   /// Row-major alpha bytes (0 = transparent, 255 = full coverage).
   final Uint8List alpha;
-
-  /// [alpha] on 0..=1 ([alphaByteOnUnit]), made anew at each ask and kept
-  /// by none: for a reader that takes the whole mask at once — the engine
-  /// as it makes the tip's texture (`GpuDabTexture`).
-  ///
-  /// 🚨NOT KEPT ON THE MASK — F-627 (유저 12-01 「RAM에 남는 그림 항목?
-  /// 아직 뭐가 있는지 확인하고 vram으로 싹 이주가능한지」): ↩️till
-  /// 2026-12-03 a mask kept this beside its bytes once any reader asked,
-  /// 8 bytes a texel to its alpha's 1, for as long as it lived — every tip
-  /// the brush list's previews had baked, every tip a stroke had laid.
-  /// It was made for the CPU's stroke loops, which went to the engine on
-  /// 2026-11-14. A texel read reads [alpha] through [alphaByteOnUnit].
-  Float64List alphaOnUnit() {
-    final onUnit = Float64List(alpha.length);
-    for (var index = 0; index < alpha.length; index += 1) {
-      onUnit[index] = alphaByteOnUnit[alpha[index]];
-    }
-    return onUnit;
-  }
 
   Map<String, dynamic> toJson() => {
     'id': id,

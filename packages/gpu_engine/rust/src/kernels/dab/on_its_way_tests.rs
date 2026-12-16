@@ -35,7 +35,7 @@ const HALF: u32 = 32896;
 const INK: [u8; 4] = [200, 100, 50, 255];
 const UNDER: [u8; 4] = [10, 220, 90, 255];
 /// A 2 × 2 tip, row after row: 255, 128 over 64, 0 (the kernel's tests).
-const CORNERS: [f64; 4] = [1.0, 128.0 / 255.0, 64.0 / 255.0, 0.0];
+const CORNERS: [u8; 4] = [255, 128, 64, 0];
 
 /// What landings on their way told: each one's number and whether its
 /// picture was put.

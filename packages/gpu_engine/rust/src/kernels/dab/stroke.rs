@@ -48,7 +48,7 @@ use std::collections::hash_map::Entry;
 use super::blur::{Blurs, Cover, blurs_anything, window_of};
 use super::landing::{self, Asked, Finished, Laid, Landed, Over, box_of, under_of};
 use super::mix::{Ground, MixRun, Mixes, Mixing, Step};
-use super::{Dab, Dabs, Paper, Second, StrokeTile};
+use super::{Dab, Dabs, KeptPlans, Paper, Second, StrokeTile};
 use crate::device::{Encoding, Engine};
 use crate::fail;
 use crate::kernels::composite::{Composite, TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet};
@@ -134,6 +134,12 @@ impl Stroke {
             encoder.clear_buffer(&page, 0, None);
         }
         engine.queue.submit([encoder.finish()]);
+    }
+
+    /// Its dabs' plan, for a texture placed on it ahead of the piles that
+    /// read it (`gpu_engine_stroke_place`).
+    pub(crate) fn plans(&self) -> KeptPlans {
+        self.dabs.plans.clone()
     }
 
     /// The bytes of the pages made.

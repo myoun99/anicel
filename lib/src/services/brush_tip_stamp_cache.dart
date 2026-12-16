@@ -148,7 +148,7 @@ class BrushTipStampCache {
   /// has laid it, four bytes a texel (`GpuDabTexture` — the rasterizer
   /// keeps it with the mask, rust `kernels/dab` `Texture.words`). ↩️Till
   /// 2026-12-03 nine: the alpha and the Float64 copy a mask kept beside it
-  /// (F-627 — [BrushTipMask.alphaOnUnit] says why it went), the engine's
+  /// (F-627 — [alphaByteOnUnit] says why it went), the engine's
   /// words weighed by none.
   static int _maskCost(BrushTipMask mask) => mask.size * mask.size * 5;
 

@@ -1694,9 +1694,11 @@ final class _Held<T extends NativeType> {
 /// A bitmap dabs read — a tip's or the paper's — kept for the piles that read
 /// it, and let go with this object.
 final class GpuDabTexture implements Finalizable {
-  /// [texels], [side] × [side] on 0..=1 row after row.
-  factory GpuDabTexture(Float64List texels, int side) => _kept(
-    using((arena) => rust.dabTextureNew(_doubles(arena, texels), side)),
+  /// A mask's [alphas], [side] × [side] row after row, each read on 0..=1
+  /// as its byte over 255 (rust/src/kernels/dab/mod.rs
+  /// `Texture::of_alphas`).
+  factory GpuDabTexture(Uint8List alphas, int side) => _kept(
+    using((arena) => rust.dabTextureNew(_bytes(arena, alphas), side)),
   );
 
   /// A tip's [alphas], [side] × [side] row after row, as the summed table
@@ -2136,6 +2138,11 @@ final class GpuBlurs implements _OfAnEngine {
 
   /// The bytes it keeps between its strokes.
   int get bytes => rust.blursBytes(_blurs);
+
+  /// [paper] on the engine ahead of the rubs that read it, as
+  /// [GpuStroke.placeAhead] places it on a stroke's.
+  void placeAhead(GpuDabTexture paper) =>
+      rust.blursPlace(_blurs, _engine._engine, paper._texture);
 
   /// Lets go of what it keeps between its strokes.
   void letGo() => rust.blursLetGo(_blurs);
@@ -2609,6 +2616,13 @@ class GpuStroke {
 
   /// Clears what the stroke wrote and lets its tiles go; the pages stay.
   void clear() => rust.strokeClear(_stroke, _engine._engine);
+
+  /// [paper] on the engine ahead of the piles that read it, so the first
+  /// writes none of it: handed to the engine's thread, waiting for none of
+  /// it (rust/src/kernels/dab/abi.rs, `gpu_engine_stroke_place`, has why).
+  /// Of a stroke at rest alone — no pile of it on its way.
+  void placeAhead(GpuDabTexture paper) =>
+      rust.strokePlace(_stroke, _engine._engine, paper._texture);
 
   /// Frees the stroke; before its engine is closed.
   void free() => rust.strokeFree(_given.letGo());

@@ -17,6 +17,7 @@ import 'src/native/engine_tile_ledger.dart';
 import 'src/native/launch_splash.dart';
 import 'src/native/lost_screen.dart';
 import 'src/services/persistence/app_support_path.dart';
+import 'src/services/brush_live_stroke_rasterizer.dart';
 import 'src/services/crate_licences.dart';
 import 'src/services/licence_entry.dart';
 import 'src/services/input/pen_sidecars.dart';
@@ -330,6 +331,11 @@ Future<void> main(List<String> handedAtLaunch) async {
   // engine's composes run in are let go a rest after the last compose, the
   // rest the hand's landings are taken to rest by.
   GpuEngine.restsAfter = EngineTileLedger.rest;
+  // 🗣️관제 2026-12-16 11:26 (card the-first-stroke-after-launch-holds-one-
+  // screen-61-ms-on-the-surface): 「설계 그대로 가세요」 — the paper of the
+  // brush in hand goes on the engine once the hand rests from picking it,
+  // not at its first dab.
+  BrushLiveStrokeRasterizer.papersAtRest = true;
   runApp(
     AnicelApp(handedAtLaunch: handedAtLaunch, firstLaunch: firstLaunch),
   );

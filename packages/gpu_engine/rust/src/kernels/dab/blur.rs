@@ -28,7 +28,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::ops::Range;
 
-use super::{Dab, Paper, Plans, StrokeTile, TILE, of_pages, on_pages};
+use super::{Dab, KeptPlans, Paper, StrokeTile, TILE, of_pages, on_pages};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
@@ -151,7 +151,7 @@ pub(crate) struct Blurs {
     filling: wgpu::ComputePipeline,
     finishing: wgpu::ComputePipeline,
     cel_pages: Pages,
-    plans: Plans,
+    plans: KeptPlans,
     /// What one dispatch of a dab puts for the next, and the plane a pass a
     /// dispatch alternates with it: each grown, never shrunk.
     between: Option<wgpu::Buffer>,
@@ -410,7 +410,7 @@ impl Blurs {
             filling: pipeline(engine, &cel, "blur_fill"),
             finishing: pipeline(engine, &cel, "blur_finish"),
             cel_pages,
-            plans: Plans::new(),
+            plans: KeptPlans::new(),
             between: None,
             second: None,
         })
@@ -456,6 +456,12 @@ impl Blurs {
             }
         }
         Some(())
+    }
+
+    /// Its dabs' plan, for a texture placed on it ahead of the rubs that
+    /// read it (`gpu_engine_blurs_place`).
+    pub(crate) fn plans(&self) -> KeptPlans {
+        self.plans.clone()
     }
 
     /// The bytes it keeps between its strokes (`between`, `second`).
@@ -559,7 +565,8 @@ impl Blurs {
             planned.push(Planned::InTurn(index..index + 1));
         }
         let steps_at = Cell::new(Vec::new());
-        let plan = self.plans.write(engine, tiles, &white, paper, None, |plan| {
+        let mut plans = self.plans.held();
+        let plan = plans.write(engine, tiles, &white, paper, None, |plan| {
             let mut words = Vec::new();
             for (index, window) in windows.iter().enumerate() {
                 words.extend([

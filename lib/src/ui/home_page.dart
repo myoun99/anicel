@@ -30,6 +30,7 @@ import '../native/engine_tile_ledger.dart';
 import '../native/handed_files.dart';
 import '../native/lost_screen.dart';
 import '../native/vm_low_memory.dart';
+import '../services/brush_live_stroke_rasterizer.dart';
 import '../services/brush_preset_file_service.dart';
 import '../services/brush_tip_library_service.dart';
 import '../services/font_library_service.dart';
@@ -503,6 +504,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     brushActionsOf(_brushKeys.groups, _brushKeys.presets),
   );
 
+  /// The paper of the brush in hand on the engine before its first dab,
+  /// once the hand rests from picking it
+  /// ([BrushLiveStrokeRasterizer.readyThePaperOf]) — every surface draws
+  /// with the one brush in hand ([_brushTool]).
+  void _readyThePaper() => BrushLiveStrokeRasterizer.readyThePaperOf(
+    () => _brushTool.value.toInputSettings(),
+  );
+
   /// The workspace's panels as rows of the shortcut list (I-40) — told
   /// whenever the panels' menu changes, and when the program language does:
   /// a panel's row wears the panel's own name.
@@ -637,6 +646,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     unawaited(_shortcuts.restore());
     _panelsMenu.addListener(_showPanelsToShortcuts);
     AppText.settings.addListener(_showPanelsToShortcuts);
+    _brushTool.addListener(_readyThePaper);
+    _readyThePaper();
     AppText.settings.addListener(_relabel);
     _paletteService = _unlessTesting(ColorPaletteFileService.new);
     unawaited(

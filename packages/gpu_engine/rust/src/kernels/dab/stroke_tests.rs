@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use super::super::blur::{Blurs, Cover, window_of};
-use super::super::{Dab, Edge, Shape, Turn};
+use super::super::{Dab, Edge, Paper, Shape, TEXTURE_WORDS, Texture, Turn};
 use super::{Asked, DRIVER_HANDS, Laid, Landed, Stroke, TILES_A_PAGE, ground_of_rubs};
 use crate::device::Engine;
 use crate::kernels::blend::mode::{ERASE, NORMAL};
@@ -726,4 +726,69 @@ fn a_stroke_that_rubbed_leaves_a_painting_one_clean_planes() {
     let tile = f.read(landed[0].1.expect("a slot"));
     assert_eq!(pixel(&tile, 15, 15), RED);
     assert_eq!(pixel(&tile, 64, 64), [0; 4]);
+}
+
+/// A paper of 16 a side, a texel of each alpha.
+fn a_paper() -> Texture {
+    Texture::of_alphas(&(0..=255).collect::<Vec<u8>>(), 16).expect("a paper")
+}
+
+fn over(paper: &Texture) -> Paper<'_> {
+    Paper { texture: paper, scale: 1.0, height: false }
+}
+
+/// `count` dabs of red taking half the paper, each 20 a side along row 0.
+fn papered_dabs(count: i32) -> Vec<Dab<'static>> {
+    (0..count)
+        .map(|index| {
+            let left = index % 100;
+            Dab { density: Some(0.5), ..square([left, 10, left + 20, 30], RED) }
+        })
+        .collect()
+}
+
+#[test]
+fn a_paper_placed_ahead_is_written_by_no_pile_after_it() {
+    let mut f = fixture();
+    let paper = a_paper();
+    let before = TEXTURE_WORDS.get();
+    f.stroke.plans().place(f.engine, &paper).expect("placed");
+    assert_eq!(TEXTURE_WORDS.get() - before, 256, "the paper written as it is placed");
+    f.stroke.pile(f.engine, &papered_dabs(1), Some(&over(&paper)), None).expect("a pile");
+    assert_eq!(TEXTURE_WORDS.get() - before, 256, "and by no pile after");
+}
+
+#[test]
+fn a_rub_over_a_paper_placed_ahead_writes_none_of_it() {
+    let mut f = fixture();
+    let paper = a_paper();
+    let before = TEXTURE_WORDS.get();
+    blurs_of(f.engine, &mut f.blurs).plans().place(f.engine, &paper).expect("placed");
+    let dabs = [(Dab { density: Some(0.5), ..square([60, 60, 68, 68], RED) }, 2)];
+    let told: HashMap<(i32, i32), Option<TileAt>> =
+        ground_of_rubs(&dabs).expect("a blur's ground").into_iter().map(|tile| (tile, None)).collect();
+    let tools = (blurs_of(f.engine, &mut f.blurs), &f.composite, f.pool.pages());
+    f.stroke.rub(f.engine, tools, &told, &dabs, Some(&over(&paper))).expect("a rub");
+    assert_eq!(TEXTURE_WORDS.get() - before, 256, "the paper written as it was placed alone");
+}
+
+// A pile of one dab fits under a paper placed ahead; one of 96 meets it,
+// and the plan starts over at twice what the pile takes.
+#[test]
+fn a_stroke_over_a_paper_placed_ahead_lands_as_one_whose_pile_placed_it() {
+    for count in [1, 96] {
+        let landed = |ahead: bool| {
+            let mut f = fixture();
+            let paper = a_paper();
+            if ahead {
+                f.stroke.plans().place(f.engine, &paper).expect("placed");
+            }
+            f.stroke.pile(f.engine, &papered_dabs(count), Some(&over(&paper)), None).expect("a pile");
+            let landed = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false);
+            f.read(landed[0].1.expect("a slot"))
+        };
+        let placed_by_its_pile = landed(false);
+        assert_ne!(pixel(&placed_by_its_pile, 15, 15), [0; 4], "{count}: the dabs lay something");
+        assert_eq!(landed(true), placed_by_its_pile, "{count} dabs");
+    }
 }
