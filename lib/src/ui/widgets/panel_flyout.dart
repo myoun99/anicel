@@ -792,13 +792,17 @@ Future<bool?> _showFlyout(
     unawaited(Navigator.of(anchorContext).maybePop());
   }
 
-  // A level gone with nothing chosen in it tells its row
+  // The one of those pressed one level down or deeper, if it was.
+  PanelFlyoutRowAction? pressedInSubmenu;
+
+  // A level gone with nothing chosen in it — no row, no row-end command, as
+  // the list's own close is told ([showPanelFlyout]) — tells its row
   // ([PanelFlyoutItem.onSubmenuDismissed]) — by its row, so the same row
   // pointed at again is the level still up.
   var shownLevels = const <_OpenSubmenu>[];
   void tellTheLevelsGone() {
     final owners = {for (final level in open.value) level.owner};
-    if (pickedInSubmenu == null) {
+    if (pickedInSubmenu == null && pressedInSubmenu == null) {
       for (final level in shownLevels) {
         if (!owners.contains(level.owner)) {
           level.onDismissed?.call();
@@ -833,9 +837,12 @@ Future<bool?> _showFlyout(
                       unawaited(Navigator.of(anchorContext).maybePop());
                     },
                     // A row's command one level down closes the list as a
-                    // pick there does — its levels with it — and runs in
-                    // the chosen row's place.
-                    onAction: pressAction,
+                    // pick there does — its levels with it, answered — and
+                    // runs in the chosen row's place.
+                    onAction: (action) {
+                      pressedInSubmenu = action;
+                      pressAction(action);
+                    },
                   ),
               ],
             ),

@@ -97,7 +97,9 @@ void main() {
   });
 
   // 🗣️I-224-Q1 (유저 2026-12-16): 「리스트안 리스트식으로 ae처럼」 — the Fx
-  // list's device plugins went one level down, each with its delete.
+  // list's device plugins went one level down, each with its delete. The
+  // level was answered, as a command answers the list (showPanelFlyout's
+  // onDismissed): it tells no close with nothing chosen.
   testWidgets('one level down too: the command is drawn, pressed INSTEAD of '
       'its row, and the list and its level close', (tester) async {
     final heard = <String>[];
@@ -107,6 +109,7 @@ void main() {
         PanelFlyoutItem(
           keyValue: 'level',
           label: 'Level',
+          onSubmenuDismissed: () => heard.add('the level closed unanswered'),
           submenuBuilder: () => [
             PanelFlyoutItem(
               keyValue: 'row-a',
@@ -137,6 +140,18 @@ void main() {
     expect(heard, ['deleted a']);
     expect(key('row-a'), findsNothing, reason: 'the level closed');
     expect(key('level'), findsNothing, reason: 'the list closed');
+
+    await tester.tap(find.byKey(opener));
+    await tester.pumpAndSettle();
+    await tester.tap(key('level'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(
+      heard,
+      ['deleted a', 'the level closed unanswered'],
+      reason: '⛔fixture: a level closed with nothing chosen tells it',
+    );
   });
 
   testWidgets('a row carries several commands at its end, in the order it '
