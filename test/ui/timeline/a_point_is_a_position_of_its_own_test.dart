@@ -67,6 +67,7 @@ void main() {
         'center',
         'type',
         'antialiasing',
+        blurEdgeSpec.id,
         effectOpacitySpec.id,
       ]);
     });
@@ -131,6 +132,7 @@ void main() {
         center,
         effectLaneId(id, 'type'),
         effectLaneId(id, 'antialiasing'),
+        effectLaneId(id, blurEdgeSpec.id),
         effectLaneId(id, effectOpacitySpec.id),
       ]);
       final row = rows.singleWhere((it) => it.laneId == center);
