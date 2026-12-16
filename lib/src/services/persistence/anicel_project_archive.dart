@@ -44,6 +44,7 @@ import '../../models/media_asset.dart'
 import '../../models/project.dart';
 import '../media/media_fingerprints.dart';
 import 'anicel_payload_codec.dart';
+import 'anicel_project_carry.dart';
 import 'brush_drawing_binary_codec.dart';
 import 'media_blob_codec.dart';
 
@@ -70,6 +71,21 @@ String projectDisplayName(String path) {
       : file;
 }
 
+/// v42 (2026-12-17, I-226-Q5 — 유저: 「순 파랑(0000FF)이었음」): a colour
+/// key's share is its effect opacity (`effectOpacity`, whole by default)
+/// where it was its Amount (`amount`, none by default), and its key colour
+/// is blue by default where it was black — the colour key keys as it is
+/// added, as AE's Linear Color Key does.
+///
+/// 🚨THE FIRST FORMAT AFTER A PUBLIC RELEASE (1.0.0 wrote v41), so v41 is
+/// carried up as it is read, not dropped with the floor
+/// ([carryAnicelProjectUp]): each colour key's Amount becomes its effect
+/// opacity, value for value and key for key — both lay that share of what
+/// it keys in its one pass (`CelColorKey.amount`) — an Amount it does not
+/// name its none, and a key colour it does not name black. Read as v42,
+/// a v41 key left at its Amount of none would key whole, and one left
+/// black would key blue: the picture would change with no word.
+///
 /// v41 (2026-12-03, card a-drawing-is-three-objects-on-the-dart-heap — 유저
 /// -Q2: 「가족을 값 레코드로」): a drawing named after something else is a
 /// record of what it is named after, not a string joining it — a mirror,
@@ -651,7 +667,7 @@ String projectDisplayName(String path) {
 /// is DELETED (R20-E3) and the v2 raw-cel reader retired with the format
 /// bump: no production file of either version exists (user-confirmed);
 /// legacy entries are simply ignored.
-const int anicelFormatVersion = 41;
+const int anicelFormatVersion = 42;
 
 /// The oldest format this build reads. A file below it is turned away at
 /// the door, by its number ([decodeAnicelProjectDocument]).
@@ -711,7 +727,12 @@ const int anicelOldestReadFormatVersion = 41;
 /// entry of a name it does not list — leaves this where it is; one that an
 /// older reader would MISREAD — a field read another way, a cel encoded
 /// another way — raises it to the new format.
-const int anicelReadableFromFormatVersion = 41;
+///
+/// 42: a v41 reader reads a colour key's share as its Amount, none where
+/// a v42 file names none, and its key colour as black where it names none
+/// (v42 above) — every key keyed whole and blue would key nothing, or
+/// black.
+const int anicelReadableFromFormatVersion = 42;
 
 /// A project document the format numbers refuse — saved by a NEWER Anicel
 /// whose bones this one cannot read, or in a format older than
@@ -1818,7 +1839,9 @@ class AnicelProjectDocument {
 ///
 /// The other side is checked here as well: nothing reads the shapes of a
 /// file older than [anicelOldestReadFormatVersion], so it is refused by
-/// its number rather than left to fail wherever its first old value is.
+/// its number rather than left to fail wherever its first old value is —
+/// and one at or above it is carried up to this build's format before a
+/// word of it is read ([carryAnicelProjectUp]).
 ///
 /// The raw map does not leave: the two readers were still reading the
 /// fields around the project field by field, each its own way, which is
@@ -1831,6 +1854,10 @@ AnicelProjectDocument decodeAnicelProjectDocument(List<int> projectBytes) {
       readableFrom > anicelFormatVersion) {
     throw AnicelFormatRefused(saved);
   }
+  carryAnicelProjectUp(
+    decoded['project'] as Map<String, dynamic>,
+    saved: saved,
+  );
   if (saved <= anicelFormatVersion) {
     return _documentOf(decoded, savedByANewerAnicel: false);
   }

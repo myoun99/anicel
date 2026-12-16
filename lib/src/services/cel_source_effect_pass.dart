@@ -103,7 +103,7 @@ class CelColorKey {
       green: (key >> 8) & 0xFF,
       blue: key & 0xFF,
       tolerance: _byte(effect.parameter('tolerance')),
-      amount: (effect.parameter('amount') / 100).clamp(0.0, 1.0),
+      amount: effect.effectOpacity.clamp(0.0, 1.0),
       operation: effect.parameter('keyOperation').round() == 0
           ? CelKeyOperation.eraseMatches
           : CelKeyOperation.restoreMatches,
@@ -124,9 +124,12 @@ class CelColorKey {
   /// predict from the numbers in front of them.
   final int tolerance;
 
-  /// 0…1. See [colorKeyParameterSpecs]' Amount note: a color key has no
-  /// value that is an identity, so this is what makes a freshly added
-  /// effect do nothing.
+  /// 0…1: how much of what it keys it lays — the fx's effect opacity
+  /// ([ResolvedLayerEffect.effectOpacity]), the button's whole.
+  ///
+  /// ⛔It folds into the ONE pixel pass, never drawn as a second layer over
+  /// the first ([[derived-cel-projection-pattern]] rule 6: a two-pass mix
+  /// accumulates alpha, so 128 comes back as 160).
   final double amount;
 
   final CelKeyOperation operation;

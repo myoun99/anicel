@@ -90,7 +90,8 @@ void main() {
           }
           // A filter changes no pixel until a value moves; a kind whose
           // defaults change pixels changes them as it is added — a cel
-          // number added writes the number (I-65).
+          // number added writes the number (I-65), a colour key added
+          // keys, as AE's does (I-226-Q5).
           expect(
             resolveLayerEffectsAt(
               effects: [effect],
@@ -107,7 +108,7 @@ void main() {
             for (final kind in effectKindsAddedAlone)
               if (!kind.changesNothingAtItsDefaults) kind,
           ],
-          [EffectKind.celNumber],
+          [EffectKind.colorKey, EffectKind.celNumber],
         );
       },
     );

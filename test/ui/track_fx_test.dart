@@ -77,7 +77,6 @@ LayerEffect _deleteWhite() => LayerEffect(
   },
   parameters: {
     'tolerance': EffectParameter(value: 0),
-    'amount': EffectParameter(value: 100),
   },
 );
 

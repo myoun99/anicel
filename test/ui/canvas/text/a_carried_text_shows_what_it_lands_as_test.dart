@@ -93,7 +93,6 @@ void main() {
     },
     parameters: {
       'tolerance': EffectParameter(value: 80),
-      'amount': EffectParameter(value: 100),
     },
   );
 
@@ -369,9 +368,6 @@ void main() {
               colors: {
                 'keyColor': PropertyTrack<int>.empty().withKey(0, 0xFFFF0000),
               },
-              parameters: {
-                'amount': EffectParameter(value: 100),
-              },
             ),
           ],
         ),
@@ -440,9 +436,6 @@ void main() {
             0,
             0xFF000000 | red << 16 | green << 8,
           ),
-        },
-        parameters: {
-          'amount': EffectParameter(value: 100),
         },
       );
       await pumpTextToolApp(

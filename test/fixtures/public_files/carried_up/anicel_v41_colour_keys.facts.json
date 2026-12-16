@@ -1,0 +1,215 @@
+{
+  "cut": "public-a",
+  "row": "keyed",
+  "applied": {
+    "at-its-defaults": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "a-colour-of-its-own": [
+      {
+        "red": 32,
+        "green": 192,
+        "blue": 64,
+        "tolerance": 12,
+        "amount": 0.6,
+        "operation": "eraseMatches"
+      },
+      {
+        "red": 32,
+        "green": 192,
+        "blue": 64,
+        "tolerance": 12,
+        "amount": 0.6,
+        "operation": "eraseMatches"
+      },
+      {
+        "red": 32,
+        "green": 192,
+        "blue": 64,
+        "tolerance": 12,
+        "amount": 0.6,
+        "operation": "eraseMatches"
+      },
+      {
+        "red": 32,
+        "green": 192,
+        "blue": 64,
+        "tolerance": 12,
+        "amount": 0.6,
+        "operation": "eraseMatches"
+      },
+      {
+        "red": 32,
+        "green": 192,
+        "blue": 64,
+        "tolerance": 12,
+        "amount": 0.6,
+        "operation": "eraseMatches"
+      },
+      {
+        "red": 32,
+        "green": 192,
+        "blue": 64,
+        "tolerance": 12,
+        "amount": 0.6,
+        "operation": "eraseMatches"
+      }
+    ],
+    "black-at-all-of-it": [
+      {
+        "red": 0,
+        "green": 0,
+        "blue": 0,
+        "tolerance": 5,
+        "amount": 1.0,
+        "operation": "eraseMatches"
+      },
+      {
+        "red": 0,
+        "green": 0,
+        "blue": 0,
+        "tolerance": 5,
+        "amount": 1.0,
+        "operation": "eraseMatches"
+      },
+      {
+        "red": 0,
+        "green": 0,
+        "blue": 0,
+        "tolerance": 5,
+        "amount": 1.0,
+        "operation": "eraseMatches"
+      },
+      {
+        "red": 0,
+        "green": 0,
+        "blue": 0,
+        "tolerance": 5,
+        "amount": 1.0,
+        "operation": "eraseMatches"
+      },
+      {
+        "red": 0,
+        "green": 0,
+        "blue": 0,
+        "tolerance": 5,
+        "amount": 1.0,
+        "operation": "eraseMatches"
+      },
+      {
+        "red": 0,
+        "green": 0,
+        "blue": 0,
+        "tolerance": 5,
+        "amount": 1.0,
+        "operation": "eraseMatches"
+      }
+    ],
+    "amount-keyed": [
+      null,
+      {
+        "red": 0,
+        "green": 0,
+        "blue": 0,
+        "tolerance": 0,
+        "amount": 0.25,
+        "operation": "restoreMatches"
+      },
+      {
+        "red": 0,
+        "green": 0,
+        "blue": 0,
+        "tolerance": 0,
+        "amount": 0.5,
+        "operation": "restoreMatches"
+      },
+      {
+        "red": 0,
+        "green": 0,
+        "blue": 0,
+        "tolerance": 0,
+        "amount": 0.75,
+        "operation": "restoreMatches"
+      },
+      {
+        "red": 0,
+        "green": 0,
+        "blue": 0,
+        "tolerance": 0,
+        "amount": 1.0,
+        "operation": "restoreMatches"
+      },
+      {
+        "red": 0,
+        "green": 0,
+        "blue": 0,
+        "tolerance": 0,
+        "amount": 1.0,
+        "operation": "restoreMatches"
+      }
+    ],
+    "colour-keyed": [
+      {
+        "red": 255,
+        "green": 0,
+        "blue": 0,
+        "tolerance": 0,
+        "amount": 0.8,
+        "operation": "eraseMatches"
+      },
+      {
+        "red": 191,
+        "green": 64,
+        "blue": 0,
+        "tolerance": 0,
+        "amount": 0.8,
+        "operation": "eraseMatches"
+      },
+      {
+        "red": 128,
+        "green": 128,
+        "blue": 0,
+        "tolerance": 0,
+        "amount": 0.8,
+        "operation": "eraseMatches"
+      },
+      {
+        "red": 64,
+        "green": 191,
+        "blue": 0,
+        "tolerance": 0,
+        "amount": 0.8,
+        "operation": "eraseMatches"
+      },
+      {
+        "red": 0,
+        "green": 255,
+        "blue": 0,
+        "tolerance": 0,
+        "amount": 0.8,
+        "operation": "eraseMatches"
+      },
+      {
+        "red": 0,
+        "green": 255,
+        "blue": 0,
+        "tolerance": 0,
+        "amount": 0.8,
+        "operation": "eraseMatches"
+      }
+    ],
+    "switched-off": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  }
+}

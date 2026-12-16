@@ -31,10 +31,6 @@ void main() {
       EffectKind.cameraLensBlur,
       {'blurRadius': 0, 'irisRotation': 30},
     ),
-    'a colour key of no amount, wide': fx(EffectKind.colorKey, {
-      'amount': 0,
-      'tolerance': 90,
-    }),
   };
 
   for (final MapEntry(key: name, value: effect) in noStrength.entries) {
@@ -53,10 +49,6 @@ void main() {
   // A chain handed one past the resolver — a test's, a reader's of its own
   // — asks the same question once, where its paint is resolved.
   for (final MapEntry(key: name, value: effect) in noStrength.entries) {
-    if (effect.kind == EffectKind.colorKey) {
-      // Split off before a paint is resolved (celSourceKeys).
-      continue;
-    }
     test('$name takes no step and grows no buffer', () {
       final plan = resolveCompositeEffectPlan([
         effect,

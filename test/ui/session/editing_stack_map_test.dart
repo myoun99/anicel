@@ -61,7 +61,7 @@ void main() {
       LayerBlendMode.add,
     );
     s.effectsAndFx.updateLayerEffects(s.activeLayer!.id, [
-      effect(EffectKind.colorKey, 'amount', 100),
+      effect(EffectKind.colorKey, 'effectOpacity', 100),
     ]);
     return s;
   }
@@ -194,7 +194,7 @@ void main() {
     addTearDown(s.dispose);
     s.selectFrameIndex(0);
     s.effectsAndFx.updateLayerEffects(s.activeLayer!.id, [
-      effect(EffectKind.colorKey, 'amount', 100),
+      effect(EffectKind.colorKey, 'effectOpacity', 100),
       effect(EffectKind.blur, 'blurriness', 8),
     ]);
     final cut = s.activeCutOrNull!;

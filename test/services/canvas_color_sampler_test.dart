@@ -487,7 +487,9 @@ void main() {
     LayerEffect deleteBlack() => LayerEffect(
       id: const EffectId('key'),
       kind: EffectKind.colorKey,
-      parameters: {'amount': EffectParameter(value: 100)},
+      colors: {
+        'keyColor': PropertyTrack<int>.empty().withKey(0, 0xFF000000),
+      },
     );
 
     LayerEffect brighten() => LayerEffect(

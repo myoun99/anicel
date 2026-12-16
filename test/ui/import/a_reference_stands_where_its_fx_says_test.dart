@@ -1272,7 +1272,7 @@ void main() {
             colors: {
               'keyColor': PropertyTrack<int>.empty().withKey(0, 0xFF000000),
             },
-            parameters: {'amount': EffectParameter(value: 50)},
+            parameters: {'effectOpacity': EffectParameter(value: 50)},
           ),
           // The black halved, over the white the frame stands on.
           shades: {127, 255},

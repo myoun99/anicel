@@ -264,7 +264,6 @@ void main() {
           for (final spec in EffectKind.colorKey.parameters)
             switch (spec.id) {
               'keyColor' => red.toDouble(),
-              'amount' => 100,
               _ => spec.defaultValue,
             },
         ],

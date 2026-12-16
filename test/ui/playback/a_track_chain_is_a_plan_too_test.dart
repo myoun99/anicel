@@ -60,7 +60,6 @@ void main() {
     },
     parameters: {
       'tolerance': EffectParameter(value: 0),
-      'amount': EffectParameter(value: 100),
     },
   );
 

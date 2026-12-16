@@ -314,7 +314,6 @@ void main() {
         'keyOperation': restores ? 1 : 0,
         'keyColor': 0xFF808080,
         'tolerance': tolerance,
-        'amount': 100,
       });
   final along = fx(EffectKind.directionalBlur, {
     'direction': 30,

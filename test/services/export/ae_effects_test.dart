@@ -130,14 +130,14 @@ void main() {
   });
 
   test('a colour key is AE\'s Linear Color Key: its colour, its tolerance '
-      'a percent, its Amount the effect\'s opacity', () {
+      'a percent, at its effect opacity', () {
     final ae = aeOf(
       LayerEffect(
         id: const EffectId('e'),
         kind: EffectKind.colorKey,
         parameters: {
           'tolerance': EffectParameter(value: 51),
-          'amount': EffectParameter(value: 60),
+          'effectOpacity': EffectParameter(value: 60),
           'keyOperation': EffectParameter(value: 1),
         },
         colors: {
