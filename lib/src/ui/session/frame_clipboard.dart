@@ -7,6 +7,7 @@ import '../../models/attach_picture_paste.dart';
 import '../../models/attached_layer_resolve.dart';
 import '../../models/audio_clip.dart';
 import '../../models/bitmap_surface.dart';
+import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart' show Cut;
 import '../../models/exposure_instruction.dart';
@@ -2021,6 +2022,18 @@ class FrameClipboard implements BringsMedia {
     final handwritten =
         <(LayerId, Map<String, String>, Map<String, BitmapSurface>)>[];
     final landings = _landingsOn(place, copied, independent: independent);
+    // The cels it hangs pictures in are asked whether they read before
+    // anything lands: once the step has begun, a refusal would leave the
+    // paste half laid (an-edit-can-start-from-an-empty-cel-when-its-room-
+    // file-misses-a-read). ⚠️Asked as the rows stand at the press — a synced
+    // row whose base this same paste lays blocks on hangs in the base's new
+    // cels after it, which are blank.
+    if (independent &&
+        !_pixelEditing.mayEdit([
+          for (final landing in landings) ..._celsHungOn(landing),
+        ])) {
+      return;
+    }
     for (final landing in landings) {
       final target = landing.target;
       // Its cells are its base's, or its one block is all it holds: it
@@ -2160,6 +2173,16 @@ class FrameClipboard implements BringsMedia {
   /// Hangs what [landing] brings in the cels of its row — a drawing the copy
   /// found blank, as a blank — each at its cut's canvas, for the reason
   /// [carryBakedPictures] gives. A cel that already shows it takes no step.
+  Iterable<BrushFrameKey> _celsHungOn(_PasteLanding landing) {
+    final cut = _cutHolding(landing.target.id);
+    return cut == null
+        ? const []
+        : [
+            for (final cel in _picturesTakenOn(landing).keys)
+              _project.brushFrameKeyForCut(cut, landing.target.id, cel),
+          ];
+  }
+
   void _hangPicturesOn(_PasteLanding landing) {
     final coordinator = _pixelEditing.coordinator;
     final cut = _cutHolding(landing.target.id);

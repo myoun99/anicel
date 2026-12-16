@@ -920,20 +920,9 @@ class PixelVerbs {
     if (read == null || read.piece == null || coordinator == null) {
       return null;
     }
-    // ⚠️A cel whose picture would not read showed nothing to the piece, so
-    // nothing of it is taken off: what a cut tells of it waits for the copy
-    // · cut window's answer (an-edit-can-start-from-an-empty-cel-when-its-
-    // room-file-misses-a-read-Q3).
-    final readable = [
-      for (final key in read.shown)
-        if (coordinator.whyAnEditOfItIsRefused(key) == null) key,
-    ];
-    if (readable.isEmpty) {
-      return null;
-    }
     return CelPixelOverwriteCommand.clearPixels(
       coordinator: coordinator,
-      targets: _targetsFor(readable, read.region),
+      targets: _targetsFor(read.shown, read.region),
       // Without the hub the canvas keeps the old composite until you
       // leave the frame (see [pixelVerbStep]).
       cacheInvalidationSink: _renderCaches.cacheInvalidationHub,

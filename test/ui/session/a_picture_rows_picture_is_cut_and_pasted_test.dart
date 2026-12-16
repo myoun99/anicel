@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -435,6 +436,30 @@ void main() {
       expect(shown(s, picture), held);
       expectItsOneHeldPicture(s, picture);
       expect(shadeOf(s, picture, held), 10);
+    });
+
+    test('🚨a paste asks the canvas\'s door of the cel it hangs the picture '
+        'in before anything lands — refused, nothing does (card an-edit-can-'
+        'start-from-an-empty-cel-when-its-room-file-misses-a-read: a refusal '
+        'inside the step would leave the paste half laid)', () {
+      final (:s, :cels, :picture, :held) = celsAndAPictureRow();
+      copyXOnto(s, cels: cels, picture: picture, frame: 0);
+      final asked = <List<BrushFrameKey>>[];
+      s.pixelEditing.anEditMayBegin = (cels) {
+        asked.add([...cels]);
+        return false;
+      };
+      final before = rowOf(s, picture);
+      final steps = s.historyManager.undoCount;
+
+      s.pasteIndependentFrameAtCurrentFrame();
+
+      expect(asked, [
+        [s.brushFrameKeyForCut(s.requireActiveCut, picture, held)],
+      ]);
+      expect(rowOf(s, picture), same(before), reason: 'nothing landed');
+      expect(shadeOf(s, picture, held), 77);
+      expect(s.historyManager.undoCount, steps);
     });
 
     test('the drawings a paste lays down count the one it hangs there — '
