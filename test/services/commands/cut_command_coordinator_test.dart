@@ -1889,10 +1889,13 @@ void main() {
 
         fixture.coordinator.copyCut(
           sourceCut,
-          landing: (
-            trackId: const TrackId('track-target'),
-            index: null,
-            leadingGapFrames: 0,
+          placed: (
+            landing: (
+              trackId: const TrackId('track-target'),
+              index: null,
+              leadingGapFrames: 0,
+            ),
+            roomAfter: 0,
           ),
         );
 
@@ -2769,10 +2772,13 @@ void main() {
 
       fixture.coordinator.copyCut(
         sourceCut,
-        landing: (
-          trackId: const TrackId('track-1'),
-          index: null,
-          leadingGapFrames: 0,
+        placed: (
+          landing: (
+            trackId: const TrackId('track-1'),
+            index: null,
+            leadingGapFrames: 0,
+          ),
+          roomAfter: 0,
         ),
         newName: 'Custom Duplicate',
       );

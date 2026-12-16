@@ -23,7 +23,7 @@ import '../../services/commands/convert_to_linked_cut_plan.dart';
 import '../../services/commands/cut_command_coordinator.dart'
     show DuplicatedCut;
 import '../../services/commands/cut_insertion.dart'
-    show CutLanding, cutLandingInBlock;
+    show CutInBlock, cutLandingInBlock;
 import '../../services/commands/link_mirror.dart'
     show linkedCutsBeyondItsSync, linksWithinBlock;
 import '../../services/project_lookup.dart' show cutPositionOf;
@@ -257,11 +257,23 @@ class CutVerbs {
   /// 선택한 묶음 뒤에 차례로」. The cut you stand on is a block of one and
   /// goes the same way (CLAUDE.md 절대명령 2: no law split by how much is
   /// selected). ↩️It copied the active cut alone, onto the track's end.
-  void duplicateActiveCut() => _activeCut.onActiveCut((_) {
-    if (cutsHoldUnreadRows(cutsInHand)) {
+  ///
+  /// The edit is the cuts in hand's, stood in or not: a band begun between
+  /// cuts — whose empty ends its copy carries (its -Q1, 「양 끝도 싣는다」)
+  /// — stands the playhead in the gap. ↩️It ran in the cut stood in, and
+  /// such a band duplicated nothing.
+  void duplicateActiveCut() {
+    final block = cutsInHand;
+    if (block.isEmpty) {
       return;
     }
-    final block = cutsInHand;
+    _activeCut.onCut(block.last, (_) => _duplicateBlock(block));
+  }
+
+  void _duplicateBlock(List<CutId> block) {
+    if (cutsHoldUnreadRows(block)) {
+      return;
+    }
     final last = cutPositionOf(
       _project.repository.requireProject(),
       block.last,
@@ -278,14 +290,20 @@ class CutVerbs {
       _project.repository.requireProject(),
       block,
     );
+    final edges = _storyboardRows.storyboardBandEdges;
+    final sources = [for (final cutId in block) _project.cutById(cutId)!];
     _project.historyManager.runAsOneStep('Duplicate cuts', () {
       final made = <CutId>[];
-      for (final (at, cutId) in block.indexed) {
-        final source = _project.cutById(cutId)!;
+      for (final (at, source) in sources.indexed) {
         made.add(
           _duplicateCut(
             source,
-            cutLandingInBlock(landing, at: at, cut: source),
+            cutLandingInBlock(
+              landing,
+              at: at,
+              block: sources,
+              edges: edges,
+            ),
             linkedTo: switch (partners[at]) {
               final partner? => made[partner],
               null => null,
@@ -294,7 +312,7 @@ class CutVerbs {
         );
       }
     });
-  });
+  }
 
   /// The drawings every row of the cuts [cutIds] names holds — the wait
   /// window's measure for a verb that takes cuts whole
@@ -329,12 +347,17 @@ class CutVerbs {
       ? canDeleteSelectedCuts
       : _timeline.editingSession.activeCutId != null;
 
-  /// Duplicates [source] onto [landing], pictures and all ([CutCopies]) —
-  /// made a 겸용 of [linkedTo] where it was one of that one's source
-  /// (F-720, `linksWithinBlock`); the copy made.
-  CutId _duplicateCut(Cut source, CutLanding landing, {CutId? linkedTo}) {
+  /// Duplicates [source] onto [placed]'s landing, pictures and all
+  /// ([CutCopies]), its room kept clear behind it — made a 겸용 of
+  /// [linkedTo] where it was one of that one's source (F-720,
+  /// `linksWithinBlock`); the copy made.
+  CutId _duplicateCut(
+    Cut source,
+    CutInBlock placed, {
+    CutId? linkedTo,
+  }) {
     final coordinator = _project.cutCommandCoordinator;
-    final copy = coordinator.copyCut(source, landing: landing);
+    final copy = coordinator.copyCut(source, placed: placed);
     void carry(DuplicatedCut landed, Set<FrameId> replaced) =>
         _copies.duplicate(
           source,

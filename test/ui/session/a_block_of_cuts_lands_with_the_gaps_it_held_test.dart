@@ -158,4 +158,91 @@ void main() {
     s.undo();
     expect(gapsFrom(s, 0, 4), [0, 3, 2, 5]);
   });
+
+  // 🗣️-Q1 (유저 2026-12-16 → 「양 끝도 싣는다」): a band begun or ended
+  // between cuts carries its empty ends, as a frame band's clip does.
+  group('a band\'s empty ends go down with its cuts', () {
+    /// Standing on the V row with a band from [from] to 19 up over 11 and
+    /// 12 — ended three frames past 12, in the gap before 13.
+    StoryboardToolbarPanelContext bandOver11And12(
+      EditorSessionManager s, {
+      int from = 5,
+    }) {
+      s.selectGlobalFrame(from);
+      s.selectTrackRow(v);
+      s.updateStoryboardCutSelectionByFrame(
+        anchorGlobalFrame: from,
+        headGlobalFrame: 19,
+      );
+      expect(
+        s.storyboardRows.storyboardSelectedCutIds,
+        [const CutId('cut-11'), const CutId('cut-12')],
+        reason: '⛔전제',
+      );
+      return StoryboardToolbarPanelContext(s);
+    }
+
+    test('🚨begun two frames before 11 and ended three past 12, the paste '
+        'lands its first two further in and keeps three clear behind', () {
+      final s = session();
+      final pill = bandOver11And12(s);
+      expect(s.storyboardRows.storyboardBandEdges, (before: 2, after: 3));
+      pill.copyFrame();
+      pill.pasteIndependentFrame();
+
+      expect([for (final cut in cutsOf(s)) cut.name], [
+        '10',
+        '11',
+        '12',
+        '11 Copy',
+        '12 Copy',
+        '13',
+      ]);
+      expect(gapsFrom(s, 3, 3), [2, 2, 3]);
+    });
+
+    test('an end begun inside a cut takes the cut whole, and no more', () {
+      final s = session();
+      final pill = bandOver11And12(s, from: 8);
+      expect(s.storyboardRows.storyboardBandEdges, (before: 0, after: 3));
+      pill.copyFrame();
+      pill.pasteIndependentFrame();
+      expect(gapsFrom(s, 3, 3), [0, 2, 3]);
+    });
+
+    test('a linked paste lays them the same way', () {
+      final s = session();
+      final pill = bandOver11And12(s);
+      pill.copyFrame();
+      pill.pasteLinkedFrame();
+      expect(gapsFrom(s, 3, 3), [2, 2, 3]);
+    });
+
+    test('a duplicate carries them too, stood in the gap the band began in '
+        '— ONE undo', () {
+      final s = session();
+      final pill = bandOver11And12(s);
+      expect(s.activeCutOrNull, isNull, reason: '⛔전제: stood in the gap');
+      expect(pill.canDuplicate, isTrue);
+      final steps = s.historyManager.undoCount;
+      pill.duplicate();
+
+      expect(gapsFrom(s, 3, 3), [2, 2, 3]);
+      expect(s.historyManager.undoCount, steps + 1);
+      s.undo();
+      expect(gapsFrom(s, 0, 4), [0, 3, 2, 5]);
+    });
+
+    test('a 잘라내기 pasted back where its band began stands as it did', () {
+      final s = session();
+      bandOver11And12(s).cutRun();
+      expect([for (final cut in cutsOf(s)) cut.name], ['10', '13']);
+      s.trackFrameRangeSelection.value = null;
+      s.selectGlobalFrame(5);
+      s.selectTrackRow(v);
+
+      StoryboardToolbarPanelContext(s).pasteIndependentFrame();
+      expect(gapsFrom(s, 0, 4), [0, 3, 2, 5]);
+    });
+  });
 }

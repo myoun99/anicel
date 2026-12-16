@@ -51,7 +51,7 @@ import '../project_lookup.dart';
 import '../project_repository.dart';
 import '../reference_move_carried.dart';
 import 'cut_command_input_planner.dart';
-import 'cut_insertion.dart' show CutLanding;
+import 'cut_insertion.dart' show CutInBlock, CutLanding;
 import 'convert_to_linked_cut_command.dart';
 import 'convert_to_linked_cut_plan.dart';
 import 'create_cut_command.dart';
@@ -316,9 +316,9 @@ class CutCommandCoordinator {
   List<Command> deletionOf(List<CutId> cutIds) => _cuts.deletionOf(cutIds);
   DuplicatedCut copyCut(
     Cut source, {
-    required CutLanding landing,
+    required CutInBlock placed,
     String? newName,
-  }) => _cuts.copyCut(source, landing: landing, newName: newName);
+  }) => _cuts.copyCut(source, placed: placed, newName: newName);
   int? newCutIndexOn(TrackId trackId) => _cuts.newCutIndexOn(trackId);
 
   // ── the camera commands: their own object ───────────────────────────
@@ -504,12 +504,12 @@ class CutCommandCoordinator {
   void createLinkedCutAsItStands(
     Cut copied, {
     required CutId sourceCutId,
-    required CutLanding landing,
+    required CutInBlock placed,
     required void Function(DuplicatedCut landed, Set<FrameId> replaced) carry,
   }) => _links.createLinkedCutAsItStands(
     copied,
     sourceCutId: sourceCutId,
-    landing: landing,
+    placed: placed,
     carry: carry,
   );
   void linkAsItStands(
@@ -519,8 +519,8 @@ class CutCommandCoordinator {
   }) => _links.linkAsItStands(landed, sourceCutId: sourceCutId, carry: carry);
   void createSyncedCut({
     required CutId sourceCutId,
-    required CutLanding landing,
-  }) => _links.createSyncedCut(sourceCutId: sourceCutId, landing: landing);
+    required CutInBlock placed,
+  }) => _links.createSyncedCut(sourceCutId: sourceCutId, placed: placed);
   void unlinkLayer({required CutId cutId, required LayerId layerId}) =>
       _links.unlinkLayer(cutId: cutId, layerId: layerId);
   void unsyncCut(CutId cutId) => _links.unsyncCut(cutId);

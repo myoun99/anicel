@@ -74,13 +74,13 @@ class _LinkCommands {
   void createLinkedCutAsItStands(
     Cut copied, {
     required CutId sourceCutId,
-    required CutLanding landing,
+    required CutInBlock placed,
     required void Function(DuplicatedCut landed, Set<FrameId> replaced) carry,
   }) {
-    final name = _nameWhere(landing, sourceCutId: sourceCutId);
+    final name = _nameWhere(placed.landing, sourceCutId: sourceCutId);
     _coordinator.historyManager.runAsOneStep('Create linked cut $name', () {
       linkAsItStands(
-        _coordinator._cuts.copyCut(copied, landing: landing, newName: name),
+        _coordinator._cuts.copyCut(copied, placed: placed, newName: name),
         sourceCutId: sourceCutId,
         carry: carry,
       );
@@ -114,8 +114,9 @@ class _LinkCommands {
   /// becomes active.
   void createSyncedCut({
     required CutId sourceCutId,
-    required CutLanding landing,
+    required CutInBlock placed,
   }) {
+    final landing = placed.landing;
     final project = _coordinator.repository.requireProject();
     final plan = planCreateSyncedCutCommandInput(
       project: project,
@@ -132,6 +133,7 @@ class _LinkCommands {
         newGroupIdBySource: plan.newGroupIdBySource,
         newSyncId: plan.newSyncId,
         landing: landing,
+        roomAfter: placed.roomAfter,
       ),
     );
   }

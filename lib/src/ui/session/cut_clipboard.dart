@@ -8,7 +8,7 @@ import '../../services/command.dart' show WorkAhead;
 import '../../services/commands/cut_command_coordinator.dart'
     show DuplicatedCut;
 import '../../services/commands/cut_insertion.dart'
-    show CutLanding, cutLandingInBlock;
+    show BlockEdges, CutLanding, cutLandingInBlock, noBlockEdges;
 import '../../services/commands/link_mirror.dart' show linksWithinBlock;
 import '../../services/media/media_byte_source.dart' show MediaByteSource;
 import '../../services/persistence/media_staging_store.dart';
@@ -124,7 +124,7 @@ class CutClipboard implements BringsMedia {
     if (cuts.isEmpty || handHoldsUnreadRows) {
       return;
     }
-    _bank(_copiesOf(cuts));
+    _bank(_copiesOf(cuts), edges: _storyboardRows.storyboardBandEdges);
   }
 
   /// Whether a 잘라내기 lifts the cuts in hand — the delete's own answer
@@ -142,25 +142,32 @@ class CutClipboard implements BringsMedia {
       return;
     }
     final taken = _copiesOf(_cutsInHand);
+    final edges = _storyboardRows.storyboardBandEdges;
     _cutVerbs.deleteActiveCut();
-    _bank(taken);
+    _bank(taken, edges: edges);
   }
 
-  /// Puts [copied] in hand, with what their rows name in this project.
-  void _bank(List<_CopiedCut> copied) {
-    _board._take(_copiedCuts(copied));
+  /// Puts [copied] in hand, with what their rows name in this project and
+  /// the band's empty [edges] around them.
+  void _bank(List<_CopiedCut> copied, {required BlockEdges edges}) {
+    _board._take(_copiedCuts(copied, edges: edges));
     _changes.notifyChanged();
   }
 
   /// [copied], with what their rows name in this project — what a paste
-  /// elsewhere lands with ([CopiedNames]).
-  _CopiedCuts _copiedCuts(List<_CopiedCut> copied) {
+  /// elsewhere lands with ([CopiedNames]) — and the [edges] they go down
+  /// with ([cutLandingInBlock]).
+  _CopiedCuts _copiedCuts(
+    List<_CopiedCut> copied, {
+    BlockEdges edges = noBlockEdges,
+  }) {
     final rows = [
       for (final cut in copied) ...cut.source.layers,
     ];
     return _CopiedCuts(
       from: this,
       cuts: copied,
+      edges: edges,
       names: namesOfACopy(
         project: _project.repository.requireProject(),
         media: {
@@ -309,11 +316,18 @@ class CutClipboard implements BringsMedia {
     _project.historyManager.runAsOneStep('Paste cuts', () {
       landArrival(_project, arrival);
       final made = <CutId>[];
+      final block = [for (final cut in copy.cuts) cut.source];
       for (final (at, cut) in copy.cuts.indexed) {
         final coordinator = _project.cutCommandCoordinator;
+        final placed = cutLandingInBlock(
+          landing,
+          at: at,
+          block: block,
+          edges: copy.edges,
+        );
         final landed = coordinator.copyCut(
           _respelled(cut.source, arrival.respell),
-          landing: cutLandingInBlock(landing, at: at, cut: cut.source),
+          placed: placed,
           newName: keepNames ? cut.source.name : null,
         );
         made.add(landed.cutId);
@@ -381,21 +395,29 @@ class CutClipboard implements BringsMedia {
     if (cuts.isEmpty || landing == null) {
       return;
     }
+    final edges = _board._copy?.edges ?? noBlockEdges;
+    final block = [for (final cut in cuts) cut.source];
     _project.historyManager.runAsOneStep('Paste cuts linked', () {
       for (final (at, cut) in cuts.indexed) {
         final coordinator = _project.cutCommandCoordinator;
+        final placed = cutLandingInBlock(
+          landing,
+          at: at,
+          block: block,
+          edges: edges,
+        );
         switch (_standingHere(cut.source.id)) {
           case final here?:
             coordinator.createLinkedCutAsItStands(
               cut.source,
               sourceCutId: here,
-              landing: cutLandingInBlock(landing, at: at, cut: cut.source),
+              placed: placed,
               carry: (landed, replaced) => _carry(cut, landed, replaced),
             );
           case null:
             coordinator.createSyncedCut(
               sourceCutId: cut.source.id,
-              landing: cutLandingInBlock(landing, at: at, cut: cut.source),
+              placed: placed,
             );
         }
       }
@@ -473,6 +495,7 @@ class _CopiedCuts implements BoardCopy {
     required this.from,
     required this.cuts,
     required this.names,
+    this.edges = noBlockEdges,
   });
 
   /// The clipboard that banked them — the PROJECT their ids are. A linked
@@ -481,6 +504,11 @@ class _CopiedCuts implements BoardCopy {
 
   /// In track order, as the hand held them.
   final List<_CopiedCut> cuts;
+
+  /// The empty frames of the band they were taken in, before the first and
+  /// past the last ([StoryboardRows.storyboardBandEdges]) — a paste puts
+  /// them down with the cuts ([cutLandingInBlock]).
+  final BlockEdges edges;
 
   /// What their rows name in their project besides their ids — the media
   /// they show, the terms they spell — for a paste elsewhere.

@@ -194,10 +194,12 @@ class CreateLinkedCutCommand implements Command {
 
       final inserted = projectWithCutInserted(
         project,
-        trackId: track.id,
+        slot: (
+          trackId: track.id,
+          // Directly behind its source.
+          index: track.cuts.indexWhere((cut) => cut.id == sourceCutId) + 1,
+        ),
         cut: newCut,
-        // Directly behind its source.
-        index: track.cuts.indexWhere((cut) => cut.id == sourceCutId) + 1,
       );
       _gapsBefore = inserted.gapsBefore;
       var next = inserted.project.copyWith(linkRegistry: registry);
