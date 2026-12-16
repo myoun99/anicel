@@ -79,11 +79,14 @@ void main() {
       );
       expect(session.clipboard.canCopyFrameAtCurrentFrame, isTrue);
 
+      // 🗣️F-715 (유저 2026-12-16): 「선택범위 안 잘라내기는 자유롭게」 — stood on
+      // the row the band holds that takes no cels, the press is the band's.
+      // ↩️It went dark there: a row that holds no cels was no place (F-281).
       session.selectLayer(other.id);
       expect(
         session.clipboard.canCopyFrameAtCurrentFrame,
-        isFalse,
-        reason: 'a row that holds no cels is no place (F-281)',
+        isTrue,
+        reason: 'stood on either row the band holds, it names the drawing',
       );
       expect(tester.takeException(), isNull);
     });
