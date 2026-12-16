@@ -3,7 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
-import 'package:anicel/src/models/brush_frame_cache_invalidation.dart';
+import 'package:anicel/src/models/bitmap_surface.dart' show defaultCelTileSize;
+import 'package:anicel/src/models/brush_dab.dart';
+import 'package:anicel/src/models/brush_history_policy.dart';
+import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -14,6 +17,11 @@ import 'package:anicel/src/models/media_asset.dart' show normalizedMediaPath;
 import 'package:anicel/src/models/media_reference.dart';
 import 'package:anicel/src/models/reference_swap.dart';
 import 'package:anicel/src/models/transform_pose.dart';
+import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
+import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
+import 'package:anicel/src/services/brush_stroke_commit_data.dart';
+import 'package:anicel/src/services/commands/brush_lift_move_history_command.dart';
+import 'package:anicel/src/services/commands/brush_stroke_history_command.dart';
 import 'package:anicel/src/services/commands/link_mirror.dart';
 import 'package:anicel/src/services/project_lookup.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -294,26 +302,74 @@ void main() {
       await tester.pump(Duration.zero);
     });
 
-    testWidgets('a stroke on the 겸용 cut\'s cel, as its commit tells it', (
-      tester,
-    ) async {
+    // Every surface a pen, a move, an undo and a redo replace leaves the
+    // canvas's coordinator through ONE door (`_invalidateBrushFrame`),
+    // at the key of the cut it was made in.
+    testWidgets('a stroke and a confirmed move made in the 겸용 cut, and '
+        'the undo of each', (tester) async {
       final (:s, :source, :copy, old: _, next: _) = await linked(tester);
       final store = storeOf(s);
-      final cut = cutOf(s, source);
-      final before = store.thumbnails.madeOf(cut);
+      final hub = s.renderCaches.cacheInvalidationHub;
+      final drawnIn = cutOf(s, copy);
       final row = rowAt(s, copy);
+      final key = s.brushFrameKeyForCut(drawnIn, row.id, row.frames.first.id);
+      final coordinator = BrushFrameEditingCoordinator(
+        initialFrameKey: key,
+        frameStore: s.renderCaches.brushFrameStore,
+        sessionStore: BrushFrameEditSessionStore(
+          canvasSize: drawnIn.canvasSize,
+          tileSize: defaultCelTileSize,
+        ),
+        historyPolicy: const BrushHistoryPolicy(),
+      );
+      s.pixelEditing.coordinator = coordinator;
+      final dab = BrushDab(
+        center: CanvasPoint(x: 2, y: 2),
+        color: 0xFF2244CC,
+        size: 3,
+        opacity: 1,
+        flow: 1,
+        hardness: 1,
+        tipShape: BrushTipShape.round,
+        pressure: 1,
+        sequence: 0,
+      );
 
-      s.renderCaches.cacheInvalidationHub.invalidateBrushFrame(
-        BrushFrameCacheInvalidation.wholeFrame(
-          s.brushFrameKeyForCut(cutOf(s, copy), row.id, row.frames.first.id),
+      Future<void> heardIn(String what, void Function() edit) async {
+        final before = store.thumbnails.madeOf(cutOf(s, source));
+        edit();
+        await tester.pump();
+        expect(
+          store.thumbnails.madeOf(cutOf(s, source)),
+          isNot(before),
+          reason: '$what: the source cut — not the one it was made in — '
+              'shows the same cel',
+        );
+      }
+
+      await heardIn(
+        'a stroke',
+        () => s.historyManager.execute(
+          BrushStrokeHistoryCommand.of(
+            coordinator: coordinator,
+            strokeData: BrushStrokeCommitData(sourceDabs: [dab]),
+            cacheInvalidationSink: hub,
+          )!,
         ),
       );
-
-      expect(
-        store.thumbnails.madeOf(cut),
-        isNot(before),
-        reason: 'the source cut — not the one drawn in — is the same cel',
+      await heardIn('its undo', s.undo);
+      await heardIn(
+        'a confirmed move',
+        () => s.historyManager.execute(
+          BrushLiftMoveHistoryCommand(
+            coordinator: coordinator,
+            frameKey: key,
+            landingDabs: [dab],
+            cacheInvalidationSink: hub,
+          ),
+        ),
       );
+      await heardIn('its undo', s.undo);
       // What the session's caches take up after it, on the test's clock.
       await tester.pump(Duration.zero);
     });
