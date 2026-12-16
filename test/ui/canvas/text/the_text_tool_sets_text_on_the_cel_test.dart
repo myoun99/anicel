@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/services/playback/playback_scope.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/text/cel_text_tool.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/playback/playback_transport_controls.dart';
 import 'package:anicel/src/ui/text/cel_text_bake.dart';
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kSecondaryButton;
@@ -689,6 +691,20 @@ void main() {
             await pumpFrames(tester);
             session.frameScrub.commitFrameScrub();
           },
+      // A run the canvas plays moves the playhead as a scrub does
+      // (`FrameScrub.followTheRun`), and stops where it stands.
+      'a run played and stopped on another frame': (tester, session) async {
+        final playback = session.playbackRig.playback;
+        playOrStop(playback, scope: PlaybackScope.activeCut, selected: null);
+        for (var tick = 0; tick < 100; tick++) {
+          if ((playback.globalFrameIndexListenable.value ?? 0) >= 1) {
+            break;
+          }
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+        playback.stop();
+        expect(session.standingPlace?.frame, 1, reason: '⛔premise');
+      },
     };
     for (final MapEntry(key: walk, value: walkOff) in walks.entries) {
       testWidgets('$walk: back where it was typed, ONE undo takes it back', (
