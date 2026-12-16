@@ -547,7 +547,10 @@ $ended = $hold.WaitForExit(60000)
 "build gone $($build.WaitForExit(3000))"
 "its child gone $(if ($child) { $child.WaitForExit(3000) } else { 'never seen' })"
 "caller lives"
-$said.Result | Out-File -Encoding utf8 $Err
+# As the hook's release does; and a hold that ended itself may leave its
+# reader of this pipe, holding what it says open — so the wait is bounded.
+try { $hold.StandardInput.Close() } catch { }
+if ($said.Wait(10000)) { $said.Result | Out-File -Encoding utf8 $Err }
 if (-not $ended) { $hold.Kill() }
 if (-not $build.HasExited) { & taskkill /F /T /PID $build.Id | Out-Null }
 PS
