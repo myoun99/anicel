@@ -270,6 +270,15 @@ fn a_blur_cut_into_its_passes_is_the_blur() {
     assert_same(&in_turn(&ways), &gaussian);
     assert_ne!(one_by_one(&ways), gaussian, "the premise: a byte between the two is lost");
 
+    // A pass that moves no pixel hands them on as they were read: the
+    // Gaussian after it, both its ways reading what it handed, is the
+    // Gaussian alone.
+    let still = Op::Line {
+        plate: [-100, 10, 200, 240],
+        passes: vec![LinePass::along([0.0, 0.0], 1)],
+    };
+    assert_same(&in_turn(&[still, Op::Gaussian(whole)]), &gaussian);
+
     let plate = [-100, 10, 200, 240];
     let passes = [LinePass::along([1.5, 0.5], 7), LinePass::along([-0.5, 1.5], 5)];
     let along = in_turn(&[Op::Line { plate, passes: passes.to_vec() }]);
