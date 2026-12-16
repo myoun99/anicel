@@ -533,6 +533,67 @@ class BrushFrameEditingCoordinator {
     _invalidateBrushFrame(cacheInvalidationSink, key);
   }
 
+  /// [picture] — [key]'s cel as it stands — once the tiles pen-up handed it
+  /// are told what they are ([toldTidied]): the same pixels, held by what
+  /// the cel held before the stroke or by nothing, made the cel's current
+  /// pixels as [restoreSurfaceSnapshot] makes one — the session, the baked
+  /// truth and its display cache, and the tiles it put through the one door
+  /// ([_invalidateBrushFrame]). Returns what it put.
+  ///
+  /// ⛔NOT an edit: the cel is not marked edited, and no history step is
+  /// made of it. 🗣️관제 2026-11-24 (card the-start-of-every-stroke-stalls-
+  /// on-the-galaxy-tab ③-1 ㉠): asked only by the step whose after
+  /// [picture] is, while no other step holds it (`TidiesOnceTold`) — a
+  /// picture taken where somebody else still held [picture] would leave the
+  /// handed tiles in that holder alone, where no bill sees them.
+  ///
+  /// Null, and the cel left as it is, where [picture] is its baked truth no
+  /// longer ([BrushFrameStore.takeSamePicture] — a session follows the
+  /// store, [_storeMovedPast]), or no tile of it was told either.
+  BitmapSurface? takeToldTidied(
+    BrushFrameKey key,
+    BitmapSurface picture, {
+    CacheInvalidationSink? cacheInvalidationSink,
+  }) {
+    final tidied = toldTidied(picture);
+    if (tidied == null ||
+        !frameStore.takeSamePicture(key, picture, tidied.surface)) {
+      return null;
+    }
+    _sessionAfresh(key, tidied.surface);
+    _invalidateBrushFrame(
+      cacheInvalidationSink,
+      key,
+      dirtyTiles: tidied.tiles,
+    );
+    return tidied.surface;
+  }
+
+  /// 🚨★★★THE ONE DOOR EVERY SURFACE REPLACEMENT LEAVES THROUGH. Both
+  /// funnels above end here, for a stroke, a lift's erase, a landing, an
+  /// undo, a redo and a pixel verb alike — and for every verb written
+  /// after this comment.
+  void _invalidateBrushFrame(
+    CacheInvalidationSink? sink,
+    BrushFrameKey key, {
+    DirtyTileSet? dirtyTiles,
+  }) {
+    (sink ?? _NoopCacheInvalidationSink()).invalidateBrushFrame(
+      BrushFrameCacheInvalidation(
+        frameKey: key,
+        dirtyTiles: dirtyTiles,
+        wholeFrame: dirtyTiles == null || dirtyTiles.isEmpty,
+      ),
+    );
+  }
+}
+
+/// The hand's doors on a cel whose picture would not read
+/// ([CelUnreadableNow]), one for each button of its window (-Q2): read it
+/// again, take what the project file last saved of it, or begin it again
+/// on nothing — 🗣️유저 (card an-edit-can-start-from-an-empty-cel-when-its-
+/// room-file-misses-a-read, -Q2), each an edit of the cel from then on.
+extension CelThatWouldNotReadDoors on BrushFrameEditingCoordinator {
   /// 다시 읽기 (-Q2): [key]'s cel whose picture would not read
   /// ([CelUnreadableNow]) read again — tried as a file held this moment is
   /// ([BrushFrameStore.readAgain]) — and its session seeded of what it
@@ -622,60 +683,6 @@ class BrushFrameEditingCoordinator {
   }) {
     _unread.read(frameStore.canonicalKeyOf(key));
     _restore(key, sessionStore.reset(key), cacheInvalidationSink);
-  }
-
-  /// [picture] — [key]'s cel as it stands — once the tiles pen-up handed it
-  /// are told what they are ([toldTidied]): the same pixels, held by what
-  /// the cel held before the stroke or by nothing, made the cel's current
-  /// pixels as [restoreSurfaceSnapshot] makes one — the session, the baked
-  /// truth and its display cache, and the tiles it put through the one door
-  /// ([_invalidateBrushFrame]). Returns what it put.
-  ///
-  /// ⛔NOT an edit: the cel is not marked edited, and no history step is
-  /// made of it. 🗣️관제 2026-11-24 (card the-start-of-every-stroke-stalls-
-  /// on-the-galaxy-tab ③-1 ㉠): asked only by the step whose after
-  /// [picture] is, while no other step holds it (`TidiesOnceTold`) — a
-  /// picture taken where somebody else still held [picture] would leave the
-  /// handed tiles in that holder alone, where no bill sees them.
-  ///
-  /// Null, and the cel left as it is, where [picture] is its baked truth no
-  /// longer ([BrushFrameStore.takeSamePicture] — a session follows the
-  /// store, [_storeMovedPast]), or no tile of it was told either.
-  BitmapSurface? takeToldTidied(
-    BrushFrameKey key,
-    BitmapSurface picture, {
-    CacheInvalidationSink? cacheInvalidationSink,
-  }) {
-    final tidied = toldTidied(picture);
-    if (tidied == null ||
-        !frameStore.takeSamePicture(key, picture, tidied.surface)) {
-      return null;
-    }
-    _sessionAfresh(key, tidied.surface);
-    _invalidateBrushFrame(
-      cacheInvalidationSink,
-      key,
-      dirtyTiles: tidied.tiles,
-    );
-    return tidied.surface;
-  }
-
-  /// 🚨★★★THE ONE DOOR EVERY SURFACE REPLACEMENT LEAVES THROUGH. Both
-  /// funnels above end here, for a stroke, a lift's erase, a landing, an
-  /// undo, a redo and a pixel verb alike — and for every verb written
-  /// after this comment.
-  void _invalidateBrushFrame(
-    CacheInvalidationSink? sink,
-    BrushFrameKey key, {
-    DirtyTileSet? dirtyTiles,
-  }) {
-    (sink ?? _NoopCacheInvalidationSink()).invalidateBrushFrame(
-      BrushFrameCacheInvalidation(
-        frameKey: key,
-        dirtyTiles: dirtyTiles,
-        wholeFrame: dirtyTiles == null || dirtyTiles.isEmpty,
-      ),
-    );
   }
 }
 
