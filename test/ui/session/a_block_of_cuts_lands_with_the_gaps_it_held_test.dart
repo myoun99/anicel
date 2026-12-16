@@ -6,7 +6,9 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/app_clipboard.dart';
@@ -199,6 +201,25 @@ void main() {
         '13',
       ]);
       expect(gapsFrom(s, 3, 3), [2, 2, 3]);
+    });
+
+    // A sweep on the cut row stretches an end inside a cut to the cut's
+    // edge; a range any other writer left there takes that cut whole as
+    // well (`cutsIn`), and an empty end it does not have.
+    test('a range whose ends fall inside cuts carries no empty end', () {
+      final s = session();
+      s.trackFrameRangeSelection.value = const TrackFrameRangeSelection(
+        trackId: v,
+        anchorRow: TrackRowAddress(v),
+        startFrame: 8,
+        endFrameExclusive: 15,
+      );
+      expect(
+        s.storyboardRows.storyboardSelectedCutIds,
+        [const CutId('cut-11'), const CutId('cut-12')],
+        reason: '⛔전제',
+      );
+      expect(s.storyboardRows.storyboardBandEdges, (before: 0, after: 0));
     });
 
     test('an end begun inside a cut takes the cut whole, and no more', () {

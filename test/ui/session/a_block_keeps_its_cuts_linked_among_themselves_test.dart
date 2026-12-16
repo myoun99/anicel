@@ -170,6 +170,31 @@ void main() {
     expect(siblingsOf(s, '10A Copy'), isEmpty);
   });
 
+  // 🔬검증/메인PC 12-16: a 잘라내기 that took each cut on its own went
+  // unseen — what it banks is read before the lift, as the copy's is.
+  test('a 잘라내기 of the pair pasted back keeps them 겸용 of each other', () {
+    final s = session();
+    s.selectTrackRow(v);
+    s.updateStoryboardCutSelectionByFrame(
+      anchorGlobalFrame: 0,
+      headGlobalFrame: globalStartOf(s, '10A') + 1,
+    );
+    expect(s.storyboardRows.storyboardSelectedCutIds, hasLength(2));
+    StoryboardToolbarPanelContext(s).cutRun();
+    expect(
+      [for (final cut in s.repository.requireProject().tracks.single.cuts)
+        cut.name],
+      ['11'],
+      reason: '⛔전제: the pair lifted',
+    );
+
+    s.trackFrameRangeSelection.value = null;
+    s.selectGlobalFrame(globalStartOf(s, '11') + 1);
+    s.selectTrackRow(v);
+    StoryboardToolbarPanelContext(s).pasteIndependentFrame();
+    expect(siblingsOf(s, '10A Copy'), {'10 Copy'});
+  });
+
   test('a duplicate of the band keeps them 겸용 among themselves too', () {
     final s = session();
     bandOverAll(s);
