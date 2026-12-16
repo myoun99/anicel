@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use super::super::blur::{Blurs, Cover, window_of};
 use super::super::{Dab, Edge, Paper, Shape, TEXTURE_WORDS, Texture, Turn};
 use super::{Asked, DRIVER_HANDS, Laid, Landed, Stroke, TILES_A_PAGE, ground_of_rubs};
-use crate::device::{Engine, gpu_engine_timed, gpu_engine_took};
+use crate::device::{Engine, gpu_engine_timed};
 use crate::kernels::blend::mode::{ERASE, NORMAL};
 use crate::kernels::cel_pixel::ink::InkBox;
 use crate::kernels::composite::{Composite, TILE_BYTES, TileAt};
@@ -14,7 +14,7 @@ use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::pool::{Cel, Pool};
 use crate::kernels::shared::words_buffer;
 use crate::kernels::write::Change;
-use crate::testing::{an_engine_of_its_own, first_engine};
+use crate::testing::{an_engine_of_its_own, first_engine, parts_told};
 
 const WHOLE: u32 = 65535;
 const SIDE: i32 = 128;
@@ -769,20 +769,7 @@ fn a_paper_written_is_told_apart_by_where_it_was_asked() {
     let mut stroke = Stroke::new(&engine).expect("a stroke");
     // SAFETY: the engine is live through every call.
     unsafe { gpu_engine_timed(&engine, true) };
-    // The parts told since last asked, each where it was asked, of `file`.
-    let parts = |file: &str| {
-        let mut buffer = vec![0u8; 1 << 16];
-        // SAFETY: as above, and the buffer holds what it is said to.
-        let length = unsafe { gpu_engine_took(&engine, buffer.as_mut_ptr(), buffer.len()) };
-        let told = String::from_utf8_lossy(&buffer[..length.min(buffer.len())]).replace('\\', "/");
-        let places: Vec<String> = told
-            .lines()
-            .filter_map(|line| line.strip_prefix("part "))
-            .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
-            .filter(|place| place.contains(file))
-            .collect();
-        places
-    };
+    let parts = |file: &str| parts_told(&engine, file);
     let (paper, another) = (a_paper(), Texture::of_alphas(&(0..=255).rev().collect::<Vec<u8>>(), 16).expect("a paper"));
     stroke.plans().place(&engine, &paper).expect("placed");
     let ahead = parts("dab/mod.rs:");
@@ -805,19 +792,7 @@ fn a_page_a_stroke_makes_is_told_by_where_it_was_asked() {
     let engine = an_engine_of_its_own();
     // SAFETY: the engine is live through every call.
     unsafe { gpu_engine_timed(&engine, true) };
-    // The places of the parts told since last asked.
-    let pages = || {
-        let mut buffer = vec![0u8; 1 << 16];
-        // SAFETY: as above, and the buffer holds what it is said to.
-        let length = unsafe { gpu_engine_took(&engine, buffer.as_mut_ptr(), buffer.len()) };
-        let told = String::from_utf8_lossy(&buffer[..length.min(buffer.len())]).replace('\\', "/");
-        let places: Vec<String> = told
-            .lines()
-            .filter_map(|line| line.strip_prefix("part "))
-            .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
-            .collect();
-        places
-    };
+    let pages = || parts_told(&engine, "");
     let mut ahead = Stroke::new(&engine).expect("a stroke");
     assert_eq!(pages(), Vec::<String>::new(), "a stroke made makes no page");
     ahead.page_ahead(&engine).expect("a page ahead");

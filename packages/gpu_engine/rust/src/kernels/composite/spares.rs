@@ -145,6 +145,7 @@
 //! of a drag lets go of none of theirs. A take serves its own size alone:
 //! the draw is scissored to its rect but laid on the target's texels.
 
+use std::panic::Location;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::TILE_BYTES;
@@ -411,6 +412,7 @@ impl<K: Spared> Spares<K> {
 
 impl Spares {
     /// A buffer for `tiles` output tiles of a walk's own ([`Spares::of`]).
+    #[track_caller]
     pub(crate) fn out(&self, engine: &Engine, tiles: usize) -> Lent {
         self.of(engine, out_bytes(tiles))
     }
@@ -420,15 +422,28 @@ impl Spares {
     /// else a new one, a step up ([`stepped`]) — its holder's till let go
     /// of ([`Lent`]). What it holds is whatever its last holder left
     /// there (the head of this file).
+    ///
+    /// One made is told as a part of the body that asked, where it asked
+    /// (took.rs, `Whose::Part`): a buffer made can be a block of the
+    /// device's memory made (card the-first-stroke-after-launch-holds-one-
+    /// screen-61-ms-on-the-surface).
+    #[track_caller]
     pub(crate) fn of(&self, engine: &Engine, bytes: u64) -> Lent {
         self.of_in(engine, bytes, room(engine))
     }
 
     /// [`Spares::of`], a binding taking `room` bytes.
+    #[track_caller]
     pub(super) fn of_in(&self, engine: &Engine, bytes: u64, room: u64) -> Lent {
         // Just the size asked, or more that a binding takes whole.
         let serves = |kept: &wgpu::Buffer| kept.size() == bytes || (kept.size() > bytes && kept.size() <= room);
-        self.taken(serves, || made_new(engine, "spare", stepped(bytes, room)))
+        let asked = Location::caller();
+        self.taken(serves, || {
+            let making = engine.part_begun();
+            let made = made_new(engine, "spare", stepped(bytes, room));
+            engine.part_ended(making, asked);
+            made
+        })
     }
 
     /// Writes over every spare kept, as holding what some run left there.

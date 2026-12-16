@@ -293,6 +293,22 @@ pub(crate) fn submitting(by: u64) -> Option<SubmitTurn> {
 /// `buffer`'s bytes once the GPU is done with all that was submitted — the
 /// engine's own read-back (`Engine::read_buffer`), which the cel pixel pass
 /// hands the app its runs by. The buffer is `COPY_SRC`.
+/// The parts `engine` told since it was last asked (took.rs,
+/// `Whose::Part`), each by where it was asked, of the files whose path
+/// holds `file` — `engine` timed (`gpu_engine_timed`).
+pub(crate) fn parts_told(engine: &Engine, file: &str) -> Vec<String> {
+    let mut buffer = vec![0u8; 1 << 16];
+    // SAFETY: the engine is live through the call, and the buffer holds
+    // what it is said to.
+    let length = unsafe { crate::device::gpu_engine_took(engine, buffer.as_mut_ptr(), buffer.len()) };
+    let told = String::from_utf8_lossy(&buffer[..length.min(buffer.len())]).replace('\\', "/");
+    told.lines()
+        .filter_map(|line| line.strip_prefix("part "))
+        .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
+        .filter(|place| place.contains(file))
+        .collect()
+}
+
 pub fn read_buffer(engine: &Engine, buffer: &wgpu::Buffer) -> Vec<u8> {
     engine.read_buffer(buffer).expect("read back")
 }
