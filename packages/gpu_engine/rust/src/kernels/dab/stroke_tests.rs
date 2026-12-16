@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use super::super::blur::{Blurs, Cover, window_of};
 use super::super::{Dab, Edge, Shape, Turn};
-use super::{Asked, Laid, Landed, Stroke, TILES_A_PAGE, ground_of_rubs};
+use super::{Asked, DRIVER_HANDS, Laid, Landed, Stroke, TILES_A_PAGE, ground_of_rubs};
 use crate::device::Engine;
 use crate::kernels::blend::mode::{ERASE, NORMAL};
 use crate::kernels::cel_pixel::ink::InkBox;
@@ -350,16 +350,78 @@ fn a_strokes_pages_are_made_apart_from_wgpus_allocator() {
 // D3D12's start at zero.
 #[test]
 fn a_page_made_ahead_starts_at_nothing_whatever_the_driver_handed() {
+    DRIVER_HANDS.set(Some(0xA5));
     let mut f = fixture();
     f.stroke.page_ahead(f.engine).expect("a page ahead");
-    for page in f.stroke.planes.iter().chain(&f.stroke.view) {
-        f.engine.queue.write_buffer(page, 0, &vec![0xA5; page.size() as usize]);
-    }
     f.pile(&[square([10, 10, 20, 20], RED)]);
     let landed = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false);
     let tile = f.read(landed[0].1.expect("a slot"));
     assert_eq!(pixel(&tile, 15, 15), RED);
     assert_eq!(pixel(&tile, 64, 64), [0; 4]);
+}
+
+// The pages made ahead are zeroed where they are made: the first stroke's
+// first pile zeroes none in its frame (🔬검증/메인PC 12-16, card the-first-
+// stroke-after-launch-holds-one-screen-61-ms-on-the-surface).
+#[test]
+fn the_pages_made_ahead_are_zeroed_where_they_are_made() {
+    let mut f = fixture();
+    f.stroke.page_ahead(f.engine).expect("a page ahead");
+    assert_eq!(f.stroke.planes.len(), 1, "⛔premise: a page made ahead");
+    assert!(f.stroke.unzeroed.is_empty(), "none left for the first pile");
+}
+
+/// What a stroke lands at (`column`, `row`) after `drawn`, every page it
+/// makes holding `driver` till it is written — what a Vulkan device may
+/// hand over ([`DRIVER_HANDS`]).
+fn landed_over(driver: Option<u8>, drawn: impl Fn(&mut Fixture), column: i32, row: i32) -> Vec<u8> {
+    DRIVER_HANDS.set(driver);
+    let mut f = fixture();
+    drawn(&mut f);
+    let landed = if f.blurs.is_some() {
+        f.land_blur(&[asked(column, row, None)], WHOLE_COVER, false)
+    } else {
+        f.land(&[asked(column, row, None)], &NORMAL_WHOLE, false)
+    };
+    let tile = f.read(landed[0].1.expect("a slot"));
+    DRIVER_HANDS.set(None);
+    tile
+}
+
+// Every page a stroke makes is zeroed before a pass runs over it, whatever
+// the driver handed: a page the stroke grows into, a second tip's plane and
+// a rub's — what only a Vulkan device would show (🔬검증/메인PC 12-16: the
+// growing pages left unzeroed passed every test, on D3D12).
+#[test]
+fn a_stroke_lands_the_same_whatever_its_pages_held_when_made() {
+    // Into its second page: a dab on every tile of the first, then one on
+    // the next tile, slot 0 of the second.
+    let grown = |f: &mut Fixture| {
+        let wide = TILES_A_PAGE as i32;
+        let mut dabs: Vec<Dab> =
+            (0..wide).map(|column| square([column * SIDE, 0, column * SIDE + 4, 4], RED)).collect();
+        dabs.push(square([10, SIDE + 10, 20, SIDE + 20], RED));
+        f.pile(&dabs);
+        assert_eq!(f.stroke.planes.len(), 2, "⛔premise: a second page");
+    };
+    let made = landed_over(None, grown, 0, 1);
+    assert_eq!(pixel(&made, 15, 15), RED, "⛔premise: the dab");
+    assert_eq!(landed_over(Some(0xA5), grown, 0, 1), made, "a page grown into");
+    // A second tip's plane: screen of its level over the first's alpha.
+    let seconded = |f: &mut Fixture| {
+        let screen = crate::kernels::blend::mode::SCREEN;
+        let second = Dab { second: true, ..square([10, 10, 30, 30], RED) };
+        let dabs = [second, square([20, 20, 40, 40], RED)];
+        f.stroke.pile(f.engine, &dabs, None, Some((screen, 0.5))).expect("a pile");
+    };
+    let made = landed_over(None, seconded, 0, 0);
+    assert_eq!(landed_over(Some(0xA5), seconded, 0, 0), made, "a second tip's plane");
+    // A rub's planes.
+    let rubbed = |f: &mut Fixture| {
+        f.rub(&[rubbing([40, 40, 60, 60])], |_| None);
+    };
+    let made = landed_over(None, rubbed, 0, 0);
+    assert_eq!(landed_over(Some(0xA5), rubbed, 0, 0), made, "a rub's planes");
 }
 
 // --- a blur stroke ----------------------------------------------------------

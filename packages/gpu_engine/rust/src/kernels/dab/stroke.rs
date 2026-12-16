@@ -110,9 +110,16 @@ impl Stroke {
     /// compiles ahead makes there (`off.rs`), so the first pen-down of a
     /// launch makes none. Nothing where the device refuses one: the first
     /// pile makes it, and fails by that.
+    ///
+    /// Zeroed where they are made, so the first pile's frame zeroes none:
+    /// 🔬검증/메인PC 12-16 (card the-first-stroke-after-launch-holds-one-
+    /// screen-61-ms-on-the-surface) read the clear of its 24 MiB in the
+    /// first stroke's frame.
     pub(crate) fn page_ahead(&mut self, engine: &Engine) -> Option<()> {
         make_pages(engine, (&mut self.planes, &mut self.unzeroed), 1, PLANE_TILE_BYTES, "stroke planes")?;
-        make_pages(engine, (&mut self.view, &mut self.unzeroed), 1, TILE_BYTES, "stroke view")
+        make_pages(engine, (&mut self.view, &mut self.unzeroed), 1, TILE_BYTES, "stroke view")?;
+        self.zeroed(engine);
+        Some(())
     }
 
     /// Zeroes the pages made since a pass last ran ([`Stroke::unzeroed`]),
@@ -448,6 +455,18 @@ pub(crate) fn ground_of_rubs(dabs: &[(Dab, u32)]) -> Option<Vec<(i32, i32)>> {
     Some(read)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// What a page a stroke makes holds before anything is written to it,
+    /// where a test says: what a Vulkan driver may hand over
+    /// (platform/vulkan.rs) — 0, as D3D12 and wgpu's own buffers give it,
+    /// where none says. Every page a stroke makes is zeroed before a pass
+    /// runs over it whatever the backend, and only a Vulkan device would
+    /// show one that is not (🔬검증/메인PC 12-16: a stroke's growing pages
+    /// left unzeroed passed every test here, on D3D12).
+    pub(crate) static DRIVER_HANDS: std::cell::Cell<Option<u8>> = const { std::cell::Cell::new(None) };
+}
+
 /// Makes `pages` of `tile_bytes` tiles, those not made yet, each as the
 /// pool makes its own ([`pool::page_made`]) and among `unzeroed` till a pass
 /// runs ([`Stroke::zeroed`]) — nothing where the device refuses one.
@@ -462,6 +481,10 @@ fn make_pages(
         let Some(page) = pool::page_made(engine, label, TILES_A_PAGE as u64 * tile_bytes) else {
             return fail(format!("the device refused a page of a stroke's ({label})"));
         };
+        #[cfg(test)]
+        if let Some(byte) = DRIVER_HANDS.get() {
+            engine.queue.write_buffer(&page, 0, &vec![byte; page.size() as usize]);
+        }
         unzeroed.push(page.clone());
         made.push(page);
     }
