@@ -1,0 +1,39 @@
+{
+  "palettes": [
+    {
+      "name": "Skin",
+      "places": {
+        "0": [
+          4293441690,
+          "base"
+        ],
+        "1": [
+          4291398510,
+          "shadow"
+        ],
+        "7": [
+          4294367428,
+          ""
+        ]
+      },
+      "locked": true,
+      "folded": false
+    },
+    {
+      "name": "Night",
+      "places": {
+        "2": [
+          4279970377,
+          ""
+        ],
+        "29": [
+          2164260863,
+          "mist"
+        ]
+      },
+      "locked": false,
+      "folded": true
+    }
+  ],
+  "shown": "Night"
+}

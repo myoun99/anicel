@@ -1,0 +1,27 @@
+{
+  "cuts": 3,
+  "rows": 9,
+  "pictures": 3,
+  "cels": {
+    "public-a/ink/one": {
+      "canvas": "512x512",
+      "tiles": 2,
+      "pixels": "83d6ae28a877f15084e4024346b6fa4d959b246d1e86e306938d4d363d270d4e",
+      "texts": []
+    },
+    "public-a/ink/two": {
+      "canvas": "512x512",
+      "tiles": 1,
+      "pixels": "151fda24ce10e206bc9fcb28dda4908a1bce8aa8d194a28bf82873445e28b555",
+      "texts": [
+        "public"
+      ]
+    },
+    "public-b/paper/one": {
+      "canvas": "512x512",
+      "tiles": 1,
+      "pixels": "9b46b684e6e962cff7fe780c03fd6a187158bfb38307f267a556e6e9f41ab182",
+      "texts": []
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "groups": [
+    "Inks",
+    "Paint"
+  ],
+  "brushes": [
+    {
+      "name": "My G-pen",
+      "group": "Inks",
+      "size": 7.5,
+      "opacity": 0.75,
+      "flow": 0.5,
+      "hardness": 0.25,
+      "spacing": 0.125
+    },
+    {
+      "name": "Wash",
+      "group": "Paint",
+      "size": 48.0,
+      "opacity": 0.5,
+      "flow": 0.25,
+      "hardness": 0.0,
+      "spacing": 0.25
+    },
+    {
+      "name": "Rough pencil",
+      "group": null,
+      "size": 3.0,
+      "opacity": 0.875,
+      "flow": 1.0,
+      "hardness": 0.5,
+      "spacing": 0.0625
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "brush": {
+    "size": 24.0,
+    "opacity": 0.5,
+    "flow": 1.0,
+    "hardness": 1.0,
+    "spacing": 0.1
+  },
+  "eraser": {
+    "size": 60.0,
+    "opacity": 1.0,
+    "flow": 0.75,
+    "hardness": 0.25,
+    "spacing": 0.1
+  }
+}

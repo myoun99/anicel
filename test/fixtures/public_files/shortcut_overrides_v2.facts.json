@@ -1,0 +1,48 @@
+{
+  "inUse": "public-my-keys",
+  "presets": [
+    {
+      "id": "public-my-keys",
+      "name": "My keys",
+      "base": "tvpaint",
+      "keys": {
+        "frame-next": [
+          {
+            "key": 108
+          }
+        ],
+        "frame-previous": [
+          {
+            "key": 106
+          },
+          {
+            "key": 106,
+            "shift": true
+          }
+        ]
+      },
+      "recorded": {
+        "playback-toggle": [
+          {
+            "key": 107
+          }
+        ]
+      }
+    }
+  ],
+  "recorded": {
+    "clipStudio": {
+      "edit-redo": [
+        {
+          "key": 121,
+          "ctrl": true,
+          "alt": true
+        }
+      ]
+    }
+  },
+  "touch": {
+    "edit-redo": "fourFingerTap",
+    "edit-undo": null
+  }
+}
