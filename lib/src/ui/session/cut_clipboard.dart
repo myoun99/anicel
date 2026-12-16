@@ -270,10 +270,13 @@ class CutClipboard implements BringsMedia {
     CutClipboard from,
     List<CutId> cutIds,
   ) async {
-    final copy = from._copiedCuts([
-      for (final cutId in cutIds)
-        if (from._project.cutById(cutId) case final cut?) from._copyOf(cut),
-    ]);
+    // Copied together, as a copy of them is: 겸용 cuts among them stay 겸용
+    // among themselves (F-720, 「컷을 프로젝트 분리 규칙도 이거 참고해서」).
+    final copy = from._copiedCuts(
+      from._copiesOf([
+        for (final cutId in cutIds) ?from._project.cutById(cutId),
+      ]),
+    );
     if (copy.cuts.isEmpty) {
       return false;
     }

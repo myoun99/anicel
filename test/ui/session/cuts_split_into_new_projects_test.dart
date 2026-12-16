@@ -13,6 +13,8 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timesheet_info.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/commands/link_mirror.dart'
+    show linkedCutSiblings;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/app_clipboard.dart';
 import 'package:anicel/src/ui/session/cut_clipboard.dart';
@@ -279,4 +281,41 @@ void main() {
     await s.cutsIntoNewProjects.split(oneEach: false);
     expect(opened, isEmpty);
   });
+
+  // 🗣️F-720 (유저 2026-12-16): 「서로 겸용될 대상 존재하는채로 붙여넣으면
+  // 겸용인상태이도록. 없으면 무시. 컷을 프로젝트 분리 규칙도 이거 참고해서」.
+  for (final oneEach in [false, true]) {
+    test('🚨${oneEach ? 'ONE EACH' : 'ALL IN ONE'}: a 겸용 cut split out '
+        '${oneEach ? 'alone goes down independent' : 'with its source '
+                  'stays 겸용 with it in the new project'}', () async {
+      final s = source();
+      s.selectGlobalFrame(5);
+      s.selectTrackRow(v);
+      s.cutVerbs.createLinkedCutFromActiveCut(name: '11A');
+      s.updateStoryboardCutSelectionByFrame(
+        anchorGlobalFrame: 5,
+        headGlobalFrame: 9,
+      );
+      expect(
+        [
+          for (final id in s.storyboardRows.storyboardSelectedCutIds)
+            s.cutById(id)?.name,
+        ],
+        ['11', '11A'],
+        reason: '⛔premise',
+      );
+
+      await s.cutsIntoNewProjects.split(oneEach: oneEach);
+
+      final made = [
+        for (final session in opened) session.repository.requireProject(),
+      ];
+      final linked = [
+        for (final project in made)
+          for (final cut in project.tracks.single.cuts)
+            linkedCutSiblings(project, cutId: cut.id).length,
+      ];
+      expect(linked, oneEach ? [0, 0] : [1, 1]);
+    });
+  }
 }
