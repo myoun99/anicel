@@ -620,7 +620,7 @@ void main() {
     /// on frame 0's cel after it when [back].
     Future<EditorSessionManager> typedThenWalkedOff(
       WidgetTester tester, {
-      required void Function(EditorSessionManager session) walkOff,
+      required _Walk walkOff,
       required bool back,
     }) async {
       await pumpTextToolApp(
@@ -636,7 +636,7 @@ void main() {
       final session = sessionOf(tester);
       await clickAt(tester, c.dx, c.dy);
       await typeText(tester, 'hi');
-      walkOff(session);
+      await walkOff(tester, session);
       await theMoveLands(tester, session);
       await pumpFrames(tester);
       // The store's: the canvas the walk took them to may be another size
@@ -660,15 +660,35 @@ void main() {
 
     // Every door that moves where the user stands (`EditorSessionManager`'s
     // I-41 doors): each walks off, and the hand it lets go of lands there.
-    final walks = <String, void Function(EditorSessionManager)>{
-      'another frame': (session) => session.selectFrameIndex(1),
-      'another layer': (session) => session.selectLayer(textToolEmptyLayerId),
-      'another row': (session) =>
+    final walks = <String, _Walk>{
+      'another frame': (_, session) async => session.selectFrameIndex(1),
+      'another layer': (_, session) async =>
+          session.selectLayer(textToolEmptyLayerId),
+      'another row': (_, session) async =>
           session.standOnRow(const LayerRowAddress(textToolEmptyLayerId)),
-      'another cut': (session) => session.selectCut(textToolSecondCutId),
+      'another cut': (_, session) async =>
+          session.selectCut(textToolSecondCutId),
       // A gap's canvas is not the cut's (board
       // `a-text-walked-into-a-gap-lands-at-its-size`).
-      'a gap': (session) => session.parkGlobalFrame(60),
+      'a gap': (_, session) async => session.parkGlobalFrame(60),
+      // The rulers' drags: the canvas follows each move, frames go by,
+      // and only then the release seeks (`FrameScrub`, board
+      // undo-walks-to-the-frame-a-text-landed-from — the Galaxy Tab's
+      // red, 12-17).
+      'the timeline ruler dragged to another frame': (tester, session) async {
+        session.frameScrub.scrubFrameIndex(1);
+        await theMoveLands(tester, session);
+        await pumpFrames(tester);
+        session.frameScrub.commitFrameScrub();
+      },
+      'the storyboard ruler dragged off the frame into a gap':
+          (tester, session) async {
+            session.frameScrub
+              ..scrubGlobalFrame(0)
+              ..scrubGlobalFrame(60);
+            await pumpFrames(tester);
+            session.frameScrub.commitFrameScrub();
+          },
     };
     for (final MapEntry(key: walk, value: walkOff) in walks.entries) {
       testWidgets('$walk: back where it was typed, ONE undo takes it back', (
@@ -1009,3 +1029,7 @@ void main() {
     expect(canvasToolSelects(CanvasTool.text), isFalse);
   });
 }
+
+/// A walk off where the text was typed, as a door or a drag makes it.
+typedef _Walk =
+    Future<void> Function(WidgetTester tester, EditorSessionManager session);

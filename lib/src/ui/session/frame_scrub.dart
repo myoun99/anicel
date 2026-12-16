@@ -174,6 +174,7 @@ class FrameScrub {
       active.value = true;
     }
     if (parked != globalFrame) {
+      _walkOff();
       // The crossed frame plays its slice of the track's sound, as on a
       // cut: a sound row is the track's, and is there where no cut is
       // (F-341).
@@ -223,6 +224,7 @@ class FrameScrub {
   /// [scrubFrameIndex] as it lands.
   void _scrubbedTo(int frameIndex) {
     if (frameIndex != _controllers.timelineController.currentFrameIndex) {
+      _walkOff();
       _standTheCursorAt(frameIndex);
       // Each frame stood on plays its slice of the mix (2D audio scrub).
       _playbackRig.audioScrubber.onScrubFrame(frameIndex);
@@ -246,6 +248,19 @@ class FrameScrub {
     }
     _standTheCursorAt(frameIndex);
   }
+
+  /// A scrub's move walks off where the user stands, as every door that
+  /// moves them does (I-41, `EditorSessionManager.selectCut` and the
+  /// rest): a hand it lets go of lands at the door, made where it was
+  /// held, and the last edit settles where it left them.
+  ///
+  /// 🔬Card undo-walks-to-the-frame-a-text-landed-from (서피스 10-30,
+  /// 검증/메인PC 12-17 on the Galaxy Tab): a text typed on frame 1's cel,
+  /// the ruler pressed on frame 3 — it landed on frame 1's cel, but as the
+  /// canvas went on to frame 3 under the tool, its step made there: the
+  /// first undo took it away standing on frame 3, every redo walked to
+  /// frame 3 first. The release's seek walks off too, by then too late.
+  void _walkOff() => _project.historyManager.places.leave();
 
   /// Stands the playhead on [frameIndex] without a session notify: the
   /// timeline controller the canvas's plan reads, and the cursor the canvas
