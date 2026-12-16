@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/audio_clip.dart';
 import 'package:anicel/src/models/camera_instruction.dart'
-    show InstructionEvent;
+    show CameraInstructionDef, CameraInstructionSet, InstructionEvent;
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -49,10 +49,15 @@ void main() {
   late List<EditorSessionManager> opened;
   late List<Project> born;
   late String sound;
+
+  /// The words a new project is born speaking in place of its source's,
+  /// where a test gives it some.
+  CameraInstructionSet? speaks;
   setUp(() {
     clipboard = AppClipboard();
     opened = [];
     born = [];
+    speaks = null;
     final folder = Directory.systemTemp.createTempSync('anicel-split-rows');
     deleteAfterSessionEnds(folder);
     sound = '${folder.path.replaceAll(r'\', '/')}/sound.bin';
@@ -135,10 +140,14 @@ void main() {
   }
 
   Future<void> fill(
-    Project project,
+    Project made,
     Future<bool> Function(CutClipboard into) into, {
     required bool named,
   }) async {
+    final project = switch (speaks) {
+      final words? => made.copyWith(cameraInstructions: words),
+      null => made,
+    };
     final session = EditorSessionManager(
       initialProject: project,
       appClipboard: clipboard,
@@ -150,9 +159,9 @@ void main() {
     }
   }
 
-  Future<EditorSessionManager> source() async {
+  Future<EditorSessionManager> source({Project? project}) async {
     final s = EditorSessionManager(
-      initialProject: fourCuts(),
+      initialProject: project ?? fourCuts(),
       appClipboard: clipboard,
       fillANewProject: fill,
     );
@@ -273,6 +282,48 @@ void main() {
     expect(into.historyManager.undoCount, 1);
     into.undo();
     expect(trackOf(into), born.single.tracks.single);
+  });
+
+  test('a word the rows spell that reads otherwise where they land is '
+      'respelled there, as a cut\'s rows\' words are', () async {
+    CameraInstructionSet with1(String word) => CameraInstructionSet(
+      defs: [
+        ...CameraInstructionSet.standard.defs,
+        CameraInstructionDef(id: 'custom-1', name: word, iconKey: 'note'),
+      ],
+    );
+    final four = fourCuts();
+    final track = four.tracks.single;
+    final s = await source(
+      project: four.copyWith(
+        cameraInstructions: with1('Wipe'),
+        tracks: [
+          track.copyWith(
+            transitionLayer: track.transitionLayer.copyWith(
+              instructions: {
+                ...track.transitionLayer.instructions,
+                6: const InstructionEvent(instructionId: 'custom-1', length: 2),
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+    speaks = with1('Other');
+    bandOf11And12(s);
+
+    await s.cutsIntoNewProjects.split(oneEach: false);
+
+    final into = opened.single;
+    final spans = trackOf(into).transitionLayer.instructions;
+    final respelled = spans[4]!.instructionId!;
+    expect(respelled, isNot('custom-1'));
+    expect(
+      into.repository.requireProject().cameraInstructions
+          .defById(respelled)
+          ?.name,
+      'Wipe',
+    );
   });
 
   test('this project is left as it was', () async {
