@@ -1037,8 +1037,15 @@ import '../../tool/refactor/clone_scan.dart';
 /// a library's door — its files picked, each read and kept, what it added
 /// said — in two libraries (the brush library's door reads every brush
 /// format, not this one): ⛔not merged, by the rule of three.
+/// 78 → 76 (2026-12-17, the-track-band-a-row-takes-part-in-is-one-object).
+/// 🔬`clones.dart` on the lane over master (`5a100701c`, at 77 — the
+/// ceiling stood one over): one gone, none added —
+/// `_StoryboardConteRow.facts | _StoryboardSeRow.facts`, the 🔜 of 80 → 79
+/// above. The band a row takes part in is one object (`_StoryboardBand`),
+/// made once where the row is made; a row holds it whole, and its facts
+/// are the band's.
 void main() {
-  const ceiling = 78;
+  const ceiling = 76;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',

@@ -1204,24 +1204,31 @@ class _StoryboardRowsAndLabels {
   /// through the session's edge-drag form while a grip is held.
   Widget transitionStripRow(Track track) {
     final height = _state._railRows._transitionExtent(track);
-    KeptPiece row(Layer layer) => _StoryboardTransitionRow(
-      trackId: track.id,
-      layer: _state.widget.transitionRowShown?.call(track, layer) ?? layer,
-      height: height,
-      frameGeometry: _state._windowedFrameGeometry,
-      windowIsStill: true,
-      windowBucket: _state._horizontalWindowBucket,
-      showSeconds: _state.widget.showSeconds,
-      projectFrameRate: _state.widget.projectFrameRate,
-      defById: _state.widget.transitionDefById,
-      crossingTooltip: _state.widget.transitionCrossingTooltip,
-      commaDrag: _state.widget.transitionCommaDrag,
-      onRowFramePress: _state.widget.onRowFramePress,
-      onEditSpan: _state.widget.onEditTransitionSpan,
-      // The SE rows' selection bundle, unchanged: one rail, one range verb.
-      select: _state.widget.seSelect,
-      railSweepAt: _state._railRows._railSweepOn(track.id),
-    );
+    KeptPiece row(Layer layer) {
+      final shown =
+          _state.widget.transitionRowShown?.call(track, layer) ?? layer;
+      return _StoryboardTransitionRow(
+        trackId: track.id,
+        layer: shown,
+        height: height,
+        frameGeometry: _state._windowedFrameGeometry,
+        windowIsStill: true,
+        windowBucket: _state._horizontalWindowBucket,
+        showSeconds: _state.widget.showSeconds,
+        projectFrameRate: _state.widget.projectFrameRate,
+        defById: _state.widget.transitionDefById,
+        crossingTooltip: _state.widget.transitionCrossingTooltip,
+        commaDrag: _state.widget.transitionCommaDrag,
+        onRowFramePress: _state.widget.onRowFramePress,
+        onEditSpan: _state.widget.onEditTransitionSpan,
+        // The SE rows' selection bundle, unchanged: one rail, one range
+        // verb. Its moves walk this row alone — a transition span has no
+        // sibling row to land on (C1, [_StoryboardTransitionRow]).
+        band: _state._railRows._bandOn(track, [
+          TimelineDisplayRow.layer(shown, layerIndex: 0),
+        ]),
+      );
+    }
     // The SE strips' gate, as is: a grip or a move publishes the row's two
     // forms on the one channel, and this strip — the track axis — draws the
     // GLOBAL one while the cut's rows draw the projection.

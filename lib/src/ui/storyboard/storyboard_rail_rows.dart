@@ -2416,25 +2416,30 @@ class _StoryboardRailRows {
     return rows;
   };
 
-  /// The track band's bundle on [lane] of [track] — the S rows' cells' own
-  /// ([_storyboardBandCallbacks]), handed to the lane's strip as its band:
-  /// a press inside the band on a lane is the band's move (H20). Null where
+  /// The track band [track]'s rows take part in, its moves walking [rows]
+  /// ([_StoryboardBand]) — the one place a row's band is made. Null where
   /// this rail selects no band.
+  _StoryboardBand? _bandOn(Track track, List<TimelineDisplayRow> rows) =>
+      switch (_state.widget.seSelect) {
+        final select? => _StoryboardBand(
+          select: select,
+          railSweepAt: _railSweepOn(track.id),
+          rows: rows,
+        ),
+        null => null,
+      };
+
+  /// The track band's bundle on [lane] of [track] — the S rows' cells' own
+  /// ([_StoryboardBand.callbacksOn]), handed to the lane's strip as its
+  /// band: a press inside the band on a lane is the band's move (H20). Null
+  /// where this rail selects no band.
   TimelineRangeGestureCallbacks? _bandOnLane(
     Track track,
     LaneRowAddress lane,
-  ) {
-    final select = _state.widget.seSelect;
-    return select == null
-        ? null
-        : _storyboardBandCallbacks(
-            row: lane,
-            select: select,
-            railSweepAt: _railSweepOn(track.id),
-            rows: _seMoveRows(track),
-            pointerRowsAt: pointerRowsAtOnRail,
-          );
-  }
+  ) => _bandOn(
+    track,
+    _seMoveRows(track),
+  )?.callbacksOn(lane, pointerRowsAt: pointerRowsAtOnRail);
 
   /// The ROW SELECTION over this rail, as the timeline's rail draws it —
   /// one band over each run of the rows [selection] holds, laid on the
@@ -4101,9 +4106,7 @@ class _StoryboardRailRows {
             onRowFramePress: _state.widget.onRowFramePress,
             stripEdges: _state.widget.stripEdges,
             stripSelect: _state.widget.stripSelect,
-            seSelect: _state.widget.seSelect,
-            railSweepAt: _railSweepOn(track.id),
-            moveRows: _conteMoveRows(track),
+            band: _bandOn(track, _conteMoveRows(track)),
             onCreateStoryboardLayer: _state.widget.onCreateStoryboardLayer,
             onEditConteBlock: _state.widget.onEditConteBlock,
             conteCelContent: _state.widget.conteCelContent,
@@ -4136,10 +4139,9 @@ class _StoryboardRailRows {
     Track track,
     int index,
   ) {
-    final moveRows = _seMoveRows(track);
+    final band = _bandOn(track, _seMoveRows(track));
     KeptPiece seRow(int slot, Layer? layer) => _StoryboardSeRow(
-      railSweepAt: _railSweepOn(track.id),
-      moveRows: moveRows,
+      band: band,
       pointerRowsAt: pointerRowsAtOnRail,
       trackIndex: index,
       slot: slot,
@@ -4158,7 +4160,6 @@ class _StoryboardRailRows {
       acceptsMediaAsset: _state.widget.acceptsMediaAsset,
       onEditSeEntry: _state.widget.onEditSeEntry,
       seCommaDrag: _state.widget.seCommaDrag,
-      seSelect: _state.widget.seSelect,
     );
     return [
       for (final slot in _shownSeSlots(track)) [

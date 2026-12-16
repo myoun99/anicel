@@ -211,7 +211,6 @@ class _StoryboardFolded {
       windowBucket: _still,
       showSeconds: _state.widget.showSeconds,
       audioPeaksFor: _state.widget.audioPeaksFor,
-      moveRows: _state._railRows._seMoveRows(track),
     ),
   );
 

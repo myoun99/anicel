@@ -4380,76 +4380,104 @@ MediaAssetDropTarget _storyboardRowDropTarget({
   );
 }
 
-/// A storyboard row's range-select layer, wired to [select]; [rows] are
-/// the rows a block move from this row may land on.
+/// A storyboard row's range-select layer, wired to the [band] it takes part
+/// in.
 TimelineFrameRangeGestureLayer _storyboardRowRangeGestureLayer({
   required Key key,
   required Layer layer,
   required TimelineFrameGeometryHandle geometry,
   required double crossAxisExtent,
-  required StoryboardSeSelectCallbacks select,
-  required _RailSweepAt? railSweepAt,
-  required List<TimelineDisplayRow> rows,
+  required _StoryboardBand band,
   _PointerRowsAt? pointerRowsAt,
 }) => TimelineFrameRangeGestureLayer(
   key: key,
   row: LayerRowAddress(layer.id),
   geometry: geometry,
   crossAxisExtent: crossAxisExtent,
-  callbacks: _storyboardBandCallbacks(
-    row: LayerRowAddress(layer.id),
-    select: select,
-    railSweepAt: railSweepAt,
-    rows: rows,
+  callbacks: band.callbacksOn(
+    LayerRowAddress(layer.id),
     pointerRowsAt: pointerRowsAt,
   ),
 );
 
-/// The track band's gesture bundle on [row] — an S row, or a lane of its
-/// layer ([TimelineRowAddress.owningLayerId]): a sweep from it selects
-/// through [select] over what the rail swept ([railSweepAt]), and a press
-/// inside the band moves the band, its row steps counted from this row
-/// over [rows].
+/// THE TRACK'S BAND a storyboard row takes part in: what a sweep from the
+/// row selects through ([select]), what the rail swept on the way
+/// ([railSweepAt]), and the rows a move of the band walks ([rows]) — made
+/// ONCE where the row is made ([_StoryboardRailRows._bandOn]) and held
+/// whole. A row without one is display-only.
 ///
-/// 🚨H20 — ONE bundle for a row's cells and, as their band
-/// ([TimelineLaneRangeCallbacks.band]), each lane under them: a band carries
-/// what each of its rows holds wherever it is grabbed, as the timeline's
-/// grids hand their lanes the cells' bundle. ↩️A lane's press began a lane
-/// selection of its own, and the band it lay in went.
-TimelineRangeGestureCallbacks _storyboardBandCallbacks({
-  required TimelineRowAddress row,
-  required StoryboardSeSelectCallbacks select,
-  required _RailSweepAt? railSweepAt,
-  required List<TimelineDisplayRow> rows,
-  _PointerRowsAt? pointerRowsAt,
-}) {
-  final layerId = row.owningLayerId!;
-  return TimelineRangeGestureCallbacks(
-    isInSelection: (_, frame) =>
-        _storyboardRangeCovers(select.selectedRange.value, row, frame),
-    onSelectUpdate:
-        (_, anchorIndex, headIndex, headCrossOffset, {required from}) {
-          final swept = railSweepAt?.call(row, headCrossOffset, from: from);
-          // [layerId] names the track; the span runs from the swept anchor.
-          select.onDrag(
-            layerId: layerId,
-            anchorGlobalFrame: anchorIndex,
-            headGlobalFrame: headIndex,
-            anchorRow: swept?.anchor ?? row,
-            spanRows: swept?.span ?? const [],
-          );
-        },
-    onTapClear: (_) => select.onClear(),
-    onMoveBegin: (_, frame) => select.move?.onBegin(layerId, frame) ?? false,
-    onMoveUpdate: (frameDelta, rowDelta) => select.move?.onUpdate(
-      frameDelta,
-      resolveBlockMoveTargetLayer(rows: rows, source: row, rowDelta: rowDelta),
-    ),
-    onMoveEnd: () => select.move?.onEnd(),
-    onMoveCancel: () => select.move?.onCancel(),
-    shiftFrom: select.shiftFrom,
-    pointerRowsAt: pointerRowsAt,
-  );
+/// ↩️(card the-track-band-a-row-takes-part-in-is-one-object, 12-17) The
+/// three were three fields of every row piece, filled one by one at each
+/// place a row was built — and a folded S row held the rows a move walks
+/// for a band it had no selection of.
+class _StoryboardBand {
+  const _StoryboardBand({
+    required this.select,
+    required this.railSweepAt,
+    required this.rows,
+  });
+
+  final StoryboardSeSelectCallbacks select;
+  final _RailSweepAt railSweepAt;
+
+  /// The rows a move of the band may land on. WHICH rows is the maker's to
+  /// say, by the kind of row the band is made for: a track's S rows, its
+  /// conte rows, or a transition row alone.
+  final List<TimelineDisplayRow> rows;
+
+  /// What a kept row's facts hold of its band: the rows a move walks. Its
+  /// callbacks count by being there, as a kept row's other callbacks do.
+  Object get facts => ByList([for (final row in rows) row.address]);
+
+  /// The band's gesture bundle on [row] — an S row, or a lane of its
+  /// layer ([TimelineRowAddress.owningLayerId]): a sweep from it selects
+  /// through [select] over what the rail swept ([railSweepAt]), and a press
+  /// inside the band moves the band, its row steps counted from this row
+  /// over [rows].
+  ///
+  /// 🚨H20 — ONE bundle for a row's cells and, as their band
+  /// ([TimelineLaneRangeCallbacks.band]), each lane under them: a band
+  /// carries what each of its rows holds wherever it is grabbed, as the
+  /// timeline's grids hand their lanes the cells' bundle. ↩️A lane's press
+  /// began a lane selection of its own, and the band it lay in went.
+  TimelineRangeGestureCallbacks callbacksOn(
+    TimelineRowAddress row, {
+    _PointerRowsAt? pointerRowsAt,
+  }) {
+    final layerId = row.owningLayerId!;
+    return TimelineRangeGestureCallbacks(
+      isInSelection: (_, frame) =>
+          _storyboardRangeCovers(select.selectedRange.value, row, frame),
+      onSelectUpdate:
+          (_, anchorIndex, headIndex, headCrossOffset, {required from}) {
+            final swept = railSweepAt(row, headCrossOffset, from: from);
+            // [layerId] names the track; the span runs from the swept
+            // anchor.
+            select.onDrag(
+              layerId: layerId,
+              anchorGlobalFrame: anchorIndex,
+              headGlobalFrame: headIndex,
+              anchorRow: swept?.anchor ?? row,
+              spanRows: swept?.span ?? const [],
+            );
+          },
+      onTapClear: (_) => select.onClear(),
+      onMoveBegin: (_, frame) =>
+          select.move?.onBegin(layerId, frame) ?? false,
+      onMoveUpdate: (frameDelta, rowDelta) => select.move?.onUpdate(
+        frameDelta,
+        resolveBlockMoveTargetLayer(
+          rows: rows,
+          source: row,
+          rowDelta: rowDelta,
+        ),
+      ),
+      onMoveEnd: select.move?.onEnd ?? _noMove,
+      onMoveCancel: select.move?.onCancel ?? _noMove,
+      shiftFrom: select.shiftFrom,
+      pointerRowsAt: pointerRowsAt,
+    );
+  }
 }
 
 /// 🗣️F-228 (유저 2026-09-29): 「블록이라면 전부 코마텍스트가 존재해야함.
@@ -4576,8 +4604,7 @@ class _StoryboardTransitionRow extends KeptPiece
     this.commaDrag,
     this.onRowFramePress,
     this.onEditSpan,
-    this.select,
-    this.railSweepAt,
+    this.band,
   });
 
   /// The track whose row this is — its keys' word.
@@ -4613,14 +4640,11 @@ class _StoryboardTransitionRow extends KeptPiece
   final StoryboardRowFramePress? onRowFramePress;
   final void Function(int globalFrame)? onEditSpan;
 
-  /// Range selection AND move, the SE row's own bundle: the transition row
+  /// Range selection AND move, the SE row's own band: the transition row
   /// is a track-owned rail row like an S row, so it selects — and slides
-  /// its selection (C1 2026-08-17) — through the same verbs.
-  final StoryboardSeSelectCallbacks? select;
-
-  /// The rail's sweep, so a select-drag can reach across rows exactly as
-  /// the S rows' does.
-  final _RailSweepAt? railSweepAt;
+  /// its selection (C1 2026-08-17) — through the same verbs, and its
+  /// select-drag reaches across rows exactly as the S rows' does.
+  final _StoryboardBand? band;
 
   /// The frames the row's spans are asked of: the whole track — its spans
   /// are every span of its layer, laid by the live geometry
@@ -4652,8 +4676,7 @@ class _StoryboardTransitionRow extends KeptPiece
     commaDrag != null,
     onRowFramePress != null,
     onEditSpan != null,
-    select != null,
-    railSweepAt != null,
+    band?.facts,
   );
 
   @override
@@ -4733,7 +4756,7 @@ class _StoryboardTransitionRow extends KeptPiece
           frameAt: (local) => _storyboardRowFrameAt(frameGeometry, local.dx),
           onRowFramePress: onRowFramePress,
           onEdit: onEditSpan,
-          onShiftTap: this.select?.shiftFrom == null
+          onShiftTap: this.band?.select.shiftFrom == null
               ? null
               : standDownForTheRange,
         ),
@@ -4760,8 +4783,10 @@ class _StoryboardTransitionRow extends KeptPiece
     // move resolver holds only this row, which is the whole kind guard: a
     // transition span has no sibling row to land on, so the drag slides
     // frames and never changes rows (the SE rows' own clamp construction).
-    final select = this.select;
-    if (select != null) {
+    // The band's maker hands it that list
+    // ([_StoryboardRowsAndLabels.transitionStripRow]).
+    final band = this.band;
+    if (band != null) {
       spans.add(
         _storyboardRowRangeGestureLayer(
           key: ValueKey<String>(
@@ -4770,9 +4795,7 @@ class _StoryboardTransitionRow extends KeptPiece
           layer: layer,
           geometry: frameGeometry,
           crossAxisExtent: height,
-          select: select,
-          railSweepAt: railSweepAt,
-          rows: [TimelineDisplayRow.layer(layer, layerIndex: 0)],
+          band: band,
         ),
       );
     }
@@ -4867,26 +4890,15 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     this.acceptsMediaAsset,
     this.onEditSeEntry,
     this.seCommaDrag,
-    this.seSelect,
-    this.railSweepAt,
-    this.moveRows = const [],
+    this.band,
     this.pointerRowsAt,
   });
-
-  /// The rail's sweep from a pressed row ([_RailSweepAt]).
-  final _RailSweepAt? railSweepAt;
 
   /// Where a move's hand stands across the rail ([_PointerRowsAt]).
   final _PointerRowsAt? pointerRowsAt;
 
   final int trackIndex;
   final int slot;
-
-  /// This track's S rows top-to-bottom, each with the lanes drawn under it
-  /// ([_StoryboardRailRows._seMoveRows]) — what a MOVE's row delta walks.
-  /// Only S rows and their lanes are in it, which is what keeps a drag from
-  /// crossing into a row whose blocks are not sounds.
-  final List<TimelineDisplayRow> moveRows;
 
   /// The track's GLOBAL SE layer behind this row (null = fewer rows).
   final Layer? layer;
@@ -4932,7 +4944,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   /// Range selection on this row — the SAME shared gesture and the same
   /// track-axis selection the cut row uses, one row up. Null keeps the row
   /// display-only.
-  final StoryboardSeSelectCallbacks? seSelect;
+  final _StoryboardBand? band;
 
   /// The panel's live frame-axis geometry, which the shared gesture reads
   /// to turn a pointer position into a track-global frame, and the blocks'
@@ -4988,9 +5000,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     acceptsMediaAsset != null,
     onEditSeEntry != null,
     seCommaDrag != null,
-    seSelect != null,
-    railSweepAt != null,
-    ByList([for (final row in moveRows) row.address]),
+    band?.facts,
     pointerRowsAt != null,
   );
 
@@ -5174,10 +5184,10 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     // the timeline's selected cells tint their paper (0.12, their very
     // value: the shared range band rides ABOVE this at 0.18, and the two
     // must sum to the timeline's look, not double it).
-    final seSelect = this.seSelect;
-    if (seSelect != null) {
+    final band = this.band;
+    if (band != null) {
       spans.add(
-        _selectionWash(layer, seSelect),
+        _selectionWash(layer, band.select),
       );
     }
     if (onRowFramePress != null || onEditSeEntry != null) {
@@ -5192,9 +5202,9 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     // clone the timeline shows is windowed to the active cut, so a sound
     // two cuts away has no local index to be selected by. Mounted UNDER
     // the grips so the edges keep comma-drag priority.
-    if (seSelect != null) {
+    if (band != null) {
       spans.add(
-        _rangeGestureLayer(layer, frameGeometry, seSelect),
+        _rangeGestureLayer(layer, frameGeometry, band),
       );
     }
     spans.add(
@@ -5367,15 +5377,13 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   TimelineFrameRangeGestureLayer _rangeGestureLayer(
     Layer layer,
     TimelineFrameGeometryHandle geometry,
-    StoryboardSeSelectCallbacks seSelect,
+    _StoryboardBand band,
   ) => _storyboardRowRangeGestureLayer(
     key: ValueKey<String>('storyboard-se-range-gesture-slot-${layer.id}'),
     layer: layer,
     geometry: geometry,
     crossAxisExtent: height,
-    select: seSelect,
-    railSweepAt: railSweepAt,
-    rows: moveRows,
+    band: band,
     pointerRowsAt: pointerRowsAt,
   );
 
@@ -5392,7 +5400,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     onEdit: onEditSeEntry == null
         ? null
         : (frame) => onEditSeEntry(layer.id, frame),
-    onShiftTap: seSelect?.shiftFrom == null ? null : standDownForTheRange,
+    onShiftTap: band?.select.shiftFrom == null ? null : standDownForTheRange,
   );
 
   Positioned _selectionWash(Layer layer, StoryboardSeSelectCallbacks seSelect) {
