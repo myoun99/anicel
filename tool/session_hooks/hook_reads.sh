@@ -36,12 +36,14 @@
 #    end, `/c/…` as `c:/…`.
 READS_AWK=$(cat <<'AWK'
 BEGIN {
-  WRAPPER_TAKES["nice"] = " -n "
-  WRAPPER_TAKES["timeout"] = " -s -k "
-  WRAPPER_TAKES["env"] = " -u -C "
-  WRAPPER_TAKES["time"] = " -f -o "
+  # The long names too: `env --chdir <dir>` read as an option alone made
+  # <dir> the program (2026-12-16, beside 검증/메인PC's `env -C`).
+  WRAPPER_TAKES["nice"] = " -n --adjustment "
+  WRAPPER_TAKES["timeout"] = " -s -k --signal --kill-after "
+  WRAPPER_TAKES["env"] = " -u -C --unset --chdir "
+  WRAPPER_TAKES["time"] = " -f -o --format --output "
   WRAPPER_TAKES["exec"] = " -a "
-  WRAPPER_TAKES["unshare"] = " -S -G -R -w "
+  WRAPPER_TAKES["unshare"] = " -S -G -R -w --setuid --setgid --root --wd "
 }
 # [s] without its first word and the blanks after it.
 function drop_word(s) { sub(/^[^ \t]+[ \t]*/, "", s); return s }

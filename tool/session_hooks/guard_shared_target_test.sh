@@ -68,6 +68,19 @@ t "a manifest, double-quoted"  "cargo test --manifest-path \\\"packages\\\\gpu_e
 t "a subshell where it began"  "( cd $TRUNK/packages/gpu_engine/rust && ( cargo test ) )" block
 TOOL=PowerShell t "PowerShell: cd, then cargo" "cd $WIN_JSON\\\\packages\\\\gpu_engine\\\\rust; cargo test" block
 TOOL=PowerShell t "PowerShell: Set-Location" "Set-Location -Path '$WIN_JSON\\\\packages\\\\gpu_engine\\\\rust'; & cargo build --release" block
+# 🆕Where a wrapper or cargo itself moves it (검증/메인PC 2026-12-16: these
+# went by once each cargo was read where it runs).
+t "env -C into the crate"      "env -C packages/gpu_engine/rust cargo test" block
+t "env --chdir, its own word"  "env --chdir packages/gpu_engine/rust cargo test" block
+t "env --chdir="               "env --chdir=$TRUNK/packages/gpu_engine/rust cargo test" block
+t "env -C, the place attached" "env -Cpackages/gpu_engine/rust cargo test" block
+t "unshare -w into the crate"  "unshare -n -w packages/gpu_engine/rust cargo check" block
+t "unshare --wd="              "unshare --wd=packages/gpu_engine/rust cargo check" block
+t "cargo -C into the crate"    "cargo -C packages/gpu_engine/rust test" block
+t "env -C, then a shell"       "env -C packages/gpu_engine/rust bash -c 'cargo test'" block
+t "a target read from env -C"  "env -C packages/gpu_engine/rust CARGO_TARGET_DIR=target cargo build" block
+TOOL=PowerShell t "PowerShell: \$env: to the shared" "\$env:CARGO_TARGET_DIR='$WIN_JSON\\\\packages\\\\gpu_engine\\\\rust\\\\target'; cargo build" block
+TOOL=PowerShell t "PowerShell: another variable" "\$env:CARGO_TARGET_DIRS='D:\\\\rust\\\\t'; cd packages\\\\gpu_engine\\\\rust; cargo test" block
 
 # --- must ALLOW: the turn, and cargos with a target of their own ---
 t "the turn, trunk crate"      "( cd $TRUNK/packages/gpu_engine/rust && bash $TRUNK/tool/cargo_turn.sh test --release )" allow
@@ -104,6 +117,12 @@ t "wsl, its own tree"          "wsl.exe -d Ubuntu-24.04 -- bash -c \\\"cd /root/
 t "wsl, unshare in its own"    "MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu-24.04 -- bash -c \\\"cd /root/anicel-brush/packages/gpu_engine/rust && unshare -n cargo check --offline\\\"" allow
 TOOL=PowerShell t "PowerShell: a target elsewhere" "\$env:CARGO_TARGET_DIR = 'D:\\\\rust\\\\t'; cd $WIN_JSON\\\\packages\\\\gpu_engine\\\\rust; cargo test" allow
 TOOL=PowerShell t "PowerShell: the dictionary" "cd $WIN_JSON\\\\tool\\\\reading_dictionary; cargo test" allow
+# 🆕The same 12-16: the most usual PowerShell form, its value one word with
+# the name; and a wrapper or cargo that moves out of the crate.
+TOOL=PowerShell t "PowerShell: \$env:X='D:\\…'" "\$env:CARGO_TARGET_DIR='D:\\\\rust\\\\target-x'; Set-Location packages\\\\gpu_engine\\\\rust; cargo test" allow
+TOOL=PowerShell t "PowerShell: \$env:X='D:/…'" "\$env:CARGO_TARGET_DIR='D:/rust/target-x'; cd packages/gpu_engine/rust; cargo test" allow
+t "env -C out of the crate"    "( cd packages/gpu_engine/rust && env -C ../../../tool/reading_dictionary cargo test )" allow
+t "cargo -C out of the crate"  "( cd packages/gpu_engine/rust && cargo -C ../../../tool/reading_dictionary test )" allow
 
 # --- the description after the command is never read as one ---
 out=$(printf '{"tool_input":{"command":"ls","description":"x; cd %s/packages/gpu_engine/rust && cargo test"}}' "$TRUNK" | bash "$G")

@@ -128,18 +128,18 @@ function joined(words, from, n,    k, s, w, e) {
   }
   return s
 }
-# A string a shell of its own will read, walked once this walk is done:
-# what its scope had now, and the target in front of it.
-function nest(scope, text, linux, target,    s) {
+# A string a shell of its own will read, walked once this walk is done,
+# where it runs: what its scope had now, and the target in front of it.
+function nest(scope, place, text, linux, target,    s) {
   s = "n" (++NESTS)
-  PLACE[s] = PLACE[scope]
+  PLACE[s] = place
   TARGET[s] = target != "" ? target : TARGET[scope]
   LINUX[s] = linux
   NEST_TEXT[NESTS] = text
 }
 function on_command(scope, n, words) { judge(scope, n, words, 1) }
 function judge(scope, n, words, k,
-    j, rest, w, prog, front, target, manifest, verb, place) {
+    j, rest, w, prog, front, target, manifest, verb, place, here, wrapper) {
   scope_of(scope)
   while (k <= n && prefix_word(words[k])) k++
   if (k > n) return
@@ -147,15 +147,42 @@ function judge(scope, n, words, k,
   for (j = k; j <= n; j++) if (joined(words, j, n) == rest) break
   if (j > n) return
   front = ""
-  for (; k < j; k++)
-    if (words[k] ~ /^CARGO_TARGET_DIR=/) front = substr(words[k], 18)
+  here = PLACE[scope]
+  wrapper = ""
+  # The words in front: a target folder, and where a wrapper moves what it
+  # runs — env -C, unshare -w. (검증/메인PC 2026-12-16: `env -C <engine>
+  # cargo test`, refused before each cargo was read where it runs, went by.)
+  for (; k < j; k++) {
+    w = words[k]
+    if (w ~ /^CARGO_TARGET_DIR=/) front = substr(w, 18)
+    else if (w ~ /^(exec|command|time|env|nice|timeout|unshare)$/) wrapper = w
+    else if ((wrapper == "env" && (w == "-C" || w == "--chdir")) ||
+        (wrapper == "unshare" && (w == "-w" || w == "--wd"))) {
+      here = place_of(here, words[k + 1], LINUX[scope])
+      k++
+    } else if ((wrapper == "env" && w ~ /^(-C|--chdir=)./) ||
+        (wrapper == "unshare" && w ~ /^--wd=./)) {
+      sub(/^(-C|--chdir=|--wd=)/, "", w)
+      here = place_of(here, w, LINUX[scope])
+    }
+  }
   prog = tolower(words[j])
+  # Before a path loses its folders: `$env:X=<path>` is one word, and the
+  # folders of its value name no program. (검증/메인PC 2026-12-16: the most
+  # usual PowerShell form, `$env:CARGO_TARGET_DIR=` a quoted D:\rust\t, was
+  # read as a program named t, and the cargo after it refused.)
+  if (prog ~ /^\$env:cargo_target_dir(=|$)/) {
+    w = words[j]
+    if (sub(/^[^=]*=/, "", w)) TARGET[scope] = w
+    else if (words[j + 1] == "=") TARGET[scope] = words[j + 2]
+    return
+  }
   sub(/^.*[\/\\]/, "", prog)
 
   if (prog ~ /^(bash|sh|zsh|dash)(\.exe)?$/) {
     for (k = j + 1; k <= n; k++) {
       if (words[k] ~ /^-[A-Za-z]*c[A-Za-z]*$/) {
-        if (k < n) nest(scope, words[k + 1], LINUX[scope], front)
+        if (k < n) nest(scope, here, words[k + 1], LINUX[scope], front)
         return
       }
       if (words[k] !~ /^-/) return
@@ -163,14 +190,14 @@ function judge(scope, n, words, k,
     return
   }
   if (prog ~ /^wsl(\.exe)?$/) {
-    nest(scope, "", 1, "")
+    nest(scope, here, "", 1, "")
     TARGET["n" NESTS] = ""
     for (k = j + 1; k <= n; k++) {
       w = words[k]
       if (w == "--" || w == "-e" || w == "--exec") { k++; break }
       if (w ~ /^(-d|--distribution|-u|--user|--shell-type)$/) { k++; continue }
       if (w == "--cd") {
-        PLACE["n" NESTS] = place_of(PLACE[scope], words[k + 1], 1)
+        PLACE["n" NESTS] = place_of(here, words[k + 1], 1)
         k++; continue
       }
       if (w !~ /^-/) break
@@ -208,12 +235,6 @@ function judge(scope, n, words, k,
       if (words[k] == "CARGO_TARGET_DIR") TARGET[scope] = ""
     return
   }
-  if (prog ~ /^\$env:cargo_target_dir/) {
-    w = words[j]
-    if (sub(/^[^=]*=/, "", w)) TARGET[scope] = w
-    else if (words[j + 1] == "=") TARGET[scope] = words[j + 2]
-    return
-  }
 
   if (prog != "cargo" && prog != "cargo.exe" &&
       prog !~ /^\$\{?[a-z0-9_]*cargo/) return
@@ -222,6 +243,8 @@ function judge(scope, n, words, k,
     w = words[k]
     if (w ~ /^\+/) continue
     if (w ~ /^-/) {
+      # cargo -C <dir> runs where it says, as cd would (the same 12-16).
+      if (w == "-C") here = place_of(here, words[k + 1], LINUX[scope])
       if (w ~ /^(--manifest-path|--target-dir|--config|-Z|-C|--color)$/) k++
       continue
     }
@@ -242,10 +265,10 @@ function judge(scope, n, words, k,
   if (target == "") target = TARGET[scope]
   if (target != "") {
     if (target !~ /^[$`]/ &&
-        is_shared(place_of(PLACE[scope], target, LINUX[scope]))) REFUSE = 1
+        is_shared(place_of(here, target, LINUX[scope]))) REFUSE = 1
     return
   }
-  place = manifest == "" ? PLACE[scope] : place_of(PLACE[scope], manifest, LINUX[scope])
+  place = manifest == "" ? here : place_of(here, manifest, LINUX[scope])
   if (in_engine(place)) REFUSE = 1
 }
 BEGIN { RS = "^$" }
