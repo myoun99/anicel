@@ -1500,8 +1500,18 @@ final _bodies = cloneBodies('lib');
 /// The pair is `BusyFile._slept | BusyFile.retriedAwaited` since
 /// a-gone-file-is-read-once (2026-12-16) gave the swap a door of its own
 /// and every read the one judgment (`BusyFile.stands`): 203 measured again.
+///
+/// 203 → 201 (2026-12-16, brush-textures-ready-before-first-dab).
+/// 🔬`near_clones.dart --top 400` on the lane over its base (`3b7428c1d`),
+/// and 201 again rebased over the line above (`59b8aad4f`) and over
+/// a-gone-file-is-read-once (`948a4e60d`): two gone, none added —
+/// `BrushTipMask.alphaOnUnit | int16PcmOf` and
+/// `BrushTipMask.alphaOnUnit | audioBusToFloat`: a mask's alphas went to
+/// the engine read on 0..1 by hand, eight bytes for each of its own; the
+/// engine takes its bytes as they are now (`GpuDabTexture`), and the read
+/// by hand is gone.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 203;
+  const ceiling = 201;
 
   test(
     'near-miss copies across bodies do not grow past their count',
