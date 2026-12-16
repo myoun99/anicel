@@ -394,6 +394,13 @@ class _AskedDocument implements ViewerDocument {
 /// moving between them moves no picture's place. ↩️The papers stood on no
 /// band, their picture 80 px taller than the film's and a cel's beside them
 /// (검증/서피스 2026-12-16, card a-still-picture-preview-shows-no-playbar).
+///
+/// ⚠️Wired here, not by [MediaRun.transportBar] (its ⛔ONE WIRING), on
+/// purpose: that wiring hands a bar a RUN's answers, and under one picture
+/// nothing runs — a cel's neighbours are the list's to turn, and a paper
+/// has no run at all — so the bar is told one frame and nothing to move
+/// (검증/메인PC 2026-12-16 asked which). A third such bar makes it the
+/// bar's own.
 CanvasTransportBand exportStillBand(
   BuildContext context,
   EditorSessionManager session, {
