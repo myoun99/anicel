@@ -377,8 +377,10 @@ fn each_op_puts_into_buffers_taken_again_what_it_puts_into_new_ones() {
         bytes[..TILES.len() * TILE_TEXELS as usize * 4].to_vec()
     };
     // The buffers each makes, every one a spare: the tiles it puts and,
-    // of a blur, the two planes between its passes.
-    let buffers = [1, 1, 3, 3, 3, 1];
+    // of a blur, the planes its passes put in — the Gaussian's rows and
+    // the blur along a way's first pass one each, the pass after reading
+    // it —, and of the lens blur its sums and run totals.
+    let buffers = [1, 1, 2, 2, 3, 1];
     for (at, op) in ops.iter().enumerate() {
         engine.spares.let_go();
         let before = engine.spares.made();

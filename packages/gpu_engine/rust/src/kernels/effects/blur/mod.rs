@@ -318,11 +318,15 @@ fn run(
 ) -> Option<Lent> {
     let groups = dispatches.iter().map(|d| d.groups);
     checked(engine, tiles, (rect, hands, room), &[plane_bytes], groups)?;
-    // A pass between two others reads one plane and puts the other — and a
-    // pass alone holds none, so its blur goes whole, in one dispatch.
-    let planes: Vec<Lent> = (0..if dispatches.len() > 1 { 2 } else { 0 })
-        .map(|_| engine.spares.of(engine, plane_bytes))
-        .collect();
+    // The planes its passes put in, as they take turns: none for a pass
+    // alone, so its blur goes whole in one dispatch; one where a single
+    // pass puts one — a Gaussian's rows, its columns reading them —, and
+    // two where more do. ↩️Two wherever there were passes, the second
+    // unread by a Gaussian of no bands — a plane's bytes held for nothing,
+    // as many as one a blur hands on (I-226 ①, 캔버스 베이스 2026-12-16).
+    let turns = plane_turns(dispatches);
+    let held = turns.iter().flatten().flatten().max().map_or(0, |&last| last + 1);
+    let planes: Vec<Lent> = (0..held).map(|_| engine.spares.of(engine, plane_bytes)).collect();
     // Nothing outside the pixels a blur puts: zeroed with the passes.
     let put_bytes = hands[1].bytes(rect);
     let out = engine.spares.of(engine, put_bytes);
@@ -339,7 +343,7 @@ fn run(
     let encoded: Vec<Encoded> = dispatches
         .iter()
         .zip(&uniforms)
-        .zip(plane_turns(dispatches))
+        .zip(turns)
         .map(|((dispatch, [held, own]), [read, put])| {
             let from = read.map_or(tiles, |plane| planes[plane].buffer());
             let to = put.map_or(out.buffer(), |plane| planes[plane].buffer());
