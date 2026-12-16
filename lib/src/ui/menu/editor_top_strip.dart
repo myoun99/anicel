@@ -2205,14 +2205,13 @@ Future<void> saveFrameAsImage(
   if (frame == null) {
     return;
   }
-  final leftOut = <ImportWarning>[];
   final writePicture = _pictureSaveAsWrites(
     session,
     frame,
     format,
     guideColorOf(context),
-    onLeftOut: leftOut.addAll,
   );
+  var leftOut = const <ImportWarning>[];
   // The export window's image, and named as it is: after the cut it is a
   // frame of (F-404 — 「이미지는 기본적으로 현재컷이 대상인거니 … 컷이름」).
   final name = unnamedExportName(
@@ -2238,10 +2237,10 @@ Future<void> saveFrameAsImage(
             : strings.saveProgressRunning,
         windowKey: const ValueKey<String>('save-progress-dialog'),
         task: (report) async {
-          final written = await writePicture(path);
           // ⛔No file is a failure, not a write: the throw takes the window
           // down, and the notice below says why.
-          return written ? true : throw const _NothingWritten();
+          leftOut = await writePicture(path) ?? (throw const _NothingWritten());
+          return true;
         },
       ),
     );
@@ -2287,29 +2286,35 @@ Future<void> saveFrameAsImage(
 /// 기본으로」.
 /// ↩️F-335 (유저 10-10) had made the PNG RGB on white, as the JPG was:
 /// 「다른이름저장의 png, 형식 기본값 RGB의 배경흰색으로」.
-Future<bool> Function(String path) _pictureSaveAsWrites(
+///
+/// The writer answers what the file left out of the rows — none but a
+/// PSD's (F-716) — or null when it made no file.
+Future<List<ImportWarning>?> Function(String path) _pictureSaveAsWrites(
   EditorSessionManager session,
   ExportFrameTask task,
   ExportStillFormat format,
-  Color guideInk, {
-  required void Function(List<ImportWarning> leftOut) onLeftOut,
-}) {
+  Color guideInk,
+) {
   final spec = saveAsPictureSpec(format);
   final paper = session.projectSettings.projectBackground;
-  return (path) => writeFrameImage(
-    session,
-    task,
-    spec,
-    (
-      directory: File(path).parent.path,
-      name: fileNameOfPath(path),
-      isCancelled: null,
-      onProgress: null,
-      onLeftOut: onLeftOut,
-    ),
-    guideInk: guideInk,
-    paper: paper,
-  );
+  return (path) async {
+    final leftOut = <ImportWarning>[];
+    final written = await writeFrameImage(
+      session,
+      task,
+      spec,
+      (
+        directory: File(path).parent.path,
+        name: fileNameOfPath(path),
+        isCancelled: null,
+        onProgress: null,
+        onLeftOut: leftOut.addAll,
+      ),
+      guideInk: guideInk,
+      paper: paper,
+    );
+    return written ? leftOut : null;
+  };
 }
 
 /// What a picture save that made no file says: the image tab's own sentence
