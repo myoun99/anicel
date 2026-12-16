@@ -58,11 +58,14 @@ t "past unshare"               "unshare -n cargo test --manifest-path $TRUNK/pac
 t "past if"                    "if cargo test --manifest-path $TRUNK/packages/gpu_engine/rust/Cargo.toml; then echo; fi" block
 t "cargo in a variable"        "( cd $TRUNK/packages/gpu_engine/rust && \\\"\$CARGO\\\" test )" block
 t "sh -c, its last word"       "sh -c 'cd $TRUNK/packages/gpu_engine/rust && cargo test'" block
-t "a target for another cargo" "CARGO_TARGET_DIR=D:/x cargo fmt; ( cd $TRUNK/packages/gpu_engine/rust && cargo test )" block
-t "an export that ended"       "( export CARGO_TARGET_DIR=D:/x ); ( cd $TRUNK/packages/gpu_engine/rust && cargo test )" block
+t "a target for another cargo" "CARGO_TARGET_DIR=/elsewhere/t cargo fmt; ( cd $TRUNK/packages/gpu_engine/rust && cargo test )" block
+t "an export that ended"       "( export CARGO_TARGET_DIR=/elsewhere/t ); ( cd $TRUNK/packages/gpu_engine/rust && cargo test )" block
 t "--target-dir, the shared"   "cargo build --target-dir $TRUNK/packages/gpu_engine/rust/target" block
 t "a clean of the shared"      "( cd $TRUNK/packages/gpu_engine/rust && cargo clean )" block
 t "wsl into the trunk's crate" "wsl.exe -d Ubuntu-24.04 -- bash -c \\\"cd /mnt$TRUNK/packages/gpu_engine/rust && cargo check\\\"" block
+t "an export wsl does not get" "export CARGO_TARGET_DIR=/elsewhere/t; wsl.exe -- bash -c \\\"cd /mnt$TRUNK/packages/gpu_engine/rust && cargo check\\\"" block
+t "a manifest, double-quoted"  "cargo test --manifest-path \\\"packages\\\\gpu_engine\\\\rust\\\\Cargo.toml\\\"" block
+t "a subshell where it began"  "( cd $TRUNK/packages/gpu_engine/rust && ( cargo test ) )" block
 TOOL=PowerShell t "PowerShell: cd, then cargo" "cd $WIN_JSON\\\\packages\\\\gpu_engine\\\\rust; cargo test" block
 TOOL=PowerShell t "PowerShell: Set-Location" "Set-Location -Path '$WIN_JSON\\\\packages\\\\gpu_engine\\\\rust'; & cargo build --release" block
 
@@ -87,12 +90,15 @@ t "cargo in a grep pattern"    "grep -n 'cargo test' $TRUNK/packages/gpu_engine/
 t "lane.sh land"               "bash tool/lane.sh land some-lane" allow
 # 🆕Each cargo where it runs (same card): a call that names the engine for
 # one command does not refuse another's cargo.
-t "--target-dir elsewhere"     "cargo build --target-dir D:/rust/target-x --manifest-path packages/gpu_engine/rust/Cargo.toml" allow
-t "--target-dir=, elsewhere"   "( cd $TRUNK/packages/gpu_engine/rust && cargo test --target-dir=D:/rust/t )" allow
+t "--target-dir elsewhere"     "cargo build --target-dir /elsewhere/target-x --manifest-path packages/gpu_engine/rust/Cargo.toml" allow
+t "--target-dir=, elsewhere"   "( cd $TRUNK/packages/gpu_engine/rust && cargo test --target-dir=/elsewhere/t )" allow
 t "the dictionary, then a turn" "( cd tool/reading_dictionary && cargo test ) && ( cd packages/gpu_engine/rust && bash ../../../tool/cargo_turn.sh test )" allow
 t "a scratch build, a look"    "( cd ~/scratch/x && cargo build ) ; ls packages/gpu_engine/rust/src" allow
 t "out of the crate by .."     "( cd $TRUNK/packages/gpu_engine/rust && cd ../../../tool/reading_dictionary && cargo test )" allow
-t "a commit message heredoc"   "git -C $TRUNK commit -q -F - <<'EOF'\\nRun it in packages/gpu_engine/rust:\\ncargo test --release\\nEOF" allow
+t "a commit message heredoc"   "( cd $TRUNK/packages/gpu_engine/rust && git commit -q -F - <<'EOF'\\ncargo test --release\\nEOF\\n)" allow
+t "pushd, then back"           "pushd packages/gpu_engine/rust && popd && cargo build" allow
+t "cd, then cd -"              "cd packages/gpu_engine/rust && cd - && cargo build" allow
+t "a target in front of bash"  "CARGO_TARGET_DIR=/elsewhere/t bash -c 'cd packages/gpu_engine/rust && cargo test'" allow
 t "a clean elsewhere"          "( cd /c/tmp/x && cargo clean )" allow
 t "wsl, its own tree"          "wsl.exe -d Ubuntu-24.04 -- bash -c \\\"cd /root/anicel-verify/packages/gpu_engine/rust && cargo check --offline\\\"" allow
 t "wsl, unshare in its own"    "MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu-24.04 -- bash -c \\\"cd /root/anicel-brush/packages/gpu_engine/rust && unshare -n cargo check --offline\\\"" allow

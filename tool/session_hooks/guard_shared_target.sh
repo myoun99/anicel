@@ -180,10 +180,9 @@ function judge(scope, n, words, k,
   }
   if (prog ~ /^(cd|pushd|chdir|set-location|sl|push-location)$/) {
     w = ""
+    # Its first word that is no option: the place (-- · -P · PowerShell
+    # -Path go by).
     for (k = j + 1; k <= n; k++) {
-      if (words[k] == "--" || tolower(words[k]) ~ /^-(path|literalpath)$/) {
-        w = words[k + 1]; break
-      }
       if (words[k] ~ /^-./) continue
       w = words[k]; break
     }
