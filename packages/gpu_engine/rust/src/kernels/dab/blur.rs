@@ -28,7 +28,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::ops::Range;
 
-use super::{Dab, KeptPlans, Paper, StrokeTile, TILE, of_pages, on_pages};
+use super::{Dab, KeptPlans, Paper, StrokeTile, TILE, Written, of_pages, on_pages};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
@@ -566,7 +566,8 @@ impl Blurs {
         }
         let steps_at = Cell::new(Vec::new());
         let mut plans = self.plans.held();
-        let plan = plans.write(engine, tiles, &white, paper, None, |plan| {
+        // A blur's walk reads no tile's walked workgroups (blur.wgsl).
+        let plan = plans.write(engine, (tiles, &Written::new()), &white, paper, None, |plan| {
             let mut words = Vec::new();
             for (index, window) in windows.iter().enumerate() {
                 words.extend([

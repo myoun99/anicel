@@ -2,7 +2,9 @@
 //! what the formula gives by hand — never against a CPU copy of it
 //! (`kernels/mod.rs` has why).
 
-use super::{Dab, Dabs, Edge, Paper, RoundProfile, Second, Shape, StrokeTile, Table, Texture, Turn};
+use super::{
+    Dab, Dabs, Edge, Paper, RoundProfile, Second, Shape, StrokeTile, Table, Texture, Turn, Written,
+};
 use crate::kernels::blend::mode::{ERASE, GLOW_ADD, MULTIPLY, NORMAL, OVERLAY, SCREEN, SUBTRACT};
 use crate::kernels::composite::{Composite, Plan, Step, TILE_TEXELS, TileAt, TileSet};
 use crate::kernels::shared::ResampleMap;
@@ -119,7 +121,8 @@ fn pile_into(
     let engine = first_engine();
     let pages = (&buffers.planes[..], &buffers.view[..]);
     let papers = (paper, second.as_ref());
-    kernel.pile_by(engine, &stroke, dabs, papers, pages, kept.per_pass, None)?;
+    let reached = (stroke.as_slice(), &Written::new());
+    kernel.pile_by(engine, reached, dabs, papers, pages, kept.per_pass, None)?;
     Some(buffers)
 }
 
@@ -1206,7 +1209,8 @@ fn a_tile_past_the_strokes_pages_is_refused() {
         let (planes, view, levels) = (pages(planes), pages(view), pages(levels));
         let second = Second { plane: &levels, mode: MULTIPLY, density: 1.0 };
         let pages = (&planes[..], &view[..]);
-        let piled = kernel.pile(engine, &stroke, &[dab], None, Some(&second), pages, None);
+        let reached = (stroke.as_slice(), &Written::new());
+        let piled = kernel.pile(engine, reached, &[dab], None, Some(&second), pages, None);
         (piled.is_some(), planes.iter().all(|page| words(page).iter().all(|&word| word == 0)))
     };
     assert_eq!(piles(1, 2, 2), (false, true));

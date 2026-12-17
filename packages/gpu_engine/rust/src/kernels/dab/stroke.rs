@@ -48,7 +48,7 @@ use std::collections::hash_map::Entry;
 use super::blur::{Blurs, Cover, blurs_anything, window_of};
 use super::landing::{self, Asked, Finished, Laid, Landed, Over, box_of, under_of};
 use super::mix::{Ground, MixRun, Mixes, Mixing, Step};
-use super::{Dab, Dabs, KeptPlans, Paper, Second, StrokeTile};
+use super::{Dab, Dabs, KeptPlans, Paper, Second, StrokeTile, Written};
 use crate::device::{Encoding, Engine};
 use crate::fail;
 use crate::kernels::composite::{Composite, TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet};
@@ -84,6 +84,11 @@ pub(crate) struct Stroke {
     /// stroke was cleared: what reads the stroke next fails by it
     /// ([`Stroke::unrefused`]).
     refused: Option<String>,
+    /// The tiles a pile wrote the view of whole ([`Written`]), and the view
+    /// they were written under — the second tip's mode and density, none
+    /// for a stroke with none.
+    written: Written,
+    written_under: Option<(u32, u64)>,
 }
 
 impl Stroke {
@@ -101,6 +106,8 @@ impl Stroke {
             mixes: Mixes::new(engine),
             mixing: Mixing::default(),
             refused: None,
+            written: Written::new(),
+            written_under: None,
         })
     }
 
@@ -218,6 +225,12 @@ impl Stroke {
         }
         self.zeroed(engine);
         let tiles = reached_by(&self.tiles, dabs.iter().map(|dab| dab.region));
+        // A view not shown before is written whole on every tile.
+        let under = second.map(|(mode, density)| (mode, density.to_bits()));
+        if under != self.written_under {
+            self.written.clear();
+            self.written_under = under;
+        }
         let plane = self.levels.as_slice();
         let second = second.map(|(mode, density)| Second { plane, mode, density });
         let pages = (self.planes.as_slice(), self.view.as_slice());
@@ -228,7 +241,10 @@ impl Stroke {
             ground,
             colours,
         });
-        self.dabs.pile(engine, &tiles, dabs, paper, second.as_ref(), pages, mix)
+        let reached = (tiles.as_slice(), &self.written);
+        self.dabs.pile(engine, reached, dabs, paper, second.as_ref(), pages, mix)?;
+        self.written.extend(tiles.iter().map(|tile| (tile.column, tile.row)));
+        Some(())
     }
 
     /// Gives a tile to every coordinate `dabs` reach that has none, making
@@ -281,6 +297,8 @@ impl Stroke {
         paper: Option<&Paper>,
     ) -> Option<Vec<(i32, i32)>> {
         let windows = windows_of(dabs)?;
+        // A rub writes the planes and not the view.
+        self.written.clear();
         let mut met = Vec::new();
         for &window in &windows {
             met.extend(tiles_of(window).filter_map(|coordinate| self.given(coordinate)));
@@ -423,7 +441,8 @@ impl Stroke {
 
     /// Clears what the stroke wrote and lets its tiles go; the pages stay
     /// for the next. Submits the work. Its view needs none: a pile writes
-    /// the whole of it on every tile it reaches, before anything reads it.
+    /// the whole of it on every tile it reaches first after this, before
+    /// anything reads it ([`Written`]).
     pub(crate) fn clear(&mut self, engine: &Engine) {
         let mut encoder =
             engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
@@ -432,6 +451,7 @@ impl Stroke {
         self.mixing.clear(&mut encoder);
         engine.queue.submit([encoder.finish()]);
         self.tiles.clear();
+        self.written.clear();
         self.refused = None;
     }
 }

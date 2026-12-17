@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use super::super::blur::{Blurs, Cover, window_of};
-use super::super::tests::table;
+use super::super::tests::{radial, round, table};
 use super::super::{Dab, EVENING_ENTRIES, Edge, KEPT_WORDS, Paper, Shape, Texture, Turn};
 use super::{Asked, DRIVER_HANDS, Laid, Landed, Stroke, TILES_A_PAGE, ground_of_rubs};
 use crate::device::{Engine, gpu_engine_timed};
@@ -904,4 +904,118 @@ fn a_stroke_over_a_paper_placed_ahead_lands_as_one_whose_pile_placed_it() {
         assert_ne!(pixel(&placed_by_its_pile, 15, 15), [0; 4], "{count}: the dabs lay something");
         assert_eq!(landed(true), placed_by_its_pile, "{count} dabs");
     }
+}
+
+// --- what a pile walks --------------------------------------------------------
+
+/// The workgroups `dabs`' pile on `stroke` dispatched, on `engine` — one
+/// of the test's own, whose submits are its alone.
+fn walked(engine: &Engine, stroke: &mut Stroke, dabs: &[Dab], second: Option<(u32, f64)>) -> u64 {
+    let before = engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+    stroke.pile(engine, dabs, None, second).expect("a pile");
+    let after = engine.queue.submits.kept_now();
+    after.iter().filter(|submit| submit.number > before).map(|submit| submit.groups).sum()
+}
+
+// 🚨A tile a pile wrote whole is walked where its dabs reach (pile.wgsl):
+// the first pile to reach one walks its 16 × 16 workgroups of 8 × 8, the
+// next only those its dabs reach.
+#[test]
+fn a_pile_walks_a_tile_it_wrote_where_its_dabs_reach() {
+    let engine = an_engine_of_its_own();
+    let mut stroke = Stroke::new(&engine).expect("a stroke");
+    assert_eq!(walked(&engine, &mut stroke, &[square([10, 10, 20, 20], RED)], None), 256);
+    // [30, 45) × [30, 41) lies on workgroups 3 to 5 each way.
+    assert_eq!(walked(&engine, &mut stroke, &[square([30, 30, 45, 41], RED)], None), 9);
+    // Two dabs on it: the workgroups between and around both.
+    let two = [square([8, 8, 9, 9], RED), square([30, 16, 33, 17], RED)];
+    assert_eq!(walked(&engine, &mut stroke, &two, None), 4 * 2);
+    // A tile beside it reached first, in the same pass: every pass's tile
+    // walks the most its run's tiles do, the others' standing.
+    let beside = [square([60, 60, 62, 62], RED), square([130, 10, 140, 20], RED)];
+    assert_eq!(walked(&engine, &mut stroke, &beside, None), 2 * 256);
+}
+
+/// The tiles `piles` make of a stroke over nothing, landed, at (0, 0) and
+/// the three around it to the right and below — the stroke's tiles all
+/// walked whole where `whole`.
+fn landed_after(piles: &[(Vec<Dab>, Option<(u32, f64)>)], whole: bool) -> Vec<Vec<u8>> {
+    let mut f = fixture();
+    for (dabs, second) in piles {
+        if whole {
+            f.stroke.written.clear();
+        }
+        f.stroke.pile(f.engine, dabs, None, *second).expect("a pile");
+    }
+    let tiles = [(0, 0), (1, 0), (0, 1), (1, 1)];
+    let asks: Vec<Asked> = tiles.iter().map(|&(column, row)| asked(column, row, None)).collect();
+    let landed = f.land(&asks, &NORMAL_WHOLE, false);
+    landed.iter().map(|&(_, at, _)| f.read(at.expect("a slot"))).collect()
+}
+
+// What a tile walked where its dabs reach holds is what one walked whole
+// holds — dabs across the walk's workgroups and the tiles' edges, at a
+// part of the colour, erasing, and under a second tip.
+#[test]
+fn a_tile_walked_where_its_dabs_reach_lands_as_one_walked_whole() {
+    // Round, 20 px of reach: 1 at the centre to 0 at the reach.
+    let coverage: Vec<f64> = (0..322).map(|entry| (1.0 - f64::from(entry) / 320.0).max(0.0)).collect();
+    let (coverage, pile) = (table(&coverage), table(&[1.0; 322]));
+    let profile = radial(&coverage, &pile, 20.0, 2.0);
+    let at = |centre: [f64; 2], colour: [u8; 4]| Dab { colour, ..round(&profile, centre) };
+    let screen = crate::kernels::blend::mode::SCREEN;
+    let piles: Vec<(Vec<Dab>, Option<(u32, f64)>)> = vec![
+        (vec![at([130.0, 130.0], RED)], None),
+        (vec![Dab { opacity: 0.5, ..square([5, 7, 13, 9], CEL_PIXEL) }, at([128.0, 64.0], INK)], None),
+        (vec![Dab { opacity: 0.5, ..at([118.0, 136.5], CEL_PIXEL) }, square([0, 126, 3, 130], RED)], None),
+        (vec![Dab { erase: true, ..at([135.0, 135.0], RED) }], None),
+        (vec![Dab { second: true, ..at([126.0, 126.0], INK) }], Some((screen, 0.75))),
+        (vec![Dab { opacity: 0.5, ..square([127, 127, 129, 129], RED) }], Some((screen, 0.75))),
+    ];
+    let walked_whole = landed_after(&piles, true);
+    assert!(walked_whole.iter().all(|tile| tile.iter().any(|&byte| byte != 0)), "each tile holds ink");
+    assert_eq!(landed_after(&piles, false), walked_whole);
+}
+
+// A stroke cleared writes its view whole again on a tile it reaches —
+// the one it left a whole tile of ink on, too.
+#[test]
+fn a_tile_reached_again_after_a_clear_is_walked_whole() {
+    let mut f = fixture();
+    f.pile(&[square(tile_region(0, 0), RED)]);
+    f.stroke.clear(f.engine);
+    f.pile(&[square([10, 10, 20, 20], CEL_PIXEL)]);
+    let landed = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false);
+    let bytes = f.read(landed[0].1.expect("a slot"));
+    assert_eq!(pixel(&bytes, 15, 15), CEL_PIXEL);
+    assert_eq!(pixel(&bytes, 100, 100), [0; 4], "nothing of the stroke before");
+}
+
+// A second tip's view not shown before is written whole on a tile the
+// stroke wrote under another: multiply at 1 of a level of 0 shows nothing
+// where the first tip laid ink before it.
+#[test]
+fn a_view_not_shown_before_is_written_whole() {
+    let mut f = fixture();
+    let multiply = crate::kernels::blend::mode::MULTIPLY;
+    f.pile(&[square(tile_region(0, 0), RED)]);
+    let dab = Dab { second: true, ..square([10, 10, 20, 20], INK) };
+    f.stroke.pile(f.engine, &[dab], None, Some((multiply, 1.0))).expect("a pile");
+    let landed = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false);
+    let bytes = f.read(landed[0].1.expect("a slot"));
+    assert_eq!(pixel(&bytes, 15, 15), RED, "the second tip's own lets the first show");
+    assert_eq!(pixel(&bytes, 100, 100), [0; 4], "a level of 0 under multiply shows nothing");
+}
+
+// A rub writes a tile's planes and not its view: a pile after it writes
+// the view whole — the blurred edge of the ink shows.
+#[test]
+fn a_pile_after_a_rub_writes_the_view_whole() {
+    let mut f = fixture();
+    f.pile(&[square([60, 60, 64, 64], RED)]);
+    f.rub(&[rubbing([56, 56, 68, 68])], |_| None);
+    f.pile(&[square([100, 100, 104, 104], RED)]);
+    let landed = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false);
+    let bytes = f.read(landed[0].1.expect("a slot"));
+    assert_ne!(pixel(&bytes, 58, 62)[3], 0, "the ink blurred past its edge");
 }
