@@ -11,6 +11,7 @@ import 'package:anicel/src/models/brush_tip_order.dart';
 import 'package:anicel/src/models/brush_tip_rotation_mode.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
+import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart';
 import 'package:anicel/src/services/brush_stroke_landing.dart';
@@ -317,6 +318,22 @@ void main() {
           reason: 'pixel ${index ~/ 4}',
         );
       }
+    });
+
+    test('🚨its tiles come here told, and no read waits for the GPU',
+        () async {
+      // A read of a tile the engine alone holds waits for the GPU on this
+      // isolate (`EngineTileLedger.readInto`); the bake asks for the
+      // copies as a rest does, and reads what came.
+      final ledger = EngineTileLedger.instance;
+      final before = ledger.debugTileReads;
+      final baked = await bakeBrushStrokeSample(
+        BrushSettings(hardness: 0.55),
+        300,
+        40,
+      );
+      expect(baked.any((value) => value > 0), isTrue, reason: 'it lays ink');
+      expect(ledger.debugTileReads, before);
     });
 
     // Q4 (board a-one-pixel-dab-drops-out-by-where-it-lies, 2026-10-25),
