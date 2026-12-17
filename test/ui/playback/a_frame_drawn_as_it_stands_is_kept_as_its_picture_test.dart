@@ -343,6 +343,52 @@ void main() {
     );
   });
 
+  // 검증/메인PC 12-17: the value taken from the store as it is (`_take`)
+  // and the frame drawn as it stands (`_standAsStored`) leave the picture
+  // shown before as a value kept as it stood does.
+  testWidgets('🚨a value another screen holds already: the canvas takes it '
+      'from the store, and the picture it leaves for it is let go', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final canvas = standing(anOverlay());
+    await theCelsRead(tester, canvas.run);
+    await handed(tester, canvas, treeOf());
+    final other = await handed(tester, canvas, treeOf(opacity: 0.5));
+    // Shown on another screen too, while the canvas goes back.
+    canvas.store.retainPin(other);
+    final left = await handed(tester, canvas, treeOf());
+    canvas.store.releasePin(other);
+
+    expect(
+      await handed(tester, canvas, treeOf(opacity: 0.5)),
+      other,
+      reason: '⛔premise: the value the store held, taken',
+    );
+    expect(canvas.store.holds(left), isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('🚨a value whose making gave up, drawn as it stands: the '
+      'picture the canvas leaves for it is let go', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final canvas = standing(anOverlay());
+    await theCelsRead(tester, canvas.run);
+    final first = await handed(tester, canvas, treeOf());
+    final tree = treeOf(opacity: 0.5);
+    canvas.run.pictures.noteFailureAt(
+      canvas.run.pictures.keyOfStack(tree, frame),
+    );
+
+    await tester.pumpWidget(shown(canvas.run, canvas.live, tree));
+    await tester.pump();
+
+    expect(canvas.store.holds(first), isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a frame left for another frame is left as it is: its window '
       'is the line\'s to keep', (tester) async {
     tester.view.devicePixelRatio = 1;
