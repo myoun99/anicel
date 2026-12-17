@@ -15,6 +15,7 @@ import '../canvas_selection.dart' show SelectionMaskOptions;
 import '../canvas_selection_region.dart';
 import '../cel_pixel_overwrite.dart';
 import '../cel_source_effect_pass.dart';
+import '../cels_ahead.dart' show CelsReadFirst;
 import '../cel_pixel_region.dart';
 import '../command.dart';
 
@@ -224,12 +225,15 @@ class CelPixelOverwriteCommand
   /// a redo measured the cels it had already changed, their pixels gone
   /// from its undo (card ⓐ-2, 공통 12-18).
   @override
-  void readCelsFirst({required bool undo}) {
-    final cels = undo
+  void readCelsFirst(CelsReadFirst cels, {required bool undo}) {
+    final reached = undo
         ? [for (final entry in _applied) entry.target]
         : _celsReached();
-    for (final target in cels) {
-      coordinator.currentSurfaceOf(target.key);
+    for (final CelPixelTarget(:key) in reached) {
+      cels.read(key, () => coordinator.currentSurfaceOf(key));
+    }
+    for (final CelPixelTarget(:key) in reached) {
+      cels.wrote(key);
     }
   }
 

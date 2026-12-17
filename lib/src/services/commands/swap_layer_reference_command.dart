@@ -152,24 +152,20 @@ class SwapLayerReferenceCommand
   /// parked payload will not come back (`restoreCelSnapshot` says why a
   /// surface with holes must not be painted over a drawing).
   void _restore(UndoSurfaceSnapshot snapshot) {
-    if (_toRestore(snapshot) case final surface?) {
+    final surface = snapshot.surfaceOver(
+      () => store.bakedSurfaceOrNull(snapshot.key),
+    );
+    if (surface != null) {
       _put(snapshot.key, surface);
     }
   }
 
-  /// What [_restore] puts back of [snapshot], read as it reads it.
-  BitmapSurface? _toRestore(UndoSurfaceSnapshot snapshot) =>
-      snapshot.surfaceOver(() => store.bakedSurfaceOrNull(snapshot.key));
-
-  /// Every cel's picture the swap puts back, read before any is put — and
-  /// before the reference turns. A redo of a press is never its first run:
-  /// that one read its cels as it was pressed.
+  /// Every cel's picture the swap puts back, read as [readAhead] walks it,
+  /// before any is put — and before the reference turns. A redo of a press
+  /// is never its first run: that one read its cels as it was pressed.
   @override
-  void readCelsFirst({required bool undo}) {
-    for (final pair in _surfaces) {
-      _toRestore(undo ? pair.before : pair.after);
-    }
-  }
+  void readCelsFirst(CelsReadFirst cels, {required bool undo}) =>
+      readAhead(cels, undo: undo);
 
   void _put(BrushFrameKey key, BitmapSurface surface) {
     bakeCelSurface(store, key, surface);
@@ -195,7 +191,7 @@ class SwapLayerReferenceCommand
   void dropPayload() => UndoSurfaceSnapshot.dropAll(_snapshots);
 
   @override
-  void readAhead(CelsAhead cels, {required bool undo}) {
+  void readAhead(SnapshotsPutBack cels, {required bool undo}) {
     for (final pair in _surfaces) {
       final key = pair.before.key;
       cels.readSnapshot(

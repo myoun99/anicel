@@ -1,7 +1,7 @@
-import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../brush_frame_editing_coordinator.dart';
 import '../cache_invalidation_executor.dart';
+import '../cels_ahead.dart' show CelsReadFirst;
 import '../command.dart';
 
 /// Moves PICTURES among cels — the pixels, the letters laid in them with
@@ -55,17 +55,26 @@ class MoveCelPicturesCommand
     for (final (from, to) in moves) (to, from),
   ];
 
-  /// Every picture the trade takes, and every cel it hangs one on asked
-  /// whether it may be written, before any is hung.
+  /// Every picture the trade takes read, and every cel it hangs one on
+  /// asked whether it may be written, before any is hung.
   @override
-  void readCelsFirst({required bool undo}) {
-    for (final (picture: _, :to) in _taken(undo ? _back : moves)) {
+  void readCelsFirst(CelsReadFirst cels, {required bool undo}) {
+    final given = _given(undo ? _back : moves);
+    for (final (from, _) in given) {
+      cels.read(from, () => coordinator.currentSurfaceOf(from));
+    }
+    for (final (_, to) in given) {
       coordinator.refuseAWriteTo(to);
+      cels.wrote(to);
     }
   }
 
   void _hang(List<(BrushFrameKey from, BrushFrameKey to)> hangs) {
-    for (final (:picture, :to) in _taken(hangs)) {
+    final taken = [
+      for (final (from, to) in _given(hangs))
+        (picture: coordinator.currentSurfaceOf(from), to: to),
+    ];
+    for (final (:picture, :to) in taken) {
       coordinator.restoreSurfaceSnapshot(
         to,
         picture,
@@ -74,8 +83,9 @@ class MoveCelPicturesCommand
     }
   }
 
-  /// Each picture [hangs] takes — read, every one, before any is hung.
-  List<({BitmapSurface picture, BrushFrameKey to})> _taken(
+  /// [hangs] as the trade takes them: each cel's picture given once, and
+  /// never to the cel it is.
+  List<(BrushFrameKey from, BrushFrameKey to)> _given(
     List<(BrushFrameKey from, BrushFrameKey to)> hangs,
   ) {
     final store = coordinator.frameStore;
@@ -84,7 +94,7 @@ class MoveCelPicturesCommand
       for (final (from, to) in hangs)
         if (store.canonicalKeyOf(from) case final cel
             when cel != store.canonicalKeyOf(to) && given.add(cel))
-          (picture: coordinator.currentSurfaceOf(from), to: to),
+          (from, to),
     ];
   }
 }

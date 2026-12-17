@@ -97,19 +97,11 @@ class SetProjectPasteboardCommand
     _move(size: before.size, inUse: before.inUse);
   }
 
-  /// What the step lays back read before the project or the wall moves —
-  /// through the very reader [_move] uses, over the cels as the last move
-  /// left them, as [readAhead] reads it.
+  /// What the step lays back read before the project or the wall moves, as
+  /// [readAhead] walks it.
   @override
-  void readCelsFirst({required bool undo}) {
-    final store = brushFrameStore;
-    if (store == null) {
-      return;
-    }
-    for (final MapEntry(:key, value: snapshot) in _cut.entries) {
-      snapshot.surfaceOver(() => store.bakedSurfaceOrNull(key));
-    }
-  }
+  void readCelsFirst(CelsReadFirst cels, {required bool undo}) =>
+      readAhead(cels, undo: undo);
 
   /// The project's pasteboard set to [size] and [inUse], the store's wall
   /// moved with it, and what the move before this one cut laid back.
@@ -167,7 +159,7 @@ class SetProjectPasteboardCommand
   /// The next step lays back what the last move cut, whichever way it is
   /// taken — read through the very reader [_move] uses.
   @override
-  void readAhead(CelsAhead cels, {required bool undo}) {
+  void readAhead(SnapshotsPutBack cels, {required bool undo}) {
     final store = brushFrameStore;
     if (store == null) {
       return;

@@ -437,6 +437,24 @@ class UndoSurfaceSnapshot {
     return _surface;
   }
 
+  /// [live] asked where [surfaceOver] would ask it — parked — and nothing
+  /// put together (`CelsReadFirst`: a step reads every cel before it writes
+  /// any). Whether [surfaceOver] would put a picture back: not once
+  /// dropped, nor caught mid-park.
+  bool readFirst(void Function() live) {
+    if (_dropped) {
+      return false;
+    }
+    if (_surface != null) {
+      return true;
+    }
+    if (!_letGo) {
+      return false;
+    }
+    live();
+    return true;
+  }
+
   /// What [surfaceOver] would answer for [live], read EARLY — for the step
   /// after the one being taken, so its pictures can be made ready before
   /// it lands. Null when the payload will not come back.

@@ -145,22 +145,13 @@ void dropPayloadsOf(Iterable<Command> commands) {
 /// stopped on its third had written its first two: half a step, and taken
 /// again it measured the cels it had already changed (card ⓐ, 공통 12-18).
 /// The history asks this of a step before it takes it; a composite asks it
-/// of every child before any child is taken.
+/// of every child, in the order it takes them, before any child is taken.
 abstract interface class ReadsCelsFirst {
-  /// Reads every cel the next [Command.undo] — or, with [undo] false, the
-  /// next redo — reads or refuses, as strictly as that step does, and
-  /// changes nothing of the document: a cel that would not read throws
-  /// `CelUnreadableNow` here.
-  void readCelsFirst({required bool undo});
-}
-
-/// [ReadsCelsFirst.readCelsFirst] of each of [commands] — in the order the
-/// step takes them: last first for an undo.
-void readCelsFirstOf(Iterable<Command> commands, {required bool undo}) {
-  final ordered = undo ? commands.toList().reversed : commands;
-  for (final command in ordered.whereType<ReadsCelsFirst>()) {
-    command.readCelsFirst(undo: undo);
-  }
+  /// Reads into [cels] every cel the next [Command.undo] — or, with [undo]
+  /// false, the next redo — reads or refuses, as strictly as that step
+  /// does, and changes nothing of the document: a cel that would not read
+  /// throws `CelUnreadableNow` here.
+  void readCelsFirst(CelsReadFirst cels, {required bool undo});
 }
 
 /// A command a band's move writes that leaves the document as it found it
@@ -239,21 +230,29 @@ class CompositeCommand
   @override
   void dropPayload() => dropPayloadsOf(commands);
 
-  /// Every child read first, before any is taken: a child that stops on a
-  /// cel that would not read stops the whole step, none of it taken.
+  /// Every child read first, in the order the step takes them, before any
+  /// is taken: a child that stops on a cel that would not read stops the
+  /// whole step, none of it taken — and a later one reads what an earlier
+  /// one writes from no file ([CelsReadFirst]).
   @override
-  void readCelsFirst({required bool undo}) =>
-      readCelsFirstOf(commands, undo: undo);
+  void readCelsFirst(CelsReadFirst cels, {required bool undo}) {
+    for (final command in _taken(undo).whereType<ReadsCelsFirst>()) {
+      command.readCelsFirst(cels, undo: undo);
+    }
+  }
 
   /// In the order the step runs the children: a later one leans on what an
   /// earlier one put back, and [CelsAhead] carries that along.
   @override
-  void readAhead(CelsAhead cels, {required bool undo}) {
-    final ordered = undo ? commands.reversed : commands;
-    for (final command in ordered.whereType<PictureRestoringCommand>()) {
+  void readAhead(SnapshotsPutBack cels, {required bool undo}) {
+    for (final command in _taken(undo).whereType<PictureRestoringCommand>()) {
       command.readAhead(cels, undo: undo);
     }
   }
+
+  /// The children in the order the step takes them: last first for an
+  /// undo.
+  Iterable<Command> _taken(bool undo) => undo ? commands.reversed : commands;
 
   @override
   void dropReadAhead() => dropReadAheadOf(commands);
@@ -264,9 +263,8 @@ class CompositeCommand
   /// picture it was worked out from.
   @override
   WorkAhead? workAhead({required bool undo}) {
-    final ordered = undo ? commands.reversed : commands;
     final aheads = [
-      for (final command in ordered.whereType<WorksAheadCommand>())
+      for (final command in _taken(undo).whereType<WorksAheadCommand>())
         ?command.workAhead(undo: undo),
     ];
     if (aheads.isEmpty) {

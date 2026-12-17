@@ -6,6 +6,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/cels_ahead.dart' show CelsReadFirst;
 import 'package:anicel/src/services/command.dart';
 import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/services/history_run.dart';
@@ -731,7 +732,7 @@ class _UnreadStep extends _FakeCommand implements ReadsCelsFirst {
   bool unread = false;
 
   @override
-  void readCelsFirst({required bool undo}) {
+  void readCelsFirst(CelsReadFirst cels, {required bool undo}) {
     if (unread) {
       throw CelUnreadableNow(
         const BrushFrameKey(

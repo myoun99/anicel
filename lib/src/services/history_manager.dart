@@ -722,7 +722,10 @@ class HistoryManager extends ChangeNotifier {
     // gone from both stacks (card ⓐ, 공통 12-17), and once kept, half of a
     // step over many cels taken (ⓐ-2, 12-18).
     if (from.last case final ReadsCelsFirst reads) {
-      reads.readCelsFirst(undo: identical(from, _undoStack));
+      reads.readCelsFirst(
+        CelsReadFirst(),
+        undo: identical(from, _undoStack),
+      );
     }
     final command = from.removeLast();
     apply(command);
@@ -894,7 +897,7 @@ class HistoryGestures {
     for (var left = steps; left > 0 && line._steps.isNotEmpty; left -= 1) {
       // Read first, still on the line, as a step of the history is.
       if (line._steps.last case final ReadsCelsFirst reads) {
-        reads.readCelsFirst(undo: true);
+        reads.readCelsFirst(CelsReadFirst(), undo: true);
       }
       final step = line._steps.removeLast();
       _history._made.undo(step);
