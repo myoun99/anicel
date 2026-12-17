@@ -2,8 +2,10 @@ import 'dart:math' as math;
 
 import '../models/bitmap_surface.dart';
 import '../models/brush_blend_mode.dart';
+import '../models/brush_dab.dart';
 import '../models/brush_dab_sequence.dart';
 import '../models/placed_tile.dart';
+import 'brush_dab_tip_geometry.dart';
 import 'brush_live_stroke_rasterizer.dart';
 import 'selection_clip.dart';
 
@@ -50,10 +52,11 @@ List<PlacedTile> strokeLandedOn(
   }
 }
 
-/// [strokeLandedOn] of a stroke laid with no pen: its dabs piled
-/// [_pilesOfATurn] at a time, a turn of this isolate's apart, and the
-/// landing compared once [done] — the GPU through with the piles, waited
-/// for off this isolate — so the landing waits for its own work alone.
+/// [strokeLandedOn] of a stroke laid with no pen: its tips made first
+/// ([_tipsMadeOverTurns]), its dabs piled [_pilesOfATurn] at a time, a turn
+/// of this isolate's apart, and the landing compared once [done] — the GPU
+/// through with the piles, waited for off this isolate — so the landing
+/// waits for its own work alone.
 ///
 /// 🔬card clip-vector-import-draws-with-the-c-brush (main PC, a vector
 /// layer of 194 strokes on 2340 × 1654, 2026-12-17): landed with
@@ -66,6 +69,7 @@ Future<List<PlacedTile>> strokeLandedOverTurns(
   BrushDabSequence stroke, {
   required Future<void> Function() done,
 }) async {
+  await _tipsMadeOverTurns(stroke.dabs);
   final laying = _StrokeLaying(surface, stroke, null, BrushBlendMode.color);
   try {
     for (var piled = 0; piled < stroke.length;) {
@@ -82,8 +86,35 @@ Future<List<PlacedTile>> strokeLandedOverTurns(
 }
 
 /// The dabs [strokeLandedOverTurns] piles in one turn: some 2 ms of this
-/// isolate's on the main PC, where a stroke's 2,000–3,400 took 6–16.
+/// isolate's on the main PC, where a stroke's 2,000–3,400 took 6–16 —
+/// their tips made ([_tipsMadeOverTurns]).
 const _pilesOfATurn = 512;
+
+/// [dabs]' tips made ([brushDabTipGeometry]) before one of them is piled,
+/// [_aTurnsWork] of this isolate's at a time, a turn apart.
+///
+/// 🔬A tip's tables are made the first time its size is laid
+/// ([RoundTipProfile]), and a stroke laid with no pen can reach a new size
+/// at every dab: a brush's swatch, its pressure rising from nothing and
+/// falling back (card brush-previews-read-their-tips-on-the-cpu, main PC,
+/// 2026-12-17) — Brush Pen's 129 dabs held this isolate 11–21 ms in the
+/// turn that piled them, all but 1–2 ms of it tables, a small circle's
+/// (≤ 5 px, read by area) 0.2–1 ms each and a larger one's some 4 µs.
+/// Made here, the piles find every one made.
+Future<void> _tipsMadeOverTurns(List<BrushDab> dabs) async {
+  final turn = Stopwatch()..start();
+  for (final dab in dabs) {
+    if (turn.elapsedMicroseconds >= _aTurnsWork) {
+      await Future<void>.delayed(Duration.zero);
+      turn.reset();
+    }
+    brushDabTipGeometry(dab);
+  }
+}
+
+/// The microseconds of this isolate's [_tipsMadeOverTurns] takes in one
+/// turn: the figure [_pilesOfATurn] was chosen to keep a turn's piles to.
+const _aTurnsWork = 2000;
 
 /// [stroke] laid over [surface] by the rasterizer that shows a stroke: its
 /// dabs piled, then laid once — the one laying both doors take.

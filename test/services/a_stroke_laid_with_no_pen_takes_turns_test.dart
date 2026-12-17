@@ -75,6 +75,46 @@ void main() {
     expect(seen, containsAll([1, 2]), reason: 'the app\'s turns between');
   });
 
+  test('🚨a stroke whose tips are new to the app makes them over turns, '
+      'before its first pile', () async {
+    // Eighty small circles never laid before — a quarter pixel apart, at
+    // four hardnesses no other stroke here lays — each read by area, so
+    // each a table the size of its square made anew: tens of
+    // milliseconds of this isolate's on any machine that runs these.
+    final fresh = BrushDabSequence([
+      for (var i = 0; i < 80; i += 1)
+        BrushDab(
+          center: CanvasPoint(x: 20 + i * 5.0, y: 60),
+          color: 0xFF2266AA,
+          size: 0.25 + (i % 20) * 0.25,
+          opacity: 1,
+          flow: 0.4,
+          hardness: 0.6137 + (i ~/ 20) * 0.01,
+          tipShape: BrushTipShape.round,
+          pressure: 1,
+          sequence: i,
+        ),
+    ]);
+    final first = BrushLiveStrokeRasterizer.debugPiles;
+    final seen = <int>[];
+    var going = true;
+    void turn() {
+      if (going) {
+        seen.add(BrushLiveStrokeRasterizer.debugPiles - first);
+        Timer.run(turn);
+      }
+    }
+
+    Timer.run(turn);
+    await strokeLandedOverTurns(empty(), fresh, done: () async {});
+    going = false;
+    expect(
+      seen.takeWhile((piled) => piled == 0).length,
+      greaterThan(1),
+      reason: 'turns of the app\'s between its tips, and none piled yet',
+    );
+  });
+
   test('🚨it lands once the GPU is through with its piles, not before',
       () async {
     final through = Completer<void>();

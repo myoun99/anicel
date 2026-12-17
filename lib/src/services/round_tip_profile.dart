@@ -205,12 +205,15 @@ RoundTipProfile _buildSquare(_RampPair radial) {
   // point — a square's area is four of them.
   final n = count + half;
   final quarter = Float64List(n * n);
-  for (var b = 1; b < n; b += 1) {
-    final yTop = b / scale;
-    var running = 0.0;
-    for (var a = 1; a < n; a += 1) {
-      running += _cellArea(pieces, (a - 1) / scale, a / scale, yTop);
-      quarter[b * n + a] = running;
+  // Column by column, each row's running sum carried across: a cell's
+  // columns are set once and read to every row's top ([_Cell]).
+  final running = Float64List(n);
+  final cell = _Cell(pieces);
+  for (var a = 1; a < n; a += 1) {
+    cell.over((a - 1) / scale, a / scale);
+    for (var b = 1; b < n; b += 1) {
+      running[b] += cell.areaTo(b / scale);
+      quarter[b * n + a] = running[b];
     }
   }
   // The profile is even along both axes, so a corner across one is the
@@ -264,38 +267,93 @@ const _weights = [
   0.3478548451374538,
 ];
 
-/// The profile [pieces] lay over [x0, x1] × [0, yTop] — Gauss along x,
-/// closed form along y.
-double _cellArea(List<_Piece> pieces, double x0, double x1, double yTop) {
-  final middle = (x0 + x1) / 2;
-  final halfWidth = (x1 - x0) / 2;
-  var sum = 0.0;
-  for (var k = 0; k < 4; k += 1) {
-    sum +=
-        _weights[k] *
-        _columnArea(pieces, middle + halfWidth * _nodes[k], yTop);
-  }
-  return sum * halfWidth;
-}
+/// What the profile [_pieces] lay over a cell `[x0, x1] × [0, yTop]`
+/// ([over], then [areaTo]) — Gauss along x, closed form along y.
+///
+/// 🔢A cell is read to many tops and only its top moves
+/// ([_buildSquare]'s rows): each column's ends of each piece, and the
+/// roots there, stay — so they are worked once, as the cell is set, and a
+/// top costs one root more. The sums run as they ran when each top worked
+/// them all again, so the tables are the same to the byte. 🔬Main PC (test
+/// VM), 2026-12-17: a small circle's tables took 0.2–1 ms to build, nine
+/// in ten of it these roots.
+final class _Cell {
+  _Cell(this._pieces)
+    : _from = Float64List(_nodes.length * _pieces.length),
+      _to = Float64List(_nodes.length * _pieces.length),
+      _rootFrom = Float64List(_nodes.length * _pieces.length),
+      _rootTo = Float64List(_nodes.length * _pieces.length);
 
-/// `∫₀^yTop` of the profile [pieces] at `√(x² + y²)` along y.
-double _columnArea(List<_Piece> pieces, double x, double yTop) {
-  final xx = x * x;
-  var sum = 0.0;
-  for (final piece in pieces) {
-    if (piece.to <= x) {
-      continue;
+  final List<_Piece> _pieces;
+
+  /// Each column's x ([_nodes]) and the cell's half width.
+  final Float64List _x = Float64List(_nodes.length);
+  double _halfWidth = 0;
+
+  /// Where along y each piece starts and ends in each column, and
+  /// `∫₀ʸ √(x² + t²) dt` ([_root]) there — column by column, piece by
+  /// piece; a piece the column lies past starts where it ends.
+  final Float64List _from;
+  final Float64List _to;
+  final Float64List _rootFrom;
+  final Float64List _rootTo;
+
+  /// The cell over [x0, x1].
+  void over(double x0, double x1) {
+    final middle = (x0 + x1) / 2;
+    _halfWidth = (x1 - x0) / 2;
+    for (var k = 0; k < _nodes.length; k += 1) {
+      final x = middle + _halfWidth * _nodes[k];
+      _x[k] = x;
+      final xx = x * x;
+      for (var p = 0; p < _pieces.length; p += 1) {
+        final piece = _pieces[p];
+        final at = k * _pieces.length + p;
+        if (piece.to <= x) {
+          _from[at] = double.infinity;
+          _to[at] = double.infinity;
+          continue;
+        }
+        final y0 = piece.from <= x
+            ? 0.0
+            : math.sqrt(piece.from * piece.from - xx);
+        final y1 = math.sqrt(piece.to * piece.to - xx);
+        _from[at] = y0;
+        _to[at] = y1;
+        _rootFrom[at] = _root(x, y0);
+        _rootTo[at] = _root(x, y1);
+      }
     }
-    final y0 = piece.from <= x
-        ? 0.0
-        : math.sqrt(piece.from * piece.from - xx);
-    final y1 = math.min(yTop, math.sqrt(piece.to * piece.to - xx));
-    if (y1 <= y0) {
-      continue;
-    }
-    sum += piece.a * (y1 - y0) + piece.b * (_root(x, y1) - _root(x, y0));
   }
-  return sum;
+
+  /// The cell to [yTop].
+  double areaTo(double yTop) {
+    var sum = 0.0;
+    for (var k = 0; k < _nodes.length; k += 1) {
+      sum += _weights[k] * _columnTo(k, yTop);
+    }
+    return sum * _halfWidth;
+  }
+
+  /// `∫₀^yTop` of the profile at `√(x² + y²)` along y, in column [k].
+  double _columnTo(int k, double yTop) {
+    final x = _x[k];
+    double? rootTop;
+    var sum = 0.0;
+    for (var p = 0; p < _pieces.length; p += 1) {
+      final at = k * _pieces.length + p;
+      final y0 = _from[at];
+      final end = _to[at];
+      final y1 = math.min(yTop, end);
+      if (y1 <= y0) {
+        continue;
+      }
+      final root1 = y1 < end ? (rootTop ??= _root(x, yTop)) : _rootTo[at];
+      final piece = _pieces[p];
+      sum += piece.a * (y1 - y0) + piece.b * (root1 - _rootFrom[at]);
+    }
+    return sum;
+  }
 }
 
 /// `∫₀ʸ √(x² + t²) dt`.
@@ -310,9 +368,11 @@ double _root(double x, double y) {
 /// What a level line's pixel column holds of the profile [pieces] read by
 /// AREA: the strip |x| < ½ of it, whole.
 double _stripArea(List<_Piece> pieces) {
+  final cell = _Cell(pieces);
   var sum = 0.0;
-  for (var cell = 0; cell < 8; cell += 1) {
-    sum += _cellArea(pieces, cell / 16, (cell + 1) / 16, double.infinity);
+  for (var column = 0; column < 8; column += 1) {
+    cell.over(column / 16, (column + 1) / 16);
+    sum += cell.areaTo(double.infinity);
   }
   return 4 * sum;
 }
