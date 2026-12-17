@@ -36,6 +36,7 @@ import 'package:anicel/src/services/persistence/app_export_settings.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_dialog.dart';
 import 'package:anicel/src/ui/export/export_format_availability.dart';
+import 'package:anicel/src/ui/export/video_export_service.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 
 import '../../helpers/cels_parked_cold.dart';
@@ -43,6 +44,7 @@ import '../../helpers/dart_sources.dart' show filesUnder;
 import '../../helpers/export_cels_alone.dart';
 import '../../helpers/export_format_pick.dart';
 import '../../helpers/export_preview_probe.dart';
+import '../../helpers/frames_kept.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/the_tree_goes_first.dart';
@@ -209,6 +211,7 @@ void main() {
     EditorSessionManager session,
     ExportTab tab, {
     String? conteFormat,
+    VideoExportService? movie,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1280, 720));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -220,6 +223,7 @@ void main() {
             session: session,
             exportDirectoryPicker: () async => temp.path,
             formatAvailability: ExportFormatAvailability.permissive(),
+            videoExportService: movie ?? const VideoExportService(),
           ),
         ),
       ),
@@ -229,7 +233,8 @@ void main() {
     await tester.pump();
     if (conteFormat != null) {
       await pickPaperFormat(tester, 'export-conteformat', conteFormat);
-    } else if (tab == ExportTab.image || tab == ExportTab.sequence) {
+    } else if (movie == null &&
+        (tab == ExportTab.image || tab == ExportTab.sequence)) {
       await pickExportStill(tester, ExportStillFormat.png);
     }
     return tester.state<ExportDialogState>(find.byType(ExportDialog));
@@ -271,6 +276,12 @@ void main() {
       if (file.path.endsWith('.png'))
         file.uri.pathSegments.last: img.decodePng(file.readAsBytesSync())!,
   };
+
+  /// Every file the run wrote, by its path under the folder it went to.
+  List<String> written() => [
+    for (final file in filesUnder(temp.path))
+      file.path.substring(temp.path.length + 1).replaceAll(r'\', '/'),
+  ]..sort();
 
   /// The red of the first pixel of the one PNG the run wrote.
   int redWritten() => pngsWritten().values.single.getPixel(0, 0).r.toInt();
@@ -323,6 +334,32 @@ void main() {
       await tester.untilTheExportPreviewLands();
     });
   }
+
+  // 🗣️검증/메인PC 2026-12-17: the sequence tab as it opens films
+  // (`_writeFilm`), its frames made by the run's renderer as a still's are.
+  testWidgets('🚨the sequence tab\'s movie, a cel that would not read: the '
+      'window asks, 「뺀 채로 내보내기」 films without it, and the end names '
+      'it', (tester) async {
+    final (:session, away: _, home: _) = aCelAway();
+    final movie = FramesKept();
+    final state = await pumpDialog(
+      tester,
+      session,
+      ExportTab.sequence,
+      movie: movie,
+    );
+
+    await exportAnswering(tester, state, 'leave-out');
+
+    expect(movie.frames, isNotEmpty, reason: '⛔premise: filmed');
+    expect(
+      movie.frames.first.rgba[0],
+      40,
+      reason: 'its frame of the row under alone',
+    );
+    expect(theEndNames(celOver()), findsOneWidget);
+    await tester.untilTheExportPreviewLands();
+  });
 
   testWidgets('🚨「다시 읽기」 once the file is back draws the cel into the '
       'file', (tester) async {
@@ -495,9 +532,13 @@ void main() {
         ),
       );
 
-  for (final (what, format) in [
-    ('a timesheet page', ExportTimesheetFormat.sheetImage),
-    ('an XDTS Viewer\'s ink page', ExportTimesheetFormat.xdts),
+  for (final (what, format, page) in [
+    ('a timesheet page', ExportTimesheetFormat.sheetImage, '_TSCut.png'),
+    (
+      'an XDTS Viewer\'s ink page',
+      ExportTimesheetFormat.xdts,
+      '_TSCut_xdts/1.png',
+    ),
   ]) {
     testWidgets('🚨the handwriting of $what that would not read: the window '
         'asks, 「뺀 채로 내보내기」 writes the page without it, and the end '
@@ -511,7 +552,7 @@ void main() {
 
       await exportAnswering(tester, state, 'leave-out');
 
-      expect(pngsWritten(), isNotEmpty, reason: 'the page is written');
+      expect(written(), contains(page), reason: 'the page is written');
       expect(anyPageShows(120), isFalse, reason: 'its handwriting left out');
       expect(theEndNames(handwriting()), findsOneWidget);
       await tester.untilTheExportPreviewLands();
@@ -570,6 +611,15 @@ void main() {
         isNotEmpty,
         reason: 'the book is written',
       );
+      if (format == 'png') {
+        expect(
+          written(),
+          containsAll([
+            for (var page = 1; page <= 3; page += 1) 'Project_p$page.png',
+          ]),
+          reason: 'every page, the one its handwriting is on too',
+        );
+      }
       expect(anyPageShows(120), isFalse, reason: 'its handwriting left out');
       expect(theEndNames(handwriting()), findsOneWidget);
       await tester.untilTheExportPreviewLands();

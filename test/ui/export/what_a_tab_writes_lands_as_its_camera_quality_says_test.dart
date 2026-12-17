@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
 import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -25,7 +24,6 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/project.dart';
-import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
@@ -36,11 +34,10 @@ import 'package:anicel/src/services/persistence/app_export_settings.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_dialog.dart';
 import 'package:anicel/src/ui/export/export_format_availability.dart';
-import 'package:anicel/src/ui/export/png_sequence_export_service.dart'
-    show ExportWriteSummary;
 import 'package:anicel/src/ui/export/video_export_service.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/frames_kept.dart';
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/export_preview_probe.dart';
 import '../../helpers/files_written_under.dart';
@@ -285,7 +282,7 @@ void main() {
     testWidgets('the sequence tab films its movie ${look.name}', (
       tester,
     ) async {
-      final movie = _FramesKept();
+      final movie = FramesKept();
       await openOn(
         tester,
         film(),
@@ -435,39 +432,4 @@ void main() {
       reason: '초안 lays the cell on the pixels where 최고 blends it',
     );
   });
-}
-
-/// A movie writer that keeps each frame's pixels — premultiplied RGBA,
-/// row after row — and writes a byte for the file.
-class _FramesKept extends VideoExportService {
-  final List<({int width, Uint8List rgba})> frames = [];
-
-  @override
-  Future<ExportWriteSummary> exportVideo({
-    required int count,
-    required Future<GpuShown?> Function(int index) renderFrame,
-    required String outputFilePath,
-    required ProjectFrameRate frameRate,
-    String? audioMixPath,
-    SoundBefore? soundBefore,
-    ExportVideoContainer container = ExportVideoContainer.mp4,
-    ExportVideoCodec codec = ExportVideoCodec.h264,
-    bool alpha = false,
-    int bitrateBps = 0,
-    ExportGifSettings gif = const ExportGifSettings(),
-    void Function(int completed, int total)? onProgress,
-    bool Function()? isCancelled,
-  }) async {
-    for (var index = 0; index < count; index += 1) {
-      final frame = await renderFrame(index);
-      if (frame != null) {
-        frames.add((
-          width: frame.width,
-          rgba: frame.export.read(frame).take(),
-        ));
-      }
-    }
-    File(outputFilePath).writeAsBytesSync(const [0]);
-    return (written: count, processed: count);
-  }
 }
