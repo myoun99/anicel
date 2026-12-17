@@ -241,13 +241,15 @@ void main() {
   /// A canvas standing on [nodes]' frame — its one row inked from a quarter
   /// of a tile to half of one, across and down, or its cel blank where
   /// [penOnABlankCel] — over [store]; what [screen] shows, the overlay its
-  /// pen's steps are shown by, and a hand of the pen's row anew — on another
-  /// frame's nodes where it is handed them, over another store's pictures
-  /// where it is handed one. Where [parked], the frame is shown as the
-  /// track stack shows a cut it parks on instead: whole, made where it is
-  /// missed, nothing of it drawn live. Where [justOpened], the frame is a
-  /// file's first, nothing of it on screen yet (Q7); elsewhere a view put
-  /// one of the file's frames on screen before.
+  /// pen's steps are shown by, and a hand of the pen's row anew — on the
+  /// nodes it is handed, over another store's pictures where it is handed
+  /// one, at the frame it is handed where it is: the frame's nodes moved,
+  /// where it is handed none (a view tells the two apart, `FramePictureView`
+  /// letting go of the picture its frame left). Where [parked], the frame
+  /// is shown as the track stack shows a cut it parks on instead: whole,
+  /// made where it is missed, nothing of it drawn live. Where [justOpened],
+  /// the frame is a file's first, nothing of it on screen yet (Q7);
+  /// elsewhere a view put one of the file's frames on screen before.
   Future<
     ({
       EngineFramePictureStore<FramePictureKey> store,
@@ -256,6 +258,7 @@ void main() {
       Future<void> Function([
         List<CompositeNode<CanvasStackRow>>? nodes,
         EngineFramePictureStore<FramePictureKey>? laidBy,
+        int? frame,
       ])
       handAnew,
     })
@@ -342,12 +345,13 @@ void main() {
     }
 
     var run = runBy(store);
-    final shown = (
+    DemandedPicture atFrame(int frame) => (
       cut: cut,
-      frameIndex: 0,
+      frameIndex: frame,
       paintPaper: false,
       ghosts: FrameGhosts.none,
     );
+    var shown = atFrame(0);
     // The pasteboard left of the page in view.
     final viewport = CanvasViewport(panX: tileSize / 2, panY: tileSize / 4);
     Future<void> standWith(BitmapSurfacePainter painter) => tester.pumpWidget(
@@ -382,10 +386,13 @@ void main() {
       store: store,
       picture: run.pictures.keyOfStack(nodes, shown),
       overlay: overlay,
-      handAnew: ([nodes, laidBy]) {
+      handAnew: ([nodes, laidBy, frame]) {
         standing = nodes ?? standing;
         if (laidBy != null) {
           run = runBy(laidBy);
+        }
+        if (frame != null) {
+          shown = atFrame(frame);
         }
         return standWith(aPainter());
       },
@@ -566,7 +573,10 @@ void main() {
     ({
       _WritesWhenLet store,
       ActiveStrokeOverlayModel overlay,
-      Future<void> Function([List<CompositeNode<CanvasStackRow>>? nodes])
+      Future<void> Function([
+        List<CompositeNode<CanvasStackRow>>? nodes,
+        int? frame,
+      ])
       handAnew,
     })
   >
@@ -588,7 +598,11 @@ void main() {
       reason: 'LIVENESS: the frame\'s picture is made',
     );
     await lendBothClocks(tester, rounds: 2);
-    return (store: store, overlay: overlay, handAnew: handAnew);
+    return (
+      store: store,
+      overlay: overlay,
+      handAnew: ([nodes, frame]) => handAnew(nodes, null, frame),
+    );
   }
 
   /// The pen's steps over a few tiles — [tiles] where a test names them —
@@ -916,14 +930,14 @@ void main() {
     // The frame after it stood on and left: the cel's place holds that
     // frame's moment now, and the first frame's picture is there still —
     // nothing is laid as the canvas comes back to it.
-    await handAnew(at(1));
+    await handAnew(at(1), 1);
     expect(
       await settleAsync(tester, () => runner.renders == 2),
       isTrue,
       reason: '⛔premise: the frame after it, laid',
     );
     await lendBothClocks(tester, rounds: 2);
-    await handAnew(at(0));
+    await handAnew(at(0), 0);
     await lendBothClocks(tester, rounds: 4);
     expect(runner.renders, 2, reason: '⛔premise: its picture is there');
 
@@ -985,9 +999,9 @@ void main() {
       aPluginAt(runner, 0),
     ]);
     expect(runner.renders, 1, reason: '⛔premise: run for the picture');
-    await handAnew(at(1));
+    await handAnew(at(1), 1);
     await lendBothClocks(tester, rounds: 4);
-    await handAnew(at(0));
+    await handAnew(at(0), 0);
     await lendBothClocks(tester, rounds: 4);
 
     await stepsOf(tester, overlay);
@@ -1027,7 +1041,10 @@ void main() {
       Map<int, List<bool>> heard,
       ShiftingFxPlugin runner,
       List<CompositeNode<CanvasStackRow>> Function(int frame) at,
-      Future<void> Function([List<CompositeNode<CanvasStackRow>>? nodes])
+      Future<void> Function([
+        List<CompositeNode<CanvasStackRow>>? nodes,
+        int? frame,
+      ])
       handAnew,
     })
   >
@@ -1057,11 +1074,12 @@ void main() {
     tester,
   ) async {
     final (:heard, :runner, :at, :handAnew) = await failedAtTheFirst(tester);
-    await handAnew(beside(const []));
+    // Another frame first, its cel wearing none.
+    await handAnew(beside(const []), 3);
     await lendBothClocks(tester, rounds: 4);
     final runs = runner.renders;
 
-    await handAnew(at(1));
+    await handAnew(at(1), 1);
     await lendBothClocks(tester, rounds: 4);
 
     expect(runner.renders, runs, reason: '⛔premise: the first frame\'s');
