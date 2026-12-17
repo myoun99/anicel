@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/ui/dialogs/rename_cut_dialog.dart';
@@ -104,29 +105,61 @@ void main() {
     expect(session.activeCutId, stoodOn);
   });
 
-  // 🗣️F-709 (유저 2026-12-15): 「버튼안의 제스처만 인식하도록」.
-  testWidgets('🎯a touch held on a cut that crept onto the next one opens '
-      'no menu', (tester) async {
-    final session = await pumpTwoCuts(tester);
-    final cuts = trackOf(session).cuts;
-    final first = cutBlockScreenRect(tester, cuts.first.id.value);
-    expect(
-      cutBlockScreenRect(tester, cuts.last.id.value).left,
-      first.right,
-      reason: '⛔premise: the two cuts meet',
-    );
+  // 🗣️F-709 (유저 2026-12-15): 「버튼안의 제스처만 인식하도록」 — a cut, and a
+  // row's frame, is the button whoever's the finger is: the edit drag's
+  // where one finger draws (결정 10), the scroll's where it does anything
+  // else. 🐛(card a-finger-dragged-off-its-cell-still-opens-the-frame-menu,
+  // 검증 12-17 갤탭): under 넘기기 the scroll's finger opened the menu.
+  for (final (oneFinger, settings) in [
+    ('그리기', AppInputSettings.testCorpusBaseline),
+    ('넘기기', const AppInputSettings()),
+  ]) {
+    group('one finger set to $oneFinger', () {
+      setUp(() => AppInput.settings.value = settings);
 
-    final hand = await tester.startGesture(
-      Offset(first.right - 2, first.center.dy),
-      kind: PointerDeviceKind.touch,
-    );
-    await hand.moveBy(const Offset(4, 0));
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
-    await tester.pump();
-    expect(_menuRows(tester), isEmpty);
-    await hand.up();
-    await tester.pumpAndSettle();
-  });
+      /// A finger held 2 px short of [edge] and crept 4 px over it.
+      Future<void> creepOver(WidgetTester tester, Offset edge) async {
+        final hand = await tester.startGesture(
+          edge - const Offset(2, 0),
+          kind: PointerDeviceKind.touch,
+        );
+        await hand.moveBy(const Offset(4, 0));
+        await tester.pump(
+          kLongPressTimeout + const Duration(milliseconds: 50),
+        );
+        await tester.pump();
+        expect(_menuRows(tester), isEmpty);
+        await hand.up();
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('🎯a touch held on a cut that crept onto the next one '
+          'opens no menu', (tester) async {
+        final session = await pumpTwoCuts(tester);
+        final cuts = trackOf(session).cuts;
+        final first = cutBlockScreenRect(tester, cuts.first.id.value);
+        expect(
+          cutBlockScreenRect(tester, cuts.last.id.value).left,
+          first.right,
+          reason: '⛔premise: the two cuts meet',
+        );
+        await creepOver(tester, Offset(first.right, first.center.dy));
+      });
+
+      testWidgets('…nor on an S row\'s frame crept into the next', (
+        tester,
+      ) async {
+        final session = await pumpTwoCuts(tester);
+        final sRow = find.byKey(
+          ValueKey<String>(
+            'storyboard-se-press-${trackOf(session).seLayers.first.id}',
+          ),
+        );
+        // 12 px a frame: frame 2 ends 36 px along.
+        await creepOver(tester, tester.getTopLeft(sRow) + const Offset(36, 8));
+      });
+    });
+  }
 
   testWidgets('a touch held on a cut block opens the same menu', (
     tester,

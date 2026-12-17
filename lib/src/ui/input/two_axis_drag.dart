@@ -389,6 +389,20 @@ class _SheetDrag extends PanGestureRecognizer {
     }
   }
 
+  /// The drag won the press: it is the pull it already is, and no press
+  /// held for a menu or a tooltip ([markPointerDragStepped]) — on whatever
+  /// part of the sheet it rests, after the sheet moved under it.
+  ///
+  /// 🐛(card a-finger-dragged-off-its-cell-still-opens-the-frame-menu, 검증
+  /// 12-17 갤탭): a finger that pulled the frames and rested opened the
+  /// menu of the cell it had come down on, which the sheet had carried
+  /// under it.
+  @override
+  void acceptGesture(int pointer) {
+    super.acceptGesture(pointer);
+    markPointerDragStepped(pointer, by: this);
+  }
+
   @override
   void addAllowedPointerPanZoom(PointerPanZoomStartEvent event) {
     _press = event;

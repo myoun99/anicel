@@ -4299,6 +4299,7 @@ Positioned _storyboardRowPressLayer({
     // I-188: held or right-clicked, the frame's press menu — after the
     // tap's own pick, so it stands where a tap would.
     child: PressMenuRegion(
+      buttonAt: frameAt,
       onMenu: (menuContext, held) {
         final frame = frameAt(held.at);
         return frame != null &&
@@ -6393,6 +6394,7 @@ class _StoryboardTrackRow extends KeptPiece {
               // I-188: a cut block held or right-clicked opens the cut's
               // press menu ([_openCutMenu]).
               child: PressMenuRegion(
+                buttonAt: (local) => _cutAtFrame(_frameAtX(local.dx))?.cutId,
                 onMenu: _openCutMenu,
                 child: Listener(
                   behavior: HitTestBehavior.translucent,

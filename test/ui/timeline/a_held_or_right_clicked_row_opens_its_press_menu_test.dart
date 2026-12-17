@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_frame_count_settings.dart';
+import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/ruler_marker.dart' show RulerMarkerColor;
@@ -142,18 +143,108 @@ void main() {
   });
 
   // 🗣️F-709 (유저 2026-12-15): 「버튼안의 제스처만 인식하도록」.
-  testWidgets('🎯a touch held on a cell that crept into the next opens no '
-      'menu', (tester) async {
-    final session = await pumpTwoRows(tester);
+  // 🗣️F-709 (유저 2026-12-15): 「같은 버튼 안에만 길게 있어야」 — a cell is the
+  // button, whoever's the finger is: the edit drag's where one finger
+  // draws (결정 10), the scroll's where it does anything else.
+  // 🐛(card a-finger-dragged-off-its-cell-still-opens-the-frame-menu, 검증
+  // 12-17 갤탭): under 넘기기 the scroll's finger opened the menu.
+  for (final (oneFinger, settings) in [
+    ('그리기', AppInputSettings.testCorpusBaseline),
+    ('넘기기', const AppInputSettings()),
+  ]) {
+    group('one finger set to $oneFinger', () {
+      setUp(() => AppInput.settings.value = settings);
+
+      /// A finger held [frame]'s cell 2 px short of the next and crept 4 px
+      /// over into it — on [y], or the cell row's own.
+      Future<void> creepFrom(
+        WidgetTester tester,
+        String row,
+        int frame, {
+        double? y,
+      }) async {
+        final here = timelineCellCenter(tester, row, frame);
+        final edge =
+            (here.dx + timelineCellCenter(tester, row, frame + 1).dx) / 2;
+        final hand = await tester.startGesture(
+          Offset(edge - 2, y ?? here.dy),
+          kind: PointerDeviceKind.touch,
+        );
+        await hand.moveBy(const Offset(4, 0));
+        await tester.pump(
+          kLongPressTimeout + const Duration(milliseconds: 50),
+        );
+        await tester.pump();
+        expect(_menuRows(tester), isEmpty);
+        await hand.up();
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('🎯a touch held on a cell that crept into the next opens '
+          'no menu', (tester) async {
+        final session = await pumpTwoRows(tester);
+        await creepFrom(tester, session.activeLayerId!.value, 2);
+      });
+
+      testWidgets('…nor on a lane\'s cell', (tester) async {
+        final session = await pumpTwoRows(tester);
+        final position = await _openPosition(tester, session);
+        await creepFrom(
+          tester,
+          session.activeLayerId!.value,
+          4,
+          y: tester.getCenter(_laneCells(position)).dy,
+        );
+      });
+
+      testWidgets('🎯a finger dragged along the row slower than a long '
+          'press, and rested, opens no menu', (tester) async {
+        final session = await pumpTwoRows(tester);
+        final hand = await tester.startGesture(
+          timelineCellCenter(tester, session.activeLayerId!.value, 3),
+          kind: PointerDeviceKind.touch,
+        );
+        for (var step = 0; step < 9; step += 1) {
+          if (step < 6) {
+            await hand.moveBy(const Offset(50, 0));
+          }
+          await tester.pump(kLongPressTimeout ~/ 5);
+          expect(_menuRows(tester), isEmpty, reason: 'at step $step');
+        }
+        await hand.up();
+        await tester.pumpAndSettle();
+        expect(_menuRows(tester), isEmpty);
+      });
+    });
+  }
+
+  testWidgets('🎯under 넘기기, a finger that pulled the frames and rested '
+      'on the cell the sheet carried under it opens no menu — the pull took '
+      'it', (tester) async {
+    AppInput.settings.value = const AppInputSettings();
+    final session = EditorSessionManager(
+      initialProject: createDefaultProject(),
+    );
+    addTearDown(session.dispose);
+    await pumpTimelineHostOn(tester, session, pixelsPerFrame: 80);
     final row = session.activeLayerId!.value;
-    final two = timelineCellCenter(tester, row, 2);
-    final edge = (two.dx + timelineCellCenter(tester, row, 3).dx) / 2;
+    final before = timelineCellCenter(tester, row, 6);
 
     final hand = await tester.startGesture(
-      Offset(edge - 2, two.dy),
+      before,
       kind: PointerDeviceKind.touch,
     );
-    await hand.moveBy(const Offset(4, 0));
+    for (var step = 0; step < 6; step += 1) {
+      await hand.moveBy(const Offset(-10, 0));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    final carried = timelineCellCenter(tester, row, 6).dx;
+    expect(carried, lessThan(before.dx), reason: '⛔전제: the sheet moved');
+    expect(
+      (carried - (before.dx - 60)).abs(),
+      lessThan(40),
+      reason: '⛔전제: cell 6 still under the finger',
+    );
     await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
     await tester.pump();
     expect(_menuRows(tester), isEmpty);
