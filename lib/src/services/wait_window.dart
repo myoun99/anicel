@@ -137,7 +137,13 @@ final class StepUnderWay {
   /// Takes [step] once [ahead] is worked out, or at once as anything comes
   /// first ([settle]); done once it is taken. One under way is taken first.
   /// ⚠️A work ahead that fails takes no step, as behind a window: the error
-  /// is the returned future's.
+  /// is the returned future's — and so is the step's own, taken whenever
+  /// and by whatever it is ([settle] too): the press that started it hears
+  /// it, as behind a window (`CelUnreadableNow` of a take — card an-edit-
+  /// can-start-from-an-empty-cel-when-its-room-file-misses-a-read-Q3).
+  /// ↩️The step's error left [_taken] to whatever took it — the future's
+  /// `then`, an error no one heard, or the next press's [settle], stopping
+  /// that press instead — and the returned future completed as if it took.
   Future<void> take(void Function() step, WorkAhead ahead) {
     settle();
     final pending = _pending = _Pending(step);
@@ -170,9 +176,11 @@ final class StepUnderWay {
     }
     try {
       pending.step();
-    } finally {
-      pending.done.complete();
+    } catch (error, stack) {
+      pending.done.completeError(error, stack);
+      return;
     }
+    pending.done.complete();
   }
 
   /// Whether [pending] was the step under way — none is now.
