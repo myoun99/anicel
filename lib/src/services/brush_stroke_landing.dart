@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
+
 import '../models/bitmap_surface.dart';
 import '../models/brush_blend_mode.dart';
 import '../models/brush_dab.dart';
@@ -7,6 +9,7 @@ import '../models/brush_dab_sequence.dart';
 import '../models/placed_tile.dart';
 import 'brush_dab_tip_geometry.dart';
 import 'brush_live_stroke_rasterizer.dart';
+import 'flutter_test_run.dart';
 import 'selection_clip.dart';
 
 /// 🚨★★★A STROKE THAT HAS NOTHING BUT ITS DABS IS LAID BY THE ONE RASTERIZER
@@ -74,7 +77,7 @@ Future<List<PlacedTile>> strokeLandedOverTurns(
   try {
     for (var piled = 0; piled < stroke.length;) {
       if (piled > 0) {
-        await Future<void>.delayed(Duration.zero);
+        await _aside();
       }
       piled = laying.pileTo(math.min(piled + _pilesOfATurn, stroke.length));
     }
@@ -105,7 +108,7 @@ Future<void> _tipsMadeOverTurns(List<BrushDab> dabs) async {
   final turn = Stopwatch()..start();
   for (final dab in dabs) {
     if (turn.elapsedMicroseconds >= _aTurnsWork) {
-      await Future<void>.delayed(Duration.zero);
+      await _aside();
       turn.reset();
     }
     brushDabTipGeometry(dab);
@@ -115,6 +118,23 @@ Future<void> _tipsMadeOverTurns(List<BrushDab> dabs) async {
 /// The microseconds of this isolate's [_tipsMadeOverTurns] takes in one
 /// turn: the figure [_pilesOfATurn] was chosen to keep a turn's piles to.
 const _aTurnsWork = 2000;
+
+/// How a stroke laid with no pen steps aside between two of its turns
+/// ([strokeLandedOverTurns]): a turn of the event loop — a zero timer —
+/// or, false, a microtask.
+///
+/// ⛔False by itself under a test, as playback's warmer is
+/// (`PlaybackPrerenderScheduler.yieldsToTheEventLoop` —
+/// a_warmer_handed_the_real_clock_ends_with_the_test_test has why): a
+/// brush's swatch bakes as a panel mounts, and the zero timer it took on a
+/// widget test's fake clock stood pending once the tree was gone (seven
+/// panel tests, 2026-12-17). A test of the turns sets it.
+@visibleForTesting
+bool noPenStrokesYieldToTheEventLoop = !underFlutterTest;
+
+Future<void> _aside() => noPenStrokesYieldToTheEventLoop
+    ? Future<void>.delayed(Duration.zero)
+    : Future<void>.microtask(() {});
 
 /// [stroke] laid over [surface] by the rasterizer that shows a stroke: its
 /// dabs piled, then laid once — the one laying both doors take.

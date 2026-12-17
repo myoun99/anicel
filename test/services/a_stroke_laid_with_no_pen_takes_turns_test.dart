@@ -21,6 +21,11 @@ import 'package:anicel/src/services/brush_stroke_landing.dart';
 void main() {
   const canvasSize = CanvasSize(width: 512, height: 256);
 
+  // The turns of the event loop are what these watch; a test steps aside
+  // by a microtask unless it asks ([noPenStrokesYieldToTheEventLoop]).
+  setUp(() => noPenStrokesYieldToTheEventLoop = true);
+  tearDown(() => noPenStrokesYieldToTheEventLoop = false);
+
   BitmapSurface empty() => BitmapSurface(
     canvasSize: canvasSize,
     pasteboardReach: PasteboardReach.none,
