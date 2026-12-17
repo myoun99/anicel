@@ -1,3 +1,4 @@
+import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../brush_frame_editing_coordinator.dart';
 import '../cache_invalidation_executor.dart';
@@ -29,8 +30,10 @@ void restoreCelSnapshot({
   required UndoSurfaceSnapshot? snapshot,
   CacheInvalidationSink? cacheInvalidationSink,
 }) {
-  final surface = snapshot?.surfaceOver(
-    () => coordinator.currentSurfaceOf(frameKey),
+  final surface = celSnapshotToRestore(
+    coordinator: coordinator,
+    frameKey: frameKey,
+    snapshot: snapshot,
   );
   if (surface == null) {
     return;
@@ -40,4 +43,22 @@ void restoreCelSnapshot({
     surface,
     cacheInvalidationSink: cacheInvalidationSink,
   );
+}
+
+/// What [restoreCelSnapshot] puts back on [frameKey] — null where it leaves
+/// the cel as it is —, read as it reads it, writing nothing: a cel that
+/// would not read, or one its write is refused, throws `CelUnreadableNow`
+/// here (`ReadsCelsFirst` — a step reads every cel before it writes any).
+BitmapSurface? celSnapshotToRestore({
+  required BrushFrameEditingCoordinator coordinator,
+  required BrushFrameKey frameKey,
+  required UndoSurfaceSnapshot? snapshot,
+}) {
+  final surface = snapshot?.surfaceOver(
+    () => coordinator.currentSurfaceOf(frameKey),
+  );
+  if (surface != null) {
+    coordinator.refuseAWriteTo(frameKey);
+  }
+  return surface;
 }

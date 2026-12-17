@@ -52,6 +52,7 @@ import 'link_mirrored_layer_field_command.dart';
 class SwapLayerReferenceCommand
     implements
         Command,
+        ReadsCelsFirst,
         RetainedBytesCommand,
         ParkableCommand,
         PictureRestoringCommand {
@@ -151,11 +152,22 @@ class SwapLayerReferenceCommand
   /// parked payload will not come back (`restoreCelSnapshot` says why a
   /// surface with holes must not be painted over a drawing).
   void _restore(UndoSurfaceSnapshot snapshot) {
-    final surface = snapshot.surfaceOver(
-      () => store.bakedSurfaceOrNull(snapshot.key),
-    );
-    if (surface != null) {
+    if (_toRestore(snapshot) case final surface?) {
       _put(snapshot.key, surface);
+    }
+  }
+
+  /// What [_restore] puts back of [snapshot], read as it reads it.
+  BitmapSurface? _toRestore(UndoSurfaceSnapshot snapshot) =>
+      snapshot.surfaceOver(() => store.bakedSurfaceOrNull(snapshot.key));
+
+  /// Every cel's picture the swap puts back, read before any is put — and
+  /// before the reference turns. A redo of a press is never its first run:
+  /// that one read its cels as it was pressed.
+  @override
+  void readCelsFirst({required bool undo}) {
+    for (final pair in _surfaces) {
+      _toRestore(undo ? pair.before : pair.after);
     }
   }
 

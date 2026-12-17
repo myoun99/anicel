@@ -51,7 +51,11 @@ class CelPixelTarget {
 /// pass is deterministic, so the second run produces the same pixels and
 /// the same recipe as the first.
 class CelPixelOverwriteCommand
-    implements Command, RetainedBytesCommand, WorksAheadCommand {
+    implements
+        Command,
+        RetainedBytesCommand,
+        WorksAheadCommand,
+        ReadsCelsFirst {
   CelPixelOverwriteCommand({
     required this.coordinator,
     required this.targets,
@@ -210,6 +214,23 @@ class CelPixelOverwriteCommand
       total += entry.restore.estimatedRetainedBytes;
     }
     return total;
+  }
+
+  /// Each cel the step reads, read as it reads it — every cel the targets
+  /// reach for a redo ([_forwardPasses]), every cel it changed for an undo
+  /// — before [execute] clears what it measured or any cel is written.
+  /// ↩️Each was read as the step came to it, after the cels before it were
+  /// written: a cel that would not read stopped half a step, and taken again
+  /// a redo measured the cels it had already changed, their pixels gone
+  /// from its undo (card ⓐ-2, 공통 12-18).
+  @override
+  void readCelsFirst({required bool undo}) {
+    final cels = undo
+        ? [for (final entry in _applied) entry.target]
+        : _celsReached();
+    for (final target in cels) {
+      coordinator.currentSurfaceOf(target.key);
+    }
   }
 
   @override

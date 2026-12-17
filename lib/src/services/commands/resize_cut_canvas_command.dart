@@ -32,7 +32,8 @@ class ResizeCutCanvasCommand
         RetainedBytesCommand,
         ParkableCommand,
         PictureRestoringCommand,
-        WorksAheadCommand {
+        WorksAheadCommand,
+        ReadsCelsFirst {
   ResizeCutCanvasCommand({
     required this.repository,
     required this.cutId,
@@ -365,31 +366,64 @@ class ResizeCutCanvasCommand
       throw StateError('Command has not been executed.');
     }
 
+    // Every cut's pictures read before the project or any cut is put back
+    // ([readCelsFirst]).
+    final restored = {
+      for (final target in _targets) target: _restoredOf(target),
+    };
     repository.replaceProject(previousProject);
+    for (final MapEntry(key: target, value: surfaces) in restored.entries) {
+      // Reference restore alone: the snapshot carries the exact
+      // pre-resize surfaces, old canvas size included (the model was
+      // restored whole above), so pixels the forward blit clipped
+      // come back exactly — a reverse blit would only be overwritten.
+      if (surfaces != null) {
+        brushFrameStore?.restoreBakedForCut(target, surfaces);
+      }
+    }
+  }
+
+  /// [target]'s pictures as the undo puts them back — null where the
+  /// resize kept none of it.
+  ///
+  /// ⛔A cel whose parked payload will not read back is LEFT OUT rather
+  /// than restored half-made — a surface with holes in it.
+  /// ⚠️It does not keep the pixels it has, as this said it would:
+  /// [BrushFrameStore.restoreBakedForCut] lets every cel of the cut go
+  /// before it puts the given ones back, so a cel left out is left EMPTY
+  /// (🔬probe 4c4ac804d, 공통 12-18: the payload's file gone, the undo left
+  /// the cut at its old size and the cel null). What the undo should do
+  /// there waits with the history's lost pictures (card an-edit-can-start-
+  /// from-an-empty-cel-when-its-room-file-misses-a-read-Q4).
+  Map<BrushFrameKey, BitmapSurface>? _restoredOf(CutId target) {
+    final previousBaked = _previousBaked[target];
+    if (previousBaked == null) {
+      return null;
+    }
+    return {
+      for (final entry in previousBaked.entries)
+        // ⚠️`bakedSurfaceOrNull`, NOT the hot-only reader the measure
+        // above uses. That one refuses to materialize on purpose — an
+        // accounting question must not pull a cel hot as a side
+        // effect — but this is a READ, and a cel that cooled since the
+        // resize would answer null there and be silently left out of
+        // its own undo.
+        entry.key: ?entry.value.surfaceOver(
+          () => brushFrameStore?.bakedSurfaceOrNull(entry.key),
+        ),
+    };
+  }
+
+  /// Every cut's pictures read first — for an undo, the ones it puts back;
+  /// for a redo, the ones it resizes ([BrushFrameStore.bakedSurfacesForCut],
+  /// as its run reads them) — before the project or any cel is written.
+  @override
+  void readCelsFirst({required bool undo}) {
     for (final target in _targets) {
-      final previousBaked = _previousBaked[target];
-      if (previousBaked != null) {
-        // Reference restore alone: the snapshot carries the exact
-        // pre-resize surfaces, old canvas size included (the model was
-        // restored whole above), so pixels the forward blit clipped
-        // come back exactly — a reverse blit would only be overwritten.
-        //
-        // ⛔A cel whose parked payload will not read back is LEFT OUT
-        // rather than restored half-made: the others come back, and the
-        // one that did not keeps the pixels it has instead of losing them
-        // to a surface with holes in it.
-        brushFrameStore?.restoreBakedForCut(target, {
-          for (final entry in previousBaked.entries)
-            // ⚠️`bakedSurfaceOrNull`, NOT the hot-only reader the measure
-            // above uses. That one refuses to materialize on purpose — an
-            // accounting question must not pull a cel hot as a side
-            // effect — but this is a READ, and a cel that cooled since the
-            // resize would answer null there and be silently left out of
-            // its own undo.
-            entry.key: ?entry.value.surfaceOver(
-              () => brushFrameStore?.bakedSurfaceOrNull(entry.key),
-            ),
-        });
+      if (undo) {
+        _restoredOf(target);
+      } else {
+        brushFrameStore?.bakedSurfacesForCut(target);
       }
     }
   }

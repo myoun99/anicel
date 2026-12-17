@@ -22,6 +22,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/bitmap_surface_geometry.dart';
 import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
+import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/commands/set_project_pasteboard_command.dart';
 import 'package:anicel/src/services/persistence/scratch_file.dart';
@@ -1141,6 +1142,36 @@ void main() {
       expect(command.estimatedRetainedBytes(undone: false), 0);
       command.undo();
       expect(f.store.getOrCreateFrame(cut).sourceRevision, named);
+    });
+
+    // 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-
+    // read-Q3 a (유저 2026-12-17: 「취소는 아무것도 안 바꾼다」) — card ⓐ-2
+    // (공통 12-18): ↩️the undo moved the project's pasteboard and the wall
+    // of every cel, then stopped on the cel it laid back. Only an undo lays
+    // anything back: the wall it grows cuts nothing for the redo.
+    test('🚨its undo over a cel that would not read moves no wall, and '
+        'stays to be taken', () async {
+      final f = fixture((store) => store.storeBakedSurface(cut, drawn()));
+      final history = HistoryManager();
+      addTearDown(history.dispose);
+      final command = SetProjectPasteboardCommand(
+        repository: f.repository,
+        brushFrameStore: f.store,
+        size: PasteboardSize.oneAndAHalf,
+      );
+      history.execute(command);
+      // Parked, the undo reads the cel as it stands — kept in a file since
+      // gone.
+      expect(await command.parkPayload(), isTrue, reason: '⛔premise');
+      final kept = keepInAFile(f.store, {
+        cut: f.store.bakedSurfaceOrNull(cut)!,
+      });
+      File(kept[cut]!.filePath).deleteSync();
+      final before = f.repository.requireProject().pasteboardSize;
+
+      expect(history.undo, throwsA(isA<CelUnreadableNow>()));
+      expect(f.repository.requireProject().pasteboardSize, before);
+      expect((history.undoCount, history.redoCount), (1, 0));
     });
 
     test('a parked payload read back is let go off the UI thread', () async {

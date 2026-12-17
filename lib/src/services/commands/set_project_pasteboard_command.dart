@@ -23,7 +23,8 @@ class SetProjectPasteboardCommand
         RetainedBytesCommand,
         ParkableCommand,
         PictureRestoringCommand,
-        WorksAheadCommand {
+        WorksAheadCommand,
+        ReadsCelsFirst {
   SetProjectPasteboardCommand({
     required this.repository,
     this.brushFrameStore,
@@ -94,6 +95,20 @@ class SetProjectPasteboardCommand
       throw StateError('Command has not been executed.');
     }
     _move(size: before.size, inUse: before.inUse);
+  }
+
+  /// What the step lays back read before the project or the wall moves —
+  /// through the very reader [_move] uses, over the cels as the last move
+  /// left them, as [readAhead] reads it.
+  @override
+  void readCelsFirst({required bool undo}) {
+    final store = brushFrameStore;
+    if (store == null) {
+      return;
+    }
+    for (final MapEntry(:key, value: snapshot) in _cut.entries) {
+      snapshot.surfaceOver(() => store.bakedSurfaceOrNull(key));
+    }
   }
 
   /// The project's pasteboard set to [size] and [inUse], the store's wall

@@ -135,6 +135,34 @@ void dropPayloadsOf(Iterable<Command> commands) {
   }
 }
 
+/// Commands whose undo or redo reads cels as it is taken.
+///
+/// 🚨★★★**A STEP READS EVERY CEL BEFORE IT WRITES ANY.** A cel that would
+/// not read this moment stops the step (`CelUnreadableNow`), and the app's
+/// window asks of it and takes the step again once it reads — 🗣️an-edit-
+/// can-start-from-an-empty-cel-when-its-room-file-misses-a-read-Q3 a (유저
+/// 2026-12-17: 「취소는 아무것도 안 바꾼다」). A step over many cels that
+/// stopped on its third had written its first two: half a step, and taken
+/// again it measured the cels it had already changed (card ⓐ, 공통 12-18).
+/// The history asks this of a step before it takes it; a composite asks it
+/// of every child before any child is taken.
+abstract interface class ReadsCelsFirst {
+  /// Reads every cel the next [Command.undo] — or, with [undo] false, the
+  /// next redo — reads or refuses, as strictly as that step does, and
+  /// changes nothing of the document: a cel that would not read throws
+  /// `CelUnreadableNow` here.
+  void readCelsFirst({required bool undo});
+}
+
+/// [ReadsCelsFirst.readCelsFirst] of each of [commands] — in the order the
+/// step takes them: last first for an undo.
+void readCelsFirstOf(Iterable<Command> commands, {required bool undo}) {
+  final ordered = undo ? commands.toList().reversed : commands;
+  for (final command in ordered.whereType<ReadsCelsFirst>()) {
+    command.readCelsFirst(undo: undo);
+  }
+}
+
 /// A command a band's move writes that leaves the document as it found it
 /// — pictures traded among cels (F-330): the band went where they went, so
 /// a step that holds one lets the band go when it is undone or redone, as
@@ -189,7 +217,8 @@ class CompositeCommand
         ParkableCommand,
         PictureRestoringCommand,
         WorksAheadCommand,
-        TidiesOnceTold {
+        TidiesOnceTold,
+        ReadsCelsFirst {
   CompositeCommand._({required this.description, required this.commands});
 
   @override
@@ -209,6 +238,12 @@ class CompositeCommand
 
   @override
   void dropPayload() => dropPayloadsOf(commands);
+
+  /// Every child read first, before any is taken: a child that stops on a
+  /// cel that would not read stops the whole step, none of it taken.
+  @override
+  void readCelsFirst({required bool undo}) =>
+      readCelsFirstOf(commands, undo: undo);
 
   /// In the order the step runs the children: a later one leans on what an
   /// earlier one put back, and [CelsAhead] carries that along.

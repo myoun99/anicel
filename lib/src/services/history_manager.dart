@@ -8,7 +8,6 @@ import '../models/standing_place.dart';
 import 'history_places.dart';
 import 'history_step_scope.dart';
 import 'cels_ahead.dart';
-import 'brush_frame_store.dart' show CelUnreadableNow;
 import 'command.dart';
 import 'memory_pressure_budget.dart';
 import 'persistence/volatile_scratch_files.dart';
@@ -714,20 +713,19 @@ class HistoryManager extends ChangeNotifier {
     if (from.isEmpty) {
       return;
     }
-    final command = from.removeLast();
-    try {
-      apply(command);
-    } on CelUnreadableNow {
-      // 🚨A step that stopped on a cel that would not read stays to be
-      // taken, where it stood: it read before it wrote, so nothing of it
-      // was taken — and the app's window asks of the cel and takes it again
-      // once it reads (an-edit-can-start-from-an-empty-cel-when-its-room-
-      // file-misses-a-read-Q3 a, 유저 2026-12-17: 「취소는 아무것도 안
-      // 바꾼다」). ↩️It was gone from both stacks — neither undo nor redo
-      // took it again (card ⓐ, 공통 12-17).
-      from.add(command);
-      rethrow;
+    // 🚨The step reads every cel it puts back FIRST, still on its stack
+    // ([ReadsCelsFirst]): one that would not read stops it here, none of it
+    // taken and none of it gone — and the app's window asks of the cel and
+    // takes the step again once it reads (an-edit-can-start-from-an-empty-
+    // cel-when-its-room-file-misses-a-read-Q3 a, 유저 2026-12-17: 「취소는
+    // 아무것도 안 바꾼다」). ↩️It was taken off its stack and then stopped:
+    // gone from both stacks (card ⓐ, 공통 12-17), and once kept, half of a
+    // step over many cels taken (ⓐ-2, 12-18).
+    if (from.last case final ReadsCelsFirst reads) {
+      reads.readCelsFirst(undo: identical(from, _undoStack));
     }
+    final command = from.removeLast();
+    apply(command);
     // A walk back is spent by the redo that takes it — it is not an edit,
     // so there is nothing for an undo to take back.
     if (command is! WalkBack) {
@@ -894,6 +892,10 @@ class HistoryGestures {
       return;
     }
     for (var left = steps; left > 0 && line._steps.isNotEmpty; left -= 1) {
+      // Read first, still on the line, as a step of the history is.
+      if (line._steps.last case final ReadsCelsFirst reads) {
+        reads.readCelsFirst(undo: true);
+      }
       final step = line._steps.removeLast();
       _history._made.undo(step);
       dropPayloadsOf([step]);

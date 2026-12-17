@@ -24,7 +24,8 @@ mixin CelSnapshotStep
         RetainedBytesCommand,
         ParkableCommand,
         PictureRestoringCommand,
-        TidiesOnceTold {
+        TidiesOnceTold,
+        ReadsCelsFirst {
   BrushFrameEditingCoordinator get coordinator;
   CacheInvalidationSink? get cacheInvalidationSink;
 
@@ -94,6 +95,20 @@ mixin CelSnapshotStep
   }
 
   /// Puts the picture the step started from back on its cel.
+  /// The snapshot the step puts back, read as [_restore] reads it.
+  @override
+  void readCelsFirst({required bool undo}) {
+    final pair = surfaces;
+    if (pair == null) {
+      return;
+    }
+    celSnapshotToRestore(
+      coordinator: coordinator,
+      frameKey: pair.key,
+      snapshot: undo ? pair.before : pair.after,
+    );
+  }
+
   void restoreBefore() => _restore(surfaces?.before);
 
   /// Puts the picture the step ended on back on its cel — a redo.

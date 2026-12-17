@@ -1,3 +1,4 @@
+import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../brush_frame_editing_coordinator.dart';
 import '../cache_invalidation_executor.dart';
@@ -29,7 +30,8 @@ import '../command.dart';
 /// cel to itself, or of a cel an earlier move already gave, does nothing.
 ///
 /// A band's move is what writes one ([CarriedByTheBand]).
-class MoveCelPicturesCommand implements Command, CarriedByTheBand {
+class MoveCelPicturesCommand
+    implements Command, CarriedByTheBand, ReadsCelsFirst {
   MoveCelPicturesCommand({
     required this.coordinator,
     required this.moves,
@@ -47,23 +49,42 @@ class MoveCelPicturesCommand implements Command, CarriedByTheBand {
   void execute() => _hang(moves);
 
   @override
-  void undo() => _hang([for (final (from, to) in moves) (to, from)]);
+  void undo() => _hang(_back);
+
+  List<(BrushFrameKey from, BrushFrameKey to)> get _back => [
+    for (final (from, to) in moves) (to, from),
+  ];
+
+  /// Every picture the trade takes, and every cel it hangs one on asked
+  /// whether it may be written, before any is hung.
+  @override
+  void readCelsFirst({required bool undo}) {
+    for (final (picture: _, :to) in _taken(undo ? _back : moves)) {
+      coordinator.refuseAWriteTo(to);
+    }
+  }
 
   void _hang(List<(BrushFrameKey from, BrushFrameKey to)> hangs) {
-    final store = coordinator.frameStore;
-    final given = <BrushFrameKey>{};
-    final taken = [
-      for (final (from, to) in hangs)
-        if (store.canonicalKeyOf(from) case final cel
-            when cel != store.canonicalKeyOf(to) && given.add(cel))
-          (picture: coordinator.currentSurfaceOf(from), to: to),
-    ];
-    for (final (:picture, :to) in taken) {
+    for (final (:picture, :to) in _taken(hangs)) {
       coordinator.restoreSurfaceSnapshot(
         to,
         picture,
         cacheInvalidationSink: cacheInvalidationSink,
       );
     }
+  }
+
+  /// Each picture [hangs] takes — read, every one, before any is hung.
+  List<({BitmapSurface picture, BrushFrameKey to})> _taken(
+    List<(BrushFrameKey from, BrushFrameKey to)> hangs,
+  ) {
+    final store = coordinator.frameStore;
+    final given = <BrushFrameKey>{};
+    return [
+      for (final (from, to) in hangs)
+        if (store.canonicalKeyOf(from) case final cel
+            when cel != store.canonicalKeyOf(to) && given.add(cel))
+          (picture: coordinator.currentSurfaceOf(from), to: to),
+    ];
   }
 }
