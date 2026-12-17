@@ -777,6 +777,18 @@ fn a_table_read_by_a_pile_is_written_by_no_pile_after_it() {
     assert_eq!(KEPT_WORDS.get() - before, EVENING_ENTRIES, "and by no pile after");
 }
 
+/// A plan made anew holds a table many dabs read once: its room is twice
+// what the pile takes, the table counted once, not once a dab.
+#[test]
+fn a_plan_made_for_dabs_sharing_a_table_holds_it_once() {
+    let mut f = fixture();
+    let evening = table(&[0.5; EVENING_ENTRIES]);
+    let dabs: Vec<Dab> = (0..50).map(|left| Dab { evening: Some(&evening), ..square([left, 10, left + 20, 30], RED) }).collect();
+    f.stroke.pile(f.engine, &dabs, None, None).expect("a pile");
+    let capacity = f.stroke.plans().held().capacity;
+    assert!(capacity < 8 * EVENING_ENTRIES, "a plan of {capacity} words");
+}
+
 // A pile over a table a pile before it kept lays what one placing it lays:
 // read at its place on the plan, not at the place it would take anew.
 #[test]
