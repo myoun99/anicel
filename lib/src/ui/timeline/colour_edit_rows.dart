@@ -125,7 +125,7 @@ class ColourEditRows {
   /// wait window under [actionId]'s name when it lands on more than one of
   /// [blocks] (F-566) — and past a picture it reads that would not read
   /// this moment ([takePastAnUnreadPicture]: 픽셀 복사 · 잘라내기's cel),
-  /// made and pressed anew once it reads.
+  /// made and pressed anew once it reads (the door takes it anew).
   ///
   /// 🗣️I-164: the list's preview is over once a row is chosen — 「그 색 편집
   /// 앵커창 나가면 사라짐」 — and it goes where the row's step lands, so the
@@ -135,31 +135,27 @@ class ColourEditRows {
     String actionId,
     PressedStep Function() pressed, {
     required Iterable<Object> Function() blocks,
-  }) {
-    void press() => unawaited(
-      takePastAnUnreadPicture(
-        context,
-        unread: session.unreadPictures,
-        again: press,
-        () {
-          final made = pressed();
-          return takeBehindTheWaitWindow(
-            context,
-            (
-              ahead: made.ahead,
-              step: () {
-                made.step();
-                closed();
-              },
-            ),
-            window: AppWaitWindow.working(editorActionLabel(actionId)),
-            blocks: blocks(),
-          );
-        },
-      ),
-    );
-    press();
-  }
+  }) => unawaited(
+    takePastAnUnreadPicture(
+      context,
+      unread: session.unreadPictures,
+      () {
+        final made = pressed();
+        return takeBehindTheWaitWindow(
+          context,
+          (
+            ahead: made.ahead,
+            step: () {
+              made.step();
+              closed();
+            },
+          ),
+          window: AppWaitWindow.working(editorActionLabel(actionId)),
+          blocks: blocks(),
+        );
+      },
+    ),
+  );
 
   /// One of the overwrite verbs' rows, with the knob its verb runs by.
   PanelFlyoutItem _pixelVerbRow(

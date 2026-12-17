@@ -46,11 +46,10 @@ class _WorkspaceTabs {
   /// ([takePastAnUnreadPicture] — -Q3 a), the press made anew once it reads.
   void _runCutWhole(BuildContext context) {
     final session = _state.widget.session;
-    void press() => unawaited(
+    unawaited(
       takePastAnUnreadPicture(
         context,
         unread: session.unreadPictures,
-        again: press,
         () {
           final tool = _state._brushTool.value;
           final pixels = session.pixelVerbs;
@@ -79,7 +78,6 @@ class _WorkspaceTabs {
         },
       ),
     );
-    press();
   }
 
   /// 래스터라이즈 (vanishing-point-types-Q5 · Q6): the picked guide's lines baked

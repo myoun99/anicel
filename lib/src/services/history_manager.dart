@@ -8,6 +8,7 @@ import '../models/standing_place.dart';
 import 'history_places.dart';
 import 'history_step_scope.dart';
 import 'cels_ahead.dart';
+import 'brush_frame_store.dart' show CelUnreadableNow;
 import 'command.dart';
 import 'memory_pressure_budget.dart';
 import 'persistence/volatile_scratch_files.dart';
@@ -714,7 +715,19 @@ class HistoryManager extends ChangeNotifier {
       return;
     }
     final command = from.removeLast();
-    apply(command);
+    try {
+      apply(command);
+    } on CelUnreadableNow {
+      // 🚨A step that stopped on a cel that would not read stays to be
+      // taken, where it stood: it read before it wrote, so nothing of it
+      // was taken — and the app's window asks of the cel and takes it again
+      // once it reads (an-edit-can-start-from-an-empty-cel-when-its-room-
+      // file-misses-a-read-Q3 a, 유저 2026-12-17: 「취소는 아무것도 안
+      // 바꾼다」). ↩️It was gone from both stacks — neither undo nor redo
+      // took it again (card ⓐ, 공통 12-17).
+      from.add(command);
+      rethrow;
+    }
     // A walk back is spent by the redo that takes it — it is not an edit,
     // so there is nothing for an undo to take back.
     if (command is! WalkBack) {

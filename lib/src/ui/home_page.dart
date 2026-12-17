@@ -15,6 +15,7 @@ import 'dialogs/app_confirm_dialog.dart';
 import 'widgets/app_window.dart' show AppWindowActionEmphasis;
 import 'dialogs/app_progress_dialog.dart' show runWithAppProgress;
 import 'dialogs/behind_the_wait_window.dart' show stepBehindTheWaitWindow;
+import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import 'dialogs/first_run_settings_window.dart' show showFirstRunSettings;
 import 'dialogs/launch_notice_window.dart' show showLaunchNoticeIfDue;
 import 'dialogs/usage_stats_question.dart' show askUsageStatsIfUnanswered;
@@ -991,6 +992,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       contactIsDown: () => _contacts.anyDown,
       behindTheWaitWindow: (behind, step) =>
           stepBehindTheWaitWindow(context, behind, step),
+      pastAnUnreadPicture: (take) => takePastAnUnreadPicture(
+        context,
+        take,
+        unread: session.unreadPictures,
+      ),
     );
     _keyHolds.strokeLive = session.brushInputActive;
     return true;

@@ -81,7 +81,6 @@ Future<void> rasterizeReferenceRows(
   context,
   () => _rasterizeOnce(context, session, targets),
   unread: session.unreadPictures,
-  again: () => unawaited(rasterizeReferenceRows(context, session, targets)),
 );
 
 /// [rasterizeReferenceRows]' press, taken once.

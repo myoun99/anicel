@@ -272,17 +272,19 @@ abstract interface class UnreadPictures {
 /// of such a picture asks of it ([waysToTakePastAnUnreadCel]) —
 /// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-
 /// read-Q3 a (유저 2026-12-17: 「다시 읽기 = 마저 한다 · 버튼 둘(취소 · 다시
-/// 읽기)」): read again where [unread] keeps it, [again] presses it anew,
-/// carried on to its end; cancelled, nothing changes. Every door of a press
-/// that reads pictures asks through here — the toolbar's, the colour
-/// edit list's, 전체 잘라내기's, a reference's rasterize. ↩️The miss went to
-/// the app's caught errors, the hand told nothing (브러시 0f5c7c43a stopped
-/// a copy · cut till this window came).
+/// 읽기)」): read again where [unread] keeps it, [take] is taken anew
+/// through here, carried on to its end; cancelled, nothing changes. So
+/// [take] makes its press afresh each time it is called. Every door of a
+/// press that reads pictures asks through here — the toolbar's, the colour
+/// edit list's, 전체 잘라내기's, the cut tool's, a reference's rasterize,
+/// undo and redo. ↩️The miss went to the app's caught errors, the hand
+/// told nothing (브러시 0f5c7c43a stopped a copy · cut till this window
+/// came). ↩️Each door handed its own way to press anew — five copies of
+/// one closure.
 Future<void> takePastAnUnreadPicture(
   BuildContext context,
   Future<void> Function() take, {
   required UnreadPictures unread,
-  required void Function() again,
 }) async {
   final CelUnreadableNow miss;
   try {
@@ -303,8 +305,8 @@ Future<void> takePastAnUnreadPicture(
       readAgain: () async => read = await unread.readAgain(miss.cel),
     ),
   );
-  if (read) {
-    again();
+  if (read && context.mounted) {
+    await takePastAnUnreadPicture(context, take, unread: unread);
   }
 }
 

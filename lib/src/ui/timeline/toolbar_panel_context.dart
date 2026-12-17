@@ -323,8 +323,7 @@ extension ToolbarSharedPresses on ToolbarPanelContext {
     required ({Iterable<Object> blocks, WorkAhead? ahead}) Function() reaches,
     WorkAhead? Function()? holding,
   }) {
-    late final void Function() pressed;
-    return pressed = () {
+    return () {
       final context = waitIn;
       if (context == null) {
         press();
@@ -335,7 +334,6 @@ extension ToolbarSharedPresses on ToolbarPanelContext {
         takePastAnUnreadPicture(
           context,
           unread: unreadPictures,
-          again: pressed,
           () {
             final held = holding?.call();
             if (held != null) {

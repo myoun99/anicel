@@ -484,43 +484,35 @@ class _InteractiveCanvasBuild {
       // behind the app's wait window as every step with work ahead of it
       // stands (F-53 · F-551) — past a picture it draws that would not
       // read (-Q3 a), drawn anew once it reads.
-      onCutShown: (outline, {required takeWhatItCuts}) {
-        void press() => unawaited(
-          takePastAnUnreadPicture(
-            context,
-            () {
-              final cut = session.pixelVerbs.cutShown(
-                outline,
-                takeWhatItCuts: takeWhatItCuts,
-              );
-              return workAheadBehindTheWaitWindow(
-                context,
-                cut.step,
-                window: AppWaitWindow.working(
-                  editorActionLabel(EditorActionIds.toolCut),
-                ),
-                ahead: cut.ahead,
-              );
-            },
-            unread: session.unreadPictures,
-            again: press,
-          ),
-        );
-        press();
-      },
+      onCutShown: (outline, {required takeWhatItCuts}) => unawaited(
+        takePastAnUnreadPicture(
+          context,
+          () {
+            final cut = session.pixelVerbs.cutShown(
+              outline,
+              takeWhatItCuts: takeWhatItCuts,
+            );
+            return workAheadBehindTheWaitWindow(
+              context,
+              cut.step,
+              window: AppWaitWindow.working(
+                editorActionLabel(EditorActionIds.toolCut),
+              ),
+              ahead: cut.ahead,
+            );
+          },
+          unread: session.unreadPictures,
+        ),
+      ),
       // -Q3 a: a cut of a cel that would not read asks of it, and is taken
       // anew once it reads.
-      pastAnUnreadPicture: (take) {
-        void press() => unawaited(
-          takePastAnUnreadPicture(
-            context,
-            () async => take(),
-            unread: session.unreadPictures,
-            again: press,
-          ),
-        );
-        press();
-      },
+      pastAnUnreadPicture: (take) => unawaited(
+        takePastAnUnreadPicture(
+          context,
+          () async => take(),
+          unread: session.unreadPictures,
+        ),
+      ),
       pixelVerbPreview: session.pixelVerbPreview,
       lastStroke: _state.widget.lastStroke,
       // R13-3: a live stroke holds the prerender warmer — composite

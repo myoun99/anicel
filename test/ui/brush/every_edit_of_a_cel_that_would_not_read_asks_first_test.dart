@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
@@ -35,6 +36,7 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 
 import '../../helpers/cels_parked_cold.dart';
+import '../../helpers/key_chords.dart';
 import '../../helpers/panel_finders.dart';
 import '../../helpers/rail_group_button.dart';
 import '../../helpers/settle_async.dart';
@@ -612,5 +614,105 @@ void main() {
       expect(find.byKey(window), findsNothing);
     }));
 
+  });
+
+  // 🗣️-Q3 a (유저 2026-12-17: 「다시 읽기 = 마저 한다 · 버튼 둘(취소 · 다시
+  // 읽기)」): an undo or a redo reads the cel its step puts back, so it asks
+  // as a take does. ↩️It threw out of the press, the history unmoved and
+  // the hand told nothing (card ⓐ, 공통 12-17).
+  group('an undo or a redo of a cel that would not read asks of it', () {
+    /// c1 back and read, a stroke drawn on it — undone first where [redo]
+    /// is to be pressed — and then c1 cooled with its file away again, the
+    /// hand back on it: the step to take puts back a cel that would not
+    /// read.
+    Future<({EditorSessionManager session, BrushFrameStore store})>
+    steppedThenAway(WidgetTester tester, {required bool redo}) async {
+      final (:session, :store) = await pump(tester, CanvasTool.brush);
+      final c0 = keyOf(session, 'c0');
+      final c1 = keyOf(session, 'c1');
+      final coordinator = session.pixelEditing.coordinator!;
+      back();
+      await tester.runAsync(() => session.unreadPictures.readAgain(c1));
+      await tester.pumpAndSettle();
+      await drag(tester, kind: PointerDeviceKind.stylus);
+      expect(session.historyManager.undoCount, 1, reason: '⛔premise: drawn');
+      if (redo) {
+        await pressCtrl(tester, LogicalKeyboardKey.keyZ);
+        await tester.pumpAndSettle();
+        expect(session.historyManager.redoCount, 1, reason: '⛔premise');
+      }
+      final shown = coordinator.currentSurfaceOf(c1);
+      await tester.runAsync(
+        () => session.playbackRig.prerenderScheduler.untilQuiet(),
+      );
+      session.selectFrameIndex(0);
+      await tester.pumpAndSettle();
+      coordinator.sessionStore.evictBeyondRetainLimit(
+        retainLimit: 1,
+        protect: c0,
+      );
+      parkCold(store, {c1: shown});
+      final park = File(store.bakedSnapshotForSave().cold[c1]!.filePath);
+      final away = park.renameSync('${park.path}.away');
+      back = () {
+        if (away.existsSync()) {
+          away.renameSync(park.path);
+        }
+      };
+      addTearDown(back);
+      session.selectFrameIndex(1);
+      await tester.pumpAndSettle();
+      expect(
+        coordinator.whyAnEditOfItIsRefused(c1)?.why,
+        CelReadMiss.gone,
+        reason: '⛔premise: c1 would not read again',
+      );
+      return (session: session, store: store);
+    }
+
+    for (final redo in [false, true]) {
+      final (name, key) = redo
+          ? ('redo', LogicalKeyboardKey.keyY)
+          : ('undo', LogicalKeyboardKey.keyZ);
+      final (stood, moved) = redo
+          ? ((undo: 0, redo: 1), (undo: 1, redo: 0))
+          : ((undo: 1, redo: 0), (undo: 0, redo: 1));
+      ({int undo, int redo}) history(EditorSessionManager session) => (
+        undo: session.historyManager.undoCount,
+        redo: session.historyManager.redoCount,
+      );
+
+      testWidgets('🚨$name: asks of the cel — and read again once it is '
+          'back, the step is taken', (tester) => nothingElseThrows(() async {
+        final (:session, :store) = await steppedThenAway(tester, redo: redo);
+        await pressCtrl(tester, key);
+        takeAsked(tester, session, store);
+        expect(history(session), stood, reason: 'nothing stepped yet');
+        back();
+        await tester.tap(find.byKey(readAgain));
+        expect(
+          await settleAsync(
+            tester,
+            () => find.byKey(window).evaluate().isEmpty,
+            step: const Duration(milliseconds: 50),
+          ),
+          isTrue,
+          reason: 'read, the window goes',
+        );
+        expect(history(session), moved, reason: 'the $name carried on');
+      }));
+
+      testWidgets('$name: cancelled at the window, the history stands',
+          (tester) => nothingElseThrows(() async {
+        final (:session, :store) = await steppedThenAway(tester, redo: redo);
+        await pressCtrl(tester, key);
+        takeAsked(tester, session, store);
+        await tester.tap(find.byKey(cancel));
+        await tester.pumpAndSettle();
+        expect(find.byKey(window), findsNothing, reason: 'cancelled');
+        expect(history(session), stood, reason: 'nothing stepped');
+        expect(store.isCelCold(keyOf(session, 'c1')), isTrue);
+      }));
+    }
   });
 }
