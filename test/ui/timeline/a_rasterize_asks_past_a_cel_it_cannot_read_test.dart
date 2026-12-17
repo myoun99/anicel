@@ -6,8 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/attached_placement.dart';
-import 'package:anicel/src/models/bitmap_surface.dart';
-import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/attached_layer_mount.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -23,7 +21,7 @@ import 'package:anicel/src/ui/timeline/reference_lane_policy.dart'
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart'
     show opensTheEnginesScreens;
-import '../../helpers/cels_parked_cold.dart';
+import '../../helpers/a_cel_away_a_moment.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/temp_dir.dart';
@@ -110,42 +108,6 @@ void main() {
     return (s: s, paper: paper, sheet: sheet, still: still);
   }
 
-  /// Every cel of [s]'s cut parked cold as it is, and [row]'s first cel's
-  /// park away a moment: how to bring it back, and its key.
-  ({BrushFrameKey key, void Function() back}) away(
-    EditorSessionManager s,
-    LayerId row,
-  ) {
-    final store = s.renderCaches.brushFrameStore;
-    final cut = s.requireActiveCut;
-    final parked = <BrushFrameKey, BitmapSurface>{};
-    for (final layer in cut.layers) {
-      for (final frame in layer.frames) {
-        final key = s.brushFrameKeyForCut(cut, layer.id, frame.id);
-        if (store.bakedSurfaceOrNull(key) case final surface?) {
-          parked[key] = surface;
-        }
-      }
-    }
-    final key = s.brushFrameKeyForCut(
-      cut,
-      row,
-      current(s, row).frames.first.id,
-    );
-    expect(parked, contains(key), reason: '⛔premise: the row holds a cel');
-    parkCold(store, parked);
-    final path = store.bakedSnapshotForSave().cold[key]!.filePath;
-    final gone = File(path).renameSync('$path.away');
-    void back() {
-      if (gone.existsSync()) {
-        gone.renameSync(path);
-      }
-    }
-
-    addTearDown(back);
-    return (key: key, back: back);
-  }
-
   /// A context under an app, for a press that puts a window up.
   Future<BuildContext> hostedContext(WidgetTester tester) async {
     late BuildContext hosted;
@@ -209,7 +171,7 @@ void main() {
         'asks, nothing lets go — and read again once it is back, it '
         'rasterizes', (tester) async {
       final (:s, :paper, :sheet, still: _) = await placed(tester);
-      final missing = away(s, of((paper: paper, sheet: sheet)));
+      final missing = aCelAwayAMoment(s, of((paper: paper, sheet: sheet)));
       await asked(tester, s, [paper]);
       expect(current(s, paper).mediaReference, isNotNull);
 
@@ -240,7 +202,7 @@ void main() {
     testWidgets('a paper baked where it stands, $whose away, cancelled at the '
         'window: nothing of the press lets go', (tester) async {
       final (:s, :paper, :sheet, still: _) = await placed(tester);
-      final missing = away(s, of((paper: paper, sheet: sheet)));
+      final missing = aCelAwayAMoment(s, of((paper: paper, sheet: sheet)));
       final before = await asked(tester, s, [paper]);
 
       await tester.tap(way('cancel'));
@@ -262,7 +224,7 @@ void main() {
     tester,
   ) async {
     final (:s, :paper, sheet: _, :still) = await placed(tester);
-    away(s, paper);
+    aCelAwayAMoment(s, paper);
     await asked(tester, s, [still, paper]);
     expect(
       current(s, still).mediaReference,
@@ -283,7 +245,7 @@ void main() {
     tester,
   ) async {
     final (:s, :paper, sheet: _, still: _) = await placed(tester);
-    away(s, paper);
+    aCelAwayAMoment(s, paper);
     final before = s.repository.requireProject();
     Object? thrown;
     await tester.runAsync(() async {

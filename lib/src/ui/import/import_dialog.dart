@@ -23,6 +23,7 @@ import '../../models/media_asset.dart';
 import '../../models/movie_clock.dart'
     show ProjectClock, clockPulledBy, framePullOf, movieClockFor;
 import '../../models/project_frame_rate.dart';
+import '../../models/reference_swap.dart' show ReferenceRedraw;
 import '../../native/qa_video_decoder.dart' show QaVideoInfo;
 import '../../services/import/import_layer_spot.dart';
 import '../../services/import/media_import_planner.dart';
@@ -44,6 +45,7 @@ import '../../services/persistence/session_scratch.dart';
 import '../../services/persistence/settings_file.dart';
 import '../dialogs/app_progress_dialog.dart';
 import '../dialogs/cloud_wait.dart';
+import '../dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import '../editor_session_manager.dart';
 import '../open_projects.dart';
 import '../session/row_span_selection.dart' show RowSpanSelection;
@@ -1785,12 +1787,27 @@ class _ImportDialogState extends State<ImportDialog> {
   ///
   /// 🗣️F-550-Q3 (유저 2026-11-04: 「새로 받는다」 — 「되돌리기 한 번. 타임라인에
   /// 놓인 것도 새 데이터를 쓴다」): the press is one undo step ([_runImport]).
+  ///
+  /// 🚨A cel picture of a row that would not read this moment stops the
+  /// drawing before any row is drawn, and is asked of
+  /// ([takePastAnUnreadPicture] — -Q3 a: 취소 leaves the rows as they were,
+  /// 다시 읽기 draws them once it reads); the import goes on either way.
+  /// ↩️It became a warning of the exception's own words, the rows before
+  /// it drawn and the rest of the import left undone.
   Future<void> _carryAnew(_ImportTally tally) async {
     final session = widget.session;
     final anew = await session.mediaPool.carryAnew(
       _comingIn.where(_takesAnew),
     );
-    final undrawn = await session.importDoors.drawAgainFrom(anew);
+    if (!mounted) {
+      return;
+    }
+    var undrawn = const <String, ReferenceRedraw>{};
+    await takePastAnUnreadPicture(
+      context,
+      () async => undrawn = await session.importDoors.drawAgainFrom(anew),
+      unread: session.unreadPictures,
+    );
     final project = session.repository.requireProject();
     for (final MapEntry(key: path, value: answer) in undrawn.entries) {
       if (referenceSwapWords(answer, path, project) case final words?) {

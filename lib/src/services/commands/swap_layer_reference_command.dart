@@ -81,8 +81,8 @@ class SwapLayerReferenceCommand
   /// leaves the frame (`PixelVerbs.pixelVerbStep` says so for its verbs).
   final CacheInvalidationSink? cacheInvalidationSink;
 
-  /// The pictures the first execute puts in — let go of once [_surfaces]
-  /// holds them.
+  /// The pictures the first execute puts in — let go of once it has put
+  /// them, each over the picture it replaces ([_surfaces]).
   Map<BrushFrameKey, BitmapSurface>? _pictures;
 
   List<UndoSurfacePair> _surfaces = const [];
@@ -117,27 +117,36 @@ class SwapLayerReferenceCommand
         _restore(pair.after);
       }
     } else {
-      // 🚨A cel whose picture would not read stops the swap before a cel is
-      // put (BrushFrameStore.bakedSurfaceOrNone): taken for none, its undo
-      // put nothing back over the picture the swap replaced (card
-      // an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read).
-      _surfaces = [
-        for (final MapEntry(key: key, value: picture) in pictures.entries)
-          UndoSurfacePair(
-            key: key,
-            before:
-                store.bakedSurfaceOrNone(key) ??
-                BitmapSurface(
-                  canvasSize: picture.canvasSize,
-                  tileSize: picture.tileSize,
-                ),
-            after: picture,
-          ),
-      ];
+      _readWhatItReplaces(pictures);
       _pictures = null;
       pictures.forEach(_put);
     }
     _shows.execute();
+  }
+
+  /// 🚨A cel whose picture would not read stops the swap before a cel is
+  /// put (BrushFrameStore.bakedSurfaceOrNone): taken for none, its undo
+  /// put nothing back over the picture the swap replaced (card
+  /// an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read).
+  /// Read once — a pair a picture — the door that lands many rows reads
+  /// them all before it takes any ([readCelsFirst]).
+  void _readWhatItReplaces(Map<BrushFrameKey, BitmapSurface> pictures) {
+    if (_surfaces.length == pictures.length) {
+      return;
+    }
+    _surfaces = [
+      for (final MapEntry(key: key, value: picture) in pictures.entries)
+        UndoSurfacePair(
+          key: key,
+          before:
+              store.bakedSurfaceOrNone(key) ??
+              BitmapSurface(
+                canvasSize: picture.canvasSize,
+                tileSize: picture.tileSize,
+              ),
+          after: picture,
+        ),
+    ];
   }
 
   @override
@@ -161,11 +170,19 @@ class SwapLayerReferenceCommand
   }
 
   /// Every cel's picture the swap puts back, read as [readAhead] walks it,
-  /// before any is put — and before the reference turns. A redo of a press
-  /// is never its first run: that one read its cels as it was pressed.
+  /// before any is put — and before the reference turns. Its first run
+  /// reads the pictures it replaces ([_readWhatItReplaces]), asked of it by
+  /// the door that lands many rows (-Q3 a, 공통 12-18). ↩️The door landed
+  /// a row at a time, and a row that would not read stopped the press
+  /// with the rows before it swapped.
   @override
-  void readCelsFirst(CelsReadFirst cels, {required bool undo}) =>
-      readAhead(cels, undo: undo);
+  void readCelsFirst(CelsReadFirst cels, {required bool undo}) {
+    if (_pictures case final pictures?) {
+      _readWhatItReplaces(pictures);
+      return;
+    }
+    readAhead(cels, undo: undo);
+  }
 
   void _put(BrushFrameKey key, BitmapSurface surface) {
     bakeCelSurface(store, key, surface);
