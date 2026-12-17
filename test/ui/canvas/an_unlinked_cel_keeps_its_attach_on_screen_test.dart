@@ -15,6 +15,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -260,16 +261,32 @@ void main() {
     expect((firstFrame, landed), (shown, shown));
   });
 
+  // 🔬The cel the hand stands on has its preview made as it is stood on, so
+  // only a row the hand is not on needs the one its source hands it.
   testWidgets('a cel pasted on its own row shows its source\'s picture from '
-      'the first frame — the copy that is the very surface its source '
-      'holds takes its source\'s preview too', (tester) async {
+      'the first frame — on a row the hand is not on, the copy that is the '
+      'very surface its source holds takes its source\'s preview', (
+    tester,
+  ) async {
     final s = EditorSessionManager(initialProject: createDefaultProject());
     addTearDown(s.dispose);
     final base = s.activeLayer!.id;
+    s.layerStack.addLayer();
+    final other = s.activeLayer!.id;
     s.selectFrameIndex(0);
     s.createDrawingAtCurrentFrame();
-    final a = rowOf(s, base).frames.single.id;
-    draw(s, base, a, red);
+    final a = rowOf(s, other).timeline[0]!.frameId!;
+    draw(s, other, a, red);
+    s.selectLayer(base);
+    // The two rows swept at [frame], the hand on [base].
+    void sweep(int frame) =>
+        s.frameRangeSelection.value = TimelineFrameRangeSelection(
+          layerId: base,
+          startIndex: frame,
+          endIndexExclusive: frame + 1,
+          layerIds: [base, other],
+        );
+    sweep(0);
     s.copyFrameAtCurrentFrame();
     await pumpArea(tester, s);
     await drainWarming(tester);
@@ -279,15 +296,17 @@ void main() {
     await drainWarming(tester);
     expect(await pixelsOf(tester, 0), 0, reason: '⛔전제: frame 5 is bare');
 
+    sweep(5);
     s.pasteIndependentFrameAtCurrentFrame();
     await tester.pump();
     final firstFrame = await pixelsOf(tester, 0);
     await drainWarming(tester);
     final landed = await pixelsOf(tester, 0);
+    final pasted = rowOf(s, other).timeline[5]?.frameId;
     expect(
-      rowOf(s, base).timeline[5]?.frameId,
-      isNot(a),
-      reason: '⛔전제: a cel of its own',
+      (s.activeLayer!.id, pasted != null && pasted != a),
+      (base, true),
+      reason: '⛔전제: a cel of its own, on a row the hand is not on',
     );
     expect(landed, greaterThan(100), reason: '⛔전제');
     expect(firstFrame, landed);
