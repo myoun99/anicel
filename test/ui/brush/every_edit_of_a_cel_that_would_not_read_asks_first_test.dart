@@ -100,18 +100,28 @@ void main() {
         FrameId(cel),
       );
 
-  /// The cel's picture: one colour over its first tile.
+  /// The cel's picture: one colour over its first tile, and over the tile
+  /// at the middle of its canvas — under a cut drawn across the middle of
+  /// what the artist sees.
   BitmapSurface inked(int tileSize, BitmapSurface like) => BitmapSurface(
     canvasSize: like.canvasSize,
     tileSize: tileSize,
     tiles: {
-      TileCoord(x: 0, y: 0): BitmapTile(
-        size: tileSize,
-        pixels: Uint8List.fromList([
-          for (var at = 0; at < tileSize * tileSize; at += 1)
-            ...const [0x30, 0x60, 0x90, 0xFF],
-        ]),
-      ),
+      for (final at in {
+        TileCoord(x: 0, y: 0),
+        TileCoord.fromPixel(
+          pixelX: like.canvasSize.width ~/ 2,
+          pixelY: like.canvasSize.height ~/ 2,
+          tileSize: tileSize,
+        ),
+      })
+        at: BitmapTile(
+          size: tileSize,
+          pixels: Uint8List.fromList([
+            for (var at = 0; at < tileSize * tileSize; at += 1)
+              ...const [0x30, 0x60, 0x90, 0xFF],
+          ]),
+        ),
     },
   );
 
@@ -307,9 +317,58 @@ void main() {
       'asks of it — and read again once it is back, it cuts',
       (tester) => nothingElseThrows(() async {
     final (:session, :store) = await pump(tester, CanvasTool.cut);
+    final slot = tester
+        .widget<BrushCanvasPanel>(find.byType(BrushCanvasPanel).first)
+        .cutPieceSlot!;
+    // What a cut that read its cel says of an outline over none of its ink
+    // (F-254) — the outline here lies off c1's ink: the cut's end.
+    final cutsNothing = find.textContaining(
+      AppText.strings.noticeNothingToCut,
+    );
     await drag(tester);
     takeAsked(tester, session, store);
+    expect(slot.isEmpty, isTrue, reason: 'nothing in the hand while it asks');
+    expect(cutsNothing, findsNothing, reason: 'the cut stopped at the read');
     await readBackAgain(tester, session, store);
+    expect(
+      cutsNothing,
+      findsOneWidget,
+      reason: 'the cut carried on to its end: it read c1 under the outline',
+    );
+  }));
+
+  testWidgets('🚨cut of what is shown (「표시」): the outline over a cel whose '
+      'picture would not read asks of it — and read again once it is back, '
+      'it cuts', (tester) => nothingElseThrows(() async {
+    final (:session, :store) = await pump(tester, CanvasTool.cut);
+    final brush = workspaceOf(tester).brushTool!;
+    brush.value = brush.value.copyWith(cutSource: CanvasReadSource.display);
+    await tester.pumpAndSettle();
+    final slot = tester
+        .widget<BrushCanvasPanel>(find.byType(BrushCanvasPanel).first)
+        .cutPieceSlot!;
+    await drag(tester);
+    expect(
+      await settleAsync(
+        tester,
+        () => find.byKey(window).evaluate().isNotEmpty,
+        step: const Duration(milliseconds: 50),
+      ),
+      isTrue,
+      reason: 'the shown picture would not draw: the window asks',
+    );
+    takeAsked(tester, session, store);
+    expect(slot.isEmpty, isTrue, reason: 'nothing in the hand while it asks');
+    await readBackAgain(tester, session, store);
+    expect(
+      await settleAsync(
+        tester,
+        () => slot.isNotEmpty,
+        step: const Duration(milliseconds: 50),
+      ),
+      isTrue,
+      reason: 'the cut carried on: its piece',
+    );
   }));
 
   testWidgets('cut: cancelled at the window, the outline cuts nothing',

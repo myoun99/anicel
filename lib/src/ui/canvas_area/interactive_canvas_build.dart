@@ -482,22 +482,31 @@ class _InteractiveCanvasBuild {
       cutPieceSlot: _state.widget.cutPieceSlot,
       // I-163: 「표시」 cuts what is shown — the session draws it, ahead,
       // behind the app's wait window as every step with work ahead of it
-      // stands (F-53 · F-551).
+      // stands (F-53 · F-551) — past a picture it draws that would not
+      // read (-Q3 a), drawn anew once it reads.
       onCutShown: (outline, {required takeWhatItCuts}) {
-        final cut = session.pixelVerbs.cutShown(
-          outline,
-          takeWhatItCuts: takeWhatItCuts,
-        );
-        unawaited(
-          workAheadBehindTheWaitWindow(
+        void press() => unawaited(
+          takePastAnUnreadPicture(
             context,
-            cut.step,
-            window: AppWaitWindow.working(
-              editorActionLabel(EditorActionIds.toolCut),
-            ),
-            ahead: cut.ahead,
+            () {
+              final cut = session.pixelVerbs.cutShown(
+                outline,
+                takeWhatItCuts: takeWhatItCuts,
+              );
+              return workAheadBehindTheWaitWindow(
+                context,
+                cut.step,
+                window: AppWaitWindow.working(
+                  editorActionLabel(EditorActionIds.toolCut),
+                ),
+                ahead: cut.ahead,
+              );
+            },
+            unread: UnreadPicturesOf(session),
+            again: press,
           ),
         );
+        press();
       },
       // -Q3 a: a cut of a cel that would not read asks of it, and is taken
       // anew once it reads.

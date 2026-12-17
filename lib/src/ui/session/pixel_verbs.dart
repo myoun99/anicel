@@ -729,26 +729,19 @@ class PixelVerbs {
   /// for-the-gpu-in-its-step-Q1 = a): what comes meanwhile takes it first.
   ///
   /// 🚨A cel whose picture would not read this moment is read of nothing:
-  /// the step throws its [CelUnreadableNow], holding nothing and taking
-  /// nothing off the cel, and the door it is pressed through asks of it
-  /// (`takePastAnUnreadPicture` — -Q3 a: 취소 · 다시 읽기, pressed anew
-  /// once it reads). ↩️It was read as nothing to read (e97309d79, till that
-  /// window was decided): a copy held nothing, the board kept the last
-  /// piece, and 전체 잘라내기 said there was nothing to cut.
+  /// the press throws its `CelUnreadableNow` as it is made, holding
+  /// nothing and taking nothing off the cel — made inside the door it is
+  /// pressed through, which asks of it (`takePastAnUnreadPicture` — -Q3 a:
+  /// 취소 · 다시 읽기, made anew once it reads). ↩️It was read as nothing
+  /// to read (e97309d79, till that window was decided): a copy held
+  /// nothing, the board kept the last piece, and 전체 잘라내기 said there
+  /// was nothing to cut.
   PressedStep _standingCut(
     void Function(({BrushFrameKey key, CutRead read})? cut) hold, {
     CanvasSelectionRegion? selection,
     SelectionMaskOptions options = SelectionMaskOptions.none,
   }) {
-    final _CutAsked? asked;
-    try {
-      asked = _standingCutAsked(selection, options);
-    } on CelUnreadableNow catch (unread, stack) {
-      return (
-        ahead: null,
-        step: () => Error.throwWithStackTrace(unread, stack),
-      );
-    }
+    final asked = _standingCutAsked(selection, options);
     if (asked == null) {
       return (ahead: null, step: () => hold(null));
     }
