@@ -602,6 +602,29 @@ mod tests {
         }
     }
 
+    // Only a move is made whole (`nearest_move_made_whole`): a Nearest map
+    // that shears either way, scales or tilts besides is left as it was
+    // asked, its offsets and all — and a move in another mode too.
+    #[test]
+    fn a_map_that_does_more_than_move_is_left_as_asked() {
+        let nearest = ResampleMode::Nearest;
+        let asked = [
+            ([1.0, 0.25, 3.5, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], nearest),
+            ([1.0, 0.0, 0.0, 0.25, 1.0, 2.5, 0.0, 0.0, 1.0], nearest),
+            ([1.5, 0.0, 3.5, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], nearest),
+            ([1.0, 0.0, 3.5, 0.0, 1.0, 0.0, 0.001, 0.0, 1.0], nearest),
+            ([1.0, 0.0, 3.5, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], ResampleMode::Pick),
+            ([1.0, 0.0, 3.5, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], ResampleMode::Bilinear),
+        ];
+        for (inverse, mode) in asked {
+            let made = ResampleMap::new(inverse, 1.0, mode, 10, 10);
+            assert_eq!(made, ResampleMap::as_asked(inverse, 1.0, mode, 10, 10), "{inverse:?} {mode:?}");
+        }
+        let moved = [1.0, 0.0, 3.5, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+        let made = ResampleMap::new(moved, 1.0, nearest, 10, 10).expect("a move that lands");
+        assert!(made.is_copy(), "⛔premise: a Nearest move is made whole");
+    }
+
     // A pass's modes are its maps' mode words: a whole-pixel move asked of
     // any mode is the copy every pass holds, and adds none; the four
     // others together are every mode, each but Bilinear its own override —
