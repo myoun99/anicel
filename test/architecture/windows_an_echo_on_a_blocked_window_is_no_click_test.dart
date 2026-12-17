@@ -21,6 +21,47 @@ void main() {
   final source = File(
     'windows/runner/flutter_window.cpp',
   ).readAsStringSync().replaceAll('\r\n', '\n');
+  final header = File(
+    'windows/runner/flutter_window.h',
+  ).readAsStringSync().replaceAll('\r\n', '\n');
+
+  // 🔬검증/메인PC 12-17 08:3x (an-owed-echo-is-pinned-whole-and-paid-by-
+  // every-lift): four mutants of 2ef8dbe17 stayed green — the view's hook
+  // not hung, a helper short of a button, WM_SETCURSOR answered before the
+  // switch, the window owing from its first message.
+  test('the view is hooked whenever the window is made — no condition '
+      'stands before it', () {
+    expect(
+      sourceBodyOf(source, 'bool FlutterWindow::OnCreate('),
+      contains(
+        ';\n'
+        '  ::SetWindowSubclass(flutter_controller_->view()->GetNativeWindow(),\n'
+        '                      LetGoWithWindows, kLetGoWithWindows,\n'
+        '                      reinterpret_cast<DWORD_PTR>(this));',
+      ),
+    );
+  });
+
+  test('a button going down or up is any of the three', () {
+    expect(
+      sourceBodyOf(source, 'bool IsMouseButtonDown('),
+      contains(
+        'return message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN ||\n'
+        '         message == WM_MBUTTONDOWN;',
+      ),
+    );
+    expect(
+      sourceBodyOf(source, 'bool IsMouseButtonUp('),
+      contains(
+        'return message == WM_LBUTTONUP || message == WM_RBUTTONUP ||\n'
+        '         message == WM_MBUTTONUP;',
+      ),
+    );
+  });
+
+  test('a window is owed no echo before a lift', () {
+    expect(header, contains('  bool echo_owed_ = false;'));
+  });
 
   test('a lift that owes an echo is a pen or a finger coming up', () {
     expect(
@@ -91,10 +132,28 @@ void main() {
         '      }',
       ),
     );
+    // The one way on to DefWindowProc is after the switch, and nothing
+    // before the switch answers WM_SETCURSOR first.
+    final theSwitch = window.indexOf('  switch (message) {');
+    expect(theSwitch, isNonNegative);
+    expect(
+      'Win32Window::MessageHandler('.allMatches(window),
+      hasLength(1),
+      reason: 'one way on to DefWindowProc',
+    );
+    expect(
+      window.substring(0, theSwitch),
+      isNot(contains('WM_SETCURSOR')),
+      reason: 'nothing answers it before the switch',
+    );
     expect(
       window.indexOf('case WM_SETCURSOR:'),
-      lessThan(window.lastIndexOf('Win32Window::MessageHandler(')),
-      reason: 'answered before the window hands it to DefWindowProc',
+      allOf(
+        greaterThan(theSwitch),
+        lessThan(window.lastIndexOf('Win32Window::MessageHandler(')),
+      ),
+      reason: 'answered in the switch, before the window hands it to '
+          'DefWindowProc',
     );
   });
 }
