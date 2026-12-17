@@ -108,6 +108,13 @@ void main() {
       count: 1,
       why: 'a scratch surface the selection\'s outline is stamped on',
     ),
+    'lib/src/ui/brush/brush_stroke_preview_cache.dart': (
+      count: 1,
+      why:
+          'the empty surface a brush\'s swatch is laid on and read from '
+          '(`bakeBrushStrokeSample`) — no cel\'s, and its pixels go on as '
+          'an image the list draws',
+    ),
     'lib/src/ui/brush/canvas_panel/canvas_panel_text.dart': (
       count: 1,
       why:
@@ -220,7 +227,7 @@ void main() {
           'these build fewer pictures fresh than the ledger says — lower '
           'the count, or take the line out',
     );
-    expect(found.values.fold<int>(0, (sum, count) => sum + count), 24);
+    expect(found.values.fold<int>(0, (sum, count) => sum + count), 25);
   });
 
   test('the places that rebuild a picture from its parts hand the texts, '
