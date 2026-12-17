@@ -32,10 +32,7 @@ import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/picture_writes.dart';
-import 'package:anicel/src/ui/playback/engine_frame_picture_store.dart'
-    show EngineFramePictureStore;
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
-import 'package:anicel/src/ui/playback/frame_pictures.dart' show HeldNodesLine;
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart'
     show FramePictureKey;
@@ -146,9 +143,8 @@ void main() {
   /// laid, on a file put on screen already; the row a pen is on drawn by a
   /// painter whose stroke on its way is [overlay].
   ({StackRun run, StoreTellingItsWrites store, LiveRows live}) standing(
-    ActiveStrokeOverlayModel overlay, {
-    HeldNodesLine? line,
-  }) {
+    ActiveStrokeOverlayModel overlay,
+  ) {
     final cels = BrushFrameStore();
     keepInAFile(cels, {
       inked: aCelOf(fill),
@@ -163,7 +159,6 @@ void main() {
       store,
       canvasSize: canvasSize,
       stackOf: (_) => treeOf(),
-      line: line,
     );
     run.pictures.putOnScreen();
     return (
@@ -314,23 +309,22 @@ void main() {
   // after the release (card an-effect-drag-fills-the-frame-pictures-line,
   // 2026-12-17, test VM).
   testWidgets('🚨a value dragged: the picture of each value passed over is '
-      'let go as the canvas leaves it, but where the line wants it — the '
-      'law a panel\'s and a shot\'s go by', (tester) async {
+      'let go as the canvas leaves it — one picture a frame — but where '
+      'another screen holds it', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
-    final line = _LineWanting();
-    final canvas = standing(anOverlay(), line: line);
-    line.store = canvas.store;
+    final canvas = standing(anOverlay());
     await theCelsRead(tester, canvas.run);
     final first = await handed(tester, canvas, treeOf());
-    line.wanted.add(first);
+    // Shown on another screen too.
+    canvas.store.retainPin(first);
+    addTearDown(() => canvas.store.releasePin(first));
 
     final passed = [
       for (final opacity in [0.75, 0.5, 0.25])
         await handed(tester, canvas, treeOf(opacity: opacity)),
     ];
 
-    expect(line.asked, [first, passed[0], passed[1]]);
     expect(
       [for (final key in passed) canvas.store.holds(key)],
       [false, false, true],
@@ -339,12 +333,12 @@ void main() {
     expect(
       canvas.store.holds(first),
       isTrue,
-      reason: 'one a step of the window wants stays',
+      reason: 'one another screen holds stays',
     );
     await tester.pumpWidget(const SizedBox());
     expect(
-      line.asked,
-      hasLength(3),
+      canvas.store.holds(passed.last),
+      isTrue,
       reason: 'a screen that goes leaves its frame as it is',
     );
   });
@@ -353,9 +347,7 @@ void main() {
       'is the line\'s to keep', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
-    final line = _LineWanting();
-    final canvas = standing(anOverlay(), line: line);
-    line.store = canvas.store;
+    final canvas = standing(anOverlay());
     await theCelsRead(tester, canvas.run);
     final first = await handed(tester, canvas, treeOf());
 
@@ -372,7 +364,6 @@ void main() {
     );
 
     expect(next, isNot(first), reason: '⛔premise: another picture');
-    expect(line.asked, isEmpty);
     expect(canvas.store.holds(first), isTrue);
     await tester.pumpWidget(const SizedBox());
   });
@@ -519,30 +510,4 @@ void main() {
     );
     expect(store.holds(another), isTrue);
   });
-}
-
-/// A playback line whose window wants the pictures of [wanted] alone,
-/// letting go of every other a screen leaves, as the budget's does
-/// (`PlaybackCacheBudget.letGoUnwanted`) — and saying which it was asked of.
-final class _LineWanting implements HeldNodesLine {
-  late EngineFramePictureStore<FramePictureKey> store;
-  final wanted = <FramePictureKey>{};
-  final asked = <FramePictureKey>[];
-
-  @override
-  int get bytesForNodes => 1 << 30;
-
-  @override
-  int get bytesLeftFree => 1 << 30;
-
-  @override
-  void giveWayToNodes() {}
-
-  @override
-  void letGoUnwanted(FramePictureKey key) {
-    asked.add(key);
-    if (!wanted.contains(key)) {
-      store.letGoUnpinned(key);
-    }
-  }
 }

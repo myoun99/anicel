@@ -714,7 +714,4 @@ final class _LineGivenWayOn implements HeldNodesLine {
 
   @override
   void giveWayToNodes() => givenWay += 1;
-
-  @override
-  void letGoUnwanted(FramePictureKey key) {}
 }

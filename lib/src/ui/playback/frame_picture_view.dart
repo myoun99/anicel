@@ -1364,17 +1364,21 @@ class _FramePictureViewState extends State<FramePictureView>
   /// the frame's stored pixels is no picture of the frame's
   /// ([FramePictureKey.standingOn]).
   ///
-  /// 🚨LEFT [forAnother] PICTURE OF THE FRAME IT WAS TAKEN FOR, it goes
-  /// unless a step of the window the line holds wants it or another screen
-  /// holds it ([HeldNodesLine.letGoUnwanted]) — the law a panel's and a
-  /// shot's pictures go by (F-533): the frame changed under the screen — a
-  /// value dragged, an edit no picture is moved by — and what it was is
-  /// what no one asks for again. A frame left for another frame stays as
-  /// it was: the window it lies in is the line's to keep (card an-effect-
-  /// drag-fills-the-frame-pictures-line). 🔬↩️Left in the store till the
-  /// line ran out, a blur value dragged 180 steps over S5_BA cut 352 held a
-  /// picture of every value passed over — 444 → 4,088 MB of the 6,244 the
-  /// line had, and none let go 4 s after the release (2026-12-17, test VM).
+  /// 🚨LEFT [forAnother] PICTURE OF THE FRAME IT WAS TAKEN FOR, it goes,
+  /// but where another screen holds it: one picture a frame (D7-2-Q3=a) —
+  /// the frame changed under the screen by what no picture is moved by, a
+  /// value dragged, an edit of a chain, and what it was is no picture of
+  /// it now. A frame left for another frame stays as it was: the window it
+  /// lies in is the line's to keep (card an-effect-drag-fills-the-frame-
+  /// pictures-line). 🔬↩️Left in the store till the line ran out, a blur
+  /// value dragged 180 steps over S5_BA cut 352 held a picture of every
+  /// value passed over — 444 → 4,088 MB of the 6,244 the line had, and
+  /// none let go 4 s after the release (2026-12-17, test VM). ⛔Not asked
+  /// of the line's window first, as a panel's and a shot's pictures are
+  /// (`PlaybackCacheBudget.letGoUnwanted`): a value in flight moves the tree
+  /// every frame is read under, and the window was stacked and signed anew
+  /// at each step — 150 ms a step there, the drag's frames 20–30 → 54–230
+  /// ms (2026-12-17).
   void _letGo(
     EngineFramePictureStore<FramePictureKey> store, {
     bool forAnother = false,
@@ -1386,7 +1390,7 @@ class _FramePictureViewState extends State<FramePictureView>
       if (kept.standingFor != null) {
         store.letGo(kept);
       } else if (forAnother && _keptFor == _frameShown) {
-        _pictures.line?.letGoUnwanted(kept);
+        store.letGoUnpinned(kept);
       }
       picture.release();
     }
