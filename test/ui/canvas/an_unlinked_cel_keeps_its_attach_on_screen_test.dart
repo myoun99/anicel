@@ -259,4 +259,37 @@ void main() {
     expect(s.layerVerbs.isLayerLinked(base), isFalse, reason: '⛔전제');
     expect((firstFrame, landed), (shown, shown));
   });
+
+  testWidgets('a cel pasted on its own row shows its source\'s picture from '
+      'the first frame — the copy that is the very surface its source '
+      'holds takes its source\'s preview too', (tester) async {
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    addTearDown(s.dispose);
+    final base = s.activeLayer!.id;
+    s.selectFrameIndex(0);
+    s.createDrawingAtCurrentFrame();
+    final a = rowOf(s, base).frames.single.id;
+    draw(s, base, a, red);
+    s.copyFrameAtCurrentFrame();
+    await pumpArea(tester, s);
+    await drainWarming(tester);
+    expect(await pixelsOf(tester, 0), greaterThan(100), reason: '⛔전제');
+    s.selectFrameIndex(5);
+    await tester.pump();
+    await drainWarming(tester);
+    expect(await pixelsOf(tester, 0), 0, reason: '⛔전제: frame 5 is bare');
+
+    s.pasteIndependentFrameAtCurrentFrame();
+    await tester.pump();
+    final firstFrame = await pixelsOf(tester, 0);
+    await drainWarming(tester);
+    final landed = await pixelsOf(tester, 0);
+    expect(
+      rowOf(s, base).timeline[5]?.frameId,
+      isNot(a),
+      reason: '⛔전제: a cel of its own',
+    );
+    expect(landed, greaterThan(100), reason: '⛔전제');
+    expect(firstFrame, landed);
+  });
 }
