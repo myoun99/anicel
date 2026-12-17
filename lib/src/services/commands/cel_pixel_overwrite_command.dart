@@ -232,9 +232,6 @@ class CelPixelOverwriteCommand
     for (final CelPixelTarget(:key) in reached) {
       cels.read(key, () => coordinator.currentSurfaceOf(key));
     }
-    for (final CelPixelTarget(:key) in reached) {
-      cels.wrote(key);
-    }
   }
 
   @override

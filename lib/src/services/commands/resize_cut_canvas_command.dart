@@ -412,8 +412,7 @@ class ResizeCutCanvasCommand
       return;
     }
     for (final target in _targets) {
-      final read = brushFrameStore?.bakedSurfacesForCut(target) ?? const {};
-      read.keys.forEach(cels.wrote);
+      brushFrameStore?.bakedSurfacesForCut(target);
     }
   }
 }

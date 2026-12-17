@@ -121,7 +121,8 @@ class CelsReadFirst implements SnapshotsPutBack {
     }
   }
 
-  /// [key] written by this part of the step, for the parts after it.
+  /// [key] written by this part of the step, for the parts after it. Only
+  /// a cel it writes without reading need be: one it read, read here.
   void wrote(BrushFrameKey key) => _written.add(key);
 
   /// Whether a part of the step so far writes [key].

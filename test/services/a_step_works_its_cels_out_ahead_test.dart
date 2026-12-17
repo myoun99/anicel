@@ -583,45 +583,60 @@ void main() {
               ?.readPixels((_, view) => List<int>.of(view)),
     ];
 
-    test('a part of the step that reads a cel an earlier part wrote whole '
-        'reads what that part wrote — the cel\'s own picture, gone, stops '
-        'nothing', () {
-      final coordinator = seeded();
-      final cel = cels.first;
-      final both = oneStepOf('Paste pixels', [
-        ...landingsOn(coordinator).take(1),
-        CelPixelOverwriteCommand.forVerb(
+    for (final (writer, writes) in <(
+      String,
+      Command Function(BrushFrameEditingCoordinator),
+    )>[
+      ('a landing', (coordinator) => landingsOn(coordinator).first),
+      (
+        'a picture moved onto it',
+        (coordinator) => MoveCelPicturesCommand(
           coordinator: coordinator,
-          targets: [CelPixelTarget(key: cel)],
-          verb: CelPixelVerb.deleteColour,
-          argb: 0xFF000000,
+          moves: [(cels[1], cels.first)],
         ),
-      ])!;
-      final history = HistoryManager()..execute(both);
-      final done = pixelsOf(coordinator);
-      history.undo();
-      // Kept in a file since gone, and never asked of: nothing refuses a
-      // write to it.
-      final stand = cels.last;
-      coordinator.selectFrame(stand);
-      final kept = keepInAFile(coordinator.frameStore, {
-        for (final other in cels) other: coordinator.currentSurfaceOf(other),
+      ),
+    ]) {
+      test('a part of the step that reads a cel $writer wrote whole first '
+          'reads what that part wrote — the cel\'s own picture, gone, stops '
+          'nothing', () {
+        final coordinator = seeded();
+        final cel = cels.first;
+        final both = oneStepOf('Paste pixels', [
+          writes(coordinator),
+          CelPixelOverwriteCommand.forVerb(
+            coordinator: coordinator,
+            targets: [CelPixelTarget(key: cel)],
+            verb: CelPixelVerb.deleteColour,
+            argb: 0xFF000000,
+          ),
+        ])!;
+        final history = HistoryManager()..execute(both);
+        final done = pixelsOf(coordinator);
+        history.undo();
+        // Kept in a file since gone, and never asked of: nothing refuses a
+        // write to it.
+        final stand = cels.last;
+        coordinator.selectFrame(stand);
+        final kept = keepInAFile(coordinator.frameStore, {
+          for (final other in cels)
+            other: coordinator.currentSurfaceOf(other),
+        });
+        File(kept[cel]!.filePath).deleteSync();
+        coordinator.sessionStore.evictBeyondRetainLimit(
+          retainLimit: 1,
+          protect: stand,
+        );
+        expect(
+          () => coordinator.frameStore.bakedSurfaceOrNone(cel),
+          throwsA(isA<CelUnreadableNow>()),
+          reason: '⛔premise: the cel\'s own picture would not read',
+        );
+
+        history.redo();
+
+        expect(pixelsOf(coordinator), done);
       });
-      File(kept[cel]!.filePath).deleteSync();
-      coordinator.sessionStore.evictBeyondRetainLimit(
-        retainLimit: 1,
-        protect: stand,
-      );
-      expect(
-        () => coordinator.frameStore.bakedSurfaceOrNone(cel),
-        throwsA(isA<CelUnreadableNow>()),
-        reason: '⛔premise: the cel\'s own picture would not read',
-      );
-
-      history.redo();
-
-      expect(pixelsOf(coordinator), done);
-    });
+    }
 
     for (final (family, step) in <(
       String,
