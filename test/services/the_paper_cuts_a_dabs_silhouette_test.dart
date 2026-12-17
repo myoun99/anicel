@@ -3,9 +3,10 @@ import 'dart:math' as math;
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_texture_mode.dart';
 import 'package:anicel/src/models/canvas_point.dart';
-import 'package:anicel/src/services/brush_dab_coverage.dart';
 import 'package:anicel/src/services/brush_tip_mask_defaults.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/a_dab_laid_alone.dart';
 
 /// 🗣️F-451 (유저 2026-10-23): 「사각형이란 dab을 그리면서 그 사각형 지키면서
 /// 질감만 바뀌는느낌 … 진짜 연필처럼 중간중간 아예 형태가 선이 일부분? 1px이나
@@ -17,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// missing there while the core, pressed hard, stays whole. A multiplied
 /// paper leaves every pixel of the silhouette inked.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   const radius = 20.0;
 
   /// The share of a ring's pixels the dab leaves bare, for the core (out to
@@ -35,12 +37,7 @@ void main() {
       textureDensity: 0.9,
       textureMode: mode,
     );
-    final inked = <(int, int)>{};
-    forEachBrushPixelCoverage(dab, (x, y, coverage, _) {
-      if (coverage > 0.0) {
-        inked.add((x, y));
-      }
-    });
+    final inked = aDabLaidAlone(dab).keys.toSet();
     var coreAll = 0;
     var coreBare = 0;
     var rimAll = 0;

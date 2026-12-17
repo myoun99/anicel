@@ -271,7 +271,7 @@ pub(crate) enum Shape<'a> {
 
 /// The paper a stroke is drawn on (`BrushDab.texture*`): its texture,
 /// tiled from the canvas's origin at `scale` px a texel, and how a dab
-/// meets it — 高さ, its height cutting the coverage (`paperHeightCoverage`),
+/// meets it — 高さ, its height cutting the coverage (dab.wgsl `dab_source`),
 /// or else multiplying it.
 pub(crate) struct Paper<'a> {
     pub(crate) texture: &'a Texture,

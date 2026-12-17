@@ -14,7 +14,7 @@ import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
-import 'package:anicel/src/services/brush_dab_coverage.dart';
+import 'package:anicel/src/services/brush_dab_dirty_region.dart';
 import 'package:anicel/src/services/brush_dab_tip_geometry.dart';
 import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart';
 
@@ -87,6 +87,13 @@ void main() {
     };
   }
 
+  /// What [tip] covers at the centre of pixel ([x], [y]) of [dab], as a
+  /// byte.
+  int byteOf(BrushDabTipGeometry tip, BrushDab dab, int x, int y) =>
+      (tipCoverageAt(tip, x + 0.5 - dab.center.x, y + 0.5 - dab.center.y) *
+              255)
+          .round();
+
   test('the engine lays a picture under its box as the CPU reads it', () {
     // Boxes of two texels or more one way and under two each way: dab.wgsl
     // reads the first from the summed table (dab_box_sum) and the second
@@ -107,10 +114,15 @@ void main() {
     expect(boxes.where((box) => box.$1 < 1 && box.$2 < 1), hasLength(2));
     for (final dab in dabs) {
       final engine = onTheEngine(dab);
+      // A picture takes its coverage as it is, at every step (H39), so
+      // the CPU's read of it is what it covers.
+      final tip = brushDabTipGeometry(dab);
+      final box = dirtyRegionForBrushDab(dab)!;
       final cpu = {
-        for (final pixel in brushPixelCoveragesForDab(dab))
-          if ((pixel.coverage * 255).round() != 0)
-            (pixel.x, pixel.y): (pixel.coverage * 255).round(),
+        for (var y = box.top; y < box.bottomExclusive; y += 1)
+          for (var x = box.left; x < box.rightExclusive; x += 1)
+            if (byteOf(tip, dab, x, y) case final byte when byte != 0)
+              (x, y): byte,
       };
       expect(engine.keys.length, greaterThan(20), reason: 'premise');
       var most = 0;

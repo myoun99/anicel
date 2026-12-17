@@ -39,13 +39,13 @@ double stampStepFor(double size) => size * 0.1;
 /// ([stampStepFor]), not under a quarter of a pixel nor over one.
 ///
 /// 🚨★★★(board a-one-pixel-dab-drops-out-by-where-it-lies Q4, 2026-10-25)
-/// A round tip's edge does not pile (`edgeCeiling`), so a thin line is as
-/// high at a pixel as the highest dab there lays it — and a 1px brush laid
-/// a pixel apart drew about half the ink of Clip Studio's (0.25–0.33 a
-/// column against 0.48–0.52, measured through the stroke path). Under ten
-/// pixels a whole-pixel step also laid fewer stamps than one a tenth of the
-/// size, each capped at one, so a small brush piled lighter than a large
-/// one — what Q1 above rules out.
+/// A round tip's edge does not pile (dab.wgsl `dab_source`), so a thin
+/// line is as high at a pixel as the highest dab there lays it — and a 1px
+/// brush laid a pixel apart drew about half the ink of Clip Studio's
+/// (0.25–0.33 a column against 0.48–0.52, measured through the stroke
+/// path). Under ten pixels a whole-pixel step also laid fewer stamps than
+/// one a tenth of the size, each capped at one, so a small brush piled
+/// lighter than a large one — what Q1 above rules out.
 /// ⚠️A quarter of a pixel bounds the finest brushes to four dabs a pixel:
 /// finer drew no more ink (the 1px line 0.37 a column at half a pixel,
 /// 0.38 at a quarter).

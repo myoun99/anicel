@@ -19,11 +19,14 @@ import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
-import 'package:anicel/src/services/brush_dab_coverage.dart';
 import 'package:anicel/src/services/brush_dab_tip_geometry.dart';
 import 'package:anicel/src/services/brush_tip_stamp_cache.dart';
 
+import '../helpers/a_dab_laid_alone.dart';
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   BrushDab dab(
     BrushAntiAlias step, {
     BrushTipShape tipShape = BrushTipShape.round,
@@ -48,11 +51,22 @@ void main() {
     alpha: Uint8List.fromList(List.filled(16, 200)),
   );
 
-  /// [coverage] as a square dab at [step] lands it.
-  double ladder(BrushAntiAlias step, double coverage) => brushEdgeApplied(
-    brushDabEdgeLaw(dab(step, tipShape: BrushTipShape.square)),
-    coverage,
-  );
+  /// What a square dab at [step] lays in its middle over a picture of
+  /// [byte] throughout: its coverage up its step's rung, as the engine
+  /// lays it.
+  double ladder(BrushAntiAlias step, int byte) =>
+      aDabLaidAlone(
+        dab(
+          step,
+          tipShape: BrushTipShape.square,
+          tipMask: BrushTipMask(
+            id: 'flat-$byte',
+            size: 4,
+            alpha: Uint8List.fromList(List.filled(16, byte)),
+          ),
+        ),
+      )[(9, 9)] ??
+      0.0;
 
   group('which law a dab takes', () {
     test('an analytic round tip takes its coverage as it is at every step '
@@ -112,10 +126,10 @@ void main() {
         alpha: Uint8List.fromList(List.filled(16, grey)),
       );
       for (final step in BrushAntiAlias.values) {
-        final laid = brushPixelCoveragesForDab(
+        final laid = aDabLaidAlone(
           dab(step, tipMask: pale),
-        ).map((pixel) => pixel.coverage).reduce(math.max);
-        expect(laid, closeTo(grey / 255, 0.002), reason: '$step');
+        ).values.reduce(math.max);
+        expect(laid, closeTo(grey / 255, 1 / 255), reason: '$step');
       }
     });
 
@@ -142,10 +156,19 @@ void main() {
     });
   });
 
+  // The ladder's arithmetic is the kernel's (dab.wgsl `dab_edge`), pinned
+  // in the crate (`a_round_tip_reads_its_profile_along_the_radius`); what
+  // stands here is each step's rung, as the engine lays it. ↩️Till
+  // 2026-12-17 it was pinned on a Dart copy of that arithmetic
+  // (`brushEdgeApplied`), which nothing in the app ran.
   group('the ladder', () {
     test('3단계 is the ramp a square always had', () {
-      for (final coverage in [0.0, 0.13, 0.5, 0.87, 1.0]) {
-        expect(ladder(BrushAntiAlias.high, coverage), coverage);
+      for (final byte in [33, 128, 222, 255]) {
+        expect(
+          ladder(BrushAntiAlias.high, byte),
+          closeTo(byte / 255, 1 / 255),
+          reason: 'at $byte',
+        );
       }
     });
 
@@ -153,51 +176,22 @@ void main() {
       // ⛔The alpha-threshold shape the user ruled out fails exactly here —
       // raising its cut pushes the crossing inward.
       for (final step in BrushAntiAlias.values) {
-        expect(ladder(step, 0.51), greaterThan(0.5), reason: '$step inside');
-        expect(ladder(step, 0.49), lessThan(0.5), reason: '$step outside');
+        expect(ladder(step, 130), greaterThan(0.5), reason: '$step inside');
+        expect(ladder(step, 125), lessThan(0.5), reason: '$step outside');
       }
-      // The scaling steps hold 0.5 as an exact fixed point; 없음 is the one
-      // discontinuity, and it resolves the tie by painting (`>=`), which is
-      // what makes it a HARD edge rather than a half-lit ring.
-      for (final step in [
-        BrushAntiAlias.high,
-        BrushAntiAlias.medium,
-        BrushAntiAlias.low,
-      ]) {
-        expect(ladder(step, 0.5), 0.5, reason: '$step fixes the half point');
-      }
-      expect(ladder(BrushAntiAlias.none, 0.5), 1.0);
     });
 
     test('it tightens, step by step', () {
-      const soft = 0.6;
-      final ramp = [
-        ladder(BrushAntiAlias.high, soft),
-        ladder(BrushAntiAlias.medium, soft),
-        ladder(BrushAntiAlias.low, soft),
-        ladder(BrushAntiAlias.none, soft),
-      ];
-      expect(ramp[0], closeTo(0.6, 1e-12));
-      expect(ramp[1], closeTo(0.7, 1e-12));
-      expect(ramp[2], closeTo(0.9, 1e-12));
-      expect(ramp[3], 1.0);
+      // 153 is 0.6.
+      expect(ladder(BrushAntiAlias.high, 153), closeTo(0.6, 1 / 255));
+      expect(ladder(BrushAntiAlias.medium, 153), closeTo(0.7, 1 / 255));
+      expect(ladder(BrushAntiAlias.low, 153), closeTo(0.9, 1 / 255));
+      expect(ladder(BrushAntiAlias.none, 153), 1.0);
     });
 
-    test('없음 is a hard cut', () {
-      expect(ladder(BrushAntiAlias.none, 0.49), 0.0);
-      expect(ladder(BrushAntiAlias.none, 0.5), 1.0);
-    });
-
-    test('the output never leaves the unit interval', () {
-      for (final step in BrushAntiAlias.values) {
-        for (var i = 0; i <= 20; i += 1) {
-          expect(
-            ladder(step, i / 20),
-            inInclusiveRange(0.0, 1.0),
-            reason: '$step at ${i / 20}',
-          );
-        }
-      }
+    test('없음 is a hard cut at half', () {
+      expect(ladder(BrushAntiAlias.none, 127), 0.0);
+      expect(ladder(BrushAntiAlias.none, 128), 1.0);
     });
   });
 }

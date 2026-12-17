@@ -1814,8 +1814,8 @@ final class GpuDab {
   /// 🚨★★★AN EDGE SETTLES LOWER (board a-one-pixel-dab-drops-out-by-where-
   /// it-lies Q4, 유저 2026-10-25 「AA 가장자리는 쌓이지 않는다」): where the
   /// tip's coverage is part edge, the share of it that does not pile
-  /// (`edgeCeiling`) scales the level it settles at, and what it lays toward
-  /// it is the share that piles.
+  /// (dab.wgsl `dab_source`) scales the level it settles at, and what it
+  /// lays toward it is the share that piles.
   ///
   /// ↩️The law's Dart arithmetic (`settledDabAlpha`) went 2026-12-17 with
   /// the last that laid by it, the brush swatch, which the engine lays now.

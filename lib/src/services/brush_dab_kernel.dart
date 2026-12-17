@@ -96,16 +96,18 @@ class BrushDabPlan {
   /// The edge step, hoisted out of the pixel loop ([brushDabEdgeLaw]).
   /// [aaThreshold] is 없음 — a hard cut at half coverage; otherwise
   /// [aaContrast] scales the ramp about 0.5, and 1.0 leaves it alone.
-  /// ⛔TWO FIELDS FOR ONE LAW ON PURPOSE: this is the per-pixel form of
-  /// [brushEdgeApplied], derived once here so the loop needs no switch.
+  /// ⛔TWO FIELDS FOR ONE LAW ON PURPOSE: this is [BrushEdgeLaw] as the
+  /// engine's kernel takes it (dab.wgsl `dab_edge`), derived once here so
+  /// its loop needs no switch.
   /// ↩️It was the anti-alias step's own `applyTo` until I-50 made the answer
   /// depend on the tip as well as the step.
   final bool aaThreshold;
   final double aaContrast;
 
   /// Whether the tip holds an EDGE that does not pile ([tipHoldsAnEdge]):
-  /// the pixel loop then asks what of the coverage piles ([tipPileAt]) and
-  /// lets the rest set the level the stroke settles at.
+  /// the engine's pixel loop (dab.wgsl `dab_source`) then reads what of
+  /// the coverage piles and lets the rest set the level the stroke settles
+  /// at.
   final bool edgeHeld;
 
   final double dabOpacity;

@@ -19,12 +19,15 @@ const double roundTipReachPastRim = 0.5;
 /// covers of that ([coverage]); what of it PILES where dabs overlap is the
 /// hardness alone, as the nearest of the square reads it ([pile]). The rest
 /// is edge, and sets how high a stroke may come there instead
-/// (`edgeCeiling`) — so a line's cross-section is one dab's, as Clip
-/// Studio's is.
+/// (dab.wgsl `dab_source`) — so a line's cross-section is one dab's, as
+/// Clip Studio's is.
 ///
-/// 🚨THE TABLES ARE THE LAW, not a cache of it: the kernels (Dart and C) and
-/// the reference all read these two tables the same way ([readAt]), and
-/// the closed form below only fills them — so they agree to the byte.
+/// 🚨THE TABLES ARE THE LAW, not a cache of it: the engine's kernel
+/// (dab.wgsl) and the CPU's reads (`tipCoverageAt` · `tipPileAt`) read
+/// these two tables the same way ([readAt]), and the closed form below
+/// only fills them — so they agree to the byte. ↩️The Dart and C kernels
+/// read them too, and the CPU walk of a dab (`forEachBrushPixelCoverage`)
+/// till 2026-12-17.
 /// 🔬Read off a 2D stamp instead (the stamp cache's mask, a texel a pixel,
 /// sampled bilinearly) the profile blurred a second time: the 1px line came
 /// out 15% under the law and the 10px edge half as wide again (2026-10-25,

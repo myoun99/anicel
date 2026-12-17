@@ -470,8 +470,9 @@ fn dab_paper_along(phase: u32, local: u32, side: u32) -> vec2<u32> {
 
 // What the paper stands at pixel (lx, ly) of the tile at `tile`: between
 // its four nearest texels, along the row, then down, wrapping as it tiles
-// the canvas (sampleBrushTipMaskTiledCoverage's law — ↩️the Dart dab loop
-// held it in a lattice per axis till 2026-11-14). Every dab on the pixel
+// the canvas (↩️the Dart dab loop held it in a lattice per axis till
+// 2026-11-14, the app's Dart `sampleBrushTipMaskTiledCoverage` till
+// 2026-12-17). Every dab on the pixel
 // meets the same paper, so it is read once, before the walk.
 fn dab_paper(tile: u32, lx: u32, ly: u32) -> u32 {
   let paper = plan[HEAD_PAPER];
@@ -605,11 +606,11 @@ fn dab_source(at: u32, x: i32, y: i32, under: u32, paper: u32) -> u32 {
   }
   // 🚨★★★THE EDGE DOES NOT PILE (board a-one-pixel-dab-drops-out-by-
   // where-it-lies Q4, 유저 2026-10-25 「AA 가장자리는 쌓이지 않는다」;
-  // `edgeCeiling`, the app's): of what the tip covers here only its PILE
-  // adds up where dabs overlap; the rest is its edge, and sets how high the
-  // stroke may come here — this share of the dab's opacity. Over nothing a
-  // dab lays its coverage, as it always did; a line's cross-section is one
-  // dab's.
+  // ↩️the app's Dart `edgeCeiling` till 2026-12-17): of what the tip
+  // covers here only its PILE adds up where dabs overlap; the rest is its
+  // edge, and sets how high the stroke may come here — this share of the
+  // dab's opacity. Over nothing a dab lays its coverage, as it always did;
+  // a line's cross-section is one dab's.
   var ceiling = W_ONE;
   if ((flags & DAB_EDGE_HELD) != 0u && pile > cover) {
     ceiling = blend_div(cover, pile);
@@ -619,8 +620,12 @@ fn dab_source(at: u32, x: i32, y: i32, under: u32, paper: u32) -> u32 {
   let density = plan[at + DAB_DENSITY];
   if (plan[HEAD_PAPER] != NO_TABLE && density != NO_TABLE) {
     if (plan[HEAD_PAPER_HEIGHT] != 0u) {
-      // 高さ: touched where the paper stands above the dab's floor, fully
-      // a quarter above it (paperHeightBand).
+      // 高さ: the coverage times the density is how deep the dab reaches
+      // into the paper, and it touches where the paper rises above that
+      // floor — fully a quarter above it: narrow, so the dab's edge is the
+      // paper's edge, a grain one texel across one texel and not a soft
+      // blur of it. ↩️The app's Dart held the law too (`paperHeightCoverage`,
+      // its band `paperHeightBand`) till 2026-12-17.
       let touched = (i32(paper) + i32(blend_mul(density, cover)) - 65535) * 4;
       cover = u32(clamp(touched, 0, 65535));
     } else {

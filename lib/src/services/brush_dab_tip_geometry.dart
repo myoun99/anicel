@@ -146,7 +146,8 @@ BrushDabTipGeometry brushDabTipGeometry(BrushDab dab) => brushTipGeometry((
 /// anti-alias step's last word.
 typedef BrushEdgeLaw = ({bool threshold, double contrast});
 
-/// 🚨★★★ONE answer for the kernel plan and the coverage reference (I-50).
+//// 🚨★★★ONE answer for the engine's plan (`BrushDabPlan`) and the tip's
+/// geometry ([brushDabTipGeometry]) (I-50).
 ///
 /// A raster tip — a picture, not a square baked into one — takes its
 /// coverage as it is at EVERY step, 없음 too: its greys are its picture,
@@ -192,29 +193,10 @@ BrushEdgeLaw brushDabEdgeLaw(BrushDab dab) {
 }
 
 /// Whether [tip] holds an EDGE that does not pile under [law] — an analytic
-/// round tip ([RoundTipProfile]); 없음's cut leaves none. The kernels and
-/// the reference ask it here.
+/// round tip ([RoundTipProfile]); 없음's cut leaves none. The engine's
+/// plan asks it here (`BrushDabPlan`).
 bool tipHoldsAnEdge(BrushDabTipGeometry tip, BrushEdgeLaw law) =>
     !law.threshold && tip.profile != null;
-
-/// How high, as a share of the dab's opacity, a stroke may come where the
-/// tip covers [coverage] and [pile] of it piles ([tipPileAt]): what is not
-/// pile is edge. 1 where all of it piles.
-@pragma('vm:prefer-inline')
-double edgeCeiling(double coverage, double pile) =>
-    pile > coverage ? coverage / pile : 1.0;
-
-/// [coverage] through [law] — the definition the tile kernel inlines
-/// against hoisted values.
-double brushEdgeApplied(BrushEdgeLaw law, double coverage) {
-  if (law.threshold) {
-    return coverage >= 0.5 ? 1.0 : 0.0;
-  }
-  if (law.contrast == 1.0) {
-    return coverage;
-  }
-  return ((coverage - 0.5) * law.contrast + 0.5).clamp(0.0, 1.0).toDouble();
-}
 
 /// What [tip] covers at ([dx], [dy]) from the dab centre, whatever kind of
 /// tip it is — 0.0 where it does not reach, so a caller skips on `<= 0.0`
