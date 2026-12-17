@@ -160,15 +160,25 @@ void main() {
         'renderer not handed what to leave out would be asked of for ever', () async {
       final run = UnreadCelsOfARun();
       final person = answering([leaveOut]);
+      // A renderer that draws [cel('1')] whatever it is told — and, so a
+      // run that would ask for ever is seen to, gives up past a few.
+      var draws = 0;
       await expectLater(
         run.past<String>(
-          () async => throw missOf(cel('1')),
+          () async {
+            draws += 1;
+            if (draws > 4) {
+              return 'drawn for ever';
+            }
+            throw missOf(cel('1'));
+          },
           ask: (miss, ways) => person.ask(ways),
           readAgain: (_) async => false,
         ),
         throwsA(isA<CelUnreadableNow>()),
       );
       expect(person.asked.single, 1, reason: 'asked once, then stopped');
+      expect(draws, 2, reason: 'drawn, left out, drawn again — and stopped');
     });
 
     test('a window that went with neither pressed stops it with why', () async {
