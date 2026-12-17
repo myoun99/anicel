@@ -237,6 +237,12 @@ class RenderCaches {
     return isEnvelopeInkKey(key) ? envelopeInkStore : null;
   }
 
+  /// The store [key]'s picture lives in: its sheet's ink store
+  /// ([sheetInkStoreFor]), or the drawings' for a drawing's key — what a
+  /// picture that would not read is read again from.
+  BrushFrameStore storeOf(BrushFrameKey key) =>
+      sheetInkStoreFor(key) ?? brushFrameStore;
+
   /// Production sink for brush edit invalidations; playback caches and the
   /// prerender scheduler listen here. A change is told at every key its cel
   /// is shown at, read off the CURRENT project's registry on every change,

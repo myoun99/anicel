@@ -1422,9 +1422,17 @@ class ExportDialogState extends State<ExportDialog> {
   ///
   /// None is read for a render whose [layers] draw no ink — a Photoshop
   /// document's other rows (I-117).
+  ///
+  /// 🚨READ AS A FILE READS ITS CELS, the ones it goes without [leaveOut]
+  /// (`celsAsWritten`'s law): ink whose bytes would not read this moment
+  /// stops the render with why (`CelUnreadableNow`) — the run asks of it
+  /// (an-export-goes-out-without-a-cel-it-could-not-read-a-moment-Q1). What
+  /// was read before it is let go of. ↩️Read as none till 2026-12-17: the
+  /// sheet went out without its handwriting, telling no one.
   Future<_SheetInkRun> _renderSheetInk(
     Iterable<BrushFrameKey> keys, {
     Set<SheetPaintLayer>? layers,
+    required Set<BrushFrameKey> leaveOut,
   }) async {
     final caches = _session.renderCaches;
     final ink = (
@@ -1434,22 +1442,27 @@ class ExportDialogState extends State<ExportDialog> {
     if (!drawsSheetLayer(layers, SheetPaintLayer.ink)) {
       return ink;
     }
-    final read = <BrushFrameKey>{};
-    for (final key in keys) {
-      if (!read.add(key)) {
-        continue;
+    final read = <BrushFrameKey>{...leaveOut};
+    try {
+      for (final key in keys) {
+        if (!read.add(key)) {
+          continue;
+        }
+        final surface = caches
+            .sheetInkStoreFor(key)
+            ?.bakedSurfaceOrNone(key, read: CelRead.look);
+        if (surface == null) {
+          continue;
+        }
+        _sheetPartsMade += 1;
+        ink.rasters[key] = await sheetInkPictureOf(surface);
+        if (surface.photos.isNotEmpty) {
+          ink.photos[key] = surface.photos;
+        }
       }
-      final surface = caches
-          .sheetInkStoreFor(key)
-          ?.bakedSurfaceOrNull(key, read: CelRead.look);
-      if (surface == null) {
-        continue;
-      }
-      _sheetPartsMade += 1;
-      ink.rasters[key] = await sheetInkPictureOf(surface);
-      if (surface.photos.isNotEmpty) {
-        ink.photos[key] = surface.photos;
-      }
+    } on Object {
+      _disposeSheetInk(ink);
+      rethrow;
     }
     return ink;
   }
@@ -1474,11 +1487,16 @@ class ExportDialogState extends State<ExportDialog> {
     required TextStyle face,
     ({int width, int height})? outputSize,
     Set<SheetPaintLayer>? layers,
+    required Set<BrushFrameKey> leaveOut,
   }) async {
-    final ink = await _renderSheetInk([
-      for (final window in envelopeInkWindows(task.layout, task.owner.id))
-        window.key,
-    ], layers: layers);
+    final ink = await _renderSheetInk(
+      [
+        for (final window in envelopeInkWindows(task.layout, task.owner.id))
+          window.key,
+      ],
+      layers: layers,
+      leaveOut: leaveOut,
+    );
     final images = _sheetImageRun();
     try {
       return await renderCutEnvelopeImage(
@@ -1514,6 +1532,7 @@ class ExportDialogState extends State<ExportDialog> {
     CanvasSize? outputSize,
     Set<SheetPaintLayer>? layers,
     Set<TimesheetContentPart>? contentParts,
+    required Set<BrushFrameKey> leaveOut,
   }) async {
     final (document, layout) = _sheetDocFor(task.cut);
     final page = layout.pageRect(task.pageIndex);
@@ -1524,9 +1543,11 @@ class ExportDialogState extends State<ExportDialog> {
       ))
         if (window.documentRect.overlaps(page)) window.mark,
     ];
-    final ink = await _renderSheetInk([
-      for (final w in windows) w.key,
-    ], layers: layers);
+    final ink = await _renderSheetInk(
+      [for (final w in windows) w.key],
+      layers: layers,
+      leaveOut: leaveOut,
+    );
     final images = _sheetImageRun();
     try {
       return await renderTimesheetPageImage(
@@ -1557,10 +1578,15 @@ class ExportDialogState extends State<ExportDialog> {
   Future<_SheetInkRun> _renderConteInk(
     List<ContePageLayout> pages, {
     Set<SheetPaintLayer>? layers,
-  }) => _renderSheetInk([
-    for (final page in pages)
-      for (final ink in conteInkMarks(page, page.metrics)) ink.key,
-  ], layers: layers);
+    required Set<BrushFrameKey> leaveOut,
+  }) => _renderSheetInk(
+    [
+      for (final page in pages)
+        for (final ink in conteInkMarks(page, page.metrics)) ink.key,
+    ],
+    layers: layers,
+    leaveOut: leaveOut,
+  );
 
   Cut? _conteCutById(String cutId) =>
       cutPositionOnCurrentTimeline(_project, CutId(cutId))?.cut;
@@ -1584,12 +1610,15 @@ class ExportDialogState extends State<ExportDialog> {
     required int width,
     required bool Function(SheetPictureKey key) have,
     required Future<void> Function(SheetPictureKey key, GpuShown frame) take,
+    required Set<BrushFrameKey> leaveOut,
   }) async {
     _contePictureSize = _session.camera.cameraFrameSize.scaledToWidth(width);
-    // A cell lands as the conte tab's 「카메라 품질」 says (F-652-Q3).
+    // A cell lands as the conte tab's 「카메라 품질」 says (F-652-Q3), its
+    // rows as a file writes them ([PanelPictures.leavingOut]).
     final panels = PanelPictures(
       session: _session,
       landing: () => _specs.conte.cameraLook,
+      leavingOut: leaveOut,
     );
     for (final page in pages) {
       for (final cell in page.cells) {
@@ -1631,11 +1660,24 @@ class ExportDialogState extends State<ExportDialog> {
     CanvasSize? outputSize,
     required ConteWords words,
     Set<SheetPaintLayer>? layers,
+    required Set<BrushFrameKey> leaveOut,
   }) async {
     final pictures = drawsSheetLayer(layers, SheetPaintLayer.picture)
-        ? await _renderContePictures([page], width: pictureWidth)
+        ? await _renderContePictures(
+            [page],
+            width: pictureWidth,
+            leaveOut: leaveOut,
+          )
         : <SheetPictureKey, ui.Image>{};
-    final ink = await _renderConteInk([page], layers: layers);
+    final _SheetInkRun ink;
+    try {
+      ink = await _renderConteInk([page], layers: layers, leaveOut: leaveOut);
+    } on Object {
+      for (final image in pictures.values) {
+        image.dispose();
+      }
+      rethrow;
+    }
     final images = _sheetImageRun();
     try {
       return await renderContePageImage(
@@ -1663,12 +1705,14 @@ class ExportDialogState extends State<ExportDialog> {
   Future<Map<SheetPictureKey, ui.Image>> _renderContePictures(
     List<ContePageLayout> pages, {
     required int width,
+    required Set<BrushFrameKey> leaveOut,
   }) async {
     final images = <SheetPictureKey, ui.Image>{};
     try {
       await _forEachContePicture(
         pages,
         width: width,
+        leaveOut: leaveOut,
         have: images.containsKey,
         take: (key, frame) async {
           try {
@@ -2130,16 +2174,27 @@ class ExportDialogState extends State<ExportDialog> {
           _envelopeTask(page),
           face: face,
           outputSize: (width: size.width, height: size.height),
+          leaveOut: _previewLeavesOutNone,
         ),
       );
     }
     return (
       size: _sheetDocFor(page.of).$2.paperPixelSize,
       look: 'sheet:$owner:${page.sheetPage}:${face.fontFamily}',
-      render: (size) =>
-          _renderSheetPage(_sheetPageTask(page), face: face, outputSize: size),
+      render: (size) => _renderSheetPage(
+        _sheetPageTask(page),
+        face: face,
+        outputSize: size,
+        leaveOut: _previewLeavesOutNone,
+      ),
     );
   }
+
+  /// What a preview of a sheet goes without: nothing — it draws what the
+  /// next run reads, every picture as a file reads it, as the image tab's
+  /// renderer does; the leaving out is a run's, asked of it (-Q2: the next
+  /// export asks again).
+  static const Set<BrushFrameKey> _previewLeavesOutNone = {};
 
   /// The conte book, a page a page.
   ExportPreviewDocument? _contePreview() {
@@ -2171,6 +2226,7 @@ class ExportDialogState extends State<ExportDialog> {
         ),
         outputSize: size,
         words: words,
+        leaveOut: _previewLeavesOutNone,
       ),
     );
   }
@@ -2476,9 +2532,17 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   /// [cel] as the window of a picture that would not read names it
-  /// ([unreadCelNamed]) — by its row's id where its row is gone.
-  String _unreadCelNamed(BrushFrameKey cel) =>
-      unreadCelNamed(_session.cutById(cel.cutId), cel) ?? cel.layerId.value;
+  /// ([unreadCelNamed]) — a sheet's ink as its cut's sheet handwriting, the
+  /// words the memory window names it by; by its row's id where its row is
+  /// gone.
+  String _unreadCelNamed(BrushFrameKey cel) {
+    final cut = _session.cutById(cel.cutId);
+    if (_session.renderCaches.sheetInkStoreFor(cel) != null) {
+      final ink = AppText.strings.memoryItemSheetInk;
+      return cut == null ? ink : '${cut.name} $ink';
+    }
+    return unreadCelNamed(cut, cel) ?? cel.layerId.value;
+  }
 
   /// 🚨[render], a frame or a file of the run under way, drawn past each
   /// picture that would not read this moment ([UnreadCelsOfARun.past]): the
@@ -2501,7 +2565,9 @@ class ExportDialogState extends State<ExportDialog> {
         );
       }
     },
-    readAgain: _session.renderCaches.brushFrameStore.readAgain,
+    // From the store that keeps it: a sheet's ink is read again from its
+    // sheet's ([RenderCaches.storeOf]).
+    readAgain: (cel) => _session.renderCaches.storeOf(cel).readAgain(cel),
   );
 
   /// [run] where the destination sends it: into [_location] — its lone file
@@ -3129,6 +3195,7 @@ class ExportDialogState extends State<ExportDialog> {
               source,
               pictureWidth: cameraSize.width,
               words: words,
+              leaveOut: _unread.leftOut,
             ),
           ),
           fileNameFor: (index) => _contePageFileName(index, pages.length),
@@ -3145,24 +3212,32 @@ class ExportDialogState extends State<ExportDialog> {
     // document's own material) live to the end.
     _reportProgress(0, pages.length + 1);
     final pdfPictures = <SheetPictureKey, ContePdfPicture>{};
-    await _forEachContePicture(
-      pages,
-      width: cameraSize.width,
-      have: pdfPictures.containsKey,
-      take: (key, frame) async {
-        try {
-          pdfPictures[key] = ContePdfPicture.ofFrame(frame);
-        } finally {
-          frame.free();
-        }
-      },
+    // Asked past each picture that would not read, as every file of a run
+    // is ([_pastUnread]): made again from the cell it stopped at, those
+    // taken kept.
+    await _pastUnread(
+      () => _forEachContePicture(
+        pages,
+        width: cameraSize.width,
+        have: pdfPictures.containsKey,
+        take: (key, frame) async {
+          try {
+            pdfPictures[key] = ContePdfPicture.ofFrame(frame);
+          } finally {
+            frame.free();
+          }
+        },
+        leaveOut: _unread.leftOut,
+      ),
     );
     if (_cancelRequested) {
       return AppText.strings.exCancelled;
     }
     // The sheet ink (R5): compose per window, convert to raw bytes, free
     // the ui.Images — the same lifecycle the cell pictures follow.
-    final ink = await _renderConteInk(pages);
+    final ink = await _pastUnread(
+      () => _renderConteInk(pages, leaveOut: _unread.leftOut),
+    );
     final inkPictures = <BrushFrameKey, ContePdfPicture>{};
     try {
       for (final entry in ink.rasters.entries) {
@@ -3243,13 +3318,18 @@ class ExportDialogState extends State<ExportDialog> {
     required int pictureWidth,
     required ConteWords words,
   }) async {
+    // Asked past each picture that would not read, as every file of a run
+    // is ([_pastUnread]).
     Future<ui.Image> render(int index, [Set<SheetPaintLayer>? layers]) =>
-        _renderContePage(
-          pages[index],
-          source,
-          pictureWidth: pictureWidth,
-          words: words,
-          layers: layers,
+        _pastUnread(
+          () => _renderContePage(
+            pages[index],
+            source,
+            pictureWidth: pictureWidth,
+            words: words,
+            layers: layers,
+            leaveOut: _unread.leftOut,
+          ),
         );
     final paper = pages.first.metrics.paperPixelSize;
     final document = LayeredPsd(width: paper.width, height: paper.height);
@@ -3654,8 +3734,13 @@ class ExportDialogState extends State<ExportDialog> {
         if (sheet.kind == ExportCelKind.envelope)
           (
             fileName: sheet.fileName,
-            render: () =>
-                drawn.of(_renderEnvelope(_envelopeTask(sheet), face: face)),
+            render: () => drawn.of(
+              _renderEnvelope(
+                _envelopeTask(sheet),
+                face: face,
+                leaveOut: _unread.leftOut,
+              ),
+            ),
             encoder: layeredEncoderFor(
               spec.envelopeImage,
               () => sheetStrataRows(
@@ -3664,6 +3749,7 @@ class ExportDialogState extends State<ExportDialog> {
                   _envelopeTask(sheet),
                   face: face,
                   layers: layers,
+                  leaveOut: _unread.leftOut,
                 ),
               ),
             ),
@@ -3673,7 +3759,11 @@ class ExportDialogState extends State<ExportDialog> {
           (
             fileName: sheet.fileName,
             render: () => drawn.of(
-              _renderSheetPage(_sheetPageTask(sheet), face: face),
+              _renderSheetPage(
+                _sheetPageTask(sheet),
+                face: face,
+                leaveOut: _unread.leftOut,
+              ),
             ),
             encoder: layeredEncoderFor(
               spec.sheetImage,
@@ -3683,6 +3773,7 @@ class ExportDialogState extends State<ExportDialog> {
                   _sheetPageTask(sheet),
                   face: face,
                   layers: layers,
+                  leaveOut: _unread.leftOut,
                 ),
               ),
             ),
@@ -3925,22 +4016,27 @@ class ExportDialogState extends State<ExportDialog> {
     final paper = XdtsSheetForm(viewer, columns: document.xdtsColumns);
     final pageCount = document.pages.length;
     for (var page = 0; page < pageCount; page += 1) {
-      final image = await _renderSheetPage(
-        ExportTimesheetPageTask(
-          cut: cut,
-          cutLabel: cut.name,
-          cutStartFrame: _trackStartOf(cut),
-          pageIndex: page,
-          pageCount: pageCount,
-          fileName: xdtsInkPageFileName(page),
+      // Asked past ink that would not read, as every file of a run is
+      // ([_pastUnread]).
+      final image = await _pastUnread(
+        () => _renderSheetPage(
+          ExportTimesheetPageTask(
+            cut: cut,
+            cutLabel: cut.name,
+            cutStartFrame: _trackStartOf(cut),
+            pageIndex: page,
+            pageCount: pageCount,
+            fileName: xdtsInkPageFileName(page),
+          ),
+          face: face,
+          outputSize: CanvasSize(
+            width: paper.pageWidth,
+            height: paper.pageHeight,
+          ),
+          layers: const {SheetPaintLayer.content, SheetPaintLayer.ink},
+          contentParts: xdtsViewerUnprintedParts,
+          leaveOut: _unread.leftOut,
         ),
-        face: face,
-        outputSize: CanvasSize(
-          width: paper.pageWidth,
-          height: paper.pageHeight,
-        ),
-        layers: const {SheetPaintLayer.content, SheetPaintLayer.ink},
-        contentParts: xdtsViewerUnprintedParts,
       );
       try {
         final png = await image.toByteData(format: ui.ImageByteFormat.png);

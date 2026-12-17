@@ -5,15 +5,18 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
 
 import '../core/display_filter.dart' show PictureLanding;
 import '../models/brush_frame_key.dart';
+import '../models/composite_tree.dart';
 import '../models/cut.dart';
 import '../models/pasteboard_bounds.dart';
 import '../services/camera_frame_corners.dart'
     show CameraView, cameraViewOver, pictureView;
 import '../services/playback/frame_demand.dart';
-import 'canvas/canvas_layer_stack_view.dart' show celAsItself;
+import 'canvas/canvas_layer_stack_view.dart'
+    show CanvasStackRow, celAsItself;
 import 'debug/row_picture_steps.dart';
 import 'editor_session_manager.dart';
-import 'export/export_frame_renderer.dart' show exportFrameGround;
+import 'export/export_frame_renderer.dart'
+    show celsAsWritten, exportFrameGround;
 import 'frame_shots.dart';
 
 /// A panel's picture — a storyboard block's, a conte cell's, on screen and
@@ -57,6 +60,7 @@ class PanelPictures {
     required this.session,
     PictureLanding Function()? landing,
     this.giveWay,
+    this.leavingOut,
   }) : landing = landing ?? (() => session.camera.shotLanding);
 
   final EditorSessionManager session;
@@ -86,6 +90,14 @@ class PanelPictures {
   /// A step the engine was already handed runs to its end, as the warmer's
   /// lay does.
   final Future<void> Function()? giveWay;
+
+  /// Where a page written to a file asks for the pictures: the cels its
+  /// file goes without — a panel's rows written as a file writes them
+  /// ([celsAsWritten]), every other cel read as it is now and stopping the
+  /// picture where it would not read. None for a panel on screen, which
+  /// skips a cel noted unreadable till its content changes (유저
+  /// 2026-10-16).
+  final Set<BrushFrameKey>? leavingOut;
 
   /// [cut] at [frameIndex], [width] pixels wide — over the canvas [region]
   /// where it is not the camera's view.
@@ -134,9 +146,11 @@ class PanelPictures {
       shoot: () => frameOnTheEngine(
         session,
         pictures: session.playbackRig.framePictures,
-        nodes: session.editingCanvas
-            .stackAt(cut: cut, frameIndex: frameIndex, drawingLayerId: null)
-            .nodes,
+        nodes: _written(
+          session.editingCanvas
+              .stackAt(cut: cut, frameIndex: frameIndex, drawingLayerId: null)
+              .nodes,
+        ),
         frame: panelFrame(cut, frameIndex),
         view: view,
         output: view.frameSize.scaledToWidth(width),
@@ -144,6 +158,19 @@ class PanelPictures {
       ),
     );
   }
+
+  /// [nodes] as the page asking writes them ([leavingOut]), or as a screen
+  /// stacks them where none writes.
+  List<CompositeNode<CanvasStackRow>> _written(
+    List<CompositeNode<CanvasStackRow>> nodes,
+  ) => switch (leavingOut) {
+    final leaveOut? => celsAsWritten(
+      nodes,
+      leaveOut: leaveOut,
+      noted: session.renderCaches.layerFrameImageCache.unreadable,
+    ),
+    null => nodes,
+  };
 
   /// A frame's making with the hand off ([giveWay]): asked before what it
   /// is made of is [read] — a movie's frames decoded — and again before
