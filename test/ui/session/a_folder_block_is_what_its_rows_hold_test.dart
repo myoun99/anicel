@@ -424,6 +424,47 @@ void main() {
   });
 
   group('grey is where no row holds a picture', () {
+    // 🐛folder-band-lags-a-comma-drag (검증/서피스 10-30, d7cbaccdc): b's
+    // comma dragged from 1 to 13 past a's 1~9 · 11 — the folder wore white
+    // at 10 and 12 and the empty block's face at 13 alone, though b alone
+    // stands all three. A cell painted as the first of a stretch cut at the
+    // folder's own block edges, so 1..12 painted as 1 (F-561 closed it,
+    // 11-04 e919e2397).
+    for (final bDrawn in [false, true]) {
+      test('a row\'s comma dragged past another\'s blocks: each cell the '
+          'dragged row alone stands wears its cel\'s face, b drawn: '
+          '$bDrawn', () {
+        final s = _session([
+          _row('a', const {0: 9, 10: 1}, inside: 'F'),
+          _row('b', const {0: 1}, inside: 'F'),
+          _folderRow('F'),
+        ]);
+        _draw(s, 'a', 'a0');
+        _draw(s, 'a', 'a10');
+        if (bDrawn) {
+          _draw(s, 'b', 'b0');
+        }
+        s.edgeDrag.beginExposureEdgeDrag(
+          layerId: const LayerId('b'),
+          blockStartIndex: 0,
+          edge: TimelineBlockEdge.end,
+        );
+        s.edgeDrag.updateExposureEdgeDrag(12);
+        final folder = timelineRowPreviewLayer(s.dragPreview.value, _band(s));
+        expect(_blocks(folder!), {0: 13}, reason: '⛔전제: one block, 1~13');
+        final painter = _painter(s, folder);
+        bool hollow(int frame) =>
+            painter.resolvedCellStyleFor(frame).border.a > 0;
+
+        expect(
+          [for (final frame in [9, 10, 11, 12]) hollow(frame)],
+          [!bDrawn, false, !bDrawn, !bDrawn],
+          reason: '10 · 12 · 13 are b\'s alone, 11 is a\'s picture',
+        );
+        s.edgeDrag.cancelExposureEdgeDrag();
+      });
+    }
+
     test('a block of one row beside bare cells of another is grey until a '
         'row draws there — it read the bare cells as drawn', () {
       final s = _session(_stack());
