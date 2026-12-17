@@ -87,6 +87,23 @@ void askingFromAWorker() {
     ]);
   });
 
+  test('an answer that takes turns to make is waited for, on a worker '
+      'and run here alike', () async {
+    _marked = 'this isolate';
+    Future<String> later(int question) async {
+      await Future<void>.delayed(Duration.zero);
+      return answering(question);
+    }
+
+    for (final here in [false, true]) {
+      debugWorkersRunHere = here;
+      expect((await onAWorkerAsking(later, askingTwice)).take(2), [
+        '1 on this isolate',
+        '2 on this isolate',
+      ]);
+    }
+  });
+
   test('🚨what the answer throws is thrown as it was, however unsendable, '
       'and the job stops at it', () async {
     debugWorkersRunHere = false;

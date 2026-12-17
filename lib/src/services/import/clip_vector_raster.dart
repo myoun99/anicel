@@ -15,6 +15,7 @@ import '../../models/brush_input_source.dart';
 import '../../models/brush_pressure_curve.dart';
 import '../../models/brush_shape.dart';
 import '../../models/canvas_point.dart';
+import '../../models/placed_tile.dart';
 import '../../models/tile_coord.dart';
 import '../../native/app_gpu_engine.dart' show appGpuComposite, appGpuEngine;
 import '../../native/engine_tile_ledger.dart';
@@ -193,14 +194,18 @@ final _pen = const BrushShape().withCurve(
 /// (`appGpuEngineIsHere`) — so the worker reads the strokes and lays each
 /// one's dabs along it ([_strokesLaid]), and asks this isolate to land it
 /// ([onAWorkerAsking]): a stroke at a time, so a layer's dabs are never
-/// held whole and the app has its turn between two strokes. ↩️Till
+/// held whole and the app has its turn between two strokes — and between a
+/// long stroke's piles, the GPU waited for off this isolate
+/// ([_withStrokeOverTurns]; 관제 2026-11-15, card clip-vector-import-draws-
+/// with-the-c-brush: 「획을 조각내 여러 턴에 쌓고 마지막에 한 번 착지」).
+/// ↩️Till
 /// 2026-11-12 the worker drew them itself, with the C brush: the last road
 /// the C brush, its blur and its span batch had in the app.
 ///
-/// Each stroke lands as the brush lays a stroke ([_withStroke]: piled up,
-/// then laid once at its opacity) inside its wall and no further, and the
-/// picture lands where it lies through the layer's alpha and [mask]
-/// ([_throughTheLayer]): its tiles the engine's alone.
+/// Each stroke lands as the brush lays a stroke ([_withStrokeOverTurns]:
+/// piled up, then laid once at its opacity) inside its wall and no further,
+/// and the picture lands where it lies through the layer's alpha and
+/// [mask] ([_throughTheLayer]): its tiles the engine's alone.
 ///
 /// 🚨THE PICTURE IS NOT READ BACK (card
 /// a-clip-vector-layer-is-read-back-to-be-tiled-again, 관제 2026-11-15:
@@ -236,9 +241,11 @@ Future<({Map<TileCoord, BitmapTile> tiles, int unread})> clipVectorTiles(
 }) async {
   var surface = _pictureOn(target);
   GpuEngine? drawnOn;
-  final unread = await onAWorkerAsking<BrushDabSequence, bool, int>((stroke) {
-    drawnOn ??= appGpuEngine;
-    surface = _withStroke(surface, stroke);
+  final unread = await onAWorkerAsking<BrushDabSequence, bool, int>((
+    stroke,
+  ) async {
+    final engine = drawnOn ??= appGpuEngine;
+    surface = await _withStrokeOverTurns(surface, stroke, engine);
     return true;
   }, _strokesLaid(bodies, offset));
   final drawn = surface.tiles;
@@ -424,8 +431,7 @@ ClipMaskPlane? Function() _planeOf(
 ) => () => clipMaskPlaneOver(mask, within);
 
 /// [picture] with [stroke] laid on it as the brush lays a stroke
-/// ([strokeLandedOn]), the tiles it lay over let go now
-/// ([EngineTileLedger.retire]).
+/// ([strokeLandedOn]), the tiles it lay over let go now ([_laidOver]).
 ///
 /// 🚨THE PICTURE IS THE IMPORT'S ALONE AND BEGINS EMPTY: a tile a stroke
 /// lays over is one an earlier stroke of the layer made, and nothing reads
@@ -439,8 +445,23 @@ ClipMaskPlane? Function() _planeOf(
 /// ⚠️What a tile let go was kept for goes with it: a device that goes while
 /// a layer is drawn leaves nothing for the picture's tiles to read as —
 /// which is why such a layer is refused whole ([clipVectorTiles]).
-BitmapSurface _withStroke(BitmapSurface picture, BrushDabSequence stroke) {
-  final landed = strokeLandedOn(picture, stroke);
+BitmapSurface _withStroke(BitmapSurface picture, BrushDabSequence stroke) =>
+    _laidOver(picture, strokeLandedOn(picture, stroke));
+
+/// [_withStroke] over turns of this isolate's ([strokeLandedOverTurns]),
+/// [engine] waited for off it: what the import draws while the app goes on.
+Future<BitmapSurface> _withStrokeOverTurns(
+  BitmapSurface picture,
+  BrushDabSequence stroke,
+  GpuEngine engine,
+) async => _laidOver(
+  picture,
+  await strokeLandedOverTurns(picture, stroke, done: engine.done),
+);
+
+/// [picture] with [landed] put on it, the tiles they lie over let go now
+/// ([EngineTileLedger.retire]) — [_withStroke] has why.
+BitmapSurface _laidOver(BitmapSurface picture, List<PlacedTile> landed) {
   for (final (:coord, tile: _) in landed) {
     final under = picture.tileAt(coord);
     if (under != null) {
