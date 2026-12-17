@@ -489,26 +489,32 @@ void main() {
     await tester.untilTheExportPreviewLands();
   });
 
-  testWidgets('🚨a conte block\'s handwriting that would not read: the '
-      'window asks, 「뺀 채로 내보내기」 writes the page without it, and the '
-      'end names it', (tester) async {
-    final (:session, away: _, home: _) = inkAway(
-      (session) => session.renderCaches.conteInkRowStore,
-      conteInkRowKey(cutId, blockInk),
-      conte: true,
-    );
-    final state = await pumpDialog(
-      tester,
-      session,
-      ExportTab.conte,
-      conteFormat: 'png',
-    );
+  for (final format in ['png', 'psd', 'pdf']) {
+    testWidgets('🚨a conte block\'s handwriting that would not read, its '
+        '$format: the window asks, 「뺀 채로 내보내기」 writes the book without '
+        'it, and the end names it', (tester) async {
+      final (:session, away: _, home: _) = inkAway(
+        (session) => session.renderCaches.conteInkRowStore,
+        conteInkRowKey(cutId, blockInk),
+        conte: true,
+      );
+      final state = await pumpDialog(
+        tester,
+        session,
+        ExportTab.conte,
+        conteFormat: format,
+      );
 
-    await exportAnswering(tester, state, 'leave-out');
+      await exportAnswering(tester, state, 'leave-out');
 
-    expect(pngsWritten(), isNotEmpty, reason: 'the page is written');
-    expect(anyPageShows(120), isFalse, reason: 'its handwriting left out');
-    expect(theEndNames(handwriting()), findsOneWidget);
-    await tester.untilTheExportPreviewLands();
-  });
+      expect(
+        filesUnder(temp.path).where((file) => file.path.endsWith('.$format')),
+        isNotEmpty,
+        reason: 'the book is written',
+      );
+      expect(anyPageShows(120), isFalse, reason: 'its handwriting left out');
+      expect(theEndNames(handwriting()), findsOneWidget);
+      await tester.untilTheExportPreviewLands();
+    });
+  }
 }
