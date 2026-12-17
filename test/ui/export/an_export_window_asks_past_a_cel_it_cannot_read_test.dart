@@ -485,6 +485,14 @@ void main() {
     );
 
     expect(anyPageShows(120), isTrue, reason: 'its handwriting, read again');
+    expect(
+      session.renderCaches.timesheetInkStore.readsAgainOf(
+        timesheetInkPageKey(cutId, 0),
+      ),
+      1,
+      reason: 'read again by the store that keeps it — what a note of a '
+          'read that failed is held till (`CelContentNotes`)',
+    );
     expect(notice, findsNothing, reason: 'nothing was left out');
     await tester.untilTheExportPreviewLands();
   });
