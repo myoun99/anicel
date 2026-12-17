@@ -31,6 +31,7 @@ import 'package:anicel/src/ui/export/export_format_availability.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 
 import '../../helpers/cels_parked_cold.dart';
+import '../../helpers/dart_sources.dart' show filesUnder;
 import '../../helpers/export_format_pick.dart';
 import '../../helpers/export_preview_probe.dart';
 import '../../helpers/settle_async.dart';
@@ -189,10 +190,9 @@ void main() {
 
   /// The red of the first pixel of the one PNG the run wrote.
   int redWritten() {
-    final png = temp
-        .listSync(recursive: true)
-        .whereType<File>()
-        .singleWhere((file) => file.path.endsWith('.png'));
+    final png = filesUnder(
+      temp.path,
+    ).singleWhere((file) => file.path.endsWith('.png'));
     return img.decodePng(png.readAsBytesSync())!.getPixel(0, 0).r.toInt();
   }
 
