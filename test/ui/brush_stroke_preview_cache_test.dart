@@ -4,47 +4,44 @@ import 'package:flutter/material.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
-import 'package:anicel/src/models/brush_anti_alias.dart';
-import 'package:anicel/src/models/brush_dab.dart';
-import 'package:anicel/src/models/brush_dab_sequence.dart';
 import 'package:anicel/src/models/brush_pressure_curve.dart';
 import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/brush_tip_order.dart';
 import 'package:anicel/src/models/brush_tip_rotation_mode.dart';
-import 'package:anicel/src/models/brush_tip_shape.dart';
-import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
-import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/native/lost_screen.dart';
-import 'package:anicel/src/services/bitmap_surface_brush_commit.dart';
-import 'package:anicel/src/services/brush_tip_stamp_cache.dart';
+import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart';
+import 'package:anicel/src/services/brush_stroke_landing.dart';
 import 'package:anicel/src/ui/brush/brush_stroke_preview.dart';
 import 'package:anicel/src/ui/brush/brush_stroke_preview_cache.dart';
 
+import '../helpers/a_swatch_baked.dart';
 import '../helpers/census_where_textures_are_ram.dart';
 import '../helpers/poll_until.dart';
 
 /// UI-R18 R18-B: the stroke-preview raster moved into an app-wide LRU
-/// image cache filled off the UI isolate — a preset rasterizes ONCE per
+/// image cache, baked on the engine — a preset bakes ONCE per
 /// (settings, size), and rows draw the cached image thereafter.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(BrushStrokePreviewCache.instance.clear);
 
-  test('the sample rasterizer is deterministic and non-empty', () {
+  test('the sample bake is deterministic and non-empty', () async {
     final settings = BrushSettings(
       sizePressureCurve: BrushPressureCurve.identity(),
       opacityPressureCurve: BrushPressureCurve.identity(),
     );
-    final first = rasterizeBrushStrokeSample(settings, 96, 24);
-    final second = rasterizeBrushStrokeSample(settings, 96, 24);
+    final first = await swatchAlpha(settings, 96, 24);
+    final second = await swatchAlpha(settings, 96, 24);
     expect(first, equals(second));
     expect(first.any((value) => value > 0), isTrue);
   });
 
-  test('a swatch shows a second tip through the view, as the canvas does', () {
+  test('a swatch shows a second tip through the view, as the canvas does',
+      () async {
     // A sparse grain at density 1 cuts the line where its second stroke
     // never piled; at density 0 the view is the first stroke, untouched.
     final sparse = Uint8List(64);
@@ -61,20 +58,16 @@ void main() {
         );
     int ink(Uint8List bytes) => bytes.fold(0, (sum, value) => sum + value);
 
-    final plain = rasterizeBrushStrokeSample(brush(), 96, 24);
-    final cut = rasterizeBrushStrokeSample(brush(dual: grain), 96, 24);
-    final idle = rasterizeBrushStrokeSample(
-      brush(dual: grain, density: 0),
-      96,
-      24,
-    );
+    final plain = await swatchAlpha(brush(), 96, 24);
+    final cut = await swatchAlpha(brush(dual: grain), 96, 24);
+    final idle = await swatchAlpha(brush(dual: grain, density: 0), 96, 24);
     expect(idle, plain);
     expect(ink(cut), lessThan(ink(plain) * 0.9));
     expect(ink(cut), greaterThan(0), reason: 'the grain lets some through');
   });
 
   test('a swatch\'s second tip that follows the stroke turns with the curve, '
-      'as the canvas\'s does', () {
+      'as the canvas\'s does', () async {
     BrushSettings brush(BrushTipRotationMode rotation) => BrushSettings(
       size: 12,
       dualMask: BrushTipMask(
@@ -88,14 +81,8 @@ void main() {
     );
 
     expect(
-      rasterizeBrushStrokeSample(
-        brush(BrushTipRotationMode.direction),
-        96,
-        24,
-      ),
-      isNot(
-        rasterizeBrushStrokeSample(brush(BrushTipRotationMode.fixed), 96, 24),
-      ),
+      await swatchAlpha(brush(BrushTipRotationMode.direction), 96, 24),
+      isNot(await swatchAlpha(brush(BrushTipRotationMode.fixed), 96, 24)),
     );
   });
 
@@ -275,163 +262,98 @@ void main() {
     expect(find.byType(RawImage), findsOneWidget);
   });
 
-  group('🚨the rasters run on a POOL that outlives them', () {
-    test('the fan-out cap is a ceiling on LIVE workers, not on requests', () {
-      // ⚠️Not a speed claim. The pool exists because a fresh isolate per
-      // raster starts with every per-isolate static cold — the tip-stamp
-      // cache, and ↩️(this was the point, while the brush was the C's — till
-      // C ABI 80) the C engine's binding, which would have meant opening the
-      // engine library once per preset.
-      expect(BrushStrokePreviewCache.rasterWorkersFor(1), 1);
-      expect(BrushStrokePreviewCache.rasterWorkersFor(20), 4);
-    });
-
-    testWidgets('⛔a worker does NOT keep the 128 MB stamp budget it inherits', (
-      tester,
-    ) async {
-      // The one thing a pool costs that `Isolate.run` did not: the tip-stamp
-      // cache is a per-isolate static, and the isolate no longer dies. At the
-      // stock 128 MB budget, four workers could sit on half a gigabyte in the
-      // background — which the old-device policy does not allow.
+  group('🚨the bakes go one at a time, and one that fails stops none', () {
+    test('a roster asked for at once lays one swatch on the engine, and the '
+        'next waits for it', () async {
+      // A list asks for every row it builds in one frame. Each bake builds
+      // its dabs and piles them on this isolate, so the rest wait for the
+      // engine to finish one before the next is laid.
       final cache = BrushStrokePreviewCache.instance;
-      await tester.runAsync(
-        () => cache.ensure(BrushSettings(hardness: 0.44), 32, 12),
-      );
-      expect(
-        cache.workerStampByteBudget,
-        lessThanOrEqualTo(16 * 1024 * 1024),
-        reason: 'the worker has to shrink the budget it inherits',
-      );
-      expect(
-        cache.workerStampByteBudget,
-        greaterThan(0),
-        reason: 'and not turn the cache off, which would re-render every dab',
-      );
+      final first = BrushLiveStrokeRasterizer.debugPiles;
+      final asked = [
+        for (var index = 0; index < 4; index += 1)
+          cache.ensure(BrushSettings(hardness: 0.12 + index * 0.2), 48, 16),
+      ];
+      // Every turn this isolate can take with no word from the engine.
+      for (var index = 0; index < 32; index += 1) {
+        await Future<void>.value();
+      }
+      expect(BrushLiveStrokeRasterizer.debugPiles - first, 1);
+
+      final samples = await Future.wait(asked);
+      expect(samples.map((sample) => sample.image.width), everyElement(48));
+      expect(BrushLiveStrokeRasterizer.debugPiles - first, 4);
     });
 
-    testWidgets('more requests than workers all finish, and no extra worker '
-        'is spawned to serve them', (tester) async {
+    test('⛔a bake that throws leaves the queue to the ones behind it',
+        () async {
+      // The hazard a queue has and a pool of workers did not: a link that
+      // failed, kept as the one to wait for, would fail every bake after it
+      // for the life of the app.
       final cache = BrushStrokePreviewCache.instance;
-      final cap = BrushStrokePreviewCache.rasterWorkersFor(
-        // The pool sizes itself off the machine; the pin is that whatever it
-        // chose, the request count does not move it.
-        20,
+      await expectLater(
+        cache.rasterizeUncached(BrushSettings(), 0, 16),
+        throwsArgumentError,
       );
-      // Distinct settings so nothing shares a bake and every one really goes
-      // to a worker.
-      final requests = <Future<BrushStrokeSample>>[];
-      await tester.runAsync(() async {
-        for (var index = 0; index < 12; index += 1) {
-          requests.add(
-            cache.ensure(BrushSettings(hardness: 0.1 + index * 0.05), 48, 16),
-          );
-        }
-        final samples = await Future.wait(requests);
-        expect(samples, hasLength(12));
-        for (final sample in samples) {
-          expect(sample.image.width, 48);
-        }
-      });
-
-      expect(
-        cache.liveWorkerCount,
-        lessThanOrEqualTo(cap),
-        reason: 'twelve requests must not mint twelve isolates',
-      );
-      expect(
-        cache.liveWorkerCount,
-        greaterThan(0),
-        reason: 'and the pool must actually have been used',
-      );
-    });
-  });
-
-  testWidgets('⛔a pool that lost its workers comes BACK', (tester) async {
-    // The hazard a persistent pool has and `Isolate.run` did not: a worker
-    // that goes away takes its slot with it. If the pool kept counting the
-    // corpse against the cap, one crash would shrink it for the life of the
-    // app — and if it handed the corpse out, the row would wait forever on a
-    // reply nobody is going to send.
-    final cache = BrushStrokePreviewCache.instance;
-    await tester.runAsync(() async {
-      await cache.ensure(BrushSettings(hardness: 0.31), 32, 12);
-      expect(cache.liveWorkerCount, greaterThan(0));
-
-      // A CRASH, not a shutdown: the pool is not told, so the corpse is still
-      // in its list. ⚠️`shutdownWorkersForTests` empties the list itself and
-      // so proves only that the pool can spawn from empty — a mutation that
-      // let dead workers keep their slot walked straight through it.
-      final before = cache.liveWorkerCount;
-      cache.killOneWorkerForTests();
-
       final after = await cache.ensure(BrushSettings(hardness: 0.32), 32, 12);
       expect(after.image.width, 32);
-      expect(
-        cache.liveWorkerCount,
-        lessThanOrEqualTo(before),
-        reason: 'the corpse must not still be counted against the cap',
-      );
-      expect(
-        cache.liveWorkerCount,
-        greaterThan(0),
-        reason: 'and a live one has to have taken its place',
-      );
-
-      cache.shutdownWorkersForTests();
-      expect(cache.liveWorkerCount, 0);
-      final revived = await cache.ensure(BrushSettings(hardness: 0.33), 32, 12);
-      expect(revived.image.width, 32);
     });
   });
 
-  group('🚨the bake is ONE job, and it is the isolate\'s', () {
-    test('what comes back is the raster, widened — nothing is recomputed on '
-        'this side', () {
-      // The expansion used to run HERE, once per preset, in the frames the
-      // panel was trying to paint. It moved into the isolate because
-      // `Isolate.run` TRANSFERS its result instead of copying it, so the
-      // wider buffer is free on the wire. This pins that the move changed the
-      // address of the work and nothing else. (An ink measurement under the
-      // name rode along from H38 again until F-82 retired it.)
-      final settings = BrushSettings(hardness: 0.8, flow: 0.9);
-      final alpha = rasterizeBrushStrokeSample(settings, 64, 20);
-
-      final baked = bakeBrushStrokeSample(settings, 64, 20);
-
-      expect(baked, hasLength(alpha.length * 4));
-      for (var index = 0; index < alpha.length; index += 1) {
-        final base = index * 4;
+  group('🚨the swatch is what the canvas lands of its dabs', () {
+    test('premultiplied WHITE: each pixel\'s four bytes are its alpha',
+        () async {
+      final baked = await bakeBrushStrokeSample(
+        BrushSettings(hardness: 0.8, flow: 0.9),
+        64,
+        20,
+      );
+      expect(baked, hasLength(64 * 20 * 4));
+      expect(baked.any((value) => value > 0), isTrue, reason: 'it lays ink');
+      for (var index = 0; index < baked.length; index += 4) {
         expect(
-          [
-            baked[base],
-            baked[base + 1],
-            baked[base + 2],
-            baked[base + 3],
-          ],
-          everyElement(alpha[index]),
-          reason: 'premultiplied WHITE: every channel is the coverage',
+          baked.sublist(index + 1, index + 4),
+          everyElement(baked[index]),
+          reason: 'pixel ${index ~/ 4}',
         );
       }
     });
 
-    test('🚨the fan-out leaves the UI isolate a core, and stops climbing '
-        'where the measurement did', () {
-      // 유저 2026-09-10: 「지금 브러시 로드가 매우 느리다」. A flat two queued
-      // the whole roster behind two workers on a 20-core desktop, and — worse
-      // — ran two beside the UI isolate on a two-core tablet.
-      expect(BrushStrokePreviewCache.rasterWorkersFor(1), 1);
-      expect(BrushStrokePreviewCache.rasterWorkersFor(2), 1);
-      expect(BrushStrokePreviewCache.rasterWorkersFor(4), 3);
-      // Measured on all 53 built-ins: 674 ms at 2, 419 ms at 4, 346 ms at 8.
-      // The ceiling is where the curve flattened, not where the cores ran out.
-      expect(BrushStrokePreviewCache.rasterWorkersFor(20), 4);
-      for (var cores = 2; cores <= 64; cores += 1) {
-        expect(
-          BrushStrokePreviewCache.rasterWorkersFor(cores),
-          lessThanOrEqualTo(cores - 1),
-          reason: '$cores cores must not all go to rasters',
-        );
+    // Q4 (board a-one-pixel-dab-drops-out-by-where-it-lies, 2026-10-25),
+    // F-205 and every law of a dab's: the swatch lays its dabs by the
+    // canvas's own landing. ↩️Laid by a copy of those laws on the CPU
+    // (`layPreviewDab`) till 2026-12-17.
+    test('pixel for pixel, where the tiles it landed lie', () async {
+      // Wider and taller than a tile, so the swatch spans four.
+      const width = 200;
+      const height = 200;
+      final settings = BrushSettings(hardness: 0.6, flow: 0.7);
+      final swatch = await swatchAlpha(settings, width, height);
+      final landed = strokeLandedOn(
+        BitmapSurface(
+          canvasSize: const CanvasSize(width: width, height: height),
+          pasteboardReach: PasteboardReach.none,
+        ),
+        brushStrokeSampleDabs(settings, width, height),
+      );
+      expect(landed, hasLength(4), reason: '⛔premise: four tiles');
+      var inked = 0;
+      for (final (:coord, :tile) in landed) {
+        final pixels = tile.pixels;
+        for (var row = 0; row < tile.size; row += 1) {
+          for (var column = 0; column < tile.size; column += 1) {
+            final x = coord.x * tile.size + column;
+            final y = coord.y * tile.size + row;
+            if (x >= width || y >= height) {
+              continue;
+            }
+            final alpha = pixels[(row * tile.size + column) * 4 + 3];
+            expect(swatch[y * width + x], alpha, reason: '($x, $y)');
+            inked += alpha;
+          }
+        }
       }
+      expect(inked, greaterThan(0), reason: '⛔premise: it lays ink');
     });
   });
 
@@ -517,7 +439,8 @@ void main() {
   // F-205 (유저 2026-09-28): 「필압 약하게하면 해당 선들 겹쳐도 필압에맞춰서
   // 10%만큼만 진해진다」 — the canvas has settled a dab at its opacity since;
   // the swatch multiplied it in until 2026-10-01.
-  test('🚨a swatch\'s dabs settle at their opacity, as the canvas\'s do', () {
+  test('🚨a swatch\'s dabs settle at their opacity, as the canvas\'s do',
+      () async {
     // Every pressure reads as 30% opacity, and a hard full-flow nib crosses
     // itself a pixel apart all along the curve.
     final settings = BrushSettings(
@@ -528,62 +451,12 @@ void main() {
         BrushCurvePoint(1, 0.3),
       ]),
     );
-    final alpha = rasterizeBrushStrokeSample(settings, 96, 32);
+    final alpha = await swatchAlpha(settings, 96, 32);
     expect(
       alpha.reduce((a, b) => a > b ? a : b),
       (0.3 * 255).round(),
       reason: 'piled to its opacity and no further',
     );
-  });
-
-  // Q4 (board a-one-pixel-dab-drops-out-by-where-it-lies, 2026-10-25): the
-  // swatch lays each dab by the canvas's law, its edge's share included.
-  test('🚨a swatch lays a dab as the canvas does — its edge does not pile',
-      () {
-    BrushDab dab(double x, int sequence, double hardness, double opacity) =>
-        BrushDab(
-          center: CanvasPoint(x: x, y: 10.3),
-          color: 0xFF000000,
-          size: 7,
-          opacity: opacity,
-          flow: 0.8,
-          hardness: hardness,
-          pressure: 1,
-          sequence: sequence,
-          tipShape: BrushTipShape.round,
-          antiAlias: BrushAntiAlias.high,
-        );
-    const width = 24;
-    const height = 20;
-    for (final dabs in [
-      [dab(10.2, 0, 1, 1), dab(10.2, 1, 1, 1)],
-      [dab(10.2, 0, 0.4, 0.6), dab(11.1, 1, 0.4, 0.6)],
-    ]) {
-      final swatch = Float64List(width * height);
-      for (final placed in dabs) {
-        layPreviewDab(swatch, width, height, placed);
-      }
-      // ↩️The canvas was the per-pixel reference pipeline till 2026-11-14;
-      // it is the engine now, the only one a stroke lands on (board
-      // `the-off-engine-cpu-commit-lives-only-for-tests`).
-      final canvas = materializeBrushDabSequenceOnBitmapSurface(
-        surface: BitmapSurface(
-          canvasSize: const CanvasSize(width: width, height: height),
-          tileSize: 128,
-        ),
-        sequence: BrushDabSequence(BrushTipStampCache().resolveDabs(dabs)),
-      ).surface.tileAt(TileCoord(x: 0, y: 0))!;
-      for (var y = 0; y < height; y += 1) {
-        for (var x = 0; x < width; x += 1) {
-          final alpha = canvas.byteOffsetForPixel(x: x, y: y) + 3;
-          expect(
-            (swatch[y * width + x] * 255).round(),
-            closeTo(canvas.pixels[alpha], 1),
-            reason: 'hardness ${dabs.first.hardness}, pixel ($x, $y)',
-          );
-        }
-      }
-    }
   });
 
   group('F-176-Q3: a swatch takes a brush\'s tips in turn, as its strokes '
@@ -602,40 +475,42 @@ void main() {
     final dot = tip('dot', whole: false);
 
     // A whole tip apart, so each dab's shape is its own on the swatch.
-    Uint8List swatchOf(List<BrushTipMask> tips, BrushTipOrder order) =>
-        rasterizeBrushStrokeSample(
-          BrushSettings(spacing: 1, tips: tips, tipOrder: order),
-          96,
-          32,
-        );
+    Future<Uint8List> swatchOf(
+      List<BrushTipMask> tips,
+      BrushTipOrder order,
+    ) => swatchAlpha(
+      BrushSettings(spacing: 1, tips: tips, tipOrder: order),
+      96,
+      32,
+    );
 
-    test('each dab draws the tip its turn gives it', () {
-      final turns = swatchOf([block, dot], BrushTipOrder.repeat);
-      expect(turns, isNot(swatchOf([block], BrushTipOrder.repeat)));
-      expect(turns, isNot(swatchOf([dot, block], BrushTipOrder.repeat)));
+    test('each dab draws the tip its turn gives it', () async {
+      final turns = await swatchOf([block, dot], BrushTipOrder.repeat);
+      expect(turns, isNot(await swatchOf([block], BrushTipOrder.repeat)));
+      expect(turns, isNot(await swatchOf([dot, block], BrushTipOrder.repeat)));
     });
 
-    test('a lap that ran out leaves the rest of the swatch bare', () {
+    test('a lap that ran out leaves the rest of the swatch bare', () async {
       bool inkedPast(Uint8List alpha, int column) => [
         for (var y = 0; y < 32; y += 1)
           for (var x = column; x < 96; x += 1) alpha[y * 96 + x],
       ].any((value) => value > 0);
 
       expect(
-        inkedPast(swatchOf([block, block], BrushTipOrder.repeat), 64),
+        inkedPast(await swatchOf([block, block], BrushTipOrder.repeat), 64),
         isTrue,
         reason: 'fixture premise: the stroke reaches that far',
       );
       expect(
-        inkedPast(swatchOf([block, block], BrushTipOrder.oneLap), 64),
+        inkedPast(await swatchOf([block, block], BrushTipOrder.oneLap), 64),
         isFalse,
       );
     });
 
-    test('a random order throws the same at every bake', () {
+    test('a random order throws the same at every bake', () async {
       expect(
-        swatchOf([block, dot], BrushTipOrder.random),
-        swatchOf([block, dot], BrushTipOrder.random),
+        await swatchOf([block, dot], BrushTipOrder.random),
+        await swatchOf([block, dot], BrushTipOrder.random),
       );
     });
   });
@@ -645,12 +520,12 @@ void main() {
   // placement: a tip that follows the stroke never turned on it.
   group('F-434: a swatch places its dabs as its strokes do', () {
     // A hard, flat nib, one pixel apart, on a row tall enough to see it lie.
-    Uint8List swatchOf({
+    Future<Uint8List> swatchOf({
       BrushTipRotationMode rotation = BrushTipRotationMode.fixed,
       double angle = 0,
       double jitter = 0,
       int scatter = 1,
-    }) => rasterizeBrushStrokeSample(
+    }) => swatchAlpha(
       BrushSettings(
         spacing: 0.02,
         roundness: 0.2,
@@ -665,35 +540,43 @@ void main() {
     );
     int inkOf(Uint8List alpha) => alpha.fold(0, (sum, value) => sum + value);
 
-    test('a tip that follows the stroke turns with the curve', () {
+    test('a tip that follows the stroke turns with the curve', () async {
       // Which of the two square angles lays the nib along the row: the one
       // whose fixed line is the thinner — whatever way an angle runs.
-      final along = inkOf(swatchOf(angle: 0)) < inkOf(swatchOf(angle: 90))
+      final along =
+          inkOf(await swatchOf(angle: 0)) < inkOf(await swatchOf(angle: 90))
           ? 0.0
           : 90.0;
       final across = 90 - along;
       expect(
         inkOf(
-          swatchOf(rotation: BrushTipRotationMode.direction, angle: along),
+          await swatchOf(
+            rotation: BrushTipRotationMode.direction,
+            angle: along,
+          ),
         ),
-        lessThan(inkOf(swatchOf(angle: along))),
+        lessThan(inkOf(await swatchOf(angle: along))),
         reason: 'turned along the bends too, its line is thinner still',
       );
       expect(
         inkOf(
-          swatchOf(rotation: BrushTipRotationMode.direction, angle: across),
+          await swatchOf(
+            rotation: BrushTipRotationMode.direction,
+            angle: across,
+          ),
         ),
-        greaterThan(inkOf(swatchOf(angle: across))),
+        greaterThan(inkOf(await swatchOf(angle: across))),
         reason: 'and turned across them, broader',
       );
     });
 
     test('a turn thrown at random and a spray are thrown, the same at every '
-        'bake', () {
-      expect(swatchOf(jitter: 1), isNot(swatchOf()));
-      expect(swatchOf(jitter: 1), swatchOf(jitter: 1));
-      expect(swatchOf(scatter: 3), isNot(swatchOf()));
-      expect(swatchOf(scatter: 3), swatchOf(scatter: 3));
+        'bake', () async {
+      final plain = await swatchOf();
+      expect(await swatchOf(jitter: 1), isNot(plain));
+      expect(await swatchOf(jitter: 1), await swatchOf(jitter: 1));
+      expect(await swatchOf(scatter: 3), isNot(plain));
+      expect(await swatchOf(scatter: 3), await swatchOf(scatter: 3));
     });
   });
 }

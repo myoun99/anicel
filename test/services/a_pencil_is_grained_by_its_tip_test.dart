@@ -14,7 +14,8 @@ import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/services/brush_preset_defaults.dart';
 import 'package:anicel/src/services/brush_tip_mask_defaults.dart';
-import 'package:anicel/src/ui/brush/brush_stroke_preview_cache.dart';
+
+import '../helpers/a_swatch_baked.dart';
 
 const _width = 400;
 
@@ -45,8 +46,8 @@ BrushSettings _unsmoothed(BrushSettings settings) => BrushSettings.fromShape(
   settings.shape.copyWith(antiAlias: BrushAntiAlias.none),
 );
 
-Uint8List _line(BrushSettings settings) =>
-    rasterizeBrushStrokeSample(settings, _width, _height);
+Future<Uint8List> _line(BrushSettings settings) =>
+    swatchAlpha(settings, _width, _height);
 
 /// How far a pixel of the line stands from its neighbour, as a share of the
 /// line's own ink: a smooth band reads near nothing, specks near one.
@@ -80,21 +81,29 @@ void main() {
   // ↩️Till then a picture's tip laid whole at every step, and this read
   // the pencils as drawn.
   test('🗣️with the paper off a pencil\'s tip is still specks — and a round '
-      'tip laid the same way is not', () {
+      'tip laid the same way is not', () async {
     for (final id in _grades) {
       final off = _withoutPaper(_settingsOf(id));
-      final round = _grain(_line(_onARound(off)));
-      expect(_grain(_line(_unsmoothed(off))), greaterThan(0.25), reason: id);
+      final round = _grain(await _line(_onARound(off)));
+      expect(
+        _grain(await _line(_unsmoothed(off))),
+        greaterThan(0.25),
+        reason: id,
+      );
       expect(round, lessThan(0.1), reason: '$id round');
-      expect(_grain(_line(off)), greaterThan(round), reason: '$id as drawn');
+      expect(
+        _grain(await _line(off)),
+        greaterThan(round),
+        reason: '$id as drawn',
+      );
     }
   });
 
   test('🗣️the paper only touches it: on or off, the line lays the same ink '
-      'within a tenth', () {
+      'within a tenth', () async {
     for (final id in _grades) {
-      final on = _ink(_line(_settingsOf(id)));
-      final off = _ink(_line(_withoutPaper(_settingsOf(id))));
+      final on = _ink(await _line(_settingsOf(id)));
+      final off = _ink(await _line(_withoutPaper(_settingsOf(id))));
       expect(on / off, greaterThan(0.9), reason: id);
     }
   });

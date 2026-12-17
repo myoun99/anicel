@@ -1791,6 +1791,34 @@ final class GpuDab {
 
   /// Red, green, blue and alpha, from the low byte.
   final int colour;
+
+  /// The level the dab settles at (dab.wgsl, `dab_source`'s settle).
+  ///
+  /// 🚨★★★A DAB'S OPACITY IS THE LEVEL IT SETTLES AT (F-205, 유저
+  /// 2026-09-28: 「최대 100%로 해두더라도 필압 약하게하면 해당 선들 겹쳐도
+  /// 필압에맞춰서 10%만큼만 진해진다」). A dab raises what is under it
+  /// TOWARDS its opacity, at its flow, and never past it: the ink its
+  /// coverage and flow would lay over nothing, scaled by how much of the way
+  /// to the ceiling is left — (o - d) / (1 - d). Over nothing that is
+  /// exactly the old alpha, so a first dab lands what it always did; where
+  /// dabs pile up they settle at o, not at opaque. ↩️Opacity multiplied the
+  /// dab's alpha like flow did, and a light press piled up to the full
+  /// slider wherever a stroke crossed itself.
+  ///
+  /// ⚠️What is under the dab is its STROKE's own pages: a stroke piles up on
+  /// nothing and composites once — so d is how far the stroke itself has
+  /// got, never the paint below. An opacity of 1 settles at opaque, which is
+  /// plain source-over. An ERASE dab keeps the multiplier: it piles up
+  /// coverage and erases once, and nothing else raises an alpha.
+  ///
+  /// 🚨★★★AN EDGE SETTLES LOWER (board a-one-pixel-dab-drops-out-by-where-
+  /// it-lies Q4, 유저 2026-10-25 「AA 가장자리는 쌓이지 않는다」): where the
+  /// tip's coverage is part edge, the share of it that does not pile
+  /// (`edgeCeiling`) scales the level it settles at, and what it lays toward
+  /// it is the share that piles.
+  ///
+  /// ↩️The law's Dart arithmetic (`settledDabAlpha`) went 2026-12-17 with
+  /// the last that laid by it, the brush swatch, which the engine lays now.
   final double opacity;
   final double flow;
 

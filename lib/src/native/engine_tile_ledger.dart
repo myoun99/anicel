@@ -2001,6 +2001,37 @@ final GpuEngine _engine;
     if (asked.isEmpty) {
       return false;
     }
+    await _copiedHereOnceTold(asked, blocks);
+    StrokeByTheSpan.did(StrokeDid.copied);
+    return asked.length == copyBatch;
+  }
+
+  /// The bytes of [tiles] copied here as a rest copies its batches
+  /// ([copyHereABatch]) — this isolate waiting for no GPU — where the
+  /// engine alone holds them and no copy of them is on its way: what a
+  /// picture read whole off the tiles it landed asks first, so that its
+  /// read waits for nothing (a brush's swatch, `bakeBrushStrokeSample`).
+  Future<void> copyHereOnceTold(
+    List<BitmapTile> tiles, {
+    Allocator blocks = malloc,
+  }) async {
+    final asked = [
+      for (final tile in tiles)
+        if (_slotNow(tile) case final slot?
+            when tile.isOnlyOnEngine && !slot.out && !slot.onItsWay)
+          (tile: tile, slot: slot),
+    ];
+    if (asked.isNotEmpty) {
+      await _copiedHereOnceTold(asked, blocks);
+    }
+  }
+
+  /// [asked]'s bytes copied here, each kept by its tile where it still
+  /// waits for them ([copyHereABatch] has the law).
+  Future<void> _copiedHereOnceTold(
+    List<({BitmapTile tile, _Slot slot})> asked,
+    Allocator blocks,
+  ) async {
     final tiles = [for (final (:tile, slot: _) in asked) tile];
     final block = blocks<Uint8>(tiles.length * gpuTileBytes);
     for (final (tile: _, :slot) in asked) {
@@ -2047,8 +2078,6 @@ final GpuEngine _engine;
       }
       blocks.free(block);
     }
-    StrokeByTheSpan.did(StrokeDid.copied);
-    return asked.length == copyBatch;
   }
 
   /// Whether a rest copies [slot]'s tile ([copyHereABatch]): one with no

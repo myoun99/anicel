@@ -12,9 +12,9 @@ import '../widgets/drawn_again_when_the_screen_stands.dart';
 import 'brush_stroke_preview.dart';
 import 'brush_stroke_preview_cache.dart';
 
-/// How a stroke sample is baked. ⚠️A SEAM FOR TESTS: the real one runs in an
-/// isolate, so a widget test that drove the settings would be measuring the
-/// scheduler rather than this widget's own rule.
+/// How a stroke sample is baked. ⚠️A SEAM FOR TESTS: the real one waits on
+/// the engine, so a widget test that drove the settings would be measuring
+/// the GPU rather than this widget's own rule.
 typedef BrushStrokeRasterize =
     Future<BrushStrokeSample> Function(
       BrushSettings settings,
@@ -40,7 +40,7 @@ typedef BrushStrokeRasterize =
 /// ②**Its requests COALESCE.** At most one bake is in flight and at most one
 /// waits behind it, and the waiting one is always the NEWEST — a drag that
 /// passes through two hundred values bakes what the machine can afford and
-/// lands on the value the hand stopped at. ⛔Without this the worker pool
+/// lands on the value the hand stopped at. ⛔Without this the bake queue
 /// queues every intermediate value and the preview finishes long after the
 /// drag, which on an old tablet is the whole drag spent behind stale work.
 /// It is the law of [LaidWhole], the shape tool's and the screen's.
@@ -57,7 +57,7 @@ class BrushStrokeLivePreview extends StatefulWidget {
 
   final BrushSettings settings;
 
-  /// Null = the shared workers, uncached. See [BrushStrokeRasterize].
+  /// Null = the shared bake queue, uncached. See [BrushStrokeRasterize].
   final BrushStrokeRasterize? rasterize;
 
   @override
@@ -114,7 +114,7 @@ class _BrushStrokeLivePreviewState extends State<BrushStrokeLivePreview>
     try {
       sample = await rasterize(settings, width, height);
     } on Object catch (_) {
-      // A dead worker is the pool's problem to report; the preview simply
+      // A bake that failed is the queue's to get past; the preview simply
       // keeps whatever it was showing.
       if (mounted && _bakes.layingGivenUp()) {
         _bakes.layTheNewest();

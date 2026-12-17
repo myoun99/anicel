@@ -204,16 +204,6 @@ bool tipHoldsAnEdge(BrushDabTipGeometry tip, BrushEdgeLaw law) =>
 double edgeCeiling(double coverage, double pile) =>
     pile > coverage ? coverage / pile : 1.0;
 
-/// What a dab lays toward its edge's [ceiling] ([edgeCeiling]) where it
-/// covers [coverage] after its whole cascade: the share that piles — and
-/// no more than whole, where a dual tip or the paper raised the coverage
-/// past the tip's own. [coverage] itself where the ceiling is 1.
-@pragma('vm:prefer-inline')
-double edgePiledShare(double coverage, double ceiling) {
-  final share = coverage / ceiling;
-  return share < 1.0 ? share : 1.0;
-}
-
 /// [coverage] through [law] — the definition the tile kernel inlines
 /// against hoisted values.
 double brushEdgeApplied(BrushEdgeLaw law, double coverage) {

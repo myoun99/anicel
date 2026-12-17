@@ -637,7 +637,7 @@ fn dab_source(at: u32, x: i32, y: i32, under: u32, paper: u32) -> u32 {
   if (dab_erases(flags) || (opacity == W_ONE && ceiling == W_ONE)) {
     return dab_even(at, blend_mul(blend_mul(norm, effective), flow));
   }
-  // 🚨A DAB'S OPACITY IS THE LEVEL IT SETTLES AT (`settledDabAlpha`): it
+  // 🚨A DAB'S OPACITY IS THE LEVEL IT SETTLES AT (`GpuDab.opacity`): it
   // raises the stroke towards it, never past.
   let settle = blend_mul(opacity, ceiling);
   if (under >= settle) {

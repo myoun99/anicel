@@ -1,8 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/brush_shape.dart';
-import 'package:anicel/src/ui/brush/brush_stroke_preview_cache.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+
+import '../../helpers/a_swatch_baked.dart';
 
 /// 🚨THE FINEST SPACING IS 1% OF THE TIP (유저 2026-09-24: 「간격 최소치 너무
 /// 높지않나? 더 작게 해도 될거같은데 클튜나 포토샵 참고해서」) — Photoshop's
@@ -24,19 +25,19 @@ void main() {
   });
 
   test('the preview steps where the canvas steps — 1% and 1.5% of a large '
-      'tip are different strokes', () {
+      'tip are different strokes', () async {
     // A 140 px row: the preview's tip is about 87 px, so 1% steps one pixel
     // and 1.5% about 1.3. A preview that floored spacing at 2% of its own
     // drew the two alike.
     const width = 400;
     const height = 140;
     final settings = BrushSettings(size: 40, hardness: 0.3, flow: 0.2);
-    final one = rasterizeBrushStrokeSample(
+    final one = await swatchAlpha(
       settings.copyWith(spacing: 0.01),
       width,
       height,
     );
-    final oneAndAHalf = rasterizeBrushStrokeSample(
+    final oneAndAHalf = await swatchAlpha(
       settings.copyWith(spacing: 0.015),
       width,
       height,

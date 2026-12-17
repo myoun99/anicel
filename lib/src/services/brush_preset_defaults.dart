@@ -364,7 +364,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
   // density is how much paper a light touch leaves showing, and
   // [_toothRow] how much of it a full press still does. ⚠️The flows fell
   // with it (to 0.3–0.45): a multiplied tooth only slows how fast a pixel
-  // piles up to its ceiling (`settledDabAlpha`), so at the old flows the
+  // piles up to its ceiling (`GpuDab.opacity`), so at the old flows the
   // dozen stamps a pixel takes along one stroke filled the valleys before
   // the stroke ended — 4B laid flat black (📏F-456 probe, the same stroke).
   //

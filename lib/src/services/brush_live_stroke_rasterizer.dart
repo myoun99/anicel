@@ -189,7 +189,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// 낮춰도 dab 겹치면 100%까지 진해진다」). It has to scale the ACCUMULATED
   /// stroke, once, which is precisely what this mask already does.
   ///
-  /// ⚠️Since F-205 a dab's own opacity IS a ceiling (`settledDabAlpha`: it
+  /// ⚠️Since F-205 a dab's own opacity IS a ceiling (`GpuDab.opacity`: it
   /// settles there), and a constant one settles exactly where this mask
   /// puts the stroke — in exact arithmetic. The slider stays HERE all the
   /// same: one scale of the finished stroke rounds once, the dab route
