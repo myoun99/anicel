@@ -383,7 +383,15 @@ void main() {
   /// registry action, 「Manage presets」 — answered in the other four
   /// languages by id (`shortcutAction.effect-presets-manage`). The ceiling
   /// stood at the count (149) when it came.
-  const untranslatedElsewhere = 150;
+  ///
+  /// 156 (F-714-Q4 a, the tool modifiers as shortcut rows, 2026-12-17): the
+  /// English rows of six new registry actions, one a meaning — 「Constrain
+  /// (one way · 45° · ratio)」 · 「Add to the selection」 · 「Subtract from
+  /// the selection」 · 「Scale from the far corner」 · 「Draw from the
+  /// centre」 · 「Grab the text box while typing」 — each answered in the
+  /// other four languages by id (`shortcutAction.tool-modifier-*`). The
+  /// ceiling stood at the count (150) when they came.
+  const untranslatedElsewhere = 156;
 
   test('🚨F-37: the rest of lib/src/ui only ever gets more translated', () {
     final hasLetter = RegExp('[A-Za-z]');
