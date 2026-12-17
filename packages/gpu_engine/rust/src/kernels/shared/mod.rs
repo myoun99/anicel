@@ -204,6 +204,11 @@ const FOREIGN_COMPILE_STACK: usize = 64 << 20;
 /// outgrow ([`FOREIGN_COMPILE_STACK`]) whatever thread asked — in the
 /// engine's turn at the compiler, as its own kernels' are
 /// (`CompilerTurn`, in `device.rs`).
+///
+/// ⚠️A pipeline the driver would not make reaches a scope only where wgpu
+/// does not take it for a lost device — which no scope hears: on Vulkan
+/// that is the engine's own patch (vendor/wgpu-hal, vulkan/mod.rs
+/// `map_pipeline_err`; board fx-plugin-sdk-publish, 2026-12-17).
 pub(crate) fn pipeline_or_why(engine: &Engine, sources: &[&str], entry: &str) -> Result<wgpu::ComputePipeline, String> {
     waited_here();
     let (device, source, entry) = (engine.device().clone(), sources.join("\n"), entry.to_owned());

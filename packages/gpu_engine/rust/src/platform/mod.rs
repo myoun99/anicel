@@ -46,6 +46,8 @@ mod apple;
 mod linux;
 #[cfg(any(target_os = "android", target_os = "linux"))]
 mod vulkan;
+#[cfg(all(test, any(target_os = "android", target_os = "linux")))]
+mod vulkan_tests;
 #[cfg(all(test, any(windows, target_os = "linux")))]
 mod kept_tests;
 #[cfg(not(any(

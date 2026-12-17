@@ -897,7 +897,7 @@ impl super::Device {
                 Ok(mut made) => Ok((made.pop().unwrap(), cache, took)),
                 Err((_, error)) => {
                     unsafe { self.shared.raw.destroy_pipeline_cache(cache, None) };
-                    Err(super::map_pipeline_err(error).into())
+                    Err(super::map_pipeline_err(error, wgt::ShaderStages::COMPUTE))
                 }
             }
         };
@@ -2313,7 +2313,7 @@ impl crate::Device for super::Device {
                 self.shared
                     .raw
                     .create_graphics_pipelines(pipeline_cache, &vk_infos, None)
-                    .map_err(|(_, e)| super::map_pipeline_err(e))
+                    .map_err(|(_, e)| super::map_pipeline_err(e, super::stages_named(&stages)))
             }?
         };
 
@@ -2405,7 +2405,7 @@ impl crate::Device for super::Device {
                         self.shared
                             .raw
                             .create_compute_pipelines(pipeline_cache, &vk_infos, None)
-                            .map_err(|(_, e)| super::map_pipeline_err(e))
+                            .map_err(|(_, e)| super::map_pipeline_err(e, wgt::ShaderStages::COMPUTE))
                     }?
                 };
 
@@ -2546,7 +2546,7 @@ impl crate::Device for super::Device {
                 &create_infos,
                 None,
             )
-            .map_err(|(_, e)| super::map_pipeline_err(e))
+            .map_err(|(_, e)| super::map_pipeline_err(e, super::stages_named(&stages)))
         }?;
 
         if let Some(raw_module) = compiled_ray_gen.temp_raw_module {
