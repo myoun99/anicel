@@ -464,6 +464,14 @@ class _FramePictureViewState extends State<FramePictureView>
   /// show ([_keptUnder]).
   FramePictureKey? _keptAs;
 
+  /// The frame the picture shown was taken for — the one [_letGo] asks
+  /// whether this view leaves it for another picture of ([_frameShown]).
+  ({CutId cut, int frame})? _keptFor;
+
+  /// The frame this view is handed now.
+  ({CutId cut, int frame}) get _frameShown =>
+      (cut: widget.picture.cut.id, frame: widget.picture.frameIndex);
+
   /// The key this view asked to be made ([FramePictureView.laysWhatItMisses]).
   FramePictureKey? _making;
 
@@ -830,7 +838,7 @@ class _FramePictureViewState extends State<FramePictureView>
     }
     if (_standsMeanwhile) {
       // Drawn as it stands until its picture is there.
-      _letGo(_store);
+      _letGo(_store, forAnother: true);
       _showing = key;
     }
   }
@@ -867,9 +875,10 @@ class _FramePictureViewState extends State<FramePictureView>
       _drawnOn = _celNow();
       return;
     }
-    _letGo(_store);
+    _letGo(_store, forAnother: true);
     _store.retainPin(key);
     _keptAs = key;
+    _keptFor = _frameShown;
     _shown = there.hold();
     there.addListener(_written);
     _showing = key;
@@ -888,7 +897,7 @@ class _FramePictureViewState extends State<FramePictureView>
   /// A frame with nothing of it to wait for — its page alone where nothing
   /// is drawn live, or one whose making threw — drawn as it stands.
   void _standAsStored(FramePictureKey key) {
-    _letGo(_store);
+    _letGo(_store, forAnother: true);
     final now = _pictures.drawingNow(widget.nodes, widget.picture);
     _asItStands = now.frame;
     _showing = key;
@@ -1354,13 +1363,30 @@ class _FramePictureViewState extends State<FramePictureView>
   /// A picture kept as this view's own goes with it: what it holds past
   /// the frame's stored pixels is no picture of the frame's
   /// ([FramePictureKey.standingOn]).
-  void _letGo(EngineFramePictureStore<FramePictureKey> store) {
+  ///
+  /// 🚨LEFT [forAnother] PICTURE OF THE FRAME IT WAS TAKEN FOR, it goes
+  /// unless a step of the window the line holds wants it or another screen
+  /// holds it ([HeldNodesLine.letGoUnwanted]) — the law a panel's and a
+  /// shot's pictures go by (F-533): the frame changed under the screen — a
+  /// value dragged, an edit no picture is moved by — and what it was is
+  /// what no one asks for again. A frame left for another frame stays as
+  /// it was: the window it lies in is the line's to keep (card an-effect-
+  /// drag-fills-the-frame-pictures-line). 🔬↩️Left in the store till the
+  /// line ran out, a blur value dragged 180 steps over S5_BA cut 352 held a
+  /// picture of every value passed over — 444 → 4,088 MB of the 6,244 the
+  /// line had, and none let go 4 s after the release (2026-12-17, test VM).
+  void _letGo(
+    EngineFramePictureStore<FramePictureKey> store, {
+    bool forAnother = false,
+  }) {
     if (_shown case final picture?) {
       picture.removeListener(_written);
       final kept = _keptAs!;
       store.releasePin(kept);
       if (kept.standingFor != null) {
         store.letGo(kept);
+      } else if (forAnother && _keptFor == _frameShown) {
+        _pictures.line?.letGoUnwanted(kept);
       }
       picture.release();
     }
@@ -1368,6 +1394,7 @@ class _FramePictureViewState extends State<FramePictureView>
     _asItStands = null;
     _showing = null;
     _keptAs = null;
+    _keptFor = null;
     _held = null;
   }
 

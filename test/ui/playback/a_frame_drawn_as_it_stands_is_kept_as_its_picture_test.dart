@@ -3,7 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/services/playback/frame_demand.dart' show FrameGhosts;
+import 'package:anicel/src/services/playback/frame_demand.dart'
+    show DemandedPicture, FrameGhosts;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -31,7 +32,10 @@ import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/picture_writes.dart';
+import 'package:anicel/src/ui/playback/engine_frame_picture_store.dart'
+    show EngineFramePictureStore;
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
+import 'package:anicel/src/ui/playback/frame_pictures.dart' show HeldNodesLine;
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart'
     show FramePictureKey;
@@ -142,8 +146,9 @@ void main() {
   /// laid, on a file put on screen already; the row a pen is on drawn by a
   /// painter whose stroke on its way is [overlay].
   ({StackRun run, StoreTellingItsWrites store, LiveRows live}) standing(
-    ActiveStrokeOverlayModel overlay,
-  ) {
+    ActiveStrokeOverlayModel overlay, {
+    HeldNodesLine? line,
+  }) {
     final cels = BrushFrameStore();
     keepInAFile(cels, {
       inked: aCelOf(fill),
@@ -158,6 +163,7 @@ void main() {
       store,
       canvasSize: canvasSize,
       stackOf: (_) => treeOf(),
+      line: line,
     );
     run.pictures.putOnScreen();
     return (
@@ -189,14 +195,15 @@ void main() {
   Widget shown(
     StackRun run,
     LiveRows live,
-    List<CompositeNode<CanvasStackRow>> nodes,
-  ) => onAScreen(
+    List<CompositeNode<CanvasStackRow>> nodes, {
+    DemandedPicture? at,
+  }) => onAScreen(
     screen,
     size: viewSize,
     under: under,
     view: standingOn(
       run,
-      picture: frame,
+      picture: at ?? frame,
       nodes: nodes,
       viewport: view,
       live: live,
@@ -219,10 +226,11 @@ void main() {
   Future<FramePictureKey> handed(
     WidgetTester tester,
     ({StackRun run, StoreTellingItsWrites store, LiveRows live}) standing,
-    List<CompositeNode<CanvasStackRow>> tree,
-  ) async {
-    await tester.pumpWidget(shown(standing.run, standing.live, tree));
-    final key = standing.run.pictures.keyOfStack(tree, frame);
+    List<CompositeNode<CanvasStackRow>> tree, {
+    DemandedPicture? at,
+  }) async {
+    await tester.pumpWidget(shown(standing.run, standing.live, tree, at: at));
+    final key = standing.run.pictures.keyOfStack(tree, at ?? frame);
     expect(
       await settleAsync(tester, () => standing.store.holds(key)),
       isTrue,
@@ -298,6 +306,74 @@ void main() {
       reason: '⛔premise: each value drawn as it stands',
     );
     expect(await heldOnceWeighed(), one, reason: 'the values passed over');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // 🔬A blur value dragged 180 steps over S5_BA cut 352 held a picture of
+  // every value passed over — the store 444 → 4,088 MB, none let go 4 s
+  // after the release (card an-effect-drag-fills-the-frame-pictures-line,
+  // 2026-12-17, test VM).
+  testWidgets('🚨a value dragged: the picture of each value passed over is '
+      'let go as the canvas leaves it, but where the line wants it — the '
+      'law a panel\'s and a shot\'s go by', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final line = _LineWanting();
+    final canvas = standing(anOverlay(), line: line);
+    line.store = canvas.store;
+    await theCelsRead(tester, canvas.run);
+    final first = await handed(tester, canvas, treeOf());
+    line.wanted.add(first);
+
+    final passed = [
+      for (final opacity in [0.75, 0.5, 0.25])
+        await handed(tester, canvas, treeOf(opacity: opacity)),
+    ];
+
+    expect(line.asked, [first, passed[0], passed[1]]);
+    expect(
+      [for (final key in passed) canvas.store.holds(key)],
+      [false, false, true],
+      reason: 'the values passed over let go, the one shown held',
+    );
+    expect(
+      canvas.store.holds(first),
+      isTrue,
+      reason: 'one a step of the window wants stays',
+    );
+    await tester.pumpWidget(const SizedBox());
+    expect(
+      line.asked,
+      hasLength(3),
+      reason: 'a screen that goes leaves its frame as it is',
+    );
+  });
+
+  testWidgets('a frame left for another frame is left as it is: its window '
+      'is the line\'s to keep', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final line = _LineWanting();
+    final canvas = standing(anOverlay(), line: line);
+    line.store = canvas.store;
+    await theCelsRead(tester, canvas.run);
+    final first = await handed(tester, canvas, treeOf());
+
+    final next = await handed(
+      tester,
+      canvas,
+      treeOf(opacity: 0.5),
+      at: (
+        cut: cut,
+        frameIndex: 1,
+        paintPaper: false,
+        ghosts: FrameGhosts.none,
+      ),
+    );
+
+    expect(next, isNot(first), reason: '⛔premise: another picture');
+    expect(line.asked, isEmpty);
+    expect(canvas.store.holds(first), isTrue);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -443,4 +519,30 @@ void main() {
     );
     expect(store.holds(another), isTrue);
   });
+}
+
+/// A playback line whose window wants the pictures of [wanted] alone,
+/// letting go of every other a screen leaves, as the budget's does
+/// (`PlaybackCacheBudget.letGoUnwanted`) — and saying which it was asked of.
+final class _LineWanting implements HeldNodesLine {
+  late EngineFramePictureStore<FramePictureKey> store;
+  final wanted = <FramePictureKey>{};
+  final asked = <FramePictureKey>[];
+
+  @override
+  int get bytesForNodes => 1 << 30;
+
+  @override
+  int get bytesLeftFree => 1 << 30;
+
+  @override
+  void giveWayToNodes() {}
+
+  @override
+  void letGoUnwanted(FramePictureKey key) {
+    asked.add(key);
+    if (!wanted.contains(key)) {
+      store.letGoUnpinned(key);
+    }
+  }
 }

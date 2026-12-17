@@ -218,6 +218,7 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
   /// Asked of the one picture ([FramePictures.wantedWithin]): the window is
   /// walked as far as the step that wants it, and whole only for one no
   /// step does.
+  @override
   void letGoUnwanted(FramePictureKey key) {
     final demand = _run.demand;
     if (demand == null ||

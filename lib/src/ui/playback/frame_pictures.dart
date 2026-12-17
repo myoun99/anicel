@@ -301,6 +301,10 @@ abstract interface class HeldNodesLine {
 
   /// The frames' pictures give way to what the nodes hold now.
   void giveWayToNodes();
+
+  /// Lets go of [key]'s picture where no step of the window the line holds
+  /// wants it and no screen holds it — asked as a screen leaves it.
+  void letGoUnwanted(FramePictureKey key);
 }
 
 /// 🚨★★★A FRAME IS MADE ONCE, AS ONE PICTURE (one-picture-per-frame ②-2,
