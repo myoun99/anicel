@@ -2507,17 +2507,12 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   /// [cel] as the window of a picture that would not read names it
-  /// ([unreadCelNamed]) — a sheet's ink as its cut's sheet handwriting, the
-  /// words the memory window names it by; by its row's id where its row is
-  /// gone.
-  String _unreadCelNamed(BrushFrameKey cel) {
-    final cut = _session.cutById(cel.cutId);
-    if (_session.renderCaches.sheetInkStoreFor(cel) != null) {
-      final ink = AppText.strings.memoryItemSheetInk;
-      return cut == null ? ink : '${cut.name} $ink';
-    }
-    return unreadCelNamed(cut, cel) ?? cel.layerId.value;
-  }
+  /// ([unreadPictureNamed]).
+  String _unreadCelNamed(BrushFrameKey cel) => unreadPictureNamed(
+    cel,
+    cut: _session.cutById(cel.cutId),
+    ofASheet: _session.renderCaches.sheetInkStoreFor(cel) != null,
+  );
 
   /// 🚨[render], a frame or a file of the run under way, drawn past each
   /// picture that would not read this moment ([UnreadCelsOfARun.past]): the

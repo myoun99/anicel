@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart' show BuildContext, Listenable;
 import '../../models/app_frame_count_settings.dart';
 import '../../models/attached_mode.dart';
 import '../../models/attached_placement.dart';
+import '../../models/brush_frame_key.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame.dart' show InbetweenMark;
 import '../../models/pill_subject.dart';
@@ -18,12 +19,16 @@ import '../../models/track_transform_lane_carrier.dart'
     show trackIdOfTransformLaneCarrier;
 import '../../models/track_id.dart';
 import '../../models/working_panel.dart';
+import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/command.dart' show WorkAhead;
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
+import '../dialogs/unread_cel_window.dart'
+    show askOfAnUnreadCel, unreadCelWhyWords, waysToTakePastAnUnreadCel;
 import '../editor_command_actions.dart'
     show createActiveInstance, refuseForUnreadRows;
 import '../editor_session_manager.dart';
+import '../export/unread_cels_of_a_run.dart' show unreadPictureNamed;
 import '../paste_linked_asking_first.dart';
 import '../session/block_naming.dart'
     show AutoNameCuts, AutoNamePlan, AutoNameTargets;
@@ -224,6 +229,13 @@ abstract class ToolbarPanelContext {
   /// for the key (T25's law).
   AutoNameTargets? get autoNameTargets;
 
+  /// [cel], a picture a press here would not read this moment, as the
+  /// window of such a picture names it ([unreadPictureNamed]).
+  String unreadPictureName(BrushFrameKey cel);
+
+  /// Reads [cel] again where it is kept — whether it reads now.
+  Future<bool> readPictureAgain(BrushFrameKey cel);
+
   /// Where a press here puts up the app's wait window — the widget the
   /// press came through. Without one (a test's context) the press is taken
   /// at once, and a paste records no carried medium it has not held.
@@ -308,40 +320,83 @@ extension ToolbarSharedPresses on ToolbarPanelContext {
   ///
   /// The blocks a press lands on and the work it does ahead of them are one
   /// reach: the work is over those very blocks, asked of the same board.
+  ///
+  /// 🚨A picture it reads that would not read this moment is asked of
+  /// ([_pastUnreadPictures]) once the wait window is down.
   void Function() _behindTheWaitWindow(
     String actionId,
     void Function() press, {
     required ({Iterable<Object> blocks, WorkAhead? ahead}) Function() reaches,
     WorkAhead? Function()? holding,
-  }) => () {
-    final context = waitIn;
-    if (context == null) {
-      press();
-      return;
-    }
-    final named = _windowOf(actionId);
-    final held = holding?.call();
-    if (held != null) {
+  }) {
+    late final void Function() pressed;
+    return pressed = () {
+      final context = waitIn;
+      if (context == null) {
+        press();
+        return;
+      }
+      final named = _windowOf(actionId);
       unawaited(
-        workAheadBehindTheWaitWindow(
-          context,
-          press,
-          window: named,
-          ahead: held,
-        ),
+        _pastUnreadPictures(context, again: pressed, () {
+          final held = holding?.call();
+          if (held != null) {
+            return workAheadBehindTheWaitWindow(
+              context,
+              press,
+              window: named,
+              ahead: held,
+            );
+          }
+          final (:blocks, :ahead) = reaches();
+          return takeBehindTheWaitWindow(
+            context,
+            (ahead: ahead, step: press),
+            window: named,
+            blocks: blocks,
+          );
+        }),
       );
+    };
+  }
+
+  /// 🚨[take] — a press behind the wait window — past a picture it reads
+  /// that would not read this moment: it stops before it takes anything
+  /// (a copy's, a cut's strict read), and the window of such a picture asks
+  /// of it ([waysToTakePastAnUnreadCel]) — 🗣️an-edit-can-start-from-an-
+  /// empty-cel-when-its-room-file-misses-a-read-Q3 a (유저 2026-12-17: 「다시
+  /// 읽기 = 마저 한다 · 버튼 둘(취소 · 다시 읽기)」): read again, [again]
+  /// presses it anew, the take carried on to its end; cancelled, nothing
+  /// changes. ↩️The miss went to the app's caught errors, the hand told
+  /// nothing (브러시 0f5c7c43a stopped the take till this window came).
+  Future<void> _pastUnreadPictures(
+    BuildContext context,
+    Future<void> Function() take, {
+    required void Function() again,
+  }) async {
+    final CelUnreadableNow miss;
+    try {
+      await take();
+      return;
+    } on CelUnreadableNow catch (unread) {
+      miss = unread;
+    }
+    if (!context.mounted) {
       return;
     }
-    final (:blocks, :ahead) = reaches();
-    unawaited(
-      takeBehindTheWaitWindow(
-        context,
-        (ahead: ahead, step: press),
-        window: named,
-        blocks: blocks,
+    var read = false;
+    await askOfAnUnreadCel(
+      context,
+      what: [unreadPictureName(miss.cel)],
+      why: unreadCelWhyWords([miss]),
+      ways: waysToTakePastAnUnreadCel(
+        readAgain: () async => read = await readPictureAgain(miss.cel),
       ),
     );
-  };
+    if (read) {
+      again();
+    }
+  }
 
   /// The window [actionId]'s press stands behind, under the action's name:
   /// 붙여넣기's and 복제's own, the work window for the rest.
@@ -391,6 +446,17 @@ enum _Board { text, rows, effects, keys, frames, cuts }
 /// copied.
 mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
   EditorSessionManager get session;
+
+  @override
+  String unreadPictureName(BrushFrameKey cel) => unreadPictureNamed(
+    cel,
+    cut: session.cutById(cel.cutId),
+    ofASheet: session.renderCaches.sheetInkStoreFor(cel) != null,
+  );
+
+  @override
+  Future<bool> readPictureAgain(BrushFrameKey cel) =>
+      session.renderCaches.storeOf(cel).readAgain(cel);
 
   /// Whether the cuts in hand hold a row of a kind this build has no word
   /// for, which no copy, 잘라내기 or duplicate of them takes — told in

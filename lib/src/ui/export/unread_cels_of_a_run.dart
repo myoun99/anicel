@@ -123,3 +123,20 @@ String? unreadCelNamed(Cut? cut, BrushFrameKey cel) {
     null => layer.name,
   };
 }
+
+/// The one name every window of a picture that would not read gives [cel]
+/// of [cut] — the export's and a take's alike: a sheet's handwriting
+/// ([ofASheet]) by its cut, 「<컷> 용지 손글씨」 as the memory window says it
+/// (브러시/렌더링, 12-17); a cel by its row and frame ([unreadCelNamed]),
+/// its row's id where the row is gone.
+String unreadPictureNamed(
+  BrushFrameKey cel, {
+  required Cut? cut,
+  required bool ofASheet,
+}) {
+  if (ofASheet) {
+    final ink = AppText.strings.memoryItemSheetInk;
+    return cut == null ? ink : '${cut.name} $ink';
+  }
+  return unreadCelNamed(cut, cel) ?? cel.layerId.value;
+}

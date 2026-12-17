@@ -905,6 +905,8 @@ enum AppStrings {
   String get unreadCelReadAgain => _s('unreadCelReadAgain');
   String get unreadCelReadAgainToDraw => _s('unreadCelReadAgainToDraw');
   String get unreadCelReadAgainToExport => _s('unreadCelReadAgainToExport');
+  String get unreadCelReadAgainToCarryOn => _s('unreadCelReadAgainToCarryOn');
+  String get unreadCelCancelTakeTip => _s('unreadCelCancelTakeTip');
   String get unreadCelLastSaved => _s('unreadCelLastSaved');
   String get unreadCelLastSavedTip => _s('unreadCelLastSavedTip');
   String get unreadCelNoLastSavedTip => _s('unreadCelNoLastSavedTip');
@@ -3375,6 +3377,12 @@ enum AppStrings {
     'unreadCelReadAgainToExport':
         'Nothing is lost. If it reads, the export goes on with it; if not, '
         'the window stays.',
+    'unreadCelReadAgainToCarryOn':
+        'Nothing is lost. If it reads, this window closes and what you '
+        'pressed carries on to the end; if not, the window stays.',
+    'unreadCelCancelTakeTip':
+        'Changes nothing: the clipboard, the drawings and the references '
+        'stay as they are.',
     'unreadCelLastSaved': 'Load the last saved',
     'unreadCelLastSavedTip':
         'Puts this drawing as it was last saved in its place. What was done '
@@ -5217,6 +5225,9 @@ enum AppStrings {
         '失うものはありません。読めればこの画面が閉じ、その絵にそのまま描けます。読めなければ画面は残ります。',
     'unreadCelReadAgainToExport':
         '失うものはありません。読めればその絵を入れて書き出しを続けます。読めなければ画面は残ります。',
+    'unreadCelReadAgainToCarryOn':
+        '失うものはありません。読めればこの画面が閉じ、押した操作を続けて終えます。読めなければ画面は残ります。',
+    'unreadCelCancelTakeTip': '何も変えません。クリップボード・絵・参照はそのままです。',
     'unreadCelLastSaved': '最後の保存版を読み込む',
     'unreadCelLastSavedTip':
         'この絵を最後に保存したときの絵に置き換えます。その保存のあとにこの絵にした作業は失われ、元に戻すでは戻りません。',
@@ -7517,6 +7528,9 @@ enum AppStrings {
         '잃는 것은 없습니다. 읽히면 창이 닫히고 그 그림에 그대로 그립니다. 안 읽히면 창이 남습니다.',
     'unreadCelReadAgainToExport':
         '잃는 것은 없습니다. 읽히면 그 그림을 넣어 내보내기를 이어 갑니다. 안 읽히면 창이 남습니다.',
+    'unreadCelReadAgainToCarryOn':
+        '잃는 것은 없습니다. 읽히면 창이 닫히고 누른 동작을 이어서 끝냅니다. 안 읽히면 창이 남습니다.',
+    'unreadCelCancelTakeTip': '아무것도 바꾸지 않습니다. 클립보드 · 그림 · 참조가 그대로 남습니다.',
     'unreadCelLastSaved': '마지막 저장 판 불러오기',
     'unreadCelLastSavedTip':
         '이 그림을 마지막으로 저장했을 때의 그림으로 바꿉니다. 그 저장 뒤 이 그림에 한 작업은 사라지고, 실행 취소로 돌아오지 않습니다.',
@@ -9886,6 +9900,12 @@ enum AppStrings {
     'unreadCelReadAgainToExport':
         "Rien n'est perdu. S'il se lit, l'export continue avec lui ; sinon, "
         'la fenêtre reste.',
+    'unreadCelReadAgainToCarryOn':
+        "Rien n'est perdu. S'il se lit, cette fenêtre se ferme et l'action "
+        "demandée va jusqu'au bout ; sinon, la fenêtre reste.",
+    'unreadCelCancelTakeTip':
+        'Ne change rien : le presse-papiers, les dessins et les références '
+        'restent tels quels.',
     'unreadCelLastSaved': "Charger l'enregistré",
     'unreadCelLastSavedTip':
         'Remplace ce dessin par celui du dernier enregistrement. Ce qui y a '
@@ -12315,6 +12335,8 @@ enum AppStrings {
     'unreadCelReadAgain': '重新读取',
     'unreadCelReadAgainToDraw': '不会丢失任何内容。读取成功则关闭此窗口，可在该画面上照常绘制；读取失败则窗口保留。',
     'unreadCelReadAgainToExport': '不会丢失任何内容。读取成功则带上该画面继续导出；读取失败则窗口保留。',
+    'unreadCelReadAgainToCarryOn': '不会丢失任何内容。读取成功则关闭此窗口，并继续完成所按的操作；读取失败则窗口保留。',
+    'unreadCelCancelTakeTip': '不做任何更改：剪贴板、画面和参照均保持原样。',
     'unreadCelLastSaved': '载入上次保存的画面',
     'unreadCelLastSavedTip': '将此画面换成上次保存时的画面。该次保存之后对此画面所做的工作将丢失，且撤销无法恢复。',
     'unreadCelNoLastSavedTip': '项目文件中没有此画面的保存版本——它从未被保存过。',

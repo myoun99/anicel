@@ -256,6 +256,35 @@ List<UnreadCelWay> waysToExportPastAnUnreadCel({
   ];
 }
 
+/// The ways out of a take — a copy, a cut, … — that met a picture that would
+/// not read — 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-
+/// misses-a-read-Q3 a (유저 2026-12-17: 「다시 읽기 = 마저 한다 · 버튼 둘(취소
+/// · 다시 읽기)」): a cancel that changes nothing — the clipboard, the cels,
+/// the references as they were —, and [readAgain], the take carried on to
+/// its end once it reads. ⛔No 초기화 or last saved: a take only reads, and
+/// is no door to changing the picture it reads.
+List<UnreadCelWay> waysToTakePastAnUnreadCel({
+  required Future<bool> Function() readAgain,
+}) {
+  final strings = AppText.strings;
+  return [
+    UnreadCelWay(
+      label: strings.commonCancel,
+      key: const ValueKey<String>('unread-cel-cancel'),
+      tooltip: strings.unreadCelCancelTakeTip,
+      press: () async => true,
+      walksAway: true,
+    ),
+    UnreadCelWay(
+      label: strings.unreadCelReadAgain,
+      key: const ValueKey<String>('unread-cel-read-again'),
+      tooltip: strings.unreadCelReadAgainToCarryOn,
+      emphasis: AppWindowActionEmphasis.primary,
+      press: readAgain,
+    ),
+  ];
+}
+
 class _UnreadCelWindow extends StatefulWidget {
   const _UnreadCelWindow({
     required this.what,
