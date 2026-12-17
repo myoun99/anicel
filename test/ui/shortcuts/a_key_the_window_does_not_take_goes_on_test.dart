@@ -77,8 +77,10 @@ void main() {
     expect(pressed, isEmpty);
   });
 
-  testWidgets('a window taking no key while it runs lets every key on — '
-      'Enter too', (tester) async {
+  // I-153-Q2: an export under way moves no list — a key the window binds
+  // goes on to none of its own while it runs.
+  testWidgets('a window taking no key while it runs stops every key it '
+      'binds there: Enter runs nothing and presses nothing', (tester) async {
     final (:pressed, :ran) = await pumpFunnel(
       tester,
       admits: (_) => true,
@@ -86,7 +88,7 @@ void main() {
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
-    expect(pressed, ['出力']);
+    expect(pressed, isEmpty);
     expect(ran, isEmpty);
   });
 }

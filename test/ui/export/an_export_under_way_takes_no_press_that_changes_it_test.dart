@@ -59,7 +59,9 @@ import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/export_format_pick.dart';
 import '../../helpers/paper_editing_kit.dart';
 import '../../helpers/poll_until.dart';
+import '../../helpers/settle_async.dart';
 import '../../helpers/temp_dir.dart';
+import '../../helpers/text_finders.dart';
 import '../../helpers/the_tree_goes_first.dart';
 
 /// A movie run that writes one byte where the movie goes, at once — so a
@@ -747,7 +749,7 @@ void main() {
         find
             .descendant(
               of: keyed('export-run-button'),
-              matching: find.byType(Text),
+              matching: find.anyText(),
             )
             .first,
       ),
@@ -759,16 +761,14 @@ void main() {
       expect(await pollUntil(() => window.runsHeld() == 1), isTrue);
       window.release();
     });
-    for (var turn = 0; turn < 200; turn++) {
-      await tester.pump();
-      if (keyed('export-cancel-button').evaluate().isEmpty) {
-        break;
-      }
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-    }
-    expect(keyed('export-cancel-button'), findsNothing, reason: 'it ran out');
+    expect(
+      await settleAsync(
+        tester,
+        () => keyed('export-cancel-button').evaluate().isEmpty,
+      ),
+      isTrue,
+      reason: 'it ran out',
+    );
     expect(window.invoked, isNot(contains(EditorActionIds.confirm)));
   });
 

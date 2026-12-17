@@ -33,7 +33,9 @@ class EditorKeyFunnel extends StatelessWidget {
   final EditorKeyRoad road;
 
   /// False stands every key and hold down — the window takes none while
-  /// it runs.
+  /// it runs: a bound key stops here and runs nothing, and goes on to none
+  /// of the window's own keys either (I-153-Q2: an export under way moves
+  /// no list).
   final bool enabled;
 
   /// Which bound actions reach the funnel; null lets every one through.
@@ -53,8 +55,8 @@ class EditorKeyFunnel extends StatelessWidget {
         actions: {
           EditorActionIntent: _TheRoad(
             takes: (actionId) =>
-                enabled && (admits?.call(actionId) ?? true),
-            runs: road.invoke,
+                !enabled || (admits?.call(actionId) ?? true),
+            runs: enabled ? road.invoke : (_) {},
           ),
         },
         child: child!,
@@ -64,10 +66,10 @@ class EditorKeyFunnel extends StatelessWidget {
   );
 }
 
-/// The funnel's one action: a bound key whose action [takes] admits runs
-/// into the road; one it does not is no action here, and the key goes on
-/// as if nothing bound it — to the app's own keys, Enter pressing the
-/// button the keyboard is on. The held keys are not this road's
+/// The funnel's one action: a bound key [takes] stops here and [runs]; one
+/// it does not is no action here, and the key goes on as if nothing bound
+/// it — to the app's own keys, Enter pressing the button the keyboard is
+/// on. The held keys are not this road's
 /// ([EditorKeyRoad.onHoldKey]) and go first: 🗣️-Q1 = move (유저
 /// 2026-12-17 「Space 는 이동 — Enter 만 버튼」) — with the keyboard on a
 /// button, Space held is the pan and the button is pressed by Enter;
