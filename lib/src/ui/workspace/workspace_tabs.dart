@@ -49,7 +49,7 @@ class _WorkspaceTabs {
     void press() => unawaited(
       takePastAnUnreadPicture(
         context,
-        unread: UnreadPicturesOf(session),
+        unread: session.unreadPictures,
         again: press,
         () {
           final tool = _state._brushTool.value;

@@ -14,7 +14,6 @@ import '../dialogs/app_confirm_dialog.dart' show NoticeDetails, showAppNotice;
 import '../dialogs/app_progress_dialog.dart';
 import '../dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import '../editor_session_manager.dart';
-import '../session/unread_pictures_of.dart';
 import '../text/app_strings.dart';
 import 'merge_layer_rows.dart' show layBakedPictures;
 
@@ -81,7 +80,7 @@ Future<void> rasterizeReferenceRows(
 ) => takePastAnUnreadPicture(
   context,
   () => _rasterizeOnce(context, session, targets),
-  unread: UnreadPicturesOf(session),
+  unread: session.unreadPictures,
   again: () => unawaited(rasterizeReferenceRows(context, session, targets)),
 );
 

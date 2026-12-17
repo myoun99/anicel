@@ -12,7 +12,6 @@ import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
 import '../dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import '../editor_session_manager.dart';
-import '../session/unread_pictures_of.dart';
 import '../shortcuts/editor_action_icons.dart'
     show editorActionGlyph, editorActionIcon;
 import '../shortcuts/editor_action_registry.dart';
@@ -140,7 +139,7 @@ class ColourEditRows {
     void press() => unawaited(
       takePastAnUnreadPicture(
         context,
-        unread: UnreadPicturesOf(session),
+        unread: session.unreadPictures,
         again: press,
         () {
           final made = pressed();

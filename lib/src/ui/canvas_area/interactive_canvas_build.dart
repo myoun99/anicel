@@ -502,7 +502,7 @@ class _InteractiveCanvasBuild {
                 ahead: cut.ahead,
               );
             },
-            unread: UnreadPicturesOf(session),
+            unread: session.unreadPictures,
             again: press,
           ),
         );
@@ -515,7 +515,7 @@ class _InteractiveCanvasBuild {
           takePastAnUnreadPicture(
             context,
             () async => take(),
-            unread: UnreadPicturesOf(session),
+            unread: session.unreadPictures,
             again: press,
           ),
         );

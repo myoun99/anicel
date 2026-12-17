@@ -34,7 +34,6 @@ import '../session/effects_and_fx.dart'
 import '../session/frame_clipboard.dart' show ClipboardPlace;
 import '../session/storyboard_cursor.dart'
     show CommaTarget, StoryboardCursorCutBlock;
-import '../session/unread_pictures_of.dart';
 import '../session/what_a_copy_brings.dart' show BringsMedia;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
@@ -410,7 +409,7 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
   EditorSessionManager get session;
 
   @override
-  UnreadPictures get unreadPictures => UnreadPicturesOf(session);
+  UnreadPictures get unreadPictures => session.unreadPictures;
 
   /// Whether the cuts in hand hold a row of a kind this build has no word
   /// for, which no copy, 잘라내기 or duplicate of them takes — told in

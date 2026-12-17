@@ -30,6 +30,8 @@ import 'session/drags/media_placement_drag.dart';
 import 'canvas/after_frame_once.dart';
 import 'session/attach_fx_confirm.dart';
 import 'session/canvas_adjust.dart';
+import 'session/unread_pictures_of.dart';
+import 'dialogs/unread_cel_window.dart' show UnreadPictures;
 import 'session/sheet_photo_hold.dart';
 import 'session/editor_app_settings.dart';
 import 'session/editor_voice_recording.dart';
@@ -1723,6 +1725,15 @@ class EditorSessionManager extends ChangeNotifier
   /// Where the canvas leaves the live editing coordinator — a SIBLING the
   /// pixel verbs take ([PixelEditing] says why).
   final PixelEditing pixelEditing = PixelEditing();
+
+  /// The pictures a press would not read this moment, as every window of
+  /// one names them and reads them again (card an-edit-can-start-from-an-
+  /// empty-cel-when-its-room-file-misses-a-read-Q3).
+  late final UnreadPictures unreadPictures = UnreadPicturesOf(
+    cutById: cutById,
+    caches: renderCaches,
+    pixelEditing: pixelEditing,
+  );
 
   /// Where the canvas leaves 「land the stroke the pen is holding」, and
   /// where the save door picks it up.

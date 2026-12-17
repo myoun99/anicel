@@ -80,7 +80,6 @@ import '../../models/layer_kind.dart';
 import '../../models/layer_mark.dart';
 import '../../services/commands/link_mirror.dart' show linkedCutSiblings;
 import '../brush/sheet_canvas_panel.dart' show sheetBrushSwitch;
-import '../session/unread_pictures_of.dart';
 import '../sheet/paper_editing.dart';
 import '../shortcuts/editor_action_registry.dart'
     show EditorActionIds, sheetMoveOf;
@@ -2499,7 +2498,7 @@ class ExportDialogState extends State<ExportDialog> {
       // door says a picture it could not read.
       for (final miss in _unread.leftOutWhy)
         ImportWarning.celUnreadable(
-          UnreadPicturesOf(_session).nameOf(miss.cel),
+          _session.unreadPictures.nameOf(miss.cel),
           unreadCelWhyWords([miss]),
         ),
     ];
@@ -2522,15 +2521,15 @@ class ExportDialogState extends State<ExportDialog> {
       if (mounted) {
         await askOfAnUnreadCel(
           context,
-          what: [UnreadPicturesOf(_session).nameOf(miss.cel)],
+          what: [_session.unreadPictures.nameOf(miss.cel)],
           why: unreadCelWhyWords([miss]),
           ways: ways,
         );
       }
     },
     // From the store that keeps it: a sheet's ink is read again from its
-    // sheet's ([UnreadPicturesOf]).
-    readAgain: UnreadPicturesOf(_session).readAgain,
+    // sheet's (`EditorSessionManager.unreadPictures`).
+    readAgain: _session.unreadPictures.readAgain,
   );
 
   /// [run] where the destination sends it: into [_location] — its lone file

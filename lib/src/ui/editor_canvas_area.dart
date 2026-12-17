@@ -79,7 +79,6 @@ import 'dialogs/behind_the_wait_window.dart'
 import 'shortcuts/editor_action_registry.dart' show EditorActionIds;
 import 'shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import 'session/canvas_adjust.dart' show CameraSizeDraft;
-import 'session/unread_pictures_of.dart';
 import 'canvas/bitmap_surface_painter.dart';
 import 'canvas/flip_hud_controller.dart';
 import '../models/drawing_guide.dart';

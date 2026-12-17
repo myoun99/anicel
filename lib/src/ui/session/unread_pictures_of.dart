@@ -1,24 +1,36 @@
 import '../../models/brush_frame_key.dart';
+import '../../models/cut.dart';
+import '../../models/cut_id.dart';
 import '../../services/brush_frame_editing_coordinator.dart'
     show CelThatWouldNotReadDoors;
 import '../dialogs/unread_cel_window.dart' show UnreadPictures;
-import '../editor_session_manager.dart';
 import '../export/unread_cels_of_a_run.dart' show unreadPictureNamed;
+import 'pixel_editing.dart';
+import 'render_caches.dart';
 
-/// [UnreadPictures] as [_session] knows them: a picture named as every
+/// [UnreadPictures] as a session knows them: a picture named as every
 /// window of one names it ([unreadPictureNamed] — a sheet's handwriting by
 /// its cut, a cel by its row and frame), and read again where it is kept.
-/// The export window's, a take's and a rasterize's alike.
+/// The export window's, a take's and a rasterize's alike — handed out as
+/// the session's `unreadPictures`.
 final class UnreadPicturesOf implements UnreadPictures {
-  const UnreadPicturesOf(this._session);
+  const UnreadPicturesOf({
+    required Cut? Function(CutId id) cutById,
+    required RenderCaches caches,
+    required PixelEditing pixelEditing,
+  }) : _cutById = cutById,
+       _caches = caches,
+       _pixelEditing = pixelEditing;
 
-  final EditorSessionManager _session;
+  final Cut? Function(CutId id) _cutById;
+  final RenderCaches _caches;
+  final PixelEditing _pixelEditing;
 
   @override
   String nameOf(BrushFrameKey cel) => unreadPictureNamed(
     cel,
-    cut: _session.cutById(cel.cutId),
-    ofASheet: _session.renderCaches.sheetInkStoreFor(cel) != null,
+    cut: _cutById(cel.cutId),
+    ofASheet: _caches.sheetInkStoreFor(cel) != null,
   );
 
   /// A sheet's handwriting by the sheet ink store that keeps it
@@ -30,16 +42,15 @@ final class UnreadPicturesOf implements UnreadPictures {
   /// nothing, its coordinator still holding the miss.
   @override
   Future<bool> readAgain(BrushFrameKey cel) {
-    final caches = _session.renderCaches;
-    if (caches.sheetInkStoreFor(cel) case final ink?) {
+    if (_caches.sheetInkStoreFor(cel) case final ink?) {
       return ink.readAgain(cel);
     }
-    final coordinator = _session.pixelEditing.coordinator;
+    final coordinator = _pixelEditing.coordinator;
     return coordinator == null
-        ? caches.brushFrameStore.readAgain(cel)
+        ? _caches.brushFrameStore.readAgain(cel)
         : coordinator.readAgain(
             cel,
-            cacheInvalidationSink: caches.cacheInvalidationHub,
+            cacheInvalidationSink: _caches.cacheInvalidationHub,
           );
   }
 }
