@@ -78,17 +78,29 @@ void main() {
   });
 
   // I-153-Q2: an export under way moves no list — a key the window binds
-  // goes on to none of its own while it runs.
-  testWidgets('a window taking no key while it runs stops every key it '
-      'binds there: Enter runs nothing and presses nothing', (tester) async {
-    final (:pressed, :ran) = await pumpFunnel(
-      tester,
-      admits: (_) => true,
-      enabled: false,
-    );
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-    expect(pressed, isEmpty);
-    expect(ran, isEmpty);
-  });
+  // goes on to none of its own while it runs, whatever the window takes
+  // when it does not: a window that takes no 확정 (the export window's
+  // shape) is where the running funnel has work to do (검증/메인PC 12-17:
+  // with every key taken, a funnel that let the untaken through passed).
+  for (final (takes, admits) in [
+    ('every key', (String _) => true),
+    ('no key', none),
+    (
+      'every key but 확정',
+      (String actionId) => actionId != EditorActionIds.confirm,
+    ),
+  ]) {
+    testWidgets('a window taking $takes, while it runs, stops every key it '
+        'binds there: Enter runs nothing and presses nothing', (tester) async {
+      final (:pressed, :ran) = await pumpFunnel(
+        tester,
+        admits: admits,
+        enabled: false,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(pressed, isEmpty);
+      expect(ran, isEmpty);
+    });
+  }
 }
