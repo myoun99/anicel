@@ -241,4 +241,17 @@ void main() {
     expect(notice, findsNothing, reason: 'nothing was left out');
     await tester.untilTheExportPreviewLands();
   });
+
+  // -Q2 (유저 12-16 「추천대로」 = b): 「뺀 채로 내보내기」 is of the one
+  // export it was pressed in.
+  testWidgets('🚨the next export in the same window asks again', (
+    tester,
+  ) async {
+    final (:session, away: _, home: _) = aCelAway();
+    final state = await pumpDialog(tester, session, ExportTab.image);
+
+    await exportAnswering(tester, state, 'leave-out');
+    await exportAnswering(tester, state, 'leave-out');
+    await tester.untilTheExportPreviewLands();
+  });
 }
