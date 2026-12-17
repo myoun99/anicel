@@ -161,6 +161,29 @@ void main() {
     });
   }
 
+  // Under 그리기 the frame crossed is the cut row's own drag's first step.
+  testWidgets('🎯under 넘기기, a touch that crossed a frame inside its cut '
+      'opens the cut\'s menu — the cut is the button', (tester) async {
+    AppInput.settings.value = const AppInputSettings();
+    final session = await pumpTwoCuts(tester);
+    final first = cutBlockScreenRect(
+      tester,
+      trackOf(session).cuts.first.id.value,
+    );
+    // 12 px a frame: frame 1 ends 24 px into the cut.
+    expect(first.width, greaterThan(48), reason: '⛔premise');
+    final hand = await tester.startGesture(
+      Offset(first.left + 22, first.center.dy),
+      kind: PointerDeviceKind.touch,
+    );
+    await hand.moveBy(const Offset(4, 0));
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await tester.pump();
+    expect(_menuRows(tester), isNotEmpty);
+    await hand.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a touch held on a cut block opens the same menu', (
     tester,
   ) async {

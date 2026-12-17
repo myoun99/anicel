@@ -186,6 +186,24 @@ void main() {
         await creepFrom(tester, session.activeLayerId!.value, 2);
       });
 
+      testWidgets('…but one that stirred inside its cell opens it', (
+        tester,
+      ) async {
+        final session = await pumpTwoRows(tester);
+        final hand = await tester.startGesture(
+          timelineCellCenter(tester, session.activeLayerId!.value, 2),
+          kind: PointerDeviceKind.touch,
+        );
+        await hand.moveBy(const Offset(3, 0));
+        await tester.pump(
+          kLongPressTimeout + const Duration(milliseconds: 50),
+        );
+        await tester.pump();
+        expect(_menuRows(tester), isNotEmpty);
+        await hand.up();
+        await tester.pumpAndSettle();
+      });
+
       testWidgets('…nor on a lane\'s cell', (tester) async {
         final session = await pumpTwoRows(tester);
         final position = await _openPosition(tester, session);
