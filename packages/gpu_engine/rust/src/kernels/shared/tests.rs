@@ -785,6 +785,30 @@ fn nearest_reads_the_word_where_the_centre_lands() {
     assert_eq!(nearest(affine(1.0, 0.0, 3.5, 0.0, 1.0, 0.0), (1, 1)), [0]);
 }
 
+// 🔬A Nearest move by part of a pixel is R1's copy of the whole-pixel move
+// its centres read (resample.rs's nearest_move_made_whole): at every
+// quarter of a pixel either way, at the ties and a unit either side of
+// them, the words the move as it was asked reads by Nearest, by a copy.
+#[test]
+fn a_nearest_move_by_part_of_a_pixel_copies_the_words_its_centres_read() {
+    let picture = fixture();
+    let size = (40, 32);
+    let unit = 1.0 / 1_048_576.0;
+    let quarters = (-10..=10).map(|quarter| f64::from(quarter) / 4.0);
+    let ties = [-0.5 - unit, -0.5 + unit, 0.5 - unit, 0.5 + unit, 1.5 - unit, 1.5 + unit];
+    for dx in quarters.chain(ties) {
+        for dy in [-1.5, -0.5, -0.25, 0.0, 0.25, 0.5 - unit, 0.5, 0.75] {
+            let inverse = affine(1.0, 0.0, 7.0 + dx, 0.0, 1.0, 5.0 + dy);
+            let made = one_map(inverse, ResampleMode::Nearest, size);
+            let asked = ResampleMap::as_asked(inverse, 1.0, ResampleMode::Nearest, size.0, size.1);
+            let asked = asked.expect("a move that lands");
+            assert!(made.is_copy(), "({dx}, {dy}): R1's copy");
+            let (copied, read) = (window(&made, &picture, size, (0, 0)), window(&asked, &picture, size, (0, 0)));
+            assert_eq!(copied, read, "({dx}, {dy})");
+        }
+    }
+}
+
 // A steep homography's centres land where its doubles put them, though
 // g = −1/16 is past an i32 at Q.36 and takes a shift: w = 1 − X/16 at
 // centre X = x + 0.5, so u = X / w lands at 0.52, 1.66, 2.96, 4.48, 6.26,

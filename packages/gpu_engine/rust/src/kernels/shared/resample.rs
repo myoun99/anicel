@@ -113,6 +113,29 @@ impl ResampleMap {
         columns: u32,
         rows: u32,
     ) -> Option<Self> {
+        Self::asked(inverse, radius_floor, mode, columns, rows).map(Self::nearest_move_made_whole)
+    }
+
+    /// [`Self::new`]'s map as it was asked, a Nearest move by part of a
+    /// pixel left as it is: what a test reads that move by R1 through.
+    #[cfg(test)]
+    pub(crate) fn as_asked(
+        inverse: [f64; 9],
+        radius_floor: f64,
+        mode: ResampleMode,
+        columns: u32,
+        rows: u32,
+    ) -> Option<Self> {
+        Self::asked(inverse, radius_floor, mode, columns, rows)
+    }
+
+    fn asked(
+        inverse: [f64; 9],
+        radius_floor: f64,
+        mode: ResampleMode,
+        columns: u32,
+        rows: u32,
+    ) -> Option<Self> {
         let mut m = inverse;
         let projective = !(m[6] == 0.0 && m[7] == 0.0 && m[8] == 1.0);
         if projective {
@@ -158,7 +181,7 @@ impl ResampleMap {
         radius_floor: f64,
         mode: ResampleMode,
     ) -> Option<Self> {
-        Some(Self {
+        let map = Self {
             a: held(a, NARROW)? as i32,
             b: held(b, NARROW)? as i32,
             d: held(d, NARROW)? as i32,
@@ -171,7 +194,28 @@ impl ResampleMap {
             f: held(f, WIDE)?,
             i: ONE_36,
             shift: 0,
-        })
+        };
+        Some(map.nearest_move_made_whole())
+    }
+
+    /// 🔬A Nearest map that only moves, by any part of a pixel, reads at
+    /// every pixel the word a whole number of pixels off: R1's centre of
+    /// pixel x lands at u = 2^16·x + rnd(2c, 5) exactly (resample.wgsl's
+    /// resample_affine_located, a and e one), and rnd(u, 16) carries the
+    /// 2^16·x through whole ([`nearest_whole`]). So it is made that
+    /// whole-pixel move here and R1 copies it ([`Self::is_copy`]): the
+    /// same words, by a copy's read, and a pass that meets only copies
+    /// compiles none of locate's code. (card a-transform-drag-over-folder-
+    /// rows-draws-a-frame-in-a-third-of-a-second, 2026-12-17: cut 346's
+    /// picture with its BG moved by part of a pixel, as the frames between
+    /// its keys take it, cost a Surface's Arc 140V 16.6 ms of GPU where the
+    /// same picture moved by whole pixels cost 10.1.)
+    fn nearest_move_made_whole(self) -> Self {
+        let moves_only = self.is_affine() && self.a == ONE && self.e == ONE && self.b == 0 && self.d == 0;
+        if self.mode != ResampleMode::Nearest || !moves_only {
+            return self;
+        }
+        Self { c: nearest_whole(self.c), f: nearest_whole(self.f), ..self }
     }
 
     /// The whole-pixel move by (`dx`, `dy`): destination (x, y) is the
@@ -388,6 +432,14 @@ fn shift_of(g: f64, h: f64) -> Option<u32> {
 /// range, compared exactly.
 fn held(value: i128, limit: f64) -> Option<i64> {
     (value.unsigned_abs() < limit as u128).then_some(value as i64)
+}
+
+/// The whole pixels, Q.20, that Nearest moves by along a side whose
+/// offset is `c` (Q.20): rnd(rnd(2c, 5), 16), resample.wgsl's
+/// resample_round16 of the rnd(·, 5) its centre lands at.
+fn nearest_whole(c: i64) -> i64 {
+    let u = (2 * c + 16) >> 5;
+    ((u >> 16) + ((u >> 15) & 1)) << 20
 }
 
 /// Blend's radius floor in Q.16, at most [`CEILING`].
