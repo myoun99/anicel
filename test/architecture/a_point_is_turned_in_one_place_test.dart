@@ -22,9 +22,10 @@ import '../helpers/source_ledger.dart';
 /// ↩️It was a RATCHET until 2026-10-23: the files that still turned a point
 /// by hand stood on a ledger that only shrank. The last two — a brush
 /// dab's pixel turned into tip space, in the coverage law and again in the
-/// tile kernel's loop — turn by the home's formula now (`turnedX`, board
-/// `the-brush-kernel-turns-a-pixel-into-tip-space-in-two-places`), so it is
-/// a ban.
+/// tile kernel's loop — turned by the home's formula from then (`turnedX`,
+/// board `the-brush-kernel-turns-a-pixel-into-tip-space-in-two-places`),
+/// so it is a ban; both went later (2026-11-14 and 2026-12-17), and the
+/// engine alone turns a tip.
 void main() {
   const home = 'lib/src/core/turn_trig.dart';
 

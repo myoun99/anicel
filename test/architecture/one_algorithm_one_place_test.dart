@@ -1542,8 +1542,16 @@ final _bodies = cloneBodies('lib');
 /// presets' does not) — not merged by the rule of three. The step that
 /// reads a picked file for either was already one, and both windows call
 /// it now (`OpenedFilesDoor.bringGranted`).
+///
+/// 202 → 201 (2026-12-17, tip-reads-leave-the-cpu). 🔬`near_clones.dart
+/// --top 400` on the lane over master (`4be571206`): one gone, none added
+/// — `evenedLaid | RoundTipProfile.readAt` (70%): two reads of a table
+/// between its entries. The profile's went with the CPU's read of a tip,
+/// which only tests read once the brush swatch was laid on the engine;
+/// the engine reads the tables (dab.wgsl `dab_entry`). The evening
+/// table's stays — the ground's mixing reads it.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 202;
+  const ceiling = 201;
 
   test(
     'near-miss copies across bodies do not grow past their count',

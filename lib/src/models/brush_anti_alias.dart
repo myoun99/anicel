@@ -126,12 +126,12 @@ enum BrushAntiAlias {
   /// every step — the ink of a line's column at 1–50, and the 10–90% and
   /// full edge bands at 10, 50, 100 and 300 — as a line whose cross-section
   /// is ONE dab's, as the pixel's square covers it: the edge does not pile
-  /// ([tipCoverageAt] · [tipPileAt]). Clip Studio's edge widens with the
-  /// size and then stops (3단계 10–90% about 1.3px at 10, 1.7 at 50, 1.9 at
-  /// 100, 2.5 at 300; 2단계 1.8 at both 100 and 300): one width for every
-  /// size left twice the error (0.95 against 0.48 over 1–50), and a width
-  /// that went on widening drew 300 far too soft — the reach is where each
-  /// step's stops.
+  /// (`RoundTipProfile`'s coverage and pile). Clip Studio's edge widens
+  /// with the size and then stops (3단계 10–90% about 1.3px at 10, 1.7 at
+  /// 50, 1.9 at 100, 2.5 at 300; 2단계 1.8 at both 100 and 300): one width
+  /// for every size left twice the error (0.95 against 0.48 over 1–50), and
+  /// a width that went on widening drew 300 far too soft — the reach is
+  /// where each step's stops.
   /// ⚠️Past 300 is unmeasured: the edge holds its width at 300's.
   /// ↩️Q4's fit stopped every step's widening at radius 25, the largest
   /// sample then (total error over the four band sizes 2.56 against 0.62).

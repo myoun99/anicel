@@ -88,9 +88,8 @@ class BrushDabPlan {
   final double centerX;
   final double centerY;
 
-  /// The tip, as the coverage law reads it ([tipCoverageAt]) — the Dart
-  /// loop hands it over whole, the engine's dab copies its numbers out
-  /// (`GpuDab`).
+  /// The tip's geometry ([brushDabTipGeometry]), whose numbers the
+  /// engine's dab copies out (`GpuDab`).
   final BrushDabTipGeometry tip;
 
   /// The edge step, hoisted out of the pixel loop ([brushDabEdgeLaw]).

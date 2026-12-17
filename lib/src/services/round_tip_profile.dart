@@ -22,12 +22,13 @@ const double roundTipReachPastRim = 0.5;
 /// (dab.wgsl `dab_source`) — so a line's cross-section is one dab's, as
 /// Clip Studio's is.
 ///
-/// 🚨THE TABLES ARE THE LAW, not a cache of it: the engine's kernel
-/// (dab.wgsl) and the CPU's reads (`tipCoverageAt` · `tipPileAt`) read
-/// these two tables the same way ([readAt]), and the closed form below
-/// only fills them — so they agree to the byte. ↩️The Dart and C kernels
-/// read them too, and the CPU walk of a dab (`forEachBrushPixelCoverage`)
-/// till 2026-12-17.
+/// 🚨THE TABLES ARE THE LAW, not a cache of it: the engine's kernel reads
+/// them (dab.wgsl `dab_entry`), and the closed form below only fills
+/// them — so every dab agrees to the byte. ↩️The Dart and C kernels read
+/// them too, and the CPU walk of a dab (`forEachBrushPixelCoverage`) and
+/// the CPU's own reads (`readAt` · `readSquareAt`, which `tipCoverageAt`
+/// and `tipPileAt` made) till 2026-12-17, when only tests read them; the
+/// tests read the entries themselves now.
 /// 🔬Read off a 2D stamp instead (the stamp cache's mask, a texel a pixel,
 /// sampled bilinearly) the profile blurred a second time: the 1px line came
 /// out 15% under the law and the 10px edge half as wide again (2026-10-25,
@@ -44,7 +45,7 @@ const double roundTipReachPastRim = 0.5;
 /// 표본을 보고 정한다」 → b 「작은 붓은 픽셀 면적을 정확히」): up to a radius of
 /// [squareReadRadius], a circle's tables are SQUARE ([rowLength]) — what a
 /// pixel's square covers of the profile, the square's whole area, read at
-/// its centre's (|dx|, |dy|) ([readSquareAt]) — so a dot lays the same ink
+/// its centre's (|dx|, |dy|) — so a dot lays the same ink
 /// wherever its centre falls. 📏Clip Studio's G펜 taps do (1px: 22 dots
 /// 0.526±0.024, centred 0.515 · off by over 0.3 px 0.530; 0.7 · 1.5 · 2px
 /// alike); read along the radius a 1px dot laid 0.48 at a pixel's centre
@@ -83,8 +84,8 @@ class RoundTipProfile {
   final Float64List pile;
 
   /// Entries a row of [coverage] and [pile] holds where they are SQUARE —
-  /// a small circle's, read at (|dx|, |dy|) ([readSquareAt]) — or 0 where
-  /// they run along the radius ([readAt]).
+  /// a small circle's, read at (|dx|, |dy|) — or 0 where they run along
+  /// the radius.
   final int rowLength;
 
   /// Entries per canvas pixel.
@@ -117,32 +118,6 @@ class RoundTipProfile {
     );
   }
 
-  /// [table] at [distance], between its two nearest entries — the one read
-  /// every route makes.
-  @pragma('vm:prefer-inline')
-  double readAt(Float64List table, double distance) {
-    final x = distance * scale;
-    final i = x.toInt();
-    final low = table[i];
-    return low + (table[i + 1] - low) * (x - i);
-  }
-
-  /// A square [table] ([rowLength]) at ([across], [down]) — both at or
-  /// past 0 and short of [reach] — between its four nearest entries: along
-  /// the row, then down — the one read every route makes.
-  @pragma('vm:prefer-inline')
-  double readSquareAt(Float64List table, double across, double down) {
-    final x = across * scale;
-    final y = down * scale;
-    final i = x.toInt();
-    final j = y.toInt();
-    final alongRow = x - i;
-    final above = j * rowLength + i;
-    final below = above + rowLength;
-    final top = table[above] + (table[above + 1] - table[above]) * alongRow;
-    final bottom = table[below] + (table[below + 1] - table[below]) * alongRow;
-    return top + (bottom - top) * (y - j);
-  }
 }
 
 /// The largest radius a circle is read by its square's whole area at

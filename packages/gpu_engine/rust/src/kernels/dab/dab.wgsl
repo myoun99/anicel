@@ -207,7 +207,9 @@ fn dab_tip_texel(tip: u32, side: u32, column: u32, row: u32) -> u32 {
 }
 
 // What a bitmap tip lays at (u, v), between its four nearest texels: along
-// the row, then down (`sampleBrushTipMaskCoverage`) — or over its box.
+// the row, then down — or over its box. ↩️The app's Dart read it so too
+// (`sampleBrushTipMaskCoverage` · `sampleBrushTipMaskBoxed`) till
+// 2026-12-17.
 fn dab_tip(at: u32, tip: u32, u: i32, v: i32) -> u32 {
   if (plan[at + DAB_HALF_ACROSS] != 0u) {
     return dab_tip_boxed(at, tip, u, v);

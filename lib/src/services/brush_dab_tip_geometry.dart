@@ -1,20 +1,18 @@
-import 'dart:math' as math;
-
 import '../core/turn_trig.dart';
 import '../models/brush_anti_alias.dart';
 import '../models/brush_dab.dart';
 import '../models/brush_tip_mask.dart';
 import '../models/brush_tip_shape.dart';
-import 'brush_tip_mask_sampling.dart';
 
 import 'round_tip_profile.dart';
 
-/// The per-dab tip constants a dab rasterizer derives once before its pixel
-/// loop: the radii, which shape branch applies, and the rotation terms.
-/// [reach] is how far from the centre the tip lays anything; [profile] is
-/// an analytic round tip's ([RoundTipProfile]); [boxAcross] and [boxDown]
-/// a picture tip's box ([sampleBrushTipMaskBoxed]), in texels along its
-/// rows and down its columns — 0 for none.
+/// The per-dab tip constants the engine's plan (`BrushDabPlan`) derives
+/// once for its kernel's pixel loop (dab.wgsl `dab_source`): the radii,
+/// which shape branch applies, and the rotation terms. [reach] is how far
+/// from the centre the tip lays anything; [profile] is an analytic round
+/// tip's ([RoundTipProfile]); [boxAcross] and [boxDown] a picture tip's box
+/// (dab.wgsl `dab_tip_boxed`), in texels along its rows and down its
+/// columns — 0 for none.
 typedef BrushDabTipGeometry = ({
   double radius,
   double minorRadius,
@@ -197,108 +195,3 @@ BrushEdgeLaw brushDabEdgeLaw(BrushDab dab) {
 /// plan asks it here (`BrushDabPlan`).
 bool tipHoldsAnEdge(BrushDabTipGeometry tip, BrushEdgeLaw law) =>
     !law.threshold && tip.profile != null;
-
-/// What [tip] covers at ([dx], [dy]) from the dab centre, whatever kind of
-/// tip it is — 0.0 where it does not reach, so a caller skips on `<= 0.0`
-/// exactly as it did when it wrote the cascade out.
-///
-/// ⛔THE THREE ROUTES DISAGREEING HERE IS A SILENT REPAINT: the stamp cache
-/// BAKES this into a mask, and a stroke picks the baked route or the direct
-/// one by cache state alone — so a falloff changed in one place would make
-/// the same brush paint two different edges depending on what was cached.
-/// 🚨That goes for WHICH law a tip takes as much as for the law: the cache
-/// and the coverage list each picked raster, round or square themselves
-/// until 2026-10-01, and this is now the one place the choice is made. The
-/// three are one body so the per-pixel loop still makes one call.
-/// ↩️The tile kernel's loop (`blendDabTilesDart`) wrote the cascade out a
-/// fourth time, then called this wherever it did not read an unrotated
-/// raster tip off its lattices (board
-/// `the-brush-kernel-turns-a-pixel-into-tip-space-in-two-places`), till it
-/// went on 2026-11-14 with the commit off the engine's grid.
-@pragma('vm:prefer-inline')
-double tipCoverageAt(BrushDabTipGeometry tip, double dx, double dy) =>
-    _tipAt(tip, dx, dy, pile: false);
-
-/// What of [tipCoverageAt] PILES at ([dx], [dy]) where dabs overlap — at
-/// least the coverage, and the coverage itself where all of it piles (a
-/// square, a raster tip). The rest of the coverage is the tip's edge and
-/// sets how high a stroke may come there: `coverage / pile` of the dab's
-/// opacity (board a-one-pixel-dab-drops-out-by-where-it-lies Q4, 유저
-/// 2026-10-25 「AA 가장자리는 쌓이지 않는다」).
-@pragma('vm:prefer-inline')
-double tipPileAt(BrushDabTipGeometry tip, double dx, double dy) =>
-    _tipAt(tip, dx, dy, pile: true);
-
-/// [tipCoverageAt] or, given [pile], [tipPileAt] — one turn into the tip's
-/// space for both.
-@pragma('vm:prefer-inline')
-double _tipAt(
-  BrushDabTipGeometry tip,
-  double dx,
-  double dy, {
-  required bool pile,
-}) {
-  final mask = tip.tipMask;
-  if (mask == null && !tip.isRound) {
-    // A square dab is the fill and stamp verbs' "cover exactly this rect",
-    // and the dab constructor refuses to build one that is squashed or
-    // rotated — so there is no rotated-rect case to test.
-    return 1.0;
-  }
-  // Into the tip's own space: turned by its angle ([turnedX]), pressed
-  // along its minor axis by its roundness. A circle's turn is the identity
-  // to the bit (cosine 1 and sine 0 from the table, roundness 1), so its
-  // distance is the plain one.
-  // 🔬A circle takes the turn too, and must: the debug JIT cannot inline a
-  // leaf that has never run, so a loop warmed on circles alone, with their
-  // own branch, kept [turnedX] a call — ellipse and raster tips then cost
-  // 30 → 66 and 79 → 104 ns a pixel (2026-10-23).
-  final tipU = turnedX(dx, dy, tip.tipCos, tip.tipSin);
-  final tipV = turnedY(dx, dy, tip.tipCos, tip.tipSin) * tip.inverseRoundness;
-  if (mask != null) {
-    // A raster tip: nothing outside the mask's square, and all of what it
-    // covers piles.
-    if (tipU.abs() > tip.radius || tipV.abs() > tip.radius) {
-      return 0.0;
-    }
-    if (tip.boxAcross > 0.0) {
-      return sampleBrushTipMaskBoxed(
-        mask: mask,
-        tipU: tipU,
-        tipV: tipV,
-        radius: tip.radius,
-        across: tip.boxAcross,
-        down: tip.boxDown,
-      );
-    }
-    return sampleBrushTipMaskCoverage(
-      mask: mask,
-      tipU: tipU,
-      tipV: tipV,
-      radius: tip.radius,
-    );
-  }
-  final profile = tip.profile!;
-  if (profile.rowLength > 0) {
-    // A small circle: its square tables, read at the pixel's (|dx|, |dy|)
-    // — a circle's turn is the identity, so these are the canvas offsets.
-    final across = tipU.abs();
-    final down = tipV.abs();
-    if (across >= profile.reach || down >= profile.reach) {
-      return 0.0;
-    }
-    return profile.readSquareAt(
-      pile ? profile.pile : profile.coverage,
-      across,
-      down,
-    );
-  }
-  final distance = math.sqrt(tipU * tipU + tipV * tipV);
-  if (distance >= profile.reach) {
-    return 0.0;
-  }
-  if (distance <= profile.inner) {
-    return 1.0;
-  }
-  return profile.readAt(pile ? profile.pile : profile.coverage, distance);
-}
