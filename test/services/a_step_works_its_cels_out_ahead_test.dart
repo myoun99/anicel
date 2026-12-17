@@ -599,6 +599,15 @@ void main() {
           ],
         ),
       ),
+      // The cel that would not read is one the picture is hung ON, never
+      // read: its write is refused, asked first.
+      (
+        'a picture moved onto another cel',
+        (coordinator) => MoveCelPicturesCommand(
+          coordinator: coordinator,
+          moves: [(cels.first, cels.last)],
+        ),
+      ),
     ]) {
       for (final undo in [true, false]) {
         final name = undo ? 'undo' : 'redo';
