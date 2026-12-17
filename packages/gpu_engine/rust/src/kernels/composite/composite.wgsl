@@ -504,16 +504,27 @@ fn composite(
   let x = block.x + i32(local.x);
   let y = block.y + i32(local.y);
 
-  // stack[i] is level base + i; `top` is the walk's depth less the base.
+  // `head` is the level a step lays on, base + top — `top` the walk's
+  // depth less the base —, and stack[i] level base + i under it.
+  //
+  // 🔬THE LEVEL EVERY STEP LAYS ON IS A VALUE OF ITS OWN, NOT A PLACE IN
+  // THE STACK: indexed by `top`, the stack is an array a lane indexes as
+  // it walks, and every row laid read and wrote it there, where only an
+  // open and a close need the levels under. An RTX 4080 took 68 rows of a
+  // sixth of the canvas each 2.52–2.61 ms where it took 2.65–2.73, and
+  // with three of them in a hand 2.70–2.77 where it took 2.83–2.92
+  // (picture_cost.rs, each scene by its own pass, the two binaries run in
+  // turn three times; card a-transform-drag-over-folder-rows-draws-a-frame-
+  // in-a-third-of-a-second, 2026-12-17).
   var stack: array<vec4<u32>, DEPTH>;
+  var head = vec4<u32>(0u);
   var top = pass_.depth_in - pass_.base;
   let reads = composite_variant != VARIANT_NO_READ;
-  if (pass_.first == 1u || !reads) {
-    stack[0] = vec4<u32>(0u);
-  } else {
-    for (var i = 0u; i <= top; i++) {
+  if (pass_.first != 1u && reads) {
+    for (var i = 0u; i < top; i++) {
       stack[i] = load(pass_.base + i, tile, texel);
     }
+    head = load(pass_.base + top, tile, texel);
   }
   var rows_sampled = 0u;
   let step_end = select(pass_.step_begin, pass_.step_end, reads);
@@ -582,14 +593,16 @@ fn composite(
         }
       }
       case STEP_OPEN: {
+        stack[top] = head;
         top += 1u;
-        stack[top] = vec4<u32>(0u);
+        head = vec4<u32>(0u);
       }
       // The clip's base under it, its alpha made whole: where the base is
       // not, its colour is nothing — black (drawOpaque).
       case STEP_OPEN_OPAQUE: {
+        stack[top] = head;
         top += 1u;
-        stack[top] = vec4<u32>(stack[top - 1u].xyz, W_ONE);
+        head = vec4<u32>(head.xyz, W_ONE);
       }
       // A buffer through its matrix runs on its bytes, rounded as a stored
       // pixel is (mod.rs's Step::Close).
@@ -601,7 +614,7 @@ fn composite(
       // (step_holds), and where it shows something.
       case STEP_CLOSE, STEP_CLOSE_IN_PLACE: {
         let as_a_row = kind == STEP_CLOSE_IN_PLACE;
-        var closed = stack[top];
+        var closed = head;
         let matrix = plan[at + 13u];
         if (as_a_row || matrix != NO_MATRIX) {
           var word = blend_pack8(closed);
@@ -611,15 +624,16 @@ fn composite(
           closed = blend_unpack8(word);
         }
         top -= 1u;
+        head = stack[top];
         mode = plan[at + 1u];
         opacity = plan[at + 2u];
         laid = closed;
         lays = !as_a_row || (step_holds(at, entry) && closed.w != 0u);
       }
       case STEP_CLOSE_ATOP: {
-        let closed = stack[top];
+        let closed = head;
         top -= 1u;
-        stack[top] = blend_atop(closed, stack[top]);
+        head = blend_atop(closed, stack[top]);
       }
       // A colour over its rect, laid as a row of it is (mod.rs's
       // Step::Solid).
@@ -654,8 +668,8 @@ fn composite(
       // left — straight on the stack, so the colour stays where any alpha
       // does (mod.rs's Step::Within).
       case STEP_WITHIN: {
-        let alpha = blend_cover(stack[top].w, outlined);
-        stack[top] = blend_settled(stack[top].xyz, alpha);
+        let alpha = blend_cover(head.w, outlined);
+        head = blend_settled(head.xyz, alpha);
       }
       default: {}
     }
@@ -664,17 +678,18 @@ fn composite(
     let normal = composite_normal_only || composite_variant == VARIANT_NORMAL_ONLY;
     let laid_in = select(mode, BLEND_NORMAL, normal);
     if (lays && composite_variant == VARIANT_NO_BLEND) {
-      stack[top] = laid;
+      head = laid;
     } else if (lays) {
-      stack[top] = blend_laid(laid_in, opacity, cover, laid, stack[top]);
+      head = blend_laid(laid_in, opacity, cover, laid, head);
     }
   }
   if (pass_.last == 1u) {
     let inside = x >= pass_.left && x < pass_.right && y >= pass_.top && y < pass_.bottom;
-    put(tile, texel, x, y, inside, blend_pack8(stack[0]));
+    put(tile, texel, x, y, inside, blend_pack8(select(stack[0], head, top == 0u)));
   } else {
-    for (var i = 0u; i <= top; i++) {
+    for (var i = 0u; i < top; i++) {
       save(pass_.base + i, tile, texel, stack[i]);
     }
+    save(pass_.base + top, tile, texel, head);
   }
 }
