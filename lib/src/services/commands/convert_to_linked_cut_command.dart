@@ -2,6 +2,7 @@ import '../../models/attached_layer_resolve.dart'
     show isAttachedLayer, newAttachedRowIndex;
 import '../../models/attached_placement.dart';
 import '../../models/brush_frame_key.dart';
+import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
@@ -21,6 +22,8 @@ import '../project_tree_editor.dart';
 import '../project_repository.dart';
 import 'convert_to_linked_cut_plan.dart';
 import 'link_group_parts.dart' show LinkPartCopies, LinkPartCopy;
+import 'link_mirror.dart' show linkedCutSiblings;
+import 'linked_cut_field_command.dart' show withLinkedCutFieldsOf;
 
 /// One of the two cuts a conversion works on: where it lives, the working
 /// copy of its rows, and how long it runs.
@@ -43,6 +46,14 @@ typedef _ConvertSide = ({
 /// the target the same way, each its own copy linked with them, and the
 /// target's siblings the rows the target takes in; a target 겸용 already
 /// brings its family into the origin's (F-398).
+///
+/// The family it makes is one answer for the fields a 겸용 pair shares —
+/// the guides, the colour label, the sheet, the conte room, the fixed lines
+/// and the staff — and the answer is the origin's, as a 겸용 made of it
+/// starts with them ([withLinkedCutFieldsOf]). 🗣️유저 2026-12-17 04:37
+/// (a-duplicated-or-pasted-cut-drops-its-drawing-guides-Q1 = a): 「원본
+/// 것으로 (그림처럼 원본 승리)」. ↩️Each cut kept its own until the next edit
+/// of one of them wrote them all.
 ///
 /// Undo is snapshot-based: every changed layer's before-state, the
 /// registry, the joined-cel rekeys, and the union-copy ids — restored in
@@ -132,10 +143,12 @@ class ConvertToLinkedCutCommand implements Command {
     brushFrameStore.rekeyFrames(_rekeys);
 
     repository.updateProject(
-      (current) => _withCutsLayers(
-        current,
-        rows.layersByCut,
-      ).copyWith(linkRegistry: current.linkRegistry.copyWith(groups: groups)),
+      (current) => _withTheOriginsFields(
+        _withCutsLayers(
+          current,
+          rows.layersByCut,
+        ).copyWith(linkRegistry: current.linkRegistry.copyWith(groups: groups)),
+      ),
     );
     _pictures.keep(_pictured);
     _hasExecuted = true;
@@ -341,14 +354,46 @@ class ConvertToLinkedCutCommand implements Command {
     brushFrameStore.rekeyFrames([
       for (final (from, to) in _rekeys) (to, from),
     ]);
-    // Restore the cuts' original layer lists and the registry.
+    // Restore the cuts' original layer lists, their fields and the registry.
     repository.updateProject(
-      (current) => _withCutsLayers(
-        current,
-        _snapshots,
+      (current) => _withCutsFields(
+        _withCutsLayers(current, _snapshots),
+        _fieldsBefore,
       ).copyWith(linkRegistry: registryBefore),
     );
   }
+
+  /// [linked] — the conversion's rows and links written — with every cut
+  /// of the family it made carrying the origin's shared fields, each cut's
+  /// own kept in [_fieldsBefore] the first time.
+  Project _withTheOriginsFields(Project linked) {
+    final origin = requireCut(linked, originCutId);
+    final family = linkedCutSiblings(linked, cutId: originCutId);
+    for (final cutId in family) {
+      _fieldsBefore.putIfAbsent(cutId, () => requireCut(linked, cutId));
+    }
+    return _withCutsFields(linked, {
+      for (final cutId in family) cutId: origin,
+    });
+  }
+
+  /// [current] with each cut of [from] carrying the shared fields of the
+  /// cut it maps to — execute takes the origin's, undo each cut's own back.
+  static Project _withCutsFields(Project current, Map<CutId, Cut> from) =>
+      from.entries.fold(
+        current,
+        (next, entry) =>
+            updateCutAnywhere(
+              next,
+              entry.key,
+              (cut) => withLinkedCutFieldsOf(cut, entry.value),
+            ) ??
+            (throw StateError('Cut not found: ${entry.key}')),
+      );
+
+  // The shared fields of every cut the conversion gave the origin's,
+  // captured on the first execute.
+  final Map<CutId, Cut> _fieldsBefore = {};
 
   /// [current] with each cut of [layers] holding its list — execute and
   /// undo swap the same lists.
