@@ -440,45 +440,59 @@ void main() {
   // 🚨Card an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-
   // a-read ③ (공통 12-18) · -Q3 a (유저 2026-12-17: 「다시 읽기 = 마저 한다 ·
   // 버튼 둘(취소 · 다시 읽기)」). ↩️It threw past the window, to no one.
-  testWidgets('🚨a rasterize whose cel would not read asks of it, baking '
-      'nothing — read again once it is back, it bakes', (tester) async {
-    final s = sessionOf([rowA()]);
-    addTearDown(s.dispose);
-    final missing = aCelAwayAMoment(s, const LayerId('a'));
-    final before = s.repository.requireProject();
-    final row = a(s);
-    Finder way(String key) => find.byKey(ValueKey<String>('unread-cel-$key'));
-    final context = await hostedContext(tester);
-
-    unawaited(rasterizeFxGroup(context, s, const LayerId('a'), bright, 'fx'));
-    expect(
-      await settleAsync(
-        tester,
-        () => way('read-again').evaluate().isNotEmpty,
-        step: const Duration(milliseconds: 20),
-      ),
-      isTrue,
-      reason: 'the press asks of the picture',
-    );
-    expect(identical(s.repository.requireProject(), before), isTrue);
-
-    missing.back();
-    await tester.tap(way('read-again'));
-    await settleBehindTheWaitWindow(
+  // A cel a screen noted it could not read is read again by a bake, as by
+  // a file (`celsAsWritten`): the frame's world skipped it, and the bake
+  // laid an empty cel.
+  for (final noted in [false, true]) {
+    final by = noted ? ', noted by a screen,' : '';
+    testWidgets('🚨a rasterize whose cel would not read$by asks of it, '
+        'baking nothing — read again once it is back, it bakes', (
       tester,
-      () =>
-          a(s) != row &&
-          find
-              .byKey(const ValueKey<String>('fx-rasterize-progress'))
-              .evaluate()
-              .isEmpty,
-    );
-    expect(
-      [for (final cel in shownCels(s)) (celAt(s, cel!, 36, 5)?[3] ?? 0) > 0],
-      [true, true, true],
-      reason: 'each picture baked of the cel, read again',
-    );
-  });
+    ) async {
+      final s = sessionOf([rowA()]);
+      addTearDown(s.dispose);
+      final missing = aCelAwayAMoment(s, const LayerId('a'));
+      if (noted) {
+        s.renderCaches.layerFrameImageCache.unreadable.note(missing.key);
+      }
+      final before = s.repository.requireProject();
+      final row = a(s);
+      Finder way(String key) =>
+          find.byKey(ValueKey<String>('unread-cel-$key'));
+      final context = await hostedContext(tester);
+
+      unawaited(
+        rasterizeFxGroup(context, s, const LayerId('a'), bright, 'fx'),
+      );
+      expect(
+        await settleAsync(
+          tester,
+          () => way('read-again').evaluate().isNotEmpty,
+          step: const Duration(milliseconds: 20),
+        ),
+        isTrue,
+        reason: 'the press asks of the picture',
+      );
+      expect(identical(s.repository.requireProject(), before), isTrue);
+
+      missing.back();
+      await tester.tap(way('read-again'));
+      await settleBehindTheWaitWindow(
+        tester,
+        () =>
+            a(s) != row &&
+            find
+                .byKey(const ValueKey<String>('fx-rasterize-progress'))
+                .evaluate()
+                .isEmpty,
+      );
+      expect(
+        [for (final cel in shownCels(s)) (celAt(s, cel!, 36, 5)?[3] ?? 0) > 0],
+        [true, true, true],
+        reason: 'each picture baked of the cel, read again',
+      );
+    });
+  }
 
   testWidgets('🎯read by the block, the fx is one picture to a block: the '
       'cel keeps its name and its block, and the row shows what it showed', (
