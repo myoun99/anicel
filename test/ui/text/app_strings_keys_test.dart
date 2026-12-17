@@ -625,6 +625,8 @@ void main() {
     'unreadCelReadAgain': (s) => s.unreadCelReadAgain,
     'unreadCelReadAgainToDraw': (s) => s.unreadCelReadAgainToDraw,
     'unreadCelReadAgainToExport': (s) => s.unreadCelReadAgainToExport,
+    'unreadCelReadAgainToCarryOn': (s) => s.unreadCelReadAgainToCarryOn,
+    'unreadCelCancelTakeTip': (s) => s.unreadCelCancelTakeTip,
     'unreadCelLastSaved': (s) => s.unreadCelLastSaved,
     'unreadCelLastSavedTip': (s) => s.unreadCelLastSavedTip,
     'unreadCelNoLastSavedTip': (s) => s.unreadCelNoLastSavedTip,
