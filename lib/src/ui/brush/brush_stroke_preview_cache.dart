@@ -24,6 +24,7 @@ import '../../services/brush_pressure_dynamics.dart';
 import '../../services/brush_second_stroke.dart';
 import '../../services/brush_stroke_landing.dart';
 import '../../services/brush_stroke_dynamics.dart';
+import '../../services/brush_tip_stamp_cache.dart';
 import 'brush_tool_state.dart';
 
 /// The APP-WIDE stroke-preview raster cache (UI-R18 R18-B).
@@ -395,14 +396,25 @@ BrushDabSequence brushStrokeSampleDabs(
   return BrushDabSequence(dabs, settings.opacity.clamp(0.05, 1.0));
 }
 
-/// [placed], one dab as the stroke placed it, as a swatch lays it.
+/// [placed], one dab as the stroke placed it, as a swatch lays it: its
+/// floors, then resolved as the pen's dabs are
+/// ([BrushTipStampCache.resolveDab] — R20-B: its size on the pen's
+/// quarter-pixel steps, a tip that is not round baked as the pen bakes
+/// it).
 ///
 /// 🚨THE FLOORS ARE THE PREVIEW'S OWN, and that is why they stayed here
 /// rather than moving into the law: a swatch has to show the brush's
 /// SHAPE at any setting, so it never fades to nothing and never thins
 /// below one pixel. The canvas has no such duty.
-BrushDab _floored(BrushDab placed) => placed.copyWith(
-  size: math.max(1.0, placed.size),
-  opacity: placed.opacity.clamp(0.05, 1.0),
-  flow: placed.flow.clamp(0.05, 1.0),
+///
+/// ↩️Unresolved from 2026-12-17 (d64e00ad6, as the swatch moved onto the
+/// engine) to its next landing: every size a dab of the pressure arc
+/// reached was its own, a round tip's tables made anew for each, and a
+/// tip that is not round went to the engine as no pen lays it.
+BrushDab _floored(BrushDab placed) => BrushTipStampCache.instance.resolveDab(
+  placed.copyWith(
+    size: math.max(1.0, placed.size),
+    opacity: placed.opacity.clamp(0.05, 1.0),
+    flow: placed.flow.clamp(0.05, 1.0),
+  ),
 );

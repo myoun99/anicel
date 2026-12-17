@@ -320,6 +320,28 @@ void main() {
       }
     });
 
+    test('🚨its dabs are resolved as the pen\'s are — each size on the '
+        'pen\'s quarter pixel, each hardness on its 128th', () {
+      // R20-B: what the list shows is the quantized reality. A pressure
+      // arc reaches every size between nothing and the nib; the pen lays
+      // them on its steps (`BrushTipStampCache.resolveDab`), and so does
+      // the swatch.
+      final dabs = brushStrokeSampleDabs(
+        BrushSettings(size: 20, hardness: 0.613),
+        160,
+        34,
+      ).dabs;
+      expect(dabs.length, greaterThan(20), reason: '⛔premise: a stroke');
+      for (final dab in dabs) {
+        expect(dab.size * 4, (dab.size * 4).roundToDouble(), reason: '$dab');
+        expect(
+          dab.hardness * 128,
+          (dab.hardness * 128).roundToDouble(),
+          reason: '$dab',
+        );
+      }
+    });
+
     test('🚨its tiles come here told, and no read waits for the GPU',
         () async {
       // A read of a tile the engine alone holds waits for the GPU on this
