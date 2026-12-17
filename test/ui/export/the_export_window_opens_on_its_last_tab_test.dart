@@ -1,4 +1,3 @@
-import '../../helpers/screens_left_of_the_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -8,13 +7,13 @@ import 'package:anicel/src/services/persistence/app_export_settings.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_dialog.dart';
 import 'package:anicel/src/ui/export/export_format_availability.dart';
+import '../../helpers/export_preview_probe.dart';
 import '../../helpers/the_tree_goes_first.dart';
 
 /// 🗣️F-719 (유저 2026-12-16): 「출력창 열때 마지막 탭 기억해서 그 탭
 /// 열려있도록」 — the tab is remembered where the window's other last
 /// state is ([AppExportSettings]: the app's, not the project's).
 void main() {
-  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
   setUp(() => AppExport.settings.value = AppExportSettings());
   tearDown(() => AppExport.settings.value = AppExportSettings());
 
@@ -50,6 +49,7 @@ void main() {
     await openTheWindow(tester);
 
     expect(celsTabShown, findsOneWidget);
+    await tester.untilTheExportPreviewLands();
   });
 
   testWidgets('a tab switched to is the one remembered — and with none '
@@ -61,5 +61,6 @@ void main() {
     await tester.pump();
 
     expect(AppExport.settings.value.lastTab, ExportTab.cels);
+    await tester.untilTheExportPreviewLands();
   });
 }
