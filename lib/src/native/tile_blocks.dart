@@ -49,6 +49,7 @@ abstract final class TileBlocks {
       throw StateError('qa_tile_alloc failed for $byteLength bytes');
     }
     assert(() {
+      _askedHere.update(byteLength, (asked) => asked + 1, ifAbsent: () => 1);
       if (debugComesFullOf case final byte?) {
         block
             .cast<Uint8>()
@@ -62,7 +63,13 @@ abstract final class TileBlocks {
 
   /// Lets [block] go — one [alloc] answered: the engine's freeing thread
   /// gives it back to the allocator (the crate has why).
-  static void free(Pointer<Uint8> block) => _free(block.cast());
+  static void free(Pointer<Uint8> block) {
+    assert(() {
+      _freedHere += 1;
+      return true;
+    }());
+    _free(block.cast());
+  }
 
   /// Test seam: every block this isolate asks for comes full of this
   /// byte — what an allocator may leave in one, said aloud, so that a
@@ -82,6 +89,26 @@ abstract final class TileBlocks {
   /// back by a free here, on a worker or by a collected tile's finalizer.
   @visibleForTesting
   static int debugHeld(int byteLength) => _held(byteLength);
+
+  /// Test seam: how many blocks of exactly [byteLength] bytes THIS ISOLATE
+  /// asked for ([alloc]) — what a test that lays on its own isolate counts
+  /// as its own. ⚠️The process's books ([debugLaid]) count every isolate's
+  /// and thread's — a worker's, one a test before it left, the files a
+  /// bundled run puts in one process (`tool/affected_tests.dart --bundle`)
+  /// — as the asking test's (관제 12-16, card the-thaw-pin-counts-the-
+  /// whole-process-s-blocks: 28 → 29 in a busy wide run, whose block
+  /// unknown).
+  @visibleForTesting
+  static int debugAskedHere(int byteLength) => _askedHere[byteLength] ?? 0;
+
+  /// Test seam: how many blocks THIS ISOLATE let go by hand ([free]) — not
+  /// a collected tile's ([freeWith]), which the collector frees
+  /// whenever it comes, nor another isolate's.
+  @visibleForTesting
+  static int get debugFreedHere => _freedHere;
+
+  static final _askedHere = <int, int>{};
+  static var _freedHere = 0;
 
   /// Has [block] — [byteLength] bytes — freed as [holder] is collected, the
   /// tile that holds it or the colour whose tiles share it (`BitmapTile`):

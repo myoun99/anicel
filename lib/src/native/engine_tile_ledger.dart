@@ -252,6 +252,60 @@ class EngineTileLedger implements TilePixelsOnEngine, CelShells {
   /// The app's, where anything has opened it — none for a warning to open.
   static EngineTileLedger? get opened => _instance.orNull;
 
+  /// A project opened: the app's ledger makes its pool's first page ahead
+  /// of the first store — on the engine open now, else as it opens —, so a
+  /// blank project's first stroke stores on a page made, not one it waits
+  /// for ([GpuPool.pageAhead]; a pool with pages has its next asked by the
+  /// half-page law, as a store asks it).
+  ///
+  /// 🗣️유저 2026-12-14 (card the-start-of-every-stroke-stalls-on-the-galaxy-
+  /// tab, 「미리만들기 대가 24mb쓰는거정도는 문제없어보이는데. 어차피 새
+  /// 프로젝트라 메모리 남을거고 언젠간 쓸 메모리기도하고」 — and told the
+  /// page is a binding of the device and 128 MiB at most, 🔬128 MiB on the
+  /// main PC, not the 24 MB first said, -Q3: 「추천대로 어차피 채워질
+  /// 메모리라 문제없어」): the page is held from the open, drawn on or not.
+  /// 🔬Build 1109 on a Galaxy Tab: the first
+  /// stroke of an app run painted 39 to 52 ms, a stroke after it, its cel
+  /// emptied again by an undo, as little as 1 — its pool had no page till
+  /// that first stroke stored one (검증/메인PC 12-14).
+  static void aProjectOpens() {
+    _projectsOpen += 1;
+    pageAheadForTheOpen();
+  }
+
+  /// A project closed ([aProjectOpens]): what is given back as it closes
+  /// takes the page made ahead too ([DrawingEngines]), and the projects
+  /// still open ask it again ([pageAheadForTheOpen]).
+  static void aProjectCloses() =>
+      _projectsOpen = math.max(0, _projectsOpen - 1);
+
+  /// The page [aProjectOpens] asks, where a project is open — after a
+  /// closed project's pages were given back, which takes it too. ⛔Not after
+  /// the OS's word that memory is tight: what it asked back stays given.
+  static void pageAheadForTheOpen() {
+    if (_projectsOpen == 0 || !appGpuEngineIsHere) {
+      return;
+    }
+    if (appGpuEngineOpen.value == null) {
+      appGpuEngineOpen
+        ..removeListener(_pageAheadAsTheEngineOpens)
+        ..addListener(_pageAheadAsTheEngineOpens);
+      return;
+    }
+    instance.pool.pageAhead();
+  }
+
+  static void _pageAheadAsTheEngineOpens() {
+    if (appGpuEngineOpen.value == null) {
+      return;
+    }
+    appGpuEngineOpen.removeListener(_pageAheadAsTheEngineOpens);
+    pageAheadForTheOpen();
+  }
+
+  /// The projects open, as [aProjectOpens] and [aProjectCloses] count them.
+  static int _projectsOpen = 0;
+
   /// The budget of the app's ledger: the tile pictures' line
   /// (`CacheBudgetLine.tileImages`), which the session gives both — before
   /// the ledger is opened too. Null till it does: none but the OS's.

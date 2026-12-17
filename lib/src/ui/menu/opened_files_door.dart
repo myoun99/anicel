@@ -28,6 +28,7 @@ typedef SortedOpen = ({
   List<FolderGrant> settings,
   List<FolderGrant> fxPlugins,
   List<FolderGrant> sheetForms,
+  List<FolderGrant> fxPresets,
   List<String> refused,
   List<FolderGrant> folders,
   List<String> unlisted,
@@ -37,8 +38,9 @@ typedef SortedOpen = ({
 /// picture · movie · sound · PDF and a settings file come in through the
 /// import window, a brush goes to the brush library, a font to this
 /// device's fonts, a program's shortcut files into a preset, a palette into
-/// the palettes and an fx plugin into this device's plugins — and what
-/// nothing opens is named.
+/// the palettes, an fx plugin into this device's plugins, a company paper
+/// and an fx preset into this device's own — and what nothing opens is
+/// named.
 ///
 /// A FOLDER is the files directly inside it, each sorted as it would be
 /// were they picked together ([filesDirectlyIn]) — one on a disk, or one
@@ -56,15 +58,10 @@ typedef SortedOpen = ({
 /// rules into the layers of one cut, through a door of its own.
 Future<SortedOpen> sortOpened(List<FolderGrant> handed) async {
   final projects = <ProjectPick>[];
-  final media = <FolderGrant>[];
-  final brushes = <FolderGrant>[];
-  final fonts = <FolderGrant>[];
-  final shortcuts = <FolderGrant>[];
-  final palettes = <FolderGrant>[];
-  final settings = <FolderGrant>[];
-  final fxPlugins = <FolderGrant>[];
-  final sheetForms = <FolderGrant>[];
   final refused = <String>[];
+  // A grant goes with the others of what it opens as — a project's pick
+  // with the projects, every other kind as the grant it came as.
+  final grants = {for (final kind in OpenedAs.values) kind: <FolderGrant>[]};
   final (:picked, :folders, :unlisted) = await _openFolders(handed);
   for (final grant in picked) {
     final named = grant.document?.uri ?? grant.path;
@@ -74,38 +71,26 @@ Future<SortedOpen> sortOpened(List<FolderGrant> handed) async {
     switch (openedAs(named)) {
       case OpenedAs.project:
         projects.add(projectPickOf(grant)!);
-      case OpenedAs.media:
-        media.add(grant);
-      case OpenedAs.brush:
-        brushes.add(grant);
-      case OpenedAs.font:
-        fonts.add(grant);
-      case OpenedAs.shortcuts:
-        shortcuts.add(grant);
-      case OpenedAs.settings:
-        settings.add(grant);
-      case OpenedAs.fxPlugin:
-        fxPlugins.add(grant);
-      case OpenedAs.palette:
-        palettes.add(grant);
-      case OpenedAs.sheetForm:
-        sheetForms.add(grant);
+      case final kind?:
+        grants[kind]!.add(grant);
       case null:
         // Named as every pick's refusal names it: a file by its path, a
         // document by its own name (its URI says nothing).
         refused.add(grant.path ?? ProviderDocuments.nameOf(named));
     }
   }
+  List<FolderGrant> openedAsA(OpenedAs kind) => grants[kind]!;
   return (
     projects: projects,
-    media: media,
-    brushes: brushes,
-    fonts: fonts,
-    shortcuts: shortcuts,
-    palettes: palettes,
-    settings: settings,
-    fxPlugins: fxPlugins,
-    sheetForms: sheetForms,
+    media: openedAsA(OpenedAs.media),
+    brushes: openedAsA(OpenedAs.brush),
+    fonts: openedAsA(OpenedAs.font),
+    shortcuts: openedAsA(OpenedAs.shortcuts),
+    palettes: openedAsA(OpenedAs.palette),
+    settings: openedAsA(OpenedAs.settings),
+    fxPlugins: openedAsA(OpenedAs.fxPlugin),
+    sheetForms: openedAsA(OpenedAs.sheetForm),
+    fxPresets: openedAsA(OpenedAs.fxPreset),
     refused: refused,
     folders: folders,
     unlisted: unlisted,
@@ -250,6 +235,7 @@ final class OpenedFilesDoor {
     required this.bringPalettes,
     required this.bringFxPlugins,
     required this.bringSheetForms,
+    required this.bringFxPresets,
   });
 
   /// Opens each pick in a tab of its own — the shell's Open door, which
@@ -288,6 +274,11 @@ final class OpenedFilesDoor {
   /// device's papers (I-197) — what to say of it.
   final Future<String?> Function(String name, Uint8List bytes)
   bringSheetForms;
+
+  /// Brings the fx preset file [name], holding [bytes], into this device's
+  /// fx presets (I-224) — what to say of it.
+  final Future<String?> Function(String name, Uint8List bytes)
+  bringFxPresets;
 
   /// Takes [handed] in, each where the judgement sends it.
   Future<void> open(
@@ -337,7 +328,8 @@ final class OpenedFilesDoor {
   }
 
   /// Whether any of [sorted] goes into a library — a brush, a font, a
-  /// palette, an fx plugin, a program's shortcuts, a company paper.
+  /// palette, an fx plugin, a program's shortcuts, a company paper, an fx
+  /// preset.
   static bool _intoTheLibraries(SortedOpen sorted) => [
     sorted.brushes,
     sorted.fonts,
@@ -345,6 +337,7 @@ final class OpenedFilesDoor {
     sorted.fxPlugins,
     sorted.shortcuts,
     sorted.sheetForms,
+    sorted.fxPresets,
   ].any((files) => files.isNotEmpty);
 
   /// [sorted]'s files read and brought into their libraries, behind the one
@@ -355,14 +348,18 @@ final class OpenedFilesDoor {
       for (final grant in sorted.shortcuts) await readGrantedFile(grant),
     ];
     return [
-      for (final grant in sorted.brushes) await _bring(grant, bringBrushes),
+      for (final grant in sorted.brushes)
+        await bringGranted(grant, bringBrushes),
       for (final grant in sorted.fonts)
-        await _bring(grant, (_, bytes) => bringFont(bytes)),
-      for (final grant in sorted.palettes) await _bring(grant, bringPalettes),
+        await bringGranted(grant, (_, bytes) => bringFont(bytes)),
+      for (final grant in sorted.palettes)
+        await bringGranted(grant, bringPalettes),
       for (final grant in sorted.fxPlugins)
-        await _bring(grant, bringFxPlugins),
+        await bringGranted(grant, bringFxPlugins),
       for (final grant in sorted.sheetForms)
-        await _bring(grant, bringSheetForms),
+        await bringGranted(grant, bringSheetForms),
+      for (final grant in sorted.fxPresets)
+        await bringGranted(grant, bringFxPresets),
       for (final (:name, :bytes) in shortcuts)
         if (bytes == null) AppText.strings.imUnreadable(name),
       if (shortcuts.any((file) => file.bytes != null))
@@ -375,7 +372,12 @@ final class OpenedFilesDoor {
 
   /// [grant]'s bytes handed to [bring] under the file's own name — what it
   /// said, or why the file could not be read.
-  static Future<String?> _bring(
+  ///
+  /// ONE step for a file a library takes, whichever door it came by: this
+  /// door's, and a library window's own 「불러오기…」 (the company papers',
+  /// the fx presets') — two doors on screen, one way in (🗣️유저 2026-11-24:
+  /// 「동일한 코드로 부르도록」).
+  static Future<String?> bringGranted(
     FolderGrant grant,
     Future<String?> Function(String name, Uint8List bytes) bring,
   ) async {

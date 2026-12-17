@@ -62,7 +62,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
-use crate::device::{Encoding, Engine, Sent, let_go};
+use crate::device::{Encoding, Engine, NoWaitHeld, Sent, let_go};
 use crate::fail;
 use crate::kernels::composite::{FOLDED, MadeOf, NO_TILE, TILE, TILE_BYTES, TileAt};
 use crate::kernels::fold::Fold;
@@ -70,6 +70,7 @@ use crate::kernels::export::abi::{Readout, readout};
 use crate::kernels::shared::room;
 use crate::kernels::write::Write;
 use crate::platform::{self, VideoMemory};
+use crate::told::Listener;
 
 pub(crate) use folded::{FoldTold, Lying, Taken, gathered_as_they_lie, told_by};
 use folded::{Arena, Foldings};
@@ -501,7 +502,7 @@ impl Spare {
 
     /// Has the pages' thread ([`Engine::pages_posted`]) make `page` — its
     /// label and its bytes — within `bounds` grown by `grows`
-    /// ([`Bounds::fits`], [`made`]), its caller waiting for none of it,
+    /// ([`Bounds::fits`], [`page_made`]), its caller waiting for none of it,
     /// and run `then` there once it is made or refused: where none is made
     /// or being made, and none was refused within these bounds
     /// ([`Ahead::Refused`]). Whether it was asked; where not, `then` is
@@ -531,7 +532,7 @@ impl Spare {
         engine.pages_posted(move || {
             let (engine, ahead) = handed.taken();
             let page = match bounds.fits(platform::video_memory(&engine.adapter), grows) {
-                true => made(&engine, label, bytes),
+                true => page_made(&engine, label, bytes),
                 false => None,
             };
             // A refusal fails nothing: the pool is full where a store next
@@ -969,9 +970,10 @@ impl Pool {
         &mut self,
         engine: &Engine,
         (cel, count): (Cel, usize),
-        (told, number): (extern "C" fn(u64, bool), u64),
+        (told, number): (Listener, u64),
         put: impl FnOnce(&Engine, &Writing) -> Option<()> + 'static,
     ) -> Vec<TileAt> {
+        let told = told.now();
         let places = self.places(engine, cel, count);
         if places.is_empty() {
             return places;
@@ -980,7 +982,7 @@ impl Pool {
         engine.posted(move || {
             let (engine, writing, put) = handed.taken();
             let put = put(&engine, &writing);
-            told(number, put.is_some());
+            told.tell(number, put.is_some());
             put
         });
         places
@@ -1216,7 +1218,7 @@ impl Pool {
                     // lets a pass's own buffers go over it a while instead.
                     // Nor `for_device_loss`: the canonical tiles are on the
                     // device (브러시/렌더링 11-07, 관제 09:04).
-                    made(engine, "pool page", self.page_bytes())
+                    page_made(engine, "pool page", self.page_bytes())
                 })
                 .ok_or(Full)?,
         };
@@ -1299,7 +1301,7 @@ impl Pool {
     /// where less than half a page is free on the pages made, none is made
     /// or being made, and the pool may make one — within its bytes, asked
     /// here; within the budget and as the driver allows, asked there
-    /// ([`Bounds::fits`], [`made`]),
+    /// ([`Bounds::fits`], [`page_made`]),
     /// and not again till the pool's bytes or the budget kept to instead
     /// move. [`Pool::claimed`] takes it. Where the pool may make no page
     /// more, one made goes.
@@ -1312,10 +1314,22 @@ impl Pool {
     /// each a store waiting for the engine's thread to make one behind the
     /// copies handed over before it.
     ///
-    /// ⛔Not a page kept spare from the first (캔버스 베이스's call, 11-15):
-    /// on a weak device it is 128 MiB held for nothing till the pool needs
-    /// it. One is made once the pool is half a page from needing it, and
-    /// none past the bytes it may make — a pool at its line keeps none.
+    /// 🗣️AND AS A PROJECT OPENS, ITS FIRST (유저 2026-12-14, card
+    /// the-start-of-every-stroke-stalls-on-the-galaxy-tab: 「미리만들기 대가
+    /// 24mb쓰는거정도는 문제없어보이는데. 어차피 새 프로젝트라 메모리 남을거고
+    /// 언젠간 쓸 메모리기도하고」 — and told the page is a binding of the
+    /// device and 128 MiB at most, 🔬128 MiB on the main PC, not the 24 MB
+    /// first said, -Q3: 「추천대로 어차피 채워질 메모리라 문제없어」): a pool
+    /// with no page has none free, so the
+    /// ask the app makes as a project opens (`gpu_engine_pool_page_ahead`)
+    /// makes its first. ↩️Till then no page was kept spare from the first
+    /// (캔버스 베이스's call, 11-15: on a weak device it is 128 MiB held for
+    /// nothing till the pool needs it), and a blank project's first stroke
+    /// made it with its store waiting — 🔬build 1109 on a Galaxy Tab, the
+    /// paint of that stroke's frame 39 to 52 ms, once an app run (검증/메인PC
+    /// 12-14), this page the likeliest share of it. Past the first, one is
+    /// made once the pool is half a page from needing it, and none past the
+    /// bytes it may make — a pool at its line keeps none.
     /// ⏳Half a page is my number, not measured against how fast a pass
     /// fills one. ⛔Not counted in [`Pool::bytes`]: the books count a page
     /// once a store takes it, and the pages' thread makes this one in its
@@ -1330,7 +1344,7 @@ impl Pool {
     /// handed over, which would have waited 11 to 28 ms behind the page;
     /// on a thread of its own it is asked where a slot is taken
     /// ([`Pool::fresh`]).
-    fn make_a_page_ahead(&mut self, engine: &Engine) {
+    pub(crate) fn make_a_page_ahead(&mut self, engine: &Engine) {
         if self.place_of_a_page_more(engine).is_err() || !self.half_a_page_from_its_next() {
             return;
         }
@@ -1540,9 +1554,30 @@ impl Told {
     }
 }
 
+/// The pictures' books, held — through no wait ([`NoWaitHeld`]).
+struct HeldBooks<'a> {
+    books: MutexGuard<'a, Books>,
+    _held: NoWaitHeld,
+}
+
+impl std::ops::Deref for HeldBooks<'_> {
+    type Target = Books;
+
+    fn deref(&self) -> &Books {
+        &self.books
+    }
+}
+
+impl std::ops::DerefMut for HeldBooks<'_> {
+    fn deref_mut(&mut self) -> &mut Books {
+        &mut self.books
+    }
+}
+
 impl Pictures {
-    fn kept(&self) -> MutexGuard<'_, Books> {
-        self.0.books.lock().unwrap_or_else(PoisonError::into_inner)
+    fn kept(&self) -> HeldBooks<'_> {
+        let books = self.0.books.lock().unwrap_or_else(PoisonError::into_inner);
+        HeldBooks { books, _held: NoWaitHeld::now() }
     }
 
     /// 🔬Its pictures are made under the composite variant `variant` from
@@ -1974,6 +2009,13 @@ impl Pictures {
     /// each as it is, till the pictures' tiles could lie folded
     /// (2026-11-21).
     ///
+    /// 🚨THE BOOKS LET GO BEFORE ITS WAIT: the copy out is submitted with
+    /// them held, ahead of whatever is submitted after ([`Pool::read_out`]),
+    /// and mapped once they are let go — a wait stands aside, and a body
+    /// that takes the turn meanwhile may ask for the books
+    /// ([`NoWaitHeld`] has the stand it made). ↩️They were held through the
+    /// map till 2026-12-15.
+    ///
     /// 🚨ON THE ENGINE'S THREAD, THE BOOKS TAKEN THERE: a read submits,
     /// and a submit is that thread's (`Queue::submit`) — the books taken
     /// on the caller's would be held through its wait for the thread,
@@ -1989,7 +2031,13 @@ impl Pictures {
     #[cfg(test)]
     pub(crate) fn read(&self, engine: &Engine, places: &[TileAt]) -> Option<Vec<u8>> {
         let mut bytes = vec![0; places.len() * TILE_BYTES as usize];
-        engine.on_thread(|| self.kept().pool.as_ref()?.read(engine, places, &mut bytes))?;
+        if places.is_empty() {
+            return Some(bytes);
+        }
+        engine.on_thread(|| {
+            let out = self.kept().pool.as_ref()?.read_out(engine, places)?;
+            engine.mapped_into(&out, &mut bytes)
+        })?;
         Some(bytes)
     }
 
@@ -2094,7 +2142,10 @@ fn nobody_s(page: &Option<Page>) -> bool {
 }
 
 /// A page's buffer of `size` bytes — a page or a page given back's stand-in
-/// —, or none where the device refuses it for want of memory.
+/// —, or none where the device refuses it for want of memory. A stroke's
+/// pages are made here too (dab/stroke.rs), its first in the launch that
+/// waited 61 ms for a block of wgpu's ③; ⚠️what the driver hands over is
+/// their bytes, which a stroke zeroes itself ([`platform::buffer_apart`]).
 ///
 /// ⚠️No test reaches a driver's refusal: a 0% threshold opens no device,
 /// wgpu's own zero buffer refused first
@@ -2112,13 +2163,23 @@ fn nobody_s(page: &Option<Page>) -> bool {
 /// thread that made a buffer meanwhile; ②a Galaxy Tab's (F-627) — a page
 /// in one of the allocator's blocks holds the block whole till nothing
 /// else lies in it, and the pages left standing as a heavy tab closed held
-/// 768 MiB of them.
+/// 768 MiB of them; ③the Surface's again (검증/서피스 2026-12-16) — a
+/// stroke's first pages, made in the allocator at a launch's first
+/// pen-down, made it take a block more, 64 to 128 MiB, and that screen
+/// took 61 ms where every stroke after took 14 at most.
 /// ↩️Till 2026-12-03 on Windows alone: whether Vulkan's allocator held the
 /// bodies so was to be measured on Android — the old devices', the
 /// weakest — and its pages made apart too where it did (관제 2026-11-16
 /// 08:28, card a-picture-lay-holds-the-raster-thread). F-627's blocks made
 /// them apart first; the lock stays unmeasured there.
-fn made(engine: &Engine, label: &str, size: u64) -> Option<wgpu::Buffer> {
+///
+/// What making it took is told as a part of the body that asked, by where
+/// it was asked ([`Engine::part_ended`]) while the engine is timed: 🔬관제
+/// 2026-12-17 (card the-first-stroke-after-launch-holds-one-screen-61-ms-
+/// on-the-surface), a Galaxy Tab's first stroke took a 32 MB block more.
+#[track_caller]
+pub(crate) fn page_made(engine: &Engine, label: &str, size: u64) -> Option<wgpu::Buffer> {
+    let making = engine.part_begun();
     let desc = wgpu::BufferDescriptor {
         label: Some(label),
         size,
@@ -2128,7 +2189,9 @@ fn made(engine: &Engine, label: &str, size: u64) -> Option<wgpu::Buffer> {
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
         mapped_at_creation: false,
     };
-    platform::buffer_apart(engine.device(), &desc)
+    let page = platform::buffer_apart(engine.device(), &desc);
+    engine.part_ended(making, std::panic::Location::caller());
+    page
 }
 
 /// A pool that makes no page past `most_bytes` (1a ③ — its store gives
@@ -2234,7 +2297,7 @@ pub unsafe extern "C" fn gpu_engine_pool_store(
     count: usize,
     pages: *mut u16,
     slots: *mut u16,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) -> usize {
     // SAFETY: see the function's contract.
@@ -2315,14 +2378,14 @@ pub unsafe extern "C" fn gpu_engine_pool_fold(
     engine: *const Engine,
     fold: *const Fold,
     most: usize,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) -> usize {
     // SAFETY: see the function's contract.
     let (pool, engine) = unsafe { (&mut *pool, &*engine) };
     // SAFETY: `fold` is alive till `told` is called, and `told` is one any
     // thread may call (the function's contract).
-    unsafe { pool.folds_next_unwaited(engine, fold, most, told_by(told, number)) }
+    unsafe { pool.folds_next_unwaited(engine, fold, most, told_by(told.now(), number)) }
 }
 
 /// Gives the tiles the folds told have folded their places, and hands
@@ -2457,6 +2520,21 @@ pub unsafe extern "C" fn gpu_engine_pool_give_back(pool: *mut Pool, engine: *con
     // SAFETY: see the function's contract.
     let (pool, engine) = unsafe { (&mut *pool, &*engine) };
     pool.give_back(engine, most_bytes);
+}
+
+/// Has the pages' thread make `pool`'s next page ahead of the store that
+/// needs it, where less than half a page is free — its first, where it has
+/// none ([`Pool::make_a_page_ahead`]) —, waiting for none of it: the app
+/// asks as a project opens.
+///
+/// # Safety
+/// `pool` and `engine` are live, the pool made on `engine` and its
+/// caller's alone (`gpu_engine_pool_new`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_pool_page_ahead(pool: *mut Pool, engine: *const Engine) {
+    // SAFETY: see the function's contract.
+    let (pool, engine) = unsafe { (&mut *pool, &*engine) };
+    pool.make_a_page_ahead(engine);
 }
 
 /// The bytes of the pages a pool has made ([`Pool::bytes`]).

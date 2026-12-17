@@ -788,7 +788,7 @@ class TimelineActionToolbar extends StatelessWidget {
     gates: () => AppText.settings.value.programLanguage,
     zoned: true,
     builder: (context) =>
-        fxCommandPill(_menus, keyValue: 'timeline-effects-button'),
+        fxCommandPill(context, _menus, keyValue: 'timeline-effects-button'),
   );
 
   @override

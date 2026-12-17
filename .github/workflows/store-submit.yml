@@ -1,0 +1,92 @@
+# 🚨A PROMOTED BUILD GOES TO APPLE'S REVIEW — the iPhone and iPad app and
+# the Mac App Store app, each its own submission, released by hand.
+#
+# 🗣️유저 2026-12-14 (release-train-after-launch-Q7 = submit): the round
+# submits each store's review itself, and the user presses release (card
+# the-round-submits-to-the-stores-itself). The builds are already in App
+# Store Connect — TestFlight's and the Mac App Store's runs uploaded them
+# under the round's number — so nothing is built here: the version, its
+# notes in five languages (tool/store_notes.dart) and the submission, all
+# through the App Store Connect API (the Fastfile's `submit` lanes).
+#
+# ⛔NO SCHEDULE AND NO PUSH TRIGGER: the round's `submit` asks for it, with
+# the promoted build's number, at the promoted build's ref.
+# A Linux runner: nothing here needs a Mac, and the account's macOS runs
+# are kept to a few a day (release_round.sh, macos_room).
+name: Store review (App Store · Mac App Store)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: >-
+          The promoted build's number — the one TestFlight and the Mac App
+          Store already hold.
+        required: true
+        type: string
+      platforms:
+        description: >-
+          Which submissions: `ios`, `mac` or both, space between.
+        required: false
+        default: 'ios mac'
+        type: string
+
+# A submission half sent is not to be raced by another.
+concurrency:
+  group: store-submit
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: '3.47.4'
+
+jobs:
+  submit:
+    name: Submit for review, released by hand
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+
+      # Dart, for the notes alone.
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: The version's notes, fitted to the store
+        run: dart tool/store_notes.dart "$RUNNER_TEMP/notes"
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+          working-directory: ios
+
+      # The inputs reach the script through env, never pasted into it.
+      - name: Submit
+        working-directory: ios
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          PLATFORMS: ${{ inputs.platforms }}
+          FASTLANE_SKIP_UPDATE_CHECK: '1'
+          FASTLANE_HIDE_CHANGELOG: '1'
+        run: |
+          set -euo pipefail
+          case "$BUILD_NUMBER" in
+            ''|*[!0-9]*) echo "::error::build number must be digits, got '$BUILD_NUMBER'"; exit 1;;
+          esac
+          APP_VERSION=$(tr -d '\r' < ../pubspec.yaml | sed -n 's/^version: *\([^+ ]*\).*/\1/p')
+          export APP_VERSION STORE_NOTES="$RUNNER_TEMP/notes"
+          echo "version $APP_VERSION, build $BUILD_NUMBER: $PLATFORMS"
+          for platform in $PLATFORMS; do
+            case "$platform" in
+              ios|mac) bundle exec fastlane "$platform" submit ;;
+              *) echo "::error::no submission is named '$platform' (ios, mac)"; exit 1;;
+            esac
+          done

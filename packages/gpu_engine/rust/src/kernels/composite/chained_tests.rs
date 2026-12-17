@@ -7,16 +7,17 @@
 use std::sync::OnceLock;
 
 use super::tests::{
-    Pool, Rig, chained, contrast, keyed, masked_row, matrixed, mixed, pose, rig, row, texel, with_map,
+    Pool, Rig, chained, contrast, keyed, masked_row, matrixed, pose, rig, row, texel, with_map,
 };
 use super::held::HeldChains;
 use super::spares::Lent;
 use super::{Budget, NO_EDGE, Over, Plan, Step, TILE_BYTES, TileSet, WHOLE, check_depth};
-use crate::kernels::blend::mode::{MULTIPLY, NORMAL, PLUS, SCREEN};
+use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::chain::tests::lens;
-use crate::kernels::chain::{Chain, Chained, MapTiles, Op, Stored, laid_as, tiles_of};
+use crate::kernels::chain::{Against, Chain, Chained, MapTiles, Op, Stored, laid_as, tiles_of};
 use crate::kernels::effects::blur::TileRect;
-use crate::kernels::effects::blur::gaussian::{Blur, Edge, Way};
+use crate::kernels::effects::blur::Edge;
+use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::iris::Focus;
 use crate::kernels::effects::blur::lens::{BlurMap, MapChannel};
 use crate::kernels::effects::{MATRIX_WORDS, matrix_words};
@@ -310,63 +311,44 @@ fn a_chained_buffer_lays_what_its_chain_puts_as_its_close_does() {
     assert!(got == laying.widest(&[], &[base, laid], None));
 }
 
-// An adjustment's chain under a whole mix crossfades its scope with what
-// the chain put (composeAdjustmentScope): in one buffer the scope at the
-// rest of the mix, the chain's added by plus at the mix through the close's
-// matrix, the buffer closed at the close's opacity and mode.
-#[test]
-fn a_buffer_chained_at_a_mix_crossfades_its_rows_with_what_its_chain_puts() {
-    let mut laying = Laying::new(&[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
-    let base = row(0, (0, 0), WHOLE, NORMAL);
-    let rows = [row(1, (3, -2), 50000, NORMAL), row(2, (-5, 4), 40000, MULTIPLY)];
-    let chains = [Chained {
-        ops: blurred(),
-        rect: RECT,
-        held: None,
-    }];
-    let buffer = |close| [base, Step::Open, rows[0], rows[1], close];
-    let closing = |mix| mixed(close(45000, SCREEN, Some(0)), 0, mix);
-    let got = laying.widest(&chains, &buffer(closing(20000)), None);
-    assert!(got != laying.widest(&chains, &buffer(closing(WHOLE)), None), "the mix");
-    let scope = laying.alone(&rows, RECT);
-    let put = laying.through(scope.clone(), RECT, &blurred());
-    let read = laying.laid(scope, RECT);
-    let crossfade = [
-        base,
-        Step::Open,
-        row(read, (0, 0), WHOLE - 20000, NORMAL),
-        matrixed(row(put, (0, 0), 20000, PLUS), 0),
-        close(45000, SCREEN, None),
-    ];
-    assert!(got == laying.widest(&[], &crossfade, None));
+/// `ops`, what they put laid against what the chain ran on at `mix`: an
+/// adjustment's chain ([`Against::Head`]).
+pub(super) fn at_a_mix<'a>(mut ops: Vec<Op<'a>>, mix: u32) -> Vec<Op<'a>> {
+    ops.push(Op::Mix { mix, against: Against::Head });
+    ops
 }
 
-// A plug-in's put on an adjustment's chain under a whole mix crossfades the
-// scope with what it put, as any chain's: the scope is drawn, though no op
-// of the chain reads it.
+// An adjustment's chain lays what it put against the buffer it ran on at
+// its mix, its last op (composeAdjustmentScope, I-226 ②): the close lays
+// what the chain put, as any chain's.
 #[test]
-fn a_buffer_chained_at_a_mix_crossfades_its_rows_with_what_its_put_lays() {
+fn a_buffer_chained_at_a_mix_lays_what_its_chain_put_against_its_rows() {
     let mut laying = Laying::new(&[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
     let base = row(0, (0, 0), WHOLE, NORMAL);
     let rows = [row(1, (3, -2), 50000, NORMAL), row(2, (-5, 4), 40000, MULTIPLY)];
-    let chains = [Chained {
-        ops: vec![Op::Put(2)],
-        rect: RECT,
-        held: None,
-    }];
-    let closing = mixed(close(45000, SCREEN, Some(0)), 0, 20000);
-    let got = laying.widest(&chains, &[base, Step::Open, rows[0], rows[1], closing], None);
-    let scope = laying.alone(&rows, RECT);
-    let read = laying.laid(scope, RECT);
-    let put = laying.row_by_hand(2, RECT, &[Op::Put(2)]);
-    let crossfade = [
-        base,
-        Step::Open,
-        row(read, (0, 0), WHOLE - 20000, NORMAL),
-        matrixed(row(put, (0, 0), 20000, PLUS), 0),
-        close(45000, SCREEN, None),
-    ];
-    assert!(got == laying.widest(&[], &crossfade, None));
+    let chains = |ops| [Chained { ops, rect: RECT, held: None }];
+    let buffer = [base, Step::Open, rows[0], rows[1], chained(close(45000, SCREEN, None), 0)];
+    let got = laying.widest(&chains(at_a_mix(blurred(), 20000)), &buffer, None);
+    assert!(got != laying.widest(&chains(blurred()), &buffer, None), "the mix");
+    let put = laying.buffer_by_hand(&rows, RECT, &at_a_mix(blurred(), 20000));
+    assert!(got == laying.widest(&[], &[base, row(put, (0, 0), 45000, SCREEN)], None));
+}
+
+// A plug-in's put on an adjustment's chain at a mix lays what it put
+// against the scope, as any chain's: the scope is drawn, though no op of
+// the chain before the mix reads it.
+#[test]
+fn a_buffer_chained_at_a_mix_lays_what_its_put_lays_against_its_rows() {
+    let mut laying = Laying::new(&[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
+    let base = row(0, (0, 0), WHOLE, NORMAL);
+    let rows = [row(1, (3, -2), 50000, NORMAL), row(2, (-5, 4), 40000, MULTIPLY)];
+    let chains = |ops| [Chained { ops, rect: RECT, held: None }];
+    let buffer = [base, Step::Open, rows[0], rows[1], chained(close(45000, SCREEN, None), 0)];
+    let put = || vec![Op::Put(2)];
+    let got = laying.widest(&chains(at_a_mix(put(), 20000)), &buffer, None);
+    assert!(got != laying.widest(&chains(put()), &buffer, None), "the mix");
+    let put = laying.buffer_by_hand(&rows, RECT, &at_a_mix(put(), 20000));
+    assert!(got == laying.widest(&[], &[base, row(put, (0, 0), 45000, SCREEN)], None));
 }
 
 /// A lens blur over [`RECT`] whose map, read by its luma, is `tiles`.
@@ -516,10 +498,9 @@ fn chains_run_innermost_first() {
     assert!(got == laying.widest(&[], &[base, laid], None));
 }
 
-// A step names an effect chain the plan has, a buffer mixes its chain no
-// further than whole, and a row names keys or a chain, not both: both run
-// on its stored pixels before its pose, so neither order would be the
-// plan's.
+// A step names an effect chain the plan has, and a row names keys or a
+// chain, not both: both run on its stored pixels before its pose, so
+// neither order would be the plan's.
 #[test]
 fn a_plan_names_the_chains_it_has_and_keys_no_chained_row() {
     let a_row = row(0, (0, 0), WHOLE, NORMAL);
@@ -530,9 +511,6 @@ fn a_plan_names_the_chains_it_has_and_keys_no_chained_row() {
     assert!(check_depth(&scope, 1, 0, 0, 1).is_none());
     assert!(check_depth(&[keyed(a_row, 0)], 1, 1, 0, 1).is_some());
     assert!(check_depth(&[chained(keyed(a_row, 0), 0)], 1, 1, 0, 1).is_none());
-    let at = |mix| [Step::Open, mixed(close(WHOLE, NORMAL, None), 0, mix)];
-    assert!(check_depth(&at(WHOLE), 1, 0, 0, 1).is_some());
-    assert!(check_depth(&at(WHOLE + 1), 1, 0, 0, 1).is_none());
 }
 
 // A buffer opened on the one under it holds what is under it, which its
@@ -931,28 +909,21 @@ fn a_held_buffer_lays_what_its_chain_put_and_walks_none_of_its_steps() {
     assert!(laying.widest(&held_chain(None, false), &buffer(&other), None) != first);
 }
 
-// A buffer crossfaded at a mix is laid from its hold only where that keeps
-// the tiles its chain ran on, as well as what it put: one held at the whole
-// mix runs again, and from then on holds both.
+// A buffer whose chain lays what it put against what it ran on is laid
+// from its hold as any is: the hold keeps what the chain put, its mix
+// with them (I-226 ②) — no tiles beside it.
 #[test]
-fn a_held_buffer_at_a_mix_lays_what_its_hold_keeps_where_that_holds_its_tiles() {
+fn a_held_buffer_at_a_mix_lays_what_its_hold_keeps() {
     let laying = Laying::new(&[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
     let held = HeldChains::default();
     let base = row(0, (0, 0), WHOLE, NORMAL);
-    let closing = |mix| mixed(close(45000, SCREEN, Some(0)), 0, mix);
-    let buffer = |rows: &[Step], mix| [&[base, Step::Open][..], rows, &[closing(mix)]].concat();
+    let closing = chained(close(45000, SCREEN, None), 0);
+    let buffer = |rows: &[Step]| [&[base, Step::Open][..], rows, &[closing]].concat();
     let rows = [row(1, (3, -2), 50000, NORMAL), row(2, (-5, 4), 40000, MULTIPLY)];
     let other = [row(2, (1, 0), WHOLE, NORMAL)];
-    let holding = held_chain(Some((&held, 5)), false);
-    laying.widest(&holding, &buffer(&rows, WHOLE), None);
-    assert!(held.bytes_of(5) >= 6 * TILE_BYTES);
-    let crossfaded = laying.widest(&holding, &buffer(&rows, 20000), None);
-    let unheld = held_chain(None, false);
-    assert!(crossfaded == laying.widest(&unheld, &buffer(&rows, 20000), None), "it runs");
-    // What its chain put and ran on are the engine's spares, of six tiles
-    // each or of more where another test here left one (spares_tests has
-    // both to the byte, and the one alone, on an engine of its own).
-    assert!(held.bytes_of(5) >= 2 * 6 * TILE_BYTES);
-    assert!(laying.widest(&holding, &buffer(&other, 20000), None) == crossfaded, "both laid");
-    assert!(laying.widest(&unheld, &buffer(&other, 20000), None) != crossfaded);
+    let chains = |held| [Chained { ops: at_a_mix(blurred(), 20000), rect: RECT, held }];
+    let first = laying.widest(&chains(Some((&held, 5))), &buffer(&rows), None);
+    assert!(first == laying.widest(&chains(None), &buffer(&rows), None), "a miss runs it");
+    assert!(laying.widest(&chains(Some((&held, 5))), &buffer(&other), None) == first, "laid");
+    assert!(laying.widest(&chains(None), &buffer(&other), None) != first);
 }

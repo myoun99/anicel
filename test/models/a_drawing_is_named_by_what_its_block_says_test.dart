@@ -72,6 +72,74 @@ void main() {
     expect(drawingOf(cut).name, written);
   });
 
+  // 🗣️I-225-Q5 (유저 2026-12-16): 「세기까지 같아야 같은 링크」.
+  group('the strength is in the name', () {
+    const df = CameraInstructionDef(id: 'df', name: 'DF', iconKey: 'df');
+    const strong = ExposureInstruction(
+      instructionId: 'df',
+      valueA: 'A',
+      valueB: 'B',
+      strength: InstructionStrength.strong,
+    );
+    String? nameOf(InstructionStrength? strength) => linkNameOfWriting(
+      ExposureInstruction(
+        instructionId: 'df',
+        valueA: 'A',
+        valueB: 'B',
+        strength: strength,
+      ),
+      df,
+    );
+
+    test('as itself: each strength, and none, a name of its own', () {
+      final names = [null, ...InstructionStrength.values].map(nameOf);
+      expect(names.toSet(), hasLength(InstructionStrength.values.length + 1));
+      expect(nameOf(InstructionStrength.strong), nameOf(strong.strength));
+    });
+
+    // A file written while the name left the strength out: its drawing is
+    // named again by what its first block says, and stays the one drawing
+    // its blocks show — none split, none joined.
+    test('a file named before it counted opens renamed, its drawings as '
+        'they were', () {
+      final before = writtenDrawingName(['A', 'B', 'DF']);
+      final cut = Cut(
+        id: const CutId('c'),
+        name: 'c',
+        duration: 8,
+        canvasSize: const CanvasSize(width: 64, height: 36),
+        layers: [
+          Layer(
+            id: const LayerId('row'),
+            name: 'row',
+            kind: LayerKind.instruction,
+            frames: [Frame(id: const FrameId('d'), duration: 1, name: before)],
+            timeline: {
+              for (final at in [1, 5])
+                at: const TimelineExposure.drawing(
+                  FrameId('d'),
+                  length: 2,
+                  instruction: strong,
+                ),
+            },
+          ),
+        ],
+      );
+
+      final opened = cutWithSpansOnTheirBlocks(
+        cut,
+        defById: (id) => id == 'df' ? df : null,
+      );
+
+      expect(drawingOf(opened).name, nameOf(InstructionStrength.strong));
+      expect(drawingOf(opened).name, isNot(before));
+      expect(
+        opened.layers.single.timeline.values.map((block) => block.frameId),
+        [const FrameId('d'), const FrameId('d')],
+      );
+    });
+  });
+
   test('a drawing no block of the row shows keeps its name — a lane of its '
       'bank in a linked cut says it (F-136)', () {
     final cut = cutWithSpansOnTheirBlocks(

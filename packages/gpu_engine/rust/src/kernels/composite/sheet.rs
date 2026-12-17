@@ -26,7 +26,9 @@ use super::screen::{Camera, Screen, ShowStep, show_screens_on};
 use super::{Budget, Composite};
 
 /// The world pixels `world` composited, premultiplied as a surface holds
-/// them, its texel (0, 0) the world's pixel (left, top).
+/// them, its texel (0, 0) the world's pixel (left, top) — on a texture that
+/// may be larger than the world, whose texels past it nothing reads: a draw
+/// is told the world's size (drawn.rs `record_of`), not the texture's.
 pub(crate) struct Sheet {
     texture: wgpu::Texture,
     world: [i32; 4],
@@ -40,6 +42,17 @@ pub(crate) struct SheetRow {
     pub(crate) opacity: u32,
 }
 
+/// The width and height of the world pixels `world`, [left, top, right,
+/// bottom): none across where it holds no pixel.
+fn size_of([left, top, right, bottom]: [i32; 4]) -> (u32, u32) {
+    ((right - left).max(0) as u32, (bottom - top).max(0) as u32)
+}
+
+/// How many texels a texture of `size` holds.
+fn texels((width, height): (u32, u32)) -> u64 {
+    u64::from(width) * u64::from(height)
+}
+
 impl Sheet {
     /// A sheet of nothing laid yet over the world pixels `world`, [left,
     /// top, right, bottom), stored as a screen of `format` is — so the walk
@@ -49,6 +62,11 @@ impl Sheet {
     /// (`GpuScreen.showStack`) —, or of a format the composite stores none
     /// of, saying so.
     pub(crate) fn new(engine: &Engine, world: [i32; 4], format: wgpu::TextureFormat) -> Option<Self> {
+        Self::sized(engine, world, format, size_of(world))
+    }
+
+    /// [`Self::new`] on a texture of `size` texels, the world's at least.
+    fn sized(engine: &Engine, world: [i32; 4], format: wgpu::TextureFormat, size: (u32, u32)) -> Option<Self> {
         if storage_format(format).is_none() {
             return fail(format!("a sheet cannot be stored as {format:?}"));
         }
@@ -60,7 +78,7 @@ impl Sheet {
         if right - left > most || bottom - top > most {
             return fail(format!("a sheet over {world:?} is past the device's {most} texels a side"));
         }
-        let (width, height) = ((right - left) as u32, (bottom - top) as u32);
+        let (width, height) = (size.0.max((right - left) as u32), size.1.max((bottom - top) as u32));
         let texture = engine.device().create_texture(&wgpu::TextureDescriptor {
             label: Some("a sheet"),
             size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
@@ -87,6 +105,52 @@ impl Sheet {
     /// The world pixels it holds, [left, top, right, bottom).
     pub(crate) fn world(&self) -> [i32; 4] {
         self.world
+    }
+
+    /// It over the world pixels `world` stored as `format`: itself where
+    /// that is what it holds; its texture over `world` where that is
+    /// stored so and holds it, no more than twice over — none of what it
+    /// laid stays, each texel lying at the new world's place; else a sheet
+    /// of its own, as large as its texture and `world` both
+    /// where that holds `world` no more than twice over, else `world`'s
+    /// size. Whether it is as it was laid: where it is itself; none of it
+    /// is otherwise. None, saying why, where no sheet of the device's is one
+    /// over `world` — it stays as it was.
+    ///
+    /// 🔬A SHEET IS NOT MADE AGAIN FOR EACH FRAME'S WORLD (card
+    /// a-twelve-row-screen-stack-takes-38-ms-of-the-galaxys-engine-thread,
+    /// 브러시/렌더링 12-15): a played cut's frames each hold the page and
+    /// what their rows reach past it (the app's `StackedFrame.extent`), a
+    /// world of their own — and a sheet of each world's size was a texture
+    /// of tens of MB made at every frame. On the Galaxy Tab S9 a probe of
+    /// two frames a tile apart held the engine's thread 21.7–23.1 ms a
+    /// frame against 3.0–3.5 for two of one world, its GPU 34.7–36.8 ms
+    /// against 15.0–15.6 (`drawn_cost.rs`) — and a 12-row cut's playback
+    /// held it 38 ms (the debug window; an atrace: some 40 ms running on
+    /// its biggest core, none of it waiting). As large as both, two worlds
+    /// shown by turns come to one texture. ⏳That the playback's frames
+    /// stand on worlds apart was read from the app's code, not measured in
+    /// it: the debug window says after this.
+    ///
+    /// ⏳TWICE OVER IS MY NUMBER, NOT MEASURED: the frames of one cut reach
+    /// past their page by what their rows hold, well within it of each
+    /// other; a view gone on to a world far smaller keeps no texture of the
+    /// one before.
+    pub(crate) fn over(&mut self, engine: &Engine, world: [i32; 4], format: wgpu::TextureFormat) -> Option<bool> {
+        if (self.world, self.format()) == (world, format) {
+            return Some(true);
+        }
+        let (width, height) = size_of(world);
+        let (kept_width, kept_height) = (self.texture.width(), self.texture.height());
+        let twice = |(across, down): (u32, u32)| u64::from(across) * u64::from(down) <= 2 * texels((width, height));
+        if self.format() == format && kept_width >= width && kept_height >= height && twice((kept_width, kept_height)) {
+            self.world = world;
+            return Some(false);
+        }
+        let both = (kept_width.max(width), kept_height.max(height));
+        let size = if self.format() == format && twice(both) { both } else { (width, height) };
+        *self = Self::sized(engine, world, format, size)?;
+        Some(false)
     }
 
     /// The format it is stored in.
@@ -136,6 +200,14 @@ impl Sheet {
             .map(|row| ShowStep::Screen { screen: row.screen, camera, opacity: row.opacity })
             .collect();
         show_screens_on(encoding, screens, &steps, engine, composite, &self.texture, rect, budget).map(drop)
+    }
+
+    /// The world's width and height in a draw's record word (drawn.rs
+    /// `record_of`): the width in the low half — the device holds no more
+    /// than 2^16 texels a side.
+    pub(crate) fn world_word(&self) -> u32 {
+        let (width, height) = size_of(self.world);
+        width | height << 16
     }
 
     /// Test seam: [`Self::lay`] submitted on its own.

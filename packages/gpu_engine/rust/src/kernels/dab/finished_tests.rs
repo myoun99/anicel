@@ -10,6 +10,7 @@
 //! landing waits for, with no wait.
 
 use std::time::Duration;
+use crate::told::Listener;
 
 use super::{
     Finished, StampLanding, StampPicture, Stroke, gpu_engine_finished_changes, gpu_engine_finished_free,
@@ -197,7 +198,7 @@ unsafe fn finish(own: &Own, picture: *const StampPicture, under: &[u32], number:
             NORMAL,
             std::ptr::null(),
             &mut *out,
-            told,
+            Listener::of(told),
             number,
         );
     }
@@ -261,7 +262,7 @@ unsafe fn land(own: &Own, finished: *const Finished, first: usize, room: usize, 
             own.cel,
             first,
             places.as_mut_ptr(),
-            told,
+            Listener::of(told),
             number,
         )
     };
@@ -490,7 +491,7 @@ fn a_finish_of_nothing_is_told_false_and_hands_nothing() {
             NORMAL,
             std::ptr::null(),
             &mut *out,
-            told,
+            Listener::of(told),
             number,
         );
         assert!(!was_asked, "a paint of no tag the host knows");
@@ -554,7 +555,7 @@ fn a_mask_s_finish_says_what_its_waited_landing_says() {
                 mode,
                 std::ptr::null(),
                 &mut *out,
-                told,
+                Listener::of(told),
                 number,
             );
             assert!(was_asked, "{}", last_error());
@@ -617,7 +618,7 @@ unsafe fn lift(
             true,
             &mut out,
             &mut *took,
-            told,
+            Listener::of(told),
             number,
         );
     }
@@ -761,7 +762,7 @@ unsafe fn tell(
             under.as_ptr(),
             tiles.len(),
             &mut *out,
-            told,
+            Listener::of(told),
             number,
         );
     }
@@ -833,7 +834,7 @@ fn a_stroke_s_tiles_are_told_with_no_wait_and_behind_the_puts_before() {
         let stand = gpu_engine_stand_hold(own.engine);
         let bytes = INK.repeat(TILE_BYTES as usize / 4);
         let (tiles, mut page, mut slot, put) = ([bytes.as_ptr()], 0u16, 0u16, numbered());
-        let given = gpu_engine_pool_store(own.pool, own.engine, own.cel, tiles.as_ptr(), 1, &mut page, &mut slot, told, put);
+        let given = gpu_engine_pool_store(own.pool, own.engine, own.cel, tiles.as_ptr(), 1, &mut page, &mut slot, Listener::of(told), put);
         assert_eq!(given, 1, "{}", last_error());
         let word = TileAt { page, slot }.word();
         let number = numbered();

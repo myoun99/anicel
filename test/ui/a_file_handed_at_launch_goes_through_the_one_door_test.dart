@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/main.dart' show AnicelApp;
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/home_folded.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/brush_preset.dart';
 import 'package:anicel/src/models/brush_preset_id.dart';
@@ -64,8 +65,13 @@ void main() {
   setUp(() {
     folder = Directory.systemTemp.createTempSync('qa_handed_');
     deleteAfterSessionEnds(folder);
+    // The temp is the home here, so a fold would change the paths the
+    // notice names on every machine — not only where the temp stands under
+    // the user's home.
+    debugHomesInstead = [folder.path];
   });
   tearDown(() {
+    debugHomesInstead = null;
     AppRecent.projects.value = const RecentProjects();
     RecentProjectsStore().save(const RecentProjects());
   });
@@ -114,7 +120,11 @@ void main() {
 
   final notice = find.byKey(const ValueKey<String>('unsupported-file-notice'));
 
-  /// The files the notice on screen names.
+  /// The files the notice on screen names — by their real paths whole, the
+  /// user's home and all (🗣️유저 2026-12-16, card
+  /// the-failed-copy-picker-and-file-errors-show-the-users-folder). ↩️The
+  /// home was written ~ (2026-12-15); the fold is the debug window's alone
+  /// now.
   List<String> named(WidgetTester tester) => tester
       .widget<AppConfirmDialog>(find.byType(AppConfirmDialog))
       .details

@@ -221,6 +221,7 @@ void main() {
               size: panelSize,
               child: ExportPreviewPanel(
                 session: session,
+                shape: ExportPreviewShape.runs,
                 document: document,
                 page: 0,
                 onPage: (_) {},
@@ -302,7 +303,6 @@ void main() {
       ExportPreviewDocument(
         subject: 'file',
         look: 'plain',
-        shape: ExportPreviewShape.runs,
         pageCount: 4,
         framesPerSecond: 24,
         sizeOf: (_) => const CanvasSize(width: 64, height: 36),

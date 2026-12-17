@@ -1,8 +1,9 @@
 import 'package:flutter/widgets.dart';
 
+import '../../models/import/import_warning.dart' show ImportWarning;
 import '../dialogs/app_confirm_dialog.dart';
 import '../text/app_strings.dart';
-import '../text/model_vocabulary.dart' show WarningLine;
+import '../text/model_vocabulary.dart' show ImportWarningWords, WarningLine;
 
 /// THE notice an import's [warnings] are read in — a converted project's on
 /// the Open door, and the import window's behind its 「경고 N가지」: each
@@ -19,6 +20,14 @@ import '../text/model_vocabulary.dart' show WarningLine;
 /// And an export's, under its own [message]: what a file it wrote could not
 /// hold — 🗣️I-117-Q2 (유저 2026-10-22): 「내보내기가 끝나면 무엇이
 /// 빠졌는지 알린다(PSD 를 읽을 때 못 담은 것을 알리듯이)」.
+///
+/// 🗣️A path in what a warning says is the real one whole, the user's home
+/// and all — a file not read says its reader's error, and a sound not found
+/// its place, and the user reads it to judge (유저 2026-12-16, card
+/// the-failed-copy-picker-and-file-errors-show-the-users-folder: 「사용자가
+/// 보고 판단하는 그런 창들은 투명하게 경로 보여야되」). ↩️It wrote the
+/// home `~` (2026-12-15) — the fold is the debug window's alone now
+/// (`homeFolded`).
 Future<void> showImportWarnings(
   BuildContext context, {
   required Key windowKey,
@@ -42,6 +51,27 @@ Future<void> showImportWarnings(
     details: [
       for (final MapEntry(key: says, value: names) in named.entries)
         NoticeDetails(names, heading: says, open: true, oneLineEach: true),
+    ],
+  );
+}
+
+/// What a file the app wrote left out of it ([leftOut]) — the export
+/// window's files and 「다른 이름으로 저장」's picture (F-716: a PSD is one of
+/// its formats now) said in the one notice, once the file is out. Nothing
+/// when nothing was (I-117-Q2 above).
+Future<void> showWhatTheFileLeftOut(
+  BuildContext context,
+  List<ImportWarning> leftOut,
+) async {
+  if (leftOut.isEmpty) {
+    return;
+  }
+  await showImportWarnings(
+    context,
+    windowKey: const ValueKey<String>('export-left-out-notice'),
+    message: AppText.strings.exLeftOutOfTheFile,
+    warnings: [
+      for (final warning in leftOut) warning.partsFor(AppText.language),
     ],
   );
 }

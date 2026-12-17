@@ -63,8 +63,20 @@ pub(super) struct Passes(Mutex<Asked>);
 
 #[derive(Default)]
 struct Asked {
-    passes: Vec<(Compiled, Option<wgpu::ComputePipeline>)>,
+    passes: Vec<Ask>,
     compiling: bool,
+    /// What the thread that compiles apart said as it panicked, till a
+    /// wait for it hears it ([`Passes::broken`]).
+    #[cfg_attr(not(test), allow(dead_code))]
+    broke: Option<String>,
+}
+
+/// A pass asked for: what for, its pipeline once made, and whether it was
+/// asked behind — for no plan now ([`Passes::asked_behind`]).
+struct Ask {
+    wanted: Compiled,
+    made: Option<wgpu::ComputePipeline>,
+    behind: bool,
 }
 
 impl Passes {
@@ -76,45 +88,72 @@ impl Passes {
     #[cfg(test)]
     pub(super) fn made(&self, compiled: Compiled) -> Option<wgpu::ComputePipeline> {
         let held = self.held();
-        let asked = held.passes.iter().find(|(asked, _)| *asked == compiled);
-        asked.and_then(|(_, made)| made.clone())
+        let asked = held.passes.iter().find(|ask| ask.wanted == compiled);
+        asked.and_then(|ask| ask.made.clone())
     }
 
-    /// `wanted`'s pipeline, once made — asked for from here on, if it was
-    /// not —, and whether the thread that compiles apart is the caller's to
-    /// start: where `wanted` is new and none runs. One thread at a time: a
-    /// second would take a second core from the frames. No test sees it.
+    /// `wanted`'s pipeline, once made — asked for a plan from here on, if
+    /// it was not, or only behind —, and whether the thread that compiles
+    /// apart is the caller's to start: where `wanted` is a plan's to come
+    /// anew and none runs. One thread at a time: a second would take a
+    /// second core from the frames. No test sees it.
     pub(super) fn asked(&self, wanted: Compiled) -> (Option<wgpu::ComputePipeline>, bool) {
         let mut held = self.held();
-        if let Some((_, made)) = held.passes.iter().find(|(asked, _)| *asked == wanted) {
-            return (made.clone(), false);
-        }
-        held.passes.push((wanted, None));
+        let at = held.passes.iter().position(|ask| ask.wanted == wanted);
+        let ask = match at {
+            Some(at) if held.passes[at].made.is_some() || !held.passes[at].behind => {
+                // A plan's from here on, made at a rest or not: one made
+                // behind kept the mark, counted with no plan's (🔬검증/메인PC
+                // 12-16, card the-first-stretch-of-a-box-waits-for-the-lift-to-answer).
+                held.passes[at].behind = false;
+                return (held.passes[at].made.clone(), false);
+            }
+            // Asked behind, a plan's now: the latest asked.
+            Some(at) => Ask { behind: false, ..held.passes.remove(at) },
+            None => Ask { wanted, made: None, behind: false },
+        };
+        held.passes.push(ask);
         (None, !std::mem::replace(&mut held.compiling, true))
     }
 
-    /// Asks for `wanted` behind every pass asked for — compiled once those
-    /// not made are —, if it was not; and whether the thread that compiles
-    /// apart is the caller's to start, as [`Passes::asked`] says.
-    pub(super) fn asked_behind(&self, wanted: Compiled) -> bool {
+    /// Asks for `wanted` behind every pass asked for, if it was not: for no
+    /// plan now, so compiled while the hand rests alone ([`Passes::next`]),
+    /// the thread that compiles apart started for it at a rest
+    /// ([`Passes::begins_at_rest`]).
+    pub(super) fn asked_behind(&self, wanted: Compiled) {
         let mut held = self.held();
-        if held.passes.iter().any(|(asked, _)| *asked == wanted) {
-            return false;
+        if held.passes.iter().all(|ask| ask.wanted != wanted) {
+            held.passes.insert(0, Ask { wanted, made: None, behind: true });
         }
-        held.passes.insert(0, (wanted, None));
-        !std::mem::replace(&mut held.compiling, true)
     }
 
-    /// The pass to compile next — the latest asked for and not made — or
-    /// none: the thread that compiles apart ends on that word, and runs no
-    /// longer.
-    pub(super) fn next(&self) -> Option<Compiled> {
+    /// The pass to compile next — the latest asked for a plan and not made,
+    /// else, where the hand `rests` (asked under this lock, so a rest that
+    /// finds this thread running finds it taking one), the latest asked
+    /// behind — or none: the thread that compiles apart ends on that word,
+    /// and runs no longer.
+    pub(super) fn next(&self, rests: impl FnOnce() -> bool) -> Option<Compiled> {
         let mut held = self.held();
-        let next = held.passes.iter().rev().find(|(_, made)| made.is_none()).map(|&(wanted, _)| wanted);
+        let latest = |behind: bool| {
+            let to_make = held.passes.iter().rev().filter(|ask| ask.made.is_none());
+            to_make.filter(|ask| ask.behind == behind).map(|ask| ask.wanted).next()
+        };
+        let next = match latest(false) {
+            None if rests() => latest(true),
+            next => next,
+        };
         if next.is_none() {
             held.compiling = false;
         }
         next
+    }
+
+    /// Whether the thread that compiles apart is the caller's to start as
+    /// the hand rests: where a pass is to be made and none runs.
+    pub(super) fn begins_at_rest(&self) -> bool {
+        let mut held = self.held();
+        let to_make = held.passes.iter().any(|ask| ask.made.is_none());
+        to_make && !std::mem::replace(&mut held.compiling, true)
     }
 
     /// A pass made that takes `wanted`'s plans ([`Compiled::takes`]), with
@@ -127,17 +166,46 @@ impl Passes {
         let held = self.held();
         held.passes
             .iter()
-            .filter(|(made_for, _)| made_for.takes(&wanted))
-            .filter_map(|(made_for, made)| made.clone().map(|made| (*made_for, made)))
+            .filter(|ask| ask.wanted.takes(&wanted))
+            .filter_map(|ask| ask.made.clone().map(|made| (ask.wanted, made)))
             .min_by_key(|(made_for, _)| (made_for.pages, made_for.levels, made_for.modes.count()))
     }
 
     /// `wanted`'s pipeline, made.
     pub(super) fn put(&self, wanted: Compiled, pipeline: wgpu::ComputePipeline) {
         let mut held = self.held();
-        if let Some((_, made)) = held.passes.iter_mut().find(|(asked, _)| *asked == wanted) {
-            *made = Some(pipeline);
+        if let Some(ask) = held.passes.iter_mut().find(|ask| ask.wanted == wanted) {
+            ask.made = Some(pipeline);
         }
+    }
+
+    /// The thread that compiles apart ended under `panic`: none runs now,
+    /// so the next pass asked for starts another — which tries again the
+    /// pass this one could not make, as it is still not made.
+    ///
+    /// 🚨Till 2026-12-15 a panic there left the thread said to run for
+    /// ever: no pass compiled apart came again, and a wait for one stood
+    /// its 600 s, then failed saying nothing of why (card
+    /// the-engine-lib-tests-crashed-once-with-an-access-violation, 관제
+    /// 12-14 04:31: 「죽은 컴파일 스레드가 compiling 을 붙든 채 남지 않게
+    /// 하면서, 그 패닉 문구를 기다리는 쪽(settle)의 실패 메시지에 실어라」 —
+    /// three land gates on the main PC that day stood so).
+    pub(super) fn broke(&self, panic: &(dyn std::any::Any + Send)) {
+        let said = panic
+            .downcast_ref::<&str>()
+            .map(|said| (*said).to_owned())
+            .or_else(|| panic.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "a panic that said nothing in words".to_owned());
+        let mut held = self.held();
+        held.compiling = false;
+        held.broke = Some(said);
+    }
+
+    /// What the thread that compiles apart said as it last panicked, once:
+    /// heard here, it is no longer held.
+    #[cfg(test)]
+    pub(super) fn broken(&self) -> Option<String> {
+        self.held().broke.take()
     }
 
     /// Whether the thread that compiles apart runs.
@@ -149,6 +217,13 @@ impl Passes {
     /// The passes asked for.
     #[cfg(test)]
     pub(super) fn asked_for(&self) -> Vec<Compiled> {
-        self.held().passes.iter().map(|&(asked, _)| asked).collect()
+        self.held().passes.iter().map(|ask| ask.wanted).collect()
+    }
+
+    /// The passes asked for by a plan: none asked behind alone
+    /// ([`Passes::asked_behind`]).
+    #[cfg(test)]
+    pub(super) fn asked_by_plans(&self) -> Vec<Compiled> {
+        self.held().passes.iter().filter(|ask| !ask.behind).map(|ask| ask.wanted).collect()
     }
 }

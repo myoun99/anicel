@@ -500,6 +500,28 @@ namedTransformWrites(
 List<CutId> linkedCutSiblings(Project project, {required CutId cutId}) =>
     _siblingsOf(requireCut(project, cutId), project);
 
+/// For each cut of [block] — cuts put down together, a copy's or a
+/// duplicate's — the place in [block] of the first cut before it that is
+/// its 겸용 sibling ([linkedCutSiblings]); null where none is. What the
+/// block's copies are made 겸용 of among themselves.
+///
+/// 🗣️F-720 (유저 2026-12-16): 「겸용컷끼리 선택해서 붙여넣은건데도 겸용이
+/// 풀림. 서로 겸용될 대상 존재하는채로 붙여넣으면 겸용인상태이도록. 없으면
+/// 무시」 — a sibling outside the block is no partner.
+List<int?> linksWithinBlock(Project project, List<CutId> block) => [
+  for (final (at, cutId) in block.indexed)
+    _placeOfFirst(block.take(at), linkedCutSiblings(project, cutId: cutId)),
+];
+
+int? _placeOfFirst(Iterable<CutId> earlier, List<CutId> siblings) {
+  for (final (place, cutId) in earlier.indexed) {
+    if (siblings.contains(cutId)) {
+      return place;
+    }
+  }
+  return null;
+}
+
 List<CutId> _siblingsOf(Cut cut, Project project) {
   final registry = project.linkRegistry;
   final cutId = cut.id;

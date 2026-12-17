@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'app_tooltip.dart';
 import 'app_icon_button.dart';
 import 'ellipsis_text.dart';
+import 'press_outside_closes.dart';
 import 'settings_rows.dart' show settingsHelpTooltip;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
@@ -319,11 +320,20 @@ class AppWindow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final body = _WindowEnter(
       press: actions.where((action) => action.enters).firstOrNull?.onPressed,
       child: Padding(padding: bodyPadding, child: this.body),
     );
+    // F-712: every window closes on a press outside it the moment the press
+    // comes down, a drag as much as a click.
+    return PressOutsideCloses(
+      keyPrefix: 'window',
+      child: _dialog(context, body),
+    );
+  }
+
+  Widget _dialog(BuildContext context, Widget body) {
+    final theme = Theme.of(context);
     return Dialog(
       key: windowKey,
       // A window the hand places stands where it was put, not inside the
@@ -1048,6 +1058,13 @@ class AppWindowTextField extends StatelessWidget {
       keyboardType: multiline ? TextInputType.multiline : null,
       decoration: InputDecoration(hintText: hint, errorText: errorText),
       onChanged: onChanged,
+      // ⛔Enter does not let go of the keyboard — the in-place field's law
+      // ([InlineEditField], F-353). A stock field lets go of it on Enter,
+      // and a window Enter left open kept no field that typed: a name left
+      // empty was told so, and what was typed next went nowhere till the
+      // field was pressed again (🔬검증/서피스 12-15, the new cut and the
+      // layer name windows). Closed, the window takes the field with it.
+      onEditingComplete: () {},
       onSubmitted: press == null ? null : (_) => press(),
       inputFormatters: typedText(),
     );

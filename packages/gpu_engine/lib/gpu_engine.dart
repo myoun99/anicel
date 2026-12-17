@@ -22,19 +22,95 @@ import 'src/texture_shim.dart' as shim;
 /// The Android plugin (android/src/main/kotlin/.../GpuEnginePlugin.kt).
 const _plugin = MethodChannel('gpu_engine');
 
-/// What [compile] makes on [engine], off this isolate, which goes on
-/// meanwhile: seconds of it on some devices (`Engine::compiling` has what
-/// was measured). A static for [compile], or what a static made of plain
-/// values, so only those and the engine's address cross.
-Future<Pointer<T>> _compiledOff<T extends NativeType>(
+/// The bundles of kernels the app has its engine make off this isolate
+/// ([_compiledOff]), by the name the engine knows each by
+/// (rust/src/off.rs).
+enum _Bundle {
+  blurs,
+  stroke,
+  stampLanding,
+  fold,
+  ink,
+  celPixels,
+  floods,
+  selectionMasks,
+  grid,
+  wave,
+  compositeShowing,
+  gridLay,
+  exportWarm,
+  chains,
+  blurStrips,
+  plugin,
+}
+
+/// [bundle] made on [engine] by a thread of the engine's own, this isolate
+/// going on meanwhile — seconds of it on some devices (`Engine::compiling`
+/// has what was measured): what it made, and why where it was refused.
+/// [of] is what it is made on (the chains' composite, the warmed export),
+/// [flag] a screen's `bgra` or a plug-in's cut, [source] a plug-in's.
+///
+/// 🚨★★★NOT ON A WORKER ISOLATE (card
+/// a-closing-app-waits-out-the-kernels-it-compiles-ahead, 관제 12-13
+/// 23:31): each bundle was made in one call on an `Isolate.run`, and the
+/// VM, shutting down as the app closed, waited for every isolate to come
+/// out of its call — 🔬6.3 s and 8.3 s of a closed app's process, its
+/// kernels compiling with no DXIL baked (공통 12-13, the main PC). The
+/// engine's thread tells its number through the engine's one door, which
+/// tells nothing once the app has gone ([GpuEngine.theAppGoes]).
+Future<({Pointer<T> made, String? refused})>
+_compiledOff<T extends NativeType>(
   GpuEngine engine,
-  Pointer<T> Function(Pointer<rust.Engine> on) compile,
-) async {
-  final on = engine._engine.address;
-  final made = await Isolate.run(
-    () => compile(Pointer.fromAddress(on)).address,
+  _Bundle bundle, {
+  Pointer<NativeType>? of,
+  bool flag = false,
+  List<int> source = const [],
+}) async {
+  final made = Completer<bool>();
+  var off = Pointer<rust.MadeOff>.fromAddress(0);
+  _madeOff.handing(
+    made,
+    (number) => using((arena) {
+      final name = utf8.encode(bundle.name);
+      off = rust.madeOff(
+        engine._engine,
+        _bytes(arena, name),
+        name.length,
+        (of ?? nullptr).cast(),
+        flag,
+        _bytes(arena, source),
+        source.length,
+        _madeOff.told,
+        number,
+      );
+      return off == nullptr ? 0 : 1;
+    }),
   );
-  return Pointer.fromAddress(made);
+  if (off == nullptr) {
+    throw GpuRefused(_lastError());
+  }
+  try {
+    final ok = await made.future;
+    return (
+      made: rust.madeOffMade(off).cast<T>(),
+      refused: ok ? null : _copiedOut(1024, (buffer, capacity) {
+        return rust.madeOffRefused(off, buffer, capacity);
+      }),
+    );
+  } finally {
+    rust.madeOffFree(off);
+  }
+}
+
+/// What each bundle made off this isolate is told by ([_compiledOff]).
+final _madeOff = _Told<Completer<bool>>((_, made, ok) => made.complete(ok));
+
+extension<T extends NativeType> on ({Pointer<T> made, String? refused}) {
+  /// What was made — or why not, thrown as its verb throws it.
+  Pointer<T> get orRefused => switch (refused) {
+    final String why => throw GpuRefused(why),
+    null => made,
+  };
 }
 
 /// How many kernels the thread that asks has waited for the compile of
@@ -373,6 +449,25 @@ class GpuEngine {
     rust.keepShadersIn(_bytes(arena, bytes), bytes.length);
   });
 
+  /// The app goes: no thread of the engine's tells this isolate anything
+  /// from here on (rust/src/told.rs — a listener called once its isolate
+  /// has gone ends the process). The engine's plugins say so as Flutter
+  /// lets go of them where it does before the isolate goes (Windows,
+  /// Android, iOS); ⚠️macOS and Linux shut the engine down with no plugin
+  /// told, and an app there says so as its exit is granted. ⛔Not where the
+  /// isolate may stay: what it waits for would never come.
+  static void theAppGoes() => rust.theAppGoes();
+
+  /// Test seam: tells [number] by [told] through the engine's door
+  /// ([theAppGoes]) [millis] after this returns, from a thread of the
+  /// engine's own; false where it could make none.
+  @visibleForTesting
+  static bool debugToldAfter(
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+    int number, {
+    required int millis,
+  }) => rust.debugToldAfter(told, number, millis);
+
   /// Has each engine opened from now on compile its shaders for the shader
   /// model [model] names — 60 for 6.0 to 69 for 6.9 —, where its device
   /// goes as high; null, its device's own (rust/src/platform/mod.rs,
@@ -473,8 +568,9 @@ class GpuEngine {
   /// cel's tiles do in a [GpuPool]'s, and a page of it stays made for the
   /// next picture: its slots nobody holds are these —
   /// and the composite's work buffer, kept from one run to the next, and
-  /// the buffers its composes run in, kept from one compose to the next
-  /// while a hand is at work and none at rest ([restsAfter]). Till they
+  /// the buffers its composes run in and its shows are drawn through,
+  /// kept from one to the next while a hand is at work and none at rest
+  /// ([restsAfter]). Till they
   /// are given back ([givePicturesBackPast]).
   int get idlePictureBytes => rust.picturesIdleBytes(_engine);
 
@@ -504,7 +600,8 @@ class GpuEngine {
 
   /// How long after the last compose handed to an engine the hand is
   /// taken to rest: the engine then lets go of the buffers its composes
-  /// ran in and kept for the next (rust/src/kernels/composite/spares.rs,
+  /// ran in and its shows were drawn through, kept for the next
+  /// (rust/src/kernels/composite/spares.rs,
   /// `gpu_engine_pictures_rest`). Null where no launch said so — a
   /// test's engine arms no timer, which a widget test's clock would not
   /// end (as the app's `EngineTileLedger.copiesAtRest`).
@@ -520,7 +617,8 @@ class GpuEngine {
 
   /// A compose was handed over — [GpuComposite.run], [GpuComposite.show],
   /// [GpuScreen.compose], [GpuScreen.composeOver] — or a move, which keeps
-  /// a buffer as they do ([GpuComposite.move]): a hand is at work,
+  /// a buffer as they do ([GpuComposite.move]), or a stack shown with a
+  /// buffer opened ([GpuScreen.showStack]): a hand is at work,
   /// and rests once none is for [restsAfter]. The engine takes the rest
   /// in turn behind what it was handed before, this isolate waiting for
   /// none of it.
@@ -692,7 +790,7 @@ class GpuEngine {
   /// A line of what the engine's places took. One cut short by the
   /// buffer's room is no line.
   static final RegExp _placeTook = RegExp(
-    r'^(cpu|ask|gpu) (.+:\d+) times=(\d+) micros=(\d+) longest=(\d+) '
+    r'^(cpu|ask|gpu|part) (.+:\d+) times=(\d+) micros=(\d+) longest=(\d+) '
     r'groups=(\d+)$',
   );
 
@@ -1166,6 +1264,12 @@ enum GpuPlaceWhose {
   /// The GPU's, of the submits made there, by its own clock
   /// ([GpuEngine.clocked]).
   gpu,
+
+  /// A piece of a body, done where it is told by: its time inside the
+  /// body's own, told apart from it and summed with nothing — a brush's
+  /// paper written onto its plan, ahead of a pile or by one, and a page
+  /// made on the device, each by where it was asked.
+  part,
 }
 
 /// What one place of the engine took since it was last asked
@@ -1512,6 +1616,12 @@ class GpuPool implements _OfAnEngine {
   void giveBackPast(int mostBytes) =>
       rust.poolGiveBack(_pool, _engine._engine, mostBytes);
 
+  /// Has the engine make this pool's next page ahead of the store that
+  /// needs it, where less than half a page is free — its first, where it
+  /// has none —, waiting for none of it: what a store asks, asked before
+  /// one (rust/src/kernels/pool/mod.rs, `gpu_engine_pool_page_ahead`).
+  void pageAhead() => rust.poolPageAhead(_pool, _engine._engine);
+
   /// The bytes of the pages made, each counted whole — one given back by
   /// the tile's stand-in left in its place.
   int get bytes => rust.poolBytes(_pool);
@@ -1590,9 +1700,11 @@ final class _Held<T extends NativeType> {
 /// A bitmap dabs read — a tip's or the paper's — kept for the piles that read
 /// it, and let go with this object.
 final class GpuDabTexture implements Finalizable {
-  /// [texels], [side] × [side] on 0..=1 row after row.
-  factory GpuDabTexture(Float64List texels, int side) => _kept(
-    using((arena) => rust.dabTextureNew(_doubles(arena, texels), side)),
+  /// A mask's [alphas], [side] × [side] row after row, each read on 0..=1
+  /// as its byte over 255 (rust/src/kernels/dab/mod.rs
+  /// `Texture::of_alphas`).
+  factory GpuDabTexture(Uint8List alphas, int side) => _kept(
+    using((arena) => rust.dabTextureNew(_bytes(arena, alphas), side)),
   );
 
   /// A tip's [alphas], [side] × [side] row after row, as the summed table
@@ -2002,26 +2114,17 @@ final class GpuBlurs implements _OfAnEngine {
     : _given = _Held(blurs, 'the blurs');
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
-  static Future<GpuBlurs> opening(GpuEngine engine) async =>
-      GpuBlurs._(engine, await _compiledOff(engine, _compiled));
-
-  static Pointer<rust.Blurs> _compiled(Pointer<rust.Engine> on) =>
-      _made(rust.blursNew(on));
+  static Future<GpuBlurs> opening(GpuEngine engine) async => GpuBlurs._(
+    engine,
+    (await _compiledOff<rust.Blurs>(engine, _Bundle.blurs)).orRefused,
+  );
 
   /// The kernels a dab goes by strips with compiled on [engine] off this
   /// isolate, the engine's to keep: a stroke goes a pass a dispatch — the
   /// same pixels, slower — till they are, and by strips from its next dabs
   /// (rust/src/kernels/dab/blur.rs, `Dispatches`).
-  static Future<void> compilingStrips(GpuEngine engine) {
-    final on = engine._engine.address;
-    return Isolate.run(() => _stripsCompiled(on));
-  }
-
-  static void _stripsCompiled(int on) {
-    if (!rust.blursCompileStrips(Pointer.fromAddress(on))) {
-      throw GpuRefused(_lastError());
-    }
-  }
+  static Future<void> compilingStrips(GpuEngine engine) async =>
+      (await _compiledOff<Void>(engine, _Bundle.blurStrips)).orRefused;
 
   static Pointer<rust.Blurs> _made(Pointer<rust.Blurs> blurs) {
     if (blurs == nullptr) {
@@ -2041,6 +2144,17 @@ final class GpuBlurs implements _OfAnEngine {
 
   /// The bytes it keeps between its strokes.
   int get bytes => rust.blursBytes(_blurs);
+
+  /// [paper] on the engine ahead of the rubs that read it, as
+  /// [GpuStroke.placeAhead] places it on a stroke's.
+  void placeAhead(GpuDabTexture paper) =>
+      rust.blursPlace(_blurs, _engine._engine, paper._texture);
+
+  /// Test seam: whether [paper] is on the engine for the rubs, asked
+  /// behind what was handed to the engine before ([placeAhead]).
+  @visibleForTesting
+  bool debugHolds(GpuDabTexture paper) =>
+      rust.blursHolds(_blurs, _engine._engine, paper._texture);
 
   /// Lets go of what it keeps between its strokes.
   void letGo() => rust.blursLetGo(_blurs);
@@ -2134,7 +2248,10 @@ class GpuStroke {
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
   static Future<GpuStroke> opening(GpuEngine engine) async =>
-      GpuStroke._(engine, await _compiledOff(engine, _compiled));
+      GpuStroke._(
+        engine,
+        (await _compiledOff<rust.Stroke>(engine, _Bundle.stroke)).orRefused,
+      );
 
   static Pointer<rust.Stroke> _compiled(Pointer<rust.Engine> on) {
     final stroke = rust.strokeNew(on);
@@ -2512,6 +2629,19 @@ class GpuStroke {
   /// Clears what the stroke wrote and lets its tiles go; the pages stay.
   void clear() => rust.strokeClear(_stroke, _engine._engine);
 
+  /// [paper] on the engine ahead of the piles that read it, so the first
+  /// writes none of it: handed to the engine's thread, waiting for none of
+  /// it (rust/src/kernels/dab/abi.rs, `gpu_engine_stroke_place`, has why).
+  /// Of a stroke at rest alone — no pile of it on its way.
+  void placeAhead(GpuDabTexture paper) =>
+      rust.strokePlace(_stroke, _engine._engine, paper._texture);
+
+  /// Test seam: whether [paper] is on the engine for the piles, asked
+  /// behind what was handed to the engine before ([placeAhead]).
+  @visibleForTesting
+  bool debugHolds(GpuDabTexture paper) =>
+      rust.strokeHolds(_stroke, _engine._engine, paper._texture);
+
   /// Frees the stroke; before its engine is closed.
   void free() => rust.strokeFree(_given.letGo());
 }
@@ -2724,7 +2854,13 @@ class GpuStampLanding {
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
   static Future<GpuStampLanding> opening(GpuEngine engine) async =>
-      GpuStampLanding._(engine, await _compiledOff(engine, _compiled));
+      GpuStampLanding._(
+        engine,
+        (await _compiledOff<rust.StampLanding>(
+          engine,
+          _Bundle.stampLanding,
+        )).orRefused,
+      );
 
   static Pointer<rust.StampLanding> _compiled(Pointer<rust.Engine> on) {
     final landing = rust.stampLandingNew(on);
@@ -3098,6 +3234,22 @@ enum GpuMapChannel {
   final int id;
 }
 
+/// What a blur reads past its paper, by the engine's ids — Resolve's
+/// Border Type, the app's menu of four (🗣️I-226-Q4 A, 유저 2026-12-16):
+/// nothing; the nearest pixel inside (AE's Repeat Edge Pixels); the pixels
+/// inside mirrored about the edge, the edge pixel the first again; the
+/// paper's other side (rust/src/kernels/effects/blur/edge.wgsl).
+enum GpuEdge {
+  black(0),
+  replicate(1),
+  reflect(2),
+  wrapAround(3);
+
+  const GpuEdge(this.id);
+
+  final int id;
+}
+
 /// One way of fx Gaussian Blur: its sigma in pixels, and how many pixels
 /// either side of a pixel its weights reach — none where the way is not
 /// blurred (rust/src/kernels/effects/blur/gaussian.rs).
@@ -3120,7 +3272,8 @@ typedef GpuLinePass = ({
 /// `roundness` (0 to 1) and `aspect`, its rotation's, half a side's and a
 /// whole side's turns as cosine and sine; the `radius` and the `fringe` (0
 /// to 500); the light's `gain`, `threshold` and `saturation`, `linear` or
-/// not; and the `paper` whose edge pixels it repeats past it, if any.
+/// not; and the `paper` it keeps to, if any, and what it reads past it —
+/// an edge but [GpuEdge.black], which keeps to none.
 typedef GpuLens = ({
   int sides,
   double roundness,
@@ -3134,7 +3287,7 @@ typedef GpuLens = ({
   double threshold,
   double saturation,
   bool linear,
-  (int, int, int, int)? paper,
+  ({(int, int, int, int) rect, GpuEdge edge})? paper,
 });
 
 /// A plan the executor runs, built step by step, bottom to top
@@ -3244,6 +3397,12 @@ class GpuPlan implements _OfAnEngine {
     ),
   );
 
+  /// Adds to effect chain [chain] its mix: what the op before put laid
+  /// against what that op was handed — or, where [head], what the chain
+  /// was: an adjustment's — at [mix] (65535 whole).
+  void chainMix(int chain, int mix, {bool head = false}) =>
+      _checked(rust.planChainMix(_plan, chain, mix, head ? 1 : 0));
+
   /// Adds to effect chain [chain] the runs of key chain [keys], every key
   /// against the alpha of what the op reads.
   void chainKeys(int chain, int keys) =>
@@ -3295,15 +3454,15 @@ class GpuPlan implements _OfAnEngine {
       _checked(rust.planChainPut(_plan, chain, made));
 
   /// Adds to effect chain [chain] fx Gaussian Blur, the Gaussian itself a
-  /// way a pass, [across] and [down]: reading [picture] — past it nothing,
-  /// or its nearest pixel where it [repeats] (Repeat Edge Pixels) — and
-  /// putting [puts], nothing outside it; both inside the chain's tiles.
+  /// way a pass, [across] and [down]: reading [picture] — past it as its
+  /// [edge] has it — and putting [puts], nothing outside it; both inside
+  /// the chain's tiles.
   void chainGaussian(
     int chain, {
     required GpuGaussianWay across,
     required GpuGaussianWay down,
     required (int, int, int, int) picture,
-    bool repeats = false,
+    GpuEdge edge = GpuEdge.black,
     required (int, int, int, int) puts,
   }) => _checked(
     using((arena) {
@@ -3316,19 +3475,21 @@ class GpuPlan implements _OfAnEngine {
         _doubles(arena, [across.sigma, down.sigma]),
         reaches,
         _rect(arena, picture),
-        repeats ? 1 : 0,
+        edge.id,
         _rect(arena, puts),
       );
     }),
   );
 
   /// Adds to effect chain [chain] fx Directional or Radial Blur's [passes]
-  /// over [plate], inside the chain's tiles.
+  /// over [plate] — past it as its [edge] has it — inside the chain's
+  /// tiles.
   void chainLine(
     int chain,
     (int, int, int, int) plate,
-    List<GpuLinePass> passes,
-  ) {
+    List<GpuLinePass> passes, {
+    GpuEdge edge = GpuEdge.black,
+  }) {
     if (passes.any((pass) => pass.first.length != 4 || pass.each.length != 4)) {
       throw ArgumentError('maps of four, column by column');
     }
@@ -3352,6 +3513,7 @@ class GpuPlan implements _OfAnEngine {
           _plan,
           chain,
           _rect(arena, plate),
+          edge.id,
           taps,
           maps,
           passes.length,
@@ -3390,7 +3552,8 @@ class GpuPlan implements _OfAnEngine {
           lens.saturation,
         ]),
         lens.linear,
-        _rectOrNull(arena, lens.paper),
+        _rectOrNull(arena, lens.paper?.rect),
+        (lens.paper?.edge ?? GpuEdge.black).id,
         map ?? -1,
       ),
     ),
@@ -3564,16 +3727,14 @@ class GpuPlan implements _OfAnEngine {
   void open({bool opaque = false}) => rust.planOpen(_plan, opaque);
 
   /// Closes the open buffer onto the one under it at [opacity] in [mode],
-  /// through effect chain [chain] if any — what it puts laid against the
-  /// buffer it ran on at [mix] (65535 whole) — then colour matrix [matrix]
-  /// if any.
+  /// through effect chain [chain] if any — an adjustment's mix its last op
+  /// ([chainMix]) — then colour matrix [matrix] if any.
   void close({
     required int mode,
     int opacity = 65535,
     int? matrix,
     int? chain,
-    int mix = 65535,
-  }) => rust.planClose(_plan, opacity, mode, matrix ?? -1, chain ?? -1, mix);
+  }) => rust.planClose(_plan, opacity, mode, matrix ?? -1, chain ?? -1);
 
   /// Closes the open buffer — opened on nothing, its steps laid in a row's
   /// own space — as that row: drawn over effect chain [chain]'s tiles and
@@ -3931,18 +4092,17 @@ class GpuComposite implements _OfAnEngine {
   static Future<GpuComposite> opening(
     GpuEngine engine, {
     required bool bgra,
-  }) async =>
-      GpuComposite._(engine, await _compiledOff(engine, _showing(bgra)));
+  }) async => GpuComposite._(
+    engine,
+    (await _compiledOff<rust.Composite>(
+      engine,
+      _Bundle.compositeShowing,
+      flag: bgra,
+    )).orRefused,
+  );
 
   static Pointer<rust.Composite> _compiled(Pointer<rust.Engine> on) =>
       _made(rust.compositeNew(on));
-
-  /// [_compiled], and with it the pass that shows on a screen as [bgra]
-  /// says, the two at once (rust/src/kernels/composite, `showing`) — made
-  /// here, of a bool alone, for what crosses to the other isolate.
-  static Pointer<rust.Composite> Function(Pointer<rust.Engine>) _showing(
-    bool bgra,
-  ) => (on) => _made(rust.compositeShowing(on, bgra));
 
   static Pointer<rust.Composite> _made(Pointer<rust.Composite> composite) {
     if (composite == nullptr) {
@@ -3982,7 +4142,7 @@ class GpuComposite implements _OfAnEngine {
   /// many ask. ⚠️The executor is freed only once it is done.
   Future<void> compileChains() => _chains ??=
       (debugChainsCompile?.call() ??
-              _chainsOff(_composite.address, _engine._engine.address))
+              _compiledOff<Void>(_engine, _Bundle.chains, of: _composite))
           .whenComplete(() => _chainsThrough = true);
 
   /// Test seam: the compile [compileChains] waits for, in place of the
@@ -3995,13 +4155,6 @@ class GpuComposite implements _OfAnEngine {
 
   Future<void>? _chains;
   bool _chainsThrough = false;
-
-  static Future<void> _chainsOff(int composite, int engine) => Isolate.run(
-    () => rust.compositeChains(
-      Pointer.fromAddress(composite),
-      Pointer.fromAddress(engine),
-    ),
-  );
 
   /// Whether its passes read what a workgroup's tents read of a row once,
   /// into a window the workgroup shares, from here on — off till this says
@@ -4428,6 +4581,12 @@ class GpuScreen implements _OfAnEngine {
         sheets == null ? nullptr : engine._its(sheets)._sheets,
       );
     });
+    // A buffer opened is kept for the next show as a compose's are, till
+    // the hand rests (rust/src/kernels/composite/spares.rs) — drawn from
+    // [sheets], what it is drawn through; by the walk, what it runs in.
+    if (steps.any((step) => step is GpuShowOpen)) {
+      engine._composed();
+    }
   }
 
   /// Where [screen] is among [screens], the C ABI's place of it — put
@@ -4722,14 +4881,11 @@ class GpuExport implements _OfAnEngine {
     required bool bgra,
   }) async {
     final export = GpuExport(engine);
-    final passes = engine._its(export)._export.address;
-    final on = engine._engine.address;
-    await Isolate.run(
-      () => rust.exportWarm(
-        Pointer<rust.Export>.fromAddress(passes),
-        Pointer<rust.Engine>.fromAddress(on),
-        bgra,
-      ),
+    await _compiledOff<Void>(
+      engine,
+      _Bundle.exportWarm,
+      of: engine._its(export)._export,
+      flag: bgra,
     );
     return export;
   }
@@ -5258,7 +5414,10 @@ class GpuFold implements _OfAnEngine {
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
   static Future<GpuFold> opening(GpuEngine engine) async =>
-      GpuFold._(engine, await _compiledOff(engine, _compiled));
+      GpuFold._(
+        engine,
+        (await _compiledOff<rust.Fold>(engine, _Bundle.fold)).orRefused,
+      );
 
   static Pointer<rust.Fold> _compiled(Pointer<rust.Engine> on) {
     final fold = rust.foldNew(on);
@@ -5288,7 +5447,10 @@ class GpuInk {
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
   static Future<GpuInk> opening(GpuEngine engine) async =>
-      GpuInk._(engine, await _compiledOff(engine, _compiled));
+      GpuInk._(
+        engine,
+        (await _compiledOff<rust.Ink>(engine, _Bundle.ink)).orRefused,
+      );
 
   static Pointer<rust.Ink> _compiled(Pointer<rust.Engine> on) {
     final ink = rust.inkNew(on);
@@ -5407,10 +5569,13 @@ final class GpuCelPixels {
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
   static Future<GpuCelPixels> opening(GpuEngine engine) async =>
-      GpuCelPixels._(engine, await _compiledOff(engine, _compiled));
-
-  static Pointer<rust.CelPixels> _compiled(Pointer<rust.Engine> on) =>
-      _made(rust.celPixelsNew(on));
+      GpuCelPixels._(
+        engine,
+        (await _compiledOff<rust.CelPixels>(
+          engine,
+          _Bundle.celPixels,
+        )).orRefused,
+      );
 
   static Pointer<rust.CelPixels> _made(Pointer<rust.CelPixels> pixels) {
     if (pixels == nullptr) {
@@ -5877,7 +6042,10 @@ final class GpuFloods {
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
   static Future<GpuFloods> opening(GpuEngine engine) async =>
-      GpuFloods._(engine, await _compiledOff(engine, _compiled));
+      GpuFloods._(
+        engine,
+        (await _compiledOff<rust.Floods>(engine, _Bundle.floods)).made,
+      );
 
   static Pointer<rust.Floods> _compiled(Pointer<rust.Engine> on) =>
       rust.floodsNew(on);
@@ -5987,7 +6155,13 @@ final class GpuSelectionMasks {
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
   static Future<GpuSelectionMasks> opening(GpuEngine engine) async =>
-      GpuSelectionMasks._(engine, await _compiledOff(engine, _compiled));
+      GpuSelectionMasks._(
+        engine,
+        (await _compiledOff<rust.SelectionMasks>(
+          engine,
+          _Bundle.selectionMasks,
+        )).made,
+      );
 
   static Pointer<rust.SelectionMasks> _compiled(Pointer<rust.Engine> on) =>
       rust.selectionMasksNew(on);
@@ -6827,8 +7001,8 @@ class GpuGridBatch {
     void Function()? lost,
   }) async => GpuGridBatch._(
     engine,
-    await _compiledOff(engine, _grid),
-    await _compiledOff(engine, _wave),
+    (await _compiledOff<rust.Grid>(engine, _Bundle.grid)).made,
+    (await _compiledOff<rust.Wave>(engine, _Bundle.wave)).made,
     lost,
   );
 
@@ -7267,17 +7441,14 @@ class GpuGridLay {
   static Future<GpuGridLay> opening(
     GpuEngine engine, {
     required bool bgra,
-  }) async => GpuGridLay._(engine, await _compiledOff(engine, _ready(bgra)));
-
-  /// The pass, ready for a screen as [bgra] says — made here, of a bool
-  /// alone, for what crosses to the other isolate.
-  static Pointer<rust.GridLay> Function(Pointer<rust.Engine>) _ready(
-    bool bgra,
-  ) => (on) {
-    final lay = rust.gridLayNew(on);
-    rust.gridLayReady(lay, on, bgra);
-    return lay;
-  };
+  }) async => GpuGridLay._(
+    engine,
+    (await _compiledOff<rust.GridLay>(
+      engine,
+      _Bundle.gridLay,
+      flag: bgra,
+    )).made,
+  );
 
   GpuGridLay._(this._engine, Pointer<rust.GridLay> lay)
     : _given = _Held(lay, 'a grid lay');
@@ -7326,6 +7497,14 @@ class GpuGridLay {
       laid.length,
     );
   });
+
+  /// The bytes it keeps between its lays — its tiles' records — for the
+  /// memory census: as the last body on the engine's thread that held them
+  /// told them, no hand on a pass a body may hold.
+  int get keptBytes => rust.gridLayKeptBytes(_lay);
+
+  /// What it keeps between its lays, let go of: the next makes its own.
+  void letGoKept() => rust.gridLayLetGoKept(_lay, _engine._engine);
 
   void free() => rust.gridLayFree(_given.letGo());
 }
@@ -7791,7 +7970,7 @@ class GpuPlugin {
   /// device compiles it with no count, so no run of it is cut on the
   /// device (🗣️-Q18 「설정에 『끊지 않음』」).
   factory GpuPlugin.open(GpuEngine engine, String source, {bool cut = true}) =>
-      GpuPlugin._(engine, _openOf(utf8.encode(source), cut)(engine._engine));
+      GpuPlugin._(engine, _opened(engine._engine, utf8.encode(source), cut));
 
   /// [GpuPlugin.open] off this isolate, which goes on meanwhile — the
   /// refusal's words thrown as it ends. 🔬The check and the count alone
@@ -7804,16 +7983,20 @@ class GpuPlugin {
     bool cut = true,
   }) async => GpuPlugin._(
     engine,
-    await _compiledOff(engine, _openOf(utf8.encode(source), cut)),
+    (await _compiledOff<rust.Plugin>(
+      engine,
+      _Bundle.plugin,
+      flag: cut,
+      source: utf8.encode(source),
+    )).orRefused,
   );
 
-  /// The open of [source]'s bytes, as [cut] says, on the engine it is
-  /// handed: made of plain values, so it crosses to the isolate that
-  /// compiles ([_compiledOff]).
-  static Pointer<rust.Plugin> Function(Pointer<rust.Engine> on) _openOf(
+  /// The open of [source]'s bytes on [on], as [cut] says.
+  static Pointer<rust.Plugin> _opened(
+    Pointer<rust.Engine> on,
     Uint8List source,
     bool cut,
-  ) => (on) => using((arena) {
+  ) => using((arena) {
     final at = _bytes(arena, source);
     final plugin = rust.pluginOpen(on, at, source.length, cut);
     if (plugin == nullptr) {

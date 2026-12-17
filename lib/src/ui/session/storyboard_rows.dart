@@ -1,6 +1,10 @@
+import 'dart:math' show max;
+
 import '../../models/cut_id.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/track_frame_range.dart';
+import '../../services/commands/cut_insertion.dart'
+    show BlockEdges, noBlockEdges;
 import 'session_roles.dart';
 import 'project_settings.dart';
 
@@ -58,6 +62,28 @@ class StoryboardRows {
     return _projectSettings
         .axisForTrack(selection.trackId)
         .cutsIn(selection.startFrame, selection.endFrameExclusive);
+  }
+
+  /// The empty frames the storyboard selection holds before the first of
+  /// [storyboardSelectedCutIds] and past the last — none at an end begun
+  /// or ended inside a cut, which takes the cut whole.
+  ///
+  /// 🗣️a-multi-cut-paste-closes-the-gaps-between-cuts-Q1 (유저 2026-12-16
+  /// → 「양 끝도 싣는다」): a cut band's copy, paste and duplicate carry
+  /// them as a frame band's clip carries its empty cells.
+  BlockEdges get storyboardBandEdges {
+    final selection = cutRowSelection;
+    final cuts = storyboardSelectedCutIds;
+    if (selection == null || cuts.isEmpty) {
+      return noBlockEdges;
+    }
+    final axis = _projectSettings.axisForTrack(selection.trackId);
+    final first = axis.entryFor(cuts.first)?.startFrame;
+    final last = axis.entryFor(cuts.last)?.endFrame;
+    return (
+      before: first == null ? 0 : max(0, first - selection.startFrame),
+      after: last == null ? 0 : max(0, selection.endFrameExclusive - last),
+    );
   }
 
   void clearStoryboardCutSelection() {

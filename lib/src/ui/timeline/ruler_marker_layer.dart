@@ -112,17 +112,37 @@ int _frameAt(TimelineRulerScale scale, Offset local) => frameAtVisibleX(
 /// A ruler's MARKERS, over its strip and under the playhead's writing
 /// (I-169): each a ribbon over its frames wearing its text, dragged by the
 /// whole-frames grip and opened by a double click on it — and the ruler's
-/// press menu, which makes one (F-670).
+/// press menu, which makes one (F-670), opened by a right click or a double
+/// click on a cell no marker stands over (F-709).
 ///
 /// 🗣️I-169-Q1 (유저 2026-11-13): 「룰러는 따로 움직일상황 많으니 층 나눠서
 /// 효율적으로 하는건 알아서 맡김」 — on a layer of their own ([TickLayer]): a
 /// drag's step lays out and paints the ribbons, and the strip under them,
 /// a glyph to every numbered frame, stays as it was recorded.
-class RulerMarkerLayer extends StatelessWidget {
+class RulerMarkerLayer extends StatefulWidget {
   const RulerMarkerLayer({super.key, required this.hooks, required this.scale});
 
   final RulerMarkerHooks hooks;
   final TimelineRulerScale scale;
+
+  @override
+  State<RulerMarkerLayer> createState() => _RulerMarkerLayerState();
+}
+
+class _RulerMarkerLayerState extends State<RulerMarkerLayer> {
+  RulerMarkerHooks get hooks => widget.hooks;
+  TimelineRulerScale get scale => widget.scale;
+
+  /// Whether the press coming down now is a double click's second, on the
+  /// cell of its first, where no marker stands — told by the double tap,
+  /// which hears it first, to the menu's region, which hears it last.
+  bool _menuOnThisPress = false;
+
+  bool _takeMenuOnThisPress(PointerDownEvent _) {
+    final opens = _menuOnThisPress;
+    _menuOnThisPress = false;
+    return opens;
+  }
 
   /// The ruler's cell a press landed in, as the double-click gate keeps it
   /// — the frame panels' one gate ([TimelineDoubleTapGate]).
@@ -152,6 +172,12 @@ class RulerMarkerLayer extends StatelessWidget {
     // marker standing over the cell and makes none where none stands; the
     // ruler's press menu makes one. 🗣️I-202 keeps the marker's: 「마커
     // 이름변경 입구는 우클릭/마커에 대한 더블클릭 만 남김」.
+    //
+    // 🗣️F-709 (유저 2026-12-15): 「룰러는 한 칸에서 길게 눌러서 좀
+    // 고민한다던가 하는 상황 많아서 길게누르기가 아니라 같은칸 더블클릭으로
+    // 바꾸고싶음. 우클릭창 여는거」 — where no marker stands, the double
+    // click opens the ruler's menu on its second press, as a right click
+    // does on its own; a hold opens nothing.
     return PressMenuRegion(
       onMenu: (menuContext, held) =>
           PressMenuScope.maybeOf(menuContext)?.ruler(
@@ -160,6 +186,8 @@ class RulerMarkerLayer extends StatelessWidget {
             add: () => hooks.onOpen(_frameAt(scale, held.at)),
           ) ??
           false,
+      opensOnHold: false,
+      opensOnPress: _takeMenuOnThisPress,
       child: Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: (event) => TimelineDoubleTapGate.recordTapDown(
@@ -169,9 +197,13 @@ class RulerMarkerLayer extends StatelessWidget {
           behavior: HitTestBehavior.translucent,
           onDoubleTapDown: (details) {
             final cell = _cellAt(details.localPosition);
-            if (TimelineDoubleTapGate.acceptsActivation(cell) &&
-                hooks.markers.indexAt(cell.frame) != null) {
+            if (!TimelineDoubleTapGate.acceptsActivation(cell)) {
+              return;
+            }
+            if (hooks.markers.indexAt(cell.frame) != null) {
               hooks.onOpen(cell.frame);
+            } else {
+              _menuOnThisPress = true;
             }
           },
           onDoubleTap: () {},

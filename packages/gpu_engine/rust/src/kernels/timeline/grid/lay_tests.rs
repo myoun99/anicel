@@ -227,6 +227,38 @@ fn a_bgra_screen_holds_the_same_pixels_in_its_order() {
 // clear and the tiles were dispatches storing to one texture (11-09) —
 // and draws of one render pass land in their order on the pixels they
 // share.
+// Its records' buffer is kept from one lay to the next (`GridLay::records`,
+// composite's `Work`): a lay of no more records makes none, one let go of
+// is made again by the next lay — which lays as the first did.
+#[test]
+fn a_lay_keeps_its_records_for_the_next_and_lets_them_go_when_told() {
+    let engine = first_engine();
+    let red = plain(engine, (2, 1), RED);
+    let screen = storage_texture(engine.device(), 4, 1, RGBA);
+    let both = [
+        Laid { picture: &red, from: [0.0, 0.0, 2.0, 1.0], onto: [0.0, 0.0, 2.0, 1.0] },
+        Laid { picture: &red, from: [0.0, 0.0, 2.0, 1.0], onto: [2.0, 0.0, 4.0, 1.0] },
+    ];
+    let mut lay = GridLay::new();
+    let laid = |lay: &mut GridLay, tiles: &[Laid]| {
+        lay.lay(engine, &screen, [0, 0, 4, 1], tiles).unwrap_or_else(|| panic!("{}", last_error()));
+    };
+    assert_eq!(lay.kept_bytes(), 0, "none before a lay");
+
+    laid(&mut lay, &both);
+    let kept = lay.kept_bytes();
+    assert!(kept > 0, "the records' buffer, kept");
+    laid(&mut lay, &both[..1]);
+    assert_eq!(lay.kept_bytes(), kept, "fewer records, the same buffer");
+
+    lay.let_go_kept();
+    assert_eq!(lay.kept_bytes(), 0, "let go");
+    laid(&mut lay, &both);
+    let bytes = engine.read_texture(&screen).expect("the screen reads back");
+    assert_eq!((0..4).map(|x| at(&bytes, 4, x, 0)).collect::<Vec<_>>(), [RED; 4]);
+    assert_eq!(lay.kept_bytes(), kept, "made again by the next lay");
+}
+
 #[test]
 fn a_lay_draws_its_clear_and_then_its_tiles_in_one_pass() {
     let lay = include_str!("lay.rs").replace("\r\n", "\n");

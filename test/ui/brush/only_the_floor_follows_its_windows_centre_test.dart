@@ -45,10 +45,15 @@ void main() {
     final stood = view.value;
     final box = tester.getSize(sheet);
 
+    // To its end: the window shows more of the sheets than their group's
+    // floor, the tallest of its tabs' ([shownPartOf]). ↩️40 did, till the
+    // stopwatch joined the sheets' button (the-onion-group-holds-five-
+    // panels-Q3, 유저 2026-12-15) and its floor became theirs — the box
+    // stood at the floor both before and after (card the-sheets-button-
+    // with-the-stopwatch-reddens-a-rail-scroll-test).
     final rail = railPosition(tester, right: true);
-    expect(rail.maxScrollExtent, greaterThan(40), reason: '⛔premise');
-    rail.jumpTo(40);
-    await tester.pump();
+    expect(rail.maxScrollExtent, greaterThan(0), reason: '⛔premise');
+    await scrollRailToItsEnd(tester, right: true);
     await tester.pump();
 
     expect(

@@ -74,25 +74,37 @@ class _LinkCommands {
   void createLinkedCutAsItStands(
     Cut copied, {
     required CutId sourceCutId,
-    required CutLanding landing,
+    required CutInBlock placed,
     required void Function(DuplicatedCut landed, Set<FrameId> replaced) carry,
   }) {
-    final name = _nameWhere(landing, sourceCutId: sourceCutId);
+    final name = _nameWhere(placed.landing, sourceCutId: sourceCutId);
     _coordinator.historyManager.runAsOneStep('Create linked cut $name', () {
-      final landed = _coordinator._cuts.copyCut(
-        copied,
-        landing: landing,
-        newName: name,
+      linkAsItStands(
+        _coordinator._cuts.copyCut(copied, placed: placed, newName: name),
+        sourceCutId: sourceCutId,
+        carry: carry,
       );
-      final plan = convertToLinkedCutPreview(
-        originCutId: sourceCutId,
-        targetCutId: landed.cutId,
-      );
-      carry(landed, {
-        for (final cels in plan.replacedFrames.values) ...cels,
-      });
-      convertCutToLinked(originCutId: sourceCutId, targetCutId: landed.cutId);
     });
+  }
+
+  /// [landed] — a copy just put down, its pictures not yet carried — made
+  /// a 겸용 of [sourceCutId] as it stands ([convertCutToLinked]), [carry]
+  /// handing it its pictures first, told which of its cels the conversion
+  /// REPLACES with the source's namesakes (no row shows those after it).
+  /// A linked paste's second half ([createLinkedCutAsItStands]), and what
+  /// keeps a block's 겸용 cuts 겸용 among themselves when it is put down
+  /// (F-720, `linksWithinBlock`).
+  void linkAsItStands(
+    DuplicatedCut landed, {
+    required CutId sourceCutId,
+    required void Function(DuplicatedCut landed, Set<FrameId> replaced) carry,
+  }) {
+    final plan = convertToLinkedCutPreview(
+      originCutId: sourceCutId,
+      targetCutId: landed.cutId,
+    );
+    carry(landed, {for (final cels in plan.replacedFrames.values) ...cels});
+    convertCutToLinked(originCutId: sourceCutId, targetCutId: landed.cutId);
   }
 
   /// 동기컷 생성 (I-150-Q3): [sourceCutId] — a cut of another timeline —
@@ -102,8 +114,9 @@ class _LinkCommands {
   /// becomes active.
   void createSyncedCut({
     required CutId sourceCutId,
-    required CutLanding landing,
+    required CutInBlock placed,
   }) {
+    final landing = placed.landing;
     final project = _coordinator.repository.requireProject();
     final plan = planCreateSyncedCutCommandInput(
       project: project,
@@ -120,6 +133,7 @@ class _LinkCommands {
         newGroupIdBySource: plan.newGroupIdBySource,
         newSyncId: plan.newSyncId,
         landing: landing,
+        roomAfter: placed.roomAfter,
       ),
     );
   }

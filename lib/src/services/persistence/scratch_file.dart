@@ -144,23 +144,16 @@ class ScratchFile {
   /// file somebody removed under us.
   static Uint8List? read(String path) {
     try {
-      return File(path).readAsBytesSync();
+      return readOrRefused(path);
     } on Object {
       return null;
     }
   }
 
-  /// Whether a file stands at [path] — what a save asks of a park before
-  /// it takes the park for a cel that is hot too
-  /// (`BrushFrameStore.bakedSnapshotForSave`). False where it cannot be
-  /// asked: the cel's own tiles are then what is written.
-  static bool holds(String path) {
-    try {
-      return File(path).existsSync();
-    } on Object {
-      return false;
-    }
-  }
+  /// The bytes at [path], the file's refusal thrown where it will not read
+  /// ([FileSystemException]): for a reader that tells a file held this
+  /// moment from one gone (`BrushFrameStore.bakedSurfaceOrNone`).
+  static Uint8List readOrRefused(String path) => File(path).readAsBytesSync();
 
   /// Removes [path]. Silent: the room goes with the run anyway, so a
   /// leftover costs nothing but space until then.

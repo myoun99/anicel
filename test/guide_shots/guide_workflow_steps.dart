@@ -26,6 +26,7 @@ import 'package:anicel/src/services/editing/default_layer_helpers.dart'
     show conteRowBornName;
 import 'package:anicel/src/ui/brush/brush_tool_state.dart' show CanvasTool;
 import 'package:anicel/src/ui/brush/tool_press.dart' show RailToolPress;
+import 'package:anicel/src/ui/editor_workspace.dart' show EditorWorkspace;
 import 'package:anicel/src/ui/export/export_preset_rail.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
     show EditorActionIds, toolActionIdFor;
@@ -36,6 +37,7 @@ import 'package:anicel/src/ui/text/model_vocabulary.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
     show layerKindDisplayName;
 
+import '../helpers/rail_group_button.dart';
 import 'guide_shortcut_table.dart' show guideHtml;
 
 /// One step of a workflow page: the button whose face heads it ([icon], a
@@ -117,10 +119,34 @@ String _edit() => editorActionLabel(EditorActionIds.editInstance);
 String _brush() =>
     editorActionLabel(toolActionIdFor(const RailToolPress(CanvasTool.brush)));
 
+/// The cut tool's button on the tool rail, likewise.
+String _cutTool() =>
+    editorActionLabel(toolActionIdFor(const RailToolPress(CanvasTool.cut)));
+
 /// The SE kind's row of the add-layer menu — the face both pages' SE step
 /// wears: the storyboard's bar is the timeline's, with only that kind lit.
 const _seKind = 'add-layer-kind-se';
 const _addLayerMenu = 'timeline-toolbar-add-layer-menu';
+
+/// The sub viewer's words, and its button on the right strip — where a
+/// reference opens beside the drawing (its group ships under the media
+/// pool's).
+String _subViewer() => AppText.strings.panelMediaViewerSub;
+final _subViewerButton = railGroupButtonKey(
+  EditorWorkspace.railGroupId(right: true, slot: 5),
+);
+
+/// The conte made from the Conte row's ＋ on the storyboard — the same step
+/// on both pages.
+final _conteLayer = GuideStep(
+  'conte-layer',
+  icon: 'timeline-mode-storyboard-button',
+  paths: [
+    [() => AppText.strings.panelStoryboard],
+    [() => conteRowBornName, () => _plus],
+  ],
+  see: 'conte-layer',
+);
 
 /// The workflow pages, in the guide's order.
 ///
@@ -177,6 +203,31 @@ final guideWorkflows = [
         ],
       ],
       see: 'layer-labels',
+    ),
+    // 🗣️the-key-workflow-page-starts-from-the-conte (유저 2026-12-15): 「1
+    // 용지불러오기 2. 작업할 콘티를 뷰어에서 확인 / 콘티레이어 만들어서
+    // 뷰어에서 콘티 코마 잘라내서 배치 3. 컷 길이 조정 … 2번을 항목 나누는건
+    // 문제없어. 저런 내용만 들어가면되」. The koma is cut in the viewer at its
+    // own size and stamped on the canvas (I-14 — 「그걸 캔버스에 배치하는
+    // 용도」), so the sub viewer, beside the drawing, is the one it opens in.
+    GuideStep(
+      'conte-viewer',
+      icon: _subViewerButton,
+      paths: [
+        [_subViewer, () => AppText.strings.mediaViewerOpenFile],
+      ],
+      see: 'media-pool',
+    ),
+    _conteLayer,
+    GuideStep(
+      'conte-koma',
+      icon: 'tool-cut-button',
+      paths: [
+        [() => AppText.strings.panelStoryboard, () => conteRowBornName],
+        [_cutTool, _subViewer],
+        [() => AppText.strings.panelCanvas],
+      ],
+      see: 'tools',
     ),
     GuideStep(
       'cut-length',
@@ -237,15 +288,7 @@ final guideWorkflows = [
     ),
   ]),
   GuideWorkflow('workflow-conte', [
-    GuideStep(
-      'conte-layer',
-      icon: 'timeline-mode-storyboard-button',
-      paths: [
-        [() => AppText.strings.panelStoryboard],
-        [() => conteRowBornName, () => _plus],
-      ],
-      see: 'conte-layer',
-    ),
+    _conteLayer,
     GuideStep(
       'conte-draw',
       icon: 'tool-brush-button',

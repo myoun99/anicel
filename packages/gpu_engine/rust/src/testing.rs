@@ -237,6 +237,12 @@ pub(crate) fn holds_its_bodies(by: u64) -> bool {
 /// end had that window to step in.
 static WAITED_SUBMITS: AtomicU64 = AtomicU64::new(0);
 
+/// How many of the shared device's submits wait for a test's own device
+/// now ([`WAITED_SUBMITS`]) — a test's word that one it made is waiting.
+pub(crate) fn submits_waiting() -> u64 {
+    WAITED_SUBMITS.load(Ordering::Acquire)
+}
+
 /// A submit's hold on [`THE_GPU`] ([`submitting`]), counted among
 /// [`WAITED_SUBMITS`] till it goes where it waited for a test to take it.
 pub(crate) struct SubmitTurn {

@@ -1,3 +1,4 @@
+import 'dart:io' show FileSystemException, Platform;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/material.dart';
@@ -62,6 +63,38 @@ void main() {
     );
     expect(CaughtErrors.lines()[1], contains('single'));
   });
+
+  // 🗣️the-debug-windows-caught-row-can-show-a-files-place-Q1 = mask (유저
+  // 2026-12-15, 「제안대로하자.」): the window is sent as a picture, so the
+  // user's home — on Windows their name — is written ~.
+  final home =
+      Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
+  test('a file\'s error names its path from the user\'s home as ~, '
+      'either separator — the folders under it and its name stay, and '
+      'another\'s folder beside it is not folded', () {
+    final sep = Platform.pathSeparator;
+    String heard(String path) {
+      CaughtErrors.hear(FileSystemException('Cannot open file', path), null);
+      return CaughtErrors.lines()[1];
+    }
+
+    final row = heard('$home${sep}Documents${sep}cut.anicel');
+    expect(row, contains('~${sep}Documents${sep}cut.anicel'));
+    expect(row.toLowerCase(), isNot(contains(home!.toLowerCase())));
+
+    final slashed = home.replaceAll(r'\', '/');
+    expect(heard('$slashed/Documents/cut.anicel'), contains(
+      '~/Documents/cut.anicel',
+    ));
+
+    expect(heard('${home}x${sep}cut.anicel'), contains('${home}x'));
+    expect(heard('x$home${sep}cut.anicel'), contains('x$home'));
+    if (Platform.isWindows) {
+      expect(heard('${home.toUpperCase()}${sep}cut.anicel'), contains(
+        '~${sep}cut.anicel',
+      ), reason: 'a Windows path is one in any case');
+    }
+  }, skip: home == null ? 'no home in this environment' : false);
 
   test('installed, it hears a build that threw and a future failed with '
       'no one to hear it — and each door still tells whom it told', () {

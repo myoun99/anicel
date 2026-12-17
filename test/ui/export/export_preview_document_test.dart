@@ -15,7 +15,6 @@ void main() {
   }) => ExportPreviewDocument(
     subject: 'file',
     look: 'plain',
-    shape: ExportPreviewShape.single,
     pageCount: 2,
     sizeOf: (page) => page == 0
         ? const CanvasSize(width: 32, height: 18)

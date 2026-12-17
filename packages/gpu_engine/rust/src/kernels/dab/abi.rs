@@ -26,10 +26,11 @@ use super::landing::{self, Asked, Finished, Laid, Landed, Over};
 use super::mix::{Ground, Step, ground_of};
 use super::stamp::{Gradient, Paint, Shape as GradientShape, Source, StampLanding};
 use super::stroke::{Stroke, ground_of_rubs};
-use super::{Dab, Edge, Paper, RoundProfile, Shape, Texture, Turn};
+use super::{Dab, Edge, KeptPlans, Paper, RoundProfile, Shape, Texture, Turn};
 use crate::device::{
     Encoding, Engine, Sent, hands_bytes, let_go, let_go_bytes, let_go_unwaited, on_thread_of,
 };
+use crate::told::Listener;
 use crate::{fail, take_last_error};
 use crate::kernels::cel_pixel::ink::InkBox;
 use crate::kernels::composite::abi::{MaskPlane, sampling};
@@ -231,17 +232,17 @@ unsafe fn with_rubs<T>(
     }
 }
 
-/// A bitmap a dab reads — `side` texels a side, row after row, on 0..=1 —
-/// kept for the piles that read it. Null where the texels don't make one;
-/// see the last error.
+/// A bitmap a dab reads — a mask's `side` alphas a side, row after row
+/// ([`Texture::of_alphas`]) — kept for the piles that read it. Null where
+/// the alphas don't make one; see the last error.
 ///
 /// # Safety
-/// `texels` holds `side × side`.
+/// `alphas` holds `side × side`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_dab_texture_new(texels: *const f64, side: u32) -> *mut Texture {
+pub unsafe extern "C" fn gpu_engine_dab_texture_new(alphas: *const u8, side: u32) -> *mut Texture {
     // SAFETY: see the function's contract.
-    let texels = unsafe { std::slice::from_raw_parts(texels, side as usize * side as usize) };
-    Texture::new(texels, side).map_or(std::ptr::null_mut(), hands_bytes)
+    let alphas = unsafe { std::slice::from_raw_parts(alphas, side as usize * side as usize) };
+    Texture::of_alphas(alphas, side).map_or(std::ptr::null_mut(), hands_bytes)
 }
 
 /// A bitmap tip's alphas — `side` a side, row after row — as the summed
@@ -267,6 +268,75 @@ pub unsafe extern "C" fn gpu_engine_dab_texture_free(texture: *mut Texture) {
     unsafe { let_go_bytes(texture) };
 }
 
+/// `paper` on `stroke`'s plan ahead of the piles that read it
+/// ([`KeptPlans::place`]): a brush's paper as the hand rests from picking
+/// it, so its first dab writes none of it (card the-first-stroke-after-
+/// launch-holds-one-screen-61-ms-on-the-surface). Handed to the engine's
+/// thread, waiting for none of it, ahead of the piles handed after it,
+/// which find it placed.
+///
+/// A placing that fails tells no one: the first pile that reads the paper
+/// places it, as it did before any was placed ahead, and is told by
+/// what reads the stroke next if it fails.
+///
+/// # Safety
+/// `stroke`, `engine` and `paper` are live, the stroke made on `engine`, and
+/// no pile of it is on its way.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_stroke_place(stroke: *const Stroke, engine: *const Engine, paper: *const Texture) {
+    // SAFETY: see the function's contract.
+    let (plans, engine, paper) = unsafe { ((*stroke).plans(), &*engine, (*paper).clone()) };
+    engine.posted(placed_ahead(plans, engine, paper));
+}
+
+/// [`gpu_engine_stroke_place`] on the blur brush's plan.
+///
+/// # Safety
+/// `blurs`, `engine` and `paper` are live, the blurs made on `engine`, and
+/// no rub of them is on its way.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_blurs_place(blurs: *const Blurs, engine: *const Engine, paper: *const Texture) {
+    // SAFETY: see the function's contract.
+    let (plans, engine, paper) = unsafe { ((*blurs).plans(), &*engine, (*paper).clone()) };
+    engine.posted(placed_ahead(plans, engine, paper));
+}
+
+/// Test seam: whether `paper` is on `stroke`'s plan, asked on the engine's
+/// thread behind what was handed there before ([`gpu_engine_stroke_place`]).
+///
+/// # Safety
+/// `stroke`, `engine` and `paper` are live, the stroke made on `engine`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_stroke_holds(stroke: *const Stroke, engine: *const Engine, paper: *const Texture) -> bool {
+    // SAFETY: see the function's contract.
+    let (plans, engine, paper) = unsafe { ((*stroke).plans(), &*engine, &*paper) };
+    engine.on_thread(|| plans.holds(paper))
+}
+
+/// Test seam: [`gpu_engine_stroke_holds`] of the blur brush's plan.
+///
+/// # Safety
+/// `blurs`, `engine` and `paper` are live, the blurs made on `engine`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_blurs_holds(blurs: *const Blurs, engine: *const Engine, paper: *const Texture) -> bool {
+    // SAFETY: see the function's contract.
+    let (plans, engine, paper) = unsafe { ((*blurs).plans(), &*engine, &*paper) };
+    engine.on_thread(|| plans.holds(paper))
+}
+
+/// The body that places `paper` on `plans`, for the engine's thread — each
+/// verb hands it there itself (`Engine::posted`), where the device law reads
+/// it (`shared::every_verb`): the plan held by the body till it runs, past
+/// a free of its kernel ([`KeptPlans`]).
+fn placed_ahead(plans: KeptPlans, engine: &Engine, paper: Texture) -> impl FnOnce() -> Option<()> + Send + 'static {
+    let handed = Sent((engine.clone(), plans, paper));
+    move || {
+        let (engine, plans, paper) = handed.taken();
+        let _ = plans.place(&engine, &paper);
+        Some(())
+    }
+}
+
 /// A stroke of no tiles, its kernels compiled. Null on failure; see the last
 /// error.
 ///
@@ -279,6 +349,23 @@ pub unsafe extern "C" fn gpu_engine_stroke_new(engine: *const Engine) -> *mut St
     engine.on_thread(|| {
         Stroke::new(engine).map_or(std::ptr::null_mut(), |stroke| engine.hands(stroke))
     })
+}
+
+/// [`gpu_engine_stroke_new`], its first page made ahead on the calling
+/// thread ([`Stroke::page_ahead`]) — the stroke the app compiles ahead,
+/// made off its isolates (`off.rs`). A page refused fails nothing here: the
+/// first pile makes it, and fails by that.
+///
+/// # Safety
+/// As [`gpu_engine_stroke_new`]'s.
+pub(crate) unsafe fn stroke_with_a_page_ahead(engine: *const Engine) -> *mut Stroke {
+    // SAFETY: see the function's contract.
+    let stroke = unsafe { gpu_engine_stroke_new(engine) };
+    // SAFETY: just made, and handed to nobody yet; `engine` is live.
+    if let Some(made) = unsafe { stroke.as_mut() } {
+        let _ = made.page_ahead(unsafe { &*engine });
+    }
+    stroke
 }
 
 /// # Safety
@@ -830,7 +917,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_land_blur_unwaited(
     places: *mut u32,
     changes: *mut u8,
     inks: *mut i32,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) -> isize {
     // SAFETY: see the function's contract.
@@ -931,7 +1018,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_land_unwaited(
     places: *mut u32,
     changes: *mut u8,
     inks: *mut i32,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) -> isize {
     // SAFETY: see the function's contract.
@@ -992,7 +1079,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_tiles_told_unwaited(
     under: *const u32,
     count: usize,
     out: *mut *mut Finished,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) {
     // SAFETY: see the function's contract.
@@ -1454,7 +1541,7 @@ pub unsafe extern "C" fn gpu_engine_stamp_picture_read_unwaited(
     engine: *const Engine,
     picture: *const StampPicture,
     into: *mut u8,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) {
     // SAFETY: see the function's contract.
@@ -1594,7 +1681,7 @@ type Then = Box<dyn FnOnce(Option<Finished>) + Send>;
 pub(crate) unsafe fn told_body<Made, Work, Answer>(
     engine: &Engine,
     pages: &[wgpu::Buffer],
-    (told, number): (extern "C" fn(u64, bool), u64),
+    (told, number): (Listener, u64),
     work: Work,
     answer: Answer,
 ) -> impl FnOnce() -> Option<()> + Send + 'static + use<Made, Work, Answer>
@@ -1603,11 +1690,12 @@ where
     Work: FnOnce(&Engine, &[wgpu::Buffer], Box<dyn FnOnce(Option<Made>) + Send>) + 'static,
     Answer: FnOnce(&Engine, Option<Made>) -> bool + 'static,
 {
+    let told = told.now();
     let handed = Sent((engine.clone(), pages.to_vec(), work, answer));
     move || {
         let (engine, pages, work, answer) = handed.taken();
         let (hands, answer) = (engine.clone(), Sent(answer));
-        let then = move |made: Option<Made>| told(number, answer.taken()(&hands, made));
+        let then = move |made: Option<Made>| told.tell(number, answer.taken()(&hands, made));
         work(&engine, &pages, Box::new(then));
         Some(())
     }
@@ -1666,7 +1754,7 @@ pub unsafe extern "C" fn gpu_engine_stamp_finish_unwaited(
     mode: u32,
     mask: *const MaskPlane,
     out: *mut *mut Finished,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) {
     // SAFETY: see the function's contract.
@@ -1717,7 +1805,7 @@ pub unsafe extern "C" fn gpu_engine_stamp_finish_mask_unwaited(
     mode: u32,
     mask: *const MaskPlane,
     out: *mut *mut Finished,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) -> bool {
     // SAFETY: see the function's contract.
@@ -1809,7 +1897,7 @@ pub unsafe extern "C" fn gpu_engine_finished_land_unwaited(
     cel: u32,
     first: usize,
     places: *mut u32,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) -> usize {
     // SAFETY: see the function's contract.

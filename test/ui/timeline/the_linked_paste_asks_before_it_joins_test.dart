@@ -160,7 +160,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(opacity(), {2: 0.3, 21: 0.3});
+    expect(opacity(), {2: 0.3, 20: 0.3}, reason: 'the name\'s key stays');
     expect(s.historyManager.undoCount, steps + 1);
   });
 

@@ -23,13 +23,17 @@ import '../sheet/sheet_ink_layer.dart'
         SheetInkStrokes,
         SheetInkWindow,
         sheetInkAbovePicture;
+import '../sheet/sheet_playhead.dart'
+    show SheetPlayheadPainter, sheetPlayheadMoves;
 import '../sheet/sheet_strata.dart';
 import '../sheet/sheet_text_edit_layer.dart';
 import '../sheet_painting.dart' show SheetPictureLookup, SheetPictureOverInk;
 import '../text/canvas_letter_faces.dart';
 import '../sliced_value_listenable_builder.dart'
     show SlicedValueListenableScope;
+import '../timeline/memo_token.dart' show ByIdentity;
 import '../timeline/timeline_drag_preview.dart' show TimelineDragPreview;
+import '../widgets/tick_layer.dart' show TickLayer;
 import 'conte_fonts.dart';
 import 'conte_ink.dart';
 import 'conte_page_painter.dart';
@@ -65,6 +69,7 @@ class ConteBookPage extends StatelessWidget {
     this.pictures = const [],
     this.cels,
     this.picturesOverInk = const [],
+    this.playheadPlace,
   });
 
   final ContePageLayout page;
@@ -121,6 +126,11 @@ class ConteBookPage extends StatelessWidget {
   /// or off: the page's printed ink shows nowhere there (F-216).
   final List<SheetPictureOverInk> picturesOverInk;
 
+  /// The two ends of the cell the playhead stands on — its CUT and TIME
+  /// columns across its rows (F-711), where that cell is on this page —
+  /// read as it moves ([SheetPlayheadPainter]); none lays no wash.
+  final List<Rect> Function()? playheadPlace;
+
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -142,6 +152,7 @@ class ConteBookPage extends StatelessWidget {
             key: const ValueKey<String>('conte-ink-screens'),
             child: screens,
           ),
+        if (playheadPlace case final place?) _playhead(context, place),
         // Under the ink window: reachable exactly when the brush is off
         // (the switch doubles as the edit-mode switch, the timesheet's
         // header-edit rule).
@@ -157,6 +168,36 @@ class ConteBookPage extends StatelessWidget {
       ],
     );
   }
+
+  /// The ends of the cell the playhead stands on, washed over everything
+  /// the page shows there — its ink too — as the timesheet washes its row:
+  /// the sheets' one playhead layer ([SheetPlayheadPainter]), on a tick
+  /// layer, repainted alone as the playhead moves. It takes no press. The
+  /// picture and the words between the ends stay clear (F-711).
+  ///
+  /// 🗣️conte-paper-follows-the-active-cut-and-the-playhead Q2 (유저
+  /// 2026-12-14): 「타임시트처럼 위에 반투명으로 덮는다」. The paper still
+  /// marks no cell being WORKED on (유저 2026-09-25, [_strata]) — this is
+  /// where the playhead stands, the timesheet's row.
+  Widget _playhead(BuildContext context, List<Rect> Function() place) =>
+      Positioned.fill(
+        child: IgnorePointer(
+          child: TickLayer.heard(
+            child: CustomPaint(
+              key: const ValueKey<String>('conte-playhead-overlay'),
+              painter: SheetPlayheadPainter(
+                placeOf: place,
+                paper: Size(page.metrics.pageWidth, page.metrics.pageHeight),
+                facts: ByIdentity(page),
+                viewport: views.shown,
+                effectiveRatio: EffectiveDevicePixelRatio.of(context),
+                repaint: sheetPlayheadMoves(session),
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
 
   /// This page's ink as it shows ([SheetInkScreens]) — yielding to its
   /// pictures where they show their cuts' canvases (F-216) — or null with

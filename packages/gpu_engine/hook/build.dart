@@ -393,6 +393,9 @@ final class _Turn {
         '--folder',
         'hook',
         '--hold',
+        // Whose build the turn's ceiling ends: this hook's, the cargo
+        // RustBuilder starts (cargo_turn.sh, THE HOOK'S OWN CARGO).
+        '$pid',
       ]);
     } on ProcessException catch (error) {
       return _Turn._(null, null, "no bash to take the hook folder's turn "

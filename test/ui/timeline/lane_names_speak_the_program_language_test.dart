@@ -162,8 +162,13 @@ void main() {
       );
     }
 
-    expect(lanesIn(AppLanguage.ja), ['輝度＆コントラスト', '輝度', 'コントラスト']);
-    expect(lanesIn(AppLanguage.ko), ['명도 및 대비', '명도', '대비']);
+    expect(lanesIn(AppLanguage.ja), [
+      '輝度＆コントラスト',
+      '輝度',
+      'コントラスト',
+      'エフェクトの不透明度',
+    ]);
+    expect(lanesIn(AppLanguage.ko), ['명도 및 대비', '명도', '대비', '효과 불투명도']);
   });
 }
 
@@ -218,8 +223,9 @@ const _rail = <AppLanguage, _RailWords>{
       'Gaussian Blur',
       'Blurriness',
       'Blur Dimensions',
-      'Repeat Edge Pixels',
-      'Color Key',
+      'Border Type',
+      'Effect Opacity',
+      'Linear Color Key',
       'Key Operation',
       'Key Color',
       'Tolerance',
@@ -246,8 +252,9 @@ const _rail = <AppLanguage, _RailWords>{
       'ブラー（ガウス）',
       'ブラー',
       'ブラーの方向',
-      'エッジピクセルを繰り返す',
-      'カラーキー',
+      '境界の種類',
+      'エフェクトの不透明度',
+      'リニアカラーキー',
       'キー操作',
       'キー色',
       '許容値',
@@ -274,8 +281,9 @@ const _rail = <AppLanguage, _RailWords>{
       '가우시안 흐림',
       '흐림 정도',
       '흐림 방향',
-      '가장자리 픽셀 반복',
-      '색상 키',
+      'Border Type',
+      '효과 불투명도',
+      '선형 색상 키',
       '키 작업',
       '키 색',
       // I-8-Q2 — the user's word for this knob.
@@ -310,8 +318,9 @@ const _rail = <AppLanguage, _RailWords>{
       'Flou gaussien',
       'Flou',
       'Dimensions du flou',
-      'Répéter les pixels du contour',
-      'Masquage par couleur',
+      'Border Type',
+      "Opacité de l'effet",
+      'Masquage linéaire par couleur',
       'Opération',
       'Couleur de la clé',
       'Tolérance',
@@ -338,8 +347,9 @@ const _rail = <AppLanguage, _RailWords>{
       '高斯模糊',
       '模糊度',
       '模糊方向',
-      '重复边缘像素',
-      '颜色键',
+      'Border Type',
+      '效果不透明度',
+      '线性颜色键',
       '主要操作',
       '键色',
       '容差',

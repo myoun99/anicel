@@ -8,6 +8,7 @@ import '../../models/cut_id.dart';
 import '../../models/drawing_guide.dart' show DrawingGuide;
 import '../../models/export_overrides.dart';
 import '../../models/export_spec.dart';
+import '../../models/exposure_instruction.dart' show StrengthWords;
 import '../../models/first_appearance_names.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
@@ -672,7 +673,11 @@ Layer exportCelsAxisByTheRules(List<Layer> pictures, Layer base) {
 ///
 /// Every other row's are its NAMED frames ([exportCelNamesOf]), by name
 /// ([_inCelOrder]).
-Iterable<_RowCel> _celsOf(Layer axis, CameraInstructionSet terms) sync* {
+Iterable<_RowCel> _celsOf(
+  Layer axis,
+  CameraInstructionSet terms, {
+  StrengthWords? strengthWords,
+}) sync* {
   if (axis.kind != LayerKind.instruction) {
     final nameOf = exportCelNamesOf(axis);
     for (final frame in _inCelOrder(axis.frames, nameOf)) {
@@ -691,8 +696,11 @@ Iterable<_RowCel> _celsOf(Layer axis, CameraInstructionSet terms) sync* {
     yield (
       row: axis,
       frame: frame,
-      celName: directionCelName(says, terms),
-      word: says == null ? '' : _directionWord(says, terms),
+      celName: directionCelName(says, terms, strengthWords: strengthWords),
+      word: switch (says) {
+        final says? => _directionWord(says, terms, strengthWords),
+        null => '',
+      },
     );
   }
 }
@@ -735,14 +743,16 @@ typedef ExportDirectionDrawing = ({
 });
 
 /// Every drawing of [cut]'s direction rows, in the order the cut stacks the
-/// rows and each row's timeline shows its drawings.
+/// rows and each row's timeline shows its drawings — each strength written
+/// in [strengthWords] ([directionCelName]).
 List<ExportDirectionDrawing> exportDirectionDrawingsOf(
   Cut cut,
-  CameraInstructionSet terms,
-) => [
+  CameraInstructionSet terms, {
+  StrengthWords? strengthWords,
+}) => [
   for (final row in cut.layers)
     if (row.kind == LayerKind.instruction)
-      for (final drawing in _celsOf(row, terms))
+      for (final drawing in _celsOf(row, terms, strengthWords: strengthWords))
         (
           ref: (row: row.id, cel: drawing.frame.id),
           // The button names what it lays, where its block reads nothing
@@ -752,9 +762,17 @@ List<ExportDirectionDrawing> exportDirectionDrawingsOf(
         ),
 ];
 
-/// What a direction's block says: the name of what it directs.
-String _directionWord(InstructionEvent says, CameraInstructionSet terms) =>
-    says.displayLabel(says.defIn(terms.defById));
+/// What a direction's block says: the name of what it directs, its
+/// strength after it in [strengthWords] as the block and the sheets write
+/// it (I-225-Q3).
+String _directionWord(
+  InstructionEvent says,
+  CameraInstructionSet terms,
+  StrengthWords? strengthWords,
+) => says.displayLabel(
+  says.defIn(terms.defById),
+  strengthWords: strengthWords,
+);
 
 /// What a direction row's drawing is called: what its block says and the
 /// two ends it runs between — `T.U_A-B` — or nothing for a block that says
@@ -763,7 +781,15 @@ String _directionWord(InstructionEvent says, CameraInstructionSet terms) =>
 /// 🗣️유저 2026-10-06: 「디렉션 프레임 이름은 지시명으로 … 첫이름이 A고
 /// 끝이름이 B고 지시이름이 T.U면, T.U_A-B」. An end that is not written is
 /// left out, the dash with it when only one is.
-String directionCelName(InstructionEvent? says, CameraInstructionSet terms) {
+///
+/// 🗣️I-225-Q5 (유저 2026-12-16): 「세기까지 같아야 같은 링크」 — DF(強) and
+/// DF(弱) between the same ends are two drawings, so two cels: each is
+/// called with its strength, `DF(強)_A-B`, or the two would be one file.
+String directionCelName(
+  InstructionEvent? says,
+  CameraInstructionSet terms, {
+  StrengthWords? strengthWords,
+}) {
   if (says == null) {
     return '';
   }
@@ -771,7 +797,7 @@ String directionCelName(InstructionEvent? says, CameraInstructionSet terms) {
     for (final end in [says.valueA, says.valueB])
       if (end != null && end.trim().isNotEmpty) end.trim(),
   ].join('-');
-  final name = _directionWord(says, terms);
+  final name = _directionWord(says, terms, strengthWords);
   return ends.isEmpty ? name : '${name}_$ends';
 }
 
@@ -817,6 +843,7 @@ Iterable<ExportCelSheet> _axisSheets(
   for (final drawing in _celsOf(
     bundle.axis,
     cut.run.project.cameraInstructions,
+    strengthWords: cut.run.strengthWords,
   )) {
     final placed = _placedIn(group, drawing.frame);
     // 🗣️F-289 ⑥ (유저 2026-10-06): 「애초에 타임라인에 안놓은 셀은 출력에
@@ -1093,6 +1120,7 @@ typedef _NamingRun = ({
   Project project,
   CelsExportSpec spec,
   ExportCelFileNamer namer,
+  StrengthWords? strengthWords,
 });
 
 extension _NamingRunFiles on _NamingRun {
@@ -1134,6 +1162,8 @@ String celGroupCutName(Project project, Cut cut) {
 /// sheet per drawing of every listed row — a task where it is a cel that
 /// has a picture ([drawn]), a refusal where it is not ([_celSheetsFor]).
 /// Under the project scope a 겸용 group is walked once, from its owner cut.
+/// A direction drawing's strength is written in [strengthWords]
+/// ([directionCelName]); none writes none.
 ExportCelGroupPlan buildExportCelGroupPlan({
   required Project project,
   required CutId activeCutId,
@@ -1142,6 +1172,7 @@ ExportCelGroupPlan buildExportCelGroupPlan({
   ExportProjectOverrides? overrides,
   String fileExtension = 'png',
   int Function(Cut cut)? sheetPagesOf,
+  StrengthWords? strengthWords,
 }) {
   final run = (
     project: project,
@@ -1150,6 +1181,7 @@ ExportCelGroupPlan buildExportCelGroupPlan({
       naming: spec.namingInForce,
       fileExtension: fileExtension,
     ),
+    strengthWords: strengthWords,
   );
   final projectScope = spec.scope == ExportScopeKind.project;
   final sheets = <ExportCelSheet>[];
@@ -1208,7 +1240,7 @@ Iterable<ExportDocumentSheet> _documentsOf(
   ExportProjectOverrides? overrides,
   int Function(Cut cut) sheetPagesOf,
 ) sync* {
-  final (:project, :spec, namer: _) = entry.run;
+  final (:project, :spec, namer: _, strengthWords: _) = entry.run;
   if (spec.kinds.contains(ExportCelKind.timesheet)) {
     final digital = spec.sheetFormat == ExportTimesheetFormat.xdts;
     for (final of in _cutsOf(entry)) {

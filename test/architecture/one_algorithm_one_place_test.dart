@@ -1021,8 +1021,24 @@ import '../../tool/refactor/clone_scan.dart';
 /// terms, Clip Studio's menu index). ⛔Not merged, by the rule of three
 /// (CLAUDE.md): two readers. 🔜A third reader that reads a paper's mode
 /// merges the three into one law beside `BrushTextureMode`.
+/// 80 → 78 (2026-12-17, I-224 fx-presets-window). 🔬`clones.dart` on the
+/// lane over master (`86d7d6802`, at 77): one gone, two added. Gone —
+/// `decodeBrushPack | decodeSheetFormFile`: the fx preset's reader made
+/// the third of one head (a JSON object naming its kind and its format, a
+/// newer one refused), read once now (`readAnicelFileHead`). Added —
+///
+///     80 tokens
+///       lib/src/ui/dialogs/fx_preset_doors.dart  pickFxPresetFiles
+///       lib/src/ui/dialogs/sheet_form_doors.dart  pickSheetFormFiles
+///     45 tokens
+///       lib/src/ui/dialogs/fx_preset_doors.dart  bringFxPresetFile
+///       lib/src/ui/dialogs/sheet_form_doors.dart  bringSheetFormFile
+///
+/// a library's door — its files picked, each read and kept, what it added
+/// said — in two libraries (the brush library's door reads every brush
+/// format, not this one): ⛔not merged, by the rule of three.
 void main() {
-  const ceiling = 80;
+  const ceiling = 78;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',
@@ -1472,6 +1488,53 @@ final _bodies = cloneBodies('lib');
 /// reads its action's face from the one 「동작 → 아이콘」 table now. Read:
 /// the alikeness fell below the line, nothing was merged — the two rows
 /// are `PanelFlyoutItem`'s shape, each with its own words and verb.
+///
+/// 202 → 203 (2026-12-14, conte-paper-follows-the-active-cut-and-the-
+/// playhead — Q1 · Q2). 🔬`near_clones.dart --top 400` on the lane over
+/// master (`f352aed28`): none gone, one added —
+/// `_OnWhatItShowsState.didUpdateWidget |
+/// _SheetPlayheadFollowState.didUpdateWidget` (70%): a state that takes a
+/// token off what it hears at mount, and hears — and takes it — again
+/// when it is handed another source. Read: one shape, two doors (the
+/// transport row rebuilds on it, the sheet turns its page) and no helper
+/// of the shape anywhere — not merged by the rule of three.
+///
+/// 203 → 202 (2026-12-16, timesheet-export-words-are-flutters, folded).
+/// 🔬`near_clones.dart --top 400` on the lane over master (`b3d6b4b3c`):
+/// one gone, none added — `SheetLinePlace.paint | paintScaledText`
+/// (76%): a sheet line set its scale out again, the paper's way of setting
+/// a word narrow; it calls that way now.
+///
+/// 202 → 203 (2026-12-16, a-cel-read-says-busy-or-gone). 🔬`near_clones.dart
+/// --top 400` on the lane over its base (`5be75aa56`): none gone, one
+/// added — `BusyFile.retried | BusyFile.retriedAwaited`: the one law for a
+/// file held this moment (four tries, 80 ms apart). Read: the try and its
+/// question — tried again or thrown — are one (`BusyFile._answer`); what
+/// is left is the loop's wait, a sleep where the caller cannot hand the
+/// wait over (a save's walk of its cels, its swap) and an await where it
+/// can (the hand's read again, 관제 ②) — one function cannot be both.
+/// The pair is `BusyFile._slept | BusyFile.retriedAwaited` since
+/// a-gone-file-is-read-once (2026-12-16) gave the swap a door of its own
+/// and every read the one judgment (`BusyFile.stands`): 203 measured again.
+///
+/// 203 → 201 (2026-12-16, brush-textures-ready-before-first-dab).
+/// 🔬`near_clones.dart --top 400` on the lane over its base (`3b7428c1d`),
+/// and 201 again rebased over the line above (`59b8aad4f`) and over
+/// a-gone-file-is-read-once (`948a4e60d`): two gone, none added —
+/// `BrushTipMask.alphaOnUnit | int16PcmOf` and
+/// `BrushTipMask.alphaOnUnit | audioBusToFloat`: a mask's alphas went to
+/// the engine read on 0..1 by hand, eight bytes for each of its own; the
+/// engine takes its bytes as they are now (`GpuDabTexture`), and the read
+/// by hand is gone.
+///
+/// 201 → 202 (2026-12-16, I-224 fx-presets-window). 🔬`near_clones.dart
+/// --top 400` on the lane over master (`4801302d3`): none gone, one added
+/// — `bringFxPresetFile | bringSheetFormFile` (75%): a library file read
+/// or refused with the refusal's words, kept, and what it added said.
+/// Read: one shape, two libraries (the papers' keep fits a picture, the
+/// presets' does not) — not merged by the rule of three. The step that
+/// reads a picked file for either was already one, and both windows call
+/// it now (`OpenedFilesDoor.bringGranted`).
 void _nearMissCopiesHoldTheirCeiling() {
   const ceiling = 202;
 

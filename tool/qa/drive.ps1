@@ -10,7 +10,8 @@
 # (may_take_focus.ps1), a hidden watcher kills the app the moment it holds
 # the foreground, for as long as it runs. The PreToolUse guard
 # (tool/session_hooks/guard_app_launch.sh) refuses starting the exe any
-# other way.
+# other way — on the machine that holds the board, where its person sits
+# (tool/session_hooks/install.dart says why there alone).
 # launch [client-width client-height] | act <steps...> | shot <file> [x0 y0 x1 y1] | close | kill
 # Steps (slash-separated): click:X/Y rclick:X/Y dbl:X/Y drag:X1/Y1/X2/Y2 move:X/Y
 #   key:VK/VK.. (modifiers first: 16 shift 17 ctrl 18 alt) type:text wait:ms wheel:X/Y/delta

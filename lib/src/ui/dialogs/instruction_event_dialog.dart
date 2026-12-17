@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../models/camera_instruction.dart';
+import '../../models/exposure_instruction.dart';
 import '../timeline/instruction_icon_palette.dart';
 import 'instance_edit_dialog.dart';
 import 'instance_edit_preview.dart';
 import '../widgets/app_window.dart';
 import '../widgets/panel_flyout.dart';
+import '../widgets/pill_strip.dart';
 import '../text/app_strings.dart';
 
 /// What the instruction event dialog resolved to: an event to apply, a
@@ -17,6 +19,7 @@ class InstructionEventDialogResult {
     this.text,
     this.valueA,
     this.valueB,
+    this.strength,
     this.delete = false,
   });
 
@@ -27,6 +30,10 @@ class InstructionEventDialogResult {
   final String? text;
   final String? valueA;
   final String? valueB;
+
+  /// The strength picked, on a term that takes one
+  /// ([instructionTermsWithStrength]); null on every other.
+  final InstructionStrength? strength;
   final bool delete;
 }
 
@@ -46,6 +53,7 @@ class InstructionEventDialog extends StatefulWidget {
     this.initialText,
     this.initialValueA,
     this.initialValueB,
+    this.initialStrength,
     this.editing = false,
     this.onEditInstructionSet,
     this.previewAxis = Axis.horizontal,
@@ -73,6 +81,7 @@ class InstructionEventDialog extends StatefulWidget {
   final String? initialText;
   final String? initialValueA;
   final String? initialValueB;
+  final InstructionStrength? initialStrength;
 
   /// Whether an existing event is being edited (shows Delete).
   final bool editing;
@@ -94,6 +103,16 @@ class _InstructionEventDialogState extends State<InstructionEventDialog> {
       ? widget.initialInstructionId
       : widget.initialInstructionId ??
             widget.instructionSet.defs.firstOrNull?.id;
+
+  late InstructionStrength? _strength = widget.initialStrength;
+
+  /// Whether the mark picked takes a strength — the field stands either
+  /// way, live only then.
+  bool get _takesStrength =>
+      instructionTermsWithStrength.contains(_instructionId);
+
+  /// The strength as the fields stand: none on a mark that takes none.
+  InstructionStrength? get _strengthNow => _takesStrength ? _strength : null;
 
   /// Whether the fields as they stand make a span — one with no mark only
   /// where the picker offers none.
@@ -142,6 +161,7 @@ class _InstructionEventDialogState extends State<InstructionEventDialog> {
         text: written ? _trimmedOrNull(_textController) : null,
         valueA: written ? _trimmedOrNull(_valueAController) : null,
         valueB: written ? _trimmedOrNull(_valueBController) : null,
+        strength: _strengthNow,
       ),
     );
   }
@@ -155,6 +175,7 @@ class _InstructionEventDialogState extends State<InstructionEventDialog> {
       text: _trimmedOrNull(_textController),
       valueA: _trimmedOrNull(_valueAController),
       valueB: _trimmedOrNull(_valueBController),
+      strength: _strengthNow,
     );
     return widget.namedByItsCuts?.call(draft) ?? draft;
   }
@@ -204,6 +225,31 @@ class _InstructionEventDialogState extends State<InstructionEventDialog> {
                   ),
                   onPicked: (def) => setState(() => _instructionId = def.id),
                 ),
+              ],
+            ),
+          ),
+          // 🗣️I-225 (유저 2026-12-14): 「지시 정하면 해당하는 지시는 세기
+          // 항목 생겨서 약/중/강 고를수있게」 — its place always kept, live
+          // on the terms that take one (-Q2: the effects).
+          const SizedBox(height: 12),
+          AppWindowField(
+            label: strings.instructionStrengthLabel,
+            child: PillStrip.even(
+              items: [
+                for (final strength in [null, ...InstructionStrength.values])
+                  PillItem(
+                    keyValue: 'instruction-strength-'
+                        '${strength?.name ?? 'none'}',
+                    label: switch (strength) {
+                      final strength? =>
+                        strings.instructionStrengthWord(strength),
+                      null => strings.commonNone,
+                    },
+                    selected: _takesStrength && _strength == strength,
+                    onTap: _takesStrength
+                        ? () => setState(() => _strength = strength)
+                        : null,
+                  ),
               ],
             ),
           ),

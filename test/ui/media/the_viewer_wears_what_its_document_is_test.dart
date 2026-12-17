@@ -33,7 +33,8 @@ import '../../helpers/settle_async.dart';
 ///    sounds) stands on the transport;
 ///  * a book turns its pages in the same band — ↩️on the left edge until
 ///    F-383 (「알약말고 비디오파일일때 처럼 공간만들고」);
-///  * a single picture has neither.
+///  * a single picture stands on the transport's place, empty — 🗣️H92-Q1
+///    「자리는 남기고 비운다」 (↩️it had neither till 12-15).
 ///
 /// And whatever it is, the file's name is written in one place.
 void main() {
@@ -178,10 +179,25 @@ void main() {
       expect(find.byType(TransportBar), findsNothing);
     });
 
-    testWidgets('a single picture has neither', (tester) async {
-      await openPages(tester, pages: 1);
+    // 🗣️H92-Q1 (유저 2026-11-26): 「자리는 남기고 비운다」 — the import
+    // window's preview's own bar (검증/서피스 12-15: the viewer's picture
+    // grew by the band a movie stands on).
+    testWidgets('a single picture stands on the transport\'s place, empty — '
+        'a movie turned to a picture moves nothing', (tester) async {
+      await openMovie(tester);
+      final movie = tester.getRect(key(transport));
 
-      expect(key(transport), findsNothing);
+      PdfRenderService.debugOpenerOverride = (_) async =>
+          FakePdfDocument(pageSizes: const [ui.Size(595, 842)]);
+      slot.request.value = const MediaViewerRequest(
+        path: 'C:/work/pages.pdf',
+        kind: MediaAssetKind.pdf,
+      );
+      await tester.pumpAndSettle();
+
+      expect(key('media-viewer-transport-still'), findsOneWidget);
+      expect(key(turner), findsNothing);
+      expect(tester.getRect(key(transport)), movie);
     });
 
     testWidgets('a sound stands on the transport — one page, and it runs', (
@@ -193,13 +209,12 @@ void main() {
       expect(key(turner), findsNothing);
     });
 
-    testWidgets('an empty viewer has neither, and writes no name', (
-      tester,
-    ) async {
+    testWidgets('an empty viewer keeps the transport\'s place, empty — what '
+        'it opens moves nothing — and writes no name', (tester) async {
       session = EditorSessionManager(initialProject: createDefaultProject());
       await pumpViewer(tester);
 
-      expect(key(transport), findsNothing);
+      expect(key('media-viewer-transport-still'), findsOneWidget);
       expect(key('canvas-document-name'), findsNothing);
     });
   });

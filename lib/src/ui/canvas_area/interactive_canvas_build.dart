@@ -741,8 +741,8 @@ class _InteractiveCanvasBuild {
           : (context, viewport) => _overlay(context, viewport, frame),
       // F-222: the standing row's box, over every tool — always there while
       // editing, whatever it holds, for the overlay's reason above. A RUN
-      // puts its layer here instead, whatever draws it: the clock's ticker,
-      // the press that stops it, the bar, and the streamer the ADR scribe
+      // puts its layer here instead, whatever draws it: the press that
+      // stops it, the bar, and the streamer the ADR scribe
       // rides on the picture (REC1-E) — over the picture's overlay, which a
       // fade's wash must not cover ([_EditorCanvasAreaState._runLayer]).
       viewportControlsBuilder: _isPlaybackActive

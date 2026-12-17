@@ -39,6 +39,7 @@ import '../../models/track_transitions.dart' show cutDrawnFrameCount;
 import '../../models/transform_pose.dart';
 import '../../native/qa_video_decoder.dart' show QaVideoInfo;
 import '../../services/brush_frame_store.dart' show CelRead;
+import '../../services/commands/link_mirror.dart' show linkMirrorRows;
 import '../../services/commands/rasterize_layer_reference_command.dart';
 import '../../services/commands/swap_layer_reference_command.dart';
 import '../../services/cut_frame_composite_plan.dart'
@@ -1365,7 +1366,7 @@ class ProjectImportDoors {
           repository: _project.repository,
           cutId: cutId,
           layerId: layerId,
-          reference: layer.mediaReference!,
+          file: layer.mediaReference!.file,
           store: _renderCaches.brushFrameStore,
           pictures: pictures,
           cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
@@ -1458,18 +1459,30 @@ class ProjectImportDoors {
   /// reference says the size of its frames. ⚠️A row whose cels do not say
   /// which picture of the file each is (a run of files) is not drawn
   /// again, as it takes no other file ([referenceSwapFor]).
+  ///
+  /// 🗣️F-374-Q10 (유저 2026-10-17, 「같은 셀을 보는 쓰임을 전부 같이」): the
+  /// rows of a 겸용 link group show ONE cel, drawn once for all of them.
+  /// ↩️Each row drew it again as a step of its own, and one undo took back
+  /// only the last drawing of the same picture (2026-12-16).
   Future<Map<String, ReferenceRedraw>> drawAgainFrom(Set<String> paths) async {
     final undrawn = <String, ReferenceRedraw>{};
     for (final path in paths) {
       final rows = _pool.mediaAssetUses(path).whereType<RowMediaUse>();
+      final drawn = <LayerId>{};
       for (final row in rows.toList()) {
         final project = _project.repository.requireProject();
         final cut = cutPositionOf(project, row.cutId)?.cut;
         final layer = layerAnywhereOrNull(project, row.layerId);
         final reference = layer?.mediaReference;
-        if (cut == null || layer == null || reference == null) {
+        if (cut == null ||
+            layer == null ||
+            reference == null ||
+            !drawn.add(layer.id)) {
           continue;
         }
+        drawn.addAll(
+          linkMirrorRows(project, cutId: cut.id, layerId: layer.id),
+        );
         final answer = await _drawAgain(
           cut,
           layer,
@@ -1557,7 +1570,7 @@ class ProjectImportDoors {
         repository: _project.repository,
         cutId: cut.id,
         layerId: layer.id,
-        reference: drawn.reference,
+        file: drawn.reference.file,
         store: _renderCaches.brushFrameStore,
         pictures: {
           for (final MapEntry(key: frameId, value: picture)

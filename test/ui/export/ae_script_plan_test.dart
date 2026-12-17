@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -7,6 +8,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/export_spec.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/import/import_warning.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_effect.dart';
@@ -25,6 +27,7 @@ import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/export/ae_script.dart';
 import 'package:anicel/src/ui/export/ae_script_plan.dart';
 import 'package:anicel/src/ui/export/export_cel_group_plan.dart';
+import 'package:anicel/src/ui/text/model_vocabulary.dart';
 
 import '../../helpers/every_frame_drawn.dart';
 
@@ -401,6 +404,9 @@ void main() {
     expect(grade.source, isA<AeAdjustmentSource>());
     expect(grade.transform!.opacity.value, [25]);
     expect(grade.effects.single.matchName, 'ADBE Gaussian Blur 2');
+    expect(canvasComp.leftOut, [
+      (row: 'N', what: AeLeftOut.effect),
+    ], reason: 'laid nowhere, said');
   });
 
   test('a folder that is a picture of its own wears its effects on its '
@@ -412,5 +418,107 @@ void main() {
     final f = layerNamed(compNamed(comps, 'C1 canvas'), 'F');
     expect(f.source, isA<AeCompSource>());
     expect(f.effects.single.matchName, 'ADBE Gaussian Blur 2');
+  });
+
+  // 🗣️I-117-Q2: an effect AE has no kin of is not carried (Q2) — and is
+  // said, by the row that wears it, as a PSD's rows say theirs; one
+  // switched off draws nothing in the app either.
+  test('a row wearing an effect AE has no kin of is said, once; one '
+      'switched off is not', () {
+    LayerEffect number({bool enabled = true}) => LayerEffect(
+      id: const EffectId('n'),
+      kind: EffectKind.celNumber,
+      enabled: enabled,
+    );
+    final comps = compsOf([
+      row(
+        'a',
+        blocks: {0: ('1', 6)},
+      ).copyWith(effects: [number(), number(), blurOf(10)]),
+      row('b', blocks: {0: ('1', 6)}).copyWith(
+        effects: [number(enabled: false)],
+      ),
+      folder('f').copyWith(effects: [number()]),
+      row('c', blocks: {0: ('1', 6)}, folder: 'f'),
+    ]);
+    final canvas = compNamed(comps, 'C1 canvas');
+    expect(canvas.leftOut, [
+      (row: 'A', what: AeLeftOut.effect),
+      (row: 'F', what: AeLeftOut.effect),
+    ]);
+    expect(
+      layerNamed(canvas, 'A').effects.map((effect) => effect.matchName),
+      ['ADBE Gaussian Blur 2'],
+    );
+  });
+
+  // 🗣️I-117-Q2: a row's clip to the layer below (I-92) is not handed to
+  // AE — the layer is laid whole — and is said by the row, as the clip
+  // law places it: clipped to a row, or clipping to nothing at its foot.
+  test('a laid row that clips to the layer below is said', () {
+    final comps = compsOf([
+      row('a', blocks: {0: ('1', 6)}).copyWith(clipsToBelow: true),
+      row('b', blocks: {0: ('1', 6)}),
+      row('c', blocks: {0: ('1', 6)}).copyWith(clipsToBelow: true),
+    ]);
+    expect(compNamed(comps, 'C1 canvas').leftOut, [
+      (row: 'A', what: AeLeftOut.clipping),
+      (row: 'C', what: AeLeftOut.clipping),
+    ]);
+  });
+
+  // 🗣️I-117-Q2: what an export left out is said when it ends — the rows
+  // whose effects or clip AE is not handed, a blend it has none of, and an AE
+  // layer whose blur went as the nearest After Effects has (🗣️I-226-Q4 A)
+  // — once a layer however many comps lay it.
+  test('what AE left out or took as the nearest it has is said, once a '
+      'layer', () {
+    AeLayer layer(String name, Set<AeNearer> nearer) => AeLayer(
+      name: name,
+      source: const AeNullSource(),
+      effects: [
+        AeEffect(matchName: 'ADBE Gaussian Blur 2', values: {}, nearer: nearer),
+      ],
+    );
+    AeComp comp(List<AeLayer> layers) => AeComp(
+      name: 'C',
+      width: 8,
+      height: 8,
+      frames: 1,
+      layers: layers,
+      leftOut: const [
+        (row: 'E', what: AeLeftOut.effect),
+        (row: 'G', what: AeLeftOut.clipping),
+      ],
+    );
+    final mirrored = layer('A', {AeNearer.edgeAsRepeated});
+    const glowing = AeLayer(
+      name: 'D',
+      source: AeNullSource(),
+      blend: LayerBlendMode.glowAdd,
+    );
+    const language = AppLanguage.ja;
+    expect(
+      aeLeftOutOf([
+        comp([
+          mirrored,
+          layer('B', {}),
+          layer('C', {AeNearer.edgeAsBlack}),
+          glowing,
+        ]),
+        comp([mirrored, glowing]),
+      ], language: language),
+      [
+        layerEffectsNotApplied('E'),
+        clippingNotApplied('G'),
+        borderTypeAsRepeatEdgePixels('A'),
+        borderTypeAsBlack('C'),
+        blendAsNearest(
+          'D',
+          LayerBlendMode.glowAdd.labelFor(language),
+          LayerBlendMode.add.labelFor(language),
+        ),
+      ],
+    );
   });
 }

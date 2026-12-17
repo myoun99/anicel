@@ -206,21 +206,28 @@ const _ownKeyReaders = <(String, String), String>{
       'alike — the modifiers it is asked with are `ModifierKeys`\'',
   (
     'lib/src/ui/shortcuts/editor_key_holds.dart',
-    'isModifierKey(key) &&',
-  ): 'that a modifier going down under a held Alt, under a tool whose own '
-      'drag reads Alt, holds nothing (F-299-Q1) — whether Alt is held is '
-      'asked of `ModifierKeys`; a repeat heard as a key-down only asks again',
+    '(hold != null || isModifierKey(key)) &&',
+  ): 'that a modifier going down in a press is the press\'s (F-714-Q3 a) — '
+      'but not one of a kind held as the press began, asked of '
+      '`ModifierKeys` then and at every event after: that key-down is the '
+      'repeat Windows hands on under a pen\'s move',
+  (
+    'lib/src/ui/shortcuts/editor_key_holds.dart',
+    'keys: kept.length + (isModifierKey(press.logicalKey) ? 0 : 1),',
+  ): 'how many keys a hold is pressed with — a press that is a modifier is '
+      'among the modifiers kept already, each asked of `ModifierKeys`; no '
+      'press or release is read off it',
+  (
+    'lib/src/ui/shortcuts/editor_key_holds.dart',
+    'if (!isModifierKey(key)) key,',
+  ): 'that a keyboard asked with some modifiers left out holds no modifier '
+      'but those kept — each asked of `ModifierKeys`; no press or release '
+      'is read off a key\'s event',
   (
     'lib/src/ui/shortcuts/editor_key_holds.dart',
     'isModifierKey(key) ? KeyEventResult.ignored : KeyEventResult.handled;',
   ): 'that a modifier a hold took passes on still, to modify what it is '
       'held with — no press or release is read off it',
-  (
-    'lib/src/ui/shortcuts/editor_key_holds.dart',
-    'key == LogicalKeyboardKey.altLeft || key == LogicalKeyboardKey.altRight;',
-  ): 'whether a hold already taken is on Alt — a second Alt joins it '
-      'rather than being the tool\'s (F-299-Q1) — its release is asked of '
-      '`ModifierKeys` with the rest',
   (
     'lib/src/ui/shortcuts/lone_modifiers.dart',
     'after: event is KeyDownEvent && !isModifierKey(event.logicalKey),',

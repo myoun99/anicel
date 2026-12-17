@@ -63,6 +63,36 @@ void main() {
     );
   });
 
+  // 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — an effect's opacity
+  // mixes what it makes over what it was handed: a colour's folded into
+  // its matrix, a Gaussian's the mix after it.
+  test('a colour at a share of its opacity is its matrix that far from the '
+      'identity; a Gaussian at one is mixed after it', () {
+    final matrix = brightnessContrastMatrix(brightness: 20, contrast: 10);
+    ResolvedLayerEffect shared(double opacity) => ResolvedLayerEffect(
+      kind: EffectKind.brightnessContrast,
+      values: [20, 10, opacity],
+    );
+    expect(
+      (paintedEffectsOf([shared(40)]).single as PaintedColour).matrix,
+      lerpColorMatrixFromIdentity(matrix, 0.4),
+    );
+    expect(
+      (paintedEffectsOf([shared(100)]).single as PaintedColour).matrix,
+      matrix,
+    );
+    final blurred = paintedEffectsOf([
+      ResolvedLayerEffect(kind: EffectKind.blur, values: [6, 0, 0, 40]),
+      colour(brightness: 20),
+    ]);
+    expect(blurred, [
+      isA<GaussianBlur>(),
+      isA<PaintedMix>().having((mix) => mix.share, 'share', closeTo(0.4, 1e-9)),
+      isA<PaintedColour>(),
+    ]);
+    expect(paintedEffectsOf([blur(6)]), [isA<GaussianBlur>()]);
+  });
+
   test('a chain that resolves to the identity is dropped', () {
     // Reachable through clamping and through a hue rotation of 360.
     final plan = planOf([

@@ -8,8 +8,14 @@ import 'transform_track.dart';
 /// glossary's id ([term]); [turning] where the turn changes along with it.
 typedef CameraMove = ({int from, int to, String term, bool turning});
 
-/// The glossary's id for a turn alone (`CameraInstructionSet.standard`).
+/// The id a turn alone is written under — a term no vocabulary need hold
+/// (🗣️I-225-Q1 a: off the list a direction row picks from, on the sheet
+/// still); one that does names it its way.
 const cameraTurnTerm = 'rotate';
+
+/// What a turn is written as where the vocabulary holds no [cameraTurnTerm]
+/// (I-89: 「회전은 모아트기준대로」).
+const cameraTurnWord = '回転';
 
 /// The glossary's id for a camera standing still
 /// (`CameraInstructionSet.standard`): what the conte writes beside a move,
@@ -53,12 +59,10 @@ String cameraMoveWord(
   CameraMove move,
   CameraInstructionDef? Function(String id) defById,
 ) {
-  final word = instructionTermName(move.term, defById(move.term));
-  if (!move.turning) {
-    return word;
-  }
-  final turn = instructionTermName(cameraTurnTerm, defById(cameraTurnTerm));
-  return '$turn $word';
+  String wordOf(String term) =>
+      defById(term)?.name ?? (term == cameraTurnTerm ? cameraTurnWord : term);
+  final word = wordOf(move.term);
+  return move.turning ? '${wordOf(cameraTurnTerm)} $word' : word;
 }
 
 /// The glossary's id for the move from [from] to [to]

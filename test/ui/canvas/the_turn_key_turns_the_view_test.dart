@@ -115,6 +115,41 @@ void main() {
     expect(viewports.last.panX, isNot(0));
   });
 
+  // 🗣️F-714-Q5 keep (유저 2026-12-17, through 관제: 「끌어올리는 도중
+  // 회전키 때는건은 지금동작대로」): the view a press takes is read where it
+  // goes down — a turn key let go during the drag leaves the drag a turn
+  // till the hand comes up, and the next press is what is held then.
+  testWidgets('🚨the turn key let go mid-drag: the drag turns on till the '
+      'hand comes up, and the next press pans', (tester) async {
+    final viewports = await pumpLayer(tester);
+    CanvasViewHold.held.value = ViewHold.turn;
+
+    final mouse = await tester.startGesture(
+      const Offset(300, 200),
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryButton,
+    );
+    await mouse.moveBy(const Offset(-100, 100));
+    await tester.pump();
+    // The turn's own key let go — the pan's still held under it.
+    CanvasViewHold.held.value = ViewHold.pan;
+    await mouse.moveBy(const Offset(-100, -100));
+    await tester.pump();
+    await mouse.up();
+    await tester.pump();
+
+    expect(viewports.last.rotationDegrees.abs(), closeTo(180, 1e-6));
+    final turned = viewports.last;
+
+    await drag(tester, const Offset(300, 200), const [Offset(-100, 100)]);
+    expect(viewports.last.rotationDegrees, turned.rotationDegrees);
+    expect(
+      (viewports.last.panX, viewports.last.panY),
+      isNot((turned.panX, turned.panY)),
+      reason: 'the next press pans',
+    );
+  });
+
   testWidgets('⛔a host whose content does not turn turns nothing — and pans '
       'nothing either', (tester) async {
     final viewports = await pumpLayer(tester, rotationEnabled: false);

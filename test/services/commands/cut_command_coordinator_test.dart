@@ -1843,7 +1843,7 @@ void main() {
     });
 
     test(
-      'duplicateCut mints a cut of its own, uses the default copy name, and '
+      'copyCut mints a cut of its own, uses the default copy name, and '
       'records undo/redo',
       () {
         final sourceCut = _cut(
@@ -1887,9 +1887,16 @@ void main() {
           activeCutId: sourceCut.id,
         );
 
-        fixture.coordinator.duplicateCut(
-          sourceCutId: sourceCut.id,
-          targetTrackId: const TrackId('track-target'),
+        fixture.coordinator.copyCut(
+          sourceCut,
+          placed: (
+            landing: (
+              trackId: const TrackId('track-target'),
+              index: null,
+              leadingGapFrames: 0,
+            ),
+            roomAfter: 0,
+          ),
         );
 
         var targetCuts = fixture.cutsFor(const TrackId('track-target'));
@@ -2660,36 +2667,6 @@ void main() {
       },
     );
 
-    test('duplicateCut throws StateError when source cut is missing', () {
-      final existingCut = _cut(id: 'cut-1', name: 'Existing');
-      final project = _project(
-        tracks: [
-          _track(id: 'track-1', name: 'Video', cuts: [existingCut]),
-        ],
-      );
-      final fixture = _fixture(project, activeCutId: existingCut.id);
-      final beforeJson = fixture.project.toJson();
-
-      expect(
-        () => fixture.coordinator.duplicateCut(
-          sourceCutId: const CutId('cut-missing'),
-          targetTrackId: const TrackId('track-1'),
-        ),
-        throwsA(
-          isA<StateError>().having(
-            (error) => error.toString(),
-            'message',
-            contains('Cut not found: cut-missing'),
-          ),
-        ),
-      );
-
-      expect(fixture.project.toJson(), beforeJson);
-      expect(fixture.historyManager.undoCount, 0);
-      expect(fixture.historyManager.redoCount, 0);
-      expect(fixture.cutsFor(const TrackId('track-1')), [existingCut]);
-    });
-
     test(
       'pasteLayer inserts payload after requested raw index and is undoable',
       () {
@@ -2782,7 +2759,7 @@ void main() {
       expect(project.tracks.single.cuts.single.name, '1');
     });
 
-    test('duplicateCut uses caller-provided duplicate name when supplied', () {
+    test('copyCut uses caller-provided duplicate name when supplied', () {
       final sourceCut = _cut(id: 'cut-1', name: 'Source');
       final fixture = _fixture(
         _project(
@@ -2793,9 +2770,16 @@ void main() {
         activeCutId: sourceCut.id,
       );
 
-      fixture.coordinator.duplicateCut(
-        sourceCutId: sourceCut.id,
-        targetTrackId: const TrackId('track-1'),
+      fixture.coordinator.copyCut(
+        sourceCut,
+        placed: (
+          landing: (
+            trackId: const TrackId('track-1'),
+            index: null,
+            leadingGapFrames: 0,
+          ),
+          roomAfter: 0,
+        ),
         newName: 'Custom Duplicate',
       );
 

@@ -42,7 +42,7 @@ void main() {
 
   /// The effects tab, in the rail group it ships in.
   Future<void> openThePanel(WidgetTester tester) async {
-    await tester.tap(railGroupButton('rail-R4'));
+    await tester.tap(railGroupButton('rail-L4'));
     await tester.pumpAndSettle();
     await pressFound(tester, key('panel-tab-${EditorWorkspace.effectsTabId}'));
   }
@@ -90,6 +90,9 @@ void main() {
 
     // The panel's Fx is the bar's: its menu adds to the held row.
     await pressFound(tester, key('effects-panel-fx-button'));
+    // I-224-Q1: the blur is two levels down — 映像 ▸ ブラー＆シャープ ▸.
+    await pressFound(tester, key('fx-of-picture'));
+    await pressFound(tester, key('fx-category-blurAndSharpen'));
     await pressFound(tester, key('add-effect-blur'));
     expect(session.activeLayer!.effects, hasLength(1));
 
@@ -146,6 +149,9 @@ void main() {
     await tester.pumpAndSettle();
 
     await pressFound(tester, key('effects-panel-fx-button'));
+    // I-224-Q1: the blur is two levels down — 映像 ▸ ブラー＆シャープ ▸.
+    await pressFound(tester, key('fx-of-picture'));
+    await pressFound(tester, key('fx-category-blurAndSharpen'));
     await pressFound(tester, key('add-effect-blur'));
     final chain = session.trackById(track)!.effects;
     expect(chain, hasLength(1), reason: 'the add is the V row\'s');

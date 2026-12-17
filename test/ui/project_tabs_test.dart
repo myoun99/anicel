@@ -691,6 +691,7 @@ void main() {
     tester,
   ) async {
     final projects = await pumpApp(tester);
+    final behind = projects.active;
     await newProject(tester);
     final tool = workspaceOf(tester).brushTool!;
     // The hand on the canvas, where Alt is the eyedropper (F-658-Q2).
@@ -699,18 +700,33 @@ void main() {
     addTearDown(mouse.removePointer);
     await mouse.moveTo(visibleCanvasPoint(tester, offset: const Offset(4, 4)));
     await tester.pump();
+    Future<void> alt({required bool down}) async {
+      await (down
+          ? tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft)
+          : tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft));
+      await tester.pump();
+    }
+
+    // A key pressed in a stroke is the stroke's (F-714-Q3 a).
     projects.active.setBrushInputActive(true);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-    await tester.pump();
+    await alt(down: true);
     expect(
       tool.value.tool,
       CanvasTool.brush,
-      reason: 'a stroke is live in the project on screen: the switch waits',
+      reason: 'a stroke is live in the project on screen: Alt is its own',
     );
     projects.active.setBrushInputActive(false);
-    await tester.pump();
-    expect(tool.value.tool, CanvasTool.eyedropper);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await alt(down: false);
+
+    behind.setBrushInputActive(true);
+    await alt(down: true);
+    expect(
+      tool.value.tool,
+      CanvasTool.eyedropper,
+      reason: 'a stroke in the project behind takes no key',
+    );
+    await alt(down: false);
+    behind.setBrushInputActive(false);
     await tester.pump();
   });
 

@@ -109,25 +109,35 @@ List<LogicalKeyboardKey> modifierKeysOf(SingleActivator alone) => [
 /// finger's move Windows' engine lets go of Shift and Ctrl with the key
 /// still down, and drops the real release that comes after. So what a
 /// modifier's key-up — or any event — asks is this.
-bool modifierHeld(LogicalKeyboardKey key) {
-  if (key == LogicalKeyboardKey.controlLeft ||
-      key == LogicalKeyboardKey.controlRight) {
-    return ModifierKeys.isControlPressed;
-  }
-  if (key == LogicalKeyboardKey.shiftLeft ||
-      key == LogicalKeyboardKey.shiftRight) {
-    return ModifierKeys.isShiftPressed;
-  }
-  if (key == LogicalKeyboardKey.altLeft ||
-      key == LogicalKeyboardKey.altRight) {
-    return ModifierKeys.isAltPressed;
-  }
-  if (key == LogicalKeyboardKey.metaLeft ||
-      key == LogicalKeyboardKey.metaRight) {
-    return ModifierKeys.isMetaPressed;
-  }
-  return false;
-}
+bool modifierHeld(LogicalKeyboardKey key) => switch (modifierKindOf(key)) {
+  LogicalKeyboardKey.controlLeft => ModifierKeys.isControlPressed,
+  LogicalKeyboardKey.shiftLeft => ModifierKeys.isShiftPressed,
+  LogicalKeyboardKey.altLeft => ModifierKeys.isAltPressed,
+  LogicalKeyboardKey.metaLeft => ModifierKeys.isMetaPressed,
+  _ => false,
+};
+
+/// [key]'s modifier by its left key — both Alt keys, or both Ctrl keys, are
+/// one modifier — or null for a key that is none.
+LogicalKeyboardKey? modifierKindOf(LogicalKeyboardKey key) => switch (key) {
+  LogicalKeyboardKey.controlLeft ||
+  LogicalKeyboardKey.controlRight => LogicalKeyboardKey.controlLeft,
+  LogicalKeyboardKey.shiftLeft ||
+  LogicalKeyboardKey.shiftRight => LogicalKeyboardKey.shiftLeft,
+  LogicalKeyboardKey.altLeft ||
+  LogicalKeyboardKey.altRight => LogicalKeyboardKey.altLeft,
+  LogicalKeyboardKey.metaLeft ||
+  LogicalKeyboardKey.metaRight => LogicalKeyboardKey.metaLeft,
+  _ => null,
+};
+
+/// Each modifier by its left key ([modifierKindOf]).
+const modifierKinds = [
+  LogicalKeyboardKey.controlLeft,
+  LogicalKeyboardKey.shiftLeft,
+  LogicalKeyboardKey.altLeft,
+  LogicalKeyboardKey.metaLeft,
+];
 
 /// Shift, Ctrl, Alt and ⌘ — a key that modifies another rather than being
 /// one. ★One question, two readers: the settings dialog waits past these for

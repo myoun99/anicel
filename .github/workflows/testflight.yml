@@ -51,6 +51,11 @@ jobs:
     # (run 43724290076); the iPad build and the upload come after, 13
     # minutes on 2026-11-05.
     timeout-minutes: 90
+    # `actions: read`: the engine tests below read the Apple engine tests'
+    # runs. Named, every other scope is none, so `contents` is named too.
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v5
 
@@ -89,8 +94,14 @@ jobs:
       # skipped parity suite and a passing one look identical in a summary,
       # which is exactly how #614 hid for five rounds. The C went; nothing
       # here can skip for want of an engine.
+      # ↩️Not asked again when the Apple engine tests went green on these
+      # very files (관제 12-14, a-build-round-spends-hours-waiting-not-
+      # building ②): the action compares trees itself, so no one reasons
+      # about which run saw what, and it says which run answered.
       - name: Tests on the Apple-built engine
         uses: ./.github/actions/engine-tests
+        with:
+          answered-by: apple-engine-tests.yml
 
       # Flutter's own artifacts first (the Dart AOT snapshot, the engine,
       # the pods). fastlane's build_app then archives and signs

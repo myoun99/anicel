@@ -618,18 +618,18 @@ String addEffectLabel(String name, AppLanguage language) =>
 /// level's order after the project — its rows and their actions are both
 /// made from this list.
 ///
-/// 🗣️backlog-21-Q1 (유저 2026-10-08): 「「다른 이름으로 저장」에 둘째 단 —
+/// 🗣️F-716 (유저 2026-12-16): 「다른이름저장에 psd도 추가. 이 버튼엔
+/// 기본적으로 이미지출력에 있는 형식 왠만하면 넣고싶음」 — the image tab's
+/// formats, in its order (`ExportFormatCapabilities(stills:
+/// ExportStillFormat.values)`): ONE list, so a format that tab learns is a
+/// row here the same day. Each is the image tab's one picture
+/// (`writeFrameImage`) — a PSD the cut's rows apart, as there — and a copy:
+/// the project stays the file it was, as every picture Save As writes.
+/// ↩️backlog-21-Q1 (유저 2026-10-08): 「「다른 이름으로 저장」에 둘째 단 —
 /// 프로젝트(.anicel) · PNG · JPG」 — and I-117-Q1 (유저 2026-10-21): the
 /// four formats the export window learned then, after them: 「넷 다 넣음」.
-/// The formats the answers name, and no more.
-const saveAsImageFormats = [
-  ExportStillFormat.png,
-  ExportStillFormat.jpg,
-  ExportStillFormat.bmp,
-  ExportStillFormat.tga,
-  ExportStillFormat.tiff,
-  ExportStillFormat.webp,
-];
+/// It named the formats those answers named, by hand, and PSD was not one.
+const saveAsImageFormats = ExportStillFormat.values;
 
 /// Save As's picture rows as actions, one per format it writes.
 ///
@@ -923,6 +923,11 @@ abstract final class EditorActionIds {
   static const cutEndLine = 'cut-end-line';
   static const cutCanvasSize = 'cut-canvas-size';
   static const cutConvertLinked = 'cut-convert-linked';
+
+  /// 🗣️I-227 (유저 2026-12-16): 「컷을 새 프로젝트로 분리 (컷 전부 한
+  /// 프로젝트)」 · 「컷을 새 프로젝트로 분리 (컷마다 한 프로젝트)」.
+  static const cutSplitIntoOneProject = 'cut-split-into-one-project';
+  static const cutSplitEachIntoAProject = 'cut-split-each-into-a-project';
   static const layerRename = 'layer-rename';
   static const layerDetach = 'layer-detach';
   static const layerAttachFreeAbove = 'layer-attach-free-above';
@@ -933,6 +938,11 @@ abstract final class EditorActionIds {
 
   /// The frame pill's standing switch (F-61), a button rather than a row.
   static const frameAutoCreate = 'frame-auto-create';
+
+  /// The fx pill's プリセット row that opens the window the device's presets
+  /// are kept in (I-224-Q1: 「관리는 창 하나」) — a row that runs one thing,
+  /// as the cut pill's settings row is (I-40).
+  static const effectPresetsManage = 'effect-presets-manage';
 
   /// 「캔버스 확대축소버튼. 키보드에서 shift+>(확대) shift+<(축소). 배율은
   /// 설정에 줌 스냅 설정한대로」. ↩️The keys are Shift+E and Shift+Q since
@@ -2114,6 +2124,20 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     menuRow: true,
   ),
   const EditorActionDefinition(
+    id: EditorActionIds.cutSplitIntoOneProject,
+    label: 'Split cuts into a new project (all in one)',
+    shelf: ShortcutShelf.cutPill,
+    defaultActivators: [],
+    menuRow: true,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.cutSplitEachIntoAProject,
+    label: 'Split cuts into new projects (one per cut)',
+    shelf: ShortcutShelf.cutPill,
+    defaultActivators: [],
+    menuRow: true,
+  ),
+  const EditorActionDefinition(
     id: EditorActionIds.layerRename,
     label: 'Rename layer',
     shelf: ShortcutShelf.layerPill,
@@ -2188,6 +2212,13 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   // The fx pill's rows, after the frame pill's — the bar's order: its
   // presets first, as its menu shows them.
   ..._soundPresetActions(),
+  const EditorActionDefinition(
+    id: EditorActionIds.effectPresetsManage,
+    label: 'Manage presets',
+    shelf: ShortcutShelf.fxPill,
+    defaultActivators: [],
+    menuRow: true,
+  ),
   ..._addEffectActions(),
   // The rail legend's rows, under the bar: its columns from left to right.
   ..._railLegendActions(),

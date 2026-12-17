@@ -1190,6 +1190,25 @@ void main() {
     });
   }
 
+  // 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — fx 사이 16bit 이상.
+  // A contrast of +100 is 2·c − 127.5 of what it reads: over bytes every
+  // level it lays short of the ends is odd, 2·c − 127; over what a blur
+  // before it put unrounded — the chain's last op (kernels/chain), not the
+  // row's matrix — even ones lie among them.
+  test('a colour after a blur reads what the blur put unrounded', () {
+    final contrast = fx(EffectKind.brightnessContrast, {'contrast': 100});
+    final picture = laid([
+      row(1, effects: [gaussian(2), contrast]),
+    ], clear);
+    final reds = [
+      for (var at = 0; at < picture.length; at += 4)
+        if (picture[at + 3] == 255 && picture[at] > 0 && picture[at] < 255)
+          picture[at],
+    ];
+    expect(reds.length, greaterThan(1000), reason: 'premise');
+    expect(reds.where((red) => red.isEven), isNotEmpty);
+  });
+
   // 🗣️I-132-Q14: with Repeat Edge Pixels on, artwork on the pasteboard
   // stays out of sight — where the canvas shows past its paper, a row
   // half on it and a folder off it show nothing there, and what lies there

@@ -1,10 +1,18 @@
 import 'dart:collection';
+import 'dart:math' as math;
 import 'dart:ui' show Offset;
 
 import '../core/cubic_curve.dart';
 import 'canvas_point.dart';
 import 'key_path_walk.dart' show keyPathHandle;
 import 'property_track.dart';
+import 'transform_track.dart'
+    show
+        argbKeySpace,
+        boolHoldKeySpace,
+        doubleKeySpace,
+        pathKeySpace,
+        pointKeySpace;
 
 /// [track] cleared over the frames from [range]'s start to its end
 /// (exclusive) of the ones its [lane] is drawn over — a bake's (I-120):
@@ -60,6 +68,125 @@ typedef DrawnLane<T> = ({
 /// One side of a cut: the frames [before] the cleared range, up to [at] —
 /// the frame before it — or the frames after it, from [at] on.
 typedef _Side = ({bool before, int at});
+
+/// [track] kept over the frames from [window]'s start to its end
+/// (exclusive) and over no other — a track's rows cut out to a project of
+/// their own (I-227): every frame of the window showing what it showed,
+/// and every key outside it gone. An edge a way crosses takes a key at the
+/// value it showed there, the way's half inside cut as [trackClearedOver]
+/// cuts the side it keeps — its curve's, its path's, else a key on each
+/// frame from the last key before the edge.
+///
+/// 🗣️I-227-Q5 (유저 2026-12-16 → b): 「창 끝에서 자름 — 창 양 끝에 키,
+/// 창 밖 키는 버림」, an eased way the edge cuts measured for the value it
+/// moves (`track_se_window_cut_out_test`). The head is cut first and the
+/// tail then, so a way both edges cut is cut to its middle; each cut drops
+/// the keys it leaves outside with every handle and path they set read as
+/// it was ([_Cut._frozen]).
+PropertyTrack<T> trackKeptWithin<T>(
+  PropertyTrack<T> track, {
+  required ({int start, int end}) window,
+  required LaneValues<T> values,
+}) {
+  final (:start, :end) = window;
+  assert(0 <= start && start < end, 'a window of frames');
+  var kept = track;
+  if (kept.keys.isNotEmpty && kept.keys.firstKey()! < start) {
+    kept = _keptOn(kept, (before: false, at: start), values);
+  }
+  if (kept.keys.isNotEmpty && kept.keys.lastKey()! >= end) {
+    kept = _keptOn(kept, (before: true, at: end - 1), values);
+  }
+  return kept;
+}
+
+/// [track] kept on [side]'s frames alone ([trackKeptWithin]): the others
+/// cleared ([trackClearedOver]) to what the edge showed, then dropped.
+PropertyTrack<T> _keptOn<T>(
+  PropertyTrack<T> track,
+  _Side side,
+  LaneValues<T> values,
+) {
+  final (:before, :at) = side;
+  final lane = (
+    // Every key of it drawn: past its last one each frame shows the same.
+    frames: math.max(at + 1, track.keys.lastKey()! + 1),
+    space: values.space,
+    // Never read: a lane with a key shows no value it has without one.
+    unkeyed: () => track.keys.values.first.value,
+    same: values.same,
+  );
+  final cleared = trackClearedOver(
+    track,
+    range: before ? (start: at + 1, end: lane.frames) : (start: 0, end: at),
+    rest: _Cut(track, lane).was(at),
+    lane: lane,
+  );
+  final cut = _Cut(cleared, lane);
+  final kept = cut._frozen(
+    PropertyTrack(
+      keys: {
+        for (final MapEntry(key: frame, :value) in cleared.keys.entries)
+          if (before ? frame <= at : frame >= at) frame: value,
+      },
+    ),
+  );
+  assert(
+    cut._showsAsItWas(side, kept),
+    'every frame kept shows what it showed',
+  );
+  return kept;
+}
+
+/// What a lane's values are to a cut ([trackClearedOver] ·
+/// [trackKeptWithin]): how they walk between keys, and whether two of them
+/// show as one.
+typedef LaneValues<T> = ({
+  KeyValueSpace<T> space,
+  bool Function(T a, T b) same,
+});
+
+/// A number's: a cut's half paced anew reads its curve within a millionth
+/// of the value.
+const LaneValues<double> numberValues = (
+  space: doubleKeySpace,
+  same: sameNumber,
+);
+
+bool sameNumber(double a, double b) =>
+    (a - b).abs() <= 1e-6 * (a.abs() > 1 ? a.abs() : 1);
+
+/// A scale's: its two numbers, each a number's.
+const LaneValues<CanvasPoint> scaleValues = (
+  space: pointKeySpace,
+  same: _sameScale,
+);
+
+bool _sameScale(CanvasPoint a, CanvasPoint b) =>
+    sameNumber(a.x, b.x) && sameNumber(a.y, b.y);
+
+/// A place on a path's: a half of a path cut is measured anew in its own
+/// 256 steps ([CubicWalk]), within a hundredth of a pixel of where the
+/// whole put it.
+const LaneValues<CanvasPoint> placeValues = (
+  space: pathKeySpace,
+  same: _samePlace,
+);
+
+bool _samePlace(CanvasPoint a, CanvasPoint b) =>
+    (a.x - b.x).abs() <= 1e-2 && (a.y - b.y).abs() <= 1e-2;
+
+/// A colour's: its channels are rounded on its way, so only the very
+/// colour is the same.
+const LaneValues<int> colourValues = (space: argbKeySpace, same: _sameColour);
+
+bool _sameColour(int a, int b) => a == b;
+
+/// A switch's: it never walks between keys, so only the very value is the
+/// same.
+const LaneValues<bool> flagValues = (space: boolHoldKeySpace, same: _sameFlag);
+
+bool _sameFlag(bool a, bool b) => a == b;
 
 /// The cut of one track ([trackClearedOver]).
 final class _Cut<T> {

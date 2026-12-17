@@ -417,8 +417,9 @@ class _CelTextToolLayerState extends State<CelTextToolLayer> {
   }
 
   /// The press this layer follows goes up ([active]) or lands: told to the
-  /// host, and to the window — the held keys and the mapped buttons wait it
-  /// out rather than take the tool from under it ([CanvasDragInFlight]).
+  /// host, and to the window — a key held down in it is its own, and the
+  /// mapped buttons wait it out rather than take the tool from under it
+  /// ([CanvasDragInFlight]).
   void _dragActive(bool active) {
     widget.onDragActive(active);
     CanvasDragInFlight.report(this, active: active);

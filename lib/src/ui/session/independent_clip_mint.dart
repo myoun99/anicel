@@ -491,12 +491,20 @@ void givePanelsTheirPictures({
 /// ⚠️Surfaces are immutable with structural tile sharing, so holding one is
 /// holding a reference, not a second set of pixels — until the source is
 /// drawn over, when the copy keeps the tiles it took.
+///
+/// 🚨★A CEL WHOSE PICTURE WOULD NOT READ STOPS THE COPY
+/// ([BrushFrameStore.bakedSurfaceOrNone] throws [CelUnreadableNow]) — a
+/// 잘라내기 before it lifts a cel. ↩️Taken for none till 2026-12-16, it was
+/// left out of the clip, and pasted as an empty cel; a 잘라내기 then
+/// lifted the original — the picture nowhere but in the undo (card
+/// an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read,
+/// 검증/메인PC's reading, 관제: 「③에서 잘라내기를 맨 앞에」).
 Map<FrameId, BitmapSurface> picturesShownBy({
   required BrushFrameStore store,
   required Iterable<Frame> cels,
   required BrushFrameKey Function(FrameId cel) keyOf,
 }) => {
-  for (final cel in cels) cel.id: ?store.bakedSurfaceOrNull(keyOf(cel.id)),
+  for (final cel in cels) cel.id: ?store.bakedSurfaceOrNone(keyOf(cel.id)),
 };
 
 /// A drawing a copy reads the picture of ([picturesShownBy]): the cut it is
@@ -566,7 +574,8 @@ void copyConteHandwriting({
 
 /// The handwriting the blocks of [exposures] show on [cut]'s conte as it is
 /// NOW, by each block's id — what a copy takes BY VALUE, for
-/// [picturesShownBy]'s reason.
+/// [picturesShownBy]'s reason, and stopped as it is by one that would not
+/// read.
 Map<String, BitmapSurface> conteHandwritingShownBy({
   required BrushFrameStore store,
   required CutId cut,
@@ -574,5 +583,5 @@ Map<String, BitmapSurface> conteHandwritingShownBy({
 }) => {
   for (final exposure in exposures)
     if (exposure.memo?.inkId case final inkId? when inkId.isNotEmpty)
-      inkId: ?store.bakedSurfaceOrNull(conteInkRowKey(cut, inkId)),
+      inkId: ?store.bakedSurfaceOrNone(conteInkRowKey(cut, inkId)),
 };

@@ -447,14 +447,25 @@ void main() {
     );
 
     await press(tester, 'export-cels-stand-c1-a');
-    expect(tester.exportPreviewDocument!.shape, ExportPreviewShape.single);
-    expect(tester.exportTransportBar, findsNothing);
+    expect(tester.exportPreviewShape, ExportPreviewShape.single);
+    expect(
+      tester.exportTransport.frameCount,
+      1,
+      reason: 'a cel is a still: its band holds nothing',
+    );
+    final band = find.byKey(const ValueKey<String>('canvas-transport'));
+    final celBand = tester.getSize(band).height;
 
     await press(tester, 'export-cels-stand-document-video');
     final document = tester.exportPreviewDocument!;
-    expect(document.shape, ExportPreviewShape.runs);
+    expect(tester.exportPreviewShape, ExportPreviewShape.runs);
     expect(document.pageCount, 2, reason: 'the cut\'s two frames');
-    expect(tester.exportTransportBar, findsOneWidget);
+    expect(tester.exportTransport.frameCount, 2);
+    expect(
+      tester.getSize(band).height,
+      celBand,
+      reason: 'the cel and the film stand on one place (H92-Q1)',
+    );
     expect(tester.exportPreviewName, '_CUT301.mp4');
     await tester.settleExportPreview();
     expect(tester.exportPreviewImage, isNotNull);

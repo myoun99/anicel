@@ -81,13 +81,13 @@ void main() {
 
   testWidgets('a film frame is marked by the number of the frame that '
       'draws it, not the one before', (tester) async {
-    FrameTiming drawn(int number) => FrameTiming(
-      vsyncStart: 0,
-      buildStart: 0,
-      buildFinish: 1000,
-      rasterStart: 1000,
-      rasterFinish: 1000,
-      rasterFinishWallTime: 1000,
+    FrameTiming drawn(int number, {int at = 0}) => FrameTiming(
+      vsyncStart: at,
+      buildStart: at,
+      buildFinish: at + 1000,
+      rasterStart: at + 1000,
+      rasterFinish: at + 1000,
+      rasterFinishWallTime: at + 1000,
       frameNumber: number,
     );
     // The engine says a frame's number once its tickers have run
@@ -100,9 +100,11 @@ void main() {
       number = 2;
     });
     await tester.pump();
+    // A pace takes two film frames (film_frames.dart `over`): one a
+    // second on, marked here, beside the one in question.
+    FilmFrames.mark(9);
     double? filmOf(int number) => FilmFrames.over(
-      [drawn(number)],
-      seconds: 1,
+      [drawn(number), drawn(9, at: 1000000)],
       hertz: 120,
     )?.filmPerSecond;
     expect(filmOf(2), 1, reason: 'the frame that drew it');

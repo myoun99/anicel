@@ -211,6 +211,8 @@ final Map<String, IconData> _icons = {
   EditorActionIds.cutCanvasSize: Icons.aspect_ratio,
   EditorActionIds.cutCreateLinked: Icons.link,
   EditorActionIds.cutConvertLinked: Icons.add_link,
+  EditorActionIds.cutSplitIntoOneProject: Icons.open_in_new,
+  EditorActionIds.cutSplitEachIntoAProject: Icons.call_split,
   // The layer and frame menus (timeline_bar_menus.dart).
   EditorActionIds.layerRename: Icons.drive_file_rename_outline,
   EditorActionIds.layerDetach: Icons.link_off,
@@ -224,6 +226,7 @@ final Map<String, IconData> _icons = {
   EditorActionIds.frameStripLeadingZeros: Icons.exposure_zero,
   for (final preset in SoundPreset.values)
     soundPresetActionId(preset): _effect,
+  EditorActionIds.effectPresetsManage: Icons.settings_outlined,
   for (final kind in effectKindsAddedAlone) addEffectActionId(kind): _effect,
   // The layer header's legend (timeline_legend_menus.dart).
   RailLegendActionIds.pinCamera: Icons.push_pin_outlined,

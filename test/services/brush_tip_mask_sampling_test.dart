@@ -60,21 +60,11 @@ void main() {
       expect(mask.alpha[0], 1);
     });
 
-    test('a texel on 0..=1 is its byte over 255 — made anew at each ask, '
-        'kept by none (F-627)', () {
-      final mask = BrushTipMask(
-        id: 'tip',
-        size: 16,
-        alpha: Uint8List.fromList([
-          for (var byte = 0; byte < 256; byte++) byte,
-        ]),
-      );
-
-      final onUnit = mask.alphaOnUnit();
-
-      expect(onUnit, [for (var byte = 0; byte < 256; byte++) byte / 255.0]);
-      expect(alphaByteOnUnit, onUnit);
-      expect(identical(mask.alphaOnUnit(), onUnit), isFalse);
+    test('a texel on 0..=1 is its byte over 255, as the engine reads a '
+        "mask's alphas (Texture::of_alphas)", () {
+      expect(alphaByteOnUnit, [
+        for (var byte = 0; byte < 256; byte++) byte / 255.0,
+      ]);
     });
   });
 

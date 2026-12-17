@@ -9,7 +9,9 @@ use super::super::TileRect;
 use super::super::pictures::{LEDGER_TILES, ONE_TILE, WHITE, pattern, tiles};
 use super::{LensSums, Light, MOST_GAIN};
 use crate::device::Engine;
-use crate::kernels::effects::tests::rgba;
+use crate::kernels::blend::BLEND_WGSL;
+use crate::kernels::effects::tests::{rgba, run_cases};
+use crate::kernels::shared::{ISQRT_WGSL, WIDE_WGSL, pipeline};
 use crate::testing::{assert_pinned, first_engine, read_buffer};
 
 struct Rig {
@@ -249,4 +251,40 @@ fn every_device_sums_the_pinned_picture() {
         .flat_map(|word| word.to_le_bytes())
         .collect();
     assert_pinned("effects/lens-sums", &bytes);
+}
+
+/// light.wgsl's curve run on every channel and every light — its linear
+/// light (light_linear) and the channel of linear light (light_unlinear) —
+/// in that order.
+fn curve() -> (Vec<u32>, Vec<u32>) {
+    let engine = first_engine();
+    let light = include_str!("light.wgsl");
+    let sources = [ISQRT_WGSL, BLEND_WGSL, WIDE_WGSL, light, include_str!("light_cases.wgsl")];
+    let pipeline = pipeline(engine, &sources, "run_curve");
+    let every: Vec<u32> = (0..=65535).collect();
+    let words = run_cases(&pipeline, &every, &every, every.len() * 2);
+    let linear = words.iter().step_by(2).copied().collect();
+    let back = words.iter().skip(1).step_by(2).copied().collect();
+    (linear, back)
+}
+
+/// 🚨Between two bytes the light is the line from the one's to the next's
+/// (I-226 ①: what a blur hands on unrounded): a byte's light gives back
+/// its 257·b, the line climbs as the channel does and back again, and by
+/// hand — 128 is 128/257 of the way from 0 to byte 1's 20 (10.46), 65534
+/// 256/257 of the last step's 583 past 64952 (581.2); back, 10 is half of
+/// 20's step (128.5 past 0) and 65533 581/583 of the last (256.1).
+#[test]
+fn between_two_bytes_the_light_is_the_line() {
+    let (linear, back) = curve();
+    for byte in 0..256 {
+        let at = 257 * byte;
+        assert_eq!(back[linear[at] as usize], at as u32, "byte {byte}");
+    }
+    assert!(linear.windows(2).all(|two| two[0] <= two[1]));
+    assert!(back.windows(2).all(|two| two[0] <= two[1]));
+    let some = [0, 128, 257, 65534, 65535];
+    assert_eq!(some.map(|at| linear[at]), [0, 10, 20, 65533, 65535]);
+    let some = [0, 10, 20, 65533, 65535];
+    assert_eq!(some.map(|at| back[at]), [0, 129, 257, 65534, 65535]);
 }

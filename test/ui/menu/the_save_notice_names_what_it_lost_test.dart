@@ -10,6 +10,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/brush_frame_store.dart' show CelKeptIn;
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/menu/editor_top_strip.dart';
@@ -65,31 +66,21 @@ void main() {
     deleteTempQuietly(placedFolder);
   });
 
-  testWidgets('🚨the notice names each picture — a drawing by its cut, row '
-      'and cel, one the project no longer has as that — under a fold headed '
-      'as drawings', (tester) async {
-    final cut = session.requireActiveCut;
-    final row = cut.layers.first;
-    final lostDrawing = session.brushFrameKeyForCut(
-      cut,
-      row.id,
-      const FrameId('lost'),
-    );
-    const gone = BrushFrameKey(
-      projectId: ProjectId('p'),
-      trackId: TrackId('t'),
-      cutId: CutId('c'),
-      layerId: LayerId('l'),
-      frameId: FrameId('f'),
-    );
+  const notice = ValueKey<String>('save-cels-lost-notice');
+
+  /// A Save As through its placed end whose writer reports [lost] — what the
+  /// real writer answers when a cel's only copy was in a file that has
+  /// gone — and the notice that tells it, up.
+  Future<void> saveLosing(
+    WidgetTester tester,
+    Map<BrushFrameKey, CelKeptIn> lost,
+  ) async {
     FolderPicker.debugFileExporter =
         ({required String sourcePath, String? suggestedName}) async =>
             FolderGrant.granted(
               path: '${placedFolder.path}/scene.anicel',
               kind: GrantKind.file,
             );
-    const notice = ValueKey<String>('save-cels-lost-notice');
-
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -100,12 +91,7 @@ void main() {
                 session,
                 writeArchive: (path, report, _) async {
                   File(path).writeAsBytesSync(const [7, 7, 7, 7]);
-                  // What the real writer reports when a cel's only copy
-                  // was in a file that has gone.
-                  session.projectDoor.celsLostToAMissingFile = {
-                    gone,
-                    lostDrawing,
-                  };
+                  session.projectDoor.celsLostToAMissingFile = lost;
                   report(1);
                   return (
                     mediaInFile: const <String>{},
@@ -128,6 +114,77 @@ void main() {
       }
     }
     expect(find.byKey(notice), findsOneWidget, reason: 'fixture: it told');
+  }
+
+  testWidgets('🚨a picture lost with the copy the app set aside is told as '
+      'that, not as the project file going — each file its own sentence '
+      'and its own fold', (tester) async {
+    final cut = session.requireActiveCut;
+    final row = cut.layers.first;
+    final setAside = session.brushFrameKeyForCut(
+      cut,
+      row.id,
+      const FrameId('lost'),
+    );
+    const inTheFile = BrushFrameKey(
+      projectId: ProjectId('p'),
+      trackId: TrackId('t'),
+      cutId: CutId('c'),
+      layerId: LayerId('l'),
+      frameId: FrameId('f'),
+    );
+
+    await saveLosing(tester, {
+      setAside: CelKeptIn.runsRoom,
+      inTheFile: CelKeptIn.projectFile,
+    });
+
+    final strings = AppText.strings;
+    String said(String template) => template.replaceAll('{count}', '1');
+    expect(
+      find.textContaining(said(strings.saveCelsLostRoomTemplate)),
+      findsOneWidget,
+      reason: 'the set-aside copy is named as what went',
+    );
+    expect(
+      find.textContaining(said(strings.saveCelsLostTemplate)),
+      findsOneWidget,
+      reason: 'and the project file only for the picture it held',
+    );
+    expect(
+      find.text('${strings.saveCelsLostRoomHeading} (1)'),
+      findsOneWidget,
+      reason: 'each file its own fold',
+    );
+    expect(
+      find.text('${strings.saveCelsLostHeading} (1)'),
+      findsOneWidget,
+    );
+
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('🚨the notice names each picture — a drawing by its cut, row '
+      'and cel, one the project no longer has as that — under a fold headed '
+      'as drawings', (tester) async {
+    final cut = session.requireActiveCut;
+    final row = cut.layers.first;
+    final lostDrawing = session.brushFrameKeyForCut(
+      cut,
+      row.id,
+      const FrameId('lost'),
+    );
+    const gone = BrushFrameKey(
+      projectId: ProjectId('p'),
+      trackId: TrackId('t'),
+      cutId: CutId('c'),
+      layerId: LayerId('l'),
+      frameId: FrameId('f'),
+    );
+    await saveLosing(tester, {
+      gone: CelKeptIn.projectFile,
+      lostDrawing: CelKeptIn.projectFile,
+    });
 
     final strings = AppText.strings;
     expect(

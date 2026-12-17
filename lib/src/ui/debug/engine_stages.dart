@@ -5,6 +5,7 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuPlaceTook, GpuPlaceWhose;
 
 import '../../core/the_newest_kept.dart';
 import '../../native/screen_texture.dart';
+import 'frame_stats.dart';
 import 'measurement_mode.dart';
 import 'screen_asked.dart';
 
@@ -108,11 +109,13 @@ abstract final class EngineStages {
   static const int framesKept = 120;
 
   /// How many places the readout names of the frames kept, and of the
-  /// slowest.
+  /// slowest — one fewer since its finish is told part by part (`went`,
+  /// 관제 12-16): the column is a Galaxy Tab's screen tall
+  /// (test/ui/debug/the_debug_window_fits_the_galaxy_tab_test.dart).
   @visibleForTesting
   static const int placesShown = 8;
   @visibleForTesting
-  static const int slowestPlacesShown = 6;
+  static const int slowestPlacesShown = 5;
 
   static final List<StagedFrame> _frames = <StagedFrame>[];
   static bool _installed = false;
@@ -280,6 +283,28 @@ abstract final class EngineStages {
   static String _groups(num groups) =>
       groups == 0 ? '' : '  ${(groups / 1000).toStringAsFixed(1)}k';
 
+  /// [went] — the slowest frame's finish — part by part, as the window
+  /// names its parts ([finishPartsNamed]): its turn on the engine's
+  /// thread, the GPU's wait, the hearing so and the canvas's other
+  /// pictures; ` —` where it said none.
+  ///
+  /// 🔬관제 2026-12-16 (card the-first-stroke-after-launch-holds-one-
+  /// screen-61-ms-on-the-surface): a first stroke's slowest frame took 18
+  /// to 43 ms past what its places say, and only the longest screen's
+  /// finish — the launch's — was told part by part.
+  static String _went(ScreenFinish? went) => switch (went) {
+    null => ' —',
+    final went => [
+      for (final (name, micros) in finishPartsNamed(
+        queued: went.queued,
+        polled: went.polled,
+        heard: went.heard,
+        together: went.together,
+      ))
+        '  $name${_ms(micros, width: 6)}',
+    ].join(),
+  };
+
   static String _placeLine(StagedPlace place, int frames, {String most = ''}) =>
       ' ${place.whose.name} ${place.place.padRight(28)}'
       '${_ms(place.micros / frames)}$most  '
@@ -331,6 +356,7 @@ abstract final class EngineStages {
           }}',
       '        gpu${gpu(of(summary.slowestPlaces, GpuPlaceWhose.gpu))}  '
           'cpu${_ms(of(summary.slowestPlaces, GpuPlaceWhose.cpu))}',
+      '        went${_went(slowest.up.went)}',
       for (final place in summary.slowestPlaces.take(slowestPlacesShown))
         _placeLine(place, 1),
       'ASKS    ${summary.asks.length} places since on',

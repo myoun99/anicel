@@ -8,7 +8,8 @@
 //! rasters at one rect ("ONE number for ONE buffer", `outsetPixels`).
 //!
 //! A colour matrix and a key run are the executor's own row laid over
-//! nothing ([`Composite::copied_through`]); a blur is its kernel's
+//! nothing ([`Composite::copied_through`]) — a matrix a blur meets its own
+//! pass, unrounded (`effects::blur::colour`, I-226 ①); a blur is its kernel's
 //! (`effects::blur`). A plan names a chain on a row or on a buffer's close
 //! ([`Chained`]), and the executor runs it before it walks the steps,
 //! laying what it puts as a row ([`laid_as`]): a row's chain runs in the
@@ -37,8 +38,11 @@ use crate::kernels::composite::{
     Composite, KeyChain, Lent, Step, TILE, TILE_TEXELS, TileAt, TileSet, Through,
 };
 use crate::kernels::effects::MATRIX_WORDS;
-use crate::kernels::effects::blur::TileRect;
+use crate::kernels::effects::blur::colour::ColourPass;
+use crate::kernels::effects::blur::mix::MixPass;
 use crate::kernels::effects::blur::gaussian::{Blur, Gaussian};
+use crate::kernels::effects::blur::{Edge, Hands, TileRect};
+use crate::kernels::shared::room;
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, LensBlur};
 use crate::kernels::effects::blur::line::{LineBlur, LinePass};
 
@@ -55,8 +59,9 @@ pub(crate) enum Op<'a> {
     Keys(KeyChain),
     /// fx Gaussian Blur, the Gaussian itself a way a pass.
     Gaussian(Blur),
-    /// fx Directional or Radial Blur's passes over `plate`.
-    Line { plate: [i32; 4], passes: Vec<LinePass> },
+    /// fx Directional or Radial Blur's passes over `plate`, reading past it
+    /// as `edge` has it.
+    Line { plate: [i32; 4], edge: Edge, passes: Vec<LinePass> },
     /// fx Camera Lens Blur over `picture`, through the blur map where one
     /// is named — its tiles laid, or drawn from the rows it reads
     /// ([`MapTiles`]).
@@ -75,6 +80,19 @@ pub(crate) enum Op<'a> {
     /// is stored over the chain's rectangle ([`Stored::copied`]): nothing
     /// past its tiles.
     Put(u32),
+    /// What the op before it put, laid against what that op was handed —
+    /// or what the chain was ([`Against::Head`]) — at `mix` of 65535
+    /// ([`MixPass`]): AE's Effect Opacity, an adjustment's mix (I-226 ②).
+    Mix { mix: u32, against: Against },
+}
+
+/// What a mix lays what the op before it put against ([`Op::Mix`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Against {
+    /// What that op was handed: its own effect's mix.
+    Op,
+    /// What the chain was handed: an adjustment's, over all of it.
+    Head,
 }
 
 /// What a plan stores beside its chains that an op reads ([`Op::Read`],
@@ -207,6 +225,16 @@ pub(crate) enum MapTiles<'a> {
 }
 
 impl<'a> Op<'a> {
+    /// Whether it takes its pixels unrounded from the op before it and
+    /// hands them on so to the op after it, where that one does too
+    /// ([`Hands::Plane`]): fx Gaussian Blur, Directional or Radial Blur and
+    /// Camera Lens Blur, whose passes read and put through held.wgsl, and a
+    /// colour matrix, whose pass does where it meets one ([`ColourPass`]).
+    /// A mix hands on as the op it mixes does ([`hands_on`]).
+    fn holds_planes(&self) -> bool {
+        matches!(self, Op::Gaussian(_) | Op::Line { .. } | Op::Lens { .. } | Op::Matrix(_))
+    }
+
     /// The steps this op's map is drawn from, where it names a map drawn
     /// so.
     pub(crate) fn map_rows(&self) -> Option<&'a [Step]> {
@@ -259,11 +287,14 @@ pub(crate) struct Chained<'a> {
     pub(crate) held: Option<(&'a HeldChains, u32)>,
 }
 
-/// The chain's blurs, compiled once; its colour runs on the executor's.
+/// The chain's blurs and its colour's pass, compiled once; its colour runs
+/// on the executor's where no blur meets it.
 pub(crate) struct Chain {
     gaussian: Gaussian,
     line: LineBlur,
     lens: LensBlur,
+    colour: ColourPass,
+    mix: MixPass,
 }
 
 impl Chain {
@@ -272,6 +303,8 @@ impl Chain {
             gaussian: Gaussian::new(engine),
             line: LineBlur::new(engine),
             lens: LensBlur::new(engine),
+            colour: ColourPass::new(engine),
+            mix: MixPass::new(engine),
         }
     }
 
@@ -284,6 +317,13 @@ impl Chain {
     /// is the buffer it was handed, its holders' still. The ops run are its
     /// [`live`] ones: where the first is a put, `tiles` are read by none,
     /// and none need be handed.
+    ///
+    /// From one blur to the next, and between a blur and a colour matrix,
+    /// what is handed on is no tiles but the pixels unrounded
+    /// ([`Hands::Plane`], [`Op::holds_planes`]) — where a binding holds the
+    /// plane, twice the tiles' bytes. ⚠️Past that the two hand tiles, as
+    /// every op did before (I-226 ①, 캔버스 베이스 2026-12-16: the device's
+    /// binding is what holds a chain's rectangle at all).
     pub(crate) fn run(
         &self,
         engine: &Engine,
@@ -293,14 +333,38 @@ impl Chain {
         rect: TileRect,
         ops: &[Op],
     ) -> Option<Lent> {
-        let (mut put, ops) = match (live(ops), tiles) {
+        let live = live(ops);
+        let (mut put, ops) = match (live, tiles.clone()) {
             ([], _) => return fail("a chain of no op changes no pixel — a plan leaves it out"),
             ([Op::Put(set), rest @ ..], _) => (stored.copied(engine, composite, *set, rect)?, rest),
             (ops, Some(tiles)) => (tiles, ops),
             (_, None) => return fail("a chain that reads what it runs on was handed nothing"),
         };
-        for op in ops {
-            put = self.ran(engine, composite, stored, &put, rect, op)?;
+        // What the chain was handed is held on only where a mix lays
+        // against it, as what an op was is only where its own mix follows.
+        let head = tiles.filter(|_| mixes_against(live, Against::Head));
+        let hands = hands_on(ops, Hands::Plane.bytes(rect) <= room(engine));
+        let (mut handed, mut taken) = (None, Hands::Tiles);
+        for (at, (op, &next)) in ops.iter().zip(&hands).enumerate() {
+            put = match *op {
+                Op::Mix { mix, against } => {
+                    let laid_against = match against {
+                        Against::Op => handed.take(),
+                        Against::Head => head.clone().map(|head| (head, Hands::Tiles)),
+                    };
+                    let Some((against, hands)) = laid_against else {
+                        return fail("a mix has nothing handed to lay what was put against");
+                    };
+                    self.mix.run(engine, (against.buffer(), rect, [hands, next]), put.buffer(), mix)?
+                }
+                _ => {
+                    if matches!(ops.get(at + 1), Some(Op::Mix { against: Against::Op, .. })) {
+                        handed = Some((put.clone(), taken));
+                    }
+                    self.ran(engine, composite, stored, (&put, [taken, next]), rect, op)?
+                }
+            };
+            taken = next;
         }
         Some(put)
     }
@@ -310,21 +374,32 @@ impl Chain {
         engine: &Engine,
         composite: &Composite,
         stored: Stored,
-        held: &Lent,
+        (held, hands): (&Lent, [Hands; 2]),
         rect: TileRect,
         op: &Op,
     ) -> Option<Lent> {
         let tiles = held.buffer();
+        if !op.holds_planes() && hands != [Hands::Tiles; 2] {
+            return fail("only a blur or a colour is handed a plane, or hands one on");
+        }
         let coloured = |through: Through| {
             let (set, pages) = (laid_as(rect, 0), std::slice::from_ref(tiles));
             let budget = composite.widest();
             composite.copied_spare(engine, pages, &set, &tiles_of(rect), through, budget)
         };
         match op {
-            Op::Matrix(matrix) => coloured(Through { keys: None, matrix: Some(matrix) }),
+            // Between tiles the row laid over nothing, the walk's bytes (the
+            // head's law); where a blur meets it, the same matrix
+            // (matrix.wgsl's matrix_sums) unrounded — no row shows that.
+            Op::Matrix(matrix) if hands == [Hands::Tiles; 2] => {
+                coloured(Through { keys: None, matrix: Some(matrix) })
+            }
+            Op::Matrix(matrix) => self.colour.run(engine, (tiles, rect, hands), matrix),
             Op::Keys(keys) => coloured(Through { keys: Some(keys), matrix: None }),
-            Op::Gaussian(blur) => self.gaussian.run(engine, tiles, rect, blur),
-            Op::Line { plate, passes } => self.line.run(engine, tiles, rect, *plate, passes),
+            Op::Gaussian(blur) => self.gaussian.run(engine, (tiles, rect, hands), blur),
+            Op::Line { plate, edge, passes } => {
+                self.line.run(engine, (tiles, rect, hands), (*plate, *edge), passes)
+            }
             Op::Lens { picture, lens, map } => {
                 let map = match *map {
                     None => None,
@@ -342,7 +417,7 @@ impl Chain {
                         ..
                     }) => return fail("a map drawn from rows is the executor's to draw first"),
                 };
-                self.lens.run(engine, tiles, rect, *picture, lens, map)
+                self.lens.run(engine, (tiles, rect, hands), *picture, lens, map)
             }
             Op::Read { read, rows } => {
                 let rows = rows
@@ -353,8 +428,35 @@ impl Chain {
                 Some(held.clone())
             }
             Op::Put(set) => stored.copied(engine, composite, *set, rect),
+            Op::Mix { .. } => fail("a mix is the chain's to lay, after the op it mixes"),
         }
     }
+}
+
+/// Whether a mix of `ops` lays what was put against what `against` names.
+pub(crate) fn mixes_against(ops: &[Op], against: Against) -> bool {
+    ops.iter().any(|op| matches!(op, Op::Mix { against: mixed, .. } if *mixed == against))
+}
+
+/// What each of `ops` hands the op after it: a plane where both hold one
+/// ([`Op::holds_planes`]) and a binding holds it (`plane_fits`), else
+/// tiles. An op a mix follows hands what the mix does — the mix reads what
+/// it put laid out as it lays its own (mix.wgsl) —, so a mix hands a plane
+/// only where the op it mixes puts one: the last before it that is no mix,
+/// an adjustment's mixing what an effect's own did.
+fn hands_on(ops: &[Op], plane_fits: bool) -> Vec<Hands> {
+    let mut hands = vec![Hands::Tiles; ops.len()];
+    for at in (0..ops.len()).rev() {
+        let next = ops.get(at + 1);
+        hands[at] = if let Some(Op::Mix { .. }) = next {
+            hands[at + 1]
+        } else {
+            let from = ops[..=at].iter().rev().find(|op| !matches!(op, Op::Mix { .. }));
+            let both = from.is_some_and(Op::holds_planes) && next.is_some_and(Op::holds_planes);
+            if plane_fits && both { Hands::Plane } else { Hands::Tiles }
+        };
+    }
+    hands
 }
 
 /// The ops a chain's picture comes of: from its last put on ([`Op::Put`]),

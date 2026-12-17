@@ -127,7 +127,6 @@ import '../dialogs/folder_pick_flow.dart';
 import '../text/app_face.dart';
 import '../text/app_strings.dart';
 import '../text/imported_fonts.dart' show ImportedFonts, LetterFaceFile;
-import '../text/model_vocabulary.dart' show ImportWarningWords;
 import '../text/printed_letter_faces.dart' show leftOutOfPrint;
 import '../input/control_press_claim.dart';
 import '../theme/app_theme.dart' show AppColors, AppCursors, AppShapes;
@@ -962,6 +961,7 @@ class ExportDialogState extends State<ExportDialog> {
     for (final direction in exportDirectionDrawingsOf(
       cut,
       _project.cameraInstructions,
+      strengthWords: sheetStrengthWords(_session),
     )) {
       final (:laid, :onPressed) = _celLaying(
         cut,
@@ -1253,12 +1253,15 @@ class ExportDialogState extends State<ExportDialog> {
     final spec = _celsSpec;
     final project = _project;
     final drawnAt = _session.layerStack.celTintRevision.value;
+    // The language a direction cel's strength is written in names its file.
+    final language = _notationLanguage;
     final cached = _celPlanCache;
     if (cached != null &&
         identical(cached.$1, project) &&
         cached.$2 == spec &&
-        cached.$3 == drawnAt) {
-      return cached.$4;
+        cached.$3 == drawnAt &&
+        cached.$4 == language) {
+      return cached.$5;
     }
     final plan = buildExportCelGroupPlan(
       project: project,
@@ -1268,12 +1271,14 @@ class ExportDialogState extends State<ExportDialog> {
       overrides: _overrides,
       fileExtension: spec.format.stillFormat.fileExtension,
       sheetPagesOf: _sheetPagesOf,
+      strengthWords: sheetStrengthWords(_session),
     );
-    _celPlanCache = (project, spec, drawnAt, plan);
+    _celPlanCache = (project, spec, drawnAt, language, plan);
     return plan;
   }
 
-  (Object, CelsExportSpec, int, ExportCelGroupPlan)? _celPlanCache;
+  (Object, CelsExportSpec, int, AppLanguage, ExportCelGroupPlan)?
+  _celPlanCache;
 
   AppLanguage get _notationLanguage =>
       _session.languageSettings.value.notationLanguage;
@@ -1751,6 +1756,19 @@ class ExportDialogState extends State<ExportDialog> {
     ExportTab.conte => _contePreview(),
   };
 
+  /// What the file the tab stood on is — the band its preview wears, with a
+  /// file to show or none yet ([ExportPreviewShape]): frames that run (the
+  /// Sequence and Image tabs, and a cut's film the Cels list stands on),
+  /// pages a book turns, or one picture (a cel).
+  ExportPreviewShape _previewShape() => switch (_tab) {
+    ExportTab.sequence || ExportTab.image => ExportPreviewShape.runs,
+    ExportTab.cels || ExportTab.aeScript =>
+      _filmShown() == null
+          ? ExportPreviewShape.single
+          : ExportPreviewShape.runs,
+    ExportTab.simpleCels || ExportTab.conte => ExportPreviewShape.book,
+  };
+
   /// The page of it the window stands on — on a cut's film, its frame.
   int _previewPage() => switch (_tab) {
     ExportTab.sequence => _sequencePosition,
@@ -1838,7 +1856,6 @@ class ExportDialogState extends State<ExportDialog> {
     return ExportPreviewDocument(
       subject: subject,
       look: (sizeMode, layerFx, cameraLook, _groundKeyOf(format), film),
-      shape: ExportPreviewShape.runs,
       framesPerSecond: _previewRate,
       pageCount: plan.length,
       opensAlpha: format.wantsAlpha,
@@ -1889,7 +1906,6 @@ class ExportDialogState extends State<ExportDialog> {
         _groundKeyOf(spec.format),
         spec.format.keepsRowsApart,
       ),
-      shape: ExportPreviewShape.runs,
       framesPerSecond: _previewRate,
       pageCount: math.max(1, cut.duration),
       opensAlpha: spec.format.wantsAlpha,
@@ -1983,7 +1999,6 @@ class ExportDialogState extends State<ExportDialog> {
         spec.format.keepsRowsApart,
         [for (final file in plan) file.task.frameIndex].join(','),
       ),
-      shape: ExportPreviewShape.book,
       pageCount: plan.length,
       opensAlpha: spec.format.wantsAlpha,
       sizeOf: (page) => _frameSizeOf(plan[page].task.cut, spec.sizeMode),
@@ -2026,7 +2041,6 @@ class ExportDialogState extends State<ExportDialog> {
       // Every setting that changes a picture is in its look: two papers of
       // the same cut must not share a render.
       look: [for (final picture in pictures) picture.look].join('\n'),
-      shape: ExportPreviewShape.single,
       pageCount: pages.length,
       // A cel is open where its format says; a document is its paper.
       opensAlpha:
@@ -2129,7 +2143,6 @@ class ExportDialogState extends State<ExportDialog> {
     return ExportPreviewDocument(
       subject: ExportTab.conte,
       look: (language, _specs.conte.cameraLook),
-      shape: ExportPreviewShape.book,
       pageCount: pages.length,
       sizeOf: (page) => pages[page].metrics.paperPixelSize,
       renderAt: (page, size) => _renderContePage(
@@ -2432,23 +2445,12 @@ class ExportDialogState extends State<ExportDialog> {
   /// What the files of the run just ended left out of them ([_leftOut]),
   /// in the notice a reader of a file says what it could not bring in —
   /// 🗣️I-117-Q2 (유저 2026-10-22): 「내보내기가 끝나면 무엇이 빠졌는지
-  /// 알린다(PSD 를 읽을 때 못 담은 것을 알리듯이)」.
+  /// 알린다(PSD 를 읽을 때 못 담은 것을 알리듯이)」 — the one notice
+  /// 「다른 이름으로 저장」's picture says it in too ([showWhatTheFileLeftOut]).
   void _sayWhatWasLeftOut() {
-    if (_leftOut.isEmpty) {
-      return;
-    }
-    final warnings = [
-      for (final warning in _leftOut) warning.partsFor(AppText.language),
-    ];
+    final leftOut = [..._leftOut];
     _leftOut.clear();
-    unawaited(
-      showImportWarnings(
-        context,
-        windowKey: const ValueKey<String>('export-left-out-notice'),
-        message: AppText.strings.exLeftOutOfTheFile,
-        warnings: warnings,
-      ),
-    );
+    unawaited(showWhatTheFileLeftOut(context, leftOut));
   }
 
   /// [run] where the destination sends it: into [_location] — its lone file
@@ -2941,6 +2943,11 @@ class ExportDialogState extends State<ExportDialog> {
       );
       return status;
     } on Object catch (error) {
+      // 🗣️The row says the error's own words, a path in them the real one
+      // whole — the user reads it to judge (유저 2026-12-16, card
+      // the-failed-copy-picker-and-file-errors-show-the-users-folder).
+      // ↩️It wrote the user's home `~` (2026-12-15) — the fold is the debug
+      // window's alone now (`homeFolded`).
       _queue.update(
         job.id,
         (current) =>
@@ -3781,6 +3788,7 @@ class ExportDialogState extends State<ExportDialog> {
     final file = File(_joinLocation('$name.jsx'));
     await _folderReadyFor(file.path);
     await file.writeAsString(writeAeScript(script), flush: true);
+    _leftOut.addAll(aeLeftOutOf(script.comps, language: AppText.language));
   }
 
   /// Each of [cuts]' sound as the app plays it over the frames its comps
@@ -4592,6 +4600,7 @@ class ExportDialogState extends State<ExportDialog> {
       slice: () => history.revision,
       builder: (context, revision) => ExportPreviewPanel(
         session: _session,
+        shape: _previewShape(),
         document: _previewDocument()?.lookingAlso(revision),
         page: _previewPage(),
         onPage: _turnPreviewTo,

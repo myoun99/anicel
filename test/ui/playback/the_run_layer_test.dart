@@ -11,15 +11,19 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/playback/canvas_playback_controller.dart';
+import 'package:anicel/src/ui/playback/playback_clock_mount.dart';
 import 'package:anicel/src/ui/playback/playback_prerender_scheduler.dart';
 import 'package:anicel/src/ui/playback/playback_run_layer.dart';
 
-/// THE RUN'S OWN LAYER ([PlaybackRunLayer]): the clock's ticker, the press
-/// that stops it and the bar — over every run, whatever draws its picture
-/// (playback-plays-the-screen-material). ↩️These were pinned through the
-/// composite view, the picture a run played on until the camera view moved
-/// onto the canvas (10-10); the picture here is a stand-in that changes as
-/// the run's frame does, and nothing else.
+/// THE RUN'S OWN LAYER ([PlaybackRunLayer]): the press that stops it and
+/// the bar — over every run, whatever draws its picture
+/// (playback-plays-the-screen-material) — under the clock's ticker, which
+/// the workspace mounts above whatever lies on its floor
+/// ([PlaybackClockMount], 12-14 Q4) and this host above the layer.
+/// ↩️These were pinned through the composite view, the picture a run
+/// played on until the camera view moved onto the canvas (10-10); the
+/// picture here is a stand-in that changes as the run's frame does, and
+/// nothing else.
 void main() {
   // Under the law the app draws by: a frame that was asked for only to
   // look, and changed nothing, is not drawn.
@@ -61,14 +65,18 @@ void main() {
   }) => tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
-        body: PlaybackRunLayer(
+        body: PlaybackClockMount(
           controller: run,
-          prerenderProgress: progress ?? ValueNotifier(PrerenderProgress.none),
-          // The picture: the run's frame, and only that.
-          child: ValueListenableBuilder<int?>(
-            valueListenable: run.globalFrameIndexListenable,
-            builder: (context, frame, _) => ColoredBox(
-              color: (frame ?? 0).isEven ? Colors.white : Colors.black,
+          child: PlaybackRunLayer(
+            controller: run,
+            prerenderProgress:
+                progress ?? ValueNotifier(PrerenderProgress.none),
+            // The picture: the run's frame, and only that.
+            child: ValueListenableBuilder<int?>(
+              valueListenable: run.globalFrameIndexListenable,
+              builder: (context, frame, _) => ColoredBox(
+                color: (frame ?? 0).isEven ? Colors.white : Colors.black,
+              ),
             ),
           ),
         ),
@@ -92,7 +100,7 @@ void main() {
   /// vsync'. Pause is gone, but the hazard it caught is not: the ticker is
   /// recreated on every entry into playback, and a single-ticker provider
   /// throws the second time. Stop-then-play is that same round trip.
-  testWidgets('stop then play keeps ticking through the layer\'s vsync', (
+  testWidgets('stop then play keeps ticking through the clock\'s vsync', (
     tester,
   ) async {
     final run = controller();

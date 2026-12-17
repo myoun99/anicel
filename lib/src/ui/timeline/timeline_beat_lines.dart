@@ -774,6 +774,86 @@ class TimelineGridRows {
 
   @override
   int get hashCode => Object.hash(Object.hashAll(rows), Object.hashAll(dashes));
+
+  /// Whether a ROOM stands among the rows ([TimelineGridRow.ground] null).
+  bool get holdsARoom => rows.any((row) => row.ground == null);
+
+  /// The stretches across [crossExtent] where a row stands: all of it but
+  /// the rooms ([TimelineGridRow.ground] null), cut to the canvas — where
+  /// the sheet rules, and where what lies over the rows shows
+  /// ([TimelineGridRowsOnly]).
+  List<({double from, double to})> outsideRooms(double crossExtent) {
+    final stretches = <({double from, double to})>[];
+    var from = 0.0;
+    var edge = 0.0;
+    void rule(double to) {
+      final end = math.min(to, crossExtent);
+      if (end > from) {
+        stretches.add((from: from, to: end));
+      }
+    }
+
+    for (final row in rows) {
+      if (row.ground == null) {
+        rule(edge);
+        from = edge + row.extent;
+      }
+      edge += row.extent;
+    }
+    rule(crossExtent);
+    return stretches;
+  }
+}
+
+/// What lies over a grid sheet's rows, shown only where a row stands
+/// ([TimelineGridRows.outsideRooms]): a ROOM shows none of it, as the sheet
+/// rules none of it — the playhead's column and the movie's end included.
+///
+/// 🗣️유저 2026-12-14 (card the-conte-foot-room-shows-no-playhead-or-film-end,
+/// the-conte-panel-draws-a-grid-in-the-gap-above-the-memo-row-Q1 a,
+/// 「추천대로」): nothing is drawn in the room — as nothing is past the
+/// timeline's last row, where its content ends.
+///
+/// The tree stays one shape whether a room stands or not: a room coming or
+/// going clips or stops clipping, and builds nothing of [child] again.
+class TimelineGridRowsOnly extends StatelessWidget {
+  const TimelineGridRowsOnly({
+    super.key,
+    required this.rows,
+    required this.child,
+  });
+
+  /// The rows, as the sheet under them lays them.
+  final TimelineGridRows rows;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ClipPath(
+    clipper: _OutsideRooms(rows),
+    clipBehavior: rows.holdsARoom ? Clip.hardEdge : Clip.none,
+    child: child,
+  );
+}
+
+/// [TimelineGridRowsOnly]'s clip: a band across the frames for each
+/// stretch where a row stands.
+class _OutsideRooms extends CustomClipper<Path> {
+  const _OutsideRooms(this.rows);
+
+  final TimelineGridRows rows;
+
+  @override
+  Path getClip(Size size) {
+    final path = Path();
+    for (final (:from, :to) in rows.outsideRooms(size.height)) {
+      path.addRect(Rect.fromLTRB(0, from, size.width, to));
+    }
+    return path;
+  }
+
+  @override
+  bool shouldReclip(_OutsideRooms oldClipper) => oldClipper.rows != rows;
 }
 
 
@@ -946,7 +1026,7 @@ class TimelineGridSheetPainter extends CustomPainter with RepaintOnProps {
     // The host's ground first, all of the cross extent but its rooms at
     // once: most rows stand on it, so most of the sheet is one pass of
     // lines.
-    for (final (:from, :to) in _outsideRooms(crossExtent)) {
+    for (final (:from, :to) in rows.outsideRooms(crossExtent)) {
       _paintLines(canvas, sheet, (from: from, to: to, ground: ground));
     }
 
@@ -991,30 +1071,6 @@ class TimelineGridSheetPainter extends CustomPainter with RepaintOnProps {
         canvas.drawRect(across(edge - seam.strokeWidth, edge), seamPaint);
       }
     }
-  }
-
-  /// The stretches across [crossExtent] the sheet rules: all of it but its
-  /// rooms ([TimelineGridRow.ground] null), cut to the canvas.
-  List<({double from, double to})> _outsideRooms(double crossExtent) {
-    final stretches = <({double from, double to})>[];
-    var from = 0.0;
-    var edge = 0.0;
-    void rule(double to) {
-      final end = math.min(to, crossExtent);
-      if (end > from) {
-        stretches.add((from: from, to: end));
-      }
-    }
-
-    for (final row in rows.rows) {
-      if (row.ground == null) {
-        rule(edge);
-        from = edge + row.extent;
-      }
-      edge += row.extent;
-    }
-    rule(crossExtent);
-    return stretches;
   }
 
   /// Where this canvas' leading edge stands along the frames, as the edge

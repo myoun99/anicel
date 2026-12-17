@@ -99,6 +99,21 @@ Map<String, dynamic> hooksFor(MachineSetup setup) {
   // runs at the end of every turn, and must answer while the server is
   // being rebuilt — and asks the server anywhere else.
   final gateReads = setup.home ?? '${setup.board}/board.jsonl';
+  // The app-launch guard is the machine's a person sits at — the one that
+  // holds the board. 🗣️관제 2026-12-17 (card the-app-launch-guard-belongs-
+  // to-the-machine-a-person-sits-at): its reason is that person's focus
+  // (유저 「컴퓨터 건들거니까 마우스나 키보드 뺏지말아줘」, card
+  // a-measured-app-on-the-main-pc-takes-the-users-focus), and the Surface's
+  // QA kit (검증/서피스's, outside the repository) starts the app in front
+  // on purpose: its keys and pen go to the window in front.
+  final appLaunch = [
+    if (setup.home == null)
+      {
+        'type': 'command',
+        'command': run('guard_app_launch.sh'),
+        'timeout': 10,
+      },
+  ];
   return {
     'PreToolUse': [
       {
@@ -120,13 +135,16 @@ Map<String, dynamic> hooksFor(MachineSetup setup) {
             'timeout': 10,
           },
           // A `*` on both sides: cargo behind its full path, or a
-          // `NAME=value` in front, is still in the subcommand.
-          {
-            'type': 'command',
-            'command': run('guard_shared_target.sh'),
-            'if': 'Bash(*cargo*)',
-            'timeout': 10,
-          },
+          // `NAME=value` in front, is still in the subcommand. And upper
+          // case: a cargo run through "$CARGO" names it no other way
+          // (card the-target-guard-reads-the-target-dir-flag).
+          for (final name in const ['cargo', 'CARGO'])
+            {
+              'type': 'command',
+              'command': run('guard_shared_target.sh'),
+              'if': 'Bash(*$name*)',
+              'timeout': 10,
+            },
           // The same on both sides: dart behind the SDK's full path.
           {
             'type': 'command',
@@ -137,20 +155,20 @@ Map<String, dynamic> hooksFor(MachineSetup setup) {
           // No filter: the app is started by a path, a variable or
           // `flutter run`, and most calls name this checkout's path anyway.
           // The script ends at once on a call that names none of them.
-          {
-            'type': 'command',
-            'command': run('guard_app_launch.sh'),
-            'timeout': 10,
-          },
+          ...appLaunch,
         ],
       },
-      // The PowerShell tool starts programs too: Start-Process, `&`.
+      // The PowerShell tool starts programs too: Start-Process, `&`. And
+      // runs cargo (card the-target-guard-reads-the-target-dir-flag): with
+      // no filter, as PowerShell takes `Cargo` and `CARGO` for it too — the
+      // script ends at once on a call with none.
       {
         'matcher': 'PowerShell',
         'hooks': [
+          ...appLaunch,
           {
             'type': 'command',
-            'command': run('guard_app_launch.sh'),
+            'command': run('guard_shared_target.sh'),
             'timeout': 10,
           },
         ],

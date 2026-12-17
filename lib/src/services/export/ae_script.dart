@@ -36,6 +36,7 @@ class AeComp {
     required this.frames,
     required this.layers,
     this.tucked = false,
+    this.leftOut = const [],
   });
 
   final String name;
@@ -50,6 +51,21 @@ class AeComp {
   /// Whether the comp goes into the bin's sub-bin of parts — a row's cels,
   /// a folder's picture — rather than beside the cut comps.
   final bool tucked;
+
+  /// What the rows laid here — or, an adjustment row of nothing else, laid
+  /// nowhere — wear that After Effects is not handed, by the row: said when
+  /// the export ends (🗣️I-117-Q2).
+  final List<({String row, AeLeftOut what})> leftOut;
+}
+
+/// What a row wears that After Effects is not handed (🗣️I-117-Q2) — where
+/// [AeNearer] is what it is handed as the nearest it has.
+enum AeLeftOut {
+  /// An effect, switched on, it has no kin of: not carried (Q2).
+  effect,
+
+  /// Its clip to the layer below (I-92): the layer is laid whole.
+  clipping,
 }
 
 /// What a layer shows: a picture file, another comp, a sound — or nothing, a
@@ -168,12 +184,31 @@ class AeEffect {
     required this.values,
     this.opacity,
     this.enabled = true,
+    this.nearer = const {},
   });
 
   final String matchName;
   final Map<String, AeChannel> values;
   final AeChannel? opacity;
   final bool enabled;
+
+  /// What of the app's effect After Effects has no kin of and takes as the
+  /// nearest it has ([AeNearer]).
+  final Set<AeNearer> nearer;
+}
+
+/// What of an app's effect After Effects has no kin of and takes as the
+/// nearest it has — said when the export ends, by the layer that wears it
+/// (🗣️I-117-Q2, `aeLeftOutOf`).
+enum AeNearer {
+  /// A blur's Border Type Reflect or Wrap Around, as its Repeat Edge Pixels
+  /// on (🗣️I-226-Q4 A).
+  edgeAsRepeated,
+
+  /// A directional or a radial blur's Border Type but Black, as Black:
+  /// After Effects' Directional and Radial Blur read nothing past the
+  /// layer (🗣️I-226-Q4 A).
+  edgeAsBlack,
 }
 
 /// One property's value over a comp: the one value it holds, or its value
@@ -223,8 +258,18 @@ String formatAeNumber(double value) {
   return text;
 }
 
+/// The blend After Effects writes [blend] as where it has none of its own —
+/// a glow's dodge and add, as the plain ones — null where it has it: said
+/// when the export ends (🗣️I-117-Q2).
+LayerBlendMode? aeNearestBlendOf(LayerBlendMode blend) => switch (blend) {
+  LayerBlendMode.glowDodge => LayerBlendMode.colorDodge,
+  LayerBlendMode.glowAdd => LayerBlendMode.add,
+  _ => null,
+};
+
 /// After Effects' name for [blend] (`BlendingMode.…`). A folder's 통과 has
-/// none: a folder that passes its rows through is no layer of its own.
+/// none: a folder that passes its rows through is no layer of its own. A
+/// blend it has none of is written as the nearest ([aeNearestBlendOf]).
 String aeBlendingModeOf(LayerBlendMode blend) => switch (blend) {
   LayerBlendMode.passThrough || LayerBlendMode.normal => 'NORMAL',
   LayerBlendMode.darken => 'DARKEN',
@@ -234,8 +279,8 @@ String aeBlendingModeOf(LayerBlendMode blend) => switch (blend) {
   LayerBlendMode.subtract => 'SUBTRACT',
   LayerBlendMode.lighten => 'LIGHTEN',
   LayerBlendMode.screen => 'SCREEN',
-  LayerBlendMode.colorDodge || LayerBlendMode.glowDodge => 'COLOR_DODGE',
-  LayerBlendMode.add || LayerBlendMode.glowAdd => 'ADD',
+  LayerBlendMode.colorDodge => 'COLOR_DODGE',
+  LayerBlendMode.add => 'ADD',
   LayerBlendMode.overlay => 'OVERLAY',
   LayerBlendMode.softLight => 'SOFT_LIGHT',
   LayerBlendMode.hardLight => 'HARD_LIGHT',
@@ -252,6 +297,8 @@ String aeBlendingModeOf(LayerBlendMode blend) => switch (blend) {
   LayerBlendMode.saturation => 'SATURATION',
   LayerBlendMode.chroma => 'COLOR',
   LayerBlendMode.luminosity => 'LUMINOSITY',
+  LayerBlendMode.glowDodge ||
+  LayerBlendMode.glowAdd => aeBlendingModeOf(aeNearestBlendOf(blend)!),
 };
 
 /// [script] as ExtendScript.

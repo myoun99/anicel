@@ -1,0 +1,64 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+/// 관제 12-14 (card a-build-round-spends-hours-waiting-not-building ②) ·
+/// 유저 12-15 「ci사용수는 문제없나?」: the Mac build, the Mac App Store
+/// build and TestFlight each ran the Apple engine tests a green run of
+/// `apple-engine-tests.yml` had already passed on the same files — 40 and 49
+/// of round 1111's minutes. The action now asks GitHub first and compares
+/// trees. What it does is driven by hand (tool/engine_tests_answer_test.sh
+/// — the suite spawns no process); which workflows ask it so is pinned here.
+void main() {
+  String read(String path) =>
+      File(path).readAsStringSync().replaceAll('\r\n', '\n');
+
+  test("the three Apple builds take the Apple engine tests' answer, with "
+      'the scope that reads it — and the Apple engine tests take none, '
+      'being the answer', () {
+    const builds = [
+      '.github/workflows/testflight.yml',
+      '.github/workflows/macos-developer-id.yml',
+      '.github/workflows/mac-app-store.yml',
+    ];
+    for (final path in builds) {
+      final text = read(path);
+      expect(
+        text,
+        contains(
+          'uses: ./.github/actions/engine-tests\n'
+          '        with:\n'
+          '          answered-by: apple-engine-tests.yml\n',
+        ),
+        reason: path,
+      );
+      expect(
+        text,
+        contains(
+          '    permissions:\n      contents: read\n      actions: read\n',
+        ),
+        reason: path,
+      );
+    }
+    for (final path in [
+      '.github/workflows/apple-engine-tests.yml',
+      '.github/workflows/linux-release.yml',
+    ]) {
+      expect(read(path), isNot(contains('answered-by:')), reason: path);
+    }
+  });
+
+  test('the action compares trees, not commits, and asks nothing when no '
+      'workflow is named', () {
+    final action = read('.github/actions/engine-tests/action.yml');
+    expect(action, contains(r'if [ -n "$ANSWERED_BY" ]; then'));
+    expect(action, contains("tree=\$(git rev-parse 'HEAD^{tree}')"));
+    expect(action, contains('--jq .tree.sha'));
+    // 🔬검증/메인PC 12-15: with no --workflow, any workflow's green run on
+    // the same files — an Android or Windows build — skipped the Apple
+    // engine tests on files they never passed. Only the named workflow's
+    // green runs answer (tool/engine_tests_answer_test.sh drives it).
+    expect(action, contains(r'--workflow "$ANSWERED_BY" --status success'));
+    expect(action, contains('ANSWERED_BY: \${{ inputs.answered-by }}'));
+  });
+}

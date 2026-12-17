@@ -10,6 +10,11 @@
 //! the deterministic functions 관제 placed in gpu-same-formula). A
 //! directional blur has none.
 //!
+//! Past its plate each pass reads as the blur's Border Type has it
+//! (edge.wgsl, 🗣️I-226-Q4 A) — what the pass before it put, so a pass's
+//! plane holds the rows of the plate its reads land on, however they
+//! mirror or wrap (`Edge::hull`).
+//!
 //! 📐Between passes the pixels stay premultiplied on the 16-bit scale in a
 //! plane, as the Gaussian's do — where 1b (4/4) had each pass round to the
 //! chain's bytes (캔버스 베이스 11-05: one way in and out for both blurs).
@@ -18,7 +23,7 @@
 #[path = "line_tests.rs"]
 mod tests;
 
-use super::{Dispatch, GROUP, Held, TileRect, bands, compile, run, words_buffer};
+use super::{Dispatch, Edge, GROUP, Hands, Held, TileRect, bands, compile, run, words_buffer};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::Lent;
@@ -101,36 +106,49 @@ impl LinePass {
         Some(words)
     }
 
+    /// Where the taps of the pixels of `columns` × `rows` land, each first
+    /// to last: from the lowest x a tap lands at to the highest, then y's —
+    /// a map moves a rectangle's corners furthest.
+    fn lands(&self, [left, right]: [i32; 2], [first, last]: [i32; 2]) -> [[f64; 2]; 2] {
+        let [cx, cy] = self.centre;
+        let corners = [(left, first), (right - 1, first), (left, last), (right - 1, last)];
+        let mut lands = [[f64::INFINITY, f64::NEG_INFINITY]; 2];
+        for (m, shift) in self.maps() {
+            for (x, y) in corners {
+                let (dx, dy) = (f64::from(x) + 0.5 - cx, f64::from(y) + 0.5 - cy);
+                let at = [
+                    cx + m[0] * dx + m[2] * dy + shift[0],
+                    cy + m[1] * dx + m[3] * dy + shift[1],
+                ];
+                for (way, at) in lands.iter_mut().zip(at) {
+                    *way = [way[0].min(at), way[1].max(at)];
+                }
+            }
+        }
+        lands
+    }
+
     /// The rows of `plate` this pass reads putting its rows `put`, every
     /// column of them: from the row above the highest tap to the row below
-    /// the lowest — a map moves a rectangle's corners furthest —, SPARE_ROWS
-    /// more each side, inside the plate. None where it puts none.
-    fn reads(&self, plate: [i32; 4], put: [i32; 2]) -> [i32; 2] {
+    /// the lowest, SPARE_ROWS more each side — the rows of the plate those
+    /// are where `edge` reads past it ([`Edge::hull`]). None where it puts
+    /// none.
+    fn reads(&self, (plate, edge): ([i32; 4], Edge), put: [i32; 2]) -> [i32; 2] {
         let [left, top, right, bottom] = plate;
         if put[0] >= put[1] {
             return [put[0], put[0]];
         }
-        let [cx, cy] = self.centre;
-        let rows = [put[0], put[1] - 1];
-        let corners = [(left, rows[0]), (right - 1, rows[0]), (left, rows[1]), (right - 1, rows[1])];
-        let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
-        for (m, shift) in self.maps() {
-            for (x, y) in corners {
-                let (dx, dy) = (f64::from(x) + 0.5 - cx, f64::from(y) + 0.5 - cy);
-                let at = cy + m[1] * dx + m[3] * dy + shift[1];
-                (low, high) = (low.min(at), high.max(at));
-            }
-        }
+        let [_, [low, high]] = self.lands([left, right], [put[0], put[1] - 1]);
         // A tap at y falls between rows ⌊y − ½⌋ and the one after it.
-        let first = ((low - 0.5).floor() as i32 - SPARE_ROWS).clamp(top, bottom);
-        let end = ((high - 0.5).floor() as i32 + 2 + SPARE_ROWS).clamp(first, bottom);
-        [first, end]
+        let first = (low - 0.5).floor() as i32 - SPARE_ROWS;
+        let end = (high - 0.5).floor() as i32 + 2 + SPARE_ROWS;
+        edge.hull([first, end], [top, bottom])
     }
 }
 
 /// The rows each of `passes` puts for `band` of `plate`, first to last: the
 /// last's the band, each before it what the next reads ([`LinePass::reads`]).
-fn puts(passes: &[LinePass], plate: [i32; 4], band: [i32; 2]) -> Vec<[i32; 2]> {
+fn puts(passes: &[LinePass], plate: ([i32; 4], Edge), band: [i32; 2]) -> Vec<[i32; 2]> {
     let mut puts = vec![band];
     for pass in passes.iter().skip(1).rev() {
         let next = puts[puts.len() - 1];
@@ -142,8 +160,8 @@ fn puts(passes: &[LinePass], plate: [i32; 4], band: [i32; 2]) -> Vec<[i32; 2]> {
 
 /// The bytes a plane holds for `band` of `plate`: every column of the most
 /// rows a pass but the last puts — none for a pass alone.
-fn planes(passes: &[LinePass], plate: [i32; 4], band: [i32; 2]) -> u64 {
-    let width = u64::from((plate[2] - plate[0]) as u32);
+fn planes(passes: &[LinePass], plate: ([i32; 4], Edge), band: [i32; 2]) -> u64 {
+    let width = u64::from((plate.0[2] - plate.0[0]) as u32);
     let puts = puts(passes, plate, band);
     let rows = puts[..puts.len() - 1].iter().map(|put| put[1] - put[0]).max().unwrap_or(0);
     width * u64::from(rows as u32) * 8
@@ -161,19 +179,19 @@ impl LineBlur {
         }
     }
 
-    /// Blurs `tiles` — straight RGBA8 over `rect` — by `passes` in turn
-    /// over the `plate`, [left, top, right, bottom) inside them: past it a
-    /// pass reads nothing, and nothing is put. Returns the blurred tiles over
-    /// the same rectangle; submits the work, the caller waits.
+    /// Blurs `tiles` — what is handed in over `rect`, as `hands[0]` says —
+    /// by `passes` in turn over the `plate`, [left, top, right, bottom)
+    /// inside them: past it a pass reads as `edge` has it, and nothing is
+    /// put. Returns what it blurred over the same rectangle, as `hands[1]`
+    /// says; submits the work, the caller waits.
     pub(crate) fn run(
         &self,
         engine: &Engine,
-        tiles: &wgpu::Buffer,
-        rect: TileRect,
-        plate: [i32; 4],
+        (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
+        (plate, edge): ([i32; 4], Edge),
         passes: &[LinePass],
     ) -> Option<Lent> {
-        self.run_in(engine, tiles, rect, plate, passes, room(engine))
+        self.run_in(engine, (tiles, rect, hands), (plate, edge), passes, room(engine))
     }
 
     /// `run`, in bands whose planes a binding of `room` bytes holds
@@ -181,9 +199,8 @@ impl LineBlur {
     fn run_in(
         &self,
         engine: &Engine,
-        tiles: &wgpu::Buffer,
-        rect: TileRect,
-        plate: [i32; 4],
+        (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
+        (plate, edge): ([i32; 4], Edge),
         passes: &[LinePass],
         room: u64,
     ) -> Option<Lent> {
@@ -193,13 +210,26 @@ impl LineBlur {
         if let Some(pass) = passes.iter().find(|pass| !(1..=MOST_TAPS).contains(&pass.taps)) {
             return fail(format!("{} taps a pass; one takes 1 to {MOST_TAPS}", pass.taps));
         }
-        if !rect.holds(plate) || plate.iter().any(|edge| edge.abs() >= PIXEL_LIMIT) {
+        if !rect.holds(plate) || plate.iter().any(|side| side.abs() >= PIXEL_LIMIT) {
             return fail(format!("{plate:?} is no plate inside {rect:?}"));
         }
         let [left, top, right, bottom] = plate;
+        // Read past the plate, a tap lands where line.wgsl takes it: as a
+        // whole pixel inside an i32 of Q.16, the pixel after it too.
+        let held = f64::from(PIXEL_LIMIT - 1);
+        let lands_held = |pass: &LinePass| {
+            pass.lands([left, right], [top, bottom - 1])
+                .iter()
+                .all(|&[low, high]| low > -held && high < held)
+        };
+        if edge != Edge::Nothing
+            && let Some(pass) = passes.iter().find(|pass| !lands_held(pass))
+        {
+            return fail(format!("{pass:?} lands a tap past what line.wgsl's words hold"));
+        }
         let mut taps = Vec::new();
         // Each pass's own words but the rows it puts, which are its band's.
-        let mut own: Vec<[u32; 8]> = Vec::with_capacity(passes.len());
+        let mut own: Vec<[u32; 9]> = Vec::with_capacity(passes.len());
         for pass in passes {
             let (Some(words), Some(x), Some(y)) = (
                 pass.words(),
@@ -217,30 +247,31 @@ impl LineBlur {
                 top as u32,
                 right as u32,
                 bottom as u32,
+                edge.word(),
             ]);
             taps.extend(words);
         }
-        let fits = |band| planes(passes, plate, band) <= room;
+        let fits = |band| planes(passes, (plate, edge), band) <= room;
         let Some(bands) = bands([top, bottom], fits) else {
-            let row = planes(passes, plate, [top, top + 1]);
+            let row = planes(passes, (plate, edge), [top, top + 1]);
             return fail(format!("a band of one row holds {row} bytes, past a binding of {room}"));
         };
         let width = (right - left) as u32;
         let plane_of = |put: [i32; 2]| Held::Plane { x0: left, y0: put[0], width };
         let mut dispatches: Vec<Dispatch> = Vec::new();
         for &band in &bands {
-            let puts = puts(passes, plate, band);
+            let puts = puts(passes, (plate, edge), band);
             for (k, (words, put)) in own.iter().zip(&puts).enumerate() {
                 dispatches.push(Dispatch {
-                    from: if k == 0 { Held::Tiles } else { plane_of(puts[k - 1]) },
-                    to: if k + 1 == puts.len() { Held::Tiles } else { plane_of(*put) },
+                    from: if k == 0 { hands[0].held(rect) } else { plane_of(puts[k - 1]) },
+                    to: if k + 1 == puts.len() { hands[1].held(rect) } else { plane_of(*put) },
                     words: [&words[..], &[put[0] as u32, put[1] as u32]].concat(),
                     groups: (width.div_ceil(GROUP), ((put[1] - put[0]) as u32).div_ceil(GROUP)),
                 });
             }
         }
         let taps = words_buffer(engine, "line blur taps", &taps, wgpu::BufferUsages::STORAGE);
-        let plane = bands.iter().map(|&band| planes(passes, plate, band)).max().unwrap_or(0);
-        run(engine, &self.pipeline, (tiles, rect), (plane, room), &dispatches, Some(&taps))
+        let plane = bands.iter().map(|&band| planes(passes, (plate, edge), band)).max().unwrap_or(0);
+        run(engine, &self.pipeline, (tiles, rect, hands), (plane, room), &dispatches, Some(&taps))
     }
 }

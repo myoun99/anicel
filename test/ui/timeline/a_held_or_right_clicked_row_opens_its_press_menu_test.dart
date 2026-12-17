@@ -139,6 +139,26 @@ void main() {
     expect(session.currentFrameIndex, 6);
   });
 
+  // 🗣️F-709 (유저 2026-12-15): 「버튼안의 제스처만 인식하도록」.
+  testWidgets('🎯a touch held on a cell that crept into the next opens no '
+      'menu', (tester) async {
+    final session = await pumpTwoRows(tester);
+    final row = session.activeLayerId!.value;
+    final two = timelineCellCenter(tester, row, 2);
+    final edge = (two.dx + timelineCellCenter(tester, row, 3).dx) / 2;
+
+    final hand = await tester.startGesture(
+      Offset(edge - 2, two.dy),
+      kind: PointerDeviceKind.touch,
+    );
+    await hand.moveBy(const Offset(4, 0));
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await tester.pump();
+    expect(_menuRows(tester), isEmpty);
+    await hand.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a held mouse opens it too; a hand that travelled does not', (
     tester,
   ) async {
@@ -301,6 +321,117 @@ void main() {
       expect(_menuRows(tester), isEmpty, reason: '⛔premise: it closed');
       expect(session.rowSelection.value, drawn);
     });
+
+    // 검증/서피스 12-15 on the F-676 card: the user's first words were
+    // 「레이어나 블록 우클릭」.
+    Future<(EditorSessionManager, List<LayerRowAddress>)> blockOnFirstRow(
+      WidgetTester tester,
+    ) async {
+      final session = await pumpTwoRows(tester);
+      session
+        ..selectFrameIndex(2)
+        ..createDrawingAtCurrentFrame();
+      final drawn = [
+        for (final layer in session.requireActiveCut.layers)
+          if (layer.kind == LayerKind.animation) LayerRowAddress(layer.id),
+      ];
+      expect(
+        drawn.first.layerId,
+        session.activeLayerId,
+        reason: '⛔premise: the block is on the first drawing row',
+      );
+      return (session, drawn);
+    }
+
+    Future<void> rightClickTheBlockAndClose(
+      WidgetTester tester,
+      EditorSessionManager session,
+      List<TimelineRowAddress> rowsWhileOpen,
+    ) async {
+      await _rightClick(
+        tester,
+        timelineCellCenter(tester, session.activeLayerId!.value, 2),
+      );
+      expect(_menuRows(tester), isNotEmpty, reason: '⛔premise: it opened');
+      expect(session.currentFrameIndex, 2, reason: '⛔premise');
+      expect(session.rowSelection.value, rowsWhileOpen, reason: 'while open');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(_menuRows(tester), isEmpty, reason: '⛔premise: it closed');
+    }
+
+    testWidgets('🎯rows the hand selected, a block on one of them '
+        'right-clicked — inside them: the menu closed leaves them all', (
+      tester,
+    ) async {
+      final (session, drawn) = await blockOnFirstRow(tester);
+      session.rowSelectionVerbs
+        ..beginRowSelection(drawn.first)
+        ..updateRowSelectionOver(drawn, 1)
+        ..endRowSelection();
+      await tester.pumpAndSettle();
+      expect(session.rowSelection.value, drawn, reason: '⛔premise');
+
+      await rightClickTheBlockAndClose(tester, session, drawn);
+
+      expect(session.rowSelection.value, drawn);
+    });
+
+    testWidgets('🎯a row the hand selected, a block on another row '
+        'right-clicked — the press lets it go, the menu closed gives it '
+        'back', (tester) async {
+      final (session, drawn) = await blockOnFirstRow(tester);
+      session.rowSelectionVerbs
+        ..beginRowSelection(drawn.last)
+        ..endRowSelection();
+      await tester.pumpAndSettle();
+      expect(session.rowSelection.value, [drawn.last], reason: '⛔premise');
+
+      await rightClickTheBlockAndClose(tester, session, const []);
+
+      expect(session.rowSelection.value, [drawn.last]);
+    });
+
+    // A pen's hold is its right-click (I-188 「우클릭 또는 꾹」) — but a
+    // pen's down lets a selection go before any hold is known (R5 #12, the
+    // range layer): the menu opens on what the PRESS found, and what comes
+    // back is that. ↩️Till 12-15 it opened on what the down left: rows
+    // picked and a block on one of them held, the menu stood with none —
+    // the mouse's stood with them all (검증/서피스 12-15, the F-676 card).
+    for (final inside in [true, false]) {
+      testWidgets('🎯a pen held on a block ${inside ? 'on' : 'off'} the rows '
+          'the hand selected — its menu stands as the mouse\'s, and the '
+          'menu closed gives them back', (tester) async {
+        final (session, drawn) = await blockOnFirstRow(tester);
+        final picked = inside ? drawn : [drawn.last];
+        session.rowSelectionVerbs
+          ..beginRowSelection(picked.first)
+          ..updateRowSelectionOver(drawn, picked.length - 1)
+          ..endRowSelection();
+        await tester.pumpAndSettle();
+        expect(session.rowSelection.value, picked, reason: '⛔premise');
+
+        final pen = await tester.startGesture(
+          timelineCellCenter(tester, session.activeLayerId!.value, 2),
+          kind: PointerDeviceKind.stylus,
+        );
+        await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+        await tester.pump();
+        await pen.up();
+        await tester.pumpAndSettle();
+        expect(_menuRows(tester), isNotEmpty, reason: '⛔premise: it opened');
+        expect(
+          session.rowSelection.value,
+          inside ? drawn : const <TimelineRowAddress>[],
+          reason: 'while open, as a right-click leaves them',
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(_menuRows(tester), isEmpty, reason: '⛔premise: it closed');
+
+        expect(session.rowSelection.value, picked);
+      });
+    }
 
     testWidgets('🎯a delete that asks first takes the rows it asked about — '
         'the selection goes once the window is answered', (tester) async {

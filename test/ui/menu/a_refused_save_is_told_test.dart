@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/home_folded.dart';
 import 'package:anicel/src/services/persistence/app_save_settings.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/provider_documents.dart';
@@ -18,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/poll_until.dart';
 import '../../helpers/temp_dir.dart';
+import '../../helpers/text_finders.dart';
 
 /// 🚨★★★**A SAVE ITS FILE REFUSED SAYS SO THEN — WHY, AND WHERE THE WORK
 /// IS, AND THAT IT GOES WHEN THE PROGRAM DOES.**
@@ -214,6 +216,160 @@ void main() {
       reason: 'the notice gave way to the backup',
     );
   });
+
+  // 🗣️Card the-failed-copy-picker-and-file-errors-show-the-users-folder
+  // (유저 2026-12-16: 「경로숨김은 디버그창에서만 숨긴단거야. 사용자가 보고
+  // 판단하는 그런 창들은 투명하게 경로 보여야되.」): the 詳細 write the real
+  // paths whole, the home and all — and the backup takes the real path.
+  // ↩️the-save-failure-details-show-the-users-folder-Q1 (유저 2026-12-15:
+  // 「~ 로 접기」) wrote the user's home ~ there, by the debug window's own
+  // fold; the fold is the debug window's alone now.
+  final home =
+      Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
+
+  testWidgets('the 詳細 write the real paths whole, the user\'s home and '
+      'all — the failed copy\'s and the one the error names', (tester) async {
+    final (:session, :context) = await mounted(tester);
+    final sep = Platform.pathSeparator;
+    final project = '$home${sep}Documents${sep}take.anicel';
+    final failedCopy = '$home${sep}room${sep}take.anicel';
+    expect(homeFolded(project), isNot(project), reason: 'a fold changes it');
+
+    unawaited(showSaveFailure(
+      context,
+      session,
+      SaveFailure(
+        cause: SaveFailureCause.fileInUse,
+        error: FileSystemException('Cannot open file', project),
+        failedCopy: failedCopy,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('app-notice-details-toggle')),
+    );
+    await tester.pumpAndSettle();
+    final shown = [
+      for (final line in tester.widgetList<Text>(find.descendant(
+        of: find.byKey(const ValueKey<String>('app-notice-details-list')),
+        matching: find.anyText(),
+      )))
+        line.data!,
+    ];
+
+    expect(shown, hasLength(2));
+    expect(shown.first, AppText.strings.saveFailedCopyLine(failedCopy));
+    expect(shown.last, contains("'$project'"));
+    expect(shown.join('\n'), isNot(contains('~')));
+  }, skip: home == null);
+
+  testWidgets('🚨the backup takes the failed copy\'s real path — the one '
+      'the 詳細 write', (tester) async {
+    final (:session, :context) = await mounted(tester);
+    // The temp is the home here, so a fold would change the copy's path on
+    // every machine — not only where the temp stands under the user's home.
+    debugHomesInstead = [folder.path];
+    addTearDown(() => debugHomesInstead = null);
+    final copy = keptCopy(session, 'take.anicel');
+    expect(homeFolded(copy), isNot(copy), reason: 'a fold would change it');
+    final asked = <String?>[];
+    FolderPicker.debugSaveDestinationPicker = ({
+      required String suggestedName,
+      String? initialDirectory,
+    }) async {
+      asked.add(initialDirectory);
+      return const FolderGrant.cancelled();
+    };
+
+    unawaited(showSaveFailure(
+      context,
+      session,
+      SaveFailure(
+        cause: SaveFailureCause.fileInUse,
+        error: const FileSystemException('refused'),
+        failedCopy: copy,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('app-notice-details-toggle')),
+    );
+    await tester.pumpAndSettle();
+    final shown = tester.widget<Text>(find.descendant(
+      of: find.byKey(const ValueKey<String>('app-notice-details-list')),
+      matching: find.anyText(),
+    ).first).data!;
+    expect(shown, AppText.strings.saveFailedCopyLine(copy));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('save-failure-back-up')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      asked,
+      ['${folder.path.replaceAll('\\', '/')}/work'],
+      reason: 'the backup found the copy it was handed, beside its project',
+    );
+  });
+
+  // 🗣️Card the-failed-copy-picker-and-file-errors-show-the-users-folder
+  // (유저 2026-12-16): the picker among several failed copies writes its
+  // 詳細 as the notice does — the real paths whole. ↩️It wrote the user's
+  // home ~ (2026-12-15).
+  testWidgets('the failed-copy picker\'s 詳細 write the real paths whole, '
+      'the user\'s home and all — and the copy picked is backed up beside '
+      'its project', (tester) async {
+    final (:session, :context) = await mounted(tester);
+    final slashed = home!.replaceAll('\\', '/');
+    final project = '$slashed/work/a.anicel';
+    expect(homeFolded(project), isNot(project), reason: 'a fold changes it');
+    for (final name in ['a.anicel', 'b.anicel']) {
+      final copy = '${folder.path.replaceAll('\\', '/')}/room/$name';
+      File(copy)
+        ..createSync(recursive: true)
+        ..writeAsStringSync('the work');
+      session.failedSaveCopies.record(copy, '$slashed/work/$name');
+    }
+    final asked = <String?>[];
+    FolderPicker.debugSaveDestinationPicker = ({
+      required String suggestedName,
+      String? initialDirectory,
+    }) async {
+      asked.add(initialDirectory);
+      return const FolderGrant.cancelled();
+    };
+
+    unawaited(backUpFailedCopy(context, session));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('app-notice-details-toggle')),
+    );
+    await tester.pumpAndSettle();
+    final shown = [
+      for (final line in tester.widgetList<Text>(find.descendant(
+        of: find.byKey(const ValueKey<String>('app-notice-details-list')),
+        matching: find.anyText(),
+      )))
+        line.data!,
+    ];
+
+    expect(shown, hasLength(2));
+    for (final line in shown) {
+      expect(line, startsWith('$slashed/work/'));
+    }
+    expect(shown.join('\n'), isNot(contains('~')));
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('failed-copy-pick-0')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      asked,
+      ['$slashed/work'],
+      reason: 'the backup asks beside the real project, the one shown',
+    );
+  }, skip: home == null);
 
   testWidgets('🎯where a picker PLACES the file (iPad), the backup is the '
       'failed copy, staged, placed — and no window follows the picker', (

@@ -302,32 +302,32 @@ PropertyLaneEdit laneKeysRemovedWhere(bool Function(int frame) covers) =>
             );
     };
 
-/// Where a paste puts its run in ([laneKeysSpliced]): the frame it goes
-/// in at, how many frames from there it lifts, how many it puts in, and
-/// the last a key may be left on — none but a camera's.
-typedef KeysSplice = ({int start, int liftCount, int length, int? last});
+/// Where a paste puts its keys down ([laneKeysSpliced]): the frame it
+/// goes down at, how many frames from there it replaces, and the last a
+/// key may be put on — none but a camera's.
+typedef KeysSplice = ({int start, int liftCount, int? last});
 
-/// [keys], by their frame from the paste's first, put in at [start] as a
-/// frame paste puts its run in: the [liftCount] frames from [start] taken
-/// out with their keys, and every key after them moved by what the
-/// [length] pasted puts in their place. Null for a lane whose values are
+/// [keys], by their frame from the paste's first, put down from [start]:
+/// the keys on the [liftCount] frames from [start] — a selection's —
+/// taken off, and each key pasted made on its frame, over the key there.
+/// Every other key stays on its frame. Null for a lane whose values are
 /// not those keys' value type — a point's keys go on a point, a number's
 /// on a number; which points pair is the caller's — and where nothing
 /// changes.
 ///
-/// 🗣️F-388-Q1 (유저 2026-10-20): 「프레임과 똑같이 끼워 넣기 — 그냥
-/// 생각할것도없이 프레임블록 복붙이랑 똑같은 규칙」: with nothing selected
-/// the keys go in at the playhead and every key from there on moves back by
-/// the copy's length; a selection is replaced, and what follows it moves by
-/// the difference. AE leaves the keys after alone — the board weighed that
-/// and was answered.
+/// 🗣️F-713 (유저 2026-12-16): 「키는 블록이랑 규칙이 비슷하면서 다름. 키는
+/// 블록처럼 익스포저를 가지고 있는 개념이 아니고 그 자리에 그냥 키 하나
+/// 만들뿐이란 느낌. 그러니 뒤를 밀어내지않음」. ↩️F-388-Q1 (유저
+/// 2026-10-20): 「프레임과 똑같이 끼워 넣기 — 그냥 생각할것도없이
+/// 프레임블록 복붙이랑 똑같은 규칙」 — every key from the playhead on moved
+/// back by the copy's length, and past a selection by the difference; the
+/// selection replaced is the part of it that stands.
 ///
 /// With [last] — a camera's, its cut's last drawn frame (`cameraKeyFits`)
-/// — no key goes past it: the key on [last] the run pushes out stays on
-/// it, holding it against whatever lands there, and every other key past
-/// it goes, a pasted one too. 🗣️F-388-Q3 (유저 2026-10-22): 「끝 키는 끝에
-/// 남고, 밖으로 밀린 나머지는 버린다」 — the end key keeps to the cut's end
-/// as it does when the cut is drawn longer (I-73-camera-row-Q4).
+/// — no key is put past it: a pasted key that would land there goes.
+/// ↩️F-388-Q3 (유저 2026-10-22): 「끝 키는 끝에 남고, 밖으로 밀린 나머지는
+/// 버린다」 — said of the keys a paste pushed; none is pushed now, and the
+/// end key stays where every key does.
 PropertyLaneEdit laneKeysSpliced({
   required KeysSplice splice,
   required Map<int, PropertyKey<Object?>> keys,
@@ -335,20 +335,15 @@ PropertyLaneEdit laneKeysSpliced({
   if (!keys.values.every((key) => key is PropertyKey<U>)) {
     return null;
   }
-  final (:start, :liftCount, :length, :last) = splice;
+  final (:start, :liftCount, :last) = splice;
   final end = start + liftCount;
-  final shift = length - liftCount;
-  bool fits(int frame) => last == null || frame <= last;
   final next = PropertyTrack<U>(
     keys: {
       for (final MapEntry(key: frame, value: key) in lane.keys.entries)
-        if (frame < start)
-          frame: key
-        else if (frame >= end && fits(frame + shift))
-          frame + shift: key,
+        if (frame < start || frame >= end) frame: key,
       for (final MapEntry(key: offset, value: key) in keys.entries)
-        if (fits(start + offset)) start + offset: key as PropertyKey<U>,
-      if (last != null && last >= end && shift > 0) last: ?lane.keys[last],
+        if (last == null || start + offset <= last)
+          start + offset: key as PropertyKey<U>,
     },
   );
   return next == lane ? null : next;

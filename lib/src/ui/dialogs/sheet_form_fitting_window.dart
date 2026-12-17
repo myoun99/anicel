@@ -500,7 +500,10 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow>
     final picture = _picture;
     final paper = _paper;
     final extent = paper.extent;
-    final document = _document;
+    // The turner's place stands while the file opens too: a band that came
+    // with the file would grow under the paper (H92-Q1 · -Q2 「빈 자리로
+    // 남긴다」). ↩️None stood till 12-15, while the file was null.
+    final pages = _document?.pageCount ?? 0;
     final whole = Offset.zero & extent;
     return SheetCanvasPanel(
       key: ValueKey<CanvasSize>(paper.pixelSize),
@@ -513,18 +516,16 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow>
       documentName: widget.sourceName,
       oneToOneOnPill: true,
       drawingOn: false,
-      transport: document == null
-          ? null
-          : CanvasTransportBand.ofPages(
-              context,
-              keyPrefix: 'sheet-form-fitting',
-              page: (
-                index: _page,
-                count: document.pageCount,
-                spell: (index) => '${index + 1}/${document.pageCount}',
-              ),
-              onTurnTo: _turnTo,
-            ),
+      transport: CanvasTransportBand.ofPages(
+        context,
+        keyPrefix: 'sheet-form-fitting',
+        page: (
+          index: _page,
+          count: pages,
+          spell: (index) => '${index + 1}/$pages',
+        ),
+        onTurnTo: _turnTo,
+      ),
       content: (context, views) => Stack(
         children: [
           Positioned.fill(

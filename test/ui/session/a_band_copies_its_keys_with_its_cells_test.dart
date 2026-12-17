@@ -184,6 +184,32 @@ void main() {
     });
   }
 
+  // 🗣️F-713 (유저 2026-12-16): 「키는 … 그 자리에 그냥 키 하나 만들뿐이란
+  // 느낌. 그러니 뒤를 밀어내지않음」 — seen in one scene, the row's block
+  // after the paste pushed and its keys left where they stand (검증/메인PC
+  // asked for both together, 2026-12-16).
+  test('🚨a band\'s paste pushes the blocks after it on the row — and the '
+      'row\'s keys stay on their frames', () {
+    final s = _session();
+    s.standOnRow(const LayerRowAddress(_a), frameIndex: 0);
+    _sweepAAndItsLane(s);
+    final pill = TimelineToolbarPanelContext(s)..copyFrame();
+    s.standOnRow(const LayerRowAddress(_c), frameIndex: 0);
+    expect(s.frameRangeSelection.value, isNull, reason: '⛔전제: no band');
+    pill.pasteIndependentFrame();
+
+    expect(
+      _blocksOf(_cutRow(s, _c)),
+      {0: 3, 6: 3},
+      reason: 'its block pushed by the six cells pasted',
+    );
+    expect(_keysOf(_cutRow(s, _c)), {
+      0: (1.0, null),
+      2: (7.0, null),
+      10: (5.0, 'K'),
+    });
+  });
+
   test('a copy made standing takes the comma alone — no key rides it', () {
     final s = _session();
     s.standOnRow(const LayerRowAddress(_a), frameIndex: 0);
@@ -248,8 +274,8 @@ void main() {
     expect(_blocksOf(_cutRow(s, _b)), {6: 3});
     expect(_keysOf(_cutRow(s, _b)), {
       6: (5.0, 'K'),
-      16: (5.0, 'K'),
-    }, reason: 'the keys from there on moved back by what went in (F-388-Q1)');
+      10: (5.0, 'K'),
+    }, reason: 'the keys after it stay where they stand (F-713)');
     expect(s.historyManager.undoCount, steps + 1);
   });
 

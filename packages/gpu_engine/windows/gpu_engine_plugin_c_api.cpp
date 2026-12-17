@@ -251,6 +251,28 @@ void MakeTheLaunchesDevice(FlutterDesktopGpuPreference preference) {
   }
 }
 
+// 🚨THE APP GOES BEFORE ITS ISOLATE: Flutter calls this as it lets go of the
+// plugin, before it shuts the engine down — the root isolate, then the VM
+// (FlutterWindowsEngine::Stop). The engine is told so
+// (rust/src/told.rs, gpu_engine_the_app_goes) and tells the isolate nothing
+// after it: a listener called once its isolate has gone ends the process.
+// ⛔Nothing else here — what the engine still compiles goes on, and tells no
+// one (card a-closing-app-waits-out-the-kernels-it-compiles-ahead).
+// The engine's library is looked up, never loaded: an app that closes
+// before it opened its engine has nothing to be told.
+void TheAppGoes(FlutterDesktopPluginRegistrarRef) {
+  const HMODULE engine = GetModuleHandleW(L"gpu_engine_core.dll");
+  if (engine == nullptr) {
+    return;
+  }
+  using Goes = void (*)(void);
+  const auto goes = reinterpret_cast<Goes>(
+      GetProcAddress(engine, "gpu_engine_the_app_goes"));
+  if (goes != nullptr) {
+    goes();
+  }
+}
+
 }  // namespace
 
 void GpuEnginePluginCApiWarmTheDriver(
@@ -262,6 +284,7 @@ void GpuEnginePluginCApiRegisterWithRegistrar(
     FlutterDesktopPluginRegistrarRef registrar) {
   g_textures = FlutterDesktopRegistrarGetTextureRegistrar(registrar);
   g_registrar = registrar;
+  FlutterDesktopPluginRegistrarSetDestructionHandler(registrar, TheAppGoes);
   AskFluttersAdapter();
   ComPtr<ID3D12Device> going;
   {

@@ -33,13 +33,13 @@ import 'tool_settings_section.dart' show ToolSettingsSection;
 /// of a panel stands in the same three, and every control is one height:
 /// a settings bar's ([FieldSlider.defaultHeight]).
 abstract final class ToolSettingColumns {
-  /// The name column: a share of the row, between a floor and a ceiling. A
-  /// name longer than it ellipsises — the rail's rule for names.
+  /// The name column: a share of the row, between a floor ([rowNameFloor])
+  /// and a ceiling. A name longer than it ellipsises — the rail's rule for
+  /// names.
   static double nameIn(double rowWidth) =>
-      (rowWidth * _nameShare).clamp(_nameFloor, _nameCeiling);
+      (rowWidth * _nameShare).clamp(rowNameFloor, _nameCeiling);
 
   static const double _nameShare = 0.3;
-  static const double _nameFloor = 64;
   static const double _nameCeiling = 112;
 
   /// Between the name and the control, and between two cells of a control.
@@ -57,7 +57,7 @@ abstract final class ToolSettingColumns {
     // The name is its share held between a floor and a ceiling, so the
     // rest of the row is the least of those three answers that holds.
     return math.min(
-      math.max(rest / (1 - _nameShare), rest + _nameFloor),
+      math.max(rest / (1 - _nameShare), rest + rowNameFloor),
       rest + _nameCeiling,
     );
   }

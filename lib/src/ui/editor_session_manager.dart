@@ -7,6 +7,7 @@ import '../services/flutter_test_run.dart';
 import '../services/font_library_service.dart';
 import '../services/fx_plugins/device_fx_plugin_binding.dart';
 import '../services/fx_plugins/installed_fx_plugins.dart';
+import '../services/fx_preset_library.dart';
 import '../services/sheet_form_library.dart';
 import '../services/persistence/failed_save_copies.dart';
 import '../services/persistence/media_staging_store.dart';
@@ -161,6 +162,7 @@ import 'session/camera.dart';
 import 'session/camera_view_mode.dart';
 import 'session/cut_under_playhead.dart';
 import 'session/playhead_cursors.dart';
+import 'debug/playhead_trace.dart';
 import 'session/frame_scrub.dart';
 import 'session/row_selection.dart';
 import 'session/row_spans.dart';
@@ -179,6 +181,7 @@ import 'session/app_clipboard.dart';
 import 'session/frame_clipboard.dart';
 import 'session/layer_clipboard.dart';
 import 'session/cut_clipboard.dart';
+import 'session/cuts_into_new_projects.dart';
 import 'session/effect_clipboard.dart';
 import 'session/key_clipboard.dart';
 import 'session/text_clipboard.dart';
@@ -243,10 +246,12 @@ class EditorSessionManager extends ChangeNotifier
     FontLibraryService? fontLibrary,
     InstalledFxPlugins? fxPlugins,
     SheetFormLibrary? sheetForms,
+    FxPresetLibrary? fxPresets,
     ImageCache? frameworkImageCache,
     FailedSaveCopies? failedSaveCopies,
     AppClipboard? appClipboard,
     bool Function(String path)? fileIsOpenElsewhere,
+    FillANewProject? fillANewProject,
   }) : editingSession = EditingSessionState.forProject(initialProject),
        _injectedAudioConformStore = audioConformStore,
        _injectedMediaStagingStore = mediaStagingStore,
@@ -255,11 +260,14 @@ class EditorSessionManager extends ChangeNotifier
        failedSaveCopies = failedSaveCopies ?? FailedSaveCopies(),
        _appClipboard = appClipboard ?? AppClipboard(),
        _fileIsOpenElsewhere = fileIsOpenElsewhere,
+       _fillANewProject = fillANewProject,
        _ownsAppSettings = appSettings == null,
        fxPlugins = fxPlugins ?? InstalledFxPlugins(),
        _ownsFxPlugins = fxPlugins == null,
        sheetForms = sheetForms ?? SheetFormLibrary(),
        _ownsSheetForms = sheetForms == null,
+       fxPresets = fxPresets ?? FxPresetLibrary(),
+       _ownsFxPresets = fxPresets == null,
        appSettings = appSettings ?? (EditorAppSettings()..restore()),
        repository = ProjectRepository(initialProject: initialProject) {
     historyManager = HistoryManager()
@@ -391,6 +399,20 @@ class EditorSessionManager extends ChangeNotifier
     playhead.addListener(playheadCursors.sync);
     playheadMoved.addListener(playheadCursors.sync);
     addListener(playheadCursors.sync);
+    PlayheadTrace.follow(_playheadNow);
+  }
+
+  /// Where the run stands, for the debug window's playhead trace.
+  PlayheadNow _playheadNow() {
+    final playback = playbackRig.playback;
+    final head = playback.globalFrameIndexListenable.value;
+    return (
+      playing: playback.isActive,
+      head: head,
+      cutFrame: playheadCursors.cutFrame.value,
+      whole: head == null || playbackRig.frameIsThere(head),
+      dropped: playback.droppedFrames,
+    );
   }
 
   @override
@@ -428,6 +450,14 @@ class EditorSessionManager extends ChangeNotifier
 
   /// Whether [sheetForms] is this session's own to let go of.
   final bool _ownsSheetForms;
+
+  /// The fx presets this device keeps (I-224) — the app's one, as
+  /// [sheetForms] is, or this session's own, never read, where none was
+  /// handed it (a test's).
+  final FxPresetLibrary fxPresets;
+
+  /// Whether [fxPresets] is this session's own to let go of.
+  final bool _ownsFxPresets;
 
   /// The program + notation languages — a value-only channel (widgets
   /// subscribe where they read strings; no whole-session notify).
@@ -1071,6 +1101,7 @@ class EditorSessionManager extends ChangeNotifier
     mediaBytesOf: projectFile.mediaByteSourceFor,
     staging: mediaStagingStore,
     laneVerbs: laneVerbs,
+    transitions: transitions,
     conteLineOf: (band, row) => rangeSelections.conteLinePieces(band, row),
   );
   late final LayerClipboard layerClipboard = LayerClipboard(board: _appClipboard.layers, project: this, selection: this, changes: this, layerStack: layerStack, renderCaches: renderCaches, mediaBytesOf: projectFile.mediaByteSourceFor, staging: mediaStagingStore, rowSelection: rowSelectionVerbs, layerVerbs: layerVerbs);
@@ -1095,6 +1126,19 @@ class EditorSessionManager extends ChangeNotifier
     mediaBytesOf: projectFile.mediaByteSourceFor,
     staging: mediaStagingStore,
   );
+
+  /// The cuts in hand split out into new projects (I-227), through the
+  /// shell's tabs ([FillANewProject]).
+  late final CutsIntoNewProjects cutsIntoNewProjects = CutsIntoNewProjects(
+    project: this,
+    cutVerbs: cutVerbs,
+    clipboard: cutClipboard,
+    fill: _fillANewProject,
+  );
+
+  /// See [FillANewProject] — the shell's tabs, handed down; null in a
+  /// session no tabs hold.
+  final FillANewProject? _fillANewProject;
 
   /// What the boards above hold — the APP's, handed to every open project
   /// by the shell (I-7, 유저 2026-09-26: 「탭사이에 복사나 붙여넣기 뭐든
@@ -1840,8 +1884,8 @@ class EditorSessionManager extends ChangeNotifier
 
   // ── the sounds an SE row carries: their own object ───────────────────
   //
-  // A collaborator (session/audio_clips.dart). It OWNS the in-flight slide
-  // drag, which was the one host field this cluster wrote.
+  // A collaborator (session/audio_clips.dart). A sound's offset in flight
+  // rides the lane verbs' preview channel (F-710).
   late final AudioClips audioClips = AudioClips(
     project: this,
     selection: this,
@@ -1849,6 +1893,7 @@ class EditorSessionManager extends ChangeNotifier
     controllers: activeCutControllers,
     pool: mediaPool,
     seEntries: seEntries,
+    showRow: (row) => laneVerbs.showRowInFlight(row),
   );
 
   // `activeSeNameTagDefaultPosition` seeded the placement dialog's x/y
@@ -2108,6 +2153,7 @@ class EditorSessionManager extends ChangeNotifier
     ),
     () => playheadMoved.removeListener(playheadCursors.sync),
     () => removeListener(playheadCursors.sync),
+    () => PlayheadTrace.unfollow(_playheadNow),
     playheadCursors.dispose,
     // The guard in [_hydrateShownMovieCels] is the belt and this the braces
     // — the same pair as the lane range above.
@@ -2143,6 +2189,9 @@ class EditorSessionManager extends ChangeNotifier
       }
       if (_ownsSheetForms) {
         sheetForms.dispose();
+      }
+      if (_ownsFxPresets) {
+        fxPresets.dispose();
       }
     },
     editingFrameCursor.dispose,
@@ -2207,7 +2256,8 @@ class EditorSessionManager extends ChangeNotifier
     // and neither had come. ⚠️What its cels' tiles hold still goes at the
     // collection: a tile is let go where nothing reaches it, which only
     // the collector can say.
-    DrawingEngines.respondToMemoryPressure,
+    EngineTileLedger.aProjectCloses,
+    DrawingEngines.aProjectClosed,
   ];
 
   /// Test seam: widget tests inject a store with a fake runner so SE rows

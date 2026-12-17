@@ -1,5 +1,3 @@
-import 'dart:ui' as ui;
-
 import 'shaded_passes.dart';
 
 /// A camera lens blur as its lanes give it: its [radius] in raster pixels,
@@ -13,7 +11,7 @@ typedef CameraLensBlur = ({
 /// [lens] as the pass that makes it: the iris gathered out of its row sums
 /// ([IrisGatherPass]) — every pixel the mean of the pixels about it whose
 /// centres it covers (the engine's iris_table.wgsl). [paper], on whole
-/// pixels, is where it repeats its edge pixels past the paper and is cut to
+/// pixels, is where it reads past the paper as its edge has it and is cut to
 /// it; null where it reads nothing past its raster.
 ///
 /// Its fringe, 0 to 500, pushes the light out of the iris's core to its
@@ -34,7 +32,7 @@ typedef CameraLensBlur = ({
 /// itself (kernels/effects/blur/lens.rs).
 List<ShadedPass> cameraLensBlurPasses(
   CameraLensBlur lens, {
-  required ui.Rect? paper,
+  required BlurPaper? paper,
   IrisMap? map,
 }) {
   final (:radius, :iris, :light) = lens;

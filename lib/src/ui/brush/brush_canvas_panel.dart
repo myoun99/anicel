@@ -262,24 +262,22 @@ class CanvasTransportBand {
   const CanvasTransportBand({required this.height, required this.child});
 
   /// The band under a BOOK, [page] the page it stands on: its page turner
-  /// ([PageTurnBar], F-383). None below two pages — 유저 확정 ⑥ (2026-08-13)
-  /// is about a page turner that could never turn: 「a still image gets no
-  /// strip rather than a permanently disabled one」.
-  static CanvasTransportBand? ofPages(
+  /// ([PageTurnBar], F-383) — a book of one page keeps its place, empty.
+  ///
+  /// 🗣️a-still-picture-preview-shows-no-playbar-Q2 (유저 2026-12-15):
+  /// 「빈 자리로 남긴다」 — the transport's law for a still (H92-Q1 「자리는
+  /// 남기고 비운다」), the turner's too. ↩️None below two pages (유저 확정 ⑥
+  /// 2026-08-13: 「a still image gets no strip rather than a permanently
+  /// disabled one」): a book turned from one page to three grew the band.
+  static CanvasTransportBand ofPages(
     BuildContext context, {
     required String keyPrefix,
     required TurnedPage page,
     required ValueChanged<int>? onTurnTo,
-  }) => page.count <= 1
-      ? null
-      : CanvasTransportBand(
-          height: PageTurnBar.heightIn(context),
-          child: PageTurnBar(
-            keyPrefix: keyPrefix,
-            page: page,
-            onTurnTo: onTurnTo,
-          ),
-        );
+  }) => CanvasTransportBand(
+    height: PageTurnBar.heightIn(context),
+    child: PageTurnBar(keyPrefix: keyPrefix, page: page, onTurnTo: onTurnTo),
+  );
 
   final double height;
   final Widget child;
@@ -716,7 +714,9 @@ class BrushCanvasPanel extends StatefulWidget {
   /// 알약쓰고, 한장짜리면 그 알약조차 없애고, 동영상같은거면 아래에 재생ui
   /// 넣고」. So a panel wears what its DOCUMENT is, and the host says which
   /// by what it hands over: the transport for one that runs, the turner for
-  /// one that turns pages, nothing for a single picture.
+  /// one that turns pages. ↩️Nothing stood under a single picture till
+  /// H92-Q1 (유저 2026-11-26: 「자리는 남기고 비운다」): a still keeps the
+  /// transport's place, empty ([TransportBar], one frame).
   ///
   /// 🗣️F-383 (유저 2026-10-17): the turner stands here too — 「밑에
   /// 알약말고 비디오파일일때 처럼 공간만들고 거기다 기존 버튼 배치」. ↩️It

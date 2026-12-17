@@ -527,28 +527,42 @@ void main() {
       'nothing past what it puts', () {
     final tiles = aWhitePixel();
     final whole = (0, 0, gpuTileSide, gpuTileSide);
-    GpuPlan blurred((int, int, int, int) puts, {bool repeats = false}) {
+    GpuPlan blurred(
+      (int, int, int, int) puts, {
+      GpuEdge edge = GpuEdge.black,
+    }) {
       return throughRow(tiles, (plan) {
         final chain = plan.chain(0, 0, 1, 1);
         plan.chainGaussian(
           chain,
           across: (sigma: 10 / 3, reach: 10),
           down: (sigma: 0, reach: 0),
-          picture: repeats ? (50, 60, 70, 80) : whole,
-          repeats: repeats,
+          picture: edge == GpuEdge.black ? whole : (50, 60, 70, 80),
+          edge: edge,
           puts: puts,
         );
         return (keys: null, chain: chain);
       });
     }
 
-    final repeated = blurred((50, 60, 70, 80), repeats: true);
+    final repeated = blurred((50, 60, 70, 80), edge: GpuEdge.replicate);
 
     expect(alphaAt(repeated, 55, 64), greaterThan(0));
     expect(alphaAt(repeated, 64, 70), 0);
     expect(alphaAt(repeated, 72, 64), 0);
     expect(alphaAt(blurred(whole), 72, 64), greaterThan(0));
     expect(alphaAt(blurred((0, 0, 70, gpuTileSide)), 72, 64), 0);
+
+    // 🗣️I-226-Q4 A: the dot at 64 of a paper [50, 70) is 13 short of 51,
+    // past a reach of 10 — save wrapped round, from 61 on; and mirrored at
+    // 69, a reach past 70 reads it once more, where the edge read 69 again.
+    int at51(GpuEdge edge) =>
+        alphaAt(blurred((50, 60, 70, 80), edge: edge), 51, 64);
+    int at69(GpuEdge edge) =>
+        alphaAt(blurred((50, 60, 70, 80), edge: edge), 69, 64);
+    expect(at51(GpuEdge.wrapAround), greaterThan(0));
+    expect([at51(GpuEdge.replicate), at51(GpuEdge.reflect)], [0, 0]);
+    expect(at69(GpuEdge.reflect), greaterThan(at69(GpuEdge.replicate)));
   });
 
   // Five taps a pixel apart about each pixel: the dot spreads two each way
@@ -580,7 +594,7 @@ void main() {
     double threshold = 1,
     double saturation = 0,
     bool linear = false,
-    (int, int, int, int)? paper,
+    ({(int, int, int, int) rect, GpuEdge edge})? paper,
   }) {
     (double, double) turn(double degrees) {
       final radians = degrees * math.pi / 180;
@@ -603,6 +617,41 @@ void main() {
       paper: paper,
     );
   }
+
+  // 🗣️I-226-Q4 A: a round iris of 9 about the dot at 64 of a paper
+  // [50, 70) — 13 short of 51, save wrapped round to 44; 5 short of 69,
+  // and read again mirrored at 75 where the edge read 69 again.
+  test("a chain's lens blur reads past its paper as its edge has it", () {
+    final tiles = aWhitePixel();
+    int at(GpuEdge edge, int x) {
+      final hexagonal = hexagon(9);
+      final plan = throughRow(tiles, (plan) {
+        final chain = plan.chain(0, 0, 1, 1);
+        plan.chainLens(chain, (0, 0, gpuTileSide, gpuTileSide), (
+          sides: hexagonal.sides,
+          roundness: 1,
+          aspect: 1,
+          turn: hexagonal.turn,
+          halfSide: hexagonal.halfSide,
+          side: hexagonal.side,
+          radius: 9,
+          fringe: 0,
+          gain: 0,
+          threshold: 1,
+          saturation: 0,
+          linear: false,
+          paper: (rect: (50, 60, 70, 80), edge: edge),
+        ));
+        return (keys: null, chain: chain);
+      });
+      return alphaAt(plan, x, 64);
+    }
+
+    expect(at(GpuEdge.wrapAround, 51), greaterThan(0));
+    expect([at(GpuEdge.replicate, 51), at(GpuEdge.reflect, 51)], [0, 0]);
+    expect(at(GpuEdge.reflect, 69), greaterThan(at(GpuEdge.replicate, 69)));
+    expect(at(GpuEdge.replicate, 69), greaterThan(0));
+  });
 
   /// A row of tile set [set] over three tiles, posed by [inverse], keyed
   /// by [keys] or run through [chain] if any.
@@ -753,7 +802,7 @@ void main() {
       threshold: 0.3,
       saturation: 0.4,
       linear: true,
-      paper: (0, 0, 250, 128),
+      paper: (rect: (0, 0, 250, 128), edge: GpuEdge.replicate),
     );
     plan
       ..chainMatrix(rowChain, const [
@@ -768,7 +817,7 @@ void main() {
         across: (sigma: 1, reach: 3),
         down: (sigma: 2 / 3, reach: 2),
         picture: (4, 6, 200, 120),
-        repeats: true,
+        edge: GpuEdge.replicate,
         puts: (0, 0, 250, 128),
       )
       ..chainLine(rowChain, (6, 0, 250, 128), const [
@@ -788,7 +837,8 @@ void main() {
         ),
       ])
       ..chainLens(rowChain, (0, 0, 2 * gpuTileSide, gpuTileSide), lens,
-          map: map);
+          map: map)
+      ..chainMix(rowChain, 30000);
     final closeChain = plan.chain(0, 0, 3, 1);
     plan
       ..chainGaussian(
@@ -798,6 +848,7 @@ void main() {
         picture: (0, 0, 3 * gpuTileSide, gpuTileSide),
         puts: (0, 0, 3 * gpuTileSide, gpuTileSide),
       )
+      ..chainMix(closeChain, 40000, head: true)
       ..open();
     threeTileRow(
       plan,
@@ -812,7 +863,6 @@ void main() {
       mode: GpuBlend.normal,
       opacity: 45000,
       chain: closeChain,
-      mix: 40000,
     );
     final put = ran(plan, [(0, 0), (1, 0), (2, 0)], (0, 0, 300, 120));
 
@@ -891,6 +941,11 @@ void main() {
       () => plan.chainLens(chain, (0, 0, 8, 8), hexagon(2), map: 0),
       saying('no blur map 0'),
     );
+    const black = (rect: (0, 0, 8, 8), edge: GpuEdge.black);
+    expect(
+      () => plan.chainLens(chain, (0, 0, 8, 8), hexagon(2, paper: black)),
+      saying('an edge of 0 for a paper'),
+    );
     expect(
       () => plan.mapDrawn(1, channel: GpuMapChannel.red, focal: 0),
       saying('a map drawn from step 1 of 0'),
@@ -938,19 +993,17 @@ void main() {
           row(plan, set, keys: plan.keys(), chain: plan.chain(0, 0, 1, 1)),
       'names keys and an effect chain',
     );
-    refused((plan, set) {
-      final chain = plan.chain(0, 0, 1, 1);
-      plan
-        ..chainGaussian(
-          chain,
-          across: (sigma: 1 / 3, reach: 1),
-          down: (sigma: 1 / 3, reach: 1),
-          picture: (0, 0, gpuTileSide, gpuTileSide),
-          puts: (0, 0, gpuTileSide, gpuTileSide),
-        )
-        ..open();
-      row(plan, set);
-      plan.close(mode: GpuBlend.normal, chain: chain, mix: 70000);
-    }, 'mixes its chain at 70000');
+    final plan = GpuPlan(appGpuEngine);
+    addTearDown(plan.free);
+    expect(
+      () => plan.chainMix(plan.chain(0, 0, 1, 1), 70000),
+      throwsA(
+        isA<GpuRefused>().having(
+          (error) => error.message,
+          'message',
+          contains('a mix of 70000, past whole'),
+        ),
+      ),
+    );
   });
 }

@@ -16,6 +16,7 @@ use crate::device::{Engine, Sent, let_go, let_go_unwaited};
 use crate::fail;
 use crate::kernels::timeline::wave::{WavePeaks, WaveTile, WaveView, Waved};
 use crate::platform::surface_format;
+use crate::told::Listener;
 
 use super::lay::{GridLay, Laid};
 use super::{ATLAS_SIDE, Drawn, GridPicture, GridTile, Put, drawn_on_cpu};
@@ -69,6 +70,12 @@ impl KeepsBytes for GridTile {
 impl KeepsBytes for WaveTile {
     fn kept_bytes(&self) -> u64 {
         WaveTile::kept_bytes(self)
+    }
+}
+
+impl KeepsBytes for GridLay {
+    fn kept_bytes(&self) -> u64 {
+        GridLay::kept_bytes(self)
     }
 }
 
@@ -350,7 +357,7 @@ pub unsafe extern "C" fn gpu_engine_grid_flush(
     views: *const i32,
     wave_count: usize,
     letters: u64,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) -> bool {
     // SAFETY: see the function's contract.
@@ -381,6 +388,7 @@ pub unsafe extern "C" fn gpu_engine_grid_flush(
         peaks: copied(peaks, wave_count),
         views: copied(views, 11 * wave_count),
     };
+    let told = told.now();
     let handed = Sent((grid, wave, engine.clone(), batch));
     engine.posted(move || {
         let (grid, wave, engine, batch) = handed.taken();
@@ -388,7 +396,7 @@ pub unsafe extern "C" fn gpu_engine_grid_flush(
         // contract).
         let (grid, wave) = unsafe { (&*grid, &*wave) };
         let drew = grid.flushed(wave, &engine, &batch);
-        told(number, drew.is_some());
+        told.tell(number, drew.is_some());
         drew
     });
     true
@@ -523,15 +531,40 @@ pub unsafe extern "C" fn gpu_engine_grid_let_go_kept(
 
 /// The screen pass that lays tiles on a view's screen ([`GridLay`]),
 /// compiled for a format the first time it lays onto one, or ahead of it
-/// (`gpu_engine_grid_lay_ready`).
+/// (`gpu_engine_grid_lay_ready`) — in the hands of the bodies its lays
+/// hand the engine's thread, the bytes it keeps told there ([`Held`]).
 ///
 /// # Safety
 /// `engine` is live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_grid_lay_new(engine: *const Engine) -> *mut GridLay {
+pub unsafe extern "C" fn gpu_engine_grid_lay_new(engine: *const Engine) -> *mut Held<GridLay> {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
-    engine.hands(GridLay::new())
+    engine.hands(Held::new(GridLay::new()))
+}
+
+/// The bytes `lay` keeps between its lays — its records' buffer — as the
+/// last body that held it told them ([`Held`]): for the memory census,
+/// no device asked and no hand on the pass a body may hold.
+///
+/// # Safety
+/// `lay` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_grid_lay_kept_bytes(lay: *const Held<GridLay>) -> u64 {
+    // SAFETY: see the function's contract.
+    unsafe { &*lay }.bytes()
+}
+
+/// Lets go of what `lay` keeps between its lays — the OS says memory is
+/// tight: the next lay makes its own.
+///
+/// # Safety
+/// `lay` and `engine` are live, `lay` made on `engine`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_grid_lay_let_go_kept(lay: *const Held<GridLay>, engine: *const Engine) {
+    // SAFETY: see the function's contract.
+    let (lay, engine) = unsafe { (&*lay, &*engine) };
+    engine.on_thread(|| lay.with(GridLay::let_go_kept));
 }
 
 /// Compiles the pass for a screen of BGRA or RGBA 8-bit unorm texels — as
@@ -545,21 +578,16 @@ pub unsafe extern "C" fn gpu_engine_grid_lay_new(engine: *const Engine) -> *mut 
 /// thread's turn — behind every lay handed over before it, unwaited
 /// ([`gpu_engine_grid_lay`]), whose body holds it there.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_grid_lay_ready(lay: *mut GridLay, engine: *const Engine, bgra: bool) {
+pub unsafe extern "C" fn gpu_engine_grid_lay_ready(lay: *const Held<GridLay>, engine: *const Engine, bgra: bool) {
     // SAFETY: see the function's contract.
-    let engine = unsafe { &*engine };
-    engine.on_thread(|| {
-        // SAFETY: live (the function's contract), and in this turn no body
-        // holds it.
-        let lay = unsafe { &mut *lay };
-        lay.ready(engine, surface_format(bgra));
-    })
+    let (lay, engine) = unsafe { (&*lay, &*engine) };
+    engine.on_thread(|| lay.with(|lay| lay.ready(engine, surface_format(bgra))));
 }
 
 /// # Safety
 /// `lay` came from `gpu_engine_grid_lay_new`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_grid_lay_free(lay: *mut GridLay) {
+pub unsafe extern "C" fn gpu_engine_grid_lay_free(lay: *mut Held<GridLay>) {
     // SAFETY: see the function's contract.
     unsafe { let_go(lay) };
 }
@@ -589,7 +617,7 @@ pub unsafe extern "C" fn gpu_engine_grid_lay_free(lay: *mut GridLay) {
 /// count` doubles.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_grid_lay(
-    lay: *mut GridLay,
+    lay: *const Held<GridLay>,
     engine: *const Engine,
     target: *const wgpu::Texture,
     rect: *const u32,
@@ -614,7 +642,7 @@ pub unsafe extern "C" fn gpu_engine_grid_lay(
         let (lay, engine, target, pictures, boxes) = handed.taken();
         // SAFETY: live till let go of, behind this (the function's
         // contract).
-        let (lay, target) = unsafe { (&mut *lay, &*target) };
+        let (lay, target) = unsafe { (&*lay, &*target) };
         let laid: Vec<Laid> = pictures
             .iter()
             .zip(boxes.chunks_exact(8))
@@ -625,6 +653,6 @@ pub unsafe extern "C" fn gpu_engine_grid_lay(
                 onto: [edges[4], edges[5], edges[6], edges[7]],
             })
             .collect();
-        lay.lay(&engine, target, rect, &laid)
+        lay.with(|lay| lay.lay(&engine, target, rect, &laid))
     });
 }

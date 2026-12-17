@@ -19,7 +19,7 @@ void main() {
   test('more than one name goes to the bundle — after the turn and every '
       'lane\'s clean tree, before anything is rebased', () {
     final land = script.codeOf('cmd_land');
-    final bundled = at(land, r'land_bundle "${names[@]}"');
+    final bundled = at(land, r'land_bundle "${NAMES[@]}"');
     expect(bundled, isNot(-1));
     expect(bundled, greaterThan(at(land, 'land_turn')));
     expect(bundled, greaterThan(at(land, r'lane_is_clean "$p" || die')));

@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/services/fx_plugins/fx_plugin_bundle.dart'
     show anicelFxPluginExtension;
+import 'package:anicel/src/services/fx_preset_file.dart'
+    show anicelFxPresetExtension;
 import 'package:anicel/src/services/persistence/file_type_groups.dart';
 import 'package:anicel/src/services/persistence/provider_documents.dart';
 import 'package:anicel/src/services/persistence/settings_file.dart';
@@ -85,6 +87,15 @@ void main() {
     );
     expect(openedAs('/work/Studio.ANISHEET'), OpenedAs.sheetForm);
     expect(openableExtensions, contains(anicelSheetFormExtension));
+  });
+
+  test("I-224: an fx preset's file goes into this device's presets", () {
+    expect(
+      openedAs('/work/線画抜き.$anicelFxPresetExtension'),
+      OpenedAs.fxPreset,
+    );
+    expect(openedAs('/work/Key.ANIFXPRESET'), OpenedAs.fxPreset);
+    expect(openableExtensions, contains(anicelFxPresetExtension));
   });
 
   test('media is what the pool names a kind for — the same judgement, not a '

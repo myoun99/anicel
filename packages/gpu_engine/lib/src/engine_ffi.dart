@@ -637,6 +637,11 @@ external void poolGiveBack(
   int mostBytes,
 );
 
+@Native<Void Function(Pointer<Pool>, Pointer<Engine>)>(
+  symbol: 'gpu_engine_pool_page_ahead',
+)
+external void poolPageAhead(Pointer<Pool> pool, Pointer<Engine> engine);
+
 @Native<Uint64 Function(Pointer<Pool>)>(symbol: 'gpu_engine_pool_bytes')
 external int poolBytes(Pointer<Pool> pool);
 
@@ -712,16 +717,15 @@ external int planRow(
 @Native<Void Function(Pointer<Planned>, Bool)>(symbol: 'gpu_engine_plan_open')
 external void planOpen(Pointer<Planned> plan, bool opaque);
 
-@Native<
-  Void Function(Pointer<Planned>, Uint32, Uint32, Int32, Int32, Uint32)
->(symbol: 'gpu_engine_plan_close')
+@Native<Void Function(Pointer<Planned>, Uint32, Uint32, Int32, Int32)>(
+  symbol: 'gpu_engine_plan_close',
+)
 external void planClose(
   Pointer<Planned> plan,
   int opacity,
   int mode,
   int matrix,
   int chain,
-  int mix,
 );
 
 @Native<
@@ -1115,6 +1119,11 @@ external int planChainMatrix(
   Pointer<Double> matrix,
 );
 
+@Native<Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32)>(
+  symbol: 'gpu_engine_plan_chain_mix',
+)
+external int planChainMix(Pointer<Planned> plan, int chain, int mix, int head);
+
 @Native<Int32 Function(Pointer<Planned>, Uint32, Uint32)>(
   symbol: 'gpu_engine_plan_chain_keys',
 )
@@ -1217,7 +1226,7 @@ external int planChainGaussian(
   Pointer<Double> sigmas,
   Pointer<Uint32> reaches,
   Pointer<Int32> picture,
-  int repeats,
+  int edge,
   Pointer<Int32> puts,
 );
 
@@ -1226,6 +1235,7 @@ external int planChainGaussian(
     Pointer<Planned>,
     Uint32,
     Pointer<Int32>,
+    Uint32,
     Pointer<Uint32>,
     Pointer<Double>,
     Size,
@@ -1235,6 +1245,7 @@ external int planChainLine(
   Pointer<Planned> plan,
   int chain,
   Pointer<Int32> plate,
+  int edge,
   Pointer<Uint32> taps,
   Pointer<Double> maps,
   int count,
@@ -1249,6 +1260,7 @@ external int planChainLine(
     Pointer<Double>,
     Bool,
     Pointer<Int32>,
+    Uint32,
     Int32,
   )
 >(symbol: 'gpu_engine_plan_chain_lens')
@@ -1260,6 +1272,7 @@ external int planChainLens(
   Pointer<Double> lens,
   bool linear,
   Pointer<Int32> paper,
+  int edge,
   int map,
 );
 
@@ -2553,6 +2566,67 @@ external void pluginMadeFree(Pointer<PluginMade> made);
 @Native<Size Function(Pointer<Uint8>, Size)>(symbol: 'gpu_engine_last_error')
 external int lastError(Pointer<Uint8> buffer, int capacity);
 
+@Native<Void Function()>(symbol: 'gpu_engine_the_app_goes')
+external void theAppGoes();
+
+@Native<
+  Bool Function(
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+    Uint32,
+  )
+>(symbol: 'gpu_engine_debug_told_after')
+external bool debugToldAfter(
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+  int millis,
+);
+
+/// A bundle made off the app's isolates (rust/src/off.rs).
+final class MadeOff extends Opaque {}
+
+@Native<
+  Pointer<MadeOff> Function(
+    Pointer<Engine>,
+    Pointer<Uint8>,
+    Size,
+    Pointer<Void>,
+    Bool,
+    Pointer<Uint8>,
+    Size,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_made_off')
+external Pointer<MadeOff> madeOff(
+  Pointer<Engine> engine,
+  Pointer<Uint8> name,
+  int nameLength,
+  Pointer<Void> of,
+  bool flag,
+  Pointer<Uint8> source,
+  int sourceLength,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+);
+
+@Native<Pointer<Void> Function(Pointer<MadeOff>)>(
+  symbol: 'gpu_engine_made_off_made',
+)
+external Pointer<Void> madeOffMade(Pointer<MadeOff> off);
+
+@Native<Size Function(Pointer<MadeOff>, Pointer<Uint8>, Size)>(
+  symbol: 'gpu_engine_made_off_refused',
+)
+external int madeOffRefused(
+  Pointer<MadeOff> off,
+  Pointer<Uint8> buffer,
+  int capacity,
+);
+
+@Native<Void Function(Pointer<MadeOff>)>(symbol: 'gpu_engine_made_off_free')
+external void madeOffFree(Pointer<MadeOff> off);
+
 @Native<Uint64 Function()>(symbol: 'gpu_engine_kernels_built_here')
 external int kernelsBuiltHere();
 
@@ -2734,6 +2808,16 @@ external void gridLayReady(
 @Native<Void Function(Pointer<GridLay>)>(symbol: 'gpu_engine_grid_lay_free')
 external void gridLayFree(Pointer<GridLay> lay);
 
+@Native<Uint64 Function(Pointer<GridLay>)>(
+  symbol: 'gpu_engine_grid_lay_kept_bytes',
+)
+external int gridLayKeptBytes(Pointer<GridLay> lay);
+
+@Native<Void Function(Pointer<GridLay>, Pointer<Engine>)>(
+  symbol: 'gpu_engine_grid_lay_let_go_kept',
+)
+external void gridLayLetGoKept(Pointer<GridLay> lay, Pointer<Engine> engine);
+
 @Native<
   Void Function(
     Pointer<GridLay>,
@@ -2755,10 +2839,10 @@ external void gridLay(
   int count,
 );
 
-@Native<Pointer<DabTexture> Function(Pointer<Double>, Uint32)>(
+@Native<Pointer<DabTexture> Function(Pointer<Uint8>, Uint32)>(
   symbol: 'gpu_engine_dab_texture_new',
 )
-external Pointer<DabTexture> dabTextureNew(Pointer<Double> texels, int side);
+external Pointer<DabTexture> dabTextureNew(Pointer<Uint8> alphas, int side);
 
 @Native<Pointer<DabTexture> Function(Pointer<Uint8>, Uint32)>(
   symbol: 'gpu_engine_dab_summed_tip_new',
@@ -2785,6 +2869,24 @@ external int strokeBytes(Pointer<Stroke> stroke);
   symbol: 'gpu_engine_stroke_clear',
 )
 external void strokeClear(Pointer<Stroke> stroke, Pointer<Engine> engine);
+
+@Native<Void Function(Pointer<Stroke>, Pointer<Engine>, Pointer<DabTexture>)>(
+  symbol: 'gpu_engine_stroke_place',
+)
+external void strokePlace(
+  Pointer<Stroke> stroke,
+  Pointer<Engine> engine,
+  Pointer<DabTexture> paper,
+);
+
+@Native<Bool Function(Pointer<Stroke>, Pointer<Engine>, Pointer<DabTexture>)>(
+  symbol: 'gpu_engine_stroke_holds',
+)
+external bool strokeHolds(
+  Pointer<Stroke> stroke,
+  Pointer<Engine> engine,
+  Pointer<DabTexture> paper,
+);
 
 @Native<
   Void Function(
@@ -3012,6 +3114,24 @@ external void blursFree(Pointer<Blurs> blurs);
 
 @Native<Uint64 Function(Pointer<Blurs>)>(symbol: 'gpu_engine_blurs_bytes')
 external int blursBytes(Pointer<Blurs> blurs);
+
+@Native<Void Function(Pointer<Blurs>, Pointer<Engine>, Pointer<DabTexture>)>(
+  symbol: 'gpu_engine_blurs_place',
+)
+external void blursPlace(
+  Pointer<Blurs> blurs,
+  Pointer<Engine> engine,
+  Pointer<DabTexture> paper,
+);
+
+@Native<Bool Function(Pointer<Blurs>, Pointer<Engine>, Pointer<DabTexture>)>(
+  symbol: 'gpu_engine_blurs_holds',
+)
+external bool blursHolds(
+  Pointer<Blurs> blurs,
+  Pointer<Engine> engine,
+  Pointer<DabTexture> paper,
+);
 
 @Native<Void Function(Pointer<Blurs>)>(symbol: 'gpu_engine_blurs_let_go')
 external void blursLetGo(Pointer<Blurs> blurs);

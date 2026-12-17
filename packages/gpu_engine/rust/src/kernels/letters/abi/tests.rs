@@ -113,7 +113,7 @@ unsafe fn land(
             places.as_mut_ptr(),
             changes.as_mut_ptr(),
             inks.as_mut_ptr(),
-            put,
+            Listener::of(put),
             number,
         )
     };

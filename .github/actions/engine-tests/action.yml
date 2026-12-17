@@ -14,12 +14,47 @@ description: >
 # bundle's engine job ran the same thing without the crash report; the
 # Apple engine tests run on their own (apple-engine-tests.yml) were to be
 # the fourth copy. They ask one question and must get one answer.
+inputs:
+  answered-by:
+    description: >-
+      A workflow whose green run on a commit with this commit's files has
+      already given this step's answer (apple-engine-tests.yml), so it is not
+      asked again. Empty: always run. The job needs `actions: read`.
+    required: false
+    default: ''
+
 runs:
   using: composite
   steps:
     - shell: bash
+      env:
+        ANSWERED_BY: ${{ inputs.answered-by }}
+        GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
+        # ONE ANSWER PER TREE (관제 12-14, card a-build-round-spends-hours-
+        # waiting-not-building ②; 유저 12-15 「ci사용수는 문제없나?」 ·
+        # 「정지때를 걱정해서 물어보는거야」): a release round runs the Apple
+        # engine tests on its branch before the PR opens, then fires the Mac
+        # build, the Mac App Store build and TestFlight on that same head —
+        # and each ran the same tests again. Round 1111 spent 40 minutes of
+        # its Mac build and 49 of TestFlight's on an answer a green run had
+        # already given for those very files. Same files, same answer: the
+        # tree is what is compared, not the commit, so a bundle merged
+        # without a change counts too. Anything this cannot read — no such
+        # run, the API not answering — runs the tests, as before.
+        if [ -n "$ANSWERED_BY" ]; then
+          tree=$(git rev-parse 'HEAD^{tree}')
+          for sha in $(gh run list --repo "$GITHUB_REPOSITORY" \
+              --workflow "$ANSWERED_BY" --status success --limit 30 \
+              --json headSha --jq '.[].headSha' 2>/dev/null | sort -u); do
+            [ "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$sha" \
+              --jq .tree.sha 2>/dev/null)" = "$tree" ] || continue
+            echo "engine tests: $ANSWERED_BY went green at $sha, whose files are this commit's (tree $tree) — not run again"
+            exit 0
+          done
+          echo "engine tests: no green $ANSWERED_BY run with this commit's files (tree $tree) — they run here"
+        fi
         # The selector is ONE script: Windows ARM64 asks it too, before it
         # leaves its own out. It exits 1 when it selects nothing, which
         # fails this step under -e.

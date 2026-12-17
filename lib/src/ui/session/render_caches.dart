@@ -238,9 +238,17 @@ class RenderCaches {
   }
 
   /// Production sink for brush edit invalidations; playback caches and the
-  /// prerender scheduler listen here.
+  /// prerender scheduler listen here. A change is told at every key its cel
+  /// is shown at, read off the CURRENT project's registry on every change,
+  /// as [brushFrameStore]'s link resolver is.
   late final EditorCacheInvalidationHub cacheInvalidationHub =
-      EditorCacheInvalidationHub();
+      EditorCacheInvalidationHub(
+        sharing: (key) =>
+            _project.repository.currentProject?.linkRegistry.celKeysSharing(
+              key,
+            ) ??
+            [key],
+      );
 
   /// The drawable artwork of one layer frame in the active cut; `null` when
   /// nothing is drawn. This is the production [LayerFrameSurfaceResolver]

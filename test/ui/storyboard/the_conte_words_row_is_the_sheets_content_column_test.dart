@@ -30,6 +30,7 @@ import 'package:anicel/src/ui/storyboard_layer_policy.dart'
     show storyboardLayerForCut;
 import 'package:anicel/src/ui/storyboard/storyboard_rows_channel.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart' show StoryboardPanel;
+import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
     show storyboardCutBlockBackgroundColor;
 import 'package:anicel/src/ui/timeline/timeline_double_tap.dart';
@@ -283,6 +284,37 @@ void main() {
       ),
       isNot(contains(black)),
       reason: 'a gap, where no cut lies, holds nothing — on either row',
+    );
+  });
+
+  testWidgets('🚨the playhead\'s column and the movie\'s end cross no part '
+      'of the empty space over the words row — and both cross the words '
+      'row', (tester) async {
+    // 🗣️유저 2026-12-14 (card
+    // the-conte-foot-room-shows-no-playhead-or-film-end, the grid card's Q1
+    // a 「추천대로」): nothing is drawn in the room, as nothing is past the
+    // timeline's last row. ↩️Both filled the strips' height (🔬12-14).
+    final session = await _pump(tester);
+    session.selectGlobalFrame(9);
+    await tester.pumpAndSettle();
+    final room = tester.getRect(_key('storyboard-foot-room'));
+    final words = tester.getRect(_row).center.dy;
+    expect(
+      await _drawnAlong(tester, y: words, from: 9, to: 10),
+      isNot(await _drawnAlong(tester, y: words, from: 10, to: 11)),
+      reason: '⛔전제: the playhead stands on the gap\'s frame 9, and its '
+          'column crosses the words row there',
+    );
+    expect(
+      await _drawnAlong(tester, y: words, from: 19, to: 21),
+      contains(AppColors.danger.toARGB32()),
+      reason: '⛔전제: the movie ends at 20, and its line crosses the words row',
+    );
+    expect(
+      await _drawnAlong(tester, y: room.center.dy, from: 0, to: 24),
+      hasLength(1),
+      reason: 'nothing drawn across the room — not the playhead at 9, not '
+          'the movie\'s end at 20',
     );
   });
 

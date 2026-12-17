@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../models/app_frame_count_settings.dart';
@@ -7,7 +9,6 @@ import '../../models/dialogue_reading.dart';
 import '../../models/project_frame_rate.dart';
 import '../../models/se_dialogue_spacing.dart';
 import '../../models/se_line_type.dart';
-import '../../services/audio/audio_peaks_extractor.dart';
 import '../../services/dialogue_reader.dart';
 import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
@@ -17,22 +18,28 @@ import '../widgets/frame_count_field.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/pill_strip.dart';
 import 'instance_edit_dialog.dart';
-import 'se_offset_strip.dart';
 import '../input/control_press_claim.dart';
 
 /// A sound the edited SE instance carries: what to show, and the opaque
 /// token the host uses to find it again (R5 #19) — and, for its start
-/// offset (09-27), where in the file it starts, the block it plays in, and
-/// its waveform ([SeOffsetStrip]) — and its own gain (I-140).
+/// offset (09-27), where in the file it starts and how many frames the file
+/// holds at the project's rate (null until its waveform is read) — and its
+/// own gain (I-140).
 typedef SeInstanceAudioLink = ({
   String label,
   int token,
   int offsetFrames,
   double gain,
-  int blockFrames,
-  ProjectFrameRate frameRate,
-  AudioPeaks? peaks,
+  int? fileFrames,
 });
+
+/// [offset] kept inside a file [fileFrames] long: never before its start,
+/// never past its last frame — and past nothing while its length is not
+/// known yet.
+int audioOffsetInFile(int offset, {required int? fileFrames}) => math.max(
+  0,
+  fileFrames == null ? offset : math.min(offset, fileFrames - 1),
+);
 
 /// What the SE instance dialog resolved to: the (possibly empty) speaker
 /// name, the dialogue text, and the sounds the user took off.
@@ -100,6 +107,7 @@ class SeInstanceDialog extends StatefulWidget {
     this.initialReading,
     this.frameRate = ProjectFrameRate.fps24,
     this.onCountEntryChanged,
+    this.onOffsetsShown,
   });
 
   final String initialSeName;
@@ -142,6 +150,12 @@ class SeInstanceDialog extends StatefulWidget {
   /// The way a count was just switched to be typed — what every count
   /// window opens on next (I-24-open-entry-Q1).
   final ValueChanged<FrameCountEntry>? onCountEntryChanged;
+
+  /// Every offset moved so far in this sitting, by token, each time one
+  /// moves — what the host shows on the block while the window is open
+  /// (F-710: 「라이브로 타임라인쪽 블록에서 보이도록」). OK hands them back
+  /// to be written ([SeInstanceDialogResult.audioOffsets]).
+  final ValueChanged<Map<int, int>>? onOffsetsShown;
 
   @override
   State<SeInstanceDialog> createState() => _SeInstanceDialogState();
@@ -429,15 +443,30 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
                       )),
                     ],
                   ),
-                  // Its start offset — the block's own (유저 2026-09-27).
-                  SeOffsetStrip(
-                    key: ValueKey<String>('se-offset-strip-${link.token}'),
-                    offsetFrames: _offsets[link.token] ?? link.offsetFrames,
-                    blockFrames: link.blockFrames,
-                    frameRate: link.frameRate,
-                    peaks: link.peaks,
-                    onChanged: (offset) =>
-                        setState(() => _offsets[link.token] = offset),
+                  // Its start offset — the block's own (유저 2026-09-27), a
+                  // count of frames given as every count of this window is.
+                  // 🗣️F-710 (유저 2026-12-15): 「링크된 오디오 미리보기는
+                  // 타이밍 조절에 큰 의미 없으니 삭제. 오프셋만 숫자 드래그
+                  // 버튼 둠」 · 「제대로 오프셋이란 항목 만들어서 표시」.
+                  // ↩️A strip of the sound's waveform slid under the block's
+                  // window as it was dragged (09-27: 「드래그중 라이브로
+                  // 파형움직이게」).
+                  FrameCountField(
+                    keyPrefix: 'se-offset-${link.token}',
+                    label: strings.seAudioOffsetLabel,
+                    framesPerSecond: widget.frameRate.countingBase,
+                    initialEntry: AppFrameCountSettings.settings.value.lastEntry,
+                    count: _offsets[link.token] ?? link.offsetFrames,
+                    onEntryChanged: widget.onCountEntryChanged,
+                    onChanged: (offset) {
+                      setState(
+                        () => _offsets[link.token] = audioOffsetInFile(
+                          offset,
+                          fileFrames: link.fileFrames,
+                        ),
+                      );
+                      widget.onOffsetsShown?.call(Map.unmodifiable(_offsets));
+                    },
                   ),
                   const SizedBox(height: 6),
                   // Its own gain — the level it was brought in at, a pro

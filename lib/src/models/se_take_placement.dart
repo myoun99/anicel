@@ -61,64 +61,82 @@ SeTakePlacement? planSeTakePlacement({
   if (lengthFrames < 1 || startFrame < 0) {
     return null;
   }
+  final cleared = seRowClearedOver(
+    layer,
+    start: startFrame,
+    end: startFrame + lengthFrames,
+    newFrameId: newFrameId,
+  );
+  return SeTakePlacement(
+    layer: cleared.copyWith(
+      frames: [
+        ...cleared.frames,
+        Frame(id: takeFrameId, duration: 1, name: name, seName: seName),
+      ],
+      timeline: SplayTreeMap.of(cleared.timeline)
+        ..[startFrame] = TimelineExposure.drawing(
+          takeFrameId,
+          length: lengthFrames,
+        ),
+      audioClips: [
+        ...cleared.audioClips,
+        AudioClip(
+          filePath: filePath,
+          frameId: takeFrameId,
+          offsetFrames: offsetFrames,
+          clipped: takeClipped,
+        ),
+      ],
+    ),
+    takeFrameId: takeFrameId,
+  );
+}
+
+/// [layer], an SE row, with the frames from [start] to [end] (exclusive)
+/// cut out of its sounds the way tape is cut — what a take landing there
+/// clears ([planSeTakePlacement]), and what a window of a track's rows
+/// leaves outside (`TrackSeWindow.cutOut`, I-227): a block inside goes, a
+/// block the range cuts keeps the part outside, its sound playing from
+/// the matching point inside the file. An instance no block exposes any
+/// more goes with its clips; [newFrameId] mints the ones a part needs of
+/// its own.
+Layer seRowClearedOver(
+  Layer layer, {
+  required int start,
+  required int end,
+  required FrameId Function() newFrameId,
+}) {
   final splice = _TakeSplice(
     layer: layer,
-    takeStart: startFrame,
-    takeEnd: startFrame + lengthFrames,
+    takeStart: start,
+    takeEnd: end,
     newFrameId: newFrameId,
   );
   for (final entry in layer.timeline.entries) {
     splice.place(entry.key, entry.value);
   }
   final nextTimeline = splice.timeline;
-
-  nextTimeline[startFrame] = TimelineExposure.drawing(
-    takeFrameId,
-    length: lengthFrames,
-  );
-
   final referenced = <FrameId>{
     for (final exposure in nextTimeline.values)
       if (exposure.isDrawing && !exposure.ghost && exposure.frameId != null)
         exposure.frameId!,
   };
-  final nextFrames = <Frame>[
-    for (final frame in layer.frames)
-      if (referenced.contains(frame.id)) frame,
-    ...splice.clonedFrames,
-    Frame(
-      id: takeFrameId,
-      duration: 1,
-      name: name,
-      seName: seName,
-    ),
-  ];
-  final nextClips = <AudioClip>[
-    for (final clip in layer.audioClips)
-      if (referenced.contains(clip.frameId))
-        if (splice.offsetBumps.containsKey(clip.frameId))
-          clip.copyWith(
-            offsetFrames:
-                clip.offsetFrames + splice.offsetBumps[clip.frameId]!,
-          )
-        else
-          clip,
-    ...splice.clonedClips,
-    AudioClip(
-      filePath: filePath,
-      frameId: takeFrameId,
-      offsetFrames: offsetFrames,
-      clipped: takeClipped,
-    ),
-  ];
-
-  return SeTakePlacement(
-    layer: layer.copyWith(
-      frames: nextFrames,
-      timeline: nextTimeline,
-      audioClips: nextClips,
-    ),
-    takeFrameId: takeFrameId,
+  return layer.copyWith(
+    frames: [
+      for (final frame in layer.frames)
+        if (referenced.contains(frame.id)) frame,
+      ...splice.clonedFrames,
+    ],
+    timeline: nextTimeline,
+    audioClips: [
+      for (final clip in layer.audioClips)
+        if (referenced.contains(clip.frameId))
+          if (splice.offsetBumps[clip.frameId] case final trimmed?)
+            clip.copyWith(offsetFrames: clip.offsetFrames + trimmed)
+          else
+            clip,
+      ...splice.clonedClips,
+    ],
   );
 }
 

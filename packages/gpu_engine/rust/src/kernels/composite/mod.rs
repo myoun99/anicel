@@ -76,6 +76,8 @@ pub(crate) mod drawn;
 #[cfg(test)]
 mod drawn_cost;
 #[cfg(test)]
+mod first_run_cost;
+#[cfg(test)]
 mod drawn_tests;
 #[cfg(test)]
 mod chained_tests;
@@ -102,16 +104,16 @@ pub(crate) mod tests;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
-use std::panic::Location;
+use std::panic::{AssertUnwindSafe, Location, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 
-use crate::device::{Encoding, Engine};
+use crate::device::{Encoding, Engine, GoesOnAtRest};
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
-use crate::kernels::blend::mode::{NORMAL, PLUS};
-use crate::kernels::chain::{Chain, Chained, Op, Stored, laid_as, live, tiles_of, with_drawn};
+use crate::kernels::blend::mode::NORMAL;
+use crate::kernels::chain::{Against, Chain, Chained, Op, Stored, laid_as, live, mixes_against, tiles_of, with_drawn};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::effects::{KEY_WGSL, MATRIX_WGSL, MATRIX_WORDS};
 use crate::kernels::mask::{BYTE_WGSL, Mask};
@@ -123,7 +125,7 @@ use crate::kernels::shared::{
 };
 use crate::platform::stores;
 
-use held::{HeldChains, Made};
+use held::HeldChains;
 pub(crate) use spares::{Lent, Spares};
 use passes::{OnePerOutput, Passes};
 
@@ -486,13 +488,14 @@ pub(crate) enum Step {
     /// matrix runs on bytes, so the buffer is rounded to them first, as a
     /// stored pixel is — as the app's scope is, drawn to its layer's
     /// bytes before the filter runs. Through effect chain `chain` before
-    /// the matrix, if one is named, at its mix: a folder's or an
-    /// adjustment's, on a buffer opened on nothing ([`Step::Open`]).
+    /// the matrix, if one is named: a folder's or an adjustment's — its
+    /// mix the chain's last op ([`Op::Mix`]) —, on a buffer opened on
+    /// nothing ([`Step::Open`]).
     Close {
         opacity: u32,
         mode: u32,
         matrix: Option<usize>,
-        chain: Option<BufferChain>,
+        chain: Option<usize>,
     },
     /// Closes a clip's scope onto its base by the base's alpha (srcATop).
     CloseAtop,
@@ -899,17 +902,6 @@ pub(crate) enum Over {
     Chain(usize),
 }
 
-/// A buffer's effect chain: chain `chain` of the plan, and how much of what
-/// it puts the close lays against the buffer it ran on — an adjustment's
-/// mix, (1−m)·U + m·F in one buffer, the second added by plus
-/// (`composeAdjustmentScope`); whole for a folder's, which lays what its
-/// chain puts alone. A row has no mix: its chain is an index alone.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct BufferChain {
-    pub(crate) chain: usize,
-    pub(crate) mix: u32,
-}
-
 /// What one pass may take: pages to bind, output tiles — as many as the
 /// work buffer, stack and all, fits in one binding — and stack levels to
 /// hold, 2 (a buffer and the one it closes onto) to [`DEPTH`].
@@ -1098,8 +1090,7 @@ impl Telling<'_> {
     /// `step` of `plan` that names an effect chain, told as the walk lays
     /// it once the chain has put ([`unchained`]): a row of what the chain
     /// put — as much of it as lies on the tile, none where its pose reads
-    /// none of the chain's tiles there —, at the mix a buffer's close lays
-    /// it against the tiles the chain ran on. What the chain put is told by
+    /// none of the chain's tiles there. What the chain put is told by
     /// what holds it: the hold, the number it is kept under there, and the
     /// rectangle it runs over. None where the step names no chain, its
     /// chain no hold — it runs each time, on what nothing names —, or the
@@ -1134,7 +1125,7 @@ impl Telling<'_> {
             return Some(());
         }
         self.posed = true;
-        self.words.extend([TOLD_PUT, opacity, mode, mix_of(step)]);
+        self.words.extend([TOLD_PUT, opacity, mode]);
         self.words.extend(map.words());
         self.matrix(plan, matrix)?;
         self.keys(plan, keys)?;
@@ -1402,6 +1393,8 @@ pub(crate) struct Composite {
     /// A plan's own passes — shared with the thread that compiles them
     /// apart.
     passes: Arc<Passes>,
+    /// What compiles them apart ([`CompilesApart`]).
+    apart: Arc<CompilesApart>,
     /// The pages of the pool a pass binds, past the plan and the work.
     pages: Pages,
     /// The pages a pass puts its output tiles on, past those
@@ -1474,11 +1467,20 @@ impl Composite {
         let pages = Pages::new(engine, own, OWN_BUFFERS + 1)?;
         let beside = Own { storage: OWN_BUFFERS + pages.per_pass() as u32, uniform: 1 };
         let onto = Pages::writable(engine, beside, pages.end(), ONTO_PAGES)?.named("onto");
+        let passes = Arc::<Passes>::default();
+        let apart = Arc::new(CompilesApart {
+            passes: Arc::clone(&passes),
+            pages: pages.clone(),
+            onto: onto.clone(),
+        });
+        let woken: std::sync::Weak<CompilesApart> = Arc::downgrade(&apart);
+        engine.apart.wakes_at_rest(woken);
         let composite = Self {
             fulls: OnePerOutput::default(),
             moves: OnePerOutput::default(),
             drawn: drawn::Drawn::new(),
-            passes: Arc::default(),
+            passes,
+            apart,
             pages,
             onto,
             chain: OnceLock::new(),
@@ -1845,7 +1847,44 @@ impl Composite {
     /// session's first pinch into a mode found no pass made that reads it,
     /// and the full one stood in, 130 to 167 ms a frame there, through its
     /// own pass's compile.
-    fn pass(&self, engine: &Engine, wanted: Compiled) -> (wgpu::ComputePipeline, usize) {
+    ///
+    /// 🚨A PASS ASKS TOO, BEHIND EVERY PASS ASKED FOR, FOR THE ONE LIKE IT
+    /// THAT BINDS ONE PAGE MORE — which takes its plan the day the plan's
+    /// ink first lies on another page. 🔬Card the-first-stroke-after-launch-
+    /// holds-one-screen-61-ms-on-the-surface (브러시/렌더링 · 검증/서피스
+    /// 12-15): a fresh launch's first stroke began a compile there — the
+    /// debug window's 「full pass」 2 → 3, one or two kernels of 0.6–1.8 s —
+    /// and its first frame held the screen 57–70 ms, the engine's thread
+    /// 11–29 ms in a move and 11–20 in a show that take 2–4 ms where no
+    /// compile runs; 90 s of rest before it changed none of it. In the test
+    /// VM the plan of a second stroke asked for the tiles' pass binding two
+    /// pages where all before bound one. Each count of pages is its own pass
+    /// (`Compiled::pages`), and one binding a page more costs the Galaxy Tab
+    /// next to nothing (36.2 → 36.6 ms, one page to two).
+    ///
+    /// 🚨A PASS ASKS TOO, BEHIND EVERY PASS ASKED FOR, FOR THE ONE LIKE IT
+    /// THAT READS IN EVERY MODE ITS ROWS' MAPS READ IN ONCE THEY MOVE OFF
+    /// WHOLE PIXELS (`once_moved`, [`ResampleModes::once_moved`]) — the
+    /// pass its plan asks the day a copy first moves so. 🔬Card
+    /// the-first-stretch-of-a-box-waits-for-the-lift-to-answer (검증/서피스 ·
+    /// 캔버스 베이스 12-15): a box's first stretch after launch moved its
+    /// picture 0.28 s later than the second (the press to the first move
+    /// +394 ms against +119 on the Surface, S5_BA cut 352) — the held row's
+    /// map, a copy as the box opened, read in the canvas's mode from that
+    /// step on: a plan no pass made took, the debug window's 「made」 +3 and
+    /// 「full pass」 +13 there. The app asks every row in the canvas's one
+    /// mode (composite_tree_plan.dart's `sampling`), so the pass asked so is
+    /// the stretch's own.
+    ///
+    /// What is asked behind is compiled while the hand rests alone
+    /// ([`CompilesApart::begin`]): a pass asked is a hand at work.
+    fn pass(
+        &self,
+        engine: &Engine,
+        wanted: Compiled,
+        once_moved: ResampleModes,
+    ) -> (wgpu::ComputePipeline, usize) {
+        engine.apart.works();
         let widest = self.pages.per_pass();
         let full = Compiled::full(wanted.surface, widest);
         if wanted == full {
@@ -1853,9 +1892,19 @@ impl Composite {
         }
         let (made, begins) = self.passes.asked(wanted);
         let camera = Compiled { modes: wanted.modes.and(ResampleModes::CAMERA), ..wanted };
-        let readies = wanted.surface.is_some() && camera != full && self.passes.asked_behind(camera);
-        if begins || readies {
-            self.compile_apart(engine);
+        if wanted.surface.is_some() && camera != full {
+            self.passes.asked_behind(camera);
+        }
+        let wider = Compiled { pages: wanted.pages + 1, ..wanted };
+        if wider.pages <= widest && wider != full {
+            self.passes.asked_behind(wider);
+        }
+        let moved = Compiled { modes: wanted.modes.and(once_moved), ..wanted };
+        if moved != full {
+            self.passes.asked_behind(moved);
+        }
+        if begins {
+            self.apart.begin(engine);
         }
         if let Some(made) = made {
             return (made, wanted.pages);
@@ -1878,29 +1927,9 @@ impl Composite {
         kept_or_made(&cell, || compile(engine, (&self.pages, &self.onto), full)).clone()
     }
 
-    /// Compiles the passes asked for and not made, the latest asked first,
-    /// on a thread of its own that ends once none is left. One thread, one
-    /// pass at a time: it takes one core from the frames, whatever a session
-    /// asks for at once — a tablet has few. The latest first, as the plan on
-    /// screen now is the one likeliest to be asked again; which goes first
-    /// changes only when each is made, and no test sees it.
-    ///
-    /// Each waits its turn behind what the app compiles ahead for a hand
-    /// (`Apart`, in `device.rs`): no one waits for a pass of a plan's own.
-    fn compile_apart(&self, engine: &Engine) {
-        let (engine, passes) = (engine.clone(), Arc::clone(&self.passes));
-        let (pages, onto) = (self.pages.clone(), self.onto.clone());
-        std::thread::spawn(move || loop {
-            engine.apart.wait();
-            let Some(wanted) = passes.next() else {
-                return;
-            };
-            let pipeline = compile(&engine, (&pages, &onto), wanted);
-            passes.put(wanted, pipeline);
-        });
-    }
-
-    /// Waits for the thread compiling passes apart to end.
+    /// Waits for the thread compiling passes apart to end — and fails
+    /// saying what it said, where it ended under a panic
+    /// ([`Passes::broke`]).
     #[cfg(test)]
     pub(crate) fn settle(&self) {
         // Only a thread that never ends should fail here, never a slow one.
@@ -1908,6 +1937,9 @@ impl Composite {
         while self.passes.compiling() {
             assert!(std::time::Instant::now() < deadline, "a pass compiled apart never came");
             std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        if let Some(said) = self.passes.broken() {
+            panic!("the thread compiling passes apart panicked: {said}");
         }
     }
 
@@ -2098,11 +2130,12 @@ impl Composite {
     /// buffer's steps — from its open to its close, their own chains run —
     /// are composited alone over its chain's rectangle, through the chain,
     /// and laid as one row in their place, unposed, at the close's opacity,
-    /// mode and matrix — or, at a mix under whole, as the app's crossfade
-    /// lays an adjustment's scope (`composeAdjustmentScope`): in a buffer
-    /// of their own, closed at the close's opacity and mode, the steps' tiles
-    /// at the rest of the mix and what the chain put added by plus at the
-    /// mix, through the matrix. Alone with no edge: the walk holds a buffer
+    /// mode and matrix — an adjustment's mix laid by its chain, against
+    /// what it ran on ([`Op::Mix`]). ↩️A mix under whole was the walk's: a
+    /// buffer of its own, the steps' tiles at the rest of the mix and what
+    /// the chain put added by plus at the mix, each rounded to bytes —
+    /// one mix law kept in two places, the chain's ops having none (I-226
+    /// ②, 캔버스 베이스 2026-12-16). Alone with no edge: the walk holds a buffer
     /// whole and cuts only what a run puts to its extent. A lens blur's map
     /// drawn from the rows it reads (`MapTiles::Drawn`) is those rows drawn
     /// so over the chain's rectangle first, as they show by themselves.
@@ -2136,7 +2169,7 @@ impl Composite {
         let mut opens: Vec<(usize, bool)> = Vec::new();
         let closes = closes_of(plan.steps);
         // A buffer whose chain's hold keeps what it put: its close, and that.
-        let mut kept: Option<(usize, Made)> = None;
+        let mut kept: Option<(usize, Lent)> = None;
         for (index, step) in plan.steps.iter().enumerate() {
             if kept.as_ref().is_some_and(|&(close, _)| index < close) {
                 continue;
@@ -2198,44 +2231,9 @@ impl Composite {
                     made
                 }
             };
-            let put = laid_on(&mut pages, &mut sets, made.put.buffer().clone(), rect)?;
-            lent.push(made.put);
-            match (*step, made.under) {
-                (
-                    Step::Close {
-                        opacity,
-                        mode,
-                        matrix,
-                        chain: Some(BufferChain { mix, .. }),
-                    },
-                    Some(under),
-                ) if mix < WHOLE => {
-                    let read = laid_on(&mut pages, &mut sets, under.buffer().clone(), rect)?;
-                    lent.push(under);
-                    let laid = |set, opacity, mode, matrix| Step::Row {
-                        set,
-                        keys: None,
-                        chain: None,
-                        map: ResampleMap::moved(0, 0),
-                        matrix,
-                        opacity,
-                        mode,
-                        masked: false,
-                    };
-                    steps.extend([
-                        Step::Open,
-                        laid(read, WHOLE - mix, NORMAL, None),
-                        laid(put, mix, PLUS, matrix),
-                        Step::Close {
-                            opacity,
-                            mode,
-                            matrix: None,
-                            chain: None,
-                        },
-                    ]);
-                }
-                _ => steps.push(unchained(*step, put)),
-            }
+            let put = laid_on(&mut pages, &mut sets, made.buffer().clone(), rect)?;
+            lent.push(made);
+            steps.push(unchained(*step, put));
         }
         Some((pages, sets, steps, lent))
     }
@@ -2244,7 +2242,7 @@ impl Composite {
     /// ([`Composite::chained`]): a row's tiles as they are stored, or the
     /// steps of the buffer it closes — taken off the steps laid so far where
     /// the opens say it opened — composited alone, through its chain where
-    /// it names one; and those tiles where it is laid crossfaded with them.
+    /// it names one.
     fn made(
         &self,
         engine: &Engine,
@@ -2253,7 +2251,7 @@ impl Composite {
         rect: TileRect,
         (opens, steps): (&mut Vec<(usize, bool)>, &mut Vec<Step>),
         budget: Budget,
-    ) -> Option<Made> {
+    ) -> Option<Lent> {
         let read = tiles_of(rect);
         let page = tiles_a_page(engine)?;
         // ⚠️No test reaches this refusal, as none reaches `gathered`'s:
@@ -2264,11 +2262,13 @@ impl Composite {
         }
         let chained = chain_of(step).map(|at| &plan.chains[at]);
         // What it runs on is made where its chain reads it — one that puts
-        // first reads none ([`live`]) — or it is laid crossfaded with it.
-        let puts_first = chained.is_some_and(|chained| matches!(live(&chained.ops), [Op::Put(_), ..]));
-        let made_under = mixed(step) || !puts_first;
+        // first reads none ([`live`]), but where it mixes against it.
+        let reads_under = chained.is_none_or(|chained| {
+            let live = live(&chained.ops);
+            !matches!(live, [Op::Put(_), ..]) || mixes_against(live, Against::Head)
+        });
         let under = match *step {
-            Step::Row { set, .. } if made_under => {
+            Step::Row { set, .. } if reads_under => {
                 let (set, stored) = (&plan.sets[set], Through::default());
                 Some(self.copied_spare(engine, plan.pages, set, &read, stored, budget)?)
             }
@@ -2286,15 +2286,13 @@ impl Composite {
                     steps: &alone,
                     ..*plan
                 };
-                if made_under { Some(self.run_spare(engine, &plan, &read, budget)?) } else { None }
+                if reads_under { Some(self.run_spare(engine, &plan, &read, budget)?) } else { None }
             }
         };
-        let put = match chained {
-            Some(chained) => self.through(engine, plan, chained, under.clone(), &read, budget)?,
-            None => under.clone()?,
-        };
-        let under = under.filter(|_| mixed(step));
-        Some(Made { put, under })
+        match chained {
+            Some(chained) => self.through(engine, plan, chained, under, &read, budget),
+            None => under,
+        }
     }
 
     /// `under` — tiles over `chained`'s rectangle, `read` — through its ops:
@@ -2372,7 +2370,7 @@ impl Composite {
         let modes = written.modes;
         let wanted =
             Compiled { surface, modes, levels, masked, windowed, normal, outlined, pages, variant };
-        let (pipeline, binds) = self.pass(engine, wanted);
+        let (pipeline, binds) = self.pass(engine, wanted, written.once_moved);
         let pipeline = &pipeline;
         // The stack is kept between passes only; one pass keeps none.
         let kept = batches[..batches.len() - 1]
@@ -2548,6 +2546,43 @@ fn places_of(target: &Target, runs: &[(Range<usize>, Vec<u16>)]) -> Vec<u32> {
     runs.iter().flat_map(|(run, bound)| run.clone().map(move |tile| place(run, bound, tile))).collect()
 }
 
+/// What compiles a composite's passes apart: the passes asked for, and the
+/// pages a pass binds — what its thread takes with it, and what a rest
+/// wakes for the passes asked behind ([`GoesOnAtRest`]).
+struct CompilesApart {
+    passes: Arc<Passes>,
+    pages: Pages,
+    onto: Pages,
+}
+
+impl CompilesApart {
+    /// Compiles the passes asked for and not made, the latest asked first,
+    /// on a thread of its own that ends once none is left. One thread, one
+    /// pass at a time: it takes one core from the frames, whatever a session
+    /// asks for at once — a tablet has few. The latest first, as the plan on
+    /// screen now is the one likeliest to be asked again; which goes first
+    /// changes only when each is made, and no test sees it.
+    ///
+    /// Each waits its turn behind what the app compiles ahead for a hand
+    /// (`Apart`, in `device.rs`): no one waits for a pass of a plan's own.
+    /// Those asked behind, for no plan now, wait for the hand to rest — the
+    /// law and its card are at `Apart`'s head.
+    fn begin(&self, engine: &Engine) {
+        let (pages, onto) = (self.pages.clone(), self.onto.clone());
+        compiles_apart(engine, Arc::clone(&self.passes), move |engine, wanted| {
+            compile(engine, (&pages, &onto), wanted)
+        });
+    }
+}
+
+impl GoesOnAtRest for CompilesApart {
+    fn rests(self: Arc<Self>, engine: &Engine) {
+        if self.passes.begins_at_rest() {
+            self.begin(engine);
+        }
+    }
+}
+
 /// What a composite pass is compiled for: where it puts its pixels — the
 /// output tiles, or a surface of the format `surface` names —, the R1
 /// modes its plan's maps hold, the rest compiled out (resample.wgsl), the
@@ -2629,6 +2664,29 @@ impl Compiled {
             && (self.outlined || !wanted.outlined)
             && self.pages >= wanted.pages
     }
+}
+
+/// The thread [`CompilesApart::begin`] starts: each pass `passes` has
+/// asked for and not made — those asked behind while the hand rests
+/// ([`Passes::next`]) —, made by `make`, till none is left — or till
+/// `make` panics, which ends it as no pass left does and says what it said
+/// ([`Passes::broke`]): a panic is not left to end the thread unheard.
+fn compiles_apart(
+    engine: &Engine,
+    passes: Arc<Passes>,
+    make: impl Fn(&Engine, Compiled) -> wgpu::ComputePipeline + Send + 'static,
+) {
+    let engine = engine.clone();
+    std::thread::spawn(move || loop {
+        engine.apart.wait();
+        let Some(wanted) = passes.next(|| engine.apart.resting()) else {
+            return;
+        };
+        match catch_unwind(AssertUnwindSafe(|| make(&engine, wanted))) {
+            Ok(pipeline) => passes.put(wanted, pipeline),
+            Err(panic) => return passes.broke(&*panic),
+        }
+    });
 }
 
 /// The composite pass binding `compiled`'s count of the pages it reads
@@ -2719,7 +2777,7 @@ fn check_mask(plan: &Plan) -> Option<()> {
 fn chain_of(step: &Step) -> Option<usize> {
     match *step {
         Step::Row { chain, .. } => chain,
-        Step::Close { chain, .. } => chain.map(|named| named.chain),
+        Step::Close { chain, .. } => chain,
         Step::CloseRow { over: Over::Chain(chain), .. } => Some(chain),
         _ => None,
     }
@@ -2742,26 +2800,10 @@ fn named_hold<'a>(plan: &Plan<'a>, step: &Step) -> Option<(TileRect, &'a HeldCha
 }
 
 /// What the hold of the chain `step` names keeps of it, over the chain's
-/// rectangle and — where `step` is laid crossfaded with them — with the
-/// tiles it ran on; none where it names no chain or none held.
-fn held_over(plan: &Plan, step: &Step) -> Option<Made> {
+/// rectangle; none where it names no chain or none held.
+fn held_over(plan: &Plan, step: &Step) -> Option<Lent> {
     let (rect, held, number) = named_hold(plan, step)?;
-    held.over(number, rect, mixed(step))
-}
-
-/// The mix `step` lays what its chain put at, against the tiles the chain
-/// ran on: a chained buffer's close's — whole for any other step.
-fn mix_of(step: &Step) -> u32 {
-    match *step {
-        Step::Close { chain: Some(BufferChain { mix, .. }), .. } => mix,
-        _ => WHOLE,
-    }
-}
-
-/// Whether `step` closes a chained buffer at a mix under whole: laid as a
-/// crossfade of its tiles with what its chain put ([`Composite::chained`]).
-fn mixed(step: &Step) -> bool {
-    mix_of(step) < WHOLE
+    held.over(number, rect)
 }
 
 /// For each step that opens a buffer, the step that closes it, if one does.
@@ -2973,20 +3015,13 @@ fn check_depth(
                 chain: Some(chain), ..
             }
             | Step::Close {
-                chain: Some(BufferChain { chain, .. }),
-                ..
+                chain: Some(chain), ..
             }
             | Step::CloseRow {
                 over: Over::Chain(chain),
                 ..
             } if chain >= chains => {
                 return fail(format!("step {index} runs effect chain {chain} of {chains}"));
-            }
-            Step::Close {
-                chain: Some(BufferChain { mix, .. }),
-                ..
-            } if mix > WHOLE => {
-                return fail(format!("step {index} mixes its chain at {mix}, past whole"));
             }
             Step::Quad {
                 paint: Paint::Checker { cell, origin, .. },
@@ -3294,22 +3329,26 @@ fn cut(laid: &[Laid], pages_per_pass: usize, levels: usize) -> Option<Vec<Batch>
 
 /// The plan buffer's words, where its output tiles start and how many words
 /// each takes, where its passes' tables of pages start, one after another,
-/// and the R1 modes its rows' maps hold.
+/// the R1 modes its rows' maps hold and those they read in once they move
+/// off whole pixels ([`Poses`]).
 struct PlanWords {
     words: Vec<u8>,
     tiles_at: u32,
     tile_words: u32,
     tables_at: u32,
     modes: ResampleModes,
+    once_moved: ResampleModes,
 }
 
 /// What the steps read past their own words, put after the colour matrices
 /// from the plan's word `at` on — each row's and range mark's R1 map, each
-/// quadrilateral's outline — and the R1 modes the maps hold.
+/// quadrilateral's outline — the R1 modes the maps hold, and those they
+/// read in once they move off whole pixels, the copies' too.
 struct Poses {
     at: u32,
     words: Vec<u32>,
     modes: ResampleModes,
+    once_moved: ResampleModes,
 }
 
 impl Poses {
@@ -3324,6 +3363,7 @@ impl Poses {
     fn posed(&mut self, map: &ResampleMap) -> u32 {
         let pose = map.words();
         self.modes = self.modes.with(&pose);
+        self.once_moved = self.once_moved.once_moved(map);
         self.put(&pose)
     }
 }
@@ -3374,7 +3414,8 @@ fn plan_words(
     let matrix_at = |matrix: Option<usize>| {
         matrix.map_or(NO_MATRIX, |at| matrices_at + (at * MATRIX_WORDS) as u32)
     };
-    let mut poses = Poses { at: poses_at, words: Vec::new(), modes: ResampleModes::default() };
+    let none = ResampleModes::default();
+    let mut poses = Poses { at: poses_at, words: Vec::new(), modes: none, once_moved: none };
     for each in laid {
         let step = match each.step {
             Step::Row {
@@ -3473,5 +3514,6 @@ fn plan_words(
         tile_words: 2 + masks as u32,
         tables_at,
         modes: poses.modes,
+        once_moved: poses.once_moved,
     }
 }

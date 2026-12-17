@@ -218,6 +218,14 @@ void main() {
     // ↩️F-261 (유저 2026-10-02): W walks up the sheet now, and 「올가미를 z」.
     // ↩️I-63 (유저 2026-10-03): 「올가미선택을 x로두고 z는 비워두도록」.
     await _pumpApp(tester);
+    // ↩️The tool column scrolls in its strip, and since the effects and the
+    // finishing panels stood on that strip as buttons of their own
+    // (the-onion-group-holds-five-panels-Q2 = A) the select tool stands
+    // below the column's window at 1700×900: a press at its place landed on
+    // the panel button over it (card
+    // the-lasso-key-tile-test-leaves-engine-screens-unfreed).
+    await tester.ensureVisible(_button('tool-select-button'));
+    await tester.pumpAndSettle();
     await tester.tap(_button('tool-select-button'));
     await tester.pumpAndSettle();
 

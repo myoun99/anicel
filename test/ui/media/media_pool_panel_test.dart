@@ -9,6 +9,7 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/home_folded.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/ui/media/media_asset_drag_data.dart';
 import 'package:anicel/src/ui/media/media_pool_drag_chip.dart';
@@ -194,6 +195,38 @@ void main() {
       find.textContaining(foot),
       findsNothing,
       reason: 'nor on its line, where nothing else is known of it yet',
+    );
+  });
+
+  testWidgets('🗣️a linked row\'s hover says the real path whole, the '
+      'user\'s home and all', (tester) async {
+    // Card the-failed-copy-picker-and-file-errors-show-the-users-folder-Q1
+    // = c (유저 2026-12-15: 「디버그창만 접음」) — of the paths shown as
+    // information only the debug window's maps rows write the home `~`.
+    // The home is named, so the premise below holds on every machine — not
+    // only where the machine's home is set (검증/메인PC 2026-12-16).
+    debugHomesInstead = ['/home/someone'];
+    addTearDown(() => debugHomesInstead = null);
+    final clip = MediaAsset(
+      path: '/home/someone/Videos/clip.mp4',
+      name: 'clip.mp4',
+    );
+    expect(
+      homeFolded(clip.path),
+      isNot(clip.path),
+      reason: '⛔premise: a fold would change it',
+    );
+    await _pump(
+      tester,
+      _Callbacks()..existingPaths = {clip.path},
+      assets: [clip],
+    );
+
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is AppTooltip && widget.message == clip.path,
+      ),
+      findsOneWidget,
     );
   });
 

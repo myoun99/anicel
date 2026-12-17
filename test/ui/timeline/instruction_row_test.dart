@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
+import 'package:anicel/src/models/exposure_instruction.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -14,6 +15,7 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/project_repository.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
     show timelineRowPaperExtent;
 import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_handle.dart'
@@ -21,6 +23,7 @@ import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_handle.dart'
 import 'package:anicel/src/ui/timeline/timeline_frame_cells_row.dart'
     show TimelineFrameCellsRow;
 import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart';
+import 'package:anicel/src/ui/widgets/pill_strip.dart';
 
 import '../../helpers/block_word_finder.dart';
 import '../../helpers/the_classic_rail.dart';
@@ -278,6 +281,81 @@ void main() {
 
     expect(_camLayer(repository).instructions[2]!.text, '早いPAN');
     expect(findBlockText('早いPAN'), findsOneWidget);
+  });
+
+  // 🗣️I-225 (유저 2026-12-14): 「지시 정하면 해당하는 지시는 세기 항목
+  // 생겨서 약/중/강 고를수있게」 · -Q2 (12-15): 「효과 계열(Blur · DF · FOG ·
+  // S.I)」.
+  testWidgets('🎯the window\'s strength stands on every term, live on the '
+      'effects alone: picked on DF it lands on the block, none takes it '
+      'off again, and a term that takes none hands none back', (tester) async {
+    late ProjectRepository repository;
+    await _open(
+      tester,
+      _project(
+        instructions: {
+          2: const InstructionEvent(
+            instructionId: 'df',
+            length: 6,
+            strength: InstructionStrength.weak,
+          ),
+        },
+      ),
+      onRepositoryCreated: (repo) => repository = repo,
+    );
+    await standTheClassicRail(tester);
+    PillItem pill(String key) => tester
+        .widget<PillStrip>(find.byType(PillStrip))
+        .items
+        .singleWhere((item) => item.keyValue == 'instruction-strength-$key');
+    Future<void> pick(String term) async {
+      await tester.tap(
+        find.byKey(const ValueKey<String>('instruction-def-dropdown')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey<String>('instruction-option-$term')));
+      await tester.pumpAndSettle();
+    }
+
+    await _doubleTapCell(tester, 'inst-cam', 2);
+    expect(pill('weak').selected, isTrue, reason: 'opens on its own');
+    await tester.tap(find.text(AppText.strings.instructionStrengthStrong));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('instance-edit-ok-button')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      _camLayer(repository).instructions[2]!.strength,
+      InstructionStrength.strong,
+    );
+
+    await _doubleTapCell(tester, 'inst-cam', 2);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('instruction-strength-none')),
+    );
+    await tester.pumpAndSettle();
+    expect(pill('none').selected, isTrue, reason: 'none takes it off');
+    await tester.tap(
+      find.byKey(const ValueKey<String>('instance-edit-ok-button')),
+    );
+    await tester.pumpAndSettle();
+    expect(_camLayer(repository).instructions[2]!.strength, isNull);
+
+    await _doubleTapCell(tester, 'inst-cam', 2);
+    await pick('fix');
+    expect(
+      [for (final key in ['none', 'weak', 'medium', 'strong']) pill(key)]
+          .map((item) => (item.onTap == null, item.selected)),
+      everyElement((true, false)),
+      reason: 'kept in its place, dark, none lit',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('instance-edit-ok-button')),
+    );
+    await tester.pumpAndSettle();
+    final fixed = _camLayer(repository).instructions[2]!;
+    expect((fixed.instructionId, fixed.strength), ('fix', null));
   });
 
   testWidgets('double-tap on an existing event edits it; Delete removes', (

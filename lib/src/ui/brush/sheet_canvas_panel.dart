@@ -124,8 +124,8 @@ class SheetCanvasPanel extends StatefulWidget {
   final List<PanelFlyoutEntry> bottomBarSettings;
 
   /// The band under the sheet — its page turner
-  /// ([CanvasTransportBand.ofPages]), none for a sheet of one page
-  /// ([BrushCanvasPanel.transport]).
+  /// ([CanvasTransportBand.ofPages]), its place kept and empty under a
+  /// sheet of one page ([BrushCanvasPanel.transport]).
   final CanvasTransportBand? transport;
   final Object? bottomBarHostToken;
   final Rect? fitFocusRect;

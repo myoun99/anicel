@@ -58,6 +58,7 @@ void main() {
 
   const timelineEnd = ValueKey<String>('timeline-cut-end-handle');
   const conteEnd = ValueKey<String>('storyboard-cut-end-handle');
+  const conteTrackRow = ValueKey<String>('storyboard-track-row-track');
 
   /// The scrollable [inIt] stands in along [axis], and its view on the
   /// screen.
@@ -100,15 +101,24 @@ void main() {
   /// 🗣️H104 ❌ (검증/서피스 2026-12-04): held still in the band, the frames
   /// flowed on under the hand till it let go — moves that go nowhere come on
   /// to a still hand, and each of them panned.
+  ///
+  /// The hand takes [grip] at its middle, or level with [across] where only
+  /// part of it can be taken.
   Future<({TestGesture gesture, double travelled, double scrolled})>
   pullToTheEdgeAndHold(
     WidgetTester tester,
     Finder grip,
     Finder inFrames,
-    Axis axis,
-  ) async {
+    Axis axis, {
+    double? across,
+  }) async {
     final scroll = scrollOf(tester, inFrames, axis);
-    final from = tester.getCenter(grip);
+    final middle = tester.getCenter(grip);
+    final from = offsetAlong(
+      axis,
+      along: partAlong(axis, middle),
+      across: across ?? partAcross(axis, middle),
+    );
     final travelled =
         partAlong(axis, scroll.view.bottomRight) - 4 - partAlong(axis, from);
     expect(travelled, greaterThan(24), reason: '⛔premise');
@@ -260,11 +270,15 @@ void main() {
           'scrolls by',
     );
 
+    // Taken level with the track's row: the room between the rows and the
+    // words row shows no end line and takes no hand
+    // (the-conte-foot-room-shows-no-playhead-or-film-end).
     final pull = await pullToTheEdgeAndHold(
       tester,
       grip,
       grip,
       Axis.horizontal,
+      across: tester.getCenter(find.byKey(conteTrackRow)).dy,
     );
     expect(pull.scrolled, moreOrLessEquals(20, epsilon: 1));
     expect(

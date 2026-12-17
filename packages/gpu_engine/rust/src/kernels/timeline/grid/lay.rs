@@ -11,9 +11,10 @@ mod tests;
 
 use crate::device::Engine;
 use crate::fail;
+use crate::kernels::composite::Work;
 use crate::kernels::shared::{
     COVER_WGSL, PREMULTIPLY_WGSL, RESAMPLE_WGSL, ResampleMap, ResampleMode, WIDE_WGSL, land_storage_writes,
-    render_pipeline, storage_format, words_buffer,
+    le_bytes, render_pipeline, storage_format,
 };
 
 use crate::platform::stores;
@@ -30,14 +31,27 @@ pub(crate) struct Laid<'a> {
 }
 
 /// The screen pass, its two draws compiled once per format: where it
-/// first lays onto one, or ahead of it ([`GridLay::ready`]).
+/// first lays onto one, or ahead of it ([`GridLay::ready`]) — and the
+/// buffer its tiles' records go on, kept from one lay to the next
+/// ([`Work`]).
 pub(crate) struct GridLay {
     pipelines: Vec<(wgpu::TextureFormat, [wgpu::RenderPipeline; 2])>,
+    records: Work,
 }
 
 impl GridLay {
     pub(crate) fn new() -> Self {
-        Self { pipelines: Vec::new() }
+        Self { pipelines: Vec::new(), records: Work::default() }
+    }
+
+    /// The bytes it keeps between its lays: its records' buffer.
+    pub(crate) fn kept_bytes(&self) -> u64 {
+        self.records.bytes()
+    }
+
+    /// What it keeps between its lays, let go: the next makes its own.
+    pub(crate) fn let_go_kept(&mut self) {
+        self.records.let_go();
     }
 
     /// Compiles the entries that lay onto a screen of `format` where the
@@ -124,7 +138,7 @@ impl GridLay {
                 made.push((pixels, picture, map));
             }
         }
-        let drawn = drawn(engine, &tile, &made);
+        let drawn = drawn(engine, &self.records, &tile, &made);
         let screen = target.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         {
@@ -160,16 +174,23 @@ impl GridLay {
 const RECORD_BYTES: u64 = (2 + ResampleMap::WORDS as u64) * 4;
 
 /// Each of `made` — the pixels it makes, its picture and R1's map — with
-/// the group `tile` draws it by: its picture, and its record in the ONE
-/// buffer of the lay's records, at an offset the device binds.
+/// the group `tile` draws it by: its picture, and its record on the ONE
+/// buffer of the lay's records, kept from one lay to the next
+/// ([`GridLay::records`]) and written on the queue ahead of the lay's one
+/// submit, as the grid's tiles' words are (`GridTile::encode`) — at an
+/// offset the device binds.
 ///
 /// 🔬F-658-Q3 (the Surface Pro 11, 12-09, the q3 hand on AMMI OP): the
 /// lay's body on the engine's thread took 1.4–3.6 ms of a zoom step's
 /// first present, past the GPU's own 3.5 ms at the median — and the step
 /// waits 4 ms for both. ↩️It made a buffer for each tile's record, each
-/// one mapped, filled and unmapped.
+/// one mapped, filled and unmapped. ↩️Then one for each lay, till
+/// 브러시/렌더링 (F-658, 12-09 01:11) named the stops a buffer made costs
+/// (`EngineThread` has them: every stop of 33 ms and more as S5_BA's first
+/// frame was filled was the allocator making a block for one buffer).
 fn drawn(
     engine: &Engine,
+    records: &Work,
     tile: &wgpu::RenderPipeline,
     made: &[([u32; 4], &wgpu::Texture, ResampleMap)],
 ) -> Vec<([u32; 4], wgpu::BindGroup)> {
@@ -184,7 +205,9 @@ fn drawn(
         record[1] = picture.height();
         record[2..2 + ResampleMap::WORDS].copy_from_slice(&map.words());
     }
-    let records = words_buffer(engine, "grid laid", &words, wgpu::BufferUsages::STORAGE);
+    let bytes = le_bytes(&words);
+    let records = records.of(engine, bytes.len() as u64);
+    engine.queue.write_buffer(&records, 0, &bytes);
     let layout = tile.get_bind_group_layout(0);
     let size = std::num::NonZeroU64::new(RECORD_BYTES);
     (0..)

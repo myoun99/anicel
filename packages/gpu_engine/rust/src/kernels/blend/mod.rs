@@ -30,5 +30,4 @@ pub(crate) mod mode {
     pub(crate) const GLOW_ADD: u32 = 27;
     pub(crate) const NORMAL: u32 = 28;
     pub(crate) const ERASE: u32 = 29;
-    pub(crate) const PLUS: u32 = 30;
 }

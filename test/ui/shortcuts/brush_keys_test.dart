@@ -591,8 +591,9 @@ void main() {
       expect(brushRows(tester), [maru]);
       expect(saysWhere(maru, 'Inks'), findsOneWidget);
 
+      // The chip with the key sought lets it go (-Q6 a).
       await tester.tap(
-        find.byKey(const ValueKey<String>('shortcut-search-by-key-clear')),
+        find.byKey(const ValueKey<String>('shortcut-search-by-key')),
       );
       await tester.pump();
       expect(brushRows(tester), [
@@ -617,15 +618,19 @@ void main() {
           '${tool.name}-root',
         ], reason: tool.name);
       }
-      await bringIn(tester, twirlOf(groupId(inks)));
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey<String>('shortcut-row-brush-root')),
-          matching: find.text(brushRootSectionLabel),
-        ),
-        findsOneWidget,
+      // Each brought in on its own: the window is as wide as its rows need
+      // (-Q3 b — 687 in the test font, which sets a pill an em a letter),
+      // the keyboard drawing grows with it, and the list under it holds two
+      // rows. ↩️It held three (91 px) and the root's title stood two rows
+      // under the inks' twirl.
+      final rootWords = find.descendant(
+        of: find.byKey(const ValueKey<String>('shortcut-row-brush-root')),
+        matching: find.text(brushRootSectionLabel),
       );
+      await bringIn(tester, rootWords);
+      expect(rootWords, findsOneWidget);
       for (final bundle in [groupId(inks), groupId(chalks), 'brush-root']) {
+        await bringIn(tester, twirlOf(bundle));
         expect(
           isOpen(tester, bundle),
           isFalse,
@@ -754,6 +759,59 @@ void main() {
         presetId('loose'),
         presetId('orphan'),
       ]);
+    });
+
+    // 🗣️two-chips-fold-a-shortcut-name-into-three-lines-Q3 b: the window's
+    // least is what every row the list can show needs — a brush in a
+    // group's bundle too, shut as every bundle stands when the window opens
+    // (I-56-Q1). Were it only the rows the bundles leave showing, opening
+    // the bundle over the widest row would widen the window under the hand,
+    // and shutting it narrow it again.
+    testWidgets('the window is as wide with a bundle shut as open, where its '
+        'widest row is a brush in it', (tester) async {
+      final bindings = await pump(tester);
+      double window() => tester
+          .getSize(
+            find
+                .descendant(
+                  of: find.byKey(
+                    const ValueKey<String>('shortcut-settings-dialog'),
+                  ),
+                  matching: find.byType(ConstrainedBox),
+                )
+                .first,
+          )
+          .width;
+      final stock = window();
+      bindings.setActivators(presetId('maru'), const [
+        SingleActivator(
+          LogicalKeyboardKey.numpadSubtract,
+          control: true,
+          shift: true,
+          alt: true,
+        ),
+      ]);
+      await tester.pump();
+      final shut = window();
+      final inksTwirl = twirlOf(groupId(inks));
+      for (final open in [true, false]) {
+        await bringIn(tester, inksTwirl);
+        await tester.tap(inksTwirl);
+        await tester.pump();
+        expect(isOpen(tester, groupId(inks)), open, reason: '⛔premise');
+        if (open) {
+          expect(
+            window(),
+            greaterThan(stock),
+            reason: '⛔premise: the brush is the widest row',
+          );
+        }
+        expect(
+          window(),
+          shut,
+          reason: open ? 'the bundle opened' : 'the bundle shut again',
+        );
+      }
     });
 
     testWidgets('the eraser\'s bundles open by their own twirls', (

@@ -235,7 +235,7 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
 
   void _onEnter(PointerEnterEvent event) {
     _setHovered(true);
-    SummonedTooltip.hover(this);
+    SummonedTooltip.hover(this, event);
   }
 
   void _onExit(PointerExitEvent event) {

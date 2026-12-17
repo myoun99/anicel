@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart'
     show GpuExport, GpuShown, gpuColourOf;
 
+import '../../models/brush_frame_key.dart';
 import '../../models/camera_path_settings.dart';
 import '../../models/camera_pose.dart';
 import '../../models/camera_work_marks.dart' show CameraMarkSizes;
@@ -34,6 +35,8 @@ import '../../models/transition_geometry.dart'
     show TransitionSpan, TransitionVeil, cutTransitionVeilsAt;
 import '../../models/track_id.dart';
 import '../../models/composite_tree.dart';
+import '../../services/brush_frame_store.dart' show CelUnreadableNow;
+import '../../services/cel_content_notes.dart' show UnreadableCels;
 import '../../services/cel_looks.dart';
 import '../../services/cel_numbered_row.dart';
 import '../../services/cut_frame_composite_plan.dart';
@@ -156,6 +159,7 @@ class ExportFrameRenderer {
     this.cameraLook = cameraLookUnsaid,
     this.keepsRowsApart = false,
     this.ground = exportFrameGround,
+    this.leaveOut = const {},
     Project Function()? film,
   }) : _film = film ?? (() => session.visibilitySolo.projectAsSaved);
 
@@ -173,6 +177,7 @@ class ExportFrameRenderer {
     required ExportLayerFx layerFx,
     required PictureLanding cameraLook,
     bool alphaVideo = false,
+    Set<BrushFrameKey> leaveOut = const {},
     Project Function()? film,
   }) : this(
          session: session,
@@ -180,6 +185,7 @@ class ExportFrameRenderer {
          cameraLook: cameraLook,
          keepsRowsApart: format.keepsRowsApart,
          ground: groundFor(format, alphaVideo: alphaVideo),
+         leaveOut: leaveOut,
          film: film,
        );
 
@@ -240,6 +246,21 @@ class ExportFrameRenderer {
   /// cost it was chosen at: the file's picture differs from the app's by
   /// those effects.
   final bool keepsRowsApart;
+
+  /// The cels this run's files go without, each drawn as a cel with
+  /// nothing in it is ([stackOfDrawnCels]) — the run's own set, which it
+  /// adds to as the person answers; read here, never written. Every other
+  /// cel of a frame is read, and one whose bytes would not read this
+  /// moment stops the frame with why ([CelUnreadableNow]) — noted
+  /// unreadable by a screen or not ([_asWritten]).
+  ///
+  /// 🗣️an-export-goes-out-without-a-cel-it-could-not-read-a-moment-Q1
+  /// (유저 2026-12-16): 「투명하게 공개하고 선택지 주는게 중요… 해당 상황
+  /// 메시지로 알리고, 거기에 다시 읽기 시도하는 버튼 두고, 뺀 채로
+  /// 내보내는 버튼 둠」 — the window and the list are 공통's
+  /// (`UnreadCelsOfARun`). ↩️Till 2026-12-17 a cel a screen had noted
+  /// unreadable was drawn by no export after, telling no one.
+  final Set<BrushFrameKey> leaveOut;
 
   /// The pictures the frame a run draws is made of and the ones the
   /// frame before it was made of, each under what it was made of: a cut's
@@ -541,7 +562,7 @@ class ExportFrameRenderer {
     return frameOnTheEngine(
       session,
       pictures: session.playbackRig.framePictures,
-      nodes: nodes,
+      nodes: _asWritten(nodes),
       frame: _frameOn(cut, frameIndex, page, ghosts: ghosts),
       page: page,
       view: view,
@@ -552,6 +573,28 @@ class ExportFrameRenderer {
       over: over,
       looks: _looks,
     );
+  }
+
+  /// [nodes] as this run writes them: without the rows of the cels it
+  /// leaves out ([leaveOut]), and each other cel to be read as it is now —
+  /// one a read noted unreadable ([UnreadableCels]) is read again, and
+  /// stops the frame where it still would not read, as it stopped the one
+  /// that noted it. ⛔Not left out by the note: a screen skips such a cel
+  /// till its content changes (유저 2026-10-16), a file does not go
+  /// without it unasked (-Q1, [leaveOut]).
+  List<CompositeNode<CanvasStackRow>> _asWritten(
+    List<CompositeNode<CanvasStackRow>> nodes,
+  ) {
+    final written = leaveOut.isEmpty
+        ? nodes
+        : stackOfDrawnCels(nodes, drawn: (cel) => !leaveOut.contains(cel));
+    final noted = session.renderCaches.layerFrameImageCache.unreadable;
+    for (final cel in stackedCelsOf(written)) {
+      if (noted.has(cel)) {
+        noted.clear(cel);
+      }
+    }
+    return written;
   }
 
   /// [task]'s tree as the canvas stacks it ([EditingCanvas.stackAt]) — of

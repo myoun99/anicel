@@ -27,6 +27,7 @@ import '../services/composite_effect_paint.dart'
         KeyRun,
         PaintedColour,
         PaintedEffect,
+        PaintedMix,
         PaperEdgeEffect,
         PluginEffect,
         ShadedEffect,
@@ -363,12 +364,15 @@ class _TreePlan {
     _lay(children);
     // A mix is no fade (R6b): half strength is half a grade, never a
     // half-transparent stack. A colour's is folded into its matrix, a grade
-    // of that strength, and a chain's lays the scope under what the chain
-    // puts, graded. ↩️The Flutter routes crossfaded it in a buffer, a
-    // `1 − mix` pass with the graded one ADDED — src-over had compounded a
-    // translucent scope's alpha (a 50 % layer under a 50 % mix came out at
-    // 62.5 %) — till the Flutter chain went
-    // (the-flutter-fx-chain-is-a-second-chain).
+    // of that strength, and a chain's is its last op: what it put laid
+    // against the scope it ran on (chainMix). ↩️The Flutter routes
+    // crossfaded it in a buffer, a `1 − mix` pass with the graded one
+    // ADDED — src-over had compounded a translucent scope's alpha (a 50 %
+    // layer under a 50 % mix came out at 62.5 %) — till the Flutter chain
+    // went (the-flutter-fx-chain-is-a-second-chain). ↩️The engine's close
+    // then crossfaded it so, two passes of bytes, till the mix became the
+    // chain's, on the 16-bit scale and rounded once (I-226 ②: the effect
+    // opacity every effect is to have mixes by the same law).
     if (resolveColorOnlyMatrix(effects) case final colour? when mix < 1) {
       plan.close(
         mode: GpuBlend.normal,
@@ -383,12 +387,10 @@ class _TreePlan {
       reads: reads,
     );
     _hold(chain, shows);
-    plan.close(
-      mode: GpuBlend.normal,
-      chain: chain,
-      mix: strengthOf(mix),
-      matrix: _matrixOf(colour),
-    );
+    if (chain != null && mix < 1) {
+      plan.chainMix(chain, strengthOf(mix), head: true);
+    }
+    plan.close(mode: GpuBlend.normal, chain: chain, matrix: _matrixOf(colour));
   }
 
   /// [clip]'s base and its scope opened on it, closed atop it, the two
@@ -528,8 +530,8 @@ class _TreePlan {
   /// the rect [over] answers for how far they reach past it, in [space]:
   /// the chain their steps run on that picture, reading the rows [reads]
   /// draw, then the Gaussians the draw carries — none where nothing past
-  /// colour changes a pixel — and the colour the draw lays it through
-  /// after them.
+  /// colour changes a pixel — and the colour after them: their last op, or
+  /// where nothing runs, the colour the draw lays it through.
   ///
   /// A step rasters on the picture, so what it blurs is the picture and is
   /// cut there. The draw's filter paints past the image it is drawn from:
@@ -562,14 +564,14 @@ class _TreePlan {
     _chainHasAStepOff = false;
     final steps = resolveCompositeEffectPlan(effects, paper: paper);
     final carried = paintedEffectsOf(steps.finalEffects);
-    final last = carried.lastIndexWhere((painted) => painted is GaussianBlur);
+    final last = carried.lastIndexWhere((painted) => painted is! PaintedColour);
     final colour = switch (carried.sublist(last + 1)) {
       [PaintedColour(:final matrix)] => matrix,
       _ => null,
     };
     if (_withoutAChain(
       steps,
-      gaussians: last + 1,
+      pastColour: last + 1,
       keysOnTheRow: keysOnTheRow,
       keyedBy: keyedBy,
     ) case (:final keys)) {
@@ -616,22 +618,39 @@ class _TreePlan {
       }
     }
     final chain = _chainLaid(ops, carried.take(last + 1), picture);
-    return (chain: chain, keys: null, colour: colour);
+    return (chain: chain, keys: null, colour: _colourAfter(chain, colour));
   }
 
-  /// What [steps] — [gaussians] of them carried by the draw — lay with no
-  /// chain's picture between: nothing, or a run of keys the row takes as
-  /// its own where [keysOnTheRow] — [keyedBy] where nothing past colour
-  /// follows, the chain's keys where they are all of it and nothing keys
+  /// [colour] after [chain] run as its last op where it runs one, and so
+  /// none left for the row; else the row's own.
+  ///
+  /// 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — fx 사이 16bit 이상:
+  /// so a blur before it hands it the pixels unrounded (kernels/chain) —
+  /// between tiles the same bytes the row's matrix lays. ↩️It was the row's
+  /// matrix, as the walk's draw took its colour filter after its image
+  /// filter (36b200879).
+  List<double>? _colourAfter(int? chain, List<double>? colour) {
+    if (chain == null || colour == null || colorMatrixIsIdentity(colour)) {
+      return colour;
+    }
+    plan.chainMatrix(chain, colour);
+    return null;
+  }
+
+  /// What [steps] — [pastColour] of them carried by the draw before its
+  /// colour, its Gaussians and their mixes — lay with no chain's picture
+  /// between: nothing, or a run of keys the row takes as its own where
+  /// [keysOnTheRow] — [keyedBy] where nothing past colour follows, the
+  /// chain's keys where they are all of it and nothing keys
   /// the row first. Null where they need a chain.
   ({int? keys})? _withoutAChain(
     CompositeEffectPlan steps, {
-    required int gaussians,
+    required int pastColour,
     required bool keysOnTheRow,
     required List<KeyRgbaTables> keyedBy,
   }) {
     final keyedFirst = keyedBy.isNotEmpty;
-    if (gaussians > 0) {
+    if (pastColour > 0) {
       return null;
     }
     if (steps.preSteps.isEmpty && (!keyedFirst || keysOnTheRow)) {
@@ -685,8 +704,9 @@ class _TreePlan {
     }
   }
 
-  /// The op [painted] lays on a chain: a colour over its tiles, or a
-  /// Gaussian reading [reads] and putting [puts].
+  /// The op [painted] lays on a chain: a colour over its tiles, a Gaussian
+  /// reading [reads] and putting [puts], or a mix of what the one before
+  /// made.
   void Function(int chain) _paintedOp(
     PaintedEffect painted, {
     required (int, int, int, int) reads,
@@ -699,6 +719,7 @@ class _TreePlan {
       reads: reads,
       puts: puts,
     ),
+    PaintedMix(:final share) => _mixed(share),
   };
 
   /// [blur] on [chain] — the Gaussian itself over the whole pixels each
@@ -715,15 +736,38 @@ class _TreePlan {
       across: (sigma: blur.sigmaX, reach: x),
       down: (sigma: blur.sigmaY, reach: y),
       picture: reads,
-      repeats: blur.repeatsTheEdge,
+      edge: _edgeOf(blur.edge),
       puts: puts,
     );
   }
 
   /// The ops [lead] lays on a chain whose picture is [picture], in
-  /// [space], reading the rows [reads] draw — none for none, nor where it
-  /// changes no pixel there.
+  /// [space], reading the rows [reads] draw ([_leadOpsOf]) — and what they
+  /// made laid over what they were handed where its effect lays less than
+  /// all of it ([ResolvedLayerEffect.effectOpacity]): one op each.
   List<void Function(int chain)> _opsOf(
+    EffectStepLead? lead,
+    (int, int, int, int) picture, {
+    required LayerPlacement? space,
+    required _Reads reads,
+  }) {
+    final ops = _leadOpsOf(lead, picture, space: space, reads: reads);
+    final share = switch (lead) {
+      ShadedEffect(:final effect) ||
+      PaperEdgeEffect(:final effect) => effect.effectOpacity,
+      _ => 1.0,
+    };
+    return ops.isEmpty || share >= 1 ? ops : [...ops, _mixed(share)];
+  }
+
+  /// What the op before it made laid over what it was handed at [share]
+  /// of it ([PaintedMix]).
+  void Function(int chain) _mixed(double share) =>
+      (chain) => plan.chainMix(chain, strengthOf(share));
+
+  /// The ops [lead] lays — none for none, nor where it changes no pixel
+  /// there.
+  List<void Function(int chain)> _leadOpsOf(
     EffectStepLead? lead,
     (int, int, int, int) picture, {
     required LayerPlacement? space,
@@ -750,9 +794,12 @@ class _TreePlan {
         ),
       ],
       final passes => [
-        (chain) => plan.chainLine(chain, picture, [
-          for (final pass in passes.cast<LineBoxPass>()) _lineOf(pass),
-        ]),
+        (chain) => _line(
+          chain,
+          passes.cast<LineBoxPass>(),
+          BlurEdge.of(effect),
+          picture,
+        ),
       ],
     },
     PaperEdgeEffect(:final effect) => switch (paperEdgeBlurOf(effect)) {
@@ -860,37 +907,68 @@ class _TreePlan {
     return run;
   }
 
+  /// [rect], a paper on whole pixels, cut out of [picture] — or null where
+  /// none of it is there, [chain] then left with nothing: the cut leaves
+  /// nothing.
+  // The one cut of the paper out of a chain's picture — a Gaussian's
+  // ([_onThePaper]), a lens's ([_lens]) and a blur along a way's ([_line]),
+  // made one at the third (rule of three, I-226 ④c).
+  (int, int, int, int)? _cutOrNothing(
+    int chain,
+    ui.Rect rect,
+    (int, int, int, int) picture,
+  ) {
+    final (left, top, right, bottom) = picture;
+    final cut = (
+      math.max(rect.left.toInt(), left),
+      math.max(rect.top.toInt(), top),
+      math.min(rect.right.toInt(), right),
+      math.min(rect.bottom.toInt(), bottom),
+    );
+    if (cut case (final l, final t, final r, final b) when l >= r || t >= b) {
+      plan.chainMatrix(chain, List.filled(20, 0));
+      return null;
+    }
+    return cut;
+  }
+
   /// [blur] on [chain] over the paper on whole pixels cut out of
   /// [picture], its edge repeated past it and nothing put outside it, as
-  /// the walk draws it over the paper cut out alone (`cutAndBlurred`):
-  /// where none of the paper is there, the cut leaves nothing.
-  // The second cut of the paper out of a chain's picture — the lens's the
-  // other ([_lens]): a third joins them (rule of three).
+  /// the walk draws it over the paper cut out alone (`cutAndBlurred`).
   void _onThePaper(
     int chain,
     GaussianBlur blur,
     (int, int, int, int) picture,
   ) {
-    final (left, top, right, bottom) = picture;
-    final whole = paperOnWholePixels(paper);
-    final cut = (
-      math.max(whole.left.toInt(), left),
-      math.max(whole.top.toInt(), top),
-      math.min(whole.right.toInt(), right),
-      math.min(whole.bottom.toInt(), bottom),
-    );
-    if (cut case (final l, final t, final r, final b) when l >= r || t >= b) {
-      plan.chainMatrix(chain, List.filled(20, 0));
-      return;
+    final cut = _cutOrNothing(chain, paperOnWholePixels(paper), picture);
+    if (cut != null) {
+      _gaussian(chain, blur, reads: cut, puts: cut);
     }
-    _gaussian(chain, blur, reads: cut, puts: cut);
+  }
+
+  /// [passes] — a directional or a radial blur's — on [chain] over
+  /// [picture]; where they read past the paper as [edge] has it, over the
+  /// paper on whole pixels cut out of it, nothing put outside it.
+  void _line(
+    int chain,
+    List<LineBoxPass> passes,
+    BlurEdge edge,
+    (int, int, int, int) picture,
+  ) {
+    final plate = edge.keepsToThePaper
+        ? _cutOrNothing(chain, paperOnWholePixels(paper), picture)
+        : picture;
+    if (plate != null) {
+      plan.chainLine(chain, plate, [
+        for (final pass in passes) _lineOf(pass),
+      ], edge: _edgeOf(edge));
+    }
   }
 
   /// [gather] — a camera lens blur's iris gathered out of its row sums —
   /// on [chain] over [picture], the paper it repeats past it cut to the
-  /// picture: where none of the paper is there, the cut leaves nothing. Its
-  /// blur map is the row [drawn] draw; where none draw it, the row it names
-  /// is none of the cut's, and it blurs at its whole radius
+  /// picture. Its blur map is the row [drawn] draw; where none draw it, the
+  /// row it names is none of the cut's, and it blurs at its whole radius
   /// ([IrisGatherPass.unmapped]).
   void _lens(
     int chain,
@@ -898,21 +976,15 @@ class _TreePlan {
     (int, int, int, int) picture, {
     required _Drawn? drawn,
   }) {
-    final (left, top, right, bottom) = picture;
-    // The first cut of the paper out of a chain's picture — the Gaussian's
-    // the second ([_onThePaper]).
-    final cut = switch (gather.paper) {
-      null => null,
-      final paper => (
-        math.max(paper.left.toInt(), left),
-        math.max(paper.top.toInt(), top),
-        math.min(paper.right.toInt(), right),
-        math.min(paper.bottom.toInt(), bottom),
-      ),
-    };
-    if (cut case (final l, final t, final r, final b) when l >= r || t >= b) {
-      plan.chainMatrix(chain, List.filled(20, 0));
-      return;
+    final paper = gather.paper;
+    final (int, int, int, int)? cut;
+    if (paper == null) {
+      cut = null;
+    } else {
+      cut = _cutOrNothing(chain, paper.rect, picture);
+      if (cut == null) {
+        return;
+      }
     }
     final IrisGatherPass(:iris, :light, :map) = drawn == null
         ? gather.unmapped
@@ -940,7 +1012,10 @@ class _TreePlan {
       threshold: light?.threshold ?? 1,
       saturation: light?.saturation ?? 0,
       linear: light?.linear ?? false,
-      paper: cut,
+      paper: switch ((paper, cut)) {
+        (final paper?, final cut?) => (rect: cut, edge: _edgeOf(paper.edge)),
+        _ => null,
+      },
     ), map: read);
   }
 
@@ -1126,6 +1201,14 @@ GpuMapChannel _channelOf(IrisMapChannel channel) => switch (channel) {
   IrisMapChannel.green => GpuMapChannel.green,
   IrisMapChannel.blue => GpuMapChannel.blue,
   IrisMapChannel.alpha => GpuMapChannel.alpha,
+};
+
+/// [edge] by the engine's id.
+GpuEdge _edgeOf(BlurEdge edge) => switch (edge) {
+  BlurEdge.black => GpuEdge.black,
+  BlurEdge.replicate => GpuEdge.replicate,
+  BlurEdge.reflect => GpuEdge.reflect,
+  BlurEdge.wrapAround => GpuEdge.wrapAround,
 };
 
 /// The rect [row] stands for over [paper], as a buffer holding it covers

@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../models/brush_hand_settings.dart';
 import '../models/brush_preset.dart';
 import '../models/import/import_warning.dart';
+import 'anicel_file_head.dart';
 import 'brush_hand_overlay.dart';
 
 /// The extension of a brush file Anicel writes itself.
@@ -89,34 +90,11 @@ String encodeBrushPack(BrushPack pack) => jsonEncode({
 });
 
 BrushPack decodeBrushPack(String source) {
-  final Object? decoded;
-  try {
-    decoded = jsonDecode(source);
-  } on FormatException {
-    throw const BrushPackFormatException(_unreadable);
-  }
-  if (decoded is! Map<String, dynamic>) {
-    throw const BrushPackFormatException(_unreadable);
-  }
-  final version = decoded['anicelBrushPack'];
-  if (version is! int) {
-    throw const BrushPackFormatException(
-      ImportWarning(
-        'brushPackNotOurs',
-        'This file is not an Anicel brush file.',
-      ),
-    );
-  }
-  if (version > brushPackVersion) {
-    throw BrushPackFormatException(
-      ImportWarning(
-        'brushPackNewer',
-        'This brush file was written by a newer version of Anicel '
-            '(format {version}); this build reads up to {readable}.',
-        {'version': '$version', 'readable': '$brushPackVersion'},
-      ),
-    );
-  }
+  final decoded = readAnicelFileHead(
+    source,
+    _brushPackFile,
+    refuse: (reason) => throw BrushPackFormatException(reason),
+  );
   final presetsJson = decoded['presets'];
   if (presetsJson is! List || presetsJson.isEmpty) {
     throw const BrushPackFormatException(
@@ -147,6 +125,22 @@ BrushPack decodeBrushPack(String source) {
   }
   return BrushPack(presets: presets, handSettings: hand);
 }
+
+const AnicelFileKind _brushPackFile = (
+  key: 'anicelBrushPack',
+  readable: brushPackVersion,
+  unreadable: _unreadable,
+  notOurs: ImportWarning(
+    'brushPackNotOurs',
+    'This file is not an Anicel brush file.',
+  ),
+  newer: (
+    key: 'brushPackNewer',
+    template:
+        'This brush file was written by a newer version of Anicel '
+        '(format {version}); this build reads up to {readable}.',
+  ),
+);
 
 /// What a file that is not JSON, or not a JSON object, is told.
 const _unreadable = ImportWarning(

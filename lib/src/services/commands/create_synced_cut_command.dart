@@ -40,6 +40,7 @@ class CreateSyncedCutCommand implements Command {
     required this.newGroupIdBySource,
     required this.newSyncId,
     required this.landing,
+    this.roomAfter = 0,
   });
 
   final ProjectRepository repository;
@@ -60,6 +61,10 @@ class CreateSyncedCutCommand implements Command {
 
   /// Where the new cut lands — in the timeline open.
   final CutLanding landing;
+
+  /// The frames kept clear behind it — the last of a block's, the empty
+  /// end of the band it came from ([cutLandingInBlock]).
+  final int roomAfter;
 
   CutId? _previousActiveCutId;
   LayerLinkRegistry? _registryBefore;
@@ -113,9 +118,9 @@ class CreateSyncedCutCommand implements Command {
       );
       final inserted = projectWithCutInserted(
         project,
-        trackId: landing.trackId,
+        slot: (trackId: landing.trackId, index: landing.index),
         cut: made,
-        index: landing.index,
+        roomAfter: roomAfter,
       );
       _gapsBefore = inserted.gapsBefore;
       return inserted.project.copyWith(

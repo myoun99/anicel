@@ -10,8 +10,8 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use super::super::iris::{Focus, Iris};
-use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, WHITE, pattern, tiles};
-use super::super::{GROUP, TileRect};
+use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, WHITE, mirrored, pattern, tiles, wrapped};
+use super::super::{Edge, GROUP, Hands, Paper, TileRect};
 use super::{BlurMap, Lens, LensBlur, Light, MOST_FRINGE, MapChannel, gather_share, sums_bytes};
 use crate::device::Engine;
 use crate::kernels::effects::tests::rgba;
@@ -60,6 +60,12 @@ fn lens(radius: f64) -> Lens {
     }
 }
 
+/// The paper `rect`, its edge pixels read again past it — AE's Repeat Edge
+/// Pixels, the menu's Replicate.
+fn repeating(rect: [i32; 4]) -> Paper {
+    Paper { rect, edge: Edge::Repeat }
+}
+
 /// A blur map for `blurred`: its pixels, the channel read and its focus.
 type Map<'a> = (&'a dyn Fn(i32, i32) -> u32, MapChannel, Focus);
 
@@ -92,7 +98,7 @@ fn blurred_in(
         focus,
     });
     let tiles = tiles(engine, rect, pixel);
-    let out = blur.run_in(engine, &tiles, rect, picture, (lens, map), (room, pace))?;
+    let out = blur.run_in(engine, (&tiles, rect, [Hands::Tiles; 2]), picture, (lens, map), (room, pace))?;
     Some(Blurred::read(engine, rect, &out))
 }
 
@@ -255,7 +261,7 @@ fn past_the_paper_its_edge_repeats() {
         _ if (10..20).contains(&x) && (10..20).contains(&y) => grey(0),
         _ => rgba(255, 0, 0, 255),
     };
-    let blur = whole(&Lens { paper: Some(paper), ..lens(1.5) }, pixel);
+    let blur = whole(&Lens { paper: Some(repeating(paper)), ..lens(1.5) }, pixel);
     assert_eq!(blur.at(10, 10), grey(113));
     assert_eq!(blur.at(11, 11), grey(28));
     assert_eq!(blur.at(19, 19), grey(113));
@@ -263,6 +269,43 @@ fn past_the_paper_its_edge_repeats() {
     assert_eq!(blur.at(15, 10), grey(0));
     for (x, y) in [(9, 9), (9, 15), (20, 15), (15, 20), (64, 64)] {
         assert_eq!(blur.at(x, y), 0, "({x}, {y}) off the paper");
+    }
+}
+
+/// 🗣️I-226-Q4 A (유저 2026-12-16): the menu's Replicate, Reflect and Wrap
+/// Around read past the paper as if it went on, its edge pixels again,
+/// mirrored or wrapped round, however far the iris reaches — what a lens
+/// keeping to no paper puts on a picture laid out so by hand, on the
+/// paper, and nothing off it. A paper four wide is reached past its far
+/// side; in bands of six rows the sums hold the rows past the paper, each
+/// as the edge reads it; and so they do past a picture that is the paper.
+#[test]
+fn past_the_paper_it_reads_as_its_edge_has_it() {
+    let paper = [10, 20, 14, 40];
+    let [left, top, right, bottom] = paper;
+    let edges: [(Edge, fn(i32, [i32; 2]) -> i32); 3] = [
+        (Edge::Repeat, |p, [first, end]| p.clamp(first, end - 1)),
+        (Edge::Reflect, mirrored),
+        (Edge::Wrap, wrapped),
+    ];
+    let picture = ONE_TILE.pixels();
+    // Sixteen rows of sums: the tile's bytes, bands of six rows.
+    let bands = sums_bytes([0, 0, 128, 16])[0];
+    let ways = [("whole", picture, room(rig().engine)), ("bands", picture, bands), ("flush", paper, bands)];
+    for (edge, lands) in edges {
+        let laid = |x: i32, y: i32| pattern(lands(x, [left, right]), lands(y, [top, bottom]));
+        let by_hand = blurred(ONE_TILE, picture, &lens(5.5), laid, None).expect("by hand");
+        let lens = Lens { paper: Some(Paper { rect: paper, edge }), ..lens(5.5) };
+        for (how, picture, room) in ways {
+            let got = blurred_in(ONE_TILE, picture, (&lens, None), pattern, (room, quick()));
+            let got = got.unwrap_or_else(|| panic!("{edge:?} {how}: {}", crate::last_error()));
+            for (x, y) in (0..128).flat_map(|y| (0..128).map(move |x| (x, y))) {
+                let on = (left..right).contains(&x) && (top..bottom).contains(&y);
+                let want = if on { by_hand.at(x, y) } else { 0 };
+                assert_eq!(got.at(x, y), want, "{edge:?} {how} ({x}, {y})");
+            }
+        }
+        assert!((top..bottom).any(|y| by_hand.at(left, y) != 0), "⛔premise: the paper shows");
     }
 }
 
@@ -357,10 +400,10 @@ fn a_lens_past_its_range_is_refused() {
         Lens { fringe: -1.0, ..lens(1.5) },
         Lens { fringe: MOST_FRINGE + 0.5, ..lens(1.5) },
         Lens { fringe: f64::NAN, ..lens(1.5) },
-        Lens { paper: Some([10, 10, 10, 20]), ..lens(1.5) },
-        Lens { paper: Some([10, 20, 20, 10]), ..lens(1.5) },
-        Lens { paper: Some([-1, 0, 20, 20]), ..lens(1.5) },
-        Lens { paper: Some([0, 0, 129, 20]), ..lens(1.5) },
+        Lens { paper: Some(repeating([10, 10, 10, 20])), ..lens(1.5) },
+        Lens { paper: Some(repeating([10, 20, 20, 10])), ..lens(1.5) },
+        Lens { paper: Some(repeating([-1, 0, 20, 20])), ..lens(1.5) },
+        Lens { paper: Some(repeating([0, 0, 129, 20])), ..lens(1.5) },
         Lens { radius: -1.0, ..lens(1.5) },
         Lens { light: Light { gain: -1.0, ..Light::STORED }, ..lens(1.5) },
     ];
@@ -388,7 +431,7 @@ fn a_map_short_of_its_rectangle_is_refused() {
     };
     let picture = two.pixels();
     let white = tiles(engine, two, |_, _| WHITE);
-    assert!(blur.run(engine, &white, two, picture, &lens(1.5), Some(map)).is_none());
+    assert!(blur.run(engine, (&white, two, [Hands::Tiles; 2]), picture, &lens(1.5), Some(map)).is_none());
 }
 
 // ---- The ledger ----
@@ -429,7 +472,7 @@ fn scenes() -> Vec<([i32; 4], Lens, Option<(MapChannel, Focus)>)> {
         radius: 7.25,
         fringe: 250.0,
         light: boosted,
-        paper: Some([-90, 20, 240, 190]),
+        paper: Some(repeating([-90, 20, 240, 190])),
     };
     let pentagon = Lens {
         iris: turned(5, 0.5, 0.4, [-0.8, 0.6]),
@@ -440,10 +483,18 @@ fn scenes() -> Vec<([i32; 4], Lens, Option<(MapChannel, Focus)>)> {
         focal: 100.5,
         inverts: true,
     };
+    // I-226-Q4 A: the menu's two edges past the walk's, the paper narrower
+    // than the iris across.
+    let paper = |edge| Lens {
+        paper: Some(Paper { rect: [-60, 30, -52, 220], edge }),
+        ..lens(9.5)
+    };
     vec![
         (LEDGER_TILES.pixels(), lens(3.0), None),
         ([-100, 10, 250, 200], hexagon, None),
         ([-128, 3, 129, 256], pentagon, Some((MapChannel::Luminance, focus))),
+        ([-100, 10, 250, 240], paper(Edge::Reflect), None),
+        ([-100, 10, 250, 240], paper(Edge::Wrap), None),
     ]
 }
 
@@ -502,7 +553,8 @@ fn a_map_past_a_binding_is_refused() {
     let bytes = map_tiles.size();
     for (room, kept) in [(bytes, true), (bytes - 1, false)] {
         let lens = (&lens(1.5), Some(map));
-        let out = blur.run_in(engine, &picture_tiles, ONE_TILE, ONE_TILE.pixels(), lens, (room, quick()));
+        let handed = (&picture_tiles, ONE_TILE, [Hands::Tiles; 2]);
+        let out = blur.run_in(engine, handed, ONE_TILE.pixels(), lens, (room, quick()));
         assert_eq!(out.is_some(), kept, "a binding of {room}");
     }
 }
@@ -557,7 +609,8 @@ fn a_gather_goes_in_submits_the_budget_holds() {
     let most = pace.chunk(gather_share(3, false), GROUP * GROUP);
     let tiles = tiles(&engine, LEDGER_TILES, pattern);
     let before = engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
-    let out = blur.run_in(&engine, &tiles, LEDGER_TILES, picture, (&lens, None), (room(&engine), pace));
+    let handed = (&tiles, LEDGER_TILES, [Hands::Tiles; 2]);
+    let out = blur.run_in(&engine, handed, picture, (&lens, None), (room(&engine), pace));
     assert!(out.is_some(), "the blur ran");
     let gathers: Vec<u64> = engine
         .queue
@@ -603,7 +656,8 @@ fn a_row_of_the_iris_charges() {
         let run = || {
             let started = std::time::Instant::now();
             let lens = (&lens(radius), None);
-            let out = blur.run_in(engine, &tiles, rect, picture, lens, (room(engine), quick()));
+            let handed = (&tiles, rect, [Hands::Tiles; 2]);
+            let out = blur.run_in(engine, handed, picture, lens, (room(engine), quick()));
             let out = out.expect("blur");
             crate::testing::done_here(engine).expect("done");
             drop(out);

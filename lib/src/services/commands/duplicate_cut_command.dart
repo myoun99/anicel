@@ -31,6 +31,7 @@ class DuplicateCutCommand implements Command {
     required this.frameIdMap,
     this.index,
     this.leadingGapFrames = 0,
+    this.roomAfter = 0,
   });
 
   final ProjectRepository repository;
@@ -46,6 +47,10 @@ class DuplicateCutCommand implements Command {
   /// The copy's walk-in into the gap it lands in — a paste's, where a new
   /// cut would land there ([CutLanding]).
   final int leadingGapFrames;
+
+  /// The frames kept clear behind the copy — the last of a block's, the
+  /// empty end of the band it came from ([cutLandingInBlock]).
+  final int roomAfter;
 
   CutId? _previousActiveCutId;
   bool _hasExecuted = false;
@@ -63,6 +68,7 @@ class DuplicateCutCommand implements Command {
       frameIdMap: frameIdMap,
     ).copyWith(leadingGapFrames: leadingGapFrames),
     index: index,
+    roomAfter: roomAfter,
   );
 
   @override

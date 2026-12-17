@@ -119,6 +119,11 @@ class BrushFrameEditSessionStore {
     return next;
   }
 
+  /// A session of nothing at the canvas's size, kept for no cel — what a
+  /// cel whose picture would not read is shown as meanwhile
+  /// (`BrushFrameEditingCoordinator.activeSessionState`).
+  BrushEditSessionState keptByNone() => _createBlankSessionState();
+
   /// Drops the least-recently-used sessions beyond [retainLimit] (R13).
   ///
   /// Sessions are DERIVED state: the durable dabs live in the frame store,

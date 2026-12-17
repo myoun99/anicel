@@ -13,9 +13,16 @@ import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
 import '../../models/project.dart';
-import '../../models/property_track.dart'
-    show KeyValueSpace, PropertyTrack;
-import '../../models/property_track_cut.dart' show trackClearedOver;
+import '../../models/property_track.dart' show PropertyTrack;
+import '../../models/property_track_cut.dart'
+    show
+        LaneValues,
+        colourValues,
+        numberValues,
+        placeValues,
+        sameNumber,
+        scaleValues,
+        trackClearedOver;
 import '../../models/track_transitions.dart' show cutDrawnFrameCount;
 import '../../models/transform_track.dart';
 import '../commands/link_mirror.dart'
@@ -1439,7 +1446,7 @@ final class _Keeping {
   /// where none is given.
   PropertyTrack<T> lane<T>(
     PropertyTrack<T> track,
-    _LaneValues<T> values, {
+    LaneValues<T> values, {
     required T rest,
     T? unkeyed,
   }) {
@@ -1505,7 +1512,7 @@ LayerEffect _effectKept(LayerEffect fx, _Keeping keeping) {
       for (final MapEntry(key: id, value: keys) in fx.colors.entries)
         id: keeping.lane(
           keys,
-          _colours,
+          colourValues,
           rest: fx.specOf(id)!.defaultValue.toInt(),
         ),
     },
@@ -1527,7 +1534,7 @@ EffectParameter _parameterKept(
   value: keeping.unkeyedAfter(parameter.value, spec.defaultValue),
   track: keeping.lane(
     parameter.track,
-    (space: spec.keySpace, same: _sameNumber),
+    (space: spec.keySpace, same: sameNumber),
     rest: spec.defaultValue,
     unkeyed: parameter.value,
   ),
@@ -1541,61 +1548,22 @@ TransformTrack _transformKept(TransformTrack track, _Keeping keeping) {
   }
   final rest = keeping.paper;
   return TransformTrack.properties(
-    anchorPoint: keeping.lane(track.anchorPoint, _places, rest: rest.center),
-    position: keeping.lane(track.position, _places, rest: rest.center),
+    anchorPoint: keeping.lane(
+      track.anchorPoint,
+      placeValues,
+      rest: rest.center,
+    ),
+    position: keeping.lane(track.position, placeValues, rest: rest.center),
     scale: keeping.lane(
       track.scale,
-      _scales,
+      scaleValues,
       rest: CanvasPoint(x: rest.scaleX, y: rest.scaleY),
     ),
     rotation: keeping.lane(
       track.rotation,
-      _numbers,
+      numberValues,
       rest: rest.rotationDegrees,
     ),
-    opacity: keeping.lane(track.opacity, _numbers, rest: 1.0),
+    opacity: keeping.lane(track.opacity, numberValues, rest: 1.0),
   );
 }
-
-/// What a lane's values are to a cut ([trackClearedOver]): how they walk
-/// between keys, and whether two of them show as one.
-typedef _LaneValues<T> = ({
-  KeyValueSpace<T> space,
-  bool Function(T a, T b) same,
-});
-
-/// A number's: a cut's half paced anew reads its curve within a millionth
-/// of the value.
-const _LaneValues<double> _numbers = (
-  space: doubleKeySpace,
-  same: _sameNumber,
-);
-
-bool _sameNumber(double a, double b) =>
-    (a - b).abs() <= 1e-6 * (a.abs() > 1 ? a.abs() : 1);
-
-/// A scale's: its two numbers, each a number's.
-const _LaneValues<CanvasPoint> _scales = (
-  space: pointKeySpace,
-  same: _sameScale,
-);
-
-bool _sameScale(CanvasPoint a, CanvasPoint b) =>
-    _sameNumber(a.x, b.x) && _sameNumber(a.y, b.y);
-
-/// A place on a path's: a half of a path cut is measured anew in its own
-/// 256 steps ([CubicWalk]), within a hundredth of a pixel of where the
-/// whole put it.
-const _LaneValues<CanvasPoint> _places = (
-  space: pathKeySpace,
-  same: _samePlace,
-);
-
-bool _samePlace(CanvasPoint a, CanvasPoint b) =>
-    (a.x - b.x).abs() <= 1e-2 && (a.y - b.y).abs() <= 1e-2;
-
-/// A colour's: its channels are rounded on its way, so only the very
-/// colour is the same.
-const _LaneValues<int> _colours = (space: argbKeySpace, same: _sameColour);
-
-bool _sameColour(int a, int b) => a == b;

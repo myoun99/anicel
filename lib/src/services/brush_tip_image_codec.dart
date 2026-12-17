@@ -43,34 +43,34 @@ Future<BrushTipMask> decodeBrushTipImage(
   }
   // A picture the engine's codec refuses is read by the app itself, as it
   // is at every image door (`package_picture.dart`, F-663).
-  final ui.Codec codec;
-  try {
-    codec = await ui.instantiateImageCodec(bytes);
-  } on Exception {
-    final picture = await readPictureByPackage(bytes);
-    return brushTipMaskFromCoverage(
-      brushTipCoverageOfRgba(picture.rgba),
-      size: (width: picture.width, height: picture.height),
-      id: id,
-    );
-  }
+  final picture = await byEngineElsePackage(
+    () => _readByEngine(bytes),
+    () => readPictureByPackage(bytes),
+  );
+  return brushTipMaskFromCoverage(
+    brushTipCoverageOfRgba(picture.rgba),
+    size: (width: picture.width, height: picture.height),
+    id: id,
+  );
+}
+
+/// The first picture of [bytes] through the engine's codec, as straight
+/// RGBA; throws where the codec refuses it.
+Future<({Uint8List rgba, int width, int height})> _readByEngine(
+  Uint8List bytes,
+) async {
+  final codec = await ui.instantiateImageCodec(bytes);
   final ui.Image image;
   try {
-    image = (await codec.getNextFrame()).image;
+    image = (await engineFrameOf(codec)).image;
   } finally {
     codec.dispose();
   }
   try {
-    final byteData = await image.toByteData(
-      format: ui.ImageByteFormat.rawStraightRgba,
-    );
-    if (byteData == null) {
-      throw const FormatException('image pixels unavailable');
-    }
-    return await brushTipMaskFromCoverage(
-      brushTipCoverageOfRgba(byteData.buffer.asUint8List()),
-      size: (width: image.width, height: image.height),
-      id: id,
+    return (
+      rgba: await straightRgbaOf(image),
+      width: image.width,
+      height: image.height,
     );
   } finally {
     image.dispose();

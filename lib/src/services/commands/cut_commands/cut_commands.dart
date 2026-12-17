@@ -507,27 +507,16 @@ class _CutCommands {
         leaving: leaving,
       );
 
-  /// Copies [sourceCutId] into [targetTrackId] at [index] — the track's end
-  /// when null.
-  DuplicatedCut duplicateCut({
-    required CutId sourceCutId,
-    required TrackId targetTrackId,
-    String? newName,
-    int? index,
-  }) => copyCut(
-    _coordinator._requireCut(sourceCutId),
-    landing: (trackId: targetTrackId, index: index, leadingGapFrames: 0),
-    newName: newName,
-  );
-
-  /// Copies [source] onto [landing] as a cut of its own: a cut this project
-  /// holds, or one a board holds (I-150), which may be gone from it since,
-  /// or never have been this project's.
+  /// Copies [source] onto [placed]'s landing as a cut of its own, its room
+  /// kept clear behind it ([cutLandingInBlock]): a cut this project holds,
+  /// or one a board holds (I-150), which may be gone from it since, or
+  /// never have been this project's.
   DuplicatedCut copyCut(
     Cut source, {
-    required CutLanding landing,
+    required CutInBlock placed,
     String? newName,
   }) {
+    final landing = placed.landing;
     final plan = planDuplicateCutCommandInput(
       project: _coordinator.repository.requireProject(),
       sourceCut: source,
@@ -545,6 +534,7 @@ class _CutCommands {
         frameIdMap: plan.frameIdMap,
         index: landing.index,
         leadingGapFrames: landing.leadingGapFrames,
+        roomAfter: placed.roomAfter,
       ),
     );
     return (

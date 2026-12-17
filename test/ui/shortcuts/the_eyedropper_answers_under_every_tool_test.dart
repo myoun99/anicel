@@ -20,7 +20,6 @@ import 'package:anicel/src/ui/canvas/canvas_under_the_hand.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 
-import '../../helpers/dart_sources.dart';
 import '../../helpers/panel_finders.dart';
 import '../timeline/timeline_cell_probe.dart';
 
@@ -132,11 +131,11 @@ void main() {
     }
   });
 
-  testWidgets('🚨Alt held is the eyedropper under every tool whose own drag '
-      'does not read Alt, and letting go gives the tool back', (tester) async {
-    // ⛔Spelled here, not asked of the predicate: an oracle that follows the
-    // code it checks agrees with whatever the code says.
-    const keepsItsAlt = {CanvasTool.select, CanvasTool.shape, CanvasTool.move};
+  // 🗣️F-714-Q1 (유저 2026-12-16 「겹치는경우는 그냥 b로」): held before a
+  // press, Alt is the eyedropper's under the select, move and shape tools
+  // too. ↩️They kept it (F-299-Q1, F-672-Q1).
+  testWidgets('🚨Alt held is the eyedropper under every tool, and letting '
+      'go gives the tool back', (tester) async {
     final brush = await pumpShell(tester);
     await aMouseOnTheCanvas(tester);
     for (final tool in CanvasTool.values) {
@@ -145,7 +144,7 @@ void main() {
       await tester.pump();
       expect(
         brush.value.tool,
-        keepsItsAlt.contains(tool) ? tool : CanvasTool.eyedropper,
+        CanvasTool.eyedropper,
         reason: '${tool.name}, Alt held',
       );
       await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
@@ -270,14 +269,11 @@ void main() {
 
   // 🗣️F-672 (유저 2026-12-09): 「alt통한 스포이트 단축키, 도구 불문하고
   // 작동하도록. 지금 선택도구인상태로 누르면 작동안함」 — and F-672-Q1
-  // 「지금대로」: the tools whose own drag reads Alt keep it (F-299-Q1), and
-  // under every other the press is the eyedropper's, as under the brush.
+  // 「지금대로」 — then F-714-Q1 (2026-12-16): under every tool the press
+  // is the eyedropper's, as under the brush.
   testWidgets('🚨Alt held with the hand on no canvas, a press onto it with '
-      'no hover before it is the eyedropper\'s under every tool whose own '
-      'drag does not read Alt — nothing done, the tool back as the hand '
-      'leaves', (tester) async {
-    // ⛔Spelled here, not asked of the predicate (above).
-    const keepsItsAlt = {CanvasTool.select, CanvasTool.shape, CanvasTool.move};
+      'no hover before it is the eyedropper\'s under every tool — nothing '
+      'done, the tool back as the hand leaves', (tester) async {
     final brush = await pumpShell(tester);
     final history = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
@@ -285,7 +281,6 @@ void main() {
         .historyManager;
     final at = visibleCanvasPoint(tester);
     for (final tool in CanvasTool.values) {
-      if (keepsItsAlt.contains(tool)) continue;
       for (final kind in const [
         PointerDeviceKind.stylus,
         PointerDeviceKind.touch,
@@ -355,16 +350,22 @@ void main() {
 
   // 🔎I-110 (검증/서피스 11-17, 실기): Alt pressed while a lasso fill was
   // traced painted nothing — the eyedropper took the tool from under the
-  // drag. A held key waits for what the canvas is in the middle of — a
-  // stroke, a drag on a selection layer — as a mapped button does, and then
-  // takes the tool.
-  testWidgets('🚨Alt pressed in the middle of a drag takes the tool only as '
-      'the hand comes up, under every tool', (tester) async {
+  // drag. 🗣️F-714-Q3 a (유저 2026-12-16, 「놓을 때까지 도구의 것」): a key
+  // pressed in the middle of a press — a stroke, a drag on a selection
+  // layer — is the press's till it is let go: the hand up with it held
+  // takes no tool. ↩️It waited for the hand and then took the tool —
+  // under the move tool, landing the box that Alt had scaled (F-615-Q2).
+  testWidgets('🚨Alt pressed in the middle of a drag is the drag\'s till it '
+      'is let go — the hand up with it held takes no tool, under every '
+      'tool', (tester) async {
     // ⛔Spelled here, not asked of the code: the tools whose press is a
     // drag the canvas is in the middle of — a stroke, a selection layer's
     // outline, a text box traced, the stamp's trail (the cut before it put
     // a piece in the hand).
     const dragged = {
+      CanvasTool.select,
+      CanvasTool.move,
+      CanvasTool.shape,
       CanvasTool.brush,
       CanvasTool.eraser,
       CanvasTool.fillShape,
@@ -372,14 +373,12 @@ void main() {
       CanvasTool.cutStamp,
       CanvasTool.text,
     };
-    const keepsItsAlt = {CanvasTool.select, CanvasTool.shape, CanvasTool.move};
     // Where the drag leaves the tool, Alt or none: a fresh cut arms its
     // stamp ([WorkspaceBrushPresets.armStampOnFreshCut]).
     const endsAt = {CanvasTool.cut: CanvasTool.cutStamp};
     final brush = await pumpShell(tester);
     final at = visibleCanvasPoint(tester);
     for (final tool in CanvasTool.values) {
-      if (keepsItsAlt.contains(tool)) continue;
       await take(tester, brush, tool);
       final hand = await tester.startGesture(
         at,
@@ -403,7 +402,7 @@ void main() {
       await tester.pump();
       expect(
         brush.value.tool,
-        CanvasTool.eyedropper,
+        dragged.contains(tool) ? endsAt[tool] ?? tool : CanvasTool.eyedropper,
         reason: '${tool.name}, the hand up with Alt held',
       );
       await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
@@ -576,71 +575,4 @@ void main() {
     });
   }
 
-  test('the tools that keep their Alt are the three whose drag reads it', () {
-    expect(
-      [
-        for (final tool in CanvasTool.values)
-          if (canvasToolReadsAlt(tool)) tool,
-      ],
-      [CanvasTool.select, CanvasTool.move, CanvasTool.shape],
-      reason: 'the selection subtracts with it, the transform scales about '
-          'the far corner — F-299-Q1 —, and the shape tool draws a box from '
-          'its centre (I-190-Q2)',
-    );
-  });
-
-  /// ⛔The predicate is a second place that has to know who reads Alt, so
-  /// the first is counted: another reader on the canvas turns this red, and
-  /// whoever adds it says which tool keeps its Alt.
-  test('⛔Alt is read by the selection\'s drag, the transform\'s and the '
-      'shape tool\'s, and by nothing else on the canvas', () {
-    final readers = <String>[];
-    var scanned = 0;
-    for (final file in dartFilesUnder('lib/src/ui')) {
-      scanned += 1;
-      for (final line in file.readAsLinesSync()) {
-        final comment = line.indexOf('//');
-        final code = comment < 0 ? line : line.substring(0, comment);
-        if (code.contains('isAltPressed')) {
-          readers.add(libPath(file));
-        }
-      }
-    }
-    expect(scanned, greaterThan(300), reason: 'the scan found lib/src/ui');
-    expect(readers..sort(), [
-      // The transform box's scale modifier, the marquee's combine mode, and
-      // the shape tool's box drawn from its centre (I-190-Q2).
-      'lib/src/ui/canvas/canvas_selection_layer.dart',
-      'lib/src/ui/canvas/canvas_selection_layer.dart',
-      'lib/src/ui/canvas/canvas_selection_layer.dart',
-      // Off the canvas: a notch turned with Alt zooms a sheet's frames
-      // (I-155 — After Effects' and Premiere Pro's zoom of time).
-      'lib/src/ui/input/wheel_law.dart',
-      // The held keys: a modifier going down with Alt held, under a tool
-      // that keeps its Alt by the predicate above, holds nothing — whatever
-      // Alt holds (F-299-Q1, F-603). It reads the predicate; it keeps none.
-      'lib/src/ui/shortcuts/editor_key_holds.dart',
-      // A key that is modifiers alone, pressed with just its own held
-      // (F-603) — a key, no tool's.
-      'lib/src/ui/shortcuts/editor_shortcut_bindings.dart',
-      // Modifiers pressed alone — Alt among them, held or not: one gone down
-      // with nothing after it is a press of its own (I-19, F-603-Q1, card
-      // a-held-modifiers-repeat-is-heard-as-a-press). It keeps no tool's Alt.
-      'lib/src/ui/shortcuts/lone_modifiers.dart',
-      // Whether a modifier's key is held, asked for every reader of one as
-      // the engine may have let go of it (F-603) — no tool's.
-      'lib/src/ui/shortcuts/shortcut_activator_codec.dart',
-      // The shortcut window, hearing a chord being typed in — and its
-      // keyboard drawing, showing the keys under the modifiers held
-      // (the-shortcut-window-reads-like-the-pros-Q4).
-      'lib/src/ui/shortcuts/shortcut_settings_dialog.dart',
-      'lib/src/ui/shortcuts/shortcut_settings_dialog.dart',
-      // Off the canvas: a header graph's Alt-click on a line, which picks
-      // its keys (graph-key-pick-rest, AE's graph editor) — and its box's
-      // corner pulled with Ctrl+Alt, which tapers or moves a side of it
-      // (graph-box-handles-more ⓑ ⓒ, AE's transform box).
-      'lib/src/ui/timeline/timeline_lane_graph.dart',
-      'lib/src/ui/timeline/timeline_lane_graph.dart',
-    ]);
-  });
 }

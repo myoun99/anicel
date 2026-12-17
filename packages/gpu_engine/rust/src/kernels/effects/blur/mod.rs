@@ -9,16 +9,24 @@
 //! - `lens` — fx Camera Lens Blur: its row sums, its light, and the mean
 //!   of each pixel's iris over them.
 //! - `iris` — the lens blur's iris, the table its gather reads rows by.
+//! - `colour` — no blur: a chain's colour matrix where a blur hands it a
+//!   plane or it hands one to a blur, kept here as it reads and stores a
+//!   pixel as they do (I-226 ①).
+//! - `mix` — no blur: what an op of a chain put laid against what it was
+//!   handed, or what the chain was — AE's Effect Opacity, an adjustment's
+//!   mix (I-226 ②) —, kept here as `colour` is.
 //!
 //! They read and store a pixel alike, and keep it premultiplied on the
 //! 16-bit scale in planes between their passes (`held.wgsl`) — one way in
 //! and one way out, so two blurs of one picture cannot store it apart.
 
 pub(crate) mod boxes;
+pub(crate) mod colour;
 pub(crate) mod gaussian;
 pub(crate) mod iris;
 pub(crate) mod lens;
 pub(crate) mod line;
+pub(crate) mod mix;
 #[cfg(test)]
 mod pictures;
 
@@ -88,19 +96,64 @@ impl TileRect {
     }
 }
 
+/// What a chain's op hands the next (`kernels::chain`): the tiles,
+/// straight RGBA8 over its rectangle — or, from one blur to the next, the
+/// rectangle's pixels as a blur keeps them between its own passes, two
+/// words a pixel premultiplied on the 16-bit scale (held.wgsl), so no byte
+/// is rounded between the two.
+///
+/// 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — fx 사이 16bit 이상
+/// first, 「기반부터 튼튼하게」.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Hands {
+    Tiles,
+    Plane,
+}
+
+impl Hands {
+    /// Where a pass finds what is handed over `rect`.
+    fn held(self, rect: TileRect) -> Held {
+        match self {
+            Hands::Tiles => Held::Tiles,
+            Hands::Plane => {
+                let [left, top, right, _] = rect.pixels();
+                Held::Handed {
+                    x0: left,
+                    y0: top,
+                    width: (right - left) as u32,
+                }
+            }
+        }
+    }
+
+    /// The bytes it hands over `rect`.
+    pub(crate) fn bytes(self, rect: TileRect) -> u64 {
+        let per_pixel = match self {
+            Hands::Tiles => 4,
+            Hands::Plane => 8,
+        };
+        rect.tiles() * TILE_TEXELS * per_pixel
+    }
+}
+
 /// Where a pass keeps its pixels: the tiles, or a plane of two words a
-/// pixel whose top-left pixel is `x0`, `y0`.
+/// pixel whose top-left pixel is `x0`, `y0` — one of the blur's own two
+/// between its passes, or the one a chain hands in or out ([`Hands`]),
+/// bound where the tiles would be.
 #[derive(Clone, Copy)]
 enum Held {
     Tiles,
     Plane { x0: i32, y0: i32, width: u32 },
+    Handed { x0: i32, y0: i32, width: u32 },
 }
 
 impl Held {
     fn words(self) -> [u32; 4] {
         match self {
             Held::Tiles => [1, 0, 0, 0],
-            Held::Plane { x0, y0, width } => [0, x0 as u32, y0 as u32, width],
+            Held::Plane { x0, y0, width } | Held::Handed { x0, y0, width } => {
+                [0, x0 as u32, y0 as u32, width]
+            }
         }
     }
 }
@@ -131,12 +184,97 @@ fn compile_unzeroed(
     pipeline_unzeroed(engine, &sources(more, own), entry, &[])
 }
 
-/// A blur's sources: held.wgsl and what it needs, `more`, then `own`.
+/// What a blur reads past its paper — Resolve's Border Type, the app's
+/// menu of four (🗣️I-226-Q4 A, 유저 2026-12-16), written once for every blur
+/// in edge.wgsl.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Edge {
+    /// Nothing (Black — the walk's decal).
+    Nothing,
+    /// The nearest pixel inside (Replicate — AE's Repeat Edge Pixels, the
+    /// walk's clamp).
+    Repeat,
+    /// The pixels inside mirrored about the edge, the edge pixel the first
+    /// again (Reflect, fedcba|abcdef).
+    Reflect,
+    /// The paper's other side (Wrap Around).
+    Wrap,
+}
+
+impl Edge {
+    /// The app's menu, in its order: Black, Replicate, Reflect, Wrap Around
+    /// — the ABI's word for each, none past them.
+    pub(crate) fn of_menu(word: u32) -> Option<Self> {
+        [Self::Nothing, Self::Repeat, Self::Reflect, Self::Wrap].get(word as usize).copied()
+    }
+
+    /// edge.wgsl's word for it.
+    pub(crate) fn word(self) -> u32 {
+        match self {
+            Self::Nothing => 1,
+            Self::Repeat => 2,
+            Self::Reflect => 3,
+            Self::Wrap => 4,
+        }
+    }
+
+    /// The run of the paper's lines, [first, end), that reads over the
+    /// lines `span`, [from, to), take as edge.wgsl's `edge_at` has them —
+    /// one run, first to last: held to the paper where nothing is read
+    /// past it; past it its nearest line where it repeats; where it mirrors
+    /// or wraps, the lines they land on, or the whole paper once that run
+    /// would break in two.
+    pub(crate) fn hull(self, [from, to]: [i32; 2], [first, end]: [i32; 2]) -> [i32; 2] {
+        let n = end - first;
+        match self {
+            Self::Nothing => {
+                let from = from.clamp(first, end);
+                [from, to.clamp(from, end)]
+            }
+            Self::Repeat => [from.clamp(first, end - 1), (to - 1).clamp(first, end - 1) + 1],
+            Self::Reflect | Self::Wrap => {
+                let period = if self == Self::Wrap { n } else { 2 * n };
+                // Where edge_at takes a read at `p` (edge.wgsl's own sum —
+                // a wrap's never mirrors), and the paper's length the
+                // line lies in, counted from its first.
+                let at = |p: i32| {
+                    let q = (p - first).rem_euclid(period);
+                    first + if q >= n { period - 1 - q } else { q }
+                };
+                let piece = |p: i32| (p - first).div_euclid(n);
+                let (a, b) = (at(from), at(to - 1));
+                let (low, high) = (a.min(b), a.max(b));
+                match (self, piece(to - 1) - piece(from)) {
+                    (_, 0) => [low, high + 1],
+                    // Over one fold: the paper's last line where it turns
+                    // back from going on, its first where it turns again.
+                    (Self::Reflect, 1) => {
+                        let fold = if piece(from).rem_euclid(2) == 0 { end - 1 } else { first };
+                        [low.min(fold), high.max(fold) + 1]
+                    }
+                    _ => [first, end],
+                }
+            }
+        }
+    }
+}
+
+/// The paper a blur keeps to — [left, top, right, bottom), nothing put past
+/// it — and what it reads past it: one of the menu's edges but Black, a
+/// blur that reads nothing past its picture keeping to none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Paper {
+    pub(crate) rect: [i32; 4],
+    pub(crate) edge: Edge,
+}
+
+/// A blur's sources: held.wgsl, edge.wgsl and what they need, `more`, then
+/// `own`.
 fn sources<'a>(more: &[&'a str], own: &'a str) -> Vec<&'a str> {
     [ISQRT_WGSL, BLEND_WGSL, TILE_WGSL]
         .iter()
         .chain(more)
-        .chain(&[include_str!("held.wgsl"), own])
+        .chain(&[include_str!("held.wgsl"), include_str!("edge.wgsl"), own])
         .copied()
         .collect()
 }
@@ -153,11 +291,11 @@ fn sources<'a>(more: &[&'a str], own: &'a str) -> Vec<&'a str> {
 fn checked(
     engine: &Engine,
     tiles: &wgpu::Buffer,
-    (rect, room): (TileRect, u64),
+    (rect, [from, to], room): (TileRect, [Hands; 2], u64),
     planes: &[u64],
     groups: impl Iterator<Item = (u32, u32)>,
 ) -> Option<()> {
-    let bytes = rect.tiles() * TILE_TEXELS * 4;
+    let bytes = from.bytes(rect);
     if rect.tiles() == 0 || tiles.size() < bytes {
         return fail(format!(
             "{rect:?} is {} tiles; the buffer holds {} bytes",
@@ -167,6 +305,10 @@ fn checked(
     }
     if tiles.size() > room {
         return fail(format!("tiles of {} bytes exceed a binding of {room}", tiles.size()));
+    }
+    if to.bytes(rect) > room {
+        let put = to.bytes(rect);
+        return fail(format!("what it puts, {put} bytes, exceeds a binding of {room}"));
     }
     fits(engine, planes, groups)
 }
@@ -216,34 +358,66 @@ fn held_words(from: Held, to: Held, rect: TileRect) -> Vec<u32> {
     words
 }
 
-/// Runs `dispatches` of `pipeline` over `tiles` — straight RGBA8 over
-/// `rect` — with planes of `plane` bytes between them, on bindings of
-/// `room` bytes, and `taps` bound fifth where given; returns the tiles the
-/// last one put, nothing where it put none. Submits the work; the caller
-/// waits. The dispatches may be a picture's bands one after another
-/// ([`bands`]), each reading the tiles first and putting them last: the
-/// planes go to each in turn.
+/// Which of the two planes each of `dispatches` reads and puts — none
+/// where it reads or puts the tiles: a read the plane the last put went
+/// to, a put the other.
 ///
-/// The planes and the tiles put are the engine's spares
-/// (`composite/spares.rs`): the planes come back as this returns, the
-/// tiles as their holder lets go.
+/// 🚨NOT BY ITS PLACE AMONG THE DISPATCHES (board a-gaussian-blur-in-bands-
+/// lays-other-bytes-each-time-on-the-galaxy, 브러시/렌더링 12-15): bands of
+/// two passes each put every band's plane in the first, the next band's
+/// rows putting it right after the band before's columns read it — and on
+/// the Galaxy Tab's Adreno the rows near the bands' edges came out other
+/// bytes each time, though wgpu set a barrier between the two. A compute
+/// pass a dispatch, or the next band's rows put in the other plane, laid
+/// the same bytes each time and the whole's.
+fn plane_turns(dispatches: &[Dispatch]) -> Vec<[Option<usize>; 2]> {
+    let mut last = 1;
+    dispatches
+        .iter()
+        .map(|dispatch| {
+            let read = matches!(dispatch.from, Held::Plane { .. }).then_some(last);
+            let put = matches!(dispatch.to, Held::Plane { .. }).then(|| {
+                last ^= 1;
+                last
+            });
+            [read, put]
+        })
+        .collect()
+}
+
+/// Runs `dispatches` of `pipeline` over `tiles` — what is handed in over
+/// `rect` (`hands[0]`) — with planes of `plane` bytes between them, on
+/// bindings of `room` bytes, and `taps` bound fifth where given; returns
+/// what the last one put, as `hands[1]` says, nothing where it put none.
+/// Submits the work; the caller waits. The dispatches may be a picture's
+/// bands one after another ([`bands`]), each reading what is handed in
+/// first and putting what it hands out last: the planes go to each in
+/// turn.
+///
+/// The planes and what it puts are the engine's spares
+/// (`composite/spares.rs`): the planes come back as this returns, what it
+/// puts as its holder lets go.
 fn run(
     engine: &Engine,
     pipeline: &wgpu::ComputePipeline,
-    (tiles, rect): (&wgpu::Buffer, TileRect),
+    (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
     (plane_bytes, room): (u64, u64),
     dispatches: &[Dispatch],
     taps: Option<&wgpu::Buffer>,
 ) -> Option<Lent> {
     let groups = dispatches.iter().map(|d| d.groups);
-    checked(engine, tiles, (rect, room), &[plane_bytes], groups)?;
-    // A pass between two others reads one plane and puts the other — and a
-    // pass alone holds none, so its blur goes whole, in one dispatch.
-    let planes: Vec<Lent> = (0..if dispatches.len() > 1 { 2 } else { 0 })
-        .map(|_| engine.spares.of(engine, plane_bytes))
-        .collect();
+    checked(engine, tiles, (rect, hands, room), &[plane_bytes], groups)?;
+    // The planes its passes put in, as they take turns: none for a pass
+    // alone, so its blur goes whole in one dispatch; one where a single
+    // pass puts one — a Gaussian's rows, its columns reading them —, and
+    // two where more do. ↩️Two wherever there were passes, the second
+    // unread by a Gaussian of no bands — a plane's bytes held for nothing,
+    // as many as one a blur hands on (I-226 ①, 캔버스 베이스 2026-12-16).
+    let turns = plane_turns(dispatches);
+    let held = turns.iter().flatten().flatten().max().map_or(0, |&last| last + 1);
+    let planes: Vec<Lent> = (0..held).map(|_| engine.spares.of(engine, plane_bytes)).collect();
     // Nothing outside the pixels a blur puts: zeroed with the passes.
-    let put_bytes = rect.tiles() * TILE_TEXELS * 4;
+    let put_bytes = hands[1].bytes(rect);
     let out = engine.spares.of(engine, put_bytes);
     let uniforms: Vec<[wgpu::Buffer; 2]> = dispatches
         .iter()
@@ -258,16 +432,10 @@ fn run(
     let encoded: Vec<Encoded> = dispatches
         .iter()
         .zip(&uniforms)
-        .enumerate()
-        .map(|(index, (dispatch, [held, own]))| {
-            let from = match dispatch.from {
-                Held::Tiles => tiles,
-                Held::Plane { .. } => planes[(index + 1) % 2].buffer(),
-            };
-            let to = match dispatch.to {
-                Held::Tiles => out.buffer(),
-                Held::Plane { .. } => planes[index % 2].buffer(),
-            };
+        .zip(turns)
+        .map(|((dispatch, [held, own]), [read, put])| {
+            let from = read.map_or(tiles, |plane| planes[plane].buffer());
+            let to = put.map_or(out.buffer(), |plane| planes[plane].buffer());
             let mut bound = vec![(0, held), (1, from), (2, to), (3, own)];
             bound.extend(taps.map(|taps| (4, taps)));
             Encoded {

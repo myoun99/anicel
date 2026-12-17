@@ -307,6 +307,8 @@ double _forwardness(
 /// forward slower than every run that asked after it. It takes no running
 /// batch's suites, only those the next ones free. ↩️Its share was anyone's
 /// until 11-20; beside another run it is now two thirds ([wideCheckShare]).
+/// ↩️The build's own runs stand there too since 12-15 — a release build's
+/// DXIL bake waited seventy minutes in 1109 ([aReleaseBuildRunsIn]).
 List<Standing> waitingInTurn(
   List<Standing> line,
   DateTime now, {
@@ -1212,14 +1214,15 @@ Future<T> outsideTheLine<T>(
 );
 
 /// Runs [run] — one `flutter test` naming [files] test files, or any one
-/// command — in its turn in the machine's line, handing it the suites it
-/// may hold ([Turn.take]).
+/// command — in its turn in the machine's line, at its head when [first],
+/// handing it the suites it may hold ([Turn.take]).
 Future<T> inTurn<T>(
   String what,
   Future<T> Function(int suites) run, {
   int? asked,
   int? files,
   int? work,
+  bool first = false,
   Directory? line,
   Future<bool> Function()? room,
   bool Function(File ticket) ended = runHasEnded,
@@ -1230,6 +1233,7 @@ Future<T> inTurn<T>(
   what,
   (turn) async => run(await turn.take(files: files, work: work)),
   asked: asked,
+  first: first,
   line: line,
   room: room,
   ended: ended,
@@ -1237,6 +1241,24 @@ Future<T> inTurn<T>(
   lookAgain: lookAgain,
   askAgain: askAgain,
 );
+
+/// The mark a release build lays in its checkout while it runs
+/// (tool/release_build.sh says why), relative to the checkout.
+/// ⚠️TWO READERS: this file and tool/cargo_turn.sh — change both or neither.
+const kReleaseBuildMark = 'build/.release-build';
+
+/// How long a mark stands for a build: one a killed build left behind
+/// stops putting the checkout first after this (cargo_turn.sh: 180 min).
+const kReleaseBuildMarkLasts = Duration(hours: 3);
+
+/// Whether a release build runs in [checkout] at [now]: its mark is there,
+/// and younger than [kReleaseBuildMarkLasts]. Its runs stand at the head of
+/// the line, as the build's wide check does ([Standing.first]).
+bool aReleaseBuildRunsIn(String checkout, DateTime now) {
+  final mark = File('$checkout/$kReleaseBuildMark');
+  if (!mark.existsSync()) return false;
+  return now.difference(mark.lastModifiedSync()) < kReleaseBuildMarkLasts;
+}
 
 /// Whether this machine has room for one more run, by `flutter_room`'s own
 /// measure. ⛔One that cannot be measured has none — 「no answer」 is not
@@ -1434,6 +1456,7 @@ Future<void> main(List<String> args) async {
     asked: askedSuites(args),
     files: filesAsked(args),
     work: workAsked(args, timesOnThisMachine()),
+    first: aReleaseBuildRunsIn(Directory.current.path, DateTime.now()),
     (suites) async {
       final (:command, :limit) = timeLimitOf(placed(args, suites));
       final temp = RunTemp.take();

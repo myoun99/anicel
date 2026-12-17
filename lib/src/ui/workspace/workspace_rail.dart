@@ -125,15 +125,20 @@ class _WorkspaceRail {
   /// It lands showing, as a placed panel does ([ensureRailOpen]): open
   /// beside the drawing, or on the top strip its front panel laid.
   void carryGroupTo({required String fromId, required String toId}) {
+    final going = isTopSlot(toId)
+        ? floorPanelsOf(fromId, toId)
+        : _state._layout.tabsIn(fromId);
     final front = _state._layout.activeTabIn(fromId);
-    if (front == null) {
+    if (front == null || going.isEmpty) {
       return;
     }
+    // The front, if it goes; a panel that stays behind does not land.
+    final landing = going.contains(front) ? front : going.first;
     _state._mutatingLayout(() {
-      _placeCarried(fromId: fromId, toId: toId, front: front);
+      _placeCarried(fromId: fromId, toId: toId, front: landing);
       _state._rebuild(() => _state._openRails.remove(fromId));
     });
-    _landShowing(front);
+    _landShowing(landing);
   }
 
   /// 🗣️I-147-Q2 a (유저 2026-10-30): onto a rail's button what it holds
@@ -160,7 +165,7 @@ class _WorkspaceRail {
       }
       layout.selectTab(toId, front);
     } else if (isTopSlot(toId) && tabs.length > 1) {
-      for (final tabId in tabs) {
+      for (final tabId in floorPanelsOf(fromId, toId)) {
         if (_state._docks._emptyTopSlot() case final slot?) {
           layout.moveTab(tabId: tabId, toDockId: slot, insertIndex: 0);
         }
@@ -169,6 +174,18 @@ class _WorkspaceRail {
       layout.moveGroup(fromDockId: fromId, toDockId: toId);
     }
   }
+
+  /// What of [groupId]'s panels goes up when it is carried to the top
+  /// strip's [slotId]: those that may lie on the floor
+  /// ([_WorkspaceDocks._placeHolds]); the rest stay on its side button.
+  ///
+  /// 🗣️the-onion-group-holds-five-panels-Q3 (유저 2026-12-15): 「시트 버튼에
+  /// 넣고, 상단 띠로 옮길 땐 깔 수 있는 패널만 간다」 — the stopwatch shares
+  /// the sheets' button, and stays there when the sheets go up.
+  List<String> floorPanelsOf(String groupId, String slotId) => [
+    for (final tabId in _state._layout.tabsIn(groupId))
+      if (_state._docks._placeHolds(slotId, [tabId])) tabId,
+  ];
 
   /// [tabId], carried with its button, showing where it landed.
   void _landShowing(String tabId) {

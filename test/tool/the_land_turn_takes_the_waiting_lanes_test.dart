@@ -1,0 +1,138 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/lane_script.dart';
+
+/// 🧺THE LINE IS A BUNDLE (card the-land-turn-takes-every-waiting-lane-as-
+/// one-bundle, 관제 2026-12-16 for 유저 06:2x 「메인pc 레인도 묶어서
+/// 착지하면 안되나? 프로들어떻게하지」): the land that takes the turn takes
+/// the lanes of every land waiting in the line into its bundle, and each
+/// land whose lanes were taken is told what became of them. What it DOES is
+/// run by hand in scratch repositories (tool/lane_test.sh, 「3 THE LINE IS A
+/// BUNDLE」); this holds each step in its place.
+void main() {
+  final script = LaneScript(File('tool/lane.sh').readAsStringSync());
+  int at(List<String> code, String text) =>
+      code.indexWhere((line) => line.contains(text));
+
+  test('🚨a ticket names the lanes its land waits for — and none when it '
+      'lands alone', () {
+    final turn = script.codeOf('land_turn');
+    final alone = at(turn, r'if [ -n "$ALONE" ]; then : >"$line/$ticket"');
+    expect(alone, isNot(-1));
+    expect(
+      turn[alone],
+      contains(r'''else printf '%s\n' "${NAMES[@]}" >"$line/$ticket"'''),
+    );
+  });
+
+  test('🚨a land whose lanes were taken reads what became of them, and '
+      'never tries the turn while they are another land\'s', () {
+    final turn = script.codeOf('land_turn');
+    final taken = at(turn, r'if [ -e "$turn.taken/$ticket" ]; then');
+    final told = at(turn, r'told_what_was_taken "$turn.taken/$ticket"');
+    final tries = at(turn, r'[ "$(first_in_line "$line")" = "$ticket" ]');
+    expect([taken, told, tries], everyElement(isNot(-1)));
+    expect(told, greaterThan(taken));
+    expect(tries, greaterThan(told), reason: 'asked first, every time round');
+    expect(
+      turn[told + 1].trim(),
+      'continue',
+      reason: 'read or not, it asks again before it tries the turn',
+    );
+  });
+
+  test('the lands it took are told before the turn is given back, however '
+      'the taker ends', () {
+    final turn = script.codeOf('land_turn');
+    final trap = turn.lastWhere((line) => line.contains('trap '));
+    expect(trap, contains('EXIT'));
+    final tell = trap.indexOf('tell_the_taken');
+    expect(tell, isNot(-1));
+    expect(trap.indexOf('give_turn_back'), greaterThan(tell));
+  });
+
+  test('🚨the waiting lanes are taken after the taker\'s own are clean, '
+      'before anything is rebased — and the bundle holds them after its '
+      'own', () {
+    final land = script.codeOf('cmd_land');
+    final takes = land.indexWhere((line) => line.trim() == 'take_the_waiting');
+    final bundled = at(
+      land,
+      r'land_bundle "${NAMES[@]}" ${TAKEN[@]+"${TAKEN[@]}"}',
+    );
+    expect([takes, bundled], everyElement(isNot(-1)));
+    expect(takes, greaterThan(at(land, r'lane_is_clean "$p" || die')));
+    expect(bundled, greaterThan(takes));
+    expect(bundled, lessThan(at(land, r'rebase "$TRUNK"')));
+    expect(land[bundled + 1].trim(), 'land_said');
+  });
+
+  test('🚨only a ticket that names its lanes is taken, of a land that '
+      'lives, not told yet, whose every lane is a clean worktree — and none '
+      'by a land that lands alone', () {
+    final take = script.codeOf('take_the_waiting');
+    final alone = at(take, r'[ -z "$ALONE" ] || return 0');
+    final lives = at(take, r'kill -0 "${ticket##*-}" 2>/dev/null || continue');
+    final once = at(take, r'[ -e "$taken/$ticket" ] && continue');
+    final names = at(take, r'[ "${#names[@]}" -gt 0 ] || continue');
+    final worktree = at(take, r'[ -f "$(lane_path "$name")/.git" ]');
+    final clean = at(take, r'lane_is_clean "$(lane_path "$name")"');
+    final whole = at(take, r'[ -n "$ok" ] || continue');
+    final told = at(take, r'echo "taken by $$" >"$taken/$ticket"');
+    expect(
+      [alone, lives, once, names, worktree, clean, whole, told],
+      everyElement(isNot(-1)),
+    );
+    final header = take.indexWhere((l) => l.startsWith('take_the_waiting'));
+    expect(alone, header + 1, reason: 'before any ticket is read');
+    for (final check in [lives, once, names, worktree, clean, whole]) {
+      expect(told, greaterThan(check));
+    }
+    expect(at(take, r'named_in "$name" "${NAMES[@]}"'), isNot(-1),
+        reason: 'a lane already in the bundle is not taken twice');
+  });
+
+  test('🚨a land told it is back in the line names nothing on its ticket '
+      'before the note is gone, and lands alone', () {
+    final told = script.codeOf('told_what_was_taken');
+    final waits = at(
+      told,
+      r'if ! grep -qx end "$told" && kill -0 "$by" 2>/dev/null; then '
+      'return 1; fi',
+    );
+    final alone = told.indexWhere((line) => line.trim() == 'ALONE=1');
+    final blank = at(told, r': >"$ticket"');
+    final gone = at(told, r'rm -f "$told"');
+    expect([waits, alone, blank, gone], everyElement(isNot(-1)));
+    expect(blank, greaterThan(alone));
+    expect(gone, greaterThan(blank),
+        reason: 'a taker in between finds a note, or a ticket naming none');
+    final ends = at(told, 'land_said');
+    expect(ends, isNot(-1));
+    expect(told[ends + 1].trim(), 'exit 0');
+    expect(ends, lessThan(alone), reason: 'nothing left, it ends there');
+  });
+
+  test('a land ends 0 only when every lane it was asked for landed', () {
+    final said = script.codeOf('land_said');
+    final asked = at(said, r'for name in "${ASKED[@]}"; do');
+    expect(asked, isNot(-1));
+    expect(
+      said[asked + 1].trim(),
+      r'named_in "$name" ${LANDED[@]+"${LANDED[@]}"} || exit 1',
+    );
+  });
+
+  test('the trunk\'s log names every lane of a stack that merges', () {
+    final landing = script.codeOf('land_stack');
+    final merged = at(landing, r'merge --ff-only "work/${BUNDLE[$1]}"');
+    expect(merged, isNot(-1));
+    expect(
+      landing[merged],
+      contains(r'GIT_REFLOG_ACTION="merge ${merging[*]}" git -C "$ROOT"'),
+    );
+    expect(at(landing, r'merging+=("work/${BUNDLE[$i]}")'), isNot(-1));
+  });
+}

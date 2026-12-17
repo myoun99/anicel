@@ -213,13 +213,8 @@ class CameraInstructionSet {
     defs: const [
       // Camera work.
       CameraInstructionDef(id: 'fix', name: 'FIX', iconKey: 'fix'),
+      // 🗣️I-225 (유저 2026-12-14): 「PAN만 남기고 PAN up이랑 down 삭제」.
       CameraInstructionDef(id: 'pan', name: 'PAN', iconKey: 'pan'),
-      CameraInstructionDef(id: 'pan-up', name: 'PAN UP', iconKey: 'pan-up'),
-      CameraInstructionDef(
-        id: 'pan-down',
-        name: 'PAN DOWN',
-        iconKey: 'pan-down',
-      ),
       CameraInstructionDef(id: 'sl', name: 'SL', iconKey: 'slide'),
       CameraInstructionDef(id: 'follow', name: 'Follow', iconKey: 'follow'),
       CameraInstructionDef(id: 'tu', name: 'T.U', iconKey: 'track-up'),
@@ -228,7 +223,11 @@ class CameraInstructionSet {
       CameraInstructionDef(id: 'qtb', name: 'Q T.B', iconKey: 'track-back'),
       // 🗣️I-89 (유저 2026-10-10): 「회전은 모아트기준대로」 — the turn's
       // own word, which a camera move names (`cameraMoves`).
-      CameraInstructionDef(id: 'rotate', name: '回転', iconKey: 'rotate'),
+      // ↩️It stood here as a term to pick until 🗣️I-225 (유저 2026-12-14:
+      // 「회전도 일단 삭제」 · 「회전은 시트에 카메라 움직일때 표시하는건
+      // 그대로 두되, 지시레이어에서 지시명으로서만 없앤다는거야」, -Q1 a):
+      // the word a turning camera writes is the camera's own now
+      // (`cameraTurnWord`), read here only where a vocabulary still holds it.
       // Transitions. Fades seed the sheet's wedge marks: the wedge is wide
       // where the screen is covered (FI/WI clear it, FO/WO close it).
       CameraInstructionDef(
@@ -266,6 +265,8 @@ class CameraInstructionSet {
       CameraInstructionDef(id: 'si', name: 'S.I', iconKey: 'super-impose'),
       CameraInstructionDef(id: 'df', name: 'DF', iconKey: 'diffusion'),
       CameraInstructionDef(id: 'fog', name: 'FOG', iconKey: 'fog'),
+      // 🗣️I-225 (유저 2026-12-14): 「Blur 추가」.
+      CameraInstructionDef(id: 'blur', name: 'Blur', iconKey: 'blur'),
     ],
   );
 
@@ -307,6 +308,7 @@ class InstructionEvent {
     this.text,
     this.valueA,
     this.valueB,
+    this.strength,
     this.markers = const {},
   });
 
@@ -318,18 +320,24 @@ class InstructionEvent {
       text = writing?.text,
       valueA = writing?.valueA,
       valueB = writing?.valueB,
+      strength = writing?.strength,
       markers = const {};
 
   /// What this span says, without the length a block answers — null when it
   /// says nothing, so a block holds no writing of nothing beside none.
   ExposureInstruction? get writing =>
-      instructionId == null && text == null && valueA == null && valueB == null
+      instructionId == null &&
+          text == null &&
+          valueA == null &&
+          valueB == null &&
+          strength == null
       ? null
       : ExposureInstruction(
           instructionId: instructionId,
           text: text,
           valueA: valueA,
           valueB: valueB,
+          strength: strength,
         );
 
   /// References a [CameraInstructionDef.id]; a dangling reference (its def
@@ -356,6 +364,10 @@ class InstructionEvent {
   final String? valueA;
   final String? valueB;
 
+  /// How strongly its effect is laid, on the terms that take one
+  /// ([instructionTermsWithStrength]); null where none was picked.
+  final InstructionStrength? strength;
+
   /// The MARKERS on this span's cells (I-186), each by its offset from the
   /// span's start — a stored span is the transition row's block, and holds
   /// them as a drawing block does (`TimelineExposure.markers`), by the same
@@ -366,9 +378,12 @@ class InstructionEvent {
   final Map<int, BlockMarker> markers;
 
   /// What displays/prints for this event given its vocabulary [def] — with
-  /// no mark and no text, nothing.
-  String displayLabel(CameraInstructionDef? def) =>
-      labelOfWriting(writing, def);
+  /// no mark and no text, nothing; its strength after it in
+  /// [strengthWords]' words where it prints them ([labelOfWriting]).
+  String displayLabel(
+    CameraInstructionDef? def, {
+    StrengthWords? strengthWords,
+  }) => labelOfWriting(writing, def, strengthWords: strengthWords);
 
   /// The vocabulary entry this span's mark names in [defById] — null with no
   /// mark, as with a dangling one or no vocabulary at hand.
@@ -397,6 +412,7 @@ class InstructionEvent {
     String? Function()? text,
     String? Function()? valueA,
     String? Function()? valueB,
+    InstructionStrength? Function()? strength,
     Map<int, BlockMarker>? markers,
   }) {
     final nextLength = length ?? this.length;
@@ -406,6 +422,7 @@ class InstructionEvent {
       text: text == null ? this.text : text(),
       valueA: valueA == null ? this.valueA : valueA(),
       valueB: valueB == null ? this.valueB : valueB(),
+      strength: strength == null ? this.strength : strength(),
       markers: BlockMarker.onBlock(markers ?? this.markers, nextLength),
     );
   }
@@ -446,6 +463,7 @@ class InstructionEvent {
           other.text == text &&
           other.valueA == valueA &&
           other.valueB == valueB &&
+          other.strength == strength &&
           mapEquals(other.markers, markers);
 
   @override
@@ -455,6 +473,7 @@ class InstructionEvent {
     text,
     valueA,
     valueB,
+    strength,
     Object.hashAllUnordered([
       for (final MapEntry(:key, :value) in markers.entries)
         Object.hash(key, value),
@@ -464,7 +483,8 @@ class InstructionEvent {
   @override
   String toString() =>
       'InstructionEvent(instructionId: $instructionId, length: $length, '
-      'text: $text, valueA: $valueA, valueB: $valueB, markers: $markers)';
+      'text: $text, valueA: $valueA, valueB: $valueB, strength: $strength, '
+      'markers: $markers)';
 }
 
 /// The span covering [frameIndex], as (startIndex, event); null on empty
@@ -559,8 +579,27 @@ String instructionTermName(String id, CameraInstructionDef? def) =>
     def?.name ?? id;
 
 /// What [writing] says, given its mark's [def]: its own words, else its
-/// mark's term name — nothing with neither.
-String labelOfWriting(ExposureInstruction? writing, CameraInstructionDef? def) {
+/// mark's term name — nothing with neither — and, where [strengthWords]
+/// are handed in, its strength after it in brackets: `DF(強)`.
+///
+/// 🗣️I-225-Q3 (유저 2026-12-15): 「이름 뒤 괄호, 시트 표기 언어로」 — 「DF(強)」
+/// · 「DF(강)」, and 「DF」 as it was with no strength picked. ⚠️What a block
+/// LINKS by reads its strength as itself, not as its words
+/// ([linkNameOfWriting]).
+String labelOfWriting(
+  ExposureInstruction? writing,
+  CameraInstructionDef? def, {
+  StrengthWords? strengthWords,
+}) {
+  final said = _saidOfWriting(writing, def);
+  return switch ((writing?.strength, strengthWords)) {
+    (final strength?, final words?) => '$said(${words(strength)})',
+    _ => said,
+  };
+}
+
+/// [writing]'s own words, else its mark's term name.
+String _saidOfWriting(ExposureInstruction? writing, CameraInstructionDef? def) {
   final text = writing?.text;
   if (text != null && text.isNotEmpty) {
     return text;
@@ -583,6 +622,14 @@ String labelOfWriting(ExposureInstruction? writing, CameraInstructionDef? def) {
 /// note (10-25): 「독립붙여넣기나 복제는 프레임블록은 링크발동안되게 이름
 /// 없음으로 태어나니 디렉션도 시작이름 끝이름만 없음으로 태어나게」 — the
 /// ends are the name, and a block without them links to none.
+///
+/// 🗣️I-225-Q5 (유저 2026-12-16): 「세기까지 같아야 같은 링크」 — 「바뀌면
+/// 다른것도 바뀌는 프레임 링크 규칙 그대로」: DF(強) and DF(弱) between the
+/// same ends are two drawings, and a strength changed on one block is
+/// changed on every block of its drawing, as anything it says is. ↩️Till
+/// then the strength was left out, and blocks apart only in it shared one
+/// drawing. Read as the strength itself, not its words: a sheet language
+/// switched moves no link.
 String? linkNameOfWriting(
   ExposureInstruction? writing,
   CameraInstructionDef? def,
@@ -592,5 +639,10 @@ String? linkNameOfWriting(
   if (from.isEmpty && to.isEmpty) {
     return null;
   }
-  return writtenDrawingName([from, to, labelOfWriting(writing, def).trim()]);
+  return writtenDrawingName([
+    from,
+    to,
+    labelOfWriting(writing, def).trim(),
+    if (writing?.strength case final strength?) strength.name,
+  ]);
 }

@@ -111,15 +111,15 @@ class _AeKin {
       (at) => at.parameter('blurriness') * aeBlurrinessPerBlurriness,
     ),
     '0002': _menu('blurDimensions'),
-    '0003': _flag('repeatEdgePixels'),
-  });
+    '0003': _repeatEdgePixels(),
+  }, nearer: _edgeNearer());
 
   AeEffect directionalBlur() => _ae('ADBE Motion Blur', {
     '0001': _same('direction'),
     '0002': _number(
       (at) => at.parameter('blurLength') * aeBlurLengthPerBlurLength,
     ),
-  });
+  }, nearer: _edgeAsBlack());
 
   AeEffect radialBlur() => _ae('ADBE Radial Blur', {
     '0001': _same('amount'),
@@ -130,7 +130,7 @@ class _AeKin {
     '0003': _menu('type'),
     // The app's Best is AE's High, its second word; Draft its Low.
     '0004': _number((at) => at.parameter('antialiasing').round() == 0 ? 2 : 1),
-  });
+  }, nearer: _edgeAsBlack());
 
   AeEffect cameraLensBlur() => _ae('ADBE Camera Lens Blur', {
     '0001': _same('blurRadius'),
@@ -145,9 +145,9 @@ class _AeKin {
     '0017': _same('highlightGain'),
     '0018': _byte('highlightThreshold'),
     '0019': _same('highlightSaturation'),
-    '0021': _flag('repeatEdgePixels'),
+    '0021': _repeatEdgePixels(),
     '0022': _flag('useLinearWorkingSpace'),
-  });
+  }, nearer: _edgeNearer());
 
   AeEffect linearColorKey() => _ae(
     'ADBE Linear Color Key2',
@@ -168,19 +168,28 @@ class _AeKin {
     opacity: _same('amount'),
   );
 
-  /// [matchName] with [values] by its properties' numbers.
+  /// [matchName]'s effect of [values], at [opacity] — its effect opacity
+  /// where its kind takes one ([EffectKind.takesEffectOpacity]), AE's
+  /// Compositing Options ▸ Effect Opacity, the app's own (I-226 ②) — and
+  /// [nearer], what of the app's it took as the nearest it has.
   AeEffect _ae(
     String matchName,
     Map<String, AeChannel> values, {
     AeChannel? opacity,
+    Set<AeNearer> nearer = const {},
   }) => AeEffect(
     matchName: matchName,
     enabled: effect.enabled,
-    opacity: opacity,
+    opacity:
+        opacity ??
+        (effect.kind.takesEffectOpacity
+            ? _same(effectOpacitySpec.id)
+            : null),
     values: {
       for (final MapEntry(key: number, value: value) in values.entries)
         '$matchName-$number': value,
     },
+    nearer: nearer,
   );
 
   AeChannel _channel(List<double> Function(ResolvedLayerEffect at) value) =>
@@ -195,6 +204,33 @@ class _AeKin {
       _number((at) => at.parameter(id).roundToDouble() + 1);
 
   AeChannel _flag(String id) => _number((at) => at.flag(id) ? 1 : 0);
+
+  /// AE's Repeat Edge Pixels, of the app's menu of four ([blurEdgeSpec]):
+  /// off for Black and on for the rest — Reflect and Wrap Around, which
+  /// AE has none of, as the nearest it has (🗣️I-226-Q4 A), said when the
+  /// export ends ([_edgeNearer]).
+  AeChannel _repeatEdgePixels() =>
+      _number((at) => BlurEdge.of(at).keepsToThePaper ? 1 : 0);
+
+  /// Reflect and Wrap Around taken as Repeat Edge Pixels on, where a frame
+  /// of the comp reads either ([_repeatEdgePixels]).
+  Set<AeNearer> _edgeNearer() => {
+    if (samples.any(
+      (at) => switch (BlurEdge.of(at)) {
+        BlurEdge.reflect || BlurEdge.wrapAround => true,
+        BlurEdge.black || BlurEdge.replicate => false,
+      },
+    ))
+      AeNearer.edgeAsRepeated,
+  };
+
+  /// Any Border Type but Black taken as Black, where a frame of the comp
+  /// reads one: AE's Directional and Radial Blur read nothing past the
+  /// layer.
+  Set<AeNearer> _edgeAsBlack() => {
+    if (samples.any((at) => BlurEdge.of(at).keepsToThePaper))
+      AeNearer.edgeAsBlack,
+  };
 
   AeChannel _byte(String id) => _number((at) => at.parameter(id) / 255);
 }

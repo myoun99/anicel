@@ -37,6 +37,16 @@ import 'track_se_display.dart';
 /// band's frames on it in that layer's own keys.
 typedef BandRow = ({Layer layer, int start, int endExclusive});
 
+/// The timeline's selections as a press found them, and how many had begun
+/// ([RangeSelections.holdSelections]).
+typedef HeldSelections = ({
+  int begun,
+  TimelineFrameRangeSelection? cells,
+  TimelineLaneSelection? lanes,
+  TrackFrameRangeSelection? track,
+  List<TimelineRowAddress> rows,
+});
+
 /// The RANGE SELECTIONS — the frame, track and lane range sweeps, what a
 /// selection spans, which block starts it names, standing inside it,
 /// claiming, revealing and clearing it, and the interaction holds — as
@@ -343,32 +353,80 @@ class RangeSelections {
     }
   }
 
-  /// How many selections have begun ([claimSelection]) — the marks a press
-  /// menu takes round its press, for [letGoWhatThePressMade] as it closes.
-  int get selectionsBegun => _selectionsBegun;
   var _selectionsBegun = 0;
 
-  /// What a press menu lets go as it closes (🗣️I-188-Q7, 유저 2026-12-03:
-  /// 「모든 우클릭 메뉴에 같은 규칙으로」): the selection its PRESS made —
-  /// one begun between [before] and [made] ([claimSelection]) — while it is
-  /// still the last one begun ([clearTimelineSelections]).
+  /// The timeline's selections as they stand, and how many have begun
+  /// ([claimSelection]) — what a press menu takes round its press, for
+  /// [letGoWhatThePressMade] as it closes.
+  HeldSelections holdSelections() => (
+    begun: _selectionsBegun,
+    cells: _selection.frameRangeSelection.value,
+    lanes: _selection.laneRangeSelection.value,
+    track: _selection.trackFrameRangeSelection.value,
+    rows: _selection.rowSelection.value,
+  );
+
+  /// The selections as the press [pointer] found them, standing again
+  /// where its down let them go ([noteFoundBy]): a press that opens a menu
+  /// was the menu's, not a selection's — what it picks it picks from what
+  /// it found, as a right-click, whose down lets nothing go.
+  ///
+  /// ↩️Till 12-15 a pen held on a block opened its menu on what its down
+  /// left: rows picked and a block on one of them held, the menu stood
+  /// with none, where the mouse's stood with them all (검증/서피스 12-15,
+  /// the F-676 card) — they came back only as it closed.
+  HeldSelections standAsFoundBy(int pointer) {
+    if (_foundOnDown case (pointer: final down, :final found)
+        when down == pointer) {
+      _putBack(found);
+      return found;
+    }
+    return holdSelections();
+  }
+
+  /// Notes the selections as they stand for the press [pointer], whose
+  /// down is about to let them go (`PressMenus.downLetsGo`).
+  void noteFoundBy(int pointer) =>
+      _foundOnDown = (pointer: pointer, found: holdSelections());
+  ({int pointer, HeldSelections found})? _foundOnDown;
+
+  /// What a press menu does to the selections as it closes (🗣️I-188-Q7,
+  /// 유저 2026-12-03: 「모든 우클릭 메뉴에 같은 규칙으로」): where its PRESS
+  /// changed them — [before] to [made] — and none has begun since, they
+  /// stand again as the press found them.
   ///
   /// 🗣️F-676 (유저 2026-12-09): 「우클릭 시 앱이 만든 선택범위만
   /// 지우도록. 즉 유저가 레이어 여러개 선택하고 우클릭하고 끝나면 선택범위
   /// 안사라지게. 규칙만 단순하게 법 단순하게해서 해결」 — a press inside a
-  /// selection keeps it and begins none: it is the user's, and stays.
+  /// selection keeps it: it is the user's, and stays; one the press made
+  /// goes, and the user's it let go comes back.
   /// ↩️Till F-676 the close let go every selection, the one its press kept
-  /// as well.
+  /// as well. ↩️Till 12-15 it let go the one its press began, and nothing
+  /// came back: a press outside a selection lets it go
+  /// ([claimSelection], `Standing.standOnRow`), so a block right-clicked
+  /// on rows the user had picked left none as its menu closed (검증/서피스
+  /// 12-15, the F-676 card).
   ///
   /// 🗣️F-649 (유저 2026-12-04): 「싱크행의 프레임블록 우클릭하고
   /// 행전체선택하면 작동안함. 프레임알약버튼의 행전체선택은 작동하는데.
   /// 사본인가?」 — one begun since [made] a row of the menu began, and it is
   /// the row's, as the pill's same row leaves it.
-  void letGoWhatThePressMade({required int before, required int made}) {
-    if (made != before && _selectionsBegun == made) {
-      clearTimelineSelections();
+  void letGoWhatThePressMade({
+    required HeldSelections before,
+    required HeldSelections made,
+  }) {
+    if (made == before || _selectionsBegun != made.begun) {
+      return;
     }
+    _putBack(before);
   }
+
+  void _putBack(HeldSelections held) => _selection
+    ..frameRangeSelection.value = held.cells
+    ..laneRangeSelection.value = held.lanes
+    ..trackFrameRangeSelection.value = held.track
+    ..clearRowSelection()
+    ..rowSelection.value = held.rows;
 
   /// Asks the rails to scroll whatever is selected back into view.
   void revealSelection() => revealSelectionTick.value += 1;

@@ -19,8 +19,7 @@ import 'tiles_stood_on.dart';
 /// (bitmap_tile.dart imports tile_blocks.dart) and the ledger the tile, so
 /// the blocks calling the ledger would have closed an import loop.
 abstract final class DrawingEngines {
-  /// The OS says memory is tight, a project closed (its session's last
-  /// teardown step — F-627), or a closed project was collected:
+  /// The OS says memory is tight — or a project closed ([aProjectClosed]):
   /// every scratch buffer (each regrows on its next call), the ledger's
   /// pages nobody holds (pool-pages-given-back), and
   /// the pages of the engine's pictures nobody holds — theirs lie in a
@@ -64,8 +63,18 @@ abstract final class DrawingEngines {
       _givesBackOnceCollected.attach(holder, 0);
 
   static final Finalizer<int> _givesBackOnceCollected = Finalizer<int>(
-    (_) => respondToMemoryPressure(),
+    (_) => aProjectClosed(),
   );
+
+  /// A project closed — its session's last teardown step (F-627), or its
+  /// collection ([giveBackOnceCollected]): what [respondToMemoryPressure]
+  /// gives back, then the first page the projects still open hold ahead
+  /// of their first stroke, which went with it
+  /// ([EngineTileLedger.pageAheadForTheOpen]).
+  static void aProjectClosed() {
+    respondToMemoryPressure();
+    EngineTileLedger.pageAheadForTheOpen();
+  }
 }
 
 /// [DrawingEngines.celShells]: the app ledger's, asked anew each time.

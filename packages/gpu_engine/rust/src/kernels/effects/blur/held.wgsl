@@ -65,6 +65,31 @@ fn held_read(x: i32, y: i32) -> vec4<u32> {
   return blend_unpack16(vec2<u32>(pixels_in[at], pixels_in[at + 1u]));
 }
 
+// The source's pixel (x, y), in the grid, straight on the 16-bit scale: a
+// stored word's bytes widened — as the walk reads a row's (composite.wgsl's
+// row_shown), no colour lost under a low alpha —, a plane's pixel over its
+// own alpha, which premultiplied again is the very pixel. What a pass that
+// works on straight colour reads — the colour's (colour.wgsl), the lens
+// blur's light (light.wgsl) — where a blur hands it a plane (I-226 ①).
+fn held_straight(x: i32, y: i32) -> vec4<u32> {
+  if (held.source_tiles == 1u) {
+    return blend_unpack8(pixels_in[held_tile_word(x, y)]);
+  }
+  let pixel = held_read(x, y);
+  // A clear pixel holds no colour in a plane, so what this gives it is
+  // what it is (mutant m13, 12-16: no value tells the two apart) — and no
+  // division by no alpha below.
+  if (pixel.w == 0u) {
+    return vec4<u32>(0u);
+  }
+  return vec4<u32>(
+    blend_over_alpha(pixel.x * 65535u, pixel.w),
+    blend_over_alpha(pixel.y * 65535u, pixel.w),
+    blend_over_alpha(pixel.z * 65535u, pixel.w),
+    pixel.w,
+  );
+}
+
 // Puts `pixel` at (x, y) in the target — stored, among the tiles.
 fn held_write(x: i32, y: i32, pixel: vec4<u32>) {
   if (held.target_tiles == 1u) {

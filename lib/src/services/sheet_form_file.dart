@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import '../models/import/import_warning.dart';
 import '../models/user_sheet_form.dart';
+import 'anicel_file_head.dart';
 
 /// The extension of a company paper file Anicel writes itself (I-197).
 const String anicelSheetFormExtension = 'anisheet';
@@ -24,7 +25,7 @@ class SheetFormFileException extends ImportRefusal {
 }
 
 /// The format's version. A reader refuses a HIGHER one rather than guess,
-/// as the brush file's does (`brushPackVersion`).
+/// as every library file's does ([readAnicelFileHead]).
 const int sheetFormFileVersion = 1;
 
 String encodeSheetFormFile(SheetFormFile file) => jsonEncode({
@@ -34,41 +35,34 @@ String encodeSheetFormFile(SheetFormFile file) => jsonEncode({
 });
 
 SheetFormFile decodeSheetFormFile(String source) {
-  final Object? decoded;
-  try {
-    decoded = jsonDecode(source);
-  } on FormatException {
-    throw const SheetFormFileException(_notOurs);
-  }
-  if (decoded is! Map<String, dynamic>) {
-    throw const SheetFormFileException(_notOurs);
-  }
-  final version = decoded['anicelSheetForm'];
-  if (version is! int) {
-    throw const SheetFormFileException(_notOurs);
-  }
-  if (version > sheetFormFileVersion) {
-    throw SheetFormFileException(
-      ImportWarning(
-        'sheetFormNewer',
-        'This paper file was written by a newer version of Anicel '
-            '(format {version}); this build reads up to {readable}.',
-        {'version': '$version', 'readable': '$sheetFormFileVersion'},
-      ),
-    );
-  }
-  final form = UserSheetForm.fromJson(decoded['form']);
+  final head = readAnicelFileHead(source, _sheetFormFile, refuse: _refuse);
+  final form = UserSheetForm.fromJson(head['form']);
   final Uint8List picture;
   try {
-    picture = base64Decode(decoded['picture'] as String);
+    picture = base64Decode(head['picture'] as String);
   } on Object {
-    throw const SheetFormFileException(_notOurs);
+    _refuse(_notOurs);
   }
   if (form == null || picture.isEmpty) {
-    throw const SheetFormFileException(_notOurs);
+    _refuse(_notOurs);
   }
   return (form: form, picture: picture);
 }
+
+Never _refuse(ImportWarning reason) => throw SheetFormFileException(reason);
+
+const AnicelFileKind _sheetFormFile = (
+  key: 'anicelSheetForm',
+  readable: sheetFormFileVersion,
+  unreadable: _notOurs,
+  notOurs: _notOurs,
+  newer: (
+    key: 'sheetFormNewer',
+    template:
+        'This paper file was written by a newer version of Anicel '
+        '(format {version}); this build reads up to {readable}.',
+  ),
+);
 
 const ImportWarning _notOurs = ImportWarning(
   'sheetFormNotOurs',

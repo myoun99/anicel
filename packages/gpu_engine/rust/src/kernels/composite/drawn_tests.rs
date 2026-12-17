@@ -3,6 +3,9 @@
 //! the draws against the walk's show through the same camera — GPU
 //! against GPU, never a CPU copy of a formula (`kernels/mod.rs` has why).
 
+use super::abi::{
+    gpu_engine_pictures_give_back, gpu_engine_pictures_idle_bytes, gpu_engine_pictures_rest,
+};
 use super::drawn::DrawStep;
 use super::screen::tests::{CANVAS, SCREEN, camera, composite_of, composite_on, laid, noise};
 use super::screen::{Camera, Screen, ShowStep, show_screens};
@@ -13,8 +16,10 @@ use super::{Composite, Outline, Paint, WHOLE};
 use crate::testing::an_engine_of_its_own;
 use crate::device::Engine;
 use crate::kernels::shared::ResampleMode;
-use crate::platform::SURFACE_USES;
+use crate::platform::{SURFACE_USES, stores};
 use crate::testing::last_error;
+use crate::kernels::pool::folded_tests::{numbered, told};
+use crate::told::Listener;
 
 /// The page and what a camera sees past it: the world a screen keeps.
 const WORLD: [i32; 4] = [-40, -30, CANVAS.0 as i32 + 40, CANVAS.1 as i32 + 30];
@@ -41,14 +46,19 @@ fn sheet_of(screens: &[&Screen], rows: &[SheetRow]) -> Sheet {
 }
 
 /// A screen's surface as the app's are made: stored to, drawn on, read.
-fn target(engine: &Engine, (width, height): (u32, u32)) -> wgpu::Texture {
+fn target(engine: &Engine, size: (u32, u32)) -> wgpu::Texture {
+    target_as(engine, size, wgpu::TextureFormat::Rgba8Unorm)
+}
+
+/// [`target`], stored as `format`.
+fn target_as(engine: &Engine, (width, height): (u32, u32), format: wgpu::TextureFormat) -> wgpu::Texture {
     engine.device().create_texture(&wgpu::TextureDescriptor {
         label: Some("a screen drawn"),
         size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8Unorm,
+        format,
         usage: SURFACE_USES | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     })
@@ -323,8 +333,13 @@ fn a_show_out_of_turn_or_of_no_sheet_is_refused() {
 /// `steps` of `screens` shown through a view's sheets `shown` onto a screen
 /// holding nothing before, read back.
 fn shown_through(shown: &mut Shown, screens: &[&Screen], steps: &[ShowStep]) -> Vec<u8> {
+    shown_as(shown, screens, steps, wgpu::TextureFormat::Rgba8Unorm)
+}
+
+/// [`shown_through`] onto a target stored as `format`.
+fn shown_as(shown: &mut Shown, screens: &[&Screen], steps: &[ShowStep], format: wgpu::TextureFormat) -> Vec<u8> {
     let Rig { engine, composite } = rig();
-    let texture = target(engine, SCREEN);
+    let texture = target_as(engine, SCREEN, format);
     shown.show(engine, composite, screens, steps, &texture, WHOLE_SCREEN, composite.widest()).expect("show");
     engine.read_texture(&texture).expect("read the screen back")
 }
@@ -386,6 +401,7 @@ fn a_view_s_sheets_show_its_screens_as_sheets_laid_anew_do() {
     let moved = [steps[0], ShowStep::Screen { screen: 0, camera: view, opacity: WHOLE }];
     let there = shown_through(&mut kept, &[&elsewhere], &moved);
     assert!(there == shown_through(&mut Shown::default(), &[&elsewhere], &moved));
+    assert_eq!(kept.bytes(), one, "its texture kept: it holds that world");
     // What lies between two rows of one camera parts them: two runs, each
     // drawn under what is laid over it — the walk's show, to a rounding
     // of each run's draw.
@@ -394,6 +410,90 @@ fn a_view_s_sheets_show_its_screens_as_sheets_laid_anew_do() {
     let parted = shown_through(&mut Shown::default(), &[&screen, &tags], &between);
     let (_, past, _) = apart(&parted, &walked(&[&screen, &tags], &between, WHOLE_SCREEN), 2);
     assert_eq!(past, 0);
+}
+
+// A view's sheet keeps its texture as the world it shows moves, where the
+// texture holds the world no more than twice over — a played cut's frames
+// each hold a world of their own (sheet.rs `Sheet::over`) —, and shows as
+// a sheet laid anew does, by either filter and onto a target of another
+// format, of which it then is: of one picture over a world
+// moved, nothing it laid stays where it was, and nothing past its world is
+// read — the worlds' right and bottom cut into the page, and the view sees
+// the page's ink past them, where the texture holds what an earlier world
+// laid there. Each screen is laid over the one before, a film whose tiles
+// it holds where they meet (kept.rs `Kept::made_over`, as a frame over its
+// ghosts is): a sheet that kept its rows over a moved world would lay again
+// the tiles the film does not hold alone. Two worlds shown by turns,
+// neither holding the other, come to one texture as large as both — by its
+// height alone too —; a world held more than twice over is a sheet of its
+// own size, one held twice over or less is kept. 🔬검증/메인PC 12-15 (card
+// a-twelve-row-screen-stack-takes-38-ms-of-the-galaxys-engine-thread): a
+// texture kept with the height check gone, or the format's, or twice
+// thrice, left this green till the steps of a world grown in height alone,
+// of a target of another format and of either side of twice came in.
+#[test]
+fn a_view_s_sheet_keeps_its_texture_as_its_world_moves() {
+    for mode in [ResampleMode::Nearest, ResampleMode::Blend] {
+        a_view_s_sheet_keeps_its_texture_through(Camera { mode, ..camera(1.0, (1.0, 0.0), (-420.0, -200.0)) });
+    }
+}
+
+fn a_view_s_sheet_keeps_its_texture_through(view: Camera) {
+    let Rig { engine, composite } = rig();
+    let ground = boxed([0, 0, SCREEN.0 as i32, SCREEN.1 as i32]);
+    let steps = [
+        ShowStep::Quad { paint: CHECKER, outline: ground },
+        ShowStep::Screen { screen: 0, camera: view, opacity: WHOLE },
+    ];
+    let (pages, set, _) = composite_of(noise(3), CANVAS);
+    let (plan, budget) = (laid(&pages, &set), composite.widest());
+    let bytes = |(width, height): (i32, i32)| (width * height * 4) as u64;
+    let [left, top, right, bottom] = WORLD;
+    let (wide, tall) = ([left, top + 20, right, bottom - 100], [left + 30, top, right - 100, bottom]);
+    let (mut kept, mut film) = (Shown::default(), None::<Screen>);
+    let mut shown_as = |world: [i32; 4], format| {
+        let mut screen = Screen::new(world, 1.0).expect("screen");
+        match &film {
+            Some(before) => screen.compose_over(engine, composite, &plan, before, [0; 4], budget),
+            None => screen.compose(engine, composite, &plan, world, budget),
+        }
+        .expect("compose");
+        let shown = shown_as(&mut kept, &[&screen], &steps, format);
+        let anew = shown_as(&mut Shown::default(), &[&screen], &steps, format);
+        assert!(shown == anew, "{:?} over {world:?} as {format:?}: as laid anew", view.mode);
+        film = Some(screen);
+        (kept.bytes(), kept.textures())
+    };
+    let rgba = wgpu::TextureFormat::Rgba8Unorm;
+    let mut shown = |world: [i32; 4]| shown_as(world, rgba);
+    assert_eq!(shown(tall).0, bytes((right - left - 130, bottom - top)), "the premise: a sheet of its world");
+    let both = shown(wide);
+    assert_eq!(both.0, bytes((right - left, bottom - top)), "as large as both");
+    assert_eq!(shown(tall), both, "kept");
+    assert_eq!(shown(wide), both, "kept");
+    let small = [left, top, left + (right - left) / 2, top + (bottom - top) / 2];
+    assert_eq!(shown(small).0, bytes((small[2] - left, small[3] - top)), "held more than twice over: its own size");
+    // Worlds at the world's bottom right, where the view looks: as wide and
+    // half as high, then narrower and higher — within twice its texture.
+    let at_corner = |(width, height): (i32, i32)| [right - width, bottom - height, right, bottom];
+    let low = at_corner((right - left, (bottom - top) / 2));
+    assert_eq!(shown(low).0, bytes((right - left, (bottom - top) / 2)), "the premise: as large as both");
+    let (higher, high_size) = ((right - left) * 3 / 5, (bottom - top) * 3 / 5);
+    let high = at_corner((higher, high_size));
+    assert_eq!(shown(high).0, bytes((right - left, high_size)), "grown in height alone: as large as both");
+    // The texture's texels twice over a world's, either side.
+    let texels = i64::from(right - left) * i64::from(high_size);
+    let (across, down) = (higher - 28, high_size - 20);
+    assert!(i64::from(across) * i64::from(down) * 2 >= texels, "⛔premise: held twice over or less");
+    assert!(i64::from(across) * i64::from(down - 2) * 2 < texels, "⛔premise: held more than twice over");
+    let held = shown(at_corner((across, down)));
+    assert_eq!(held.0, bytes((right - left, high_size)), "held twice over or less: kept");
+    assert_eq!(shown(at_corner((across, down - 2))).0, bytes((across, down - 2)), "more: its own size");
+    let bgra = wgpu::TextureFormat::Bgra8Unorm;
+    if stores(engine, bgra) {
+        let (_, textures) = shown_as(at_corner((across, down - 2)), bgra);
+        assert!(textures.iter().all(|texture| texture.format() == bgra), "a sheet of the target's format");
+    }
 }
 
 // A view's sheets hold the tiles they were laid from while they are kept
@@ -453,4 +553,198 @@ fn a_world_past_the_device_s_sheets_is_shown_by_the_walk() {
     let mut kept = Shown::default();
     assert!(shown_through(&mut kept, &[&screen], &steps) == walked(&[&screen], &steps, WHOLE_SCREEN));
     assert_eq!(kept.bytes(), 0);
+}
+
+/// An engine of its own — its spares counted for one test alone, where the
+/// tests' one draws every test's shows —, its executor, and two sheets
+/// over the world, each of a screen of `seed`'s noise.
+fn own_sheets(seeds: [u32; 2]) -> (Engine, Composite, [Sheet; 2]) {
+    let engine = an_engine_of_its_own();
+    let composite = Composite::new(&engine).expect("its executor");
+    let budget = composite.widest();
+    let sheets = seeds.map(|seed| {
+        let (pages, set, _) = composite_on(&engine, noise(seed), CANVAS);
+        let mut screen = Screen::new(WORLD, 1.0).expect("screen");
+        screen.compose(&engine, &composite, &laid(&pages, &set), WORLD, budget).expect("compose");
+        let sheet = Sheet::new(&engine, WORLD, wgpu::TextureFormat::Rgba8Unorm).expect("sheet");
+        sheet.laid(&engine, &composite, &[&screen], &[SheetRow { screen: 0, opacity: WHOLE }], WORLD, budget)
+            .expect("lay");
+        sheet
+    });
+    (engine, composite, sheets)
+}
+
+/// The second sheet over the first in `groups` buffers, one after another
+/// or one within another — each thinned and cut as one —, on the checker.
+fn grouped(groups: usize, within: bool) -> Vec<DrawStep> {
+    let camera = Camera { mode: ResampleMode::Nearest, ..camera(1.0, (1.0, 0.0), (-37.0, -21.0)) };
+    let cut = |at: i32| boxed([2 + at, 3 + at, 57 - at, 44 - at]);
+    let mut steps = vec![
+        DrawStep::Quad { paint: CHECKER, outline: boxed([0, 0, SCREEN.0 as i32, SCREEN.1 as i32]) },
+        DrawStep::Sheet { sheet: 0, camera, floor: 1.0, opacity: WHOLE },
+    ];
+    let opened = |at: usize| {
+        [DrawStep::Open, DrawStep::Sheet { sheet: 1, camera, floor: 1.0, opacity: 50000 - at as u32 * 9000 }]
+    };
+    let closed = |at: usize| [DrawStep::Within { outline: cut(at as i32 * 4) }, DrawStep::Close { opacity: 40000 }];
+    if within {
+        (0..groups).for_each(|at| steps.extend(opened(at)));
+        (0..groups).rev().for_each(|at| steps.extend(closed(at)));
+    } else {
+        (0..groups).for_each(|at| steps.extend(opened(at).into_iter().chain(closed(at))));
+    }
+    steps
+}
+
+/// `steps` of `sheets` drawn onto a screen of `size` holding nothing
+/// before, on `engine`, read back.
+fn drawn_on(engine: &Engine, composite: &Composite, sheets: &[Sheet; 2], steps: &[DrawStep], size: (u32, u32)) -> Vec<u8> {
+    let texture = target(engine, size);
+    let sheets = [&sheets[0], &sheets[1]];
+    composite.drawn.draw(engine, &sheets, steps, &texture, [0, 0, size.0, size.1]).expect("draw");
+    engine.read_texture(&texture).expect("read the screen back")
+}
+
+/// The bytes of a show's buffer for a screen of `size` (BUFFER: four a
+/// texel).
+fn buffer_bytes((width, height): (u32, u32)) -> u64 {
+    u64::from(width) * u64::from(height) * 4
+}
+
+// 🚨A show's buffers are kept for the next show of the size (spares.rs,
+// card the-release-engine-carries-the-read-signal): the next takes them,
+// makes none, and shows what the first showed — nothing of what was left
+// in them read, a scribble over them showing nowhere.
+#[test]
+fn a_show_s_buffers_are_taken_again_by_the_next_and_show_as_ones_made_new() {
+    let (engine, composite, sheets) = own_sheets([13, 17]);
+    let steps = grouped(1, false);
+    let first = drawn_on(&engine, &composite, &sheets, &steps, SCREEN);
+    assert_eq!(engine.drawn_spares.made(), 1, "the premise: a group makes a buffer");
+    assert_eq!(engine.drawn_spares.bytes(), buffer_bytes(SCREEN), "kept past the show");
+    engine.drawn_spares.scribble(&engine);
+    let again = drawn_on(&engine, &composite, &sheets, &steps, SCREEN);
+    assert_eq!(engine.drawn_spares.made(), 1, "taken again, none made");
+    assert!(first == again, "a buffer taken again shows as one made new");
+}
+
+// 🚨A buffer is opened at its depth: one opened after another closed is
+// drawn in that one's — a show takes as many buffers as it opens one
+// within another —, and shows as the walk's show of the same steps does,
+// buffers apart, but for a rounding at each buffer laid where it closes:
+// three for three. 🔬RTX 4080, 12-16: a buffer for each open (master
+// cb3f97b91) and one at each depth drew both shows texel for texel alike;
+// against the walk, one after another 3 levels at most, one within
+// another 2.
+#[test]
+fn a_buffer_opened_after_one_closed_is_drawn_in_that_one_as_the_walk_shows_it() {
+    let (engine, composite, sheets) = own_sheets([13, 17]);
+    drawn_on(&engine, &composite, &sheets, &grouped(3, false), SCREEN);
+    assert_eq!(engine.drawn_spares.made(), 1, "three one after another: one buffer");
+    drawn_on(&engine, &composite, &sheets, &grouped(3, true), SCREEN);
+    assert_eq!(engine.drawn_spares.made(), 3, "three one within another: three, one of them kept");
+    let (one, two) = (screen_of(13), screen_of(17));
+    for within in [false, true] {
+        let draw = grouped(3, within);
+        let walk: Vec<ShowStep> = draw
+            .iter()
+            .map(|step| match *step {
+                DrawStep::Sheet { sheet, camera, opacity, .. } => ShowStep::Screen { screen: sheet, camera, opacity },
+                DrawStep::Quad { paint, outline } => ShowStep::Quad { paint, outline },
+                DrawStep::Within { outline } => ShowStep::Within { outline },
+                DrawStep::Open => ShowStep::Open,
+                DrawStep::Close { opacity } => ShowStep::Close { opacity },
+            })
+            .collect();
+        let row = |screen| SheetRow { screen, opacity: WHOLE };
+        let laid = [sheet_of(&[&one], &[row(0)]), sheet_of(&[&two], &[row(0)])];
+        let (walked, drawn) = (walked(&[&one, &two], &walk, WHOLE_SCREEN), drawn(&[&laid[0], &laid[1]], &draw, WHOLE_SCREEN));
+        let (most, past, mean) = apart(&walked, &drawn, 3);
+        eprintln!("three groups, within {within}: most {most}, past 3 {past}, mean {mean:.4}");
+        assert!(past == 0, "within {within}: most {most}, {past} channels past 3");
+    }
+}
+
+// A show that opens none takes none and lets go of none — a show of the
+// canvas between two of the film's takes nothing from it —; one of
+// another size takes its own and lets go of those it did not take, as a
+// compose that took any (spares.rs).
+#[test]
+fn a_show_lets_go_of_the_buffers_it_did_not_take_once_it_took_any() {
+    let (engine, composite, sheets) = own_sheets([13, 17]);
+    drawn_on(&engine, &composite, &sheets, &grouped(2, true), SCREEN);
+    assert_eq!(engine.drawn_spares.bytes(), 2 * buffer_bytes(SCREEN), "the premise: two kept");
+    drawn_on(&engine, &composite, &sheets, &grouped(0, false), SCREEN);
+    assert_eq!(engine.drawn_spares.bytes(), 2 * buffer_bytes(SCREEN), "a show that took none lets go of none");
+    drawn_on(&engine, &composite, &sheets, &grouped(1, false), SCREEN);
+    assert_eq!(engine.drawn_spares.bytes(), buffer_bytes(SCREEN), "one taken, the other let go of");
+    let wider = (SCREEN.0 + 8, SCREEN.1);
+    drawn_on(&engine, &composite, &sheets, &grouped(1, false), wider);
+    assert_eq!(engine.drawn_spares.bytes(), buffer_bytes(wider), "another size: its own, the old one let go of");
+    assert_eq!(engine.drawn_spares.made(), 3);
+}
+
+// 🗣️유저 2026-11-20 (spares.rs): 「손을 떼면 바로 놓는다」 — a show's
+// buffers are let go of at the hand's rest as a walk's are, counted among
+// the bytes kept for no picture, and given back where memory is asked for.
+#[test]
+fn a_show_s_buffers_are_let_go_of_at_a_rest_and_given_back_with_the_idle_bytes() {
+    let (engine, composite, sheets) = own_sheets([13, 17]);
+    let steps = grouped(1, false);
+    // SAFETY: the engine is live through every call.
+    let idle = || unsafe { gpu_engine_pictures_idle_bytes(&engine) };
+    let before = idle();
+    drawn_on(&engine, &composite, &sheets, &steps, SCREEN);
+    assert_eq!(idle(), before + buffer_bytes(SCREEN), "counted among the bytes kept for no picture");
+    // SAFETY: as above; the rest is waited for below.
+    unsafe { gpu_engine_pictures_rest(&engine, Listener::of(told), numbered()) };
+    engine.on_thread(|| ());
+    assert_eq!(engine.drawn_spares.bytes(), 0, "let go of at the rest");
+    drawn_on(&engine, &composite, &sheets, &steps, SCREEN);
+    assert_eq!(engine.drawn_spares.made(), 2, "made again after it");
+    assert_eq!(engine.drawn_spares.bytes(), buffer_bytes(SCREEN), "a show is a hand at work: kept");
+    // SAFETY: as above.
+    unsafe { gpu_engine_pictures_give_back(&engine, 0) };
+    assert_eq!(engine.drawn_spares.bytes(), 0, "given back where memory is asked for");
+}
+
+// 🚨Given back to a budget, a show's buffers leave what is kept past it
+// where without them it fits: they go, and the composite's work buffer,
+// within the room left, stays (gpu_engine_pictures_give_back). A memory
+// warning that asks for part of what is kept — an old device's — goes
+// this road. 🔬검증/메인PC 12-16: every give back of a test was to none, so
+// leaving the show's buffers out of what is kept showed nowhere.
+#[test]
+fn a_show_s_buffers_past_a_budget_are_given_back_and_what_fits_stays() {
+    let (engine, composite, sheets) = own_sheets([13, 17]);
+    drawn_on(&engine, &composite, &sheets, &grouped(1, false), SCREEN);
+    // SAFETY: the engine is live through every call.
+    let idle = || unsafe { gpu_engine_pictures_idle_bytes(&engine) };
+    let shows = engine.drawn_spares.bytes();
+    assert_eq!(shows, buffer_bytes(SCREEN), "the premise: a show's buffer kept");
+    let pages = engine.pictures.idle_bytes();
+    let work = engine.work.bytes();
+    assert!(work > 0, "the premise: a work buffer kept");
+    let budget = idle() - shows;
+    // SAFETY: as above.
+    unsafe { gpu_engine_pictures_give_back(&engine, budget) };
+    assert_eq!(engine.drawn_spares.bytes(), 0, "past the budget by the show's: given back");
+    assert_eq!(engine.work.bytes(), work, "the work buffer fits what is left: kept");
+    assert_eq!(engine.pictures.idle_bytes(), pages, "no page given back: the pages fit");
+    assert!(idle() <= budget, "within the budget");
+}
+
+// A show's buffers, let go of with no one waiting for it, are dropped on
+// the engine's thread for pages, as a walk's are (spares.rs: the driver's
+// letting go of one stood 48 to 62 ms on the Surface).
+#[test]
+fn an_engines_draw_buffers_drop_on_its_thread_for_pages() {
+    let engine = an_engine_of_its_own();
+    let (tell, told) = std::sync::mpsc::channel();
+    engine.drawn_spares.unwaited(move || {
+        let _ = tell.send(std::thread::current().id());
+    });
+    let pages = engine.on_pages_thread(|| std::thread::current().id());
+    assert_eq!(told.recv_timeout(std::time::Duration::from_secs(20)), Ok(pages));
+    assert_ne!(pages, engine.on_thread(|| std::thread::current().id()), "the premise: not the bodies' thread");
 }

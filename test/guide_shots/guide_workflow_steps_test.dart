@@ -34,6 +34,9 @@ void main() {
 
   const keySteps = [
     'paper-layer',
+    'conte-viewer',
+    'conte-layer',
+    'conte-koma',
     'cut-length',
     'se-line',
     'cel-layer',
@@ -63,6 +66,8 @@ void main() {
       'sheets',
       'export',
       'conte-layer',
+      'media-pool',
+      'tools',
     ]) {
       page(linked, '# $linked title\n\nbody');
     }
@@ -102,6 +107,14 @@ void main() {
       ),
     );
     expect(text, contains('**${ko.tlLayerMark}** › '));
+    // The conte is opened in the SUB viewer, beside the picture: its panel
+    // is cut out at the viewer's own size and stamped on the canvas (I-14).
+    expect(
+      text,
+      contains(
+        '**${ko.panelMediaViewerSub}** › **${ko.mediaViewerOpenFile}**',
+      ),
+    );
     expect(
       text,
       contains(' → [export title](/ko/export)\n<!-- /step -->'),

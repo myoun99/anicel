@@ -13,8 +13,10 @@ import 'package:anicel/src/ui/timeline/transform_lane_editing.dart'
 /// F-388 on the CAMERA row (관제 10-22: the Surface's run copied the
 /// camera's position lane over 1–8, stood on 4 and pasted — and nothing
 /// came). The camera's keys live on the cut's camera, not on its row, and
-/// inside its cut: 🗣️F-388-Q3 (유저 2026-10-22) 「끝 키는 끝에 남고, 밖으로
-/// 밀린 나머지는 버린다」.
+/// inside its cut. 🗣️F-713 (유저 2026-12-16, on this row): 「키를
+/// 복사/붙여넣기 하면 뒤의 키가 한칸 밀려남 … 그 자리에 그냥 키 하나
+/// 만들뿐이란 느낌. 그러니 뒤를 밀어내지않음」. ↩️F-388-Q3 (10-22): 「끝 키는
+/// 끝에 남고, 밖으로 밀린 나머지는 버린다」 — of keys a paste pushed.
 void main() {
   late EditorSessionManager s;
   late Layer camera;
@@ -79,53 +81,47 @@ void main() {
     s.laneRangeSelection.value = null;
   }
 
-  test('a band copied off the camera\'s position lane goes in where the '
-      'lane is stood on, the keys after it moved back', () {
+  test('🚨a band copied off the camera\'s position lane is made where the '
+      'lane is stood on, over the key there — the keys after it stay where '
+      'they stand', () {
     for (final frame in [1, 5, 8, 12]) {
       keyAt(frame, camera);
     }
+    typed(8, '100, 100');
+    final copied = at(8);
     expect(keys(), {1, 5, 8, 12}, reason: '⛔전제');
     copyOneToEight(camera);
+    typed(8, '300, 200');
+    final there = at(8);
+    final fifth = at(5);
     standOn(4, camera);
 
     expect(pill.canPasteIndependentFrame, isTrue, reason: '⛔전제');
+    expect(pill.canPasteLinkedFrame, isFalse, reason: 'no names to keep');
     pill.pasteIndependentFrame();
 
-    expect(keys(), {1, 4, 8, 11, 13, 16, 20});
+    expect(keys(), {1, 4, 5, 8, 11, 12});
+    expect(at(11), copied, reason: 'the copy\'s 8');
+    expect((at(8), there == fifth), (fifth, false), reason: 'made over');
   });
 
-  test('🚨keys pushed past the cut\'s end go — but the end key stays on the '
-      'end, against a key pushed onto it too', () {
+  test('the end key stays on the end, and a paste near it moves no key '
+      'onto it', () {
     for (final frame in [1, 5, 8, last - 2]) {
       keyAt(frame, camera);
     }
     typed(last - 8, '100, 100');
     typed(last, '300, 200');
     final end = at(last);
-    expect(at(last - 8), isNot(end), reason: '⛔전제');
     copyOneToEight(camera);
     standOn(4, camera);
-
-    expect(pill.canPasteIndependentFrame, isTrue);
-    expect(pill.canPasteLinkedFrame, isFalse, reason: 'no names to keep');
     pill.pasteIndependentFrame();
 
-    expect(keys(), {1, 4, 8, 11, 13, 16, last});
+    expect(keys(), {1, 4, 5, 8, 11, last - 8, last - 2, last});
     expect(at(last), end);
   });
 
-  test('a key pushed past the end goes where no key holds the end', () {
-    for (final frame in [1, 5, 8, last - 2]) {
-      keyAt(frame, camera);
-    }
-    copyOneToEight(camera);
-    standOn(4, camera);
-    pill.pasteIndependentFrame();
-
-    expect(keys(), {1, 4, 8, 11, 13, 16});
-  });
-
-  test('a pasted key past the end goes too', () {
+  test('a pasted key past the end goes', () {
     for (final frame in [1, 5, 8]) {
       keyAt(frame, camera);
     }
@@ -139,24 +135,26 @@ void main() {
     expect(at(last), end);
   });
 
-  test('stood on the end key, a paste lands nothing — both buttons dark, '
-      'the press writing nothing', () {
-    for (final frame in [1, 5, 8, last]) {
+  test('stood on the end key, a paste makes its key over it, and the rest '
+      'past the end go', () {
+    for (final frame in [1, 5, 8]) {
       keyAt(frame, camera);
     }
+    typed(1, '100, 100');
+    final first = at(1);
+    typed(last, '300, 200');
+    expect(at(last), isNot(first), reason: '⛔전제');
     copyOneToEight(camera);
     standOn(last, camera);
 
-    expect(
-      (pill.canPasteIndependentFrame, pill.canPasteLinkedFrame),
-      (false, false),
-    );
+    expect(pill.canPasteIndependentFrame, isTrue);
     pill.pasteIndependentFrame();
     expect(keys(), {1, 5, 8, last});
+    expect(at(last), first);
   });
 
-  test('the end key selected is replaced as any key is; pulled in by a '
-      'shorter paste it moves in as any key does', () {
+  test('the end key selected is replaced as any key is; past a selection '
+      'it stays where it stands, as any key does', () {
     for (final frame in [1, 5, 8, last]) {
       keyAt(frame, camera);
     }
@@ -170,10 +168,10 @@ void main() {
     expect(keys(), {1, 5, 8, last}, reason: '⛔전제');
     select(camera, last - 12, last - 2);
     pill.pasteIndependentFrame();
-    expect(keys(), {1, 5, 8, last - 12, last - 8, last - 5, last - 2});
+    expect(keys(), {1, 5, 8, last - 12, last - 8, last - 5, last});
   });
 
-  test('a drawing row\'s keys are not the camera\'s: pushed past the cut\'s '
+  test('a drawing row\'s keys are not the camera\'s: pasted past the cut\'s '
       'end they go there — the end is the camera row\'s alone', () {
     final row = s.requireActiveCut.layers.firstWhere(
       (layer) => layer.kind != LayerKind.camera,
@@ -185,15 +183,15 @@ void main() {
           .transformTrack,
       'position',
     );
-    for (final frame in [1, 5, 8, last]) {
+    for (final frame in [1, 5, 8, 12]) {
       keyAt(frame, row);
     }
-    expect(rowKeys(), {1, 5, 8, last}, reason: '⛔전제');
+    expect(rowKeys(), {1, 5, 8, 12}, reason: '⛔전제');
     copyOneToEight(row);
-    standOn(4, row);
+    standOn(last - 3, row);
 
     expect(pill.canPasteIndependentFrame, isTrue);
     pill.pasteIndependentFrame();
-    expect(rowKeys(), {1, 4, 8, 11, 13, 16, last + 8});
+    expect(rowKeys(), {1, 5, 8, 12, last - 3, last + 1, last + 4});
   });
 }

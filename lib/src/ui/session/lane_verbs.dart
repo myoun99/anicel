@@ -439,12 +439,13 @@ class LaneVerbs {
         : null;
   }
 
-  /// The last frame a paste may leave a key on [layer]: on the camera row,
+  /// The last frame a paste may put a key on [layer]: on the camera row,
   /// whose lanes are its cut's camera's, the cut's last drawn frame; else
   /// none ([laneKeysSpliced]).
-  /// 🗣️F-388-Q3 (유저 2026-10-22): 「끝 키는 끝에 남고, 밖으로 밀린 나머지는
-  /// 버린다」. ↩️A paste that pushed a key past the end was refused whole,
-  /// its buttons dark (F-388, 관제 10-22).
+  /// ↩️F-388-Q3 (유저 2026-10-22): 「끝 키는 끝에 남고, 밖으로 밀린 나머지는
+  /// 버린다」 — of the keys a paste pushed, which none is since F-713.
+  /// ↩️A paste that pushed a key past the end was refused whole, its
+  /// buttons dark (F-388, 관제 10-22).
   int? _cameraLastFrameOf(Layer layer) {
     final cut = _transformHomeOf(layer) == _TransformHome.cutCamera
         ? _cutWriting(layer)
@@ -891,6 +892,12 @@ class LaneVerbs {
       _commitRowLanes(target.layer, target.edit, description: description);
     }
   }
+
+  /// [row] SHOWN as an edit in flight leaves it, writing nothing — a
+  /// window's edit the rows follow while it is open (F-710: a sound's
+  /// offset), on the channel a lane's drag rides and let go as it is
+  /// ([endLaneEditPreview]).
+  void showRowInFlight(Layer row) => _dragPreview.value = _rowPreview(row);
 
   /// Shows [target] on the preview channel — the committed row when it is
   /// null.
@@ -1755,6 +1762,12 @@ class LaneVerbs {
     return null;
   }
 
+  /// Whether the live band holds a key on any lane it sweeps — what a copy
+  /// of it takes beside its cells ([bandKeysOf], [bandKeysBesides]), so
+  /// what the copy is lit for with no drawing in it (F-715).
+  bool get bandHoldsKeys =>
+      _bandLaneSpans().any((lane) => keyCopyOf(lane) != null);
+
   /// What a copy of the live band takes of the lane rows of layers whose
   /// cells it does not take ([cellRows] — those it takes with their cells,
   /// [bandKeysOf]): a layer it swept only the lanes of, and the camera row.
@@ -1848,11 +1861,11 @@ class LaneVerbs {
   void liftKeysOnRow(LayerId layerId, KeyCopy copy, {required int start}) =>
       removeLaneKeysForSelection(_lanesOfCopyOn(layerId, copy, start: start));
 
-  /// 독립 붙여넣기 of [copy] where the press stands ([laneVerbRange]), as a
-  /// frame paste puts its run down ([laneKeysSpliced]): a selection
-  /// replaced, standing in at the playhead — each key unnamed, a value of
-  /// its own (유저 확정, of frames: 「독립 붙여넣기 = 그냥 복제」). One undo
-  /// (F-388).
+  /// 독립 붙여넣기 of [copy] where the press stands ([laneVerbRange]): a
+  /// selection replaced, standing at the playhead, each key made on its
+  /// frame and none after it moved ([laneKeysSpliced]) — each unnamed, a
+  /// value of its own (유저 확정, of frames: 「독립 붙여넣기 = 그냥
+  /// 복제」). One undo (F-388).
   void pasteLaneKeys(KeyCopy copy) {
     if (_laneKeysPasted(copy, keepNames: false) case final pasted?) {
       _commitSpanEdit(pasted.scope, pasted.edit, description: 'Paste keys');
@@ -1932,7 +1945,6 @@ class LaneVerbs {
       (
         start: lane.startIndex,
         liftCount: liftCount,
-        length: copy.length,
         last: _cameraLastFrameOf(scope.layer),
       ),
       keepNames: keepNames,

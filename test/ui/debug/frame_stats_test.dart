@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuSampling, SharedTexture;
 
 import 'package:anicel/main.dart';
+import 'package:anicel/src/core/home_folded.dart';
 import 'package:anicel/src/core/stroke_by_the_span.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/native/qa_memory.dart';
@@ -1110,7 +1111,14 @@ void main() {
       await tester.pump();
 
       expect(_said('RASTER'), findsOneWidget);
-      expect(_said('12.3'), findsOneWidget);
+      // The RASTER line whole, start to end: a figure alone is found in
+      // whatever line the clock's digits run into it on the day
+      // (the-frame-stats-pin-finds-12-3-twice-by-the-clock — 「frames
+      // …11.2114412.311…」 said it again).
+      expect(
+        _said(RegExp(r'^RASTER  p50  12\.3  p95  12\.3  max  12\.3$')),
+        findsOneWidget,
+      );
       expect(_said('LATENCY'), findsOneWidget);
       expect(_said('SCREEN'), findsOneWidget);
       expect(_said('cache   layer 3'), findsOneWidget);
@@ -1309,6 +1317,26 @@ void main() {
         '  …${long.substring(long.length - 39)} 64.5',
         '  —',
       ]);
+
+      // 🗣️A file mapped from the user's own folders names the user: its
+      // row writes the home `~`, the folders under it kept — card
+      // the-failed-copy-picker-and-file-errors-show-the-users-folder-Q1 = c
+      // (유저 2026-12-15: 「디버그창만 접음」). Folded BEFORE the cut: a
+      // name past the row's room whose home ends inside the end kept would,
+      // cut first, keep a piece of the user's name (검증/메인PC 2026-12-16,
+      // same card). The home is named, so every machine sees the fold.
+      const home = '/home/a_long_user_name';
+      debugHomesInstead = [home];
+      addTearDown(() => debugHomesInstead = null);
+      const file = '$home/Documents/Anicel/x.anicel';
+      expect(
+        file.substring(file.length - 39),
+        contains('user_name'),
+        reason: '⛔premise: cut first, the row would keep the name\'s end',
+      );
+      said = '$file 12.0  read 5 ms';
+      await shown();
+      expect(rows()[1], '  ~/Documents/Anicel/x.anicel 12.0');
 
       // As many as the engine names.
       expect(

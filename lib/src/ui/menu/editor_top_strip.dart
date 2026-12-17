@@ -8,6 +8,7 @@ import '../../controllers/default_project_helpers.dart'
     show newUntitledProject;
 import '../../core/build_stamp.dart';
 import '../../core/path_names.dart';
+import '../../services/brush_frame_store.dart' show CelKeptIn;
 import '../../services/persistence/anicel_project_archive.dart';
 import '../../services/persistence/app_documents.dart';
 import '../../services/persistence/cel_places.dart';
@@ -59,7 +60,9 @@ import '../workspace/workspace_door_commands.dart';
 import '../export/export_plan.dart'
     show ExportFrameTask, sanitizeExportFileComponent, unnamedExportName;
 import '../export/frame_image_file.dart';
+import '../import/import_warnings_notice.dart' show showWhatTheFileLeftOut;
 import '../../models/export_format_selection.dart';
+import '../../models/import/import_warning.dart' show ImportWarning;
 import '../panels/workspace_panels_menu.dart';
 import 'project_open_door.dart';
 import 'project_settings_menu.dart';
@@ -1758,6 +1761,15 @@ class _SaveLine extends ValueNotifier<String> {
 /// and the clock's (the shell hears the autosave's failure). The backup the
 /// notice offers is there whenever there is a failed copy to back up —
 /// and greyed out, not missing, when even that could not be written.
+///
+/// 🗣️The 詳細 write the real paths whole, the user's home and all — the
+/// failed copy's path and any the error names; the user reads them to judge
+/// (유저 2026-12-16, card
+/// the-failed-copy-picker-and-file-errors-show-the-users-folder: 「사용자가
+/// 보고 판단하는 그런 창들은 투명하게 경로 보여야되」). ↩️They wrote the
+/// home `~` (the-save-failure-details-show-the-users-folder-Q1, 유저
+/// 2026-12-15: 「~ 로 접기」) — the fold is the debug window's alone now
+/// (`homeFolded`). The backup took, and takes, the real one.
 Future<void> showSaveFailure(
   BuildContext context,
   EditorSessionManager session,
@@ -1917,7 +1929,12 @@ String _backupNameFor(FailedSaveCopy copy) {
 String _twoDigits(int value) => value.toString().padLeft(2, '0');
 
 /// Which of several failed copies to back up — each answer names its
-/// project and when it was written; the full paths are in the fold.
+/// project and when it was written; the full paths are in the fold, the
+/// real ones whole, as the save-failure notice's 詳細 write them — the user
+/// reads them to judge (유저 2026-12-16, card
+/// the-failed-copy-picker-and-file-errors-show-the-users-folder).
+/// ↩️They wrote the user's home `~` (2026-12-15) — the fold is the debug
+/// window's alone now (`homeFolded`). The copy picked is the real one.
 Future<FailedSaveCopy?> _pickFailedCopy(
   BuildContext context,
   List<FailedSaveCopy> copies,
@@ -1979,25 +1996,47 @@ void _tellWhatTheSaveCouldNotCarry(
     return;
   }
   final strings = AppText.strings;
+  // Each by the file it went with, said as it was (CelKeptIn).
+  final told = [
+    for (final (file, sentence, heading) in [
+      (
+        CelKeptIn.projectFile,
+        strings.saveCelsLostTemplate,
+        strings.saveCelsLostHeading,
+      ),
+      (
+        CelKeptIn.runsRoom,
+        strings.saveCelsLostRoomTemplate,
+        strings.saveCelsLostRoomHeading,
+      ),
+    ])
+      if ([
+            for (final MapEntry(:key, :value) in lost.entries)
+              if (value == file) key,
+          ]
+          case final cels when cels.isNotEmpty)
+        (cels: cels, sentence: sentence, heading: heading),
+  ];
   unawaited(
     showAppNotice(
       context,
       title: strings.commonNotice,
-      message: strings.saveCelsLostTemplate.replaceAll(
-        '{count}',
-        '${lost.length}',
-      ),
+      message: [
+        for (final (:cels, :sentence, heading: _) in told)
+          sentence.replaceAll('{count}', '${cels.length}'),
+      ].join('\n\n'),
       // WHICH pictures, not only how many (C-save-percent, 유저 2026-09-11:
       // 「사라진 그림이 뭔지 이름 리스트로 표시하는게 필요해보임」) — in the
       // fold every notice has for what its sentence is about.
       details: [
-        NoticeDetails([
-          for (final place in celPlacesOf(
-            session.repository.requireProject(),
-            lost,
-          ))
-            celPlaceLine(place, framePlace: session.framePlaceLabel),
-        ], heading: strings.saveCelsLostHeading),
+        for (final (:cels, sentence: _, :heading) in told)
+          NoticeDetails([
+            for (final place in celPlacesOf(
+              session.repository.requireProject(),
+              cels,
+            ))
+              celPlaceLine(place, framePlace: session.framePlaceLabel),
+          ], heading: heading),
       ],
       windowKey: const ValueKey<String>('save-cels-lost-notice'),
     ),
@@ -2171,6 +2210,7 @@ Future<void> saveFrameAsImage(
     format,
     guideColorOf(context),
   );
+  var leftOut = const <ImportWarning>[];
   // The export window's image, and named as it is: after the cut it is a
   // frame of (F-404 — 「이미지는 기본적으로 현재컷이 대상인거니 … 컷이름」).
   final name = unnamedExportName(
@@ -2184,7 +2224,7 @@ Future<void> saveFrameAsImage(
   // bundle-red-paste-behind-the-wait-window-Q1 · Q2).
   final staged = writtenFileIsStagedFirst;
   try {
-    await handWrittenFileToUser(
+    final placed = await handWrittenFileToUser(
       context,
       suggestedName: '$name.${format.fileExtension}',
       write: (path) => runWithAppProgress<bool>(
@@ -2196,13 +2236,19 @@ Future<void> saveFrameAsImage(
             : strings.saveProgressRunning,
         windowKey: const ValueKey<String>('save-progress-dialog'),
         task: (report) async {
-          final written = await writePicture(path);
           // ⛔No file is a failure, not a write: the throw takes the window
           // down, and the notice below says why.
-          return written ? true : throw const _NothingWritten();
+          leftOut = await writePicture(path) ?? (throw const _NothingWritten());
+          return true;
         },
       ),
     );
+    // What a PSD could not hold of the rows, said once the file is where
+    // the person put it, as the export window says it — a picture handed
+    // over by no one (the picker backed out of) told of nothing.
+    if (placed != null && context.mounted) {
+      await showWhatTheFileLeftOut(context, leftOut);
+    }
   } on Object catch (error) {
     if (context.mounted) {
       showFileError(context, error);
@@ -2239,7 +2285,10 @@ Future<void> saveFrameAsImage(
 /// 기본으로」.
 /// ↩️F-335 (유저 10-10) had made the PNG RGB on white, as the JPG was:
 /// 「다른이름저장의 png, 형식 기본값 RGB의 배경흰색으로」.
-Future<bool> Function(String path) _pictureSaveAsWrites(
+///
+/// The writer answers what the file left out of the rows — none but a
+/// PSD's (F-716) — or null when it made no file.
+Future<List<ImportWarning>?> Function(String path) _pictureSaveAsWrites(
   EditorSessionManager session,
   ExportFrameTask task,
   ExportStillFormat format,
@@ -2247,22 +2296,24 @@ Future<bool> Function(String path) _pictureSaveAsWrites(
 ) {
   final spec = saveAsPictureSpec(format);
   final paper = session.projectSettings.projectBackground;
-  return (path) => writeFrameImage(
-    session,
-    task,
-    spec,
-    (
-      directory: File(path).parent.path,
-      name: fileNameOfPath(path),
-      isCancelled: null,
-      onProgress: null,
-      // Its pictures are the picture alone ([saveAsImageFormats] has no
-      // PSD): nothing is left out of one.
-      onLeftOut: null,
-    ),
-    guideInk: guideInk,
-    paper: paper,
-  );
+  return (path) async {
+    final leftOut = <ImportWarning>[];
+    final written = await writeFrameImage(
+      session,
+      task,
+      spec,
+      (
+        directory: File(path).parent.path,
+        name: fileNameOfPath(path),
+        isCancelled: null,
+        onProgress: null,
+        onLeftOut: leftOut.addAll,
+      ),
+      guideInk: guideInk,
+      paper: paper,
+    );
+    return written ? leftOut : null;
+  };
 }
 
 /// What a picture save that made no file says: the image tab's own sentence

@@ -35,6 +35,8 @@ import 'package:anicel/src/services/playback/frame_demand.dart';
 import 'package:anicel/src/services/playback/playback_frame_mapping.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
+import 'package:anicel/src/ui/debug/measurement_mode.dart';
+import 'package:anicel/src/ui/debug/playhead_trace.dart';
 import 'package:anicel/src/ui/playback/canvas_track_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
@@ -601,6 +603,71 @@ void main() {
       reason: 'a frame already whole goes up as it is asked for',
     );
   });
+
+  // card the-playhead-cell-draws-a-frame-or-two-behind-the-camera-view-in-
+  // playback (관제 12-15): the playhead trace reads the frame the film
+  // shows while the debug window is up — and nothing while it is down. It
+  // hears it from each screen as it paints (검증/서피스 12-16: heard from
+  // this stack alone, a cut played on the canvas told none).
+  for (final up in [true, false]) {
+    testWidgets('the playhead trace ${up ? 'hears' : '⛔with the window down '
+        'hears none of'} the frame a run shows: the last whole one while the '
+        'one asked for is not there', (tester) async {
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      PlayheadTrace.debugReset();
+      addTearDown(PlayheadTrace.debugReset);
+      MeasurementMode.debugWindow.value = up;
+      final f = fixture();
+      final landings = ValueNotifier<int>(0);
+      addTearDown(landings.dispose);
+      var made = false;
+      Future<void> pump() => pumpView(
+        tester,
+        frame: f.frame,
+        layout: f.layout,
+        run: (landings: landings, frameIsThere: (frame) => frame != 2 || made),
+      );
+      // The frames the screens painted since last asked, as `cut@frame`.
+      var turnedAway = 0;
+      Set<String> heard() {
+        final frames = {
+          for (final screen in PlayheadTrace.debugScreensPainted)
+            if (screen.split(':') case [_, final cut, final frame, ...])
+              '$cut@$frame',
+        };
+        turnedAway += PlayheadTrace.debugTurnedAway;
+        PlayheadTrace.debugReset();
+        return frames;
+      }
+
+      f.frame.value = 1;
+      await pump();
+      final first = heard();
+      f.frame.value = 2;
+      await pump();
+      final held = heard();
+      made = true;
+      landings.value += 1;
+      await tester.pump();
+      final landed = heard();
+
+      if (!up) {
+        expect([first, held, landed], everyElement(isEmpty));
+        // 🔬검증/메인PC 12-16: without the paint's own question, the trace
+        // turned each paint away and nothing told.
+        expect(
+          turnedAway,
+          0,
+          reason: 'a paint asks the window before it gathers what it tells',
+        );
+        return;
+      }
+      expect(first, contains('cut-a@1'));
+      expect(held, everyElement('cut-a@1'), reason: 'the last whole stands');
+      expect(landed, containsAll(['cut-a@2', 'cut-c@0']), reason: 'whole');
+    });
+  }
 
   testWidgets('a run that takes over a parked stack leaves its frame '
       'standing until the run\'s is whole — and parked again, the frame '

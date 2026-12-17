@@ -63,6 +63,11 @@ class GpuEnginePlugin :
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        // Before Flutter destroys the engine and its isolate: the engine
+        // tells it nothing from here on — a listener called once its
+        // isolate has gone ends the process, and this process may stay
+        // for an engine after it (rust/src/told.rs).
+        theAppGoes()
         channel.setMethodCallHandler(null)
         entries.values.forEach { it.release() }
         entries.clear()
@@ -112,6 +117,9 @@ class GpuEnginePlugin :
      * (rust/native/audio_device/src/android.rs).
      */
     private external fun handAndroidContext(context: Context)
+
+    /** The app goes: passed to the engine's one door (rust/src/told.rs). */
+    private external fun theAppGoes()
 
     companion object {
         init {

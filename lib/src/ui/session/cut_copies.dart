@@ -93,7 +93,8 @@ class CutCopies {
   /// whose rows [rows] and whose cels [cels] name, by the ones they copy.
   /// Each picture and each sheet's handwriting goes through its store
   /// ([BrushFrameStore.copyCel], [copyBakedPictures]), so nothing kept
-  /// thaws (card `timeline-copy-thaws-every-cel`).
+  /// thaws (card `timeline-copy-thaws-every-cel`). A cel [cels] names no
+  /// copy of is left behind — one a 겸용 conversion replaces (F-720).
   void duplicate(
     Cut source, {
     required CutId copy,
@@ -105,7 +106,7 @@ class CutCopies {
       copyBakedPictures(
         project: _project,
         store: _renderCaches.brushFrameStore,
-        minted: {for (final cel in row.frames) cel.id: cels[cel.id]!},
+        minted: {for (final cel in row.frames) cel.id: ?cels[cel.id]},
         from: (cut: source, row: row.id),
         to: (cut: into, row: rows[row.id]!),
       );

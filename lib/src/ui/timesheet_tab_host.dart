@@ -36,6 +36,8 @@ import 'effective_device_pixel_ratio.dart';
 import 'timesheet/timesheet_ink_controller.dart';
 import 'timesheet/timesheet_paper.dart';
 import 'sheet/sheet_image_cache.dart' show SheetImageLookup;
+import 'sheet/sheet_playhead.dart'
+    show SheetPlayheadFollow, sheetPlayheadMoves;
 
 /// The Timesheet tab's content: the active cut rendered as a paper
 /// timesheet DOCUMENT (not an editing grid) inside the canvas panel shell,
@@ -542,12 +544,7 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
                   layout: layout,
                   viewport: views.shown,
                   resolvePlayheadFrame: () => _resolvePlayheadFrame(session),
-                  repaint: Listenable.merge([
-                    session.editingFrameCursor,
-                    session.frameSeekCommitted,
-                    session.editingSession.gapParkingListenable,
-                    session.playbackRig.playback.globalFrameIndexListenable,
-                  ]),
+                  repaint: sheetPlayheadMoves(session),
                 ),
                 child: const SizedBox.expand(),
               ),
@@ -621,70 +618,55 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
         }
         final document = _document!;
         inkController?.syncGeometry(layout);
+        final book = _bookOf(layout);
+        final visiblePage = book.page;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: _TimesheetPlayheadScope(
+              // Playback follows the sheet (③): the sheet TURNS TO the
+              // playhead's page — the view moves to it, the sheets lying one
+              // under another (F-201; ↩️R26 #41 swapped the paper under a
+              // view that never moved) — and so does a stand on another
+              // page, the conte paper's law ([SheetPlayheadFollow]).
+              child: SheetPlayheadFollow(
                 session: session,
-                pageFrameCount: document.pageFrameCount,
-                pageCount: document.pages.length,
-                builder: (context, playheadFrame, playbackGlobalFrame) {
-                  final playheadPage =
-                      (playheadFrame ~/ document.pageFrameCount).clamp(
-                        0,
-                        document.pages.length - 1,
-                      );
-                  final book = _bookOf(layout);
-                  final visiblePage = book.page;
-                  // Playback follows the sheet (③): the sheet TURNS TO the
-                  // playhead's page — the view moves to it, the sheets
-                  // lying one under another (F-201; ↩️R26 #41 swapped the
-                  // paper under a view that never moved). Idle keeps the
-                  // viewport and the page user-owned.
-                  if (playbackGlobalFrame != null &&
-                      playheadPage != visiblePage) {
-                    // Out of build: the turn writes the page notifier that
-                    // this very subtree reads.
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted) {
-                        book.turnTo(playheadPage);
-                      }
-                    });
-                  }
-                  return SheetCanvasPanel(
-                    cacheInvalidationSink: _cacheInvalidationSink,
-                    sheetSize: layout.documentSize,
-                    paperScale: layout.paperScale,
-                    viewport: widget.viewport,
-                    viewportController: widget.viewportController,
-                    onViewportChanged: widget.onViewportChanged,
-                    brushSwitch: _brushSwitch(),
-                    bottomBarLeading: [
-                      ..._panelActions(document.unprintedCelRows),
-                      ..._bottomBarLeading(),
-                    ],
-                    transport: _pageTurner(context, layout),
-                    bottomBarHostToken: (
-                      _dataSheet,
-                      visiblePage,
-                      document.pages.length,
-                      document.unprintedCelRows,
-                    ),
-                    viewLimit: layout.paper,
-                    book: book,
-                    drawingOn: ink != null,
-                    brushToolState: widget.brushToolState,
-                    colorBackground: widget.colorBackground,
-                    toolHold: widget.toolHold,
-                    strokeHold: _strokeHold,
-                    content: (context, views) => ListenableBuilder(
-                      listenable: _printedNews,
-                      builder: (context, _) => _paper(context, views),
-                    ),
-                  );
-                },
+                book: book,
+                pageOf: () =>
+                    (_resolvePlayheadFrame(session) ~/ document.pageFrameCount)
+                        .clamp(0, document.pages.length - 1),
+                child: SheetCanvasPanel(
+                  cacheInvalidationSink: _cacheInvalidationSink,
+                  sheetSize: layout.documentSize,
+                  paperScale: layout.paperScale,
+                  viewport: widget.viewport,
+                  viewportController: widget.viewportController,
+                  onViewportChanged: widget.onViewportChanged,
+                  brushSwitch: _brushSwitch(),
+                  bottomBarLeading: [
+                    ..._panelActions(document.unprintedCelRows),
+                    ..._bottomBarLeading(),
+                  ],
+                  transport: _pageTurner(context, layout),
+                  bottomBarHostToken: (
+                    _dataSheet,
+                    visiblePage,
+                    document.pages.length,
+                    document.unprintedCelRows,
+                  ),
+                  viewLimit: layout.paper,
+                  book: book,
+                  drawingOn: ink != null,
+                  brushToolState: widget.brushToolState,
+                  colorBackground: widget.colorBackground,
+                  toolHold: widget.toolHold,
+                  strokeHold: _strokeHold,
+                  content: (context, views) => ListenableBuilder(
+                    listenable: _printedNews,
+                    builder: (context, _) => _paper(context, views),
+                  ),
+                ),
               ),
             ),
           ],
@@ -702,98 +684,3 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
 /// scrub's parked frame inside the cut the sheet prints.
 int _resolvePlayheadFrame(EditorSessionManager session) =>
     session.cutUnderPlayhead.localFrame;
-
-/// Token-gated host for the sheet panel's PLAYHEAD-derived fact (R13-2):
-/// the auto page turn needs the playhead, but rebuilding the whole panel
-/// per cursor move was the timesheet's share of the frame-flip hitch. This
-/// scope listens to the playhead signals and rebuilds ONLY when its derived
-/// token changes — the playhead's page, and whether playback runs.
-class _TimesheetPlayheadScope extends StatefulWidget {
-  const _TimesheetPlayheadScope({
-    required this.session,
-    required this.pageFrameCount,
-    required this.pageCount,
-    required this.builder,
-  });
-
-  final EditorSessionManager session;
-  final int pageFrameCount;
-  final int pageCount;
-
-  /// Builds the panel subtree; [playbackGlobalFrame] is null while not
-  /// playing (the auto-frame gate).
-  final Widget Function(
-    BuildContext context,
-    int playheadFrame,
-    int? playbackGlobalFrame,
-  )
-  builder;
-
-  @override
-  State<_TimesheetPlayheadScope> createState() =>
-      _TimesheetPlayheadScopeState();
-}
-
-class _TimesheetPlayheadScopeState extends State<_TimesheetPlayheadScope> {
-  /// 🚨Taken at MOUNT ([initState]). It was a lazy `late` initializer, so
-  /// the first signal derived the token it was compared against from the
-  /// state that signal brought — equal by construction, and swallowed:
-  /// playback started on another sheet turned nothing until the playhead
-  /// crossed a page.
-  late Object _token;
-
-  Object _deriveToken() {
-    final session = widget.session;
-    final playbackGlobalFrame =
-        session.playbackRig.playback.globalFrameIndexListenable.value;
-    final playheadFrame = _resolvePlayheadFrame(session);
-    final page = widget.pageFrameCount <= 0
-        ? 0
-        : (playheadFrame ~/ widget.pageFrameCount).clamp(
-            0,
-            widget.pageCount - 1,
-          );
-    return (page, playbackGlobalFrame != null);
-  }
-
-  void _handlePlayheadSignal() {
-    final next = _deriveToken();
-    if (next == _token) {
-      return;
-    }
-    setState(() => _token = next);
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _token = _deriveToken();
-    final session = widget.session;
-    session.editingFrameCursor.addListener(_handlePlayheadSignal);
-    session.frameSeekCommitted.addListener(_handlePlayheadSignal);
-    session.playbackRig.playback.globalFrameIndexListenable.addListener(
-      _handlePlayheadSignal,
-    );
-  }
-
-  @override
-  void dispose() {
-    final session = widget.session;
-    session.editingFrameCursor.removeListener(_handlePlayheadSignal);
-    session.frameSeekCommitted.removeListener(_handlePlayheadSignal);
-    session.playbackRig.playback.globalFrameIndexListenable.removeListener(
-      _handlePlayheadSignal,
-    );
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final session = widget.session;
-    return widget.builder(
-      context,
-      _resolvePlayheadFrame(session),
-      session.playbackRig.playback.globalFrameIndexListenable.value,
-    );
-  }
-}

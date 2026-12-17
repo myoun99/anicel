@@ -37,6 +37,10 @@ jobs:
     # The same build and the same tests as `macos-developer-id.yml` (90
     # there); the upload replaces the notary's wait.
     timeout-minutes: 90
+    # As `testflight.yml`'s: the engine tests read the Apple engine tests' runs.
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v5
 
@@ -56,9 +60,11 @@ jobs:
 
       # The Apple-side correctness check before anything expensive — the
       # step `testflight.yml` and `macos-developer-id.yml` run, for their
-      # reason.
+      # reason, and not asked again where they need not be.
       - name: Tests on the Apple-built engine
         uses: ./.github/actions/engine-tests
+        with:
+          answered-by: apple-engine-tests.yml
 
       # 🔢One number per round on every platform (유저 2026-10-02, see
       # macos-developer-id.yml): the round's comes in as `build_number`,

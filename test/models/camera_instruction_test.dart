@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
+import 'package:anicel/src/models/exposure_instruction.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -121,14 +122,17 @@ void main() {
       expect(
         ids,
         containsAll([
-          'fix', 'pan', 'pan-up', 'pan-down', 'sl', 'follow', //
+          'fix', 'pan', 'sl', 'follow', //
           'tu', 'tb', 'qtu', 'qtb', //
           'fi', 'fo', 'wi', 'wo', 'ol', 'wipe', //
-          'si', 'df', 'fog',
+          'si', 'df', 'fog', 'blur',
         ]),
       );
       expect(CameraInstructionSet.standard.defById('ol')!.name, 'O.L');
       expect(CameraInstructionSet.standard.defById('missing'), isNull);
+      // 🗣️I-225: PAN alone, and the turn off the list it is picked from.
+      expect(ids, isNot(anyOf(contains('pan-up'), contains('pan-down'))));
+      expect(ids, isNot(contains('rotate')));
 
       // The fades seed the sheet's wedge marks (wide where the screen is
       // covered), O.L the bowtie; every other term stays the straight
@@ -178,6 +182,77 @@ void main() {
       expect(InstructionEvent.fromJson(full.toJson()), full);
       expect(bare.toJson().containsKey('valueA'), isFalse);
       expect(bare.toJson().containsKey('text'), isFalse);
+    });
+
+    // 🗣️I-225-Q3 (유저 2026-12-15): 「이름 뒤 괄호, 시트 표기 언어로」.
+    test('🎯a strength is written after what the block says — its term or '
+        'its own words — in the words handed in, and not where none are', () {
+      String words(InstructionStrength strength) => '<${strength.name}>';
+      const df = ExposureInstruction(
+        instructionId: 'df',
+        strength: InstructionStrength.strong,
+      );
+      expect(labelOfWriting(df, null, strengthWords: words), 'df(<strong>)');
+      expect(labelOfWriting(df, null), 'df');
+      expect(
+        labelOfWriting(
+          const ExposureInstruction(
+            instructionId: 'df',
+            text: 'Bloom',
+            strength: InstructionStrength.weak,
+          ),
+          null,
+          strengthWords: words,
+        ),
+        'Bloom(<weak>)',
+      );
+      expect(
+        labelOfWriting(
+          const ExposureInstruction(instructionId: 'df'),
+          null,
+          strengthWords: words,
+        ),
+        'df',
+      );
+    });
+
+    // 🗣️I-225 (유저 2026-12-14): 「세기도 추가 … 약/중/강 고를수있게」.
+    test('🎯a strength round-trips through json; none writes no key, and a '
+        'name it does not know reads as none', () {
+      const strong = InstructionEvent(
+        instructionId: 'df',
+        length: 6,
+        strength: InstructionStrength.strong,
+      );
+      expect(strong.toJson()['strength'], 'strong');
+      expect(InstructionEvent.fromJson(strong.toJson()), strong);
+      final weak = strong.copyWith(strength: () => InstructionStrength.weak);
+      expect(strong, isNot(weak));
+      expect(
+        strong.writing,
+        isNot(weak.writing),
+        reason: 'what a block says, as its block keeps it',
+      );
+      const bare = InstructionEvent(instructionId: 'df', length: 6);
+      expect(bare.toJson().containsKey('strength'), isFalse);
+      expect(
+        InstructionEvent.fromJson({...strong.toJson(), 'strength': 'loud'}),
+        bare,
+      );
+      expect(
+        const InstructionEvent(
+          instructionId: null,
+          length: 1,
+          strength: InstructionStrength.weak,
+        ).writing?.strength,
+        InstructionStrength.weak,
+        reason: 'a strength alone is still something the block says',
+      );
+      expect(
+        strong.writing!.unnamed?.strength,
+        InstructionStrength.strong,
+        reason: 'a copy that leaves the ends keeps how strong it is',
+      );
     });
 
     // I-72 (유저 2026-10-05): the memo a span carried fed one thing, the line

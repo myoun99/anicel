@@ -35,8 +35,15 @@ abstract final class EngineStrokes {
   /// The blur brush's, ahead of its first stroke — what a stroke cannot
   /// go without ([warmBlurStrips] has the rest): 🔬the ten were 10.2 s on
   /// the main PC with eighteen test files running (11-10), the app frozen
-  /// at the first blur of every launch.
-  static Future<void> warmBlurs() => _blurs.warm();
+  /// at the first blur of every launch. The paper of a blur brush in hand
+  /// goes on them as they come ([placeAhead]).
+  static Future<void> warmBlurs() async {
+    final blurs = await _blurs.warm();
+    final ahead = _paperAhead;
+    if (ahead != null && ahead.blurs) {
+      blurs.placeAhead(ahead.paper);
+    }
+  }
 
   /// The kernels a blur stroke goes by strips with, the engine's to keep:
   /// a stroke goes a pass a dispatch — the same pixels, slower — till they
@@ -89,12 +96,62 @@ abstract final class EngineStrokes {
 
   /// Keeps [stroke], of no tiles, for the next pen-down — freed where the
   /// app has let the engine it was made on go: a pen was down, or a stroke
-  /// was compiling, while its device went.
+  /// was compiling, while its device went. The paper of the brush in hand
+  /// goes on it as it comes ([placeAhead]).
   static void _rest(GpuStroke stroke) {
     if (isTheAppsEngine(stroke.engine)) {
       _atRest.add(stroke);
+      final ahead = _paperAhead;
+      if (ahead != null && !ahead.blurs) {
+        stroke.placeAhead(ahead.paper);
+      }
     } else {
       stroke.free();
+    }
+  }
+
+  /// The paper of the brush in hand, and whether its strokes rub
+  /// ([placeAhead]).
+  static ({GpuDabTexture paper, bool blurs})? _paperAhead;
+
+  /// Test seam: the paper of the brush in hand, as [placeAhead] was told.
+  @visibleForTesting
+  static ({GpuDabTexture paper, bool blurs})? get debugPaperAhead =>
+      _paperAhead;
+
+  /// Test seam: no paper told, as at launch.
+  @visibleForTesting
+  static void debugForgetPaper() => _paperAhead = null;
+
+  /// [paper] — the brush in hand's, rubbed where it [blurs]; null for a
+  /// brush of none — on the engine ahead of its first dab, which then
+  /// writes none of it: on the strokes at rest and each that comes to rest
+  /// after, or on the blurs, compiled now or once they are ([warmBlurs]).
+  ///
+  /// 🔬A brush's first dab wrote its paper to the engine as it laid it, the
+  /// buffer it goes on made then too: 2.4–4.3 ms of a first pile of
+  /// 10.1–11.2 on the Galaxy Tab S9 Ultra for a paper of 512 a side, 20–32
+  /// of 28–40 for one of 1024 (12-16, card the-first-stroke-after-launch-
+  /// holds-one-screen-61-ms-on-the-surface) — at the app's first stroke and
+  /// at the first after each brush picked.
+  static void placeAhead(GpuDabTexture? paper, {required bool blurs}) {
+    final asked = _paperAhead;
+    if (paper == null) {
+      _paperAhead = null;
+      return;
+    }
+    if (asked != null &&
+        identical(asked.paper, paper) &&
+        asked.blurs == blurs) {
+      return;
+    }
+    _paperAhead = (paper: paper, blurs: blurs);
+    if (blurs) {
+      _blurs.compiled?.placeAhead(paper);
+      return;
+    }
+    for (final stroke in _idle.orNull ?? const <GpuStroke>[]) {
+      stroke.placeAhead(paper);
     }
   }
 

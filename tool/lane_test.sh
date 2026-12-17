@@ -151,6 +151,23 @@
 # get` passes, as pub does. ⚠️The script before THIS fails 8 of the 16
 # there: it resolves nothing in the trunk, so the studio on it reads the
 # old list.
+# 🆕And the line is a bundle (2026-12-16, the-land-turn-takes-every-waiting-
+# lane-as-one-bundle — section 3, 328 checks in all): the land that takes
+# the turn takes the lanes of the lands waiting in the line into its
+# bundle, under one run of the gates, and the trunk's log names them all;
+# each land taken is told what became of its lanes and ends as its own
+# land would — a red one on 1, one left out back in the line to land
+# alone; a ticket that names no lane (a land the script before began) and
+# a lane holding work nobody committed are not taken. ⚠️The script before
+# THIS fails 10 of the 30 there: it takes nothing from the line, and every
+# land lands alone.
+# 🆕And the lease (same day, a-landing-drops-an-offer-sent-again-while-it-
+# waited — section D3, 334 checks in all): an offer sent again after the
+# land asked the mirror what it held, and before the land took it off,
+# stays there — the `git` in front of the real one makes that send in that
+# very gap — and the next receive lands it. ⚠️A land whose delete holds no
+# lease fails 4 of the 6 there, and section D2 none: it takes the new
+# offer off, and nothing lands it.
 #
 # usage: bash tool/lane_test.sh [<another lane.sh to try>]
 SCRIPT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lane.sh}"
@@ -189,6 +206,8 @@ case " $* " in
   *" --no-pub "*) ;;
   " analyze "*|" test "*) echo "could download: flutter $*" >> "$LANE_TEST_LOG.downloads" ;;
 esac
+# LANE_TEST_SLOW makes analyze take that many seconds, whatever else it does.
+[ -n "${LANE_TEST_SLOW:-}" ] && [ "$1" = analyze ] && sleep "$LANE_TEST_SLOW"
 case "${LANE_TEST_FLUTTER:-ok}" in
   slow) [ "$1" = analyze ] && sleep 5 ;;
   red) [ "$1" = analyze ] && exit 1 ;;
@@ -235,6 +254,12 @@ EOF
 cat > "$E/bin/cargo" <<'EOF'
 #!/bin/bash
 echo "$(basename "$(dirname "$(dirname "$(dirname "$PWD")")")") cargo $*" >> "$LANE_TEST_LOG"
+# Asked for a target, it writes down the C compiler and archiver it was
+# handed for Android.
+case " $* " in *" --target "*)
+  echo "$(basename "$(dirname "$(dirname "$(dirname "$PWD")")")") cc ${CC_aarch64_linux_android##*/} ar ${AR_aarch64_linux_android##*/}" \
+    >> "$LANE_TEST_LOG" ;;
+esac
 # Asked for the members' manifests, it answers as the absent lane's
 # workspace would: one member, one of its dependencies for Android and one
 # for Windows.
@@ -255,6 +280,19 @@ if [ "${LANE_TEST_CARGO:-ok}" = absent ]; then
     *) echo "downloaded cpal v0.18.2: cargo $*" >> "$LANE_TEST_LOG.downloads" ;;
   esac
 fi
+# When it says hang, its tests hang as behind-at-rest's did (2026-12-15):
+# two say they ran past 60 seconds, and the time goes in a process it
+# started — whose pid, and its own, it writes down.
+if [ "${LANE_TEST_CARGO:-ok}" = hang ] && [ "$1" = test ]; then
+  echo "running 2 tests"
+  echo "test grid::a_stuck_test has been running for over 60 seconds"
+  echo "test grid::one_behind_it has been running for over 60 seconds"
+  echo "$$" > "$LANE_TEST_LOG.hung"
+  sleep 300 &
+  echo "$!" >> "$LANE_TEST_LOG.hung"
+  wait
+  exit 0
+fi
 [ "${LANE_TEST_CARGO:-ok}" = red ] && { echo "test grid ... FAILED"; exit 101; }
 if [ "${LANE_TEST_CARGO:-ok}" = redrelease ] && [ "$1" = test ]; then
   case " $* " in *" --release "*) echo "test grid ... FAILED"; exit 101 ;; esac
@@ -274,13 +312,23 @@ EOF
 # `git` writes down every call that reaches the mirror (the remote named
 # backup) and whether it was let ask for a login, then hands every call,
 # that one too, to the real git.
+# Told LANE_TEST_SEND_AGAIN="<branch> <worktree>", it first sends that
+# worktree's commit to the mirror as <branch> when a call comes to take
+# <branch> off it: a send made after the land asked what the branch held
+# and before it took it off — the race, every time (section D3).
 REAL_GIT="$(command -v git)"
 cat > "$E/bin/git" <<EOF
 #!/bin/bash
 case " \$* " in *" backup "*)
   case " \$* " in *" push "*|*" fetch "*|*" ls-remote "*)
     echo "\$* prompt=\${GIT_TERMINAL_PROMPT:-} gcm=\${GCM_INTERACTIVE:-}" >> "\$LANE_TEST_LOG.mirror" ;;
-  esac ;;
+  esac
+  if [ -n "\${LANE_TEST_SEND_AGAIN:-}" ]; then
+    case " \$* " in *" push "*" --delete \${LANE_TEST_SEND_AGAIN%% *} "*)
+      "$REAL_GIT" -C "\${LANE_TEST_SEND_AGAIN#* }" push -q --force "$E/mirror.git" \\
+        "HEAD:refs/heads/\${LANE_TEST_SEND_AGAIN%% *}" ;;
+    esac
+  fi ;;
 esac
 exec "$REAL_GIT" "\$@"
 EOF
@@ -317,6 +365,27 @@ out() {  # out <dir> <lane.sh args...>: the command's output and exit, on one li
   (cd "$d" && bash tool/lane.sh "$@" 2>&1 | grep -v "^Preparing worktree" | tr '\n' ' '; echo "[exit ${PIPESTATUS[0]}]")
 }
 quiet() { local d=$1; shift; (cd "$d" && bash tool/lane.sh "$@" >/dev/null 2>&1); }
+# Whether process $1, written down as running $2 (a word of its command
+# line), runs on. ⚠️A pid alone is not that process (관제 2026-12-16, card
+# the-build-hook-s-own-cargo-has-no-ceiling): the system gives a gone
+# process's pid to the next one, and the check of a pid alone below went
+# red once with a second run of this beside it, never in 80 alone.
+runs_as() {
+  kill -0 "$1" 2>/dev/null || return 1
+  { tr '\0' ' ' <"/proc/$1/cmdline" 2>/dev/null || ps -p "$1" -o args= 2>/dev/null; } \
+    | grep -q -- "$2"
+}
+# Whether it is gone — given 3 s: a process ended goes a moment after, not
+# at once (Windows' TerminateProcess returns before it is done).
+gone() {
+  [ -n "$1" ] || return 1
+  local _
+  for _ in $(seq 15); do
+    runs_as "$1" "$2" || return 0
+    sleep 0.2
+  done
+  return 1
+}
 gates_run() { grep -c "flutter analyze\|flutter test.* test/architecture" "$LANE_TEST_LOG"; }
 mirror_heads() { git -C "$E/mirror.git" for-each-ref --format='%(refname:short)' refs/heads | tr '\n' ' '; }
 commit() { echo "$3" > "$1/$2"; git -C "$1" add "$2" 2>/dev/null; git -C "$1" commit -q -m "$3" 2>/dev/null; }
@@ -338,10 +407,24 @@ cp "$(dirname "${BASH_SOURCE[0]}")/run.sh" "$(dirname "${BASH_SOURCE[0]}")/exe_s
 # And the packages the app does not depend on, with one to resolve.
 cp "$(dirname "${BASH_SOURCE[0]}")/resolve_packages.sh" "$E/home/tool/"
 mkdir -p "$E/home/packages/gpu_engine"; echo "name: gpu_engine" > "$E/home/packages/gpu_engine/pubspec.yaml"
+# The app's minSdk, and an SDK of the run's own whose newest NDK has that
+# API's clang and llvm-ar: the crate's Android check takes them (ndk_tools,
+# bdf9d2d5f), and with none here every crate land was refused as a machine
+# without an NDK — lane_test red from 12-10 to 12-15 (card
+# lane-test-has-been-red-since-the-ndk-check). The older NDK has no tools:
+# only a version sort puts 27 after 9.
+mkdir -p "$E/home/android/app"
+printf 'android {\n    defaultConfig {\n        minSdk = 24\n    }\n}\n' \
+  > "$E/home/android/app/build.gradle.kts"
+mkdir -p "$E/sdk/ndk/9.0.0/toolchains/llvm/prebuilt/lane-test/bin" \
+  "$E/sdk/ndk/27.0.0/toolchains/llvm/prebuilt/lane-test/bin"
+touch "$E/sdk/ndk/27.0.0/toolchains/llvm/prebuilt/lane-test/bin/aarch64-linux-android24-clang" \
+  "$E/sdk/ndk/27.0.0/toolchains/llvm/prebuilt/lane-test/bin/llvm-ar"
+export ANDROID_HOME="$E/sdk"; unset ANDROID_SDK_ROOT
 printf '.claude/\nbuild/\n.dart_tool/\n' > "$E/home/.gitignore"
 git -C "$E/home" add -f tool/lane.sh tool/run.sh tool/exe_stamp.sh tool/machine_folder.sh tool/measure_window.sh tool/cargo_turn.sh \
   tool/crates_for_host.dart tool/source_brackets.dart tool/resolve_packages.sh \
-  packages/gpu_engine/pubspec.yaml a.txt .gitignore 2>/dev/null
+  packages/gpu_engine/pubspec.yaml android/app/build.gradle.kts a.txt .gitignore 2>/dev/null
 git -C "$E/home" commit -q -m first
 git -C "$E/home" remote add backup "$E/mirror.git"
 quiet "$E/home" backup
@@ -395,6 +478,47 @@ check "the gates ran once here" "$(( $(gates_run) - N ))" 2
 lacks "the offer left the mirror" "$(mirror_heads)" "sent/surface11/fix"
 lacks "and its stamp" "$(mirror_heads)" "gated/surface11/fix"
 check "and the stamp left this machine" "$(stamp "$E/home" surface11/fix)" none
+quiet "$E/away" sync
+
+say "D2 an offer SENT AGAIN while its land waited stays on the mirror, with its stamp, for the next receive — the copy the trunk holds all of goes"
+quiet "$E/away" open again; commit "$AW/lane-surface11-again" a2.txt "first"
+quiet "$E/away" backup
+git -C "$AW/lane-surface11-again" commit -q --amend -m "first, said again"
+quiet "$E/away" send again
+quiet "$E/home" receive surface11/again
+commit "$AW/lane-surface11-again" a3.txt "a fix sent while the land waited"
+quiet "$E/away" gate again; quiet "$E/away" send again
+AGAIN=$(git -C "$AW/lane-surface11-again" rev-parse HEAD)
+O=$(out "$E/home" land surface11/again)
+has "the commit received lands" "$O" "merged work/surface11/again"
+has "and says the offer stays" "$O" "sent/surface11/again on backup is at ${AGAIN:0:10}, which master does not hold — it stays"
+check "the offer sent again is still on the mirror" "$(git -C "$E/mirror.git" rev-parse -q --verify sent/surface11/again)" "$AGAIN"
+check "with its stamp" "$(git -C "$E/mirror.git" rev-parse -q --verify gated/surface11/again)" "$AGAIN"
+lacks "the copy the trunk holds left it — backed up before an amend, a commit this machine never had" "$(mirror_heads)" "work/surface11/again"
+check "incoming offers it again" "$(cd "$E/home" && bash tool/lane.sh incoming | grep -c '^surface11/again$')" 1
+quiet "$E/home" receive surface11/again
+O=$(out "$E/home" land surface11/again)
+has "the next receive lands what was sent again" "$O" "merged work/surface11/again"
+check "the fix is on master" "$(cat "$E/home/a3.txt" 2>/dev/null)" "a fix sent while the land waited"
+lacks "and now the offer left the mirror" "$(mirror_heads)" "sent/surface11/again"
+lacks "and its stamp" "$(mirror_heads)" "gated/surface11/again"
+quiet "$E/away" sync
+
+say "D3 an offer sent again AFTER the land asked what it held, and BEFORE the land took it off, stays — the lease is on the commit asked about"
+quiet "$E/away" open race; commit "$AW/lane-surface11-race" r1.txt "the commit received"
+quiet "$E/away" send race
+quiet "$E/home" receive surface11/race
+commit "$AW/lane-surface11-race" r2.txt "a fix sent in the race"
+RACE=$(git -C "$AW/lane-surface11-race" rev-parse HEAD)
+O=$(LANE_TEST_SEND_AGAIN="sent/surface11/race $AW/lane-surface11-race" out "$E/home" land surface11/race)
+has "the commit received lands" "$O" "merged work/surface11/race"
+check "the offer sent in the race is still on the mirror" "$(git -C "$E/mirror.git" rev-parse -q --verify sent/surface11/race)" "$RACE"
+check "incoming offers it again" "$(cd "$E/home" && bash tool/lane.sh incoming | grep -c '^surface11/race$')" 1
+quiet "$E/home" receive surface11/race
+O=$(out "$E/home" land surface11/race)
+has "the next receive lands it" "$O" "merged work/surface11/race"
+check "the fix is on master" "$(cat "$E/home/r2.txt" 2>/dev/null)" "a fix sent in the race"
+lacks "and now the offer left the mirror" "$(mirror_heads)" "sent/surface11/race"
 quiet "$E/away" sync
 
 say "E home: a lane gated on its very commit, on a trunk that has not moved, lands UNMEASURED AGAIN"
@@ -464,7 +588,9 @@ sleep 1
 ( LANE_TEST_FLUTTER=slow out "$E/home" land q > "$E/land_q.txt" ) &
 wait
 P=$(cat "$E/land_p.txt"); Q=$(cat "$E/land_q.txt")
-has "p landed" "$P" "merged work/p"
+# q in line when p took the turn comes into p's bundle (3 THE LINE IS A
+# BUNDLE); a moment later, it lands after p, alone. Either is one at a time.
+check "p landed, alone or with q in its bundle" "$(printf '%s' "$P" | grep -cE 'merged (work/p |p q )')" 1
 has "q landed" "$Q" "merged work/q"
 has "q waited for its turn" "$Q" "another lane is landing"
 lacks "nobody's fast-forward was refused" "$P$Q" "fast-forward refused"
@@ -623,6 +749,8 @@ has "a lane that changed the crate lands" "$O" "merged work/kern"
 check "and its tests ran, debug and release" "$(cargo_runs lane-kern)" 2
 has "and each says what passed in all the crates, debug" "$O" "debug green (2 passed)"
 has "and release, its own run alone" "$O" "release green (2 passed)"
+check "and they compiled for Android with the newest NDK's clang at the app's minSdk" \
+  "$(grep -c 'lane-kern cc aarch64-linux-android24-clang ar llvm-ar' "$LANE_TEST_LOG")" 1
 : > "$LANE_TEST_LOG"
 O=$(out "$E/home" gate dart4)
 has "a lane opened before the trunk took the crate is gated" "$O" "gated work/dart4"
@@ -669,6 +797,22 @@ O=$(LANE_TEST_CARGO=empty out "$E/home" land none)
 has "a crate run that passed no test is refused, though it exits 0" \
   "$O" "ran no test in debug — this is refusal 8"
 check "master did not move" "$(git -C "$E/home" rev-parse master)" "$BEFORE"
+# A hung crate test gives the landing turn back (관제 2026-12-15, card
+# a-hung-crate-test-holds-the-landing-turn-for-everyone).
+quiet "$E/home" open hang; mkdir -p "$HW/lane-hang/packages/gpu_engine/rust"
+commit "$HW/lane-hang" packages/gpu_engine/rust/s.wgsl "a kernel whose test hangs"
+: > "$LANE_TEST_LOG"; rm -f "$LANE_TEST_LOG.hung"; BEFORE=$(git -C "$E/home" rev-parse master)
+O=$(LANE_TEST_CARGO=hang CARGO_TURN_LIMIT=3 out "$E/home" land hang)
+has "a hung crate test ends at the turn's ceiling, naming the test that waited first" "$O" \
+  "crate tests ran past 3 s — grid::a_stuck_test (and 1 more past 60 s)"
+has "and the land is refused for it, holding the turn no longer" "$O" \
+  "red in debug(ran past 3 s — grid::a_stuck_test (and 1 more past 60 s)) — this is refusal 8"
+check "master did not move" "$(git -C "$E/home" rev-parse master)" "$BEFORE"
+check "the landing turn is free" "$(ls -d "$E/home/.git/lane-land.turn" 2>/dev/null | wc -l | tr -d ' ')" 0
+check "the shared target's turn is free" "$(ls -d "$E/home/.git/cargo-target.turn" 2>/dev/null | wc -l | tr -d ' ')" 0
+check "and neither the hung cargo nor what it started runs on" \
+  "$(set -- $(cat "$LANE_TEST_LOG.hung" 2>/dev/null); gone "$1" bin/cargo && gone "$2" 'sleep 300'; echo $?)" 0
+check "it hung, and wrote down both" "$(wc -l < "$LANE_TEST_LOG.hung" | tr -d ' ')" 2
 say "T THE SAME INPUT, GREEN HERE, IS NOT ASKED AGAIN — by a crate run, or by the land after it"
 quiet "$E/home" open twice; mkdir -p "$HW/lane-twice/packages/gpu_engine/rust"
 commit "$HW/lane-twice" packages/gpu_engine/rust/t.wgsl "a kernel tested before it lands"
@@ -922,7 +1066,10 @@ kill "$HOLDER" 2>/dev/null; rm -rf "$T"
 ( out "$E/home" land z2 > "$E/land_z2.txt" ) &
 wait
 Z1=$(cat "$E/land_z1.txt"); Z2=$(cat "$E/land_z2.txt")
-has "the one that waited lands" "$Z1" "merged work/z1"
+# The one that waited takes the one that came later into its bundle, on top
+# of its own (3 THE LINE IS A BUNDLE) — or, had it tried the turn before the
+# later one stood in the line, lands before it alone.
+check "the one that waited lands" "$(printf '%s' "$Z1" | grep -cE 'merged (work/z1 |z1 z2 )')" 1
 has "the one that came later lands" "$Z2" "merged work/z2"
 check "and the one that waited landed first" "$(git -C "$E/home" log --format=%s -2 master | tr '\n' ' ')" "z2 z1 "
 has "the one that came later waited for it" "$Z2" "another lane is landing"
@@ -1050,6 +1197,98 @@ stale "$E/away"; : > "$LANE_TEST_LOG"
 O=$(out "$E/away" sync)
 check "and one that moves the lock resolves the away machine's trunk again" "$(resolved_in away)" 1
 has "and says so" "$O" "the trunk's pubspec moved — its packages are resolved again, offline"
+
+say "3 THE LINE IS A BUNDLE: the land that takes the turn takes the lanes waiting in the line, each told what became of its own — a red one refused, one left out back to land alone, and neither a ticket that names no lane nor a dead land's taken"
+# (관제 2026-12-16 for 유저 06:2x 「메인pc 레인도 묶어서 착지하면 안되나?」,
+# card the-land-turn-takes-every-waiting-lane-as-one-bundle.)
+# in_line <lane>…: a land holds the turn while one land for each lane named
+# comes into the line, in that order; then it lets go, and the lands run to
+# their end — and the land of the lane LATE names comes into the line once
+# the land that took the turn has taken the others. Each one's output is in
+# $E/land_<lane>.txt.
+in_line() {
+  local name pids=() holder
+  sleep 300 & holder=$!
+  mkdir -p "$T"; echo "$holder" > "$T/pid"
+  for name in "$@"; do
+    ( out "$E/home" land "$name" > "$E/land_$name.txt" ) & pids+=($!)
+    for _ in $(seq 1 80); do grep -qx "$name" "$T.line"/* 2>/dev/null && break; sleep 0.25; done
+    sleep 1
+  done
+  kill "$holder" 2>/dev/null; rm -rf "$T"
+  if [ -n "${LATE:-}" ]; then
+    for _ in $(seq 1 120); do [ -n "$(ls "$T.taken" 2>/dev/null)" ] && break; sleep 0.25; done
+    ( out "$E/home" land "$LATE" > "$E/land_$LATE.txt" ) & pids+=($!)
+  fi
+  wait "${pids[@]}"
+}
+for n in 1 2 3 4; do quiet "$E/home" open "q$n"; commit "$HW/lane-q$n" "q$n.txt" "q$n"; done
+echo "nobody's" >> "$HW/lane-q4/q4.txt"
+# A land waiting since before this script landed — or one back to land
+# alone — names no lane on its ticket.
+sleep 300 & OLD=$!
+mkdir -p "$T.line"; : > "$T.line/9999999999-$OLD"
+# A land that ended where its own trap never ran (killed outright, a stopped
+# task) leaves its ticket behind in the line, naming a clean lane: its owner
+# gave that land up, and no other land may land it.
+# (검증/메인PC 2026-12-16: with take_the_waiting's living check gone, the
+# whole section stayed green.)
+quiet "$E/home" open q5; commit "$HW/lane-q5" q5.txt "q5"
+sleep 0 & DEAD=$!; wait "$DEAD"
+echo q5 > "$T.line/9999999998-$DEAD"
+G0=$(gates_run)
+# The gates take longer than a waiting land takes to look again, so each
+# land taken looks at least once while its lanes are still being landed.
+LANE_TEST_SLOW=12 in_line q1 q2 q3 q4
+Q1=$(cat "$E/land_q1.txt"); Q2=$(cat "$E/land_q2.txt"); Q3=$(cat "$E/land_q3.txt"); Q4=$(cat "$E/land_q4.txt")
+lacks "a land whose lane was taken waits for the land that took it to end" "$Q2" "back in the line"
+has "the land that takes the turn takes the lanes waiting behind it — a clean worktree each" "$Q1" "come into this land's bundle — q2 q3 lane: a bundle of 3"
+has "a lane with work nobody committed is left to its own land, which refuses it in its own words" "$Q4" "uncommitted changes in work/q4"
+has "and ends so" "$Q4" "[exit 1]"
+git -C "$HW/lane-q4" checkout -q -- . && quiet "$E/home" drop q4
+has "and lands them with its own" "$Q1" "merged q1 q2 q3"
+has "and says so" "$Q1" "[exit 0]"
+check "under one run of the gates" "$(( $(gates_run) - G0 ))" 2
+check "in the line's order, master at the last" "$(git -C "$E/home" log --format=%s -3 master | tr '\n' ' ')" "q3 q2 q1 "
+check "and the trunk's log names every lane of the stack" \
+  "$(git -C "$E/home" reflog -1 --format=%gs master)" "merge work/q1 work/q2 work/q3: Fast-forward"
+has "a land whose lane was taken is told it landed" "$Q2" "merged work/q2 in the bundle of the land that took it"
+has "and ends as a landed lane's land does" "$Q2" "[exit 0]"
+has "every one of them" "$Q3" "merged work/q3 in the bundle of the land that took it"
+has "every one of them ends so" "$Q3" "[exit 0]"
+check "a dead land's ticket is not taken, though the lane it names is clean" \
+  "$([ -f "$HW/lane-q5/.git" ] \
+    && ! git -C "$E/home" log --format=%s master | grep -qx q5; echo $?)" 0
+rm -f "$T.line/9999999998-$DEAD"; quiet "$E/home" drop q5
+check "no lane of them is left" "$(ls -d "$HW"/lane-q* 2>/dev/null | wc -l | tr -d ' ')" 0
+check "the ticket that names no lane was not taken" "$(ls "$T.taken" 2>/dev/null | wc -l | tr -d ' ')" 0
+check "and waits on in the line, alone" "$(ls "$T.line" 2>/dev/null | tr '\n' ' ')" "9999999999-$OLD "
+kill "$OLD" 2>/dev/null; rm -f "$T.line/9999999999-$OLD"
+quiet "$E/home" open x; commit "$HW/lane-x" x.txt "x"
+quiet "$E/home" open rr; commit "$HW/lane-rr" f.txt "rr's f"; commit "$HW/lane-rr" breaks.txt "rr breaks the build"
+quiet "$E/home" open ll; commit "$HW/lane-ll" f.txt "ll's f"
+quiet "$E/home" open ww; commit "$HW/lane-ww" ww.txt "ww"
+G0=$(gates_run)
+# ww comes into the line after x took the others, so it waits behind ll.
+LATE=ww LANE_TEST_SLOW=12 LANE_TEST_FLUTTER=red_with in_line x rr ll
+X=$(cat "$E/land_x.txt"); RR=$(cat "$E/land_rr.txt"); LL=$(cat "$E/land_ll.txt"); WW=$(cat "$E/land_ww.txt")
+has "the taker's own lane lands past a red lane it took" "$X" "landed — x"
+has "and the taker ends as its own lane's land does" "$X" "[exit 0]"
+has "a red lane taken is told it was refused" "$RR" "is red on the lanes before it in the bundle of the land that took it — refused"
+has "and says so as a bundle does" "$RR" "refused, red — rr"
+has "and ends as its own red land would" "$RR" "[exit 1]"
+has "a lane left out is told so, and goes back in the line" "$LL" "does not rebase onto the lanes before it in the bundle of the land that took it — back in the line, to land alone"
+has "where it lands alone" "$LL" "merged work/ll ->"
+has "and ends as a landed lane's land does" "$LL" "[exit 0]"
+lacks "landing alone, it takes no land from the line" "$LL" "come into this land's bundle"
+has "so the land waiting behind it lands after it, alone" "$WW" "merged work/ww ->"
+has "and ends so" "$WW" "[exit 0]"
+check "master holds the taker's lane and the ones that landed alone, not the red one" \
+  "$(git -C "$E/home" log --format=%s -3 master | tr '\n' ' ')" "ww ll's f x "
+# The top (red), the halves down to rr (x green), then ll alone, ww alone.
+check "four runs of the gates in all" "$(( $(gates_run) - G0 ))" 8
+check "nothing is left in the line" "$(find "$T.line" "$T.taken" -type f 2>/dev/null | wc -l | tr -d ' ')" 0
+quiet "$E/home" drop rr
 
 say "CARRY: commits master holds go onto release/<version> — picked in master's order, measured, then the branch moves and is pushed"
 git init -q --bare "$E/origin.git"

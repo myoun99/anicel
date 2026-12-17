@@ -3,7 +3,8 @@ import '../../models/canvas_size.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_kind.dart';
-import '../../models/layer_kind_choices.dart' show layerKindHolds;
+import '../../models/layer_kind_choices.dart'
+    show canTurnInto, layerKindHolds;
 import '../../models/media_asset.dart';
 import '../../models/media_reference.dart';
 import '../../models/movie_cel.dart' show isMovieReference;
@@ -102,7 +103,7 @@ final class MediaSyncPlace {
     this.lengths,
     this.size,
     this.kind,
-    this.cels = 1,
+    this.turnsIntoThePlacedKind = true,
     this.layerName,
     this.nameTag,
     this.words,
@@ -133,9 +134,13 @@ final class MediaSyncPlace {
   /// of a file its preset keeps one picture of. Null elsewhere.
   final LayerKind? kind;
 
-  /// How many cels the row holds — an image's row holds one
-  /// ([layerKindHolds]).
-  final int cels;
+  /// Whether the row can turn into [placed]'s kind — the type button's
+  /// answer ([canTurnInto]): the sync switches a row's kind as that button
+  /// does (Q8 same-switch), the rows riding it with it (F-708).
+  /// ↩️It held how many cels the row's bank held, and asked
+  /// [layerKindHolds] of that count alone — of no rider, and of a link
+  /// group's bank where the button reads the row's lane.
+  final bool turnsIntoThePlacedKind;
 
   /// A row's name — null where the place is no row showing the file.
   final String? layerName;
@@ -165,12 +170,13 @@ final class MediaSyncPlace {
   };
 
   /// Whether a sync can set this place at every field among [asked] it
-  /// parts at: not where it would make an image's row of one holding more
-  /// than one cel (🗣️Q8 same-switch: 「셀이 여럿인 곳은 그 차이를 보여 주되
-  /// 고를 수 없다」).
+  /// parts at: not where the row cannot turn into the kind its preset
+  /// places ([turnsIntoThePlacedKind]) — where it, or a row riding it, would
+  /// be an image holding more than one cel (🗣️Q8 same-switch: 「셀이 여럿인
+  /// 곳은 그 차이를 보여 주되 고를 수 없다」).
   bool canSetAt(Set<MediaSyncField> asked) =>
       !partsFrom(asked).contains(MediaSyncField.kind) ||
-      layerKindHolds(placed.kind, cels);
+      turnsIntoThePlacedKind;
 
   bool _partsAt(MediaSyncField field) => switch (field) {
     MediaSyncField.start => _anyBut(starts, placed.start),
@@ -274,7 +280,11 @@ MediaSyncPlace? _rowPlaceOf(
       placed.fit,
     ),
     kind: _kindSetIn(row, entry) ? row.kind : null,
-    cels: row.frames.length,
+    turnsIntoThePlacedKind: canTurnInto(
+      row,
+      placed.kind,
+      cut: requireCut(project, use.cutId),
+    ),
     layerName: row.name,
   );
 }

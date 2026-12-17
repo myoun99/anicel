@@ -7,6 +7,7 @@ import '../../models/track_frame_axis.dart';
 import '../../models/timeline_run_behavior.dart' show TimelineRunEdgeMode;
 import '../../models/track_camera_row.dart' show trackIdOfCameraRow;
 import '../../models/track_conte_row.dart';
+import '../../models/track_conte_words_row.dart' show trackIdOfConteWordsRow;
 import '../../models/track_id.dart';
 import '../storyboard_layer_policy.dart'
     show trackCameraRowShown, trackConteRowShown;
@@ -131,6 +132,13 @@ class TrackAxisWalk {
   /// The track's CAMERA row is one too (I-73 ④) — and the timeline's camera
   /// row keeps keys, not blocks, so its flip walks a frame at a time; this
   /// one walks the same way, across the cuts ([trackCameraRowShown]).
+  ///
+  /// The track's WORDS row (I-219) walks the conte row's own blocks: its
+  /// blocks are the conte's panels, each a column of both. 🗣️유저
+  /// 2026-12-14 (card the-memo-row-flips-like-every-row): 「메모레이어에서도
+  /// 플립가능하게. 서있으면 다른 블록 이동이라던가. 서있는게 가능하니까 그것도
+  /// 가능해야지」 — ↩️it stood without a layer here, and the flip did
+  /// nothing on it.
   void flipTrackRow(LayerId layerId, {required bool forward}) {
     final track = _trackSe.trackOwnedRailOwner(layerId);
     if (track == null) {
@@ -140,6 +148,8 @@ class TrackAxisWalk {
     final conteRow = trackConteRowOf(layerId);
     final layer = conteRow != null
         ? trackConteRowShown(track.id, axis.entries, seat: conteRow.seat)
+        : trackIdOfConteWordsRow(layerId) != null
+        ? trackConteRowShown(track.id, axis.entries)
         : trackIdOfCameraRow(layerId) != null
         ? trackCameraRowShown(
             track.id,

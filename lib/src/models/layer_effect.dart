@@ -100,6 +100,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: false,
+    category: EffectCategory.colorCorrection,
   ),
   // 🗣️I-132-Q4 (유저 2026-10-27): 「이름 · 범위만 AE 에 맞추고 식은 지금대로」
   // — the names and ranges are AE's Hue/Saturation (Adobe's help, read
@@ -141,6 +142,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: false,
+    category: EffectCategory.colorCorrection,
   ),
 
   /// AE's Gaussian Blur: `blurriness` each way along its `blurDimensions`.
@@ -180,10 +182,7 @@ enum EffectKind {
       // the edge is the paper's (canvas's), on a layer and a folder alike,
       // AE's comp-sized solid and precomp; artwork on the pasteboard stays
       // out of sight while it is on. Off, as AE's is.
-      EffectParameterSpec.flag(
-        id: 'repeatEdgePixels',
-        label: 'Repeat Edge Pixels',
-      ),
+      blurEdgeSpec,
     ],
     spreadsPixels: true,
     runsOnSourcePixels: false,
@@ -194,6 +193,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
   ),
 
   /// Every pixel the average of the line through it — AE's Directional
@@ -225,6 +225,7 @@ enum EffectKind {
         maximum: 500,
         unit: EffectParameterUnit.pixels,
       ),
+      blurEdgeSpec,
     ],
     spreadsPixels: true,
     runsOnSourcePixels: false,
@@ -235,6 +236,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
   ),
 
   /// Every pixel the average of the arc through it about its `center`
@@ -278,6 +280,7 @@ enum EffectKind {
           EffectChoice(id: 'draft', label: 'Draft'),
         ],
       ),
+      blurEdgeSpec,
     ],
     spreadsPixels: true,
     runsOnSourcePixels: false,
@@ -288,6 +291,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
   ),
 
   /// Every pixel the mean of the pixels about it its iris covers — AE's
@@ -423,10 +427,7 @@ enum EffectKind {
       ),
       // The Gaussian's own (🗣️I-132-Q14 a): past the paper's edge the iris
       // reads the edge's pixels, and what it draws stays on the paper.
-      EffectParameterSpec.flag(
-        id: 'repeatEdgePixels',
-        label: 'Repeat Edge Pixels',
-      ),
+      blurEdgeSpec,
       EffectParameterSpec.flag(
         id: 'useLinearWorkingSpace',
         label: 'Use Linear Working Space',
@@ -441,6 +442,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: false,
+    category: EffectCategory.blurAndSharpen,
   ),
 
   /// THE colour key: its Key Operation erases every pixel within the
@@ -452,9 +454,13 @@ enum EffectKind {
   /// Color and Keep Color, the second erasing every pixel the key did NOT
   /// name — AE keeps a colour by keying it twice, all out and then the
   /// colour back.
+  ///
+  /// 🗣️I-224-Q3 (유저 2026-12-16): 「AE 이름으로」 — named as AE names it in
+  /// every language (Adobe's keying effects help, 2026-03-27); AE's plain
+  /// Color Key is the Obsolete one, without Keep Colors. ↩️「Color Key」.
   colorKey(
     'colorKey',
-    label: 'Color Key',
+    label: 'Linear Color Key',
     parameters: colorKeyParameterSpecs,
     spreadsPixels: false,
     runsOnSourcePixels: true,
@@ -465,6 +471,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: false,
+    category: EffectCategory.keying,
   ),
 
   /// The CEL NUMBER (I-65): the row's name and its drawing's, in letters
@@ -506,6 +513,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: false,
     filtersSound: false,
+    category: EffectCategory.text,
   ),
 
   /// The EQUALIZER (board audio-fx-grows-like-the-pros ③): a sound row's
@@ -564,6 +572,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: true,
+    category: null,
   ),
 
   /// The COMPRESSOR (board audio-fx-second-effect-and-presets ①): what
@@ -632,6 +641,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: true,
+    category: null,
   ),
 
   /// The NOISE REMOVAL (board audio-fx-second-effect-and-presets, Q1 = 1):
@@ -666,6 +676,7 @@ enum EffectKind {
     addedByItsKind: true,
     changesNothingAtItsDefaults: true,
     filtersSound: true,
+    category: null,
   ),
 
   /// A plugin's effect: its parameters, the words they go by and what it
@@ -693,6 +704,7 @@ enum EffectKind {
     // pixel at its first value.
     changesNothingAtItsDefaults: false,
     filtersSound: false,
+    category: null,
   ),
 
   /// An effect of a kind this build has no word for — one a newer Anicel
@@ -717,6 +729,7 @@ enum EffectKind {
     addedByItsKind: false,
     changesNothingAtItsDefaults: true,
     filtersSound: false,
+    category: null,
   );
 
   const EffectKind(
@@ -731,6 +744,7 @@ enum EffectKind {
     required this.addedByItsKind,
     required this.changesNothingAtItsDefaults,
     required this.filtersSound,
+    required this.category,
     this.strength,
   });
 
@@ -834,6 +848,21 @@ enum EffectKind {
   /// 영상fx안붙게? 오디오fx만 기본으로」 — and no picture row takes a sound's.
   final bool filtersSound;
 
+  /// The category of After Effects' Effect menu this kind stands in — the
+  /// Fx list's 映像 level lists a row a category, and a category its kinds
+  /// ([EffectCategory]). Null for a kind no category holds: a sound's (the
+  /// 音声 level lists them as they are, as AE's Audio lists its own), a
+  /// plugin's (a level of its own) and the unread.
+  ///
+  /// 🗣️I-224-Q1 (유저 2026-12-16): 「리스트안 리스트식으로 ae처럼 … 영상항목에서
+  /// 블러나 색 조정이나 이런식으로 ae 기반/이름따라서 항목화」. Each kind stands
+  /// where AE keeps the effect it is (Adobe's effect list, read 2026-12-16)
+  /// — the colour key in Keying, being AE's Linear Color Key. The cel
+  /// number is no effect of AE's: it stands in Text, beside AE's Timecode,
+  /// the one effect there that letters a layer — 🗣️I-224-Q2 (유저
+  /// 2026-12-16): 「テキスト 분류」.
+  final EffectCategory? category;
+
   /// Whether the chain of a row that [playsSound] (`LayerKind.playsSound`)
   /// takes this kind — a sound's filter on a sound's row, a picture's on a
   /// picture's, never across ([filtersSound]). Every gate an add passes
@@ -841,8 +870,44 @@ enum EffectKind {
   bool isTakenByARow({required bool playsSound}) =>
       filtersSound == playsSound;
 
+  /// Whether an effect of this kind lays what it makes over what it was
+  /// handed at a share of its own, its last parameter
+  /// ([effectOpacitySpec]) — AE's Compositing Options ▸ Effect Opacity.
+  ///
+  /// 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — one mix for every
+  /// effect, the chain's (`Op::Mix`, I-226 ②). 🚧Three take it later, each
+  /// its own piece of I-226 ②: the colour key's Amount is that share by
+  /// another name and becomes it once I-226-Q5 is answered (관제 2026-12-16:
+  /// 「c3 는 Q5 답 뒤」); a plug-in's step puts a picture the chain's run
+  /// did not make, so what it was handed is its read's; a cel number's
+  /// letters are a picture of their own laid over the row
+  /// (`celNumberedRow`). A sound's filter and an unread kind lay no
+  /// picture.
+  bool get takesEffectOpacity => switch (this) {
+    brightnessContrast ||
+    hueSaturation ||
+    blur ||
+    directionalBlur ||
+    radialBlur ||
+    cameraLensBlur => true,
+    colorKey || celNumber || plugin => false,
+    equalizer || compressor || noiseRemoval || unread => false,
+  };
+
+  /// Every parameter an effect of this kind has: its own ([parameters]),
+  /// then its effect opacity where it takes one ([takesEffectOpacity]).
+  List<EffectParameterSpec> get specs => _specs[index];
+
+  static final List<List<EffectParameterSpec>> _specs = [
+    for (final kind in values)
+      frozenList([
+        ...kind.parameters,
+        if (kind.takesEffectOpacity) effectOpacitySpec,
+      ]),
+  ];
+
   /// The parameter [id] of this kind — null for an id it does not declare.
-  EffectParameterSpec? parameterSpec(String id) => _specOf(parameters, id);
+  EffectParameterSpec? parameterSpec(String id) => _specOf(specs, id);
 
   String toJson() => jsonValue;
 
@@ -858,6 +923,23 @@ enum EffectKind {
     }
     return null;
   }
+}
+
+/// A category of After Effects' Effect menu that a kind of this app stands
+/// in ([EffectKind.category]) — the Fx list's 映像 level, a row each, in
+/// the order Adobe's effect list gives them.
+///
+/// [label] is AE's English; every other language reads its own AE's
+/// (`EffectCategoryWords`, keyed by [name] in the string tables).
+enum EffectCategory {
+  blurAndSharpen(label: 'Blur & Sharpen'),
+  colorCorrection(label: 'Color Correction'),
+  keying(label: 'Keying'),
+  text(label: 'Text');
+
+  const EffectCategory({required this.label});
+
+  final String label;
 }
 
 /// The kinds added as themselves ([EffectKind.addedByItsKind]), in their
@@ -881,6 +963,56 @@ const double equalizerLowShelfHz = 250;
 
 /// Where an equalizer's High shelf turns, Hz ([EffectKind.equalizer]).
 const double equalizerHighShelfHz = 4000;
+
+/// AE's Compositing Options ▸ Effect Opacity: how much of what an effect
+/// makes is laid over what it was handed — (1 − m)·handed + m·made on
+/// premultiplied pixels, no fade (R6b) —, 100 the effect whole and 0 none
+/// of it ([ResolvedLayerEffect.isNoOp]). Every kind that takes it
+/// ([EffectKind.takesEffectOpacity]) has it last ([LayerEffect.specs]).
+const EffectParameterSpec effectOpacitySpec = EffectParameterSpec(
+  id: 'effectOpacity',
+  label: 'Effect Opacity',
+  defaultValue: 100,
+  minimum: 0,
+  maximum: 100,
+);
+
+/// What a blur reads past the paper — Resolve's Border Type, a menu of four
+/// where AE's Gaussian and Camera Lens Blur have the checkbox Repeat Edge
+/// Pixels and its Directional and Radial Blur nothing (🗣️I-226-Q4 A, 유저
+/// 2026-12-16: 「가우스 · 렌즈 · 방향 · 방사 블러 넷 다」): nothing; the edge
+/// pixels again; the paper mirrored about its edge; its far side
+/// ([BlurEdge]). Every blur's alike. Its first two words are the checkbox's
+/// off and on, under the checkbox's id, so a file that holds the checkbox
+/// reads as it did.
+/// Its words are Resolve's own in Japanese; ⏳Korean, French and Chinese
+/// read its English till Resolve's own in them are found (I-226).
+const EffectParameterSpec blurEdgeSpec = EffectParameterSpec.choice(
+  id: 'repeatEdgePixels',
+  label: 'Border Type',
+  choices: [
+    EffectChoice(id: 'black', label: 'Black'),
+    EffectChoice(id: 'replicate', label: 'Replicate'),
+    EffectChoice(id: 'reflect', label: 'Reflect'),
+    EffectChoice(id: 'wrapAround', label: 'Wrap Around'),
+  ],
+);
+
+/// The words of [blurEdgeSpec], in order.
+enum BlurEdge {
+  black,
+  replicate,
+  reflect,
+  wrapAround;
+
+  /// [effect]'s, by its [blurEdgeSpec].
+  factory BlurEdge.of(ResolvedLayerEffect effect) =>
+      values[effect.parameter(blurEdgeSpec.id).round()];
+
+  /// Whether it reads past the paper, and so keeps to it — every word but
+  /// Black, which reads nothing past what it is handed.
+  bool get keepsToThePaper => this != black;
+}
 
 /// The spec of [specs] whose id is [id] — null for none.
 EffectParameterSpec? _specOf(List<EffectParameterSpec> specs, String id) {
@@ -1144,7 +1276,7 @@ class LayerEffect {
   static List<EffectParameterSpec> _specsOf(
     EffectKind kind,
     FxPluginDescription? plugin,
-  ) => kind == EffectKind.plugin ? plugin!.parameters : kind.parameters;
+  ) => kind == EffectKind.plugin ? plugin!.parameters : kind.specs;
 
   /// The effect's own switch (AE's per-effect fx eyeball). A disabled
   /// effect resolves to nothing at all — it keeps its keys for later.
@@ -1594,6 +1726,13 @@ class ResolvedLayerEffect {
   /// Whether the flag parameter [id] is on ([EffectParameterUnit.flag]).
   bool flag(String id) => effectFlagIsOn(parameter(id));
 
+  /// How much of what it makes it lays over what it was handed, 0…1
+  /// ([effectOpacitySpec]) — whole for a kind that takes no such share
+  /// ([EffectKind.takesEffectOpacity]).
+  double get effectOpacity => kind.takesEffectOpacity
+      ? parameter(effectOpacitySpec.id) / effectOpacitySpec.maximum
+      : 1;
+
   /// This sample naming no row ([layers]) — as a row a chain reads wears
   /// its own: 🗣️I-132-Q22 a, a blur map's own blur map is not read.
   ResolvedLayerEffect get namingNoRow =>
@@ -1611,10 +1750,10 @@ class ResolvedLayerEffect {
           run: run,
         );
 
-  /// Whether this sample changes no pixel: at its defaults, or at its kind's
-  /// [EffectKind.strength] of nothing. Such an effect is dropped by the
-  /// resolver, so nothing downstream ever pays for a filter that does
-  /// nothing.
+  /// Whether this sample changes no pixel: at its defaults, at its kind's
+  /// [EffectKind.strength] of nothing, or laying none of what it makes
+  /// ([effectOpacity]). Such an effect is dropped by the resolver, so
+  /// nothing downstream ever pays for a filter that does nothing.
   ///
   /// A kind whose defaults change pixels never is
   /// ([EffectKind.changesNothingAtItsDefaults]): a cel number's letters are
@@ -1624,6 +1763,9 @@ class ResolvedLayerEffect {
   /// what it does is the row's sound's, baked a span at a time.
   bool get isNoOp {
     if (kind.filtersSound) {
+      return true;
+    }
+    if (kind.takesEffectOpacity && effectOpacity <= 0) {
       return true;
     }
     if (!kind.changesNothingAtItsDefaults) {

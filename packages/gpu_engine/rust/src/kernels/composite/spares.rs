@@ -122,6 +122,28 @@
 //! ENGINE'S THREAD FOR PAGES ([`Spares::dropping_on`]): the
 //! driver's letting go of one buffer stood 48 to 62 ms on the Surface
 //! (above), and stands in no body's way there.
+//!
+//! 🚨THE BUFFERS A SHOW IS DRAWN THROUGH ARE SPARES TOO (`Drawn::draw_on`,
+//! card the-release-engine-carries-the-read-signal, 2026-12-16): a show
+//! that opens a buffer — a group thinned or cut as one, the playback's
+//! unit and its picture cut to the camera's frame (the app's
+//! `canvas_track_stack_view.dart`) — drew it on a texture as large as its
+//! target, made anew each show and let go of as the show ended. 🔬One
+//! stroke exposed 24 frames, the camera's scale 100% → 103%, played: the
+//! Surface's canvas went up 15.6 times a second, each frame's done standing
+//! 31 ms behind the engine's bodies and 24 ms in the driver (검증/서피스,
+//! U lines of master 098bb82ea); on the main PC each show stood 5.2 ms on
+//! the engine's thread, 4.0 of it making its buffers, and the flush after
+//! it 3.3 — kept between shows, 1.3 and 1.2 (an app test's probe of each
+//! body, a pool of the probe's own). So a show takes them as a compose
+//! takes its buffers, by the laws above — one compose's worth while a hand
+//! is at work, none at rest, given back where memory is asked for, dropped
+//! on the thread for pages —, a show being the compose of its draw
+//! buffers: what one show did not take of them is let go of as it ends
+//! (sizes move with a view). Kept apart from a walk's buffers
+//! ([`Spares`]'s `K`): a show that takes its buffers between two composes
+//! of a drag lets go of none of theirs. A take serves its own size alone:
+//! the draw is scissored to its rect but laid on the target's texels.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -129,15 +151,54 @@ use super::TILE_BYTES;
 use crate::device::Engine;
 use crate::kernels::shared::room;
 
-/// The engine's spares ([`Engine`]'s `spares`): a clone is the same ones.
-#[derive(Clone, Default)]
-pub(crate) struct Spares(Arc<Mutex<Idle>>);
+/// What spares keep: a buffer a walk makes for itself, or a texture a show
+/// is drawn through (the head of this file).
+pub(crate) trait Spared: Clone + Send + 'static {
+    /// The bytes it holds.
+    fn bytes(&self) -> u64;
+}
 
-#[derive(Default)]
-struct Idle {
+impl Spared for wgpu::Buffer {
+    fn bytes(&self) -> u64 {
+        self.size()
+    }
+}
+
+impl Spared for wgpu::Texture {
+    fn bytes(&self) -> u64 {
+        let texel = self.format().block_copy_size(None).unwrap_or(4);
+        u64::from(self.width()) * u64::from(self.height()) * u64::from(texel)
+    }
+}
+
+/// The engine's spares of a kind ([`Engine`]'s `spares`, a walk's buffers;
+/// its `drawn_spares`, a show's): a clone is the same ones.
+pub(crate) struct Spares<K = wgpu::Buffer>(Arc<Mutex<Idle<K>>>);
+
+impl<K> Clone for Spares<K> {
+    fn clone(&self) -> Self {
+        Self(Arc::clone(&self.0))
+    }
+}
+
+impl<K> Default for Spares<K> {
+    fn default() -> Self {
+        Self(Arc::new(Mutex::new(Idle {
+            kept: Vec::new(),
+            composing: 0,
+            took: false,
+            resting: false,
+            drops_on: None,
+            #[cfg(test)]
+            made: 0,
+        })))
+    }
+}
+
+struct Idle<K> {
     /// Each with whether it came back within the compose under way:
     /// that compose's then, which lets go of the others as it ends.
-    kept: Vec<(bool, wgpu::Buffer)>,
+    kept: Vec<(bool, K)>,
     /// The composes under way: one within another is one — a walk within
     /// a picture's making (`Kept::make`), a walk within a walk.
     composing: u32,
@@ -149,7 +210,7 @@ struct Idle {
     /// Where what is let go of with no one waiting for it is dropped
     /// ([`Spares::dropping_on`]) — where it is let go, with none.
     drops_on: Option<Unwaited>,
-    /// The buffers made, for the tests of what is made again.
+    /// The ones made, for the tests of what is made again.
     #[cfg(test)]
     made: u64,
 }
@@ -158,38 +219,50 @@ struct Idle {
 /// of it ([`Spares::dropping_on`]).
 type Unwaited = Arc<dyn Fn(Box<dyn FnOnce() + Send>) + Send + Sync>;
 
-/// A buffer, and the spares it goes back to once no one holds it — none
+/// One kept, and the spares it goes back to once no one holds it — none
 /// for one that is no spare (`Lent::alone`, a test's).
-struct Spare {
-    buffer: wgpu::Buffer,
-    home: Option<Spares>,
+struct Spare<K: Spared> {
+    kept: K,
+    home: Option<Spares<K>>,
 }
 
-impl Drop for Spare {
+impl<K: Spared> Drop for Spare<K> {
     fn drop(&mut self) {
         if let Some(home) = self.home.take() {
-            home.given(self.buffer.clone());
+            home.given(self.kept.clone());
         }
     }
 }
 
-/// A buffer held: it stays its holders' for as long as one of them lives,
-/// a clone being one more holder, and goes back to the spares it came from
+/// One held: it stays its holders' for as long as one of them lives, a
+/// clone being one more holder, and goes back to the spares it came from
 /// as the last lets go.
-#[derive(Clone)]
-pub(crate) struct Lent(Arc<Spare>);
+pub(crate) struct Lent<K: Spared = wgpu::Buffer>(Arc<Spare<K>>);
+
+impl<K: Spared> Clone for Lent<K> {
+    fn clone(&self) -> Self {
+        Self(Arc::clone(&self.0))
+    }
+}
 
 impl Lent {
     /// `buffer` held as a [`Lent`] is, and no spare: let go of where its
     /// last holder is — the tiles a test hands a chain, made by hand.
     #[cfg(test)]
     pub(crate) fn alone(buffer: wgpu::Buffer) -> Self {
-        Self(Arc::new(Spare { buffer, home: None }))
+        Self(Arc::new(Spare { kept: buffer, home: None }))
     }
 
     /// The buffer, for the walk it is bound in (the head of this file).
     pub(crate) fn buffer(&self) -> &wgpu::Buffer {
-        &self.0.buffer
+        &self.0.kept
+    }
+}
+
+impl Lent<wgpu::Texture> {
+    /// The texture, for the show it is drawn in (the head of this file).
+    pub(crate) fn texture(&self) -> &wgpu::Texture {
+        &self.0.kept
     }
 }
 
@@ -223,8 +296,8 @@ fn out_bytes(tiles: usize) -> u64 {
     (tiles.max(1) as u64) * TILE_BYTES
 }
 
-impl Spares {
-    /// Spares whose buffers, let go of with no one waiting for it, are
+impl<K: Spared> Spares<K> {
+    /// Spares whose kept ones, let go of with no one waiting for it, are
     /// dropped in a job handed to `thread` — an engine's, its thread for
     /// pages (`Engine::pages_posted`; the head of this file).
     pub(crate) fn dropping_on(thread: impl Fn(Box<dyn FnOnce() + Send>) + Send + Sync + 'static) -> Self {
@@ -233,22 +306,10 @@ impl Spares {
         spares
     }
 
-    /// A buffer for `tiles` output tiles of a walk's own ([`Spares::of`]).
-    pub(crate) fn out(&self, engine: &Engine, tiles: usize) -> Lent {
-        self.of(engine, out_bytes(tiles))
-    }
-
-    /// A buffer of no fewer than `bytes`, a walk's own or a kernel's of
-    /// its: the smallest kept that holds them and a binding takes whole,
-    /// else a new one, a step up ([`stepped`]) — its holder's till let go
-    /// of ([`Lent`]). What it holds is whatever its last holder left
-    /// there (the head of this file).
-    pub(crate) fn of(&self, engine: &Engine, bytes: u64) -> Lent {
-        self.of_in(engine, bytes, room(engine))
-    }
-
-    /// [`Spares::of`], a binding taking `room` bytes.
-    pub(super) fn of_in(&self, engine: &Engine, bytes: u64, room: u64) -> Lent {
+    /// The smallest kept that `serves`, else one `made` — its holder's
+    /// till let go of ([`Lent`]). What it holds is whatever its last
+    /// holder left there (the head of this file).
+    pub(super) fn taken(&self, serves: impl Fn(&K) -> bool, made: impl FnOnce() -> K) -> Lent<K> {
         let kept = {
             let mut idle = self.idle();
             // A take in no compose is no compose's: the next to end, having
@@ -256,62 +317,60 @@ impl Spares {
             idle.took |= idle.composing > 0;
             // A hand is at work again ([`Spares::rest`]).
             idle.resting = false;
-            // Just the size asked, or more that a binding takes whole.
-            let serves = |size: u64| size == bytes || (size > bytes && size <= room);
-            let holds = |&(_, (_, kept)): &(usize, &(bool, wgpu::Buffer))| serves(kept.size());
-            let smallest = idle.kept.iter().enumerate().filter(holds).min_by_key(|(_, (_, kept))| kept.size());
+            let holds = |(_, (_, kept)): &(usize, &(bool, K))| serves(kept);
+            let smallest = idle.kept.iter().enumerate().filter(holds).min_by_key(|(_, (_, kept))| kept.bytes());
             let at = smallest.map(|(at, _)| at);
             at.map(|at| idle.kept.swap_remove(at).1)
         };
-        let buffer = kept.unwrap_or_else(|| {
+        let kept = kept.unwrap_or_else(|| {
             #[cfg(test)]
             {
                 self.idle().made += 1;
             }
-            made_new(engine, "spare", stepped(bytes, room))
+            made()
         });
-        Lent(Arc::new(Spare { buffer, home: Some(self.clone()) }))
+        Lent(Arc::new(Spare { kept, home: Some(self.clone()) }))
     }
 
-    /// `buffer` is no one's again: kept for the next take while a hand is
+    /// `kept` is no one's again: kept for the next take while a hand is
     /// at work, and for no one where it rests ([`Spares::rest`]).
-    fn given(&self, buffer: wgpu::Buffer) {
+    fn given(&self, kept: K) {
         {
             let mut idle = self.idle();
             if !idle.resting {
                 let within = idle.composing > 0;
-                idle.kept.push((within, buffer));
+                idle.kept.push((within, kept));
                 return;
             }
         }
-        self.lets_go_of(vec![buffer]);
+        self.lets_go_of(vec![kept]);
     }
 
     /// A compose is under way till what this answers is let go of — a
-    /// picture's making, or a walk in none: as the outermost ends, having taken
-    /// any, the spares that did not come back within it are let go (the
-    /// head of this file).
-    pub(crate) fn composing(&self) -> Composing<'_> {
+    /// picture's making, a walk in none, or a show of the draw buffers it
+    /// takes: as the outermost ends, having taken any, the spares that did
+    /// not come back within it are let go (the head of this file).
+    pub(crate) fn composing(&self) -> Composing<'_, K> {
         self.idle().composing += 1;
         Composing { spares: self }
     }
 
     /// The hand rests: every spare kept is let go of, and one that comes
     /// home from here on is kept for no one — till one is taken again
-    /// ([`Spares::of`]), a hand at work (the head of this file).
+    /// ([`Spares::taken`]), a hand at work (the head of this file).
     pub(crate) fn rest(&self) {
         let kept = {
             let mut idle = self.idle();
             idle.resting = true;
             std::mem::take(&mut idle.kept)
         };
-        self.lets_go_of(kept.into_iter().map(|(_, buffer)| buffer).collect());
+        self.lets_go_of(kept.into_iter().map(|(_, kept)| kept).collect());
     }
 
-    /// Lets go of `buffers`, no one waiting for it — past the lock.
-    fn lets_go_of(&self, buffers: Vec<wgpu::Buffer>) {
-        if !buffers.is_empty() {
-            self.unwaited(move || drop(buffers));
+    /// Lets go of `kept`, no one waiting for it — past the lock.
+    fn lets_go_of(&self, kept: Vec<K>) {
+        if !kept.is_empty() {
+            self.unwaited(move || drop(kept));
         }
     }
 
@@ -328,7 +387,7 @@ impl Spares {
 
     /// The bytes kept here, held by no one.
     pub(crate) fn bytes(&self) -> u64 {
-        self.idle().kept.iter().map(|(_, kept)| kept.size()).sum()
+        self.idle().kept.iter().map(|(_, kept)| kept.bytes()).sum()
     }
 
     /// Lets go of every spare kept — on the thread it is asked on, past
@@ -339,10 +398,37 @@ impl Spares {
         drop(kept);
     }
 
-    /// How many buffers were made here, none kept fitting.
+    /// How many were made here, none kept fitting.
     #[cfg(test)]
     pub(crate) fn made(&self) -> u64 {
         self.idle().made
+    }
+
+    fn idle(&self) -> MutexGuard<'_, Idle<K>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Spares {
+    /// A buffer for `tiles` output tiles of a walk's own ([`Spares::of`]).
+    pub(crate) fn out(&self, engine: &Engine, tiles: usize) -> Lent {
+        self.of(engine, out_bytes(tiles))
+    }
+
+    /// A buffer of no fewer than `bytes`, a walk's own or a kernel's of
+    /// its: the smallest kept that holds them and a binding takes whole,
+    /// else a new one, a step up ([`stepped`]) — its holder's till let go
+    /// of ([`Lent`]). What it holds is whatever its last holder left
+    /// there (the head of this file).
+    pub(crate) fn of(&self, engine: &Engine, bytes: u64) -> Lent {
+        self.of_in(engine, bytes, room(engine))
+    }
+
+    /// [`Spares::of`], a binding taking `room` bytes.
+    pub(super) fn of_in(&self, engine: &Engine, bytes: u64, room: u64) -> Lent {
+        // Just the size asked, or more that a binding takes whole.
+        let serves = |kept: &wgpu::Buffer| kept.size() == bytes || (kept.size() > bytes && kept.size() <= room);
+        self.taken(serves, || made_new(engine, "spare", stepped(bytes, room)))
     }
 
     /// Writes over every spare kept, as holding what some run left there.
@@ -352,20 +438,41 @@ impl Spares {
             engine.queue.write_buffer(kept, 0, &vec![0xa5; kept.size() as usize]);
         }
     }
+}
 
-    fn idle(&self) -> MutexGuard<'_, Idle> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+impl Spares<wgpu::Texture> {
+    /// Paints over every texture kept, as holding what some show left
+    /// there — a pass's clear: a show's buffer is drawn on, never copied
+    /// to.
+    #[cfg(test)]
+    pub(crate) fn scribble(&self, engine: &Engine) {
+        let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        for (_, kept) in &self.idle().kept {
+            let view = kept.create_view(&wgpu::TextureViewDescriptor::default());
+            let scrawl = wgpu::Color { r: 0.65, g: 0.2, b: 0.9, a: 0.65 };
+            encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("scribbled over"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(scrawl), store: wgpu::StoreOp::Store },
+                })],
+                ..Default::default()
+            });
+        }
+        engine.queue.submit([encoder.finish()]);
     }
 }
 
 /// A compose under way ([`Spares::composing`]).
-pub(crate) struct Composing<'a> {
-    spares: &'a Spares,
+pub(crate) struct Composing<'a, K: Spared = wgpu::Buffer> {
+    spares: &'a Spares<K>,
 }
 
-impl Drop for Composing<'_> {
+impl<K: Spared> Drop for Composing<'_, K> {
     fn drop(&mut self) {
-        let aged: Vec<wgpu::Buffer> = {
+        let aged: Vec<K> = {
             let mut idle = self.spares.idle();
             idle.composing -= 1;
             if idle.composing > 0 {
@@ -373,11 +480,11 @@ impl Drop for Composing<'_> {
             }
             let took = std::mem::take(&mut idle.took);
             let mut aged = Vec::new();
-            for (within, buffer) in std::mem::take(&mut idle.kept) {
+            for (within, kept) in std::mem::take(&mut idle.kept) {
                 if within || !took {
-                    idle.kept.push((false, buffer));
+                    idle.kept.push((false, kept));
                 } else {
-                    aged.push(buffer);
+                    aged.push(kept);
                 }
             }
             aged

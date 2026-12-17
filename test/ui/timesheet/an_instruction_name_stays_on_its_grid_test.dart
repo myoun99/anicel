@@ -136,7 +136,11 @@ void main() {
   // Two frames at the cut's very end: the name is longer than its span,
   // and the span's middle is the grid's last line.
   final atTheEnd = {
-    142: const InstructionEvent(instructionId: 'pan-down', length: 2),
+    142: const InstructionEvent(
+      instructionId: 'pan',
+      text: 'PAN DOWN',
+      length: 2,
+    ),
   };
 
   testWidgets('🎯a long name on a short span at the end of the page stays '

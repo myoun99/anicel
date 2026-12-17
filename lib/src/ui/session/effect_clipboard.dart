@@ -59,7 +59,7 @@ class EffectClipboard {
 
   /// What a copy here takes: the named effects, each row's in the order its
   /// chain holds them.
-  List<LayerEffect> get _copyHere => [
+  List<LayerEffect> get copyHere => [
     for (final (:row, :effects) in _named)
       ...row.effects.where((effect) => effects.contains(effect.id)),
   ];
@@ -69,7 +69,7 @@ class EffectClipboard {
   bool get namesEffects => _named.isNotEmpty;
 
   void copy() {
-    final copy = _copyHere;
+    final copy = copyHere;
     if (copy.isEmpty) {
       return;
     }
@@ -82,7 +82,7 @@ class EffectClipboard {
   /// as ONE step.
   void cut() {
     final named = _named;
-    final copy = _copyHere;
+    final copy = copyHere;
     if (copy.isEmpty) {
       return;
     }

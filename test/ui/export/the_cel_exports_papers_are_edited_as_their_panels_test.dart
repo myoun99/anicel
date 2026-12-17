@@ -539,6 +539,49 @@ void main() {
     expect(keyed('export-cel-brush-toggle-button'), findsNothing);
   });
 
+  // 🗣️H92-Q1 「자리는 남기고 비운다」 (card a-still-picture-preview-shows-no-
+  // playbar, 검증/서피스 2026-12-16): the papers stood on no band, their
+  // picture 80 px taller than a cel's and the film's, and the list moving
+  // between them moved it.
+  testWidgets('🚨a paper, a cel and the film stand over one band, at one '
+      'place', (tester) async {
+    final session = film();
+    addTearDown(session.dispose);
+    await pumpCels(
+      tester,
+      session,
+      editing: paperEditingKit(session),
+      spec: const CelsExportSpec(
+        kinds: {
+          ExportCelKind.cel,
+          ExportCelKind.timesheet,
+          ExportCelKind.envelope,
+          ExportCelKind.video,
+        },
+      ),
+    );
+    final band = keyed('canvas-transport');
+    final places = <String, Rect>{};
+    for (final row in [
+      'a',
+      'document-timesheet',
+      'document-video',
+      'document-envelope',
+    ]) {
+      await standOn(tester, row);
+      expect(
+        find.byType(ExportPaperPanel),
+        row.endsWith('timesheet') || row.endsWith('envelope')
+            ? findsOneWidget
+            : findsNothing,
+        reason: '⛔premise: $row is edited as its panel\'s paper or not',
+      );
+      expect(band, findsOneWidget, reason: row);
+      places[row] = tester.getRect(band);
+    }
+    expect(places.values.toSet(), hasLength(1), reason: '$places');
+  });
+
   testWidgets('🚨a drawing\'s picture is drawn again when the history moves '
       'under the window — a stroke, an undo — though the film is the same '
       'project', (tester) async {

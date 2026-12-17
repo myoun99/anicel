@@ -271,11 +271,55 @@ void main() {
       'SLOWEST 126.00 draw 1.00 finish 124.50 show 0.50 865x864 x1.35 '
           'nearest',
       ' gpu 96.00 cpu 20.00',
+      ' went —',
       ' gpu stroke/pile:88 90.00 25.0x 0.4k',
       ' cpu device:1040 20.00 1.0x',
       ' gpu platform/android:237 6.00 1.0x',
       'ASKS 0 places since on',
     ]);
+  });
+
+  test('🚨the slowest frame says its finish part by part, and a part of a '
+      'body apart from the bodies (관제 12-16, a first stroke past its '
+      'places)', () {
+    GpuPlaceTook part(String place, int micros) => (
+      whose: GpuPlaceWhose.part,
+      place: place,
+      times: 1,
+      micros: micros,
+      longest: micros,
+      groups: 0,
+    );
+    final summary = EngineStages.summarize([
+      (
+        up: (
+          draw: 1000,
+          finish: 57600,
+          show: 500,
+          went: (queued: 900, polled: 3400, heard: 52000, together: 1300),
+        ),
+        asked: null,
+        took: [
+          cpu(pile, 11400),
+          part('src/kernels/dab/mod.rs:401', 2100),
+        ],
+      ),
+    ]);
+
+    final words = [
+      for (final line in EngineStages.lines(summary, clocked: true))
+        line.replaceAll(RegExp(' +'), ' '),
+    ];
+    expect(
+      words,
+      contains(' went queue 0.90 gpu 3.40 heard 52.00 together 1.30'),
+    );
+    expect(words, contains(' part dab/mod:401 2.10 1.0x'));
+    expect(
+      summary.cpuMicros,
+      11400,
+      reason: 'a part is inside its body\'s time: summed with nothing',
+    );
   });
 
   test('🚨a device whose GPU has no clock shows none of its time, not a '
@@ -304,7 +348,7 @@ void main() {
 
     expect(
       lines.length,
-      1 + EngineStages.placesShown + 2 + EngineStages.slowestPlacesShown + 1,
+      1 + EngineStages.placesShown + 3 + EngineStages.slowestPlacesShown + 1,
     );
     expect(lines[1], contains('a:20 '), reason: 'the one that took most');
   });

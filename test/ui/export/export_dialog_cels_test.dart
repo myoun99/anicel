@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/models/attached_mode.dart';
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
+import 'package:anicel/src/models/exposure_instruction.dart'
+    show InstructionStrength;
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -595,6 +598,57 @@ void main() {
       tester.celsBoardBlocksOf('inst'),
       [('PAN', true)],
       reason: 'named by what its block says',
+    );
+  });
+
+  // 🗣️I-225-Q5 (유저 2026-12-16): 「세기까지 같아야 같은 링크」 — a
+  // strength names its drawing, so its cel, in the sheets' language (-Q3).
+  testWidgets('a direction cel is named with its strength in the sheets\' '
+      'language', (tester) async {
+    final session = celsSession();
+    session.instructionVerbs.upsertInstructionEventAt(
+      const LayerId('inst'),
+      0,
+      const InstructionEvent(
+        instructionId: 'df',
+        length: 4,
+        text: 'DF',
+        strength: InstructionStrength.strong,
+      ),
+    );
+    await pumpCels(tester, session);
+    String strongIn(AppLanguage language) => AppStrings.of(
+      language,
+    ).instructionStrengthWord(InstructionStrength.strong);
+    final language = session.languageSettings.value.notationLanguage;
+    final drawn = session
+        .cutById(cut1)!
+        .layers
+        .singleWhere((layer) => layer.kind == LayerKind.instruction)
+        .frames
+        .single
+        .id;
+    expect(
+      pill(tester, 'export-cels-direction-inst-${drawn.spelling}').label,
+      'DF(${strongIn(language)})',
+      reason: 'the pill that lays it names it so too',
+    );
+
+    await tapKey(tester, 'export-cels-kind-direction');
+    expect(tester.celsBoardBlocksOf('inst'), [
+      ('DF(${strongIn(language)})', true),
+    ]);
+
+    final other = language == AppLanguage.ko ? AppLanguage.ja : AppLanguage.ko;
+    session.languageSettings.value = session.languageSettings.value.copyWith(
+      notationLanguage: other,
+    );
+    tester.element(find.byType(ExportDialog)).markNeedsBuild();
+    await tester.pump();
+    expect(
+      tester.celsBoardBlocksOf('inst'),
+      [('DF(${strongIn(other)})', true)],
+      reason: 'the sheets\' language switched, the name follows',
     );
   });
 

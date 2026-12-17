@@ -341,13 +341,10 @@ Future<void> _editSeLabel(
   // unlink below address the same list.
   final linked = session.audioClips.selectedSeAudioClips;
   final layerId = session.activeLayer!.id;
-  // The window its sounds play in, which the offset strip draws (09-27); 1
-  // where no block covers the playhead.
-  final row = _trackSeRowAt(session, layerId, session.editingGlobalFrame);
-  final blockFrames = row?.block?.length ?? 1;
   await _editSeEntryWithDialog(
     context,
     session,
+    layerId: layerId,
     initialSeName: session.seEntries.selectedFrameSeName ?? '',
     initialDialogue: session.selectedFrameName ?? '',
     initialSeTypes: session.seEntries.selectedFrameSeTypes,
@@ -361,36 +358,30 @@ Future<void> _editSeLabel(
     initialCutId: session.activeCutId,
     linkedAudio: [
       for (final entry in linked)
-        _audioLink(session, entry.clip, entry.index, blockFrames),
+        _audioLink(session, entry.clip, entry.index),
     ],
     commit: (dialogue, fields) => session.seEntries.updateSelectedSeEntry(
       dialogue: dialogue,
       fields: fields,
     ),
-    setGain: (token, gain) =>
-        session.audioClips.setAudioClipGain(layerId, token, gain),
-    setOffset: (token, offset) =>
-        session.audioClips.setAudioClipOffset(layerId, token, offset),
-    unlink: session.audioClips.unlinkAudioClipsFromActiveLayer,
   );
 }
 
 /// One sound of the edited instance as the window shows it — its start
-/// offset strip reads the block the sound plays in and the waveform the
-/// timeline draws.
+/// offset kept inside the file as long as the waveform the timeline draws
+/// says it is, at the project's rate.
 SeInstanceAudioLink _audioLink(
   EditorSessionManager session,
   AudioClip clip,
   int index,
-  int blockFrames,
 ) => (
   label: session.repository.requireProject().shownNameOfMedia(clip.filePath),
   token: index,
   offsetFrames: clip.offsetFrames,
   gain: clip.gain,
-  blockFrames: blockFrames,
-  frameRate: session.projectSettings.projectFrameRate,
-  peaks: session.voiceRecording.audioPeaksForDisplay(clip.filePath),
+  fileFrames: session.voiceRecording
+      .audioPeaksForDisplay(clip.filePath)
+      ?.durationFrames(session.projectSettings.projectFrameRate),
 );
 
 /// The SE row [layerId] as the TRACK has it, and its block under
@@ -498,6 +489,7 @@ Future<void> editSeEntryInstance(
   await _editSeEntryWithDialog(
     context,
     session,
+    layerId: layerId,
     initialSeName: entry.seName ?? '',
     initialDialogue: entry.name ?? '',
     initialSeTypes: entry.seTypes,
@@ -508,7 +500,7 @@ Future<void> editSeEntryInstance(
     linkedAudio: [
       for (var index = 0; index < layer.audioClips.length; index += 1)
         if (layer.audioClips[index].frameId == entryId)
-          _audioLink(session, layer.audioClips[index], index, block.length),
+          _audioLink(session, layer.audioClips[index], index),
     ],
     commit: (dialogue, fields) => session.seEntries.updateSeEntryForLayer(
       layerId,
@@ -516,20 +508,21 @@ Future<void> editSeEntryInstance(
       dialogue: dialogue,
       fields: fields,
     ),
-    setGain: (token, gain) =>
-        session.audioClips.setAudioClipGain(layerId, token, gain),
-    setOffset: (token, offset) =>
-        session.audioClips.setAudioClipOffset(layerId, token, offset),
-    unlink: (tokens) => session.audioClips.unlinkAudioClipsFromLayer(layerId, tokens),
   );
 }
 
 /// The dialog + commit core BOTH SE entrances share — the timeline's
 /// standing-addressed one and the storyboard's row-addressed one. One body,
 /// so "delete works from one door but not the other" has nowhere to start.
+///
+/// The sounds' writes are [layerId]'s, whichever door opened it — the row
+/// the block stands on. ↩️Each door handed in its own offset, gain and
+/// unlink, written out twice the same (F-710 folded them in here with the
+/// offset the window shows while it is open).
 Future<void> _editSeEntryWithDialog(
   BuildContext context,
   EditorSessionManager session, {
+  required LayerId layerId,
   required String initialSeName,
   required String initialDialogue,
   required SeLineTypes initialSeTypes,
@@ -539,10 +532,8 @@ Future<void> _editSeEntryWithDialog(
   required CutId? initialCutId,
   required List<SeInstanceAudioLink> linkedAudio,
   required void Function(String dialogue, SeEntryFields fields) commit,
-  required void Function(int token, int offsetFrames) setOffset,
-  required void Function(int token, double gain) setGain,
-  required void Function(Iterable<int> tokens) unlink,
 }) async {
+  final sounds = session.audioClips;
   final result = await showDialogVerb<SeInstanceDialogResult>(
     context,
     (_) => SeInstanceDialog(
@@ -558,32 +549,43 @@ Future<void> _editSeEntryWithDialog(
       cuts: cuts,
       initialCutId: initialCutId,
       linkedAudio: linkedAudio,
+      // 🗣️F-710 (유저 2026-12-15): 「se블록의 링크된오디오 오프셋 움직이는거
+      // 라이브로 타임라인쪽 블록에서 보이도록」 — shown, not written: OK writes
+      // it below, and the window's close lets the showing go either way.
+      onOffsetsShown: (offsets) =>
+          sounds.showAudioClipOffsets(layerId, offsets),
     ),
-  );
+  ).whenComplete(session.laneVerbs.endLaneEditPreview);
   if (result == null) {
     return;
   }
 
   final seName = result.seName.isEmpty ? null : result.seName;
-  // SE edits never hit the link-conflict flow (duplicates allowed).
-  commit(result.dialogue, (
-    seName: seName,
-    seTypes: result.seTypes,
-    spacing: result.spacing,
-    reading: result.reading,
-  ));
-  // ⚠️The offsets and gains BEFORE the unlink: a token is the clip's index,
-  // and taking a sound off shifts every index after it.
-  for (final MapEntry(key: token, value: offset)
-      in result.audioOffsets.entries) {
-    setOffset(token, offset);
-  }
-  for (final MapEntry(key: token, value: gain) in result.audioGains.entries) {
-    setGain(token, gain);
-  }
-  if (result.unlinkedAudioTokens.isNotEmpty) {
-    unlink(result.unlinkedAudioTokens);
-  }
+  // ↩️Each write was a step of its own: an OK that moved two sounds took
+  // three undos to take back (검증/메인PC 12-15, card F-710). One OK, one
+  // undo — what every window's save is ([HistoryManager.runAsOneStep]).
+  session.historyManager.runAsOneStep('Edit SE', () {
+    // SE edits never hit the link-conflict flow (duplicates allowed).
+    commit(result.dialogue, (
+      seName: seName,
+      seTypes: result.seTypes,
+      spacing: result.spacing,
+      reading: result.reading,
+    ));
+    // ⚠️The offsets and gains BEFORE the unlink: a token is the clip's
+    // index, and taking a sound off shifts every index after it.
+    for (final MapEntry(key: token, value: offset)
+        in result.audioOffsets.entries) {
+      sounds.setAudioClipOffset(layerId, token, offset);
+    }
+    for (final MapEntry(key: token, value: gain)
+        in result.audioGains.entries) {
+      sounds.setAudioClipGain(layerId, token, gain);
+    }
+    if (result.unlinkedAudioTokens.isNotEmpty) {
+      sounds.unlinkAudioClipsFromLayer(layerId, result.unlinkedAudioTokens);
+    }
+  });
 }
 
 /// Instruction cells: covered cells edit/delete the covering event in the
@@ -623,6 +625,7 @@ Future<InstructionEventDialogResult?> _showInstructionEditor(
     initialText: span.covering.text,
     initialValueA: span.covering.valueA,
     initialValueB: span.covering.valueB,
+    initialStrength: span.covering.strength,
     editing: true,
     onEditInstructionSet: span.editsSet
         ? () => _editInstructionSet(dialogContext, session)
@@ -697,6 +700,7 @@ Future<void> _editSpanInstance(
       text: result.text,
       valueA: result.valueA,
       valueB: result.valueB,
+      strength: result.strength,
     ),
   );
 }

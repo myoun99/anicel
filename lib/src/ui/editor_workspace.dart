@@ -104,6 +104,7 @@ import 'media/media_asset_drag_data.dart';
 import 'media/media_asset_drop_target.dart';
 import 'media/media_drop_verdict.dart';
 import 'media/media_pool_chooser.dart';
+import 'playback/playback_clock_mount.dart';
 import 'media/media_pool_folder_doors.dart';
 import 'media/media_pool_panel.dart';
 import 'media/media_pool_picks.dart' show MediaPoolPicks, mediaPoolItemsApart;
@@ -126,6 +127,7 @@ import 'dialogs/app_prompt_dialog.dart';
 import 'dialogs/behind_the_wait_window.dart';
 import 'dialogs/folder_pick_flow.dart';
 import 'dialogs/fx_plugin_install_flow.dart';
+import 'dialogs/fx_preset_doors.dart' show bringFxPresetFile;
 import 'dialogs/sheet_form_doors.dart' show bringSheetFormFile;
 import 'dialogs/app_confirm_dialog.dart'
     show
@@ -762,7 +764,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // The rest of the rail pool: declared empty so the ids exist for a
     // restore, and so dragging a panel onto an empty slot has somewhere to
     // put it. The filled slots are spelled out below.
-    for (var slot = 4; slot <= EditorWorkspace.railSlots; slot += 1)
+    for (var slot = 6; slot <= EditorWorkspace.railSlots; slot += 1)
       EditorWorkspace.railGroupId(right: false, slot: slot): null,
     for (var slot = 5; slot <= EditorWorkspace.railSlots; slot += 1)
       EditorWorkspace.railGroupId(right: true, slot: slot): null,
@@ -789,6 +791,18 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     EditorWorkspace.railGroupId(right: false, slot: 3): DockGroup(
       tabs: [EditorWorkspace.toolSizeTabId],
     ),
+    // 🗣️the-onion-group-holds-five-panels-Q2 = A (유저 2026-12-15, 「배치는
+    // a」): the effects and the finishing panels each a button of their own,
+    // under the tool sizes. ↩️They were tabs of the onion's button on the
+    // right strip, which had no room for a sixth (I-2, below) — the left
+    // strip had two: a strip holds five panel buttons in the shortest
+    // window the shrink-floor test defends.
+    EditorWorkspace.railGroupId(right: false, slot: 4): DockGroup(
+      tabs: [EditorWorkspace.effectsTabId],
+    ),
+    EditorWorkspace.railGroupId(right: false, slot: 5): DockGroup(
+      tabs: [EditorWorkspace.shiageTabId],
+    ),
     // 오른쪽: 컬러(맨 위) (유저 확정). The picker is the top group of the
     // sub-strip, and its button is the swatch itself.
     // The colour group: the colour and the palettes, two tabs of ONE
@@ -800,12 +814,16 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       ],
     ),
     // 타임시트+콘티+컷봉투 한 버튼 — the three sheets that describe the same
-    // cut, read beside the drawing.
+    // cut, read beside the drawing. I-195's stopwatch shares it
+    // (the-onion-group-holds-five-panels-Q3, 유저 2026-12-15: 「시트 버튼에
+    // 넣고, 상단 띠로 옮길 땐 깔 수 있는 패널만 간다」): carried to the top
+    // strip, the sheets go and it stays ([_WorkspaceRail.floorPanelsOf]).
     EditorWorkspace.railGroupId(right: true, slot: 2): DockGroup(
       tabs: [
         EditorWorkspace.timesheetTabId,
         EditorWorkspace.conteTabId,
         EditorWorkspace.envelopeTabId,
+        EditorWorkspace.stopwatchTabId,
       ],
     ),
     // 해당버튼 밑에 미디어브라우저, 미디어브라우저밑에 어니언스킨.
@@ -820,15 +838,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // button there, so the tab shared one. ↩️It stands on the LEFT strip
     // now, under the tool settings (유저 2026-12-14, above) — that strip's
     // third button, which the same test holds to the shortest window.
+    // I-195's stopwatch, I-199's effects panel and I-213's finishing panel
+    // did too, until they stood apart (유저 2026-12-15, the-onion-group-
+    // holds-five-panels-Q2 = A, above): 「그 외 어니언스킨패널에 너무
+    // 모여있는것도 알기쉽게 항목화해서 다른곳에」 — the onion stays where it
+    // was put, under the media browser; the stopwatch is in the sheets'
+    // button (-Q3, above).
     EditorWorkspace.railGroupId(right: true, slot: 4): DockGroup(
-      // I-195's stopwatch shares it too, for the same 14px — and I-199's
-      // effects panel, and I-213's finishing panel.
-      tabs: [
-        EditorWorkspace.onionSkinTabId,
-        EditorWorkspace.stopwatchTabId,
-        EditorWorkspace.effectsTabId,
-        EditorWorkspace.shiageTabId,
-      ],
+      tabs: [EditorWorkspace.onionSkinTabId],
     ),
     // 서브 뷰어 (유저 확정 ⑥): right under the media pool it is opened
     // from, and its group ships CLOSED — a reference panel earns its
@@ -2663,6 +2680,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         installFxPluginFile(context, widget.session.fxPlugins, name, bytes),
     bringSheetForms: (name, bytes) =>
         bringSheetFormFile(widget.session.sheetForms, name, bytes),
+    bringFxPresets: (name, bytes) =>
+        bringFxPresetFile(widget.session.fxPresets, name, bytes),
   );
 
   /// The top strip's 「파일 열기」 — and the media panel's ＋, which
@@ -2818,6 +2837,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
             await AppExportSettingsStore().load() ?? AppExportSettings();
       case SettingsReader.sheetForms:
         await widget.session.sheetForms.load();
+      case SettingsReader.fxPresets:
+        await widget.session.fxPresets.load();
     }
   }
 
@@ -2867,7 +2888,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         // travels between them.
         child: MediaDropVerdictScope(
           verdict: _mediaDropVerdict,
-          child: _buildWorkspace(context),
+          // A run's clock ticks here, whatever lies on the floor (Q4,
+          // [PlaybackClockMount]).
+          child: PlaybackClockMount(
+            controller: widget.session.playbackRig.playback,
+            child: _buildWorkspace(context),
+          ),
         ),
       ),
     );

@@ -137,6 +137,10 @@ class PanelPressMenus implements PressMenus {
     ],
   );
 
+  @override
+  void downLetsGo(int pointer) =>
+      session.rangeSelections.noteFoundBy(pointer);
+
   /// [noun]'s menu ([entriesFor]), after [pick].
   bool _openOn(
     BuildContext context,
@@ -154,8 +158,9 @@ class PanelPressMenus implements PressMenus {
   /// 돌릴수있나? … 아무것도 안하고 창 끝내도 풀리도록 … 규칙은 최대한
   /// 단순하면좋음」, and Q7 「모든 우클릭 메뉴에 같은 규칙으로 하자」 — every
   /// noun's menu, closed with a row chosen or none, lets go the selection
-  /// its PRESS made ([RangeSelections.letGoWhatThePressMade]), of the panel
-  /// the menu opened on. ⛔Not the row you stand on
+  /// its PRESS made and puts back the one the press found
+  /// ([RangeSelections.letGoWhatThePressMade]), of the panel the menu
+  /// opened on. ⛔Not the row you stand on
   /// (`Standing.currentRow`): the selection is the rows swept, a state of
   /// its own (`RowSelection`).
   bool _open(
@@ -165,9 +170,9 @@ class PanelPressMenus implements PressMenus {
     required List<PanelFlyoutEntry> Function() entries,
   }) {
     final selections = session.rangeSelections;
-    final before = selections.selectionsBegun;
+    final before = selections.standAsFoundBy(held.down.pointer);
     pick();
-    final made = selections.selectionsBegun;
+    final made = selections.holdSelections();
     unawaited(
       showPressMenu(
         context,

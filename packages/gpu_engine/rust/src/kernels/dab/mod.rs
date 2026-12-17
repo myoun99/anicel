@@ -44,7 +44,8 @@ mod tests;
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::panic::Location;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::device::Engine;
@@ -62,6 +63,14 @@ const TILE: i32 = 128;
 const HEAD_WORDS: usize = 7;
 const TILE_WORDS: usize = 7;
 const DAB_WORDS: usize = 33;
+
+#[cfg(test)]
+thread_local! {
+    /// The words of textures written to a plan on this thread, for a test
+    /// to tell a texture placed ahead from one its pile writes.
+    pub(crate) static TEXTURE_WORDS: Cell<usize> = const { Cell::new(0) };
+}
+
 /// Where a record's colour is, its alpha the word after (dab.wgsl's
 /// DAB_COLOUR, DAB_NORM): what a mixing brush's run puts (`mix`).
 const COLOUR_AT: u32 = 7;
@@ -119,16 +128,38 @@ pub(crate) struct Texture {
 }
 
 impl Texture {
-    /// `texels` on 0..=1, row after row — or nothing, where the texels
+    /// A mask's `alphas`, row after row, each on 0..=1 as its byte over
+    /// 255 (the app's `alphaByteOnUnit`) — or nothing, where the alphas
     /// don't fill the side or the side is past what the integers hold: a
     /// tip's t = 2(u + R)·side and the paper's 2^16 parts a texel stay in
     /// u32 to a side of 16384 (1a 보탬). The paper wraps by its side, so
     /// a texture has one.
+    ///
+    /// ↩️Till 2026-12-16 the app handed each texel over on 0..=1, eight
+    /// bytes to its alpha's one, made on the thread its frames are built on
+    /// and copied again to be handed: 8 MiB twice for a paper of 1024 a
+    /// side, at the brush's first dab (card the-first-stroke-after-launch-
+    /// holds-one-screen-61-ms-on-the-surface).
+    pub(crate) fn of_alphas(alphas: &[u8], side: u32) -> Option<Texture> {
+        let on_unit: [u32; 256] = std::array::from_fn(|alpha| sixteen_bit(alpha as f64 / 255.0));
+        Texture::filling(side, alphas.len())?;
+        Some(Texture::made(side, false, alphas.iter().map(|&alpha| on_unit[usize::from(alpha)]).collect()))
+    }
+
+    /// `texels` on 0..=1, row after row, as [`Texture::of_alphas`] takes
+    /// its alphas: the tests' own texels, which no byte over 255 makes.
+    #[cfg(test)]
     pub(crate) fn new(texels: &[f64], side: u32) -> Option<Texture> {
-        if side == 0 || side > 16384 || texels.len() != side as usize * side as usize {
-            return fail(format!("a texture of side {side} and {} texels", texels.len()));
-        }
+        Texture::filling(side, texels.len())?;
         Some(Texture::made(side, false, texels.iter().map(|&texel| sixteen_bit(texel)).collect()))
+    }
+
+    /// Whether `count` texels fill a side the integers hold.
+    fn filling(side: u32, count: usize) -> Option<()> {
+        if side == 0 || side > 16384 || count != side as usize * side as usize {
+            return fail(format!("a texture of side {side} and {count} texels"));
+        }
+        Some(())
     }
 
     /// A tip's alphas, row after row, as the table its step's box reads
@@ -290,7 +321,7 @@ pub(crate) struct Dabs {
     /// of three, CLAUDE.md absolute rule 1).
     one: Piles,
     widest: Piles,
-    plans: Plans,
+    plans: KeptPlans,
 }
 
 /// The walk, compiled for the pages a pass of it binds: of the planes, of
@@ -359,30 +390,62 @@ impl Plans {
         second: Option<&Second>,
         more: impl Fn(&Plan) -> Option<Vec<u32>>,
     ) -> Option<&wgpu::Buffer> {
-        // The head and the use's own words go from the plan's start, so one
-        // write sends both: a second write cost a pile 8 µs of some 107 to
-        // 129 (11-06, the main PC, by turns — wgpu makes a staging buffer a
-        // write).
-        // The textures the plan reads that are not on it go under the ones
-        // that are; where they would meet the use's words, the plan starts
-        // over with the use's own, at twice what it takes.
-        let textures = textures_of(dabs, paper);
         let planned_with_more = |placed: &HashMap<u64, u32>| {
             let mut plan = planned(tiles, dabs, paper, second, HEAD_WORDS, placed)?;
             let words = more(&plan)?;
             plan.frame.extend(words);
             Some(plan)
         };
+        let textures = textures_of(dabs, paper);
+        let (buffer, plan) =
+            self.room(engine, &textures, planned_with_more, |plan| HEAD_WORDS + plan.frame.len())?;
+        // The head and the use's own words go from the plan's start, so one
+        // write sends both: a second write cost a pile 8 µs of some 107 to
+        // 129 (11-06, the main PC, by turns — wgpu makes a staging buffer a
+        // write).
+        let mut words = plan.head.to_vec();
+        words.extend(&plan.frame);
+        engine.queue.write_buffer(buffer, 0, &bytes(&words));
+        Some(buffer)
+    }
+
+    /// Places `textures` on it ahead of the piles that read them, which
+    /// then write none of them ([`Plans::room`]): a brush's paper, before
+    /// its first dab (`gpu_engine_stroke_place`).
+    fn place(&mut self, engine: &Engine, textures: &[&Texture]) -> Option<()> {
+        self.room(engine, textures, |_| Some(()), |()| HEAD_WORDS).map(drop)
+    }
+
+    /// Room for `textures` and, from the start, a use's own words — `own`
+    /// makes them of where the textures are placed, `length` says how many
+    /// with the head. The textures not on it go under the ones that are;
+    /// where they would meet the use's words, the plan starts over with
+    /// this use's own, at twice what it takes. Writes the textures it
+    /// placed; gives the buffer and the use's words, for the use to write
+    /// from its start.
+    ///
+    /// The textures it writes are told as a part of the body that asked
+    /// ([`Engine::part_ended`]), by where it was asked — ahead of a pile
+    /// ([`Self::place`]) or by one ([`Self::plan`]) — while the engine is
+    /// timed.
+    #[track_caller]
+    fn room<T>(
+        &mut self,
+        engine: &Engine,
+        textures: &[&Texture],
+        own: impl Fn(&HashMap<u64, u32>) -> Option<T>,
+        length: impl Fn(&T) -> usize,
+    ) -> Option<(&wgpu::Buffer, T)> {
         let mut placed = self.placed.clone();
         let mut floor = self.floor;
-        let kept = match placing(&textures, &mut placed, &mut floor) {
+        let kept = match placing(textures, &mut placed, &mut floor) {
             Some(fresh) => {
-                let plan = planned_with_more(&placed)?;
-                (HEAD_WORDS + plan.frame.len() <= floor).then_some((fresh, plan))
+                let words = own(&placed)?;
+                (length(&words) <= floor).then_some((fresh, words))
             }
             _ => None,
         };
-        let (fresh, plan) = match kept {
+        let (fresh, words) = match kept {
             Some(kept) => kept,
             None => {
                 // The textures alone at the start, only to learn what the
@@ -394,8 +457,8 @@ impl Plans {
                     .map(|texture| texture.words.len())
                     .sum();
                 (placed, floor) = (HashMap::new(), held);
-                placing(&textures, &mut placed, &mut floor)?;
-                let words = HEAD_WORDS + planned_with_more(&placed)?.frame.len() + held;
+                placing(textures, &mut placed, &mut floor)?;
+                let words = length(&own(&placed)?) + held;
                 let most = engine.device().limits().max_storage_buffer_binding_size as usize / 4;
                 if words > most {
                     return fail(format!("a plan of {words} words exceeds a binding's {most}"));
@@ -411,21 +474,52 @@ impl Plans {
                     mapped_at_creation: false,
                 }));
                 (placed, floor) = (HashMap::new(), self.capacity);
-                let fresh = placing(&textures, &mut placed, &mut floor)?;
-                (fresh, planned_with_more(&placed)?)
+                let fresh = placing(textures, &mut placed, &mut floor)?;
+                (fresh, own(&placed)?)
             }
         };
         let buffer = self.buffer.as_ref()?;
+        let (writing, wrote) = (engine.part_begun(), !fresh.is_empty());
         for texture in fresh {
             let at = u64::from(placed[&texture.id]) * 4;
             engine.queue.write_buffer(buffer, at, &bytes(&texture.words));
+            #[cfg(test)]
+            TEXTURE_WORDS.set(TEXTURE_WORDS.get() + texture.words.len());
         }
-        let mut words = plan.head.to_vec();
-        words.extend(&plan.frame);
-        engine.queue.write_buffer(buffer, 0, &bytes(&words));
+        if wrote {
+            engine.part_ended(writing, Location::caller());
+        }
         self.placed = placed;
         self.floor = floor;
-        Some(buffer)
+        Some((buffer, words))
+    }
+}
+
+/// A kernel's plan, shared with what places a texture on it ahead of a
+/// pile ([`KeptPlans::place`]): held by that till its body has run on the
+/// engine's thread — past a free of the kernel, which waits for none
+/// (`gpu_engine_stroke_free`).
+#[derive(Clone)]
+pub(crate) struct KeptPlans(Arc<Mutex<Plans>>);
+
+impl KeptPlans {
+    fn new() -> Self {
+        Self(Arc::new(Mutex::new(Plans::new())))
+    }
+
+    fn held(&self) -> MutexGuard<'_, Plans> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `texture` on the plan ahead of the piles that read it
+    /// ([`Plans::place`]).
+    pub(crate) fn place(&self, engine: &Engine, texture: &Texture) -> Option<()> {
+        self.held().place(engine, &[texture])
+    }
+
+    /// Whether `texture` is on the plan.
+    pub(crate) fn holds(&self, texture: &Texture) -> bool {
+        self.held().placed.contains_key(&texture.id)
     }
 }
 
@@ -436,7 +530,7 @@ impl Dabs {
         Some(Self {
             one: Piles::new(engine, 1)?,
             widest: Piles::new(engine, usize::MAX)?,
-            plans: Plans::new(),
+            plans: KeptPlans::new(),
         })
     }
 
@@ -515,7 +609,8 @@ impl Dabs {
         // whole, of 106 to 121 (11-06, the main PC, by turns).
         let runs_at = Cell::new(Vec::new());
         let records = Cell::new(Vec::new());
-        let plan = self.plans.write(engine, tiles, dabs, paper, second, |plan| {
+        let mut plans = self.plans.held();
+        let plan = plans.write(engine, tiles, dabs, paper, second, |plan| {
             let place = |&(dab, step): &(usize, u32)| (plan.record_at(dab) + COLOUR_AT, step);
             records.set(colours().map(place).collect());
             let ks_at = plan.end();

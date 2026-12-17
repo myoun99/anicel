@@ -1,5 +1,5 @@
 import 'dart:collection';
-import 'dart:ui' show FrameTiming, PlatformDispatcher;
+import 'dart:ui' show FramePhase, FrameTiming, PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
@@ -73,29 +73,48 @@ abstract final class FilmFrames {
   @visibleForTesting
   static int get debugMarked => _marked.length;
 
-  /// The FILM figures over [window] — its frames, oldest first — spanning
-  /// [seconds], on a screen at [hertz]: null where none of its frames
-  /// showed a film frame.
+  /// The FILM figures over [window] — its frames, oldest first — on a
+  /// screen at [hertz], the rates over the run's own span: its first film
+  /// frame's vsync to its last's, the frames between that showed none its
+  /// others. Null where fewer than two of its frames showed a film frame —
+  /// a pace takes two.
+  ///
+  /// 🔬NOT OVER THE WINDOW'S SPAN (card playback-over-green-frames-is-slow-
+  /// on-the-tab, 브러시/렌더링 12-15): the window holds the frames before a
+  /// run began and after it stopped, and the Galaxy Tab's read FILM 14.8/s
+  /// where its system trace had the engine presenting 24.2 film frames a
+  /// second, five scans apart.
   static FilmFrameTimes? over(
     List<FrameTiming> window, {
-    required double seconds,
     required double hertz,
   }) {
     final marked = _marked.toSet();
-    final film = [
-      for (final timing in window)
-        if (marked.contains(timing.frameNumber))
-          timing.buildDuration.inMicroseconds +
-              timing.rasterDuration.inMicroseconds,
-    ]..sort();
-    if (film.isEmpty || seconds <= 0) {
+    bool filmed(FrameTiming timing) => marked.contains(timing.frameNumber);
+    final shown = window.where(filmed).toList();
+    if (shown.length < 2) {
       return null;
     }
+    int vsync(FrameTiming timing) =>
+        timing.timestampInMicroseconds(FramePhase.vsyncStart);
+    final (first, last) = (vsync(shown.first), vsync(shown.last));
+    final seconds = (last - first) / Duration.microsecondsPerSecond;
+    if (seconds <= 0) {
+      return null;
+    }
+    final others = window.where(
+      (timing) =>
+          !filmed(timing) && vsync(timing) > first && vsync(timing) < last,
+    );
+    final film = [
+      for (final timing in shown)
+        timing.buildDuration.inMicroseconds +
+            timing.rasterDuration.inMicroseconds,
+    ]..sort();
     final period = hertz > 0 ? Duration.microsecondsPerSecond / hertz : 0;
     double rank(double p) => film[((film.length - 1) * p).round()] / 1000;
     return (
-      filmPerSecond: film.length / seconds,
-      othersPerSecond: (window.length - film.length) / seconds,
+      filmPerSecond: (film.length - 1) / seconds,
+      othersPerSecond: others.length / seconds,
       buildRasterP50: rank(0.50),
       buildRasterP95: rank(0.95),
       overPeriod: period <= 0

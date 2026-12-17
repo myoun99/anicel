@@ -20,6 +20,7 @@ use crate::kernels::composite::Composite;
 use crate::kernels::composite::abi::Planned;
 use crate::kernels::mask::MaskPasses;
 use crate::kernels::pool::Pool;
+use crate::told::Listener;
 
 use super::picture::Shown;
 use super::{Finished, Flood, Flooded, Then, flood_bytes};
@@ -212,7 +213,7 @@ pub unsafe extern "C" fn gpu_engine_flood_fill_unwaited(
     expand: u32,
     anti_alias: bool,
     out: *mut *mut FloodRead,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) {
     // SAFETY: see the function's contract.

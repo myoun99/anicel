@@ -28,6 +28,7 @@ import 'brush_edit_session_state_operations.dart';
 import 'brush_frame_edit_session_store.dart';
 import 'brush_frame_store.dart';
 import 'cache_invalidation_executor.dart';
+import 'persistence/anicel_file_service.dart';
 import 'selection_clip.dart';
 
 /// The brush editing spine (R19 P3b): sessions hold the CURRENT surface
@@ -107,7 +108,20 @@ class BrushFrameEditingCoordinator {
   /// of the store is on its way before the pen lifts
   /// ([BrushFrameStore.holdOnAhead]).
   void aStrokeGoesUp() => unawaited(frameStore.holdOnAhead(_activeFrameKey));
-  BrushEditSessionState get activeSessionState => _sessionFor(_activeFrameKey);
+
+  /// The active cel's session as a screen shows it — a session of nothing
+  /// while its picture would not read ([CelUnreadableNow]), kept for no
+  /// cel and read again at the next asking. An edit of it refuses
+  /// ([_sessionFor]).
+  BrushEditSessionState get activeSessionState {
+    try {
+      return _sessionFor(_activeFrameKey);
+    } on CelUnreadableNow {
+      return _unread.shownMeanwhile();
+    }
+  }
+
+  late final _unread = _CelsThatWouldNotRead(sessionStore);
 
   /// The cel's CURRENT pixels — the pre-image capture point for
   /// surface-snapshot undo entries.
@@ -116,7 +130,7 @@ class BrushFrameEditingCoordinator {
 
   void selectFrame(BrushFrameKey key) {
     frameStore.getOrCreateFrame(key);
-    _sessionFor(key);
+    _unread.seededIfItReads(() => _sessionFor(key));
     _activeFrameKey = key;
     // Session-count budget (R13): sessions are thin now (current surface
     // only, shared with the baked truth), but unbounded growth is still
@@ -139,27 +153,28 @@ class BrushFrameEditingCoordinator {
   /// OTHER cut's cels to the newly active size (the 8K fill data-loss
   /// report). On a switch, the target cut's cels already sit at its
   /// size, so the scoped resize degenerates to pure adoption.
-  void resizeCanvas(CanvasSize canvasSize, {required CutId cutId}) {
-    if (canvasSize == sessionStore.canvasSize) {
-      return;
-    }
-    sessionStore.resizeCanvas(canvasSize);
-    frameStore.clearDisplayCaches();
-    frameStore.resizeBakedSurfaces(canvasSize, cutId: cutId);
-    _seedSession(_activeFrameKey);
-  }
+  void resizeCanvas(CanvasSize canvasSize, {required CutId cutId}) =>
+      _adopt(
+        canvasSize,
+        cels: () => frameStore.resizeBakedSurfaces(canvasSize, cutId: cutId),
+      );
 
   /// Adopts [canvasSize] WITHOUT touching any baked cel — the cut-switch
   /// path when the new cut has no editable cels to scope a resize to, and
   /// every sheet's ink plane, whose cels are laid on the canvas one at a
   /// time as sessions seed from them ([_laysCelsOnItsCanvas]).
-  void adoptCanvasSize(CanvasSize canvasSize) {
+  void adoptCanvasSize(CanvasSize canvasSize) => _adopt(canvasSize);
+
+  /// [canvasSize] taken by the sessions, with what [cels] does to the
+  /// baked cels before the active one is seeded at it.
+  void _adopt(CanvasSize canvasSize, {void Function()? cels}) {
     if (canvasSize == sessionStore.canvasSize) {
       return;
     }
     sessionStore.resizeCanvas(canvasSize);
     frameStore.clearDisplayCaches();
-    _seedSession(_activeFrameKey);
+    cels?.call();
+    _unread.seededIfItReads(() => _seedSession(_activeFrameKey));
   }
 
   BrushEditSessionState _sessionFor(BrushFrameKey key) {
@@ -191,7 +206,7 @@ class BrushFrameEditingCoordinator {
     final current = session.canvasState.currentSurface;
     final baked = frameStore.bakedSurfaceOrNull(key);
     if (baked != null) {
-      return !identical(baked, current) && _standsOn(baked);
+      return !identical(baked, current) && _standsAt(baked.canvasSize);
     }
     if (current.holdsNothing) {
       return current.pasteboardReach != frameStore.pasteboardReach;
@@ -205,9 +220,24 @@ class BrushFrameEditingCoordinator {
   /// cache is fresh whenever a session exists (e.g. right after a resize
   /// cleared every old-size cache) — and a cel laid on the canvas as it
   /// seeds ([_laysCelsOnItsCanvas]) is the store's truth at that size.
+  ///
+  /// 🚨★★★A CEL WHOSE PICTURE WOULD NOT READ IS SEEDED BY NOTHING
+  /// ([BrushFrameStore.bakedSurfaceOrNone] throws [CelUnreadableNow], and
+  /// no session is kept): seeded blank, its first edit was committed over
+  /// nothing and the picture written away — 🔬read in the code 12-16 (card
+  /// an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read,
+  /// 관제: 「빈 셀로 시작하지 않고, 편집을 거절하고 알립니다」). [_unread]
+  /// holds it till a seed reads it.
   BrushEditSessionState _seedSession(BrushFrameKey key) {
-    final baked = frameStore.bakedSurfaceOrNull(key);
-    if (baked == null || !_standsOn(baked)) {
+    final BitmapSurface? baked;
+    try {
+      baked = frameStore.bakedSurfaceOrNone(key);
+    } on CelUnreadableNow catch (unread) {
+      _unread.missed(frameStore.canonicalKeyOf(key), unread);
+      rethrow;
+    }
+    _unread.read(frameStore.canonicalKeyOf(key));
+    if (baked == null || !_standsAt(baked.canvasSize)) {
       return sessionStore.reset(key);
     }
     final seeded = _sessionAfresh(
@@ -233,11 +263,11 @@ class BrushFrameEditingCoordinator {
         .copyWith(canvasState: CanvasSurfaceState(currentSurface: surface)),
   );
 
-  /// Whether a session stands on [baked]: one at the canvas's size, or of
-  /// any size where this coordinator lays its cels on the canvas
-  /// ([_laysCelsOnItsCanvas]).
-  bool _standsOn(BitmapSurface baked) =>
-      _laysCelsOnItsCanvas || baked.canvasSize == sessionStore.canvasSize;
+  /// Whether a session stands on a picture of [size]: one at the canvas's
+  /// size, or of any size where this coordinator lays its cels on the
+  /// canvas ([_laysCelsOnItsCanvas]).
+  bool _standsAt(CanvasSize size) =>
+      _laysCelsOnItsCanvas || size == sessionStore.canvasSize;
 
   /// Donates the session's post-edit surface to the store's display cache.
   ///
@@ -486,7 +516,18 @@ class BrushFrameEditingCoordinator {
     if (surface.canvasSize != sessionStore.canvasSize) {
       return;
     }
-    final state = _sessionAfresh(key, surface);
+    _unread.refuseAWriteTo(frameStore.canonicalKeyOf(key), asked: key);
+    _restore(key, _sessionAfresh(key, surface), cacheInvalidationSink);
+  }
+
+  /// [state] made [key]'s cel as it stands — the session, the baked truth
+  /// and its display cache — and the cel's tiles put through the one door
+  /// ([_invalidateBrushFrame]): an edit of it.
+  void _restore(
+    BrushFrameKey key,
+    BrushEditSessionState state,
+    CacheInvalidationSink? cacheInvalidationSink,
+  ) {
     frameStore.markCelEdited(key);
     _donateSessionSurfaceToDisplayCache(key, state);
     _invalidateBrushFrame(cacheInvalidationSink, key);
@@ -547,6 +588,104 @@ class BrushFrameEditingCoordinator {
   }
 }
 
+/// The hand's doors on a cel whose picture would not read
+/// ([CelUnreadableNow]), one for each button of its window (-Q2): read it
+/// again, take what the project file last saved of it, or begin it again
+/// on nothing — 🗣️유저 (card an-edit-can-start-from-an-empty-cel-when-its-
+/// room-file-misses-a-read, -Q2), each an edit of the cel from then on.
+extension CelThatWouldNotReadDoors on BrushFrameEditingCoordinator {
+  /// 다시 읽기 (-Q2): [key]'s cel whose picture would not read
+  /// ([CelUnreadableNow]) read again — tried as a file held this moment is
+  /// ([BrushFrameStore.readAgain]) — and its session seeded of what it
+  /// read: true once it reads, an edit of it then starting from its
+  /// picture; false where it still would not, nothing of it changed.
+  Future<bool> readAgain(
+    BrushFrameKey key, {
+    CacheInvalidationSink? cacheInvalidationSink,
+  }) async {
+    if (!await frameStore.readAgain(key)) {
+      return false;
+    }
+    try {
+      _seedSession(key);
+    } on CelUnreadableNow {
+      return false;
+    }
+    _invalidateBrushFrame(cacheInvalidationSink, key);
+    return true;
+  }
+
+  /// The cel [key] as the project file at [projectFile] last saved it, for
+  /// 마지막 저장 판 불러오기 (-Q2): its entry and head
+  /// ([AnicelFileService.lastSavedOf]), by the canonical key its entry is
+  /// named by. Null where the file holds none of it, would not be read, or
+  /// holds it at a size no session here stands on ([_standsAt]): no last
+  /// saved picture to take.
+  Future<AnicelCelFileRef?> lastSaved(
+    BrushFrameKey key, {
+    required String projectFile,
+  }) async {
+    final saved = await AnicelFileService.lastSavedOf(
+      filePath: projectFile,
+      key: frameStore.canonicalKeyOf(key),
+    );
+    return saved != null && _standsAt(saved.canvasSize) ? saved : null;
+  }
+
+  /// 마지막 저장 판 불러오기 (-Q2): [key]'s cel whose picture would not read
+  /// ([CelUnreadableNow]) made [saved] — the cel as the project file last
+  /// saved it ([lastSaved]) — read and thawed off this thread
+  /// ([BrushFrameStore.lastSavedPicture]), laid at the canvas's size as a
+  /// seed lays a cel ([_seedSession]) and put as a restore puts a picture
+  /// ([restoreSurfaceSnapshot]): true once it is the cel's, an edit of it
+  /// then starting from that picture; false where it would not read,
+  /// nothing of the cel changed.
+  ///
+  /// 🗣️유저 (card an-edit-can-start-from-an-empty-cel-when-its-room-file-
+  /// misses-a-read, -Q2): as 초기화, 「되돌리기로 안 돌아옴」 — no history
+  /// step is made of it.
+  ///
+  /// ⛔Not kept as the file's stretch, clean: an edit, which the next save
+  /// writes. A ref taken while a save ran could name an entry that save
+  /// took out of the file — the hazard of a cel that comes home
+  /// (`BrushFrameStore._homes`) — and a picture in hand names none.
+  Future<bool> takeLastSaved(
+    BrushFrameKey key,
+    AnicelCelFileRef saved, {
+    CacheInvalidationSink? cacheInvalidationSink,
+  }) async {
+    final picture = await frameStore.lastSavedPicture(key, saved);
+    if (picture == null || !_standsAt(picture.canvasSize)) {
+      return false;
+    }
+    _unread.read(frameStore.canonicalKeyOf(key));
+    _restore(
+      key,
+      _sessionAfresh(
+        key,
+        resizeBitmapSurfaceCanvas(picture, sessionStore.canvasSize),
+      ),
+      cacheInvalidationSink,
+    );
+    return true;
+  }
+
+  /// 초기화 (-Q2): [key]'s cel begun again on nothing — the picture it kept
+  /// let go, its session and its baked truth blank, an edit of it from
+  /// then on starting from nothing.
+  ///
+  /// 🗣️유저 (card an-edit-can-start-from-an-empty-cel-when-its-room-file-
+  /// misses-a-read, -Q2): its button says 「되돌리기로 안 돌아옴」 — no
+  /// history step is made of it, and no undo brings the picture back.
+  void startBlank(
+    BrushFrameKey key, {
+    CacheInvalidationSink? cacheInvalidationSink,
+  }) {
+    _unread.read(frameStore.canonicalKeyOf(key));
+    _restore(key, sessionStore.reset(key), cacheInvalidationSink);
+  }
+}
+
 /// A finished stroke as it lands on a cel, worked out and written nowhere
 /// ([BrushFrameEditingCoordinator.landingOfSourceStroke]) — made the cel's
 /// by [BrushFrameEditingCoordinator.installSourceStroke].
@@ -564,6 +703,57 @@ final class BrushStrokeLanding {
 
   /// The cel's picture once it has landed.
   BitmapSurface get afterSurface => _landed.canvasState.currentSurface;
+}
+
+/// A coordinator's cels whose picture would not read the last time a
+/// session was seeded of them, and why and from where — written to by no picture
+/// (`BrushFrameEditingCoordinator.restoreSurfaceSnapshot`): one worked out
+/// of what they were shown as meanwhile is worked out of nothing.
+final class _CelsThatWouldNotRead {
+  _CelsThatWouldNotRead(this._sessions);
+
+  final BrushFrameEditSessionStore _sessions;
+  final Map<BrushFrameKey, CelUnreadableNow> _missed = {};
+
+  /// What such a cel is shown as ([shownMeanwhile]): one, so a screen that
+  /// keeps what it drew by its surface draws it once.
+  BrushEditSessionState? _shown;
+
+  /// [cel] seeded of a picture that would not read, as [unread] said.
+  void missed(BrushFrameKey cel, CelUnreadableNow unread) =>
+      _missed[cel] = unread;
+
+  /// [cel] seeded of what it holds.
+  void read(BrushFrameKey cel) => _missed.remove(cel);
+
+  /// [seed] where a seed goes along with another step — a frame chosen, a
+  /// canvas adopted — which goes on whether or not the cel's picture reads:
+  /// one that would not this moment ([CelUnreadableNow]) is left with no
+  /// session, seeded by its next asking.
+  void seededIfItReads(void Function() seed) {
+    try {
+      seed();
+    } on CelUnreadableNow {
+      // Read again by its next asking.
+    }
+  }
+
+  /// Throws [CelUnreadableNow] for [asked] where [cel] is one.
+  void refuseAWriteTo(BrushFrameKey cel, {required BrushFrameKey asked}) {
+    if (_missed[cel] case final unread?) {
+      throw unread.askedAs(asked);
+    }
+  }
+
+  /// A session of nothing at the canvas's size, kept for no cel — the one
+  /// shown till the canvas changes size.
+  BrushEditSessionState shownMeanwhile() {
+    final shown = _shown;
+    return shown != null &&
+            shown.canvasState.currentSurface.canvasSize == _sessions.canvasSize
+        ? shown
+        : _shown = _sessions.keptByNone();
+  }
 }
 
 class _NoopCacheInvalidationSink implements CacheInvalidationSink {

@@ -51,6 +51,11 @@ abstract interface class PressMenus {
   /// 🗣️F-670 (유저 2026-12-09): 「룰러 마커, 룰러 더블클릭으로 열리는거
   /// 없애고, 우클릭통해서 마커 추가하는 버튼 두도록」.
   bool ruler(BuildContext context, HeldPress held, {required VoidCallback add});
+
+  /// The press [pointer] lets the selections go on its DOWN, before a hold
+  /// can be told from a tap (R5 #12, the range layer): they are noted as
+  /// it found them, for the menu its hold may open to put back (🗣️F-676).
+  void downLetsGo(int pointer);
 }
 
 /// The [PressMenus] of the panel round its rows — mounted by the panel's

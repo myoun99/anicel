@@ -3,16 +3,18 @@ import '../../models/frame.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/layer_kind_choices.dart' show ridersTurningWith;
 import '../../models/project.dart';
 import '../../models/timeline_exposure.dart';
-import '../project_lookup.dart' show requireLayerAnywhere;
+import '../project_lookup.dart' show requireCut, requireLayerAnywhere;
 import 'link_mirror.dart' show linkMirrorTargets;
 import 'mirrored_field_command.dart';
 
 /// Changes a layer's kind — and, when it is LINKED, every member of its
 /// group in the same command (kind is a shared property like name/mark:
-/// linked members are "the same layer" seen from different cuts). One
-/// undo step restores every member's previous kind.
+/// linked members are "the same layer" seen from different cuts), and the
+/// attach rows riding each, which wear its kind. One undo step restores
+/// every member's previous kind.
 ///
 /// One member at a time ([MirroredOneByOne]): each cut refuses a second
 /// storyboard row of its own ([ProjectRepository.updateLayerKind]). ↩️It was
@@ -39,10 +41,23 @@ class UpdateLayerKindCommand
 
   // The kind is what seats a row in a conte group — not something the
   // group's rows share ([LinkMirroredLayerFieldCommand.ofTheHead]): the
-  // link group alone.
+  // link group alone, each member with the rows riding it
+  // ([ridersTurningWith], F-708), which wear its kind.
   @override
-  List<({CutId cutId, LayerId layerId})> membersOf(Project project) =>
-      linkMirrorTargets(project, cutId: cutId, layerId: layerId);
+  List<({CutId cutId, LayerId layerId})> membersOf(Project project) => [
+    for (final member in linkMirrorTargets(
+      project,
+      cutId: cutId,
+      layerId: layerId,
+    )) ...[
+      member,
+      for (final rider in ridersTurningWith(
+        requireLayerAnywhere(project, member.layerId),
+        requireCut(project, member.cutId),
+      ))
+        (cutId: member.cutId, layerId: rider.id),
+    ],
+  ];
 
   @override
   LayerKind valueOf(

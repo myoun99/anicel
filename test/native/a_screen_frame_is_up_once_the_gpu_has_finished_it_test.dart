@@ -36,6 +36,7 @@ import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/picture_writes.dart';
+import 'package:anicel/src/ui/debug/playhead_trace.dart';
 import 'package:anicel/src/ui/debug/screen_asked.dart';
 import 'package:anicel/src/ui/engine_screen_texture.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
@@ -810,6 +811,132 @@ void main() {
         home.shift(const Offset(20, 0)),
         reason: 'the frame drawn a step back stands a step from the view',
       );
+    });
+
+    // card the-playhead-cell-draws-a-frame-or-two-behind-the-camera-view-
+    // in-playback (관제 12-15): what a screen shows is the frame up on it,
+    // which is the one asked for only once the GPU has finished it — the
+    // playhead trace hears both at each paint, and nothing while the debug
+    // window is down.
+    testWidgets('🔬the playhead trace hears each paint\'s frame asked and the '
+        'one up — behind it till the GPU has finished it', (tester) async {
+      final (:gates, :hold) = aGpuHeld();
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      PlayheadTrace.debugReset();
+      addTearDown(PlayheadTrace.debugReset);
+      MeasurementMode.debugWindow.value = false;
+      final seenThrough = await standOver(tester, float);
+      expect(PlayheadTrace.debugScreensPainted, isEmpty, reason: '⛔down');
+
+      MeasurementMode.debugWindow.value = true;
+      (int, int) lastPaint() {
+        final [..., asked, up] = PlayheadTrace.debugScreensPainted.last
+            .split(':');
+        return (int.parse(asked), int.parse(up));
+      }
+
+      hold();
+      await seenThrough(CanvasViewport(zoom: 0.5));
+      expect(gates, hasLength(1), reason: '⛔premise: a frame was asked');
+      final (asked, up) = lastPaint();
+      expect(up, lessThan(asked), reason: 'the frame before stands');
+
+      // A run plays: what goes up is written as it goes (`U`), on the
+      // screen the paints name.
+      PlayheadNow playing() =>
+          (playing: true, head: 0, cutFrame: 0, whole: true, dropped: 0);
+      PlayheadTrace.follow(playing);
+      addTearDown(() => PlayheadTrace.unfollow(playing));
+      final screen = PlayheadTrace.debugScreensPainted.last.split(':').first;
+      gates.last.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(lastPaint(), (asked, asked), reason: 'up once it is finished');
+      final ups = [
+        for (final line in PlayheadTrace.debugGathered.split('\n'))
+          if (line.split('\t') case ['U', _, final on, final number, ...]
+              when on == screen)
+            int.parse(number),
+      ];
+      expect(ups, [asked], reason: 'its number, on the screen painted');
+    });
+
+    // 검증/메인PC 12-16: the window's half of what holds a frame going up
+    // back had no run to see it — a gate asking the run alone wrote a `U`
+    // line each frame up into a buffer nothing empties with the window
+    // down, for as long as the run played.
+    testWidgets('⛔with the window down, a run playing writes nothing of a '
+        'frame going up', (tester) async {
+      final (:gates, :hold) = aGpuHeld();
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      PlayheadTrace.debugReset();
+      addTearDown(PlayheadTrace.debugReset);
+      MeasurementMode.debugWindow.value = false;
+      PlayheadNow playing() =>
+          (playing: true, head: 0, cutFrame: 0, whole: true, dropped: 0);
+      PlayheadTrace.follow(playing);
+      addTearDown(() => PlayheadTrace.unfollow(playing));
+      final seenThrough = await standOver(tester, float);
+
+      hold();
+      await seenThrough(CanvasViewport(zoom: 0.5));
+      expect(gates, hasLength(1), reason: '⛔premise: a frame was asked');
+      gates.last.complete();
+      await tester.pump();
+      await tester.pump();
+
+      expect(PlayheadTrace.debugGathered, isEmpty);
+    });
+
+    testWidgets('🔬…and a frame goes up written by the number it was asked '
+        'by, with a newer one asked meanwhile', (tester) async {
+      final (:gates, :hold) = aGpuHeld();
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      PlayheadTrace.debugReset();
+      addTearDown(PlayheadTrace.debugReset);
+      MeasurementMode.debugWindow.value = true;
+      PlayheadNow playing() =>
+          (playing: true, head: 0, cutFrame: 0, whole: true, dropped: 0);
+      PlayheadTrace.follow(playing);
+      addTearDown(() => PlayheadTrace.unfollow(playing));
+      final seenThrough = await standOver(tester, float);
+      int lastAsked() {
+        final [..., asked, _] = PlayheadTrace.debugScreensPainted.last
+            .split(':');
+        return int.parse(asked);
+      }
+
+      hold();
+      await seenThrough(CanvasViewport(zoom: 0.5));
+      final first = lastAsked();
+      await seenThrough(CanvasViewport(zoom: 0.25));
+      expect(lastAsked(), greaterThan(first), reason: '⛔premise: a newer');
+      PlayheadTrace.debugReset();
+      gates.first.complete();
+      await tester.pump();
+      await tester.pump();
+
+      final ups = [
+        for (final line in PlayheadTrace.debugGathered.split('\n'))
+          if (line.split('\t') case ['U', _, _, final number, ...])
+            int.parse(number),
+      ];
+      expect(ups, isNotEmpty, reason: '⛔premise: one went up');
+      expect(ups.first, first, reason: 'the one finished, not the newest');
+      for (final gate in gates.skip(1)) {
+        gate.complete();
+      }
+      await tester.pump();
+      await tester.pump();
     });
 
     // 🚨camera-view-playback-flashes-the-previous-frame (검증/서피스

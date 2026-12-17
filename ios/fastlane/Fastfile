@@ -172,7 +172,47 @@ def point_test_information_at_site
   end
 end
 
+# 🗣️유저 2026-12-14 (release-train-after-launch-Q7 = submit — 「아까
+# 자동화얘기 제안대로」): a promoted build goes to review from the round —
+# its version made if App Store Connect has none, the round's build (already
+# uploaded by TestFlight's or the Mac App Store's run) chosen, its notes in
+# five languages (tool/store_notes.dart, from what's new), and released BY
+# HAND: ⛔no lane here releases. The release button stays the user's
+# (card the-round-submits-to-the-stores-itself), and an update goes out by
+# Apple's seven-day phased release (Q2 = staged). The export question is
+# answered in Info.plist (ITSAppUsesNonExemptEncryption), and said again
+# here for a review that asks it anyway.
+# Read from the environment: BUILD_NUMBER, APP_VERSION and STORE_NOTES, the
+# folder tool/store_notes.dart wrote — only release_notes.txt is in it, so
+# no other field of the listing is touched.
+def submit_for_review(platform:)
+  deliver(
+    api_key: asc_key,
+    app_identifier: APP_IDENTIFIER,
+    platform: platform,
+    app_version: ENV.fetch("APP_VERSION").strip,
+    build_number: ENV.fetch("BUILD_NUMBER").strip,
+    metadata_path: File.expand_path(ENV.fetch("STORE_NOTES")),
+    skip_binary_upload: true,
+    skip_screenshots: true,
+    submit_for_review: true,
+    automatic_release: false,
+    phased_release: true,
+    submission_information: {
+      export_compliance_uses_encryption: false,
+      add_id_info_uses_idfa: false,
+    },
+    run_precheck_before_submit: false,
+    force: true,
+  )
+end
+
 platform :ios do
+  desc "Submit a promoted build of the iPhone and iPad app for review"
+  lane :submit do
+    submit_for_review(platform: "ios")
+  end
+
   desc "Build a signed .ipa and ship it to TestFlight"
   lane :beta do
     key = asc_key
@@ -245,6 +285,11 @@ platform :ios do
 end
 
 platform :mac do
+  desc "Submit a promoted build of the Mac App Store app for review"
+  lane :submit do
+    submit_for_review(platform: "osx")
+  end
+
   # FIRST, AND ON ITS OWN, so a missing or mistyped secret costs a minute
   # rather than a build: the Mac workflow runs this before anything slow. It
   # was built to find out whether Apple would let the API key make the

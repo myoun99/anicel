@@ -1708,9 +1708,14 @@ class StoryboardToolbarPanelContext
   /// (F-455-Q1: 「선택한 컷 전부」 — `CutVerbs.duplicateActiveCut`). Under
   /// no band of cuts, the fx headers the rail selected name what is
   /// selected (F-476-Q1), as they do for its delete.
+  ///
+  /// A band begun between cuts stands in the gap and holds its cuts all
+  /// the same ([CutVerbs.duplicateActiveCut]). ↩️It asked for the cut
+  /// stood in, and went dark over such a band.
   @override
   bool get canDuplicate =>
-      session.activeCutOrNull != null || session.effectClipboard.namesEffects;
+      session.cutVerbs.cutsInHand.isNotEmpty ||
+      session.effectClipboard.namesEffects;
 
   @override
   void duplicate() {

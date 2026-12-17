@@ -13,9 +13,11 @@
 //! and its free lets go of it where it is called, as every free did.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use super::source_scan::verbs;
 use crate::device::{gpu_engine_close, hands_bytes};
+use crate::off::{MadeOff, gpu_engine_made_off_free};
 use crate::kernels::cel_pixel::abi::{
     gpu_engine_cel_passed_free, gpu_engine_cel_pixels_free, gpu_engine_cel_pixels_new,
     gpu_engine_ink_free, gpu_engine_ink_new,
@@ -108,7 +110,7 @@ fn composited() -> Composited {
 }
 
 /// Each free, by its name, and a box of its own made and let go of.
-fn frees() -> [(&'static str, fn(&'static str)); 42] {
+fn frees() -> [(&'static str, fn(&'static str)); 43] {
     [
         ("gpu_engine_close", |name| {
             gives_back(name, first_engine().clone().boxed(), gpu_engine_close)
@@ -171,9 +173,9 @@ fn frees() -> [(&'static str, fn(&'static str)); 42] {
             gives_back_unwaited(name, made, gpu_engine_stamp_picture_free)
         }),
         ("gpu_engine_dab_texture_free", |name| {
-            let texels = [0.5f64; 4];
-            // SAFETY: four texels, a side of two.
-            gives_back(name, unsafe { gpu_engine_dab_texture_new(texels.as_ptr(), 2) }, gpu_engine_dab_texture_free);
+            let alphas = [128u8; 4];
+            // SAFETY: four alphas, a side of two.
+            gives_back(name, unsafe { gpu_engine_dab_texture_new(alphas.as_ptr(), 2) }, gpu_engine_dab_texture_free);
         }),
         ("gpu_engine_chain_read_free", |name| {
             // SAFETY: the engine is live.
@@ -264,6 +266,10 @@ fn frees() -> [(&'static str, fn(&'static str)); 42] {
         ("gpu_engine_flood_read_free", |name| {
             let read = FloodRead { covers: [0, 0, 1, 1], bytes: vec![255] };
             gives_back(name, hands_bytes(read), gpu_engine_flood_read_free)
+        }),
+        ("gpu_engine_made_off_free", |name| {
+            let off = Arc::new(MadeOff::default());
+            gives_back(name, hands_bytes(off), gpu_engine_made_off_free)
         }),
         ("gpu_engine_cel_pixels_free", |name| {
             // SAFETY: the engine is live.

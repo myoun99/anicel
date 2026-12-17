@@ -50,6 +50,10 @@ jobs:
     # minutes. A build killed mid-wait throws away an app Apple was about to
     # accept, and the next run waits again from the start.
     timeout-minutes: 90
+    # As `testflight.yml`'s: the engine tests read the Apple engine tests' runs.
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v5
 
@@ -91,9 +95,13 @@ jobs:
       # thorough one somewhere else. ↩️Till 2026-11-13 a step before it
       # built the C core with Apple clang for the tests to run against
       # (testflight.yml says the rest); the engine they open is the Rust
-      # library this run's build hook builds on this Mac.
+      # library this run's build hook builds on this Mac. Not asked again
+      # where the Apple engine tests already answered for these files
+      # (testflight.yml says why).
       - name: Tests on the Apple-built engine
         uses: ./.github/actions/engine-tests
+        with:
+          answered-by: apple-engine-tests.yml
 
       # Flutter's build first, as on iOS: it writes the configuration the
       # archive reads. Its own signature — "sign to run locally" — is

@@ -45,7 +45,7 @@ void main() {
 
     final inserted = projectWithCutInserted(
       film.project,
-      trackId: film.trackId,
+      slot: (trackId: film.trackId, index: null),
       cut: cut('new'),
     );
 
@@ -59,9 +59,8 @@ void main() {
 
     final inserted = projectWithCutInserted(
       film.project,
-      trackId: film.trackId,
+      slot: (trackId: film.trackId, index: 1),
       cut: cut('new', length: 10),
-      index: 1,
     );
 
     expect(laidOut(inserted.project), [('a', 0), ('new', 0), ('b', 15)]);
@@ -75,9 +74,8 @@ void main() {
     final film = filmOf([cut('a'), cut('b', gap: 4)]);
     final inserted = projectWithCutInserted(
       film.project,
-      trackId: film.trackId,
+      slot: (trackId: film.trackId, index: 1),
       cut: cut('new', length: 10),
-      index: 1,
     );
     expect(laidOut(inserted.project), [('a', 0), ('new', 0), ('b', 0)]);
 
@@ -90,12 +88,51 @@ void main() {
     expect(laidOut(back), [('a', 0), ('b', 4)]);
   });
 
+  // 🗣️a-multi-cut-paste-closes-the-gaps-between-cuts-Q1 (유저 2026-12-16
+  // → 「양 끝도 싣는다」): a block's empty end past its last cut is kept
+  // clear behind it — out of the gap ahead first, as the cut's own room.
+  test('the room kept behind a cut comes out of the gap ahead before any '
+      'push, and is handed back as recorded', () {
+    final roomy = filmOf([cut('a'), cut('b', gap: 25)]);
+    expect(
+      laidOut(
+        projectWithCutInserted(
+          roomy.project,
+          slot: (trackId: roomy.trackId, index: 1),
+          cut: cut('new', length: 10),
+          roomAfter: 3,
+        ).project,
+      ),
+      [('a', 0), ('new', 0), ('b', 15)],
+      reason: 'fifteen frames left: three of them are room enough',
+    );
+
+    final film = filmOf([cut('a'), cut('b', gap: 4)]);
+    final inserted = projectWithCutInserted(
+      film.project,
+      slot: (trackId: film.trackId, index: 1),
+      cut: cut('new', length: 2),
+      roomAfter: 3,
+    );
+    expect(
+      laidOut(inserted.project),
+      [('a', 0), ('new', 0), ('b', 3)],
+      reason: 'b pushed one frame: two of its four for the cut, three kept',
+    );
+    final back = projectWithCutTakenOut(
+      inserted.project,
+      cutId: const CutId('new'),
+      gapsBefore: inserted.gapsBefore,
+    );
+    expect(laidOut(back), [('a', 0), ('b', 4)]);
+  });
+
   test('a track that is not there is said, not skipped', () {
     final film = filmOf([cut('a')]);
     expect(
       () => projectWithCutInserted(
         film.project,
-        trackId: const TrackId('no-such-track'),
+        slot: (trackId: const TrackId('no-such-track'), index: null),
         cut: cut('new'),
       ),
       throwsStateError,

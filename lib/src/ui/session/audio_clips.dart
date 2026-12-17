@@ -1,11 +1,14 @@
 import 'dart:async' show unawaited;
+import 'dart:math' as math;
 
 import '../../models/audio_clip.dart';
+import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../services/cut_frame_composite_plan.dart'
     show resolveExposedFrameAt;
-import '../../services/project_lookup.dart' show requireLayerAnywhere;
+import '../../services/project_lookup.dart'
+    show layerAnywhereOrNull, requireLayerAnywhere;
 import 'active_cut_controllers.dart';
 import 'media_pool.dart';
 import 'se_entries.dart';
@@ -28,12 +31,14 @@ class AudioClips {
     required ActiveCutControllers controllers,
     required MediaPool pool,
     required SeEntries seEntries,
+    required void Function(Layer row) showRow,
   }) : _project = project,
        _selection = selection,
        _changes = changes,
        _controllers = controllers,
        _pool = pool,
-       _seEntries = seEntries;
+       _seEntries = seEntries,
+       _showRow = showRow;
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
@@ -41,6 +46,10 @@ class AudioClips {
   final ActiveCutControllers _controllers;
   final MediaPool _pool;
   final SeEntries _seEntries;
+
+  /// Shows a row as an edit in flight leaves it, writing nothing
+  /// (`LaneVerbs.showRowInFlight`).
+  final void Function(Layer row) _showRow;
 
   /// Whether the active layer can take an audio clip (SE rows only).
   bool get canImportAudioToActiveLayer =>
@@ -154,17 +163,49 @@ class AudioClips {
   /// Sets the [clipIndex]th clip's offset trim (frames skipped into the
   /// file where its block starts) — the block edit window's slide; one undo
   /// step, clamped non-negative, no-op when unchanged.
-  void setAudioClipOffset(LayerId layerId, int clipIndex, int offsetFrames) {
-    final clamped = offsetFrames < 0 ? 0 : offsetFrames;
-    _editAudioClip(
+  void setAudioClipOffset(LayerId layerId, int clipIndex, int offsetFrames) =>
+      _editAudioClip(layerId, clipIndex, 'Slide sound', (clip) {
+        final slid = _slid(clip, offsetFrames);
+        return slid.offsetFrames == clip.offsetFrames ? null : slid;
+      });
+
+  /// The offsets the block edit window's fields stand at, by token, SHOWN
+  /// on [layerId]'s sounds and not written — what the window writes when
+  /// OK closes it ([setAudioClipOffset]). The row's waveform follows the
+  /// number while it is dragged; the window's close lets it go
+  /// (`LaneVerbs.endLaneEditPreview`).
+  ///
+  /// 🗣️F-710 (유저 2026-12-15): 「se블록의 링크된오디오 오프셋 움직이는거
+  /// 라이브로 타임라인쪽 블록에서 보이도록」.
+  ///
+  /// ⚠️The row as its TRACK holds it, not the open cut's display clone: the
+  /// preview forms the cut's clone from it (`LaneVerbs._rowPreview`), and a
+  /// clone windowed again sits a cut's start off on every cut but the first.
+  void showAudioClipOffsets(LayerId layerId, Map<int, int> offsets) {
+    final layer = layerAnywhereOrNull(
+      _project.repository.requireProject(),
       layerId,
-      clipIndex,
-      'Slide sound',
-      (clip) => clip.offsetFrames == clamped
-          ? null
-          : clip.copyWith(offsetFrames: clamped),
+    );
+    if (layer == null || layer.kind != LayerKind.se) {
+      return;
+    }
+    _showRow(
+      layer.copyWith(
+        audioClips: [
+          for (final (index, clip) in layer.audioClips.indexed)
+            switch (offsets[index]) {
+              final offset? => _slid(clip, offset),
+              null => clip,
+            },
+        ],
+      ),
     );
   }
+
+  /// [clip] slid to [offsetFrames], never before its file's start — as an
+  /// offset is shown and as it is written.
+  static AudioClip _slid(AudioClip clip, int offsetFrames) =>
+      clip.copyWith(offsetFrames: math.max(0, offsetFrames));
 
   /// Sets the [clipIndex]th clip's gain (the block edit window's, I-140);
   /// one undo step, clamped non-negative, no-op when unchanged.
@@ -198,23 +239,16 @@ class AudioClips {
     ];
   }
 
-  /// Takes the sounds at [clipIndexes] off the ACTIVE layer in one step —
-  /// the instance editor's unlink, which can drop several at once and must
-  /// be one undo with them.
+  /// Takes the sounds at [clipIndexes] off [layerId] in one step — the
+  /// instance editor's unlink, which can drop several at once and must be
+  /// one undo with them. Addressed by ROW (B6 2026-08-17): the storyboard's
+  /// door edits a TRACK fixture whose row is never the drawing target, and
+  /// the timeline's names the row it stands on. ↩️The timeline's door had a
+  /// form of its own that read the active row (F-710 folded the doors'
+  /// sound writes into one).
   ///
   /// Descending removal: every index is into the list as it stands NOW, and
   /// removing a low one would shift the rest.
-  void unlinkAudioClipsFromActiveLayer(Iterable<int> clipIndexes) {
-    final layer = _selection.activeLayer;
-    if (layer == null) {
-      return;
-    }
-    unlinkAudioClipsFromLayer(layer.id, clipIndexes);
-  }
-
-  /// The same unlink addressed by ROW (B6 2026-08-17): the storyboard's SE
-  /// instance editor takes sounds off a TRACK fixture whose row is never
-  /// the drawing target. One removal body with the active form above.
   void unlinkAudioClipsFromLayer(LayerId layerId, Iterable<int> clipIndexes) {
     final layer = requireLayerAnywhere(
       _project.repository.requireProject(),

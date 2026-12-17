@@ -376,4 +376,28 @@ void main() {
     expect(script, contains('L[0] = adjustment(C[0]);'));
     expect(script, contains('layer.adjustmentLayer = true;'));
   });
+
+  // 🗣️I-117-Q2: a glow's dodge or add has no blend of After Effects' own —
+  // written as the plain one, the nearest, from the one table the notice
+  // says it from; every other blend is AE's own.
+  test('a blend After Effects has none of is written as the nearest it has',
+      () {
+    expect(
+      {
+        for (final blend in LayerBlendMode.values)
+          blend: ?aeNearestBlendOf(blend),
+      },
+      {
+        LayerBlendMode.glowDodge: LayerBlendMode.colorDodge,
+        LayerBlendMode.glowAdd: LayerBlendMode.add,
+      },
+    );
+    expect(
+      [
+        aeBlendingModeOf(LayerBlendMode.glowDodge),
+        aeBlendingModeOf(LayerBlendMode.glowAdd),
+      ],
+      ['COLOR_DODGE', 'ADD'],
+    );
+  });
 }

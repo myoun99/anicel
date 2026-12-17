@@ -17,6 +17,13 @@ typedef LooseFilePicker = Future<List<String>> Function();
 ///
 /// ⚠️The paths go in [NoticeDetails], not the message: one refusal reads
 /// the same as forty, and forty do not push the buttons off screen.
+///
+/// 🗣️Each is the real path whole, the user's home and all — the user reads
+/// it to judge (유저 2026-12-16, card
+/// the-failed-copy-picker-and-file-errors-show-the-users-folder: 「사용자가
+/// 보고 판단하는 그런 창들은 투명하게 경로 보여야되」). ↩️Each wrote the
+/// home `~` (2026-12-15) — the fold is the debug window's alone now
+/// (`homeFolded`).
 Future<void> noticeUnsupportedFiles(
   BuildContext context,
   List<String> refused,

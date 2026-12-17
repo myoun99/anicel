@@ -1,10 +1,20 @@
 import '../../models/bitmap_surface.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
+import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/timesheet_sheet_kind.dart' show CompanySheet;
+import '../../models/track.dart';
+import '../../models/track_se_window.dart' show TrackSeWindow;
+import '../../models/track_transitions.dart'
+    show blockMediaRangeIn, cutDrawnFrameCount;
 import '../../services/command.dart' show WorkAhead;
-import '../../services/commands/cut_insertion.dart' show CutLanding;
+import '../../services/commands/cut_command_coordinator.dart'
+    show DuplicatedCut;
+import '../../services/commands/cut_insertion.dart'
+    show BlockEdges, CutLanding, cutLandingInBlock, noBlockEdges;
+import '../../services/commands/link_mirror.dart' show linksWithinBlock;
+import '../../services/commands/track_rows_laid.dart' show trackRowsLaid;
 import '../../services/media/media_byte_source.dart' show MediaByteSource;
 import '../../services/persistence/media_staging_store.dart';
 import '../../services/project_lookup.dart' show cutPositionOf;
@@ -119,7 +129,7 @@ class CutClipboard implements BringsMedia {
     if (cuts.isEmpty || handHoldsUnreadRows) {
       return;
     }
-    _bank([for (final cut in cuts) _copyOf(cut)]);
+    _bank(_copiesOf(cuts), edges: _storyboardRows.storyboardBandEdges);
   }
 
   /// Whether a 잘라내기 lifts the cuts in hand — the delete's own answer
@@ -136,45 +146,72 @@ class CutClipboard implements BringsMedia {
     if (!canCut || handHoldsUnreadRows) {
       return;
     }
-    final taken = [for (final cut in _cutsInHand) _copyOf(cut)];
+    final taken = _copiesOf(_cutsInHand);
+    final edges = _storyboardRows.storyboardBandEdges;
     _cutVerbs.deleteActiveCut();
-    _bank(taken);
+    _bank(taken, edges: edges);
   }
 
-  /// Puts [copied] in hand, with what their rows name in this project.
-  void _bank(List<_CopiedCut> copied) {
-    final rows = [
-      for (final cut in copied) ...cut.source.layers,
-    ];
-    _board._take(
-      _CopiedCuts(
-        from: this,
-        cuts: copied,
-        names: namesOfACopy(
-          project: _project.repository.requireProject(),
-          media: {
-            for (final row in rows) ...{
-              ?row.mediaReference?.assetPath,
-              for (final sound in row.audioClips) sound.filePath,
-            },
-            // The paper a cut prints on, carried with it (I-197-Q1).
-            for (final cut in copied)
-              if (cut.source.metadata.sheetKind case CompanySheet(:final form))
-                form.picture,
-          },
-          terms: {
-            for (final row in rows)
-              ...termsSpelledBy(row.timeline.values, row.instructions.values),
-          },
-          bytesOf: _mediaBytesOf,
-        ),
-      ),
-    );
+  /// Puts [copied] in hand, with what their rows name in this project and
+  /// the band's empty [edges] around them.
+  void _bank(List<_CopiedCut> copied, {required BlockEdges edges}) {
+    _board._take(_copiedCuts(copied, edges: edges));
     _changes.notifyChanged();
   }
 
-  _CopiedCut _copyOf(Cut cut) =>
-      _CopiedCut(source: cut, pictures: _copies.shownBy(cut));
+  /// [copied], with what their rows — and [trackRows], a split's — name in
+  /// this project: what a paste elsewhere lands with ([CopiedNames]) — and
+  /// the [edges] they go down with ([cutLandingInBlock]).
+  _CopiedCuts _copiedCuts(
+    List<_CopiedCut> copied, {
+    BlockEdges edges = noBlockEdges,
+    List<Layer> trackRows = const [],
+  }) {
+    final rows = [
+      for (final cut in copied) ...cut.source.layers,
+      ...trackRows,
+    ];
+    return _CopiedCuts(
+      from: this,
+      cuts: copied,
+      edges: edges,
+      names: namesOfACopy(
+        project: _project.repository.requireProject(),
+        media: {
+          for (final row in rows) ...{
+            ?row.mediaReference?.assetPath,
+            for (final sound in row.audioClips) sound.filePath,
+          },
+          // The paper a cut prints on, carried with it (I-197-Q1).
+          for (final cut in copied)
+            if (cut.source.metadata.sheetKind case CompanySheet(:final form))
+              form.picture,
+        },
+        terms: {
+          for (final row in rows)
+            ...termsSpelledBy(row.timeline.values, row.instructions.values),
+        },
+        bytesOf: _mediaBytesOf,
+      ),
+    );
+  }
+
+  /// [cuts] as the board takes them: each as it stands, what it shows, and
+  /// which of those before it it is a 겸용 of (F-720, [linksWithinBlock]) —
+  /// read in the project they stand in, before a 잘라내기 lifts them.
+  List<_CopiedCut> _copiesOf(List<Cut> cuts) {
+    final partners = linksWithinBlock(_project.repository.requireProject(), [
+      for (final cut in cuts) cut.id,
+    ]);
+    return [
+      for (final (at, cut) in cuts.indexed)
+        _CopiedCut(
+          source: cut,
+          pictures: _copies.shownBy(cut),
+          partner: partners[at],
+        ),
+    ];
+  }
 
   /// WHERE A PASTE LANDS: right after the band of cuts when one is up —
   /// where a duplicate of them lands (F-455-Q1) — and elsewhere where a new
@@ -200,18 +237,6 @@ class CutClipboard implements BringsMedia {
       _project.cutCommandCoordinator.newCutIndexOn,
     );
   }
-
-  /// [landing] for the cut [at] places into a block put down there: one
-  /// after another, in the order they were copied, the first walking into
-  /// the gap.
-  static CutLanding _nth(CutLanding landing, int at) => (
-    trackId: landing.trackId,
-    index: switch (landing.index) {
-      null => null,
-      final index => index + at,
-    },
-    leadingGapFrames: at == 0 ? landing.leadingGapFrames : 0,
-  );
 
   /// Whether a paste here must first HOLD the bytes of media the copy
   /// carries from another project — the UI's cue for its wait window
@@ -241,28 +266,140 @@ class CutClipboard implements BringsMedia {
     if (copy == null || landing == null) {
       return;
     }
+    _putDown(copy, landing);
+  }
+
+  /// I-227 (유저 2026-12-16: 「대상 컷을 새 프로젝트로 분리함」): [cutIds] of
+  /// [from]'s project — another one, open in its own tab — put down in
+  /// THIS one, a NEW project with no cut yet, at the head of its track, as
+  /// a paste of a copy of them lands them ([paste]): their pictures, their
+  /// sheets' handwriting, the media and the terms their rows name. Whether
+  /// any landed.
+  ///
+  /// ⛔The board is left as it was: a split is no copy the hand took. They
+  /// are read as [from] holds them now — its pictures thawed by its
+  /// [takeAhead] first — then the media they carry are held here, as a
+  /// paste from another project holds them ([holdWhatThePasteBrings]).
+  ///
+  /// The track's own rows come with them — its SE rows, its transitions,
+  /// its effect chain — cut out to the frames the cuts are played over
+  /// ([blockMediaRangeIn], [TrackSeWindow.trackCutOut]), and the first cut
+  /// lands that far in: its head のりしろ before it, empty (🗣️I-227-Q4 = a:
+  /// 「ol만큼 빈 공간」). ⛔Not the band's empty ends besides, which a copy
+  /// carries (a-multi-cut-paste-closes-the-gaps-between-cuts-Q1): the room
+  /// before it is the O.L's, once — the copy goes with no edges.
+  Future<bool> putDownInANewProject(
+    CutClipboard from,
+    List<CutId> cutIds,
+  ) async {
+    final cuts = [for (final cutId in cutIds) ?from._project.cutById(cutId)];
+    final source = from._project.repository.requireProject();
+    final block = blockMediaRangeIn(source, [for (final cut in cuts) cut.id]);
+    if (block == null) {
+      return false;
+    }
+    final project = _project.repository.requireProject();
+    final rows =
+        TrackSeWindow(
+          cutStartFrame: block.start,
+          cutDurationFrames: block.end - block.start,
+        ).trackCutOut(
+          block.track,
+          into: project.tracks.first,
+          drawnFrameCount: cutDrawnFrameCount(source, cuts.first.id)!,
+          newFrameId: FrameId.minted,
+        );
+    // Copied together, as a copy of them is: 겸용 cuts among them stay 겸용
+    // among themselves (F-720, 「컷을 프로젝트 분리 규칙도 이거 참고해서」).
+    final copy = from._copiedCuts(
+      from._copiesOf(cuts),
+      trackRows: [...rows.seLayers, rows.transitionLayer],
+    );
+    if (_held.mustHold(copy, project)) {
+      await _held.hold(copy, project, _staging);
+    }
+    // ⚠️Mine: a cut split out is the cut it was, in a project of its own —
+    // not a copy beside it, so it keeps its name (I-227, card line).
+    _putDown(
+      copy,
+      (trackId: rows.id, index: 0, leadingGapFrames: block.head),
+      keepNames: true,
+      laidFirst: (respell) {
+        for (final step in trackRowsLaid(
+          _project.repository,
+          _respelledTrack(rows, respell),
+        )) {
+          _project.historyManager.execute(step);
+        }
+      },
+    );
+    return true;
+  }
+
+  /// [copy]'s cuts, each a cut of its own, as ONE block at [landing] —
+  /// [paste]'s, named as copies, and a split's into a new project, which
+  /// [keepNames] and whose track's rows go down first ([laidFirst], the
+  /// arrival's respelling in hand): an O.L laid AFTER a cut stood on it
+  /// would move that cut's end, and its camera with it
+  /// (`CamerasFollowTheirEnds`).
+  void _putDown(
+    _CopiedCuts copy,
+    CutLanding landing, {
+    bool keepNames = false,
+    void Function(Map<String, String> respell)? laidFirst,
+  }) {
     final arrival = _held.arrivalFor(
       copy,
       _project.repository.requireProject(),
     );
     _project.historyManager.runAsOneStep('Paste cuts', () {
       landArrival(_project, arrival);
+      laidFirst?.call(arrival.respell);
+      final made = <CutId>[];
+      final block = [for (final cut in copy.cuts) cut.source];
       for (final (at, cut) in copy.cuts.indexed) {
-        final landed = _project.cutCommandCoordinator.copyCut(
+        final coordinator = _project.cutCommandCoordinator;
+        final placed = cutLandingInBlock(
+          landing,
+          at: at,
+          block: block,
+          edges: copy.edges,
+        );
+        final landed = coordinator.copyCut(
           _respelled(cut.source, arrival.respell),
-          landing: _nth(landing, at),
+          placed: placed,
+          newName: keepNames ? cut.source.name : null,
         );
-        _copies.carry(
-          shown: cut.pictures,
-          copy: landed.cutId,
-          rows: landed.rows,
-          cels: landed.minted,
-        );
+        made.add(landed.cutId);
+        switch (cut.partner) {
+          case final partner?:
+            coordinator.linkAsItStands(
+              landed,
+              sourceCutId: made[partner],
+              carry: (landed, replaced) => _carry(cut, landed, replaced),
+            );
+          case null:
+            _carry(cut, landed, const {});
+        }
       }
     });
     _changes.refreshAfterCutCommand();
     _changes.notifyChanged();
   }
+
+  /// What [cut] showed onto its copy [landed] — but the cels of it a 겸용
+  /// conversion [replaced] with its source's namesakes: no row shows those,
+  /// so they are never stored.
+  void _carry(_CopiedCut cut, DuplicatedCut landed, Set<FrameId> replaced) =>
+      _copies.carry(
+        shown: cut.pictures.withoutCels({
+          for (final MapEntry(key: cel, value: copy) in landed.minted.entries)
+            if (replaced.contains(copy)) cel,
+        }),
+        copy: landed.cutId,
+        rows: landed.rows,
+        cels: landed.minted,
+      );
 
   /// The board's cuts a LINKED paste makes 겸용 cuts of: those that still
   /// stand in the project they were copied in, in whichever of its
@@ -298,30 +435,29 @@ class CutClipboard implements BringsMedia {
     if (cuts.isEmpty || landing == null) {
       return;
     }
+    final edges = _board._copy?.edges ?? noBlockEdges;
+    final block = [for (final cut in cuts) cut.source];
     _project.historyManager.runAsOneStep('Paste cuts linked', () {
       for (final (at, cut) in cuts.indexed) {
         final coordinator = _project.cutCommandCoordinator;
+        final placed = cutLandingInBlock(
+          landing,
+          at: at,
+          block: block,
+          edges: edges,
+        );
         switch (_standingHere(cut.source.id)) {
           case final here?:
             coordinator.createLinkedCutAsItStands(
               cut.source,
               sourceCutId: here,
-              landing: _nth(landing, at),
-              carry: (landed, replaced) => _copies.carry(
-                shown: cut.pictures.withoutCels({
-                  for (final MapEntry(key: cel, value: copy)
-                      in landed.minted.entries)
-                    if (replaced.contains(copy)) cel,
-                }),
-                copy: landed.cutId,
-                rows: landed.rows,
-                cels: landed.minted,
-              ),
+              placed: placed,
+              carry: (landed, replaced) => _carry(cut, landed, replaced),
             );
           case null:
             coordinator.createSyncedCut(
               sourceCutId: cut.source.id,
-              landing: _nth(landing, at),
+              placed: placed,
             );
         }
       }
@@ -351,21 +487,37 @@ class CutClipboard implements BringsMedia {
     if (respell.isEmpty) {
       return cut;
     }
-    Layer respelledRow(Layer row) => row.copyWith(
-      timeline: row.timeline.map(
-        (index, exposure) =>
-            MapEntry(index, respelledExposure(exposure, respell)),
-      ),
-      instructions: row.kind.spansRideBlocks
-          ? null
-          : row.instructions.map(
-              (index, span) => MapEntry(index, respelledSpan(span, respell)),
-            ),
-    );
     return cut.copyWith(
-      layers: [for (final row in cut.layers) respelledRow(row)],
+      layers: [for (final row in cut.layers) _respelledRow(row, respell)],
     );
   }
+
+  /// [track]'s own rows — its SE rows and its transition row — respelled
+  /// as a cut's are ([_respelled]).
+  static Track _respelledTrack(Track track, Map<String, String> respell) {
+    if (respell.isEmpty) {
+      return track;
+    }
+    return track.copyWith(
+      seLayers: [
+        for (final row in track.seLayers) _respelledRow(row, respell),
+      ],
+      transitionLayer: _respelledRow(track.transitionLayer, respell),
+    );
+  }
+
+  static Layer _respelledRow(Layer row, Map<String, String> respell) =>
+      row.copyWith(
+        timeline: row.timeline.map(
+          (index, exposure) =>
+              MapEntry(index, respelledExposure(exposure, respell)),
+        ),
+        instructions: row.kind.spansRideBlocks
+            ? null
+            : row.instructions.map(
+                (index, span) => MapEntry(index, respelledSpan(span, respell)),
+              ),
+      );
 }
 
 /// What the app holds from the last CUT copy — one board for every open
@@ -399,6 +551,7 @@ class _CopiedCuts implements BoardCopy {
     required this.from,
     required this.cuts,
     required this.names,
+    this.edges = noBlockEdges,
   });
 
   /// The clipboard that banked them — the PROJECT their ids are. A linked
@@ -407,6 +560,11 @@ class _CopiedCuts implements BoardCopy {
 
   /// In track order, as the hand held them.
   final List<_CopiedCut> cuts;
+
+  /// The empty frames of the band they were taken in, before the first and
+  /// past the last ([StoryboardRows.storyboardBandEdges]) — a paste puts
+  /// them down with the cuts ([cutLandingInBlock]).
+  final BlockEdges edges;
 
   /// What their rows name in their project besides their ids — the media
   /// they show, the terms they spell — for a paste elsewhere.
@@ -417,8 +575,16 @@ class _CopiedCuts implements BoardCopy {
 /// One cut on the board: as it stood when it was copied, and what it
 /// showed then.
 class _CopiedCut {
-  const _CopiedCut({required this.source, required this.pictures});
+  const _CopiedCut({
+    required this.source,
+    required this.pictures,
+    this.partner,
+  });
 
   final Cut source;
   final CutPictures pictures;
+
+  /// The place on the board of the cut before it that it was a 겸용 of
+  /// when copied — its copy is made a 겸용 of that one's (F-720) — or null.
+  final int? partner;
 }

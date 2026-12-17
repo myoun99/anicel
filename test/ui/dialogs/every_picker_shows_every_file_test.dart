@@ -1,4 +1,9 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/home_folded.dart';
 import 'package:anicel/src/ui/dialogs/open_file_flow.dart';
 import '../../helpers/dart_sources.dart';
 
@@ -60,6 +65,42 @@ void main() {
       expect(fileIsSupported('C:/a/b/README', const ['md']), isFalse);
       expect(fileIsSupported('C:/a/b/trailing.', const ['md']), isFalse);
     });
+
+    // 🗣️Card the-failed-copy-picker-and-file-errors-show-the-users-folder
+    // (유저 2026-12-16: 「사용자가 보고 판단하는 그런 창들은 투명하게 경로
+    // 보여야되」): the refused files are listed by their real paths whole,
+    // the home and all — the user reads them to judge. ↩️The home in them
+    // was written ~ (2026-12-15); the fold is the debug window's alone now.
+    final home =
+        Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
+
+    testWidgets('the files it lists are their real paths whole, the user\'s '
+        'home and all', (tester) async {
+      final sep = Platform.pathSeparator;
+      final path = '$home${sep}Downloads${sep}clip.xyz';
+      expect(homeFolded(path), isNot(path), reason: 'a fold would change it');
+      late BuildContext context;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (built) {
+              context = built;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+
+      unawaited(noticeUnsupportedFiles(context, [path], const ['png']));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('app-notice-details-toggle')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining(path), findsOneWidget);
+      expect(find.textContaining('~'), findsNothing);
+    }, skip: home == null);
   });
 }
 

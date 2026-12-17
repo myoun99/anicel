@@ -294,18 +294,41 @@ class LayerLinkRegistry {
     if (group == null) {
       return key;
     }
-    final canonical = group.canonical;
-    if (canonical.cutId == key.cutId && canonical.layerId == key.layerId) {
-      return key;
-    }
-    return BrushFrameKey(
-      projectId: key.projectId,
-      trackId: canonical.trackId,
-      cutId: canonical.cutId,
-      layerId: canonical.layerId,
-      frameId: key.frameId,
-    );
+    return _at(group.canonical, key);
   }
+
+  /// Every key [key]'s cel is shown at — [key] first, then each other
+  /// member of its link group at the same frame — or [key] alone where
+  /// the layer is unlinked: what a change to the cel is told as, for every
+  /// use of it shows the change (🗣️F-374-Q10, 유저 2026-10-17: 「같은 셀을
+  /// 보는 쓰임을 전부 같이」).
+  List<BrushFrameKey> celKeysSharing(BrushFrameKey key) {
+    final group = groupOf(cutId: key.cutId, layerId: key.layerId);
+    if (group == null) {
+      return [key];
+    }
+    return [
+      key,
+      for (final member in group.members)
+        if (!_isAt(member, key)) _at(member, key),
+    ];
+  }
+
+  static bool _isAt(LayerLinkMember member, BrushFrameKey key) =>
+      member.cutId == key.cutId && member.layerId == key.layerId;
+
+  /// [key]'s frame under [member]'s address — [key] itself where it is
+  /// there already.
+  static BrushFrameKey _at(LayerLinkMember member, BrushFrameKey key) =>
+      _isAt(member, key)
+      ? key
+      : BrushFrameKey(
+          projectId: key.projectId,
+          trackId: member.trackId,
+          cutId: member.cutId,
+          layerId: member.layerId,
+          frameId: key.frameId,
+        );
 
   LayerLinkRegistry copyWith({
     List<LayerLinkGroup>? groups,

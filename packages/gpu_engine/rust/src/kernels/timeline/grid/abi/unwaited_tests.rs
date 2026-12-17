@@ -39,7 +39,7 @@ struct Own {
     engine: *mut Engine,
     grid: *mut GridPass,
     wave: *mut Held<WaveTile>,
-    lay: *mut GridLay,
+    lay: *mut Held<GridLay>,
 }
 
 impl Own {
@@ -96,7 +96,7 @@ impl Own {
                 std::ptr::null(),
                 0,
                 under,
-                told,
+                Listener::of(told),
                 number,
             )
         };
@@ -268,6 +268,53 @@ fn a_batch_under_the_letters_of_one_that_failed_draws_nothing() {
     // SAFETY: each came from its new, let go of once; nothing after.
     unsafe {
         tiles.into_iter().for_each(|tile| gpu_engine_grid_picture_free(tile));
+        own.close();
+    }
+}
+
+/// 🚨Let go of in its turn: memory running short asks a lay to let go of
+/// what it keeps behind the lays handed before — which, run after, would
+/// make its records again and keep them. 🔬검증/메인PC 12-15 (card
+/// a-screen-lay-keeps-its-records): let go of at once on the caller's
+/// thread, every lay test stayed green and 256 bytes were kept after.
+#[test]
+fn a_lay_lets_go_of_what_it_keeps_behind_the_lays_handed_before() {
+    let own = Own::open();
+    own.warmed();
+    // SAFETY: the lay is live till closed.
+    let kept = || unsafe { gpu_engine_grid_lay_kept_bytes(own.lay) };
+    assert!(kept() > 0, "⛔premise: the records of the lay that warmed it");
+    let tile = own.pictures(1)[0];
+    assert!(own.flushed(tile, &red_and_green()));
+    let screen = own.screen();
+    let in_time = |what: &str, till: &dyn Fn() -> bool| {
+        let deadline = std::time::Instant::now() + LONG;
+        while !till() {
+            assert!(std::time::Instant::now() < deadline, "{what}");
+            std::thread::yield_now();
+        }
+    };
+    // SAFETY: the engine is live.
+    let stand = unsafe { gpu_engine_stand_hold(own.engine) };
+    in_time("the thread never stood", &|| own.engine().jobs_handed_not_taken() == 0);
+    own.lay_on(&screen, tile);
+    let (lay, engine) = (own.lay as usize, own.engine as usize);
+    std::thread::scope(|scope| {
+        let letting_go = scope.spawn(move || {
+            // SAFETY: both are live till closed, after this thread ends.
+            unsafe { gpu_engine_grid_lay_let_go_kept(lay as *const Held<GridLay>, engine as *const Engine) }
+        });
+        // Handed behind the lay, or through already.
+        let behind = || letting_go.is_finished() || own.engine().jobs_handed_not_taken() >= 2;
+        in_time("the let go was neither handed nor through", &behind);
+        // SAFETY: it came from its hold, let go of once.
+        assert!(unsafe { gpu_engine_stand_let(stand) }, "⛔premise: the lay had not run");
+    });
+    assert_eq!(done_here(own.engine()), Ok(()));
+    assert_eq!(kept(), 0, "let go of after the lay handed before it");
+    // SAFETY: each came from its new, let go of once; nothing after.
+    unsafe {
+        gpu_engine_grid_picture_free(tile);
         own.close();
     }
 }

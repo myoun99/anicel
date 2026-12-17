@@ -72,6 +72,34 @@ void main() {
     expect(word('pan', turning: true), '回転 PAN');
   });
 
+  test('🎯the turn is written 回転 though the list a direction row picks from '
+      'holds no turn, and in a vocabulary\'s own word where one does', () {
+    // 🗣️I-225-Q1 a (유저 2026-12-15): off the list, on the sheet still.
+    expect(CameraInstructionSet.standard.defById(cameraTurnTerm), isNull);
+    final named = CameraInstructionSet(
+      defs: [
+        ...CameraInstructionSet.standard.defs,
+        const CameraInstructionDef(
+          id: cameraTurnTerm,
+          name: 'ROT',
+          iconKey: 'rotate',
+        ),
+      ],
+    );
+    String word(CameraInstructionSet glossary, {bool turning = false}) =>
+        cameraMoveWord((
+          from: 0,
+          to: 1,
+          term: turning ? 'tu' : cameraTurnTerm,
+          turning: turning,
+        ), glossary.defById);
+
+    expect(word(CameraInstructionSet.standard), '回転');
+    expect(word(CameraInstructionSet.standard, turning: true), '回転 T.U');
+    expect(word(named), 'ROT');
+    expect(word(named, turning: true), 'ROT T.U');
+  });
+
   test('a stretch that does not move has no term — only its line', () {
     expect(cameraMoves(keyed({0: at(5), 10: at(5), 20: at(9)})), [
       (from: 10, to: 20, term: 'pan', turning: false),

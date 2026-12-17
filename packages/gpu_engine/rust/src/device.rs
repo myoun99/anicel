@@ -5,13 +5,14 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe, Location};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{mpsc, Arc, Condvar, Mutex, OnceLock, PoisonError};
+use std::sync::{mpsc, Arc, Condvar, Mutex, OnceLock, PoisonError, Weak};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
 use crate::clock::Clock;
 use crate::kernels::shared::{Counted, built_here, put_built_here};
 use crate::submits::Submits;
+use crate::told::Listener;
 use crate::took::Took;
 use crate::{copy_out, fail, last_error, platform, put_last_error, take_last_error};
 
@@ -107,6 +108,9 @@ pub struct Engine {
     /// The buffers a walk made for itself, kept for the next
     /// (kernels/composite's `Spares`).
     pub(crate) spares: crate::kernels::composite::Spares,
+    /// The buffers a show was drawn through, kept for the next show
+    /// (kernels/composite's `Spares`, `Drawn::draw_on`).
+    pub(crate) drawn_spares: crate::kernels::composite::Spares<wgpu::Texture>,
     /// What the device refused that no wait has told yet, and whether it
     /// is gone ([`Refusals`]).
     refusals: Refusals,
@@ -438,14 +442,30 @@ impl Kernels {
 /// isolate waiting here outlived it: the app closed while it compiled ahead
 /// stayed till it was killed (the-windows-app-stays-after-its-window-closes,
 /// 2026-11-16 — `GpuEngine.compilesApartLetGo` has the measure).
+///
+/// 🚨WHAT IS COMPILED APART FOR NO PLAN NOW TAKES IT WHILE THE HAND RESTS
+/// ALONE ([`Apart::rests`] till [`Apart::works`]) — a composite's passes
+/// asked behind (`Composite::pass`), woken at the next rest where a hand
+/// came first ([`GoesOnAtRest`]). 🔬Card the-first-stroke-after-launch-
+/// holds-one-screen-61-ms-on-the-surface (브러시/렌더링 · 검증/서피스
+/// 12-15): a compile under way as a stroke began held its first frame
+/// 57–70 ms on the Surface Pro 11 — the engine's thread 11–29 ms in a move
+/// and 11–20 in a show that take 2–4 ms with none running. A compile is not
+/// cut short: one begun at rest is through before the next is taken.
 #[derive(Clone, Default)]
 pub(crate) struct Apart(Arc<(Mutex<ApartHolds>, Condvar)>);
 
-/// How many hold what is compiled apart, and — for the tests — how many
-/// wait for them.
+/// How many hold what is compiled apart, whether the hand rests and what
+/// goes on then, and — for the tests — how many wait for the holds.
 #[derive(Default)]
 struct ApartHolds {
     holds: usize,
+    /// Whether the hand rests: from a rest ([`Apart::rests`]) till a hand
+    /// is at work again ([`Apart::works`]).
+    resting: bool,
+    /// What goes on while the hand rests, woken at each rest, each till it
+    /// is dropped ([`GoesOnAtRest`]).
+    waking: Vec<Weak<dyn GoesOnAtRest>>,
     #[cfg(test)]
     waiting: usize,
 }
@@ -488,11 +508,51 @@ impl Apart {
         self.holds().holds
     }
 
+    /// A hand is at work — a compose, a move: what goes on at rest waits
+    /// for the next ([`Apart::rests`]).
+    pub(crate) fn works(&self) {
+        self.holds().resting = false;
+    }
+
+    /// The hand rests: what goes on at rest is woken ([`GoesOnAtRest`]),
+    /// here, past the lock.
+    pub(crate) fn rests(&self, engine: &Engine) {
+        let waking: Vec<Arc<dyn GoesOnAtRest>> = {
+            let mut held = self.holds();
+            held.resting = true;
+            held.waking.iter().filter_map(Weak::upgrade).collect()
+        };
+        for each in waking {
+            each.rests(engine);
+        }
+    }
+
+    /// Whether the hand rests ([`Apart::rests`] till [`Apart::works`]).
+    pub(crate) fn resting(&self) -> bool {
+        self.holds().resting
+    }
+
+    /// `goes_on` woken at each rest from here on, till it is dropped.
+    pub(crate) fn wakes_at_rest(&self, goes_on: Weak<dyn GoesOnAtRest>) {
+        let mut held = self.holds();
+        held.waking.retain(|each| each.strong_count() > 0);
+        held.waking.push(goes_on);
+    }
+
     /// How many wait for the holds to be let go.
     #[cfg(test)]
     pub(crate) fn waiting(&self) -> usize {
         self.holds().waiting
     }
+}
+
+/// What goes on while the hand rests ([`Apart::rests`]): woken at each
+/// rest, and asking [`Apart::resting`] before each step of it, it stops
+/// once a hand is at work — for the next rest to wake it again.
+pub(crate) trait GoesOnAtRest: Send + Sync {
+    /// The hand rests: goes on with what it has, its caller waiting for
+    /// none of it.
+    fn rests(self: Arc<Self>, engine: &Engine);
 }
 
 /// A turn at the device's shader compiler: what [`Engine::compiling`] runs
@@ -926,6 +986,18 @@ fn ahead_of_none() {
 }
 
 impl Engine {
+    /// When a part of a body begins on the engine's thread — none while
+    /// the engine is not timed ([`Took::begun`]).
+    pub(crate) fn part_begun(&self) -> Option<Instant> {
+        self.thread.took.begun()
+    }
+
+    /// The part [`Self::part_begun`] there, done `at`, ended: told apart
+    /// from the body that holds it ([`Took::part`]).
+    pub(crate) fn part_ended(&self, begun: Option<Instant>, at: &'static Location<'static>) {
+        self.thread.took.part(begun, at);
+    }
+
     /// Opens on the adapter whose LUID is `luid`, of the others none
     /// ([`platform::adapter_of`]) — or says, with none of that LUID, what
     /// the driver said of its adapters ([`platform::adapters_said`]).
@@ -963,8 +1035,9 @@ impl Engine {
     }
 
     /// Opens on the platform's first adapter — `flutter test`'s, where no
-    /// Flutter names one — asking what the app asks of its own ([`asked`]),
-    /// as 1099 did.
+    /// Flutter names one — asking of the limits the kernels' sources fix
+    /// only what they use ([`used`]), as cargo's tests do
+    /// ([`Self::open_first`]).
     ///
     /// 🚨관제 2026-11-24 12:1x (card bundled-files-find-the-engine-already-open,
     /// from the experiment 관제 set 2026-11-23 20:1x): [`used`]'s limits were
@@ -979,9 +1052,18 @@ impl Engine {
     /// a card of its own (the-used-limits-crash-lavapipe-s-flutter-tester).
     /// cargo's tests keep [`Self::open_first`], so a kernel that uses more
     /// is still refused in its own test.
+    ///
+    /// 🚧관제 2026-12-13 12:09 (the card above): the crash did not come back
+    /// where it could be caught. With [`used`] asked again, the keys test
+    /// ran green alone on WSL's lavapipe — mesa 25.2.8 and 26.0.8, the CI
+    /// runners' — so the kernels since 11-23 may be why it stands now. CI
+    /// is the experiment that is left: the next bundle carries this, and its
+    /// Linux shards are read (관제 12-16 03:0x — the first bundle after build
+    /// 1110 went by without it). Green, and this stays; red, and [`asked`]
+    /// comes back with the stack the run left.
     #[cfg(not(test))]
     fn open_for_flutter_test() -> Option<Self> {
-        Self::first_within(asked)
+        Self::first_within(|most| asked(most).map(used))
     }
 
     /// [`Self::open_first`], one binding holding no more than `room` bytes:
@@ -1085,9 +1167,12 @@ impl Engine {
         }
         // What the spares let go of with no one waiting for it is dropped on
         // the thread for pages (kernels/composite/spares.rs has why).
-        let spares = {
-            let pages = pages.clone();
-            crate::kernels::composite::Spares::dropping_on(move |work| pages.post(work))
+        let (spares, drawn_spares) = {
+            let (pages, drawn) = (pages.clone(), pages.clone());
+            (
+                crate::kernels::composite::Spares::dropping_on(move |work| pages.post(work)),
+                crate::kernels::composite::Spares::dropping_on(move |work| drawn.post(work)),
+            )
         };
         Some(Self {
             queue: Queue {
@@ -1112,6 +1197,7 @@ impl Engine {
             pictures: Default::default(),
             work: Default::default(),
             spares,
+            drawn_spares,
             refusals,
             ended: Ended::default(),
             waits_went: WaitsWent::default(),
@@ -1242,6 +1328,9 @@ impl Engine {
     /// again as it goes — through [`Self::posted`].
     #[track_caller]
     pub(crate) fn on_thread<T: Unanswered>(&self, work: impl FnOnce() -> T) -> T {
+        if !self.thread.is_here() {
+            no_lock_held();
+        }
         self.thread.run_lent(work)
     }
 
@@ -1786,6 +1875,48 @@ thread_local! {
     /// of theirs, which [`gpu_engine_waits_here`] and
     /// `gpu_engine_kernels_built_here` answer with.
     static POSTED_HERE: Arc<PostedCounts> = Arc::default();
+    /// How many of the engine's locks this thread holds, which no wait is
+    /// held through ([`NoWaitHeld`]).
+    #[cfg(test)]
+    static LOCKS_HELD: Cell<u32> = const { Cell::new(0) };
+}
+
+/// One of the engine's locks held on this thread ([`EngineThread`]'s 「No
+/// lock of the engine's is held through a wait」): counted while it lives,
+/// where a test runs, and a wait that finds one held there fails at once
+/// ([`no_lock_held`]) — two bodies that would stand each other off only
+/// now and then, each holding what the other waits for, fail every time.
+/// 🔬Card the-engine-lib-tests-crashed-once-with-an-access-violation
+/// (브러시/렌더링 12-15 21:10, cdb): the crate's composite tests stood 26
+/// minutes on the main PC, holding the landing line — a test's read of a
+/// kept picture held the pictures' books through its map's wait, stood
+/// aside there, and the body that took the turn asked for the books; the
+/// first could go on only with the turn back (12-09). The read was the
+/// tests' alone, which the law's reading at every wait (12-09) passed by.
+pub(crate) struct NoWaitHeld(());
+
+impl NoWaitHeld {
+    pub(crate) fn now() -> Self {
+        #[cfg(test)]
+        LOCKS_HELD.with(|held| held.set(held.get() + 1));
+        Self(())
+    }
+}
+
+impl Drop for NoWaitHeld {
+    fn drop(&mut self) {
+        #[cfg(test)]
+        LOCKS_HELD.with(|held| held.set(held.get() - 1));
+    }
+}
+
+/// Fails where this thread holds one of the engine's locks ([`NoWaitHeld`])
+/// as it waits for the engine's thread or the GPU — where a test runs. Not
+/// for the pages' thread ([`Engine::on_pages_thread`]): what runs there
+/// takes none of them, and a pool's books are held through it by design.
+fn no_lock_held() {
+    #[cfg(test)]
+    assert_eq!(LOCKS_HELD.get(), 0, "a lock of the engine's is held through a wait");
 }
 
 /// A body's own clock: the time since it was started, less what its
@@ -2925,6 +3056,7 @@ impl EngineThread {
     /// ([`Engine::posted`]), where the app's pin holds it at none — the
     /// app compiles ahead what such a body runs.
     fn stands_aside<T>(&self, wait: impl FnOnce() -> T) -> T {
+        no_lock_held();
         if !self.is_here() || TURN.get() != Turn::Held || POSTED.get() {
             return wait();
         }
@@ -3813,11 +3945,12 @@ pub unsafe extern "C" fn gpu_engine_took(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_done_then(
     engine: *const Engine,
-    then: extern "C" fn(u64, bool),
+    then: Listener,
     wait: u64,
 ) {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
+    let then = then.now();
     let (ended, went) = (engine.ended.clone(), engine.waits_went.clone());
     engine.done_waited(WAIT_LIMIT, move |done| {
         match &done {
@@ -3828,7 +3961,7 @@ pub unsafe extern "C" fn gpu_engine_done_then(
                 ended.kept().insert(wait, why.clone());
             }
         }
-        then(wait, done.is_ok());
+        then.tell(wait, done.is_ok());
     });
 }
 
@@ -4100,8 +4233,9 @@ pub unsafe extern "C" fn gpu_engine_apart_held(engine: *const Engine) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Apart, Engine, asked, gpu_engine_close, opened, used};
+    use super::{Apart, Engine, NoWaitHeld, asked, gpu_engine_close, opened, used};
     use crate::testing::{a_device_of_its_own, done_here, first_engine};
+    use crate::told::Listener;
     use crate::{fail, last_error};
 
     #[test]
@@ -4513,7 +4647,7 @@ mod tests {
         buffer.map_async(wgpu::MapMode::Read, .., move |_| std::thread::sleep(in_the_driver));
         let wait = 0x5eed_0001;
         // SAFETY: `engine` is live; `then` any thread may call.
-        unsafe { gpu_engine_done_then(engine, then, wait) };
+        unsafe { gpu_engine_done_then(engine, Listener::of(then), wait) };
         std::thread::sleep(stood);
         // SAFETY: `stand` is let go of once.
         assert!(unsafe { gpu_engine_stand_let(stand) }, "⛔premise: the wait stood behind the stand");
@@ -4836,10 +4970,18 @@ mod tests {
         let shared = first_engine();
         let turn = a_device_of_its_own();
         let submitting = std::thread::spawn(move || shared.queue.submit(std::iter::empty()));
-        let asking = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(50));
-            shared.thread.run_lent_within(Duration::from_millis(100), || 7i32)
-        });
+        // Asked once a submit waits on the engine's thread for this test's
+        // device: asked before, the body goes ahead of it and is answered.
+        // ↩️Asked 50 ms after the submit's thread began — 🔬1 of 4 release
+        // runs red on the main PC (12-16, card
+        // the-engine-lib-tests-crashed-once-with-an-access-violation).
+        let since = std::time::Instant::now();
+        while crate::testing::submits_waiting() == 0 {
+            assert!(since.elapsed() < Duration::from_secs(10), "⛔premise: the submit waits");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let asking =
+            std::thread::spawn(move || shared.thread.run_lent_within(Duration::from_millis(100), || 7i32));
         std::thread::sleep(Duration::from_millis(500));
         assert!(!asking.is_finished(), "answered while the test held its device: taken back");
 
@@ -4847,6 +4989,29 @@ mod tests {
         submitting.join().expect("the submit");
         assert_eq!(asking.join().expect("the body"), 7);
         assert!(!shared.gone(), "taken for gone");
+    }
+
+    // 🚨A lock of the engine's held through a wait fails where a test runs
+    // (`NoWaitHeld`) — a caller's wait for the engine's thread, and a
+    // body's for the GPU, where it stands aside: what would stand two
+    // bodies off now and then fails every time.
+    #[test]
+    #[should_panic(expected = "a lock of the engine's is held through a wait")]
+    fn a_lock_held_through_a_wait_for_the_engine_s_thread_fails() {
+        let _held = NoWaitHeld::now();
+        first_engine().on_thread(|| ());
+    }
+
+    #[test]
+    fn a_lock_held_through_a_body_s_wait_for_the_gpu_fails() {
+        let engine = first_engine();
+        let failed = engine.on_thread(|| {
+            let _held = NoWaitHeld::now();
+            let waited = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine.wait()));
+            waited.is_err().then_some(())
+        });
+        assert_eq!(failed, Some(()), "the wait failed, the lock held");
+        assert_eq!(engine.on_thread(|| engine.wait()), Some(()), "and one with none held waits");
     }
 
     // 🚨A poll is a step of its engine's: a body whose waits for the GPU

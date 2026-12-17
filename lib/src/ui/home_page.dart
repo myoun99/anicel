@@ -7,6 +7,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:flutter/gestures.dart'
     show GestureBinding, PointerDownEvent, PointerEvent;
 import 'package:flutter/services.dart' show HardwareKeyboard, SystemNavigator;
+import 'package:gpu_engine/gpu_engine.dart' show GpuEngine;
 
 import '../core/press_aftermath.dart';
 
@@ -25,13 +26,16 @@ import '../native/app_kernels_ahead.dart';
 import '../native/device_battery.dart';
 import '../native/drawing_engines.dart';
 import '../native/engine_refusals.dart';
+import '../native/engine_tile_ledger.dart';
 import '../native/handed_files.dart';
 import '../native/lost_screen.dart';
 import '../native/vm_low_memory.dart';
+import '../services/brush_live_stroke_rasterizer.dart';
 import '../services/brush_preset_file_service.dart';
 import '../services/brush_tip_library_service.dart';
 import '../services/font_library_service.dart';
 import '../services/fx_plugins/installed_fx_plugins.dart';
+import '../services/fx_preset_library.dart';
 import '../services/sheet_form_library.dart';
 import '../services/last_stroke_slot.dart';
 import '../services/launch_notice.dart';
@@ -167,6 +171,7 @@ class HomePage extends StatefulWidget {
     this.fontLibraryService,
     this.fxPlugins,
     this.sheetForms,
+    this.fxPresets,
     this.languageSettingsStore,
     this.launchNotice,
     this.usageStatsStore,
@@ -209,6 +214,10 @@ class HomePage extends StatefulWidget {
   /// The company papers this device keeps — null keeps the app's own, as
   /// [fxPlugins] says.
   final SheetFormLibrary? sheetForms;
+
+  /// The fx presets this device keeps — null keeps the app's own, as
+  /// [fxPlugins] says.
+  final FxPresetLibrary? fxPresets;
 
   /// Where the program language is restored from, beside the two services
   /// above. Null reads the saved file outside tests and nothing inside them.
@@ -293,6 +302,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// tab's list of papers.
   late final SheetFormLibrary _sheetForms =
       widget.sheetForms ?? SheetFormLibrary();
+
+  /// The fx presets this device keeps (I-224) — ONE for every open project,
+  /// as [_sheetForms] is: a preset kept in one tab is in every tab's Fx list.
+  late final FxPresetLibrary _fxPresets =
+      widget.fxPresets ?? FxPresetLibrary();
 
   /// The tool a temporary hold sprang from — the app's, beside the tool
   /// ([ToolHoldMemory]).
@@ -501,6 +515,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     brushActionsOf(_brushKeys.groups, _brushKeys.presets),
   );
 
+  /// The paper of the brush in hand on the engine before its first dab,
+  /// once the hand rests from picking it
+  /// ([BrushLiveStrokeRasterizer.readyThePaperOf]) — every surface draws
+  /// with the one brush in hand ([_brushTool]).
+  void _readyThePaper() => BrushLiveStrokeRasterizer.readyThePaperOf(
+    () => _brushTool.value.toInputSettings(),
+  );
+
   /// The workspace's panels as rows of the shortcut list (I-40) — told
   /// whenever the panels' menu changes, and when the program language does:
   /// a panel's row wears the panel's own name.
@@ -540,7 +562,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// The window's: it follows the stroke of the project on screen.
   late final EditorKeyHolds _keyHolds = EditorKeyHolds(
     bindings: _shortcuts,
-    tool: _brushTool,
     temporaryTool: TemporaryTool(
       memory: _toolHold,
       current: () => _brushTool.value,
@@ -622,6 +643,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     AppRecent.projects.value = RecentProjectsStore().load();
     unawaited(_fxPlugins.load());
     unawaited(_sheetForms.load());
+    unawaited(_fxPresets.load());
     _projects = OpenProjects(
       first: widget.initialProject ?? newUntitledProject(),
       openSession: _openSession,
@@ -636,6 +658,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     unawaited(_shortcuts.restore());
     _panelsMenu.addListener(_showPanelsToShortcuts);
     AppText.settings.addListener(_showPanelsToShortcuts);
+    _brushTool.addListener(_readyThePaper);
+    _readyThePaper();
     AppText.settings.addListener(_relabel);
     _paletteService = _unlessTesting(ColorPaletteFileService.new);
     unawaited(
@@ -832,6 +856,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// one way a project comes to be open ([OpenProjects.open] and
   /// [OpenProjects.prepare] call it).
   EditorSessionManager _openSession(Project project) {
+    EngineTileLedger.aProjectOpens();
     late final EditorSessionManager session;
     session = EditorSessionManager(
       initialProject: project,
@@ -841,6 +866,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       appClipboard: _clipboard,
       fxPlugins: _fxPlugins,
       sheetForms: _sheetForms,
+      fxPresets: _fxPresets,
       // The library the workspace lists its fonts from, so a project is
       // saved with the files a person sees in that list.
       fontLibrary: widget.fontLibraryService,
@@ -849,6 +875,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         final bound = _projects.boundTo(path);
         return bound != null && !identical(bound, session);
       },
+      fillANewProject: (project, fill, {required named}) =>
+          _projects.fillANewProject(project, fill, named: named),
     );
     _hooks[session] = _ProjectHooks(
       session,
@@ -1350,6 +1378,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     if (widget.sheetForms == null) {
       _sheetForms.dispose();
+    }
+    if (widget.fxPresets == null) {
+      _fxPresets.dispose();
     }
     _panelsMenu.removeListener(_showPanelsToShortcuts);
     _panelsMenu.dispose();
@@ -2117,12 +2148,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// own question again instead — a-lost-gpu-leaves-the-window-unpainted-Q5
   /// (유저 2026-11-18, read by 관제 as the card's dismiss): [닫기] takes it
   /// down, and the X brings it back.
+  ///
+  /// 🚨An exit granted tells the engine the app goes ([GpuEngine.theAppGoes])
+  /// before the app does: macOS and Linux shut the engine down — its isolate,
+  /// then the VM — with no plugin told, and a kernel the engine still
+  /// compiles would tell a gone isolate, which ends the process (card
+  /// a-closing-app-waits-out-the-kernels-it-compiles-ahead). ⛔Not at the
+  /// back-button gate ([_confirmSystemExit]): an Android app that leaves
+  /// may keep its isolate, and what it waits for would never come.
   Future<AppExitResponse> _handleExitRequested() async {
     if (LostScreen.hasGone) {
       _keepTheWorkOfALostScreen();
       return AppExitResponse.cancel;
     }
-    return await _closing() ? AppExitResponse.exit : AppExitResponse.cancel;
+    if (!await _closing()) {
+      return AppExitResponse.cancel;
+    }
+    GpuEngine.theAppGoes();
+    return AppExitResponse.exit;
   }
 
   /// Whether the app may close ([_mayLeaveForGood]) — and when it may, its

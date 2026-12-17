@@ -49,6 +49,13 @@ Cut duplicateCutAsIndependentCopy({
     // Share the immutable track directly: a pose-view round-trip would
     // resynchronize (and thus lose) independently keyed properties.
     camera: CutCamera.fromTrack(source.camera.track),
+    // The guides are the cut's (801b3ef79), drawn in its own canvas — which
+    // goes with it — so a copy draws with them as the cut did. ↩️They were
+    // left behind: this copy was written before a cut had guides, and every
+    // duplicate, paste, 잘라내기, split and timeline copy came out with none
+    // while a 겸용 and a 동기컷 came out with them (card
+    // a-duplicated-or-pasted-cut-drops-its-drawing-guides).
+    guides: source.guides,
   );
 }
 

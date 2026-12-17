@@ -68,6 +68,58 @@ void main() {
     expect(still(ae, '0003'), [1]);
   });
 
+  // 🗣️I-226-Q4 A: AE has but Repeat Edge Pixels — Black off, the rest
+  // on, Reflect and Wrap Around as the nearest it has.
+  test('a blur\'s Border Type is AE\'s Repeat Edge Pixels, off for Black '
+      'alone', () {
+    for (final (kind, box) in [
+      (EffectKind.blur, '0003'),
+      (EffectKind.cameraLensBlur, '0021'),
+    ]) {
+      final ae = [
+        for (var word = 0; word < 4; word++)
+          aeOf(effectOf(kind, {'repeatEdgePixels': word.toDouble()})),
+      ];
+      expect([for (final at in ae) still(at, box).single], [0, 1, 1, 1]);
+      // Said when the export ends (🗣️I-117-Q2, aeLeftOutOf).
+      expect([for (final at in ae) at.nearer], [
+        <AeNearer>{},
+        <AeNearer>{},
+        {AeNearer.edgeAsRepeated},
+        {AeNearer.edgeAsRepeated},
+      ], reason: '$kind');
+    }
+  });
+
+  // 🗣️I-226-Q4 A: AE's Directional and Radial Blur read nothing past the
+  // layer — Black, and every other word written as it.
+  test('a directional or a radial blur\'s Border Type but Black is said '
+      'as Black', () {
+    for (final kind in [EffectKind.directionalBlur, EffectKind.radialBlur]) {
+      final ae = [
+        for (var word = 0; word < 4; word++)
+          aeOf(effectOf(kind, {'repeatEdgePixels': word.toDouble()})),
+      ];
+      expect([for (final at in ae) at.nearer], [
+        <AeNearer>{},
+        {AeNearer.edgeAsBlack},
+        {AeNearer.edgeAsBlack},
+        {AeNearer.edgeAsBlack},
+      ], reason: '$kind');
+    }
+  });
+
+  // 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — every effect's opacity
+  // is AE's Compositing Options ▸ Effect Opacity, as it is.
+  test('an effect\'s opacity is AE\'s Effect Opacity, whole where it is '
+      'whole', () {
+    for (final kind in [EffectKind.blur, EffectKind.hueSaturation]) {
+      final half = aeOf(effectOf(kind, {'effectOpacity': 40}));
+      expect(half.opacity!.value, [40], reason: '$kind');
+      expect(aeOf(effectOf(kind, {})).opacity!.value, [100], reason: '$kind');
+    }
+  });
+
   test('a Directional Blur\'s length is turned to AE\'s tent', () {
     final ae = aeOf(
       effectOf(EffectKind.directionalBlur, {'direction': 90, 'blurLength': 40}),

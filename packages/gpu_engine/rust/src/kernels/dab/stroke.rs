@@ -12,6 +12,22 @@
 //! a page takes a device tens of ms to make (11-08), a pause at each
 //! pen-down were they made anew.
 //!
+//! 🔬THE FIRST PAGE IS MADE AHEAD, AND EVERY PAGE APART FROM wgpu's
+//! ALLOCATOR (card the-first-stroke-after-launch-holds-one-screen-61-ms-on-
+//! the-surface, 검증/서피스 2026-12-16): the first stroke of a launch held
+//! one screen 61 ms on the Surface, each after it 14 ms at most — and it
+//! was that stroke's pages, made in wgpu's allocator, that took a block of
+//! the device's memory more (64 to 128 MiB, five blocks to six; the
+//! census's 「strokes」 0 to 24 MB, the rest of it unmoved), the lock the
+//! engine's thread made its buffers under held as long
+//! (`platform::buffer_apart`). So a page is made as the pool makes its own
+//! ([`pool::page_made`]), and the stroke the app compiles ahead makes its
+//! first there too, off the engine's thread ([`Stroke::page_ahead`]).
+//! ⚖️What it costs: a page of planes and one of the view, 24 MiB, held from
+//! the launch where a launch draws nothing — the price 유저 2026-12-14 took
+//! for the pool's first page (card the-start-of-every-stroke-stalls-on-the-
+//! galaxy-tab: 「미리만들기 대가 24mb쓰는거정도는 문제없어보이는데」).
+//!
 //! A mixing brush's stroke runs its steps before each pile (dab/mix.rs):
 //! the steps the app hands are run with the next pile, over the ground
 //! tiles the app found the cel's for, and the stroke keeps the book —
@@ -32,11 +48,11 @@ use std::collections::hash_map::Entry;
 use super::blur::{Blurs, Cover, blurs_anything, window_of};
 use super::landing::{self, Asked, Finished, Laid, Landed, Over, box_of, under_of};
 use super::mix::{Ground, MixRun, Mixes, Mixing, Step};
-use super::{Dab, Dabs, Paper, Second, StrokeTile};
+use super::{Dab, Dabs, KeptPlans, Paper, Second, StrokeTile};
 use crate::device::{Encoding, Engine};
 use crate::fail;
 use crate::kernels::composite::{Composite, TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet};
-use crate::kernels::pool::{Cel, Pool};
+use crate::kernels::pool::{self, Cel, Pool};
 use crate::kernels::write::Write;
 
 /// The tiles a page of the stroke's holds: its planes' 16 MiB, its view's 8
@@ -54,6 +70,11 @@ pub(crate) struct Stroke {
     view: Vec<wgpu::Buffer>,
     /// The second plane's — none till a stroke with a second tip comes.
     levels: Vec<wgpu::Buffer>,
+    /// The pages made that no pass has run over yet, zeroed before one does
+    /// ([`Stroke::zeroed`]): a page made apart from wgpu's allocator holds
+    /// what the driver handed over (platform/vulkan.rs), where a pile adds
+    /// to what its planes hold and a clear zeroes only what was written.
+    unzeroed: Vec<wgpu::Buffer>,
     /// Each tile reached, in the slot the count made it: the slots are taken
     /// in order, so the count says where each page's written ones end.
     tiles: HashMap<(i32, i32), TileAt>,
@@ -75,11 +96,50 @@ impl Stroke {
             planes: Vec::new(),
             view: Vec::new(),
             levels: Vec::new(),
+            unzeroed: Vec::new(),
             tiles: HashMap::new(),
             mixes: Mixes::new(engine),
             mixing: Mixing::default(),
             refused: None,
         })
+    }
+
+    /// Makes the first page of the planes and of the view, on the thread
+    /// that calls — no body of the engine's thread waits for it, a page
+    /// being made apart from wgpu's allocator: what the stroke the app
+    /// compiles ahead makes there (`off.rs`), so the first pen-down of a
+    /// launch makes none. Nothing where the device refuses one: the first
+    /// pile makes it, and fails by that.
+    ///
+    /// Zeroed where they are made, so the first pile's frame zeroes none:
+    /// 🔬검증/메인PC 12-16 (card the-first-stroke-after-launch-holds-one-
+    /// screen-61-ms-on-the-surface) read the clear of its 24 MiB in the
+    /// first stroke's frame.
+    pub(crate) fn page_ahead(&mut self, engine: &Engine) -> Option<()> {
+        make_pages(engine, (&mut self.planes, &mut self.unzeroed), 1, PLANE_TILE_BYTES, "stroke planes")?;
+        make_pages(engine, (&mut self.view, &mut self.unzeroed), 1, TILE_BYTES, "stroke view")?;
+        self.zeroed(engine);
+        Some(())
+    }
+
+    /// Zeroes the pages made since a pass last ran ([`Stroke::unzeroed`]),
+    /// submitted ahead of the pass that runs over them.
+    fn zeroed(&mut self, engine: &Engine) {
+        if self.unzeroed.is_empty() {
+            return;
+        }
+        let mut encoder =
+            engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        for page in self.unzeroed.drain(..) {
+            encoder.clear_buffer(&page, 0, None);
+        }
+        engine.queue.submit([encoder.finish()]);
+    }
+
+    /// Its dabs' plan, for a texture placed on it ahead of the piles that
+    /// read it (`gpu_engine_stroke_place`).
+    pub(crate) fn plans(&self) -> KeptPlans {
+        self.dabs.plans.clone()
     }
 
     /// The bytes of the pages made.
@@ -151,10 +211,12 @@ impl Stroke {
         if mixed.is_none() && self.mixing.waits() {
             return fail("mixing steps were handed, and no ground for them");
         }
-        self.reach(engine, dabs);
+        self.reach(engine, dabs)?;
         if second.is_some() {
-            make_pages(engine, &mut self.levels, self.planes.len(), TILE_BYTES, "stroke levels");
+            let levels = (&mut self.levels, &mut self.unzeroed);
+            make_pages(engine, levels, self.planes.len(), TILE_BYTES, "stroke levels")?;
         }
+        self.zeroed(engine);
         let tiles = reached_by(&self.tiles, dabs.iter().map(|dab| dab.region));
         let plane = self.levels.as_slice();
         let second = second.map(|(mode, density)| Second { plane, mode, density });
@@ -170,16 +232,16 @@ impl Stroke {
     }
 
     /// Gives a tile to every coordinate `dabs` reach that has none, making
-    /// the pages they take.
-    fn reach(&mut self, engine: &Engine, dabs: &[Dab]) {
+    /// the pages they take — nothing where the device refuses one.
+    fn reach(&mut self, engine: &Engine, dabs: &[Dab]) -> Option<()> {
         for dab in dabs {
             for coordinate in tiles_of(dab.region) {
                 self.given(coordinate);
             }
         }
         let pages = self.tiles.len().div_ceil(TILES_A_PAGE);
-        make_pages(engine, &mut self.planes, pages, PLANE_TILE_BYTES, "stroke planes");
-        make_pages(engine, &mut self.view, pages, TILE_BYTES, "stroke view");
+        make_pages(engine, (&mut self.planes, &mut self.unzeroed), pages, PLANE_TILE_BYTES, "stroke planes")?;
+        make_pages(engine, (&mut self.view, &mut self.unzeroed), pages, TILE_BYTES, "stroke view")
     }
 
     /// The next slot given to `coordinate` — or nothing, where it has one:
@@ -224,7 +286,9 @@ impl Stroke {
             met.extend(tiles_of(window).filter_map(|coordinate| self.given(coordinate)));
         }
         let pages_made = self.tiles.len().div_ceil(TILES_A_PAGE);
-        make_pages(engine, &mut self.planes, pages_made, PLANE_TILE_BYTES, "stroke planes");
+        let planes = (&mut self.planes, &mut self.unzeroed);
+        make_pages(engine, planes, pages_made, PLANE_TILE_BYTES, "stroke planes")?;
+        self.zeroed(engine);
         if !met.is_empty() {
             let asked: Vec<Asked> = met
                 .iter()
@@ -397,24 +461,42 @@ pub(crate) fn ground_of_rubs(dabs: &[(Dab, u32)]) -> Option<Vec<(i32, i32)>> {
     Some(read)
 }
 
-/// Makes `pages` of `tile_bytes` tiles, those not made yet.
+#[cfg(test)]
+thread_local! {
+    /// What a page a stroke makes holds before anything is written to it,
+    /// where a test says: what a Vulkan driver may hand over
+    /// (platform/vulkan.rs) — 0, as D3D12 and wgpu's own buffers give it,
+    /// where none says. Every page a stroke makes is zeroed before a pass
+    /// runs over it whatever the backend, and only a Vulkan device would
+    /// show one that is not (🔬검증/메인PC 12-16: a stroke's growing pages
+    /// left unzeroed passed every test here, on D3D12).
+    pub(crate) static DRIVER_HANDS: std::cell::Cell<Option<u8>> = const { std::cell::Cell::new(None) };
+}
+
+/// Makes `pages` of `tile_bytes` tiles, those not made yet, each as the
+/// pool makes its own ([`pool::page_made`]) and among `unzeroed` till a pass
+/// runs ([`Stroke::zeroed`]) — nothing where the device refuses one. Each
+/// is told as made where it was asked ([`pool::page_made`]).
+#[track_caller]
 fn make_pages(
     engine: &Engine,
-    made: &mut Vec<wgpu::Buffer>,
+    (made, unzeroed): (&mut Vec<wgpu::Buffer>, &mut Vec<wgpu::Buffer>),
     pages: usize,
     tile_bytes: u64,
     label: &str,
-) {
+) -> Option<()> {
     while made.len() < pages {
-        made.push(engine.device().create_buffer(&wgpu::BufferDescriptor {
-            label: Some(label),
-            size: TILES_A_PAGE as u64 * tile_bytes,
-            usage: wgpu::BufferUsages::STORAGE
-                | wgpu::BufferUsages::COPY_DST
-                | wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        }));
+        let Some(page) = pool::page_made(engine, label, TILES_A_PAGE as u64 * tile_bytes) else {
+            return fail(format!("the device refused a page of a stroke's ({label})"));
+        };
+        #[cfg(test)]
+        if let Some(byte) = DRIVER_HANDS.get() {
+            engine.queue.write_buffer(&page, 0, &vec![byte; page.size() as usize]);
+        }
+        unzeroed.push(page.clone());
+        made.push(page);
     }
+    Some(())
 }
 
 /// Zeroes the first `tiles` tiles of `pages`, in slot order; a page not made

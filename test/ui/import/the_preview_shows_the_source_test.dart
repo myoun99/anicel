@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/home_folded.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/services/media/video_decode_worker.dart';
@@ -249,6 +250,29 @@ void main() {
     await pump(tester);
     expect(refused, findsNothing, reason: 'nothing selected says nothing');
   });
+
+  // 🗣️Card the-failed-copy-picker-and-file-errors-show-the-users-folder
+  // (유저 2026-12-16: 「사용자가 보고 판단하는 그런 창들은 투명하게 경로
+  // 보여야되」): the reason under the sentence is a reader's own words, and
+  // a file's error names its path — the real one whole, the home and all,
+  // in the well and the viewer alike. ↩️The home in it was written ~
+  // (2026-12-15); the fold is the debug window's alone now.
+  final home =
+      Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
+
+  test('the reason names the path whole, the user\'s home and all — no ~ '
+      'stands for it', () {
+    final sep = Platform.pathSeparator;
+    final path = '$home${sep}Videos${sep}take.mov';
+    expect(homeFolded(path), isNot(path), reason: 'a fold would change it');
+
+    final said = viewerCouldNotOpen(
+      FileSystemException('Cannot open file', path),
+    );
+
+    expect(said, contains("'$path'"));
+    expect(said, isNot(contains('~')));
+  }, skip: home == null);
 
   testWidgets('a build with no movie reader says which absence, as the '
       'viewer does', (tester) async {

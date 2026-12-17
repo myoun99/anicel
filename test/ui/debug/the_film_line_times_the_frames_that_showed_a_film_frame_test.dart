@@ -44,18 +44,18 @@ void main() {
     final window = [
       for (var number = 1; number <= 10; number += 1)
         switch (number) {
-          2 => frame(number, buildMs: 1, rasterMs: 2),
-          4 => frame(number, buildMs: 2, rasterMs: 8),
-          6 => frame(number, buildMs: 1, rasterMs: 4),
-          _ => frame(number),
+          2 => frame(number, buildMs: 1, rasterMs: 2, atMs: 20),
+          4 => frame(number, buildMs: 2, rasterMs: 8, atMs: 40),
+          6 => frame(number, buildMs: 1, rasterMs: 4, atMs: 60),
+          _ => frame(number, atMs: number * 10),
         },
     ];
     for (final number in [2, 4, 6]) {
       FilmFrames.mark(number);
     }
-    final film = FilmFrames.over(window, seconds: 1, hertz: 120)!;
-    expect(film.filmPerSecond, 3);
-    expect(film.othersPerSecond, 7);
+    final film = FilmFrames.over(window, hertz: 120)!;
+    expect(film.filmPerSecond, closeTo(50, 1e-9), reason: 'two of 20 ms');
+    expect(film.othersPerSecond, closeTo(50, 1e-9), reason: '3 and 5');
     expect(film.buildRasterP50, closeTo(5, 1e-9));
     expect(film.buildRasterP95, closeTo(10, 1e-9));
     expect(
@@ -66,11 +66,30 @@ void main() {
   });
 
   test('none marked, or marks let go of, is no FILM line', () {
-    final window = [for (var n = 1; n <= 4; n += 1) frame(n)];
-    expect(FilmFrames.over(window, seconds: 1, hertz: 120), isNull);
+    final window = [for (var n = 1; n <= 4; n += 1) frame(n, atMs: n * 10)];
+    expect(FilmFrames.over(window, hertz: 120), isNull);
     FilmFrames.mark(2);
+    expect(FilmFrames.over(window, hertz: 120), isNull, reason: 'one');
+    FilmFrames.mark(3);
+    expect(FilmFrames.over(window, hertz: 120), isNotNull);
     FilmFrames.reset();
-    expect(FilmFrames.over(window, seconds: 1, hertz: 120), isNull);
+    expect(FilmFrames.over(window, hertz: 120), isNull);
+  });
+
+  test('a run is paced over its own frames, not over the frames before it '
+      'began or after it stopped', () {
+    // 120 Hz, a film frame every fifth scan from the 20th to the 70th —
+    // 24 a second — and the window's scans either side of it.
+    const scan = 1000 / 120;
+    final window = [
+      for (var n = 0; n < 100; n += 1) frame(n, atMs: (n * scan).round()),
+    ];
+    for (var n = 20; n <= 70; n += 5) {
+      FilmFrames.mark(n);
+    }
+    final film = FilmFrames.over(window, hertz: 120)!;
+    expect(film.filmPerSecond, closeTo(24, 0.1));
+    expect(film.othersPerSecond, closeTo(96, 0.4));
   });
 
   test('the debug window writes the FILM line from what the window held, '
@@ -90,6 +109,7 @@ void main() {
     ).any((line) => line.startsWith('FILM'));
     expect(filmLine(), isFalse);
 
+    FilmFrames.mark(2);
     FilmFrames.mark(3);
     FrameStats.publish();
     expect(FrameStats.latest.value!.film, isNotNull);

@@ -9,82 +9,284 @@
 # same day; tool/cargo_turn.sh is the turn, and this keeps a session from
 # walking past it.
 #
-# WHAT IS REFUSED: `cargo` where a command starts — after `;` `&&` `||`
-# `|`, a newline or a bracket, past the words in front of it that only run
-# what follows (`NAME=value` · timeout · env · nice · time · command · exec
-# — hook_reads.sh, `command_starts`) — running a subcommand that builds (build · check · test · run · bench ·
-# clippy · doc · rustc · rustdoc · fix, and their one-letter forms), in a
-# call that names the shared folder: the trunk's
-# `packages/gpu_engine/rust/target`, or the trunk's crate folders, whose
-# own target that folder is — written out, or relative from the main
-# checkout where a session stands.
-# WHAT RUNS: the turn itself (`bash tool/cargo_turn.sh …`, where `cargo`
-# is an argument); a cargo whose CARGO_TARGET_DIR is somewhere else; a
-# cargo in a lane's folder (its own `target`) or in the fuzz crate (a
-# workspace of its own); a cargo that builds nothing (metadata · tree ·
-# fmt …); `cargo` that is only a word in a sentence.
-#
-# ⚠️This reads words, not the whole shell (guard_bare_cd.sh does that for
-# `cd`): a heredoc whose body has a line starting with a building cargo, in
-# a call that also names the trunk's crate, is refused too. The refusal says
-# how to run it, so the cost of that mistake is one more call.
-# ⛔NOT TO THE LAST QUOTE (guard_bare_cd.sh's lesson): the command is read
-# up to the first quote the JSON does not escape, so the call's
-# `description` after it is never read as a command.
+# WHAT IS REFUSED: a cargo — by name or full path, or a variable named for
+# it ("$CARGO"), past the words in front of it that only run it
+# (hook_reads.sh, `drop_wrappers`: `NAME=value` · timeout · env · nice ·
+# time · command · exec · unshare, and if · then · ! …) — running a
+# subcommand that builds (build · check · test · run · bench · clippy · doc
+# · rustc · rustdoc · fix, their one-letter forms) or empties the folder
+# (clean), that builds into the engine's target in any checkout, the
+# trunk's or a lane's: its target folder (--target-dir, else a
+# CARGO_TARGET_DIR in front of it or exported before it) is the engine's;
+# or with none, its crate (--manifest-path, else where it runs) is in the
+# engine's folder, or is not read — a variable, a substitution.
+# WHAT RUNS: the turn itself (`bash tool/cargo_turn.sh …`); a cargo whose
+# target folder is anywhere else (a variable there is taken for somewhere
+# else); a cargo in the fuzz crate (a workspace of its own), in a crate
+# outside the engine, or in a WSL distribution's own tree; a cargo that
+# builds nothing (metadata · tree · fmt …); `cargo` that is only text — an
+# argument, a quoted word, a comment, a heredoc's body.
+# 🆕A LANE TOO, AND A PLACE NOT READ (관제 2026-12-14 00:21, card the-
+# shared-target-guard-misses-a-cargo-run-through-a-variable-path): a lane's
+# `cd $R && cargo …` built a target of its own, 3.4 GB on C:. Until then a
+# lane's folder was let through as 「its own target」 — true of the builds
+# it replaces (none), not of the disk: cargo_turn.sh's WHY is that one
+# target per checkout does not fit on C:, so every checkout builds in the
+# trunk's. And the guard read only the trunk's path written out, so a
+# variable walked past it. ⚠️A variable may hold anything; what it holds is
+# not read, so it is taken for the engine — the refusal says how to run a
+# cargo elsewhere.
+# 🆕EACH CARGO WHERE IT RUNS (관제 2026-12-16, card the-target-guard-reads-
+# the-target-dir-flag, from 검증/메인PC's probes of 71abfc383): the guard
+# read the CALL — the engine named anywhere in it and a building cargo
+# anywhere in it refused it — so a dictionary crate's test beside a turn on
+# the engine was refused, a --target-dir elsewhere was not read, a WSL
+# tree of its own was refused, and one CARGO_TARGET_DIR anywhere let every
+# cargo of the call through; and it read words, so `cd -- $W`, `sh -c '…
+# cargo test'`, `if cargo …`, "$CARGO" and unshare walked past it. Now the
+# shell's own reading (hook_reads.sh, `shell_walk`) hands each command with
+# its words, and each cargo is judged where it runs: a `cd` · `pushd`
+# (`Set-Location` in PowerShell) moves its scope, a `( )` keeps its own, an
+# `export` (`$env:` in PowerShell) holds for the rest of its scope, and a
+# `bash -c` · `sh -c` string, or what `wsl` runs, is read as a shell of its
+# own. In a WSL shell, a place under /mnt/<drive> is that Windows folder —
+# the trunk's crate there is the engine's — and any other is the
+# distribution's own tree, which cannot reach the trunk's target.
+# ⚠️What the shell would only know when it runs is not read: a cwd the call
+# did not set is taken for none of the engine's (a session stands at its
+# checkout's root), and a variable as said above.
 set -u
 
 payload=$(cat)
-case "$payload" in *cargo*) ;; *) exit 0 ;; esac
+case "${payload,,}" in *cargo*) ;; *) exit 0 ;; esac
 
-# The trunk is where this script was installed from (install.dart hands
-# every hook the main checkout's path), in both spellings a command uses.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-root="$(cd "$here/../.." && pwd)"
-root_w="$(cd "$here/../.." && pwd -W 2>/dev/null || pwd)"
 
 . "$here/hook_reads.sh"
-text=$(printf '%s' "$payload" | command_text)
-names=$(printf '%s' "$text" | awk -v root="$root" -v root_w="$root_w" '
-BEGIN { RS = "^$" }
-{
-  low = tolower($0)
-  gsub(/\/\/+/, "/", low)
-  # The fuzz crate is a workspace of its own, with its own target.
-  gsub(/packages\/gpu_engine\/rust\/fuzz/, "", low)
-  # The crate folder of the trunk, written out in either spelling.
-  crate = "/packages/gpu_engine/rust"
-  trunk = index(low, tolower(root) crate) || index(low, tolower(root_w) crate)
-  shared = index(low, tolower(root) crate "/target") ||
-    index(low, tolower(root_w) crate "/target")
-  # Or relative, from the main checkout where a session stands.
-  trunk = trunk || (low ~ /(^|[ \t\n"'"'"'=(])packages\/gpu_engine\/rust/)
-  elsewhere = (low ~ /cargo_target_dir=/) && !shared
-  if (shared || (trunk && !elsewhere)) print "names"
-}')
-[ "$names" = names ] || exit 0
+verdict=$(printf '%s' "$payload" | awk "$READS_AWK"'
+# Where a scope stands, the target folder it exported, and whether it is a
+# WSL shell: what the scope it began in had, when it began.
+function scope_of(s,    p) {
+  if (s in PLACE) return
+  p = s
+  sub(/\.[^.]*$/, "", p)
+  scope_of(p)
+  PLACE[s] = PLACE[p]
+  TARGET[s] = TARGET[p]
+  LINUX[s] = LINUX[p]
+}
+# [path] with its . and .. folded away.
+function folded(path,    n, parts, k, d, st, out) {
+  n = split(path, parts, "/")
+  d = 0
+  for (k = 1; k <= n; k++) {
+    if (parts[k] == "." || (parts[k] == "" && k > 1)) continue
+    if (parts[k] == ".." && d > 0 && st[d] != ".." && st[d] != "" &&
+        st[d] !~ /^[a-z]:$/) { d--; continue }
+    st[++d] = parts[k]
+  }
+  out = ""
+  for (k = 1; k <= d; k++) out = out (k > 1 ? "/" : "") st[k]
+  return out
+}
+# Where [path] leads from [from]: "?" when it is not read, "linux:<path>"
+# in a WSL distribution own tree, else as norm_path spells it.
+function place_of(from, path, linux) {
+  if (path ~ /^[$`]/) return "?"
+  if (linux) {
+    if (path ~ /^\/mnt\/[A-Za-z](\/|$)/) path = substr(path, 5)
+    else if (path ~ /^[\/~]/) return "linux:" folded(path)
+    else if (from ~ /^linux:/) return "linux:" folded(substr(from, 7) "/" path)
+  }
+  path = norm_path(path)
+  if (path !~ /^([a-z]:|\/|~)/) {
+    if (from == "?") return "?"
+    if (from != "") path = from "/" path
+  }
+  return folded(path)
+}
+function in_engine(place) {
+  if (place == "?") return 1
+  if (place ~ /^linux:/) return 0
+  return place ~ /(^|\/)gpu_engine\/rust(\/|$)/ &&
+    place !~ /(^|\/)gpu_engine\/rust\/fuzz(\/|$)/
+}
+function is_shared(place) {
+  return place !~ /^linux:/ && place ~ /(^|\/)gpu_engine\/rust\/target(\/|$)/
+}
+# words[from..n] as one line drop_wrappers reads, a word with a blank in
+# it quoted (a NAME=value word, its value alone).
+function joined(words, from, n,    k, s, w, e) {
+  s = ""
+  for (k = from; k <= n; k++) {
+    w = words[k]
+    if (w ~ /[ \t]/) {
+      e = (w ~ /^[A-Za-z_][A-Za-z_0-9]*=/) ? index(w, "=") : 0
+      w = substr(w, 1, e) "\047" substr(w, e + 1) "\047"
+    }
+    s = s (k > from ? " " : "") w
+  }
+  return s
+}
+# A string a shell of its own will read, walked once this walk is done,
+# where it runs: what its scope had now, and the target in front of it.
+function nest(scope, place, text, linux, target,    s) {
+  s = "n" (++NESTS)
+  PLACE[s] = place
+  TARGET[s] = target != "" ? target : TARGET[scope]
+  LINUX[s] = linux
+  NEST_TEXT[NESTS] = text
+}
+function on_command(scope, n, words) { judge(scope, n, words, 1) }
+function judge(scope, n, words, k,
+    j, rest, w, prog, front, target, manifest, verb, place, here, wrapper) {
+  scope_of(scope)
+  # Not time nor command: they are wrappers, read below with their options.
+  # (2026-12-16, pinning the wrapper table beside 검증/메인PC: eaten here,
+  # `time -p cargo test` and `command -p cargo test` ran -p.)
+  while (k <= n && prefix_word(words[k]) && words[k] !~ /^(time|command)$/) k++
+  if (k > n) return
+  rest = drop_wrappers(joined(words, k, n))
+  for (j = k; j <= n; j++) if (joined(words, j, n) == rest) break
+  if (j > n) return
+  front = ""
+  here = PLACE[scope]
+  wrapper = ""
+  # The words in front: a target folder, and where a wrapper moves what it
+  # runs — env -C, unshare -w. (검증/메인PC 2026-12-16: `env -C <engine>
+  # cargo test`, refused before each cargo was read where it runs, went by.)
+  for (; k < j; k++) {
+    w = words[k]
+    if (w ~ /^CARGO_TARGET_DIR=/) front = substr(w, 18)
+    else if (w ~ /^(exec|command|time|env|nice|timeout|unshare)$/) wrapper = w
+    else if ((wrapper == "env" && (w == "-C" || w == "--chdir")) ||
+        (wrapper == "unshare" && (w == "-w" || w == "--wd"))) {
+      here = place_of(here, words[k + 1], LINUX[scope])
+      k++
+    } else if ((wrapper == "env" && w ~ /^(-C|--chdir=)./) ||
+        (wrapper == "unshare" && w ~ /^--wd=./)) {
+      sub(/^(-C|--chdir=|--wd=)/, "", w)
+      here = place_of(here, w, LINUX[scope])
+    }
+  }
+  prog = tolower(words[j])
+  # Before a path loses its folders: `$env:X=<path>` is one word, and the
+  # folders of its value name no program. (검증/메인PC 2026-12-16: the most
+  # usual PowerShell form, `$env:CARGO_TARGET_DIR=` a quoted D:\rust\t, was
+  # read as a program named t, and the cargo after it refused.)
+  if (prog ~ /^\$env:cargo_target_dir(=|$)/) {
+    w = words[j]
+    if (sub(/^[^=]*=/, "", w)) TARGET[scope] = w
+    else if (words[j + 1] == "=") TARGET[scope] = words[j + 2]
+    return
+  }
+  sub(/^.*[\/\\]/, "", prog)
 
-verdict=$(printf '%s' "$text" | command_starts | awk '
-{
-  w = split($0, words, /[ \t]+/)
-  first = words[1]
-  sub(/^.*\//, "", first)
-  if (first != "cargo" && first != "cargo.exe") next
-  for (k = 2; k <= w; k++) {
-    word = words[k]
-    if (word ~ /^\+/) continue
-    if (word ~ /^-/) {
-      if (word ~ /^(--manifest-path|--config|-Z|-C|--color)$/) k++
+  if (prog ~ /^(bash|sh|zsh|dash)(\.exe)?$/) {
+    for (k = j + 1; k <= n; k++) {
+      if (words[k] ~ /^-[A-Za-z]*c[A-Za-z]*$/) {
+        if (k < n) nest(scope, here, words[k + 1], LINUX[scope], front)
+        return
+      }
+      if (words[k] !~ /^-/) return
+    }
+    return
+  }
+  if (prog ~ /^wsl(\.exe)?$/) {
+    nest(scope, here, "", 1, "")
+    TARGET["n" NESTS] = ""
+    for (k = j + 1; k <= n; k++) {
+      w = words[k]
+      if (w == "--" || w == "-e" || w == "--exec") { k++; break }
+      if (w ~ /^(-d|--distribution|-u|--user|--shell-type)$/) { k++; continue }
+      if (w == "--cd") {
+        PLACE["n" NESTS] = place_of(here, words[k + 1], 1)
+        k++; continue
+      }
+      if (w !~ /^-/) break
+    }
+    if (k <= n) judge("n" NESTS, n, words, k)
+    return
+  }
+  if (prog ~ /^(cd|pushd|chdir|set-location|sl|push-location)$/) {
+    w = ""
+    # Its first word that is no option: the place (-- · -P · PowerShell
+    # -Path go by).
+    for (k = j + 1; k <= n; k++) {
+      if (words[k] ~ /^-./) continue
+      w = words[k]; break
+    }
+    if (prog ~ /push/) PUSHED[scope, ++PUSHES[scope]] = PLACE[scope]
+    place = PLACE[scope]
+    if (w == "") PLACE[scope] = LINUX[scope] ? "linux:~" : "~"
+    else if (w == "-") PLACE[scope] = (scope in BEFORE) ? BEFORE[scope] : "?"
+    else PLACE[scope] = place_of(place, w, LINUX[scope])
+    BEFORE[scope] = place
+    return
+  }
+  if (prog ~ /^(popd|pop-location)$/) {
+    PLACE[scope] = PUSHES[scope] > 0 ? PUSHED[scope, PUSHES[scope]--] : ""
+    return
+  }
+  if (prog ~ /^(export|declare|typeset)$/) {
+    for (k = j + 1; k <= n; k++)
+      if (words[k] ~ /^CARGO_TARGET_DIR=/) TARGET[scope] = substr(words[k], 18)
+    return
+  }
+  if (prog == "unset") {
+    for (k = j + 1; k <= n; k++)
+      if (words[k] == "CARGO_TARGET_DIR") TARGET[scope] = ""
+    return
+  }
+
+  if (prog != "cargo" && prog != "cargo.exe" &&
+      prog !~ /^\$\{?[a-z0-9_]*cargo/) return
+  verb = ""
+  for (k = j + 1; k <= n; k++) {
+    w = words[k]
+    if (w ~ /^\+/) continue
+    if (w ~ /^-/) {
+      # cargo -C <dir> runs where it says, as cd would (the same 12-16).
+      if (w == "-C") here = place_of(here, words[k + 1], LINUX[scope])
+      if (w ~ /^(--manifest-path|--target-dir|--config|-Z|-C|--color)$/) k++
       continue
     }
-    if (word ~ /^(build|b|check|c|test|t|run|r|bench|clippy|doc|d|rustc|rustdoc|fix)$/) {
-      print "refuse"
-      exit
-    }
+    verb = w
     break
   }
+  if (verb !~ /^(build|b|check|c|test|t|run|r|bench|clippy|doc|d|rustc|rustdoc|fix|clean)$/) return
+  target = ""; manifest = ""
+  for (k = j + 1; k <= n; k++) {
+    w = words[k]
+    if (w == "--") break
+    if (w == "--manifest-path") manifest = words[k + 1]
+    else if (w ~ /^--manifest-path=/) manifest = substr(w, 17)
+    else if (w == "--target-dir") target = words[k + 1]
+    else if (w ~ /^--target-dir=/) target = substr(w, 14)
+  }
+  if (target == "") target = front
+  if (target == "") target = TARGET[scope]
+  if (target != "") {
+    if (target !~ /^[$`]/ &&
+        is_shared(place_of(here, target, LINUX[scope]))) REFUSE = 1
+    return
+  }
+  place = manifest == "" ? here : place_of(here, manifest, LINUX[scope])
+  if (in_engine(place)) REFUSE = 1
+}
+BEGIN { RS = "^$" }
+{
+  text = payload_command()
+  if (NO_COMMAND) exit
+  ps = $0 ~ /"tool_name"[ \t\r\n]*:[ \t\r\n]*"PowerShell"/
+  PLACE["0"] = ""; TARGET["0"] = ""; LINUX["0"] = 0
+  shell_walk(text, "0", ps)
+  for (q = 1; q <= NESTS; q++)
+    if (NEST_TEXT[q] != "") shell_walk(NEST_TEXT[q], "n" q, 0)
+  if (REFUSE) print "refuse"
 }')
 
 [ "$verdict" = refuse ] || exit 0
 
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/hook_says.sh"
-say_deny '⛔ 트렁크의 공유 target(packages/gpu_engine/rust/target)에 짓는 cargo 는 차례를 잡고 돈다: `bash tool/cargo_turn.sh <cargo 인자>` — 트렁크든 레인이든 그 자리에서. 두 cargo 가 겹치면 서로의 빌드를 갈아 끼운다(11-06 착지 게이트의 doc-test 가 `E0463 can'"'"'t find crate for media` 로 두 번 떨어졌다). 공유가 필요 없으면 CARGO_TARGET_DIR 를 다른 곳(예: D:\rust\target-<이름>)에 두면 그대로 돈다.'
+. "$here/hook_says.sh"
+say_deny '⛔ 트렁크의 공유 target(packages/gpu_engine/rust/target)에 짓는 cargo 는 차례를 잡고 돈다: `bash tool/cargo_turn.sh <cargo 인자>` — 트렁크든 레인이든 그 자리에서. 두 cargo 가 겹치면 서로의 빌드를 갈아 끼운다(11-06 착지 게이트의 doc-test 가 `E0463 can'"'"'t find crate for media` 로 두 번 떨어졌다). 레인도 같다 — 레인 폴더의 제 target 은 C: 에 3.4 GB 를 쌓았다(12-14). 변수로 적은 자리(cd $R · --manifest-path $M)는 읽지 못해 엔진으로 본다 — 엔진 밖이면 경로를 글자로 쓴다. 공유가 필요 없으면 --target-dir 이나 CARGO_TARGET_DIR 를 다른 곳(예: D:\rust\target-<이름>)에 두면 그대로 돈다.'

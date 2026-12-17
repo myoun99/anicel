@@ -596,12 +596,22 @@ final appGpuGridKernels =
 /// What the frame grids' batch keeps between its flushes, for the memory
 /// census and for the OS's word that memory is tight.
 abstract final class AppGpuGridBatch {
-  /// Its letters' atlas, its planes and its waves' unders.
-  static int get keptGridBytes =>
-      appGpuGridKernels.compiled?.batch.keptBytes ?? 0;
+  /// Its letters' atlas, its planes and its waves' unders — and the
+  /// records its lays put on the screens.
+  static int get keptGridBytes {
+    final kernels = appGpuGridKernels.compiled;
+    return kernels == null
+        ? 0
+        : kernels.batch.keptBytes + kernels.lay.keptBytes;
+  }
 
-  /// Memory is tight: what it keeps goes, once what it holds is drawn.
-  static void letGoKept() => appGpuGridKernels.compiled?.batch.letGoKept();
+  /// Memory is tight: what it keeps goes, once what it holds is drawn —
+  /// and what its lays keep.
+  static void letGoKept() {
+    final kernels = appGpuGridKernels.compiled;
+    kernels?.batch.letGoKept();
+    kernels?.lay.letGoKept();
+  }
 
   /// Told where a flush of its drew nothing: what holds a picture it made
   /// or drew then ([GpuGridPicture.isLost]) draws it again — the grids'

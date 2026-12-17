@@ -1,10 +1,19 @@
 import 'dart:collection';
 
+import '../../models/app_language.dart';
 import '../../models/attached_layer_resolve.dart' show fxCarrierOf;
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/export_cel_kind.dart';
 import '../../models/frame_id.dart';
+import '../../models/import/import_warning.dart'
+    show
+        ImportWarning,
+        blendAsNearest,
+        borderTypeAsBlack,
+        borderTypeAsRepeatEdgePixels,
+        clippingNotApplied,
+        layerEffectsNotApplied;
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_folder.dart';
@@ -16,7 +25,9 @@ import '../../services/commands/link_mirror.dart'
     show linkCounterpartIn, linkedCutGroupInTrackOrder;
 import '../../services/cut_frame_composite_plan.dart'
     show
+        ClipPlaced,
         chainWornBy,
+        clipTargetOf,
         folderNeedsCompositeBuffer,
         layerDrawingAt,
         layerOwnPlacementAt,
@@ -24,6 +35,7 @@ import '../../services/cut_frame_composite_plan.dart'
 import '../../services/export/ae_effects.dart';
 import '../../services/export/ae_script.dart';
 import '../canvas/canvas_look.dart' show CanvasCamera;
+import '../text/model_vocabulary.dart' show LayerBlendModeWords;
 import 'ae_keyframe_data.dart' show aeCameraSampleOf;
 import 'export_cel_group_plan.dart';
 import 'export_cels_selection.dart' show exportCelKindOf;
@@ -84,13 +96,14 @@ List<AeComp> aeCompsOf({
       },
       comps: comps,
     );
+    final layers = laying.stack(null);
     final canvas = AeComp(
       name: '${cut.name} canvas',
       width: cut.canvasSize.width,
       height: cut.canvasSize.height,
       frames: run.frames,
       layers: [
-        ...laying.stack(null),
+        ...layers,
         if (run.cameraPath case final path?)
           AeLayer(
             name: path,
@@ -98,6 +111,7 @@ List<AeComp> aeCompsOf({
             guide: true,
           ),
       ],
+      leftOut: [...laying.leftOut],
     );
     comps
       ..add(canvas)
@@ -105,6 +119,42 @@ List<AeComp> aeCompsOf({
   }
   return comps;
 }
+
+/// What [comps] left out of After Effects, by the layer it is of, once a
+/// layer — said when the export ends, as a PSD's reader says what it could
+/// not bring in (🗣️I-117-Q2): what a row wears it is not handed
+/// ([AeComp.leftOut]), a blend it has none of
+/// ([aeNearestBlendOf]), and what it took as the nearest it has of what it
+/// has none of ([AeNearer]). A blend is named as the app names it, in its
+/// [language].
+List<ImportWarning> aeLeftOutOf(
+  List<AeComp> comps, {
+  required AppLanguage language,
+}) => {
+  for (final comp in comps) ...[
+    for (final (:row, :what) in comp.leftOut)
+      switch (what) {
+        AeLeftOut.effect => layerEffectsNotApplied(row),
+        AeLeftOut.clipping => clippingNotApplied(row),
+      },
+    for (final layer in comp.layers) ...[
+      if (aeNearestBlendOf(layer.blend) case final nearest?)
+        blendAsNearest(
+          layer.name,
+          layer.blend.labelFor(language),
+          nearest.labelFor(language),
+        ),
+      for (final effect in layer.effects)
+        for (final nearer in effect.nearer)
+          switch (nearer) {
+            AeNearer.edgeAsRepeated => borderTypeAsRepeatEdgePixels(
+              layer.name,
+            ),
+            AeNearer.edgeAsBlack => borderTypeAsBlack(layer.name),
+          },
+    ],
+  ],
+}.toList();
 
 /// A cut as its comps run: [frames] long — its sheet's rows, the のりしろ an
 /// O.L asks included, as its XDTS (`cutSheetFrameCount`) — the sound heard
@@ -305,6 +355,13 @@ class _CanvasLaying {
 
   final Map<LayerId, bool> _isolates = {};
 
+  /// What the cut's rows wear that After Effects is not handed, by the row
+  /// ([AeLeftOut]) — an effect it has no kin of, switched on so the app
+  /// draws it, on a row laid or, an adjustment row of nothing else, not; a
+  /// laid row's clip — said when the export ends as a PSD's rows say theirs
+  /// (`ExportFrameRenderer.leftOutOfRows`, 🗣️I-117-Q2).
+  final Set<({String row, AeLeftOut what})> leftOut = {};
+
   /// Whether [folder] is a picture of its own — the app composites it as
   /// one at any frame of the comp.
   bool _isolated(Layer folder) => _isolates.putIfAbsent(
@@ -386,6 +443,11 @@ class _CanvasLaying {
         }
       }
     }
+    for (final (row, _) in shown) {
+      if (clipTargetOf(cut, row).placed != ClipPlaced.alone) {
+        leftOut.add((row: row.name, what: AeLeftOut.clipping));
+      }
+    }
     final nulls = <LayerId, AeLayer>{};
     final nullOrder = <AeLayer>[];
     for (final (row, _) in shown) {
@@ -429,7 +491,7 @@ class _CanvasLaying {
           resolveFolderOpacityAt(folder: folder, frameIndex: frame) *
           _passedStrength(folder, frame),
     ),
-    effects: _effectsOf(folder.effects, blocks: folder.fxBlocks),
+    effects: _effectsOf(folder, folder.effects, blocks: folder.fxBlocks),
   );
 
   /// A row's cels: its cel comp a frame at a time where [holds] says.
@@ -458,7 +520,11 @@ class _CanvasLaying {
                 1.0) *
             _passedStrength(row, frame),
       ),
-      effects: _effectsOf(chainWornBy(cut, row), blocks: carrier.fxBlocks),
+      effects: _effectsOf(
+        row,
+        chainWornBy(cut, row),
+        blocks: carrier.fxBlocks,
+      ),
     );
   }
 
@@ -483,24 +549,34 @@ class _CanvasLaying {
           ],
         ),
       ),
-      effects: _effectsOf(row.effects, blocks: row.fxBlocks),
+      effects: _effectsOf(row, row.effects, blocks: row.fxBlocks),
     );
   }
 
-  /// [chain] as After Effects' nearest effects (Q5) — the ones it has, each
-  /// read where its basis says over [blocks], its owner's.
+  /// [chain], [wearer]'s, as After Effects' nearest effects (Q5) — the ones
+  /// it has, each read where its basis says over [blocks], its owner's; one
+  /// it has none of, on, puts [wearer] in [leftOut].
   List<AeEffect> _effectsOf(
+    Layer wearer,
     List<LayerEffect> chain, {
     required SplayTreeMap<int, TimelineExposure>? blocks,
-  }) => [
-    for (final effect in chain)
-      ?aeEffectOf(
+  }) {
+    final carried = <AeEffect>[];
+    for (final effect in chain) {
+      final kin = aeEffectOf(
         effect,
         frames: frames,
         paper: cut.canvasSize,
         blocks: blocks,
-      ),
-  ];
+      );
+      if (kin != null) {
+        carried.add(kin);
+      } else if (effect.enabled) {
+        leftOut.add((row: wearer.name, what: AeLeftOut.effect));
+      }
+    }
+    return carried;
+  }
 
   /// The strength the folders passing [row] through lend it at [frame] —
   /// a null has none to give, so each row takes it on.

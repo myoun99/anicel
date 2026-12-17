@@ -43,6 +43,23 @@ class EllipsisText extends Text {
   );
 }
 
+/// THE LEAST ROOM A ROW'S NAME IS LAID IN — about five kanji or ten Latin
+/// letters, the rest cut with the `…` of an [EllipsisText]. Short of it,
+/// what stands beside the name yields first.
+///
+/// 🗣️tool-settings-panel-tidy (유저 2026-10-10 「다 추천대로」): the floor of
+/// a tool setting's name column (`ToolSettingColumns.nameIn`).
+/// 🗣️two-chips-fold-a-shortcut-name-into-three-lines-Q2 b (유저 2026-12-15
+/// 「제안대로하자.」): 「이름 바닥 64(도구 설정의 바닥) — 좁아질 때만」 — a
+/// shortcut row's name keeps it too, its keys folding first.
+///
+/// ⚠️ONE FLOOR, TWO LAWS over it: a tool setting's name is a share of its
+/// row held between this and a ceiling, a shortcut row's name the rest of
+/// its row held to this. ⛔Not the import table's 120
+/// (`ImportFileTable.nameMinWidth`) — the user's own number for a file's
+/// name.
+const double rowNameFloor = 64;
+
 /// [Text]'s own line, set on a paragraph that can say it.
 ///
 /// ★ONE BOX: the paragraph itself and no box around it. Every label in the

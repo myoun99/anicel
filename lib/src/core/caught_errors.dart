@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'call_chain.dart';
+import 'home_folded.dart';
 import 'stroke_by_the_span.dart';
 import 'the_newest_kept.dart';
 
@@ -41,12 +42,24 @@ abstract final class CaughtErrors {
     };
   }
 
-  /// [error], thrown down [stack], kept as the newest: its first line, and
-  /// the calls it came down by their names ([callChainOf]) — the app's
-  /// own, which say where in it, or every one where none of them is.
+  /// [error], thrown down [stack], kept as the newest: its first line, the
+  /// user's home in it written `~` ([homeFolded]), and the calls it came
+  /// down by their names ([callChainOf]) — the app's own, which say where
+  /// in it, or every one where none of them is.
+  ///
+  /// 🗣️the-debug-windows-caught-row-can-show-a-files-place-Q1 = mask (유저
+  /// 2026-12-15, 「제안대로하자.」): a bug is reported with a picture of
+  /// this window, and a file's error names its path — on Windows
+  /// `C:\Users\<name>\…`, the user's name. The home is written `~` once,
+  /// as it is heard, so the window and its copy say the same: the folders
+  /// under it and the file's name stay, for finding the cause.
+  /// ↩️The fold was this class's own until the save-failure notice asked
+  /// for the same (2026-12-15); it is [homeFolded] now, shared with the
+  /// debug window's maps rows — ↩️the notice's fold was reversed (유저
+  /// 2026-12-16: the fold is the debug window's alone).
   static void hear(Object error, StackTrace? stack) => keepTheNewest(
     _heard,
-    (said: '$error'.split('\n').first, calls: _callsOf(stack)),
+    (said: homeFolded('$error'.split('\n').first), calls: _callsOf(stack)),
     kept,
   );
 

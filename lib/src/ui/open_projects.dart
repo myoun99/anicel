@@ -6,6 +6,7 @@ import '../core/item_beside.dart';
 import '../models/project.dart';
 import '../services/persistence/same_file.dart';
 import 'editor_session_manager.dart';
+import 'session/cut_clipboard.dart' show CutClipboard;
 import 'text/app_strings.dart';
 
 /// What the [n]th untitled project of this run is called — 「제목 없음 2」, in
@@ -91,12 +92,41 @@ class OpenProjects extends ChangeNotifier {
 
   /// Puts a [prepare]d session in a tab of its own after the others, and
   /// shows it — a project READ out of a file: the .anicel it is bound to,
-  /// or the .tvpp or .clip it was converted from and is named after. Never
-  /// an untitled one (유저 10-09: 「클튜 임포트하니까 프로젝트이름 제목없음
-  /// 이런식인데 파일이름대로」).
+  /// or the .tvpp or .clip it was converted from and is named after — and
+  /// a cut split out into a project of its own, named after the cut
+  /// (I-227-Q2, [fillANewProject]). Never an untitled one (유저 10-09:
+  /// 「클튜 임포트하니까 프로젝트이름 제목없음 이런식인데 파일이름대로」).
   void adopt(EditorSessionManager session) {
     _admit(session, untitled: false);
     unawaited(_show(session));
+  }
+
+  /// A NEW project a session fills — cuts split out of it (I-227) — shown
+  /// in a tab of its own where [fill] landed something, let go where it did
+  /// not, as the import window fills one (I-156).
+  ///
+  /// 🗣️I-227-Q2 = b (유저 2026-12-16): 「새 탭 + 컷 이름」 — a [named]
+  /// project keeps the name it was given, its tab's and its first save's
+  /// (`promptSaveProjectAs`), as one read out of a file does ([adopt]); the
+  /// rest are untitled tabs ([adoptNew]).
+  Future<void> fillANewProject(
+    Project project,
+    Future<bool> Function(CutClipboard into) fill, {
+    required bool named,
+  }) async {
+    final session = prepare(project);
+    var filled = false;
+    try {
+      filled = await fill(session.cutClipboard);
+    } finally {
+      if (!filled) {
+        discard(session);
+      } else if (named) {
+        adopt(session);
+      } else {
+        adoptNew(session);
+      }
+    }
   }
 
   /// Lets a [prepare]d session go without ever showing it.

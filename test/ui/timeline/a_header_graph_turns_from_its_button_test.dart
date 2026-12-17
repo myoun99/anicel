@@ -153,7 +153,7 @@ void main() {
             .round();
     expect(
       rows,
-      EffectKind.blur.parameters.length + 1,
+      EffectKind.blur.specs.length + 1,
       reason: '⛔전제: the effect\'s lanes lie between',
     );
 

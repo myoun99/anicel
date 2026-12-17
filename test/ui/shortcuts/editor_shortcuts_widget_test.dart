@@ -219,9 +219,13 @@ void main() {
     }
   });
 
+  // 🗣️F-714-Q1 b (유저 2026-12-16, 「겹치는경우는 그냥 b로」): held before a
+  // press, Alt is the eyedropper whatever tool is in hand. ↩️The select
+  // tool kept its own Alt till then (F-299-Q1); its subtract is now an Alt
+  // pressed in its drag, or held as the hand comes up (F-714-Q2 a).
   testWidgets('🗣️I-15: holding Alt over the brush IS the eyedropper tool '
-      '(「툴 바껴서 해당툴을 사용한다」); letting go returns it — the '
-      'selection keeps its own Alt', (tester) async {
+      '(「툴 바껴서 해당툴을 사용한다」); letting go returns it — over the '
+      'select tool too', (tester) async {
     await pumpHome(tester);
     CanvasTool toolOf() =>
         tester.widget<ToolsPanel>(find.byType(ToolsPanel)).tool;
@@ -248,7 +252,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
     await tester.pump();
-    expect(toolOf(), CanvasTool.select, reason: 'Alt subtracts there');
+    expect(toolOf(), CanvasTool.eyedropper);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await tester.pumpAndSettle();
     expect(toolOf(), CanvasTool.select);

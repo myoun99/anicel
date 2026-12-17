@@ -163,13 +163,30 @@ class CelLooks {
       return _read(cel, canvasSize);
     }
     final looked = _lookedAt(cel, canvasSize);
-    if (!_takes(looked)) {
-      final read = ahead?._read;
-      _thisFrame[looked] = read != null && read.containsKey(looked)
-          ? read[looked]
-          : _read(cel, canvasSize);
+    if (_takes(looked)) {
+      return _thisFrame[looked];
     }
-    return _thisFrame[looked];
+    final read = ahead?._read;
+    final surface = read != null && read.containsKey(looked)
+        ? read[looked]
+        : _read(cel, canvasSize);
+    _hold(looked, surface);
+    return surface;
+  }
+
+  /// Holds what [looked] read, for this frame and the one after — save a
+  /// read that answered nothing for a cel [store] holds at that size
+  /// ([BrushFrameStore.holdsAt]): one that was not read THIS time, which
+  /// the next frame's look reads again.
+  ///
+  /// 🚨↩️Held, such a nothing was carried from frame to frame for as long
+  /// as frames in a row looked at the cel ([_takes]) — each picture made
+  /// without it, read as one made of nothing (card
+  /// stroke-tiles-show-another-frames-picture, 12-16).
+  void _hold(_Looked looked, BitmapSurface? surface) {
+    if (surface != null || !store.holdsAt(looked.cel, looked.canvasSize)) {
+      _thisFrame[looked] = surface;
+    }
   }
 
   /// Whether [cel] at [canvasSize] is in hand — held, or a movie's, which
@@ -233,7 +250,9 @@ class CelLooks {
       if (_lookedAt(cel, canvasSize) != asked) {
         return;
       }
-      _thisFrame[asked] = surface;
+      _hold(asked, surface);
+      read[asked] = surface;
+      return;
     }
     read[asked] = _thisFrame[asked];
   }

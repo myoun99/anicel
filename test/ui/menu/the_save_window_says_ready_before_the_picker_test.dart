@@ -10,6 +10,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/brush_frame_store.dart' show CelKeptIn;
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/save_stretch.dart';
 import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart';
@@ -316,7 +317,9 @@ void main() {
                   File(path).writeAsBytesSync(const [7, 7, 7, 7]);
                   // What the real writer reports when a cel's only copy
                   // was in a file that has gone.
-                  session.projectDoor.celsLostToAMissingFile = {lostKey};
+                  session.projectDoor.celsLostToAMissingFile = {
+                    lostKey: CelKeptIn.projectFile,
+                  };
                   report(1);
                   return (
                     mediaInFile: const <String>{},

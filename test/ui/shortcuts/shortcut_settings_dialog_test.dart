@@ -4,6 +4,8 @@
 //
 // No test named this dialog (audit 2026-09-03). These pins drive it as a
 // user does, on bindings with no store behind them.
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
@@ -23,6 +25,8 @@ import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_bindings.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
     show actionLabelOf, labelWithKeys;
+import 'package:anicel/src/ui/shortcuts/keyboard_board.dart'
+    show KeyboardBoard;
 import 'package:anicel/src/ui/shortcuts/shortcut_activator_codec.dart'
     show activatorKey, isModifiersAlone, singleActivatorLabel;
 import 'package:anicel/src/ui/shortcuts/shortcut_presets.dart';
@@ -32,12 +36,15 @@ import 'package:anicel/src/ui/shortcuts/touch_shortcuts.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_scroll_behavior.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart'
-    show AppColors, buildAppTheme;
+    show AppColors, AppTypography, buildAppTheme;
 import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
     show LayerFoldTwirl;
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_scrollbar.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
+import 'package:anicel/src/ui/widgets/ellipsis_text.dart' show EllipsisText;
+import 'package:anicel/src/ui/widgets/overflow_scrollers.dart'
+    show OverflowScrollers;
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
 import '../../helpers/app_faces.dart';
@@ -138,6 +145,28 @@ void main() {
   Future<void> bringIntoColumn(WidgetTester tester, Finder row) =>
       wheelTo(tester, 'shortcut-place-list', row);
 
+  /// The window as it is laid out — the box inside the Material `Dialog`
+  /// its key is on, as the import window's pin reads it.
+  Size windowSize(WidgetTester tester) => tester.getSize(
+    find
+        .descendant(
+          of: find.byKey(const ValueKey<String>('shortcut-settings-dialog')),
+          matching: find.byType(ConstrainedBox),
+        )
+        .first,
+  );
+
+  /// How many lines [name] stands in.
+  int linesOf(RenderParagraph name) {
+    final oneLine = (TextPainter(
+      text: name.text,
+      textDirection: TextDirection.ltr,
+      textScaler: name.textScaler,
+      maxLines: 1,
+    )..layout()).height;
+    return (name.size.height / oneLine).round();
+  }
+
   /// [shelf] pressed in the column of places (Q4 a).
   Future<void> pick(WidgetTester tester, ShortcutShelf shelf) async {
     final row = find.byKey(
@@ -199,20 +228,15 @@ void main() {
   group('the window', () {
     /// The window as it is laid out — the box inside the Material `Dialog`
     /// its key is on, as the import window's pin reads it.
+    ///
+    /// In the app's faces: the window is as wide as its rows need where
+    /// that is more than its share (-Q3 b), and the test font sets every
+    /// key's pill an em a letter — 687 wide where the app's faces set 568.
     Future<Size> windowOn(WidgetTester tester, Size screen) async {
-      await pump(tester);
+      await pump(tester, inTheAppsFaces: true);
       await tester.binding.setSurfaceSize(screen);
       await tester.pump();
-      return tester.getSize(
-        find
-            .descendant(
-              of: find.byKey(
-                const ValueKey<String>('shortcut-settings-dialog'),
-              ),
-              matching: find.byType(ConstrainedBox),
-            )
-            .first,
-      );
+      return windowSize(tester);
     }
 
     // 🗣️F-644 (유저 2026-12-03): 「이 창만 좀 더 작게. 가로는 지금의 절반이
@@ -229,29 +253,140 @@ void main() {
       final size = await windowOn(tester, const Size(700, 600));
       expect(size.height, 520);
     });
+
+    // 🗣️two-chips-fold-a-shortcut-name-into-three-lines-Q3 b (유저
+    // 2026-12-15 「결정대로 추천대로하고」): 「창이 520 대신 「모든 줄이 이름
+    // 64 · 키 · 버튼을 세우는 폭」 아래로 안 좁아진다」 — and is the 520 where
+    // its rows need no more. How tight it is where they do: every row of
+    // every preset, measured (`a row's name keeps 64`).
+    testWidgets('is wider than 520 only where its rows need it', (
+      tester,
+    ) async {
+      final widths = <String, double>{};
+      Future<void> widthWith(
+        String held,
+        EditorShortcutBindings bindings,
+      ) async {
+        await tester.pumpWidget(const SizedBox());
+        await pump(tester, bindings: bindings, inTheAppsFaces: true);
+        await tester.binding.setSurfaceSize(const Size(878, 700));
+        await tester.pump();
+        widths[held] = windowSize(tester).width;
+      }
+
+      for (final preset in ShortcutPreset.values) {
+        await widthWith(
+          preset.name,
+          EditorShortcutBindings()..setPreset(preset),
+        );
+      }
+      final bare = EditorShortcutBindings();
+      for (final row in bare.definitions) {
+        bare
+          ..setActivators(row.id, const [])
+          ..setTouchGesture(row.id, null);
+      }
+      await widthWith('no key', bare);
+      expect(widths['no key'], 520, reason: '$widths');
+      expect(
+        widths[ShortcutPreset.clipStudio.name],
+        greaterThan(520),
+        reason: '⛔premise: a Clip Studio row needs more — its 「Ctrl+Numpad '
+            'Subtract」 ($widths)',
+      );
+    });
+
+    // -Q3 b's least is what every row the list can show needs, a shut
+    // fold's too ([_everyRow] lays them all open): the window asks it on
+    // every build, so were it only what the folds leave showing, shutting
+    // the fold over the widest row would narrow the window under the hand
+    // and opening it widen it again. ⚠️Measured 2026-12-15 (Clip Studio,
+    // English, the app 878): the widest row is Zoom Out on View, a shelf of
+    // the column that no fold holds — so a row on the text tool's own shelf
+    // is given a key wider than Zoom Out's.
+    testWidgets('as wide with a fold shut as open: its least is every row '
+        'the list can show', (tester) async {
+      final before = AppText.settings.value;
+      addTearDown(() => AppText.settings.value = before);
+      AppText.settings.value = const AppLanguageSettings(
+        programLanguage: AppLanguage.en,
+      );
+      final bindings = await pump(
+        tester,
+        bindings: EditorShortcutBindings()
+          ..setPreset(ShortcutPreset.clipStudio),
+        inTheAppsFaces: true,
+      );
+      await tester.binding.setSurfaceSize(const Size(878, 700));
+      await tester.pump();
+      final stock = windowSize(tester).width;
+      const folded = EditorActionIds.textDeleteText;
+      bindings.setActivators(folded, const [
+        SingleActivator(
+          LogicalKeyboardKey.numpadSubtract,
+          control: true,
+          shift: true,
+          alt: true,
+        ),
+      ]);
+      await tester.pump();
+      final open = windowSize(tester).width;
+      expect(
+        open,
+        greaterThan(stock),
+        reason: '⛔premise: the row under the fold is the widest now',
+      );
+      final heading = find.byKey(
+        ValueKey<String>(headingKeyOf(ShortcutShelf.texts)),
+      );
+      for (final shut in [true, false]) {
+        await wheelTo(tester, 'shortcut-action-list', heading);
+        await tester.tap(
+          find.descendant(of: heading, matching: find.anyText()),
+        );
+        await tester.pump();
+        expect(
+          listed(tester).contains('shortcut-row-$folded'),
+          !shut,
+          reason: '⛔premise: the fold ${shut ? 'shut' : 'open again'}',
+        );
+        expect(
+          windowSize(tester).width,
+          open,
+          reason: shut ? 'the fold shut' : 'the fold open again',
+        );
+      }
+    });
   });
 
   // 🗣️I-168 (유저 2026-11-10): 「동작검색 말고 단축키검색도 생성. 키보드
   // 단축키 지정하는거 재사용해서 버튼누르고 단축키입력하면 그 키의 단축키
-  // 보이게. 리셋버튼으로 리셋」.
+  // 보이게. 리셋버튼으로 리셋」. 🗣️the-shortcut-window-reads-like-the-pros-
+  // Q6 a (유저 2026-12-16, 「시안대로 칩 하나」): one chip — the ⌨ and its
+  // words, or the key sought and ✕, which pressed lets it go (the reset).
   group('🗣️I-168: the search by key', () {
     final seekButton = find.byKey(
       const ValueKey<String>('shortcut-search-by-key'),
     );
-    final clearButton = find.byKey(
-      const ValueKey<String>('shortcut-search-by-key-clear'),
+    final soughtKey = find.byKey(
+      const ValueKey<String>('shortcut-search-by-key-sought'),
     );
     const f9 = LogicalKeyboardKey.f9;
     const save = EditorActionIds.fileSave;
     const undo = EditorActionIds.undo;
 
-    /// Presses the ⌨ beside the search, then [key] — Ctrl held where
+    /// Presses the chip beside the search — letting go of a key sought
+    /// first, as a press on it does — then [key], Ctrl held where
     /// [control] says.
     Future<void> seek(
       WidgetTester tester,
       LogicalKeyboardKey key, {
       bool control = false,
     }) async {
+      if (soughtKey.evaluate().isNotEmpty) {
+        await tester.tap(seekButton);
+        await tester.pump();
+      }
       await tester.tap(seekButton);
       await tester.pump();
       if (control) {
@@ -326,45 +461,83 @@ void main() {
         'shortcut-row-${EditorActionIds.eyedropperHold}',
       ]);
     });
-    testWidgets('the ↺ lets the key go — and stands dead while none is '
-        'sought', (tester) async {
+    Finder chipSays(String words) =>
+        find.descendant(of: seekButton, matching: find.text(words));
+
+    testWidgets('the chip says its words while no key is sought — the key '
+        'and ✕ once one is, and pressed then lets it go', (tester) async {
       final bindings = await pump(tester);
       bindings.setActivators(save, const [SingleActivator(f9)]);
       await tester.pump();
       final all = rowsListed(tester);
-      expect(tester.appIconButton(clearButton).onPressed, isNull);
+      final words = chipSays(AppText.strings.shortcutSearchByKey);
+      expect(words, findsOneWidget);
+      expect(soughtKey, findsNothing);
 
       await seek(tester, f9);
       expect(rowsListed(tester), ['shortcut-row-$save'], reason: '⛔premise: '
           'it narrowed');
-      expect(tester.appIconButton(clearButton).onPressed, isNotNull);
-      await tester.tap(clearButton);
-      await tester.pump();
-      expect(rowsListed(tester), all);
-      expect(tester.appIconButton(clearButton).onPressed, isNull);
-    });
-
-    testWidgets('Esc while it waits takes nothing — the key sought stays', (
-      tester,
-    ) async {
-      final bindings = await pump(tester);
-      bindings.setActivators(save, const [SingleActivator(f9)]);
-      await tester.pump();
-      await seek(tester, f9);
+      expect(words, findsNothing);
+      expect(
+        chipSays(singleActivatorLabel(const SingleActivator(f9))),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: seekButton, matching: find.byIcon(Icons.close)),
+        findsOneWidget,
+      );
 
       await tester.tap(seekButton);
       await tester.pump();
+      expect(rowsListed(tester), all);
+      expect(words, findsOneWidget);
+      expect(soughtKey, findsNothing);
+    });
+
+    testWidgets('Esc while it waits takes nothing — no key is sought, and '
+        'the chip says its words', (tester) async {
+      final bindings = await pump(tester);
+      bindings.setActivators(save, const [SingleActivator(f9)]);
+      await tester.pump();
+      final all = rowsListed(tester);
+
+      await tester.tap(seekButton);
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('shortcut-search-by-key-hint')),
+        findsOneWidget,
+        reason: '⛔premise: it waits',
+      );
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
-      expect(rowsListed(tester), ['shortcut-row-$save']);
+      expect(rowsListed(tester), all);
+      expect(soughtKey, findsNothing);
+      expect(chipSays(AppText.strings.shortcutSearchByKey), findsOneWidget);
+    });
+
+    // Q6 a: 「다섯 언어가 칸 폭 안에 — 긴 프랑스어는 줄임」.
+    testWidgets('⛔one chip, as wide in every language, its words whole — '
+        'and no ↺ beside it', (tester) async {
+      final before = AppText.settings.value;
+      addTearDown(() => AppText.settings.value = before);
+      final widths = <AppLanguage, double>{};
+      for (final language in AppLanguage.values) {
+        AppText.settings.value = AppLanguageSettings(programLanguage: language);
+        await tester.pumpWidget(const SizedBox());
+        await pump(tester, inTheAppsFaces: true);
+        expect(
+          chipSays(AppText.strings.shortcutSearchByKey),
+          findsOneWidget,
+          reason: '$language',
+        );
+        widths[language] = tester.getRect(seekButton).width;
+      }
+      for (final width in widths.values) {
+        expect(width, closeTo(widths.values.first, 0.01), reason: '$widths');
+      }
       expect(
-        find.descendant(
-          of: find.byKey(
-            const ValueKey<String>('shortcut-search-by-key-sought'),
-          ),
-          matching: find.text(singleActivatorLabel(const SingleActivator(f9))),
-        ),
-        findsOneWidget,
+        find.byKey(const ValueKey<String>('shortcut-search-by-key-clear')),
+        findsNothing,
       );
     });
 
@@ -410,18 +583,38 @@ void main() {
     // 관제 · 공통 (2026-12-13): 「창 너비 · 검색 줄 너비를 언어 다섯 모두에서」
     // — the recording hint, laid beside the field, left the French one 119
     // on the least window, and 68 with the keyboard's boards beside it.
-    testWidgets('⛔the search field is as wide in every language, on the '
-        'least window', (tester) async {
+    // ↩️「as wide in every language」: since -Q3 b (유저 2026-12-15) the
+    // window is as wide as its rows need, and the Chinese face sets the keys'
+    // Latin names narrower — 544.9 against 568.1 here (검증/서피스 on the
+    // Surface 2026-12-15: a field of 491 against 527 px). That pin passed
+    // only measuring each language in the face of the one before: the
+    // theme eases from face to face (MaterialApp's AnimatedTheme). What the
+    // line holds beside the field is the same in every language.
+    testWidgets('⛔the search field takes the window\'s width less the same '
+        'in every language, on the least window', (tester) async {
       final before = AppText.settings.value;
       addTearDown(() => AppText.settings.value = before);
-      final widths = <AppLanguage, double>{};
+      final besides = <AppLanguage, double>{};
       for (final language in AppLanguage.values) {
         AppText.settings.value = AppLanguageSettings(programLanguage: language);
         await pump(tester, inTheAppsFaces: true);
-        widths[language] = tester.getSize(search).width;
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(
+          Theme.of(tester.element(search)).textTheme.labelSmall?.fontFamily,
+          AppTypography.familyFor(language),
+          reason: 'premise: $language measured in its own face',
+        );
+        final field = tester.getSize(search).width;
+        expect(field, greaterThan(200), reason: '$language');
+        besides[language] = windowSize(tester).width - field;
       }
-      expect(widths.values.toSet(), hasLength(1), reason: '$widths');
-      expect(widths.values.first, greaterThan(200), reason: '$widths');
+      for (final beside in besides.values) {
+        expect(
+          beside,
+          closeTo(besides.values.first, 0.01),
+          reason: '$besides',
+        );
+      }
     });
 
     testWidgets('⛔the search line keeps its place: the field is as wide '
@@ -503,13 +696,7 @@ void main() {
           if (name.didExceedMaxLines) {
             cut.add(language);
           }
-          final oneLine = (TextPainter(
-            text: name.text,
-            textDirection: TextDirection.ltr,
-            textScaler: name.textScaler,
-            maxLines: 1,
-          )..layout()).height;
-          return (name.size.height / oneLine).round();
+          return linesOf(name);
         }
 
         bindings.setActivators(turnRight, two);
@@ -543,6 +730,388 @@ void main() {
             'the fold the card saw',
       );
     });
+  });
+
+  // 🗣️two-chips-fold-a-shortcut-name-into-three-lines-Q2 b (유저 2026-12-15
+  // 「제안대로하자.」): 「이름은 64 px + … 를 지킨다. 그래도 모자라는 아주 작은
+  // 창에선 목록이 옆으로 스크롤」 · -Q3 b (「결정대로 추천대로하고」): 「보통
+  // 화면에선 스크롤 없음, 앱 창이 그보다 좁을 때만 목록 가로 스크롤」.
+  group('🗣️-Q2 b · Q3 b: a row\'s name keeps 64', () {
+    /// The user's number (「이름 바닥 64」), written here and not read from
+    /// the app: a floor the app lost must not take the pin with it.
+    const floor = 64.0;
+    final list = find.byKey(const ValueKey<String>('shortcut-action-list'));
+    final sidewaysScroller = find
+        .ancestor(
+          of: list,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.right,
+          ),
+        )
+        .first;
+    ScrollPosition sideways(WidgetTester tester) =>
+        tester.state<ScrollableState>(sidewaysScroller).position;
+    RenderParagraph nameOf(WidgetTester tester, Finder row) =>
+        tester.renderObject<RenderParagraph>(
+          find.descendant(of: row, matching: find.byType(EllipsisText)).first,
+        );
+
+    /// Presses open every fold shut in the list's view, one at a time.
+    Future<void> openShutFolds(WidgetTester tester) async {
+      final shut = find.byWidgetPredicate(
+        (widget) => widget is LayerFoldTwirl && !widget.expanded,
+      );
+      for (var turn = 0; turn < 100; turn += 1) {
+        final view = tester.getRect(list);
+        final centres = [
+          for (final twirl in shut.evaluate())
+            (twirl.renderObject! as RenderBox).localToGlobal(
+              (twirl.renderObject! as RenderBox).size.center(Offset.zero),
+            ),
+        ].where(view.contains);
+        if (centres.isEmpty) {
+          return;
+        }
+        await tester.tapAt(centres.first);
+        await tester.pump();
+      }
+    }
+
+    /// Every action row [bindings] lists, each laid out in turn and handed
+    /// to [each]: every shelf of the column picked — [shelfLaid] told —
+    /// every fold shut opened, and the list scrolled down a view at a time,
+    /// as it builds only what it shows.
+    Future<void> everyRow(
+      WidgetTester tester,
+      EditorShortcutBindings bindings, {
+      required void Function(ShortcutShelf shelf) shelfLaid,
+      required void Function(String id, Finder row) each,
+    }) async {
+      final ids = {for (final row in bindings.definitions) row.id};
+      final down = find
+          .descendant(of: list, matching: find.byType(Scrollable))
+          .first;
+      final rows = find.byWidgetPredicate(
+        (widget) =>
+            widget.key is ValueKey<String> &&
+            (widget.key! as ValueKey<String>).value.startsWith(
+              'shortcut-row-',
+            ),
+      );
+      String idOf(Element row) =>
+          (row.widget.key! as ValueKey<String>).value.substring(
+            'shortcut-row-'.length,
+          );
+      for (final place in ShortcutShelf.places) {
+        for (final shelf in place.shelves) {
+          await pick(tester, shelf);
+          shelfLaid(shelf);
+          final seen = <String>{};
+          tester.state<ScrollableState>(down).position.jumpTo(0);
+          await tester.pump();
+          for (var turn = 0; turn < 200; turn += 1) {
+            await openShutFolds(tester);
+            for (final id in rows.evaluate().map(idOf)) {
+              if (ids.contains(id) && seen.add(id)) {
+                each(id, find.byKey(ValueKey<String>('shortcut-row-$id')));
+              }
+            }
+            final at = tester.state<ScrollableState>(down).position;
+            if (at.pixels >= at.maxScrollExtent) {
+              break;
+            }
+            at.jumpTo(
+              math.min(
+                at.pixels + at.viewportDimension * 0.9,
+                at.maxScrollExtent,
+              ),
+            );
+            await tester.pump();
+          }
+          final listed = {
+            for (final key in rowsListed(tester))
+              key.substring('shortcut-row-'.length),
+          }.intersection(ids);
+          expect(seen, listed, reason: '${shelf.name}: every row laid out');
+        }
+      }
+    }
+
+    // ⛔ONE SCREEN IS ENOUGH: 878 wide. Its width share — under 439, half
+    // its width — is under 520, so the window stands at exactly its least —
+    // 520, or what its widest row needs — and every row is laid out at the
+    // narrowest it ever is. A wider screen only widens the window
+    // (max(least, share) ≥ least), and a row's name is its room less its
+    // keys, the keys no wider than min(0.6 · (row − face), room − 64): the
+    // name only grows with the window. ↩️A 1366 × 768 pass beside it
+    // doubled the time and pinned nothing more. 2400 tall: the window's
+    // height share lets the list show a long page of rows at a time.
+    for (final preset in ShortcutPreset.values) {
+      for (final language in AppLanguage.values) {
+        final held = '${preset.name} ${language.name}';
+        testWidgets('⛔on a screen with the room ($held), no list scrolls '
+            'sideways, and every name is one line and 64 wide or more — '
+            'exactly 64 on the row the window widened for', (tester) async {
+          final before = AppText.settings.value;
+          addTearDown(() => AppText.settings.value = before);
+          AppText.settings.value = AppLanguageSettings(
+            programLanguage: language,
+          );
+          final bindings = await pump(
+            tester,
+            bindings: EditorShortcutBindings()..setPreset(preset),
+            inTheAppsFaces: true,
+          );
+          await tester.binding.setSurfaceSize(const Size(878, 700));
+          await tester.pump();
+          final least = windowSize(tester).width;
+          await tester.binding.setSurfaceSize(const Size(878, 2400));
+          await tester.pump();
+          final window = windowSize(tester).width;
+          expect(
+            window,
+            least,
+            reason: '⛔premise: 2400 tall, the window is as wide as its '
+                'least still',
+          );
+          final names = <String, double>{};
+          await everyRow(
+            tester,
+            bindings,
+            shelfLaid: (shelf) => expect(
+              sideways(tester).maxScrollExtent,
+              0,
+              reason: '$held, ${shelf.name}: the list does not scroll '
+                  'sideways',
+            ),
+            each: (id, row) {
+              final name = nameOf(tester, row);
+              names[id] = name.size.width;
+              expect(linesOf(name), 1, reason: '$held, $id: one line');
+              final view = tester.getRect(sidewaysScroller);
+              final reset = tester.getRect(
+                find.byKey(ValueKey<String>('shortcut-reset-$id')),
+              );
+              expect(
+                reset.left >= view.left && reset.right <= view.right,
+                isTrue,
+                reason: '$held, $id: its buttons in the view',
+              );
+            },
+          );
+          final narrowest = names.values.reduce(math.min);
+          expect(
+            narrowest,
+            window > 520
+                ? closeTo(floor, 0.01)
+                : greaterThanOrEqualTo(floor - 0.01),
+            reason: '$held: the narrowest name (window $window, '
+                '${names.length} rows)',
+          );
+        });
+      }
+    }
+
+    // The 400 the card names (「앱 약 400 px」), in the Anicel preset.
+    // ↩️Clip Studio's longer name overflowed the line of the preset and the
+    // boards there in English and French — that line, not the list, and not
+    // this card's: its own card's pin is `the line of the preset and the
+    // boards`.
+    testWidgets('⛔where the window is narrower than its rows need, the list '
+        'scrolls sideways and nothing overflows — a name still exactly 64 '
+        'beside its widest key, which stands whole', (tester) async {
+      final before = AppText.settings.value;
+      addTearDown(() => AppText.settings.value = before);
+      const turnRight = EditorActionIds.canvasRotateCw;
+      const caret = SingleActivator(LogicalKeyboardKey.caret);
+      final widest = <(List<SingleActivator>, TouchGesture?)>[
+        // A pill: the widest of the row.
+        (
+          const [
+            SingleActivator(
+              LogicalKeyboardKey.f12,
+              control: true,
+              shift: true,
+              alt: true,
+            ),
+          ],
+          null,
+        ),
+        // The gesture's chip.
+        (const [caret], TouchGesture.threeFingerLongPress),
+        // One narrow pill, the hand after it: the two would stand on one
+        // line in their share of the row, but the name's floor folds them.
+        (const [caret], null),
+      ];
+      for (final language in AppLanguage.values) {
+        AppText.settings.value = AppLanguageSettings(programLanguage: language);
+        await tester.pumpWidget(const SizedBox());
+        final bindings = await pump(
+          tester,
+          bindings: EditorShortcutBindings()..setPreset(ShortcutPreset.anicel),
+          inTheAppsFaces: true,
+        );
+        await tester.binding.setSurfaceSize(const Size(878, 700));
+        await tester.pump();
+        final needed = windowSize(tester).width;
+        await tester.binding.setSurfaceSize(const Size(400, 700));
+        await tester.pump();
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: '${language.name}: nothing overflows',
+        );
+        expect(
+          windowSize(tester).width,
+          lessThan(needed),
+          reason: '⛔premise: a window narrower than its rows need',
+        );
+        expect(
+          sideways(tester).maxScrollExtent,
+          greaterThan(0),
+          reason: '${language.name}: the list scrolls sideways',
+        );
+
+        final label = actionLabelOf(bindings.definitionFor(turnRight)!);
+        await tester.enterText(search, label);
+        final row = find.byKey(
+          const ValueKey<String>('shortcut-row-$turnRight'),
+        );
+        for (final (keys, touch) in widest) {
+          bindings
+            ..setActivators(turnRight, keys)
+            ..setTouchGesture(turnRight, touch);
+          await tester.pump();
+          final held = '${language.name}, $keys $touch';
+          expect(tester.takeException(), isNull, reason: held);
+          expect(
+            rowsListed(tester),
+            ['shortcut-row-$turnRight'],
+            reason: '⛔premise: the row alone, so the list is its width',
+          );
+          expect(
+            nameOf(tester, row).size.width,
+            closeTo(floor, 0.01),
+            reason: '$held: the name at its floor',
+          );
+          for (final chip in find
+              .descendant(of: row, matching: find.byType(RawChip))
+              .evaluate()) {
+            final box = chip.renderObject! as RenderBox;
+            expect(
+              box.size.width,
+              greaterThanOrEqualTo(
+                box.getMaxIntrinsicWidth(double.infinity) - 0.01,
+              ),
+              reason: '$held: a key stands whole',
+            );
+          }
+        }
+      }
+    });
+  });
+
+  // 🗣️the-shortcut-windows-heading-overflows-in-a-narrow-app (found
+  // 2026-12-15 during two-chips-fold-a-shortcut-name-into-three-lines; the
+  // user's law there, -Q3 b 「창의 최소 폭을 줄들이 서는 폭으로」): the line of
+  // the preset and the boards is laid as a row of the list — the preset's
+  // name cut down to 64, the line scrolling sideways under that.
+  group('the line of the preset and the boards', () {
+    /// The user's number (「이름 바닥 64」), written here as the rows' pin
+    /// writes it.
+    const floor = 64.0;
+    final presetButton = find.byKey(const ValueKey<String>('shortcut-preset'));
+
+    /// The line itself: the box it scrolls sideways in under its least.
+    final line = find
+        .ancestor(of: presetButton, matching: find.byType(OverflowScrollers))
+        .first;
+
+    /// Whether a press in [control]'s middle reaches it, once it is brought
+    /// into view.
+    Future<bool> reached(WidgetTester tester, Finder control) async {
+      await tester.ensureVisible(control);
+      await tester.pump();
+      final box = tester.renderObject<RenderBox>(control);
+      final hits = tester.hitTestOnBinding(
+        box.localToGlobal(box.size.center(Offset.zero)),
+      );
+      return hits.path.any((entry) => entry.target == box);
+    }
+
+    // The app 878 wide is a screen with the room (`a row's name keeps 64`
+    // says why one is enough); 400 is the card's, where Clip Studio's name
+    // overflowed; 300 is under the line's least in every preset whose name
+    // is cut there, so it scrolls and the name stands at exactly its floor.
+    for (final preset in ShortcutPreset.values) {
+      testWidgets('⛔(${preset.name}) in every language nothing overflows, '
+          'every control on the line is reached, and the preset\'s name '
+          'stands whole with the room, cut to no less than 64 without it', (
+        tester,
+      ) async {
+        final before = AppText.settings.value;
+        addTearDown(() => AppText.settings.value = before);
+        for (final language in AppLanguage.values) {
+          AppText.settings.value = AppLanguageSettings(
+            programLanguage: language,
+          );
+          await tester.pumpWidget(const SizedBox());
+          await pump(
+            tester,
+            bindings: EditorShortcutBindings()..setPreset(preset),
+            inTheAppsFaces: true,
+          );
+          for (final app in const [878.0, 400.0, 300.0]) {
+            final held = '${language.name}, app $app';
+            await tester.binding.setSurfaceSize(Size(app, 700));
+            await tester.pump();
+            expect(tester.takeException(), isNull, reason: held);
+            final name = tester.renderObject<RenderParagraph>(
+              find.descendant(
+                of: presetButton,
+                matching: find.byType(EllipsisText),
+              ),
+            );
+            final whole = name.getMaxIntrinsicWidth(double.infinity);
+            final least = math.min(whole, floor);
+            expect(
+              name.size.width,
+              switch (app) {
+                878.0 => closeTo(whole, 0.01),
+                400.0 => greaterThanOrEqualTo(least - 0.01),
+                _ => closeTo(least, 0.01),
+              },
+              reason: '$held: the name (whole $whole)',
+            );
+            // The room the boards leave is the name's to be cut in, not the
+            // chip's to stand anywhere in: with the room the chip stands at
+            // the line's start, where it stood before the line was cut.
+            if (app == 878.0) {
+              expect(
+                tester.getRect(presetButton).left,
+                closeTo(tester.getRect(line).left, 0.01),
+                reason: '$held: the preset at the line\'s start',
+              );
+            }
+            for (final control in [
+              presetButton,
+              for (final board in KeyboardBoard.values)
+                find.byKey(
+                  ValueKey<String>('shortcut-board-pick-${board.name}'),
+                ),
+            ]) {
+              expect(
+                await reached(tester, control),
+                isTrue,
+                reason: '$held: $control reached',
+              );
+            }
+          }
+        }
+      });
+    }
   });
 
   // 🗣️the-shortcut-window-reads-like-the-pros-Q4 a (유저 2026-12-13,

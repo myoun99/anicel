@@ -9,6 +9,7 @@ import '../models/timeline_coverage.dart' show TimelineBlockEdge;
 import 'cut/cut_note_dialog.dart';
 import 'dialogs/cut_settings_window.dart';
 import 'editor_command_actions.dart';
+import 'dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import 'dialogs/behind_the_wait_window.dart';
 import 'dialogs/dialog_verb.dart';
 import 'dialogs/canvas_size_dialog.dart';
@@ -310,6 +311,24 @@ List<PanelFlyoutEntry> cutMenuEntries(
       onSelected: () =>
           unawaited(showConvertActiveCutToLinked(context, session)),
     ),
+    const PanelFlyoutDivider(),
+    // 🗣️I-227 (유저 2026-12-16): 「버튼 두개있고 … 컷을 새 프로젝트로 분리
+    // (컷 전부 한 프로젝트) · 컷을 새 프로젝트로 분리 (컷마다 한 프로젝트)」 —
+    // the cuts in hand, as the pill's other cut verbs take them.
+    for (final (id, oneEach) in const [
+      (EditorActionIds.cutSplitIntoOneProject, false),
+      (EditorActionIds.cutSplitEachIntoAProject, true),
+    ])
+      PanelFlyoutItem(
+        keyValue: '$id-button',
+        label: editorActionLabel(id),
+        shortcuts: [id],
+        icon: editorActionIcon(id),
+        enabled: session.cutsIntoNewProjects.canSplit,
+        onSelected: () => unawaited(
+          _splitCutsInHand(context, session, id, oneEach: oneEach),
+        ),
+      ),
     // NO push/pull here any more: it is ONE verb aimed at whatever is
     // selected, so it lives as ONE button pair on the rail's toolbar
     // (TimelineShiftButtons) rather than a cut-flavoured copy in this
@@ -321,6 +340,25 @@ List<PanelFlyoutEntry> cutMenuEntries(
     // delete (T24 유저 2026-08-13) — see the build method for why the
     // objection that kept it there expired.
   ];
+}
+
+/// The cuts in hand split out into new projects (I-227) behind the app's
+/// wait window, under [actionId]'s name — refused, as a copy is, where one
+/// holds a row this build has no word for.
+Future<void> _splitCutsInHand(
+  BuildContext context,
+  EditorSessionManager session,
+  String actionId, {
+  required bool oneEach,
+}) {
+  final split = session.cutsIntoNewProjects;
+  if (split.handHoldsUnreadRows) {
+    return refuseForUnreadRows(context);
+  }
+  return AppWaitWindow.working(editorActionLabel(actionId)).standBehind<void>(
+    context,
+    (report) => split.split(oneEach: oneEach, report: report),
+  );
 }
 
 /// The active cut's END LINE, asked in a window: where the cut's length

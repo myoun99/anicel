@@ -3,6 +3,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -18,13 +19,15 @@ import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
 import '../../helpers/fx_plugin_file.dart';
 
 /// 🗣️F-388 (유저 2026-10-17): 「키도 복붙기능 제대로 만들고 기존것들이랑 법
-/// 통일하고」 — and F-388-Q1 (10-20): 「프레임과 똑같이 끼워 넣기 — 그냥
-/// 생각할것도없이 프레임블록 복붙이랑 똑같은 규칙」.
+/// 통일하고」 — and F-713 (12-16): 「키는 블록처럼 익스포저를 가지고 있는
+/// 개념이 아니고 그 자리에 그냥 키 하나 만들뿐이란 느낌. 그러니 뒤를
+/// 밀어내지않음」. ↩️F-388-Q1 (10-20): 「프레임과 똑같이 끼워 넣기」 — every
+/// key after moved back by the copy's length.
 ///
-/// Keys in hand go down where the press stands as a frame copy's run does:
-/// standing, in at the playhead, every key from there on moved back by the
-/// copy's length; over a selection, the selection replaced and what follows
-/// it moved by the difference. 독립 붙여넣기 puts each key down unnamed.
+/// Keys in hand go down where the press stands: standing, at the playhead;
+/// over a selection, the selection's keys replaced — each key made on its
+/// frame, over the key there, and no other key moved. 독립 붙여넣기 puts
+/// each key down unnamed.
 ///
 /// The collaborator the paste lives in — named so `tool/mutation_run.dart`
 /// runs this file for it.
@@ -88,8 +91,8 @@ void main() {
     );
   }
 
-  test('standing, the keys go in at the playhead and every key from there '
-      'on moves back by the copy\'s length — the one standing there too', () {
+  test('🚨standing, the key is made at the playhead over the one there, and '
+      'no key after it moves', () {
     key('rotation', {3: 10, 7: 20, 12: 30});
     standOn('rotation', at: 7);
     pill.copyFrame();
@@ -99,11 +102,77 @@ void main() {
     expect(pill.canPasteIndependentFrame, isTrue);
     pill.pasteIndependentFrame();
 
-    expect(rotation(), {3: 20, 4: 10, 8: 20, 13: 30});
+    expect(rotation(), {3: 20, 7: 20, 12: 30});
   });
 
-  test('a header\'s copy goes in on every member — one with no key in it '
-      'takes the run too, its keys after moving back', () {
+  test('standing between keys, the key is made there and the keys after '
+      'stay where they stand', () {
+    key('rotation', {3: 10, 7: 20, 12: 30});
+    standOn('rotation', at: 12);
+    pill.copyFrame();
+
+    standOn('rotation', at: 5);
+    pill.pasteIndependentFrame();
+
+    expect(rotation(), {3: 10, 5: 30, 7: 20, 12: 30});
+  });
+
+  // F-713 asked of every family: each pastes through the one splice
+  // (`laneKeysSpliced`), and each keeps the keys after where they stand.
+  group('🚨every family of keys makes its key and moves none after it', () {
+    test('an effect\'s keys', () {
+      s.effectsAndFx.addEffectToActiveLayer(EffectKind.blur);
+      final blur = now().effects.single.id;
+      final lane = effectLaneId(blur, 'blurriness');
+      for (final (frame, value) in [(4, '40'), (12, '60')]) {
+        s.laneVerbs.setLaneValueAt(
+          before.id,
+          lane,
+          frame,
+          value,
+          frameIsGlobal: false,
+          description: 'Type',
+          scaleLinked: false,
+        );
+      }
+      standOn(lane, at: 4);
+      pill.copyFrame();
+      standOn(lane, at: 8);
+      pill.pasteIndependentFrame();
+
+      final keys = now().effects.single.parameterOf('blurriness').track.keys;
+      expect(keys.keys, [4, 8, 12]);
+    });
+
+    test('a name tag\'s keys', () {
+      final se = s.activeTrack.seLayers.first;
+      for (final (frame, value) in [(4, '40'), (12, '60')]) {
+        s.laneVerbs.setLaneValueAt(
+          se.id,
+          seNameTagSizeLaneId,
+          frame,
+          value,
+          frameIsGlobal: false,
+          description: 'Type',
+          scaleLinked: false,
+        );
+      }
+      PropertyTrack<double>? size() =>
+          s.activeTrack.seLayers.first.seNameTag?.track?.fontSize;
+      expect(size()?.keys.keys, [4, 12], reason: '⛔전제');
+      s.selectFrameIndex(4);
+      s.standOnRow(LaneRowAddress(se.id, seNameTagSizeLaneId));
+      pill.copyFrame();
+      s.selectFrameIndex(8);
+      s.standOnRow(LaneRowAddress(se.id, seNameTagSizeLaneId));
+      pill.pasteIndependentFrame();
+
+      expect(size()?.keys.keys, [4, 8, 12]);
+    });
+  });
+
+  test('a header\'s copy goes down on every member — one with no key in it '
+      'keeps its keys where they stand', () {
     key('rotation', {3: 10});
     key('opacity', {8: 0.5});
     standOn(transformGroupHeaderLane.laneId, at: 3);
@@ -113,7 +182,7 @@ void main() {
     pill.pasteIndependentFrame();
 
     expect(rotation(), {3: 10, 5: 10});
-    expect(now().transformTrack.opacity.keys.keys, [9]);
+    expect(now().transformTrack.opacity.keys.keys, [8]);
   });
 
   test('one lane pasted on a header goes on its own lane alone', () {
@@ -128,8 +197,8 @@ void main() {
     expect(now().transformTrack.opacity.keys, isEmpty);
   });
 
-  test('over a selection, the selection is replaced and what follows it '
-      'moves by the difference', () {
+  test('over a selection, the selection\'s keys are replaced and what '
+      'follows it stays where it stands', () {
     key('rotation', {3: 10, 7: 20, 12: 30, 15: 40});
     select('rotation', 2, 10);
     pill.copyFrame();
@@ -142,9 +211,36 @@ void main() {
 
     expect(
       rotation(),
-      {3: 10, 7: 20, 12: 10, 16: 20, 20: 40},
-      reason: '12 lifted with its frames, 15 moved by 8 − 3',
+      {3: 10, 7: 20, 12: 10, 15: 40, 16: 20},
+      reason: '12 taken off with the selection, 15 where it stood',
     );
+  });
+
+  // 검증/메인PC (2026-12-16, on 6d5d0fa97): a key taken off just before
+  // where the paste goes down, or just past the frames it replaces, was
+  // seen by no pin.
+  test('the keys just before a paste and just past what it replaces stay '
+      'on their frames — standing and over a selection', () {
+    key('rotation', {2: 9, 5: 1, 7: 3});
+    standOn('rotation', at: 2);
+    pill.copyFrame();
+
+    standOn('rotation', at: 6);
+    pill.pasteIndependentFrame();
+    expect(rotation(), {2: 9, 5: 1, 6: 9, 7: 3}, reason: 'standing');
+
+    key('rotation', {10: 1, 11: 2, 13: 3, 14: 4});
+    select('rotation', 11, 14);
+    pill.pasteIndependentFrame();
+    expect(rotation(), {
+      2: 9,
+      5: 1,
+      6: 9,
+      7: 3,
+      10: 1,
+      11: 9,
+      14: 4,
+    }, reason: 'over 11–13: 10 and 14 where they stood');
   });
 
   test('독립 붙여넣기 puts every key down unnamed — the copied one keeps its '
@@ -158,7 +254,7 @@ void main() {
 
     final keys = now().transformTrack.rotation.keys;
     expect(keys[2]?.name, isNull);
-    expect(keys[8]?.name, 'A', reason: 'the copied key, moved back by one');
+    expect(keys[7]?.name, 'A', reason: 'the copied key, where it stood');
   });
 
   test('a header\'s copy goes on a header lane by lane, and one lane on a '
@@ -582,7 +678,7 @@ void main() {
 
       final keys = now().transformTrack.rotation.keys;
       expect((keys[2]?.name, keys[2]?.value), ('A', 20));
-      expect((keys[8]?.name, keys[8]?.value), ('A', 20));
+      expect((keys[7]?.name, keys[7]?.value), ('A', 20));
     });
 
     test('has nothing to keep of unnamed keys — the independent paste alone '
@@ -618,7 +714,7 @@ void main() {
       expect(s.keyClipboard.pasteLinked(joinTakenNames: true), isNull);
       final keys = now().transformTrack.opacity.keys;
       expect((keys[2]?.name, keys[2]?.value), ('A', 0.3));
-      expect(keys[21]?.value, 0.3, reason: 'the name\'s key, moved back');
+      expect(keys[20]?.value, 0.3, reason: 'the name\'s key, where it stood');
     });
 
     test('a name only the keys a selection replaces held is free — the key '
@@ -648,7 +744,7 @@ void main() {
     pill.copyFrame();
     standOn('rotation', at: 0);
     pill.pasteIndependentFrame();
-    expect(rotation(), {0: 10, 4: 10, 8: 20}, reason: '⛔전제');
+    expect(rotation(), {0: 10, 3: 10, 7: 20}, reason: '⛔전제');
 
     s.undo();
     expect(rotation(), {3: 10, 7: 20});

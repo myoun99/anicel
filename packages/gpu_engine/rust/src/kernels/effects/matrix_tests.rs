@@ -8,33 +8,60 @@ use std::sync::OnceLock;
 
 use super::tests::{rgba, run_cases};
 use super::{MATRIX_WGSL, MATRIX_WORDS, matrix_words};
+use crate::kernels::blend::BLEND_WGSL;
 use crate::kernels::composite::tests::mix;
-use crate::kernels::shared::pipeline;
+use crate::kernels::shared::{ISQRT_WGSL, pipeline};
 use crate::testing::{assert_pinned, first_engine};
 
 pub(crate) type Matrix = [f64; MATRIX_WORDS];
 
-/// The matrix's cases, compiled once for the whole test process.
-fn compiled() -> &'static wgpu::ComputePipeline {
-    static PIPELINE: OnceLock<wgpu::ComputePipeline> = OnceLock::new();
-    PIPELINE.get_or_init(|| {
-        let sources = [MATRIX_WGSL, include_str!("matrix_cases.wgsl")];
-        pipeline(first_engine(), &sources, "run_matrices")
+/// matrix_cases.wgsl's entry points.
+const ENTRIES: [&str; 3] = ["run_matrices", "run_matrices_widened", "run_matrices_16"];
+
+/// The matrix's cases at entry point `ENTRIES[entry]`, compiled once for
+/// the whole test process.
+fn compiled(entry: usize) -> &'static wgpu::ComputePipeline {
+    static PIPELINES: [OnceLock<wgpu::ComputePipeline>; 3] = [const { OnceLock::new() }; 3];
+    PIPELINES[entry].get_or_init(|| {
+        let sources = [ISQRT_WGSL, BLEND_WGSL, MATRIX_WGSL, include_str!("matrix_cases.wgsl")];
+        pipeline(first_engine(), &sources, ENTRIES[entry])
     })
+}
+
+fn tables(matrices: &[Matrix]) -> Vec<u32> {
+    matrices
+        .iter()
+        .flat_map(|matrix| matrix_words(matrix).expect("a matrix in range"))
+        .collect()
 }
 
 /// Each pixel through its matrix of `matrices` on the GPU — `(matrix,
 /// texel)` a case — and the words that came out.
 fn through(matrices: &[Matrix], cases: &[(usize, u32)]) -> Vec<u32> {
-    let tables: Vec<u32> = matrices
-        .iter()
-        .flat_map(|matrix| matrix_words(matrix).expect("a matrix in range"))
-        .collect();
+    through_at(0, matrices, cases)
+}
+
+/// [`through`] at entry point `ENTRIES[entry]` — the widened one's words
+/// as the bytes' are.
+fn through_at(entry: usize, matrices: &[Matrix], cases: &[(usize, u32)]) -> Vec<u32> {
     let words: Vec<u32> = cases
         .iter()
         .flat_map(|&(matrix, texel)| [(matrix * MATRIX_WORDS) as u32, texel])
         .collect();
-    run_cases(compiled(), &tables, &words, cases.len())
+    run_cases(compiled(entry), &tables(matrices), &words, cases.len())
+}
+
+/// Each straight pixel on the 16-bit scale through `matrix` — matrix_16's
+/// own cases — and the pixels that came out.
+fn each_16(matrix: Matrix, pixels: &[[u32; 4]]) -> Vec<[u32; 4]> {
+    let words: Vec<u32> = pixels
+        .iter()
+        .flat_map(|&[r, g, b, a]| [0, r | (g << 16), b | (a << 16)])
+        .collect();
+    run_cases(compiled(2), &tables(&[matrix]), &words, pixels.len() * 2)
+        .chunks_exact(2)
+        .map(|pair| [pair[0] & 0xffff, pair[0] >> 16, pair[1] & 0xffff, pair[1] >> 16])
+        .collect()
 }
 
 /// Every pixel of `pixels` through `matrix`.
@@ -141,11 +168,22 @@ fn every_channel_clamps_to_a_byte_both_ways() {
 /// what the third column adds.
 #[test]
 fn the_largest_multipliers_sum_without_wrapping() {
+    assert_eq!(each(widest(), &[rgba(2, 2, 7, 9)]), [rgba(255, 0, 7, 9)]);
+}
+
+fn widest() -> Matrix {
     let mut wide = identity();
     wide = with_row(wide, 0, [32767.0, 0.0, 0.0, 0.0, 0.0]);
     wide = with_row(wide, 1, [0.0, -32767.0, 0.0, 0.0, 255.0]);
-    wide = with_row(wide, 2, [32767.75, -32767.75, 1.0, 0.0, 0.0]);
-    assert_eq!(each(wide, &[rgba(2, 2, 7, 9)]), [rgba(255, 0, 7, 9)]);
+    with_row(wide, 2, [32767.75, -32767.75, 1.0, 0.0, 0.0])
+}
+
+/// Every row at the range's end over every channel, the first adding and
+/// the second taking away: past what an i32 holds 256 times over.
+fn steepest() -> Matrix {
+    let mut steep = identity();
+    steep = with_row(steep, 0, [32767.0; 5]);
+    with_row(steep, 1, [-32767.0, -32767.0, -32767.0, -32767.0, 0.0])
 }
 
 #[test]
@@ -171,10 +209,8 @@ fn a_matrix_is_its_words_in_range_and_nothing_past_it() {
 }
 
 /// Four matrices with no exact sums — a turn of the colours, a contrast, a
-/// tint and one that mixes every channel into every other — over a hashed
-/// 64 × 64 picture: the ledger's.
-#[test]
-fn every_device_runs_the_pinned_matrices() {
+/// tint and one that mixes every channel into every other.
+fn pinned() -> [Matrix; 4] {
     let turned = [
         0.7713, 0.5521, -0.3234, 0.0, 0.0, //
         -0.1782, 1.1004, 0.0778, 0.0, 0.0, //
@@ -192,7 +228,13 @@ fn every_device_runs_the_pinned_matrices() {
         -0.4, 0.2, 0.9, 0.3, 3.3, //
         0.1, -0.2, 0.3, 0.8, 5.5,
     ];
-    let matrices = [turned, graded(1.37, -41.2), tint, mixed];
+    [turned, graded(1.37, -41.2), tint, mixed]
+}
+
+/// [`pinned`] over a hashed 64 × 64 picture: the ledger's.
+#[test]
+fn every_device_runs_the_pinned_matrices() {
+    let matrices = pinned();
     let cases: Vec<(usize, u32)> = (0..matrices.len())
         .flat_map(|matrix| (0..64 * 64).map(move |at| (matrix, mix(at ^ 0x2545_f491))))
         .collect();
@@ -201,4 +243,92 @@ fn every_device_runs_the_pinned_matrices() {
     assert!(tinted.iter().all(|word| word & 0xff_ffff == rgba(231, 17, 88, 0)));
     let bytes: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
     assert_pinned("effects/colour-matrix", &bytes);
+}
+
+/// 🚨A byte b widened to 257·b and run on the 16-bit scale is the byte's
+/// matrix once rounded back (matrix.wgsl's matrix_16): the matrices here,
+/// the ledger's and those at the range's end, over a hashed picture and
+/// every byte in every channel — so a chain that hands a colour its pixels
+/// unrounded runs the walk's very matrix (I-226 ①).
+#[test]
+fn a_byte_widened_runs_the_bytes_own_matrix() {
+    let mut matrices = pinned().to_vec();
+    matrices.extend([
+        graded(1.5, -63.75),
+        graded(1.0, 0.5),
+        graded(1.0, -0.5),
+        with_row(graded(4.0, -300.0), 3, [0.0, 0.0, 0.0, 4.0, -300.0]),
+        with_row(identity(), 0, [-0.25, 0.0, 0.0, 0.0, 100.0]),
+        widest(),
+        steepest(),
+    ]);
+    let pixels: Vec<u32> = (0..64 * 64)
+        .map(|at| mix(at ^ 0x6a09_e667))
+        .chain((0..256).map(|v| rgba(v, 255 - v, (v * 7) % 256, (v * 13 + 5) % 256)))
+        .chain((0..256).map(|v| rgba(v, v, v, v)))
+        .collect();
+    let cases: Vec<(usize, u32)> = (0..matrices.len())
+        .flat_map(|matrix| pixels.iter().map(move |&texel| (matrix, texel)))
+        .collect();
+    let bytes = through(&matrices, &cases);
+    assert_eq!(through_at(1, &matrices, &cases), bytes);
+    assert!(bytes.iter().any(|&word| word & 0xff == 255) && bytes.iter().any(|&word| word & 0xff == 0));
+}
+
+/// A channel on the 16-bit scale is its row's sum at 257 times a byte's
+/// translation, rounded once, half up, and clamped: worked out by hand.
+#[test]
+fn a_pixel_on_the_16_bit_scale_rounds_its_sum_once() {
+    let pixels = [[0x1234, 0xfedc, 0x0001, 0x8000]];
+    assert_eq!(each_16(identity(), &pixels), pixels);
+    // 1.5·c − 63.75·257: 43616.25, 0.75 and −0.75.
+    let contrast = each_16(graded(1.5, -63.75), &[[40000, 10923, 10922, 0x8001]]);
+    assert_eq!(contrast, [[43616, 1, 0, 0x8001]]);
+    // c + 128.5.
+    let lifted = each_16(graded(1.0, 0.5), &[[0, 1000, 65535, 7]]);
+    assert_eq!(lifted, [[129, 1129, 65535, 7]]);
+    // 20000 − 1000 + 200 + 200 − 899.5.
+    let weighed = with_row(identity(), 0, [0.5, -0.25, 0.125, 0.0625, -3.5]);
+    assert_eq!(each_16(weighed, &[[40000, 4000, 1600, 3200]]), [[18501, 4000, 1600, 3200]]);
+    // 25700 − 0.25, − 0.5 and − 0.75.
+    let lowered = with_row(identity(), 0, [-0.25, 0.0, 0.0, 0.0, 100.0]);
+    let lowered = each_16(lowered, &[[1, 7, 8, 9], [2, 7, 8, 9], [3, 7, 8, 9]]);
+    let reds: Vec<u32> = lowered.iter().map(|&[red, ..]| red).collect();
+    assert_eq!(reds, [25700, 25700, 25699]);
+}
+
+/// A multiplier's low half over a channel's high byte passes 2^16, and
+/// what passes is carried whole: 65535/65536 of 65535, 43981 and 256, and
+/// 32769/65536 of 43981 (21991.17).
+#[test]
+fn what_a_low_half_carries_is_kept() {
+    let just_under = graded(65535.0 / 65536.0, 0.0);
+    let pixels = [[65535, 0xabcd, 256, 0x4321]];
+    assert_eq!(each_16(just_under, &pixels), [[65534, 43980, 256, 0x4321]]);
+    let half_past = with_row(identity(), 0, [32769.0 / 65536.0, 0.0, 0.0, 0.0, 0.0]);
+    assert_eq!(each_16(half_past, &[[0xabcd, 1, 2, 3]]), [[21991, 1, 2, 3]]);
+}
+
+/// A row whose high bytes alone weigh 2^22 or past it is past the scale on
+/// their side, whatever the rest: 32767 of 0x8100 and 0xff00 less 0x0100
+/// one way and the other — and four channels of 0xffff at the range's end,
+/// past what an i32 holds 256 times over, the same.
+#[test]
+fn a_sum_past_the_scale_by_its_high_bytes_is_clamped_by_their_sign() {
+    let wide = with_row(widest(), 2, [32767.0, -32767.0, 0.0, 0.0, 0.0]);
+    let pixels = [
+        [3, 2, 0, 9],
+        [0x8100, 0x8100, 0, 9],
+        [0xff00, 0x0100, 0, 9],
+        [0x0100, 0xff00, 0, 9],
+    ];
+    let wanted = [
+        [65535, 1, 32767, 9],
+        [65535, 0, 0, 9],
+        [65535, 0, 65535, 9],
+        [65535, 0, 0, 9],
+    ];
+    assert_eq!(each_16(wide, &pixels), wanted);
+    let whitest = [[0xffff; 4]];
+    assert_eq!(each_16(steepest(), &whitest), [[65535, 0, 65535, 65535]]);
 }

@@ -132,19 +132,20 @@ class _WorkspaceStripButtons {
   /// Whether the button [carried] may stand in the empty [slotId]: what it
   /// holds may stand there ([_WorkspaceDocks._placeHolds]) — on the top
   /// strip a button per panel (I-147-Q2 a), so there must be a slot for
-  /// each.
+  /// each that goes, and what cannot lie on the floor stays behind
+  /// ([_WorkspaceRail.floorPanelsOf]).
   bool _canTakeGroup(String slotId, _StripGroupDragData carried) {
-    final tabs = _state._layout.tabsIn(carried.groupId);
-    if (!_state._docks._placeHolds(slotId, tabs)) {
-      return false;
-    }
     if (!_WorkspaceRail.isTopSlot(slotId)) {
-      return true;
+      return _state._docks._placeHolds(
+        slotId,
+        _state._layout.tabsIn(carried.groupId),
+      );
     }
+    final going = _state._rail.floorPanelsOf(carried.groupId, slotId);
     final free = _WorkspaceRail._topSlotIds().where(
       (id) => _state._layout.tabsIn(id).isEmpty,
     );
-    return free.length >= tabs.length;
+    return going.isNotEmpty && free.length >= going.length;
   }
 
   /// Whether the button [carried] may JOIN the group of the rail button

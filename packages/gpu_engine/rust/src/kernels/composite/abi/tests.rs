@@ -115,13 +115,13 @@ fn a_plan_built_call_by_call_composites_as_one_built_in_rust() {
         gpu_engine_plan_open(plan, false);
         assert_eq!(gpu_engine_plan_row(plan, 0, -1, -1, -1, IDENTITY.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 65535, NORMAL), 1);
         assert_eq!(gpu_engine_plan_row(plan, 1, 0, -1, -1, POSED.as_ptr(), 2.0, PICK, 3 * TILE, TILE, 41000, SCREEN), 1);
-        gpu_engine_plan_close(plan, 40000, MULTIPLY, -1, -1, 65535);
+        gpu_engine_plan_close(plan, 40000, MULTIPLY, -1, -1);
         gpu_engine_plan_open(plan, false);
         assert_eq!(gpu_engine_plan_row(plan, 1, -1, -1, -1, IDENTITY.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 65535, NORMAL), 1);
         gpu_engine_plan_open(plan, true);
         assert_eq!(gpu_engine_plan_row(plan, 0, -1, -1, -1, OVER.as_ptr(), 1.0, NEAREST, 3 * TILE, TILE, 30000, MULTIPLY), 1);
         gpu_engine_plan_close_atop(plan);
-        gpu_engine_plan_close(plan, 50000, NORMAL, 1, -1, 65535);
+        gpu_engine_plan_close(plan, 50000, NORMAL, 1, -1);
     }
     let sets = [
         TileSet { x0: 0, y0: 0, columns: 2, rows: 1, tiles: vec![Some(at[0]), Some(at[1])] },
@@ -289,7 +289,7 @@ fn lens_words(rest: [f64; 5]) -> [f64; 13] {
 }
 
 /// The lens of `l`, as `gpu_engine_plan_chain_lens` reads it.
-fn lens_of(l: &[f64; 13], linear: bool, paper: Option<[i32; 4]>) -> Lens {
+fn lens_of(l: &[f64; 13], linear: bool, paper: Option<Paper>) -> Lens {
     let (sides, _) = hexagon();
     Lens {
         iris: Iris {
@@ -364,16 +364,28 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         assert_eq!(gpu_engine_plan_chain_keys(plan, 0, 0), 0);
         let blurred = gpu_engine_plan_chain_gaussian(plan, 0, sigmas.as_ptr(), reaches.as_ptr(), repeat.as_ptr(), 1, repeat.as_ptr());
         assert_eq!(blurred, 0);
-        assert_eq!(gpu_engine_plan_chain_line(plan, 0, plate.as_ptr(), taps.as_ptr(), passes.as_ptr(), 2), 0);
-        let lensed = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), true, paper.as_ptr(), 0);
+        let refused = gpu_engine_plan_chain_line(plan, 0, plate.as_ptr(), 4, taps.as_ptr(), passes.as_ptr(), 2);
+        assert_eq!(refused, -1, "an edge of 4");
+        assert_eq!(gpu_engine_plan_chain_line(plan, 0, plate.as_ptr(), 3, taps.as_ptr(), passes.as_ptr(), 2), 0);
+        for (on, edge) in [(paper.as_ptr(), 0), (std::ptr::null(), 2), (paper.as_ptr(), 4)] {
+            let refused = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), true, on, edge, 0);
+            assert_eq!(refused, -1, "an edge of {edge}, a paper or none");
+        }
+        let lensed = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), true, paper.as_ptr(), 2, 0);
         assert_eq!(lensed, 0);
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 0, 30000, 0), 0);
         assert_eq!(gpu_engine_plan_chain(plan, 0, 0, 3, 1), 1);
-        let across = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 0, wide.as_ptr());
+        let past = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 4, wide.as_ptr());
+        assert_eq!(past, -1, "an edge past the menu's four");
+        let across = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 3, wide.as_ptr());
         assert_eq!(across, 0);
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 1), 0);
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 65536, 1), -1, "a mix past whole");
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 2), -1, "against neither");
         gpu_engine_plan_open(plan, false);
         assert_eq!(gpu_engine_plan_row(plan, 0, -1, 0, -1, POSED.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 60000, MULTIPLY), 1);
         assert_eq!(gpu_engine_plan_row(plan, 0, -1, -1, 0, IDENTITY.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 50000, SCREEN), 1);
-        gpu_engine_plan_close(plan, 45000, NORMAL, -1, 1, 40000);
+        gpu_engine_plan_close(plan, 45000, NORMAL, -1, 1);
     }
     let sets = [
         TileSet { x0: 0, y0: 0, columns: 2, rows: 1, tiles: vec![Some(at[0]), Some(at[1])] },
@@ -409,8 +421,13 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                     edge: Edge::Repeat,
                     puts: repeat,
                 }),
-                Op::Line { plate, passes: vec![line(0), line(1)] },
-                Op::Lens { picture, lens: lens_of(&lens, true, Some(paper)), map: Some(drawn) },
+                Op::Line { plate, edge: Edge::Wrap, passes: vec![line(0), line(1)] },
+                Op::Lens {
+                    picture,
+                    lens: lens_of(&lens, true, Some(Paper { rect: paper, edge: Edge::Reflect })),
+                    map: Some(drawn),
+                },
+                Op::Mix { mix: 30000, against: Against::Op },
             ],
             rect: TileRect { x0: 0, y0: 0, columns: 2, rows: 1 },
             held: None,
@@ -420,9 +437,9 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 across: Way { sigma: 0.7, reach: 2 },
                 down: Way { sigma: 0.0, reach: 0 },
                 picture: wide,
-                edge: Edge::Nothing,
+                edge: Edge::Wrap,
                 puts: wide,
-            })],
+            }), Op::Mix { mix: 40000, against: Against::Head }],
             rect: TileRect { x0: 0, y0: 0, columns: 3, rows: 1 },
             held: None,
         },
@@ -431,7 +448,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         Step::Open,
         row(0, Some(0), None, map(POSED, ResampleMode::Blend), 60000, MULTIPLY),
         row(0, None, Some(0), map(IDENTITY, ResampleMode::Blend), 50000, SCREEN),
-        Step::Close { opacity: 45000, mode: NORMAL, matrix: None, chain: Some(BufferChain { chain: 1, mix: 40000 }) },
+        Step::Close { opacity: 45000, mode: NORMAL, matrix: None, chain: Some(1) },
     ];
     let built = ran(&pool, plan, [0, 0, 300, 120]).unwrap_or_else(|| panic!("{}", last_error()));
     // SAFETY: `plan` came from `gpu_engine_plan_new`.
@@ -461,7 +478,7 @@ fn a_map_laid_from_a_run_is_read_as_its_tiles() {
         gpu_engine_plan_set(plan, 0, 0, 3, 1, words.as_ptr());
         assert_eq!(gpu_engine_plan_map_laid(plan, out, 2, 90.0, false), 0);
         gpu_engine_plan_chain(plan, 0, 0, 3, 1);
-        gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), false, std::ptr::null(), 0);
+        gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), false, std::ptr::null(), 0, 0);
         gpu_engine_plan_row(plan, 0, -1, -1, 0, IDENTITY.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 65535, NORMAL);
         out
     };
@@ -515,7 +532,7 @@ fn what_a_chain_s_call_refuses_says_why() {
         assert_eq!(gpu_engine_plan_chain_keys(plan, 0, 1), -1);
         assert!(last_error().contains("no key chain 1"), "{}", last_error());
         gpu_engine_plan_chain(plan, 0, 0, 1, 1);
-        let lensed = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), false, std::ptr::null(), 0);
+        let lensed = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), false, std::ptr::null(), 0, 0);
         assert_eq!(lensed, -1);
         assert!(last_error().contains("no blur map 0"), "{}", last_error());
         assert_eq!(gpu_engine_plan_map_drawn(plan, 1, 0, 0.0, false), -1);
@@ -818,7 +835,7 @@ fn a_buffer_closed_as_a_row_whose_pose_lands_nothing_is_taken_out() {
         gpu_engine_plan_open(plan, false);
         gpu_engine_plan_open(plan, false);
         gpu_engine_plan_row(plan, 0, -1, -1, -1, IDENTITY.as_ptr(), 1.0, BLEND, TILE, TILE, 65535, NORMAL);
-        gpu_engine_plan_close(plan, 65535, NORMAL, -1, -1, 65535);
+        gpu_engine_plan_close(plan, 65535, NORMAL, -1, -1);
         gpu_engine_plan_row(plan, 0, -1, -1, -1, IDENTITY.as_ptr(), 1.0, BLEND, TILE, TILE, 65535, NORMAL);
         let closed = gpu_engine_plan_close_row(plan, -1, own.as_ptr(), -1, nowhere.as_ptr(), 1.0, BLEND, TILE, TILE, 65535, NORMAL);
         assert_eq!(closed, 0);
@@ -1218,7 +1235,7 @@ fn a_screen_is_weighed_as_its_tiles_lie_once_a_rest_s_folds_are_through() {
         let weighed = || screens.map(|screen| gpu_engine_screen_bytes(screen));
         assert_eq!(weighed(), [2 * TILE_BYTES, 0], "the premise: as they were made");
         let rest = folded_tests::numbered();
-        gpu_engine_pictures_rest(&engine, folded_tests::told, rest);
+        gpu_engine_pictures_rest(&engine, Listener::of(folded_tests::told), rest);
         let told = folded_tests::told_within(rest, A_REST_S_FOLDS);
         assert_eq!(told, Some(true), "the rest tells its caller the pictures were weighed again");
         let folded = engine.pictures.held_bytes();
@@ -1262,7 +1279,7 @@ fn a_plan_is_weighed_on_the_engines_thread_behind_what_was_composed_before_it() 
         let told = || std::mem::take(&mut *WEIGHS_TOLD.lock().unwrap_or_else(PoisonError::into_inner));
         assert_eq!(gpu_engine_plan_weighed(plan), -1, "before any weigh");
         let open = held(&engine);
-        gpu_engine_plan_weigh(plan, &engine, &pool, extent.as_ptr(), told_a_weigh, 7);
+        gpu_engine_plan_weigh(plan, &engine, &pool, extent.as_ptr(), Listener::of(told_a_weigh), 7);
         assert_eq!((gpu_engine_plan_weighed(plan), told()), (-1, vec![]), "nothing is weighed on its caller's thread");
         open.send(()).expect("the engine's thread waits");
         done_here(&engine).expect("weighed");
@@ -1270,7 +1287,7 @@ fn a_plan_is_weighed_on_the_engines_thread_behind_what_was_composed_before_it() 
         let screen = gpu_engine_screen_new(&engine, extent.as_ptr(), 1.0);
         let open = held(&engine);
         gpu_engine_screen_compose(screen, &composite, &engine, &pool, plan, extent.as_ptr());
-        gpu_engine_plan_weigh(plan, &engine, &pool, extent.as_ptr(), told_a_weigh, 8);
+        gpu_engine_plan_weigh(plan, &engine, &pool, extent.as_ptr(), Listener::of(told_a_weigh), 8);
         assert_eq!(gpu_engine_screen_bytes(screen), 0, "premise: the compose is on its way still");
         open.send(()).expect("the engine's thread waits");
         done_here(&engine).expect("composed and weighed");
@@ -1281,7 +1298,7 @@ fn a_plan_is_weighed_on_the_engines_thread_behind_what_was_composed_before_it() 
             "behind the compose: its picture's tiles are held"
         );
         gpu_engine_screen_free(screen);
-        gpu_engine_plan_weigh(plan, &engine, &pool, extent.as_ptr(), told_a_weigh, 9);
+        gpu_engine_plan_weigh(plan, &engine, &pool, extent.as_ptr(), Listener::of(told_a_weigh), 9);
         done_here(&engine).expect("let go and weighed");
         assert_eq!((gpu_engine_plan_weighed(plan), told()), (2, vec![(9, true)]), "its picture let go: made again");
         gpu_engine_plan_free(plan);
@@ -1328,7 +1345,7 @@ fn a_compose_is_told_by_the_stamps_as_it_was_called() {
         assert!(gpu_engine_pool_release(&mut pool, at[0].page, at[0].slot));
         let (mut page, mut slot) = (u16::MAX, u16::MAX);
         let tiles = [next.as_ptr()];
-        let stored = gpu_engine_pool_store(&mut pool, &engine, cel.0, tiles.as_ptr(), 1, &mut page, &mut slot, told_nothing, 0);
+        let stored = gpu_engine_pool_store(&mut pool, &engine, cel.0, tiles.as_ptr(), 1, &mut page, &mut slot, Listener::of(told_nothing), 0);
         assert_eq!((stored, page, slot), (1, at[0].page, at[0].slot), "premise: the slot let go is handed out again");
         gpu_engine_screen_compose(screens[1], &composite, &engine, &pool, plan, extent.as_ptr());
         open.send(()).expect("the engine's thread waits");

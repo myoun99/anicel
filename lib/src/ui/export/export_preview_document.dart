@@ -5,10 +5,17 @@ import '../../models/canvas_size.dart';
 import '../../services/media/viewer_document.dart';
 import 'offscreen_raster.dart';
 
-/// What the file under preview IS — which is what the panel showing it
+/// What the file a tab writes IS — which is what the panel showing it
 /// wears (F-289, 유저 2026-10-06: 「이 캔버스 베이스패널은 형식에 따라
 /// 나누기로하자」; of this window: the Sequence and Image tabs stand on the
 /// transport, the Conte tab turns its pages, and a cel is one picture).
+///
+/// It is the TAB's, not a document's: the band under the preview keeps its
+/// place while there is nothing to write too (🗣️H92-Q1 「자리는 남기고
+/// 비운다」 · -Q2 「빈 자리로 남긴다」). ↩️Till 12-15 a document carried it,
+/// and a tab with nothing to write had no band — the picture's place grew
+/// by it, and shrank back once a cel was drawn (검증/서피스 12-15, card
+/// a-still-picture-preview-shows-no-playbar).
 enum ExportPreviewShape {
   /// It runs in time: the transport's rows stand under it.
   runs,
@@ -17,7 +24,9 @@ enum ExportPreviewShape {
   /// place (F-383).
   book,
 
-  /// One picture, with neither.
+  /// One picture: the transport's place stands under it, empty — a still's
+  /// ([TransportBar] of one frame). The pictures beside it are turned by
+  /// the list they stand in, not by the band.
   single,
 }
 
@@ -37,7 +46,6 @@ class ExportPreviewDocument implements ViewerDocument {
   const ExportPreviewDocument({
     required this.subject,
     required this.look,
-    required this.shape,
     required this.pageCount,
     required this.sizeOf,
     required this.renderAt,
@@ -56,8 +64,6 @@ class ExportPreviewDocument implements ViewerDocument {
   /// documents of one subject with equal looks draw the same pictures, and
   /// the panel keeps what it has rendered for as long as the look stands.
   final Object look;
-
-  final ExportPreviewShape shape;
 
   @override
   final int pageCount;
@@ -84,7 +90,6 @@ class ExportPreviewDocument implements ViewerDocument {
   ExportPreviewDocument lookingAlso(Object more) => ExportPreviewDocument(
     subject: subject,
     look: (look, more),
-    shape: shape,
     pageCount: pageCount,
     sizeOf: sizeOf,
     renderAt: renderAt,

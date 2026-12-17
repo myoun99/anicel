@@ -1976,7 +1976,14 @@ void main() {
   /// top to bottom, one arm a row. 🔬`clean_code_diff` over master
   /// (`5c83beb7a`), the lane rebased on it, names that one added and
   /// nothing gone; master's own count is the one less.
-  const longBodies = 397;
+  ///
+  /// ⚠️397 → 398 on 2026-12-16, one named (I-224, the device's fx
+  /// presets): `HomePageState._openSession` builds a project's
+  /// workspace with the app's one of each library beside it, and the fx
+  /// presets came beside the fx plug-ins and the sheet forms, a line of
+  /// the list it hands on. 🔬`clean_code_diff` over master (`93f7eabc3`,
+  /// the lane rebased on it) names that one added and nothing gone.
+  const longBodies = 398;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///

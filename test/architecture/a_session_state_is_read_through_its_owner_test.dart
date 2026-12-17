@@ -153,9 +153,11 @@ const _readers = <String, (int, String)>{
         'it runs',
   ),
   'lib/src/ui/session/frame_clipboard.dart': (
-    2,
+    4,
     'the clipboard\'s band — its rows, length and start — cut band first, '
-        'else the track band\'s conte lines (conteLinePieces)',
+        'else the track band\'s conte lines (conteLinePieces); and, as '
+        'cell_verbs does, both bands to Transitions.transitionStartsHeldBy — '
+        'the transition spans a copy of the band takes (F-715)',
   ),
   'lib/src/ui/session/frame_range_move_drag.dart': (
     1,

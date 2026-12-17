@@ -4,6 +4,7 @@ import 'camera_moves.dart';
 import 'camera_work_marks.dart' show cameraKeyLabel;
 import 'cut.dart';
 import 'cut_id.dart';
+import 'exposure_instruction.dart' show StrengthWords;
 import 'frame.dart'
     show DrawingHead, InbetweenMark, defaultUnnamedDrawingMark, drawingHeadOf;
 import 'frame_id.dart';
@@ -463,6 +464,10 @@ class TimesheetDocument {
     // a test lays shorter pages with it.
     int? pageSeconds,
     CameraInstructionDef? Function(String instructionId)? instructionDefById,
+    // The words a direction block's strength prints as after its name, in
+    // the notation language (I-225-Q3) — `cutSheetDocument`'s; none prints
+    // the name alone.
+    StrengthWords? strengthWords,
     // TRACK-owned SE rows (global-frame timelines) shown windowed to this
     // cut; [cutStartFrame] is the cut's global start on its track.
     List<Layer> trackSeLayers = const [],
@@ -572,6 +577,7 @@ class TimesheetDocument {
       cut: cut,
       rowCount: rowCount,
       instructionDefById: instructionDefById,
+      strengthWords: strengthWords,
     );
     final actionSlots = celBlocks.action;
     final seColumnSlots = _slotCount(seColumnCount, seSlots);
@@ -934,6 +940,7 @@ class TimesheetDocument {
     required Layer layer,
     required int rowCount,
     CameraInstructionDef? Function(String instructionId)? defById,
+    StrengthWords? strengthWords,
   }) {
     final cells = List<TimesheetCell>.filled(rowCount, TimesheetCell.blank);
     for (final entry in layer.instructions.entries) {
@@ -947,7 +954,10 @@ class TimesheetDocument {
       final markType = event.markIn(defById);
       cells[start] = TimesheetCell(
         TimesheetCellKind.instructionStart,
-        label: event.displayLabel(event.defIn(defById)),
+        label: event.displayLabel(
+          event.defIn(defById),
+          strengthWords: strengthWords,
+        ),
         spanLength: spanLength,
         spanOffset: 0,
         markType: markType,
@@ -1471,6 +1481,7 @@ class _CameraColumns {
     required this.cut,
     required this.rowCount,
     required this.instructionDefById,
+    required this.strengthWords,
   });
 
   final int transitionSlot;
@@ -1481,6 +1492,7 @@ class _CameraColumns {
   final Cut cut;
   final int rowCount;
   final CameraInstructionDef? Function(String instructionId)? instructionDefById;
+  final StrengthWords? strengthWords;
 
   /// The row whose instructions [slot] shows: the transition row on its
   /// slot, an instruction row on the slots after it, nothing elsewhere.
@@ -1514,6 +1526,7 @@ class _CameraColumns {
               layer: instructionLayer,
               rowCount: rowCount,
               defById: instructionDefById,
+              strengthWords: strengthWords,
             )
           : TimesheetDocument._blankCells(rowCount),
       previewCellsBuilder: instructionLayer == null
@@ -1522,6 +1535,7 @@ class _CameraColumns {
               layer: layer,
               rowCount: rowCount,
               defById: instructionDefById,
+              strengthWords: strengthWords,
             ),
     );
   }

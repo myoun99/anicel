@@ -21,10 +21,12 @@ mod clock;
 mod device;
 mod fingerprint;
 mod kernels;
+mod off;
 mod platform;
 mod screen_reads;
 mod submits;
 mod took;
+mod told;
 #[cfg(test)]
 mod testing;
 

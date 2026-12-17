@@ -320,11 +320,11 @@ void main() {
           id: const EffectId('fx-1'),
           kind: kind,
           parameters: {
-            for (final spec in kind.parameters)
+            for (final spec in kind.specs)
               spec.id: EffectParameter(track: at40(1.0)),
           },
           colors: {
-            for (final spec in kind.parameters)
+            for (final spec in kind.specs)
               spec.id: at40(0xFF000000),
           },
           stand: TransformTrack.empty().copyWith(
@@ -333,7 +333,7 @@ void main() {
           ),
           // I-132-Q12 b: and a point, kept as a Position is.
           points: {
-            for (final spec in kind.parameters)
+            for (final spec in kind.specs)
               spec.id: TransformTrack.empty().copyWith(
                 position: at40(CanvasPoint(x: 1, y: 1)),
               ),

@@ -19,8 +19,8 @@ mod gather_tests;
 
 use super::iris::{Focus, Iris, IrisTable};
 use super::{
-    Encoded, GROUP, Held, TileRect, bands, checked, compile, encode, encode_cleared, fits, flat,
-    held_words, plane, whole, words_buffer,
+    Edge, Encoded, GROUP, Hands, Held, Paper, TileRect, bands, checked, compile, encode, encode_cleared,
+    fits, flat, held_words, plane, whole, words_buffer,
 };
 use crate::device::Engine;
 use crate::fail;
@@ -123,39 +123,46 @@ impl LensSums {
         picture: [i32; 4],
         light: Light,
     ) -> Option<wgpu::Buffer> {
-        let laid = self.lay(engine, tiles, (rect, room(engine)), picture, light)?;
+        let read = ([picture[1], picture[3]], Edge::Nothing);
+        let laid = self.lay(engine, tiles, (rect, [Hands::Tiles; 2], room(engine)), (picture, read), light)?;
         let sums = plane(engine, "lens sums", laid.bytes[0]);
         let totals = plane(engine, "lens run totals", laid.bytes[1]);
         encode(engine, &self.passes(tiles, &laid, [&sums, &totals]));
         Some(sums)
     }
 
-    /// The sums' two passes over `picture` as `run` lays them, on bindings
-    /// of `room` bytes — none where it refuses them.
+    /// The sums' two passes over `plane` as `run` lays them — what is
+    /// handed in read as `hands[0]` says, the blur handing on as `hands[1]`
+    /// —, on bindings of `room` bytes: none where it refuses them. A row of
+    /// the plane past `rows` is summed as the row `edge` reads there
+    /// (edge.wgsl) — the plane's own where it reads nothing past them.
     fn lay(
         &self,
         engine: &Engine,
         tiles: &wgpu::Buffer,
-        (rect, room): (TileRect, u64),
-        picture: [i32; 4],
+        (rect, hands, room): (TileRect, [Hands; 2], u64),
+        (plane, (rows, edge)): ([i32; 4], ([i32; 2], Edge)),
         light: Light,
     ) -> Option<Sums> {
-        let light_words = summed(rect, picture, light)?;
-        let [left, top, ..] = picture;
-        let (width, rows) = sums_rows(picture);
+        let [left, top, right, _] = plane;
+        let read = if edge == Edge::Nothing { plane } else { [left, rows[0], right, rows[1]] };
+        let light_words = summed(rect, read, light)?;
+        let (width, plane_rows) = sums_rows(plane);
         let runs = width.div_ceil(RUN);
-        let groups = (runs.div_ceil(GROUP), rows.div_ceil(GROUP));
-        let bytes = sums_bytes(picture);
-        checked(engine, tiles, (rect, room), &bytes, [groups].into_iter())?;
+        let groups = (runs.div_ceil(GROUP), plane_rows.div_ceil(GROUP));
+        let bytes = sums_bytes(plane);
+        checked(engine, tiles, (rect, hands, room), &bytes, [groups].into_iter())?;
         let to = Held::Plane {
             x0: left,
             y0: top,
             width,
         };
         let uniform = wgpu::BufferUsages::UNIFORM;
-        let held = words_buffer(engine, "lens held", &held_words(Held::Tiles, to, rect), uniform);
+        let held = held_words(hands[0].held(rect), to, rect);
+        let held = words_buffer(engine, "lens held", &held, uniform);
         let mut own = light_words.to_vec();
-        own.extend([rows, runs]);
+        own.extend([plane_rows, runs, edge.word()]);
+        own.extend(rows.map(|row| row as u32));
         let own = words_buffer(engine, "lens sums pass", &own, uniform);
         Some(Sums {
             bytes,
@@ -261,15 +268,15 @@ pub(crate) struct BlurMap<T> {
 
 /// A camera lens blur's settings — the app's `IrisGatherPass` but its map:
 /// its iris and radius (raster pixels), its fringe (0 to 500), its light,
-/// and the paper, [left, top, right, bottom), whose edge pixels it repeats
-/// past it — or none, where past the picture there is nothing.
+/// and the paper it keeps to, reading past it as its edge has it — or none,
+/// where past the picture there is nothing.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Lens {
     pub(crate) iris: Iris,
     pub(crate) radius: f64,
     pub(crate) fringe: f64,
     pub(crate) light: Light,
-    pub(crate) paper: Option<[i32; 4]>,
+    pub(crate) paper: Option<Paper>,
 }
 
 /// fx Camera Lens Blur, whole: its sums, its iris's table and the gather,
@@ -290,36 +297,38 @@ impl LensBlur {
         }
     }
 
-    /// Blurs `tiles` — straight RGBA8 over `rect` — by `lens` over the
+    /// Blurs what is handed in over `rect` (`hands[0]`: straight RGBA8
+    /// tiles, or a plane a blur before it put unrounded) by `lens` over the
     /// `picture`, [left, top, right, bottom) inside them, each pixel at the
-    /// level `map` names where there is one. Returns the blurred tiles over
-    /// the same rectangle, nothing outside the picture — or the paper, where
-    /// the lens repeats it. Submits the work; the caller waits. The sums and
-    /// the tiles put are the engine's spares, as a Gaussian's planes and
-    /// tiles are ([`super::run`]). Its gather goes in chunks the device's
-    /// pace sizes, each a submit of its own ([`Self::run_in`]).
+    /// level `map` names where there is one. Returns what it puts over the
+    /// same rectangle as `hands[1]` says, nothing outside the picture — or
+    /// the paper, where it keeps to one. Submits the work; the caller
+    /// waits. The sums and what it puts are the engine's spares, as a
+    /// Gaussian's planes and tiles are ([`super::run`]). Its gather goes in
+    /// chunks the device's pace sizes, each a submit of its own
+    /// ([`Self::run_in`]).
     pub(crate) fn run(
         &self,
         engine: &Engine,
-        tiles: &wgpu::Buffer,
-        rect: TileRect,
+        (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
         picture: [i32; 4],
         lens: &Lens,
         map: Option<BlurMap<&wgpu::Buffer>>,
     ) -> Option<Lent> {
         let pace = Pace::of(engine)?;
-        self.run_in(engine, tiles, rect, picture, (lens, map), (room(engine), pace))
+        self.run_in(engine, (tiles, rect, hands), picture, (lens, map), (room(engine), pace))
     }
 
     /// `run`, in bands whose sums a binding of `room` bytes holds
     /// ([`bands`]): a band's sums are its rows and the iris's reach past
-    /// them each side, inside the picture — every row its gather reads —,
-    /// one plane of them each band's in turn. Each band's gather goes in
-    /// chunks of as many workgroups as `pace` finishes within the budget,
-    /// every invocation reading every row of the table's reach
-    /// ([`ROW_CHARGES`]), each chunk a submit of its own (the shared
-    /// `chunks`) after the band's sums, a submit of theirs — the first
-    /// band's with the clear of what the gather puts.
+    /// them each side, inside the picture or past the paper as its edge
+    /// reads them — every row its gather reads —, one plane of them each
+    /// band's in turn. Each band's gather goes in chunks of as many
+    /// workgroups as `pace` finishes within the budget, every invocation
+    /// reading every row of the table's reach ([`ROW_CHARGES`]), each chunk
+    /// a submit of its own (the shared `chunks`) after the band's sums, a
+    /// submit of theirs — the first band's with the clear of what the
+    /// gather puts.
     ///
     /// 🗣️관제 2026-11-22 (lens-blur-sends-every-band-in-one-submit): 「한
     /// 제출을 일의 크기로 자른다 — 다른 커널 가족에 「한 제출의 상한」이 이미
@@ -332,8 +341,7 @@ impl LensBlur {
     fn run_in(
         &self,
         engine: &Engine,
-        tiles: &wgpu::Buffer,
-        rect: TileRect,
+        (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
         picture: [i32; 4],
         (lens, map): (&Lens, Option<BlurMap<&wgpu::Buffer>>),
         (room, pace): (u64, Pace),
@@ -343,7 +351,8 @@ impl LensBlur {
         let Some(fringe) = fringe.flatten() else {
             return fail(format!("a fringe of {} is past 0 to {MOST_FRINGE}", lens.fringe));
         };
-        let paper = lens.paper.unwrap_or(picture);
+        let paper = lens.paper.map_or(picture, |paper| paper.rect);
+        let edge = lens.paper.map_or(Edge::Nothing, |paper| paper.edge);
         let [left, top, right, bottom] = picture;
         let within = paper[0] >= left && paper[1] >= top && paper[2] <= right && paper[3] <= bottom;
         if paper[0] >= paper[2] || paper[1] >= paper[3] || !within {
@@ -360,8 +369,17 @@ impl LensBlur {
         let light = summed(rect, picture, lens.light)?;
         let laid = self.table.run(engine, lens.iris, lens.radius, map.map(|map| map.focus))?;
         let reach = laid.reach as i32;
+        // A band's sums: its rows and the iris's reach past them each side,
+        // inside the picture where past it there is nothing; else each row
+        // summed as the edge reads it there (sums.wgsl), so the gather reads
+        // every row as it is — the band and its reach, as many rows as a
+        // band in the picture's midst sums.
         let sums_over = |[first, end]: [i32; 2]| {
-            [left, top.max(first - reach), right, bottom.min(end + reach)]
+            let (from, to) = (first - reach, end + reach);
+            match edge {
+                Edge::Nothing => [left, top.max(from), right, bottom.min(to)],
+                _ => [left, from, right, to],
+            }
         };
         let Some(bands) = bands([top, bottom], |band| sums_bytes(sums_over(band))[0] <= room)
         else {
@@ -375,19 +393,22 @@ impl LensBlur {
         fits(engine, &[], bands.iter().copied().map(groups))?;
         let sums: Vec<Sums> = bands
             .iter()
-            .map(|&band| self.sums.lay(engine, tiles, (rect, room), sums_over(band), lens.light))
+            .map(|&band| {
+                let plane = (sums_over(band), ([paper[1], paper[3]], edge));
+                self.sums.lay(engine, tiles, (rect, hands, room), plane, lens.light)
+            })
             .collect::<Option<_>>()?;
         let most = [0, 1].map(|k| sums.iter().map(|laid| laid.bytes[k]).max().unwrap_or(0));
         let planes = most.map(|bytes| engine.spares.of(engine, bytes));
         let mut own = light.to_vec();
         own.extend(picture.iter().chain(&paper).map(|&edge| edge as u32));
-        own.extend([u32::from(lens.paper.is_some()), fringe as u32, laid.reach, laid.rows]);
+        own.extend([edge.word(), fringe as u32, laid.reach, laid.rows]);
         own.extend([laid.levels, map.map_or(0, |map| map.channel as u32)]);
         let uniform = wgpu::BufferUsages::UNIFORM;
-        let held = held_words(Held::Tiles, Held::Tiles, rect);
+        let held = held_words(hands[0].held(rect), hands[1].held(rect), rect);
         let held = words_buffer(engine, "lens held", &held, uniform);
         // Nothing outside the pixels the gather puts: zeroed with the passes.
-        let put_bytes = rect.tiles() * TILE_TEXELS * 4;
+        let put_bytes = hands[1].bytes(rect);
         let out = engine.spares.of(engine, put_bytes);
         let map_tiles = map.map_or(tiles, |map| map.tiles);
         let most = pace.chunk(gather_share(laid.reach, fringe > 0), GROUP * GROUP);
@@ -401,7 +422,8 @@ impl LensBlur {
             for ([column, row], [wide, high]) in chunks([across, down], most) {
                 let mut own = own.clone();
                 let first = [left + (column * GROUP) as i32, band[0] + (row * GROUP) as i32];
-                own.extend([sums_over(band)[1], first[0], first[1], band[1]].map(|edge| edge as u32));
+                let words = [sums_over(band)[1], first[0], first[1], band[1]];
+                own.extend(words.map(|word| word as u32));
                 debug_assert_eq!(own.len(), GATHER_WORDS);
                 let own = words_buffer(engine, "lens gather", &own, uniform);
                 let bound = [

@@ -59,6 +59,12 @@ impl Shown {
         self.runs.iter().map(|run| run.sheet.bytes()).sum()
     }
 
+    /// Test seam: its sheets' textures, which compare as the one texture.
+    #[cfg(test)]
+    pub(crate) fn textures(&self) -> Vec<wgpu::Texture> {
+        self.runs.iter().map(|run| run.sheet.texture().clone()).collect()
+    }
+
     /// `steps` of `screens` drawn onto the pixels `rect` of `target` —
     /// [left, top, right, bottom) — from its sheets, each laid again first
     /// where its screens changed since (the module's doc): the walk's show
@@ -87,15 +93,13 @@ impl Shown {
             let mut encoding = Encoding::by(engine, by);
             self.runs.truncate(runs.len());
             for (at, run) in runs.iter().enumerate() {
-                let stored = |sheet: &Sheet| (sheet.world(), sheet.format()) == (run.world, target.format());
-                if self.runs.get(at).is_some_and(|kept| !stored(&kept.sheet)) {
-                    self.runs.truncate(at);
-                }
                 if self.runs.len() == at {
                     let sheet = Sheet::new(engine, run.world, target.format())?;
                     self.runs.push(Run { sheet, rows: Vec::new() });
                 }
-                self.runs[at].lay(&mut encoding, engine, composite, screens, &run.rows, budget)?;
+                let kept = &mut self.runs[at];
+                kept.over(engine, run.world, target.format())?;
+                kept.lay(&mut encoding, engine, composite, screens, &run.rows, budget)?;
             }
             let sheets: Vec<&Sheet> = self.runs.iter().map(|run| &run.sheet).collect();
             let drawn = composite.drawn.draw_on(&mut encoding, engine, &sheets, &drawn, target, rect);
@@ -106,6 +110,17 @@ impl Shown {
 }
 
 impl Run {
+    /// Its sheet over the world pixels `world` stored as `format`
+    /// ([`Sheet::over`]) — laid anew where it is not as it was, what it
+    /// holds let go of. None, saying why, where no sheet of the device's is
+    /// one over `world`: it is then as it was.
+    fn over(&mut self, engine: &Engine, world: [i32; 4], format: wgpu::TextureFormat) -> Option<()> {
+        if !self.sheet.over(engine, world, format)? {
+            self.rows.clear();
+        }
+        Some(())
+    }
+
     /// Its sheet laid again where `rows` of `screens` show otherwise than
     /// what it holds — all of it where the rows are others —, and holding
     /// theirs from here on.

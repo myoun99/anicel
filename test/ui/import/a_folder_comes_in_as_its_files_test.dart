@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/home_folded.dart';
 import 'package:anicel/src/services/persistence/file_type_groups.dart'
     show openableExtensions;
 import 'package:anicel/src/services/persistence/folder_grant.dart';
@@ -210,6 +211,7 @@ void main() {
       bringPalettes: (name, _) => brought('palettes', name),
       bringFxPlugins: (name, _) => brought('fx plugins', name),
       bringSheetForms: (name, _) => brought('sheet forms', name),
+      bringFxPresets: (name, _) => brought('fx presets', name),
     );
     var finished = false;
     await tester.pumpWidget(
@@ -256,6 +258,11 @@ void main() {
   testWidgets('🎯through the one door a folder does what picking its files '
       'together does — a brush to the brushes, a file nothing opens named, '
       'the pictures into the window', (tester) async {
+    // The temp is the home here, so a fold would change the path the
+    // refusal names on every machine — not only where the temp stands under
+    // the user's home.
+    debugHomesInstead = [tempDir.path];
+    addTearDown(() => debugHomesInstead = null);
     final cut = await writeFolder(tester);
     final files = [
       for (final name in ['A1.png', 'A2.png', 'B1.png', 'notes.xyz'])
@@ -268,8 +275,11 @@ void main() {
     final fromFolder = await knock(tester, [handedPath(cut.folder)]);
 
     expect(fromFiles, [
+      // The refusal names its file by its real path whole, the user's home
+      // and all (🗣️유저 2026-12-16; ↩️it was written ~), as the window is
+      // handed the real paths.
       'notice: ${AppText.strings.unsupportedFileMessage(openableExtensions)} '
-          '${[files[3].path]}',
+          '${[files[3].path!]}',
       'brushes: Pack.abr',
       'notice: brushes from Pack.abr []',
       'window: ${[for (final file in files.take(3)) file.path]}',

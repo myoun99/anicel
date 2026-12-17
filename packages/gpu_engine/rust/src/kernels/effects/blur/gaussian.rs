@@ -17,7 +17,8 @@
 //! device. The plane between the passes holds those 16-bit pixels.
 //!
 //! What a blur reads is its picture: past it nothing — the walk's decal —
-//! or, Repeat Edge Pixels, its nearest pixel — the walk's clamp. What it
+//! or as its edge has it (`Edge`, edge.wgsl): its nearest pixel — Repeat Edge
+//! Pixels, the walk's clamp —, its pixels mirrored, or its far side. What it
 //! puts is a rectangle of its own, and nothing outside it: the picture,
 //! where the walk's raster is the picture, or the picture grown by the
 //! reach, where the walk's filter paints past the image it is drawn from
@@ -27,7 +28,7 @@
 #[path = "gaussian_tests.rs"]
 mod tests;
 
-use super::{Dispatch, Held, TileRect, bands, compile_unzeroed, run, words_buffer};
+use super::{Dispatch, Edge, Hands, Held, TileRect, bands, compile_unzeroed, run, words_buffer};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::Lent;
@@ -43,24 +44,12 @@ const WHOLE: u32 = 65536;
 /// A workgroup's threads (gaussian.wgsl's `GAUSSIAN_THREADS`).
 const THREADS: u32 = 256;
 
-const EDGE_NOTHING: u32 = 1;
-const EDGE_REPEAT: u32 = 2;
-
 /// One way of a Gaussian: its sigma in pixels, and how many pixels either
 /// side of a pixel its weights reach — none where the way is not blurred.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Way {
     pub(crate) sigma: f64,
     pub(crate) reach: u32,
-}
-
-/// What a blur reads past its picture.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Edge {
-    /// Nothing (the walk's decal).
-    Nothing,
-    /// The nearest pixel inside (Repeat Edge Pixels, the walk's clamp).
-    Repeat,
 }
 
 /// A Gaussian as a chain runs it: its ways, the picture it reads —
@@ -173,14 +162,12 @@ impl Pass {
 /// both go, the rows' put the lines of the picture the columns' read for
 /// the band ([`lines_read`]) in a plane as wide as the rectangle — which
 /// the columns' read whole, their edge across its own — and the columns'
-/// read past the picture by its edge.
-fn passes(blur: &Blur, band: [i32; 2]) -> Vec<Pass> {
+/// read past the picture by its edge. The first reads what is handed in,
+/// and the last puts what is handed out (`ends`).
+fn passes(blur: &Blur, band: [i32; 2], ends: [Held; 2]) -> Vec<Pass> {
     let [left, top, right, bottom] = blur.picture;
     let [put_left, _, put_right, _] = blur.puts;
-    let edge = match blur.edge {
-        Edge::Nothing => EDGE_NOTHING,
-        Edge::Repeat => EDGE_REPEAT,
-    };
+    let edge = blur.edge.word();
     let rows = |lines, to| Pass {
         down: false,
         reach: blur.across.reach,
@@ -190,43 +177,55 @@ fn passes(blur: &Blur, band: [i32; 2]) -> Vec<Pass> {
         edge,
         edge_along: [left, right],
         edge_across: [top, bottom],
-        from: Held::Tiles,
+        from: ends[0],
         to,
     };
-    let columns = |edge_across, from| Pass {
+    let columns = |edge_along, edge_across, from| Pass {
         down: true,
         reach: blur.down.reach,
         weights: blur.across.reach + 1,
         along: band,
         lines: [put_left, put_right],
         edge,
-        edge_along: [top, bottom],
+        edge_along,
         edge_across,
         from,
-        to: Held::Tiles,
+        to: ends[1],
     };
     match (blur.across.reach, blur.down.reach) {
-        (_, 0) => vec![rows(band, Held::Tiles)],
-        (0, _) => vec![columns([left, right], Held::Tiles)],
+        (_, 0) => vec![rows(band, ends[1])],
+        (0, _) => vec![columns([top, bottom], [left, right], ends[0])],
         (_, down) => {
-            let lines = lines_read(band, down, [top, bottom]);
+            let lines = lines_read(band, down, [top, bottom], blur.edge);
             let plane = Held::Plane {
                 x0: put_left,
                 y0: lines[0],
                 width: (put_right - put_left) as u32,
             };
-            vec![rows(lines, plane), columns([put_left, put_right], plane)]
+            // Where the edge wraps, the columns wrap in the plane's lines:
+            // the lines past the picture the rows' read, or the picture.
+            let along = if blur.edge == Edge::Wrap { lines } else { [top, bottom] };
+            vec![rows(lines, plane), columns(along, [put_left, put_right], plane)]
         }
     }
 }
 
 /// The lines of the picture's `rows` the columns' pass reads putting
 /// `band` by weights reaching `down`: the band and `down` past it each
-/// side, held to the picture — past it the edge stands in, and nothing
-/// still reads its first or its last line.
-fn lines_read(band: [i32; 2], down: u32, rows: [i32; 2]) -> [i32; 2] {
+/// side, held to the picture — past it the edge stands in, a line inside
+/// within `down` of it however it mirrors, and nothing still reads its
+/// first or its last line. Save where the `edge` wraps: the line it stands
+/// in for is the far side's, which a band near the near side does not
+/// reach — so the plane holds the lines past the picture, each as the
+/// rows' pass reads it there, as far as the band reaches; or, where that
+/// is the picture or more, the picture's own, the columns wrapping in it.
+fn lines_read(band: [i32; 2], down: u32, rows: [i32; 2], edge: Edge) -> [i32; 2] {
     let (reach, last) = (down as i32, rows[1] - 1);
-    [(band[0] - reach).clamp(rows[0], last), (band[1] - 1 + reach).clamp(rows[0], last) + 1]
+    let (first, end) = (band[0] - reach, band[1] + reach);
+    if edge == Edge::Wrap {
+        return if end - first < rows[1] - rows[0] { [first, end] } else { rows };
+    }
+    [first.clamp(rows[0], last), (end - 1).clamp(rows[0], last) + 1]
 }
 
 /// The bytes the plane holds for `band` of `blur` — none where one way
@@ -236,7 +235,8 @@ fn planes(blur: &Blur, band: [i32; 2]) -> u64 {
         return 0;
     }
     let [left, _, right, _] = blur.puts;
-    let [first, end] = lines_read(band, blur.down.reach, [blur.picture[1], blur.picture[3]]);
+    let [first, end] =
+        lines_read(band, blur.down.reach, [blur.picture[1], blur.picture[3]], blur.edge);
     u64::from((right - left) as u32) * u64::from((end - first) as u32) * 8
 }
 
@@ -259,16 +259,16 @@ impl Gaussian {
         }
     }
 
-    /// `tiles` — straight RGBA8 over `rect` — through `blur`: the tiles it
-    /// put over the same rectangle. Submits the work; the caller waits.
+    /// `tiles` — what is handed in over `rect`, as `hands[0]` says —
+    /// through `blur`: what it put over the same rectangle, as `hands[1]`
+    /// says (`Hands`). Submits the work; the caller waits.
     pub(crate) fn run(
         &self,
         engine: &Engine,
-        tiles: &wgpu::Buffer,
-        rect: TileRect,
+        (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
         blur: &Blur,
     ) -> Option<Lent> {
-        self.run_in(engine, tiles, rect, blur, room(engine))
+        self.run_in(engine, (tiles, rect, hands), blur, room(engine))
     }
 
     /// `run`, in bands whose plane a binding of `room` bytes holds
@@ -276,8 +276,7 @@ impl Gaussian {
     fn run_in(
         &self,
         engine: &Engine,
-        tiles: &wgpu::Buffer,
-        rect: TileRect,
+        (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
         blur: &Blur,
         room: u64,
     ) -> Option<Lent> {
@@ -305,9 +304,10 @@ impl Gaussian {
             let row = planes(blur, [top, top + 1]);
             return fail(format!("a band of one row holds {row} bytes, past a binding of {room}"));
         };
+        let ends = hands.map(|hand| hand.held(rect));
         let dispatches: Vec<Dispatch> = bands
             .iter()
-            .flat_map(|&band| passes(blur, band))
+            .flat_map(|&band| passes(blur, band, ends))
             .map(|pass| pass.dispatch())
             .collect();
         let words: Vec<u32> = ways
@@ -319,6 +319,6 @@ impl Gaussian {
             .collect();
         let weights = words_buffer(engine, "gaussian weights", &words, wgpu::BufferUsages::STORAGE);
         let plane = bands.iter().map(|&band| planes(blur, band)).max().unwrap_or(0);
-        run(engine, &self.pipeline, (tiles, rect), (plane, room), &dispatches, Some(&weights))
+        run(engine, &self.pipeline, (tiles, rect, hands), (plane, room), &dispatches, Some(&weights))
     }
 }

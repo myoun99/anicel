@@ -5,11 +5,7 @@
 // 65535s is 65535·65536 at most and, with the half, stays inside a u32 —
 // and every sum on the way to it is less.
 //
-// Needs held.wgsl before it.
-
-// How a read past the picture is taken: as nothing; as the nearest pixel
-// inside.
-const GAUSSIAN_EDGE_NOTHING: u32 = 1u;
+// Needs held.wgsl and edge.wgsl before it.
 
 // One pass: along the rows (down 0) or the columns (down 1), how far its
 // weights reach, the pixels it puts — [first, end) along, lines
@@ -35,18 +31,23 @@ struct GaussianPass {
 // Each way's weights, its middle's first: the rows' then the columns'.
 @group(0) @binding(4) var<storage, read> gaussian_weights: array<u32>;
 
-// The pixel the pass reads at `p` along `line`: past the picture, nothing
-// or the nearest pixel inside.
+// The pixel the pass reads at `p` along `line`: past the picture, as its
+// edge has it (edge.wgsl).
 fn gaussian_tap(line: i32, p: i32) -> vec4<u32> {
   var at = p;
   var across = line;
   if (p < gaussian_.edge_first || p >= gaussian_.edge_end
       || line < gaussian_.cross_first || line >= gaussian_.cross_end) {
-    if (gaussian_.edge == GAUSSIAN_EDGE_NOTHING) {
+    if (gaussian_.edge == EDGE_NOTHING) {
       return vec4<u32>(0u);
     }
-    at = clamp(p, gaussian_.edge_first, gaussian_.edge_end - 1);
-    across = clamp(line, gaussian_.cross_first, gaussian_.cross_end - 1);
+    at = edge_at(p, gaussian_.edge_first, gaussian_.edge_end, gaussian_.edge);
+    across = edge_at(
+      line,
+      gaussian_.cross_first,
+      gaussian_.cross_end,
+      gaussian_.edge,
+    );
   }
   if (gaussian_.down == 1u) {
     return held_read(across, at);

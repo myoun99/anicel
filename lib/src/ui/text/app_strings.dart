@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../models/app_language.dart';
+import '../../models/exposure_instruction.dart' show InstructionStrength;
 import '../../models/timesheet_info.dart'
     show TimesheetHeaderField, WorkPicture;
 import '../../models/sheet_form_fitting.dart' show SheetFormNumber;
@@ -138,6 +139,11 @@ enum AppStrings {
   /// An effect kind's name, by its `jsonValue` — the same reversal.
   String effectKindName(String key, String fallback) =>
       _values['effectKind.$key'] ?? fallback;
+
+  /// An effect category's name, by its `name` — that language's After
+  /// Effects', the English its enum keeps where a table has none.
+  String effectCategoryName(String key, String fallback) =>
+      _values['effectCategory.$key'] ?? fallback;
 
   /// A sound preset's name, by its key (`SoundPreset.jsonValue`) — the
   /// English its enum keeps where a table has none.
@@ -479,6 +485,7 @@ enum AppStrings {
   String get seKomaPerGlyphLabel => _s('seKomaPerGlyphLabel');
   String get seLinkedAudioLabel => _s('seLinkedAudioLabel');
   String get seLinkedAudioNone => _s('seLinkedAudioNone');
+  String get seAudioOffsetLabel => _s('seAudioOffsetLabel');
   String get seUnlinkAudio => _s('seUnlinkAudio');
 
   /// The key window's two sides (I-89 ②), a row each — the kinds a side can
@@ -870,6 +877,13 @@ enum AppStrings {
 
   /// A line of that fold for a picture the project holds no place for.
   String get saveCelsLostGone => _s('saveCelsLostGone');
+
+  /// [saveCelsLostTemplate] for drawings whose only copy was the one the app
+  /// set aside in its own room — the project file is not what went.
+  String get saveCelsLostRoomTemplate => _s('saveCelsLostRoomTemplate');
+
+  /// The fold over those drawings, beside [saveCelsLostHeading]'s.
+  String get saveCelsLostRoomHeading => _s('saveCelsLostRoomHeading');
   String get projectFileVanished => _s('projectFileVanished');
 
   /// What the common window says of a job the graphics device refused
@@ -1123,9 +1137,24 @@ enum AppStrings {
   String get instructionAddButton => _s('instructionAddButton');
   String get instructionDefTitle => _s('instructionDefTitle');
   String get instructionDefNameLabel => _s('instructionDefNameLabel');
+  String get instructionDefNameEmpty => _s('instructionDefNameEmpty');
   String get instructionEventEditTitle => _s('instructionEventEditTitle');
   String get instructionEventAddTitle => _s('instructionEventAddTitle');
   String get instructionMarkLabel => _s('instructionMarkLabel');
+  String get instructionStrengthLabel => _s('instructionStrengthLabel');
+  String get instructionStrengthWeak => _s('instructionStrengthWeak');
+  String get instructionStrengthMedium => _s('instructionStrengthMedium');
+  String get instructionStrengthStrong => _s('instructionStrengthStrong');
+
+  /// A strength's word — the window's pill in the program's table, and
+  /// what a block and a sheet print after its name in the notation's
+  /// (I-225-Q3).
+  String instructionStrengthWord(InstructionStrength strength) =>
+      switch (strength) {
+        InstructionStrength.weak => instructionStrengthWeak,
+        InstructionStrength.medium => instructionStrengthMedium,
+        InstructionStrength.strong => instructionStrengthStrong,
+      };
   String get instructionMarkNone => _s('instructionMarkNone');
   String get instructionNameLabel => _s('instructionNameLabel');
   String get instructionStartLabel => _s('instructionStartLabel');
@@ -1279,6 +1308,21 @@ enum AppStrings {
   String get tlEffectPresets => _s('tlEffectPresets');
   String get tlEffectsOfSound => _s('tlEffectsOfSound');
   String get tlEffectsOfPicture => _s('tlEffectsOfPicture');
+
+  /// The fx presets this device keeps (I-224): the window's title — and
+  /// the library's name, as the settings file's row reads it — its buttons,
+  /// the name a preset is asked for under, and what bringing one says.
+  String get fxPresetsTitle => _s('fxPresetsTitle');
+  String get fxPresetSave => _s('fxPresetSave');
+  String get fxPresetNameEmpty => _s('fxPresetNameEmpty');
+  String get fxPresetRename => _s('fxPresetRename');
+  String get fxPresetExport => _s('fxPresetExport');
+  String get fxPresetImport => _s('fxPresetImport');
+  String get fxPresetDelete => _s('fxPresetDelete');
+  String fxPresetDeleteBody(String name) =>
+      _s('fxPresetDeleteTemplate').replaceAll('{name}', name);
+  String fxPresetBrought(String name) =>
+      _s('fxPresetBroughtTemplate').replaceAll('{name}', name);
   String get tlAddEffectTemplate => _s('tlAddEffectTemplate');
   String get tlDropIntoFolderTemplate => _s('tlDropIntoFolderTemplate');
   String get tlDropOutOfFolder => _s('tlDropOutOfFolder');
@@ -2890,6 +2934,7 @@ enum AppStrings {
     'seKomaPerGlyphLabel': 'Frames per character',
     'seLinkedAudioLabel': 'Linked audio',
     'seLinkedAudioNone': 'None',
+    'seAudioOffsetLabel': 'Offset',
     'seUnlinkAudio': 'Unlink',
     'keySideIncoming': 'In',
     'keySideOutgoing': 'Out',
@@ -3222,6 +3267,11 @@ enum AppStrings {
         'file they were stored in was removed while the project was open.',
     'saveCelsLostHeading': 'Affected drawings',
     'saveCelsLostGone': 'A drawing the project no longer has',
+    'saveCelsLostRoomTemplate':
+        'Saved, but {count} drawing(s) could not be included: the copy the '
+        'app had set aside in its own working folder while memory was full '
+        'was removed while the project was open.',
+    'saveCelsLostRoomHeading': 'Drawings the app had set aside',
     'saveFailedTitle': 'Could not save',
     'saveFailedFileInUse':
         'Another program is using this file — a sync client, a virus '
@@ -3447,9 +3497,14 @@ enum AppStrings {
     'instructionAddButton': 'New instruction',
     'instructionDefTitle': 'Instruction',
     'instructionDefNameLabel': 'Name (FI, PAN, …)',
+    'instructionDefNameEmpty': 'Instruction name cannot be empty.',
     'instructionEventEditTitle': 'Edit instruction',
     'instructionEventAddTitle': 'New instruction',
     'instructionMarkLabel': 'Instruction (mark)',
+    'instructionStrengthLabel': 'Strength',
+    'instructionStrengthWeak': 'Weak',
+    'instructionStrengthMedium': 'Medium',
+    'instructionStrengthStrong': 'Strong',
     'instructionMarkNone': '(None)',
     'instructionNameLabel': 'Name (blank = instruction name)',
     'instructionStartLabel': 'Start name (A)',
@@ -4452,6 +4507,15 @@ enum AppStrings {
     'tlEffectPresets': 'Presets',
     'tlEffectsOfSound': 'Audio',
     'tlEffectsOfPicture': 'Video',
+    'fxPresetsTitle': 'Effect presets',
+    'fxPresetSave': 'Save selected effects',
+    'fxPresetNameEmpty': 'Preset name cannot be empty.',
+    'fxPresetRename': 'Rename preset',
+    'fxPresetExport': 'Export…',
+    'fxPresetImport': 'Import…',
+    'fxPresetDelete': 'Delete preset',
+    'fxPresetDeleteTemplate': 'Delete the preset "{name}"?',
+    'fxPresetBroughtTemplate': 'Added the preset "{name}".',
     'tlAddEffectTemplate': 'Add {name}',
     'tlDropIntoFolderTemplate': 'into {name}',
     'tlDropOutOfFolder': 'out of the folder',
@@ -4680,6 +4744,7 @@ enum AppStrings {
     'seKomaPerGlyphLabel': '1文字のコマ数',
     'seLinkedAudioLabel': 'リンクされた音声',
     'seLinkedAudioNone': 'なし',
+    'seAudioOffsetLabel': 'オフセット',
     'seUnlinkAudio': 'リンクを解除',
     'keySideIncoming': 'イン',
     'keySideOutgoing': 'アウト',
@@ -4820,6 +4885,10 @@ enum AppStrings {
     'menuAction.project-settings': 'プロジェクト設定',
     'shortcutAction.cut-create-linked': '兼用カットを作成',
     'shortcutAction.cut-convert-linked': '兼用カットに変換',
+    'shortcutAction.cut-split-into-one-project':
+        'カットを新規プロジェクトに分離（全カットで1プロジェクト）',
+    'shortcutAction.cut-split-each-into-a-project':
+        'カットを新規プロジェクトに分離（カットごとに1プロジェクト）',
     'shortcutAction.cut-canvas-size': 'カンバスサイズ',
     'menuAction.window-panels': 'パネル',
     'shortcutAction.window-tool-rail-right': 'ツールバーを右端に',
@@ -5041,6 +5110,9 @@ enum AppStrings {
         '保存しましたが、{count} 枚の絵を含められませんでした。それらが入っていたプロジェクトファイルが、開いている間に削除されました。',
     'saveCelsLostHeading': '該当する絵',
     'saveCelsLostGone': 'プロジェクトにもう無い絵',
+    'saveCelsLostRoomTemplate':
+        '保存しましたが、{count} 枚の絵を含められませんでした。メモリが足りないときにアプリが自分の作業フォルダーへ退避しておいたそれらのコピーが、開いている間に削除されました。',
+    'saveCelsLostRoomHeading': 'アプリが退避していた絵',
     'saveFailedTitle': '保存できませんでした',
     'saveFailedFileInUse':
         '別のプログラム（同期・ウイルス対策、またはこのファイルを開いているアプリ）がこのファイルを使っているため、書き換えられませんでした。',
@@ -5222,9 +5294,14 @@ enum AppStrings {
     'instructionAddButton': '新規指示記号',
     'instructionDefTitle': '指示記号',
     'instructionDefNameLabel': '名前（FI、PAN など）',
+    'instructionDefNameEmpty': '指示記号の名前を空にはできません。',
     'instructionEventEditTitle': '指示の編集',
     'instructionEventAddTitle': '新規指示',
     'instructionMarkLabel': '指示（記号）',
+    'instructionStrengthLabel': '強さ',
+    'instructionStrengthWeak': '弱',
+    'instructionStrengthMedium': '中',
+    'instructionStrengthStrong': '強',
     'instructionMarkNone': '（なし）',
     'instructionNameLabel': '名前（空欄なら記号名）',
     'instructionStartLabel': '始点名（A）',
@@ -5412,11 +5489,15 @@ enum AppStrings {
     'effectKind.directionalBlur': 'ブラー（方向）',
     'effectKind.radialBlur': 'ブラー（放射状）',
     'effectKind.cameraLensBlur': 'ブラー（カメラレンズ）',
-    'effectKind.colorKey': 'カラーキー',
+    'effectKind.colorKey': 'リニアカラーキー',
     'effectKind.celNumber': 'セル番号',
     'effectKind.equalizer': 'イコライザー',
     'effectKind.compressor': 'コンプレッサー',
     'effectKind.noiseRemoval': 'ノイズ除去',
+    'effectCategory.blurAndSharpen': 'ブラー＆シャープ',
+    'effectCategory.colorCorrection': 'カラー補正',
+    'effectCategory.keying': 'キーイング',
+    'effectCategory.text': 'テキスト',
     'soundPreset.dialogue': 'セリフ',
     'soundPreset.music': '音楽',
     'soundPreset.soundEffects': '効果音',
@@ -5429,7 +5510,9 @@ enum AppStrings {
     'effectParameter.lightness': 'マスターの明度',
     'effectParameter.blurriness': 'ブラー',
     'effectParameter.blurDimensions': 'ブラーの方向',
-    'effectParameter.repeatEdgePixels': 'エッジピクセルを繰り返す',
+    // Resolve's own (I-226-Q4 A): Studio 19's Japanese, as a table of its
+    // ResolveFX blurs gives them (ytktfeelfree.com, read 2026-12-16).
+    'effectParameter.repeatEdgePixels': '境界の種類',
     'effectParameter.direction': '方向',
     'effectParameter.blurLength': 'ブラーの長さ',
     'effectParameter.keyColor': 'キー色',
@@ -5463,11 +5546,16 @@ enum AppStrings {
     'effectParameter.attack': 'アタック',
     'effectParameter.release': 'リリース',
     'effectParameter.makeup': 'メイクアップ',
+    'effectParameter.effectOpacity': 'エフェクトの不透明度',
     'effectChoice.keyColors': 'キーカラー',
     'effectChoice.keepColors': 'カラー維持',
     'effectChoice.horizontalAndVertical': '水平および垂直',
     'effectChoice.horizontal': '水平',
     'effectChoice.vertical': '垂直',
+    'effectChoice.black': 'ブラック',
+    'effectChoice.replicate': '複製',
+    'effectChoice.reflect': '反射',
+    'effectChoice.wrapAround': 'ラップアラウンド',
     'effectChoice.spin': '回転',
     'effectChoice.zoom': 'ズーム',
     'effectChoice.best': '最高',
@@ -5500,6 +5588,7 @@ enum AppStrings {
     'shortcutAction.cut-rename': 'カット名を変更',
     'shortcutAction.cut-edit-note': 'カットメモを編集',
     'shortcutAction.cut-settings': 'カット設定',
+    'shortcutAction.effect-presets-manage': 'プリセットを管理',
     'shortcutAction.cut-end-line': 'カット尺',
     'cutSettingsTitle': 'カット設定',
     'mediaActions': 'メディア操作',
@@ -5855,6 +5944,12 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name}: レイヤー効果は適用しませんでした。',
     'importWarning.layerMaskNotApplied': '{name}: レイヤーマスクは適用しませんでした。',
     'importWarning.lockNotImported': '{name}: ロックを外して読み込みました。',
+    'importWarning.borderTypeAsRepeatEdgePixels':
+        '{name}: 境界の種類の反射・ラップアラウンドは After Effects にないため、「エッジピクセルを繰り返す」で書き出しました。',
+    'importWarning.borderTypeAsBlack':
+        '{name}: After Effects のブラー（方向）・ブラー（放射状）には境界の種類がないため、ブラックで書き出しました。',
+    'importWarning.blendAsNearest':
+        '{name}: 描画モード「{mode}」は After Effects にないため、「{nearest}」で書き出しました。',
     'importWarning.psdBlend': '{name}: 描画モード「{mode}」に相当するものがありません — 通常にしました。',
     'importWarning.folderNoCutNumber': 'フォルダー名にカット番号が見つかりません。',
     'importWarning.tvpMuted': '{file}: トラックはミュートでした — 音はそのまま繋いでいます。',
@@ -5906,6 +6001,11 @@ enum AppStrings {
     'importWarning.sheetFormNewer':
         'この用紙ファイルは新しいバージョンの Anicel で書かれています（形式 {version}）。'
         'このビルドが読めるのは {readable} までです。',
+    'importWarning.fxPresetNotOurs':
+        'このファイルは Anicel のエフェクトプリセットファイルではありません。',
+    'importWarning.fxPresetNewer':
+        'このエフェクトプリセットファイルは新しいバージョンの Anicel で書かれています'
+        '（形式 {version}）。このビルドが読めるのは {readable} までです。',
     'importWarning.brushPackDamaged': 'このブラシファイルは壊れていて読み込めませんでした。',
     'importWarning.abrTooShort': 'ABR ファイルとしては短すぎます。',
     'importWarning.abrOldVersion':
@@ -6681,6 +6781,15 @@ enum AppStrings {
     'tlEffectPresets': 'プリセット',
     'tlEffectsOfSound': '音声',
     'tlEffectsOfPicture': '映像',
+    'fxPresetsTitle': 'エフェクトプリセット',
+    'fxPresetSave': '選んだエフェクトを保存',
+    'fxPresetNameEmpty': 'プリセット名を空にはできません。',
+    'fxPresetRename': 'プリセット名を変更',
+    'fxPresetExport': '書き出し…',
+    'fxPresetImport': '読み込み…',
+    'fxPresetDelete': 'プリセットを削除',
+    'fxPresetDeleteTemplate': 'プリセット「{name}」を削除しますか？',
+    'fxPresetBroughtTemplate': 'プリセット「{name}」を追加しました。',
     'tlAddEffectTemplate': '{name}を追加',
     'tlDropIntoFolderTemplate': '{name} の中へ',
     'tlDropOutOfFolder': 'フォルダの外へ',
@@ -6907,6 +7016,7 @@ enum AppStrings {
     'seKomaPerGlyphLabel': '글자별 코마',
     'seLinkedAudioLabel': '링크된 오디오',
     'seLinkedAudioNone': '없음',
+    'seAudioOffsetLabel': '오프셋',
     'seUnlinkAudio': '링크 해제',
     'keySideIncoming': '도착',
     'keySideOutgoing': '출발',
@@ -7047,6 +7157,10 @@ enum AppStrings {
     'menuAction.project-settings': '프로젝트 설정',
     'shortcutAction.cut-create-linked': '겸용컷 만들기',
     'shortcutAction.cut-convert-linked': '겸용컷으로 변환',
+    'shortcutAction.cut-split-into-one-project':
+        '컷을 새 프로젝트로 분리 (컷 전부 한 프로젝트)',
+    'shortcutAction.cut-split-each-into-a-project':
+        '컷을 새 프로젝트로 분리 (컷마다 한 프로젝트)',
     'shortcutAction.cut-canvas-size': '캔버스 크기',
     'menuAction.window-panels': '패널',
     'shortcutAction.window-tool-rail-right': '툴 바를 오른쪽에',
@@ -7264,6 +7378,9 @@ enum AppStrings {
         '저장했지만 그림 {count}장을 담지 못했습니다. 그 그림들이 들어 있던 프로젝트 파일이 열려 있는 동안 삭제되었습니다.',
     'saveCelsLostHeading': '해당 그림들',
     'saveCelsLostGone': '프로젝트에 더는 없는 그림',
+    'saveCelsLostRoomTemplate':
+        '저장했지만 그림 {count}장을 담지 못했습니다. 메모리가 찼을 때 앱이 자기 작업 폴더에 옮겨 둔 그 그림들의 사본이 열려 있는 동안 삭제되었습니다.',
+    'saveCelsLostRoomHeading': '앱이 옮겨 두었던 그림들',
     'saveFailedTitle': '저장하지 못했습니다',
     'saveFailedFileInUse':
         '다른 프로그램(동기화·백신 또는 이 파일을 연 앱)이 이 파일을 사용하고 있어서 바꿔 쓸 수 없었습니다.',
@@ -7456,9 +7573,14 @@ enum AppStrings {
     'instructionAddButton': '새 지시 기호',
     'instructionDefTitle': '지시 기호',
     'instructionDefNameLabel': '이름 (FI, PAN 등)',
+    'instructionDefNameEmpty': '지시 기호 이름은 비울 수 없습니다.',
     'instructionEventEditTitle': '지시 편집',
     'instructionEventAddTitle': '새 지시',
     'instructionMarkLabel': '지시 (기호)',
+    'instructionStrengthLabel': '세기',
+    'instructionStrengthWeak': '약',
+    'instructionStrengthMedium': '중',
+    'instructionStrengthStrong': '강',
     'instructionMarkNone': '(없음)',
     'instructionNameLabel': '이름 (비우면 기호 이름)',
     'instructionStartLabel': '시작 이름 (A)',
@@ -7646,11 +7768,15 @@ enum AppStrings {
     'effectKind.directionalBlur': '방향 흐림',
     'effectKind.radialBlur': '방사형 흐림',
     'effectKind.cameraLensBlur': '카메라 렌즈 흐림',
-    'effectKind.colorKey': '색상 키',
+    'effectKind.colorKey': '선형 색상 키',
     'effectKind.celNumber': '셀 번호',
     'effectKind.equalizer': '이퀄라이저',
     'effectKind.compressor': '컴프레서',
     'effectKind.noiseRemoval': '노이즈 제거',
+    'effectCategory.blurAndSharpen': '흐림/선명',
+    'effectCategory.colorCorrection': '색상 교정',
+    'effectCategory.keying': '키잉',
+    'effectCategory.text': '텍스트',
     'soundPreset.dialogue': '대사',
     'soundPreset.music': '음악',
     'soundPreset.soundEffects': '효과음',
@@ -7663,7 +7789,9 @@ enum AppStrings {
     'effectParameter.lightness': '마스터 밝기',
     'effectParameter.blurriness': '흐림 정도',
     'effectParameter.blurDimensions': '흐림 방향',
-    'effectParameter.repeatEdgePixels': '가장자리 픽셀 반복',
+    // ⏳Resolve's Border Type in its English till its own word in this
+    // language is found (I-226-Q4 A), and so its four words below.
+    'effectParameter.repeatEdgePixels': 'Border Type',
     'effectParameter.direction': '방향',
     'effectParameter.blurLength': '흐림 길이',
     'effectParameter.keyColor': '키 색',
@@ -7697,11 +7825,16 @@ enum AppStrings {
     'effectParameter.attack': '어택',
     'effectParameter.release': '릴리즈',
     'effectParameter.makeup': '메이크업',
+    'effectParameter.effectOpacity': '효과 불투명도',
     'effectChoice.keyColors': '키 색상',
     'effectChoice.keepColors': '색상 유지',
     'effectChoice.horizontalAndVertical': '가로 및 세로',
     'effectChoice.horizontal': '가로',
     'effectChoice.vertical': '세로',
+    'effectChoice.black': 'Black',
+    'effectChoice.replicate': 'Replicate',
+    'effectChoice.reflect': 'Reflect',
+    'effectChoice.wrapAround': 'Wrap Around',
     'effectChoice.spin': '회전',
     'effectChoice.zoom': '확대/축소',
     'effectChoice.best': '최고',
@@ -7736,6 +7869,7 @@ enum AppStrings {
     'shortcutAction.cut-rename': '컷 이름 변경',
     'shortcutAction.cut-edit-note': '컷 메모 편집',
     'shortcutAction.cut-settings': '컷 설정',
+    'shortcutAction.effect-presets-manage': '프리셋 관리',
     'shortcutAction.cut-end-line': '컷 길이',
     'cutSettingsTitle': '컷 설정',
     'mediaActions': '미디어 작업',
@@ -8088,6 +8222,12 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name}: 레이어 효과는 적용하지 않았습니다.',
     'importWarning.layerMaskNotApplied': '{name}: 레이어 마스크는 적용하지 않았습니다.',
     'importWarning.lockNotImported': '{name}: 잠금을 푼 채로 가져왔습니다.',
+    'importWarning.borderTypeAsRepeatEdgePixels':
+        '{name}: Border Type 의 Reflect · Wrap Around 는 After Effects 에 없어 「가장자리 픽셀 반복」으로 내보냈습니다.',
+    'importWarning.borderTypeAsBlack':
+        '{name}: After Effects 의 방향 흐림 · 방사형 흐림에는 Border Type 이 없어 Black 으로 내보냈습니다.',
+    'importWarning.blendAsNearest':
+        '{name}: 블렌드 모드 "{mode}" 는 After Effects 에 없어 "{nearest}" 로 내보냈습니다.',
     'importWarning.psdBlend': '{name}: 블렌드 모드 "{mode}" 에 해당하는 것이 없습니다 — 보통으로 설정했습니다.',
     'importWarning.folderNoCutNumber': '폴더 이름에서 컷 번호를 찾지 못했습니다.',
     'importWarning.tvpMuted': '{file}: 트랙이 뮤트 상태였습니다 — 소리는 그대로 연결합니다.',
@@ -8137,6 +8277,10 @@ enum AppStrings {
     'importWarning.sheetFormNotOurs': '이 파일은 Anicel 용지 파일이 아닙니다.',
     'importWarning.sheetFormNewer':
         '이 용지 파일은 더 새 버전의 Anicel 에서 썼습니다(형식 {version}). '
+        '이 빌드는 {readable} 까지 읽습니다.',
+    'importWarning.fxPresetNotOurs': '이 파일은 Anicel 이펙트 프리셋 파일이 아닙니다.',
+    'importWarning.fxPresetNewer':
+        '이 이펙트 프리셋 파일은 더 새 버전의 Anicel 에서 썼습니다(형식 {version}). '
         '이 빌드는 {readable} 까지 읽습니다.',
     'importWarning.brushPackDamaged': '이 브러시 파일은 손상되어 읽지 못했습니다.',
     'importWarning.abrTooShort': 'ABR 파일이라기엔 너무 짧습니다.',
@@ -8909,6 +9053,15 @@ enum AppStrings {
     'tlEffectPresets': '프리셋',
     'tlEffectsOfSound': '오디오',
     'tlEffectsOfPicture': '영상',
+    'fxPresetsTitle': '이펙트 프리셋',
+    'fxPresetSave': '고른 이펙트 저장',
+    'fxPresetNameEmpty': '프리셋 이름은 비울 수 없습니다.',
+    'fxPresetRename': '프리셋 이름 바꾸기',
+    'fxPresetExport': '내보내기…',
+    'fxPresetImport': '불러오기…',
+    'fxPresetDelete': '프리셋 삭제',
+    'fxPresetDeleteTemplate': '「{name}」 프리셋을 삭제할까요?',
+    'fxPresetBroughtTemplate': '「{name}」 프리셋을 추가했습니다.',
     'tlAddEffectTemplate': '{name} 추가',
     'tlDropIntoFolderTemplate': '{name} 안으로',
     'tlDropOutOfFolder': '폴더 밖으로',
@@ -9152,6 +9305,7 @@ enum AppStrings {
     'seKomaPerGlyphLabel': 'Images par caractère',
     'seLinkedAudioLabel': 'Audio lié',
     'seLinkedAudioNone': 'Aucun',
+    'seAudioOffsetLabel': 'Décalage',
     'seUnlinkAudio': 'Dissocier',
     'keySideIncoming': 'Entrée',
     'keySideOutgoing': 'Sortie',
@@ -9298,6 +9452,10 @@ enum AppStrings {
     'menuAction.project-settings': 'Réglages du projet',
     'shortcutAction.cut-create-linked': 'Créer un plan lié',
     'shortcutAction.cut-convert-linked': 'Convertir en plan lié',
+    'shortcutAction.cut-split-into-one-project':
+        'Séparer les plans dans un nouveau projet (tous en un)',
+    'shortcutAction.cut-split-each-into-a-project':
+        'Séparer les plans en nouveaux projets (un par plan)',
     'shortcutAction.cut-canvas-size': 'Taille du canevas',
     'menuAction.window-panels': 'Panneaux',
     'shortcutAction.window-tool-rail-right': "Barre d'outils à droite",
@@ -9525,6 +9683,12 @@ enum AppStrings {
         'ouvert.',
     'saveCelsLostHeading': 'Dessins concernés',
     'saveCelsLostGone': 'Dessin absent du projet',
+    'saveCelsLostRoomTemplate':
+        'Enregistré, mais {count} dessin(s) manquent : la copie que '
+        'l\'application avait mise de côté dans son propre dossier de travail '
+        'quand la mémoire était pleine a été supprimée pendant que le projet '
+        'était ouvert.',
+    'saveCelsLostRoomHeading': 'Dessins mis de côté par l\'application',
     'saveFailedTitle': 'Enregistrement impossible',
     'saveFailedFileInUse':
         'Un autre programme utilise ce fichier (synchronisation, antivirus '
@@ -9734,9 +9898,14 @@ enum AppStrings {
     'instructionAddButton': 'Nouvelle indication',
     'instructionDefTitle': 'Indication',
     'instructionDefNameLabel': 'Nom (FI, PAN, …)',
+    'instructionDefNameEmpty': "Le nom de l'indication ne peut pas être vide.",
     'instructionEventEditTitle': "Modifier l'indication",
     'instructionEventAddTitle': 'Nouvelle indication',
     'instructionMarkLabel': 'Indication (repère)',
+    'instructionStrengthLabel': 'Intensité',
+    'instructionStrengthWeak': 'Faible',
+    'instructionStrengthMedium': 'Moyenne',
+    'instructionStrengthStrong': 'Forte',
     'instructionMarkNone': '(Aucune)',
     'instructionNameLabel': "Nom (vide = nom de l'indication)",
     'instructionStartLabel': 'Nom de début (A)',
@@ -9927,17 +10096,21 @@ enum AppStrings {
     'blendMode.saturation': 'Saturation',
     'blendMode.chroma': 'Couleur',
     'blendMode.luminosity': 'Luminosité',
-    'effectKind.brightnessContrast': 'Luminosité/Contraste',
+    'effectKind.brightnessContrast': 'Luminosité et contraste',
     'effectKind.hueSaturation': 'Teinte/Saturation',
     'effectKind.blur': 'Flou gaussien',
     'effectKind.directionalBlur': 'Flou directionnel',
     'effectKind.radialBlur': 'Flou radial',
-    'effectKind.cameraLensBlur': "Flou d'objectif",
-    'effectKind.colorKey': 'Masquage par couleur',
+    'effectKind.cameraLensBlur': 'Flou objectif appareil photo',
+    'effectKind.colorKey': 'Masquage linéaire par couleur',
     'effectKind.celNumber': 'Numéro de cellulo',
     'effectKind.equalizer': 'Égaliseur',
     'effectKind.compressor': 'Compresseur',
     'effectKind.noiseRemoval': 'Réduction du bruit',
+    'effectCategory.blurAndSharpen': 'Flou & Netteté',
+    'effectCategory.colorCorrection': 'Correction colorimétrique',
+    'effectCategory.keying': 'Incrustations',
+    'effectCategory.text': 'Texte',
     'soundPreset.dialogue': 'Dialogue',
     'soundPreset.music': 'Musique',
     'soundPreset.soundEffects': 'Effets sonores',
@@ -9950,7 +10123,9 @@ enum AppStrings {
     'effectParameter.lightness': 'Luminosité globale',
     'effectParameter.blurriness': 'Flou',
     'effectParameter.blurDimensions': 'Dimensions du flou',
-    'effectParameter.repeatEdgePixels': 'Répéter les pixels du contour',
+    // ⏳Resolve's Border Type in its English till its own word in this
+    // language is found (I-226-Q4 A), and so its four words below.
+    'effectParameter.repeatEdgePixels': 'Border Type',
     'effectParameter.direction': 'Direction',
     'effectParameter.blurLength': 'Longueur du flou',
     'effectParameter.keyColor': 'Couleur de la clé',
@@ -9984,11 +10159,16 @@ enum AppStrings {
     'effectParameter.attack': 'Attaque',
     'effectParameter.release': 'Relâchement',
     'effectParameter.makeup': 'Gain de compensation',
+    'effectParameter.effectOpacity': "Opacité de l'effet",
     'effectChoice.keyColors': 'Masquer',
     'effectChoice.keepColors': 'Conserver',
     'effectChoice.horizontalAndVertical': 'Horizontale et verticale',
     'effectChoice.horizontal': 'Horizontale',
     'effectChoice.vertical': 'Verticale',
+    'effectChoice.black': 'Black',
+    'effectChoice.replicate': 'Replicate',
+    'effectChoice.reflect': 'Reflect',
+    'effectChoice.wrapAround': 'Wrap Around',
     'effectChoice.spin': 'Rotation',
     'effectChoice.zoom': 'Zoom',
     'effectChoice.best': 'Optimal',
@@ -10021,6 +10201,7 @@ enum AppStrings {
     'shortcutAction.cut-rename': 'Renommer le plan',
     'shortcutAction.cut-edit-note': 'Modifier la note du plan',
     'shortcutAction.cut-settings': 'Réglages du plan',
+    'shortcutAction.effect-presets-manage': 'Gérer les préréglages',
     'shortcutAction.cut-end-line': 'Durée du plan',
     'cutSettingsTitle': 'Réglages du plan',
     'mediaActions': 'Actions média',
@@ -10408,6 +10589,12 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name} : effets de calque non appliqués.',
     'importWarning.layerMaskNotApplied': '{name} : masque de fusion non appliqué.',
     'importWarning.lockNotImported': '{name} : importé déverrouillé.',
+    'importWarning.borderTypeAsRepeatEdgePixels':
+        '{name} : Border Type Reflect et Wrap Around n\'existent pas dans After Effects — exportés en « Répéter les pixels du contour ».',
+    'importWarning.borderTypeAsBlack':
+        '{name} : Flou directionnel et Flou radial d\'After Effects n\'ont pas de Border Type — exportés en Black.',
+    'importWarning.blendAsNearest':
+        '{name} : le mode de fusion « {mode} » n\'existe pas dans After Effects — exporté en « {nearest} ».',
     'importWarning.psdBlend':
         '{name} : le mode de fusion « {mode} » n\'a pas d\'équivalent — réglé '
         'sur normal.',
@@ -10505,6 +10692,12 @@ enum AppStrings {
         'Ce fichier de papier a été écrit par une version plus récente '
         'd’Anicel (format {version}) ; cette version lit jusqu’au format '
         '{readable}.',
+    'importWarning.fxPresetNotOurs':
+        'Ce fichier n’est pas un fichier de préréglage d’effets Anicel.',
+    'importWarning.fxPresetNewer':
+        'Ce fichier de préréglage d’effets a été écrit par une version plus '
+        'récente d’Anicel (format {version}) ; cette version lit jusqu’au '
+        'format {readable}.',
     'importWarning.brushPackDamaged':
         'Ce fichier de pinceaux est endommagé et n’a pas pu être lu.',
     'importWarning.abrTooShort':
@@ -11293,6 +11486,15 @@ enum AppStrings {
     'tlEffectPresets': 'Préréglages',
     'tlEffectsOfSound': 'Audio',
     'tlEffectsOfPicture': 'Vidéo',
+    'fxPresetsTitle': 'Préréglages d’effets',
+    'fxPresetSave': 'Enregistrer les effets choisis',
+    'fxPresetNameEmpty': 'Le nom du préréglage ne peut pas être vide.',
+    'fxPresetRename': 'Renommer le préréglage',
+    'fxPresetExport': 'Exporter…',
+    'fxPresetImport': 'Importer…',
+    'fxPresetDelete': 'Supprimer le préréglage',
+    'fxPresetDeleteTemplate': 'Supprimer le préréglage « {name} » ?',
+    'fxPresetBroughtTemplate': 'Préréglage « {name} » ajouté.',
     'tlAddEffectTemplate': 'Ajouter {name}',
     'tlDropIntoFolderTemplate': 'dans {name}',
     'tlDropOutOfFolder': 'hors du dossier',
@@ -11563,6 +11765,7 @@ enum AppStrings {
     'seKomaPerGlyphLabel': '每字帧数',
     'seLinkedAudioLabel': '已链接音频',
     'seLinkedAudioNone': '无',
+    'seAudioOffsetLabel': '偏移',
     'seUnlinkAudio': '解除链接',
     'keySideIncoming': '进入',
     'keySideOutgoing': '离开',
@@ -11696,6 +11899,8 @@ enum AppStrings {
     'menuAction.project-settings': '项目设置',
     'shortcutAction.cut-create-linked': '创建链接镜头',
     'shortcutAction.cut-convert-linked': '转换为链接镜头',
+    'shortcutAction.cut-split-into-one-project': '将镜头分离为新项目（全部镜头一个项目）',
+    'shortcutAction.cut-split-each-into-a-project': '将镜头分离为新项目（每个镜头一个项目）',
     'shortcutAction.cut-canvas-size': '画布尺寸',
     'menuAction.window-panels': '面板',
     'shortcutAction.window-tool-rail-right': '工具条在右侧',
@@ -11897,6 +12102,8 @@ enum AppStrings {
     'saveCelsLostTemplate': '已保存，但有 {count} 张画面未能包含：存放它们的项目文件在项目打开期间被删除了。',
     'saveCelsLostHeading': '相关画面',
     'saveCelsLostGone': '项目中已不存在的画面',
+    'saveCelsLostRoomTemplate': '已保存，但有 {count} 张画面未能包含：内存不足时应用移到自己工作文件夹里的那些画面的副本，在项目打开期间被删除了。',
+    'saveCelsLostRoomHeading': '应用暂存过的画面',
     'saveFailedTitle': '无法保存',
     'saveFailedFileInUse': '另一个程序（同步、杀毒软件或打开了此文件的应用）正在使用此文件，因此无法覆盖。',
     'saveFailedReadOnly': '此文件或其文件夹为只读，无法写入。',
@@ -12046,9 +12253,14 @@ enum AppStrings {
     'instructionAddButton': '新建指示记号',
     'instructionDefTitle': '指示记号',
     'instructionDefNameLabel': '名称（FI、PAN 等）',
+    'instructionDefNameEmpty': '指示记号名称不能为空。',
     'instructionEventEditTitle': '编辑指示',
     'instructionEventAddTitle': '新建指示',
     'instructionMarkLabel': '指示（记号）',
+    'instructionStrengthLabel': '强度',
+    'instructionStrengthWeak': '弱',
+    'instructionStrengthMedium': '中',
+    'instructionStrengthStrong': '强',
     'instructionMarkNone': '（无）',
     'instructionNameLabel': '名称（留空则用记号名）',
     'instructionStartLabel': '起点名称（A）',
@@ -12233,12 +12445,16 @@ enum AppStrings {
     'effectKind.blur': '高斯模糊',
     'effectKind.directionalBlur': '定向模糊',
     'effectKind.radialBlur': '径向模糊',
-    'effectKind.cameraLensBlur': '相机镜头模糊',
-    'effectKind.colorKey': '颜色键',
+    'effectKind.cameraLensBlur': '摄像机镜头模糊',
+    'effectKind.colorKey': '线性颜色键',
     'effectKind.celNumber': '赛璐珞编号',
     'effectKind.equalizer': '均衡器',
     'effectKind.compressor': '压缩器',
     'effectKind.noiseRemoval': '降噪',
+    'effectCategory.blurAndSharpen': '模糊和锐化',
+    'effectCategory.colorCorrection': '颜色校正',
+    'effectCategory.keying': '抠像',
+    'effectCategory.text': '文本',
     'soundPreset.dialogue': '对白',
     'soundPreset.music': '音乐',
     'soundPreset.soundEffects': '音效',
@@ -12251,7 +12467,9 @@ enum AppStrings {
     'effectParameter.lightness': '主亮度',
     'effectParameter.blurriness': '模糊度',
     'effectParameter.blurDimensions': '模糊方向',
-    'effectParameter.repeatEdgePixels': '重复边缘像素',
+    // ⏳Resolve's Border Type in its English till its own word in this
+    // language is found (I-226-Q4 A), and so its four words below.
+    'effectParameter.repeatEdgePixels': 'Border Type',
     'effectParameter.direction': '方向',
     'effectParameter.blurLength': '模糊长度',
     'effectParameter.keyColor': '键色',
@@ -12285,11 +12503,16 @@ enum AppStrings {
     'effectParameter.attack': '启动时间',
     'effectParameter.release': '释放时间',
     'effectParameter.makeup': '补偿增益',
+    'effectParameter.effectOpacity': '效果不透明度',
     'effectChoice.keyColors': '主色',
     'effectChoice.keepColors': '保持颜色',
     'effectChoice.horizontalAndVertical': '水平和垂直',
     'effectChoice.horizontal': '水平',
     'effectChoice.vertical': '垂直',
+    'effectChoice.black': 'Black',
+    'effectChoice.replicate': 'Replicate',
+    'effectChoice.reflect': 'Reflect',
+    'effectChoice.wrapAround': 'Wrap Around',
     'effectChoice.spin': '旋转',
     'effectChoice.zoom': '缩放',
     'effectChoice.best': '最佳',
@@ -12322,6 +12545,7 @@ enum AppStrings {
     'shortcutAction.cut-rename': '重命名镜头',
     'shortcutAction.cut-edit-note': '编辑镜头备注',
     'shortcutAction.cut-settings': '镜头设置',
+    'shortcutAction.effect-presets-manage': '管理预设',
     'shortcutAction.cut-end-line': '镜头时长',
     'cutSettingsTitle': '镜头设置',
     'mediaActions': '媒体操作',
@@ -12668,6 +12892,12 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name}：未应用图层效果。',
     'importWarning.layerMaskNotApplied': '{name}：未应用图层蒙版。',
     'importWarning.lockNotImported': '{name}：已解除锁定后导入。',
+    'importWarning.borderTypeAsRepeatEdgePixels':
+        '{name}：After Effects 中没有 Border Type 的 Reflect 与 Wrap Around，已按“重复边缘像素”导出。',
+    'importWarning.borderTypeAsBlack':
+        '{name}：After Effects 的定向模糊与径向模糊没有 Border Type，已按 Black 导出。',
+    'importWarning.blendAsNearest':
+        '{name}：After Effects 中没有混合模式“{mode}”，已按“{nearest}”导出。',
     'importWarning.psdBlend': '{name}：混合模式“{mode}”没有对应项——已设为正常。',
     'importWarning.folderNoCutNumber': '文件夹名中找不到镜头编号。',
     'importWarning.tvpMuted': '{file}：该轨道处于静音——声音仍然链接。',
@@ -12710,6 +12940,9 @@ enum AppStrings {
     'importWarning.sheetFormNotOurs': '此文件不是 Anicel 用纸文件。',
     'importWarning.sheetFormNewer':
         '此用纸文件由更新版本的 Anicel 写入（格式 {version}）；此版本最多读取到 {readable}。',
+    'importWarning.fxPresetNotOurs': '此文件不是 Anicel 效果预设文件。',
+    'importWarning.fxPresetNewer':
+        '此效果预设文件由更新版本的 Anicel 写入（格式 {version}）；此版本最多读取到 {readable}。',
     'importWarning.brushPackDamaged': '此画笔文件已损坏，无法读取。',
     'importWarning.abrTooShort': '文件太短，不是 ABR 文件。',
     'importWarning.abrOldVersion':
@@ -13429,6 +13662,15 @@ enum AppStrings {
     'tlEffectPresets': '预设',
     'tlEffectsOfSound': '音频',
     'tlEffectsOfPicture': '视频',
+    'fxPresetsTitle': '效果预设',
+    'fxPresetSave': '保存所选效果',
+    'fxPresetNameEmpty': '预设名称不能为空。',
+    'fxPresetRename': '重命名预设',
+    'fxPresetExport': '导出…',
+    'fxPresetImport': '导入…',
+    'fxPresetDelete': '删除预设',
+    'fxPresetDeleteTemplate': '要删除预设“{name}”吗？',
+    'fxPresetBroughtTemplate': '已添加预设“{name}”。',
     'tlAddEffectTemplate': '添加{name}',
     'tlDropIntoFolderTemplate': '移入 {name}',
     'tlDropOutOfFolder': '移出文件夹',

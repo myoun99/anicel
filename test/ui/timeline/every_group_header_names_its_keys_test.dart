@@ -36,12 +36,12 @@ void main() {
         id: const EffectId('e'),
         kind: kind,
         parameters: {
-          for (final spec in kind.parameters)
+          for (final spec in kind.specs)
             spec.id: EffectParameter(track: namedAtThree()),
         },
         // F-477 · I-132-Q10: and the colours, keyed as colours are.
         colors: {
-          for (final spec in kind.parameters)
+          for (final spec in kind.specs)
             spec.id: PropertyTrack<int>()
                 .withKey(3, 0xFF000000)
                 .withKeyName(3, 'A'),
@@ -53,7 +53,7 @@ void main() {
         ),
         // I-132-Q12 b: and a point, kept as a Position is.
         points: {
-          for (final spec in kind.parameters)
+          for (final spec in kind.specs)
             spec.id: TransformTrack.empty().copyWith(
               position: placeNamedAtThree(),
             ),

@@ -16,6 +16,8 @@ import 'package:anicel/src/ui/timeline/timeline_bar_menus.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
+import '../flyout_test_helpers.dart' show noScreen;
+
 /// A sound preset's row adds its bundle to the S row as a paste of effects
 /// does — an equalizer then a compressor at the preset's values, one undo —
 /// and is dimmed on a row that takes none of a sound's (board
@@ -37,10 +39,12 @@ void main() {
       session.activeTrack.seLayers.firstWhere((layer) => layer.id == se);
 
   PanelFlyoutItem rowOf(SoundPreset preset) =>
-      TimelineBarMenus(
-        session: session,
-        panel: TimelineToolbarPanelContext(session),
-      ).effects().whereType<PanelFlyoutItem>().singleWhere(
+      flyoutRowsOf(
+        TimelineBarMenus(
+          session: session,
+          panel: TimelineToolbarPanelContext(session),
+        ).effects(noScreen),
+      ).singleWhere(
         (item) => item.keyValue == 'add-sound-preset-${preset.jsonValue}',
       );
 

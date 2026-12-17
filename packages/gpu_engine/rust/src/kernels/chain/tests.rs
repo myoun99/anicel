@@ -5,20 +5,24 @@
 
 use std::sync::OnceLock;
 
-use super::{Chain, ChainRead, MapTiles, Op, Stored, each_pixel, laid_as, picture_bytes, reaching, tiles_of};
+use super::{
+    Against, Chain, ChainRead, MapTiles, Op, Stored, each_pixel, laid_as, picture_bytes, reaching, tiles_of,
+};
 use crate::kernels::composite::tests::{
     KEY_GREEN, KEY_RED, Pool, contrast, half, key_run, keyed_by_hand, pixel_at, rig as composite_rig,
     spotted, texel,
 };
 use crate::device::Engine;
-use crate::kernels::composite::{Composite, KeyChain, Lent, TILE, TILE_TEXELS, TileAt};
-use crate::kernels::effects::blur::TileRect;
-use crate::kernels::effects::blur::gaussian::{Blur, Edge, Way};
+use crate::kernels::composite::{Composite, KeyChain, Lent, TILE, TILE_TEXELS, TileAt, WHOLE};
+use crate::kernels::effects::blur::{Hands, TileRect};
+use crate::kernels::effects::blur::Edge;
+use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::matrix_tests::{each, graded};
 use crate::kernels::effects::matrix_words;
+use crate::kernels::effects::tests::rgba;
 use crate::kernels::shared::le_words;
 use crate::testing::{an_engine_of_its_own, read_buffer};
 
@@ -160,18 +164,25 @@ fn a_chain_s_tiles_lie_row_by_row() {
 }
 
 /// A colour matrix lays what the executor's row lays through it: every
-/// stored pixel through the matrix, and nothing where that leaves no alpha.
+/// stored pixel through the matrix, and nothing where that leaves no alpha
+/// — a faint pixel's colour through a matrix of no exact sums too, which
+/// premultiplied on the 16-bit scale and stored back would lie a level off
+/// it here and there (mutant m17, 12-16: the colour's pass between tiles).
 #[test]
 fn a_colour_matrix_is_the_executor_s_row_through_it() {
-    let picture = |x, y| texel(91, x, y);
-    let words = matrix_words(&contrast()).expect("a matrix in range");
-    let out = chained(tiles(picture), &[Op::Matrix(words)]).expect("chain");
-    let stored: Vec<u32> = pixels().map(|(x, y)| picture(x, y)).collect();
-    let want: Vec<u32> = each(contrast(), &stored)
-        .into_iter()
-        .map(|word| if word >> 24 == 0 { 0 } else { word })
-        .collect();
-    assert_same(&held(&out), &want);
+    let hashed: fn(i32, i32) -> u32 = |x, y| texel(91, x, y);
+    let faint: fn(i32, i32) -> u32 =
+        |x, y| texel(92, x, y) & 0x00ff_ffff | (1 + (x + y).rem_euclid(3) as u32) << 24;
+    for (picture, matrix) in [(hashed, contrast()), (faint, graded(1.37, -41.2))] {
+        let words = matrix_words(&matrix).expect("a matrix in range");
+        let out = chained(tiles(picture), &[Op::Matrix(words)]).expect("chain");
+        let stored: Vec<u32> = pixels().map(|(x, y)| picture(x, y)).collect();
+        let want: Vec<u32> = each(matrix, &stored)
+            .into_iter()
+            .map(|word| if word >> 24 == 0 { 0 } else { word })
+            .collect();
+        assert_same(&held(&out), &want);
+    }
 }
 
 /// A run of keys keys every pixel it reads against that pixel's alpha, in
@@ -200,7 +211,7 @@ fn each_blur_of_a_chain_is_its_kernel_s() {
     let blurred = |op: Op| held(&chained(tiles(picture), &[op]).expect("chain"));
 
     let gaussian = |blur: Blur| {
-        let out = chain().gaussian.run(engine, &tiles(picture), RECT, &blur);
+        let out = chain().gaussian.run(engine, (&tiles(picture), RECT, [Hands::Tiles; 2]), &blur);
         held(&out.expect("blur"))
     };
     let repeated = blur(1.0, 0.7, Edge::Repeat);
@@ -210,8 +221,13 @@ fn each_blur_of_a_chain_is_its_kernel_s() {
 
     let plate = [-100, 10, 200, 240];
     let passes = vec![LinePass::along([1.5, 0.5], 7)];
-    let line = chain().line.run(engine, &tiles(picture), RECT, plate, &passes);
-    assert_same(&blurred(Op::Line { plate, passes }), &held(&line.expect("blur")));
+    let line = |edge| {
+        let out = chain().line.run(engine, (&tiles(picture), RECT, [Hands::Tiles; 2]), (plate, edge), &passes);
+        held(&out.expect("blur"))
+    };
+    let wrapped = Op::Line { plate, edge: Edge::Wrap, passes: passes.clone() };
+    assert_same(&blurred(wrapped), &line(Edge::Wrap));
+    assert_ne!(line(Edge::Wrap), line(Edge::Nothing));
 
     let map_tiles = tiles(|x, y| texel(94, x, y));
     let map = BlurMap {
@@ -223,7 +239,7 @@ fn each_blur_of_a_chain_is_its_kernel_s() {
         },
     };
     let by_lens = |map| {
-        let out = chain().lens.run(engine, &tiles(picture), RECT, PICTURE, &lens(), map);
+        let out = chain().lens.run(engine, (&tiles(picture), RECT, [Hands::Tiles; 2]), PICTURE, &lens(), map);
         held(&out.expect("blur"))
     };
     let mapped = Op::Lens {
@@ -237,6 +253,149 @@ fn each_blur_of_a_chain_is_its_kernel_s() {
     };
     assert_same(&blurred(mapped), &by_lens(Some(map)));
     assert_ne!(by_lens(Some(map)), by_lens(None));
+}
+
+/// From one blur to the next a chain hands the pixels on as a blur keeps
+/// them between its own passes, no byte rounded (I-226 ①, 🗣️유저
+/// 2026-12-16 「공통 바닥부터」 — fx 사이 16bit 이상): so a blur cut into
+/// its passes, an op each, is the blur byte for byte — a Gaussian's two
+/// ways, the columns' reading the whole of what the rows' put, and a blur
+/// along a way's passes. Handed tiles between them, as each op run alone
+/// hands, it is not.
+#[test]
+fn a_blur_cut_into_its_passes_is_the_blur() {
+    let picture = |x, y| spotted(97, x, y);
+    let in_turn = |ops: &[Op]| held(&chained(tiles(picture), ops).expect("chain"));
+    let one_by_one = |ops: &[Op]| {
+        let first = chained(tiles(picture), &ops[..1]).expect("chain");
+        held(&chained(first.buffer().clone(), &ops[1..]).expect("chain"))
+    };
+
+    let whole = blur(1.0, 0.7, Edge::Nothing);
+    let rows = Blur {
+        down: Way { sigma: 0.0, reach: 0 },
+        ..whole
+    };
+    let columns = Blur {
+        across: Way { sigma: 0.0, reach: 0 },
+        picture: whole.puts,
+        ..whole
+    };
+    let gaussian = in_turn(&[Op::Gaussian(whole)]);
+    let ways = [Op::Gaussian(rows), Op::Gaussian(columns)];
+    assert_same(&in_turn(&ways), &gaussian);
+    assert_ne!(one_by_one(&ways), gaussian, "the premise: a byte between the two is lost");
+
+    // A pass that moves no pixel hands them on as they were read: the
+    // Gaussian after it, both its ways reading what it handed, is the
+    // Gaussian alone.
+    let still = Op::Line {
+        plate: [-100, 10, 200, 240],
+        edge: Edge::Nothing,
+        passes: vec![LinePass::along([0.0, 0.0], 1)],
+    };
+    assert_same(&in_turn(&[still, Op::Gaussian(whole)]), &gaussian);
+
+    // Over the whole rectangle, so what is handed reaches its first column
+    // and its last (a plane a pixel off lost one, mutant m8, 12-16).
+    let plate = PICTURE;
+    let passes = [LinePass::along([1.5, 0.5], 7), LinePass::along([-0.5, 1.5], 5)];
+    let along = in_turn(&[Op::Line { plate, edge: Edge::Nothing, passes: passes.to_vec() }]);
+    let each = passes.map(|pass| Op::Line { plate, edge: Edge::Nothing, passes: vec![pass] });
+    assert_same(&in_turn(&each), &along);
+    assert_ne!(one_by_one(&each), along, "the premise: a byte between the two is lost");
+}
+
+/// A colour matrix a blur meets takes the blur's pixels and hands its own
+/// on as the blur keeps them, no byte rounded (I-226 ①): the straight
+/// pixel worked out of a plane's and premultiplied again is the very
+/// pixel, and a stored word's widened and premultiplied is what a blur
+/// reads of it — so the identity before a blur, after it and between two
+/// is no op at all. A matrix that changes the pixels puts other bytes than
+/// it puts handed tiles.
+#[test]
+fn a_colour_a_blur_meets_is_handed_unrounded() {
+    let picture = |x, y| spotted(98, x, y);
+    let in_turn = |ops: &[Op]| held(&chained(tiles(picture), ops).expect("chain"));
+    let one_by_one = |ops: &[Op]| {
+        let first = chained(tiles(picture), &ops[..1]).expect("chain");
+        held(&chained(first.buffer().clone(), &ops[1..]).expect("chain"))
+    };
+    let matrix = |m| Op::Matrix(matrix_words(&m).expect("a matrix in range"));
+    let identity = matrix(graded(1.0, 0.0));
+    let gaussian = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
+    let line = Op::Line {
+        plate: PICTURE,
+        edge: Edge::Nothing,
+        passes: vec![LinePass::along([1.5, 0.5], 7)],
+    };
+    let both = in_turn(&[gaussian.clone(), line.clone()]);
+    assert_same(&in_turn(&[gaussian.clone(), identity.clone(), line.clone()]), &both);
+    for blurred in [gaussian, line] {
+        let alone = in_turn(std::slice::from_ref(&blurred));
+        assert_same(&in_turn(&[blurred.clone(), identity.clone()]), &alone);
+        assert_same(&in_turn(&[identity.clone(), blurred.clone()]), &alone);
+        let steep = [blurred, matrix(graded(3.0, -255.0))];
+        assert_ne!(in_turn(&steep), one_by_one(&steep), "the premise: a byte between the two is lost");
+    }
+}
+
+/// A lens blur a blur meets takes the blur's pixels and hands its own on
+/// as the blur keeps them, no byte rounded (I-226 ①): a lens of one pixel
+/// in its stored light gives each pixel back — so before a blur, after it
+/// and between two it is no op at all, as is a lens wherever its map is in
+/// focus. In linear light it hands an opaque picture's bytes back through
+/// sRGB's curve on the 16-bit scale, so is no op before a blur either; and
+/// it puts other bytes than it puts handed tiles.
+#[test]
+fn a_lens_a_blur_meets_is_handed_unrounded() {
+    let picture = |x, y| spotted(99, x, y);
+    let in_turn = |ops: &[Op]| held(&chained(tiles(picture), ops).expect("chain"));
+    let one_by_one = |ops: &[Op]| {
+        let first = chained(tiles(picture), &ops[..1]).expect("chain");
+        held(&chained(first.buffer().clone(), &ops[1..]).expect("chain"))
+    };
+    let opaque = |ops: &[Op]| {
+        held(&chained(tiles(|x, y| texel(97, x, y) | 0xff00_0000), ops).expect("chain"))
+    };
+    let lensed = |radius, light| Op::Lens {
+        picture: PICTURE,
+        lens: Lens { radius, light, ..lens() },
+        map: None,
+    };
+    let pixel = lensed(0.5, Light::STORED);
+    let gaussian = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
+    let line = Op::Line {
+        plate: PICTURE,
+        edge: Edge::Nothing,
+        passes: vec![LinePass::along([1.5, 0.5], 7)],
+    };
+    let blurred = in_turn(std::slice::from_ref(&gaussian));
+    assert_same(&in_turn(&[gaussian.clone(), pixel.clone()]), &blurred);
+    assert_same(&in_turn(&[pixel.clone(), gaussian.clone()]), &blurred);
+    // Where its map is in focus the lens gives the pixel it is handed back.
+    let map_tiles = tiles(|_, _| 0xff00_0000);
+    let in_focus = Op::Lens {
+        picture: PICTURE,
+        lens: lens(),
+        map: Some(BlurMap {
+            tiles: MapTiles::Laid(&map_tiles),
+            channel: MapChannel::Red,
+            focus: Focus {
+                focal: 0.0,
+                inverts: false,
+            },
+        }),
+    };
+    assert_same(&in_turn(&[gaussian.clone(), in_focus]), &blurred);
+    let both = in_turn(&[gaussian.clone(), line.clone()]);
+    assert_same(&in_turn(&[gaussian.clone(), pixel, line]), &both);
+    let linear = Light { linear: true, ..Light::STORED };
+    let gaussian_alone = opaque(std::slice::from_ref(&gaussian));
+    assert_same(&opaque(&[lensed(0.5, linear), gaussian.clone()]), &gaussian_alone);
+    for ops in [[gaussian.clone(), lensed(3.0, linear)], [lensed(3.0, linear), gaussian]] {
+        assert_ne!(in_turn(&ops), one_by_one(&ops), "the premise: a byte between the two is lost");
+    }
 }
 
 /// What each op puts into buffers taken again — every spare scribbled
@@ -267,6 +426,7 @@ fn each_op_puts_into_buffers_taken_again_what_it_puts_into_new_ones() {
         Op::Gaussian(blur(1.0, 0.7, Edge::Nothing)),
         Op::Line {
             plate: [-100, 10, 200, 240],
+            edge: Edge::Nothing,
             passes: vec![LinePass::along([1.5, 0.5], 7), LinePass::along([-0.5, 1.5], 5)],
         },
         // Over a picture inside the rectangle, as the other two put.
@@ -287,8 +447,10 @@ fn each_op_puts_into_buffers_taken_again_what_it_puts_into_new_ones() {
         bytes[..TILES.len() * TILE_TEXELS as usize * 4].to_vec()
     };
     // The buffers each makes, every one a spare: the tiles it puts and,
-    // of a blur, the two planes between its passes.
-    let buffers = [1, 1, 3, 3, 3, 1];
+    // of a blur, the planes its passes put in — the Gaussian's rows and
+    // the blur along a way's first pass one each, the pass after reading
+    // it —, and of the lens blur its sums and run totals.
+    let buffers = [1, 1, 2, 2, 3, 1];
     for (at, op) in ops.iter().enumerate() {
         engine.spares.let_go();
         let before = engine.spares.made();
@@ -303,8 +465,11 @@ fn each_op_puts_into_buffers_taken_again_what_it_puts_into_new_ones() {
 }
 
 /// A chain's ops run one after another, each on what the one before put —
-/// so the chain is its ops chained one at a time, and not them in another
-/// order.
+/// so the chain is its ops chained one at a time, but a blur or a colour and
+/// the blur after it at once, which hand their pixels on unrounded
+/// ([`a_blur_cut_into_its_passes_is_the_blur`],
+/// [`a_colour_a_blur_meets_is_handed_unrounded`]); and not them in
+/// another order.
 #[test]
 fn a_chain_runs_its_ops_one_after_another() {
     let picture = |x, y| spotted(95, x, y);
@@ -319,6 +484,7 @@ fn a_chain_runs_its_ops_one_after_another() {
             Op::Gaussian(blur(1.0, 0.7, Edge::Nothing)),
             Op::Line {
                 plate: [-100, 10, 200, 240],
+                edge: Edge::Nothing,
                 passes: vec![LinePass::along([1.5, 0.5], 7)],
             },
             Op::Lens {
@@ -338,9 +504,11 @@ fn a_chain_runs_its_ops_one_after_another() {
     };
     let whole = held(&chained(tiles(picture), &ops()).expect("chain"));
 
+    let steps = ops();
     let mut put = Lent::alone(tiles(picture));
-    for op in &ops() {
-        put = chained(put.buffer().clone(), std::slice::from_ref(op)).expect("chain");
+    // The contrast, the three blurs and the tint after them, at once.
+    for at in [0..1, 1..6] {
+        put = chained(put.buffer().clone(), &steps[at]).expect("chain");
     }
     assert_same(&whole, &held(&put));
 
@@ -483,4 +651,89 @@ fn a_chain_runs_over_whole_tiles_as_far_as_it_reaches() {
     assert_eq!(rect(TILE), Some((1, -2, 5, 4)));
     assert_eq!(rect(TILE + 1), Some((0, -3, 7, 6)));
     assert!(reaching(&[], 5).is_none());
+}
+
+/// A mix of what [`RECT`]'s tiles hand — every pixel `handed`, straight
+/// RGBA8 — and a plane of `put` everywhere, premultiplied on the 16-bit
+/// scale, at `mix`: each pixel of the plane it puts.
+fn mixed_by(handed: u32, put: [u32; 4], mix: u32) -> Vec<[u32; 4]> {
+    let engine = composite_rig().engine;
+    let pixels = (RECT.columns * RECT.rows) as usize * TILE_TEXELS as usize;
+    let pair = [put[0] | put[1] << 16, put[2] | put[3] << 16];
+    let words: Vec<u32> = (0..pixels).flat_map(|_| pair).collect();
+    let usage = wgpu::BufferUsages::STORAGE;
+    let put = crate::kernels::shared::words_buffer(engine, "a put plane", &words, usage);
+    let hands = [Hands::Tiles, Hands::Plane];
+    let out = chain().mix.run(engine, (&tiles(|_, _| handed), RECT, hands), &put, mix);
+    let words = le_words(&read_buffer(engine, out.expect("mix").buffer()));
+    let channels = |pair: &[u32]| [pair[0] & 0xffff, pair[0] >> 16, pair[1] & 0xffff, pair[1] >> 16];
+    words.chunks_exact(2).map(channels).collect()
+}
+
+/// 🚨A mix is (1 − m)·handed + m·put, premultiplied on the 16-bit scale and
+/// rounded once, to the nearest (I-226 ②): an opaque (128, 255, 0) against
+/// (0, 1000, 65535, 65535) at 30000 is 32896 · 35535 / 65535 = 17837.18 —
+/// 17837 —, 35535 + 30,000,000 / 65535 = 35992.77 — 35993, where a
+/// division alone gives 35992 —, 30000 and whole; at nothing it is what
+/// was handed, and at whole what was put.
+#[test]
+fn a_mix_lays_what_was_put_over_what_was_handed_by_its_share() {
+    let handed = rgba(128, 255, 0, 255);
+    let put = [0, 1000, 65535, 65535];
+    let at = |mix| mixed_by(handed, put, mix);
+    assert!(at(30000).iter().all(|&pixel| pixel == [17837, 35993, 30000, 65535]));
+    assert!(at(0).iter().all(|&pixel| pixel == [32896, 65535, 0, 65535]));
+    assert!(at(65535).iter().all(|&pixel| pixel == put));
+}
+
+/// A mix between two blurs takes the first's pixels and hands its own on
+/// as the blurs keep them, no byte rounded (I-226 ②): at whole it is no op
+/// at all, at nothing the second blurs what the first was handed, and
+/// between them it is neither — what the first was handed laid against
+/// what it put, not the chain's head. A mix the chain's head names lays
+/// what the chain put against what it was handed, wherever it stands.
+#[test]
+fn a_mix_between_two_blurs_hands_its_pixels_on_unrounded() {
+    let picture = |x, y| spotted(98, x, y);
+    let in_turn = |ops: &[Op]| held(&chained(tiles(picture), ops).expect("chain"));
+    let first = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
+    let second = Op::Line {
+        plate: PICTURE,
+        edge: Edge::Nothing,
+        passes: vec![LinePass::along([1.5, 0.5], 7)],
+    };
+    let mixed = |mix, against| {
+        let mix = Op::Mix { mix, against };
+        in_turn(&[first.clone(), mix, second.clone()])
+    };
+    assert_same(&mixed(WHOLE, Against::Op), &in_turn(&[first.clone(), second.clone()]));
+    assert_same(&mixed(0, Against::Op), &in_turn(std::slice::from_ref(&second)));
+    let halfway = mixed(32768, Against::Op);
+    assert_ne!(halfway, mixed(WHOLE, Against::Op));
+    assert_ne!(halfway, mixed(0, Against::Op));
+    let second_first = Op::Gaussian(blur(0.6, 1.2, Edge::Nothing));
+    let after = |against| {
+        let mix = Op::Mix { mix: 32768, against };
+        in_turn(&[second_first.clone(), first.clone(), mix, second.clone()])
+    };
+    assert_ne!(after(Against::Op), after(Against::Head), "against the op, not the head");
+    assert_same(&mixed(32768, Against::Head), &halfway);
+    // A mix of what keys put — their pass on bytes, no plane of theirs —
+    // hands the blur after it tiles.
+    let keys = Op::Keys(KeyChain {
+        runs: vec![key_run(KEY_RED, false, half)],
+    });
+    let keyed = |mix| {
+        let mix = Op::Mix { mix, against: Against::Op };
+        in_turn(&[keys.clone(), mix, second.clone()])
+    };
+    assert_same(&keyed(WHOLE), &in_turn(&[keys.clone(), second.clone()]));
+    // A mix of a mix — an adjustment's of an effect's own — hands on as the
+    // op they mix does: a blur's plane, keys' tiles.
+    let twice = |mixed: &Op| {
+        let mixes = [Against::Op, Against::Head].map(|against| Op::Mix { mix: WHOLE, against });
+        in_turn(&[mixed.clone(), mixes[0].clone(), mixes[1].clone(), second.clone()])
+    };
+    assert_same(&twice(&first), &in_turn(&[first.clone(), second.clone()]));
+    assert_same(&twice(&keys), &in_turn(&[keys.clone(), second.clone()]));
 }

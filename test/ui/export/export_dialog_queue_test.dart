@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/home_folded.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -23,6 +24,7 @@ import 'package:anicel/src/ui/export/export_format_availability.dart';
 import '../../helpers/export_format_pick.dart';
 import '../../helpers/files_written_under.dart';
 import '../../helpers/temp_dir.dart';
+import '../../helpers/text_finders.dart';
 import '../../helpers/export_preview_probe.dart';
 import '../../helpers/the_tree_goes_first.dart';
 
@@ -162,6 +164,10 @@ void main() {
 
   testWidgets('a failing job marks itself and the rest still run',
       (tester) async {
+    // The temp is the home here, so a fold would change the line below on
+    // every machine — not only where the temp stands under the user's home.
+    debugHomesInstead = [temp.path];
+    addTearDown(() => debugHomesInstead = null);
     // Job 1 aims INSIDE A FILE — the write must fail.
     final blocker = File('${temp.path}/blocker')..createSync();
     final asked = ['${blocker.path}/nested', temp.path];
@@ -195,6 +201,23 @@ void main() {
       'Cut_0002.png',
       'blocker',
     ]);
+    // 🗣️Card the-failed-copy-picker-and-file-errors-show-the-users-folder
+    // (유저 2026-12-16: 「사용자가 보고 판단하는 그런 창들은 투명하게 경로
+    // 보여야되」): the failed job's line says the error's own words, a path
+    // in them the real one whole, the home and all. ↩️The home in them was
+    // written ~ (2026-12-15); the fold is the debug window's alone now.
+    final failure = [
+      for (final text in tester.widgetList<Text>(find.anyText()))
+        if ((text.data ?? '').contains('blocker')) text.data!,
+    ];
+    expect(failure, hasLength(1), reason: 'the failed job\'s line');
+    expect(failure.single, contains(blocker.path));
+    expect(failure.single, isNot(contains('~')));
+    expect(
+      homeFolded(failure.single),
+      isNot(failure.single),
+      reason: 'the home stands in it whole, for a fold to change',
+    );
   });
 
   testWidgets('clicking a queued job restores its setup and removes it',

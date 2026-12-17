@@ -9,6 +9,7 @@ import '../../core/page_stack.dart';
 import '../../models/app_input_settings.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/conte/conte_ink_keys.dart' show conteInkRowIdOf;
+import '../../models/conte/conte_playhead_cell.dart';
 import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/conte/conte_sheet_source.dart';
 import '../../models/cut.dart';
@@ -29,6 +30,7 @@ import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
 import '../sheet/sheet_ink_layer.dart'
     show SheetInkStrokes, SheetPictureWindow, SheetWindow;
 import '../sheet/sheet_photo_drop.dart';
+import '../sheet/sheet_playhead.dart' show SheetPlayheadFollow;
 import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/brush_tool_state.dart';
 import '../brush/temporary_tool.dart' show ToolHoldMemory;
@@ -39,7 +41,8 @@ import '../canvas/viewport_canvas_transform.dart' show canvasRectShown;
 import '../layout/device_grid.dart';
 import '../editor_session_manager.dart';
 import '../storyboard_cut_thumbnail_store.dart' show StoryboardThumbnails;
-import '../storyboard_layer_policy.dart' show storyboardLayerForCut;
+import '../storyboard_layer_policy.dart'
+    show conteOwnFrameAt, storyboardLayerForCut;
 import '../timeline/memo_token.dart' show AsPrinted;
 import '../dialogs/conte_format_window.dart';
 import '../dialogs/dialog_verb.dart';
@@ -378,7 +381,18 @@ class _ConteTabHostState extends State<ConteTabHost> {
   /// 그대로둠」).
   void _selectCell(ContePlacedCell cell) {
     final before = _session.activeLayerId;
-    final frame = cell.source.startFrame;
+    // The cell counts the conte's frames, the cut's own begin the のりしろ
+    // earlier in a cut an O.L arrives into (F-227). ↩️The conte's was
+    // landed as the cut's own: there a press stood that many frames early,
+    // and the wash on another cell than the one pressed.
+    final cut = cutPositionOnCurrentTimeline(
+      _session.repository.requireProject(),
+      CutId(cell.cutId),
+    )?.cut;
+    final frame = cut == null
+        ? cell.source.startFrame
+        : conteOwnFrameAt(cut, cell.source.startFrame) ??
+              cell.source.startFrame;
     // The cut, the row and the frame land together, once the frame is
     // there ([EditorSessionManager.goToCut]): the row is seated in the cut
     // it lands in.
@@ -612,13 +626,67 @@ class _ConteTabHostState extends State<ConteTabHost> {
   ];
 
   /// The book on the canvas panel, every page one under another (F-201),
-  /// the page turner reading and turning the page the view is on.
+  /// the page turner reading and turning the page the view is on — and
+  /// turned to the playhead's cell as the timesheet turns to its row
+  /// ([SheetPlayheadFollow]; conte-paper-follows-the-active-cut-and-the-
+  /// playhead Q1 = 3 「쪽 단위로만 — 타임시트와 같은 코드」).
   Widget _panel(List<ContePageLayout> pages) {
+    final book = CanvasBook(pages: _stackOf(pages), reading: _reading);
+    return SheetPlayheadFollow(
+      session: _session,
+      book: book,
+      pageOf: () => _playheadCell(pages)?.page,
+      child: _canvasPanel(pages, book, _metricsOf(pages)),
+    );
+  }
+
+  /// The where of the playhead on [pages] ([ContePlayheadIndex]): the cut
+  /// under it ([CutUnderPlayhead]) and its frame, none in a gap.
+  ContePlayheadCell? _playheadCell(List<ContePageLayout> pages) {
+    final at = _session.cutUnderPlayhead.resolve();
+    if (at == null) {
+      return null;
+    }
+    return _playheadIndex
+        .resolve(identity: pages, build: () => ContePlayheadIndex(pages))
+        .at(at.cut, at.localFrame);
+  }
+
+  // The playhead's cells by cut, memoized with the pages they index.
+  final _playheadIndex = IdentityMemo<ContePlayheadIndex>();
+
+  /// The playhead's place on [page] — its cell's two ends across the cell's
+  /// rows, the CUT column and the TIME column, where that cell is on it —
+  /// read as the playhead moves.
+  ///
+  /// 🗣️F-711 (유저 2026-12-15): 「…그림영역까지 덮고있어서 그림 확인에
+  /// 방해됨. 그러니 전에 말한대로 왼쪽끝의 컷 이름 칸이랑 오른쪽끝의 초수
+  /// 칸에만 칠하도록. 즉 사각형 두개가됨? 그 사이는 칠하지않음」 — 전에 =
+  /// 12-03: 「내부 칸에 칠하면 그림이랑 방해되니까 컷번호랑 샤쿠쪽 칸만」.
+  List<Rect> _playheadPlaceOn(
+    List<ContePageLayout> pages,
+    ContePageLayout page,
+  ) {
+    final at = _playheadCell(pages);
+    if (at == null || at.page != page.pageIndex) {
+      return const [];
+    }
+    final metrics = page.metrics;
+    final band = at.cell.rowBandRect(metrics);
+    return [
+      Rect.fromLTRB(band.left, band.top, metrics.cutColumnRight, band.bottom),
+      Rect.fromLTRB(metrics.timeLeft, band.top, band.right, band.bottom),
+    ];
+  }
+
+  Widget _canvasPanel(
+    List<ContePageLayout> pages,
+    CanvasBook book,
+    ConteSheetMetrics metrics,
+  ) {
     final stack = _stackOf(pages);
-    final book = CanvasBook(pages: stack, reading: _reading);
     final pageIndex = book.page;
     final onBrushAllowedChanged = widget.onBrushAllowedChanged;
-    final metrics = _metricsOf(pages);
     return SheetCanvasPanel(
       cacheInvalidationSink: _cacheInvalidationSink,
       sheetSize: pages.isEmpty
@@ -666,6 +734,18 @@ class _ConteTabHostState extends State<ConteTabHost> {
   Listenable? _picturesLandedOn(ContePageLayout page) => widget.thumbnails
       ?.noticesFor([for (final cell in page.cells) CutId(cell.cutId)]);
 
+  /// The pictures [shown] draws: the pen's pages' while its views are
+  /// mounted, the prints' while they are owed, none otherwise.
+  List<List<ContePicture>>? _bookPictures(
+    _InkMount? ink,
+    List<ConteShownPage> shown, {
+    required bool printsOwed,
+  }) => ink != null
+      ? _picturesOf(ink.pages, ink.project)
+      : printsOwed
+      ? _picturesOf(shown, _session.repository.requireProject())
+      : null;
+
   /// The pages the view shows, each drawn through the view moved to where
   /// it lies in the stack — and ONE ink layer over them all, its windows in
   /// the stack's own space, so the pen is heard on every page on screen.
@@ -680,11 +760,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
     final shown = [for (final (:page, standsAt: _) in placed) page];
     final ink = _inkMount(shown);
     final awaited = _awaitingPrints ? widget.thumbnails : null;
-    final pictures = ink != null
-        ? _picturesOf(ink.pages, ink.project)
-        : awaited != null
-        ? _picturesOf(shown, _session.repository.requireProject())
-        : null;
+    final pictures = _bookPictures(ink, shown, printsOwed: awaited != null);
     final live = views.live;
     return Stack(
       children: [
@@ -718,6 +794,8 @@ class _ConteTabHostState extends State<ConteTabHost> {
                 _session,
                 shown[index].page,
               ),
+              playheadPlace: () =>
+                  _playheadPlaceOn(pages, shown[index].page),
             ),
           ),
         if (ink != null) _inkLayer(ink, live, pictures!),

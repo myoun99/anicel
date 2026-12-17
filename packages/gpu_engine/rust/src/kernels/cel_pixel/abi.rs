@@ -27,6 +27,7 @@ use crate::kernels::dab::abi::{StampPicture, kept, kept_unlaid, picture_bytes, r
 use crate::kernels::effects::KeyRun;
 use crate::kernels::mask::Mask;
 use crate::kernels::pool::{Cel, Pool};
+use crate::told::Listener;
 
 use super::ink::{Ink, InkBox, TileInk};
 use super::lift::Lift;
@@ -242,7 +243,7 @@ pub unsafe extern "C" fn gpu_engine_cel_pixels_lift_picture_unwaited(
     whole: bool,
     out: *mut *mut StampPicture,
     took: *mut bool,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) {
     // SAFETY: see the function's contract.
@@ -353,7 +354,7 @@ pub unsafe extern "C" fn gpu_engine_cel_pixels_run_unwaited(
     mask: *const MaskPlane,
     spec: *const VerbSpec,
     out: *mut *mut Passed,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) {
     // SAFETY: see the function's contract.

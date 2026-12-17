@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/attached_mode.dart';
+import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -70,8 +72,26 @@ Layer _row(LayerId id, {required int cels}) => Layer(
   mediaReference: _placed(),
 );
 
-/// The still on two animation rows: one of one cel, one of two.
-Project _project() => Project(
+/// A free attach row of [cels] cels riding the row of one cel.
+Layer _rider({required int cels}) => Layer(
+  id: const LayerId('r1'),
+  name: 'r1',
+  frames: [
+    for (var cel = 0; cel < cels; cel++)
+      Frame(id: FrameId('r1-$cel'), duration: 1),
+  ],
+  timeline: {
+    for (var cel = 0; cel < cels; cel++)
+      cel * 12: TimelineExposure.drawing(FrameId('r1-$cel'), length: 12),
+  },
+  attachedToLayerId: _oneCel,
+  attachedPlacement: AttachedPlacement.above,
+  attachedMode: AttachedMode.free,
+);
+
+/// The still on two animation rows: one of one cel — with [riders] on it —
+/// and one of two.
+Project _project({List<Layer> riders = const []}) => Project(
   id: const ProjectId('fit-a-picture'),
   name: 'Fit a picture',
   createdAt: DateTime.utc(2026, 11, 18),
@@ -96,7 +116,11 @@ Project _project() => Project(
           name: 'c1',
           duration: 24,
           canvasSize: _canvas,
-          layers: [_row(_oneCel, cels: 1), _row(_twoCels, cels: 2)],
+          layers: [
+            _row(_oneCel, cels: 1),
+            ...riders,
+            _row(_twoCels, cels: 2),
+          ],
         ),
       ],
     ),
@@ -237,5 +261,52 @@ void main() {
     expect(two.partsFrom(MediaSyncField.asked), isEmpty, reason: 'off');
     session.historyManager.undo();
     expect(row(_oneCel), before);
+  });
+
+  // 🗣️F-708 (유저 2026-12-14): 「…싱크행의 아이콘이 안따라감」 — the sync
+  // switches a row's kind as its type button does (Q8 same-switch), so the
+  // rows riding it turn with it, and it asks what that button asks.
+  group('a row with an attach row on it', () {
+    Layer row(EditorSessionManager session, LayerId id) => requireLayer(
+      session.repository.requireProject(),
+      cutId: _cutId,
+      layerId: id,
+    );
+    const rider = LayerId('r1');
+
+    test('🎯its kind synced turns its rider with it — one undo', () {
+      final session = EditorSessionManager(
+        initialProject: _project(riders: [_rider(cels: 1)]),
+      );
+      addTearDown(session.dispose);
+      final [one, _] = _placesIn(session.repository.requireProject());
+      expect(one.canSetAt(_fitAndKind), isTrue, reason: 'premise');
+
+      session.mediaPool.syncPlaces(_cloud, fields: _fitAndKind, places: [one]);
+
+      expect(row(session, _oneCel).kind, LayerKind.image, reason: 'premise');
+      expect(row(session, rider).kind, LayerKind.image);
+      session.historyManager.undo();
+      expect(row(session, rider).kind, LayerKind.animation);
+    });
+
+    test('🎯a rider of two cels keeps the row from the image, as its type '
+        'button is kept', () {
+      final session = EditorSessionManager(
+        initialProject: _project(riders: [_rider(cels: 2)]),
+      );
+      addTearDown(session.dispose);
+      final [one, _] = _placesIn(session.repository.requireProject());
+      expect(
+        session.layerSwitches.canChangeLayerKind(_oneCel, LayerKind.image),
+        isFalse,
+        reason: 'premise: its type button does not offer the image',
+      );
+
+      expect(one.canSetAt(_fitAndKind), isFalse);
+      session.mediaPool.syncPlaces(_cloud, fields: _fitAndKind, places: [one]);
+      expect(row(session, _oneCel).kind, LayerKind.animation);
+      expect(row(session, rider).kind, LayerKind.animation);
+    });
   });
 }

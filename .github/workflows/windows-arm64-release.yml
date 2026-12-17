@@ -205,11 +205,36 @@ jobs:
           & "$env:SystemRoot\System32\tar.exe" -a -cf "$env:RUNNER_TEMP\Anicel-windows-arm64.zip" Anicel
           Pop-Location
 
+      # The Microsoft Store's package of this build (관제 12-14, card the-
+      # windows-arm64-build-ships-an-msix-for-the-store; 유저 release-
+      # readiness-Q8 「arm 제안대로」 — from 1.0.1, in one submission with the
+      # x64 one): the x64 package's manifest with this architecture, read
+      # back from the package before it goes up. ⚠️Nobody here owns an ARM
+      # PC, so the package is checked, not installed. As the x64 package's
+      # does in the round, a failure here warns and the build goes on: the
+      # round then finds no package and says so.
+      - name: Store package
+        continue-on-error: true
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          bash tool/msix_pack.sh "$BUILD_NUMBER" arm64
+          said=$("$SYSTEMROOT/System32/tar.exe" -xOf build/windows/msix-arm64/Anicel.msix AppxManifest.xml)
+          echo "$said" | grep -q 'ProcessorArchitecture="arm64"' \
+            || { echo "::error::the package's manifest does not say arm64"; exit 1; }
+          echo "$said" | grep -q "Version=\"1.0.$BUILD_NUMBER.0\"" \
+            || { echo "::error::the package's manifest does not say 1.0.$BUILD_NUMBER.0"; exit 1; }
+          cp build/windows/msix-arm64/Anicel.msix "$RUNNER_TEMP/Anicel-windows-arm64.msix"
+
       # 90 days is the ceiling a public repository gets, as for the Mac zip.
+      # The Store package goes in the same artifact when there is one.
       - name: Upload the Windows ARM64 bundle
         uses: actions/upload-artifact@v5
         with:
           name: anicel-windows-arm64
-          path: ${{ runner.temp }}/Anicel-windows-arm64.zip
+          path: |
+            ${{ runner.temp }}/Anicel-windows-arm64.zip
+            ${{ runner.temp }}/Anicel-windows-arm64.msix
           if-no-files-found: error
           retention-days: 90

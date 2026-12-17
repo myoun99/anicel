@@ -3,23 +3,34 @@
 # target folder, and keeps it from its build to its last test.
 #
 #   bash tool/cargo_turn.sh [--folder hook] <cargo arguments…>
-#   bash tool/cargo_turn.sh [--folder hook] --hold
+#   bash tool/cargo_turn.sh [--folder hook] --hold <pid>
 #   bash tool/cargo_turn.sh [--folder hook] --where
 #
 # cargo, run where it is called from, with the trunk's
 # packages/gpu_engine/rust/target as its target folder and no incremental
 # cache, once no other cargo holds it; its exit code is cargo's.
 #
-# `--hold` runs no cargo: once the turn is its, it says that folder on its
-# first line and keeps the turn until what it reads ends. It is for a caller
-# that runs its cargo itself and keeps the turn past it — the engine's build
-# hook (packages/gpu_engine/hook/build.dart), which copies its library out
-# of the folder before another cargo may build there again (관제 ·
+# `--hold <pid>` runs no cargo: once the turn is its, it says that folder on
+# its first line and keeps the turn until what it reads ends. It is for a
+# caller — process <pid>, as its system numbers it — that runs its cargo
+# itself and keeps the turn past it: the engine's build hook
+# (packages/gpu_engine/hook/build.dart), which copies its library out of
+# the folder before another cargo may build there again (관제 ·
 # 브러시/렌더링 2026-11-07, connection-round-checklist (나) ⓑ).
 #
 # `--where` takes no turn and runs no cargo: it says the folder as `--hold`
 # does, for the hook to look there for what another checkout built from the
 # same files before it asks for the turn (hook/shared_copies.dart).
+#
+# Every cargo run here has a ceiling, counted from the moment the turn is
+# its — the wait for the turn is not counted: 45 minutes (A HUNG RUN GIVES
+# THE TURN BACK, below, says why), or CARGO_TURN_LIMIT=<seconds>. Past it,
+# cargo and what it started (a test binary) are ended, the turn goes back,
+# and the exit code is 124, as `timeout`'s. Interrupted or stopped, it ends
+# them too. A hold has the same ceiling: past it, what its caller started
+# besides the hold — the build, a cargo under rustup — is ended (THE
+# HOOK'S OWN CARGO, below). The turn says its ceiling in what a waiter
+# reads: «at most <seconds> s».
 #
 # `--folder hook` is the build hook's folder of its own,
 # packages/gpu_engine/rust/target-hook, with a turn of its own — the same
@@ -55,11 +66,13 @@
 #
 # ⛔EVERY CARGO THAT BUILDS INTO THAT FOLDER TAKES IT: the land's crate gate
 # (lane.sh, cmd_crate), the engine's build hook (`--hold`) and every
-# hand-run one alike — a session's Bash call
+# hand-run one alike — a session's Bash or PowerShell call
 # that would build there any other way is refused before it runs
-# (session_hooks/guard_shared_target.sh). A cargo with a target folder of
-# its own — CARGO_TARGET_DIR elsewhere, or a lane's own default `target` —
-# shares nothing, and needs no turn.
+# (session_hooks/guard_shared_target.sh). A cargo whose target folder is
+# elsewhere — --target-dir or CARGO_TARGET_DIR off this folder — shares
+# nothing, and needs no turn. ↩️A lane's own default `target` was let
+# through as one too, till a lane built 3.4 GB of it on C: (2026-12-14):
+# every checkout builds here, which is this turn's WHY.
 #
 # ⛔NO INCREMENTAL CACHE IN A SHARED FOLDER (관제 2026-11-08 01:10,
 # connection-round-checklist 01:06): cargo keeps one per crate and checkout
@@ -169,11 +182,32 @@ if [ "$1" = --where ]; then
   say_folder
   exit 0
 fi
+CALLER=
+if [ "$1" = --hold ]; then
+  CALLER="$2"
+  case "$CALLER" in
+    '' | *[!0-9]*)
+      echo "cargo_turn: --hold names the process that builds — --hold <pid>" >&2
+      exit 2
+      ;;
+  esac
+fi
 
 LINE="$TURN.line"
 mkdir -p "$LINE"
+# 🗣️THE BUILD STANDS FIRST (유저 10-22, tests-crowd-the-machine-Q18 「빌드는
+# 애초에 대기열 끝에 안 서고 제일 앞으로 끼워넣게」; tool/release_build.sh
+# says why): a waiter from a checkout where a release build runs — its mark,
+# younger than three hours — takes a ticket that sorts before every other,
+# `0-<time>-<pid>`, so it is next after the holder. The holder is never cut
+# short. ⚠️TWO READERS of the mark: this and tool/test_queue.dart
+# (kReleaseBuildMark · kReleaseBuildMarkLasts) — change both or neither.
+CHECKOUT="$(cd "$TOOL_DIR/.." && pwd)"
 take_ticket() {
-  TICKET="$(date +%s)-$$"
+  local first=
+  [ -n "$(find "$CHECKOUT/build/.release-build" -mmin -180 2>/dev/null)" ] \
+    && first=0-
+  TICKET="$first$(date +%s)-$$"
   : >"$LINE/$TICKET"
 }
 take_ticket
@@ -296,17 +330,136 @@ until [ "$(first_in_line "$LINE")" = "$TICKET" ] && ! in_the_window && mkdir "$T
   [ -z "$LANE_LAND_TURN" ] || touch -c "$LANE_LAND_TURN"
   sleep 5
 done
+# 🆕A HUNG RUN GIVES THE TURN BACK (관제 2026-12-15, card a-hung-crate-
+# test-holds-the-landing-turn-for-everyone): a land's crate tests hung at
+# CPU 0 from 15:11, holding this turn and the land's, and eight lanes waited
+# until 15:48, when a person found it. The land's gate was given a ceiling
+# first; at 20:48 the same day a session's own run of the composite kernel
+# tests hung at CPU 0 the same way, holding this turn while a land's release
+# tests waited behind it. So the ceiling is the turn's, whoever calls —
+# ⛔not a waiter judging the holder (CPU, a silent log: stand-ins for a
+# hang). The number, measured over the cargo logs this machine kept
+# (.claude/lane-logs, 11-09~12-11): a compile at most 687 s (median 54 s,
+# 964 runs), gpu_engine_core's whole run at most 928 s (median 254 s, 34
+# runs), the other crates seconds — the land's workspace run, the longest
+# one cargo here makes, about 28 minutes at worst, 6 at the median. 45 is
+# half again the worst and seven medians. A caller whose run is longer says
+# so (CARGO_TURN_LIMIT). The hook's builds are shorter still: on GitHub's
+# Mac the whole `flutter build macos` took 10 minutes (run 49313824263),
+# the debug app's 7 (run 49283132609).
+LIMIT="${CARGO_TURN_LIMIT:-$((45 * 60))}"
 rm -f "$LINE/$TICKET"
 echo "$$" >"$TURN/pid"
-echo "$(pwd) · cargo $*" >"$TURN/what"
+echo "$(pwd) · cargo $* · at most $LIMIT s" >"$TURN/what"
 # shellcheck disable=SC2064
 trap "floor_shared_target; rm -rf '$TURN'" EXIT
 [ -z "$told" ] || echo "cargo_turn: the shared target is this run's now" >&2
 
-if [ "$1" = --hold ]; then
-  say_folder
-  cat >/dev/null
-  exit 0
-fi
+# Ends process [1] and every process it started, deepest first. Killing a
+# process ends none of its children — a test binary would run on, holding
+# the GPU and the target folder. Git Bash keeps who started whom in
+# /proc/<pid>/ppid; what a native program started itself (cargo's test
+# binary) is in Windows' own tree, which taskkill /T ends by the Windows
+# pid. ↩️taskkill /T alone left the stand-in's child running (measured
+# 2026-12-15, tool/cargo_turn_test.sh 13). pkill -P is for a system with
+# neither.
+# Stopped first, so it starts nothing more while its children are read and
+# ended. ↩️Ended last, it went on starting them all the while: a stand-in
+# starting one each tenth of a second left 54 to 58 running in each of five
+# tries, none once stopped first — and lane_test's hung stand-in, slow under
+# load to start its sleep, started it after the walk, 3 of 24 runs four side
+# by side (2026-12-17, card the-hung-cargo-check-goes-red-under-load). A
+# child it started is found only while it stands: Git Bash gives the child
+# of a gone parent to init. A Windows program is not stopped — Git Bash
+# cannot, and says so on its error stream — and starts no Git Bash child.
+# (tool/process_tree.dart cuts a tree from one look, its top first, and
+# lets what starts between them go: a batch cut for its silence starts
+# none.)
+end_tree() {
+  local pid=$1 kid win
+  if [ ! -e "/proc/$pid/winpid" ] ||
+      grep -qE 'msys-2\.0\.dll|cygwin1\.dll' "/proc/$pid/maps" 2>/dev/null; then
+    kill -STOP "$pid" 2>/dev/null
+  fi
+  for kid in $(grep -lx "$pid" /proc/[0-9]*/ppid 2>/dev/null | cut -d/ -f3); do
+    end_tree "$kid"
+  done
+  pkill -KILL -P "$pid" 2>/dev/null
+  win="$(cat "/proc/$pid/winpid" 2>/dev/null || true)"
+  [ -z "$win" ] || taskkill //F //T //PID "$win" >/dev/null 2>&1
+  kill -KILL "$pid" 2>/dev/null
+}
 
-CARGO_TARGET_DIR="$SHARED_TARGET" CARGO_INCREMENTAL=0 cargo "$@"
+# 🆕THE HOOK'S OWN CARGO (관제 2026-12-16, card the-build-hook-s-own-cargo-
+# has-no-ceiling): the hook holds its folder's turn while it builds, and
+# RustBuilder starts that cargo itself — `rustup run <toolchain> cargo
+# build`, a process of the hook's, not of this script's. Hung, it held the
+# turn as long as the hook lived, and past STALE_MINUTES a waiter took the
+# turn for stale and built beside it. So past the ceiling a hold ends what
+# its caller started besides the hold — every child of the caller but the
+# one this hold runs under (on Windows Git's bin/bash.exe is a launcher
+# between them), each with what it started. Who started whom is the
+# system's own table: Git Bash knows no native program's parent (`ps -W`
+# says 0), so on Windows PowerShell reads it, with when each process
+# began. 🚨A parent that is gone leaves its pid to the next process —
+# Win32_Process's page says its ParentProcessId may name a reused one, and
+# to tell by CreationDate — so a
+# process born before the caller is no child of it, whatever its table
+# line says: ⛔never a taskkill /T of an old tree (the user's Explorer is
+# one whose parent is gone). 2.3 s, measured 2026-12-16 in the
+# environment a hook is given; past the ceiling only.
+process_table() {
+  if [ -e "/proc/$$/winpid" ]; then
+    powershell.exe -NoProfile -NonInteractive -Command 'Get-CimInstance Win32_Process | ForEach-Object { "{0} {1} {2}" -f $_.ProcessId, $_.ParentProcessId, [long]($_.CreationDate.Ticks / 10000) }' \
+      | tr -d '\r'
+  else
+    ps -A -o pid= -o ppid= | awk '{ print $1, $2, 0 }'
+  fi
+}
+end_the_build_of() {
+  local me kids kid
+  me="$(cat "/proc/$$/winpid" 2>/dev/null || echo "$$")"
+  kids="$(process_table | awk -v caller="$1" -v me="$me" '
+    { parent[$1] = $2; born[$1] = $3 }
+    END {
+      for (p = me; (p in parent) && p != caller && !(p in mine); p = parent[p])
+        mine[p] = 1
+      for (p in parent)
+        if (parent[p] == caller && !(p in mine) && born[p] >= born[caller])
+          print p
+    }')"
+  for kid in $kids; do
+    if [ -e "/proc/$$/winpid" ]; then
+      taskkill //F //T //PID "$kid" >/dev/null 2>&1
+    else
+      end_tree "$kid"
+    fi
+  done
+  # shellcheck disable=SC2086
+  echo "cargo_turn: what process $1 started ended —" \
+    "$(echo ${kids:-nothing found})" >&2
+}
+
+# A script's `&` would leave cargo deaf to an interrupt, so one ends what it
+# started. A hold reads what its caller writes it the same way.
+if [ -n "$HOLD" ]; then
+  say_folder
+  cat <&0 >/dev/null &
+else
+  CARGO_TARGET_DIR="$SHARED_TARGET" CARGO_INCREMENTAL=0 cargo "$@" <&0 &
+fi
+run=$!
+trap 'end_tree "$run"; exit 130' INT
+trap 'end_tree "$run"; exit 143' TERM
+started=$SECONDS
+while kill -0 "$run" 2>/dev/null; do
+  if [ $((SECONDS - started)) -ge "$LIMIT" ]; then
+    [ -z "$HOLD" ] || end_the_build_of "$CALLER"
+    end_tree "$run"
+    wait "$run" 2>/dev/null
+    echo "cargo_turn: cargo ran past ${LIMIT} s — ended, with what it started" >&2
+    exit 124
+  fi
+  sleep 1
+done
+wait "$run"

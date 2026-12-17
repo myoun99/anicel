@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
+import 'package:anicel/src/models/exposure_instruction.dart'
+    show InstructionStrength;
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -50,6 +52,7 @@ void main() {
     String? text,
     String? from,
     String? to,
+    InstructionStrength? strength,
   }) => session.instructionVerbs.upsertInstructionEventAt(
     row().id,
     at,
@@ -59,6 +62,7 @@ void main() {
       text: text,
       valueA: from,
       valueB: to,
+      strength: strength,
     ),
   );
 
@@ -248,6 +252,45 @@ void main() {
     session.instructionVerbs.removeInstructionEventAt(drawing, 4);
 
     expect(celAt(4, drawing), cel);
+  });
+
+  // 🗣️I-225-Q5 (유저 2026-12-16): 「세기까지 같아야 같은 링크」 — 「바뀌면
+  // 다른것도 바뀌는 프레임 링크 규칙 그대로」.
+  group('🎯the strength is said with the rest', () {
+    FrameId? df(int at, InstructionStrength? strength) =>
+        say(at, id: 'df', from: 'A', to: 'B', strength: strength);
+
+    test('told otherwise, it is another drawing — told the same, the same '
+        'one', () {
+      block(2);
+      df(2, InstructionStrength.strong);
+      block(6);
+
+      expect(df(6, InstructionStrength.weak), isNull, reason: 'DF(弱) wrote');
+      expect(df(6, null), isNull, reason: 'and so did DF with none');
+      expect(
+        df(6, InstructionStrength.strong),
+        celAt(2),
+        reason: 'DF(強) is the drawing DF(強) shows',
+      );
+    });
+
+    test('changed on a linked block, it is changed on every block of its '
+        'drawing, which stays one', () {
+      block(2);
+      df(2, InstructionStrength.strong);
+      session.selectFrameIndex(2);
+      session.frameVerbs.duplicateActiveBlock(linked: true);
+      expect(celAt(3), celAt(2), reason: '⛔전제: linked');
+
+      expect(df(3, InstructionStrength.weak), isNull);
+
+      expect(
+        [spanAt(2)?.strength, spanAt(3)?.strength],
+        [InstructionStrength.weak, InstructionStrength.weak],
+      );
+      expect(celAt(3), celAt(2));
+    });
   });
 
   test('an edit of a linked block says it on every block of its drawing', () {

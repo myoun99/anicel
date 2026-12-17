@@ -42,6 +42,7 @@ import '../canvas/picture_up_view.dart';
 import '../canvas/shown_cels.dart' show ShownCels;
 import '../canvas/viewport_canvas_transform.dart' show landedViewport;
 import '../debug/picture_writes.dart';
+import '../debug/playhead_trace.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../engine_screen_texture.dart';
 import '../picture_seen_through.dart';
@@ -333,6 +334,11 @@ abstract interface class _FrameFeed {
   /// from the screen at this paint — [refused] where the paint's lay met
   /// kernels still to be compiled ([FrameKernelsToCome]).
   void _waitsAtPaint({required bool refused});
+
+  /// The frame it was handed last, and whether what it lays is that
+  /// frame's picture — null for a feed no run hands frames
+  /// ([PlayheadTrace.screenPainted]).
+  ScreenHanded? get _handed;
 }
 
 /// Reports [thrown], the first throw a cel's reading gave while [doing]
@@ -352,6 +358,19 @@ void _report((Object, StackTrace)? thrown, String doing) {
 
 class _FramePictureViewState extends State<FramePictureView>
     implements _FrameFeed {
+  /// The frame [_look] was handed last, and the key of its picture.
+  ({FramePictureKey key, String cut, int frame})? _looked;
+
+  @override
+  ScreenHanded? get _handed => switch (_looked) {
+    (:final key, :final cut, :final frame) => (
+      cut: cut,
+      frame: frame,
+      shows: key == _showing,
+    ),
+    null => null,
+  };
+
   /// The key of the frame shown — its picture, held for this view by the
   /// store; or the frame as it stands.
   FramePictureKey? _showing;
@@ -743,9 +762,23 @@ class _FramePictureViewState extends State<FramePictureView>
     final inHand = _onScreen;
     unawaited(
       _pictures.readInStack(nodes, picture).then((_) {
-        if (mounted &&
-            identical(_live, frame) &&
-            stackedCelsOf(nodes).any(
+        if (!mounted || !identical(_live, frame)) {
+          return;
+        }
+        // 🚨A CEL WHOSE READ AHEAD WOULD NOT READ IS READ HERE, as the
+        // picture reads it ([FramePictures.readInStackNow]): the miss told,
+        // and the cel in the frame once a read brings it. ↩️Left out of the
+        // body till its row changed, and told nowhere (관제's reading of
+        // card stroke-tiles-show-another-frames-picture, 12-16).
+        _report(
+          _pictures.readInStackNow(
+            nodes,
+            picture,
+            onScreen: (cel) => _pictures.keptUnread(cel, picture),
+          ),
+          'reading a cel its read ahead missed',
+        );
+        if (stackedCelsOf(nodes).any(
               (cel) => !inHand.contains(cel) && _pictures.inHand(cel, picture),
             )) {
           setState(_standLive);
@@ -758,6 +791,11 @@ class _FramePictureViewState extends State<FramePictureView>
   /// it is not yet.
   void _look() {
     final key = _pictures.keyOfStack(widget.nodes, widget.picture);
+    _looked = (
+      key: key,
+      cut: widget.picture.cut.id.value,
+      frame: widget.picture.frameIndex,
+    );
     if (key == _showing && _shown != null) {
       // Shown for the frame handed now, which may be another of its key's.
       _shown!.tellAs(pluginStepsOf(widget.nodes));
@@ -2592,6 +2630,41 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     devicePixelRatio: _devicePixelRatio,
   );
 
+  /// What feeds the frames laid on this screen: its own view, and each
+  /// guest's over it.
+  Iterable<_FrameFeed> get _feedsLaid sync* {
+    yield _view;
+    for (final over in _overs) {
+      if (over case _OverGuest(:final slots)) {
+        for (final _GuestSlot(:guest) in slots) {
+          if (guest != null) {
+            yield guest._view;
+          }
+        }
+      }
+    }
+  }
+
+  /// Each frame laid on this screen, told the playhead trace with the
+  /// screen's frame asked and its frame up ([PlayheadTrace.screenPainted])
+  /// — nothing gathered for it while the trace hears no screen: a run
+  /// passes here every frame, and with the debug window down a paint
+  /// would make what it tells only to have it turned away.
+  void _tellTheTrace() {
+    if (!PlayheadTrace.windowUp) {
+      return;
+    }
+    final texture = _shownThrough.texture;
+    for (final view in _feedsLaid) {
+      PlayheadTrace.screenPainted(
+        texture,
+        handed: view._handed,
+        asked: texture?.askedLast,
+        up: texture?.shownAsked,
+      );
+    }
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
     // Written before it is shown: what this frame's paint moves is what
@@ -2604,14 +2677,10 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
         : drawAsked
         ? _layerNow(offset)
         : (layer: _shownThrough.standing(_placeAt(offset)), refused: false);
-    _view._waitsAtPaint(refused: refused);
-    for (final over in _overs) {
-      if (over case _OverGuest(:final slots)) {
-        for (final _GuestSlot(:guest) in slots) {
-          guest?._view._waitsAtPaint(refused: refused);
-        }
-      }
+    for (final view in _feedsLaid) {
+      view._waitsAtPaint(refused: refused);
     }
+    _tellTheTrace();
     if (_seen.ownUp) {
       _letGoOfTheStandIn();
     }

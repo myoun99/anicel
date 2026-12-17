@@ -17,6 +17,7 @@ import 'src/native/engine_tile_ledger.dart';
 import 'src/native/launch_splash.dart';
 import 'src/native/lost_screen.dart';
 import 'src/services/persistence/app_support_path.dart';
+import 'src/services/brush_live_stroke_rasterizer.dart';
 import 'src/services/crate_licences.dart';
 import 'src/services/licence_entry.dart';
 import 'src/services/input/pen_sidecars.dart';
@@ -30,6 +31,7 @@ import 'src/native/window_full_screen.dart';
 import 'src/native/window_place.dart';
 import 'src/ui/debug/engine_stages.dart';
 import 'src/ui/debug/frame_stats.dart';
+import 'src/ui/debug/playhead_trace.dart';
 import 'src/ui/debug/debug_window.dart';
 import 'src/ui/debug/repaint_cause.dart';
 import 'src/ui/effective_device_pixel_ratio.dart';
@@ -240,6 +242,7 @@ Future<void> main(List<String> handedAtLaunch) async {
   // recorder is inert until the switch is on — it costs one bool per
   // frame batch.
   FrameStats.install();
+  PlayheadTrace.install();
   EngineStages.install();
   RepaintCause.install();
   // Inert until `DeviceGridAudit.strict` is set — the per-frame cost while
@@ -328,6 +331,11 @@ Future<void> main(List<String> handedAtLaunch) async {
   // engine's composes run in are let go a rest after the last compose, the
   // rest the hand's landings are taken to rest by.
   GpuEngine.restsAfter = EngineTileLedger.rest;
+  // 🗣️관제 2026-12-16 11:26 (card the-first-stroke-after-launch-holds-one-
+  // screen-61-ms-on-the-surface): 「설계 그대로 가세요」 — the paper of the
+  // brush in hand goes on the engine once the hand rests from picking it,
+  // not at its first dab.
+  BrushLiveStrokeRasterizer.papersAtRest = true;
   runApp(
     AnicelApp(handedAtLaunch: handedAtLaunch, firstLaunch: firstLaunch),
   );

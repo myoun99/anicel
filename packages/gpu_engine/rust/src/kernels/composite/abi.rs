@@ -21,9 +21,10 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, Weak};
 
 use crate::device::{Engine, Sent, let_go, let_go_unwaited, posted_of};
 use crate::fail;
-use crate::kernels::chain::{ChainRead, Chained, MapTiles, Op};
+use crate::kernels::chain::{Against, ChainRead, Chained, MapTiles, Op};
 use crate::kernels::effects::blur::TileRect;
-use crate::kernels::effects::blur::gaussian::{Blur, Edge, Way};
+use crate::kernels::effects::blur::{Edge, Paper};
+use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
@@ -33,13 +34,14 @@ use crate::kernels::plugin::Pace;
 use crate::kernels::pool::{Lying, Pool, Stamps, Taken, Weighs, told_by};
 use crate::kernels::shared::{Counted, ResampleMap, ResampleMode, words_buffer};
 use crate::platform::surface_format;
+use crate::told::Listener;
 
 use super::held::{HeldChains, held_bytes};
 use super::kept::Kept;
 use super::screen::{Camera, Screen, ShowStep, show_screens};
 use super::shown::Shown;
 use super::{
-    BufferChain, Composite, Composited, KeyChain, Named, Nesting, Outline, Over, Paint, Plan, Step,
+    Composite, Composited, KeyChain, Named, Nesting, Outline, Over, Paint, Plan, Step,
     TILE_BYTES, TileSet, WHOLE,
 };
 
@@ -427,25 +429,18 @@ pub unsafe extern "C" fn gpu_engine_plan_open(plan: *mut Planned, opaque: bool) 
 }
 
 /// Closes the open buffer onto the one under it at `opacity` in `mode`,
-/// through effect chain `chain` if not -1 — what it puts laid against the
-/// buffer it ran on at `mix` (65535 whole) — then colour matrix `matrix`
-/// if not -1.
+/// through effect chain `chain` if not -1 — an adjustment's mix its last
+/// op ([`gpu_engine_plan_chain_mix`]) — then colour matrix `matrix` if not
+/// -1.
 ///
 /// # Safety
 /// `plan` is live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_plan_close(
-    plan: *mut Planned,
-    opacity: u32,
-    mode: u32,
-    matrix: i32,
-    chain: i32,
-    mix: u32,
-) {
+pub unsafe extern "C" fn gpu_engine_plan_close(plan: *mut Planned, opacity: u32, mode: u32, matrix: i32, chain: i32) {
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
-    let chain = named(chain).map(|chain| BufferChain { chain, mix });
-    plan.steps.push(Step::Close { opacity, mode, matrix: named(matrix), chain });
+    let step = Step::Close { opacity, mode, matrix: named(matrix), chain: named(chain) };
+    plan.steps.push(step);
 }
 
 /// Closes the open buffer — opened on nothing, its steps laid in a row's
@@ -714,11 +709,12 @@ pub unsafe extern "C" fn gpu_engine_plan_weigh(
     engine: *const Engine,
     pool: *const Pool,
     extent: *const i32,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) {
     // SAFETY: see the function's contract.
     let (extent, pool) = unsafe { (*extent.cast::<[i32; 4]>(), (*pool).taken()) };
+    let told = told.now();
     let handed = Sent((plan, engine));
     // SAFETY: see the function's contract.
     unsafe { &*engine }.posted(move || {
@@ -729,7 +725,7 @@ pub unsafe extern "C" fn gpu_engine_plan_weigh(
         let tiles = plan.laid_as_taken(&pool, |laid| Kept::tiles_made(laid, extent, &engine.pictures));
         let weighed = tiles.map_or(-1, |tiles| i64::try_from(tiles).unwrap_or(i64::MAX));
         plan.weighed.0.store(weighed, Ordering::Relaxed);
-        told(number, tiles.is_some());
+        told.tell(number, tiles.is_some());
         Some(())
     });
 }
@@ -1016,6 +1012,33 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_matrix(plan: *mut Planned, chain:
     plan.op(chain, Op::Matrix(words), None)
 }
 
+/// Adds to effect chain `chain` its mix: what the op before put laid
+/// against what that op was handed — or, where `head` is 1, what the chain
+/// was: an adjustment's — at `mix` of 65535 (I-226 ②). 0, or -1 where the
+/// plan has no such chain, the mix is past whole or `head` is neither 0
+/// nor 1; see the last error.
+///
+/// # Safety
+/// `plan` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_mix(plan: *mut Planned, chain: u32, mix: u32, head: u32) -> i32 {
+    // SAFETY: see the function's contract.
+    let plan = unsafe { &mut *plan };
+    let against = match head {
+        0 => Against::Op,
+        1 => Against::Head,
+        _ => {
+            fail::<()>(format!("a mix against {head}, neither an op's nor the chain's head"));
+            return -1;
+        }
+    };
+    if mix > WHOLE {
+        fail::<()>(format!("a mix of {mix}, past whole"));
+        return -1;
+    }
+    plan.op(chain, Op::Mix { mix, against }, None)
+}
+
 /// Adds to effect chain `chain` the runs of key chain `keys`, every key
 /// against the alpha of what the op reads. 0, or -1 where the plan has no
 /// such chain; see the last error.
@@ -1036,10 +1059,11 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_keys(plan: *mut Planned, chain: u
 /// Adds to effect chain `chain` fx Gaussian Blur: across by sigma
 /// `sigmas[0]` reaching `reaches[0]` pixels either side, down by
 /// `sigmas[1]` reaching `reaches[1]` — a way of no reach not blurred —,
-/// reading `picture` — past it nothing, or where `repeats` is 1 its nearest
-/// pixel — and putting `puts`, nothing outside it: [left, top, right,
-/// bottom) each, inside the chain's tiles. 0, or -1 where the plan has no
-/// such chain; see the last error.
+/// reading `picture` — past it as `edge` has it, the app's menu word:
+/// 0 nothing, 1 its nearest pixel, 2 its pixels mirrored, 3 its far side
+/// (`Edge::of_menu`) — and putting `puts`, nothing outside it: [left, top,
+/// right, bottom) each, inside the chain's tiles. 0, or -1 where the plan
+/// has no such chain or the edge is none of the four; see the last error.
 ///
 /// # Safety
 /// `plan` is live, `sigmas` and `reaches` hold two words each, `picture`
@@ -1051,9 +1075,13 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_gaussian(
     sigmas: *const f64,
     reaches: *const u32,
     picture: *const i32,
-    repeats: u32,
+    edge: u32,
     puts: *const i32,
 ) -> i32 {
+    let Some(edge) = Edge::of_menu(edge) else {
+        fail::<()>(format!("an edge of {edge}, none of the menu's four"));
+        return -1;
+    };
     // SAFETY: see the function's contract.
     let (plan, sigmas, reaches, picture, puts) = unsafe {
         (
@@ -1069,17 +1097,18 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_gaussian(
         across: way(0),
         down: way(1),
         picture,
-        edge: if repeats == 1 { Edge::Repeat } else { Edge::Nothing },
+        edge,
         puts,
     };
     plan.op(chain, Op::Gaussian(blur), None)
 }
 
 /// Adds to effect chain `chain` fx Directional or Radial Blur's `count`
-/// passes over `plate`, [left, top, right, bottom): pass i of `taps[i]`
-/// taps and twelve of `maps` — its step, centre, first and each, as
-/// [`LinePass`] has them. 0, or -1 where the plan has no such chain; see
-/// the last error.
+/// passes over `plate`, [left, top, right, bottom) — past it read as
+/// `edge` has it, the app's menu word (`Edge::of_menu`) —: pass i of
+/// `taps[i]` taps and twelve of `maps` — its step, centre, first and each,
+/// as [`LinePass`] has them. 0, or -1 where the plan has no such chain or
+/// the edge is none of the menu's; see the last error.
 ///
 /// # Safety
 /// `plan` is live, `plate` holds four words, `taps` `count` and `maps`
@@ -1089,10 +1118,15 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_line(
     plan: *mut Planned,
     chain: u32,
     plate: *const i32,
+    edge: u32,
     taps: *const u32,
     maps: *const f64,
     count: usize,
 ) -> i32 {
+    let Some(edge) = Edge::of_menu(edge) else {
+        fail::<()>(format!("an edge of {edge}, none of the menu's four"));
+        return -1;
+    };
     // SAFETY: see the function's contract.
     let (plan, plate, taps, maps) = unsafe {
         (
@@ -1110,7 +1144,7 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_line(
         each: [m[8], m[9], m[10], m[11]],
     };
     let passes = taps.iter().zip(maps.chunks_exact(12)).map(pass).collect();
-    plan.op(chain, Op::Line { plate, passes }, None)
+    plan.op(chain, Op::Line { plate, edge, passes }, None)
 }
 
 /// Adds to effect chain `chain` fx Camera Lens Blur over `picture`, [left,
@@ -1118,9 +1152,11 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_line(
 /// iris's roundness and aspect, its rotation's, half a side's and a whole
 /// side's turns as cosine and sine; the radius and the fringe; the light's
 /// gain, threshold and saturation —, the light linear where `linear`,
-/// repeating the paper `paper` past it where not null, through blur map
-/// `map` where not -1. 0, or -1 where the plan has no such chain or map;
-/// see the last error.
+/// keeping to the paper `paper` where not null and reading past it as
+/// `edge` has it, the menu's word (`Edge::of_menu`) — 0 for none, where
+/// there is no paper —, through blur map `map` where not -1. 0, or -1 where
+/// the plan has no such chain or map, or the edge is none of the menu's or
+/// not the paper's; see the last error.
 ///
 /// # Safety
 /// `plan` is live, `picture` holds four words, `lens` thirteen doubles and
@@ -1135,11 +1171,20 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_lens(
     lens: *const f64,
     linear: bool,
     paper: *const i32,
+    edge: u32,
     map: i32,
 ) -> i32 {
     // SAFETY: see the function's contract.
     let (plan, picture, l, paper) =
         unsafe { (&mut *plan, *picture.cast::<[i32; 4]>(), &*lens.cast::<[f64; 13]>(), rect_or_none(paper)) };
+    let paper = match (paper, Edge::of_menu(edge)) {
+        (None, Some(Edge::Nothing)) => None,
+        (Some(rect), Some(edge)) if edge != Edge::Nothing => Some(Paper { rect, edge }),
+        _ => {
+            fail::<()>(format!("an edge of {edge} for a paper of {paper:?}"));
+            return -1;
+        }
+    };
     let lens = Lens {
         iris: Iris {
             sides,
@@ -1156,6 +1201,7 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_lens(
     };
     plan.op(chain, Op::Lens { picture, lens, map: None }, named(map))
 }
+
 
 /// Adds a blur map read from the tiles `composited` holds — over the blur's
 /// own rectangle, as a run over its tiles put them — through channel
@@ -1709,9 +1755,9 @@ pub extern "C" fn gpu_engine_kept_bytes() -> u64 {
 /// The bytes `engine` keeps for pictures that are no picture's: the slots
 /// nobody holds on the pages of their pool (kernels/pool's `Pictures`) —
 /// they stay made for the next picture — the composite's work buffer
-/// ([`super::Work`]) and the buffers its composes run in, kept from one
-/// to the next while a hand is at work and none at rest
-/// ([`super::Spares`]). For the memory census, which weighs each picture
+/// ([`super::Work`]) and the buffers its composes run in and its shows
+/// are drawn through, kept from one to the next while a hand is at work
+/// and none at rest ([`super::Spares`]). For the memory census, which weighs each picture
 /// by its own tiles (`gpu_engine_screen_bytes`).
 ///
 /// # Safety
@@ -1720,7 +1766,13 @@ pub extern "C" fn gpu_engine_kept_bytes() -> u64 {
 pub unsafe extern "C" fn gpu_engine_pictures_idle_bytes(engine: *const Engine) -> u64 {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
-    engine.pictures.idle_bytes() + engine.work.bytes() + engine.spares.bytes()
+    engine.pictures.idle_bytes() + engine.work.bytes() + spares_bytes(engine)
+}
+
+/// The bytes `engine`'s spares keep, a walk's and a show's
+/// ([`super::Spares`]).
+fn spares_bytes(engine: &Engine) -> u64 {
+    engine.spares.bytes() + engine.drawn_spares.bytes()
 }
 
 /// The bytes of the pages `engine`'s pictures have their tiles on, made
@@ -1756,7 +1808,8 @@ pub unsafe extern "C" fn gpu_engine_pictures_unowned_bytes(engine: *const Engine
 /// (`gpu_engine_pictures_idle_bytes`) till it is `most_idle` bytes: the
 /// pages of their pool with every slot free, the last first
 /// (`Pictures::give_back`), then the buffers the last walk made for
-/// itself ([`super::Spares`]) and then the composite's work buffer
+/// itself and the last show was drawn through ([`super::Spares`]) and
+/// then the composite's work buffer
 /// ([`super::Work`]), each where what is left is still past it. All of it at a
 /// memory warning; where a budget moved, what lies past the room the
 /// budget has left — as the cels' pool keeps within its own
@@ -1770,9 +1823,10 @@ pub unsafe extern "C" fn gpu_engine_pictures_give_back(engine: *const Engine, mo
     let engine = unsafe { &*engine };
     engine.on_thread(|| {
         engine.pictures.give_back(engine, most_idle);
-        let kept = || engine.pictures.idle_bytes() + engine.work.bytes() + engine.spares.bytes();
+        let kept = || engine.pictures.idle_bytes() + engine.work.bytes() + spares_bytes(engine);
         if kept() > most_idle {
             engine.spares.let_go();
+            engine.drawn_spares.let_go();
         }
         if kept() > most_idle {
             engine.work.let_go();
@@ -1781,11 +1835,12 @@ pub unsafe extern "C" fn gpu_engine_pictures_give_back(engine: *const Engine, mo
 }
 
 /// The hand rests: lets go of every buffer `engine`'s composes ran in and
-/// kept for the next ([`super::Spares`]), and keeps none that comes home
-/// from then till a compose takes one again (`Spares::rest`); and folds
+/// its shows were drawn through, kept for the next ([`super::Spares`]),
+/// and keeps none that comes home from then till a compose or a show
+/// takes one again (`Spares::rest`); and folds
 /// the tiles of the pictures it keeps, till a picture is made again
-/// (`Pictures::rests`) — on the
-/// engine's thread, in turn behind what was handed to it before
+/// (`Pictures::rests`); and wakes what is compiled apart for no plan now
+/// (`Apart::rests`) — on the engine's thread, in turn behind what was handed to it before
 /// ([`Engine::posted`]), its caller waiting for none of it. ⛔Not ahead of
 /// that turn: a compose handed over and not yet run takes a spare as it
 /// runs, a hand at work by the engine's books, and what it brought home
@@ -1811,15 +1866,18 @@ pub unsafe extern "C" fn gpu_engine_pictures_give_back(engine: *const Engine, mo
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_pictures_rest(
     engine: *const Engine,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) {
+    let told = told.now();
     let handed = Sent(engine);
     // SAFETY: see the function's contract.
     unsafe { &*engine }.posted(move || {
         // SAFETY: live till this has run (the function's contract).
         let engine = unsafe { &*handed.taken() };
         engine.spares.rest();
+        engine.drawn_spares.rest();
+        engine.apart.rests(engine);
         engine.pictures.rests(engine, told_by(told, number));
         Some(())
     });

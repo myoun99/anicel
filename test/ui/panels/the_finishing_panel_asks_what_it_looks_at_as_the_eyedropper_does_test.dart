@@ -42,7 +42,7 @@ void main() {
   }
 
   Future<void> openThePanel(WidgetTester tester) async {
-    await tester.tap(railGroupButton('rail-R4'));
+    await tester.tap(railGroupButton('rail-L5'));
     await tester.pumpAndSettle();
     await pressFound(tester, key('panel-tab-${EditorWorkspace.shiageTabId}'));
   }

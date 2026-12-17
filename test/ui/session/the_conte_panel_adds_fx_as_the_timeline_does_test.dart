@@ -26,6 +26,8 @@ import 'package:anicel/src/ui/timeline/timeline_bar_menus.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
+import '../flyout_test_helpers.dart' show noScreen;
+
 /// 🗣️I-99 (유저 2026-10-14): 「콘티패널에서 콘티작업중 일부 레이어에만
 /// 트랜스폼 조정하거나 fx걸고싶은데 그게 불가능해서」.
 ///
@@ -126,10 +128,9 @@ void main() {
     EditorSessionManager session,
     ToolbarPanelContext panel,
     EffectKind kind,
-  ) => TimelineBarMenus(session: session, panel: panel)
-      .effects()
-      .whereType<PanelFlyoutItem>()
-      .firstWhere((item) => item.keyValue == 'add-effect-${kind.jsonValue}');
+  ) => flyoutRowsOf(
+    TimelineBarMenus(session: session, panel: panel).effects(noScreen),
+  ).firstWhere((item) => item.keyValue == 'add-effect-${kind.jsonValue}');
 
   List<EffectKind> effectsOf(EditorSessionManager session, String id) => [
     for (final cut in session.repository.requireProject().tracks.single.cuts)

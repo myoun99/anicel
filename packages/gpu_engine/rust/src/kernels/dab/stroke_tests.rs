@@ -4,9 +4,9 @@
 use std::collections::HashMap;
 
 use super::super::blur::{Blurs, Cover, window_of};
-use super::super::{Dab, Edge, Shape, Turn};
-use super::{Asked, Laid, Landed, Stroke, TILES_A_PAGE, ground_of_rubs};
-use crate::device::Engine;
+use super::super::{Dab, Edge, Paper, Shape, TEXTURE_WORDS, Texture, Turn};
+use super::{Asked, DRIVER_HANDS, Laid, Landed, Stroke, TILES_A_PAGE, ground_of_rubs};
+use crate::device::{Engine, gpu_engine_timed, gpu_engine_took};
 use crate::kernels::blend::mode::{ERASE, NORMAL};
 use crate::kernels::cel_pixel::ink::InkBox;
 use crate::kernels::composite::{Composite, TILE_BYTES, TileAt};
@@ -14,7 +14,7 @@ use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::pool::{Cel, Pool};
 use crate::kernels::shared::words_buffer;
 use crate::kernels::write::Change;
-use crate::testing::first_engine;
+use crate::testing::{an_engine_of_its_own, first_engine};
 
 const WHOLE: u32 = 65535;
 const SIDE: i32 = 128;
@@ -318,6 +318,150 @@ fn a_stroke_asked_nothing_lands_nothing() {
     assert!(f.land(&[], &NORMAL_WHOLE, true).is_empty());
 }
 
+// 🔬A launch's first stroke on the Surface took a block of wgpu's allocator
+// more for its pages, and its screen 61 ms (검증/서피스 2026-12-16): they
+// are made apart, as the pool's are, and the allocator names none of them.
+#[test]
+fn a_strokes_pages_are_made_apart_from_wgpus_allocator() {
+    let f = fixture();
+    let premise = f.engine.device().create_buffer(&wgpu::BufferDescriptor {
+        label: Some("premise: a stroke test's buffer of wgpu's own"),
+        size: TILE_BYTES,
+        usage: wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut stroke = Stroke::new(f.engine).expect("a stroke");
+    stroke.page_ahead(f.engine).expect("a page ahead");
+    stroke.pile(f.engine, &[square(tile_region(0, 0), RED)], None, Some((NORMAL, 1.0))).expect("a pile");
+    assert_eq!((stroke.planes.len(), stroke.view.len(), stroke.levels.len()), (1, 1, 1));
+    let report = f.engine.device().generate_allocator_report().expect("an allocator of blocks");
+    let named = |name: &str| report.allocations.iter().filter(|made| made.name == name).count();
+    assert_eq!(named("premise: a stroke test's buffer of wgpu's own"), 1, "premise: the report names it");
+    for page in ["stroke planes", "stroke view", "stroke levels"] {
+        assert_eq!(named(page), 0, "{page} in wgpu's allocator");
+    }
+    drop(premise);
+}
+
+// A page made apart holds what the driver handed over (Vulkan's), where a
+// pile adds to what the planes hold: a page the stroke makes is zeroed
+// before a pass runs over it. ⚠️Only the page made ahead can be handed
+// other bytes here — a page a pile makes is zeroed in that pile, and
+// D3D12's start at zero.
+#[test]
+fn a_page_made_ahead_starts_at_nothing_whatever_the_driver_handed() {
+    DRIVER_HANDS.set(Some(0xA5));
+    let mut f = fixture();
+    f.stroke.page_ahead(f.engine).expect("a page ahead");
+    f.pile(&[square([10, 10, 20, 20], RED)]);
+    let landed = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false);
+    let tile = f.read(landed[0].1.expect("a slot"));
+    assert_eq!(pixel(&tile, 15, 15), RED);
+    assert_eq!(pixel(&tile, 64, 64), [0; 4]);
+}
+
+// The pages made ahead are zeroed where they are made: the first stroke's
+// first pile zeroes none in its frame (🔬검증/메인PC 12-16, card the-first-
+// stroke-after-launch-holds-one-screen-61-ms-on-the-surface).
+#[test]
+fn the_pages_made_ahead_are_zeroed_where_they_are_made() {
+    let mut f = fixture();
+    f.stroke.page_ahead(f.engine).expect("a page ahead");
+    assert_eq!(f.stroke.planes.len(), 1, "⛔premise: a page made ahead");
+    assert!(f.stroke.unzeroed.is_empty(), "none left for the first pile");
+}
+
+// A rub zeroes the pages it makes where it makes them, as a page made ahead
+// is: left among the unzeroed, the next stroke's first pile would zero them
+// in its frame, the cost the pages made ahead took out of it. What lands is
+// the same either way — a rub reads only what it filled whole, and a pile
+// zeroes what is left before it runs —, so only where they are zeroed says
+// it (🔬검증/메인PC 12-16, card the-first-stroke-after-launch-holds-one-
+// screen-61-ms-on-the-surface: the rub's zeroing taken out, all green).
+#[test]
+fn a_rub_zeroes_the_pages_it_makes_where_it_makes_them() {
+    let mut f = fixture();
+    f.rub(&[rubbing([40, 40, 60, 60])], |_| None);
+    assert_eq!(f.stroke.planes.len(), 1, "⛔premise: a page the rub made");
+    assert!(f.stroke.unzeroed.is_empty(), "none left for the next pile");
+}
+
+// ⛔The hand the pins below hand pages over with ([`DRIVER_HANDS`]): a page
+// made where a test names a byte holds it till it is zeroed — else each
+// pin that lands the same over 0xA5 as over nothing compares nothing with
+// nothing (🔬검증/메인PC 12-16, the same card: the hand taken out, every
+// pin of it green).
+#[test]
+fn a_page_made_over_a_drivers_byte_holds_it_till_it_is_zeroed() {
+    let f = fixture();
+    DRIVER_HANDS.set(Some(0xA5));
+    let (mut made, mut unzeroed) = (Vec::new(), Vec::new());
+    let page = super::make_pages(f.engine, (&mut made, &mut unzeroed), 1, TILE_BYTES, "a test's page");
+    DRIVER_HANDS.set(None);
+    page.expect("a page");
+    let held = f.engine.read_buffer(&made[0]).expect("read the page back");
+    assert!(held.iter().all(|&byte| byte == 0xA5), "every byte the hand's");
+    assert_eq!(unzeroed.len(), 1, "and among those a pass zeroes");
+}
+
+/// What a stroke lands at (`column`, `row`) after `drawn`, every page it
+/// makes holding `driver` till it is written — what a Vulkan device may
+/// hand over ([`DRIVER_HANDS`]).
+fn landed_over(driver: Option<u8>, drawn: impl Fn(&mut Fixture), column: i32, row: i32) -> Vec<u8> {
+    DRIVER_HANDS.set(driver);
+    let mut f = fixture();
+    drawn(&mut f);
+    let landed = f.land(&[asked(column, row, None)], &NORMAL_WHOLE, false);
+    let tile = f.read(landed[0].1.expect("a slot"));
+    DRIVER_HANDS.set(None);
+    tile
+}
+
+// Every page a stroke makes is zeroed before a pass runs over it, whatever
+// the driver handed: a page the stroke grows into, a second tip's plane and
+// a rub's — what only a Vulkan device would show (🔬검증/메인PC 12-16: the
+// growing pages left unzeroed passed every test, on D3D12).
+#[test]
+fn a_stroke_lands_the_same_whatever_its_pages_held_when_made() {
+    // Into its second page: a dab on every tile of the first, then one on
+    // the next tile, slot 0 of the second.
+    let grown = |f: &mut Fixture| {
+        let wide = TILES_A_PAGE as i32;
+        let mut dabs: Vec<Dab> =
+            (0..wide).map(|column| square([column * SIDE, 0, column * SIDE + 4, 4], RED)).collect();
+        dabs.push(square([10, SIDE + 10, 20, SIDE + 20], RED));
+        f.pile(&dabs);
+        assert_eq!(f.stroke.planes.len(), 2, "⛔premise: a second page");
+    };
+    let made = landed_over(None, grown, 0, 1);
+    assert_eq!(pixel(&made, 15, 15), RED, "⛔premise: the dab");
+    assert_eq!(landed_over(Some(0xA5), grown, 0, 1), made, "a page grown into");
+    // A second tip's plane: screen of its level over the first's alpha.
+    let seconded = |f: &mut Fixture| {
+        let screen = crate::kernels::blend::mode::SCREEN;
+        let second = Dab { second: true, ..square([10, 10, 30, 30], RED) };
+        let dabs = [second, square([20, 20, 40, 40], RED)];
+        f.stroke.pile(f.engine, &dabs, None, Some((screen, 0.5))).expect("a pile");
+    };
+    let made = landed_over(None, seconded, 0, 0);
+    assert_eq!(landed_over(Some(0xA5), seconded, 0, 0), made, "a second tip's plane");
+    // A rub's page, and the stroke after it: the rub fills the tiles it
+    // meets alone, and the next stroke takes the slots past them — zeroed
+    // by the rub, or by that stroke's pile where the rub left them, alike
+    // here (where, a_rub_zeroes_the_pages_it_makes_where_it_makes_them
+    // says). ⚠️What the stroke before left in the slots it took is the
+    // clear's to zero, and the clear's pins say so: both strokes here leave
+    // it alike, over 0xA5 or nothing (🔬검증/메인PC 12-16).
+    let rubbed = |f: &mut Fixture| {
+        f.rub(&[rubbing([40, 40, 60, 60])], |_| None);
+        f.stroke.clear(f.engine);
+        f.pile(&[square([10, 10, 20, 20], RED), square([SIDE + 10, 10, SIDE + 20, 20], RED)]);
+    };
+    let made = landed_over(None, rubbed, 1, 0);
+    assert_eq!(pixel(&made, 15, 15), RED, "⛔premise: the dab");
+    assert_eq!(landed_over(Some(0xA5), rubbed, 1, 0), made, "a rub's page");
+}
+
 // --- a blur stroke ----------------------------------------------------------
 
 /// A blur dab, whole, over `region`, at a box radius of 2: three boxes of
@@ -582,4 +726,150 @@ fn a_stroke_that_rubbed_leaves_a_painting_one_clean_planes() {
     let tile = f.read(landed[0].1.expect("a slot"));
     assert_eq!(pixel(&tile, 15, 15), RED);
     assert_eq!(pixel(&tile, 64, 64), [0; 4]);
+}
+
+/// A paper of 16 a side, a texel of each alpha.
+fn a_paper() -> Texture {
+    Texture::of_alphas(&(0..=255).collect::<Vec<u8>>(), 16).expect("a paper")
+}
+
+fn over(paper: &Texture) -> Paper<'_> {
+    Paper { texture: paper, scale: 1.0, height: false }
+}
+
+/// `count` dabs of red taking half the paper, each 20 a side along row 0.
+fn papered_dabs(count: i32) -> Vec<Dab<'static>> {
+    (0..count)
+        .map(|index| {
+            let left = index % 100;
+            Dab { density: Some(0.5), ..square([left, 10, left + 20, 30], RED) }
+        })
+        .collect()
+}
+
+#[test]
+fn a_paper_placed_ahead_is_written_by_no_pile_after_it() {
+    let mut f = fixture();
+    let paper = a_paper();
+    let before = TEXTURE_WORDS.get();
+    f.stroke.plans().place(f.engine, &paper).expect("placed");
+    assert_eq!(TEXTURE_WORDS.get() - before, 256, "the paper written as it is placed");
+    f.stroke.pile(f.engine, &papered_dabs(1), Some(&over(&paper)), None).expect("a pile");
+    assert_eq!(TEXTURE_WORDS.get() - before, 256, "and by no pile after");
+}
+
+// 🔬A paper written onto the plan is told as a part of the body that wrote
+// it, apart, by where it was asked — ahead of a pile, or by one (took.rs,
+// `Whose::Part`): what tells on a device whether a first pile still wrote
+// the brush's paper (관제 12-16, card the-first-stroke-after-launch-holds-
+// one-screen-61-ms-on-the-surface).
+#[test]
+fn a_paper_written_is_told_apart_by_where_it_was_asked() {
+    let engine = an_engine_of_its_own();
+    let mut stroke = Stroke::new(&engine).expect("a stroke");
+    // SAFETY: the engine is live through every call.
+    unsafe { gpu_engine_timed(&engine, true) };
+    // The parts told since last asked, each where it was asked, of `file`.
+    let parts = |file: &str| {
+        let mut buffer = vec![0u8; 1 << 16];
+        // SAFETY: as above, and the buffer holds what it is said to.
+        let length = unsafe { gpu_engine_took(&engine, buffer.as_mut_ptr(), buffer.len()) };
+        let told = String::from_utf8_lossy(&buffer[..length.min(buffer.len())]).replace('\\', "/");
+        let places: Vec<String> = told
+            .lines()
+            .filter_map(|line| line.strip_prefix("part "))
+            .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
+            .filter(|place| place.contains(file))
+            .collect();
+        places
+    };
+    let (paper, another) = (a_paper(), Texture::of_alphas(&(0..=255).rev().collect::<Vec<u8>>(), 16).expect("a paper"));
+    stroke.plans().place(&engine, &paper).expect("placed");
+    let ahead = parts("dab/mod.rs:");
+    assert_eq!(ahead.len(), 1, "the paper placed ahead: one part");
+    stroke.pile(&engine, &papered_dabs(1), Some(&over(&paper)), None).expect("a pile");
+    assert_eq!(parts("dab/mod.rs:"), Vec::<String>::new(), "a pile over it writes none of it");
+    stroke.pile(&engine, &papered_dabs(1), Some(&over(&another)), None).expect("a pile");
+    let by_a_pile = parts("dab/mod.rs:");
+    assert_eq!(by_a_pile.len(), 1, "a paper not placed ahead: written by its pile");
+    assert_ne!(by_a_pile, ahead, "told apart by where it was asked");
+}
+
+// 🔬A page a stroke makes on the device is told as a part, by where its
+// stroke asked for it (pool::page_made, through `make_pages`): who asks
+// for the block of memory a launch's first stroke takes more of (관제
+// 2026-12-17, card the-first-stroke-after-launch-holds-one-screen-61-ms-
+// on-the-surface).
+#[test]
+fn a_page_a_stroke_makes_is_told_by_where_it_was_asked() {
+    let engine = an_engine_of_its_own();
+    // SAFETY: the engine is live through every call.
+    unsafe { gpu_engine_timed(&engine, true) };
+    // The places of the parts told since last asked.
+    let pages = || {
+        let mut buffer = vec![0u8; 1 << 16];
+        // SAFETY: as above, and the buffer holds what it is said to.
+        let length = unsafe { gpu_engine_took(&engine, buffer.as_mut_ptr(), buffer.len()) };
+        let told = String::from_utf8_lossy(&buffer[..length.min(buffer.len())]).replace('\\', "/");
+        let places: Vec<String> = told
+            .lines()
+            .filter_map(|line| line.strip_prefix("part "))
+            .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
+            .collect();
+        places
+    };
+    let mut ahead = Stroke::new(&engine).expect("a stroke");
+    assert_eq!(pages(), Vec::<String>::new(), "a stroke made makes no page");
+    ahead.page_ahead(&engine).expect("a page ahead");
+    let made_ahead = pages();
+    assert_eq!(made_ahead.len(), 2, "its planes and its view, each where it asked: {made_ahead:?}");
+    assert!(
+        made_ahead.iter().all(|place| place.contains("dab/stroke.rs:")),
+        "by the stroke's lines that asked, not the maker's: {made_ahead:?}"
+    );
+    ahead.pile(&engine, &papered_dabs(1), None, None).expect("a pile");
+    assert_eq!(pages(), Vec::<String>::new(), "a first pile over a page ahead makes none");
+    let mut by_a_pile = Stroke::new(&engine).expect("a stroke");
+    by_a_pile.pile(&engine, &papered_dabs(1), None, None).expect("a pile");
+    let made_by_a_pile = pages();
+    assert_eq!(made_by_a_pile.len(), 2, "{made_by_a_pile:?}");
+    assert!(
+        made_by_a_pile.iter().all(|place| place.contains("dab/stroke.rs:") && !made_ahead.contains(place)),
+        "a first pile's pages told apart from those made ahead: {made_by_a_pile:?} {made_ahead:?}"
+    );
+}
+
+#[test]
+fn a_rub_over_a_paper_placed_ahead_writes_none_of_it() {
+    let mut f = fixture();
+    let paper = a_paper();
+    let before = TEXTURE_WORDS.get();
+    blurs_of(f.engine, &mut f.blurs).plans().place(f.engine, &paper).expect("placed");
+    let dabs = [(Dab { density: Some(0.5), ..square([60, 60, 68, 68], RED) }, 2)];
+    let told: HashMap<(i32, i32), Option<TileAt>> =
+        ground_of_rubs(&dabs).expect("a blur's ground").into_iter().map(|tile| (tile, None)).collect();
+    let tools = (blurs_of(f.engine, &mut f.blurs), &f.composite, f.pool.pages());
+    f.stroke.rub(f.engine, tools, &told, &dabs, Some(&over(&paper))).expect("a rub");
+    assert_eq!(TEXTURE_WORDS.get() - before, 256, "the paper written as it was placed alone");
+}
+
+// A pile of one dab fits under a paper placed ahead; one of 96 meets it,
+// and the plan starts over at twice what the pile takes.
+#[test]
+fn a_stroke_over_a_paper_placed_ahead_lands_as_one_whose_pile_placed_it() {
+    for count in [1, 96] {
+        let landed = |ahead: bool| {
+            let mut f = fixture();
+            let paper = a_paper();
+            if ahead {
+                f.stroke.plans().place(f.engine, &paper).expect("placed");
+            }
+            f.stroke.pile(f.engine, &papered_dabs(count), Some(&over(&paper)), None).expect("a pile");
+            let landed = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false);
+            f.read(landed[0].1.expect("a slot"))
+        };
+        let placed_by_its_pile = landed(false);
+        assert_ne!(pixel(&placed_by_its_pile, 15, 15), [0; 4], "{count}: the dabs lay something");
+        assert_eq!(landed(true), placed_by_its_pile, "{count} dabs");
+    }
 }

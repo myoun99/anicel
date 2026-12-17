@@ -507,3 +507,14 @@ pub unsafe extern "system" fn Java_com_myoun_gpu_1engine_GpuEnginePlugin_hardwar
         None => std::ptr::null_mut(),
     }
 }
+
+/// The app goes, `GpuEnginePlugin.onDetachedFromEngine` says — before
+/// Flutter destroys the engine and its isolate: passed to the door
+/// (`crate::told`), nothing else.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myoun_gpu_1engine_GpuEnginePlugin_theAppGoes(
+    _env: *mut c_void,
+    _plugin: *mut c_void,
+) {
+    crate::told::gpu_engine_the_app_goes();
+}

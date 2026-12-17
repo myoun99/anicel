@@ -24,6 +24,7 @@ import '../media/project_font_sources.dart';
 import '../media/project_media_sources.dart'
     show ProjectConforms, mediaEntryNamesFor;
 import 'brush_drawing_binary_codec.dart';
+import 'busy_file.dart';
 import 'compress_in_worker.dart';
 import 'anicel_incremental_writer.dart';
 import 'open_project_file.dart';
@@ -178,8 +179,8 @@ class _CelWork {
       return AnicelCelBlob(pressed.materialize().asUint8List());
     }
     final file = File(refPath!);
-    for (var attempt = 0; ; attempt += 1) {
-      try {
+    try {
+      return BusyFile.retried(file.path, () {
         final raf = file.openSync();
         try {
           raf.setPositionSync(refOffset);
@@ -188,15 +189,12 @@ class _CelWork {
         } finally {
           raf.closeSync();
         }
-      } on FileSystemException {
-        if (!file.existsSync()) {
-          return null;
-        }
-        if (attempt >= 3) {
-          rethrow;
-        }
-        sleep(const Duration(milliseconds: 80));
+      });
+    } on FileSystemException {
+      if (!BusyFile.stands(file.path)) {
+        return null;
       }
+      rethrow;
     }
   }
 }
@@ -621,15 +619,16 @@ class AnicelFileService {
   /// shadowed/removed garbage exceeds this fraction of the file.
   static const double _compactionGarbageRatio = 0.5;
 
-  /// Writes the project, answering the cels it could NOT write.
+  /// Writes the project, answering the cels it could NOT write, each with
+  /// the file it was lost with.
   ///
-  /// 🚨An empty set is the normal answer and the only one anybody expected
+  /// 🚨An empty map is the normal answer and the only one anybody expected
   /// until 2026-08-30. A non-empty one means the file some cels' bytes
   /// lived in was deleted while the project was open (유저, on an iPad:
   /// delete it in the Files app, draw, press Save). Those cels are gone —
   /// what this returns is WHICH, so the app can say so instead of the
   /// person finding out later.
-  Future<Set<BrushFrameKey>> save({
+  Future<Map<BrushFrameKey, CelKeptIn>> save({
     required Project project,
     required BrushFrameStore brushFrameStore,
     List<BrushFrameStore> auxCelStores = const [],
@@ -792,7 +791,7 @@ class AnicelFileService {
     /// [BrushFrameStore.forgetCelsLostWithTheirFile] for where it would
     /// still have pointed. Only a full save can lose one: an append runs
     /// only when every clean cel is already in the file it appends to.
-    void forgetEach(Set<BrushFrameKey> lostKeys) {
+    void forgetEach(Iterable<BrushFrameKey> lostKeys) {
       if (!adoptRefs) {
         return;
       }
@@ -808,8 +807,10 @@ class AnicelFileService {
     /// file the refs now point into is HELD ([OpenProjectFile.hold] — a full
     /// save's rename had to let go of it), and an archive waiting to go
     /// that nothing reads any more is retired ([retireWhenUnread]).
-    Set<BrushFrameKey> settle(Set<BrushFrameKey> lostKeys) {
-      forgetEach(lostKeys);
+    Map<BrushFrameKey, CelKeptIn> settle(
+      Map<BrushFrameKey, CelKeptIn> lostKeys,
+    ) {
+      forgetEach(lostKeys.keys);
       if (adoptRefs) {
         OpenProjectFile.instance.hold(filePath);
       }
@@ -871,14 +872,28 @@ class AnicelFileService {
     ///
     /// ⚠️What the save [left] unwritten on purpose — a picture no owner
     /// shows, kept where its bytes are — is not lost.
-    Set<BrushFrameKey> lost(
+    /// The file [key] was read from: its ref, where it has one — a clean
+    /// cel streams from it, a moved one is read from it —, else its park in
+    /// the room ([_workForDirtyKey]); RAM loses nothing. ⚠️No cel with a
+    /// ref is read from a park: an edit lets the ref go with the picture
+    /// it replaces ([BrushFrameStore.storeBakedSurface]), and a hot cel
+    /// with a ref is written from RAM.
+    CelKeptIn lostWith(BrushFrameKey key) =>
+        CelKeptIn.of(
+          key,
+          parks: baked.cold,
+          stretches: baked.fileRefs,
+        )?.keptIn ??
+        CelKeptIn.runsRoom;
+
+    Map<BrushFrameKey, CelKeptIn> lost(
       Map<BrushFrameKey, AnicelCelFileRef> adopted, {
       Iterable<BrushFrameKey>? wrote,
       required Set<BrushFrameKey> left,
     }) => {
       for (final key in wrote ?? everyKey.expand((keys) => keys))
         if (holds(key) && !adopted.containsKey(key) && !left.contains(key))
-          key,
+          key: lostWith(key),
     };
 
     /// Every ref into [filePath], in every store, follows its bytes before
@@ -1195,25 +1210,22 @@ class AnicelFileService {
         hot: await pressedBlobOnAWorker(key, surface),
       );
     }
-    final cold = baked.cold[key];
-    if (cold != null) {
-      // 🚨★★★**A PARKED CEL IS A REF, NOT A BLOB — and that is the whole
-      // point of the round that parked it.** Cooled cels used to arrive
-      // here as `AnicelCelBlob`s held in RAM, so a save of a project big
-      // enough to have cooled anything had every one of those blobs
-      // resident at once, on top of whatever the save itself needed. They
-      // are files in the run's 이사대기 room now, and the isolate streams
-      // them exactly the way it already streams a cel out of the saved
-      // archive: same path/offset/length, different file.
-      return _CelWork.reading(key, name, cold);
-    }
-    final ref = baked.fileRefs[key];
-    if (ref != null) {
-      // Dirty yet file-backed = a rekeyed cel: pixels unchanged, label
-      // stale — the isolate re-splices the header.
-      return _CelWork.reading(key, name, ref);
-    }
-    return null;
+    // 🚨★★★**A PARKED CEL IS A REF, NOT A BLOB — and that is the whole
+    // point of the round that parked it.** Cooled cels used to arrive here
+    // as `AnicelCelBlob`s held in RAM, so a save of a project big enough to
+    // have cooled anything had every one of those blobs resident at once,
+    // on top of whatever the save itself needed. They are files in the
+    // run's 이사대기 room now, and the isolate streams them exactly the way
+    // it already streams a cel out of the saved archive: same
+    // path/offset/length, different file. Dirty yet file-backed = a
+    // rekeyed cel: pixels unchanged, label stale — the isolate re-splices
+    // the header. Each where [CelKeptIn.of] says it is kept.
+    final kept = CelKeptIn.of(
+      key,
+      parks: baked.cold,
+      stretches: baked.fileRefs,
+    );
+    return kept == null ? null : _CelWork.reading(key, name, kept.ref);
   }
 
   /// Whether the archive at [filePath] is the one [projectIdValue] names.
@@ -1832,10 +1844,14 @@ class AnicelFileService {
     bool fileMissing(String path) =>
         missing[path] ??= !File(path).existsSync();
     bool streamsFromItsRef(BrushFrameKey key) {
-      final ref = baked.fileRefs[key];
-      return ref != null &&
+      final kept = CelKeptIn.of(
+        key,
+        parks: baked.cold,
+        stretches: baked.fileRefs,
+      );
+      return kept?.keptIn == CelKeptIn.projectFile &&
           !dirty.contains(key) &&
-          !(baked.hot.containsKey(key) && fileMissing(ref.filePath));
+          !(baked.hot.containsKey(key) && fileMissing(kept!.ref.filePath));
     }
 
     bool fromRam(BrushFrameKey key) =>
@@ -1976,17 +1992,7 @@ class AnicelFileService {
     // attempts and then throw, and the message would blame a sync client.
     // ⚠️Nothing to restore afterwards: the next cel read opens it again.
     OpenProjectFile.instance.releaseFor(filePath);
-    for (var attempt = 0; ; attempt += 1) {
-      try {
-        temp.renameSync(filePath);
-        return;
-      } on FileSystemException {
-        if (attempt >= 3) {
-          rethrow;
-        }
-        sleep(const Duration(milliseconds: 80));
-      }
-    }
+    BusyFile.renamed(temp, filePath);
   }
 
   /// Collects `<project>.anicel.tmp-<micros>` strays beside the project.
@@ -2199,6 +2205,60 @@ class AnicelFileService {
     );
   }
 
+  /// The cel in [entry] of the file at [filePath] kept where it lies, as
+  /// its [head] tells it.
+  static AnicelCelFileRef _refOf(
+    String filePath,
+    AnicelZipEntry entry,
+    AnicelCelSummary head,
+  ) => AnicelCelFileRef(
+    filePath: filePath,
+    dataOffset: entry.dataOffset,
+    length: entry.length,
+    canvasSize: head.canvasSize,
+    tileSize: head.tileSize,
+    photoPaths: head.photoPaths,
+    showsSomething: head.showsSomething,
+  );
+
+  /// The cel [key] as the project file at [filePath] last saved it, for
+  /// 마지막 저장 판 불러오기 (-Q2): its entry ([anicelCelEntryName]) and
+  /// head, read on a worker as an open reads them ([_celHeadOf]). Null
+  /// where the file holds no entry of it, or is gone, held or torn this
+  /// moment.
+  ///
+  /// The entry of the name [key] wears — the cel as reopening the file
+  /// would show it: one moved to another name since the save finds what
+  /// the file holds under its new name. [key] is the cel's canonical key,
+  /// the one its entry is named by.
+  ///
+  /// ⚠️A ref no store keeps: a save that moves the file's stretches moves
+  /// only the refs kept, so what it names is read once and checked
+  /// ([BrushFrameStore.lastSavedPicture]).
+  static Future<AnicelCelFileRef?> lastSavedOf({
+    required String filePath,
+    required BrushFrameKey key,
+  }) => onAWorker(() {
+    try {
+      final entry = readAnicelZipLayoutFile(
+        filePath,
+      ).entryNamed(anicelCelEntryName(key));
+      if (entry == null) {
+        return null;
+      }
+      final raf = File(filePath).openSync();
+      try {
+        return _refOf(filePath, entry, _celHeadOf(entry, raf).head);
+      } finally {
+        raf.closeSync();
+      }
+    } on FileSystemException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  });
+
   /// Opens [filePath].
   ///
   /// 🪦It took a recovery `overlayPath` to lay over the base until
@@ -2270,15 +2330,7 @@ class AnicelFileService {
         final cels = <BrushFrameKey, AnicelCelFileRef>{};
         for (final entry in celEntries) {
           final (:key, :head) = read.reading(() => _celHeadOf(entry, raf));
-          cels[key] = AnicelCelFileRef(
-            filePath: filePath,
-            dataOffset: entry.dataOffset,
-            length: entry.length,
-            canvasSize: head.canvasSize,
-            tileSize: head.tileSize,
-            photoPaths: head.photoPaths,
-            showsSomething: head.showsSomething,
-          );
+          cels[key] = _refOf(filePath, entry, head);
           done += _headReadOf(entry);
           report(doneShare(done, budget));
         }

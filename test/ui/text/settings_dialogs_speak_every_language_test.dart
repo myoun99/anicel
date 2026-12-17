@@ -371,7 +371,19 @@ void main() {
   /// languages by id (`shortcutAction.frame-strip-leading-zeros`). The
   /// ceiling stood at the count (146) when it came. Renamed 「Strip Leading
   /// Zeros from Names」 (이름 앞자리 0 제거, 12-10), the same one row.
-  const untranslatedElsewhere = 147;
+  ///
+  /// 149 (I-227, 컷 프로젝트 분리, 2026-12-16): the English rows of two new
+  /// registry actions, 「Split cuts into a new project (all in one)」 and
+  /// 「… (one per cut)」 — answered in the other four languages by id
+  /// (`shortcutAction.cut-split-into-one-project` ·
+  /// `-each-into-a-project`). The ceiling stood at the count (147) when they
+  /// came.
+  ///
+  /// 150 (I-224, 이펙트 프리셋, 2026-12-16): the English row of one new
+  /// registry action, 「Manage presets」 — answered in the other four
+  /// languages by id (`shortcutAction.effect-presets-manage`). The ceiling
+  /// stood at the count (149) when it came.
+  const untranslatedElsewhere = 150;
 
   test('🚨F-37: the rest of lib/src/ui only ever gets more translated', () {
     final hasLetter = RegExp('[A-Za-z]');

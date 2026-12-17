@@ -136,7 +136,7 @@ unsafe fn asked_of(
             mask,
             spec,
             &mut *out,
-            told,
+            Listener::of(told),
             number,
         );
     }

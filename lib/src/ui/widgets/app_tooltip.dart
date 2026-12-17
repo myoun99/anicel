@@ -13,6 +13,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../input/value_control_pointers.dart' show pointerDragTookAStep;
+
 /// THE APP'S TOOLTIP around anything that is not a light face — ONE box
 /// that summons the window every tooltip in the app shares
 /// ([SummonedTooltip]), as the light faces do ([SummonsTooltip]).
@@ -32,7 +34,10 @@ import 'package:flutter/services.dart';
 /// ⛔The rules are Flutter's — the hover, the nesting (only the innermost
 /// tooltip shows), the long press, the fade, the position and the Material
 /// look from [TooltipTheme] ([AppTooltipLook]). Changing any of it here is
-/// changing the app's tooltip, not fixing a cost.
+/// changing the app's tooltip, not fixing a cost. ★The app changed two of
+/// them on purpose, each by its card: the long press is deaf to the arena
+/// ([_LongPressHeardPastTheArena]), and a pointer held down hovers nothing
+/// ([_HeldOver]).
 class AppTooltip extends SingleChildRenderObjectWidget {
   const AppTooltip({
     super.key,
@@ -201,7 +206,7 @@ final class _TooltipHover
 
   @override
   PointerEnterEventListener? get onEnter =>
-      (_) => SummonedTooltip.hover(_box);
+      (event) => SummonedTooltip.hover(_box, event);
 
   @override
   PointerExitEventListener? get onExit =>
@@ -217,9 +222,87 @@ final class _TooltipHover
 /// Flutter's rule for nested tooltips (its `_ExclusiveMouseRegion`): only
 /// the first tooltip hit in hit-testing order — the innermost — answers a
 /// hover. The outermost tooltip's hit test resets both.
+///
+/// And a long press: the innermost tooltip with something to say takes it.
 abstract final class _Nesting {
   static bool outermost = true;
   static bool innermostFound = false;
+
+  /// The down whose long press a tooltip has taken.
+  static PointerEvent? _longPressTaken;
+
+  /// Whether [down] is the first a box with something to say hears of its
+  /// press — the innermost on the press's path, as a down is dispatched
+  /// deepest first — and so the one whose long press it is.
+  ///
+  /// ⚠️What Flutter's arena kept for free: the inner tooltip's long press,
+  /// due first, won it, and the outer's was rejected. A long press deaf to
+  /// the arena ([_LongPressHeardPastTheArena]) has to be told, or the outer
+  /// window takes the inner's place a moment after it opens. One test per
+  /// press, read off the press itself — every box on the path hears the one
+  /// event, transformed or not.
+  static bool takesLongPress(PointerDownEvent down) {
+    final press = down.original ?? down;
+    if (identical(press, _longPressTaken)) {
+      return false;
+    }
+    _longPressTaken = press;
+    return true;
+  }
+}
+
+/// Flutter's long press, all of it — its time, its slop, its lift, its
+/// cancel — but for two things: the arena's verdict does not end it, and a
+/// drag that has changed something on its press does ([didExceedDeadline]).
+///
+/// 🚨WHY (a locked cell of the import window, held four to five seconds by
+/// a finger and by a pen on a Galaxy Tab, never said why — 2026-12-15):
+/// every control's claim takes the arena on the hand's FIRST move, however
+/// short (`ControlPressClaim` — 「클릭이 버튼이면 스크롤 절대
+/// 발생안하게한다」), and a hand on glass is never still: it reports moves a
+/// fraction of a pixel long, and pressure, from the moment it lands. The
+/// long press lost that arena with everyone else, so no claimed control —
+/// a light face, a cell, a swipe column's button — told a held finger or
+/// pen what it was. `tester.longPress` holds stiller than any hand and
+/// never saw it.
+///
+/// The claim fires its own press from the raw pointer for the same reason
+/// (whatever wins the arena kills the button's own tap), and a control's
+/// long press is its tooltip (I-188 — `PressMenuRegion` leaves it to the
+/// control), so it hears the pointer the same way. It still wins the arena
+/// when its time comes first, as Flutter's does.
+final class _LongPressHeardPastTheArena extends LongPressGestureRecognizer {
+  _LongPressHeardPastTheArena({super.debugOwner, super.supportedDevices});
+
+  @override
+  void rejectGesture(int pointer) {}
+
+  /// The long press is due — unless a drag on its press has changed
+  /// something by now ([pointerDragTookAStep]): then the press is that
+  /// drag's, and the long press goes as Flutter's goes past its slop.
+  ///
+  /// 🚨WHY (card a-control-that-takes-the-drag-cancels-its-tooltips-hold,
+  /// 2026-12-15): deaf to the arena, the long press had only its slop left
+  /// to end it, and a slider drawn slowly, within the slop for longer than
+  /// the long-press time, opened its tooltip under the hand still moving
+  /// it. ⛔Not a shorter distance: the press is the control's and no
+  /// distance decides what it is (「컨트롤 위에서 시작한 제스처는 그
+  /// 컨트롤의 것」 · 「거리(px)로 판단 금지」). What decides is whether the
+  /// drag USED it — the question a tap asks on its release and a press menu
+  /// asks at this same moment (`InstantTapRegion.pressIsATap`, F-238), so a
+  /// press is not a drag to one and a long press to the other. A control
+  /// whose drag only holds the pointer — a button, a locked cell — uses
+  /// nothing, and a trembling hand held on it is still told what it is.
+  @override
+  void didExceedDeadline() {
+    final pointer = primaryPointer!;
+    if (pointerDragTookAStep(pointer)) {
+      resolve(GestureDisposition.rejected);
+      stopTrackingPointer(pointer);
+      return;
+    }
+    super.didExceedDeadline();
+  }
 }
 
 /// HOW THE APP'S TOOLTIPS LOOK AND TIME — [TooltipState]'s resolution,
@@ -483,11 +566,12 @@ mixin SummonsTooltip on RenderBox implements SummonedTooltipTarget {
   set tooltipContext(BuildContext value) => _tooltipContext = value;
 
   /// The tooltip's own trigger on a touch or a pen: Flutter's, the devices
-  /// that cannot hover. Made at the first press: a label that is only ever
-  /// looked at never needs one.
-  LongPressGestureRecognizer? _longPress;
+  /// that cannot hover — deaf to the arena's verdict
+  /// ([_LongPressHeardPastTheArena]). Made at the first press: a label that
+  /// is only ever looked at never needs one.
+  _LongPressHeardPastTheArena? _longPress;
 
-  LongPressGestureRecognizer _makeLongPress() => LongPressGestureRecognizer(
+  _LongPressHeardPastTheArena _makeLongPress() => _LongPressHeardPastTheArena(
     debugOwner: this,
     supportedDevices: const {
       PointerDeviceKind.invertedStylus,
@@ -502,10 +586,14 @@ mixin SummonsTooltip on RenderBox implements SummonedTooltipTarget {
     ..onLongPressCancel = _onLongPressCancel;
 
   /// Enters the press [event] begins into the long press that opens the
-  /// window, where [mode] says a long press does.
+  /// window, where [mode] says a long press does — and only for the
+  /// innermost box on the press's path with something to say
+  /// ([_Nesting.takesLongPress]).
   @protected
   void summonOnLongPress(PointerDownEvent event, TooltipTriggerMode mode) {
-    if (mode == TooltipTriggerMode.longPress) {
+    if (mode == TooltipTriggerMode.longPress &&
+        tooltipMessage.isNotEmpty &&
+        _Nesting.takesLongPress(event)) {
       (_longPress ??= _makeLongPress()).addPointer(event);
     }
   }
@@ -559,7 +647,8 @@ mixin SummonsTooltip on RenderBox implements SummonedTooltipTarget {
 /// a hovering mouse opens the window after the hover wait (zero here, 유저
 /// F-53) and lets it go after the exit delay; a long press opens it and the
 /// lift lets it go after the show duration; a press anywhere else dismisses
-/// it. It looks and times as [AppTooltipLook] says.
+/// it. It looks and times as [AppTooltipLook] says. ★But for the app's own
+/// law: a pointer held down hovers nothing ([_HeldOver]).
 abstract final class SummonedTooltip {
   static _Window? _window;
 
@@ -578,14 +667,24 @@ abstract final class SummonedTooltip {
   static String? get debugShownMessage =>
       _window?.isShown ?? false ? _window!.target.tooltipMessage : null;
 
-  /// A mouse entered [target].
-  static void hover(SummonedTooltipTarget target) {
+  /// A mouse or a pen entered [target] — [event] says how. One that came in
+  /// HELD down is no hover yet ([_HeldOver]).
+  static void hover(SummonedTooltipTarget target, PointerEnterEvent event) {
+    if (event.down) {
+      _HeldOver.owe(target, event.device);
+      return;
+    }
+    _hovered(target);
+  }
+
+  static void _hovered(SummonedTooltipTarget target) {
     final window = _windowFor(target);
     window?.showAfter(window.look.hoverDelay);
   }
 
   /// The mouse left [target].
   static void unhover(SummonedTooltipTarget target) {
+    _HeldOver.forgive(target);
     final window = _window;
     if (window != null && identical(window.target, target)) {
       window.hideAfter(window.look.dismissDelay);
@@ -630,6 +729,7 @@ abstract final class SummonedTooltip {
 
   /// [target] is gone: its window goes with it, at once.
   static void forget(SummonedTooltipTarget target) {
+    _HeldOver.forgive(target);
     final window = _window;
     if (window != null && identical(window.target, target)) {
       window.close();
@@ -675,6 +775,70 @@ abstract final class SummonedTooltip {
       overlay: overlay,
       look: AppTooltipLook.of(context),
     );
+  }
+}
+
+/// 🚨A POINTER HELD DOWN HOVERS NOTHING — the one hover rule the app does
+/// not take from Flutter's, whose tooltip opens to whatever enters it,
+/// pressed or not (`MouseRegion.onEnter`: 「with or without buttons
+/// pressed」; `RawTooltipState._handleMouseEnter`, Flutter 3.47.4).
+///
+/// 🗣️Card a-held-pen-sweeping-over-cells-raises-their-hover-tooltips
+/// (2026-12-15): a pen pressed on one cell and drawn across the next raised
+/// the tooltip of every cell it crossed. The mouse tracker hit-tests every
+/// MOVE of a held mouse or pen anew, not only its hovers, and tells each
+/// box it reaches that it entered (`RendererBinding.dispatchEvent`,
+/// `MouseTracker.updateWithEvent`) — an enter that says `down`. The law is
+/// the app's: 「컨트롤 위에서 시작한 제스처는 그 컨트롤의 것」 (CLAUDE.md,
+/// 유저 three times) — what a press passes over does not answer it, its
+/// tooltip included. A finger never hovers: the tracker hears a mouse and a
+/// pen alone.
+///
+/// The hover is owed, not lost. A hover is Flutter's own word for a pointer
+/// that moves over a box with NO button pressed (`MouseRegion.onHover`), so
+/// a press let go over a box hovers it at the first move after — the move
+/// that opens its window, with the hover's wait. A press before that move
+/// forfeits it, as a press dismisses an open window ([_Window]): a pointer
+/// let go over a box and pressed there again is told nothing as it moves on
+/// inside it — no more than one that hovered it, clicked and moved on.
+///
+/// Its route is held only while a hover is owed, as the window's is.
+abstract final class _HeldOver {
+  static ({SummonedTooltipTarget target, int device})? _owed;
+
+  /// [device] came onto [target] held down: [target]'s hover waits for the
+  /// device's first move with nothing pressed.
+  static void owe(SummonedTooltipTarget target, int device) {
+    if (_owed == null) {
+      GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointer);
+    }
+    _owed = (target: target, device: device);
+  }
+
+  /// [target] was left, or is gone: no hover is owed to it.
+  static void forgive(SummonedTooltipTarget target) {
+    if (identical(_owed?.target, target)) {
+      _settle();
+    }
+  }
+
+  static void _settle() {
+    _owed = null;
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onGlobalPointer);
+  }
+
+  static void _onGlobalPointer(PointerEvent event) {
+    final owed = _owed;
+    if (owed == null) {
+      return;
+    }
+    switch (event) {
+      case PointerDownEvent():
+        _settle();
+      case PointerHoverEvent(:final device) when device == owed.device:
+        _settle();
+        SummonedTooltip._hovered(owed.target);
+    }
   }
 }
 

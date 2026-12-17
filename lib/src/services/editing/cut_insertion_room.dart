@@ -2,9 +2,14 @@ import '../../models/block_run_move.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 
-/// The leading gaps of the cuts at and after [index] once a cut of
-/// [leadingGap] + [duration] frames lands in front of `cuts[index]` — only
-/// the gaps that change.
+/// The leading gaps of the cuts at and after [index] once [arriving] — its
+/// leading gap and its length — lands in front of `cuts[index]`, the
+/// [roomAfter] frames behind it kept clear — only the gaps that change.
+///
+/// 🗣️a-multi-cut-paste-closes-the-gaps-between-cuts-Q1 (유저 2026-12-16 →
+/// 「양 끝도 싣는다」): a band's empty frames past its last cut ride with
+/// it as a frame band's do, the push spending the gaps ahead for them as
+/// for the cut ([roomAfter]).
 ///
 /// 🚨★★ 유저 #19 (2026-08-15): 「미는건 뒤에 공간없으면 밀어도되는데,
 /// **공간이 여유분이 있는데도 여유분 뒤의 컷을 밀어버림**」. A cut takes its
@@ -21,24 +26,25 @@ import '../../models/cut_id.dart';
 Map<CutId, int> followerGapsAfterInsert(
   List<Cut> cuts, {
   required int index,
-  required int leadingGap,
-  required int duration,
+  required Cut arriving,
+  int roomAfter = 0,
 }) {
   if (index >= cuts.length) {
     return const {};
   }
+  final duration = arriving.duration;
   final starts = slotStartsOf([
     for (final cut in cuts)
       (leadingGap: cut.leadingGapFrames, length: cut.duration),
   ]);
   final landing =
       (index == 0 ? 0 : starts[index - 1] + cuts[index - 1].duration) +
-      leadingGap;
+      arriving.leadingGapFrames;
   final followers = cuts.sublist(index);
   final moved = startsClearingFrontier([
     for (final (position, cut) in followers.indexed)
       (start: starts[index + position], length: cut.duration),
-  ], frontier: landing + duration);
+  ], frontier: landing + duration + roomAfter);
   final gaps = leadingGapsOf(
     starts: [landing, ...moved],
     lengths: [duration, for (final cut in followers) cut.duration],

@@ -319,6 +319,8 @@ void main() {
     // takes its turn (tool/cargo_turn.sh), and a call that would not is
     // refused before it runs. What the guard refuses is pinned by
     // guard_shared_target_test.sh, run by hand.
+    // 🆕And "$CARGO", and the PowerShell tool, on every call (card the-
+    // target-guard-reads-the-target-dir-flag).
     test('🚨a Bash call with cargo in it goes past the shared-target guard '
         'first', () {
       final guards = {
@@ -327,10 +329,28 @@ void main() {
             for (final hook in group['hooks'] as List)
               '${(hook as Map)['if']}': '${hook['command']}',
       };
-      expect(
-        guards['Bash(*cargo*)'],
-        endsWith('/tool/session_hooks/guard_shared_target.sh"'),
-      );
+      for (final name in ['cargo', 'CARGO']) {
+        expect(
+          guards['Bash(*$name*)'],
+          endsWith('/tool/session_hooks/guard_shared_target.sh"'),
+          reason: name,
+        );
+      }
+    });
+
+    test('🚨every PowerShell call goes past the shared-target guard first',
+        () {
+      final guards = [
+        for (final group in hooksFor(holder)['PreToolUse'] as List)
+          if ((group as Map)['matcher'] == 'PowerShell')
+            for (final hook in group['hooks'] as List)
+              if ('${(hook as Map)['command']}'.endsWith(
+                '/tool/session_hooks/guard_shared_target.sh"',
+              ))
+                hook,
+      ];
+      expect(guards, hasLength(1));
+      expect(guards.single, isNot(contains('if')));
     });
 
     // 관제 2026-11-07 (connection-round-checklist 22:10): `dart run` builds
@@ -355,7 +375,8 @@ void main() {
     // focus): the app is started only through drive.ps1 launch, which keeps
     // it behind the person at the machine. Both tools that start programs
     // go past the guard, on every call; what it refuses is pinned by
-    // guard_app_launch_test.sh, run by hand.
+    // guard_app_launch_test.sh, run by hand. (On this machine alone — the
+    // other machine's group says why.)
     test('🚨every Bash and PowerShell call goes past the app-launch guard '
         'first', () {
       for (final tool in ['Bash', 'PowerShell']) {
@@ -409,6 +430,27 @@ void main() {
         'ANICEL_BOARD_TOKEN_FILE': 'D:/local/board/.board-token',
         'ANICEL_BOARD_FOLDER': 'D:/local/board',
       });
+    });
+
+    // 관제 2026-12-17 (card the-app-launch-guard-belongs-to-the-machine-a-
+    // person-sits-at): the guard keeps the focus of the person at the
+    // machine that holds the board; the Surface's QA kit starts the app in
+    // front on purpose. Its other guards stand as they do there.
+    test('⛔no call goes past the app-launch guard, and PowerShell still past '
+        'the shared-target one', () {
+      expect(
+        every(away).where((command) => command.contains('guard_app_launch')),
+        isEmpty,
+      );
+      final powerShell = [
+        for (final group in hooksFor(away)['PreToolUse'] as List)
+          if ((group as Map)['matcher'] == 'PowerShell')
+            for (final hook in group['hooks'] as List)
+              '${(hook as Map)['command']}',
+      ];
+      expect(powerShell, [
+        'bash "D:/work/anicel/tool/session_hooks/guard_shared_target.sh"',
+      ]);
     });
   });
 

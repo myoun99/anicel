@@ -457,14 +457,9 @@ void main() {
       );
       final land = lane.codeOf('lanes_landed');
       final merged = at(land, r'branch -d "work/$name"');
-      final names = at(
-        land,
-        r'for gone in "sent/$name" "gated/$name" "work/$name"; do',
-      );
-      final deleted = at(land, r'--delete "$gone"');
-      expect([merged, names, deleted], everyElement(isNot(-1)));
+      final names = at(land, r'mirror_lets_go_of_what_landed "$name"');
+      expect([merged, names], everyElement(isNot(-1)));
       expect(names, greaterThan(merged));
-      expect(deleted, greaterThan(names));
       expect(
         land.indexWhere((line) => line.trim() == 'mirror_trunk'),
         inExclusiveRange(merged, names),
@@ -473,8 +468,34 @@ void main() {
             'the trunk」, and the trunk it looks in is the mirror\'s (card '
             'a-lane-landed-during-a-sync-is-kept-as-turned-down)',
       );
-      final push = land.sublist(names, deleted + 1).join('\n');
-      expect(push, contains('mirror_git push'), reason: 'which asks nobody');
+      final leave = lane.codeOf('mirror_lets_go_of_what_landed');
+      final asked = at(
+        leave,
+        r'mirror_git ls-remote "$MIRROR" "refs/heads/sent/$name" \',
+      );
+      expect(
+        leave[asked + 1].trim(),
+        r'"refs/heads/gated/$name" "refs/heads/work/$name" 2>/dev/null \',
+        reason: 'the offer, its stamp and its copy',
+      );
+      final held = at(leave, r'if trunk_holds "$at"; then');
+      final deleted = at(
+        leave,
+        r'mirror_git push --quiet "$MIRROR" --force-with-lease="$ref:$at" \',
+      );
+      expect([asked, held, deleted], everyElement(isNot(-1)));
+      expect(
+        deleted,
+        held + 1,
+        reason: '🚨only what the trunk holds goes, and only at the commit '
+            'asked about: one sent again while the land waited stays for '
+            'the next receive (card '
+            'a-landing-drops-an-offer-sent-again-while-it-waited)',
+      );
+      expect(
+        leave[deleted + 1].trim(),
+        r'--delete "${ref#refs/heads/}" >/dev/null 2>&1 || true',
+      );
     });
   });
 

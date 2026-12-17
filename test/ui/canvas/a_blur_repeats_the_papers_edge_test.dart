@@ -98,6 +98,55 @@ void main() {
     }
   });
 
+  // 🗣️I-226-Q4 A: the checkbox grew to Resolve's Border Type, a menu of
+  // four, every blur's. Ink two pixels square in the paper's corner:
+  // Replicate reads the corner's pixel again however far, Reflect the two
+  // mirrored, Black nothing — and Wrap Around brings it in at the far
+  // corner. The directional blur runs down the diagonal through the
+  // corner, the radial blur zooms out along it.
+  test('each word of Border Type reads past the paper as its own', () async {
+    final ink = picture(inkTo: 2);
+    ResolvedLayerEffect blur(EffectKind kind, BlurEdge edge) =>
+        ResolvedLayerEffect(
+          kind: kind,
+          values: [
+            for (final spec in kind.parameters)
+              {
+                    'blurriness': 4.0,
+                    'blurRadius': 4.0,
+                    // Round, its radius every way: the default square
+                    // read Replicate and Reflect alike here (163 both).
+                    'irisRoundness': 100.0,
+                    'direction': 135.0,
+                    'blurLength': 16.0,
+                    'amount': 20.0,
+                    'type': 1.0,
+                    'repeatEdgePixels': edge.index.toDouble(),
+                  }[spec.id] ??
+                  spec.defaultValue,
+          ],
+        );
+    for (final kind in [
+      EffectKind.blur,
+      EffectKind.cameraLensBlur,
+      EffectKind.directionalBlur,
+      EffectKind.radialBlur,
+    ]) {
+      final corner = <int>[];
+      final far = <int>[];
+      for (final edge in BlurEdge.values) {
+        final bytes = await laid(ink, [blur(kind, edge)]);
+        corner.add(alphaAt(bytes, 0, 0));
+        far.add(alphaAt(bytes, side - 1, side - 1));
+      }
+      final [black, replicate, reflect, _] = corner;
+      expect(replicate, greaterThan(reflect), reason: '$kind');
+      expect(reflect, greaterThan(black), reason: '$kind');
+      expect(far.take(3), [0, 0, 0], reason: '$kind');
+      expect(far.last, greaterThan(0), reason: '$kind wrapped round');
+    }
+  });
+
   test('what follows it in its step comes after it, on the paper', () async {
     final effects = [
       gaussian(repeats: true),

@@ -279,7 +279,10 @@ void main() {
     s.cutCommandCoordinator.createLinkedCutAsItStands(
       ten,
       sourceCutId: ten.id,
-      landing: (trackId: v, index: 2, leadingGapFrames: 0),
+      placed: (
+        landing: (trackId: v, index: 2, leadingGapFrames: 0),
+        roomAfter: 0,
+      ),
       carry: (_, _) {},
     );
 

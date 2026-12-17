@@ -3,6 +3,7 @@
 //! (made_of_tests.rs) hold a picture's tiles to.
 
 use super::Kept;
+use crate::told::Listener;
 use crate::device::Engine;
 use crate::kernels::composite::TileAt;
 use crate::kernels::composite::tests::rig;
@@ -43,7 +44,7 @@ pub(crate) const A_REST_S_FOLDS: Duration = Duration::from_secs(600);
 /// rest is told by once its folds are through ([`rested`]).
 pub(crate) fn resting(engine: &Engine, pictures: &Pictures) -> u64 {
     let number = numbered();
-    pictures.rests(engine, told_by(told, number));
+    pictures.rests(engine, told_by(Listener::of(told).now(), number));
     number
 }
 
