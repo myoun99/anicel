@@ -663,6 +663,19 @@ void main() {
           moves: [(cels.first, cels.last)],
         ),
       ),
+      // The cel that would not read is one a picture is taken OFF, never
+      // written — after a landing elsewhere in the step, which a trade
+      // reading as it came to it had already laid.
+      (
+        'a picture moved off a cel, after a landing',
+        (coordinator) => oneStepOf('Move', [
+          landingsOn(coordinator)[1],
+          MoveCelPicturesCommand(
+            coordinator: coordinator,
+            moves: [(cels.last, cels.first)],
+          ),
+        ])!,
+      ),
     ]) {
       for (final undo in [true, false]) {
         final name = undo ? 'undo' : 'redo';
