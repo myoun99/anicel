@@ -410,7 +410,7 @@ impl Blurs {
             filling: pipeline(engine, &cel, "blur_fill"),
             finishing: pipeline(engine, &cel, "blur_finish"),
             cel_pages,
-            plans: KeptPlans::new(),
+            plans: KeptPlans::new(engine),
             between: None,
             second: None,
         })

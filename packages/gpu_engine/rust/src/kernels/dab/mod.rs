@@ -54,7 +54,7 @@ use crate::kernels::blend::{BLEND_WGSL, mode};
 use crate::kernels::composite::TileAt;
 use mix::MixRun;
 use crate::kernels::shared::{
-    Encoded, ISQRT_WGSL, Own, Pages, TILE_WGSL, WIDE_WGSL, encode, le_words, passes_on_the_plan, pipeline,
+    Encoded, ISQRT_WGSL, Own, Pages, TILE_WGSL, WIDE_WGSL, encode, passes_on_the_plan, pipeline,
     range, runs, sixteen_bit, whole,
 };
 
@@ -63,6 +63,7 @@ const TILE: i32 = 128;
 const HEAD_WORDS: usize = 7;
 const TILE_WORDS: usize = 7;
 const DAB_WORDS: usize = 33;
+const SUMMED_WGSL: &str = include_str!("summed.wgsl");
 
 #[cfg(test)]
 thread_local! {
@@ -137,14 +138,42 @@ pub(crate) struct Kept {
     /// Which it is, for the plan to know it again: one count for textures
     /// and tables alike, so none is taken for another.
     id: u64,
-    words: Arc<[u32]>,
+    words: Words,
+}
+
+/// What a kept's words are made of where a plan places them.
+#[derive(Clone, PartialEq, Debug)]
+enum Words {
+    /// Themselves, written as they are.
+    Written(Arc<[u32]>),
+    /// A tip's alphas, `side` a side, row after row, that the plan sums
+    /// into the table and picture [`Texture::summed`] says, on the GPU
+    /// (summed.wgsl).
+    Summed { alphas: Arc<[u8]>, side: u32 },
 }
 
 impl Kept {
-    fn made(words: Arc<[u32]>) -> Kept {
+    fn made(words: Words) -> Kept {
         static MADE: AtomicU64 = AtomicU64::new(0);
         Kept { id: MADE.fetch_add(1, Ordering::Relaxed), words }
     }
+
+    /// The words it takes on a plan.
+    fn len(&self) -> usize {
+        match &self.words {
+            Words::Written(words) => words.len(),
+            Words::Summed { side, .. } => {
+                let (width, wide) = (*side as usize + 1, *side as usize + 5);
+                width * width + picture_words(wide)
+            }
+        }
+    }
+}
+
+/// The words of a summed tip's picture `wide` bytes a side
+/// ([`Texture::summed`]): four bytes a word and a word more.
+fn picture_words(wide: usize) -> usize {
+    (wide * wide).div_ceil(4) + 1
 }
 
 /// A table a dab reads through — a round tip's coverage or pile, a
@@ -168,11 +197,11 @@ impl Table {
         if entries.is_empty() {
             return fail("a table of no entries");
         }
-        Some(Table(Kept::made(entries.iter().map(|&entry| sixteen_bit(entry)).collect())))
+        Some(Table(Kept::made(Words::Written(entries.iter().map(|&entry| sixteen_bit(entry)).collect()))))
     }
 
     fn entries(&self) -> usize {
-        self.0.words.len()
+        self.0.len()
     }
 }
 
@@ -192,7 +221,7 @@ impl Texture {
     pub(crate) fn of_alphas(alphas: &[u8], side: u32) -> Option<Texture> {
         let on_unit: [u32; 256] = std::array::from_fn(|alpha| sixteen_bit(alpha as f64 / 255.0));
         Texture::filling(side, alphas.len())?;
-        Some(Texture::made(side, false, alphas.iter().map(|&alpha| on_unit[usize::from(alpha)]).collect()))
+        Some(Texture::made(side, alphas.iter().map(|&alpha| on_unit[usize::from(alpha)]).collect()))
     }
 
     /// `texels` on 0..=1, row after row, as [`Texture::of_alphas`] takes
@@ -200,7 +229,7 @@ impl Texture {
     #[cfg(test)]
     pub(crate) fn new(texels: &[f64], side: u32) -> Option<Texture> {
         Texture::filling(side, texels.len())?;
-        Some(Texture::made(side, false, texels.iter().map(|&texel| sixteen_bit(texel)).collect()))
+        Some(Texture::made(side, texels.iter().map(|&texel| sixteen_bit(texel)).collect()))
     }
 
     /// Whether `count` texels fill a side the integers hold.
@@ -224,34 +253,24 @@ impl Texture {
     /// texels on each way, two 0s before it and three after for the texels
     /// such a box reaches past it —, four bytes a word, the first in its low
     /// byte, and one word more for a row's four bytes read as two words.
+    ///
+    /// It holds the alphas alone: the plan that places it sums them there,
+    /// on the GPU (summed.wgsl, [`Plans::room`]).
+    /// ↩️Till 2026-12-18 the table was made here, on the CPU — on the
+    /// thread the app's frames are built on, at a tip's first boxed dab —
+    /// and its words kept and written to the plan: for a tip 256 a side
+    /// 332 KB of them, five times its alphas (card the-summed-tip-table-is-
+    /// made-on-the-gpu).
     pub(crate) fn summed(alphas: &[u8], side: u32) -> Option<Texture> {
-        let length = side as usize * side as usize;
-        if side == 0 || side > 4096 || alphas.len() != length {
+        if side == 0 || side > 4096 || alphas.len() != side as usize * side as usize {
             return fail(format!("a summed tip of side {side} and {} alphas", alphas.len()));
         }
-        let (side, width) = (side as usize, side as usize + 1);
-        let mut words = vec![0u32; width * width];
-        for row in 0..side {
-            let mut along = 0u32;
-            for column in 0..side {
-                along = along.wrapping_add(u32::from(alphas[row * side + column]));
-                let above = words[row * width + column + 1];
-                words[(row + 1) * width + column + 1] = above.wrapping_add(along);
-            }
-        }
-        let wide = side + 5;
-        let mut picture = vec![0u8; wide * wide];
-        for (row, alphas) in alphas.chunks_exact(side).enumerate() {
-            let at = (row + 2) * wide + 2;
-            picture[at..at + side].copy_from_slice(alphas);
-        }
-        picture.resize(picture.len().next_multiple_of(4) + 4, 0);
-        words.extend(le_words(&picture));
-        Some(Texture::made(side as u32, true, words.into()))
+        let words = Words::Summed { alphas: alphas.into(), side };
+        Some(Texture { side, summed: true, kept: Kept::made(words) })
     }
 
-    fn made(side: u32, summed: bool, words: Arc<[u32]>) -> Texture {
-        Texture { side, summed, kept: Kept::made(words) }
+    fn made(side: u32, words: Arc<[u32]>) -> Texture {
+        Texture { side, summed: false, kept: Kept::made(Words::Written(words)) }
     }
 }
 
@@ -419,12 +438,15 @@ struct Plans {
     placed: HashMap<u64, u32>,
     /// Where the textures and tables on it begin.
     floor: usize,
+    /// What sums a tip's table on it where it places one: along its rows,
+    /// then down its columns (summed.wgsl).
+    summing: [wgpu::ComputePipeline; 2],
 }
 
 impl Plans {
-    fn new() -> Self {
+    fn new(summing: [wgpu::ComputePipeline; 2]) -> Self {
         // No room under a floor of 0: the first use makes the buffer.
-        Self { buffer: None, capacity: 0, placed: HashMap::new(), floor: 0 }
+        Self { buffer: None, capacity: 0, placed: HashMap::new(), floor: 0, summing }
     }
 
     /// Writes the plan of `dabs` on `tiles` over `paper`, with the stroke's
@@ -502,7 +524,7 @@ impl Plans {
                 // own words take.
                 let mut ids = HashSet::new();
                 let held: usize =
-                    kept.iter().filter(|kept| ids.insert(kept.id)).map(|kept| kept.words.len()).sum();
+                    kept.iter().filter(|kept| ids.insert(kept.id)).map(|kept| kept.len()).sum();
                 (placed, floor) = (HashMap::new(), held);
                 placing(kept, &mut placed, &mut floor)?;
                 let words = length(&own(&placed)?) + held;
@@ -515,9 +537,12 @@ impl Plans {
                     label: Some("dab plan"),
                     size: self.capacity as u64 * 4,
                     // A uniform too: a pile's passes' own words are on it.
+                    // Read back by its tests alone: what a tip's table is
+                    // summed into there (boxed_tests.rs).
                     usage: wgpu::BufferUsages::STORAGE
                         | wgpu::BufferUsages::UNIFORM
-                        | wgpu::BufferUsages::COPY_DST,
+                        | wgpu::BufferUsages::COPY_DST
+                        | wgpu::BufferUsages::COPY_SRC,
                     mapped_at_creation: false,
                 }));
                 (placed, floor) = (HashMap::new(), self.capacity);
@@ -528,10 +553,9 @@ impl Plans {
         let buffer = self.buffer.as_ref()?;
         let (writing, wrote) = (engine.part_begun(), !fresh.is_empty());
         for kept in fresh {
-            let at = u64::from(placed[&kept.id]) * 4;
-            engine.queue.write_buffer(buffer, at, &bytes(&kept.words));
+            laid(engine, &self.summing, buffer, placed[&kept.id], kept);
             #[cfg(test)]
-            KEPT_WORDS.set(KEPT_WORDS.get() + kept.words.len());
+            KEPT_WORDS.set(KEPT_WORDS.get() + kept.len());
         }
         if wrote {
             engine.part_ended(writing, Location::caller());
@@ -550,8 +574,11 @@ impl Plans {
 pub(crate) struct KeptPlans(Arc<Mutex<Plans>>);
 
 impl KeptPlans {
-    fn new() -> Self {
-        Self(Arc::new(Mutex::new(Plans::new())))
+    /// A plan of none yet, its kernel that sums a tip's table compiled
+    /// with the kernel's own: no pile waits for it.
+    fn new(engine: &Engine) -> Self {
+        let summing = ["summed_rows", "summed_columns"].map(|entry| pipeline(engine, &[SUMMED_WGSL], entry));
+        Self(Arc::new(Mutex::new(Plans::new(summing))))
     }
 
     fn held(&self) -> MutexGuard<'_, Plans> {
@@ -577,7 +604,7 @@ impl Dabs {
         Some(Self {
             one: Piles::new(engine, 1)?,
             widest: Piles::new(engine, usize::MAX)?,
-            plans: KeptPlans::new(),
+            plans: KeptPlans::new(engine),
         })
     }
 
@@ -741,7 +768,7 @@ fn placing<'a>(kept: &[&'a Kept], placed: &mut HashMap<u64, u32>, floor: &mut us
     let mut fresh = Vec::new();
     for &kept in kept {
         if !placed.contains_key(&kept.id) {
-            *floor = floor.checked_sub(kept.words.len())?;
+            *floor = floor.checked_sub(kept.len())?;
             placed.insert(kept.id, *floor as u32);
             fresh.push(kept);
         }
@@ -751,6 +778,30 @@ fn placing<'a>(kept: &[&'a Kept], placed: &mut HashMap<u64, u32>, floor: &mut us
 
 fn bytes(words: &[u32]) -> Vec<u8> {
     words.iter().flat_map(|word| word.to_le_bytes()).collect()
+}
+
+/// `kept` on the plan `buffer` from its word `at`: its words written there,
+/// or a tip's table and picture summed there from its alphas by `summing`
+/// (summed.wgsl): along the rows — a workgroup a row, and the picture's
+/// words 256 a workgroup past them —, then down the columns, a workgroup a
+/// column. Submitted ahead of the pile that reads them, which the queue
+/// then runs after.
+fn laid(engine: &Engine, summing: &[wgpu::ComputePipeline; 2], buffer: &wgpu::Buffer, at: u32, kept: &Kept) {
+    match &kept.words {
+        Words::Written(words) => engine.queue.write_buffer(buffer, u64::from(at) * 4, &bytes(words)),
+        Words::Summed { alphas, side } => {
+            let picture = picture_words(*side as usize + 5) as u32;
+            let mut tip = bytes(&[at, *side, picture, 0]);
+            tip.extend_from_slice(alphas);
+            let tip = engine.filled("summed tip", &tip, wgpu::BufferUsages::STORAGE);
+            let [rows, columns] = summing;
+            let along = side + 1 + picture.div_ceil(256);
+            encode(engine, &[
+                Encoded { pipeline: rows, bound: whole(&[(0, buffer), (1, &tip)]), groups: (along, 1, 1) },
+                Encoded { pipeline: columns, bound: whole(&[(0, buffer), (1, &tip)]), groups: (*side, 1, 1) },
+            ]);
+        }
+    }
 }
 
 /// What a pile sends: the plan's head, and its own words from `frame_at`.
