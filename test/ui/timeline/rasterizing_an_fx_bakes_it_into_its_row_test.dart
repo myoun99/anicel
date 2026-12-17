@@ -910,6 +910,53 @@ void main() {
       expect(s.requireActiveCut.layers, before);
     });
 
+    // 🔎Card a-synced-row-added-in-one-pair-cut-shows-another-rows-picture
+    // how ④ (검증/메인PC 2026-12-17 10:2x): the merge's undo was pinned for
+    // the pictures, the bake's for its rows alone. ⚠️`SyncedCelIds`' `held`
+    // is not what this bites: the row's cels after a bake are all minted
+    // anew (`_bankOf`), so a rider's mirror of one is an id nothing holds
+    // yet — the held list left empty stays green here, as nothing can show.
+    testWidgets('🎯a synced rider whose cel is its mirror of the row\'s, as '
+        'the app makes one, shows its own picture again after one undo — '
+        'the bake lays its pictures in cels it did not hold', (tester) async {
+      final mirror = attachedMirrorCelId(r, const FrameId('a-1'));
+      final s = ridden(
+        riderOf('a').copyWith(
+          frames: [Frame(id: mirror, duration: 3, name: '1')],
+          baseFrameLinks: {const FrameId('a-1'): mirror},
+        ),
+        // Every frame brightened, so no baked picture is the rider's own.
+        effects: [brightness(keyed: false)],
+      );
+      bakeCelSurface(
+        s.renderCaches.brushFrameStore,
+        s.brushFrameKeyForCut(s.requireActiveCut, r, mirror),
+        inkAt([TileCoord(x: 0, y: 1)], blue),
+      );
+      expect(celAt(s, mirror, 5, 20, of: r), blue, reason: '⛔전제: its ink');
+
+      await rasterize(tester, s);
+      expect(
+        celsOfR(s),
+        everyElement(isNot(mirror)),
+        reason: 'its new cels are none it held',
+      );
+      expect(
+        coloursOf([
+          for (final cel in celsOfR(s)) celAt(s, cel!, 5, 20, of: r)!,
+        ]),
+        isNot(contains(blue.join(','))),
+        reason: '⛔전제: the rider wears a\'s fx in what was baked',
+      );
+
+      s.undo();
+      expect(
+        celAt(s, mirror, 5, 20, of: r),
+        blue,
+        reason: 'its cel holds its own picture — not the bake\'s',
+      );
+    });
+
     testWidgets('a free rider parts where its own picture does, into blocks '
         'of its own, its strength staying on its row', (tester) async {
       final s = ridden(riderOf('a', free: true).copyWith(opacity: 0.5));
