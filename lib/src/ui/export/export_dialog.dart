@@ -124,6 +124,9 @@ import '../widgets/app_window.dart';
 import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/display_settings_section.dart' show CameraLookRow;
 import '../dialogs/folder_pick_flow.dart';
+import '../dialogs/unread_cel_window.dart'
+    show askOfAnUnreadCel, unreadCelWhyWords;
+import 'unread_cels_of_a_run.dart';
 import '../text/app_face.dart';
 import '../text/app_strings.dart';
 import '../text/imported_fonts.dart' show ImportedFonts, LetterFaceFile;
@@ -284,6 +287,12 @@ class ExportDialogState extends State<ExportDialog> {
   /// What the files of the run under way left out of them — said when it
   /// ends ([_sayWhatWasLeftOut]).
   final List<ImportWarning> _leftOut = [];
+
+  /// The pictures the run under way met that would not read, and what the
+  /// person said of them — every run's renderers leave out its
+  /// [UnreadCelsOfARun.leftOut], and every file of it is drawn past them
+  /// ([_pastUnread]). A new one each run: the next asks again (-Q2).
+  UnreadCelsOfARun _unread = UnreadCelsOfARun();
 
   /// Where the end of the footer's bar stands for the run under way, in the
   /// bar's own pixels ([_barPixels]) — null when no run is. The bar is all
@@ -2423,6 +2432,7 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   Future<void> _runGuarded(Future<String> Function() run) async {
+    _unread = UnreadCelsOfARun();
     setState(() {
       _isExporting = true;
       _cancelRequested = false;
@@ -2451,10 +2461,48 @@ class ExportDialogState extends State<ExportDialog> {
   /// 알린다(PSD 를 읽을 때 못 담은 것을 알리듯이)」 — the one notice
   /// 「다른 이름으로 저장」's picture says it in too ([showWhatTheFileLeftOut]).
   void _sayWhatWasLeftOut() {
-    final leftOut = [..._leftOut];
+    final leftOut = [
+      ..._leftOut,
+      // The pictures the person said to go on without (-Q1), each as a
+      // door says a picture it could not read.
+      for (final miss in _unread.leftOutWhy)
+        ImportWarning.celUnreadable(
+          _unreadCelNamed(miss.cel),
+          unreadCelWhyWords([miss]),
+        ),
+    ];
     _leftOut.clear();
     unawaited(showWhatTheFileLeftOut(context, leftOut));
   }
+
+  /// [cel] as the window of a picture that would not read names it
+  /// ([unreadCelNamed]) — by its row's id where its row is gone.
+  String _unreadCelNamed(BrushFrameKey cel) =>
+      unreadCelNamed(_session.cutById(cel.cutId), cel) ?? cel.layerId.value;
+
+  /// 🚨[render], a frame or a file of the run under way, drawn past each
+  /// picture that would not read this moment ([UnreadCelsOfARun.past]): the
+  /// window over this one asks of it — 다시 읽기, or 뺀 채로 내보내기.
+  ///
+  /// 🗣️an-export-goes-out-without-a-cel-it-could-not-read-a-moment-Q1
+  /// (유저 2026-12-16): 「투명하게 공개하고 선택지 주는게 중요… 해당 상황
+  /// 메시지로 알리고, 거기에 다시 읽기 시도하는 버튼 두고, 뺀 채로 내보내는
+  /// 버튼 둠」. A window closed under it asks nothing, and the run stops
+  /// with why.
+  Future<T> _pastUnread<T>(Future<T> Function() render) => _unread.past(
+    render,
+    ask: (miss, ways) async {
+      if (mounted) {
+        await askOfAnUnreadCel(
+          context,
+          what: [_unreadCelNamed(miss.cel)],
+          why: unreadCelWhyWords([miss]),
+          ways: ways,
+        );
+      }
+    },
+    readAgain: _session.renderCaches.brushFrameStore.readAgain,
+  );
 
   /// [run] where the destination sends it: into [_location] — its lone file
   /// at the place it was asked ([_placedFile]) — or, handing over, into
@@ -3011,7 +3059,7 @@ class ExportDialogState extends State<ExportDialog> {
     final steps = thenWrite.fold(count, (sum, file) => sum + file.steps);
     final summary = await _exportService.exportImages(
       count: count,
-      renderImage: renderImage,
+      renderImage: (index) => _pastUnread(() => renderImage(index)),
       fileNameFor: placedName == null ? fileNameFor : (_) => placedName,
       directoryPath: _outputDirectory,
       encoderFor: encoderFor,
@@ -3297,6 +3345,7 @@ class ExportDialogState extends State<ExportDialog> {
       cameraLook: cameraLook,
       format: format,
       alphaVideo: alphaVideo,
+      leaveOut: _unread.leftOut,
     );
     final audioMixPath = withSound && format.carriesSound
         ? await _renderAudioMix(plan)
@@ -3308,7 +3357,7 @@ class ExportDialogState extends State<ExportDialog> {
     try {
       return await widget.videoExportService.exportVideo(
         count: plan.length,
-        renderFrame: run.frame,
+        renderFrame: (index) => _pastUnread(() => run.frame(index)),
         outputFilePath: path,
         frameRate: _session.projectSettings.projectFrameRate,
         audioMixPath: audioMixPath,
@@ -3461,6 +3510,7 @@ class ExportDialogState extends State<ExportDialog> {
       layerFx: spec.layerFx,
       cameraLook: spec.cameraLook,
       format: spec.format,
+      leaveOut: _unread.leftOut,
     );
     final run = renderer.stillRun(plan, spec.sizeMode);
     // ONE encoder for every frame: a frame that is the picture before it is
@@ -3503,6 +3553,7 @@ class ExportDialogState extends State<ExportDialog> {
         onLeftOut: _leftOut.addAll,
       ),
       guideInk: guideColorOf(context),
+      unread: (leaveOut: _unread.leftOut, past: _pastUnread),
     );
     return written
         ? AppText.strings.exDoneFile(fileName)
@@ -3521,6 +3572,7 @@ class ExportDialogState extends State<ExportDialog> {
       layerFx: spec.layerFx,
       cameraLook: spec.cameraLook,
       format: spec.format,
+      leaveOut: _unread.leftOut,
     );
     final guideInk = guideColorOf(context);
     final files = [
@@ -3564,6 +3616,7 @@ class ExportDialogState extends State<ExportDialog> {
       layerFx: spec.layerFx,
       cameraLook: spec.cameraLook,
       format: spec.format,
+      leaveOut: _unread.leftOut,
     );
     final face = _documentFace;
     final guideInk = guideColorOf(context);
@@ -3676,6 +3729,7 @@ class ExportDialogState extends State<ExportDialog> {
       layerFx: spec.layerFx,
       cameraLook: spec.cameraLook,
       format: spec.format,
+      leaveOut: _unread.leftOut,
     );
     final guideInk = guideColorOf(context);
     final cels = plan.writtenCels;

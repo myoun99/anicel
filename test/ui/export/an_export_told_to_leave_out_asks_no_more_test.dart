@@ -6,6 +6,8 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/brush_frame_store.dart'
+    show CelKeptIn, CelReadMiss, CelUnreadableNow;
 import 'package:anicel/src/ui/dialogs/unread_cel_window.dart';
 import 'package:anicel/src/ui/export/unread_cels_of_a_run.dart';
 
@@ -108,5 +110,79 @@ void main() {
       isFalse,
     );
     expect(run.leftOut, isEmpty);
+  });
+
+  group('a render of the run, drawn past them (past)', () {
+    CelUnreadableNow missOf(BrushFrameKey cel) => CelUnreadableNow(
+      cel,
+      why: CelReadMiss.gone,
+      keptIn: CelKeptIn.runsRoom,
+    );
+
+    /// A render that would not read each of [unread] it has not been told
+    /// to leave out — as a renderer handed the run's [leftOut] draws.
+    Future<String> Function() drawing(
+      UnreadCelsOfARun run,
+      List<BrushFrameKey> unread,
+    ) => () async {
+      for (final cel in unread) {
+        if (!run.leftOut.contains(cel)) {
+          throw missOf(cel);
+        }
+      }
+      return 'drawn';
+    };
+
+    test('left out once, it is drawn again without each, and the end has '
+        'why of each', () async {
+      final run = UnreadCelsOfARun();
+      final person = answering([leaveOut]);
+      final misses = <CelUnreadableNow>[];
+
+      expect(
+        await run.past(
+          drawing(run, [cel('1'), cel('2')]),
+          ask: (miss, ways) {
+            misses.add(miss);
+            return person.ask(ways);
+          },
+          readAgain: (_) async => false,
+        ),
+        'drawn',
+      );
+      expect(person.asked.single, 1);
+      expect(misses.single.cel, cel('1'), reason: 'asked of the first');
+      expect(run.leftOut, {cel('1'), cel('2')});
+      expect(run.leftOutWhy.map((miss) => miss.cel), [cel('1'), cel('2')]);
+    });
+
+    test('🚨a picture left out that would not read again stops it — a '
+        'renderer not handed what to leave out would be asked of for ever', () async {
+      final run = UnreadCelsOfARun();
+      final person = answering([leaveOut]);
+      await expectLater(
+        run.past<String>(
+          () async => throw missOf(cel('1')),
+          ask: (miss, ways) => person.ask(ways),
+          readAgain: (_) async => false,
+        ),
+        throwsA(isA<CelUnreadableNow>()),
+      );
+      expect(person.asked.single, 1, reason: 'asked once, then stopped');
+    });
+
+    test('a window that went with neither pressed stops it with why', () async {
+      final run = UnreadCelsOfARun();
+      await expectLater(
+        run.past(
+          drawing(run, [cel('1')]),
+          ask: (miss, ways) async {},
+          readAgain: (_) async => false,
+        ),
+        throwsA(
+          isA<CelUnreadableNow>().having((miss) => miss.cel, 'cel', cel('1')),
+        ),
+      );
+    });
   });
 }
