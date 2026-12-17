@@ -183,6 +183,11 @@ const _ofNoEngine = <String, (int, String)>{
     'a dab\'s tip is a bitmap in memory (`GpuDabTexture`, rust '
         'kernels/dab `Texture`: its words): made with no engine',
   ),
+  'table._table': (
+    1,
+    'a dab\'s table is entries in memory (`GpuDabTable`, rust '
+        'kernels/dab `Table`: its words): made with no engine',
+  ),
   'paper?._texture': (
     2,
     'a stroke\'s paper is the same bitmap in memory a tip is '

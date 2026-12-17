@@ -2176,33 +2176,37 @@ final class GpuBlurs implements _OfAnEngine {
 /// and the engine copied it again and wrote it to the GPU again (card
 /// a-pile-sends-a-table-for-every-pace-again).
 Pointer<rust.DabTable> _tableOf(Float64List entries) =>
-    (_engineTables[entries] ??= _EngineTable._of(entries))._table;
+    _pointerOf(_engineTables[entries] ??= GpuDabTable._of(entries));
+
+Pointer<rust.DabTable> _pointerOf(GpuDabTable table) => table._table;
 
 /// Each table a pile was handed, as the engine's.
-final Expando<_EngineTable> _engineTables = Expando('the engine\'s table');
+final Expando<GpuDabTable> _engineTables = Expando('the engine\'s table');
 
 /// Test seam: how many tables the engine was handed ([_tableOf]).
 @visibleForTesting
-int get debugEngineTablesMade => _EngineTable._made;
+int get debugEngineTablesMade => GpuDabTable._tablesHanded;
 
-/// A table the engine made ([rust.dabTableNew]), freed with what keeps it.
-final class _EngineTable implements Finalizable {
-  factory _EngineTable._of(Float64List entries) {
+/// A dab's table as the engine holds it ([rust.dabTableNew]): made with no
+/// engine, as a [GpuDabTexture] is, and freed with what keeps it
+/// ([_tableOf]).
+final class GpuDabTable implements Finalizable {
+  factory GpuDabTable._of(Float64List entries) {
     final made = using(
       (arena) => rust.dabTableNew(_doubles(arena, entries), entries.length),
     );
     if (made == nullptr) {
       throw GpuRefused(_lastError());
     }
-    final table = _EngineTable._(made);
+    final table = GpuDabTable._(made);
     _freed.attach(table, made.cast());
-    _made += 1;
+    _tablesHanded += 1;
     return table;
   }
 
-  _EngineTable._(this._table);
+  GpuDabTable._(this._table);
 
-  static int _made = 0;
+  static int _tablesHanded = 0;
 
   static final NativeFinalizer _freed = NativeFinalizer(
     Native.addressOf<NativeFunction<Void Function(Pointer<rust.DabTable>)>>(
