@@ -56,14 +56,15 @@ BrushDabTipGeometry brushTipGeometry(BrushTipNumbers tip) {
   final tipMask = tip.tipMask;
   final box = _pictureBox(tip, radius);
   final isEllipse = tipMask == null && isRound && tip.roundness < 1.0;
-  final profile = isRound && tipMask == null
-      ? RoundTipProfile.of(
-          radius: radius,
-          hardness: tip.hardness,
-          edge: tip.edge,
-          antiAliasedCircle: !isEllipse && !tip.threshold,
-        )
-      : null;
+  final profile = switch (roundTipAskOf(tip)) {
+    final ask? => RoundTipProfile.of(
+      radius: ask.radius,
+      hardness: ask.hardness,
+      edge: ask.edge,
+      antiAliasedCircle: ask.antiAliasedCircle,
+    ),
+    null => null,
+  };
   // A circle and a square do not turn; the others take their cosine and
   // sine from the one table, exact at the quarter turns ([turnCos]).
   final turns = isEllipse || tipMask != null;
@@ -81,6 +82,22 @@ BrushDabTipGeometry brushTipGeometry(BrushTipNumbers tip) {
     tipCos: turnCos(degrees),
     tipSin: turnSin(degrees),
     inverseRoundness: turns ? 1.0 / tip.roundness : 1.0,
+  );
+}
+
+/// What [tip] asks [RoundTipProfile.of] for — an analytic round tip is its
+/// profile — or null for any other tip: the one place a tip's numbers
+/// become the profile's, for [brushTipGeometry] and for the profiles made
+/// ahead of a pen (`penTipsMadeAhead`).
+RoundTipAsk? roundTipAskOf(BrushTipNumbers tip) {
+  if (tip.tipShape != BrushTipShape.round || tip.tipMask != null) {
+    return null;
+  }
+  return (
+    radius: tip.size / 2.0,
+    hardness: tip.hardness,
+    edge: tip.edge,
+    antiAliasedCircle: tip.roundness >= 1.0 && !tip.threshold,
   );
 }
 
@@ -129,7 +146,11 @@ BrushDabTipGeometry brushTipGeometry(BrushTipNumbers tip) {
 bool tipIsAPicture(BrushTipMask? mask, BrushTipShape shape) =>
     mask != null && shape != BrushTipShape.square;
 
-BrushDabTipGeometry brushDabTipGeometry(BrushDab dab) => brushTipGeometry((
+BrushDabTipGeometry brushDabTipGeometry(BrushDab dab) =>
+    brushTipGeometry(brushDabTipNumbers(dab));
+
+/// The numbers [dab] carries its tip in.
+BrushTipNumbers brushDabTipNumbers(BrushDab dab) => (
   size: dab.size,
   hardness: dab.hardness,
   roundness: dab.roundness,
@@ -138,7 +159,7 @@ BrushDabTipGeometry brushDabTipGeometry(BrushDab dab) => brushTipGeometry((
   tipMask: dab.tipMask,
   edge: dab.antiAlias.edge,
   threshold: brushDabEdgeLaw(dab).threshold,
-));
+);
 
 /// What a dab's coverage goes through AFTER its tip is sampled — the
 /// anti-alias step's last word.

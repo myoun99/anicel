@@ -23,6 +23,9 @@ final class BoundedMemo<K, V extends Object> {
 
   final Map<K, V> _built = <K, V>{};
 
+  /// Whether a value for [key] is held — built, and not let go since.
+  bool holds(K key) => _built.containsKey(key);
+
   /// The value for [key] — built by [build] the first time it is asked, and
   /// again only once the memo has started over.
   ///

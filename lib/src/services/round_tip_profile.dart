@@ -1,5 +1,8 @@
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../core/bounded_memo.dart';
 import '../models/brush_anti_alias.dart';
@@ -110,12 +113,66 @@ class RoundTipProfile {
     required bool antiAliasedCircle,
   }) {
     final square = antiAliasedCircle && radius <= squareReadRadius;
-    return _profiles.resolve(
-      (radius: radius, hardness: hardness, edge: edge, square: square),
-      () => square
-          ? _buildSquare(_RampPair(radius, hardness, edge))
-          : _build(radius, hardness, edge),
+    final key = (
+      radius: radius,
+      hardness: hardness,
+      edge: edge,
+      square: square,
     );
+    return _memoOf(key).resolve(key, () {
+      debugMadeHere += 1;
+      return _made(key);
+    });
+  }
+
+  /// How many profiles [of] has made on this isolate, and [madeAhead] has
+  /// handed a worker to make — so a test can say where one was made.
+  @visibleForTesting
+  static int debugMadeHere = 0;
+  @visibleForTesting
+  static int debugMadeAway = 0;
+
+  /// [ask]'s profile made afresh here, kept nowhere.
+  @visibleForTesting
+  static RoundTipProfile debugMadeAfresh(RoundTipAsk ask) =>
+      _made(_keyOf(ask));
+
+  /// The profiles of [asks] that none has asked [of] for yet, made on a
+  /// worker isolate and kept here as [of] keeps its own — so a stroke that
+  /// asks for one finds it made. Done once they are kept; one [of] built
+  /// meanwhile stays (the same bytes: the same code made both).
+  ///
+  /// 🚨WHY (card push-every-hot-path-to-the-gpus-limit, 유저 「성능빠른게
+  /// 제일중요」): a small circle's square tables take 0.2–1 ms each to make
+  /// (the main PC, under test) and a pen's pressure reaches every size the
+  /// stamp cache resolves to — 🔬2026-12-17, the first pressure stroke of
+  /// Brush Pen made 17 of them, 8.8 ms, on the UI's thread over its first
+  /// frames, and Hard Round's 26.8 (the first ever, the JIT cold); the same
+  /// stroke again made none. Made ahead (`penTipsMadeAhead`), the stroke
+  /// makes none at all.
+  static Future<void> madeAhead(List<RoundTipAsk> asks) async {
+    final unmade = {
+      for (final ask in asks)
+        if (_keyOf(ask) case final key
+            when !_memoOf(key).holds(key) && !_onTheirWay.contains(key))
+          key,
+    }.toList();
+    if (unmade.isEmpty) {
+      return;
+    }
+    _onTheirWay.addAll(unmade);
+    debugMadeAway += unmade.length;
+    try {
+      final made = await Isolate.run(
+        () => [for (final key in unmade) _made(key)],
+        debugName: 'round tips made ahead',
+      );
+      for (final (index, key) in unmade.indexed) {
+        _memoOf(key).resolve(key, () => made[index]);
+      }
+    } finally {
+      _onTheirWay.removeAll(unmade);
+    }
   }
 
 }
@@ -129,13 +186,51 @@ const double squareReadRadius = 2.5;
 const double _entriesPerPixel = 16.0;
 const double _mostEntries = 4096.0;
 
+/// What [RoundTipProfile.of] is asked for: a round tip of [radius] at
+/// [hardness] under [edge], and whether it is an anti-aliased circle (one
+/// up to [squareReadRadius] is read by area).
+typedef RoundTipAsk = ({
+  double radius,
+  double hardness,
+  BrushTipEdge edge,
+  bool antiAliasedCircle,
+});
+
+typedef _ProfileKey = ({
+  double radius,
+  double hardness,
+  BrushTipEdge edge,
+  bool square,
+});
+
+_ProfileKey _keyOf(RoundTipAsk ask) => (
+  radius: ask.radius,
+  hardness: ask.hardness,
+  edge: ask.edge,
+  square: ask.antiAliasedCircle && ask.radius <= squareReadRadius,
+);
+
+RoundTipProfile _made(_ProfileKey key) => key.square
+    ? _buildSquare(_RampPair(key.radius, key.hardness, key.edge))
+    : _build(key.radius, key.hardness, key.edge);
+
+BoundedMemo<_ProfileKey, RoundTipProfile> _memoOf(_ProfileKey key) =>
+    key.square ? _squares : _radials;
+
 /// A stroke at a few sizes builds a few profiles; a pressure sweep through
 /// the stamp cache's size steps builds one per step.
-final BoundedMemo<
-  ({double radius, double hardness, BrushTipEdge edge, bool square}),
-  RoundTipProfile
->
-_profiles = BoundedMemo(256);
+///
+/// ⛔TWO MEMOS, the small circles' apart: a big brush's pressure sweep makes
+/// a radial table at every quarter pixel it reaches (4 µs each), and in one
+/// memo they started it over and let the square tables go (0.2–1 ms each,
+/// made ahead — [RoundTipProfile.madeAhead]).
+final BoundedMemo<_ProfileKey, RoundTipProfile> _radials = BoundedMemo(256);
+final BoundedMemo<_ProfileKey, RoundTipProfile> _squares = BoundedMemo(256);
+
+/// The profiles a worker is making ([RoundTipProfile.madeAhead]): asked
+/// again before it is done — a slider dragged through a brush's sizes asks
+/// at every move — none is made twice.
+final Set<_ProfileKey> _onTheirWay = {};
 
 RoundTipProfile _build(double radius, double hardness, BrushTipEdge edge) {
   final shape = _RampPair(radius, hardness, edge);

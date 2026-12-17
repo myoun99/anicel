@@ -131,6 +131,7 @@ import '../canvas/selection_drag.dart'
         drawnCopiesOf,
         guideCarriesOf;
 import '../../services/layer_pose_paint.dart';
+import '../../services/pen_tips_made_ahead.dart';
 import '../../services/layer_pose_matrix.dart' show placedRectBounds;
 import 'brush_canvas_defaults.dart';
 import 'brush_tool_state.dart';
@@ -1710,6 +1711,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // The line from the last stroke is the painting tools' (I-119): it goes
     // with them, and comes back with them while its key is held.
     _line.refresh();
+    penTipsMadeAhead(_brush.shape);
     if (_followStructure() && mounted) {
       setState(() {});
     }
@@ -1776,6 +1778,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         ? _builtFor
         : BrushCanvasPanel.structureOf(_brush.copyWith(tool: sprangFrom));
     widget.brushToolState?.addListener(_handleBrushChanged);
+    // Its small circles' tables, made ahead of its first stroke: the brush
+    // in hand changing makes them for the next ([_handleBrushChanged]).
+    penTipsMadeAhead(_brush.shape);
     _selectionSeat.bindSelectionHistoryRecorder();
     _bindCutPasteHandler();
     _installedReinputHandler = _reinputLastStroke;
