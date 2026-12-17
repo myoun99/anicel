@@ -691,6 +691,20 @@ void main() {
             await pumpFrames(tester);
             session.frameScrub.commitFrameScrub();
           },
+      // Pressed over the gap itself and dragged along it: the canvas shows
+      // the gap from the second move on, before any release, and the park
+      // alone walks off — dragged in from a frame, the frame's walk had gone
+      // first; pressed and let go, the release's park walks off (검증/메인PC
+      // 12-17 16:1x: `_parkInTheGap`'s walk taken out, every pin above
+      // stayed green).
+      'the storyboard ruler pressed over a gap and dragged along it':
+          (tester, session) async {
+            session.frameScrub.scrubGlobalFrame(60);
+            await pumpFrames(tester);
+            session.frameScrub.scrubGlobalFrame(61);
+            await pumpFrames(tester);
+            session.frameScrub.commitFrameScrub();
+          },
       // A run the canvas plays moves the playhead as a scrub does
       // (`FrameScrub.followTheRun`), and stops where it stands.
       'a run played and stopped on another frame': (tester, session) async {
