@@ -181,8 +181,8 @@ fn the_narrowest_box_lays_the_picture_as_it_is_read() {
 #[test]
 fn a_summed_tip_holds_what_lies_above_and_left_of_each_word() {
     let table = Texture::summed(&[1, 2, 3, 4], 2).expect("table");
-    assert_eq!(table.words[..9], [0, 0, 0, 0, 1, 3, 0, 4, 10]);
-    let picture: Vec<u8> = table.words[9..].iter().flat_map(|word| word.to_le_bytes()).collect();
+    assert_eq!(table.kept.words[..9], [0, 0, 0, 0, 1, 3, 0, 4, 10]);
+    let picture: Vec<u8> = table.kept.words[9..].iter().flat_map(|word| word.to_le_bytes()).collect();
     let mut drawn = [0u8; 56];
     drawn[16..18].copy_from_slice(&[1, 2]);
     drawn[23..25].copy_from_slice(&[3, 4]);

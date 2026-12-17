@@ -69,6 +69,8 @@ final class WavePeaks extends Opaque {}
 
 final class DabTexture extends Opaque {}
 
+final class DabTable extends Opaque {}
+
 final class Stroke extends Opaque {}
 
 final class StampPicture extends Opaque {}
@@ -153,11 +155,9 @@ final class DabSpec extends Struct {
   @Double()
   external double down;
   external Pointer<DabTexture> texture;
-  external Pointer<Double> coverage;
-  external Pointer<Double> pile;
-  external Pointer<Double> evening;
-  @Size()
-  external int entries;
+  external Pointer<DabTable> coverage;
+  external Pointer<DabTable> pile;
+  external Pointer<DabTable> evening;
   @Uint32()
   external int rowLength;
   @Uint32()
@@ -2853,6 +2853,16 @@ external Pointer<DabTexture> dabSummedTipNew(Pointer<Uint8> alphas, int side);
   symbol: 'gpu_engine_dab_texture_free',
 )
 external void dabTextureFree(Pointer<DabTexture> texture);
+
+@Native<Pointer<DabTable> Function(Pointer<Double>, Size)>(
+  symbol: 'gpu_engine_dab_table_new',
+)
+external Pointer<DabTable> dabTableNew(Pointer<Double> entries, int count);
+
+@Native<Void Function(Pointer<DabTable>)>(
+  symbol: 'gpu_engine_dab_table_free',
+)
+external void dabTableFree(Pointer<DabTable> table);
 
 @Native<Pointer<Stroke> Function(Pointer<Engine>)>(
   symbol: 'gpu_engine_stroke_new',

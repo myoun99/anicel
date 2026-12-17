@@ -26,7 +26,7 @@ use super::landing::{self, Asked, Finished, Laid, Landed, Over};
 use super::mix::{Ground, Step, ground_of};
 use super::stamp::{Gradient, Paint, Shape as GradientShape, Source, StampLanding};
 use super::stroke::{Stroke, ground_of_rubs};
-use super::{Dab, Edge, KeptPlans, Paper, RoundProfile, Shape, Texture, Turn};
+use super::{Dab, Edge, KeptPlans, Paper, RoundProfile, Shape, Table, Texture, Turn};
 use crate::device::{
     Encoding, Engine, Sent, hands_bytes, let_go, let_go_bytes, let_go_unwaited, on_thread_of,
 };
@@ -41,9 +41,6 @@ use crate::kernels::shared::{Counted, ResampleMap};
 use crate::kernels::warp::{Boxed, Window};
 use crate::kernels::write::Change;
 
-/// The entries of a table of evening (`Dab::evening`).
-const EVENING_ENTRIES: usize = 1026;
-
 // `DabSpec::flags`.
 const THRESHOLD: u32 = 1;
 const EDGE_HELD: u32 = 2;
@@ -53,8 +50,9 @@ const PAPER: u32 = 16;
 
 /// A dab as the app hands one over, field by field `Dab`'s: a round tip
 /// where `coverage` is not null, a bitmap one where `texture` is not, else
-/// square. The tables are alive for the call, and a table two dabs share
-/// comes at one address.
+/// square. Its texture and tables are the engine's, made by
+/// `gpu_engine_dab_texture_new` and `gpu_engine_dab_table_new`, live for
+/// the call.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct DabSpec {
@@ -79,11 +77,9 @@ pub struct DabSpec {
     across: f64,
     down: f64,
     texture: *const Texture,
-    coverage: *const f64,
-    pile: *const f64,
-    evening: *const f64,
-    /// The entries of each of `coverage` and `pile`.
-    entries: usize,
+    coverage: *const Table,
+    pile: *const Table,
+    evening: *const Table,
     row_length: u32,
     flags: u32,
     region: [i32; 4],
@@ -135,18 +131,13 @@ impl StepSpec {
 /// The profile `spec` names, if its tip is round.
 ///
 /// # Safety
-/// `coverage` and `pile` hold `entries` each where `coverage` is not null.
+/// `coverage` and `pile` are live where `coverage` is not null.
 unsafe fn profile_of(spec: &DabSpec) -> Option<RoundProfile<'_>> {
     if spec.coverage.is_null() {
         return None;
     }
     // SAFETY: see the function's contract.
-    let (coverage, pile) = unsafe {
-        (
-            std::slice::from_raw_parts(spec.coverage, spec.entries),
-            std::slice::from_raw_parts(spec.pile, spec.entries),
-        )
-    };
+    let (coverage, pile) = unsafe { (&*spec.coverage, &*spec.pile) };
     Some(RoundProfile {
         coverage,
         pile,
@@ -160,7 +151,7 @@ unsafe fn profile_of(spec: &DabSpec) -> Option<RoundProfile<'_>> {
 /// `spec` as the kernel reads it, its round tip's tables `profile`.
 ///
 /// # Safety
-/// `texture` is live where it is not null, and `evening` holds its entries.
+/// `texture` and `evening` are live where they are not null.
 unsafe fn dab_of<'a>(spec: &'a DabSpec, profile: Option<&'a RoundProfile<'a>>) -> Dab<'a> {
     let shape = match (profile, spec.texture.is_null()) {
         (Some(profile), _) => Shape::Round(profile),
@@ -186,9 +177,8 @@ unsafe fn dab_of<'a>(spec: &'a DabSpec, profile: Option<&'a RoundProfile<'a>>) -
         second: has(SECOND),
         shape,
         turn: Turn { cos: spec.cos, sin: spec.sin, roundness: spec.roundness },
-        evening: (!spec.evening.is_null())
-            // SAFETY: see the function's contract.
-            .then(|| unsafe { std::slice::from_raw_parts(spec.evening, EVENING_ENTRIES) }),
+        // SAFETY: see the function's contract.
+        evening: unsafe { spec.evening.as_ref() },
         density: has(PAPER).then_some(spec.density),
     }
 }
@@ -266,6 +256,32 @@ pub unsafe extern "C" fn gpu_engine_dab_summed_tip_new(alphas: *const u8, side: 
 pub unsafe extern "C" fn gpu_engine_dab_texture_free(texture: *mut Texture) {
     // SAFETY: see the function's contract.
     unsafe { let_go_bytes(texture) };
+}
+
+/// A table a dab reads through — a round tip's coverage or pile, a share's
+/// evening —, its `count` entries on 0..=1 ([`Table::of`]), kept for the
+/// piles that read it as a texture is. Null where there are none; see the
+/// last error.
+///
+/// # Safety
+/// `entries` holds `count`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_dab_table_new(entries: *const f64, count: usize) -> *mut Table {
+    let entries = match count {
+        // None, at an address no slice may be made of where it is null.
+        0 => &[][..],
+        // SAFETY: see the function's contract.
+        _ => unsafe { std::slice::from_raw_parts(entries, count) },
+    };
+    Table::of(entries).map_or(std::ptr::null_mut(), hands_bytes)
+}
+
+/// # Safety
+/// `table` came from `gpu_engine_dab_table_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_dab_table_free(table: *mut Table) {
+    // SAFETY: see the function's contract.
+    unsafe { let_go_bytes(table) };
 }
 
 /// `paper` on `stroke`'s plan ahead of the piles that read it
@@ -627,46 +643,47 @@ fn under_steps(
         .or_else(|| fail("a mixing step read a tile it was told nothing of"))
 }
 
-/// What a pile is handed, its own: the dabs as specs, each table and
-/// texture they name copied once — a table two dabs share comes at one
-/// address, and is copied once — and the specs pointing at the copies. A
-/// pile handed over unwaited runs after the app has let its arena go, and
-/// may after it has freed a texture ([`Texture`]'s copy is a count).
+/// What a pile is handed, its own: the dabs as specs, each texture and
+/// table they name copied once — one two dabs share comes at one address
+/// — and the specs pointing at the copies. A pile handed over unwaited may
+/// run after the app has freed one (a copy is a count: [`Texture`],
+/// [`Table`]).
 struct Piled {
     specs: Vec<DabSpec>,
-    _tables: Vec<Box<[f64]>>,
     _textures: Vec<Box<Texture>>,
+    _tables: Vec<Box<Table>>,
 }
 
 /// `specs` as [`Piled`] holds them.
 ///
 /// # Safety
-/// A spec's tables, texture and evening are as `DabSpec` says.
+/// A spec's texture and tables are as `DabSpec` says.
 unsafe fn piled(specs: &[DabSpec]) -> Piled {
-    let mut tables: HashMap<*const f64, Box<[f64]>> = HashMap::new();
-    let mut own = |at: *const f64, entries: usize| -> *const f64 {
-        // SAFETY: a table is as `DabSpec` says (the function's contract).
-        let copied = || unsafe { std::slice::from_raw_parts(at, entries) }.into();
-        tables.entry(at).or_insert_with(copied).as_ptr()
-    };
     let mut specs = specs.to_vec();
+    let (mut textures, mut tables) = (HashMap::new(), HashMap::new());
     for spec in &mut specs {
-        if !spec.coverage.is_null() {
-            spec.coverage = own(spec.coverage, spec.entries);
-            spec.pile = own(spec.pile, spec.entries);
-        }
-        if !spec.evening.is_null() {
-            spec.evening = own(spec.evening, EVENING_ENTRIES);
+        // SAFETY: each is live (the function's contract).
+        unsafe {
+            spec.texture = owned(&mut textures, spec.texture);
+            spec.coverage = owned(&mut tables, spec.coverage);
+            spec.pile = owned(&mut tables, spec.pile);
+            spec.evening = owned(&mut tables, spec.evening);
         }
     }
-    let mut textures: HashMap<*const Texture, Box<Texture>> = HashMap::new();
-    for spec in specs.iter_mut().filter(|spec| !spec.texture.is_null()) {
-        let at = spec.texture;
-        // SAFETY: a texture is live (the function's contract).
-        let copied = || Box::new(unsafe { &*at }.clone());
-        spec.texture = std::ptr::from_ref(&**textures.entry(at).or_insert_with(copied));
-    }
-    Piled { specs, _tables: tables.into_values().collect(), _textures: textures.into_values().collect() }
+    Piled { specs, _textures: textures.into_values().collect(), _tables: tables.into_values().collect() }
+}
+
+/// `at` as a copy `copies` holds — one for every spec that names it —, or
+/// null where it is.
+///
+/// # Safety
+/// `at` is live where it is not null.
+unsafe fn owned<T: Clone>(copies: &mut HashMap<*const T, Box<T>>, at: *const T) -> *const T {
+    // SAFETY: see the function's contract.
+    let Some(live) = (unsafe { at.as_ref() }) else {
+        return at;
+    };
+    std::ptr::from_ref(&**copies.entry(at).or_insert_with(|| Box::new(live.clone())))
 }
 
 /// Writes the colour each of `stroke`'s first `count` mixing steps laid,

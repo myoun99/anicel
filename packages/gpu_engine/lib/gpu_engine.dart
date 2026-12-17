@@ -1735,7 +1735,8 @@ final class GpuDabTexture implements Finalizable {
 }
 
 /// A round tip's two tables and how they are read
-/// (rust/src/kernels/dab/mod.rs `RoundProfile`).
+/// (rust/src/kernels/dab/mod.rs `RoundProfile`) — each made the engine's
+/// once, as [GpuDab.evening] is.
 typedef GpuRoundTip = ({
   Float64List coverage,
   Float64List pile,
@@ -1816,7 +1817,9 @@ final class GpuDab {
   final double across;
   final double down;
 
-  /// The table it lays its share through, 1026 entries, or none.
+  /// The table it lays its share through, 1026 entries, or none — made the
+  /// engine's the first time a pile is handed it, and found there by every
+  /// pile after ([_tableOf]): ⚠️its entries are read then, and not again.
   final Float64List? evening;
 
   /// How much of the paper it takes, where it meets the paper.
@@ -2163,16 +2166,60 @@ final class GpuBlurs implements _OfAnEngine {
   void free() => rust.blursFree(_given.letGo());
 }
 
+/// [entries] as the engine's table (rust/src/kernels/dab/mod.rs `Table`):
+/// made the first time a pile is handed it, kept beside it for every pile
+/// after — which finds it on the GPU, written by the first — and let go of
+/// with it. A table is one the app builds once and keeps: a share's
+/// evening (`eveningTableFor`), a round tip's (`RoundTipProfile`).
+///
+/// ↩️Till 2026-12-17 each pile copied each table it read, entry by entry,
+/// and the engine copied it again and wrote it to the GPU again (card
+/// a-pile-sends-a-table-for-every-pace-again).
+Pointer<rust.DabTable> _tableOf(Float64List entries) =>
+    (_engineTables[entries] ??= _EngineTable._of(entries))._table;
+
+/// Each table a pile was handed, as the engine's.
+final Expando<_EngineTable> _engineTables = Expando('the engine\'s table');
+
+/// Test seam: how many tables the engine was handed ([_tableOf]).
+@visibleForTesting
+int get debugEngineTablesMade => _EngineTable._made;
+
+/// A table the engine made ([rust.dabTableNew]), freed with what keeps it.
+final class _EngineTable implements Finalizable {
+  factory _EngineTable._of(Float64List entries) {
+    final made = using(
+      (arena) => rust.dabTableNew(_doubles(arena, entries), entries.length),
+    );
+    if (made == nullptr) {
+      throw GpuRefused(_lastError());
+    }
+    final table = _EngineTable._(made);
+    _freed.attach(table, made.cast());
+    _made += 1;
+    return table;
+  }
+
+  _EngineTable._(this._table);
+
+  static int _made = 0;
+
+  static final NativeFinalizer _freed = NativeFinalizer(
+    Native.addressOf<NativeFunction<Void Function(Pointer<rust.DabTable>)>>(
+      rust.dabTableFree,
+    ).cast(),
+  );
+
+  final Pointer<rust.DabTable> _table;
+}
+
 /// A blur brush's dab and the box radius it blurs at
 /// (`BrushBlurPicture.blurRadiusOf`).
 typedef GpuRub = ({GpuDab dab, int radius});
 
-/// [dabs] as the kernel reads them, held by [arena] — a table two share at
-/// one address.
+/// [dabs] as the kernel reads them, held by [arena], each table the
+/// engine's ([_tableOf]).
 Pointer<rust.DabSpec> _specsOf(Arena arena, List<GpuDab> dabs) {
-  final tables = Map<Float64List, Pointer<Double>>.identity();
-  Pointer<Double> table(Float64List values) =>
-      tables.putIfAbsent(values, () => _doubles(arena, values));
   final specs = arena<rust.DabSpec>(_held(dabs.length));
   for (var at = 0; at < dabs.length; at++) {
     final dab = dabs[at];
@@ -2194,10 +2241,9 @@ Pointer<rust.DabSpec> _specsOf(Arena arena, List<GpuDab> dabs) {
       ..across = dab.across
       ..down = dab.down
       ..texture = dab.tip?._texture ?? nullptr
-      ..coverage = round == null ? nullptr : table(round.coverage)
-      ..pile = round == null ? nullptr : table(round.pile)
-      ..evening = dab.evening == null ? nullptr : table(dab.evening!)
-      ..entries = round?.coverage.length ?? 0
+      ..coverage = round == null ? nullptr : _tableOf(round.coverage)
+      ..pile = round == null ? nullptr : _tableOf(round.pile)
+      ..evening = dab.evening == null ? nullptr : _tableOf(dab.evening!)
       ..rowLength = round?.rowLength ?? 0
       ..flags =
           (dab.threshold ? 1 : 0) |

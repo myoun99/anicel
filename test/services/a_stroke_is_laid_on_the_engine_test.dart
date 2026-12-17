@@ -105,6 +105,31 @@ void main() {
     stroke.clear();
   });
 
+  // A table a dab reads — a soft tip's two — is handed to the engine once,
+  // however many piles read it: the engine keeps it on the GPU from the
+  // first (card a-pile-sends-a-table-for-every-pace-again).
+  test('🚨a table piles read is handed to the engine once', () {
+    BrushDab soft(double x) => BrushDab(
+      sequence: 0,
+      pressure: 1,
+      center: CanvasPoint(x: x, y: 64),
+      size: 33,
+      hardness: 0.37,
+      opacity: 1,
+      flow: 1,
+      color: red,
+      tipShape: BrushTipShape.round,
+    );
+    final stroke = rasterizer();
+    final before = debugEngineTablesMade;
+    stroke.blendFrom([soft(40)], from: 0);
+    final first = debugEngineTablesMade - before;
+    expect(first, greaterThan(0), reason: '⛔premise: the tip reads tables');
+    stroke.blendFrom([soft(60), soft(80)], from: 1);
+    expect(debugEngineTablesMade - before, first);
+    stroke.clear();
+  });
+
   test('a stroke that leaves the cel as it was lands nothing', () {
     final base = surfaceOf({
       origin: solid([200, 100, 50, 255]),

@@ -2,7 +2,7 @@
 //! what the formula gives by hand — never against a CPU copy of it
 //! (`kernels/mod.rs` has why).
 
-use super::{Dab, Dabs, Edge, Paper, RoundProfile, Second, Shape, StrokeTile, Texture, Turn};
+use super::{Dab, Dabs, Edge, Paper, RoundProfile, Second, Shape, StrokeTile, Table, Texture, Turn};
 use crate::kernels::blend::mode::{ERASE, GLOW_ADD, MULTIPLY, NORMAL, OVERLAY, SCREEN, SUBTRACT};
 use crate::kernels::composite::{Composite, Plan, Step, TILE_TEXELS, TileAt, TileSet};
 use crate::kernels::shared::ResampleMap;
@@ -277,17 +277,22 @@ fn an_erase_takes_its_alpha_and_keeps_the_colour() {
 /// of 1, falling straight to 0 at 4 — entry 17, at 1.0625 px, is
 /// 0.979…, entry 32, at 2 px, ⅔ and entry 40, at 2.5, ½. Its pile is 1
 /// throughout.
-fn ramp() -> (Vec<f64>, Vec<f64>) {
-    let coverage = (0..66)
+fn ramp() -> (Table, Table) {
+    let coverage: Vec<f64> = (0..66)
         .map(|entry| (4.0 - f64::from(entry) / 16.0).clamp(0.0, 3.0) / 3.0)
         .collect();
-    (coverage, vec![1.0; 66])
+    (table(&coverage), table(&[1.0; 66]))
+}
+
+/// `entries` as the table a dab reads through.
+pub(super) fn table(entries: &[f64]) -> Table {
+    Table::of(entries).expect("a table")
 }
 
 /// A profile along the radius, 16 entries a pixel.
 pub(super) fn radial<'a>(
-    coverage: &'a [f64],
-    pile: &'a [f64],
+    coverage: &'a Table,
+    pile: &'a Table,
     reach: f64,
     inner: f64,
 ) -> RoundProfile<'a> {
@@ -370,7 +375,7 @@ fn a_round_dab_lays_nothing_past_its_reach_however_far_its_region_runs() {
 // whole pixels, sixteen entries each.
 #[test]
 fn a_tip_too_fine_for_its_distances_is_refused() {
-    let table = [1.0; 4];
+    let table = table(&[1.0; 4]);
     let profile = radial(&table, &table, 20000.0, -1.0);
     assert!(tried(&[(0, 0)], [0; 4], &[round(&profile, [10.5, 10.5])]).is_none());
 }
@@ -398,17 +403,33 @@ fn an_edge_the_tip_holds_does_not_pile() {
 // = 256 — 16384 + ⌊(64·256 + 16384)/32768⌋ = 16385.
 #[test]
 fn a_dab_lays_its_share_through_its_table() {
-    let quarter = vec![0.25; 1026];
+    let quarter = table(&[0.25; 1026]);
     let squares: Vec<f64> = (0..1026)
         .map(|entry| (f64::from(entry.min(1024)) / 1024.0).powi(2))
         .collect();
-    let through = |table: &[f64], flow| {
+    let squares = table(&squares);
+    let through = |table: &Table, flow| {
         let dab = Dab { evening: Some(table), ..square([0, 0, 1, 1], RED, flow) };
         piled(&[(0, 0)], [0; 4], &[dab]).at(0, 0, 0).0[3]
     };
     assert_eq!(through(&quarter, 1.0), 16384);
     assert_eq!(through(&squares, 1.0), ONE);
     assert_eq!(through(&squares, 0.5), 16385);
+}
+
+// An evening is read as dab.wgsl reads one, 1026 entries; a table of
+// another length is refused, not read past its end. So is a round tip
+// whose pile is not as long as its coverage, and a table of none.
+#[test]
+fn a_table_not_as_long_as_it_is_read_is_refused() {
+    let short = table(&[0.25; 1025]);
+    let evened = Dab { evening: Some(&short), ..square([0, 0, 1, 1], RED, 1.0) };
+    assert!(tried(&[(0, 0)], [0; 4], &[evened]).is_none());
+    let (coverage, pile) = ramp();
+    let shorter = table(&[1.0; 65]);
+    assert!(tried(&[(0, 0)], [0; 4], &[round(&radial(&coverage, &pile, 4.0, 1.0), [10.5, 10.5])]).is_some());
+    assert!(tried(&[(0, 0)], [0; 4], &[round(&radial(&coverage, &shorter, 4.0, 1.0), [10.5, 10.5])]).is_none());
+    assert!(Table::of(&[]).is_none());
 }
 
 /// A table of 1 − (column + row)/24, 26 entries a row.
@@ -428,10 +449,10 @@ fn falling(count: u32) -> Vec<f64> {
 #[test]
 fn a_small_circle_is_read_by_its_square_tables() {
     let count = 26;
-    let table = falling(count);
-    let pile = vec![1.0; table.len()];
+    let falling = falling(count);
+    let (coverage, pile) = (table(&falling), table(&vec![1.0; falling.len()]));
     let profile = RoundProfile {
-        coverage: &table,
+        coverage: &coverage,
         pile: &pile,
         scale: 16.0,
         reach: 1.5,
@@ -583,7 +604,7 @@ fn a_masks_alphas_make_the_texture_their_bytes_over_255_make() {
     let alphas: Vec<u8> = (0..=255).collect();
     let on_unit: Vec<f64> = alphas.iter().map(|&alpha| f64::from(alpha) / 255.0).collect();
     let made = Texture::of_alphas(&alphas, 16).expect("a texture of the alphas");
-    assert_eq!(made.words, texture(&on_unit, 16).words);
+    assert_eq!(made.kept.words, texture(&on_unit, 16).kept.words);
     assert!(Texture::of_alphas(&[255, 128, 64], 2).is_none());
     assert!(Texture::of_alphas(&[], 0).is_none());
 }
@@ -951,7 +972,7 @@ fn a_stroke_lands_on_its_cel_as_a_row() {
 /// `RoundTipProfile` fills its tables: 16 entries a pixel, two past the
 /// reach; 1 to the inner radius and falling from there to nothing at the
 /// reach; the pile, the hardness ramp. Its tables and inner radius.
-pub(super) fn soft(radius: f64, hardness: f64) -> (Vec<f64>, Vec<f64>, f64) {
+pub(super) fn soft(radius: f64, hardness: f64) -> (Table, Table, f64) {
     let reach = radius + 0.5;
     let count = (reach * 16.0).ceil() as usize + 2;
     let hard = radius * hardness;
@@ -959,24 +980,24 @@ pub(super) fn soft(radius: f64, hardness: f64) -> (Vec<f64>, Vec<f64>, f64) {
     let ramp = |distance: f64, top: f64, rim: f64| {
         if distance <= top { 1.0 } else { ((rim - distance) / (rim - top)).clamp(0.0, 1.0) }
     };
-    let coverage = (0..count).map(|entry| ramp(entry as f64 / 16.0, inner, reach)).collect();
-    let pile = (0..count).map(|entry| ramp(entry as f64 / 16.0, hard, radius)).collect();
-    (coverage, pile, inner)
+    let coverage: Vec<f64> = (0..count).map(|entry| ramp(entry as f64 / 16.0, inner, reach)).collect();
+    let pile: Vec<f64> = (0..count).map(|entry| ramp(entry as f64 / 16.0, hard, radius)).collect();
+    (table(&coverage), table(&pile), inner)
 }
 
 /// A small circle's square tables under `radius`: what a ramp from the
 /// centre to the reach lays at each entry's (column, row), and what piles —
 /// above it, as the app's tables hold their hardness above the edge.
-fn small(radius: f64) -> (Vec<f64>, Vec<f64>, u32) {
+fn small(radius: f64) -> (Table, Table, u32) {
     let reach = radius + 0.5;
     let count = (reach * 16.0).ceil() as u32 + 2;
     let at = |entry: u32, rim: f64| {
         let (x, y) = (f64::from(entry % count) / 16.0, f64::from(entry / count) / 16.0);
         ((rim - (x * x + y * y).sqrt()) / rim).clamp(0.0, 1.0)
     };
-    let coverage = (0..count * count).map(|entry| at(entry, reach)).collect();
-    let pile = (0..count * count).map(|entry| at(entry, reach + 1.0)).collect();
-    (coverage, pile, count)
+    let coverage: Vec<f64> = (0..count * count).map(|entry| at(entry, reach)).collect();
+    let pile: Vec<f64> = (0..count * count).map(|entry| at(entry, reach + 1.0)).collect();
+    (table(&coverage), table(&pile), count)
 }
 
 /// A stroke's dabs along a curve, `edit` making each its own: centres in
@@ -1068,6 +1089,7 @@ fn every_device_piles_the_pinned_strokes() {
     let evening: Vec<f64> = (0..1026)
         .map(|entry| 1.0 - (1.0 - f64::from(entry.min(1024)) / 1024.0).sqrt())
         .collect();
+    let evening = table(&evening);
     let blue = [30, 90, 220, 255];
     let bristle = texture(&bristles(), 32);
     let held = |_, dab: &mut Dab| {

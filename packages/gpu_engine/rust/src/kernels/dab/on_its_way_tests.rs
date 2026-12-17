@@ -9,12 +9,14 @@ use crate::told::Listener;
 use std::time::Duration;
 
 use super::{
-    DabSpec, EVENING_ENTRIES, NO_STEP, StepSpec, Texture, gpu_engine_blurs_free, gpu_engine_blurs_new,
-    gpu_engine_dab_texture_free, gpu_engine_dab_texture_new, gpu_engine_mix_ground, gpu_engine_rub_ground,
+    DabSpec, NO_STEP, StepSpec, Table, Texture, gpu_engine_blurs_free, gpu_engine_blurs_new,
+    gpu_engine_dab_table_free, gpu_engine_dab_table_new, gpu_engine_dab_texture_free, gpu_engine_dab_texture_new,
+    gpu_engine_mix_ground, gpu_engine_rub_ground,
     gpu_engine_stroke_clear, gpu_engine_stroke_free, gpu_engine_stroke_land, gpu_engine_stroke_land_blur,
     gpu_engine_stroke_land_blur_unwaited, gpu_engine_stroke_land_unwaited, gpu_engine_stroke_mixed,
     gpu_engine_stroke_new, gpu_engine_stroke_pile, gpu_engine_stroke_rub, piled,
 };
+use crate::kernels::dab::EVENING_ENTRIES;
 use crate::kernels::dab::blur::Blurs;
 use crate::device::{Engine, gpu_engine_close, gpu_engine_stand_hold, gpu_engine_stand_let};
 use crate::kernels::blend::mode::NORMAL;
@@ -71,7 +73,6 @@ fn square(region: [i32; 4], colour: [u8; 4]) -> DabSpec {
         coverage: std::ptr::null(),
         pile: std::ptr::null(),
         evening: std::ptr::null(),
-        entries: 0,
         row_length: 0,
         flags: 0,
         region,
@@ -282,14 +283,14 @@ fn a_pile_names_copies_of_its_own_of_what_it_was_handed() {
     // SAFETY: CORNERS holds a side of two squared.
     let tip = unsafe { gpu_engine_dab_texture_new(CORNERS.as_ptr(), 2) };
     assert!(!tip.is_null(), "{}", last_error());
-    let (coverage, piling, evening) = ([1.0, 0.5], [0.25, 0.75], vec![0.5; EVENING_ENTRIES]);
-    let round = DabSpec {
-        coverage: coverage.as_ptr(),
-        pile: piling.as_ptr(),
-        entries: 2,
-        evening: evening.as_ptr(),
-        ..square([0, 0, 8, 8], INK)
+    let made = |entries: &[f64]| {
+        // SAFETY: `entries` holds its count.
+        let table = unsafe { gpu_engine_dab_table_new(entries.as_ptr(), entries.len()) };
+        assert!(!table.is_null(), "{}", last_error());
+        table
     };
+    let (coverage, piling, evening) = (made(&[1.0, 0.5]), made(&[0.25, 0.75]), made(&[0.5; EVENING_ENTRIES]));
+    let round = DabSpec { coverage, pile: piling, evening, ..square([0, 0, 8, 8], INK) };
     let specs = [tipped(tip, 8.0, [20.0, 20.0]), tipped(tip, 4.0, [40.0, 40.0]), round];
     // SAFETY: the tip is live, and each table holds its entries.
     let piled = unsafe { piled(&specs) };
@@ -298,16 +299,29 @@ fn a_pile_names_copies_of_its_own_of_what_it_was_handed() {
     assert!(held(first.texture) && !std::ptr::eq(first.texture, tip.cast_const()), "the tip its own");
     assert!(std::ptr::eq(first.texture, second.texture), "one tip, one copy");
     // SAFETY: both are live: the app's till it is let go of below.
-    assert!(unsafe { (*first.texture).words == (*tip).words }, "the copy as the app's");
-    // SAFETY: each copy is held by `piled`, its entries long.
-    let read = |at: *const f64, entries: usize| unsafe { std::slice::from_raw_parts(at, entries) }.to_vec();
-    assert_eq!((read(round.coverage, 2), read(round.pile, 2)), (coverage.to_vec(), piling.to_vec()));
-    assert_eq!(read(round.evening, EVENING_ENTRIES), evening);
-    let copies = [round.coverage, round.pile, round.evening];
-    let theirs = [coverage.as_ptr(), piling.as_ptr(), evening.as_ptr()];
-    assert!(theirs.iter().all(|at| !copies.contains(at)), "the tables its own");
-    // SAFETY: from `gpu_engine_dab_texture_new`, and nothing names it after.
-    unsafe { gpu_engine_dab_texture_free(tip) };
+    assert!(unsafe { (*first.texture).kept.words == (*tip).kept.words }, "the copy as the app's");
+    let held = |at: *const Table| piled._tables.iter().any(|kept| std::ptr::eq(&**kept, at));
+    for (copy, theirs) in [(round.coverage, coverage), (round.pile, piling), (round.evening, evening)] {
+        assert!(held(copy) && !std::ptr::eq(copy, theirs.cast_const()), "the table its own");
+        // SAFETY: both are live: the app's till it is let go of below.
+        assert!(unsafe { (*copy).0.words == (*theirs).0.words }, "the copy as the app's");
+    }
+    // SAFETY: from `gpu_engine_dab_texture_new` and `gpu_engine_dab_table_new`,
+    // and nothing names them after.
+    unsafe {
+        gpu_engine_dab_texture_free(tip);
+        [coverage, piling, evening].into_iter().for_each(|table| gpu_engine_dab_table_free(table));
+    }
+}
+
+// A table of no entries is none: null, its last error saying so — made
+// at an address no slice may be made of.
+#[test]
+fn a_table_of_no_entries_is_handed_back_as_none() {
+    // SAFETY: no entries are read.
+    let made = unsafe { gpu_engine_dab_table_new(std::ptr::null(), 0) };
+    assert!(made.is_null());
+    assert!(last_error().contains("no entries"), "{}", last_error());
 }
 
 // A landing on its way lays what a waited one lays — over the cel's tile

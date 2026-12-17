@@ -25,7 +25,8 @@ use crate::kernels::cel_pixel::abi::{
 use crate::kernels::cel_pixel::Passed;
 use crate::kernels::fold::{gpu_engine_fold_free, gpu_engine_fold_new};
 use crate::kernels::dab::abi::{
-    gpu_engine_dab_texture_free, gpu_engine_dab_texture_new, gpu_engine_finished_free,
+    gpu_engine_dab_table_free, gpu_engine_dab_table_new, gpu_engine_dab_texture_free, gpu_engine_dab_texture_new,
+    gpu_engine_finished_free,
     gpu_engine_stamp_landing_free,
     gpu_engine_stamp_landing_new, gpu_engine_stamp_picture_free, gpu_engine_stamp_picture_new,
     gpu_engine_blurs_free, gpu_engine_blurs_new, gpu_engine_stroke_free, gpu_engine_stroke_new,
@@ -110,7 +111,7 @@ fn composited() -> Composited {
 }
 
 /// Each free, by its name, and a box of its own made and let go of.
-fn frees() -> [(&'static str, fn(&'static str)); 43] {
+fn frees() -> [(&'static str, fn(&'static str)); 44] {
     [
         ("gpu_engine_close", |name| {
             gives_back(name, first_engine().clone().boxed(), gpu_engine_close)
@@ -176,6 +177,11 @@ fn frees() -> [(&'static str, fn(&'static str)); 43] {
             let alphas = [128u8; 4];
             // SAFETY: four alphas, a side of two.
             gives_back(name, unsafe { gpu_engine_dab_texture_new(alphas.as_ptr(), 2) }, gpu_engine_dab_texture_free);
+        }),
+        ("gpu_engine_dab_table_free", |name| {
+            let entries = [0.5; 4];
+            // SAFETY: four entries.
+            gives_back(name, unsafe { gpu_engine_dab_table_new(entries.as_ptr(), 4) }, gpu_engine_dab_table_free);
         }),
         ("gpu_engine_chain_read_free", |name| {
             // SAFETY: the engine is live.
