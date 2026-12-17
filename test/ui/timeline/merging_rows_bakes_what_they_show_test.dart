@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -7,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
-import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/conte_key.dart';
@@ -35,7 +33,7 @@ import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart'
-    show CelRead, CelUnreadableNow;
+    show CelRead;
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/editing/layer_merge_plan.dart'
     show LayerMergeChange;
@@ -49,7 +47,8 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/merge_layer_rows.dart';
 
 import '../../helpers/cel_text_fixture.dart' show pixelOf;
-import '../../helpers/cels_parked_cold.dart';
+import '../../helpers/a_cel_away_a_moment.dart';
+import '../../helpers/settle_async.dart';
 import '../../helpers/wait_window.dart';
 
 /// 🗣️I-78 (유저 2026-10-06 · 10-28): MERGE makes the selected rows ONE row
@@ -1197,56 +1196,104 @@ void main() {
   // 🚨Card an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read
   // (③): a merge read a cel whose picture would not read as none, laid
   // the rows' one cel without it and landed — the row it took gone, its
-  // picture nowhere but in the undo. A merge stops on it now: the miss
-  // told, nothing landed.
-  testWidgets('🚨a merge of rows holding a cel that would not read lands '
-      'nothing, and tells the miss', (tester) async {
-    final s = session();
-    addTearDown(s.dispose);
-    final store = s.renderCaches.brushFrameStore;
-    final cut = s.requireActiveCut;
-    BrushFrameKey keyOf(String id) =>
-        s.brushFrameKeyForCut(cut, LayerId(id), FrameId('$id-1'));
-    parkCold(store, {
-      for (final id in ['a', 'b'])
-        keyOf(id): store.bakedSurfaceOrNull(keyOf(id))!,
-    });
-    final path = store.bakedSnapshotForSave().cold[keyOf('b')]!.filePath;
-    final away = File(path).renameSync('$path.away');
-    addTearDown(() {
-      if (away.existsSync()) {
-        away.renameSync(path);
+  // picture nowhere but in the undo. A merge stopped on it then, the miss
+  // thrown past the window to no one; -Q3 a (유저 2026-12-17: 「다시 읽기 =
+  // 마저 한다 · 버튼 둘(취소 · 다시 읽기)」, ② 공통 12-18) asks of it.
+  group('a merge whose cel would not read asks of it', () {
+    Finder way(String key) => find.byKey(ValueKey<String>('unread-cel-$key'));
+
+    /// [press] on [s], [row]'s cel away, up to the window over its
+    /// picture — nothing of the merge landed while it asks.
+    Future<({Project before, void Function() back})> asked(
+      WidgetTester tester,
+      EditorSessionManager s,
+      String row,
+      Future<void> Function(BuildContext context) press,
+    ) async {
+      final missing = aCelAwayAMoment(s, LayerId(row));
+      final before = s.repository.requireProject();
+      final context = await hostedContext(tester);
+      unawaited(press(context));
+      expect(
+        await settleAsync(
+          tester,
+          () => way('read-again').evaluate().isNotEmpty,
+          step: const Duration(milliseconds: 20),
+        ),
+        isTrue,
+        reason: 'the merge asks of the picture',
+      );
+      expect(way('cancel'), findsOneWidget, reason: 'its two ways');
+      expect(
+        identical(s.repository.requireProject(), before),
+        isTrue,
+        reason: 'nothing landed while it asks',
+      );
+      return (before: before, back: missing.back);
+    }
+
+    for (final (merge, row, press, done) in <(
+      String,
+      String,
+      Future<void> Function(BuildContext, EditorSessionManager),
+      bool Function(EditorSessionManager),
+    )>[
+      ('of rows', 'b', mergeLayerRows, merged),
+      ('of blocks', 'a', mergeBlocks, blocksMerged),
+    ]) {
+      EditorSessionManager pressed() {
+        final s = session(aParted: merge == 'of blocks');
+        addTearDown(s.dispose);
+        if (merge == 'of blocks') {
+          s.rowSelection.value = const [];
+          s.frameRangeSelection.value = const TimelineFrameRangeSelection(
+            layerId: LayerId('a'),
+            startIndex: 0,
+            endIndexExclusive: 2,
+          );
+        }
+        return s;
       }
-    });
-    final before = s.repository.requireProject();
-    final context = await hostedContext(tester);
 
-    Object? told;
-    unawaited(
-      mergeLayerRows(context, s).catchError((Object error) {
-        told = error;
-      }),
-    );
-    await settleBehindTheWaitWindow(
-      tester,
-      () => told != null && windowGone(),
-    );
+      testWidgets('🚨a merge $merge: asked, it lands nothing — and read '
+          'again once it is back, it merges', (tester) async {
+        final s = pressed();
+        final (before: _, :back) = await asked(
+          tester,
+          s,
+          row,
+          (context) => press(context, s),
+        );
 
-    expect(
-      told,
-      isA<CelUnreadableNow>().having((miss) => miss.cel, 'cel', keyOf('b')),
-    );
-    expect(
-      identical(s.repository.requireProject(), before),
-      isTrue,
-      reason: 'nothing landed',
-    );
-    away.renameSync(path);
-    expect(
-      at(store.bakedSurfaceOrNull(keyOf('b'), read: CelRead.look)!, 160, 40),
-      red,
-      reason: '⛔CONTROL: b\'s picture, where it was',
-    );
+        back();
+        await tester.tap(way('read-again'));
+        await settleBehindTheWaitWindow(tester, () => done(s));
+      });
+
+      testWidgets('a merge $merge, cancelled at the window, lands nothing', (
+        tester,
+      ) async {
+        final s = pressed();
+        final (:before, :back) = await asked(
+          tester,
+          s,
+          row,
+          (context) => press(context, s),
+        );
+
+        await tester.tap(way('cancel'));
+        expect(
+          await settleAsync(
+            tester,
+            () => way('cancel').evaluate().isEmpty,
+            step: const Duration(milliseconds: 20),
+          ),
+          isTrue,
+        );
+        back();
+        expect(identical(s.repository.requireProject(), before), isTrue);
+      });
+    }
   });
 
   test('one row alone lights nothing', () {

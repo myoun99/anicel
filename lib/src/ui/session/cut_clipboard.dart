@@ -118,6 +118,15 @@ class CutClipboard implements BringsMedia {
   /// ([CutCopies.shownBy]), thawed ahead of it ([CutCopies.shownAhead]).
   WorkAhead get takeAhead => _copies.shownAhead(_cutsInHand);
 
+  /// Every picture the cuts in hand show, read as a copy of them reads
+  /// them ([CutCopies.shownBy]) — as a use, so the copy finds them in hand
+  /// after. 🚨One that would not read this moment stops it here
+  /// ([CelUnreadableNow]): a split reads them all before it makes a
+  /// project (공통 12-18, the -Q3 law 「걸음은 쓰기 전에 다 읽는다」).
+  /// ↩️Each project read its own as it was filled, and a cut's that would
+  /// not read stopped the split with the projects before it made.
+  void readTheHand() => _copiesOf(_cutsInHand);
+
   /// The drawings a paste of the cuts on the board puts down, linked or not.
   Iterable<Object> get drawingsHeld => drawingsOf([
     for (final cut in _board._copy?.cuts ?? const <_CopiedCut>[])

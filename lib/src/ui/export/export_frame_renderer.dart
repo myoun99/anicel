@@ -590,11 +590,7 @@ class ExportFrameRenderer {
     return frameOnTheEngine(
       session,
       pictures: session.playbackRig.framePictures,
-      nodes: celsAsWritten(
-        nodes,
-        leaveOut: leaveOut,
-        noted: session.renderCaches.layerFrameImageCache.unreadable,
-      ),
+      nodes: _asWritten(nodes),
       frame: _frameOn(cut, frameIndex, page, ghosts: ghosts),
       page: page,
       view: view,
@@ -1263,27 +1259,52 @@ class ExportFrameRenderer {
   /// The world [nodes] — [cut]'s frame [frameIndex] on this renderer's
   /// ground — stand in ([StackedFrame.extent]): the page and every row's
   /// content as far as its chain reaches, which the engine keeps the
-  /// frame's picture over. Its cels are read as the shot reads them, as
-  /// looks held for the frame ([_looks]).
+  /// frame's picture over. Its cels are read as the shot reads them — as
+  /// written ([_asWritten]), as looks held for the frame ([_looks]) — and
+  /// one that would not read stops the frame with why, as the shot's
+  /// making stops it (`FramePictures.make`).
+  ///
+  /// 🚨Card an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-
+  /// a-read (공통 12-18): a cel that would not read was drawn without, and
+  /// a frame of it alone reached no world — the shot never asked, and a
+  /// bake laid its cel as an empty one and landed (an fx RASTERIZE of a
+  /// row whose one cel's file blinked).
   Future<ui.Rect> _worldOf(
     Cut cut,
     int frameIndex,
     List<CompositeNode<CanvasStackRow>> nodes,
   ) async {
+    final written = _asWritten(nodes);
     final pictures = session.playbackRig.framePictures;
     final page = _pageOf(cut, ground, null);
     final frame = _frameOn(cut, frameIndex, page);
     final ahead = await pictures.readInStack(
-      nodes,
+      written,
       frame,
       page: page,
       looks: _looks,
     );
-    return pictures
-        .drawingNow(nodes, frame, page: page, looks: _looks, ahead: ahead)
-        .frame
-        .extent;
+    final drawn = pictures.drawingNow(
+      written,
+      frame,
+      page: page,
+      looks: _looks,
+      ahead: ahead,
+    );
+    if (drawn.missed case (final missed, final stack)) {
+      Error.throwWithStackTrace(missed, stack);
+    }
+    return drawn.frame.extent;
   }
+
+  /// [nodes] as this run's files write them ([celsAsWritten]).
+  List<CompositeNode<CanvasStackRow>> _asWritten(
+    List<CompositeNode<CanvasStackRow>> nodes,
+  ) => celsAsWritten(
+    nodes,
+    leaveOut: leaveOut,
+    noted: session.renderCaches.layerFrameImageCache.unreadable,
+  );
 
   /// What a render of [cut] at [frameIndex] looks through in [mode]: its
   /// camera there, or the whole canvas — a camera standing square over all

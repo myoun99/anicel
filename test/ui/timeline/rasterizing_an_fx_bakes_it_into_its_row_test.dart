@@ -53,7 +53,9 @@ import 'package:anicel/src/ui/export/export_frame_renderer.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/rasterize_fx_group.dart';
 
+import '../../helpers/a_cel_away_a_moment.dart';
 import '../../helpers/cel_text_fixture.dart' show pixelOf;
+import '../../helpers/settle_async.dart';
 import '../../helpers/wait_window.dart';
 
 /// 🗣️I-120 (유저 2026-10-21 · 11-04): an fx group header's RASTERIZE bakes
@@ -433,6 +435,49 @@ void main() {
 
     s.undo();
     expect(s.requireActiveCut.layers, before);
+  });
+
+  // 🚨Card an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-
+  // a-read ③ (공통 12-18) · -Q3 a (유저 2026-12-17: 「다시 읽기 = 마저 한다 ·
+  // 버튼 둘(취소 · 다시 읽기)」). ↩️It threw past the window, to no one.
+  testWidgets('🚨a rasterize whose cel would not read asks of it, baking '
+      'nothing — read again once it is back, it bakes', (tester) async {
+    final s = sessionOf([rowA()]);
+    addTearDown(s.dispose);
+    final missing = aCelAwayAMoment(s, const LayerId('a'));
+    final before = s.repository.requireProject();
+    final row = a(s);
+    Finder way(String key) => find.byKey(ValueKey<String>('unread-cel-$key'));
+    final context = await hostedContext(tester);
+
+    unawaited(rasterizeFxGroup(context, s, const LayerId('a'), bright, 'fx'));
+    expect(
+      await settleAsync(
+        tester,
+        () => way('read-again').evaluate().isNotEmpty,
+        step: const Duration(milliseconds: 20),
+      ),
+      isTrue,
+      reason: 'the press asks of the picture',
+    );
+    expect(identical(s.repository.requireProject(), before), isTrue);
+
+    missing.back();
+    await tester.tap(way('read-again'));
+    await settleBehindTheWaitWindow(
+      tester,
+      () =>
+          a(s) != row &&
+          find
+              .byKey(const ValueKey<String>('fx-rasterize-progress'))
+              .evaluate()
+              .isEmpty,
+    );
+    expect(
+      [for (final cel in shownCels(s)) (celAt(s, cel!, 36, 5)?[3] ?? 0) > 0],
+      [true, true, true],
+      reason: 'each picture baked of the cel, read again',
+    );
   });
 
   testWidgets('🎯read by the block, the fx is one picture to a block: the '

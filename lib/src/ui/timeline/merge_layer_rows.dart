@@ -15,6 +15,7 @@ import '../../services/guide_geometry.dart' show GuideTransform;
 import '../../services/import/raster_cel_import.dart' show layCelPicture;
 import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/app_progress_dialog.dart';
+import '../dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import '../editor_session_manager.dart';
 import '../export/export_frame_renderer.dart';
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
@@ -119,24 +120,54 @@ Future<void> bakeAfterAsking<C extends Enum>(
 /// wait window heavy work shows ([runWithAppProgress]), and landed as one
 /// undo step — asked nothing first (an fx RASTERIZE's, 🗣️I-120-Q21 「경고
 /// 창을 없앤다 — 묻지 않고 굽는다」), or once [bakeAfterAsking] has asked.
+///
+/// 🚨A cel picture the bake draws of that would not read this moment stops
+/// it before it lands — the cels laid so far new ones no row shows, as an
+/// undone merge leaves them ([LayerMerging.layPicture]) — and is asked of
+/// ([takePastAnUnreadPicture] — -Q3 a: 취소 · 다시 읽기, baked anew once it
+/// reads; what [bakeAfterAsking] asked is not asked again). ↩️It threw past
+/// the window, said to no one.
 Future<void> bakeBehindTheWaitWindow(
   BuildContext context,
   EditorSessionManager session,
   BakeRun run,
-) {
-  final strings = AppText.strings;
-  return runWithAppProgress<void>(
+) => _pastAnUnreadPicture(
+  context,
+  session,
+  windowKey: run.windowKey,
+  title: run.title,
+  icon: run.icon,
+  lay: (report) => layBakedPictures(session, run.pictures, report),
+  land: run.land,
+);
+
+/// [lay] behind the one wait window heavy work shows ([runWithAppProgress])
+/// and then [land]ed — taken past a picture that would not read
+/// ([takePastAnUnreadPicture]): every bake's press, a merge's of rows or of
+/// blocks and an fx rasterize's.
+Future<void> _pastAnUnreadPicture(
+  BuildContext context,
+  EditorSessionManager session, {
+  required String windowKey,
+  required String title,
+  required IconData icon,
+  required Future<void> Function(void Function(double) report) lay,
+  required void Function() land,
+}) => takePastAnUnreadPicture(
+  context,
+  () => runWithAppProgress<void>(
     context: context,
-    title: run.title,
-    titleIcon: run.icon,
-    runningLabel: strings.bakeProgressRunning,
-    windowKey: ValueKey<String>(run.windowKey),
+    title: title,
+    titleIcon: icon,
+    runningLabel: AppText.strings.bakeProgressRunning,
+    windowKey: ValueKey<String>(windowKey),
     task: (report) async {
-      await layBakedPictures(session, run.pictures, report);
-      run.land();
+      await lay(report);
+      land();
     },
-  );
-}
+  ),
+  unread: session.unreadPictures,
+);
 
 /// Whether the bake goes ahead over the [lines] it changes how the rows
 /// look by — null for a window walked away from.
@@ -179,7 +210,8 @@ Future<void> mergeSelectionSubject(
 /// MERGE on the frame axis (I-78 round ③, Q4): each row's blocks the band
 /// holds made one block over one cel, laid of their cels as they are
 /// behind the one wait window heavy work shows ([runWithAppProgress]), and
-/// landed as one undo step ([LayerMerging.landBlocks]).
+/// landed as one undo step ([LayerMerging.landBlocks]) — past a picture
+/// that would not read as every bake is ([bakeBehindTheWaitWindow]).
 Future<void> mergeBlocks(
   BuildContext context,
   EditorSessionManager session,
@@ -188,17 +220,14 @@ Future<void> mergeBlocks(
   if (plans.isEmpty) {
     return;
   }
-  final strings = AppText.strings;
-  await runWithAppProgress<void>(
-    context: context,
+  await _pastAnUnreadPicture(
+    context,
+    session,
+    windowKey: 'layer-merge-progress',
     title: editorActionLabel(EditorActionIds.editMerge),
-    titleIcon: Icons.merge,
-    runningLabel: strings.bakeProgressRunning,
-    windowKey: const ValueKey<String>('layer-merge-progress'),
-    task: (report) async {
-      await _layBlockPictures(session, plans, report);
-      session.layerMerging.landBlocks(plans);
-    },
+    icon: Icons.merge,
+    lay: (report) => _layBlockPictures(session, plans, report),
+    land: () => session.layerMerging.landBlocks(plans),
   );
 }
 

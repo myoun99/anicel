@@ -68,7 +68,9 @@ class CutsIntoNewProjects {
   bool get handHoldsUnreadRows => _clipboard.handHoldsUnreadRows;
 
   /// The cuts in hand, each into a new project of its own where [oneEach],
-  /// else all into one — their pictures thawed first, [report]ing how far.
+  /// else all into one — their pictures thawed first, [report]ing how far,
+  /// and every one read before a project is made
+  /// ([CutClipboard.readTheHand]).
   Future<void> split({
     required bool oneEach,
     void Function(double done)? report,
@@ -79,6 +81,7 @@ class CutsIntoNewProjects {
       return;
     }
     await _clipboard.takeAhead(report ?? (_) {});
+    _clipboard.readTheHand();
     final source = _project.repository.requireProject();
     if (!oneEach) {
       await fill(
