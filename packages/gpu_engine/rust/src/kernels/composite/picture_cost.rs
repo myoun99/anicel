@@ -369,6 +369,13 @@ fn what_a_picture_made_at_the_canvas_costs() {
     // SAFETY: the engine is live.
     unsafe { gpu_engine_timed(*engine, true) };
     for said in [false, true] {
+        // 🚨EACH SCENE BY ITS OWN PASS: the first round asked for each, and
+        // the full pass stood in till it was made (mod.rs's
+        // `Composite::pass`) — a scene of 68 rows timed 2.8 ms one run and
+        // 6.3 the next on an RTX 4080 (12-17), as its own was made or not.
+        if said {
+            composite.settle();
+        }
         for (scene, variant, name) in &runs {
             let plan = Plan {
                 pages: scene.pages,
