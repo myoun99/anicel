@@ -256,6 +256,58 @@ List<UnreadCelWay> waysToExportPastAnUnreadCel({
   ];
 }
 
+/// What the app knows of a picture that would not read: the name every
+/// window of such a picture gives it, and its kept bytes read again where
+/// they are kept — whether it reads now. The session's answer
+/// (`UnreadPicturesOf`).
+abstract interface class UnreadPictures {
+  String nameOf(BrushFrameKey cel);
+
+  Future<bool> readAgain(BrushFrameKey cel);
+}
+
+/// 🚨[take] — a press, behind the wait window or not — past a picture it
+/// reads that would not read this moment: it stops before it takes or
+/// changes anything (a strict read — `CelUnreadableNow`), and the window
+/// of such a picture asks of it ([waysToTakePastAnUnreadCel]) —
+/// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-
+/// read-Q3 a (유저 2026-12-17: 「다시 읽기 = 마저 한다 · 버튼 둘(취소 · 다시
+/// 읽기)」): read again where [unread] keeps it, [again] presses it anew,
+/// carried on to its end; cancelled, nothing changes. Every door of a press
+/// that reads pictures asks through here — the toolbar's, the colour
+/// edit list's, 전체 잘라내기's, a reference's rasterize. ↩️The miss went to
+/// the app's caught errors, the hand told nothing (브러시 0f5c7c43a stopped
+/// a copy · cut till this window came).
+Future<void> takePastAnUnreadPicture(
+  BuildContext context,
+  Future<void> Function() take, {
+  required UnreadPictures unread,
+  required void Function() again,
+}) async {
+  final CelUnreadableNow miss;
+  try {
+    await take();
+    return;
+  } on CelUnreadableNow catch (unreadNow) {
+    miss = unreadNow;
+  }
+  if (!context.mounted) {
+    return;
+  }
+  var read = false;
+  await askOfAnUnreadCel(
+    context,
+    what: [unread.nameOf(miss.cel)],
+    why: unreadCelWhyWords([miss]),
+    ways: waysToTakePastAnUnreadCel(
+      readAgain: () async => read = await unread.readAgain(miss.cel),
+    ),
+  );
+  if (read) {
+    again();
+  }
+}
+
 /// The ways out of a take — a copy, a cut, … — that met a picture that would
 /// not read — 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-
 /// misses-a-read-Q3 a (유저 2026-12-17: 「다시 읽기 = 마저 한다 · 버튼 둘(취소

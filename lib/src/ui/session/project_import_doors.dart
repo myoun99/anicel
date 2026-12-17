@@ -1383,6 +1383,13 @@ class ProjectImportDoors {
   /// [layer]'s cels where its reference fx moves them, by key — ONE move,
   /// a still's fx standing the file at one place wherever the row stands
   /// ([ReferenceMoveCarried.bakes]). An empty cel has no picture to move.
+  ///
+  /// 🚨A cel whose picture would not read this moment throws its
+  /// `CelUnreadableNow` (a strict read): nothing lets go. ↩️It was read as
+  /// none (`bakedSurfaceOrNull`) — that cel left unmoved and the reference
+  /// let go all the same, a picture standing where the row never showed it,
+  /// told to no one (공통's reading, card an-edit-can-start-from-an-empty-
+  /// cel-when-its-room-file-misses-a-read ⑤, 12-17).
   Future<Map<BrushFrameKey, BitmapSurface>> _celsMoved(
     Cut cut,
     Layer layer,
@@ -1394,7 +1401,7 @@ class ProjectImportDoors {
     }
     for (final frame in layer.frames) {
       final key = _project.brushFrameKeyForCut(cut, layer.id, frame.id);
-      final cel = _renderCaches.brushFrameStore.bakedSurfaceOrNull(
+      final cel = _renderCaches.brushFrameStore.bakedSurfaceOrNone(
         key,
         read: CelRead.look,
       );

@@ -428,6 +428,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.lastStroke,
     this.onCutContent,
     this.onCutShown,
+    this.pastAnUnreadPicture,
     this.oneFingerAction,
     this.runsTheSelectedTool = true,
     this.onStrokeInputActiveChanged,
@@ -1152,6 +1153,14 @@ class BrushCanvasPanel extends StatefulWidget {
     required bool takeWhatItCuts,
   })?
   onCutShown;
+
+  /// The door a cut of the cel it stands on is taken through: past a
+  /// picture that would not read this moment, asked of and taken anew once
+  /// it reads (`takePastAnUnreadPicture` — card an-edit-can-start-from-an-
+  /// empty-cel-when-its-room-file-misses-a-read-Q3 a). Null = a host with
+  /// no such window: the cut is taken as it stands, and such a miss is an
+  /// error told.
+  final void Function(void Function() take)? pastAnUnreadPicture;
 
   /// What one finger does in THIS panel when the host answers the slot
   /// itself ([CanvasViewportGestureLayer.oneFingerAction]) — and the
@@ -2973,30 +2982,37 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     if (slot == null) {
       return;
     }
-    // A cel whose picture would not read is cut of nothing — the hand keeps
-    // what it held. ⚠️What a cut tells of it waits for the copy · cut
-    // window's answer (an-edit-can-start-from-an-empty-cel-when-its-room-
-    // file-misses-a-read-Q3) — till then it takes nothing, as a frame's
-    // 복사 · 잘라내기 does (`a_take_of_a_cel_that_would_not_read_takes_
-    // nothing_test`).
-    if (coordinator != null &&
-        onTheRow != null &&
-        coordinator.whyAnEditOfItIsRefused(coordinator.activeFrameKey) !=
-            null) {
-      return;
+    void cut() {
+      if (!mounted) {
+        return;
+      }
+      // 🚨A cel whose picture would not read this moment throws its
+      // `CelUnreadableNow` here (a strict read) — nothing in the hand,
+      // nothing off the cel — and the door asks of it
+      // (`pastAnUnreadPicture`). ↩️It was cut of nothing till -Q3 was
+      // answered (55836ba7d).
+      final read = coordinator == null || onTheRow == null
+          ? null
+          : readCutPiece(
+              region: onTheRow,
+              surface: coordinator.currentSurfaceOf(
+                coordinator.activeFrameKey,
+              ),
+            );
+      // Null = no cel under the outline, or no paint inside it: the slot is
+      // left alone and the cut says it found nothing, as every cut does
+      // (F-254: 「잘라내기도구로 빈 곳에 그렸을때도 동일하게」).
+      cutIntoTheHand(read?.piece, slot.hold);
+      if (read != null && _brush.cutDeletesSource) {
+        _takeOffTheCel(read);
+      }
     }
-    final read = coordinator == null || onTheRow == null
-        ? null
-        : readCutPiece(
-            region: onTheRow,
-            surface: coordinator.currentSurfaceOf(coordinator.activeFrameKey),
-          );
-    // Null = no cel under the outline, or no paint inside it: the slot is
-    // left alone and the cut says it found nothing, as every cut does
-    // (F-254: 「잘라내기도구로 빈 곳에 그렸을때도 동일하게」).
-    cutIntoTheHand(read?.piece, slot.hold);
-    if (read != null && _brush.cutDeletesSource) {
-      _takeOffTheCel(read);
+
+    switch (widget.pastAnUnreadPicture) {
+      case final door?:
+        door(cut);
+      case null:
+        cut();
     }
   }
 

@@ -87,6 +87,7 @@ import 'session/panel_view_memory.dart' show PanelAxes;
 import 'session/session_row_pictures.dart';
 import 'session/tab_rail_wiring.dart';
 import 'session/text_clipboard.dart' show CanvasTextHand, TextCopy;
+import 'session/unread_pictures_of.dart';
 import 'shortcuts/editor_action_icons.dart' show editorActionGlyph;
 import 'shortcuts/editor_action_registry.dart';
 import 'shortcuts/editor_shortcut_scope.dart';
@@ -129,6 +130,7 @@ import 'dialogs/folder_pick_flow.dart';
 import 'dialogs/fx_plugin_install_flow.dart';
 import 'dialogs/fx_preset_doors.dart' show bringFxPresetFile;
 import 'dialogs/sheet_form_doors.dart' show bringSheetFormFile;
+import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import 'dialogs/app_confirm_dialog.dart'
     show
         ConfirmChoice,

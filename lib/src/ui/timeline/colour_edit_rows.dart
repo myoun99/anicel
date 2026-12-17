@@ -10,7 +10,9 @@ import '../brush/tool_glyph.dart'
     show HeldToolGlyph;
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
+import '../dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import '../editor_session_manager.dart';
+import '../session/unread_pictures_of.dart';
 import '../shortcuts/editor_action_icons.dart'
     show editorActionGlyph, editorActionIcon;
 import '../shortcuts/editor_action_registry.dart';
@@ -88,8 +90,8 @@ class ColourEditRows {
         onSelected: () => _behindTheWaitWindow(
           context,
           pixelClipboardActionIdFor(verb),
-          session.pixelVerbs.pixelClipboardVerbStep(verb),
-          blocks: session.pixelVerbs.pixelClipboardVerbCels(verb),
+          () => session.pixelVerbs.pixelClipboardVerbStep(verb),
+          blocks: () => session.pixelVerbs.pixelClipboardVerbCels(verb),
         ),
       ),
   ];
@@ -120,8 +122,11 @@ class ColourEditRows {
   /// row's own from the canvas's pill — told alike.
   void closed() => session.pixelVerbPreview.verb = null;
 
-  /// [press], a row of the colour edit list, behind the wait window under
-  /// [actionId]'s name when it lands on more than one of [blocks] (F-566).
+  /// The press [pressed] makes, a row of the colour edit list, behind the
+  /// wait window under [actionId]'s name when it lands on more than one of
+  /// [blocks] (F-566) — and past a picture it reads that would not read
+  /// this moment ([takePastAnUnreadPicture]: 픽셀 복사 · 잘라내기's cel),
+  /// made and pressed anew once it reads.
   ///
   /// 🗣️I-164: the list's preview is over once a row is chosen — 「그 색 편집
   /// 앵커창 나가면 사라짐」 — and it goes where the row's step lands, so the
@@ -129,23 +134,32 @@ class ColourEditRows {
   void _behindTheWaitWindow(
     BuildContext context,
     String actionId,
-    PressedStep press, {
-    required Iterable<Object> blocks,
+    PressedStep Function() pressed, {
+    required Iterable<Object> Function() blocks,
   }) {
-    unawaited(
-      takeBehindTheWaitWindow(
+    void press() => unawaited(
+      takePastAnUnreadPicture(
         context,
-        (
-          ahead: press.ahead,
-          step: () {
-            press.step();
-            closed();
-          },
-        ),
-        window: AppWaitWindow.working(editorActionLabel(actionId)),
-        blocks: blocks,
+        unread: UnreadPicturesOf(session),
+        again: press,
+        () {
+          final made = pressed();
+          return takeBehindTheWaitWindow(
+            context,
+            (
+              ahead: made.ahead,
+              step: () {
+                made.step();
+                closed();
+              },
+            ),
+            window: AppWaitWindow.working(editorActionLabel(actionId)),
+            blocks: blocks(),
+          );
+        },
       ),
     );
+    press();
   }
 
   /// One of the overwrite verbs' rows, with the knob its verb runs by.
@@ -180,8 +194,8 @@ class ColourEditRows {
     onSelected: () => _behindTheWaitWindow(
       context,
       pixelVerbActionIdFor(verb),
-      session.pixelVerbs.pixelVerbStep(verb),
-      blocks: session.pixelVerbs.pixelVerbCellKeys(),
+      () => session.pixelVerbs.pixelVerbStep(verb),
+      blocks: session.pixelVerbs.pixelVerbCellKeys,
     ),
     // 🗣️I-13: 2치화's cut (09-11) and the colour verbs' reach (Q4 = a), each
     // in its own row — the value the row's command runs with.

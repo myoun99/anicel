@@ -41,30 +41,45 @@ class _WorkspaceTabs {
   /// comes (a-single-cel-confirm-still-waits-for-the-gpu-in-its-step-Q1 =
   /// a). ↩️This door was its own — 「work ahead, a window」 — and stood the
   /// window up on one cel once the cel's read came to work ahead too.
+  ///
+  /// 🚨A picture it reads that would not read this moment is asked of
+  /// ([takePastAnUnreadPicture] — -Q3 a), the press made anew once it reads.
   void _runCutWhole(BuildContext context) {
-    final tool = _state._brushTool.value;
-    final pixels = _state.widget.session.pixelVerbs;
-    final cut = pixels.cutWhole(
-      source: tool.cutSource,
-      takeWhatItCuts: tool.cutDeletesSource,
-    );
-    final window = AppWaitWindow.working(
-      editorActionLabel(EditorActionIds.toolCutWhole),
-    );
-    unawaited(switch ((tool.cutSource, cut.ahead)) {
-      (CanvasReadSource.display, final bake?) => workAheadBehindTheWaitWindow(
+    final session = _state.widget.session;
+    void press() => unawaited(
+      takePastAnUnreadPicture(
         context,
-        cut.step,
-        window: window,
-        ahead: bake,
+        unread: UnreadPicturesOf(session),
+        again: press,
+        () {
+          final tool = _state._brushTool.value;
+          final pixels = session.pixelVerbs;
+          final cut = pixels.cutWhole(
+            source: tool.cutSource,
+            takeWhatItCuts: tool.cutDeletesSource,
+          );
+          final window = AppWaitWindow.working(
+            editorActionLabel(EditorActionIds.toolCutWhole),
+          );
+          return switch ((tool.cutSource, cut.ahead)) {
+            (CanvasReadSource.display, final bake?) =>
+              workAheadBehindTheWaitWindow(
+                context,
+                cut.step,
+                window: window,
+                ahead: bake,
+              ),
+            _ => takeBehindTheWaitWindow(
+              context,
+              cut,
+              window: window,
+              blocks: pixels.pixelClipboardVerbCels(PixelClipboardVerb.copy),
+            ),
+          };
+        },
       ),
-      _ => takeBehindTheWaitWindow(
-        context,
-        cut,
-        window: window,
-        blocks: pixels.pixelClipboardVerbCels(PixelClipboardVerb.copy),
-      ),
-    });
+    );
+    press();
   }
 
   /// 래스터라이즈 (vanishing-point-types-Q5 · Q6): the picked guide's lines baked

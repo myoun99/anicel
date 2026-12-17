@@ -499,6 +499,19 @@ class _InteractiveCanvasBuild {
           ),
         );
       },
+      // -Q3 a: a cut of a cel that would not read asks of it, and is taken
+      // anew once it reads.
+      pastAnUnreadPicture: (take) {
+        void press() => unawaited(
+          takePastAnUnreadPicture(
+            context,
+            () async => take(),
+            unread: UnreadPicturesOf(session),
+            again: press,
+          ),
+        );
+        press();
+      },
       pixelVerbPreview: session.pixelVerbPreview,
       lastStroke: _state.widget.lastStroke,
       // R13-3: a live stroke holds the prerender warmer — composite

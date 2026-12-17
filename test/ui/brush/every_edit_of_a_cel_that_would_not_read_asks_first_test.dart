@@ -8,6 +8,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_dab.dart';
+import 'package:anicel/src/models/brush_frame_cache_invalidation.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
@@ -17,15 +18,16 @@ import 'package:anicel/src/models/cut_piece.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
-import 'package:anicel/src/models/pixel_clipboard_verb.dart';
 import 'package:anicel/src/models/text_cel_style.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/brush_stroke_commit_data.dart';
+import 'package:anicel/src/services/canvas_read_source.dart';
 import 'package:anicel/src/services/cel_pixel_overwrite.dart'
     show CelPixelVerb;
+import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
@@ -34,6 +36,8 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/panel_finders.dart';
+import '../../helpers/rail_group_button.dart';
+import '../../helpers/settle_async.dart';
 
 /// 🚨Card an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read
 /// (관제: 「빈 셀로 시작하지 않고, 편집을 거절하고 알립니다」 · -Q2 유저 12-16
@@ -45,6 +49,10 @@ void main() {
   const window = ValueKey<String>('unread-cel-window');
   const cancel = ValueKey<String>('unread-cel-cancel');
   const reset = ValueKey<String>('unread-cel-reset');
+  const readAgain = ValueKey<String>('unread-cel-read-again');
+
+  /// c1's park brought back — the volume that blinked, back ([pump]).
+  late void Function() back;
 
   Project fixture() {
     final base = createDefaultProject();
@@ -134,11 +142,12 @@ void main() {
     parkCold(store, {c1: inked(like.tileSize, like)});
     final park = File(store.bakedSnapshotForSave().cold[c1]!.filePath);
     final away = park.renameSync('${park.path}.away');
-    addTearDown(() {
+    back = () {
       if (away.existsSync()) {
         away.renameSync(park.path);
       }
-    });
+    };
+    addTearDown(back);
     session.selectFrameIndex(1);
     final brush = workspaceOf(tester).brushTool!;
     brush.value = brush.value.copyWith(tool: tool);
@@ -242,15 +251,148 @@ void main() {
     }));
   }
 
-  testWidgets('🚨cut: the outline cuts nothing of a cel whose picture would '
-      'not read — the hand keeps what it held, and it throws nothing',
+  /// The take window up over a take of c1 — its two ways, no 초기화: a take
+  /// only reads (-Q3 a) — and nothing of it taken while it asks.
+  void takeAsked(
+    WidgetTester tester,
+    EditorSessionManager session,
+    BrushFrameStore store,
+  ) {
+    asked(tester, session, store);
+    expect(find.byKey(readAgain), findsOneWidget);
+    expect(find.byKey(cancel), findsOneWidget);
+    expect(find.byKey(reset), findsNothing, reason: 'a take only reads');
+  }
+
+  /// c1 back and read again at the window: it closes, c1 read where it is
+  /// kept — the canvas told, which showed it as nothing meanwhile — and no
+  /// longer cold, the take carried on reading it.
+  Future<void> readBackAgain(
+    WidgetTester tester,
+    EditorSessionManager session,
+    BrushFrameStore store,
+  ) async {
+    back();
+    final c1 = keyOf(session, 'c1');
+    final told = <BrushFrameKey>[];
+    void hear(BrushFrameCacheInvalidation change) =>
+        told.add(store.canonicalKeyOf(change.frameKey));
+    final hub = session.renderCaches.cacheInvalidationHub
+      ..addBrushFrameListener(hear);
+    addTearDown(() => hub.removeBrushFrameListener(hear));
+    await tester.tap(find.byKey(readAgain));
+    expect(
+      await settleAsync(
+        tester,
+        () => find.byKey(window).evaluate().isEmpty,
+        // The window's route goes out on the pumped clock.
+        step: const Duration(milliseconds: 50),
+      ),
+      isTrue,
+      reason: 'read, the window goes',
+    );
+    expect(store.readsAgainOf(c1), 1, reason: 'read again where it is kept');
+    expect(
+      told,
+      contains(store.canonicalKeyOf(c1)),
+      reason: 'the canvas told: it showed the cel as nothing meanwhile',
+    );
+    expect(store.isCelCold(c1), isFalse, reason: 'the take read it');
+  }
+
+  // 🗣️-Q3 a (유저 2026-12-17: 「다시 읽기 = 마저 한다 · 버튼 둘(취소 · 다시
+  // 읽기)」). ↩️The outline cut nothing and told nothing till -Q3 was
+  // answered (55836ba7d).
+  testWidgets('🚨cut: the outline of a cel whose picture would not read '
+      'asks of it — and read again once it is back, it cuts',
       (tester) => nothingElseThrows(() async {
     final (:session, :store) = await pump(tester, CanvasTool.cut);
     await drag(tester);
-    expect(find.byKey(window), findsNothing,
-        reason: 'what a cut tells waits for -Q3');
+    takeAsked(tester, session, store);
+    await readBackAgain(tester, session, store);
+  }));
+
+  testWidgets('cut: cancelled at the window, the outline cuts nothing',
+      (tester) => nothingElseThrows(() async {
+    final (:session, :store) = await pump(tester, CanvasTool.cut);
+    final slot = tester
+        .widget<BrushCanvasPanel>(find.byType(BrushCanvasPanel).first)
+        .cutPieceSlot!;
+    await drag(tester);
+    takeAsked(tester, session, store);
+    await tester.tap(find.byKey(cancel));
+    await tester.pumpAndSettle();
+    expect(find.byKey(window), findsNothing);
+    expect(slot.isEmpty, isTrue, reason: 'nothing in the hand');
     expect(store.isCelCold(keyOf(session, 'c1')), isTrue);
   }));
+
+  testWidgets('🚨전체 잘라내기: its 실행 on a cel whose picture would not '
+      'read asks of it — and read again once it is back, the hand holds '
+      'the whole of it', (tester) => nothingElseThrows(() async {
+    final (:session, :store) = await pump(tester, CanvasTool.cutWhole);
+    final brush = workspaceOf(tester).brushTool!;
+    brush.value = brush.value.copyWith(cutSource: CanvasReadSource.layer);
+    final slot = tester
+        .widget<BrushCanvasPanel>(find.byType(BrushCanvasPanel).first)
+        .cutPieceSlot!;
+    await pressToolSettingsButton(tester);
+    await tester.pumpAndSettle();
+    final run = find.byKey(const ValueKey<String>('cut-whole-run-button'));
+    await tester.ensureVisible(run);
+    await tester.pumpAndSettle();
+    await tester.tap(run);
+    await tester.pumpAndSettle();
+    takeAsked(tester, session, store);
+    expect(slot.isEmpty, isTrue, reason: 'nothing in the hand while it asks');
+    await readBackAgain(tester, session, store);
+    expect(slot.isNotEmpty, isTrue, reason: 'the whole of c1 in the hand');
+  }));
+
+  for (final (verb, key) in [
+    ('픽셀 복사', 'shared-copy-pixels-button'),
+    ('픽셀 잘라내기', 'shared-cut-pixels-button'),
+  ]) {
+    /// The 색 편집 list opened and [key]'s row pressed.
+    Future<void> pressRow(WidgetTester tester) async {
+      final head = find.byKey(
+        const ValueKey<String>('shared-colour-edit-button'),
+      );
+      await tester.ensureVisible(head);
+      await tester.pumpAndSettle();
+      await tester.tap(head);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey<String>(key)));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('🚨$verb of a cel whose picture would not read asks of it '
+        '— and read again once it is back, the board holds it',
+        (tester) => nothingElseThrows(() async {
+      final (:session, :store) = await pump(tester, CanvasTool.brush);
+      await pressRow(tester);
+      takeAsked(tester, session, store);
+      expect(session.appClipboard.pixels.piece, isNull);
+      await readBackAgain(tester, session, store);
+      expect(
+        session.appClipboard.pixels.piece,
+        isNotNull,
+        reason: 'the $verb carried on to its end',
+      );
+    }));
+
+    testWidgets('$verb, cancelled at the window, takes nothing',
+        (tester) => nothingElseThrows(() async {
+      final (:session, :store) = await pump(tester, CanvasTool.brush);
+      await pressRow(tester);
+      takeAsked(tester, session, store);
+      await tester.tap(find.byKey(cancel));
+      await tester.pumpAndSettle();
+      expect(find.byKey(window), findsNothing);
+      expect(session.appClipboard.pixels.piece, isNull);
+      expect(store.isCelCold(keyOf(session, 'c1')), isTrue);
+    }));
+  }
 
   testWidgets('🚨stamp: a press lays nothing on a cel whose picture would '
       'not read, and no ghost rests over it',
@@ -411,20 +553,5 @@ void main() {
       expect(find.byKey(window), findsNothing);
     }));
 
-    testWidgets('a copy takes nothing of it — what it tells waits for -Q3', (
-      tester,
-    ) => nothingElseThrows(() async {
-      final (:session, :store) = await pump(tester, CanvasTool.brush);
-      session.pixelVerbs.pixelClipboardVerbStep(PixelClipboardVerb.copy).step();
-      await tester.pumpAndSettle();
-      expect(find.byKey(window), findsNothing);
-      expect(
-        session.pixelVerbs.canRunPixelClipboardVerb(
-          PixelClipboardVerb.pasteAbove,
-        ),
-        isFalse,
-        reason: 'the board took nothing',
-      );
-    }));
   });
 }

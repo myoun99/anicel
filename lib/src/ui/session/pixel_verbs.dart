@@ -23,6 +23,7 @@ import '../../services/bitmap_surface_geometry.dart'
     show bitmapSurfaceContentBounds;
 import '../../services/brush_frame_editing_coordinator.dart'
     show BrushFrameEditingCoordinator;
+import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/canvas_read_source.dart';
 import '../../services/canvas_selection.dart' show SelectionMaskOptions;
 import '../../services/canvas_selection_region.dart';
@@ -90,6 +91,15 @@ typedef _ShownCut = ({
 /// A row a pixel verb may reach ([PixelVerbs._reachableRow]): its id, and
 /// the row as its cut shows it — what its frames are found through.
 typedef _ReachedRow = ({LayerId id, Layer shown});
+
+/// What a read off the standing cel reads ([PixelVerbs._standingCutAsked]):
+/// the cel, its surface, and the region it reads through at its softness.
+typedef _CutAsked = ({
+  BrushFrameKey key,
+  CanvasSelectionRegion region,
+  BitmapSurface surface,
+  SelectionMaskOptions options,
+});
 
 /// How many times a row was asked whether a pixel verb reaches it — a
 /// test's count of what a range walk asks ONCE a row.
@@ -717,12 +727,28 @@ class PixelVerbs {
   /// whether it took anything — 🔬24–43 ms of a copy on the desktop's VM.
   /// One block's step, as a confirm's (a-single-cel-confirm-still-waits-
   /// for-the-gpu-in-its-step-Q1 = a): what comes meanwhile takes it first.
+  ///
+  /// 🚨A cel whose picture would not read this moment is read of nothing:
+  /// the step throws its [CelUnreadableNow], holding nothing and taking
+  /// nothing off the cel, and the door it is pressed through asks of it
+  /// (`takePastAnUnreadPicture` — -Q3 a: 취소 · 다시 읽기, pressed anew
+  /// once it reads). ↩️It was read as nothing to read (e97309d79, till that
+  /// window was decided): a copy held nothing, the board kept the last
+  /// piece, and 전체 잘라내기 said there was nothing to cut.
   PressedStep _standingCut(
     void Function(({BrushFrameKey key, CutRead read})? cut) hold, {
     CanvasSelectionRegion? selection,
     SelectionMaskOptions options = SelectionMaskOptions.none,
   }) {
-    final asked = _standingCutAsked(selection, options);
+    final _CutAsked? asked;
+    try {
+      asked = _standingCutAsked(selection, options);
+    } on CelUnreadableNow catch (unread, stack) {
+      return (
+        ahead: null,
+        step: () => Error.throwWithStackTrace(unread, stack),
+      );
+    }
     if (asked == null) {
       return (ahead: null, step: () => hold(null));
     }
@@ -758,27 +784,15 @@ class PixelVerbs {
 
   /// What [_standingCut] reads, read now: the standing cel, its surface,
   /// and the region it reads through at its softness — null where there is
-  /// none.
-  ({
-    BrushFrameKey key,
-    CanvasSelectionRegion region,
-    BitmapSurface surface,
-    SelectionMaskOptions options,
-  })?
-  _standingCutAsked(
+  /// none. A cel whose picture would not read this moment throws its
+  /// [CelUnreadableNow] (`currentSurfaceOf`, a strict read).
+  _CutAsked? _standingCutAsked(
     CanvasSelectionRegion? selection,
     SelectionMaskOptions options,
   ) {
     final key = _standingDrawing();
     final coordinator = _pixelEditing.coordinator;
-    // ⚠️A cel whose picture would not read is read of nothing: what a copy
-    // or a cut tells of it waits for the copy · cut window's answer
-    // (an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-
-    // read-Q3) — till then it takes nothing, as a frame's 복사 · 잘라내기
-    // does.
-    if (key == null ||
-        coordinator == null ||
-        coordinator.whyAnEditOfItIsRefused(key) != null) {
+    if (key == null || coordinator == null) {
       return null;
     }
     final surface = coordinator.currentSurfaceOf(key);

@@ -80,6 +80,7 @@ import '../../models/layer_kind.dart';
 import '../../models/layer_mark.dart';
 import '../../services/commands/link_mirror.dart' show linkedCutSiblings;
 import '../brush/sheet_canvas_panel.dart' show sheetBrushSwitch;
+import '../session/unread_pictures_of.dart';
 import '../sheet/paper_editing.dart';
 import '../shortcuts/editor_action_registry.dart'
     show EditorActionIds, sheetMoveOf;
@@ -2498,21 +2499,13 @@ class ExportDialogState extends State<ExportDialog> {
       // door says a picture it could not read.
       for (final miss in _unread.leftOutWhy)
         ImportWarning.celUnreadable(
-          _unreadCelNamed(miss.cel),
+          UnreadPicturesOf(_session).nameOf(miss.cel),
           unreadCelWhyWords([miss]),
         ),
     ];
     _leftOut.clear();
     unawaited(showWhatTheFileLeftOut(context, leftOut));
   }
-
-  /// [cel] as the window of a picture that would not read names it
-  /// ([unreadPictureNamed]).
-  String _unreadCelNamed(BrushFrameKey cel) => unreadPictureNamed(
-    cel,
-    cut: _session.cutById(cel.cutId),
-    ofASheet: _session.renderCaches.sheetInkStoreFor(cel) != null,
-  );
 
   /// 🚨[render], a frame or a file of the run under way, drawn past each
   /// picture that would not read this moment ([UnreadCelsOfARun.past]): the
@@ -2529,15 +2522,15 @@ class ExportDialogState extends State<ExportDialog> {
       if (mounted) {
         await askOfAnUnreadCel(
           context,
-          what: [_unreadCelNamed(miss.cel)],
+          what: [UnreadPicturesOf(_session).nameOf(miss.cel)],
           why: unreadCelWhyWords([miss]),
           ways: ways,
         );
       }
     },
     // From the store that keeps it: a sheet's ink is read again from its
-    // sheet's ([RenderCaches.storeOf]).
-    readAgain: (cel) => _session.renderCaches.storeOf(cel).readAgain(cel),
+    // sheet's ([UnreadPicturesOf]).
+    readAgain: UnreadPicturesOf(_session).readAgain,
   );
 
   /// [run] where the destination sends it: into [_location] — its lone file

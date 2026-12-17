@@ -1292,6 +1292,14 @@ final class ReferenceRidersTaking {
   /// Each use's row's runs by picture before it lets go, by the use's
   /// place: what a rider synced on it rides ([_Ridden.runs]).
   final List<List<List<CutFrameCompositeSpan>>> _runs;
+
+  /// The rows riding the row, each in the cut it rides in — the rows whose
+  /// cels the bake draws ([planReferenceRiders]), for a press that reads
+  /// every picture it draws before anything of it lets go.
+  Iterable<({Cut cut, Layer rider})> get ridersDrawn => [
+    for (final (:use, :rider) in _riding.riders)
+      (cut: _riding.uses[use].cut, rider: rider),
+  ];
 }
 
 /// [ReferenceRidersTaking] of [uses] — the uses of a reference row whose

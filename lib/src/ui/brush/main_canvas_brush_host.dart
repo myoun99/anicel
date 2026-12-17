@@ -124,6 +124,7 @@ class MainCanvasBrushHost extends StatefulWidget {
     this.textToolOptions,
     this.cutPieceSlot,
     this.onCutShown,
+    this.pastAnUnreadPicture,
     this.pixelVerbPreview,
     this.lastStroke,
     this.onStrokeInputActiveChanged,
@@ -367,6 +368,11 @@ class MainCanvasBrushHost extends StatefulWidget {
     required bool takeWhatItCuts,
   })?
   onCutShown;
+
+  /// The door a cut of the cel is taken through — threaded down to the
+  /// canvas panel ([BrushCanvasPanel.pastAnUnreadPicture]).
+  final void Function(void Function() take)? pastAnUnreadPicture;
+
   /// The colour edit list's preview — threaded down to the canvas panel
   /// ([BrushCanvasPanel.pixelVerbPreview]).
   final PixelVerbPreview? pixelVerbPreview;
@@ -721,6 +727,7 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
       textToolOptions: widget.textToolOptions,
       cutPieceSlot: widget.cutPieceSlot,
       onCutShown: widget.onCutShown,
+      pastAnUnreadPicture: widget.pastAnUnreadPicture,
       pixelVerbPreview: widget.pixelVerbPreview,
       lastStroke: widget.lastStroke,
       onStrokeInputActiveChanged: widget.onStrokeInputActiveChanged,
