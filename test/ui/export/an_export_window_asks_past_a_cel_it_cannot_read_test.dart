@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -350,6 +351,55 @@ void main() {
 
     await exportAnswering(tester, state, 'leave-out');
     await exportAnswering(tester, state, 'leave-out');
+    await tester.untilTheExportPreviewLands();
+  });
+
+  // What a run went without is its own (-Q2): a preview after it draws
+  // what the next run reads — the cel, once its file is back.
+  testWidgets('🚨a preview after a run that went without a cel draws it, '
+      'its file back', (tester) async {
+    final (:session, :away, :home) = aCelAway(conte: true);
+    final state = await pumpDialog(
+      tester,
+      session,
+      ExportTab.conte,
+      conteFormat: 'png',
+    );
+    await exportAnswering(tester, state, 'leave-out');
+    expect(anyPageShows(200), isFalse, reason: '⛔premise: went without it');
+    away.renameSync(home);
+
+    final document = tester.exportPreviewDocument!;
+    Future<bool> shows(int index) async {
+      final size = document.pageSize(index);
+      final page = await document.renderPage(
+        index,
+        width: size.width.round(),
+        height: size.height.round(),
+      );
+      final bytes = await page.toByteData(format: ui.ImageByteFormat.rawRgba);
+      page.dispose();
+      final rgba = bytes!.buffer.asUint8List();
+      for (var at = 0; at < rgba.length; at += 4) {
+        if (rgba[at] == 200 &&
+            rgba[at + 1] == 0 &&
+            rgba[at + 2] == 0 &&
+            rgba[at + 3] == 255) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    final shown = await tester.runAsync(() async {
+      for (var index = 0; index < document.pageCount; index += 1) {
+        if (await shows(index)) {
+          return true;
+        }
+      }
+      return false;
+    });
+    expect(shown, isTrue, reason: 'the cel over, drawn on its page');
     await tester.untilTheExportPreviewLands();
   });
 
