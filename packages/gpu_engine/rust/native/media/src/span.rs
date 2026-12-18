@@ -309,6 +309,27 @@ impl Span {
         Some(landed)
     }
 
+    /// [Span::read] as a source served to an OS reader answers it
+    /// (`served_span` — Android's `AMediaDataSource`): the bytes that
+    /// landed, 0 at the medium's end, and -1 only where the file would not
+    /// read or a block would not decode.
+    ///
+    /// 🚨★★★**THE END IS 0, AS A FILE'S OWN READ ANSWERS IT — NOT THE -1
+    /// THE NDK'S DOC NAMES** (「Return -1 to indicate that end of stream is
+    /// reached」). Measured 2026-12-18 on an API 37 emulator, a 16 KB MP4
+    /// whose `moov` ends the file: the extractor asked 2048 bytes at 15093,
+    /// had the 1340 there, asked the 708 left at the end — and a source
+    /// answering -1 for those found NO track, one answering 0 (or the
+    /// platform's own end-of-stream code) found both. On the Galaxy Tab
+    /// every movie the save kept framed opened no track and stood blank,
+    /// while a movie kept plain opens by descriptor and never asks this
+    /// (card an-android-movie-the-hardware-decoder-refuses-opens-on-the-
+    /// software-one, 검증/메인PC 12-18). ↩️-1 was the end too, here and in
+    /// the C's `qa_ndk_served_read_at` before it.
+    pub fn served_answer(&mut self, position: i64, out: &mut [u8]) -> isize {
+        self.read(position, out).map_or(-1, |landed| landed as isize)
+    }
+
     fn read_landing(&mut self, position: i64, out: &mut [u8]) -> Option<usize> {
         if position < 0 || out.is_empty() || position >= self.size {
             return Some(0);
