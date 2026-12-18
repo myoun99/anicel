@@ -3512,15 +3512,19 @@ class GpuPlan implements _OfAnEngine {
   );
 
   /// Adds to effect chain [chain] a read of what the ops before it put:
-  /// the picture a plug-in's step runs over, kept on the device in [read]
-  /// once this plan has run — with [rows], this plan's tile sets ([set])
-  /// of the rows its layer values name, by slot, each kept as it is stored
-  /// over the chain's tiles. What it put goes on to the ops after it as it
-  /// is.
+  /// the picture a step run apart runs over, kept on the device in [read]
+  /// once this plan has run — a plug-in's, with [rows], this plan's tile
+  /// sets ([set]) of the rows its layer values name, by slot, each kept as
+  /// it is stored over the chain's tiles; a camera lens blur's, [unrounded]
+  /// as the lens in the chain reads a blur before it, with blur map [map]
+  /// ([mapDrawn]) where one is named. What it put goes on to the ops after
+  /// it as it is.
   void chainRead(
     int chain,
     GpuChainRead read, {
     List<int> rows = const [],
+    int? map,
+    bool unrounded = false,
   }) => _checked(
     using((arena) {
       final sets = arena<Uint32>(_held(rows.length))
@@ -3531,6 +3535,8 @@ class GpuPlan implements _OfAnEngine {
         _engine._its(read)._read,
         sets,
         rows.length,
+        map ?? -1,
+        unrounded,
       );
     }),
   );

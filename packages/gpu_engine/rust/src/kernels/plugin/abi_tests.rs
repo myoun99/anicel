@@ -17,7 +17,7 @@ use super::tests::hashed;
 use crate::kernels::chain::tests::put_over;
 use crate::kernels::chain::{ChainRead, Kept, each_pixel, picture_bytes};
 use crate::kernels::composite::{Lent, TILE, TILE_BYTES, TileAt};
-use crate::kernels::effects::blur::TileRect;
+use crate::kernels::effects::blur::{Hands, TileRect};
 use crate::kernels::pool::Pool;
 use crate::kernels::pool::folded_tests::{has_told, numbered, told, told_within};
 use crate::kernels::shared::{le_bytes, le_words};
@@ -219,7 +219,7 @@ impl Opened {
         let rows = rows.collect::<Option<Vec<_>>>().ok_or_else(last_error)?;
         let [left, top, width, height] = pictures[0].0;
         let told = [left - at[0], top - at[1], width, height];
-        let read = ChainRead::kept_as(Kept { tiles: Lent::alone(tiles), rect, rows });
+        let read = ChainRead::kept_as(Kept { tiles: Lent::alone(tiles), hands: Hands::Tiles, rect, rows, map: None });
         let (made, made_rect, far) = self.ran(&read, told, at, values, kinds, share, None)?;
         // SAFETY: made above, freed below.
         let (bytes, at, made_far) = unsafe { (read_buffer(engine, &(*made).tiles), (*made).rect, (*made).far) };
@@ -460,7 +460,7 @@ fn a_run_handed_over_lets_a_body_behind_it_go_before_it_is_told() {
     let rect = TileRect { x0: 0, y0: 0, columns: 1, rows: 1 };
     let picture = [0, 0, 37, 23];
     let tiles = put_over(engine, rect, [0, 0, 37, 23], &le_bytes(&hashed(37 * 23, 3))).expect("laid");
-    let read = ChainRead::kept_as(Kept { tiles: Lent::alone(tiles), rect, rows: Vec::new() });
+    let read = ChainRead::kept_as(Kept { tiles: Lent::alone(tiles), hands: Hands::Tiles, rect, rows: Vec::new(), map: None });
     let invert = Opened::of(INVERT);
     let free = |(made, ..): (*mut PluginMade, [i32; 4], u32)| {
         // SAFETY: made by the run, freed once.
@@ -504,7 +504,7 @@ fn what_it_made_lands_tile_by_tile_where_it_lies() {
     let [left, top, width, height] = picture;
     let edges = [left, top, left + width, top + height];
     let tiles = put_over(engine, rect, edges, &le_bytes(&hashed(63, 8))).expect("laid");
-    let read = ChainRead::kept_as(Kept { tiles: Lent::alone(tiles), rect, rows: Vec::new() });
+    let read = ChainRead::kept_as(Kept { tiles: Lent::alone(tiles), hands: Hands::Tiles, rect, rows: Vec::new(), map: None });
     let invert = Opened::of(INVERT);
     let (made, ..) = invert.ran(&read, picture, [0, 0], &[], &[], PLENTY, None).expect("it ran");
     // SAFETY: made above, freed below.
@@ -574,7 +574,7 @@ fn a_run_since_another_says_the_tiles_it_drew_again_and_how_far_it_read() {
     let picture = [left, top, right - left, bottom - top];
     let words = hashed((picture[2] * picture[3]) as usize, 5);
     let tiles = put_over(engine, rect, rect.pixels(), &le_bytes(&words)).expect("laid");
-    let read = ChainRead::kept_as(Kept { tiles: Lent::alone(tiles), rect, rows: Vec::new() });
+    let read = ChainRead::kept_as(Kept { tiles: Lent::alone(tiles), hands: Hands::Tiles, rect, rows: Vec::new(), map: None });
     let blur = Opened::of(BLUR);
     let run = |changed: Option<[i32; 4]>, far_before: u32| {
         let since = changed.map(|changed| (changed, far_before));

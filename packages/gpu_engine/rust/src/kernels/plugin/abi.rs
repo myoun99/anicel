@@ -15,7 +15,7 @@ use crate::fail;
 use crate::kernels::chain::{ChainRead, Kept};
 use crate::kernels::dab::abi::{reported, told_body};
 use crate::kernels::dab::landing::placed;
-use crate::kernels::effects::blur::TileRect;
+use crate::kernels::effects::blur::{Hands, TileRect};
 use crate::kernels::pool::{Cel, Pool};
 use crate::kernels::shared::{q, sixteen_bit};
 use crate::kernels::write::Change;
@@ -305,6 +305,9 @@ pub unsafe extern "C" fn gpu_engine_plugin_render_read_unwaited(
         let Some(kept) = read.kept() else {
             return then(None);
         };
+        if kept.hands != Hands::Tiles {
+            return then(fail("a plug-in reads its SDK's RGBA8, and the read kept the chain unrounded"));
+        }
         let over = Asking { kept, asked, picture, share };
         plugin.render_tiled_then(engine, over, at, since, move |_, ran| {
             then(match ran {
@@ -347,7 +350,7 @@ struct Asking {
 
 impl Over for Asking {
     fn over<T>(&self, run: impl FnOnce(&Frame<'_>, Tiled, &[Tiled]) -> T) -> T {
-        let Kept { tiles, rect, rows } = &self.kept;
+        let Kept { tiles, rect, rows, .. } = &self.kept;
         let frame = self.asked.frame(self.picture, self.share, &[], &[]);
         let rows: Vec<Tiled> = rows.iter().map(|tiles| Tiled { tiles: tiles.buffer(), rect: *rect }).collect();
         run(&frame, Tiled { tiles: tiles.buffer(), rect: *rect }, &rows)

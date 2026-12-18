@@ -483,7 +483,7 @@ fn a_map_laid_from_a_run_is_read_as_its_tiles() {
         out
     };
     // SAFETY: `out` came from a run.
-    let map_tiles = unsafe { &*out }.out.clone();
+    let map_tiles = Lent::alone(unsafe { &*out }.out.clone());
     // SAFETY: each came from its maker.
     unsafe {
         gpu_engine_composited_free(out);
@@ -986,11 +986,11 @@ fn a_read_and_a_put_name_the_plans_tile_sets() {
         let set = gpu_engine_plan_set(plan, 0, 0, 1, 1, [NO_TILE].as_ptr());
         let chain = gpu_engine_plan_chain(plan, 0, 0, 1, 1);
         let read = gpu_engine_chain_read_new(first_engine());
-        assert_eq!(gpu_engine_plan_chain_read(plan, chain, read, [set, set].as_ptr(), 2), 0);
+        assert_eq!(gpu_engine_plan_chain_read(plan, chain, read, [set, set].as_ptr(), 2, -1, false), 0);
         assert_eq!(gpu_engine_plan_chain_put(plan, chain, set), 0);
         assert_eq!(gpu_engine_plan_chain_put(plan, chain, set + 1), -1);
         assert_eq!(last_error(), "no tile set 1 of 1");
-        assert_eq!(gpu_engine_plan_chain_read(plan, chain, read, [set, set + 1].as_ptr(), 2), -1);
+        assert_eq!(gpu_engine_plan_chain_read(plan, chain, read, [set, set + 1].as_ptr(), 2, -1, false), -1);
         assert_eq!(last_error(), "no tile set 1 of 1");
         match &(&(*plan).chains)[0].ops[..] {
             [(Op::Read { rows, .. }, None), (Op::Put(put), None)] => {
@@ -1149,7 +1149,7 @@ fn chains_run_alone_read_as_a_compose_reads_and_make_no_picture() {
             let plan = gpu_engine_plan_new(&engine);
             gpu_engine_plan_set(plan, 0, 0, 2, 1, words.as_ptr());
             let chain = gpu_engine_plan_chain(plan, 0, 0, 2, 1);
-            assert_eq!(gpu_engine_plan_chain_read(plan, chain, read, std::ptr::null(), 0), 0);
+            assert_eq!(gpu_engine_plan_chain_read(plan, chain, read, std::ptr::null(), 0, -1, false), 0);
             let (inverse, size) = (IDENTITY.as_ptr(), (2 * TILE, TILE));
             gpu_engine_plan_row(plan, 0, -1, -1, chain as i32, inverse, 1.0, BLEND, size.0, size.1, 65535, NORMAL);
             plan

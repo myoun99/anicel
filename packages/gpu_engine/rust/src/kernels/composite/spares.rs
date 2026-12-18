@@ -279,8 +279,9 @@ impl<K: Spared> Clone for Lent<K> {
 
 impl Lent {
     /// `buffer` held as a [`Lent`] is, and no spare: let go of where its
-    /// last holder is — the tiles a test hands a chain, made by hand.
-    #[cfg(test)]
+    /// last holder is — a plan's laid blur map, which a lens run apart
+    /// reads after the plan (kernels/chain, `MapTiles`), and the tiles a
+    /// test hands a chain, made by hand.
     pub(crate) fn alone(buffer: wgpu::Buffer) -> Self {
         Self(Arc::new(Spare { kept: buffer, home: None }))
     }

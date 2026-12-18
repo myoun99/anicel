@@ -428,7 +428,7 @@ fn a_read_holds_the_buffer_it_keeps_from_the_walks_after_it() {
     let own = Own { engine: &engine, composite: &composite };
     let laying = Laying::on(&engine, &[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
     let read = ChainRead::default();
-    let op = Op::Read { read: read.clone(), rows: Vec::new() };
+    let op = Op::Read { read: read.clone(), rows: Vec::new(), map: None, unrounded: false };
     let reading = [Chained { ops: vec![op], rect: RECT, held: None }];
     let base = row(0, (0, 0), WHOLE, NORMAL);
     let over = |set| [base, chained(row(set, (0, 0), WHOLE, NORMAL), 0)];
@@ -463,7 +463,7 @@ fn a_hold_keeps_the_buffer_a_read_handed_on_once_the_read_is_gone() {
     let held = HeldChains::default();
     // A read of its own each walk: gone as the walk's chains are.
     let reading = || {
-        let op = Op::Read { read: ChainRead::default(), rows: Vec::new() };
+        let op = Op::Read { read: ChainRead::default(), rows: Vec::new(), map: None, unrounded: false };
         [Chained { ops: vec![op], rect: RECT, held: Some((&held, 5)) }]
     };
     let base = row(0, (0, 0), WHOLE, NORMAL);

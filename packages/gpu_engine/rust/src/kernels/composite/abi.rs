@@ -41,7 +41,7 @@ use super::kept::Kept;
 use super::screen::{Camera, Screen, ShowStep, show_screens};
 use super::shown::Shown;
 use super::{
-    Composite, Composited, KeyChain, Named, Nesting, Outline, Over, Paint, Plan, Step,
+    Composite, Composited, KeyChain, Lent, Named, Nesting, Outline, Over, Paint, Plan, Step,
     TILE_BYTES, TileSet, WHOLE,
 };
 
@@ -120,7 +120,7 @@ struct PlannedMap {
 /// What a blur map is read from: the tiles a run put, or the steps it is
 /// drawn from.
 enum MapFrom {
-    Laid(wgpu::Buffer),
+    Laid(Lent),
     Drawn(Vec<Step>),
 }
 
@@ -197,9 +197,10 @@ impl Planned {
             .collect()
     }
 
-    /// `op`, reading map `map` of the plan's where it names one.
+    /// `op`, reading map `map` of the plan's where it names one: a lens's,
+    /// or a read's for a lens run apart.
     fn mapped(&self, op: &Op<'static>, map: Option<usize>) -> Op<'_> {
-        let (Op::Lens { picture, lens, .. }, Some(at)) = (op, map) else {
+        let Some(at) = map else {
             return op.clone();
         };
         let PlannedMap { tiles, channel, focus } = &self.maps[at];
@@ -207,8 +208,11 @@ impl Planned {
             MapFrom::Laid(tiles) => MapTiles::Laid(tiles),
             MapFrom::Drawn(steps) => MapTiles::Drawn(steps),
         };
-        let map = BlurMap { tiles, channel: *channel, focus: *focus };
-        Op::Lens { picture: *picture, lens: *lens, map: Some(map) }
+        let mut op: Op<'_> = op.clone();
+        if let Op::Lens { map, .. } | Op::Read { map, .. } = &mut op {
+            *map = Some(BlurMap { tiles, channel: *channel, focus: *focus });
+        }
+        op
     }
 
     /// Adds `op` to effect chain `chain`, reading map `map` if any: 0, or
@@ -830,10 +834,12 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_held(
 }
 
 /// Adds to effect chain `chain` a read of what the ops before it put
-/// ([`Op::Read`]), kept on the device for a plug-in to run over, with
-/// `rows` — `count` of the plan's tile sets, the rows its layer values name
-/// by slot — kept as they are stored over the chain's rectangle. 0, or -1
-/// where the plan has no such chain or set; see the last error.
+/// ([`Op::Read`]), kept on the device for a step run apart to run over:
+/// a plug-in's, with `rows` — `count` of the plan's tile sets, the rows
+/// its layer values name by slot — kept as they are stored over the
+/// chain's rectangle; a lens blur's, `unrounded`, through blur map `map`
+/// where not -1, kept as the lens in the chain would read it. 0, or -1
+/// where the plan has no such chain, set or map; see the last error.
 ///
 /// # Safety
 /// `plan` and `read` are live, and `rows` holds `count` words.
@@ -844,6 +850,8 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_read(
     read: *const ChainRead,
     rows: *const u32,
     count: usize,
+    map: i32,
+    unrounded: bool,
 ) -> i32 {
     // SAFETY: see the function's contract.
     let (plan, read) = unsafe { (&mut *plan, &*read) };
@@ -855,7 +863,7 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_read(
     if !plan.names_sets(&rows) {
         return -1;
     }
-    plan.op(chain, Op::Read { read: read.clone(), rows }, None)
+    plan.op(chain, Op::Read { read: read.clone(), rows, map: None, unrounded }, named(map))
 }
 
 /// Adds to effect chain `chain` what a plug-in made ([`Op::Put`]): the
@@ -1224,7 +1232,7 @@ pub unsafe extern "C" fn gpu_engine_plan_map_laid(
     let Some(channel) = map_channel(channel) else {
         return -1;
     };
-    plan.map(MapFrom::Laid(composited.out.clone()), channel, Focus { focal, inverts })
+    plan.map(MapFrom::Laid(Lent::alone(composited.out.clone())), channel, Focus { focal, inverts })
 }
 
 /// How many steps the plan has: where the steps a blur map is drawn from

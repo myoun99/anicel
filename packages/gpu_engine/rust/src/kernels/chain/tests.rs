@@ -6,7 +6,7 @@
 use std::sync::OnceLock;
 
 use super::{
-    Against, Chain, ChainRead, MapTiles, Op, Stored, each_pixel, laid_as, picture_bytes, reaching, tiles_of,
+    Against, Chain, ChainRead, Kept, MapTiles, Op, Stored, each_pixel, laid_as, picture_bytes, reaching, tiles_of,
 };
 use crate::kernels::composite::tests::{
     KEY_GREEN, KEY_RED, Pool, contrast, half, key_run, keyed_by_hand, pixel_at, rig as composite_rig,
@@ -230,6 +230,7 @@ fn each_blur_of_a_chain_is_its_kernel_s() {
     assert_ne!(line(Edge::Wrap), line(Edge::Nothing));
 
     let map_tiles = tiles(|x, y| texel(94, x, y));
+    let laid = Lent::alone(map_tiles.clone());
     let map = BlurMap {
         tiles: &map_tiles,
         channel: MapChannel::Red,
@@ -246,7 +247,7 @@ fn each_blur_of_a_chain_is_its_kernel_s() {
         picture: PICTURE,
         lens: lens(),
         map: Some(BlurMap {
-            tiles: MapTiles::Laid(map.tiles),
+            tiles: MapTiles::Laid(&laid),
             channel: map.channel,
             focus: map.focus,
         }),
@@ -374,7 +375,7 @@ fn a_lens_a_blur_meets_is_handed_unrounded() {
     assert_same(&in_turn(&[gaussian.clone(), pixel.clone()]), &blurred);
     assert_same(&in_turn(&[pixel.clone(), gaussian.clone()]), &blurred);
     // Where its map is in focus the lens gives the pixel it is handed back.
-    let map_tiles = tiles(|_, _| 0xff00_0000);
+    let map_tiles = Lent::alone(tiles(|_, _| 0xff00_0000));
     let in_focus = Op::Lens {
         picture: PICTURE,
         lens: lens(),
@@ -410,8 +411,9 @@ fn each_op_puts_into_buffers_taken_again_what_it_puts_into_new_ones() {
     let composite = Composite::new(&engine).expect("its executor");
     let chain = Chain::new(&engine);
     let map_tiles = tiles_on(&engine, |x, y| texel(96, x, y));
+    let laid = Lent::alone(map_tiles.clone());
     let map = BlurMap {
-        tiles: MapTiles::Laid(&map_tiles),
+        tiles: MapTiles::Laid(&laid),
         channel: MapChannel::Luminance,
         focus: Focus {
             focal: 128.0,
@@ -473,7 +475,7 @@ fn each_op_puts_into_buffers_taken_again_what_it_puts_into_new_ones() {
 #[test]
 fn a_chain_runs_its_ops_one_after_another() {
     let picture = |x, y| spotted(95, x, y);
-    let map_tiles = tiles(|x, y| texel(96, x, y));
+    let map_tiles = Lent::alone(tiles(|x, y| texel(96, x, y)));
     let ops = || {
         let tint = matrix_words(&graded(0.5, 40.0)).expect("a matrix in range");
         vec![
@@ -552,7 +554,7 @@ fn a_read_keeps_what_the_chain_came_to_and_hands_it_on() {
     let side = TILE as i32;
     let came_to = |x, y| texel(96, x, y);
     let read = ChainRead::default();
-    let op = Op::Read { read: read.clone(), rows: Vec::new() };
+    let op = Op::Read { read: read.clone(), rows: Vec::new(), map: None, unrounded: false };
     let out = chained(tiles(came_to), &[op]).expect("chain");
     assert_same(&held(&out), &pixels().map(|(x, y)| came_to(x, y)).collect::<Vec<_>>());
 
@@ -566,6 +568,39 @@ fn a_read_keeps_what_the_chain_came_to_and_hands_it_on() {
         .flat_map(|x| if x < -side { 0 } else { came_to(x, y) }.to_le_bytes())
         .collect();
     assert_eq!(bytes, want);
+}
+
+/// A read for a lens run apart keeps what the op before it put as the lens
+/// in the chain reads it — a blur's pixels unrounded (🗣️I-226-Q1) — and
+/// hands it on so: a blur past it reads what it would with no read
+/// between, and tiles go where no plane is taken. The lens run over what
+/// it kept puts what the lens in the chain puts, byte for byte. A plug-in's
+/// read keeps tiles, as its SDK reads them: a blur past it reads them
+/// rounded.
+#[test]
+fn a_read_for_a_lens_keeps_and_hands_on_a_blur_s_pixels_unrounded() {
+    let picture = |x, y| texel(95, x, y);
+    let in_turn = |ops: &[Op]| held(&chained(tiles(picture), ops).expect("chain"));
+    let gaussian = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
+    let line = Op::Line { plate: PICTURE, edge: Edge::Nothing, passes: vec![LinePass::along([1.5, 0.5], 7)] };
+    let keys = Op::Keys(KeyChain { runs: vec![key_run(KEY_RED, false, half)] });
+    let read = |unrounded| Op::Read { read: ChainRead::default(), rows: Vec::new(), map: None, unrounded };
+    let blurs = in_turn(&[gaussian.clone(), line.clone()]);
+    assert_same(&in_turn(&[gaussian.clone(), read(true), line.clone()]), &blurs);
+    assert_ne!(in_turn(&[gaussian.clone(), read(false), line.clone()]), blurs, "the premise: a plug-in's read rounds");
+    assert_same(&in_turn(&[gaussian.clone(), read(true)]), &in_turn(std::slice::from_ref(&gaussian)));
+    assert_same(&in_turn(&[gaussian.clone(), read(true), keys.clone()]), &in_turn(&[gaussian.clone(), keys.clone()]));
+    assert_same(&in_turn(&[keys.clone(), read(true), line.clone()]), &in_turn(&[keys, line]));
+
+    let kept = ChainRead::default();
+    let op = Op::Read { read: kept.clone(), rows: Vec::new(), map: None, unrounded: true };
+    chained(tiles(picture), &[gaussian.clone(), op]).expect("chain");
+    let Kept { tiles: handed, hands, rect, .. } = kept.kept().expect("kept");
+    assert_eq!(hands, Hands::Plane);
+    let engine = composite_rig().engine;
+    let apart = chain().lens.run(engine, (handed.buffer(), rect, [hands, Hands::Tiles]), PICTURE, &lens(), None);
+    let lensed = Op::Lens { picture: PICTURE, lens: lens(), map: None };
+    assert_same(&held(&apart.expect("lens")), &in_turn(&[gaussian, lensed]));
 }
 
 /// [`RECT`]'s pixels, as a picture's four edges.
@@ -601,7 +636,7 @@ fn a_read_keeps_each_row_it_names_as_it_is_stored() {
     let pages = pool.upload(engine);
     let read = ChainRead::default();
     // The second set in slot 0: a slot is the set it names, not its place.
-    let op = Op::Read { read: read.clone(), rows: vec![1, 0] };
+    let op = Op::Read { read: read.clone(), rows: vec![1, 0], map: None, unrounded: false };
     let came_to = |x, y| texel(103, x, y);
     let out = chained_over(tiles(came_to), Stored { pages: &pages, sets: &sets }, &[op]).expect("chain");
     assert_same(&held(&out), &pixels().map(|(x, y)| came_to(x, y)).collect::<Vec<_>>());
@@ -632,7 +667,7 @@ fn a_put_lays_the_set_it_names_and_nothing_else() {
 #[test]
 fn a_read_or_a_put_of_a_set_the_plan_has_not_is_refused() {
     let read = ChainRead::default();
-    for op in [Op::Put(0), Op::Read { read: read.clone(), rows: vec![0] }] {
+    for op in [Op::Put(0), Op::Read { read: read.clone(), rows: vec![0], map: None, unrounded: false }] {
         assert!(chained(tiles(|x, y| texel(99, x, y)), &[op]).is_none());
         assert_eq!(crate::last_error(), "no tile set 0 of 0");
     }

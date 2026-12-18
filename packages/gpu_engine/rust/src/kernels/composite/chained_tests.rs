@@ -14,7 +14,7 @@ use super::spares::Lent;
 use super::{Budget, NO_EDGE, Over, Plan, Step, TILE_BYTES, TileSet, WHOLE, check_depth};
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::chain::tests::lens;
-use crate::kernels::chain::{Against, Chain, Chained, MapTiles, Op, Stored, laid_as, tiles_of};
+use crate::kernels::chain::{Against, Chain, ChainRead, Chained, MapTiles, Op, Stored, laid_as, tiles_of};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::effects::blur::Edge;
 use crate::kernels::effects::blur::gaussian::{Blur, Way};
@@ -404,11 +404,37 @@ fn a_map_drawn_from_rows_is_those_rows_drawn_alone_over_the_rectangle() {
     assert!(got != got_nothing, "the map");
     let map_put = laying.row_by_hand(2, RECT, &across());
     let map = laying.alone(&[row(map_put, (4, -3), 50000, NORMAL)], RECT);
-    let put = laying.row_by_hand(1, RECT, &lensed(MapTiles::Laid(&map)));
+    let put = laying.row_by_hand(1, RECT, &lensed(MapTiles::Laid(&Lent::alone(map))));
     assert!(got == seen(&laying, &[], &[base, row(put, (0, 0), WHOLE, NORMAL)]));
     let blank = laying.alone(&nothing, RECT);
-    let put = laying.row_by_hand(1, RECT, &lensed(MapTiles::Laid(&blank)));
+    let put = laying.row_by_hand(1, RECT, &lensed(MapTiles::Laid(&Lent::alone(blank))));
     assert!(got_nothing == seen(&laying, &[], &[base, row(put, (0, 0), WHOLE, NORMAL)]));
+}
+
+// A read for a lens run apart keeps the lens's map drawn from rows as the
+// lens in the chain reads it — those rows drawn alone over the chain's
+// rectangle — with its channel and focus.
+#[test]
+fn a_read_for_a_lens_keeps_its_map_drawn_as_the_lens_reads_it() {
+    let mut laying = Laying::new(&[((0, 0), (2, 2)), ((-1, 0), (3, 1)), ((-1, 0), (3, 2))]);
+    let base = row(0, (0, 0), WHOLE, NORMAL);
+    let reader = chained(row(1, (0, 0), WHOLE, NORMAL), 0);
+    let map_rows = [chained(row(2, (4, -3), 50000, NORMAL), 1)];
+    let read = ChainRead::default();
+    let focus = Focus { focal: 128.0, inverts: true };
+    let map = BlurMap { tiles: MapTiles::Drawn(&map_rows), channel: MapChannel::Blue, focus };
+    let reading = Op::Read { read: read.clone(), rows: Vec::new(), map: Some(map), unrounded: true };
+    let chains = [
+        Chained { ops: vec![reading], rect: RECT, held: None },
+        Chained { ops: across(), rect: RECT, held: None },
+    ];
+    laying.widest(&chains, &[base, reader], None);
+    let kept = read.kept().expect("kept").map.expect("its map");
+    let map_put = laying.row_by_hand(2, RECT, &across());
+    let drawn = laying.alone(&[row(map_put, (4, -3), 50000, NORMAL)], RECT);
+    let bytes = |buffer| read_buffer(rig().engine, buffer)[..(RECT.columns * RECT.rows) as usize * TILE_BYTES as usize].to_vec();
+    assert!(bytes(kept.tiles.buffer()) == bytes(&drawn), "the map the lens in the chain reads");
+    assert_eq!(format!("{:?}", (kept.channel, kept.focus)), format!("{:?}", (MapChannel::Blue, focus)));
 }
 
 // A map's rows read no map of their own (🗣️I-132-Q22 a — the app takes it

@@ -1150,6 +1150,8 @@ external int planChainHeld(
     Pointer<ChainRead>,
     Pointer<Uint32>,
     Size,
+    Int32,
+    Bool,
   )
 >(symbol: 'gpu_engine_plan_chain_read')
 external int planChainRead(
@@ -1158,6 +1160,8 @@ external int planChainRead(
   Pointer<ChainRead> read,
   Pointer<Uint32> rows,
   int count,
+  int map,
+  bool unrounded,
 );
 
 @Native<Int32 Function(Pointer<Planned>, Uint32, Uint32)>(
