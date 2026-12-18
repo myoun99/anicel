@@ -219,13 +219,15 @@ struct Idle<K> {
 /// The spares' books, held — through no wait ([`NoWaitHeld`]).
 ///
 /// 🚨A LOCK OF THE ENGINE'S (card a-plugin-render-makes-its-buffers-anew-
-/// each-time, 2026-12-18): a plug-in's run brings its planes home on the
-/// engine's thread, in the job its last batch is told in, and asks for
-/// these books there. 🔬Where a test wrote over the spares kept, holding
-/// the books through its write's wait for that thread, the two stood each
-/// other off — the crate's tests hung on the Surface and failed by the
-/// dozen on the main PC's landing gate, only where they ran beside each
-/// other. Held through no wait, they fail at once where a test runs.
+/// each-time, 2026-12-18): a spare comes home wherever its last holder
+/// lets go of it, the engine's thread among them, and asks for these
+/// books there. 🔬On a lane whose plug-in runs took their planes from
+/// here and brought them home in the job their last batch was told in, a
+/// test that wrote over the spares kept, holding the books through its
+/// write's wait for that thread, stood that thread off — the crate's tests
+/// hung on the Surface and failed by the dozen on the main PC's landing
+/// gate, only where they ran beside each other. Held through no wait, the
+/// books fail at once where a test runs.
 struct HeldIdle<'a, K> {
     idle: MutexGuard<'a, Idle<K>>,
     _held: NoWaitHeld,

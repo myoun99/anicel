@@ -759,8 +759,8 @@ impl Queue {
     /// fails where a test runs ([`NoWaitHeld`]), as through any wait for
     /// that thread ([`Engine::on_thread`]). 🔬These two waits went
     /// unread by the law: a test's write over the spares kept, holding
-    /// their books, stood off the engine's thread bringing a plug-in run's
-    /// planes home (the landing gate, 2026-12-18 — spares.rs `HeldIdle`).
+    /// their books, stood off the engine's thread bringing a spare home
+    /// (a lane's landing gate, 2026-12-18 — spares.rs `HeldIdle`).
     fn waits_for_its_thread(&self) {
         if !self.thread.is_here() {
             no_lock_held();

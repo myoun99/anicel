@@ -100,10 +100,9 @@ fn a_new_spare_is_made_a_step_up_within_what_a_binding_takes() {
 
 // 🚨The spares' books are held through no wait (spares.rs `HeldIdle`): a
 // test writing over the spares kept, its write waiting for the engine's
-// thread, while a body there brings one home — a plug-in run's planes, in
-// the job its last batch is told in — stands neither off, and what it
-// wrote over is kept again beside what came home (the landing gate,
-// 2026-12-18: the two stood each other off).
+// thread, while a body there brings one home stands neither off, and what
+// it wrote over is kept again beside what came home (a lane's landing
+// gate, 2026-12-18: the two stood each other off).
 #[test]
 fn spares_written_over_while_a_body_brings_one_home_stand_nothing_off() {
     let engine = an_engine_of_its_own();
