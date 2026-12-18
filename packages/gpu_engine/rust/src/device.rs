@@ -4440,13 +4440,14 @@ mod tests {
     // submitted before, or left encoded by the bodies before — taken at
     // the head of its submit, or flushed ahead of it. In a body handed over
     // unwaited it encodes on no encoder of theirs: what it left there would
-    // be submitted told to no clock. Each read is the least of a few, as
-    // the work alone takes it (`testing::least_took`); a body's own, handed
-    // over, is read once — another's work read with it is never less.
+    // be submitted told to no clock. Each read is held to the work ahead
+    // read alone right beside it, in one pair of a few at the least
+    // (`testing::one_pair_holds`): the GPU is the machine's, and another's
+    // work read with either of a pair is no fault of the clock's.
     #[test]
     fn a_body_s_gpu_clock_reads_its_own_submits_alone() {
         use super::{Encoding, GpuClock, Open, Sent};
-        use crate::testing::least_took;
+        use crate::testing::{least_took, one_pair_holds, took_once};
         use std::panic::Location;
         use std::time::Duration;
         let turn = a_device_of_its_own();
@@ -4460,7 +4461,7 @@ mod tests {
             usage: wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let timed = |ahead: &dyn Fn(), own: &dyn Fn()| least_took(&engine, ahead, own).expect("the clock read");
+        let read = |ahead: &dyn Fn(), own: &dyn Fn()| took_once(&engine, ahead, own).expect("the clock read");
         let own = || {
             let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
             encoder.clear_buffer(&small, 0, None);
@@ -4468,65 +4469,72 @@ mod tests {
         };
         // The work ahead holds the GPU many times the body's own, as long
         // as this machine's GPU takes (`clears_past`).
-        let past = (timed(&|| {}, &own) * 16).max(Duration::from_millis(4));
+        let past = (least_took(&engine, &|| {}, &own).expect("the clock read") * 16).max(Duration::from_millis(4));
         let ahead = crate::testing::clears_past(&engine, past).expect("a device with a clock");
-        let alone = ahead.took;
-        assert!(alone >= past, "⛔premise: {} clears of 64 MB in {alone:?}", ahead.count);
+        assert!(ahead.took >= past, "⛔premise: {} clears of 64 MB in {:?}", ahead.count, ahead.took);
         let heavy = || ahead.submit(&engine);
+        let alone = || read(&|| {}, &heavy);
+        // What `body` tells, run in a body handed over unwaited.
+        let in_a_body = |body: Box<dyn FnOnce(&Engine) -> Option<Duration> + Send>| {
+            let (tell, told) = std::sync::mpsc::channel();
+            let handed = Sent(std::ptr::from_ref(&engine));
+            engine.posted(move || {
+                // SAFETY: the engine outlives the test's wait for what this tells.
+                let engine = unsafe { &*handed.taken() };
+                let _ = tell.send(body(engine));
+                Some(())
+            });
+            told.recv().expect("the body told").expect("the clock read")
+        };
+        let short_of_alone = |handed_ahead: &str, own: &dyn Fn() -> Duration| {
+            let held = one_pair_holds(|| (alone(), own()), |(alone, took)| took * 4 < alone);
+            assert!(held.is_ok(), "{handed_ahead}: the work ahead alone and its own, read in pairs: {held:?}");
+        };
         let left_open = || {
             let encoder = ahead.encoded(&engine);
             *engine.queue.open.lock().expect("open") = Some(Open { encoder, by: Location::caller() });
         };
-        let read = [
-            ("submitted ahead", timed(&heavy, &own)),
-            ("left open, taken at its head", timed(&left_open, &own)),
-            (
-                "left open, flushed ahead",
-                timed(&left_open, &|| {
-                    engine.queue.flush_open();
-                    own();
-                }),
-            ),
-        ];
-        for (handed_ahead, took) in read {
-            assert!(took * 4 < alone, "{handed_ahead}: {took:?} its own, where the work ahead took {alone:?}");
-        }
+        short_of_alone("submitted ahead", &|| read(&heavy, &own));
+        short_of_alone("left open, taken at its head", &|| read(&left_open, &own));
+        short_of_alone("left open, flushed ahead", &|| {
+            read(&left_open, &|| {
+                engine.queue.flush_open();
+                own();
+            })
+        });
         // Flushed on the engine's thread, where the body's clock runs: what
         // the bodies before left open goes to the GPU told to no clock. A
         // flush asked from another thread is taken there and told to none
         // whatever it is told (the read before).
-        let (tell, told) = std::sync::mpsc::channel();
-        let (handed, left, own_there) = (Sent(std::ptr::from_ref(&engine)), ahead.clone(), small.clone());
-        engine.posted(move || {
-            // SAFETY: the engine outlives the test's wait for what this tells.
-            let engine = unsafe { &*handed.taken() };
-            let flushed_then_own = || {
-                let encoder = left.encoded(engine);
-                *engine.queue.open.lock().expect("open") = Some(Open { encoder, by: Location::caller() });
-                engine.queue.flush_open();
-                let mut encoding = Encoding::new(engine);
-                encoding.encoder().clear_buffer(&own_there, 0, None);
-                encoding.submit();
-            };
-            let _ = tell.send(least_took(engine, &|| {}, &flushed_then_own));
-            Some(())
+        short_of_alone("left open, flushed in a body", &|| {
+            let (left, own_there) = (ahead.clone(), small.clone());
+            in_a_body(Box::new(move |engine| {
+                let flushed_then_own = || {
+                    let encoder = left.encoded(engine);
+                    *engine.queue.open.lock().expect("open") = Some(Open { encoder, by: Location::caller() });
+                    engine.queue.flush_open();
+                    let mut encoding = Encoding::new(engine);
+                    encoding.encoder().clear_buffer(&own_there, 0, None);
+                    encoding.submit();
+                };
+                took_once(engine, &|| {}, &flushed_then_own)
+            }))
         });
-        let there = told.recv().expect("the body told").expect("the clock read");
-        assert!(there * 4 < alone, "left open, flushed in a body: {there:?} its own, where the work ahead took {alone:?}");
-        let (tell, told) = std::sync::mpsc::channel();
-        let (handed, cleared) = (Sent(std::ptr::from_ref(&engine)), ahead.clone());
-        engine.posted(move || {
-            // SAFETY: the engine outlives the test's wait for what this tells.
-            let engine = unsafe { &*handed.taken() };
-            let clock = GpuClock::start(engine)?;
-            let mut encoding = Encoding::new(engine);
-            cleared.on(encoding.encoder());
-            encoding.submit();
-            let _ = tell.send(clock.elapsed(engine));
-            Some(())
-        });
-        let posted = told.recv().expect("the body told").expect("the clock read");
-        assert!(posted * 2 > alone, "handed over unwaited: {posted:?} its own, where its work took {alone:?}");
+        let held = one_pair_holds(
+            || {
+                let cleared = ahead.clone();
+                let posted = in_a_body(Box::new(move |engine| {
+                    let clock = GpuClock::start(engine)?;
+                    let mut encoding = Encoding::new(engine);
+                    cleared.on(encoding.encoder());
+                    encoding.submit();
+                    clock.elapsed(engine)
+                }));
+                (alone(), posted)
+            },
+            |(alone, posted)| posted * 2 > alone,
+        );
+        assert!(held.is_ok(), "handed over unwaited: its work alone and its own, read in pairs: {held:?}");
     }
 
     // A body's GPU clock that could not read the stamps of one of its

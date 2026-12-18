@@ -442,18 +442,55 @@ pub(crate) const LEAST_OF: usize = 3;
 /// between a run's stamps is read as its own — never less. The same clears
 /// read 89.2 ms sized, and 1.9 ms in a body handed over unwaited a moment
 /// later, on the main PC's GPU in a landing's crate run beside other
-/// sessions' GPU tests; a test held a body's clock to the first.
+/// sessions' GPU tests; a test held a body's clock to the first. It sizes
+/// work now: ↩️a test held its reads to the least, till the least too fell
+/// under the suite's other tests and it read them in pairs
+/// ([`one_pair_holds`]).
 pub(crate) fn least_took(engine: &Engine, ahead: &dyn Fn(), own: &dyn Fn()) -> Option<std::time::Duration> {
-    use crate::device::GpuClock;
     let mut least = None;
     for _ in 0..LEAST_OF {
-        ahead();
-        let clock = GpuClock::start(engine)?;
-        own();
-        let took = clock.elapsed(engine)?;
+        let took = took_once(engine, ahead, own)?;
         least = Some(least.map_or(took, |least: std::time::Duration| least.min(took)));
     }
     least
+}
+
+/// What `own` took `engine`'s GPU by its own clock (`GpuClock`), `ahead`
+/// run before the clock starts: one run. None where the device has no
+/// clock, or the run's stamps went unread.
+pub(crate) fn took_once(engine: &Engine, ahead: &dyn Fn(), own: &dyn Fn()) -> Option<std::time::Duration> {
+    ahead();
+    let clock = crate::device::GpuClock::start(engine)?;
+    own();
+    clock.elapsed(engine)
+}
+
+/// How many pairs a test's GPU clock reads at the most for one to hold
+/// ([`one_pair_holds`]), and how long it waits after one that does not.
+pub(crate) const PAIRS: usize = 32;
+const PAUSE: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// The first pair `read` reads that `holds` — what a test's GPU clock
+/// compares, read back to back — of up to [`PAIRS`], [`PAUSE`] apart;
+/// else every pair read, for the test to say.
+///
+/// 🚨ONE PAIR OF MANY HOLDS, NEVER ONE READ (관제 12-19 00:5x, the fourth
+/// red): the work alone read 31.9 ms as the least of three runs, and 2.5
+/// ms in a body a moment later, on the main PC's GPU in a crate release
+/// run — the other tests on the GPU held it longer than three runs took,
+/// and the test alone held 6 times of 6. A clock a bug makes read short
+/// or long reads so in every pair: none holds.
+pub(crate) fn one_pair_holds<T: Copy>(mut read: impl FnMut() -> T, holds: impl Fn(T) -> bool) -> Result<T, Vec<T>> {
+    let mut pairs = Vec::with_capacity(PAIRS);
+    for _ in 0..PAIRS {
+        let pair = read();
+        if holds(pair) {
+            return Ok(pair);
+        }
+        pairs.push(pair);
+        std::thread::sleep(PAUSE);
+    }
+    Err(pairs)
 }
 
 /// The last error a call of the C ABI left, as the app reads it.
@@ -571,4 +608,28 @@ fn work_grows_till_it_takes_past_what_is_asked() {
     assert_eq!(grown_past(Duration::from_millis(60), 0..=5, took), None);
     assert_eq!(last_error(), "the most work took Some(50ms), short of 60ms");
     assert_eq!(grown_past(Duration::ZERO, 0..=5, |_| None), None);
+}
+
+// The reads end at the first pair that holds, and where none does every
+// pair is told, PAIRS of them.
+#[test]
+fn the_reads_end_at_the_first_pair_that_holds() {
+    let mut reads = 0;
+    let held = one_pair_holds(
+        || {
+            reads += 1;
+            (reads, 3)
+        },
+        |(read, past)| read >= past,
+    );
+    assert_eq!((held, reads), (Ok((3, 3)), 3));
+    let mut reads = 0;
+    let none = one_pair_holds(
+        || {
+            reads += 1;
+            reads
+        },
+        |_| false,
+    );
+    assert_eq!(none, Err((1..=PAIRS).collect()));
 }
