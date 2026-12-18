@@ -1347,8 +1347,12 @@ Rect _tilesMet(Rect where) {
 /// (`LazyCanvasRasterRgb`, till 2026-11-12), which no folder's chain or
 /// blend could follow.
 ///
-/// ⚠️A plug-in's steps are drawn as if off: a press waits for no round of
-/// them ([FxPluginStages.recordedThrough]).
+/// 🗣️lens-blur-sends-every-band-in-one-submit-Q3 b (유저 2026-12-18):
+/// 「켠 채 읽는다(화면과 같은 그림)」 — each step run apart in it, a plug-in's
+/// and a lens blur's, as it shows: the press records it through them
+/// (`fillPictureOver`, [FxPluginStages.recordedThrough]). ↩️Drawn as if
+/// off, a press waiting for no round of them: the session's rule as the
+/// fill came to the engine (2026-11-12, 6bd7706fb), never the user's.
 ///
 /// Throws [FrameKernelsToCome], nothing read, where the frame has an effect
 /// chain and the chains' kernels are not compiled yet.

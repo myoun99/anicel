@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -752,8 +753,9 @@ typedef FillRangeAt =
 /// The picture a fill reads over [box] of the space its seed is in: what
 /// the screen shows there with the paper left out, kept on the engine
 /// ([GpuFloodPicture]) — or null where there is none to read now. A canvas
-/// makes it (`fillPictureOver`); [fillRangeAt] frees it.
-typedef FillPictureOver = GpuFloodPicture? Function(DirtyRegion box);
+/// makes it (`fillPictureOver`) once each step run apart in it has run, at
+/// once where none is still to; [fillRangeAt] frees it.
+typedef FillPictureOver = FutureOr<GpuFloodPicture?> Function(DirtyRegion box);
 
 /// The flood a fill from [point] makes — the picture its canvas shows
 /// ([pictureOver]), flooded on the engine (rust/src/kernels/flood) — as a
@@ -853,7 +855,7 @@ Future<FillRange?> fillRangeAt({
   if (seeds.isEmpty) {
     return null;
   }
-  final picture = labProbe('fill.picture', () => pictureOver(box));
+  final picture = await labProbe('fill.picture', () => pictureOver(box));
   if (picture == null) {
     return null;
   }
