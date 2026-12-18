@@ -11,6 +11,7 @@ import '../../services/playback/frame_demand.dart';
 import '../../core/dev_profile.dart';
 import '../debug/playhead_trace.dart';
 import '../debug/warm_steps.dart';
+import 'picture_failure_report.dart';
 import 'playback_pictures.dart';
 
 /// How much of what is wanted is composited already.
@@ -718,15 +719,12 @@ class PlaybackPrerenderScheduler {
   /// content state instead of once per stroke.
   void _gaveUpOn(DemandedPicture picture, Object error, StackTrace stack) {
     pictures.noteFailure(picture);
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'playback prerender',
-        context: ErrorDescription(
+    reportPictureFailure(
+      error,
+      stack,
+      library: 'playback prerender',
+      doing:
           'warming cut ${picture.cut.id.value} frame ${picture.frameIndex}',
-        ),
-      ),
     );
   }
 

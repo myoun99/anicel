@@ -52,6 +52,7 @@ import 'engine_frame_picture_store.dart';
 import 'frame_pictures.dart';
 import 'frame_wait_mark.dart';
 import '../widgets/still_raster.dart';
+import 'picture_failure_report.dart';
 import 'stacked_frame_picture.dart';
 import '../listenable_rebind.dart';
 
@@ -345,13 +346,11 @@ abstract interface class _FrameFeed {
 /// — the cel noted and drawn without.
 void _report((Object, StackTrace)? thrown, String doing) {
   if (thrown case (final error, final stack)) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'frame picture view',
-        context: ErrorDescription(doing),
-      ),
+    reportPictureFailure(
+      error,
+      stack,
+      library: 'frame picture view',
+      doing: doing,
     );
   }
 }
@@ -1030,14 +1029,7 @@ class _FramePictureViewState extends State<FramePictureView>
               // to no frame of the app's (🔬2026-11-11: its pin never
               // ended; 🗣️관제: 「끝나지 않는 재시도로 가지 않는지」).
               _pictures.noteFailureAt(key);
-              FlutterError.reportError(
-                FlutterErrorDetails(
-                  exception: error,
-                  stack: stack,
-                  library: 'frame picture view',
-                  context: ErrorDescription('making the frame a screen shows'),
-                ),
-              );
+              _report((error, stack), 'making the frame a screen shows');
             },
           )
           .whenComplete(() {
