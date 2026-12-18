@@ -22,17 +22,18 @@ import '../helpers/settle_async.dart';
 
 /// The language the app launched in: what the device reads, where no choice
 /// is saved yet — or the saved one, back only when the test says so.
-class _LaunchedInKorean extends AppLanguageSettingsStore {
-  _LaunchedInKorean({bool late = false}) : super(filePath: 'unused') {
+class _Launched extends AppLanguageSettingsStore {
+  _Launched(this.language, {bool late = false}) : super(filePath: 'unused') {
     if (!late) back.complete();
   }
 
+  final AppLanguageSettings language;
   final back = Completer<void>();
 
   @override
   Future<AppLanguageSettings?> load() async {
     await back.future;
-    return korean;
+    return language;
   }
 
   @override
@@ -40,9 +41,12 @@ class _LaunchedInKorean extends AppLanguageSettingsStore {
 }
 
 const korean = AppLanguageSettings(programLanguage: AppLanguage.ko);
+const japanese = AppLanguageSettings(programLanguage: AppLanguage.ja);
 
-String _untitled(AppLanguage language) =>
-    AppStrings.of(language).untitledProjectTab.replaceAll('{n}', '1');
+String _untitledNumbered(AppLanguage language, int n) =>
+    AppStrings.of(language).untitledProjectTab.replaceAll('{n}', '$n');
+
+String _untitled(AppLanguage language) => _untitledNumbered(language, 1);
 
 final _window = find.byKey(const ValueKey<String>('first-run-settings'));
 
@@ -109,7 +113,7 @@ void main() {
           paletteService: ColorPaletteFileService(
             filePath: '${directory.path}/palettes.json',
           ),
-          languageSettingsStore: _LaunchedInKorean(),
+          languageSettingsStore: _Launched(korean),
         ),
       ),
     );
@@ -184,7 +188,7 @@ void main() {
     addTearDown(() => AppText.settings.value = const AppLanguageSettings());
     await tester.binding.setSurfaceSize(const Size(1600, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final saved = _LaunchedInKorean(late: true);
+    final saved = _Launched(korean, late: true);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -198,5 +202,35 @@ void main() {
     saved.back.complete();
     await lendBothClocks(tester, rounds: 3);
     expect(_sheetTitle(tester), _untitled(AppLanguage.ko));
+  });
+
+  testWidgets('a decision that changes the tab\'s words names only the '
+      'projects still open — one closed before it is let go of', (
+    tester,
+  ) async {
+    AppText.settings.value = korean;
+    addTearDown(() => AppText.settings.value = const AppLanguageSettings());
+    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final saved = _Launched(japanese, late: true);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: HomePage(languageSettingsStore: saved),
+      ),
+    );
+    await tester.pump();
+    // The last tab closing opens a fresh one beside it — the second.
+    await tester.tap(
+      find.byKey(const ValueKey<String>('project-tab-close-0')),
+    );
+    await tester.pumpAndSettle();
+    await _showTheSheet(tester);
+    expect(_sheetTitle(tester), _untitledNumbered(AppLanguage.ko, 2));
+
+    saved.back.complete();
+    await lendBothClocks(tester, rounds: 3);
+    expect(_sheetTitle(tester), _untitledNumbered(AppLanguage.ja, 2));
   });
 }
