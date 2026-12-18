@@ -363,8 +363,19 @@ void main() {
     expect(holds.heldBytes, weighed.heldBytes, reason: 'its map held as it');
   });
 
-  /// A folder of the cel inside, its chain a plug-in's step — [runner]'s,
-  /// telling [tells] how it went.
+  /// A plug-in's step — [runner]'s, telling [tells] how it went.
+  ResolvedLayerEffect aStepOf(ShiftingFxPlugin runner, {List<bool>? tells}) =>
+      ResolvedLayerEffect(
+        kind: EffectKind.plugin,
+        plugin: shiftingFxPluginDescription,
+        values: const [],
+        run: fxPluginRunOf(
+          runner,
+          told: ({required failed}) => tells?.add(failed),
+        ),
+      );
+
+  /// A folder of the cel inside, its chain [runner]'s step ([aStepOf]).
   List<CompositeNode<CanvasStackRow>> aFolderRunning(
     ShiftingFxPlugin runner, {
     List<bool>? tells,
@@ -373,17 +384,7 @@ void main() {
       children: [rowOf(inside)],
       opacity: 1,
       blendMode: LayerBlendMode.normal,
-      effects: [
-        ResolvedLayerEffect(
-          kind: EffectKind.plugin,
-          plugin: shiftingFxPluginDescription,
-          values: const [],
-          run: fxPluginRunOf(
-            runner,
-            told: ({required failed}) => tells?.add(failed),
-          ),
-        ),
-      ],
+      effects: [aStepOf(runner, tells: tells)],
     ),
   ];
 
@@ -416,6 +417,33 @@ void main() {
       frameOf(5, tree: aFolderRunning(ShiftingFxPlugin(by: 1, fails: true))),
     );
 
+    expect(holds.heldBytes, 0);
+  });
+
+  // What a node holds is made of what its map's rows drew too: a lens over
+  // a map whose row's step failed ran over that row drawn as if off.
+  test('a row whose lens reads a map with a step that failed holds '
+      'nothing', () async {
+    final failing = ShiftingFxPlugin(by: 1, fails: true);
+    final holds = holdsIn(1 << 30);
+    await laidWith(
+      holds,
+      frameOf(
+        5,
+        tree: [
+          CompositeReadsRows(
+            node: rowOf(outside, effects: [lensOn(inside)]),
+            rows: {
+              inside.layerId: [
+                rowOf(inside, effects: [aStepOf(failing)]),
+              ],
+            },
+          ),
+        ],
+      ),
+    );
+
+    expect(failing.renders, greaterThan(0), reason: '⛔premise: it ran');
     expect(holds.heldBytes, 0);
   });
 
