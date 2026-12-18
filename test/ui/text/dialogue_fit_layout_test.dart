@@ -54,6 +54,51 @@ void main() {
     );
   });
 
+  test('🗣️F-496-Q4: glyphs sharing the frames stand each on the first '
+      'whole koma of its share, the koma to the next one\'s its room', () {
+    // Eleven koma to four glyphs: shares of 2.75 begin at 0, 2.75, 5.5 and
+    // 8.25 koma.
+    expect(slots(4, frames: 11), [
+      (cellStart: 0.0, cellExtent: 10.0, roomExtent: 30.0),
+      (cellStart: 30.0, cellExtent: 10.0, roomExtent: 30.0),
+      (cellStart: 60.0, cellExtent: 10.0, roomExtent: 30.0),
+      (cellStart: 90.0, cellExtent: 10.0, roomExtent: 20.0),
+    ]);
+    // Shares of 11/3 koma — whole numbers, or the last would end past the
+    // block (3 × 11/3 is a hair over 11 as a double).
+    expect(
+      slots(3, frames: 11, spacing: const SeDialogueSpacing(komaPerGlyph: 4)),
+      [
+        (cellStart: 0.0, cellExtent: 10.0, roomExtent: 40.0),
+        (cellStart: 40.0, cellExtent: 10.0, roomExtent: 40.0),
+        (cellStart: 80.0, cellExtent: 10.0, roomExtent: 30.0),
+      ],
+    );
+    expect(
+      slots(4, frames: 13, spacing: const SeDialogueSpacing(offset: 2))
+          .map((slot) => slot.cellStart),
+      [20.0, 50.0, 80.0, 110.0],
+      reason: 'counted from the offset, which stays where it was set',
+    );
+  });
+
+  test('🗣️F-496-Q3: a glyph whose share spans a cut\'s edge stands whole in '
+      'the cut its koma is in', () {
+    // The block runs six koma in the cut before, five in the one after.
+    final slots11 = slots(4, frames: 11);
+    expect(
+      dialogueGlyphsShownIn(slots11, to: 60),
+      (first: 0, end: 2),
+      reason: 'a and b in the cut before',
+    );
+    expect(
+      dialogueGlyphsShownIn(slots11, from: 60),
+      (first: 2, end: 4),
+      reason: 'c on the first koma of the cut after, d with it',
+    );
+    expect(slots11[2].cellStart, 60.0);
+  });
+
   test('an offset past the block stands on its last frame', () {
     expect(
       slots(1, frames: 4, spacing: const SeDialogueSpacing(offset: 9)),
