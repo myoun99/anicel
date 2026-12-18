@@ -1572,23 +1572,41 @@ class GpuPool implements _OfAnEngine {
   });
 
   /// [tiles], each held, on their way back: their bytes as their slots
-  /// hold them now — [gpuTileBytes] each, in order —, for a readout to map
-  /// with no wait here ([GpuReadout.mapping]) and hand over a tile a row
-  /// ([GpuReadout.rows]). Submits the work and waits for none of it: a
-  /// slot let go and written over meanwhile is read as it was
-  /// (rust/src/kernels/pool/mod.rs `Pool::read_out`).
-  GpuReadout readout(List<GpuTile> tiles) => using((arena) {
+  /// hold them now — [gpuTileBytes] each, in order —, gathered and mapped
+  /// on a thread of the engine's, with no wait here — nor for that
+  /// thread's turn —, and a readout that hands them over a tile a row
+  /// ([GpuReadout.rows]) once they are: a slot let go and written over
+  /// meanwhile is read as it was (rust/src/kernels/pool/mod.rs
+  /// `Pool::read_out_then`). ⚠️It ends the same where the wait was
+  /// refused — [GpuReadout.rows] then throws by why, as after
+  /// [GpuReadout.mapping]. Thrown at once where a tile is not held.
+  ///
+  /// 🚨THE ENGINE'S TURN IS NOT WAITED FOR (the-ui-isolate-still-waits-
+  /// for-the-gpu-in-places ①, 관제 2026-12-18): the gather went in a body
+  /// lent for it, and this isolate stood behind whatever held the engine's
+  /// thread — on the Galaxy Tab a 16 s composite, and the app not
+  /// answering (검증/메인PC 12-18 17:12).
+  Future<GpuReadout> readingOut(List<GpuTile> tiles) => using((arena) {
     final words = _tileWords(arena, tiles.length, 1, tiles);
-    final readout = rust.poolReadout(
-      _pool,
-      _engine._engine,
-      words,
-      tiles.length,
-    );
+    final mapped = Completer<void>();
+    GpuReadout.debugBeforeMapping?.call();
+    var readout = nullptr.cast<rust.Readout>();
+    GpuReadout._maps.handing(mapped, (wait) {
+      readout = rust.poolReadoutThen(
+        _pool,
+        _engine._engine,
+        words,
+        tiles.length,
+        GpuReadout._maps.told,
+        wait,
+      );
+      return readout == nullptr ? 0 : 1;
+    });
     if (readout == nullptr) {
       throw GpuReadFailed(_lastError());
     }
-    return GpuReadout._(_engine, readout);
+    final made = GpuReadout._(_engine, readout);
+    return mapped.future.then((_) => made);
   });
 
   /// Makes no page more past [mostBytes]: the pages made stay — till
@@ -5435,8 +5453,8 @@ class GpuReadout implements _OfAnEngine {
   );
 
   /// Test seam: called before a thread of the engine's is handed the wait
-  /// ([mapping]) — how a test has the device go between a copy's submit
-  /// and the wait for it.
+  /// ([mapping], [GpuPool.readingOut]) — how a test has the device go
+  /// while a copy is on its way.
   @visibleForTesting
   static void Function()? debugBeforeMapping;
 

@@ -66,7 +66,7 @@ void main() {
         'cel': pool.cel,
         'store': () => pool.store(0, [into], (at) => at),
         'read': () => pool.read([tile], into),
-        'readout': () => pool.readout([tile]),
+        'readingOut': () => pool.readingOut([tile]),
         'makeNoPagePast': () => pool.makeNoPagePast(0),
         'keepToInsteadOfTheOs': () => pool.keepToInsteadOfTheOs(0),
         'giveBackPast': () => pool.giveBackPast(0),

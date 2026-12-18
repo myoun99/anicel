@@ -816,10 +816,21 @@ fn the_c_abi_reads_back_the_tiles_its_words_name() {
     }
 }
 
+/// What a readout handed to the engine's thread was told: its buffer,
+/// mapped, or why there is none — within the minute.
+fn read_out_told(pool: &Pool, engine: &Engine, places: &[TileAt]) -> Option<std::sync::mpsc::Receiver<Result<wgpu::Buffer, String>>> {
+    let (tell, told) = std::sync::mpsc::channel();
+    pool.read_out_then(engine, places, move |ended| {
+        let _ = tell.send(ended);
+    })?;
+    Some(told)
+}
+
 // A readout holds each tile's bytes in the order asked, from whichever
 // page it is on, as its slot held them when it was asked for: a slot let
-// go and written over since is read as it was — what the copies the app
-// keeps of the engine's tiles are taken by, with no wait on the thread
+// go and written over since — on the engine's thread, behind the readout,
+// as every write of the app's is — is read as it was: what the copies the
+// app keeps of the engine's tiles are taken by, with no wait on the thread
 // that asks.
 #[test]
 fn a_readout_holds_each_tile_s_bytes_as_its_slot_held_them_when_asked() {
@@ -830,21 +841,21 @@ fn a_readout_holds_each_tile_s_bytes_as_its_slot_held_them_when_asked() {
     let tiles: Vec<&[u8]> = bytes[..4].iter().map(Vec::as_slice).collect();
     let stored = pool.store(engine, cel, &tiles).expect("store");
     let asked = [stored[2], stored[0], stored[3], stored[0]];
-    let out = pool.read_out(engine, &asked).expect("read out");
+    let told = read_out_told(&pool, engine, &asked).expect("read out");
     // The first tile's slot goes to another tile before the readout is read.
     pool.release(stored[0]).expect("release");
-    let over = pool.store(engine, cel, &[bytes[4].as_slice()]).expect("store");
+    let over = engine.on_thread(|| pool.store(engine, cel, &[bytes[4].as_slice()])).expect("store");
     assert_eq!(over, [stored[0]], "⛔premise: the slot let go is the one written over");
     let mut now = vec![0; TILE_BYTES as usize];
     pool.read(engine, &over, &mut now).expect("read");
     assert!(now == bytes[4], "⛔premise: it holds the tile stored over it");
-    let mut read = vec![0; 4 * TILE_BYTES as usize];
-    engine.mapped_into(&out, &mut read).expect("mapped");
+    let out = told.recv_timeout(Duration::from_secs(60)).expect("told").expect("mapped");
+    let read = out.get_mapped_range(..).expect("the mapped bytes").to_vec();
     assert!(read == [&bytes[2], &bytes[0], &bytes[3], &bytes[0]].map(Vec::as_slice).concat());
 }
 
 // A readout of a tile none holds — a slot free, a page past the pool's —
-// or of no tile is refused.
+// or of no tile is refused, and handed no thread to be told from.
 #[test]
 fn a_readout_of_a_tile_none_holds_or_of_none_is_refused() {
     let engine = rig().engine;
@@ -853,10 +864,11 @@ fn a_readout_of_a_tile_none_holds_or_of_none_is_refused() {
     let held = places[0][0];
     pool.release(places[0][1]).expect("release");
     for (asked, why) in [(places[0][1], "a slot free"), (at(2, 0), "a page past the pool's")] {
-        assert!(pool.read_out(engine, &[held, asked]).is_none(), "{why}");
+        assert!(read_out_told(&pool, engine, &[held, asked]).is_none(), "{why}");
     }
-    assert!(pool.read_out(engine, &[]).is_none(), "none asked");
-    assert!(pool.read_out(engine, &[held]).is_some(), "a tile held reads out");
+    assert!(read_out_told(&pool, engine, &[]).is_none(), "none asked");
+    let told = read_out_told(&pool, engine, &[held]).expect("a tile held reads out");
+    assert!(told.recv_timeout(Duration::from_secs(60)).expect("told").is_ok());
 }
 
 /// Where a wait its caller did not stay for says that it has ended — a
@@ -883,22 +895,22 @@ impl ToldOn {
 }
 
 // The C ABI reads out the tiles its words name with no wait on the thread
-// that asks — the engine's thread waits for the GPU and tells once they
-// are mapped, by the number the wait was asked under, as the app is told
-// with its frames going on — and hands them over as rows of a tile's
-// bytes, in the words' order; a word that names none, a tile none holds
-// and no tile at all are refused.
+// that asks, nor for the engine's thread's turn — that thread gathers
+// them, waits for the GPU and tells once they are mapped, by the number
+// the wait was asked under, as the app is told with its frames going on —
+// and hands them over as rows of a tile's bytes, in the words' order; a
+// word that names none, a tile none holds and no tile at all are refused,
+// and told of by nothing.
 #[test]
 fn the_c_abi_reads_out_the_tiles_its_words_name_and_who_asks_waits_for_no_gpu() {
     use super::{
-        a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_readout,
+        a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_readout_then,
         gpu_engine_pool_store,
     };
     use crate::device::gpu_engine_waits_here;
     use crate::kernels::composite::NO_TILE;
     use crate::kernels::export::abi::{
-        gpu_engine_readout_bytes, gpu_engine_readout_free, gpu_engine_readout_map_then,
-        gpu_engine_readout_rows,
+        gpu_engine_readout_bytes, gpu_engine_readout_free, gpu_engine_readout_rows,
     };
     use crate::testing::last_error;
     static TOLD: ToldOn = ToldOn::new();
@@ -921,13 +933,11 @@ fn the_c_abi_reads_out_the_tiles_its_words_name_and_who_asks_waits_for_no_gpu() 
             gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 2, to_pages, to_slots, Listener::of(told_nothing), 0);
         assert_eq!(stored, 2);
         let words = [at(pages[1], slots[1]).word(), at(pages[0], slots[0]).word()];
-        let readout = gpu_engine_pool_readout(pool, engine, words.as_ptr(), 2);
+        let waits = gpu_engine_waits_here();
+        let readout = gpu_engine_pool_readout_then(pool, engine, words.as_ptr(), 2, Listener::of(told), 7);
         assert!(!readout.is_null(), "{}", last_error());
         assert_eq!(gpu_engine_readout_bytes(readout), 2 * TILE_BYTES);
         let (each, to) = (TILE_BYTES, into.as_mut_ptr());
-        assert!(!gpu_engine_readout_rows(readout, 0, each, each, 2, to, each), "not mapped yet");
-        let waits = gpu_engine_waits_here();
-        gpu_engine_readout_map_then(engine, readout, Listener::of(told), 7);
         let (on, wait) = TOLD.told();
         assert_ne!(on, std::thread::current().id(), "told on the engine's thread");
         assert_eq!(wait, 7, "by the number it was asked under");
@@ -935,32 +945,104 @@ fn the_c_abi_reads_out_the_tiles_its_words_name_and_who_asks_waits_for_no_gpu() 
         assert!(gpu_engine_readout_rows(readout, 0, each, each, 2, to, each), "{}", last_error());
         assert!(into == [bytes[1].as_slice(), &bytes[0]].concat());
         gpu_engine_readout_free(readout);
-        let none = [words[0], NO_TILE];
-        let refused = gpu_engine_pool_readout(pool, engine, none.as_ptr(), 2);
-        assert!(refused.is_null(), "a word of none");
-        let free = [words[0], at(pages[0], slots[0] + 2).word()];
-        assert!(gpu_engine_pool_readout(pool, engine, free.as_ptr(), 2).is_null(), "a slot free");
-        assert!(gpu_engine_pool_readout(pool, engine, words.as_ptr(), 0).is_null(), "no tile");
+        let refused = |words: &[u32], count| {
+            let never = Listener::of(told_nothing);
+            gpu_engine_pool_readout_then(pool, engine, words.as_ptr(), count, never, 0).is_null()
+        };
+        assert!(refused(&[words[0], NO_TILE], 2), "a word of none");
+        assert!(refused(&[words[0], at(pages[0], slots[0] + 2).word()], 2), "a slot free");
+        assert!(refused(&words, 0), "no tile");
         gpu_engine_pool_free(pool);
     }
 }
 
-// A readout whose device went before its wait is told all the same, and
-// its rows fail by why — the word the app lays those tiles as the pictures
+// 🚨A readout is asked with no wait for the engine's thread's turn, and
+// its wait for the GPU too: with that thread held by a body that waits
+// (a 16 s composite on the Galaxy Tab, 검증/메인PC 12-18 17:12), the ask
+// and the wait's handing both return, and the readout is told once the
+// thread is let go (the-ui-isolate-still-waits-for-the-gpu-in-places ①).
+// On an engine of the test's own: its thread is held.
+#[test]
+fn a_readout_is_asked_and_its_wait_handed_over_with_no_wait_for_the_engines_turn() {
+    use super::{a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_readout_then, gpu_engine_pool_store};
+    use crate::device::{gpu_engine_close, gpu_engine_open_first};
+    use crate::kernels::export::abi::{Readout, gpu_engine_readout_free, gpu_engine_readout_map_then};
+    use crate::testing::{a_device_of_its_own, last_error};
+    use std::sync::mpsc;
+    static ASKED: ToldOn = ToldOn::new();
+    static MAPPED: ToldOn = ToldOn::new();
+    extern "C" fn asked(wait: u64, _: bool) {
+        ASKED.tell(wait);
+    }
+    extern "C" fn mapped(wait: u64, _: bool) {
+        MAPPED.tell(wait);
+    }
+    /// What `ask` answers, from a thread of its own — or none within five
+    /// seconds, where it stood behind the held thread.
+    fn asked_aside<T: Send + 'static>(ask: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        let (answer, answered) = mpsc::channel();
+        std::thread::spawn(move || answer.send(ask()));
+        answered.recv_timeout(Duration::from_secs(5)).ok()
+    }
+    let _turn = a_device_of_its_own();
+    let bytes = le_bytes(&tile(0));
+    let (mut page, mut slot) = (u16::MAX, u16::MAX);
+    // SAFETY: the engine is this test's own, live till its close; the
+    // tile, page, slot and word are one each; the readout is left alone
+    // till each wait is told to have ended, and freed after the last.
+    unsafe {
+        let engine = gpu_engine_open_first();
+        assert!(!engine.is_null(), "{}", last_error());
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
+        let cel = gpu_engine_pool_cel(pool);
+        let stored =
+            gpu_engine_pool_store(pool, engine, cel, &bytes.as_ptr(), 1, &mut page, &mut slot, Listener::of(told_nothing), 0);
+        assert_eq!(stored, 1);
+        let word = at(page, slot).word();
+        let (go, held) = mpsc::channel::<()>();
+        (*engine).posted(move || held.recv().ok());
+        let (pool_at, engine_at) = (pool as usize, engine as usize);
+        let readout = asked_aside(move || {
+            let (pool, engine) = (pool_at as *mut Pool, engine_at as *const Engine);
+            gpu_engine_pool_readout_then(pool, engine, &word, 1, Listener::of(asked), 1) as usize
+        });
+        // ⛔Mutation: lent as it was → the ask stands behind the held body.
+        let readout = readout.expect("asked with the engine's thread held");
+        assert_ne!(readout, 0, "{}", last_error());
+        go.send(()).expect("let go");
+        assert_eq!(ASKED.told().1, 1, "told once the thread is let go");
+        let (go, held) = mpsc::channel::<()>();
+        (*engine).posted(move || held.recv().ok());
+        let handed = asked_aside(move || {
+            let engine = engine_at as *const Engine;
+            gpu_engine_readout_map_then(engine, readout as *mut Readout, Listener::of(mapped), 2);
+        });
+        // ⛔Mutation: the wait handed in a body lent for it → stands behind.
+        assert!(handed.is_some(), "the wait handed over with the thread held");
+        go.send(()).expect("let go");
+        assert_eq!(MAPPED.told().1, 2, "and told");
+        gpu_engine_readout_free(readout as *mut Readout);
+        gpu_engine_pool_free(pool);
+        gpu_engine_close(engine);
+    }
+}
+
+// A readout whose device went before its wait — before it was asked, so
+// the gather that comes behind it meets a device gone, whatever the
+// engine's thread got to first — is told all the same, and its rows fail
+// by why — the word the app lays those tiles as the pictures
 // they landed on for. On an engine of the test's own: a device that is
 // gone is gone for every test after it.
 #[test]
 fn a_readout_whose_device_is_gone_is_told_all_the_same_and_its_rows_fail_by_why() {
     use super::{
-        a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_readout,
+        a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_readout_then,
         gpu_engine_pool_store,
     };
     use crate::device::{
         gpu_engine_close, gpu_engine_gone, gpu_engine_lose, gpu_engine_open_first,
     };
-    use crate::kernels::export::abi::{
-        gpu_engine_readout_free, gpu_engine_readout_map_then, gpu_engine_readout_rows,
-    };
+    use crate::kernels::export::abi::{gpu_engine_readout_free, gpu_engine_readout_rows};
     use crate::testing::{a_device_of_its_own, last_error};
     static TOLD: ToldOn = ToldOn::new();
     extern "C" fn told(wait: u64, _: bool) {
@@ -982,10 +1064,9 @@ fn a_readout_whose_device_is_gone_is_told_all_the_same_and_its_rows_fail_by_why(
             gpu_engine_pool_store(pool, engine, cel, &bytes.as_ptr(), 1, &mut page, &mut slot, Listener::of(told_nothing), 0);
         assert_eq!(stored, 1);
         let word = at(page, slot).word();
-        let readout = gpu_engine_pool_readout(pool, engine, &word, 1);
-        assert!(!readout.is_null(), "{}", last_error());
         gpu_engine_lose(engine, false);
-        gpu_engine_readout_map_then(engine, readout, Listener::of(told), 0);
+        let readout = gpu_engine_pool_readout_then(pool, engine, &word, 1, Listener::of(told), 0);
+        assert!(!readout.is_null(), "{}", last_error());
         TOLD.told();
         let (each, to) = (TILE_BYTES, into.as_mut_ptr());
         assert!(!gpu_engine_readout_rows(readout, 0, each, each, 1, to, each));

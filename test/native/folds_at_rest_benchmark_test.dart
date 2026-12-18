@@ -105,23 +105,22 @@ void main() {
         'over8ms=${turns.where((turn) => turn > 8000).length}/${turns.length}';
 
     /// The tiles read back by their names, a batch a read.
-    List<int> readBack() {
+    Future<List<int>> readBack() async {
       final reads = <int>[];
       for (final asked in tiles.slices(batch)) {
         final watch = Stopwatch()..start();
-        ledger.held(
-          (hold) => ledger.pool.readout(
+        final readout = await ledger.held(
+          (hold) => ledger.pool.readingOut(
             hold.slotsOf(EngineTileLedger.landedCel, asked),
-          )
-            ..map()
-            ..free(),
+          ),
         );
+        readout.free();
         reads.add(watch.elapsedMicroseconds);
       }
       return reads;
     }
 
-    final asItIs = readBack();
+    final asItIs = await readBack();
     final before = ledger.pool.bytes;
     final asks = <int>[];
     final walls = <int>[];
@@ -151,7 +150,7 @@ void main() {
     print('FOLDREST batches idle=${turnsOf(idle)}');
     expect(ledger.pool.bytes, lessThan(before), reason: 'none folded');
 
-    final folded = readBack();
+    final folded = await readBack();
     print(
       'FOLDREST read batch=$batch n=${folded.length} '
       'as it is=${of(asItIs)} folded=${of(folded)}',

@@ -66,7 +66,7 @@ use crate::device::{Encoding, Engine, NoWaitHeld, Sent, let_go};
 use crate::fail;
 use crate::kernels::composite::{FOLDED, MadeOf, NO_TILE, TILE, TILE_BYTES, TileAt};
 use crate::kernels::fold::Fold;
-use crate::kernels::export::abi::{Readout, readout};
+use crate::kernels::export::abi::{Readout, readout_to_come};
 use crate::kernels::shared::room;
 use crate::kernels::write::Write;
 use crate::platform::{self, VideoMemory};
@@ -329,8 +329,9 @@ pub(crate) struct Pool {
     /// give each a place ([`Pool::settles_unwaited`]).
     foldings: Foldings,
     /// The unfold, compiled where a read first meets a tile that lies
-    /// folded ([`Pool::gathered`]).
-    fold: OnceLock<Option<Fold>>,
+    /// folded ([`Pool::gathered`]) — on the engine's thread, for a read
+    /// handed there too ([`Pool::read_out_then`]).
+    fold: Arc<OnceLock<Option<Fold>>>,
     /// The last move of a tile of its own ([`Pool::lies_at`]) — its
     /// making, till one moves —, by its number among every pool's
     /// (`folded::moved`): what a taking of where its tiles lie is told
@@ -687,7 +688,7 @@ impl Pool {
             folded_let_gos: 0,
             left_for_room: None,
             foldings: Foldings::default(),
-            fold: OnceLock::new(),
+            fold: Arc::default(),
             lying_as_of: folded::moved(),
         })
     }
@@ -1083,29 +1084,54 @@ impl Pool {
     }
 
     /// The tiles at `places`, each held, side by side in a buffer of their
-    /// own the CPU maps — a tile's bytes each, in order —, their copy
-    /// submitted and none of it waited for: what a readout maps once the
-    /// GPU is done, the wait the engine's thread's
-    /// (`gpu_engine_pool_readout`) — the copies the app keeps of what the
-    /// engine alone holds, taken while a hand rests with no wait on the
+    /// own the CPU maps — a tile's bytes each, in order —, gathered and
+    /// mapped on the engine's thread, its caller waiting for none of it
+    /// ([`Engine::posted`]): `then` is told the buffer, mapped, once the
+    /// GPU is done, or why there is none — the copies the app keeps of what
+    /// the engine alone holds, taken while a hand rests with no wait on the
     /// thread its frames are built on (🗣️관제 2026-11-12,
     /// a-lost-gpu-device-keeps-the-unsaved-tiles: 「붙잡으면 (B) 안에서
     /// 엔진 스레드 비동기로 옮긴 뒤 착지한다」).
     ///
-    /// 🚨THE BYTES ARE THE ONES EACH SLOT HOLDS AS THIS IS ASKED: the copy
-    /// is submitted here, ahead of whatever is submitted after it, so a
-    /// slot let go and written over meanwhile is read as it was — the tile
-    /// that was asked for, never the one that took its slot.
+    /// 🚨THE BYTES ARE THE ONES EACH SLOT HOLDS AS THIS IS ASKED: the books
+    /// are read here and the gather is handed over ahead of whatever is
+    /// handed the engine's thread after it, so a slot let go and written
+    /// over meanwhile is read as it was — the tile that was asked for,
+    /// never the one that took its slot.
     ///
-    /// Nothing where one is not held, or none is asked.
-    pub(crate) fn read_out(&self, engine: &Engine, places: &[TileAt]) -> Option<wgpu::Buffer> {
+    /// ↩️The gather was submitted in a body lent for it (`read_out`), and
+    /// its caller stood behind whatever held the engine's thread meanwhile:
+    /// a 16 s composite on the Galaxy Tab, and the app not answering
+    /// (the-ui-isolate-still-waits-for-the-gpu-in-places ①, 관제 12-18).
+    ///
+    /// Nothing handed over — nor `then` told — where one is not held, or
+    /// none is asked.
+    pub(crate) fn read_out_then(
+        &self,
+        engine: &Engine,
+        places: &[TileAt],
+        then: impl FnOnce(Result<wgpu::Buffer, String>) + Send + 'static,
+    ) -> Option<()> {
         self.all_held(places)?;
         if places.is_empty() {
             return fail("no tile to read out");
         }
-        let out = engine.readback(places.len() as u64 * TILE_BYTES);
-        self.gathered(engine, places, &out)?;
-        Some(out)
+        let bytes = places.len() as u64 * TILE_BYTES;
+        let handed = Sent((engine.clone(), self.gathering(places)));
+        engine.posted(move || {
+            let (engine, gathering) = handed.taken();
+            let out = engine.readback(bytes);
+            let gathered = gathering.gathered_into(&engine, &out);
+            match gathered {
+                Some(()) => engine.map_then(out, then),
+                // ⚠️No test reaches this: a gather of tiles held fails only
+                // where the unfold will not build. It stands so its caller
+                // is told all the same, never left waiting.
+                None => then(Err(crate::last_error())),
+            }
+            gathered
+        });
+        Some(())
     }
 
     /// Whether a tile is held at each of `places` ([`Self::holding`]).
@@ -2010,7 +2036,7 @@ impl Pictures {
     /// (2026-11-21).
     ///
     /// 🚨THE BOOKS LET GO BEFORE ITS WAIT: the copy out is submitted with
-    /// them held, ahead of whatever is submitted after ([`Pool::read_out`]),
+    /// them held, ahead of whatever is submitted after ([`Pool::gathered`]),
     /// and mapped once they are let go — a wait stands aside, and a body
     /// that takes the turn meanwhile may ask for the books
     /// ([`NoWaitHeld`] has the stand it made). ↩️They were held through the
@@ -2035,7 +2061,13 @@ impl Pictures {
             return Some(bytes);
         }
         engine.on_thread(|| {
-            let out = self.kept().pool.as_ref()?.read_out(engine, places)?;
+            let out = engine.readback(places.len() as u64 * TILE_BYTES);
+            {
+                let kept = self.kept();
+                let pool = kept.pool.as_ref()?;
+                pool.all_held(places)?;
+                pool.gathered(engine, places, &out)?;
+            }
             engine.mapped_into(&out, &mut bytes)
         })?;
         Some(bytes)
@@ -2463,32 +2495,48 @@ pub unsafe extern "C" fn gpu_engine_pool_read(
 }
 
 /// The `count` tiles `tiles` names — each a tile's word ([`TileAt::word`])
-/// — on their way back ([`Pool::read_out`]): their bytes as their slots
-/// hold them now, a tile's each, in order, for a readout to map once the
-/// GPU is done (`gpu_engine_readout_map_then`, the wait the engine's
-/// thread's) and hand over as rows of a tile's bytes
-/// (`gpu_engine_readout_rows`).
-/// Submits the work and waits for none of it. Null where one is not held
-/// or none is asked; see the last error.
+/// — on their way back ([`Pool::read_out_then`]): their bytes as their
+/// slots hold them now, a tile's each, in order, gathered and mapped on the
+/// engine's thread — its caller waiting for none of it, nor for that
+/// thread's turn — and handed over as rows of a tile's bytes
+/// (`gpu_engine_readout_rows`) once `then` is told, from that thread, with
+/// `wait` and whether they were mapped. Null where one is not held or none
+/// is asked — and `then` is not told; see the last error.
 ///
 /// # Safety
 /// `pool` and `engine` are live, the pool made on `engine` and its
-/// caller's alone (`gpu_engine_pool_new`); `tiles` holds `count` words.
+/// caller's alone (`gpu_engine_pool_new`); `tiles` holds `count` words;
+/// the readout is asked nothing, nor freed, till `then` is called, which
+/// is one any thread may call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_pool_readout(
+pub unsafe extern "C" fn gpu_engine_pool_readout_then(
     pool: *const Pool,
     engine: *const Engine,
     tiles: *const u32,
     count: usize,
+    then: Listener,
+    wait: u64,
 ) -> *mut Readout {
     // SAFETY: see the function's contract.
     let (pool, engine) = unsafe { (&*pool, &*engine) };
-    engine.on_thread(|| {
-        // SAFETY: `tiles` holds `count` words.
-        let places = unsafe { named(tiles, count) };
-        let out = places.and_then(|places| pool.read_out(engine, &places));
-        readout(engine, out, count as u64 * TILE_BYTES)
-    })
+    // SAFETY: `tiles` holds `count` words.
+    let Some(places) = (unsafe { named(tiles, count) }) else {
+        return std::ptr::null_mut();
+    };
+    let then = then.now();
+    let (readout, waited) = readout_to_come(engine, count as u64 * TILE_BYTES);
+    let told = move |ended: Result<wgpu::Buffer, String>| {
+        let mapped = ended.is_ok();
+        // SAFETY: the caller asks nothing of it till `then` (the contract).
+        unsafe { waited.end(ended) };
+        then.tell(wait, mapped);
+    };
+    if pool.read_out_then(engine, &places, told).is_none() {
+        // SAFETY: made above, and handed to no one.
+        unsafe { let_go(readout) };
+        return std::ptr::null_mut();
+    }
+    readout
 }
 
 /// The tiles the `count` words at `tiles` name, or nothing where one names

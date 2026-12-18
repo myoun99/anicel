@@ -357,8 +357,10 @@ fn on_the_engines_thread(body: &str) -> bool {
     // (`Pool::folds_next_unwaited`, `Pool::settles_unwaited`); a warp of a
     // picture hands its body over by `Engine::posted` too, the picture it
     // hands back kept unlaid till that body lays it (`dab::abi`'s
-    // `warped_unwaited`, H108).
-    const DOORS: [&str; 7] = [
+    // `warped_unwaited`, H108); and a readout of a pool's tiles, its books
+    // read where it is asked and its gather handed over
+    // (`Pool::read_out_then`).
+    const DOORS: [&str; 8] = [
         ".on_thread(",
         ".run_lent(",
         ".posted(",
@@ -366,6 +368,7 @@ fn on_the_engines_thread(body: &str) -> bool {
         ".folds_next_unwaited(",
         ".settles_unwaited(",
         " warped_unwaited(",
+        ".read_out_then(",
     ];
     DOORS.iter().any(|door| body.contains(door))
 }

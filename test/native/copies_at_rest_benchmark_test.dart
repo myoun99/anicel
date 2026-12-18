@@ -110,14 +110,14 @@ void main() {
     final keeps = <int>[];
     for (final asked in landed().slices(batch)) {
       final watch = Stopwatch()..start();
-      final readout = ledger.held(
-        (hold) => ledger.pool.readout(
+      final onItsWay = ledger.held(
+        (hold) => ledger.pool.readingOut(
           hold.slotsOf(EngineTileLedger.landedCel, asked),
         ),
       );
       submits.add(watch.elapsedMicroseconds);
       watch.reset();
-      readout.map();
+      final readout = await onItsWay;
       waits.add(watch.elapsedMicroseconds);
       watch.reset();
       readout.rows(

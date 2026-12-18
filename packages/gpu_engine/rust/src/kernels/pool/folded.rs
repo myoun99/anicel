@@ -44,7 +44,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use super::{Ahead, Bounds, Page, Pool, Slots, Spare, Stamps, let_go_on_the_pages_thread};
 use crate::device::{Engine, Sent};
@@ -1052,15 +1052,43 @@ impl Pool {
     }
 
     /// Copies the tiles named at `places`, each held, into `into` — a
-    /// tile's bytes each, in order — and submits: one as it is off its
-    /// slot, one that lies folded unfolded on the GPU first
-    /// (`fold/unfold.wgsl`). What is read of the pool is a tile's bytes,
-    /// whatever it lies as.
+    /// tile's bytes each, in order — and submits ([`Gathering::gathered_into`]).
     pub(super) fn gathered(&self, engine: &Engine, places: &[TileAt], into: &wgpu::Buffer) -> Option<()> {
-        let lying: Vec<TileAt> = places.iter().map(|&at| self.lies(at)).collect();
-        gathered_as_they_lie(engine, &self.buffers, &lying, into, |encoder, folded| {
+        self.gathering(places).gathered_into(engine, into)
+    }
+
+    /// The tiles named at `places`, each held, as the books say they lie
+    /// now — held apart from the pool for the thread that gathers them
+    /// ([`Pool::read_out_then`]).
+    pub(super) fn gathering(&self, places: &[TileAt]) -> Gathering {
+        Gathering {
+            pages: self.buffers.clone(),
+            lying: places.iter().map(|&at| self.lies(at)).collect(),
+            fold: Arc::clone(&self.fold),
+        }
+    }
+}
+
+/// Tiles to gather, held apart from their pool ([`Pool::gathering`]): its
+/// pages as they stood, where each tile lay on them, and the pool's unfold
+/// — what is read where the books are not, as a landing's write is
+/// (`Writing`).
+pub(crate) struct Gathering {
+    pages: Vec<wgpu::Buffer>,
+    lying: Vec<TileAt>,
+    fold: Arc<OnceLock<Option<Fold>>>,
+}
+
+impl Gathering {
+    /// Copies the tiles into `into` — a tile's bytes each, in order — and
+    /// submits: one as it is off its slot, one that lies folded unfolded on
+    /// the GPU first (`fold/unfold.wgsl`), the unfold compiled where a read
+    /// first meets one. What is read of the pool is a tile's bytes,
+    /// whatever it lies as.
+    pub(crate) fn gathered_into(&self, engine: &Engine, into: &wgpu::Buffer) -> Option<()> {
+        gathered_as_they_lie(engine, &self.pages, &self.lying, into, |encoder, folded| {
             let fold = kept_or_made(&self.fold, || Fold::new(engine)).as_ref()?;
-            fold.unfolded(engine, encoder, &self.buffers, folded)
+            fold.unfolded(engine, encoder, &self.pages, folded)
         })
     }
 }

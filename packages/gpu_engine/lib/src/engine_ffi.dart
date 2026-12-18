@@ -609,13 +609,17 @@ external bool poolRead(
     Pointer<Engine>,
     Pointer<Uint32>,
     Size,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
   )
->(symbol: 'gpu_engine_pool_readout')
-external Pointer<Readout> poolReadout(
+>(symbol: 'gpu_engine_pool_readout_then')
+external Pointer<Readout> poolReadoutThen(
   Pointer<Pool> pool,
   Pointer<Engine> engine,
   Pointer<Uint32> tiles,
   int count,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> then,
+  int wait,
 );
 
 @Native<Void Function(Pointer<Pool>, Uint64)>(
