@@ -223,6 +223,30 @@ void main() {
     });
   });
 
+  testWidgets('🚨a read of it anywhere that reads takes the pill down — '
+      'the store\'s word heard alone', (tester) async {
+    final back = await pump(tester);
+    await nothingElseThrows(() async {
+      final session = await onC1(tester);
+      final store = session.renderCaches.brushFrameStore;
+      final c1 = keyOf(session, 'c1');
+      expect(find.byKey(pill), findsOneWidget, reason: '⛔premise: asked');
+
+      back();
+      // Read by the store's own door, as a save's or a look's read is:
+      // nothing of the session moves — only the store's word that it
+      // reads now.
+      expect(store.bakedSurfaceOrNull(c1), isNotNull);
+      expect(store.isRefusedThisMoment(c1), isFalse);
+      await tester.pump();
+      await tester.pump();
+
+      // ⛔Mutation: the store's word unheard → the pill stands over a
+      // picture that reads, till something else moves.
+      expect(find.byKey(pill), findsNothing);
+    });
+  });
+
   testWidgets('🚨once its file is back the app reads it again by itself — '
       'the pill goes, nothing pressed', (tester) async {
     final back = await pump(tester);

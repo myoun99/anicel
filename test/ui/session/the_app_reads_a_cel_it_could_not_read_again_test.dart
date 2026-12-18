@@ -195,6 +195,22 @@ void main() {
     again.dispose();
   });
 
+  testWidgets('🚨a cel the store comes to refuse once it is up is heard — '
+      'a pass set with no note', (tester) async {
+    final again = UnreadCelsReadAgain(
+      noted: noted,
+      store: store,
+      unread: pictures..byTheStore = true,
+    );
+    expect(again.isSet, isFalse, reason: '⛔premise: none to read');
+
+    refused(cel('a'));
+    // ⛔Mutation: the store's mark unheard → nothing set till a screen
+    // notes one, and a cel only the store could not read stays blank.
+    expect(again.isSet, isTrue);
+    again.dispose();
+  });
+
   testWidgets('let go of, it reads nothing more', (tester) async {
     final again = UnreadCelsReadAgain(
       noted: noted,
