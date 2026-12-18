@@ -830,6 +830,14 @@ fn a_put_lays_the_set_it_names_and_nothing_else() {
     assert_same(&held(&out), &where_it_stands(made, stands));
 }
 
+/// A step under a hold run is refused: the hold keeps none of its chain,
+/// and what the chain would put is no picture.
+#[test]
+fn a_step_under_a_hold_run_is_refused() {
+    assert!(chained(tiles(|x, y| texel(99, x, y)), &[Op::Held]).is_none());
+    assert_eq!(crate::last_error(), "a step under a hold is run, and the hold keeps none of its chain");
+}
+
 /// A read or a put of a set the plan has not is refused, by its number.
 #[test]
 fn a_read_or_a_put_of_a_set_the_plan_has_not_is_refused() {
