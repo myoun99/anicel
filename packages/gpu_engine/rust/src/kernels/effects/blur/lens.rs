@@ -399,12 +399,13 @@ impl LensBlur {
     ///
     /// 🗣️관제 2026-12-19 (a-stroke-under-a-lens-blurs-the-whole-row-again):
     /// 「부분이 전체보다 싸지 않을 때는 전체로 돈다 — 그 갈림은 상수가 아니라 덮는
-    /// 넓이로」. 🔬What a run of a part takes goes as its pixels do (the
-    /// Surface, a new project's canvas, a 64 px stroke grown by twice the
-    /// radius: 6.7 · 5.5 · 6.7 · 10.9% of the whole's time for 0.5 · 1.8 ·
-    /// 5.6 · 11.4% of its pixels at radii 20 · 50 · 100 · 150), and the copy
-    /// of what lies under it is a word or two a pixel beside the gather's
-    /// rows of sums: a part is run wherever it is one.
+    /// 넓이로」. 🔬What a run put again takes goes as its tiles do, the copy
+    /// of what lies under it with it (the Surface, release, 2340×1654 at
+    /// the device's own pace, two tiles changed at the middle: 5.4 · 9.4 ·
+    /// 11.8 · 30.3 ms against 36.2 · 71.2 · 125.9 · 182.3 whole at radii
+    /// 20 · 50 · 100 · 150, 4.9 · 4.9 · 4.9 · 12.1% of the tiles; at 300
+    /// 99 against 344, 22.7%; at the most, 497.7, 250 against 518, 36.4%):
+    /// a part is run wherever it is one.
     pub(crate) fn put_again(rect: TileRect, picture: [i32; 4], lens: &Lens, changed: TileRect) -> Option<TileRect> {
         let lain = lain_on(rect, picture);
         let far = reach_of(lens.radius);
