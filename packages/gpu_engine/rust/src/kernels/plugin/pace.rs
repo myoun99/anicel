@@ -20,7 +20,7 @@
 //! multiply-add took a tenth of it), so a share spent on anything
 //! else takes less.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use fx_wgsl::{Frame, open};
 
@@ -88,6 +88,96 @@ impl Batches {
         } else if took > self.budget {
             self.size = (self.size / 2).max(1);
         }
+    }
+}
+
+/// A run's chunks, each a submit of its own, as they go to the device a
+/// batch at a time — as many as [`Batches`] says — and what each batch
+/// reads back once it is through ([`batched`], [`batched_then`]).
+pub(crate) trait Chunked: Send + 'static {
+    /// How a run of them ends.
+    type Ended: Send + 'static;
+
+    /// Whether a chunk is still to go.
+    fn goes_on(&self) -> bool;
+
+    /// Submits the next chunk, a submit of its own.
+    fn submit_next(&mut self, engine: &Engine);
+
+    /// What a batch reads back once its chunks are through — none where it
+    /// reads nothing but that they are.
+    fn told(&self) -> Option<wgpu::Buffer>;
+
+    /// How the run ended, by what the batch just through read back of
+    /// [`Self::told`] — nothing where it reads none: none where another
+    /// batch is to go.
+    fn heard(&mut self, told: &[u8]) -> Option<Self::Ended>;
+}
+
+/// `chunked`'s run, a batch at a time as `batches` says, what each batch
+/// tells waited for on the calling thread: how it ended — none where the
+/// device failed (the last error says). The run from words — the pace's
+/// probe, as the device is opened, and the tests (`Plugin::chunked`).
+pub(crate) fn batched<C: Chunked>(engine: &Engine, mut chunked: C, mut batches: Batches) -> Option<C::Ended> {
+    loop {
+        let began = Instant::now();
+        batch(engine, &mut chunked, &batches);
+        let told = match chunked.told() {
+            Some(told) => engine.read_buffer(&told)?,
+            None => engine.wait().map(|()| Vec::new())?,
+        };
+        batches.took(began.elapsed());
+        if let Some(ended) = chunked.heard(&told) {
+            return Some(ended);
+        }
+    }
+}
+
+/// [`batched`] with no wait for the GPU: a batch submitted, what it tells
+/// read and told back on the engine's thread ([`Engine::read_back`],
+/// [`Engine::done_back`]) — in turn behind what else it was handed
+/// meanwhile — and the next batch submitted there; `then` told how the run
+/// ended, back on that thread: nothing where a read failed.
+///
+/// 🚨WHY UNWAITED (card the-first-stroke-on-a-frame-come-to-runs-its-
+/// plugins-once, 관제 2026-11-25 순서 「told 막고 읽기 → 안 막게」): a
+/// plug-in's cut was read with a wait on the engine's thread, a batch at a
+/// time — 🔬4.3–5.6 ms a write of the measuring scene's after the double
+/// composite went (k2439, 6.1–10.7 before), every body handed the engine
+/// meanwhile standing behind it. ↩️Waited for till 2026-11-25
+/// ([`batched`], which the run from words keeps).
+pub(crate) fn batched_then<C: Chunked>(
+    engine: &Engine,
+    mut chunked: C,
+    mut batches: Batches,
+    then: impl FnOnce(&Engine, Option<C::Ended>) + Send + 'static,
+) {
+    let began = Instant::now();
+    batch(engine, &mut chunked, &batches);
+    let asked = chunked.told();
+    let heard = move |engine: &Engine, told: Option<Vec<u8>>| {
+        let Some(told) = told else {
+            return then(engine, None);
+        };
+        batches.took(began.elapsed());
+        match chunked.heard(&told) {
+            Some(ended) => then(engine, Some(ended)),
+            None => batched_then(engine, chunked, batches, then),
+        }
+    };
+    match asked {
+        Some(asked) => engine.read_back(&asked, heard),
+        None => engine.done_back(move |engine, done| heard(engine, done.then(Vec::new))),
+    }
+}
+
+/// Submits the next of `chunked`'s chunks, as many as `batches` takes.
+fn batch(engine: &Engine, chunked: &mut impl Chunked, batches: &Batches) {
+    for _ in 0..batches.size() {
+        if !chunked.goes_on() {
+            return;
+        }
+        chunked.submit_next(engine);
     }
 }
 

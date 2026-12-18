@@ -1695,16 +1695,40 @@ impl Engine {
         let back = Sent(self.clone());
         self.read_buffer_then(buffer, move |read| {
             let read = read.map(<[u8]>::to_vec);
-            let engine = back.taken();
-            let posted = Sent(engine.clone());
-            engine.posted(move || {
-                let engine = posted.taken();
+            back.taken().told_back(read, |engine, read| {
                 if read.is_none() {
                     fail::<()>("the GPU gave none of a read back");
                 }
-                then(&engine, read);
-                Some(())
+                then(engine, read);
             });
+        });
+    }
+
+    /// [`Self::read_back`] of nothing: once the GPU is through with all it
+    /// was handed, `then` told so back on the engine's thread, which waits
+    /// for none of it — false where it failed, its failure the last error
+    /// there. For a verb that asks the GPU again once its work is through
+    /// and reads none of it (`kernels::plugin::pace::batched_then`).
+    pub(crate) fn done_back(&self, then: impl FnOnce(&Engine, bool) + Send + 'static) {
+        let back = Sent(self.clone());
+        self.done_then(move |done| {
+            back.taken().told_back(done, |engine, done| {
+                if let Err(why) = &done {
+                    fail::<()>(why.clone());
+                }
+                then(engine, done.is_ok());
+            });
+        });
+    }
+
+    /// `then` told `told` back on the engine's thread, in turn behind the
+    /// bodies handed it meanwhile, in a body that ends well whatever `then`
+    /// does ([`Self::read_back`], [`Self::done_back`]).
+    fn told_back<T: Send + 'static>(self, told: T, then: impl FnOnce(&Engine, T) + Send + 'static) {
+        let posted = Sent(self.clone());
+        self.posted(move || {
+            then(&posted.taken(), told);
+            Some(())
         });
     }
 

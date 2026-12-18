@@ -234,7 +234,7 @@ pub unsafe extern "C" fn gpu_engine_plugin_reach(
 /// chunks are sized for alone.
 ///
 /// 🚨WHY UNWAITED (card the-first-stroke-on-a-frame-come-to-runs-its-
-/// plugins-once, 관제 2026-11-25): `chunked_then` in mod.rs has it — a run
+/// plugins-once, 관제 2026-11-25): `batched_then` in pace.rs has it — a run
 /// held the engine's thread for each batch's cut, and every body handed
 /// the engine meanwhile stood behind it. ↩️Till 2026-11-25 the run waited
 /// on the engine's thread and its caller with it — the app asked it on a
