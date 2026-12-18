@@ -17,6 +17,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/playback_cache_budget.dart';
 
+import '../../helpers/a_bar_that_has_learned_its_cuts.dart';
 import '../../helpers/draw_on_current_frame.dart';
 
 /// I-22: the green bar asks once per span of one picture, remembering
@@ -111,6 +112,7 @@ void main() {
       'the row\'s image is of the cel before it', (tester) async {
     await tester.runAsync(() async {
       final s = session();
+      learnEveryCutOf(s);
       addTearDown(s.dispose);
       final held = s.activeCutOrNull!;
       final key = s.brushFrameKeyForCut(
@@ -152,6 +154,7 @@ void main() {
   testWidgets('the timeline ruler reads the active cut', (tester) async {
     await tester.runAsync(() async {
       final s = session();
+      learnEveryCutOf(s);
       addTearDown(s.dispose);
       final held = s.activeCutOrNull!;
       final budget = budgetOf(s);
@@ -189,6 +192,7 @@ void main() {
       'frame', (tester) async {
     await tester.runAsync(() async {
       final s = twoRows();
+      learnEveryCutOf(s);
       addTearDown(s.dispose);
       final cut = s.activeCutOrNull!;
       BrushFrameKey celOf(String row) =>
@@ -232,6 +236,7 @@ void main() {
   ) async {
     await tester.runAsync(() async {
       final s = twoRows();
+      learnEveryCutOf(s);
       addTearDown(s.dispose);
       final cut = s.activeCutOrNull!;
       BrushFrameKey celOf(String row) =>

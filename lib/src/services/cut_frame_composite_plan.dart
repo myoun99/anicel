@@ -552,7 +552,7 @@ int _rowIndexOf(Cut cut, Layer row) => _stackOf(cut).indexOf(row.id);
 ///
 /// Kept by the stack itself, weakly: a cut's rows are frozen
 /// ([Cut.layers]), so an edit is a new list and the list is the whole
-/// invalidation story, as [compositeStructureSpansIn]'s tables are by
+/// invalidation story, as [knownCompositeStructureSpansIn]'s tables are by
 /// their cut.
 _PlanStack _stackOf(Cut cut) =>
     _planStacks[cut.layers] ??= _PlanStack(cut.layers);
@@ -1712,7 +1712,7 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
 ///
 /// Kept by the cut's instance: a cut is frozen, so an edit is a new cut and
 /// the instance is the whole invalidation story, as the structure tables'
-/// is (`compositeStructureSpansIn`). ⛔One cut, not one per cut held
+/// is (`knownCompositeStructureSpansIn`). ⛔One cut, not one per cut held
 /// weakly as those are: a tree for every frame of every cut the history
 /// holds would be held as long as it holds them.
 ///

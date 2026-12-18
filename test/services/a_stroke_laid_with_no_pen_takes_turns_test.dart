@@ -11,6 +11,7 @@ import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/placed_tile.dart';
 import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart';
 import 'package:anicel/src/services/brush_stroke_landing.dart';
+import 'package:anicel/src/services/step_aside.dart';
 
 /// 🗣️관제 2026-11-15 (card clip-vector-import-draws-with-the-c-brush):
 /// 「획을 조각내 여러 턴에 쌓고 마지막에 한 번 착지」 — a stroke laid with
@@ -22,9 +23,9 @@ void main() {
   const canvasSize = CanvasSize(width: 512, height: 256);
 
   // The turns of the event loop are what these watch; a test steps aside
-  // by a microtask unless it asks ([noPenStrokesYieldToTheEventLoop]).
-  setUp(() => noPenStrokesYieldToTheEventLoop = true);
-  tearDown(() => noPenStrokesYieldToTheEventLoop = false);
+  // by a microtask unless it asks ([stepsAsideToTheEventLoop]).
+  setUp(() => stepsAsideToTheEventLoop = true);
+  tearDown(() => stepsAsideToTheEventLoop = false);
 
   BitmapSurface empty() => BitmapSurface(
     canvasSize: canvasSize,

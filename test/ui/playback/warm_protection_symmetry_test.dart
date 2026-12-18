@@ -1,3 +1,4 @@
+import '../../helpers/a_bar_that_has_learned_its_cuts.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -134,6 +135,7 @@ void main() {
   /// its own, laid as the store lays it.
   Future<int> onePicture() async {
     final s = session();
+    learnEveryCutOf(s);
     addTearDown(s.dispose);
     final frame = (
       cut: s.activeCutOrNull!,
@@ -153,6 +155,7 @@ void main() {
     await tester.runAsync(() async {
       final picture = await onePicture();
       final s = session();
+      learnEveryCutOf(s);
       addTearDown(s.dispose);
       final budget = budgetOf(s);
       budget.debugSetPlaybackCacheBudgetBytes(picture);
@@ -198,6 +201,7 @@ void main() {
     await tester.runAsync(() async {
       final picture = await onePicture();
       final s = session();
+      learnEveryCutOf(s);
       addTearDown(s.dispose);
       final budget = budgetOf(s);
       budget.debugSetPlaybackCacheBudgetBytes(picture);
@@ -231,6 +235,7 @@ void main() {
 
   testWidgets('the warm and the budget read ONE order', (tester) async {
     final s = session();
+    learnEveryCutOf(s);
     addTearDown(s.dispose);
     final activeCut = s.activeCutOrNull!;
 
@@ -259,6 +264,7 @@ void main() {
       'ready-by-definition when there is nothing to bake', (tester) async {
     await tester.runAsync(() async {
       final s = session();
+      learnEveryCutOf(s);
       addTearDown(s.dispose);
       final activeCut = s.activeCutOrNull!;
       final budget = budgetOf(s);
@@ -318,6 +324,7 @@ void main() {
   testWidgets('a track gap is ready by definition — playback there draws '
       'the background and nothing else', (tester) async {
     final s = session();
+    learnEveryCutOf(s);
     addTearDown(s.dispose);
 
     expect(
