@@ -26,7 +26,8 @@
 # kind of run says the ceiling it holds the turn with (2026-12-16) · a
 # cargo run in the turn runs at Idle (2026-12-18) · a turn taken on a drive
 # under the free GB it is given empties the crate folder first, never the
-# hook's, and says so (유저 2026-12-18).
+# hook's, and says so (유저 2026-12-18) · the floor is tool/build_floor.sh's,
+# and run by itself, as CI's keep job runs it, lays the same (the same day).
 #
 # usage: bash tool/cargo_turn_test.sh
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -36,10 +37,10 @@ STAGE="$TMP/stage"
 LANE="$TMP/lane"
 LOG="$TMP/calls"
 mkdir -p "$STAGE/tool" "$TMP/bin"
-cp "$HERE/cargo_turn.sh" "$HERE/machine_folder.sh" "$HERE/measure_window.sh" \
+cp "$HERE/cargo_turn.sh" "$HERE/build_floor.sh" "$HERE/machine_folder.sh" "$HERE/measure_window.sh" \
   "$HERE/at_idle.sh" "$STAGE/tool/"
 git -C "$STAGE" init -q
-git -C "$STAGE" -c user.name=t -c user.email=t@t add tool/cargo_turn.sh \
+git -C "$STAGE" -c user.name=t -c user.email=t@t add tool/cargo_turn.sh tool/build_floor.sh \
   tool/machine_folder.sh tool/measure_window.sh tool/at_idle.sh
 # The machine's folder, the run's own: a measurement window open on this
 # machine is not this run's to wait for.
@@ -704,6 +705,25 @@ check "and it says so" \
 check "the hook's folder is never emptied" \
   "$([ -e "${WANT_TARGET}-hook/copies/k/engine.dll" ] \
     && ! grep -q emptied "$TMP/hook.err"; echo $?)"
+
+# 19 (card ci-shards-build-the-engine-cold, 2026-12-18): the floor is one
+# script's, tool/build_floor.sh, and run by itself on a target folder — as
+# CI's keep job runs it on the hook folder it keeps — it lays the same
+# floor and says so; with no folder it says what it wants.
+K="$TMP/kept"
+KD="$K/release/deps"
+mkdir -p "$KD"
+for i in 1 2 3 4; do built "$KD" kept "0000000000000ab$i" $((100 - i)); done
+bash "$STAGE/tool/build_floor.sh" "$K" 2>"$TMP/kept.err"
+code=$?
+check "run by itself, the floor takes the oldest of four" \
+  "$([ "$code" -eq 0 ] && [ -z "$(ls "$KD" | grep 0000000000000ab1)" ] \
+    && [ "$(ls "$KD" | grep -c '^\(lib\)\?kept-')" -eq 9 ]; echo $?)"
+check "and says so, as itself" \
+  "$(grep -q '^build_floor: the floor took 1 build(s) out' "$TMP/kept.err"; echo $?)"
+bash "$STAGE/tool/build_floor.sh" "$TMP/nowhere" 2>/dev/null
+check "a folder that is not there is the caller's mistake (exit 2)" \
+  "$([ $? -eq 2 ]; echo $?)"
 
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

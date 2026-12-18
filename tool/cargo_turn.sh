@@ -98,48 +98,14 @@
 # (tool/affected_tests.dart, kSilentBatch) before a test of it had run. A
 # killed waiter's ticket goes when the next waiter finds its process gone.
 #
-# 🚨A FLOOR UNDER EVERY FOLDER OF BUILDS (관제 2026-11-14 07:09 · 08:35,
-# card the-shared-crate-target-never-shrinks-itself): before a holder gives
-# the turn back, each folder of builds — a profile's `deps` and `examples`,
-# the host's and every target's — keeps each crate's last 3 builds, one
-# hash being one build, and the rest goes with its `.fingerprint`. Nothing
-# took them out: the crate folder filled C: to 99 % on 11-08, 11-12 and
-# 11-14, and each time someone ran `cargo clean` by hand — that day 16.5 GB
-# in two days, 6.5 GB of it test binaries' pdbs, three of the engine's
-# 150–163 MB each an hour. What the holder just built is the newest, and
-# stays; a crate with a build or two is not touched; `build/` and the hook's
-# `copies/` are not either. Counted per crate, as the hook keeps its copies
-# (hook/shared_copies.dart, kKeptCopies): only the builds made per checkout
-# overflow, and a toolchain's whole old set goes by the same law.
-# ⚖️「LAST」 IS WHEN IT WAS BUILT, chosen knowingly: when a build was last
-# READ cannot be told here — on Windows every look at a file through
-# bash's `stat` or `find` makes its read time now (measured that day: old,
-# then now, on the next look), so the floor's own look would make every
-# build just used. A build a checkout keeps running unchanged goes first
-# then, and costs that checkout one build.
-# ⚠️A TEST BINARY'S PDB GOES WITH IT: a dump from a binary past the floor
-# cannot be read after. Copy the pdb out before the next turn to keep it.
-# 🆕A BUILD THAT RUNS KEEPS ONE (관제 2026-11-26 19:58, card
-# the-main-pc-c-drive-keeps-filling-up): eight of a test binary were still
-# too many — a dev clean's 5.4 GB came back in two and a half hours, C: at
-# 18 GB that evening, one binary and its pdb ~400 MB a build (21 builds of
-# gpu_engine_core's tests, 16 of fx_plugin's). So a build with a file that
-# runs — `<crate>-<hash>.exe`, or `<crate>-<hash>` with no extension off
-# Windows — keeps only its crate's newest, and does not count against the
-# three a library keeps. What the holder just ran is that newest; another
-# checkout's binary costs it a link on its next run. The holder says what
-# went, with the size of the folders of builds before and after.
-# 🗣️THREE, NOT EIGHT (유저 2026-12-18, card the-main-pc-c-drive-keeps-
-# filling-up-Q12 「둘 다」): that evening the main PC's two folders held
-# 27.5 GB (15.1 the crate folder's, 12.4 the hook's), up from 22.6 on
-# 12-08, with C: at 7.6 GB free — and no crate past its eight: the floor
-# held, and eight was the number that let them grow. Of the folders of
-# builds' 23.6 GB (17 folders, read by each build's time that night) the
-# builds past each crate's third were 5.7 GB. The cost, not measured: a
-# crate whose build three others pushed out is built again by the checkout
-# that comes back to it.
+# 🚨A FLOOR UNDER EVERY FOLDER OF BUILDS: before a holder gives the turn
+# back, each crate keeps its last 3 builds in every folder of builds of the
+# shared target, and the rest goes — tool/build_floor.sh says what it is
+# and why (it lays the same floor on the folder CI keeps).
 #
-# 🗣️A DRIVE UNDER 15 GB EMPTIES THE CRATE FOLDER (the same answer): when a
+# 🗣️A DRIVE UNDER 15 GB EMPTIES THE CRATE FOLDER (유저 2026-12-18, card
+# the-main-pc-c-drive-keeps-filling-up-Q12 「둘 다」, the answer that took
+# the floor from eight to three): when a
 # cargo takes the crate folder's turn and the drive it is on has less than
 # 15 GB free, the folder goes whole before the run, which builds it from
 # cold — what was done by hand on 11-08, 11-12 and 11-14, as a cargo clean.
@@ -162,6 +128,8 @@ TOOL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$TOOL_DIR/machine_folder.sh"
 . "$TOOL_DIR/measure_window.sh"
 . "$TOOL_DIR/at_idle.sh"
+FLOOR_WHO=cargo_turn
+. "$TOOL_DIR/build_floor.sh"
 COMMON="$(git -C "$TOOL_DIR" rev-parse --path-format=absolute --git-common-dir)" || {
   echo "cargo_turn: $TOOL_DIR is not in a git checkout" >&2
   exit 2
@@ -188,10 +156,6 @@ case "$FOLDER" in
 esac
 # Longer than a cold debug and release build with every test after it.
 STALE_MINUTES=120
-# The builds each crate keeps in a folder of builds (the head: A FLOOR).
-KEPT_BUILDS=3
-# The builds that run each crate keeps (the head: A BUILD THAT RUNS).
-KEPT_RUNNABLE=1
 # The free GB under which the crate folder goes whole (the head: A DRIVE
 # UNDER 15 GB).
 CLEAN_UNDER_GB="${CARGO_TURN_CLEAN_UNDER_GB:-15}"
@@ -258,69 +222,7 @@ first_in_line() {
   done
 }
 
-# When each file in the folder $1 was built, and its name, a line each.
-built_in() {
-  find "$1" -maxdepth 1 -type f -printf '%T@ %f\n' 2>/dev/null \
-    || (cd "$1" && stat -f '%m %N' -- * 2>/dev/null)  # the Mac's find has no -printf
-}
-
-# The hashes of the folder of builds $1 past each crate's last KEPT_BUILDS,
-# and its builds that run past its last KEPT_RUNNABLE.
-# The dep-info names a build's crate as it is (a library's files are
-# lib<crate>); a build without one goes by its own name, and so is only
-# ever kept.
-builds_past_the_floor() {
-  built_in "$1" | awk '
-    match($2, /-[0-9a-f]{16}(\.|$)/) {
-      hash = substr($2, RSTART + 1, 16)
-      rest = substr($2, RSTART + 17)
-      if ($1 > built[hash]) built[hash] = $1
-      if (rest == ".d" || !(hash in crate))
-        crate[hash] = substr($2, 1, RSTART - 1)
-      if (rest == "" || rest == ".exe") runs[hash] = 1
-    }
-    END {
-      for (hash in built) print crate[hash], built[hash], hash, (hash in runs)
-    }
-  ' | LC_ALL=C sort -k1,1 -k2,2nr \
-    | awk -v keep="$KEPT_BUILDS" -v keep_runs="$KEPT_RUNNABLE" '
-    $1 != crate { crate = $1; kept = 0; ran = 0 }
-    $4 && ++ran > keep_runs { print $3; next }
-    ++kept > keep { print $3 }
-  '
-}
-
-# Runs $@ with every folder of builds of the shared target after it: a
-# profile's `deps` and `examples`, the host's and every target's.
-with_folders_of_builds() {
-  "$@" "$SHARED_TARGET"/*/deps "$SHARED_TARGET"/*/examples \
-    "$SHARED_TARGET"/*/*/deps "$SHARED_TARGET"/*/*/examples
-}
-
-# The size of the folders $@ together, in MB.
-megabytes_of() {
-  du -sk "$@" 2>/dev/null | awk '{ s += $1 } END { printf "%d", s / 1024 }'
-}
-
-# Lays the floor in each of the folders $@, and says what it took out.
-floor_folders() {
-  local folder hash before gone=0
-  for folder in "$@"; do
-    [ -d "$folder" ] || continue
-    for hash in $(builds_past_the_floor "$folder"); do
-      # Only when something goes: a look at every folder is seconds.
-      [ "$gone" -gt 0 ] || before="$(megabytes_of "$@")"
-      rm -f "$folder"/*-"$hash" "$folder"/*-"$hash".*
-      rm -rf "${folder%/*}/.fingerprint"/*-"$hash"
-      gone=$((gone + 1))
-    done
-  done
-  [ "$gone" -gt 0 ] || return 0
-  echo "cargo_turn: the floor took $gone build(s) out —" \
-    "$before MB → $(megabytes_of "$@") MB in its folders of builds" >&2
-}
-
-floor_shared_target() { with_folders_of_builds floor_folders; }
+floor_shared_target() { floor_target "$SHARED_TARGET"; }
 
 # The GB free on the drive that holds $1, whole.
 free_gb() {

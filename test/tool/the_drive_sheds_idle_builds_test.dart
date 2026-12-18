@@ -25,7 +25,8 @@ void main() {
   test('🚨the floor keeps three builds a crate, and the drive empties the '
       'crate folder under 15 GB', () {
     final turn = read('tool/cargo_turn.sh');
-    expect(turn, contains('\nKEPT_BUILDS=3\n'));
+    expect(read('tool/build_floor.sh'), contains('\nKEPT_BUILDS=3\n'));
+    expect(turn, contains(r'. "$TOOL_DIR/build_floor.sh"'));
     expect(
       turn,
       contains(r'CLEAN_UNDER_GB="${CARGO_TURN_CLEAN_UNDER_GB:-15}"'),
