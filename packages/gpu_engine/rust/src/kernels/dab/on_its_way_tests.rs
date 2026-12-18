@@ -12,7 +12,8 @@ use super::{
     DabSpec, NO_STEP, StepSpec, Table, Texture, gpu_engine_blurs_free, gpu_engine_blurs_new,
     gpu_engine_dab_table_free, gpu_engine_dab_table_new, gpu_engine_dab_texture_free, gpu_engine_dab_texture_new,
     gpu_engine_mix_ground, gpu_engine_rub_ground,
-    gpu_engine_stroke_clear, gpu_engine_stroke_free, gpu_engine_stroke_land, gpu_engine_stroke_land_blur,
+    gpu_engine_stroke_bytes, gpu_engine_stroke_clear, gpu_engine_stroke_free, gpu_engine_stroke_holds,
+    gpu_engine_stroke_place, gpu_engine_stroke_land, gpu_engine_stroke_land_blur,
     gpu_engine_stroke_land_blur_unwaited, gpu_engine_stroke_land_unwaited, gpu_engine_stroke_mixed,
     gpu_engine_stroke_new, gpu_engine_stroke_pile, gpu_engine_stroke_rub, piled,
 };
@@ -411,6 +412,47 @@ fn a_pile_refused_is_told_by_what_reads_the_stroke_next() {
         assert_eq!(was_put(732), Some(true), "a stroke cleared lands again");
         assert_eq!(pixel(&read(&own, at), 10, 10), INK);
         gpu_engine_dab_texture_free(tip);
+        close(own);
+    }
+}
+
+// 🚨A stroke is put away with no wait for the engine's thread's turn: its
+// clear, the paper of the brush in hand placed on it and its bytes — the
+// memory window's — all return while that thread stands still. What was
+// handed before reads it as it was, what is handed after finds it cleared
+// (the-ui-isolate-still-waits-for-the-gpu-in-places ②d).
+#[test]
+fn a_stroke_is_put_away_with_no_wait_for_the_engines_turn() {
+    // SAFETY: the engine is this test's own, live till its close; the paper
+    // is let go of after what reads it.
+    unsafe {
+        let own = open();
+        let paper = gpu_engine_dab_texture_new(CORNERS.as_ptr(), 2);
+        assert!(!paper.is_null(), "{}", last_error());
+        pile(&own, &[square([0, 0, 64, 64], INK)]);
+        assert_eq!(done_here(&*own.engine), Ok(()));
+        let pages = gpu_engine_stroke_bytes(own.stroke);
+        assert!(pages > 0, "⛔premise: its pages are made");
+        let stand = gpu_engine_stand_hold(own.engine);
+        let (landed, before) = land(&own, NO_TILE, WHOLE, std::ptr::null(), Some(751));
+        assert_eq!(landed, 1, "{}", last_error());
+        gpu_engine_stroke_clear(own.stroke, own.engine);
+        gpu_engine_stroke_place(own.stroke, own.engine, paper);
+        assert_eq!(gpu_engine_stroke_bytes(own.stroke), pages, "its pages stay");
+        pile(&own, &[square([64, 64, 96, 96], INK)]);
+        let (landed, after) = land(&own, NO_TILE, WHOLE, std::ptr::null(), Some(752));
+        assert_eq!(landed, 1, "{}", last_error());
+        // ⛔Mutation: any of them lent as it was → it stands behind the
+        // thread that stands still.
+        assert!(gpu_engine_stand_let(stand), "putting a stroke away waited for the engine's thread");
+        assert_eq!(done_here(&*own.engine), Ok(()));
+        assert_eq!((was_put(751), was_put(752)), (Some(true), Some(true)));
+        let (before, after) = (read(&own, before), read(&own, after));
+        assert_eq!(pixel(&before, 10, 10), INK, "landed before the clear: the stroke as it was");
+        assert_eq!(pixel(&after, 80, 80), INK);
+        assert_eq!(pixel(&after, 10, 10)[3], 0, "piled after the clear: nothing of what was before");
+        assert!(gpu_engine_stroke_holds(own.stroke, own.engine, paper), "the paper is placed");
+        gpu_engine_dab_texture_free(paper);
         close(own);
     }
 }

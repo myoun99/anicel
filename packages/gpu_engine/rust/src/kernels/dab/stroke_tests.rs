@@ -290,6 +290,11 @@ fn a_second_tip_piles_on_a_plane_that_starts_at_nothing() {
     let dab = square([10, 10, 20, 20], RED);
     f.stroke.pile(f.engine, &[dab], None, Some((multiply, 1.0))).expect("a pile");
     assert_eq!(f.stroke.levels.len(), 1);
+    // What is counted as each page is made is what the pages are: the
+    // planes', the view's and the second plane's.
+    let of = |pages: &[wgpu::Buffer]| pages.iter().map(wgpu::Buffer::size).sum::<u64>();
+    assert_eq!(f.stroke.bytes(), of(&f.stroke.planes) + of(&f.stroke.view) + of(&f.stroke.levels));
+    assert!(of(&f.stroke.planes) > 0 && of(&f.stroke.view) > 0, "LIVENESS");
     let landed = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, true);
     assert_eq!(landed, vec![(Change::Same, None, None)]);
 }
@@ -396,8 +401,8 @@ fn a_rub_zeroes_the_pages_it_makes_where_it_makes_them() {
 fn a_page_made_over_a_drivers_byte_holds_it_till_it_is_zeroed() {
     let f = fixture();
     DRIVER_HANDS.set(Some(0xA5));
-    let (mut made, mut unzeroed) = (Vec::new(), Vec::new());
-    let page = super::make_pages(f.engine, (&mut made, &mut unzeroed), 1, TILE_BYTES, "a test's page");
+    let (mut made, mut unzeroed, counted) = (Vec::new(), Vec::new(), Default::default());
+    let page = super::make_pages(f.engine, (&mut made, &mut unzeroed, &counted), 1, TILE_BYTES, "a test's page");
     DRIVER_HANDS.set(None);
     page.expect("a page");
     let held = f.engine.read_buffer(&made[0]).expect("read the page back");

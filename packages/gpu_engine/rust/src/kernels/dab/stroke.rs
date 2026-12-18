@@ -44,6 +44,7 @@ mod tests;
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::blur::{Blurs, Cover, blurs_anything, window_of};
 use super::landing::{self, Asked, Finished, Laid, Landed, Over, box_of, under_of};
@@ -75,6 +76,10 @@ pub(crate) struct Stroke {
     /// what the driver handed over (platform/vulkan.rs), where a pile adds
     /// to what its planes hold and a clear zeroes only what was written.
     unzeroed: Vec<wgpu::Buffer>,
+    /// The bytes of the pages made, counted as each is ([`make_pages`]):
+    /// what any thread may ask while the engine's works on the stroke
+    /// ([`Stroke::bytes_at`]).
+    counted: AtomicU64,
     /// Each tile reached, in the slot the count made it: the slots are taken
     /// in order, so the count says where each page's written ones end.
     tiles: HashMap<(i32, i32), TileAt>,
@@ -102,6 +107,7 @@ impl Stroke {
             view: Vec::new(),
             levels: Vec::new(),
             unzeroed: Vec::new(),
+            counted: AtomicU64::new(0),
             tiles: HashMap::new(),
             mixes: Mixes::new(engine),
             mixing: Mixing::default(),
@@ -123,8 +129,9 @@ impl Stroke {
     /// screen-61-ms-on-the-surface) read the clear of its 24 MiB in the
     /// first stroke's frame.
     pub(crate) fn page_ahead(&mut self, engine: &Engine) -> Option<()> {
-        make_pages(engine, (&mut self.planes, &mut self.unzeroed), 1, PLANE_TILE_BYTES, "stroke planes")?;
-        make_pages(engine, (&mut self.view, &mut self.unzeroed), 1, TILE_BYTES, "stroke view")?;
+        let counted = &self.counted;
+        make_pages(engine, (&mut self.planes, &mut self.unzeroed, counted), 1, PLANE_TILE_BYTES, "stroke planes")?;
+        make_pages(engine, (&mut self.view, &mut self.unzeroed, counted), 1, TILE_BYTES, "stroke view")?;
         self.zeroed(engine);
         Some(())
     }
@@ -150,9 +157,21 @@ impl Stroke {
     }
 
     /// The bytes of the pages made.
+    #[cfg(test)]
     pub(crate) fn bytes(&self) -> u64 {
-        let of = |pages: &[wgpu::Buffer]| pages.iter().map(wgpu::Buffer::size).sum::<u64>();
-        of(&self.planes) + of(&self.view) + of(&self.levels)
+        self.counted.load(Ordering::Relaxed)
+    }
+
+    /// The bytes of the pages `stroke` has made, on any thread: its count
+    /// alone is read, whatever the engine's thread does with the rest of it
+    /// meanwhile.
+    ///
+    /// # Safety
+    /// `stroke` is live.
+    pub(crate) unsafe fn bytes_at(stroke: *const Self) -> u64 {
+        // SAFETY: see the function's contract; no reference is made to the
+        // stroke, which a body of the engine's thread may be changing.
+        unsafe { &*std::ptr::addr_of!((*stroke).counted) }.load(Ordering::Relaxed)
     }
 
     /// Piles `dabs`, in their order, over `paper`, with a second tip shown
@@ -220,7 +239,7 @@ impl Stroke {
         }
         self.reach(engine, dabs)?;
         if second.is_some() {
-            let levels = (&mut self.levels, &mut self.unzeroed);
+            let levels = (&mut self.levels, &mut self.unzeroed, &self.counted);
             make_pages(engine, levels, self.planes.len(), TILE_BYTES, "stroke levels")?;
         }
         self.zeroed(engine);
@@ -256,8 +275,9 @@ impl Stroke {
             }
         }
         let pages = self.tiles.len().div_ceil(TILES_A_PAGE);
-        make_pages(engine, (&mut self.planes, &mut self.unzeroed), pages, PLANE_TILE_BYTES, "stroke planes")?;
-        make_pages(engine, (&mut self.view, &mut self.unzeroed), pages, TILE_BYTES, "stroke view")
+        let counted = &self.counted;
+        make_pages(engine, (&mut self.planes, &mut self.unzeroed, counted), pages, PLANE_TILE_BYTES, "stroke planes")?;
+        make_pages(engine, (&mut self.view, &mut self.unzeroed, counted), pages, TILE_BYTES, "stroke view")
     }
 
     /// The next slot given to `coordinate` — or nothing, where it has one:
@@ -304,7 +324,7 @@ impl Stroke {
             met.extend(tiles_of(window).filter_map(|coordinate| self.given(coordinate)));
         }
         let pages_made = self.tiles.len().div_ceil(TILES_A_PAGE);
-        let planes = (&mut self.planes, &mut self.unzeroed);
+        let planes = (&mut self.planes, &mut self.unzeroed, &self.counted);
         make_pages(engine, planes, pages_made, PLANE_TILE_BYTES, "stroke planes")?;
         self.zeroed(engine);
         if !met.is_empty() {
@@ -495,12 +515,13 @@ thread_local! {
 
 /// Makes `pages` of `tile_bytes` tiles, those not made yet, each as the
 /// pool makes its own ([`pool::page_made`]) and among `unzeroed` till a pass
-/// runs ([`Stroke::zeroed`]) — nothing where the device refuses one. Each
-/// is told as made where it was asked ([`pool::page_made`]).
+/// runs ([`Stroke::zeroed`]), its bytes `counted` — nothing where the
+/// device refuses one. Each is told as made where it was asked
+/// ([`pool::page_made`]).
 #[track_caller]
 fn make_pages(
     engine: &Engine,
-    (made, unzeroed): (&mut Vec<wgpu::Buffer>, &mut Vec<wgpu::Buffer>),
+    (made, unzeroed, counted): (&mut Vec<wgpu::Buffer>, &mut Vec<wgpu::Buffer>, &AtomicU64),
     pages: usize,
     tile_bytes: u64,
     label: &str,
@@ -513,6 +534,7 @@ fn make_pages(
         if let Some(byte) = DRIVER_HANDS.get() {
             engine.queue.write_buffer(&page, 0, &vec![byte; page.size() as usize]);
         }
+        counted.fetch_add(page.size(), Ordering::Relaxed);
         unzeroed.push(page.clone());
         made.push(page);
     }

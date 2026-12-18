@@ -289,20 +289,29 @@ pub unsafe extern "C" fn gpu_engine_dab_table_free(table: *mut Table) {
 /// it, so its first dab writes none of it (card the-first-stroke-after-
 /// launch-holds-one-screen-61-ms-on-the-surface). Handed to the engine's
 /// thread, waiting for none of it, ahead of the piles handed after it,
-/// which find it placed.
+/// which find it placed — the stroke read there too, behind what was handed
+/// before: the clear that put it to rest may be on its way still
+/// ([`gpu_engine_stroke_clear`]).
 ///
 /// A placing that fails tells no one: the first pile that reads the paper
 /// places it, as it did before any was placed ahead, and is told by
 /// what reads the stroke next if it fails.
 ///
 /// # Safety
-/// `stroke`, `engine` and `paper` are live, the stroke made on `engine`, and
-/// no pile of it is on its way.
+/// `stroke`, `engine` and `paper` are live, the stroke made on `engine` and
+/// let go of after this (`gpu_engine_stroke_free`).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_stroke_place(stroke: *const Stroke, engine: *const Engine, paper: *const Texture) {
     // SAFETY: see the function's contract.
-    let (plans, engine, paper) = unsafe { ((*stroke).plans(), &*engine, (*paper).clone()) };
-    engine.posted(placed_ahead(plans, engine, paper));
+    let (engine, paper) = unsafe { (&*engine, (*paper).clone()) };
+    let handed = Sent((engine.clone(), stroke, paper));
+    engine.posted(move || {
+        let (engine, stroke, paper) = handed.taken();
+        // SAFETY: let go of on this thread, after this (the contract), and
+        // changed on it alone.
+        let plans = unsafe { &*stroke }.plans();
+        placed_ahead(plans, &engine, paper)()
+    });
 }
 
 /// [`gpu_engine_stroke_place`] on the blur brush's plan.
@@ -325,8 +334,9 @@ pub unsafe extern "C" fn gpu_engine_blurs_place(blurs: *const Blurs, engine: *co
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_stroke_holds(stroke: *const Stroke, engine: *const Engine, paper: *const Texture) -> bool {
     // SAFETY: see the function's contract.
-    let (plans, engine, paper) = unsafe { ((*stroke).plans(), &*engine, &*paper) };
-    engine.on_thread(|| plans.holds(paper))
+    let (engine, paper) = unsafe { (&*engine, &*paper) };
+    // SAFETY: see the function's contract; changed on this thread alone.
+    engine.on_thread(|| unsafe { &*stroke }.plans().holds(paper))
 }
 
 /// Test seam: [`gpu_engine_stroke_holds`] of the blur brush's plan.
@@ -392,31 +402,47 @@ pub unsafe extern "C" fn gpu_engine_stroke_free(stroke: *mut Stroke) {
     unsafe { let_go(stroke) };
 }
 
-/// The bytes of `stroke`'s pages.
+/// The bytes of `stroke`'s pages, as they are counted where they are made
+/// ([`Stroke::bytes_at`]): asked on any thread, waiting for no turn of the
+/// engine's — a pile on its way may be making one.
 ///
-/// ⚠️Read where it is called: of a stroke at rest alone — cleared, which
-/// waits for every pile handed over before (`gpu_engine_stroke_clear`), so
-/// none writes its pages meanwhile (`gpu_engine_stroke_pile`).
+/// ↩️Till 2026-12-19 the pages themselves were read where it was called,
+/// which was safe of a stroke at rest alone, its clear waiting for every
+/// pile handed over before.
 ///
 /// # Safety
-/// `stroke` is live, and no pile of it is on its way.
+/// `stroke` is live.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_stroke_bytes(stroke: *const Stroke) -> u64 {
     // SAFETY: see the function's contract.
-    unsafe { &*stroke }.bytes()
+    unsafe { Stroke::bytes_at(stroke) }
 }
 
 /// Clears what `stroke` wrote and lets its tiles go; the pages stay.
+/// Handed to the engine's thread, its caller waiting for none of it
+/// ([`Engine::posted`]): what was handed there before — its piles, its
+/// landings on their way — reads it as it was, and what is handed after
+/// finds it cleared.
+///
+/// 🚨WHY UNWAITED (card the-ui-isolate-still-waits-for-the-gpu-in-places
+/// ②d, 2026-12-19): every pen-up puts its stroke away, and the UI's thread
+/// waited there for all the engine's had before it.
 ///
 /// # Safety
-/// `stroke` and `engine` are live.
+/// `stroke` and `engine` are live, the stroke made on it and let go of
+/// after this (`gpu_engine_stroke_free`).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_stroke_clear(stroke: *mut Stroke, engine: *const Engine) {
     // SAFETY: see the function's contract.
-    let (stroke, engine) = unsafe { (&mut *stroke, &*engine) };
-    engine.on_thread(|| {
-        stroke.clear(engine);
-    })
+    let engine = unsafe { &*engine };
+    let handed = Sent((engine.clone(), stroke));
+    engine.posted(move || {
+        let (engine, stroke) = handed.taken();
+        // SAFETY: let go of on this thread, after this (the contract), and
+        // changed on it alone.
+        unsafe { &mut *stroke }.clear(&engine);
+        Some(())
+    });
 }
 
 /// Writes the column and row of each ground tile a mixing brush's `steps`,
@@ -592,8 +618,8 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
     engine.posted(move || {
         let (engine, stroke, piled, paper, mixing, composite) = handed.taken();
         // SAFETY: let go of on this thread, after this (the contract); and
-        // nothing reads it elsewhere while a pile is on its way
-        // (`gpu_engine_stroke_bytes`).
+        // nothing elsewhere reads more of it than its count, which any
+        // thread may (`Stroke::bytes_at`).
         let stroke = unsafe { &mut *stroke };
         let paper = paper.as_ref().map(|texture| Paper { texture, scale: paper_scale, height: paper_height });
         let ground = match &mixing {
@@ -839,8 +865,8 @@ pub unsafe extern "C" fn gpu_engine_stroke_rub(
     engine.posted(move || {
         let (engine, stroke, blurs, composite, piled, radii, paper, told, pages) = handed.taken();
         // SAFETY: each is let go of on this thread, after this (the
-        // contract); and nothing reads the stroke elsewhere while a rub is
-        // on its way (`gpu_engine_stroke_bytes`).
+        // contract); and nothing elsewhere reads more of the stroke than its
+        // count, which any thread may (`Stroke::bytes_at`).
         let (stroke, blurs, composite) = unsafe { (&mut *stroke, &mut *blurs, &*composite) };
         let paper = paper.as_ref().map(|texture| Paper { texture, scale: paper_scale, height: paper_height });
         let tools = (blurs, composite, pages.as_slice());
