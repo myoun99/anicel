@@ -433,7 +433,18 @@ void main() {
     final holds = holdsIn(1 << 30);
     await laidWith(
       holds,
-      frameOf(5, tree: aFolderRunning(runner)),
+      frameOf(
+        5,
+        tree: [
+          // A chain to hold, the blur's, past the step drawn off.
+          CompositeGroup(
+            children: [rowOf(inside)],
+            opacity: 1,
+            blendMode: LayerBlendMode.normal,
+            effects: [blur, aStepOf(runner)],
+          ),
+        ],
+      ),
       waits: false,
     );
     expect(runner.renders, 0, reason: '⛔premise: drawn as if off');
