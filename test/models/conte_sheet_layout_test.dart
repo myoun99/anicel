@@ -397,14 +397,20 @@ void main() {
     test('a camera that moves across reaches into the ACTION column as far as '
         'it needs, and the ACTION words run on beside it', () {
       final cell = pageOf([
-        _cell(0, 24, camera: conteCameraPan(across: 0.2)),
+        _cell(0, 24, camera: conteCameraPan(across: 0.26)),
       ]).cells.single;
       expect(cell.rowSpan, 1);
       expect(cell.pictureRect.right, greaterThan(metrics.actionLeft + 1));
+      final left = metrics.dialogueLeft - cell.pictureRect.right;
       expect(
-        metrics.dialogueLeft - cell.pictureRect.right,
+        left,
         greaterThan(metrics.actionWidth / 3),
         reason: 'fixture: a third of the ACTION column left and more',
+      );
+      expect(
+        left,
+        lessThan(metrics.actionWidth / 2),
+        reason: 'fixture: but under half of it — near the line',
       );
       expect(cell.actionRect.left, cell.pictureRect.right);
       expect(cell.wordsTop, metrics.rowTop(0));
