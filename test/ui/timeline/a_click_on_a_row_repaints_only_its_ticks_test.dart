@@ -229,6 +229,18 @@ void main() {
           isTrue,
           reason: 'the lit row is drawn from its image',
         );
+        // And the lit rows stand on a live tick: a pick that lights more
+        // rows or none — a lane and its group's head with it (F-25) —
+        // changes what that tick holds, where moving one lit row to
+        // another, as here, leaves it the same layer.
+        expect(
+          tester
+              .element(lit)
+              .findAncestorRenderObjectOfType<RenderTickBoundary>()
+              ?.alwaysLive,
+          isTrue,
+          reason: 'the lit rows are drawn live',
+        );
       }
 
       // The frames picked as a cell, a key or the ruler picks them: the
