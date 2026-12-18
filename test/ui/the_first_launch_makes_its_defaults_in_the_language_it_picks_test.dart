@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -9,22 +10,30 @@ import 'package:anicel/src/services/brush_preset_file_service.dart';
 import 'package:anicel/src/services/brush_tip_library_service.dart';
 import 'package:anicel/src/services/color_palette_file_service.dart';
 import 'package:anicel/src/services/persistence/app_language_settings_store.dart';
-import 'package:anicel/src/services/project_repository.dart';
 import 'package:anicel/src/ui/brush/brush_preset_panel.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 import '../helpers/project_scratch_folder.dart';
 import '../helpers/settle_async.dart';
 
 /// The language the app launched in: what the device reads, where no choice
-/// is saved yet.
+/// is saved yet — or the saved one, back only when the test says so.
 class _LaunchedInKorean extends AppLanguageSettingsStore {
-  _LaunchedInKorean() : super(filePath: 'unused');
+  _LaunchedInKorean({bool late = false}) : super(filePath: 'unused') {
+    if (!late) back.complete();
+  }
+
+  final back = Completer<void>();
 
   @override
-  Future<AppLanguageSettings?> load() async => korean;
+  Future<AppLanguageSettings?> load() async {
+    await back.future;
+    return korean;
+  }
 
   @override
   Future<void> save(AppLanguageSettings settings) async {}
@@ -32,7 +41,32 @@ class _LaunchedInKorean extends AppLanguageSettingsStore {
 
 const korean = AppLanguageSettings(programLanguage: AppLanguage.ko);
 
+String _untitled(AppLanguage language) =>
+    AppStrings.of(language).untitledProjectTab.replaceAll('{n}', '1');
+
 final _window = find.byKey(const ValueKey<String>('first-run-settings'));
+
+/// The timesheet panel brought to the front of its group, as a tap on its
+/// tab does.
+Future<void> _showTheSheet(WidgetTester tester) async {
+  tester
+      .widgetList<EditorPanelTabs>(find.byType(EditorPanelTabs))
+      .firstWhere(
+        (host) =>
+            host.tabs.any((tab) => tab.id == EditorWorkspace.timesheetTabId),
+      )
+      .onTabSelected(EditorWorkspace.timesheetTabId);
+  await tester.pump();
+}
+
+/// The title the sheet panel PRINTS — not the model's name: a name written
+/// where no one hears it is right in the model and wrong on the paper.
+String _sheetTitle(WidgetTester tester) {
+  final paint = tester.widget<CustomPaint>(
+    find.byKey(const ValueKey<String>('timesheet-content-paint')),
+  );
+  return (paint.painter! as TimesheetDocumentPainter).document.title;
+}
 
 /// 🚨the-defaults-are-made-before-the-first-run-picks-the-language
 /// (검증/메인PC 12-18, a fresh install on the Galaxy Tab): the first settings
@@ -41,10 +75,15 @@ final _window = find.byKey(const ValueKey<String>('first-run-settings'));
 /// window was answered. What is named in the program language as it is
 /// made (brush-preset-names-language-Q1: 「만들 때 그 언어로 적는다」) waits
 /// for the language a first launch picks: the brush library, the first
-/// palette, the untitled project.
+/// palette.
+///
+/// 🚨검증/메인PC 12-19 (1d35a0ec2, the Galaxy Tab): and an ordinary launch
+/// lost its untitled name — the sheet panel's title stood in 「Untitled
+/// Project」 three runs in four, for good: the name waited for the saved
+/// language, and was written after the sheet had printed with no word to it.
 void main() {
   testWidgets('a first launch makes its defaults in the language its '
-      'settings window picks', (tester) async {
+      'settings window picks — and the sheet prints the name', (tester) async {
     AppText.settings.value = korean;
     addTearDown(() => AppText.settings.value = const AppLanguageSettings());
     await tester.binding.setSurfaceSize(const Size(1600, 1000));
@@ -55,14 +94,12 @@ void main() {
       () => Directory.systemTemp.createTemp('first_run_words'),
     ))!;
     deleteAfterSessionEnds(directory);
-    late ProjectRepository first;
 
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),
         home: HomePage(
           firstLaunch: true,
-          onRepositoryCreated: (repository) => first = repository,
           presetFileService: BrushPresetFileService(
             filePath: '${directory.path}/brush_presets.json',
           ),
@@ -100,6 +137,12 @@ void main() {
       beat: const Duration(milliseconds: 50),
     );
     expect(_window, findsOneWidget, reason: '⛔premise: the window is up');
+    await _showTheSheet(tester);
+    expect(
+      _sheetTitle(tester),
+      _untitled(AppLanguage.ko),
+      reason: 'behind the window, the sheet says what the tab says',
+    );
 
     await tester.tap(
       find.byKey(const ValueKey<String>('settings-program-language')),
@@ -128,9 +171,32 @@ void main() {
       presets().firstWhere((preset) => preset.id.value == 'builtin-g-pen').name,
       'Gペン',
     );
-    expect(
-      first.requireProject().name,
-      AppStrings.of(AppLanguage.ja).untitledProjectTab.replaceAll('{n}', '1'),
+    expect(_sheetTitle(tester), _untitled(AppLanguage.ja));
+  });
+
+  testWidgets('an ordinary launch prints its untitled name from the first '
+      'frame — the saved language landing late changes nothing', (
+    tester,
+  ) async {
+    // What main reads before the app runs: the saved language — and the
+    // session's own restore lands on the same value, later.
+    AppText.settings.value = korean;
+    addTearDown(() => AppText.settings.value = const AppLanguageSettings());
+    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final saved = _LaunchedInKorean(late: true);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: HomePage(languageSettingsStore: saved),
+      ),
     );
+    await _showTheSheet(tester);
+    expect(_sheetTitle(tester), _untitled(AppLanguage.ko));
+
+    saved.back.complete();
+    await lendBothClocks(tester, rounds: 3);
+    expect(_sheetTitle(tester), _untitled(AppLanguage.ko));
   });
 }
