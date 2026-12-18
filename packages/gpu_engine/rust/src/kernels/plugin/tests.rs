@@ -683,7 +683,7 @@ fn a_run_over_a_chains_tiles_lays_on_them_what_the_cpu_draws() {
                 .unwrap_or_else(|Cut| panic!("{name}: cut"));
             assert_eq!((made.rect, made.far), (rect, cpu_far), "{name}: the chain's tiles, read as far as on the CPU");
             let (made, expected) =
-                (engine.read_buffer(&made.tiles).expect("read"), engine.read_buffer(&expected).expect("read"));
+                (engine.read_buffer(made.tiles.buffer()).expect("read"), engine.read_buffer(&expected).expect("read"));
             let apart = made.chunks(4).zip(expected.chunks(4)).position(|(a, b)| a != b);
             assert_eq!(apart, None, "{name} over {rect:?}: the first word apart, tile after tile");
         }
@@ -857,7 +857,7 @@ fn run_over(
     let made = rendered(plugin, engine, frame, at, Tiled { tiles: &tiles[0], rect }, &rows, since)
         .expect("the device ran it")
         .unwrap_or_else(|Cut| panic!("cut"));
-    (made.rect, engine.read_buffer(&made.tiles).expect("read"), made.far)
+    (made.rect, engine.read_buffer(made.tiles.buffer()).expect("read"), made.far)
 }
 
 /// `before`, tiles over `rect`, with each of `again`'s — tiles over

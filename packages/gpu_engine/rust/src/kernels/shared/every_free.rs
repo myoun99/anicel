@@ -39,7 +39,7 @@ use crate::kernels::composite::abi::{
     gpu_engine_screen_free, gpu_engine_screen_new, gpu_engine_shown_free, gpu_engine_shown_new,
 };
 use crate::kernels::composite::tests::rig as composite_rig;
-use crate::kernels::composite::{Composited, TILE_TEXELS};
+use crate::kernels::composite::{Composited, Lent, TILE_TEXELS};
 use crate::kernels::export::abi::{
     gpu_engine_export_cover, gpu_engine_export_cover_free, gpu_engine_export_free, gpu_engine_export_new,
     gpu_engine_export_shown, gpu_engine_export_shown_opaque,
@@ -312,7 +312,7 @@ fn frees() -> [(&'static str, fn(&'static str)); 44] {
         ("gpu_engine_word_free", |name| gives_back(name, gpu_engine_word_new(), gpu_engine_word_free)),
         ("gpu_engine_plugin_made_free", |name| {
             let rect = TileRect { x0: 0, y0: 0, columns: 1, rows: 1 };
-            let made = first_engine().hands(PluginMade { rect, tiles: composited().out, far: 0 });
+            let made = first_engine().hands(PluginMade { rect, tiles: Lent::alone(composited().out), far: 0 });
             gives_back(name, made, gpu_engine_plugin_made_free)
         }),
         ("gpu_engine_plugin_free", |name| {

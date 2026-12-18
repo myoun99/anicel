@@ -222,7 +222,7 @@ impl Opened {
         let read = ChainRead::kept_as(Kept { tiles: Lent::alone(tiles), hands: Hands::Tiles, rect, rows, map: None });
         let (made, made_rect, far) = self.ran(&read, told, at, values, kinds, share, None)?;
         // SAFETY: made above, freed below.
-        let (bytes, at, made_far) = unsafe { (read_buffer(engine, &(*made).tiles), (*made).rect, (*made).far) };
+        let (bytes, at, made_far) = unsafe { (read_buffer(engine, (*made).tiles.buffer()), (*made).rect, (*made).far) };
         // SAFETY: made above.
         unsafe { gpu_engine_plugin_made_free(made) };
         assert_eq!(made_rect, [at.x0, at.y0, at.columns as i32, at.rows as i32], "the rect it says is its own");
@@ -526,7 +526,7 @@ fn what_it_made_lands_tile_by_tile_where_it_lies() {
     let invert = Opened::of(INVERT);
     let (made, ..) = invert.ran(&read, picture, [0, 0], &[], &[], PLENTY, None).expect("it ran");
     // SAFETY: made above, freed below.
-    let whole = read_buffer(engine, unsafe { &(*made).tiles });
+    let whole = read_buffer(engine, unsafe { (*made).tiles.buffer() });
     let mut pool = Pool::new(engine, u64::MAX).expect("pool");
     let cel = pool.cel();
     let land = |pool: &mut Pool, asks: &[i32]| {

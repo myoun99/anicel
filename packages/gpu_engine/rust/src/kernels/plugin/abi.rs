@@ -395,7 +395,7 @@ pub unsafe extern "C" fn gpu_engine_plugin_made_land(
             .collect::<Option<Vec<usize>>>()
             .and_then(|indices| {
                 let inked = indices.into_iter().map(|index| (index, Change::Inked, None));
-                placed(engine, (pool, Cel(cel)), &made.tiles, inked)
+                placed(engine, (pool, Cel(cel)), made.tiles.buffer(), inked)
             });
         // SAFETY: see the function's contract.
         unsafe { reported(landed, places, changes, inks) }

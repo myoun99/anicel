@@ -320,6 +320,12 @@ impl Chain {
         }
     }
 
+    /// The camera lens blur's passes: what a lens run apart runs on
+    /// (composite/abi.rs `gpu_engine_lens_render_read_unwaited`).
+    pub(crate) fn lens(&self) -> &LensBlur {
+        &self.lens
+    }
+
     /// `tiles` — straight RGBA8 over `rect`, tile after tile row by row —
     /// through `ops` in turn, what they read beside them of `stored`: the
     /// tiles the last put over the same rectangle. Submits the work; the

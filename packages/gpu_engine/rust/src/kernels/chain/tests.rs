@@ -23,8 +23,12 @@ use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::matrix_tests::{each, graded};
 use crate::kernels::effects::matrix_words;
 use crate::kernels::effects::tests::rgba;
+use crate::kernels::composite::abi::gpu_engine_lens_render_read_unwaited;
+use crate::kernels::plugin::abi::gpu_engine_plugin_made_free;
+use crate::kernels::pool::folded_tests::{numbered, told, told_within};
 use crate::kernels::shared::le_words;
-use crate::testing::{an_engine_of_its_own, read_buffer};
+use crate::testing::{a_device_of_its_own, an_engine_of_its_own, last_error, read_buffer};
+use crate::told::Listener;
 
 /// The chain's blurs, compiled once on the executor's device for every
 /// test here (blend's tests have why).
@@ -601,6 +605,164 @@ fn a_read_for_a_lens_keeps_and_hands_on_a_blur_s_pixels_unrounded() {
     let apart = chain().lens.run(engine, (handed.buffer(), rect, [hands, Hands::Tiles]), PICTURE, &lens(), None);
     let lensed = Op::Lens { picture: PICTURE, lens: lens(), map: None };
     assert_same(&held(&apart.expect("lens")), &in_turn(&[gaussian, lensed]));
+}
+
+/// A lens run apart over a read for it — handed over with no wait, on the
+/// executor's blurs — puts what the lens in the chain puts, byte for byte:
+/// a blur before it read unrounded, its map read as it was laid. It is
+/// told once it has, its tiles over the chain's rectangle; told failed
+/// over a read no plan ran through; and a lens refused as it is asked is
+/// handed over to none.
+#[test]
+fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
+    let rig = composite_rig();
+    let picture = |x, y| texel(95, x, y);
+    let gaussian = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
+    let laid = Lent::alone(tiles(|x, y| texel(94, x, y)));
+    let focus = Focus { focal: 100.0, inverts: false };
+    let map = BlurMap { tiles: MapTiles::Laid(&laid), channel: MapChannel::Luminance, focus };
+    let read = ChainRead::default();
+    let reading = Op::Read { read: read.clone(), rows: Vec::new(), map: Some(map), unrounded: true };
+    chained(tiles(picture), &[gaussian.clone(), reading]).expect("chain");
+    let lensed = Op::Lens { picture: PICTURE, lens: lens(), map: Some(map) };
+    let in_the_chain = held(&chained(tiles(picture), &[gaussian, lensed]).expect("chain"));
+
+    let Lens { iris, radius, fringe, light, .. } = lens();
+    let thirteen = [
+        iris.roundness,
+        iris.aspect,
+        iris.turn[0],
+        iris.turn[1],
+        iris.half_side[0],
+        iris.half_side[1],
+        iris.side[0],
+        iris.side[1],
+        radius,
+        fringe,
+        light.gain,
+        light.threshold,
+        light.saturation,
+    ];
+    let run = |read: &ChainRead, edge| {
+        let (mut rect, mut made) = ([0; 4], std::ptr::null_mut());
+        let number = numbered();
+        // SAFETY: each holds what its count says and lives till it is
+        // told; the composite was made on the engine.
+        let handed = unsafe {
+            gpu_engine_lens_render_read_unwaited(
+                &rig.composite,
+                rig.engine,
+                read,
+                PICTURE.as_ptr(),
+                iris.sides,
+                thirteen.as_ptr(),
+                light.linear,
+                std::ptr::null(),
+                edge,
+                rect.as_mut_ptr(),
+                &mut made,
+                Listener::of(told),
+                number,
+            )
+        };
+        if !handed {
+            return Err(last_error());
+        }
+        let ran = told_within(number, std::time::Duration::from_secs(120)).expect("it told");
+        Ok((ran, rect, made))
+    };
+    let (ran, rect, made) = run(&read, 0).expect("handed over");
+    assert!(ran, "it put its tiles");
+    assert_eq!(rect, [RECT.x0, RECT.y0, RECT.columns as i32, RECT.rows as i32]);
+    // SAFETY: made by the run, freed below.
+    assert_same(&held(unsafe { &(*made).tiles }), &in_the_chain);
+    // SAFETY: made by the run, freed once.
+    unsafe { gpu_engine_plugin_made_free(made) };
+    let (ran, _, made) = run(&ChainRead::default(), 0).expect("handed over");
+    assert!(!ran && made.is_null(), "a read no plan ran through");
+    assert_eq!(run(&read, 4).map(|_| ()), Err("an edge of 4 for a paper of None".into()));
+}
+
+/// What a read kept stays held till the lens run apart over it is through,
+/// whoever lets go of the read meanwhile: a spare let go of is the next
+/// walk's to write over — here the read's let go of and every spare kept
+/// written over right after the lens's first batch, its sums in bands on
+/// a binding of 1 MiB — and the lens puts what the lens
+/// in the chain puts all the same.
+#[test]
+fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
+    let turn = a_device_of_its_own();
+    let engine = turn.engine_binding(1 << 20);
+    let composite = Composite::new(&engine).expect("its executor");
+    let picture = |x, y| texel(95, x, y);
+    let stored = Stored { pages: &[], sets: &[] };
+    let run = |ops: &[Op]| {
+        let tiles = Lent::alone(tiles_on(&engine, picture));
+        composite.chains(&engine).run(&engine, &composite, stored, Some(tiles), RECT, ops)
+    };
+    // A spare of the executor's: what the read keeps.
+    let first = Op::Matrix(matrix_words(&graded(1.0, 0.0)).expect("a matrix in range"));
+    let lensed = Op::Lens { picture: PICTURE, lens: lens(), map: None };
+    let before = engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+    let in_the_chain = read_buffer(&engine, run(&[first.clone(), lensed]).unwrap_or_else(|| panic!("{}", last_error())).buffer());
+    let lensing = |submit: &&crate::submits::Submitted| submit.number > before && submit.by.file().ends_with("lens.rs");
+    let submits = engine.queue.submits.kept_now().iter().filter(lensing).count();
+    assert!(submits > 2, "⛔premise: the lens goes in bands, {submits} submits");
+    let read = ChainRead::default();
+    run(&[first, Op::Read { read: read.clone(), rows: Vec::new(), map: None, unrounded: true }]).expect("read");
+
+    let Lens { iris, radius, fringe, light, .. } = lens();
+    let thirteen = [
+        iris.roundness,
+        iris.aspect,
+        iris.turn[0],
+        iris.turn[1],
+        iris.half_side[0],
+        iris.half_side[1],
+        iris.side[0],
+        iris.side[1],
+        radius,
+        fringe,
+        light.gain,
+        light.threshold,
+        light.saturation,
+    ];
+    let (mut rect, mut made) = ([0; 4], std::ptr::null_mut());
+    let number = numbered();
+    // SAFETY: each holds what its count says and lives till it is told;
+    // the composite was made on the engine.
+    let handed = unsafe {
+        gpu_engine_lens_render_read_unwaited(
+            &composite,
+            &engine,
+            &read,
+            PICTURE.as_ptr(),
+            iris.sides,
+            thirteen.as_ptr(),
+            light.linear,
+            std::ptr::null(),
+            0,
+            rect.as_mut_ptr(),
+            &mut made,
+            Listener::of(told),
+            number,
+        )
+    };
+    assert!(handed, "{}", last_error());
+    let alone = Kept { tiles: Lent::alone(tiles_on(&engine, picture)), hands: Hands::Tiles, rect: RECT, rows: Vec::new(), map: None };
+    let (writing, scribbled) = (engine.clone(), read.clone());
+    engine.posted(move || {
+        scribbled.keep(alone);
+        writing.spares.scribble(&writing);
+        Some(())
+    });
+    assert_eq!(told_within(number, std::time::Duration::from_secs(120)), Some(true));
+    // SAFETY: made by the run, freed below.
+    let apart = read_buffer(&engine, unsafe { (*made).tiles.buffer() });
+    let bytes = (RECT.columns * RECT.rows) as usize * TILE_TEXELS as usize * 4;
+    assert!(apart[..bytes] == in_the_chain[..bytes], "the lens read what it kept, as kept");
+    // SAFETY: made by the run, freed once.
+    unsafe { gpu_engine_plugin_made_free(made) };
 }
 
 /// [`RECT`]'s pixels, as a picture's four edges.

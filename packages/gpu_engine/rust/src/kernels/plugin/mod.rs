@@ -31,7 +31,7 @@ use std::borrow::Cow;
 use fx_wgsl::{Bound, CHUNK_WORD, Cut, FRAME, Frame, INPUT, Kernel, OUTPUT, RENDER, ROWS, TOLD};
 
 use crate::device::{Engine, Sent};
-use crate::kernels::composite::TILE;
+use crate::kernels::composite::{Lent, TILE};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::shared::{
     Encoded, chunks, encode, fits, le_bytes, le_words, pipeline_or_why, plane, whole, words_buffer,
@@ -58,10 +58,13 @@ pub(crate) struct Plugin {
 /// straight RGBA8 tiles over `rect` — the chain's rectangle, or of it the
 /// tiles a run [`Since`] another drew again —, tile after tile row by row,
 /// kept for the app to land in the pool (abi.rs); and `far`, how far the
-/// picture they are of read, which a run after it is told.
+/// picture they are of read, which a run after it is told. A lens blur run
+/// apart hands its tiles over so too, to land by the same door, far 0
+/// (composite/abi.rs `gpu_engine_lens_render_read_unwaited`) — held
+/// ([`Lent`]), as the lens puts them in a spare of the chain's.
 pub(crate) struct PluginMade {
     pub(crate) rect: TileRect,
-    pub(crate) tiles: wgpu::Buffer,
+    pub(crate) tiles: Lent,
     pub(crate) far: u32,
 }
 
@@ -244,7 +247,7 @@ impl Plugin {
                 }
                 Some(Ok(read)) => plugin.tiles.tiles_of(engine, &made, 0, drawn, rect).map(|tiles| {
                     let far = drawn_since.map_or(read, |since| since.far.max(read));
-                    Ok(PluginMade { rect, tiles, far })
+                    Ok(PluginMade { rect, tiles: Lent::alone(tiles), far })
                 }),
             };
             then(engine, made);
@@ -269,7 +272,7 @@ impl Plugin {
         if rect.columns == 0 || rect.rows == 0 {
             let far = since.map_or(0, |since| since.far);
             let tiles = plane(engine, "plugin tiles", 4 * LEAST_WORDS as u64);
-            return Some(Begun::Made(PluginMade { rect, tiles, far }));
+            return Some(Begun::Made(PluginMade { rect, tiles: Lent::alone(tiles), far }));
         }
         let most = self.most(engine, frame)?;
         let place = |[left, top]: [i32; 2], [width, height]: [i32; 2]| {
