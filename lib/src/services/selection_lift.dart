@@ -810,6 +810,18 @@ int debugSelectionLiftsBuilt = 0;
 @visibleForTesting
 int debugSelectionLiftsWaited = 0;
 
+/// How a lift pair is asked for, whatever its answer comes as: at once, the
+/// GPU waited for ([buildSelectionLiftDabs]), or told later
+/// ([buildSelectionLiftDabsOnceTold]). Who lifts ahead of a step as the
+/// step itself would asks both through one of these.
+typedef SelectionLiftDoor<T> =
+    T Function({
+      required CanvasSelectionRegion region,
+      required BitmapSurface surface,
+      required String liftId,
+      SelectionMaskOptions options,
+    });
+
 /// The lift pair for [region] over [surface]: the erase that takes what
 /// the selection takes ([selectionEraseDab]), and the stamp carrying it —
 /// gathered over the ink under it ([_toTheInk]). Null when the selection

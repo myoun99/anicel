@@ -14,6 +14,7 @@ import 'piece_landing.dart' show PieceGround, keysByTheirCel;
 import 'selection_lift.dart'
     show
         SelectionLiftDabs,
+        SelectionLiftDoor,
         buildSelectionLiftDabs,
         buildSelectionLiftDabsOnceTold;
 import 'selection_placement.dart';
@@ -212,22 +213,15 @@ final class _Slide {
     required LayerPlacement? placement,
     required String liftId,
   }) {
-    final row = _onTheRow(placement);
-    if (row == null) {
-      return const [];
-    }
-    SelectionLiftDabs? lifted(CanvasSelectionRegion region, String way) =>
-        buildSelectionLiftDabs(
-          region: region,
-          surface: surface,
-          liftId: '$liftId-$way',
-          options: options,
-        );
-    return _laid(
-      out: lifted(row.window, 'out'),
-      into: lifted(row.source, 'in'),
+    final lifted = _lifted(
+      buildSelectionLiftDabs,
+      surface,
       placement: placement,
+      liftId: liftId,
     );
+    return lifted == null
+        ? const []
+        : _laid(out: lifted.out, into: lifted.into, placement: placement);
   }
 
   /// [on] with no wait for the GPU ([buildSelectionLiftDabsOnceTold]): both
@@ -237,33 +231,31 @@ final class _Slide {
     required LayerPlacement? placement,
     required String liftId,
   }) async {
-    final row = _onTheRow(placement);
-    if (row == null) {
+    final told = _lifted(
+      buildSelectionLiftDabsOnceTold,
+      surface,
+      placement: placement,
+      liftId: liftId,
+    );
+    if (told == null) {
       return const [];
     }
-    Future<SelectionLiftDabs?> lifted(
-      CanvasSelectionRegion region,
-      String way,
-    ) => buildSelectionLiftDabsOnceTold(
-      region: region,
-      surface: surface,
-      liftId: '$liftId-$way',
-      options: options,
-    );
     // ⛔Not a record's `.wait`: that wraps what one fails with, and a
     // refusal is heard by its own type (`EngineRefusals`).
-    final [out, into] = await Future.wait([
-      lifted(row.window, 'out'),
-      lifted(row.source, 'in'),
-    ]);
+    final [out, into] = await Future.wait([told.out, told.into]);
     return _laid(out: out, into: into, placement: placement);
   }
 
-  /// The [window] and the [source] in the artwork of a row shown through
-  /// [placement] — null where it shows either as nothing.
-  ({CanvasSelectionRegion window, CanvasSelectionRegion source})? _onTheRow(
-    LayerPlacement? placement,
-  ) {
+  /// What the slide lifts of [surface], each as [lift] does — waited for,
+  /// or told: [out] of the [window] and [into] it of the [source], both in
+  /// the artwork of a row shown through [placement]. Null where the row
+  /// shows either as nothing.
+  ({T out, T into})? _lifted<T>(
+    SelectionLiftDoor<T> lift,
+    BitmapSurface surface, {
+    required LayerPlacement? placement,
+    required String liftId,
+  }) {
     final windowOnTheRow = regionInArtworkSpace(
       region: window,
       placement: placement,
@@ -272,9 +264,19 @@ final class _Slide {
       region: source,
       placement: placement,
     );
-    return windowOnTheRow == null || sourceOnTheRow == null
-        ? null
-        : (window: windowOnTheRow, source: sourceOnTheRow);
+    if (windowOnTheRow == null || sourceOnTheRow == null) {
+      return null;
+    }
+    T lifted(CanvasSelectionRegion region, String way) => lift(
+      region: region,
+      surface: surface,
+      liftId: '$liftId-$way',
+      options: options,
+    );
+    return (
+      out: lifted(windowOnTheRow, 'out'),
+      into: lifted(sourceOnTheRow, 'in'),
+    );
   }
 
   /// The slide's dabs of what was lifted: [out]'s erase, then [into]'s
