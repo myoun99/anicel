@@ -634,45 +634,30 @@ class _TreePlan {
     final ops = <void Function(int chain)>[
       if (keyedFirst) (chain) => plan.chainKeys(chain, _keyRunOf(keyedBy)),
     ];
-    // A step run apart — a plug-in's, a lens blur's —, its effect the
-    // chain's own, met in its order: what it reads is made of what [from]
-    // was under the effects since, and what it made is what the next reads.
-    void apart(
-      ResolvedLayerEffect effect,
-      _Apart Function(PluginStepSource? from) step,
-    ) {
-      final at = effects.indexWhere((each) => identical(each, effect), since);
-      final ran = step(switch (from) {
-        null => null,
-        final from => _stepSourceOf(from, effects.sublist(since, at)),
-      });
-      ops.addAll(ran.ops);
-      from = ran.made;
-      since = at + 1;
-    }
-
     for (final step in steps.preSteps) {
       final lead = step.lead;
       if (lead case ShadedEffect(:final effect)
           when effectReadsRow(effect) != null) {
         from = null;
       }
-      switch ((lead, _lensOf(lead))) {
-        case (PluginEffect(:final effect), _):
-          apart(effect, (from) => _pluginStep(effect, picture, from: from));
-        case (ShadedEffect(:final effect), final gather?):
-          apart(
-            effect,
-            (from) => _lensStep(
-              effect,
-              gather,
-              picture,
-              drawn: _drawnOf(effect, reads, space),
-              from: from,
-            ),
+      switch (_apartOf(lead, picture, space: space, reads: reads)) {
+        case (:final effect, :final run):
+          // Its effect the chain's own, met in its order: what it reads is
+          // made of what [from] was under the effects since, and what it
+          // made is what the next reads.
+          final at = effects.indexWhere(
+            (each) => identical(each, effect),
+            since,
           );
-        case (final lead, _):
-          ops.addAll(_opsOf(lead, picture, space: space, reads: reads));
+          final ran = run(switch (from) {
+            null => null,
+            final from => _stepSourceOf(from, effects.sublist(since, at)),
+          });
+          ops.addAll(ran.ops);
+          from = ran.made;
+          since = at + 1;
+        case null:
+          ops.addAll(_opsOf(lead, picture));
       }
       for (final painted in paintedEffectsOf(step.then)) {
         ops.add(_paintedOp(painted, reads: picture, puts: picture));
@@ -799,17 +784,15 @@ class _TreePlan {
     );
   }
 
-  /// The ops [lead] lays on a chain whose picture is [picture], in
-  /// [space], reading the rows [reads] draw ([_leadOpsOf]) — and what they
-  /// made laid over what they were handed where its effect lays less than
-  /// all of it ([ResolvedLayerEffect.effectOpacity]): one op each.
+  /// The ops [lead] lays on a chain whose picture is [picture]
+  /// ([_leadOpsOf]) — and what they made laid over what they were handed
+  /// where its effect lays less than all of it
+  /// ([ResolvedLayerEffect.effectOpacity]): one op each.
   List<void Function(int chain)> _opsOf(
     EffectStepLead? lead,
-    (int, int, int, int) picture, {
-    required LayerPlacement? space,
-    required _Reads reads,
-  }) {
-    final ops = _leadOpsOf(lead, picture, space: space, reads: reads);
+    (int, int, int, int) picture,
+  ) {
+    final ops = _leadOpsOf(lead, picture);
     final share = switch (lead) {
       ShadedEffect(:final effect) ||
       PaperEdgeEffect(:final effect) => effect.effectOpacity,
@@ -824,13 +807,12 @@ class _TreePlan {
       (chain) => plan.chainMix(chain, strengthOf(share));
 
   /// The ops [lead] lays — none for none, nor where it changes no pixel
-  /// there.
+  /// there. A step run apart lays none here: it is met before, and mixes
+  /// what it made itself ([_apartOf]).
   List<void Function(int chain)> _leadOpsOf(
     EffectStepLead? lead,
-    (int, int, int, int) picture, {
-    required LayerPlacement? space,
-    required _Reads reads,
-  }) => switch (lead) {
+    (int, int, int, int) picture,
+  ) => switch (lead) {
     null => const [],
     KeyRun(:final keys) => [(chain) => plan.chainKeys(chain, _keysOf(keys))],
     // In the chain's own pixels, as its plate and its paper are.
@@ -839,12 +821,7 @@ class _TreePlan {
       paper: paper,
     )) {
       [] => const [],
-      [final IrisGatherPass gather] => _lensStep(
-        effect,
-        gather,
-        picture,
-        drawn: _drawnOf(effect, reads, space),
-      ).ops,
+      [IrisGatherPass()] => throw StateError('a camera lens blur runs apart'),
       final passes => [
         (chain) => _line(
           chain,
@@ -858,7 +835,7 @@ class _TreePlan {
       null => const [],
       final blur => [(chain) => _onThePaper(chain, blur, picture)],
     },
-    PluginEffect(:final effect) => _pluginStep(effect, picture).ops,
+    PluginEffect() => throw StateError('a plug-in runs apart'),
   };
 
   /// What a step's input is made of: [source], the [before] effects run
@@ -876,28 +853,23 @@ class _TreePlan {
   /// [picture] as the chain has come to it, a round of the plan each
   /// ([plugins], 🗣️I-132-Q34 a): what it made laid in place of what came
   /// before it once it has, the chain read there till then through the op
-  /// [reading] gives — its step's input what [input] makes of that read.
-  /// As if off where no route waits for it; met by none under a hold
+  /// [meets] gives — its step's input what it makes of that read. As if
+  /// off where no route waits for it; met by none under a hold
   /// ([_underAHold]). [from] says what the picture is made of, where the
   /// plan can say; `made` is what it made, once it has — its tiles, laid
   /// where they lie.
   ///
-  /// 🚨WHAT IT READS IS MET BEFORE IT (캔버스 베이스 2026-12-18): [reading]
-  /// is asked for first — a blur map's rows laid then, their own steps met
-  /// ahead of the step that reads them, as a step met later in a chain is
-  /// run over what the one before made (`FxPluginStages`). ↩️Laid with the
-  /// chain's ops till then, after it: a lens over a map whose row runs a
-  /// plug-in ran first, over the map with the plug-in off, and what it made
-  /// so was kept.
+  /// 🚨WHAT IT READS IS MET BEFORE IT (캔버스 베이스 2026-12-18): its step's
+  /// input is what [meets] gives with the read — a blur map's rows laid
+  /// then, their own steps met ahead of the step that reads them, as a step
+  /// met later in a chain is run over what the one before made
+  /// (`FxPluginStages`). ↩️Laid with the chain's ops till then, after it: a
+  /// lens over a map whose row runs a plug-in ran first, over the map with
+  /// the plug-in off, and what it made so was kept.
   _Apart _stepApart(
     ResolvedLayerEffect effect,
     (int, int, int, int) picture, {
-    required StepInput Function(GpuChainRead read, PlanPlugins plugins) input,
-    required void Function(int chain) Function(
-      GpuChainRead read,
-      PlanPlugins plugins,
-    )
-    reading,
+    required _Meets meets,
     PluginStepSource? from,
   }) {
     final plugins = this.plugins;
@@ -910,11 +882,13 @@ class _TreePlan {
       return (ops: [plan.chainStepHeld], made: null);
     }
     final (left, top, right, bottom) = picture;
-    final read = GpuChainRead(plugins.composite.engine);
-    final reads = reading(read, plugins);
+    final (:reads, :input) = meets(
+      GpuChainRead(plugins.composite.engine),
+      plugins,
+    );
     final step = plugins.steps.stepOf(
       effect,
-      input(read, plugins),
+      input,
       width: right - left,
       height: bottom - top,
       paper: paper.shift(ui.Offset(-left.toDouble(), -top.toDouble())),
@@ -942,11 +916,10 @@ class _TreePlan {
   /// [effect]'s plug-in's step ([_stepApart]): the host's, over the chain's
   /// picture straight and rounded as its SDK reads it, and the rows its
   /// layer values name.
-  _Apart _pluginStep(
+  _StepRun _pluginStep(
     ResolvedLayerEffect effect,
-    (int, int, int, int) picture, {
-    PluginStepSource? from,
-  }) {
+    (int, int, int, int) picture,
+  ) {
     final (left, top, right, bottom) = picture;
     // Its first pixel from the paper's, on whole pixels as the plug-in
     // runs over them.
@@ -954,29 +927,31 @@ class _TreePlan {
       left: (left - paper.left).round(),
       top: (top - paper.top).round(),
     );
-    return _stepApart(
+    return (from) => _stepApart(
       effect,
       picture,
       from: from,
-      input: (read, _) => EngineFxPluginInput(
-        read,
-        picture: (
-          left: fromThePaper.left,
-          top: fromThePaper.top,
-          width: right - left,
-          height: bottom - top,
+      meets: (read, plugins) => (
+        // Its rows are their own pixels, no step's (🗣️I-132-Q32 b): laid
+        // with the op, only where the step is still to run.
+        reads: (chain) => plan.chainRead(
+          chain,
+          read,
+          rows: [
+            for (final (:lineage, :tiles) in plugins.steps.rowsOf(effect))
+              _tiles.setOrNone(lineage, tiles),
+          ],
         ),
-        paperOnTheGrid: (left - fromThePaper.left, top - fromThePaper.top),
-      ),
-      // Its rows are their own pixels, no step's (🗣️I-132-Q32 b): laid
-      // with the op, only where the step is still to run.
-      reading: (read, plugins) => (chain) => plan.chainRead(
-        chain,
-        read,
-        rows: [
-          for (final (:lineage, :tiles) in plugins.steps.rowsOf(effect))
-            _tiles.setOrNone(lineage, tiles),
-        ],
+        input: EngineFxPluginInput(
+          read,
+          picture: (
+            left: fromThePaper.left,
+            top: fromThePaper.top,
+            width: right - left,
+            height: bottom - top,
+          ),
+          paperOnTheGrid: (left - fromThePaper.left, top - fromThePaper.top),
+        ),
       ),
     );
   }
@@ -994,22 +969,16 @@ class _TreePlan {
   /// 497.7 laid in the chain held the engine 16 s, past 30 with a fringe:
   /// an ANR, and the device dropped (검증/메인PC 12-18). ↩️Laid in the chain
   /// (`GpuPlan.chainLens`) till then.
-  _Apart _lensStep(
+  _StepRun _lensStep(
     ResolvedLayerEffect effect,
     IrisGatherPass gather,
     (int, int, int, int) picture, {
     required _Drawn? drawn,
-    PluginStepSource? from,
   }) {
     final paper = gather.paper;
-    final (int, int, int, int)? cut;
-    if (paper == null) {
-      cut = null;
-    } else {
-      cut = _cutOf(paper.rect, picture);
-      if (cut == null) {
-        return (ops: [_nothingLeft], made: null);
-      }
+    final cut = paper == null ? null : _cutOf(paper.rect, picture);
+    if (paper != null && cut == null) {
+      return (_) => (ops: [_nothingLeft], made: null);
     }
     final IrisGatherPass(:iris, :light, :map) = drawn == null
         ? gather.unmapped
@@ -1038,37 +1007,57 @@ class _TreePlan {
         _ => null,
       },
     );
-    return _stepApart(
+    return (from) => _stepApart(
       effect,
       picture,
       from: from,
-      input: (read, plugins) => LensStepInput(
-        read,
-        composite: plugins.composite,
-        picture: picture,
-        lens: lens,
-        mix: strengthOf(effect.effectOpacity),
-      ),
-      // Its map's rows laid as it is met, their steps ahead of it.
-      reading: (read, _) {
+      meets: (read, plugins) {
+        // Its map's rows laid as it is met, their steps ahead of it.
         final drawnMap = switch ((map, drawn)) {
           (final map?, final drawn?) => _mapDrawn(drawn, map),
           _ => null,
         };
-        return (chain) =>
-            plan.chainRead(chain, read, map: drawnMap, unrounded: true);
+        return (
+          reads: (chain) =>
+              plan.chainRead(chain, read, map: drawnMap, unrounded: true),
+          input: LensStepInput(
+            read,
+            composite: plugins.composite,
+            picture: picture,
+            lens: lens,
+            mix: strengthOf(effect.effectOpacity),
+          ),
+        );
       },
     );
   }
 
-  /// [lead]'s camera lens blur, where it is one: its iris gathered out of
-  /// its row sums ([_lensStep]).
-  IrisGatherPass? _lensOf(EffectStepLead? lead) => switch (lead) {
+  /// [lead]'s step run apart, where it is one — a plug-in's, a camera lens
+  /// blur's, its iris gathered out of its row sums: its effect, and its run
+  /// over what its picture is made of ([_stepApart]).
+  ({ResolvedLayerEffect effect, _StepRun run})? _apartOf(
+    EffectStepLead? lead,
+    (int, int, int, int) picture, {
+    required LayerPlacement? space,
+    required _Reads reads,
+  }) => switch (lead) {
+    PluginEffect(:final effect) => (
+      effect: effect,
+      run: _pluginStep(effect, picture),
+    ),
     ShadedEffect(:final effect) => switch (shadedPassesOf(
       effect,
       paper: paper,
     )) {
-      [final IrisGatherPass gather] => gather,
+      [final IrisGatherPass gather] => (
+        effect: effect,
+        run: _lensStep(
+          effect,
+          gather,
+          picture,
+          drawn: _drawnOf(effect, reads, space),
+        ),
+      ),
       _ => null,
     },
     _ => null,
@@ -1356,6 +1345,18 @@ typedef _Drawn = ({
 /// What a step run apart lays on its chain, and what it made, once it has
 /// ([_TreePlan._stepApart]).
 typedef _Apart = ({List<void Function(int chain)> ops, FxPluginTiles? made});
+
+/// A step run apart over what its picture is made of, where the plan can
+/// say ([_TreePlan._stepApart]).
+typedef _StepRun = _Apart Function(PluginStepSource? from);
+
+/// What a step run apart meets of [read], the chain read where it runs:
+/// the op that reads it there, and its step's input of it.
+typedef _Meets =
+    ({void Function(int chain) reads, StepInput input}) Function(
+      GpuChainRead read,
+      PlanPlugins plugins,
+    );
 
 /// [channel] by the engine's id.
 GpuMapChannel _channelOf(IrisMapChannel channel) => switch (channel) {
