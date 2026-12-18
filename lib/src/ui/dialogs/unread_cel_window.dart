@@ -6,7 +6,7 @@ import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../../services/brush_frame_editing_coordinator.dart';
 import '../../services/brush_frame_store.dart'
-    show CelKeptIn, CelReadMiss, CelUnreadableNow;
+    show AnicelCelFileRef, CelKeptIn, CelReadMiss, CelUnreadableNow;
 import '../../services/cache_invalidation_executor.dart'
     show CacheInvalidationSink;
 import '../../services/history_manager.dart';
@@ -84,12 +84,58 @@ final class UnreadCelsOfAnEdit {
     this.misses, {
     this.cacheInvalidationSink,
     this.history,
+    this.projectFile,
   });
 
   final BrushFrameEditingCoordinator coordinator;
   final Map<BrushFrameKey, CelUnreadableNow> misses;
   final CacheInvalidationSink? cacheInvalidationSink;
   final HistoryManager? history;
+
+  /// The project file the session last saved or opened — where
+  /// 마지막 저장 판 불러오기 reads each ([lastSavedOfThem]); null where it
+  /// has none.
+  final String? projectFile;
+
+  /// What 마지막 저장 판 불러오기 takes of each: the picture [projectFile]
+  /// last saved of it ([BrushFrameEditingCoordinator.lastSaved]) — null
+  /// unless it holds every one.
+  ///
+  /// ↩️Till 12-18 the window handed none, the store's door
+  /// (`BrushFrameEditingCoordinator.takeLastSaved`, 12-16) asked by no one:
+  /// the way stood greyed, 「never saved」, over a cel the file had just
+  /// saved (검증/서피스 12-18 16:24, ③).
+  Future<Map<BrushFrameKey, AnicelCelFileRef>?> lastSavedOfThem() async {
+    final file = projectFile;
+    if (file == null) {
+      return null;
+    }
+    final saved = <BrushFrameKey, AnicelCelFileRef>{};
+    for (final cel in misses.keys) {
+      final ref = await coordinator.lastSaved(cel, projectFile: file);
+      if (ref == null) {
+        return null;
+      }
+      saved[cel] = ref;
+    }
+    return saved;
+  }
+
+  /// 마지막 저장 판 불러오기, of every one ([lastSavedOfThem]): true once
+  /// each is its picture.
+  Future<bool> takeLastSaved(
+    Map<BrushFrameKey, AnicelCelFileRef> saved,
+  ) async {
+    var all = true;
+    for (final MapEntry(key: cel, value: ref) in saved.entries) {
+      all &= await coordinator.takeLastSaved(
+        cel,
+        ref,
+        cacheInvalidationSink: cacheInvalidationSink,
+      );
+    }
+    return all;
+  }
 
   /// A cel named as the store names it — a 겸용 row's, its group's.
   BrushFrameKey _named(BrushFrameKey cel) =>
@@ -106,7 +152,12 @@ final class UnreadCelsOfAnEdit {
     final held = <BrushFrameKey, BitmapSurface>{};
     for (final cel in misses.keys) {
       final picture = history.heldPictureOf(cel, canonical: _named);
-      if (picture == null) {
+      // 🚨Held, and read now: a tile of it whose slot the engine let go
+      // reads bytes on disk, which would not read as the cel's own would
+      // not. ↩️Put back so (검증/서피스 12-18 16:24), the cel stood white
+      // and its next stroke went with no word.
+      if (picture == null ||
+          coordinator.frameStore.whyItWouldNotReadNow(cel, picture) != null) {
         return null;
       }
       held[cel] = picture;
@@ -201,17 +252,21 @@ Future<void> askOfAnEditOfUnreadCels(
   _anEditAsks = true;
   try {
     final held = unread.heldPictures;
+    final saved = await unread.lastSavedOfThem();
+    if (!context.mounted) {
+      return;
+    }
     await askOfAnUnreadCel(
       context,
       what: what,
       why: unread.whyWords,
       ways: waysToDrawOnAnUnreadCel(
         readAgain: unread.readAgain,
-        // ⚠️The project file's saved picture of a cel is the store's to
-        // hand (브러시/렌더링, card an-export-goes-out-without-a-cel-it-
-        // could-not-read-a-moment, 12-16): till it does, the way stands
-        // greyed in its place with its tooltip saying why.
-        takeLastSaved: null,
+        takeLastSaved: saved == null
+            ? null
+            : () async {
+                await unread.takeLastSaved(saved);
+              },
         takeHeld: held == null ? null : () => unread.takeHeld(held),
         historyHoldsThemOnDisk: unread.historyHasStepsOfThem,
         startBlank: unread.startBlank,

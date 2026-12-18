@@ -138,10 +138,18 @@ class BrushFrameEditingCoordinator {
   /// before anything of it shows (card an-edit-can-start-from-an-empty-cel-
   /// when-its-room-file-misses-a-read, 관제: 「빈 셀로 시작하지 않고, 편집을
   /// 거절하고 알립니다」).
+  ///
+  /// 🚨Of a session that stands too: what it stands on is read where the
+  /// engine let its slots go ([BrushFrameStore.whyItWouldNotReadNow]), the
+  /// read its stroke would make. ↩️Till 12-18 a cel shown before stood
+  /// read, and its stroke read the tiles the engine had let go mid-way —
+  /// the stroke gone with no window (검증/서피스 12-18 16:24).
   CelUnreadableNow? whyAnEditOfItIsRefused(BrushFrameKey key) {
     try {
-      _sessionFor(key);
-      return null;
+      return frameStore.whyItWouldNotReadNow(
+        key,
+        _sessionFor(key).canvasState.currentSurface,
+      );
     } on CelUnreadableNow catch (unread) {
       return unread;
     }

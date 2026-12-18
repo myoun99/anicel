@@ -573,6 +573,23 @@ final GpuEngine _engine;
     (tile) => !tile.isOnEngine || _slotNow(tile) != null,
   );
 
+  /// Each tile of [surface] kept besides whose slot went read as a reader
+  /// would read it ([BitmapTile.readPixels] — its cel's kept bytes, once a
+  /// turn): a read that would not throws out of here. ⛔No tile with a slot
+  /// is read: that is a read back off the engine, and asks nothing of what
+  /// is kept.
+  @override
+  void readWhatWasLetGo(BitmapSurface surface) {
+    for (final tile in surface.tiles.values) {
+      if (tile.isOnEngine &&
+          !tile.isOnlyOnEngine &&
+          !tile.hasItsBytesHere &&
+          _slotNow(tile) == null) {
+        tile.readPixels((_, _) {});
+      }
+    }
+  }
+
   /// [looks] stands on what [tiles] answers where this ledger asks what is
   /// stood on as it makes room ([stoodOn]); nowhere where it asks nothing.
   @override

@@ -144,6 +144,7 @@ class MainCanvasBrushHost extends StatefulWidget {
     this.transformCelsUnderfootChanges,
     this.pieceGround,
     this.celNamed,
+    this.projectFileOf,
   });
 
   final BrushFrameKey? activeFrameKey;
@@ -487,6 +488,11 @@ class MainCanvasBrushHost extends StatefulWidget {
   /// ([askOfAnEditOfUnreadCels]) — null where it cannot be named.
   final String? Function(BrushFrameKey cel)? celNamed;
 
+  /// The project file the session last saved or opened — where that
+  /// window's 마지막 저장 판 불러오기 reads ([UnreadCelsOfAnEdit.projectFile]);
+  /// null where it has none.
+  final String? Function()? projectFileOf;
+
   BrushFrameKey? get resolvedActiveFrameKey =>
       activeFrameKey ?? selection?.toBrushFrameKey();
 
@@ -535,6 +541,7 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
             misses,
             cacheInvalidationSink: _cacheInvalidationSink,
             history: widget.historyManager,
+            projectFile: widget.projectFileOf?.call(),
           ),
         ),
       );

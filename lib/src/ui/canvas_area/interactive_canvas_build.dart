@@ -429,6 +429,7 @@ class _InteractiveCanvasBuild {
       // ground is read by the one that reads it for the paste.
       pieceGround: session.pixelVerbs.pieceGround,
       celNamed: (cel) => unreadCelNamed(session.cutById(cel.cutId), cel),
+      projectFileOf: () => session.projectFile.path,
       // Camera mode still needs artwork on screen: fall
       // back to the first drawn layer at the playhead.
       selection: _selection,

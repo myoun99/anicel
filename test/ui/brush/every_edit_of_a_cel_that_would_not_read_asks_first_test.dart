@@ -25,6 +25,7 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/brush_stroke_commit_data.dart';
+import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/canvas_read_source.dart';
 import 'package:anicel/src/services/cel_pixel_overwrite.dart'
     show CelPixelVerb;
@@ -54,6 +55,7 @@ void main() {
   const reset = ValueKey<String>('unread-cel-reset');
   const readAgain = ValueKey<String>('unread-cel-read-again');
   const fromHistory = ValueKey<String>('unread-cel-from-history');
+  const lastSaved = ValueKey<String>('unread-cel-last-saved');
 
   /// c1's park brought back — the volume that blinked, back ([pump]).
   late void Function() back;
@@ -523,6 +525,71 @@ void main() {
       store.bakedSurfaceOrNull(c1)?.holdsNothing ?? true,
       isFalse,
       reason: 'the stroke landed on it',
+    );
+  }));
+
+  // 🗣️-Q2 (유저 12-16): 「대상 그림 마지막 기록 불러오기」. ↩️The window
+  // handed it no file till 12-18 — greyed, 「never saved」, over a cel the
+  // file had just saved (검증/서피스 12-18 16:24, ③).
+  testWidgets('🚨마지막 저장 판 불러오기 stands live over a cel the session\'s '
+      'file saved — and puts that picture on it', (tester) =>
+      nothingElseThrows(() async {
+    final (:session, :store) = await pump(tester, CanvasTool.brush);
+    final c1 = keyOf(session, 'c1');
+    final coordinator = session.pixelEditing.coordinator!;
+    final like = coordinator.currentSurfaceOf(keyOf(session, 'c0'));
+    final saved = inked(like.tileSize, like);
+    final folder = Directory.systemTemp.createTempSync('last_saved_');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final path = '${folder.path}/saved.anicel';
+    await tester.runAsync(() async {
+      final saving = BrushFrameStore()..storeBakedSurface(c1, saved);
+      addTearDown(saving.dispose);
+      await const AnicelFileService().save(
+        project: session.repository.requireProject(),
+        brushFrameStore: saving,
+        filePath: path,
+      );
+    });
+    session.projectFile.bindToSavedFile(
+      path,
+      mediaInFile: const {},
+      fontsInFile: const {},
+      cleanAsOf: 0,
+    );
+
+    await drag(tester, kind: PointerDeviceKind.stylus);
+    // What the window asks the file before it stands is read off this
+    // isolate's clock.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await tester.pumpAndSettle();
+    asked(tester, session, store);
+    final way = tester
+        .widget<AppWindowActionButton>(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is AppWindowActionButton &&
+                widget.action.actionKey == lastSaved,
+          ),
+        )
+        .action;
+    // ⛔Mutation: no file handed to the window → greyed, 「never saved」.
+    expect(way.onPressed, isNotNull);
+    expect(way.tooltip, AppText.strings.unreadCelLastSavedTip);
+
+    await tester.tap(find.byKey(lastSaved));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(window), findsNothing, reason: 'taken, it goes');
+    expect(coordinator.whyAnEditOfItIsRefused(c1), isNull);
+    expect(
+      coordinator.currentSurfaceOf(c1).tiles[TileCoord(x: 0, y: 0)]!.pixels,
+      saved.tiles[TileCoord(x: 0, y: 0)]!.pixels,
+      reason: 'the picture the file saved',
     );
   }));
 

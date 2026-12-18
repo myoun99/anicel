@@ -2459,18 +2459,68 @@ class BrushFrameStore {
   /// cel's own, by its name. Refused where the cel has moved on with
   /// nothing held: a picture made of that shell is of a content nothing
   /// asks for.
+  ///
+  /// 🚨BYTES THAT WOULD NOT READ THIS MOMENT ARE SAID SO
+  /// ([CelUnreadableNow] — why, and which file), as every read of kept
+  /// bytes says it ([_keptBlob]): the cel has not moved on. ↩️Till 12-18
+  /// they read as none, and a shell's tile read while the run's room was
+  /// held threw 「a shell of a cel that has moved on was read」 out of a
+  /// frame's weighing, unheard, and out of a stroke, the stroke gone with
+  /// no word (검증/서피스 12-18 16:24).
   BitmapSurface _readAgain(_KeptBytes from, CanvasSize canvasSize) {
     from = from.read;
     final held = from.held;
     final surface = held != null
-        ? _readHeld(held)
+        ? _readHeldOrRefused(from.key, held)
         : identical(_keptBytes[from.key], from)
-        ? _asKept(from.key)
+        ? _asKeptOrRefused(from.key)
         : null;
     if (surface == null || surface.canvasSize != canvasSize) {
       throw StateError('a shell of a cel that has moved on was read');
     }
     return surface;
+  }
+
+  /// [_readHeld], thrown as [CelUnreadableNow] of [key] where [held]'s
+  /// file would not read: bytes held on in the run's room.
+  BitmapSurface _readHeldOrRefused(BrushFrameKey key, AnicelCelFileRef held) =>
+      _readHeld(held) ??
+      (throw CelUnreadableNow(
+        key,
+        why: CelReadMiss.of(held.filePath),
+        keptIn: CelKeptIn.runsRoom,
+      ));
+
+  /// [_asKept], its kept bytes read as [_keptBlob] reads them: thrown as
+  /// [CelUnreadableNow] where they would not read, a park and a stretch of
+  /// the file alike.
+  BitmapSurface? _asKeptOrRefused(BrushFrameKey key) {
+    final hot = _bakedSurfaces[key];
+    if (hot != null && _kept(key) == null) {
+      return hot;
+    }
+    final blob = _keptBlob(key);
+    return blob == null ? null : _behind(blob.toSurface());
+  }
+
+  /// Why [key]'s cel standing on [picture] — its hot picture, or one a way
+  /// out of its window would put on it — would not read this moment: the
+  /// tiles of it whose slots the engine let go read its kept bytes again
+  /// ([CelShells.readWhatWasLetGo]), and those refused ([CelUnreadableNow]);
+  /// null where they read, or every slot stands.
+  ///
+  /// 🚨Asked before an edit begins (`BrushFrameEditingCoordinator.
+  /// whyAnEditOfItIsRefused`) — its window, not its stroke gone mid-way.
+  CelUnreadableNow? whyItWouldNotReadNow(
+    BrushFrameKey key,
+    BitmapSurface picture,
+  ) {
+    try {
+      _celShells.readWhatWasLetGo(picture);
+      return null;
+    } on CelUnreadableNow catch (unread) {
+      return unread.askedAs(key);
+    }
   }
 
   /// The picture [held] names in the run's room, behind this store's
