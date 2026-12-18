@@ -464,8 +464,15 @@ enum EffectKind {
   /// 인지하고 넣기 때문임」. ↩️An Amount of 0 made a key just added change
   /// nothing (8c777a707, a session's call); its share is the effect
   /// opacity now ([takesEffectOpacity]), whole by default.
+  ///
+  /// 🗣️fx-color-key-opacity-Q1 (유저 2026-12-18): 「열되 컬러키만 경고로」 —
+  /// written as `linearColorKey`, a word 1.0.0 has none for, so 1.0.0 opens
+  /// a file this build saves and keeps each key as an effect it cannot read
+  /// (its `unread`), said so, where it would read 1.0.0's `colorKey` as
+  /// switched off and black. ↩️`colorKey`, the word 1.0.0 wrote — carried
+  /// up to this one as it is read (`carryAnicelProjectUp`).
   colorKey(
-    'colorKey',
+    'linearColorKey',
     label: 'Linear Color Key',
     parameters: colorKeyParameterSpecs,
     spreadsPixels: false,

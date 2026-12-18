@@ -53,14 +53,16 @@ void _eachEffectIn(
   }
 }
 
-/// A colour key of format 41 as format 42 reads it (I-226-Q5): its Amount
-/// is its effect opacity, value for value and key for key — none where it
-/// names none, 41's default — and a key colour it names none of is black,
-/// 41's default, as the one key a colour lane holds a value by.
+/// A colour key of format 41 as format 42 reads it (I-226-Q5): named
+/// `linearColorKey` where 41 named it `colorKey` (fx-color-key-opacity-Q1),
+/// its Amount is its effect opacity, value for value and key for key — none
+/// where it names none, 41's default — and a key colour it names none of is
+/// black, 41's default, as the one key a colour lane holds a value by.
 void _colourKeyOf41(Map<String, dynamic> effect) {
   if (effect['kind'] != 'colorKey') {
     return;
   }
+  effect['kind'] = 'linearColorKey';
   final parameters = effect['parameters'] = <String, dynamic>{
     ...?effect['parameters'] as Map<String, dynamic>?,
   };

@@ -48,6 +48,33 @@ int formatSavedIn(File sample) =>
 /// ([anicelReadableFromFormatVersion]).
 int readableFromIn(File sample) => _documentIn(sample)['readableFrom'] as int;
 
+/// The word each effect [sample] holds is written as — a row's chain, a
+/// track's, a conte's — what a reader of another format matches against
+/// its own.
+Set<String> effectWordsIn(File sample) => {..._effectWordsUnder(
+  _documentIn(sample)['project'],
+)};
+
+Iterable<String> _effectWordsUnder(Object? json) sync* {
+  switch (json) {
+    case final Map<String, dynamic> map:
+      if (map['effects'] case final List<dynamic> effects) {
+        for (final effect in effects) {
+          if (effect case {'kind': final String word}) {
+            yield word;
+          }
+        }
+      }
+      for (final value in map.values) {
+        yield* _effectWordsUnder(value);
+      }
+    case final List<dynamic> list:
+      for (final item in list) {
+        yield* _effectWordsUnder(item);
+      }
+  }
+}
+
 Map<String, dynamic> _documentIn(File sample) {
   final archive = ZipDecoder().decodeBytes(sample.readAsBytesSync());
   final project =

@@ -75,16 +75,20 @@ String projectDisplayName(String path) {
 /// key's share is its effect opacity (`effectOpacity`, whole by default)
 /// where it was its Amount (`amount`, none by default), and its key colour
 /// is blue by default where it was black — the colour key keys as it is
-/// added, as AE's Linear Color Key does.
+/// added, as AE's Linear Color Key does. It is written as
+/// `linearColorKey`, a word v41 has none for, where v41 wrote `colorKey`
+/// (fx-color-key-opacity-Q1): a v41 reader keeps it as an effect it cannot
+/// read, so the file's bones stay v41's ([anicelReadableFromFormatVersion]).
 ///
 /// 🚨THE FIRST FORMAT AFTER A PUBLIC RELEASE (1.0.0 wrote v41), so v41 is
 /// carried up as it is read, not dropped with the floor
-/// ([carryAnicelProjectUp]): each colour key's Amount becomes its effect
-/// opacity, value for value and key for key — both lay that share of what
-/// it keys in its one pass (`CelColorKey.amount`) — an Amount it does not
-/// name its none, and a key colour it does not name black. Read as v42,
-/// a v41 key left at its Amount of none would key whole, and one left
-/// black would key blue: the picture would change with no word.
+/// ([carryAnicelProjectUp]): each colour key is named anew, and its Amount
+/// becomes its effect opacity, value for value and key for key — both lay
+/// that share of what it keys in its one pass (`CelColorKey.amount`) — an
+/// Amount it does not name its none, and a key colour it does not name
+/// black. Read as v42, a v41 key left at its Amount of none would key
+/// whole, and one left black would key blue: the picture would change with
+/// no word.
 ///
 /// v41 (2026-12-03, card a-drawing-is-three-objects-on-the-dart-heap — 유저
 /// -Q2: 「가족을 값 레코드로」): a drawing named after something else is a
@@ -726,13 +730,16 @@ const int anicelOldestReadFormatVersion = 41;
 /// ⛔So a format that adds what an older reader passes over — a field, an
 /// entry of a name it does not list — leaves this where it is; one that an
 /// older reader would MISREAD — a field read another way, a cel encoded
-/// another way — raises it to the new format.
+/// another way — raises it to the new format. A field read another way can
+/// be written under a new name instead, which an older reader passes over:
+/// v42's colour key.
 ///
-/// 42: a v41 reader reads a colour key's share as its Amount, none where
-/// a v42 file names none, and its key colour as black where it names none
-/// (v42 above) — every key keyed whole and blue would key nothing, or
-/// black.
-const int anicelReadableFromFormatVersion = 42;
+/// 🗣️fx-color-key-opacity-Q1 (유저 2026-12-18): 「열되 컬러키만 경고로」 —
+/// v42 renamed its colour key (v42 above) so 1.0.0 opens a file this build
+/// saves, the keys passed over. ↩️42: a v41 reader read a v42 key's share
+/// as its Amount and its key colour as black, so 1.0.0 turned away every
+/// file this build saved, a file keying nothing among them.
+const int anicelReadableFromFormatVersion = 41;
 
 /// A project document the format numbers refuse — saved by a NEWER Anicel
 /// whose bones this one cannot read, or in a format older than

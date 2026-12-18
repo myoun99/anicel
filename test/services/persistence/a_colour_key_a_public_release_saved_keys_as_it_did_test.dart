@@ -78,13 +78,12 @@ void main() {
     expect(_appliedOf([key])['fresh'], everyElement(_blueWhole));
   });
 
-  // ⚖️The save law (`anicelReadableFromFormatVersion`): a format an older
-  // reader would misread raises what it says its bones are read from — and
-  // 1.0.0 reads a key this build writes as switched off and black. 🔜
-  // I-226-Q9 asks the user whether 1.0.0 should open it instead, the key
-  // left as an effect it cannot read.
-  test('1.0.0 turns away a file this build saves, as one whose bones it '
-      'cannot read', () async {
+  // 🗣️fx-color-key-opacity-Q1 (유저 2026-12-18): 「열되 컬러키만 경고로」 —
+  // 1.0.0 opens a file this build saves, each colour key kept as an effect
+  // it cannot read. ↩️It turned every such file away (the save law raised
+  // `readableFrom`): 1.0.0 read this build's keys as switched off and black.
+  test('1.0.0 opens a file this build saves — its bones are 1.0.0\'s, and '
+      'its colour keys are written in a word 1.0.0 has none for', () async {
     final folder = await Directory.systemTemp.createTemp('qa-colour-key');
     deleteAfterSessionEnds(folder);
     final saved = File('${folder.path}/past-1.0.0.anicel');
@@ -102,7 +101,12 @@ void main() {
     final released = formatSavedIn(
       File('test/fixtures/public_files/anicel_v41.anicel'),
     );
-    expect(readableFromIn(saved), greaterThan(released));
+    expect(readableFromIn(saved), lessThanOrEqualTo(released));
+    // 1.0.0's own words for a colour key, as its build wrote them.
+    final keyedBy100 = effectWordsIn(File('$_sample.anicel'));
+    expect(keyedBy100, isNotEmpty, reason: '⛔premise: 1.0.0 named its keys');
+    expect(effectWordsIn(saved), hasLength(1), reason: '⛔premise: one key');
+    expect(effectWordsIn(saved).intersection(keyedBy100), isEmpty);
   });
 
   test('a format 41 colour key is carried wherever a chain holds it, and '
@@ -153,6 +157,7 @@ void main() {
         ...chain.first as Map<String, dynamic>,
         'id': const EffectId('k').toJson(),
       });
+      expect(read.kind, EffectKind.colorKey, reason: 'read as a key');
       expect(read.parameters['effectOpacity']!.value, 30);
       expect(read.colors['keyColor']!.keys.values.single.value, 0xFF000000);
     }
