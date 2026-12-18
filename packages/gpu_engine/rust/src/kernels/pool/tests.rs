@@ -966,7 +966,6 @@ fn the_c_abi_reads_out_the_tiles_its_words_name_and_who_asks_waits_for_no_gpu() 
 fn a_readout_is_asked_and_its_wait_handed_over_with_no_wait_for_the_engines_turn() {
     use super::{a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_readout_then, gpu_engine_pool_store};
     use crate::device::{gpu_engine_close, gpu_engine_open_first};
-    use crate::kernels::composite::NO_TILE;
     use crate::kernels::export::abi::{Readout, gpu_engine_readout_free, gpu_engine_readout_map_then};
     use crate::testing::{a_device_of_its_own, last_error};
     use std::sync::mpsc;
@@ -1010,9 +1009,11 @@ fn a_readout_is_asked_and_its_wait_handed_over_with_no_wait_for_the_engines_turn
         // ⛔Mutation: lent as it was → the ask stands behind the held body.
         let readout = readout.expect("asked with the engine's thread held");
         assert_ne!(readout, 0, "{}", last_error());
+        // A slot no tile holds: refused once the readout to come is made.
+        let free = at(page, slot + 1).word();
         let refused = asked_aside(move || {
             let (pool, engine) = (pool_at as *mut Pool, engine_at as *const Engine);
-            gpu_engine_pool_readout_then(pool, engine, &NO_TILE, 1, Listener::of(told_nothing), 0) as usize
+            gpu_engine_pool_readout_then(pool, engine, &free, 1, Listener::of(told_nothing), 0) as usize
         });
         // ⛔Mutation: what it made let go of lent → the refusal stands
         // behind the held body.
