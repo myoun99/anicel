@@ -728,6 +728,7 @@ impl Queue {
         #[cfg(test)]
         let thread = self.thread.number;
         let (last, open) = (self.last.clone(), self.open.clone());
+        self.waits_for_its_thread();
         let _ = self.thread.run(move || {
             // The tests' shared device waits here while a test's own is up
             // (`testing::a_device_of_its_own`) — on the engine's thread,
@@ -753,6 +754,19 @@ impl Queue {
         });
     }
 
+    /// A caller about to wait for the engine's thread with a submit or a
+    /// write of the queue's: one of the engine's locks held through it
+    /// fails where a test runs ([`NoWaitHeld`]), as through any wait for
+    /// that thread ([`Engine::on_thread`]). 🔬These two waits went
+    /// unread by the law: a test's write over the spares kept, holding
+    /// their books, stood off the engine's thread bringing a plug-in run's
+    /// planes home (the landing gate, 2026-12-18 — spares.rs `HeldIdle`).
+    fn waits_for_its_thread(&self) {
+        if !self.thread.is_here() {
+            no_lock_held();
+        }
+    }
+
     /// The submission the last submit through here was given
     /// ([`Queue::submit_by`]) — none before the first.
     fn submitted_last(&self) -> Option<wgpu::SubmissionIndex> {
@@ -767,6 +781,7 @@ impl Queue {
     /// this was asked would have them submitted ahead of these.
     pub(crate) fn flush_open(&self) {
         if !self.thread.is_here() {
+            self.waits_for_its_thread();
             let queue = self.clone();
             let _ = self.thread.run(move || queue.flush_open());
             return;
@@ -5007,6 +5022,31 @@ mod tests {
     fn a_lock_held_through_a_wait_for_the_engine_s_thread_fails() {
         let _held = NoWaitHeld::now();
         first_engine().on_thread(|| ());
+    }
+
+    // The same of a caller's write of the queue's, and its submit: each
+    // waits for the engine's thread (`Queue::waits_for_its_thread`).
+    #[test]
+    #[should_panic(expected = "a lock of the engine's is held through a wait")]
+    fn a_lock_held_through_a_write_of_the_queue_s_fails() {
+        let engine = first_engine();
+        let written = engine.device().create_buffer(&wgpu::BufferDescriptor {
+            label: Some("written"),
+            size: 4,
+            usage: wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let _held = NoWaitHeld::now();
+        engine.queue.write_buffer(&written, 0, &[0; 4]);
+    }
+
+    #[test]
+    #[should_panic(expected = "a lock of the engine's is held through a wait")]
+    fn a_lock_held_through_a_submit_of_the_queue_s_fails() {
+        let engine = first_engine();
+        let encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let _held = NoWaitHeld::now();
+        engine.queue.submit([encoder.finish()]);
     }
 
     #[test]
