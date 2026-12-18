@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 use fx_wgsl::{Frame, open};
 
 use super::Plugin;
-use crate::device::{Engine, OwnClock};
+use crate::device::{Engine, GpuClock, OwnClock};
 use crate::fail;
 
 /// The longest one chunk keeps the device: a value no picture shows, so
@@ -288,9 +288,11 @@ fn turn_time(engine: &Engine, plugin: &Plugin, side: usize, turns: u32) -> Optio
 }
 
 /// The seconds a run of the probe `plugin` over a `side`-square picture
-/// takes, given so many turns — by the body's own clock ([`OwnClock`]):
-/// the jobs that held the engine's turn while the run waited to have it
-/// back, once the GPU was through, are not the device's.
+/// takes, given so many turns — by the GPU's own clock where the device has
+/// one ([`GpuClock`]): what it took of the run's submits, not of the work
+/// others handed it, which the run's waits wait out. Else by the body's
+/// own ([`OwnClock`]): the jobs that held the engine's turn while the run
+/// waited to have it back, once the GPU was through, are not the device's.
 pub(super) fn runs<'a>(engine: &'a Engine, plugin: &'a Plugin, side: usize) -> impl FnMut(u32) -> Option<f64> + 'a {
     let input: Vec<u32> = (0..(side * side) as u32).map(|at| at.wrapping_mul(2654435761) | 1).collect();
     let mut output = vec![0; side * side];
@@ -311,9 +313,14 @@ pub(super) fn runs<'a>(engine: &'a Engine, plugin: &'a Plugin, side: usize) -> i
             rows: &[],
             values: &values,
         };
-        let clock = OwnClock::start();
-        match plugin.run(engine, &frame, &mut output, u64::MAX, Batches::default())? {
-            Ok(_) => Some(clock.elapsed().as_secs_f64()),
+        let (gpu, own) = (GpuClock::start(engine), OwnClock::start());
+        let ran = plugin.run(engine, &frame, &mut output, u64::MAX, Batches::default())?;
+        let took = match gpu {
+            Some(gpu) => gpu.elapsed(engine)?,
+            None => own.elapsed(),
+        };
+        match ran {
+            Ok(_) => Some(took.as_secs_f64()),
             Err(_) => fail("the probe was cut"),
         }
     }

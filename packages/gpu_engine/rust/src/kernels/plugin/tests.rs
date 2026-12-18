@@ -546,14 +546,17 @@ fn a_probe_whose_turns_never_add_enough_is_paced_at_the_most_turns() {
     assert_eq!(failed, None, "a run the device did not make measures nothing");
 }
 
-// 🚨A probe's run is timed by the body's own clock (`OwnClock`; 🗣️브러시/
-// 렌더링 2026-12-09, ⓒ on the card gpu-engine-done-and-screen-tests-
-// flicker-under-load): back from each wait for the GPU, the body waits for
-// the job on the engine's turn to end — no time of the device's, and the
-// pace is kept on the engine for the session.
+// 🚨A probe's run is timed by the GPU's own clock where the device has one
+// (`GpuClock`), else by the body's own (`OwnClock`; 🗣️브러시/렌더링
+// 2026-12-09, ⓒ on the card gpu-engine-done-and-screen-tests-flicker-
+// under-load): back from each wait for the GPU, the body waits for the job
+// on the engine's turn to end — no time of the device's, and the pace is
+// kept on the engine for the session. Each clock leaves it out: the
+// body's is read beside the run's.
 #[test]
 fn a_probe_run_leaves_out_the_jobs_on_the_turn_it_waited_to_have_back() {
     use super::pace::{PROBE, runs};
+    use crate::device::OwnClock;
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::time::Instant;
     let turn = a_device_of_its_own();
@@ -563,7 +566,7 @@ fn a_probe_run_leaves_out_the_jobs_on_the_turn_it_waited_to_have_back() {
     let held = Duration::from_millis(200);
     let over = AtomicBool::new(false);
     let started = AtomicU64::new(0);
-    let (own, wall, behind) = std::thread::scope(|scope| {
+    let (own, body_s, wall, behind) = std::thread::scope(|scope| {
         // Jobs on the turn `held` long, one handed as the last is through,
         // each counted as it starts.
         scope.spawn(|| {
@@ -591,12 +594,12 @@ fn a_probe_run_leaves_out_the_jobs_on_the_turn_it_waited_to_have_back() {
                     std::thread::yield_now();
                 }
                 let before = started.load(Ordering::Relaxed);
-                let wall = Instant::now();
+                let (wall, body_s) = (Instant::now(), OwnClock::start());
                 let own = run(256)?;
-                let wall = wall.elapsed();
+                let (wall, body_s) = (wall.elapsed(), body_s.elapsed());
                 let behind = started.load(Ordering::Relaxed) > before;
                 if behind || Instant::now() >= deadline {
-                    return Some((own, wall, behind));
+                    return Some((own, body_s, wall, behind));
                 }
             }
         });
@@ -607,9 +610,50 @@ fn a_probe_run_leaves_out_the_jobs_on_the_turn_it_waited_to_have_back() {
     assert!(wall >= held, "a job of {held:?} ran inside a run of {wall:?}");
     // A job of `held` behind its first wait at the least: a GPU done within
     // half of that leaves half of it out.
-    let left_out = wall.as_secs_f64() - own;
     let half = held.as_secs_f64() / 2.0;
-    assert!(left_out >= half, "{own} s its own of {wall:?}, behind jobs of {held:?}");
+    for (clock, own) in [("the run's", own), ("the body's", body_s.as_secs_f64())] {
+        let left_out = wall.as_secs_f64() - own;
+        assert!(left_out >= half, "{clock}: {own} s its own of {wall:?}, behind jobs of {held:?}");
+    }
+}
+
+// A probe's run on a device with a clock of its own is timed by it
+// (`GpuClock`): what another handed the GPU ahead of the run, which the
+// run's waits wait out, is not the device's pace. 🔬By the body's own
+// clock, beside bursts of another's work handed unwaited, the Surface's
+// pace read up to thirty times slower (device.rs's `GpuClock`).
+#[test]
+fn a_probe_run_leaves_out_the_work_handed_the_gpu_ahead_of_it() {
+    use super::pace::{PROBE, runs};
+    use crate::device::GpuClock;
+    let turn = a_device_of_its_own();
+    let engine = &turn.engine();
+    if engine.queue.clock.is_none() {
+        return;
+    }
+    let plugin = Plugin::open(engine, open(PROBE).expect("the probe"))
+        .unwrap_or_else(|why| panic!("the device refused the probe: {why}"));
+    let cleared = engine.device().create_buffer(&wgpu::BufferDescriptor {
+        label: Some("cleared ahead"),
+        size: 64 << 20,
+        usage: wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let ahead = || {
+        let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        for _ in 0..16 {
+            encoder.clear_buffer(&cleared, 0, None);
+        }
+        engine.queue.submit([encoder.finish()]);
+    };
+    let clock = GpuClock::start(engine).expect("a device with a clock");
+    ahead();
+    let heavy = clock.elapsed(engine).expect("the clock read").as_secs_f64();
+    assert!(heavy >= 0.004, "⛔premise: 1 GB cleared in {heavy} s");
+    let mut run = runs(engine, &plugin, 16);
+    ahead();
+    let own = run(256).expect("the device ran the probe");
+    assert!(own * 2.0 < heavy, "{own} s its own, behind {heavy} s handed ahead");
 }
 
 /// `words`, a picture over `whole` — (left, top, right, bottom) — at
