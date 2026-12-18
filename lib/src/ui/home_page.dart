@@ -131,6 +131,7 @@ import 'text/word_bake.dart' show BakedWords;
 import 'canvas/flip_hud_controller.dart' show FlipHudController;
 import 'layout/device_grid.dart';
 import 'layout/device_grid_safe_area.dart';
+import 'layout/top_strip_bottom.dart';
 import 'session/app_clipboard.dart';
 import 'session/editor_app_settings.dart';
 import 'lost_screen_evidence.dart';
@@ -2011,7 +2012,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                   // scaling step (48 = 16x3) and OFF it the
                                   // moment a UI scale makes the ratio a
                                   // product — 48 x 1.35 is 64.8.
-                                  height: DeviceGrid.of(context).position(48),
+                                  height: DeviceGrid.of(
+                                    context,
+                                  ).position(topStripHeight),
                                   // The seam the tool rail already had and this
                                   // strip did not (유저, R4 #1: 상단띠랑 캔버스
                                   // 사이엔 없거든? 상단띠에도 아래에 추가).
