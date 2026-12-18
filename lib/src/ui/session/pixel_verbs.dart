@@ -21,8 +21,6 @@ import '../../models/pixel_verb_settings.dart';
 import '../../models/pixel_verb_subject.dart';
 import '../../services/bitmap_surface_geometry.dart'
     show bitmapSurfaceContentBounds;
-import '../../services/brush_frame_editing_coordinator.dart'
-    show BrushFrameEditingCoordinator;
 import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/canvas_read_source.dart';
 import '../../services/canvas_selection.dart' show SelectionMaskOptions;
@@ -1167,60 +1165,57 @@ class PixelVerbs {
   /// ([pieceGround]), as one undo — the press: its landings named as it is
   /// pressed, the step that lands them, and each cel's landing worked out
   /// ahead of it (`BrushLiftMoveHistoryCommand.workAhead`, 🗣️F-615).
+  /// No step where no canvas is up to land them.
   PressedStep _land(PieceStamp stamp) {
-    return _landAsOne(
-      stamp.description,
-      (coordinator, ground) => [
-        for (final cel in pieceLandings(
-          coordinator: coordinator,
-          ground: ground,
-          stamp: stamp,
-          // Without the hub the canvas keeps the old composite until you
-          // leave the frame (see [pixelVerbStep]).
-          cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
-        ).values)
-          cel.landing,
-      ],
-    );
-  }
-
-  /// 🗣️I-200 (유저 2026-12-08, through 관제): the selection pill's ▲▼◀▶ —
-  /// the picture inside the marquee slid by [dx], [dy] on every cel the
-  /// press names, as one undo, the marquee staying where it is
-  /// ([selectionNudgeLandings]: 「창처럼 — 개미행렬 안에서만 그림이
-  /// 미끄러진다」).
-  ///
-  /// Its ground is the paste's ([pieceGround]): a range, a posed row and a
-  /// marquee's softness answer here as they answer there (절대명령 2).
-  PressedStep nudgeStep({required int dx, required int dy}) => _landAsOne(
-    'Nudge selection',
-    (coordinator, ground) => selectionNudgeLandings(
-      coordinator: coordinator,
-      ground: ground,
-      by: (dx: dx, dy: dy),
-      cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
-    ).values,
-  );
-
-  /// What [landings] lay on the cels the press names ([pieceGround]), as
-  /// ONE step named [description] — a paste's and a nudge's (I-200) — and
-  /// no step where no canvas is up to land them.
-  PressedStep _landAsOne(
-    String description,
-    Iterable<Command> Function(
-      BrushFrameEditingCoordinator coordinator,
-      PieceGround ground,
-    )
-    landings,
-  ) {
     final coordinator = _pixelEditing.coordinator;
     final ground = pieceGround();
     // Every cel it lands on is asked first ([PixelEditing.mayEdit]).
     return _pressOf(
       coordinator == null || !_pixelEditing.mayEdit(ground.cels)
           ? null
-          : oneStepOf(description, [...landings(coordinator, ground)]),
+          : oneStepOf(stamp.description, [
+              for (final cel in pieceLandings(
+                coordinator: coordinator,
+                ground: ground,
+                stamp: stamp,
+                // Without the hub the canvas keeps the old composite until
+                // you leave the frame (see [pixelVerbStep]).
+                cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
+              ).values)
+                cel.landing,
+            ]),
     );
+  }
+
+  /// 🗣️I-200 (유저 2026-12-08, through 관제): the selection pill's ▲▼◀▶ —
+  /// the picture inside the marquee slid by [dx], [dy] on every cel the
+  /// press names, as one undo, the marquee staying where it is
+  /// ([SelectionNudge]: 「창처럼 — 개미행렬 안에서만 그림이
+  /// 미끄러진다」), each cel lifted ahead of the step.
+  ///
+  /// Its ground is the paste's ([pieceGround]): a range, a posed row and a
+  /// marquee's softness answer here as they answer there (절대명령 2).
+  PressedStep nudgeStep({required int dx, required int dy}) {
+    final coordinator = _pixelEditing.coordinator;
+    final ground = pieceGround();
+    // Every cel it lands on is asked first ([PixelEditing.mayEdit]).
+    final nudge = coordinator == null || !_pixelEditing.mayEdit(ground.cels)
+        ? null
+        : SelectionNudge.of(
+            coordinator: coordinator,
+            ground: ground,
+            by: (dx: dx, dy: dy),
+            cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
+          );
+    return nudge == null
+        ? (ahead: null, step: () {})
+        : (
+            ahead: nudge.workAhead,
+            step: () => _project.historyManager.executeAsOneStep(
+              'Nudge selection',
+              nudge.landings(),
+            ),
+          );
   }
 
   /// [landing] as a press: the step that executes it, and the work it can

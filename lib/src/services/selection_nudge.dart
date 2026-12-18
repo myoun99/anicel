@@ -6,11 +6,16 @@ import 'cache_invalidation_executor.dart';
 import 'canvas_selection.dart' show SelectionMaskOptions, carryStampDab;
 import 'canvas_selection_region.dart';
 import 'cel_pixel_region.dart' show regionInArtworkSpace;
+import 'command.dart' show WorkAhead;
 import 'commands/brush_lift_move_history_command.dart';
 import 'guide_geometry.dart' show GuideTransform;
 import 'layer_pose_matrix.dart' show LayerPlacement;
 import 'piece_landing.dart' show PieceGround, keysByTheirCel;
-import 'selection_lift.dart' show buildSelectionLiftDabs;
+import 'selection_lift.dart'
+    show
+        SelectionLiftDabs,
+        buildSelectionLiftDabs,
+        buildSelectionLiftDabsOnceTold;
 import 'selection_placement.dart';
 
 /// 🚨THE NUDGE (I-200) — the picture inside the marquee slid one pixel, on
@@ -47,44 +52,137 @@ import 'selection_placement.dart';
 /// the piece door keys it (`pieceDabs`). A cel the slide changes nothing
 /// of — nothing in the window, nothing beside it to take in — lands
 /// nothing; with no marquee, nothing lands at all.
-Map<BrushFrameKey, BrushLiftMoveHistoryCommand> selectionNudgeLandings({
-  required BrushFrameEditingCoordinator coordinator,
-  required PieceGround ground,
-  required ({int dx, int dy}) by,
-  CacheInvalidationSink? cacheInvalidationSink,
-}) {
-  final window = ground.selection;
-  if (window == null) {
-    return const {};
-  }
-  final slide = _Slide(window, by, ground.options);
-  final press = _nextNudgeId();
-  final store = coordinator.frameStore;
-  final landings = <BrushFrameKey, BrushLiftMoveHistoryCommand>{};
-  for (final (:index, :key, :cel) in keysByTheirCel(
-    ground.cels,
-    celOf: store.canonicalKeyOf,
-    landed: landings.containsKey,
-  )) {
-    final dabs = slide.on(
-      coordinator.currentSurfaceOf(key),
-      placement: ground.placementOf(key),
-      liftId: '$press-$index',
-    );
-    if (dabs.isEmpty) {
-      continue;
+///
+/// 🚨EACH CEL IS LIFTED AHEAD OF THE STEP ([workAhead]), THE GPU TOLD OF AND
+/// NOT WAITED FOR (card the-ui-isolate-still-waits-for-the-gpu-in-places,
+/// cell ③, 2026-12-19): [landings] takes what was lifted from the very
+/// picture its cel still stands at, and lifts the rest where it is called,
+/// as a step taken early does (`StepUnderWay`). ↩️Till then the press
+/// itself lifted every cel twice — what the window loses and what comes
+/// into it —, waiting for the GPU each time, before there was a step whose
+/// work could go ahead of it.
+final class SelectionNudge {
+  SelectionNudge._(this._coordinator, this._ground, this._slide, this._sink);
+
+  /// The nudge [by] on what [ground] names — null with no marquee.
+  static SelectionNudge? of({
+    required BrushFrameEditingCoordinator coordinator,
+    required PieceGround ground,
+    required ({int dx, int dy}) by,
+    CacheInvalidationSink? cacheInvalidationSink,
+  }) => switch (ground.selection) {
+    null => null,
+    final window => SelectionNudge._(
+      coordinator,
+      ground,
+      _Slide(window, by, ground.options),
+      cacheInvalidationSink,
+    ),
+  };
+
+  final BrushFrameEditingCoordinator _coordinator;
+  final PieceGround _ground;
+  final _Slide _slide;
+  final CacheInvalidationSink? _sink;
+
+  /// What [workAhead] made of each key's cel, and the picture it lifted it
+  /// from: no landing where the slide changes nothing of it.
+  final Map<
+    BrushFrameKey,
+    ({BitmapSurface from, BrushLiftMoveHistoryCommand? landing})
+  >
+  _ahead = {};
+
+  /// Whether the step has been taken: nothing is worked out for it past
+  /// that.
+  bool _taken = false;
+
+  /// The landings of the press, a cel each, in the ladder's order.
+  List<BrushLiftMoveHistoryCommand> landings() {
+    _taken = true;
+    final press = _nextNudgeId();
+    final landed = <BrushFrameKey, BrushLiftMoveHistoryCommand>{};
+    for (final (:index, :key, :cel) in _cels(landed)) {
+      final from = _coordinator.currentSurfaceOf(key);
+      final ahead = _ahead[key];
+      final landing = ahead != null && identical(ahead.from, from)
+          ? ahead.landing
+          : _landingOf(
+              key,
+              _slide.on(
+                from,
+                placement: _ground.placementOf(key),
+                liftId: '$press-$index',
+              ),
+            );
+      if (landing != null) {
+        landed[cel] = landing;
+      }
     }
-    landings[cel] = BrushLiftMoveHistoryCommand(
-      coordinator: coordinator,
-      frameKey: key,
-      landingDabs: dabs,
-      description: 'Nudge selection',
-      // Without a sink the canvas keeps the old composite until you leave
-      // the frame — the pixels change and every cache serves what it had.
-      cacheInvalidationSink: cacheInvalidationSink,
-    );
+    _ahead.clear();
+    return [...landed.values];
   }
-  return landings;
+
+  /// Every cel lifted and its landing worked out
+  /// ([BrushLiftMoveHistoryCommand.workAhead]), one after another — a cel
+  /// kept cold thawed on a worker first, the screen its turn between two.
+  WorkAhead get workAhead => (report) async {
+    final press = _nextNudgeId();
+    final landed = <BrushFrameKey, BrushLiftMoveHistoryCommand>{};
+    for (final (:index, :key, :cel) in _cels(landed)) {
+      await _coordinator.frameStore.thawAhead(
+        key,
+        canvasSize: _coordinator.sessionStore.canvasSize,
+      );
+      if (_taken) {
+        return;
+      }
+      final from = _coordinator.currentSurfaceOf(key);
+      final landing = _landingOf(
+        key,
+        await _slide.onOnceTold(
+          from,
+          placement: _ground.placementOf(key),
+          liftId: '$press-$index',
+        ),
+      );
+      if (_taken) {
+        return;
+      }
+      _ahead[key] = (from: from, landing: landing);
+      if (landing != null) {
+        landed[cel] = landing;
+        await landing.workAhead(undo: false)?.call((_) {});
+      }
+      report((index + 1) / _ground.cels.length);
+    }
+  };
+
+  /// The ladder's cels, a physical cel once ([keysByTheirCel]): one that
+  /// [landed] nothing is asked again by its next key.
+  Iterable<({int index, BrushFrameKey key, BrushFrameKey cel})> _cels(
+    Map<BrushFrameKey, BrushLiftMoveHistoryCommand> landed,
+  ) => keysByTheirCel(
+    _ground.cels,
+    celOf: _coordinator.frameStore.canonicalKeyOf,
+    landed: landed.containsKey,
+  );
+
+  /// [dabs] landed on [key]'s cel — null where the slide moves nothing.
+  BrushLiftMoveHistoryCommand? _landingOf(
+    BrushFrameKey key,
+    List<BrushDab> dabs,
+  ) => dabs.isEmpty
+      ? null
+      : BrushLiftMoveHistoryCommand(
+          coordinator: _coordinator,
+          frameKey: key,
+          landingDabs: dabs,
+          description: 'Nudge selection',
+          // Without a sink the canvas keeps the old composite until you leave
+          // the frame — the pixels change and every cache serves what it had.
+          cacheInvalidationSink: _sink,
+        );
 }
 
 /// One press's slide — the marquee it slides inside ([window]), how far
@@ -114,6 +212,58 @@ final class _Slide {
     required LayerPlacement? placement,
     required String liftId,
   }) {
+    final row = _onTheRow(placement);
+    if (row == null) {
+      return const [];
+    }
+    SelectionLiftDabs? lifted(CanvasSelectionRegion region, String way) =>
+        buildSelectionLiftDabs(
+          region: region,
+          surface: surface,
+          liftId: '$liftId-$way',
+          options: options,
+        );
+    return _laid(
+      out: lifted(row.window, 'out'),
+      into: lifted(row.source, 'in'),
+      placement: placement,
+    );
+  }
+
+  /// [on] with no wait for the GPU ([buildSelectionLiftDabsOnceTold]): both
+  /// lifts asked at once, of [surface] as it stands now.
+  Future<List<BrushDab>> onOnceTold(
+    BitmapSurface surface, {
+    required LayerPlacement? placement,
+    required String liftId,
+  }) async {
+    final row = _onTheRow(placement);
+    if (row == null) {
+      return const [];
+    }
+    Future<SelectionLiftDabs?> lifted(
+      CanvasSelectionRegion region,
+      String way,
+    ) => buildSelectionLiftDabsOnceTold(
+      region: region,
+      surface: surface,
+      liftId: '$liftId-$way',
+      options: options,
+    );
+    // ⛔Not a record's `.wait`: that wraps what one fails with, and a
+    // refusal is heard by its own type (`EngineRefusals`).
+    final [out, into] = await Future.wait([
+      lifted(row.window, 'out'),
+      lifted(row.source, 'in'),
+    ]);
+    return _laid(out: out, into: into, placement: placement);
+  }
+
+  /// The [window] and the [source] in the artwork of a row shown through
+  /// [placement] — null where it shows either as nothing.
+  ({CanvasSelectionRegion window, CanvasSelectionRegion source})? _onTheRow(
+    LayerPlacement? placement,
+  ) {
     final windowOnTheRow = regionInArtworkSpace(
       region: window,
       placement: placement,
@@ -122,21 +272,18 @@ final class _Slide {
       region: source,
       placement: placement,
     );
-    if (windowOnTheRow == null || sourceOnTheRow == null) {
-      return const [];
-    }
-    final out = buildSelectionLiftDabs(
-      region: windowOnTheRow,
-      surface: surface,
-      liftId: '$liftId-out',
-      options: options,
-    );
-    final into = buildSelectionLiftDabs(
-      region: sourceOnTheRow,
-      surface: surface,
-      liftId: '$liftId-in',
-      options: options,
-    );
+    return windowOnTheRow == null || sourceOnTheRow == null
+        ? null
+        : (window: windowOnTheRow, source: sourceOnTheRow);
+  }
+
+  /// The slide's dabs of what was lifted: [out]'s erase, then [into]'s
+  /// stamp carried on by [by].
+  List<BrushDab> _laid({
+    required SelectionLiftDabs? out,
+    required SelectionLiftDabs? into,
+    required LayerPlacement? placement,
+  }) {
     final (dx, dy) = (by.dx.toDouble(), by.dy.toDouble());
     return [
       ?out?.eraseDab,
