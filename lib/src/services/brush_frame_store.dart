@@ -2054,12 +2054,21 @@ class BrushFrameStore {
   /// hot ones where no kept bytes are the cel's (an edited cel's are
   /// here). ⛔Never a hot cel still kept: that may be the very shell
   /// whose tile asks ([_readAgain]).
-  BitmapSurface? _asKept(BrushFrameKey key) {
+  BitmapSurface? _asKept(BrushFrameKey key) =>
+      _asKeptReadBy(key, _keptBlobOrNull);
+
+  /// [_asKept], its kept bytes read by [readKept]: [_keptBlobOrNull] for a
+  /// reader that takes a park that would not read for none this moment,
+  /// [_keptBlob] for a shell's tile, which is told ([_readAgain]).
+  BitmapSurface? _asKeptReadBy(
+    BrushFrameKey key,
+    AnicelCelBlob? Function(BrushFrameKey key) readKept,
+  ) {
     final hot = _bakedSurfaces[key];
     if (hot != null && _kept(key) == null) {
       return hot;
     }
-    final blob = _keptBlobOrNull(key);
+    final blob = readKept(key);
     return blob == null ? null : _behind(blob.toSurface());
   }
 
@@ -2473,7 +2482,7 @@ class BrushFrameStore {
     final surface = held != null
         ? _readHeldOrRefused(from.key, held)
         : identical(_keptBytes[from.key], from)
-        ? _asKeptOrRefused(from.key)
+        ? _asKeptReadBy(from.key, _keptBlob)
         : null;
     if (surface == null || surface.canvasSize != canvasSize) {
       throw StateError('a shell of a cel that has moved on was read');
@@ -2490,18 +2499,6 @@ class BrushFrameStore {
         why: CelReadMiss.of(held.filePath),
         keptIn: CelKeptIn.runsRoom,
       ));
-
-  /// [_asKept], its kept bytes read as [_keptBlob] reads them: thrown as
-  /// [CelUnreadableNow] where they would not read, a park and a stretch of
-  /// the file alike.
-  BitmapSurface? _asKeptOrRefused(BrushFrameKey key) {
-    final hot = _bakedSurfaces[key];
-    if (hot != null && _kept(key) == null) {
-      return hot;
-    }
-    final blob = _keptBlob(key);
-    return blob == null ? null : _behind(blob.toSurface());
-  }
 
   /// Why [key]'s cel standing on [picture] — its hot picture, or one a way
   /// out of its window would put on it — would not read this moment: the

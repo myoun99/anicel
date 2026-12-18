@@ -40,6 +40,7 @@ import 'package:anicel/src/ui/widgets/app_window.dart';
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/key_chords.dart';
 import '../../helpers/panel_finders.dart';
+import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/rail_group_button.dart';
 import '../../helpers/settle_async.dart';
 
@@ -540,7 +541,7 @@ void main() {
     final like = coordinator.currentSurfaceOf(keyOf(session, 'c0'));
     final saved = inked(like.tileSize, like);
     final folder = Directory.systemTemp.createTempSync('last_saved_');
-    addTearDown(() => folder.deleteSync(recursive: true));
+    deleteAfterSessionEnds(folder);
     final path = '${folder.path}/saved.anicel';
     await tester.runAsync(() async {
       final saving = BrushFrameStore()..storeBakedSurface(c1, saved);
