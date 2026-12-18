@@ -37,7 +37,7 @@ import '../canvas/canvas_layer_stack_view.dart'
         StackedFrame,
         StackedScreen,
         pluginStepsOf,
-        waitsForItsPlugins;
+        waitsForItsSteps;
 import '../canvas/picture_up_view.dart';
 import '../canvas/shown_cels.dart' show ShownCels;
 import '../canvas/viewport_canvas_transform.dart' show landedViewport;
@@ -448,11 +448,12 @@ class _FramePictureViewState extends State<FramePictureView>
           _owed == null);
 
   /// 🗣️I-132-Q34 a (유저 2026-10-30): 「결과가 올 때까지 그 프레임의 직전
-  /// 완성 그림에 머문다」 — whether the frame holds a plugin's step that only
-  /// a picture made waiting for it draws ([waitsForItsPlugins]). Such a
-  /// frame is never drawn as it stands: the picture shown stays until the
-  /// next is there, and its live rows' changes go into it as every frame's
-  /// do — a stroke shown late by its plugins' time.
+  /// 완성 그림에 머문다」 — whether the frame holds a step run apart, a
+  /// plugin's or a camera lens blur's, that only a picture made waiting for
+  /// it draws ([waitsForItsSteps]). Such a frame is never drawn as it
+  /// stands: the picture shown stays until the next is there, and its live
+  /// rows' changes go into it as every frame's do — a stroke shown late by
+  /// its steps' time.
   bool _waits = false;
 
   /// The cel the pen is on, as the key of the picture shown read it.
@@ -706,7 +707,7 @@ class _FramePictureViewState extends State<FramePictureView>
   }) {
     _stoodBy =
         asItStands ?? _pictures.keyAsItStands(widget.nodes, widget.picture);
-    _waits = waitsForItsPlugins(widget.nodes);
+    _waits = waitsForItsSteps(widget.nodes);
     _liveChanges?.removeListener(_liveMoved);
     _liveChanges = null;
     _live = null;

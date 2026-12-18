@@ -2260,6 +2260,18 @@ impl Composite {
             let made = match found {
                 Some(made) => made,
                 None => {
+                    // A step under a hold that keeps none of this chain
+                    // ([`Op::Held`]): what the hold keeps under its number
+                    // is let go of, so the app weighs nothing held there
+                    // and meets the steps the next time.
+                    if let Some(Chained { ops, held, .. }) = chained
+                        && ops.iter().any(|op| matches!(op, Op::Held))
+                    {
+                        if let Some((held, id)) = held {
+                            held.let_go(*id);
+                        }
+                        return fail("a step under a hold is run, and the hold keeps none of its chain");
+                    }
                     let now = Plan { pages: &pages, sets: &sets, ..*plan };
                     let laying = (&mut opens, &mut steps);
                     let made = self.made(engine, &now, (index, step), rect, laying, budget)?;

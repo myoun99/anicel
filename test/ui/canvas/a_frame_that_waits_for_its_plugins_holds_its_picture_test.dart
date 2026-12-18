@@ -168,9 +168,9 @@ void main() {
     // chain (float-warp-resamples-in-the-c-engine (2), 2026-11-11).
     test('where a folder\'s or an adjustment\'s chain, or a row\'s anywhere '
         'in it, runs one — not where nothing runs it', () {
-      expect(waitsForItsPlugins(inAFolder([runs])), isTrue);
+      expect(waitsForItsSteps(inAFolder([runs])), isTrue);
       expect(
-        waitsForItsPlugins([
+        waitsForItsSteps([
           CompositeAdjustment<CanvasStackRow>(
             children: const [live],
             effects: [runs],
@@ -190,16 +190,16 @@ void main() {
         ],
       ]) {
         expect(
-          waitsForItsPlugins([CompositeLeaf(row)]),
+          waitsForItsSteps([CompositeLeaf(row)]),
           isTrue,
           reason: '$row',
         );
       }
 
-      expect(waitsForItsPlugins(inAFolder([runsNot])), isFalse);
-      expect(waitsForItsPlugins(inAFolder([blur])), isFalse);
+      expect(waitsForItsSteps(inAFolder([runsNot])), isFalse);
+      expect(waitsForItsSteps(inAFolder([blur])), isFalse);
       expect(
-        waitsForItsPlugins([
+        waitsForItsSteps([
           CompositeLeaf(
             CanvasLayerImageRequest(
               frameKey: key,
@@ -209,6 +209,21 @@ void main() {
           ),
         ]),
         isFalse,
+      );
+    });
+
+    // 🗣️lens-blur-sends-every-band-in-one-submit-Q1 a (유저 2026-12-18):
+    // 「렌즈도 플러그인처럼 따로 돈다(항상)」 — its frame waits as a plugin's.
+    test('where a chain runs a camera lens blur, as one runs a plugin', () {
+      final lens = fx(EffectKind.cameraLensBlur, {'blurRadius': 5});
+      expect(waitsForItsSteps(inAFolder([lens])), isTrue);
+      expect(
+        waitsForItsSteps([
+          CompositeLeaf(
+            CanvasLayerImageRequest(frameKey: key, opacity: 1, effects: [lens]),
+          ),
+        ]),
+        isTrue,
       );
     });
   });
@@ -456,7 +471,7 @@ void main() {
       theMarkStands();
       final screen = GlobalKey();
       final nodes = nodesOf();
-      expect(waitsForItsPlugins(nodes), waits, reason: '⛔premise');
+      expect(waitsForItsSteps(nodes), waits, reason: '⛔premise');
       final store = StoreLayingNothing();
       await itsToolsOpen(tester, store);
       await standOn(tester, screen, nodes, laidBy: store);
@@ -557,15 +572,28 @@ void main() {
     values: const [2, 0],
   );
 
-  /// The pen's row, and over it the other's, whose chain is [effects].
+  /// The pen's row, and over it the other's, whose chain is [effects] —
+  /// reading the pen's row where it [readsThePensRow] (a lens's blur map).
   List<CompositeNode<CanvasStackRow>> beside(
-    List<ResolvedLayerEffect> effects,
-  ) => [
-    live,
-    CompositeLeaf(
+    List<ResolvedLayerEffect> effects, {
+    bool readsThePensRow = false,
+  }) {
+    final row = CompositeLeaf<CanvasStackRow>(
       CanvasLayerImageRequest(frameKey: over, opacity: 1, effects: effects),
-    ),
-  ];
+    );
+    return [
+      live,
+      if (readsThePensRow)
+        CompositeReadsRows(
+          node: row,
+          rows: {
+            key.layerId: [live],
+          },
+        )
+      else
+        row,
+    ];
+  }
 
   /// A canvas standing on [beside]'s frame for [effects], its picture
   /// made, over a store that lets every write go.
@@ -582,14 +610,15 @@ void main() {
   >
   standingBeside(
     WidgetTester tester,
-    List<ResolvedLayerEffect> effects,
-  ) async {
+    List<ResolvedLayerEffect> effects, {
+    bool readsThePensRow = false,
+  }) async {
     final store = _WritesWhenLet()..letAllGo();
     addTearDown(store.dispose);
     final (:picture, :overlay, :handAnew, store: _) = await standOn(
       tester,
       GlobalKey(),
-      beside(effects),
+      beside(effects, readsThePensRow: readsThePensRow),
       laidBy: store,
     );
     expect(
@@ -709,19 +738,27 @@ void main() {
   }
 
   // 🚨A STEP BEFORE IT THAT READS ANOTHER ROW reads what the plan does not
-  // name — a lens's blur map, the pen's row here — so nothing past it is
-  // kept: each picture of that row is another input.
+  // name — a lens's blur map, the pen's row here — so it is kept nowhere,
+  // and run again: each picture of that row is another input, and so is
+  // what it made to the plugin past it. ↩️Till the lens ran apart
+  // (🗣️lens-blur-sends-every-band-in-one-submit-Q1 a, 2026-12-18) nothing
+  // past the lens was kept at all; the lens here read no map, its row
+  // reading none ([CompositeReadsRows]), and ran the plugin again anyway.
   testWidgets('a plugin past a lens blur that reads the pen\'s row runs '
       'again as the pen steps', (tester) async {
     final runner = ShiftingFxPlugin(by: 1);
-    final (:overlay, store: _, handAnew: _) = await standingBeside(tester, [
-      fx(
-        EffectKind.cameraLensBlur,
-        {'blurRadius': 5, 'blurFocalDistance': 128},
-        layers: {'blurMapLayer': key.layerId},
-      ),
-      aPlugin(runner),
-    ]);
+    final (:overlay, store: _, handAnew: _) = await standingBeside(
+      tester,
+      [
+        fx(
+          EffectKind.cameraLensBlur,
+          {'blurRadius': 5, 'blurFocalDistance': 128},
+          layers: {'blurMapLayer': key.layerId},
+        ),
+        aPlugin(runner),
+      ],
+      readsThePensRow: true,
+    );
     expect(runner.renders, 1, reason: '⛔premise: run for the picture');
 
     await stepsOf(tester, overlay);

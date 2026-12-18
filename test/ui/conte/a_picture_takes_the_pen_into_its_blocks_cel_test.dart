@@ -51,7 +51,7 @@ import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
 import 'package:anicel/src/ui/canvas/outline_clipper.dart';
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart'
-    show CanvasActiveLayerRow, CanvasStackRow, waitsForItsPlugins;
+    show CanvasActiveLayerRow, CanvasStackRow, waitsForItsSteps;
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/canvas/viewport_canvas_transform.dart';
 import 'package:anicel/src/ui/conte/conte_book_page.dart';
@@ -1200,7 +1200,7 @@ void main() {
       );
       final on = await shoot(tester);
       expect(
-        waitsForItsPlugins(tester.widget<FramePictureView>(live).nodes),
+        waitsForItsSteps(tester.widget<FramePictureView>(live).nodes),
         isTrue,
         reason: '⛔premise: the live picture took over, and waits',
       );

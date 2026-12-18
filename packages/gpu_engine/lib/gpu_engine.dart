@@ -3654,6 +3654,12 @@ class GpuPlan implements _OfAnEngine {
 
   /// Adds to effect chain [chain] fx Camera Lens Blur over [picture] by
   /// [lens], reading blur map [map] if any.
+  ///
+  /// ⚠️Laid by no plan of the app's: a lens runs apart
+  /// ([GpuComposite.lensRendered], 🗣️lens-blur-sends-every-band-in-one-
+  /// submit-Q1 a, 2026-12-18). Kept as what the lens run apart is held to
+  /// put, pixel for pixel, and for the picture the lens writes wider, still
+  /// asked (-Q2).
   void chainLens(
     int chain,
     (int, int, int, int) picture,

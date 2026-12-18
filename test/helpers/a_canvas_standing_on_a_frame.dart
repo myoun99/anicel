@@ -25,6 +25,7 @@ import 'package:anicel/src/native/engine_chain_holds.dart';
 import 'package:anicel/src/native/engine_frame_tools.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
 import 'package:anicel/src/ui/playback/engine_frame_picture_store.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
@@ -460,7 +461,9 @@ Map<TileCoord, BitmapTile> tilesOfColorOver(
 }
 
 /// The premultiplied RGBA [frame] lays over [world], a canvas pixel [zoom]
-/// to a side, on the engine ([opensTheEnginesScreens]).
+/// to a side, on the engine ([opensTheEnginesScreens]) — each step run
+/// apart it meets drawn as if off, as a route that cannot wait lays it;
+/// [pixelsOfFrameAsLaid] runs them.
 Uint8List pixelsOfFrame(StackedFrame frame, ui.Rect world, {double zoom = 1}) {
   final EngineFrameTools(:composite, :letters) = appEngineFrameToolsOpen!;
   final screen = EngineStackScreen(composite, letters);
@@ -476,6 +479,32 @@ Uint8List pixelsOfFrame(StackedFrame frame, ui.Rect world, {double zoom = 1}) {
         landing: PictureLanding.fitted,
       ),
       zoom: zoom,
+    );
+  } finally {
+    screen.free();
+  }
+}
+
+/// [pixelsOfFrame] as a frame's picture is laid: each step run apart it
+/// meets — a plug-in's, a camera lens blur's — run first
+/// ([FxPluginStages.recordedThrough]).
+Future<Uint8List> pixelsOfFrameAsLaid(StackedFrame frame, ui.Rect world) async {
+  final EngineFrameTools(:composite, :letters) = appEngineFrameToolsOpen!;
+  final screen = EngineStackScreen(composite, letters);
+  try {
+    await await FxPluginStages.recordedThrough<Future<void>>(
+      () => screen.compose(frame),
+      discard: (round) => round.ignore(),
+    );
+    return _shownOver(
+      world,
+      (target, size, viewport) => screen.show(
+        target,
+        size,
+        viewport: viewport,
+        devicePixelRatio: 1,
+        landing: PictureLanding.fitted,
+      ),
     );
   } finally {
     screen.free();

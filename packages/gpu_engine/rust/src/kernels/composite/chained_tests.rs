@@ -956,8 +956,10 @@ fn a_held_buffer_at_a_mix_lays_what_its_hold_keeps() {
 
 // A step run apart in a chain under a hold that keeps what the chain put
 // is met by none (Op::Held): the buffer is laid from the hold, the chain
-// not run. Its hold keeping nothing, the run fails, and the hold keeps
-// nothing after: no picture the step is missing from is laid, or kept.
+// not run. Its hold keeping nothing of it, the run fails, and the hold
+// keeps nothing after: no picture the step is missing from is laid, or
+// kept — and what it kept of another rectangle is let go of, so the app
+// meets the steps the next time.
 #[test]
 fn a_step_under_a_hold_is_laid_from_it_and_fails_where_the_hold_keeps_none() {
     let laying = Laying::new(&[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
@@ -976,4 +978,7 @@ fn a_step_under_a_hold_is_laid_from_it_and_fails_where_the_hold_keeps_none() {
     assert!(held.bytes_of(6) > 0, "⛔premise: the run without the step is kept");
     let laid = laying.widest(&chains(stepped(), Some((&held, 6))), &buffer(&rows), None);
     assert!(laid == first, "laid from the hold");
+    let taller = [Chained { ops: [down(), vec![Op::Held]].concat(), rect: TALL, held: Some((&held, 6)) }];
+    assert!(laying.composited(&taller, &buffer(&rows), None, budget).is_none(), "over another, it fails");
+    assert_eq!(held.bytes_of(6), 0, "and lets go of what its hold kept");
 }

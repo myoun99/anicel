@@ -3,7 +3,6 @@ import 'dart:ui' as ui;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/fx_plugin_run.dart';
 import 'package:anicel/src/models/layer_effect.dart';
-import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_letters.dart';
 import 'package:anicel/src/native/plan_plugins.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,7 +32,7 @@ EngineFxPluginInput aPluginStepsInput(
     letters,
     cel,
     [shiftingFxPluginEffect(by: 0)],
-    plugins: (steps: steps, engine: appGpuEngine, ofThePensFrame: false),
+    plugins: (steps: steps, composite: composite, ofThePensFrame: false),
   );
   final input = steps.input!;
   addTearDown(input.free);
@@ -57,7 +56,7 @@ final class _KeepsTheInput implements PluginSteps {
   @override
   ({bool ran, FxPluginTiles? made}) stepOf(
     ResolvedLayerEffect effect,
-    PluginStepInput input, {
+    StepInput input, {
     required int width,
     required int height,
     required ui.Rect paper,
@@ -67,6 +66,10 @@ final class _KeepsTheInput implements PluginSteps {
     this.input = input as EngineFxPluginInput;
     return (ran: false, made: null);
   }
+
+  @override
+  void held(ResolvedLayerEffect effect) =>
+      throw StateError('a row laid once holds no chain');
 
   @override
   List<PluginStepRow> rowsOf(ResolvedLayerEffect effect) => [

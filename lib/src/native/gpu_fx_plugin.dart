@@ -8,8 +8,7 @@ import '../models/effect_parameter_spec.dart';
 import '../models/fx_plugin_description.dart';
 import '../models/fx_plugin_run.dart';
 import 'app_gpu_engine.dart';
-import 'engine_tile_ledger.dart';
-import 'plan_plugins.dart' show EngineFxPluginInput;
+import 'plan_plugins.dart' show EngineFxPluginInput, landedApart;
 
 /// What opening a plugin's WGSL came to: the plugin, or the engine's words
 /// of why not.
@@ -136,7 +135,7 @@ final class GpuFxPlugin implements FxPluginRunner {
   /// plugins-once, 관제 2026-11-25 「told 막고 읽기 → 안 막게」).
   ///
   /// What it made lands in the engine's pool here, as a stroke's does: on
-  /// the device, with no wait for the GPU ([GpuPluginMade.land]).
+  /// the device, with no wait for the GPU ([landedApart]).
   @override
   Future<FxPluginMade?> render({
     required FxPluginInput input,
@@ -154,30 +153,16 @@ final class GpuFxPlugin implements FxPluginRunner {
         input as EngineFxPluginInput;
     _running += 1;
     try {
-      final GpuPluginMade made;
-      try {
-        made = await plugin.rendered(
+      return await landedApart(
+        () => plugin.rendered(
           read,
           picture,
           paperOnTheGrid,
           _asked(values, moment),
           share: _share.share,
           since: _sinceOf(since),
-        );
-      } on StateError {
-        return null;
-      }
-      // ⚠️What a run made on an engine the app let go meanwhile lands
-      // nowhere — the next one's pool is not its
-      // (a-lost-gpu-device-keeps-the-unsaved-tiles (C3) ④). Asked of the
-      // engine that made it ([isTheAppsEngine]) — ⛔not of
-      // [appGpuEngineOpen], which says nothing of an engine opened without
-      // a word ([appGpuEngine]): none before, none after, and so the same.
-      if (!isTheAppsEngine(made.engine)) {
-        made.free();
-        return null;
-      }
-      return _landed(made);
+        ),
+      );
     } finally {
       _running -= 1;
       if (_running == 0 && _plugin == null) {
@@ -230,20 +215,6 @@ GpuPluginSince? _sinceOf(FxPluginSince? since) => switch (since) {
       far: far,
     ),
 };
-
-/// Each tile of [made] in a slot of the engine's pool, by where it lies on
-/// the canvas's grid ([EngineTileLedger.landWhole]), and how far it read —
-/// [made] let go of once they are.
-FxPluginMade _landed(GpuPluginMade made) {
-  try {
-    return (
-      tiles: EngineTileLedger.instance.landWhole(made.rect, by: made.land),
-      far: made.far,
-    );
-  } finally {
-    made.free();
-  }
-}
 
 /// How a value of [unit] reaches the plugin — the doubles
 /// `fxPluginValuesOf` gives it, as the engine makes them its integers

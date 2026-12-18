@@ -90,7 +90,7 @@ void main() {
   /// The steps a route that waits records for this round.
   PlanPlugins waiting() => (
     steps: FxPluginStages.recording!,
-    engine: appGpuEngine,
+    composite: composite,
     ofThePensFrame: true,
   );
 

@@ -29,12 +29,14 @@ import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/guide_geometry.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
 import 'package:anicel/src/ui/playback/engine_frame_picture_store.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
+import '../helpers/a_plugin_that_shifts.dart';
 import '../helpers/a_shown_surface.dart';
 import '../helpers/an_effect_sampled.dart';
 import '../helpers/engine_screen_pins.dart';
@@ -235,19 +237,24 @@ void main() {
     return target.fingerprint();
   }
 
-  /// What a screen holding its chains' puts in [holds] shows of [frame], on
-  /// a page of [size] — once the GPU has laid it, and what it kept is
-  /// weighed ([EngineChainHolds.settleOnce]); laid whole for the canvas
-  /// [standing] stands for, if any.
+  /// What a screen holding its chains' puts in [holds] — none where it is
+  /// none — shows of [frame], on a page of [size], laid as a frame's
+  /// picture is: each step run apart it meets run first
+  /// ([FxPluginStages.recordedThrough]) — once the GPU has laid it, and
+  /// what it kept is weighed ([EngineChainHolds.settleOnce]); laid whole
+  /// for the canvas [standing] stands for, if any.
   Future<int> laidWith(
-    EngineChainHolds holds,
+    EngineChainHolds? holds,
     StackedFrame frame, {
     CanvasSize size = canvas,
     Object? standing,
   }) async {
     final screen = EngineStackScreen(engine.composite, engine.letters);
     addTearDown(screen.free);
-    await screen.compose(frame, holds: holds, standing: standing);
+    await await FxPluginStages.recordedThrough<Future<void>>(
+      () => screen.compose(frame, holds: holds, standing: standing),
+      discard: (round) => round.ignore(),
+    );
     return shownBy(
       (target) => screen.show(
         target,
@@ -262,22 +269,30 @@ void main() {
 
   /// What a screen that holds nothing shows of [frame], on a page of
   /// [size].
-  int laid(StackedFrame frame, {CanvasSize size = canvas}) =>
-      engine.shown(frame, size: (size.width, size.height));
+  Future<int> laid(StackedFrame frame, {CanvasSize size = canvas}) =>
+      laidWith(null, frame, size: size);
 
   for (final MapEntry(key: name, value: tree) in trees.entries) {
     test('🚨$name laid again as what it shows lays what its chain '
         'put', () async {
       final holds = holdsIn(1 << 30);
       final first = await laidWith(holds, frameOf(5, tree: tree));
-      expect(first, laid(frameOf(5, tree: tree)), reason: 'a miss runs it');
+      expect(
+        first,
+        await laid(frameOf(5, tree: tree)),
+        reason: 'a miss runs it',
+      );
 
       expect(
         await laidWith(holds, frameOf(9, tree: tree)),
         first,
         reason: 'what it put laid',
       );
-      expect(laid(frameOf(9, tree: tree)), isNot(first), reason: 'it differs');
+      expect(
+        await laid(frameOf(9, tree: tree)),
+        isNot(first),
+        reason: 'it differs',
+      );
     });
 
     test('$name that shows another picture runs its chain again', () async {
@@ -286,16 +301,16 @@ void main() {
 
       expect(
         await laidWith(holds, frameOf(9, revision: 2, tree: tree)),
-        laid(frameOf(9, tree: tree)),
+        await laid(frameOf(9, tree: tree)),
       );
     });
   }
 
   test('🚨a folder a row is drawn live in runs its chain each time', () async {
     final holds = holdsIn(1 << 30);
-    expect(await laidWith(holds, liveFrameOf(5)), laid(liveFrameOf(5)));
+    expect(await laidWith(holds, liveFrameOf(5)), await laid(liveFrameOf(5)));
 
-    expect(await laidWith(holds, liveFrameOf(9)), laid(liveFrameOf(9)));
+    expect(await laidWith(holds, liveFrameOf(9)), await laid(liveFrameOf(9)));
     expect(holds.heldBytes, 0);
   });
 
@@ -314,7 +329,7 @@ void main() {
 
     expect(
       await laidWith(holds, frameOf(5, tree: tree, size: narrow), size: narrow),
-      laid(frameOf(5, tree: tree, size: narrow), size: narrow),
+      await laid(frameOf(5, tree: tree, size: narrow), size: narrow),
     );
   });
 
@@ -343,9 +358,65 @@ void main() {
 
     expect(
       await laidWith(holds, frameOf(5, tree: tree)),
-      laid(frameOf(5, tree: tree)),
+      await laid(frameOf(5, tree: tree)),
     );
     expect(holds.heldBytes, weighed.heldBytes, reason: 'its map held as it');
+  });
+
+  /// A folder of the cel inside, its chain a plug-in's step — [runner]'s,
+  /// telling [tells] how it went.
+  List<CompositeNode<CanvasStackRow>> aFolderRunning(
+    ShiftingFxPlugin runner, {
+    List<bool>? tells,
+  }) => [
+    CompositeGroup(
+      children: [rowOf(inside)],
+      opacity: 1,
+      blendMode: LayerBlendMode.normal,
+      effects: [
+        ResolvedLayerEffect(
+          kind: EffectKind.plugin,
+          plugin: shiftingFxPluginDescription,
+          values: const [],
+          run: fxPluginRunOf(
+            runner,
+            told: ({required failed}) => tells?.add(failed),
+          ),
+        ),
+      ],
+    ),
+  ];
+
+  // 🚨★A HELD PICTURE MEETS NONE OF ITS STEPS (lens-blur-sends-every-band-
+  // in-one-submit, 캔버스 베이스 2026-12-18): a folder's step, its source no
+  // row's, ran again at every recording under the hold that laid what its
+  // chain put.
+  test('🚨a folder laid again as what it shows runs none of its steps, '
+      'each told it drew', () async {
+    final runner = ShiftingFxPlugin(by: 1);
+    final tells = <bool>[];
+    final tree = aFolderRunning(runner, tells: tells);
+    final holds = holdsIn(1 << 30);
+    final first = await laidWith(holds, frameOf(5, tree: tree));
+    expect(runner.renders, 1, reason: '⛔premise: a miss runs it');
+    expect(holds.heldBytes, greaterThan(0), reason: '⛔premise: held');
+    tells.clear();
+
+    expect(await laidWith(holds, frameOf(5, tree: tree)), first);
+    expect(runner.renders, 1, reason: 'laid from its hold');
+    expect(tells, [false]);
+  });
+
+  // What a step that failed drew as if off is no picture to hold: the
+  // next laying asks it again.
+  test('a folder whose step failed holds nothing', () async {
+    final holds = holdsIn(1 << 30);
+    await laidWith(
+      holds,
+      frameOf(5, tree: aFolderRunning(ShiftingFxPlugin(by: 1, fails: true))),
+    );
+
+    expect(holds.heldBytes, 0);
   });
 
   test('🚨the engine counts what the holds keep, and gives it back', () async {
@@ -366,10 +437,10 @@ void main() {
     final before = GpuHeldChains.liveBytes;
     final holds = holdsIn(0);
 
-    expect(await laidWith(holds, frameOf(5)), laid(frameOf(5)));
+    expect(await laidWith(holds, frameOf(5)), await laid(frameOf(5)));
     expect(holds.heldBytes, 0);
     expect(GpuHeldChains.liveBytes - before, 0);
-    expect(await laidWith(holds, frameOf(9)), laid(frameOf(9)));
+    expect(await laidWith(holds, frameOf(9)), await laid(frameOf(9)));
   });
 
   test('past the room the hold used longest ago is let go of', () async {
@@ -388,12 +459,12 @@ void main() {
     );
     expect(
       await laidWith(holds, frameOf(11, revision: 2)),
-      laid(frameOf(7)),
+      await laid(frameOf(7)),
       reason: 'the newest kept',
     );
     expect(
       await laidWith(holds, frameOf(9)),
-      laid(frameOf(9)),
+      await laid(frameOf(9)),
       reason: 'let go',
     );
   });
@@ -414,7 +485,7 @@ void main() {
     );
     expect(
       await laidWith(holds, frameOf(15, revision: 2)),
-      laid(frameOf(15)),
+      await laid(frameOf(15)),
       reason: 'used longest ago, let go',
     );
   });
@@ -436,7 +507,7 @@ void main() {
     final first = shownOf((await store.lay('a', frameOf(5), holds: holds))!);
     final next = shownOf((await store.lay('b', frameOf(9), holds: holds))!);
 
-    expect(first, laid(frameOf(5)));
+    expect(first, await laid(frameOf(5)));
     expect(next, first);
   });
 
@@ -461,7 +532,7 @@ void main() {
       expect(GpuHeldChains.liveBytes - before, holds.heldBytes);
       expect(
         await laidWith(holds, frameOf(9), standing: theCanvas),
-        laid(frameOf(9)),
+        await laid(frameOf(9)),
         reason: 'let go',
       );
     });
