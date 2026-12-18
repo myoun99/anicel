@@ -199,7 +199,7 @@ fn frees() -> [(&'static str, fn(&'static str)); 44] {
             let export = unsafe { gpu_engine_export_new(first_engine()) };
             // SAFETY: all are live, made on the engine.
             let made = unsafe { gpu_engine_export_shown_opaque(export, first_engine(), &frame, 1, 1) };
-            gives_back(name, made, gpu_engine_readout_free);
+            gives_back_unwaited(name, made, gpu_engine_readout_free);
             // SAFETY: `export` is live.
             unsafe { gpu_engine_export_free(export) };
         }),

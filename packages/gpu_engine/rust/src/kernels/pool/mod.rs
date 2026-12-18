@@ -62,7 +62,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
-use crate::device::{Encoding, Engine, NoWaitHeld, Sent, let_go};
+use crate::device::{Encoding, Engine, NoWaitHeld, Sent, let_go, let_go_unwaited};
 use crate::fail;
 use crate::kernels::composite::{FOLDED, MadeOf, NO_TILE, TILE, TILE_BYTES, TileAt};
 use crate::kernels::fold::Fold;
@@ -2532,8 +2532,9 @@ pub unsafe extern "C" fn gpu_engine_pool_readout_then(
         then.tell(wait, mapped);
     };
     if pool.read_out_then(engine, &places, told).is_none() {
-        // SAFETY: made above, and handed to no one.
-        unsafe { let_go(readout) };
+        // SAFETY: made above, and handed to no one. Let go of as a freed
+        // readout is (`gpu_engine_readout_free`): with no wait.
+        unsafe { let_go_unwaited(readout) };
         return std::ptr::null_mut();
     }
     readout

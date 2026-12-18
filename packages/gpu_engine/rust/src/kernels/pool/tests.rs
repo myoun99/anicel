@@ -966,6 +966,7 @@ fn the_c_abi_reads_out_the_tiles_its_words_name_and_who_asks_waits_for_no_gpu() 
 fn a_readout_is_asked_and_its_wait_handed_over_with_no_wait_for_the_engines_turn() {
     use super::{a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_readout_then, gpu_engine_pool_store};
     use crate::device::{gpu_engine_close, gpu_engine_open_first};
+    use crate::kernels::composite::NO_TILE;
     use crate::kernels::export::abi::{Readout, gpu_engine_readout_free, gpu_engine_readout_map_then};
     use crate::testing::{a_device_of_its_own, last_error};
     use std::sync::mpsc;
@@ -1009,6 +1010,13 @@ fn a_readout_is_asked_and_its_wait_handed_over_with_no_wait_for_the_engines_turn
         // ⛔Mutation: lent as it was → the ask stands behind the held body.
         let readout = readout.expect("asked with the engine's thread held");
         assert_ne!(readout, 0, "{}", last_error());
+        let refused = asked_aside(move || {
+            let (pool, engine) = (pool_at as *mut Pool, engine_at as *const Engine);
+            gpu_engine_pool_readout_then(pool, engine, &NO_TILE, 1, Listener::of(told_nothing), 0) as usize
+        });
+        // ⛔Mutation: what it made let go of lent → the refusal stands
+        // behind the held body.
+        assert_eq!(refused, Some(0), "refused with the thread held");
         go.send(()).expect("let go");
         assert_eq!(ASKED.told().1, 1, "told once the thread is let go");
         let (go, held) = mpsc::channel::<()>();
@@ -1021,7 +1029,14 @@ fn a_readout_is_asked_and_its_wait_handed_over_with_no_wait_for_the_engines_turn
         assert!(handed.is_some(), "the wait handed over with the thread held");
         go.send(()).expect("let go");
         assert_eq!(MAPPED.told().1, 2, "and told");
-        gpu_engine_readout_free(readout as *mut Readout);
+        let (go, held) = mpsc::channel::<()>();
+        (*engine).posted(move || held.recv().ok());
+        let freed = asked_aside(move || gpu_engine_readout_free(readout as *mut Readout));
+        // ⛔Mutation: let go of as it was (`let_go`, lent) → the free
+        // stands behind the held body (검증/메인PC 12-18 22:3x: 13.9 s
+        // behind a lens's compose, an ANR).
+        assert!(freed.is_some(), "freed with the thread held");
+        go.send(()).expect("let go");
         gpu_engine_pool_free(pool);
         gpu_engine_close(engine);
     }

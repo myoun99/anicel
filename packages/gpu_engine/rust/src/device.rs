@@ -3617,11 +3617,12 @@ pub(crate) unsafe fn taken_bytes<T>(handed: *mut T) -> T {
 /// ⏳So what the GC lets go of is not waited for, and the rest is
 /// (브러시/렌더링 2026-11-14, the user asleep — theirs to overturn). ⛔Not
 /// every free unwaited before stage 2 of
-/// the-ui-thread-never-enters-the-driver: three of the counts are counted
-/// off where the thing is dropped (`HELD_BYTES`, `READOUT_BYTES`,
-/// `FLOOD_BYTES`; `KEPT_BYTES` was the fourth till a screen's free came
-/// here, 2026-11-16 — kernels/composite/abi.rs) and would read late, to
-/// the app's tests and the leak pins alike. What its thing counts
+/// the-ui-thread-never-enters-the-driver: two of the counts are counted
+/// off where the thing is dropped (`HELD_BYTES`, `FLOOD_BYTES`;
+/// `KEPT_BYTES` was a third till a screen's free came here, 2026-11-16 —
+/// kernels/composite/abi.rs, and `READOUT_BYTES` till a readout's did,
+/// 2026-12-18 — kernels/export/abi.rs) and would read late, to the app's
+/// tests and the leak pins alike. What its thing counts
 /// ([`Engine::hands_counted`]) is counted off here, on its caller's
 /// thread, before the rest goes — no free has the counting off to forget.
 /// ↩️Each free counted off its own by hand till 2026-11-17 (`MASK_BYTES`,

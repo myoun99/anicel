@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use super::{
     Clear, Cover, Lay, Nv12, Nv12Shape, Opaque, OverGround, Picture, PngFilter, Shown, Source, Straight,
 };
-use crate::device::{Engine, Sent, let_go};
+use crate::device::{Engine, Sent, let_go, let_go_unwaited};
 use crate::fail;
 use crate::kernels::shared::{Counted, buffer_holds};
 use crate::platform::Surface;
@@ -57,7 +57,6 @@ pub struct Readout {
     /// there is none, kept of a wait its caller did not stay for
     /// ([`gpu_engine_readout_map_then`]), which has no one to fail to.
     mapped: Option<Result<wgpu::Buffer, String>>,
-    _counted: Counted,
 }
 
 /// The bytes of the buffer every readout alive was made of — what a pass
@@ -88,8 +87,8 @@ impl Waited {
 /// their way back are one too, their bytes to come ([`readout_to_come`]).
 pub(crate) fn readout(engine: &Engine, out: Option<wgpu::Buffer>, bytes: u64) -> *mut Readout {
     out.map_or(std::ptr::null_mut(), |out| {
-        let _counted = Counted::among(&READOUT_BYTES, out.size());
-        engine.hands(Readout { out: Some(out), bytes, mapped: None, _counted })
+        let counted = Counted::among(&READOUT_BYTES, out.size());
+        engine.hands_counted(Readout { out: Some(out), bytes, mapped: None }, counted)
     })
 }
 
@@ -98,8 +97,8 @@ pub(crate) fn readout(engine: &Engine, out: Option<wgpu::Buffer>, bytes: u64) ->
 /// (`gpu_engine_pool_readout_then`) — and where they come to it once they
 /// are, or why they did not ([`Waited::end`]).
 pub(crate) fn readout_to_come(engine: &Engine, bytes: u64) -> (*mut Readout, Waited) {
-    let _counted = Counted::among(&READOUT_BYTES, bytes);
-    let readout = engine.hands(Readout { out: None, bytes, mapped: None, _counted });
+    let counted = Counted::among(&READOUT_BYTES, bytes);
+    let readout = engine.hands_counted(Readout { out: None, bytes, mapped: None }, counted);
     (readout, Waited(readout))
 }
 
@@ -795,12 +794,24 @@ impl Readout {
     }
 }
 
+/// Lets `readout` go, its bytes counted off as this returns
+/// ([`gpu_engine_readout_live_bytes`]) — the caller waiting for none of
+/// it: what it holds of the device goes on the engine's thread, after
+/// every body handed there before.
+///
+/// 🚨WAITS FOR NOTHING (card the-ui-isolate-still-waits-for-the-gpu-in-
+/// places — the readout's family, its ask and its wait posted 12-18): a
+/// readout is freed the moment its bytes are read. Waiting there stood the
+/// UI behind every body ahead on the engine's thread — 🔬검증/메인PC
+/// 12-18 22:3x, the Galaxy Tab, a camera-lens blur at 497.7: 13.9 s
+/// behind the lens's compose, an ANR with a touch meanwhile.
+///
 /// # Safety
-/// `readout` came from one of the export's calls.
+/// `readout` came from one of the export's calls, and is let go of once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_readout_free(readout: *mut Readout) {
     // SAFETY: see the function's contract.
-    unsafe { let_go(readout) };
+    unsafe { let_go_unwaited(readout) };
 }
 
 /// The bytes of the buffer every readout was made of, made and not yet
