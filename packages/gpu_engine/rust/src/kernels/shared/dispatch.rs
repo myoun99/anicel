@@ -12,6 +12,8 @@ use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::{FOLDED, TILE_BYTES};
 
+use super::{Copied, copied};
+
 /// A buffer a pass reads or puts, of `bytes` — nothing at first: wgpu
 /// zeroes a new buffer.
 pub(crate) fn plane(engine: &Engine, label: &str, bytes: u64) -> wgpu::Buffer {
@@ -384,7 +386,7 @@ pub(crate) fn encode_laid(engine: &Engine, laid: &[Laid<'_>], dispatches: &[Enco
     for &Laid { buffer, bytes, under } in laid {
         match under {
             None => encoder.clear_buffer(buffer, 0, Some(bytes)),
-            Some(under) => encoder.copy_buffer_to_buffer(under, 0, buffer, 0, bytes),
+            Some(under) => copied(&mut encoder, [Copied { from: (under, 0), into: (buffer, 0), bytes }]),
         }
     }
     encode_on(engine, &mut encoder, dispatches);
