@@ -42,16 +42,19 @@ void main() {
       [r'CARGO_TARGET_DIR="$SHARED_TARGET" CARGO_INCREMENTAL=0 cargo "$@"'],
       reason: 'one cargo, whoever calls: no run outside the ceiling',
     );
+    // Between the two, the cargo is lowered to Idle first
+    // (a_cargo_in_the_turn_runs_at_idle_test.dart pins that).
+    final hold = turn.indexOf('  cat <&0 >/dev/null &\nelse\n');
+    final cargo = turn.indexOf(
+      '  CARGO_TARGET_DIR="\$SHARED_TARGET" CARGO_INCREMENTAL=0 '
+      'cargo "\$@" <&0 &\n'
+      'fi\n'
+      'run=\$!\n',
+    );
+    expect(hold, isNonNegative);
     expect(
-      turn,
-      contains(
-        '  cat <&0 >/dev/null &\n'
-        'else\n'
-        '  CARGO_TARGET_DIR="\$SHARED_TARGET" CARGO_INCREMENTAL=0 '
-        'cargo "\$@" <&0 &\n'
-        'fi\n'
-        'run=\$!\n',
-      ),
+      cargo,
+      greaterThan(hold),
       reason: 'a hold waits for its caller under the same ceiling',
     );
     expect(turn, contains(r'if [ $((SECONDS - started)) -ge "$LIMIT" ]; then'));
