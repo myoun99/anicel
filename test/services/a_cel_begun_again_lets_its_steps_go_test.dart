@@ -228,6 +228,26 @@ void main() {
       samePicture(history.heldPictureOf(x), 1);
     });
 
+    test('of a cel whose every step is undone, its steps are there still', () {
+      final history = historyOf([stroke(x, 0, 1)], undone: 1);
+      // ⛔Mutation (검증/메인PC 12-18 q1): the taken steps alone asked →
+      // the greyed way says 「no step of it」 where its copy is on disk.
+      expect(history.hasStepsOf(x), isTrue);
+      samePicture(history.heldPictureOf(x), 0);
+    });
+
+    test('🚨where the nearest taken step leaves no picture of its own, the '
+        'before of the nearest undone — the cel as it stands', () {
+      final history = historyOf([
+        stroke(x, 0, 1),
+        _Wall(x, picture(7)),
+        stroke(x, 1, 2),
+      ], undone: 1);
+      // ⛔Mutation (검증/메인PC 12-18 q2): the taken side's answer final
+      // → null, though the stroke undone holds the cel as it is.
+      samePicture(history.heldPictureOf(x), 1);
+    });
+
     test('🚨of a step of many parts, the part that left it so — the last as '
         'taken, the first as undone', () {
       final taken = HistoryManager()

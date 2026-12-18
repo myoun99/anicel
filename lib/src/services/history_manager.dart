@@ -823,9 +823,10 @@ class HistoryManager extends ChangeNotifier {
 
   /// [cel]'s picture as its steps last left it, where the step holds it in
   /// RAM ([UndoSurfaceSnapshot.heldHere]): the after of the nearest step of
-  /// it taken, else the before of the nearest undone — null where that
-  /// step holds it on disk, works it out rather than holding it, or no step
-  /// puts a picture on it. What the window of a cel whose picture would not
+  /// it taken, else — none taken, or that one leaves no picture of its own
+  /// (a wall, a resize) — the before of the nearest undone, the cel as it
+  /// stands either way; null where the step asked holds it on disk, works
+  /// it out rather than holding it, or no step puts a picture on it. What the window of a cel whose picture would not
   /// read puts back with 기록에서 되살리기 (-Q4 a).
   ///
   /// Of a step of many parts, the part that left the cel so — the last to
