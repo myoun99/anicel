@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/cels_a_step_names.dart';
+
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -97,6 +99,26 @@ void main() {
       30,
       40,
     ]);
+  });
+
+  // 🗣️-Q4 a (유저 2026-12-18: 「초기화는 그 셀 기록을 끊음」).
+  test('names to the history every cel it hangs a picture on, each way', () {
+    final target = coordinator();
+    seed(target, a, 10);
+    seed(target, b, 20);
+    seed(target, c, 30);
+    final command = MoveCelPicturesCommand(
+      coordinator: target,
+      moves: [(a, b), (b, a), (c, d)],
+    )..execute();
+
+    expect(celsItNames(command), {a, b, c, d});
+    for (final undo in [true, false]) {
+      expect(
+        celsItNames(command),
+        containsAll(celsItsFirstReadNames(command, undo: undo)),
+      );
+    }
   });
 
   test('an empty cel trades too: the drawn one empties, the empty one is '

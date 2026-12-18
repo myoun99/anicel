@@ -178,11 +178,10 @@ class SwapLayerReferenceCommand
     readAhead(cels, undo: undo);
   }
 
-  /// Every cel the swap puts a picture on — its pictures', before its
-  /// first run.
+  /// Every cel the swap puts a picture on, each way — those its first run
+  /// put one on (a swap the history holds has run).
   @override
   void visitCels(void Function(BrushFrameKey cel) visit) {
-    _pictures?.keys.forEach(visit);
     for (final pair in _surfaces) {
       visit(pair.key);
     }

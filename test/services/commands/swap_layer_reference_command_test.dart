@@ -25,6 +25,8 @@ import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/services/project_lookup.dart';
 import 'package:anicel/src/services/project_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/cels_a_step_names.dart';
 import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/reference_to.dart';
@@ -183,6 +185,18 @@ void main() {
       swap.visitHeldTiles((_, tile) => held.add(tile.pixels[0]), undone: true);
 
       expect(held, [0x11, 0x22]);
+    });
+
+    // 🗣️-Q4 a (유저 2026-12-18: 「초기화는 그 셀 기록을 끊음」).
+    test('names to the history the cel it puts a picture on', () {
+      final swap = swapTo('/work/bg_v2.png', pictures: {key: solid(0x22)})
+        ..execute();
+
+      expect(celsItNames(swap), {key});
+      expect(
+        celsItNames(swap),
+        containsAll(celsItsFirstReadNames(swap, undo: true)),
+      );
     });
 
     test('its undo is read ahead the way it runs, the undo adopts what was '

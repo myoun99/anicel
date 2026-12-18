@@ -34,6 +34,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/widgets/app_window.dart';
 
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/key_chords.dart';
@@ -740,6 +741,28 @@ void main() {
         expect(actual.tiles[at]!.pixels, tile.pixels, reason: 'the tile $at');
       }
     }
+
+    testWidgets('a cel no step puts a picture on keeps 기록에서 되살리기 where '
+        'it is, greyed, saying the history has none of it', (tester) =>
+        nothingElseThrows(() async {
+      final (:session, :store) = await pump(tester, CanvasTool.brush);
+      await drag(tester, kind: PointerDeviceKind.stylus);
+      asked(tester, session, store);
+      final way = tester
+          .widget<AppWindowActionButton>(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is AppWindowActionButton &&
+                  widget.action.actionKey == fromHistory,
+            ),
+          )
+          .action;
+      expect(way.onPressed, isNull);
+      expect(way.tooltip, AppText.strings.unreadCelNoHistoryTip);
+      // ⚠️Taken down: one edit's window stands at a time, app-wide.
+      await tester.tap(find.byKey(cancel));
+      await tester.pumpAndSettle();
+    }));
 
     for (final redo in [false, true]) {
       final (step, key) = redo

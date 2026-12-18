@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/cels_a_step_names.dart';
 import 'package:gpu_engine/gpu_engine.dart' show gpuTileSide;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -324,6 +326,21 @@ void main() {
 
       historyManager.redo();
       expect(_inkAt(store, 400, 300), isNonZero);
+    });
+
+    // 🗣️-Q4 a (유저 2026-12-18: 「초기화는 그 셀 기록을 끊음」).
+    test('names to the history every cel of its cut', () {
+      final resize = command(
+        repository: _repository(),
+        store: _storeWithInkAt(x: 500, y: 400),
+        anchor: CanvasResizeAnchor.center,
+      )..execute();
+
+      expect(celsItNames(resize), {_frameKey()});
+      expect(
+        celsItNames(resize),
+        containsAll(celsItsFirstReadNames(resize, undo: true)),
+      );
     });
 
     test('D5: the command COMPLETES the raster adoption — every cel '

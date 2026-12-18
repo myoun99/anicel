@@ -153,6 +153,23 @@ void main() {
       expect(undoable(history), ['z-new']);
     });
 
+    test('a step of many parts, one of which changed the document, takes '
+        'every step past it too', () {
+      final history = HistoryManager();
+      history.execute(stroke(z, 0, 1, 'z-old'));
+      history.executeAsOneStep('stroke and resize', [
+        stroke(x, 0, 1),
+        _Resize([x]),
+      ]);
+      history.execute(stroke(z, 1, 2, 'z-new'));
+
+      history.cutStepsOf(x);
+
+      // ⛔Mutation: a composite counted pictures-only whatever its parts →
+      // z-old stays.
+      expect(undoable(history), ['z-new']);
+    });
+
     test('the redo stack the same way, from its nearest', () {
       final history = historyOf([
         _Trade(x, y, 'trade'),

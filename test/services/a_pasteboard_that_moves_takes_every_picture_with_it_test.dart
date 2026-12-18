@@ -30,6 +30,8 @@ import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/services/project_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/cels_a_step_names.dart';
+
 import '../helpers/a_room_that_refuses.dart';
 import '../helpers/cels_kept_in_a_file.dart';
 import '../helpers/cels_parked_cold.dart';
@@ -950,6 +952,22 @@ void main() {
         (store, surface) => keepInAFile(store, {cut: surface}),
       ),
     ]) {
+      // 🗣️-Q4 a (유저 2026-12-18: 「초기화는 그 셀 기록을 끊음」).
+      test('$tier: names to the history every cel the wall cut', () {
+        final f = fixture((store) => keep(store, drawn()));
+        final command = SetProjectPasteboardCommand(
+          repository: f.repository,
+          brushFrameStore: f.store,
+          size: PasteboardSize.oneAndAHalf,
+        )..execute();
+
+        expect(celsItNames(command), {cut});
+        expect(
+          celsItNames(command),
+          containsAll(celsItsFirstReadNames(command, undo: true)),
+        );
+      });
+
       test('$tier: a smaller size cuts, and undo and redo walk it back', () {
         final before = drawn();
         final f = fixture((store) => keep(store, before));
