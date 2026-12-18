@@ -1992,9 +1992,10 @@ void main() {
   /// lifted out ahead of its step, behind its window, a cel at a time — and
   /// the step lands what was worked out.
   group('🗣️F-615: a confirm over a range works the range out ahead', () {
-    /// Frames two and three drawn at (45,45) beside the fixture's frame one,
-    /// a box opened over frame one — over [selecting], or with nothing
-    /// selected — and moved by (10,5), and [history] the panel lands in.
+    /// Frames two and three drawn at (45,45) beside the fixture's frame one
+    /// — three at ([thirdAt], [thirdAt]) —, a box opened over frame one —
+    /// over [selecting], or with nothing selected — and moved by (10,5), and
+    /// [history] the panel lands in.
     Future<
       ({
         BrushFrameEditingCoordinator coordinator,
@@ -2007,6 +2008,7 @@ void main() {
       WidgetTester tester,
       HistoryManager history, {
       CanvasSelectionRegion? selecting,
+      double thirdAt = 45,
     }) async {
       final keys = BrushCanvasFixture.createFrameKeys();
       final env = await pumpSelectionPanel(
@@ -2015,9 +2017,9 @@ void main() {
         transformTargetKeys: () => keys,
         withHistory: history,
       );
-      for (final key in keys.skip(1)) {
+      for (final (key, at) in [(keys[1], 45.0), (keys[2], thirdAt)]) {
         env.coordinator.selectFrame(key);
-        env.coordinator.commitSourceStroke(sourceDabs: [dab(45, 45)]);
+        env.coordinator.commitSourceStroke(sourceDabs: [dab(at, at)]);
       }
       env.coordinator.selectFrame(keys.first);
       await env.setTool(CanvasTool.move);
@@ -2051,6 +2053,29 @@ void main() {
     final selection = CanvasSelectionRegion.shape(
       CanvasSelectionShape.rect(left: 20, top: 20, right: 70, bottom: 70),
     );
+
+    testWidgets('a cel of the range the selection takes nothing of lands '
+        'nothing — the step holds no landing for it', (tester) async {
+      final history = StepsKept();
+      final env = await moved(
+        tester,
+        history,
+        selecting: selection,
+        thirdAt: 90,
+      );
+
+      expect(
+        await windowBehind(tester, () async => env.commands.applyTransform()),
+        isNotNull,
+      );
+      await tester.pump();
+
+      expect(history.derivesAtTheStep, [1, 1], reason: 'frames one and two');
+      env.coordinator.selectFrame(env.keys[1]);
+      expect(inkAt(env.coordinator, 55, 50), isNonZero, reason: 'it moved');
+      env.coordinator.selectFrame(env.keys[2]);
+      expect(inkAt(env.coordinator, 90, 90), isNonZero, reason: 'it did not');
+    });
 
     testWidgets('a deselect lands the range behind the window first, and '
         'deselects as an entry no window stood over', (tester) async {
