@@ -986,7 +986,6 @@ final class _AskedAhead {
     // by what it lands as ([PlaybackPrerenderScheduler._landed]).
     final int bytes;
     try {
-      await scheduler.beforeCompose?.call(picture.cut, picture.frameIndex);
       bytes = await scheduler.pictures.bytesToMake(picture);
     } on Object {
       // What will not be weighed is said where the walk gets to it, and
