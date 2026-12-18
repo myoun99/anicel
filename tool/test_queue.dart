@@ -7,7 +7,8 @@
 //   bash tool/run.sh test_queue flutter test <files…>   run it in its turn
 //   bash tool/run.sh test_queue timeout 300 flutter test <files…>
 //   bash tool/run.sh test_queue --list                  who runs, who waits
-//   bash tool/run.sh test_queue --usage [hours]         how much stood free
+//   bash tool/run.sh test_queue --usage [hours]         how much stood free,
+//                                                       and who held it
 //   bash tool/run.sh test_queue --window <minutes> <who…>
 //                    a measurement window: nothing new starts till it closes
 //                    (`--window close <who…>`, or its deadline —
@@ -1283,10 +1284,44 @@ Future<bool> machineHasRoom({
 /// free while runs waited is a number ([usageOf]), not a look at `--list`
 /// (유저 10-20: 「계속 10줄 중 아까 낮처럼 2개쓴다거나 지금처럼 6개만쓴다거나
 /// 이런거 안일어나게 하고싶어」).
+///
+/// 🆕AND WHO (관제 2026-12-18, card a-whole-suite-affected-run-read-as-a-
+/// blocked-line): a row names the runs that hold suites and those that
+/// wait ([whoOf]), so 「who held the line, and how long」 is `--usage`
+/// ([holdersOf]) — that day it took the sessions' transcripts to tell a
+/// whole-suite run that ran from one that waited eighty minutes.
 const kUsageFile = 'usage.tsv';
 
-/// The size past which the record keeps only its later half.
-const kUsageKeeps = 1 << 20;
+/// The size past which the record keeps only its later half — four times
+/// the counts' own, as a row that names its runs is several times longer.
+const kUsageKeeps = 4 << 20;
+
+/// What stands between two runs a row names ([whoOf] keeps it out of each).
+const kUsageRuns = ' | ';
+
+/// The run holding the ticket [name] in [line] as a row names it: the
+/// folder it runs in and what it runs, on one line of no tab and no
+/// [kUsageRuns] — its ticket's name when it said neither.
+String whoOf(Directory line, String name) {
+  try {
+    final about = jsonDecode(
+      File('${line.path}/$name.json').readAsStringSync(),
+    );
+    if (about is Map && about['what'] is String) {
+      final where = '${about['where'] ?? ''}'
+          .split(RegExp(r'[\\/]'))
+          .lastWhere((part) => part.isNotEmpty, orElse: () => '');
+      final who = '$where ${about['what']}'
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .replaceAll('|', '/')
+          .trim();
+      return who.length <= 80 ? who : '${who.substring(0, 79)}…';
+    }
+  } on Object {
+    // Named by its ticket, as one that said nothing.
+  }
+  return name;
+}
 
 /// Writes the row [kUsageFile] keeps for [line] as it stands now. ⚠️With
 /// the line's decision lock held ([_deciding]): it is the one writer then,
@@ -1300,13 +1335,22 @@ void noteUsage(Directory line) {
     for (final entity in line.listSync())
       if (entity is File && entity.path.endsWith('.ticket'))
         standingOf(line, entity.uri.pathSegments.last),
-  ];
+  ]..sort((a, b) => a.name.compareTo(b.name));
   final held = standings.fold<int>(0, (n, s) => n + (s.suites ?? 0));
   final waiting = standings.where((s) => s.suites == null).length;
+  final holders = [
+    for (final s in standings)
+      if (s.suites != null) '${whoOf(line, s.name)}=${s.suites}',
+  ].join(kUsageRuns);
+  final waiters = [
+    for (final s in standings)
+      if (s.suites == null) whoOf(line, s.name),
+  ].join(kUsageRuns);
   final file = File('${line.path}/$kUsageFile');
   try {
     file.writeAsStringSync(
-      '${DateTime.now().toIso8601String()}\t$held\t$waiting\n',
+      '${DateTime.now().toIso8601String()}\t$held\t$waiting'
+      '\t$holders\t$waiters\n',
       mode: FileMode.append,
     );
     if (file.lengthSync() > kUsageKeeps) {
@@ -1328,7 +1372,7 @@ void noteUsage(Directory line) {
 }) {
   final states = [
     for (final row in rows)
-      if (row.split('\t') case [final at, final held, final waiting])
+      if (row.split('\t') case [final at, final held, final waiting, ...])
         if ((DateTime.tryParse(at), int.tryParse(held), int.tryParse(waiting))
             case (final DateTime at?, final int held?, final int waiting?))
           (at: at, held: held, waiting: waiting),
@@ -1350,6 +1394,40 @@ void noteUsage(Directory line) {
         ? 0
         : heldWhileWaiting / waited.inMilliseconds,
   );
+}
+
+/// From the rows of [kUsageFile] (in any order), between [from] and [to]:
+/// the suite-hours each run held, by the name its rows give it ([whoOf]) —
+/// a row stands until the next, the last until [to], as in [usageOf]. A
+/// row from before runs were named names none.
+Map<String, double> holdersOf(
+  Iterable<String> rows, {
+  required DateTime from,
+  required DateTime to,
+}) {
+  final states = [
+    for (final row in rows)
+      if (row.split('\t') case [final at, _, _, final holders, ...])
+        if (DateTime.tryParse(at) case final DateTime at?)
+          (at: at, holders: holders),
+  ]..sort((a, b) => a.at.compareTo(b.at));
+  final hours = <String, double>{};
+  for (final (i, state) in states.indexed) {
+    final start = state.at.isBefore(from) ? from : state.at;
+    final next = i + 1 < states.length ? states[i + 1].at : to;
+    final end = next.isAfter(to) ? to : next;
+    if (!end.isAfter(start)) continue;
+    final span =
+        end.difference(start).inMilliseconds / Duration.millisecondsPerHour;
+    for (final run in state.holders.split(kUsageRuns)) {
+      final cut = run.lastIndexOf('=');
+      final suites = cut < 0 ? null : int.tryParse(run.substring(cut + 1));
+      if (suites == null) continue;
+      final who = run.substring(0, cut);
+      hours[who] = (hours[who] ?? 0) + suites * span;
+    }
+  }
+  return hours;
 }
 
 /// The line as `--list` prints it at [now], one ticket a row: the running
@@ -1419,11 +1497,9 @@ Future<void> main(List<String> args) async {
       return;
     }
     final to = DateTime.now();
-    final (:waited, :held) = usageOf(
-      file.readAsLinesSync(),
-      from: to.subtract(Duration(hours: hours)),
-      to: to,
-    );
+    final from = to.subtract(Duration(hours: hours));
+    final rows = file.readAsLinesSync();
+    final (:waited, :held) = usageOf(rows, from: from, to: to);
     final machine = machineSuitesOf(line!);
     stdout.writeln(
       'the last $hours h: runs waited ${waited.inMinutes} min, and the runs '
@@ -1431,6 +1507,11 @@ Future<void> main(List<String> args) async {
       '${((machine - held) * waited.inMinutes / 60).toStringAsFixed(1)}'
       ' suite-hours stood free',
     );
+    final holders = holdersOf(rows, from: from, to: to).entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    for (final MapEntry(key: who, value: suiteHours) in holders) {
+      stdout.writeln('  ${suiteHours.toStringAsFixed(1)} suite-hours  $who');
+    }
     return;
   }
   if (args.isNotEmpty && args.first == '--window') {

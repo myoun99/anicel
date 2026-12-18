@@ -1262,9 +1262,10 @@ void main() {
     setUp(() => line = Directory.systemTemp.createTempSync('queue_fx'));
     tearDown(() => deleteTempQuietly(line));
 
+    /// The suites held and how many wait, of each row.
     List<String> rows() => [
       for (final row in File('${line.path}/$kUsageFile').readAsLinesSync())
-        row.split('\t').skip(1).join('\t'),
+        row.split('\t').skip(1).take(2).join('\t'),
     ];
 
     test('a turn writes a row as it waits, takes its suites, puts them down '
@@ -1296,6 +1297,39 @@ void main() {
       expect(rows(), ['8\t1']);
     });
 
+    // 관제 2026-12-18 (card a-whole-suite-affected-run-read-as-a-blocked-
+    // line): who held the line took the sessions' transcripts to tell.
+    test('🆕a row names the runs that hold suites, and those that wait — '
+        'by the folder they run in and what they run', () {
+      void ticket(String name, Map<String, Object> about) {
+        File('${line.path}/$name.ticket').writeAsStringSync('1\n');
+        File('${line.path}/$name.ticket.json')
+            .writeAsStringSync(jsonEncode(about));
+      }
+
+      ticket('a', {
+        'state': 'running',
+        'suites': 9,
+        'what': 'affected_tests',
+        'where': r'C:\anicel\.claude\worktrees\lane-one',
+      });
+      ticket('b', {
+        'state': 'waiting',
+        'what': 'timeout 900\tflutter test a|b_test.dart',
+        'where': '/c/anicel/.claude/worktrees/lane-two/',
+      });
+      File('${line.path}/c.ticket').writeAsStringSync('1\n');
+      noteUsage(line);
+
+      final row = File('${line.path}/$kUsageFile').readAsLinesSync().single;
+      expect(row.split('\t').skip(1).toList(), [
+        '9',
+        '2',
+        'lane-one affected_tests=9',
+        'lane-two timeout 900 flutter test a/b_test.dart | c.ticket',
+      ]);
+    });
+
     test('⛔a record past its size keeps its later half', () {
       final file = File('${line.path}/$kUsageFile')
         ..writeAsStringSync(
@@ -1304,7 +1338,8 @@ void main() {
       noteUsage(line);
       final kept = file.readAsLinesSync();
       expect(file.lengthSync(), lessThan(kUsageKeeps));
-      expect(kept.last, endsWith('\t0\t0'));
+      // The newest row — an empty line's: none held, none waiting, no names.
+      expect(kept.last, endsWith('\t0\t0\t\t'));
     });
 
     test('how long runs waited, and the suites held meanwhile — a row stands '
@@ -1338,6 +1373,36 @@ void main() {
         usageOf([row(0, 2, 0)], from: t0, to: t0.add(const Duration(hours: 1)))
             .waited,
         Duration.zero,
+      );
+    });
+
+    test('🆕the suite-hours each run held, by the name its rows give it — '
+        'and a row that names its runs counts as one that does not', () {
+      String row(int minutes, int held, int waiting, String holders) =>
+          '${t0.add(Duration(minutes: minutes)).toIso8601String()}'
+          '\t$held\t$waiting\t$holders\t';
+      final record = [
+        row(60, 9, 0, 'lane-one affected_tests=9'),
+        // A row from before runs were named: it names none.
+        '${t0.toIso8601String()}\t4\t0',
+        row(30, 18, 1, 'lane-one affected_tests=9 | lane-two x=y z=9'),
+      ];
+      final hours = holdersOf(
+        record,
+        from: t0,
+        to: t0.add(const Duration(minutes: 90)),
+      );
+      expect(
+        hours.keys,
+        unorderedEquals(['lane-one affected_tests', 'lane-two x=y z']),
+      );
+      expect(hours['lane-one affected_tests'], closeTo(9 * 1.0, 1e-9));
+      expect(hours['lane-two x=y z'], closeTo(9 * 0.5, 1e-9));
+      // The named rows count in usageOf as the counts alone did.
+      expect(
+        usageOf(record, from: t0, to: t0.add(const Duration(minutes: 90)))
+            .waited,
+        const Duration(minutes: 30),
       );
     });
   });
