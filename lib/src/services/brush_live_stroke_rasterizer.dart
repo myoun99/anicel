@@ -323,7 +323,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
 
   /// Whether the engine told that a step of this stroke's was not put
   /// ([_unput]): pen-up then lands what is left of it waiting, so a stroke
-  /// the engine refuses fails there, aloud ([_promotedFromEngine]).
+  /// the engine refuses fails there, aloud ([promoteStrokeTiles]).
   bool _aStepWasNotPut = false;
 
   /// Union of every blended dab's dirty region, or `null` when nothing has
@@ -473,17 +473,17 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     required bool compared,
     LandsAgain? again,
   }) {
-    final stroke = _engineStroke!;
     if (asks.isEmpty) {
       return const [];
     }
+    final stroke = _engineStroke!;
     return EngineTileLedger.instance.land(
       asks,
       ofTheHand: true,
       // A stroke on its way waits for no turn of the engine's: its frame
       // waits for nothing (`GpuStroke.landOnItsWay`, a blur's
       // `GpuStroke.landBlurOnItsWay`) — nor does what pen-up lands of it
-      // ([_promotedFromEngine]). One made again compares, which waits for
+      // ([promoteStrokeTiles]). One made again compares, which waits for
       // the GPU ([StrokeLandsAgain]).
       by: _blurBase == null
           ? _landsLaid(stroke, mode, compared: compared)
@@ -785,13 +785,38 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     required bool erase,
     List<BrushDab>? dabs,
     Map<TileCoord, ({BitmapTile tile, int revision})> shown = const {},
-  }) => _promotedFromEngine(
-    base,
-    engineBlendModeOf(mode, erase: erase),
-    dabs,
-    shown,
-    waited: _aStepWasNotPut,
-  );
+  }) {
+    final laid = engineBlendModeOf(mode, erase: erase);
+    final again = _againOf(dabs, laid);
+    final handed = <PromotedStrokeTile>[];
+    final unlaid = <TileCoord>[];
+    for (final coord in _landsOver(base, laid)) {
+      final revision = _tileRevisions[_tileKey(coord.x, coord.y)] ?? 0;
+      final step = shown[coord];
+      if (step != null && step.revision == revision) {
+        handed.add(PromotedStrokeTile(coord, step.tile, revision));
+      } else {
+        unlaid.add(coord);
+      }
+    }
+    // ⚠️A STROKE THE ENGINE TOLD IT DID NOT PUT A STEP OF IS WAITED FOR,
+    // compared as it was made again: a pile refused refuses every landing
+    // after it, and only one waited for says so here — handed over on its
+    // way, the cel would keep tiles nothing was put in.
+    final waited = _aStepWasNotPut;
+    final last = _laidLast(
+      _asksOf(unlaid, base),
+      laid,
+      again,
+      compared: waited,
+    );
+    _handedOver(
+      [...handed, if (!waited) ...last],
+      again,
+      erases: laid == GpuBlend.erase,
+    );
+    return [...handed, ...last];
+  }
 
   /// The tiles this stroke changes of [base], and none it leaves as they
   /// were: laid once and compared, the GPU waited for — what a stroke laid
@@ -808,81 +833,60 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     required BrushBlendMode mode,
     required bool erase,
     List<BrushDab>? dabs,
-  }) => _promotedFromEngine(
-    base,
-    engineBlendModeOf(mode, erase: erase),
-    dabs,
-    const {},
-    waited: true,
-  );
-
-  /// The finished tiles on the engine: each the one [shown] holds where it
-  /// shows the stroke's newest revision there, the rest laid as the steps
-  /// were (유저 09-17), as the last of them. One the stroke lays nothing at
-  /// ([_lands]) is none of them.
-  ///
-  /// [waited] compares what is laid here with the tile under it, the GPU
-  /// waited for, and leaves out what it left the same
-  /// ([changedStrokeTiles]).
-  ///
-  /// ⚠️A STROKE THE ENGINE TOLD IT DID NOT PUT A STEP OF IS WAITED FOR
-  /// ([_aStepWasNotPut]), compared as it was made again: a pile refused
-  /// refuses every landing after it, and only one waited for says so here —
-  /// handed over on its way, the cel would keep tiles nothing was put in.
-  List<PromotedStrokeTile> _promotedFromEngine(
-    BitmapSurface base,
-    int laid,
-    List<BrushDab>? dabs,
-    Map<TileCoord, ({BitmapTile tile, int revision})> shown, {
-    required bool waited,
   }) {
+    final laid = engineBlendModeOf(mode, erase: erase);
+    return _laidLast(
+      _asksOf(_landsOver(base, laid), base),
+      laid,
+      _againOf(dabs, laid),
+      compared: true,
+    );
+  }
+
+  /// The coordinates the stroke lands at over [base] — none where it piled
+  /// nothing on the engine, and none it lays nothing at ([_lands]).
+  List<TileCoord> _landsOver(BitmapSurface base, int laid) {
     assert(
       base.tileSize == tileSize,
       'promotion requires the stroke grid to be the surface grid',
     );
     if (_engineStroke == null) {
-      return [];
+      return const [];
     }
-    // A blur's reads the cel all round each tile it lands
-    // ([_rubOnEngine]), not the tile under it alone: what makes it again
-    // holds that cel ([StrokeLandsAgain._blurred]). ↩️Till 2026-11-26 it
-    // was not made again.
-    final again = dabs == null ? null : StrokeLandsAgain._(this, dabs, laid);
-    final handed = <TileCoord, PromotedStrokeTile>{};
-    final unlaid = <TileCoord>[];
-    final lands = _reached.values
-        .map((reached) => reached.coord)
-        .where((coord) => _lands(coord, base, laid));
-    for (final coord in lands) {
-      final revision = _tileRevisions[_tileKey(coord.x, coord.y)] ?? 0;
-      final step = shown[coord];
-      if (step != null && step.revision == revision) {
-        handed[coord] = PromotedStrokeTile(coord, step.tile, revision);
-      } else {
-        unlaid.add(coord);
-      }
-    }
-    final landed = _landOnEngine(
-      _asksOf(unlaid, base),
-      laid,
-      compared: waited,
-      again: again,
-    );
-    final last = [
-      for (var at = 0; at < landed.length; at += 1)
-        if (landed[at].change != GpuChange.same)
+    return [
+      for (final reached in _reached.values)
+        if (_lands(reached.coord, base, laid)) reached.coord,
+    ];
+  }
+
+  /// How the tiles this stroke lands are made again from its [dabs] — null
+  /// where it has none to lay again.
+  ///
+  /// A blur's reads the cel all round each tile it lands ([_rubOnEngine]),
+  /// not the tile under it alone: what makes it again holds that cel
+  /// ([StrokeLandsAgain._blurred]). ↩️Till 2026-11-26 it was not made again.
+  LandsAgain? _againOf(List<BrushDab>? dabs, int laid) =>
+      dabs == null ? null : StrokeLandsAgain._(this, dabs, laid);
+
+  /// The stroke's tiles of [asks], laid as its steps were (유저 09-17), as
+  /// the last of them. [compared], each is compared with the tile under it,
+  /// the GPU waited for, and one it left the same is none of them.
+  List<PromotedStrokeTile> _laidLast(
+    List<TileAsk> asks,
+    int laid,
+    LandsAgain? again, {
+    required bool compared,
+  }) {
+    final landed = _landOnEngine(asks, laid, compared: compared, again: again);
+    return [
+      for (final (at, (:change, :tile)) in landed.indexed)
+        if (change != GpuChange.same)
           PromotedStrokeTile(
-            unlaid[at],
-            landed[at].tile ?? BitmapTile.blank(size: tileSize),
-            _tileRevisions[_tileKey(unlaid[at].x, unlaid[at].y)] ?? 0,
+            TileCoord(x: asks[at].column, y: asks[at].row),
+            tile ?? BitmapTile.blank(size: tileSize),
+            _tileRevisions[_tileKey(asks[at].column, asks[at].row)] ?? 0,
           ),
     ];
-    _handedOver(
-      [...handed.values, if (!waited) ...last],
-      again,
-      erases: laid == GpuBlend.erase,
-    );
-    return [...handed.values, ...last];
   }
 
   /// [handed] — tiles the stroke's steps put on their way — kept as a

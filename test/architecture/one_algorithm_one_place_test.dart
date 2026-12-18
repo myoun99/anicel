@@ -808,7 +808,7 @@ import '../../tool/refactor/clone_scan.dart';
 ///
 ///     lib/src/services/bitmap_surface_brush_commit.dart  _pictureOnEngine
 ///     lib/src/services/brush_live_stroke_rasterizer.dart
-///       BrushLiveStrokeRasterizer._promotedFromEngine
+///       BrushLiveStrokeRasterizer._laidLast
 ///
 /// Both keep the tiles a landing changed, a picture's and a stroke's, each
 /// as what its own caller takes. ⛔Neither merged, by the rule of three
