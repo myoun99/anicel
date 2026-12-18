@@ -306,6 +306,7 @@ class EditorSessionManager extends ChangeNotifier
     // it.
     editingFrameCursor.addListener(_hydrateShownMovieCels);
     addListener(_hydrateShownMovieCels);
+    playbackRig.playback.isActiveListenable.addListener(_hydrateShownMovieCels);
     // The lane span's cut-window view follows the span itself; the other
     // half of its input (which cut is open) republishes on cut switch.
     laneRangeSelection.addListener(_publishCutLocalLaneRange);
@@ -2185,6 +2186,9 @@ class EditorSessionManager extends ChangeNotifier
     // The guard in [_hydrateShownMovieCels] is the belt and this the braces
     // — the same pair as the lane range above.
     () => editingFrameCursor.removeListener(_hydrateShownMovieCels),
+    () => playbackRig.playback.isActiveListenable.removeListener(
+      _hydrateShownMovieCels,
+    ),
     () => historyManager.removeListener(projectFile.markDirty),
     () => historyManager.removeListener(refreshLiveAudioSchedule),
     () => historyManager.removeListener(_railFollowsTheDocument),
@@ -3766,7 +3770,30 @@ class EditorSessionManager extends ChangeNotifier
       movieCels.letGo(this);
       return;
     }
-    unawaited(movieCels.hydrate(cut, editingFrameCursor.value, keeps: this));
+    unawaited(
+      movieCels.hydrate(
+        cut,
+        editingFrameCursor.value,
+        keeps: this,
+        fills: !_aRunShowsItsPicture,
+      ),
+    );
+  }
+
+  /// Whether a run plays and the frame under its playhead is shown by the
+  /// picture made of it: nothing reads its movies' pictures then. The
+  /// warmer fills a frame it makes by itself ([PlaybackRig]'s
+  /// `beforeCompose`), and the frame a run stops on is asked for as it
+  /// stops ([_hydrateShownMovieCels]).
+  ///
+  /// 🔬A loop longer than the movie pictures memory holds had each decoded
+  /// again every time round, under frames made long before (card
+  /// a-movie-row-decodes-all-the-while-its-frames-are-already-baked,
+  /// 2026-12-19, Galaxy Tab S9 Ultra: 240 frames of 1080p, 23.8–24.0
+  /// decodes a second for as long as it ran, no frame made).
+  bool get _aRunShowsItsPicture {
+    final head = playbackRig.playback.globalFrameIndexListenable.value;
+    return head != null && (playbackRig.pictureIsThere(head) ?? false);
   }
 
   void _publishCutLocalLaneRange() {

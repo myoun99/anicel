@@ -198,7 +198,16 @@ class MovieCelHydrator {
   /// alone. Every other movie is let go ([_letGoOfUnkept]). ↩️Each movie
   /// opened stayed open for the life of the session, and the ninth would
   /// not open (the decoder's eight places).
-  Future<void> hydrate(Cut cut, int frameIndex, {Object? keeps}) async {
+  ///
+  /// Where not [fills], the movies are opened and kept as asked, and none
+  /// of their pictures is filled: for who shows the frame by another
+  /// picture.
+  Future<void> hydrate(
+    Cut cut,
+    int frameIndex, {
+    Object? keeps,
+    bool fills = true,
+  }) async {
     // Asked on every session change: a cut with no movie in it answers
     // before the composite visit runs.
     if (_disposed || !cut.layers.any(isMovieReference)) {
@@ -236,8 +245,9 @@ class MovieCelHydrator {
         _forget(key);
         continue;
       }
-      if (store.hasMovieCel(key, cut.canvasSize) &&
-          _showsItsReference(key, reference)) {
+      if (!fills ||
+          (store.hasMovieCel(key, cut.canvasSize) &&
+              _showsItsReference(key, reference))) {
         continue;
       }
       jobs.add(_fill(key, cut, reference, movieCel.elapsed));

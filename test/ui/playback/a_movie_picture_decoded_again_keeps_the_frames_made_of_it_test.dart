@@ -250,4 +250,55 @@ void main() {
     );
     await tester.pumpAndSettle();
   });
+
+  // Cels filled, not frames decoded: a picture let go of and not collected
+  // yet is handed back without its decoder (`_decoded`), as no app's is.
+  testWidgets('🚨a run of frames whose pictures are there fills none of '
+      'their movie\'s, and the frame it stops on is filled', (tester) async {
+    final session = await withItsMovie(tester);
+    final rig = session.playbackRig;
+    final scheduler = rig.prerenderScheduler;
+    final cels = session.renderCaches.brushFrameStore;
+    final filled = <int>[];
+    late final int each;
+    await tester.runAsync(() async {
+      await patiently(scheduler.idle);
+      each = cels.movieCelBytes ~/ movieFrames;
+      cels.respondToMemoryPressure();
+      rig.playback.play(scope: PlaybackScope.activeCut);
+      for (var f = 1; f < movieFrames; f += 1) {
+        rig.playback.seekToGlobalFrame(f);
+        // As the canvas the run plays on moves its playhead.
+        session.frameScrub.followTheRun(f);
+        await patiently(scheduler.idle);
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        filled.add(cels.movieCelBytes);
+      }
+      rig.playback.stop();
+      await pollUntil(() => cels.movieCelBytes > 0);
+    });
+    expect(filled, everyElement(0), reason: 'while it ran');
+    expect(session.editingFrameCursor.value, movieFrames - 1);
+    expect(cels.movieCelBytes, each, reason: 'the one it stands on');
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('🚨a run on a frame whose picture is not there fills its '
+      'movie\'s', (tester) async {
+    final session = await withItsMovie(tester, held: true);
+    final rig = session.playbackRig;
+    final cels = session.renderCaches.brushFrameStore;
+    late final bool? there;
+    await tester.runAsync(() async {
+      rig.playback.play(scope: PlaybackScope.activeCut);
+      cels.respondToMemoryPressure();
+      rig.playback.seekToGlobalFrame(3);
+      there = rig.pictureIsThere(3);
+      session.frameScrub.followTheRun(3);
+      await pollUntil(() => cels.movieCelBytes > 0);
+      rig.playback.stop();
+    });
+    expect(there, isFalse, reason: 'fixture: the warmer is held');
+    await tester.pumpAndSettle();
+  });
 }
