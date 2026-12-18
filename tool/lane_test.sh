@@ -203,6 +203,12 @@ case " $* " in
         esac
         # As pub: its list is written where there is none, and otherwise
         # only when it changed — LANE_TEST_PUB=unchanged says it did not.
+        # ↩️Until 2026-12-18 this wrote the app's list on every `pub get`,
+        # which no pub does — and so hid the bug of card a-landing-that-
+        # changes-the-lock-leaves-the-main-checkout-unresolved (관제 that
+        # day): the trunk's rule 「pubspec newer than package_config.json」
+        # stayed true for good once pub had nothing to write, and every land
+        # resolved the user's studio checkout again (section 2, 🆕).
         if [ ! -e "$dir/.dart_tool/package_config.json" ] || [ "${LANE_TEST_PUB:-}" != unchanged ]; then
           mkdir -p "$dir/.dart_tool"; : > "$dir/.dart_tool/package_config.json"
         fi ;;

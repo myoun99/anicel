@@ -12,7 +12,11 @@
 # after it run `flutter pub get --offline` in the trunk: the user's studio
 # checkout, where their own builds run. So a resolve here that succeeded
 # leaves a stamp, and the resolution a pubspec is weighed against is the
-# later of the two. A folder with no package list wants one, stamp or none.
+# later of the two. With no package list the stamp counts for nothing, and
+# the folder wants one when it has a pubspec or a lock at all, as before
+# (`-nt` of a file that is not there: true when the first one is) — ⚠️not
+# 「always」: lane_test.sh's trunk has neither until section V, and an empty
+# list written there broke its next `dart` build (section T).
 # Its example/ counts as its own: one `pub get` resolves both
 # (tool/resolve_packages.sh).
 
@@ -20,8 +24,7 @@ PUB_STAMP=.dart_tool/lane-pub-resolved
 
 pub_moved() {
   local since="$1/.dart_tool/package_config.json" file
-  [ -e "$since" ] || return 0
-  [ "$1/$PUB_STAMP" -nt "$since" ] && since="$1/$PUB_STAMP"
+  [ -e "$since" ] && [ "$1/$PUB_STAMP" -nt "$since" ] && since="$1/$PUB_STAMP"
   for file in pubspec.yaml pubspec.lock example/pubspec.yaml \
     example/pubspec.lock; do
     [ "$1/$file" -nt "$since" ] && return 0
