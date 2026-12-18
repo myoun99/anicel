@@ -46,7 +46,7 @@ use crate::kernels::export::abi::{
     gpu_engine_export_shown_free, gpu_engine_readout_free,
 };
 use crate::kernels::export::{Picture, Shown};
-use crate::kernels::effects::blur::TileRect;
+use crate::kernels::effects::blur::{Hands, TileRect};
 use crate::kernels::fill::{gpu_engine_fill_free, gpu_engine_fill_new};
 use crate::kernels::flood::abi::{
     FloodRead, gpu_engine_flood_read_free, gpu_engine_flood_picture_free,
@@ -312,7 +312,8 @@ fn frees() -> [(&'static str, fn(&'static str)); 44] {
         ("gpu_engine_word_free", |name| gives_back(name, gpu_engine_word_new(), gpu_engine_word_free)),
         ("gpu_engine_plugin_made_free", |name| {
             let rect = TileRect { x0: 0, y0: 0, columns: 1, rows: 1 };
-            let made = first_engine().hands(PluginMade { rect, tiles: Lent::alone(composited().out), far: 0 });
+            let made = PluginMade { rect, tiles: Lent::alone(composited().out), far: 0, hands: Hands::Tiles };
+            let made = made.handed(first_engine());
             gives_back_unwaited(name, made, gpu_engine_plugin_made_free)
         }),
         ("gpu_engine_plugin_free", |name| {

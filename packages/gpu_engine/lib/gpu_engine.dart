@@ -3574,6 +3574,19 @@ class GpuPlan implements _OfAnEngine {
   void chainPut(int chain, int made) =>
       _checked(rust.planChainPut(_plan, chain, made));
 
+  /// Adds to effect chain [chain] what a lens blur run apart made, as it
+  /// made it — [made], of this plan's engine ([GpuComposite.lensRendered])
+  /// — in place of what the ops before it put: handed the op after it
+  /// unrounded where that takes a plane, rounded to tiles where it takes
+  /// tiles or none follows. The plan holds it from here on, and copies none
+  /// of it, as [chainPut] names what landed.
+  ///
+  /// 🗣️lens-blur-sends-every-band-in-one-submit-Q2 a (유저 2026-12-18):
+  /// 「16비트로 넘긴다(법 그대로 · 메모리 2배)」. ↩️Landed in the pool and put
+  /// by [chainPut] as a plug-in's till then, rounded at the lens's boundary.
+  void chainMade(int chain, GpuPluginMade made) =>
+      _checked(rust.planChainMade(_plan, chain, _engine._its(made)._made));
+
   /// Adds to effect chain [chain] a step run apart — a plug-in's, a lens
   /// blur's — that the hold [chain] is named by ([chainHeld]) keeps the
   /// picture of: the run lays what the hold keeps and runs none of the
@@ -4269,17 +4282,18 @@ class GpuComposite implements _OfAnEngine {
 
   /// fx Camera Lens Blur by [lens] over [picture], run apart over what
   /// [read] kept of a chain — a read for a lens ([GpuPlan.chainRead],
-  /// `unrounded`, its blur map with it): the chain's rectangle of tiles on
-  /// the device as the lens in the chain would put them, told once its
-  /// last batch is through — or why not, as [GpuRefused]: an edge none of
+  /// `unrounded`, its blur map with it): the chain's rectangle on the
+  /// device as the lens in the chain would hand it on — unrounded where a
+  /// binding holds it —, told once its last batch is through — or why
+  /// not, as [GpuRefused]: an edge none of
   /// the menu's or not the paper's, no plan ran through the read, or the
   /// device failed. Laid against what it read at [mix] (65535 whole), its
   /// effect's own mix — the chain's [GpuPlan.chainMix] after the lens. Waits
   /// for none of it, and nor does the engine's thread
   /// (rust/src/kernels/composite/abi.rs,
   /// `gpu_engine_lens_render_read_unwaited`): it and [read] are its
-  /// caller's to keep till it is told. What it made lands as a plug-in's
-  /// does ([GpuPluginMade.land]).
+  /// caller's to keep till it is told. What it made is put by the plans as
+  /// it is ([GpuPlan.chainMade]).
   Future<GpuPluginMade> lensRendered(
     GpuChainRead read,
     (int, int, int, int) picture,
@@ -8384,18 +8398,52 @@ typedef _PluginRun = ({
   Pointer<Uint32> far,
 });
 
-/// What a plug-in made over a chain's tiles: the straight RGBA8 tiles of
-/// [rect] — the chain's rectangle, or of it the tiles a run since another
-/// drew again; its first tile's column and row, and how many columns and
-/// rows of tiles it spans — on the GPU.
-class GpuPluginMade {
-  GpuPluginMade._(
+/// What a step run apart made over a chain's rectangle, on the GPU: a
+/// plug-in's straight RGBA8 tiles of [rect] — the chain's rectangle, or of
+/// it the tiles a run since another drew again — to [land]; a lens blur's
+/// picture over it, unrounded where a binding holds it, for the plans to
+/// put as it is ([GpuPlan.chainMade]). [rect] is its first tile's column
+/// and row, and how many columns and rows of tiles it spans.
+///
+/// Freed by [free], or with the object where nothing freed it: a lens
+/// blur's lives as long as the step that keeps it (the app's
+/// `FxPluginStages`), and each plan that puts it holds it apart.
+class GpuPluginMade implements _OfAnEngine, Finalizable {
+  factory GpuPluginMade._(
+    GpuEngine engine,
+    Pointer<rust.PluginMade> made,
+    ({int x0, int y0, int columns, int rows}) rect,
+    int far,
+  ) {
+    final it = GpuPluginMade._of(engine, made, rect, far);
+    _freed.attach(
+      it,
+      made.cast(),
+      detach: it,
+      externalSize: rust.pluginMadeBytesOf(made),
+    );
+    return it;
+  }
+
+  GpuPluginMade._of(
     this._engine,
     Pointer<rust.PluginMade> made,
     this.rect,
     this.far,
   ) : _given = _Held(made, 'what a plugin made');
 
+  static final NativeFinalizer _freed = NativeFinalizer(
+    Native.addressOf<NativeFunction<Void Function(Pointer<rust.PluginMade>)>>(
+      rust.pluginMadeFree,
+    ).cast(),
+  );
+
+  /// The bytes of what every step run apart made and none freed yet,
+  /// counted by the engine where it hands one over and frees it — a
+  /// plug-in's freed as it lands, a lens blur's kept.
+  static int get liveBytes => rust.pluginMadeBytes();
+
+  @override
   final GpuEngine _engine;
   Pointer<rust.PluginMade> get _made => _given.ofIt;
   final _Held<rust.PluginMade> _given;
@@ -8405,15 +8453,17 @@ class GpuPluginMade {
   /// across or down — what a run since it is told ([GpuPluginSince]).
   final int far;
 
-  /// The engine that made it — what the app asks before it lands it
-  /// (`isTheAppsEngine`): what an engine the app let go made lands nowhere.
+  /// The engine that made it — what the app asks before it lands or puts
+  /// it (`isTheAppsEngine`): what an engine the app let go made lands
+  /// nowhere, and no plan puts it.
   GpuEngine get engine => _engine;
 
   /// Puts each of its tiles [asks] names — by their column and row on the
   /// grid, in [rect] — in a fresh slot of [cel] of [pool], as a landing
   /// puts what it made: the engine's alone, with no wait for the GPU. Each
   /// landed is [GpuChange.inked]. As many of [asks], the first, as [pool]
-  /// has room for.
+  /// has room for. A lens blur's lands nowhere: a plan puts it as it is
+  /// ([GpuPlan.chainMade]).
   List<GpuLanded> land(GpuPool pool, int cel, List<GpuTileAsk> asks) =>
       _landed(
         asks,
@@ -8430,5 +8480,11 @@ class GpuPluginMade {
         ),
       );
 
-  void free() => rust.pluginMadeFree(_given.letGo());
+  /// Lets go of it now, on its engine's thread, waiting for none of it —
+  /// its finalizer detached.
+  void free() {
+    final made = _given.letGo();
+    _freed.detach(this);
+    rust.pluginMadeFree(made);
+  }
 }

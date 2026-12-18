@@ -14,7 +14,7 @@ use super::spares::Lent;
 use super::{Budget, NO_EDGE, Over, Plan, Step, TILE_BYTES, TileSet, WHOLE, check_depth};
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::chain::tests::lens;
-use crate::kernels::chain::{Against, Chain, ChainRead, Chained, MapTiles, Op, Stored, laid_as, tiles_of};
+use crate::kernels::chain::{Against, Chain, ChainRead, Chained, MapTiles, Op, Put, Stored, laid_as, tiles_of};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::effects::blur::Edge;
 use crate::kernels::effects::blur::gaussian::{Blur, Way};
@@ -344,7 +344,7 @@ fn a_buffer_chained_at_a_mix_lays_what_its_put_lays_against_its_rows() {
     let rows = [row(1, (3, -2), 50000, NORMAL), row(2, (-5, 4), 40000, MULTIPLY)];
     let chains = |ops| [Chained { ops, rect: RECT, held: None }];
     let buffer = [base, Step::Open, rows[0], rows[1], chained(close(45000, SCREEN, None), 0)];
-    let put = || vec![Op::Put(2)];
+    let put = || vec![Op::Put(Put::Landed(2))];
     let got = laying.widest(&chains(at_a_mix(put(), 20000)), &buffer, None);
     assert!(got != laying.widest(&chains(put()), &buffer, None), "the mix");
     let put = laying.buffer_by_hand(&rows, RECT, &at_a_mix(put(), 20000));

@@ -993,7 +993,7 @@ fn a_read_and_a_put_name_the_plans_tile_sets() {
         assert_eq!(gpu_engine_plan_chain_read(plan, chain, read, [set, set + 1].as_ptr(), 2, -1, false), -1);
         assert_eq!(last_error(), "no tile set 1 of 1");
         match &(&(*plan).chains)[0].ops[..] {
-            [(Op::Read { rows, .. }, None), (Op::Put(put), None)] => {
+            [(Op::Read { rows, .. }, None), (Op::Put(Put::Landed(put)), None)] => {
                 assert_eq!(rows, &[set, set]);
                 assert_eq!(*put, set);
             }

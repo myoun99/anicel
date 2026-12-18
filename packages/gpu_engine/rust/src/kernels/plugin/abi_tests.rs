@@ -587,6 +587,12 @@ fn what_it_made_lands_tile_by_tile_where_it_lies() {
     assert_eq!(last_error(), "tile (0, 2) is off the 2 × 2 tiles at (0, 0)");
     assert_eq!(land(&mut pool, &[-1, 1]).0, -1);
     assert_eq!(last_error(), "tile (-1, 1) is off the 2 × 2 tiles at (0, 0)");
+    // A plane — a lens blur's — lands nowhere, however its tiles are asked.
+    let as_a_plane = made;
+    // SAFETY: made above, live till it is freed below.
+    unsafe { (*as_a_plane).hands = Hands::Plane };
+    assert_eq!(land(&mut pool, &asks).0, -1);
+    assert_eq!(last_error(), "a plane lands nowhere: a plan puts it as it is");
     // SAFETY: made above.
     unsafe { gpu_engine_plugin_made_free(made) };
 }

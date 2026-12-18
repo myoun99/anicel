@@ -20,7 +20,7 @@ use super::tests::{chained, matrixed, row, with_map};
 use super::{Composite, NO_EDGE, Over, Step, TILE, TILE_BYTES, WHOLE};
 use crate::device::{Engine, Sent, gpu_engine_stand_hold, gpu_engine_stand_let};
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
-use crate::kernels::chain::{ChainRead, Chained, MapTiles, Op, tiles_of};
+use crate::kernels::chain::{ChainRead, Chained, MapTiles, Op, Put, tiles_of};
 use crate::kernels::pool::Pictures;
 use crate::kernels::shared::ResampleMap;
 use crate::testing::{an_engine_of_its_own, first_engine};
@@ -497,12 +497,12 @@ fn a_chain_that_puts_makes_none_of_what_its_put_lays_over() {
     let laying = Laying::on(&engine, &[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
     let chains = |ops| [Chained { ops, rect: RECT, held: None }];
     let steps = [row(0, (0, 0), WHOLE, NORMAL), chained(row(1, (0, 0), WHOLE, NORMAL), 0)];
-    let alone = own.run(&laying, &chains(vec![Op::Put(2)]), &steps);
+    let alone = own.run(&laying, &chains(vec![Op::Put(Put::Landed(2))]), &steps);
     assert_eq!(engine.spares.made(), 1, "the put's own, and no copy of the row it runs on");
     let map = [row(0, (0, 0), WHOLE, NORMAL)];
     let mut before = across();
     before.extend(lensed(MapTiles::Drawn(&map)));
-    before.push(Op::Put(2));
+    before.push(Op::Put(Put::Landed(2)));
     assert!(own.run(&laying, &chains(before), &steps) == alone, "laid as the put alone is");
     assert_eq!(engine.spares.made(), 1, "nothing of what comes before it");
 }

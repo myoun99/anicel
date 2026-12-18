@@ -221,6 +221,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
             "gpu_engine_stroke_bytes",
             "gpu_engine_blurs_bytes",
             "gpu_engine_flood_bytes",
+            "gpu_engine_plugin_made_bytes",
         ],
     ),
     (
@@ -236,6 +237,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
             "gpu_engine_held_bytes_of",
             "gpu_engine_plan_steps",
             "gpu_engine_plan_weighed",
+            "gpu_engine_plugin_made_bytes_of",
             "gpu_engine_plugin_reads_the_moment",
             "gpu_engine_screen_bytes",
             "gpu_engine_shown_bytes",
@@ -276,6 +278,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
             "gpu_engine_plan_chain_held",
             "gpu_engine_plan_chain_read",
             "gpu_engine_plan_chain_put",
+            "gpu_engine_plan_chain_made",
             "gpu_engine_plan_chain_step_held",
             "gpu_engine_plan_chain_matrix",
             "gpu_engine_plan_chain_mix",

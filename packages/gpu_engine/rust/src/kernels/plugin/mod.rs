@@ -35,14 +35,15 @@ mod tests;
 mod tiles;
 
 use std::borrow::Cow;
+use std::sync::atomic::AtomicU64;
 
 use fx_wgsl::{Bound, CHUNK_WORD, Cut, FRAME, Frame, INPUT, Kernel, OUTPUT, RENDER, ROWS, TOLD};
 
 use crate::device::{Engine, Sent};
 use crate::kernels::composite::{Lent, TILE};
-use crate::kernels::effects::blur::TileRect;
+use crate::kernels::effects::blur::{Hands, TileRect};
 use crate::kernels::shared::{
-    Encoded, chunks, encode, fits, le_bytes, le_words, pipeline_or_why, plane, whole, words_buffer,
+    Counted, Encoded, chunks, encode, fits, le_bytes, le_words, pipeline_or_why, plane, whole, words_buffer,
 };
 
 pub(crate) use pace::{Batches, CHUNK_BUDGET, Chunked, Pace, batched_then, seconds_of, turn_time_of};
@@ -62,18 +63,43 @@ pub(crate) struct Plugin {
     tiles: Tiles,
 }
 
-/// What a plug-in made over a chain's tiles ([`Plugin::render_tiled`]):
-/// straight RGBA8 tiles over `rect` — the chain's rectangle, or of it the
-/// tiles a run [`Since`] another drew again —, tile after tile row by row,
-/// kept for the app to land in the pool (abi.rs); and `far`, how far the
-/// picture they are of read, which a run after it is told. A lens blur run
-/// apart hands its tiles over so too, to land by the same door, far 0
-/// (composite/abi.rs `gpu_engine_lens_render_read_unwaited`) — held
-/// ([`Lent`]), as the lens puts them in a spare of the chain's.
+/// What a step run apart made over a chain's rectangle `rect`, laid out as
+/// `hands` says, and `far`, how far the picture it is of read, which a run
+/// after it is told. A plug-in's ([`Plugin::render_tiled`]) is straight
+/// RGBA8 tiles — over the rectangle, or of it the tiles a run [`Since`]
+/// another drew again —, tile after tile row by row, kept for the app to
+/// land in the pool (abi.rs). A lens blur's (composite/abi.rs
+/// `gpu_engine_lens_render_read_unwaited`) is its picture unrounded where
+/// a binding holds it, far 0, held ([`Lent`]) as the lens puts it in a
+/// spare of the chain's, for a plan to lay as it is
+/// (chain's `Op::Made`): no pool holds it.
+///
+/// 🗣️lens-blur-sends-every-band-in-one-submit-Q2 a (유저 2026-12-18):
+/// 「16비트로 넘긴다(법 그대로 · 메모리 2배)」 — 「fx 사이 16bit 이상」
+/// (I-226-Q1) holds past a lens run apart as it does past one in the
+/// chain. ↩️Its tiles landed in the pool as a plug-in's, rounded at the
+/// lens's boundary — by up to 1/255 a channel where a blur or a colour
+/// met it.
 pub(crate) struct PluginMade {
     pub(crate) rect: TileRect,
     pub(crate) tiles: Lent,
     pub(crate) far: u32,
+    pub(crate) hands: Hands,
+}
+
+/// The bytes of what every step run apart made, handed to the app and not
+/// yet freed ([`PluginMade::handed`]): a plug-in's, freed as it lands; a
+/// lens blur's, kept by the app for the plans that put it — the memory
+/// census's row of it (abi.rs `gpu_engine_plugin_made_bytes`).
+pub(crate) static MADE_BYTES: AtomicU64 = AtomicU64::new(0);
+
+impl PluginMade {
+    /// It handed to the app over the ABI ([`Engine::hands_counted`]): its
+    /// buffer counted among [`MADE_BYTES`] till it is freed.
+    pub(crate) fn handed(self, engine: &Engine) -> *mut PluginMade {
+        let bytes = self.tiles.buffer().size();
+        engine.hands_counted(self, Counted::among(&MADE_BYTES, bytes))
+    }
 }
 
 /// What changed of a run's pictures since a run before it over the same
@@ -263,7 +289,7 @@ impl Plugin {
                 }
                 Some(Ok(read)) => plugin.tiles.tiles_of(engine, &made, 0, drawn, rect).map(|tiles| {
                     let far = drawn_since.map_or(read, |since| since.far.max(read));
-                    Ok(PluginMade { rect, tiles: Lent::alone(tiles), far })
+                    Ok(PluginMade { rect, tiles: Lent::alone(tiles), far, hands: Hands::Tiles })
                 }),
             };
             then(engine, made);
@@ -289,7 +315,7 @@ impl Plugin {
         if rect.columns == 0 || rect.rows == 0 {
             let far = since.map_or(0, |since| since.far);
             let tiles = plane(engine, "plugin tiles", 4 * LEAST_WORDS as u64);
-            return Some(Begun::Made(PluginMade { rect, tiles: Lent::alone(tiles), far }));
+            return Some(Begun::Made(PluginMade { rect, tiles: Lent::alone(tiles), far, hands: Hands::Tiles }));
         }
         let frame = &match self.kernel.held(frame) {
             Ok(held) => held,

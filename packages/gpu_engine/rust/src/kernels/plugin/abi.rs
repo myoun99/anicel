@@ -7,9 +7,11 @@
 //! the plugin's integers here, once (design ③): past this file the plugin
 //! sees integers alone.
 
+use std::sync::atomic::Ordering;
+
 use fx_wgsl::{Cut, Frame};
 
-use super::{Over, Plugin, PluginMade, Since, Tiled};
+use super::{MADE_BYTES, Over, Plugin, PluginMade, Since, Tiled};
 use crate::device::{Engine, let_go, let_go_unwaited};
 use crate::fail;
 use crate::kernels::chain::{ChainRead, Kept};
@@ -346,7 +348,7 @@ pub unsafe extern "C" fn gpu_engine_plugin_render_read_unwaited(
         unsafe {
             *rect.cast::<[i32; 4]>() = [x0, y0, columns as i32, rows as i32];
             *far = made.far;
-            *out = engine.hands(made);
+            *out = made.handed(engine);
         }
         true
     };
@@ -378,7 +380,8 @@ impl Over for Asking {
 /// Puts each of `made`'s tiles that `asks` names — its column and row on
 /// the grid, `count` of them — in a fresh slot of `cel`, as a landing puts
 /// what it made ([`placed`]): the engine's alone, with no wait for the
-/// GPU. Returns as [`gpu_engine_stroke_land`] does, each landed inked.
+/// GPU. Returns as [`gpu_engine_stroke_land`] does, each landed inked. A
+/// plane — a lens blur's — lands nowhere: -1, the last error saying so.
 ///
 /// ↩️The letters' plate landed so too, its own entry over the one door,
 /// till its laying went to the engine's thread unwaited
@@ -407,6 +410,10 @@ pub unsafe extern "C" fn gpu_engine_plugin_made_land(
     engine.on_thread(|| {
         // SAFETY: see the function's contract.
         let asks = unsafe { std::slice::from_raw_parts(asks, 2 * count) };
+        if made.hands != Hands::Tiles {
+            // SAFETY: see the function's contract.
+            return unsafe { reported(fail("a plane lands nowhere: a plan puts it as it is"), places, changes, inks) };
+        }
         let landed = asks
             .chunks_exact(2)
             .map(|tile| made.rect.index_of(tile[0], tile[1]))
@@ -420,15 +427,38 @@ pub unsafe extern "C" fn gpu_engine_plugin_made_land(
     })
 }
 
-/// Lets `made` go, the caller waiting for none of it, as
-/// `gpu_engine_chain_read_free` lets go of what its step read: it is freed
-/// once its tiles are landed, and counts nothing.
+/// Lets go of `made` on its engine's thread, in turn behind the bodies
+/// handed there before it, its caller waiting for none of it
+/// ([`let_go_unwaited`]): its bytes are counted off as this returns
+/// ([`MADE_BYTES`]). The app frees one it kept with the object that kept
+/// it — on whatever thread its collector runs (`GpuPluginMade`).
+///
+/// ↩️Waited for (`let_go`) till a lens blur's came to be kept (-Q2 a of
+/// lens-blur-sends-every-band-in-one-submit, 2026-12-18): each lay freed
+/// as it landed, on the UI's thread.
 ///
 /// # Safety
-/// `made` came from `gpu_engine_plugin_render_read_unwaited`, and is let
-/// go of once.
+/// `made` came from `gpu_engine_plugin_render_read_unwaited` or
+/// `gpu_engine_lens_render_read_unwaited`, and is freed once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_plugin_made_free(made: *mut PluginMade) {
     // SAFETY: see the function's contract.
     unsafe { let_go_unwaited(made) };
+}
+
+/// The bytes `made` holds: its buffer, as a spare's ([`PluginMade::handed`]).
+///
+/// # Safety
+/// `made` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plugin_made_bytes_of(made: *const PluginMade) -> u64 {
+    // SAFETY: see the function's contract.
+    unsafe { &*made }.tiles.buffer().size()
+}
+
+/// The bytes of what every step run apart made, handed to the app and not
+/// yet freed ([`MADE_BYTES`]).
+#[unsafe(no_mangle)]
+pub extern "C" fn gpu_engine_plugin_made_bytes() -> u64 {
+    MADE_BYTES.load(Ordering::Relaxed)
 }

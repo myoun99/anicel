@@ -770,36 +770,37 @@ void main() {
     );
     Future<Uint8List> apart({int mix = 65535}) async {
       final made = await composite.lensRendered(read, picture, lens, mix: mix);
+      addTearDown(made.free);
       expect(made.rect, (x0: 0, y0: 0, columns: 3, rows: 1));
-      final landed = made.land(pool, pool.cel(), [
-        for (var column = 0; column < 3; column++)
-          (column: column, row: 0, under: null),
-      ]);
-      made.free();
       return ran(
-        lensed(
-          (plan, chain, _) => plan.chainPut(
-            chain,
-            plan.set(0, 0, 3, 1, [for (final one in landed) one.tile]),
-          ),
-        ),
+        lensed((plan, chain, _) => plan.chainMade(chain, made)),
         out,
       );
     }
 
-    Uint8List inTheChain({int? mix}) => ran(
+    // What the lens and its mix in the chain hand on unrounded, rounded
+    // once past them as what the lens apart made is (-Q2 a): at the
+    // chain's end the lens there is rounded before its mix lays it.
+    Uint8List inTheChain({int? mix, bool handedOn = false}) => ran(
       lensed((plan, chain, map) {
         plan.chainLens(chain, picture, lens, map: map);
         if (mix != null) {
           plan.chainMix(chain, mix);
+        }
+        if (handedOn) {
+          final unrounded = GpuChainRead(appGpuEngine);
+          addTearDown(unrounded.free);
+          plan.chainRead(chain, unrounded, unrounded: true);
         }
       }),
       out,
     );
 
     expect(await apart(), inTheChain());
-    expect(inTheChain(mix: 20000), isNot(inTheChain()), reason: '⛔premise');
-    expect(await apart(mix: 20000), inTheChain(mix: 20000));
+    final mixed = inTheChain(mix: 20000, handedOn: true);
+    expect(mixed, isNot(inTheChain()), reason: '⛔premise');
+    expect(inTheChain(mix: 20000), isNot(mixed), reason: '⛔premise');
+    expect(await apart(mix: 20000), mixed);
   });
 
   test('a step under a hold lays what the hold keeps, and its run with the '

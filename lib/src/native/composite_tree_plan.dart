@@ -8,7 +8,6 @@ import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
 import '../models/composite_tree.dart';
 import '../models/dirty_region.dart';
-import '../models/fx_plugin_run.dart' show FxPluginTiles;
 import '../models/layer_blend_mode.dart';
 import '../models/layer_effect.dart';
 import '../models/layer_id.dart';
@@ -856,8 +855,9 @@ class _TreePlan {
   /// [meets] gives — its step's input what it makes of that read. As if
   /// off where no route waits for it; met by none under a hold
   /// ([_underAHold]). [from] says what the picture is made of, where the
-  /// plan can say; `made` is what it made, once it has — its tiles, laid
-  /// where they lie.
+  /// plan can say; `made` is what it made, once it has, put where it is
+  /// ([StepMade]): a plug-in's tiles where they lie in the pool, a lens
+  /// blur's picture as the engine holds it.
   ///
   /// 🚨WHAT IT READS IS MET BEFORE IT (캔버스 베이스 2026-12-18): its step's
   /// input is what [meets] gives with the read — a blur map's rows laid
@@ -904,10 +904,13 @@ class _TreePlan {
     }
     return (
       ops: [
-        (chain) => plan.chainPut(
-          chain,
-          _tiles.setOrNone(EngineTileLedger.landedCel, made),
-        ),
+        switch (made) {
+          LandedStep(:final tiles) => (chain) => plan.chainPut(
+            chain,
+            _tiles.setOrNone(EngineTileLedger.landedCel, tiles),
+          ),
+          HeldStep(made: final held) => (chain) => plan.chainMade(chain, held),
+        },
       ],
       made: made,
     );
@@ -1344,7 +1347,7 @@ typedef _Drawn = ({
 
 /// What a step run apart lays on its chain, and what it made, once it has
 /// ([_TreePlan._stepApart]).
-typedef _Apart = ({List<void Function(int chain)> ops, FxPluginTiles? made});
+typedef _Apart = ({List<void Function(int chain)> ops, StepMade? made});
 
 /// A step run apart over what its picture is made of, where the plan can
 /// say ([_TreePlan._stepApart]).

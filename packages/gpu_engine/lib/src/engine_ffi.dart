@@ -1169,6 +1169,15 @@ external int planChainRead(
 )
 external int planChainPut(Pointer<Planned> plan, int chain, int set);
 
+@Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<PluginMade>)>(
+  symbol: 'gpu_engine_plan_chain_made',
+)
+external int planChainMade(
+  Pointer<Planned> plan,
+  int chain,
+  Pointer<PluginMade> made,
+);
+
 @Native<Int32 Function(Pointer<Planned>, Uint32)>(
   symbol: 'gpu_engine_plan_chain_step_held',
 )
@@ -2615,6 +2624,14 @@ external int pluginMadeLand(
   symbol: 'gpu_engine_plugin_made_free',
 )
 external void pluginMadeFree(Pointer<PluginMade> made);
+
+@Native<Uint64 Function(Pointer<PluginMade>)>(
+  symbol: 'gpu_engine_plugin_made_bytes_of',
+)
+external int pluginMadeBytesOf(Pointer<PluginMade> made);
+
+@Native<Uint64 Function()>(symbol: 'gpu_engine_plugin_made_bytes')
+external int pluginMadeBytes();
 
 @Native<Size Function(Pointer<Uint8>, Size)>(symbol: 'gpu_engine_last_error')
 external int lastError(Pointer<Uint8> buffer, int capacity);

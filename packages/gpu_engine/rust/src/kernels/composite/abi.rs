@@ -21,8 +21,8 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, Weak};
 
 use crate::device::{Engine, Sent, let_go, let_go_unwaited, posted_of};
 use crate::fail;
-use crate::kernels::chain::{Against, ChainRead, Chained, MapTiles, Op};
-use crate::kernels::effects::blur::TileRect;
+use crate::kernels::chain::{Against, ChainRead, Chained, MapTiles, Op, Put};
+use crate::kernels::effects::blur::{Hands, TileRect};
 use crate::kernels::effects::blur::{Edge, Paper};
 use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::iris::{Focus, Iris};
@@ -890,7 +890,29 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_put(plan: *mut Planned, chain: u3
     if !plan.names_sets(&[set]) {
         return -1;
     }
-    plan.op(chain, Op::Put(set), None)
+    plan.op(chain, Op::Put(Put::Landed(set)), None)
+}
+
+/// Adds to effect chain `chain` what a lens blur run apart made, as it
+/// made it ([`Put::Made`]): `made`, held by the plan from here on — the
+/// app's to free as it will —, laid over the chain's rectangle in place of
+/// what the ops before it put, unrounded to the op after it where that
+/// takes a plane. 0, or -1 where the plan has no such chain; see the last
+/// error.
+///
+/// A kept step is put by every plan so ([`gpu_engine_plan_chain_put`]):
+/// the plan names what is held, and copies none of it.
+///
+/// # Safety
+/// `plan` and `made` are live, `made` from
+/// `gpu_engine_lens_render_read_unwaited` on the engine the plan is run
+/// on.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_made(plan: *mut Planned, chain: u32, made: *const PluginMade) -> i32 {
+    // SAFETY: see the function's contract.
+    let (plan, made) = unsafe { (&mut *plan, &*made) };
+    let put = Put::Made { tiles: made.tiles.clone(), rect: made.rect, hands: made.hands };
+    plan.op(chain, Op::Put(put), None)
 }
 
 /// Adds to effect chain `chain` a step run apart — a plug-in's, a lens
@@ -1257,10 +1279,12 @@ fn lens_of(sides: u32, l: &[f64; 13], linear: bool, (paper, edge): (Option<[i32;
 /// against what it read at `mix` of 65535, its effect's own mix
 /// ([`Chain::lens_apart`]): handed over with no wait. Its sums and gather
 /// go to the device a batch at a time ([`LensBlur::run_then`]), and `told`
-/// is called with `number` once it has put its tiles — straight RGBA8 over
-/// the chain's rectangle, written to `rect` (column, row, columns, rows)
-/// and handed to `out` to land as a plug-in's are
-/// ([`gpu_engine_plugin_made_land`]) — or failed, `out` null; true then.
+/// is called with `number` once it has put its picture over the chain's
+/// rectangle — unrounded where a binding holds it, as the lens in the
+/// chain hands it on —, the rectangle written to `rect` (column, row,
+/// columns, rows) and the picture handed to `out` for the plans to put as
+/// it is ([`gpu_engine_plan_chain_made`]) — or failed, `out` null; true
+/// then.
 /// False where the lens is refused as it is asked, or the mix is past
 /// whole (the last error says): nothing is handed over, and `told` is not
 /// called.
@@ -1269,11 +1293,12 @@ fn lens_of(sides: u32, l: &[f64; 13], linear: bool, (paper, edge): (Option<[i32;
 /// 「렌즈도 플러그인처럼 따로 돈다(항상)」 — 🔬Galaxy Tab, a lens of radius
 /// 497.7 over a canvas: 16 s of the GPU's in one body, past 30 with a
 /// fringe; the UI's read of a pool waited behind it into an ANR, and the
-/// device was dropped (검증/메인PC 12-18).
+/// device was dropped (검증/메인PC 12-18). -Q2 a (the same day):
+/// 「16비트로 넘긴다(법 그대로 · 메모리 2배)」 — ↩️its tiles landed in the
+/// pool as a plug-in's till then, rounded at the lens's boundary.
 ///
 /// [`Chain::lens_apart`]: crate::kernels::chain::Chain::lens_apart
 /// [`LensBlur::run_then`]: crate::kernels::effects::blur::lens::LensBlur::run_then
-/// [`gpu_engine_plugin_made_land`]: crate::kernels::plugin::abi::gpu_engine_plugin_made_land
 ///
 /// # Safety
 /// `composite`, `engine` and `read` are live, `composite` made on `engine`,
@@ -1317,7 +1342,8 @@ pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
             return then(None);
         };
         let rect = kept.rect;
-        let put = move |_: &Engine, out: Option<Lent>| then(out.map(|tiles| PluginMade { rect, tiles, far: 0 }));
+        let made = move |(tiles, hands)| PluginMade { rect, tiles, far: 0, hands };
+        let put = move |_: &Engine, out: Option<(Lent, Hands)>| then(out.map(made));
         composite.chains(engine).lens_apart(engine, kept, picture, (&lens, mix), put);
     };
     let answer = move |engine: &Engine, made: Option<PluginMade>| {
@@ -1330,7 +1356,7 @@ pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
         // SAFETY: live till `told` is called (the function's contract).
         unsafe {
             *rect.cast::<[i32; 4]>() = [x0, y0, columns as i32, rows as i32];
-            *out = engine.hands(made);
+            *out = made.handed(engine);
         }
         true
     };

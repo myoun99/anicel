@@ -1,7 +1,6 @@
 import 'dart:ui' as ui;
 
 import 'package:anicel/src/models/bitmap_surface.dart';
-import 'package:anicel/src/models/fx_plugin_run.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/native/engine_letters.dart';
 import 'package:anicel/src/native/plan_plugins.dart';
@@ -54,7 +53,7 @@ final class _KeepsTheInput implements PluginSteps {
   EngineFxPluginInput? input;
 
   @override
-  ({bool ran, FxPluginTiles? made}) stepOf(
+  ({bool ran, StepMade? made}) stepOf(
     ResolvedLayerEffect effect,
     StepInput input, {
     required int width,
