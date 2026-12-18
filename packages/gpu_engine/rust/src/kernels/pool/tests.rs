@@ -1971,6 +1971,9 @@ fn a_pool_is_made_of_pages_no_larger_than_asked() {
     unsafe {
         for (asked, slots) in [(u64::MAX, app_s), (3 * TILE_BYTES, 3), (4 * TILE_BYTES - 1, 3), (TILE_BYTES, 1)] {
             let pool = gpu_engine_pool_new(engine, asked, u64::MAX);
+            // A null read through is no failure but the process's end, the
+            // failures before it untold (the landing gate, 12-18).
+            assert!(!pool.is_null(), "asked for {asked}: {}", last_error());
             assert_eq!((*pool).slots(), slots, "asked for {asked}");
             gpu_engine_pool_free(pool);
         }
