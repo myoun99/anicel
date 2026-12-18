@@ -230,6 +230,8 @@ LANES="$ROOT/.claude/worktrees"
 TRUNK=master
 . "$ROOT/tool/machine_folder.sh"
 . "$ROOT/tool/measure_window.sh"
+# …AND AT IDLE: the gates lower this shell (`at_idle`, tool/at_idle.sh).
+. "$ROOT/tool/at_idle.sh"
 # THE MIRROR. ⛔Not a second trunk, and `.githooks/pre-push` lets it through
 # ungated precisely because it runs no CI.
 # ↩️Until 2026-10-07 this said 「nothing is ever pulled from it」. 유저 that
@@ -1326,16 +1328,6 @@ room_first() {
     still_landing
     sleep 20
   done
-}
-
-# …AND AT IDLE: this shell is lowered, and Windows hands an Idle parent's
-# class to everything it launches (measured 2026-10-08 — through a
-# subshell, and through a bash script that execs a Windows program).
-at_idle() {
-  command -v powershell.exe >/dev/null 2>&1 || return 0
-  local me; me="$(cat "/proc/$$/winpid" 2>/dev/null)" || return 0
-  powershell.exe -NoProfile -NonInteractive -Command \
-    "(Get-Process -Id $me).PriorityClass = 'Idle'" >/dev/null 2>&1 || true
 }
 
 # THE GATES A LANDING STANDS BEHIND, on the lane at $2 as it is checked

@@ -142,6 +142,7 @@
 TOOL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$TOOL_DIR/machine_folder.sh"
 . "$TOOL_DIR/measure_window.sh"
+. "$TOOL_DIR/at_idle.sh"
 COMMON="$(git -C "$TOOL_DIR" rev-parse --path-format=absolute --git-common-dir)" || {
   echo "cargo_turn: $TOOL_DIR is not in a git checkout" >&2
   exit 2
@@ -446,6 +447,12 @@ if [ -n "$HOLD" ]; then
   say_folder
   cat <&0 >/dev/null &
 else
+  # 🗣️AT IDLE, AS THE GATES RUN (유저 2026-12-18, card an-engine-test-
+  # waits-30-s-for-the-adapters-under-load-Q1 — tool/at_idle.sh says why):
+  # a cargo a session runs here by hand ran at Normal, and the land's Idle
+  # engine tests beside it starved. ⛔Not a hold: the hook's cargo is its
+  # caller's, under a `flutter` command this script did not start.
+  at_idle
   CARGO_TARGET_DIR="$SHARED_TARGET" CARGO_INCREMENTAL=0 cargo "$@" <&0 &
 fi
 run=$!

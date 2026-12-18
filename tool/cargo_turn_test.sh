@@ -23,7 +23,8 @@
 # cargo waits out the machine's measurement window holding no place, and
 # the hook's --hold does not wait (2026-11-17) · a hold names its caller,
 # and past the ceiling ends what that caller started besides it; every
-# kind of run says the ceiling it holds the turn with (2026-12-16).
+# kind of run says the ceiling it holds the turn with (2026-12-16) · a
+# cargo run in the turn runs at Idle (2026-12-18).
 #
 # usage: bash tool/cargo_turn_test.sh
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -34,10 +35,10 @@ LANE="$TMP/lane"
 LOG="$TMP/calls"
 mkdir -p "$STAGE/tool" "$TMP/bin"
 cp "$HERE/cargo_turn.sh" "$HERE/machine_folder.sh" "$HERE/measure_window.sh" \
-  "$STAGE/tool/"
+  "$HERE/at_idle.sh" "$STAGE/tool/"
 git -C "$STAGE" init -q
 git -C "$STAGE" -c user.name=t -c user.email=t@t add tool/cargo_turn.sh \
-  tool/machine_folder.sh tool/measure_window.sh
+  tool/machine_folder.sh tool/measure_window.sh tool/at_idle.sh
 # The machine's folder, the run's own: a measurement window open on this
 # machine is not this run's to wait for.
 export LOCALAPPDATA="$TMP/cache"
@@ -49,6 +50,9 @@ cat > "$TMP/bin/cargo" <<CARGO
 #!/usr/bin/env bash
 echo "start \$\$ \$(date +%s%N) \$CARGO_TARGET_DIR \$*" >> "$LOG"
 echo "incremental \${CARGO_INCREMENTAL-unset}" >> "$TMP/env"
+# The class it runs at, as Windows says it (section 17).
+[ -z "\${FAKE_PRIORITY:-}" ] || powershell.exe -NoProfile -Command \
+  "(Get-Process -Id \$(cat /proc/\$\$/winpid)).PriorityClass" | tr -d '\r' > "$TMP/priority"
 if [ -n "\${FAKE_STARTS:-}" ]; then
   # One that starts processes all the while: one each tenth of a second,
   # each named for this cargo, so what is left of them is found by name.
@@ -646,6 +650,23 @@ CALLER
     "$(gone "$(sed -n 2p "$TMP/build")" 'sleep 600'; echo $?)"
   check "the caller lives on" "$(grep -qx 'caller lives' "$TMP/caller.out"; echo $?)"
   check "and the hook's turn is free" "$([ ! -e "$HOOK_TURN" ]; echo $?)"
+fi
+
+# 17 (유저 2026-12-18, card an-engine-test-waits-30-s-for-the-adapters-under-
+# load-Q1): a cargo run in the turn runs at Idle however it was called —
+# the script lowers itself before it starts cargo (tool/at_idle.sh). On
+# Windows alone: elsewhere there is no class to lower. The premise: this
+# run itself is not at Idle, or the stand-in would be lowered by it.
+if command -v powershell.exe >/dev/null 2>&1; then
+  mine="$(powershell.exe -NoProfile -Command \
+    "(Get-Process -Id $ME).PriorityClass" | tr -d '\r')"
+  check "premise: this run is not at Idle (got $mine)" \
+    "$([ "$mine" != Idle ]; echo $?)"
+  rm -f "$TMP/priority"
+  (cd "$STAGE" && FAKE_PRIORITY=1 bash tool/cargo_turn.sh build) 2>/dev/null
+  got="$(cat "$TMP/priority" 2>/dev/null)"
+  check "a cargo run in the turn runs at Idle (got ${got:-nothing})" \
+    "$([ "$got" = Idle ]; echo $?)"
 fi
 
 echo "pass=$pass fail=$fail"
