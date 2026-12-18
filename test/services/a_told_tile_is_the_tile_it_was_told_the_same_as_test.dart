@@ -127,17 +127,29 @@ void main() {
   /// told ink of its own.
   List<BrushDab> nibble() => [dab(150.5, 40.5, sequence: 1, color: 0xFF000000)];
 
+  /// An eraser over all the ink there is: nothing is left of the cel.
+  List<BrushDab> wipe() => [
+    dab(192.5, 64.5, size: 600, sequence: 1, color: 0xFF000000),
+  ];
+
   /// [dabs] erased over [base] as the canvas draws them, and the tiles
-  /// pen-up hands over — each the one its step put.
-  List<PromotedStrokeTile> erased(BitmapSurface base, List<BrushDab> dabs) {
+  /// pen-up hands over — each the one its step put, or, where no step was
+  /// [everShown] (a stroke over before its first frame), the one pen-up puts
+  /// as its last.
+  List<PromotedStrokeTile> erased(
+    BitmapSurface base,
+    List<BrushDab> dabs, {
+    required bool everShown,
+  }) {
     final stroke = BrushLiveStrokeRasterizer(
       pasteboard: wall,
       tileSize: tileSize,
     );
     final region = stroke.blendFrom(dabs, from: 0);
     final shown = <TileCoord, ({BitmapTile tile, int revision})>{};
-    for (final coord
-        in region?.toTileCoords(tileSize: tileSize) ?? const <TileCoord>{}) {
+    for (final coord in everShown
+        ? region?.toTileCoords(tileSize: tileSize) ?? const <TileCoord>{}
+        : const <TileCoord>{}) {
       final tile = stroke.preBlendedOverlayTile(
         tileX: coord.x,
         tileY: coord.y,
@@ -171,7 +183,7 @@ void main() {
     BrushStrokeHistoryCommand stroke,
     _Invalidations invalidated,
   })
-  scene({List<BrushDab> Function()? dabs}) {
+  scene({List<BrushDab> Function()? dabs, bool everShown = true}) {
     final store = BrushFrameStore();
     final coordinator = BrushFrameEditingCoordinator(
       initialFrameKey: key,
@@ -184,7 +196,7 @@ void main() {
     theCopiesComeOf([base]);
     coordinator.restoreSurfaceSnapshot(key, base);
     final laid = (dabs ?? eraser)();
-    final promoted = erased(base, laid);
+    final promoted = erased(base, laid, everShown: everShown);
     final invalidated = _Invalidations();
     final stroke = BrushStrokeHistoryCommand.of(
       coordinator: coordinator,
@@ -249,11 +261,56 @@ void main() {
       key: value.pixels,
   };
 
-  for (final inOneStep in [false, true]) {
+  // 🗣️브러시/렌더링 2026-12-19 (card the-ui-isolate-still-waits-for-the-
+  // gpu-in-places ②b): what no step showed is handed over as what one did —
+  // and is so from the moment the pen is up, before the GPU has told.
+  for (final (name, dabs) in [('a part', eraser), ('all of it', wipe)]) {
+    test('🚨before it is told, a stroke no step of which was shown weighs in '
+        'the history and shows on its cel as one whose steps were — and the '
+        'same once told: an eraser over $name of the ink', () async {
+      final met = <bool, List<Object>>{};
+      for (final everShown in [true, false]) {
+        final (
+          :coordinator,
+          store: _,
+          :history,
+          base: _,
+          :handed,
+          :stroke,
+          invalidated: _,
+        ) = scene(dabs: dabs, everShown: everShown);
+        history.execute(stroke);
+        expect(
+          handed.values.map((tile) => tile.inkTold),
+          everyElement(isNotNull),
+          reason: '⛔premise: not told yet (shown: $everShown)',
+        );
+        List<Object> standing() => [
+          history.retainedBytes,
+          coordinator.currentSurfaceOf(key).showsSomethingNow,
+          [for (final at in handed.keys) '$at']..sort(),
+        ];
+        final before = standing();
+        await told(handed);
+        met[everShown] = [before, standing()];
+      }
+      expect(met[false], met[true]);
+      final [before as List, after as List] = met[false]!;
+      expect(before[1], isTrue, reason: 'till told, as under the pen');
+      expect(after[1], dabs != wipe, reason: 'LIVENESS: told, none is left');
+    });
+  }
+
+  for (final (inOneStep, everShown) in [
+    (false, true),
+    (true, true),
+    (false, false),
+  ]) {
     test('told, the cel and its step take the picture a compared landing '
         'would have left: the same bytes, the bill down by the tile shared '
         'again, and each handed tile it let go of held by nobody'
-        '${inOneStep ? ' — the stroke the second write of its step' : ''}',
+        '${inOneStep ? ' — the stroke the second write of its step' : ''}'
+        '${everShown ? '' : ' — of a stroke no step of which was shown'}',
         () async {
       final (
         :coordinator,
@@ -263,7 +320,7 @@ void main() {
         :handed,
         :stroke,
         :invalidated,
-      ) = scene();
+      ) = scene(everShown: everShown);
       expect(
         handed.keys.toSet(),
         {bare, cut, wiped},

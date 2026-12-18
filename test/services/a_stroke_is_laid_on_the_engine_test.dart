@@ -78,6 +78,17 @@ void main() {
     bool erase = false,
   }) => stroke.promoteStrokeTiles(base: base, mode: mode, erase: erase);
 
+  /// What a stroke laid with no pen lands: compared, the GPU waited for.
+  List<PromotedStrokeTile> changed(
+    BrushLiveStrokeRasterizer stroke,
+    BitmapSurface base, {
+    bool erase = false,
+  }) => stroke.changedStrokeTiles(
+    base: base,
+    mode: BrushBlendMode.color,
+    erase: erase,
+  );
+
   test('🚨a dab lands in a tile the engine made, on the tile under it', () {
     final base = surfaceOf({origin: solid([10, 20, 30, 255])});
     final stroke = rasterizer()..blendFrom([dab(64, 64)], from: 0);
@@ -135,7 +146,7 @@ void main() {
       origin: solid([200, 100, 50, 255]),
     });
     final stroke = rasterizer()..blendFrom([dab(64, 64)], from: 0);
-    expect(promoted(stroke, base), isEmpty);
+    expect(changed(stroke, base), isEmpty);
     stroke.clear();
   });
 
@@ -143,7 +154,7 @@ void main() {
     final base = surfaceOf({origin: solid([10, 20, 30, 255])});
     final stroke = rasterizer()
       ..blendFrom([dab(64, 64, size: 400)], from: 0);
-    final tile = promoted(stroke, base, erase: true).firstWhere(
+    final tile = changed(stroke, base, erase: true).firstWhere(
       (entry) => entry.coord == origin,
     ).tile;
     expect(tile.isOnEngine, isFalse);
@@ -239,7 +250,7 @@ void main() {
   test('a finished result knows it has ink without reading it', () {
     final ledger = EngineTileLedger.instance;
     final stroke = rasterizer()..blendFrom([dab(64, 64)], from: 0);
-    final tile = promoted(stroke, surfaceOf(const {})).single.tile;
+    final tile = changed(stroke, surfaceOf(const {})).single.tile;
     ledger.retire(tile);
     expect(tile.hasInk, isTrue);
     stroke.clear();

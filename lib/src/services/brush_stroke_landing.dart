@@ -152,7 +152,7 @@ final class _StrokeLaying {
 
   /// The tiles that differ from the surface, the stroke laid once.
   List<PlacedTile> landed() => [
-    for (final promoted in _rasterizer.promoteStrokeTiles(
+    for (final promoted in _rasterizer.changedStrokeTiles(
       base: _surface,
       // Neither is read by a blur: it lays no colour to blend or erase.
       mode: _mode,

@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gpu_engine/gpu_engine.dart' show debugWaitsHere;
+import 'package:gpu_engine/gpu_engine.dart' show GpuChange, debugWaitsHere;
 
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -13,6 +13,7 @@ import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/services/bitmap_surface_brush_commit.dart';
 import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart';
 import 'package:anicel/src/services/canvas_selection_region.dart';
@@ -34,6 +35,11 @@ typedef Shown = Map<TileCoord, ({BitmapTile tile, int revision})>;
 /// over is what laying the stroke again gives, byte for byte, every brush of
 /// the family: each blend, the eraser, the ceiling, a selection, a blur,
 /// dabs laid after the last picture, tiles left as they were.
+///
+/// 🚨AND WHAT NO STEP SHOWED IS ONE STEP MORE (2026-12-19, card the-ui-
+/// isolate-still-waits-for-the-gpu-in-places ②b): a stroke over before its
+/// first frame, or the tail the lift lays, is put on its way too and handed
+/// over with the rest — no wait at pen-up whatever was shown.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const canvasSize = CanvasSize(width: 384, height: 256);
@@ -443,6 +449,67 @@ void main() {
     expect(promoted, hasLength(shown.length), reason: '⛔premise');
     stroke.clear();
   });
+
+  for (final (name, mode, blurs) in [
+    ('a colour', BrushBlendMode.color, false),
+    ('an eraser', BrushBlendMode.erase, false),
+    ('a blur', BrushBlendMode.color, true),
+  ]) {
+    test('🚨pen-up waits for no GPU where no step was shown either — and what '
+        'it hands over is told as laying the stroke again says: $name',
+        () async {
+      final base = paintedBase();
+      final dabs = loopBack(blurs: blurs);
+      final stroke = BrushLiveStrokeRasterizer(
+        pasteboard: wall,
+        tileSize: tileSize,
+      );
+      if (blurs) {
+        stroke.blurOver(base);
+      }
+      stroke.blendFrom(dabs, from: 0);
+
+      // ⛔Mutation: the last landing compared as it was, or the stroke put
+      // away as it was → the UI's thread waits here.
+      final waits = debugWaitsHere;
+      final promoted = stroke.promoteStrokeTiles(
+        base: base,
+        mode: mode,
+        erase: mode == BrushBlendMode.erase,
+        dabs: dabs,
+      );
+      stroke.clear();
+      expect(debugWaitsHere, waits, reason: 'no wait for the GPU here');
+      expect(promoted, isNotEmpty, reason: '⛔premise');
+
+      await patiently(
+        Future.wait([for (final one in promoted) ?one.tile.inkTold]),
+      );
+      // Made again by the record kept of it: a landing waited for.
+      final ledger = EngineTileLedger.instance;
+      final again = ledger.madeBy(promoted.first.tile)!.again([
+        for (final one in promoted)
+          (
+            column: one.coord.x,
+            row: one.coord.y,
+            under: base.tileAt(one.coord),
+          ),
+      ]);
+      for (final (at, one) in promoted.indexed) {
+        final (:change, tile: laid) = again[at];
+        final told = ledger.toldInPlaceOf(one.tile);
+        expect(
+          (told ?? one.tile).pixels,
+          (laid ??
+                  (change == GpuChange.same ? base.tileAt(one.coord) : null) ??
+                  BitmapTile.blank(size: tileSize))
+              .pixels,
+          reason: '${one.coord}: $change',
+        );
+        expect(told == null, change == GpuChange.inked, reason: '${one.coord}');
+      }
+    });
+  }
 
   test('what each tile handed over is is asked of the GPU, and told',
       () async {

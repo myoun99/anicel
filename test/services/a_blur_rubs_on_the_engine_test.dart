@@ -19,6 +19,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_strokes.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/services/brush_stroke_landing.dart';
@@ -29,6 +30,8 @@ import 'package:anicel/src/services/canvas_selection_paint_clip.dart';
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/selection_clip.dart';
+
+import '../helpers/poll_until.dart';
 
 /// 🗣️I-75 흐리기 ON THE ENGINE (flip lane ⓒ): on the app's grid a blur
 /// stroke's picture is on the stroke's own pages and what it makes of a cel
@@ -218,7 +221,14 @@ void main() {
   test('a stroke that moved nothing lands nothing', () {
     final base = surfaceOf({origin: tileOf((x, y) => ink)});
     final stroke = rubbedOver(base)..blendFrom([rubbing(64, 64)], from: 0);
-    expect(promoted(stroke, base), isEmpty);
+    expect(
+      stroke.changedStrokeTiles(
+        base: base,
+        mode: BrushBlendMode.color,
+        erase: false,
+      ),
+      isEmpty,
+    );
     stroke.clear();
   });
 
@@ -306,22 +316,24 @@ void main() {
   });
 
   test('what the blur kernels keep between strokes is counted and let go '
-      'when memory is tight', () {
+      'when memory is tight', () async {
     final base = surfaceOf({origin: edge()});
-    void rub() {
+    // Counted where the rub is made, which nothing here waits for.
+    Future<void> rub() {
       final stroke = rubbedOver(base)..blendFrom([rubbing(64, 64)], from: 0);
       promoted(stroke, base);
       stroke.clear();
+      return patiently(appGpuEngine.done());
     }
 
-    rub();
+    await rub();
     final blurs = EngineStrokes.blurs;
     final kept = blurs.bytes;
     expect(kept, greaterThan(0));
     expect(EngineStrokes.blurBytes, kept, reason: 'what the census reads');
     blurs.letGo();
     expect(EngineStrokes.blurBytes, 0);
-    rub();
+    await rub();
     expect(blurs.bytes, greaterThan(0));
     EngineStrokes.letGoIdle();
     expect(blurs.bytes, 0);
