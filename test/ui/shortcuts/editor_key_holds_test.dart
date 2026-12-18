@@ -676,43 +676,45 @@ void main() {
 
   // 🗣️I-119 (유저 2026-10-21): 「… 누르고있으면 저번에 찍은 마지막 dab? 점
   // 부터 현재 호버중인 커서까지 라이브로 직선 보여주고」 — I-119-Q1 put it on
-  // a key of its own (Z), I-119-Q2: 「도중에 … 키를 떼면 취소임」.
-  testWidgets('Z held is the line from the last stroke: taken whole, repeats '
+  // a key of its own (Z), I-119-Q2: 「도중에 … 키를 떼면 취소임」, and
+  // I-119-Q6 (유저 2026-12-18) moved it: 「모든 프리셋 직선 V로」.
+  testWidgets('V held is the line from the last stroke: taken whole, repeats '
       'and all — and letting go lets go', (tester) async {
     await pumpRoad(tester);
     expect(CanvasLineHold.held.value, isFalse);
 
-    expect(await tester.sendKeyDownEvent(LogicalKeyboardKey.keyZ), isTrue);
+    expect(await tester.sendKeyDownEvent(LogicalKeyboardKey.keyV), isTrue);
     expect(CanvasLineHold.held.value, isTrue);
-    expect(await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyZ), isTrue);
+    expect(await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyV), isTrue);
     expect(CanvasLineHold.held.value, isTrue);
     expect(CanvasViewHold.held.value, isNull, reason: 'it holds no view');
 
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyV);
     expect(CanvasLineHold.held.value, isFalse);
   });
 
-  testWidgets('⛔Shift+Z is 「처음으로」, not the line — and Ctrl+Z is the '
-      'undo', (tester) async {
+  testWidgets('⛔Ctrl+V is the paste, not the line — and Shift+V, no '
+      'action''s own, is the line still: Shift held first takes its eight '
+      'ways (「정확히 묶인 쪽이 먼저」)', (tester) async {
     await pumpRoad(tester);
-    for (final modifier in [
-      LogicalKeyboardKey.shiftLeft,
-      LogicalKeyboardKey.controlLeft,
+    for (final (modifier, line) in [
+      (LogicalKeyboardKey.controlLeft, false),
+      (LogicalKeyboardKey.shiftLeft, true),
     ]) {
       await tester.sendKeyDownEvent(modifier);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyZ);
-      expect(CanvasLineHold.held.value, isFalse, reason: '$modifier');
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyZ);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyV);
+      expect(CanvasLineHold.held.value, line, reason: '$modifier');
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyV);
       await tester.sendKeyUpEvent(modifier);
     }
   });
 
-  testWidgets('a focused text field keeps its Z — no line', (tester) async {
+  testWidgets('a focused text field keeps its V — no line', (tester) async {
     await pumpRoad(tester, focused: () => const TextField(autofocus: true));
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyV);
     expect(CanvasLineHold.held.value, isFalse);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyV);
   });
 
   testWidgets('the line follows its binding, and a window that loses the '
@@ -721,9 +723,9 @@ void main() {
     bindings.setActivators(EditorActionIds.canvasLineHold, const [
       SingleActivator(LogicalKeyboardKey.keyL),
     ]);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyZ);
-    expect(CanvasLineHold.held.value, isFalse, reason: 'Z is not it now');
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyV);
+    expect(CanvasLineHold.held.value, isFalse, reason: 'V is not it now');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyV);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyL);
     expect(CanvasLineHold.held.value, isTrue);

@@ -95,9 +95,17 @@ void main() {
       const ShapeTilePress(CanvasTool.cut, CanvasShapeKind.lasso),
       const SingleActivator(LogicalKeyboardKey.keyC),
     );
-    expectDefault(
-      const ToolTilePress(CanvasTool.cutStamp),
-      const SingleActivator(LogicalKeyboardKey.keyV),
+    // 🗣️I-119-Q6 (유저 2026-12-18): 「모든 프리셋 직선 V로, 스탬프는 겹치면
+    // 비워두고」 — the stamp ships with no key. ↩️V from I-53 till then.
+    expect(
+      editorActionDefinitions
+          .firstWhere(
+            (d) =>
+                d.id ==
+                toolActionIdFor(const ToolTilePress(CanvasTool.cutStamp)),
+          )
+          .defaultActivators,
+      isEmpty,
     );
     expect(
       editorActionDefinitions
@@ -160,6 +168,9 @@ void main() {
     // ↩️I-119-Q3 (유저 2026-10-21): 「Z 그대로」 — asked with I-63 in front of
     // them, the line from the last stroke is held on bare Z. A finger that
     // lost Ctrl shows a line's preview and draws nothing until a click.
+    // 🗣️I-119-Q6 (유저 2026-12-18): 「언두 여러번할때 좀 불편 … 최소한
+    // z가아닌 다른거」 · 「모든 프리셋 직선 V로」 — bare Z is empty again, as
+    // I-63 left it, and the line is held on V.
     List<String> holdersOf(SingleActivator key) => [
       for (final definition in editorActionDefinitions)
         if (definition.defaultActivators.any(
@@ -170,10 +181,11 @@ void main() {
     for (final retired in const [
       SingleActivator(LogicalKeyboardKey.keyM),
       SingleActivator(LogicalKeyboardKey.keyL),
+      SingleActivator(LogicalKeyboardKey.keyZ),
     ]) {
       expect(holdersOf(retired), isEmpty, reason: retired.trigger.keyLabel);
     }
-    expect(holdersOf(const SingleActivator(LogicalKeyboardKey.keyZ)), [
+    expect(holdersOf(const SingleActivator(LogicalKeyboardKey.keyV)), [
       EditorActionIds.canvasLineHold,
     ]);
     // 「다시실행 중복할당된거 제거하고 잔재도 제거해」

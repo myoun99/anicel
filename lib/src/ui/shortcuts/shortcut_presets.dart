@@ -808,9 +808,14 @@ final Map<String, ProgramRow> _tvpaintRows = {
   // 두자」 — the one key here the program does not ship, and Clip Studio,
   // which names none for it, takes this row (F-417). ⛔Not the program's own
   // Ctrl+Shift (I-119-Q4): held on Shift, the line has no eight ways left.
+  // 🗣️I-119-Q6 (유저 2026-12-18): 「모든 프리셋 직선 V로, 스탬프는 겹치면
+  // 비워두고」 — V, as in the registry; neither table here holds a bare V
+  // for another action, and this program's Shift+V (全ページを表示) is
+  // pressed where Shift is held first, as an action bound exactly wins
+  // (`EditorKeyHolds._holdOf`). ↩️Z till then.
   EditorActionIds.canvasLineHold: const ProgramRow(
     [],
-    [SingleActivator(LogicalKeyboardKey.keyZ)],
+    [SingleActivator(LogicalKeyboardKey.keyV)],
   ),
   // Rotate, pan, zoom: the view pans with Alt held, and turns with Ctrl+Alt
   // (F-603, F-603-Q2). No keymap file holds them.

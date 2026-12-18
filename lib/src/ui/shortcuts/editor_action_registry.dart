@@ -1179,12 +1179,16 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   // it is asked on the board (I-119-Q3). 🗣️I-119-Q5 (유저 2026-11-01): 「쉬프트
   // 못쓰는건 치명적이니 그냥 z로 다 두자」 — Z under every preset. ↩️Clip
   // Studio's and TVPaint's had no key for it (F-417-Q1), so a new install
-  // had no line.
+  // had no line. 🗣️I-119-Q6 (유저 2026-12-18, through 관제): 「언두
+  // 여러번할때 좀 불편 … 최소한 z가아닌 다른거. 포토샵같은거 참고해서」 ·
+  // 「모든 프리셋 직선 V로, 스탬프는 겹치면 비워두고」 — V under every
+  // preset, held as it was; what held V there gives it up and takes no
+  // other key (the stamp's, below). ↩️Z till then, beside Ctrl+Z.
   const EditorActionDefinition(
     id: EditorActionIds.canvasLineHold,
     label: 'Line from the Last Stroke (hold)',
     shelf: ShortcutShelf.edit,
-    defaultActivators: [SingleActivator(LogicalKeyboardKey.keyZ)],
+    defaultActivators: [SingleActivator(LogicalKeyboardKey.keyV)],
     hold: true,
   ),
   // I-40: the stamp's three buttons — under Edit, where a paste in place
@@ -1764,11 +1768,14 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   // 🗣️I-53 (유저 2026-09-28): 「스탬프를 v로」. ↩️V alone was retired from
   // the move tool on 09-13 (「v 삭제하고 v 관련 잔재있으면 삭제」) — the
   // key left that tool; this is the user handing it to another.
+  // 🗣️I-119-Q6 (유저 2026-12-18): 「모든 프리셋 직선 V로, 스탬프는 겹치면
+  // 비워두고」 — V is the line's (above), and the stamp ships with no key.
+  // ↩️V from I-53 till then.
   const EditorActionDefinition(
     id: EditorActionIds.toolCutStamp,
     label: 'Stamp',
     shelf: ShortcutShelf.tools,
-    defaultActivators: [SingleActivator(LogicalKeyboardKey.keyV)],
+    defaultActivators: [],
     toolPress: ToolTilePress(CanvasTool.cutStamp),
   ),
   ..._blendModeActions(),
