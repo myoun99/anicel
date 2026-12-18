@@ -103,6 +103,11 @@ class SetProjectPasteboardCommand
   void readCelsFirst(CelsReadFirst cels, {required bool undo}) =>
       readAhead(cels, undo: undo);
 
+  /// Every cel the wall cut: each way lays it back or cuts it again.
+  @override
+  void visitCels(void Function(BrushFrameKey cel) visit) =>
+      _cut.keys.forEach(visit);
+
   /// The project's pasteboard set to [size] and [inUse], the store's wall
   /// moved with it, and what the move before this one cut laid back.
   void _move({required PasteboardSize size, required bool inUse}) {

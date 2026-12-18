@@ -56,7 +56,7 @@ class CelPixelOverwriteCommand
         Command,
         RetainedBytesCommand,
         WorksAheadCommand,
-        ReadsCelsFirst {
+        ChangesOnlyPictures {
   CelPixelOverwriteCommand({
     required this.coordinator,
     required this.targets,
@@ -231,6 +231,15 @@ class CelPixelOverwriteCommand
         : _celsReached();
     for (final CelPixelTarget(:key) in reached) {
       cels.read(key, () => coordinator.currentSurfaceOf(key));
+    }
+  }
+
+  /// The cels its last run changed — what its undo puts back, and its redo
+  /// changes again.
+  @override
+  void visitCels(void Function(BrushFrameKey cel) visit) {
+    for (final entry in _applied) {
+      visit(entry.target.key);
     }
   }
 

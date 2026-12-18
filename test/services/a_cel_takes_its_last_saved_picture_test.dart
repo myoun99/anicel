@@ -247,4 +247,35 @@ void main() {
     expect(await coordinator.takeLastSaved(cel, gone), isFalse);
     stillRefused(coordinator);
   });
+
+  // 🗣️-Q4 a (유저 2026-12-18: 「기록에서 되살리기 버튼」): the same door
+  // for a picture its history held (`HistoryManager.heldPictureOf`).
+  test('🚨the cel takes the picture its history held — an edit then lands '
+      'on it', () {
+    final store = drawnOnAndGone();
+    final coordinator = over(store);
+    stillRefused(coordinator);
+
+    expect(coordinator.takeHeldPicture(cel, inked(0x50)), isTrue);
+
+    expect(redAt(store, x: 6, y: 6), 0x50, reason: 'the held picture');
+    expect(store.isCelParked(cel), isFalse, reason: 'the gone park let go');
+    coordinator.commitSourceStroke(sourceDabs: [dab(x: 1, y: 1)]);
+    expect(redAt(store, x: 1, y: 1), lessThan(0x50), reason: 'it landed');
+    expect(redAt(store, x: 6, y: 6), 0x50, reason: 'on the held picture');
+  });
+
+  test('a held picture of a size no session here stands on is none to '
+      'take', () {
+    final coordinator = over(drawnOnAndGone());
+
+    expect(
+      coordinator.takeHeldPicture(
+        cel,
+        inked(0x50, size: const CanvasSize(width: 16, height: 16)),
+      ),
+      isFalse,
+    );
+    stillRefused(coordinator);
+  });
 }

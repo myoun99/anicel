@@ -258,6 +258,14 @@ class ResizeCutCanvasCommand
     for (final surfaces in _previousBaked.values) ...surfaces.values,
   ];
 
+  /// Every cel of its cuts: its undo puts each back, its redo resizes each.
+  @override
+  void visitCels(void Function(BrushFrameKey cel) visit) {
+    for (final snapshot in _snapshots) {
+      visit(snapshot.key);
+    }
+  }
+
   @override
   String get description =>
       'Resize canvas to ${canvasSize.width}x${canvasSize.height}';

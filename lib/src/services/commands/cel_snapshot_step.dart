@@ -25,7 +25,7 @@ mixin CelSnapshotStep
         ParkableCommand,
         PictureRestoringCommand,
         TidiesOnceTold,
-        ReadsCelsFirst {
+        ChangesOnlyPictures {
   BrushFrameEditingCoordinator get coordinator;
   CacheInvalidationSink? get cacheInvalidationSink;
 
@@ -102,6 +102,13 @@ mixin CelSnapshotStep
     readAhead(cels, undo: undo);
     if (surfaces case final pair? when cels.writes(pair.key)) {
       coordinator.refuseAWriteTo(pair.key);
+    }
+  }
+
+  @override
+  void visitCels(void Function(BrushFrameKey cel) visit) {
+    if (surfaces case final pair?) {
+      visit(pair.key);
     }
   }
 

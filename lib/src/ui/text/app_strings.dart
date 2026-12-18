@@ -910,6 +910,10 @@ enum AppStrings {
   String get unreadCelLastSaved => _s('unreadCelLastSaved');
   String get unreadCelLastSavedTip => _s('unreadCelLastSavedTip');
   String get unreadCelNoLastSavedTip => _s('unreadCelNoLastSavedTip');
+  String get unreadCelFromHistory => _s('unreadCelFromHistory');
+  String get unreadCelFromHistoryTip => _s('unreadCelFromHistoryTip');
+  String get unreadCelHistoryOnDiskTip => _s('unreadCelHistoryOnDiskTip');
+  String get unreadCelNoHistoryTip => _s('unreadCelNoHistoryTip');
   String get unreadCelReset => _s('unreadCelReset');
   String get unreadCelResetTip => _s('unreadCelResetTip');
   String get unreadCelCancelTip => _s('unreadCelCancelTip');
@@ -3390,10 +3394,19 @@ enum AppStrings {
     'unreadCelNoLastSavedTip':
         'The project file holds no saved version of this drawing — it was '
         'never saved.',
+    'unreadCelFromHistory': 'Restore from history',
+    'unreadCelFromHistoryTip':
+        'Puts this drawing back as the undo history last left it. The '
+        'history stays as it is.',
+    'unreadCelHistoryOnDiskTip':
+        'The undo history keeps this drawing on disk, not in memory, so it '
+        'cannot be restored from here.',
+    'unreadCelNoHistoryTip':
+        'The undo history holds no step of this drawing.',
     'unreadCelReset': 'Reset',
     'unreadCelResetTip':
         'Starts this drawing over, empty. The drawing that does not read is '
-        'lost, and Undo does not bring it back.',
+        'lost, its undo history is cut, and Undo does not bring it back.',
     'unreadCelCancelTip':
         'Changes nothing. The drawing stays as it is and is read again the '
         'next time you draw on it.',
@@ -5232,8 +5245,12 @@ enum AppStrings {
     'unreadCelLastSavedTip':
         'この絵を最後に保存したときの絵に置き換えます。その保存のあとにこの絵にした作業は失われ、元に戻すでは戻りません。',
     'unreadCelNoLastSavedTip': 'プロジェクトファイルにこの絵の保存版がありません — 一度も保存されていない絵です。',
+    'unreadCelFromHistory': '履歴から復元',
+    'unreadCelFromHistoryTip': '取り消し履歴が最後に残したこの絵に戻します。履歴はそのまま残ります。',
+    'unreadCelHistoryOnDiskTip': '取り消し履歴がこの絵をメモリではなくディスクに置いているため、ここからは復元できません。',
+    'unreadCelNoHistoryTip': '取り消し履歴にこの絵の操作がありません。',
     'unreadCelReset': '初期化',
-    'unreadCelResetTip': 'この絵を空の絵からやり直します。読めなかった絵は失われ、元に戻すでは戻りません。',
+    'unreadCelResetTip': 'この絵を空の絵からやり直します。読めなかった絵は失われ、この絵の取り消し履歴も切れ、元に戻すでは戻りません。',
     'unreadCelCancelTip': '何も変えません。絵はそのままにし、次に描くときにもう一度読みます。',
     'unreadCelLeaveOut': '除いて書き出す',
     'unreadCelLeaveOutTip':
@@ -7535,8 +7552,12 @@ enum AppStrings {
     'unreadCelLastSavedTip':
         '이 그림을 마지막으로 저장했을 때의 그림으로 바꿉니다. 그 저장 뒤 이 그림에 한 작업은 사라지고, 실행 취소로 돌아오지 않습니다.',
     'unreadCelNoLastSavedTip': '프로젝트 파일에 이 그림의 저장 판이 없습니다 — 저장한 적이 없는 그림입니다.',
+    'unreadCelFromHistory': '기록에서 되살리기',
+    'unreadCelFromHistoryTip': '실행 취소 기록이 마지막으로 남긴 이 그림으로 되돌립니다. 기록은 그대로 남습니다.',
+    'unreadCelHistoryOnDiskTip': '실행 취소 기록이 이 그림을 메모리가 아니라 디스크에 두고 있어 여기서 되살릴 수 없습니다.',
+    'unreadCelNoHistoryTip': '실행 취소 기록에 이 그림의 작업이 없습니다.',
     'unreadCelReset': '초기화',
-    'unreadCelResetTip': '이 그림을 빈 그림에서 다시 시작합니다. 읽지 못한 그림은 사라지고, 실행 취소로 돌아오지 않습니다.',
+    'unreadCelResetTip': '이 그림을 빈 그림에서 다시 시작합니다. 읽지 못한 그림은 사라지고, 이 그림의 실행 취소 기록도 끊겨 실행 취소로 돌아오지 않습니다.',
     'unreadCelCancelTip': '아무것도 바꾸지 않습니다. 그림은 그대로 두고, 다음에 그릴 때 다시 읽습니다.',
     'unreadCelLeaveOut': '뺀 채로 내보내기',
     'unreadCelLeaveOutTip': '이 그림을 뺀 채로 내보내기를 이어 가고, 끝나면 빠진 것을 알립니다. 프로젝트의 그림은 그대로입니다.',
@@ -9913,10 +9934,19 @@ enum AppStrings {
     'unreadCelNoLastSavedTip':
         'Le fichier de projet ne contient aucune version enregistrée de ce '
         "dessin — il n'a jamais été enregistré.",
+    'unreadCelFromHistory': "Depuis l'historique",
+    'unreadCelFromHistoryTip':
+        "Remet ce dessin tel que l'historique d'annulation l'a laissé en "
+        "dernier. L'historique reste tel quel.",
+    'unreadCelHistoryOnDiskTip':
+        "L'historique d'annulation garde ce dessin sur le disque, pas en "
+        "mémoire : il ne peut pas être restauré d'ici.",
+    'unreadCelNoHistoryTip':
+        "L'historique d'annulation ne contient aucune étape de ce dessin.",
     'unreadCelReset': 'Réinitialiser',
     'unreadCelResetTip':
         'Recommence ce dessin à vide. Le dessin qui ne se lit pas est perdu, '
-        'et Annuler ne le ramène pas.',
+        "son historique d'annulation est coupé, et Annuler ne le ramène pas.",
     'unreadCelCancelTip':
         'Ne change rien. Le dessin reste tel quel et sera relu la prochaine '
         'fois que vous dessinerez dessus.',
@@ -12340,8 +12370,12 @@ enum AppStrings {
     'unreadCelLastSaved': '载入上次保存的画面',
     'unreadCelLastSavedTip': '将此画面换成上次保存时的画面。该次保存之后对此画面所做的工作将丢失，且撤销无法恢复。',
     'unreadCelNoLastSavedTip': '项目文件中没有此画面的保存版本——它从未被保存过。',
+    'unreadCelFromHistory': '从历史记录恢复',
+    'unreadCelFromHistoryTip': '将此画面恢复为撤销历史最后留下的样子。历史记录保持不变。',
+    'unreadCelHistoryOnDiskTip': '撤销历史将此画面存放在磁盘而非内存中，因此无法在此恢复。',
+    'unreadCelNoHistoryTip': '撤销历史中没有此画面的操作。',
     'unreadCelReset': '重置',
-    'unreadCelResetTip': '将此画面从空白重新开始。未能读取的画面将丢失，且撤销无法恢复。',
+    'unreadCelResetTip': '将此画面从空白重新开始。未能读取的画面将丢失，此画面的撤销历史也会被切断，且撤销无法恢复。',
     'unreadCelCancelTip': '不做任何更改。画面保持原样，下次绘制时会重新读取。',
     'unreadCelLeaveOut': '不含此画面导出',
     'unreadCelLeaveOutTip': '不含此画面继续导出，结束后告知缺少的内容。项目中的画面保持不变。',

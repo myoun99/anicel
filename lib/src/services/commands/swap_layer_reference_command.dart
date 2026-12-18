@@ -178,6 +178,16 @@ class SwapLayerReferenceCommand
     readAhead(cels, undo: undo);
   }
 
+  /// Every cel the swap puts a picture on — its pictures', before its
+  /// first run.
+  @override
+  void visitCels(void Function(BrushFrameKey cel) visit) {
+    _pictures?.keys.forEach(visit);
+    for (final pair in _surfaces) {
+      visit(pair.key);
+    }
+  }
+
   void _put(BrushFrameKey key, BitmapSurface surface) {
     bakeCelSurface(store, key, surface);
     cacheInvalidationSink?.invalidateBrushFrame(

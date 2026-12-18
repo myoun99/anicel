@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../core/one_pass_at_a_time.dart';
+import '../models/bitmap_surface.dart';
 import '../models/brush_frame_key.dart';
 import '../models/standing_place.dart';
 import 'history_places.dart';
@@ -11,6 +12,7 @@ import 'cels_ahead.dart';
 import 'command.dart';
 import 'memory_pressure_budget.dart';
 import 'persistence/volatile_scratch_files.dart';
+import 'undo_surface_snapshot.dart';
 import 'wait_window.dart';
 
 /// The undo byte budget for THIS machine — physical RAM/8, clamped.
@@ -750,6 +752,140 @@ class HistoryManager extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 🚨[cel]'s steps let go of, each way — a cel begun again on a picture
+  /// none of its steps leads back to: 🗣️an-edit-can-start-from-an-empty-
+  /// cel-when-its-room-file-misses-a-read-Q4 a (유저 2026-12-18: 「초기화는
+  /// 그 셀 기록을 끊음」), so its 「실행 취소로 돌아오지 않습니다」 is so.
+  /// [canonical] names a cel as the store does — a 겸용 row's cel is its
+  /// group's.
+  ///
+  /// Each stack is walked from the step nearest the cel as it stands: a
+  /// step let go of takes along every step past it of the cels it put a
+  /// picture on ([ReadsCelsFirst.visitCels]) — taken, a step past it would
+  /// meet those cels as the one let go of left them, not as it left them,
+  /// and put back a picture made against the wrong one (a parked picture
+  /// is put together of the cel as it stands) — and, where it changed the
+  /// document too ([changesOnlyPictures]), every step past it at all. A
+  /// nearer step of those cels stands: it meets them as it left them.
+  void cutStepsOf(
+    BrushFrameKey cel, {
+    BrushFrameKey Function(BrushFrameKey key)? canonical,
+  }) {
+    final named = canonical ?? (BrushFrameKey key) => key;
+    final cut = [
+      ..._cutOf(_undoStack, named(cel), named),
+      ..._cutOf(_redoStack, named(cel), named),
+    ];
+    if (cut.isEmpty) {
+      return;
+    }
+    dropPayloadsOf(cut);
+    _revision += 1;
+    notifyListeners();
+  }
+
+  /// The steps [stack] lets go of with [cel] ([cutStepsOf]), taken off it.
+  static List<Command> _cutOf(
+    List<Command> stack,
+    BrushFrameKey cel,
+    BrushFrameKey Function(BrushFrameKey key) named,
+  ) {
+    final cels = {cel};
+    final cut = <Command>[];
+    for (var at = stack.length - 1; at >= 0; at -= 1) {
+      final step = stack[at];
+      final its = _celsOf(step, named);
+      if (!its.any(cels.contains)) {
+        continue;
+      }
+      if (!changesOnlyPictures(step)) {
+        cut.addAll(stack.sublist(0, at + 1));
+        stack.removeRange(0, at + 1);
+        return cut;
+      }
+      cels.addAll(its);
+      cut.add(stack.removeAt(at));
+    }
+    return cut;
+  }
+
+  static Set<BrushFrameKey> _celsOf(
+    Command step,
+    BrushFrameKey Function(BrushFrameKey key) named,
+  ) {
+    final cels = <BrushFrameKey>{};
+    // ⚠️The cast is not ceremony — see [_parkDeepEnd].
+    if (step is ReadsCelsFirst) {
+      (step as ReadsCelsFirst).visitCels((cel) => cels.add(named(cel)));
+    }
+    return cels;
+  }
+
+  /// [cel]'s picture as its steps last left it, where the step holds it in
+  /// RAM ([UndoSurfaceSnapshot.heldHere]): the after of the nearest step of
+  /// it taken, else the before of the nearest undone — null where that
+  /// step holds it on disk, works it out rather than holding it, or no step
+  /// puts a picture on it. What the window of a cel whose picture would not
+  /// read puts back with 기록에서 되살리기 (-Q4 a).
+  ///
+  /// Of a step of many parts, the part that left the cel so — the last to
+  /// put a picture on it as the step was taken — is the one asked, and
+  /// only one that changes nothing but pictures and keeps them as
+  /// snapshots ([ChangesOnlyPictures], [PictureRestoringCommand]): its walk
+  /// is its before one way and its after the other. ⛔Not another's: a
+  /// resize's names no picture of its redo, a wall's names the one before
+  /// its cut either way — the cel as it is not.
+  BitmapSurface? heldPictureOf(
+    BrushFrameKey cel, {
+    BrushFrameKey Function(BrushFrameKey key)? canonical,
+  }) {
+    final named = canonical ?? (BrushFrameKey key) => key;
+    final at = named(cel);
+    bool touches(Command step) => _celsOf(step, named).contains(at);
+    for (final (stack, undo) in [(_undoStack, false), (_redoStack, true)]) {
+      final nearest = stack.reversed.where(touches).firstOrNull;
+      if (nearest == null) {
+        continue;
+      }
+      final part = _partsOf(nearest, undo: undo).lastWhere(touches);
+      if (part is! ChangesOnlyPictures || part is! PictureRestoringCommand) {
+        continue;
+      }
+      final last = _LastSnapshotOf(at, named);
+      // ⚠️The cast is not ceremony — see [_parkDeepEnd].
+      (part as PictureRestoringCommand).readAhead(last, undo: undo);
+      if (last.snapshot?.heldHere case final held?) {
+        return held;
+      }
+    }
+    return null;
+  }
+
+  /// [step]'s parts in the order it is taken — backwards for an [undo] —
+  /// a part of many parts taken apart in turn.
+  static Iterable<Command> _partsOf(Command step, {required bool undo}) sync* {
+    if (step is! CompositeCommand) {
+      yield step;
+      return;
+    }
+    for (final part in undo ? step.commands.reversed : step.commands) {
+      yield* _partsOf(part, undo: undo);
+    }
+  }
+
+  /// Whether any step, either way, puts a picture on [cel] — what a
+  /// greyed 기록에서 되살리기 says: no step of it, or none holding it in RAM
+  /// ([heldPictureOf]).
+  bool hasStepsOf(
+    BrushFrameKey cel, {
+    BrushFrameKey Function(BrushFrameKey key)? canonical,
+  }) {
+    final named = canonical ?? (BrushFrameKey key) => key;
+    return [..._undoStack, ..._redoStack].any(
+      (step) => _celsOf(step, named).contains(named(cel)),
+    );
+  }
+
   /// Every entry let go of, and what each parked in the room with it.
   void _emptyStacks() {
     gestures._drop();
@@ -1033,4 +1169,26 @@ final class _MadeBySteps {
   /// [folded] made what each step of [run], the steps it folds, made.
   void fold(Command folded, List<Command> run) =>
       keep(folded, [for (final step in run) ...?_of[step]]);
+}
+
+/// The last snapshot a step's walk puts back on [_cel]
+/// ([HistoryManager.heldPictureOf]) — reading none: no picture is put
+/// together, no cel asked.
+final class _LastSnapshotOf implements SnapshotsPutBack {
+  _LastSnapshotOf(this._cel, this._named);
+
+  final BrushFrameKey _cel;
+  final BrushFrameKey Function(BrushFrameKey key) _named;
+  UndoSurfaceSnapshot? snapshot;
+
+  @override
+  void readSnapshot(
+    BrushFrameKey key,
+    UndoSurfaceSnapshot? snapshot,
+    BitmapSurface? Function() live,
+  ) {
+    if (snapshot != null && _named(key) == _cel) {
+      this.snapshot = snapshot;
+    }
+  }
 }

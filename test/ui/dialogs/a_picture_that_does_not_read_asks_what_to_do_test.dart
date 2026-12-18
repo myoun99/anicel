@@ -30,6 +30,7 @@ void main() {
   const cancel = ValueKey<String>('unread-cel-cancel');
   const reset = ValueKey<String>('unread-cel-reset');
   const lastSaved = ValueKey<String>('unread-cel-last-saved');
+  const fromHistory = ValueKey<String>('unread-cel-from-history');
   const readAgain = ValueKey<String>('unread-cel-read-again');
 
   test('the window says why of the cel that says the most — gone over '
@@ -127,6 +128,7 @@ void main() {
     var readsAs = false;
     var taken = 0;
     var blanked = 0;
+    var restored = 0;
     late Completer<bool> holdTheRead;
 
     setUp(() {
@@ -134,10 +136,15 @@ void main() {
       readsAs = false;
       taken = 0;
       blanked = 0;
+      restored = 0;
       holdTheRead = Completer<bool>()..complete(false);
     });
 
-    List<UnreadCelWay> edit({bool saved = true}) => waysToDrawOnAnUnreadCel(
+    List<UnreadCelWay> edit({
+      bool saved = true,
+      bool held = true,
+      bool onDisk = false,
+    }) => waysToDrawOnAnUnreadCel(
       readAgain: () {
         reads += 1;
         return holdTheRead.isCompleted
@@ -145,12 +152,14 @@ void main() {
             : holdTheRead.future;
       },
       takeLastSaved: saved ? () async => taken += 1 : null,
+      takeHeld: held ? () => (restored += 1) > 0 : null,
+      historyHoldsThemOnDisk: onDisk,
       startBlank: () => blanked += 1,
     );
 
-    testWidgets('says WHAT would not read and WHY, and its four ways out — '
-        'cancel, reset, the last saved, read again — each with what it '
-        'leaves behind', (tester) async {
+    testWidgets('says WHAT would not read and WHY, and its five ways out — '
+        'cancel, reset, the last saved, from the history, read again — each '
+        'with what it leaves behind', (tester) async {
       await open(tester, edit);
       expect(find.text(AppText.strings.unreadCelTitle), findsOneWidget);
       expect(find.text(AppText.strings.unreadCelRoomGone), findsOneWidget);
@@ -160,16 +169,23 @@ void main() {
         reason: 'the fold over what would not read starts open — the list '
             'is what the window is about',
       );
-      expect(order(tester), [cancel, reset, lastSaved, readAgain]);
+      expect(order(tester), [
+        cancel,
+        reset,
+        lastSaved,
+        fromHistory,
+        readAgain,
+      ]);
       expect(
         [
-          for (final key in [cancel, reset, lastSaved, readAgain])
+          for (final key in [cancel, reset, lastSaved, fromHistory, readAgain])
             tooltipOf(tester, key),
         ],
         [
           AppText.strings.unreadCelCancelTip,
           AppText.strings.unreadCelResetTip,
           AppText.strings.unreadCelLastSavedTip,
+          AppText.strings.unreadCelFromHistoryTip,
           AppText.strings.unreadCelReadAgainToDraw,
         ],
       );
@@ -195,7 +211,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(reads, 2);
       expect(find.byKey(window), findsNothing);
-      expect([taken, blanked], [0, 0]);
+      expect([taken, blanked, restored], [0, 0, 0]);
     });
 
     testWidgets('while it reads again, no other way can be pressed — a '
@@ -205,7 +221,7 @@ void main() {
       await tester.tap(find.byKey(readAgain));
       await tester.pump();
       expect(
-        [for (final key in [cancel, reset, lastSaved, readAgain])
+        [for (final key in [cancel, reset, lastSaved, fromHistory, readAgain])
           action(tester, key).onPressed],
         everyElement(isNull),
       );
@@ -219,19 +235,22 @@ void main() {
       expect(action(tester, reset).onPressed, isNotNull, reason: 'back');
     });
 
-    testWidgets('reset starts it blank, the last saved takes it, cancel '
-        'changes nothing — each takes the window down', (tester) async {
+    testWidgets('reset starts it blank, the last saved takes it, the '
+        'history restores it, cancel changes nothing — each takes the window '
+        'down', (tester) async {
       for (final (key, expected) in [
-        (reset, [0, 1]),
-        (lastSaved, [1, 0]),
-        (cancel, [0, 0]),
+        (reset, [0, 1, 0]),
+        (lastSaved, [1, 0, 0]),
+        (fromHistory, [0, 0, 1]),
+        (cancel, [0, 0, 0]),
       ]) {
         taken = 0;
         blanked = 0;
+        restored = 0;
         await open(tester, edit);
         await tester.tap(find.byKey(key));
         await tester.pumpAndSettle();
-        expect([taken, blanked], expected, reason: '$key');
+        expect([taken, blanked, restored], expected, reason: '$key');
         expect(find.byKey(window), findsNothing, reason: '$key');
         expect(reads, 0);
       }
@@ -240,7 +259,13 @@ void main() {
     testWidgets('a picture the project file keeps no saved one of keeps the '
         'button where it is, greyed, saying why', (tester) async {
       await open(tester, () => edit(saved: false));
-      expect(order(tester), [cancel, reset, lastSaved, readAgain]);
+      expect(order(tester), [
+        cancel,
+        reset,
+        lastSaved,
+        fromHistory,
+        readAgain,
+      ]);
       expect(action(tester, lastSaved).onPressed, isNull);
       expect(
         tooltipOf(tester, lastSaved),
@@ -250,6 +275,50 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(window), findsOneWidget);
       expect(taken, 0);
+    });
+
+    for (final (onDisk, tip) in [
+      (true, () => AppText.strings.unreadCelHistoryOnDiskTip),
+      (false, () => AppText.strings.unreadCelNoHistoryTip),
+    ]) {
+      testWidgets('a picture the history holds in no RAM keeps 기록에서 '
+          '되살리기 where it is, greyed, saying '
+          '${onDisk ? 'it is on disk' : 'there is no step of it'} (-Q4 a)', (
+        tester,
+      ) async {
+        await open(tester, () => edit(held: false, onDisk: onDisk));
+        expect(order(tester), [
+          cancel,
+          reset,
+          lastSaved,
+          fromHistory,
+          readAgain,
+        ]);
+        expect(action(tester, fromHistory).onPressed, isNull);
+        expect(tooltipOf(tester, fromHistory), tip());
+        await tester.tap(find.byKey(fromHistory), warnIfMissed: false);
+        await tester.pumpAndSettle();
+        expect(find.byKey(window), findsOneWidget);
+        expect(restored, 0);
+      });
+    }
+
+    testWidgets('a restore that would not take leaves the window over the '
+        'same picture', (tester) async {
+      await open(
+        tester,
+        () => waysToDrawOnAnUnreadCel(
+          readAgain: () async => false,
+          takeLastSaved: null,
+          takeHeld: () => (restored += 1) < 0,
+          historyHoldsThemOnDisk: false,
+          startBlank: () => blanked += 1,
+        ),
+      );
+      await tester.tap(find.byKey(fromHistory));
+      await tester.pumpAndSettle();
+      expect(restored, 1);
+      expect(find.byKey(window), findsOneWidget);
     });
   });
 
@@ -268,6 +337,8 @@ void main() {
         () => waysToDrawOnAnUnreadCel(
           readAgain: () async => (did += 1) < 0,
           takeLastSaved: () async => did += 1,
+          takeHeld: () => (did += 1) > 0,
+          historyHoldsThemOnDisk: false,
           startBlank: () => did += 1,
         ),
       );
@@ -323,10 +394,15 @@ void main() {
   });
 
   for (final language in AppLanguage.values) {
-    testWidgets('${language.name}: the four ways fit the window', (
+    testWidgets('${language.name}: the five ways fit the window', (
       tester,
     ) async {
       await loadTheAppFaces();
+      // Five share the footer evenly: on a screen as wide as the smallest the
+      // app is measured on — the Galaxy Tab stands at 1691 logical (2960 px
+      // at 280 dpi), wider still at its 70% UI — never the test's 800.
+      await tester.binding.setSurfaceSize(const Size(1200, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       AppText.settings.value = AppLanguageSettings(
         programLanguage: language,
         notationLanguage: language,
@@ -337,6 +413,8 @@ void main() {
         () => waysToDrawOnAnUnreadCel(
           readAgain: () async => false,
           takeLastSaved: () async {},
+          takeHeld: () => true,
+          historyHoldsThemOnDisk: false,
           startBlank: () {},
         ),
       );
@@ -347,6 +425,7 @@ void main() {
       for (final label in [
         AppText.strings.unreadCelReset,
         AppText.strings.unreadCelLastSaved,
+        AppText.strings.unreadCelFromHistory,
         AppText.strings.unreadCelReadAgain,
       ]) {
         expect(

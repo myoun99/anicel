@@ -689,8 +689,7 @@ extension CelThatWouldNotReadDoors on BrushFrameEditingCoordinator {
     if (picture == null || !_standsAt(picture.canvasSize)) {
       return false;
     }
-    _unread.read(frameStore.canonicalKeyOf(key));
-    _restore(
+    _takenAs(
       key,
       _sessionAfresh(
         key,
@@ -701,19 +700,51 @@ extension CelThatWouldNotReadDoors on BrushFrameEditingCoordinator {
     return true;
   }
 
+  /// 기록에서 되살리기 (-Q4 a): [key]'s cel whose picture would not read
+  /// made [picture] — what its steps last left of it, held in RAM
+  /// (`HistoryManager.heldPictureOf`) — put as a restore puts one: true
+  /// once it is the cel's, an edit of it then starting from that picture
+  /// and its steps standing, as the cel is again what they left; false
+  /// where it is not of the size the cel stands at, nothing changed.
+  /// 🗣️유저 (an-edit-can-start-from-an-empty-cel-when-its-room-file-
+  /// misses-a-read-Q4, 12-18): 「기록에서 되살리기 버튼」.
+  bool takeHeldPicture(
+    BrushFrameKey key,
+    BitmapSurface picture, {
+    CacheInvalidationSink? cacheInvalidationSink,
+  }) {
+    if (!_standsAt(picture.canvasSize)) {
+      return false;
+    }
+    _takenAs(key, _sessionAfresh(key, picture), cacheInvalidationSink);
+    return true;
+  }
+
   /// 초기화 (-Q2): [key]'s cel begun again on nothing — the picture it kept
   /// let go, its session and its baked truth blank, an edit of it from
   /// then on starting from nothing.
   ///
   /// 🗣️유저 (card an-edit-can-start-from-an-empty-cel-when-its-room-file-
   /// misses-a-read, -Q2): its button says 「되돌리기로 안 돌아옴」 — no
-  /// history step is made of it, and no undo brings the picture back.
+  /// history step is made of it, and no undo brings the picture back: its
+  /// window lets the cel's steps go with it (`HistoryManager.cutStepsOf`,
+  /// -Q4 a).
   void startBlank(
     BrushFrameKey key, {
     CacheInvalidationSink? cacheInvalidationSink,
-  }) {
+  }) => _takenAs(key, sessionStore.reset(key), cacheInvalidationSink);
+
+  /// [key]'s cel whose picture would not read made [state] — read from
+  /// then on, an edit of it starting from what [state] shows: what each way
+  /// of its window but 다시 읽기 makes of it. ↩️Each of the three wrote the
+  /// two lines itself.
+  void _takenAs(
+    BrushFrameKey key,
+    BrushEditSessionState state,
+    CacheInvalidationSink? cacheInvalidationSink,
+  ) {
     _unread.read(frameStore.canonicalKeyOf(key));
-    _restore(key, sessionStore.reset(key), cacheInvalidationSink);
+    _restore(key, state, cacheInvalidationSink);
   }
 }
 

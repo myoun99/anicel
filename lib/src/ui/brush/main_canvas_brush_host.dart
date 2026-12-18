@@ -534,6 +534,7 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
             coordinator,
             misses,
             cacheInvalidationSink: _cacheInvalidationSink,
+            history: widget.historyManager,
           ),
         ),
       );

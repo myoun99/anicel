@@ -31,7 +31,7 @@ import '../command.dart';
 ///
 /// A band's move is what writes one ([CarriedByTheBand]).
 class MoveCelPicturesCommand
-    implements Command, CarriedByTheBand, ReadsCelsFirst {
+    implements Command, CarriedByTheBand, ChangesOnlyPictures {
   MoveCelPicturesCommand({
     required this.coordinator,
     required this.moves,
@@ -66,6 +66,16 @@ class MoveCelPicturesCommand
     for (final (_, to) in given) {
       coordinator.refuseAWriteTo(to);
       cels.wrote(to);
+    }
+  }
+
+  /// Every cel a picture is hung on, each way: a redo's [moves] and an
+  /// undo's, the same moves backwards.
+  @override
+  void visitCels(void Function(BrushFrameKey cel) visit) {
+    for (final (from, to) in moves) {
+      visit(from);
+      visit(to);
     }
   }
 

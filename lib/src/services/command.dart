@@ -1,3 +1,4 @@
+import '../models/brush_frame_key.dart';
 import 'cels_ahead.dart';
 
 abstract class Command {
@@ -152,7 +153,24 @@ abstract interface class ReadsCelsFirst {
   /// does, and changes nothing of the document: a cel that would not read
   /// throws `CelUnreadableNow` here.
   void readCelsFirst(CelsReadFirst cels, {required bool undo});
+
+  /// Visits every cel the step puts a picture on, its undo's and its
+  /// redo's alike — reading none: what the history lets go of with a cel
+  /// begun again (`HistoryManager.cutStepsOf`).
+  void visitCels(void Function(BrushFrameKey cel) visit);
 }
+
+/// A step that changes nothing of the document but its cels' pictures — a
+/// stroke, a pixel verb, a trade of pictures: one the history may let go of
+/// from the middle of a stack, as no other step leans on what it did but a
+/// step of the same cels (`HistoryManager.cutStepsOf`).
+abstract interface class ChangesOnlyPictures implements ReadsCelsFirst {}
+
+/// Whether [step] changes nothing but cels' pictures — itself, or every
+/// command folded into it ([oneStepOf]).
+bool changesOnlyPictures(Command step) =>
+    step is ChangesOnlyPictures ||
+    (step is CompositeCommand && step.commands.every(changesOnlyPictures));
 
 /// A command a band's move writes that leaves the document as it found it
 /// — pictures traded among cels (F-330): the band went where they went, so
@@ -238,6 +256,13 @@ class CompositeCommand
   void readCelsFirst(CelsReadFirst cels, {required bool undo}) {
     for (final command in _taken(undo).whereType<ReadsCelsFirst>()) {
       command.readCelsFirst(cels, undo: undo);
+    }
+  }
+
+  @override
+  void visitCels(void Function(BrushFrameKey cel) visit) {
+    for (final command in commands.whereType<ReadsCelsFirst>()) {
+      command.visitCels(visit);
     }
   }
 
