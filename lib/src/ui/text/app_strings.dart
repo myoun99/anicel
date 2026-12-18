@@ -895,6 +895,13 @@ enum AppStrings {
   /// read, and WHY — the file it is kept in, gone or not reading.
   String get unreadCelTitle => _s('unreadCelTitle');
   String get unreadCelHeading => _s('unreadCelHeading');
+
+  /// The window's title where a way pressed did not take — the picture as
+  /// it was, the window still up (관제 12-18 20:0x: a read that failed
+  /// says so).
+  String get unreadCelStillUnread => _s('unreadCelStillUnread');
+  String get unreadCelLastSavedUnread => _s('unreadCelLastSavedUnread');
+  String get unreadCelFromHistoryFailed => _s('unreadCelFromHistoryFailed');
   String get unreadCelFileGone => _s('unreadCelFileGone');
   String get unreadCelFileBusy => _s('unreadCelFileBusy');
   String get unreadCelRoomGone => _s('unreadCelRoomGone');
@@ -3361,6 +3368,9 @@ enum AppStrings {
         'only inside that file.',
     'unreadCelTitle': 'Could not read a drawing',
     'unreadCelHeading': 'Drawing not read',
+    'unreadCelStillUnread': 'Still could not read it',
+    'unreadCelLastSavedUnread': 'Could not read the last saved one either',
+    'unreadCelFromHistoryFailed': 'Could not restore it from history',
     'unreadCelFileGone':
         'The project file this drawing is kept in is no longer there — '
         'deleted or moved.',
@@ -5227,6 +5237,9 @@ enum AppStrings {
         'このプロジェクトのファイルが見つかりません — 削除か移動された可能性があります。ゴミ箱に残っていれば今すぐ戻してください。保存済みの絵はそのファイルの中にしかありません。',
     'unreadCelTitle': '絵を読めませんでした',
     'unreadCelHeading': '読めなかった絵',
+    'unreadCelStillUnread': 'まだ読めませんでした',
+    'unreadCelLastSavedUnread': '最後の保存版も読めませんでした',
+    'unreadCelFromHistoryFailed': '履歴から復元できませんでした',
     'unreadCelFileGone': 'この絵が入っているプロジェクトファイルがありません — 削除されたか移動されました。',
     'unreadCelFileBusy': 'この絵が入っているプロジェクトファイルはありますが、読み直しても読めません。',
     'unreadCelRoomGone':
@@ -7535,6 +7548,9 @@ enum AppStrings {
     // it stands: the other languages say it after this one.
     'unreadCelTitle': '그림을 읽지 못했습니다',
     'unreadCelHeading': '읽지 못한 그림',
+    'unreadCelStillUnread': '아직 읽지 못했습니다',
+    'unreadCelLastSavedUnread': '마지막 저장 판도 읽지 못했습니다',
+    'unreadCelFromHistoryFailed': '기록에서 되살리지 못했습니다',
     'unreadCelFileGone': '이 그림이 들어 있는 프로젝트 파일이 없습니다 — 지워지거나 옮겨졌습니다.',
     'unreadCelFileBusy': '이 그림이 들어 있는 프로젝트 파일은 있지만, 다시 읽어도 읽히지 않습니다.',
     'unreadCelRoomGone': '메모리가 찼을 때 앱이 자기 작업 폴더에 옮겨 둔 이 그림의 사본이 없습니다.',
@@ -9900,6 +9916,9 @@ enum AppStrings {
         'dessins déjà enregistrés ne vivent que dans ce fichier.',
     'unreadCelTitle': 'Impossible de lire un dessin',
     'unreadCelHeading': 'Dessin non lu',
+    'unreadCelStillUnread': 'Toujours illisible',
+    'unreadCelLastSavedUnread': "L'enregistré n'a pas pu être lu non plus",
+    'unreadCelFromHistoryFailed': "Impossible de le restaurer depuis l'historique",
     'unreadCelFileGone':
         "Le fichier de projet qui contient ce dessin n'est plus là — supprimé "
         'ou déplacé.',
@@ -12358,6 +12377,9 @@ enum AppStrings {
         '此项目的文件已不在原处 — 可能被删除或移动了。若还能从回收站恢复，请现在恢复：已保存过的画面只存在于该文件中。',
     'unreadCelTitle': '无法读取画面',
     'unreadCelHeading': '未能读取的画面',
+    'unreadCelStillUnread': '仍无法读取',
+    'unreadCelLastSavedUnread': '上次保存的画面也无法读取',
+    'unreadCelFromHistoryFailed': '无法从历史记录恢复',
     'unreadCelFileGone': '存放此画面的项目文件已不存在——已被删除或移动。',
     'unreadCelFileBusy': '存放此画面的项目文件仍在，但重新读取也无法读取。',
     'unreadCelRoomGone': '内存不足时应用移到自己工作文件夹里的此画面的副本已不存在。',

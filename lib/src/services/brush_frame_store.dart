@@ -2167,11 +2167,28 @@ class BrushFrameStore {
   /// this isolate going on between tries: true once the cel reads, its
   /// bytes thawed as a use keeps them ([_keepThawed]); false where they
   /// still would not.
+  ///
+  /// 🚨A picture in hand reads where what of it the engine let go reads
+  /// again, as an edit of it reads it ([whyItWouldNotReadNow]) — tried as
+  /// a held file is. ↩️Till 12-18 in hand was read: under a shell whose
+  /// slots went, its room held, 다시 읽기 answered true, the window went
+  /// down without a word, and the canvas stood black till the next stroke
+  /// asked again (검증/서피스 12-18 19:59, 2/2).
   Future<bool> readAgain(BrushFrameKey key) async {
     key = _canonicalize(key);
+    if (_bakedSurfaces.containsKey(key)) {
+      final unread = await BusyFile.refusalAwaited(
+        () => switch (_bakedSurfaces[key]) {
+          final hot? => whyItWouldNotReadNow(key, hot),
+          null => null,
+        },
+        busy: (unread) => unread.why == CelReadMiss.busy,
+      );
+      return unread == null && _readAnew(key);
+    }
     final kept = _kept(key);
-    if (kept == null || _bakedSurfaces.containsKey(key)) {
-      // In hand, or keeping nothing to read: it reads.
+    if (kept == null) {
+      // Keeping nothing to read: it reads.
       return _readAnew(key);
     }
     final AnicelCelBlob blob;

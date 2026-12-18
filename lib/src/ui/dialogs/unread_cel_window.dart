@@ -25,6 +25,7 @@ class UnreadCelWay {
     required this.press,
     this.emphasis = AppWindowActionEmphasis.quiet,
     this.walksAway = false,
+    this.failed,
   });
 
   final String label;
@@ -46,6 +47,13 @@ class UnreadCelWay {
   /// outside it, Escape: a cancel that changes nothing. A window none of
   /// whose ways is that stands until one is pressed ([askOfAnUnreadCel]).
   final bool walksAway;
+
+  /// What the window says where [press] did not take — its title, in the
+  /// place of the one it opened with: one whose press can answer false
+  /// says it. 🗣️관제 12-18 20:0x (투명화 원칙 — 조용히는 앱이 풀었을
+  /// 때만): a read again that failed left the window as it stood, which
+  /// told no one it had been tried.
+  final String? failed;
 }
 
 /// 🚨THE window a cel whose picture would not read opens — an edit's and
@@ -267,9 +275,7 @@ Future<void> askOfAnEditOfUnreadCels(
         readAgain: unread.readAgain,
         takeLastSaved: saved == null
             ? null
-            : () async {
-                await unread.takeLastSaved(saved);
-              },
+            : () => unread.takeLastSaved(saved),
         takeHeld: held == null ? null : () => unread.takeHeld(held),
         historyHoldsThemOnDisk: unread.historyHasStepsOfThem,
         startBlank: unread.startBlank,
@@ -294,7 +300,7 @@ bool _anEditAsks = false;
 /// disk ([historyHoldsThemOnDisk]) or none.
 List<UnreadCelWay> waysToDrawOnAnUnreadCel({
   required Future<bool> Function() readAgain,
-  required Future<void> Function()? takeLastSaved,
+  required Future<bool> Function()? takeLastSaved,
   required bool Function()? takeHeld,
   required bool historyHoldsThemOnDisk,
   required void Function() startBlank,
@@ -328,13 +334,8 @@ List<UnreadCelWay> waysToDrawOnAnUnreadCel({
           ? strings.unreadCelNoLastSavedTip
           : strings.unreadCelLastSavedTip,
       emphasis: AppWindowActionEmphasis.danger,
-      press: switch (takeLastSaved) {
-        final take? => () async {
-          await take();
-          return true;
-        },
-        null => null,
-      },
+      press: takeLastSaved,
+      failed: strings.unreadCelLastSavedUnread,
     ),
     UnreadCelWay(
       label: strings.unreadCelFromHistory,
@@ -348,6 +349,7 @@ List<UnreadCelWay> waysToDrawOnAnUnreadCel({
         final take? => () async => take(),
         null => null,
       },
+      failed: strings.unreadCelFromHistoryFailed,
     ),
     UnreadCelWay(
       label: strings.unreadCelReadAgain,
@@ -355,6 +357,7 @@ List<UnreadCelWay> waysToDrawOnAnUnreadCel({
       tooltip: strings.unreadCelReadAgainToDraw,
       emphasis: AppWindowActionEmphasis.primary,
       press: readAgain,
+      failed: strings.unreadCelStillUnread,
     ),
   ];
 }
@@ -383,6 +386,7 @@ List<UnreadCelWay> waysToExportPastAnUnreadCel({
       tooltip: strings.unreadCelReadAgainToExport,
       emphasis: AppWindowActionEmphasis.primary,
       press: readAgain,
+      failed: strings.unreadCelStillUnread,
     ),
   ];
 }
@@ -490,7 +494,10 @@ class _UnreadCelWindowState extends State<_UnreadCelWindow> {
   /// and no reset while it reads.
   bool _pressing = false;
 
-  Future<void> _press(Future<bool> Function() press) async {
+  /// The way pressed last that did not take ([UnreadCelWay.failed]).
+  UnreadCelWay? _failed;
+
+  Future<void> _press(UnreadCelWay way, Future<bool> Function() press) async {
     setState(() => _pressing = true);
     var goes = false;
     try {
@@ -500,7 +507,10 @@ class _UnreadCelWindowState extends State<_UnreadCelWindow> {
         if (goes) {
           Navigator.of(context).pop(true);
         } else {
-          setState(() => _pressing = false);
+          setState(() {
+            _pressing = false;
+            _failed = way;
+          });
         }
       }
     }
@@ -509,7 +519,7 @@ class _UnreadCelWindowState extends State<_UnreadCelWindow> {
   @override
   Widget build(BuildContext context) => AppConfirmDialog(
     windowKey: const ValueKey<String>('unread-cel-window'),
-    title: AppText.strings.unreadCelTitle,
+    title: _failed?.failed ?? AppText.strings.unreadCelTitle,
     message: widget.why,
     // The list IS what the window is about (「뭘 못읽었는지는
     // 메시지창에서 표시」), so it starts open (`DetailsDisclosure`).
@@ -528,7 +538,8 @@ class _UnreadCelWindowState extends State<_UnreadCelWindow> {
           emphasis: way.emphasis,
           tooltip: way.tooltip,
           onPressed: switch (way.press) {
-            final press? when !_pressing => () => unawaited(_press(press)),
+            final press? when !_pressing =>
+              () => unawaited(_press(way, press)),
             _ => null,
           },
         ),

@@ -158,6 +158,27 @@ void main() {
     expect(coordinator.whyAnEditOfItIsRefused(cel), isNull);
   });
 
+  test('🚨다시 읽기 of it does not read while the room is held — and '
+      'reads once it is let go', () async {
+    await shown();
+    final letGo = slotsGoneAndTheRoomHeld();
+
+    // ⛔Mutation: in hand taken as read → true, the window down over a
+    // black canvas with no word (검증/서피스 12-18 19:59, 2/2).
+    expect(await store.readAgain(cel), isFalse);
+    expect(store.readsAgainOf(cel), 0, reason: 'nothing read anew');
+    expect(
+      coordinator.whyAnEditOfItIsRefused(cel),
+      unreadAs(CelReadMiss.busy, CelKeptIn.runsRoom),
+      reason: 'what the edit asks, it answered',
+    );
+
+    letGo();
+    expect(await store.readAgain(cel), isTrue);
+    expect(store.readsAgainOf(cel), 1);
+    expect(coordinator.whyAnEditOfItIsRefused(cel), isNull);
+  });
+
   test('nothing is read where every slot stands, the room held or not',
       () async {
     await shown();

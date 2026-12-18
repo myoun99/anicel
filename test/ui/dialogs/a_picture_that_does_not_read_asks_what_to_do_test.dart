@@ -129,6 +129,8 @@ void main() {
     var taken = 0;
     var blanked = 0;
     var restored = 0;
+    var takes = true;
+    var restores = true;
     late Completer<bool> holdTheRead;
 
     setUp(() {
@@ -137,6 +139,8 @@ void main() {
       taken = 0;
       blanked = 0;
       restored = 0;
+      takes = true;
+      restores = true;
       holdTheRead = Completer<bool>()..complete(false);
     });
 
@@ -151,8 +155,8 @@ void main() {
             ? Future.value(readsAs)
             : holdTheRead.future;
       },
-      takeLastSaved: saved ? () async => taken += 1 : null,
-      takeHeld: held ? () => (restored += 1) > 0 : null,
+      takeLastSaved: saved ? () async => (taken += 1) > 0 && takes : null,
+      takeHeld: held ? () => (restored += 1) > 0 && restores : null,
       historyHoldsThemOnDisk: onDisk,
       startBlank: () => blanked += 1,
     );
@@ -213,6 +217,31 @@ void main() {
       expect(find.byKey(window), findsNothing);
       expect([taken, blanked, restored], [0, 0, 0]);
     });
+
+    // 🚨관제 12-18 20:0x (투명화 원칙): a way that did not take says so —
+    // the window's title, in the place of the one it opened with.
+    for (final (way, says) in [
+      (readAgain, () => AppText.strings.unreadCelStillUnread),
+      (lastSaved, () => AppText.strings.unreadCelLastSavedUnread),
+      (fromHistory, () => AppText.strings.unreadCelFromHistoryFailed),
+    ]) {
+      testWidgets('🚨$way that did not take says so, the window up over the '
+          'same picture', (tester) async {
+        takes = false;
+        restores = false;
+        await open(tester, edit);
+        expect(find.text(AppText.strings.unreadCelTitle), findsOneWidget);
+
+        await tester.tap(find.byKey(way));
+        await tester.pumpAndSettle();
+        expect(find.byKey(window), findsOneWidget);
+        // ⛔Mutation: the title left as it opened → pressed, and nothing
+        // said it was tried.
+        expect(find.text(says()), findsOneWidget);
+        expect(find.text(AppText.strings.unreadCelTitle), findsNothing);
+        expect(find.text(what.single), findsOneWidget);
+      });
+    }
 
     testWidgets('while it reads again, no other way can be pressed — a '
         'reset does not land under a read', (tester) async {
@@ -336,7 +365,7 @@ void main() {
         tester,
         () => waysToDrawOnAnUnreadCel(
           readAgain: () async => (did += 1) < 0,
-          takeLastSaved: () async => did += 1,
+          takeLastSaved: () async => (did += 1) > 0,
           takeHeld: () => (did += 1) > 0,
           historyHoldsThemOnDisk: false,
           startBlank: () => did += 1,
@@ -385,6 +414,7 @@ void main() {
       await tester.pumpAndSettle();
       expect([reads, left], [1, 0]);
       expect(find.byKey(window), findsOneWidget);
+      expect(find.text(AppText.strings.unreadCelStillUnread), findsOneWidget);
 
       await tester.tap(find.byKey(leaveOut));
       await tester.pumpAndSettle();
@@ -412,7 +442,7 @@ void main() {
         tester,
         () => waysToDrawOnAnUnreadCel(
           readAgain: () async => false,
-          takeLastSaved: () async {},
+          takeLastSaved: () async => true,
           takeHeld: () => true,
           historyHoldsThemOnDisk: false,
           startBlank: () {},
