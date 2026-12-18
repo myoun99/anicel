@@ -3712,7 +3712,12 @@ class StoryboardPlayheadTint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
+    // 🚨Drawn live: a pick moves it, and the panel is built again for
+    // every row picked on its rail
+    // (a-row-pick-breaks-the-timeline-dock-image, 12-18 —
+    // [TickLayer.alwaysLive]).
     child: TickLayer(
+      alwaysLive: true,
       child: ValueListenableBuilder<int?>(
         valueListenable: playhead,
         builder: (context, frame, _) => Stack(

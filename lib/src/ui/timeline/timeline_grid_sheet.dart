@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 
 import '../../models/layer_id.dart';
 import '../../models/timeline_row_address.dart';
+import '../widgets/tick_layer.dart';
+import 'axis_turn.dart' show stripAcross;
 import 'property_lane_model.dart';
 import 'timeline_beat_lines.dart';
 import 'timeline_current_row.dart';
@@ -57,6 +59,23 @@ Color timelineRowGround(TimelineDisplayRow row, TimelineGridStand stand) {
 ///
 /// An open graph's lanes are ONE sheet row, the room after them included
 /// (I-89 ③): the graph is one picture, so no seam runs through it.
+///
+/// 🚨THE ROWS THE STAND LIGHTS ARE NOT THE DOCK'S TO HOLD (card
+/// a-row-pick-breaks-the-timeline-dock-image, 12-18). The sheet lays every
+/// row on its RESTING ground — the stand nowhere — and each row the stand
+/// lights is a sheet of its own over its row, on its lit ground: a still
+/// region the size of the row ([TimelineGridSheet.standsStill]), on a tick
+/// its dock draws live ([TickLayer.alwaysLive]). Same painter, same rows,
+/// same law ([timelineRowGround]) — the lit row's sheet paints over its
+/// row all the one sheet did there, and its ground is opaque.
+/// 🔬↩️The one sheet was folded into the dock's image while it stood
+/// still, so a rail click — moving the grounds of the two rows it stood
+/// between — changed the dock, and the dock was taken again whole in the
+/// press's own frame and again once the sheet stood still — the grid's box
+/// alone 2323×1148 (HomePage 2544×1361, a widget probe), and 18–31 ms a
+/// take on the Surface. ⛔Not the whole sheet live: a tick is
+/// drawn whole in every frame, and the sheet rules every boundary of the
+/// rows' window on every stretch — the row's own image is one blit.
 class TimelineRowsGridSheet extends StatelessWidget {
   const TimelineRowsGridSheet({
     super.key,
@@ -91,48 +110,93 @@ class TimelineRowsGridSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hostGround = TimelineGridLaw.maybeOf(context)?.ground;
+    // No ground = rows lying on the artwork: nothing to paint under them
+    // and, by the same law, no seam between them.
+    if (hostGround == null) {
+      return _sheetOf(TimelineGridRows.none);
+    }
+    final resting = (
+      hostGround: hostGround,
+      activeLayerId: null,
+      standing: null,
+      colorScheme: Theme.of(context).colorScheme,
+    );
     final standing = this.standing;
-    return ListenableBuilder(
-      listenable: Listenable.merge([activeLayer, ?standing]),
-      builder: (context, _) => _sheet(context, standing?.value),
+    return Stack(
+      children: [
+        Positioned.fill(child: _sheetOf(_rowsOn(resting))),
+        Positioned.fill(
+          child: TickLayer(
+            alwaysLive: true,
+            child: ListenableBuilder(
+              listenable: Listenable.merge([activeLayer, ?standing]),
+              builder: (context, _) => _litRows(resting, (
+                hostGround: hostGround,
+                activeLayerId: activeLayer.value,
+                standing: standing?.value,
+                colorScheme: resting.colorScheme,
+              )),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _sheet(BuildContext context, TimelineRowAddress? standing) {
-    final hostGround = TimelineGridLaw.maybeOf(context)?.ground;
-    return TimelineGridSheet(
-      frameCellExtent: frameCellExtent,
-      axis: axis,
-      geometry: geometry,
-      windowBucket: windowBucket,
-      // No ground = rows lying on the artwork: nothing to paint under them
-      // and, by the same law, no seam between them.
-      rows: hostGround == null
-          ? TimelineGridRows.none
-          : _rowsOn((
-              hostGround: hostGround,
-              activeLayerId: activeLayer.value,
-              standing: standing,
-              colorScheme: Theme.of(context).colorScheme,
-            )),
-    );
-  }
+  Widget _sheetOf(TimelineGridRows rows, {bool standsStill = false}) =>
+      TimelineGridSheet(
+        frameCellExtent: frameCellExtent,
+        axis: axis,
+        geometry: geometry,
+        windowBucket: windowBucket,
+        rows: rows,
+        standsStill: standsStill,
+      );
 
   TimelineGridRows _rowsOn(TimelineGridStand stand) {
     final sheet = <TimelineGridRow>[];
     var index = 0;
     while (index < rows.length) {
-      final row = rows[index];
       sheet.add((
         extent: edges.unitSpanOf(index).extent,
-        // A graph rests on the lane ground — what is stood on inside it
-        // shows on its curves, not as a wash across the whole picture.
-        ground: row.graph == null
-            ? timelineRowGround(row, stand)
-            : timelineLaneGround(stand.hostGround),
+        ground: _groundOf(rows[index], stand),
       ));
       index = edges.unitOf(index).last + 1;
     }
     return TimelineGridRows(sheet);
   }
+
+  /// Each row whose ground [stand] lights off its [resting] one, a sheet of
+  /// its own over its row.
+  Widget _litRows(TimelineGridStand resting, TimelineGridStand stand) {
+    final lit = <Widget>[];
+    var index = 0;
+    while (index < rows.length) {
+      final ground = _groundOf(rows[index], stand);
+      if (ground != _groundOf(rows[index], resting)) {
+        final (:start, :extent) = edges.unitSpanOf(index);
+        lit.add(
+          stripAcross(
+            axis,
+            across: start,
+            acrossExtent: extent,
+            child: _sheetOf(
+              TimelineGridRows([(extent: extent, ground: ground)]),
+              standsStill: true,
+            ),
+          ),
+        );
+      }
+      index = edges.unitOf(index).last + 1;
+    }
+    return Stack(children: lit);
+  }
+
+  // A graph rests on the lane ground — what is stood on inside it shows on
+  // its curves, not as a wash across the whole picture.
+  Color _groundOf(TimelineDisplayRow row, TimelineGridStand stand) =>
+      row.graph == null
+      ? timelineRowGround(row, stand)
+      : timelineLaneGround(stand.hostGround);
 }

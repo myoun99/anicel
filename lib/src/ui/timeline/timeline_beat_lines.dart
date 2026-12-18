@@ -10,6 +10,7 @@ import '../../models/project.dart' show Project, defaultProjectSeLinesRead;
 import '../theme/app_theme.dart';
 import 'axis_turn.dart';
 import 'memo_token.dart' show ByIdentity;
+import 'still_row.dart';
 import 'timeline_cell_style.dart';
 import 'timeline_frame_coordinate_policy.dart' show timelineFrameEdge;
 import 'timeline_frame_geometry.dart'
@@ -870,11 +871,18 @@ class TimelineGridSheet extends StatelessWidget {
     this.frameStartIndex = 0,
     this.geometry,
     this.windowBucket,
+    this.standsStill = false,
   });
 
   final double frameCellExtent;
   final TimelineGridRows rows;
   final Axis axis;
+
+  /// Whether the sheet is a still region of its own ([stillRow]) — a row
+  /// the stand lights, over the sheet that lays it resting
+  /// (`TimelineRowsGridSheet`): its dock draws its image live, and a pick
+  /// takes the row's image again, not the dock's.
+  final bool standsStill;
 
   /// See [TimelineGridSheetPainter.frameStartIndex].
   final int frameStartIndex;
@@ -905,11 +913,12 @@ class TimelineGridSheet extends StatelessWidget {
     // In its rows' window box, as far across as the host lets it: the
     // axis' end a drag past it grows moves the box alone, and the sheet
     // keeps its picture (card conte-sideways-scroll-build-spikes, 11-16).
-    return timelineFrameWindowed(
-      geometry: geometry,
-      axis: axis,
-      child: geometry == null ? sheet : RepaintBoundary(child: sheet),
-    );
+    Widget kept() => switch ((standsStill, geometry)) {
+      (true, _) => stillRow(sheet),
+      (false, null) => sheet,
+      (false, _) => RepaintBoundary(child: sheet),
+    };
+    return timelineFrameWindowed(geometry: geometry, axis: axis, child: kept());
   }
 }
 

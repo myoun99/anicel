@@ -129,14 +129,13 @@ class TimelineFrameGridStack extends StatelessWidget {
         // short of ([timelineRowPaperExtent]). 유저 2026-09-24 made the frame
         // lines on a block a switch (on by default): where it is on, the
         // paper carries this sheet's own lines ([timelineBlockFrameLine]).
-        // 🚨On a layer that is a tick's, not a bare boundary: a stand
-        // rebuilds the sheet for the two rows' grounds, and rebuilt in the
-        // grid's layout scope it laid the rows' viewport out again and
-        // repainted it (a-row-pick-breaks-the-timeline-dock-image, 11-06).
+        // ↩️It stood on a tick of its own for the stand, which rebuilt it
+        // for the two rows' grounds (a-row-pick-breaks-the-timeline-dock-
+        // image, 11-06): the rows the stand lights stand on a tick of
+        // their own inside it now, and the sheet holds none of the stand
+        // (`TimelineRowsGridSheet`, 12-18).
         if (gridSheet != null)
-          Positioned.fill(
-            child: IgnorePointer(child: TickLayer(child: gridSheet)),
-          ),
+          Positioned.fill(child: IgnorePointer(child: gridSheet)),
         // Over the sheet, under the rows: their tiles on the GPU's screen
         // (grid-on-the-engine ④).
         if (onTheEngine) TimelineGridScreenHost(child: rowsBody) else rowsBody,

@@ -1685,10 +1685,14 @@ class _StoryboardRailRows {
           // strip — at ten minutes every edge grip of the film and the plate
           // grounds under them, on every playback frame. The timeline's
           // cursor layer rides its own the same way — and a layout of its
-          // own besides ([TickLayer]).
+          // own besides ([TickLayer]) — and is drawn live as it is, never
+          // in its dock's image: a pick moves it
+          // (a-row-pick-breaks-the-timeline-dock-image, 12-18 —
+          // [TickLayer.alwaysLive]).
           Positioned.fill(
             child: IgnorePointer(
               child: TickLayer(
+                alwaysLive: true,
                 child: _state._standing.trackStandingCell(track),
               ),
             ),

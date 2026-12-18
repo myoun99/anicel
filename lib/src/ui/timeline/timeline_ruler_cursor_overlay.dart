@@ -468,7 +468,11 @@ class _TimelineRulerCursorOverlayState
       axis: widget.axis,
       child: IgnorePointer(
         // What a tick moves, on the one layer every tick rides (I-22 ③).
+        // 🚨Drawn live: a pick moves it
+        // (a-row-pick-breaks-the-timeline-dock-image, 12-18 —
+        // [TickLayer.alwaysLive]).
         child: TickLayer(
+          alwaysLive: true,
           child: CustomPaint(
             key: ValueKey<String>(widget.keyValue),
             painter: painter,
