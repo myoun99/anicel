@@ -4491,6 +4491,28 @@ mod tests {
         for (handed_ahead, took) in read {
             assert!(took * 4 < alone, "{handed_ahead}: {took:?} its own, where the work ahead took {alone:?}");
         }
+        // Flushed on the engine's thread, where the body's clock runs: what
+        // the bodies before left open goes to the GPU told to no clock. A
+        // flush asked from another thread is taken there and told to none
+        // whatever it is told (the read before).
+        let (tell, told) = std::sync::mpsc::channel();
+        let (handed, left, own_there) = (Sent(std::ptr::from_ref(&engine)), ahead.clone(), small.clone());
+        engine.posted(move || {
+            // SAFETY: the engine outlives the test's wait for what this tells.
+            let engine = unsafe { &*handed.taken() };
+            let flushed_then_own = || {
+                let encoder = left.encoded(engine);
+                *engine.queue.open.lock().expect("open") = Some(Open { encoder, by: Location::caller() });
+                engine.queue.flush_open();
+                let mut encoding = Encoding::new(engine);
+                encoding.encoder().clear_buffer(&own_there, 0, None);
+                encoding.submit();
+            };
+            let _ = tell.send(least_took(engine, &|| {}, &flushed_then_own));
+            Some(())
+        });
+        let there = told.recv().expect("the body told").expect("the clock read");
+        assert!(there * 4 < alone, "left open, flushed in a body: {there:?} its own, where the work ahead took {alone:?}");
         let (tell, told) = std::sync::mpsc::channel();
         let (handed, cleared) = (Sent(std::ptr::from_ref(&engine)), ahead.clone());
         engine.posted(move || {
