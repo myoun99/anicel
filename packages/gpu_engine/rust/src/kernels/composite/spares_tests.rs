@@ -98,6 +98,39 @@ fn a_new_spare_is_made_a_step_up_within_what_a_binding_takes() {
     assert_eq!(spares.made(), 1);
 }
 
+// 🚨The spares' books are held through no wait (spares.rs `HeldIdle`): a
+// test writing over the spares kept, its write waiting for the engine's
+// thread, while a body there brings one home — a plug-in run's planes, in
+// the job its last batch is told in — stands neither off, and what it
+// wrote over is kept again beside what came home (the landing gate,
+// 2026-12-18: the two stood each other off).
+#[test]
+fn spares_written_over_while_a_body_brings_one_home_stand_nothing_off() {
+    let engine = an_engine_of_its_own();
+    let home = engine.spares.out(&engine, 1);
+    drop(engine.spares.out(&engine, 2));
+    let (go, held) = std::sync::mpsc::channel::<()>();
+    let (done, brought) = std::sync::mpsc::channel();
+    engine.posted(move || {
+        held.recv().ok()?;
+        drop(home);
+        done.send(()).ok()
+    });
+    let (wrote, written) = std::sync::mpsc::channel();
+    let writing = engine.clone();
+    std::thread::spawn(move || {
+        writing.spares.scribble(&writing);
+        wrote.send(()).expect("heard");
+    });
+    // The write waits for the engine's thread, the body there for this.
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    go.send(()).expect("the body waits");
+    let within = std::time::Duration::from_secs(20);
+    brought.recv_timeout(within).expect("the body brought its spare home");
+    written.recv_timeout(within).expect("the spares kept were written over");
+    assert_eq!(engine.spares.bytes(), 3 * TILE_BYTES, "kept: what was written over, and what came home");
+}
+
 // A take in no compose is no compose's: the next compose to end, having
 // taken none itself, lets go of none for it.
 #[test]

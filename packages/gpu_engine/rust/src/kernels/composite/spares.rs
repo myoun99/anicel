@@ -149,7 +149,7 @@ use std::panic::Location;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::TILE_BYTES;
-use crate::device::Engine;
+use crate::device::{Engine, NoWaitHeld};
 use crate::kernels::shared::room;
 
 /// What spares keep: a buffer a walk makes for itself, or a texture a show
@@ -214,6 +214,35 @@ struct Idle<K> {
     /// The ones made, for the tests of what is made again.
     #[cfg(test)]
     made: u64,
+}
+
+/// The spares' books, held — through no wait ([`NoWaitHeld`]).
+///
+/// 🚨A LOCK OF THE ENGINE'S (card a-plugin-render-makes-its-buffers-anew-
+/// each-time, 2026-12-18): a plug-in's run brings its planes home on the
+/// engine's thread, in the job its last batch is told in, and asks for
+/// these books there. 🔬Where a test wrote over the spares kept, holding
+/// the books through its write's wait for that thread, the two stood each
+/// other off — the crate's tests hung on the Surface and failed by the
+/// dozen on the main PC's landing gate, only where they ran beside each
+/// other. Held through no wait, they fail at once where a test runs.
+struct HeldIdle<'a, K> {
+    idle: MutexGuard<'a, Idle<K>>,
+    _held: NoWaitHeld,
+}
+
+impl<K> std::ops::Deref for HeldIdle<'_, K> {
+    type Target = Idle<K>;
+
+    fn deref(&self) -> &Idle<K> {
+        &self.idle
+    }
+}
+
+impl<K> std::ops::DerefMut for HeldIdle<'_, K> {
+    fn deref_mut(&mut self) -> &mut Idle<K> {
+        &mut self.idle
+    }
 }
 
 /// What runs a job handed to it on a thread, its caller waiting for none
@@ -405,8 +434,9 @@ impl<K: Spared> Spares<K> {
         self.idle().made
     }
 
-    fn idle(&self) -> MutexGuard<'_, Idle<K>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    fn idle(&self) -> HeldIdle<'_, K> {
+        let idle = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        HeldIdle { idle, _held: NoWaitHeld::now() }
     }
 }
 
@@ -446,23 +476,28 @@ impl Spares {
         })
     }
 
-    /// Writes over every spare kept, as holding what some run left there.
+    /// Writes over every spare kept, as holding what some run left there —
+    /// taken out of the books meanwhile, a write waiting for the engine's
+    /// thread ([`HeldIdle`]), and none of them anyone's to take till then.
     #[cfg(test)]
     pub(crate) fn scribble(&self, engine: &Engine) {
-        for (_, kept) in &self.idle().kept {
+        let kept = std::mem::take(&mut self.idle().kept);
+        for (_, kept) in &kept {
             engine.queue.write_buffer(kept, 0, &vec![0xa5; kept.size() as usize]);
         }
+        self.idle().kept.extend(kept);
     }
 }
 
 impl Spares<wgpu::Texture> {
     /// Paints over every texture kept, as holding what some show left
     /// there — a pass's clear: a show's buffer is drawn on, never copied
-    /// to.
+    /// to. Taken out of the books meanwhile, as a buffer's are.
     #[cfg(test)]
     pub(crate) fn scribble(&self, engine: &Engine) {
+        let kept = std::mem::take(&mut self.idle().kept);
         let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        for (_, kept) in &self.idle().kept {
+        for (_, kept) in &kept {
             let view = kept.create_view(&wgpu::TextureViewDescriptor::default());
             let scrawl = wgpu::Color { r: 0.65, g: 0.2, b: 0.9, a: 0.65 };
             encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -477,6 +512,7 @@ impl Spares<wgpu::Texture> {
             });
         }
         engine.queue.submit([encoder.finish()]);
+        self.idle().kept.extend(kept);
     }
 }
 
