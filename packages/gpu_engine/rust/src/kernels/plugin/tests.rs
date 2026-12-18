@@ -641,9 +641,8 @@ fn a_probe_run_leaves_out_the_work_handed_the_gpu_ahead_of_it() {
     let mut run = runs(engine, &plugin, 16);
     let alone = run(256).expect("the device ran the probe");
     let past = Duration::from_secs_f64(8.0 * alone).max(Duration::from_millis(1));
-    let ahead = crate::testing::clears_past(engine, past).expect("a device with a clock");
-    let (count, took) = (ahead.count, ahead.took);
-    assert!(took >= past, "⛔premise: {count} clears of 64 MB in {took:?}, the run {alone} s alone");
+    let ahead = crate::testing::clears_past(engine, past)
+        .unwrap_or_else(|| panic!("⛔premise: {}, the run {alone} s alone", crate::testing::last_error()));
     let held = one_pair_holds(
         || {
             let heavy = least_took(engine, &|| {}, &|| ahead.submit(engine)).expect("the clock read");

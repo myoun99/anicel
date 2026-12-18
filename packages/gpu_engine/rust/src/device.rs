@@ -4473,8 +4473,7 @@ mod tests {
         // as this machine's GPU takes (`clears_past`).
         let least = |own: &dyn Fn()| least_took(&engine, &|| {}, own).expect("the clock read");
         let past = (least(&own) * 16).max(Duration::from_millis(4));
-        let ahead = crate::testing::clears_past(&engine, past).expect("a device with a clock");
-        assert!(ahead.took >= past, "⛔premise: {} clears of 64 MB in {:?}", ahead.count, ahead.took);
+        let ahead = crate::testing::clears_past(&engine, past).unwrap_or_else(|| panic!("⛔premise: {}", last_error()));
         let heavy = || ahead.submit(&engine);
         let alone = || least(&heavy);
         // What `body` tells, run in a body handed over unwaited.

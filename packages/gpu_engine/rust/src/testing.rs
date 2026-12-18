@@ -397,15 +397,16 @@ impl Clears {
 
 /// [`Clears`] that take `engine`'s GPU — by its own clock
 /// (`GpuClock`), the least of [`LEAST_OF`] runs ([`least_took`]) — `past`
-/// alone at the least: from 16, doubled till they do, up to 4096 — fewer
-/// where that many do not, for the test to say its premise fell. None
-/// where the device has no clock.
+/// alone at the least: from 16, doubled till they do, up to 4096
+/// ([`grown_past`]). None where the device has no clock, or where 4096 do
+/// not — the last error says, for the test to say its premise fell.
 ///
 /// 🚨GROWN TILL THEY HOLD THE GPU, NEVER FIXED (관제 12-18 20:2x, 21:1x):
 /// a gigabyte cleared stood for work that holds the GPU till then, and
 /// fell twice on the main PC's GPU in a release run — cleared in 1.8 ms
 /// under a probe's premise of eight of its runs, in 3.9 under a body's
-/// clock's premise of 4 ms.
+/// clock's premise of 4 ms. ↩️Grown by a loop of its own, till a lens blur
+/// was grown so too (관제 12-19: one helper for both).
 pub(crate) fn clears_past(engine: &Engine, past: std::time::Duration) -> Option<Clears> {
     engine.queue.clock.as_ref()?;
     let buffer = engine.device().create_buffer(&wgpu::BufferDescriptor {
@@ -414,19 +415,19 @@ pub(crate) fn clears_past(engine: &Engine, past: std::time::Duration) -> Option<
         usage: wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
-    let mut clears = Clears { buffer, count: 16, took: std::time::Duration::ZERO };
+    let clears = |doublings: u32| {
+        let count = 16 << doublings;
+        Clears { buffer: buffer.clone(), count, took: std::time::Duration::ZERO }
+    };
     // 🔬Their first run on the buffer took the Surface's GPU twice what
     // the same clears took later: 55–67 ms against 26 (12-18) — run once
     // untimed, as the work a test hands later finds it.
-    clears.submit(engine);
-    loop {
-        let took = least_took(engine, &|| {}, &|| clears.submit(engine))?;
-        clears.took = took;
-        if clears.took >= past || clears.count >= 1 << 12 {
-            return Some(clears);
-        }
-        clears.count *= 2;
-    }
+    clears(0).submit(engine);
+    let (doublings, took) = grown_past(past, 0..=8, |doublings| {
+        let clears = clears(doublings);
+        least_took(engine, &|| {}, &|| clears.submit(engine))
+    })?;
+    Some(Clears { took, ..clears(doublings) })
 }
 
 /// How many runs a test's GPU clock reads take the least of
