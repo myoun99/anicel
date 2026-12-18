@@ -252,6 +252,55 @@ void main() {
     ]);
   });
 
+  test('-Q1: a row with nothing on it writes no track, and a field none of '
+      'whose rows writes anything is not written, as the samples', () {
+    Layer se(String id, Map<int, TimelineExposure> timeline) => Layer(
+      id: LayerId(id),
+      name: id,
+      kind: LayerKind.se,
+      frames: [Frame(id: FrameId('$id-f'), duration: 2, name: 'え')],
+      timeline: timeline,
+    );
+    final table = tableOf(
+      tdtsOf(
+        Cut(
+          id: const CutId('tdts-sparse'),
+          name: '7',
+          duration: 6,
+          canvasSize: const CanvasSize(width: 64, height: 36),
+          layers: [
+            cel('A', [('1', 0, 6)]),
+            se('S1', const {}),
+            se('S2', {
+              1: const TimelineExposure.drawing(FrameId('S2-f'), length: 2),
+            }),
+            Layer(
+              id: const LayerId('cam'),
+              name: 'CAM',
+              kind: LayerKind.instruction,
+              frames: const [],
+              timeline: const {},
+              instructions: SplayTreeMap.of({
+                0: const InstructionEvent(instructionId: 'df', length: 2),
+              }),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    // Each field as `id: its tracks' trackNo` (a record compares a list by
+    // identity).
+    String tracksIn(Map<dynamic, dynamic> field) => [
+      for (final track in (field['tracks'] as List).cast<Map>())
+        track['trackNo'],
+    ].join(',');
+    expect([
+      for (final field in (table['fields'] as List).cast<Map>())
+        '${field['fieldId']}: ${tracksIn(field)}',
+    ], ['0: 0', '3: 1']);
+  });
+
   test('🎯-Q1: the dialog field writes the XDTS\'s dialog — speaker and '
       'line where a block starts, lasting in hyphens — with no null cell '
       'between or after, as the samples', () {
