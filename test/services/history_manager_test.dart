@@ -731,22 +731,27 @@ class _HeavyCommand implements Command, RetainedBytesCommand {
 class _UnreadStep extends _FakeCommand implements ReadsCelsFirst {
   bool unread = false;
 
+  static const _cel = BrushFrameKey(
+    projectId: ProjectId('p'),
+    trackId: TrackId('t'),
+    cutId: CutId('c'),
+    layerId: LayerId('l'),
+    frameId: FrameId('f'),
+  );
+
   @override
   void readCelsFirst(CelsReadFirst cels, {required bool undo}) {
     if (unread) {
       throw CelUnreadableNow(
-        const BrushFrameKey(
-          projectId: ProjectId('p'),
-          trackId: TrackId('t'),
-          cutId: CutId('c'),
-          layerId: LayerId('l'),
-          frameId: FrameId('f'),
-        ),
+        _cel,
         why: CelReadMiss.gone,
         keptIn: CelKeptIn.runsRoom,
       );
     }
   }
+
+  @override
+  void visitCels(void Function(BrushFrameKey cel) visit) => visit(_cel);
 }
 
 class _FakeCommand implements Command {
