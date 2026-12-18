@@ -365,13 +365,12 @@ pub(crate) fn done_here(engine: &Engine) -> Result<(), String> {
 }
 
 /// Work for a test to hand the GPU ahead of, or beside, what it times:
-/// clears of one buffer of 64 MB, `count` of them — what the GPU took to
-/// run them alone, by its own clock, `took` ([`clears_past`]).
+/// clears of one buffer of 64 MB, `count` of them, as many as take the GPU
+/// what a test asks alone, by its own clock ([`clears_past`]).
 #[derive(Clone)]
 pub(crate) struct Clears {
     buffer: wgpu::Buffer,
-    pub(crate) count: u32,
-    pub(crate) took: std::time::Duration,
+    count: u32,
 }
 
 impl Clears {
@@ -417,17 +416,17 @@ pub(crate) fn clears_past(engine: &Engine, past: std::time::Duration) -> Option<
     });
     let clears = |doublings: u32| {
         let count = 16 << doublings;
-        Clears { buffer: buffer.clone(), count, took: std::time::Duration::ZERO }
+        Clears { buffer: buffer.clone(), count }
     };
     // 🔬Their first run on the buffer took the Surface's GPU twice what
     // the same clears took later: 55–67 ms against 26 (12-18) — run once
     // untimed, as the work a test hands later finds it.
     clears(0).submit(engine);
-    let (doublings, took) = grown_past(past, 0..=8, |doublings| {
+    let (doublings, _) = grown_past(past, 0..=8, |doublings| {
         let clears = clears(doublings);
         least_took(engine, &|| {}, &|| clears.submit(engine))
     })?;
-    Some(Clears { took, ..clears(doublings) })
+    Some(clears(doublings))
 }
 
 /// How many runs a test's GPU clock reads take the least of
