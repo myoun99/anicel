@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/media_asset.dart' show MediaFitMode;
 import 'package:anicel/src/models/movie_cel.dart' show isMovieReference;
+import 'package:anicel/src/models/playback_mode.dart';
 import 'package:anicel/src/services/media/video_decode_worker.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart'
     show DemandedPicture, FrameGhosts;
@@ -32,12 +34,20 @@ void main() {
   /// by whoever saves the file again.
   late int blue;
 
+  /// What the decoder waits for before it answers a frame — null while
+  /// none waits.
+  late Future<void>? Function(int index)? waited;
+
+  late _WaitedOn decoder;
+
   setUp(() async {
     directory = Directory.systemTemp.createTempSync('anicel-again');
     movie = '${directory.path}${Platform.pathSeparator}loop.mov';
     await File(movie).writeAsBytes(standInMovieBytes);
     blue = 255;
-    debugVideoDecodeBackend = FakeVideoBackend(
+    waited = null;
+    debugVideoDecodeBackend = decoder = _WaitedOn(
+      (index) => waited?.call(index),
       frameCount: movieFrames,
       // Each frame of its own, of two colours: a picture of one colour
       // weighs nothing.
@@ -284,21 +294,57 @@ void main() {
   });
 
   testWidgets('🚨a run on a frame whose picture is not there fills its '
-      'movie\'s', (tester) async {
+      'movie\'s by itself', (tester) async {
     final session = await withItsMovie(tester, held: true);
     final rig = session.playbackRig;
     final cels = session.renderCaches.brushFrameStore;
+    late final bool ahead;
     late final bool? there;
+    final asked = <int>[];
     await tester.runAsync(() async {
-      rig.playback.play(scope: PlaybackScope.activeCut);
       cels.respondToMemoryPressure();
-      rig.playback.seekToGlobalFrame(3);
-      there = rig.pictureIsThere(3);
-      session.frameScrub.followTheRun(3);
-      await pollUntil(() => cels.movieCelBytes > 0);
+      final go = Completer<void>();
+      waited = (index) => switch (index) {
+        1 => Future.delayed(const Duration(milliseconds: 400)),
+        5 => null,
+        _ => go.future,
+      };
+      // Where the clock waits for no picture, the warmer starts as far
+      // ahead of the playhead as a picture takes to make: it comes to the
+      // frame under it last.
+      rig
+        ..setPlaybackMode(PlaybackMode.skipFrames)
+        ..playback.play(scope: PlaybackScope.activeCut);
+      ahead = await pollUntil(
+        () =>
+            rig.prerenderScheduler.composeTime >
+            const Duration(milliseconds: 84),
+      );
+      rig.playback.seekToGlobalFrame(5);
+      there = rig.pictureIsThere(5);
+      session.frameScrub.followTheRun(5);
+      await pollUntil(() => decoder.asked.contains(5));
+      asked.addAll(decoder.asked);
+      go.complete();
       rig.playback.stop();
     });
-    expect(there, isFalse, reason: 'fixture: the warmer is held');
+    expect(ahead, isTrue, reason: 'fixture: two frames to make one');
+    expect(there, isFalse, reason: 'fixture');
+    expect(asked, contains(5), reason: 'while it ran');
     await tester.pumpAndSettle();
   });
+}
+
+/// A movie whose frames wait for what [_waited] answers of each, if
+/// anything.
+class _WaitedOn extends FakeVideoBackend {
+  _WaitedOn(this._waited, {super.frameCount, super.paint});
+
+  final Future<void>? Function(int index) _waited;
+
+  @override
+  Future<Uint8List?> frame(int token, int index) async {
+    await _waited(index);
+    return super.frame(token, index);
+  }
 }
