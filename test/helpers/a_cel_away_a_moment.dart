@@ -9,10 +9,15 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'cels_parked_cold.dart';
 
-/// Every cel of [s]'s cut [of] — its open cut where none is named — parked
-/// cold as it is, and [row]'s first cel's park away a moment — a volume
-/// that blinked: its picture would not read until [back], which the test's
-/// tear-down calls too. Answers the cel's key.
+/// Every cel of [s]'s project parked cold as it is, and the park of [row]'s
+/// first cel in cut [of] — its open cut where none is named — away a
+/// moment, a volume that blinked: its picture would not read until [back],
+/// which the test's tear-down calls too. Answers the cel's key.
+///
+/// ⚠️Every cut's cels, not [of]'s alone: the store takes the parked set
+/// whole, as an open does (`parkCold`), and a cut left out of it is left
+/// with no picture — ↩️a split read again then took cut 11 out bare, and
+/// its pin could not tell (검증/메인PC, 12-18).
 ({BrushFrameKey key, void Function() back}) aCelAwayAMoment(
   EditorSessionManager s,
   LayerId row, {
@@ -21,11 +26,17 @@ import 'cels_parked_cold.dart';
   final store = s.renderCaches.brushFrameStore;
   final cut = of == null ? s.requireActiveCut : s.cutById(of)!;
   final parked = <BrushFrameKey, BitmapSurface>{};
-  for (final layer in cut.layers) {
-    for (final frame in layer.frames) {
-      final key = s.brushFrameKeyForCut(cut, layer.id, frame.id);
-      if (store.bakedSurfaceOrNull(key) case final surface?) {
-        parked[key] = surface;
+  for (final timeline in s.repository.requireProject().timelines) {
+    for (final track in timeline.tracks) {
+      for (final each in track.cuts) {
+        for (final layer in each.layers) {
+          for (final frame in layer.frames) {
+            final key = s.brushFrameKeyForCut(each, layer.id, frame.id);
+            if (store.bakedSurfaceOrNull(key) case final surface?) {
+              parked[key] = surface;
+            }
+          }
+        }
       }
     }
   }

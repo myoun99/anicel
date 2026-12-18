@@ -127,6 +127,25 @@ void main() {
       for (final cut in track.cuts) cut.name,
   ];
 
+  /// How many of [s]'s cels hold a picture.
+  int drawnIn(EditorSessionManager s) {
+    final store = s.renderCaches.brushFrameStore;
+    var drawn = 0;
+    for (final track in s.repository.requireProject().tracks) {
+      for (final cut in track.cuts) {
+        for (final layer in cut.layers) {
+          for (final frame in layer.frames) {
+            final key = s.brushFrameKeyForCut(cut, layer.id, frame.id);
+            if (!(store.bakedSurfaceOrNull(key)?.holdsNothing ?? true)) {
+              drawn += 1;
+            }
+          }
+        }
+      }
+    }
+    return drawn;
+  }
+
   /// Standing on the V row at [frame], cuts 11 and 12 in a band.
   void bandOf11And12(EditorSessionManager s) {
     s.selectGlobalFrame(5);
@@ -423,6 +442,11 @@ void main() {
         ['11'],
         ['12'],
       ]);
+      expect(
+        [for (final s in opened) drawnIn(s)],
+        [1, 1],
+        reason: 'each cut takes its pictures along',
+      );
     });
 
     testWidgets('cancelled at the window, it makes no project', (
