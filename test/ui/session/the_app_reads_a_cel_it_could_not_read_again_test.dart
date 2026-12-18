@@ -119,36 +119,59 @@ void main() {
     again.dispose();
   });
 
-  testWidgets('🚨a cel whose kept bytes would not read is read again too, '
-      'till it reads', (tester) async {
-    final key = cel('a');
-    parkCold(store, {
-      key: BitmapSurface(
-        canvasSize: const CanvasSize(width: 256, height: 256),
-        tileSize: 128,
-        tiles: {
-          TileCoord(x: 0, y: 0): BitmapTile(
-            size: 128,
-            pixels: BitmapTile.blank(size: 128).pixels
-              ..fillRange(0, BitmapTile.bytesFor(128), 0x7F),
-          ),
-        },
-      ),
-    });
+  /// [key] parked in the store's room with its file away a moment, read
+  /// once so the store knows (⛔premise). Answers how to bring it back.
+  void Function() refused(BrushFrameKey key) {
+    parkCold(store, {key: _inked()});
     final park = File(store.bakedSnapshotForSave().cold[key]!.filePath);
     final away = park.renameSync('${park.path}.away');
-    addTearDown(() {
+    void back() {
       if (away.existsSync()) {
         away.renameSync(park.path);
       }
+    }
+
+    addTearDown(back);
+    expect(store.bakedSurfaceOrNull(key), isNull);
+    expect(store.isRefusedThisMoment(key), isTrue, reason: '⛔premise');
+    return back;
+  }
+
+  group('a cel the store could not read this moment is said so till', () {
+    test('a read of it reads', () {
+      final key = cel('a');
+      refused(key)();
+      expect(store.bakedSurfaceOrNull(key), isNotNull);
+      expect(store.isRefusedThisMoment(key), isFalse);
+      expect(store.celsRefusedThisMoment, isEmpty);
     });
+
+    test('its kept bytes go — drawn anew', () {
+      final key = cel('a');
+      refused(key);
+      store.storeBakedSurface(key, _inked());
+      expect(store.isRefusedThisMoment(key), isFalse);
+    });
+
+    test('the whole store is replaced', () {
+      final key = cel('a');
+      refused(key);
+      final moved = store.refusedThisMomentMoved.value;
+      store.restoreBaked(const {});
+      expect(store.isRefusedThisMoment(key), isFalse);
+      expect(store.refusedThisMomentMoved.value, greaterThan(moved));
+    });
+  });
+
+  testWidgets('🚨a cel whose kept bytes would not read is read again too, '
+      'till it reads', (tester) async {
+    final key = cel('a');
+    final back = refused(key);
     final again = UnreadCelsReadAgain(
       noted: noted,
       store: store,
       unread: pictures..byTheStore = true,
     );
-    expect(store.bakedSurfaceOrNull(key), isNull);
-    expect(store.isRefusedThisMoment(key), isTrue, reason: '⛔premise');
 
     await tester.runAsync(() async {
       await Future<void>.delayed(Duration.zero);
@@ -160,7 +183,7 @@ void main() {
     expect(pictures.asked, [key]);
     expect(store.isRefusedThisMoment(key), isTrue, reason: 'still away');
 
-    away.renameSync(park.path);
+    back();
     await tester.pump(const Duration(seconds: 2));
     await tester.runAsync(() => Future<void>.delayed(
       const Duration(milliseconds: 300),
@@ -187,6 +210,18 @@ void main() {
 }
 
 /// The session's answer to a read again, as a test says it: [reads] read.
+BitmapSurface _inked() => BitmapSurface(
+  canvasSize: const CanvasSize(width: 256, height: 256),
+  tileSize: 128,
+  tiles: {
+    TileCoord(x: 0, y: 0): BitmapTile(
+      size: 128,
+      pixels: BitmapTile.blank(size: 128).pixels
+        ..fillRange(0, BitmapTile.bytesFor(128), 0x7F),
+    ),
+  },
+);
+
 final class _Pictures implements UnreadPictures {
   _Pictures(this._store);
 
