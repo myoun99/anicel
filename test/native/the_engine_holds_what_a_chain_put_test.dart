@@ -216,6 +216,15 @@ void main() {
     return holds;
   }
 
+  /// How many chains [holds] keeps on the engine, each under its own
+  /// number ([EngineChainHolds.idOf], from nothing).
+  int chainsHeldIn(EngineChainHolds holds) {
+    final held = holds.heldOf(appGpuEngine);
+    return [
+      for (var id = 0; id < 16; id++) held.bytesOf(id),
+    ].where((bytes) => bytes > 0).length;
+  }
+
   /// A store of pictures laid on the engine, let go of at the test's end.
   EngineFramePictureStore<String> aStore() {
     final store = EngineFramePictureStore<String>(
@@ -366,7 +375,21 @@ void main() {
       await laidWith(holds, frameOf(5, tree: tree)),
       await laid(frameOf(5, tree: tree)),
     );
-    expect(holds.heldBytes, weighed.heldBytes, reason: 'its map held as it');
+    expect(
+      chainsHeldIn(weighed),
+      2,
+      reason: '⛔premise: the map and the row that reads it',
+    );
+    // Counted by the chains held, not their bytes: a hold weighs the
+    // buffer it keeps, which a spare larger than its tiles may be
+    // (rust/src/kernels/composite/spares.rs) — 🔬one a lens blur run
+    // apart made, held as it made it, twice the tiles' bytes (-Q2 a of
+    // lens-blur-sends-every-band-in-one-submit).
+    expect(
+      chainsHeldIn(holds),
+      chainsHeldIn(weighed),
+      reason: 'its map held as it',
+    );
   });
 
   /// A plug-in's step — [runner]'s, telling [tells] how it went.
