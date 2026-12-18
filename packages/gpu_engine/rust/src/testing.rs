@@ -396,9 +396,10 @@ impl Clears {
 }
 
 /// [`Clears`] that take `engine`'s GPU — by its own clock
-/// (`GpuClock`) — `past` alone at the least: from 16, doubled till they
-/// do, up to 4096 — fewer where that many do not, for the test to say its
-/// premise fell. None where the device has no clock.
+/// (`GpuClock`), the least of [`LEAST_OF`] runs ([`least_took`]) — `past`
+/// alone at the least: from 16, doubled till they do, up to 4096 — fewer
+/// where that many do not, for the test to say its premise fell. None
+/// where the device has no clock.
 ///
 /// 🚨GROWN TILL THEY HOLD THE GPU, NEVER FIXED (관제 12-18 20:2x, 21:1x):
 /// a gigabyte cleared stood for work that holds the GPU till then, and
@@ -406,7 +407,6 @@ impl Clears {
 /// under a probe's premise of eight of its runs, in 3.9 under a body's
 /// clock's premise of 4 ms.
 pub(crate) fn clears_past(engine: &Engine, past: std::time::Duration) -> Option<Clears> {
-    use crate::device::GpuClock;
     engine.queue.clock.as_ref()?;
     let buffer = engine.device().create_buffer(&wgpu::BufferDescriptor {
         label: Some("cleared"),
@@ -420,14 +420,40 @@ pub(crate) fn clears_past(engine: &Engine, past: std::time::Duration) -> Option<
     // untimed, as the work a test hands later finds it.
     clears.submit(engine);
     loop {
-        let clock = GpuClock::start(engine)?;
-        clears.submit(engine);
-        clears.took = clock.elapsed(engine)?;
+        let took = least_took(engine, &|| {}, &|| clears.submit(engine))?;
+        clears.took = took;
         if clears.took >= past || clears.count >= 1 << 12 {
             return Some(clears);
         }
         clears.count *= 2;
     }
+}
+
+/// How many runs a test's GPU clock reads take the least of
+/// ([`least_took`]).
+pub(crate) const LEAST_OF: usize = 3;
+
+/// What `own` took `engine`'s GPU by its own clock (`GpuClock`), `ahead`
+/// run before the clock starts: the least of [`LEAST_OF`] runs. None where
+/// the device has no clock, or one run's stamps went unread.
+///
+/// 🚨THE LEAST, AS THE WORK ALONE TAKES IT (관제 12-18 23:1x, the third
+/// red): the device is the machine's, and another process's work run
+/// between a run's stamps is read as its own — never less. The same clears
+/// read 89.2 ms sized, and 1.9 ms in a body handed over unwaited a moment
+/// later, on the main PC's GPU in a landing's crate run beside other
+/// sessions' GPU tests; a test held a body's clock to the first.
+pub(crate) fn least_took(engine: &Engine, ahead: &dyn Fn(), own: &dyn Fn()) -> Option<std::time::Duration> {
+    use crate::device::GpuClock;
+    let mut least = None;
+    for _ in 0..LEAST_OF {
+        ahead();
+        let clock = GpuClock::start(engine)?;
+        own();
+        let took = clock.elapsed(engine)?;
+        least = Some(least.map_or(took, |least: std::time::Duration| least.min(took)));
+    }
+    least
 }
 
 /// The last error a call of the C ABI left, as the app reads it.

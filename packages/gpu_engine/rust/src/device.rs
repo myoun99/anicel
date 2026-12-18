@@ -4440,10 +4440,13 @@ mod tests {
     // submitted before, or left encoded by the bodies before — taken at
     // the head of its submit, or flushed ahead of it. In a body handed over
     // unwaited it encodes on no encoder of theirs: what it left there would
-    // be submitted told to no clock.
+    // be submitted told to no clock. Each read is the least of a few, as
+    // the work alone takes it (`testing::least_took`); a body's own, handed
+    // over, is read once — another's work read with it is never less.
     #[test]
     fn a_body_s_gpu_clock_reads_its_own_submits_alone() {
         use super::{Encoding, GpuClock, Open, Sent};
+        use crate::testing::least_took;
         use std::panic::Location;
         use std::time::Duration;
         let turn = a_device_of_its_own();
@@ -4457,12 +4460,7 @@ mod tests {
             usage: wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let timed = |ahead: &dyn Fn(), own: &dyn Fn()| {
-            ahead();
-            let clock = GpuClock::start(&engine).expect("a device with a clock");
-            own();
-            clock.elapsed(&engine).expect("the clock read")
-        };
+        let timed = |ahead: &dyn Fn(), own: &dyn Fn()| least_took(&engine, ahead, own).expect("the clock read");
         let own = || {
             let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
             encoder.clear_buffer(&small, 0, None);
