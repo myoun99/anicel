@@ -32,6 +32,7 @@ import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart'
     show defaultCutCanvasSize;
 import 'package:anicel/src/services/fx_plugins/installed_fx_plugins.dart';
+import 'package:anicel/src/ui/brush/brush_stroke_preview_cache.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
@@ -1389,6 +1390,22 @@ void main() {
         final there = shownLanding(tester);
         final atFirst = await composite(tester);
 
+        // The brush list's swatches land on the engine as a finished
+        // stroke does, each a waited landing, and none of them is the
+        // float's: they are through before the count. ↩️Till 2026-12-18
+        // the first bake of the file never landed, and held every later
+        // one behind it (`BrushStrokePreviewCache.forgetEveryBake`).
+        var swatchesThrough = false;
+        unawaited(
+          BrushStrokePreviewCache.instance.debugEveryBakeThrough.then(
+            (_) => swatchesThrough = true,
+          ),
+        );
+        expect(
+          await settleAsync(tester, () => swatchesThrough),
+          isTrue,
+          reason: 'the brush list\'s swatches came back from the engine',
+        );
         final ledger = EngineTileLedger.instance;
         final waited = ledger.debugLandingsWaited;
         await carryBy(46, 34);

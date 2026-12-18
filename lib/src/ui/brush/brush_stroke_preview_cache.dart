@@ -74,6 +74,13 @@ class BrushStrokePreviewCache {
   /// all the same, and not passed on.
   Future<void> _lastBake = Future<void>.value();
 
+  /// Through once every bake asked for so far has come back ([_lastBake]):
+  /// each lands on the engine as a finished stroke does, a waited landing
+  /// (`EngineTileLedger.debugLandingsWaited`), and a test that counts
+  /// those waits for the brush list's before it counts.
+  @visibleForTesting
+  Future<void> get debugEveryBakeThrough => _lastBake;
+
   /// The cached sample for the key, or null (LRU touch on hit). Its image
   /// stays OWNED BY THE CACHE — callers that hold it across frames must
   /// [ui.Image.clone] it.
