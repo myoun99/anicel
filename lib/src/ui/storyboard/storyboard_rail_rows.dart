@@ -688,7 +688,7 @@ class _StoryboardRailRows {
     required Layer? head,
     required LayerKind kind,
   }) {
-    final standing = _in.selectedRow == address;
+    final standing = _in.sparedRow == address;
     return head == null
         ? _in.rowFilter.allowsRow(
             standing: standing,
@@ -765,7 +765,7 @@ class _StoryboardRailRows {
           hiddenSections: rail.hiddenSections,
           rowFilter: rail.rowFilter,
           attachFoldedRowIds: rail.attachFoldedRowIds,
-          standingLayerId: rail.selectedRow == address ? head.row.id : null,
+          standingLayerId: rail.sparedRow == address ? head.row.id : null,
           fxEnabledOf: (id) =>
               fxEnabledFromState(rail.layerFxStateOf?.call(id)),
         ) ==
@@ -786,7 +786,7 @@ class _StoryboardRailRows {
     return layer == null ||
         _in.rowFilter.allowsLayerRow(
           layer,
-          standing: _in.selectedRow == LayerRowAddress(layer.id),
+          standing: _in.sparedRow == LayerRowAddress(layer.id),
           fxEnabled:
               fxEnabledFromState(_in.layerFxStateOf?.call(layer.id)),
         );
@@ -803,7 +803,7 @@ class _StoryboardRailRows {
   /// chip starts filtering V rows with no change to the rule.
   bool _filterAllowsTrackRow(Track track) =>
       _in.rowFilter.allowsRow(
-        standing: _in.selectedRow == TrackRowAddress(track.id),
+        standing: _in.sparedRow == TrackRowAddress(track.id),
         fxEnabled:
             fxEnabledFromState(_in.trackFxStateOf?.call(track)),
       );
@@ -1512,10 +1512,10 @@ class _StoryboardRailRows {
                 ),
           // V-track selection (UI-R18 #6): tapping selects the track (its
           // playhead-index cut becomes active). The highlight says THIS ROW
-          // IS SELECTED — not "the active cut lives here", which is what the
+          // IS SELECTED ([StoryboardPanel.stoodRow], which the label hears
+          // itself) — not "the active cut lives here", which is what the
           // cut block's own active border already says, and which could light
           // at the same time as an S row.
-          active: _in.selectedRow == TrackRowAddress(track.id),
           onSelectTrack: _state.widget.onSelectTrack == null
               ? null
               : () => _state.widget.onSelectTrack!(track.id),

@@ -703,7 +703,6 @@ class _StoryboardRowsAndLabels {
   /// can do is a gesture on the strip (grips size the span, a press opens
   /// its term dialog).
   _RailLabel _transitionLabelOf(Track track, {bool chromeless = false}) {
-    final widget = _state.widget;
     final layer = track.transitionLayer;
     return (
       piece: _StoryboardRailHead(
@@ -711,7 +710,6 @@ class _StoryboardRowsAndLabels {
         rowId: layer.id,
         chromeless: chromeless,
         layer: layer,
-        active: widget.selectedRow == LayerRowAddress(layer.id),
         fxState: LayerFxState.on,
         metrics: _headMetrics(_state._rowHeights.transition),
         big: _state._railRows._standsBig(layer),
@@ -953,7 +951,6 @@ class _StoryboardRowsAndLabels {
         rowId: rowId,
         chromeless: chromeless,
         layer: head.layer,
-        active: widget.selectedRow == LayerRowAddress(rowId),
         // Its twirl — the timeline's camera row's — opens the row's lanes
         // under it (I-73 ④ⓔ): the camera's, which every camera has.
         hasLanes: true,
@@ -1029,7 +1026,6 @@ class _StoryboardRowsAndLabels {
     kind: row.kind,
     keyName: row.keyName,
     name: row.name,
-    active: _state.widget.selectedRow == LayerRowAddress(row.id),
     height: row.height,
     onSelectLayer: _state.widget.onSelectLayer,
     onSettledPress: _state.widget.onSettledPress,
@@ -1142,7 +1138,6 @@ class _StoryboardRowsAndLabels {
       // one level per 공정 folder above the row (I-99).
       depth: attachFolderLevelsAbove(head.row, head.cut.layers),
       layer: head.row,
-      active: widget.selectedRow == LayerRowAddress(rowId),
       // Its twirl — the timeline row's — opens the row's lanes under it
       // (I-73 ④ⓔ), the rows at its seat in every cut as one; a row riding
       // the conte opens its own (I-99), as on the timeline.
@@ -1308,7 +1303,6 @@ class _StoryboardRowsAndLabels {
         rowId: layer.id,
         chromeless: chromeless,
         layer: layer,
-        active: widget.selectedRow == LayerRowAddress(layer.id),
         fxState: widget.layerFxStateOf?.call(layer.id) ?? LayerFxState.on,
         metrics: _headMetrics(_state._rowHeights.se),
         big: _state._railRows._standsBig(layer),

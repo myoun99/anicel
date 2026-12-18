@@ -297,7 +297,14 @@ void main() {
         session.selectedRow,
         LayerRowAddress(trackConteRowId(trackId)),
       );
-      expect(headOf(tester, 'conte').active, isTrue);
+      expect(
+        find.descendant(
+          of: named('storyboard-selected-layer'),
+          matching: named('storyboard-layer-name-a-conte'),
+        ),
+        findsOneWidget,
+        reason: 'and it is the one lit',
+      );
     });
 
     testWidgets('stands in the rail\'s own columns: its fx, its eye and its '

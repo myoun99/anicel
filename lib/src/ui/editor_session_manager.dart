@@ -1810,10 +1810,10 @@ class EditorSessionManager extends ChangeNotifier
     }
     final trackBefore = selectedTrackId;
     editingSession.setSelectedTrackId(trackId);
-    if (standing.storeStoryboardRow(TrackRowAddress(trackId)) ||
-        selectedTrackId != trackBefore) {
-      notifyListeners();
-    }
+    standing.announceStand(
+      moved: standing.storeStoryboardRow(TrackRowAddress(trackId)),
+      more: selectedTrackId != trackBefore,
+    );
   }
 
   // --- Track-owned SE rows --------------------------------------------------
@@ -3920,12 +3920,14 @@ class EditorSessionManager extends ChangeNotifier
   /// every door that moves it passes, collaborators' and this class's own.
   /// The conte rows the selection and the rail's stand hold follow their
   /// rows' seats there too ([Standing.followConteSeats], F-322), and the cut
-  /// stood in is told ([Standing.followStoodCut]).
+  /// stood in and the rail's row are told ([Standing.followStoodCut],
+  /// [Standing.followRailRow]).
   void _followTheAnnouncement() {
     rowSelectionVerbs.followConteSeats();
     standing.followConteSeats();
     standing.followActiveLayer();
     standing.followStoodCut();
+    standing.followRailRow();
   }
 
   // --- Run-edge NEW FRAMES drag (UI-R8 [+] handle) --------------------------

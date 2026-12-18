@@ -400,11 +400,39 @@ class Standing {
   /// last told.
   void followStoodCut() => _stoodCutNews.follow();
 
+  /// The storyboard rail's row ([selectedRow]) as news, as
+  /// [stoodCutListenable] is the cut: for what shows which row that rail
+  /// stands on without hearing the whole session — told at the announcement
+  /// every door passes ([followRailRow]). Null where no track is there to
+  /// stand on. ⚠️Not [currentRowListenable], the row of whichever panel is
+  /// being worked in.
+  ///
+  /// 🔬A row picked on the conte's rail built the conte's whole host, 323 of
+  /// the pick's 600 builds, for a colour on two rows (card
+  /// a-conte-rail-pick-builds-the-host-and-the-canvas, 12-19).
+  ValueListenable<TimelineRowAddress?> get railRowListenable => _railRowNews;
+  late final _StandNews<TimelineRowAddress?> _railRowNews = _StandNews(
+    () => (_project.repository.currentProject?.tracks.isEmpty ?? true)
+        ? null
+        : selectedRow,
+  );
+
+  /// Tells [railRowListenable] the rail's row, where it moved since it last
+  /// told.
+  void followRailRow() => _railRowNews.follow();
+
+  /// The rail's row while the legend's filter spares it — the one thing a
+  /// stand changes of WHICH rows the storyboard shows — and null while no
+  /// filter is on.
+  TimelineRowAddress? get railRowTheFilterSpares =>
+      _railView.rowFilter.value.isActive ? selectedRow : null;
+
   void dispose() {
     _working.dispose();
     currentRowListenable.dispose();
     _activeLayerNews.dispose();
     _stoodCutNews.dispose();
+    _railRowNews.dispose();
   }
 
   /// The TIMELINE's own row, the way [_storyboardRow] is the rail's: the
@@ -1186,9 +1214,7 @@ class Standing {
           _timeline.editingSession.setSelectedTrackId(owner.id);
           trackMoved = true;
         }
-        if (storeStoryboardRow(row) || trackMoved) {
-          _changes.notifyChanged();
-        }
+        announceStand(moved: storeStoryboardRow(row), more: trackMoved);
       case LaneRowAddress():
         // R10 #19: a property row is a row you can be ON. The rail's own
         // highlight resolves it to the containing V row, like any other
@@ -1206,9 +1232,7 @@ class Standing {
         // camera row's press stands through here without [standOnRow]'s T10
         // guard (the host's `_pressCameraCut`), so this is its one drop.
         _selection.clearFrameRangeSelection();
-        if (storeStoryboardRow(row)) {
-          _changes.notifyChanged();
-        }
+        announceStand(moved: storeStoryboardRow(row), more: false);
       case TrackRowAddress(:final trackId):
         _selectTrackCutAtPlayhead(trackId);
     }
@@ -1405,9 +1429,16 @@ class Standing {
     // its layer row repaints the rail even when nothing else changed —
     // "already active is free" stays true for the session notify.
     publishCurrentRow();
-    if (cleared || (stood && _aStandChangesTheRows)) {
+    announceStand(moved: stood, more: cleared);
+  }
+
+  /// Announces a stand that [moved] a row — as no more than that, unless it
+  /// changed [more] or changes the rows themselves
+  /// ([_aStandChangesTheRows]).
+  void announceStand({required bool moved, required bool more}) {
+    if (more || (moved && _aStandChangesTheRows)) {
       _changes.notifyChanged();
-    } else if (stood) {
+    } else if (moved) {
       _changes.notifyStood();
     }
   }

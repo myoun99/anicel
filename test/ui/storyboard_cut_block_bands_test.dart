@@ -538,7 +538,7 @@ void main() {
               project: project,
               stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
               playheadFrame: playhead,
-              selectedRow: on,
+              stoodRow: AlwaysStoppedAnimation(on),
               currentRowHooks: TimelineCurrentRowHooks(
                 currentRow: current ?? nowhere,
               ),

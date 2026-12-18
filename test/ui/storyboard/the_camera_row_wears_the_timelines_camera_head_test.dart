@@ -115,6 +115,13 @@ void main() {
         ),
       );
 
+  /// The head's own plate, lit — what the rail shows of the row it stands on
+  /// (`RailStand`); the head is not built for it.
+  final lit = find.descendant(
+    of: label,
+    matching: find.named('storyboard-selected-layer'),
+  );
+
   /// What the head's eye shows — handed down past the head's keep
   /// (`RowEyes`), never the [TimelineLayerControlsRow.layer] the head was
   /// built for.
@@ -145,7 +152,7 @@ void main() {
       expect(session.activeCutId, b, reason: '⛔전제');
       expect(head(tester).layer.id, const LayerId('b-cam'));
       expect(head(tester).keyPrefix, 'storyboard');
-      expect(head(tester).active, isTrue, reason: 'the row stood on is lit');
+      expect(lit, findsOneWidget, reason: 'the row stood on is lit');
       expect(
         find.descendant(of: label, matching: find.text('Camera b')),
         findsOneWidget,
@@ -177,7 +184,7 @@ void main() {
           ..selectRow(const LayerRowAddress(LayerId('b-cel'))),
       );
       expect(session.activeCutId, b, reason: '⛔전제');
-      expect(head(tester).active, isFalse, reason: 'another row is stood on');
+      expect(lit, findsNothing, reason: 'another row is stood on');
 
       await tester.tap(
         find.descendant(of: label, matching: find.text('Camera b')),
@@ -185,7 +192,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(session.selectedRow, cameraRow);
-      expect(head(tester).active, isTrue);
+      expect(lit, findsOneWidget);
     });
 
     testWidgets('🚨its eye and its slider are its camera\'s — written to every '

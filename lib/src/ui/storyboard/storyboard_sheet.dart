@@ -55,9 +55,8 @@ class _StoryboardSheet {
     final stood = standing ?? _state.widget.currentRowHooks?.currentRow.value;
     var rowIndex = stood == null ? -1 : addresses.indexOf(stood);
     if (rowIndex == -1) {
-      rowIndex = _state.widget.selectedRow == null
-          ? -1
-          : addresses.indexOf(_state.widget.selectedRow!);
+      final stoodRow = _state.widget.stoodRow?.value;
+      rowIndex = stoodRow == null ? -1 : addresses.indexOf(stoodRow);
     }
     if (rowIndex == -1) {
       rowIndex = 0;

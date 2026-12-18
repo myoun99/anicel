@@ -2,9 +2,12 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
 import '../../models/layer_id.dart';
+import '../../models/timeline_row_address.dart';
 import 'berth_row.dart';
 
-/// THE LAYER STOOD ON, FOR THE ROWS OF A GRID — heard once, above them.
+/// WHERE THE STAND IS, FOR THE ROWS OF A RAIL — heard once, above them: the
+/// LAYER stood on over a grid, whose rows are layers, and the ROW stood on
+/// over the conte's rail, whose rows are addresses of their own.
 ///
 /// 🔬I-22-rest (11-01, S5_BA 컷352, 디버그): a stand changes one colour on
 /// two rows, and no grid is built again for it. So a row asks here whether
@@ -19,15 +22,21 @@ import 'berth_row.dart';
 /// row's plate, as it does its eye: one build a row, and a plate is one box.
 /// Told by what the grid builds, as it was, the rows would have to be laid
 /// again at every stand, about 2ms where this is two plates.
-class RailStand extends StatelessWidget {
-  const RailStand({super.key, required this.activeLayer, required this.child});
+///
+/// 🔬The conte's rail was told so until 12-19 (card
+/// a-conte-rail-pick-builds-the-host-and-the-canvas): a row
+/// picked on it built its whole host, 323 of the pick's 600 builds, for a
+/// colour on two rows.
+class RailStand<K extends Object> extends StatelessWidget {
+  const RailStand({super.key, required this.stood, required this.child});
 
-  final ValueListenable<LayerId?> activeLayer;
+  final ValueListenable<K?> stood;
   final Widget child;
 
   /// Whether the row at [context] is the one stood on — [context] rebuilt
-  /// when it stops or starts being; null where no kept row stands above or
-  /// no grid does (a row told by what builds it).
+  /// when it stops or starts being: the row of [address], or the layer its
+  /// berth wears where it is given none. Null where no kept row stands
+  /// above or no rail does (a row told by what builds it).
   ///
   /// ⛔The berth is heard only under a grid's stand. 🔬Card
   /// a-cut-change-rebuilds-the-conte-seats-looking-up-every-layer (12-09):
@@ -36,46 +45,46 @@ class RailStand extends StatelessWidget {
   /// layer each conte seat and the camera row wore, the cut stood in's, so
   /// every cut a scrub crossed built each of their plates and painted each
   /// label again whole, its names and its chips, for an answer of null.
-  static bool? standsOnRow(BuildContext context) {
-    if (context.getInheritedWidgetOfExactType<_StoodLayer>() == null) {
+  static bool? standsOnRow(
+    BuildContext context, {
+    TimelineRowAddress? address,
+  }) {
+    if (address != null) {
+      return _standsOn<TimelineRowAddress>(context, address);
+    }
+    if (context.getInheritedWidgetOfExactType<_Stood<LayerId>>() == null) {
       return null;
     }
     final layerId = BerthRow.of(context)?.id;
-    if (layerId == null) {
-      return null;
-    }
-    final stand = InheritedModel.inheritFrom<_StoodLayer>(
-      context,
-      aspect: layerId,
-    );
-    return stand == null ? null : stand.layerId == layerId;
+    return layerId == null ? null : _standsOn<LayerId>(context, layerId);
+  }
+
+  static bool? _standsOn<K extends Object>(BuildContext context, K row) {
+    final stand = InheritedModel.inheritFrom<_Stood<K>>(context, aspect: row);
+    return stand == null ? null : stand.row == row;
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<LayerId?>(
-    valueListenable: activeLayer,
-    builder: (context, layerId, child) =>
-        _StoodLayer(layerId: layerId, child: child!),
+  Widget build(BuildContext context) => ValueListenableBuilder<K?>(
+    valueListenable: stood,
+    builder: (context, row, child) => _Stood<K>(row: row, child: child!),
     child: child,
   );
 }
 
-/// The stand as its dependents ask it: each by the layer its row stands for,
-/// so a stand wakes the row it left and the row it reached.
-class _StoodLayer extends InheritedModel<LayerId> {
-  const _StoodLayer({required this.layerId, required super.child});
+/// The stand as its dependents ask it: each by what its row is, so a stand
+/// wakes the row it left and the row it reached.
+class _Stood<K extends Object> extends InheritedModel<K> {
+  const _Stood({required this.row, required super.child});
 
-  final LayerId? layerId;
+  final K? row;
 
   @override
-  bool updateShouldNotify(_StoodLayer oldWidget) =>
-      oldWidget.layerId != layerId;
+  bool updateShouldNotify(_Stood<K> oldWidget) => oldWidget.row != row;
 
   @override
   bool updateShouldNotifyDependent(
-    _StoodLayer oldWidget,
-    Set<LayerId> dependencies,
-  ) =>
-      dependencies.contains(oldWidget.layerId) ||
-      dependencies.contains(layerId);
+    _Stood<K> oldWidget,
+    Set<K> dependencies,
+  ) => dependencies.contains(oldWidget.row) || dependencies.contains(row);
 }

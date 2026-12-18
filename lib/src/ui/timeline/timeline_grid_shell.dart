@@ -91,8 +91,8 @@ class TimelineGridShell extends StatelessWidget {
           // set to 「없음」 still scrolled both grids (found by F-351's pin).
           child: PanelPanDriver(
             controllers: controllers,
-            child: RailStand(
-              activeLayer: activeLayer,
+            child: RailStand<LayerId>(
+              stood: activeLayer,
               child: RailEyes.forLayers(
                 layers,
                 stack: layers,

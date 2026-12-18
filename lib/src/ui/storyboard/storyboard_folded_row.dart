@@ -100,7 +100,7 @@ class _StoryboardFolded {
     return (
       height: slot.height,
       snapshot: snapshot,
-      rail: strip.rail,
+      rail: () => _state._underTheStand(strip.rail()),
       frames: strip.frames,
       dashes: _StoryboardRailRows._dashedOn(slot, entries),
     );

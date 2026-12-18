@@ -117,7 +117,7 @@ void main() {
     _pressRow(tester, _seRow(tester), 12);
     await tester.pumpAndSettle();
     expect(
-      _panel(tester).selectedRow,
+      _panel(tester).stoodRow!.value,
       _seRow(tester),
       reason: 'the press activated a cut; the V row must not steal the row',
     );
@@ -125,6 +125,6 @@ void main() {
 
     _pressRow(tester, _cutRow(tester), 12);
     await tester.pumpAndSettle();
-    expect(_panel(tester).selectedRow, _cutRow(tester));
+    expect(_panel(tester).stoodRow!.value, _cutRow(tester));
   });
 }
