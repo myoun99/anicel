@@ -621,7 +621,10 @@ fn a_probe_run_leaves_out_the_jobs_on_the_turn_it_waited_to_have_back() {
 // (`GpuClock`): what another handed the GPU ahead of the run, which the
 // run's waits wait out, is not the device's pace. 🔬By the body's own
 // clock, beside bursts of another's work handed unwaited, the Surface's
-// pace read up to thirty times slower (device.rs's `GpuClock`).
+// pace read up to thirty times slower (device.rs's `GpuClock`). The work
+// handed ahead is grown till it holds the GPU well past the run's own —
+// ↩️a gigabyte cleared, fixed, till 12-18: the main PC's GPU cleared it in
+// 1.8 ms on a release run, and the premise fell there (관제 20:2x).
 #[test]
 fn a_probe_run_leaves_out_the_work_handed_the_gpu_ahead_of_it() {
     use super::pace::{PROBE, runs};
@@ -639,21 +642,30 @@ fn a_probe_run_leaves_out_the_work_handed_the_gpu_ahead_of_it() {
         usage: wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
-    let ahead = || {
+    let ahead = |clears: u32| {
         let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        for _ in 0..16 {
+        for _ in 0..clears {
             encoder.clear_buffer(&cleared, 0, None);
         }
         engine.queue.submit([encoder.finish()]);
     };
-    let clock = GpuClock::start(engine).expect("a device with a clock");
-    ahead();
-    let heavy = clock.elapsed(engine).expect("the clock read").as_secs_f64();
-    assert!(heavy >= 0.004, "⛔premise: 1 GB cleared in {heavy} s");
     let mut run = runs(engine, &plugin, 16);
-    ahead();
+    let alone = run(256).expect("the device ran the probe");
+    let past = (8.0 * alone).max(0.001);
+    let mut clears = 16;
+    let heavy = loop {
+        let clock = GpuClock::start(engine).expect("a device with a clock");
+        ahead(clears);
+        let heavy = clock.elapsed(engine).expect("the clock read").as_secs_f64();
+        if heavy >= past || clears >= 1 << 12 {
+            break heavy;
+        }
+        clears *= 2;
+    };
+    assert!(heavy >= past, "⛔premise: {clears} clears of 64 MB in {heavy} s, the run {alone} s alone");
+    ahead(clears);
     let own = run(256).expect("the device ran the probe");
-    assert!(own * 2.0 < heavy, "{own} s its own, behind {heavy} s handed ahead");
+    assert!(own * 2.0 < heavy, "{own} s its own ({alone} s alone), behind {heavy} s handed ahead");
 }
 
 /// `words`, a picture over `whole` — (left, top, right, bottom) — at
