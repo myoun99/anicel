@@ -624,12 +624,12 @@ fn a_probe_run_leaves_out_the_jobs_on_the_turn_it_waited_to_have_back() {
 // pace read up to thirty times slower (device.rs's `GpuClock`). The work
 // handed ahead holds the GPU well past the run's own, as long as this
 // machine's GPU takes (`clears_past`) — the run held to it read alone
-// right beside it, in one pair of a few at the least
-// (`testing::one_pair_holds`).
+// right beside it, the least of a few runs (`testing::least_took`), in
+// one pair of many at the least (`testing::one_pair_holds`).
 #[test]
 fn a_probe_run_leaves_out_the_work_handed_the_gpu_ahead_of_it() {
     use super::pace::{PROBE, runs};
-    use crate::testing::{one_pair_holds, took_once};
+    use crate::testing::{least_took, one_pair_holds};
     use std::time::Duration;
     let turn = a_device_of_its_own();
     let engine = &turn.engine();
@@ -646,7 +646,7 @@ fn a_probe_run_leaves_out_the_work_handed_the_gpu_ahead_of_it() {
     assert!(took >= past, "⛔premise: {count} clears of 64 MB in {took:?}, the run {alone} s alone");
     let held = one_pair_holds(
         || {
-            let heavy = took_once(engine, &|| {}, &|| ahead.submit(engine)).expect("the clock read");
+            let heavy = least_took(engine, &|| {}, &|| ahead.submit(engine)).expect("the clock read");
             ahead.submit(engine);
             (heavy.as_secs_f64(), run(256).expect("the device ran the probe"))
         },

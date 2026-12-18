@@ -4441,9 +4441,11 @@ mod tests {
     // the head of its submit, or flushed ahead of it. In a body handed over
     // unwaited it encodes on no encoder of theirs: what it left there would
     // be submitted told to no clock. Each read is held to the work ahead
-    // read alone right beside it, in one pair of a few at the least
-    // (`testing::one_pair_holds`): the GPU is the machine's, and another's
-    // work read with either of a pair is no fault of the clock's.
+    // read alone right beside it — the least of a few runs
+    // (`testing::least_took`), what it is held to read once —, in one pair
+    // of many at the least (`testing::one_pair_holds`): the GPU is the
+    // machine's, and another's work read with a pair is no fault of the
+    // clock's.
     #[test]
     fn a_body_s_gpu_clock_reads_its_own_submits_alone() {
         use super::{Encoding, GpuClock, Open, Sent};
@@ -4469,11 +4471,12 @@ mod tests {
         };
         // The work ahead holds the GPU many times the body's own, as long
         // as this machine's GPU takes (`clears_past`).
-        let past = (least_took(&engine, &|| {}, &own).expect("the clock read") * 16).max(Duration::from_millis(4));
+        let least = |own: &dyn Fn()| least_took(&engine, &|| {}, own).expect("the clock read");
+        let past = (least(&own) * 16).max(Duration::from_millis(4));
         let ahead = crate::testing::clears_past(&engine, past).expect("a device with a clock");
         assert!(ahead.took >= past, "⛔premise: {} clears of 64 MB in {:?}", ahead.count, ahead.took);
         let heavy = || ahead.submit(&engine);
-        let alone = || read(&|| {}, &heavy);
+        let alone = || least(&heavy);
         // What `body` tells, run in a body handed over unwaited.
         let in_a_body = |body: Box<dyn FnOnce(&Engine) -> Option<Duration> + Send>| {
             let (tell, told) = std::sync::mpsc::channel();
