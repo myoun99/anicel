@@ -984,9 +984,8 @@ pub unsafe extern "C" fn gpu_engine_stroke_land_blur_unwaited(
     // SAFETY: what `put` holds is let go of on the engine's thread, after
     // it; `told` is one any thread may call (the function's contract).
     let given = unsafe { pool.lands_unwaited(engine, (Cel(cel), count), (told, number), put) };
-    let landed = given.into_iter().map(|at| (Change::Inked, Some(at), None)).collect();
     // SAFETY: see the function's contract.
-    unsafe { reported(Some(landed), places, changes, inks) }
+    unsafe { reported_on_their_way(given, places, changes, inks) }
 }
 
 /// Lays `stroke` on the `count` tiles asked — `asks` their column and row,
@@ -1088,9 +1087,8 @@ pub unsafe extern "C" fn gpu_engine_stroke_land_unwaited(
     // SAFETY: what `put` holds is let go of on the engine's thread, after
     // it; `told` is one any thread may call (the function's contract).
     let given = unsafe { pool.lands_unwaited(engine, (Cel(cel), count), (told, number), put) };
-    let landed = given.into_iter().map(|at| (Change::Inked, Some(at), None)).collect();
     // SAFETY: see the function's contract.
-    unsafe { reported(Some(landed), places, changes, inks) }
+    unsafe { reported_on_their_way(given, places, changes, inks) }
 }
 
 /// What each of the `count` tiles a stroke's landings put — `tiles`, each
@@ -1262,6 +1260,26 @@ pub(crate) unsafe fn reported(
         }
     }
     landed.len() as isize
+}
+
+/// [`reported`] of the places a landing with no wait was given
+/// ([`Pool::lands_unwaited`]): each inked, and where its ink lies not said
+/// — nothing has asked the GPU.
+///
+/// 🚨ONE TAIL (rule of three, 공통 2026-12-19): a stroke's step, a blur's
+/// and the letters' plate each spelled it, and a stamp's came.
+///
+/// # Safety
+/// As [`reported`]'s.
+pub(crate) unsafe fn reported_on_their_way(
+    given: Vec<TileAt>,
+    places: *mut u32,
+    changes: *mut u8,
+    inks: *mut i32,
+) -> isize {
+    let landed = given.into_iter().map(|at| (Change::Inked, Some(at), None)).collect();
+    // SAFETY: see the function's contract.
+    unsafe { reported(Some(landed), places, changes, inks) }
 }
 
 /// A change as the app reads one: 0 the same, 1 inked, 2 cleared.
@@ -1715,6 +1733,73 @@ pub unsafe extern "C" fn gpu_engine_stamp_land(
         // SAFETY: see the function's contract.
         unsafe { reported(landed, places, changes, inks) }
     })
+}
+
+/// [`gpu_engine_stamp_land`] unasked whether a result is the tile under it,
+/// with no wait for its caller, as [`gpu_engine_stroke_land_unwaited`] lands
+/// a stroke's step: the places are booked here, and the picture over them
+/// made and put on the engine's thread ([`Pool::lands_unwaited`], which says
+/// how `told` is called with `number`). Writes each one's `places` and
+/// `changes` — inked, every one — and returns how many it gave a slot, the
+/// first of them.
+///
+/// 🚨WHY UNWAITED (card the-ui-isolate-still-waits-for-the-gpu-in-places,
+/// 2026-12-19): a cel's texts are laid over it as it is drawn — under the
+/// pen a tile at a time, and again at the first build after each commit —,
+/// and each plate waited for the GPU there. The finish told of later
+/// ([`gpu_engine_stamp_finish_unwaited`]) answers no build: it has no tile
+/// to show till the GPU has said.
+///
+/// # Safety
+/// As [`gpu_engine_stamp_land`]'s, `landing`, `composite`, `picture` and
+/// `mask` let go of after this; `told` is one any thread may call.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn gpu_engine_stamp_land_unwaited(
+    landing: *const StampLanding,
+    engine: *const Engine,
+    composite: *const Composite,
+    pool: *mut Pool,
+    cel: u32,
+    picture: *const StampPicture,
+    left: i32,
+    top: i32,
+    within: *const i32,
+    asks: *const i32,
+    under: *const u32,
+    count: usize,
+    opacity: u32,
+    mode: u32,
+    mask: *const MaskPlane,
+    places: *mut u32,
+    changes: *mut u8,
+    inks: *mut i32,
+    told: Listener,
+    number: u64,
+) -> isize {
+    // SAFETY: see the function's contract.
+    let asked = unsafe { asked_of(asks, under, count, &*pool) };
+    // SAFETY: see the function's contract.
+    let (engine, pool, within) = unsafe { (&*engine, &mut *pool, *within.cast::<[i32; 4]>()) };
+    let put = move |engine: &Engine, writing: &Writing| {
+        // SAFETY: each is let go of on this thread, after this (the
+        // function's contract).
+        let (landing, composite, picture, mask) = unsafe { (&*landing, &*composite, &*picture, mask.as_ref()) };
+        let mask = mask.map(MaskPlane::mask);
+        let laid = Laid { opacity, mode, mask: mask.as_ref() };
+        let boxed = picture.boxed()?;
+        let source = Source::Picture { picture: &boxed, at: (left, top), within };
+        let mut encoding = Encoding::new(engine);
+        let out = landing.made_on(&mut encoding, engine, (composite, writing.pages()), &source, &asked, &laid)?;
+        let put = writing.put_from_on(&mut encoding, engine, &out, 0..asked.len());
+        encoding.submit();
+        put
+    };
+    // SAFETY: what `put` holds is let go of on the engine's thread, after
+    // it; `told` is one any thread may call (the function's contract).
+    let given = unsafe { pool.lands_unwaited(engine, (Cel(cel), count), (told, number), put) };
+    // SAFETY: see the function's contract.
+    unsafe { reported_on_their_way(given, places, changes, inks) }
 }
 
 /// What a finish is told by: its landing finished, or nothing.

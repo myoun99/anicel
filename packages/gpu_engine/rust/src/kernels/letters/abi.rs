@@ -17,9 +17,8 @@ use read_fonts::model::Blob;
 use crate::device::{Engine, hands_bytes, let_go_bytes, taken_bytes};
 use crate::fail;
 use crate::kernels::composite::Composite;
-use crate::kernels::dab::abi::reported;
+use crate::kernels::dab::abi::reported_on_their_way;
 use crate::kernels::pool::{Cel, Pool, Writing};
-use crate::kernels::write::Change;
 use crate::told::Listener;
 
 use super::glyphs::{Affine, Cluster, Faces, Family, Paint, Placed, Run, Shape, WEIGHTS};
@@ -611,7 +610,6 @@ pub unsafe extern "C" fn gpu_engine_letters_land(
     // SAFETY: what `put` holds is let go of on the engine's thread, behind
     // it; `told` is one any thread may call (the function's contract).
     let given = unsafe { pool.lands_unwaited(engine, (Cel(cel), count), (told, number), put) };
-    let landed = given.into_iter().map(|at| (Change::Inked, Some(at), None)).collect();
     // SAFETY: see the function's contract.
-    unsafe { reported(Some(landed), places, changes, inks) }
+    unsafe { reported_on_their_way(given, places, changes, inks) }
 }
