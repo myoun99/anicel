@@ -27,6 +27,7 @@ mod tests;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::{Dab, KeptPlans, Paper, StrokeTile, TILE, Written, of_pages, on_pages};
 use crate::device::Engine;
@@ -156,6 +157,9 @@ pub(crate) struct Blurs {
     /// dispatch alternates with it: each grown, never shrunk.
     between: Option<wgpu::Buffer>,
     second: Option<wgpu::Buffer>,
+    /// The bytes of the two above, counted where they change: what any
+    /// thread may read ([`Blurs::bytes_at`]).
+    counted: AtomicU64,
 }
 
 /// The pixels the blur of `region` at box radius `radius` reads, [left, top,
@@ -413,6 +417,7 @@ impl Blurs {
             plans: KeptPlans::new(engine),
             between: None,
             second: None,
+            counted: AtomicU64::new(0),
         })
     }
 
@@ -465,12 +470,27 @@ impl Blurs {
     }
 
     /// The bytes it keeps between its strokes (`between`, `second`).
+    #[cfg(test)]
     pub(crate) fn bytes(&self) -> u64 {
-        [&self.between, &self.second]
-            .into_iter()
-            .flatten()
-            .map(wgpu::Buffer::size)
-            .sum()
+        self.counted.load(Ordering::Relaxed)
+    }
+
+    /// The bytes `blurs` keeps between its strokes, on any thread: its count
+    /// alone is read, whatever the engine's thread does with the rest of it
+    /// meanwhile.
+    ///
+    /// # Safety
+    /// `blurs` is live.
+    pub(crate) unsafe fn bytes_at(blurs: *const Self) -> u64 {
+        // SAFETY: see the function's contract; no reference is made to the
+        // blurs, which a body of the engine's thread may be changing.
+        unsafe { &*std::ptr::addr_of!((*blurs).counted) }.load(Ordering::Relaxed)
+    }
+
+    /// Counts what it keeps now ([`Blurs::bytes_at`]).
+    fn count(&self) {
+        let kept = [&self.between, &self.second].into_iter().flatten();
+        self.counted.store(kept.map(wgpu::Buffer::size).sum(), Ordering::Relaxed);
     }
 
     /// Lets go of what it keeps between its strokes: the OS says memory is
@@ -478,6 +498,7 @@ impl Blurs {
     pub(crate) fn let_go(&mut self) {
         self.between = None;
         self.second = None;
+        self.count();
     }
 
     /// `blur`, the passes going by `route` and a dab binding no more than
@@ -537,6 +558,7 @@ impl Blurs {
         if let Some(bytes) = by_passes {
             grown(engine, &mut self.second, bytes, "blur between second");
         }
+        self.count();
         let white: Vec<Dab> = dabs.iter().map(|(dab, _)| *dab).collect();
         // Each dab's block, after the plan's own words: where it starts
         // among the blocks.

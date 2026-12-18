@@ -784,14 +784,19 @@ pub unsafe extern "C" fn gpu_engine_blurs_free(blurs: *mut Blurs) {
     unsafe { let_go(blurs) };
 }
 
-/// The bytes `blurs` keeps between its strokes.
+/// The bytes `blurs` keeps between its strokes ([`Blurs::bytes_at`]):
+/// asked on any thread, waiting for no turn of the engine's — a rub on its
+/// way may be making them.
+///
+/// ↩️Till 2026-12-19 the buffers themselves were read where it was called,
+/// which was safe between strokes alone, pen-up waiting for every rub.
 ///
 /// # Safety
 /// `blurs` is live.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_blurs_bytes(blurs: *const Blurs) -> u64 {
     // SAFETY: see the function's contract.
-    unsafe { &*blurs }.bytes()
+    unsafe { Blurs::bytes_at(blurs) }
 }
 
 /// Lets go of what `blurs` keeps between its strokes — buffers, so on
