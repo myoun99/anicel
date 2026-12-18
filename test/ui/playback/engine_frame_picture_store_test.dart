@@ -406,13 +406,13 @@ void main() {
     )>{
       'patch': (store, frame) async =>
           store.patch(from: 'a', to: 'b', rect: rect, frame: frame),
-      'patchThrough': (store, frame) => store.patchThrough(
-        from: 'a',
-        to: 'b',
-        rect: rect,
-        frame: frame,
-        stands: () => true,
-      ),
+      'patchThrough': (store, frame) async =>
+          await store.patchThrough(
+            into: () => (from: 'a', to: 'b'),
+            rect: rect,
+            frame: frame,
+          ) ==
+          'b',
     };
 
     for (final MapEntry(key: route, value: write) in routes.entries) {
@@ -553,15 +553,13 @@ void main() {
 
       expect(
         await store.patchThrough(
-          from: 'a',
-          to: 'b',
+          into: () => (from: 'a', to: 'b'),
           rect: rect,
           frame: frameOfRows([
             runOf(key, drew, told),
           ], (_) => cel(5, marked: (-20, 10, 40, 50))),
-          stands: () => true,
         ),
-        isTrue,
+        'b',
       );
       expect(store.peek('b'), same(laid), reason: '⛔premise: written in');
       expect(heard.last, isFalse, reason: '⛔premise: the step drew');
@@ -608,8 +606,7 @@ void main() {
       heard.clear();
       expect(
         await store.patchThrough(
-          from: 'a',
-          to: 'b',
+          into: () => (from: 'a', to: 'b'),
           rect: rect,
           frame: frameOfRows(
             rows,
@@ -618,9 +615,8 @@ void main() {
               cel(5, marked: (-20, 10, 40, 50), over: const [-1, 0]),
             ),
           ),
-          stands: () => true,
         ),
-        isTrue,
+        'b',
       );
       final copy = store.peek('b')!;
       expect(copy, isNot(same(laid)), reason: '⛔premise: a copy');
@@ -658,19 +654,60 @@ void main() {
       final patched = GpuScreen.debugMade;
       expect(
         await store.patchThrough(
-          from: 'a',
-          to: 'b',
+          into: () => (from: 'a', to: 'b'),
           rect: rect,
           frame: frameOfRows([
             runOf(key, runner, told),
           ], (_) => cel(5, marked: (-20, 10, 40, 50))),
-          stands: () => true,
         ),
-        isTrue,
+        'b',
       );
       expect(store.peek('b'), same(laid), reason: '⛔premise: in place');
       expect(runner.renders, 2, reason: '⛔premise: met again');
       expect(GpuScreen.debugMade - patched, 0);
+      laid.release();
+    });
+
+    // 🚨관제 12-19 03:2x: a write whose steps have run goes in though the
+    // frame moved on meanwhile — a stroke that landed moves the picture
+    // shown to the key it lands as. ↩️It went in nowhere where the picture
+    // was no more under the key it was asked from.
+    test('a patch through a step goes in from the key its picture moved to '
+        'while the step ran, where the writer says so then', () async {
+      void told({required bool failed}) {}
+      final runner = ShiftingFxPlugin(by: 1);
+      final store = storeOf();
+      final laid = (await store.lay(
+        'a',
+        frameOfRows([runOf(key, runner, told)], (_) => cel(5)),
+      ))!..hold();
+      var from = 'a';
+      var rounds = 0;
+
+      final went = await store.patchThrough(
+        into: () {
+          if (rounds++ == 1) {
+            // The step has run: the picture moved meanwhile.
+            expect(store.move(from: 'a', to: 'c'), isTrue);
+            from = 'c';
+          }
+          return (from: from, to: 'b');
+        },
+        rect: rect,
+        frame: frameOfRows([
+          runOf(key, runner, told),
+        ], (_) => cel(5, marked: (-20, 10, 40, 50))),
+      );
+      expect(rounds, 2, reason: '⛔premise: a round met the step, one ran it');
+      expect(went, 'b');
+      expect(store.peek('b'), same(laid));
+      final whole = (await store.lay(
+        'd',
+        frameOfRows([
+          runOf(key, runner, told),
+        ], (_) => cel(5, marked: (-20, 10, 40, 50))),
+      ))!;
+      expect(shownBy(laid), shownBy(whole), reason: 'the step in it');
       laid.release();
     });
   });

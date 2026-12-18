@@ -1461,8 +1461,21 @@ class _FramePictureViewState extends State<FramePictureView>
 
   /// [_writeIn] of a frame that waits for its plugins: the screen stays on
   /// the picture as it is until they have run (🗣️I-132-Q34 a), one write at
-  /// a time — the steps meanwhile go in together, in the next. A step whose
-  /// frame stands no more by then does not go in.
+  /// a time — the steps meanwhile go in together, in the next.
+  ///
+  /// 🚨A WRITE THAT HAS RUN GOES IN THOUGH THE FRAME MOVED ON MEANWHILE
+  /// (관제 12-19 03:2x, reading I-132-Q34 a 「결과가 올 때까지 그 프레임의 직전
+  /// 완성 그림에 머문다」: the result finished meanwhile is that picture):
+  /// it is newer than the one shown, and the next write takes all that
+  /// moved since it was asked. It goes in nowhere where this view took
+  /// another picture since ([_whereItGoes]) — no older one over a newer.
+  /// ↩️A write whose live rows were handed anew before its steps had run
+  /// went in nowhere (ef44c1e56, 2026-10-30 — the session's, never the
+  /// user's): on the Galaxy Tab a camera lens blur takes 34 s, and a hand
+  /// that drew again sooner saw none of its strokes till it stopped (🔬
+  /// 검증/메인PC 12-19 02:54, two strokes 23 s apart: the first came with
+  /// the second at 61.9 s, where it had come at 43.5 s before the lens ran
+  /// apart).
   void _writeThrough(Rect dirty) {
     _owed = _owed?.expandToInclude(dirty) ?? dirty;
     unawaited(_writesThrough.ask());
@@ -1471,30 +1484,48 @@ class _FramePictureViewState extends State<FramePictureView>
   /// What is owed written through the plugins into the picture of the frame
   /// shown — false where they threw, said.
   Future<bool> _writeWhatIsOwed() async {
-    final (owed, live, key) = (_owed!, _live!, _showing!);
+    final (owed, live, shown) = (_owed!, _live!, _shown);
     _owed = null;
-    // Whole, it holds what no patch could tell — this view's own
-    // ([FramePictureKey.standingOn]), as what no cel stores.
-    final to = _standing.whole ? key.standingOn(this) : _keptUnder(key, _held);
-    final bool went;
+    final FramePictureKey? went;
     try {
       went = await _store.patchThrough(
-        from: _keptAs!,
-        to: to,
+        into: () => mounted && shown != null && identical(_shown, shown)
+            ? _whereItGoes(live)
+            : null,
         rect: owed,
         frame: live,
         holds: _pictures.heldNodes,
-        stands: () => mounted && identical(_live, live),
       );
     } on Object catch (error, stack) {
       _report((error, stack), 'writing a step through its plugins');
       return false;
     }
-    if (went && mounted) {
+    if (went != null && mounted) {
       _pictures.giveWayToSteps();
-      _keepAs(to);
+      _keepAs(went);
     }
     return true;
+  }
+
+  /// Where a write of [live] through its frame's steps goes, from the
+  /// picture shown, once they have run: under the key the frame is shown
+  /// for where nothing moved since it was asked — else this view's own
+  /// ([FramePictureKey.standingOn]), a picture of what no key answers for.
+  /// Whole, it holds what no patch could tell: this view's own too.
+  ///
+  /// 🚨THE FRAME'S KEY ANSWERS WITH THE FRAME ALONE (관제 12-19 03:2x: 「보관
+  /// · 내보내기 · 재생은 지금처럼 맞는 판만」): what a write that the frame
+  /// moved on from made is the canvas's to show, and every other screen of
+  /// the frame — a shot, the line, a save — asks for its key.
+  ({FramePictureKey from, FramePictureKey to}) _whereItGoes(StackedFrame live) {
+    final key = _showing!;
+    final asItWas = _owed == null && identical(_live, live);
+    return (
+      from: _keptAs!,
+      to: asItWas && !_standing.whole
+          ? _keptUnder(key, _held)
+          : key.standingOn(this),
+    );
   }
 
   /// The picture to show, where the frame is not drawn as it stands: a
