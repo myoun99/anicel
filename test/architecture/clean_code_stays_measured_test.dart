@@ -2612,7 +2612,18 @@ void main() {
   /// against master (`0ce781ab1`) names this one and no other class. ⛔Not
   /// split to fit: the two layouts are the board's, beside the viewports
   /// and scrolls it owns.
-  const longClasses = 100;
+  ///
+  /// ⚠️100 → 101 on 2026-12-19, ONE name: `EngineFramePictureStore` crossed
+  /// (599 → 602) when a write through a frame's steps came to go in though
+  /// the frame moved on while they ran (관제 12-19 03:2x, I-132-Q34 a's
+  /// 「직전 완성 그림」 — a lens blur of 34 s on the Galaxy Tab): the store
+  /// asks its writer at each round where the write goes (`patchThrough`'s
+  /// `into`) and finds the picture under the key it lies at then. Its
+  /// history went to the canvas's note, beside the law it keeps.
+  /// 🔬`clean_code_diff` against the lane's last commit (`7ccc58f76`) names
+  /// this one and no other class. ⛔Not split to fit: the round's lookup is
+  /// the store's, beside the patch it lays.
+  const longClasses = 101;
 
   late CleanCodeScan scan;
   setUpAll(() {

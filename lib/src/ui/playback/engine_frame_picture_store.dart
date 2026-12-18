@@ -477,20 +477,15 @@ class EngineFramePictureStore<K extends Object> {
   /// [patch] of a frame that waits for its plugins: composed in once they
   /// have run, the picture as it is meanwhile — from and to the keys [into]
   /// says at each round, where it says any and a picture is under `from`
-  /// then. Answers the key it went in under: none where it did not.
-  ///
-  /// ↩️The keys were the ones it was asked with, and it went in nowhere
-  /// where the picture had moved off `from` by the time the steps had run
-  /// (ef44c1e56, 2026-10-30 — the session's, never the user's): a stroke
-  /// that landed meanwhile moves the picture shown to the key it lands as,
-  /// and a write it had waited the steps' run for went nowhere.
+  /// then (↩️what it was: `FramePictureView._writeThrough`). Answers the
+  /// key it went in under: none where it did not.
   Future<K?> patchThrough({
     required ({K from, K to})? Function() into,
     required ui.Rect rect,
     required StackedFrame frame,
     EngineChainHolds? holds,
   }) async {
-    ({K from, K to, _Entry entry})? at;
+    ({({K from, K to}) keys, _Entry entry})? at;
     // Its plug-ins' steps run first: nothing goes in until they have
     // (🗣️I-132-Q34 a).
     FxPluginRunsTold? told;
@@ -498,9 +493,7 @@ class EngineFramePictureStore<K extends Object> {
       () {
         final keys = into();
         final entry = keys == null ? null : _entries[keys.from];
-        at = keys == null || entry == null
-            ? null
-            : (from: keys.from, to: keys.to, entry: entry);
+        at = entry == null ? null : (keys: keys!, entry: entry);
         return entry == null
             ? null
             : _stepped(entry.picture, keys!.from, keys.to, frame, rect, holds);
@@ -516,7 +509,7 @@ class EngineFramePictureStore<K extends Object> {
     if (made == null || went == null) {
       return null;
     }
-    final (:from, :to, :entry) = went;
+    final (keys: (:from, :to), :entry) = went;
     made._told = {...made._told, ...?told};
     _stepTaken(entry, made, from: from, to: to);
     return to;

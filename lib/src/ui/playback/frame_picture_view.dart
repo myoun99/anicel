@@ -1470,12 +1470,13 @@ class _FramePictureViewState extends State<FramePictureView>
   /// moved since it was asked. It goes in nowhere where this view took
   /// another picture since ([_whereItGoes]) — no older one over a newer.
   /// ↩️A write whose live rows were handed anew before its steps had run
-  /// went in nowhere (ef44c1e56, 2026-10-30 — the session's, never the
-  /// user's): on the Galaxy Tab a camera lens blur takes 34 s, and a hand
-  /// that drew again sooner saw none of its strokes till it stopped (🔬
-  /// 검증/메인PC 12-19 02:54, two strokes 23 s apart: the first came with
-  /// the second at 61.9 s, where it had come at 43.5 s before the lens ran
-  /// apart).
+  /// went in nowhere, nor one whose picture a landing had moved to the key
+  /// it lands as, the store asked under the keys the write was asked with
+  /// (ef44c1e56, 2026-10-30 — the session's, never the user's): on the
+  /// Galaxy Tab a camera lens blur takes 34 s, and a hand that drew again
+  /// sooner saw none of its strokes till it stopped (🔬검증/메인PC 12-19
+  /// 02:54, two strokes 23 s apart: the first came with the second at
+  /// 61.9 s, where it had come at 43.5 s before the lens ran apart).
   void _writeThrough(Rect dirty) {
     _owed = _owed?.expandToInclude(dirty) ?? dirty;
     unawaited(_writesThrough.ask());
