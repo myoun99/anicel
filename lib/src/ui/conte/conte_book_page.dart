@@ -178,11 +178,14 @@ class ConteBookPage extends StatelessWidget {
   /// 🗣️conte-paper-follows-the-active-cut-and-the-playhead Q2 (유저
   /// 2026-12-14): 「타임시트처럼 위에 반투명으로 덮는다」. The paper still
   /// marks no cell being WORKED on (유저 2026-09-25, [_strata]) — this is
-  /// where the playhead stands, the timesheet's row.
+  /// where the playhead stands, the timesheet's row. Drawn live as the
+  /// timesheet's is (a-row-pick-breaks-the-timeline-dock-image, 12-18 —
+  /// [TickLayer.alwaysLive]).
   Widget _playhead(BuildContext context, List<Rect> Function() place) =>
       Positioned.fill(
         child: IgnorePointer(
           child: TickLayer.heard(
+            alwaysLive: true,
             child: CustomPaint(
               key: const ValueKey<String>('conte-playhead-overlay'),
               painter: SheetPlayheadPainter(

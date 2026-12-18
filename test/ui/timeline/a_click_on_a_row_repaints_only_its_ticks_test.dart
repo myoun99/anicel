@@ -17,8 +17,11 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart' show StoryboardPanel;
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/timeline/timeline_grid_sheet.dart';
 import 'package:anicel/src/ui/timeline/timeline_panel.dart';
+import 'package:anicel/src/ui/timeline/timeline_ruler_cut_end_boundary.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
+import 'package:anicel/src/ui/widgets/tick_layer.dart';
 
 import '../../helpers/named_finders.dart';
 import '../../helpers/repaint_strays.dart';
@@ -105,6 +108,10 @@ void main() {
     ),
   };
 
+  /// The rails whose grids lay their rows on the rows' sheet
+  /// ([TimelineRowsGridSheet]) — the conte lays its own.
+  const onTheRowsSheet = {'timeline\'s rail', 'x-sheet\'s header strip'};
+
   /// The app on [project], the rail [toggle] shows, and the still region
   /// its panel stands in.
   Future<RenderStillRaster> mount(WidgetTester tester, String? toggle) async {
@@ -173,6 +180,19 @@ void main() {
         await rest(tester);
       }
 
+      // The ruler's end marks stand on a live tick, the three rulers alike
+      // (`TimelineFrameRuler`): a drag moves them, and the conte's is laid
+      // out again for every row picked on its rail.
+      final ends = find.byType(RulerEndLine);
+      expect(ends, findsWidgets, reason: 'premise: the ruler ends the film');
+      for (final end in ends.evaluate()) {
+        expect(
+          end.findAncestorRenderObjectOfType<RenderTickBoundary>()?.alwaysLive,
+          isTrue,
+          reason: 'the end marks are drawn live',
+        );
+      }
+
       // The rail's panel is the one worked in, and its region has taken
       // the image it draws from.
       await click(tester.getCenter(find.named('$prefix${layer}0')));
@@ -195,6 +215,21 @@ void main() {
         0,
         reason: 'a row picked took its region\'s image again',
       );
+      // On the grids whose rows lie on the rows' sheet, the row the stand
+      // lights is drawn from an image of its own — a blit, not the sheet's
+      // lines drawn live (`TimelineRowsGridSheet`).
+      if (onTheRowsSheet.contains(rail)) {
+        final lit = find.descendant(
+          of: find.byType(TimelineRowsGridSheet),
+          matching: find.byType(StillRaster),
+        );
+        expect(lit, findsOneWidget, reason: 'the lit row stands alone');
+        expect(
+          tester.renderObject<RenderStillRaster>(lit).debugDrawnFromImage,
+          isTrue,
+          reason: 'the lit row is drawn from its image',
+        );
+      }
 
       // The frames picked as a cell, a key or the ruler picks them: the
       // first moves what the frame's verbs can do — the command bar's

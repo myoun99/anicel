@@ -532,10 +532,14 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
         // rest took its image again — 🔬14 picks, 14 images, none drawn twice
         // (test VM, the engine open); the real app the same (검증 11-21
         // 21:26). A tick is drawn live between what the region holds — the
-        // tool cursors' law on this panel (F-428).
+        // tool cursors' law on this panel (F-428) — and ALWAYS: one that
+        // stood still was taken back into the image, and the next pick was
+        // the region changed again (a-row-pick-breaks-the-timeline-dock-
+        // image, 12-18 — [TickLayer.alwaysLive]).
         Positioned.fill(
           child: IgnorePointer(
             child: TickLayer.heard(
+              alwaysLive: true,
               child: CustomPaint(
                 key: const ValueKey<String>('timesheet-playhead-overlay'),
                 painter: TimesheetPlayheadPainter(

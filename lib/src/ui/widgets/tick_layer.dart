@@ -106,11 +106,13 @@ class TickLayer extends StatefulWidget {
   /// host's, and a toolbar handed back as it was touches nothing. ↩️The
   /// tick the bar heard was its counter's line (`TickText`), until F-463
   /// took the counter off.
-  const TickLayer.heard({super.key, required Widget this.child})
-    : _kind = _Kind.heard,
-      facts = null,
-      builder = null,
-      alwaysLive = false;
+  const TickLayer.heard({
+    super.key,
+    required Widget this.child,
+    this.alwaysLive = false,
+  }) : _kind = _Kind.heard,
+       facts = null,
+       builder = null;
 
   /// A panel's HOST on a layer of its own — laid out, painted and described
   /// alone, as a tick is, for the same reasons — that a still region keeps
@@ -219,7 +221,10 @@ class _TickLayerState extends State<TickLayer> {
           alwaysLive: widget.alwaysLive,
           child: _laidOutAlone((_, _) => child),
         ),
-        _Kind.heard => _TickBoundary(child: child),
+        _Kind.heard => _TickBoundary(
+          alwaysLive: widget.alwaysLive,
+          child: child,
+        ),
         _Kind.host => LaidOutAlone(builder: (_, _) => child),
       },
     );
