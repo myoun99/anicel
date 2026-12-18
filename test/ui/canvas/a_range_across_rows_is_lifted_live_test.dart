@@ -34,7 +34,7 @@ import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/playback/playback_scope.dart';
 import 'package:anicel/src/services/selection_lift.dart'
-    show debugSelectionLiftsBuilt;
+    show debugSelectionLiftsBuilt, debugSelectionLiftsWaited;
 import 'package:anicel/src/services/viewport_transform_matrix.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_preset_panel.dart';
@@ -334,6 +334,41 @@ void main() {
       [(true, true), (true, true)],
       reason: 'A\'s and B\'s cels 0 and 1 moved, as 확정 was pressed over '
           'them',
+    );
+  });
+
+  // Card the-ui-isolate-still-waits-for-the-gpu-in-places, cell ③: the
+  // rows past the box's own were worked out ahead a row at a time, and each
+  // row's lift stood the window's thread for the GPU.
+  testWidgets('🚨the cels a confirm reaches past its box are lifted behind the '
+      'window with no wait for the GPU', (tester) async {
+    final session = await pump(tester);
+    final commands = await openTheBox(tester);
+    commands.editTransformValues((now) => now.copyWith(tx: 20));
+    await tester.pumpAndSettle();
+    final (lifts, waited) = (
+      debugSelectionLiftsBuilt,
+      debugSelectionLiftsWaited,
+    );
+
+    expect(
+      await windowBehind(tester, () async => commands.applyTransform()),
+      isNotNull,
+    );
+
+    expect(
+      (
+        debugSelectionLiftsBuilt - lifts,
+        debugSelectionLiftsWaited - waited,
+      ),
+      (2, 0),
+      reason: 'A\'s and B\'s cel 1, each lifted once and none waited for',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      (inked(session, a, '1', 75, 25), inked(session, b, '1', 125, 75)),
+      (true, true),
+      reason: 'the cels past the box moved with it',
     );
   });
 

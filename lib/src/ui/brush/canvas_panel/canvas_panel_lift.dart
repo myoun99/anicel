@@ -746,6 +746,88 @@ class _ConfirmRange {
     _RangeRow row,
     StampCarry? carry,
   ) {
+    final from = coordinator.currentSurfaceOf(row.key);
+    return _rowLanding(
+      coordinator,
+      row,
+      carry,
+      from: from,
+      lift: _rowLifted(buildSelectionLiftDabs, session, row, from),
+    );
+  }
+
+  /// [_workRow] with its lift told of and not waited for
+  /// ([buildSelectionLiftDabsOnceTold]): the work ahead's, a row at a time
+  /// behind the wait window — where each row's lift stood the window's own
+  /// thread for the GPU (card the-ui-isolate-still-waits-for-the-gpu-in-
+  /// places, cell ③, 2026-12-19). ⏳The box round a whole picture is still
+  /// waited for where its tiles do not know their ink
+  /// ([bitmapSurfaceContentBounds]).
+  Future<_RowWork> _workRowOnceTold(
+    BrushFrameEditingCoordinator coordinator,
+    _MoveSession session,
+    _RangeRow row,
+    StampCarry? carry,
+  ) async {
+    final from = coordinator.currentSurfaceOf(row.key);
+    return _rowLanding(
+      coordinator,
+      row,
+      carry,
+      from: from,
+      lift: await _rowLifted(
+        buildSelectionLiftDabsOnceTold,
+        session,
+        row,
+        from,
+      ),
+    );
+  }
+
+  /// [row]'s own pixels of [surface], lifted by [lift] — waited for, or
+  /// told: through the user's selection, else its whole picture.
+  T _rowLifted<T>(
+    T Function({
+      required CanvasSelectionRegion region,
+      required BitmapSurface surface,
+      required String liftId,
+      SelectionMaskOptions options,
+    })
+    lift,
+    _MoveSession session,
+    _RangeRow row,
+    BitmapSurface surface,
+  ) {
+    // A POSED ROW'S outline is taken back into the cel's artwork; a cel's
+    // own whole picture is already that ([_rowLanding]).
+    final userSelection = session.userSelection;
+    final userSelectionInArtwork = userSelection == null
+        ? null
+        : regionInArtworkSpace(region: userSelection, placement: row.placement);
+    return lift(
+      region:
+          userSelectionInArtwork ??
+          CanvasSelectionRegion.shape(
+            CanvasSelectionShape.wholePicture(
+              surface.pasteboard,
+              bitmapSurfaceContentBounds(surface),
+            ),
+          ),
+      surface: surface,
+      liftId: '${session.token}-${row.index}',
+      options: _state._brush.selectionMaskOptions,
+    );
+  }
+
+  /// What [row] lands as where its pixels were lifted as [lift] [from] the
+  /// picture its cel held: carried through what the box did ([carry]).
+  _RowWork _rowLanding(
+    BrushFrameEditingCoordinator coordinator,
+    _RangeRow row,
+    StampCarry? carry, {
+    required BitmapSurface from,
+    required SelectionLiftDabs? lift,
+  }) {
     // 🚨★★★**WHAT THE TRANSFORM DID — ALL OF IT.**
     //
     // 🗣️유저 2026-09-22, 실기: 「1과 2 동일한 그림 만들고 **이동+확대**하고
@@ -780,26 +862,8 @@ class _ConfirmRange {
     // rows placed differently. A cel's own whole picture is already its
     // artwork.
     final placement = row.placement;
-    final userSelection = session.userSelection;
-    final userSelectionInArtwork = userSelection == null
-        ? null
-        : regionInArtworkSpace(region: userSelection, placement: placement);
-    final surface = coordinator.currentSurfaceOf(row.key);
-    final lift = buildSelectionLiftDabs(
-      region:
-          userSelectionInArtwork ??
-          CanvasSelectionRegion.shape(
-            CanvasSelectionShape.wholePicture(
-              surface.pasteboard,
-              bitmapSurfaceContentBounds(surface),
-            ),
-          ),
-      surface: surface,
-      liftId: '${session.token}-${row.index}',
-      options: _state._brush.selectionMaskOptions,
-    );
     if (lift == null) {
-      return (from: surface, landing: null, laid: const []);
+      return (from: from, landing: null, laid: const []);
     }
     // ⚠️The SAME mapping the standing cel's float went through, on this
     // cel's own pixels — affine, quad or mesh, whichever the box was doing
@@ -813,11 +877,11 @@ class _ConfirmRange {
           );
     final laid = _landingDabs(lift.eraseDab, stamp);
     return (
-      from: surface,
+      from: from,
       landing: BrushLiftMoveHistoryCommand(
         coordinator: coordinator,
         frameKey: row.key,
-        preLiftSurface: surface,
+        preLiftSurface: from,
         landingDabs: laid,
         cacheInvalidationSink: _state.widget.cacheInvalidationSink,
       ),
@@ -827,7 +891,8 @@ class _ConfirmRange {
 
   /// 🗣️F-615 — the range's part of the work a confirm of [session] has
   /// ahead of it, asked as 확정 is pressed (`_CanvasPanelLift.confirmAhead`):
-  /// every row of the range past the session's own cels worked ([_workRow])
+  /// every row of the range past the session's own cels worked
+  /// ([_workRowOnceTold])
   /// and made ([BrushLiftMoveHistoryCommand.workAhead]), a row at a time
   /// with the screen's turn between, [celDone] told as each is — so the
   /// step lands what is already made.
@@ -847,7 +912,7 @@ class _ConfirmRange {
     final canvasSize = coordinator.sessionStore.canvasSize;
     for (final row in _rangeRows(session)) {
       await coordinator.frameStore.thawAhead(row.key, canvasSize: canvasSize);
-      final work = session.range[row.key] ??= _workRow(
+      final work = session.range[row.key] ??= await _workRowOnceTold(
         coordinator,
         session,
         row,
