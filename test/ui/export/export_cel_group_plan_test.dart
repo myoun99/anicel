@@ -2580,6 +2580,41 @@ void main() {
         'C3/_TSC3.png',
         'C3/_CUTC3_envelope.png',
       ]);
+
+      // 🗣️a-timesheet-exports-as-tdts-Q1 (유저 2026-12-18): 「겸용컷도
+      // 있으니까 참고될거임」 — a TDTS holds a sheet each of the group's
+      // cuts: ONE file, of its owner as the envelope is, called by the
+      // group's name, as the samples' `12-57.tdts`; under the cut scope too.
+      List<(String, String, String)> tdtsOf(ExportCelGroupPlan plan) => [
+        for (final sheet in plan.documents)
+          if (sheet.kind == ExportCelKind.timesheet)
+            (sheet.listedIn.id.value, sheet.of.id.value, sheet.fileName),
+      ];
+      final tdts = documents.copyWith(
+        sheetFormat: ExportTimesheetFormat.tdts,
+      );
+      expect(
+        tdtsOf(
+          buildExportCelGroupPlan(
+            project: project,
+            activeCutId: const CutId('c2'),
+            drawn: everyFrameDrawn,
+            spec: tdts.copyWith(scope: ExportScopeKind.project),
+          ),
+        ),
+        [('c1', 'c1', 'C1-C2/_TSC1-C2.tdts'), ('c3', 'c3', 'C3/_TSC3.tdts')],
+      );
+      expect(
+        tdtsOf(
+          buildExportCelGroupPlan(
+            project: project,
+            activeCutId: const CutId('c2'),
+            drawn: everyFrameDrawn,
+            spec: tdts.copyWith(scope: ExportScopeKind.cut),
+          ),
+        ),
+        [('c2', 'c1', '_TSC1-C2.tdts')],
+      );
     });
   });
 }

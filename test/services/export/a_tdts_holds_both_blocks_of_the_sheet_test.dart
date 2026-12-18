@@ -22,19 +22,28 @@ import 'package:anicel/src/services/export/xdts_builder.dart';
 /// 🗣️I-161-Q12 (유저 2026-11-07): 「TDTS 를 더한다」 — one file of a cut's
 /// sheet, its ACTION block (원화) in field 0 and its CELL block (동화) in
 /// field 4, in the shape of the user's own 66 TDTS sheets (card
-/// a-timesheet-exports-as-tdts). The fixture is made here, never a sample.
+/// a-timesheet-exports-as-tdts) — and 🗣️-Q1 (유저 2026-12-18): 「이거바탕으로
+/// 재현」, its dialog (3), camerawork (5), rings and books in the shape of
+/// the nine sheets the user handed over. The fixture is made here, never a
+/// sample.
 void main() {
   Layer cel(
     String id,
     List<(String name, int start, int length)> drawings, {
     LayerProcess process = LayerProcess.key,
+    InbetweenMark? ringOnFirst,
   }) => Layer(
     id: LayerId(id),
     name: id,
     mark: LayerMark(process: process),
     frames: [
-      for (final (name, _, length) in drawings)
-        Frame(id: FrameId('$id$name'), duration: length, name: name),
+      for (final (index, (name, _, length)) in drawings.indexed)
+        Frame(
+          id: FrameId('$id$name'),
+          duration: length,
+          name: name,
+          headMark: index == 0 ? ringOnFirst : null,
+        ),
     ],
     timeline: {
       for (final (name, start, length) in drawings)
@@ -55,10 +64,17 @@ void main() {
         name: 'S1',
         kind: LayerKind.se,
         frames: [
-          Frame(id: const FrameId('se-f'), duration: 4, name: 'あい'),
+          Frame(
+            id: const FrameId('se-f'),
+            duration: 3,
+            name: 'あい',
+            seName: '甲',
+          ),
+          Frame(id: const FrameId('se-g'), duration: 2, name: 'う'),
         ],
         timeline: {
-          2: const TimelineExposure.drawing(FrameId('se-f'), length: 4),
+          2: const TimelineExposure.drawing(FrameId('se-f'), length: 3),
+          8: const TimelineExposure.drawing(FrameId('se-g'), length: 2),
         },
       ),
       Layer(
@@ -68,7 +84,17 @@ void main() {
         frames: const [],
         timeline: const {},
         instructions: SplayTreeMap.of({
-          0: const InstructionEvent(instructionId: 'pan', length: 6),
+          0: const InstructionEvent(instructionId: 'pan', length: 3),
+          // An effect the TDTS's list names by level only (-Q2).
+          4: const InstructionEvent(instructionId: 'df', length: 2),
+          // What a span writes beside its term has no place in the field.
+          7: const InstructionEvent(
+            instructionId: 'ol',
+            length: 3,
+            text: 'O.L',
+            valueA: 'A',
+            valueB: 'B',
+          ),
         }),
       ),
     ],
@@ -84,12 +110,14 @@ void main() {
     ),
   ]);
 
-  String tdtsOf(Cut cut) => buildTdtsContent(
-    cut: cut,
-    cutLabel: cut.name,
-    episode: 'EP',
-    unnamedMark: InbetweenMark.one,
-  );
+  String tdtsOf(Cut cut) => tdtsFileContent([
+    tdtsTimeSheet(
+      cut: cut,
+      cutLabel: cut.name,
+      episode: 'EP',
+      unnamedMark: InbetweenMark.one,
+    ),
+  ]);
 
   Map<String, dynamic> jsonOf(String content) =>
       jsonDecode(content.substring(content.indexOf('\n') + 1))
@@ -173,7 +201,7 @@ void main() {
   test('a value is one data item of id 0 in font colour 0, with no ring', () {
     final table = tableOf(tdtsOf(both));
 
-    for (final fieldId in [0, 4]) {
+    for (final fieldId in [0, 3, 4, 5]) {
       for (final track in tracksOf(table, fieldId)) {
         for (final frame in track) {
           expect(frame['data'], [
@@ -188,8 +216,8 @@ void main() {
     }
   });
 
-  test('the headers name fields 0 to 5; the dialog and camerawork fields '
-      'are named and not written (a-timesheet-exports-as-tdts-Q1)', () {
+  test('the headers name fields 0 to 5, and each field with a row is '
+      'written', () {
     final table = tableOf(tdtsOf(both));
 
     expect(table['timeTableHeaders'], [
@@ -202,7 +230,9 @@ void main() {
     ]);
     expect([for (final field in table['fields'] as List) (field as Map)['fieldId']], [
       0,
+      3,
       4,
+      5,
     ]);
   });
 
@@ -217,7 +247,187 @@ void main() {
 
     expect([for (final field in table['fields'] as List) (field as Map)['fieldId']], [
       0,
+      3,
+      5,
     ]);
+  });
+
+  test('🎯-Q1: the dialog field writes the XDTS\'s dialog — speaker and '
+      'line where a block starts, lasting in hyphens — with no null cell '
+      'between or after, as the samples', () {
+    final dialog = said(tracksOf(tableOf(tdtsOf(both)), 3).single);
+    final xdts = said(
+      tracksOf(
+        (jsonOf(
+                  buildXdtsContent(
+                    cut: both,
+                    half: XdtsSheetHalf.genga,
+                    cutLabel: both.name,
+                    unnamedMark: InbetweenMark.one,
+                  ),
+                )['timeTables']
+                as List)
+            .single as Map<String, dynamic>,
+        xdtsFieldDialog,
+      ).single,
+    );
+
+    expect(dialog, [
+      for (final written in xdts)
+        if (written.$2 != xdtsNullCell) written,
+    ]);
+    expect(dialog, [
+      (2, '甲 あい'),
+      (3, xdtsHyphen),
+      (4, xdtsHyphen),
+      (8, ' う'),
+      (9, xdtsHyphen),
+    ]);
+  });
+
+  test('🎯-Q1: the camerawork field writes a term\'s number in the TDTS\'s '
+      'list where its span starts, lasting in hyphens — a term the list '
+      'does not name as it is, and what a span writes beside its term, '
+      'not at all', () {
+    final camerawork = said(tracksOf(tableOf(tdtsOf(both)), 5).single);
+
+    expect(camerawork, [
+      (0, '12'),
+      (1, xdtsHyphen),
+      (2, xdtsHyphen),
+      (7, '4'),
+      (8, xdtsHyphen),
+      (9, xdtsHyphen),
+    ]);
+    expect(tdtsCameraworkNumbers, {
+      'fi': 0,
+      'fo': 1,
+      'wi': 2,
+      'wo': 3,
+      'ol': 4,
+      'tu': 8,
+      'tb': 9,
+      'pan': 12,
+      'follow': 16,
+      'sl': 22,
+      'fix': 48,
+      'qtu': 53,
+      'qtb': 54,
+      'wipe': 60,
+    });
+  });
+
+  test('🗣️I-185: a ringed number writes its ring as the samples do, the '
+      'option alone; the number beside it none', () {
+    final action = tracksOf(
+      tableOf(
+        tdtsOf(
+          cutOf([
+            cel(
+              'A',
+              [('1', 0, 3), ('2', 3, 3)],
+              ringOnFirst: InbetweenMark.one,
+            ),
+          ]),
+        ),
+      ),
+      0,
+    ).single;
+
+    expect([for (final frame in action.take(2)) frame['data']], [
+      [
+        {
+          'fontColorId': 0,
+          'id': 0,
+          'values': ['1'],
+          'options': [xdtsOptionKeyframe],
+        },
+      ],
+      [
+        {
+          'fontColorId': 0,
+          'id': 0,
+          'values': ['2'],
+        },
+      ],
+    ]);
+  });
+
+  test('-Q1: the ACTION block\'s books are written at the cel column each '
+      'stands before, tagged as the sheet tags them; a sheet of none '
+      'writes no books', () {
+    Layer book(String name) => Layer(
+      id: LayerId('book-$name'),
+      name: name,
+      kind: LayerKind.image,
+      mark: const LayerMark(process: LayerProcess.art),
+      frames: [Frame(id: FrameId('book-$name-f'), duration: 1)],
+    );
+    final table = tableOf(
+      tdtsOf(
+        cutOf([
+          cel('A', [('1', 0, 12)]),
+          book('BG'),
+          cel('B', [('1', 0, 12)]),
+          book('BOOK'),
+          book('BOOK'),
+        ]),
+      ),
+    );
+
+    expect(table['books'], [
+      {
+        'fieldId': 0,
+        'tracks': [
+          {
+            'texts': ['BG'],
+            'trackNo': 1,
+          },
+          {
+            'texts': ['BOOK'],
+            'trackNo': 2,
+          },
+        ],
+      },
+    ]);
+    expect(tableOf(tdtsOf(both)).containsKey('books'), isFalse);
+  });
+
+  test('-Q1: a file holds the sheets it is handed, each its own cut\'s — a '
+      '겸용 group\'s, as the samples\' `12-57`', () {
+    final second = Cut(
+      id: const CutId('tdts-second'),
+      name: '57',
+      duration: 5,
+      canvasSize: const CanvasSize(width: 64, height: 36),
+      layers: [
+        cel('A', [('1', 0, 5)]),
+      ],
+    );
+    final sheets =
+        (jsonOf(
+                  tdtsFileContent([
+                    for (final cut in [both, second])
+                      tdtsTimeSheet(
+                        cut: cut,
+                        cutLabel: cut.name,
+                        unnamedMark: InbetweenMark.one,
+                      ),
+                  ]),
+                )['timeSheets']
+                as List)
+            .cast<Map<String, dynamic>>();
+
+    expect(
+      [
+        for (final sheet in sheets)
+          (
+            (sheet['header'] as Map)['cut'],
+            ((sheet['timeTables'] as List).single as Map)['duration'],
+          ),
+      ],
+      [('12', 12), ('57', 5)],
+    );
   });
 
   test('the sheet is a fresh one: the cut, its episode and scene, the '

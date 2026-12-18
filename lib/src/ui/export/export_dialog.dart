@@ -78,7 +78,8 @@ import 'export_conte_render.dart';
 import 'export_cels_selection.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_mark.dart';
-import '../../services/commands/link_mirror.dart' show linkedCutSiblings;
+import '../../services/commands/link_mirror.dart'
+    show linkedCutGroupInTrackOrder, linkedCutSiblings;
 import '../brush/sheet_canvas_panel.dart' show sheetBrushSwitch;
 import '../sheet/paper_editing.dart';
 import '../shortcuts/editor_action_registry.dart'
@@ -3939,14 +3940,18 @@ class ExportDialogState extends State<ExportDialog> {
     }
   }
 
-  /// A cut's TDTS ([sheet]): one file of both its sheet's blocks, at its
-  /// file — no ink beside it, which is the XDTS Viewer's.
+  /// A cut's TDTS ([sheet]): one file of its 겸용 group's sheets, both
+  /// blocks of each, at its file — no ink beside it, which is the XDTS
+  /// Viewer's.
   Future<void> _writeTdts(ExportDocumentSheet sheet) async {
-    final cut = sheet.of;
     final file = File(_joinLocation(sheet.fileName));
     await _folderReadyFor(file.path);
     await file.writeAsString(
-      cutTdtsContent(_session, cut: cut, cutStartFrame: _trackStartOf(cut)),
+      cutsTdtsContent(
+        _session,
+        cuts: linkedCutGroupInTrackOrder(_project, cutId: sheet.of.id),
+        cutStartFrameOf: _trackStartOf,
+      ),
       flush: true,
     );
   }

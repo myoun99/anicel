@@ -19,6 +19,7 @@ class ExportDocumentSheet extends ExportListSheet {
     required this.kind,
     required this.listedIn,
     required this.of,
+    required this.named,
     required this.page,
     required this.pageCount,
     required this.fileName,
@@ -34,9 +35,14 @@ class ExportDocumentSheet extends ExportListSheet {
   final Cut listedIn;
 
   /// The cut the document is OF — a timesheet's own cut, an envelope's
-  /// owner — which is the cut that answers for it: a 겸용 group is one
-  /// entry of the list, and each of its cuts keeps a sheet of its own.
+  /// owner, and a TDTS's, which holds the group's every sheet — which is
+  /// the cut that answers for it: a 겸용 group is one entry of the list,
+  /// and each of its cuts keeps a sheet of its own.
   final Cut of;
+
+  /// The cut name it is called by: its cut's ([of]) — a 겸용 group's TDTS,
+  /// which holds every cut of it, the group's (`celGroupCutName`).
+  final String named;
 
   /// Which page of the timesheet, from 0; 0 for an envelope; for the
   /// sheet's digital files, which are two whatever its pages, its [half]'s
@@ -79,12 +85,12 @@ class ExportDocumentSheet extends ExportListSheet {
   @override
   String get word => switch (half) {
     final half? => xdtsHalfWord(half),
-    null => pageCount > 1 ? '${page + 1}' : of.name,
+    null => pageCount > 1 ? '${page + 1}' : named,
   };
 
   @override
   String get fullName =>
-      exportDocumentBase(kind, of, page, pageCount, half: half);
+      exportDocumentBase(kind, named, page, pageCount, half: half);
 
   /// Nothing is laid over a document.
   @override
@@ -114,15 +120,17 @@ class ExportDocumentSheet extends ExportListSheet {
 /// call, not the user's (I-151 named none).
 ///
 /// The digital sheet is its two files, each named with its [half]'s mark
-/// — `TS301_genga_ts` · `TS301_douga_ts` (I-162-Q6).
+/// — `TS301_genga_ts` · `TS301_douga_ts` (I-162-Q6) — and the TDTS one, a
+/// 겸용 group's by the group's name, `TS12-57`
+/// ([ExportDocumentSheet.named]).
 String exportDocumentBase(
   ExportCelKind kind,
-  Cut of,
+  String cutName,
   int page,
   int pageCount, {
   XdtsSheetHalf? half,
 }) {
-  final cut = sanitizeExportFileComponent(of.name);
+  final cut = sanitizeExportFileComponent(cutName);
   return switch (kind) {
     ExportCelKind.envelope => 'CUT${cut}_envelope',
     ExportCelKind.video => 'CUT$cut',

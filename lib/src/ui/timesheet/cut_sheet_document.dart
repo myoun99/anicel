@@ -152,22 +152,27 @@ String cutXdtsContent(
   transitionSpans: session.transitions.activeTrackTransitionSpans,
 );
 
-/// THE TDTS [cut] exports: one file of both its sheet's blocks, read off
-/// the projection its XDTS reads ([cutXdtsContent]), with the episode its
-/// printed sheet's header writes ([cutSheetDocument]).
-String cutTdtsContent(
+/// THE TDTS [cuts] export — a cut's, or its 겸용 group's in track order: one
+/// file of a sheet each ([tdtsFileContent]), both its blocks read off the
+/// projection its XDTS reads ([cutXdtsContent]), with the episode and the
+/// books its printed sheet's header and columns write ([cutSheetDocument]).
+String cutsTdtsContent(
   EditorSessionManager session, {
-  required Cut cut,
-  required int cutStartFrame,
-}) => buildTdtsContent(
-  cut: cut,
-  cutLabel: cut.name,
-  episode: session.timesheetInfo.episode,
-  unnamedMark: AppFrameGridSettings.settings.value.unnamedMark,
-  trackSeLayers: session.activeTrack.seLayers,
-  cutStartFrame: cutStartFrame,
-  transitionSpans: session.transitions.activeTrackTransitionSpans,
-);
+  required List<Cut> cuts,
+  required int Function(Cut cut) cutStartFrameOf,
+}) => tdtsFileContent([
+  for (final cut in cuts)
+    tdtsTimeSheet(
+      cut: cut,
+      cutLabel: cut.name,
+      episode: session.timesheetInfo.episode,
+      unnamedMark: AppFrameGridSettings.settings.value.unnamedMark,
+      bookNamesShortened: session.timesheetInfo.sheetBookNamesShortened,
+      trackSeLayers: session.activeTrack.seLayers,
+      cutStartFrame: cutStartFrameOf(cut),
+      transitionSpans: session.transitions.activeTrackTransitionSpans,
+    ),
+]);
 
 /// How many rows [cut]'s sheet runs — its XDTS's duration, read off the
 /// same projection with the same track rows ([cutXdtsContent]): the conte

@@ -223,7 +223,7 @@ Map<String, dynamic> _frameEntry(
     {
       'id': 0,
       'values': values,
-      if (ring != null) 'options': [_xdtsOption(ring)],
+      if (ring != null) 'options': [digitalSheetRingOption(ring)],
     },
     if (ring != null)
       {
@@ -239,52 +239,66 @@ String _xdtsCelMark(InbetweenMark ring) => switch (ring) {
   InbetweenMark.two => xdtsCelMark2,
 };
 
-/// [ring] as a number item's option ([xdtsOptionKeyframe]).
-String _xdtsOption(InbetweenMark ring) => switch (ring) {
+/// [ring] as a number item's option ([xdtsOptionKeyframe]) — the XDTS's
+/// and the TDTS's alike (`tdts_builder.dart`).
+String digitalSheetRingOption(InbetweenMark ring) => switch (ring) {
   InbetweenMark.one => xdtsOptionKeyframe,
   InbetweenMark.two => xdtsOptionReferenceframe,
 };
 
-/// One instruction a track writes: where it starts, where it ends, and the
-/// values its first frame carries.
-typedef _Span = ({int start, int endExclusive, List<String> values});
+/// One span a digital sheet's dialog or camerawork track writes: where it
+/// starts, where it ends, and the values its first frame carries.
+typedef DigitalSheetSpan = ({int start, int endExclusive, List<String> values});
 
-/// The track rule of the dialog and camerawork fields: each span in [spans]
-/// writes its values at its start and `SYMBOL_HYPHEN` on every frame after
-/// it, to its end inside the sheet; a `SYMBOL_NULL_CELL` opens any gap
-/// before it, spans starting at or past [duration] are dropped, and the
-/// tail past the last span (or a track with no spans at all) closes with a
-/// null cell clamped inside the sheet.
+/// The frames [spans] write in a digital sheet's dialog and camerawork
+/// fields — the XDTS's and the TDTS's alike (`tdts_builder.dart`): each
+/// span's values at its start and `SYMBOL_HYPHEN` on every frame after it,
+/// to its end inside the sheet; spans starting at or past [duration] are
+/// dropped.
 ///
 /// 🗣️I-161-Q3 (유저 2026-11-05): 「일단 데이터로서 내보낼수있는건 다
 /// 내보내고싶음」 — so the dialog and camerawork fields take the shape
 /// `xdtsio`'s spec gives them: 「When the line lasts for multiple frames,
-/// specify the character string "SYMBOL_HYPHEN" up to the end frame」.
-/// ↩️Their value was written at the start alone. What closes them the spec
-/// does not say; a null cell does, as it does a cel's, so a reader that
-/// holds values forward stops where the sheet does.
+/// specify the character string "SYMBOL_HYPHEN" up to the end frame」 —
+/// and the TDTS samples write it the same (a-timesheet-exports-as-tdts-Q1).
+/// ↩️Their value was written at the start alone.
 ///
-/// [spans] must arrive in start order and is walked LAZILY: the `break`
+/// [spans] must arrive in start order and is walked LAZILY: the `return`
 /// stops the producer as well, so a label nobody writes is never derived.
+Iterable<({int frame, List<String> values})> digitalSheetSpanFrames(
+  Iterable<DigitalSheetSpan> spans,
+  int duration,
+) sync* {
+  for (final span in spans) {
+    if (span.start >= duration) {
+      return;
+    }
+    yield (frame: span.start, values: span.values);
+    final end = span.endExclusive < duration ? span.endExclusive : duration;
+    for (var frame = span.start + 1; frame < end; frame += 1) {
+      yield (frame: frame, values: const [xdtsHyphen]);
+    }
+  }
+}
+
+/// The XDTS's dialog and camerawork track: [spans]' frames
+/// ([digitalSheetSpanFrames]), a `SYMBOL_NULL_CELL` opening any gap before
+/// one, and the tail past the last (or a track with no spans at all)
+/// closing with a null cell clamped inside the sheet. What closes them the
+/// spec does not say; a null cell does, as it does a cel's, so a reader
+/// that holds values forward stops where the sheet does.
 List<Map<String, dynamic>> _trackFrames(
-  Iterable<_Span> spans,
+  Iterable<DigitalSheetSpan> spans,
   int duration,
 ) {
   final frames = <Map<String, dynamic>>[];
   var nextUncovered = 0;
-  for (final span in spans) {
-    if (span.start >= duration) {
-      break;
-    }
-    if (span.start > nextUncovered) {
+  for (final (:frame, :values) in digitalSheetSpanFrames(spans, duration)) {
+    if (frame > nextUncovered) {
       frames.add(_frameEntry(nextUncovered, const [xdtsNullCell]));
     }
-    frames.add(_frameEntry(span.start, span.values));
-    final end = span.endExclusive < duration ? span.endExclusive : duration;
-    for (var frame = span.start + 1; frame < end; frame += 1) {
-      frames.add(_frameEntry(frame, const [xdtsHyphen]));
-    }
-    nextUncovered = span.endExclusive;
+    frames.add(_frameEntry(frame, values));
+    nextUncovered = frame + 1;
   }
   if (nextUncovered < duration || frames.isEmpty) {
     frames.add(
@@ -365,34 +379,48 @@ List<({int frame, String value, InbetweenMark? ring})> digitalSheetCelColumn(
   ];
 }
 
-/// An SE layer's dialog track: each block's speaker — the name its accent
-/// box shows ([Frame.seName]), empty where it has none — and its line as the
-/// printed sheet writes it, in kana ([sheetDialogueOf], I-217), the two
-/// values `xdtsio`'s spec gives a dialog's first frame (「enter the speaker
-/// name in the first element, and the dialog's string in the second
-/// element」). A block with no line writes its head ([_drawingSpans]).
+/// An SE layer's dialog track in the XDTS ([_trackFrames]).
 List<Map<String, dynamic>> _dialogTrackFrames(
   Layer layer,
   int duration,
   InbetweenMark unnamedMark,
-) {
+) => _trackFrames(
+  digitalSheetDialogSpans(
+    layer,
+    duration: duration,
+    unnamedMark: unnamedMark,
+  ),
+  duration,
+);
+
+/// An SE layer's dialog spans as a digital sheet writes them — the XDTS's
+/// and the TDTS's alike (`tdts_builder.dart`), the sheet's rows that start
+/// before [duration]: each block's speaker — the name its accent box shows
+/// ([Frame.seName]), empty where it has none — and its line as the printed
+/// sheet writes it, in kana ([sheetDialogueOf], I-217), the two values
+/// `xdtsio`'s spec gives a dialog's first frame (「enter the speaker name in
+/// the first element, and the dialog's string in the second element」), as
+/// the TDTS samples write them too. A block with no line writes its head
+/// ([_drawingSpans]).
+List<DigitalSheetSpan> digitalSheetDialogSpans(
+  Layer layer, {
+  required int duration,
+  required InbetweenMark unnamedMark,
+}) {
   DialogueReader.hold();
-  final frames = _trackFrames(
-    _drawingSpans(
-      layer,
-      unnamedMark,
-      (frame, head) => [
-        frame.seName ?? '',
-        switch (celNumberOf(frame.name)) {
-          final line? => _xdtsValue(sheetDialogueOf(line, frame.seReading)),
-          null => head,
-        },
-      ],
-    ),
-    duration,
-  );
+  final spans = _drawingSpans(
+    layer,
+    unnamedMark,
+    (frame, head) => [
+      frame.seName ?? '',
+      switch (celNumberOf(frame.name)) {
+        final line? => _xdtsValue(sheetDialogueOf(line, frame.seReading)),
+        null => head,
+      },
+    ],
+  ).takeWhile((span) => span.start < duration).toList();
   DialogueReader.letGo();
-  return frames;
+  return spans;
 }
 
 /// An SE layer's drawing blocks as spans: each drawing's head where its
@@ -404,7 +432,7 @@ List<Map<String, dynamic>> _dialogTrackFrames(
 /// sheet never prints (R5-④ 「never an invented number」), a name of spaces
 /// as spaces, a written name as its hidden text — the one head the sheet
 /// and the cel export already asked here, spelled again.
-Iterable<_Span> _drawingSpans(
+Iterable<DigitalSheetSpan> _drawingSpans(
   Layer layer,
   InbetweenMark unnamedMark,
   List<String> Function(Frame frame, String head) valuesOf,
@@ -462,17 +490,28 @@ List<Map<String, dynamic>> _instructionTrackFrames(
   CameraInstructionDef? Function(String instructionId)? defById,
   StrengthWords? strengthWords,
 ) => _trackFrames(
-  layer.instructions.entries
-      .map(
-        (entry) => (
-          start: entry.key,
-          endExclusive: entry.key + entry.value.length,
-          values: [_instructionLabel(entry.value, defById, strengthWords)],
-        ),
-      )
-      .where((span) => span.values.single.isNotEmpty),
+  digitalSheetInstructionSpans(layer, (event) {
+    final label = _instructionLabel(event, defById, strengthWords);
+    return label.isEmpty ? null : [label];
+  }),
   duration,
 );
+
+/// An instruction row's spans as a digital sheet writes them — the XDTS's
+/// and the TDTS's alike (`tdts_builder.dart`): each event's, from its start
+/// for its length, with the values [valuesOf] writes of it; an event it
+/// writes nothing of (null) is no span.
+Iterable<DigitalSheetSpan> digitalSheetInstructionSpans(
+  Layer layer,
+  List<String>? Function(InstructionEvent event) valuesOf,
+) sync* {
+  for (final MapEntry(key: start, value: event)
+      in layer.instructions.entries) {
+    if (valuesOf(event) case final values?) {
+      yield (start: start, endExclusive: start + event.length, values: values);
+    }
+  }
+}
 
 /// An instruction event's writing: free text, vocabulary-name fallback,
 /// its strength in [strengthWords]' words after it as the printed sheet

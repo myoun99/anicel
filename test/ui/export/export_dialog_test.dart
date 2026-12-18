@@ -1,4 +1,5 @@
 import '../../helpers/screens_left_of_the_engine.dart';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -23,6 +24,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_link_registry.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/project.dart';
@@ -102,6 +104,7 @@ void main() {
     int moreCels = 0,
     TimesheetSheetKind sheetKind = TimesheetSheetKind.sixSeconds,
     String? logo,
+    bool cutsLinked = false,
   }) {
     return EditorSessionManager(
       initialProject: Project(
@@ -110,6 +113,28 @@ void main() {
         cameraSize: const CanvasSize(width: 32, height: 18),
         frameRate: frameRate,
         timesheetInfo: TimesheetInfo(logoAssetPath: logo),
+        // The two cuts of the active track as a 겸용 pair, their A rows one.
+        linkRegistry: cutsLinked
+            ? LayerLinkRegistry(
+                groups: [
+                  LayerLinkGroup(
+                    id: 'pair',
+                    members: const [
+                      LayerLinkMember(
+                        trackId: TrackId('track'),
+                        cutId: CutId('cut'),
+                        layerId: LayerId('layer'),
+                      ),
+                      LayerLinkMember(
+                        trackId: TrackId('track'),
+                        cutId: CutId('cut-b'),
+                        layerId: LayerId('layer-b'),
+                      ),
+                    ],
+                  ),
+                ],
+              )
+            : null,
         tracks: [
           Track(
             id: const TrackId('track'),
@@ -1008,6 +1033,43 @@ void main() {
           '${temp.path}${Platform.pathSeparator}_TSCut.tdts',
         ).readAsLinesSync().first,
         'toeiDigitalTimeSheet Save Data',
+      );
+    });
+
+    // 🗣️a-timesheet-exports-as-tdts-Q1 (유저 2026-12-18): 「겸용컷도
+    // 있으니까 참고될거임」 — the samples' `12-57.tdts`.
+    testWidgets('TDTS: a 겸용 pair is ONE file of a sheet each, in track '
+        'order, called by the pair\'s name', (tester) async {
+      final session = exportSession(cutsLinked: true);
+      addTearDown(session.dispose);
+      final state = await pumpDialog(
+        tester,
+        session,
+        exportDirectoryPicker: () async => temp.path,
+      );
+      await switchTab(tester, 'timesheet');
+      await pickPaperFormat(tester, 'export-tsformat', 'tdts');
+
+      await tester.runAsync(state.export);
+      await tester.pump();
+      expect(filesWrittenUnder(temp), ['_TSCut-Cut B.tdts']);
+      final content = File(
+        '${temp.path}${Platform.pathSeparator}_TSCut-Cut B.tdts',
+      ).readAsStringSync();
+      final sheets =
+          (jsonDecode(content.substring(content.indexOf('\n') + 1))
+                  as Map<String, dynamic>)['timeSheets']
+              as List<dynamic>;
+      expect(
+        [
+          for (final sheet in sheets.cast<Map<String, dynamic>>())
+            (
+              (sheet['header'] as Map<String, dynamic>)['cut'],
+              ((sheet['timeTables'] as List<dynamic>).single
+                  as Map<String, dynamic>)['duration'],
+            ),
+        ],
+        [('Cut', 2), ('Cut B', 3)],
       );
     });
 
