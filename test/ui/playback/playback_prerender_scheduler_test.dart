@@ -1502,19 +1502,22 @@ void main() {
       await tester.runAsync(() async {
         final f = inked();
         final room = _Room(f.pictures, 2 * pictureBytes);
-        final made = <int>[];
+        // Counted as each lands. ↩️As each was filled, till 12-19: the walk
+        // fills a picture before it asks the room for it
+        // (`beforeCompose`), one the room has no place for as well.
+        var made = 0;
         final scheduler = PlaybackPrerenderScheduler(
           pictures: f.pictures,
           resolveCut: (_) => four(),
           room: room,
           idleDelay: Duration.zero,
-          beforeCompose: (_, frameIndex) async => made.add(frameIndex),
         );
         room.demand = () => scheduler.demand;
+        scheduler.landings.addListener(() => made += 1);
 
         scheduler.follow(run());
         await patiently(scheduler.idle);
-        expect(made, [0, 1], reason: 'two pictures fit');
+        expect(made, 2, reason: 'two pictures fit');
         expect(there(f.pictures), [true, true, false, false]);
         expect(
           scheduler.progress.value,
@@ -1528,7 +1531,7 @@ void main() {
         playhead = 1;
         scheduler.wake();
         await patiently(scheduler.idle);
-        expect(made, [0, 1, 2]);
+        expect(made, 3);
         expect(there(f.pictures), [false, true, true, false]);
 
         playhead = 2;
@@ -1536,7 +1539,7 @@ void main() {
         await patiently(scheduler.idle);
         expect(
           made,
-          [0, 1, 2, 3],
+          4,
           reason: 'the window moved on with the playhead; it did not churn',
         );
         expect(there(f.pictures), [false, false, true, true]);

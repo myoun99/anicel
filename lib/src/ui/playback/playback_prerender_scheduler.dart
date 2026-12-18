@@ -609,10 +609,13 @@ class PlaybackPrerenderScheduler {
       // here ended the walk unheard (검증/서피스 12-18 16:24, the run's
       // room held: 「처리 안 된 예외」 from `EngineStackScreen.bytesToMake`).
       final int pictureBytes;
+      final Duration filled;
       try {
-        // What fills the cel store first as its making does ([_compose]):
-        // a movie's picture not decoded yet weighs as the canvas.
+        // Filled first, as its making would be ([_compose]): a movie's
+        // picture not decoded yet weighs as the canvas.
+        final filling = Stopwatch()..start();
         await beforeCompose?.call(missing.cut, missing.frameIndex);
+        filled = filling.elapsed;
         if (_isStale(generation)) {
           return;
         }
@@ -678,7 +681,7 @@ class PlaybackPrerenderScheduler {
         total: _expected(walked, reached: reached, walkedBytes: walkedBytes),
       );
       final making = pictures.partsToMake(missing);
-      final landing = _compose(generation, demand, missing);
+      final landing = _compose(generation, demand, missing, filled: filled);
       askedAhead.askPast(
         pass,
         from: reached + 1,
@@ -740,12 +743,15 @@ class PlaybackPrerenderScheduler {
   }
 
   /// Makes [picture]; true when it landed. False when it was interrupted
-  /// or threw.
+  /// or threw. What its composite reads from outside the cel store is filled
+  /// first ([beforeCompose]) — where the walk filled it before it weighed
+  /// the picture, what that took is [filled], of the making's own time.
   Future<bool> _compose(
     int generation,
     FrameDemand demand,
-    DemandedPicture picture,
-  ) async {
+    DemandedPicture picture, {
+    Duration? filled,
+  }) async {
     final cut = picture.cut;
     final frameIndex = picture.frameIndex;
     final watch = Stopwatch()..start();
@@ -756,9 +762,11 @@ class PlaybackPrerenderScheduler {
     // warmed. Give up on the frame, keep the walk.
     final bool landed;
     try {
-      await beforeCompose?.call(cut, frameIndex);
-      if (_isStale(generation)) {
-        return false;
+      if (filled == null) {
+        await beforeCompose?.call(cut, frameIndex);
+        if (_isStale(generation)) {
+          return false;
+        }
       }
       landed = await pictures.make(
         picture,
@@ -781,7 +789,7 @@ class PlaybackPrerenderScheduler {
     if (!landed) {
       return false;
     }
-    final took = watch.elapsed;
+    final took = watch.elapsed + (filled ?? Duration.zero);
     WarmSteps.made(took.inMicroseconds);
     PlayheadTrace.landed(cut: cut.id.value, frame: frameIndex);
     _composeTime = _composeTime == Duration.zero
