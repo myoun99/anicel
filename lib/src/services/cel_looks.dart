@@ -3,6 +3,7 @@ import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
 import '../models/brush_frame_key.dart';
 import '../models/canvas_size.dart';
+import '../models/movie_cel.dart' show movieCelOf;
 import 'brush_frame_store.dart';
 
 /// The cels a render looks at ([CelRead.look]) — a film's frames, a
@@ -159,7 +160,7 @@ class CelLooks {
     required CanvasSize canvasSize,
     LooksAhead? ahead,
   }) {
-    if (store.hasMovieCel(cel, canvasSize)) {
+    if (_isAMovies(cel)) {
       return _read(cel, canvasSize);
     }
     final looked = _lookedAt(cel, canvasSize);
@@ -173,6 +174,18 @@ class CelLooks {
     _hold(looked, surface);
     return surface;
   }
+
+  /// Whether [cel] is one of a movie's: its picture the movie tier's, in
+  /// hand or not — none of it held here, nor that it read as nothing while
+  /// its picture is not decoded.
+  ///
+  /// 🐞↩️Until 12-19 this asked whether the picture was in hand
+  /// ([BrushFrameStore.hasMovieCel]): one not decoded yet was held as a cel
+  /// of nothing, the frame made of it weighed as drawing nothing, and the
+  /// warmer walked past it — made under the playhead instead (card
+  /// a-movie-row-plays-slower-after-twenty-seconds-on-the-galaxy-tab).
+  bool _isAMovies(BrushFrameKey cel) =>
+      movieCelOf(store.canonicalKeyOf(cel).frameId) != null;
 
   /// Holds what [looked] read, for this frame and the one after — save a
   /// read that answered nothing for a cel [store] holds at that size
@@ -192,8 +205,8 @@ class CelLooks {
   /// Whether [cel] at [canvasSize] is in hand — held, or a movie's, which
   /// the movie tier holds: [surfaceOf] would read nothing.
   bool holds(BrushFrameKey cel, {required CanvasSize canvasSize}) {
-    if (store.hasMovieCel(cel, canvasSize)) {
-      return true;
+    if (_isAMovies(cel)) {
+      return store.hasMovieCel(cel, canvasSize);
     }
     final looked = _lookedAt(cel, canvasSize);
     return _thisFrame.containsKey(looked) || _frameBefore.containsKey(looked);
@@ -222,7 +235,7 @@ class CelLooks {
     }
     await Future.wait([
       for (final cel in cels)
-        if (!store.hasMovieCel(cel, canvasSize))
+        if (!_isAMovies(cel))
           _readAheadInto(hold._read, cel, canvasSize),
     ]);
     return hold;

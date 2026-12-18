@@ -610,6 +610,12 @@ class PlaybackPrerenderScheduler {
       // room held: 「처리 안 된 예외」 from `EngineStackScreen.bytesToMake`).
       final int pictureBytes;
       try {
+        // What fills the cel store first as its making does ([_compose]):
+        // a movie's picture not decoded yet weighs as the canvas.
+        await beforeCompose?.call(missing.cut, missing.frameIndex);
+        if (_isStale(generation)) {
+          return;
+        }
         await pictures.readIn(missing);
         if (_isStale(generation)) {
           return;
@@ -980,6 +986,7 @@ final class _AskedAhead {
     // by what it lands as ([PlaybackPrerenderScheduler._landed]).
     final int bytes;
     try {
+      await scheduler.beforeCompose?.call(picture.cut, picture.frameIndex);
       bytes = await scheduler.pictures.bytesToMake(picture);
     } on Object {
       // What will not be weighed is said where the walk gets to it, and
