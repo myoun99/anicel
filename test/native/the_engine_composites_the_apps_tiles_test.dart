@@ -726,6 +726,83 @@ void main() {
     expect(ran(drawn, out), isNot(ran(unmapped, out)));
   });
 
+  // The engine pins the lens run apart pixel for pixel against the lens in
+  // the chain (rust/src/kernels/chain/tests.rs); this, that each number
+  // Dart hands it reaches it — the read's map and the lens's paper among
+  // them — as the plan's do the lens in the chain.
+  test('a lens run apart over a read for it puts what the lens in the '
+      'chain puts', () async {
+    final tiles = storedOf(noise(3));
+    final out = [(0, 0), (1, 0), (2, 0)];
+    final picture = (0, 0, 3 * gpuTileSide, gpuTileSide);
+    final lens = hexagon(
+      7,
+      gain: 0.5,
+      threshold: 0.4,
+      paper: (rect: (20, 10, 300, 100), edge: GpuEdge.reflect),
+    );
+    GpuPlan lensed(void Function(GpuPlan plan, int chain, int map) step) {
+      final plan = GpuPlan(appGpuEngine);
+      addTearDown(plan.free);
+      final set = plan.set(0, 0, 3, 1, tiles);
+      final first = plan.steps;
+      threeTileRow(plan, set, inverse: nudged);
+      final map = plan.mapDrawn(
+        first,
+        channel: GpuMapChannel.blue,
+        focal: 90,
+        inverts: true,
+      );
+      final chain = plan.chain(0, 0, 3, 1);
+      step(plan, chain, map);
+      threeTileRow(plan, set, chain: chain);
+      return plan;
+    }
+
+    final read = GpuChainRead(appGpuEngine);
+    addTearDown(read.free);
+    ran(
+      lensed(
+        (plan, chain, map) =>
+            plan.chainRead(chain, read, map: map, unrounded: true),
+      ),
+      out,
+    );
+    final made = await composite.lensRendered(read, picture, lens);
+    expect(made.rect, (x0: 0, y0: 0, columns: 3, rows: 1));
+    final landed = made.land(pool, pool.cel(), [
+      for (var column = 0; column < 3; column++)
+        (column: column, row: 0, under: null),
+    ]);
+    made.free();
+    final apart = lensed(
+      (plan, chain, _) => plan.chainPut(
+        chain,
+        plan.set(0, 0, 3, 1, [for (final one in landed) one.tile]),
+      ),
+    );
+
+    expect(
+      ran(apart, out),
+      ran(
+        lensed(
+          (plan, chain, map) =>
+              plan.chainLens(chain, picture, lens, map: map),
+        ),
+        out,
+      ),
+    );
+  });
+
+  test('a lens run apart refuses a read no plan ran through', () async {
+    final read = GpuChainRead(appGpuEngine);
+    addTearDown(read.free);
+    await expectLater(
+      composite.lensRendered(read, (0, 0, 8, 8), hexagon(2)),
+      throwsA(isA<GpuRefused>()),
+    );
+  });
+
   // Each map a solid with one channel at the focal value and the rest off
   // it: through that channel the blur is in focus everywhere, alike for
   // every channel, and through the next it is not. Luminance is the

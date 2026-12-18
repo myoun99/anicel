@@ -3386,6 +3386,25 @@ typedef GpuLens = ({
   ({(int, int, int, int) rect, GpuEdge edge})? paper,
 });
 
+/// [lens]'s thirteen doubles, as the engine reads a lens: the iris's
+/// roundness and aspect, its turns' cosines and sines, the radius and the
+/// fringe, and the light's gain, threshold and saturation.
+Pointer<Double> _lensWords(Arena arena, GpuLens lens) => _doubles(arena, [
+  lens.roundness,
+  lens.aspect,
+  lens.turn.$1,
+  lens.turn.$2,
+  lens.halfSide.$1,
+  lens.halfSide.$2,
+  lens.side.$1,
+  lens.side.$2,
+  lens.radius,
+  lens.fringe,
+  lens.gain,
+  lens.threshold,
+  lens.saturation,
+]);
+
 /// A plan the executor runs, built step by step, bottom to top
 /// (rust/src/kernels/composite/abi.rs): tile sets of the pool, key chains,
 /// colour matrices, effect chains and the blur maps their lens blurs read,
@@ -3638,21 +3657,7 @@ class GpuPlan implements _OfAnEngine {
         chain,
         _rect(arena, picture),
         lens.sides,
-        _doubles(arena, [
-          lens.roundness,
-          lens.aspect,
-          lens.turn.$1,
-          lens.turn.$2,
-          lens.halfSide.$1,
-          lens.halfSide.$2,
-          lens.side.$1,
-          lens.side.$2,
-          lens.radius,
-          lens.fringe,
-          lens.gain,
-          lens.threshold,
-          lens.saturation,
-        ]),
+        _lensWords(arena, lens),
         lens.linear,
         _rectOrNull(arena, lens.paper?.rect),
         (lens.paper?.edge ?? GpuEdge.black).id,
@@ -4246,6 +4251,43 @@ class GpuComposite implements _OfAnEngine {
       (debugChainsCompile?.call() ??
               _compiledOff<Void>(_engine, _Bundle.chains, of: _composite))
           .whenComplete(() => _chainsThrough = true);
+
+  /// fx Camera Lens Blur by [lens] over [picture], run apart over what
+  /// [read] kept of a chain — a read for a lens ([GpuPlan.chainRead],
+  /// `unrounded`, its blur map with it): the chain's rectangle of tiles on
+  /// the device as the lens in the chain would put them, told once its
+  /// last batch is through — or why not, as [GpuRefused]: an edge none of
+  /// the menu's or not the paper's, no plan ran through the read, or the
+  /// device failed. Waits for none of it, and nor does the engine's
+  /// thread (rust/src/kernels/composite/abi.rs,
+  /// `gpu_engine_lens_render_read_unwaited`): it and [read] are its
+  /// caller's to keep till it is told. What it made lands as a plug-in's
+  /// does ([GpuPluginMade.land]).
+  Future<GpuPluginMade> lensRendered(
+    GpuChainRead read,
+    (int, int, int, int) picture,
+    GpuLens lens,
+  ) {
+    final over = _engine._its(read)._read;
+    return GpuPlugin._ranApart(
+      _engine,
+      (arena, run, number) => rust.lensRenderReadUnwaited(
+        _composite,
+        _engine._engine,
+        over,
+        _rect(arena, picture),
+        lens.sides,
+        _lensWords(arena, lens),
+        lens.linear,
+        _rectOrNull(arena, lens.paper?.rect),
+        (lens.paper?.edge ?? GpuEdge.black).id,
+        run.rect,
+        run.out,
+        GpuPlugin._runs.told,
+        number,
+      ),
+    );
+  }
 
   /// Test seam: the compile [compileChains] waits for, in place of the
   /// one off this isolate. A compile that ends in an error is no state
@@ -8144,50 +8186,63 @@ class GpuPlugin {
   }) {
     _whole(asked);
     final over = _engine._its(read)._read;
+    return _ranApart(_engine, (arena, run, number) {
+      final (:left, :top, :width, :height) = picture;
+      final place = arena<Int32>(4)
+        ..asTypedList(4).setAll(0, [left, top, width, height]);
+      final (dx, dy) = at;
+      final shift = arena<Int32>(2)..asTypedList(2).setAll(0, [dx, dy]);
+      final changed = switch (since) {
+        null => nullptr.cast<Int32>(),
+        (
+          changed: (:final x0, :final y0, :final columns, :final rows),
+          far: _,
+        ) =>
+          arena<Int32>(4)..asTypedList(4).setAll(0, [x0, y0, columns, rows]),
+      };
+      return rust.pluginRenderReadUnwaited(
+        _plugin,
+        _engine._engine,
+        over,
+        place,
+        shift,
+        _doubles(arena, asked.values),
+        _kinds(arena, asked.kinds),
+        asked.kinds.length,
+        _moment(arena, asked),
+        share,
+        changed,
+        since?.far ?? 0,
+        run.rect,
+        run.far,
+        run.out,
+        _runs.told,
+        number,
+      );
+    });
+  }
+
+  /// A step run apart on [engine] — a plug-in's ([rendered]) or a camera
+  /// lens blur's ([GpuComposite.lensRendered]) — handed over by [handOver]
+  /// with the number it is told by and where it writes what it made: told
+  /// once it has, or why not, as [GpuRefused] — refused as it was asked
+  /// where [handOver] answers false.
+  static Future<GpuPluginMade> _ranApart(
+    GpuEngine engine,
+    bool Function(Arena arena, _PluginRun run, int number) handOver,
+  ) {
     final run = (
       told: Completer<GpuPluginMade>(),
-      engine: _engine,
+      engine: engine,
       out: malloc<Pointer<rust.PluginMade>>()..value = nullptr,
       rect: malloc<Int32>(4),
-      far: malloc<Uint32>(),
+      far: malloc<Uint32>()..value = 0,
     );
     String? refused;
     _runs.handing(
       run,
       (number) => using((arena) {
-        final (:left, :top, :width, :height) = picture;
-        final place = arena<Int32>(4)
-          ..asTypedList(4).setAll(0, [left, top, width, height]);
-        final (dx, dy) = at;
-        final shift = arena<Int32>(2)..asTypedList(2).setAll(0, [dx, dy]);
-        final changed = switch (since) {
-          null => nullptr.cast<Int32>(),
-          (
-            changed: (:final x0, :final y0, :final columns, :final rows),
-            far: _,
-          ) =>
-            arena<Int32>(4)
-              ..asTypedList(4).setAll(0, [x0, y0, columns, rows]),
-        };
-        if (rust.pluginRenderReadUnwaited(
-          _plugin,
-          _engine._engine,
-          over,
-          place,
-          shift,
-          _doubles(arena, asked.values),
-          _kinds(arena, asked.kinds),
-          asked.kinds.length,
-          _moment(arena, asked),
-          share,
-          changed,
-          since?.far ?? 0,
-          run.rect,
-          run.far,
-          run.out,
-          _runs.told,
-          number,
-        )) {
+        if (handOver(arena, run, number)) {
           return 1;
         }
         refused = _lastError();
@@ -8201,7 +8256,7 @@ class GpuPlugin {
     return run.told.future;
   }
 
-  /// The runs on their way ([rendered]), each told by its number once the
+  /// The runs on their way ([_ranApart]), each told by its number once the
   /// last of its cuts is read — or that it failed —, what it made, its
   /// rectangle and how far it read written first.
   static final _runs = _Told<_PluginRun>((_, run, ran) {
@@ -8211,7 +8266,7 @@ class GpuPlugin {
     _letGoOf(run);
     if (!ran) {
       run.told.completeError(
-        _toldRefused(run.engine, "a plug-in's run was cut or failed"),
+        _toldRefused(run.engine, 'a run apart was cut or failed'),
       );
       return;
     }

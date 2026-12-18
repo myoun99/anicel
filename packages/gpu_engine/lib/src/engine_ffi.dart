@@ -2542,6 +2542,39 @@ external bool pluginRenderReadUnwaited(
 );
 
 @Native<
+  Bool Function(
+    Pointer<Composite>,
+    Pointer<Engine>,
+    Pointer<ChainRead>,
+    Pointer<Int32>,
+    Uint32,
+    Pointer<Double>,
+    Bool,
+    Pointer<Int32>,
+    Uint32,
+    Pointer<Int32>,
+    Pointer<Pointer<PluginMade>>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_lens_render_read_unwaited')
+external bool lensRenderReadUnwaited(
+  Pointer<Composite> composite,
+  Pointer<Engine> engine,
+  Pointer<ChainRead> read,
+  Pointer<Int32> picture,
+  int sides,
+  Pointer<Double> lens,
+  bool linear,
+  Pointer<Int32> paper,
+  int edge,
+  Pointer<Int32> rect,
+  Pointer<Pointer<PluginMade>> out,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+);
+
+@Native<
   IntPtr Function(
     Pointer<Engine>,
     Pointer<PluginMade>,
