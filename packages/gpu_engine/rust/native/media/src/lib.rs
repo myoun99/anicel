@@ -1,6 +1,7 @@
 //! What the engine's audio and video codecs share (native-to-rust, 저장):
 //! starting Media Foundation, widening a path, reading a span, reading
-//! the head of an ISO or QuickTime box, and what lies beside the module.
+//! the head of an ISO or QuickTime box, what lies beside the module, and
+//! the decoder Android's readers fall back on.
 //! Each OS's serving of a span joins
 //! here with the decoders that read through it. ↩️The C engine's
 //! `qa_win_media_foundation.c`, `qa_platform_path.h` and `qa_media_span.c`
@@ -22,4 +23,5 @@ pub mod ndk;
 pub mod path;
 #[cfg(target_os = "android")]
 pub mod served_span;
+pub mod software_decoder;
 pub mod span;

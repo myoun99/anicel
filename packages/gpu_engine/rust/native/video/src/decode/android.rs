@@ -14,16 +14,16 @@ use std::ffi::{CStr, c_char};
 use std::fs::File;
 use std::os::fd::AsRawFd;
 
-use media::ndk::{Codec, Extractor, Format, ok};
+use media::ndk::{Codec, Extractor, Format, ok, started_decoder};
 use media::served_span::ServedSpan;
 use media::span::Span;
 use ndk_sys::{
     AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM, AMEDIAFORMAT_KEY_COLOR_FORMAT,
     AMEDIAFORMAT_KEY_DURATION, AMEDIAFORMAT_KEY_FRAME_RATE, AMEDIAFORMAT_KEY_HEIGHT, AMEDIAFORMAT_KEY_MIME,
     AMEDIAFORMAT_KEY_ROTATION, AMEDIAFORMAT_KEY_SLICE_HEIGHT, AMEDIAFORMAT_KEY_STRIDE, AMEDIAFORMAT_KEY_WIDTH,
-    AMediaCodec_configure, AMediaCodec_createDecoderByType, AMediaCodec_dequeueInputBuffer,
-    AMediaCodec_dequeueOutputBuffer, AMediaCodec_flush, AMediaCodec_getInputBuffer, AMediaCodec_getOutputBuffer,
-    AMediaCodec_getOutputFormat, AMediaCodec_queueInputBuffer, AMediaCodec_releaseOutputBuffer, AMediaCodec_start,
+    AMediaCodec_dequeueInputBuffer, AMediaCodec_dequeueOutputBuffer, AMediaCodec_flush, AMediaCodec_getInputBuffer,
+    AMediaCodec_getOutputBuffer, AMediaCodec_getOutputFormat, AMediaCodec_queueInputBuffer,
+    AMediaCodec_releaseOutputBuffer,
     AMediaCodecBufferInfo, AMediaExtractor_advance, AMediaExtractor_getSampleTime, AMediaExtractor_getTrackCount,
     AMediaExtractor_getTrackFormat, AMediaExtractor_new, AMediaExtractor_readSampleData, AMediaExtractor_seekTo,
     AMediaExtractor_selectTrack, AMediaExtractor_setDataSourceCustom, AMediaExtractor_setDataSourceFd,
@@ -121,17 +121,11 @@ impl Reader {
         let colours = unsafe { media_format::colours_of(track.0) };
         // SAFETY: plain NDK calls on live objects; `mime` points into `track`.
         let codec = unsafe {
-            let mut codec = Codec { codec: AMediaCodec_createDecoderByType(mime), started: false };
-            let started = !codec.codec.is_null()
-                && ok(AMediaCodec_configure(codec.codec, track.0, std::ptr::null_mut(), std::ptr::null_mut(), 0))
-                    .is_some()
-                && ok(AMediaCodec_start(codec.codec)).is_some();
-            if !started {
+            let Some(codec) = started_decoder(track.0, mime) else {
                 // The codec named by the extractor's MIME, as the Windows
                 // reader names it by its four letters.
                 return Err(no_decoder_for(&CStr::from_ptr(mime).to_string_lossy()));
-            }
-            codec.started = true;
+            };
             AMediaExtractor_selectTrack(extractor.0, index);
             codec
         };

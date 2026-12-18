@@ -37,15 +37,14 @@
 
 use std::ffi::{CStr, c_char};
 
-use media::ndk::{Codec, Extractor, Format, ok};
+use media::ndk::{Codec, Extractor, Format, ok, started_decoder};
 use media::served_span::ServedSpan;
 use ndk_sys::{
     AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM, AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED,
     AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED, AMEDIAFORMAT_KEY_CHANNEL_COUNT, AMEDIAFORMAT_KEY_MIME,
-    AMEDIAFORMAT_KEY_PCM_ENCODING, AMEDIAFORMAT_KEY_SAMPLE_RATE, AMediaCodec_configure,
-    AMediaCodec_createDecoderByType, AMediaCodec_dequeueInputBuffer, AMediaCodec_dequeueOutputBuffer,
-    AMediaCodec_getInputBuffer, AMediaCodec_getOutputBuffer, AMediaCodec_getOutputFormat,
-    AMediaCodec_queueInputBuffer, AMediaCodec_releaseOutputBuffer, AMediaCodec_start, AMediaCodecBufferInfo,
+    AMEDIAFORMAT_KEY_PCM_ENCODING, AMEDIAFORMAT_KEY_SAMPLE_RATE, AMediaCodec_dequeueInputBuffer,
+    AMediaCodec_dequeueOutputBuffer, AMediaCodec_getInputBuffer, AMediaCodec_getOutputBuffer,
+    AMediaCodec_getOutputFormat, AMediaCodec_queueInputBuffer, AMediaCodec_releaseOutputBuffer, AMediaCodecBufferInfo,
     AMediaExtractor_advance, AMediaExtractor_getSampleTime, AMediaExtractor_getTrackCount,
     AMediaExtractor_getTrackFormat, AMediaExtractor_new, AMediaExtractor_readSampleData, AMediaExtractor_selectTrack,
     AMediaExtractor_setDataSourceCustom, AMediaFormat_getInt32,
@@ -111,14 +110,7 @@ pub(super) fn open(container: &Container) -> Option<Opened> {
     // which lives on.
     let codec = unsafe {
         ok(AMediaExtractor_selectTrack(extractor.0, index))?;
-        let mut codec = Codec { codec: AMediaCodec_createDecoderByType(mime), started: false };
-        if codec.codec.is_null() {
-            return None;
-        }
-        ok(AMediaCodec_configure(codec.codec, track.0, std::ptr::null_mut(), std::ptr::null_mut(), 0))?;
-        ok(AMediaCodec_start(codec.codec))?;
-        codec.started = true;
-        codec
+        started_decoder(track.0, mime)?
     };
     let decoder = Ndk {
         codec,
