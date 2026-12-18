@@ -30,6 +30,7 @@ import 'session/drags/media_placement_drag.dart';
 import 'canvas/after_frame_once.dart';
 import 'session/attach_fx_confirm.dart';
 import 'session/canvas_adjust.dart';
+import 'session/unread_cels_read_again.dart';
 import 'session/unread_pictures_of.dart';
 import 'dialogs/unread_cel_window.dart' show UnreadPictures;
 import 'session/sheet_photo_hold.dart';
@@ -341,6 +342,11 @@ class EditorSessionManager extends ChangeNotifier
     opacityVerbs.dragPreview.addListener(cameraViewMode.read);
     cameraViewMode.read();
     layerStack.attach();
+    _unreadCelsReadAgain = UnreadCelsReadAgain(
+      noted: renderCaches.layerFrameImageCache.unreadable,
+      store: renderCaches.brushFrameStore,
+      unread: unreadPictures,
+    );
     // Every cache's budget, from this device's laws and the allowance a
     // person chose — set now, and again whenever the allowance moves.
     _applyCacheBudgets(enforce: false);
@@ -1735,6 +1741,10 @@ class EditorSessionManager extends ChangeNotifier
     pixelEditing: pixelEditing,
   );
 
+  /// The cels a screen could not read, read again by the app while any is
+  /// noted (-Q6 a) — for this session's life.
+  late final UnreadCelsReadAgain _unreadCelsReadAgain;
+
   /// Where the canvas leaves 「land the stroke the pen is holding」, and
   /// where the save door picks it up.
   ///
@@ -2133,6 +2143,7 @@ class EditorSessionManager extends ChangeNotifier
   /// and then the reason is written here.
   List<void Function()> get _teardown => [
     () => AppMemory.settings.removeListener(_applyCacheBudgets),
+    _unreadCelsReadAgain.dispose,
     layerStack.dispose,
     rowSelectionVerbs.dispose,
     // ⚠️Deleting this line alone survives the teardown test: the `disposed`

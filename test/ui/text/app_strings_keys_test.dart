@@ -633,6 +633,7 @@ void main() {
     'unreadCelLastSaved': (s) => s.unreadCelLastSaved,
     'unreadCelFromHistory': (s) => s.unreadCelFromHistory,
     'unreadCelFromHistoryTip': (s) => s.unreadCelFromHistoryTip,
+    'unreadCelsOnTheCanvasTemplate': (s) => s.unreadCelsOnTheCanvasTemplate,
     'unreadCelHistoryOnDiskTip': (s) => s.unreadCelHistoryOnDiskTip,
     'unreadCelNoHistoryTip': (s) => s.unreadCelNoHistoryTip,
     'unreadCelLastSavedTip': (s) => s.unreadCelLastSavedTip,

@@ -1335,21 +1335,34 @@ class _InteractiveCanvasBuild {
   ///
   /// The camera path settings say which handles of a path a box wears
   /// (`_EditorCanvasAreaState._pathTangents`), whichever row's box it is.
+  ///
+  /// Over them, the warning of a picture of this frame that would not read
+  /// (`UnreadCelsPill` — -Q6 a), under the paper.
   Widget _controls(
     BuildContext context,
     CanvasViewport viewport,
     _HostFrame frame,
-  ) => ListenableBuilder(
-    listenable: Listenable.merge([
-      frame.session.canvasAdjust,
-      CameraPathSettings.settings,
-    ]),
-    builder: (context, _) =>
-        _canvasAdjust(context, viewport, frame) ??
-        _followingDragAndRun(
-          frame.session,
-          (context) => _rowBox(viewport, frame),
-        ),
+  ) => Stack(
+    fit: StackFit.expand,
+    children: [
+      ListenableBuilder(
+        listenable: Listenable.merge([
+          frame.session.canvasAdjust,
+          CameraPathSettings.settings,
+        ]),
+        builder: (context, _) =>
+            _canvasAdjust(context, viewport, frame) ??
+            _followingDragAndRun(
+              frame.session,
+              (context) => _rowBox(viewport, frame),
+            ),
+      ),
+      UnreadCelsPill(
+        session: frame.session,
+        viewport: viewport,
+        canvasSize: _canvasSize,
+      ),
+    ],
   );
 
   /// What is adjusted on the canvas, when it is open on the cut this canvas

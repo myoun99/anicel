@@ -72,6 +72,9 @@ final class CelContentNotes {
   /// asks first: a note the content moved past still counts as one.
   bool get isEmpty => _notedAt.isEmpty;
 
+  /// The cels noted at the content they hold now ([has]).
+  Iterable<BrushFrameKey> get noted => _notedAt.keys.where(has);
+
   /// Notes [key] at the content it holds now.
   void note(BrushFrameKey key) {
     final content = _contentOf(key);
@@ -118,6 +121,14 @@ final class CelContentNotes {
 /// 실패 … 아예 해동실패했을때 얘기잖아. 디스크에 데이터가 없는상황」
 /// (유저 2026-10-16, the card this record is for). See [CelContentNotes.new]
 /// for what it lapsed on before.
+///
+/// ↩️OR TILL THE APP READS IT AGAIN: 🗣️an-edit-can-start-from-an-empty-cel-
+/// when-its-room-file-misses-a-read-Q6 a (유저 2026-12-18) — while a note
+/// stands the app reads each noted cel again every two seconds, and takes
+/// back the note of one that reads (`UnreadCelsReadAgain`). What 10-16
+/// stopped stays stopped: no screen opens a noted cel again as it
+/// rebuilds; the app's reads are its own, one pass at a time, off the UI
+/// thread.
 final class UnreadableCels extends CelContentNotes {
   UnreadableCels(super.store);
 

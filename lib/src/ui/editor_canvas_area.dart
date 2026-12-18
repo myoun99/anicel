@@ -71,6 +71,7 @@ import 'camera/camera_path_overlay.dart';
 import 'canvas/active_stroke_overlay.dart';
 import 'canvas/camera_adjust_layer.dart';
 import 'canvas/canvas_adjust_layer.dart';
+import 'canvas/unread_cels_pill.dart';
 import 'cut_command_group.dart' show landCanvasAdjust;
 import 'selection_nudge_press.dart';
 import 'dialogs/app_progress_dialog.dart' show AppWaitWindow;

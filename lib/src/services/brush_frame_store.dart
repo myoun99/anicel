@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:io' show FileSystemException, Platform;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier, visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart' show GpuReadFailed;
 
 import '../core/caught_errors.dart';
@@ -1940,6 +1941,7 @@ class BrushFrameStore {
   AnicelCelFileRef? _letTheKeptGo(BrushFrameKey key) {
     final inTheFile = _letTheFileRefGo(key);
     _dropCold(key);
+    _readThisMoment(key);
     return inTheFile;
   }
 
@@ -2141,9 +2143,49 @@ class BrushFrameStore {
       return null;
     }
     try {
-      return _read(kept);
+      final read = _read(kept);
+      _readThisMoment(key);
+      return read;
     } on FileSystemException {
+      _refusedThisMoment(key);
       throw _unread(key, kept);
+    }
+  }
+
+  /// The cels whose kept bytes would not read the last time they were
+  /// read ([_keptBlob]) — a park in the run's room or a stretch of the
+  /// project file a moment away —, each till a read of them reads or they
+  /// go ([_letTheKeptGo]): what the canvas says it could not read
+  /// (`UnreadCelsPill`) and the app reads again (`UnreadCelsReadAgain`).
+  ///
+  /// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-
+  /// read-Q6 a (유저 2026-12-18): 「읽지 못한 그림 n」 and read again every
+  /// two seconds. ⛔It stops no read: the next read of such a cel tries
+  /// again, as one read as nothing always has (`FramePictures._readNow`)
+  /// — it only tells. ↩️Such a cel was noted nowhere, so nothing could say
+  /// it (검증/서피스 12-18: the frame was white paper till the next
+  /// stroke).
+  Iterable<BrushFrameKey> get celsRefusedThisMoment => _refusedNow;
+  final Set<BrushFrameKey> _refusedNow = {};
+
+  /// Whether [key]'s kept bytes would not read the last time they were
+  /// read ([celsRefusedThisMoment]).
+  bool isRefusedThisMoment(BrushFrameKey key) =>
+      _refusedNow.contains(_canonicalize(key));
+
+  /// Bumps whenever [celsRefusedThisMoment] moves.
+  ValueListenable<int> get refusedThisMomentMoved => _refusedNowMoved;
+  final ValueNotifier<int> _refusedNowMoved = ValueNotifier<int>(0);
+
+  void _refusedThisMoment(BrushFrameKey key) {
+    if (_refusedNow.add(key)) {
+      _refusedNowMoved.value += 1;
+    }
+  }
+
+  void _readThisMoment(BrushFrameKey key) {
+    if (_refusedNow.remove(key)) {
+      _refusedNowMoved.value += 1;
     }
   }
 
@@ -2247,6 +2289,7 @@ class BrushFrameStore {
   bool _readAnew(BrushFrameKey key) {
     _readsAgain.update(key, (reads) => reads + 1, ifAbsent: () => 1);
     _revisionsMoved += 1;
+    _readThisMoment(key);
     return true;
   }
 
@@ -3208,9 +3251,14 @@ class BrushFrameStore {
     }
     _dropMovieCels();
     _letGoOfEveryCel();
+    _refusedNowMoved.dispose();
   }
 
   void _letGoOfEveryCel() {
+    if (_refusedNow.isNotEmpty) {
+      _refusedNow.clear();
+      _refusedNowMoved.value += 1;
+    }
     _frames.clear();
     _revisionsMoved += 1;
     clearDisplayCaches();
