@@ -30,6 +30,12 @@ void main() {
       (end: 0.4, ink: Color(0xFF000000)),
       (end: 1.0, ink: Color(0xFFFFFFFF)),
     ];
+    // As a ceiling bar hands them: two levels side by side in one ink.
+    const twoLevelsOfOneInk = <GroundInkRun>[
+      (end: 0.15, ink: Color(0xFF000000)),
+      (end: 0.4, ink: Color(0xFF000000)),
+      (end: 1.0, ink: Color(0xFFFFFFFF)),
+    ];
     const base = TextStyle(fontSize: 10);
 
     // The bar's three rows: a number alone, a grid's number, and the name
@@ -64,7 +70,8 @@ void main() {
     );
 
     // Where the writing is asked to stand: tight in a bar's box, loose in
-    // a room of that size, and in a row that does not say its width.
+    // a room of that size, in a row that does not say its width, and on a
+    // line of writing.
     final hosts = <String, Widget Function(Widget writing)>{
       'tight': (writing) => SizedBox(width: 120, height: 18, child: writing),
       'loose': (writing) => ConstrainedBox(
@@ -74,6 +81,14 @@ void main() {
       'unbounded': (writing) => UnconstrainedBox(
         constrainedAxis: Axis.vertical,
         child: SizedBox(height: 18, child: writing),
+      ),
+      'on a line': (writing) => Baseline(
+        baseline: 14,
+        baselineType: TextBaseline.alphabetic,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 120, maxHeight: 18),
+          child: writing,
+        ),
       ),
     };
 
@@ -107,36 +122,41 @@ void main() {
       }))!;
     }
 
-    // ⚠️What a box says it NEEDS is asked of one ink only: over two, the
-    // writing is a layout builder's, which answers neither the dry layout
-    // nor the intrinsics — before or after.
     Future<Map<String, Object?>> answersOf(
       WidgetTester tester,
-      Type writing, {
-      required bool asksNeeds,
-    }) async {
+      Type writing,
+    ) async {
       final box = tester.renderObject<RenderBox>(find.byType(writing));
       final constraints = box.constraints;
       return {
         'pixels': await pixels(tester),
         'size': box.size,
-        'words': [
+        // The places: the framework's boxes hold the same words once an ink.
+        'words': {
           for (final words in find.anyRichText().evaluate())
             tester.getRect(find.byWidget(words.widget)),
-        ],
-        if (asksNeeds) ...{
-          'dry': box.getDryLayout(constraints),
-          'dry baseline': box.getDryBaseline(
-            constraints,
-            TextBaseline.alphabetic,
-          ),
-          'intrinsics': [
-            box.getMinIntrinsicWidth(18),
-            box.getMaxIntrinsicWidth(18),
-            box.getMinIntrinsicHeight(120),
-            box.getMaxIntrinsicHeight(120),
-          ],
         },
+        // Where a press lands on the words, along the middle of the box.
+        'hit': [
+          for (var x = 0.5; x < box.size.width; x += 1)
+            tester
+                .hitTestOnBinding(
+                  box.localToGlobal(Offset(x, box.size.height / 2)),
+                )
+                .path
+                .any((entry) => entry.target is RenderParagraph),
+        ],
+        'dry': box.getDryLayout(constraints),
+        'dry baseline': box.getDryBaseline(
+          constraints,
+          TextBaseline.alphabetic,
+        ),
+        'intrinsics': [
+          box.getMinIntrinsicWidth(18),
+          box.getMaxIntrinsicWidth(18),
+          box.getMinIntrinsicHeight(120),
+          box.getMaxIntrinsicHeight(120),
+        ],
       };
     }
 
@@ -151,23 +171,18 @@ void main() {
         if (at == null && hostName == 'unbounded') {
           continue;
         }
-        for (final (inkName, runs) in [('one ink', oneInk), ('two', twoInks)]) {
+        for (final (inkName, runs) in [
+          ('one ink', oneInk),
+          ('two', twoInks),
+          ('two levels of one ink', twoLevelsOfOneInk),
+        ]) {
           testWidgets('$hostName · ${at ?? 'filled'} · $inkName', (
             tester,
           ) async {
-            final asksNeeds = identical(runs, oneInk);
             await tester.pumpWidget(host(hostOf(wrapped(runs, at))));
-            final before = await answersOf(
-              tester,
-              _OldWriting,
-              asksNeeds: asksNeeds,
-            );
+            final before = await answersOf(tester, _OldWriting);
             await tester.pumpWidget(host(hostOf(placed(runs, at))));
-            final after = await answersOf(
-              tester,
-              GroundInkWriting,
-              asksNeeds: asksNeeds,
-            );
+            final after = await answersOf(tester, GroundInkWriting);
             for (final key in before.keys) {
               expect(after[key], before[key], reason: key);
             }
@@ -176,9 +191,6 @@ void main() {
       }
     }
 
-    // The box the shapes switch in is the one that placed the writing a
-    // moment ago: over two inks it gives the place up to the box inside the
-    // layout builder, and takes it back over one.
     testWidgets('a writing that changes shape or place stands where a new '
         'one would', (tester) async {
       final steps = <(List<GroundInkRun>, Alignment?)>[
@@ -194,18 +206,10 @@ void main() {
       for (var step = 1; step < steps.length; step += 1) {
         await tester.pumpWidget(at(step - 1));
         await tester.pumpWidget(at(step));
-        final moved = await answersOf(
-          tester,
-          GroundInkWriting,
-          asksNeeds: false,
-        );
+        final moved = await answersOf(tester, GroundInkWriting);
         await tester.pumpWidget(const SizedBox());
         await tester.pumpWidget(at(step));
-        final fresh = await answersOf(
-          tester,
-          GroundInkWriting,
-          asksNeeds: false,
-        );
+        final fresh = await answersOf(tester, GroundInkWriting);
         for (final key in fresh.keys) {
           expect(moved[key], fresh[key], reason: 'step $step: $key');
         }
@@ -499,9 +503,10 @@ void main() {
   });
 }
 
-/// The writing as it was before 2026-10-28 — a bare box the shapes switch
-/// in, and over a ground that changes, a layout builder over a moved canvas
-/// — so the new one is held against the boxes it replaced.
+/// The writing as the boxes of the framework lay it: one ink is the writing
+/// in a bare box, and each ink of two is that writing cut to its stretch —
+/// cut where the ink changes, and by no edge of the box: one ink is not
+/// clipped, and a glyph reaches a pixel past its line here.
 class _OldWriting extends StatelessWidget {
   const _OldWriting({required this.runs, required this.builder});
 
@@ -510,42 +515,45 @@ class _OldWriting extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final first = runs.first.ink;
-    if (runs.every((run) => run.ink == first)) {
-      return _OldBox(child: builder(context, TextStyle(color: first)));
-    }
+    Widget inkOf(GroundInkRun run) =>
+        builder(context, TextStyle(color: run.ink));
     return _OldBox(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (!constraints.hasBoundedWidth) {
-            return builder(context, TextStyle(color: first));
-          }
-          final colors = <Color>[];
-          final stops = <double>[];
-          var start = 0.0;
-          for (final run in runs) {
-            colors
-              ..add(run.ink)
-              ..add(run.ink);
-            stops
-              ..add(start)
-              ..add(run.end);
-            start = run.end;
-          }
-          final shader = LinearGradient(
-            colors: colors,
-            stops: stops,
-          ).createShader(Offset.zero & constraints.biggest);
-          return _OldInkAtOrigin(
-            child: builder(
-              context,
-              TextStyle(foreground: Paint()..shader = shader),
+      child: runs.length == 1
+          ? inkOf(runs.single)
+          : Stack(
+              fit: StackFit.passthrough,
+              children: [
+                for (final (index, run) in runs.indexed)
+                  ClipRect(
+                    clipper: _Stretch(
+                      index == 0 ? 0 : runs[index - 1].end,
+                      run.end,
+                    ),
+                    child: inkOf(run),
+                  ),
+              ],
             ),
-          );
-        },
-      ),
     );
   }
+}
+
+class _Stretch extends CustomClipper<Rect> {
+  const _Stretch(this.start, this.end);
+
+  final double start;
+  final double end;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(
+    start == 0 ? -size.height : start * size.width,
+    -size.height,
+    end == 1 ? size.width + size.height : end * size.width,
+    size.height * 2,
+  );
+
+  @override
+  bool shouldReclip(_Stretch oldClipper) =>
+      start != oldClipper.start || end != oldClipper.end;
 }
 
 class _OldBox extends SingleChildRenderObjectWidget {
@@ -553,31 +561,4 @@ class _OldBox extends SingleChildRenderObjectWidget {
 
   @override
   RenderObject createRenderObject(BuildContext context) => RenderProxyBox();
-}
-
-class _OldInkAtOrigin extends SingleChildRenderObjectWidget {
-  const _OldInkAtOrigin({required super.child});
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderOldInkAtOrigin();
-}
-
-class _RenderOldInkAtOrigin extends RenderProxyBox {
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    final child = this.child;
-    if (child == null) {
-      return;
-    }
-    if (child.needsCompositing || child.isRepaintBoundary) {
-      context.paintChild(child, offset);
-      return;
-    }
-    final canvas = context.canvas;
-    canvas.save();
-    canvas.translate(offset.dx, offset.dy);
-    context.paintChild(child, Offset.zero);
-    canvas.restore();
-  }
 }

@@ -1550,8 +1550,15 @@ final _bodies = cloneBodies('lib');
 /// which only tests read once the brush swatch was laid on the engine;
 /// the engine reads the tables (dab.wgsl `dab_entry`). The evening
 /// table's stays — the ground's mixing reads it.
+///
+/// 201 → 200 (2026-12-19, bar-writing-in-plain-inks). 🔬`near_clones.dart
+/// --top 400` on the lane over master (`2c5f56698`): one gone, none added
+/// — `RenderIconButtonPressFace.performLayout |
+/// _RenderWritingBox.performLayout` (72%): a box that lays one child out
+/// and stands it. A bar's writing is set once for each stretch of its
+/// ground now, so its box lays out as many.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 201;
+  const ceiling = 200;
 
   test(
     'near-miss copies across bodies do not grow past their count',
