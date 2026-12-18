@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/media_asset.dart' show MediaFitMode;
+import 'package:anicel/src/models/movie_cel.dart' show isMovieReference;
 import 'package:anicel/src/services/media/video_decode_worker.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart'
     show DemandedPicture, FrameGhosts;
@@ -25,10 +26,15 @@ void main() {
   late Directory directory;
   late String movie;
 
+  /// What the file shows in the blue of its frames: its picture, changed
+  /// by whoever saves the file again.
+  late int blue;
+
   setUp(() async {
     directory = Directory.systemTemp.createTempSync('anicel-again');
     movie = '${directory.path}${Platform.pathSeparator}loop.mov';
     await File(movie).writeAsBytes(standInMovieBytes);
+    blue = 255;
     debugVideoDecodeBackend = FakeVideoBackend(
       frameCount: movieFrames,
       // Each frame of its own, of two colours: a picture of one colour
@@ -37,7 +43,7 @@ void main() {
         for (var i = 0; i < 64 * 36; i += 1) ...[
           index * 40,
           i & 0xff,
-          255 - index * 40,
+          blue - index * 40,
           255,
         ],
       ]),
@@ -141,6 +147,32 @@ void main() {
       reason: 'made without the movie; back, its picture is asked for with '
           'it; and made',
     );
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('🚨a file read again is another picture: the frames made of '
+      'what it showed are made again', (tester) async {
+    final session = await withItsMovie(tester);
+    final pictures = session.playbackRig.framePictures;
+    final scheduler = session.playbackRig.prerenderScheduler;
+    final said = <bool>[];
+    await tester.runAsync(() async {
+      await patiently(scheduler.idle);
+      scheduler.beginInputHold();
+      said.add(pictures.has(frame(session, 2)));
+      blue = 200;
+      session.movieCels.readAgain({
+        session.requireActiveCut.layers
+            .firstWhere(isMovieReference)
+            .mediaReference!
+            .assetPath,
+      });
+      await patiently(
+        session.movieCels.hydrate(session.requireActiveCut, 2),
+      );
+      said.add(pictures.has(frame(session, 2)));
+    });
+    expect(said, [true, false], reason: 'made; then of a file changed');
     await tester.pumpAndSettle();
   });
 }
