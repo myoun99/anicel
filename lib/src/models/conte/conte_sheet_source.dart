@@ -149,7 +149,8 @@ class ConteDialogueLine {
 
   /// Whether this part begins the line as the sheet writes it — the
   /// speaker and `「` before it — or carries on what the panel before
-  /// wrote; and whether it ends it, `」` after it (F-501).
+  /// wrote, in the same delivery; and whether it ends it, `」` after it
+  /// (F-501, F-386-Q1).
   final bool opens;
   final bool closes;
 
