@@ -397,13 +397,36 @@ void main() {
     test('a camera that moves across reaches into the ACTION column as far as '
         'it needs, and the ACTION words run on beside it', () {
       final cell = pageOf([
-        _cell(0, 24, camera: conteCameraPan(across: 0.3)),
+        _cell(0, 24, camera: conteCameraPan(across: 0.2)),
       ]).cells.single;
       expect(cell.rowSpan, 1);
       expect(cell.pictureRect.right, greaterThan(metrics.actionLeft + 1));
-      expect(cell.pictureRect.right, lessThan(metrics.dialogueLeft));
+      expect(
+        metrics.dialogueLeft - cell.pictureRect.right,
+        greaterThan(metrics.actionWidth / 3),
+        reason: 'fixture: a third of the ACTION column left and more',
+      );
       expect(cell.actionRect.left, cell.pictureRect.right);
       expect(cell.wordsTop, metrics.rowTop(0));
+    });
+
+    test('🗣️F-721: a picture that leaves the ACTION column less than a third '
+        'of it moves the words — ACTION, dialogue and length — to the row '
+        'under it (「1/3 미만되면 칸 2개 사용」)', () {
+      final cell = pageOf([
+        _cell(0, 24, camera: conteCameraPan(across: 0.3)),
+      ]).cells.single;
+      final left = metrics.dialogueLeft - cell.pictureRect.right;
+      expect(left, greaterThan(0), reason: 'fixture: some of it left');
+      expect(
+        left,
+        lessThan(metrics.actionWidth / 3),
+        reason: 'fixture: less than a third',
+      );
+      expect(cell.rowSpan, 2);
+      expect(cell.wordsTop, closeTo(metrics.rowTop(1), 1e-9));
+      expect(cell.dialogueRect.top, cell.wordsTop);
+      expect(cell.actionRect.left, closeTo(metrics.actionLeft, 1e-9));
     });
 
     // ↩️This case read: 「past the ACTION column it reaches into the

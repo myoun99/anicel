@@ -414,10 +414,17 @@ typedef ConteCameraPlan = ({
 /// 2026-10-06): 「카메라 움직임 있을때 지금 초수 칸 까지 침범하는데,
 /// 초수칸말고 se칸까지만 최대치로 잡도록」.
 ///
-/// Once the picture takes the whole ACTION column there is no room for the
-/// cell's words beside it, and they ALL move to the row under it — the
-/// length too (「침범해서 공간없으면 아래칸을 쓰는게」 · 「초수도
-/// 다음코마에 넣으면되니까」 · 「내려갈땐 다 같이 내려가도록하자」).
+/// Once the picture leaves the ACTION column less than a third of its width
+/// there is no room for the cell's words beside it, and they ALL move to
+/// the row under it — the length too (「침범해서 공간없으면 아래칸을 쓰는게」
+/// · 「초수도 다음코마에 넣으면되니까」 · 「내려갈땐 다 같이
+/// 내려가도록하자」).
+///
+/// 🗣️F-721 (유저 2026-12-18): 「애매하게 길어지는 상황에서 … 내용 텍스트
+/// 공간이 부족해서 고정텍스트만 심하게 작아지는데, 이런 경우 그냥 칸 2개
+/// 사용해서 밑에칸에 텍스트 적도록 … 내용 텍스트쪽 공간이 1/3 미만되면 칸
+/// 2개 사용하게」. ↩️They moved down only once the picture took the whole
+/// ACTION column, and a sliver of it squeezed the camera's line to a dot.
 ///
 /// A cut that keeps its cells ([room] [ConteCameraRoom.inCell], I-82) lays
 /// a still cell's box whatever its camera does, and the sweep as small as
@@ -449,7 +456,7 @@ ConteCameraPlan conteCameraPlan(
     pictureRows: rows,
     pictureRight: right,
     pictureHeight: work.field.height * scale + m.windowInsetsDown,
-    wordsBelow: right >= m.dialogueLeft - 1e-9,
+    wordsBelow: m.dialogueLeft - right < m.actionWidth / 3 - 1e-9,
     scale: scale,
   );
 }
