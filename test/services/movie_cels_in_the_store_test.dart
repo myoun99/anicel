@@ -15,6 +15,7 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_display_cache_service.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/cel_content_notes.dart';
 
 /// A movie kept as a reference is decoded when shown, and its pictures live
 /// in the cel store BESIDE the tiers: never saved, never banked twice, paid
@@ -147,6 +148,30 @@ void main() {
 
     expect(store.frameOrNull(key(5))!.sourceRevision, revision);
     expect(store.celPixelRevision.value, pixels);
+  });
+
+  test('🚨let go of and decoded again, it is put back as itself: the revision '
+      'stays, the pixel signal fires, and a note made of it meanwhile '
+      'lapses', () {
+    final store = BrushFrameStore()..installMovieCel(key(5), picture(1));
+    final revision = store.frameOrNull(key(5))!.sourceRevision;
+    store.respondToMemoryPressure();
+    expect(store.hasMovieCel(key(5), canvas), isFalse, reason: 'fixture');
+    expect(
+      store.frameOrNull(key(5))!.sourceRevision,
+      revision,
+      reason: 'let go of, nothing made with it is wrong',
+    );
+    final notes = CelContentNotes(store)..note(key(5));
+    expect(notes.has(key(5)), isTrue, reason: 'fixture');
+    final pixels = store.celPixelRevision.value;
+
+    store.putBackMovieCel(key(5), picture(1));
+
+    expect(store.hasMovieCel(key(5), canvas), isTrue);
+    expect(store.frameOrNull(key(5))!.sourceRevision, revision);
+    expect(store.celPixelRevision.value, pixels + 1);
+    expect(notes.has(key(5)), isFalse, reason: 'read anew');
   });
 
   test('its display cache is not banked, and memory pressure lets the '

@@ -587,7 +587,8 @@ class BrushFrameStore {
 
   /// How many times a cel's revision has moved here ([sourceRevisionOf]) —
   /// an edit's new one, an undo's way back, a copy, a move to another key,
-  /// a whole store laid anew: for whoever keeps what it read of the cels'
+  /// a whole store laid anew — or a cel's pixels came back within its
+  /// content ([readsAgainOf]): for whoever keeps what it read of the cels'
   /// revisions, and reads them again only once this moved
   /// (`FramePictures`' kept keys). Every state is put through [_put].
   ///
@@ -921,8 +922,38 @@ class BrushFrameStore {
   /// nothing.
   void installMovieCel(BrushFrameKey key, BitmapSurface surface) {
     key = _canonicalize(key);
+    if (_holdMovieCel(key, surface)) {
+      _movieCelChanged(key);
+    }
+  }
+
+  /// Puts [surface] back as [key]'s movie picture: the one its revision is
+  /// of, let go of ([_fitMovieCels], memory pressure) and decoded again.
+  /// The revision stays, so what was made with the picture stands — as a
+  /// file that comes back changes no content, only what could not be read
+  /// meanwhile is asked again ([readsAgainOf]) — and the pixel signal wakes
+  /// whoever drew without it.
+  ///
+  /// 🐞↩️Until 12-19 a picture decoded again was installed as a new one
+  /// (card a-movie-row-plays-slower-after-twenty-seconds-on-the-galaxy-tab):
+  /// in a loop longer than the pictures the budget holds, the playhead's
+  /// frame decoded its cel again and its picture, made seconds ahead, was
+  /// of a revision left — every frame was made a second time right under
+  /// the playhead. 🔬Galaxy Tab S9 Ultra, one 1920×1080 movie row of 240
+  /// frames: 52 pictures made a second for 24 shown, the run at 7–18 fps.
+  void putBackMovieCel(BrushFrameKey key, BitmapSurface surface) {
+    key = _canonicalize(key);
+    if (_holdMovieCel(key, surface)) {
+      _readAnew(key);
+      _announcePixels();
+    }
+  }
+
+  /// Holds [surface] as [key]'s movie picture, the newest, and lets the
+  /// oldest go till they fit. False where [key] holds it already.
+  bool _holdMovieCel(BrushFrameKey key, BitmapSurface surface) {
     if (identical(_movieCels[key], surface)) {
-      return;
+      return false;
     }
     _releaseMovieCel(key);
     _movieCels[key] = surface;
@@ -932,7 +963,7 @@ class BrushFrameStore {
     }
     _movieCelHolders[surface] = holders + 1;
     _fitMovieCels();
-    _movieCelChanged(key);
+    return true;
   }
 
   /// Lets go of [key]'s movie picture because it is no longer the row's —
@@ -964,7 +995,8 @@ class BrushFrameStore {
   /// Lets the least recently used movie pictures go until they and the hot
   /// drawings fit the hot budget together — always keeping the newest, the
   /// one about to be drawn. A picture let go of keeps its revision: nothing
-  /// drawn with it is wrong, and the next ask decodes it again.
+  /// drawn with it is wrong, and the next ask decodes it again and puts it
+  /// back ([putBackMovieCel]).
   ///
   /// ⛔Not the shared LRU (board every-bounded-cache-is-one-lru — decided
   /// on storyboard-thumbnails-let-go-by-the-one-order, 2026-10-16): a
@@ -2209,16 +2241,20 @@ class BrushFrameStore {
     return _readAnew(key);
   }
 
-  /// [key] read anew by the hand ([readsAgainOf]): true.
+  /// [key] read anew ([readsAgainOf]): true. What was kept of the cels'
+  /// readings is asked again ([revisionsMoved]) — a frame read without
+  /// [key] is read with it now.
   bool _readAnew(BrushFrameKey key) {
     _readsAgain.update(key, (reads) => reads + 1, ifAbsent: () => 1);
+    _revisionsMoved += 1;
     return true;
   }
 
-  /// How many times [key]'s kept bytes were read again by the hand
-  /// ([readAgain]) — what a note made of a read that failed holds till
-  /// besides the cel's content (`CelContentNotes`): a file that comes back
-  /// changes no content.
+  /// How many times [key]'s pixels came back within its content: its kept
+  /// bytes read again by the hand ([readAgain]), its movie picture decoded
+  /// again ([putBackMovieCel]) — what a note made of a read that failed
+  /// holds till besides the cel's content (`CelContentNotes`): a file that
+  /// comes back changes no content.
   int readsAgainOf(BrushFrameKey key) => _readsAgain[_canonicalize(key)] ?? 0;
   final Map<BrushFrameKey, int> _readsAgain = {};
 
