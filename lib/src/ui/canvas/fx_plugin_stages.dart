@@ -142,6 +142,11 @@ final class FxPluginStages implements PluginSteps {
   /// the run's told words either way, 7–15 ms — the GPU's queue ahead of
   /// it, not the run.
   ///
+  /// A lens blur's step is run so too, within its iris's reach, over the
+  /// picture the last held (`LensBlur::put_again`) — ↩️whole at each write
+  /// till 관제 2026-12-19 (a-stroke-under-a-lens-blurs-the-whole-row-again
+  /// 「since 법은 플러그인과 하나로」).
+  ///
   /// By where it is worn, the source held weakly: it is the cel's picture
   /// before the write, which the undo holds — a step whose last source was
   /// let go of runs whole.
