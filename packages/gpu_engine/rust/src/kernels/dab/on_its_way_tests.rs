@@ -27,7 +27,7 @@ use crate::kernels::composite::abi::{
 use crate::kernels::composite::{Composite, NO_TILE, TILE_BYTES};
 use crate::kernels::dab::stroke::Stroke;
 use crate::kernels::pool::{
-    Cel, Pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_read,
+    Cel, Pool, a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_read,
 };
 use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
 
@@ -115,7 +115,7 @@ fn open() -> Own {
     unsafe {
         let composite = gpu_engine_composite_new(engine);
         assert!(!composite.is_null(), "{}", last_error());
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         let stroke = gpu_engine_stroke_new(engine);
         assert!(!stroke.is_null(), "{}", last_error());

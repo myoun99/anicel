@@ -66,7 +66,7 @@ use crate::kernels::mask::contours::RunContours;
 use crate::kernels::mask::runs::SelectionRuns;
 use crate::kernels::plugin::PluginMade;
 use crate::kernels::plugin::abi::{gpu_engine_plugin_free, gpu_engine_plugin_made_free, gpu_engine_plugin_open};
-use crate::kernels::pool::{gpu_engine_pool_free, gpu_engine_pool_new};
+use crate::kernels::pool::{a_pool, gpu_engine_pool_free, gpu_engine_pool_new};
 use crate::kernels::timeline::grid::abi::{
     gpu_engine_grid_free, gpu_engine_grid_lay_free, gpu_engine_grid_lay_new, gpu_engine_grid_new,
     gpu_engine_grid_picture_free, gpu_engine_grid_pictures_new,
@@ -251,7 +251,7 @@ fn frees() -> [(&'static str, fn(&'static str)); 44] {
             let rig = composite_rig();
             // SAFETY: the engine is live.
             let (pool, plan) =
-                unsafe { (gpu_engine_pool_new(rig.engine, u64::MAX, 1 << 20), gpu_engine_plan_new(rig.engine)) };
+                unsafe { (a_pool(rig.engine, u64::MAX, 1 << 20), gpu_engine_plan_new(rig.engine)) };
             // SAFETY: all are live, made on the engine; the extent holds four words.
             let made = unsafe {
                 gpu_engine_flood_picture_new(

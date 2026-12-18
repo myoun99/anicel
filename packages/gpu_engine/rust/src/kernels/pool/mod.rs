@@ -2237,6 +2237,25 @@ pub unsafe extern "C" fn gpu_engine_pool_new(
     })
 }
 
+/// A test's pool, as `gpu_engine_pool_new` makes it — and where it made
+/// none, the failure it told, at once.
+///
+/// 🔬A null read through is no failure but the process's end, the
+/// failures before it untold (the landing gate, 2026-12-18: 38 tests red,
+/// then an abort in a pool's slots).
+///
+/// # Safety
+/// As `gpu_engine_pool_new`.
+#[cfg(test)]
+#[track_caller]
+pub(crate) unsafe fn a_pool(engine: *const Engine, most_page_bytes: u64, most_bytes: u64) -> *mut Pool {
+    // SAFETY: the caller's, as `gpu_engine_pool_new`'s.
+    let pool = unsafe { gpu_engine_pool_new(engine, most_page_bytes, most_bytes) };
+    let (page, most) = (most_page_bytes, most_bytes);
+    assert!(!pool.is_null(), "no pool of {page} bytes a page, {most} in all: {}", crate::testing::last_error());
+    pool
+}
+
 /// # Safety
 /// `pool` came from `gpu_engine_pool_new`.
 #[unsafe(no_mangle)]

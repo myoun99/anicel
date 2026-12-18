@@ -36,7 +36,7 @@ use crate::kernels::fold::Fold;
 use crate::kernels::pool::folded_tests::{numbered, settled_on, tile, told, told_within};
 use crate::kernels::shared::ResampleMode;
 use crate::kernels::pool::{
-    Cel, Pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_read,
+    Cel, Pool, a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_read,
     gpu_engine_pool_store,
 };
 use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
@@ -67,7 +67,7 @@ fn open() -> Own {
     unsafe {
         let composite = gpu_engine_composite_new(engine);
         assert!(!composite.is_null(), "{}", last_error());
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         let landing = gpu_engine_stamp_landing_new(engine);
         assert!(!landing.is_null(), "{}", last_error());
