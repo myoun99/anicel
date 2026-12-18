@@ -3657,9 +3657,8 @@ class ExportDialogState extends State<ExportDialog> {
     );
     final face = _documentFace;
     final guideInk = guideColorOf(context);
-    final digital = spec.sheetFormat == ExportTimesheetFormat.xdts;
     bool isDigitalSheet(ExportDocumentSheet sheet) =>
-        digital && sheet.kind == ExportCelKind.timesheet;
+        spec.sheetFormat.isDigital && sheet.kind == ExportCelKind.timesheet;
     final inkingSheets = plan.inkingSheets;
     // 🚨THE FILES THAT ARE ON, not every planned one. ↩️The run walked the
     // list the window PREVIEWS, so a cel whose switch was off was counted
@@ -3735,11 +3734,14 @@ class ExportDialogState extends State<ExportDialog> {
           for (final sheet in plan.writtenDocuments)
             if (isDigitalSheet(sheet))
               _AfterFile.whole(
-                () => _writeXdts(
-                  sheet,
-                  inkFace: inkingSheets.contains(sheet) ? face : null,
-                  viewerSheetFor: spec.viewerSheetFor,
-                ),
+                () => switch (spec.sheetFormat) {
+                  ExportTimesheetFormat.tdts => _writeTdts(sheet),
+                  _ => _writeXdts(
+                    sheet,
+                    inkFace: inkingSheets.contains(sheet) ? face : null,
+                    viewerSheetFor: spec.viewerSheetFor,
+                  ),
+                },
               )
             else if (sheet.kind == ExportCelKind.video)
               _cutFilmFile(sheet),
@@ -3935,6 +3937,18 @@ class ExportDialogState extends State<ExportDialog> {
         viewerSheetFor: viewerSheetFor,
       );
     }
+  }
+
+  /// A cut's TDTS ([sheet]): one file of both its sheet's blocks, at its
+  /// file — no ink beside it, which is the XDTS Viewer's.
+  Future<void> _writeTdts(ExportDocumentSheet sheet) async {
+    final cut = sheet.of;
+    final file = File(_joinLocation(sheet.fileName));
+    await _folderReadyFor(file.path);
+    await file.writeAsString(
+      cutTdtsContent(_session, cut: cut, cutStartFrame: _trackStartOf(cut)),
+      flush: true,
+    );
   }
 
   /// [cut]'s ink folder [beside] its digital sheet (`xdts_viewer_ink.dart`):
@@ -5530,22 +5544,34 @@ class ExportDialogState extends State<ExportDialog> {
   /// sheet picked under it — rows that stand under either, live under the
   /// digital sheet alone, in a project the viewer reads (I-161-Q7), and
   /// saying why where it does not, as the timesheet's own paper does
-  /// (I-162-Q3: 「회색일때 툴팁으로 이유 표시」).
+  /// (I-162-Q3: 「회색일때 툴팁으로 이유 표시」). The TDTS is one file of both
+  /// blocks with no ink (I-161-Q12): the XDTS's rows stand under it, off.
   ExportAccordion _sheetFormatAccordion(CelsExportSpec spec) {
-    final pictured = spec.sheetFormat == ExportTimesheetFormat.sheetImage;
+    final format = spec.sheetFormat;
+    final pictured = format == ExportTimesheetFormat.sheetImage;
+    final xdts = format == ExportTimesheetFormat.xdts;
     final read = xdtsViewerReads(_projectFps);
-    final inkLive = !pictured && read;
+    final inkLive = xdts && read;
     final viewer = spec.viewerSheetFor(_sheetDocFor(_activeCut).$1.sheetKind);
     final strings = AppText.strings;
     final unread = read ? null : strings.xdtsViewerRateRefused;
+    PillItem formatPill(ExportTimesheetFormat digital) => _pill(
+      keyValue: 'export-tsformat-${digital.jsonValue}',
+      label: digital.jsonValue.toUpperCase(),
+      selected: format == digital,
+      onPick: () => _updateSpec(spec.copyWith(sheetFormat: digital)),
+    );
     return ExportAccordion(
       title: strings.exTimesheetFormat,
-      summary: pictured
-          ? ExportPaperFormatModule.summarize(spec.sheetImage)
-          : spec.writesSheetInk(fps: _projectFps)
-          ? 'XDTS · ${strings.exXdtsInk} · '
-                '${strings.xdtsViewerSheetName(viewer)}'
-          : 'XDTS',
+      summary: switch (format) {
+        ExportTimesheetFormat.sheetImage => ExportPaperFormatModule.summarize(
+          spec.sheetImage,
+        ),
+        _ when spec.writesSheetInk(fps: _projectFps) =>
+          'XDTS · ${strings.exXdtsInk} · '
+              '${strings.xdtsViewerSheetName(viewer)}',
+        _ => format.jsonValue.toUpperCase(),
+      },
       expansion: _expansion('sheet-format'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -5564,18 +5590,12 @@ class ExportDialogState extends State<ExportDialog> {
                     ),
                   ),
             after: [
-              _pill(
-                keyValue: 'export-tsformat-xdts',
-                label: 'XDTS',
-                selected: !pictured,
-                onPick: () => _updateSpec(
-                  spec.copyWith(sheetFormat: ExportTimesheetFormat.xdts),
-                ),
-              ),
+              formatPill(ExportTimesheetFormat.xdts),
+              formatPill(ExportTimesheetFormat.tdts),
             ],
           ),
           // Which of the digital sheet's two files go out (F-618 ③): a row
-          // that stands under either format and is live under XDTS alone,
+          // that stands under every format and is live under XDTS alone,
           // as its ink is. Neither picked writes none, as a kind turned off.
           ExportModuleRow.strip(
             caption: ExportCaption.target,
@@ -5586,7 +5606,7 @@ class ExportDialogState extends State<ExportDialog> {
                     keyValue: 'export-tsformat-xdts-${half.jsonValue}',
                     label: xdtsHalfWord(half),
                     selected: spec.xdtsHalves.contains(half),
-                    onTap: _isExporting || pictured
+                    onTap: _isExporting || !xdts
                         ? null
                         : () => _updateSpec(
                             spec.copyWith(

@@ -136,10 +136,12 @@ String exportDocumentExtension(ExportCelKind kind, CelsExportSpec spec) =>
     switch (kind) {
       ExportCelKind.envelope => spec.envelopeImage.stillFormat.fileExtension,
       ExportCelKind.video => spec.videoFormat.container.fileExtension,
-      _ =>
-        spec.sheetFormat == ExportTimesheetFormat.xdts
-            ? 'xdts'
-            : spec.sheetImage.stillFormat.fileExtension,
+      _ => switch (spec.sheetFormat) {
+        ExportTimesheetFormat.xdts => 'xdts',
+        ExportTimesheetFormat.tdts => 'tdts',
+        ExportTimesheetFormat.sheetImage =>
+          spec.sheetImage.stillFormat.fileExtension,
+      },
     };
 
 /// What a digital sheet file's [half] is called — its block in the list and

@@ -1232,9 +1232,9 @@ typedef _Document = ({ExportCelKind kind, Cut of, int pages, bool halves});
 /// for a 겸용 group, which shares it ([cutEnvelopeInkOwner]) — and the film
 /// of every cut (I-151).
 ///
-/// A timesheet is a file a page ([sheetPagesOf]) as pictures, and two files
-/// as the digital sheet — its blocks' ([XdtsSheetHalf]), those of them
-/// written ([CelsExportSpec.xdtsHalves]).
+/// A timesheet is a file a page ([sheetPagesOf]) as pictures, two files as
+/// the XDTS — its blocks' ([XdtsSheetHalf]), those of them written
+/// ([CelsExportSpec.xdtsHalves]) — and one as the TDTS, which holds both.
 Iterable<ExportDocumentSheet> _documentsOf(
   _CutRun entry,
   ExportProjectOverrides? overrides,
@@ -1242,14 +1242,19 @@ Iterable<ExportDocumentSheet> _documentsOf(
 ) sync* {
   final (:project, :spec, namer: _, strengthWords: _) = entry.run;
   if (spec.kinds.contains(ExportCelKind.timesheet)) {
-    final digital = spec.sheetFormat == ExportTimesheetFormat.xdts;
+    // An XDTS is a file a block; a TDTS one file of both.
+    final halves = spec.sheetFormat == ExportTimesheetFormat.xdts;
     for (final of in _cutsOf(entry)) {
       yield* _filesOf(
         (
           kind: ExportCelKind.timesheet,
           of: of,
-          pages: digital ? XdtsSheetHalf.values.length : sheetPagesOf(of),
-          halves: digital,
+          pages: switch (spec.sheetFormat) {
+            ExportTimesheetFormat.xdts => XdtsSheetHalf.values.length,
+            ExportTimesheetFormat.tdts => 1,
+            ExportTimesheetFormat.sheetImage => sheetPagesOf(of),
+          },
+          halves: halves,
         ),
         entry,
         overrides,

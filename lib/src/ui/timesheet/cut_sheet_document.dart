@@ -10,6 +10,7 @@ import '../../models/user_sheet_form.dart';
 import '../../models/xdts_viewer_sheet.dart' show xdtsViewerFps;
 import '../../models/xdts_sheet_half.dart';
 import '../../services/commands/link_mirror.dart';
+import '../../services/export/tdts_builder.dart';
 import '../../services/export/xdts_builder.dart';
 import '../conte/conte_sheet_builder.dart';
 import '../conte/conte_words_in.dart';
@@ -146,6 +147,23 @@ String cutXdtsContent(
   unnamedMark: AppFrameGridSettings.settings.value.unnamedMark,
   instructionDefById: session.camera.cameraInstructionSet.defById,
   strengthWords: sheetStrengthWords(session),
+  trackSeLayers: session.activeTrack.seLayers,
+  cutStartFrame: cutStartFrame,
+  transitionSpans: session.transitions.activeTrackTransitionSpans,
+);
+
+/// THE TDTS [cut] exports: one file of both its sheet's blocks, read off
+/// the projection its XDTS reads ([cutXdtsContent]), with the episode its
+/// printed sheet's header writes ([cutSheetDocument]).
+String cutTdtsContent(
+  EditorSessionManager session, {
+  required Cut cut,
+  required int cutStartFrame,
+}) => buildTdtsContent(
+  cut: cut,
+  cutLabel: cut.name,
+  episode: session.timesheetInfo.episode,
+  unnamedMark: AppFrameGridSettings.settings.value.unnamedMark,
   trackSeLayers: session.activeTrack.seLayers,
   cutStartFrame: cutStartFrame,
   transitionSpans: session.transitions.activeTrackTransitionSpans,

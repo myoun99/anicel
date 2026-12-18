@@ -982,6 +982,35 @@ void main() {
       expect(data.getUint8(1), lessThan(80));
     });
 
+    // 🗣️I-161-Q12 (유저 2026-11-07): 「TDTS 를 더한다」.
+    testWidgets('TDTS: the timesheet is ONE file of both blocks, and the '
+        'XDTS\'s ink row stands dead under it', (tester) async {
+      final session = exportSession();
+      addTearDown(session.dispose);
+      final state = await pumpDialog(
+        tester,
+        session,
+        exportDirectoryPicker: () async => temp.path,
+      );
+      await switchTab(tester, 'timesheet');
+      await pickPaperFormat(tester, 'export-tsformat', 'tdts');
+      expect(state.debugSpecs.cels.sheetFormat, ExportTimesheetFormat.tdts);
+      final ink = find.byKey(const ValueKey<String>('export-tsformat-xdts-ink'));
+      await tester.ensureVisible(ink);
+      await tester.pump();
+      expect(tester.booleanDotIn(ink).enabled, isFalse);
+
+      await tester.runAsync(state.export);
+      await tester.pump();
+      expect(filesWrittenUnder(temp), ['_TSCut.tdts']);
+      expect(
+        File(
+          '${temp.path}${Platform.pathSeparator}_TSCut.tdts',
+        ).readAsLinesSync().first,
+        'toeiDigitalTimeSheet Save Data',
+      );
+    });
+
     // 🗣️I-161 (유저 2026-11-05): 「형식 xdts로하면 잉크 출력 on off버튼 둠 …
     // off는 … 일반 xdts로 출력하기위함」 · Q2 「우리 용지를 뷰어 용지 크기에
     // 맞춰 통째로 늘린다」.

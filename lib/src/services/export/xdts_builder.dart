@@ -318,6 +318,31 @@ List<Map<String, dynamic>> _trackFrames(
   required int playbackFrameCount,
   required InbetweenMark unnamedMark,
 }) {
+  final column = digitalSheetCelColumn(
+    layer,
+    duration: duration,
+    playbackFrameCount: playbackFrameCount,
+    unnamedMark: unnamedMark,
+  );
+  return (
+    frames: [
+      for (final (:frame, :value, :ring) in column)
+        _frameEntry(frame, [value], ring: ring),
+    ],
+    ringed: column.any((written) => written.ring != null),
+  );
+}
+
+/// A cel layer's column as a digital sheet file writes it — the XDTS's and
+/// the TDTS's alike (`tdts_builder.dart`): each value on the frame it is
+/// written on, as an XDTS cell value ([_xdtsValue]), with the ring the
+/// sheet draws around a number ([TimesheetCell.ring]).
+List<({int frame, String value, InbetweenMark? ring})> digitalSheetCelColumn(
+  Layer layer, {
+  required int duration,
+  required int playbackFrameCount,
+  required InbetweenMark unnamedMark,
+}) {
   final cells = timesheetLayerCells(
     layer: layer,
     rowCount: duration,
@@ -326,21 +351,18 @@ List<Map<String, dynamic>> _trackFrames(
     dataSheet: true,
   );
   final frames = xdtsViewerFramesOf(cells, duration: duration);
-  final entries = <Map<String, dynamic>>[];
-  var ringed = false;
-  for (var frame = 0; frame < frames.length; frame += 1) {
-    final value = frames[frame];
-    if (value == null) {
-      continue;
-    }
-    // A number's cell, where the sheet draws its ring too.
-    final ring = value is String && frame < cells.length
-        ? cells[frame].ring
-        : null;
-    ringed = ringed || ring != null;
-    entries.add(_frameEntry(frame, [_xdtsValue(value)], ring: ring));
-  }
-  return (frames: entries, ringed: ringed);
+  return [
+    for (var frame = 0; frame < frames.length; frame += 1)
+      if (frames[frame] case final value?)
+        (
+          frame: frame,
+          value: _xdtsValue(value),
+          // A number's cell, where the sheet draws its ring too.
+          ring: value is String && frame < cells.length
+              ? cells[frame].ring
+              : null,
+        ),
+  ];
 }
 
 /// An SE layer's dialog track: each block's speaker — the name its accent

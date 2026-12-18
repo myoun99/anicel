@@ -2318,6 +2318,27 @@ void main() {
       );
     });
 
+    test('🗣️I-161-Q12: a TDTS is ONE file of the cut\'s sheet — both its '
+        'blocks — whatever its pages and whatever halves the XDTS picks', () {
+      for (final halves in [
+        CelsExportSpec.allXdtsHalves,
+        <XdtsSheetHalf>{},
+      ]) {
+        expect(
+          documentFiles(
+            paged(
+              3,
+              spec: documents.copyWith(
+                sheetFormat: ExportTimesheetFormat.tdts,
+                xdtsHalves: halves,
+              ),
+            ),
+          ),
+          ['_TSCUT1.tdts', '_CUTCUT1_envelope.png'],
+        );
+      }
+    });
+
     test('🗣️F-618 ④: a digital sheet\'s block shows the sheet\'s first page '
         'whichever half it is — a picture\'s block its own page', () {
       final digital = paged(
