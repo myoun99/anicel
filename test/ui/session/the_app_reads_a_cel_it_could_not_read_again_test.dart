@@ -157,7 +157,7 @@ void main() {
       final key = cel('a');
       refused(key);
       final moved = store.refusedThisMomentMoved.value;
-      store.restoreBaked(const {});
+      parkCold(store, const {});
       expect(store.isRefusedThisMoment(key), isFalse);
       expect(store.refusedThisMomentMoved.value, greaterThan(moved));
     });

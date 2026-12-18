@@ -98,9 +98,12 @@ void main() {
   );
 
   /// The app up on [cels], c1 drawn and parked in the run's room with its
-  /// file away a moment (a volume that blinked), standing on c0. Answers
-  /// how to bring it back.
-  Future<void Function()> pump(WidgetTester tester) async {
+  /// file away a moment (a volume that blinked) — or [held] by another where
+  /// it stands —, standing on c0. Answers how to bring it back.
+  Future<void Function()> pump(
+    WidgetTester tester, {
+    bool held = false,
+  }) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.binding.setSurfaceSize(const Size(1700, 900));
@@ -122,11 +125,24 @@ void main() {
     );
     parkCold(store, {c1: inked(like)});
     final park = File(store.bakedSnapshotForSave().cold[c1]!.filePath);
-    final away = park.renameSync('${park.path}.away');
-    void back() {
-      if (away.existsSync()) {
-        away.renameSync(park.path);
-      }
+    final void Function() back;
+    if (held) {
+      final hold = park.openSync(mode: FileMode.append)
+        ..lockSync(FileLock.exclusive);
+      var letGo = false;
+      back = () {
+        if (!letGo) {
+          letGo = true;
+          hold.closeSync();
+        }
+      };
+    } else {
+      final away = park.renameSync('${park.path}.away');
+      back = () {
+        if (away.existsSync()) {
+          away.renameSync(park.path);
+        }
+      };
     }
 
     addTearDown(back);
@@ -135,21 +151,26 @@ void main() {
     return back;
   }
 
-  /// [body] run with what the app reports collected: a picture that reads
-  /// as nothing is the pictures' to tell ([CelUnreadableNow]) — anything
-  /// else reported fails.
-  Future<void> nothingElseThrows(Future<void> Function() body) async {
-    final told = <FlutterErrorDetails>[];
+  /// What the app reports while [body] runs.
+  Future<List<Object>> reportedIn(Future<void> Function() body) async {
+    final told = <Object>[];
     final reported = FlutterError.onError;
-    FlutterError.onError = told.add;
+    FlutterError.onError = (details) => told.add(details.exception);
     try {
       await body();
     } finally {
       FlutterError.onError = reported;
     }
+    return told;
+  }
+
+  /// [body] run with what the app reports collected: a picture whose file
+  /// is gone is the pictures' to tell ([CelUnreadableNow]) — anything else
+  /// reported fails.
+  Future<void> nothingElseThrows(Future<void> Function() body) async {
     expect([
-      for (final details in told)
-        if (details.exception is! CelUnreadableNow) '${details.exception}',
+      for (final error in await reportedIn(body))
+        if (error is! CelUnreadableNow) '$error',
     ], isEmpty, reason: 'nothing else is reported');
   }
 
@@ -252,6 +273,28 @@ void main() {
       expect(find.byKey(pill), findsNothing);
     });
   });
+
+  // 🔬검증/서피스 12-19 00:58, a release with the run's room held: eleven
+  // framework errors of a cel that read once it was let go.
+  testWidgets('🚨a cel whose file is held this moment wears the pill and is '
+      'no error of the framework\'s — and comes back by itself once it is '
+      'let go', (tester) async {
+    final letGo = await pump(tester, held: true);
+    final reported = await reportedIn(() async {
+      await onC1(tester);
+      expect(find.byKey(pill), findsOneWidget, reason: 'it is said here');
+
+      letGo();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(pill), findsNothing);
+    });
+    // ⛔Mutation: reported as any failure is → an error a frame asked for.
+    expect(reported, isEmpty);
+  }, skip: !Platform.isWindows); // A lock refuses a read on Windows.
 
   testWidgets('🚨once its file is back the app reads it again by itself — '
       'the pill goes, nothing pressed', (tester) async {
