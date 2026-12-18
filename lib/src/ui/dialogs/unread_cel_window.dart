@@ -123,19 +123,15 @@ final class UnreadCelsOfAnEdit {
 
   /// 마지막 저장 판 불러오기, of every one ([lastSavedOfThem]): true once
   /// each is its picture.
-  Future<bool> takeLastSaved(
-    Map<BrushFrameKey, AnicelCelFileRef> saved,
-  ) async {
-    var all = true;
-    for (final MapEntry(key: cel, value: ref) in saved.entries) {
-      all &= await coordinator.takeLastSaved(
-        cel,
-        ref,
-        cacheInvalidationSink: cacheInvalidationSink,
+  Future<bool> takeLastSaved(Map<BrushFrameKey, AnicelCelFileRef> saved) =>
+      _everyOne(
+        saved,
+        (cel, ref) => coordinator.takeLastSaved(
+          cel,
+          ref,
+          cacheInvalidationSink: cacheInvalidationSink,
+        ),
       );
-    }
-    return all;
-  }
 
   /// A cel named as the store names it — a 겸용 row's, its group's.
   BrushFrameKey _named(BrushFrameKey cel) =>
@@ -173,26 +169,33 @@ final class UnreadCelsOfAnEdit {
       );
 
   /// 기록에서 되살리기, of every one: true once each is its picture.
-  bool takeHeld(Map<BrushFrameKey, BitmapSurface> pictures) {
-    var all = true;
-    for (final MapEntry(key: cel, value: picture) in pictures.entries) {
-      all &= coordinator.takeHeldPicture(
+  bool takeHeld(Map<BrushFrameKey, BitmapSurface> pictures) => [
+    for (final MapEntry(key: cel, value: picture) in pictures.entries)
+      coordinator.takeHeldPicture(
         cel,
         picture,
         cacheInvalidationSink: cacheInvalidationSink,
-      );
-    }
-    return all;
-  }
+      ),
+  ].every((took) => took);
 
   /// 다시 읽기, of every one: true once all of them read.
-  Future<bool> readAgain() async {
+  Future<bool> readAgain() => _everyOne(
+    misses,
+    (cel, _) => coordinator.readAgain(
+      cel,
+      cacheInvalidationSink: cacheInvalidationSink,
+    ),
+  );
+
+  /// True once [take] took every one of [them]: each asked in turn, the
+  /// ones after one that did not too.
+  static Future<bool> _everyOne<T>(
+    Map<BrushFrameKey, T> them,
+    Future<bool> Function(BrushFrameKey cel, T it) take,
+  ) async {
     var all = true;
-    for (final cel in misses.keys) {
-      all &= await coordinator.readAgain(
-        cel,
-        cacheInvalidationSink: cacheInvalidationSink,
-      );
+    for (final MapEntry(key: cel, value: it) in them.entries) {
+      all &= await take(cel, it);
     }
     return all;
   }
