@@ -242,19 +242,25 @@ void main() {
   /// picture is: each step run apart it meets run first
   /// ([FxPluginStages.recordedThrough]) — once the GPU has laid it, and
   /// what it kept is weighed ([EngineChainHolds.settleOnce]); laid whole
-  /// for the canvas [standing] stands for, if any.
+  /// for the canvas [standing] stands for, if any. Where it [waits] not,
+  /// as a route that cannot wait lays it: each such step as if off.
   Future<int> laidWith(
     EngineChainHolds? holds,
     StackedFrame frame, {
     CanvasSize size = canvas,
     Object? standing,
+    bool waits = true,
   }) async {
     final screen = EngineStackScreen(engine.composite, engine.letters);
     addTearDown(screen.free);
-    await await FxPluginStages.recordedThrough<Future<void>>(
-      () => screen.compose(frame, holds: holds, standing: standing),
-      discard: (round) => round.ignore(),
-    );
+    Future<void> composed() =>
+        screen.compose(frame, holds: holds, standing: standing);
+    await (waits
+        ? await FxPluginStages.recordedThrough<Future<void>>(
+            composed,
+            discard: (round) => round.ignore(),
+          )
+        : composed());
     return shownBy(
       (target) => screen.show(
         target,
@@ -416,6 +422,21 @@ void main() {
       holds,
       frameOf(5, tree: aFolderRunning(ShiftingFxPlugin(by: 1, fails: true))),
     );
+
+    expect(holds.heldBytes, 0);
+  });
+
+  // Nor does one laid by a route that cannot wait, its step drawn as if
+  // off: what a route that waits lays next would be laid from it.
+  test('a folder laid with its step as if off holds nothing', () async {
+    final runner = ShiftingFxPlugin(by: 1);
+    final holds = holdsIn(1 << 30);
+    await laidWith(
+      holds,
+      frameOf(5, tree: aFolderRunning(runner)),
+      waits: false,
+    );
+    expect(runner.renders, 0, reason: '⛔premise: drawn as if off');
 
     expect(holds.heldBytes, 0);
   });
