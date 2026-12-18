@@ -7,6 +7,7 @@ use crate::fail;
 use crate::kernels::composite::{Lent, TILE};
 use crate::kernels::shared::room;
 
+#[derive(Clone)]
 pub(crate) struct MixPass {
     pipeline: wgpu::ComputePipeline,
 }

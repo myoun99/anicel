@@ -953,3 +953,27 @@ fn a_held_buffer_at_a_mix_lays_what_its_hold_keeps() {
     assert!(laying.widest(&chains(Some((&held, 5))), &buffer(&other), None) == first, "laid");
     assert!(laying.widest(&chains(None), &buffer(&other), None) != first);
 }
+
+// A step run apart in a chain under a hold that keeps what the chain put
+// is met by none (Op::Held): the buffer is laid from the hold, the chain
+// not run. Its hold keeping nothing, the run fails, and the hold keeps
+// nothing after: no picture the step is missing from is laid, or kept.
+#[test]
+fn a_step_under_a_hold_is_laid_from_it_and_fails_where_the_hold_keeps_none() {
+    let laying = Laying::new(&[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
+    let held = HeldChains::default();
+    let base = row(0, (0, 0), WHOLE, NORMAL);
+    let closing = chained(close(45000, SCREEN, None), 0);
+    let buffer = |rows: &[Step]| [&[base, Step::Open][..], rows, &[closing]].concat();
+    let rows = [row(1, (3, -2), 50000, NORMAL), row(2, (-5, 4), 40000, MULTIPLY)];
+    let chains = |ops, held| [Chained { ops, rect: RECT, held }];
+    let stepped = || [blurred(), vec![Op::Held]].concat();
+    let budget = rig().composite.widest();
+    let unheld = laying.composited(&chains(stepped(), Some((&held, 6))), &buffer(&rows), None, budget);
+    assert!(unheld.is_none(), "run, it fails");
+    assert_eq!(held.bytes_of(6), 0, "and keeps nothing");
+    let first = laying.widest(&chains(blurred(), Some((&held, 6))), &buffer(&rows), None);
+    assert!(held.bytes_of(6) > 0, "⛔premise: the run without the step is kept");
+    let laid = laying.widest(&chains(stepped(), Some((&held, 6))), &buffer(&rows), None);
+    assert!(laid == first, "laid from the hold");
+}

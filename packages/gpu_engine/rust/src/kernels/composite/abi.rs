@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, Weak};
 use crate::device::{Engine, Sent, let_go, let_go_unwaited, posted_of};
 use crate::fail;
 use crate::kernels::chain::{Against, ChainRead, Chained, MapTiles, Op};
-use crate::kernels::effects::blur::{Hands, TileRect};
+use crate::kernels::effects::blur::TileRect;
 use crate::kernels::effects::blur::{Edge, Paper};
 use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::iris::{Focus, Iris};
@@ -893,6 +893,30 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_put(plan: *mut Planned, chain: u3
     plan.op(chain, Op::Put(set), None)
 }
 
+/// Adds to effect chain `chain` a step run apart — a plug-in's, a lens
+/// blur's — that the hold the chain is named by keeps the picture of
+/// ([`Op::Held`]): the plan lays what the hold keeps, and runs none of the
+/// chain; one that does, its hold keeping nothing, fails. 0, or -1 where
+/// the plan has no such chain; see the last error.
+///
+/// 🚨★A HELD PICTURE MEETS NONE OF ITS STEPS (lens-blur-sends-every-band-
+/// in-one-submit, 캔버스 베이스 2026-12-18): the app meets a step only to
+/// run it, and a step met in a chain the engine will not run is a run for
+/// no one — a folder's lens blur run again at every recording under the
+/// hold of its picture (🔬Surface Pro 11, profile, S5_BA cut 353, one
+/// folder under a lens: the bar's 114 frames made ahead in 29.9–30.8 s
+/// with the folder's chain run at each, 8.0–8.5 s held — the app's
+/// `FramePictures.aheadNodes`).
+///
+/// # Safety
+/// `plan` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_step_held(plan: *mut Planned, chain: u32) -> i32 {
+    // SAFETY: see the function's contract.
+    let plan = unsafe { &mut *plan };
+    plan.op(chain, Op::Held, None)
+}
+
 /// A read of a chain's picture for the host ([`ChainRead`]), empty,
 /// `engine`'s to let go of.
 ///
@@ -1221,14 +1245,16 @@ fn lens_of(sides: u32, l: &[f64; 13], linear: bool, (paper, edge): (Option<[i32;
 /// Runs fx Camera Lens Blur apart over what `read` kept of a chain — the
 /// picture, unrounded where a blur put it, and its blur map, as the lens
 /// in the chain reads them ([`Op::Read`]) —, the lens as
-/// [`gpu_engine_plan_chain_lens`] takes it, on `composite`'s blurs: handed
-/// over with no wait. Its sums and gather go to the device a batch at a
-/// time ([`LensBlur::run_then`]), and `told` is called with `number` once
-/// it has put its tiles — straight RGBA8 over the chain's rectangle,
-/// written to `rect` (column, row, columns, rows) and handed to `out` to
-/// land as a plug-in's are ([`gpu_engine_plugin_made_land`]) — or failed,
-/// `out` null; true then. False where the lens is refused as it is asked
-/// (the last error says): nothing is handed over, and `told` is not
+/// [`gpu_engine_plan_chain_lens`] takes it, on `composite`'s blurs, laid
+/// against what it read at `mix` of 65535, its effect's own mix
+/// ([`Chain::lens_apart`]): handed over with no wait. Its sums and gather
+/// go to the device a batch at a time ([`LensBlur::run_then`]), and `told`
+/// is called with `number` once it has put its tiles — straight RGBA8 over
+/// the chain's rectangle, written to `rect` (column, row, columns, rows)
+/// and handed to `out` to land as a plug-in's are
+/// ([`gpu_engine_plugin_made_land`]) — or failed, `out` null; true then.
+/// False where the lens is refused as it is asked, or the mix is past
+/// whole (the last error says): nothing is handed over, and `told` is not
 /// called.
 ///
 /// 🗣️lens-blur-sends-every-band-in-one-submit-Q1 a (유저 2026-12-18):
@@ -1237,6 +1263,7 @@ fn lens_of(sides: u32, l: &[f64; 13], linear: bool, (paper, edge): (Option<[i32;
 /// fringe; the UI's read of a pool waited behind it into an ANR, and the
 /// device was dropped (검증/메인PC 12-18).
 ///
+/// [`Chain::lens_apart`]: crate::kernels::chain::Chain::lens_apart
 /// [`LensBlur::run_then`]: crate::kernels::effects::blur::lens::LensBlur::run_then
 /// [`gpu_engine_plugin_made_land`]: crate::kernels::plugin::abi::gpu_engine_plugin_made_land
 ///
@@ -1258,6 +1285,7 @@ pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
     linear: bool,
     paper: *const i32,
     edge: u32,
+    mix: u32,
     rect: *mut i32,
     out: *mut *mut PluginMade,
     told: Listener,
@@ -1269,6 +1297,10 @@ pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
     let Some(lens) = lens_of(sides, l, linear, (paper, edge)) else {
         return false;
     };
+    if mix > WHOLE {
+        fail::<()>(format!("a mix of {mix}, past whole"));
+        return false;
+    }
     let run = move |engine: &Engine, _: &[wgpu::Buffer], then: Box<dyn FnOnce(Option<PluginMade>) + Send>| {
         // SAFETY: each lives till `told` is called (the function's
         // contract).
@@ -1276,17 +1308,9 @@ pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
         let Some(kept) = read.kept() else {
             return then(None);
         };
-        let (tiles, rect) = (kept.tiles.buffer().clone(), kept.rect);
-        let map_tiles = kept.map.as_ref().map(|map| (map.tiles.buffer().clone(), map.channel, map.focus));
-        let map = map_tiles.as_ref().map(|(tiles, channel, focus)| BlurMap { tiles, channel: *channel, focus: *focus });
-        let handed = (&tiles, rect, [kept.hands, Hands::Tiles]);
-        // What it kept stays held till the lens is through: a spare let go
-        // of meanwhile is the next walk's to write over.
-        let put = move |_: &Engine, out: Option<Lent>| {
-            drop(kept);
-            then(out.map(|tiles| PluginMade { rect, tiles, far: 0 }));
-        };
-        composite.chains(engine).lens().run_then(engine, handed, picture, (&lens, map), put);
+        let rect = kept.rect;
+        let put = move |_: &Engine, out: Option<Lent>| then(out.map(|tiles| PluginMade { rect, tiles, far: 0 }));
+        composite.chains(engine).lens_apart(engine, kept, picture, (&lens, mix), put);
     };
     let answer = move |engine: &Engine, made: Option<PluginMade>| {
         let Some(made) = made else {

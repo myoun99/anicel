@@ -1169,6 +1169,11 @@ external int planChainRead(
 )
 external int planChainPut(Pointer<Planned> plan, int chain, int set);
 
+@Native<Int32 Function(Pointer<Planned>, Uint32)>(
+  symbol: 'gpu_engine_plan_chain_step_held',
+)
+external int planChainStepHeld(Pointer<Planned> plan, int chain);
+
 @Native<Pointer<ChainRead> Function(Pointer<Engine>)>(
   symbol: 'gpu_engine_chain_read_new',
 )
@@ -2552,6 +2557,7 @@ external bool pluginRenderReadUnwaited(
     Bool,
     Pointer<Int32>,
     Uint32,
+    Uint32,
     Pointer<Int32>,
     Pointer<Pointer<PluginMade>>,
     Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
@@ -2568,6 +2574,7 @@ external bool lensRenderReadUnwaited(
   bool linear,
   Pointer<Int32> paper,
   int edge,
+  int mix,
   Pointer<Int32> rect,
   Pointer<Pointer<PluginMade>> out,
   Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,

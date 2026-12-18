@@ -609,9 +609,10 @@ fn a_read_for_a_lens_keeps_and_hands_on_a_blur_s_pixels_unrounded() {
 
 /// A lens run apart over a read for it — handed over with no wait, on the
 /// executor's blurs — puts what the lens in the chain puts, byte for byte:
-/// a blur before it read unrounded, its map read as it was laid. It is
-/// told once it has, its tiles over the chain's rectangle; told failed
-/// over a read no plan ran through; and a lens refused as it is asked is
+/// a blur before it read unrounded, its map read as it was laid, and its
+/// own mix after it, where its effect lays less than all of it. It is told
+/// once it has, its tiles over the chain's rectangle; told failed over a
+/// read no plan ran through; and a lens or a mix refused as it is asked is
 /// handed over to none.
 #[test]
 fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
@@ -625,7 +626,10 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
     let reading = Op::Read { read: read.clone(), rows: Vec::new(), map: Some(map), unrounded: true };
     chained(tiles(picture), &[gaussian.clone(), reading]).expect("chain");
     let lensed = Op::Lens { picture: PICTURE, lens: lens(), map: Some(map) };
-    let in_the_chain = held(&chained(tiles(picture), &[gaussian, lensed]).expect("chain"));
+    let in_the_chain = held(&chained(tiles(picture), &[gaussian.clone(), lensed.clone()]).expect("chain"));
+    let mixed = Op::Mix { mix: WHOLE / 3, against: Against::Op };
+    let mixed_in_the_chain = held(&chained(tiles(picture), &[gaussian, lensed, mixed]).expect("chain"));
+    assert_ne!(mixed_in_the_chain, in_the_chain, "⛔premise: the mix lays the lens over less");
 
     let Lens { iris, radius, fringe, light, .. } = lens();
     let thirteen = [
@@ -643,7 +647,7 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
         light.threshold,
         light.saturation,
     ];
-    let run = |read: &ChainRead, edge| {
+    let run = |read: &ChainRead, edge, mix| {
         let (mut rect, mut made) = ([0; 4], std::ptr::null_mut());
         let number = numbered();
         // SAFETY: each holds what its count says and lives till it is
@@ -659,6 +663,7 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
                 light.linear,
                 std::ptr::null(),
                 edge,
+                mix,
                 rect.as_mut_ptr(),
                 &mut made,
                 Listener::of(told),
@@ -671,16 +676,19 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
         let ran = told_within(number, std::time::Duration::from_secs(120)).expect("it told");
         Ok((ran, rect, made))
     };
-    let (ran, rect, made) = run(&read, 0).expect("handed over");
-    assert!(ran, "it put its tiles");
-    assert_eq!(rect, [RECT.x0, RECT.y0, RECT.columns as i32, RECT.rows as i32]);
-    // SAFETY: made by the run, freed below.
-    assert_same(&held(unsafe { &(*made).tiles }), &in_the_chain);
-    // SAFETY: made by the run, freed once.
-    unsafe { gpu_engine_plugin_made_free(made) };
-    let (ran, _, made) = run(&ChainRead::default(), 0).expect("handed over");
+    for (mix, expected) in [(WHOLE, &in_the_chain), (WHOLE / 3, &mixed_in_the_chain)] {
+        let (ran, rect, made) = run(&read, 0, mix).expect("handed over");
+        assert!(ran, "it put its tiles");
+        assert_eq!(rect, [RECT.x0, RECT.y0, RECT.columns as i32, RECT.rows as i32]);
+        // SAFETY: made by the run, freed below.
+        assert_same(&held(unsafe { &(*made).tiles }), expected);
+        // SAFETY: made by the run, freed once.
+        unsafe { gpu_engine_plugin_made_free(made) };
+    }
+    let (ran, _, made) = run(&ChainRead::default(), 0, WHOLE).expect("handed over");
     assert!(!ran && made.is_null(), "a read no plan ran through");
-    assert_eq!(run(&read, 4).map(|_| ()), Err("an edge of 4 for a paper of None".into()));
+    assert_eq!(run(&read, 4, WHOLE).map(|_| ()), Err("an edge of 4 for a paper of None".into()));
+    assert_eq!(run(&read, 0, WHOLE + 1).map(|_| ()), Err("a mix of 65536, past whole".into()));
 }
 
 /// What a read kept stays held till the lens run apart over it is through,
@@ -737,6 +745,7 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
             light.linear,
             std::ptr::null(),
             0,
+            WHOLE,
             put.as_mut_ptr(),
             &mut made,
             Listener::of(told),

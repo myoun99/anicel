@@ -3574,6 +3574,15 @@ class GpuPlan implements _OfAnEngine {
   void chainPut(int chain, int made) =>
       _checked(rust.planChainPut(_plan, chain, made));
 
+  /// Adds to effect chain [chain] a step run apart — a plug-in's, a lens
+  /// blur's — that the hold [chain] is named by ([chainHeld]) keeps the
+  /// picture of: the run lays what the hold keeps and runs none of the
+  /// chain; one whose hold keeps nothing fails, and keeps nothing
+  /// (rust/src/kernels/composite/abi.rs `gpu_engine_plan_chain_step_held`
+  /// has why).
+  void chainStepHeld(int chain) =>
+      _checked(rust.planChainStepHeld(_plan, chain));
+
   /// Adds to effect chain [chain] fx Gaussian Blur, the Gaussian itself a
   /// way a pass, [across] and [down]: reading [picture] — past it as its
   /// [edge] has it — and putting [puts], nothing outside it; both inside
@@ -4258,16 +4267,19 @@ class GpuComposite implements _OfAnEngine {
   /// the device as the lens in the chain would put them, told once its
   /// last batch is through — or why not, as [GpuRefused]: an edge none of
   /// the menu's or not the paper's, no plan ran through the read, or the
-  /// device failed. Waits for none of it, and nor does the engine's
-  /// thread (rust/src/kernels/composite/abi.rs,
+  /// device failed. Laid against what it read at [mix] (65535 whole), its
+  /// effect's own mix — the chain's [GpuPlan.chainMix] after the lens. Waits
+  /// for none of it, and nor does the engine's thread
+  /// (rust/src/kernels/composite/abi.rs,
   /// `gpu_engine_lens_render_read_unwaited`): it and [read] are its
   /// caller's to keep till it is told. What it made lands as a plug-in's
   /// does ([GpuPluginMade.land]).
   Future<GpuPluginMade> lensRendered(
     GpuChainRead read,
     (int, int, int, int) picture,
-    GpuLens lens,
-  ) {
+    GpuLens lens, {
+    int mix = 65535,
+  }) {
     final over = _engine._its(read)._read;
     return GpuPlugin._ranApart(
       _engine,
@@ -4281,6 +4293,7 @@ class GpuComposite implements _OfAnEngine {
         lens.linear,
         _rectOrNull(arena, lens.paper?.rect),
         (lens.paper?.edge ?? GpuEdge.black).id,
+        mix,
         run.rect,
         run.out,
         GpuPlugin._runs.told,

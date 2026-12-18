@@ -35,7 +35,7 @@ use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::held::HeldChains;
 use crate::kernels::composite::{
-    Composite, KeyChain, Lent, Step, TILE, TILE_TEXELS, TileAt, TileSet, Through,
+    Composite, KeyChain, Lent, Step, TILE, TILE_TEXELS, TileAt, TileSet, Through, WHOLE,
 };
 use crate::kernels::effects::MATRIX_WORDS;
 use crate::kernels::effects::blur::colour::ColourPass;
@@ -84,6 +84,12 @@ pub(crate) enum Op<'a> {
     /// is stored over the chain's rectangle ([`Stored::copied`]): nothing
     /// past its tiles.
     Put(u32),
+    /// A step run apart — a plug-in's, a lens blur's — in a chain under a
+    /// hold that keeps what the chain put with it ([`HeldChains`]): the
+    /// plan lays that and runs none of the chain, so the step is met by
+    /// none. A chain run with it fails: its hold let go of what it kept,
+    /// and no picture the step is missing from is laid, or kept.
+    Held,
     /// What the op before it put, laid against what that op was handed —
     /// or what the chain was ([`Against::Head`]) — at `mix` of 65535
     /// ([`MixPass`]): AE's Effect Opacity, an adjustment's mix (I-226 ②).
@@ -320,10 +326,43 @@ impl Chain {
         }
     }
 
-    /// The camera lens blur's passes: what a lens run apart runs on
-    /// (composite/abi.rs `gpu_engine_lens_render_read_unwaited`).
-    pub(crate) fn lens(&self) -> &LensBlur {
-        &self.lens
+    /// fx Camera Lens Blur by `lens` over `picture`, run apart over what a
+    /// read for it `kept` ([`Op::Read`]), its blur map with it — a batch of
+    /// its submits at a time ([`LensBlur::run_then`]) — and laid against
+    /// what it read at `mix` of 65535 where that is less, its effect's own
+    /// mix ([`Op::Mix`] against the op): `then` told there what the two
+    /// put over the kept rectangle, as tiles — what the lens and its mix in
+    /// the chain put where tiles follow them —, none where either failed.
+    /// What it read is held till then: a spare let go of meanwhile is the
+    /// next walk's to write over.
+    ///
+    /// 🚨ITS MIX IS ITS OWN (캔버스 베이스, 2026-12-18): what it made is put
+    /// in the chain's place ([`Op::Put`]), and no op before a put is run
+    /// ([`live`]) — a mix after the put has nothing it was handed.
+    pub(crate) fn lens_apart(
+        &self,
+        engine: &Engine,
+        kept: Kept,
+        picture: [i32; 4],
+        (lens, mix): (&Lens, u32),
+        then: impl FnOnce(&Engine, Option<Lent>) + Send + 'static,
+    ) {
+        let (tiles, rect, hands) = (kept.tiles.buffer().clone(), kept.rect, kept.hands);
+        let map_tiles = kept.map.as_ref().map(|map| (map.tiles.buffer().clone(), map.channel, map.focus));
+        let map = map_tiles.as_ref().map(|(tiles, channel, focus)| BlurMap { tiles, channel: *channel, focus: *focus });
+        let mixing = (mix < WHOLE).then(|| self.mix.clone());
+        let put = move |engine: &Engine, put: Option<Lent>| {
+            let put = match (put, mixing) {
+                (Some(put), Some(mixing)) => {
+                    let against = (kept.tiles.buffer(), rect, [hands, Hands::Tiles]);
+                    mixing.run(engine, against, put.buffer(), mix)
+                }
+                (put, _) => put,
+            };
+            drop(kept);
+            then(engine, put);
+        };
+        self.lens.run_then(engine, (&tiles, rect, [hands, Hands::Tiles]), picture, (lens, map), put);
     }
 
     /// `tiles` — straight RGBA8 over `rect`, tile after tile row by row —
@@ -437,6 +476,7 @@ impl Chain {
                 }
             }
             Op::Put(set) => stored.copied(engine, composite, *set, rect),
+            Op::Held => fail("a step under a hold is run, and the hold keeps none of its chain"),
             Op::Mix { .. } => fail("a mix is the chain's to lay, after the op it mixes"),
         }
     }
