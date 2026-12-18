@@ -147,8 +147,8 @@ void main() {
     );
   });
 
-  test('🪦the retired keys are nobody\'s: M and L alone, V off the '
-      'transform tool, and Ctrl+Y as a second redo — and Z alone holds '
+  test('🪦the retired keys are nobody\'s: M, L and Z alone, V off the '
+      'transform tool, and Ctrl+Y as a second redo — and V alone holds '
       'only the line', () {
     // 「이동툴이라기보단 그냥 변형툴이잖아. v 삭제하고 v 관련 잔재있으면
     // 삭제」 took V off the tool; ↩️I-53 handed it to the stamp, so V alone
