@@ -24,6 +24,7 @@ import 'package:anicel/src/ui/timeline/timeline_grid_sheet.dart';
 
 import '../../helpers/grid_shapes_drawn.dart';
 import '../../helpers/named_finders.dart';
+import '../../helpers/the_rows_sheet_drawn.dart';
 import 'timeline_cell_probe.dart';
 import '../../helpers/a_row_of_a_kind_unread.dart';
 
@@ -110,10 +111,7 @@ void main() {
     final painter =
         tester
                 .widget<CustomPaint>(
-                  find.descendant(
-                    of: find.byWidget(sheet),
-                    matching: find.byType(CustomPaint),
-                  ),
+                  theRowsSheetIn(find.byWidget(sheet)),
                 )
                 .painter!
             as TimelineGridSheetPainter;

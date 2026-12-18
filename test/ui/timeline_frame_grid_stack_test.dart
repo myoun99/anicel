@@ -318,10 +318,12 @@ void main() {
       expect(marks[2], isA<TimelineBodyCutEndBoundary>());
     });
 
-    // A stand rebuilds the sheet for two rows' grounds, so it is laid out
-    // and painted on a tick layer, not a bare boundary
-    // (a-row-pick-breaks-the-timeline-dock-image, 11-06).
-    testWidgets('the grid sheet gets its tick layer from the stack', (
+    // ↩️The stack wrapped the sheet in a tick layer once, for a stand
+    // rebuilt it whole (a-row-pick-breaks-the-timeline-dock-image, 11-06).
+    // A stand changes only the rows it lights now, which the sheet draws
+    // on a live tick of its own (`TimelineRowsGridSheet`); the rest of the
+    // sheet stands still, so the stack adds nothing to it.
+    testWidgets('the grid sheet stands in the stack with no tick of its own', (
       tester,
     ) async {
       await _pumpFrameGridStack(tester);
@@ -330,8 +332,7 @@ void main() {
       // of its own above the stack.
       final stack = tester.widget<Stack>(find.byType(Stack).first);
       final slot = (stack.children[0] as Positioned).child as IgnorePointer;
-      final layer = slot.child! as TickLayer;
-      expect(layer.child!.key, gridSheetKey);
+      expect(slot.child!.key, gridSheetKey);
     });
 
     testWidgets('does not duplicate stable keys', (tester) async {

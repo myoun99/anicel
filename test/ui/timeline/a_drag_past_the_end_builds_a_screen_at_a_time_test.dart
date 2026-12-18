@@ -43,6 +43,7 @@ import 'package:anicel/src/ui/timeline/xsheet_timeline_grid.dart'
 import '../../helpers/frame_census.dart';
 import '../../helpers/scrollable_of.dart';
 import '../../helpers/storyboard_host.dart';
+import '../../helpers/the_rows_sheet_drawn.dart';
 import '../../helpers/timeline_zoom.dart';
 
 /// 🗣️유저 2026-11-07 (card a-live-dock-frame-costs-a-whole-draw-Q5, a): a
@@ -149,8 +150,8 @@ void main() {
     ];
     expect(
       paints().where((paint) => kept(paint.painter)),
-      hasLength(2),
-      reason: '⛔premise: a sheet and a strip',
+      hasLength(2 + theLitRowsIn(find.byType(MaterialApp)).evaluate().length),
+      reason: '⛔premise: a sheet, the rows it lights and a strip',
     );
     expect(ridingSizes(), hasLength(2), reason: '⛔premise: the writing and '
         'the cursor on the strip');

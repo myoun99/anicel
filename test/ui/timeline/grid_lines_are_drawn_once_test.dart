@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -10,12 +13,18 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/ui/timeline/property_lane_model.dart';
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart';
+import 'package:anicel/src/ui/timeline/timeline_grid_sheet.dart';
+import 'package:anicel/src/ui/timeline/timeline_row_edges.dart';
+import 'package:anicel/src/ui/widgets/still_raster.dart';
 import 'package:anicel/src/ui/home_page.dart';
 
 import '../../helpers/grid_shapes_drawn.dart';
+import '../../helpers/the_rows_sheet_drawn.dart';
 import 'timeline_cell_probe.dart';
 
 /// F-3, F-7 and I-44 — **one boundary, one line, one colour.**
@@ -87,14 +96,156 @@ void main() {
     tester,
   ) async {
     await pump(tester);
+    final area = find.byKey(
+      const ValueKey<String>('timeline-frame-grid-area'),
+    );
     expect(
-      sheetsIn(
-        find.byKey(const ValueKey<String>('timeline-frame-grid-area')),
-      ),
+      theRowsSheetIn(area),
       findsOneWidget,
       reason: 'the overlay, every row\'s redraw, every block\'s seams and '
           'every fx band\'s own grid are ONE sheet now',
     );
+    // And the one other sheet there is the row the stand lights, drawn live
+    // over its own row of that sheet (`TimelineRowsGridSheet`): on an OPAQUE
+    // ground, so the lines under it are covered, never shown twice (F-7).
+    final lit = theLitRowsIn(area);
+    expect(lit, findsOneWidget, reason: 'premise: the active row is lit');
+    expect(sheetsIn(area), findsNWidgets(2));
+    final ground = tester.widget<TimelineGridSheet>(lit).rows.rows.single;
+    expect(ground.ground!.a, 1.0, reason: 'a lit ground covers the sheet');
+  });
+
+  // 🚨What the eye sees is the ONE sheet's: the rows a stand lights, laid
+  // over the sheet as sheets of their own, are pixel for pixel the sheet
+  // painted with the stand's grounds — the lines, the seams and the inks.
+  testWidgets('the rows a stand lights draw what the one sheet draws', (
+    tester,
+  ) async {
+    StillRaster.debugCachePaysOverride = true;
+    addTearDown(() => StillRaster.debugCachePaysOverride = null);
+    const host = Color(0xFF101214);
+    const standOn = LayerId('b');
+    Layer layer(LayerId id) =>
+        Layer(id: id, name: id.value, frames: const [], timeline: const {});
+    TimelineDisplayRow lane(String id, {bool header = false}) =>
+        TimelineDisplayRow.lane(
+          layer(standOn),
+          PropertyLaneRow(
+            laneId: id,
+            label: id,
+            keyMarks: const {},
+            isGroupHeader: header,
+          ),
+          layerIndex: 1,
+        );
+    final rows = [
+      TimelineDisplayRow.layer(layer(const LayerId('a')), layerIndex: 0),
+      TimelineDisplayRow.layer(layer(standOn), layerIndex: 1),
+      lane('transform-group', header: true),
+      lane('position'),
+    ];
+    const standing = LaneRowAddress(standOn, 'position');
+    final active = ValueNotifier<LayerId?>(standOn);
+    final stood = ValueNotifier<TimelineRowAddress?>(standing);
+    addTearDown(active.dispose);
+    addTearDown(stood.dispose);
+    const shot = ValueKey('shot');
+
+    Future<Uint8List> drawn(Widget sheet) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TimelineGridLaw(
+            ground: host,
+            framesPerSecond: 24,
+            seLinesRead: true,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: RepaintBoundary(
+                key: shot,
+                child: SizedBox(
+                  width: 300,
+                  height: rows.length * 28,
+                  child: sheet,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      for (var rest = 0; rest < 3; rest += 1) {
+        for (var frame = 0; frame < 120; frame += 1) {
+          tester.binding.scheduleFrame();
+          await tester.pump(const Duration(milliseconds: 7));
+        }
+        await tester.pump(const Duration(seconds: 1));
+      }
+      tester.binding.scheduleFrame();
+      await tester.pump(const Duration(milliseconds: 7));
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(shot),
+      );
+      final pixels = await tester.runAsync(() async {
+        final image = await boundary.toImage(
+          pixelRatio: tester.view.devicePixelRatio,
+        );
+        final bytes = await image.toByteData();
+        image.dispose();
+        return bytes!.buffer.asUint8List();
+      });
+      return pixels!;
+    }
+
+    final composed = await drawn(
+      TimelineRowsGridSheet(
+        rows: rows,
+        edges: TimelineRowEdges.uniform(rows.length, 28),
+        frameCellExtent: 16,
+        activeLayer: active,
+        standing: stood,
+      ),
+    );
+    final sheet = find.byType(TimelineRowsGridSheet);
+    expect(
+      theLitRowsIn(sheet),
+      findsNWidgets(3),
+      reason: 'premise: the layer stood on, its group\'s head and its lane',
+    );
+    for (final still in find
+        .descendant(of: theLitRowsIn(sheet), matching: find.byType(StillRaster))
+        .evaluate()) {
+      expect(
+        (still.renderObject! as RenderStillRaster).debugDrawnFromImage,
+        isTrue,
+        reason: 'premise: a lit row is drawn from its image',
+      );
+    }
+    final stand = (
+      hostGround: host,
+      activeLayerId: standOn,
+      standing: standing as TimelineRowAddress?,
+      colorScheme: Theme.of(tester.element(sheet)).colorScheme,
+    );
+    final one = await drawn(
+      TimelineGridSheet(
+        frameCellExtent: 16,
+        rows: TimelineGridRows([
+          for (final row in rows)
+            (extent: 28.0, ground: timelineRowGround(row, stand)),
+        ]),
+      ),
+    );
+
+    expect(composed.length, one.length);
+    var differ = 0;
+    for (var at = 0; at < one.length; at += 4) {
+      for (var channel = 0; channel < 4; channel += 1) {
+        if (composed[at + channel] != one[at + channel]) {
+          differ += 1;
+          break;
+        }
+      }
+    }
+    expect(differ, 0, reason: 'pixels the lit rows draw unlike the sheet');
   });
 
   testWidgets('F-3: the row seam runs flat across block and empty space '
@@ -104,7 +255,7 @@ void main() {
     final sheet =
         tester
                 .widget<CustomPaint>(
-                  sheetsIn(
+                  theRowsSheetIn(
                     find.byKey(
                       const ValueKey<String>('timeline-frame-grid-area'),
                     ),

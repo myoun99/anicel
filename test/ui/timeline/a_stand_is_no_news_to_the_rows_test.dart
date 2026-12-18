@@ -14,7 +14,6 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/layer_timeline_grid.dart';
-import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_hooks.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_row.dart';
@@ -28,6 +27,7 @@ import '../../helpers/line_on_screen.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/room_for_the_pills.dart';
 import '../../helpers/settle_async.dart';
+import '../../helpers/the_rows_sheet_drawn.dart';
 import '../../helpers/timeline_host.dart';
 import '../../helpers/until_the_words_land.dart';
 import 'tile_store_idle.dart';
@@ -394,19 +394,10 @@ void main() {
             )
             .layer
             .id;
-        List<Color> sheet() => [
-          for (final row
-              in tester
-                  .widget<TimelineGridSheet>(
-                    find.descendant(
-                      of: find.byKey(ValueKey<String>('$prefix-grid-sheet')),
-                      matching: find.byType(TimelineGridSheet),
-                    ),
-                  )
-                  .rows
-                  .rows)
-            row.ground!,
-        ];
+        List<Color?> sheet() => theGroundsDrawnIn(
+          tester,
+          find.byKey(ValueKey<String>('$prefix-grid-sheet')),
+        );
         Rect wash() =>
             tester.getRect(find.byKey(const ValueKey('timeline-standing-wash')));
 
