@@ -1383,10 +1383,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // before the opening brush is taken up, so that brush wears what the
     // hand left on it (H25-again) — read alongside the libraries, not after
     // them, so it adds no wait of its own.
-    // And the saved LANGUAGE before either: the built-ins are named as they
-    // are made (brush-preset-names-language-Q1), so a library made before the
-    // language is back would store them in whatever the app said at launch.
-    _brushPresets.libraryLanded = widget.session.appSettings.languageRestored
+    // And the LANGUAGE decided before either: the built-ins are named as they
+    // are made (brush-preset-names-language-Q1), so a library made before it
+    // would store them in whatever the app said at launch
+    // ([EditorAppSettings.languageDecided]).
+    _brushPresets.libraryLanded = widget.session.appSettings.languageDecided
         .then((_) => _tipLibrary.load())
         .then((_) => _presetLibrary.load())
         .then((_) => handSettingsRecalled)

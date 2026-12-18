@@ -441,11 +441,30 @@ class EditorAppSettings {
   AppStrings get uiStrings =>
       AppStrings.of(languageSettings.value.programLanguage);
 
-  /// When the saved program language is back — what anything that WRITES
-  /// words in the program language waits for: the brush libraries name their
-  /// built-ins as they make them (brush-preset-names-language-Q1). A session
-  /// that never restores has nothing to wait for.
+  /// When the saved program language is back — what a window that opens by
+  /// itself waits for, to be written in it (`HomePage._windowsMayOpen`). A
+  /// session that never restores has nothing to wait for.
   Future<void> languageRestored = Future<void>.value();
+
+  /// On a machine's first launch, when its first settings window has
+  /// closed: the program language is picked there (I-144: 「첫설정창에
+  /// 프로그램언어 표기언어도 넣자」). At once on any other launch — the
+  /// shell says otherwise (`HomePage`).
+  Future<void> firstRunPicked = Future<void>.value();
+
+  /// When the program language is DECIDED — what anything that WRITES words
+  /// in it as it makes them waits for (brush-preset-names-language-Q1:
+  /// 「만들 때 그 언어로 적는다」): the brush libraries their built-ins, the
+  /// first palette its name, an untitled project its name. The saved one
+  /// back ([languageRestored]), and a first launch's pick ([firstRunPicked]).
+  ///
+  /// 🚨the-defaults-are-made-before-the-first-run-picks-the-language
+  /// (검증/메인PC 12-18, a fresh install on the Galaxy Tab): 日本語 picked in
+  /// the first settings window, and the brush library and the untitled
+  /// project stood in the device's Korean — made before the window was
+  /// answered. ↩️They waited for [languageRestored] alone, or for nothing.
+  Future<void> get languageDecided =>
+      Future.wait([languageRestored, firstRunPicked]);
 
   /// The device's preferred languages, in its own order — injectable
   /// because a test that read the operating system would pass or fail by

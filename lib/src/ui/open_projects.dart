@@ -40,9 +40,13 @@ class OpenProjects extends ChangeNotifier {
     required EditorSessionManager Function(Project project) openSession,
     required void Function(EditorSessionManager session) letGo,
     void Function(VoidCallback show)? landsFirst,
+    Future<void>? languageDecided,
   }) : _openSession = openSession,
        _letGo = letGo,
        _landsFirst = landsFirst {
+    _languageDecided = languageDecided?.whenComplete(
+      () => _languageDecided = null,
+    );
     final session = _openSession(first);
     _admit(session, untitled: session.projectFile.path == null);
     _shareTheAllowance();
@@ -56,6 +60,12 @@ class OpenProjects extends ChangeNotifier {
   /// (`CanvasSelectionCommands.landPendingMoveThen`). Null where nothing
   /// does.
   final void Function(VoidCallback show)? _landsFirst;
+
+  /// What an untitled project's name waits for while the program language
+  /// is not decided yet ([EditorAppSettings.languageDecided]) — a first
+  /// launch's first project is made before its settings window picks it.
+  /// Null once it is: a project is named as it joins.
+  Future<void>? _languageDecided;
   final List<EditorSessionManager> _sessions = [];
   int _active = 0;
 
@@ -219,12 +229,30 @@ class OpenProjects extends ChangeNotifier {
     if (untitled) {
       final number = _untitledMinted += 1;
       _untitledNumbers[session] = number;
-      final name = untitledProjectName(number);
-      session.repository.updateProject(
-        (project) =>
-            project.name == name ? project : project.copyWith(name: name),
-      );
+      switch (_languageDecided) {
+        case null:
+          _nameUntitled(session, number);
+        case final decided:
+          unawaited(
+            decided.then((_) {
+              if (_sessions.contains(session)) {
+                _nameUntitled(session, number);
+              }
+            }),
+          );
+      }
     }
+  }
+
+  /// [session]'s project called what its tab is, the [number]th untitled
+  /// one — in the program language as it is now, which [_admit] has waited
+  /// to be decided.
+  void _nameUntitled(EditorSessionManager session, int number) {
+    final name = untitledProjectName(number);
+    session.repository.updateProject(
+      (project) =>
+          project.name == name ? project : project.copyWith(name: name),
+    );
   }
 
   /// The open project bound to the file at [path], or null — so a file
