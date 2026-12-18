@@ -431,6 +431,24 @@ fn a_pixel_the_render_writes_none_of_is_transparent() {
     assert_eq!(drawn, Ok(every_other));
 }
 
+/// A plug-in reads its SDK's RGBA8: a read kept unrounded — a lens's
+/// (kernels/chain, `Op::Read`) — is no plug-in's to run over, and the run
+/// tells it failed.
+#[test]
+fn a_read_kept_unrounded_is_no_plug_in_s_to_run_over() {
+    let engine = first_engine();
+    let rect = TileRect { x0: 0, y0: 0, columns: 1, rows: 1 };
+    let picture = [0, 0, 5, 3];
+    let tiles = || put_over(engine, rect, picture, &le_bytes(&hashed(15, 4))).expect("laid");
+    let kept = |hands| ChainRead::kept_as(Kept { tiles: Lent::alone(tiles()), hands, rect, rows: Vec::new(), map: None });
+    let invert = Opened::of(INVERT);
+    let (made, ..) = invert.ran(&kept(Hands::Tiles), picture, [0, 0], &[], &[], PLENTY, None).expect("the premise: it runs");
+    // SAFETY: made by the run, freed once.
+    unsafe { gpu_engine_plugin_made_free(made) };
+    let refused = invert.ran(&kept(Hands::Plane), picture, [0, 0], &[], &[], PLENTY, None);
+    assert_eq!(refused.map(|_| ()), Err(FAILED.into()));
+}
+
 #[test]
 fn an_endless_render_is_cut_and_tells_it_failed() {
     // That it was cut, not failed on the device, is the run's own word

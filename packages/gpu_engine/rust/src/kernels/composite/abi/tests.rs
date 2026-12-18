@@ -1004,6 +1004,33 @@ fn a_read_and_a_put_name_the_plans_tile_sets() {
     }
 }
 
+// A lens's read names the plan's blur map as the lens would, and reads it
+// as the plan lays its chains; a map the plan has not is refused, by its
+// number, and adds no op.
+#[test]
+fn a_lens_s_read_reads_the_plans_blur_map() {
+    let plan = planned();
+    // SAFETY: `plan` and `read` are live; no slice is read.
+    unsafe {
+        let chain = gpu_engine_plan_chain(plan, 0, 0, 1, 1);
+        let map = gpu_engine_plan_map_drawn(plan, 0, 2, 90.0, true);
+        let read = gpu_engine_chain_read_new(first_engine());
+        assert_eq!(gpu_engine_plan_chain_read(plan, chain, read, std::ptr::null(), 0, map + 1, true), -1);
+        assert_eq!(last_error(), "no blur map 1");
+        assert_eq!(gpu_engine_plan_chain_read(plan, chain, read, std::ptr::null(), 0, map, true), 0);
+        match &(*plan).chained()[0].ops[..] {
+            [Op::Read {
+                map: Some(BlurMap { tiles: MapTiles::Drawn([]), channel: MapChannel::Blue, focus }),
+                unrounded: true,
+                ..
+            }] => assert_eq!((focus.focal, focus.inverts), (90.0, true)),
+            _ => panic!("chain 0 holds other than its lens's read of map 0"),
+        }
+        gpu_engine_chain_read_free(read);
+        gpu_engine_plan_free(plan);
+    }
+}
+
 /// A plan of one row laying the tiles at `at` side by side, whole and
 /// unposed, on `engine`, and the pixels they cover.
 ///
