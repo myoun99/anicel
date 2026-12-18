@@ -28,7 +28,8 @@ import '../helpers/engine_verbs.dart';
 /// nor a landing's finished with no wait, freed behind the put it handed
 /// over and counting nothing (2026-11-20; the same) —, nor a readout's,
 /// freed the moment its bytes are read and counting off first (2026-12-18;
-/// the same).
+/// the same) —, nor what a step or a pass leaves behind its landing
+/// (2026-12-19; the same).
 ///
 /// What holds nothing of a device is no engine's (`hands_bytes` — 🗣️관제
 /// 2026-11-14 05:16, the same card): its free lets go of its bytes where it
@@ -161,6 +162,22 @@ void main() {
       containsAll(freedOnceItsBytesAreRead),
       reason: 'LIVENESS — a free the UI calls once its bytes are read',
     );
+    // 🚨AND WHAT A STEP RUN APART OR A PIXEL PASS LEAVES ONCE IT IS LANDED,
+    // OF THINGS THAT COUNT NOTHING (the same card, 12-19): what a plug-in's
+    // step or a lens's read, what it made, and what a pass over a cel made.
+    // 🔬검증/메인PC 12-19 02:5x, the Galaxy Tab, a camera-lens blur under
+    // the pen: the first stood the UI 22 ms, the longest wait left of the
+    // scene. ⏳공통 on 관제's matrix; the user's to overturn.
+    const leftBehindALanding = {
+      'gpu_engine_chain_read_free',
+      'gpu_engine_plugin_made_free',
+      'gpu_engine_cel_passed_free',
+    };
+    expect(
+      unwaited,
+      containsAll(leftBehindALanding),
+      reason: 'LIVENESS — a free the UI calls once its step is landed',
+    );
     expect(
       unwaited
           .difference(collected)
@@ -168,7 +185,8 @@ void main() {
           .difference(freedByTheHundred)
           .difference(standingBehindItsBodies)
           .difference(freedBehindItsOwnPut)
-          .difference(freedOnceItsBytesAreRead),
+          .difference(freedOnceItsBytesAreRead)
+          .difference(leftBehindALanding),
       isEmpty,
       reason: 'nothing collects these, and their thing is not gone as they '
           'return: let go of it with `let_go` (device.rs)',

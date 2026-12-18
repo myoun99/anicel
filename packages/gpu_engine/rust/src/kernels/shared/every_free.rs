@@ -186,7 +186,7 @@ fn frees() -> [(&'static str, fn(&'static str)); 44] {
         ("gpu_engine_chain_read_free", |name| {
             // SAFETY: the engine is live.
             let made = unsafe { gpu_engine_chain_read_new(first_engine()) };
-            gives_back(name, made, gpu_engine_chain_read_free)
+            gives_back_unwaited(name, made, gpu_engine_chain_read_free)
         }),
         ("gpu_engine_export_free", |name| {
             // SAFETY: the engine is live.
@@ -285,7 +285,7 @@ fn frees() -> [(&'static str, fn(&'static str)); 44] {
         ("gpu_engine_cel_passed_free", |name| {
             let Composited { out, .. } = composited();
             let passed = Passed { tiles: vec![], out, touched: vec![], runs: vec![], inks: vec![] };
-            gives_back(name, first_engine().hands(passed), gpu_engine_cel_passed_free)
+            gives_back_unwaited(name, first_engine().hands(passed), gpu_engine_cel_passed_free)
         }),
         ("gpu_engine_ink_free", |name| {
             // SAFETY: the engine is live.
@@ -313,7 +313,7 @@ fn frees() -> [(&'static str, fn(&'static str)); 44] {
         ("gpu_engine_plugin_made_free", |name| {
             let rect = TileRect { x0: 0, y0: 0, columns: 1, rows: 1 };
             let made = first_engine().hands(PluginMade { rect, tiles: Lent::alone(composited().out), far: 0 });
-            gives_back(name, made, gpu_engine_plugin_made_free)
+            gives_back_unwaited(name, made, gpu_engine_plugin_made_free)
         }),
         ("gpu_engine_plugin_free", |name| {
             let source = fx_wgsl::sources::INVERT.wgsl;

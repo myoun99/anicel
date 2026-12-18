@@ -929,14 +929,22 @@ pub unsafe extern "C" fn gpu_engine_chain_read_new(engine: *const Engine) -> *mu
     engine.hands(ChainRead::default())
 }
 
-/// Lets go of what `read` keeps that no plan names.
+/// Lets go of what `read` keeps that no plan names — the caller waiting
+/// for none of it: it goes on the engine's thread, after every body handed
+/// there before.
+///
+/// 🚨WAITS FOR NOTHING (card the-ui-isolate-still-waits-for-the-gpu-in-
+/// places): it is freed once the step it was read for has run, the next
+/// step's work ahead of it on that thread. 🔬검증/메인PC 12-19 02:5x, the
+/// Galaxy Tab, a camera-lens blur under the pen: the UI stood 22 ms here,
+/// the longest wait left of the scene. It counts nothing.
 ///
 /// # Safety
-/// `read` came from `gpu_engine_chain_read_new`.
+/// `read` came from `gpu_engine_chain_read_new`, and is let go of once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_chain_read_free(read: *mut ChainRead) {
     // SAFETY: see the function's contract.
-    unsafe { let_go(read) };
+    unsafe { let_go_unwaited(read) };
 }
 
 /// Reads into `out`, `length` bytes, what `read` kept of the rectangle its

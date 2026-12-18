@@ -10,7 +10,7 @@
 use fx_wgsl::{Cut, Frame};
 
 use super::{Over, Plugin, PluginMade, Since, Tiled};
-use crate::device::{Engine, let_go};
+use crate::device::{Engine, let_go, let_go_unwaited};
 use crate::fail;
 use crate::kernels::chain::{ChainRead, Kept};
 use crate::kernels::dab::abi::{reported, told_body};
@@ -402,10 +402,15 @@ pub unsafe extern "C" fn gpu_engine_plugin_made_land(
     })
 }
 
+/// Lets `made` go, the caller waiting for none of it, as
+/// `gpu_engine_chain_read_free` lets go of what its step read: it is freed
+/// once its tiles are landed, and counts nothing.
+///
 /// # Safety
-/// `made` came from `gpu_engine_plugin_render_read_unwaited`.
+/// `made` came from `gpu_engine_plugin_render_read_unwaited`, and is let
+/// go of once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_plugin_made_free(made: *mut PluginMade) {
     // SAFETY: see the function's contract.
-    unsafe { let_go(made) };
+    unsafe { let_go_unwaited(made) };
 }
