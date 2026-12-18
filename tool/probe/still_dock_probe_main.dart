@@ -24,10 +24,9 @@
 // the turn or their last change, whichever came later), and every
 // region — its label, the nearest name above it, where it stands in device
 // pixels from the magenta mark in the window's top-left corner, what the
-// scene draws it from (its own image, the image of a region above it, or
-// nothing — live) and why it last painted. In each phase, once `still` is a
-// few seconds, take a screenshot at the screen's own resolution and keep the
-// now.json beside it; then:
+// scene draws it from (its own image, or nothing — live) and why it last
+// painted. In each phase, once `still` is a few seconds, take a screenshot at
+// the screen's own resolution and keep the now.json beside it; then:
 //
 //   dart tool/probe/still_edge_compare.dart <image.png> <live.png> \
 //     <now.json of the image shot>
@@ -286,7 +285,8 @@ final class _Probe {
             (topLeft.dx + size.width).ceil() - topLeft.dx.floor(),
             (topLeft.dy + size.height).ceil() - topLeft.dy.floor(),
           ],
-          'from': _drawnFrom(region),
+          // ignore: invalid_use_of_visible_for_testing_member
+          'from': region.debugDrawnFromImage ? 'own' : null,
           'standDown': region.standDown.name,
           'bytes': region.rasterBytes,
           // ignore: invalid_use_of_visible_for_testing_member
@@ -301,16 +301,6 @@ final class _Probe {
     );
     return out;
   }
-
-  /// What the scene draws [region] from ([RenderStillRaster.debugDrawnFrom]):
-  /// its own image, a region's above it, or nothing — null, live.
-  String? _drawnFrom(RenderStillRaster region) =>
-      // ignore: invalid_use_of_visible_for_testing_member
-      switch (region.debugDrawnFrom) {
-        null => null,
-        final from when identical(from, region) => 'own',
-        final from => 'above ${from.debugLabel}',
-      };
 
   void _write(Map<String, Object?> now) {
     final path = '${out.path}/now.json';

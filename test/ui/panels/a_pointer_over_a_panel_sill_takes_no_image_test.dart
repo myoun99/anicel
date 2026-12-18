@@ -198,7 +198,7 @@ void main() {
       final label = dock.debugLabel;
       await mouse.moveTo(_away);
       await frames(tester, 30);
-      expect(dock.debugDrawnFrom, isNotNull, reason: '$label, at rest');
+      expect(dock.debugDrawnFromImage, isTrue, reason: '$label, at rest');
       final before = dock.debugCaptureCount;
       await mouse.moveTo(besideThe(sill.box));
       await frames(tester, 30);
@@ -209,8 +209,8 @@ void main() {
           hovered += 1;
         }
         expect(
-          dock.debugDrawnFrom,
-          isNotNull,
+          dock.debugDrawnFromImage,
+          isTrue,
           reason:
               '$label, on the control at '
               '${face.localToGlobal(Offset.zero)}',
@@ -252,7 +252,7 @@ void main() {
         await frames(tester, 30);
         await mouse.moveTo(box.localToGlobal(box.size.center(Offset.zero)));
         await frames(tester, 3);
-        expect(dock.debugDrawnFrom, isNotNull, reason: 'on the ⋮');
+        expect(dock.debugDrawnFromImage, isTrue, reason: 'on the ⋮');
         await mouse.moveTo(besideThe(sill.box));
         await frames(tester, 30);
         expect(dock.debugCaptureCount, before, reason: dock.debugLabel);

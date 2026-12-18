@@ -287,7 +287,7 @@ void main() {
 
     final live = {
       for (final r in regionsOf(tester))
-        if (r.region.debugDrawnFrom == null) rowOf(r.at),
+        if (!r.region.debugDrawnFromImage) rowOf(r.at),
     };
     expect(live, {changed}, reason: 't0-S2 shows it is hidden, and no row '
         'else changed');

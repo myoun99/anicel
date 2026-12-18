@@ -604,8 +604,8 @@ void main() {
     expect(tookOn, hasLength(2), reason: 'both regions took their image');
   });
 
-  testWidgets('a region the scene draws is taken before one under another '
-      'region\'s image (F-533)', (tester) async {
+  testWidgets('a region inside another\'s image is taken after one beside it '
+      '(F-533)', (tester) async {
     await _pumpInnerAndBeside(tester);
     final regions = _regionsByLabel(tester);
     final tookOn = <String, int>{};
@@ -626,14 +626,14 @@ void main() {
     expect(
       tookOn['beside'],
       lessThan(tookOn['inner']!),
-      reason: 'the region under the outer one\'s image took the turn of the '
-          'one the scene draws',
+      reason: 'the region inside the outer one\'s image took the turn of the '
+          'one beside it',
     );
   });
 
-  group('a region the scene draws holds no turn back', () {
+  group('a region beside holds no turn back', () {
     const gaveItsTurn =
-        'the region under the outer one\'s image gave its turn to one that '
+        'the region inside the outer one\'s image gave its turn to one that '
         'does not take it';
 
     testWidgets('that cannot be taken', (tester) async {
@@ -760,8 +760,8 @@ void main() {
       expect(taken(), 2);
     });
 
-    testWidgets('a region the scene draws is taken a step before one under '
-        'another region\'s image', (tester) async {
+    testWidgets('a region inside another\'s image is taken a step after one '
+        'beside it', (tester) async {
       await _pumpInnerAndBeside(tester);
       await lastFrame(tester);
       final regions = _regionsByLabel(tester);
@@ -775,8 +775,8 @@ void main() {
       expect(
         taken(),
         ['outer', 'beside'],
-        reason: 'the region under the outer one\'s image took the step of '
-            'the one the scene draws',
+        reason: 'the region inside the outer one\'s image took the step of '
+            'the one beside it',
       );
       await tester.binding.delayed(step);
       expect(taken(), ['outer', 'inner', 'beside']);

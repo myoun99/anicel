@@ -102,7 +102,7 @@ void main() {
     for (final id in _tabs) {
       await mouse.moveTo(tester.getCenter(tab(id)));
       await frames(tester, 3);
-      expect(region.debugDrawnFrom, isNotNull, reason: 'on the tab $id');
+      expect(region.debugDrawnFromImage, isTrue, reason: 'on the tab $id');
       await mouse.moveTo(tester.getCenter(body));
       await frames(tester, 30);
     }

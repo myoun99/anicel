@@ -301,36 +301,13 @@ class RenderStillRaster extends RenderProxyBox
   int get debugCaptureCount => _captureCount;
   int _captureCount = 0;
 
-  /// Whether the last scene drew this region from its image.
-  ///
-  /// ⚠️A region under one drawn from ITS image is not in the scene at all,
-  /// and this keeps the answer of the last scene it was in. 🔬Card
-  /// timeline-playback-drops-every-row-image-each-frame (11-07): a measure
-  /// that read this as a row's image dropped counted ~9300 drops in 300
-  /// frames of playback — every row, every frame, each holding its image
-  /// under the dock's. What the scene draws a region from is
-  /// [debugDrawnFrom].
+  /// Whether the last scene drew this region from its image — a region
+  /// inside another too, which the outer draws live ([_StillLayer]).
+  /// ↩️Till 12-12 the outer's image held the inner's pixels, and what the
+  /// scene drew a region from was a second reading, up its parents.
   @visibleForTesting
   bool get debugDrawnFromImage => _drawnFromImage;
   bool _drawnFromImage = false;
-
-  /// The region whose image the last scene drew this one from — this one,
-  /// or the outermost above it drawn from ITS image, which the scene holds
-  /// in this one's stead. Null when drawn live.
-  ///
-  /// One walk for every reader that asks it (rule of three, 11-08): a
-  /// playing timeline's pin, the dock probe and the conte's rows' pin each
-  /// walked the parents by hand.
-  @visibleForTesting
-  RenderStillRaster? get debugDrawnFrom {
-    RenderStillRaster? from;
-    for (RenderObject? node = this; node != null; node = node.parent) {
-      if (node is RenderStillRaster && node._drawnFromImage) {
-        from = node;
-      }
-    }
-    return from;
-  }
 
   /// How many frames drawn from the image asked where the region sits the
   /// full way — a transform to the root — before building the scene,
@@ -850,32 +827,34 @@ class _StillLayer extends TickSceneLayer {
   /// (the mutants of F-533's fix, 2026-11-07).
   bool get _takesNow => _watching && _mayTake;
 
-  /// Whether the scene draws this region's own image: no region above it
-  /// is drawn from an image, which holds this one's pixels too.
-  bool get _shown {
+  /// Whether a region around this one is drawn from its image.
+  bool get _insideAnImage {
     for (var layer = parent; layer != null; layer = layer.parent) {
       if (layer is _StillLayer && layer._strata != null) {
-        return false;
+        return true;
       }
     }
-    return true;
+    return false;
   }
 
   /// Whether this region gives its turn to one of [waiting], the regions
   /// taking theirs in the same turn.
   ///
-  /// 🚨A REGION THE SCENE DRAWS GOES BEFORE ONE UNDER ANOTHER'S IMAGE
-  /// (F-533, 2026-11-07): one image a frame, and the one drawn pays in the
-  /// frame after it — the other only once the region above it is drawn
-  /// live. 🔬When every row of the timeline's dock became a region of its
-  /// own (a-live-dock-frame-costs-a-whole-draw-Q1), HomePage at rest drew
-  /// `dock:bottom` from its image from its 12th frame, and its twelve rows
-  /// took frames 12–23, one each; the right tool strip, waiting since the
-  /// 3rd, was taken in the 24th. ⛔Not left untaken: taken while the dock
-  /// is drawn from its image, the rows are images from the first frame of
-  /// the scroll that draws the dock live — what Q1 is for.
+  /// 🚨THE ROWS OF A DOCK GO AFTER THE STRIPS BESIDE IT (F-533,
+  /// 2026-11-07): one image a frame, and a region inside one that has its
+  /// image comes after those inside none. 🔬When every row of the
+  /// timeline's dock became a region of its own (a-live-dock-frame-costs-
+  /// a-whole-draw-Q1), HomePage at rest drew `dock:bottom` from its image
+  /// from its 12th frame, and its twelve rows took frames 12–23, one each;
+  /// the right tool strip, waiting since the 3rd, was taken in the 24th.
+  /// ↩️The reason given was that an inner region's image pays only once
+  /// the outer is drawn live. The outer draws the inner live since 12-12
+  /// ([_StillLayer]), so it pays in the frame after it like any other: what
+  /// the order keeps is how soon the strips are drawn from theirs. 🔬12-19,
+  /// the order taken out: after 24 frames the right tool strip was still
+  /// drawn live, rows taken before it (`dock_still_raster_test`).
   bool _givesWayTo(Iterable<_StillLayer> waiting) =>
-      !_shown && waiting.any((other) => other._shown);
+      _insideAnImage && waiting.any((other) => !other._insideAnImage);
 
   /// The regions whose checks take their images in the frame under way.
   static Iterable<_StillLayer> _takingNow() => StillRaster.census
@@ -1191,8 +1170,8 @@ typedef _Piece = ({Rect from, Offset at});
 /// the timeline: 9.3 8.1 8.8 → 3.9 1.1 1.0 ms.
 ///
 /// So once no frame has come for a [_step], the region that has waited
-/// longest is taken, one a [_step], for the next frame that comes — the
-/// scene's before those under another's image, as in the frames
+/// longest is taken, one a [_step], for the next frame that comes — those
+/// inside another's after the rest, as in the frames
 /// ([_StillLayer._givesWayTo]). That asks for no frame either, and lands
 /// on none. A region that backed off waits as many more steps as it would
 /// have frames, so what changes every so often is not taken every time.

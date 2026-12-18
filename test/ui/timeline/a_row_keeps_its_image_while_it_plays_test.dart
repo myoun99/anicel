@@ -26,14 +26,13 @@ import 'package:anicel/src/ui/widgets/still_raster.dart';
 
 /// 🔬Card timeline-playback-drops-every-row-image-each-frame (11-07): a
 /// PLAYING TIMELINE'S ROWS KEEP THEIR IMAGES — between page turns, no row
-/// region takes another, and each is drawn from an image: its own, or the
-/// dock's above it, which holds its pixels too.
+/// region takes another, and each is drawn from its own.
 ///
 /// ↩️Measured as ~9300 drops in 300 frames — every row, every frame — by a
 /// measure that read a row not drawn from its own image as one that had
-/// dropped it. Under the dock's image a row is not in the scene at all
-/// ([RenderStillRaster.debugDrawnFromImage] says so): what this reads is
-/// what the scene draws it from ([RenderStillRaster.debugDrawnFrom]).
+/// dropped it: the dock's image held its pixels then, and the row was not
+/// in the scene at all. The dock draws its rows live since 12-12, each from
+/// its own ([RenderStillRaster.debugDrawnFromImage]).
 ///
 /// The rows a timeline plays past: the drawings' cells and rails, a row
 /// twirled open to its keyed lanes — whose values follow the playhead, a
@@ -131,11 +130,6 @@ void main() {
         rowNameOf(element): region,
   };
 
-  /// Whether the scene draws [region] from an image: its own, or that of a
-  /// region above it.
-  bool drawnFromAnImage(RenderStillRaster region) =>
-      region.debugDrawnFrom != null;
-
   Future<void> tick(WidgetTester tester) =>
       tester.pump(const Duration(milliseconds: 42));
 
@@ -165,7 +159,7 @@ void main() {
       await tick(tester);
       rows = rowsOf(tester);
       if (rows.values.every(
-        (region) => region.rasterBytes > 0 && drawnFromAnImage(region),
+        (region) => region.rasterBytes > 0 && region.debugDrawnFromImage,
       )) {
         break;
       }
@@ -182,7 +176,7 @@ void main() {
     );
     final anImageless = [
       for (final MapEntry(key: name, value: region) in rows.entries)
-        if (region.rasterBytes == 0 || !drawnFromAnImage(region))
+        if (region.rasterBytes == 0 || !region.debugDrawnFromImage)
           '$name (${region.standDown.name})',
     ];
     // Not a premise: a row that never takes its image as it plays is the
@@ -203,7 +197,7 @@ void main() {
       await tick(tester);
       for (final MapEntry(key: name, value: region) in rowsOf(tester).entries) {
         if (region.rasterBytes == 0 ||
-            !drawnFromAnImage(region) ||
+            !region.debugDrawnFromImage ||
             region.debugCaptureCount != taken[name]) {
           dropped.add('$name (${region.standDown.name}) at tick $i');
         }
