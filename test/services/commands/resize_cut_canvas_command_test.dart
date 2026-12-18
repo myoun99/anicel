@@ -32,6 +32,7 @@ import 'package:anicel/src/services/cut_frame_composite_plan.dart'
 import 'package:anicel/src/services/commands/resize_cut_canvas_command.dart';
 import 'package:anicel/src/services/command.dart';
 import 'package:anicel/src/services/history_manager.dart';
+import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/services/project_repository.dart';
 
 import '../../helpers/cels_kept_in_a_file.dart';
@@ -539,6 +540,72 @@ void main() {
       expect(history.undo, throwsA(isA<CelUnreadableNow>()));
       expect(sizes(repository), before, reason: 'no cut put back');
       expect((history.undoCount, history.redoCount), (1, 0));
+    });
+
+    test('🚨its undo whose parked pictures are gone puts back no cut and '
+        'empties no cel, and stays to be taken — back, it goes', () async {
+      final history = HistoryManager();
+      final (:repository, :store, :step) = resized(history);
+      final shown = {
+        for (final cel in [target, other]) cel: store.bakedSurfaceOrNull(cel),
+      };
+      final room = Directory(SessionScratch.volatileFolder());
+      Set<String> files() => {
+        if (room.existsSync())
+          for (final file in room.listSync().whereType<File>()) file.path,
+      };
+      final had = files();
+      expect(
+        await (step as ParkableCommand).parkPayload(),
+        isTrue,
+        reason: '⛔premise: parked',
+      );
+      final parked = files().difference(had);
+      expect(parked, isNotEmpty, reason: '⛔premise: a file of its own');
+      for (final path in parked) {
+        File(path).renameSync('$path.away');
+      }
+      void back() {
+        for (final path in parked) {
+          if (File('$path.away').existsSync()) {
+            File('$path.away').renameSync(path);
+          }
+        }
+      }
+
+      addTearDown(back);
+      final before = sizes(repository);
+
+      // ⛔Mutation: read the cels alone first → the cuts go back to their
+      // sizes and the cel whose picture did not read is left empty
+      // (🔬probe 4c4ac804d).
+      expect(
+        history.undo,
+        throwsA(
+          isA<CelUnreadableNow>()
+              .having((miss) => miss.keptIn, 'kept in', CelKeptIn.runsRoom),
+        ),
+      );
+      expect(sizes(repository), before, reason: 'no cut put back');
+      expect((history.undoCount, history.redoCount), (1, 0));
+      for (final cel in [target, other]) {
+        expect(
+          identical(store.bakedSurfaceOrNull(cel), shown[cel]),
+          isTrue,
+          reason: 'no cel emptied',
+        );
+      }
+
+      back();
+      history.undo();
+      expect(sizes(repository), [_targetCut.canvasSize, _otherCut.canvasSize]);
+      for (final cel in [target, other]) {
+        expect(
+          store.bakedSurfaceOrNull(cel)!.tiles.values.where((t) => t.hasInk),
+          isNotEmpty,
+          reason: 'its picture put back',
+        );
+      }
     });
   });
 }

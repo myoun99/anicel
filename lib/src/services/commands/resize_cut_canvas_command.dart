@@ -375,16 +375,15 @@ class ResizeCutCanvasCommand
         // restored whole above), so pixels the forward blit clipped
         // come back exactly — a reverse blit would only be overwritten.
         //
-        // ⛔A cel whose parked payload will not read back is LEFT OUT
-        // rather than restored half-made — a surface with holes in it.
-        // ⚠️It does not keep the pixels it has, as this said it would:
-        // [BrushFrameStore.restoreBakedForCut] lets every cel of the cut
-        // go before it puts the given ones back, so a cel left out is
-        // left EMPTY (🔬probe 4c4ac804d, 공통 12-18: the payload's file
-        // gone, the undo left the cut at its old size and the cel null).
-        // What the undo should do there waits with the history's lost
-        // pictures (card an-edit-can-start-from-an-empty-cel-when-its-
-        // room-file-misses-a-read-Q4).
+        // 🚨A parked payload whose bytes would not read stopped this undo
+        // before the project or any cel was written ([readCelsFirst] —
+        // `UndoSurfaceSnapshot.readParkedFirst`): ↩️it was LEFT OUT here,
+        // and as [BrushFrameStore.restoreBakedForCut] lets every cel of the
+        // cut go before it puts the given ones back, a cel left out was
+        // left EMPTY (🔬probe 4c4ac804d, 공통 12-18). ⚠️One whose shared
+        // half the cel can no longer answer for (`surfaceOver` null) is
+        // left out — and so left empty — still, rather than put back
+        // half-made, a surface with holes in it.
         brushFrameStore?.restoreBakedForCut(target, {
           for (final entry in previousBaked.entries)
             // ⚠️`bakedSurfaceOrNull`, NOT the hot-only reader the measure

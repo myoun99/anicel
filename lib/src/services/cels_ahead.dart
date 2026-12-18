@@ -2,6 +2,7 @@ import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
 import '../models/brush_frame_key.dart';
 import '../models/tile_coord.dart';
+import 'brush_frame_store.dart' show CelKeptIn, CelReadMiss, CelUnreadableNow;
 import 'undo_surface_snapshot.dart';
 
 /// Commands whose undo or redo puts a cel's picture back from a SNAPSHOT —
@@ -132,15 +133,28 @@ class CelsReadFirst implements SnapshotsPutBack {
   /// ([UndoSurfaceSnapshot.readFirst]). ⛔The parked payload is never put
   /// together here: it would lean on [key] before an earlier part of the
   /// step put it back — the wrong picture, and kept (`undo_read_ahead_test`,
-  /// a composite's left and right strokes).
+  /// a composite's left and right strokes). Its bytes are read, kept for
+  /// the step ([UndoSurfaceSnapshot.readParkedFirst]): bytes that would not
+  /// read this moment stop the step as a cel that would not read does, the
+  /// copy the app kept in this run's room.
   @override
   void readSnapshot(
     BrushFrameKey key,
     UndoSurfaceSnapshot? snapshot,
     BitmapSurface? Function() live,
   ) {
-    if (snapshot?.readFirst(() => read(key, live)) ?? false) {
+    if (snapshot == null) {
+      return;
+    }
+    if (snapshot.readFirst(() => read(key, live))) {
       wrote(key);
+    }
+    if (snapshot.readParkedFirst() case final file?) {
+      throw CelUnreadableNow(
+        key,
+        why: CelReadMiss.of(file),
+        keptIn: CelKeptIn.runsRoom,
+      );
     }
   }
 }

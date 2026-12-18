@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -17,11 +19,13 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/brush_stroke_commit_data.dart';
+import 'package:anicel/src/services/cels_ahead.dart' show CelsReadFirst;
 import 'package:anicel/src/services/command.dart';
 import 'package:anicel/src/services/commands/brush_lift_move_history_command.dart';
 import 'package:anicel/src/services/commands/brush_stroke_history_command.dart';
 import 'package:anicel/src/services/commands/resize_cut_canvas_command.dart';
 import 'package:anicel/src/services/history_manager.dart';
+import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/services/persistence/volatile_scratch_files.dart';
 import 'package:anicel/src/services/project_repository.dart';
 import 'package:anicel/src/services/undo_surface_snapshot.dart';
@@ -154,6 +158,109 @@ void main() {
       // leftovers, or a read of a file that is gone.
       expect(snapshot.readAhead(surfaceOf([shared])), isNull);
     });
+
+    /// The file [park] wrote for [parked] — what the room holds now that it
+    /// did not before.
+    Future<String> parkedFile(UndoSurfaceSnapshot parked) async {
+      final room = Directory(SessionScratch.volatileFolder());
+      Set<String> files() => {
+        if (room.existsSync())
+          for (final file in room.listSync().whereType<File>()) file.path,
+      };
+      final had = files();
+      expect(await parked.park(), isTrue);
+      return files().difference(had).single;
+    }
+
+    /// [path] moved away till the test ends.
+    void awayFor(String path) {
+      File(path).renameSync('$path.away');
+      addTearDown(() {
+        if (File('$path.away').existsSync()) {
+          File('$path.away').renameSync(path);
+        }
+      });
+    }
+
+    UndoSurfaceSnapshot fresh() => UndoSurfaceSnapshot(
+      key: key,
+      snapshot: surfaceOf([shared, mine]),
+      sharedWith: surfaceOf([shared]),
+    );
+
+    test('🚨a step reads the parked bytes first: gone, it says which cel and '
+        'why, and nothing is put together', () async {
+      final parked = fresh();
+      final file = await parkedFile(parked);
+      awayFor(file);
+      final live = surfaceOf([shared]);
+
+      // ⛔Mutation: read the cel alone first → the step goes on, and the
+      // put-back finds no bytes and leaves the cel as it was — taken, and
+      // nothing put back.
+      expect(
+        () => CelsReadFirst().readSnapshot(key, parked, () => live),
+        throwsA(
+          isA<CelUnreadableNow>()
+              .having((miss) => miss.cel, 'cel', key)
+              .having((miss) => miss.why, 'why', CelReadMiss.gone)
+              .having((miss) => miss.keptIn, 'kept in', CelKeptIn.runsRoom),
+        ),
+      );
+      expect(parked.isParked, isTrue);
+    });
+
+    test('🚨what a step read first is what it puts back — the file gone '
+        'between the two', () async {
+      final parked = fresh();
+      final file = await parkedFile(parked);
+      final live = surfaceOf([shared]);
+
+      CelsReadFirst().readSnapshot(key, parked, () => live);
+      // ⛔Mutation: keep no bytes of the first read → off the books.
+      expect(parked.residentBytes, greaterThan(0));
+      File(file).deleteSync();
+
+      // ⛔Mutation: read the file again at the put-back → none, and the
+      // step it read first for puts nothing back.
+      final restored = parked.surfaceOver(() => live)!;
+      expect(identical(restored.tiles[shared.coord], shared.tile), isTrue);
+      expect(restored.tiles[mine.coord]!.pixels, mine.tile.pixels);
+    });
+
+    test('a read-ahead\'s bytes answer a step whatever cel it leaned on — '
+        'the file gone since', () async {
+      final parked = fresh();
+      final file = await parkedFile(parked);
+      parked.readAhead(surfaceOf([shared]));
+      File(file).deleteSync();
+      // The cel moved on in between, as in the case above.
+      final moved = tileOf(0, 33);
+      final live = surfaceOf([moved]);
+
+      CelsReadFirst().readSnapshot(key, parked, () => live);
+      // ⛔Mutation: put a read-ahead that leaned elsewhere together from
+      // the file → none, and nothing put back.
+      final restored = parked.surfaceOver(() => live)!;
+      expect(identical(restored.tiles[shared.coord], moved.tile), isTrue);
+      expect(restored.tiles[mine.coord]!.pixels, mine.tile.pixels);
+    });
+
+    test('the budget takes a first read back, and the file answers the '
+        'step', () async {
+      final parked = fresh();
+      await parkedFile(parked);
+      final live = surfaceOf([shared]);
+      CelsReadFirst().readSnapshot(key, parked, () => live);
+
+      parked.dropReadAhead();
+
+      // ⛔Mutation: dropReadAhead keeps the first read → RAM that never
+      // goes.
+      expect(parked.residentBytes, 0);
+      expect(parked.surfaceOver(() => live)!.tiles[mine.coord]!.pixels,
+          mine.tile.pixels);
+    });
   });
 
   group('the history reads a step the way the step runs', () {
@@ -225,6 +332,78 @@ void main() {
       // ⛔Mutation: the step reads the file again → another object.
       expect(identical(coordinator.currentSurfaceOf(key), next), isTrue);
     });
+
+    /// The files the room holds for what [park] parks — moved away till the
+    /// test ends, or till [back].
+    Future<void Function()> parkedAway(Future<bool> Function() park) async {
+      final room = Directory(SessionScratch.volatileFolder());
+      Set<String> files() => {
+        if (room.existsSync())
+          for (final file in room.listSync().whereType<File>()) file.path,
+      };
+      final had = files();
+      expect(await park(), isTrue, reason: '⛔premise: parked');
+      final moved = files().difference(had);
+      expect(moved, isNotEmpty, reason: '⛔premise: a file of its own');
+      void back() {
+        for (final path in moved) {
+          if (File('$path.away').existsSync()) {
+            File('$path.away').renameSync(path);
+          }
+        }
+      }
+
+      for (final path in moved) {
+        File(path).renameSync('$path.away');
+      }
+      addTearDown(back);
+      return back;
+    }
+
+    for (final undo in [true, false]) {
+      final name = undo ? 'undo' : 'redo';
+      test('🚨a stroke\'s $name whose parked picture is gone takes none of '
+          'it, says which cel, and stays to be taken — back, it goes',
+          () async {
+        final coordinator = newCel();
+        final key = coordinator.activeFrameKey;
+        final history = HistoryManager();
+        addTearDown(history.dispose);
+        history.execute(fill(coordinator, 0xFFFF0000));
+        final red = coordinator.currentSurfaceOf(key);
+        // Every tile anew: each half holds its own, and parks a file.
+        final green = fill(coordinator, 0xFF00FF00);
+        history.execute(green);
+        final greened = coordinator.currentSurfaceOf(key);
+        if (!undo) {
+          history.undo();
+        }
+        final shown = coordinator.currentSurfaceOf(key);
+        final stacks = (history.undoCount, history.redoCount);
+        final back = await parkedAway(green.parkPayload);
+
+        // ⛔Mutation: read the cel alone first → the step is taken and puts
+        // nothing back: the picture as it was, the step gone to the other
+        // stack.
+        expect(
+          undo ? history.undo : history.redo,
+          throwsA(
+            isA<CelUnreadableNow>()
+                .having((miss) => miss.cel, 'cel', key)
+                .having((miss) => miss.keptIn, 'kept in', CelKeptIn.runsRoom),
+          ),
+        );
+        expect((history.undoCount, history.redoCount), stacks);
+        expect(identical(coordinator.currentSurfaceOf(key), shown), isTrue);
+
+        back();
+        undo ? history.undo() : history.redo();
+        _expectSamePixels(
+          coordinator.currentSurfaceOf(key),
+          undo ? red : greened,
+        );
+      });
+    }
 
     test('a cel nobody shows is not read — its payload stays in the room',
         () async {
