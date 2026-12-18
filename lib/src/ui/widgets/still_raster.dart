@@ -1281,10 +1281,13 @@ abstract final class _StrataPacking {
       final cut = _cut(whole, widest, room);
       // A cut that cuts nothing is the whole again, packed alike.
       for (final pieces in [whole, if (cut.length > whole.length) cut]) {
-        final packing = _skyline(parts.length, pieces, width);
-        if (best == null ||
-            packing.size.width * packing.size.height <
-                best.size.width * best.size.height) {
+        final packing = _skyline(
+          parts.length,
+          pieces,
+          width,
+          under: best == null ? null : best.size.width * best.size.height,
+        );
+        if (packing != null) {
           best = packing;
         }
       }
@@ -1334,33 +1337,67 @@ abstract final class _StrataPacking {
 
   /// [pieces] of [strata] strata packed in turn into an image [width]
   /// wide: each where its top ends lowest over the tops the pieces before
-  /// it left (the skyline), the lowest such place, then the leftmost.
-  static _Packing _skyline(
+  /// it left (the skyline), the lowest such place, then the leftmost —
+  /// null where its image would be no smaller than [under].
+  ///
+  /// 🚨GIVEN UP ONCE IT CANNOT WIN (card a-still-layer-gap-capture-takes-
+  /// a-timer-turn-after-every-cut-stand, 관제 2026-12-18): the image's
+  /// width and height only grow as pieces are laid, so once their product
+  /// reaches the smallest image so far, no piece after can make this one
+  /// smaller — and only a smaller one is taken ([packed]). ↩️Every width
+  /// was packed to its last piece: a dock packs at its widest part's
+  /// width, and 68 rows tried 136 more, every piece of each.
+  static _Packing? _skyline(
     int strata,
     List<({int stratum, Rect from})> pieces,
-    double width,
-  ) {
-    // The skyline as steps, left to right: where each starts and how far
-    // down it stands.
-    var steps = <({double x, double y})>[(x: 0, y: 0)];
+    double width, {
+    double? under,
+  }) {
+    final skyline = _Skyline();
     final placed = List<List<_Piece>>.generate(strata, (_) => []);
     var used = 0.0;
     var height = 0.0;
     for (final (:stratum, :from) in pieces) {
-      final place = _lowest(steps, from.width, width);
+      final place = skyline.lowest(from.width, width);
       placed[stratum].add((from: from, at: place));
       final right = place.dx + from.width;
       final bottom = place.dy + from.height;
       used = used > right ? used : right;
       height = height > bottom ? height : bottom;
-      steps = _raised(steps, place.dx, right, bottom);
+      if (under != null && used * height >= under) {
+        return null;
+      }
+      skyline.raise(place.dx, right, bottom);
     }
     return (pieces: placed, size: Size(used, height));
   }
 
-  /// Where a piece [wide] across goes on the skyline [steps] of an image
-  /// [width] wide: at the start of a step, where the steps it would stand
-  /// over stand least far down — the leftmost of those as low.
+  /// How many skyline steps the packings read since a test last counted
+  /// ([debugStrataPacking]) — debug builds only.
+  static int _stepsRead = 0;
+}
+
+/// A packing's skyline as steps, left to right: where each starts and how
+/// far down it stands — kept in place as each piece is laid on it.
+///
+/// 🚨IN PLACE, NOT ANEW A PIECE (card a-still-layer-gap-capture-takes-a-
+/// timer-turn-after-every-cut-stand, 관제 2026-12-18): a region's packing
+/// lays every part once for each width it tries, and a dock has a part a
+/// row — 137 parts and as many widths for 68 rows. ↩️Each piece laid made
+/// the steps anew, a record a step: 🔬the Surface, a profile build, S5_BA
+/// cut 352's 68 rows — a timer turn of 6–12 ms after a cut stood or the
+/// wheel turned a notch, 40 of its 47 samples in the packing and the
+/// collector often in it (검증/서피스 12-18).
+final class _Skyline {
+  final List<double> _xs = [0];
+  final List<double> _ys = [0];
+
+  /// What [lowest] keeps of the run it reads, made once.
+  final List<int> _held = [];
+
+  /// Where a piece [wide] across goes on this skyline of an image [width]
+  /// wide: at the start of a step, where the steps it would stand over
+  /// stand least far down — the leftmost of those as low.
   ///
   /// 🚨EACH STEP IS READ ONCE A PIECE (card a-play-jump-start-frame-packs-
   /// every-row-region-since-the-section-fix, 12-13). The steps a piece
@@ -1372,82 +1409,76 @@ abstract final class _StrataPacking {
   /// each above it, a part a row, and the timeline dock's 27 parts took
   /// 3.5 ms of a play-jump's start frame where its 13 had taken 1.0 (test
   /// VM).
-  static Offset _lowest(
-    List<({double x, double y})> steps,
-    double wide,
-    double width,
-  ) {
+  Offset lowest(double wide, double width) {
+    final xs = _xs;
+    final ys = _ys;
+    final steps = xs.length;
     Offset? place;
     // The run from [first] up to [past]; [held] the steps in it that stand
     // further down than every step after them, from [head] on.
     var first = 0;
     var past = 0;
-    final held = <int>[];
+    final held = _held..clear();
     var head = 0;
-    for (final step in steps) {
-      final right = step.x + wide;
+    for (var step = 0; step < steps; step += 1) {
+      final x = xs[step];
+      final right = x + wide;
       if (right > width) {
         break;
       }
-      while (past < steps.length && steps[past].x < right) {
+      while (past < steps && xs[past] < right) {
         assert(() {
-          _stepsRead += 1;
+          _StrataPacking._stepsRead += 1;
           return true;
         }());
-        while (held.length > head && steps[held.last].y <= steps[past].y) {
+        while (held.length > head && ys[held.last] <= ys[past]) {
           held.removeLast();
         }
         held.add(past);
         past += 1;
       }
-      while (first < past &&
-          (first + 1 < steps.length ? steps[first + 1].x : width) <=
-              step.x) {
+      while (first < past && (first + 1 < steps ? xs[first + 1] : width) <= x) {
         first += 1;
       }
       while (held.length > head && held[head] < first) {
         head += 1;
       }
-      final y = held.length > head ? steps[held[head]].y : 0.0;
+      final y = held.length > head ? ys[held[head]] : 0.0;
       if (place == null || y < place.dy) {
-        place = Offset(step.x, y);
+        place = Offset(x, y);
       }
     }
     return place!;
   }
 
-  /// How many skyline steps the packings read since a test last counted
-  /// ([debugStrataPacking]) — debug builds only.
-  static int _stepsRead = 0;
-
-  /// [steps] with [left] to [right] raised to [bottom], the step after it
-  /// standing where it stood.
-  static List<({double x, double y})> _raised(
-    List<({double x, double y})> steps,
-    double left,
-    double right,
-    double bottom,
-  ) {
-    var after = 0.0;
-    final raised = <({double x, double y})>[];
-    for (final step in steps) {
-      if (step.x < left) {
-        raised.add(step);
-      }
-      if (step.x <= right) {
-        after = step.y;
-      }
+  /// [left] to [right] raised to [bottom]: the steps it covers stand for
+  /// one step at [left], and where no step starts at [right], one does
+  /// there as far down as the last of them stood.
+  void raise(double left, double right, double bottom) {
+    final xs = _xs;
+    final ys = _ys;
+    var first = 0;
+    while (first < xs.length && xs[first] < left) {
+      first += 1;
     }
-    raised.add((x: left, y: bottom));
-    if (steps.every((step) => step.x != right)) {
-      raised.add((x: right, y: after));
+    var past = first;
+    while (past < xs.length && xs[past] < right) {
+      past += 1;
     }
-    for (final step in steps) {
-      if (step.x >= right) {
-        raised.add(step);
-      }
+    var over = past;
+    while (over < xs.length && xs[over] <= right) {
+      over += 1;
     }
-    return raised;
+    final after = over > 0 ? ys[over - 1] : 0.0;
+    final startsAtRight = over > past;
+    xs.removeRange(first, past);
+    ys.removeRange(first, past);
+    xs.insert(first, left);
+    ys.insert(first, bottom);
+    if (!startsAtRight) {
+      xs.insert(first + 1, right);
+      ys.insert(first + 1, after);
+    }
   }
 }
 
