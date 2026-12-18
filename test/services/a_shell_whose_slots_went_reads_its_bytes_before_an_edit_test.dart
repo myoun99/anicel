@@ -16,6 +16,7 @@ import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/history_manager.dart';
+import 'package:anicel/src/services/persistence/busy_file.dart';
 import 'package:anicel/src/ui/dialogs/unread_cel_window.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -165,8 +166,14 @@ void main() {
 
     // ⛔Mutation: in hand taken as read → true, the window down over a
     // black canvas with no word (검증/서피스 12-18 19:59, 2/2).
+    final reads = engine.readsOfTheKept;
     expect(await store.readAgain(cel), isFalse);
     expect(store.readsAgainOf(cel), 0, reason: 'nothing read anew');
+    expect(
+      engine.readsOfTheKept - reads,
+      BusyFile.tries,
+      reason: 'tried as a held file is — its room stands, held',
+    );
     expect(
       coordinator.whyAnEditOfItIsRefused(cel),
       unreadAs(CelReadMiss.busy, CelKeptIn.runsRoom),
