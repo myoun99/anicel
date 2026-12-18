@@ -6,6 +6,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_camera_row.dart' show trackCameraRowId;
 import 'package:anicel/src/ui/dialogs/rename_cut_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
@@ -205,7 +206,8 @@ void main() {
   });
 
   testWidgets('a right-click on a row\'s head opens the row\'s menu, and the '
-      'row is what its verbs take — the V row and an S row', (tester) async {
+      'row is what its verbs take — the V row, an S row and the camera row, '
+      'whose address is no layer of a cut', (tester) async {
     final session = await pumpTwoCuts(tester);
     final track = trackOf(session);
     final se = track.seLayers.first;
@@ -239,6 +241,19 @@ void main() {
       'timeline-toolbar-add-layer-button',
     );
     expect(session.rowSelection.value, [LayerRowAddress(se.id)]);
+    await _dismiss(tester);
+
+    await _rightClick(
+      tester,
+      tester.getCenter(
+        find.byKey(
+          ValueKey<String>('storyboard-camera-label-${track.id.value}'),
+        ),
+      ),
+    );
+    expect(session.rowSelection.value, [
+      LayerRowAddress(trackCameraRowId(track.id)),
+    ]);
   });
 
   testWidgets('a row\'s frame opens the frame\'s menu — right-clicked on an '
