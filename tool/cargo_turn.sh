@@ -101,7 +101,7 @@
 # 🚨A FLOOR UNDER EVERY FOLDER OF BUILDS (관제 2026-11-14 07:09 · 08:35,
 # card the-shared-crate-target-never-shrinks-itself): before a holder gives
 # the turn back, each folder of builds — a profile's `deps` and `examples`,
-# the host's and every target's — keeps each crate's last 8 builds, one
+# the host's and every target's — keeps each crate's last 3 builds, one
 # hash being one build, and the rest goes with its `.fingerprint`. Nothing
 # took them out: the crate folder filled C: to 99 % on 11-08, 11-12 and
 # 11-14, and each time someone ran `cargo clean` by hand — that day 16.5 GB
@@ -126,9 +126,28 @@
 # gpu_engine_core's tests, 16 of fx_plugin's). So a build with a file that
 # runs — `<crate>-<hash>.exe`, or `<crate>-<hash>` with no extension off
 # Windows — keeps only its crate's newest, and does not count against the
-# eight a library keeps. What the holder just ran is that newest; another
+# three a library keeps. What the holder just ran is that newest; another
 # checkout's binary costs it a link on its next run. The holder says what
 # went, with the size of the folders of builds before and after.
+# 🗣️THREE, NOT EIGHT (유저 2026-12-18, card the-main-pc-c-drive-keeps-
+# filling-up-Q12 「둘 다」): that evening the main PC's two folders held
+# 27.5 GB (15.1 the crate folder's, 12.4 the hook's), up from 22.6 on
+# 12-08, with C: at 7.6 GB free — and no crate past its eight: the floor
+# held, and eight was the number that let them grow. Of the folders of
+# builds' 23.6 GB (17 folders, read by each build's time that night) the
+# builds past each crate's third were 5.7 GB. The cost, not measured: a
+# crate whose build three others pushed out is built again by the checkout
+# that comes back to it.
+#
+# 🗣️A DRIVE UNDER 15 GB EMPTIES THE CRATE FOLDER (the same answer): when a
+# cargo takes the crate folder's turn and the drive it is on has less than
+# 15 GB free, the folder goes whole before the run, which builds it from
+# cold — what was done by hand on 11-08, 11-12 and 11-14, as a cargo clean.
+# ⛔Not the hook's, as the answer said: its copies are what lets a
+# checkout's `flutter` take the engine with no cargo at all
+# (hook/shared_copies.dart), and a cold hook folder is paid inside a test
+# batch, under its silence ceiling. CARGO_TURN_CLEAN_UNDER_GB=<GB> sets the
+# number — 0 never empties it.
 #
 # 🪟THE MACHINE'S MEASUREMENT WINDOW (card a-quiet-window-drains-in-minutes,
 # 2026-11-17 — tool/measure_window.dart says what it is): while it is open
@@ -170,9 +189,12 @@ esac
 # Longer than a cold debug and release build with every test after it.
 STALE_MINUTES=120
 # The builds each crate keeps in a folder of builds (the head: A FLOOR).
-KEPT_BUILDS=8
+KEPT_BUILDS=3
 # The builds that run each crate keeps (the head: A BUILD THAT RUNS).
 KEPT_RUNNABLE=1
+# The free GB under which the crate folder goes whole (the head: A DRIVE
+# UNDER 15 GB).
+CLEAN_UNDER_GB="${CARGO_TURN_CLEAN_UNDER_GB:-15}"
 
 say_folder() {
   mkdir -p "$SHARED_TARGET"
@@ -300,6 +322,25 @@ floor_folders() {
 
 floor_shared_target() { with_folders_of_builds floor_folders; }
 
+# The GB free on the drive that holds $1, whole.
+free_gb() {
+  df -Pk "$1" 2>/dev/null | awk 'NR == 2 { printf "%d", $4 / 1048576 }'
+}
+
+# Empties the crate folder when its drive has less than CLEAN_UNDER_GB free,
+# and says so.
+empty_a_crowded_crate_folder() {
+  local free
+  [ "$FOLDER" = crate ] && [ "$CLEAN_UNDER_GB" -gt 0 ] \
+    && [ -d "$SHARED_TARGET" ] || return 0
+  free="$(free_gb "$SHARED_TARGET")"
+  [ -n "$free" ] && [ "$free" -lt "$CLEAN_UNDER_GB" ] || return 0
+  rm -rf "$SHARED_TARGET"
+  echo "cargo_turn: the drive had $free GB free, under $CLEAN_UNDER_GB —" \
+    "the crate folder is emptied ($(free_gb "${SHARED_TARGET%/*}") GB free" \
+    "now), and this run builds it from cold" >&2
+}
+
 told=
 waited=
 until [ "$(first_in_line "$LINE")" = "$TICKET" ] && ! in_the_window && mkdir "$TURN" 2>/dev/null; do
@@ -355,6 +396,7 @@ echo "$(pwd) · cargo $* · at most $LIMIT s" >"$TURN/what"
 # shellcheck disable=SC2064
 trap "floor_shared_target; rm -rf '$TURN'" EXIT
 [ -z "$told" ] || echo "cargo_turn: the shared target is this run's now" >&2
+empty_a_crowded_crate_folder
 
 # Ends process [1] and every process it started, deepest first. Killing a
 # process ends none of its children — a test binary would run on, holding
