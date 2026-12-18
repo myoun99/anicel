@@ -54,7 +54,7 @@ pub(super) const MOST_IN_A_BATCH: usize = 16;
 /// the app's waited 0.36 ms. A budget of a few ms never let a batch grow
 /// there.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct Batches {
+pub(crate) struct Batches {
     size: usize,
     /// What a batch is held to ([`Batches::within`]).
     budget: Duration,
