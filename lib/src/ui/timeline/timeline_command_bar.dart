@@ -7,6 +7,7 @@ import '../widgets/app_scrollbar.dart'
 import '../widgets/command_pill.dart';
 import '../widgets/kept_tail_row.dart';
 import '../widgets/live_sheet.dart';
+import '../widgets/still_raster.dart';
 import '../widgets/tick_layer.dart';
 import 'timeline_view_cluster.dart';
 
@@ -176,37 +177,47 @@ class _BarFrame extends StatelessWidget {
   // of them took the timeline's dock image again. The sheet stands inside
   // the tick, as a dock's tab strip's does: the tick is the bar's own layer
   // (F-463), the one a notify that changes nothing leaves unpainted.
+  // 🚨A STILL REGION OF ITS OWN, as a row is ([stillRow]): what a pick turns
+  // on the bar — a pill standing down on a row of another kind, a verb's
+  // gate — takes the bar's image and not the dock's (card a-row-pick-
+  // breaks-the-timeline-dock-image, 12-19). ↩️A pill that stands down goes
+  // under an opacity, its sheet's layers with it, and the dock's strata
+  // were cut at those: a pick from a drawing row onto an S row threw the
+  // dock's image away and took it again whole, twice.
   @override
   Widget build(BuildContext context) => TickLayer.heard(
-    child: LiveSheet(
-      child: Padding(
-        padding: TimelineCommandBar.padding,
-        child: FloorFoldRow(
-          gap: TimelineCommandBar._gap,
-          headPadding: leading ? TimelineCommandBar.leadingInset : 0,
-          // The transport is kept whole: a floor of its own, which the cut
-          // pill's reaches past where the pills hold one.
-          head: switch ((transport, leading)) {
-            (true, true) => const Row(
-              children: [
-                FoldFloor(child: _Seat(_Piece.transport)),
-                Expanded(child: _PillStrip(after: TimelineCommandBar._gap)),
-              ],
-            ),
-            (true, false) => const Row(
-              children: [FoldFloor(child: _Seat(_Piece.transport))],
-            ),
-            (false, true) => const _PillStrip(after: 0),
-            (false, false) => null,
-          },
-          // Reversed: it stands at its end, and hides from its start. The
-          // thin bar while it overflows, as the pills' ([_PillStrip]).
-          tail: const AppScrollbarLaneScope(
-            lane: AppScrollbarLane.thin,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              reverse: true,
-              child: _Seat(_Piece.cluster),
+    child: StillRaster(
+      debugLabel: 'command-bar',
+      child: LiveSheet(
+        child: Padding(
+          padding: TimelineCommandBar.padding,
+          child: FloorFoldRow(
+            gap: TimelineCommandBar._gap,
+            headPadding: leading ? TimelineCommandBar.leadingInset : 0,
+            // The transport is kept whole: a floor of its own, which the cut
+            // pill's reaches past where the pills hold one.
+            head: switch ((transport, leading)) {
+              (true, true) => const Row(
+                children: [
+                  FoldFloor(child: _Seat(_Piece.transport)),
+                  Expanded(child: _PillStrip(after: TimelineCommandBar._gap)),
+                ],
+              ),
+              (true, false) => const Row(
+                children: [FoldFloor(child: _Seat(_Piece.transport))],
+              ),
+              (false, true) => const _PillStrip(after: 0),
+              (false, false) => null,
+            },
+            // Reversed: it stands at its end, and hides from its start. The
+            // thin bar while it overflows, as the pills' ([_PillStrip]).
+            tail: const AppScrollbarLaneScope(
+              lane: AppScrollbarLane.thin,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                reverse: true,
+                child: _Seat(_Piece.cluster),
+              ),
             ),
           ),
         ),
