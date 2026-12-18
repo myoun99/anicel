@@ -527,8 +527,9 @@ impl Chunked for Chunking {
 }
 
 /// Of `rect`'s tiles, the ones within `since.far` pixels of one it
-/// changed under — none where none changed.
-fn again(rect: TileRect, Since { changed, far }: Since) -> TileRect {
+/// changed under — none where none changed: what a run since another
+/// draws again, a plug-in's or a lens blur's (`LensBlur::put_again`).
+pub(crate) fn again(rect: TileRect, Since { changed, far }: Since) -> TileRect {
     let none = TileRect { columns: 0, rows: 0, ..rect };
     if changed.columns == 0 || changed.rows == 0 {
         return none;

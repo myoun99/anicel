@@ -93,6 +93,13 @@ fn turned(v: [f64; 2], by: [f64; 2]) -> [f64; 2] {
     [by[0] * v[0] - by[1] * v[1], by[1] * v[0] + by[0] * v[1]]
 }
 
+/// The rows an iris `radius` out reaches either way of a pixel — and its
+/// columns: its squeeze only narrows it, and a turn keeps it inside its
+/// circle ([`Iris::words`]).
+pub(crate) fn reach_of(radius: f64) -> u32 {
+    radius.floor() as u32
+}
+
 fn dot(a: [f64; 2], b: [f64; 2]) -> f64 {
     a[0] * b[0] + a[1] * b[1]
 }
@@ -144,7 +151,7 @@ impl Iris {
                 sides.push(word(v, 30)?);
             }
         }
-        let reach = radius.floor() as u32;
+        let reach = reach_of(radius);
         let levels = focus.map_or(1, |_| MAP_LEVELS);
         let mut shapes = Vec::with_capacity(levels as usize * 2 * SHAPE_WORDS);
         for level in 0..levels {
@@ -154,7 +161,7 @@ impl Iris {
                 let value = if focus.inverts { 255 - level } else { level };
                 radius * ((f64::from(value) - focus.focal).abs() / 255.0)
             });
-            let reach = radius.floor() as u32;
+            let reach = reach_of(radius);
             for scale in [1.0, CORE_SCALE] {
                 shapes.extend(self.shape(radius * scale, reach, squeeze, &normals)?);
             }

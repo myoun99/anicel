@@ -6,7 +6,8 @@
 use std::sync::OnceLock;
 
 use super::{
-    Against, Chain, ChainRead, Kept, MapTiles, Op, Put, Stored, each_pixel, laid_as, picture_bytes, reaching, tiles_of,
+    Against, Chain, ChainRead, Kept, LensSince, MapTiles, Op, Put, Stored, each_pixel, laid_as, picture_bytes, reaching,
+    tiles_of,
 };
 use crate::kernels::composite::tests::{
     KEY_GREEN, KEY_RED, Pool, contrast, half, key_run, keyed_by_hand, pixel_at, rig as composite_rig,
@@ -675,6 +676,8 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
                 std::ptr::null(),
                 edge,
                 mix,
+                std::ptr::null(),
+                std::ptr::null(),
                 rect.as_mut_ptr(),
                 &mut made,
                 Listener::of(told),
@@ -773,6 +776,8 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
             std::ptr::null(),
             0,
             WHOLE,
+            std::ptr::null(),
+            std::ptr::null(),
             put.as_mut_ptr(),
             &mut made,
             Listener::of(told),
@@ -795,6 +800,69 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
     unsafe { gpu_engine_plugin_made_free(made) };
     assert!(running, "⛔premise: the lens still ran as the read was let go of");
     assert_eq!(after, before, "what the read kept came home while the lens read it");
+}
+
+/// 🚨A LENS RUN APART SINCE ANOTHER PUTS WHAT IT PUTS WHOLE (관제 2026-12-19,
+/// a-stroke-under-a-lens-blurs-the-whole-row-again 「시험의 기준은 화소」):
+/// what changed in a tile, run since the run before over what that made —
+/// gathered over it, or mixed over it where the mix is less than whole —
+/// is what the lens run whole puts, byte for byte; what reaches nothing
+/// that changed is what that made, as it is; and one since a run over
+/// another rectangle, or reading a map — read anew, its rows' changes none
+/// of the picture's — is run whole.
+#[test]
+fn a_lens_run_apart_since_another_puts_what_it_puts_whole() {
+    let engine = composite_rig().engine;
+    let (rect, other) = (TileRect { x0: 0, y0: 0, columns: 6, rows: 4 }, TileRect { x0: -1, y0: 0, columns: 6, rows: 4 });
+    let changed = TileRect { x0: 2, y0: 1, columns: 1, rows: 1 };
+    let [left, top, right, bottom] = changed.pixels();
+    let after = move |x: i32, y: i32| {
+        let inside = (left..right).contains(&x) && (top..bottom).contains(&y);
+        texel(if inside { 31 } else { 95 }, x, y)
+    };
+    let laid = |rect: TileRect, pixel: &dyn Fn(i32, i32) -> u32| {
+        let mut pool = Pool::default();
+        pool.drawn(pixel, (rect.x0, rect.y0), (rect.columns, rect.rows), |_, _| Some(0));
+        Lent::alone(pool.upload(engine).swap_remove(0))
+    };
+    let focus = Focus { focal: 100.0, inverts: false };
+    let kept = |rect, pixel: &dyn Fn(i32, i32) -> u32, map: Option<&dyn Fn(i32, i32) -> u32>| Kept {
+        tiles: laid(rect, pixel),
+        hands: Hands::Tiles,
+        rect,
+        rows: Vec::new(),
+        map: map.map(|map| BlurMap { tiles: laid(rect, map), channel: MapChannel::Luminance, focus }),
+    };
+    let apart = |kept: Kept, mix: u32, since: Option<LensSince>| {
+        let rect = kept.rect;
+        let (tell, told) = std::sync::mpsc::channel();
+        chain().lens_apart(engine, kept, rect.pixels(), (&lens(), mix), since, move |_, out| {
+            let _ = tell.send(out);
+        });
+        let (made, hands) = told.recv().expect("it told").expect("it ran");
+        let mut bytes = read_buffer(engine, made.buffer());
+        bytes.truncate(hands.bytes(rect) as usize);
+        (made, bytes)
+    };
+    let before = |x, y| texel(95, x, y);
+    for mix in [WHOLE, WHOLE / 3] {
+        let (made, _) = apart(kept(rect, &before, None), mix, None);
+        let since = |made: &Lent, rect, changed| Some(LensSince { made: made.clone(), rect, changed });
+        let (_, whole) = apart(kept(rect, &after, None), mix, None);
+        let (_, again) = apart(kept(rect, &after, None), mix, since(&made, rect, changed));
+        assert!(again == whole, "mix {mix}: put again, the whole's bytes");
+        let elsewhere = TileRect { x0: 40, y0: 40, columns: 1, rows: 1 };
+        let (handed, _) = apart(kept(rect, &after, None), mix, since(&made, rect, elsewhere));
+        assert!(handed.buffer() == made.buffer(), "mix {mix}: reaching nothing changed, what it made");
+        let (made_there, _) = apart(kept(other, &before, None), mix, None);
+        let (_, there) = apart(kept(rect, &after, None), mix, since(&made_there, other, changed));
+        assert!(there == whole, "mix {mix}: since a run over another rectangle, whole");
+        let (map_before, map_after) = (|x, y| texel(94, x, y), |x, y| texel(31, y, x));
+        let (mapped, _) = apart(kept(rect, &before, Some(&map_before)), mix, None);
+        let (_, want) = apart(kept(rect, &after, Some(&map_after)), mix, None);
+        let (_, got) = apart(kept(rect, &after, Some(&map_after)), mix, since(&mapped, rect, changed));
+        assert!(got == want, "mix {mix}: reading a map, whole");
+    }
 }
 
 /// What a step made is put as it holds it — tiles handed on as they are,
@@ -928,7 +996,7 @@ fn mixed_by((engine, chain): (&Engine, &Chain), handed: u32, put: [u32; 4], mix:
     let put = crate::kernels::shared::words_buffer(engine, "a put plane", &words, usage);
     let hands = [Hands::Tiles, Hands::Plane];
     let tiles = tiles_on(engine, |_, _| handed);
-    let out = chain.mix.run(engine, (&tiles, RECT, hands), &put, mix).expect("mix");
+    let out = chain.mix.run(engine, (&tiles, RECT, hands), &put, mix, None).expect("mix");
     assert!(out.buffer().size() > bytes, "the premise: a spare larger than what is put");
     drop(just);
     let words = le_words(&read_buffer(engine, out.buffer()));

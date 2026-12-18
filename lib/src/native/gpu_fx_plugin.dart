@@ -8,7 +8,8 @@ import '../models/effect_parameter_spec.dart';
 import '../models/fx_plugin_description.dart';
 import '../models/fx_plugin_run.dart';
 import 'app_gpu_engine.dart';
-import 'plan_plugins.dart' show EngineFxPluginInput, landedApart;
+import 'plan_plugins.dart'
+    show EngineFxPluginInput, engineTilesOf, landedApart;
 
 /// What opening a plugin's WGSL came to: the plugin, or the engine's words
 /// of why not.
@@ -206,19 +207,7 @@ final class GpuFxPlugin implements FxPluginRunner {
 /// columns and rows from it, and how far the run before read.
 GpuPluginSince? _sinceOf(FxPluginSince? since) => switch (since) {
   null => null,
-  (
-    changed: (:final firstX, :final lastX, :final firstY, :final lastY),
-    :final far,
-  ) =>
-    (
-      changed: (
-        x0: firstX,
-        y0: firstY,
-        columns: lastX - firstX + 1,
-        rows: lastY - firstY + 1,
-      ),
-      far: far,
-    ),
+  (:final changed, :final far) => (changed: engineTilesOf(changed), far: far),
 };
 
 /// How a value of [unit] reaches the plugin — the doubles

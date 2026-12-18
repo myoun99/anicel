@@ -908,6 +908,19 @@ enum EffectKind {
     equalizer || compressor || noiseRemoval || unread => false,
   };
 
+  /// Whether an effect of this kind runs apart — its step run over what
+  /// its chain had come to, a round of the plan each (`FxPluginStages`):
+  /// a plug-in's (🗣️I-132-Q34 a), and a camera lens blur's
+  /// (🗣️lens-blur-sends-every-band-in-one-submit-Q1 a, 유저 2026-12-18:
+  /// 「렌즈도 플러그인처럼 따로 돈다(항상)」). Where it is worn is named
+  /// ([ResolvedLayerEffect.worn]).
+  bool get runsApart => switch (this) {
+    plugin || cameraLensBlur => true,
+    brightnessContrast || hueSaturation || blur || directionalBlur => false,
+    radialBlur || colorKey || celNumber => false,
+    equalizer || compressor || noiseRemoval || unread => false,
+  };
+
   /// Every parameter an effect of this kind has: its own ([parameters]),
   /// then its effect opacity where it takes one ([takesEffectOpacity]).
   List<EffectParameterSpec> get specs => _specs[index];
@@ -1581,9 +1594,11 @@ class LayerEffect {
 /// which wears its base's chain (`chainWornBy`).
 typedef EffectWorn = ({StringId owner, StringId wearer});
 
-/// A plugin's effect where it is worn — [effect] of [owner]'s chain, run
-/// over [wearer]'s picture ([EffectWorn]): where its run tells how it went
-/// (`FxPluginOutcomes`), and where its header asks.
+/// An effect run apart where it is worn — [effect] of [owner]'s chain, run
+/// over [wearer]'s picture ([EffectWorn]): a plug-in's, where its run tells
+/// how it went (`FxPluginOutcomes`) and its header asks; and a plug-in's or
+/// a lens blur's, where its step is run since the last there
+/// (`FxPluginStages`).
 typedef FxPluginWorn = ({StringId owner, EffectId effect, StringId wearer});
 
 /// What a picture's plug-in steps told as they ran or were kept — whether
@@ -1669,9 +1684,16 @@ class ResolvedLayerEffect {
   /// tests built their samples with no frame, so none saw it.
   final int? frame;
 
-  /// Where a PLUGIN's sample is worn — null for every other kind's, and on
-  /// a route that names no row: where its run tells how it went
-  /// ([FxPluginRun.told]), and its fx row's header asks (`FxPluginOutcomes`).
+  /// Where the sample of a kind that runs apart is worn
+  /// ([EffectKind.runsApart]) — null for every other kind's, and on a route
+  /// that names no row: where a plug-in's run tells how it went
+  /// ([FxPluginRun.told]), and its fx row's header asks (`FxPluginOutcomes`);
+  /// and where the pen's frame's step there is run since the last there, a
+  /// plug-in's or a lens blur's (`FxPluginStages._sinceTheLast`).
+  ///
+  /// ↩️A plug-in's alone till 2026-12-19: a lens blur under a stroke ran
+  /// whole each time (관제, a-stroke-under-a-lens-blurs-the-whole-row-again
+  /// 「since 법은 플러그인과 하나로」).
   ///
   /// ⛔By the ids of its row and its effect, not by the effect's object
   /// (↩️`instance`, until card a-cached-failed-picture-loses-its-mark,
@@ -1968,8 +1990,8 @@ ResolvedLayerEffect sampleLayerEffectAt(
     },
     layers: effect.layers,
     frame: effect.plugin == null ? null : read,
-    worn: switch ((effect.plugin, worn)) {
-      (_?, (:final owner, :final wearer)) => (
+    worn: switch ((effect.kind.runsApart, worn)) {
+      (true, (:final owner, :final wearer)) => (
         owner: owner,
         effect: effect.id,
         wearer: wearer,

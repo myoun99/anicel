@@ -187,9 +187,10 @@ final class FxPluginStages implements PluginSteps {
 
   /// What [kept] — not run yet, the pen's frame's step [over] its source,
   /// [from] — is run since: the step kept on the last source at its place
-  /// under [signature], where that one made a picture; none where there is
-  /// no such step, or the two sources hold the very same tiles — [kept]
-  /// then takes what that one made.
+  /// under [signature], where that one made a picture the app's engine
+  /// still holds — a plug-in's tiles, a lens blur's picture; none where
+  /// there is no such step, or the two sources hold the very same tiles —
+  /// [kept] then takes what that one made.
   static _RunSince? _sinceTheLast(
     _WornOver over,
     PluginStepSource from,
@@ -200,18 +201,18 @@ final class FxPluginStages implements PluginSteps {
     if (kept.ran || last == null) {
       return null;
     }
-    final before = _keptSteps.keptUnder(last, signature);
+    final before = _keptSteps.keptUnder(last, signature)?.standing;
     final (tilesBefore, tiles) = (_tilesOf(last), _tilesOf(from.source));
     if (before case _KeptStep(
           ran: true,
-          output: final LandedStep output,
+          output: final StepMade output,
           :final far,
         )
         when tilesBefore != null && tiles != null) {
       final changed = tileRangeApart(tilesBefore, tiles);
       if (changed != null) {
         return (
-          under: output.tiles,
+          under: output,
           since: (changed: _grown(changed, from.reach), far: far),
         );
       }
@@ -503,7 +504,7 @@ typedef _WornOver = ({FxPluginWorn worn, Object source});
 /// A step run since the one kept on the last source at its place
 /// ([FxPluginStages._sinceTheLast]): what that one made, which what this
 /// one makes is laid over, and what this one is told.
-typedef _RunSince = ({FxPluginTiles under, FxPluginSince since});
+typedef _RunSince = ({StepMade under, FxPluginSince since});
 
 /// A step run apart as a recording met it — a plug-in's, a lens blur's:
 /// its input, held until it is run.
@@ -561,9 +562,14 @@ final class _Stage {
     final Future<({StepMade made, int far})?> running;
     switch ((_input, effect.run)) {
       case (final LensStepInput lens, _):
-        running = lens.rendered().then(
-          (held) => held == null ? null : (made: held, far: 0),
-        );
+        // Since the last at its place as a plug-in is, over what it held.
+        final since = switch (_since) {
+          (under: final HeldStep under, :final since) => (under, since.changed),
+          _ => null,
+        };
+        running = lens
+            .rendered(since: since)
+            .then((held) => held == null ? null : (made: held, far: 0));
       case (final PluginStepInput input, final run?):
         running = _ranThrough(run, input).then(_landed);
       case _:
@@ -584,13 +590,13 @@ final class _Stage {
   /// What a plug-in [made], laid over what the run it is run since made,
   /// where it is one ([_since]).
   ({StepMade made, int far})? _landed(FxPluginMade? made) =>
-      switch ((made, _since)) {
+      switch ((made, _since?.under)) {
         (null, _) => null,
-        (final made?, null) => (made: LandedStep(made.tiles), far: made.far),
-        (final made?, final since?) => (
-          made: LandedStep({...since.under, ...made.tiles}),
+        (final made?, LandedStep(tiles: final under)) => (
+          made: LandedStep({...under, ...made.tiles}),
           far: made.far,
         ),
+        (final made?, _) => (made: LandedStep(made.tiles), far: made.far),
       };
 
   /// This step as it ran in a recording before ([_kept]) — its input let

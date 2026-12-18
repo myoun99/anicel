@@ -37,6 +37,6 @@ impl ColourPass {
             groups: (rect.columns * per_tile, rect.rows * per_tile),
         };
         let room = room(engine);
-        run(engine, &self.pipeline, (tiles, rect, hands), (0, room), &[dispatch], None)
+        run(engine, &self.pipeline, (tiles, rect, hands), (0, room), &[dispatch], (None, None))
     }
 }

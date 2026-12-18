@@ -17,15 +17,15 @@ mod tests;
 #[path = "gather_tests.rs"]
 mod gather_tests;
 
-use super::iris::{Focus, Iris, IrisTable};
+use super::iris::{Focus, Iris, IrisTable, reach_of};
 use super::{
-    Edge, Encoded, GROUP, Hands, Held, Paper, TileRect, bands, checked, compile, encode, encode_cleared,
+    Again, Edge, Encoded, GROUP, Hands, Held, Laid, Paper, TileRect, bands, checked, compile, encode, encode_laid,
     fits, flat, held_words, plane, whole, words_buffer,
 };
 use crate::device::Engine;
 use crate::fail;
-use crate::kernels::composite::{Lent, TILE_TEXELS};
-use crate::kernels::plugin::{Batches, Chunked, Pace, batched_then};
+use crate::kernels::composite::{Lent, TILE, TILE_TEXELS};
+use crate::kernels::plugin::{Batches, Chunked, Pace, Since, again, batched_then};
 use crate::kernels::shared::{PREMULTIPLY_WGSL, WIDE_WGSL, chunks, q, room, sixteen_bit};
 
 /// The most gain a light takes — the app's Highlight Gain's.
@@ -234,6 +234,18 @@ fn sums_bytes(picture: [i32; 4]) -> [u64; 2] {
     ]
 }
 
+/// Of `rect`'s tiles, those `picture` — [left, top, right, bottom) —
+/// lies on.
+fn lain_on(rect: TileRect, [left, top, right, bottom]: [i32; 4]) -> TileRect {
+    let side = TILE as i32;
+    let [x0, y0] = [left, top].map(|first| first.div_euclid(side));
+    let [x1, y1] = [right, bottom].map(|end| (end + side - 1).div_euclid(side));
+    let (x0, y0) = (x0.max(rect.x0), y0.max(rect.y0));
+    let x1 = x1.min(rect.x0 + rect.columns as i32);
+    let y1 = y1.min(rect.y0 + rect.rows as i32);
+    TileRect { x0, y0, columns: (x1 - x0).max(0) as u32, rows: (y1 - y0).max(0) as u32 }
+}
+
 /// The most one invocation of a gather spends, in charges
 /// ([`ROW_CHARGES`]): every row of the table's `reach` either way of its
 /// pixel, twice where `fringed` — the core read beside the outline
@@ -347,7 +359,7 @@ impl LensBlur {
         (lens, map): (&Lens, Option<BlurMap<&wgpu::Buffer>>),
         (room, pace): (u64, Pace),
     ) -> Option<Lent> {
-        let mut gathering = self.gathering(engine, (tiles, rect, hands), picture, (lens, map), (room, pace))?;
+        let mut gathering = self.gathering(engine, (tiles, rect, hands), picture, (lens, map), (room, pace), None)?;
         while gathering.goes_on() {
             gathering.submit_next(engine);
         }
@@ -359,23 +371,61 @@ impl LensBlur {
     /// engine's thread ([`batched_then`]) — so the bodies handed the engine
     /// meanwhile go between its batches, and a wait for the GPU waits for a
     /// batch of it, not the whole blur. `then` is told there what it put —
-    /// none where it failed (the last error says).
+    /// none where it failed (the last error says). Its gather puts only the
+    /// pixels of the tiles `again` says, where it says any — their rows'
+    /// sums alone summed —, the rest as it lays them ([`Self::put_again`]).
     pub(crate) fn run_then(
         &self,
         engine: &Engine,
         (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
         picture: [i32; 4],
         (lens, map): (&Lens, Option<BlurMap<&wgpu::Buffer>>),
+        again: Option<Again<'_>>,
         then: impl FnOnce(&Engine, Option<Lent>) + Send + 'static,
     ) {
-        let laid = |pace| self.gathering(engine, (tiles, rect, hands), picture, (lens, map), (room(engine), pace));
+        let handed = (tiles, rect, hands);
+        let laid = |pace| self.gathering(engine, handed, picture, (lens, map), (room(engine), pace), again);
         match Pace::of(engine).and_then(laid) {
             Some(gathering) => batched_then(engine, gathering, Batches::default(), then),
             None => then(engine, None),
         }
     }
 
-    /// [`Self::run_in`]'s sums and gather laid, none submitted.
+    /// Of `rect`'s tiles, those a run of `lens` over `picture` puts again
+    /// since a run of the same over the same — but for the tiles `changed`
+    /// under it: those its iris reaches from them ([`again`]), and across
+    /// the paper where its edge wraps round, of those the picture lies on.
+    /// None where that is every one: so it is run whole.
+    ///
+    /// 🗣️관제 2026-12-19 (a-stroke-under-a-lens-blurs-the-whole-row-again):
+    /// 「부분이 전체보다 싸지 않을 때는 전체로 돈다 — 그 갈림은 상수가 아니라 덮는
+    /// 넓이로」. 🔬What a run of a part takes goes as its pixels do (the
+    /// Surface, a new project's canvas, a 64 px stroke grown by twice the
+    /// radius: 6.7 · 5.5 · 6.7 · 10.9% of the whole's time for 0.5 · 1.8 ·
+    /// 5.6 · 11.4% of its pixels at radii 20 · 50 · 100 · 150), and the copy
+    /// of what lies under it is a word or two a pixel beside the gather's
+    /// rows of sums: a part is run wherever it is one.
+    pub(crate) fn put_again(rect: TileRect, picture: [i32; 4], lens: &Lens, changed: TileRect) -> Option<TileRect> {
+        let lain = lain_on(rect, picture);
+        let far = reach_of(lens.radius);
+        let mut tiles = again(lain, Since { changed, far });
+        let [left, top, right, bottom] = changed.pixels();
+        let far = far as i32;
+        if let Some(Paper { rect: paper, edge: Edge::Wrap }) = lens.paper.filter(|_| tiles.columns > 0 && tiles.rows > 0) {
+            // A pixel past one side reads the other's: what changed within
+            // its reach of a side, the iris reads past the other.
+            if left - far < paper[0] || right + far > paper[2] {
+                (tiles.x0, tiles.columns) = (lain.x0, lain.columns);
+            }
+            if top - far < paper[1] || bottom + far > paper[3] {
+                (tiles.y0, tiles.rows) = (lain.y0, lain.rows);
+            }
+        }
+        (tiles != lain).then_some(tiles)
+    }
+
+    /// [`Self::run_in`]'s sums and gather laid, none submitted: its gather
+    /// over the pixels of the tiles `again` says alone, where it says any.
     fn gathering(
         &self,
         engine: &Engine,
@@ -383,6 +433,7 @@ impl LensBlur {
         picture: [i32; 4],
         (lens, map): (&Lens, Option<BlurMap<&wgpu::Buffer>>),
         (room, pace): (u64, Pace),
+        again: Option<Again<'_>>,
     ) -> Option<Gathering> {
         let in_range = (0.0..=MOST_FRINGE).contains(&lens.fringe);
         let fringe = in_range.then(|| q(lens.fringe / MOST_FRINGE, 16, f64::MAX));
@@ -405,6 +456,20 @@ impl LensBlur {
             return fail(format!("a blur map's tiles of {bytes} bytes exceed a binding of {room}"));
         }
         let light = summed(rect, picture, lens.light)?;
+        // The pixels its gather puts: the picture's — or those of the tiles
+        // it puts again, what it puts lying first as what is under it.
+        let put_bytes = hands[1].bytes(rect);
+        let put = again.map_or(picture, |again| {
+            let [l, t, r, b] = again.tiles.pixels();
+            [l.max(left), t.max(top), r.min(right), b.min(bottom)]
+        });
+        if again.is_some_and(|again| !again.tiles.lies_in(rect)) || put[0] >= put[2] || put[1] >= put[3] {
+            return fail(format!("{:?} put again put no pixel of {picture:?} in {rect:?}", again.map(|a| a.tiles)));
+        }
+        let under = again.and_then(|again| again.under);
+        if under.is_some_and(|under| under.size() < put_bytes) {
+            return fail(format!("what lies under a lens blur holds less than {rect:?}"));
+        }
         let laid = self.table.run(engine, lens.iris, lens.radius, map.map(|map| map.focus))?;
         let reach = laid.reach as i32;
         // A band's sums: its rows and the iris's reach past them each side,
@@ -419,12 +484,12 @@ impl LensBlur {
                 _ => [left, from, right, to],
             }
         };
-        let Some(bands) = bands([top, bottom], |band| sums_bytes(sums_over(band))[0] <= room)
+        let Some(bands) = bands([put[1], put[3]], |band| sums_bytes(sums_over(band))[0] <= room)
         else {
-            let row = sums_bytes(sums_over([top, top + 1]))[0];
+            let row = sums_bytes(sums_over([put[1], put[1] + 1]))[0];
             return fail(format!("a band of one row sums {row} bytes, past a binding of {room}"));
         };
-        let width = (right - left) as u32;
+        let width = (put[2] - put[0]) as u32;
         let groups = |[first, end]: [i32; 2]| {
             (width.div_ceil(GROUP), ((end - first) as u32).div_ceil(GROUP))
         };
@@ -444,8 +509,6 @@ impl LensBlur {
         own.extend([laid.levels, map.map_or(0, |map| map.channel as u32)]);
         let held = held_words(hands[0].held(rect), hands[1].held(rect), rect);
         let held = words_buffer(engine, "lens held", &held, wgpu::BufferUsages::UNIFORM);
-        // Nothing outside the pixels the gather puts: zeroed with the passes.
-        let put_bytes = hands[1].bytes(rect);
         let out = engine.spares.of(engine, put_bytes);
         let map_tiles = map.map_or(tiles, |map| map.tiles).clone();
         let most = pace.chunk(gather_share(laid.reach, fringe > 0), GROUP * GROUP);
@@ -470,8 +533,8 @@ impl LensBlur {
             map_tiles,
             own,
             bands: bands.iter().map(|&band| (band, sums_over(band)[1])).collect(),
-            left,
-            clear: Some(put_bytes),
+            left: put[0],
+            lies: Some((put_bytes, under.cloned())),
             pieces: pieces.into_iter(),
         })
     }
@@ -479,8 +542,9 @@ impl LensBlur {
 
 /// A camera lens blur's sums and gather as they go to the device
 /// ([`LensBlur::gathering`]), each a submit of its own: what they bind,
-/// each band's rows and the first its sums hold, the picture's left, the
-/// bytes the first band's sums clear of what the gather puts, and the
+/// each band's rows and the first its sums hold, the left of the pixels
+/// it puts, the bytes the first band's sums lay of what the gather puts —
+/// zeroed, or copied from what lies under it ([`Again`]) —, and the
 /// submits still to go.
 struct Gathering {
     sums: LensSums,
@@ -495,7 +559,7 @@ struct Gathering {
     own: Vec<u32>,
     bands: Vec<([i32; 2], i32)>,
     left: i32,
-    clear: Option<u64>,
+    lies: Option<(u64, Option<wgpu::Buffer>)>,
     pieces: std::vec::IntoIter<Piece>,
 }
 
@@ -520,9 +584,14 @@ impl Chunked for Gathering {
         let planes = [self.planes[0].buffer(), self.planes[1].buffer()];
         match piece {
             Piece::Sums(band) => {
-                let clear = self.clear.take().map(|bytes| (self.out.buffer(), bytes));
+                let lies = self.lies.take();
+                let lies = lies.as_ref().map(|(bytes, under)| Laid {
+                    buffer: self.out.buffer(),
+                    bytes: *bytes,
+                    under: under.as_ref(),
+                });
                 let passes = self.sums.passes(&self.tiles, &self.laid[band], planes);
-                encode_cleared(engine, clear.as_slice(), &passes);
+                encode_laid(engine, lies.as_slice(), &passes);
             }
             Piece::Gather { band, first: [column, row], size: [wide, high] } => {
                 let ([top, end], sums_top) = self.bands[band];

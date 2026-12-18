@@ -4294,16 +4294,30 @@ class GpuComposite implements _OfAnEngine {
   /// `gpu_engine_lens_render_read_unwaited`): it and [read] are its
   /// caller's to keep till it is told. What it made is put by the plans as
   /// it is ([GpuPlan.chainMade]).
+  ///
+  /// [since] what a run of the same lens over the same picture made, and
+  /// the tiles changed under it since: it puts again only what its iris
+  /// reaches from them, over what that made (the engine's `LensSince`).
   Future<GpuPluginMade> lensRendered(
     GpuChainRead read,
     (int, int, int, int) picture,
     GpuLens lens, {
     int mix = 65535,
+    GpuLensSince? since,
   }) {
     final over = _engine._its(read)._read;
-    return GpuPlugin._ranApart(
-      _engine,
-      (arena, run, number) => rust.lensRenderReadUnwaited(
+    // Held through the hand-over (Finalizable), which takes it as it is.
+    final made = since?.made;
+    final under = made == null
+        ? nullptr.cast<rust.PluginMade>()
+        : _engine._its(made)._made;
+    return GpuPlugin._ranApart(_engine, (arena, run, number) {
+      final changed = switch (since) {
+        null => nullptr.cast<Int32>(),
+        (made: _, changed: (:final x0, :final y0, :final columns, :final rows)) =>
+          arena<Int32>(4)..asTypedList(4).setAll(0, [x0, y0, columns, rows]),
+      };
+      return rust.lensRenderReadUnwaited(
         _composite,
         _engine._engine,
         over,
@@ -4314,12 +4328,14 @@ class GpuComposite implements _OfAnEngine {
         _rectOrNull(arena, lens.paper?.rect),
         (lens.paper?.edge ?? GpuEdge.black).id,
         mix,
+        under,
+        changed,
         run.rect,
         run.out,
         GpuPlugin._runs.told,
         number,
-      ),
-    );
+      );
+    });
   }
 
   /// Test seam: the compile [compileChains] waits for, in place of the
@@ -8385,6 +8401,15 @@ class GpuPlugin {
 typedef GpuPluginSince = ({
   ({int x0, int y0, int columns, int rows}) changed,
   int far,
+});
+
+/// What a lens blur run apart is run since ([GpuComposite.lensRendered]):
+/// what a run of the same lens over the same picture [made], and the tiles
+/// under [changed] since, as a plug-in's ([GpuPluginSince]) — how far it
+/// reads its own to say.
+typedef GpuLensSince = ({
+  GpuPluginMade made,
+  ({int x0, int y0, int columns, int rows}) changed,
 });
 
 /// A plug-in's run on its way ([GpuPlugin.rendered]): what it is told by,

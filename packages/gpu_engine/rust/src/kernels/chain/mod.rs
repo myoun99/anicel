@@ -42,7 +42,7 @@ use crate::kernels::effects::MATRIX_WORDS;
 use crate::kernels::effects::blur::colour::ColourPass;
 use crate::kernels::effects::blur::mix::MixPass;
 use crate::kernels::effects::blur::gaussian::{Blur, Gaussian};
-use crate::kernels::effects::blur::{Edge, Hands, TileRect};
+use crate::kernels::effects::blur::{Again, Edge, Hands, TileRect};
 use crate::kernels::shared::room;
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, LensBlur};
 use crate::kernels::effects::blur::line::{LineBlur, LinePass};
@@ -173,6 +173,17 @@ pub(crate) struct Kept {
     pub(crate) rect: TileRect,
     pub(crate) rows: Vec<Lent>,
     pub(crate) map: Option<BlurMap<Lent>>,
+}
+
+/// What a lens blur run apart is run since ([`Chain::lens_apart`]): what
+/// the run before it `made`, over its `rect` — laid out as one over the
+/// same rectangle lays it ([`plane_fits`]) —, and the tiles of the chain's
+/// grid that `changed` under it since: the plug-ins'
+/// [`Since`](crate::kernels::plugin::Since)'s.
+pub(crate) struct LensSince {
+    pub(crate) made: Lent,
+    pub(crate) rect: TileRect,
+    pub(crate) changed: TileRect,
 }
 
 impl ChainRead {
@@ -368,31 +379,55 @@ impl Chain {
     /// 🚨ITS MIX IS ITS OWN (캔버스 베이스, 2026-12-18): what it made is put
     /// in the chain's place ([`Op::Put`]), and no op before a put is run
     /// ([`live`]) — a mix after the put has nothing it was handed.
+    ///
+    /// 🚨SINCE THE RUN BEFORE IT, AS A PLUG-IN IS (관제 2026-12-19, a-stroke-
+    /// under-a-lens-blurs-the-whole-row-again 「since 법은 플러그인과 하나로」):
+    /// where it is run `since` one over the same rectangle laid out the same,
+    /// it puts again only the tiles its iris reaches from those that changed
+    /// ([`LensBlur::put_again`]) — gathered, and mixed, over what that one
+    /// made —, and hands on what that made where none; whole where they are
+    /// every one, or it reads a map, whose rows are read anew each run.
+    /// ↩️Every stroke under a lens blurred the whole of its row again till
+    /// then: 🔬on the Surface, a new project's canvas, 35 ms at a radius of
+    /// 20 for a stroke's 2.4, 184 at 150 for its 20.
     pub(crate) fn lens_apart(
         &self,
         engine: &Engine,
         kept: Kept,
         picture: [i32; 4],
         (lens, mix): (&Lens, u32),
+        since: Option<LensSince>,
         then: impl FnOnce(&Engine, Option<(Lent, Hands)>) + Send + 'static,
     ) {
         let (tiles, rect, hands) = (kept.tiles.buffer().clone(), kept.rect, kept.hands);
         let made_so = if plane_fits(engine, rect) { Hands::Plane } else { Hands::Tiles };
         let map_tiles = kept.map.as_ref().map(|map| (map.tiles.buffer().clone(), map.channel, map.focus));
         let map = map_tiles.as_ref().map(|(tiles, channel, focus)| BlurMap { tiles, channel: *channel, focus: *focus });
+        let again = since
+            .filter(|since| since.rect == rect && map.is_none())
+            .and_then(|since| Some((LensBlur::put_again(rect, picture, lens, since.changed)?, since.made)));
+        if let Some((_, made)) = again.as_ref().filter(|(tiles, _)| tiles.columns == 0 || tiles.rows == 0) {
+            drop(kept);
+            return then(engine, Some((made.clone(), made_so)));
+        }
         let mixing = (mix < WHOLE).then(|| self.mix.clone());
+        // Gathered over what that made — but where it is mixed after, over
+        // nothing: what it made is mixed, and the mix lies over it.
+        let gathered_over = again.as_ref().map(|(tiles, made)| (*tiles, mixing.is_none().then(|| made.buffer().clone())));
         let put = move |engine: &Engine, put: Option<Lent>| {
             let put = match (put, mixing) {
                 (Some(put), Some(mixing)) => {
                     let against = (kept.tiles.buffer(), rect, [hands, made_so]);
-                    mixing.run(engine, against, put.buffer(), mix)
+                    let over = again.as_ref().map(|(tiles, made)| Again { tiles: *tiles, under: Some(made.buffer()) });
+                    mixing.run(engine, against, put.buffer(), mix, over)
                 }
                 (put, _) => put,
             };
             drop(kept);
             then(engine, put.map(|put| (put, made_so)));
         };
-        self.lens.run_then(engine, (&tiles, rect, [hands, made_so]), picture, (lens, map), put);
+        let gathered = gathered_over.as_ref().map(|(tiles, under)| Again { tiles: *tiles, under: under.as_ref() });
+        self.lens.run_then(engine, (&tiles, rect, [hands, made_so]), picture, (lens, map), gathered, put);
     }
 
     /// `tiles` — straight RGBA8 over `rect`, tile after tile row by row —
@@ -445,7 +480,7 @@ impl Chain {
                     let Some((against, hands)) = laid_against else {
                         return fail("a mix has nothing handed to lay what was put against");
                     };
-                    self.mix.run(engine, (against.buffer(), rect, [hands, next]), put.buffer(), mix)?
+                    self.mix.run(engine, (against.buffer(), rect, [hands, next]), put.buffer(), mix, None)?
                 }
                 _ => {
                     if matches!(ops.get(at + 1), Some(Op::Mix { against: Against::Op, .. })) {

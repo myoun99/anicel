@@ -272,6 +272,6 @@ impl LineBlur {
         }
         let taps = words_buffer(engine, "line blur taps", &taps, wgpu::BufferUsages::STORAGE);
         let plane = bands.iter().map(|&band| planes(passes, (plate, edge), band)).max().unwrap_or(0);
-        run(engine, &self.pipeline, (tiles, rect, hands), (plane, room), &dispatches, Some(&taps))
+        run(engine, &self.pipeline, (tiles, rect, hands), (plane, room), &dispatches, (Some(&taps), None))
     }
 }

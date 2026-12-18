@@ -4,7 +4,9 @@
 // scale and rounded once. AE's Compositing Options ▸ Effect Opacity, and an
 // adjustment's mix: no fade, no two layers drawn one over the other (R6b).
 // What was handed is the source (held_read); what the op put lies in
-// `mix_put` as the target lies, and the mix is put in the target.
+// `mix_put` as the target lies, and the mix is put in the target — over the
+// grid from the pixel the share's next two words say on, as far as the
+// workgroups go (mix.rs: the tiles a run puts again).
 //
 // Needs held.wgsl before it.
 
@@ -23,11 +25,13 @@ fn mix_put_read(x: i32, y: i32) -> vec4<u32> {
 
 @compute @workgroup_size(8, 8)
 fn mix_run(@builtin(global_invocation_id) id: vec3<u32>) {
-  if (id.x >= held.grid_columns * TILE_SIDE || id.y >= held.grid_rows * TILE_SIDE) {
+  let along = mix_share.y + id.x;
+  let down = mix_share.z + id.y;
+  if (along >= held.grid_columns * TILE_SIDE || down >= held.grid_rows * TILE_SIDE) {
     return;
   }
-  let x = held.grid_x0 + i32(id.x);
-  let y = held.grid_y0 + i32(id.y);
+  let x = held.grid_x0 + i32(along);
+  let y = held.grid_y0 + i32(down);
   let handed = held_read(x, y);
   let put = mix_put_read(x, y);
   let share = mix_share.x;

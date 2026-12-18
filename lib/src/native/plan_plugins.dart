@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../models/bitmap_tile.dart';
@@ -57,17 +58,50 @@ final class LensStepInput implements StepInput {
   final int mix;
 
   /// What the lens made of what [read] kept, held as it made it
-  /// ([HeldStep]); null where the run was cut or failed.
-  Future<HeldStep?> rendered() async {
+  /// ([HeldStep]); null where the run was cut or failed. Run [since] one
+  /// over the same picture, it puts again only what its iris reaches of the
+  /// tiles changed under that, over what that held
+  /// (`GpuComposite.lensRendered`).
+  Future<HeldStep?> rendered({(HeldStep under, TileRange changed)? since}) async {
+    debugRunSince?.call(since?.$2);
     final made = await _madeApart(
-      () => composite.lensRendered(read, picture, lens, mix: mix),
+      () => composite.lensRendered(
+        read,
+        picture,
+        lens,
+        mix: mix,
+        since: switch (since) {
+          null => null,
+          (final under, final changed) => (
+            made: under.made,
+            changed: engineTilesOf(changed),
+          ),
+        },
+      ),
     );
     return made == null ? null : HeldStep(made);
   }
 
   @override
   void free() => read.free();
+
+  /// Test seam: hears the tiles each lens blur run apart is told changed
+  /// since the one before it — null where it is run whole ([rendered]):
+  /// what it puts is the same either way.
+  @visibleForTesting
+  static void Function(TileRange? changed)? debugRunSince;
 }
+
+/// [range] as the engine names a run's tiles: the first's column and row,
+/// and how many columns and rows from it — what a step run since another
+/// is told changed, a plug-in's (`GpuPluginSince`) or a lens blur's
+/// (`GpuLensSince`).
+({int x0, int y0, int columns, int rows}) engineTilesOf(TileRange range) => (
+  x0: range.firstX,
+  y0: range.firstY,
+  columns: range.lastX - range.firstX + 1,
+  rows: range.lastY - range.firstY + 1,
+);
 
 /// What a step run apart made, as the plans put it in its chain
 /// (`GpuPlan.chainPut`, `GpuPlan.chainMade`) and the step after it reads

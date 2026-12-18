@@ -358,24 +358,34 @@ pub(crate) fn encode_on(
 /// noted where the caller asked ([`crate::submits`]).
 #[track_caller]
 pub(crate) fn encode(engine: &Engine, dispatches: &[Encoded]) {
-    encode_cleared(engine, &[], dispatches);
+    encode_laid(engine, &[], dispatches);
 }
 
-/// [`encode`], the first bytes of each of `cleared` zeroed before the
-/// dispatches: a buffer taken again holds what its last holder left
+/// A buffer passes put a part of, as it lies before them
+/// ([`encode_laid`]): its first `bytes` zeroed — or, where it is `under`
+/// one, what that holds there: what a run before put over the same
+/// pixels, the passes putting again only what changed under them.
+#[derive(Clone, Copy)]
+pub(crate) struct Laid<'a> {
+    pub(crate) buffer: &'a wgpu::Buffer,
+    pub(crate) bytes: u64,
+    pub(crate) under: Option<&'a wgpu::Buffer>,
+}
+
+/// [`encode`], each of `laid` laid as it says before the dispatches: a
+/// buffer taken again holds what its last holder left
 /// (`composite/spares.rs`), and a pass that puts a part of one leaves
 /// the rest as it was.
 #[track_caller]
-pub(crate) fn encode_cleared(
-    engine: &Engine,
-    cleared: &[(&wgpu::Buffer, u64)],
-    dispatches: &[Encoded],
-) {
+pub(crate) fn encode_laid(engine: &Engine, laid: &[Laid<'_>], dispatches: &[Encoded]) {
     let mut encoder = engine
         .device()
         .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-    for &(buffer, bytes) in cleared {
-        encoder.clear_buffer(buffer, 0, Some(bytes));
+    for &Laid { buffer, bytes, under } in laid {
+        match under {
+            None => encoder.clear_buffer(buffer, 0, Some(bytes)),
+            Some(under) => encoder.copy_buffer_to_buffer(under, 0, buffer, 0, bytes),
+        }
     }
     encode_on(engine, &mut encoder, dispatches);
     engine.queue.submit([encoder.finish()]);
