@@ -421,6 +421,7 @@ final class StackedFrame {
     required StoredRow? Function(CanvasStackRow row) storedRowOf,
     required StoredRow? Function(CanvasStackRow row) bareRowOf,
     ({LiveRows rows, LiftedRowPainters painters})? live,
+    bool leavesCelsOut = false,
   }) {
     _PaintRow? paintOf(StoredRow? row, CanvasStackRow of) => switch (row) {
       final stored? => _PaintCelSurface(
@@ -467,13 +468,21 @@ final class StackedFrame {
         liftedRows: liftedRows,
         page: page,
       ),
+      leavesCelsOut: leavesCelsOut,
     );
   }
 
-  StackedFrame._(this._painter);
+  StackedFrame._(this._painter, {required this.leavesCelsOut});
 
   /// The rows and the page they stand on.
   final _FrameRows _painter;
+
+  /// Whether this frame stood without a cel its key signs — one not in
+  /// hand when it was stood (`FramePictures.frameAsItStands`), drawn as
+  /// nothing till a read brings it. ★Said of the frame as it stood, not
+  /// asked of the cels later: a read may bring the cel in the moment after,
+  /// and this frame still lacks it.
+  final bool leavesCelsOut;
 
   /// The world the frame covers, asked afresh each time: a stroke grows
   /// what the live row covers.

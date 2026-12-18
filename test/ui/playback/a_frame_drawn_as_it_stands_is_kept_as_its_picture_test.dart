@@ -437,6 +437,47 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  // 🔬Cut 23 (보드/인프라 12-18, card a-stroke-wipes-the-paint-of-a-tile-it-
+  // ends-in): a drawing linked to a name another holds stood its rider's
+  // cel in no hand — a look held it, the band's walk — and the canvas's
+  // read took it from the look before the frame was asked of. Asked then,
+  // the frame stood without it was kept under the key that signs it, and
+  // the rider's paint stayed off the canvas till a stroke laid its block.
+  testWidgets('🚨a frame stood without a cel its read takes in at once is '
+      'laid by the store — not kept as it stood', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final canvas = standing(anOverlay());
+    await theCelsRead(tester, canvas.run);
+    await handed(tester, canvas, treeOf());
+    canvas.store.laid.clear();
+    final looked = await tester.runAsync(
+      () => canvas.run.pictures.layerImages.frameStore.lookAhead(
+        unread,
+        canvasSize: canvasSize,
+      ),
+    );
+    final tree = treeOf(drawn: unread);
+    expect(looked, isNotNull, reason: '⛔premise: a look holds the cel');
+    expect(
+      canvas.run.pictures.allInHand(tree, frame),
+      isFalse,
+      reason: '⛔premise: in no hand of the canvas\'s',
+    );
+
+    final key = await handed(tester, canvas, tree);
+
+    expect(
+      pixelsOfPicture(canvas.store.peek(key)!, world),
+      pixelsOfFrame(canvas.run.pictures.drawingNow(tree, frame).frame, world),
+      reason: 'the picture under the key is the frame of the cels it signs',
+    );
+    expect(canvas.store.laid, [key], reason: 'the store laid it');
+    // Held to here: a look holds its cel only while its asker does.
+    expect(looked, isNotNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   void aStepShown(ActiveStrokeOverlayModel overlay) =>
       overlay.showResultTiles([
         PromotedStrokeTile(

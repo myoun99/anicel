@@ -741,7 +741,7 @@ class _FramePictureViewState extends State<FramePictureView>
       for (final cel in stackedCelsOf(nodes))
         if (_pictures.inHand(cel, widget.picture)) cel,
     };
-    if (!_pictures.allInHand(nodes, widget.picture)) {
+    if (frame.leavesCelsOut) {
       _readInThenStandAgain(frame);
     }
   }
@@ -935,6 +935,14 @@ class _FramePictureViewState extends State<FramePictureView>
   /// nodes held where a canvas's picture holds them, and nothing it waits
   /// for ([_standsMeanwhile]).
   ///
+  /// 🚨IN HAND AS THE FRAME STOOD ([StackedFrame.leavesCelsOut]), not as
+  /// the cels are now. ↩️Asked of the cels now, a frame stood without one
+  /// that its read took from a look in the same turn — the band's walk
+  /// holding it — was kept under the key that signs it: on cut 23 a drawing
+  /// linked to a name another held showed without its rider's paint till a
+  /// stroke laid its block (보드/인프라 12-18, card a-stroke-wipes-the-paint-
+  /// of-a-tile-it-ends-in).
+  ///
   /// 🗣️관제 11-19 22:4x (유저: 「셀번호fx는 사실상 fx의 문제 … 다른 fx 포함해서
   /// 법 통일」): this is every value's law, not a cel number's — any lane's,
   /// any box's — and these are made by the store as ever, each for why it
@@ -951,7 +959,7 @@ class _FramePictureViewState extends State<FramePictureView>
   bool get _standsAsItsPicture =>
       widget.live != null &&
       _standsMeanwhile &&
-      _pictures.allInHand(widget.nodes, widget.picture);
+      _live?.leavesCelsOut == false;
 
   /// [key]'s frame made, where the paint laid nothing of [live] to keep —
   /// a view standing bare ([_standsBare]), or one not painted.
