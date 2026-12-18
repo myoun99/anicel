@@ -309,6 +309,32 @@ pub(crate) fn parts_told(engine: &Engine, file: &str) -> Vec<String> {
         .collect()
 }
 
+/// The first of `sizes` whose work `took` reads past `past`, and what it
+/// read: work sized to the machine the test runs on, however quick its GPU,
+/// where a test needs work that holds it a while. None where a run fails,
+/// or the last size reads short of `past` — the last error says.
+///
+/// 🚨A TEST'S WORK IS NO FIXED SIZE (관제 12-18 · 12-19, four times on the
+/// main PC: a gigabyte cleared in 3.9 ms where 4 were asked, a lens blur
+/// of 12 × 12 tiles at a radius of 150 in 24.9 ms where 100 were): what
+/// took one machine long enough takes another a fraction of it, and the
+/// premise falls there.
+pub(crate) fn grown_past(
+    past: std::time::Duration,
+    sizes: std::ops::RangeInclusive<u32>,
+    mut took: impl FnMut(u32) -> Option<std::time::Duration>,
+) -> Option<(u32, std::time::Duration)> {
+    let mut read = None;
+    for size in sizes {
+        let took = took(size)?;
+        if took >= past {
+            return Some((size, took));
+        }
+        read = Some(took);
+    }
+    crate::fail(format!("the most work took {read:?}, short of {past:?}"))
+}
+
 pub fn read_buffer(engine: &Engine, buffer: &wgpu::Buffer) -> Vec<u8> {
     engine.read_buffer(buffer).expect("read back")
 }
@@ -440,4 +466,17 @@ fn a_submit_that_waited_for_a_tests_own_device_is_the_tests_till_it_is_through()
         assert!(since.elapsed() < Duration::from_secs(120), "held past every submit through");
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+// Work grows till it takes past what a test asks, its first size that
+// does; none where none does, or a run fails.
+#[test]
+fn work_grows_till_it_takes_past_what_is_asked() {
+    use std::time::Duration;
+    let took = |size: u32| Some(Duration::from_millis(u64::from(size) * 10));
+    assert_eq!(grown_past(Duration::from_millis(25), 0..=5, took), Some((3, Duration::from_millis(30))));
+    assert_eq!(grown_past(Duration::from_millis(30), 0..=5, took), Some((3, Duration::from_millis(30))));
+    assert_eq!(grown_past(Duration::from_millis(60), 0..=5, took), None);
+    assert_eq!(last_error(), "the most work took Some(50ms), short of 60ms");
+    assert_eq!(grown_past(Duration::ZERO, 0..=5, |_| None), None);
 }

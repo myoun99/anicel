@@ -8,6 +8,7 @@
 use std::ffi::OsStr;
 use std::path::Path;
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 use super::super::iris::{Focus, Iris};
 use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, WHITE, mirrored, pattern, tiles, wrapped};
@@ -17,7 +18,7 @@ use crate::device::Engine;
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::plugin::{Batches, CHUNK_BUDGET, Pace, batched_then};
 use crate::kernels::shared::room;
-use crate::testing::{an_engine_of_its_own, assert_pinned, first_engine};
+use crate::testing::{an_engine_of_its_own, assert_pinned, first_engine, grown_past};
 
 struct Rig {
     engine: &'static Engine,
@@ -706,21 +707,15 @@ fn a_blur_run_apart_puts_what_its_run_puts() {
 /// beside a blur apart waits for a batch of it, not the blur.
 #[test]
 fn a_wait_beside_a_blur_apart_waits_for_a_batch_not_the_blur() {
-    use std::time::{Duration, Instant};
     let engine = an_engine_of_its_own();
     let blur = LensBlur::new(&engine);
-    let rect = TileRect { x0: 0, y0: 0, columns: 12, rows: 12 };
-    let lens = lens(150.0);
+    Pace::of(&engine).expect("the device's pace, measured before the blur is timed");
+    // A read beside waits for a batch, held to a chunk's budget at first:
+    // the blur at once takes twice the four of them the check allows.
+    let (rect, lens, whole) = a_blur_of_a_while(&engine, &blur, CHUNK_BUDGET * 8).expect("⛔premise");
     let picture = rect.pixels();
     let tiles = tiles(&engine, rect, pattern);
     let handed = (&tiles, rect, [Hands::Tiles; 2]);
-    Pace::of(&engine).expect("the device's pace, measured before the blur is timed");
-    let at_once = Instant::now();
-    let out = blur.run(&engine, handed, picture, &lens, None).expect("at once");
-    engine.wait().expect("the blur through");
-    let whole = at_once.elapsed();
-    drop(out);
-    assert!(whole >= Duration::from_millis(100), "⛔premise: a blur of {whole:?} on this device");
     let small = crate::kernels::shared::words_buffer(&engine, "read beside", &[1; 4], wgpu::BufferUsages::COPY_SRC);
     let (tell, told) = std::sync::mpsc::channel();
     blur.run_then(&engine, handed, picture, (&lens, None), move |_, out| {
@@ -731,6 +726,31 @@ fn a_wait_beside_a_blur_apart_waits_for_a_batch_not_the_blur() {
     let waited = beside.elapsed();
     assert!(told.recv().expect("the blur told"), "the blur apart ran");
     assert!(waited * 4 < whole, "a read beside it waited {waited:?}, the blur at once {whole:?}");
+}
+
+/// A blur that holds `engine`'s device `past` at once, however quick it
+/// is, and what it took ([`grown_past`]): 12 columns of tiles at a radius
+/// of 150, their rows twice as many each time to 96 — a binding holds them
+/// —, then the radius. ↩️12 × 12 tiles at 150, fixed, till 관제 12-19
+/// 00:2x: 24.9 ms on the main PC.
+fn a_blur_of_a_while(engine: &Engine, blur: &LensBlur, past: Duration) -> Option<(TileRect, Lens, Duration)> {
+    let scene = |size: u32| {
+        let rows = 12 << size.min(3);
+        let rect = TileRect { x0: 0, y0: 0, columns: 12, rows };
+        (rect, lens(150.0 * f64::from(1 << size.saturating_sub(3))))
+    };
+    let took = |size| {
+        let (rect, lens) = scene(size);
+        let tiles = tiles(engine, rect, pattern);
+        let at_once = Instant::now();
+        let out = blur.run(engine, (&tiles, rect, [Hands::Tiles; 2]), rect.pixels(), &lens, None)?;
+        engine.wait()?;
+        drop(out);
+        Some(at_once.elapsed())
+    };
+    let (size, took) = grown_past(past, 0..=6, took)?;
+    let (rect, lens) = scene(size);
+    Some((rect, lens, took))
 }
 
 /// 🔬What a row of the iris costs a gather on this device, in its pace's
