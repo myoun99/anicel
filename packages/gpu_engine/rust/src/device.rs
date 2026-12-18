@@ -4513,6 +4513,26 @@ mod tests {
         assert!(posted * 2 > alone, "handed over unwaited: {posted:?} its own, where its work took {alone:?}");
     }
 
+    // A body's GPU clock that could not read the stamps of one of its
+    // submits reads nothing: the time without that submit's would be
+    // short, and a pace taken short sizes chunks past their budget.
+    #[test]
+    fn a_body_s_gpu_clock_with_a_submit_unread_reads_nothing() {
+        use super::GpuClock;
+        use std::time::Duration;
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
+        let Some(clock) = GpuClock::start(&engine) else {
+            return;
+        };
+        for took in [Some(Duration::from_millis(1)), None] {
+            clock.time.stamped();
+            clock.time.told(took);
+        }
+        assert_eq!(clock.elapsed(&engine), None);
+        assert!(last_error().contains("went unread"), "{}", last_error());
+    }
+
     // What an encoding holds is submitted where its body says, all of it
     // in the order it was encoded — and what is let go of unsubmitted is
     // submitted then. A submit made past an encoding holding parts would
