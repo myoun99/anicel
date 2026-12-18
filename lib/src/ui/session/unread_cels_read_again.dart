@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../../models/brush_frame_key.dart';
 import '../../services/brush_frame_store.dart' show BrushFrameStore;
 import '../../services/cel_content_notes.dart' show UnreadableCels;
+import '../../services/flutter_test_run.dart';
 import '../dialogs/unread_cel_window.dart' show UnreadPictures;
 
 /// The cels that could not be read read again by the app, [every] so
@@ -36,6 +39,26 @@ final class UnreadCelsReadAgain {
     _store.refusedThisMomentMoved.addListener(_heard);
     _heard();
   }
+
+  /// Whether a session reads its unread cels again by itself — the app's
+  /// way, and a test's that asks. ⛔Off by itself under a test's clock, as
+  /// the walk is (`RenderCaches.walkFollowsHistory`): a cel left unread at
+  /// the end of a test leaves the next pass's timer set, and the binding's
+  /// timer invariant trips on it before the session's tearDown disposes it
+  /// — the export windows' tests of a cel that will not read, 2026-12-19.
+  /// ⛔Not a zero wait, as the warm debounce has: a pass that ends with a
+  /// cel still unread sets the next.
+  @visibleForTesting
+  static bool byItself = !underFlutterTest;
+
+  /// A session's reader, where it reads by itself ([byItself]).
+  static UnreadCelsReadAgain? ofASession({
+    required UnreadableCels noted,
+    required BrushFrameStore store,
+    required UnreadPictures unread,
+  }) => byItself
+      ? UnreadCelsReadAgain(noted: noted, store: store, unread: unread)
+      : null;
 
   final UnreadableCels _noted;
   final BrushFrameStore _store;

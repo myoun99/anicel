@@ -342,7 +342,7 @@ class EditorSessionManager extends ChangeNotifier
     opacityVerbs.dragPreview.addListener(cameraViewMode.read);
     cameraViewMode.read();
     layerStack.attach();
-    _unreadCelsReadAgain = UnreadCelsReadAgain(
+    _unreadCelsReadAgain = UnreadCelsReadAgain.ofASession(
       noted: renderCaches.layerFrameImageCache.unreadable,
       store: renderCaches.brushFrameStore,
       unread: unreadPictures,
@@ -1742,8 +1742,9 @@ class EditorSessionManager extends ChangeNotifier
   );
 
   /// The cels a screen could not read, read again by the app while any is
-  /// noted (-Q6 a) — for this session's life.
-  late final UnreadCelsReadAgain _unreadCelsReadAgain;
+  /// noted (-Q6 a) — for this session's life, none under a test's clock
+  /// that does not ask ([UnreadCelsReadAgain.ofASession]).
+  late final UnreadCelsReadAgain? _unreadCelsReadAgain;
 
   /// Where the canvas leaves 「land the stroke the pen is holding」, and
   /// where the save door picks it up.
@@ -2143,7 +2144,8 @@ class EditorSessionManager extends ChangeNotifier
   /// and then the reason is written here.
   List<void Function()> get _teardown => [
     () => AppMemory.settings.removeListener(_applyCacheBudgets),
-    _unreadCelsReadAgain.dispose,
+    // Listens to [renderCaches]' notes: before them.
+    () => _unreadCelsReadAgain?.dispose(),
     layerStack.dispose,
     rowSelectionVerbs.dispose,
     // ⚠️Deleting this line alone survives the teardown test: the `disposed`

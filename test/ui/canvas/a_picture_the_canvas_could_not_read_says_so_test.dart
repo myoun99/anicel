@@ -16,6 +16,7 @@ import 'package:anicel/src/services/brush_frame_store.dart'
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/session/unread_cels_read_again.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,6 +29,11 @@ import '../../helpers/cels_parked_cold.dart';
 /// the window of such pictures listing them when it is pressed — and once
 /// the app reads it again, it is back and the pill goes, nothing said.
 void main() {
+  // The app reads a cel the canvas could not read again by itself, as it
+  // does out of a test (`UnreadCelsReadAgain.byItself`).
+  setUp(() => UnreadCelsReadAgain.byItself = true);
+  tearDown(() => UnreadCelsReadAgain.byItself = false);
+
   const cels = ['c0', 'c1'];
   const pill = ValueKey<String>('unread-cels-pill');
   const words = ValueKey<String>('unread-cels-pill-words');
