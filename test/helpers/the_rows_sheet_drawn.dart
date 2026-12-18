@@ -1,3 +1,4 @@
+import 'package:anicel/src/ui/timeline/axis_turn.dart' show partAcross;
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,7 +51,7 @@ List<Color?> theGroundsDrawnIn(WidgetTester tester, Finder within) {
     final lit = element.widget as TimelineGridSheet;
     final box = element.renderObject! as RenderBox;
     final at = box.localToGlobal(Offset.zero) - origin;
-    final across = sheet.axis == Axis.horizontal ? at.dy : at.dx;
+    final across = partAcross(sheet.axis, at);
     var start = 0.0;
     var index = -1;
     for (final (row, (:extent, ground: _)) in sheet.rows.rows.indexed) {
