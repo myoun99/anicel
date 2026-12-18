@@ -64,8 +64,7 @@ void main() {
       (cellStart: 60.0, cellExtent: 10.0, roomExtent: 30.0),
       (cellStart: 90.0, cellExtent: 10.0, roomExtent: 20.0),
     ]);
-    // Shares of 11/3 koma — whole numbers, or the last would end past the
-    // block (3 × 11/3 is a hair over 11 as a double).
+    // Shares of 11/3 koma.
     expect(
       slots(3, frames: 11, spacing: const SeDialogueSpacing(komaPerGlyph: 4)),
       [
@@ -74,6 +73,16 @@ void main() {
         (cellStart: 80.0, cellExtent: 10.0, roomExtent: 30.0),
       ],
     );
+    // Shares of 29/7 koma: seven of them, as doubles, come to a hair over
+    // 29 — counted so, the last glyph's room would end a koma past the
+    // block.
+    final last = slots(
+      7,
+      frames: 29,
+      spacing: const SeDialogueSpacing(komaPerGlyph: 5),
+    ).last;
+    expect(last.cellStart, 250.0);
+    expect(last.cellStart + last.roomExtent, 290.0);
     expect(
       slots(4, frames: 13, spacing: const SeDialogueSpacing(offset: 2))
           .map((slot) => slot.cellStart),
