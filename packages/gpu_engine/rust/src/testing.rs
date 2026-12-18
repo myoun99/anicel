@@ -364,6 +364,72 @@ pub(crate) fn done_here(engine: &Engine) -> Result<(), String> {
     told.recv().expect("a done is told, once")
 }
 
+/// Work for a test to hand the GPU ahead of, or beside, what it times:
+/// clears of one buffer of 64 MB, `count` of them — what the GPU took to
+/// run them alone, by its own clock, `took` ([`clears_past`]).
+#[derive(Clone)]
+pub(crate) struct Clears {
+    buffer: wgpu::Buffer,
+    pub(crate) count: u32,
+    pub(crate) took: std::time::Duration,
+}
+
+impl Clears {
+    /// The clears, encoded on `encoder`.
+    pub(crate) fn on(&self, encoder: &mut wgpu::CommandEncoder) {
+        for _ in 0..self.count {
+            encoder.clear_buffer(&self.buffer, 0, None);
+        }
+    }
+
+    /// The clears, on an encoder of their own, not submitted.
+    pub(crate) fn encoded(&self, engine: &Engine) -> wgpu::CommandEncoder {
+        let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        self.on(&mut encoder);
+        encoder
+    }
+
+    /// The clears, submitted as one.
+    pub(crate) fn submit(&self, engine: &Engine) {
+        engine.queue.submit([self.encoded(engine).finish()]);
+    }
+}
+
+/// [`Clears`] that take `engine`'s GPU — by its own clock
+/// (`GpuClock`) — `past` alone at the least: from 16, doubled till they
+/// do, up to 4096 — fewer where that many do not, for the test to say its
+/// premise fell. None where the device has no clock.
+///
+/// 🚨GROWN TILL THEY HOLD THE GPU, NEVER FIXED (관제 12-18 20:2x, 21:1x):
+/// a gigabyte cleared stood for work that holds the GPU till then, and
+/// fell twice on the main PC's GPU in a release run — cleared in 1.8 ms
+/// under a probe's premise of eight of its runs, in 3.9 under a body's
+/// clock's premise of 4 ms.
+pub(crate) fn clears_past(engine: &Engine, past: std::time::Duration) -> Option<Clears> {
+    use crate::device::GpuClock;
+    engine.queue.clock.as_ref()?;
+    let buffer = engine.device().create_buffer(&wgpu::BufferDescriptor {
+        label: Some("cleared"),
+        size: 64 << 20,
+        usage: wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut clears = Clears { buffer, count: 16, took: std::time::Duration::ZERO };
+    // 🔬Their first run on the buffer took the Surface's GPU twice what
+    // the same clears took later: 55–67 ms against 26 (12-18) — run once
+    // untimed, as the work a test hands later finds it.
+    clears.submit(engine);
+    loop {
+        let clock = GpuClock::start(engine)?;
+        clears.submit(engine);
+        clears.took = clock.elapsed(engine)?;
+        if clears.took >= past || clears.count >= 1 << 12 {
+            return Some(clears);
+        }
+        clears.count *= 2;
+    }
+}
+
 /// The last error a call of the C ABI left, as the app reads it.
 pub fn last_error() -> String {
     let mut buffer = [0u8; 256];

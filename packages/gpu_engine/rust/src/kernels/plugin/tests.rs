@@ -622,13 +622,12 @@ fn a_probe_run_leaves_out_the_jobs_on_the_turn_it_waited_to_have_back() {
 // run's waits wait out, is not the device's pace. 🔬By the body's own
 // clock, beside bursts of another's work handed unwaited, the Surface's
 // pace read up to thirty times slower (device.rs's `GpuClock`). The work
-// handed ahead is grown till it holds the GPU well past the run's own —
-// ↩️a gigabyte cleared, fixed, till 12-18: the main PC's GPU cleared it in
-// 1.8 ms on a release run, and the premise fell there (관제 20:2x).
+// handed ahead holds the GPU well past the run's own, as long as this
+// machine's GPU takes (`clears_past`).
 #[test]
 fn a_probe_run_leaves_out_the_work_handed_the_gpu_ahead_of_it() {
     use super::pace::{PROBE, runs};
-    use crate::device::GpuClock;
+    use std::time::Duration;
     let turn = a_device_of_its_own();
     let engine = &turn.engine();
     if engine.queue.clock.is_none() {
@@ -636,34 +635,13 @@ fn a_probe_run_leaves_out_the_work_handed_the_gpu_ahead_of_it() {
     }
     let plugin = Plugin::open(engine, open(PROBE).expect("the probe"))
         .unwrap_or_else(|why| panic!("the device refused the probe: {why}"));
-    let cleared = engine.device().create_buffer(&wgpu::BufferDescriptor {
-        label: Some("cleared ahead"),
-        size: 64 << 20,
-        usage: wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let ahead = |clears: u32| {
-        let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        for _ in 0..clears {
-            encoder.clear_buffer(&cleared, 0, None);
-        }
-        engine.queue.submit([encoder.finish()]);
-    };
     let mut run = runs(engine, &plugin, 16);
     let alone = run(256).expect("the device ran the probe");
-    let past = (8.0 * alone).max(0.001);
-    let mut clears = 16;
-    let heavy = loop {
-        let clock = GpuClock::start(engine).expect("a device with a clock");
-        ahead(clears);
-        let heavy = clock.elapsed(engine).expect("the clock read").as_secs_f64();
-        if heavy >= past || clears >= 1 << 12 {
-            break heavy;
-        }
-        clears *= 2;
-    };
-    assert!(heavy >= past, "⛔premise: {clears} clears of 64 MB in {heavy} s, the run {alone} s alone");
-    ahead(clears);
+    let past = Duration::from_secs_f64(8.0 * alone).max(Duration::from_millis(1));
+    let ahead = crate::testing::clears_past(engine, past).expect("a device with a clock");
+    let heavy = ahead.took.as_secs_f64();
+    assert!(ahead.took >= past, "⛔premise: {} clears of 64 MB in {heavy} s, the run {alone} s alone", ahead.count);
+    ahead.submit(engine);
     let own = run(256).expect("the device ran the probe");
     assert!(own * 2.0 < heavy, "{own} s its own ({alone} s alone), behind {heavy} s handed ahead");
 }

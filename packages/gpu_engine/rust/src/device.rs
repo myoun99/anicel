@@ -4451,36 +4451,34 @@ mod tests {
         if engine.queue.clock.is_none() {
             return;
         }
-        let buffer = |size| {
-            engine.device().create_buffer(&wgpu::BufferDescriptor {
-                label: Some("cleared"),
-                size,
-                usage: wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            })
-        };
-        let (big, small) = (buffer(64 << 20), buffer(256));
-        let cleared = |buffer: &wgpu::Buffer, times| {
-            let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-            for _ in 0..times {
-                encoder.clear_buffer(buffer, 0, None);
-            }
-            encoder
-        };
+        let small = engine.device().create_buffer(&wgpu::BufferDescriptor {
+            label: Some("cleared"),
+            size: 256,
+            usage: wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         let timed = |ahead: &dyn Fn(), own: &dyn Fn()| {
             ahead();
             let clock = GpuClock::start(&engine).expect("a device with a clock");
             own();
             clock.elapsed(&engine).expect("the clock read")
         };
-        let heavy = || engine.queue.submit([cleared(&big, 16).finish()]);
-        let alone = timed(&|| {}, &heavy);
-        assert!(alone >= Duration::from_millis(4), "⛔premise: 1 GB cleared in {alone:?}");
+        let own = || {
+            let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            encoder.clear_buffer(&small, 0, None);
+            engine.queue.submit([encoder.finish()]);
+        };
+        // The work ahead holds the GPU many times the body's own, as long
+        // as this machine's GPU takes (`clears_past`).
+        let past = (timed(&|| {}, &own) * 16).max(Duration::from_millis(4));
+        let ahead = crate::testing::clears_past(&engine, past).expect("a device with a clock");
+        let alone = ahead.took;
+        assert!(alone >= past, "⛔premise: {} clears of 64 MB in {alone:?}", ahead.count);
+        let heavy = || ahead.submit(&engine);
         let left_open = || {
-            let encoder = cleared(&big, 16);
+            let encoder = ahead.encoded(&engine);
             *engine.queue.open.lock().expect("open") = Some(Open { encoder, by: Location::caller() });
         };
-        let own = || engine.queue.submit([cleared(&small, 1).finish()]);
         let read = [
             ("submitted ahead", timed(&heavy, &own)),
             ("left open, taken at its head", timed(&left_open, &own)),
@@ -4492,19 +4490,17 @@ mod tests {
                 }),
             ),
         ];
-        for (ahead, took) in read {
-            assert!(took * 4 < alone, "{ahead}: {took:?} its own, where the work ahead took {alone:?}");
+        for (handed_ahead, took) in read {
+            assert!(took * 4 < alone, "{handed_ahead}: {took:?} its own, where the work ahead took {alone:?}");
         }
         let (tell, told) = std::sync::mpsc::channel();
-        let (handed, cleared) = (Sent(std::ptr::from_ref(&engine)), big.clone());
+        let (handed, cleared) = (Sent(std::ptr::from_ref(&engine)), ahead.clone());
         engine.posted(move || {
             // SAFETY: the engine outlives the test's wait for what this tells.
             let engine = unsafe { &*handed.taken() };
             let clock = GpuClock::start(engine)?;
             let mut encoding = Encoding::new(engine);
-            for _ in 0..16 {
-                encoding.encoder().clear_buffer(&cleared, 0, None);
-            }
+            cleared.on(encoding.encoder());
             encoding.submit();
             let _ = tell.send(clock.elapsed(engine));
             Some(())
