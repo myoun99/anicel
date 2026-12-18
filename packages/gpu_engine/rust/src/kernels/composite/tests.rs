@@ -7,8 +7,8 @@ use std::sync::{Arc, OnceLock};
 
 use super::{
     Batch, Budget, Compiled, Composite, DEPTH, KeyChain, Laid, NO_EDGE, Plan, Step,
-    TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE, check_depth, compile, compiles_apart,
-    cut,
+    STEP_CHARGES, TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE, check_depth, compile,
+    compiles_apart, cut, tiles_a_submit,
 };
 use crate::device::{Encoding, Engine};
 use crate::kernels::blend::mode::{
@@ -24,6 +24,7 @@ use crate::kernels::effects::matrix_tests::{Matrix, each, graded};
 use crate::kernels::effects::{KeyRun, MATRIX_WORDS, matrix_words};
 use crate::kernels::mask::tests::masked;
 use crate::kernels::mask::{Mask, MaskBox};
+use crate::kernels::plugin::{CHUNK_BUDGET, Pace};
 use crate::kernels::pool::folded_tests::{numbered, told};
 use crate::kernels::shared::tests::{Picture, premultiplied, window};
 use crate::kernels::shared::{ResampleMap, ResampleMode, ResampleModes, words_buffer};
@@ -899,6 +900,46 @@ fn output_tiles_taken_a_few_at_a_time_composite_as_all_at_once() {
             assert!(passes >= runs, "{name}: {passes} passes for {runs} runs of tiles");
         }
     }
+}
+
+// 🚨A walk goes in submits its device's pace holds (`tiles_a_submit`): no
+// submit of it lays more output tiles than one budget takes at their whole
+// share, and its pixels are a walk's in one — counted from what the engine
+// noted of its submits (submits.rs), on an engine of the test's own, so no
+// other test's are among them and the pace is the test's.
+#[test]
+fn a_walk_goes_in_submits_its_pace_holds() {
+    let scene = rows();
+    let share = scene.steps.len() as f64 * f64::from(STEP_CHARGES);
+    let a_tile = f64::from((TILE / 16) * (TILE / 16) * 16 * 16);
+    // Two tiles' and a half take the budget: the cut lands on two.
+    let pace = Pace::new(0.0, CHUNK_BUDGET.as_secs_f64() / (share * a_tile * 2.5));
+    assert_eq!(tiles_a_submit(pace, scene.steps.len()), 2, "⛔전제: two tiles a submit");
+    let engine = an_engine_of_its_own();
+    engine.plugin_pace.set(pace).expect("a fresh engine's pace");
+    let composite = Composite::new(&engine).expect("compile the composite");
+    let pages = scene.pool.upload(&engine);
+    let before = engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+    let done = composite
+        .run(&engine, &scene.plan(&pages), &scene.tiles, NO_EDGE, composite.widest())
+        .expect("composite");
+    let walked = read_buffer(&engine, &done.out);
+    let walks: Vec<u64> = engine
+        .queue
+        .submits
+        .kept_now()
+        .iter()
+        .filter(|submit| submit.number > before && submit.dispatches > 0)
+        .filter(|submit| submit.by.file().replace('\\', "/").ends_with("composite/mod.rs"))
+        .map(|submit| submit.groups)
+        .collect();
+    assert_same(&walked, &widest(&scene), &scene.tiles, "a walk in submits");
+    let tiles = scene.tiles.len() as u64;
+    let all: u64 = walks.iter().sum();
+    let a_tiles_groups = all / tiles;
+    assert_eq!(all, a_tiles_groups * tiles, "every tile's passes alike: {walks:?}");
+    assert_eq!(walks.len(), scene.tiles.len().div_ceil(2), "{walks:?}");
+    assert!(walks.iter().all(|&groups| groups <= 2 * a_tiles_groups), "{walks:?}");
 }
 
 // ---- By hand ----

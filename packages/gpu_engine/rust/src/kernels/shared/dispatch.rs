@@ -164,7 +164,9 @@ pub(crate) fn bands(
 /// submit of its own, as many groups as the device finishes within the
 /// budget at their whole share (`plugin::Pace::chunk`) — a plug-in's run
 /// and a camera lens blur's gather alike (lens-blur-sends-every-band-in-one
-/// -submit, 2026-11-22). ↩️A plug-in's own till then.
+/// -submit, 2026-11-22), and a composite's walk, by its runs of output
+/// tiles (composite/mod.rs's `tiles_a_submit`, 2026-12-18). ↩️A plug-in's
+/// own till then.
 pub(crate) fn chunks([across, down]: [u32; 2], most: u64) -> Vec<([u32; 2], [u32; 2])> {
     if across == 0 || down == 0 {
         return Vec::new();

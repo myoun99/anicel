@@ -4,7 +4,10 @@
 //! [`CHUNK_BUDGET`] were every invocation of them to spend its whole
 //! share, so no submit keeps the device past it however a plugin spends.
 //! A camera lens blur's gather is chunked by the same pace and budget
-//! (blur/lens.rs, lens-blur-sends-every-band-in-one-submit 2026-11-22).
+//! (blur/lens.rs, lens-blur-sends-every-band-in-one-submit 2026-11-22),
+//! and a composite's walk (composite/mod.rs's `STEP_CHARGES`, the-galaxy-
+//! loses-its-gpu-under-every-onion-row-and-the-engine-stays-dead
+//! 2026-12-18).
 //!
 //! 🗣️관제 2026-11-11 11:25: measured on the device the app opened at the
 //! first plugin run of that run of the app — ⛔never as the app starts
@@ -140,6 +143,15 @@ impl Pace {
         }
         let measured = Self::measured(engine)?;
         Some(*engine.plugin_pace.get_or_init(|| measured))
+    }
+
+    /// The engine's where it was measured, none where not — never measured
+    /// here: asked where a wait for the probe would hold what asks, a
+    /// walk of a composite's (`Composite::walk_laid`). The app measures it
+    /// before the first picture is asked for (`gpu_engine_composite_chains`,
+    /// in what it compiles ahead).
+    pub(crate) fn known(engine: &Engine) -> Option<Self> {
+        engine.plugin_pace.get().copied()
     }
 
     fn measured(engine: &Engine) -> Option<Self> {

@@ -913,6 +913,7 @@ impl<'a> Encoding<'a> {
         let (engine, shared, joined) = (self.engine, self.shared, &mut self.joined);
         self.encoder.get_or_insert_with(|| {
             HOLDING.with(|holding| holding.set(holding.get() + 1));
+            *joined = false;
             if shared {
                 SHARED_HELD.with(|held| held.set(held.get() + 1));
                 if let Some(open) = engine.queue.open.lock().unwrap_or_else(PoisonError::into_inner).take() {
@@ -942,6 +943,23 @@ impl<'a> Encoding<'a> {
                 self.engine.queue.submit_by(self.by, [encoder.finish()]);
             }
         }
+    }
+
+    /// Submits what is encoded so far, if anything, now — on the bodies'
+    /// shared encoder too, with what the bodies before it encoded there,
+    /// which [`Encoding::submit`] leaves open: a cut that keeps the device
+    /// no longer than one budget ([`crate::kernels::plugin::CHUNK_BUDGET`])
+    /// is a submit of its own however it is encoded (`Composite::walk_laid`).
+    /// None where another encoding on this thread holds parts: a submit
+    /// now would run ahead of them ([`ahead_of_none`]).
+    pub(crate) fn submit_now(&mut self) {
+        if self.encoder.is_none() || HOLDING.with(Cell::get) > 1 {
+            return;
+        }
+        let Some(encoder) = self.let_go() else {
+            return;
+        };
+        self.engine.queue.submit_by(self.by, [encoder.finish()]);
     }
 
     /// What is encoded so far, this encoding's no more.
