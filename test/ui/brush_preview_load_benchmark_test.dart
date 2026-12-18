@@ -100,7 +100,7 @@ void main() {
       (320, 68, 'DPR 2, four-column cell'),
       (640, 68, 'DPR 2, one-column cell'),
     ]) {
-      BrushStrokePreviewCache.instance.clear();
+      BrushStrokePreviewCache.instance.forgetEveryBake();
       final wall = Stopwatch()..start();
       await Future.wait([
         for (final preset in presets)

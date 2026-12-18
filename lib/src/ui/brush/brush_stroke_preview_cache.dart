@@ -44,7 +44,7 @@ import 'brush_tool_state.dart';
 /// time, so one entry serves every theme.
 class BrushStrokePreviewCache {
   BrushStrokePreviewCache._() {
-    LostScreen.stoodAgain.addListener(clear);
+    LostScreen.stoodAgain.addListener(forgetEveryBake);
   }
 
   static final BrushStrokePreviewCache instance = BrushStrokePreviewCache._();
@@ -133,17 +133,27 @@ class BrushStrokePreviewCache {
     );
   }
 
-  /// Drops every cached image.
+  /// Every bake forgotten — landed, in flight and waited for — as a new
+  /// process would have none ([BakeOnceLru.forgetEveryBake]): the screen
+  /// stood again, or a test ended.
   ///
   /// 🚨THE SCREEN STOOD AGAIN IN A CONTEXT MADE ANEW (board
   /// the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
   /// 2026-11-26): every sample was uploaded in the context that went, and
   /// draws empty in the new one — the next ask rasterizes it again.
-  void clear() {
-    for (final entry in _store.entries) {
-      entry.value.image.dispose();
-    }
-    _store.clear();
+  ///
+  /// 🚨ONE PER PROCESS, as the baked words are: a bake waits on the clocks
+  /// of the test that asked for it — the engine tells it the GPU is done
+  /// in the real clock, and what follows runs in the fake one — and one in
+  /// flight when that test ended never lands. The queue ([_lastBake]) then
+  /// held every later bake of the process behind it — 🔬12-18 (card
+  /// brush-previews-read-their-tips-on-the-cpu, 관제): the bundle PR's CI
+  /// shard stood two hours, this cache's tests their whole timeouts
+  /// bundled behind `unsaved_work_gate_test`'s session, green alone. A
+  /// test ends with none (`flutter_test_config.dart`).
+  void forgetEveryBake() {
+    _store.forgetEveryBake();
+    _lastBake = Future<void>.value();
   }
 
 }

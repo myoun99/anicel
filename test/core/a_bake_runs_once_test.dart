@@ -4,8 +4,8 @@ import 'package:anicel/src/core/bake_once_lru.dart';
 
 /// 🚨THE IN-FLIGHT MAP IS THE POINT, NOT THE CACHE.
 ///
-/// Two stores bake into an LRU — the brush stroke previews and the
-/// timeline's glyph coverage. A store that only remembers FINISHED work
+/// Three stores bake into an LRU — the brush stroke previews, the baked
+/// words and the timeline's glyph coverage. A store that only remembers FINISHED work
 /// rasterizes the same sample twice under a fast scroll, and the second
 /// result overwrites the first while the first's handle is already out
 /// with a caller.
@@ -128,5 +128,33 @@ void main() {
       return null;
     });
     expect(bakes, 1);
+  });
+
+  test('🚨every bake forgotten: the landed ones retired, an ask after it '
+      'joins no bake in flight and bakes anew, and one in flight keeps '
+      'nothing of what it made (BrushStrokePreviewCache, BakedWords and '
+      'the timeline\'s glyphs forget so)', () async {
+    final retired = <int>[];
+    final lru = BakeOnceLru<String, int>(capacity: 4, retire: retired.add);
+    await lru.ensure('a', () async => 1);
+    final gate = Completer<int>();
+    final inFlight = lru.ensure('b', () => gate.future);
+
+    lru.forgetEveryBake();
+    expect(retired, [1], reason: 'the landed value is handed to retire');
+    expect(lru.peek('a'), isNull);
+
+    var bakes = 0;
+    final again = lru.ensure('b', () async {
+      bakes += 1;
+      return 3;
+    });
+    expect(bakes, 1, reason: 'the ask joined no bake in flight');
+    expect(await again, 3);
+
+    gate.complete(2);
+    expect(await inFlight, 2, reason: 'those who asked are answered');
+    expect(lru.peek('b'), 3, reason: 'and nothing of it is kept');
+    expect(retired, [1], reason: 'nor retired: its askers may hold it');
   });
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -27,8 +28,6 @@ import '../helpers/poll_until.dart';
 /// (settings, size), and rows draw the cached image thereafter.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
-  setUp(BrushStrokePreviewCache.instance.clear);
 
   test('the sample bake is deterministic and non-empty', () async {
     final settings = BrushSettings(
@@ -122,7 +121,7 @@ void main() {
       cache.sampleBytes,
     );
 
-    cache.clear();
+    cache.forgetEveryBake();
     expect(cache.sampleBytes, 0);
   });
 
@@ -232,6 +231,39 @@ void main() {
       reason: 'a row gone hears nothing more — heard, it would set a state '
           'that is disposed',
     );
+  });
+
+  testWidgets('🚨a bake left in flight is forgotten with every other bake, '
+      'its queue too — as each test ends, the cache being one per process '
+      '— and a swatch asked after it is not held behind it', (tester) async {
+    final cache = BrushStrokePreviewCache.instance;
+    final settings = BrushSettings(hardness: 0.41);
+    // Asked in this test's fake clock: the engine tells the bake its GPU
+    // is done in the real one, and what follows waits for the fake clock
+    // to run it — as a bake a widget test left in flight waits for ever.
+    unawaited(cache.ensure(settings, 48, 12));
+    for (var step = 0; step < 4; step += 1) {
+      await tester.pump();
+    }
+    final waits = await tester.runAsync(
+      () => pollUntil(() => tester.binding.microtaskCount > 0),
+    );
+    expect(waits, isTrue, reason: '⛔premise: the bake waits for the fake '
+        'clock');
+    expect(
+      cache.sampleFor(settings, 48, 12),
+      isNull,
+      reason: '⛔premise: it is in flight',
+    );
+
+    cache.forgetEveryBake();
+
+    final landed = await tester.runAsync(() async {
+      var done = false;
+      unawaited(cache.ensure(settings, 48, 12).then((_) => done = true));
+      return pollUntil(() => done);
+    });
+    expect(landed, isTrue, reason: 'asked again, it was baked anew and landed');
   });
 
   testWidgets('a COLD row mounts blank (layout held) and pops the image '
