@@ -25,9 +25,9 @@ use crate::kernels::effects::matrix_words;
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::composite::abi::gpu_engine_lens_render_read_unwaited;
 use crate::kernels::plugin::abi::gpu_engine_plugin_made_free;
-use crate::kernels::pool::folded_tests::{numbered, told, told_within};
+use crate::kernels::pool::folded_tests::{has_told, numbered, told, told_within};
 use crate::kernels::shared::le_words;
-use crate::testing::{a_device_of_its_own, an_engine_of_its_own, last_error, read_buffer};
+use crate::testing::{an_engine_of_its_own, last_error, read_buffer};
 use crate::told::Listener;
 
 /// The chain's blurs, compiled once on the executor's device for every
@@ -684,34 +684,29 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
 }
 
 /// What a read kept stays held till the lens run apart over it is through,
-/// whoever lets go of the read meanwhile: a spare let go of is the next
-/// walk's to write over — here the read's let go of and every spare kept
-/// written over right after the lens's first batch, its sums in bands on
-/// a binding of 1 MiB — and the lens puts what the lens
-/// in the chain puts all the same.
+/// whoever lets go of the read meanwhile: a spare that came home is the
+/// next walk's to write over. A lens of a while — the chain's picture
+/// 1536 square, radius 150 — is handed over, and while it runs the read
+/// is let go of: nothing comes home to the spares.
 #[test]
 fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine_binding(1 << 20);
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
-    let picture = |x, y| texel(95, x, y);
-    let stored = Stored { pages: &[], sets: &[] };
-    let run = |ops: &[Op]| {
-        let tiles = Lent::alone(tiles_on(&engine, picture));
-        composite.chains(&engine).run(&engine, &composite, stored, Some(tiles), RECT, ops)
+    let rect = TileRect { x0: 0, y0: 0, columns: 12, rows: 12 };
+    let picture = rect.pixels();
+    let tiles = || {
+        let mut pool = Pool::default();
+        pool.drawn(|x, y| texel(95, x, y), (rect.x0, rect.y0), (rect.columns, rect.rows), |_, _| Some(0));
+        Lent::alone(pool.upload(&engine).swap_remove(0))
     };
-    // A spare of the executor's: what the read keeps.
-    let first = Op::Matrix(matrix_words(&graded(1.0, 0.0)).expect("a matrix in range"));
-    let lensed = Op::Lens { picture: PICTURE, lens: lens(), map: None };
-    let before = engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
-    let in_the_chain = read_buffer(&engine, run(&[first.clone(), lensed]).unwrap_or_else(|| panic!("{}", last_error())).buffer());
-    let lensing = |submit: &&crate::submits::Submitted| submit.number > before && submit.by.file().ends_with("lens.rs");
-    let submits = engine.queue.submits.kept_now().iter().filter(lensing).count();
-    assert!(submits > 2, "⛔premise: the lens goes in bands, {submits} submits");
     let read = ChainRead::default();
-    run(&[first, Op::Read { read: read.clone(), rows: Vec::new(), map: None, unrounded: true }]).expect("read");
+    // A spare of the executor's, kept unrounded: what the read keeps.
+    let first = Op::Matrix(matrix_words(&graded(1.0, 0.0)).expect("a matrix in range"));
+    let reading = Op::Read { read: read.clone(), rows: Vec::new(), map: None, unrounded: true };
+    let stored = Stored { pages: &[], sets: &[] };
+    composite.chains(&engine).run(&engine, &composite, stored, Some(tiles()), rect, &[first, reading]).expect("read");
 
-    let Lens { iris, radius, fringe, light, .. } = lens();
+    let Lens { iris, fringe, light, .. } = lens();
     let thirteen = [
         iris.roundness,
         iris.aspect,
@@ -721,13 +716,13 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
         iris.half_side[1],
         iris.side[0],
         iris.side[1],
-        radius,
+        150.0,
         fringe,
         light.gain,
         light.threshold,
         light.saturation,
     ];
-    let (mut rect, mut made) = ([0; 4], std::ptr::null_mut());
+    let (mut put, mut made) = ([0; 4], std::ptr::null_mut());
     let number = numbered();
     // SAFETY: each holds what its count says and lives till it is told;
     // the composite was made on the engine.
@@ -736,33 +731,34 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
             &composite,
             &engine,
             &read,
-            PICTURE.as_ptr(),
+            picture.as_ptr(),
             iris.sides,
             thirteen.as_ptr(),
             light.linear,
             std::ptr::null(),
             0,
-            rect.as_mut_ptr(),
+            put.as_mut_ptr(),
             &mut made,
             Listener::of(told),
             number,
         )
     };
     assert!(handed, "{}", last_error());
-    let alone = Kept { tiles: Lent::alone(tiles_on(&engine, picture)), hands: Hands::Tiles, rect: RECT, rows: Vec::new(), map: None };
-    let (writing, scribbled) = (engine.clone(), read.clone());
+    let alone = Kept { tiles: tiles(), hands: Hands::Tiles, rect, rows: Vec::new(), map: None };
+    let (home, let_go) = (engine.clone(), read.clone());
+    let (tell, heard) = std::sync::mpsc::channel();
     engine.posted(move || {
-        scribbled.keep(alone);
-        writing.spares.scribble(&writing);
-        Some(())
+        let running = !has_told(number);
+        let before = home.spares.bytes();
+        let_go.keep(alone);
+        tell.send((running, before, home.spares.bytes())).ok()
     });
+    let (running, before, after) = heard.recv().expect("the read let go of");
     assert_eq!(told_within(number, std::time::Duration::from_secs(120)), Some(true));
-    // SAFETY: made by the run, freed below.
-    let apart = read_buffer(&engine, unsafe { (*made).tiles.buffer() });
-    let bytes = (RECT.columns * RECT.rows) as usize * TILE_TEXELS as usize * 4;
-    assert!(apart[..bytes] == in_the_chain[..bytes], "the lens read what it kept, as kept");
     // SAFETY: made by the run, freed once.
     unsafe { gpu_engine_plugin_made_free(made) };
+    assert!(running, "⛔premise: the lens still ran as the read was let go of");
+    assert_eq!(after, before, "what the read kept came home while the lens read it");
 }
 
 /// [`RECT`]'s pixels, as a picture's four edges.
