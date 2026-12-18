@@ -249,8 +249,12 @@ void main() {
     final rest = [for (var n = 2; n < slots; n++) aTileOfItsOwn()];
     ledger.held((hold) => hold.slotsOf(a, rest));
 
+    final readsBack = ledger.debugTileReads;
     ledger.readWhatWasLetGo(shell);
-    expect(readsAgain, 0, reason: 'whole: its slots are read, not asked');
+    expect(readsAgain, 0, reason: 'whole: nothing asked of what is kept');
+    // ⛔Mutation: every tile read → each read back off the engine, as many
+    // as the shell has, at every pen going down.
+    expect(ledger.debugTileReads, readsBack, reason: 'nor read back');
 
     ledger.held((hold) => hold.slotsOf(b, [aTileOfItsOwn()]));
     expect(ledger.isWhole(shell), isFalse, reason: '⛔premise');
