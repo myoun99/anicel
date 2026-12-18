@@ -112,23 +112,26 @@ void main() {
     // What earlier tests left goes first: the slots counted are this
     // layer's.
     await collectGarbageUntil(() => ledger.slotCount == 0);
+    // A stroke across a tile's edge: a layer of two tiles, so each is
+    // let go, not the first alone.
+    final side = gpuTileSide.toDouble();
     final drawn = await clipVectorTiles(
       [
-        vectorStrokeBytes([(10, 12, 1), (50, 12, 1)], radius: 3),
+        vectorStrokeBytes([(10, 12, 1), (side + 50, 12, 1)], radius: 3),
       ],
       (x: 0, y: 0),
       (
         left: 0,
         top: 0,
-        wall: const CanvasSize(
-          width: 64,
+        wall: CanvasSize(
+          width: 2 * gpuTileSide,
           height: 64,
         ).pasteboardAt(PasteboardReach.none),
         alpha: 1,
         tileSize: gpuTileSide,
       ),
     );
-    expect(ledger.slotCount, 1, reason: '⛔premise: its one tile, drawn');
+    expect(ledger.slotCount, 2, reason: '⛔premise: its two tiles, drawn');
 
     final heard = Completer<void>();
     await ClipImportDoor.decodeEach(
@@ -151,9 +154,9 @@ void main() {
     expect(
       ledger.slotCount,
       0,
-      reason: 'its tile is held here still, and its slot let go',
+      reason: 'its tiles are held here still, and their slots let go',
     );
-    expect(drawn.tiles, hasLength(1), reason: 'held past the count');
+    expect(drawn.tiles, hasLength(2), reason: 'held past the count');
     // Its first stroke compiles the executor and the stroke's kernels: 40 s
     // on a busy machine (clip_vector_raster_test.dart).
   }, timeout: const Timeout(Duration(minutes: 3)));
