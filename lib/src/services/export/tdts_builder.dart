@@ -67,9 +67,13 @@ const List<List<int>> tdtsFontColors = [
 /// nine samples bear it out where their handwriting says the term: 4 over
 /// an O.L's 「A,B,BG1 → A',B',BG2」, 12 over a PAN's stops A to E.
 ///
-/// ⚠️Only the terms the list names as they are. The effects it names by
-/// level (DF1 · Fog1 · Blur1 …), S.I and a term the user added are not
-/// written: their numbers are a-timesheet-exports-as-tdts-Q2's.
+/// 🗣️a-timesheet-exports-as-tdts-Q2 (유저 2026-12-18 → c): 「tdts는 to_ai
+/// 폴더에 넣어놧는데 그거로 단계 유추하고, 기본 c방식으로」 — only the terms
+/// the list names as they are. The effects it names by level (DF1~3 ·
+/// Fog1~3 · Blur1~3) were to be read off the samples: none of the nine
+/// writes one (their camerawork is 69 · 4 · 12 · 1 alone, and their
+/// handwriting names no level — card, 12-18), so those, S.I and a term the
+/// user added are not written.
 const Map<String, int> tdtsCameraworkNumbers = {
   'fi': 0,
   'fo': 1,

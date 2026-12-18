@@ -85,7 +85,8 @@ void main() {
         timeline: const {},
         instructions: SplayTreeMap.of({
           0: const InstructionEvent(instructionId: 'pan', length: 3),
-          // An effect the TDTS's list names by level only (-Q2).
+          // An effect the TDTS's list names by level only: not written
+          // (-Q2 → c, no sample writes a level).
           4: const InstructionEvent(instructionId: 'df', length: 2),
           // What a span writes beside its term has no place in the field.
           7: const InstructionEvent(
