@@ -403,11 +403,19 @@ typedef ConteCameraPlan = ({
 /// How much of the page [work] takes (유저 2026-09-30).
 ///
 /// The picture shows the canvas the camera sweeps at a screen a row: down
-/// over as many rows as it is screens tall, up to
+/// over as many rows as its box takes at that size, up to
 /// [conteCameraPictureRowsMax], and right as far as it is wide — into the
 /// ACTION column, then the dialogue's, and no further (「필요한만큼 알아서
 /// 침범」 · 「se칸까지」). A sweep larger than that is laid smaller
 /// ([ConteCameraPlan.scale]).
+///
+/// 🗣️F-721 (유저 2026-12-18: 「아직 공간 더 있어서 저 2코마 안에 넣을수
+/// 있어보이는데도」 · 「아래 빈공간 있는데 그 상황에서 팬 살짝만 더 길게해도
+/// 페이지가 넘어간단얘기야」): THE ROWS ARE THE BOX'S — the sweep, and the
+/// black round it once — as the box is laid in them ([_fieldScale]'s
+/// tallest). ↩️They were counted a screen a row, a black round every
+/// screen: a sweep a hair past two screens took a third row its box never
+/// reached, and left the page while the white under it showed.
 ///
 /// ↩️It reached on through the time column to the page's edge (유저
 /// 2026-09-30: 「초수칸까지도 확장가능하게해」), until F-310 (유저
@@ -447,8 +455,13 @@ ConteCameraPlan conteCameraPlan(
   if (room == ConteCameraRoom.inCell) {
     return cell(_fieldScale(m, work, 1, reach: m.actionLeft));
   }
-  final screensTall = work.field.height / work.screen.height;
-  final rows = (screensTall - 1e-9).ceil().clamp(1, conteCameraPictureRowsMax);
+  final boxTall =
+      work.field.height * m.windowHeight / work.screen.height +
+      m.windowInsetsDown;
+  final rows = (boxTall / m.rowHeight - 1e-9).ceil().clamp(
+    1,
+    conteCameraPictureRowsMax,
+  );
   final scale = _fieldScale(m, work, rows, reach: m.timeLeft);
   final right =
       m.pictureLeft + work.field.width * scale + m.windowInsetsAcross;
