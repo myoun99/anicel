@@ -1295,6 +1295,15 @@ static STAMP_PICTURE_BYTES: AtomicU64 = AtomicU64::new(0);
 /// A picture of `width` × `height` straight RGBA8 pixels at `rgba`, row
 /// after row. Null where it holds no pixel; see the last error.
 ///
+/// 🚨WAITS FOR NOTHING (card the-ui-isolate-still-waits-for-the-gpu-in-
+/// places, ②a — the lift's law and the warp's, [`warped_unwaited`]): the
+/// picture is handed out at once ([`kept_unlaid`]), its pixels copied
+/// here and laid by a body handed the engine's thread now, before any body
+/// handed there after this one reads it. ↩️Till 12-18 the caller stood in
+/// the engine's turn for it — behind a walk of the strip, up to a cut of
+/// the device's pace (100 ms on the Galaxy Tab, 관제 12-18) — to make a
+/// buffer of bytes it already had.
+///
 /// # Safety
 /// `engine` is live and `rgba` holds `width × height × 4`.
 #[unsafe(no_mangle)]
@@ -1308,17 +1317,24 @@ pub unsafe extern "C" fn gpu_engine_stamp_picture_new(
         fail::<()>(format!("a picture of {width}x{height} holds no pixel"));
         return std::ptr::null_mut();
     }
+    let size = (width, height);
     let bytes = u64::from(width) * u64::from(height) * 4;
-    // SAFETY: see the function's contract.
-    let (engine, rgba) = unsafe { (&*engine, std::slice::from_raw_parts(rgba, bytes as usize)) };
-    engine.on_thread(|| {
+    // SAFETY: see the function's contract — read here, while the caller
+    // holds them: the body that lays them runs after it has let go.
+    let (engine, rgba) = unsafe { (&*engine, std::slice::from_raw_parts(rgba, bytes as usize).to_vec()) };
+    let (made, slot) = kept_unlaid(engine, size, picture_bytes(size));
+    let handed = Sent((engine.clone(), rgba));
+    engine.posted(move || {
+        let (engine, rgba) = handed.taken();
         let pixels = engine.filled(
             "stamp picture",
-            rgba,
+            &rgba,
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         );
-        kept(engine, Some(pixels), (width, height))
-    })
+        let _ = slot.set(Ok(pixels));
+        Some(())
+    });
+    made
 }
 
 /// `picture` carried through `inverse` — an output's point to `picture`'s,
