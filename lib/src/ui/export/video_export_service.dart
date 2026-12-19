@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart' show GpuExport, GpuShown;
 import 'package:image/image.dart' as img;
 
+import '../../core/on_a_worker.dart';
 import '../../core/screens_turn.dart';
 import '../../services/flutter_test_run.dart';
 import '../../models/export_format_selection.dart';
@@ -457,19 +458,31 @@ class VideoExportService {
       final audio = audioMixPath == null
           ? null
           : ConformPcmStreamReader.overWav16(MediaFileBytes(audioMixPath));
-      if (encoder.open(
-        path: outputFilePath,
-        width: width,
-        height: height,
-        fpsNumerator: frameRate.numerator,
-        fpsDenominator: frameRate.denominator,
-        sampleRate: audio?.sampleRate ?? 0,
-        channels: audio?.channels ?? 0,
-        container: container.abiValue,
-        codec: codec.abiValue,
-        alpha: alpha,
-        bitrateBps: bitrateBps,
-      )) {
+      final sampleRate = audio?.sampleRate ?? 0;
+      final channels = audio?.channels ?? 0;
+      // 🔬Opened here it held the UI isolate 90 to 220 ms on Surface, the OS
+      // finding and starting its H.264 encoder at 1920×1080 — the bar stood
+      // still on the export's first moment (2026-12-19, card
+      // the-export-sound-blocks-the-ui-isolate). The one writer is the
+      // process's, not an isolate's, and takes its calls from any thread, so
+      // the run writes into it from here — a trimmed piece is written whole
+      // on a worker (`writeMovieSpan`).
+      final opened = await onAWorker(
+        () => encoder.open(
+          path: outputFilePath,
+          width: width,
+          height: height,
+          fpsNumerator: frameRate.numerator,
+          fpsDenominator: frameRate.denominator,
+          sampleRate: sampleRate,
+          channels: channels,
+          container: container.abiValue,
+          codec: codec.abiValue,
+          alpha: alpha,
+          bitrateBps: bitrateBps,
+        ),
+      );
+      if (opened) {
         return _OsEncoderFeed(
           encoder: encoder,
           audio: audio,
