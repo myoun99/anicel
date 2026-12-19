@@ -192,21 +192,28 @@ void main() {
         expect(notes, isNot(contains('**')), reason: file);
         expect(notes.split('\n').first, head, reason: file);
       }
-      // App Review Guidelines 2.3.10: no other mobile platform, no other
-      // store.
-      for (final other in [
-        'Android',
-        'Galaxy',
-        'Google Play',
-        'Microsoft',
-        'Windows',
-        'Linux',
+      // App Review Guidelines 2.3.10 bars another mobile platform or store
+      // from the App Store's; a store's own readers have no use for either.
+      // ↩️Till the mutants of 2026-12-19 the App Store's alone was read, and
+      // Microsoft's drawn as Apple's stayed green.
+      for (final (file, others) in [
+        (
+          '${out.path}/$store/release_notes.txt',
+          ['Android', 'Galaxy', 'Google Play', 'Microsoft', 'Windows', 'Linux'],
+        ),
+        (
+          '${out.path}/microsoft/$language.txt',
+          ['Android', 'Galaxy', 'Google Play', 'iPhone', 'iPad', 'Mac', 'Linux'],
+        ),
       ]) {
-        expect(
-          File('${out.path}/$store/release_notes.txt').readAsStringSync(),
-          isNot(contains(other)),
-          reason: '$language: App Review turns $other away',
-        );
+        final notes = File(file).readAsStringSync();
+        for (final other in others) {
+          expect(
+            notes,
+            isNot(matches(RegExp('(?<![A-Za-z])$other(?![A-Za-z])'))),
+            reason: file,
+          );
+        }
       }
     }
   });
