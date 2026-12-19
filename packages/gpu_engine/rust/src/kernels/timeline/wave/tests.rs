@@ -3,11 +3,11 @@
 //! (`kernels/mod.rs` has why). Each hand case writes its sums out.
 //!
 //! Most cases draw on 4 pixels a bucket — a frame a second, a bucket a
-//! second, 4 pixels a frame (`view`) — so strip pixel e stands at bucket
-//! e / 4, and on a lane 8 pixels across: its middle at 4 pixels (1024 in
+//! second, 4 pixels a frame (`view`) — so bucket b is strip pixels 4b to
+//! 4b + 3, and on a lane 8 pixels across: its middle at 4 pixels (1024 in
 //! q8), its reach 4 − 1 = 3 pixels (768).
 
-use super::{WavePeaks, WaveTile, WaveView, edge_of};
+use super::{WavePeaks, WaveTile, WaveView, chain_of, run_of};
 use crate::device::{Engine, storage_texture};
 use crate::testing::{assert_pinned, first_engine};
 
@@ -124,6 +124,12 @@ fn white(alpha: u8) -> [u8; 4] {
 const NONE: [u8; 4] = [0; 4];
 const ALL: [u8; 4] = [255; 4];
 
+/// A column of a lane 8 pixels across at full scale, half scale and none.
+const FULL_COLUMN: [[u8; 4]; 8] = [NONE, ALL, ALL, ALL, ALL, ALL, ALL, NONE];
+const HALF_COLUMN: [[u8; 4]; 8] =
+    [NONE, NONE, [255, 255, 255, 128], ALL, ALL, [255, 255, 255, 128], NONE, NONE];
+const NO_COLUMN: [[u8; 4]; 8] = [NONE; 8];
+
 // Full scale reaches 3 pixels: (65535·768 + 32768) >> 16 = 768, the band
 // [256, 1792] in q8 — rows 1 to 6 whole, rows 0 and 7 untouched, and the
 // rows below the strip untouched too.
@@ -194,56 +200,71 @@ fn silence_draws_nothing() {
     assert!(lane(engine, (8, 9), &[0; 4], &view).iter().all(|&byte| byte == 0));
 }
 
-// Peaks 0, full, 0, 0: the line rises over the first four pixels and falls
-// over the next four. Column 0 runs from bucket 0 to 0.25 (q16 16384): its
-// most is the right end, (65535·16384 + 32768) >> 16 = 16384, reaching
-// (16384·768 + 32768) >> 16 = 192 — rows 3 and 4 overlap the band [832,
-// 1216] by 192 → 49151, a byte of 191. Column 1, to 0.5: 32768, reaching
-// 384, as half scale does. Column 3 reaches bucket 1 itself: full. Column
-// 5, from 1.25: (65535·49152 + 32768) >> 16 = 49151, reaching 576 —
-// [448, 1600], so rows 1 and 6 by 64 → 16384, a byte of 64.
-#[test]
-fn a_column_shows_the_most_of_the_line_through_the_peaks_over_it() {
-    let engine = first_engine();
-    let bytes = lane(engine, (8, 8), &[0, FULL, 0, 0], &view());
-    let quarter = [NONE, NONE, NONE, white(191), white(191), NONE, NONE, NONE];
-    assert_eq!(column(&bytes, (8, 8), 0), quarter);
-    let half = [NONE, NONE, white(128), ALL, ALL, white(128), NONE, NONE];
-    assert_eq!(column(&bytes, (8, 8), 1), half);
-    assert_eq!(column(&bytes, (8, 8), 3), [NONE, ALL, ALL, ALL, ALL, ALL, ALL, NONE]);
-    assert_eq!(column(&bytes, (8, 8), 4), [NONE, ALL, ALL, ALL, ALL, ALL, ALL, NONE]);
-    let falling = [NONE, white(64), ALL, ALL, ALL, ALL, white(64), NONE];
-    assert_eq!(column(&bytes, (8, 8), 5), falling);
-}
-
-// Four buckets are a line from pixel 0 to pixel 12: column 11 ends on the
-// last bucket, column 12 stands past it and shows nothing.
-#[test]
-fn the_line_ends_at_the_last_bucket() {
-    let engine = first_engine();
-    let bytes = lane(engine, (16, 8), &[FULL; 4], &view());
-    assert_eq!(column(&bytes, (16, 8), 11), [NONE, ALL, ALL, ALL, ALL, ALL, ALL, NONE]);
-    for x in 12..16 {
-        assert!(column(&bytes, (16, 8), x).iter().all(|&pixel| pixel == NONE), "{x}");
+/// Each of `expected`'s columns in turn, of a tile as many wide and 8 high.
+fn assert_columns(bytes: &[u8], expected: &[[[u8; 4]; 8]]) {
+    let size = (expected.len() as u32, 8);
+    for (x, expected) in (0..).zip(expected) {
+        assert_eq!(column(bytes, size, x), expected, "column {x}");
     }
 }
 
-// A frame of trim moves the line 4 pixels left — column 1 shows what
-// column 5 did; a frame before the file moves it 4 right, and the strip
-// before the file shows nothing.
+// A silent bucket, a loud one, one half as loud and a silent one: the sound
+// starts on pixel 4, its own stretch's first, and ends on pixel 11 — none
+// of it in the bucket before, nor in the one after.
 #[test]
-fn the_trim_moves_the_line_along_the_strip() {
+fn a_bucket_stands_over_its_own_stretch_and_no_other() {
     let engine = first_engine();
-    let peaks = [0, FULL, 0, 0];
+    let bytes = lane(engine, (16, 8), &[0, FULL, 32768, 0], &view());
+    let mut expected = vec![NO_COLUMN; 4];
+    expected.extend([FULL_COLUMN; 4]);
+    expected.extend([HALF_COLUMN; 4]);
+    expected.extend([NO_COLUMN; 4]);
+    assert_columns(&bytes, &expected);
+}
+
+// Three buckets over two pixels: pixel 0 lies in buckets 0 and 1, pixel 1
+// in 1 and 2 — bucket 1 is drawn in both, and 0 and 2 in one each.
+#[test]
+fn a_column_that_lies_in_two_buckets_shows_the_louder() {
+    let engine = first_engine();
+    let view = WaveView {
+        frame_q8: 2 * 256,
+        buckets_per_second: 3,
+        ..view()
+    };
+    let shown = |peaks: [u16; 3]| lane(engine, (2, 8), &peaks, &view);
+    assert_columns(&shown([FULL, 0, 0]), &[FULL_COLUMN, NO_COLUMN]);
+    assert_columns(&shown([0, FULL, 0]), &[FULL_COLUMN, FULL_COLUMN]);
+    assert_columns(&shown([0, 0, FULL]), &[NO_COLUMN, FULL_COLUMN]);
+    assert_columns(&shown([FULL, 32768, 0]), &[FULL_COLUMN, HALF_COLUMN]);
+}
+
+// Four buckets are pixels 0 to 15: column 16 stands past the last and shows
+// nothing.
+#[test]
+fn the_band_ends_where_the_last_bucket_does() {
+    let engine = first_engine();
+    let bytes = lane(engine, (20, 8), &[FULL; 4], &view());
+    let mut expected = vec![FULL_COLUMN; 16];
+    expected.extend([NO_COLUMN; 4]);
+    assert_columns(&bytes, &expected);
+}
+
+// A frame of trim moves the band 4 pixels left; a frame before the file
+// moves it 4 right, and the strip before the file shows nothing.
+#[test]
+fn the_trim_moves_the_band_along_the_strip() {
+    let engine = first_engine();
+    let peaks = [FULL, 32768, 0];
     let trimmed = lane(engine, (8, 8), &peaks, &WaveView { leading_frames: 1, ..view() });
-    let falling = [NONE, white(64), ALL, ALL, ALL, ALL, white(64), NONE];
-    assert_eq!(column(&trimmed, (8, 8), 1), falling);
-    let early = lane(engine, (8, 8), &peaks, &WaveView { leading_frames: -1, ..view() });
-    for x in 0..4 {
-        assert!(column(&early, (8, 8), x).iter().all(|&pixel| pixel == NONE), "{x}");
-    }
-    let quarter = [NONE, NONE, NONE, white(191), white(191), NONE, NONE, NONE];
-    assert_eq!(column(&early, (8, 8), 4), quarter);
+    let mut expected = vec![HALF_COLUMN; 4];
+    expected.extend([NO_COLUMN; 4]);
+    assert_columns(&trimmed, &expected);
+    let early = lane(engine, (12, 8), &peaks, &WaveView { leading_frames: -1, ..view() });
+    let mut expected = vec![NO_COLUMN; 4];
+    expected.extend([FULL_COLUMN; 4]);
+    expected.extend([HALF_COLUMN; 4]);
+    assert_columns(&early, &expected);
 }
 
 // A tile further along the strip is the same columns: its column 0 is the
@@ -252,22 +273,53 @@ fn the_trim_moves_the_line_along_the_strip() {
 fn a_tile_along_the_strip_shows_the_strip_where_it_stands() {
     let engine = first_engine();
     let view = WaveView { along0: 5, ..view() };
-    let bytes = lane(engine, (4, 8), &[0, FULL, 0, 0], &view);
-    let falling = [NONE, white(64), ALL, ALL, ALL, ALL, white(64), NONE];
-    assert_eq!(column(&bytes, (4, 8), 0), falling);
+    let bytes = lane(engine, (4, 8), &[0, FULL, 32768, 0], &view);
+    assert_columns(&bytes, &[FULL_COLUMN, FULL_COLUMN, FULL_COLUMN, HALF_COLUMN]);
 }
 
 #[test]
-fn one_bucket_is_no_line() {
+fn one_bucket_is_a_stretch_like_any() {
     let engine = first_engine();
-    assert!(lane(engine, (8, 8), &[FULL], &view()).iter().all(|&byte| byte == 0));
+    let mut expected = vec![FULL_COLUMN; 4];
+    expected.extend([NO_COLUMN; 4]);
+    assert_columns(&lane(engine, (8, 8), &[FULL], &view()), &expected);
 }
 
-// A hundred buckets a pixel: column 1 runs from bucket 100 to 200 and its
-// most of buckets 101 to 200 is read as two blocks of 64 — [101, 165) and
-// [137, 201) —, column 2's of 201 to 300 as [201, 265) and [237, 301). A
-// peak only the first block holds (105), one only the second does (290),
-// and one on the edge two columns share (400) are each found.
+// Seven buckets a pixel over 101 of them — every level of the chain but
+// the last two with an odd one out (51, 26, 13, 7, 4, 2, 1): wherever the
+// one loud bucket stands, its own column shows it and no other does.
+#[test]
+fn every_bucket_is_found_by_its_own_column_and_by_no_other() {
+    let engine = first_engine();
+    let view = WaveView {
+        frame_q8: 256,
+        buckets_per_second: 7,
+        ..view()
+    };
+    for loud in 0..101 {
+        let mut peaks = [0u16; 101];
+        peaks[loud] = FULL;
+        let mut expected = [NO_COLUMN; 16];
+        expected[loud / 7] = FULL_COLUMN;
+        let bytes = lane(engine, (16, 8), &peaks, &view);
+        for (x, expected) in (0..).zip(&expected) {
+            assert_eq!(&column(&bytes, (16, 8), x)[..], expected, "bucket {loud}, column {x}");
+        }
+    }
+}
+
+// Five buckets, then the most of them in twos — three, the last alone —,
+// then two, then one.
+#[test]
+fn a_chain_takes_twice_its_buckets() {
+    assert_eq!(chain_of(5), 5 + 3 + 2 + 1);
+    assert_eq!(chain_of(1), 1);
+    assert_eq!(chain_of(1 << 10), (1 << 11) - 1);
+}
+
+// A hundred buckets a pixel, bucket 100x the first of column x's: a peak
+// near either end of a column's run (105, 290) and the first of one (400)
+// are each found, and that one by no column before its own.
 #[test]
 fn a_column_over_many_buckets_finds_the_most_of_them() {
     let engine = first_engine();
@@ -281,14 +333,10 @@ fn a_column_over_many_buckets_finds_the_most_of_them() {
     peaks[290] = 32768;
     peaks[400] = FULL;
     let bytes = lane(engine, (6, 8), &peaks, &view);
-    let full = [NONE, ALL, ALL, ALL, ALL, ALL, ALL, NONE];
-    let half = [NONE, NONE, white(128), ALL, ALL, white(128), NONE, NONE];
-    assert!(column(&bytes, (6, 8), 0).iter().all(|&pixel| pixel == NONE));
-    assert_eq!(column(&bytes, (6, 8), 1), full);
-    assert_eq!(column(&bytes, (6, 8), 2), half);
-    assert_eq!(column(&bytes, (6, 8), 3), full, "the edge at bucket 400");
-    assert_eq!(column(&bytes, (6, 8), 4), full, "the edge at bucket 400");
-    assert!(column(&bytes, (6, 8), 5).iter().all(|&pixel| pixel == NONE));
+    assert_columns(
+        &bytes,
+        &[NO_COLUMN, FULL_COLUMN, HALF_COLUMN, NO_COLUMN, FULL_COLUMN, NO_COLUMN],
+    );
 }
 
 // Two lanes on 16 pixels: each a share of 8, middles 1024 and 3072, each
@@ -384,24 +432,41 @@ fn a_column_past_either_end_of_the_strip_shows_what_the_tile_holds() {
 }
 
 // 16 pixels a frame at 24000/1001 frames a second, 80 buckets a second:
-// pixel 100 stands at 25600·80·1001 / (4096·24000) = 2050048000 /
-// 98304000 = 20 and 83968000 over, (83968000 << 16) / 98304000 = 55978.
+// pixel e's edge stands at e·256·80·1001 / (4096·24000) = e·20500480 /
+// 98304000 — pixel 99 at 20.65, 100 at 20.85, 101 at 21.06.
 #[test]
-fn an_edge_stands_where_the_frame_rate_puts_it_exactly() {
+fn a_columns_run_is_where_the_frame_rate_puts_it_exactly() {
     let view = WaveView {
         frame_q8: 16 * 256,
         fps: (24000, 1001),
         buckets_per_second: 80,
         ..view()
     };
-    assert_eq!(edge_of(&view, 1000, 100), [20, 55978]);
-    assert_eq!(edge_of(&view, 1000, 0), [0, 0]);
-    assert_eq!(edge_of(&view, 21, 100), [20, 0], "held to the last bucket");
+    assert_eq!(run_of(&view, 1000, 99), [20, 21]);
+    assert_eq!(run_of(&view, 1000, 100), [20, 22]);
+    assert_eq!(run_of(&view, 1000, 0), [0, 1]);
+    assert_eq!(run_of(&view, 21, 100), [20, 21], "held to the last bucket");
+    assert_eq!(run_of(&view, 21, 101), [21, 21], "past the last bucket");
     let early = WaveView {
         leading_frames: -1,
         ..view
     };
-    assert_eq!(edge_of(&early, 1000, 15), [0, 0], "held to the first");
+    assert_eq!(run_of(&early, 1000, 15), [0, 0], "before the first");
+    assert_eq!(run_of(&early, 1000, 16), [0, 1]);
+    // An edge that falls on a bucket's is neither's before it nor after:
+    // 300 of them a second, a frame at 24 is twelve and a half — pixel 31,
+    // the last of frame 1, ends on bucket 25 exactly.
+    let even = WaveView {
+        fps: (24, 1),
+        buckets_per_second: 300,
+        ..view
+    };
+    assert_eq!(run_of(&even, 1000, 31), [24, 25]);
+    assert_eq!(run_of(&even, 1000, 32), [25, 26]);
+    let short = WaveView { length: 32, ..even };
+    assert_eq!(run_of(&short, 1000, 31), [24, 25]);
+    assert_eq!(run_of(&short, 1000, 32), [0, 0], "past the strip");
+    assert_eq!(run_of(&short, 1000, -1), [0, 0], "before the strip");
 }
 
 #[test]

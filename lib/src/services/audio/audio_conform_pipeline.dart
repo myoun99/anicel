@@ -353,7 +353,7 @@ class AudioConformPipeline {
     required this.decode,
     required this.resample,
     this.projectSampleRate = 48000,
-    this.bucketsPerSecond = 40,
+    this.bucketsPerSecond = waveformBucketsPerSecond,
     this.speedNumerator = 1,
     this.speedDenominator = 1,
     this.onRead,

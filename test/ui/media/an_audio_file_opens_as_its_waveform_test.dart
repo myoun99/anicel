@@ -25,7 +25,7 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 /// The viewer used to answer 「이 종류의 미디어는 아직 표시할 수 없습니다」 for
 /// every audio asset and stop there.
 void main() {
-  /// A two-second conform: 80 buckets a second is the store's own rate.
+  /// A conform's peaks, [seconds] of them at 80 buckets a second.
   AudioPeaks peaksOfSeconds(double seconds) => AudioPeaks(
     bucketsPerSecond: 80,
     peaks: Float32List.fromList([

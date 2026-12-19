@@ -45,6 +45,12 @@ void main() {
 
     expect(requests, hasLength(1));
     expect(requests.single.conformPath, '/tmp/conformed/a.wav.wav');
+    // At the app's one pace, which a request left to itself asks too.
+    expect(requests.single.bucketsPerSecond, waveformBucketsPerSecond);
+    expect(
+      const ConformRequest(sourcePath: 'a', conformPath: null).bucketsPerSecond,
+      waveformBucketsPerSecond,
+    );
     expect(notified, 1);
     expect(store.resultFor('a.wav')?.isUsable, isTrue);
     expect(store.samplesFor('a.wav'), hasLength(4));

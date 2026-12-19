@@ -347,6 +347,7 @@ class ConformHeader {
             (channel + 1) * peakBuckets,
           ),
       ],
+      long: (samples: frames, sampleRate: sampleRate),
     );
   }
 
@@ -475,7 +476,7 @@ Uint8List encodeConform({
   MediaSourceStamp? sourceStat,
   int speedNumerator = 1,
   int speedDenominator = 1,
-  int bucketsPerSecond = 40,
+  int bucketsPerSecond = waveformBucketsPerSecond,
 }) {
   final count = channels <= 0 ? 0 : samples.length ~/ channels * channels;
   final pcm = Float32List.sublistView(samples, 0, count);

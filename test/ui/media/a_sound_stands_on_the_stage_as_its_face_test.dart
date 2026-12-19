@@ -29,7 +29,7 @@ import '../../helpers/tiles_laid.dart';
 /// 플레이어처럼 해줬으면함」. F-71-Q7 (11-05): 「위 전체 · 아래 확대
 /// (다빈치식)」 — 아래 줄 배율은 알약으로, 스크롤바 없음.
 void main() {
-  /// [seconds] of sound at the conform's 80 buckets a second, two channels.
+  /// [seconds] of sound at 80 buckets a second, two channels.
   AudioPeaks peaksOfSeconds(double seconds) {
     Float32List lane() => Float32List.fromList([
       for (var bucket = 0; bucket < (80 * seconds).round(); bucket += 1)

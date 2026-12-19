@@ -60,7 +60,7 @@ class AudioConformStore extends ChangeNotifier {
     int Function()? resolveProjectSampleRate,
     int projectSampleRate = 48000,
     ({int numerator, int denominator}) Function()? resolveAudioSpeed,
-    this.bucketsPerSecond = 80,
+    this.bucketsPerSecond = waveformBucketsPerSecond,
     DateTime Function()? now,
     this.maxAttempts = 3,
     this.retryDelay = const Duration(seconds: 2),

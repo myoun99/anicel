@@ -8066,13 +8066,9 @@ final class GpuWavePeaks implements Finalizable, _OfAnEngine {
           throw GpuRefused(_lastError());
         }
         final kept = GpuWavePeaks._(engine, made, peaks.length, buckets);
-        // Its table's bytes (rust WavePeaks::new): a level a doubling of
-        // the buckets it holds the most of.
-        _freed.attach(
-          kept,
-          made.cast(),
-          externalSize: count * buckets.bitLength * 2,
-        );
+        // Its chains' bytes (rust WavePeaks::new): the buckets, and as many
+        // again in the levels over them.
+        _freed.attach(kept, made.cast(), externalSize: count * 2 * 2);
         return kept;
       });
 

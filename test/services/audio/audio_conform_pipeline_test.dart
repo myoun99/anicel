@@ -525,8 +525,8 @@ void main() {
       final conformPath = '${temp.path}/Conformed/swapped.wav.wav';
       pipelineFor().ensureConform(sourcePath: source, conformPath: conformPath);
 
-      // 88.2k, so its peaks are as many buckets as the 48k one's: two.
-      final other = writeSource('other.wav', rate: 88200);
+      // 50k, so its peaks are as many buckets as the 48k one's: fifteen.
+      final other = writeSource('other.wav', rate: 50000);
       final swapped = File(other).readAsBytesSync();
       expect(
         swapped.length,
@@ -573,7 +573,7 @@ void main() {
 
       final statBefore = MediaFileBytes(source).statSync();
 
-      final other = writeSource('other2.wav', rate: 88200);
+      final other = writeSource('other2.wav', rate: 50000);
       File(source).writeAsBytesSync(File(other).readAsBytesSync());
       File(source).setLastModifiedSync(stampedAt);
 
@@ -766,7 +766,7 @@ void main() {
         'resident', () {
       // A tiny project rate keeps a "long" conform small: 100 Hz, past the
       // threshold, and over two of the pipeline's windows (2^18 frames) —
-      // three frames a bucket, so buckets straddle the windows' edges.
+      // three frames and a third a bucket, so they straddle the windows' edges.
       const rate = 100;
       const long = (1 << 18) * 2 + 4321;
       String sourceOf(String name, int frames) {
@@ -832,8 +832,8 @@ void main() {
       // Card a-sound-folds-its-peaks-again-at-every-open (관제 2026-11-14):
       // every open used to read the whole PCM back to fold the peaks again.
       // The PCM of the copy reused here is SILENCED — peaks folded from it
-      // would be flat.
-      const rate = 100;
+      // would be flat. Two samples a bucket, so the long one stays small.
+      const rate = 2 * waveformBucketsPerSecond;
       final pipeline = pipelineFor(projectSampleRate: rate);
       for (final (name, frames) in [('long', rate * 121), ('short', rate * 3)]) {
         final source = '${temp.path}/$name.wav';
@@ -860,6 +860,14 @@ void main() {
         );
         expect(reused.outcome, ConformOutcome.reused, reason: name);
         expect(reused.peaks!.peaks, built.peaks!.peaks, reason: name);
+        expect(
+          (built.peaks!.long, reused.peaks!.long),
+          (
+            (samples: frames, sampleRate: rate),
+            (samples: frames, sampleRate: rate),
+          ),
+          reason: '$name — as long as its samples, made and read back',
+        );
         expect(
           built.peaks!.peaks.any((peak) => peak > 0),
           isTrue,

@@ -7,7 +7,7 @@ import 'package:anicel/src/models/timeline_coverage.dart' show drawingBlocks;
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/services/audio/audio_conform_pipeline.dart';
 import 'package:anicel/src/services/audio/audio_peaks_extractor.dart'
-    show AudioPeaks;
+    show AudioPeaks, waveformBucketsPerSecond;
 import 'package:anicel/src/ui/audio/audio_conform_store.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/track_se_display.dart';
@@ -119,10 +119,11 @@ void main() {
     manager.voiceRecording.debugVoiceRecorderFactory = () => CannedAudioRecorder(take());
     expect(manager.voiceRecording.startVoiceRecording(), VoiceRecordStartResult.started);
 
-    // 48 kHz at 40 buckets/s = 1200 samples per bucket: two full buckets.
-    final chunk = Float32List(2400);
+    // Two full buckets.
+    const perBucket = 48000 ~/ waveformBucketsPerSecond;
+    final chunk = Float32List(2 * perBucket);
     for (var index = 0; index < chunk.length; index += 1) {
-      chunk[index] = index < 1200 ? 0.5 : -0.75;
+      chunk[index] = index < perBucket ? 0.5 : -0.75;
     }
     manager.voiceRecording.debugIngestVoiceRecordChunk(chunk, 1);
     manager.playbackRig.playback.seekToGlobalFrame(
@@ -133,7 +134,7 @@ void main() {
       EditorVoiceRecording.voiceRecordPreviewPath,
     );
     expect(peaks, isNotNull);
-    expect(peaks!.bucketsPerSecond, 40);
+    expect(peaks!.bucketsPerSecond, waveformBucketsPerSecond);
     expect(peaks.peaks, hasLength(2));
     expect(peaks.peaks[0], closeTo(0.5, 1e-6));
     expect(peaks.peaks[1], closeTo(0.75, 1e-6));
@@ -147,8 +148,8 @@ void main() {
   // fourth — device — keeps every channel in the take, so it is a lane per
   // channel, as its file will be drawn (F-71-Q4).
   group('the live meter folds a stereo frame', () {
-    /// One bucket of 1200 frames, every frame carrying (left, right), read
-    /// back as the envelope that lands.
+    /// 1200 frames, every one carrying (left, right), read back as the
+    /// envelope that lands.
     Future<AudioPeaks> livePeaks(
       VoiceInputChannelMode mode, {
       required double left,

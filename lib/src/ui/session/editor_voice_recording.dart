@@ -38,7 +38,7 @@ import '../../services/playback/take_head.dart';
 import '../../services/commands/update_media_assets_command.dart';
 import '../../models/se_take_placement.dart';
 import '../../services/audio/audio_peaks_extractor.dart'
-    show AudioPeakBucketFold, AudioPeaks;
+    show AudioPeakBucketFold, AudioPeaks, waveformBucketsPerSecond;
 import '../playback/audio_recorder.dart';
 import '../playback/voice_take_bake.dart';
 import '../playback/voice_take_processing.dart';
@@ -604,7 +604,7 @@ class EditorVoiceRecording {
   /// never [flush]es — a partial bucket waits for the next chunk, because a
   /// take in progress has no end yet.
   List<AudioPeakBucketFold>? _voiceRecordPeakFolds;
-  int _voiceRecordSamplesPerBucket = 0;
+  int _voiceRecordRate = 0;
   int _voiceRecordLastPreviewLength = 0;
 
   /// What the waveform strips should paint for [path]: the live envelope
@@ -636,7 +636,10 @@ class EditorVoiceRecording {
     final lanes = keepsEvery ? channels : 1;
     while (folds.length < lanes) {
       folds.add(
-        AudioPeakBucketFold(samplesPerBucket: _voiceRecordSamplesPerBucket),
+        AudioPeakBucketFold(
+          sampleRate: _voiceRecordRate,
+          bucketsPerSecond: waveformBucketsPerSecond,
+        ),
       );
     }
     final frames = interleaved.length ~/ channels;
@@ -703,7 +706,7 @@ class EditorVoiceRecording {
     // No flush: a take in progress has no end, so its partial bucket
     // waits for the next chunk rather than landing short.
     _voiceRecordLivePeaks = AudioPeaks.ofChannels(
-      bucketsPerSecond: 40,
+      bucketsPerSecond: waveformBucketsPerSecond,
       lanes: [
         for (final fold
             in _voiceRecordPeakFolds ?? const <AudioPeakBucketFold>[])
@@ -873,7 +876,7 @@ class EditorVoiceRecording {
     // waveform; the playback frame channel drives the block preview at
     // frame boundaries — no session notify per tick (R12-B).
     _voiceRecordPeakFolds = [];
-    _voiceRecordSamplesPerBucket = opened.rate ~/ 40;
+    _voiceRecordRate = opened.rate;
     opened.recorder.onChunk = debugIngestVoiceRecordChunk;
     playback.globalFrameIndexListenable.addListener(_syncVoiceRecordPreview);
 

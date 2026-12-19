@@ -30,6 +30,7 @@ import '../media/media_byte_source.dart';
 import 'audio_conform_pipeline.dart';
 import 'sound_filters.dart' show FilteredSpan;
 import 'audio_decode_stream.dart';
+import 'audio_peaks_extractor.dart' show waveformBucketsPerSecond;
 
 /// One conform request — every field a sendable value so the whole thing
 /// can cross an isolate boundary, but [onReading], which stays on this side
@@ -41,7 +42,7 @@ class ConformRequest {
     this.source,
     this.carriedConform,
     this.projectSampleRate = 48000,
-    this.bucketsPerSecond = 80,
+    this.bucketsPerSecond = waveformBucketsPerSecond,
     this.speedNumerator = 1,
     this.speedDenominator = 1,
     this.onReading,
