@@ -1,0 +1,3 @@
+"NSMicrophoneUsageDescription" = "가이드용 보이스를 타임라인에 녹음합니다.";
+"NSCameraUsageDescription" = "그린 그림을 촬영해 컷에 가져옵니다.";
+"NSPhotoLibraryUsageDescription" = "사진 보관함의 이미지를 컷에 가져옵니다.";
