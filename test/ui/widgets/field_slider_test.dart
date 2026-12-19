@@ -403,8 +403,8 @@ void main() {
       );
       for (final text in tester.widgetList<Text>(valueTextOf(sliderKey))) {
         expect(
-          text.style?.foreground?.shader,
-          isNotNull,
+          text.style?.color,
+          writing.runs.first.ink,
           reason: 'label and value alike ride the one writing',
         );
       }

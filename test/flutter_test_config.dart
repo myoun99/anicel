@@ -30,6 +30,8 @@ import 'package:anicel/src/services/persistence/app_documents.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/photo_picker.dart';
 import 'package:anicel/src/services/persistence/provider_documents.dart';
+import 'package:anicel/src/ui/brush/brush_stroke_preview_cache.dart'
+    show BrushStrokePreviewCache;
 import 'package:anicel/src/ui/dialogs/folder_pick_flow.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
@@ -181,6 +183,10 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   // in the next: its word stood waited for in every test after
   // ([BakedWords.forgetEveryBake] has the measurement).
   tearDown(BakedWords.instance.forgetEveryBake);
+  // So are the brush swatches, and their queue: a bake a test left in
+  // flight held every later bake of the process behind it
+  // ([BrushStrokePreviewCache.forgetEveryBake] has the measurement).
+  tearDown(BrushStrokePreviewCache.instance.forgetEveryBake);
   // So is the allowance's factor, and a session sets it as it is made — to
   // what this machine's RAM gives the automatic allowance, not 1: a budget
   // a later test made on its own then held that many times its share and

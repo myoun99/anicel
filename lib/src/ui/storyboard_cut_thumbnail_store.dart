@@ -20,6 +20,7 @@ import 'debug/row_picture_steps.dart';
 import 'media/shown_rasters.dart';
 import 'media/viewer_raster_budget.dart';
 import 'media/viewer_render_tier.dart';
+import 'playback/picture_failure_report.dart';
 
 /// One picture the storyboard shows: a cut, composited at one of its
 /// frames, at one width.
@@ -448,16 +449,13 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
           return image;
         })
         .onError<Object>((error, stack) {
-          FlutterError.reportError(
-            FlutterErrorDetails(
-              exception: error,
-              stack: stack,
-              library: 'storyboard thumbnails',
-              context: ErrorDescription(
+          reportPictureFailure(
+            error,
+            stack,
+            library: 'storyboard thumbnails',
+            doing:
                 'rendering the picture of cel ${key.cel.frameId.value} of '
                 'row ${key.cel.layerId.value} in cut ${cut.id.value}',
-              ),
-            ),
           );
           Error.throwWithStackTrace(error, stack);
         });
@@ -472,16 +470,13 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
       Future.sync(
         () => _render(cut, key.frameIndex, key.width, key.region),
       ).onError<Object>((error, stack) {
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'storyboard thumbnails',
-            context: ErrorDescription(
+        reportPictureFailure(
+          error,
+          stack,
+          library: 'storyboard thumbnails',
+          doing:
               'rendering the storyboard thumbnail for cut '
               '${cut.id.value} at frame ${key.frameIndex}',
-            ),
-          ),
         );
         Error.throwWithStackTrace(error, stack);
       });

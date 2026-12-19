@@ -47,8 +47,14 @@ if [ -f "$list" ]; then
   same="$(sha256sum --check "$list" 2>/dev/null | sed -n 's/: OK$//p')"
   [ -z "$same" ] || printf '%s\n' "$same" | xargs -d '\n' touch -d "$kept_at"
   echo "engine_target_times: $(printf '%s' "$same" | grep -c .) of $(wc -l < "$list") files read as the kept build read them"
-else
+elif [ -d "$folder" ]; then
   echo "engine_target_times: the kept folder lists no files — the engine's crates are built again"
+else
+  # ⚖️APART FROM A FOLDER WITH NO LIST (card ci-shards-build-the-engine-
+  # cold, 보드/인프라 2026-12-18): this said 「lists no files」 when nothing
+  # was restored at all, and the check of 12-17 could not tell a kept
+  # folder gone wrong from no folder of that lock.
+  echo "engine_target_times: no folder was kept for this toolchain — the engine is built from cold"
 fi
 mkdir -p "$folder"
 find packages/gpu_engine/hook packages/gpu_engine/rust \

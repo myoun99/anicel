@@ -1,9 +1,11 @@
 import 'package:flutter/widgets.dart' show SingleActivator;
 
+import '../../models/layer_effect.dart' show EffectKind;
 import '../../services/persistence/settings_file.dart';
 import '../../services/persistence/versioned_settings_file.dart';
 
 import '../../services/persistence/app_support_path.dart';
+import 'editor_action_registry.dart' show addEffectActionId;
 import 'shortcut_activator_codec.dart';
 import 'shortcut_presets.dart';
 import 'touch_shortcuts.dart' show TouchGesture;
@@ -297,12 +299,28 @@ Map<String, TouchGesture?> _touchGesturesFromJson(
       actionId: ?TouchGesture.fromName(name),
 };
 
-/// The entries of a saved {actionId: …} [json] whose action [keeps] takes.
+/// The entries of a saved {actionId: …} [json] whose action [keeps] takes,
+/// each by the id this build names its action ([_actionIdNow]).
 Iterable<(String, Object?)> _keptEntries(
   Object? json,
   bool Function(String actionId) keeps,
 ) => [
   if (json is Map)
     for (final MapEntry(:key, :value) in json.entries)
-      if (key is String && keeps(key)) (key, value),
+      if (key is String && keeps(_actionIdNow(key)))
+        (_actionIdNow(key), value),
 ];
+
+/// The id this build names the action a public release saved as [saved].
+///
+/// 🗣️fx-color-key-opacity-Q1 (유저 2026-12-18): 「열되 컬러키만 경고로」
+/// renamed the colour key's word (`EffectKind.colorKey`), and the action
+/// that adds one with it — 1.0.0 saved its keys as `effect-add-colorKey`.
+/// 🗣️유저 2026-12-09 (card files-open-across-versions-from-the-public-
+/// release): 「파일 호환은 프로들 하는방식대로」 — a key 1.0.0 recorded
+/// presses here what it pressed there, where unread it would be dropped
+/// with no word.
+String _actionIdNow(String saved) => switch (saved) {
+  'effect-add-colorKey' => addEffectActionId(EffectKind.colorKey),
+  _ => saved,
+};

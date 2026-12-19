@@ -1,9 +1,13 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/foundation.dart';
+import '../../core/one_pass_at_a_time.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../native/engine_tile_ledger.dart' show EngineTileLedger;
 import '../../services/playback/cut_composite_structure.dart';
 import '../../services/playback/frame_demand.dart';
+import '../../services/step_aside.dart';
 import '../playback/playback_cache_budget.dart';
 import '../playback/frame_pictures.dart';
 import '../playback/playback_pictures.dart' show PictureState;
@@ -309,7 +313,7 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
   ///
   /// ★Asked once per span of one picture, never per frame (I-22): zoomed
   /// out to ten minutes the per-frame read was 94% of a playback tick. The
-  /// spans come from [compositeStructureSpansIn].
+  /// spans come from [knownCompositeStructureSpansIn].
   ///
   /// 🚨A BAR COUNTS WHAT ITS RUN SHOWS (playback-plays-the-screen-material):
   /// a span is ready when the pictures every screen shows a frame from are —
@@ -362,11 +366,18 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
     }
     final pictures = _run.pictures;
     final runs = <ReadyRun>[];
-    for (final span in compositeStructureSpansIn(
+    final (:spans, :learned) = knownCompositeStructureSpansIn(
       cut,
       start: start,
       end: end,
-    )) {
+      before: _lastAsked[cut.id],
+    );
+    _lastAsked[cut.id] = cut;
+    if (!learned) {
+      _toLearn[cut.id] = (cut: cut, start: start, end: end);
+      unawaited(_learning.ask());
+    }
+    for (final span in spans) {
       final picture = (
         cut: cut,
         frameIndex: span.start,
@@ -388,9 +399,48 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
     return runs;
   }
 
+  /// The instance of each cut a bar last asked of ([playbackReadyRunsForCut])
+  /// — what its next instance, after an edit, says its spans as till it has
+  /// learned its own (`knownCompositeStructureSpansIn`'s `before`).
+  final Map<CutId, Cut> _lastAsked = {};
+
+  /// What the bars asked of and is not learned yet — the latest ask of each
+  /// cut, the one its next learning goes by ([_learnOne]).
+  final Map<CutId, ({Cut cut, int start, int end})> _toLearn = {};
+
+  /// The structure the bars did not find learned, learned a chunk at a time
+  /// between frames.
+  ///
+  /// 🗣️opening-a-cut-holds-the-ui-before-the-band-starts-Q1 = later (유저
+  /// 2026-12-18): a bar's ask lays no tree — see
+  /// `knownCompositeStructureSpansIn` for what it cost in the frame that
+  /// stood on a cut, and what the bar shows meanwhile.
+  late final OnePassAtATime _learning = OnePassAtATime(
+    due: () => _toLearn.isNotEmpty,
+    pass: _learnOne,
+  );
+
+  /// One chunk learned, after a step aside — the frame that asked goes out
+  /// first — and the bars told ([readinessMoved]). An ask learned whole
+  /// goes.
+  Future<bool> _learnOne() async {
+    await stepAside();
+    final MapEntry(key: id, value: (:cut, :start, :end)) = _toLearn.entries
+        .first;
+    if (learnCompositeStructureIn(cut, start: start, end: end)) {
+      _structureLearned.value += 1;
+    } else {
+      _toLearn.remove(id);
+    }
+    return true;
+  }
+
+  final ValueNotifier<int> _structureLearned = ValueNotifier<int>(0);
+
   /// What a bar that counts the frames ready hears: whatever moves where a
-  /// frame stands ([FramePictures.standingMoved]), and a hand letting go of
-  /// a count put off under it ([playbackReadyRunsForCut]).
+  /// frame stands ([FramePictures.standingMoved]), a hand letting go of a
+  /// count put off under it ([playbackReadyRunsForCut]), and a chunk of a
+  /// cut's structure learned ([_learning]).
   Listenable get readinessMoved {
     _hearTheHand();
     return _readinessMoved;
@@ -398,6 +448,7 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
 
   late final Listenable _readinessMoved = Listenable.merge([
     _run.pictures.standingMoved,
+    _structureLearned,
     _countDue,
   ]);
 

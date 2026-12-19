@@ -100,6 +100,34 @@ import '../text/app_strings.dart';
 /// picture drawn live stands on too.
 const ui.Color exportFrameGround = ui.Color(0xFFFFFFFF);
 
+/// [nodes] as a file writes them: without the rows of the cels it leaves
+/// out ([leaveOut]), and each other cel to be read as it is now — one a
+/// read noted unreadable ([noted]) is read again, and stops the frame where
+/// it still would not read, as it stopped the one that noted it. ⛔Not left
+/// out by the note: a screen skips such a cel till its content changes
+/// (유저 2026-10-16), a file does not go without it unasked
+/// (an-export-goes-out-without-a-cel-it-could-not-read-a-moment-Q1).
+///
+/// ⛔ONE for every writer of a frame: a run's frames
+/// ([ExportFrameRenderer]) and a page's panels (`PanelPictures`). ↩️The
+/// conte's panels were drawn as a screen draws them till 2026-12-17: a cel
+/// a screen had noted went out of the page unasked.
+List<CompositeNode<CanvasStackRow>> celsAsWritten(
+  List<CompositeNode<CanvasStackRow>> nodes, {
+  required Set<BrushFrameKey> leaveOut,
+  required UnreadableCels noted,
+}) {
+  final written = leaveOut.isEmpty
+      ? nodes
+      : stackOfDrawnCels(nodes, drawn: (cel) => !leaveOut.contains(cel));
+  for (final cel in stackedCelsOf(written)) {
+    if (noted.has(cel)) {
+      noted.clear(cel);
+    }
+  }
+  return written;
+}
+
 /// A frame on the engine, for its taker to free, and the canvas rect it is
 /// a picture of, a pixel a pixel ([ExportFrameRenderer.frameOver]).
 typedef RegionShot = ({GpuShown frame, ui.Rect over});
@@ -252,7 +280,7 @@ class ExportFrameRenderer {
   /// adds to as the person answers; read here, never written. Every other
   /// cel of a frame is read, and one whose bytes would not read this
   /// moment stops the frame with why ([CelUnreadableNow]) — noted
-  /// unreadable by a screen or not ([_asWritten]).
+  /// unreadable by a screen or not ([celsAsWritten]).
   ///
   /// 🗣️an-export-goes-out-without-a-cel-it-could-not-read-a-moment-Q1
   /// (유저 2026-12-16): 「투명하게 공개하고 선택지 주는게 중요… 해당 상황
@@ -573,28 +601,6 @@ class ExportFrameRenderer {
       over: over,
       looks: _looks,
     );
-  }
-
-  /// [nodes] as this run writes them: without the rows of the cels it
-  /// leaves out ([leaveOut]), and each other cel to be read as it is now —
-  /// one a read noted unreadable ([UnreadableCels]) is read again, and
-  /// stops the frame where it still would not read, as it stopped the one
-  /// that noted it. ⛔Not left out by the note: a screen skips such a cel
-  /// till its content changes (유저 2026-10-16), a file does not go
-  /// without it unasked (-Q1, [leaveOut]).
-  List<CompositeNode<CanvasStackRow>> _asWritten(
-    List<CompositeNode<CanvasStackRow>> nodes,
-  ) {
-    final written = leaveOut.isEmpty
-        ? nodes
-        : stackOfDrawnCels(nodes, drawn: (cel) => !leaveOut.contains(cel));
-    final noted = session.renderCaches.layerFrameImageCache.unreadable;
-    for (final cel in stackedCelsOf(written)) {
-      if (noted.has(cel)) {
-        noted.clear(cel);
-      }
-    }
-    return written;
   }
 
   /// [task]'s tree as the canvas stacks it ([EditingCanvas.stackAt]) — of
@@ -1253,27 +1259,52 @@ class ExportFrameRenderer {
   /// The world [nodes] — [cut]'s frame [frameIndex] on this renderer's
   /// ground — stand in ([StackedFrame.extent]): the page and every row's
   /// content as far as its chain reaches, which the engine keeps the
-  /// frame's picture over. Its cels are read as the shot reads them, as
-  /// looks held for the frame ([_looks]).
+  /// frame's picture over. Its cels are read as the shot reads them — as
+  /// written ([_asWritten]), as looks held for the frame ([_looks]) — and
+  /// one that would not read stops the frame with why, as the shot's
+  /// making stops it (`FramePictures.make`).
+  ///
+  /// 🚨Card an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-
+  /// a-read (공통 12-18): a cel that would not read was drawn without, and
+  /// a frame of it alone reached no world — the shot never asked, and a
+  /// bake laid its cel as an empty one and landed (an fx RASTERIZE of a
+  /// row whose one cel's file blinked).
   Future<ui.Rect> _worldOf(
     Cut cut,
     int frameIndex,
     List<CompositeNode<CanvasStackRow>> nodes,
   ) async {
+    final written = _asWritten(nodes);
     final pictures = session.playbackRig.framePictures;
     final page = _pageOf(cut, ground, null);
     final frame = _frameOn(cut, frameIndex, page);
     final ahead = await pictures.readInStack(
-      nodes,
+      written,
       frame,
       page: page,
       looks: _looks,
     );
-    return pictures
-        .drawingNow(nodes, frame, page: page, looks: _looks, ahead: ahead)
-        .frame
-        .extent;
+    final drawn = pictures.drawingNow(
+      written,
+      frame,
+      page: page,
+      looks: _looks,
+      ahead: ahead,
+    );
+    if (drawn.missed case (final missed, final stack)) {
+      Error.throwWithStackTrace(missed, stack);
+    }
+    return drawn.frame.extent;
   }
+
+  /// [nodes] as this run's files write them ([celsAsWritten]).
+  List<CompositeNode<CanvasStackRow>> _asWritten(
+    List<CompositeNode<CanvasStackRow>> nodes,
+  ) => celsAsWritten(
+    nodes,
+    leaveOut: leaveOut,
+    noted: session.renderCaches.layerFrameImageCache.unreadable,
+  );
 
   /// What a render of [cut] at [frameIndex] looks through in [mode]: its
   /// camera there, or the whole canvas — a camera standing square over all

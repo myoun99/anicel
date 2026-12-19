@@ -6,7 +6,7 @@
 // fell between them, and a line of such dabs beaded and dropped out by
 // where it lay. A round tip is read under a pixel's square now
 // (`RoundTipProfile`), its edge sets the level a stroke may come up to
-// instead of piling (`edgeCeiling`), and a small brush steps a tenth of
+// instead of piling (dab.wgsl `dab_source`), and a small brush steps a tenth of
 // its size (`finestDabStep`) — these pin what each of the three is for.
 import 'dart:math' as math;
 
@@ -19,9 +19,9 @@ import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/services/bitmap_surface_brush_commit.dart';
-import 'package:anicel/src/services/brush_dab_coverage.dart';
 import 'package:anicel/src/services/brush_dab_interpolator.dart';
 import 'package:anicel/src/services/brush_tip_stamp_cache.dart';
+import '../helpers/a_dab_laid_alone.dart';
 import '../helpers/surface_rgba_in_place.dart';
 
 BrushDab _dab(
@@ -70,9 +70,9 @@ void main() {
     final inks = [
       for (var i = 0; i < 10; i += 1)
         for (var j = 0; j < 10; j += 1)
-          brushPixelCoveragesForDab(
+          aDabLaidAlone(
             _dab(10 + i / 10, 10 + j / 10),
-          ).fold(0.0, (sum, c) => sum + c.coverage),
+          ).values.fold(0.0, (sum, c) => sum + c),
     ];
     final least = inks.reduce(math.min);
     final most = inks.reduce(math.max);

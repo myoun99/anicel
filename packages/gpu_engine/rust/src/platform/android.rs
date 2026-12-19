@@ -149,8 +149,10 @@ impl Drop for SharedHandle {
 
 /// How a device's screens reach Flutter's ([`way`]).
 enum Way {
-    /// The kernels store into the AHardwareBuffer's image itself.
-    Direct,
+    /// The kernels store into the AHardwareBuffer's image itself, made for
+    /// what it names: [`STORED`], and [`COPIED_ONTO`] where the device
+    /// takes it beside.
+    Direct(vk::ImageUsageFlags),
     /// They store into a texture of the engine's own, and what of it
     /// changed is copied onto the buffer's image before a frame is shown
     /// (`gpu_engine_surface_settle`) — where the device makes no storable
@@ -168,14 +170,24 @@ enum Way {
 /// What the kernels do with an image they store into: store into it, draw
 /// on it (the grid's screen, `kernels/timeline/grid/lay.rs`), and copy from
 /// it (a view moved, `kernels/composite/moved.rs`; a readback) — what
-/// [`super::SURFACE_USES`] names. The draw is the buffer's GPU_FRAMEBUFFER
+/// [`super::SURFACE_USES`] names but the copy onto it ([`COPIED_ONTO`]),
+/// asked apart ([`way`]). The draw is the buffer's GPU_FRAMEBUFFER
 /// ([`super::ahb_usage`]).
 const STORED: vk::ImageUsageFlags = vk::ImageUsageFlags::from_raw(
     vk::ImageUsageFlags::STORAGE.as_raw()
         | vk::ImageUsageFlags::TRANSFER_SRC.as_raw()
         | vk::ImageUsageFlags::COLOR_ATTACHMENT.as_raw(),
 );
-/// What the engine does with an image it copies onto ([`Way::Copied`]).
+/// What the engine does with an image it copies onto: the screen's own, in
+/// the [`Way::Copied`], and, where the device takes it beside [`STORED`],
+/// the one the kernels store into — the frame before's texels copied onto
+/// it (`kernels/composite/moved.rs`'s 🚨FROM ANOTHER SURFACE).
+///
+/// ⚠️Asked apart, not as part of [`STORED`]: whether the kernels store
+/// into the buffer's image is each device's answer (the-galaxy-tab-canvas-
+/// went-slow-on-build-1095), and one that stores into it but takes no copy
+/// onto it would be put on the copied way by the question alone. Such a
+/// device moves the frame before's texels as it moves its own.
 const COPIED_ONTO: vk::ImageUsageFlags = vk::ImageUsageFlags::TRANSFER_DST;
 
 /// Whether the device makes an image of [`FORMAT`] and `usage` in an
@@ -222,8 +234,11 @@ fn way(hal_device: &wgpu::hal::vulkan::Device) -> Result<Way, String> {
         return Err("a Vulkan 1.0 instance".to_owned());
     }
     let (instance, physical) = (shared.raw_instance(), hal_device.raw_physical_device());
+    if takes(instance, physical, STORED | COPIED_ONTO).is_ok() {
+        return Ok(Way::Direct(STORED | COPIED_ONTO));
+    }
     match takes(instance, physical, STORED) {
-        Ok(()) => Ok(Way::Direct),
+        Ok(()) => Ok(Way::Direct(STORED)),
         Err(stored) => match takes(instance, physical, COPIED_ONTO) {
             Ok(()) => Ok(Way::Copied(format!("ahb storage {stored}"))),
             Err(copied) => Err(format!("ahb storage {stored}  copy {copied}")),
@@ -259,7 +274,8 @@ pub fn screen_said(device: &wgpu::Device) -> String {
         color.err().unwrap_or_else(|| "yes".to_owned())
     };
     match way(&hal_device) {
-        Ok(Way::Direct) => format!("ahb  color {}", color()),
+        Ok(Way::Direct(stored)) if stored.contains(COPIED_ONTO) => format!("ahb  color {}", color()),
+        Ok(Way::Direct(_)) => format!("ahb  no copy onto  color {}", color()),
         Ok(Way::Copied(why)) => format!("ahb copy — {why}  color {}", color()),
         Err(standing) => format!("ahb no — {standing}"),
     }
@@ -385,13 +401,17 @@ pub fn create(
     let hal_device = unsafe { device.as_hal::<Vulkan>() }.ok_or("not a Vulkan device")?;
     let way = way(&hal_device)?;
     let ((vk_usage, hal_usage), usage) = match way {
-        Way::Direct => (
-            (
-                STORED,
-                wgpu::TextureUses::STORAGE_WRITE_ONLY | wgpu::TextureUses::COPY_SRC | wgpu::TextureUses::COLOR_TARGET,
-            ),
-            super::SURFACE_USES,
-        ),
+        Way::Direct(stored) => {
+            let mut hal = wgpu::TextureUses::STORAGE_WRITE_ONLY
+                | wgpu::TextureUses::COPY_SRC
+                | wgpu::TextureUses::COLOR_TARGET;
+            let mut usage = super::SURFACE_USES;
+            match stored.contains(COPIED_ONTO) {
+                true => hal |= wgpu::TextureUses::COPY_DST,
+                false => usage.remove(wgpu::TextureUsages::COPY_DST),
+            }
+            ((stored, hal), usage)
+        }
         Way::Copied(_) => ((COPIED_ONTO, wgpu::TextureUses::COPY_DST), wgpu::TextureUsages::COPY_DST),
     };
     let buffer = SharedHandle {
@@ -447,7 +467,7 @@ pub fn create(
     };
     let mut buffer = buffer;
     Ok(match way {
-        Way::Direct => (imported, buffer),
+        Way::Direct(_) => (imported, buffer),
         Way::Copied(_) => {
             buffer.shown = Some(imported);
             (storage_texture(device, width, height, format), buffer)

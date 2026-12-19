@@ -115,43 +115,12 @@ class _CursorNoticeOverlayState extends State<CursorNoticeOverlay> {
                     if (message == null) {
                       return const SizedBox.shrink();
                     }
-                    return LayoutBuilder(
-                      builder: (context, constraints) {
-                        final anchor =
-                            _pointer ??
-                            Offset(
-                              constraints.maxWidth / 2,
-                              constraints.maxHeight / 2,
-                            );
-                        // Sits just below-right of the cursor, clamped
-                        // into the panel so an edge refusal still reads.
-                        final left = (anchor.dx + 16).clamp(
-                          8.0,
-                          (constraints.maxWidth - 260).clamp(
-                            8.0,
-                            constraints.maxWidth,
-                          ),
-                        );
-                        final top = (anchor.dy + 18).clamp(
-                          8.0,
-                          (constraints.maxHeight - 44).clamp(
-                            8.0,
-                            constraints.maxHeight,
-                          ),
-                        );
-                        return Stack(
-                          children: [
-                            Positioned(
-                              left: left.toDouble(),
-                              top: top.toDouble(),
-                              child: _NoticePill(
-                                key: ValueKey<int>(widget.controller.revision),
-                                message: message,
-                              ),
-                            ),
-                          ],
-                        );
-                      },
+                    return CustomSingleChildLayout(
+                      delegate: _CursorNoticePlace(_pointer),
+                      child: _NoticePill(
+                        key: ValueKey<int>(widget.controller.revision),
+                        message: message,
+                      ),
                     );
                   },
                 ),
@@ -162,6 +131,51 @@ class _CursorNoticeOverlayState extends State<CursorNoticeOverlay> {
       ),
     );
   }
+}
+
+/// Where the notice stands of the pointer at [pointer] (the middle of the
+/// overlay where none was heard): over it, centred on it, and below it
+/// where there is no room above — kept inside the overlay's sides.
+///
+/// 🗣️a-stroke-on-a-frame-with-no-cel-vanishes-without-a-word-Q1 b (유저
+/// 2026-12-18): 「펜 끝 위로」 — mouse, pen and finger alike, for the
+/// second it stands. ↩️It stood below-right of the pointer (R26 #35), under
+/// the hand that holds a pen in the right: on the Galaxy Tab a refused
+/// stroke looked to vanish without a word (검증/메인PC 12-18 17:3x).
+class _CursorNoticePlace extends SingleChildLayoutDelegate {
+  const _CursorNoticePlace(this.pointer);
+
+  /// How far the notice stands off the pointer, and off the overlay's
+  /// edges.
+  static const double gap = 18;
+  static const double margin = 8;
+
+  final Offset? pointer;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final at = pointer ?? size.center(Offset.zero);
+    final above = at.dy - gap - childSize.height;
+    final top = above >= margin ? above : at.dy + gap;
+    final left = at.dx - childSize.width / 2;
+    return Offset(
+      _within(left, size.width - childSize.width),
+      _within(top, size.height - childSize.height),
+    );
+  }
+
+  /// [value] kept from [margin] to [most] less [margin] — at [margin] where
+  /// there is no room between.
+  static double _within(double value, double most) =>
+      value.clamp(margin, (most - margin).clamp(margin, double.infinity));
+
+  @override
+  bool shouldRelayout(_CursorNoticePlace oldDelegate) =>
+      oldDelegate.pointer != pointer;
 }
 
 class _NoticePill extends StatelessWidget {

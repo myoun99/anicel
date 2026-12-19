@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:io' show FileSystemException, Platform;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier, visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart' show GpuReadFailed;
 
 import '../core/caught_errors.dart';
@@ -587,7 +588,8 @@ class BrushFrameStore {
 
   /// How many times a cel's revision has moved here ([sourceRevisionOf]) —
   /// an edit's new one, an undo's way back, a copy, a move to another key,
-  /// a whole store laid anew: for whoever keeps what it read of the cels'
+  /// a whole store laid anew — or a cel's pixels came back within its
+  /// content ([readsAgainOf]): for whoever keeps what it read of the cels'
   /// revisions, and reads them again only once this moved
   /// (`FramePictures`' kept keys). Every state is put through [_put].
   ///
@@ -921,8 +923,38 @@ class BrushFrameStore {
   /// nothing.
   void installMovieCel(BrushFrameKey key, BitmapSurface surface) {
     key = _canonicalize(key);
+    if (_holdMovieCel(key, surface)) {
+      _movieCelChanged(key);
+    }
+  }
+
+  /// Puts [surface] back as [key]'s movie picture: the one its revision is
+  /// of, let go of ([_fitMovieCels], memory pressure) and decoded again.
+  /// The revision stays, so what was made with the picture stands — as a
+  /// file that comes back changes no content, only what could not be read
+  /// meanwhile is asked again ([readsAgainOf]) — and the pixel signal wakes
+  /// whoever drew without it.
+  ///
+  /// 🐞↩️Until 12-19 a picture decoded again was installed as a new one
+  /// (card a-movie-row-plays-slower-after-twenty-seconds-on-the-galaxy-tab):
+  /// in a loop longer than the pictures the budget holds, the playhead's
+  /// frame decoded its cel again and its picture, made seconds ahead, was
+  /// of a revision left — every frame was made a second time right under
+  /// the playhead. 🔬Galaxy Tab S9 Ultra, one 1920×1080 movie row of 240
+  /// frames: 52 pictures made a second for 24 shown, the run at 7–18 fps.
+  void putBackMovieCel(BrushFrameKey key, BitmapSurface surface) {
+    key = _canonicalize(key);
+    if (_holdMovieCel(key, surface)) {
+      _readAnew(key);
+      _announcePixels();
+    }
+  }
+
+  /// Holds [surface] as [key]'s movie picture, the newest, and lets the
+  /// oldest go till they fit. False where [key] holds it already.
+  bool _holdMovieCel(BrushFrameKey key, BitmapSurface surface) {
     if (identical(_movieCels[key], surface)) {
-      return;
+      return false;
     }
     _releaseMovieCel(key);
     _movieCels[key] = surface;
@@ -932,7 +964,7 @@ class BrushFrameStore {
     }
     _movieCelHolders[surface] = holders + 1;
     _fitMovieCels();
-    _movieCelChanged(key);
+    return true;
   }
 
   /// Lets go of [key]'s movie picture because it is no longer the row's —
@@ -964,7 +996,8 @@ class BrushFrameStore {
   /// Lets the least recently used movie pictures go until they and the hot
   /// drawings fit the hot budget together — always keeping the newest, the
   /// one about to be drawn. A picture let go of keeps its revision: nothing
-  /// drawn with it is wrong, and the next ask decodes it again.
+  /// drawn with it is wrong, and the next ask decodes it again and puts it
+  /// back ([putBackMovieCel]).
   ///
   /// ⛔Not the shared LRU (board every-bounded-cache-is-one-lru — decided
   /// on storyboard-thumbnails-let-go-by-the-one-order, 2026-10-16): a
@@ -1908,6 +1941,7 @@ class BrushFrameStore {
   AnicelCelFileRef? _letTheKeptGo(BrushFrameKey key) {
     final inTheFile = _letTheFileRefGo(key);
     _dropCold(key);
+    _readThisMoment(key);
     return inTheFile;
   }
 
@@ -2054,12 +2088,21 @@ class BrushFrameStore {
   /// hot ones where no kept bytes are the cel's (an edited cel's are
   /// here). ⛔Never a hot cel still kept: that may be the very shell
   /// whose tile asks ([_readAgain]).
-  BitmapSurface? _asKept(BrushFrameKey key) {
+  BitmapSurface? _asKept(BrushFrameKey key) =>
+      _asKeptReadBy(key, _keptBlobOrNull);
+
+  /// [_asKept], its kept bytes read by [readKept]: [_keptBlobOrNull] for a
+  /// reader that takes a park that would not read for none this moment,
+  /// [_keptBlob] for a shell's tile, which is told ([_readAgain]).
+  BitmapSurface? _asKeptReadBy(
+    BrushFrameKey key,
+    AnicelCelBlob? Function(BrushFrameKey key) readKept,
+  ) {
     final hot = _bakedSurfaces[key];
     if (hot != null && _kept(key) == null) {
       return hot;
     }
-    final blob = _keptBlobOrNull(key);
+    final blob = readKept(key);
     return blob == null ? null : _behind(blob.toSurface());
   }
 
@@ -2100,9 +2143,49 @@ class BrushFrameStore {
       return null;
     }
     try {
-      return _read(kept);
+      final read = _read(kept);
+      _readThisMoment(key);
+      return read;
     } on FileSystemException {
+      _refusedThisMoment(key);
       throw _unread(key, kept);
+    }
+  }
+
+  /// The cels whose kept bytes would not read the last time they were
+  /// read ([_keptBlob]) — a park in the run's room or a stretch of the
+  /// project file a moment away —, each till a read of them reads or they
+  /// go ([_letTheKeptGo]): what the canvas says it could not read
+  /// (`UnreadCelsPill`) and the app reads again (`UnreadCelsReadAgain`).
+  ///
+  /// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-
+  /// read-Q6 a (유저 2026-12-18): 「읽지 못한 그림 n」 and read again every
+  /// two seconds. ⛔It stops no read: the next read of such a cel tries
+  /// again, as one read as nothing always has (`FramePictures._readNow`)
+  /// — it only tells. ↩️Such a cel was noted nowhere, so nothing could say
+  /// it (검증/서피스 12-18: the frame was white paper till the next
+  /// stroke).
+  Iterable<BrushFrameKey> get celsRefusedThisMoment => _refusedNow;
+  final Set<BrushFrameKey> _refusedNow = {};
+
+  /// Whether [key]'s kept bytes would not read the last time they were
+  /// read ([celsRefusedThisMoment]).
+  bool isRefusedThisMoment(BrushFrameKey key) =>
+      _refusedNow.contains(_canonicalize(key));
+
+  /// Bumps whenever [celsRefusedThisMoment] moves.
+  ValueListenable<int> get refusedThisMomentMoved => _refusedNowMoved;
+  final ValueNotifier<int> _refusedNowMoved = ValueNotifier<int>(0);
+
+  void _refusedThisMoment(BrushFrameKey key) {
+    if (_refusedNow.add(key)) {
+      _refusedNowMoved.value += 1;
+    }
+  }
+
+  void _readThisMoment(BrushFrameKey key) {
+    if (_refusedNow.remove(key)) {
+      _refusedNowMoved.value += 1;
     }
   }
 
@@ -2158,11 +2241,28 @@ class BrushFrameStore {
   /// this isolate going on between tries: true once the cel reads, its
   /// bytes thawed as a use keeps them ([_keepThawed]); false where they
   /// still would not.
+  ///
+  /// 🚨A picture in hand reads where what of it the engine let go reads
+  /// again, as an edit of it reads it ([whyItWouldNotReadNow]) — tried as
+  /// a held file is. ↩️Till 12-18 in hand was read: under a shell whose
+  /// slots went, its room held, 다시 읽기 answered true, the window went
+  /// down without a word, and the canvas stood black till the next stroke
+  /// asked again (검증/서피스 12-18 19:59, 2/2).
   Future<bool> readAgain(BrushFrameKey key) async {
     key = _canonicalize(key);
+    if (_bakedSurfaces.containsKey(key)) {
+      final unread = await BusyFile.refusalAwaited(
+        () => switch (_bakedSurfaces[key]) {
+          final hot? => whyItWouldNotReadNow(key, hot),
+          null => null,
+        },
+        busy: (unread) => unread.why == CelReadMiss.busy,
+      );
+      return unread == null && _readAnew(key);
+    }
     final kept = _kept(key);
-    if (kept == null || _bakedSurfaces.containsKey(key)) {
-      // In hand, or keeping nothing to read: it reads.
+    if (kept == null) {
+      // Keeping nothing to read: it reads.
       return _readAnew(key);
     }
     final AnicelCelBlob blob;
@@ -2183,16 +2283,21 @@ class BrushFrameStore {
     return _readAnew(key);
   }
 
-  /// [key] read anew by the hand ([readsAgainOf]): true.
+  /// [key] read anew ([readsAgainOf]): true. What was kept of the cels'
+  /// readings is asked again ([revisionsMoved]) — a frame read without
+  /// [key] is read with it now.
   bool _readAnew(BrushFrameKey key) {
     _readsAgain.update(key, (reads) => reads + 1, ifAbsent: () => 1);
+    _revisionsMoved += 1;
+    _readThisMoment(key);
     return true;
   }
 
-  /// How many times [key]'s kept bytes were read again by the hand
-  /// ([readAgain]) — what a note made of a read that failed holds till
-  /// besides the cel's content (`CelContentNotes`): a file that comes back
-  /// changes no content.
+  /// How many times [key]'s pixels came back within its content: its kept
+  /// bytes read again by the hand ([readAgain]), its movie picture decoded
+  /// again ([putBackMovieCel]) — what a note made of a read that failed
+  /// holds till besides the cel's content (`CelContentNotes`): a file that
+  /// comes back changes no content.
   int readsAgainOf(BrushFrameKey key) => _readsAgain[_canonicalize(key)] ?? 0;
   final Map<BrushFrameKey, int> _readsAgain = {};
 
@@ -2459,18 +2564,56 @@ class BrushFrameStore {
   /// cel's own, by its name. Refused where the cel has moved on with
   /// nothing held: a picture made of that shell is of a content nothing
   /// asks for.
+  ///
+  /// 🚨BYTES THAT WOULD NOT READ THIS MOMENT ARE SAID SO
+  /// ([CelUnreadableNow] — why, and which file), as every read of kept
+  /// bytes says it ([_keptBlob]): the cel has not moved on. ↩️Till 12-18
+  /// they read as none, and a shell's tile read while the run's room was
+  /// held threw 「a shell of a cel that has moved on was read」 out of a
+  /// frame's weighing, unheard, and out of a stroke, the stroke gone with
+  /// no word (검증/서피스 12-18 16:24).
   BitmapSurface _readAgain(_KeptBytes from, CanvasSize canvasSize) {
     from = from.read;
     final held = from.held;
     final surface = held != null
-        ? _readHeld(held)
+        ? _readHeldOrRefused(from.key, held)
         : identical(_keptBytes[from.key], from)
-        ? _asKept(from.key)
+        ? _asKeptReadBy(from.key, _keptBlob)
         : null;
     if (surface == null || surface.canvasSize != canvasSize) {
       throw StateError('a shell of a cel that has moved on was read');
     }
     return surface;
+  }
+
+  /// [_readHeld], thrown as [CelUnreadableNow] of [key] where [held]'s
+  /// file would not read: bytes held on in the run's room.
+  BitmapSurface _readHeldOrRefused(BrushFrameKey key, AnicelCelFileRef held) =>
+      _readHeld(held) ??
+      (throw CelUnreadableNow(
+        key,
+        why: CelReadMiss.of(held.filePath),
+        keptIn: CelKeptIn.runsRoom,
+      ));
+
+  /// Why [key]'s cel standing on [picture] — its hot picture, or one a way
+  /// out of its window would put on it — would not read this moment: the
+  /// tiles of it whose slots the engine let go read its kept bytes again
+  /// ([CelShells.readWhatWasLetGo]), and those refused ([CelUnreadableNow]);
+  /// null where they read, or every slot stands.
+  ///
+  /// 🚨Asked before an edit begins (`BrushFrameEditingCoordinator.
+  /// whyAnEditOfItIsRefused`) — its window, not its stroke gone mid-way.
+  CelUnreadableNow? whyItWouldNotReadNow(
+    BrushFrameKey key,
+    BitmapSurface picture,
+  ) {
+    try {
+      _celShells.readWhatWasLetGo(picture);
+      return null;
+    } on CelUnreadableNow catch (unread) {
+      return unread.askedAs(key);
+    }
   }
 
   /// The picture [held] names in the run's room, behind this store's
@@ -3108,9 +3251,14 @@ class BrushFrameStore {
     }
     _dropMovieCels();
     _letGoOfEveryCel();
+    _refusedNowMoved.dispose();
   }
 
   void _letGoOfEveryCel() {
+    if (_refusedNow.isNotEmpty) {
+      _refusedNow.clear();
+      _refusedNowMoved.value += 1;
+    }
     _frames.clear();
     _revisionsMoved += 1;
     clearDisplayCaches();

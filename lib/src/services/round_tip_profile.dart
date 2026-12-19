@@ -1,5 +1,8 @@
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../core/bounded_memo.dart';
 import '../models/brush_anti_alias.dart';
@@ -19,12 +22,16 @@ const double roundTipReachPastRim = 0.5;
 /// covers of that ([coverage]); what of it PILES where dabs overlap is the
 /// hardness alone, as the nearest of the square reads it ([pile]). The rest
 /// is edge, and sets how high a stroke may come there instead
-/// (`edgeCeiling`) — so a line's cross-section is one dab's, as Clip
-/// Studio's is.
+/// (dab.wgsl `dab_source`) — so a line's cross-section is one dab's, as
+/// Clip Studio's is.
 ///
-/// 🚨THE TABLES ARE THE LAW, not a cache of it: the kernels (Dart and C) and
-/// the reference all read these two tables the same way ([readAt]), and
-/// the closed form below only fills them — so they agree to the byte.
+/// 🚨THE TABLES ARE THE LAW, not a cache of it: the engine's kernel reads
+/// them (dab.wgsl `dab_entry`), and the closed form below only fills
+/// them — so every dab agrees to the byte. ↩️The Dart and C kernels read
+/// them too, and the CPU walk of a dab (`forEachBrushPixelCoverage`) and
+/// the CPU's own reads (`readAt` · `readSquareAt`, which `tipCoverageAt`
+/// and `tipPileAt` made) till 2026-12-17, when only tests read them; the
+/// tests read the entries themselves now.
 /// 🔬Read off a 2D stamp instead (the stamp cache's mask, a texel a pixel,
 /// sampled bilinearly) the profile blurred a second time: the 1px line came
 /// out 15% under the law and the 10px edge half as wide again (2026-10-25,
@@ -41,7 +48,7 @@ const double roundTipReachPastRim = 0.5;
 /// 표본을 보고 정한다」 → b 「작은 붓은 픽셀 면적을 정확히」): up to a radius of
 /// [squareReadRadius], a circle's tables are SQUARE ([rowLength]) — what a
 /// pixel's square covers of the profile, the square's whole area, read at
-/// its centre's (|dx|, |dy|) ([readSquareAt]) — so a dot lays the same ink
+/// its centre's (|dx|, |dy|) — so a dot lays the same ink
 /// wherever its centre falls. 📏Clip Studio's G펜 taps do (1px: 22 dots
 /// 0.526±0.024, centred 0.515 · off by over 0.3 px 0.530; 0.7 · 1.5 · 2px
 /// alike); read along the radius a 1px dot laid 0.48 at a pixel's centre
@@ -80,8 +87,8 @@ class RoundTipProfile {
   final Float64List pile;
 
   /// Entries a row of [coverage] and [pile] holds where they are SQUARE —
-  /// a small circle's, read at (|dx|, |dy|) ([readSquareAt]) — or 0 where
-  /// they run along the radius ([readAt]).
+  /// a small circle's, read at (|dx|, |dy|) — or 0 where they run along
+  /// the radius.
   final int rowLength;
 
   /// Entries per canvas pixel.
@@ -106,40 +113,68 @@ class RoundTipProfile {
     required bool antiAliasedCircle,
   }) {
     final square = antiAliasedCircle && radius <= squareReadRadius;
-    return _profiles.resolve(
-      (radius: radius, hardness: hardness, edge: edge, square: square),
-      () => square
-          ? _buildSquare(_RampPair(radius, hardness, edge))
-          : _build(radius, hardness, edge),
+    final key = (
+      radius: radius,
+      hardness: hardness,
+      edge: edge,
+      square: square,
     );
+    return _memoOf(key).resolve(key, () {
+      debugMadeHere += 1;
+      return _made(key);
+    });
   }
 
-  /// [table] at [distance], between its two nearest entries — the one read
-  /// every route makes.
-  @pragma('vm:prefer-inline')
-  double readAt(Float64List table, double distance) {
-    final x = distance * scale;
-    final i = x.toInt();
-    final low = table[i];
-    return low + (table[i + 1] - low) * (x - i);
+  /// How many profiles [of] has made on this isolate, and [madeAhead] has
+  /// handed a worker to make — so a test can say where one was made.
+  @visibleForTesting
+  static int debugMadeHere = 0;
+  @visibleForTesting
+  static int debugMadeAway = 0;
+
+  /// [ask]'s profile made afresh here, kept nowhere.
+  @visibleForTesting
+  static RoundTipProfile debugMadeAfresh(RoundTipAsk ask) =>
+      _made(_keyOf(ask));
+
+  /// The profiles of [asks] that none has asked [of] for yet, made on a
+  /// worker isolate and kept here as [of] keeps its own — so a stroke that
+  /// asks for one finds it made. Done once they are kept; one [of] built
+  /// meanwhile stays (the same bytes: the same code made both).
+  ///
+  /// 🚨WHY (card push-every-hot-path-to-the-gpus-limit, 유저 「성능빠른게
+  /// 제일중요」): a small circle's square tables take 0.2–1 ms each to make
+  /// (the main PC, under test) and a pen's pressure reaches every size the
+  /// stamp cache resolves to — 🔬2026-12-17, the first pressure stroke of
+  /// Brush Pen made 17 of them, 8.8 ms, on the UI's thread over its first
+  /// frames, and Hard Round's 26.8 (the first ever, the JIT cold); the same
+  /// stroke again made none. Made ahead (`penTipsMadeAhead`), the stroke
+  /// makes none at all.
+  static Future<void> madeAhead(List<RoundTipAsk> asks) async {
+    final unmade = {
+      for (final ask in asks)
+        if (_keyOf(ask) case final key
+            when !_memoOf(key).holds(key) && !_onTheirWay.contains(key))
+          key,
+    }.toList();
+    if (unmade.isEmpty) {
+      return;
+    }
+    _onTheirWay.addAll(unmade);
+    debugMadeAway += unmade.length;
+    try {
+      final made = await Isolate.run(
+        () => [for (final key in unmade) _made(key)],
+        debugName: 'round tips made ahead',
+      );
+      for (final (index, key) in unmade.indexed) {
+        _memoOf(key).resolve(key, () => made[index]);
+      }
+    } finally {
+      _onTheirWay.removeAll(unmade);
+    }
   }
 
-  /// A square [table] ([rowLength]) at ([across], [down]) — both at or
-  /// past 0 and short of [reach] — between its four nearest entries: along
-  /// the row, then down — the one read every route makes.
-  @pragma('vm:prefer-inline')
-  double readSquareAt(Float64List table, double across, double down) {
-    final x = across * scale;
-    final y = down * scale;
-    final i = x.toInt();
-    final j = y.toInt();
-    final alongRow = x - i;
-    final above = j * rowLength + i;
-    final below = above + rowLength;
-    final top = table[above] + (table[above + 1] - table[above]) * alongRow;
-    final bottom = table[below] + (table[below + 1] - table[below]) * alongRow;
-    return top + (bottom - top) * (y - j);
-  }
 }
 
 /// The largest radius a circle is read by its square's whole area at
@@ -151,13 +186,51 @@ const double squareReadRadius = 2.5;
 const double _entriesPerPixel = 16.0;
 const double _mostEntries = 4096.0;
 
+/// What [RoundTipProfile.of] is asked for: a round tip of [radius] at
+/// [hardness] under [edge], and whether it is an anti-aliased circle (one
+/// up to [squareReadRadius] is read by area).
+typedef RoundTipAsk = ({
+  double radius,
+  double hardness,
+  BrushTipEdge edge,
+  bool antiAliasedCircle,
+});
+
+typedef _ProfileKey = ({
+  double radius,
+  double hardness,
+  BrushTipEdge edge,
+  bool square,
+});
+
+_ProfileKey _keyOf(RoundTipAsk ask) => (
+  radius: ask.radius,
+  hardness: ask.hardness,
+  edge: ask.edge,
+  square: ask.antiAliasedCircle && ask.radius <= squareReadRadius,
+);
+
+RoundTipProfile _made(_ProfileKey key) => key.square
+    ? _buildSquare(_RampPair(key.radius, key.hardness, key.edge))
+    : _build(key.radius, key.hardness, key.edge);
+
+BoundedMemo<_ProfileKey, RoundTipProfile> _memoOf(_ProfileKey key) =>
+    key.square ? _squares : _radials;
+
 /// A stroke at a few sizes builds a few profiles; a pressure sweep through
 /// the stamp cache's size steps builds one per step.
-final BoundedMemo<
-  ({double radius, double hardness, BrushTipEdge edge, bool square}),
-  RoundTipProfile
->
-_profiles = BoundedMemo(256);
+///
+/// ⛔TWO MEMOS, the small circles' apart: a big brush's pressure sweep makes
+/// a radial table at every quarter pixel it reaches (4 µs each), and in one
+/// memo they started it over and let the square tables go (0.2–1 ms each,
+/// made ahead — [RoundTipProfile.madeAhead]).
+final BoundedMemo<_ProfileKey, RoundTipProfile> _radials = BoundedMemo(256);
+final BoundedMemo<_ProfileKey, RoundTipProfile> _squares = BoundedMemo(256);
+
+/// The profiles a worker is making ([RoundTipProfile.madeAhead]): asked
+/// again before it is done — a slider dragged through a brush's sizes asks
+/// at every move — none is made twice.
+final Set<_ProfileKey> _onTheirWay = {};
 
 RoundTipProfile _build(double radius, double hardness, BrushTipEdge edge) {
   final shape = _RampPair(radius, hardness, edge);
@@ -205,12 +278,15 @@ RoundTipProfile _buildSquare(_RampPair radial) {
   // point — a square's area is four of them.
   final n = count + half;
   final quarter = Float64List(n * n);
-  for (var b = 1; b < n; b += 1) {
-    final yTop = b / scale;
-    var running = 0.0;
-    for (var a = 1; a < n; a += 1) {
-      running += _cellArea(pieces, (a - 1) / scale, a / scale, yTop);
-      quarter[b * n + a] = running;
+  // Column by column, each row's running sum carried across: a cell's
+  // columns are set once and read to every row's top ([_Cell]).
+  final running = Float64List(n);
+  final cell = _Cell(pieces);
+  for (var a = 1; a < n; a += 1) {
+    cell.over((a - 1) / scale, a / scale);
+    for (var b = 1; b < n; b += 1) {
+      running[b] += cell.areaTo(b / scale);
+      quarter[b * n + a] = running[b];
     }
   }
   // The profile is even along both axes, so a corner across one is the
@@ -264,38 +340,93 @@ const _weights = [
   0.3478548451374538,
 ];
 
-/// The profile [pieces] lay over [x0, x1] × [0, yTop] — Gauss along x,
-/// closed form along y.
-double _cellArea(List<_Piece> pieces, double x0, double x1, double yTop) {
-  final middle = (x0 + x1) / 2;
-  final halfWidth = (x1 - x0) / 2;
-  var sum = 0.0;
-  for (var k = 0; k < 4; k += 1) {
-    sum +=
-        _weights[k] *
-        _columnArea(pieces, middle + halfWidth * _nodes[k], yTop);
-  }
-  return sum * halfWidth;
-}
+/// What the profile [_pieces] lay over a cell `[x0, x1] × [0, yTop]`
+/// ([over], then [areaTo]) — Gauss along x, closed form along y.
+///
+/// 🔢A cell is read to many tops and only its top moves
+/// ([_buildSquare]'s rows): each column's ends of each piece, and the
+/// roots there, stay — so they are worked once, as the cell is set, and a
+/// top costs one root more. The sums run as they ran when each top worked
+/// them all again, so the tables are the same to the byte. 🔬Main PC (test
+/// VM), 2026-12-17: a small circle's tables took 0.2–1 ms to build, nine
+/// in ten of it these roots.
+final class _Cell {
+  _Cell(this._pieces)
+    : _from = Float64List(_nodes.length * _pieces.length),
+      _to = Float64List(_nodes.length * _pieces.length),
+      _rootFrom = Float64List(_nodes.length * _pieces.length),
+      _rootTo = Float64List(_nodes.length * _pieces.length);
 
-/// `∫₀^yTop` of the profile [pieces] at `√(x² + y²)` along y.
-double _columnArea(List<_Piece> pieces, double x, double yTop) {
-  final xx = x * x;
-  var sum = 0.0;
-  for (final piece in pieces) {
-    if (piece.to <= x) {
-      continue;
+  final List<_Piece> _pieces;
+
+  /// Each column's x ([_nodes]) and the cell's half width.
+  final Float64List _x = Float64List(_nodes.length);
+  double _halfWidth = 0;
+
+  /// Where along y each piece starts and ends in each column, and
+  /// `∫₀ʸ √(x² + t²) dt` ([_root]) there — column by column, piece by
+  /// piece; a piece the column lies past starts where it ends.
+  final Float64List _from;
+  final Float64List _to;
+  final Float64List _rootFrom;
+  final Float64List _rootTo;
+
+  /// The cell over [x0, x1].
+  void over(double x0, double x1) {
+    final middle = (x0 + x1) / 2;
+    _halfWidth = (x1 - x0) / 2;
+    for (var k = 0; k < _nodes.length; k += 1) {
+      final x = middle + _halfWidth * _nodes[k];
+      _x[k] = x;
+      final xx = x * x;
+      for (var p = 0; p < _pieces.length; p += 1) {
+        final piece = _pieces[p];
+        final at = k * _pieces.length + p;
+        if (piece.to <= x) {
+          _from[at] = double.infinity;
+          _to[at] = double.infinity;
+          continue;
+        }
+        final y0 = piece.from <= x
+            ? 0.0
+            : math.sqrt(piece.from * piece.from - xx);
+        final y1 = math.sqrt(piece.to * piece.to - xx);
+        _from[at] = y0;
+        _to[at] = y1;
+        _rootFrom[at] = _root(x, y0);
+        _rootTo[at] = _root(x, y1);
+      }
     }
-    final y0 = piece.from <= x
-        ? 0.0
-        : math.sqrt(piece.from * piece.from - xx);
-    final y1 = math.min(yTop, math.sqrt(piece.to * piece.to - xx));
-    if (y1 <= y0) {
-      continue;
-    }
-    sum += piece.a * (y1 - y0) + piece.b * (_root(x, y1) - _root(x, y0));
   }
-  return sum;
+
+  /// The cell to [yTop].
+  double areaTo(double yTop) {
+    var sum = 0.0;
+    for (var k = 0; k < _nodes.length; k += 1) {
+      sum += _weights[k] * _columnTo(k, yTop);
+    }
+    return sum * _halfWidth;
+  }
+
+  /// `∫₀^yTop` of the profile at `√(x² + y²)` along y, in column [k].
+  double _columnTo(int k, double yTop) {
+    final x = _x[k];
+    double? rootTop;
+    var sum = 0.0;
+    for (var p = 0; p < _pieces.length; p += 1) {
+      final at = k * _pieces.length + p;
+      final y0 = _from[at];
+      final end = _to[at];
+      final y1 = math.min(yTop, end);
+      if (y1 <= y0) {
+        continue;
+      }
+      final root1 = y1 < end ? (rootTop ??= _root(x, yTop)) : _rootTo[at];
+      final piece = _pieces[p];
+      sum += piece.a * (y1 - y0) + piece.b * (root1 - _rootFrom[at]);
+    }
+    return sum;
+  }
 }
 
 /// `∫₀ʸ √(x² + t²) dt`.
@@ -310,9 +441,11 @@ double _root(double x, double y) {
 /// What a level line's pixel column holds of the profile [pieces] read by
 /// AREA: the strip |x| < ½ of it, whole.
 double _stripArea(List<_Piece> pieces) {
+  final cell = _Cell(pieces);
   var sum = 0.0;
-  for (var cell = 0; cell < 8; cell += 1) {
-    sum += _cellArea(pieces, cell / 16, (cell + 1) / 16, double.infinity);
+  for (var column = 0; column < 8; column += 1) {
+    cell.over(column / 16, (column + 1) / 16);
+    sum += cell.areaTo(double.infinity);
   }
   return 4 * sum;
 }

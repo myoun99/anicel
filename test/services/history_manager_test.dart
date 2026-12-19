@@ -1,4 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/cels_ahead.dart' show CelsReadFirst;
 import 'package:anicel/src/services/command.dart';
 import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/services/history_run.dart';
@@ -8,6 +16,7 @@ void main() {
   _pressureTests();
   _lineTests();
   _runTests();
+  _unreadTests();
   group('HistoryManager', () {
     test('starts empty', () {
       final historyManager = HistoryManager();
@@ -437,6 +446,45 @@ class _Scope implements HistoryStepScope {
   Object? redo(void Function() write) => execute(write);
 }
 
+// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read-
+// Q3 a (유저 2026-12-17: 「취소는 아무것도 안 바꾼다」) — card ⓐ · ⓐ-2 (공통
+// 12-17 · 12-18): ↩️a step was taken off its stack and then stopped on a
+// cel that would not read — gone from both stacks, or from its line.
+void _unreadTests() {
+  group('🚨a step whose cels would not read stays where it stood', () {
+    test('an undo and a redo — on its stack, none of it taken', () {
+      final history = HistoryManager();
+      final step = _UnreadStep();
+      history.execute(step);
+
+      step.unread = true;
+      expect(history.undo, throwsA(isA<CelUnreadableNow>()));
+      expect((history.undoCount, history.redoCount, step.undoCount), (1, 0, 0));
+      step.unread = false;
+      history.undo();
+
+      step.unread = true;
+      expect(history.redo, throwsA(isA<CelUnreadableNow>()));
+      expect(
+        (history.undoCount, history.redoCount, step.executeCount),
+        (0, 1, 1),
+      );
+    });
+
+    test('a line\'s take-back — on the line, none of it taken', () {
+      final history = HistoryManager();
+      final line = history.gestures.open('Sweep');
+      final step = _UnreadStep();
+      history.execute(step);
+
+      step.unread = true;
+      expect(() => line.takeBack(1), throwsA(isA<CelUnreadableNow>()));
+      expect((line.written, step.undoCount), (1, 0));
+      line.close();
+    });
+  });
+}
+
 void _runTests() {
   // F-377 (유저 2026-10-17): 「변형 상태는 모두 기본적으로 그걸 따르도록」
   // — a hold's steps take undo one at a time while it is held, and are ONE
@@ -677,6 +725,33 @@ class _HeavyCommand implements Command, RetainedBytesCommand {
 
   @override
   void undo() {}
+}
+
+/// A step that reads a cel first — one that would not read while [unread].
+class _UnreadStep extends _FakeCommand implements ReadsCelsFirst {
+  bool unread = false;
+
+  static const _cel = BrushFrameKey(
+    projectId: ProjectId('p'),
+    trackId: TrackId('t'),
+    cutId: CutId('c'),
+    layerId: LayerId('l'),
+    frameId: FrameId('f'),
+  );
+
+  @override
+  void readCelsFirst(CelsReadFirst cels, {required bool undo}) {
+    if (unread) {
+      throw CelUnreadableNow(
+        _cel,
+        why: CelReadMiss.gone,
+        keptIn: CelKeptIn.runsRoom,
+      );
+    }
+  }
+
+  @override
+  void visitCels(void Function(BrushFrameKey cel) visit) => visit(_cel);
 }
 
 class _FakeCommand implements Command {

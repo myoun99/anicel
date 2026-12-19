@@ -98,8 +98,8 @@ final class ExportHandOver extends ExportDestination {
 }
 
 /// APP-side export UI state (출력 UI v10): the per-tab presets, the last
-/// used spec per tab, the folder the last export was asked a place in and
-/// the drawer states.
+/// used spec per tab, the tab last stood on, the folder the last export
+/// was asked a place in and the drawer states.
 /// App state, not project state — presets are the user's own vocabulary
 /// and follow the machine; per-cut manual exceptions are project data
 /// (`ExportProjectOverrides`).
@@ -107,6 +107,7 @@ class AppExportSettings {
   AppExportSettings({
     List<ExportPreset> presets = const [],
     this.lastSpecs = const ExportTabSpecs(),
+    this.lastTab = ExportTab.sequence,
     this.lastFolder,
     this.presetsDrawerOpen = true,
     this.queueDrawerOpen = true,
@@ -114,6 +115,10 @@ class AppExportSettings {
 
   final List<ExportPreset> presets;
   final ExportTabSpecs lastSpecs;
+
+  /// The tab the window last stood on — the one it opens on (🗣️F-719,
+  /// 유저 2026-12-16: 「출력창 열때 마지막 탭 기억해서 그 탭 열려있도록」).
+  final ExportTab lastTab;
 
   /// The folder the last place an export was asked stands in
   /// ([ExportPlace.folderPath]); null until the first.
@@ -141,12 +146,14 @@ class AppExportSettings {
   AppExportSettings copyWith({
     List<ExportPreset>? presets,
     ExportTabSpecs? lastSpecs,
+    ExportTab? lastTab,
     Object? lastFolder = _unset,
     bool? presetsDrawerOpen,
     bool? queueDrawerOpen,
   }) => AppExportSettings(
     presets: presets ?? this.presets,
     lastSpecs: lastSpecs ?? this.lastSpecs,
+    lastTab: lastTab ?? this.lastTab,
     lastFolder: identical(lastFolder, _unset)
         ? this.lastFolder
         : lastFolder as String?,
@@ -157,6 +164,7 @@ class AppExportSettings {
   Map<String, dynamic> toJson() => {
     'presets': [for (final preset in presets) preset.toJson()],
     'lastSpecs': lastSpecs.toJson(),
+    if (lastTab != ExportTab.sequence) 'lastTab': lastTab.jsonValue,
     'lastLocation': ?lastFolder,
     if (!presetsDrawerOpen) 'presetsDrawerOpen': false,
     if (!queueDrawerOpen) 'queueDrawerOpen': false,
@@ -174,6 +182,7 @@ class AppExportSettings {
       lastSpecs: json['lastSpecs'] == null
           ? const ExportTabSpecs()
           : ExportTabSpecs.fromJson(json['lastSpecs'] as Map<String, dynamic>),
+      lastTab: ExportTab.fromJsonOrNull(json['lastTab']) ?? ExportTab.sequence,
       // A path. What a build wrote while the place was chosen ahead — the
       // path beside its token, or `handOver` and no folder at all — reads
       // as nothing remembered: the next window opens where the system
@@ -193,6 +202,7 @@ class AppExportSettings {
       other is AppExportSettings &&
           listEquals(other.presets, presets) &&
           other.lastSpecs == lastSpecs &&
+          other.lastTab == lastTab &&
           other.lastFolder == lastFolder &&
           other.presetsDrawerOpen == presetsDrawerOpen &&
           other.queueDrawerOpen == queueDrawerOpen;
@@ -201,6 +211,7 @@ class AppExportSettings {
   int get hashCode => Object.hash(
     Object.hashAll(presets),
     lastSpecs,
+    lastTab,
     lastFolder,
     presetsDrawerOpen,
     queueDrawerOpen,

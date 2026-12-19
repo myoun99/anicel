@@ -194,9 +194,9 @@ void main() {
     final oldSize = referenceOf(s, source).pictureSize;
 
     final answer = await tester.runAsync(
-      () => s.importDoors.swapReference(layerId: copy.layerId, path: next),
+      () => s.importDoors.swapReference(layerIds: [copy.layerId], path: next),
     );
-    expect(answer, isA<ReferenceLaid>());
+    expect(answer?.single, isA<ReferenceLaid>());
 
     for (final use in [source, copy]) {
       expect(referenceOf(s, use).assetPath, next, reason: '$use');
@@ -234,7 +234,7 @@ void main() {
       'keeps the picture the swap gave it', (tester) async {
     final (:s, :source, :copy, old: _, :next) = await linked(tester);
     await tester.runAsync(
-      () => s.importDoors.swapReference(layerId: copy.layerId, path: next),
+      () => s.importDoors.swapReference(layerIds: [copy.layerId], path: next),
     );
     s.selectCut(source.cutId);
     await tester.pump();
@@ -290,7 +290,7 @@ void main() {
       final before = madeOfSource();
 
       await tester.runAsync(
-        () => s.importDoors.swapReference(layerId: copy.layerId, path: next),
+        () => s.importDoors.swapReference(layerIds: [copy.layerId], path: next),
       );
       final swapped = madeOfSource();
       expect(swapped, isNot(before));

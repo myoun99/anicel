@@ -111,6 +111,12 @@ class FlutterWindow : public Win32Window {
   // move with a button down no mouse pressed (IsAMoveNoMouseMade).
   bool pointer_press_held_ = false;
 
+  // Whether a pen or a finger came up off the view and the mouse echo
+  // Windows sends after it has not come yet — what tells that echo, handed
+  // to this window while a dialog blocks it, from a real click there
+  // (IsAClickOnABlockedWindow, F-718).
+  bool echo_owed_ = false;
+
   // The project to run.
   flutter::DartProject project_;
 

@@ -61,10 +61,13 @@ import 'still_raster.dart' show PaintsOnATick, TickSceneLayer;
 /// repainted 17 boundaries, measured). So the layer is built once per
 /// child and handed back whole while the child is the same widget.
 class TickLayer extends StatefulWidget {
-  const TickLayer({super.key, required Widget this.child})
-    : _kind = _Kind.built,
-      facts = null,
-      builder = null;
+  const TickLayer({
+    super.key,
+    required Widget this.child,
+    this.alwaysLive = false,
+  }) : _kind = _Kind.built,
+       facts = null,
+       builder = null;
 
   /// A built tick that KEEPS ITSELF: what [builder] makes, handed back
   /// whole while [facts] are what it was made from — THE keep
@@ -85,7 +88,8 @@ class TickLayer extends StatefulWidget {
     required this.facts,
     required WidgetBuilder this.builder,
   }) : _kind = _Kind.built,
-       child = null;
+       child = null,
+       alwaysLive = false;
 
   /// A layer whose ticks are HEARD — what moves on it listens to its tick
   /// and lays out or paints itself (a canvas tool cursor), so nothing is
@@ -102,10 +106,13 @@ class TickLayer extends StatefulWidget {
   /// host's, and a toolbar handed back as it was touches nothing. ↩️The
   /// tick the bar heard was its counter's line (`TickText`), until F-463
   /// took the counter off.
-  const TickLayer.heard({super.key, required Widget this.child})
-    : _kind = _Kind.heard,
-      facts = null,
-      builder = null;
+  const TickLayer.heard({
+    super.key,
+    required Widget this.child,
+    this.alwaysLive = false,
+  }) : _kind = _Kind.heard,
+       facts = null,
+       builder = null;
 
   /// A panel's HOST on a layer of its own — laid out, painted and described
   /// alone, as a tick is, for the same reasons — that a still region keeps
@@ -132,10 +139,37 @@ class TickLayer extends StatefulWidget {
   const TickLayer.host({super.key, required Widget this.child})
     : _kind = _Kind.host,
       facts = null,
-      builder = null;
+      builder = null,
+      alwaysLive = false;
 
   /// What the layer holds — or null where it keeps what [builder] makes.
   final Widget? child;
+
+  /// 🚨WHAT A PICK MOVES IS DRAWN LIVE — the stand, the cursor, a sweep's
+  /// bands: a tick a still region draws in every frame and never takes into
+  /// its image ([TickSceneLayer.alwaysLive]), as what a pointer lights is
+  /// (`LiveSheet`). Fixed for the layer's life.
+  ///
+  /// 🔬Card a-row-pick-breaks-the-timeline-dock-image (12-18): a tick that
+  /// stood still long enough is folded into the region's image, so the
+  /// next pick that moved it was a change of the region — the timeline's
+  /// dock taken again whole in the press's own frame, and again in a gap
+  /// once the tick stood still. A rail click moved the grid sheet's row
+  /// grounds, the cursor layer and the rows' selection bands; a frame
+  /// picked, the ruler's cursor and its writing; a pick on the conte's
+  /// rail, its standing cell, its playhead's tint and its ruler's end
+  /// marks, built again with the panel (a widget probe, HomePage at
+  /// 2544×1361 and 1600×1200 — `a_click_on_a_row_repaints_only_its_ticks_
+  /// test` holds it). One take is 1.6–2.0 ms on Windows and grows with the
+  /// region's pixels on the Surface — 18–31 ms for 3.0–3.7 M
+  /// ([StillRaster]).
+  ///
+  /// ⚠️Only what is LIGHT: a live tick is drawn whole in every frame the
+  /// region draws, a stroke's included — `LiveSheet`'s ⛔ on a strip's
+  /// content on a tick. What is heavy and follows a pick stands in a still
+  /// region of its own under it (the grid sheet's standing rows,
+  /// `TimelineRowsGridSheet`).
+  final bool alwaysLive;
 
   /// What [builder]'s child is made from ([TickLayer.kept]).
   final Object? facts;
@@ -183,8 +217,14 @@ class _TickLayerState extends State<TickLayer> {
     return Semantics(
       container: true,
       child: switch (widget._kind) {
-        _Kind.built => _TickBoundary(child: _laidOutAlone((_, _) => child)),
-        _Kind.heard => _TickBoundary(child: child),
+        _Kind.built => _TickBoundary(
+          alwaysLive: widget.alwaysLive,
+          child: _laidOutAlone((_, _) => child),
+        ),
+        _Kind.heard => _TickBoundary(
+          alwaysLive: widget.alwaysLive,
+          child: child,
+        ),
         _Kind.host => LaidOutAlone(builder: (_, _) => child),
       },
     );
@@ -249,16 +289,34 @@ class LaidOutAlone extends StatelessWidget {
 /// between its strata rather than in them ([TickSceneLayer]) — so a region
 /// holding a tick stays still while it moves.
 class _TickBoundary extends SingleChildRenderObjectWidget {
-  const _TickBoundary({required super.child});
+  const _TickBoundary({required super.child, this.alwaysLive = false});
+
+  final bool alwaysLive;
 
   @override
   RenderTickBoundary createRenderObject(BuildContext context) =>
-      RenderTickBoundary();
+      RenderTickBoundary(alwaysLive: alwaysLive);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderTickBoundary renderObject,
+  ) {
+    assert(
+      renderObject.alwaysLive == alwaysLive,
+      'A tick is live or not for its layer\'s life ([TickLayer.alwaysLive]).',
+    );
+  }
 }
 
 class RenderTickBoundary extends RenderRepaintBoundary with PaintsOnATick {
+  RenderTickBoundary({this.alwaysLive = false});
+
+  final bool alwaysLive;
+
   @override
-  TickSceneLayer tickOf(Size size) => TickSceneLayer(size: size);
+  TickSceneLayer tickOf(Size size) =>
+      TickSceneLayer(size: size, alwaysLive: alwaysLive);
 }
 
 /// The marks a tick moves over a [Stack] — each a `Positioned` of that stack's
@@ -270,9 +328,12 @@ class RenderTickBoundary extends RenderRepaintBoundary with PaintsOnATick {
 /// repainted the panel around them. The fill is what makes the layer's
 /// constraints tight, so it keeps the layout in.
 class TickOverlay extends StatelessWidget {
-  const TickOverlay({super.key, required List<Widget> this.children})
-    : facts = null,
-      keptChildren = null;
+  const TickOverlay({
+    super.key,
+    required List<Widget> this.children,
+    this.alwaysLive = false,
+  }) : facts = null,
+       keptChildren = null;
 
   /// The marks on a layer that keeps itself ([TickLayer.kept]): made by
   /// [keptChildren], again only when [facts] change.
@@ -280,16 +341,23 @@ class TickOverlay extends StatelessWidget {
     super.key,
     required this.facts,
     required List<Widget> Function() this.keptChildren,
-  }) : children = null;
+  }) : children = null,
+       alwaysLive = false;
 
   final List<Widget>? children;
+
+  /// Whether the layer is drawn live ([TickLayer.alwaysLive]).
+  final bool alwaysLive;
   final Object? facts;
   final List<Widget> Function()? keptChildren;
 
   @override
   Widget build(BuildContext context) => Positioned.fill(
     child: switch (keptChildren) {
-      null => TickLayer(child: Stack(children: children!)),
+      null => TickLayer(
+        alwaysLive: alwaysLive,
+        child: Stack(children: children!),
+      ),
       final made => TickLayer.kept(
         facts: facts,
         builder: (_) => Stack(children: made()),

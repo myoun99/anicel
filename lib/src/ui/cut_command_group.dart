@@ -14,6 +14,7 @@ import 'dialogs/behind_the_wait_window.dart';
 import 'dialogs/dialog_verb.dart';
 import 'dialogs/canvas_size_dialog.dart';
 import 'dialogs/new_cut_dialog.dart';
+import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import 'editor_session_manager.dart';
 import 'session/canvas_adjust.dart';
 import 'shortcuts/editor_action_icons.dart' show editorActionIcon;
@@ -326,7 +327,7 @@ List<PanelFlyoutEntry> cutMenuEntries(
         icon: editorActionIcon(id),
         enabled: session.cutsIntoNewProjects.canSplit,
         onSelected: () => unawaited(
-          _splitCutsInHand(context, session, id, oneEach: oneEach),
+          splitCutsInHand(context, session, id, oneEach: oneEach),
         ),
       ),
     // NO push/pull here any more: it is ONE verb aimed at whatever is
@@ -345,7 +346,13 @@ List<PanelFlyoutEntry> cutMenuEntries(
 /// The cuts in hand split out into new projects (I-227) behind the app's
 /// wait window, under [actionId]'s name — refused, as a copy is, where one
 /// holds a row this build has no word for.
-Future<void> _splitCutsInHand(
+///
+/// 🚨A picture of theirs that would not read this moment stops the split
+/// before a project is made (their pictures are thawed first,
+/// [CutsIntoNewProjects.split]), and is asked of
+/// ([takePastAnUnreadPicture] — -Q3 a: 취소 · 다시 읽기, split anew once
+/// it reads). ↩️It threw past the window, said to no one.
+Future<void> splitCutsInHand(
   BuildContext context,
   EditorSessionManager session,
   String actionId, {
@@ -355,9 +362,13 @@ Future<void> _splitCutsInHand(
   if (split.handHoldsUnreadRows) {
     return refuseForUnreadRows(context);
   }
-  return AppWaitWindow.working(editorActionLabel(actionId)).standBehind<void>(
+  return takePastAnUnreadPicture(
     context,
-    (report) => split.split(oneEach: oneEach, report: report),
+    () => AppWaitWindow.working(editorActionLabel(actionId)).standBehind<void>(
+      context,
+      (report) => split.split(oneEach: oneEach, report: report),
+    ),
+    unread: session.unreadPictures,
   );
 }
 

@@ -359,7 +359,6 @@ void main() {
           'keyOperation': 0,
           'keyColor': 0xFF808080,
           'tolerance': 40,
-          'amount': 100,
         }),
       ];
       final row = CanvasActiveLayerRow(opacity: 1, effects: keys);

@@ -209,10 +209,16 @@ class _CanvasPanelSelection {
     if (coordinator == null) {
       return null;
     }
+    // Every cel underfoot is lifted as it stands — where its picture reads:
+    // a lift refused leaves the shape liftable, the shell's window up.
+    final underfoot = _state._celsUnderfoot();
+    if (!_state._anEditMayBegin([for (final under in underfoot) under.key])) {
+      return null;
+    }
     final liftId = '${DateTime.now().microsecondsSinceEpoch}';
     final cels = <_LiftedCel>[];
     final floats = <LiftedFloat>[];
-    for (final under in _state._celsUnderfoot()) {
+    for (final under in underfoot) {
       final cut = _cutAtThePress(
         coordinator,
         under,
@@ -236,17 +242,7 @@ class _CanvasPanelSelection {
           holed: holed,
         ),
       );
-      final showsOn = ownSlot ?? _state._activeRowFloatSlot;
-      final (:stampDab, :surface) = _floatAtThePress(cut, under);
-      floats.add((
-        stampDab: stampDab,
-        surface: surface,
-        showsOn: showsOn,
-        // Landed in a row only where a row shows it.
-        landsOn: showsOn == null
-            ? null
-            : _CelUnderFloat(_state._lift, under.key),
-      ));
+      floats.add(_floatShown(cut, under, ownSlot));
     }
     if (cels.isEmpty) {
       return null;
@@ -261,6 +257,26 @@ class _CanvasPanelSelection {
     );
     _state._rebuild(() {});
     return (liftToken: token, floats: floats);
+  }
+
+  /// [cut]'s float as [under] shows it while it is lifted: in [ownSlot],
+  /// or the live row's where it has none of its own.
+  LiftedFloat _floatShown(
+    _Cut cut,
+    _Underfoot under,
+    SelectionFloatOverlay? ownSlot,
+  ) {
+    final showsOn = ownSlot ?? _state._activeRowFloatSlot;
+    final (:stampDab, :surface) = _floatAtThePress(cut, under);
+    return (
+      stampDab: stampDab,
+      surface: surface,
+      showsOn: showsOn,
+      // Landed in a row only where a row shows it.
+      landsOn: showsOn == null
+          ? null
+          : _CelUnderFloat(_state._lift, under.key),
+    );
   }
 
   /// The mask a lift cuts with now.
@@ -509,7 +525,15 @@ class _CanvasPanelSelection {
     String liftId,
   ) async {
     final options = _maskOptions;
-    final surface = coordinator.currentSurfaceOf(under.key);
+    final BitmapSurface surface;
+    try {
+      surface = coordinator.currentSurfaceOf(under.key);
+    } on CelUnreadableNow {
+      // ⓒ as a refusal is: a cel whose picture would not read is left to
+      // the press, whose door puts up the window
+      // ([BrushCanvasPanel.anEditMayBegin]).
+      return run == _ahead.run;
+    }
     bool stands() =>
         run == _ahead.run &&
         identical(coordinator.currentSurfaceOf(under.key), surface);

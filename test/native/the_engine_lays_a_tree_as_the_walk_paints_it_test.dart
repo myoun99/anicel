@@ -34,10 +34,12 @@ import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/composite_tree_plan.dart';
 import 'package:anicel/src/native/engine_letters.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
+import 'package:anicel/src/native/plan_plugins.dart';
 import 'package:anicel/src/services/brush_stroke_blend.dart'
     show strokeBlendModeNativeId;
 import 'package:anicel/src/services/cut_frame_composite_plan.dart';
 import 'package:anicel/src/services/guide_geometry.dart';
+import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
 
 import '../helpers/an_effect_sampled.dart';
 import '../helpers/app_faces.dart';
@@ -229,16 +231,22 @@ void main() {
   }
 
   /// The straight pixels, row by row as the walk's are, of the plan [lay]
-  /// builds of tiles a hold holds.
-  Uint8List ran(void Function(GpuPlan plan, TileHold hold) lay) {
-    final ledger = EngineTileLedger(appGpuEngine);
-    addTearDown(ledger.pool.free);
-    final tiles = ledger.held((hold) {
+  /// builds of tiles a hold holds — of a ledger of its own, or of [ledger]
+  /// where one is named.
+  Uint8List ran(
+    void Function(GpuPlan plan, TileHold hold) lay, {
+    EngineTileLedger? ledger,
+  }) {
+    final tiling = ledger ?? EngineTileLedger(appGpuEngine);
+    if (ledger == null) {
+      addTearDown(tiling.pool.free);
+    }
+    final tiles = tiling.held((hold) {
       final plan = GpuPlan(appGpuEngine);
       addTearDown(plan.free);
       lay(plan, hold);
       final out = composite.run(
-        ledger.pool,
+        tiling.pool,
         plan,
         const [(0, 0), (1, 0)],
         (0, 0, canvas.width, canvas.height),
@@ -273,10 +281,15 @@ void main() {
   /// route folds its rows ([mapCompositeLeaves]) and lays its ground under
   /// them ([onUnderlay]) — on the canvas's paper, or on [paper] where one
   /// is named.
+  ///
+  /// [laid] meets each step run apart — a plug-in's, a camera lens blur's
+  /// — as if off, as a route that cannot wait lays it; [laidApart] runs
+  /// them, as one that can.
   Uint8List laid(
     List<CompositeNode<CutFrameCompositeLayer>> nodes,
     ui.Color ground, {
     ui.Rect? paper,
+    PlanPlugins? plugins,
   }) {
     final tree = onUnderlay<EngineRow>(
       mapCompositeLeaves<CutFrameCompositeLayer, EngineRow>(
@@ -300,9 +313,30 @@ void main() {
         hold: hold,
         paper: paper ?? canvas.canvasRect,
         letters: letters,
+        plugins: plugins,
       ),
+      // What a step run apart made lands in the app's (`landedApart`).
+      ledger: plugins == null ? null : EngineTileLedger.instance,
     );
   }
+
+  /// [laid] as a route that waits lays it: recorded again once each step
+  /// run apart it meets has run (`FxPluginStages.recordedThrough`).
+  Future<Uint8List> laidApart(
+    List<CompositeNode<CutFrameCompositeLayer>> nodes,
+    ui.Color ground,
+  ) => FxPluginStages.recordedThrough(
+    () => laid(
+      nodes,
+      ground,
+      plugins: (
+        steps: FxPluginStages.recording!,
+        composite: composite,
+        ofThePensFrame: false,
+      ),
+    ),
+    discard: (_) {},
+  );
 
   final colour = fx(EffectKind.hueSaturation, {
     'hue': 40,
@@ -314,7 +348,6 @@ void main() {
         'keyOperation': restores ? 1 : 0,
         'keyColor': 0xFF808080,
         'tolerance': tolerance,
-        'amount': 100,
       });
   final along = fx(EffectKind.directionalBlur, {
     'direction': 30,
@@ -890,12 +923,13 @@ void main() {
       };
 
   for (final MapEntry(key: name, value: (nodes, ground)) in chained.entries) {
-    test('$name is laid as the walk painted it', () {
+    test('$name is laid as the walk painted it', () async {
       // A chain's picture is kept as straight bytes from one op to the
       // next and to its draw's colour (rust/src/kernels/chain/mod.rs),
       // where the walk kept premultiplied ones: 3 apart at the most — one
-      // channel of an adjustment's at whole mix (measured 11-08).
-      asTheWalkPainted('chained/$name', laid(nodes, ground), 3);
+      // channel of an adjustment's at whole mix (measured 11-08). A lens
+      // blur runs apart (🗣️lens-blur-sends-every-band-in-one-submit-Q1 a).
+      asTheWalkPainted('chained/$name', await laidApart(nodes, ground), 3);
     });
   }
 
@@ -1449,7 +1483,7 @@ void main() {
   // ⏳A folder's chain in the blur map a posed row reads: the walk spreads
   // it on the canvas's grid, laid under the row's pose undone.
   test('a tree holding what the engine cannot lay yet is refused — a '
-      'folder\'s chain in the map a moved row reads', () {
+      'folder\'s chain in the map a moved row reads', () async {
     final reading = CompositeReadsRows(
       node: row(1, placement: moved(20, 10), effects: [lens(reads: {})]),
       rows: {
@@ -1463,6 +1497,6 @@ void main() {
         ],
       },
     );
-    expect(() => laid([reading], clear), throwsUnsupportedError);
+    await expectLater(laidApart([reading], clear), throwsUnsupportedError);
   });
 }

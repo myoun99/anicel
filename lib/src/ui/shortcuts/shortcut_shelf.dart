@@ -57,6 +57,9 @@ enum ShortcutShelf {
   eraserToolBrushes('Eraser Tool Brushes', tools, CanvasTool.eraser),
   texts('Texts', tools, CanvasTool.text),
   guides('Guides', tools, CanvasTool.guide),
+  // 🗣️F-714-Q4 (the place it asked of, 「캔버스 › 도구 아래 「도구
+  // 수정자」 줄들」, answered a): after the tools' rows.
+  toolModifiers('Tool modifiers', tools),
   blendModes('Blend modes', canvas),
   selection('Selection', canvas),
   edit('Edit', canvas),

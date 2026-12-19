@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/progress_share.dart';
+import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
@@ -9,6 +12,7 @@ import '../../services/editing/fx_bake_plan.dart' show ReferenceRidersTaking;
 import '../../services/reference_move_carried.dart' show ReferenceMoveCarried;
 import '../dialogs/app_confirm_dialog.dart' show NoticeDetails, showAppNotice;
 import '../dialogs/app_progress_dialog.dart';
+import '../dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import '../editor_session_manager.dart';
 import '../text/app_strings.dart';
 import 'merge_layer_rows.dart' show layBakedPictures;
@@ -64,7 +68,23 @@ int rasterizeCelCount(EditorSessionManager session, List<Layer> targets) {
 /// rows' one step already kept, asked of the whole press (I-120 ⑥-③, the
 /// Surface 2026-11-07: two rows baked, three undos). ↩️Each baked row was
 /// a step of its own, or more, until then.
+///
+/// 🚨A picture the press draws of that would not read this moment stops it
+/// before anything lets go ([_readFirst]), and is asked of
+/// ([takePastAnUnreadPicture] — -Q3 a: 취소 · 다시 읽기, pressed anew once
+/// it reads).
 Future<void> rasterizeReferenceRows(
+  BuildContext context,
+  EditorSessionManager session,
+  List<Layer> targets,
+) => takePastAnUnreadPicture(
+  context,
+  () => _rasterizeOnce(context, session, targets),
+  unread: session.unreadPictures,
+);
+
+/// [rasterizeReferenceRows]' press, taken once.
+Future<void> _rasterizeOnce(
   BuildContext context,
   EditorSessionManager session,
   List<Layer> targets,
@@ -142,6 +162,7 @@ Future<void> _behindTheWindow(
     runningLabel: strings.bakeProgressRunning,
     windowKey: const ValueKey<String>('reference-rasterize-progress'),
     task: (report) async {
+      _readFirst(session, cutId, baked);
       if (keyed.isNotEmpty) {
         session.editingCanvas.rasterizeLayerReferences(keyed);
       }
@@ -180,6 +201,46 @@ Future<void> _behindTheWindow(
   );
   if (left.isNotEmpty && context.mounted) {
     await _sayLeft(context, left);
+  }
+}
+
+/// 🚨Every cel picture the press draws of — each row [baked] takes where it
+/// shows it, and every row riding a row it lets go of — read before any
+/// row of the press lets go: one that would not read this moment throws
+/// its `CelUnreadableNow` with the project as it stood, so 취소 changes
+/// nothing (-Q3 a). Read as a use: the press works on these cels, and its
+/// bake finds them in hand — read once.
+///
+/// ↩️A bake read its row's cels as it came to it, after the rows before it
+/// had let go — and the riders' after their row had: a miss there left the
+/// press part-way, those rows let go and the rest still references.
+void _readFirst(
+  EditorSessionManager session,
+  CutId cutId,
+  List<_Baked> baked,
+) {
+  final store = session.renderCaches.brushFrameStore;
+  void readEach(Cut cut, Layer row) {
+    for (final frame in row.frames) {
+      store.bakedSurfaceOrNone(
+        session.brushFrameKeyForCut(cut, row.id, frame.id),
+      );
+    }
+  }
+
+  final cut = session.cutById(cutId);
+  if (cut == null) {
+    return;
+  }
+  for (final (:row, :framed) in baked) {
+    if (!framed) {
+      readEach(cut, row);
+    }
+    final riders = session.layerMerging.referenceRidersOf(cutId, row.id);
+    for (final (cut: ridden, :rider)
+        in riders?.ridersDrawn ?? const <({Cut cut, Layer rider})>[]) {
+      readEach(ridden, rider);
+    }
   }
 }
 

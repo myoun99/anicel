@@ -69,6 +69,8 @@ final class WavePeaks extends Opaque {}
 
 final class DabTexture extends Opaque {}
 
+final class DabTable extends Opaque {}
+
 final class Stroke extends Opaque {}
 
 final class StampPicture extends Opaque {}
@@ -153,11 +155,9 @@ final class DabSpec extends Struct {
   @Double()
   external double down;
   external Pointer<DabTexture> texture;
-  external Pointer<Double> coverage;
-  external Pointer<Double> pile;
-  external Pointer<Double> evening;
-  @Size()
-  external int entries;
+  external Pointer<DabTable> coverage;
+  external Pointer<DabTable> pile;
+  external Pointer<DabTable> evening;
   @Uint32()
   external int rowLength;
   @Uint32()
@@ -609,13 +609,17 @@ external bool poolRead(
     Pointer<Engine>,
     Pointer<Uint32>,
     Size,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
   )
->(symbol: 'gpu_engine_pool_readout')
-external Pointer<Readout> poolReadout(
+>(symbol: 'gpu_engine_pool_readout_then')
+external Pointer<Readout> poolReadoutThen(
   Pointer<Pool> pool,
   Pointer<Engine> engine,
   Pointer<Uint32> tiles,
   int count,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> then,
+  int wait,
 );
 
 @Native<Void Function(Pointer<Pool>, Uint64)>(
@@ -1146,6 +1150,8 @@ external int planChainHeld(
     Pointer<ChainRead>,
     Pointer<Uint32>,
     Size,
+    Int32,
+    Bool,
   )
 >(symbol: 'gpu_engine_plan_chain_read')
 external int planChainRead(
@@ -1154,12 +1160,19 @@ external int planChainRead(
   Pointer<ChainRead> read,
   Pointer<Uint32> rows,
   int count,
+  int map,
+  bool unrounded,
 );
 
 @Native<Int32 Function(Pointer<Planned>, Uint32, Uint32)>(
   symbol: 'gpu_engine_plan_chain_put',
 )
 external int planChainPut(Pointer<Planned> plan, int chain, int set);
+
+@Native<Int32 Function(Pointer<Planned>, Uint32)>(
+  symbol: 'gpu_engine_plan_chain_step_held',
+)
+external int planChainStepHeld(Pointer<Planned> plan, int chain);
 
 @Native<Pointer<ChainRead> Function(Pointer<Engine>)>(
   symbol: 'gpu_engine_chain_read_new',
@@ -2534,6 +2547,41 @@ external bool pluginRenderReadUnwaited(
 );
 
 @Native<
+  Bool Function(
+    Pointer<Composite>,
+    Pointer<Engine>,
+    Pointer<ChainRead>,
+    Pointer<Int32>,
+    Uint32,
+    Pointer<Double>,
+    Bool,
+    Pointer<Int32>,
+    Uint32,
+    Uint32,
+    Pointer<Int32>,
+    Pointer<Pointer<PluginMade>>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_lens_render_read_unwaited')
+external bool lensRenderReadUnwaited(
+  Pointer<Composite> composite,
+  Pointer<Engine> engine,
+  Pointer<ChainRead> read,
+  Pointer<Int32> picture,
+  int sides,
+  Pointer<Double> lens,
+  bool linear,
+  Pointer<Int32> paper,
+  int edge,
+  int mix,
+  Pointer<Int32> rect,
+  Pointer<Pointer<PluginMade>> out,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+);
+
+@Native<
   IntPtr Function(
     Pointer<Engine>,
     Pointer<PluginMade>,
@@ -2853,6 +2901,16 @@ external Pointer<DabTexture> dabSummedTipNew(Pointer<Uint8> alphas, int side);
   symbol: 'gpu_engine_dab_texture_free',
 )
 external void dabTextureFree(Pointer<DabTexture> texture);
+
+@Native<Pointer<DabTable> Function(Pointer<Double>, Size)>(
+  symbol: 'gpu_engine_dab_table_new',
+)
+external Pointer<DabTable> dabTableNew(Pointer<Double> entries, int count);
+
+@Native<Void Function(Pointer<DabTable>)>(
+  symbol: 'gpu_engine_dab_table_free',
+)
+external void dabTableFree(Pointer<DabTable> table);
 
 @Native<Pointer<Stroke> Function(Pointer<Engine>)>(
   symbol: 'gpu_engine_stroke_new',

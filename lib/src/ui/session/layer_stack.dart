@@ -576,14 +576,42 @@ class LayerStack {
   /// Whether [row]'s cel [cel] in [cut] could not be read
   /// ([LayerFrameImageCache.unreadable]) — the fact of the red block, for
   /// one cel of any cut, as [celHoldsAPicture] is the grey's.
-  bool celCannotBeRead(Cut cut, LayerId row, FrameId cel) {
+  bool celCannotBeRead(Cut cut, LayerId row, FrameId cel) =>
+      _renderCaches.layerFrameImageCache.unreadable.has(
+        _keyOfPixels(cut, row, cel),
+      );
+
+  /// The cels the open cut's rows show at [frameIndex] whose picture could
+  /// not be read — a making of it threw ([celCannotBeRead], its block red)
+  /// or its kept bytes would not read the last time they were read
+  /// ([BrushFrameStore.isRefusedThisMoment]): the frame the canvas stands
+  /// on, row by row — what the canvas's warning counts and names
+  /// (`UnreadCelsPill`).
+  List<BrushFrameKey> celsThatCannotBeReadAt(int frameIndex) {
+    final cut = _project.activeCutOrNull;
+    final unreadable = _renderCaches.layerFrameImageCache.unreadable;
+    final store = _renderCaches.brushFrameStore;
+    if (cut == null ||
+        (unreadable.isEmpty && store.celsRefusedThisMoment.isEmpty)) {
+      return const [];
+    }
+    return [
+      for (final layer in cut.layers)
+        if (_celAt(layer, frameIndex) case final cel?)
+          if (_keyOfPixels(cel.cut, layer.id, cel.frameId) case final key
+              when unreadable.has(key) || store.isRefusedThisMoment(key))
+            key,
+    ];
+  }
+
+  /// The key [row]'s cel [cel] in [cut] has its pixels under
+  /// ([_pixelsOf]).
+  BrushFrameKey _keyOfPixels(Cut cut, LayerId row, FrameId cel) {
     final pixels = _pixelsOf(row, cel);
-    return _renderCaches.layerFrameImageCache.unreadable.has(
-      _project.brushFrameKeyForCut(
-        _cutHolding(pixels) ?? cut,
-        pixels.row,
-        pixels.cel,
-      ),
+    return _project.brushFrameKeyForCut(
+      _cutHolding(pixels) ?? cut,
+      pixels.row,
+      pixels.cel,
     );
   }
 

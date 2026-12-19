@@ -44,6 +44,16 @@ class ImportWarning {
         {'file': file, 'detail': detail},
       );
 
+  /// A drawing an export left out of its files, at [place] — the person
+  /// chose so where it would not read (🗣️an-export-goes-out-without-a-cel-
+  /// it-could-not-read-a-moment-Q1, 유저 12-16: 「뺀 채로 내보내는 버튼 …
+  /// 내보내고나서 파일에서 빠진것 표시」).
+  factory ImportWarning.celLeftOutUnread(String place) => ImportWarning(
+    'celLeftOutUnread',
+    '{place}: left out — the drawing did not read',
+    {'place': place},
+  );
+
   /// What a table answers, without its `importWarning.` prefix.
   final String key;
 

@@ -4,6 +4,7 @@ import '../../models/layer_id.dart';
 import '../../models/reference_swap.dart' show ReferenceRedraw;
 import '../dialogs/app_confirm_dialog.dart' show showAppNotice;
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
+import '../dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import '../editor_session_manager.dart';
 import '../text/app_strings.dart' show AppText;
 import 'reference_swap_words.dart';
@@ -26,7 +27,25 @@ import 'reference_swap_words.dart';
 /// refresh's); a row that does not take the file is left as it is
 /// (`ReferenceLeftAlone`), as a drop on it would be refused.
 /// ↩️The drop's own `EditorWorkspaceState._swapReference`.
+///
+/// 🚨A cel picture of a row that would not read this moment stops the
+/// press before any row is swapped (`ProjectImportDoors._landAll` reads
+/// them all first), and is asked of ([takePastAnUnreadPicture] — -Q3 a:
+/// 취소 · 다시 읽기, pressed anew once it reads). ↩️It threw past the
+/// window, the rows before it swapped, said to no one.
 Future<void> swapReferenceRows(
+  BuildContext context,
+  EditorSessionManager session,
+  List<LayerId> layerIds,
+  String path,
+) => takePastAnUnreadPicture(
+  context,
+  () => _swapOnce(context, session, layerIds, path),
+  unread: session.unreadPictures,
+);
+
+/// [swapReferenceRows]' press, taken once.
+Future<void> _swapOnce(
   BuildContext context,
   EditorSessionManager session,
   List<LayerId> layerIds,
@@ -43,13 +62,10 @@ Future<void> swapReferenceRows(
       runningLabel: strings.workProgressRunning,
       windowKey: const ValueKey<String>('reference-swap-progress'),
     ).standBehind(context, (_) async {
-      final answers = [
-        for (final layerId in layerIds)
-          await session.importDoors.swapReference(
-            layerId: layerId,
-            path: path,
-          ),
-      ];
+      final answers = await session.importDoors.swapReference(
+        layerIds: layerIds,
+        path: path,
+      );
       await WidgetsBinding.instance.endOfFrame;
       return answers;
     });

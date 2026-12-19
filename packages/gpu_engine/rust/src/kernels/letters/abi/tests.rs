@@ -364,7 +364,7 @@ fn a_box_covered(faces: *const Faces) -> (*mut Lettering, [i32; 4]) {
 fn a_plate_tells_its_slots_while_the_engines_thread_stands_still() {
     use crate::device::{gpu_engine_close, gpu_engine_stand_hold, gpu_engine_stand_let};
     use crate::kernels::composite::abi::{gpu_engine_composite_free, gpu_engine_composite_new};
-    use crate::kernels::pool::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_read};
+    use crate::kernels::pool::{a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_read};
     use crate::testing::an_abi_engine_of_its_own;
     let faces = handed();
     let (letters, rect) = a_box_covered(faces);
@@ -377,7 +377,7 @@ fn a_plate_tells_its_slots_while_the_engines_thread_stands_still() {
         assert!(!engine.is_null(), "{}", last_error());
         let composite = gpu_engine_composite_new(engine);
         assert!(!composite.is_null(), "{}", last_error());
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         // ⛔premise: a page with room — a page is made on the engine's
         // thread, which stands still below.
@@ -412,7 +412,7 @@ fn a_plate_tells_its_slots_while_the_engines_thread_stands_still() {
 fn a_plate_the_device_refuses_is_told_not_put() {
     use crate::device::{gpu_engine_close, gpu_engine_lose, gpu_engine_open_first};
     use crate::kernels::composite::abi::{gpu_engine_composite_free, gpu_engine_composite_new};
-    use crate::kernels::pool::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_unwritten};
+    use crate::kernels::pool::{a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_unwritten};
     use crate::testing::a_device_of_its_own;
     let _turn = a_device_of_its_own();
     let faces = handed();
@@ -425,7 +425,7 @@ fn a_plate_the_device_refuses_is_told_not_put() {
         assert!(!engine.is_null(), "{}", last_error());
         let composite = gpu_engine_composite_new(engine);
         assert!(!composite.is_null(), "{}", last_error());
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         assert_eq!(land(letters, (engine, composite), (pool, cel), rect, 501).0, 6, "{}", last_error());
         assert_eq!(done_here(&*engine), Ok(()));

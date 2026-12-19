@@ -7,10 +7,11 @@ import 'package:flutter/services.dart' show TextSelection;
 import '../../../models/canvas_point.dart';
 import '../../../models/cel_text.dart';
 import '../../../services/cel_text_box_edits.dart';
-import '../../../services/input/modifier_keys.dart';
 import '../../../services/input/pen_sidecars.dart';
 import '../../../services/transform_box_law.dart';
 import '../../text/cel_text_layout.dart';
+import '../../shortcuts/tool_modifier.dart';
+import '../../shortcuts/tool_modifier_held.dart';
 import '../../timeline/axis_turn.dart' show extentAcross, extentAlong;
 import '../box_press.dart';
 import '../canvas_touch_contacts.dart';
@@ -138,10 +139,11 @@ CelTextPress? _pressWhileTyping(_Pressed pressed, CelTextSession session) {
 }
 
 /// Whether a text held by its letters is held by its box for as long as the
-/// hand says so: Ctrl — ⌘ on a Mac or an iPad, where Ctrl is ⌘
-/// (`canvasRotateHold`'s note) — or a finger resting on the glass beside
-/// [pointer], a tablet's Ctrl. What a press asks as it goes down, and what
-/// the chrome wears, so what is seen is what is grabbed.
+/// hand says so: [ToolModifier.grabTextBox]'s key (F-714-Q4 a) — Ctrl, ⌘
+/// on a Mac or an iPad, where Ctrl is ⌘ (`canvasRotateHold`'s note) — or a
+/// finger resting on the glass beside [pointer], a tablet's Ctrl. What a
+/// press asks as it goes down, and what the chrome wears, so what is seen
+/// is what is grabbed.
 ///
 /// 🗣️F-523 (유저 2026-11-01): 「컨트롤누를때 이동가능한거, 그게아니라 애초에
 /// 변형 가능한 상태로 진입하게 … 누른동안 꼭짓점에 사각형생기고 그런거」.
@@ -155,19 +157,23 @@ CelTextPress? _pressWhileTyping(_Pressed pressed, CelTextSession session) {
 /// ⚠️Its cost was named with the answer: a palm on the glass while the pen
 /// picks letters carries the box instead.
 bool celTextHandWearsTheBox(int? pointer) =>
-    ModifierKeys.isControlOrCommandPressed ||
+    ToolModifier.grabTextBox.isHeld ||
     CanvasTouchContacts.aFingerDownBesides(pointer);
 
 /// How far the hand went on the cel, [from] → [to], for a press that
-/// MOVES something — the box, the cross: kept to one way while Shift is
-/// held (I-136, [TransformBoxLaw.oneWay]), asked at every move.
+/// MOVES something — the box, the cross: kept to one way while the
+/// constraint is held (I-136, [TransformBoxLaw.oneWay] —
+/// [ToolModifier.constrain], F-714-Q4 a), asked at every move.
 ///
-/// ⚠️The KEY alone: a finger beside the press is the text's Ctrl already
+/// ⚠️The KEY alone: a finger beside the press is the text's grab already
 /// ([celTextHandWearsTheBox]), and one that carries the box rests on through
-/// the drag — read as Shift too, every carry by finger would keep to one way.
+/// the drag — read as the constraint too, every carry by finger would keep
+/// to one way.
 CanvasPoint _movedOnTheCel(Offset from, Offset to) {
   final travel = CanvasPoint(x: to.dx - from.dx, y: to.dy - from.dy);
-  return ModifierKeys.isShiftPressed ? TransformBoxLaw.oneWay(travel) : travel;
+  return ToolModifier.constrain.isHeld
+      ? TransformBoxLaw.oneWay(travel)
+      : travel;
 }
 
 CelTextPress? _pressOnBox(_Pressed pressed, CelTextSession session) {

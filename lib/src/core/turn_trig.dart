@@ -58,23 +58,15 @@ final class PlaneTurn {
   /// The same turn the other way: what takes a turned point back.
   PlaneTurn get back => PlaneTurn._(cos, -sin);
 
-  /// The point ([x], [y]) turned.
+  /// The point ([x], [y]) turned — THE formula.
+  ///
+  /// ↩️Its two coordinates stood apart as plain leaves (`turnedX` ·
+  /// `turnedY`) for a loop that turned a point per pixel and wanted no
+  /// record back — a brush tip's, `tipCoverageAt` — till 2026-12-17, when
+  /// that loop went and the engine alone turned a tip.
   ({double x, double y}) apply(double x, double y) =>
-      (x: turnedX(x, y, cos, sin), y: turnedY(x, y, cos, sin));
+      (x: x * cos - y * sin, y: x * sin + y * cos);
 }
-
-/// The two coordinates of ([x], [y]) turned by the turn whose cosine and
-/// sine are [cos] and [sin] — THE formula, which [PlaneTurn.apply] runs.
-///
-/// Two plain leaves over a turn's two numbers, for a loop that turns a
-/// point per pixel and holds those numbers already (a brush tip's,
-/// `tipCoverageAt`) and wants no record back per pixel.
-@pragma('vm:prefer-inline')
-double turnedX(double x, double y, double cos, double sin) =>
-    x * cos - y * sin;
-@pragma('vm:prefer-inline')
-double turnedY(double x, double y, double cos, double sin) =>
-    x * sin + y * cos;
 
 /// 0/1/2/3 for an exact 0/90/180/270, null for anything in between.
 int? _exactQuarterTurn(double degrees) {

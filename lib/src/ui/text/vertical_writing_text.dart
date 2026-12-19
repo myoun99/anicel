@@ -389,11 +389,8 @@ class VerticalWritingText extends LeafRenderObjectWidget {
   /// The ground under the column, top to bottom ([GroundInkRun], as
   /// fractions of the box's height), each stretch of the column taking its
   /// run's ink — the text-on-ground law ([GroundInkWriting]) standing up.
-  /// Null: one ink, the style's.
-  ///
-  /// ⚠️Not the gradient a lying writing wears: a column sets each glyph at
-  /// its own cell, so a shader would start again in every cell. The column
-  /// is set once per run instead, clipped to its stretch.
+  /// Null: one ink, the style's. The column is set once per run, clipped to
+  /// its stretch, as a lying writing is.
   final List<GroundInkRun>? inks;
 
   /// The style the column is set in where [context] shows it.

@@ -25,6 +25,7 @@ import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 
+import '../../helpers/a_bar_that_has_learned_its_cuts.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_fill_on_a_session.dart';
 import '../../helpers/a_plugin_that_shifts.dart';
@@ -871,7 +872,12 @@ void main() {
       at: CanvasPoint(x: 1, y: 1),
       size: 2,
     );
-    final [span, ...] = compositeStructureSpansIn(cut, start: 0, end: 1);
+    learnTheStructureOf(cut);
+    final (spans: [span, ...], learned: _) = knownCompositeStructureSpansIn(
+      cut,
+      start: 0,
+      end: 1,
+    );
     final before = debugCompositeTreesLaid;
 
     final key = session.playbackRig.framePictures.keyOf(at(cut, span.start));

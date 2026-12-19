@@ -15,6 +15,7 @@ import 'dialogs/app_confirm_dialog.dart';
 import 'widgets/app_window.dart' show AppWindowActionEmphasis;
 import 'dialogs/app_progress_dialog.dart' show runWithAppProgress;
 import 'dialogs/behind_the_wait_window.dart' show stepBehindTheWaitWindow;
+import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import 'dialogs/first_run_settings_window.dart' show showFirstRunSettings;
 import 'dialogs/launch_notice_window.dart' show showLaunchNoticeIfDue;
 import 'dialogs/usage_stats_question.dart' show askUsageStatsIfUnanswered;
@@ -130,6 +131,7 @@ import 'text/word_bake.dart' show BakedWords;
 import 'canvas/flip_hud_controller.dart' show FlipHudController;
 import 'layout/device_grid.dart';
 import 'layout/device_grid_safe_area.dart';
+import 'layout/top_strip_bottom.dart';
 import 'session/app_clipboard.dart';
 import 'session/editor_app_settings.dart';
 import 'lost_screen_evidence.dart';
@@ -168,6 +170,7 @@ class HomePage extends StatefulWidget {
     this.layoutStore,
     this.presetFileService,
     this.tipLibraryService,
+    this.paletteService,
     this.fontLibraryService,
     this.fxPlugins,
     this.sheetForms,
@@ -201,6 +204,11 @@ class HomePage extends StatefulWidget {
   /// tips by id and load after them, so a test that seeds presets seeds
   /// this too, on its own directory.
   final BrushTipLibraryService? tipLibraryService;
+
+  /// Where the palettes load from — null keeps the app's own, and none
+  /// under FLUTTER_TEST; a test that reads the first one hands one in on its
+  /// own file.
+  final ColorPaletteFileService? paletteService;
 
   /// Where the fonts this device was brought are kept — a test that brings
   /// one hands in a library on its own directory.
@@ -384,6 +392,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// workspace while the swatch was the tool rail's bottom control, and
   /// nothing in the workspace reads a colour any more.
   final ValueNotifier<int> _colorWheelBackground = ValueNotifier(0xFFFFFFFF);
+
+  /// When a first launch's settings window has closed — the program language
+  /// is picked there ([EditorAppSettings.firstRunPicked]).
+  final Completer<void> _firstRunPicked = Completer<void>();
 
   /// The palettes + recent colours (P4 → I-131), persisted app-side — which
   /// is itself an argument for it living here rather than beside a panel.
@@ -644,11 +656,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     unawaited(_fxPlugins.load());
     unawaited(_sheetForms.load());
     unawaited(_fxPresets.load());
+    // Before anything is made that is named in the program language: on a
+    // first launch, that language is picked in the first settings window
+    // ([EditorAppSettings.languageDecided]).
+    if (widget.firstLaunch) {
+      _appSettings.firstRunPicked = _firstRunPicked.future;
+    }
     _projects = OpenProjects(
       first: widget.initialProject ?? newUntitledProject(),
       openSession: _openSession,
       letGo: _letGo,
       landsFirst: _canvasSelectionCommands.landPendingMoveThen,
+      languageDecided: _appSettings.languageDecided,
     )..addListener(_followProjectOnScreen);
     // The debug window's census adds up every open project, and sits
     // above every route, where none is in reach.
@@ -661,15 +680,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _brushTool.addListener(_readyThePaper);
     _readyThePaper();
     AppText.settings.addListener(_relabel);
-    _paletteService = _unlessTesting(ColorPaletteFileService.new);
+    _paletteService =
+        widget.paletteService ?? _unlessTesting(ColorPaletteFileService.new);
+    // The starter is named as it is made, in the language decided.
     unawaited(
-      _paletteService
-          ?.loadOrDefaults(starterName: AppText.strings.paletteNumbered(1))
-          .then((palette) {
-            if (mounted) {
-              _colorPalette.value = palette;
-            }
-          }),
+      _appSettings.languageDecided.then((_) async {
+        final palette = await _paletteService?.loadOrDefaults(
+          starterName: AppText.strings.paletteNumbered(1),
+        );
+        if (palette != null && mounted) {
+          _colorPalette.value = palette;
+        }
+      }),
     );
     // Apple Pencil double-tap (PEN-5): honor the user's SYSTEM Pencil
     // preference — the switch actions toggle brush↔eraser; the palette/
@@ -830,9 +852,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// launch hands its own in.
   void _showLaunchWindows(LaunchNotice? notice) => unawaited(
     _windowsMayOpen().then((_) async {
-      await _askAboutLeftSaves();
-      if (widget.firstLaunch && mounted) {
-        await showFirstRunSettings(context, _session);
+      try {
+        await _askAboutLeftSaves();
+        if (widget.firstLaunch && mounted) {
+          await showFirstRunSettings(context, _session);
+        }
+      } finally {
+        // The language is picked — or no window will pick it, and what
+        // waits for it goes on in the one there is.
+        _firstRunPicked.complete();
       }
       if (_usageStatsStore != null && mounted) {
         await askUsageStatsIfUnanswered(context, _appSettings.usageStats);
@@ -991,6 +1019,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       contactIsDown: () => _contacts.anyDown,
       behindTheWaitWindow: (behind, step) =>
           stepBehindTheWaitWindow(context, behind, step),
+      pastAnUnreadPicture: (take) => takePastAnUnreadPicture(
+        context,
+        take,
+        unread: session.unreadPictures,
+      ),
     );
     _keyHolds.strokeLive = session.brushInputActive;
     return true;
@@ -2005,7 +2038,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                   // scaling step (48 = 16x3) and OFF it the
                                   // moment a UI scale makes the ratio a
                                   // product — 48 x 1.35 is 64.8.
-                                  height: DeviceGrid.of(context).position(48),
+                                  height: DeviceGrid.of(
+                                    context,
+                                  ).position(topStripHeight),
                                   // The seam the tool rail already had and this
                                   // strip did not (유저, R4 #1: 상단띠랑 캔버스
                                   // 사이엔 없거든? 상단띠에도 아래에 추가).

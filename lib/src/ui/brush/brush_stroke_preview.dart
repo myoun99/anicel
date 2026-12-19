@@ -42,16 +42,16 @@ int brushStrokePreviewRasterWidth(
 
 /// A small S-curve stroke sample rendered with the preset's settings.
 ///
-/// Dab pixel coverage comes from the shared `brushPixelCoveragesForDab`
-/// oracle, so sampled tips, roundness/angle, hardness, dual masks, and
-/// paper texture all show up honestly. The brush size is normalized to the
-/// row height (a preview, not a 1:1 rendering), a synthetic 0-1-0 pressure
-/// arc tapers the stroke when the pressure toggles are on, and placement
-/// dynamics (scatter/jitter) are intentionally skipped to keep the preview
-/// deterministic.
+/// The engine lays it as it lays the canvas's strokes
+/// (`bakeBrushStrokeSample`), so sampled tips, roundness/angle, hardness,
+/// dual masks, and paper texture all show up honestly. The brush size is
+/// normalized to the row height (a preview, not a 1:1 rendering), a
+/// synthetic 0-1-0 pressure arc tapers the stroke when the pressure toggles
+/// are on, and placement (turns, scatter) is thrown on fixed throws, so two
+/// bakes of one brush are one picture (F-434).
 ///
-/// Rasterization runs ONCE per (settings, size, DPR) in a background
-/// isolate and lands in the app-wide [BrushStrokePreviewCache] as a
+/// It bakes ONCE per (settings, size, DPR) and lands in the app-wide
+/// [BrushStrokePreviewCache] as a
 /// [ui.Image] (UI-R18 R18-B) — mounting a row costs one `drawImageRect`,
 /// never a re-raster, which is what un-jams the brush list's scroll. The
 /// image bakes alpha only; the theme color tints it at paint time.

@@ -365,6 +365,10 @@ final class _Shells implements CelShells {
   @override
   bool isWhole(BitmapSurface shell) => whole;
 
+  // Its shells hold their tiles' bytes here: nothing is read again.
+  @override
+  void readWhatWasLetGo(BitmapSurface surface) {}
+
   @override
   void standsOn(Object looks, Iterable<BitmapTile> Function() tiles) {}
 

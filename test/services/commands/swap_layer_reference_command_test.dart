@@ -25,6 +25,9 @@ import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/services/project_lookup.dart';
 import 'package:anicel/src/services/project_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/cels_a_step_names.dart';
+import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/reference_to.dart';
 
@@ -184,6 +187,18 @@ void main() {
       expect(held, [0x11, 0x22]);
     });
 
+    // 🗣️-Q4 a (유저 2026-12-18: 「초기화는 그 셀 기록을 끊음」).
+    test('names to the history the cel it puts a picture on', () {
+      final swap = swapTo('/work/bg_v2.png', pictures: {key: solid(0x22)})
+        ..execute();
+
+      expect(celsItNames(swap), {key});
+      expect(
+        celsItNames(swap),
+        containsAll(celsItsFirstReadNames(swap, undo: true)),
+      );
+    });
+
     test('its undo is read ahead the way it runs, the undo adopts what was '
         'read, and a read-ahead given back holds nothing', () async {
       final history = HistoryManager();
@@ -203,6 +218,37 @@ void main() {
       expect(identical(store.bakedSurfaceOrNull(key), ahead[key]!.next),
           isTrue);
     });
+
+    // 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-
+    // read-Q3 a (유저 2026-12-17: 「취소는 아무것도 안 바꾼다」) — card ⓐ-2
+    // (공통 12-18): ↩️the step was taken off its stack, then stopped on
+    // the cel — gone from both.
+    for (final undo in [true, false]) {
+      test('🚨its ${undo ? 'undo' : 'redo'} over a cel that would not read '
+          'turns the row nowhere, and stays to be taken', () async {
+        final history = HistoryManager();
+        addTearDown(history.dispose);
+        final swap = swapTo('/work/bg_v2.png', pictures: {key: solid(0x22)});
+        history.execute(swap);
+        if (!undo) {
+          history.undo();
+        }
+        // Parked, the step reads the cel as it stands — kept in a file
+        // since gone.
+        expect(await swap.parkPayload(), isTrue, reason: '⛔premise');
+        final kept = keepInAFile(store, {key: store.bakedSurfaceOrNull(key)!});
+        File(kept[key]!.filePath).deleteSync();
+        final before = pointsAt();
+        final stacks = (history.undoCount, history.redoCount);
+
+        expect(
+          undo ? history.undo : history.redo,
+          throwsA(isA<CelUnreadableNow>()),
+        );
+        expect(pointsAt(), before, reason: 'the row points where it did');
+        expect((history.undoCount, history.redoCount), stacks);
+      });
+    }
   });
 
   test('every picture it puts in is told to the caches — or the canvas keeps '

@@ -54,34 +54,56 @@ class DeviceGridSafeArea extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final grid = DeviceGrid.of(context);
-    final padding = MediaQuery.paddingOf(context);
-
-    double snap(bool honour, double inset, double minimum) {
-      // SafeArea's own clamp, verbatim. The 0.0 is load-bearing twice: it
-      // is what keeps a negative `minimum` off `Padding`'s
-      // `isNonNegative` assert — an earlier draft passed -4 straight
-      // through and threw — and it is what keeps `minimum` meaning
-      // minimum, since taking the max AFTER honouring the flag is the
-      // only order that applies the greater of the two.
-      final wanted = math.max(honour ? inset : 0.0, minimum);
-      return grid.clearance(wanted);
-    }
-
-    final resolved = EdgeInsets.only(
-      left: snap(left, padding.left, minimum.left),
-      top: snap(top, padding.top, minimum.top),
-      right: snap(right, padding.right, minimum.right),
-      bottom: snap(bottom, padding.bottom, minimum.bottom),
-    );
-
     return MediaQuery.removePadding(
       context: context,
       removeLeft: left,
       removeTop: top,
       removeRight: right,
       removeBottom: bottom,
-      child: Padding(padding: resolved, child: child),
+      child: Padding(
+        padding: deviceGridInsetsOf(
+          context,
+          left: left,
+          top: top,
+          right: right,
+          bottom: bottom,
+          minimum: minimum,
+        ),
+        child: child,
+      ),
     );
   }
+}
+
+/// The insets a [DeviceGridSafeArea] of these sides and [minimum] pads its
+/// child by under [context] — what stands above the content it holds, for
+/// an overlay laid over the same screen from above it (`DebugWindowHost`).
+EdgeInsets deviceGridInsetsOf(
+  BuildContext context, {
+  bool left = true,
+  bool top = true,
+  bool right = true,
+  bool bottom = true,
+  EdgeInsets minimum = EdgeInsets.zero,
+}) {
+  final grid = DeviceGrid.of(context);
+  final padding = MediaQuery.paddingOf(context);
+
+  double snap(bool honour, double inset, double minimum) {
+    // SafeArea's own clamp, verbatim. The 0.0 is load-bearing twice: it
+    // is what keeps a negative `minimum` off `Padding`'s
+    // `isNonNegative` assert — an earlier draft passed -4 straight
+    // through and threw — and it is what keeps `minimum` meaning
+    // minimum, since taking the max AFTER honouring the flag is the
+    // only order that applies the greater of the two.
+    final wanted = math.max(honour ? inset : 0.0, minimum);
+    return grid.clearance(wanted);
+  }
+
+  return EdgeInsets.only(
+    left: snap(left, padding.left, minimum.left),
+    top: snap(top, padding.top, minimum.top),
+    right: snap(right, padding.right, minimum.right),
+    bottom: snap(bottom, padding.bottom, minimum.bottom),
+  );
 }

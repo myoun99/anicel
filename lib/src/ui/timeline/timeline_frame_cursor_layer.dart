@@ -149,7 +149,11 @@ class TimelineCursorLayer extends StatelessWidget {
         // panel's scroll viewport with it — on every playback frame. Tight
         // here: the box above fixes the cross axis, and every mount fixes
         // the frame axis (the grid stack's slot, the folded row's fill).
+        // 🚨Drawn live, never in its region's image: a pick moves it
+        // (a-row-pick-breaks-the-timeline-dock-image, 12-18 —
+        // [TickLayer.alwaysLive]).
         child: TickLayer(
+          alwaysLive: true,
           child: ListenableBuilder(
             listenable: Listenable.merge([
               frameCursor,

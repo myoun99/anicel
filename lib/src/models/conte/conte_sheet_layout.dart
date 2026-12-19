@@ -403,21 +403,36 @@ typedef ConteCameraPlan = ({
 /// How much of the page [work] takes (유저 2026-09-30).
 ///
 /// The picture shows the canvas the camera sweeps at a screen a row: down
-/// over as many rows as it is screens tall, up to
+/// over as many rows as its box takes at that size, up to
 /// [conteCameraPictureRowsMax], and right as far as it is wide — into the
 /// ACTION column, then the dialogue's, and no further (「필요한만큼 알아서
 /// 침범」 · 「se칸까지」). A sweep larger than that is laid smaller
 /// ([ConteCameraPlan.scale]).
+///
+/// 🗣️F-721 (유저 2026-12-18: 「아직 공간 더 있어서 저 2코마 안에 넣을수
+/// 있어보이는데도」 · 「아래 빈공간 있는데 그 상황에서 팬 살짝만 더 길게해도
+/// 페이지가 넘어간단얘기야」): THE ROWS ARE THE BOX'S — the sweep, and the
+/// black round it once — as the box is laid in them ([_fieldScale]'s
+/// tallest). ↩️They were counted a screen a row, a black round every
+/// screen: a sweep a hair past two screens took a third row its box never
+/// reached, and left the page while the white under it showed.
 ///
 /// ↩️It reached on through the time column to the page's edge (유저
 /// 2026-09-30: 「초수칸까지도 확장가능하게해」), until F-310 (유저
 /// 2026-10-06): 「카메라 움직임 있을때 지금 초수 칸 까지 침범하는데,
 /// 초수칸말고 se칸까지만 최대치로 잡도록」.
 ///
-/// Once the picture takes the whole ACTION column there is no room for the
-/// cell's words beside it, and they ALL move to the row under it — the
-/// length too (「침범해서 공간없으면 아래칸을 쓰는게」 · 「초수도
-/// 다음코마에 넣으면되니까」 · 「내려갈땐 다 같이 내려가도록하자」).
+/// Once the picture leaves the ACTION column less than a third of its width
+/// there is no room for the cell's words beside it, and they ALL move to
+/// the row under it — the length too (「침범해서 공간없으면 아래칸을 쓰는게」
+/// · 「초수도 다음코마에 넣으면되니까」 · 「내려갈땐 다 같이
+/// 내려가도록하자」).
+///
+/// 🗣️F-721 (유저 2026-12-18): 「애매하게 길어지는 상황에서 … 내용 텍스트
+/// 공간이 부족해서 고정텍스트만 심하게 작아지는데, 이런 경우 그냥 칸 2개
+/// 사용해서 밑에칸에 텍스트 적도록 … 내용 텍스트쪽 공간이 1/3 미만되면 칸
+/// 2개 사용하게」. ↩️They moved down only once the picture took the whole
+/// ACTION column, and a sliver of it squeezed the camera's line to a dot.
 ///
 /// A cut that keeps its cells ([room] [ConteCameraRoom.inCell], I-82) lays
 /// a still cell's box whatever its camera does, and the sweep as small as
@@ -440,8 +455,13 @@ ConteCameraPlan conteCameraPlan(
   if (room == ConteCameraRoom.inCell) {
     return cell(_fieldScale(m, work, 1, reach: m.actionLeft));
   }
-  final screensTall = work.field.height / work.screen.height;
-  final rows = (screensTall - 1e-9).ceil().clamp(1, conteCameraPictureRowsMax);
+  final boxTall =
+      work.field.height * m.windowHeight / work.screen.height +
+      m.windowInsetsDown;
+  final rows = (boxTall / m.rowHeight - 1e-9).ceil().clamp(
+    1,
+    conteCameraPictureRowsMax,
+  );
   final scale = _fieldScale(m, work, rows, reach: m.timeLeft);
   final right =
       m.pictureLeft + work.field.width * scale + m.windowInsetsAcross;
@@ -449,7 +469,7 @@ ConteCameraPlan conteCameraPlan(
     pictureRows: rows,
     pictureRight: right,
     pictureHeight: work.field.height * scale + m.windowInsetsDown,
-    wordsBelow: right >= m.dialogueLeft - 1e-9,
+    wordsBelow: m.dialogueLeft - right < m.actionWidth / 3 - 1e-9,
     scale: scale,
   );
 }

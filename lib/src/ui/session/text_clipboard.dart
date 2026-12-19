@@ -140,12 +140,14 @@ class TextClipboard {
   void pasteIndependent() {
     final copy = _board._copy;
     final coordinator = _pixelEditing.coordinator;
-    if (copy == null || coordinator == null) {
+    final cels = _pixelVerbs.pieceGround().cels;
+    // Every cel it is set on is asked first ([PixelEditing.mayEdit]).
+    if (copy == null || coordinator == null || !_pixelEditing.mayEdit(cels)) {
       return;
     }
     final wall = coordinator.sessionStore.pasteboard.region;
     final landings = <BrushFrameKey, Command>{};
-    for (final key in _pixelVerbs.pieceGround().cels) {
+    for (final key in cels) {
       landings.putIfAbsent(
         coordinator.frameStore.canonicalKeyOf(key),
         () => CelTextEditCommand.put(

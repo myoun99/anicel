@@ -145,6 +145,19 @@ void main() {
       expect(restored.naming.projectFolder, isTrue);
     });
 
+    test('🗣️I-161-Q12: the TDTS is kept as it is picked, and writes no ink '
+        '— the ink is the XDTS Viewer\'s', () {
+      const tdts = CelsExportSpec(
+        sheetFormat: ExportTimesheetFormat.tdts,
+        sheetInk: true,
+      );
+      expect(
+        CelsExportSpec.fromJson(tdts.toJson()).sheetFormat,
+        ExportTimesheetFormat.tdts,
+      );
+      expect(tdts.writesSheetInk(fps: 24), isFalse);
+    });
+
     test('🗣️I-161-Q7: the ink is written with the digital sheet that asks '
         'for it, in a project of the viewer\'s 24 frames a second alone', () {
       const inked = CelsExportSpec(

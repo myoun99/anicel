@@ -9,7 +9,8 @@ import '../../models/canvas_viewport.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/transform_track.dart';
 import '../../services/canvas_selection_shape.dart';
-import '../../services/input/modifier_keys.dart' show ModifierKeys;
+import '../shortcuts/tool_modifier.dart';
+import '../shortcuts/tool_modifier_held.dart';
 import '../../services/transform_box_law.dart';
 import '../input/finger_mode_devices.dart';
 import '../input/hit_gate.dart';
@@ -410,15 +411,16 @@ class _RowTransformBoxState extends State<RowTransformBox> {
       .viewportDeltaToCanvasDelta(dx: local.dx - _press.dx, dy: local.dy - _press.dy);
 
   /// [_travel] for a grab that MOVES something — the inside, the cross, a
-  /// path's tangent: kept to one way on the canvas while Shift is held
-  /// (I-136, [TransformBoxLaw.oneWay]) — the key, or a finger beside a
-  /// pen's or a mouse's drag ([CanvasTouchContacts.aFingerHoldsAMovesShift]).
+  /// path's tangent: kept to one way on the canvas while the constraint is
+  /// held (I-136, [TransformBoxLaw.oneWay]) — its key
+  /// ([ToolModifier.constrain], F-714-Q4 a), or a finger beside a pen's or
+  /// a mouse's drag ([CanvasTouchContacts.aFingerHoldsAMovesShift]).
   /// Asked at every move: held before the press and pressed during the
   /// drag are one question.
   CanvasPoint _movedTravel(Offset local) {
     final travel = _travel(local);
     final held =
-        ModifierKeys.isShiftPressed ||
+        ToolModifier.constrain.isHeld ||
         CanvasTouchContacts.aFingerHoldsAMovesShift(byTouch: _touchDrag);
     return held ? TransformBoxLaw.oneWay(travel) : travel;
   }

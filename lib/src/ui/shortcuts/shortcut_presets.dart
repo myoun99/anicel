@@ -133,11 +133,20 @@ ShortcutPreset presetOf(KeymapProgram program) => switch (program) {
 /// with. A row with no keys names none: it is there for a shortcut file
 /// that gives its commands some (I-107).
 final class ProgramRow {
-  const ProgramRow(this.commands, this.keys);
+  const ProgramRow(this.commands, this.keys) : unkeyed = false;
+
+  /// A row of what the program does with NO key at all: it names the
+  /// action, and the action holds nothing under it — not the other
+  /// program's keys. TVPaint subtracts from a selection by a mode picked
+  /// in its tool panel (Replace · Add · Sub), never by a key held.
+  const ProgramRow.unkeyed(this.commands) : keys = const [], unkeyed = true;
 
   /// As the program's own files name them (`ProgramKeymap.keys`).
   final List<String> commands;
   final List<SingleActivator> keys;
+
+  /// Whether the row names its action with no key ([ProgramRow.unkeyed]).
+  final bool unkeyed;
 }
 
 /// What each action holds under a program that puts [named] on actions.
@@ -154,26 +163,55 @@ final class ProgramRow {
 /// keys over what each action holds (I-107,
 /// `EditorShortcutBindings.presetOfFiles`).
 final class ProgramKeys {
-  ProgramKeys(this.named)
-    : _taken = {
-        for (final keys in named.values)
-          for (final key in keys) activatorKey(key),
-      };
+  ProgramKeys(this.named) : _takers = _holdersOf(named);
 
   /// Each action the program names, with its keys.
   final Map<String, List<SingleActivator>> named;
 
-  /// The keys [named] holds, as [activatorKey] spells them.
-  final Set<String> _taken;
+  /// The keys [named] holds, as [activatorKey] spells them, with the
+  /// actions holding each.
+  final Map<String, List<String>> _takers;
 
-  /// What [actionId], whose own keys are [own], holds under the program.
+  /// What [actionId], whose own keys are [own], holds under the program —
+  /// less a key the program gave an action it would CLASH with there
+  /// ([EditorActionDefinition.clashesOnOneKeyWith]): TVPaint's pan on Alt
+  /// leaves the far corner its Alt, read during a drag (F-714-Q4).
   List<SingleActivator> of(String actionId, Iterable<SingleActivator> own) =>
       named[actionId] ??
       [
         for (final key in own)
-          if (!_taken.contains(activatorKey(key))) key,
+          if (!(_takers[activatorKey(key)] ?? const <String>[]).any(
+            (taker) => _clashOnOneKey(actionId, taker),
+          ))
+            key,
       ];
+
+  static Map<String, List<String>> _holdersOf(
+    Map<String, List<SingleActivator>> named,
+  ) {
+    final holders = <String, List<String>>{};
+    for (final MapEntry(key: actionId, value: keys) in named.entries) {
+      for (final key in keys) {
+        holders.putIfAbsent(activatorKey(key), () => []).add(actionId);
+      }
+    }
+    return holders;
+  }
 }
+
+/// Whether [a] and [b], registry actions holding one key, clash — an id
+/// the registry does not hold as either clashes, as every key did.
+bool _clashOnOneKey(String a, String b) {
+  final first = _registryById[a];
+  final second = _registryById[b];
+  return first == null ||
+      second == null ||
+      first.clashesOnOneKeyWith(second);
+}
+
+final Map<String, EditorActionDefinition> _registryById = {
+  for (final definition in editorActionDefinitions) definition.id: definition,
+};
 
 /// The keys [definition] ships with under [preset], written as the registry
 /// writes its own (`control` is the platform's command key).
@@ -238,7 +276,7 @@ final ProgramKeys _tvpaintShipped = _shippedOf(_tvpaintRows);
 /// The keys a program ships its rows with: a row with none names none.
 ProgramKeys _shippedOf(Map<String, ProgramRow> rows) => ProgramKeys({
   for (final MapEntry(key: actionId, value: row) in rows.entries)
-    if (row.keys.isNotEmpty) actionId: row.keys,
+    if (row.keys.isNotEmpty || row.unkeyed) actionId: row.keys,
 });
 
 /// The keys [files] give each action of their program's table: every key on
@@ -396,6 +434,36 @@ final Map<String, ProgramRow> _clipStudioRows = {
   EditorActionIds.eyedropperHold: const ProgramRow(
     [],
     [SingleActivator(modifiersAlone, alt: true)],
+  ),
+  // The tool modifiers (F-714-Q4 a), each on the key the app read for it
+  // under every preset till then. ⚠️MY READING of the program's own: Shift
+  // keeps a figure's ratio and a line's angle, Shift adds to a selection
+  // and Alt takes out of it, Alt draws a figure from its middle, and Ctrl
+  // held is the operation tool — the text's box taken; the far corner's
+  // Alt is 유저's 「수정자 클튜가 alt니까」 (2026-09-20).
+  EditorActionIds.constrainModifier: const ProgramRow(
+    [],
+    [SingleActivator(modifiersAlone, shift: true)],
+  ),
+  EditorActionIds.addToSelectionModifier: const ProgramRow(
+    [],
+    [SingleActivator(modifiersAlone, shift: true)],
+  ),
+  EditorActionIds.subtractFromSelectionModifier: const ProgramRow(
+    [],
+    [SingleActivator(modifiersAlone, alt: true)],
+  ),
+  EditorActionIds.farCornerModifier: const ProgramRow(
+    [],
+    [SingleActivator(modifiersAlone, alt: true)],
+  ),
+  EditorActionIds.fromCentreModifier: const ProgramRow(
+    [],
+    [SingleActivator(modifiersAlone, alt: true)],
+  ),
+  EditorActionIds.grabTextBoxModifier: const ProgramRow(
+    [],
+    [SingleActivator(modifiersAlone, control: true)],
   ),
   // Rotate/Invert > Rotate Left / Rotate right.
   EditorActionIds.canvasRotateCcw: const ProgramRow(
@@ -740,9 +808,14 @@ final Map<String, ProgramRow> _tvpaintRows = {
   // 두자」 — the one key here the program does not ship, and Clip Studio,
   // which names none for it, takes this row (F-417). ⛔Not the program's own
   // Ctrl+Shift (I-119-Q4): held on Shift, the line has no eight ways left.
+  // 🗣️I-119-Q6 (유저 2026-12-18): 「모든 프리셋 직선 V로, 스탬프는 겹치면
+  // 비워두고」 — V, as in the registry; neither table here holds a bare V
+  // for another action, and this program's Shift+V (全ページを表示) is
+  // pressed where Shift is held first, as an action bound exactly wins
+  // (`EditorKeyHolds._holdOf`). ↩️Z till then.
   EditorActionIds.canvasLineHold: const ProgramRow(
     [],
-    [SingleActivator(LogicalKeyboardKey.keyZ)],
+    [SingleActivator(LogicalKeyboardKey.keyV)],
   ),
   // Rotate, pan, zoom: the view pans with Alt held, and turns with Ctrl+Alt
   // (F-603, F-603-Q2). No keymap file holds them.
@@ -754,6 +827,18 @@ final Map<String, ProgramRow> _tvpaintRows = {
     [],
     [SingleActivator(modifiersAlone, control: true, alt: true)],
   ),
+  // The tool modifiers (F-714-Q4 a) its manual names: Shift draws a square
+  // instead of a rectangle (doc.tvpaint.com, Shapes). Its selections add
+  // and subtract by the Replace · Add · Sub mode of the tool panel, never
+  // by a key (doc.tvpaint.com, Cut, select and crop) — 🗣️유저 2026-12-16
+  // (through 관제): 「tvp는 선택도구에서 alt가 빼기 단축키로 작동안하거든?
+  // 그래서 다른키로 수정자 옮기거나 없애고」: no key. The rows it does not
+  // name take Clip Studio's (F-417).
+  EditorActionIds.constrainModifier: const ProgramRow(
+    [],
+    [SingleActivator(modifiersAlone, shift: true)],
+  ),
+  EditorActionIds.subtractFromSelectionModifier: const ProgramRow.unkeyed([]),
   // レイヤー: 左に移動 / 右に移動.
   EditorActionIds.framePrevious: const ProgramRow(
     ['LayerLeft'],

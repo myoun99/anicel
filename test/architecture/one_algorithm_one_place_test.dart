@@ -808,7 +808,7 @@ import '../../tool/refactor/clone_scan.dart';
 ///
 ///     lib/src/services/bitmap_surface_brush_commit.dart  _pictureOnEngine
 ///     lib/src/services/brush_live_stroke_rasterizer.dart
-///       BrushLiveStrokeRasterizer._promotedFromEngine
+///       BrushLiveStrokeRasterizer._laidLast
 ///
 /// Both keep the tiles a landing changed, a picture's and a stroke's, each
 /// as what its own caller takes. ⛔Neither merged, by the rule of three
@@ -1037,8 +1037,15 @@ import '../../tool/refactor/clone_scan.dart';
 /// a library's door — its files picked, each read and kept, what it added
 /// said — in two libraries (the brush library's door reads every brush
 /// format, not this one): ⛔not merged, by the rule of three.
+/// 78 → 76 (2026-12-17, the-track-band-a-row-takes-part-in-is-one-object).
+/// 🔬`clones.dart` on the lane over master (`5a100701c`, at 77 — the
+/// ceiling stood one over): one gone, none added —
+/// `_StoryboardConteRow.facts | _StoryboardSeRow.facts`, the 🔜 of 80 → 79
+/// above. The band a row takes part in is one object (`_StoryboardBand`),
+/// made once where the row is made; a row holds it whole, and its facts
+/// are the band's.
 void main() {
-  const ceiling = 78;
+  const ceiling = 76;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',
@@ -1535,8 +1542,23 @@ final _bodies = cloneBodies('lib');
 /// presets' does not) — not merged by the rule of three. The step that
 /// reads a picked file for either was already one, and both windows call
 /// it now (`OpenedFilesDoor.bringGranted`).
+///
+/// 202 → 201 (2026-12-17, tip-reads-leave-the-cpu). 🔬`near_clones.dart
+/// --top 400` on the lane over master (`4be571206`): one gone, none added
+/// — `evenedLaid | RoundTipProfile.readAt` (70%): two reads of a table
+/// between its entries. The profile's went with the CPU's read of a tip,
+/// which only tests read once the brush swatch was laid on the engine;
+/// the engine reads the tables (dab.wgsl `dab_entry`). The evening
+/// table's stays — the ground's mixing reads it.
+///
+/// 201 → 200 (2026-12-19, bar-writing-in-plain-inks). 🔬`near_clones.dart
+/// --top 400` on the lane over master (`2c5f56698`): one gone, none added
+/// — `RenderIconButtonPressFace.performLayout |
+/// _RenderWritingBox.performLayout` (72%): a box that lays one child out
+/// and stands it. A bar's writing is set once for each stretch of its
+/// ground now, so its box lays out as many.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 202;
+  const ceiling = 200;
 
   test(
     'near-miss copies across bodies do not grow past their count',

@@ -45,7 +45,7 @@ void main() {
     // A file let go on a reference row and the reference popover's swap
     // (I-222): one flow.
     ('lib/src/ui/import/swap_reference_rows.dart',
-        'Future<void> swapReferenceRows(', named: false),
+        'Future<void> _swapOnce(', named: false),
     ('lib/src/ui/brush/brush_canvas_panel.dart',
         'void pasteCutPieceAtOrigin()', named: false),
     // A stamp drag's lift: a range's other cels take the whole trail.

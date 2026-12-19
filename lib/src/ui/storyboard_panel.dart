@@ -92,6 +92,7 @@ import 'timeline/rail_eyes.dart'
         railEyesOf,
         railSidesShownOf;
 import 'timeline/rail_column_swipe.dart';
+import 'timeline/rail_stand.dart';
 import 'timeline/layer_rail_window.dart';
 import 'timeline/frame_ruler_view.dart';
 import 'timeline/timeline_grid_frame.dart';
@@ -787,7 +788,7 @@ typedef ConteCelContent = ({
 /// a-folded-conte-row-keeps-its-height-through-a-graph).
 typedef StoryboardRailInputs = ({
   Project project,
-  TimelineRowAddress? selectedRow,
+  TimelineRowAddress? sparedRow,
   ValueListenable<List<TimelineRowAddress>>? rowSelection,
   Set<LayerId> expandedLaneLayerIds,
   Set<String> expandedLaneGroupKeys,
@@ -814,7 +815,8 @@ class StoryboardPanel extends StatefulWidget {
     this.acceptsMediaAsset,
     this.onDropMediaAssetOnRail,
     this.acceptsMediaAssetOnRail,
-    this.selectedRow,
+    this.stoodRow,
+    this.sparedRow,
     this.onSelectLayer,
     this.onSettledPress,
     this.labelDoubleClick,
@@ -1236,7 +1238,18 @@ class StoryboardPanel extends StatefulWidget {
   /// to light from "the active cut lives on this track" and the S rows from
   /// [activeLayerId], which are unrelated states, so both could read as
   /// selected at once. Null = no row highlighted.
-  final TimelineRowAddress? selectedRow;
+  ///
+  /// Heard by what shows it — the rows' plates ([RailStand]) and the cell
+  /// stood on ([_StoryboardStanding.trackStandingCell]) — so a row picked on
+  /// the rail builds no panel. ↩️It was handed as it stood, and every pick
+  /// built the host to hand the next one (card
+  /// a-conte-rail-pick-builds-the-host-and-the-canvas, 12-19).
+  final ValueListenable<TimelineRowAddress?>? stoodRow;
+
+  /// The row the legend's filter spares (`Standing.railRowTheFilterSpares`)
+  /// — which rows the rail lays turns on it, so it is handed as the rest of
+  /// the rail's inputs are; null while no filter is on.
+  final TimelineRowAddress? sparedRow;
 
   /// Tapping an S-row label selects its TRACK layer (the same session
   /// selection a timeline row tap makes). Null keeps labels display-only.
@@ -1688,7 +1701,7 @@ class StoryboardPanel extends StatefulWidget {
   /// What the rail lays its rows from, as this widget was handed it.
   StoryboardRailInputs get railInputs => (
     project: project,
-    selectedRow: selectedRow,
+    sparedRow: sparedRow,
     rowSelection: rowSelection,
     expandedLaneLayerIds: expandedLaneLayerIds,
     expandedLaneGroupKeys: expandedLaneGroupKeys,
@@ -2516,18 +2529,30 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
           // may be and stretched — and says so, for the body below to be
           // laid out alone.
           child: SizedBox.expand(
-            child: ValueListenableBuilder<double?>(
-              valueListenable: _railRows._railExtent,
-              // Every notify runs this again: laid out, painted and
-              // described alone, or each one rebuilt the nodes of the rows
-              // in it (I-57).
-              builder: (context, _, _) => LaidOutAlone(builder: _sizedBody),
+            child: _underTheStand(
+              ValueListenableBuilder<double?>(
+                valueListenable: _railRows._railExtent,
+                // Every notify runs this again: laid out, painted and
+                // described alone, or each one rebuilt the nodes of the rows
+                // in it (I-57).
+                builder: (context, _, _) => LaidOutAlone(builder: _sizedBody),
+              ),
             ),
           ),
         ),
       ),
     );
   }
+
+  /// [rows] of the rail, told which of them is stood on
+  /// ([StoryboardPanel.stoodRow]) — the panel's, and the one its folded
+  /// overlay shows ([_StoryboardFolded]).
+  Widget _underTheStand(Widget rows) => RailStand<TimelineRowAddress>(
+    stood:
+        widget.stoodRow ??
+        const AlwaysStoppedAnimation<TimelineRowAddress?>(null),
+    child: rows,
+  );
 
   /// The body for the size the panel is given.
   Widget _sizedBody(BuildContext context, BoxConstraints constraints) {
@@ -3560,9 +3585,9 @@ class _StoryboardLabelShell extends StatelessWidget {
     this.rowKey,
     required this.onTap,
     this.onSettledPress,
-    this.pressMenuRow,
+    required this.address,
+    this.opensPressMenu = true,
     required this.height,
-    required this.active,
     this.chromeless = false,
     required this.semanticsLabel,
     required this.child,
@@ -3572,17 +3597,19 @@ class _StoryboardLabelShell extends StatelessWidget {
   final Key? rowKey;
   final VoidCallback? onTap;
 
-  /// The row a press menu on this label takes (🗣️I-188 —
-  /// [PressMenuScope]), after the label's own pick ([onTap]). Null opens
-  /// none.
-  final TimelineRowAddress? pressMenuRow;
+  /// The row this label is: what it is lit as ([RailStand]), and what a
+  /// press menu on it takes (🗣️I-188 — [PressMenuScope]), after the label's
+  /// own pick ([onTap]), where it [opensPressMenu].
+  final TimelineRowAddress address;
+  final bool opensPressMenu;
 
   /// Its press turned out to be a tap ([StoryboardPanel.onSettledPress]).
   final VoidCallback? onSettledPress;
   final double height;
-  final bool active;
   final bool chromeless;
-  final String semanticsLabel;
+
+  /// The row's word to a screen reader, [stood] on or not.
+  final String Function({required bool stood}) semanticsLabel;
   final Widget child;
 
   @override
@@ -3599,7 +3626,7 @@ class _StoryboardLabelShell extends StatelessWidget {
       // And when the press turned out to be a tap, the selection goes, as
       // on the timeline's rows.
       onSettledTap: settled == null ? null : (_) => settled(),
-      child: _surface(context),
+      child: _surface(),
     );
     // 🚨THE WHOLE ROW IS 「레이어 쪽」, as the timeline's row states it
     // ([TimelineLayerControlsRow.build], 유저 확정 2026-08-30: 「레이어 쪽
@@ -3624,11 +3651,10 @@ class _StoryboardLabelShell extends StatelessWidget {
     );
   }
 
-  /// [strip], right-clicked or held, opening [pressMenuRow]'s press menu
-  /// after the label's own pick — the rail row's door (I-188).
+  /// [strip], right-clicked or held, opening [address]'s press menu after
+  /// the label's own pick — the rail row's door (I-188).
   Widget _withPressMenu(Widget strip) {
-    final row = pressMenuRow;
-    if (row == null) {
+    if (!opensPressMenu) {
       return strip;
     }
     return PressMenuRegion(
@@ -3636,7 +3662,7 @@ class _StoryboardLabelShell extends StatelessWidget {
           PressMenuScope.maybeOf(menuContext)?.row(
             menuContext,
             held,
-            row,
+            address,
             pick: () => onTap?.call(),
           ) ??
           false,
@@ -3644,8 +3670,7 @@ class _StoryboardLabelShell extends StatelessWidget {
     );
   }
 
-  Widget _surface(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+  Widget _surface() {
     return ArenaTapHold(
       // The row BODY, not a control: a drag that starts here is the V row's
       // move (#1349 the V row's reorder), not a scroll — so no press claim
@@ -3655,30 +3680,47 @@ class _StoryboardLabelShell extends StatelessWidget {
       // holds a tap in the arena so scroll slop over a row behaves the way
       // it always has. A display-only row holds none, inert as it was.
       holds: onTap != null,
-      // The timeline row's plate too. The lit row is a NAME, as the
-      // timeline's is (I-57): a key there while the row was lit, gone when
-      // it was not, remade the row's content whenever the selection moved.
-      child: RowPlate(
-        key: rowKey,
-        name: active ? 'storyboard-selected-row' : null,
-        width: StoryboardPanel.railWidthIn(context),
-        height: height,
-        padding: const EdgeInsets.only(right: layerRailEndPadding),
-        decoration: chromeless
-            ? null
-            : BoxDecoration(
-                color: active
-                    ? railSelectedRowColor(colorScheme)
-                    : colorScheme.surface,
-                border: Border(
-                  left: BorderSide(color: colorScheme.outlineVariant),
-                  right: BorderSide(color: colorScheme.outlineVariant),
-                  bottom: BorderSide(color: colorScheme.outlineVariant),
-                ),
+      child: _StoodLabelPlate(shell: this),
+    );
+  }
+}
+
+/// A label's plate, as the row stood on wears it — the timeline row's
+/// (`_StoodPlate`): the one piece of the label a stand changes, so it alone
+/// hears one ([RailStand]).
+class _StoodLabelPlate extends StatelessWidget {
+  const _StoodLabelPlate({required this.shell});
+
+  final _StoryboardLabelShell shell;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final stood =
+        RailStand.standsOnRow(context, address: shell.address) ?? false;
+    // The timeline row's plate too. The lit row is a NAME, as the
+    // timeline's is (I-57): a key there while the row was lit, gone when
+    // it was not, remade the row's content whenever the selection moved.
+    return RowPlate(
+      key: shell.rowKey,
+      name: stood ? 'storyboard-selected-row' : null,
+      width: StoryboardPanel.railWidthIn(context),
+      height: shell.height,
+      padding: const EdgeInsets.only(right: layerRailEndPadding),
+      decoration: shell.chromeless
+          ? null
+          : BoxDecoration(
+              color: stood
+                  ? railSelectedRowColor(colorScheme)
+                  : colorScheme.surface,
+              border: Border(
+                left: BorderSide(color: colorScheme.outlineVariant),
+                right: BorderSide(color: colorScheme.outlineVariant),
+                bottom: BorderSide(color: colorScheme.outlineVariant),
               ),
-        label: semanticsLabel,
-        child: child,
-      ),
+            ),
+      label: shell.semanticsLabel(stood: stood),
+      child: shell.child,
     );
   }
 }
@@ -3712,7 +3754,12 @@ class StoryboardPlayheadTint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
+    // 🚨Drawn live: a pick moves it, and the panel is built again for
+    // every row picked on its rail
+    // (a-row-pick-breaks-the-timeline-dock-image, 12-18 —
+    // [TickLayer.alwaysLive]).
     child: TickLayer(
+      alwaysLive: true,
       child: ValueListenableBuilder<int?>(
         valueListenable: playhead,
         builder: (context, frame, _) => Stack(
@@ -3751,7 +3798,6 @@ class _StoryboardHeadlessLabel extends KeptPiece {
     required this.kind,
     required this.keyName,
     required this.name,
-    required this.active,
     required this.height,
     this.chromeless = false,
     this.onSelectLayer,
@@ -3775,9 +3821,6 @@ class _StoryboardHeadlessLabel extends KeptPiece {
   /// The name the row prints.
   final String name;
 
-  /// Whether this row is THE selected row (same highlight as every other).
-  final bool active;
-
   /// The row's height where the panel is shown ([_StoryboardRowHeights]).
   final double height;
   final ValueChanged<LayerId>? onSelectLayer;
@@ -3799,7 +3842,6 @@ class _StoryboardHeadlessLabel extends KeptPiece {
     kind,
     keyName,
     name,
-    active,
     height,
     onSelectLayer != null,
     onSettledPress != null,
@@ -3817,10 +3859,9 @@ class _StoryboardHeadlessLabel extends KeptPiece {
       onTap: onSelect == null ? null : () => onSelect(rowId),
       onSettledPress: onSettledPress,
       // The row the host stands on for this label ([onSelectLayer]).
-      pressMenuRow: LayerRowAddress(rowId),
+      address: LayerRowAddress(rowId),
       height: height,
-      active: active,
-      semanticsLabel: active
+      semanticsLabel: ({required stood}) => stood
           ? AppText.strings.semSelectedLayer
           : AppText.strings.semLayer,
       child: Row(
@@ -3890,7 +3931,6 @@ class _StoryboardRailHead extends KeptPiece {
     required this.rowId,
     required this.layer,
     required this.metrics,
-    required this.active,
     required this.fxState,
     required this.verbs,
     this.chromeless = false,
@@ -3928,9 +3968,6 @@ class _StoryboardRailHead extends KeptPiece {
   /// track's own.
   final Layer layer;
   final TimelineGridMetrics metrics;
-
-  /// Whether the row is the one stood on.
-  final bool active;
   final LayerFxState fxState;
   final bool chromeless;
 
@@ -4000,7 +4037,6 @@ class _StoryboardRailHead extends KeptPiece {
     rowId,
     ControlsRowFace(layer),
     metrics,
-    active,
     fxState,
     chromeless,
     depth,
@@ -4044,16 +4080,15 @@ class _StoryboardRailHead extends KeptPiece {
       depth: depth,
       keyPrefix: 'storyboard',
       layer: layer,
-      active: active,
       hasLanes: hasLanes,
       lanesExpanded: lanesExpanded,
       onToggleLanes: onToggleLanes,
       metrics: metrics,
       onSelectLayer: (_) => verbs.onSelectLayer?.call(rowId),
       onSettledPress: verbs.onSettledPress,
-      // I-188: the row a press menu takes is the one the host stands on for
-      // this rail ([onSelectLayer]).
-      pressMenuRow: (_) => LayerRowAddress(rowId),
+      // The row the host stands on for this rail ([onSelectLayer]): the one
+      // the head is lit as, and a press menu takes (I-188).
+      address: LayerRowAddress(rowId),
       labelDoubleClick: doubleClick == null ? null : (_) => doubleClick(rowId),
       onToggleLayerVisibility: (_) =>
           verbs.onToggleLayerVisibility?.call(rowId),
@@ -4299,6 +4334,7 @@ Positioned _storyboardRowPressLayer({
     // I-188: held or right-clicked, the frame's press menu — after the
     // tap's own pick, so it stands where a tap would.
     child: PressMenuRegion(
+      buttonAt: frameAt,
       onMenu: (menuContext, held) {
         final frame = frameAt(held.at);
         return frame != null &&
@@ -4380,76 +4416,104 @@ MediaAssetDropTarget _storyboardRowDropTarget({
   );
 }
 
-/// A storyboard row's range-select layer, wired to [select]; [rows] are
-/// the rows a block move from this row may land on.
+/// A storyboard row's range-select layer, wired to the [band] it takes part
+/// in.
 TimelineFrameRangeGestureLayer _storyboardRowRangeGestureLayer({
   required Key key,
   required Layer layer,
   required TimelineFrameGeometryHandle geometry,
   required double crossAxisExtent,
-  required StoryboardSeSelectCallbacks select,
-  required _RailSweepAt? railSweepAt,
-  required List<TimelineDisplayRow> rows,
+  required _StoryboardBand band,
   _PointerRowsAt? pointerRowsAt,
 }) => TimelineFrameRangeGestureLayer(
   key: key,
   row: LayerRowAddress(layer.id),
   geometry: geometry,
   crossAxisExtent: crossAxisExtent,
-  callbacks: _storyboardBandCallbacks(
-    row: LayerRowAddress(layer.id),
-    select: select,
-    railSweepAt: railSweepAt,
-    rows: rows,
+  callbacks: band.callbacksOn(
+    LayerRowAddress(layer.id),
     pointerRowsAt: pointerRowsAt,
   ),
 );
 
-/// The track band's gesture bundle on [row] — an S row, or a lane of its
-/// layer ([TimelineRowAddress.owningLayerId]): a sweep from it selects
-/// through [select] over what the rail swept ([railSweepAt]), and a press
-/// inside the band moves the band, its row steps counted from this row
-/// over [rows].
+/// THE TRACK'S BAND a storyboard row takes part in: what a sweep from the
+/// row selects through ([select]), what the rail swept on the way
+/// ([railSweepAt]), and the rows a move of the band walks ([rows]) — made
+/// ONCE where the row is made ([_StoryboardRailRows._bandOn]) and held
+/// whole. A row without one is display-only.
 ///
-/// 🚨H20 — ONE bundle for a row's cells and, as their band
-/// ([TimelineLaneRangeCallbacks.band]), each lane under them: a band carries
-/// what each of its rows holds wherever it is grabbed, as the timeline's
-/// grids hand their lanes the cells' bundle. ↩️A lane's press began a lane
-/// selection of its own, and the band it lay in went.
-TimelineRangeGestureCallbacks _storyboardBandCallbacks({
-  required TimelineRowAddress row,
-  required StoryboardSeSelectCallbacks select,
-  required _RailSweepAt? railSweepAt,
-  required List<TimelineDisplayRow> rows,
-  _PointerRowsAt? pointerRowsAt,
-}) {
-  final layerId = row.owningLayerId!;
-  return TimelineRangeGestureCallbacks(
-    isInSelection: (_, frame) =>
-        _storyboardRangeCovers(select.selectedRange.value, row, frame),
-    onSelectUpdate:
-        (_, anchorIndex, headIndex, headCrossOffset, {required from}) {
-          final swept = railSweepAt?.call(row, headCrossOffset, from: from);
-          // [layerId] names the track; the span runs from the swept anchor.
-          select.onDrag(
-            layerId: layerId,
-            anchorGlobalFrame: anchorIndex,
-            headGlobalFrame: headIndex,
-            anchorRow: swept?.anchor ?? row,
-            spanRows: swept?.span ?? const [],
-          );
-        },
-    onTapClear: (_) => select.onClear(),
-    onMoveBegin: (_, frame) => select.move?.onBegin(layerId, frame) ?? false,
-    onMoveUpdate: (frameDelta, rowDelta) => select.move?.onUpdate(
-      frameDelta,
-      resolveBlockMoveTargetLayer(rows: rows, source: row, rowDelta: rowDelta),
-    ),
-    onMoveEnd: () => select.move?.onEnd(),
-    onMoveCancel: () => select.move?.onCancel(),
-    shiftFrom: select.shiftFrom,
-    pointerRowsAt: pointerRowsAt,
-  );
+/// ↩️(card the-track-band-a-row-takes-part-in-is-one-object, 12-17) The
+/// three were three fields of every row piece, filled one by one at each
+/// place a row was built — and a folded S row held the rows a move walks
+/// for a band it had no selection of.
+class _StoryboardBand {
+  const _StoryboardBand({
+    required this.select,
+    required this.railSweepAt,
+    required this.rows,
+  });
+
+  final StoryboardSeSelectCallbacks select;
+  final _RailSweepAt railSweepAt;
+
+  /// The rows a move of the band may land on. WHICH rows is the maker's to
+  /// say, by the kind of row the band is made for: a track's S rows, its
+  /// conte rows, or a transition row alone.
+  final List<TimelineDisplayRow> rows;
+
+  /// What a kept row's facts hold of its band: the rows a move walks. Its
+  /// callbacks count by being there, as a kept row's other callbacks do.
+  Object get facts => ByList([for (final row in rows) row.address]);
+
+  /// The band's gesture bundle on [row] — an S row, or a lane of its
+  /// layer ([TimelineRowAddress.owningLayerId]): a sweep from it selects
+  /// through [select] over what the rail swept ([railSweepAt]), and a press
+  /// inside the band moves the band, its row steps counted from this row
+  /// over [rows].
+  ///
+  /// 🚨H20 — ONE bundle for a row's cells and, as their band
+  /// ([TimelineLaneRangeCallbacks.band]), each lane under them: a band
+  /// carries what each of its rows holds wherever it is grabbed, as the
+  /// timeline's grids hand their lanes the cells' bundle. ↩️A lane's press
+  /// began a lane selection of its own, and the band it lay in went.
+  TimelineRangeGestureCallbacks callbacksOn(
+    TimelineRowAddress row, {
+    _PointerRowsAt? pointerRowsAt,
+  }) {
+    final layerId = row.owningLayerId!;
+    return TimelineRangeGestureCallbacks(
+      isInSelection: (_, frame) =>
+          _storyboardRangeCovers(select.selectedRange.value, row, frame),
+      onSelectUpdate:
+          (_, anchorIndex, headIndex, headCrossOffset, {required from}) {
+            final swept = railSweepAt(row, headCrossOffset, from: from);
+            // [layerId] names the track; the span runs from the swept
+            // anchor.
+            select.onDrag(
+              layerId: layerId,
+              anchorGlobalFrame: anchorIndex,
+              headGlobalFrame: headIndex,
+              anchorRow: swept?.anchor ?? row,
+              spanRows: swept?.span ?? const [],
+            );
+          },
+      onTapClear: (_) => select.onClear(),
+      onMoveBegin: (_, frame) =>
+          select.move?.onBegin(layerId, frame) ?? false,
+      onMoveUpdate: (frameDelta, rowDelta) => select.move?.onUpdate(
+        frameDelta,
+        resolveBlockMoveTargetLayer(
+          rows: rows,
+          source: row,
+          rowDelta: rowDelta,
+        ),
+      ),
+      onMoveEnd: select.move?.onEnd ?? _noMove,
+      onMoveCancel: select.move?.onCancel ?? _noMove,
+      shiftFrom: select.shiftFrom,
+      pointerRowsAt: pointerRowsAt,
+    );
+  }
 }
 
 /// 🗣️F-228 (유저 2026-09-29): 「블록이라면 전부 코마텍스트가 존재해야함.
@@ -4576,8 +4640,7 @@ class _StoryboardTransitionRow extends KeptPiece
     this.commaDrag,
     this.onRowFramePress,
     this.onEditSpan,
-    this.select,
-    this.railSweepAt,
+    this.band,
   });
 
   /// The track whose row this is — its keys' word.
@@ -4613,14 +4676,11 @@ class _StoryboardTransitionRow extends KeptPiece
   final StoryboardRowFramePress? onRowFramePress;
   final void Function(int globalFrame)? onEditSpan;
 
-  /// Range selection AND move, the SE row's own bundle: the transition row
+  /// Range selection AND move, the SE row's own band: the transition row
   /// is a track-owned rail row like an S row, so it selects — and slides
-  /// its selection (C1 2026-08-17) — through the same verbs.
-  final StoryboardSeSelectCallbacks? select;
-
-  /// The rail's sweep, so a select-drag can reach across rows exactly as
-  /// the S rows' does.
-  final _RailSweepAt? railSweepAt;
+  /// its selection (C1 2026-08-17) — through the same verbs, and its
+  /// select-drag reaches across rows exactly as the S rows' does.
+  final _StoryboardBand? band;
 
   /// The frames the row's spans are asked of: the whole track — its spans
   /// are every span of its layer, laid by the live geometry
@@ -4652,8 +4712,7 @@ class _StoryboardTransitionRow extends KeptPiece
     commaDrag != null,
     onRowFramePress != null,
     onEditSpan != null,
-    select != null,
-    railSweepAt != null,
+    band?.facts,
   );
 
   @override
@@ -4733,7 +4792,7 @@ class _StoryboardTransitionRow extends KeptPiece
           frameAt: (local) => _storyboardRowFrameAt(frameGeometry, local.dx),
           onRowFramePress: onRowFramePress,
           onEdit: onEditSpan,
-          onShiftTap: this.select?.shiftFrom == null
+          onShiftTap: this.band?.select.shiftFrom == null
               ? null
               : standDownForTheRange,
         ),
@@ -4760,8 +4819,10 @@ class _StoryboardTransitionRow extends KeptPiece
     // move resolver holds only this row, which is the whole kind guard: a
     // transition span has no sibling row to land on, so the drag slides
     // frames and never changes rows (the SE rows' own clamp construction).
-    final select = this.select;
-    if (select != null) {
+    // The band's maker hands it that list
+    // ([_StoryboardRowsAndLabels.transitionStripRow]).
+    final band = this.band;
+    if (band != null) {
       spans.add(
         _storyboardRowRangeGestureLayer(
           key: ValueKey<String>(
@@ -4770,9 +4831,7 @@ class _StoryboardTransitionRow extends KeptPiece
           layer: layer,
           geometry: frameGeometry,
           crossAxisExtent: height,
-          select: select,
-          railSweepAt: railSweepAt,
-          rows: [TimelineDisplayRow.layer(layer, layerIndex: 0)],
+          band: band,
         ),
       );
     }
@@ -4867,26 +4926,15 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     this.acceptsMediaAsset,
     this.onEditSeEntry,
     this.seCommaDrag,
-    this.seSelect,
-    this.railSweepAt,
-    this.moveRows = const [],
+    this.band,
     this.pointerRowsAt,
   });
-
-  /// The rail's sweep from a pressed row ([_RailSweepAt]).
-  final _RailSweepAt? railSweepAt;
 
   /// Where a move's hand stands across the rail ([_PointerRowsAt]).
   final _PointerRowsAt? pointerRowsAt;
 
   final int trackIndex;
   final int slot;
-
-  /// This track's S rows top-to-bottom, each with the lanes drawn under it
-  /// ([_StoryboardRailRows._seMoveRows]) — what a MOVE's row delta walks.
-  /// Only S rows and their lanes are in it, which is what keeps a drag from
-  /// crossing into a row whose blocks are not sounds.
-  final List<TimelineDisplayRow> moveRows;
 
   /// The track's GLOBAL SE layer behind this row (null = fewer rows).
   final Layer? layer;
@@ -4932,7 +4980,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   /// Range selection on this row — the SAME shared gesture and the same
   /// track-axis selection the cut row uses, one row up. Null keeps the row
   /// display-only.
-  final StoryboardSeSelectCallbacks? seSelect;
+  final _StoryboardBand? band;
 
   /// The panel's live frame-axis geometry, which the shared gesture reads
   /// to turn a pointer position into a track-global frame, and the blocks'
@@ -4988,9 +5036,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     acceptsMediaAsset != null,
     onEditSeEntry != null,
     seCommaDrag != null,
-    seSelect != null,
-    railSweepAt != null,
-    ByList([for (final row in moveRows) row.address]),
+    band?.facts,
     pointerRowsAt != null,
   );
 
@@ -5174,10 +5220,10 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     // the timeline's selected cells tint their paper (0.12, their very
     // value: the shared range band rides ABOVE this at 0.18, and the two
     // must sum to the timeline's look, not double it).
-    final seSelect = this.seSelect;
-    if (seSelect != null) {
+    final band = this.band;
+    if (band != null) {
       spans.add(
-        _selectionWash(layer, seSelect),
+        _selectionWash(layer, band.select),
       );
     }
     if (onRowFramePress != null || onEditSeEntry != null) {
@@ -5192,9 +5238,9 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     // clone the timeline shows is windowed to the active cut, so a sound
     // two cuts away has no local index to be selected by. Mounted UNDER
     // the grips so the edges keep comma-drag priority.
-    if (seSelect != null) {
+    if (band != null) {
       spans.add(
-        _rangeGestureLayer(layer, frameGeometry, seSelect),
+        _rangeGestureLayer(layer, frameGeometry, band),
       );
     }
     spans.add(
@@ -5367,15 +5413,13 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   TimelineFrameRangeGestureLayer _rangeGestureLayer(
     Layer layer,
     TimelineFrameGeometryHandle geometry,
-    StoryboardSeSelectCallbacks seSelect,
+    _StoryboardBand band,
   ) => _storyboardRowRangeGestureLayer(
     key: ValueKey<String>('storyboard-se-range-gesture-slot-${layer.id}'),
     layer: layer,
     geometry: geometry,
     crossAxisExtent: height,
-    select: seSelect,
-    railSweepAt: railSweepAt,
-    rows: moveRows,
+    band: band,
     pointerRowsAt: pointerRowsAt,
   );
 
@@ -5392,7 +5436,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     onEdit: onEditSeEntry == null
         ? null
         : (frame) => onEditSeEntry(layer.id, frame),
-    onShiftTap: seSelect?.shiftFrom == null ? null : standDownForTheRange,
+    onShiftTap: band?.select.shiftFrom == null ? null : standDownForTheRange,
   );
 
   Positioned _selectionWash(Layer layer, StoryboardSeSelectCallbacks seSelect) {
@@ -5711,7 +5755,6 @@ class StoryboardTrackLabelRow extends KeptPiece {
     required this.laneHeight,
     this.laneExpanded = false,
     this.onToggleLane,
-    this.active = false,
     this.onSelectTrack,
     this.onSettledPress,
     this.trackFxState = LayerFxState.on,
@@ -5755,10 +5798,6 @@ class StoryboardTrackLabelRow extends KeptPiece {
   final bool laneExpanded;
   final VoidCallback? onToggleLane;
 
-  /// This row is THE selected row — the S-row active treatment (background
-  /// only, UI-R18 #5/#6).
-  final bool active;
-
   /// Tapping the row selects the TRACK (UI-R18 #6): the session promotes
   /// its playhead-index cut to active. Null keeps the row display-only.
   final VoidCallback? onSelectTrack;
@@ -5794,7 +5833,6 @@ class StoryboardTrackLabelRow extends KeptPiece {
     laneHeight,
     laneExpanded,
     onToggleLane != null,
-    active,
     onSelectTrack != null,
     onSettledPress != null,
     trackFxState,
@@ -5843,11 +5881,11 @@ class StoryboardTrackLabelRow extends KeptPiece {
       onTap: unread ? null : onSelectTrack,
       onSettledPress: onSettledPress,
       // I-188: the V row's head is the track's row.
-      pressMenuRow: unread ? null : TrackRowAddress(trackId),
+      address: TrackRowAddress(trackId),
+      opensPressMenu: !unread,
       height: laneHeight,
-      active: active,
       chromeless: chromeless,
-      semanticsLabel: active
+      semanticsLabel: ({required stood}) => stood
           ? AppText.strings.semSelectedTrack
           : AppText.strings.semTrack,
       child: Row(
@@ -6385,6 +6423,7 @@ class _StoryboardTrackRow extends KeptPiece {
               // I-188: a cut block held or right-clicked opens the cut's
               // press menu ([_openCutMenu]).
               child: PressMenuRegion(
+                buttonAt: (local) => _cutAtFrame(_frameAtX(local.dx))?.cutId,
                 onMenu: _openCutMenu,
                 child: Listener(
                   behavior: HitTestBehavior.translucent,

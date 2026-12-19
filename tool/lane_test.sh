@@ -194,13 +194,24 @@ echo "$(basename "$PWD") flutter $*" >> "$LANE_TEST_LOG"
 case " $* " in
   *" pub get "*) case " $* " in
       *" --offline "*)
-        where=app; case " $* " in *" --directory "*) where=package ;; esac
+        where=app dir=. prev=
+        for arg in "$@"; do [ "$prev" = --directory ] && { where=package; dir="$arg"; }; prev="$arg"; done
         case "${LANE_TEST_FLUTTER:-ok}:$where:$(basename "$PWD")" in
           absent:app:*|absent_package:package:*|absent_trunk:package:home|absent_trunk_app:app:home)
             echo "Because app depends on args any which doesn't exist (could not find package args in cache), version solving failed."
             exit 69 ;;
         esac
-        [ "$where" = package ] || { mkdir -p .dart_tool; : > .dart_tool/package_config.json; } ;;
+        # As pub: its list is written where there is none, and otherwise
+        # only when it changed — LANE_TEST_PUB=unchanged says it did not.
+        # ↩️Until 2026-12-18 this wrote the app's list on every `pub get`,
+        # which no pub does — and so hid the bug of card a-landing-that-
+        # changes-the-lock-leaves-the-main-checkout-unresolved (관제 that
+        # day): the trunk's rule 「pubspec newer than package_config.json」
+        # stayed true for good once pub had nothing to write, and every land
+        # resolved the user's studio checkout again (section 2, 🆕).
+        if [ ! -e "$dir/.dart_tool/package_config.json" ] || [ "${LANE_TEST_PUB:-}" != unchanged ]; then
+          mkdir -p "$dir/.dart_tool"; : > "$dir/.dart_tool/package_config.json"
+        fi ;;
       *) echo "could download: flutter $*" >> "$LANE_TEST_LOG.downloads" ;;
     esac ;;
   *" --no-pub "*) ;;
@@ -402,10 +413,12 @@ mkdir -p "$E/home/tool"; cp "$SCRIPT" "$E/home/tool/lane.sh"; echo one > "$E/hom
 # cfg by.
 cp "$(dirname "${BASH_SOURCE[0]}")/run.sh" "$(dirname "${BASH_SOURCE[0]}")/exe_stamp.sh" \
   "$(dirname "${BASH_SOURCE[0]}")/machine_folder.sh" "$(dirname "${BASH_SOURCE[0]}")/measure_window.sh" \
-  "$(dirname "${BASH_SOURCE[0]}")/cargo_turn.sh" "$(dirname "${BASH_SOURCE[0]}")/crates_for_host.dart" \
+  "$(dirname "${BASH_SOURCE[0]}")/at_idle.sh" "$(dirname "${BASH_SOURCE[0]}")/cargo_turn.sh" "$(dirname "${BASH_SOURCE[0]}")/build_floor.sh" \
+  "$(dirname "${BASH_SOURCE[0]}")/crates_for_host.dart" \
   "$(dirname "${BASH_SOURCE[0]}")/source_brackets.dart" "$E/home/tool/"
-# And the packages the app does not depend on, with one to resolve.
-cp "$(dirname "${BASH_SOURCE[0]}")/resolve_packages.sh" "$E/home/tool/"
+# And the packages the app does not depend on, with one to resolve — and
+# whether a folder's packages moved since they were last resolved.
+cp "$(dirname "${BASH_SOURCE[0]}")/resolve_packages.sh" "$(dirname "${BASH_SOURCE[0]}")/pub_moved.sh" "$E/home/tool/"
 mkdir -p "$E/home/packages/gpu_engine"; echo "name: gpu_engine" > "$E/home/packages/gpu_engine/pubspec.yaml"
 # The app's minSdk, and an SDK of the run's own whose newest NDK has that
 # API's clang and llvm-ar: the crate's Android check takes them (ndk_tools,
@@ -422,8 +435,8 @@ touch "$E/sdk/ndk/27.0.0/toolchains/llvm/prebuilt/lane-test/bin/aarch64-linux-an
   "$E/sdk/ndk/27.0.0/toolchains/llvm/prebuilt/lane-test/bin/llvm-ar"
 export ANDROID_HOME="$E/sdk"; unset ANDROID_SDK_ROOT
 printf '.claude/\nbuild/\n.dart_tool/\n' > "$E/home/.gitignore"
-git -C "$E/home" add -f tool/lane.sh tool/run.sh tool/exe_stamp.sh tool/machine_folder.sh tool/measure_window.sh tool/cargo_turn.sh \
-  tool/crates_for_host.dart tool/source_brackets.dart tool/resolve_packages.sh \
+git -C "$E/home" add -f tool/lane.sh tool/run.sh tool/exe_stamp.sh tool/machine_folder.sh tool/measure_window.sh tool/at_idle.sh tool/cargo_turn.sh tool/build_floor.sh \
+  tool/crates_for_host.dart tool/source_brackets.dart tool/resolve_packages.sh tool/pub_moved.sh \
   packages/gpu_engine/pubspec.yaml android/app/build.gradle.kts a.txt .gitignore 2>/dev/null
 git -C "$E/home" commit -q -m first
 git -C "$E/home" remote add backup "$E/mirror.git"
@@ -1197,6 +1210,28 @@ stale "$E/away"; : > "$LANE_TEST_LOG"
 O=$(out "$E/away" sync)
 check "and one that moves the lock resolves the away machine's trunk again" "$(resolved_in away)" 1
 has "and says so" "$O" "the trunk's pubspec moved — its packages are resolved again, offline"
+# 🆕PUB WRITES NOTHING WHEN NOTHING CHANGED (관제 2026-12-18, 🤖검증 실패
+# 2026-12-17 11:04): a pubspec that moved where the resolution did not left
+# the trunk's list older than it for good, and every land after resolved it
+# again in the user's studio checkout. Resolved once, it is stamped.
+quiet "$E/home" open tw1; commit "$HW/lane-tw1" tw1.txt "a land after a pubspec pub wrote nothing for"
+stale "$E/home"; rm -f "$E/home/.dart_tool/lane-pub-resolved"; : > "$LANE_TEST_LOG"
+O=$(LANE_TEST_PUB=unchanged out "$E/home" land tw1)
+check "a trunk whose list is older than its pubspec, never stamped, is resolved once" "$(resolved_in home)" 1
+quiet "$E/home" open tw2; commit "$HW/lane-tw2" tw2.txt "the next land, which moves no pubspec"
+: > "$LANE_TEST_LOG"
+O=$(LANE_TEST_PUB=unchanged out "$E/home" land tw2)
+has "the next land that moves no pubspec lands" "$O" "merged work/tw2"
+check "and though pub wrote nothing, the trunk is not resolved again" "$(resolved_in home)" 0
+lacks "nor says so" "$O" "pubspec moved"
+check "nor are the packages the app does not depend on" \
+  "$(grep -c '^home flutter pub get --offline --directory packages/gpu_engine' "$LANE_TEST_LOG")" 0
+quiet "$E/home" open tw3; commit "$HW/lane-tw3" packages/gpu_engine/pubspec.yaml "name: gpu_engine # moved"
+: > "$LANE_TEST_LOG"
+quiet "$E/home" land tw3
+check "a land that moves a package's pubspec resolves that package, once" \
+  "$(grep -c '^home flutter pub get --offline --directory packages/gpu_engine' "$LANE_TEST_LOG")" 1
+check "and not the app, whose pubspec did not move" "$(resolved_in home)" 0
 
 say "3 THE LINE IS A BUNDLE: the land that takes the turn takes the lanes waiting in the line, each told what became of its own — a red one refused, one left out back to land alone, and neither a ticket that names no lane nor a dead land's taken"
 # (관제 2026-12-16 for 유저 06:2x 「메인pc 레인도 묶어서 착지하면 안되나?」,

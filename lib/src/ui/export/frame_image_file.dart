@@ -16,6 +16,7 @@ import 'export_plan.dart';
 import 'png_sequence_export_service.dart';
 import 'still_frame_bytes.dart' show straightOf;
 import 'still_image_encoders.dart';
+import 'unread_cels_of_a_run.dart' show PastUnreadCels;
 
 /// The frame a picture of the film is taken of when nobody has turned to
 /// another: the playhead's, in the cut an export stands on
@@ -187,6 +188,9 @@ typedef FrameImageFile = ({
 ///
 /// ↩️That one picture was 「깨끗한 한 장」, no mark of the screen on it, until
 /// F-547 (유저 2026-11-03): 「화면 보이는 그대로 … 출력탭 이미지저장도 마찬가지」.
+///
+/// [unread] is the export window's run's way past a picture that would not
+/// read ([PastUnreadCels]); with none, such a picture stops the file.
 Future<bool> writeFrameImage(
   EditorSessionManager session,
   ExportFrameTask task,
@@ -194,12 +198,14 @@ Future<bool> writeFrameImage(
   FrameImageFile file, {
   required Color guideInk,
   ProjectBackground? paper,
+  PastUnreadCels? unread,
 }) async {
   final renderer = ExportFrameRenderer.forFormat(
     session: session,
     format: spec.format,
     layerFx: spec.layerFx,
     cameraLook: spec.cameraLook,
+    leaveOut: unread?.leaveOut ?? const {},
   );
   // The run's pictures and rows are let go when the file is out, as every
   // run of the export window's lets go of its own.
@@ -213,7 +219,7 @@ Future<bool> writeFrameImage(
     );
     final summary = await const PngSequenceExportService().exportImages(
       count: 1,
-      renderImage: (_) => shown.render(),
+      renderImage: (_) => unread?.past(shown.render) ?? shown.render(),
       fileNameFor: (_) => file.name,
       directoryPath: file.directory,
       encoderFor: (_) => shown.encoder,

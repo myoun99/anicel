@@ -21,6 +21,13 @@
 //! 4.7–5.2 (the block still made). 검증/서피스 (12-15): the app's first
 //! stroke held its body of the move 33 ms once and the composite's +31,
 //! its second stroke neither.
+//!
+//! 🔬Again 12-17, the move from another surface one copy (moved.rs's
+//! 🚨FROM ANOTHER SURFACE), two runs each: cold, its first 0.77–1.02 ms
+//! to the submit and 0.38–0.59 after, warmed 0.64 and 0.35–0.45 — no
+//! block made, where the bands' spare made one of 16 MiB at every first
+//! (cold 5.86–8.22 / warmed 4.61–6.04 ms to the submit, 0.68–1.44 after,
+//! master 6e432af94 the same day).
 
 use std::time::{Duration, Instant};
 

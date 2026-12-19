@@ -217,6 +217,8 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
             "gpu_engine_kept_bytes",
             "gpu_engine_stamp_picture_bytes",
             "gpu_engine_readout_live_bytes",
+            "gpu_engine_stroke_bytes",
+            "gpu_engine_blurs_bytes",
             "gpu_engine_flood_bytes",
         ],
     ),
@@ -236,9 +238,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
             "gpu_engine_plugin_reads_the_moment",
             "gpu_engine_screen_bytes",
             "gpu_engine_shown_bytes",
-            "gpu_engine_stroke_bytes",
             "gpu_engine_blurs_by_strips",
-            "gpu_engine_blurs_bytes",
             "gpu_engine_selection_masks_bytes",
             "gpu_engine_readout_bytes",
             "gpu_engine_selection_runs_read",
@@ -275,6 +275,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
             "gpu_engine_plan_chain_held",
             "gpu_engine_plan_chain_read",
             "gpu_engine_plan_chain_put",
+            "gpu_engine_plan_chain_step_held",
             "gpu_engine_plan_chain_matrix",
             "gpu_engine_plan_chain_mix",
             "gpu_engine_plan_chain_keys",
@@ -357,8 +358,10 @@ fn on_the_engines_thread(body: &str) -> bool {
     // (`Pool::folds_next_unwaited`, `Pool::settles_unwaited`); a warp of a
     // picture hands its body over by `Engine::posted` too, the picture it
     // hands back kept unlaid till that body lays it (`dab::abi`'s
-    // `warped_unwaited`, H108).
-    const DOORS: [&str; 7] = [
+    // `warped_unwaited`, H108); and a readout of a pool's tiles, its books
+    // read where it is asked and its gather handed over
+    // (`Pool::read_out_then`).
+    const DOORS: [&str; 8] = [
         ".on_thread(",
         ".run_lent(",
         ".posted(",
@@ -366,6 +369,7 @@ fn on_the_engines_thread(body: &str) -> bool {
         ".folds_next_unwaited(",
         ".settles_unwaited(",
         " warped_unwaited(",
+        ".read_out_then(",
     ];
     DOORS.iter().any(|door| body.contains(door))
 }

@@ -391,15 +391,29 @@ void main() {
       expect(turn(ShortcutPreset.tvpaint), 'Ctrl+Alt');
     });
 
-    test('🗣️I-119-Q5 「그냥 z로 다 두자」: the line is held on Z under every '
-        'preset', () {
+    test('🗣️I-119-Q6 「모든 프리셋 직선 V로, 스탬프는 겹치면 비워두고」: the '
+        'line is held on V under every preset, and nothing else holds V '
+        'there', () {
       for (final preset in ShortcutPreset.values) {
         expect(
           keysOf(preset, EditorActionIds.canvasLineHold),
-          ['Z'],
+          ['V'],
+          reason: preset.name,
+        );
+        expect(
+          [
+            for (final definition in editorActionDefinitions)
+              if (keysOf(preset, definition.id).contains('V')) definition.id,
+          ],
+          [EditorActionIds.canvasLineHold],
           reason: preset.name,
         );
       }
+      // ↩️The stamp's from I-53 「스탬프를 v로」: given up, no other key.
+      expect(
+        keysOf(ShortcutPreset.anicel, EditorActionIds.toolCutStamp),
+        isEmpty,
+      );
     });
 
     for (final preset in ShortcutPreset.values) {

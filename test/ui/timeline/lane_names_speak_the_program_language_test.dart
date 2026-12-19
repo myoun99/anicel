@@ -229,7 +229,7 @@ const _rail = <AppLanguage, _RailWords>{
       'Key Operation',
       'Key Color',
       'Tolerance',
-      'Amount',
+      'Effect Opacity',
     ],
   ),
   AppLanguage.ja: _RailWords(
@@ -258,7 +258,7 @@ const _rail = <AppLanguage, _RailWords>{
       'キー操作',
       'キー色',
       '許容値',
-      '適用量',
+      'エフェクトの不透明度',
     ],
   ),
   AppLanguage.ko: _RailWords(
@@ -288,7 +288,7 @@ const _rail = <AppLanguage, _RailWords>{
       '키 색',
       // I-8-Q2 — the user's word for this knob.
       '허용차',
-      '적용량',
+      '효과 불투명도',
     ],
   ),
   AppLanguage.fr: _RailWords(
@@ -324,7 +324,7 @@ const _rail = <AppLanguage, _RailWords>{
       'Opération',
       'Couleur de la clé',
       'Tolérance',
-      'Quantité',
+      "Opacité de l'effet",
     ],
   ),
   AppLanguage.zhHans: _RailWords(
@@ -353,7 +353,7 @@ const _rail = <AppLanguage, _RailWords>{
       '主要操作',
       '键色',
       '容差',
-      '数量',
+      '效果不透明度',
     ],
   ),
 };

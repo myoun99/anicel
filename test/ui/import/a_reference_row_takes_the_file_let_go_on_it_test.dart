@@ -435,11 +435,11 @@ void main() {
     );
 
     final swapped = await tester.runAsync(
-      () => session.importDoors.swapReference(layerId: row.id, path: next),
+      () => session.importDoors.swapReference(layerIds: [row.id], path: next),
     );
     await tester.pumpAndSettle();
 
-    expect(swapped, isA<ReferenceLaid>());
+    expect(swapped?.single, isA<ReferenceLaid>());
     expect(session.frameRangeSelection.value, isNull);
     expect(session.activeLayerId, other.id);
   });
@@ -450,7 +450,7 @@ void main() {
 
     final swapped = await tester.runAsync(() async {
       final swapping = session.importDoors.swapReference(
-        layerId: row.id,
+        layerIds: [row.id],
         path: next,
       );
       session.layerVerbs.renameLayer(row.id, 'renamed');
@@ -458,7 +458,7 @@ void main() {
     });
     await tester.pumpAndSettle();
 
-    expect(swapped, isA<ReferenceLeftAlone>());
+    expect(swapped?.single, isA<ReferenceLeftAlone>());
     expect(pointsAt(session, row, row.mediaReference!.assetPath), isTrue);
     expect(centre(session, row), [255, 0, 0, 255]);
   });
@@ -512,22 +512,22 @@ void main() {
       );
       expect(session.dropSpotFor(takeRow, 2, '/work/still.png'), isNull);
       expect(
-        await session.importDoors.swapReference(
-          layerId: takeRow,
+        (await session.importDoors.swapReference(
+          layerIds: [takeRow],
           path: '/work/still.png',
-        ),
+        )).single,
         isA<ReferenceLeftAlone>(),
         reason: 'the door asks the same question the drop does',
       );
 
       final swapped = await tester.runAsync(
         () => session.importDoors.swapReference(
-          layerId: takeRow,
+          layerIds: [takeRow],
           path: '/work/take2.mp4',
         ),
       );
 
-      expect(swapped, isA<ReferenceLaid>());
+      expect(swapped?.single, isA<ReferenceLaid>());
       expect(
         session.layerById(takeRow)!.mediaReference,
         shows('/work/take2.mp4').copyWith(
@@ -564,16 +564,16 @@ void main() {
 
       final answer = await tester.runAsync(
         () => session.importDoors.swapReference(
-          layerId: takeRow,
+          layerIds: [takeRow],
           path: '/work/take2.mp4',
         ),
       );
 
-      expect(answer, isA<ReferenceUnreadable>());
+      expect(answer?.single, isA<ReferenceUnreadable>());
       expect(session.layerById(takeRow), row);
       expect(
         referenceSwapWords(
-          answer!,
+          answer!.single,
           '/work/take2.mp4',
           session.repository.requireProject(),
         ),

@@ -1,3 +1,5 @@
+import 'dart:io' show FileSystemException;
+import 'dart:typed_data';
 
 import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
@@ -323,6 +325,13 @@ class UndoSurfaceSnapshot {
   })?
   _ahead;
 
+  /// Its parked bytes as a step that puts it back read them before it wrote
+  /// a cel ([readParkedFirst]) — what that step's put-back ([surfaceOver])
+  /// is put together of in the file's place, once: the step puts back what
+  /// it read. RAM like a read-ahead till then, and given back as one is
+  /// ([dropReadAhead]).
+  Uint8List? _readFirst;
+
   bool get isParked => _letGo;
 
   /// Its picture while it is here and nothing moves it out — not dropped,
@@ -337,7 +346,8 @@ class UndoSurfaceSnapshot {
   /// adopts them or the budget takes them back.
   int get residentBytes =>
       ownBytesOf(_owned?.values ?? const []) +
-      ownBytesOf(_ahead?.owned.values ?? const []);
+      ownBytesOf(_ahead?.owned.values ?? const []) +
+      (_readFirst?.length ?? 0);
 
   /// Every DRAWING tile this snapshot alone holds IN RAM, with its
   /// coordinate — of the tiles [residentBytes] counts: the owned half, and
@@ -416,7 +426,9 @@ class UndoSurfaceSnapshot {
     final liveNow = live();
     final read = ahead != null && _leanedOn(ahead, liveNow)
         ? (surface: ahead.surface, owned: ahead.owned)
-        : _readBack(liveNow);
+        // A read-ahead that leaned elsewhere still holds the file's half:
+        // only the shared half is the cel's.
+        : _readBack(liveNow, owned: ahead?.owned);
     _ahead = null;
     if (read == null) {
       return null;
@@ -435,6 +447,47 @@ class UndoSurfaceSnapshot {
       ScratchFile.letGo(path);
     }
     return _surface;
+  }
+
+  /// [live] asked where [surfaceOver] would ask it — parked — and nothing
+  /// put together (`CelsReadFirst`: a step reads every cel before it writes
+  /// any). Whether [surfaceOver] would put a picture back: not once
+  /// dropped, nor caught mid-park.
+  bool readFirst(void Function() live) {
+    if (_dropped) {
+      return false;
+    }
+    if (_surface != null) {
+      return true;
+    }
+    if (!_letGo) {
+      return false;
+    }
+    live();
+    return true;
+  }
+
+  /// Its parked bytes read for a step that will put it back, before the
+  /// step writes any cel (`CelsReadFirst`), and kept for that step's
+  /// put-back ([_readFirst]): the file they would not read from this moment
+  /// — gone, or held by another — or null once they read, or where none
+  /// are parked or a read-ahead holds them already ([_ahead]).
+  ///
+  /// 🚨Answered by the bytes, not by the cel: a put-back whose file would
+  /// not read put nothing back and left its step taken — undone, nothing
+  /// undone, the cel as it was; a resize undone, its cut put back at its
+  /// old size and the cel left empty (🔬probe 4c4ac804d, 공통 12-18).
+  String? readParkedFirst() {
+    final path = _parkedPath;
+    if (path == null || _dropped || _ahead != null || _readFirst != null) {
+      return null;
+    }
+    try {
+      _readFirst = ScratchFile.readOrRefused(path);
+      return null;
+    } on FileSystemException {
+      return path;
+    }
   }
 
   /// What [surfaceOver] would answer for [live], read EARLY — for the step
@@ -468,9 +521,13 @@ class UndoSurfaceSnapshot {
     return read?.surface;
   }
 
-  /// Gives a read-ahead copy back. The file it came from is still in the
-  /// room, so nothing is lost but the head start.
-  void dropReadAhead() => _ahead = null;
+  /// Gives a read-ahead copy back, and the bytes a step read first
+  /// ([_readFirst]). The file they came from is still in the room, so
+  /// nothing is lost but the head start.
+  void dropReadAhead() {
+    _ahead = null;
+    _readFirst = null;
+  }
 
   static bool _leanedOn(
     ({
@@ -486,11 +543,12 @@ class UndoSurfaceSnapshot {
   }
 
   /// The payload put back together against [live] — the shared tiles from
-  /// it, the owned ones from the file — or null when either will not
-  /// answer.
+  /// it, the owned ones from the file, or [owned] where they are in hand —
+  /// or null when either will not answer.
   ({BitmapSurface surface, Map<KeptTilePlace, BitmapTile> owned})? _readBack(
-    BitmapSurface? live,
-  ) {
+    BitmapSurface? live, {
+    Map<KeptTilePlace, BitmapTile>? owned,
+  }) {
     final shared = _sharedTilesFrom(live);
     if (shared == null) {
       return null;
@@ -504,17 +562,27 @@ class UndoSurfaceSnapshot {
         owned: const <KeptTilePlace, BitmapTile>{},
       );
     }
-    final bytes = ScratchFile.read(path);
+    final own = owned ?? _ownedIn(path);
+    if (own == null) {
+      return null;
+    }
+    return (surface: _pictureOf({...shared, ...own}), owned: own);
+  }
+
+  /// The tiles it alone holds, of the bytes a step read first
+  /// ([_readFirst]) or else of the file at [path] — null where they will
+  /// not read.
+  Map<KeptTilePlace, BitmapTile>? _ownedIn(String path) {
+    final bytes = _readFirst ?? ScratchFile.read(path);
+    _readFirst = null;
     if (bytes == null) {
       return null;
     }
-    final Map<KeptTilePlace, BitmapTile> owned;
     try {
-      owned = AnicelCelBlob(bytes).toSurface().keptTiles;
+      return AnicelCelBlob(bytes).toSurface().keptTiles;
     } on Object {
       return null;
     }
-    return (surface: _pictureOf({...shared, ...owned}), owned: owned);
   }
 
   /// The shared tiles, taken from [live] — or null when it cannot answer
@@ -616,7 +684,7 @@ class UndoSurfaceSnapshot {
     if (isParked) {
       // Parked already — but a read-ahead copy is RAM, and the budget
       // asking again is the budget asking for that too.
-      _ahead = null;
+      dropReadAhead();
       return true;
     }
     final owned = _owned;
@@ -727,7 +795,7 @@ class UndoSurfaceSnapshot {
     // and [_park] has to do it when it lands. Reading `_parkedPath` alone
     // made this a silent no-op exactly when the room was busiest.
     _dropped = true;
-    _ahead = null;
+    dropReadAhead();
     final path = _parkedPath;
     if (path == null) {
       return;

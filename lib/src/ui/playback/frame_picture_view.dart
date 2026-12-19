@@ -37,7 +37,7 @@ import '../canvas/canvas_layer_stack_view.dart'
         StackedFrame,
         StackedScreen,
         pluginStepsOf,
-        waitsForItsPlugins;
+        waitsForItsSteps;
 import '../canvas/picture_up_view.dart';
 import '../canvas/shown_cels.dart' show ShownCels;
 import '../canvas/viewport_canvas_transform.dart' show landedViewport;
@@ -52,6 +52,7 @@ import 'engine_frame_picture_store.dart';
 import 'frame_pictures.dart';
 import 'frame_wait_mark.dart';
 import '../widgets/still_raster.dart';
+import 'picture_failure_report.dart';
 import 'stacked_frame_picture.dart';
 import '../listenable_rebind.dart';
 
@@ -345,13 +346,11 @@ abstract interface class _FrameFeed {
 /// — the cel noted and drawn without.
 void _report((Object, StackTrace)? thrown, String doing) {
   if (thrown case (final error, final stack)) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'frame picture view',
-        context: ErrorDescription(doing),
-      ),
+    reportPictureFailure(
+      error,
+      stack,
+      library: 'frame picture view',
+      doing: doing,
     );
   }
 }
@@ -448,11 +447,12 @@ class _FramePictureViewState extends State<FramePictureView>
           _owed == null);
 
   /// 🗣️I-132-Q34 a (유저 2026-10-30): 「결과가 올 때까지 그 프레임의 직전
-  /// 완성 그림에 머문다」 — whether the frame holds a plugin's step that only
-  /// a picture made waiting for it draws ([waitsForItsPlugins]). Such a
-  /// frame is never drawn as it stands: the picture shown stays until the
-  /// next is there, and its live rows' changes go into it as every frame's
-  /// do — a stroke shown late by its plugins' time.
+  /// 완성 그림에 머문다」 — whether the frame holds a step run apart, a
+  /// plugin's or a camera lens blur's, that only a picture made waiting for
+  /// it draws ([waitsForItsSteps]). Such a frame is never drawn as it
+  /// stands: the picture shown stays until the next is there, and its live
+  /// rows' changes go into it as every frame's do — a stroke shown late by
+  /// its steps' time.
   bool _waits = false;
 
   /// The cel the pen is on, as the key of the picture shown read it.
@@ -463,6 +463,14 @@ class _FramePictureViewState extends State<FramePictureView>
   /// ([FramePictureKey.standingOn]) where it holds what only the live rows
   /// show ([_keptUnder]).
   FramePictureKey? _keptAs;
+
+  /// The frame the picture shown was taken for — the one [_letGo] asks
+  /// whether this view leaves it for another picture of ([_frameShown]).
+  ({CutId cut, int frame})? _keptFor;
+
+  /// The frame this view is handed now.
+  ({CutId cut, int frame}) get _frameShown =>
+      (cut: widget.picture.cut.id, frame: widget.picture.frameIndex);
 
   /// The key this view asked to be made ([FramePictureView.laysWhatItMisses]).
   FramePictureKey? _making;
@@ -698,7 +706,7 @@ class _FramePictureViewState extends State<FramePictureView>
   }) {
     _stoodBy =
         asItStands ?? _pictures.keyAsItStands(widget.nodes, widget.picture);
-    _waits = waitsForItsPlugins(widget.nodes);
+    _waits = waitsForItsSteps(widget.nodes);
     _liveChanges?.removeListener(_liveMoved);
     _liveChanges = null;
     _live = null;
@@ -733,7 +741,7 @@ class _FramePictureViewState extends State<FramePictureView>
       for (final cel in stackedCelsOf(nodes))
         if (_pictures.inHand(cel, widget.picture)) cel,
     };
-    if (!_pictures.allInHand(nodes, widget.picture)) {
+    if (frame.leavesCelsOut) {
       _readInThenStandAgain(frame);
     }
   }
@@ -830,7 +838,7 @@ class _FramePictureViewState extends State<FramePictureView>
     }
     if (_standsMeanwhile) {
       // Drawn as it stands until its picture is there.
-      _letGo(_store);
+      _letGo(_store, forAnother: true);
       _showing = key;
     }
   }
@@ -867,9 +875,10 @@ class _FramePictureViewState extends State<FramePictureView>
       _drawnOn = _celNow();
       return;
     }
-    _letGo(_store);
+    _letGo(_store, forAnother: true);
     _store.retainPin(key);
     _keptAs = key;
+    _keptFor = _frameShown;
     _shown = there.hold();
     there.addListener(_written);
     _showing = key;
@@ -888,7 +897,7 @@ class _FramePictureViewState extends State<FramePictureView>
   /// A frame with nothing of it to wait for — its page alone where nothing
   /// is drawn live, or one whose making threw — drawn as it stands.
   void _standAsStored(FramePictureKey key) {
-    _letGo(_store);
+    _letGo(_store, forAnother: true);
     final now = _pictures.drawingNow(widget.nodes, widget.picture);
     _asItStands = now.frame;
     _showing = key;
@@ -926,6 +935,14 @@ class _FramePictureViewState extends State<FramePictureView>
   /// nodes held where a canvas's picture holds them, and nothing it waits
   /// for ([_standsMeanwhile]).
   ///
+  /// 🚨IN HAND AS THE FRAME STOOD ([StackedFrame.leavesCelsOut]), not as
+  /// the cels are now. ↩️Asked of the cels now, a frame stood without one
+  /// that its read took from a look in the same turn — the band's walk
+  /// holding it — was kept under the key that signs it: on cut 23 a drawing
+  /// linked to a name another held showed without its rider's paint till a
+  /// stroke laid its block (보드/인프라 12-18, card a-stroke-wipes-the-paint-
+  /// of-a-tile-it-ends-in).
+  ///
   /// 🗣️관제 11-19 22:4x (유저: 「셀번호fx는 사실상 fx의 문제 … 다른 fx 포함해서
   /// 법 통일」): this is every value's law, not a cel number's — any lane's,
   /// any box's — and these are made by the store as ever, each for why it
@@ -942,7 +959,7 @@ class _FramePictureViewState extends State<FramePictureView>
   bool get _standsAsItsPicture =>
       widget.live != null &&
       _standsMeanwhile &&
-      _pictures.allInHand(widget.nodes, widget.picture);
+      _live?.leavesCelsOut == false;
 
   /// [key]'s frame made, where the paint laid nothing of [live] to keep —
   /// a view standing bare ([_standsBare]), or one not painted.
@@ -1012,14 +1029,7 @@ class _FramePictureViewState extends State<FramePictureView>
               // to no frame of the app's (🔬2026-11-11: its pin never
               // ended; 🗣️관제: 「끝나지 않는 재시도로 가지 않는지」).
               _pictures.noteFailureAt(key);
-              FlutterError.reportError(
-                FlutterErrorDetails(
-                  exception: error,
-                  stack: stack,
-                  library: 'frame picture view',
-                  context: ErrorDescription('making the frame a screen shows'),
-                ),
-              );
+              _report((error, stack), 'making the frame a screen shows');
             },
           )
           .whenComplete(() {
@@ -1354,13 +1364,34 @@ class _FramePictureViewState extends State<FramePictureView>
   /// A picture kept as this view's own goes with it: what it holds past
   /// the frame's stored pixels is no picture of the frame's
   /// ([FramePictureKey.standingOn]).
-  void _letGo(EngineFramePictureStore<FramePictureKey> store) {
+  ///
+  /// 🚨LEFT [forAnother] PICTURE OF THE FRAME IT WAS TAKEN FOR, it goes,
+  /// but where another screen holds it: one picture a frame (D7-2-Q3=a) —
+  /// the frame changed under the screen by what no picture is moved by, a
+  /// value dragged, an edit of a chain, and what it was is no picture of
+  /// it now. A frame left for another frame stays as it was: the window it
+  /// lies in is the line's to keep (card an-effect-drag-fills-the-frame-
+  /// pictures-line). 🔬↩️Left in the store till the line ran out, a blur
+  /// value dragged 180 steps over S5_BA cut 352 held a picture of every
+  /// value passed over — 444 → 4,088 MB of the 6,244 the line had, and
+  /// none let go 4 s after the release (2026-12-17, test VM). ⛔Not asked
+  /// of the line's window first, as a panel's and a shot's pictures are
+  /// (`PlaybackCacheBudget.letGoUnwanted`): a value in flight moves the tree
+  /// every frame is read under, and the window was stacked and signed anew
+  /// at each step — 150 ms a step there, the drag's frames 20–30 → 54–230
+  /// ms (2026-12-17).
+  void _letGo(
+    EngineFramePictureStore<FramePictureKey> store, {
+    bool forAnother = false,
+  }) {
     if (_shown case final picture?) {
       picture.removeListener(_written);
       final kept = _keptAs!;
       store.releasePin(kept);
       if (kept.standingFor != null) {
         store.letGo(kept);
+      } else if (forAnother && _keptFor == _frameShown) {
+        store.letGoUnpinned(kept);
       }
       picture.release();
     }
@@ -1368,6 +1399,7 @@ class _FramePictureViewState extends State<FramePictureView>
     _asItStands = null;
     _showing = null;
     _keptAs = null;
+    _keptFor = null;
     _held = null;
   }
 

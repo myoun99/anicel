@@ -13,6 +13,7 @@ import 'package:anicel/src/services/brush_dab_dirty_region.dart';
 import 'package:anicel/src/services/brush_dab_interpolator.dart';
 import 'package:anicel/src/services/brush_dab_tip_geometry.dart';
 import 'package:anicel/src/services/brush_tip_stamp_cache.dart';
+import '../helpers/round_tip_entries.dart';
 import '../helpers/surface_rgba_in_place.dart';
 
 /// A SMALL CIRCLE LAYS ITS AREA (board a-one-pixel-dab-drops-out-by-where-
@@ -45,16 +46,22 @@ void main() {
   );
 
   /// What a dab at (`8 + fx`, `8 + fy`) covers, summed over every pixel
-  /// within six of it — and over its dirty region alone.
+  /// within six of it — and over its dirty region alone: its square table's
+  /// entries there (`squareEntry`), so its centre lies on the table's
+  /// grid; off it, the engine reads between them (dab.wgsl, pinned in the
+  /// crate), and a dot laid there is pinned by what it lays (`LAID`
+  /// below). ↩️Read off a CPU copy of that read (`tipCoverageAt`), its
+  /// centres off the grid, till 2026-12-17.
   ({double all, double inRegion}) inkOf(BrushDab dab) {
-    final tip = brushDabTipGeometry(dab);
+    final profile = brushDabTipGeometry(dab).profile!;
     final region = dirtyRegionForBrushDab(dab)!;
     var all = 0.0;
     var inRegion = 0.0;
     for (var y = 2; y < 14; y += 1) {
       for (var x = 2; x < 14; x += 1) {
-        final coverage = tipCoverageAt(
-          tip,
+        final coverage = squareEntry(
+          profile,
+          profile.coverage,
           x + 0.5 - dab.center.x,
           y + 0.5 - dab.center.y,
         );
@@ -86,15 +93,14 @@ void main() {
                   gPen(
                     step,
                     size,
-                    8 + fx + 0.0137,
-                    8 + fy + 0.0291,
+                    8 + fx,
+                    8 + fy,
                     hardness: hardness,
                   ),
                 ),
           ];
           final all = [for (final ink in inks) ink.all];
-          // What is left is the table's sixteenth-pixel grid, read
-          // bilinearly; read along the radius the spread was ~0.2.
+          // Read along the radius the spread was ~0.2.
           expect(
             all.reduce(math.max) - all.reduce(math.min),
             lessThan(0.003),
@@ -224,11 +230,13 @@ void main() {
 
     for (final step in lineSteps) {
       for (final size in lineSizes) {
-        final tip = brushDabTipGeometry(gPen(step, size, 0, 0));
-        for (final phase in [0.0, 0.13, 0.37, 0.5, 0.81]) {
+        final profile = brushDabTipGeometry(gPen(step, size, 0, 0)).profile!;
+        // On the table's grid (`squareEntry`). ↩️0.13, 0.37 and 0.81 off
+        // it, read by a CPU copy of the engine's read, till 2026-12-17.
+        for (final phase in [0.0, 0.125, 0.375, 0.5, 0.8125]) {
           var column = 0.0;
           for (var k = -4; k <= 4; k += 1) {
-            column += tipCoverageAt(tip, 0, k + phase);
+            column += squareEntry(profile, profile.coverage, 0, k + phase);
           }
           expect(
             column,

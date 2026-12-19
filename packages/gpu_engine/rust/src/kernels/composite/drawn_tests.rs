@@ -13,7 +13,7 @@ use super::sheet::{Sheet, SheetRow};
 use super::shown::Shown;
 use super::tests::{Rig, rig};
 use super::{Composite, Outline, Paint, WHOLE};
-use crate::testing::an_engine_of_its_own;
+use crate::testing::{an_engine_of_its_own, parts_told};
 use crate::device::Engine;
 use crate::kernels::shared::ResampleMode;
 use crate::platform::{SURFACE_USES, stores};
@@ -605,6 +605,16 @@ fn drawn_on(engine: &Engine, composite: &Composite, sheets: &[Sheet; 2], steps: 
     engine.read_texture(&texture).expect("read the screen back")
 }
 
+/// The bytes `engine` keeps for no picture, once its pages' thread has
+/// made the page its pictures asked for ahead — as `screen_tests.rs`'s
+/// `idle_of` reads them. ↩️Read at once, 4 MiB short of it twice in six
+/// crate runs beside another (12-19): the page came between two reads.
+fn idle_of(engine: &Engine) -> u64 {
+    engine.on_pages_thread(|| ());
+    // SAFETY: the engine is live through the call.
+    unsafe { gpu_engine_pictures_idle_bytes(engine) }
+}
+
 /// The bytes of a show's buffer for a screen of `size` (BUFFER: four a
 /// texel).
 fn buffer_bytes((width, height): (u32, u32)) -> u64 {
@@ -614,17 +624,24 @@ fn buffer_bytes((width, height): (u32, u32)) -> u64 {
 // 🚨A show's buffers are kept for the next show of the size (spares.rs,
 // card the-release-engine-carries-the-read-signal): the next takes them,
 // makes none, and shows what the first showed — nothing of what was left
-// in them read, a scribble over them showing nowhere.
+// in them read, a scribble over them showing nowhere. One made is told
+// as a part of the show, where it was asked.
 #[test]
 fn a_show_s_buffers_are_taken_again_by_the_next_and_show_as_ones_made_new() {
     let (engine, composite, sheets) = own_sheets([13, 17]);
     let steps = grouped(1, false);
+    // SAFETY: the engine is live through every call.
+    unsafe { crate::device::gpu_engine_timed(&engine, true) };
     let first = drawn_on(&engine, &composite, &sheets, &steps, SCREEN);
     assert_eq!(engine.drawn_spares.made(), 1, "the premise: a group makes a buffer");
+    let made = parts_told(&engine, "");
+    assert_eq!(made.len(), 1, "{made:?}");
+    assert!(made[0].contains("composite/drawn.rs:"), "told where the show asked: {made:?}");
     assert_eq!(engine.drawn_spares.bytes(), buffer_bytes(SCREEN), "kept past the show");
     engine.drawn_spares.scribble(&engine);
     let again = drawn_on(&engine, &composite, &sheets, &steps, SCREEN);
     assert_eq!(engine.drawn_spares.made(), 1, "taken again, none made");
+    assert_eq!(parts_told(&engine, ""), Vec::<String>::new(), "one taken again is no part");
     assert!(first == again, "a buffer taken again shows as one made new");
 }
 
@@ -692,7 +709,7 @@ fn a_show_s_buffers_are_let_go_of_at_a_rest_and_given_back_with_the_idle_bytes()
     let (engine, composite, sheets) = own_sheets([13, 17]);
     let steps = grouped(1, false);
     // SAFETY: the engine is live through every call.
-    let idle = || unsafe { gpu_engine_pictures_idle_bytes(&engine) };
+    let idle = || idle_of(&engine);
     let before = idle();
     drawn_on(&engine, &composite, &sheets, &steps, SCREEN);
     assert_eq!(idle(), before + buffer_bytes(SCREEN), "counted among the bytes kept for no picture");
@@ -718,8 +735,10 @@ fn a_show_s_buffers_are_let_go_of_at_a_rest_and_given_back_with_the_idle_bytes()
 fn a_show_s_buffers_past_a_budget_are_given_back_and_what_fits_stays() {
     let (engine, composite, sheets) = own_sheets([13, 17]);
     drawn_on(&engine, &composite, &sheets, &grouped(1, false), SCREEN);
+    // Its pages read once the page asked for ahead is made ([`idle_of`]).
+    engine.on_pages_thread(|| ());
     // SAFETY: the engine is live through every call.
-    let idle = || unsafe { gpu_engine_pictures_idle_bytes(&engine) };
+    let idle = || idle_of(&engine);
     let shows = engine.drawn_spares.bytes();
     assert_eq!(shows, buffer_bytes(SCREEN), "the premise: a show's buffer kept");
     let pages = engine.pictures.idle_bytes();

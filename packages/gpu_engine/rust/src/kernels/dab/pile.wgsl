@@ -39,6 +39,14 @@ fn dab_shown(first: u32, level: u32) -> u32 {
   return blend_mul(first, W_ONE - density) + blend_mul(density, blend_channel(mode, level, first));
 }
 
+// 🚨A TILE IS WALKED WHERE ITS DABS REACH (card push-every-hot-path-to-
+// the-gpus-limit, 2026-12-18): a pass is dispatched over the most
+// workgroups its run's tiles walk, and each walks its own from the first
+// its record names (TILE_WALKED) — the rest stand. 🔬A tile walked whole
+// was 0.29 ms of a stroke step's 0.47 of the GPU's (메인 PC, RTX 4080, a
+// G pen's warm stroke) for the few pixels its dabs reach. What a pixel no
+// dab reaches holds is what this walk wrote it last, under the same view
+// (mod.rs `planned` has where a tile is still walked whole).
 @compute @workgroup_size(8, 8)
 fn walk(
   @builtin(workgroup_id) group: vec3<u32>,
@@ -46,9 +54,15 @@ fn walk(
 ) {
   let index = pile_run.x + group.z;
   let tile = plan[HEAD_TILES] + index * TILE_WORDS;
+  let walked = plan[tile + TILE_WALKED];
+  let gx = (walked & 0xffu) + group.x;
+  let gy = ((walked >> 8u) & 0xffu) + group.y;
+  if (gx >= ((walked >> 16u) & 0xffu) || gy >= (walked >> 24u)) {
+    return;
+  }
   let k = plan[pile_run.y + index];
-  let lx = group.x * 8u + local.x;
-  let ly = group.y * 8u + local.y;
+  let lx = gx * 8u + local.x;
+  let ly = gy * 8u + local.y;
   let x = bitcast<i32>(plan[tile + TILE_COLUMN]) * i32(TILE_SIDE) + i32(lx);
   let y = bitcast<i32>(plan[tile + TILE_ROW]) * i32(TILE_SIDE) + i32(ly);
   let texel = plan[tile + TILE_SLOT] * TILE_TEXELS + tile_texel(lx, ly);

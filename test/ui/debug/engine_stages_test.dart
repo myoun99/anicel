@@ -164,8 +164,8 @@ void main() {
       for (final line in EngineStages.lines(summary, clocked: true))
         line.replaceAll(RegExp(' +'), ' '),
     ];
-    expect(words.skipWhile((line) => !line.startsWith('ASKS')), [
-      'ASKS 3 places since on',
+    expect(words.skipWhile((line) => !line.startsWith('SINCE ON')), [
+      'SINCE ON asks 3 parts 0',
       ' ask device:1040 once 40.00 1x',
       ' ask composite/screen:412 once 7.00 3x',
       ' ask platform/android:237 once 1.00 1x',
@@ -275,13 +275,14 @@ void main() {
       ' gpu stroke/pile:88 90.00 25.0x 0.4k',
       ' cpu device:1040 20.00 1.0x',
       ' gpu platform/android:237 6.00 1.0x',
-      'ASKS 0 places since on',
+      'SINCE ON asks 0 parts 0',
     ]);
   });
 
   test('🚨the slowest frame says its finish part by part, and a part of a '
-      'body apart from the bodies (관제 12-16, a first stroke past its '
-      'places)', () {
+      'body is kept since the switch went on, apart from the bodies (관제 '
+      '12-16, a first stroke past its places; 검증/메인PC 12-17, a page made '
+      'once cut from every list)', () {
     GpuPlaceTook part(String place, int micros) => (
       whose: GpuPlaceWhose.part,
       place: place,
@@ -290,6 +291,48 @@ void main() {
       longest: micros,
       groups: 0,
     );
+    EngineStages.wentUp(
+      (
+        draw: 1000,
+        finish: 57600,
+        show: 500,
+        went: (queued: 900, polled: 3400, heard: 52000, together: 1300),
+      ),
+      [cpu(pile, 11400), part('src/kernels/dab/mod.rs:401', 2100)],
+    );
+    final kept = EngineStages.summary!;
+    expect(
+      [for (final place in kept.places) (place.whose, place.place)],
+      [(GpuPlaceWhose.cpu, 'stroke/pile:88')],
+      reason: 'a part is inside its body\'s time: no place of the frames',
+    );
+    expect(kept.cpuMicros, 11400);
+    // Past the frames kept, ranked under none of their places.
+    for (var at = 0; at < EngineStages.framesKept; at += 1) {
+      EngineStages.wentUp(
+        (draw: 1000, finish: 9000, show: 500, went: null),
+        [
+          for (var line = 1; line <= 20; line++)
+            cpu('src/a.rs:$line', 90000),
+        ],
+      );
+    }
+
+    final summary = EngineStages.summary!;
+    final words = [
+      for (final line in EngineStages.lines(summary, clocked: true))
+        line.replaceAll(RegExp(' +'), ' '),
+    ];
+    expect(summary.parts, [
+      (place: 'dab/mod:401', times: 1, longest: 2100),
+    ]);
+    expect(words.skipWhile((line) => !line.startsWith('SINCE ON')), [
+      'SINCE ON asks 0 parts 1',
+      ' part dab/mod:401 once 2.10 1x',
+    ]);
+  });
+
+  test('the slowest frame says its finish part by part', () {
     final summary = EngineStages.summarize([
       (
         up: (
@@ -299,26 +342,16 @@ void main() {
           went: (queued: 900, polled: 3400, heard: 52000, together: 1300),
         ),
         asked: null,
-        took: [
-          cpu(pile, 11400),
-          part('src/kernels/dab/mod.rs:401', 2100),
-        ],
+        took: [cpu(pile, 11400)],
       ),
     ]);
 
-    final words = [
-      for (final line in EngineStages.lines(summary, clocked: true))
-        line.replaceAll(RegExp(' +'), ' '),
-    ];
     expect(
-      words,
+      [
+        for (final line in EngineStages.lines(summary, clocked: true))
+          line.replaceAll(RegExp(' +'), ' '),
+      ],
       contains(' went queue 0.90 gpu 3.40 heard 52.00 together 1.30'),
-    );
-    expect(words, contains(' part dab/mod:401 2.10 1.0x'));
-    expect(
-      summary.cpuMicros,
-      11400,
-      reason: 'a part is inside its body\'s time: summed with nothing',
     );
   });
 

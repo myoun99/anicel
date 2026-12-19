@@ -1190,8 +1190,11 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
                       // 🚨F-244: the two marks
                       // a drag moves, on a layer
                       // of their own — as the
-                      // timeline ruler's.
+                      // timeline ruler's, and drawn
+                      // live as its are
+                      // (`TimelineFrameRuler`).
                       TickOverlay(
+                        alwaysLive: true,
                         children: [
                           // UI-R18 #14: the rail's
                           // line follows the live

@@ -14,7 +14,7 @@ use super::spares::Lent;
 use super::{Budget, NO_EDGE, Over, Plan, Step, TILE_BYTES, TileSet, WHOLE, check_depth};
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::chain::tests::lens;
-use crate::kernels::chain::{Against, Chain, Chained, MapTiles, Op, Stored, laid_as, tiles_of};
+use crate::kernels::chain::{Against, Chain, ChainRead, Chained, MapTiles, Op, Stored, laid_as, tiles_of};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::effects::blur::Edge;
 use crate::kernels::effects::blur::gaussian::{Blur, Way};
@@ -404,11 +404,37 @@ fn a_map_drawn_from_rows_is_those_rows_drawn_alone_over_the_rectangle() {
     assert!(got != got_nothing, "the map");
     let map_put = laying.row_by_hand(2, RECT, &across());
     let map = laying.alone(&[row(map_put, (4, -3), 50000, NORMAL)], RECT);
-    let put = laying.row_by_hand(1, RECT, &lensed(MapTiles::Laid(&map)));
+    let put = laying.row_by_hand(1, RECT, &lensed(MapTiles::Laid(&Lent::alone(map))));
     assert!(got == seen(&laying, &[], &[base, row(put, (0, 0), WHOLE, NORMAL)]));
     let blank = laying.alone(&nothing, RECT);
-    let put = laying.row_by_hand(1, RECT, &lensed(MapTiles::Laid(&blank)));
+    let put = laying.row_by_hand(1, RECT, &lensed(MapTiles::Laid(&Lent::alone(blank))));
     assert!(got_nothing == seen(&laying, &[], &[base, row(put, (0, 0), WHOLE, NORMAL)]));
+}
+
+// A read for a lens run apart keeps the lens's map drawn from rows as the
+// lens in the chain reads it — those rows drawn alone over the chain's
+// rectangle — with its channel and focus.
+#[test]
+fn a_read_for_a_lens_keeps_its_map_drawn_as_the_lens_reads_it() {
+    let mut laying = Laying::new(&[((0, 0), (2, 2)), ((-1, 0), (3, 1)), ((-1, 0), (3, 2))]);
+    let base = row(0, (0, 0), WHOLE, NORMAL);
+    let reader = chained(row(1, (0, 0), WHOLE, NORMAL), 0);
+    let map_rows = [chained(row(2, (4, -3), 50000, NORMAL), 1)];
+    let read = ChainRead::default();
+    let focus = Focus { focal: 128.0, inverts: true };
+    let map = BlurMap { tiles: MapTiles::Drawn(&map_rows), channel: MapChannel::Blue, focus };
+    let reading = Op::Read { read: read.clone(), rows: Vec::new(), map: Some(map), unrounded: true };
+    let chains = [
+        Chained { ops: vec![reading], rect: RECT, held: None },
+        Chained { ops: across(), rect: RECT, held: None },
+    ];
+    laying.widest(&chains, &[base, reader], None);
+    let kept = read.kept().expect("kept").map.expect("its map");
+    let map_put = laying.row_by_hand(2, RECT, &across());
+    let drawn = laying.alone(&[row(map_put, (4, -3), 50000, NORMAL)], RECT);
+    let bytes = |buffer| read_buffer(rig().engine, buffer)[..(RECT.columns * RECT.rows) as usize * TILE_BYTES as usize].to_vec();
+    assert!(bytes(kept.tiles.buffer()) == bytes(&drawn), "the map the lens in the chain reads");
+    assert_eq!(format!("{:?}", (kept.channel, kept.focus)), format!("{:?}", (MapChannel::Blue, focus)));
 }
 
 // A map's rows read no map of their own (🗣️I-132-Q22 a — the app takes it
@@ -926,4 +952,33 @@ fn a_held_buffer_at_a_mix_lays_what_its_hold_keeps() {
     assert!(first == laying.widest(&chains(None), &buffer(&rows), None), "a miss runs it");
     assert!(laying.widest(&chains(Some((&held, 5))), &buffer(&other), None) == first, "laid");
     assert!(laying.widest(&chains(None), &buffer(&other), None) != first);
+}
+
+// A step run apart in a chain under a hold that keeps what the chain put
+// is met by none (Op::Held): the buffer is laid from the hold, the chain
+// not run. Its hold keeping nothing of it, the run fails, and the hold
+// keeps nothing after: no picture the step is missing from is laid, or
+// kept — and what it kept of another rectangle is let go of, so the app
+// meets the steps the next time.
+#[test]
+fn a_step_under_a_hold_is_laid_from_it_and_fails_where_the_hold_keeps_none() {
+    let laying = Laying::new(&[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
+    let held = HeldChains::default();
+    let base = row(0, (0, 0), WHOLE, NORMAL);
+    let closing = chained(close(45000, SCREEN, None), 0);
+    let buffer = |rows: &[Step]| [&[base, Step::Open][..], rows, &[closing]].concat();
+    let rows = [row(1, (3, -2), 50000, NORMAL), row(2, (-5, 4), 40000, MULTIPLY)];
+    let chains = |ops, held| [Chained { ops, rect: RECT, held }];
+    let stepped = || [blurred(), vec![Op::Held]].concat();
+    let budget = rig().composite.widest();
+    let unheld = laying.composited(&chains(stepped(), Some((&held, 6))), &buffer(&rows), None, budget);
+    assert!(unheld.is_none(), "run, it fails");
+    assert_eq!(held.bytes_of(6), 0, "and keeps nothing");
+    let first = laying.widest(&chains(blurred(), Some((&held, 6))), &buffer(&rows), None);
+    assert!(held.bytes_of(6) > 0, "⛔premise: the run without the step is kept");
+    let laid = laying.widest(&chains(stepped(), Some((&held, 6))), &buffer(&rows), None);
+    assert!(laid == first, "laid from the hold");
+    let taller = [Chained { ops: [down(), vec![Op::Held]].concat(), rect: TALL, held: Some((&held, 6)) }];
+    assert!(laying.composited(&taller, &buffer(&rows), None, budget).is_none(), "over another, it fails");
+    assert_eq!(held.bytes_of(6), 0, "and lets go of what its hold kept");
 }

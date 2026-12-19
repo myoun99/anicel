@@ -23,7 +23,8 @@ class SetProjectPasteboardCommand
         RetainedBytesCommand,
         ParkableCommand,
         PictureRestoringCommand,
-        WorksAheadCommand {
+        WorksAheadCommand,
+        ReadsCelsFirst {
   SetProjectPasteboardCommand({
     required this.repository,
     this.brushFrameStore,
@@ -96,6 +97,17 @@ class SetProjectPasteboardCommand
     _move(size: before.size, inUse: before.inUse);
   }
 
+  /// What the step lays back read before the project or the wall moves, as
+  /// [readAhead] walks it.
+  @override
+  void readCelsFirst(CelsReadFirst cels, {required bool undo}) =>
+      readAhead(cels, undo: undo);
+
+  /// Every cel the wall cut: each way lays it back or cuts it again.
+  @override
+  void visitCels(void Function(BrushFrameKey cel) visit) =>
+      _cut.keys.forEach(visit);
+
   /// The project's pasteboard set to [size] and [inUse], the store's wall
   /// moved with it, and what the move before this one cut laid back.
   void _move({required PasteboardSize size, required bool inUse}) {
@@ -152,7 +164,7 @@ class SetProjectPasteboardCommand
   /// The next step lays back what the last move cut, whichever way it is
   /// taken — read through the very reader [_move] uses.
   @override
-  void readAhead(CelsAhead cels, {required bool undo}) {
+  void readAhead(SnapshotsPutBack cels, {required bool undo}) {
     final store = brushFrameStore;
     if (store == null) {
       return;

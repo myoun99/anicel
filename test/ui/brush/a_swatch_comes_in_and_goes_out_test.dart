@@ -3,7 +3,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_in_and_out.dart';
 import 'package:anicel/src/models/brush_settings.dart';
-import 'package:anicel/src/ui/brush/brush_stroke_preview_cache.dart';
+
+import '../../helpers/a_swatch_baked.dart';
 
 /// The brush list's swatch draws the brush the canvas will (F-434 「실제
 /// 브러시랑 다른모양?」) — its 入り抜き too (brush-in-and-out), by the
@@ -24,13 +25,14 @@ void main() {
     return count;
   }
 
-  test('its ends are thinner, and its middle is the brush as it is', () {
+  test('its ends are thinner, and its middle is the brush as it is',
+      () async {
     final plain = BrushSettings(size: 20);
     final tapered = plain.copyWith(
       inAndOut: const BrushInAndOut(inLength: 40, outLength: 40),
     );
-    final full = rasterizeBrushStrokeSample(plain, width, height);
-    final thinned = rasterizeBrushStrokeSample(tapered, width, height);
+    final full = await swatchAlpha(plain, width, height);
+    final thinned = await swatchAlpha(tapered, width, height);
 
     expect(
       inked(thinned, from: 0, to: 30),
@@ -50,7 +52,8 @@ void main() {
   });
 
   test('its 入り抜き is as long against the swatch as against the brush: '
-      'one twice as big, coming in twice as far, is drawn the same', () {
+      'one twice as big, coming in twice as far, is drawn the same',
+      () async {
     final small = BrushSettings(
       size: 20,
       inAndOut: const BrushInAndOut(inLength: 40),
@@ -60,8 +63,8 @@ void main() {
       inAndOut: const BrushInAndOut(inLength: 80),
     );
     expect(
-      rasterizeBrushStrokeSample(big, width, height),
-      rasterizeBrushStrokeSample(small, width, height),
+      await swatchAlpha(big, width, height),
+      await swatchAlpha(small, width, height),
     );
   });
 }

@@ -143,13 +143,16 @@ class MovieCelHydrator {
   /// lives, not this.
   final Map<_MoviePicture, WeakReference<BitmapSurface>> _decoded = {};
 
-  /// What each cel's installed picture is OF: the movie, and the pose it is
-  /// laid at ([MediaReference.laid]). A cel keeps its key when its row is
-  /// pointed at another movie (I-47) or its file is laid elsewhere (I-68),
-  /// and the store knows only that it holds A picture at that canvas — so a
-  /// picture of another movie, or laid at another pose, is decoded again
-  /// here.
-  final Map<BrushFrameKey, (_Movie, TransformPose)> _shown = {};
+  /// What each cel's installed picture is OF: the movie, its frame, the
+  /// canvas, and the pose it is laid at ([MediaReference.laid]). A cel keeps
+  /// its key when its row is pointed at another movie (I-47) or its file is
+  /// laid elsewhere (I-68), and the store knows only that it holds A picture
+  /// at that canvas — so a picture of another movie, or laid at another
+  /// pose, is decoded again here.
+  ///
+  /// Kept while the store lets the picture go: decoded again, the same one
+  /// is put back as itself ([BrushFrameStore.putBackMovieCel]).
+  final Map<BrushFrameKey, _MoviePicture> _shown = {};
 
   /// Set by [dispose]. A decode still on its way installs nothing: the store
   /// it would fill goes with the session.
@@ -159,7 +162,16 @@ class MovieCelHydrator {
   /// decoded at — or null while none has been. A row whose file is laid
   /// elsewhere shows that picture moved there until the new one is decoded
   /// (`EditingStackMap`).
-  TransformPose? laidAt(BrushFrameKey key) => _shown[key]?.$2;
+  TransformPose? laidAt(BrushFrameKey key) => _shown[key]?.$4;
+
+  /// Whether [key]'s installed picture is one of [reference] — its movie,
+  /// laid where it says.
+  bool _showsItsReference(BrushFrameKey key, MediaReference reference) =>
+      switch (_shown[key]) {
+        (final movie, _, _, final pose) =>
+          movie == _movieAt(reference.assetPath) && pose == reference.laid,
+        null => false,
+      };
 
   /// What the DECODER said [path] is, or null while nothing has opened it.
   ///
@@ -225,7 +237,7 @@ class MovieCelHydrator {
         continue;
       }
       if (store.hasMovieCel(key, cut.canvasSize) &&
-          _shown[key] == (_movieAt(reference.assetPath), reference.laid)) {
+          _showsItsReference(key, reference)) {
         continue;
       }
       jobs.add(_fill(key, cut, reference, movieCel.elapsed));
@@ -341,12 +353,8 @@ class MovieCelHydrator {
       audioSpeed: _project.repository.requireProject().audioSpeed,
       movie: movie.info,
     ).movieFrameAt(elapsed);
-    final picture = await _pictureOf(movie, (
-      at,
-      movieFrame,
-      cut.canvasSize,
-      reference.laid,
-    ));
+    final shows = (at, movieFrame, cut.canvasSize, reference.laid);
+    final picture = await _pictureOf(movie, shows);
     if (_disposed) {
       return;
     }
@@ -356,8 +364,13 @@ class MovieCelHydrator {
       _forget(key);
       return;
     }
-    _renderCaches.brushFrameStore.installMovieCel(key, picture);
-    _shown[key] = (at, reference.laid);
+    final store = _renderCaches.brushFrameStore;
+    if (_shown[key] == shows) {
+      store.putBackMovieCel(key, picture);
+    } else {
+      store.installMovieCel(key, picture);
+    }
+    _shown[key] = shows;
   }
 
   /// [key] shows no movie picture: the one its row names cannot be had —

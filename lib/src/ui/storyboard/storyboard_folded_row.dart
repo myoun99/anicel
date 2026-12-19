@@ -100,7 +100,7 @@ class _StoryboardFolded {
     return (
       height: slot.height,
       snapshot: snapshot,
-      rail: strip.rail,
+      rail: () => _state._underTheStand(strip.rail()),
       frames: strip.frames,
       dashes: _StoryboardRailRows._dashedOn(slot, entries),
     );
@@ -211,7 +211,6 @@ class _StoryboardFolded {
       windowBucket: _still,
       showSeconds: _state.widget.showSeconds,
       audioPeaksFor: _state.widget.audioPeaksFor,
-      moveRows: _state._railRows._seMoveRows(track),
     ),
   );
 

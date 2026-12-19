@@ -230,6 +230,11 @@ LANES="$ROOT/.claude/worktrees"
 TRUNK=master
 . "$ROOT/tool/machine_folder.sh"
 . "$ROOT/tool/measure_window.sh"
+# …AND AT IDLE: the gates lower this shell (`at_idle`, tool/at_idle.sh).
+. "$ROOT/tool/at_idle.sh"
+# …AND THE TRUNK RESOLVED ONLY WHERE A PUBSPEC MOVED (`pub_moved`,
+# tool/pub_moved.sh — trunk_resolved).
+. "$ROOT/tool/pub_moved.sh"
 # THE MIRROR. ⛔Not a second trunk, and `.githooks/pre-push` lets it through
 # ungated precisely because it runs no CI.
 # ↩️Until 2026-10-07 this said 「nothing is ever pulled from it」. 유저 that
@@ -486,7 +491,7 @@ resolve_offline() {
 # Surface downloaded code_assets 2.2.0 unasked. ⚠️So a package a lane adds
 # to the list is resolved once the list has landed — land the list first.
 resolve_packages() {
-  bash "$ROOT/tool/resolve_packages.sh" "$1" --offline
+  bash "$ROOT/tool/resolve_packages.sh" "$@" --offline
 }
 
 # The packages the locks of the checkout at $1 take from a pub host that
@@ -1328,16 +1333,6 @@ room_first() {
   done
 }
 
-# …AND AT IDLE: this shell is lowered, and Windows hands an Idle parent's
-# class to everything it launches (measured 2026-10-08 — through a
-# subshell, and through a bash script that execs a Windows program).
-at_idle() {
-  command -v powershell.exe >/dev/null 2>&1 || return 0
-  local me; me="$(cat "/proc/$$/winpid" 2>/dev/null)" || return 0
-  powershell.exe -NoProfile -NonInteractive -Command \
-    "(Get-Process -Id $me).PriorityClass = 'Idle'" >/dev/null 2>&1 || true
-}
-
 # THE GATES A LANDING STANDS BEHIND, on the lane at $2 as it is checked
 # out — refusals 3, 5 and 8. `land` runs them after its rebase and `gate` on a
 # lane as it stands: the same lines, so a stamp vouches for exactly what a
@@ -1691,7 +1686,10 @@ mirror_lets_go_of_what_landed() {
 # (fb97181f2) brought image_picker in, and Android Studio, which reads the
 # trunk's list, showed every import of it red — the gates had been green.
 # The rule is the one `flutter run` and `flutter analyze` ask before they
-# resolve for themselves: a pubspec newer than its resolution. Offline, as
+# resolve for themselves: a pubspec newer than its resolution — 🆕the later
+# of pub's list and the stamp a resolve here leaves, as pub writes nothing
+# when nothing changed (관제 2026-12-18 — tool/pub_moved.sh says why), for
+# the app and for each package resolve_packages names. Offline, as
 # everything here (the law is above resolve_offline): the lane's gates
 # already took every package its lock names from this machine's cache.
 # ⚠️THE TRUNK IS THE USER'S STUDIO — their builds run from it. Weighed that
@@ -1702,17 +1700,18 @@ mirror_lets_go_of_what_landed() {
 # A list that does not resolve takes nothing back: the land stands, and
 # says so, for whoever reads it to tell the studio's user to Pub get.
 trunk_resolved() {
-  local config="$ROOT/.dart_tool/package_config.json" log
-  if [ "$ROOT/pubspec.yaml" -nt "$config" ] || [ "$ROOT/pubspec.lock" -nt "$config" ]; then
+  local log
+  if pub_moved "$ROOT"; then
     log="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/lane-trunk-pub.log"
     if (cd "$ROOT" && flutter pub get --offline) >"$log" 2>&1; then
+      pub_resolved "$ROOT"
       echo "lane: the trunk's pubspec moved — its packages are resolved again, offline"
     else
       echo "lane: ⚠️the trunk's pubspec moved and its packages did not resolve offline — an IDE on $ROOT reads the old list till a Pub get there (what pub said: $log)"
     fi
   fi
   # A package missing here is the next open's to name.
-  resolve_packages "$ROOT" >/dev/null 2>&1 || true
+  resolve_packages "$ROOT" --moved >/dev/null 2>&1 || true
 }
 
 # 🧺A BUNDLE: `land <a> <b> …` (card queued-lanes-land-under-one-gate, 관제

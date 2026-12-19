@@ -40,9 +40,13 @@ class OpenProjects extends ChangeNotifier {
     required EditorSessionManager Function(Project project) openSession,
     required void Function(EditorSessionManager session) letGo,
     void Function(VoidCallback show)? landsFirst,
+    Future<void>? languageDecided,
   }) : _openSession = openSession,
        _letGo = letGo,
        _landsFirst = landsFirst {
+    _languageDecided = languageDecided?.whenComplete(
+      () => _languageDecided = null,
+    );
     final session = _openSession(first);
     _admit(session, untitled: session.projectFile.path == null);
     _shareTheAllowance();
@@ -56,6 +60,12 @@ class OpenProjects extends ChangeNotifier {
   /// (`CanvasSelectionCommands.landPendingMoveThen`). Null where nothing
   /// does.
   final void Function(VoidCallback show)? _landsFirst;
+
+  /// What an untitled project is named again on while the program language
+  /// is not decided yet ([EditorAppSettings.languageDecided]) — a first
+  /// launch's first project is made before its settings window picks it.
+  /// Null once it is: a project is named as it joins, and that is all.
+  Future<void>? _languageDecided;
   final List<EditorSessionManager> _sessions = [];
   int _active = 0;
 
@@ -219,11 +229,40 @@ class OpenProjects extends ChangeNotifier {
     if (untitled) {
       final number = _untitledMinted += 1;
       _untitledNumbers[session] = number;
-      final name = untitledProjectName(number);
-      session.repository.updateProject(
-        (project) =>
-            project.name == name ? project : project.copyWith(name: name),
-      );
+      _nameUntitled(session, number);
+      if (_languageDecided case final decided?) {
+        unawaited(decided.then((_) => _nameUntitledAgain(session, number)));
+      }
+    }
+  }
+
+  /// [session]'s project called what its tab is, the [number]th untitled
+  /// one — in the program language as it is now. Whether it changed.
+  bool _nameUntitled(EditorSessionManager session, int number) {
+    final name = untitledProjectName(number);
+    if (session.repository.requireProject().name == name) {
+      return false;
+    }
+    session.repository.updateProject(
+      (project) => project.copyWith(name: name),
+    );
+    return true;
+  }
+
+  /// [_nameUntitled] once the language is decided — its tab says the name
+  /// in the language a first launch picked by then, and the project follows
+  /// it, ANNOUNCED: the project is on screen by now, and the sheet prints
+  /// its name.
+  ///
+  /// 🚨검증/메인PC 12-19 (1d35a0ec2, the Galaxy Tab): the name waited for
+  /// the decision and was written with no word to anyone — the sheet
+  /// panel's title stood in 「Untitled Project」 three ordinary launches in
+  /// four, for good. ↩️An ordinary launch's language is decided before the
+  /// app runs (`main` reads the saved one), so its name is written as the
+  /// project joins and the decision changes nothing.
+  void _nameUntitledAgain(EditorSessionManager session, int number) {
+    if (_sessions.contains(session) && _nameUntitled(session, number)) {
+      session.notifyChanged();
     }
   }
 

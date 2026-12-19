@@ -370,7 +370,7 @@ class _PutsBack implements Command, PictureRestoringCommand {
   int readAheads = 0;
 
   @override
-  void readAhead(CelsAhead cels, {required bool undo}) {
+  void readAhead(SnapshotsPutBack cels, {required bool undo}) {
     readAheads += 1;
     cels.readSnapshot(_key, _snapshot, () => now);
   }
@@ -399,7 +399,7 @@ class _Holds implements Command, PictureRestoringCommand {
   void undo() {}
 
   @override
-  void readAhead(CelsAhead cels, {required bool undo}) {}
+  void readAhead(SnapshotsPutBack cels, {required bool undo}) {}
 
   @override
   void dropReadAhead() {}

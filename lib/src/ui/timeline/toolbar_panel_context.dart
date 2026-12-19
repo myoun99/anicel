@@ -21,6 +21,8 @@ import '../../models/working_panel.dart';
 import '../../services/command.dart' show WorkAhead;
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
+import '../dialogs/unread_cel_window.dart'
+    show UnreadPictures, takePastAnUnreadPicture;
 import '../editor_command_actions.dart'
     show createActiveInstance, refuseForUnreadRows;
 import '../editor_session_manager.dart';
@@ -224,6 +226,10 @@ abstract class ToolbarPanelContext {
   /// for the key (T25's law).
   AutoNameTargets? get autoNameTargets;
 
+  /// The pictures a press here would not read this moment, as the window
+  /// of such a picture names them and reads them again.
+  UnreadPictures get unreadPictures;
+
   /// Where a press here puts up the app's wait window — the widget the
   /// press came through. Without one (a test's context) the press is taken
   /// at once, and a paste records no carried medium it has not held.
@@ -308,40 +314,48 @@ extension ToolbarSharedPresses on ToolbarPanelContext {
   ///
   /// The blocks a press lands on and the work it does ahead of them are one
   /// reach: the work is over those very blocks, asked of the same board.
+  ///
+  /// 🚨A picture it reads that would not read this moment is asked of
+  /// ([takePastAnUnreadPicture]) once the wait window is down.
   void Function() _behindTheWaitWindow(
     String actionId,
     void Function() press, {
     required ({Iterable<Object> blocks, WorkAhead? ahead}) Function() reaches,
     WorkAhead? Function()? holding,
-  }) => () {
-    final context = waitIn;
-    if (context == null) {
-      press();
-      return;
-    }
-    final named = _windowOf(actionId);
-    final held = holding?.call();
-    if (held != null) {
+  }) {
+    return () {
+      final context = waitIn;
+      if (context == null) {
+        press();
+        return;
+      }
+      final named = _windowOf(actionId);
       unawaited(
-        workAheadBehindTheWaitWindow(
+        takePastAnUnreadPicture(
           context,
-          press,
-          window: named,
-          ahead: held,
+          unread: unreadPictures,
+          () {
+            final held = holding?.call();
+            if (held != null) {
+              return workAheadBehindTheWaitWindow(
+                context,
+                press,
+                window: named,
+                ahead: held,
+              );
+            }
+            final (:blocks, :ahead) = reaches();
+            return takeBehindTheWaitWindow(
+              context,
+              (ahead: ahead, step: press),
+              window: named,
+              blocks: blocks,
+            );
+          },
         ),
       );
-      return;
-    }
-    final (:blocks, :ahead) = reaches();
-    unawaited(
-      takeBehindTheWaitWindow(
-        context,
-        (ahead: ahead, step: press),
-        window: named,
-        blocks: blocks,
-      ),
-    );
-  };
+    };
+  }
 
   /// The window [actionId]'s press stands behind, under the action's name:
   /// 붙여넣기's and 복제's own, the work window for the rest.
@@ -391,6 +405,9 @@ enum _Board { text, rows, effects, keys, frames, cuts }
 /// copied.
 mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
   EditorSessionManager get session;
+
+  @override
+  UnreadPictures get unreadPictures => session.unreadPictures;
 
   /// Whether the cuts in hand hold a row of a kind this build has no word
   /// for, which no copy, 잘라내기 or duplicate of them takes — told in

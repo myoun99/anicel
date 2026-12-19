@@ -32,14 +32,20 @@ class _WorkspaceFoldedStoryboard {
   EditorSessionManager? _session;
   Listenable? _heard;
 
-  /// 🚨News only while the fold IS the storyboard's: with the timeline's
-  /// panel in the region this keeps nothing the floor reads, and it held
-  /// still. ↩️The stand rides along where the timeline stands (I-126), so a
-  /// press on a timeline row woke the floor for a fold nobody was showing —
-  /// 🔬40 of a click's 518 builds, and the floor's layout (I-22-rest, 10-31,
-  /// S5_BA's cut 352). The panel changing in the region is the layout's own
-  /// news, which the floor hears for itself and reads the fold anew on.
-  void _follow() => fold.value = _state._collapsedRows._collapsedRowIsStoryboard
+  /// 🚨News only while the storyboard IS FOLDED: with its panel open, or the
+  /// timeline's in the region, this keeps nothing the floor reads, and it
+  /// holds still. ↩️The stand rides along where the timeline stands (I-126),
+  /// so a press on a timeline row woke the floor for a fold nobody was
+  /// showing — 🔬40 of a click's 518 builds, and the floor's layout
+  /// (I-22-rest, 10-31, S5_BA's cut 352). ↩️And with the panel open, every
+  /// row picked on the conte's rail did: 🔬236 of a pick's 600 builds, the
+  /// floor's and, through [CanvasFloorInsets], the canvas panel's (card
+  /// a-conte-rail-pick-builds-the-host-and-the-canvas, 12-19). The panel
+  /// changing in the region and the region folding are news of their own,
+  /// which the floor hears for itself and reads the fold anew on.
+  void _follow() => fold.value =
+      _state._bottomDockCollapsed &&
+          _state._collapsedRows._collapsedRowIsStoryboard
       ? (
           row: _session?.standing.storyboardStandingRow,
           height: row()?.height,

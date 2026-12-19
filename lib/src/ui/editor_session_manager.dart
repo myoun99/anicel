@@ -30,6 +30,9 @@ import 'session/drags/media_placement_drag.dart';
 import 'canvas/after_frame_once.dart';
 import 'session/attach_fx_confirm.dart';
 import 'session/canvas_adjust.dart';
+import 'session/unread_cels_read_again.dart';
+import 'session/unread_pictures_of.dart';
+import 'dialogs/unread_cel_window.dart' show UnreadPictures;
 import 'session/sheet_photo_hold.dart';
 import 'session/editor_app_settings.dart';
 import 'session/editor_voice_recording.dart';
@@ -339,6 +342,11 @@ class EditorSessionManager extends ChangeNotifier
     opacityVerbs.dragPreview.addListener(cameraViewMode.read);
     cameraViewMode.read();
     layerStack.attach();
+    _unreadCelsReadAgain = UnreadCelsReadAgain.ofASession(
+      noted: renderCaches.layerFrameImageCache.unreadable,
+      store: renderCaches.brushFrameStore,
+      unread: unreadPictures,
+    );
     // Every cache's budget, from this device's laws and the allowance a
     // person chose — set now, and again whenever the allowance moves.
     _applyCacheBudgets(enforce: false);
@@ -1724,6 +1732,20 @@ class EditorSessionManager extends ChangeNotifier
   /// pixel verbs take ([PixelEditing] says why).
   final PixelEditing pixelEditing = PixelEditing();
 
+  /// The pictures a press would not read this moment, as every window of
+  /// one names them and reads them again (card an-edit-can-start-from-an-
+  /// empty-cel-when-its-room-file-misses-a-read-Q3).
+  late final UnreadPictures unreadPictures = UnreadPicturesOf(
+    cutById: cutById,
+    caches: renderCaches,
+    pixelEditing: pixelEditing,
+  );
+
+  /// The cels a screen could not read, read again by the app while any is
+  /// noted (-Q6 a) — for this session's life, none under a test's clock
+  /// that does not ask ([UnreadCelsReadAgain.ofASession]).
+  late final UnreadCelsReadAgain? _unreadCelsReadAgain;
+
   /// Where the canvas leaves 「land the stroke the pen is holding」, and
   /// where the save door picks it up.
   ///
@@ -1788,10 +1810,10 @@ class EditorSessionManager extends ChangeNotifier
     }
     final trackBefore = selectedTrackId;
     editingSession.setSelectedTrackId(trackId);
-    if (standing.storeStoryboardRow(TrackRowAddress(trackId)) ||
-        selectedTrackId != trackBefore) {
-      notifyListeners();
-    }
+    standing.announceStand(
+      moved: standing.storeStoryboardRow(TrackRowAddress(trackId)),
+      more: selectedTrackId != trackBefore,
+    );
   }
 
   // --- Track-owned SE rows --------------------------------------------------
@@ -2122,6 +2144,8 @@ class EditorSessionManager extends ChangeNotifier
   /// and then the reason is written here.
   List<void Function()> get _teardown => [
     () => AppMemory.settings.removeListener(_applyCacheBudgets),
+    // Listens to [renderCaches]' notes: before them.
+    () => _unreadCelsReadAgain?.dispose(),
     layerStack.dispose,
     rowSelectionVerbs.dispose,
     // ⚠️Deleting this line alone survives the teardown test: the `disposed`
@@ -3896,12 +3920,14 @@ class EditorSessionManager extends ChangeNotifier
   /// every door that moves it passes, collaborators' and this class's own.
   /// The conte rows the selection and the rail's stand hold follow their
   /// rows' seats there too ([Standing.followConteSeats], F-322), and the cut
-  /// stood in is told ([Standing.followStoodCut]).
+  /// stood in and the rail's row are told ([Standing.followStoodCut],
+  /// [Standing.followRailRow]).
   void _followTheAnnouncement() {
     rowSelectionVerbs.followConteSeats();
     standing.followConteSeats();
     standing.followActiveLayer();
     standing.followStoodCut();
+    standing.followRailRow();
   }
 
   // --- Run-edge NEW FRAMES drag (UI-R8 [+] handle) --------------------------

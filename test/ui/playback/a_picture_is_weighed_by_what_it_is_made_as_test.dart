@@ -11,6 +11,7 @@ import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/movie_cel.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -319,6 +320,57 @@ void main() {
       expect(pictures.has(picture), isTrue, reason: '⛔premise: it was made');
       final weight = pictures.weighNew(picture, {});
       expect(weight, greaterThan(canvasBytes), reason: '⛔premise');
+      expect(room.asked.first, weight);
+    });
+  });
+
+  testWidgets('🚨and of a movie, its picture decoded first — as what fills '
+      'the store before a frame is composed decodes it', (tester) async {
+    await tester.runAsync(() async {
+      final movie = BrushFrameKey(
+        projectId: key.projectId,
+        trackId: key.trackId,
+        cutId: key.cutId,
+        layerId: key.layerId,
+        frameId: movieCelFrameId(key.frameId, 0),
+      );
+      final store = BrushFrameStore();
+      final images = LayerFrameImageCache(frameStore: store);
+      addTearDown(images.dispose);
+      final pictures = picturesOf(
+        images,
+        rowsAt: (_) => [
+          CompositeLeaf(CanvasLayerImageRequest(frameKey: movie, opacity: 1)),
+        ],
+      );
+      final room = _Asked();
+      final scheduler = PlaybackPrerenderScheduler(
+        pictures: pictures,
+        resolveCut: (_) => cut,
+        room: room,
+        idleDelay: Duration.zero,
+        beforeCompose: (_, _) async {
+          if (!store.hasMovieCel(movie, canvasSize)) {
+            store.installMovieCel(movie, inACorner());
+          }
+        },
+      );
+      addTearDown(scheduler.dispose);
+
+      scheduler.follow(
+        PlayingDemand(
+          lap: const PlaybackLap.whole(1),
+          loops: () => false,
+          playhead: () => 0,
+          picturesOf: (_) => [picture],
+          playlistFrameOf: (_, frame) => frame,
+        ),
+      );
+      await patiently(scheduler.idle);
+
+      expect(pictures.has(picture), isTrue, reason: '⛔premise: it was made');
+      final weight = pictures.weighNew(picture, {});
+      expect(weight, lessThan(canvasBytes), reason: '⛔premise');
       expect(room.asked.first, weight);
     });
   });

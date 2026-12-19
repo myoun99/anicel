@@ -30,6 +30,7 @@ import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/timeline/berth_row.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
     show SectionBandZone;
+import 'package:anicel/src/ui/timeline/timeline_row_filter.dart';
 
 import '../../helpers/storyboard_host.dart';
 import '../../helpers/until_the_words_land.dart';
@@ -330,6 +331,59 @@ void main() {
         reason: 'crossed into ${session.activeCutId}',
       );
     }
+  });
+
+  testWidgets('a crossing with the filter on shows what a build would — the '
+      'row it spares goes with the stand', (tester) async {
+    final film = _film();
+    final track = film.tracks.single;
+    final session = EditorSessionManager(
+      initialProject: film.copyWith(
+        tracks: [
+          track.copyWith(
+            seLayers: [
+              for (final name in ['S1', 'S2'])
+                Layer(
+                  id: LayerId(name),
+                  name: name,
+                  kind: LayerKind.se,
+                  frames: const [],
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+    addTearDown(session.dispose);
+    await pumpStoryboardHostOn(tester, session);
+    // The second cut left on its cel, the first stood in on an S row — in
+    // the timeline, and the rail with it (I-126).
+    session.standing.selectCut(const CutId('c1'));
+    session.standOnRow(const LayerRowAddress(LayerId('c1-cel')));
+    session.standing.selectCut(const CutId('c0'));
+    session.standOnRow(const LayerRowAddress(LayerId('S1')));
+    session.railView.rowFilter.value = const TimelineRowFilter(
+      kinds: {LayerKind.animation},
+    );
+    await tester.pumpAndSettle();
+    Finder label(int slot) =>
+        find.byKey(ValueKey<String>('storyboard-se-label-t-$slot'));
+    expect(label(1), findsOneWidget, reason: '⛔premise: the filter spares it');
+    expect(label(2), findsNothing, reason: '⛔premise: and hides the others');
+    final news = session.newsBesideTheCutRevision;
+
+    session.standing.selectCut(const CutId('c1'));
+
+    expect(
+      session.newsBesideTheCutRevision,
+      news,
+      reason: '⛔premise: the crossing says no more than one',
+    );
+    expect(session.selectedRow, const TrackRowAddress(_track));
+    final crossed = await _shot(tester);
+    expect(label(1), findsNothing, reason: 'nobody stands on it now');
+    final built = await builtAnew(tester, session);
+    expect(_unlike(crossed, built), 0);
   });
 
   testWidgets('a crossing onto another track shows what a build would — '

@@ -699,10 +699,13 @@ ConteCameraKey _cameraKey(
 /// Frames of a track, `[start, end)`.
 typedef _FrameSpan = ({int start, int end});
 
+/// A panel next to another on its track: its frames and the cut it is in.
+typedef _Neighbour = ({_FrameSpan span, CutId cut});
+
 /// One panel on its track's frames, and the panels either side of it — the
 /// one holding the frame before it and the one holding the frame after —
 /// or null where the track has none there: its ends, a gap between cuts.
-typedef _Panel = ({_FrameSpan span, _FrameSpan? before, _FrameSpan? after});
+typedef _Panel = ({_FrameSpan span, _Neighbour? before, _Neighbour? after});
 
 /// A cut as its dialogue column reads it: its id, the track frame it
 /// starts on, and its panels.
@@ -728,12 +731,14 @@ List<List<_Panel>> _panelsOnTheirTracks(
           ),
         ),
   ];
-  _FrameSpan? holding(int at, TrackId track, int frame) {
+  _Neighbour? holding(int at, TrackId track, int frame) {
     if (at < 0 || at >= all.length || all[at].track != track) {
       return null;
     }
     final span = all[at].span;
-    return span.start <= frame && frame < span.end ? span : null;
+    return span.start <= frame && frame < span.end
+        ? (span: span, cut: layout[all[at].cut].cut.id)
+        : null;
   }
 
   final panels = [for (final _ in layout) <_Panel>[]];
@@ -767,6 +772,11 @@ List<List<_Panel>> _panelsOnTheirTracks(
 /// whose frame it holds; it opens on the speaker where the panel before
 /// wrote none of the line, and closes where the panel after writes none.
 /// ↩️Every cut the block reached wrote the whole line, in its first panel.
+///
+/// 🗣️F-386-Q1 (유저 2026-12-18): 「타입이 바뀌면 대사를 새로 연다」 — a
+/// panel whose cut reads the line in another delivery than the panel next
+/// to it is cut off from it too: `A子「ab」` in cut 1, `A子(OFF)「cd」` in
+/// cut 2. A carried-on part has no speaker to write `(OFF)` after.
 List<ConteDialogueLine> _dialogueOf(Track track, _CutPanels cut) {
   if (cut.panels.isEmpty) {
     return const [];
@@ -803,12 +813,10 @@ Iterable<ConteDialogueLine> _partsOf(
     mainExtent: block.length.toDouble(),
     spacing: frame.seSpacing,
   );
+  final delivery = frame.seTypes.inCut(cut.id);
 
   /// The glyphs [span] holds, or null where none of them shows.
-  ({int first, String text})? partIn(_FrameSpan? span) {
-    if (span == null) {
-      return null;
-    }
+  ({int first, String text})? partIn(_FrameSpan span) {
     final shown = dialogueGlyphsShownIn(
       slots,
       from: (span.start - block.startIndex).toDouble(),
@@ -817,6 +825,13 @@ Iterable<ConteDialogueLine> _partsOf(
     final text = glyphs.sublist(shown.first, shown.end).join();
     return text.trim().isEmpty ? null : (first: shown.first, text: text);
   }
+
+  /// Whether the line runs on through [next] as this cut reads it — the
+  /// panel writes some of it, in the same delivery.
+  bool runsOnThrough(_Neighbour? next) =>
+      next != null &&
+      frame.seTypes.inCut(next.cut) == delivery &&
+      partIn(next.span) != null;
 
   for (final panel in cut.panels) {
     final part = partIn(panel.span);
@@ -831,9 +846,9 @@ Iterable<ConteDialogueLine> _partsOf(
           cut.start,
       text: part.text,
       speaker: frame.seName ?? '',
-      delivery: frame.seTypes.inCut(cut.id),
-      opens: partIn(panel.before) == null,
-      closes: partIn(panel.after) == null,
+      delivery: delivery,
+      opens: !runsOnThrough(panel.before),
+      closes: !runsOnThrough(panel.after),
     );
   }
 }

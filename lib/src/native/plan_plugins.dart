@@ -6,6 +6,15 @@ import '../models/bitmap_tile.dart';
 import '../models/fx_plugin_run.dart';
 import '../models/layer_effect.dart';
 import '../models/tile_coord.dart';
+import 'app_gpu_engine.dart' show isTheAppsEngine;
+import 'engine_tile_ledger.dart';
+
+/// What a step run apart reads, held until it is run: a plug-in's picture
+/// ([PluginStepInput]), or what a camera lens blur's lens reads
+/// ([LensStepInput]).
+abstract interface class StepInput {
+  void free();
+}
 
 /// The picture a plug-in's step runs over, held until it is run.
 ///
@@ -16,8 +25,76 @@ import '../models/tile_coord.dart';
 /// again each way, and a low alpha's colour was rounded away on the way —
 /// the head of a cel's chain read the cel's own bytes, a plug-in past it
 /// their round trip.
-abstract interface class PluginStepInput implements FxPluginInput {
-  void free();
+abstract interface class PluginStepInput implements StepInput, FxPluginInput {}
+
+/// A camera lens blur's step where the engine holds what it reads: what
+/// [read] keeps of the chain — its picture unrounded and the blur map its
+/// lens reads (`GpuPlan.chainRead` `unrounded`) — once the plan that names
+/// it has run through it, run apart by [lens] over [picture], the chain's,
+/// on [composite]'s blurs, at [mix] of 65535, its effect's own
+/// ([GpuComposite.lensRendered]).
+///
+/// 🗣️lens-blur-sends-every-band-in-one-submit-Q1 a (유저 2026-12-18):
+/// 「렌즈도 플러그인처럼 따로 돈다(항상)」 — a step as a plug-in's is, met by
+/// the same stages (`FxPluginStages`) and landed by the same door
+/// ([landedApart]).
+///
+/// ⚠️Freed only once its run has ended, as a plug-in's input is.
+final class LensStepInput implements StepInput {
+  LensStepInput(
+    this.read, {
+    required this.composite,
+    required this.picture,
+    required this.lens,
+    required this.mix,
+  });
+
+  final GpuChainRead read;
+  final GpuComposite composite;
+  final (int, int, int, int) picture;
+  final GpuLens lens;
+  final int mix;
+
+  /// What the lens made of what [read] kept, landed ([landedApart]).
+  Future<FxPluginMade?> rendered() => landedApart(
+    () => composite.lensRendered(read, picture, lens, mix: mix),
+  );
+
+  @override
+  void free() => read.free();
+}
+
+/// What a step run apart made — a plug-in's ([GpuPlugin.rendered]), a lens
+/// blur's ([GpuComposite.lensRendered]) — each tile in a slot of the
+/// engine's pool, by where it lies on the canvas's grid
+/// ([EngineTileLedger.landWhole]), and how far it read: on the device, with
+/// no wait for the GPU, as a stroke's lands. Null where the run was cut or
+/// failed ([StateError]).
+///
+/// ⚠️What a run made on an engine the app let go meanwhile lands nowhere —
+/// the next one's pool is not its (a-lost-gpu-device-keeps-the-unsaved-
+/// tiles (C3) ④). Asked of the engine that made it ([isTheAppsEngine]) —
+/// ⛔not of `appGpuEngineOpen`, which says nothing of an engine opened
+/// without a word (`appGpuEngine`): none before, none after, and so the
+/// same.
+Future<FxPluginMade?> landedApart(Future<GpuPluginMade> Function() run) async {
+  final GpuPluginMade made;
+  try {
+    made = await run();
+  } on StateError {
+    return null;
+  }
+  try {
+    if (!isTheAppsEngine(made.engine)) {
+      return null;
+    }
+    return (
+      tiles: EngineTileLedger.instance.landWhole(made.rect, by: made.land),
+      far: made.far,
+    );
+  } finally {
+    made.free();
+  }
 }
 
 /// A step's input where the engine holds it: what [read] keeps of the
@@ -76,20 +153,21 @@ typedef PluginStepSource = ({
   double reach,
 });
 
-/// The plug-ins' steps a plan meets, in the order it meets them: run over
-/// the picture the chain had come to, a round of the plan each
-/// (`FxPluginStages`, 🗣️I-132-Q34 a).
+/// The steps run apart a plan meets — a plug-in's, a camera lens blur's —,
+/// in the order it meets them: run over the picture the chain had come
+/// to, a round of the plan each (`FxPluginStages`, 🗣️I-132-Q34 a).
 abstract interface class PluginSteps {
-  /// What [effect]'s plugin made of [input], [width] × [height] with
-  /// [paper] where the paper lies in its pixels — tiles of the canvas's
-  /// grid where [input] lies, on the engine: `ran` false where it is still
-  /// to be run, [input] kept until it is; `made` null where it ran and
-  /// failed — drawn as if off. [from] says what [input] is made of, where
-  /// the plan can say — and what the step makes is kept on that past the
-  /// plan where the plan is [ofThePensFrame] ([PlanPlugins]), by no other.
+  /// What [effect]'s step made of [input] — its plug-in's, or its lens's
+  /// ([LensStepInput]) —, [width] × [height] with [paper] where the paper
+  /// lies in its pixels — tiles of the canvas's grid where [input] lies,
+  /// on the engine: `ran` false where it is still to be run, [input] kept
+  /// until it is; `made` null where it ran and failed — drawn as if off.
+  /// [from] says what [input] is made of, where the plan can say — and
+  /// what the step makes is kept on that past the plan where the plan is
+  /// [ofThePensFrame] ([PlanPlugins]), by no other.
   ({bool ran, FxPluginTiles? made}) stepOf(
     ResolvedLayerEffect effect,
-    PluginStepInput input, {
+    StepInput input, {
     required int width,
     required int height,
     required ui.Rect paper,
@@ -97,18 +175,26 @@ abstract interface class PluginSteps {
     PluginStepSource? from,
   });
 
+  /// [effect]'s step under a hold that keeps the picture its chain put
+  /// with it: the plan lays that in its place and runs none of the chain
+  /// (`GpuPlan.chainStepHeld`), so it is met by none — and it drew there,
+  /// a hold keeping no picture a step failed in: told so as a step run
+  /// here is.
+  void held(ResolvedLayerEffect effect);
+
   /// The rows [effect]'s plug-in reads, in the order its layer values name
   /// their slots, each as its cel holds it: what a step still to be run
   /// keeps of them with its input ([stepOf]).
   List<PluginStepRow> rowsOf(ResolvedLayerEffect effect);
 }
 
-/// The steps a plan's plug-ins are run through, the engine what they read
-/// is kept on, and whether the plan is of the frame a canvas stands
-/// on to draw — its chains laid into that frame's holds
+/// The steps a plan's plug-ins and lens blurs are run through, the
+/// executor whose engine what they read is kept on — a lens blur's run on
+/// its blurs —, and whether the plan is of the frame a canvas stands on to
+/// draw — its chains laid into that frame's holds
 /// (`EngineChainHolds.ofThePensFrame`).
 typedef PlanPlugins = ({
   PluginSteps steps,
-  GpuEngine engine,
+  GpuComposite composite,
   bool ofThePensFrame,
 });

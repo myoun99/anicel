@@ -37,6 +37,19 @@ abstract interface class CelShells {
   /// pool lets a shell's slots go as freely as any whose bytes are here.
   bool isWhole(BitmapSurface shell);
 
+  /// What [surface]'s tiles read in place of the slots the engine let go
+  /// of ([shellOf]'s `readAgain`, its cel's kept bytes), read again now —
+  /// thrown as that read throws where they would not read this moment
+  /// (`CelUnreadableNow`). Nothing read where every slot stands
+  /// ([isWhole]).
+  ///
+  /// 🚨What an edit asks of the picture it stands on before it begins
+  /// (`BrushFrameStore.whyItWouldNotReadNow`): its stroke reads those
+  /// tiles, and one read mid-stroke threw out of it — the stroke gone with
+  /// no word (검증/서피스 12-18 16:24, the run's room held: 「손 안 댄
+  /// 쪽에 그으면 획만 사라지고」).
+  void readWhatWasLetGo(BitmapSurface surface);
+
   /// Has the engine's tiles come to rest before long, where no rest is
   /// asked for already: bytes came here that a rest lets go of, and
   /// nothing stored on the engine since would bring one.

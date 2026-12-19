@@ -2,6 +2,7 @@ import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
 import '../models/brush_frame_key.dart';
 import '../models/tile_coord.dart';
+import 'brush_frame_store.dart' show CelKeptIn, CelReadMiss, CelUnreadableNow;
 import 'undo_surface_snapshot.dart';
 
 /// Commands whose undo or redo puts a cel's picture back from a SNAPSHOT —
@@ -19,7 +20,7 @@ import 'undo_surface_snapshot.dart';
 abstract interface class PictureRestoringCommand {
   /// Reads what this step would put back into [cels], in the order the
   /// step would put it back.
-  void readAhead(CelsAhead cels, {required bool undo});
+  void readAhead(SnapshotsPutBack cels, {required bool undo});
 
   /// Gives back every read-ahead copy this command holds.
   void dropReadAhead();
@@ -46,12 +47,26 @@ void dropReadAheadOf(Iterable<Object> commands) {
 /// it.
 typedef CelStep = ({BitmapSurface? now, BitmapSurface next});
 
+/// Each snapshot one step puts back, walked in the order it puts them back
+/// ([PictureRestoringCommand.readAhead]): read ahead for the pictures the
+/// step will show ([CelsAhead]), or read first, to stop the step before it
+/// writes a cel ([CelsReadFirst]).
+abstract interface class SnapshotsPutBack {
+  /// [snapshot] as the step would put it back on [key]. [live] is the cel
+  /// as it stands — the SAME reader the step itself uses.
+  void readSnapshot(
+    BrushFrameKey key,
+    UndoSurfaceSnapshot? snapshot,
+    BitmapSurface? Function() live,
+  );
+}
+
 /// The cels one history step would leave, read before it is taken.
 ///
 /// A composite's children run one after another, so what a later child
 /// leans on is what an earlier one put back — [readSnapshot] answers from
 /// here first, and from the cel as it stands otherwise.
-class CelsAhead {
+class CelsAhead implements SnapshotsPutBack {
   CelsAhead({required bool Function(BrushFrameKey key) wants})
     : _wants = wants;
 
@@ -70,6 +85,7 @@ class CelsAhead {
   /// cel as it stands, for when nothing earlier in this step put it back —
   /// and it must be the SAME reader the step itself uses, or the step will
   /// not recognise the surface this leaned on and reads the file again.
+  @override
   void readSnapshot(
     BrushFrameKey key,
     UndoSurfaceSnapshot? snapshot,
@@ -83,6 +99,62 @@ class CelsAhead {
     final next = snapshot.readAhead(earlier == null ? now : earlier.next);
     if (next != null) {
       _cels[key] = (now: now, next: next);
+    }
+  }
+}
+
+/// The cels one step reads before it writes any (`ReadsCelsFirst`), each
+/// read the way the step reads it — and nothing written, nothing put
+/// together.
+///
+/// A part of the step that reads a cel an earlier part writes reads what
+/// that part wrote, from no file: it is not read here. ↩️Read regardless,
+/// a cel whose own picture would not read stopped a step that writes it
+/// whole before it reads it — a step it would have taken.
+class CelsReadFirst implements SnapshotsPutBack {
+  final Set<BrushFrameKey> _written = {};
+
+  /// [read] — the step's read of [key] — unless an earlier part of the step
+  /// writes [key].
+  void read(BrushFrameKey key, void Function() read) {
+    if (!_written.contains(key)) {
+      read();
+    }
+  }
+
+  /// [key] written by this part of the step, for the parts after it. Only
+  /// a cel it writes without reading need be: one it read, read here.
+  void wrote(BrushFrameKey key) => _written.add(key);
+
+  /// Whether a part of the step so far writes [key].
+  bool writes(BrushFrameKey key) => _written.contains(key);
+
+  /// [live] asked only where the step would ask it
+  /// ([UndoSurfaceSnapshot.readFirst]). ⛔The parked payload is never put
+  /// together here: it would lean on [key] before an earlier part of the
+  /// step put it back — the wrong picture, and kept (`undo_read_ahead_test`,
+  /// a composite's left and right strokes). Its bytes are read, kept for
+  /// the step ([UndoSurfaceSnapshot.readParkedFirst]): bytes that would not
+  /// read this moment stop the step as a cel that would not read does, the
+  /// copy the app kept in this run's room.
+  @override
+  void readSnapshot(
+    BrushFrameKey key,
+    UndoSurfaceSnapshot? snapshot,
+    BitmapSurface? Function() live,
+  ) {
+    if (snapshot == null) {
+      return;
+    }
+    if (snapshot.readFirst(() => read(key, live))) {
+      wrote(key);
+    }
+    if (snapshot.readParkedFirst() case final file?) {
+      throw CelUnreadableNow(
+        key,
+        why: CelReadMiss.of(file),
+        keptIn: CelKeptIn.runsRoom,
+      );
     }
   }
 }

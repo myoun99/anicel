@@ -11,7 +11,7 @@ use crate::device::{gpu_engine_close, gpu_engine_stand_hold, gpu_engine_stand_le
 use crate::kernels::composite::abi::{gpu_engine_mask_free, gpu_engine_mask_new};
 use crate::kernels::composite::{NO_TILE, TILE_TEXELS};
 use crate::kernels::pool::folded_tests::{numbered, told, told_within};
-use crate::kernels::pool::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_read};
+use crate::kernels::pool::{a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_read};
 use crate::testing::{an_abi_engine_of_its_own, last_error};
 
 /// As long as a telling is waited for before its test fails.
@@ -31,7 +31,7 @@ fn open() -> Own {
     assert!(!engine.is_null(), "{}", last_error());
     // SAFETY: the engine is live.
     unsafe {
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         let kernels = gpu_engine_cel_pixels_new(engine);
         assert!(!kernels.is_null(), "{}", last_error());

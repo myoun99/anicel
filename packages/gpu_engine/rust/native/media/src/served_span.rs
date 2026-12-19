@@ -85,8 +85,8 @@ impl Drop for ServedSpan {
     }
 }
 
-/// `AMediaDataSourceReadAt`: -1 is BOTH the end and a failure, and 0 is only
-/// for a zero-byte ask.
+/// `AMediaDataSourceReadAt`: what landed, 0 at the end and -1 only for a
+/// failure ([Span::served_answer] says why the end is not -1).
 unsafe extern "C" fn read_at(user: *mut c_void, offset: off64_t, buffer: *mut c_void, size: usize) -> isize {
     if size == 0 {
         return 0;
@@ -95,10 +95,7 @@ unsafe extern "C" fn read_at(user: *mut c_void, offset: off64_t, buffer: *mut c_
     // extractor's buffer of `size` bytes.
     let (served, out) =
         unsafe { (&*user.cast::<Served>(), std::slice::from_raw_parts_mut(buffer.cast::<u8>(), size)) };
-    match served.span.lock().unwrap_or_else(PoisonError::into_inner).read(offset, out) {
-        Some(read) if read > 0 => read as isize,
-        _ => -1,
-    }
+    served.span.lock().unwrap_or_else(PoisonError::into_inner).served_answer(offset, out)
 }
 
 /// `AMediaDataSourceGetSize`: the medium's bytes — decoded, for a framed

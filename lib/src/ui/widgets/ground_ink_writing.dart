@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -58,16 +59,25 @@ double insetGivenWay({
 /// in a fixed colour now (`BrushNameLabel`), and the column-by-column runs
 /// only that row needed went with it.
 ///
-/// ⛔NOT A `ShaderMask`, which is how the bar did this before (2026-09-08 ~
+/// 🚨THE WRITING IS SET ONCE FOR EACH STRETCH OF THE GROUND, in that
+/// stretch's ink and clipped to it — as a stood column is
+/// (`VerticalWritingText.inks`). ⛔NOT ONE GRADIENT OVER THE GLYPHS, which is
+/// how it was until 2026-12-19: the engine does not draw glyphs in a shader
+/// the way it draws them in a colour, and drawn so they parted between a
+/// still region's image and the same writing live. 🔬The Surface,
+/// `still_edge_probe_main` (card a-live-dock-frame-costs-a-whole-draw): a bar
+/// at 56% parted 57/255 over some 75 px of its digits; at 0% and at 100% —
+/// one ink, no shader — 2 to 5, and no pixel past 8.
+///
+/// ⛔Nor a `ShaderMask`, how the bar did this before that (2026-09-08 ~
 /// 09-10): that is an offscreen layer per writing on every frame the app
 /// produces, and the brush list once measured that kind of layer
-/// (`ColorFiltered`) at 7.4 ms a frame for four rows. The ink is the TEXT'S
-/// OWN PAINT instead — a hard-stopped gradient as its foreground — which
-/// costs what a solid colour costs.
+/// (`ColorFiltered`) at 7.4 ms a frame for four rows.
 ///
-/// ⛔Not the writing laid twice and clipped either (the first shape the bar
-/// tried): that is two `Text` widgets for one string, read twice by
-/// assistive tech.
+/// ↩️Laid twice and clipped was the first shape the bar tried, left because
+/// assistive tech read it twice. One of the settings is read now, and found;
+/// the others are it again in another ink
+/// ([_RenderWritingBox.visitChildrenForSemantics], [_WritingElement]).
 class GroundInkWriting extends StatelessWidget {
   const GroundInkWriting({
     super.key,
@@ -90,10 +100,10 @@ class GroundInkWriting extends StatelessWidget {
   /// null for a writing that fills that room.
   final Alignment? alignment;
 
-  /// Builds the writing with [ink] merged into its text styles: a `color`
-  /// when one ink covers the whole width, a `foreground` when the ground
-  /// changes under it. ⚠️`TextStyle.merge` hands the ink over whatever
-  /// colour the styles carried, so they need not clear their own.
+  /// Builds the writing with [ink] — a `color` — merged into its text
+  /// styles; asked once for each stretch of a ground that changes.
+  /// ⚠️`TextStyle.merge` hands the ink over whatever colour the styles
+  /// carried, so they need not clear their own.
   final Widget Function(BuildContext context, TextStyle ink) builder;
 
   /// 🪶The box right above the writing stands it in its place — the
@@ -102,116 +112,70 @@ class GroundInkWriting extends StatelessWidget {
   /// in-one-frame, 2026-10-28).
   @override
   Widget build(BuildContext context) {
-    if (runs.isEmpty) {
-      return _placed(builder(context, const TextStyle()));
+    // Two runs side by side in one ink are one stretch to a writing.
+    final inks = <Color>[];
+    final ends = <double>[];
+    for (final run in runs) {
+      if (inks.isNotEmpty && inks.last == run.ink) {
+        ends.last = run.end;
+      } else {
+        inks.add(run.ink);
+        ends.add(run.end);
+      }
     }
-    final first = runs.first.ink;
-    if (runs.every((run) => run.ink == first)) {
-      return _placed(builder(context, TextStyle(color: first)));
-    }
-    return _WritingBox(child: _laidOver(first));
-  }
-
-  /// [writing] in its place, in a box that is also where the writing's
-  /// shape changes ([_WritingBox]).
-  Widget _placed(Widget writing, {bool atOrigin = false}) => _WritingBox(
-    inset: inset,
-    alignment: alignment,
-    atOrigin: atOrigin,
-    child: writing,
-  );
-
-  /// The writing over a ground that changes under it: a layout builder over
-  /// a moved canvas.
-  Widget _laidOver(Color first) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // A writing with no width to measure has nowhere to put a boundary;
-        // it takes the first ground's ink rather than a shader stretched to
-        // infinity.
-        if (!constraints.hasBoundedWidth) {
-          return _placed(builder(context, TextStyle(color: first)));
-        }
-        final colors = <Color>[];
-        final stops = <double>[];
-        var start = 0.0;
-        for (final run in runs) {
-          colors
-            ..add(run.ink)
-            ..add(run.ink);
-          stops
-            ..add(start)
-            ..add(run.end);
-          start = run.end;
-        }
-        final shader = LinearGradient(
-          colors: colors,
-          stops: stops,
-        ).createShader(Offset.zero & constraints.biggest);
-        return _placed(
-          builder(context, TextStyle(foreground: Paint()..shader = shader)),
-          atOrigin: true,
-        );
-      },
+    return _WritingBox(
+      inset: inset,
+      alignment: alignment,
+      stretches: ends,
+      writings: [
+        for (final ink in inks) builder(context, TextStyle(color: ink)),
+      ],
     );
   }
 }
 
-/// Where the writing changes SHAPE — one ink, or a ground that changes under
-/// it — so that the change is laid out here and nowhere above.
+/// The box a writing stands in, holding it once for each of its [stretches]
+/// — all laid out alike, in one place, each painted in its own.
 ///
-/// 🚨(2026-09-26) The two shapes are two element trees, and switching them
-/// replaces the child, which marks its parent for layout. The bar's own
-/// fixed-height box is not a relayout boundary (its height is fixed; the row
-/// above it is not), so a bar whose fill crossed into or out of its words
-/// laid out everything up to the row's first boundary — on a brush pick,
-/// three bars flipped and laid the whole tool settings column out again,
-/// each object laid out a semantics update too. Every bar hands its writing
-/// tight constraints, and a box laid out under tight constraints IS a
-/// relayout boundary: the switch lays out the writing and stops.
-///
-/// ↩️The first answer (8f2962aa6) gave the writing one shape instead — a
-/// layout builder always — and that made every rebuild of a one-ink bar a
-/// forced relayout, a repaint and a semantics update where there had been
-/// none: a layout builder lays itself out again whenever it is rebuilt, and
-/// a repaint inside a dock throws the dock's still image away. The shapes
-/// are back as they were; this box is what keeps their switch local.
+/// 🚨(2026-09-26) A ground that starts or stops changing under the writing
+/// lays out this box and nothing above it. The bar's own fixed-height box is
+/// not a relayout boundary (its height is fixed; the row above it is not),
+/// so a bar whose fill crossed into or out of its words laid out everything
+/// up to the row's first boundary — on a brush pick, three bars flipped and
+/// laid the whole tool settings column out again, each object laid out a
+/// semantics update too. Every bar hands its writing tight constraints, and
+/// a box laid out under tight constraints IS a relayout boundary. A change
+/// that only MOVES under the writing lays out nothing: it is painted again.
 ///
 /// It is also the box right above the writing, so it stands the writing in
 /// its place ([GroundInkWriting.inset], [GroundInkWriting.alignment]) —
 /// laid out as a [Padding] round an [Align] lays it out, the padding an
-/// inset that gives way to a writing that needs it. Over a ground that
-/// changes under the writing it is two: the bare box the shapes switch in,
-/// and the placing one inside the layout builder, which also moves the
-/// canvas to its own top-left ([atOrigin]).
-class _WritingBox extends SingleChildRenderObjectWidget {
+/// inset that gives way to a writing that needs it.
+class _WritingBox extends MultiChildRenderObjectWidget {
   const _WritingBox({
-    this.inset = 0,
-    this.alignment,
-    this.atOrigin = false,
-    required super.child,
-  });
+    required this.inset,
+    required this.alignment,
+    required this.stretches,
+    required List<Widget> writings,
+  }) : assert(stretches.length == writings.length),
+       super(children: writings);
 
   final double inset;
   final Alignment? alignment;
 
-  /// Paint the writing with the canvas moved to this box's top-left, so a
-  /// shader laid out in the box lands on the writing.
-  ///
-  /// ⚠️A text's foreground shader is read in CANVAS coordinates, and a
-  /// render object is handed an offset into its layer rather than a moved
-  /// canvas — so without this the gradient would start where the LAYER
-  /// starts. A child that brings layers of its own cannot be moved this way;
-  /// it is painted the ordinary way (in the right place, its ink off true)
-  /// rather than wrongly.
-  final bool atOrigin;
+  /// Where each writing's stretch of the box ends, as fractions of its
+  /// width, left to right.
+  final List<double> stretches;
+
+  @override
+  MultiChildRenderObjectElement createElement() => _WritingElement(this);
 
   @override
   _RenderWritingBox createRenderObject(BuildContext context) =>
       _RenderWritingBox(
         inset: inset,
         alignment: alignment,
-        atOrigin: atOrigin,
+        stretches: stretches,
       );
 
   @override
@@ -222,19 +186,31 @@ class _WritingBox extends SingleChildRenderObjectWidget {
     renderObject
       ..inset = inset
       ..alignment = alignment
-      ..atOrigin = atOrigin;
+      ..stretches = stretches;
   }
 }
 
-class _RenderWritingBox extends RenderShiftedBox {
+class _WritingElement extends MultiChildRenderObjectElement {
+  _WritingElement(super.widget);
+
+  @override
+  void debugVisitOnstageChildren(ElementVisitor visitor) =>
+      children.take(1).forEach(visitor);
+}
+
+class _WritingParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderWritingBox extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _WritingParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _WritingParentData> {
   _RenderWritingBox({
     required double inset,
     required Alignment? alignment,
-    required bool atOrigin,
+    required List<double> stretches,
   }) : _inset = inset,
        _alignment = alignment,
-       _atOrigin = atOrigin,
-       super(null);
+       _stretches = stretches;
 
   double get inset => _inset;
   double _inset;
@@ -256,23 +232,28 @@ class _RenderWritingBox extends RenderShiftedBox {
     markNeedsLayout();
   }
 
-  bool get atOrigin => _atOrigin;
-  bool _atOrigin;
-  set atOrigin(bool value) {
-    if (_atOrigin == value) {
+  List<double> get stretches => _stretches;
+  List<double> _stretches;
+  set stretches(List<double> value) {
+    if (listEquals(_stretches, value)) {
       return;
     }
-    _atOrigin = value;
+    _stretches = value;
     markNeedsPaint();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _WritingParentData) {
+      child.parentData = _WritingParentData();
+    }
   }
 
   /// How far the writing stands in from each end of this box [room] wide:
   /// its [inset], given way as far as the writing needs ([insetGivenWay]).
-  /// All of it in a box that states no width — and none is asked where
-  /// there is none to give: the bare box over a ground that changes under
-  /// the writing holds a layout builder, which says no width it needs.
+  /// All of it in a box that states no width.
   double _insetIn(double room) {
-    final child = this.child;
+    final child = firstChild;
     if (_inset == 0 || child == null || room == double.infinity) {
       return _inset;
     }
@@ -302,7 +283,7 @@ class _RenderWritingBox extends RenderShiftedBox {
   ) {
     BoxConstraints within(double inset) =>
         constraints.deflate(EdgeInsets.symmetric(horizontal: inset));
-    final child = this.child;
+    final child = firstChild;
     var inset = _inset;
     var innerSize = Size.zero;
     var at = Offset.zero;
@@ -344,13 +325,19 @@ class _RenderWritingBox extends RenderShiftedBox {
 
   @override
   void performLayout() {
+    var within = constraints;
     final placed = _place(constraints, (child, constraints) {
+      within = constraints;
       child.layout(constraints, parentUsesSize: true);
       return child.size;
     });
     size = placed.size;
-    if (child case final child?) {
-      (child.parentData! as BoxParentData).offset = placed.childAt;
+    final first = firstChild;
+    for (var child = first; child != null; child = childAfter(child)) {
+      if (child != first) {
+        child.layout(within);
+      }
+      (child.parentData! as _WritingParentData).offset = placed.childAt;
     }
   }
 
@@ -365,7 +352,7 @@ class _RenderWritingBox extends RenderShiftedBox {
     covariant BoxConstraints constraints,
     TextBaseline baseline,
   ) {
-    final child = this.child;
+    final child = firstChild;
     if (child == null) {
       return null;
     }
@@ -382,36 +369,77 @@ class _RenderWritingBox extends RenderShiftedBox {
   // host that sizes itself round the writing gives it.
   @override
   double computeMinIntrinsicWidth(double height) =>
-      _inset * 2 + (child?.getMinIntrinsicWidth(height) ?? 0);
+      _inset * 2 + (firstChild?.getMinIntrinsicWidth(height) ?? 0);
 
   @override
   double computeMaxIntrinsicWidth(double height) =>
-      _inset * 2 + (child?.getMaxIntrinsicWidth(height) ?? 0);
+      _inset * 2 + (firstChild?.getMaxIntrinsicWidth(height) ?? 0);
 
   @override
   double computeMinIntrinsicHeight(double width) =>
-      child?.getMinIntrinsicHeight(_innerWidth(width)) ?? 0;
+      firstChild?.getMinIntrinsicHeight(_innerWidth(width)) ?? 0;
 
   @override
   double computeMaxIntrinsicHeight(double width) =>
-      child?.getMaxIntrinsicHeight(_innerWidth(width)) ?? 0;
+      firstChild?.getMaxIntrinsicHeight(_innerWidth(width)) ?? 0;
 
   double _innerWidth(double width) => math.max(0.0, width - _inset * 2);
 
   @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) {
+    final first = firstChild;
+    final distance = first?.getDistanceToActualBaseline(baseline);
+    return distance == null ? null : distance + _offsetOf(first!).dy;
+  }
+
+  Offset _offsetOf(RenderBox child) =>
+      (child.parentData! as _WritingParentData).offset;
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    if (firstChild case final first?) {
+      visitor(first);
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final first = firstChild;
+    return first != null &&
+        result.addWithPaintOffset(
+          offset: _offsetOf(first),
+          position: position,
+          hitTest: (result, position) =>
+              first.hitTest(result, position: position),
+        );
+  }
+
+  /// Each writing in its stretch. The box's own edges cut nothing — one ink
+  /// is not clipped, so the same writing in two must not lose a glyph's
+  /// overhang — and where the ink changes the cut is hard, at a whole pixel:
+  /// two soft cuts that meet let the ground through between them.
+  @override
   void paint(PaintingContext context, Offset offset) {
-    final child = this.child;
-    if (!_atOrigin ||
-        child == null ||
-        child.needsCompositing ||
-        child.isRepaintBoundary) {
-      super.paint(context, offset);
+    void paintWriting(RenderBox writing, PaintingContext context, Offset at) =>
+        context.paintChild(writing, at + _offsetOf(writing));
+    if (childCount == 1) {
+      paintWriting(firstChild!, context, offset);
       return;
     }
-    final canvas = context.canvas;
-    canvas.save();
-    canvas.translate(offset.dx, offset.dy);
-    context.paintChild(child, (child.parentData! as BoxParentData).offset);
-    canvas.restore();
+    final open = (Offset.zero & size).inflate(size.height);
+    var from = open.left;
+    for (final (index, writing) in getChildrenAsList().indexed) {
+      final to = writing == lastChild
+          ? open.right
+          : _stretches[index] * size.width;
+      context.pushClipRect(
+        writing.needsCompositing,
+        offset,
+        Rect.fromLTRB(from, open.top, to, open.bottom),
+        (context, offset) => paintWriting(writing, context, offset),
+        clipBehavior: Clip.hardEdge,
+      );
+      from = to;
+    }
   }
 }

@@ -358,6 +358,48 @@ fn nothing_is_read_from_nothing() {
     std::fs::remove_file(path.path()).expect("cleanup");
 }
 
+/// 🚨A SERVED READ ANSWERS THE END WITH 0 — a page asked across it has
+/// what lies before it, and the rest asked at the end is nothing, not a
+/// failure ([Span::served_answer]: on Android an end answered -1 left a
+/// framed movie with no track) — and -1 only where a block will not decode.
+#[test]
+fn a_served_read_answers_the_end_with_nothing_and_a_failure_with_minus_one() {
+    let block = 4096;
+    let size = 3 * block + 777;
+    let medium = medium(size);
+    for is_framed in [false, true] {
+        let blob = if is_framed { framed(&medium, block) } else { medium.clone() };
+        let (archive, offset) = archive(&blob);
+        let path = file(&format!("served-{is_framed}"), &archive);
+        let path = path.path().to_str().expect("UTF-8");
+        let name = CString::new(path).expect("no NUL");
+        let mut span = Span::open(&name, offset, blob.len() as i64, is_framed).expect("opens");
+        let size = size as i64;
+        let mut page = [0u8; 2048];
+        assert_eq!(span.served_answer(size - 1340, &mut page), 1340, "framed {is_framed}: a page over the end");
+        assert_eq!(&page[..1340], &medium[medium.len() - 1340..], "framed {is_framed}: the medium's own");
+        assert_eq!(span.served_answer(size, &mut page[..708]), 0, "framed {is_framed}: the rest, at the end");
+        assert_eq!(span.served_answer(size + 5, &mut page[..8]), 0, "framed {is_framed}: past the end");
+        assert_eq!(span.served_answer(0, &mut page), 2048, "framed {is_framed}: a page inside");
+        drop(span);
+        std::fs::remove_file(path).expect("cleanup");
+    }
+
+    // A block of a filter this build does not know will not decode.
+    let pcm = pcm(3000, 2);
+    let blob = framed_pcm16(&pcm, block, 2);
+    let second = super::u32_at(&blob, 20);
+    let unknown = with_u32(&blob, 20, second & 0x00FF_FFFF | 0x21 << 24);
+    let (archive, offset) = archive(&unknown);
+    let path = file("served-unknown-filter", &archive);
+    let path = path.path().to_str().expect("UTF-8");
+    let name = CString::new(path).expect("no NUL");
+    let mut span = Span::open(&name, offset, unknown.len() as i64, true).expect("opens");
+    assert_eq!(span.served_answer(block as i64 + 10, &mut [0u8; 100]), -1);
+    drop(span);
+    std::fs::remove_file(path).expect("cleanup");
+}
+
 /// 🚨HOW FAR A MEDIUM IS READ is the furthest byte any read handed back —
 /// a read behind it moves nothing, one past the end counts nothing — the
 /// medium's own bytes whether it is stored plain or framed, and a span

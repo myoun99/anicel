@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -30,9 +31,12 @@ import 'package:anicel/src/services/cel_pixel_overwrite.dart' show CelPixelVerb;
 import 'package:anicel/src/services/command.dart';
 import 'package:anicel/src/services/commands/brush_lift_move_history_command.dart';
 import 'package:anicel/src/services/commands/cel_pixel_overwrite_command.dart';
+import 'package:anicel/src/services/commands/move_cel_pictures_command.dart';
 import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/services/project_repository.dart';
 import 'package:anicel/src/services/repository_step_scope.dart';
+
+import '../helpers/cels_kept_in_a_file.dart';
 
 /// 🗣️F-615 (유저 2026-11-19): 「여러 블록 색 삭제할때 진행창이 멈춤. 항상
 /// 하듯이 ui안멈추게 뒤에서 돌게?하고 대상 프레임 수에 맞춰서 몇퍼센트인지
@@ -534,6 +538,177 @@ void main() {
       expect((pixels, crossings), (3, 3 * once), reason: '$verb, redone');
       store.celPixelRevision.removeListener(heardPixels);
       store.celContentRevision.removeListener(heardCrossings);
+    }
+  });
+
+  // 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-
+  // read-Q3 a (유저 2026-12-17: 「취소는 아무것도 안 바꾼다」) — card ⓐ-2
+  // (공통 12-18): ↩️an undo or a redo over many cels read each as it came
+  // to it, after the ones before it were written.
+  group('🚨a step reads every cel before it writes any', () {
+    /// [cel] kept in a file since gone, with no session — its picture would
+    /// not read — and the coordinator shown it as nothing meanwhile, so a
+    /// write to it is refused too. The others kept in a file that reads.
+    void away(BrushFrameEditingCoordinator coordinator, BrushFrameKey cel) {
+      final stand = cels.firstWhere((other) => other != cel);
+      coordinator.selectFrame(stand);
+      final kept = keepInAFile(coordinator.frameStore, {
+        for (final other in cels) other: coordinator.currentSurfaceOf(other),
+      });
+      File(kept[cel]!.filePath).deleteSync();
+      coordinator.sessionStore.evictBeyondRetainLimit(
+        retainLimit: 1,
+        protect: stand,
+      );
+      coordinator
+        ..selectFrame(cel)
+        ..selectFrame(stand);
+      expect(
+        () => coordinator.currentSurfaceOf(cel),
+        throwsA(isA<CelUnreadableNow>()),
+        reason: '⛔premise: the cel would not read',
+      );
+    }
+
+    /// Every cel but [away]'s top-left tile, byte for byte.
+    List<List<int>?> pixelsBut(
+      BrushFrameEditingCoordinator coordinator,
+      BrushFrameKey away,
+    ) => [
+      for (final cel in cels)
+        if (cel != away)
+          coordinator
+              .currentSurfaceOf(cel)
+              .tileAt(TileCoord(x: 0, y: 0))
+              ?.readPixels((_, view) => List<int>.of(view)),
+    ];
+
+    for (final (writer, writes) in <(
+      String,
+      Command Function(BrushFrameEditingCoordinator),
+    )>[
+      ('a landing', (coordinator) => landingsOn(coordinator).first),
+      (
+        'a picture moved onto it',
+        (coordinator) => MoveCelPicturesCommand(
+          coordinator: coordinator,
+          moves: [(cels[1], cels.first)],
+        ),
+      ),
+    ]) {
+      test('a part of the step that reads a cel $writer wrote whole first '
+          'reads what that part wrote — the cel\'s own picture, gone, stops '
+          'nothing', () {
+        final coordinator = seeded();
+        final cel = cels.first;
+        final both = oneStepOf('Paste pixels', [
+          writes(coordinator),
+          CelPixelOverwriteCommand.forVerb(
+            coordinator: coordinator,
+            targets: [CelPixelTarget(key: cel)],
+            verb: CelPixelVerb.deleteColour,
+            argb: 0xFF000000,
+          ),
+        ])!;
+        final history = HistoryManager()..execute(both);
+        final done = pixelsOf(coordinator);
+        history.undo();
+        // Kept in a file since gone, and never asked of: nothing refuses a
+        // write to it.
+        final stand = cels.last;
+        coordinator.selectFrame(stand);
+        final kept = keepInAFile(coordinator.frameStore, {
+          for (final other in cels)
+            other: coordinator.currentSurfaceOf(other),
+        });
+        File(kept[cel]!.filePath).deleteSync();
+        coordinator.sessionStore.evictBeyondRetainLimit(
+          retainLimit: 1,
+          protect: stand,
+        );
+        expect(
+          () => coordinator.frameStore.bakedSurfaceOrNone(cel),
+          throwsA(isA<CelUnreadableNow>()),
+          reason: '⛔premise: the cel\'s own picture would not read',
+        );
+
+        history.redo();
+
+        expect(pixelsOf(coordinator), done);
+      });
+    }
+
+    for (final (family, step) in <(
+      String,
+      Command Function(BrushFrameEditingCoordinator),
+    )>[
+      ('a colour verb over a range', deleteBlack),
+      ('a paste over a range', (coordinator) => pasted(landingsOn(coordinator))),
+      (
+        'a trade of pictures',
+        (coordinator) => MoveCelPicturesCommand(
+          coordinator: coordinator,
+          moves: [
+            for (final (at, cel) in cels.indexed)
+              (cel, cels[(at + 1) % cels.length]),
+          ],
+        ),
+      ),
+      // The cel that would not read is one the picture is hung ON, never
+      // read: its write is refused, asked first.
+      (
+        'a picture moved onto another cel',
+        (coordinator) => MoveCelPicturesCommand(
+          coordinator: coordinator,
+          moves: [(cels.first, cels.last)],
+        ),
+      ),
+      // The cel that would not read is one a picture is taken OFF, never
+      // written — after a landing elsewhere in the step, which a trade
+      // reading as it came to it had already laid.
+      (
+        'a picture moved off a cel, after a landing',
+        (coordinator) => oneStepOf('Move', [
+          landingsOn(coordinator)[1],
+          MoveCelPicturesCommand(
+            coordinator: coordinator,
+            moves: [(cels.last, cels.first)],
+          ),
+        ])!,
+      ),
+    ]) {
+      for (final undo in [true, false]) {
+        final name = undo ? 'undo' : 'redo';
+        test('$family: its $name over a cel that would not read takes '
+            'none of it, and stays to be taken', () {
+          final coordinator = seeded();
+          final history = HistoryManager()..execute(step(coordinator));
+          if (!undo) {
+            history.undo();
+          }
+          // The cel the step comes to last: an undo takes its cels last
+          // first.
+          final last = undo ? cels.first : cels.last;
+          away(coordinator, last);
+          final pixels = pixelsBut(coordinator, last);
+          final stacks = (history.undoCount, history.redoCount);
+
+          expect(
+            undo ? history.undo : history.redo,
+            throwsA(isA<CelUnreadableNow>()),
+          );
+          expect(
+            pixelsBut(coordinator, last),
+            pixels,
+            reason: 'none of the step taken on the cels that read',
+          );
+          expect(
+            (history.undoCount, history.redoCount),
+            stacks,
+            reason: 'the step stays where it stood, to be taken',
+          );
+        });
+      }
     }
   });
 }

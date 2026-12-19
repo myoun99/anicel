@@ -23,6 +23,7 @@ import 'package:anicel/src/ui/session/playback_rig.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_bar_that_has_learned_its_cuts.dart';
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/the_apps_engine_let_go.dart';
@@ -266,6 +267,7 @@ void main() {
       'next', (tester) async {
     await tester.runAsync(() async {
       final s = twoPictures();
+      learnEveryCutOf(s);
       addTearDown(s.dispose);
       s.warmActiveCut();
       expect(
@@ -304,6 +306,7 @@ void main() {
         ) async {
           await tester.runAsync(() async {
             final s = twoPictures();
+            learnEveryCutOf(s);
             addTearDown(s.dispose);
             final rig = playbackRigOf(s);
             rig.playbackCache.debugSetPlaybackCacheBudgetBytes(picture);
@@ -350,6 +353,7 @@ void main() {
               'frame until THAT picture is made, and then goes', (tester) async {
             await tester.runAsync(() async {
               final s = twoPictures();
+              learnEveryCutOf(s);
               addTearDown(s.dispose);
               final rig = playbackRigOf(s);
               rig.playbackCache.debugSetPlaybackCacheBudgetBytes(16 * picture);
@@ -397,6 +401,7 @@ void main() {
               'made — its first picture is not enough', (tester) async {
             await tester.runAsync(() async {
               final s = twoPictures();
+              learnEveryCutOf(s);
               addTearDown(s.dispose);
               playbackRigOf(s).setPlaybackMode(PlaybackMode.renderFirst);
 
@@ -418,6 +423,7 @@ void main() {
               'was filled was filled for where it stood', (tester) async {
             await tester.runAsync(() async {
               final s = twoPictures();
+              learnEveryCutOf(s);
               addTearDown(s.dispose);
               final rig = playbackRigOf(s)
                 ..setPlaybackMode(PlaybackMode.renderFirst);
@@ -449,6 +455,7 @@ void main() {
               'picture is there goes on at once', (tester) async {
             await tester.runAsync(() async {
               final s = twoPictures();
+              learnEveryCutOf(s);
               addTearDown(s.dispose);
               final rig = playbackRigOf(s);
               await waitedAtEachChange(s);
@@ -464,6 +471,7 @@ void main() {
               'held is all there is to wait for', (tester) async {
             await tester.runAsync(() async {
               final s = twoPictures();
+              learnEveryCutOf(s);
               addTearDown(s.dispose);
               playbackRigOf(s).setPlaybackMode(PlaybackMode.renderFirst);
 
@@ -495,6 +503,7 @@ void main() {
             ) async {
               await tester.runAsync(() async {
                 final s = twoPictures();
+                learnEveryCutOf(s);
                 addTearDown(s.dispose);
                 final rig = playbackRigOf(s)..setPlaybackMode(mode);
                 rig.playbackCache.debugSetPlaybackCacheBudgetBytes(picture);
@@ -518,6 +527,7 @@ void main() {
               'picture where the playhead will be when it lands', (tester) async {
             await tester.runAsync(() async {
               final s = twoPictures();
+              learnEveryCutOf(s);
               addTearDown(s.dispose);
               final rig = playbackRigOf(s)..setPlaybackMode(PlaybackMode.skipFrames);
 
@@ -544,6 +554,7 @@ void main() {
               'then', (tester) async {
             await tester.runAsync(() async {
               final s = twoPictures();
+              learnEveryCutOf(s);
               addTearDown(s.dispose);
               final rig = playbackRigOf(s);
 
@@ -569,6 +580,7 @@ void main() {
     ) async {
       await tester.runAsync(() async {
         final s = twoPictures();
+        learnEveryCutOf(s);
         addTearDown(s.dispose);
         final rig = playbackRigOf(s);
         rig.playbackCache.debugSetPlaybackCacheBudgetBytes(4 * picture);
@@ -621,6 +633,7 @@ void main() {
         'less what is lent, whatever plays', (tester) async {
       await tester.runAsync(() async {
         final s = twoPictures();
+        learnEveryCutOf(s);
         addTearDown(s.dispose);
         final rig = playbackRigOf(s);
         rig.playbackCache.debugSetPlaybackCacheBudgetBytes(4 * picture);

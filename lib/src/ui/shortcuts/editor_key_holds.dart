@@ -16,6 +16,7 @@ import 'editor_action_registry.dart';
 import 'editor_shortcut_bindings.dart';
 import 'shortcut_activator_codec.dart'
     show isModifierKey, modifierHeld, modifierKindOf, modifierKinds;
+import 'tool_modifier_held.dart';
 
 /// The keys that are HELD rather than pressed (I-15).
 ///
@@ -54,6 +55,9 @@ final class EditorKeyHolds {
     CanvasDragInFlight.live.addListener(_onThePress);
     CanvasUnderTheHand.awaitsTheHand = _awaitsTheHand;
     CanvasUnderTheHand.takeAtThePress = _takeAtThePress;
+    // The tool modifiers a canvas reads are the window's keys, as the
+    // holds are (F-714-Q4 a).
+    ToolModifierKeys.bound = bindings.activatorsFor;
   }
 
   final EditorShortcutBindings bindings;
@@ -498,6 +502,9 @@ final class EditorKeyHolds {
     if (CanvasUnderTheHand.awaitsTheHand == _awaitsTheHand) {
       CanvasUnderTheHand.awaitsTheHand = () => false;
       CanvasUnderTheHand.takeAtThePress = () => false;
+    }
+    if (ToolModifierKeys.bound == bindings.activatorsFor) {
+      ToolModifierKeys.bound = null;
     }
     _waiting.clear();
     _thePresses.clear();

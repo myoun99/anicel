@@ -95,6 +95,20 @@ final class ShellsWithNoBytes implements CelShells {
   bool isWhole(BitmapSurface shell) =>
       whole || shell.tiles.values.every((tile) => !tile.isOnEngine);
 
+  // As the ledger says it (`EngineTileLedger.readWhatWasLetGo`): each tile
+  // kept besides read where the engine holds no slot of it.
+  @override
+  void readWhatWasLetGo(BitmapSurface surface) {
+    if (slots) {
+      return;
+    }
+    for (final tile in surface.tiles.values) {
+      if (tile.isOnEngine && !tile.hasItsBytesHere) {
+        tile.readPixels((_, _) {});
+      }
+    }
+  }
+
   /// What each looks said it stands on ([CelShells.standsOn]), in order.
   final stands = <({Object looks, Iterable<BitmapTile> Function() tiles})>[];
 

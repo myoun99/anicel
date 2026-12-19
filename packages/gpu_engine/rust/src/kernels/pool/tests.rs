@@ -224,7 +224,7 @@ fn a_page_past_the_budget_the_os_gives_is_not_made() {
 // no test's pool full (pool-tests-ride-the-os-vram-budget).
 #[test]
 fn a_test_s_pool_makes_a_page_whatever_budget_the_os_gives() {
-    use super::{gpu_engine_pool_free, gpu_engine_pool_new};
+    use super::{a_pool, gpu_engine_pool_free};
     let engine = rig().engine;
     let nothing = Some(VideoMemory { used: u64::MAX / 2, budget: Some(0), in_system: None, total: None });
     let made = Pool::new(engine, u64::MAX).expect("pool");
@@ -234,7 +234,7 @@ fn a_test_s_pool_makes_a_page_whatever_budget_the_os_gives() {
     // SAFETY: the engine is the tests' own, alive for the run; the pool is
     // freed once asked.
     unsafe {
-        let handed = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let handed = a_pool(engine, u64::MAX, u64::MAX);
         assert!((*handed).fits(nothing, (*handed).page_bytes()), "over the C ABI");
         gpu_engine_pool_free(handed);
     }
@@ -617,7 +617,7 @@ fn a_store_stops_where_the_pool_is_full_and_refuses_a_tile_of_other_bytes() {
 #[test]
 fn the_c_abi_stores_and_lets_go_as_the_pool_does() {
     use super::{
-        gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_release,
+        a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_release,
         gpu_engine_pool_store,
     };
     let engine = rig().engine;
@@ -627,8 +627,7 @@ fn the_c_abi_stores_and_lets_go_as_the_pool_does() {
     // SAFETY: the engine is the tests' own, alive for the run; the tiles,
     // pages and slots hold two each.
     unsafe {
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
-        assert!(!pool.is_null());
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let (a, b) = (gpu_engine_pool_cel(pool), gpu_engine_pool_cel(pool));
         assert_ne!(a, b);
         let stored = gpu_engine_pool_store(
@@ -654,7 +653,7 @@ fn the_c_abi_stores_and_lets_go_as_the_pool_does() {
         assert_eq!(none, 0);
         gpu_engine_pool_free(pool);
         gpu_engine_pool_free(std::ptr::null_mut());
-        let full = gpu_engine_pool_new(engine, u64::MAX, 0);
+        let full = a_pool(engine, u64::MAX, 0);
         let cel = gpu_engine_pool_cel(full);
         let stored =
             gpu_engine_pool_store(full, engine, cel, tiles.as_ptr(), 2, pages.as_mut_ptr(), slots.as_mut_ptr(), Listener::of(told_nothing), 0);
@@ -669,7 +668,7 @@ fn the_c_abi_stores_and_lets_go_as_the_pool_does() {
 fn the_c_abi_moves_a_pool_s_bytes_counts_its_pages_and_gives_them_back() {
     use super::{
         gpu_engine_pool_bytes, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_give_back,
-        gpu_engine_pool_most_bytes, gpu_engine_pool_new, gpu_engine_pool_release, gpu_engine_pool_store,
+        a_pool, gpu_engine_pool_most_bytes, gpu_engine_pool_release, gpu_engine_pool_store,
     };
     let engine = rig().engine;
     let bytes = le_bytes(&tile(3));
@@ -678,7 +677,7 @@ fn the_c_abi_moves_a_pool_s_bytes_counts_its_pages_and_gives_them_back() {
     // SAFETY: the engine is the tests' own, alive for the run; the tiles,
     // pages and slots hold one each.
     unsafe {
-        let pool = gpu_engine_pool_new(engine, u64::MAX, 0);
+        let pool = a_pool(engine, u64::MAX, 0);
         let cel = gpu_engine_pool_cel(pool);
         let none =
             gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, pages.as_mut_ptr(), slots.as_mut_ptr(), Listener::of(told_nothing), 0);
@@ -711,7 +710,7 @@ fn the_c_abi_moves_a_pool_s_bytes_counts_its_pages_and_gives_them_back() {
 #[test]
 fn the_c_abi_keeps_a_pool_to_a_budget_in_the_os_s_place() {
     use super::{
-        gpu_engine_pool_budget_instead, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new,
+        a_pool, gpu_engine_pool_budget_instead, gpu_engine_pool_cel, gpu_engine_pool_free,
         gpu_engine_pool_store,
     };
     let engine = rig().engine;
@@ -721,7 +720,7 @@ fn the_c_abi_keeps_a_pool_to_a_budget_in_the_os_s_place() {
     // SAFETY: the engine is the tests' own, alive for the run; the tiles,
     // pages and slots hold one each.
     unsafe {
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         gpu_engine_pool_budget_instead(pool, 0);
         let none =
@@ -791,7 +790,7 @@ fn a_read_of_a_tile_none_holds_or_into_other_bytes_is_refused() {
 #[test]
 fn the_c_abi_reads_back_the_tiles_its_words_name() {
     use super::{
-        gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_read, gpu_engine_pool_store,
+        a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_read, gpu_engine_pool_store,
     };
     use crate::kernels::composite::NO_TILE;
     let engine = rig().engine;
@@ -802,7 +801,7 @@ fn the_c_abi_reads_back_the_tiles_its_words_name() {
     // SAFETY: the engine is the tests' own, alive for the run; the tiles,
     // pages, slots and words hold two each, and `into` two tiles' bytes.
     unsafe {
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         let stored = gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 2, pages.as_mut_ptr(), slots.as_mut_ptr(), Listener::of(told_nothing), 0);
         assert_eq!(stored, 2);
@@ -817,10 +816,21 @@ fn the_c_abi_reads_back_the_tiles_its_words_name() {
     }
 }
 
+/// What a readout handed to the engine's thread was told: its buffer,
+/// mapped, or why there is none — within the minute.
+fn read_out_told(pool: &Pool, engine: &Engine, places: &[TileAt]) -> Option<std::sync::mpsc::Receiver<Result<wgpu::Buffer, String>>> {
+    let (tell, told) = std::sync::mpsc::channel();
+    pool.read_out_then(engine, places, move |ended| {
+        let _ = tell.send(ended);
+    })?;
+    Some(told)
+}
+
 // A readout holds each tile's bytes in the order asked, from whichever
 // page it is on, as its slot held them when it was asked for: a slot let
-// go and written over since is read as it was — what the copies the app
-// keeps of the engine's tiles are taken by, with no wait on the thread
+// go and written over since — on the engine's thread, behind the readout,
+// as every write of the app's is — is read as it was: what the copies the
+// app keeps of the engine's tiles are taken by, with no wait on the thread
 // that asks.
 #[test]
 fn a_readout_holds_each_tile_s_bytes_as_its_slot_held_them_when_asked() {
@@ -831,21 +841,21 @@ fn a_readout_holds_each_tile_s_bytes_as_its_slot_held_them_when_asked() {
     let tiles: Vec<&[u8]> = bytes[..4].iter().map(Vec::as_slice).collect();
     let stored = pool.store(engine, cel, &tiles).expect("store");
     let asked = [stored[2], stored[0], stored[3], stored[0]];
-    let out = pool.read_out(engine, &asked).expect("read out");
+    let told = read_out_told(&pool, engine, &asked).expect("read out");
     // The first tile's slot goes to another tile before the readout is read.
     pool.release(stored[0]).expect("release");
-    let over = pool.store(engine, cel, &[bytes[4].as_slice()]).expect("store");
+    let over = engine.on_thread(|| pool.store(engine, cel, &[bytes[4].as_slice()])).expect("store");
     assert_eq!(over, [stored[0]], "⛔premise: the slot let go is the one written over");
     let mut now = vec![0; TILE_BYTES as usize];
     pool.read(engine, &over, &mut now).expect("read");
     assert!(now == bytes[4], "⛔premise: it holds the tile stored over it");
-    let mut read = vec![0; 4 * TILE_BYTES as usize];
-    engine.mapped_into(&out, &mut read).expect("mapped");
+    let out = told.recv_timeout(Duration::from_secs(60)).expect("told").expect("mapped");
+    let read = out.get_mapped_range(..).expect("the mapped bytes").to_vec();
     assert!(read == [&bytes[2], &bytes[0], &bytes[3], &bytes[0]].map(Vec::as_slice).concat());
 }
 
 // A readout of a tile none holds — a slot free, a page past the pool's —
-// or of no tile is refused.
+// or of no tile is refused, and handed no thread to be told from.
 #[test]
 fn a_readout_of_a_tile_none_holds_or_of_none_is_refused() {
     let engine = rig().engine;
@@ -854,10 +864,11 @@ fn a_readout_of_a_tile_none_holds_or_of_none_is_refused() {
     let held = places[0][0];
     pool.release(places[0][1]).expect("release");
     for (asked, why) in [(places[0][1], "a slot free"), (at(2, 0), "a page past the pool's")] {
-        assert!(pool.read_out(engine, &[held, asked]).is_none(), "{why}");
+        assert!(read_out_told(&pool, engine, &[held, asked]).is_none(), "{why}");
     }
-    assert!(pool.read_out(engine, &[]).is_none(), "none asked");
-    assert!(pool.read_out(engine, &[held]).is_some(), "a tile held reads out");
+    assert!(read_out_told(&pool, engine, &[]).is_none(), "none asked");
+    let told = read_out_told(&pool, engine, &[held]).expect("a tile held reads out");
+    assert!(told.recv_timeout(Duration::from_secs(60)).expect("told").is_ok());
 }
 
 /// Where a wait its caller did not stay for says that it has ended — a
@@ -884,22 +895,22 @@ impl ToldOn {
 }
 
 // The C ABI reads out the tiles its words name with no wait on the thread
-// that asks — the engine's thread waits for the GPU and tells once they
-// are mapped, by the number the wait was asked under, as the app is told
-// with its frames going on — and hands them over as rows of a tile's
-// bytes, in the words' order; a word that names none, a tile none holds
-// and no tile at all are refused.
+// that asks, nor for the engine's thread's turn — that thread gathers
+// them, waits for the GPU and tells once they are mapped, by the number
+// the wait was asked under, as the app is told with its frames going on —
+// and hands them over as rows of a tile's bytes, in the words' order; a
+// word that names none, a tile none holds and no tile at all are refused,
+// and told of by nothing.
 #[test]
 fn the_c_abi_reads_out_the_tiles_its_words_name_and_who_asks_waits_for_no_gpu() {
     use super::{
-        gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_readout,
+        a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_readout_then,
         gpu_engine_pool_store,
     };
     use crate::device::gpu_engine_waits_here;
     use crate::kernels::composite::NO_TILE;
     use crate::kernels::export::abi::{
-        gpu_engine_readout_bytes, gpu_engine_readout_free, gpu_engine_readout_map_then,
-        gpu_engine_readout_rows,
+        gpu_engine_readout_bytes, gpu_engine_readout_free, gpu_engine_readout_rows,
     };
     use crate::testing::last_error;
     static TOLD: ToldOn = ToldOn::new();
@@ -915,20 +926,18 @@ fn the_c_abi_reads_out_the_tiles_its_words_name_and_who_asks_waits_for_no_gpu() 
     // pages, slots and words hold two each, and `into` two tiles' bytes;
     // the readout is left alone till its wait is told to have ended.
     unsafe {
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         let (to_pages, to_slots) = (pages.as_mut_ptr(), slots.as_mut_ptr());
         let stored =
             gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 2, to_pages, to_slots, Listener::of(told_nothing), 0);
         assert_eq!(stored, 2);
         let words = [at(pages[1], slots[1]).word(), at(pages[0], slots[0]).word()];
-        let readout = gpu_engine_pool_readout(pool, engine, words.as_ptr(), 2);
+        let waits = gpu_engine_waits_here();
+        let readout = gpu_engine_pool_readout_then(pool, engine, words.as_ptr(), 2, Listener::of(told), 7);
         assert!(!readout.is_null(), "{}", last_error());
         assert_eq!(gpu_engine_readout_bytes(readout), 2 * TILE_BYTES);
         let (each, to) = (TILE_BYTES, into.as_mut_ptr());
-        assert!(!gpu_engine_readout_rows(readout, 0, each, each, 2, to, each), "not mapped yet");
-        let waits = gpu_engine_waits_here();
-        gpu_engine_readout_map_then(engine, readout, Listener::of(told), 7);
         let (on, wait) = TOLD.told();
         assert_ne!(on, std::thread::current().id(), "told on the engine's thread");
         assert_eq!(wait, 7, "by the number it was asked under");
@@ -936,32 +945,120 @@ fn the_c_abi_reads_out_the_tiles_its_words_name_and_who_asks_waits_for_no_gpu() 
         assert!(gpu_engine_readout_rows(readout, 0, each, each, 2, to, each), "{}", last_error());
         assert!(into == [bytes[1].as_slice(), &bytes[0]].concat());
         gpu_engine_readout_free(readout);
-        let none = [words[0], NO_TILE];
-        let refused = gpu_engine_pool_readout(pool, engine, none.as_ptr(), 2);
-        assert!(refused.is_null(), "a word of none");
-        let free = [words[0], at(pages[0], slots[0] + 2).word()];
-        assert!(gpu_engine_pool_readout(pool, engine, free.as_ptr(), 2).is_null(), "a slot free");
-        assert!(gpu_engine_pool_readout(pool, engine, words.as_ptr(), 0).is_null(), "no tile");
+        let refused = |words: &[u32], count| {
+            let never = Listener::of(told_nothing);
+            gpu_engine_pool_readout_then(pool, engine, words.as_ptr(), count, never, 0).is_null()
+        };
+        assert!(refused(&[words[0], NO_TILE], 2), "a word of none");
+        assert!(refused(&[words[0], at(pages[0], slots[0] + 2).word()], 2), "a slot free");
+        assert!(refused(&words, 0), "no tile");
         gpu_engine_pool_free(pool);
     }
 }
 
-// A readout whose device went before its wait is told all the same, and
-// its rows fail by why — the word the app lays those tiles as the pictures
+// 🚨A readout is asked with no wait for the engine's thread's turn, and
+// its wait for the GPU too: with that thread held by a body that waits
+// (a 16 s composite on the Galaxy Tab, 검증/메인PC 12-18 17:12), the ask
+// and the wait's handing both return, and the readout is told once the
+// thread is let go (the-ui-isolate-still-waits-for-the-gpu-in-places ①).
+// On an engine of the test's own: its thread is held.
+#[test]
+fn a_readout_is_asked_and_its_wait_handed_over_with_no_wait_for_the_engines_turn() {
+    use super::{a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_readout_then, gpu_engine_pool_store};
+    use crate::device::{gpu_engine_close, gpu_engine_open_first};
+    use crate::kernels::export::abi::{Readout, gpu_engine_readout_free, gpu_engine_readout_map_then};
+    use crate::testing::{a_device_of_its_own, last_error};
+    use std::sync::mpsc;
+    static ASKED: ToldOn = ToldOn::new();
+    static MAPPED: ToldOn = ToldOn::new();
+    extern "C" fn asked(wait: u64, _: bool) {
+        ASKED.tell(wait);
+    }
+    extern "C" fn mapped(wait: u64, _: bool) {
+        MAPPED.tell(wait);
+    }
+    /// What `ask` answers, from a thread of its own — or none within five
+    /// seconds, where it stood behind the held thread.
+    fn asked_aside<T: Send + 'static>(ask: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        let (answer, answered) = mpsc::channel();
+        std::thread::spawn(move || answer.send(ask()));
+        answered.recv_timeout(Duration::from_secs(5)).ok()
+    }
+    let _turn = a_device_of_its_own();
+    let bytes = le_bytes(&tile(0));
+    let (mut page, mut slot) = (u16::MAX, u16::MAX);
+    // SAFETY: the engine is this test's own, live till its close; the
+    // tile, page, slot and word are one each; the readout is left alone
+    // till each wait is told to have ended, and freed after the last.
+    unsafe {
+        let engine = gpu_engine_open_first();
+        assert!(!engine.is_null(), "{}", last_error());
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
+        let cel = gpu_engine_pool_cel(pool);
+        let stored =
+            gpu_engine_pool_store(pool, engine, cel, &bytes.as_ptr(), 1, &mut page, &mut slot, Listener::of(told_nothing), 0);
+        assert_eq!(stored, 1);
+        let word = at(page, slot).word();
+        let (go, held) = mpsc::channel::<()>();
+        (*engine).posted(move || held.recv().ok());
+        let (pool_at, engine_at) = (pool as usize, engine as usize);
+        let readout = asked_aside(move || {
+            let (pool, engine) = (pool_at as *mut Pool, engine_at as *const Engine);
+            gpu_engine_pool_readout_then(pool, engine, &word, 1, Listener::of(asked), 1) as usize
+        });
+        // ⛔Mutation: lent as it was → the ask stands behind the held body.
+        let readout = readout.expect("asked with the engine's thread held");
+        assert_ne!(readout, 0, "{}", last_error());
+        // A slot no tile holds: refused once the readout to come is made.
+        let free = at(page, slot + 1).word();
+        let refused = asked_aside(move || {
+            let (pool, engine) = (pool_at as *mut Pool, engine_at as *const Engine);
+            gpu_engine_pool_readout_then(pool, engine, &free, 1, Listener::of(told_nothing), 0) as usize
+        });
+        // ⛔Mutation: what it made let go of lent → the refusal stands
+        // behind the held body.
+        assert_eq!(refused, Some(0), "refused with the thread held");
+        go.send(()).expect("let go");
+        assert_eq!(ASKED.told().1, 1, "told once the thread is let go");
+        let (go, held) = mpsc::channel::<()>();
+        (*engine).posted(move || held.recv().ok());
+        let handed = asked_aside(move || {
+            let engine = engine_at as *const Engine;
+            gpu_engine_readout_map_then(engine, readout as *mut Readout, Listener::of(mapped), 2);
+        });
+        // ⛔Mutation: the wait handed in a body lent for it → stands behind.
+        assert!(handed.is_some(), "the wait handed over with the thread held");
+        go.send(()).expect("let go");
+        assert_eq!(MAPPED.told().1, 2, "and told");
+        let (go, held) = mpsc::channel::<()>();
+        (*engine).posted(move || held.recv().ok());
+        let freed = asked_aside(move || gpu_engine_readout_free(readout as *mut Readout));
+        // ⛔Mutation: let go of as it was (`let_go`, lent) → the free
+        // stands behind the held body (검증/메인PC 12-18 22:3x: 13.9 s
+        // behind a lens's compose, an ANR).
+        assert!(freed.is_some(), "freed with the thread held");
+        go.send(()).expect("let go");
+        gpu_engine_pool_free(pool);
+        gpu_engine_close(engine);
+    }
+}
+
+// A readout whose device went before its wait — before it was asked, so
+// the gather that comes behind it meets a device gone, whatever the
+// engine's thread got to first — is told all the same, and its rows fail
+// by why — the word the app lays those tiles as the pictures
 // they landed on for. On an engine of the test's own: a device that is
 // gone is gone for every test after it.
 #[test]
 fn a_readout_whose_device_is_gone_is_told_all_the_same_and_its_rows_fail_by_why() {
     use super::{
-        gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_readout,
+        a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_readout_then,
         gpu_engine_pool_store,
     };
     use crate::device::{
         gpu_engine_close, gpu_engine_gone, gpu_engine_lose, gpu_engine_open_first,
     };
-    use crate::kernels::export::abi::{
-        gpu_engine_readout_free, gpu_engine_readout_map_then, gpu_engine_readout_rows,
-    };
+    use crate::kernels::export::abi::{gpu_engine_readout_free, gpu_engine_readout_rows};
     use crate::testing::{a_device_of_its_own, last_error};
     static TOLD: ToldOn = ToldOn::new();
     extern "C" fn told(wait: u64, _: bool) {
@@ -977,16 +1074,15 @@ fn a_readout_whose_device_is_gone_is_told_all_the_same_and_its_rows_fail_by_why(
     unsafe {
         let engine = gpu_engine_open_first();
         assert!(!engine.is_null(), "{}", last_error());
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         let stored =
             gpu_engine_pool_store(pool, engine, cel, &bytes.as_ptr(), 1, &mut page, &mut slot, Listener::of(told_nothing), 0);
         assert_eq!(stored, 1);
         let word = at(page, slot).word();
-        let readout = gpu_engine_pool_readout(pool, engine, &word, 1);
-        assert!(!readout.is_null(), "{}", last_error());
         gpu_engine_lose(engine, false);
-        gpu_engine_readout_map_then(engine, readout, Listener::of(told), 0);
+        let readout = gpu_engine_pool_readout_then(pool, engine, &word, 1, Listener::of(told), 0);
+        assert!(!readout.is_null(), "{}", last_error());
         TOLD.told();
         let (each, to) = (TILE_BYTES, into.as_mut_ptr());
         assert!(!gpu_engine_readout_rows(readout, 0, each, each, 1, to, each));
@@ -1130,7 +1226,7 @@ fn was_read(number: u64) -> Option<bool> {
 // there — once the thread goes on.
 #[test]
 fn a_store_tells_its_slot_while_the_engines_thread_stands_still() {
-    use super::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_read, gpu_engine_pool_store};
+    use super::{a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_read, gpu_engine_pool_store};
     use crate::device::{gpu_engine_close, gpu_engine_stand_hold, gpu_engine_stand_let};
     use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
     let bytes = le_bytes(&tile(5));
@@ -1143,7 +1239,7 @@ fn a_store_tells_its_slot_while_the_engines_thread_stands_still() {
     unsafe {
         let engine = an_abi_engine_of_its_own();
         assert!(!engine.is_null(), "{}", last_error());
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         // ⛔premise: a page with room — a page is made on the engine's
         // thread, which stands still below.
@@ -1169,7 +1265,7 @@ fn a_store_tells_its_slot_while_the_engines_thread_stands_still() {
 // OS's count is asked there ([`Pool::claimed`]).
 #[test]
 fn a_pool_full_by_its_bytes_says_so_while_the_engines_thread_stands_still() {
-    use super::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_store};
+    use super::{a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_store};
     use crate::device::{gpu_engine_close, gpu_engine_stand_hold, gpu_engine_stand_let};
     use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
     let bytes = le_bytes(&tile(7));
@@ -1182,7 +1278,7 @@ fn a_pool_full_by_its_bytes_says_so_while_the_engines_thread_stands_still() {
         let engine = an_abi_engine_of_its_own();
         assert!(!engine.is_null(), "{}", last_error());
         // Given no bytes, it makes no page: full before its first tile.
-        let pool = gpu_engine_pool_new(engine, u64::MAX, 0);
+        let pool = a_pool(engine, u64::MAX, 0);
         let cel = gpu_engine_pool_cel(pool);
         let stand = gpu_engine_stand_hold(engine);
         assert_eq!(gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, &mut page, &mut slot, Listener::of(read), 301), 0);
@@ -1199,7 +1295,7 @@ fn a_pool_full_by_its_bytes_says_so_while_the_engines_thread_stands_still() {
 #[test]
 fn a_store_whose_copy_the_device_refuses_says_its_place_unwritten() {
     use super::{
-        gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_store,
+        a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_store,
         gpu_engine_pool_unwritten,
     };
     use crate::device::{gpu_engine_close, gpu_engine_lose, gpu_engine_open_first};
@@ -1215,7 +1311,7 @@ fn a_store_whose_copy_the_device_refuses_says_its_place_unwritten() {
     unsafe {
         let engine = gpu_engine_open_first();
         assert!(!engine.is_null(), "{}", last_error());
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         assert_eq!(gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, &mut page, &mut slot, Listener::of(read), 201), 1);
         assert_eq!(done_here(&*engine), Ok(()));
@@ -1285,7 +1381,7 @@ pub(super) unsafe fn ahead(pool: *const Pool) -> &'static str {
 // for it there ([`Pool::make_a_page_ahead`]).
 #[test]
 fn a_store_takes_the_page_made_ahead_while_the_engines_thread_stands_still() {
-    use super::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new};
+    use super::{a_pool, gpu_engine_pool_cel, gpu_engine_pool_free};
     use crate::device::{gpu_engine_close, gpu_engine_stand_hold, gpu_engine_stand_let};
     use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
     let bytes = le_bytes(&tile(9));
@@ -1294,7 +1390,7 @@ fn a_store_takes_the_page_made_ahead_while_the_engines_thread_stands_still() {
     unsafe {
         let engine = an_abi_engine_of_its_own();
         assert!(!engine.is_null(), "{}", last_error());
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         let slots = (*pool).slots();
         let half = slots / 2;
@@ -1322,7 +1418,7 @@ fn a_store_takes_the_page_made_ahead_while_the_engines_thread_stands_still() {
 // a-picture-lay-holds-the-raster-thread, the Surface, 2026-11-16).
 #[test]
 fn a_page_ahead_is_made_while_the_engines_thread_stands_still() {
-    use super::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new};
+    use super::{a_pool, gpu_engine_pool_cel, gpu_engine_pool_free};
     use crate::device::{gpu_engine_close, gpu_engine_device_entered_here, gpu_engine_stand_hold, gpu_engine_stand_let};
     use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
     let bytes = le_bytes(&tile(11));
@@ -1331,7 +1427,7 @@ fn a_page_ahead_is_made_while_the_engines_thread_stands_still() {
     unsafe {
         let engine = an_abi_engine_of_its_own();
         assert!(!engine.is_null(), "{}", last_error());
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         let half = (*pool).slots() / 2;
         assert_eq!(stored_and_done(pool, engine, cel, &bytes, half), half);
@@ -1353,7 +1449,7 @@ fn a_page_ahead_is_made_while_the_engines_thread_stands_still() {
 // project opens, card the-start-of-every-stroke-stalls-on-the-galaxy-tab).
 #[test]
 fn a_pool_asked_ahead_with_no_page_makes_its_first_for_the_first_store() {
-    use super::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_page_ahead};
+    use super::{a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_page_ahead};
     use crate::device::gpu_engine_close;
     use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
     let bytes = le_bytes(&tile(13));
@@ -1362,7 +1458,7 @@ fn a_pool_asked_ahead_with_no_page_makes_its_first_for_the_first_store() {
     unsafe {
         let engine = an_abi_engine_of_its_own();
         assert!(!engine.is_null(), "{}", last_error());
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         assert_eq!(ahead(pool), "unasked", "premise: a pool of no page asks none by itself");
         gpu_engine_pool_page_ahead(pool, engine);
@@ -1523,7 +1619,7 @@ fn a_buffer_made_apart_is_described_as_wgpu_describes_its_own() {
 // thread too: the store is answered while the engine's thread stands still.
 #[test]
 fn a_page_a_store_waits_for_is_made_while_the_engines_thread_stands_still() {
-    use super::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new};
+    use super::{a_pool, gpu_engine_pool_cel, gpu_engine_pool_free};
     use crate::device::{gpu_engine_close, gpu_engine_device_entered_here, gpu_engine_stand_hold, gpu_engine_stand_let};
     use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
     let bytes = le_bytes(&tile(12));
@@ -1532,7 +1628,7 @@ fn a_page_a_store_waits_for_is_made_while_the_engines_thread_stands_still() {
     unsafe {
         let engine = an_abi_engine_of_its_own();
         assert!(!engine.is_null(), "{}", last_error());
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         assert!((*pool).pages().is_empty(), "premise: no page made, none ahead");
         let (stand, entered) = (gpu_engine_stand_hold(engine), gpu_engine_device_entered_here());
@@ -1564,7 +1660,7 @@ fn holds(resource: &windows::Win32::Graphics::Direct3D12::ID3D12Resource) -> u32
 // full for.
 #[test]
 fn a_page_ahead_is_made_within_the_bytes_a_pool_may_make_and_goes_past_them() {
-    use super::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_most_bytes, gpu_engine_pool_new};
+    use super::{a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_most_bytes};
     use crate::device::gpu_engine_close;
     use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
     let bytes = le_bytes(&tile(10));
@@ -1573,7 +1669,7 @@ fn a_page_ahead_is_made_within_the_bytes_a_pool_may_make_and_goes_past_them() {
     unsafe {
         let engine = an_abi_engine_of_its_own();
         assert!(!engine.is_null(), "{}", last_error());
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         let slots = (*pool).slots();
         let page = slots as u64 * TILE_BYTES;
@@ -1606,7 +1702,7 @@ fn a_page_ahead_is_made_within_the_bytes_a_pool_may_make_and_goes_past_them() {
 // to another: kept to none, it makes no page, and the one made ahead goes.
 #[test]
 fn a_page_made_ahead_against_another_budget_is_not_taken() {
-    use super::{gpu_engine_pool_budget_instead, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new};
+    use super::{a_pool, gpu_engine_pool_budget_instead, gpu_engine_pool_cel, gpu_engine_pool_free};
     use crate::device::gpu_engine_close;
     use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
     let bytes = le_bytes(&tile(11));
@@ -1615,7 +1711,7 @@ fn a_page_made_ahead_against_another_budget_is_not_taken() {
     unsafe {
         let engine = an_abi_engine_of_its_own();
         assert!(!engine.is_null(), "{}", last_error());
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         let slots = (*pool).slots();
         let past_half = slots / 2 + 1;
@@ -1637,7 +1733,7 @@ fn a_page_made_ahead_against_another_budget_is_not_taken() {
 // bytes or the budget kept to move.
 #[test]
 fn a_page_refused_ahead_is_not_asked_again_till_the_budget_moves() {
-    use super::{gpu_engine_pool_budget_instead, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new};
+    use super::{a_pool, gpu_engine_pool_budget_instead, gpu_engine_pool_cel, gpu_engine_pool_free};
     use crate::device::{gpu_engine_close, gpu_engine_stand_hold, gpu_engine_stand_let};
     use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
     let bytes = le_bytes(&tile(12));
@@ -1646,7 +1742,7 @@ fn a_page_refused_ahead_is_not_asked_again_till_the_budget_moves() {
     unsafe {
         let engine = an_abi_engine_of_its_own();
         assert!(!engine.is_null(), "{}", last_error());
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         let half = (*pool).slots() / 2;
         assert_eq!(stored_and_done(pool, engine, cel, &bytes, half), half);
@@ -1683,7 +1779,7 @@ fn a_page_refused_ahead_is_not_asked_again_till_the_budget_moves() {
 // with it would pass the bytes asked for, and not where they keep within.
 #[test]
 fn a_give_back_lets_the_page_made_ahead_go_past_the_bytes_asked_for() {
-    use super::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_give_back, gpu_engine_pool_new};
+    use super::{a_pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_give_back};
     use crate::device::gpu_engine_close;
     use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
     let bytes = le_bytes(&tile(13));
@@ -1692,7 +1788,7 @@ fn a_give_back_lets_the_page_made_ahead_go_past_the_bytes_asked_for() {
     unsafe {
         let engine = an_abi_engine_of_its_own();
         assert!(!engine.is_null(), "{}", last_error());
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         let slots = (*pool).slots();
         let page = slots as u64 * TILE_BYTES;
@@ -1716,8 +1812,7 @@ fn a_give_back_lets_the_page_made_ahead_go_past_the_bytes_asked_for() {
 #[test]
 fn a_page_made_ahead_is_counted_apart_from_the_pages_taken() {
     use super::{
-        gpu_engine_pool_ahead_bytes, gpu_engine_pool_bytes, gpu_engine_pool_cel, gpu_engine_pool_free,
-        gpu_engine_pool_new,
+        a_pool, gpu_engine_pool_ahead_bytes, gpu_engine_pool_bytes, gpu_engine_pool_cel, gpu_engine_pool_free,
     };
     use crate::device::gpu_engine_close;
     use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
@@ -1727,7 +1822,7 @@ fn a_page_made_ahead_is_counted_apart_from_the_pages_taken() {
     unsafe {
         let engine = an_abi_engine_of_its_own();
         assert!(!engine.is_null(), "{}", last_error());
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let pool = a_pool(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         let slots = (*pool).slots();
         let page = slots as u64 * TILE_BYTES;
@@ -1958,10 +2053,11 @@ fn a_page_made_ahead_is_taken_though_the_pool_s_bytes_moved_since() {
 }
 
 // A pool is made of pages as large as it is asked for, the app's where
-// that is past what the pool makes one — and of none that holds no tile.
+// that is past what the pool makes one — and of none that holds no tile,
+// which a test's pool says at once ([`super::a_pool`]).
 #[test]
 fn a_pool_is_made_of_pages_no_larger_than_asked() {
-    use super::{gpu_engine_pool_free, gpu_engine_pool_new};
+    use super::{a_pool, gpu_engine_pool_free, gpu_engine_pool_new};
     use crate::testing::last_error;
     let engine = rig().engine;
     let app_s =Pool::new(engine, u64::MAX).expect("pool").slots();
@@ -1970,11 +2066,16 @@ fn a_pool_is_made_of_pages_no_larger_than_asked() {
     // is freed once asked.
     unsafe {
         for (asked, slots) in [(u64::MAX, app_s), (3 * TILE_BYTES, 3), (4 * TILE_BYTES - 1, 3), (TILE_BYTES, 1)] {
-            let pool = gpu_engine_pool_new(engine, asked, u64::MAX);
+            let pool = a_pool(engine, asked, u64::MAX);
             assert_eq!((*pool).slots(), slots, "asked for {asked}");
             gpu_engine_pool_free(pool);
         }
         assert!(gpu_engine_pool_new(engine, TILE_BYTES - 1, u64::MAX).is_null());
+        let asked = std::panic::AssertUnwindSafe(|| a_pool(engine, TILE_BYTES - 1, u64::MAX));
+        let told = std::panic::catch_unwind(asked).map(|_| ());
+        let told = told.expect_err("a test's pool asked of a page of no tile fails where it is asked");
+        let said = told.downcast_ref::<String>().cloned().unwrap_or_default();
+        assert!(said.contains("a page of 0 tiles"), "it says why the pool made none: {said}");
     }
     assert!(last_error().contains("a page of 0 tiles"), "{}", last_error());
 }

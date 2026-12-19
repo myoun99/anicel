@@ -107,17 +107,24 @@ class ExportSequenceNaming {
 }
 
 /// What a cut's timesheet is written as: the sheet's pages rendered on the
-/// panel's paper as images, or a digital sheet file. (TDTS and the Auto
-/// Sheet JSON join this enum once their sample files arrive — the seam is
-/// this enum plus the format module's allow-list.)
+/// panel's paper as images, or a digital sheet file — the XDTS's two (one
+/// a block, [XdtsSheetHalf]) or the TDTS's one (both blocks,
+/// `tdts_builder.dart` — 🗣️I-161-Q12 「TDTS 를 더한다」, its samples the
+/// user's own sheets). (The Auto Sheet JSON joins once its sample files
+/// arrive.)
 enum ExportTimesheetFormat {
   sheetImage,
-  xdts;
+  xdts,
+  tdts;
 
   String get jsonValue => name;
 
+  /// Whether it is a digital sheet file rather than pictures of the pages.
+  bool get isDigital => this != sheetImage;
+
   static ExportTimesheetFormat fromJson(Object? json) => switch (json) {
     'xdts' => ExportTimesheetFormat.xdts,
+    'tdts' => ExportTimesheetFormat.tdts,
     _ => ExportTimesheetFormat.sheetImage,
   };
 }

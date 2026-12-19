@@ -477,7 +477,11 @@ fn an_engine_counts_what_no_picture_holds_and_gives_it_back() {
     assert!(engine.pictures.pages().is_empty());
     let (screen, next) = shown();
     assert!(next == first);
-    assert_eq!(idle(), made() - screen.bytes() + work);
+    // The page made ahead waited for before what no picture holds is read:
+    // read first, it raced the thread making it (a release run's red, the
+    // page's 4 MiB short).
+    let pages = made();
+    assert_eq!(idle(), pages - screen.bytes() + work);
 }
 
 // A screen is composed over a film before anything is composed on it: the

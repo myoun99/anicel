@@ -104,6 +104,20 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
     ),
   );
 
+  /// What is held as the drawing shows it now ([_held], read when a key
+  /// goes down or up anywhere, or a modifier of the drawing is pressed) —
+  /// what its caps are drawn with, and what a press or a drop on one
+  /// means: the drawing alone listens to it.
+  ///
+  /// 🚨F-722 (유저 2026-12-18): 「쉬프트누른채로 키보드 그림 위에 호버하니
+  /// 렉이 엄청심함」 — a held key's repeats rebuilt the whole window, each:
+  /// 🔬2934 widgets, ~100 ms in the test VM, while the held modifiers had not
+  /// changed. ↩️Every key event was the window's `setState`. Now a change
+  /// of what is held tells the drawing alone, and a repeat tells nothing.
+  late final ValueNotifier<Held> _shownHeld = ValueNotifier(_held);
+
+  void _showHeld() => _shownHeld.value = _held;
+
   /// The shelf the list shows — picked in the left column (Q4 a).
   ShortcutShelf _picked = ShortcutShelf.tools;
 
@@ -137,6 +151,7 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onAnyKey);
     widget.bindings.removeListener(_onBindingsChanged);
+    _shownHeld.dispose();
     _search.dispose();
     _recordFocus.dispose();
     super.dispose();
@@ -151,9 +166,7 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   /// Any key, anywhere: the drawing shows the modifiers as they are held
   /// now. Nothing is taken.
   bool _onAnyKey(KeyEvent event) {
-    if (mounted) {
-      setState(() {});
-    }
+    _showHeld();
     return false;
   }
 
@@ -161,17 +174,14 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   /// searches the list by it, and pressed again lets it go.
   void _pressCap(KeyCap cap) {
     if (cap.modifier case final modifier?) {
-      setState(
-        () => _drawnHeld = _drawnHeld.set(
-          modifier,
-          down: !_drawnHeld.has(modifier),
-        ),
-      );
+      _drawnHeld = _drawnHeld.set(modifier, down: !_drawnHeld.has(modifier));
+      _showHeld();
       return;
     }
-    final key = cap.pressedWith(_held, defaultTargetPlatform);
+    final held = _shownHeld.value;
+    final key = cap.pressedWith(held, defaultTargetPlatform);
     setState(() {
-      _seek(_soughtPress == (cap, _held) ? null : key);
+      _seek(_soughtPress == (cap, held) ? null : key);
     });
   }
 
@@ -179,7 +189,7 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   /// more of the action's (the row's ⌨'s law, I-204) — and the list
   /// searched by it, the action among what it shows.
   void _dropOn(KeyCap cap, String actionId) {
-    final key = cap.pressedWith(_held, defaultTargetPlatform);
+    final key = cap.pressedWith(_shownHeld.value, defaultTargetPlatform);
     if (key == null) {
       return;
     }
@@ -260,6 +270,13 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
     }
     // A modifier waits — for the key it modifies, or to be let go alone.
     if (isModifierKey(key)) {
+      return KeyEventResult.handled;
+    }
+    // ⚠️MY READING (F-714-Q4 a): a tool modifier's row takes modifiers
+    // alone — a tool asks whether they are held, and a key past them would
+    // stand on the row reading nothing. The row waits on.
+    if (recording case _ForAction(:final actionId)
+        when widget.bindings.definitionFor(actionId)?.toolModifier != null) {
       return KeyEventResult.handled;
     }
     // 🚨Recorded by the character it types on the machine's keyboard
@@ -887,9 +904,8 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
     ],
   );
 
-  /// What [cap] shows with what is held now.
-  CapLook _lookOf(KeyCap cap) {
-    final held = _held;
+  /// What [cap] shows with [held] held.
+  CapLook _lookOf(KeyCap cap, Held held) {
     final press = (cap, held);
     final reading = _boardReading;
     return (
@@ -985,11 +1001,14 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
             children: [
               _head(context),
               const SizedBox(height: 8),
-              ShortcutKeyboard(
-                board: _board,
-                lookOf: _lookOf,
-                onPress: _pressCap,
-                onDrop: _dropOn,
+              ValueListenableBuilder<Held>(
+                valueListenable: _shownHeld,
+                builder: (context, held, _) => ShortcutKeyboard(
+                  board: _board,
+                  lookOf: (cap) => _lookOf(cap, held),
+                  onPress: _pressCap,
+                  onDrop: _dropOn,
+                ),
               ),
               // 🗣️F-318 (유저 2026-10-08): 「동일한 단축키 있을때 빨간
               // 경고메시지가 영어로 뜨고」 — the table has had the sentence

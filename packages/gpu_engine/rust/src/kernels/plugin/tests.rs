@@ -546,14 +546,17 @@ fn a_probe_whose_turns_never_add_enough_is_paced_at_the_most_turns() {
     assert_eq!(failed, None, "a run the device did not make measures nothing");
 }
 
-// 🚨A probe's run is timed by the body's own clock (`OwnClock`; 🗣️브러시/
-// 렌더링 2026-12-09, ⓒ on the card gpu-engine-done-and-screen-tests-
-// flicker-under-load): back from each wait for the GPU, the body waits for
-// the job on the engine's turn to end — no time of the device's, and the
-// pace is kept on the engine for the session.
+// 🚨A probe's run is timed by the GPU's own clock where the device has one
+// (`GpuClock`), else by the body's own (`OwnClock`; 🗣️브러시/렌더링
+// 2026-12-09, ⓒ on the card gpu-engine-done-and-screen-tests-flicker-
+// under-load): back from each wait for the GPU, the body waits for the job
+// on the engine's turn to end — no time of the device's, and the pace is
+// kept on the engine for the session. Each clock leaves it out: the
+// body's is read beside the run's.
 #[test]
 fn a_probe_run_leaves_out_the_jobs_on_the_turn_it_waited_to_have_back() {
     use super::pace::{PROBE, runs};
+    use crate::device::OwnClock;
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::time::Instant;
     let turn = a_device_of_its_own();
@@ -563,7 +566,7 @@ fn a_probe_run_leaves_out_the_jobs_on_the_turn_it_waited_to_have_back() {
     let held = Duration::from_millis(200);
     let over = AtomicBool::new(false);
     let started = AtomicU64::new(0);
-    let (own, wall, behind) = std::thread::scope(|scope| {
+    let (own, body_s, wall, behind) = std::thread::scope(|scope| {
         // Jobs on the turn `held` long, one handed as the last is through,
         // each counted as it starts.
         scope.spawn(|| {
@@ -591,12 +594,12 @@ fn a_probe_run_leaves_out_the_jobs_on_the_turn_it_waited_to_have_back() {
                     std::thread::yield_now();
                 }
                 let before = started.load(Ordering::Relaxed);
-                let wall = Instant::now();
+                let (wall, body_s) = (Instant::now(), OwnClock::start());
                 let own = run(256)?;
-                let wall = wall.elapsed();
+                let (wall, body_s) = (wall.elapsed(), body_s.elapsed());
                 let behind = started.load(Ordering::Relaxed) > before;
                 if behind || Instant::now() >= deadline {
-                    return Some((own, wall, behind));
+                    return Some((own, body_s, wall, behind));
                 }
             }
         });
@@ -607,9 +610,48 @@ fn a_probe_run_leaves_out_the_jobs_on_the_turn_it_waited_to_have_back() {
     assert!(wall >= held, "a job of {held:?} ran inside a run of {wall:?}");
     // A job of `held` behind its first wait at the least: a GPU done within
     // half of that leaves half of it out.
-    let left_out = wall.as_secs_f64() - own;
     let half = held.as_secs_f64() / 2.0;
-    assert!(left_out >= half, "{own} s its own of {wall:?}, behind jobs of {held:?}");
+    for (clock, own) in [("the run's", own), ("the body's", body_s.as_secs_f64())] {
+        let left_out = wall.as_secs_f64() - own;
+        assert!(left_out >= half, "{clock}: {own} s its own of {wall:?}, behind jobs of {held:?}");
+    }
+}
+
+// A probe's run on a device with a clock of its own is timed by it
+// (`GpuClock`): what another handed the GPU ahead of the run, which the
+// run's waits wait out, is not the device's pace. 🔬By the body's own
+// clock, beside bursts of another's work handed unwaited, the Surface's
+// pace read up to thirty times slower (device.rs's `GpuClock`). The work
+// handed ahead holds the GPU well past the run's own, as long as this
+// machine's GPU takes (`clears_past`) — the run held to it read alone
+// right beside it, the least of a few runs (`testing::least_took`), in
+// one pair of many at the least (`testing::one_pair_holds`).
+#[test]
+fn a_probe_run_leaves_out_the_work_handed_the_gpu_ahead_of_it() {
+    use super::pace::{PROBE, runs};
+    use crate::testing::{least_took, one_pair_holds};
+    use std::time::Duration;
+    let turn = a_device_of_its_own();
+    let engine = &turn.engine();
+    if engine.queue.clock.is_none() {
+        return;
+    }
+    let plugin = Plugin::open(engine, open(PROBE).expect("the probe"))
+        .unwrap_or_else(|why| panic!("the device refused the probe: {why}"));
+    let mut run = runs(engine, &plugin, 16);
+    let alone = run(256).expect("the device ran the probe");
+    let past = Duration::from_secs_f64(8.0 * alone).max(Duration::from_millis(1));
+    let ahead = crate::testing::clears_past(engine, past)
+        .unwrap_or_else(|| panic!("⛔premise: {}, the run {alone} s alone", crate::testing::last_error()));
+    let held = one_pair_holds(
+        || {
+            let heavy = least_took(engine, &|| {}, &|| ahead.submit(engine)).expect("the clock read");
+            ahead.submit(engine);
+            (heavy.as_secs_f64(), run(256).expect("the device ran the probe"))
+        },
+        |(heavy, own)| own * 2.0 < heavy,
+    );
+    assert!(held.is_ok(), "the work ahead alone and the run behind it, read in pairs ({alone} s alone): {held:?}");
 }
 
 /// `words`, a picture over `whole` — (left, top, right, bottom) — at
@@ -683,7 +725,7 @@ fn a_run_over_a_chains_tiles_lays_on_them_what_the_cpu_draws() {
                 .unwrap_or_else(|Cut| panic!("{name}: cut"));
             assert_eq!((made.rect, made.far), (rect, cpu_far), "{name}: the chain's tiles, read as far as on the CPU");
             let (made, expected) =
-                (engine.read_buffer(&made.tiles).expect("read"), engine.read_buffer(&expected).expect("read"));
+                (engine.read_buffer(made.tiles.buffer()).expect("read"), engine.read_buffer(&expected).expect("read"));
             let apart = made.chunks(4).zip(expected.chunks(4)).position(|(a, b)| a != b);
             assert_eq!(apart, None, "{name} over {rect:?}: the first word apart, tile after tile");
         }
@@ -857,7 +899,7 @@ fn run_over(
     let made = rendered(plugin, engine, frame, at, Tiled { tiles: &tiles[0], rect }, &rows, since)
         .expect("the device ran it")
         .unwrap_or_else(|Cut| panic!("cut"));
-    (made.rect, engine.read_buffer(&made.tiles).expect("read"), made.far)
+    (made.rect, engine.read_buffer(made.tiles.buffer()).expect("read"), made.far)
 }
 
 /// `before`, tiles over `rect`, with each of `again`'s — tiles over

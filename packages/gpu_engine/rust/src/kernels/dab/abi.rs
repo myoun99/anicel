@@ -26,7 +26,7 @@ use super::landing::{self, Asked, Finished, Laid, Landed, Over};
 use super::mix::{Ground, Step, ground_of};
 use super::stamp::{Gradient, Paint, Shape as GradientShape, Source, StampLanding};
 use super::stroke::{Stroke, ground_of_rubs};
-use super::{Dab, Edge, KeptPlans, Paper, RoundProfile, Shape, Texture, Turn};
+use super::{Dab, Edge, KeptPlans, Paper, RoundProfile, Shape, Table, Texture, Turn};
 use crate::device::{
     Encoding, Engine, Sent, hands_bytes, let_go, let_go_bytes, let_go_unwaited, on_thread_of,
 };
@@ -41,9 +41,6 @@ use crate::kernels::shared::{Counted, ResampleMap};
 use crate::kernels::warp::{Boxed, Window};
 use crate::kernels::write::Change;
 
-/// The entries of a table of evening (`Dab::evening`).
-const EVENING_ENTRIES: usize = 1026;
-
 // `DabSpec::flags`.
 const THRESHOLD: u32 = 1;
 const EDGE_HELD: u32 = 2;
@@ -53,8 +50,9 @@ const PAPER: u32 = 16;
 
 /// A dab as the app hands one over, field by field `Dab`'s: a round tip
 /// where `coverage` is not null, a bitmap one where `texture` is not, else
-/// square. The tables are alive for the call, and a table two dabs share
-/// comes at one address.
+/// square. Its texture and tables are the engine's, made by
+/// `gpu_engine_dab_texture_new` and `gpu_engine_dab_table_new`, live for
+/// the call.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct DabSpec {
@@ -79,11 +77,9 @@ pub struct DabSpec {
     across: f64,
     down: f64,
     texture: *const Texture,
-    coverage: *const f64,
-    pile: *const f64,
-    evening: *const f64,
-    /// The entries of each of `coverage` and `pile`.
-    entries: usize,
+    coverage: *const Table,
+    pile: *const Table,
+    evening: *const Table,
     row_length: u32,
     flags: u32,
     region: [i32; 4],
@@ -135,18 +131,13 @@ impl StepSpec {
 /// The profile `spec` names, if its tip is round.
 ///
 /// # Safety
-/// `coverage` and `pile` hold `entries` each where `coverage` is not null.
+/// `coverage` and `pile` are live where `coverage` is not null.
 unsafe fn profile_of(spec: &DabSpec) -> Option<RoundProfile<'_>> {
     if spec.coverage.is_null() {
         return None;
     }
     // SAFETY: see the function's contract.
-    let (coverage, pile) = unsafe {
-        (
-            std::slice::from_raw_parts(spec.coverage, spec.entries),
-            std::slice::from_raw_parts(spec.pile, spec.entries),
-        )
-    };
+    let (coverage, pile) = unsafe { (&*spec.coverage, &*spec.pile) };
     Some(RoundProfile {
         coverage,
         pile,
@@ -160,7 +151,7 @@ unsafe fn profile_of(spec: &DabSpec) -> Option<RoundProfile<'_>> {
 /// `spec` as the kernel reads it, its round tip's tables `profile`.
 ///
 /// # Safety
-/// `texture` is live where it is not null, and `evening` holds its entries.
+/// `texture` and `evening` are live where they are not null.
 unsafe fn dab_of<'a>(spec: &'a DabSpec, profile: Option<&'a RoundProfile<'a>>) -> Dab<'a> {
     let shape = match (profile, spec.texture.is_null()) {
         (Some(profile), _) => Shape::Round(profile),
@@ -186,9 +177,8 @@ unsafe fn dab_of<'a>(spec: &'a DabSpec, profile: Option<&'a RoundProfile<'a>>) -
         second: has(SECOND),
         shape,
         turn: Turn { cos: spec.cos, sin: spec.sin, roundness: spec.roundness },
-        evening: (!spec.evening.is_null())
-            // SAFETY: see the function's contract.
-            .then(|| unsafe { std::slice::from_raw_parts(spec.evening, EVENING_ENTRIES) }),
+        // SAFETY: see the function's contract.
+        evening: unsafe { spec.evening.as_ref() },
         density: has(PAPER).then_some(spec.density),
     }
 }
@@ -268,25 +258,60 @@ pub unsafe extern "C" fn gpu_engine_dab_texture_free(texture: *mut Texture) {
     unsafe { let_go_bytes(texture) };
 }
 
+/// A table a dab reads through — a round tip's coverage or pile, a share's
+/// evening —, its `count` entries on 0..=1 ([`Table::of`]), kept for the
+/// piles that read it as a texture is. Null where there are none; see the
+/// last error.
+///
+/// # Safety
+/// `entries` holds `count`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_dab_table_new(entries: *const f64, count: usize) -> *mut Table {
+    let entries = match count {
+        // None, at an address no slice may be made of where it is null.
+        0 => &[][..],
+        // SAFETY: see the function's contract.
+        _ => unsafe { std::slice::from_raw_parts(entries, count) },
+    };
+    Table::of(entries).map_or(std::ptr::null_mut(), hands_bytes)
+}
+
+/// # Safety
+/// `table` came from `gpu_engine_dab_table_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_dab_table_free(table: *mut Table) {
+    // SAFETY: see the function's contract.
+    unsafe { let_go_bytes(table) };
+}
+
 /// `paper` on `stroke`'s plan ahead of the piles that read it
 /// ([`KeptPlans::place`]): a brush's paper as the hand rests from picking
 /// it, so its first dab writes none of it (card the-first-stroke-after-
 /// launch-holds-one-screen-61-ms-on-the-surface). Handed to the engine's
 /// thread, waiting for none of it, ahead of the piles handed after it,
-/// which find it placed.
+/// which find it placed — the stroke read there too, behind what was handed
+/// before: the clear that put it to rest may be on its way still
+/// ([`gpu_engine_stroke_clear`]).
 ///
 /// A placing that fails tells no one: the first pile that reads the paper
 /// places it, as it did before any was placed ahead, and is told by
 /// what reads the stroke next if it fails.
 ///
 /// # Safety
-/// `stroke`, `engine` and `paper` are live, the stroke made on `engine`, and
-/// no pile of it is on its way.
+/// `stroke`, `engine` and `paper` are live, the stroke made on `engine` and
+/// let go of after this (`gpu_engine_stroke_free`).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_stroke_place(stroke: *const Stroke, engine: *const Engine, paper: *const Texture) {
     // SAFETY: see the function's contract.
-    let (plans, engine, paper) = unsafe { ((*stroke).plans(), &*engine, (*paper).clone()) };
-    engine.posted(placed_ahead(plans, engine, paper));
+    let (engine, paper) = unsafe { (&*engine, (*paper).clone()) };
+    let handed = Sent((engine.clone(), stroke, paper));
+    engine.posted(move || {
+        let (engine, stroke, paper) = handed.taken();
+        // SAFETY: let go of on this thread, after this (the contract), and
+        // changed on it alone.
+        let plans = unsafe { &*stroke }.plans();
+        placed_ahead(plans, &engine, paper)()
+    });
 }
 
 /// [`gpu_engine_stroke_place`] on the blur brush's plan.
@@ -309,8 +334,9 @@ pub unsafe extern "C" fn gpu_engine_blurs_place(blurs: *const Blurs, engine: *co
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_stroke_holds(stroke: *const Stroke, engine: *const Engine, paper: *const Texture) -> bool {
     // SAFETY: see the function's contract.
-    let (plans, engine, paper) = unsafe { ((*stroke).plans(), &*engine, &*paper) };
-    engine.on_thread(|| plans.holds(paper))
+    let (engine, paper) = unsafe { (&*engine, &*paper) };
+    // SAFETY: see the function's contract; changed on this thread alone.
+    engine.on_thread(|| unsafe { &*stroke }.plans().holds(paper))
 }
 
 /// Test seam: [`gpu_engine_stroke_holds`] of the blur brush's plan.
@@ -376,31 +402,47 @@ pub unsafe extern "C" fn gpu_engine_stroke_free(stroke: *mut Stroke) {
     unsafe { let_go(stroke) };
 }
 
-/// The bytes of `stroke`'s pages.
+/// The bytes of `stroke`'s pages, as they are counted where they are made
+/// ([`Stroke::bytes_at`]): asked on any thread, waiting for no turn of the
+/// engine's — a pile on its way may be making one.
 ///
-/// ⚠️Read where it is called: of a stroke at rest alone — cleared, which
-/// waits for every pile handed over before (`gpu_engine_stroke_clear`), so
-/// none writes its pages meanwhile (`gpu_engine_stroke_pile`).
+/// ↩️Till 2026-12-19 the pages themselves were read where it was called,
+/// which was safe of a stroke at rest alone, its clear waiting for every
+/// pile handed over before.
 ///
 /// # Safety
-/// `stroke` is live, and no pile of it is on its way.
+/// `stroke` is live.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_stroke_bytes(stroke: *const Stroke) -> u64 {
     // SAFETY: see the function's contract.
-    unsafe { &*stroke }.bytes()
+    unsafe { Stroke::bytes_at(stroke) }
 }
 
 /// Clears what `stroke` wrote and lets its tiles go; the pages stay.
+/// Handed to the engine's thread, its caller waiting for none of it
+/// ([`Engine::posted`]): what was handed there before — its piles, its
+/// landings on their way — reads it as it was, and what is handed after
+/// finds it cleared.
+///
+/// 🚨WHY UNWAITED (card the-ui-isolate-still-waits-for-the-gpu-in-places
+/// ②d, 2026-12-19): every pen-up puts its stroke away, and the UI's thread
+/// waited there for all the engine's had before it.
 ///
 /// # Safety
-/// `stroke` and `engine` are live.
+/// `stroke` and `engine` are live, the stroke made on it and let go of
+/// after this (`gpu_engine_stroke_free`).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_stroke_clear(stroke: *mut Stroke, engine: *const Engine) {
     // SAFETY: see the function's contract.
-    let (stroke, engine) = unsafe { (&mut *stroke, &*engine) };
-    engine.on_thread(|| {
-        stroke.clear(engine);
-    })
+    let engine = unsafe { &*engine };
+    let handed = Sent((engine.clone(), stroke));
+    engine.posted(move || {
+        let (engine, stroke) = handed.taken();
+        // SAFETY: let go of on this thread, after this (the contract), and
+        // changed on it alone.
+        unsafe { &mut *stroke }.clear(&engine);
+        Some(())
+    });
 }
 
 /// Writes the column and row of each ground tile a mixing brush's `steps`,
@@ -576,8 +618,8 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
     engine.posted(move || {
         let (engine, stroke, piled, paper, mixing, composite) = handed.taken();
         // SAFETY: let go of on this thread, after this (the contract); and
-        // nothing reads it elsewhere while a pile is on its way
-        // (`gpu_engine_stroke_bytes`).
+        // nothing elsewhere reads more of it than its count, which any
+        // thread may (`Stroke::bytes_at`).
         let stroke = unsafe { &mut *stroke };
         let paper = paper.as_ref().map(|texture| Paper { texture, scale: paper_scale, height: paper_height });
         let ground = match &mixing {
@@ -627,46 +669,47 @@ fn under_steps(
         .or_else(|| fail("a mixing step read a tile it was told nothing of"))
 }
 
-/// What a pile is handed, its own: the dabs as specs, each table and
-/// texture they name copied once — a table two dabs share comes at one
-/// address, and is copied once — and the specs pointing at the copies. A
-/// pile handed over unwaited runs after the app has let its arena go, and
-/// may after it has freed a texture ([`Texture`]'s copy is a count).
+/// What a pile is handed, its own: the dabs as specs, each texture and
+/// table they name copied once — one two dabs share comes at one address
+/// — and the specs pointing at the copies. A pile handed over unwaited may
+/// run after the app has freed one (a copy is a count: [`Texture`],
+/// [`Table`]).
 struct Piled {
     specs: Vec<DabSpec>,
-    _tables: Vec<Box<[f64]>>,
     _textures: Vec<Box<Texture>>,
+    _tables: Vec<Box<Table>>,
 }
 
 /// `specs` as [`Piled`] holds them.
 ///
 /// # Safety
-/// A spec's tables, texture and evening are as `DabSpec` says.
+/// A spec's texture and tables are as `DabSpec` says.
 unsafe fn piled(specs: &[DabSpec]) -> Piled {
-    let mut tables: HashMap<*const f64, Box<[f64]>> = HashMap::new();
-    let mut own = |at: *const f64, entries: usize| -> *const f64 {
-        // SAFETY: a table is as `DabSpec` says (the function's contract).
-        let copied = || unsafe { std::slice::from_raw_parts(at, entries) }.into();
-        tables.entry(at).or_insert_with(copied).as_ptr()
-    };
     let mut specs = specs.to_vec();
+    let (mut textures, mut tables) = (HashMap::new(), HashMap::new());
     for spec in &mut specs {
-        if !spec.coverage.is_null() {
-            spec.coverage = own(spec.coverage, spec.entries);
-            spec.pile = own(spec.pile, spec.entries);
-        }
-        if !spec.evening.is_null() {
-            spec.evening = own(spec.evening, EVENING_ENTRIES);
+        // SAFETY: each is live (the function's contract).
+        unsafe {
+            spec.texture = owned(&mut textures, spec.texture);
+            spec.coverage = owned(&mut tables, spec.coverage);
+            spec.pile = owned(&mut tables, spec.pile);
+            spec.evening = owned(&mut tables, spec.evening);
         }
     }
-    let mut textures: HashMap<*const Texture, Box<Texture>> = HashMap::new();
-    for spec in specs.iter_mut().filter(|spec| !spec.texture.is_null()) {
-        let at = spec.texture;
-        // SAFETY: a texture is live (the function's contract).
-        let copied = || Box::new(unsafe { &*at }.clone());
-        spec.texture = std::ptr::from_ref(&**textures.entry(at).or_insert_with(copied));
-    }
-    Piled { specs, _tables: tables.into_values().collect(), _textures: textures.into_values().collect() }
+    Piled { specs, _textures: textures.into_values().collect(), _tables: tables.into_values().collect() }
+}
+
+/// `at` as a copy `copies` holds — one for every spec that names it —, or
+/// null where it is.
+///
+/// # Safety
+/// `at` is live where it is not null.
+unsafe fn owned<T: Clone>(copies: &mut HashMap<*const T, Box<T>>, at: *const T) -> *const T {
+    // SAFETY: see the function's contract.
+    let Some(live) = (unsafe { at.as_ref() }) else {
+        return at;
+    };
+    std::ptr::from_ref(&**copies.entry(at).or_insert_with(|| Box::new(live.clone())))
 }
 
 /// Writes the colour each of `stroke`'s first `count` mixing steps laid,
@@ -741,14 +784,19 @@ pub unsafe extern "C" fn gpu_engine_blurs_free(blurs: *mut Blurs) {
     unsafe { let_go(blurs) };
 }
 
-/// The bytes `blurs` keeps between its strokes.
+/// The bytes `blurs` keeps between its strokes ([`Blurs::bytes_at`]):
+/// asked on any thread, waiting for no turn of the engine's — a rub on its
+/// way may be making them.
+///
+/// ↩️Till 2026-12-19 the buffers themselves were read where it was called,
+/// which was safe between strokes alone, pen-up waiting for every rub.
 ///
 /// # Safety
 /// `blurs` is live.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_blurs_bytes(blurs: *const Blurs) -> u64 {
     // SAFETY: see the function's contract.
-    unsafe { &*blurs }.bytes()
+    unsafe { Blurs::bytes_at(blurs) }
 }
 
 /// Lets go of what `blurs` keeps between its strokes — buffers, so on
@@ -822,8 +870,8 @@ pub unsafe extern "C" fn gpu_engine_stroke_rub(
     engine.posted(move || {
         let (engine, stroke, blurs, composite, piled, radii, paper, told, pages) = handed.taken();
         // SAFETY: each is let go of on this thread, after this (the
-        // contract); and nothing reads the stroke elsewhere while a rub is
-        // on its way (`gpu_engine_stroke_bytes`).
+        // contract); and nothing elsewhere reads more of the stroke than its
+        // count, which any thread may (`Stroke::bytes_at`).
         let (stroke, blurs, composite) = unsafe { (&mut *stroke, &mut *blurs, &*composite) };
         let paper = paper.as_ref().map(|texture| Paper { texture, scale: paper_scale, height: paper_height });
         let tools = (blurs, composite, pages.as_slice());
@@ -1278,6 +1326,15 @@ static STAMP_PICTURE_BYTES: AtomicU64 = AtomicU64::new(0);
 /// A picture of `width` × `height` straight RGBA8 pixels at `rgba`, row
 /// after row. Null where it holds no pixel; see the last error.
 ///
+/// 🚨WAITS FOR NOTHING (card the-ui-isolate-still-waits-for-the-gpu-in-
+/// places, ②a — the lift's law and the warp's, [`warped_unwaited`]): the
+/// picture is handed out at once ([`kept_unlaid`]), its pixels copied
+/// here and laid by a body handed the engine's thread now, before any body
+/// handed there after this one reads it. ↩️Till 12-18 the caller stood in
+/// the engine's turn for it — behind a walk of the strip, up to a cut of
+/// the device's pace (100 ms on the Galaxy Tab, 관제 12-18) — to make a
+/// buffer of bytes it already had.
+///
 /// # Safety
 /// `engine` is live and `rgba` holds `width × height × 4`.
 #[unsafe(no_mangle)]
@@ -1291,17 +1348,24 @@ pub unsafe extern "C" fn gpu_engine_stamp_picture_new(
         fail::<()>(format!("a picture of {width}x{height} holds no pixel"));
         return std::ptr::null_mut();
     }
+    let size = (width, height);
     let bytes = u64::from(width) * u64::from(height) * 4;
-    // SAFETY: see the function's contract.
-    let (engine, rgba) = unsafe { (&*engine, std::slice::from_raw_parts(rgba, bytes as usize)) };
-    engine.on_thread(|| {
+    // SAFETY: see the function's contract — read here, while the caller
+    // holds them: the body that lays them runs after it has let go.
+    let (engine, rgba) = unsafe { (&*engine, std::slice::from_raw_parts(rgba, bytes as usize).to_vec()) };
+    let (made, slot) = kept_unlaid(engine, size, picture_bytes(size));
+    let handed = Sent((engine.clone(), rgba));
+    engine.posted(move || {
+        let (engine, rgba) = handed.taken();
         let pixels = engine.filled(
             "stamp picture",
-            rgba,
+            &rgba,
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         );
-        kept(engine, Some(pixels), (width, height))
-    })
+        let _ = slot.set(Ok(pixels));
+        Some(())
+    });
+    made
 }
 
 /// `picture` carried through `inverse` — an output's point to `picture`'s,

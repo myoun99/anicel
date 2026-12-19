@@ -218,6 +218,57 @@ void main() {
     expect(readsAgain, 1);
   });
 
+  // 🚨검증/서피스 12-18 16:24: what an edit asks of the picture it stands
+  // on before it begins (`BrushFrameStore.whyItWouldNotReadNow`).
+  test('🚨what a shell whose slots a full pool let go reads in their place '
+      'is read again when asked — thrown out where it would not read, and '
+      'nothing read while every slot stands', () {
+    final ledger = EngineTileLedger(
+      appGpuEngine,
+      byteBudget: 0,
+      roomBatch: 2,
+    );
+    final first = aTileOfItsOwn();
+    final second = aTileOfItsOwn();
+    ledger.held((hold) => hold.slotsOf(a, [first, second]));
+    final cel = aCelOf({left: first, right: second});
+    var readsAgain = 0;
+    var refuse = false;
+    final shell = ledger.shellOf(
+      cel,
+      readAgain: () {
+        readsAgain += 1;
+        if (refuse) {
+          throw StateError('would not read');
+        }
+        return cel;
+      },
+      lost: unheard,
+    )!;
+    final slots = ledger.pool.bytes ~/ gpuTileBytes;
+    final rest = [for (var n = 2; n < slots; n++) aTileOfItsOwn()];
+    ledger.held((hold) => hold.slotsOf(a, rest));
+
+    final readsBack = ledger.debugTileReads;
+    ledger.readWhatWasLetGo(shell);
+    expect(readsAgain, 0, reason: 'whole: nothing asked of what is kept');
+    // ⛔Mutation: every tile read → each read back off the engine, as many
+    // as the shell has, at every pen going down.
+    expect(ledger.debugTileReads, readsBack, reason: 'nor read back');
+
+    ledger.held((hold) => hold.slotsOf(b, [aTileOfItsOwn()]));
+    expect(ledger.isWhole(shell), isFalse, reason: '⛔premise');
+
+    refuse = true;
+    // ⛔Mutation: nothing read → an edit begins, and its stroke reads the
+    // tile mid-way.
+    expect(() => ledger.readWhatWasLetGo(shell), throwsStateError);
+
+    refuse = false;
+    ledger.readWhatWasLetGo(shell);
+    expect(readsAgain, 2, reason: 'once more, and it read');
+  });
+
   // A tile's block holds whatever the allocator left in it (TileBlocks) —
   // here every byte set, said aloud.
   test('a tile of a shell whose cel keeps no bytes of it reads as nothing, '

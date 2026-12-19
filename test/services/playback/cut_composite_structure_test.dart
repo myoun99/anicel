@@ -11,10 +11,16 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/playback/cut_composite_structure.dart';
 import 'package:anicel/src/services/playback/cut_frame_composite_signature.dart';
+import 'package:anicel/src/services/playback/cut_frame_composite_spans.dart';
 
 /// I-22: the rulers ask readiness per span of one picture. The spans must
 /// be EXACTLY what asking every frame would give — across the chunk seams
-/// they are discovered in, from any window start, and past the drawings.
+/// they are learned in, from any window start, and past the drawings.
+///
+/// 🗣️opening-a-cut-holds-the-ui-before-the-band-starts-Q1 = later (유저
+/// 2026-12-18): an ask lays no tree. It says what is learned — and the
+/// tail, known from the start — and the asker learns the rest a chunk at a
+/// time; a cut after an edit says the spans of the cut before it till then.
 void main() {
   const canvasSize = CanvasSize(width: 8, height: 8);
 
@@ -89,9 +95,25 @@ void main() {
     return spans;
   }
 
+  /// [of]'s spans in `[start, end)` once every chunk there is learned.
+  List<CutFrameCompositeSpan> learnedSpans(Cut of, int start, int end) {
+    while (learnCompositeStructureIn(of, start: start, end: end)) {}
+    final (:spans, :learned) = knownCompositeStructureSpansIn(
+      of,
+      start: start,
+      end: end,
+    );
+    expect(learned, isTrue);
+    return spans;
+  }
+
   List<(int, int)> bounds(Cut of, int start, int end) => [
-    for (final span in compositeStructureSpansIn(of, start: start, end: end))
+    for (final span in learnedSpans(of, start, end))
       (span.start, span.endExclusive),
+  ];
+
+  List<(int, int)> boundsOf(List<CutFrameCompositeSpan> spans) => [
+    for (final span in spans) (span.start, span.endExclusive),
   ];
 
   test('every window gives exactly the spans asking every frame would', () {
@@ -117,7 +139,7 @@ void main() {
 
   test('each span is named by the structure of every frame it holds', () {
     final held = cut();
-    for (final span in compositeStructureSpansIn(held, start: 0, end: 300)) {
+    for (final span in learnedSpans(held, 0, 300)) {
       expect(span.signature, structureAt(held, span.start));
       expect(span.signature, structureAt(held, span.endExclusive - 1));
     }
@@ -127,7 +149,7 @@ void main() {
       'before them that already shows nothing', () {
     final held = cut();
 
-    final tail = compositeStructureSpansIn(held, start: 0, end: 1000000).last;
+    final tail = learnedSpans(held, 0, 1000000).last;
 
     expect((tail.start, tail.endExclusive), (240, 1000000));
     expect(tail.signature.nodes, isEmpty);
@@ -137,7 +159,7 @@ void main() {
     final held = cut();
     final before = debugCompositeStructureFramesResolved;
 
-    compositeStructureSpansIn(held, start: 0, end: 14400);
+    learnedSpans(held, 0, 14400);
 
     expect(
       debugCompositeStructureFramesResolved - before,
@@ -164,9 +186,9 @@ void main() {
     );
     final before = debugCompositeStructureFramesResolved;
 
-    compositeStructureSpansIn(long, start: 5000, end: 5100);
+    learnedSpans(long, 5000, 5100);
     final first = debugCompositeStructureFramesResolved - before;
-    compositeStructureSpansIn(long, start: 5000, end: 5100);
+    learnedSpans(long, 5000, 5100);
 
     expect(first, lessThanOrEqualTo(3 * 64));
     expect(debugCompositeStructureFramesResolved - before, first);
@@ -174,7 +196,7 @@ void main() {
 
   test('an edited cut is a new instance and is read again', () {
     final held = cut();
-    compositeStructureSpansIn(held, start: 0, end: 300);
+    learnedSpans(held, 0, 300);
     final edited = held.copyWith(
       layers: [
         for (final layer in held.layers)
@@ -189,5 +211,112 @@ void main() {
 
     expect(bounds(edited, 0, 300), everyFrame(edited, 0, 300));
     expect(bounds(edited, 0, 300), isNot(bounds(held, 0, 300)));
+  });
+
+  test('an ask lays no tree: it says the tail and nothing it has not '
+      'learned', () {
+    final held = cut();
+    final before = debugCompositeStructureFramesResolved;
+
+    final (:spans, :learned) = knownCompositeStructureSpansIn(
+      held,
+      start: 0,
+      end: 400,
+    );
+
+    expect(debugCompositeStructureFramesResolved - before, 0);
+    expect(learned, isFalse);
+    expect(boundsOf(spans), [(260, 400)], reason: 'the authored extent');
+    expect(spans.single.signature.nodes, isEmpty);
+  });
+
+  test('a learning learns one chunk, and says when there is none left', () {
+    final held = cut();
+    final before = debugCompositeStructureFramesResolved;
+
+    expect(learnCompositeStructureIn(held, start: 70, end: 140), isTrue);
+    expect(debugCompositeStructureFramesResolved - before, 64);
+    expect(
+      boundsOf(
+        knownCompositeStructureSpansIn(held, start: 70, end: 140).spans,
+      ),
+      everyFrame(held, 70, 128),
+      reason: 'chunk [64, 128) is learned; [128, 140) is not said',
+    );
+    expect(learnCompositeStructureIn(held, start: 70, end: 140), isTrue);
+    expect(learnCompositeStructureIn(held, start: 70, end: 140), isFalse);
+    expect(
+      boundsOf(
+        knownCompositeStructureSpansIn(held, start: 70, end: 140).spans,
+      ),
+      everyFrame(held, 70, 140),
+    );
+  });
+
+  Cut editedHolds(Cut held, Map<int, TimelineExposure> timeline) =>
+      held.copyWith(
+        layers: [
+          for (final layer in held.layers)
+            if (layer.id == const LayerId('held'))
+              layer.copyWith(timeline: timeline)
+            else
+              layer,
+        ],
+      );
+
+  test('a cut after an edit says the spans of the cut before it till it '
+      'learns its own', () {
+    final held = cut();
+    final shown = boundsOf(learnedSpans(held, 0, 300));
+    final edited = editedHolds(held, {
+      0: drawing('a', 30),
+      30: drawing('b', 100),
+    });
+    final before = debugCompositeStructureFramesResolved;
+
+    final (:spans, :learned) = knownCompositeStructureSpansIn(
+      edited,
+      start: 0,
+      end: 300,
+      before: held,
+    );
+
+    expect(debugCompositeStructureFramesResolved - before, 0);
+    expect(learned, isFalse);
+    expect(boundsOf(spans), shown);
+    expect(bounds(edited, 0, 300), everyFrame(edited, 0, 300));
+    expect(everyFrame(edited, 0, 300), isNot(shown), reason: '⛔CONTROL');
+  });
+
+  test('a carried span stops where the drawings of the cut after the edit '
+      'stop', () {
+    final held = cut();
+    learnedSpans(held, 0, 300);
+    final shorter = held.copyWith(
+      layers: [
+        for (final layer in held.layers)
+          if (layer.id == const LayerId('hidden'))
+            layer.copyWith(timeline: {0: drawing('h', 100)})
+          else if (layer.id == const LayerId('held'))
+            layer.copyWith(timeline: {0: drawing('a', 70)})
+          else
+            layer,
+      ],
+    );
+
+    final (:spans, learned: _) = knownCompositeStructureSpansIn(
+      shorter,
+      start: 0,
+      end: 300,
+      before: held,
+    );
+
+    final tail = spans.last;
+    expect(tail.signature.nodes, isEmpty);
+    expect(tail.endExclusive, 300);
+    expect(tail.start, lessThanOrEqualTo(150), reason: 'its extent is 150');
+    for (final span in spans.take(spans.length - 1)) {
+      expect(span.endExclusive, lessThanOrEqualTo(150));
+    }
   });
 }

@@ -302,6 +302,69 @@ void main() {
       expect(cell.actionRect.left, closeTo(metrics.actionLeft, 1e-9));
     });
 
+    test('🗣️F-721: a sweep a hair past two screens stays in the two rows '
+        'its box fits, a screen a row — the white under it was room (유저 '
+        '2026-12-18: 「아직 공간 더 있어서 저 2코마 안에 넣을수 '
+        '있어보이는데도」)', () {
+      // Two rows hold two windows and the black between them: the black
+      // goes round the box once, so its sweep may run that much further.
+      final fits = 1 + metrics.windowInsetsDown / metrics.windowHeight;
+      final within = pageOf([
+        _cell(0, 24, camera: conteCameraPan(down: fits - 0.001)),
+      ]).cells.single;
+      expect(within.rowSpan, 2);
+      expect(
+        within.pictureRect.height - metrics.windowInsetsDown,
+        closeTo((1 + fits - 0.001) * metrics.windowHeight, 1e-9),
+        reason: 'a screen a row, not laid smaller',
+      );
+      expect(within.pictureRect.bottom, lessThan(metrics.rowTop(2)));
+
+      final past = pageOf([
+        _cell(0, 24, camera: conteCameraPan(down: fits + 0.001)),
+      ]).cells.single;
+      expect(past.rowSpan, 3, reason: 'its box reaches the third row');
+    });
+
+    test('🗣️F-721: the cut the user drew keeps its page while its box fits '
+        'the rows left, and moves whole once it does not (유저 2026-12-18, '
+        'F-721-Q1: 「그 동작은 지금대로로 문제없는데」)', () {
+      final fits = 1 + metrics.windowInsetsDown / metrics.windowHeight;
+      List<ContePageLayout> sheet(double down) => layoutConteSheet(
+        ConteSheetSource(
+          cuts: [
+            _cut(
+              '1',
+              duration: 24,
+              cumulativeEnd: 24,
+              cells: [_cell(0, 11), _cell(11, 24)],
+            ),
+            _cut(
+              '2',
+              duration: 24,
+              cumulativeEnd: 48,
+              cells: [_cell(0, 24, camera: conteCameraPan(across: 0.2))],
+            ),
+            _cut(
+              '3',
+              duration: 24,
+              cumulativeEnd: 72,
+              cells: [_cell(0, 24, camera: conteCameraPan(down: down))],
+            ),
+          ],
+        ),
+        metrics: metrics,
+      );
+      final kept = sheet(fits - 0.001);
+      expect(kept, hasLength(1));
+      expect(kept.single.cells.last.rowOnPage, 3);
+      expect(kept.single.cells.last.rowSpan, 2);
+
+      final moved = sheet(fits + 0.001);
+      expect(moved, hasLength(2));
+      expect(moved.last.cells.single.cutId, '3');
+    });
+
     test('🗣️H48: the rows are the cell\'s and the black box only its '
         'picture\'s, at the top of them — whatever shape the camera is (유저 '
         '2026-09-30: 「칸은 2칸공간 차지하더라도 검은칸은 필요한 만큼만」 · '
@@ -397,13 +460,42 @@ void main() {
     test('a camera that moves across reaches into the ACTION column as far as '
         'it needs, and the ACTION words run on beside it', () {
       final cell = pageOf([
-        _cell(0, 24, camera: conteCameraPan(across: 0.3)),
+        _cell(0, 24, camera: conteCameraPan(across: 0.26)),
       ]).cells.single;
       expect(cell.rowSpan, 1);
       expect(cell.pictureRect.right, greaterThan(metrics.actionLeft + 1));
-      expect(cell.pictureRect.right, lessThan(metrics.dialogueLeft));
+      final left = metrics.dialogueLeft - cell.pictureRect.right;
+      expect(
+        left,
+        greaterThan(metrics.actionWidth / 3),
+        reason: 'fixture: a third of the ACTION column left and more',
+      );
+      expect(
+        left,
+        lessThan(metrics.actionWidth / 2),
+        reason: 'fixture: but under half of it — near the line',
+      );
       expect(cell.actionRect.left, cell.pictureRect.right);
       expect(cell.wordsTop, metrics.rowTop(0));
+    });
+
+    test('🗣️F-721: a picture that leaves the ACTION column less than a third '
+        'of it moves the words — ACTION, dialogue and length — to the row '
+        'under it (「1/3 미만되면 칸 2개 사용」)', () {
+      final cell = pageOf([
+        _cell(0, 24, camera: conteCameraPan(across: 0.3)),
+      ]).cells.single;
+      final left = metrics.dialogueLeft - cell.pictureRect.right;
+      expect(left, greaterThan(0), reason: 'fixture: some of it left');
+      expect(
+        left,
+        lessThan(metrics.actionWidth / 3),
+        reason: 'fixture: less than a third',
+      );
+      expect(cell.rowSpan, 2);
+      expect(cell.wordsTop, closeTo(metrics.rowTop(1), 1e-9));
+      expect(cell.dialogueRect.top, cell.wordsTop);
+      expect(cell.actionRect.left, closeTo(metrics.actionLeft, 1e-9));
     });
 
     // ↩️This case read: 「past the ACTION column it reaches into the

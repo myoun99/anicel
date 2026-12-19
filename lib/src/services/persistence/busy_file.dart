@@ -45,9 +45,41 @@ abstract final class BusyFile {
       _slept(read, () => stands(path));
 
   /// [retried], this isolate going on between tries.
-  static Future<T> retriedAwaited<T>(String path, T Function() read) async {
+  static Future<T> retriedAwaited<T>(String path, T Function() read) =>
+      _awaited(read, () => stands(path));
+
+  /// [read] answering its refusal ([R]) rather than throwing it — null
+  /// once it reads —, tried as [retriedAwaited] tries a file: again while
+  /// the refusal says its file stands, held by another ([busy]), at once
+  /// given up where it does not; the last refusal answered.
+  ///
+  /// For a read whose file is its refusal's to name: a cel's tiles the
+  /// engine let go read again from wherever each was kept
+  /// (`BrushFrameStore.readAgain`).
+  static Future<R?> refusalAwaited<R extends Object>(
+    R? Function() read, {
+    required bool Function(R refusal) busy,
+  }) async {
+    R? refused;
+    try {
+      await _awaited<void>(() {
+        refused = read();
+        if (refused case final refusal? when busy(refusal)) {
+          throw FileSystemException('$refusal');
+        }
+      }, () => true);
+    } on FileSystemException {
+      // Its tries spent, held still: [refused] says so.
+    }
+    return refused;
+  }
+
+  static Future<T> _awaited<T>(
+    T Function() attempt,
+    bool Function() held,
+  ) async {
     for (var tried = 1; ; tried += 1) {
-      if (_answer(read, tried, () => stands(path)) case (final answer,)) {
+      if (_answer(attempt, tried, held) case (final answer,)) {
         return answer;
       }
       await Future<void>.delayed(apart);

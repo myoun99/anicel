@@ -5,13 +5,18 @@ import 'dart:async';
 
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
+import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/native/tile_blocks.dart';
 import 'package:anicel/src/services/import/clip_cel_raster.dart';
+import 'package:anicel/src/services/import/clip_vector_raster.dart'
+    show clipVectorTiles;
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart'
     show AnicelLaidCel, freeLaidCel;
 import 'package:anicel/src/ui/session/clip_import_door.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show gpuTileSide;
 
+import '../../helpers/collect_garbage.dart';
 import '../../services/import/clip_test_builder.dart';
 
 /// A stop is honoured after the picture in hand (card F-608 ④ — the .tvpp
@@ -100,4 +105,59 @@ void main() {
       reason: 'the two that came back after it are freed, not left unlaid',
     );
   });
+
+  test('🚨a vector layer that comes back after the stop lets its tiles go '
+      'of the pool then, not at their collection', () async {
+    final ledger = EngineTileLedger.instance;
+    // What earlier tests left goes first: the slots counted are this
+    // layer's.
+    await collectGarbageUntil(() => ledger.slotCount == 0);
+    // A stroke across a tile's edge: a layer of two tiles, so each is
+    // let go, not the first alone.
+    final side = gpuTileSide.toDouble();
+    final drawn = await clipVectorTiles(
+      [
+        vectorStrokeBytes([(10, 12, 1), (side + 50, 12, 1)], radius: 3),
+      ],
+      (x: 0, y: 0),
+      (
+        left: 0,
+        top: 0,
+        wall: CanvasSize(
+          width: 2 * gpuTileSide,
+          height: 64,
+        ).pasteboardAt(PasteboardReach.none),
+        alpha: 1,
+        tileSize: gpuTileSide,
+      ),
+    );
+    expect(ledger.slotCount, 2, reason: '⛔premise: its two tiles, drawn');
+
+    final heard = Completer<void>();
+    await ClipImportDoor.decodeEach(
+      [0, 1],
+      atOnce: 2,
+      decoded: (item) async {
+        if (item == 0) {
+          return null;
+        }
+        await heard.future;
+        return drawn;
+      },
+      landed: (_, _) async {},
+      stopped: () {
+        heard.complete();
+        return true;
+      },
+    );
+
+    expect(
+      ledger.slotCount,
+      0,
+      reason: 'its tiles are held here still, and their slots let go',
+    );
+    expect(drawn.tiles, hasLength(2), reason: 'held past the count');
+    // Its first stroke compiles the executor and the stroke's kernels: 40 s
+    // on a busy machine (clip_vector_raster_test.dart).
+  }, timeout: const Timeout(Duration(minutes: 3)));
 }

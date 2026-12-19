@@ -39,6 +39,7 @@ import '../../models/track_transitions.dart' show cutDrawnFrameCount;
 import '../../models/transform_pose.dart';
 import '../../native/qa_video_decoder.dart' show QaVideoInfo;
 import '../../services/brush_frame_store.dart' show CelRead;
+import '../../services/cels_ahead.dart' show CelsReadFirst;
 import '../../services/commands/link_mirror.dart' show linkMirrorRows;
 import '../../services/commands/rasterize_layer_reference_command.dart';
 import '../../services/commands/swap_layer_reference_command.dart';
@@ -130,6 +131,11 @@ final class _NotDrawn extends _Remade {
 
   final ReferenceRedraw why;
 }
+
+/// A reference row of [cut] and its pictures made again — or why not —
+/// for the doors to land with the rest of a press
+/// ([ProjectImportDoors._landAll]).
+typedef _Redraw = ({Cut cut, Layer layer, _Remade remade});
 
 /// A file's pictures, open: how many it holds, each made from its place in
 /// the file, and the letting go of what was opened for them.
@@ -1383,6 +1389,13 @@ class ProjectImportDoors {
   /// [layer]'s cels where its reference fx moves them, by key — ONE move,
   /// a still's fx standing the file at one place wherever the row stands
   /// ([ReferenceMoveCarried.bakes]). An empty cel has no picture to move.
+  ///
+  /// 🚨A cel whose picture would not read this moment throws its
+  /// `CelUnreadableNow` (a strict read): nothing lets go. ↩️It was read as
+  /// none (`bakedSurfaceOrNull`) — that cel left unmoved and the reference
+  /// let go all the same, a picture standing where the row never showed it,
+  /// told to no one (공통's reading, card an-edit-can-start-from-an-empty-
+  /// cel-when-its-room-file-misses-a-read ⑤, 12-17).
   Future<Map<BrushFrameKey, BitmapSurface>> _celsMoved(
     Cut cut,
     Layer layer,
@@ -1394,7 +1407,7 @@ class ProjectImportDoors {
     }
     for (final frame in layer.frames) {
       final key = _project.brushFrameKeyForCut(cut, layer.id, frame.id);
-      final cel = _renderCaches.brushFrameStore.bakedSurfaceOrNull(
+      final cel = _renderCaches.brushFrameStore.bakedSurfaceOrNone(
         key,
         read: CelRead.look,
       );
@@ -1421,27 +1434,36 @@ class ProjectImportDoors {
   /// picture is not taken, and the answer names the one it lacks
   /// ([ReferenceLacksPicture] — 유저 2026-10-10 「추천대로가자」).
   ///
-  /// [ReferenceLeftAlone] for a row that does not take [path], or that
-  /// changed while the file was read.
-  Future<ReferenceRedraw> swapReference({
-    required LayerId layerId,
+  /// Each of [layerIds] swapped so — a row its own step — answering for
+  /// every row: [ReferenceLeftAlone] for one that does not take [path], or
+  /// that changed while the file was read. Every row's pictures are made
+  /// before any row lands ([_landAll]).
+  Future<List<ReferenceRedraw>> swapReference({
+    required List<LayerId> layerIds,
     required String path,
   }) async {
     final cut = _project.activeCutOrNull;
-    final layer = _project.layerById(layerId);
-    final reference = layer?.mediaReference;
-    if (cut == null ||
-        layer == null ||
-        reference == null ||
-        referenceSwapFor(layer, path) == null) {
-      return const ReferenceLeftAlone();
+    final redraws = <_Redraw>[];
+    for (final layerId in layerIds) {
+      final layer = _project.layerById(layerId);
+      final reference = layer?.mediaReference;
+      if (cut != null &&
+          layer != null &&
+          reference != null &&
+          referenceSwapFor(layer, path) != null) {
+        final next = reference.copyWith(assetPath: path);
+        redraws.add((
+          cut: cut,
+          layer: layer,
+          remade: await _remade(cut, layer, next),
+        ));
+      }
     }
-    return _drawAgain(
-      cut,
-      layer,
-      reference.copyWith(assetPath: path),
-      description: 'Swap layer reference',
-    );
+    return [
+      for (var left = redraws.length; left < layerIds.length; left += 1)
+        const ReferenceLeftAlone(),
+      ..._landAll(redraws, description: 'Swap layer reference'),
+    ];
   }
 
   /// Every reference row that shows one of [paths] — in any cut of any
@@ -1465,7 +1487,8 @@ class ProjectImportDoors {
   /// ↩️Each row drew it again as a step of its own, and one undo took back
   /// only the last drawing of the same picture (2026-12-16).
   Future<Map<String, ReferenceRedraw>> drawAgainFrom(Set<String> paths) async {
-    final undrawn = <String, ReferenceRedraw>{};
+    final redraws = <_Redraw>[];
+    final pathOf = <String>[];
     for (final path in paths) {
       final rows = _pool.mediaAssetUses(path).whereType<RowMediaUse>();
       final drawn = <LayerId>{};
@@ -1483,15 +1506,19 @@ class ProjectImportDoors {
         drawn.addAll(
           linkMirrorRows(project, cutId: cut.id, layerId: layer.id),
         );
-        final answer = await _drawAgain(
-          cut,
-          layer,
-          reference,
-          description: 'Import media',
-        );
-        if (answer is! ReferenceLaid) {
-          undrawn.putIfAbsent(path, () => answer);
-        }
+        redraws.add((
+          cut: cut,
+          layer: layer,
+          remade: await _remade(cut, layer, reference),
+        ));
+        pathOf.add(path);
+      }
+    }
+    final undrawn = <String, ReferenceRedraw>{};
+    final answers = _landAll(redraws, description: 'Import media');
+    for (final (index, answer) in answers.indexed) {
+      if (answer is! ReferenceLaid) {
+        undrawn.putIfAbsent(pathOf[index], () => answer);
       }
     }
     return undrawn;
@@ -1519,9 +1546,9 @@ class ProjectImportDoors {
   /// the original a carry was taken from, for a file the pool carries.
   static bool readsAgain(String path) => File(path).existsSync();
 
-  /// [layer] — a reference row of [cut] — pointed at [next] and its pictures
-  /// made from that file again ([referenceRedrawFor]), as ONE undo step.
-  /// The picture's own size is the file's as it reads now.
+  /// [layer] — a reference row of [cut] — its pictures made from [next]'s
+  /// file again ([referenceRedrawFor]), for [_landAll] to land. The
+  /// picture's own size is the file's as it reads now.
   ///
   /// ↩️A moved reference fx laid its OWN file again here too — I-68's one
   /// value, then F-374's keys where they stood the picture still — until
@@ -1529,17 +1556,12 @@ class ProjectImportDoors {
   /// canvas moves the picture. Another file is drawn again, and the same
   /// path carried anew ([drawAgainFrom]) — another movie too, so a movie is
   /// always asked its size. ↩️One at the same path was not.
-  Future<ReferenceRedraw> _drawAgain(
-    Cut cut,
-    Layer layer,
-    MediaReference next, {
-    required String description,
-  }) async {
+  Future<_Remade> _remade(Cut cut, Layer layer, MediaReference next) async {
     final redraw = referenceRedrawFor(layer);
     if (redraw == null) {
-      return const ReferenceLeftAlone();
+      return const _NotDrawn(ReferenceLeftAlone());
     }
-    final remade = switch (redraw) {
+    return switch (redraw) {
       ReferenceSwap.pictures => await _filePictures(
         layer,
         next,
@@ -1547,47 +1569,73 @@ class ProjectImportDoors {
       ),
       ReferenceSwap.movie => await _movieSized(next),
     };
-    return switch (remade) {
-      _NotDrawn(:final why) => why,
-      final _Drawn drawn => _land(cut, layer, drawn, description: description),
-    };
   }
 
-  /// [drawn] on [layer] as ONE undo step — or nothing, when the row changed
-  /// while its file was read.
-  ReferenceRedraw _land(
+  /// [redraws] landed, each row pointed at its file and holding its
+  /// pictures as ONE undo step — or why not, a row that changed while its
+  /// file was read left alone — answered in [redraws]' order.
+  ///
+  /// 🚨Every row's cels read before any row lands
+  /// ([SwapLayerReferenceCommand.readCelsFirst]): one that would not read
+  /// this moment throws its `CelUnreadableNow` with the project as it
+  /// stood, so the door's 취소 changes nothing (-Q3 a, 공통 12-18). ↩️A row
+  /// landed as soon as its file was drawn, and a row after it that would
+  /// not read stopped the press with the rows before it swapped.
+  List<ReferenceRedraw> _landAll(
+    List<_Redraw> redraws, {
+    required String description,
+  }) {
+    final project = _project.repository.requireProject();
+    final swaps = [
+      for (final (:cut, :layer, :remade) in redraws)
+        if (remade case final _Drawn drawn
+            when layerAnywhereOrNull(project, layer.id) == layer)
+          _swapOf(cut, layer, drawn, description: description)
+        else
+          null,
+    ];
+    final cels = CelsReadFirst();
+    for (final swap in swaps.nonNulls) {
+      swap.readCelsFirst(cels, undo: false);
+    }
+    swaps.nonNulls.forEach(_project.historyManager.execute);
+    if (swaps.nonNulls.isNotEmpty) {
+      // The tidy-up every edit that moves the document owes, as its undo
+      // gets it (`_stepHistory`). Where the user stands is the door's to
+      // say — a drop stands on the row it landed on before it swaps.
+      _changes.refreshAfterCutCommand();
+      _changes.notifyChanged();
+    }
+    return [
+      for (final (index, (cut: _, layer: _, :remade)) in redraws.indexed)
+        switch (remade) {
+          _NotDrawn(:final why) => why,
+          _Drawn() when swaps[index] == null => const ReferenceLeftAlone(),
+          _Drawn() => const ReferenceLaid(),
+        },
+    ];
+  }
+
+  /// [drawn] on [layer] — of [cut] — as one step.
+  SwapLayerReferenceCommand _swapOf(
     Cut cut,
     Layer layer,
     _Drawn drawn, {
     required String description,
-  }) {
-    final project = _project.repository.requireProject();
-    if (layerAnywhereOrNull(project, layer.id) != layer) {
-      return const ReferenceLeftAlone();
-    }
-    _project.historyManager.execute(
-      SwapLayerReferenceCommand(
-        repository: _project.repository,
-        cutId: cut.id,
-        layerId: layer.id,
-        file: drawn.reference.file,
-        store: _renderCaches.brushFrameStore,
-        pictures: {
-          for (final MapEntry(key: frameId, value: picture)
-              in drawn.pictures.entries)
-            _project.brushFrameKeyForCut(cut, layer.id, frameId): picture,
-        },
-        cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
-        description: description,
-      ),
-    );
-    // The tidy-up every edit that moves the document owes, as its undo gets
-    // it (`_stepHistory`). Where the user stands is the door's to say — a
-    // drop stands on the row it landed on before it swaps.
-    _changes.refreshAfterCutCommand();
-    _changes.notifyChanged();
-    return const ReferenceLaid();
-  }
+  }) => SwapLayerReferenceCommand(
+    repository: _project.repository,
+    cutId: cut.id,
+    layerId: layer.id,
+    file: drawn.reference.file,
+    store: _renderCaches.brushFrameStore,
+    pictures: {
+      for (final MapEntry(key: frameId, value: picture)
+          in drawn.pictures.entries)
+        _project.brushFrameKeyForCut(cut, layer.id, frameId): picture,
+    },
+    cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
+    description: description,
+  );
 
   /// [reference]'s file as the pictures [layer]'s cels show — each cel the
   /// picture of the file it says it is ([Frame.filePicture]: a still's one,

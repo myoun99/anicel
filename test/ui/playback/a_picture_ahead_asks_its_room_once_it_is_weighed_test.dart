@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show FlutterError;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -29,8 +30,13 @@ final class _WeighedPictures implements PlaybackPictures {
     _landings.remove(frame)!.complete(true);
   }
 
+  /// The frames given up on ([noteFailure]), in order: passed, as the
+  /// pictures pass one at the content it threw at.
+  final List<int> failed = [];
+
   @override
-  bool has(DemandedPicture picture) => made.contains(picture.frameIndex);
+  bool has(DemandedPicture picture) =>
+      made.contains(picture.frameIndex) || failed.contains(picture.frameIndex);
 
   @override
   Set<Object> partsToMake(DemandedPicture picture) =>
@@ -43,7 +49,7 @@ final class _WeighedPictures implements PlaybackPictures {
   );
 
   @override
-  void noteFailure(DemandedPicture picture) {}
+  void noteFailure(DemandedPicture picture) => failed.add(picture.frameIndex);
 
   @override
   Future<int> bytesToMake(DemandedPicture picture) =>
@@ -244,6 +250,28 @@ void main() {
 
     expect(room.asked, [(bytes: 10, step: 0), (bytes: 13, step: 1)]);
     expect(pictures.making, [0]);
+  });
+
+  // 🚨검증/서피스 12-18 16:24: a cel whose shell read its kept bytes again
+  // while the run's room was held threw out of the walk's own weighing —
+  // the walk gone, the throw heard by no one.
+  test('🚨the walk\'s own picture that will not be weighed is given up on '
+      'and said — and the walk goes on', () async {
+    final reported = <Object>[];
+    final was = FlutterError.onError;
+    FlutterError.onError = (details) => reported.add(details.exception);
+    addTearDown(() => FlutterError.onError = was);
+    final (pictures, _) = walking();
+    await pumpEventQueue();
+    expect(pictures.weighing, [0], reason: '⛔premise');
+
+    pictures._weighs.remove(0)!.completeError(StateError('would not read'));
+    await pumpEventQueue();
+
+    // ⛔Mutation: unguarded → the walk ends, nothing noted or said.
+    expect(pictures.failed, [0]);
+    expect(reported, [isA<StateError>()]);
+    expect(pictures.weighing, [1], reason: 'the walk goes on');
   });
 
   test('a picture ahead that will not be weighed is one not asked for: the '

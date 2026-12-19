@@ -34,8 +34,9 @@ typedef StagedPlace = ({
 });
 
 /// Where a call was asked of the engine's thread, and what its callers
-/// waited for its answer since the switch went on ([GpuPlaceWhose.ask]):
-/// how many times, and the longest once.
+/// waited for its answer since the switch went on ([GpuPlaceWhose.ask]) —
+/// or where a part of a body was asked for ([GpuPlaceWhose.part]), and
+/// what it took: how many times, and the longest once.
 typedef StagedAsk = ({String place, int times, int longest});
 
 /// What the frames kept say ([EngineStages.summarize]).
@@ -48,6 +49,7 @@ class EngineStagesSummary {
     required this.slowest,
     required this.slowestPlaces,
     this.asks = const [],
+    this.parts = const [],
   });
 
   /// How many frames it is of.
@@ -68,6 +70,10 @@ class EngineStagesSummary {
   /// went on, the one whose callers waited longest once first: no frame's
   /// work, and not of the frames kept ([EngineStages.asks]).
   final List<StagedAsk> asks;
+
+  /// Every place a part of a body was asked for since the switch went on,
+  /// the longest once first ([EngineStages.parts]).
+  final List<StagedAsk> parts;
 
   /// What the GPU took of them, and what the engine's thread did.
   int get gpuMicros => microsOf(places, whose: GpuPlaceWhose.gpu);
@@ -120,9 +126,14 @@ abstract final class EngineStages {
   static final List<StagedFrame> _frames = <StagedFrame>[];
   static bool _installed = false;
 
-  /// How many places of asks the readout names, the longest waited first.
+  /// How many places of asks the readout names, the longest waited first,
+  /// and of parts, the longest once first — rows a Galaxy Tab's column
+  /// holds six of
+  /// (test/ui/debug/the_debug_window_fits_the_galaxy_tab_test.dart).
   @visibleForTesting
-  static const int asksShown = 6;
+  static const int asksShown = 3;
+  @visibleForTesting
+  static const int partsShown = 3;
 
   /// 🗣️관제 2026-11-25 13:17 (card
   /// the-ui-isolate-still-waits-for-the-gpu-in-places-Q2): what a call
@@ -131,6 +142,15 @@ abstract final class EngineStages {
   /// of seconds is one of a whole session, and a limit on it would cut a
   /// call it was not to.
   static final Map<String, StagedAsk> _asks = <String, StagedAsk>{};
+
+  /// 🔬검증/메인PC 2026-12-17 (card the-first-stroke-after-launch-holds-
+  /// one-screen-61-ms-on-the-surface): where a part of a body was asked
+  /// for — a page made, a spare, a paper written — kept as [_asks] are,
+  /// since the switch went on: ranked among the frames' places by their
+  /// time, a page made once for a launch's first stroke was cut from every
+  /// list, and the block of memory a Galaxy Tab's first stroke takes had
+  /// no line asking for it.
+  static final Map<String, StagedAsk> _parts = <String, StagedAsk>{};
 
   /// Follows the switch from here on. Once, from `main()`.
   static void install() {
@@ -147,6 +167,7 @@ abstract final class EngineStages {
   static void _onSwitch() {
     _frames.clear();
     _asks.clear();
+    _parts.clear();
     ScreenTexture.tookAsItWentUp = MeasurementMode.debugWindow.value
         ? wentUp
         : null;
@@ -157,9 +178,14 @@ abstract final class EngineStages {
   @visibleForTesting
   static void wentUp(ScreenUp up, List<GpuPlaceTook> took) {
     for (final ask in took) {
-      if (ask.whose == GpuPlaceWhose.ask) {
-        final before = _asks[ask.place];
-        _asks[ask.place] = (
+      final since = switch (ask.whose) {
+        GpuPlaceWhose.ask => _asks,
+        GpuPlaceWhose.part => _parts,
+        GpuPlaceWhose.cpu || GpuPlaceWhose.gpu => null,
+      };
+      if (since != null) {
+        final before = since[ask.place];
+        since[ask.place] = (
           place: shortPlace(ask.place),
           times: (before?.times ?? 0) + ask.times,
           longest: math.max(before?.longest ?? 0, ask.longest),
@@ -177,6 +203,7 @@ abstract final class EngineStages {
   static void forget() {
     _frames.clear();
     _asks.clear();
+    _parts.clear();
   }
 
   /// What the frames kept say, with the asks since the switch went on;
@@ -185,9 +212,12 @@ abstract final class EngineStages {
       ? null
       : summarize(
           _frames,
-          asks: _asks.values.toList()
-            ..sort((a, b) => b.longest.compareTo(a.longest)),
+          asks: _longestFirst(_asks),
+          parts: _longestFirst(_parts),
         );
+
+  static List<StagedAsk> _longestFirst(Map<String, StagedAsk> since) =>
+      since.values.toList()..sort((a, b) => b.longest.compareTo(a.longest));
 
   static int _whole(ScreenUp up) => up.draw + up.finish + up.show;
 
@@ -205,7 +235,8 @@ abstract final class EngineStages {
 
   /// [frames]' places in all, the one that took most first — none of an
   /// ask: a caller's wait holds the body it waited for, a frame's work
-  /// already, and no frame's work of its own.
+  /// already, and no frame's work of its own; nor of a part, its body's
+  /// time already ([parts]).
   static List<StagedPlace> _placesOf(Iterable<StagedFrame> frames) {
     final places = <(GpuPlaceWhose, String), StagedPlace>{};
     for (final frame in frames) {
@@ -213,7 +244,8 @@ abstract final class EngineStages {
       // the engine's says it could not be told twice.
       final inFrame = <(GpuPlaceWhose, String), int>{};
       for (final took in frame.took) {
-        if (took.whose == GpuPlaceWhose.ask) {
+        if (took.whose == GpuPlaceWhose.ask ||
+            took.whose == GpuPlaceWhose.part) {
           continue;
         }
         final key = (took.whose, took.place);
@@ -253,6 +285,7 @@ abstract final class EngineStages {
   static EngineStagesSummary summarize(
     List<StagedFrame> frames, {
     List<StagedAsk> asks = const [],
+    List<StagedAsk> parts = const [],
   }) {
     var slowest = frames.first;
     var whole = 0;
@@ -269,6 +302,7 @@ abstract final class EngineStages {
       slowest: slowest,
       slowestPlaces: _placesOf([slowest]),
       asks: asks,
+      parts: parts,
     );
   }
 
@@ -359,10 +393,14 @@ abstract final class EngineStages {
       '        went${_went(slowest.up.went)}',
       for (final place in summary.slowestPlaces.take(slowestPlacesShown))
         _placeLine(place, 1),
-      'ASKS    ${summary.asks.length} places since on',
-      for (final ask in summary.asks.take(asksShown))
-        ' ask ${ask.place.padRight(28)}'
-            '  once${_ms(ask.longest, width: 7)}  ${ask.times}x',
+      'SINCE ON  asks ${summary.asks.length}  parts ${summary.parts.length}',
+      for (final ask in summary.asks.take(asksShown)) _sinceLine('ask', ask),
+      for (final part in summary.parts.take(partsShown))
+        _sinceLine('part', part),
     ];
   }
+
+  static String _sinceLine(String whose, StagedAsk since) =>
+      ' $whose ${since.place.padRight(28)}'
+      '  once${_ms(since.longest, width: 7)}  ${since.times}x';
 }

@@ -428,6 +428,8 @@ class _InteractiveCanvasBuild {
       // F-293: the cut tool's stamp lands where 픽셀 붙여넣기 lands — the
       // ground is read by the one that reads it for the paste.
       pieceGround: session.pixelVerbs.pieceGround,
+      celNamed: (cel) => unreadCelNamed(session.cutById(cel.cutId), cel),
+      projectFileOf: () => session.projectFile.path,
       // Camera mode still needs artwork on screen: fall
       // back to the first drawn layer at the playhead.
       selection: _selection,
@@ -457,6 +459,8 @@ class _InteractiveCanvasBuild {
       // surfaces; every surface write goes through this coordinator.
       onCoordinatorChanged: (coordinator) =>
           session.pixelEditing.coordinator = coordinator,
+      // ...and ask before they write whether those cels read.
+      onEditDoor: (door) => session.pixelEditing.anEditMayBegin = door,
       historyManager: session.historyManager,
       // ⛔The notifier ITSELF. Null in it means "not framed yet",
       // which the panel resolves to the identity at read time — so
@@ -479,23 +483,37 @@ class _InteractiveCanvasBuild {
       cutPieceSlot: _state.widget.cutPieceSlot,
       // I-163: 「표시」 cuts what is shown — the session draws it, ahead,
       // behind the app's wait window as every step with work ahead of it
-      // stands (F-53 · F-551).
-      onCutShown: (outline, {required takeWhatItCuts}) {
-        final cut = session.pixelVerbs.cutShown(
-          outline,
-          takeWhatItCuts: takeWhatItCuts,
-        );
-        unawaited(
-          workAheadBehindTheWaitWindow(
-            context,
-            cut.step,
-            window: AppWaitWindow.working(
-              editorActionLabel(EditorActionIds.toolCut),
-            ),
-            ahead: cut.ahead,
-          ),
-        );
-      },
+      // stands (F-53 · F-551) — past a picture it draws that would not
+      // read (-Q3 a), drawn anew once it reads.
+      onCutShown: (outline, {required takeWhatItCuts}) => unawaited(
+        takePastAnUnreadPicture(
+          context,
+          () {
+            final cut = session.pixelVerbs.cutShown(
+              outline,
+              takeWhatItCuts: takeWhatItCuts,
+            );
+            return workAheadBehindTheWaitWindow(
+              context,
+              cut.step,
+              window: AppWaitWindow.working(
+                editorActionLabel(EditorActionIds.toolCut),
+              ),
+              ahead: cut.ahead,
+            );
+          },
+          unread: session.unreadPictures,
+        ),
+      ),
+      // -Q3 a: a cut of a cel that would not read asks of it, and is taken
+      // anew once it reads.
+      pastAnUnreadPicture: (take) => unawaited(
+        takePastAnUnreadPicture(
+          context,
+          () async => take(),
+          unread: session.unreadPictures,
+        ),
+      ),
       pixelVerbPreview: session.pixelVerbPreview,
       lastStroke: _state.widget.lastStroke,
       // R13-3: a live stroke holds the prerender warmer — composite
@@ -1317,21 +1335,34 @@ class _InteractiveCanvasBuild {
   ///
   /// The camera path settings say which handles of a path a box wears
   /// (`_EditorCanvasAreaState._pathTangents`), whichever row's box it is.
+  ///
+  /// Over them, the warning of a picture of this frame that would not read
+  /// (`UnreadCelsPill` — -Q6 a), under the paper.
   Widget _controls(
     BuildContext context,
     CanvasViewport viewport,
     _HostFrame frame,
-  ) => ListenableBuilder(
-    listenable: Listenable.merge([
-      frame.session.canvasAdjust,
-      CameraPathSettings.settings,
-    ]),
-    builder: (context, _) =>
-        _canvasAdjust(context, viewport, frame) ??
-        _followingDragAndRun(
-          frame.session,
-          (context) => _rowBox(viewport, frame),
-        ),
+  ) => Stack(
+    fit: StackFit.expand,
+    children: [
+      ListenableBuilder(
+        listenable: Listenable.merge([
+          frame.session.canvasAdjust,
+          CameraPathSettings.settings,
+        ]),
+        builder: (context, _) =>
+            _canvasAdjust(context, viewport, frame) ??
+            _followingDragAndRun(
+              frame.session,
+              (context) => _rowBox(viewport, frame),
+            ),
+      ),
+      UnreadCelsPill(
+        session: frame.session,
+        viewport: viewport,
+        canvasSize: _canvasSize,
+      ),
+    ],
   );
 
   /// What is adjusted on the canvas, when it is open on the cut this canvas

@@ -25,7 +25,8 @@ use crate::kernels::cel_pixel::abi::{
 use crate::kernels::cel_pixel::Passed;
 use crate::kernels::fold::{gpu_engine_fold_free, gpu_engine_fold_new};
 use crate::kernels::dab::abi::{
-    gpu_engine_dab_texture_free, gpu_engine_dab_texture_new, gpu_engine_finished_free,
+    gpu_engine_dab_table_free, gpu_engine_dab_table_new, gpu_engine_dab_texture_free, gpu_engine_dab_texture_new,
+    gpu_engine_finished_free,
     gpu_engine_stamp_landing_free,
     gpu_engine_stamp_landing_new, gpu_engine_stamp_picture_free, gpu_engine_stamp_picture_new,
     gpu_engine_blurs_free, gpu_engine_blurs_new, gpu_engine_stroke_free, gpu_engine_stroke_new,
@@ -38,7 +39,7 @@ use crate::kernels::composite::abi::{
     gpu_engine_screen_free, gpu_engine_screen_new, gpu_engine_shown_free, gpu_engine_shown_new,
 };
 use crate::kernels::composite::tests::rig as composite_rig;
-use crate::kernels::composite::{Composited, TILE_TEXELS};
+use crate::kernels::composite::{Composited, Lent, TILE_TEXELS};
 use crate::kernels::export::abi::{
     gpu_engine_export_cover, gpu_engine_export_cover_free, gpu_engine_export_free, gpu_engine_export_new,
     gpu_engine_export_shown, gpu_engine_export_shown_opaque,
@@ -65,7 +66,7 @@ use crate::kernels::mask::contours::RunContours;
 use crate::kernels::mask::runs::SelectionRuns;
 use crate::kernels::plugin::PluginMade;
 use crate::kernels::plugin::abi::{gpu_engine_plugin_free, gpu_engine_plugin_made_free, gpu_engine_plugin_open};
-use crate::kernels::pool::{gpu_engine_pool_free, gpu_engine_pool_new};
+use crate::kernels::pool::{a_pool, gpu_engine_pool_free, gpu_engine_pool_new};
 use crate::kernels::timeline::grid::abi::{
     gpu_engine_grid_free, gpu_engine_grid_lay_free, gpu_engine_grid_lay_new, gpu_engine_grid_new,
     gpu_engine_grid_picture_free, gpu_engine_grid_pictures_new,
@@ -110,7 +111,7 @@ fn composited() -> Composited {
 }
 
 /// Each free, by its name, and a box of its own made and let go of.
-fn frees() -> [(&'static str, fn(&'static str)); 43] {
+fn frees() -> [(&'static str, fn(&'static str)); 44] {
     [
         ("gpu_engine_close", |name| {
             gives_back(name, first_engine().clone().boxed(), gpu_engine_close)
@@ -177,10 +178,15 @@ fn frees() -> [(&'static str, fn(&'static str)); 43] {
             // SAFETY: four alphas, a side of two.
             gives_back(name, unsafe { gpu_engine_dab_texture_new(alphas.as_ptr(), 2) }, gpu_engine_dab_texture_free);
         }),
+        ("gpu_engine_dab_table_free", |name| {
+            let entries = [0.5; 4];
+            // SAFETY: four entries.
+            gives_back(name, unsafe { gpu_engine_dab_table_new(entries.as_ptr(), 4) }, gpu_engine_dab_table_free);
+        }),
         ("gpu_engine_chain_read_free", |name| {
             // SAFETY: the engine is live.
             let made = unsafe { gpu_engine_chain_read_new(first_engine()) };
-            gives_back(name, made, gpu_engine_chain_read_free)
+            gives_back_unwaited(name, made, gpu_engine_chain_read_free)
         }),
         ("gpu_engine_export_free", |name| {
             // SAFETY: the engine is live.
@@ -193,7 +199,7 @@ fn frees() -> [(&'static str, fn(&'static str)); 43] {
             let export = unsafe { gpu_engine_export_new(first_engine()) };
             // SAFETY: all are live, made on the engine.
             let made = unsafe { gpu_engine_export_shown_opaque(export, first_engine(), &frame, 1, 1) };
-            gives_back(name, made, gpu_engine_readout_free);
+            gives_back_unwaited(name, made, gpu_engine_readout_free);
             // SAFETY: `export` is live.
             unsafe { gpu_engine_export_free(export) };
         }),
@@ -245,7 +251,7 @@ fn frees() -> [(&'static str, fn(&'static str)); 43] {
             let rig = composite_rig();
             // SAFETY: the engine is live.
             let (pool, plan) =
-                unsafe { (gpu_engine_pool_new(rig.engine, u64::MAX, 1 << 20), gpu_engine_plan_new(rig.engine)) };
+                unsafe { (a_pool(rig.engine, u64::MAX, 1 << 20), gpu_engine_plan_new(rig.engine)) };
             // SAFETY: all are live, made on the engine; the extent holds four words.
             let made = unsafe {
                 gpu_engine_flood_picture_new(
@@ -279,7 +285,7 @@ fn frees() -> [(&'static str, fn(&'static str)); 43] {
         ("gpu_engine_cel_passed_free", |name| {
             let Composited { out, .. } = composited();
             let passed = Passed { tiles: vec![], out, touched: vec![], runs: vec![], inks: vec![] };
-            gives_back(name, first_engine().hands(passed), gpu_engine_cel_passed_free)
+            gives_back_unwaited(name, first_engine().hands(passed), gpu_engine_cel_passed_free)
         }),
         ("gpu_engine_ink_free", |name| {
             // SAFETY: the engine is live.
@@ -306,8 +312,8 @@ fn frees() -> [(&'static str, fn(&'static str)); 43] {
         ("gpu_engine_word_free", |name| gives_back(name, gpu_engine_word_new(), gpu_engine_word_free)),
         ("gpu_engine_plugin_made_free", |name| {
             let rect = TileRect { x0: 0, y0: 0, columns: 1, rows: 1 };
-            let made = first_engine().hands(PluginMade { rect, tiles: composited().out, far: 0 });
-            gives_back(name, made, gpu_engine_plugin_made_free)
+            let made = first_engine().hands(PluginMade { rect, tiles: Lent::alone(composited().out), far: 0 });
+            gives_back_unwaited(name, made, gpu_engine_plugin_made_free)
         }),
         ("gpu_engine_plugin_free", |name| {
             let source = fx_wgsl::sources::INVERT.wgsl;

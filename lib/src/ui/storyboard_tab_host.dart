@@ -187,13 +187,19 @@ class StoryboardTabHost extends StatefulWidget {
   /// What the conte prints of [session], to the panel host that hears the
   /// session through it: all of it but where the stand went and which cut
   /// it stands in, which what shows them hears itself
-  /// ([StoryboardPanel.stoodCut], [StoryboardPanel.currentRowHooks],
+  /// ([StoryboardPanel.stoodCut], [StoryboardPanel.stoodRow],
+  /// [StoryboardPanel.currentRowHooks],
   /// [EditorSessionManager.newsBesideTheCutRevision]) — and what a crossing
-  /// moves with them that the panel is handed: the rail's row (the track
-  /// goes with the cut) and the project (a solo's eyes go with it, F-635).
+  /// moves with them that the panel is handed: the track (the ready bar's
+  /// answer is that track's film), the row the filter spares, and the
+  /// project (a solo's eyes go with it, F-635).
+  /// ↩️The rail's row stood here whatever the filter, the track with it
+  /// (F-657), and every row picked on the rail built the host (card
+  /// a-conte-rail-pick-builds-the-host-and-the-canvas).
   static Object printedBy(EditorSessionManager session) => (
     news: session.newsBesideTheCutRevision,
-    row: session.selectedRow,
+    track: session.selectedTrackId,
+    spared: session.standing.railRowTheFilterSpares,
     project: ByIdentity(session.repository.requireProject()),
   );
 
@@ -739,7 +745,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
   /// reads live ([StoryboardPanel.railNow]).
   StoryboardRailInputs _railInputs(TabRailWiring rail) => (
     project: _session.repository.requireProject(),
-    selectedRow: _session.selectedRow,
+    sparedRow: _session.standing.railRowTheFilterSpares,
     rowSelection: _session.rowSelection,
     expandedLaneLayerIds: rail.expandedLaneLayerIds,
     expandedLaneGroupKeys: rail.expandedLaneGroupKeys,
@@ -915,7 +921,8 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     // own cell press makes — and ⑭ then reads the INDEX for the
                     // cut, so an S row and a V row agree about which cut is
                     // active (a gap still parks, on either).
-                    selectedRow: rail.selectedRow,
+                    stoodRow: _session.standing.railRowListenable,
+                    sparedRow: rail.sparedRow,
                     // A CLICK CLEARS (유저 확정) — this rail's taps too, through
                     // the same verb since T4. Standing on THIS panel is this
                     // panel's own rule: the row you stand on and the layer you

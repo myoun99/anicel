@@ -33,7 +33,9 @@ class EditorKeyFunnel extends StatelessWidget {
   final EditorKeyRoad road;
 
   /// False stands every key and hold down — the window takes none while
-  /// it runs.
+  /// it runs: a bound key stops here and runs nothing, and goes on to none
+  /// of the window's own keys either (I-153-Q2: an export under way moves
+  /// no list).
   final bool enabled;
 
   /// Which bound actions reach the funnel; null lets every one through.
@@ -51,13 +53,10 @@ class EditorKeyFunnel extends StatelessWidget {
       ),
       child: Actions(
         actions: {
-          EditorActionIntent: CallbackAction<EditorActionIntent>(
-            onInvoke: (intent) {
-              if (enabled && (admits?.call(intent.actionId) ?? true)) {
-                road.invoke(intent.actionId);
-              }
-              return null;
-            },
+          EditorActionIntent: _TheRoad(
+            takes: (actionId) =>
+                !enabled || (admits?.call(actionId) ?? true),
+            runs: enabled ? road.invoke : (_) {},
           ),
         },
         child: child!,
@@ -65,4 +64,38 @@ class EditorKeyFunnel extends StatelessWidget {
     ),
     child: child,
   );
+}
+
+/// The funnel's one action: a bound key [takes] stops here and [runs]; one
+/// it does not is no action here, and the key goes on as if nothing bound
+/// it — to the app's own keys, Enter pressing the button the keyboard is
+/// on. The held keys are not this road's
+/// ([EditorKeyRoad.onHoldKey]) and go first: 🗣️-Q1 = move (유저
+/// 2026-12-17 「Space 는 이동 — Enter 만 버튼」) — with the keyboard on a
+/// button, Space held is the pan and the button is pressed by Enter;
+/// F-450-Q1's 「Space 로 눌린다」 gives way where the editor's keys are laid.
+///
+/// 🔬a-focused-button-is-not-pressed-by-enter-or-space (검증/서피스 12-17,
+/// F-718 ③): with the keyboard on the export window's 出力, Enter pressed
+/// nothing. Enter is 확정, an action the window does not admit, and the
+/// action answered every key it was bound to as taken — so the key stopped
+/// here, did nothing, and never reached the button. 🗣️F-450 · F-450-Q1
+/// (유저 2026-10-23: 「통일 — 아이콘 버튼도 Enter · Space 로 눌린다」) and
+/// F-479 (the window opens with the keyboard on its yes, 「엔터로 닫기
+/// 눌러지게」) say the button is pressed. 「A key of the editor's panels
+/// stands behind the window」 (I-127) was never that it is eaten.
+final class _TheRoad extends Action<EditorActionIntent> {
+  _TheRoad({required this.takes, required this.runs});
+
+  final bool Function(String actionId) takes;
+  final void Function(String actionId) runs;
+
+  @override
+  bool isEnabled(EditorActionIntent intent) => takes(intent.actionId);
+
+  @override
+  Object? invoke(EditorActionIntent intent) {
+    runs(intent.actionId);
+    return null;
+  }
 }

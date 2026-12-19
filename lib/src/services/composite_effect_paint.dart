@@ -798,8 +798,8 @@ CompositeEffectPlan resolveCompositeEffectPlan(
       }
       continue;
     }
-    // ⛔A key at Amount 0 is dropped, not rasterised. The CPU pass drops it
-    // for the same reason: "add effect" promises to change nothing, and a
+    // ⛔A key that lays none of what it keys (its effect opacity, 0) is
+    // dropped, not rasterised. The CPU pass drops it for the same reason: a
     // raster that changes nothing is still a raster.
     if (key.isNoOp) {
       continue;

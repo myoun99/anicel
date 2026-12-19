@@ -14,10 +14,12 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_dab_share.dart';
 import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_stroke_commit_data.dart';
-import 'package:anicel/src/ui/brush/brush_stroke_preview_cache.dart';
+
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/canvas_touch_contacts.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
+
+import '../../helpers/a_swatch_baked.dart';
 
 /// 유저 2026-10-31, board imported-water-blend-lays-almost-nothing Q3
 /// 「파일 값을 따른다」: a brush that came in storing
@@ -144,16 +146,16 @@ void main() {
     );
   });
 
-  test('its swatch lays what the canvas lays', () {
-    double ink(BrushSettings settings) => rasterizeBrushStrokeSample(
+  test('its swatch lays what the canvas lays', () async {
+    Future<double> ink(BrushSettings settings) async => (await swatchAlpha(
       settings,
       96,
       32,
-    ).fold(0.0, (sum, value) => sum + value);
+    )).fold<double>(0, (sum, value) => sum + value);
 
     expect(
-      ink(brush(adjustsFlow: false)),
-      greaterThan(ink(brush(adjustsFlow: true)) * 1.02),
+      await ink(brush(adjustsFlow: false)),
+      greaterThan(await ink(brush(adjustsFlow: true)) * 1.02),
     );
   });
 }

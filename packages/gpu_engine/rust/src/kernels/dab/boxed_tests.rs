@@ -3,8 +3,10 @@
 //! texel — each texel's tent, read linearly between texels, taken over the
 //! box —, not by the kernel's parts and summed table.
 
-use super::super::{Dab, Paper, Shape, Texture, Turn};
+use super::super::{Dab, KeptPlans, Paper, Shape, Texture, Turn};
 use super::{ONE_PAGE, on_paper, laid, new_dabs, pile_into, piled, read, tipped, tried};
+use crate::kernels::shared::le_words;
+use crate::testing::{first_engine, read_buffer};
 
 /// A 16-texel tip with no two neighbours alike, opaque and clear
 /// among them and up to its edge.
@@ -180,13 +182,70 @@ fn the_narrowest_box_lays_the_picture_as_it_is_read() {
 // it and three after, four bytes a word, and a word more.
 #[test]
 fn a_summed_tip_holds_what_lies_above_and_left_of_each_word() {
-    let table = Texture::summed(&[1, 2, 3, 4], 2).expect("table");
-    assert_eq!(table.words[..9], [0, 0, 0, 0, 1, 3, 0, 4, 10]);
-    let picture: Vec<u8> = table.words[9..].iter().flat_map(|word| word.to_le_bytes()).collect();
+    let laid = summed_on_a_plan(&[1, 2, 3, 4], 2);
+    assert_eq!(laid[..9], [0, 0, 0, 0, 1, 3, 0, 4, 10]);
+    let picture: Vec<u8> = laid[9..].iter().flat_map(|word| word.to_le_bytes()).collect();
     let mut drawn = [0u8; 56];
     drawn[16..18].copy_from_slice(&[1, 2]);
     drawn[23..25].copy_from_slice(&[3, 4]);
     assert_eq!(picture, drawn);
+}
+
+// The plan sums a tip's table and lays its picture on the GPU as they are
+// worked here, word for word, over whatever its words held before: at
+// sides a lane each of its rows and columns covers, and past its 256
+// lanes, where one takes a second, and a third.
+#[test]
+fn a_plan_sums_a_tip_as_it_is_worked_by_hand() {
+    for side in [1, 2, 3, 7, 16, 255, 256, 257, 600] {
+        let alphas: Vec<u8> = (0..side * side).map(|at| ((at * 2_654_435_761usize) >> 13) as u8).collect();
+        assert!(summed_on_a_plan(&alphas, side) == summed_by_hand(&alphas, side), "a side of {side}");
+    }
+}
+
+/// The words a plan lays `alphas`' summed tip, `side` a side, in: placed
+/// under another tip as long, on a plan whose every word held 0xEF bytes
+/// first — what a longer use's own words before leave there.
+fn summed_on_a_plan(alphas: &[u8], side: usize) -> Vec<u32> {
+    let engine = first_engine();
+    let plans = KeptPlans::new(engine);
+    let before = Texture::summed(&vec![9; side * side], side as u32).expect("a tip before");
+    plans.place(engine, &before).expect("placed");
+    let table = Texture::summed(alphas, side as u32).expect("table");
+    {
+        let held = plans.held();
+        let buffer = held.buffer.as_ref().expect("a plan");
+        engine.queue.write_buffer(buffer, 0, &vec![0xEF; held.capacity * 4]);
+    }
+    plans.place(engine, &table).expect("placed");
+    let held = plans.held();
+    assert!(held.placed.len() == 2, "the premise: on the plan it was over");
+    let at = held.placed[&table.kept.id] as usize;
+    le_words(&read_buffer(engine, held.buffer.as_ref().expect("a plan")))[at..at + table.kept.len()].to_vec()
+}
+
+/// The table and picture `Texture::summed` says, of `alphas` `side` a
+/// side, worked here word by word.
+fn summed_by_hand(alphas: &[u8], side: usize) -> Vec<u32> {
+    let width = side + 1;
+    let mut words = vec![0u32; width * width];
+    for row in 0..side {
+        let mut along = 0u32;
+        for column in 0..side {
+            along = along.wrapping_add(u32::from(alphas[row * side + column]));
+            let above = words[row * width + column + 1];
+            words[(row + 1) * width + column + 1] = above.wrapping_add(along);
+        }
+    }
+    let wide = side + 5;
+    let mut picture = vec![0u8; wide * wide];
+    for (row, alphas) in alphas.chunks_exact(side).enumerate() {
+        let at = (row + 2) * wide + 2;
+        picture[at..at + side].copy_from_slice(alphas);
+    }
+    picture.resize(picture.len().next_multiple_of(4) + 4, 0);
+    words.extend(le_words(&picture));
+    words
 }
 
 // A box reads a summed table and a summed table is read by a box alone —

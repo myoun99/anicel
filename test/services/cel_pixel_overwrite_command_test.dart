@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/cels_a_step_names.dart';
+
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -122,6 +124,23 @@ void main() {
     for (final cel in cels) {
       expect(pixelAt(target, cel, 1, 1), [0, 0, 0, 255]);
     }
+  });
+
+  // 🗣️-Q4 a (유저 2026-12-18: 「초기화는 그 셀 기록을 끊음」).
+  test('names to the history the cels its run changed — not one it left '
+      'alone', () {
+    final target = coordinator();
+    final drawn = key('frame-a');
+    final empty = key('frame-b');
+    seed(target, drawn, [0, 0, 0, 255]);
+    final command = CelPixelOverwriteCommand.replaceColour(
+      coordinator: target,
+      targets: [CelPixelTarget(key: drawn), CelPixelTarget(key: empty)],
+      argb: 0xFFCC2200,
+    )..execute();
+
+    expect(celsItNames(command), {drawn});
+    expect(celsItNames(command), celsItsFirstReadNames(command, undo: true));
   });
 
   test('flat cels make the whole step cost a few bytes', () {

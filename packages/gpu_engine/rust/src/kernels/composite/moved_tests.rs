@@ -3,15 +3,16 @@
 //! left as they were — in bands of rows, down and up alike —, its own
 //! texels or another surface's; its buffer a spare, taken again from one
 //! move to the next and let go at rest; its pass compiled where the
-//! executor an app shows through is made.
+//! executor an app shows through is made — and another surface's texels
+//! one copy where the surface takes copies onto it, no spare taken.
 
 use super::Composite;
 use super::moved::staying;
-use crate::device::{Engine, storage_texture};
+use crate::device::{Engine, gpu_engine_timed, storage_texture};
 use crate::kernels::fill::Fill;
 use crate::kernels::shared::storage_format;
-use crate::platform::stores;
-use crate::testing::{a_device_of_its_own, an_engine_of_its_own, first_engine};
+use crate::platform::{SURFACE_USES, stores};
+use crate::testing::{a_device_of_its_own, an_engine_of_its_own, first_engine, parts_told};
 
 /// The formats a surface is made in (`platform::Surface`).
 const FORMATS: [wgpu::TextureFormat; 2] = [wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureFormat::Bgra8Unorm];
@@ -48,6 +49,24 @@ fn filled(engine: &Engine, size: (u32, u32), format: wgpu::TextureFormat) -> wgp
 fn filled_by(engine: &Engine, (width, height): (u32, u32), format: wgpu::TextureFormat, seed: u32) -> wgpu::Texture {
     let surface = storage_texture(engine.device(), width, height, format);
     Fill::new(engine).run(engine, &surface, seed).expect("fill");
+    surface
+}
+
+/// A surface as [`filled`]'s that takes no copy onto it — a device's
+/// screen made for what it stores into alone (`platform/android.rs`,
+/// `COPIED_ONTO`).
+fn filled_not_copied_onto(engine: &Engine, (width, height): (u32, u32), format: wgpu::TextureFormat) -> wgpu::Texture {
+    let surface = engine.device().create_texture(&wgpu::TextureDescriptor {
+        label: Some("not copied onto"),
+        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: SURFACE_USES.difference(wgpu::TextureUsages::COPY_DST),
+        view_formats: &[],
+    });
+    Fill::new(engine).run(engine, &surface, 7).expect("fill");
     surface
 }
 
@@ -93,14 +112,18 @@ fn every_move_on(engine: &Engine) {
 
 /// Every move of [`BY`] of one filled surface's texels onto another filled
 /// otherwise, in each format `engine` stores to, leaves the one stored
-/// onto as [`moved_onto`] does — and the one read as it was.
-fn every_move_from_another_on(engine: &Engine) {
+/// onto — made by `onto_of` — as [`moved_onto`] does, and the one read
+/// as it was.
+fn every_move_from_another_on(
+    engine: &Engine,
+    onto_of: impl Fn(&Engine, (u32, u32), wgpu::TextureFormat) -> wgpu::Texture,
+) {
     assert!(stores(engine, wgpu::TextureFormat::Rgba8Unorm), "the premise: a surface to move on");
     for format in FORMATS.into_iter().filter(|&format| stores(engine, format)) {
         let composite = Composite::showing(engine, Some(format)).expect("the executor");
         for by in BY {
             let from = filled_by(engine, SIZE, format, 11);
-            let onto = filled(engine, SIZE, format);
+            let onto = onto_of(engine, SIZE, format);
             let (read, before) =
                 (engine.read_texture(&from).expect("read"), engine.read_texture(&onto).expect("read before"));
             assert!(read != before, "the premise: two surfaces that differ");
@@ -124,6 +147,10 @@ fn a_move_is_a_hand_at_work() {
     assert!(engine.apart.resting(), "⛔premise: the hand rests");
     composite.moved(&engine, &surface, &surface, (1, 0)).expect("the move");
     assert!(!engine.apart.resting(), "a move puts it to work");
+    engine.apart.rests(&engine);
+    let from = filled_by(&engine, SIZE, format, 11);
+    composite.moved(&engine, &from, &surface, (1, 0)).expect("the copy");
+    assert!(!engine.apart.resting(), "a move from another, one copy, puts it to work");
 }
 
 #[test]
@@ -136,15 +163,33 @@ fn a_move_puts_every_texel_that_stays_where_it_goes_word_for_word() {
 // no other (the head of moved.rs).
 #[test]
 fn a_move_from_another_surface_stores_its_texels_moved_and_leaves_it_as_it_was() {
-    every_move_from_another_on(first_engine());
+    every_move_from_another_on(first_engine(), filled);
 }
 
-// In bands too: none of them stores where another reads, the two surfaces
+// One copy, texture to texture, where the surface takes copies onto it:
+// no band's buffer made, none taken (moved.rs's 🚨FROM ANOTHER SURFACE).
+// On a device of the test's own, whose spares are no other test's.
+#[test]
+fn a_move_from_another_surface_is_one_copy_and_takes_no_spare() {
+    let engine = an_engine_of_its_own();
+    let format = wgpu::TextureFormat::Rgba8Unorm;
+    let composite = Composite::showing(&engine, Some(format)).expect("the executor");
+    let (from, onto) = (filled_by(&engine, SIZE, format, 11), filled(&engine, SIZE, format));
+    let before = engine.spares.made();
+    composite.moved(&engine, &from, &onto, (5, -3)).expect("the move");
+    assert_eq!(engine.spares.made(), before, "no spare made");
+    let surface = filled_not_copied_onto(&engine, SIZE, format);
+    composite.moved(&engine, &from, &surface, (5, -3)).expect("the move");
+    assert_eq!(engine.spares.made(), before + 1, "⛔CONTROL: one taking no copy onto it moves through a spare");
+}
+
+// A surface that takes no copy onto it moves another's texels as its own,
+// in bands: none of them stores where another reads, the two surfaces
 // being two.
 #[test]
-fn a_move_from_another_surface_in_bands_is_the_move_whole() {
+fn a_move_from_another_surface_onto_one_taking_no_copy_is_the_move_whole_in_bands() {
     let turn = a_device_of_its_own();
-    every_move_from_another_on(&turn.engine_binding(1 << 16));
+    every_move_from_another_on(&turn.engine_binding(1 << 16), filled_not_copied_onto);
 }
 
 // A surface of another size or format holds no frame of this screen's: by
@@ -175,18 +220,26 @@ fn a_move_in_bands_stores_each_band_where_no_band_after_it_reads() {
 }
 
 // The buffer a move copies through is one of the engine's spares: kept
-// for the next move while a hand is at work, none kept once it rests. On
-// a device of the test's own, whose spares are no other test's.
+// for the next move while a hand is at work, none kept once it rests —
+// one made told as a part of the move, where the move asked (spares.rs,
+// `Spares::of`). On a device of the test's own, whose spares are no other
+// test's.
 #[test]
 fn a_move_copies_through_a_spare_taken_again_and_let_go_at_rest() {
     let engine = an_engine_of_its_own();
     let composite = Composite::showing(&engine, Some(wgpu::TextureFormat::Rgba8Unorm)).expect("the executor");
     let surface = filled(&engine, SIZE, wgpu::TextureFormat::Rgba8Unorm);
+    // SAFETY: the engine is live through every call.
+    unsafe { gpu_engine_timed(&engine, true) };
     let before = engine.spares.made();
     composite.moved(&engine, &surface, &surface, (5, -3)).expect("the move");
     assert_eq!(engine.spares.made(), before + 1, "the premise: the move made its buffer");
+    let made = parts_told(&engine, "");
+    assert_eq!(made.len(), 1, "{made:?}");
+    assert!(made[0].contains("composite/moved.rs:"), "told where the move asked: {made:?}");
     composite.moved(&engine, &surface, &surface, (-2, 7)).expect("the next move");
     assert_eq!(engine.spares.made(), before + 1, "taken again");
+    assert_eq!(parts_told(&engine, ""), Vec::<String>::new(), "one taken again is no part");
     assert!(engine.spares.bytes() > 0, "kept while a hand is at work");
     engine.spares.rest();
     assert_eq!(engine.spares.bytes(), 0, "none at rest");

@@ -573,6 +573,23 @@ final GpuEngine _engine;
     (tile) => !tile.isOnEngine || _slotNow(tile) != null,
   );
 
+  /// Each tile of [surface] kept besides whose slot went read as a reader
+  /// would read it ([BitmapTile.readPixels] — its cel's kept bytes, once a
+  /// turn): a read that would not throws out of here. ⛔No tile with a slot
+  /// is read: that is a read back off the engine, and asks nothing of what
+  /// is kept.
+  @override
+  void readWhatWasLetGo(BitmapSurface surface) {
+    for (final tile in surface.tiles.values) {
+      if (tile.isOnEngine &&
+          !tile.isOnlyOnEngine &&
+          !tile.hasItsBytesHere &&
+          _slotNow(tile) == null) {
+        tile.readPixels((_, _) {});
+      }
+    }
+  }
+
   /// [looks] stands on what [tiles] answers where this ledger asks what is
   /// stood on as it makes room ([stoodOn]); nowhere where it asks nothing.
   @override
@@ -1969,11 +1986,12 @@ final GpuEngine _engine;
   /// 🚨THIS ISOLATE WAITS FOR NO GPU HERE (🗣️관제 2026-11-12,
   /// a-lost-gpu-device-keeps-the-unsaved-tiles: 「UI(또는 래스터) 스레드를
   /// 붙잡는가? 붙잡으면 (B) 안에서 엔진 스레드 비동기로 옮긴 뒤 착지한다
-  /// (구형 기기 방침 — 서피스는 더 느리다)」). The tiles' copy is submitted
-  /// here, where the pool is this isolate's alone ([GpuPool.readout]), and
-  /// waited for on the engine's thread ([GpuReadout.mapping]), which tells
-  /// this isolate once the bytes are mapped: a press, a frame of a
-  /// playback started as the hand came to rest go between the two.
+  /// (구형 기기 방침 — 서피스는 더 느리다)」). The tiles are named here,
+  /// where the pool is this isolate's alone, and gathered and waited for
+  /// on the engine's thread ([GpuPool.readingOut]) — this isolate waiting
+  /// for none of it, nor for that thread's turn — which tells it once the
+  /// bytes are mapped: a press, a frame of a playback started as the hand
+  /// came to rest go between the two.
   /// ⚠️What they submit meanwhile goes behind that thread's poll — for as
   /// long as the GPU still takes over what was submitted before it
   /// (rust/src/device.rs, `Engine::map_then`). ↩️Read here ([_copyHere])
@@ -1983,7 +2001,7 @@ final GpuEngine _engine;
   /// 🚨WHAT COMES BACK IS KEPT BY THE TILE IT WAS ASKED OF, AND ONLY WHERE
   /// THAT TILE STILL WAITS FOR IT ([_stillWaits]). The bytes are its own
   /// whatever landed since: they are the ones its slot held as the copy
-  /// was submitted (rust/src/kernels/pool/mod.rs, `Pool::read_out`), and a
+  /// was asked (rust/src/kernels/pool/mod.rs, `Pool::read_out_then`), and a
   /// stroke over it lands on a tile of its own. But meanwhile it may have
   /// come to hold them by a read here — a save's, a full pool's
   /// ([_moveBytesHere]) — or been retired ([retire]).
@@ -2001,17 +2019,47 @@ final GpuEngine _engine;
     if (asked.isEmpty) {
       return false;
     }
+    await _copiedHereOnceTold(asked, blocks);
+    StrokeByTheSpan.did(StrokeDid.copied);
+    return asked.length == copyBatch;
+  }
+
+  /// The bytes of [tiles] copied here as a rest copies its batches
+  /// ([copyHereABatch]) — this isolate waiting for no GPU — where the
+  /// engine alone holds them and no copy of them is on its way: what a
+  /// picture read whole off the tiles it landed asks first, so that its
+  /// read waits for nothing (a brush's swatch, `bakeBrushStrokeSample`).
+  Future<void> copyHereOnceTold(
+    List<BitmapTile> tiles, {
+    Allocator blocks = malloc,
+  }) async {
+    final asked = [
+      for (final tile in tiles)
+        if (_slotNow(tile) case final slot?
+            when tile.isOnlyOnEngine && !slot.out && !slot.onItsWay)
+          (tile: tile, slot: slot),
+    ];
+    if (asked.isNotEmpty) {
+      await _copiedHereOnceTold(asked, blocks);
+    }
+  }
+
+  /// [asked]'s bytes copied here, each kept by its tile where it still
+  /// waits for them ([copyHereABatch] has the law).
+  Future<void> _copiedHereOnceTold(
+    List<({BitmapTile tile, _Slot slot})> asked,
+    Allocator blocks,
+  ) async {
     final tiles = [for (final (:tile, slot: _) in asked) tile];
     final block = blocks<Uint8>(tiles.length * gpuTileBytes);
     for (final (tile: _, :slot) in asked) {
       slot.onItsWay = true;
     }
     try {
-      final readout = held(
-        (hold) => pool.readout(hold.slotsOf(landedCel, tiles)),
+      final readout = await held(
+        (hold) => pool.readingOut(hold.slotsOf(landedCel, tiles)),
       );
       try {
-        await readout.mapping();
         readout.rows(
           block,
           offset: 0,
@@ -2047,8 +2095,6 @@ final GpuEngine _engine;
       }
       blocks.free(block);
     }
-    StrokeByTheSpan.did(StrokeDid.copied);
-    return asked.length == copyBatch;
   }
 
   /// Whether a rest copies [slot]'s tile ([copyHereABatch]): one with no

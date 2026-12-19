@@ -151,9 +151,9 @@ final class CanvasSelectionDocument {
   /// with the vertices, which outlive the layer that read it.
   SelectionCombineMode? _polygonCombine;
 
-  /// Whether [_polygonCombine] took a Shift held at the first vertex —
+  /// Whether [_polygonCombine] took the add held at the first vertex —
   /// set and cleared with it.
-  bool _polygonFoldsWithShift = false;
+  bool _polygonFoldsWithAdd = false;
 
   /// When the trace was last added to or taken back from, on one clock for
   /// every document: which of the open traces is the newest (`CanvasTraces`
@@ -255,19 +255,19 @@ class CanvasSelectionCommands extends ChangeNotifier {
   /// begun by a verb that folds nothing.
   SelectionCombineMode? get polygonCombine => _document._polygonCombine;
 
-  /// Whether [polygonCombine] took a Shift held at the first vertex.
-  bool get polygonFoldsWithShift => _document._polygonFoldsWithShift;
+  /// Whether [polygonCombine] took the add held at the first vertex.
+  bool get polygonFoldsWithAdd => _document._polygonFoldsWithAdd;
 
   /// [point] goes on the open trace; the FIRST vertex of a trace takes
-  /// [combine] with it ([polygonCombine]), and [foldsWithShift].
+  /// [combine] with it ([polygonCombine]), and [foldsWithAdd].
   void addPolygonPoint(
     CanvasPoint point, {
     SelectionCombineMode? combine,
-    bool foldsWithShift = false,
+    bool foldsWithAdd = false,
   }) {
     if (_document._polygonPoints.isEmpty) {
       _document._polygonCombine = combine;
-      _document._polygonFoldsWithShift = foldsWithShift;
+      _document._polygonFoldsWithAdd = foldsWithAdd;
     }
     _document._polygonPoints.add(point);
     _document._polygonRedo.clear();
@@ -417,7 +417,7 @@ class CanvasSelectionCommands extends ChangeNotifier {
     _document._polygonPoints.clear();
     _document._polygonRedo.clear();
     _document._polygonCombine = null;
-    _document._polygonFoldsWithShift = false;
+    _document._polygonFoldsWithAdd = false;
     notifySessionChanged();
   }
 

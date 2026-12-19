@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -23,8 +24,10 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import '../../helpers/cels_parked_cold.dart';
+import '../../helpers/settle_async.dart';
 
 /// 🚨Card an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read
 /// (12-16, 검증/메인PC's reading — 관제: 「③에서 잘라내기를 맨 앞에」): a copy
@@ -217,4 +220,187 @@ void main() {
       });
     }
   }
+
+
+  // 🗣️-Q3 a (유저 2026-12-17: 「다시 읽기 = 마저 한다 · 버튼 둘(취소 · 다시
+  // 읽기)」): pressed where the wait window stands, the take that stopped
+  // asks of the picture — and read again, it is carried to its end. Every
+  // board, a band of one block (a step taken under way) and of more.
+  group('pressed where the wait window stands', () {
+    /// [s]'s board [panel] made over a widget it presses through.
+    Future<ToolbarPanelContext> boardOf(
+      WidgetTester tester,
+      EditorSessionManager s,
+      ToolbarPanelContext Function(EditorSessionManager, BuildContext) panel,
+    ) async {
+      late BuildContext waitIn;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) {
+              waitIn = context;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      return panel(s, waitIn);
+    }
+
+    ToolbarPanelContext timeline(EditorSessionManager s, BuildContext c) =>
+        TimelineToolbarPanelContext(s, waitIn: c);
+    ToolbarPanelContext storyboard(EditorSessionManager s, BuildContext c) =>
+        StoryboardToolbarPanelContext(s, waitIn: c);
+
+    /// Row A's band from its first frame to [head].
+    void Function(EditorSessionManager) bandTo(int head) => (s) {
+      s.standOnRow(const LayerRowAddress(_a), frameIndex: 0);
+      s.updateFrameRangeSelectionDrag(
+        layerId: _a,
+        anchorIndex: 0,
+        headIndex: head,
+        spanRows: const [LayerRowAddress(_a)],
+      );
+    };
+
+    Finder way(String key) => find.byKey(ValueKey<String>('unread-cel-$key'));
+
+    for (final (board, pick, panel, holds) in [
+      (
+        'the frame board, a band of one block',
+        bandTo(1),
+        timeline,
+        (EditorSessionManager s) => s.clipboard.bankedRowLayerIds.isNotEmpty,
+      ),
+      (
+        'the frame board, a band of two',
+        bandTo(3),
+        timeline,
+        (EditorSessionManager s) => s.clipboard.bankedRowLayerIds.isNotEmpty,
+      ),
+      (
+        'the row board',
+        (EditorSessionManager s) => s.rowSelectionVerbs.beginRowSelection(
+          const LayerRowAddress(_a),
+        ),
+        timeline,
+        (EditorSessionManager s) => s.layerClipboard.hasLayerClipboard,
+      ),
+      (
+        'the cut board',
+        (EditorSessionManager s) => s
+          ..selectGlobalFrame(1)
+          ..selectTrackRow(_v),
+        storyboard,
+        (EditorSessionManager s) => s.cutClipboard.holdsCuts,
+      ),
+    ]) {
+      for (final (holding, away, named) in [
+        (
+          'a cel that would not read',
+          _a1Away,
+          () => AppText.strings.imIntoRowCell(_a.value, 1),
+        ),
+        (
+          'a block whose handwriting would not read',
+          _a1sHandwritingAway,
+          () => 'unread-cut-1 ${AppText.strings.memoryItemSheetInk}',
+        ),
+      ]) {
+        for (final lifted in [false, true]) {
+          final verb = lifted ? '잘라내기' : 'copy';
+
+          /// A [verb] off [board] of what holds [holding], pressed: the
+          /// window up over the press, and nothing taken while it asks.
+          Future<({_Away away, Project before})> asked(
+            WidgetTester tester,
+            EditorSessionManager s,
+          ) async {
+            final press = await boardOf(tester, s, panel);
+            pick(s);
+            // The frames a pick stands on warmed while every picture reads:
+            // what reaches past the miss here is the press, and only it.
+            await tester.runAsync(
+              () => s.playbackRig.prerenderScheduler.untilQuiet(),
+            );
+            final gone = away(s);
+            final before = s.repository.requireProject();
+            await tester.runAsync(
+              () async => (lifted ? press.cutPress : press.copyPress)!(),
+            );
+            expect(
+              await settleAsync(
+                tester,
+                () => way('read-again').evaluate().isNotEmpty,
+              ),
+              isTrue,
+              reason: 'the window asks of it',
+            );
+            expect(way('cancel'), findsOneWidget, reason: 'its two ways');
+            expect(
+              find.textContaining(named()),
+              findsOneWidget,
+              reason: 'the picture named as every such window names it',
+            );
+            expect(
+              identical(s.repository.requireProject(), before),
+              isTrue,
+              reason: 'nothing lifted while it asks',
+            );
+            expect(holds(s), isFalse, reason: 'nothing taken');
+            return (away: gone, before: before);
+          }
+
+          testWidgets('🚨$board: a $verb holding $holding asks — and read '
+              'again once it is back, the $verb is carried to its end', (
+            tester,
+          ) async {
+            final s = _session();
+            final (:away, :before) = await asked(tester, s);
+
+            away.back();
+            await tester.tap(way('read-again'));
+            expect(
+              await settleAsync(tester, () => holds(s)),
+              isTrue,
+              reason: 'the $verb carried on to its end',
+            );
+            expect(
+              away.store.readsAgainOf(away.key),
+              1,
+              reason: 'read again where it is kept',
+            );
+            expect(
+              await settleAsync(
+                tester,
+                () => way('read-again').evaluate().isEmpty,
+              ),
+              isTrue,
+              reason: 'the window gone',
+            );
+            expect(
+              identical(s.repository.requireProject(), before),
+              !lifted,
+              reason: lifted ? 'what it held lifted' : 'a copy changes nothing',
+            );
+          });
+
+          testWidgets('$board: a $verb holding $holding, cancelled at the '
+              'window, takes nothing', (tester) async {
+            final s = _session();
+            final (:away, :before) = await asked(tester, s);
+
+            await tester.tap(way('cancel'));
+            expect(
+              await settleAsync(tester, () => way('cancel').evaluate().isEmpty),
+              isTrue,
+            );
+            away.back();
+            expect(identical(s.repository.requireProject(), before), isTrue);
+            expect(holds(s), isFalse);
+          });
+        }
+      }
+    }
+  });
 }

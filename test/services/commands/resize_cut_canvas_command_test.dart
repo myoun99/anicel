@@ -1,6 +1,10 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/cels_a_step_names.dart';
+import 'package:gpu_engine/gpu_engine.dart' show gpuTileSide;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -28,9 +32,12 @@ import 'package:anicel/src/services/camera_pose_resolver.dart';
 import 'package:anicel/src/services/cut_frame_composite_plan.dart'
     show layerPlacementAt;
 import 'package:anicel/src/services/commands/resize_cut_canvas_command.dart';
+import 'package:anicel/src/services/command.dart';
 import 'package:anicel/src/services/history_manager.dart';
+import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/services/project_repository.dart';
 
+import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/placement_reading.dart' show nearPoint;
 import '../../helpers/surface_rgba_in_place.dart';
 
@@ -321,6 +328,21 @@ void main() {
       expect(_inkAt(store, 400, 300), isNonZero);
     });
 
+    // 🗣️-Q4 a (유저 2026-12-18: 「초기화는 그 셀 기록을 끊음」).
+    test('names to the history every cel of its cut', () {
+      final resize = command(
+        repository: _repository(),
+        store: _storeWithInkAt(x: 500, y: 400),
+        anchor: CanvasResizeAnchor.center,
+      )..execute();
+
+      expect(celsItNames(resize), {_frameKey()});
+      expect(
+        celsItNames(resize),
+        containsAll(celsItsFirstReadNames(resize, undo: true)),
+      );
+    });
+
     test('D5: the command COMPLETES the raster adoption — every cel '
         'carries the NEW canvas size for every anchor, with no widget '
         'half involved', () {
@@ -439,6 +461,168 @@ void main() {
         ),
         isTrue,
       );
+    });
+  });
+
+  // 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-
+  // read-Q3 a (유저 2026-12-17: 「취소는 아무것도 안 바꾼다」) — card ⓐ-2
+  // (공통 12-18): ↩️a resize over several cuts resized the first before
+  // the second's cels were read, and its undo put the first back.
+  group('🚨a resize over many cuts reads every cut\'s cels before it writes '
+      'any', () {
+    final target = _frameKey();
+    final other = _frameKey(cutId: 'cut-other');
+
+    BitmapSurface inked(CanvasSize size) {
+      final tileSize = gpuTileSide;
+      final pixels = Uint8List(tileSize * tileSize * 4);
+      for (var at = 3; at < pixels.length; at += 4) {
+        pixels[at] = 255;
+      }
+      return BitmapSurface(canvasSize: size, tileSize: tileSize).putTiles([
+        (
+          coord: TileCoord(x: 1, y: 1),
+          tile: BitmapTile(size: tileSize, pixels: pixels),
+        ),
+      ]);
+    }
+
+    /// Both cuts resized as one step, each cut's cel kept in a file.
+    ({ProjectRepository repository, BrushFrameStore store, Command step})
+    resized(HistoryManager history) {
+      final store = BrushFrameStore();
+      keepInAFile(store, {
+        target: inked(_targetCut.canvasSize),
+        other: inked(_otherCut.canvasSize),
+      });
+      final repository = _repository();
+      final step = oneStepOf('Resize', [
+        for (final (cut, size) in [
+          (_targetCut.id, const CanvasSize(width: 1720, height: 880)),
+          (_otherCut.id, const CanvasSize(width: 1080, height: 520)),
+        ])
+          ResizeCutCanvasCommand(
+            repository: repository,
+            cutId: cut,
+            canvasSize: size,
+            place: const PictureKeptTo(CanvasResizeAnchor.center),
+            brushFrameStore: store,
+          ),
+      ])!;
+      history.execute(step);
+      return (repository: repository, store: store, step: step);
+    }
+
+    /// Each cut's cel kept in a file as it stands — [away]'s since gone.
+    void keptWith(BrushFrameStore store, BrushFrameKey away) {
+      final kept = keepInAFile(store, {
+        for (final cel in [target, other]) cel: store.bakedSurfaceOrNull(cel)!,
+      });
+      File(kept[away]!.filePath).deleteSync();
+    }
+
+    List<CanvasSize> sizes(ProjectRepository repository) => [
+      for (final cut in repository.requireProject().tracks.single.cuts)
+        cut.canvasSize,
+    ];
+
+    test('its redo over a cel that would not read resizes no cut, and '
+        'stays to be taken', () {
+      final history = HistoryManager();
+      final (:repository, :store, step: _) = resized(history);
+      history.undo();
+      // The other cut's cel, the one a redo comes to last.
+      keptWith(store, other);
+      final before = sizes(repository);
+
+      expect(history.redo, throwsA(isA<CelUnreadableNow>()));
+      expect(sizes(repository), before, reason: 'no cut resized');
+      expect((history.undoCount, history.redoCount), (0, 1));
+    });
+
+    test('its undo over a cel that would not read puts back no cut, and '
+        'stays to be taken', () async {
+      final history = HistoryManager();
+      final (:repository, :store, :step) = resized(history);
+      // Parked, its undo reads each cel as it stands.
+      expect(
+        await (step as ParkableCommand).parkPayload(),
+        isTrue,
+        reason: '⛔premise: parked',
+      );
+      // The target cut's cel, the one an undo comes to last.
+      keptWith(store, target);
+      final before = sizes(repository);
+
+      expect(history.undo, throwsA(isA<CelUnreadableNow>()));
+      expect(sizes(repository), before, reason: 'no cut put back');
+      expect((history.undoCount, history.redoCount), (1, 0));
+    });
+
+    test('🚨its undo whose parked pictures are gone puts back no cut and '
+        'empties no cel, and stays to be taken — back, it goes', () async {
+      final history = HistoryManager();
+      final (:repository, :store, :step) = resized(history);
+      final shown = {
+        for (final cel in [target, other]) cel: store.bakedSurfaceOrNull(cel),
+      };
+      final room = Directory(SessionScratch.volatileFolder());
+      Set<String> files() => {
+        if (room.existsSync())
+          for (final file in room.listSync().whereType<File>()) file.path,
+      };
+      final had = files();
+      expect(
+        await (step as ParkableCommand).parkPayload(),
+        isTrue,
+        reason: '⛔premise: parked',
+      );
+      final parked = files().difference(had);
+      expect(parked, isNotEmpty, reason: '⛔premise: a file of its own');
+      for (final path in parked) {
+        File(path).renameSync('$path.away');
+      }
+      void back() {
+        for (final path in parked) {
+          if (File('$path.away').existsSync()) {
+            File('$path.away').renameSync(path);
+          }
+        }
+      }
+
+      addTearDown(back);
+      final before = sizes(repository);
+
+      // ⛔Mutation: read the cels alone first → the cuts go back to their
+      // sizes and the cel whose picture did not read is left empty
+      // (🔬probe 4c4ac804d).
+      expect(
+        history.undo,
+        throwsA(
+          isA<CelUnreadableNow>()
+              .having((miss) => miss.keptIn, 'kept in', CelKeptIn.runsRoom),
+        ),
+      );
+      expect(sizes(repository), before, reason: 'no cut put back');
+      expect((history.undoCount, history.redoCount), (1, 0));
+      for (final cel in [target, other]) {
+        expect(
+          identical(store.bakedSurfaceOrNull(cel), shown[cel]),
+          isTrue,
+          reason: 'no cel emptied',
+        );
+      }
+
+      back();
+      history.undo();
+      expect(sizes(repository), [_targetCut.canvasSize, _otherCut.canvasSize]);
+      for (final cel in [target, other]) {
+        expect(
+          store.bakedSurfaceOrNull(cel)!.tiles.values.where((t) => t.hasInk),
+          isNotEmpty,
+          reason: 'its picture put back',
+        );
+      }
     });
   });
 }

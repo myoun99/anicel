@@ -342,23 +342,45 @@ bool IsAMoveNoMouseMade(UINT message, WPARAM wparam,
 
 // 🔬F-718 (유저 2026-12-16 「출력버튼 누르면 윈도우 알림음 … 필요없어보이니
 // 관련 알림음 삭제」 — 관제: take away its cause, ⛔a guard on the sound).
-// A pen's tap reaches the view as the pen, and Windows sends its echo after
-// it — a press and a lift, marked, some 70 to 110 ms after the tip came up
-// (검증/서피스 12-17 02:13, a synthetic pen tap on 出力: the beep 71-111 ms
-// after the lift, the save dialog shown 113-154 ms after it, five of five; a
-// real mouse's click, none of five). The button the tap pressed opened a
-// window that blocks this one in between, so the echo lands on a window
-// Windows has disabled, and DefWindowProc answers the WM_SETCURSOR it sends
-// for that click (HTERROR, a button going down) with MessageBeep — the
-// answer to a click no one made. The echo is no input (F-400: the engine
-// drops a marked press, PenEchoes the rest); this is the one place Windows
-// answers it before anything of the app's can drop it. A real mouse's click
-// on the blocked window still beeps and flashes the dialog.
-// ⚠️MY READING, for the Surface to measure: that the mark read while Windows
-// sends WM_SETCURSOR is the echo's — no page of Microsoft's says.
-bool IsAnEchoOnABlockedWindow(LPARAM set_cursor) {
-  return LOWORD(set_cursor) == HTERROR &&
-         IsMouseButtonDown(HIWORD(set_cursor)) && MadeFromAPointer();
+// A pen's tap reaches the view as pointer messages, and Windows sends its
+// mouse echo after them — a press and a lift. The button the tap pressed
+// opened a window that blocks this one before the echo came (검증/서피스
+// 12-17 02:13, a synthetic pen tap on 出力: the beep 71-111 ms after the
+// lift, the save dialog shown after it, five of five; a real mouse's click,
+// none of five), so Windows hands the echo to no window: it sends this one,
+// disabled, WM_SETCURSOR for each half of it (HTERROR, the button going down,
+// then up), and DefWindowProc answers the down with MessageBeep — the answer
+// to a click no one made. The echo is no input (F-400: the engine drops a
+// marked press, PenEchoes the rest); this is the one place Windows answers it
+// before anything of the app's can drop it.
+//
+// That WM_SETCURSOR carries nothing of the echo — no mark, no source — and a
+// real mouse's click on the blocked window brings the very same (검증/서피스
+// 12-17 04:22, a test window of this runner's shape: extra 0, source 0/0,
+// either way; the mark reads only while a window that hears takes the echo's
+// own messages). What tells them apart is the order: the echo is owed by the
+// lift the view heard last ([echo_owed_]), and a real mouse owes nothing.
+// ↩️cefbf0a49 read the mark at the WM_SETCURSOR and changed nothing (검증/
+// 서피스 04:18, still five of five) — and compared the hit test unsigned.
+// ⚠️MY READING, not measured: a finger's tap owes its echo as a pen's does
+// (MadeFromAPointer's two marks).
+
+// Whether |message| is a pen or a finger coming up off the view — a lift
+// whose echo Windows sends after it.
+bool IsATapsLift(UINT message, WPARAM wparam) {
+  POINTER_INPUT_TYPE type = PT_POINTER;
+  return message == WM_POINTERUP &&
+         ::GetPointerType(GET_POINTERID_WPARAM(wparam), &type) &&
+         (type == PT_PEN || type == PT_TOUCH);
+}
+
+// Whether |set_cursor| — a WM_SETCURSOR's LPARAM — is half a click on this
+// window while it is disabled: the hit test HTERROR (signed: LOWORD reads it
+// 0xFFFE), and a button going down or up.
+bool IsAClickOnABlockedWindow(LPARAM set_cursor) {
+  const UINT mouse = HIWORD(set_cursor);
+  return static_cast<short>(LOWORD(set_cursor)) == HTERROR &&
+         (IsMouseButtonDown(mouse) || IsMouseButtonUp(mouse));
 }
 
 // Puts the property on |window|, or takes it off.
@@ -640,12 +662,18 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       break;
     }
     case WM_SETCURSOR:
-      // The view's own goes to DefWindowProc, which asks this window first.
-      if (IsAnEchoOnABlockedWindow(lparam)) {
+      // The echo a lift owes, handed to no window: both its halves are
+      // answered here, and its lift pays it.
+      if (echo_owed_ && IsAClickOnABlockedWindow(lparam)) {
+        echo_owed_ = !IsMouseButtonUp(HIWORD(lparam));
         return TRUE;
       }
       break;
     case WM_ENABLE:
+      if (wparam) {
+        // A window that hears again is owed no echo of a lift before it.
+        echo_owed_ = false;
+      }
       if (wparam && flutter_controller_) {
         flutter_controller_->engine()->messenger()->Send(
             kWindowHearsAgainChannel, nullptr, 0);
@@ -704,6 +732,12 @@ LRESULT CALLBACK FlutterWindow::LetGoWithWindows(HWND view, UINT message,
   } else if (IsMouseButtonDown(message) || IsMouseButtonUp(message)) {
     self->pointer_press_held_ =
         IsMouseButtonDown(message) && MadeFromAPointer();
+    // A lift reached the view: an echo owed came to a window that hears.
+    if (IsMouseButtonUp(message)) {
+      self->echo_owed_ = false;
+    }
+  } else if (IsATapsLift(message, wparam)) {
+    self->echo_owed_ = true;
   } else if (IsAMoveNoMouseMade(message, wparam, self->pointer_press_held_)) {
     return 0;
   } else if (IsKeyMessage(message)) {

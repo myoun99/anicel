@@ -21,6 +21,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
 
+import '../../helpers/a_bar_that_has_learned_its_cuts.dart';
 import '../../helpers/cels_kept_in_a_file.dart';
 
 /// 유저 2026-10-16 (frame-picture-indicator-Q1 b): 「a + 그 셀이 있는 타임라인
@@ -121,6 +122,7 @@ void main() {
       'run does not wait for it', (tester) async {
     await tester.runAsync(() async {
       final s = session();
+      learnEveryCutOf(s);
       loseTheCelsFile(s);
       final budget = s.playbackRig.playbackCache;
       expect(
@@ -143,6 +145,7 @@ void main() {
       'again', (tester) async {
     await tester.runAsync(() async {
       final s = session();
+      learnEveryCutOf(s);
       loseTheCelsFile(s);
       final stack = s.layerStack;
       final layer = s.layerById(layerId)!;
@@ -184,6 +187,7 @@ void main() {
   ) async {
     await tester.runAsync(() async {
       final s = session();
+      learnEveryCutOf(s);
       loseTheCelsFile(s);
       await readTheCel(s);
       final store = s.renderCaches.brushFrameStore;
@@ -216,6 +220,7 @@ void main() {
   ) async {
     await tester.runAsync(() async {
       final s = session(withRowB: true);
+      learnEveryCutOf(s);
       loseTheCelsFile(s);
       await readTheCel(s);
       final stack = s.layerStack;

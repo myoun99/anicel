@@ -1677,18 +1677,39 @@ fn map_host_oom_and_ioca_err(err: vk::Result) -> crate::DeviceError {
     map_host_oom_err(err)
 }
 
-/// Maps
+/// Maps a `vkCreate*Pipelines` failure of a pipeline of `stages`: the
+/// pipeline refused, the device standing — but where the driver says it
+/// lost the device (VK_ERROR_DEVICE_LOST).
 ///
-/// - VK_ERROR_OUT_OF_HOST_MEMORY
-/// - VK_ERROR_OUT_OF_DEVICE_MEMORY
-/// - VK_PIPELINE_COMPILE_REQUIRED_EXT
-/// - VK_ERROR_INVALID_SHADER_NV
-fn map_pipeline_err(err: vk::Result) -> crate::DeviceError {
-    // We don't use VK_EXT_pipeline_creation_cache_control
-    // VK_PIPELINE_COMPILE_REQUIRED_EXT
-    // We don't use VK_NV_glsl_shader
-    // VK_ERROR_INVALID_SHADER_NV
-    map_host_device_oom_err(err)
+/// ANICEL (board fx-plugin-sdk-publish, 검증/메인PC 2026-12-17 09:28–09:33,
+/// a Galaxy Tab S9's Adreno): the driver could not compile a plugin's
+/// compute pipeline (logcat 「Shader compilation failed for shaderType: 5」),
+/// and upstream's mapping here made that [`crate::DeviceError::Unexpected`]
+/// — which wgpu-core takes for a lost device (`Device::handle_hal_error`).
+/// So one plugin took the canvas down; the app's check before installing
+/// it saw no error, as a loss reaches no error scope, and installed it;
+/// and the app could not say why its device had gone. D3D12 refuses such
+/// a pipeline out loud, the device standing (dx12/device.rs,
+/// `PipelineError::Linkage`): this is that law here. Public for the
+/// engine's tests (gpu_engine, platform/vulkan_tests.rs).
+pub fn map_pipeline_err(err: vk::Result, stages: wgt::ShaderStages) -> crate::PipelineError {
+    match err {
+        vk::Result::ERROR_DEVICE_LOST => crate::PipelineError::Device(get_lost_err()),
+        refused => crate::PipelineError::Linkage(
+            stages,
+            format!("the driver did not make the pipeline: {refused}"),
+        ),
+    }
+}
+
+/// ANICEL: the stages, as wgpu names them, of a pipeline made of `made` —
+/// what one the driver would not make was ([`map_pipeline_err`]). Public
+/// for the engine's tests too.
+pub fn stages_named(made: &[vk::PipelineShaderStageCreateInfo<'_>]) -> wgt::ShaderStages {
+    wgt::ShaderStages::all()
+        .iter()
+        .filter(|stage| made.iter().any(|info| info.stage == conv::map_shader_stage(*stage)))
+        .fold(wgt::ShaderStages::NONE, |named, stage| named | stage)
 }
 
 /// Returns [`crate::DeviceError::Unexpected`] or panics if the `internal_error_panic`

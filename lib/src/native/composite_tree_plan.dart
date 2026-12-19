@@ -211,9 +211,13 @@ void planCompositeTree(
 /// posed row's ([_TreePlan._bufferOf]). So a row a posed lens reads as its
 /// map lays what its chain put on the canvas, and runs it once. 🔜Where a
 /// map's rows may read maps, the space a chain runs in joins the number.
+///
+/// [keeps] says whether the hold keeps what a node's chain put — the
+/// engine lays that and runs none of it ([_TreePlan._underAHold]).
 typedef ChainHolding = ({
   GpuHeldChains held,
   int? Function(CompositeNode<EngineRow> node) idOf,
+  bool Function(CompositeNode<EngineRow> node) keeps,
 });
 
 class _TreePlan {
@@ -227,9 +231,52 @@ class _TreePlan {
   /// for them, each drawn as if off.
   final PlanPlugins? plugins;
 
-  /// Whether the chain last asked for ([_chainOf]) has a plug-in's step
-  /// drawn as if off: no picture to hold ([_hold]).
-  bool _chainHasAStepOff = false;
+  /// How many steps run apart were drawn as if off so far — still to be
+  /// run, or failed ([_stepApart]): a node whose laying drew one has no
+  /// picture to hold ([_within]).
+  ///
+  /// 🚨COUNTED OVER ALL A NODE LAYS (캔버스 베이스 2026-12-18): its
+  /// children, the rows its blur map reads and their chains too — what it
+  /// holds is made of them. ↩️A flag the chain last asked for set till
+  /// then: a map row's chain asked for inside a lens's cleared it, and the
+  /// row was held as its chain ran with a plug-in of the map off — and laid
+  /// from that hold once the plug-in had run
+  /// (lens-blur-sends-every-band-in-one-submit).
+  int _stepsOff = 0;
+
+  /// Whether what is being laid lies under a hold that keeps what a node
+  /// over it put ([ChainHolding.keeps]): the engine lays that, and runs
+  /// none of what is under it — so no step run apart there is met
+  /// ([_stepApart]).
+  ///
+  /// 🚨★A HELD PICTURE MEETS NONE OF ITS STEPS (lens-blur-sends-every-
+  /// band-in-one-submit, 캔버스 베이스 2026-12-18): a step met is run, and
+  /// one under a hold, whose chain the engine does not run, ran for no one
+  /// — a folder's step at every recording, its source no row's
+  /// ([PluginStepSource]). 🔬S5_BA cut 353's folder under a lens, its
+  /// frames made ahead: 29.9–30.8 s with the folder's chain run at each,
+  /// 8.0–8.5 s held (Surface Pro 11, `FramePictures.aheadNodes`).
+  bool _underAHold = false;
+
+  /// [lay] — what lays [shows], or what is under it, and the chain, if
+  /// any, [shows]'s picture is laid through — under the hold that keeps
+  /// what it put, where one does ([_underAHold]); that chain held as what
+  /// [shows] is where each step run apart [lay] met drew ([_stepsOff]).
+  void _within(CompositeNode<EngineRow>? shows, int? Function() lay) {
+    final outer = _underAHold;
+    final keeps = holding?.keeps;
+    _underAHold = outer || (shows != null && keeps != null && keeps(shows));
+    final off = _stepsOff;
+    final int? chain;
+    try {
+      chain = lay();
+    } finally {
+      _underAHold = outer;
+    }
+    if (_stepsOff == off) {
+      _hold(chain, shows);
+    }
+  }
 
   GpuPlan get plan => _tiles.plan;
   ui.Rect get paper => _tiles.paper;
@@ -320,7 +367,7 @@ class _TreePlan {
     int mode,
     _Reads reads,
     CompositeNode<EngineRow> shows,
-  ) {
+  ) => _within(shows, () {
     plan.open();
     _lay(group.children);
     final (:chain, keys: _, :colour) = _chainOf(
@@ -329,14 +376,14 @@ class _TreePlan {
       space: _space,
       reads: reads,
     );
-    _hold(chain, shows);
     plan.close(
       opacity: strengthOf(group.opacity),
       mode: mode,
       chain: chain,
       matrix: _matrixOf(_tinted(colour, group.tint)),
     );
-  }
+    return chain;
+  });
 
   /// [colour] — what a chain's colour folds to — with an onion ghost's
   /// [tint] LAST, over the finished pixel: the ghost is the row as the
@@ -358,7 +405,7 @@ class _TreePlan {
     CompositeAdjustment<EngineRow> adjustment,
     _Reads reads,
     CompositeNode<EngineRow> shows,
-  ) {
+  ) => _within(shows, () {
     final CompositeAdjustment(:children, :effects, :mix) = adjustment;
     plan.open();
     _lay(children);
@@ -378,7 +425,7 @@ class _TreePlan {
         mode: GpuBlend.normal,
         matrix: _matrixOf(lerpColorMatrixFromIdentity(colour, mix)),
       );
-      return;
+      return null;
     }
     final (:chain, keys: _, :colour) = _chainOf(
       effects,
@@ -386,12 +433,12 @@ class _TreePlan {
       space: _space,
       reads: reads,
     );
-    _hold(chain, shows);
     if (chain != null && mix < 1) {
       plan.chainMix(chain, strengthOf(mix), head: true);
     }
     plan.close(mode: GpuBlend.normal, chain: chain, matrix: _matrixOf(colour));
-  }
+    return chain;
+  });
 
   /// [clip]'s base and its scope opened on it, closed atop it, the two
   /// closed at the base's strength in [mode].
@@ -421,7 +468,7 @@ class _TreePlan {
       return;
     }
     if (row.surface.tiles.isNotEmpty || row.held.isNotEmpty) {
-      _hold(_picture(row, mode, reads, pose), shows);
+      _within(shows, () => _picture(row, mode, reads, pose));
     }
     if (row.mark case final mark?) {
       _mark(mark, pose.posed);
@@ -561,7 +608,6 @@ class _TreePlan {
     List<KeyRgbaTables> keyedBy = const [],
     Object? source,
   }) {
-    _chainHasAStepOff = false;
     final steps = resolveCompositeEffectPlan(effects, paper: paper);
     final carried = paintedEffectsOf(steps.finalEffects);
     final last = carried.lastIndexWhere((painted) => painted is! PaintedColour);
@@ -589,29 +635,29 @@ class _TreePlan {
       if (keyedFirst) (chain) => plan.chainKeys(chain, _keyRunOf(keyedBy)),
     ];
     for (final step in steps.preSteps) {
-      switch (step.lead) {
-        case PluginEffect(:final effect):
-          // The step's effect is the chain's own, met in its order.
+      final lead = step.lead;
+      if (lead case ShadedEffect(:final effect)
+          when effectReadsRow(effect) != null) {
+        from = null;
+      }
+      switch (_apartOf(lead, picture, space: space, reads: reads)) {
+        case (:final effect, :final run):
+          // Its effect the chain's own, met in its order: what it reads is
+          // made of what [from] was under the effects since, and what it
+          // made is what the next reads.
           final at = effects.indexWhere(
             (each) => identical(each, effect),
             since,
           );
-          final ran = _pluginStep(
-            effect,
-            picture,
-            from: from == null
-                ? null
-                : _stepSourceOf(from, effects.sublist(since, at)),
-          );
+          final ran = run(switch (from) {
+            null => null,
+            final from => _stepSourceOf(from, effects.sublist(since, at)),
+          });
           ops.addAll(ran.ops);
           from = ran.made;
           since = at + 1;
-        case final lead:
-          if (lead case ShadedEffect(:final effect)
-              when effectReadsRow(effect) != null) {
-            from = null;
-          }
-          ops.addAll(_opsOf(lead, picture, space: space, reads: reads));
+        case null:
+          ops.addAll(_opsOf(lead, picture));
       }
       for (final painted in paintedEffectsOf(step.then)) {
         ops.add(_paintedOp(painted, reads: picture, puts: picture));
@@ -693,10 +739,7 @@ class _TreePlan {
   /// number.
   void _hold(int? chain, CompositeNode<EngineRow>? shows) {
     final holding = this.holding;
-    if (chain == null ||
-        shows == null ||
-        holding == null ||
-        _chainHasAStepOff) {
+    if (chain == null || shows == null || holding == null) {
       return;
     }
     if (holding.idOf(shows) case final id?) {
@@ -741,17 +784,15 @@ class _TreePlan {
     );
   }
 
-  /// The ops [lead] lays on a chain whose picture is [picture], in
-  /// [space], reading the rows [reads] draw ([_leadOpsOf]) — and what they
-  /// made laid over what they were handed where its effect lays less than
-  /// all of it ([ResolvedLayerEffect.effectOpacity]): one op each.
+  /// The ops [lead] lays on a chain whose picture is [picture]
+  /// ([_leadOpsOf]) — and what they made laid over what they were handed
+  /// where its effect lays less than all of it
+  /// ([ResolvedLayerEffect.effectOpacity]): one op each.
   List<void Function(int chain)> _opsOf(
     EffectStepLead? lead,
-    (int, int, int, int) picture, {
-    required LayerPlacement? space,
-    required _Reads reads,
-  }) {
-    final ops = _leadOpsOf(lead, picture, space: space, reads: reads);
+    (int, int, int, int) picture,
+  ) {
+    final ops = _leadOpsOf(lead, picture);
     final share = switch (lead) {
       ShadedEffect(:final effect) ||
       PaperEdgeEffect(:final effect) => effect.effectOpacity,
@@ -766,13 +807,12 @@ class _TreePlan {
       (chain) => plan.chainMix(chain, strengthOf(share));
 
   /// The ops [lead] lays — none for none, nor where it changes no pixel
-  /// there.
+  /// there. A step run apart lays none here: it is met before, and mixes
+  /// what it made itself ([_apartOf]).
   List<void Function(int chain)> _leadOpsOf(
     EffectStepLead? lead,
-    (int, int, int, int) picture, {
-    required LayerPlacement? space,
-    required _Reads reads,
-  }) => switch (lead) {
+    (int, int, int, int) picture,
+  ) => switch (lead) {
     null => const [],
     KeyRun(:final keys) => [(chain) => plan.chainKeys(chain, _keysOf(keys))],
     // In the chain's own pixels, as its plate and its paper are.
@@ -781,18 +821,7 @@ class _TreePlan {
       paper: paper,
     )) {
       [] => const [],
-      // Its row sums are the engine lens blur's own.
-      [final IrisGatherPass gather] => [
-        (chain) => _lens(
-          chain,
-          gather,
-          picture,
-          drawn: switch (reads[effectReadsRow(effect)]) {
-            null => null,
-            final nodes => (nodes: nodes, space: space),
-          },
-        ),
-      ],
+      [IrisGatherPass()] => throw StateError('a camera lens blur runs apart'),
       final passes => [
         (chain) => _line(
           chain,
@@ -806,7 +835,7 @@ class _TreePlan {
       null => const [],
       final blur => [(chain) => _onThePaper(chain, blur, picture)],
     },
-    PluginEffect(:final effect) => _pluginStep(effect, picture).ops,
+    PluginEffect() => throw StateError('a plug-in runs apart'),
   };
 
   /// What a step's input is made of: [source], the [before] effects run
@@ -820,22 +849,77 @@ class _TreePlan {
     reach: resolveCompositeEffectPlan(before, paper: paper).outsetPixels,
   );
 
-  /// [effect]'s step: the host's, run over [picture] as the chain has come
-  /// to it, a round of the plan each ([plugins], 🗣️I-132-Q34 a) — what it
-  /// made laid in place of what came before it once it has, and the chain
-  /// read there until. As if off where no route waits for it. [from] says
-  /// what the picture is made of, where the plan can say; `made` is what
-  /// it made, once it has — its tiles, laid where they lie.
-  ({List<void Function(int chain)> ops, FxPluginTiles? made}) _pluginStep(
+  /// [effect]'s step run apart — a plug-in's, a lens blur's — over
+  /// [picture] as the chain has come to it, a round of the plan each
+  /// ([plugins], 🗣️I-132-Q34 a): what it made laid in place of what came
+  /// before it once it has, the chain read there till then through the op
+  /// [meets] gives — its step's input what it makes of that read. As if
+  /// off where no route waits for it; met by none under a hold
+  /// ([_underAHold]). [from] says what the picture is made of, where the
+  /// plan can say; `made` is what it made, once it has — its tiles, laid
+  /// where they lie.
+  ///
+  /// 🚨WHAT IT READS IS MET BEFORE IT (캔버스 베이스 2026-12-18): its step's
+  /// input is what [meets] gives with the read — a blur map's rows laid
+  /// then, their own steps met ahead of the step that reads them, as a step
+  /// met later in a chain is run over what the one before made
+  /// (`FxPluginStages`). ↩️Laid with the chain's ops till then, after it: a
+  /// lens over a map whose row runs a plug-in ran first, over the map with
+  /// the plug-in off, and what it made so was kept.
+  _Apart _stepApart(
     ResolvedLayerEffect effect,
     (int, int, int, int) picture, {
+    required _Meets meets,
     PluginStepSource? from,
   }) {
     final plugins = this.plugins;
     if (plugins == null) {
-      _chainHasAStepOff = true;
+      _stepsOff += 1;
       return (ops: const [], made: null);
     }
+    if (_underAHold) {
+      plugins.steps.held(effect);
+      return (ops: [plan.chainStepHeld], made: null);
+    }
+    final (left, top, right, bottom) = picture;
+    final (:reads, :input) = meets(
+      GpuChainRead(plugins.composite.engine),
+      plugins,
+    );
+    final step = plugins.steps.stepOf(
+      effect,
+      input,
+      width: right - left,
+      height: bottom - top,
+      paper: paper.shift(ui.Offset(-left.toDouble(), -top.toDouble())),
+      ofThePensFrame: plugins.ofThePensFrame,
+      from: from,
+    );
+    final made = step.made;
+    if (!step.ran || made == null) {
+      // Drawn as if off: a picture to hold is one each of whose steps drew
+      // — what a step under a hold is told ([PluginSteps.held]).
+      _stepsOff += 1;
+      return (ops: [if (!step.ran) reads], made: null);
+    }
+    return (
+      ops: [
+        (chain) => plan.chainPut(
+          chain,
+          _tiles.setOrNone(EngineTileLedger.landedCel, made),
+        ),
+      ],
+      made: made,
+    );
+  }
+
+  /// [effect]'s plug-in's step ([_stepApart]): the host's, over the chain's
+  /// picture straight and rounded as its SDK reads it, and the rows its
+  /// layer values name.
+  _StepRun _pluginStep(
+    ResolvedLayerEffect effect,
+    (int, int, int, int) picture,
+  ) {
     final (left, top, right, bottom) = picture;
     // Its first pixel from the paper's, on whole pixels as the plug-in
     // runs over them.
@@ -843,49 +927,152 @@ class _TreePlan {
       left: (left - paper.left).round(),
       top: (top - paper.top).round(),
     );
-    final read = GpuChainRead(plugins.engine);
-    final step = plugins.steps.stepOf(
+    return (from) => _stepApart(
       effect,
-      EngineFxPluginInput(
-        read,
-        picture: (
-          left: fromThePaper.left,
-          top: fromThePaper.top,
-          width: right - left,
-          height: bottom - top,
-        ),
-        paperOnTheGrid: (left - fromThePaper.left, top - fromThePaper.top),
-      ),
-      width: right - left,
-      height: bottom - top,
-      paper: paper.shift(ui.Offset(-left.toDouble(), -top.toDouble())),
-      ofThePensFrame: plugins.ofThePensFrame,
+      picture,
       from: from,
-    );
-    if (!step.ran) {
-      _chainHasAStepOff = true;
-      final rows = [
-        for (final (:lineage, :tiles) in plugins.steps.rowsOf(effect))
-          _tiles.setOrNone(lineage, tiles),
-      ];
-      return (
-        ops: [(chain) => plan.chainRead(chain, read, rows: rows)],
-        made: null,
-      );
-    }
-    return switch (step.made) {
-      null => (ops: const [], made: null),
-      final made => (
-        ops: [
-          (chain) => plan.chainPut(
-            chain,
-            _tiles.setOrNone(EngineTileLedger.landedCel, made),
+      meets: (read, plugins) => (
+        // Its rows are their own pixels, no step's (🗣️I-132-Q32 b): laid
+        // with the op, only where the step is still to run.
+        reads: (chain) => plan.chainRead(
+          chain,
+          read,
+          rows: [
+            for (final (:lineage, :tiles) in plugins.steps.rowsOf(effect))
+              _tiles.setOrNone(lineage, tiles),
+          ],
+        ),
+        input: EngineFxPluginInput(
+          read,
+          picture: (
+            left: fromThePaper.left,
+            top: fromThePaper.top,
+            width: right - left,
+            height: bottom - top,
           ),
-        ],
-        made: made,
+          paperOnTheGrid: (left - fromThePaper.left, top - fromThePaper.top),
+        ),
       ),
-    };
+    );
   }
+
+  /// [effect]'s camera lens blur — [gather], its iris gathered out of its
+  /// row sums, the engine lens blur's own — run apart ([_stepApart]) over
+  /// [picture], the paper it repeats past it cut to the picture, laid
+  /// against what it read at its effect's opacity ([LensStepInput]): its
+  /// read keeps the picture unrounded and the blur map the row [drawn]
+  /// draw. Where none draw it, the row it names is none of the cut's, and
+  /// it blurs at its whole radius ([IrisGatherPass.unmapped]).
+  ///
+  /// 🗣️lens-blur-sends-every-band-in-one-submit-Q1 a (유저 2026-12-18):
+  /// 「렌즈도 플러그인처럼 따로 돈다(항상)」 — 🔬Galaxy Tab, a lens of radius
+  /// 497.7 laid in the chain held the engine 16 s, past 30 with a fringe:
+  /// an ANR, and the device dropped (검증/메인PC 12-18). ↩️Laid in the chain
+  /// (`GpuPlan.chainLens`) till then.
+  _StepRun _lensStep(
+    ResolvedLayerEffect effect,
+    IrisGatherPass gather,
+    (int, int, int, int) picture, {
+    required _Drawn? drawn,
+  }) {
+    final paper = gather.paper;
+    final cut = paper == null ? null : _cutOf(paper.rect, picture);
+    if (paper != null && cut == null) {
+      return (_) => (ops: [_nothingLeft], made: null);
+    }
+    final IrisGatherPass(:iris, :light, :map) = drawn == null
+        ? gather.unmapped
+        : gather;
+    final (:rotation, :halfSide, :side) = irisTurnsOf(
+      sides: iris.sides,
+      rotation: iris.rotation,
+    );
+    final lens = (
+      sides: iris.sides,
+      roundness: iris.roundness,
+      aspect: iris.aspect,
+      turn: rotation,
+      halfSide: halfSide,
+      side: side,
+      radius: gather.radius,
+      fringe: iris.fringe,
+      // Read as the picture is stored, nothing boosted, where it reads no
+      // light of its own (cameraLensBlurPasses).
+      gain: light?.gain ?? 0,
+      threshold: light?.threshold ?? 1,
+      saturation: light?.saturation ?? 0,
+      linear: light?.linear ?? false,
+      paper: switch ((paper, cut)) {
+        (final paper?, final cut?) => (rect: cut, edge: _edgeOf(paper.edge)),
+        _ => null,
+      },
+    );
+    return (from) => _stepApart(
+      effect,
+      picture,
+      from: from,
+      meets: (read, plugins) {
+        // Its map's rows laid as it is met, their steps ahead of it.
+        final drawnMap = switch ((map, drawn)) {
+          (final map?, final drawn?) => _mapDrawn(drawn, map),
+          _ => null,
+        };
+        return (
+          reads: (chain) =>
+              plan.chainRead(chain, read, map: drawnMap, unrounded: true),
+          input: LensStepInput(
+            read,
+            composite: plugins.composite,
+            picture: picture,
+            lens: lens,
+            mix: strengthOf(effect.effectOpacity),
+          ),
+        );
+      },
+    );
+  }
+
+  /// [lead]'s step run apart, where it is one — a plug-in's, a camera lens
+  /// blur's, its iris gathered out of its row sums: its effect, and its run
+  /// over what its picture is made of ([_stepApart]).
+  ({ResolvedLayerEffect effect, _StepRun run})? _apartOf(
+    EffectStepLead? lead,
+    (int, int, int, int) picture, {
+    required LayerPlacement? space,
+    required _Reads reads,
+  }) => switch (lead) {
+    PluginEffect(:final effect) => (
+      effect: effect,
+      run: _pluginStep(effect, picture),
+    ),
+    ShadedEffect(:final effect) => switch (shadedPassesOf(
+      effect,
+      paper: paper,
+    )) {
+      [final IrisGatherPass gather] => (
+        effect: effect,
+        run: _lensStep(
+          effect,
+          gather,
+          picture,
+          drawn: _drawnOf(effect, reads, space),
+        ),
+      ),
+      _ => null,
+    },
+    _ => null,
+  };
+
+  /// The rows [effect]'s blur map reads as [reads] draw them, in [space] —
+  /// none where it reads none of them.
+  static _Drawn? _drawnOf(
+    ResolvedLayerEffect effect,
+    _Reads reads,
+    LayerPlacement? space,
+  ) => switch (reads[effectReadsRow(effect)]) {
+    null => null,
+    final nodes => (nodes: nodes, space: space),
+  };
 
   /// A key chain of [keys], one run of them: the tables the CPU walks
   /// them by, a set at a time ([keyRgbaTablesOf]).
@@ -910,11 +1097,24 @@ class _TreePlan {
   /// [rect], a paper on whole pixels, cut out of [picture] — or null where
   /// none of it is there, [chain] then left with nothing: the cut leaves
   /// nothing.
-  // The one cut of the paper out of a chain's picture — a Gaussian's
-  // ([_onThePaper]), a lens's ([_lens]) and a blur along a way's ([_line]),
-  // made one at the third (rule of three, I-226 ④c).
   (int, int, int, int)? _cutOrNothing(
     int chain,
+    ui.Rect rect,
+    (int, int, int, int) picture,
+  ) {
+    final cut = _cutOf(rect, picture);
+    if (cut == null) {
+      _nothingLeft(chain);
+    }
+    return cut;
+  }
+
+  /// [rect], a paper on whole pixels, cut out of [picture] — or null where
+  /// none of it is there: the cut leaves nothing ([_nothingLeft]).
+  // The one cut of the paper out of a chain's picture — a Gaussian's
+  // ([_onThePaper]), a lens's ([_lensStep]) and a blur along a way's
+  // ([_line]), made one at the third (rule of three, I-226 ④c).
+  static (int, int, int, int)? _cutOf(
     ui.Rect rect,
     (int, int, int, int) picture,
   ) {
@@ -926,11 +1126,13 @@ class _TreePlan {
       math.min(rect.bottom.toInt(), bottom),
     );
     if (cut case (final l, final t, final r, final b) when l >= r || t >= b) {
-      plan.chainMatrix(chain, List.filled(20, 0));
       return null;
     }
     return cut;
   }
+
+  /// [chain] left with nothing: what a cut of none of its picture puts.
+  void _nothingLeft(int chain) => plan.chainMatrix(chain, List.filled(20, 0));
 
   /// [blur] on [chain] over the paper on whole pixels cut out of
   /// [picture], its edge repeated past it and nothing put outside it, as
@@ -963,60 +1165,6 @@ class _TreePlan {
         for (final pass in passes) _lineOf(pass),
       ], edge: _edgeOf(edge));
     }
-  }
-
-  /// [gather] — a camera lens blur's iris gathered out of its row sums —
-  /// on [chain] over [picture], the paper it repeats past it cut to the
-  /// picture. Its blur map is the row [drawn] draw; where none draw it, the
-  /// row it names is none of the cut's, and it blurs at its whole radius
-  /// ([IrisGatherPass.unmapped]).
-  void _lens(
-    int chain,
-    IrisGatherPass gather,
-    (int, int, int, int) picture, {
-    required _Drawn? drawn,
-  }) {
-    final paper = gather.paper;
-    final (int, int, int, int)? cut;
-    if (paper == null) {
-      cut = null;
-    } else {
-      cut = _cutOrNothing(chain, paper.rect, picture);
-      if (cut == null) {
-        return;
-      }
-    }
-    final IrisGatherPass(:iris, :light, :map) = drawn == null
-        ? gather.unmapped
-        : gather;
-    final read = switch ((map, drawn)) {
-      (final map?, final drawn?) => _mapDrawn(drawn, map),
-      _ => null,
-    };
-    final (:rotation, :halfSide, :side) = irisTurnsOf(
-      sides: iris.sides,
-      rotation: iris.rotation,
-    );
-    plan.chainLens(chain, picture, (
-      sides: iris.sides,
-      roundness: iris.roundness,
-      aspect: iris.aspect,
-      turn: rotation,
-      halfSide: halfSide,
-      side: side,
-      radius: gather.radius,
-      fringe: iris.fringe,
-      // Read as the picture is stored, nothing boosted, where it reads no
-      // light of its own (cameraLensBlurPasses).
-      gain: light?.gain ?? 0,
-      threshold: light?.threshold ?? 1,
-      saturation: light?.saturation ?? 0,
-      linear: light?.linear ?? false,
-      paper: switch ((paper, cut)) {
-        (final paper?, final cut?) => (rect: cut, edge: _edgeOf(paper.edge)),
-        _ => null,
-      },
-    ), map: read);
   }
 
   /// The blur map [map] reads of the row [drawn] draw: drawn alone, as it
@@ -1193,6 +1341,22 @@ typedef _Drawn = ({
   List<CompositeNode<EngineRow>> nodes,
   LayerPlacement? space,
 });
+
+/// What a step run apart lays on its chain, and what it made, once it has
+/// ([_TreePlan._stepApart]).
+typedef _Apart = ({List<void Function(int chain)> ops, FxPluginTiles? made});
+
+/// A step run apart over what its picture is made of, where the plan can
+/// say ([_TreePlan._stepApart]).
+typedef _StepRun = _Apart Function(PluginStepSource? from);
+
+/// What a step run apart meets of [read], the chain read where it runs:
+/// the op that reads it there, and its step's input of it.
+typedef _Meets =
+    ({void Function(int chain) reads, StepInput input}) Function(
+      GpuChainRead read,
+      PlanPlugins plugins,
+    );
 
 /// [channel] by the engine's id.
 GpuMapChannel _channelOf(IrisMapChannel channel) => switch (channel) {

@@ -4,9 +4,10 @@
 use std::collections::HashMap;
 
 use super::super::blur::{Blurs, Cover, window_of};
-use super::super::{Dab, Edge, Paper, Shape, TEXTURE_WORDS, Texture, Turn};
+use super::super::tests::{radial, round, table};
+use super::super::{Dab, EVENING_ENTRIES, Edge, KEPT_WORDS, Paper, Shape, Texture, Turn};
 use super::{Asked, DRIVER_HANDS, Laid, Landed, Stroke, TILES_A_PAGE, ground_of_rubs};
-use crate::device::{Engine, gpu_engine_timed, gpu_engine_took};
+use crate::device::{Engine, gpu_engine_timed};
 use crate::kernels::blend::mode::{ERASE, NORMAL};
 use crate::kernels::cel_pixel::ink::InkBox;
 use crate::kernels::composite::{Composite, TILE_BYTES, TileAt};
@@ -14,7 +15,7 @@ use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::pool::{Cel, Pool};
 use crate::kernels::shared::words_buffer;
 use crate::kernels::write::Change;
-use crate::testing::{an_engine_of_its_own, first_engine};
+use crate::testing::{an_engine_of_its_own, first_engine, parts_told};
 
 const WHOLE: u32 = 65535;
 const SIDE: i32 = 128;
@@ -289,6 +290,11 @@ fn a_second_tip_piles_on_a_plane_that_starts_at_nothing() {
     let dab = square([10, 10, 20, 20], RED);
     f.stroke.pile(f.engine, &[dab], None, Some((multiply, 1.0))).expect("a pile");
     assert_eq!(f.stroke.levels.len(), 1);
+    // What is counted as each page is made is what the pages are: the
+    // planes', the view's and the second plane's.
+    let of = |pages: &[wgpu::Buffer]| pages.iter().map(wgpu::Buffer::size).sum::<u64>();
+    assert_eq!(f.stroke.bytes(), of(&f.stroke.planes) + of(&f.stroke.view) + of(&f.stroke.levels));
+    assert!(of(&f.stroke.planes) > 0 && of(&f.stroke.view) > 0, "LIVENESS");
     let landed = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, true);
     assert_eq!(landed, vec![(Change::Same, None, None)]);
 }
@@ -395,8 +401,8 @@ fn a_rub_zeroes_the_pages_it_makes_where_it_makes_them() {
 fn a_page_made_over_a_drivers_byte_holds_it_till_it_is_zeroed() {
     let f = fixture();
     DRIVER_HANDS.set(Some(0xA5));
-    let (mut made, mut unzeroed) = (Vec::new(), Vec::new());
-    let page = super::make_pages(f.engine, (&mut made, &mut unzeroed), 1, TILE_BYTES, "a test's page");
+    let (mut made, mut unzeroed, counted) = (Vec::new(), Vec::new(), Default::default());
+    let page = super::make_pages(f.engine, (&mut made, &mut unzeroed, &counted), 1, TILE_BYTES, "a test's page");
     DRIVER_HANDS.set(None);
     page.expect("a page");
     let held = f.engine.read_buffer(&made[0]).expect("read the page back");
@@ -751,11 +757,67 @@ fn papered_dabs(count: i32) -> Vec<Dab<'static>> {
 fn a_paper_placed_ahead_is_written_by_no_pile_after_it() {
     let mut f = fixture();
     let paper = a_paper();
-    let before = TEXTURE_WORDS.get();
+    let before = KEPT_WORDS.get();
     f.stroke.plans().place(f.engine, &paper).expect("placed");
-    assert_eq!(TEXTURE_WORDS.get() - before, 256, "the paper written as it is placed");
+    assert_eq!(KEPT_WORDS.get() - before, 256, "the paper written as it is placed");
     f.stroke.pile(f.engine, &papered_dabs(1), Some(&over(&paper)), None).expect("a pile");
-    assert_eq!(TEXTURE_WORDS.get() - before, 256, "and by no pile after");
+    assert_eq!(KEPT_WORDS.get() - before, 256, "and by no pile after");
+}
+
+// A table goes onto the plan with the first pile that reads it, as a
+// paper does, and no pile after writes it again — ↩️each pile wrote each
+// table it read till 2026-12-17 (card a-pile-sends-a-table-for-every-pace-
+// again).
+#[test]
+fn a_table_read_by_a_pile_is_written_by_no_pile_after_it() {
+    let mut f = fixture();
+    let evening = table(&[0.5; EVENING_ENTRIES]);
+    let dabs = |count: i32| -> Vec<Dab> {
+        (0..count).map(|left| Dab { evening: Some(&evening), ..square([left, 10, left + 20, 30], RED) }).collect()
+    };
+    let before = KEPT_WORDS.get();
+    f.stroke.pile(f.engine, &dabs(2), None, None).expect("a pile");
+    assert_eq!(KEPT_WORDS.get() - before, EVENING_ENTRIES, "written by the first pile, once for its two dabs");
+    f.stroke.pile(f.engine, &dabs(3), None, None).expect("a pile");
+    assert_eq!(KEPT_WORDS.get() - before, EVENING_ENTRIES, "and by no pile after");
+}
+
+/// A plan made anew holds a table many dabs read once: its room is twice
+// what the pile takes, the table counted once, not once a dab.
+#[test]
+fn a_plan_made_for_dabs_sharing_a_table_holds_it_once() {
+    let mut f = fixture();
+    let evening = table(&[0.5; EVENING_ENTRIES]);
+    let dabs: Vec<Dab> = (0..50).map(|left| Dab { evening: Some(&evening), ..square([left, 10, left + 20, 30], RED) }).collect();
+    f.stroke.pile(f.engine, &dabs, None, None).expect("a pile");
+    let capacity = f.stroke.plans().held().capacity;
+    assert!(capacity < 8 * EVENING_ENTRIES, "a plan of {capacity} words");
+}
+
+// A pile over a table a pile before it kept lays what one placing it lays:
+// read at its place on the plan, not at the place it would take anew.
+#[test]
+fn a_pile_over_a_kept_table_lays_as_one_that_placed_it() {
+    let landed = |kept: bool| {
+        let mut f = fixture();
+        let (quarter, another) = (table(&[0.25; EVENING_ENTRIES]), table(&[0.75; EVENING_ENTRIES]));
+        let through = |table, region| [Dab { evening: Some(table), ..square(region, RED) }];
+        let before = KEPT_WORDS.get();
+        if kept {
+            // Another first, then the quarter under it, each piled far off.
+            for table in [&another, &quarter] {
+                f.stroke.pile(f.engine, &through(table, [300, 300, 301, 301]), None, None).expect("a pile");
+            }
+        }
+        f.stroke.pile(f.engine, &through(&quarter, [0, 0, 20, 20]), None, None).expect("a pile");
+        let written = (KEPT_WORDS.get() - before) / EVENING_ENTRIES;
+        assert_eq!(written, if kept { 2 } else { 1 }, "⛔premise: the quarter read where it was kept, under another");
+        let landed = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false);
+        f.read(landed[0].1.expect("a slot"))
+    };
+    let placed = landed(false);
+    assert!((1..255).contains(&pixel(&placed, 5, 5)[3]), "⛔premise: a share of the red laid");
+    assert_eq!(landed(true), placed);
 }
 
 // 🔬A paper written onto the plan is told as a part of the body that wrote
@@ -769,20 +831,7 @@ fn a_paper_written_is_told_apart_by_where_it_was_asked() {
     let mut stroke = Stroke::new(&engine).expect("a stroke");
     // SAFETY: the engine is live through every call.
     unsafe { gpu_engine_timed(&engine, true) };
-    // The parts told since last asked, each where it was asked, of `file`.
-    let parts = |file: &str| {
-        let mut buffer = vec![0u8; 1 << 16];
-        // SAFETY: as above, and the buffer holds what it is said to.
-        let length = unsafe { gpu_engine_took(&engine, buffer.as_mut_ptr(), buffer.len()) };
-        let told = String::from_utf8_lossy(&buffer[..length.min(buffer.len())]).replace('\\', "/");
-        let places: Vec<String> = told
-            .lines()
-            .filter_map(|line| line.strip_prefix("part "))
-            .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
-            .filter(|place| place.contains(file))
-            .collect();
-        places
-    };
+    let parts = |file: &str| parts_told(&engine, file);
     let (paper, another) = (a_paper(), Texture::of_alphas(&(0..=255).rev().collect::<Vec<u8>>(), 16).expect("a paper"));
     stroke.plans().place(&engine, &paper).expect("placed");
     let ahead = parts("dab/mod.rs:");
@@ -805,19 +854,7 @@ fn a_page_a_stroke_makes_is_told_by_where_it_was_asked() {
     let engine = an_engine_of_its_own();
     // SAFETY: the engine is live through every call.
     unsafe { gpu_engine_timed(&engine, true) };
-    // The places of the parts told since last asked.
-    let pages = || {
-        let mut buffer = vec![0u8; 1 << 16];
-        // SAFETY: as above, and the buffer holds what it is said to.
-        let length = unsafe { gpu_engine_took(&engine, buffer.as_mut_ptr(), buffer.len()) };
-        let told = String::from_utf8_lossy(&buffer[..length.min(buffer.len())]).replace('\\', "/");
-        let places: Vec<String> = told
-            .lines()
-            .filter_map(|line| line.strip_prefix("part "))
-            .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
-            .collect();
-        places
-    };
+    let pages = || parts_told(&engine, "");
     let mut ahead = Stroke::new(&engine).expect("a stroke");
     assert_eq!(pages(), Vec::<String>::new(), "a stroke made makes no page");
     ahead.page_ahead(&engine).expect("a page ahead");
@@ -843,14 +880,14 @@ fn a_page_a_stroke_makes_is_told_by_where_it_was_asked() {
 fn a_rub_over_a_paper_placed_ahead_writes_none_of_it() {
     let mut f = fixture();
     let paper = a_paper();
-    let before = TEXTURE_WORDS.get();
+    let before = KEPT_WORDS.get();
     blurs_of(f.engine, &mut f.blurs).plans().place(f.engine, &paper).expect("placed");
     let dabs = [(Dab { density: Some(0.5), ..square([60, 60, 68, 68], RED) }, 2)];
     let told: HashMap<(i32, i32), Option<TileAt>> =
         ground_of_rubs(&dabs).expect("a blur's ground").into_iter().map(|tile| (tile, None)).collect();
     let tools = (blurs_of(f.engine, &mut f.blurs), &f.composite, f.pool.pages());
     f.stroke.rub(f.engine, tools, &told, &dabs, Some(&over(&paper))).expect("a rub");
-    assert_eq!(TEXTURE_WORDS.get() - before, 256, "the paper written as it was placed alone");
+    assert_eq!(KEPT_WORDS.get() - before, 256, "the paper written as it was placed alone");
 }
 
 // A pile of one dab fits under a paper placed ahead; one of 96 meets it,
@@ -872,4 +909,118 @@ fn a_stroke_over_a_paper_placed_ahead_lands_as_one_whose_pile_placed_it() {
         assert_ne!(pixel(&placed_by_its_pile, 15, 15), [0; 4], "{count}: the dabs lay something");
         assert_eq!(landed(true), placed_by_its_pile, "{count} dabs");
     }
+}
+
+// --- what a pile walks --------------------------------------------------------
+
+/// The workgroups `dabs`' pile on `stroke` dispatched, on `engine` — one
+/// of the test's own, whose submits are its alone.
+fn walked(engine: &Engine, stroke: &mut Stroke, dabs: &[Dab], second: Option<(u32, f64)>) -> u64 {
+    let before = engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+    stroke.pile(engine, dabs, None, second).expect("a pile");
+    let after = engine.queue.submits.kept_now();
+    after.iter().filter(|submit| submit.number > before).map(|submit| submit.groups).sum()
+}
+
+// 🚨A tile a pile wrote whole is walked where its dabs reach (pile.wgsl):
+// the first pile to reach one walks its 16 × 16 workgroups of 8 × 8, the
+// next only those its dabs reach.
+#[test]
+fn a_pile_walks_a_tile_it_wrote_where_its_dabs_reach() {
+    let engine = an_engine_of_its_own();
+    let mut stroke = Stroke::new(&engine).expect("a stroke");
+    assert_eq!(walked(&engine, &mut stroke, &[square([10, 10, 20, 20], RED)], None), 256);
+    // [30, 45) × [30, 41) lies on workgroups 3 to 5 each way.
+    assert_eq!(walked(&engine, &mut stroke, &[square([30, 30, 45, 41], RED)], None), 9);
+    // Two dabs on it: the workgroups between and around both.
+    let two = [square([8, 8, 9, 9], RED), square([30, 16, 33, 17], RED)];
+    assert_eq!(walked(&engine, &mut stroke, &two, None), 4 * 2);
+    // A tile beside it reached first, in the same pass: every pass's tile
+    // walks the most its run's tiles do, the others' standing.
+    let beside = [square([60, 60, 62, 62], RED), square([130, 10, 140, 20], RED)];
+    assert_eq!(walked(&engine, &mut stroke, &beside, None), 2 * 256);
+}
+
+/// The tiles `piles` make of a stroke over nothing, landed, at (0, 0) and
+/// the three around it to the right and below — the stroke's tiles all
+/// walked whole where `whole`.
+fn landed_after(piles: &[(Vec<Dab>, Option<(u32, f64)>)], whole: bool) -> Vec<Vec<u8>> {
+    let mut f = fixture();
+    for (dabs, second) in piles {
+        if whole {
+            f.stroke.written.clear();
+        }
+        f.stroke.pile(f.engine, dabs, None, *second).expect("a pile");
+    }
+    let tiles = [(0, 0), (1, 0), (0, 1), (1, 1)];
+    let asks: Vec<Asked> = tiles.iter().map(|&(column, row)| asked(column, row, None)).collect();
+    let landed = f.land(&asks, &NORMAL_WHOLE, false);
+    landed.iter().map(|&(_, at, _)| f.read(at.expect("a slot"))).collect()
+}
+
+// What a tile walked where its dabs reach holds is what one walked whole
+// holds — dabs across the walk's workgroups and the tiles' edges, at a
+// part of the colour, erasing, and under a second tip.
+#[test]
+fn a_tile_walked_where_its_dabs_reach_lands_as_one_walked_whole() {
+    // Round, 20 px of reach: 1 at the centre to 0 at the reach.
+    let coverage: Vec<f64> = (0..322).map(|entry| (1.0 - f64::from(entry) / 320.0).max(0.0)).collect();
+    let (coverage, pile) = (table(&coverage), table(&[1.0; 322]));
+    let profile = radial(&coverage, &pile, 20.0, 2.0);
+    let at = |centre: [f64; 2], colour: [u8; 4]| Dab { colour, ..round(&profile, centre) };
+    let screen = crate::kernels::blend::mode::SCREEN;
+    let piles: Vec<(Vec<Dab>, Option<(u32, f64)>)> = vec![
+        (vec![at([130.0, 130.0], RED)], None),
+        (vec![Dab { opacity: 0.5, ..square([5, 7, 13, 9], CEL_PIXEL) }, at([128.0, 64.0], INK)], None),
+        (vec![Dab { opacity: 0.5, ..at([118.0, 136.5], CEL_PIXEL) }, square([0, 126, 3, 130], RED)], None),
+        (vec![Dab { erase: true, ..at([135.0, 135.0], RED) }], None),
+        (vec![Dab { second: true, ..at([126.0, 126.0], INK) }], Some((screen, 0.75))),
+        (vec![Dab { opacity: 0.5, ..square([127, 127, 129, 129], RED) }], Some((screen, 0.75))),
+    ];
+    let walked_whole = landed_after(&piles, true);
+    assert!(walked_whole.iter().all(|tile| tile.iter().any(|&byte| byte != 0)), "each tile holds ink");
+    assert_eq!(landed_after(&piles, false), walked_whole);
+}
+
+// A stroke cleared writes its view whole again on a tile it reaches —
+// the one it left a whole tile of ink on, too.
+#[test]
+fn a_tile_reached_again_after_a_clear_is_walked_whole() {
+    let mut f = fixture();
+    f.pile(&[square(tile_region(0, 0), RED)]);
+    f.stroke.clear(f.engine);
+    f.pile(&[square([10, 10, 20, 20], CEL_PIXEL)]);
+    let landed = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false);
+    let bytes = f.read(landed[0].1.expect("a slot"));
+    assert_eq!(pixel(&bytes, 15, 15), CEL_PIXEL);
+    assert_eq!(pixel(&bytes, 100, 100), [0; 4], "nothing of the stroke before");
+}
+
+// A second tip's view not shown before is written whole on a tile the
+// stroke wrote under another: multiply at 1 of a level of 0 shows nothing
+// where the first tip laid ink before it.
+#[test]
+fn a_view_not_shown_before_is_written_whole() {
+    let mut f = fixture();
+    let multiply = crate::kernels::blend::mode::MULTIPLY;
+    f.pile(&[square(tile_region(0, 0), RED)]);
+    let dab = Dab { second: true, ..square([10, 10, 20, 20], INK) };
+    f.stroke.pile(f.engine, &[dab], None, Some((multiply, 1.0))).expect("a pile");
+    let landed = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false);
+    let bytes = f.read(landed[0].1.expect("a slot"));
+    assert_eq!(pixel(&bytes, 15, 15), RED, "the second tip's own lets the first show");
+    assert_eq!(pixel(&bytes, 100, 100), [0; 4], "a level of 0 under multiply shows nothing");
+}
+
+// A rub writes a tile's planes and not its view: a pile after it writes
+// the view whole — the blurred edge of the ink shows.
+#[test]
+fn a_pile_after_a_rub_writes_the_view_whole() {
+    let mut f = fixture();
+    f.pile(&[square([60, 60, 64, 64], RED)]);
+    f.rub(&[rubbing([56, 56, 68, 68])], |_| None);
+    f.pile(&[square([100, 100, 104, 104], RED)]);
+    let landed = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false);
+    let bytes = f.read(landed[0].1.expect("a slot"));
+    assert_ne!(pixel(&bytes, 58, 62)[3], 0, "the ink blurred past its edge");
 }

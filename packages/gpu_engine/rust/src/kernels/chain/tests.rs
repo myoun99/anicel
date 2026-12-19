@@ -6,7 +6,7 @@
 use std::sync::OnceLock;
 
 use super::{
-    Against, Chain, ChainRead, MapTiles, Op, Stored, each_pixel, laid_as, picture_bytes, reaching, tiles_of,
+    Against, Chain, ChainRead, Kept, MapTiles, Op, Stored, each_pixel, laid_as, picture_bytes, reaching, tiles_of,
 };
 use crate::kernels::composite::tests::{
     KEY_GREEN, KEY_RED, Pool, contrast, half, key_run, keyed_by_hand, pixel_at, rig as composite_rig,
@@ -23,8 +23,12 @@ use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::matrix_tests::{each, graded};
 use crate::kernels::effects::matrix_words;
 use crate::kernels::effects::tests::rgba;
+use crate::kernels::composite::abi::gpu_engine_lens_render_read_unwaited;
+use crate::kernels::plugin::abi::gpu_engine_plugin_made_free;
+use crate::kernels::pool::folded_tests::{has_told, numbered, told, told_within};
 use crate::kernels::shared::le_words;
-use crate::testing::{an_engine_of_its_own, read_buffer};
+use crate::testing::{an_engine_of_its_own, last_error, read_buffer};
+use crate::told::Listener;
 
 /// The chain's blurs, compiled once on the executor's device for every
 /// test here (blend's tests have why).
@@ -230,6 +234,7 @@ fn each_blur_of_a_chain_is_its_kernel_s() {
     assert_ne!(line(Edge::Wrap), line(Edge::Nothing));
 
     let map_tiles = tiles(|x, y| texel(94, x, y));
+    let laid = Lent::alone(map_tiles.clone());
     let map = BlurMap {
         tiles: &map_tiles,
         channel: MapChannel::Red,
@@ -246,7 +251,7 @@ fn each_blur_of_a_chain_is_its_kernel_s() {
         picture: PICTURE,
         lens: lens(),
         map: Some(BlurMap {
-            tiles: MapTiles::Laid(map.tiles),
+            tiles: MapTiles::Laid(&laid),
             channel: map.channel,
             focus: map.focus,
         }),
@@ -374,7 +379,7 @@ fn a_lens_a_blur_meets_is_handed_unrounded() {
     assert_same(&in_turn(&[gaussian.clone(), pixel.clone()]), &blurred);
     assert_same(&in_turn(&[pixel.clone(), gaussian.clone()]), &blurred);
     // Where its map is in focus the lens gives the pixel it is handed back.
-    let map_tiles = tiles(|_, _| 0xff00_0000);
+    let map_tiles = Lent::alone(tiles(|_, _| 0xff00_0000));
     let in_focus = Op::Lens {
         picture: PICTURE,
         lens: lens(),
@@ -410,8 +415,9 @@ fn each_op_puts_into_buffers_taken_again_what_it_puts_into_new_ones() {
     let composite = Composite::new(&engine).expect("its executor");
     let chain = Chain::new(&engine);
     let map_tiles = tiles_on(&engine, |x, y| texel(96, x, y));
+    let laid = Lent::alone(map_tiles.clone());
     let map = BlurMap {
-        tiles: MapTiles::Laid(&map_tiles),
+        tiles: MapTiles::Laid(&laid),
         channel: MapChannel::Luminance,
         focus: Focus {
             focal: 128.0,
@@ -473,7 +479,7 @@ fn each_op_puts_into_buffers_taken_again_what_it_puts_into_new_ones() {
 #[test]
 fn a_chain_runs_its_ops_one_after_another() {
     let picture = |x, y| spotted(95, x, y);
-    let map_tiles = tiles(|x, y| texel(96, x, y));
+    let map_tiles = Lent::alone(tiles(|x, y| texel(96, x, y)));
     let ops = || {
         let tint = matrix_words(&graded(0.5, 40.0)).expect("a matrix in range");
         vec![
@@ -552,7 +558,7 @@ fn a_read_keeps_what_the_chain_came_to_and_hands_it_on() {
     let side = TILE as i32;
     let came_to = |x, y| texel(96, x, y);
     let read = ChainRead::default();
-    let op = Op::Read { read: read.clone(), rows: Vec::new() };
+    let op = Op::Read { read: read.clone(), rows: Vec::new(), map: None, unrounded: false };
     let out = chained(tiles(came_to), &[op]).expect("chain");
     assert_same(&held(&out), &pixels().map(|(x, y)| came_to(x, y)).collect::<Vec<_>>());
 
@@ -566,6 +572,202 @@ fn a_read_keeps_what_the_chain_came_to_and_hands_it_on() {
         .flat_map(|x| if x < -side { 0 } else { came_to(x, y) }.to_le_bytes())
         .collect();
     assert_eq!(bytes, want);
+}
+
+/// A read for a lens run apart keeps what the op before it put as the lens
+/// in the chain reads it — a blur's pixels unrounded (🗣️I-226-Q1) — and
+/// hands it on so: a blur past it reads what it would with no read
+/// between, and tiles go where no plane is taken. The lens run over what
+/// it kept puts what the lens in the chain puts, byte for byte. A plug-in's
+/// read keeps tiles, as its SDK reads them: a blur past it reads them
+/// rounded.
+#[test]
+fn a_read_for_a_lens_keeps_and_hands_on_a_blur_s_pixels_unrounded() {
+    let picture = |x, y| texel(95, x, y);
+    let in_turn = |ops: &[Op]| held(&chained(tiles(picture), ops).expect("chain"));
+    let gaussian = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
+    let line = Op::Line { plate: PICTURE, edge: Edge::Nothing, passes: vec![LinePass::along([1.5, 0.5], 7)] };
+    let keys = Op::Keys(KeyChain { runs: vec![key_run(KEY_RED, false, half)] });
+    let read = |unrounded| Op::Read { read: ChainRead::default(), rows: Vec::new(), map: None, unrounded };
+    let blurs = in_turn(&[gaussian.clone(), line.clone()]);
+    assert_same(&in_turn(&[gaussian.clone(), read(true), line.clone()]), &blurs);
+    assert_ne!(in_turn(&[gaussian.clone(), read(false), line.clone()]), blurs, "the premise: a plug-in's read rounds");
+    assert_same(&in_turn(&[gaussian.clone(), read(true)]), &in_turn(std::slice::from_ref(&gaussian)));
+    assert_same(&in_turn(&[gaussian.clone(), read(true), keys.clone()]), &in_turn(&[gaussian.clone(), keys.clone()]));
+    assert_same(&in_turn(&[keys.clone(), read(true), line.clone()]), &in_turn(&[keys, line]));
+
+    let kept = ChainRead::default();
+    let op = Op::Read { read: kept.clone(), rows: Vec::new(), map: None, unrounded: true };
+    chained(tiles(picture), &[gaussian.clone(), op]).expect("chain");
+    let Kept { tiles: handed, hands, rect, .. } = kept.kept().expect("kept");
+    assert_eq!(hands, Hands::Plane);
+    let engine = composite_rig().engine;
+    let apart = chain().lens.run(engine, (handed.buffer(), rect, [hands, Hands::Tiles]), PICTURE, &lens(), None);
+    let lensed = Op::Lens { picture: PICTURE, lens: lens(), map: None };
+    assert_same(&held(&apart.expect("lens")), &in_turn(&[gaussian, lensed]));
+}
+
+/// A lens run apart over a read for it — handed over with no wait, on the
+/// executor's blurs — puts what the lens in the chain puts, byte for byte:
+/// a blur before it read unrounded, its map read as it was laid, and its
+/// own mix after it, where its effect lays less than all of it. It is told
+/// once it has, its tiles over the chain's rectangle; told failed over a
+/// read no plan ran through; and a lens or a mix refused as it is asked is
+/// handed over to none.
+#[test]
+fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
+    let rig = composite_rig();
+    let picture = |x, y| texel(95, x, y);
+    let gaussian = Op::Gaussian(blur(1.0, 0.7, Edge::Nothing));
+    let laid = Lent::alone(tiles(|x, y| texel(94, x, y)));
+    let focus = Focus { focal: 100.0, inverts: false };
+    let map = BlurMap { tiles: MapTiles::Laid(&laid), channel: MapChannel::Luminance, focus };
+    let read = ChainRead::default();
+    let reading = Op::Read { read: read.clone(), rows: Vec::new(), map: Some(map), unrounded: true };
+    chained(tiles(picture), &[gaussian.clone(), reading]).expect("chain");
+    let lensed = Op::Lens { picture: PICTURE, lens: lens(), map: Some(map) };
+    let in_the_chain = held(&chained(tiles(picture), &[gaussian.clone(), lensed.clone()]).expect("chain"));
+    let mixed = Op::Mix { mix: WHOLE / 3, against: Against::Op };
+    let mixed_in_the_chain = held(&chained(tiles(picture), &[gaussian, lensed, mixed]).expect("chain"));
+    assert_ne!(mixed_in_the_chain, in_the_chain, "⛔premise: the mix lays the lens over less");
+
+    let Lens { iris, radius, fringe, light, .. } = lens();
+    let thirteen = [
+        iris.roundness,
+        iris.aspect,
+        iris.turn[0],
+        iris.turn[1],
+        iris.half_side[0],
+        iris.half_side[1],
+        iris.side[0],
+        iris.side[1],
+        radius,
+        fringe,
+        light.gain,
+        light.threshold,
+        light.saturation,
+    ];
+    let run = |read: &ChainRead, edge, mix| {
+        let (mut rect, mut made) = ([0; 4], std::ptr::null_mut());
+        let number = numbered();
+        // SAFETY: each holds what its count says and lives till it is
+        // told; the composite was made on the engine.
+        let handed = unsafe {
+            gpu_engine_lens_render_read_unwaited(
+                &rig.composite,
+                rig.engine,
+                read,
+                PICTURE.as_ptr(),
+                iris.sides,
+                thirteen.as_ptr(),
+                light.linear,
+                std::ptr::null(),
+                edge,
+                mix,
+                rect.as_mut_ptr(),
+                &mut made,
+                Listener::of(told),
+                number,
+            )
+        };
+        if !handed {
+            return Err(last_error());
+        }
+        let ran = told_within(number, std::time::Duration::from_secs(120)).expect("it told");
+        Ok((ran, rect, made))
+    };
+    for (mix, expected) in [(WHOLE, &in_the_chain), (WHOLE / 3, &mixed_in_the_chain)] {
+        let (ran, rect, made) = run(&read, 0, mix).expect("handed over");
+        assert!(ran, "it put its tiles");
+        assert_eq!(rect, [RECT.x0, RECT.y0, RECT.columns as i32, RECT.rows as i32]);
+        // SAFETY: made by the run, freed below.
+        assert_same(&held(unsafe { &(*made).tiles }), expected);
+        // SAFETY: made by the run, freed once.
+        unsafe { gpu_engine_plugin_made_free(made) };
+    }
+    let (ran, _, made) = run(&ChainRead::default(), 0, WHOLE).expect("handed over");
+    assert!(!ran && made.is_null(), "a read no plan ran through");
+    assert_eq!(run(&read, 4, WHOLE).map(|_| ()), Err("an edge of 4 for a paper of None".into()));
+    assert_eq!(run(&read, 0, WHOLE + 1).map(|_| ()), Err("a mix of 65536, past whole".into()));
+}
+
+/// What a read kept stays held till the lens run apart over it is through,
+/// whoever lets go of the read meanwhile: a spare that came home is the
+/// next walk's to write over. A lens of a while — the chain's picture
+/// 1536 square, radius 150 — is handed over, and while it runs the read
+/// is let go of: nothing comes home to the spares.
+#[test]
+fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
+    let engine = an_engine_of_its_own();
+    let composite = Composite::new(&engine).expect("its executor");
+    let rect = TileRect { x0: 0, y0: 0, columns: 12, rows: 12 };
+    let picture = rect.pixels();
+    let tiles = || {
+        let mut pool = Pool::default();
+        pool.drawn(|x, y| texel(95, x, y), (rect.x0, rect.y0), (rect.columns, rect.rows), |_, _| Some(0));
+        Lent::alone(pool.upload(&engine).swap_remove(0))
+    };
+    let read = ChainRead::default();
+    // A spare of the executor's, kept unrounded: what the read keeps.
+    let first = Op::Matrix(matrix_words(&graded(1.0, 0.0)).expect("a matrix in range"));
+    let reading = Op::Read { read: read.clone(), rows: Vec::new(), map: None, unrounded: true };
+    let stored = Stored { pages: &[], sets: &[] };
+    composite.chains(&engine).run(&engine, &composite, stored, Some(tiles()), rect, &[first, reading]).expect("read");
+
+    let Lens { iris, fringe, light, .. } = lens();
+    let thirteen = [
+        iris.roundness,
+        iris.aspect,
+        iris.turn[0],
+        iris.turn[1],
+        iris.half_side[0],
+        iris.half_side[1],
+        iris.side[0],
+        iris.side[1],
+        150.0,
+        fringe,
+        light.gain,
+        light.threshold,
+        light.saturation,
+    ];
+    let (mut put, mut made) = ([0; 4], std::ptr::null_mut());
+    let number = numbered();
+    // SAFETY: each holds what its count says and lives till it is told;
+    // the composite was made on the engine.
+    let handed = unsafe {
+        gpu_engine_lens_render_read_unwaited(
+            &composite,
+            &engine,
+            &read,
+            picture.as_ptr(),
+            iris.sides,
+            thirteen.as_ptr(),
+            light.linear,
+            std::ptr::null(),
+            0,
+            WHOLE,
+            put.as_mut_ptr(),
+            &mut made,
+            Listener::of(told),
+            number,
+        )
+    };
+    assert!(handed, "{}", last_error());
+    let alone = Kept { tiles: tiles(), hands: Hands::Tiles, rect, rows: Vec::new(), map: None };
+    let (home, let_go) = (engine.clone(), read.clone());
+    let (tell, heard) = std::sync::mpsc::channel();
+    engine.posted(move || {
+        let running = !has_told(number);
+        let before = home.spares.bytes();
+        let_go.keep(alone);
+        tell.send((running, before, home.spares.bytes())).ok()
+    });
+    let (running, before, after) = heard.recv().expect("the read let go of");
+    assert_eq!(told_within(number, std::time::Duration::from_secs(120)), Some(true));
+    // SAFETY: made by the run, freed once.
+    unsafe { gpu_engine_plugin_made_free(made) };
+    assert!(running, "⛔premise: the lens still ran as the read was let go of");
+    assert_eq!(after, before, "what the read kept came home while the lens read it");
 }
 
 /// [`RECT`]'s pixels, as a picture's four edges.
@@ -601,7 +803,7 @@ fn a_read_keeps_each_row_it_names_as_it_is_stored() {
     let pages = pool.upload(engine);
     let read = ChainRead::default();
     // The second set in slot 0: a slot is the set it names, not its place.
-    let op = Op::Read { read: read.clone(), rows: vec![1, 0] };
+    let op = Op::Read { read: read.clone(), rows: vec![1, 0], map: None, unrounded: false };
     let came_to = |x, y| texel(103, x, y);
     let out = chained_over(tiles(came_to), Stored { pages: &pages, sets: &sets }, &[op]).expect("chain");
     assert_same(&held(&out), &pixels().map(|(x, y)| came_to(x, y)).collect::<Vec<_>>());
@@ -628,11 +830,19 @@ fn a_put_lays_the_set_it_names_and_nothing_else() {
     assert_same(&held(&out), &where_it_stands(made, stands));
 }
 
+/// A step under a hold run is refused: the hold keeps none of its chain,
+/// and what the chain would put is no picture.
+#[test]
+fn a_step_under_a_hold_run_is_refused() {
+    assert!(chained(tiles(|x, y| texel(99, x, y)), &[Op::Held]).is_none());
+    assert_eq!(crate::last_error(), "a step under a hold is run, and the hold keeps none of its chain");
+}
+
 /// A read or a put of a set the plan has not is refused, by its number.
 #[test]
 fn a_read_or_a_put_of_a_set_the_plan_has_not_is_refused() {
     let read = ChainRead::default();
-    for op in [Op::Put(0), Op::Read { read: read.clone(), rows: vec![0] }] {
+    for op in [Op::Put(0), Op::Read { read: read.clone(), rows: vec![0], map: None, unrounded: false }] {
         assert!(chained(tiles(|x, y| texel(99, x, y)), &[op]).is_none());
         assert_eq!(crate::last_error(), "no tile set 0 of 0");
     }
@@ -655,19 +865,34 @@ fn a_chain_runs_over_whole_tiles_as_far_as_it_reaches() {
 
 /// A mix of what [`RECT`]'s tiles hand — every pixel `handed`, straight
 /// RGBA8 — and a plane of `put` everywhere, premultiplied on the 16-bit
-/// scale, at `mix`: each pixel of the plane it puts.
-fn mixed_by(handed: u32, put: [u32; 4], mix: u32) -> Vec<[u32; 4]> {
-    let engine = composite_rig().engine;
+/// scale, at `mix`, on `engine` and its `chain`: each pixel of the plane
+/// it puts over [`RECT`].
+///
+/// 🔬Put into a spare larger than it, scribbled over, the one just its size
+/// held: a spare is the smallest kept that holds the bytes, as large as a
+/// binding takes, and past them holds what its last holder left
+/// (`composite/spares.rs`) — on the tests' shared device, the one a test
+/// beside it was holding. Read whole, that tail failed the whole share
+/// once (the RTX's landing gate, 12-17, board
+/// a-mix-at-whole-share-came-back-not-what-was-put-on-the-rtx).
+fn mixed_by((engine, chain): (&Engine, &Chain), handed: u32, put: [u32; 4], mix: u32) -> Vec<[u32; 4]> {
     let pixels = (RECT.columns * RECT.rows) as usize * TILE_TEXELS as usize;
+    let bytes = Hands::Plane.bytes(RECT);
+    let just = engine.spares.of(engine, bytes);
+    drop(engine.spares.of(engine, bytes + 1));
+    engine.spares.scribble(engine);
     let pair = [put[0] | put[1] << 16, put[2] | put[3] << 16];
     let words: Vec<u32> = (0..pixels).flat_map(|_| pair).collect();
     let usage = wgpu::BufferUsages::STORAGE;
     let put = crate::kernels::shared::words_buffer(engine, "a put plane", &words, usage);
     let hands = [Hands::Tiles, Hands::Plane];
-    let out = chain().mix.run(engine, (&tiles(|_, _| handed), RECT, hands), &put, mix);
-    let words = le_words(&read_buffer(engine, out.expect("mix").buffer()));
+    let tiles = tiles_on(engine, |_, _| handed);
+    let out = chain.mix.run(engine, (&tiles, RECT, hands), &put, mix).expect("mix");
+    assert!(out.buffer().size() > bytes, "the premise: a spare larger than what is put");
+    drop(just);
+    let words = le_words(&read_buffer(engine, out.buffer()));
     let channels = |pair: &[u32]| [pair[0] & 0xffff, pair[0] >> 16, pair[1] & 0xffff, pair[1] >> 16];
-    words.chunks_exact(2).map(channels).collect()
+    words[..pixels * 2].chunks_exact(2).map(channels).collect()
 }
 
 /// 🚨A mix is (1 − m)·handed + m·put, premultiplied on the 16-bit scale and
@@ -675,12 +900,15 @@ fn mixed_by(handed: u32, put: [u32; 4], mix: u32) -> Vec<[u32; 4]> {
 /// (0, 1000, 65535, 65535) at 30000 is 32896 · 35535 / 65535 = 17837.18 —
 /// 17837 —, 35535 + 30,000,000 / 65535 = 35992.77 — 35993, where a
 /// division alone gives 35992 —, 30000 and whole; at nothing it is what
-/// was handed, and at whole what was put.
+/// was handed, and at whole what was put. On a device of the test's own,
+/// whose spares are no other test's.
 #[test]
 fn a_mix_lays_what_was_put_over_what_was_handed_by_its_share() {
+    let engine = an_engine_of_its_own();
+    let chain = Chain::new(&engine);
     let handed = rgba(128, 255, 0, 255);
     let put = [0, 1000, 65535, 65535];
-    let at = |mix| mixed_by(handed, put, mix);
+    let at = |mix| mixed_by((&engine, &chain), handed, put, mix);
     assert!(at(30000).iter().all(|&pixel| pixel == [17837, 35993, 30000, 65535]));
     assert!(at(0).iter().all(|&pixel| pixel == [32896, 65535, 0, 65535]));
     assert!(at(65535).iter().all(|&pixel| pixel == put));

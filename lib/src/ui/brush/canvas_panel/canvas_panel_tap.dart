@@ -507,15 +507,16 @@ class _CanvasPanelTap {
   bool get _aPenPresses =>
       _pressPointer != null && !_tapLayerTouches.contains(_pressPointer);
 
-  /// Whether the stamp's Shift is held now: the key, or a finger resting
-  /// beside a pen's press, behind the switch a stroke's finger has
+  /// Whether the stamp's constraint is held now: its key
+  /// ([ToolModifier.constrain], F-714-Q4 a), or a finger resting beside a
+  /// pen's press, behind the switch a stroke's finger has
   /// ([CanvasTouchContacts.aFingerHoldsAStrokesShift]).
   ///
   /// 🗣️I-121-Q1 (유저 2026-10-22): 「손가락도 — 세는 곳을 하나로 묶고
   /// 나서」 — the answer read 「펜으로 끄는 스탬프에 한해 … 손가락으로 끄는
   /// 스탬프는 지금처럼 두 번째 손가락 = 핀치」: a finger's press takes none.
   bool get _stampShiftHeld =>
-      ModifierKeys.isShiftPressed ||
+      ToolModifier.constrain.isHeld ||
       (_aPenPresses &&
           CanvasTouchContacts.aFingerHoldsAStrokesShift(_pressPointer));
 }
@@ -582,7 +583,11 @@ class _StampTrail {
     // row's pure pixels, so it lands in the row's own coordinates.
     final onTheRow = _state._selectionSeat.pointOnTheRow(pressed);
     final coordinator = _state.widget.coordinator;
-    if (piece == null || onTheRow == null || coordinator == null) {
+    // Laid on the cel as it stands — where its picture reads.
+    if (piece == null ||
+        onTheRow == null ||
+        coordinator == null ||
+        !_state._anEditMayBegin()) {
       return;
     }
     final standing = coordinator.frameStore.canonicalKeyOf(

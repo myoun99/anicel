@@ -78,7 +78,8 @@ import 'export_conte_render.dart';
 import 'export_cels_selection.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_mark.dart';
-import '../../services/commands/link_mirror.dart' show linkedCutSiblings;
+import '../../services/commands/link_mirror.dart'
+    show linkedCutGroupInTrackOrder, linkedCutSiblings;
 import '../brush/sheet_canvas_panel.dart' show sheetBrushSwitch;
 import '../sheet/paper_editing.dart';
 import '../shortcuts/editor_action_registry.dart'
@@ -124,6 +125,9 @@ import '../widgets/app_window.dart';
 import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/display_settings_section.dart' show CameraLookRow;
 import '../dialogs/folder_pick_flow.dart';
+import '../dialogs/unread_cel_window.dart'
+    show askOfAnUnreadCel, unreadCelWhyWords;
+import 'unread_cels_of_a_run.dart';
 import '../text/app_face.dart';
 import '../text/app_strings.dart';
 import '../text/imported_fonts.dart' show ImportedFonts, LetterFaceFile;
@@ -197,7 +201,7 @@ class ExportDialog extends StatefulWidget {
 class ExportDialogState extends State<ExportDialog> {
   static const _exportService = PngSequenceExportService();
 
-  ExportTab _tab = ExportTab.sequence;
+  late ExportTab _tab;
   late ExportTabSpecs _specs;
 
   /// Where the outputs of the run under way go — asked when Export is
@@ -284,6 +288,20 @@ class ExportDialogState extends State<ExportDialog> {
   /// What the files of the run under way left out of them — said when it
   /// ends ([_sayWhatWasLeftOut]).
   final List<ImportWarning> _leftOut = [];
+
+  /// The pictures the run under way met that would not read, and what the
+  /// person said of them — every run's renderers leave out its
+  /// [UnreadCelsOfARun.leftOut], and every file of it is drawn past them
+  /// ([_pastUnread]). A new one each run: the next asks again (-Q2).
+  UnreadCelsOfARun _unread = UnreadCelsOfARun();
+
+  /// The pictures the files of the run under way go without, as the person
+  /// said of them ([UnreadCelsOfARun.leftOut]) — none between runs: a
+  /// preview draws what the next run reads, as the image tab's renderer
+  /// does, and that run asks again (-Q2). What a sheet's render and a
+  /// page's panels leave out ([_renderSheetInk], [PanelPictures.leavingOut]).
+  Set<BrushFrameKey> get _goingWithout =>
+      _isExporting ? _unread.leftOut : const {};
 
   /// Where the end of the footer's bar stands for the run under way, in the
   /// bar's own pixels ([_barPixels]) — null when no run is. The bar is all
@@ -414,6 +432,7 @@ class ExportDialogState extends State<ExportDialog> {
     final underThePlayhead = frameUnderThePlayhead(_session);
     _anchorCut = underThePlayhead?.cut;
     final restored = AppExport.settings.value;
+    _tab = restored.lastTab;
     _specs = restored.lastSpecs;
     _presetsOpen = restored.presetsDrawerOpen;
     _queueOpen = restored.queueDrawerOpen;
@@ -467,6 +486,7 @@ class ExportDialogState extends State<ExportDialog> {
     }
     AppExport.settings.value = loaded;
     setState(() {
+      _tab = loaded.lastTab;
       _specs = loaded.lastSpecs;
       _presetsOpen = loaded.presetsDrawerOpen;
       _queueOpen = loaded.queueDrawerOpen;
@@ -550,6 +570,7 @@ class ExportDialogState extends State<ExportDialog> {
   void _persist() {
     final next = AppExport.settings.value.copyWith(
       lastSpecs: _specs,
+      lastTab: _tab,
       presetsDrawerOpen: _presetsOpen,
       queueDrawerOpen: _queueOpen,
     );
@@ -1410,6 +1431,14 @@ class ExportDialogState extends State<ExportDialog> {
   ///
   /// None is read for a render whose [layers] draw no ink — a Photoshop
   /// document's other rows (I-117).
+  ///
+  /// 🚨READ AS A FILE READS ITS CELS (`celsAsWritten`'s law): ink whose
+  /// bytes would not read this moment stops the render with why
+  /// (`CelUnreadableNow`) — the run asks of it
+  /// (an-export-goes-out-without-a-cel-it-could-not-read-a-moment-Q1) — and
+  /// what the run goes without ([_goingWithout]) is not read. What was read
+  /// before it is let go of. ↩️Read as none till 2026-12-17: the sheet went
+  /// out without its handwriting, telling no one.
   Future<_SheetInkRun> _renderSheetInk(
     Iterable<BrushFrameKey> keys, {
     Set<SheetPaintLayer>? layers,
@@ -1422,22 +1451,27 @@ class ExportDialogState extends State<ExportDialog> {
     if (!drawsSheetLayer(layers, SheetPaintLayer.ink)) {
       return ink;
     }
-    final read = <BrushFrameKey>{};
-    for (final key in keys) {
-      if (!read.add(key)) {
-        continue;
+    final read = <BrushFrameKey>{..._goingWithout};
+    try {
+      for (final key in keys) {
+        if (!read.add(key)) {
+          continue;
+        }
+        final surface = caches
+            .sheetInkStoreFor(key)
+            ?.bakedSurfaceOrNone(key, read: CelRead.look);
+        if (surface == null) {
+          continue;
+        }
+        _sheetPartsMade += 1;
+        ink.rasters[key] = await sheetInkPictureOf(surface);
+        if (surface.photos.isNotEmpty) {
+          ink.photos[key] = surface.photos;
+        }
       }
-      final surface = caches
-          .sheetInkStoreFor(key)
-          ?.bakedSurfaceOrNull(key, read: CelRead.look);
-      if (surface == null) {
-        continue;
-      }
-      _sheetPartsMade += 1;
-      ink.rasters[key] = await sheetInkPictureOf(surface);
-      if (surface.photos.isNotEmpty) {
-        ink.photos[key] = surface.photos;
-      }
+    } on Object {
+      _disposeSheetInk(ink);
+      rethrow;
     }
     return ink;
   }
@@ -1574,10 +1608,12 @@ class ExportDialogState extends State<ExportDialog> {
     required Future<void> Function(SheetPictureKey key, GpuShown frame) take,
   }) async {
     _contePictureSize = _session.camera.cameraFrameSize.scaledToWidth(width);
-    // A cell lands as the conte tab's 「카메라 품질」 says (F-652-Q3).
+    // A cell lands as the conte tab's 「카메라 품질」 says (F-652-Q3), its
+    // rows as a file writes them ([PanelPictures.leavingOut]).
     final panels = PanelPictures(
       session: _session,
       landing: () => _specs.conte.cameraLook,
+      leavingOut: _goingWithout,
     );
     for (final page in pages) {
       for (final cell in page.cells) {
@@ -1623,7 +1659,15 @@ class ExportDialogState extends State<ExportDialog> {
     final pictures = drawsSheetLayer(layers, SheetPaintLayer.picture)
         ? await _renderContePictures([page], width: pictureWidth)
         : <SheetPictureKey, ui.Image>{};
-    final ink = await _renderConteInk([page], layers: layers);
+    final _SheetInkRun ink;
+    try {
+      ink = await _renderConteInk([page], layers: layers);
+    } on Object {
+      for (final image in pictures.values) {
+        image.dispose();
+      }
+      rethrow;
+    }
     final images = _sheetImageRun();
     try {
       return await renderContePageImage(
@@ -2420,6 +2464,7 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   Future<void> _runGuarded(Future<String> Function() run) async {
+    _unread = UnreadCelsOfARun();
     setState(() {
       _isExporting = true;
       _cancelRequested = false;
@@ -2448,10 +2493,45 @@ class ExportDialogState extends State<ExportDialog> {
   /// 알린다(PSD 를 읽을 때 못 담은 것을 알리듯이)」 — the one notice
   /// 「다른 이름으로 저장」's picture says it in too ([showWhatTheFileLeftOut]).
   void _sayWhatWasLeftOut() {
-    final leftOut = [..._leftOut];
+    final leftOut = [
+      ..._leftOut,
+      // The pictures the person said to go on without (-Q1), each as a
+      // door says a picture it could not read.
+      for (final miss in _unread.leftOutWhy)
+        ImportWarning.celUnreadable(
+          _session.unreadPictures.nameOf(miss.cel),
+          unreadCelWhyWords([miss]),
+        ),
+    ];
     _leftOut.clear();
     unawaited(showWhatTheFileLeftOut(context, leftOut));
   }
+
+  /// 🚨[render], a frame or a file of the run under way, drawn past each
+  /// picture that would not read this moment ([UnreadCelsOfARun.past]): the
+  /// window over this one asks of it — 다시 읽기, or 뺀 채로 내보내기.
+  ///
+  /// 🗣️an-export-goes-out-without-a-cel-it-could-not-read-a-moment-Q1
+  /// (유저 2026-12-16): 「투명하게 공개하고 선택지 주는게 중요… 해당 상황
+  /// 메시지로 알리고, 거기에 다시 읽기 시도하는 버튼 두고, 뺀 채로 내보내는
+  /// 버튼 둠」. A window closed under it asks nothing, and the run stops
+  /// with why.
+  Future<T> _pastUnread<T>(Future<T> Function() render) => _unread.past(
+    render,
+    ask: (miss, ways) async {
+      if (mounted) {
+        await askOfAnUnreadCel(
+          context,
+          what: [_session.unreadPictures.nameOf(miss.cel)],
+          why: unreadCelWhyWords([miss]),
+          ways: ways,
+        );
+      }
+    },
+    // From the store that keeps it: a sheet's ink is read again from its
+    // sheet's (`EditorSessionManager.unreadPictures`).
+    readAgain: _session.unreadPictures.readAgain,
+  );
 
   /// [run] where the destination sends it: into [_location] — its lone file
   /// at the place it was asked ([_placedFile]) — or, handing over, into
@@ -3008,7 +3088,7 @@ class ExportDialogState extends State<ExportDialog> {
     final steps = thenWrite.fold(count, (sum, file) => sum + file.steps);
     final summary = await _exportService.exportImages(
       count: count,
-      renderImage: renderImage,
+      renderImage: (index) => _pastUnread(() => renderImage(index)),
       fileNameFor: placedName == null ? fileNameFor : (_) => placedName,
       directoryPath: _outputDirectory,
       encoderFor: encoderFor,
@@ -3094,24 +3174,29 @@ class ExportDialogState extends State<ExportDialog> {
     // document's own material) live to the end.
     _reportProgress(0, pages.length + 1);
     final pdfPictures = <SheetPictureKey, ContePdfPicture>{};
-    await _forEachContePicture(
-      pages,
-      width: cameraSize.width,
-      have: pdfPictures.containsKey,
-      take: (key, frame) async {
-        try {
-          pdfPictures[key] = ContePdfPicture.ofFrame(frame);
-        } finally {
-          frame.free();
-        }
-      },
+    // Asked past each picture that would not read, as every file of a run
+    // is ([_pastUnread]): made again from the cell it stopped at, those
+    // taken kept.
+    await _pastUnread(
+      () => _forEachContePicture(
+        pages,
+        width: cameraSize.width,
+        have: pdfPictures.containsKey,
+        take: (key, frame) async {
+          try {
+            pdfPictures[key] = ContePdfPicture.ofFrame(frame);
+          } finally {
+            frame.free();
+          }
+        },
+      ),
     );
     if (_cancelRequested) {
       return AppText.strings.exCancelled;
     }
     // The sheet ink (R5): compose per window, convert to raw bytes, free
     // the ui.Images — the same lifecycle the cell pictures follow.
-    final ink = await _renderConteInk(pages);
+    final ink = await _pastUnread(() => _renderConteInk(pages));
     final inkPictures = <BrushFrameKey, ContePdfPicture>{};
     try {
       for (final entry in ink.rasters.entries) {
@@ -3192,13 +3277,17 @@ class ExportDialogState extends State<ExportDialog> {
     required int pictureWidth,
     required ConteWords words,
   }) async {
+    // Asked past each picture that would not read, as every file of a run
+    // is ([_pastUnread]).
     Future<ui.Image> render(int index, [Set<SheetPaintLayer>? layers]) =>
-        _renderContePage(
-          pages[index],
-          source,
-          pictureWidth: pictureWidth,
-          words: words,
-          layers: layers,
+        _pastUnread(
+          () => _renderContePage(
+            pages[index],
+            source,
+            pictureWidth: pictureWidth,
+            words: words,
+            layers: layers,
+          ),
         );
     final paper = pages.first.metrics.paperPixelSize;
     final document = LayeredPsd(width: paper.width, height: paper.height);
@@ -3294,6 +3383,7 @@ class ExportDialogState extends State<ExportDialog> {
       cameraLook: cameraLook,
       format: format,
       alphaVideo: alphaVideo,
+      leaveOut: _unread.leftOut,
     );
     final audioMixPath = withSound && format.carriesSound
         ? await _renderAudioMix(plan)
@@ -3305,7 +3395,7 @@ class ExportDialogState extends State<ExportDialog> {
     try {
       return await widget.videoExportService.exportVideo(
         count: plan.length,
-        renderFrame: run.frame,
+        renderFrame: (index) => _pastUnread(() => run.frame(index)),
         outputFilePath: path,
         frameRate: _session.projectSettings.projectFrameRate,
         audioMixPath: audioMixPath,
@@ -3458,6 +3548,7 @@ class ExportDialogState extends State<ExportDialog> {
       layerFx: spec.layerFx,
       cameraLook: spec.cameraLook,
       format: spec.format,
+      leaveOut: _unread.leftOut,
     );
     final run = renderer.stillRun(plan, spec.sizeMode);
     // ONE encoder for every frame: a frame that is the picture before it is
@@ -3500,6 +3591,7 @@ class ExportDialogState extends State<ExportDialog> {
         onLeftOut: _leftOut.addAll,
       ),
       guideInk: guideColorOf(context),
+      unread: (leaveOut: _unread.leftOut, past: _pastUnread),
     );
     return written
         ? AppText.strings.exDoneFile(fileName)
@@ -3518,6 +3610,7 @@ class ExportDialogState extends State<ExportDialog> {
       layerFx: spec.layerFx,
       cameraLook: spec.cameraLook,
       format: spec.format,
+      leaveOut: _unread.leftOut,
     );
     final guideInk = guideColorOf(context);
     final files = [
@@ -3561,12 +3654,12 @@ class ExportDialogState extends State<ExportDialog> {
       layerFx: spec.layerFx,
       cameraLook: spec.cameraLook,
       format: spec.format,
+      leaveOut: _unread.leftOut,
     );
     final face = _documentFace;
     final guideInk = guideColorOf(context);
-    final digital = spec.sheetFormat == ExportTimesheetFormat.xdts;
     bool isDigitalSheet(ExportDocumentSheet sheet) =>
-        digital && sheet.kind == ExportCelKind.timesheet;
+        spec.sheetFormat.isDigital && sheet.kind == ExportCelKind.timesheet;
     final inkingSheets = plan.inkingSheets;
     // 🚨THE FILES THAT ARE ON, not every planned one. ↩️The run walked the
     // list the window PREVIEWS, so a cel whose switch was off was counted
@@ -3642,11 +3735,14 @@ class ExportDialogState extends State<ExportDialog> {
           for (final sheet in plan.writtenDocuments)
             if (isDigitalSheet(sheet))
               _AfterFile.whole(
-                () => _writeXdts(
-                  sheet,
-                  inkFace: inkingSheets.contains(sheet) ? face : null,
-                  viewerSheetFor: spec.viewerSheetFor,
-                ),
+                () => switch (spec.sheetFormat) {
+                  ExportTimesheetFormat.tdts => _writeTdts(sheet),
+                  _ => _writeXdts(
+                    sheet,
+                    inkFace: inkingSheets.contains(sheet) ? face : null,
+                    viewerSheetFor: spec.viewerSheetFor,
+                  ),
+                },
               )
             else if (sheet.kind == ExportCelKind.video)
               _cutFilmFile(sheet),
@@ -3673,6 +3769,7 @@ class ExportDialogState extends State<ExportDialog> {
       layerFx: spec.layerFx,
       cameraLook: spec.cameraLook,
       format: spec.format,
+      leaveOut: _unread.leftOut,
     );
     final guideInk = guideColorOf(context);
     final cels = plan.writtenCels;
@@ -3843,6 +3940,22 @@ class ExportDialogState extends State<ExportDialog> {
     }
   }
 
+  /// A cut's TDTS ([sheet]): one file of its 겸용 group's sheets, both
+  /// blocks of each, at its file — no ink beside it, which is the XDTS
+  /// Viewer's.
+  Future<void> _writeTdts(ExportDocumentSheet sheet) async {
+    final file = File(_joinLocation(sheet.fileName));
+    await _folderReadyFor(file.path);
+    await file.writeAsString(
+      cutsTdtsContent(
+        _session,
+        cuts: linkedCutGroupInTrackOrder(_project, cutId: sheet.of.id),
+        cutStartFrameOf: _trackStartOf,
+      ),
+      flush: true,
+    );
+  }
+
   /// [cut]'s ink folder [beside] its digital sheet (`xdts_viewer_ink.dart`):
   /// each page of its timesheet with the handwriting and the values the
   /// viewer does not print ([xdtsViewerUnprintedParts]), the page laid
@@ -3868,22 +3981,26 @@ class ExportDialogState extends State<ExportDialog> {
     final paper = XdtsSheetForm(viewer, columns: document.xdtsColumns);
     final pageCount = document.pages.length;
     for (var page = 0; page < pageCount; page += 1) {
-      final image = await _renderSheetPage(
-        ExportTimesheetPageTask(
-          cut: cut,
-          cutLabel: cut.name,
-          cutStartFrame: _trackStartOf(cut),
-          pageIndex: page,
-          pageCount: pageCount,
-          fileName: xdtsInkPageFileName(page),
+      // Asked past ink that would not read, as every file of a run is
+      // ([_pastUnread]).
+      final image = await _pastUnread(
+        () => _renderSheetPage(
+          ExportTimesheetPageTask(
+            cut: cut,
+            cutLabel: cut.name,
+            cutStartFrame: _trackStartOf(cut),
+            pageIndex: page,
+            pageCount: pageCount,
+            fileName: xdtsInkPageFileName(page),
+          ),
+          face: face,
+          outputSize: CanvasSize(
+            width: paper.pageWidth,
+            height: paper.pageHeight,
+          ),
+          layers: const {SheetPaintLayer.content, SheetPaintLayer.ink},
+          contentParts: xdtsViewerUnprintedParts,
         ),
-        face: face,
-        outputSize: CanvasSize(
-          width: paper.pageWidth,
-          height: paper.pageHeight,
-        ),
-        layers: const {SheetPaintLayer.content, SheetPaintLayer.ink},
-        contentParts: xdtsViewerUnprintedParts,
       );
       try {
         final png = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -4329,6 +4446,7 @@ class ExportDialogState extends State<ExportDialog> {
             // The naming fields show the picking of the tab stood on.
             _syncControllersFromSpecs();
           });
+          _persist();
           _settleStanding();
         },
       ),
@@ -5431,22 +5549,34 @@ class ExportDialogState extends State<ExportDialog> {
   /// sheet picked under it — rows that stand under either, live under the
   /// digital sheet alone, in a project the viewer reads (I-161-Q7), and
   /// saying why where it does not, as the timesheet's own paper does
-  /// (I-162-Q3: 「회색일때 툴팁으로 이유 표시」).
+  /// (I-162-Q3: 「회색일때 툴팁으로 이유 표시」). The TDTS is one file of both
+  /// blocks with no ink (I-161-Q12): the XDTS's rows stand under it, off.
   ExportAccordion _sheetFormatAccordion(CelsExportSpec spec) {
-    final pictured = spec.sheetFormat == ExportTimesheetFormat.sheetImage;
+    final format = spec.sheetFormat;
+    final pictured = format == ExportTimesheetFormat.sheetImage;
+    final xdts = format == ExportTimesheetFormat.xdts;
     final read = xdtsViewerReads(_projectFps);
-    final inkLive = !pictured && read;
+    final inkLive = xdts && read;
     final viewer = spec.viewerSheetFor(_sheetDocFor(_activeCut).$1.sheetKind);
     final strings = AppText.strings;
     final unread = read ? null : strings.xdtsViewerRateRefused;
+    PillItem formatPill(ExportTimesheetFormat digital) => _pill(
+      keyValue: 'export-tsformat-${digital.jsonValue}',
+      label: digital.jsonValue.toUpperCase(),
+      selected: format == digital,
+      onPick: () => _updateSpec(spec.copyWith(sheetFormat: digital)),
+    );
     return ExportAccordion(
       title: strings.exTimesheetFormat,
-      summary: pictured
-          ? ExportPaperFormatModule.summarize(spec.sheetImage)
-          : spec.writesSheetInk(fps: _projectFps)
-          ? 'XDTS · ${strings.exXdtsInk} · '
-                '${strings.xdtsViewerSheetName(viewer)}'
-          : 'XDTS',
+      summary: switch (format) {
+        ExportTimesheetFormat.sheetImage => ExportPaperFormatModule.summarize(
+          spec.sheetImage,
+        ),
+        _ when spec.writesSheetInk(fps: _projectFps) =>
+          'XDTS · ${strings.exXdtsInk} · '
+              '${strings.xdtsViewerSheetName(viewer)}',
+        _ => format.jsonValue.toUpperCase(),
+      },
       expansion: _expansion('sheet-format'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -5465,18 +5595,12 @@ class ExportDialogState extends State<ExportDialog> {
                     ),
                   ),
             after: [
-              _pill(
-                keyValue: 'export-tsformat-xdts',
-                label: 'XDTS',
-                selected: !pictured,
-                onPick: () => _updateSpec(
-                  spec.copyWith(sheetFormat: ExportTimesheetFormat.xdts),
-                ),
-              ),
+              formatPill(ExportTimesheetFormat.xdts),
+              formatPill(ExportTimesheetFormat.tdts),
             ],
           ),
           // Which of the digital sheet's two files go out (F-618 ③): a row
-          // that stands under either format and is live under XDTS alone,
+          // that stands under every format and is live under XDTS alone,
           // as its ink is. Neither picked writes none, as a kind turned off.
           ExportModuleRow.strip(
             caption: ExportCaption.target,
@@ -5487,7 +5611,7 @@ class ExportDialogState extends State<ExportDialog> {
                     keyValue: 'export-tsformat-xdts-${half.jsonValue}',
                     label: xdtsHalfWord(half),
                     selected: spec.xdtsHalves.contains(half),
-                    onTap: _isExporting || pictured
+                    onTap: _isExporting || !xdts
                         ? null
                         : () => _updateSpec(
                             spec.copyWith(

@@ -399,6 +399,13 @@ jobs:
           dart tool/affected_tests.dart \
             --files-from "$RUNNER_TEMP/engine_target_tests.txt" \
             --outside-the-line --concurrency 1
+      # The floor the machines lay under their folders of builds, on the
+      # folder this job keeps, before the action's cache keeps it: each
+      # crate's last 3 builds stay (tool/build_floor.sh says why — card
+      # ci-shards-build-the-engine-cold, 2026-12-18).
+      - if: matrix.target == 'keep'
+        shell: bash
+        run: bash tool/build_floor.sh packages/gpu_engine/rust/target-hook
 
   android:
     name: Android build

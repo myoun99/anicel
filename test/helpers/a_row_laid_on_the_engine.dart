@@ -63,7 +63,7 @@ Future<Uint8List> aRowLaidOnTheEngine(
           keyedBy: keyedBy,
           plugins: (
             steps: FxPluginStages.recording!,
-            engine: appGpuEngine,
+            composite: composite,
             ofThePensFrame: ofThePensFrame,
           ),
           ledger: tiles,

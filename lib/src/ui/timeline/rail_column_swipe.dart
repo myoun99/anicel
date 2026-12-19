@@ -473,7 +473,7 @@ class _RailColumnSwipeState<TRow> extends State<RailColumnSwipe<TRow>> {
     // way (card a-control-that-takes-the-drag-cancels-its-tooltips-hold).
     // A tremble at home is not this: it sweeps nothing (above).
     if (_pressedPointer case final pointer?) {
-      markPointerDragStepped(pointer);
+      markPointerDragStepped(pointer, by: this);
     }
     final forward = along >= _stretchStart;
     final stretch = widget.rowsIn(_stretchStart, along);
@@ -612,7 +612,7 @@ class _RailColumnSwipeState<TRow> extends State<RailColumnSwipe<TRow>> {
   /// ([forgetPointerDragStep]).
   void _forgetPressedPointer() {
     if (_pressedPointer case final pointer?) {
-      forgetPointerDragStep(pointer);
+      forgetPointerDragStep(pointer, by: this);
     }
     _pressedPointer = null;
   }

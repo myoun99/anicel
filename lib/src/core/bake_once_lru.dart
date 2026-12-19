@@ -37,7 +37,12 @@ class BakeOnceLru<K, V> {
     costOf: costOf,
     letGo: (_, value) => retire?.call(value),
   );
-  final InFlight<K, V> _baking = InFlight();
+  InFlight<K, V> _baking = InFlight();
+
+  /// How many times every bake was forgotten ([forgetEveryBake]): a bake
+  /// keeps what it made only where none came between its ask and its
+  /// landing.
+  int _forgotten = 0;
 
   /// The finished value for [key], moved to the front, or null.
   V? peek(K key) => _done.use(key);
@@ -53,10 +58,13 @@ class BakeOnceLru<K, V> {
     if (_done.containsKey(key)) {
       return Future<V>.value(peek(key));
     }
+    final asked = _forgotten;
     return _baking.join(
       key,
       () => bake().then((value) {
-        _done.keep(key, value);
+        if (asked == _forgotten) {
+          _done.keep(key, value);
+        }
         return value;
       }),
     );
@@ -66,15 +74,34 @@ class BakeOnceLru<K, V> {
   /// nothing to wait for. A bake of [key] in flight lands over it.
   void keep(K key, V value) => _done.keep(key, value);
 
-  /// Every finished value, oldest first — for a store that has to walk
-  /// what it holds (a teardown).
-  Iterable<MapEntry<K, V>> get entries => _done.entries;
-
   int get length => _done.length;
 
   /// What the finished values weigh together ([costOf]) — how many, for a
   /// store that weighs none.
   int get held => _done.held;
 
-  void clear() => _done.clear();
+  /// Every bake forgotten — landed and in flight — as a new process would
+  /// have none: each landed value retired ([retire]); an ask after this
+  /// joins no bake in flight, and bakes anew; a bake in flight hands what
+  /// it made to those who asked for it, and keeps none of it.
+  ///
+  /// 🚨HELD HERE SINCE A THIRD STORE ASKED FOR IT (as the timeline's glyph
+  /// store said it would): the baked words (`BakedWords.forgetEveryBake`)
+  /// and the timeline's glyphs (`TimelineGridTileStore.debugForgetEveryWord`)
+  /// each made their store anew, and the brush swatches
+  /// (`BrushStrokePreviewCache.forgetEveryBake`, 12-18) were the third.
+  /// ↩️The baked words asked the store's `clear` first, which retires
+  /// nothing ([Lru.clear]): their images were left to the collector. The
+  /// swatches retired theirs by hand.
+  ///
+  /// ⚖️What a bake in flight makes is retired by nobody: the asks it
+  /// answers may hold it.
+  void forgetEveryBake() {
+    for (final value in _done.values) {
+      retire?.call(value);
+    }
+    _done.clear();
+    _baking = InFlight();
+    _forgotten += 1;
+  }
 }

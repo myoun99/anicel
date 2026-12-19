@@ -46,6 +46,8 @@ mod apple;
 mod linux;
 #[cfg(any(target_os = "android", target_os = "linux"))]
 mod vulkan;
+#[cfg(all(test, any(target_os = "android", target_os = "linux")))]
+mod vulkan_tests;
 #[cfg(all(test, any(windows, target_os = "linux")))]
 mod kept_tests;
 #[cfg(not(any(
@@ -345,13 +347,16 @@ pub(crate) fn surface_format(bgra: bool) -> wgpu::TextureFormat {
 /// What a surface the kernels write is made to be, wherever it is made —
 /// each platform's shared texture and the engine's own
 /// (`device::storage_texture`): stored to by the kernels, drawn on by the
-/// grid screen's pass (`kernels/timeline/grid/lay.rs`), copied from.
+/// grid screen's pass (`kernels/timeline/grid/lay.rs`), copied from — and
+/// copied onto: the frame before's texels, from the surface it was drawn
+/// on (`kernels/composite/moved.rs`'s 🚨FROM ANOTHER SURFACE).
 ///
 /// ⚠️Each platform makes its memory for these in its own words besides —
 /// D3D12's resource flags, Metal's texture usage, Vulkan's image usage and
 /// an AHardwareBuffer's — beside where it names this.
 pub(crate) const SURFACE_USES: wgpu::TextureUsages = wgpu::TextureUsages::STORAGE_BINDING
     .union(wgpu::TextureUsages::COPY_SRC)
+    .union(wgpu::TextureUsages::COPY_DST)
     .union(wgpu::TextureUsages::RENDER_ATTACHMENT);
 
 /// Whether a compute pass on `engine` stores to a surface of `format`:

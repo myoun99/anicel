@@ -59,17 +59,7 @@ void main() {
       () {
     final code = lane.codeOf('trunk_resolved');
     final text = code.join('\n');
-    expect(
-      text,
-      contains(r'local config="$ROOT/.dart_tool/package_config.json"'),
-    );
-    expect(
-      text,
-      contains(
-        r'if [ "$ROOT/pubspec.yaml" -nt "$config" ] || '
-        r'[ "$ROOT/pubspec.lock" -nt "$config" ]; then',
-      ),
-    );
+    expect(text, contains(r'if pub_moved "$ROOT"; then'));
     expect(text, contains(r'(cd "$ROOT" && flutter pub get --offline)'));
     expect(
       text,
@@ -78,8 +68,49 @@ void main() {
           'nothing back, it says so',
     );
     expect(
-      at(code, r'resolve_packages "$ROOT"'),
+      at(code, r'resolve_packages "$ROOT" --moved'),
       greaterThan(at(code, 'flutter pub get --offline')),
+    );
+  });
+
+  // 관제 2026-12-18 (🤖검증 실패 2026-12-17 11:04): pub writes nothing when
+  // nothing changed, so 「newer than package_config.json」 stayed true for
+  // good, and every land ran pub in the user's studio checkout.
+  test('🆕a resolve that succeeded leaves its stamp, and the pubspec is '
+      'weighed against the later of the stamp and the list — in the app and '
+      'in each package the trunk resolves', () {
+    final code = lane.codeOf('trunk_resolved');
+    expect(
+      at(code, r'pub_resolved "$ROOT"'),
+      greaterThan(at(code, r'(cd "$ROOT" && flutter pub get --offline)')),
+    );
+    expect(
+      File('tool/lane.sh').readAsStringSync().replaceAll('\r\n', '\n'),
+      contains('\n. "\$ROOT/tool/pub_moved.sh"\n'),
+    );
+
+    final moved = File('tool/pub_moved.sh').readAsStringSync();
+    expect(moved, contains('pub_moved() {'));
+    expect(
+      moved,
+      contains(r'[ "$1/$PUB_STAMP" -nt "$since" ] && since="$1/$PUB_STAMP"'),
+    );
+    expect(moved, contains(r'[ "$1/$file" -nt "$since" ] && return 0'));
+
+    final packages = File('tool/resolve_packages.sh')
+        .readAsStringSync()
+        .replaceAll('\r\n', '\n');
+    expect(
+      packages,
+      contains(
+        r'  [ -z "$moved" ] || pub_moved "$checkout/$package" || continue'
+        '\n'
+        r'  (cd "$checkout" && flutter pub get "$@" --directory "$package") '
+        '|| exit 1\n'
+        r'  [ -z "$moved" ] || pub_resolved "$checkout/$package"'
+        '\n',
+      ),
+      reason: 'a package resolves only when it moved, and stamps after',
     );
   });
 }

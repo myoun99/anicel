@@ -11,6 +11,7 @@ import '../../services/playback/frame_demand.dart';
 import '../../core/dev_profile.dart';
 import '../debug/playhead_trace.dart';
 import '../debug/warm_steps.dart';
+import 'picture_failure_report.dart';
 import 'playback_pictures.dart';
 
 /// How much of what is wanted is composited already.
@@ -602,11 +603,34 @@ class PlaybackPrerenderScheduler {
       // weighs and one inked onto the pasteboard less (10-15, PC, a copy of
       // the user's project, full level: 29.5MB asked for 15.9, 29.5 for
       // 47.0) — and a room asked for more than it needs lets go of more.
-      await pictures.readIn(missing);
-      if (_isStale(generation)) {
-        return;
+      // 🚨ONE FRAME'S FAILURE IS ONE FRAME'S here too ([_compose]): what
+      // its making reads first, and its weighing, read its cels' tiles —
+      // a shell's whose slot the engine let go reads its cel's kept bytes,
+      // which may not read this moment. ↩️Unguarded till 12-18, a throw
+      // here ended the walk unheard (검증/서피스 12-18 16:24, the run's
+      // room held: 「처리 안 된 예외」 from `EngineStackScreen.bytesToMake`).
+      final int pictureBytes;
+      final Duration filled;
+      try {
+        // Filled first, as its making would be ([_compose]): a movie's
+        // picture not decoded yet weighs as the canvas.
+        final filling = Stopwatch()..start();
+        await beforeCompose?.call(missing.cut, missing.frameIndex);
+        filled = filling.elapsed;
+        if (_isStale(generation)) {
+          return;
+        }
+        await pictures.readIn(missing);
+        if (_isStale(generation)) {
+          return;
+        }
+        pictureBytes = await pictures.bytesToMake(missing);
+      } on Object catch (error, stack) {
+        _gaveUpOn(missing, error, stack);
+        _changes.value += 1;
+        await _yield();
+        continue;
       }
-      final pictureBytes = await pictures.bytesToMake(missing);
       if (_isStale(generation)) {
         return;
       }
@@ -658,7 +682,7 @@ class PlaybackPrerenderScheduler {
         total: _expected(walked, reached: reached, walkedBytes: walkedBytes),
       );
       final making = pictures.partsToMake(missing);
-      final landing = _compose(generation, demand, missing);
+      final landing = _compose(generation, demand, missing, filled: filled);
       askedAhead.askPast(
         pass,
         from: reached + 1,
@@ -685,6 +709,25 @@ class PlaybackPrerenderScheduler {
     }
   }
 
+  /// [picture] given up on, as [error] threw making it: noted, so the walk
+  /// passes it at the content it has now, and reported.
+  ///
+  /// Skipping the frame is right; hiding WHY is not. The failure reaches
+  /// the framework's error channel rather than vanishing, so a permanently
+  /// unreachable cel is diagnosable instead of showing up only as a walk
+  /// that never finishes. The record is what keeps that report to once per
+  /// content state instead of once per stroke.
+  void _gaveUpOn(DemandedPicture picture, Object error, StackTrace stack) {
+    pictures.noteFailure(picture);
+    reportPictureFailure(
+      error,
+      stack,
+      library: 'playback prerender',
+      doing:
+          'warming cut ${picture.cut.id.value} frame ${picture.frameIndex}',
+    );
+  }
+
   /// How many frames the walk expects to get there: all [length] of them,
   /// or — going by what the ones walked so far weigh — as many as the room
   /// holds.
@@ -698,12 +741,15 @@ class PlaybackPrerenderScheduler {
   }
 
   /// Makes [picture]; true when it landed. False when it was interrupted
-  /// or threw.
+  /// or threw. What its composite reads from outside the cel store is filled
+  /// first ([beforeCompose]) — where the walk filled it before it weighed
+  /// the picture, what that took is [filled], of the making's own time.
   Future<bool> _compose(
     int generation,
     FrameDemand demand,
-    DemandedPicture picture,
-  ) async {
+    DemandedPicture picture, {
+    Duration? filled,
+  }) async {
     final cut = picture.cut;
     final frameIndex = picture.frameIndex;
     final watch = Stopwatch()..start();
@@ -714,9 +760,11 @@ class PlaybackPrerenderScheduler {
     // warmed. Give up on the frame, keep the walk.
     final bool landed;
     try {
-      await beforeCompose?.call(cut, frameIndex);
-      if (_isStale(generation)) {
-        return false;
+      if (filled == null) {
+        await beforeCompose?.call(cut, frameIndex);
+        if (_isStale(generation)) {
+          return false;
+        }
       }
       landed = await pictures.make(
         picture,
@@ -725,23 +773,8 @@ class PlaybackPrerenderScheduler {
             (demand.yieldsToEditing && !_isQuietNow()),
         due: () => _shownNextIsMissing(demand),
       );
-    } catch (error, stack) {
-      pictures.noteFailure(picture);
-      // Skipping the frame is right; hiding WHY is not. The failure reaches
-      // the framework's error channel rather than vanishing, so a
-      // permanently unreachable cel is diagnosable instead of showing up
-      // only as a walk that never finishes. The record above is what keeps
-      // that report to once per content state instead of once per stroke.
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'playback prerender',
-          context: ErrorDescription(
-            'warming cut ${cut.id.value} frame $frameIndex',
-          ),
-        ),
-      );
+    } on Object catch (error, stack) {
+      _gaveUpOn(picture, error, stack);
       return false;
     }
     if (brushLabProfile) {
@@ -754,7 +787,7 @@ class PlaybackPrerenderScheduler {
     if (!landed) {
       return false;
     }
-    final took = watch.elapsed;
+    final took = watch.elapsed + (filled ?? Duration.zero);
     WarmSteps.made(took.inMicroseconds);
     PlayheadTrace.landed(cut: cut.id.value, frame: frameIndex);
     _composeTime = _composeTime == Duration.zero

@@ -44,7 +44,12 @@ void main() {
 
   test('a frame whose spans were found is read from the same laying', () {
     final held = cut();
-    final spans = compositeStructureSpansIn(held, start: 0, end: 8);
+    while (learnCompositeStructureIn(held, start: 0, end: 8)) {}
+    final (:spans, learned: _) = knownCompositeStructureSpansIn(
+      held,
+      start: 0,
+      end: 8,
+    );
     expect(spans, hasLength(2), reason: '⛔CONTROL: a span for each row');
     final before = debugCompositeTreesLaid;
 

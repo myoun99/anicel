@@ -1124,6 +1124,7 @@ class _TimelineLaneRangeGestureLayerState
       // I-188: held or right-clicked, the frame's press menu — after the
       // tap's own pick, so it stands where a tap would.
       child: PressMenuRegion(
+        buttonAt: _frameAt,
         onMenu: (menuContext, held) =>
             PressMenuScope.maybeOf(menuContext)?.frame(
               menuContext,

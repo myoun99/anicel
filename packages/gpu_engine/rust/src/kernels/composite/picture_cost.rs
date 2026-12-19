@@ -44,8 +44,10 @@ use crate::kernels::blend::mode::NORMAL;
 use crate::kernels::composite::tests::{Rig, rig, row, with_map};
 use crate::kernels::composite::{Placed, Plan, Step, TILE, TILE_BYTES, TileAt, TileSet, WHOLE};
 use crate::kernels::effects::blur::TileRect;
+use crate::kernels::effects::{MATRIX_WORDS, matrix_words};
 use crate::kernels::fold::cost::KINDS;
 use crate::kernels::fold::tests::tile_of;
+use crate::kernels::plugin::Pace;
 use crate::kernels::shared::{ResampleMap, ResampleMode, tiles_a_page, words_buffer};
 
 /// Cut 346's canvas (CSM 14 sk).
@@ -369,6 +371,13 @@ fn what_a_picture_made_at_the_canvas_costs() {
     // SAFETY: the engine is live.
     unsafe { gpu_engine_timed(*engine, true) };
     for said in [false, true] {
+        // 🚨EACH SCENE BY ITS OWN PASS: the first round asked for each, and
+        // the full pass stood in till it was made (mod.rs's
+        // `Composite::pass`) — a scene of 68 rows timed 2.8 ms one run and
+        // 6.3 the next on an RTX 4080 (12-17), as its own was made or not.
+        if said {
+            composite.settle();
+        }
         for (scene, variant, name) in &runs {
             let plan = Plan {
                 pages: scene.pages,
@@ -425,6 +434,127 @@ fn what_a_picture_made_at_the_canvas_costs() {
     }
     // SAFETY: the engine is live.
     unsafe { gpu_engine_timed(*engine, false) };
+}
+
+/// 🔬What a step of a walk costs an invocation, in the charges a device's
+/// pace is measured in (mod.rs's `STEP_CHARGES`, what a walk's submits are
+/// cut by) — by name, in release, on the machine asked about:
+///
+/// `cargo test --release -p gpu_engine --lib -- --ignored --nocapture what_a_laid_step_charges`
+///
+/// The GPU's clock over a picture of [`CANVAS`] made as playback's warming
+/// makes one, by [`A_WALK`] tiles a walk, under the paper and [`LAID`]
+/// rows — [`ROWS`] rows' tiles, read again and again — three ways — as they are, posed as the BG is ([`posed`]), and each
+/// closed where it is through a tint as an onion skin is (an open, the
+/// row, a close in place: three steps a row) —: what each adds over the
+/// paper alone, a step's share of it over a pixel, against the pace
+/// (`Pace::of`).
+/// The rows [`what_a_laid_step_charges`] lays: enough that what they add
+/// is past what the GPU's clock wanders by — 🔬five added nothing it could
+/// tell on an RTX 4080 (12-18: 1.15 ms with them, 1.23 without).
+const LAID: usize = 40;
+
+#[test]
+#[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
+fn what_a_laid_step_charges() {
+    let Rig { engine, composite } = rig();
+    let pace = Pace::of(engine).unwrap_or_else(|| panic!("the pace: {}", last_error()));
+    let info = engine.adapter.get_info();
+    println!("step charges: {} ({:?}), {pace:?}", info.name, info.backend);
+    let canvas = [0, 0, CANVAS.0 as i32, CANVAS.1 as i32];
+    let (mut pages, mut sets) = (Vec::new(), Vec::new());
+    for seed in 0..ROWS as u32 {
+        let (more, set) = row_of(engine, seed + 1, pages.len() as u16);
+        pages.extend(more);
+        sets.push(set);
+    }
+    let (columns, rows) = canvas_tiles();
+    let mut tint = [0.0; MATRIX_WORDS];
+    tint[4] = 200.0;
+    tint[9] = 60.0;
+    tint[14] = 30.0;
+    tint[18] = 0.5;
+    let matrices = [matrix_words(&tint).expect("a tint in range")];
+    let paper = Step::Solid { colour: PAPER, rect: canvas };
+    let over = TileRect { x0: 0, y0: 0, columns, rows };
+    let in_place = |set| {
+        let closed = Step::CloseInPlace { over, matrix: Some(0), opacity: WHOLE, mode: NORMAL };
+        [Step::Open, row(set, (0, 0), WHOLE, NORMAL), closed]
+    };
+    let laid = || (0..LAID).map(|at| at % ROWS);
+    let ways: [(&str, usize, Vec<Step>); 4] = [
+        ("the paper alone", 0, Vec::new()),
+        ("rows as they are", 1, laid().map(|set| row(set, (0, 0), WHOLE, NORMAL)).collect()),
+        ("rows posed", 1, laid().map(|set| with_map(set, posed(), WHOLE, NORMAL)).collect()),
+        ("rows closed in place, tinted", 3, laid().flat_map(in_place).collect()),
+    ];
+    let tiles = tiles_over(canvas);
+    let onto_pages: Vec<wgpu::Buffer> = (0..tiles.len().div_ceil(A_WALK))
+        .map(|_| {
+            engine.device().create_buffer(&wgpu::BufferDescriptor {
+                label: Some("a picture's page"),
+                size: A_WALK as u64 * TILE_BYTES,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        })
+        .collect();
+    let places: Vec<TileAt> =
+        (0..tiles.len()).map(|at| TileAt { page: (at / A_WALK) as u16, slot: (at % A_WALK) as u16 }).collect();
+    // SAFETY: the engine is live.
+    unsafe { gpu_engine_timed(*engine, true) };
+    let mut gpu = [0.0; 4];
+    // 🚨EACH WAY BY ITS OWN PASS, as `what_a_picture_made_at_the_canvas_costs`
+    // times its scenes: the first round asks for each.
+    for said in [false, true] {
+        if said {
+            composite.settle();
+        }
+        for (at, (name, _, rows)) in ways.iter().enumerate() {
+            let steps = [std::slice::from_ref(&paper), rows].concat();
+            let plan = Plan {
+                pages: &pages,
+                sets: &sets,
+                keys: &[],
+                matrices: &matrices,
+                chains: &[],
+                steps: &steps,
+                mask: None,
+                stamps: None,
+                variant: 0,
+            };
+            let once = || {
+                for (walk, at) in tiles.chunks(A_WALK).zip(places.chunks(A_WALK)) {
+                    let onto = Placed { pages: &onto_pages, at };
+                    composite
+                        .run_onto(engine, &plan, walk, canvas, onto, composite.widest())
+                        .unwrap_or_else(|| panic!("{name}: {}", last_error()));
+                }
+                engine.wait().expect("wait for the GPU");
+            };
+            let warming = Instant::now();
+            while warming.elapsed() < WARM {
+                once();
+            }
+            let _ = took(engine);
+            for _ in 0..TIMES {
+                once();
+            }
+            gpu[at] = gpu_of(&took(engine)).0 / TIMES as f64;
+        }
+    }
+    // SAFETY: the engine is live.
+    unsafe { gpu_engine_timed(*engine, false) };
+    let pixels = (tiles.len() as u64 * u64::from(TILE * TILE)) as f64;
+    for (at, (name, steps_a_row, _)) in ways.iter().enumerate().skip(1) {
+        let a_step = (gpu[at] - gpu[0]) / 1e3 / (LAID * steps_a_row) as f64 / pixels;
+        println!(
+            "step charges: {name:<30} gpu {:7.2} ms (paper {:6.2}) · a step {a_step:e} s a pixel · {:.0} charges",
+            gpu[at],
+            gpu[0],
+            a_step / pace.pixel(),
+        );
+    }
 }
 
 /// Every tile the pixels `extent`, [left, top, right, bottom), meet, row

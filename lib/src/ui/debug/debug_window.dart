@@ -24,6 +24,7 @@ import '../diagnostics/memory_census.dart';
 import '../canvas/tile_picture_budget.dart';
 import '../editor_session_manager.dart';
 import '../layout/device_grid_audit.dart';
+import '../layout/top_strip_bottom.dart';
 import '../raster_watch.dart';
 import '../screen_canary.dart';
 import '../widgets/app_icon_button.dart';
@@ -53,6 +54,10 @@ import 'stroke_steps.dart';
 class DebugWindowHost extends StatelessWidget {
   const DebugWindowHost({super.key, required this.child});
 
+  /// The key of the place the window stands in — what a test reads where
+  /// it is laid by.
+  static const Key placeKey = ValueKey<String>('debug-window-place');
+
   final Widget child;
 
   @override
@@ -63,9 +68,15 @@ class DebugWindowHost extends StatelessWidget {
         child,
         // Below the top strip on purpose: an instrument that covers the
         // SETTINGS button is one the user cannot switch off.
+        // 🧪the-debug-window-keeps-the-open-file-submenu-shut (검증/메인PC
+        // 2026-12-18, Galaxy Tab): the strip stands under the status bar,
+        // and a top of 44 counted from the screen's edge laid the head over
+        // the lower half of the PROJECT and SETTINGS buttons — pressed
+        // there, neither opened. ↩️It was `top: 44`.
         Positioned.fill(
-          top: 44,
+          top: topStripBottomOf(context),
           child: RepaintBoundary(
+            key: placeKey,
             child: ValueListenableBuilder<bool>(
               valueListenable: MeasurementMode.debugWindow,
               builder: (context, visible, _) => visible

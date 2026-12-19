@@ -1572,23 +1572,41 @@ class GpuPool implements _OfAnEngine {
   });
 
   /// [tiles], each held, on their way back: their bytes as their slots
-  /// hold them now — [gpuTileBytes] each, in order —, for a readout to map
-  /// with no wait here ([GpuReadout.mapping]) and hand over a tile a row
-  /// ([GpuReadout.rows]). Submits the work and waits for none of it: a
-  /// slot let go and written over meanwhile is read as it was
-  /// (rust/src/kernels/pool/mod.rs `Pool::read_out`).
-  GpuReadout readout(List<GpuTile> tiles) => using((arena) {
+  /// hold them now — [gpuTileBytes] each, in order —, gathered and mapped
+  /// on a thread of the engine's, with no wait here — nor for that
+  /// thread's turn —, and a readout that hands them over a tile a row
+  /// ([GpuReadout.rows]) once they are: a slot let go and written over
+  /// meanwhile is read as it was (rust/src/kernels/pool/mod.rs
+  /// `Pool::read_out_then`). ⚠️It ends the same where the wait was
+  /// refused — [GpuReadout.rows] then throws by why, as after
+  /// [GpuReadout.mapping]. Thrown at once where a tile is not held.
+  ///
+  /// 🚨THE ENGINE'S TURN IS NOT WAITED FOR (the-ui-isolate-still-waits-
+  /// for-the-gpu-in-places ①, 관제 2026-12-18): the gather went in a body
+  /// lent for it, and this isolate stood behind whatever held the engine's
+  /// thread — on the Galaxy Tab a 16 s composite, and the app not
+  /// answering (검증/메인PC 12-18 17:12).
+  Future<GpuReadout> readingOut(List<GpuTile> tiles) => using((arena) {
     final words = _tileWords(arena, tiles.length, 1, tiles);
-    final readout = rust.poolReadout(
-      _pool,
-      _engine._engine,
-      words,
-      tiles.length,
-    );
+    final mapped = Completer<void>();
+    GpuReadout.debugBeforeMapping?.call();
+    var readout = nullptr.cast<rust.Readout>();
+    GpuReadout._maps.handing(mapped, (wait) {
+      readout = rust.poolReadoutThen(
+        _pool,
+        _engine._engine,
+        words,
+        tiles.length,
+        GpuReadout._maps.told,
+        wait,
+      );
+      return readout == nullptr ? 0 : 1;
+    });
     if (readout == nullptr) {
       throw GpuReadFailed(_lastError());
     }
-    return GpuReadout._(_engine, readout);
+    final made = GpuReadout._(_engine, readout);
+    return mapped.future.then((_) => made);
   });
 
   /// Makes no page more past [mostBytes]: the pages made stay — till
@@ -1735,7 +1753,8 @@ final class GpuDabTexture implements Finalizable {
 }
 
 /// A round tip's two tables and how they are read
-/// (rust/src/kernels/dab/mod.rs `RoundProfile`).
+/// (rust/src/kernels/dab/mod.rs `RoundProfile`) — each made the engine's
+/// once, as [GpuDab.evening] is.
 typedef GpuRoundTip = ({
   Float64List coverage,
   Float64List pile,
@@ -1790,6 +1809,34 @@ final class GpuDab {
 
   /// Red, green, blue and alpha, from the low byte.
   final int colour;
+
+  /// The level the dab settles at (dab.wgsl, `dab_source`'s settle).
+  ///
+  /// 🚨★★★A DAB'S OPACITY IS THE LEVEL IT SETTLES AT (F-205, 유저
+  /// 2026-09-28: 「최대 100%로 해두더라도 필압 약하게하면 해당 선들 겹쳐도
+  /// 필압에맞춰서 10%만큼만 진해진다」). A dab raises what is under it
+  /// TOWARDS its opacity, at its flow, and never past it: the ink its
+  /// coverage and flow would lay over nothing, scaled by how much of the way
+  /// to the ceiling is left — (o - d) / (1 - d). Over nothing that is
+  /// exactly the old alpha, so a first dab lands what it always did; where
+  /// dabs pile up they settle at o, not at opaque. ↩️Opacity multiplied the
+  /// dab's alpha like flow did, and a light press piled up to the full
+  /// slider wherever a stroke crossed itself.
+  ///
+  /// ⚠️What is under the dab is its STROKE's own pages: a stroke piles up on
+  /// nothing and composites once — so d is how far the stroke itself has
+  /// got, never the paint below. An opacity of 1 settles at opaque, which is
+  /// plain source-over. An ERASE dab keeps the multiplier: it piles up
+  /// coverage and erases once, and nothing else raises an alpha.
+  ///
+  /// 🚨★★★AN EDGE SETTLES LOWER (board a-one-pixel-dab-drops-out-by-where-
+  /// it-lies Q4, 유저 2026-10-25 「AA 가장자리는 쌓이지 않는다」): where the
+  /// tip's coverage is part edge, the share of it that does not pile
+  /// (dab.wgsl `dab_source`) scales the level it settles at, and what it
+  /// lays toward it is the share that piles.
+  ///
+  /// ↩️The law's Dart arithmetic (`settledDabAlpha`) went 2026-12-17 with
+  /// the last that laid by it, the brush swatch, which the engine lays now.
   final double opacity;
   final double flow;
 
@@ -1816,7 +1863,9 @@ final class GpuDab {
   final double across;
   final double down;
 
-  /// The table it lays its share through, 1026 entries, or none.
+  /// The table it lays its share through, 1026 entries, or none — made the
+  /// engine's the first time a pile is handed it, and found there by every
+  /// pile after ([_tableOf]): ⚠️its entries are read then, and not again.
   final Float64List? evening;
 
   /// How much of the paper it takes, where it meets the paper.
@@ -2163,16 +2212,64 @@ final class GpuBlurs implements _OfAnEngine {
   void free() => rust.blursFree(_given.letGo());
 }
 
+/// [entries] as the engine's table (rust/src/kernels/dab/mod.rs `Table`):
+/// made the first time a pile is handed it, kept beside it for every pile
+/// after — which finds it on the GPU, written by the first — and let go of
+/// with it. A table is one the app builds once and keeps: a share's
+/// evening (`eveningTableFor`), a round tip's (`RoundTipProfile`).
+///
+/// ↩️Till 2026-12-17 each pile copied each table it read, entry by entry,
+/// and the engine copied it again and wrote it to the GPU again (card
+/// a-pile-sends-a-table-for-every-pace-again).
+Pointer<rust.DabTable> _tableOf(Float64List entries) =>
+    _pointerOf(_engineTables[entries] ??= GpuDabTable._of(entries));
+
+Pointer<rust.DabTable> _pointerOf(GpuDabTable table) => table._table;
+
+/// Each table a pile was handed, as the engine's.
+final Expando<GpuDabTable> _engineTables = Expando('the engine\'s table');
+
+/// Test seam: how many tables the engine was handed ([_tableOf]).
+@visibleForTesting
+int get debugEngineTablesMade => GpuDabTable._tablesHanded;
+
+/// A dab's table as the engine holds it ([rust.dabTableNew]): made with no
+/// engine, as a [GpuDabTexture] is, and freed with what keeps it
+/// ([_tableOf]).
+final class GpuDabTable implements Finalizable {
+  factory GpuDabTable._of(Float64List entries) {
+    final made = using(
+      (arena) => rust.dabTableNew(_doubles(arena, entries), entries.length),
+    );
+    if (made == nullptr) {
+      throw GpuRefused(_lastError());
+    }
+    final table = GpuDabTable._(made);
+    _freed.attach(table, made.cast());
+    _tablesHanded += 1;
+    return table;
+  }
+
+  GpuDabTable._(this._table);
+
+  static int _tablesHanded = 0;
+
+  static final NativeFinalizer _freed = NativeFinalizer(
+    Native.addressOf<NativeFunction<Void Function(Pointer<rust.DabTable>)>>(
+      rust.dabTableFree,
+    ).cast(),
+  );
+
+  final Pointer<rust.DabTable> _table;
+}
+
 /// A blur brush's dab and the box radius it blurs at
 /// (`BrushBlurPicture.blurRadiusOf`).
 typedef GpuRub = ({GpuDab dab, int radius});
 
-/// [dabs] as the kernel reads them, held by [arena] — a table two share at
-/// one address.
+/// [dabs] as the kernel reads them, held by [arena], each table the
+/// engine's ([_tableOf]).
 Pointer<rust.DabSpec> _specsOf(Arena arena, List<GpuDab> dabs) {
-  final tables = Map<Float64List, Pointer<Double>>.identity();
-  Pointer<Double> table(Float64List values) =>
-      tables.putIfAbsent(values, () => _doubles(arena, values));
   final specs = arena<rust.DabSpec>(_held(dabs.length));
   for (var at = 0; at < dabs.length; at++) {
     final dab = dabs[at];
@@ -2194,10 +2291,9 @@ Pointer<rust.DabSpec> _specsOf(Arena arena, List<GpuDab> dabs) {
       ..across = dab.across
       ..down = dab.down
       ..texture = dab.tip?._texture ?? nullptr
-      ..coverage = round == null ? nullptr : table(round.coverage)
-      ..pile = round == null ? nullptr : table(round.pile)
-      ..evening = dab.evening == null ? nullptr : table(dab.evening!)
-      ..entries = round?.coverage.length ?? 0
+      ..coverage = round == null ? nullptr : _tableOf(round.coverage)
+      ..pile = round == null ? nullptr : _tableOf(round.pile)
+      ..evening = dab.evening == null ? nullptr : _tableOf(dab.evening!)
       ..rowLength = round?.rowLength ?? 0
       ..flags =
           (dab.threshold ? 1 : 0) |
@@ -3290,6 +3386,25 @@ typedef GpuLens = ({
   ({(int, int, int, int) rect, GpuEdge edge})? paper,
 });
 
+/// [lens]'s thirteen doubles, as the engine reads a lens: the iris's
+/// roundness and aspect, its turns' cosines and sines, the radius and the
+/// fringe, and the light's gain, threshold and saturation.
+Pointer<Double> _lensWords(Arena arena, GpuLens lens) => _doubles(arena, [
+  lens.roundness,
+  lens.aspect,
+  lens.turn.$1,
+  lens.turn.$2,
+  lens.halfSide.$1,
+  lens.halfSide.$2,
+  lens.side.$1,
+  lens.side.$2,
+  lens.radius,
+  lens.fringe,
+  lens.gain,
+  lens.threshold,
+  lens.saturation,
+]);
+
 /// A plan the executor runs, built step by step, bottom to top
 /// (rust/src/kernels/composite/abi.rs): tile sets of the pool, key chains,
 /// colour matrices, effect chains and the blur maps their lens blurs read,
@@ -3416,15 +3531,19 @@ class GpuPlan implements _OfAnEngine {
   );
 
   /// Adds to effect chain [chain] a read of what the ops before it put:
-  /// the picture a plug-in's step runs over, kept on the device in [read]
-  /// once this plan has run — with [rows], this plan's tile sets ([set])
-  /// of the rows its layer values name, by slot, each kept as it is stored
-  /// over the chain's tiles. What it put goes on to the ops after it as it
-  /// is.
+  /// the picture a step run apart runs over, kept on the device in [read]
+  /// once this plan has run — a plug-in's, with [rows], this plan's tile
+  /// sets ([set]) of the rows its layer values name, by slot, each kept as
+  /// it is stored over the chain's tiles; a camera lens blur's, [unrounded]
+  /// as the lens in the chain reads a blur before it, with blur map [map]
+  /// ([mapDrawn]) where one is named. What it put goes on to the ops after
+  /// it as it is.
   void chainRead(
     int chain,
     GpuChainRead read, {
     List<int> rows = const [],
+    int? map,
+    bool unrounded = false,
   }) => _checked(
     using((arena) {
       final sets = arena<Uint32>(_held(rows.length))
@@ -3435,6 +3554,8 @@ class GpuPlan implements _OfAnEngine {
         _engine._its(read)._read,
         sets,
         rows.length,
+        map ?? -1,
+        unrounded,
       );
     }),
   );
@@ -3452,6 +3573,15 @@ class GpuPlan implements _OfAnEngine {
   /// pool: a plan names them.
   void chainPut(int chain, int made) =>
       _checked(rust.planChainPut(_plan, chain, made));
+
+  /// Adds to effect chain [chain] a step run apart — a plug-in's, a lens
+  /// blur's — that the hold [chain] is named by ([chainHeld]) keeps the
+  /// picture of: the run lays what the hold keeps and runs none of the
+  /// chain; one whose hold keeps nothing fails, and keeps nothing
+  /// (rust/src/kernels/composite/abi.rs `gpu_engine_plan_chain_step_held`
+  /// has why).
+  void chainStepHeld(int chain) =>
+      _checked(rust.planChainStepHeld(_plan, chain));
 
   /// Adds to effect chain [chain] fx Gaussian Blur, the Gaussian itself a
   /// way a pass, [across] and [down]: reading [picture] — past it as its
@@ -3524,6 +3654,12 @@ class GpuPlan implements _OfAnEngine {
 
   /// Adds to effect chain [chain] fx Camera Lens Blur over [picture] by
   /// [lens], reading blur map [map] if any.
+  ///
+  /// ⚠️Laid by no plan of the app's: a lens runs apart
+  /// ([GpuComposite.lensRendered], 🗣️lens-blur-sends-every-band-in-one-
+  /// submit-Q1 a, 2026-12-18). Kept as what the lens run apart is held to
+  /// put, pixel for pixel, and for the picture the lens writes wider, still
+  /// asked (-Q2).
   void chainLens(
     int chain,
     (int, int, int, int) picture,
@@ -3536,21 +3672,7 @@ class GpuPlan implements _OfAnEngine {
         chain,
         _rect(arena, picture),
         lens.sides,
-        _doubles(arena, [
-          lens.roundness,
-          lens.aspect,
-          lens.turn.$1,
-          lens.turn.$2,
-          lens.halfSide.$1,
-          lens.halfSide.$2,
-          lens.side.$1,
-          lens.side.$2,
-          lens.radius,
-          lens.fringe,
-          lens.gain,
-          lens.threshold,
-          lens.saturation,
-        ]),
+        _lensWords(arena, lens),
         lens.linear,
         _rectOrNull(arena, lens.paper?.rect),
         (lens.paper?.edge ?? GpuEdge.black).id,
@@ -4144,6 +4266,47 @@ class GpuComposite implements _OfAnEngine {
       (debugChainsCompile?.call() ??
               _compiledOff<Void>(_engine, _Bundle.chains, of: _composite))
           .whenComplete(() => _chainsThrough = true);
+
+  /// fx Camera Lens Blur by [lens] over [picture], run apart over what
+  /// [read] kept of a chain — a read for a lens ([GpuPlan.chainRead],
+  /// `unrounded`, its blur map with it): the chain's rectangle of tiles on
+  /// the device as the lens in the chain would put them, told once its
+  /// last batch is through — or why not, as [GpuRefused]: an edge none of
+  /// the menu's or not the paper's, no plan ran through the read, or the
+  /// device failed. Laid against what it read at [mix] (65535 whole), its
+  /// effect's own mix — the chain's [GpuPlan.chainMix] after the lens. Waits
+  /// for none of it, and nor does the engine's thread
+  /// (rust/src/kernels/composite/abi.rs,
+  /// `gpu_engine_lens_render_read_unwaited`): it and [read] are its
+  /// caller's to keep till it is told. What it made lands as a plug-in's
+  /// does ([GpuPluginMade.land]).
+  Future<GpuPluginMade> lensRendered(
+    GpuChainRead read,
+    (int, int, int, int) picture,
+    GpuLens lens, {
+    int mix = 65535,
+  }) {
+    final over = _engine._its(read)._read;
+    return GpuPlugin._ranApart(
+      _engine,
+      (arena, run, number) => rust.lensRenderReadUnwaited(
+        _composite,
+        _engine._engine,
+        over,
+        _rect(arena, picture),
+        lens.sides,
+        _lensWords(arena, lens),
+        lens.linear,
+        _rectOrNull(arena, lens.paper?.rect),
+        (lens.paper?.edge ?? GpuEdge.black).id,
+        mix,
+        run.rect,
+        run.out,
+        GpuPlugin._runs.told,
+        number,
+      ),
+    );
+  }
 
   /// Test seam: the compile [compileChains] waits for, in place of the
   /// one off this isolate. A compile that ends in an error is no state
@@ -5357,8 +5520,8 @@ class GpuReadout implements _OfAnEngine {
   );
 
   /// Test seam: called before a thread of the engine's is handed the wait
-  /// ([mapping]) — how a test has the device go between a copy's submit
-  /// and the wait for it.
+  /// ([mapping], [GpuPool.readingOut]) — how a test has the device go
+  /// while a copy is on its way.
   @visibleForTesting
   static void Function()? debugBeforeMapping;
 
@@ -8042,50 +8205,63 @@ class GpuPlugin {
   }) {
     _whole(asked);
     final over = _engine._its(read)._read;
+    return _ranApart(_engine, (arena, run, number) {
+      final (:left, :top, :width, :height) = picture;
+      final place = arena<Int32>(4)
+        ..asTypedList(4).setAll(0, [left, top, width, height]);
+      final (dx, dy) = at;
+      final shift = arena<Int32>(2)..asTypedList(2).setAll(0, [dx, dy]);
+      final changed = switch (since) {
+        null => nullptr.cast<Int32>(),
+        (
+          changed: (:final x0, :final y0, :final columns, :final rows),
+          far: _,
+        ) =>
+          arena<Int32>(4)..asTypedList(4).setAll(0, [x0, y0, columns, rows]),
+      };
+      return rust.pluginRenderReadUnwaited(
+        _plugin,
+        _engine._engine,
+        over,
+        place,
+        shift,
+        _doubles(arena, asked.values),
+        _kinds(arena, asked.kinds),
+        asked.kinds.length,
+        _moment(arena, asked),
+        share,
+        changed,
+        since?.far ?? 0,
+        run.rect,
+        run.far,
+        run.out,
+        _runs.told,
+        number,
+      );
+    });
+  }
+
+  /// A step run apart on [engine] — a plug-in's ([rendered]) or a camera
+  /// lens blur's ([GpuComposite.lensRendered]) — handed over by [handOver]
+  /// with the number it is told by and where it writes what it made: told
+  /// once it has, or why not, as [GpuRefused] — refused as it was asked
+  /// where [handOver] answers false.
+  static Future<GpuPluginMade> _ranApart(
+    GpuEngine engine,
+    bool Function(Arena arena, _PluginRun run, int number) handOver,
+  ) {
     final run = (
       told: Completer<GpuPluginMade>(),
-      engine: _engine,
+      engine: engine,
       out: malloc<Pointer<rust.PluginMade>>()..value = nullptr,
       rect: malloc<Int32>(4),
-      far: malloc<Uint32>(),
+      far: malloc<Uint32>()..value = 0,
     );
     String? refused;
     _runs.handing(
       run,
       (number) => using((arena) {
-        final (:left, :top, :width, :height) = picture;
-        final place = arena<Int32>(4)
-          ..asTypedList(4).setAll(0, [left, top, width, height]);
-        final (dx, dy) = at;
-        final shift = arena<Int32>(2)..asTypedList(2).setAll(0, [dx, dy]);
-        final changed = switch (since) {
-          null => nullptr.cast<Int32>(),
-          (
-            changed: (:final x0, :final y0, :final columns, :final rows),
-            far: _,
-          ) =>
-            arena<Int32>(4)
-              ..asTypedList(4).setAll(0, [x0, y0, columns, rows]),
-        };
-        if (rust.pluginRenderReadUnwaited(
-          _plugin,
-          _engine._engine,
-          over,
-          place,
-          shift,
-          _doubles(arena, asked.values),
-          _kinds(arena, asked.kinds),
-          asked.kinds.length,
-          _moment(arena, asked),
-          share,
-          changed,
-          since?.far ?? 0,
-          run.rect,
-          run.far,
-          run.out,
-          _runs.told,
-          number,
-        )) {
+        if (handOver(arena, run, number)) {
           return 1;
         }
         refused = _lastError();
@@ -8099,7 +8275,7 @@ class GpuPlugin {
     return run.told.future;
   }
 
-  /// The runs on their way ([rendered]), each told by its number once the
+  /// The runs on their way ([_ranApart]), each told by its number once the
   /// last of its cuts is read — or that it failed —, what it made, its
   /// rectangle and how far it read written first.
   static final _runs = _Told<_PluginRun>((_, run, ran) {
@@ -8109,7 +8285,7 @@ class GpuPlugin {
     _letGoOf(run);
     if (!ran) {
       run.told.completeError(
-        _toldRefused(run.engine, "a plug-in's run was cut or failed"),
+        _toldRefused(run.engine, 'a run apart was cut or failed'),
       );
       return;
     }

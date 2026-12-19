@@ -154,6 +154,7 @@ StackedFrame stackedFrameOf(
   required BitmapSurface? Function(BrushFrameKey cel) surfaceOf,
   ({LiveRows rows, LiftedRowPainters painters})? live,
   int Function(BrushFrameKey cel)? revisionOf,
+  bool leavesCelsOut = false,
 }) {
   final revision = revisionOf;
   StoredRow? rowOf(
@@ -188,6 +189,7 @@ StackedFrame stackedFrameOf(
     bareRowOf: (row) =>
         rowOf(row, (_) => BitmapSurface(canvasSize: page.canvasSize)),
     live: live,
+    leavesCelsOut: leavesCelsOut,
   );
 }
 

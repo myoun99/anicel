@@ -3,7 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/services/playback/frame_demand.dart' show FrameGhosts;
+import 'package:anicel/src/services/playback/frame_demand.dart'
+    show DemandedPicture, FrameGhosts;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -189,14 +190,15 @@ void main() {
   Widget shown(
     StackRun run,
     LiveRows live,
-    List<CompositeNode<CanvasStackRow>> nodes,
-  ) => onAScreen(
+    List<CompositeNode<CanvasStackRow>> nodes, {
+    DemandedPicture? at,
+  }) => onAScreen(
     screen,
     size: viewSize,
     under: under,
     view: standingOn(
       run,
-      picture: frame,
+      picture: at ?? frame,
       nodes: nodes,
       viewport: view,
       live: live,
@@ -219,10 +221,11 @@ void main() {
   Future<FramePictureKey> handed(
     WidgetTester tester,
     ({StackRun run, StoreTellingItsWrites store, LiveRows live}) standing,
-    List<CompositeNode<CanvasStackRow>> tree,
-  ) async {
-    await tester.pumpWidget(shown(standing.run, standing.live, tree));
-    final key = standing.run.pictures.keyOfStack(tree, frame);
+    List<CompositeNode<CanvasStackRow>> tree, {
+    DemandedPicture? at,
+  }) async {
+    await tester.pumpWidget(shown(standing.run, standing.live, tree, at: at));
+    final key = standing.run.pictures.keyOfStack(tree, at ?? frame);
     expect(
       await settleAsync(tester, () => standing.store.holds(key)),
       isTrue,
@@ -301,6 +304,116 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  // 🔬A blur value dragged 180 steps over S5_BA cut 352 held a picture of
+  // every value passed over — the store 444 → 4,088 MB, none let go 4 s
+  // after the release (card an-effect-drag-fills-the-frame-pictures-line,
+  // 2026-12-17, test VM).
+  testWidgets('🚨a value dragged: the picture of each value passed over is '
+      'let go as the canvas leaves it — one picture a frame — but where '
+      'another screen holds it', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final canvas = standing(anOverlay());
+    await theCelsRead(tester, canvas.run);
+    final first = await handed(tester, canvas, treeOf());
+    // Shown on another screen too.
+    canvas.store.retainPin(first);
+    addTearDown(() => canvas.store.releasePin(first));
+
+    final passed = [
+      for (final opacity in [0.75, 0.5, 0.25])
+        await handed(tester, canvas, treeOf(opacity: opacity)),
+    ];
+
+    expect(
+      [for (final key in passed) canvas.store.holds(key)],
+      [false, false, true],
+      reason: 'the values passed over let go, the one shown held',
+    );
+    expect(
+      canvas.store.holds(first),
+      isTrue,
+      reason: 'one another screen holds stays',
+    );
+    await tester.pumpWidget(const SizedBox());
+    expect(
+      canvas.store.holds(passed.last),
+      isTrue,
+      reason: 'a screen that goes leaves its frame as it is',
+    );
+  });
+
+  // 검증/메인PC 12-17: the value taken from the store as it is (`_take`)
+  // and the frame drawn as it stands (`_standAsStored`) leave the picture
+  // shown before as a value kept as it stood does.
+  testWidgets('🚨a value another screen holds already: the canvas takes it '
+      'from the store, and the picture it leaves for it is let go', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final canvas = standing(anOverlay());
+    await theCelsRead(tester, canvas.run);
+    await handed(tester, canvas, treeOf());
+    final other = await handed(tester, canvas, treeOf(opacity: 0.5));
+    // Shown on another screen too, while the canvas goes back.
+    canvas.store.retainPin(other);
+    final left = await handed(tester, canvas, treeOf());
+    canvas.store.releasePin(other);
+
+    expect(
+      await handed(tester, canvas, treeOf(opacity: 0.5)),
+      other,
+      reason: '⛔premise: the value the store held, taken',
+    );
+    expect(canvas.store.holds(left), isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('🚨a value whose making gave up, drawn as it stands: the '
+      'picture the canvas leaves for it is let go', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final canvas = standing(anOverlay());
+    await theCelsRead(tester, canvas.run);
+    final first = await handed(tester, canvas, treeOf());
+    final tree = treeOf(opacity: 0.5);
+    canvas.run.pictures.noteFailureAt(
+      canvas.run.pictures.keyOfStack(tree, frame),
+    );
+
+    await tester.pumpWidget(shown(canvas.run, canvas.live, tree));
+    await tester.pump();
+
+    expect(canvas.store.holds(first), isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a frame left for another frame is left as it is: its window '
+      'is the line\'s to keep', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final canvas = standing(anOverlay());
+    await theCelsRead(tester, canvas.run);
+    final first = await handed(tester, canvas, treeOf());
+
+    final next = await handed(
+      tester,
+      canvas,
+      treeOf(opacity: 0.5),
+      at: (
+        cut: cut,
+        frameIndex: 1,
+        paintPaper: false,
+        ghosts: FrameGhosts.none,
+      ),
+    );
+
+    expect(next, isNot(first), reason: '⛔premise: another picture');
+    expect(canvas.store.holds(first), isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a frame whose cels are still in their file is laid by the '
       'store — it stands without them meanwhile', (tester) async {
     tester.view.devicePixelRatio = 1;
@@ -321,6 +434,47 @@ void main() {
 
     expect(key, isNot(first), reason: '⛔premise');
     expect(canvas.store.laid, [key]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // 🔬Cut 23 (보드/인프라 12-18, card a-stroke-wipes-the-paint-of-a-tile-it-
+  // ends-in): a drawing linked to a name another holds stood its rider's
+  // cel in no hand — a look held it, the band's walk — and the canvas's
+  // read took it from the look before the frame was asked of. Asked then,
+  // the frame stood without it was kept under the key that signs it, and
+  // the rider's paint stayed off the canvas till a stroke laid its block.
+  testWidgets('🚨a frame stood without a cel its read takes in at once is '
+      'laid by the store — not kept as it stood', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final canvas = standing(anOverlay());
+    await theCelsRead(tester, canvas.run);
+    await handed(tester, canvas, treeOf());
+    canvas.store.laid.clear();
+    final looked = await tester.runAsync(
+      () => canvas.run.pictures.layerImages.frameStore.lookAhead(
+        unread,
+        canvasSize: canvasSize,
+      ),
+    );
+    final tree = treeOf(drawn: unread);
+    expect(looked, isNotNull, reason: '⛔premise: a look holds the cel');
+    expect(
+      canvas.run.pictures.allInHand(tree, frame),
+      isFalse,
+      reason: '⛔premise: in no hand of the canvas\'s',
+    );
+
+    final key = await handed(tester, canvas, tree);
+
+    expect(
+      pixelsOfPicture(canvas.store.peek(key)!, world),
+      pixelsOfFrame(canvas.run.pictures.drawingNow(tree, frame).frame, world),
+      reason: 'the picture under the key is the frame of the cels it signs',
+    );
+    expect(canvas.store.laid, [key], reason: 'the store laid it');
+    // Held to here: a look holds its cel only while its asker does.
+    expect(looked, isNotNull);
     await tester.pumpWidget(const SizedBox());
   });
 

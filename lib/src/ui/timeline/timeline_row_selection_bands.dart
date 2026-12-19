@@ -95,6 +95,10 @@ class TimelineRowSelectionBands extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TickLayer(
+    // 🚨Drawn live: a sweep moves the bands on every row it crosses
+    // (a-row-pick-breaks-the-timeline-dock-image, 12-18 —
+    // [TickLayer.alwaysLive]).
+    alwaysLive: true,
     child: ValueListenableBuilder<List<TimelineRowAddress>>(
       valueListenable: selection,
       builder: (context, selected, _) => _bands(selected.toSet()),

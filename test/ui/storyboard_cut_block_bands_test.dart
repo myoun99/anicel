@@ -506,14 +506,14 @@ void main() {
   group('🗣️F-248 ↩️F-657-Q2: the cut you stand on wears the standing wash '
       'over its band ground — 「썸네일 제외한 띠 부분」 — laid over the row', () {
     /// The panel with the playhead in cut-1, built again by the test itself:
-    /// the rail's own row [on], the session's [current] row.
+    /// the rail's own row as it is told ([on]), the session's [current] row.
     ///
     /// 🚨I-57 (10-14): the V row is kept while what it shows holds, so where
     /// you stand reaches the wash over it, never a row built again.
     Future<
       ({
         Widget Function({
-          TimelineRowAddress? on,
+          ValueListenable<TimelineRowAddress?>? on,
           ValueListenable<TimelineRowAddress?>? current,
         })
         panel,
@@ -538,7 +538,7 @@ void main() {
               project: project,
               stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
               playheadFrame: playhead,
-              selectedRow: on,
+              stoodRow: on,
               currentRowHooks: TimelineCurrentRowHooks(
                 currentRow: current ?? nowhere,
               ),
@@ -637,16 +637,14 @@ void main() {
     testWidgets('🚨stood on by the rail\'s own row while the row is kept: '
         'the wash is told, and the row paints nothing', (tester) async {
       final (:panel, playhead: _) = await standingPanel(tester);
-      await tester.pumpWidget(panel());
+      final rail = row(null);
+      await tester.pumpWidget(panel(on: rail));
       await tester.pumpAndSettle();
       final kept = tester.widget(vRow);
       expect(standingCutWash(tester), isNull, reason: '⛔전제');
 
-      // The rows are built as the panel lays them out.
-      await tester.pumpWidget(
-        panel(on: const TrackRowAddress(_trackId)),
-        phase: EnginePhase.layout,
-      );
+      rail.value = const TrackRowAddress(_trackId);
+      await tester.pump(null, EnginePhase.layout);
 
       expect(tester.widget(vRow), same(kept), reason: '⛔전제: kept');
       expect(vRowStrays(tester), isEmpty);

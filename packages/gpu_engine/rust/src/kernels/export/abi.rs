@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use super::{
     Clear, Cover, Lay, Nv12, Nv12Shape, Opaque, OverGround, Picture, PngFilter, Shown, Source, Straight,
 };
-use crate::device::{Engine, let_go};
+use crate::device::{Engine, Sent, let_go, let_go_unwaited};
 use crate::fail;
 use crate::kernels::shared::{Counted, buffer_holds};
 use crate::platform::Surface;
@@ -48,13 +48,15 @@ pub struct Export {
 /// What a pass put: its buffer, the bytes of it its writer takes, and —
 /// once [`gpu_engine_readout_map`] has — their copy the CPU maps.
 pub struct Readout {
-    out: wgpu::Buffer,
+    /// What the pass put — none for a pool's tiles on their way, gathered
+    /// and mapped on the engine's thread and handed to [`Self::mapped`]
+    /// there ([`readout_to_come`]).
+    out: Option<wgpu::Buffer>,
     bytes: u64,
     /// How its wait ended, once one has: the buffer the CPU maps — or why
     /// there is none, kept of a wait its caller did not stay for
     /// ([`gpu_engine_readout_map_then`]), which has no one to fail to.
     mapped: Option<Result<wgpu::Buffer, String>>,
-    _counted: Counted,
 }
 
 /// The bytes of the buffer every readout alive was made of — what a pass
@@ -64,8 +66,8 @@ pub struct Readout {
 static READOUT_BYTES: AtomicU64 = AtomicU64::new(0);
 
 /// A readout handed to the engine's thread for the length of a wait its
-/// caller did not stay for ([`Readout::map_then`]).
-struct Waited(*mut Readout);
+/// caller did not stay for ([`Readout::map_then`], [`readout_to_come`]).
+pub(crate) struct Waited(*mut Readout);
 
 // SAFETY: nothing else has the readout till its wait has ended
 // ([`Readout::map_then`]'s contract).
@@ -74,7 +76,7 @@ unsafe impl Send for Waited {}
 impl Waited {
     /// # Safety
     /// The readout is live, and nothing else has it.
-    unsafe fn end(self, ended: Result<wgpu::Buffer, String>) {
+    pub(crate) unsafe fn end(self, ended: Result<wgpu::Buffer, String>) {
         // SAFETY: see the function's contract.
         unsafe { (*self.0).mapped = Some(ended) };
     }
@@ -82,12 +84,22 @@ impl Waited {
 
 /// The readout of what a pass put — `bytes` of `out` its writer takes —,
 /// or null where it put nothing (see the last error). A pool's tiles on
-/// their way back are one too (`gpu_engine_pool_readout`).
+/// their way back are one too, their bytes to come ([`readout_to_come`]).
 pub(crate) fn readout(engine: &Engine, out: Option<wgpu::Buffer>, bytes: u64) -> *mut Readout {
     out.map_or(std::ptr::null_mut(), |out| {
-        let _counted = Counted::among(&READOUT_BYTES, out.size());
-        engine.hands(Readout { out, bytes, mapped: None, _counted })
+        let counted = Counted::among(&READOUT_BYTES, out.size());
+        engine.hands_counted(Readout { out: Some(out), bytes, mapped: None }, counted)
     })
+}
+
+/// A readout of `bytes` whose bytes are still on their way — gathered and
+/// mapped on the engine's thread, its caller waiting for none of it
+/// (`gpu_engine_pool_readout_then`) — and where they come to it once they
+/// are, or why they did not ([`Waited::end`]).
+pub(crate) fn readout_to_come(engine: &Engine, bytes: u64) -> (*mut Readout, Waited) {
+    let counted = Counted::among(&READOUT_BYTES, bytes);
+    let readout = engine.hands_counted(Readout { out: None, bytes, mapped: None }, counted);
+    (readout, Waited(readout))
 }
 
 /// The export's passes, none compiled yet, `engine`'s to let go of.
@@ -529,7 +541,8 @@ pub unsafe extern "C" fn gpu_engine_export_png_rgb(
     let (export, engine, rgb) = unsafe { (&*export, &*engine, &*rgb) };
     engine.on_thread(|| {
         let picture = Picture { width, height };
-        readout(engine, export.png.packed(engine, &rgb.out, picture, 3), picture.png_bytes(3))
+        let packed = rgb.put().and_then(|rgb| export.png.packed(engine, rgb, picture, 3));
+        readout(engine, packed, picture.png_bytes(3))
     })
 }
 
@@ -612,14 +625,19 @@ pub unsafe extern "C" fn gpu_engine_readout_map(engine: *const Engine, readout: 
     })
 }
 
-/// [`gpu_engine_readout_map`] with no wait for its caller, who goes on: the
-/// engine's thread for waits waits for the work behind `readout`, and calls
-/// `then` once its bytes are mapped for [`gpu_engine_readout_rows`] — or
-/// are not, which the rows then fail by — with `wait`, the number its
+/// [`gpu_engine_readout_map`] with no wait for its caller, who goes on —
+/// nor for the engine's thread's turn: the wait is handed to that thread
+/// ([`Engine::posted`]), which waits for the work behind `readout`, and
+/// calls `then` once its bytes are mapped for [`gpu_engine_readout_rows`]
+/// — or are not, which the rows then fail by — with `wait`, the number its
 /// caller knows this wait by, and whether they were: one `then` serves
-/// every wait of a caller.
-/// From that thread; from this one where that thread is gone, or the bytes
-/// were mapped already.
+/// every wait of a caller. From that thread.
+///
+/// 🚨THE TURN IS NOT WAITED FOR EITHER (the-ui-isolate-still-waits-for-
+/// the-gpu-in-places ①, 관제 2026-12-18): the wait was handed over in a
+/// body lent for it, so its caller — the app's isolate — stood behind
+/// whatever held the engine's thread, a 16 s composite on the Galaxy Tab
+/// among them (검증/메인PC 12-18 17:12).
 ///
 /// # Safety
 /// Both are live, `readout` made on `engine` — and `readout` is asked
@@ -633,12 +651,15 @@ pub unsafe extern "C" fn gpu_engine_readout_map_then(
     wait: u64,
 ) {
     // SAFETY: see the function's contract.
-    let (engine, readout) = unsafe { (&*engine, &mut *readout) };
-    let then = then.now();
-    engine.on_thread(|| {
-        // SAFETY: the readout is the caller's to leave alone (the contract).
-        unsafe { readout.map_then(engine, move |mapped| then.tell(wait, mapped)) };
-    })
+    let engine = unsafe { &*engine };
+    let (then, waited, handed) = (then.now(), Waited(readout), Sent(engine.clone()));
+    engine.posted(move || {
+        let (engine, Waited(readout)) = (handed.taken(), waited);
+        // SAFETY: the readout is the caller's to leave alone till `then`
+        // (the contract).
+        unsafe { (*readout).map_then(&engine, move |mapped| then.tell(wait, mapped)) };
+        Some(())
+    });
 }
 
 /// Copies `rows` rows of `row_bytes` from the mapped bytes of `readout` —
@@ -690,7 +711,7 @@ impl Readout {
         if self.mapped.is_some() {
             return self.mapped().map(|_| ());
         }
-        let staged = self.staged(engine);
+        let staged = self.staged(engine)?;
         engine.map(&staged)?;
         self.mapped = Some(Ok(staged));
         Some(())
@@ -706,7 +727,9 @@ impl Readout {
         if let Some(mapped) = &self.mapped {
             return then(mapped.is_ok());
         }
-        let staged = self.staged(engine);
+        let Some(staged) = self.staged(engine) else {
+            return then(false);
+        };
         let waited = Waited(std::ptr::from_mut(self));
         engine.map_then(staged, move |ended| {
             let mapped = ended.is_ok();
@@ -716,15 +739,23 @@ impl Readout {
         });
     }
 
+    /// What the pass put; fails for a readout whose bytes are on their way
+    /// ([`readout_to_come`]), which no pass put.
+    fn put(&self) -> Option<&wgpu::Buffer> {
+        self.out.as_ref().or_else(|| fail("a readout's bytes on their way were taken for a pass's"))
+    }
+
     /// The buffer the CPU maps of what the pass put: the pass's own where
-    /// it put one — a pool's tiles on their way back
-    /// (`gpu_engine_pool_readout`) —, else its copy, submitted. A copy is
-    /// whole words; each pass's buffer is (its last filled out).
-    fn staged(&self, engine: &Engine) -> wgpu::Buffer {
-        if self.out.usage().contains(wgpu::BufferUsages::MAP_READ) {
-            return self.out.clone();
+    /// it put one the CPU maps, else its copy, submitted. A copy is whole
+    /// words; each pass's buffer is (its last filled out). None of a
+    /// readout whose bytes are on their way ([`readout_to_come`]): those
+    /// are mapped where they come.
+    fn staged(&self, engine: &Engine) -> Option<wgpu::Buffer> {
+        let out = self.put()?;
+        if out.usage().contains(wgpu::BufferUsages::MAP_READ) {
+            return Some(out.clone());
         }
-        engine.staged(&self.out, self.bytes.next_multiple_of(4))
+        Some(engine.staged(out, self.bytes.next_multiple_of(4)))
     }
 
     /// The buffer mapped; fails by why there is none.
@@ -763,12 +794,24 @@ impl Readout {
     }
 }
 
+/// Lets `readout` go, its bytes counted off as this returns
+/// ([`gpu_engine_readout_live_bytes`]) — the caller waiting for none of
+/// it: what it holds of the device goes on the engine's thread, after
+/// every body handed there before.
+///
+/// 🚨WAITS FOR NOTHING (card the-ui-isolate-still-waits-for-the-gpu-in-
+/// places — the readout's family, its ask and its wait posted 12-18): a
+/// readout is freed the moment its bytes are read. Waiting there stood the
+/// UI behind every body ahead on the engine's thread — 🔬검증/메인PC
+/// 12-18 22:3x, the Galaxy Tab, a camera-lens blur at 497.7: 13.9 s
+/// behind the lens's compose, an ANR with a touch meanwhile.
+///
 /// # Safety
-/// `readout` came from one of the export's calls.
+/// `readout` came from one of the export's calls, and is let go of once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_readout_free(readout: *mut Readout) {
     // SAFETY: see the function's contract.
-    unsafe { let_go(readout) };
+    unsafe { let_go_unwaited(readout) };
 }
 
 /// The bytes of the buffer every readout was made of, made and not yet

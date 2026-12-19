@@ -150,31 +150,43 @@ bool pressIsSpokenFor(int pointer) => _tapHeld.contains(pointer);
 /// that has used its press (`app_tooltip.dart`, card
 /// a-control-that-takes-the-drag-cancels-its-tooltips-hold), so the owners
 /// of a CONTROL's drag say it here too — a grip, worked from its first
-/// movement (`RenderOwningAxisGrip`), and a rail's sweep, once it has left
-/// the press's row (`RailColumnSwipe`). ⛔A drag source does not: its drag
-/// lifts on a tap's first tremble where nothing stands it still (F-126),
-/// and saying so here would make that tap no tap.
-final Set<int> _dragStepped = <int>{};
+/// movement (`RenderOwningAxisGrip`), a rail's sweep, once it has left the
+/// press's row (`RailColumnSwipe`), and a sheet's drag, of the fingers that
+/// land on it together (`TwoAxisDrag`, F-506). ⛔A drag source does not: its
+/// drag lifts on a tap's first tremble where nothing stands it still
+/// (F-126), and saying so here would make that tap no tap.
+///
+/// 🚨EACH OWNER SAYS IT FOR ITSELF AND TAKES BACK ONLY ITS OWN WORD
+/// (F-506, 검증 12-17 갤탭): a sheet's pinch said its fingers were its, and
+/// the cell's edit drag it had beaten let the same pointer go — and forgot
+/// the pinch's word with its own, so a slow pinch opened the frame's press
+/// menu under its fingers. ↩️One set of pointers, where any owner's forget
+/// erased every owner's.
+final Map<int, Set<Object>> _dragSteppedBy = {};
 
-/// Records that a drag on [pointer] changed something.
-void markPointerDragStepped(int pointer) {
-  _dragStepped.add(pointer);
+/// Records that a drag on [pointer] changed something — [by] its owner.
+void markPointerDragStepped(int pointer, {required Object by}) {
+  (_dragSteppedBy[pointer] ??= {}).add(by);
 }
 
-/// Forgets [pointer]'s drag: its recogniser has let the pointer go. A
-/// pointer's listeners hear its up BEFORE its recognisers do, so a tap
-/// asked on the release still reads the mark.
-void forgetPointerDragStep(int pointer) {
-  _dragStepped.remove(pointer);
+/// Takes back [by]'s word that [pointer]'s drag stepped: its recogniser
+/// has let the pointer go. A pointer's listeners hear its up BEFORE its
+/// recognisers do, so a tap asked on the release still reads the mark.
+void forgetPointerDragStep(int pointer, {required Object by}) {
+  final owners = _dragSteppedBy[pointer];
+  if (owners != null && owners.remove(by) && owners.isEmpty) {
+    _dragSteppedBy.remove(pointer);
+  }
 }
 
 /// Whether a drag on [pointer] took a step — the press is a DRAG, however
-/// short its travel.
-bool pointerDragTookAStep(int pointer) => _dragStepped.contains(pointer);
+/// short its travel — by any owner's word.
+bool pointerDragTookAStep(int pointer) =>
+    _dragSteppedBy.containsKey(pointer);
 
 /// Test-only: drops every claim.
 void debugClearValueControlPointers() {
   _held.clear();
   _tapHeld.clear();
-  _dragStepped.clear();
+  _dragSteppedBy.clear();
 }

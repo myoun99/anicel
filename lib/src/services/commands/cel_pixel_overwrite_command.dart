@@ -15,6 +15,7 @@ import '../canvas_selection.dart' show SelectionMaskOptions;
 import '../canvas_selection_region.dart';
 import '../cel_pixel_overwrite.dart';
 import '../cel_source_effect_pass.dart';
+import '../cels_ahead.dart' show CelsReadFirst;
 import '../cel_pixel_region.dart';
 import '../command.dart';
 
@@ -51,7 +52,11 @@ class CelPixelTarget {
 /// pass is deterministic, so the second run produces the same pixels and
 /// the same recipe as the first.
 class CelPixelOverwriteCommand
-    implements Command, RetainedBytesCommand, WorksAheadCommand {
+    implements
+        Command,
+        RetainedBytesCommand,
+        WorksAheadCommand,
+        ChangesOnlyPictures {
   CelPixelOverwriteCommand({
     required this.coordinator,
     required this.targets,
@@ -210,6 +215,32 @@ class CelPixelOverwriteCommand
       total += entry.restore.estimatedRetainedBytes;
     }
     return total;
+  }
+
+  /// Each cel the step reads, read as it reads it — every cel the targets
+  /// reach for a redo ([_forwardPasses]), every cel it changed for an undo
+  /// — before [execute] clears what it measured or any cel is written.
+  /// ↩️Each was read as the step came to it, after the cels before it were
+  /// written: a cel that would not read stopped half a step, and taken again
+  /// a redo measured the cels it had already changed, their pixels gone
+  /// from its undo (card ⓐ-2, 공통 12-18).
+  @override
+  void readCelsFirst(CelsReadFirst cels, {required bool undo}) {
+    final reached = undo
+        ? [for (final entry in _applied) entry.target]
+        : _celsReached();
+    for (final CelPixelTarget(:key) in reached) {
+      cels.read(key, () => coordinator.currentSurfaceOf(key));
+    }
+  }
+
+  /// The cels its last run changed — what its undo puts back, and its redo
+  /// changes again.
+  @override
+  void visitCels(void Function(BrushFrameKey cel) visit) {
+    for (final entry in _applied) {
+      visit(entry.target.key);
+    }
   }
 
   @override

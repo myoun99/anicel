@@ -36,6 +36,15 @@ typedef DialogueGlyphSlot = ({
 /// 🗣️F-496-Q2 (유저 2026-10-29): 「오프셋은 그대로, 남은 코마를 나눠
 /// 갖기」 over shrinking the offset with them. Zero glyphs, or a block of
 /// no frames, have no slots.
+///
+/// 🗣️F-496-Q3 · Q4 (유저 2026-12-18): 「글자는 늘 한 코마 위에」 — 「모든
+/// 글자」. A share of a koma or more stands its glyph on the first whole
+/// koma inside it, as a frame block's glyph stands on its frame, and the
+/// glyph has the koma up to the next one's to grow into: eleven koma to
+/// four glyphs stand them on the 1st, 4th, 7th and 10th, the last with two.
+/// ↩️Each stood where its share began, between two koma — a glyph across a
+/// cut's edge read in neither cut, and the paper printed it across its
+/// row's line (F-496, 서피스 10-29). Shares under a koma still split one.
 List<DialogueGlyphSlot> dialogueGlyphSlots({
   required int glyphCount,
   required int frames,
@@ -47,17 +56,31 @@ List<DialogueGlyphSlot> dialogueGlyphSlots({
   }
   final frame = mainExtent / frames;
   final start = math.min(spacing.offset, frames - 1);
-  final share = math.min(
-    spacing.komaPerGlyph.toDouble(),
-    (frames - start) / glyphCount,
-  );
-  final cell = math.min(1.0, share) * frame;
+  final room = frames - start;
+  if (room < glyphCount) {
+    final share = room / glyphCount;
+    return [
+      for (var i = 0; i < glyphCount; i += 1)
+        (
+          cellStart: (start + i * share) * frame,
+          cellExtent: share * frame,
+          roomExtent: share * frame,
+        ),
+    ];
+  }
+  final koma = spacing.komaPerGlyph;
+  // The first whole koma of glyph [i]'s share, counted from [start]: its
+  // own koma times [i] while they all fit, else the share's start rounded
+  // up — in whole numbers, so no share lands a hair past its koma.
+  int standsOn(int i) => koma * glyphCount <= room
+      ? koma * i
+      : (i * room + glyphCount - 1) ~/ glyphCount;
   return [
     for (var i = 0; i < glyphCount; i += 1)
       (
-        cellStart: (start + i * share) * frame,
-        cellExtent: cell,
-        roomExtent: share * frame,
+        cellStart: (start + standsOn(i)) * frame,
+        cellExtent: frame,
+        roomExtent: (standsOn(i + 1) - standsOn(i)) * frame,
       ),
   ];
 }

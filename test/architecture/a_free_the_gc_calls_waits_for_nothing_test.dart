@@ -26,7 +26,10 @@ import '../helpers/engine_verbs.dart';
 /// tile picture (B1, 2026-11-15; the same) —, nor a screen's, which counts
 /// and counts its part off first (「다음 문」, 2026-11-16; the same) —,
 /// nor a landing's finished with no wait, freed behind the put it handed
-/// over and counting nothing (2026-11-20; the same).
+/// over and counting nothing (2026-11-20; the same) —, nor a readout's,
+/// freed the moment its bytes are read and counting off first (2026-12-18;
+/// the same) —, nor what a step or a pass leaves behind its landing
+/// (2026-12-19; the same).
 ///
 /// What holds nothing of a device is no engine's (`hands_bytes` — 🗣️관제
 /// 2026-11-14 05:16, the same card): its free lets go of its bytes where it
@@ -143,13 +146,47 @@ void main() {
       containsAll(freedBehindItsOwnPut),
       reason: 'LIVENESS — a free the told turn calls behind its put',
     );
+    // 🚨AND ONE THE UI CALLS THE MOMENT ITS BYTES ARE READ, OF A THING
+    // THAT COUNTS (the-ui-isolate-still-waits-for-the-gpu-in-places,
+    // 12-18 — the readout's family: its ask and its wait were made to
+    // wait for no turn first): a readout. Its free waiting there stood the
+    // UI behind every body ahead on the engine's thread — 🔬검증/메인PC
+    // 12-18 22:3x, the Galaxy Tab: 13.9 s behind a camera-lens blur's
+    // compose, an ANR with a touch meanwhile. What it counts is counted
+    // off as the free returns (`Engine::hands_counted`,
+    // kernels/export/abi.rs). ⏳공통 on 관제's matrix; the user's to
+    // overturn.
+    const freedOnceItsBytesAreRead = {'gpu_engine_readout_free'};
+    expect(
+      unwaited,
+      containsAll(freedOnceItsBytesAreRead),
+      reason: 'LIVENESS — a free the UI calls once its bytes are read',
+    );
+    // 🚨AND WHAT A STEP RUN APART OR A PIXEL PASS LEAVES ONCE IT IS LANDED,
+    // OF THINGS THAT COUNT NOTHING (the same card, 12-19): what a plug-in's
+    // step or a lens's read, what it made, and what a pass over a cel made.
+    // 🔬검증/메인PC 12-19 02:5x, the Galaxy Tab, a camera-lens blur under
+    // the pen: the first stood the UI 22 ms, the longest wait left of the
+    // scene. ⏳공통 on 관제's matrix; the user's to overturn.
+    const leftBehindALanding = {
+      'gpu_engine_chain_read_free',
+      'gpu_engine_plugin_made_free',
+      'gpu_engine_cel_passed_free',
+    };
+    expect(
+      unwaited,
+      containsAll(leftBehindALanding),
+      reason: 'LIVENESS — a free the UI calls once its step is landed',
+    );
     expect(
       unwaited
           .difference(collected)
           .difference(readByWhatWasHandedOver)
           .difference(freedByTheHundred)
           .difference(standingBehindItsBodies)
-          .difference(freedBehindItsOwnPut),
+          .difference(freedBehindItsOwnPut)
+          .difference(freedOnceItsBytesAreRead)
+          .difference(leftBehindALanding),
       isEmpty,
       reason: 'nothing collects these, and their thing is not gone as they '
           'return: let go of it with `let_go` (device.rs)',

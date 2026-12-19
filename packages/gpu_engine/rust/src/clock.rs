@@ -1,8 +1,9 @@
 //! THE GPU'S OWN CLOCK, WHERE THE DEVICE HAS ONE (H66, 2026-11-23): while
-//! the engine is timed ([`Took`]), a submit is stamped on the GPU before its
-//! work and after it, and what the GPU took of it is read once the stamps
-//! are written — the engine's thread waits for none of it, so the engine
-//! timed is the engine untimed.
+//! the engine is timed ([`Took`](crate::took::Took)), a submit is stamped
+//! on the GPU before its work and after it, and what the GPU took of it is
+//! read once the stamps are written — the engine's thread waits for none
+//! of it, so the engine timed is the engine untimed. A body's GPU clock
+//! reads its own submits so (`device::GpuClock`).
 //!
 //! 🗣️유저 2026-11-23 (card the-galaxy-tab-canvas-went-slow-on-build-1095,
 //! 관제 23:24): 「몇번을 임시빌드로 테스트하게 만드는거냐고 테스트하더라도
@@ -24,12 +25,8 @@
 //! first command to where it was through with its last — a submit queued
 //! behind another starts when that one is done, so the time is its own.
 
-use std::panic::Location;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
-
-
-use crate::took::Took;
 
 /// How many stamped submits may wait to be read at once: past them a
 /// submit goes unstamped — a GPU this far behind is told by the submits
@@ -69,13 +66,16 @@ impl Clock {
 
     /// `buffers`, a submit's, between a stamp before them and one after —
     /// and the stamps, to be read once written ([`Self::read_after`]);
-    /// none where every stamp is out.
+    /// none where every stamp is out, `held_to_room`. A body's GPU clock's
+    /// are not (`device::GpuClock`): its body reads them before it goes on,
+    /// so they are out no longer than its run.
     pub(crate) fn around(
         &self,
         device: &wgpu::Device,
         buffers: Vec<wgpu::CommandBuffer>,
+        held_to_room: bool,
     ) -> (Vec<wgpu::CommandBuffer>, Option<Stamps>) {
-        let Some(stamps) = self.taken(device) else {
+        let Some(stamps) = self.taken(device, held_to_room) else {
             return (buffers, None);
         };
         let mut before = device.create_command_encoder(&Default::default());
@@ -89,38 +89,33 @@ impl Clock {
         (stamped.collect(), Some(stamps))
     }
 
-    /// `stamps`, of a submit made `by` there of `groups` workgroups, told
-    /// to `took` once the GPU has written them: read where the device is
-    /// polled next — a thread of the engine's ([`crate::device::Poll`]), or
-    /// its own as it submits — and let go of there. Stamps that could not
-    /// be mapped are let go of, and made anew when next taken.
-    pub(crate) fn read_after(
-        &self,
-        stamps: Stamps,
-        by: &'static Location<'static>,
-        groups: u64,
-        took: Arc<Took>,
-    ) {
+    /// What the GPU took between `stamps`, told to `told` once it has
+    /// written them — none where they could not be mapped: read where the
+    /// device is polled next — a thread of the engine's
+    /// ([`crate::device::Poll`]), or its own as it submits — and let go of
+    /// there. Stamps that could not be mapped are let go of, and made anew
+    /// when next taken.
+    pub(crate) fn read_after(&self, stamps: Stamps, told: impl FnOnce(Option<Duration>) + Send + 'static) {
         let (read, kept, period) = (stamps.read.clone(), self.stamps.clone(), self.period);
         read.map_async(wgpu::MapMode::Read, .., move |mapped| {
             *lock(&kept.out) -= 1;
             let view = match (mapped, stamps.read.get_mapped_range(..)) {
                 (Ok(()), Ok(view)) => view,
-                _ => return,
+                _ => return told(None),
             };
             let ticks = ticks_of(&view);
             drop(view);
             stamps.read.unmap();
-            took.stamped(by, Duration::from_secs_f64(ticks as f64 * period / 1e9), groups);
             lock(&kept.free).push(stamps);
+            told(Some(Duration::from_secs_f64(ticks as f64 * period / 1e9)));
         });
     }
 
     /// Stamps of this clock's that are not out — made where none is free,
-    /// none where [`ROOM`] are out.
-    fn taken(&self, device: &wgpu::Device) -> Option<Stamps> {
+    /// none where [`ROOM`] are out, `held_to_room` ([`Self::around`]).
+    fn taken(&self, device: &wgpu::Device, held_to_room: bool) -> Option<Stamps> {
         let mut out = lock(&self.stamps.out);
-        if *out == ROOM {
+        if held_to_room && *out >= ROOM {
             return None;
         }
         let stamps = lock(&self.stamps.free).pop().unwrap_or_else(|| made(device));
@@ -195,9 +190,38 @@ mod tests {
         let Some(clock) = engine.queue.clock.as_ref() else {
             return;
         };
-        let out: Vec<_> = (0..ROOM).map(|_| clock.taken(engine.device()).expect("in the room")).collect();
-        assert!(clock.taken(engine.device()).is_none(), "past the room, a submit goes unstamped");
+        let out: Vec<_> = (0..ROOM).map(|_| clock.taken(engine.device(), true).expect("in the room")).collect();
+        assert!(clock.taken(engine.device(), true).is_none(), "past the room, a submit goes unstamped");
         assert_eq!(out.len(), ROOM);
+        let past = clock.taken(engine.device(), false);
+        assert!(past.is_some(), "a body's GPU clock's stamps are held to no room");
+        assert!(clock.taken(engine.device(), true).is_none(), "the room is full still");
+    }
+
+    // A body's GPU clock reads its submits with the room full: its stamps
+    // are held to none (`device::GpuClock`).
+    #[test]
+    fn a_body_s_gpu_clock_reads_past_a_full_room() {
+        let turn = crate::testing::a_device_of_its_own();
+        let engine = turn.engine();
+        let Some(clock) = engine.queue.clock.clone() else {
+            return;
+        };
+        let _out: Vec<_> = (0..ROOM).map(|_| clock.taken(engine.device(), true).expect("in the room")).collect();
+        let cleared = engine.device().create_buffer(&wgpu::BufferDescriptor {
+            label: Some("cleared"),
+            size: 64 << 20,
+            usage: wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let gpu = crate::device::GpuClock::start(&engine).expect("a device with a clock");
+        let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        for _ in 0..4 {
+            encoder.clear_buffer(&cleared, 0, None);
+        }
+        engine.queue.submit([encoder.finish()]);
+        let took = gpu.elapsed(&engine).expect("the clock read");
+        assert!(took > Duration::ZERO, "256 MB cleared in {took:?}, by a clock past a full room");
     }
 
     // Stamps are taken by a timed submit alone, and kept once read for the

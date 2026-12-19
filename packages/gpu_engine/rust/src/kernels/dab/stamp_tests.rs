@@ -738,6 +738,46 @@ fn read_picture(engine: &Engine, picture: *const StampPicture, words: usize) -> 
     le_words(&into)
 }
 
+// 🚨A picture of bytes the caller holds is made with no wait for the
+// engine's thread's turn: with that thread held by a body that waits (a
+// walk's cut, 100 ms on the Galaxy Tab), it is handed out, and what reads
+// it after the thread is let go reads its pixels — the copy taken while
+// the caller held them (the-ui-isolate-still-waits-for-the-gpu-in-places
+// ②a). On an engine of the test's own: its thread is held.
+#[test]
+fn a_picture_of_held_bytes_is_handed_out_with_no_wait_for_the_engines_turn() {
+    use crate::device::{gpu_engine_close, gpu_engine_open_first};
+    use std::sync::mpsc;
+    use std::time::Duration;
+    let _turn = a_device_of_its_own();
+    let words = placed(4, 2);
+    // SAFETY: the engine is this test's own, live till its close; the
+    // picture is read once the thread is let go, and let go of once.
+    unsafe {
+        let engine = gpu_engine_open_first();
+        assert!(!engine.is_null(), "{}", last_error());
+        let (go, held) = mpsc::channel::<()>();
+        (*engine).posted(move || held.recv().ok());
+        let engine_at = engine as usize;
+        let (answer, answered) = mpsc::channel();
+        std::thread::spawn(move || {
+            // Bytes of this thread alone, gone once it answers.
+            let rgba = le_bytes(&words);
+            let picture = gpu_engine_stamp_picture_new(engine_at as *const Engine, rgba.as_ptr(), 4, 2);
+            answer.send(picture as usize)
+        });
+        // ⛔Mutation: lent as it was → the ask stands behind the held body.
+        let picture = answered.recv_timeout(Duration::from_secs(5)).expect("made with the engine's thread held");
+        assert_ne!(picture, 0, "{}", last_error());
+        go.send(()).expect("let go");
+        // ⛔Mutation: the caller's bytes read after it let go of them, or
+        // never laid → other pixels, or a read refused.
+        assert_eq!(read_picture(&*engine, picture as *const StampPicture, 8), placed(4, 2));
+        gpu_engine_stamp_picture_free(picture as *mut StampPicture);
+        gpu_engine_close(engine);
+    }
+}
+
 /// What a box's float shows of its affine or its quad is the whole's pixels
 /// where it shows (the app's `selectionPreviewWindow`): what the hand sees
 /// is what Enter lands there.

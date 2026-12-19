@@ -22,6 +22,8 @@ import '../debug/input_inspector.dart';
 import '../debug/pen_into_the_line.dart';
 import '../debug/stroke_steps.dart';
 import '../brush/brush_tool_state.dart' show CanvasTool;
+import '../shortcuts/tool_modifier.dart';
+import '../shortcuts/tool_modifier_held.dart';
 import '../../models/app_input_settings.dart';
 import '../../models/brush_blend_mode.dart';
 import '../../models/brush_correction.dart';
@@ -284,6 +286,7 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
     this.editable = true,
     this.rowAcceptsStrokes = true,
     this.onPressNeedsCel,
+    this.anEditMayBegin,
     this.markMakesItsOwnCel,
     CanvasViewport? viewport,
     CutGuides? guides,
@@ -344,6 +347,12 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
   /// timesheet, the cut envelope): they pass nothing and stand down exactly
   /// as before.
   final bool Function()? onPressNeedsCel;
+
+  /// Whether a mark on the cel that stands here may begin — false where its
+  /// picture would not read, the shell's window up over it
+  /// (`BrushCanvasPanel.anEditMayBegin`): asked by a press that would draw,
+  /// after the row's own question (F-196). Null where nothing refuses.
+  final bool Function()? anEditMayBegin;
 
   /// Whether a mark pressed NOW makes a cel of its own although one stands
   /// under the playhead — the 프레임 자동 생성 toggle answering a held cell
@@ -995,7 +1004,7 @@ class _InteractiveBrushEditCanvasViewState
       // the jitter multiply this). The tool's opacity is the accumulated
       // stroke's ceiling and rides `BrushDabSequence.opacity` instead.
       // F-205 (유저 2026-09-28): the variation is a ceiling too — a dab
-      // settles at its opacity where dabs pile up (`settledDabAlpha`).
+      // settles at its opacity where dabs pile up (`GpuDab.opacity`).
       // ↩️Per dab it multiplied like flow, and a light press piled up to the
       // full slider wherever the stroke crossed itself.
       opacity: 1,

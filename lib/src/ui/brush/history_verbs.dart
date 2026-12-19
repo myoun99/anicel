@@ -33,6 +33,7 @@ class HistoryVerbs {
     required this.session,
     required this.contactIsDown,
     required this.behindTheWaitWindow,
+    required this.pastAnUnreadPicture,
   });
 
   final CanvasSelectionCommands selection;
@@ -72,6 +73,11 @@ class HistoryVerbs {
   /// while what it works out ahead runs (`stepBehindTheWaitWindow`).
   final Future<void> Function(StepBehind behind, VoidCallback step)
   behindTheWaitWindow;
+
+  /// Takes a document step past a picture it would not read this moment —
+  /// asked of, and taken anew once it reads (`takePastAnUnreadPicture`).
+  final Future<void> Function(Future<void> Function() take)
+  pastAnUnreadPicture;
 
   /// Everything [canUndo] and [canRedo] depend on.
   Listenable get changes => Listenable.merge([
@@ -191,10 +197,21 @@ class HistoryVerbs {
   /// is down. ↩️The history manager's hook landed it on the UI thread
   /// inside the press, so a range froze the screen with nothing on it; the
   /// hook still runs, and finds nothing left to land.
+  ///
+  /// 🚨A step whose cel would not read this moment stops before the history
+  /// moves (`CelUnreadableNow`), and is asked of ([pastAnUnreadPicture]) —
+  /// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-
+  /// read-Q3 a (유저 2026-12-17): 취소 leaves the history where it stood,
+  /// 다시 읽기 takes the step once it reads. ↩️It threw out of the press,
+  /// the hand told nothing (card ⓐ, 공통 12-17).
   void _stepTheDocument({required bool undo}) =>
-      selection.landPendingMoveThen(() => _stepTheLandedDocument(undo: undo));
+      selection.landPendingMoveThen(
+        () => unawaited(
+          pastAnUnreadPicture(() => _stepTheLandedDocument(undo: undo)),
+        ),
+      );
 
-  void _stepTheLandedDocument({required bool undo}) {
+  Future<void> _stepTheLandedDocument({required bool undo}) async {
     final step = undo ? session.undo : session.redo;
     final behind = session.historyStepBehind(undo: undo);
     if (behind == null) {
@@ -203,15 +220,13 @@ class HistoryVerbs {
     }
     final history = session.historyManager;
     final asked = history.revision;
-    unawaited(
-      behindTheWaitWindow(behind, () {
-        // A step that waited is taken only over the history it was asked
-        // of, and never over work begun since ([HistoryManager.revision]).
-        if (history.revision == asked &&
-            !(history.pendingBeforeUndoRedo?.call() ?? false)) {
-          step();
-        }
-      }),
-    );
+    await behindTheWaitWindow(behind, () {
+      // A step that waited is taken only over the history it was asked
+      // of, and never over work begun since ([HistoryManager.revision]).
+      if (history.revision == asked &&
+          !(history.pendingBeforeUndoRedo?.call() ?? false)) {
+        step();
+      }
+    });
   }
 }

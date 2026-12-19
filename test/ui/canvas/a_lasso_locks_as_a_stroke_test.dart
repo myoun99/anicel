@@ -20,7 +20,7 @@ void main() {
     CanvasPoint at, {
     CutGuides? guides,
     SelectionCombineMode? combine,
-    bool shiftAtThePress = false,
+    bool addAtThePress = false,
     ShiftLine? line,
   }) => MarqueeDrag(
     pointer: 1,
@@ -30,7 +30,7 @@ void main() {
     guides: guides ?? CutGuides(),
     zoom: 1,
     combine: combine,
-    shiftAtThePress: shiftAtThePress,
+    addAtThePress: addAtThePress,
     line: line,
   );
 
@@ -74,7 +74,7 @@ void main() {
     final drag = lassoAt(
       p(100, 100),
       combine: SelectionCombineMode.add,
-      shiftAtThePress: true,
+      addAtThePress: true,
     );
     drag
       ..update(p(140, 110), shift: true)
@@ -94,7 +94,7 @@ void main() {
 
   test('a verb that folds nothing is locked from the press by a Shift held '
       'before it, as a stroke is', () {
-    final drag = lassoAt(p(100, 100), shiftAtThePress: true)
+    final drag = lassoAt(p(100, 100), addAtThePress: true)
       ..update(p(140, 110), shift: true)
       ..update(p(180, 112), shift: true);
 
@@ -151,7 +151,7 @@ void main() {
     /// A line kept level through y = 100, by a lasso Shift locked.
     ShiftLine keptLevel() {
       final line = ShiftLine();
-      lassoAt(p(100, 100), shiftAtThePress: true, line: line)
+      lassoAt(p(100, 100), addAtThePress: true, line: line)
         ..update(p(140, 104), shift: true)
         ..lift();
       return line;
@@ -160,7 +160,7 @@ void main() {
     test('🚨a lasso pressed under the same hold starts on it and goes along '
         'it', () {
       final next =
-          lassoAt(p(150, 130), shiftAtThePress: true, line: keptLevel())
+          lassoAt(p(150, 130), addAtThePress: true, line: keptLevel())
             ..update(p(200, 170), shift: true)
             ..update(p(240, 200), shift: true);
 
@@ -177,7 +177,7 @@ void main() {
       final folded = lassoAt(
         p(150, 130),
         combine: SelectionCombineMode.add,
-        shiftAtThePress: true,
+        addAtThePress: true,
         line: line,
       )..update(p(200, 170), shift: true);
 
@@ -193,7 +193,7 @@ void main() {
         at: p(150, 130),
         guides: CutGuides(),
         zoom: 1,
-        shiftAtThePress: true,
+        addAtThePress: true,
         line: keptLevel(),
       );
 

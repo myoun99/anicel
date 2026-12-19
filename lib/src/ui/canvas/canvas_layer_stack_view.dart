@@ -421,6 +421,7 @@ final class StackedFrame {
     required StoredRow? Function(CanvasStackRow row) storedRowOf,
     required StoredRow? Function(CanvasStackRow row) bareRowOf,
     ({LiveRows rows, LiftedRowPainters painters})? live,
+    bool leavesCelsOut = false,
   }) {
     _PaintRow? paintOf(StoredRow? row, CanvasStackRow of) => switch (row) {
       final stored? => _PaintCelSurface(
@@ -467,13 +468,21 @@ final class StackedFrame {
         liftedRows: liftedRows,
         page: page,
       ),
+      leavesCelsOut: leavesCelsOut,
     );
   }
 
-  StackedFrame._(this._painter);
+  StackedFrame._(this._painter, {required this.leavesCelsOut});
 
   /// The rows and the page they stand on.
   final _FrameRows _painter;
+
+  /// Whether this frame stood without a cel its key signs — one not in
+  /// hand when it was stood (`FramePictures.frameAsItStands`), drawn as
+  /// nothing till a read brings it. ★Said of the frame as it stood, not
+  /// asked of the cels later: a read may bring the cel in the moment after,
+  /// and this frame still lacks it.
+  final bool leavesCelsOut;
 
   /// The world the frame covers, asked afresh each time: a stroke grows
   /// what the live row covers.
@@ -507,14 +516,21 @@ final class StackedFrame {
   Rect? get whereTheGhostsShow => _painter._whereTheGhostsShow();
 }
 
-/// Whether [nodes] hold a plugin's step — one run over what its chain made
-/// before it, wherever it stands (`PluginEffect`, 🗣️I-132-Q34 a): a frame
-/// drawn whole only by a recording that waits for its plugins
-/// (`FxPluginStages`), and drawn as it stands with the step as if off.
-bool waitsForItsPlugins(List<CompositeNode<CanvasStackRow>> nodes) =>
-    pluginRunsOf(nodes).isNotEmpty;
+/// Whether [nodes] hold a step run apart — run over what its chain made
+/// before it, wherever it stands: a plugin's (`PluginEffect`, 🗣️I-132-Q34
+/// a), or a camera lens blur's (🗣️lens-blur-sends-every-band-in-one-
+/// submit-Q1 a, 2026-12-18 「렌즈도 플러그인처럼 따로 돈다(항상)」): a frame
+/// drawn whole only by a recording that waits for its steps
+/// (`FxPluginStages`), and drawn as it stands with each as if off.
+bool waitsForItsSteps(List<CompositeNode<CanvasStackRow>> nodes) =>
+    pluginRunsOf(nodes).isNotEmpty ||
+    preorderNodes(nodes).any(
+      (node) => _chainOf(
+        node,
+      ).any((effect) => effect.kind == EffectKind.cameraLensBlur),
+    );
 
-/// The run of each plugin's step [nodes] hold ([waitsForItsPlugins]), in
+/// The run of each plugin's step [nodes] hold ([waitsForItsSteps]), in
 /// the order the tree is walked — what a frame's key signs of its plug-ins
 /// (`FramePictures._standing`).
 List<FxPluginRun> pluginRunsOf(List<CompositeNode<CanvasStackRow>> nodes) => [

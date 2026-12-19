@@ -688,7 +688,7 @@ class _StoryboardRailRows {
     required Layer? head,
     required LayerKind kind,
   }) {
-    final standing = _in.selectedRow == address;
+    final standing = _in.sparedRow == address;
     return head == null
         ? _in.rowFilter.allowsRow(
             standing: standing,
@@ -765,7 +765,7 @@ class _StoryboardRailRows {
           hiddenSections: rail.hiddenSections,
           rowFilter: rail.rowFilter,
           attachFoldedRowIds: rail.attachFoldedRowIds,
-          standingLayerId: rail.selectedRow == address ? head.row.id : null,
+          standingLayerId: rail.sparedRow == address ? head.row.id : null,
           fxEnabledOf: (id) =>
               fxEnabledFromState(rail.layerFxStateOf?.call(id)),
         ) ==
@@ -786,7 +786,7 @@ class _StoryboardRailRows {
     return layer == null ||
         _in.rowFilter.allowsLayerRow(
           layer,
-          standing: _in.selectedRow == LayerRowAddress(layer.id),
+          standing: _in.sparedRow == LayerRowAddress(layer.id),
           fxEnabled:
               fxEnabledFromState(_in.layerFxStateOf?.call(layer.id)),
         );
@@ -803,7 +803,7 @@ class _StoryboardRailRows {
   /// chip starts filtering V rows with no change to the rule.
   bool _filterAllowsTrackRow(Track track) =>
       _in.rowFilter.allowsRow(
-        standing: _in.selectedRow == TrackRowAddress(track.id),
+        standing: _in.sparedRow == TrackRowAddress(track.id),
         fxEnabled:
             fxEnabledFromState(_in.trackFxStateOf?.call(track)),
       );
@@ -1512,10 +1512,10 @@ class _StoryboardRailRows {
                 ),
           // V-track selection (UI-R18 #6): tapping selects the track (its
           // playhead-index cut becomes active). The highlight says THIS ROW
-          // IS SELECTED — not "the active cut lives here", which is what the
+          // IS SELECTED ([StoryboardPanel.stoodRow], which the label hears
+          // itself) — not "the active cut lives here", which is what the
           // cut block's own active border already says, and which could light
           // at the same time as an S row.
-          active: _in.selectedRow == TrackRowAddress(track.id),
           onSelectTrack: _state.widget.onSelectTrack == null
               ? null
               : () => _state.widget.onSelectTrack!(track.id),
@@ -1685,10 +1685,14 @@ class _StoryboardRailRows {
           // strip — at ten minutes every edge grip of the film and the plate
           // grounds under them, on every playback frame. The timeline's
           // cursor layer rides its own the same way — and a layout of its
-          // own besides ([TickLayer]).
+          // own besides ([TickLayer]) — and is drawn live as it is, never
+          // in its dock's image: a pick moves it
+          // (a-row-pick-breaks-the-timeline-dock-image, 12-18 —
+          // [TickLayer.alwaysLive]).
           Positioned.fill(
             child: IgnorePointer(
               child: TickLayer(
+                alwaysLive: true,
                 child: _state._standing.trackStandingCell(track),
               ),
             ),
@@ -2416,25 +2420,30 @@ class _StoryboardRailRows {
     return rows;
   };
 
-  /// The track band's bundle on [lane] of [track] — the S rows' cells' own
-  /// ([_storyboardBandCallbacks]), handed to the lane's strip as its band:
-  /// a press inside the band on a lane is the band's move (H20). Null where
+  /// The track band [track]'s rows take part in, its moves walking [rows]
+  /// ([_StoryboardBand]) — the one place a row's band is made. Null where
   /// this rail selects no band.
+  _StoryboardBand? _bandOn(Track track, List<TimelineDisplayRow> rows) =>
+      switch (_state.widget.seSelect) {
+        final select? => _StoryboardBand(
+          select: select,
+          railSweepAt: _railSweepOn(track.id),
+          rows: rows,
+        ),
+        null => null,
+      };
+
+  /// The track band's bundle on [lane] of [track] — the S rows' cells' own
+  /// ([_StoryboardBand.callbacksOn]), handed to the lane's strip as its
+  /// band: a press inside the band on a lane is the band's move (H20). Null
+  /// where this rail selects no band.
   TimelineRangeGestureCallbacks? _bandOnLane(
     Track track,
     LaneRowAddress lane,
-  ) {
-    final select = _state.widget.seSelect;
-    return select == null
-        ? null
-        : _storyboardBandCallbacks(
-            row: lane,
-            select: select,
-            railSweepAt: _railSweepOn(track.id),
-            rows: _seMoveRows(track),
-            pointerRowsAt: pointerRowsAtOnRail,
-          );
-  }
+  ) => _bandOn(
+    track,
+    _seMoveRows(track),
+  )?.callbacksOn(lane, pointerRowsAt: pointerRowsAtOnRail);
 
   /// The ROW SELECTION over this rail, as the timeline's rail draws it —
   /// one band over each run of the rows [selection] holds, laid on the
@@ -4101,9 +4110,7 @@ class _StoryboardRailRows {
             onRowFramePress: _state.widget.onRowFramePress,
             stripEdges: _state.widget.stripEdges,
             stripSelect: _state.widget.stripSelect,
-            seSelect: _state.widget.seSelect,
-            railSweepAt: _railSweepOn(track.id),
-            moveRows: _conteMoveRows(track),
+            band: _bandOn(track, _conteMoveRows(track)),
             onCreateStoryboardLayer: _state.widget.onCreateStoryboardLayer,
             onEditConteBlock: _state.widget.onEditConteBlock,
             conteCelContent: _state.widget.conteCelContent,
@@ -4136,10 +4143,9 @@ class _StoryboardRailRows {
     Track track,
     int index,
   ) {
-    final moveRows = _seMoveRows(track);
+    final band = _bandOn(track, _seMoveRows(track));
     KeptPiece seRow(int slot, Layer? layer) => _StoryboardSeRow(
-      railSweepAt: _railSweepOn(track.id),
-      moveRows: moveRows,
+      band: band,
       pointerRowsAt: pointerRowsAtOnRail,
       trackIndex: index,
       slot: slot,
@@ -4158,7 +4164,6 @@ class _StoryboardRailRows {
       acceptsMediaAsset: _state.widget.acceptsMediaAsset,
       onEditSeEntry: _state.widget.onEditSeEntry,
       seCommaDrag: _state.widget.seCommaDrag,
-      seSelect: _state.widget.seSelect,
     );
     return [
       for (final slot in _shownSeSlots(track)) [

@@ -177,7 +177,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
     required this.metrics,
     required this.onSelectLayer,
     this.onSettledPress,
-    this.pressMenuRow,
+    this.address,
     this.labelDoubleClick,
     required this.onToggleLayerVisibility,
     required this.onLayerOpacityChanged,
@@ -253,10 +253,12 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// the frame cells take, because 「행이든 뭐든 동일하게」.
   final VoidCallback? onSettledPress;
 
-  /// The row a press menu on this strip takes (🗣️I-188 — [PressMenuScope]):
-  /// the layer's own by default. A rail whose rows are not the layers they
-  /// show says its own — the storyboard's conte rows stand on a seat.
-  final TimelineRowAddress Function(LayerId layerId)? pressMenuRow;
+  /// The row this strip is, where that is not the layer it shows: a rail
+  /// whose rows are addresses of their own says it — the storyboard's conte
+  /// rows stand on a seat. It is what the strip is lit as ([RailStand]) and
+  /// what a press menu on it takes (🗣️I-188 — [PressMenuScope]); the layer's
+  /// own by default.
+  final TimelineRowAddress? address;
 
   /// A double click on this strip — the LABEL — asked at its first press
   /// (I-48; see [TimelineLabelDoubleClick]). Null mounts none.
@@ -606,7 +608,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
                 return PressMenuScope.maybeOf(menuContext)?.row(
                       menuContext,
                       held,
-                      pressMenuRow?.call(id) ?? LayerRowAddress(id),
+                      address ?? LayerRowAddress(id),
                       pick: () => onSelectLayer(id),
                     ) ??
                     false;
@@ -1627,7 +1629,8 @@ class _StoodPlate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final active = RailStand.standsOnRow(context) ?? row.active;
+    final active =
+        RailStand.standsOnRow(context, address: row.address) ?? row.active;
     final plate = row._plate(colorScheme, active: active);
     // What the row's chips stand on: its plate over the panel — and,
     // chromeless over the artwork, no one colour (Q12, [FaceGround]).

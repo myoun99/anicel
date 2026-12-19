@@ -1470,7 +1470,14 @@ void main() {
   /// its start (the last gap's arrival) and the run's last point, which
   /// with the point after says the way it arrives. 🔬`clean_code_diff`
   /// over master (`0ee59cf53`) names that one added and nothing gone.
-  const wideSignatures = 485;
+  ///
+  /// 485 → 484 on 2026-12-17, one gone (card the-track-band-a-row-takes-
+  /// part-in-is-one-object): `_storyboardBandCallbacks` (five) is the band's
+  /// own `_StoryboardBand.callbacksOn`, told only the row it is wired to
+  /// and where the hand stands — the select, the sweep and the rows a move
+  /// walks are the band's. 🔬`clean_code_diff` over master (`5a100701c`)
+  /// names that one gone and none added.
+  const wideSignatures = 484;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took

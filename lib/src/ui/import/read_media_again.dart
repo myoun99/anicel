@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../models/reference_swap.dart' show ReferenceRedraw;
 import '../dialogs/app_confirm_dialog.dart' show showAppNotice;
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
+import '../dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import '../editor_session_manager.dart';
 import '../text/app_strings.dart' show AppText;
 import 'reference_swap_words.dart';
@@ -18,7 +19,24 @@ import 'reference_swap_words.dart';
 /// the pool's file menu's, one code) and its Q1 (「품기에선 「원본에서 다시
 /// 품기」」). A row's own file swapped for another is `swapReference`'s
 /// (F-551); this reads the same files again.
+///
+/// 🚨A cel picture of a row that would not read this moment stops the
+/// press before any row is drawn (`ProjectImportDoors._landAll` reads them
+/// all first), and is asked of ([takePastAnUnreadPicture] — -Q3 a: 취소 ·
+/// 다시 읽기, pressed anew once it reads). ↩️It threw past the window, the
+/// rows before it drawn, said to no one.
 Future<void> readMediaAgain(
+  BuildContext context,
+  EditorSessionManager session,
+  Set<String> paths,
+) => takePastAnUnreadPicture(
+  context,
+  () => _readAgainOnce(context, session, paths),
+  unread: session.unreadPictures,
+);
+
+/// [readMediaAgain]'s press, taken once.
+Future<void> _readAgainOnce(
   BuildContext context,
   EditorSessionManager session,
   Set<String> paths,

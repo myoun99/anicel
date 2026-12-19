@@ -33,17 +33,41 @@ void main() {
   /// Where no file stands.
   String gone() => '${directory.path}/gone.bin';
 
-  /// [BusyFile.retried] or [BusyFile.retriedAwaited], by [awaited].
+  /// [read] tried by [BusyFile.refusalAwaited]: its refusal answered, not
+  /// thrown — thrown here, so the four forms answer alike.
+  Future<int> byItsRefusal(String path, int Function() read) async {
+    int? answer;
+    final refusal = await BusyFile.refusalAwaited<FileSystemException>(
+      () {
+        try {
+          answer = read();
+          return null;
+        } on FileSystemException catch (refused) {
+          return refused;
+        }
+      },
+      busy: (_) => BusyFile.stands(path),
+    );
+    if (refusal != null) {
+      throw refusal;
+    }
+    return answer!;
+  }
+
+  /// [BusyFile.retried], [BusyFile.retriedAwaited] or
+  /// [BusyFile.refusalAwaited] — a cel in hand read again
+  /// (`BrushFrameStore.readAgain`, 검증/서피스 12-18 19:59) —, by [how].
   Future<int> tried(
     String path,
     int Function() read, {
-    required bool awaited,
-  }) async => awaited
-      ? await BusyFile.retriedAwaited(path, read)
-      : BusyFile.retried(path, read);
+    required String how,
+  }) async => switch (how) {
+    'slept' => BusyFile.retried(path, read),
+    'awaited' => await BusyFile.retriedAwaited(path, read),
+    _ => await byItsRefusal(path, read),
+  };
 
-  for (final awaited in [false, true]) {
-    final how = awaited ? 'awaited' : 'slept';
+  for (final how in ['slept', 'awaited', 'by its refusal']) {
     test('$how: a file held through every try is tried four times, and its '
         'last refusal thrown', () async {
       final path = standing();
@@ -52,7 +76,7 @@ void main() {
         tried(path, () {
           tries += 1;
           throw refused(path);
-        }, awaited: awaited),
+        }, how: how),
         throwsA(isA<FileSystemException>()),
       );
       expect(tries, BusyFile.tries);
@@ -68,7 +92,7 @@ void main() {
           throw refused(path);
         }
         return 7;
-      }, awaited: awaited);
+      }, how: how);
       expect(answer, 7);
       expect(tries, 3);
     });
@@ -81,7 +105,7 @@ void main() {
         tried(path, () {
           tries += 1;
           return File(path).readAsBytesSync().length;
-        }, awaited: awaited),
+        }, how: how),
         throwsA(isA<FileSystemException>()),
       );
       expect(tries, 1);
@@ -95,7 +119,7 @@ void main() {
           tries += 1;
           File(path).deleteSync();
           throw refused(path);
-        }, awaited: awaited),
+        }, how: how),
         throwsA(isA<FileSystemException>()),
       );
       expect(tries, 1);

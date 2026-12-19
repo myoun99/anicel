@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../input/control_press_claim.dart' show ControlPressClaim, silentPress;
 import '../theme/app_theme.dart';
 import '../theme/disabled_ink.dart';
+import '../timeline/memo_token.dart' show ByList, KeptPiece;
 import '../widgets/app_tooltip.dart';
 import 'editor_action_icons.dart' show actionIconSpan;
 import 'editor_action_registry.dart';
@@ -204,7 +205,13 @@ class ShortcutKeyboard extends StatelessWidget {
   }
 }
 
-class _Cap extends StatelessWidget {
+/// One key of the drawing, built again only where what it shows changed
+/// ([KeptPiece]).
+///
+/// 🚨F-722 (유저 2026-12-18): 「쉬프트누른채로 키보드 그림 위에 호버하니 렉이
+/// 엄청심함」 — Shift down built every cap again, those it changes nothing
+/// on among them. ↩️A plain widget: the drawing built is every cap built.
+class _Cap extends KeptPiece {
   const _Cap({
     required this.cap,
     required this.look,
@@ -218,7 +225,19 @@ class _Cap extends StatelessWidget {
   final ValueChanged<String> onDrop;
 
   @override
-  Widget build(BuildContext context) {
+  Object? get facts => (
+    cap,
+    ByList(look.holders),
+    look.clash,
+    look.sought,
+    look.held,
+    look.reaches,
+    // ⛔No onPress · onDrop: there is always one of each, and what each
+    // closes over is the window's own (R13-2).
+  );
+
+  @override
+  Widget buildKept(BuildContext context) {
     final names = [for (final holder in look.holders) actionLabelOf(holder)];
     final face = DragTarget<String>(
       onWillAcceptWithDetails: (_) => look.reaches,

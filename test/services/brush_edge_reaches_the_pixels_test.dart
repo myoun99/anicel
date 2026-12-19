@@ -6,22 +6,24 @@
 // differently — a setting that only travels through the model is a setting
 // that does nothing.
 //
-// ⚠️These run the REFERENCE path (`brushPixelCoveragesForDab`). The tile
-// kernel is the other transcription of the same cascade (↩️the C kernel was
-// a third, till 2026-11-12); it is held to this one by the commit parity
-// suite, which is why the remap had to go in the same place in both.
+// These read what the engine lays (`aDabLaidAlone`). ↩️They read a CPU
+// walk of the same cascade till 2026-12-17, which the engine's kernel was
+// held to — a copy of its formula the law keeps no more (rust
+// `kernels/mod.rs`).
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_anti_alias.dart';
 import 'package:anicel/src/models/brush_dab.dart';
-import 'package:anicel/src/models/brush_pixel_coverage.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/canvas_point.dart';
-import 'package:anicel/src/services/brush_dab_coverage.dart';
+
+import '../helpers/a_dab_laid_alone.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   BrushDab dab({
     required BrushAntiAlias antiAlias,
     double hardness = 0.0,
@@ -44,9 +46,9 @@ void main() {
 
   /// The coverages strictly between 0 and 1 — the soft edge itself.
   Iterable<double> softPixels(BrushAntiAlias step, {double hardness = 0.0}) =>
-      brushPixelCoveragesForDab(dab(antiAlias: step, hardness: hardness))
-          .map((BrushPixelCoverage c) => c.coverage)
-          .where((c) => c > 0.0 && c < 1.0);
+      aDabLaidAlone(
+        dab(antiAlias: step, hardness: hardness),
+      ).values.where((c) => c > 0.0 && c < 1.0);
 
   // ⛔THE BRUSH -> DAB HOP USED TO BE PINNED HERE, on
   // `BrushDab.fromInputSample` — and that factory turned out to be the one
@@ -66,15 +68,20 @@ void main() {
     // I-50 (「aa 값이 3인데도 너무 약함」): a hardness-100% nib has no ramp of
     // its own, so a ladder on its ramp drew the same staircase at every
     // step. The step now gives it the edge.
-    final counts = [
-      for (final step in BrushAntiAlias.values)
-        softPixels(step, hardness: 1).length,
-    ];
-    expect(counts.first, 0, reason: '없음');
-    for (var i = 1; i < counts.length; i += 1) {
+    expect(softPixels(BrushAntiAlias.none, hardness: 1), isEmpty);
+    // The rim holds (below), so the ring widens INWARD: each step takes
+    // more of the hard nib's ink. 🔬2026-12-17 on the engine: 60, 49.8,
+    // 46.2, 43.7. ↩️Counted by the pixels between 0 and 1 while a CPU
+    // walk laid them (52 and 60 at 2단계 and 3단계); a byte's rounding
+    // takes the slivers under half of one, and the engine lays 52 at both.
+    double ink(BrushAntiAlias step) => aDabLaidAlone(
+      dab(antiAlias: step, hardness: 1),
+    ).values.fold(0.0, (sum, c) => sum + c);
+    final inks = [for (final step in BrushAntiAlias.values) ink(step)];
+    for (var i = 1; i < inks.length; i += 1) {
       expect(
-        counts[i],
-        greaterThan(counts[i - 1]),
+        inks[i],
+        lessThan(inks[i - 1] - 1),
         reason: '${BrushAntiAlias.values[i]} must be softer than the step '
             'before it',
       );
@@ -88,12 +95,8 @@ void main() {
     // grows inward. ↩️It was every pixel the step touched until the tip was
     // read under a pixel's square (Q4, 2026-10-25): the square of a pixel
     // past the rim takes its sliver of the nib, under half.
-    Map<(int, int), double> laid(BrushAntiAlias step) => {
-      for (final c in brushPixelCoveragesForDab(
-        dab(antiAlias: step, hardness: 1),
-      ))
-        (c.x, c.y): c.coverage,
-    };
+    Map<(int, int), double> laid(BrushAntiAlias step) =>
+        aDabLaidAlone(dab(antiAlias: step, hardness: 1));
     final hard = laid(BrushAntiAlias.none).keys.toSet();
     expect(hard, isNotEmpty, reason: 'premise');
     for (final step in BrushAntiAlias.values) {
@@ -107,10 +110,8 @@ void main() {
 
   test('a soft tip\'s own ramp is wider than any step, and stands at every '
       'step but 없음 — the step touches only its tail', () {
-    Map<(int, int), double> laid(BrushAntiAlias step) => {
-      for (final c in brushPixelCoveragesForDab(dab(antiAlias: step)))
-        (c.x, c.y): c.coverage,
-    };
+    Map<(int, int), double> laid(BrushAntiAlias step) =>
+        aDabLaidAlone(dab(antiAlias: step));
     final high = laid(BrushAntiAlias.high);
     expect(high.values.where((c) => c > 0.0 && c < 1.0), isNotEmpty);
     for (final step in [BrushAntiAlias.low, BrushAntiAlias.medium]) {
@@ -138,9 +139,9 @@ void main() {
       size: 2,
       alpha: Uint8List.fromList(const [128, 128, 128, 128]),
     );
-    final textured = brushPixelCoveragesForDab(
+    final textured = aDabLaidAlone(
       dab(antiAlias: BrushAntiAlias.none, textureMask: texture),
-    ).map((c) => c.coverage).toList();
+    ).values.toList();
 
     expect(textured, isNotEmpty);
     expect(

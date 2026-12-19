@@ -16,14 +16,18 @@
 # taken over · it keeps no incremental cache (관제 2026-11-08 01:10) ·
 # the turn goes to the waiter that came first, and a killed waiter holds no
 # one back (2026-11-14) · before the turn is let go, each crate keeps its
-# last 8 builds in every folder of builds, and what was just built, a crate
-# of one build, `build/` and the hook's copies stay (the same day) · a
-# crate's builds that run keep its newest alone, and the floor says what it
-# took with the size before and after (2026-11-26) · a
+# last 3 builds (8 till 유저 2026-12-18) in every folder of builds, and what
+# was just built, a crate of one build, `build/` and the hook's copies stay
+# (the same day) · a crate's builds that run keep its newest alone, and the
+# floor says what it took with the size before and after (2026-11-26) · a
 # cargo waits out the machine's measurement window holding no place, and
 # the hook's --hold does not wait (2026-11-17) · a hold names its caller,
 # and past the ceiling ends what that caller started besides it; every
-# kind of run says the ceiling it holds the turn with (2026-12-16).
+# kind of run says the ceiling it holds the turn with (2026-12-16) · a
+# cargo run in the turn runs at Idle (2026-12-18) · a turn taken on a drive
+# under the free GB it is given empties the crate folder first, never the
+# hook's, and says so (유저 2026-12-18) · the floor is tool/build_floor.sh's,
+# and run by itself, as CI's keep job runs it, lays the same (the same day).
 #
 # usage: bash tool/cargo_turn_test.sh
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -33,14 +37,16 @@ STAGE="$TMP/stage"
 LANE="$TMP/lane"
 LOG="$TMP/calls"
 mkdir -p "$STAGE/tool" "$TMP/bin"
-cp "$HERE/cargo_turn.sh" "$HERE/machine_folder.sh" "$HERE/measure_window.sh" \
-  "$STAGE/tool/"
+cp "$HERE/cargo_turn.sh" "$HERE/build_floor.sh" "$HERE/machine_folder.sh" "$HERE/measure_window.sh" \
+  "$HERE/at_idle.sh" "$STAGE/tool/"
 git -C "$STAGE" init -q
-git -C "$STAGE" -c user.name=t -c user.email=t@t add tool/cargo_turn.sh \
-  tool/machine_folder.sh tool/measure_window.sh
+git -C "$STAGE" -c user.name=t -c user.email=t@t add tool/cargo_turn.sh tool/build_floor.sh \
+  tool/machine_folder.sh tool/measure_window.sh tool/at_idle.sh
 # The machine's folder, the run's own: a measurement window open on this
 # machine is not this run's to wait for.
 export LOCALAPPDATA="$TMP/cache"
+# Nor is this machine's free space: no section but 18 empties a folder.
+export CARGO_TURN_CLEAN_UNDER_GB=0
 WINDOW="$TMP/cache/anicel/test_queue/window"
 mkdir -p "${WINDOW%/*}"
 git -C "$STAGE" -c user.name=t -c user.email=t@t commit -qm stage
@@ -49,6 +55,9 @@ cat > "$TMP/bin/cargo" <<CARGO
 #!/usr/bin/env bash
 echo "start \$\$ \$(date +%s%N) \$CARGO_TARGET_DIR \$*" >> "$LOG"
 echo "incremental \${CARGO_INCREMENTAL-unset}" >> "$TMP/env"
+# The class it runs at, as Windows says it (section 17).
+[ -z "\${FAKE_PRIORITY:-}" ] || powershell.exe -NoProfile -Command \
+  "(Get-Process -Id \$(cat /proc/\$\$/winpid)).PriorityClass" | tr -d '\r' > "$TMP/priority"
 if [ -n "\${FAKE_STARTS:-}" ]; then
   # One that starts processes all the while: one each tenth of a second,
   # each named for this cargo, so what is left of them is found by name.
@@ -299,8 +308,9 @@ check "--where says the hook folder, as --hold does, and does not wait" \
 check "and runs no cargo" "$([ ! -s "$LOG" ]; echo $?)"
 
 # 11 (the-shared-crate-target-never-shrinks-itself, 2026-11-14). A floor
-# under every folder of builds, laid before the turn is let go: eight
-# builds of a crate stand, a run builds a ninth, and the oldest goes alone.
+# under every folder of builds, laid before the turn is let go: three
+# builds of a crate stand (eight till 유저 2026-12-18, the-main-pc-c-drive-
+# keeps-filling-up-Q12), a run builds a fourth, and the oldest goes alone.
 built() { # folder crate hash minutes-ago: a library's build, as cargo leaves one
   local f
   for f in "$2-$3.d" "lib$2-$3.rlib" "lib$2-$3.rmeta"; do
@@ -322,37 +332,37 @@ X="$WANT_TARGET/debug/examples"
 B="$WANT_TARGET/debug/build/many-00000000000000b0"
 mkdir -p "$D" "$X" "$B"
 : > "$B/out"
-for i in 1 2 3 4 5 6 7 8; do
+for i in 1 2 3; do
   built "$D" many "00000000000000a$i" $((100 - i))
   built "$X" sample "00000000000000e$i" $((100 - i))
 done
 built "$D" few 00000000000000c1 5000
 built "$X" sample 00000000000000e9 1
-# A crate's library builds and its test binary's, nine between them: one
+# A crate's library builds and its test binary's, four between them: one
 # crate, which a library's lib<crate> files alone would split in two.
-for i in 1 2 3 4 5 6 7 8; do built "$D" aaa "00000000000000d$i" $((100 - i)); done
+for i in 1 2 3; do built "$D" aaa "00000000000000d$i" $((100 - i)); done
 ran "$D" aaa 00000000000000d9 91 .exe
 # 12 (the-main-pc-c-drive-keeps-filling-up, 2026-11-26). A crate's builds
 # that run keep its newest alone, a Windows .exe or a binary of no
-# extension, and do not count against the eight its library keeps.
+# extension, and do not count against the three its library keeps.
 for i in 1 2 3; do
   ran "$D" tests "00000000000000b$i" $((100 - i)) .exe
   ran "$D" bare "00000000000000f$i" $((100 - i)) ""
 done
 for i in 4 5; do built "$D" tests "00000000000000b$i" $((100 - i)); done
-# Seven of a library and three that run after them: the two that go are
-# none of the eight the library keeps.
-for i in 1 2 3 4 5 6 7; do built "$D" mix "000000000000ee0$i" $((200 - i)); done
+# Two of a library and three that run after them: the two that go are
+# none of the three the library keeps.
+for i in 1 2; do built "$D" mix "000000000000ee0$i" $((200 - i)); done
 for i in 8 9; do ran "$D" mix "000000000000ee0$i" $((200 - i)) .exe; done
 ran "$D" mix 000000000000ee10 190 .exe
 (cd "$LANE" && FAKE_SECONDS=0 FAKE_BUILD="debug/deps/many-00000000000000a9.d \
   debug/deps/libmany-00000000000000a9.rlib" bash tool/cargo_turn.sh test) \
   2>"$TMP/floor.err"
-check "a ninth build takes out the oldest, its files and its fingerprint" \
+check "a fourth build takes out the oldest, its files and its fingerprint" \
   "$([ -z "$(ls "$D" | grep 00000000000000a1)" ] \
     && [ ! -e "$WANT_TARGET/debug/.fingerprint/many-00000000000000a1" ]; echo $?)"
 check "and only the oldest" \
-  "$([ "$(ls "$D" | grep -c '^\(lib\)\?many-00000000000000a[2-8]')" -eq 21 ] \
+  "$([ "$(ls "$D" | grep -c '^\(lib\)\?many-00000000000000a[2-3]')" -eq 6 ] \
     && [ -d "$WANT_TARGET/debug/.fingerprint/many-00000000000000a2" ]; echo $?)"
 check "what the run just built stays" \
   "$([ -e "$D/many-00000000000000a9.d" ] && [ -e "$D/libmany-00000000000000a9.rlib" ]; echo $?)"
@@ -361,9 +371,9 @@ check "a crate's library and its test binary are one crate's builds" \
     && [ "$(ls "$D" | grep -c 00000000000000d2)" -eq 3 ]; echo $?)"
 check "a crate of one build stays, however old" \
   "$([ "$(ls "$D" | grep -c 00000000000000c1)" -eq 3 ]; echo $?)"
-check "an example folder keeps its last eight as well" \
+check "an example folder keeps its last three as well" \
   "$([ -z "$(ls "$X" | grep 00000000000000e1)" ] \
-    && [ "$(ls "$X" | grep -c 'sample-00000000000000e[2-9]')" -eq 24 ]; echo $?)"
+    && [ "$(ls "$X" | grep -c 'sample-00000000000000e[2-9]')" -eq 9 ]; echo $?)"
 check "build/ is not touched" "$([ -e "$B/out" ]; echo $?)"
 check "a crate's builds that run keep its newest alone" \
   "$([ -z "$(ls "$D" | grep '00000000000000b[12]')" ] \
@@ -374,8 +384,8 @@ check "one of no extension as well" \
     && [ -e "$D/bare-00000000000000f3" ]; echo $?)"
 check "and its library's builds stay" \
   "$([ "$(ls "$D" | grep -c '00000000000000b[45]')" -eq 6 ]; echo $?)"
-check "and the ones taken out leave the library its eight" \
-  "$([ "$(ls "$D" | grep -c '^\(lib\)\?mix-000000000000ee0[1-7]')" -eq 21 ] \
+check "and the ones taken out leave the library its three" \
+  "$([ "$(ls "$D" | grep -c '^\(lib\)\?mix-000000000000ee0[1-2]')" -eq 6 ] \
     && [ -z "$(ls "$D" | grep '000000000000ee0[89]')" ] \
     && [ -e "$D/mix-000000000000ee10.exe" ]; echo $?)"
 check "the floor says what it took, and the size before and after" \
@@ -385,13 +395,13 @@ H="${WANT_TARGET}-hook"
 HD="$H/x86_64-pc-windows-msvc/release/deps"
 mkdir -p "$HD" "$H/copies/0123456789abcdef/key"
 : > "$H/copies/0123456789abcdef/key/engine.dll"
-for i in 1 2 3 4 5 6 7 8 9; do
+for i in 1 2 3 4; do
   built "$HD" fx "00000000000000f$i" $((100 - i))
 done
 : | (cd "$LANE" && bash tool/cargo_turn.sh --folder hook --hold "$ME") >/dev/null 2>&1
 check "a target's folder in the hook's floors too, after a --hold" \
   "$([ -z "$(ls "$HD" | grep 00000000000000f1)" ] \
-    && [ "$(ls "$HD" | grep -c '^\(lib\)\?fx-')" -eq 24 ]; echo $?)"
+    && [ "$(ls "$HD" | grep -c '^\(lib\)\?fx-')" -eq 9 ]; echo $?)"
 check "and the hook's copies are not touched" \
   "$([ -e "$H/copies/0123456789abcdef/key/engine.dll" ]; echo $?)"
 
@@ -647,6 +657,73 @@ CALLER
   check "the caller lives on" "$(grep -qx 'caller lives' "$TMP/caller.out"; echo $?)"
   check "and the hook's turn is free" "$([ ! -e "$HOOK_TURN" ]; echo $?)"
 fi
+
+# 17 (유저 2026-12-18, card an-engine-test-waits-30-s-for-the-adapters-under-
+# load-Q1): a cargo run in the turn runs at Idle however it was called —
+# the script lowers itself before it starts cargo (tool/at_idle.sh). On
+# Windows alone: elsewhere there is no class to lower. The premise: this
+# run itself is not at Idle, or the stand-in would be lowered by it.
+if command -v powershell.exe >/dev/null 2>&1; then
+  mine="$(powershell.exe -NoProfile -Command \
+    "(Get-Process -Id $ME).PriorityClass" | tr -d '\r')"
+  check "premise: this run is not at Idle (got $mine)" \
+    "$([ "$mine" != Idle ]; echo $?)"
+  rm -f "$TMP/priority"
+  (cd "$STAGE" && FAKE_PRIORITY=1 bash tool/cargo_turn.sh build) 2>/dev/null
+  got="$(cat "$TMP/priority" 2>/dev/null)"
+  check "a cargo run in the turn runs at Idle (got ${got:-nothing})" \
+    "$([ "$got" = Idle ]; echo $?)"
+fi
+
+# 18 (유저 2026-12-18, card the-main-pc-c-drive-keeps-filling-up-Q12): a
+# cargo that takes the crate folder's turn on a drive with less free than
+# it is given empties that folder first, says so, and runs; a drive with
+# more leaves it; the hook's folder is never emptied. Every drive has less
+# than a million GB free, and more than none.
+mkdir -p "$WANT_TARGET/debug/deps" "${WANT_TARGET}-hook/copies/k"
+: > "$WANT_TARGET/debug/deps/libold-0000000000000001.rlib"
+: > "${WANT_TARGET}-hook/copies/k/engine.dll"
+: > "$LOG"
+(cd "$LANE" && FAKE_SECONDS=0 CARGO_TURN_CLEAN_UNDER_GB=0 \
+  bash tool/cargo_turn.sh build) 2>"$TMP/roomy.err"
+check "a drive with the room it is given leaves the crate folder" \
+  "$([ -e "$WANT_TARGET/debug/deps/libold-0000000000000001.rlib" ] \
+    && ! grep -q emptied "$TMP/roomy.err"; echo $?)"
+(cd "$LANE" && FAKE_SECONDS=0 CARGO_TURN_CLEAN_UNDER_GB=1000000 \
+  FAKE_BUILD=debug/deps/libnew-0000000000000002.rlib \
+  bash tool/cargo_turn.sh build) 2>"$TMP/crowded.err"
+code=$?
+check "under the free GB it is given, the crate folder goes before the run" \
+  "$([ ! -e "$WANT_TARGET/debug/deps/libold-0000000000000001.rlib" ] \
+    && [ -e "$WANT_TARGET/debug/deps/libnew-0000000000000002.rlib" ]; echo $?)"
+check "and cargo runs, its code the run's" \
+  "$([ "$code" -eq 0 ] && [ "$(grep -c '^start' "$LOG")" -eq 2 ]; echo $?)"
+check "and it says so" \
+  "$(grep -q 'under 1000000 — the crate folder is emptied' "$TMP/crowded.err"; echo $?)"
+: | (cd "$LANE" && CARGO_TURN_CLEAN_UNDER_GB=1000000 \
+  bash tool/cargo_turn.sh --folder hook --hold "$ME") >/dev/null 2>"$TMP/hook.err"
+check "the hook's folder is never emptied" \
+  "$([ -e "${WANT_TARGET}-hook/copies/k/engine.dll" ] \
+    && ! grep -q emptied "$TMP/hook.err"; echo $?)"
+
+# 19 (card ci-shards-build-the-engine-cold, 2026-12-18): the floor is one
+# script's, tool/build_floor.sh, and run by itself on a target folder — as
+# CI's keep job runs it on the hook folder it keeps — it lays the same
+# floor and says so; with no folder it says what it wants.
+K="$TMP/kept"
+KD="$K/release/deps"
+mkdir -p "$KD"
+for i in 1 2 3 4; do built "$KD" kept "0000000000000ab$i" $((100 - i)); done
+bash "$STAGE/tool/build_floor.sh" "$K" 2>"$TMP/kept.err"
+code=$?
+check "run by itself, the floor takes the oldest of four" \
+  "$([ "$code" -eq 0 ] && [ -z "$(ls "$KD" | grep 0000000000000ab1)" ] \
+    && [ "$(ls "$KD" | grep -c '^\(lib\)\?kept-')" -eq 9 ]; echo $?)"
+check "and says so, as itself" \
+  "$(grep -q '^build_floor: the floor took 1 build(s) out' "$TMP/kept.err"; echo $?)"
+bash "$STAGE/tool/build_floor.sh" "$TMP/nowhere" 2>/dev/null
+check "a folder that is not there is the caller's mistake (exit 2)" \
+  "$([ $? -eq 2 ]; echo $?)"
 
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

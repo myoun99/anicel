@@ -47,8 +47,10 @@ const HEAD_SECOND: u32 = 5u;
 const HEAD_SECOND_DENSITY: u32 = 6u;
 
 // A stroke tile: its column and row on the canvas's grid, its slot, where
-// its list starts and how long it is, and where on the paper its first
-// column and row lie, in 1/65536 texel.
+// its list starts and how long it is, where on the paper its first column
+// and row lie, in 1/65536 texel, and the workgroups a pile walks on it —
+// the first across and down, and the end of each, a byte each, lowest
+// first (pile.wgsl).
 const TILE_COLUMN: u32 = 0u;
 const TILE_ROW: u32 = 1u;
 const TILE_SLOT: u32 = 2u;
@@ -56,7 +58,8 @@ const TILE_FIRST: u32 = 3u;
 const TILE_COUNT: u32 = 4u;
 const TILE_PAPER_ACROSS: u32 = 5u;
 const TILE_PAPER_DOWN: u32 = 6u;
-const TILE_WORDS: u32 = 7u;
+const TILE_WALKED: u32 = 7u;
+const TILE_WORDS: u32 = 8u;
 
 // A dab's record. The centre is in 1/256 px; the region, the pixels it may
 // touch, [left, right) by [top, bottom). The colour is its three bytes,
@@ -207,7 +210,9 @@ fn dab_tip_texel(tip: u32, side: u32, column: u32, row: u32) -> u32 {
 }
 
 // What a bitmap tip lays at (u, v), between its four nearest texels: along
-// the row, then down (`sampleBrushTipMaskCoverage`) — or over its box.
+// the row, then down — or over its box. ↩️The app's Dart read it so too
+// (`sampleBrushTipMaskCoverage` · `sampleBrushTipMaskBoxed`) till
+// 2026-12-17.
 fn dab_tip(at: u32, tip: u32, u: i32, v: i32) -> u32 {
   if (plan[at + DAB_HALF_ACROSS] != 0u) {
     return dab_tip_boxed(at, tip, u, v);
@@ -470,8 +475,9 @@ fn dab_paper_along(phase: u32, local: u32, side: u32) -> vec2<u32> {
 
 // What the paper stands at pixel (lx, ly) of the tile at `tile`: between
 // its four nearest texels, along the row, then down, wrapping as it tiles
-// the canvas (sampleBrushTipMaskTiledCoverage's law — ↩️the Dart dab loop
-// held it in a lattice per axis till 2026-11-14). Every dab on the pixel
+// the canvas (↩️the Dart dab loop held it in a lattice per axis till
+// 2026-11-14, the app's Dart `sampleBrushTipMaskTiledCoverage` till
+// 2026-12-17). Every dab on the pixel
 // meets the same paper, so it is read once, before the walk.
 fn dab_paper(tile: u32, lx: u32, ly: u32) -> u32 {
   let paper = plan[HEAD_PAPER];
@@ -605,11 +611,11 @@ fn dab_source(at: u32, x: i32, y: i32, under: u32, paper: u32) -> u32 {
   }
   // 🚨★★★THE EDGE DOES NOT PILE (board a-one-pixel-dab-drops-out-by-
   // where-it-lies Q4, 유저 2026-10-25 「AA 가장자리는 쌓이지 않는다」;
-  // `edgeCeiling`, the app's): of what the tip covers here only its PILE
-  // adds up where dabs overlap; the rest is its edge, and sets how high the
-  // stroke may come here — this share of the dab's opacity. Over nothing a
-  // dab lays its coverage, as it always did; a line's cross-section is one
-  // dab's.
+  // ↩️the app's Dart `edgeCeiling` till 2026-12-17): of what the tip
+  // covers here only its PILE adds up where dabs overlap; the rest is its
+  // edge, and sets how high the stroke may come here — this share of the
+  // dab's opacity. Over nothing a dab lays its coverage, as it always did;
+  // a line's cross-section is one dab's.
   var ceiling = W_ONE;
   if ((flags & DAB_EDGE_HELD) != 0u && pile > cover) {
     ceiling = blend_div(cover, pile);
@@ -619,8 +625,12 @@ fn dab_source(at: u32, x: i32, y: i32, under: u32, paper: u32) -> u32 {
   let density = plan[at + DAB_DENSITY];
   if (plan[HEAD_PAPER] != NO_TABLE && density != NO_TABLE) {
     if (plan[HEAD_PAPER_HEIGHT] != 0u) {
-      // 高さ: touched where the paper stands above the dab's floor, fully
-      // a quarter above it (paperHeightBand).
+      // 高さ: the coverage times the density is how deep the dab reaches
+      // into the paper, and it touches where the paper rises above that
+      // floor — fully a quarter above it: narrow, so the dab's edge is the
+      // paper's edge, a grain one texel across one texel and not a soft
+      // blur of it. ↩️The app's Dart held the law too (`paperHeightCoverage`,
+      // its band `paperHeightBand`) till 2026-12-17.
       let touched = (i32(paper) + i32(blend_mul(density, cover)) - 65535) * 4;
       cover = u32(clamp(touched, 0, 65535));
     } else {
@@ -637,7 +647,7 @@ fn dab_source(at: u32, x: i32, y: i32, under: u32, paper: u32) -> u32 {
   if (dab_erases(flags) || (opacity == W_ONE && ceiling == W_ONE)) {
     return dab_even(at, blend_mul(blend_mul(norm, effective), flow));
   }
-  // 🚨A DAB'S OPACITY IS THE LEVEL IT SETTLES AT (`settledDabAlpha`): it
+  // 🚨A DAB'S OPACITY IS THE LEVEL IT SETTLES AT (`GpuDab.opacity`): it
   // raises the stroke towards it, never past.
   let settle = blend_mul(opacity, ceiling);
   if (under >= settle) {

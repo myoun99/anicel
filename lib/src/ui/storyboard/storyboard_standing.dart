@@ -40,7 +40,7 @@ class _StoryboardStanding {
   ///
   /// That current row is the session's GLOBAL answer, and its default is a
   /// cel layer inside the active cut — a row this rail does not have. So a
-  /// row this rail cannot place falls back to [StoryboardPanel.selectedRow],
+  /// row this rail cannot place falls back to [StoryboardPanel.stoodRow],
   /// the rail's own answer, exactly as the timeline's falls back from an
   /// off-screen lane to the active layer's row: showing nothing reads as
   /// broken rather than as elsewhere.
@@ -57,10 +57,10 @@ class _StoryboardStanding {
     if (currentRow == null || playhead == null) {
       return _washes(track, null, null);
     }
-    return ValueListenableBuilder<TimelineRowAddress?>(
-      valueListenable: currentRow,
-      builder: (context, standing, _) {
-        final on = _standingOn(track, standing, frozenBandOf(context));
+    return ListenableBuilder(
+      listenable: Listenable.merge([currentRow, ?_state.widget.stoodRow]),
+      builder: (context, _) {
+        final on = _standingOn(track, currentRow.value, frozenBandOf(context));
         // 🚨A group you do not stand in hears no playhead: a playing tick
         // would build its washes again for nothing — nor does a frozen
         // band's copy of it, where the row stood on is not the band's.
@@ -196,7 +196,7 @@ class _StoryboardStanding {
 
   /// The row you stand on in [track]'s group and the band it lies in: the
   /// session's [current] row where this rail has it, the rail's own
-  /// [StoryboardPanel.selectedRow] otherwise (see [trackStandingCell]) — ONE
+  /// [StoryboardPanel.stoodRow] otherwise (see [trackStandingCell]) — ONE
   /// answer for the standing cell, the wash and the V row's bands — where
   /// [pane] lays that row ([_StoryboardRailRows.meetsPane]), and none in
   /// another pane's copy of the group.
@@ -218,9 +218,9 @@ class _StoryboardStanding {
 
   /// The rows the rail may stand you on, in the order it asks them: the
   /// session's [current] row, then the rail's own
-  /// [StoryboardPanel.selectedRow] (see [trackStandingCell]).
+  /// [StoryboardPanel.stoodRow] (see [trackStandingCell]).
   List<TimelineRowAddress> _standingCandidates(TimelineRowAddress? current) =>
-      [?current, ?_state.widget.selectedRow];
+      [?current, ?_state.widget.stoodRow?.value];
 
   /// The row you stand on as a reveal brings it into view, [margin] of
   /// neighbour kept in sight — at its place along the WHOLE rail, every

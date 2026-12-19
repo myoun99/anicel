@@ -8,6 +8,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/movie_cel.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -73,6 +74,28 @@ void main() {
     expect(store.isCelCold(key('a')), isTrue);
     expect(store.hotBakedBytes, 0);
     expect(store.displayCacheOrNull(key('a')), isNull);
+  });
+
+  test('🚨a movie\'s picture not decoded yet is held as a cel of nothing by '
+      'no look: out of hand till it is decoded, and read then', () async {
+    final drawn = key('a');
+    final movie = BrushFrameKey(
+      projectId: drawn.projectId,
+      trackId: drawn.trackId,
+      cutId: drawn.cutId,
+      layerId: drawn.layerId,
+      frameId: movieCelFrameId(const FrameId('held'), 3),
+    );
+    await looks.ahead([movie], canvasSize: canvasSize);
+    expect(looks.surfaceOf(movie, canvasSize: canvasSize), isNull);
+    expect(looks.holds(movie, canvasSize: canvasSize), isFalse);
+
+    final decoded = ink(3);
+    store.installMovieCel(movie, decoded);
+
+    expect(looks.holds(movie, canvasSize: canvasSize), isTrue);
+    expect(looks.surfaceOf(movie, canvasSize: canvasSize), same(decoded));
+    expect(looks.held, 0, reason: 'the movie tier keeps it');
   });
 
   test('🚨looked at again by this frame or the next, it is the surface it '

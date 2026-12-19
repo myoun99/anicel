@@ -19,7 +19,10 @@ import '../../services/cel_text_laying.dart';
 /// 🗣️I-132-Q34 a (유저 2026-10-30): 「머문다 — 어디에 걸어도 돌고, 결과가
 /// 올 때까지 그 프레임의 직전 완성 그림에 머문다」 — a plugin anywhere in a
 /// chain runs over the picture the chain made before it, where the engine
-/// holds it (`PluginEffect`).
+/// holds it (`PluginEffect`). 🗣️lens-blur-sends-every-band-in-one-submit-
+/// Q1 a (유저 2026-12-18): 「렌즈도 플러그인처럼 따로 돈다(항상)」 — a camera
+/// lens blur is such a step too, met here as a plug-in's is
+/// ([LensStepInput]).
 ///
 /// 🚨THE RUN CANNOT BE WAITED FOR WHERE A PICTURE IS RECORDED: recording is
 /// synchronous, and a plug-in's run is a worker's wait for the GPU
@@ -293,9 +296,11 @@ final class FxPluginStages implements PluginSteps {
   static const int _rounds = 16;
 
   /// What each step the last round met told — its plugin failed or drew,
-  /// run or kept ([_Stage.takeKept]): what a picture recorded here tells
-  /// again wherever it is shown (`EngineFramePicture.tellAs`).
+  /// run or kept ([_Stage.takeKept]), or drew under a hold ([held]): what a
+  /// picture recorded here tells again wherever it is shown
+  /// (`EngineFramePicture.tellAs`).
   FxPluginRunsTold get _told => {
+    for (final worn in _drewHeld) worn: false,
     for (final stage in _stages.take(_met))
       if (stage.effect case ResolvedLayerEffect(
         :final worn?,
@@ -304,11 +309,15 @@ final class FxPluginStages implements PluginSteps {
         worn: stage.output == null,
   };
 
+  /// Where the plug-ins the last round met under a hold are worn ([held]).
+  final Set<FxPluginWorn> _drewHeld = {};
+
   /// [record], each plugin's step met in it drawing what its plugin made
   /// where these stages hold it ([stepOf]).
   T _recording<T>(T Function() record) {
     _met = 0;
     _missed = false;
+    _drewHeld.clear();
     return runZoned(record, zoneValues: {_zoneKey: this});
   }
 
@@ -352,9 +361,17 @@ final class FxPluginStages implements PluginSteps {
       };
 
   @override
+  void held(ResolvedLayerEffect effect) {
+    if (effect.worn case final worn?) {
+      _drewHeld.add(worn);
+    }
+    effect.run?.tell(failed: false);
+  }
+
+  @override
   ({bool ran, FxPluginTiles? made}) stepOf(
     ResolvedLayerEffect effect,
-    PluginStepInput input, {
+    StepInput input, {
     required int width,
     required int height,
     required ui.Rect paper,
@@ -379,7 +396,7 @@ final class FxPluginStages implements PluginSteps {
   /// takes [from]'s place where the plan is [ofThePensFrame].
   _Stage? _taken(
     ResolvedLayerEffect effect,
-    PluginStepInput input, {
+    StepInput input, {
     required int width,
     required int height,
     required ui.Rect paper,
@@ -470,11 +487,12 @@ typedef _WornOver = ({FxPluginWorn worn, Object source});
 /// one makes is laid over, and what this one is told.
 typedef _RunSince = ({FxPluginTiles under, FxPluginSince since});
 
-/// A plugin's step as a recording met it: its input, held until it is run.
+/// A step run apart as a recording met it — a plug-in's, a lens blur's:
+/// its input, held until it is run.
 final class _Stage {
   _Stage(
     this.step,
-    PluginStepInput input, {
+    StepInput input, {
     _KeptStep? kept,
     this.fedByNone = false,
     _RunSince? since,
@@ -496,7 +514,7 @@ final class _Stage {
   ResolvedLayerEffect get effect => step.effect;
   ui.Rect get paper => step.paper;
 
-  PluginStepInput? _input;
+  StepInput? _input;
 
   /// Where what it makes is kept past its recording, if anywhere.
   final _KeptStep? _kept;
@@ -518,12 +536,16 @@ final class _Stage {
 
   Future<void> run() async {
     ran = true;
-    final input = _input;
-    final run = effect.run;
-    if (input == null || run == null) {
-      return;
+    final Future<FxPluginMade?> running;
+    switch ((_input, effect.run)) {
+      case (final LensStepInput lens, _):
+        running = lens.rendered();
+      case (final PluginStepInput input, final run?):
+        running = _ranThrough(run, input);
+      case _:
+        return;
     }
-    final made = await _ranThrough(run, input);
+    final made = await running;
     final tiles = output = switch ((made, _since)) {
       (null, _) => null,
       (final made?, null) => made.tiles,
@@ -536,7 +558,7 @@ final class _Stage {
         ..far = made?.far ?? 0;
       FxPluginStages._ranOver(_over);
     }
-    run.tell(failed: tiles == null);
+    effect.run?.tell(failed: tiles == null);
   }
 
   /// This step as it ran in a recording before ([_kept]) — its input let

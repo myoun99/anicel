@@ -40,7 +40,42 @@ List<File> publicSamplesIn(String folder) {
 
 /// The format [sample] says it was saved in — read off the file, not its
 /// name.
-int formatSavedIn(File sample) {
+int formatSavedIn(File sample) =>
+    _documentIn(sample)['formatVersion'] as int;
+
+/// The oldest format whose reader [sample] says reads its bones — what an
+/// older Anicel weighs before it opens it
+/// ([anicelReadableFromFormatVersion]).
+int readableFromIn(File sample) => _documentIn(sample)['readableFrom'] as int;
+
+/// The word each effect [sample] holds is written as — a row's chain, a
+/// track's, a conte's — what a reader of another format matches against
+/// its own.
+Set<String> effectWordsIn(File sample) => {..._effectWordsUnder(
+  _documentIn(sample)['project'],
+)};
+
+Iterable<String> _effectWordsUnder(Object? json) sync* {
+  switch (json) {
+    case final Map<String, dynamic> map:
+      if (map['effects'] case final List<dynamic> effects) {
+        for (final effect in effects) {
+          if (effect case {'kind': final String word}) {
+            yield word;
+          }
+        }
+      }
+      for (final value in map.values) {
+        yield* _effectWordsUnder(value);
+      }
+    case final List<dynamic> list:
+      for (final item in list) {
+        yield* _effectWordsUnder(item);
+      }
+  }
+}
+
+Map<String, dynamic> _documentIn(File sample) {
   final archive = ZipDecoder().decodeBytes(sample.readAsBytesSync());
   final project =
       archive.find(anicelProjectEntryNameCompressed) ??
@@ -49,8 +84,7 @@ int formatSavedIn(File sample) {
     project.name,
     project.readBytes()!,
   );
-  final document = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-  return document['formatVersion'] as int;
+  return jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
 }
 
 /// The facts [sample] was saved with.

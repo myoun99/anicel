@@ -458,18 +458,30 @@ enum EffectKind {
   /// 🗣️I-224-Q3 (유저 2026-12-16): 「AE 이름으로」 — named as AE names it in
   /// every language (Adobe's keying effects help, 2026-03-27); AE's plain
   /// Color Key is the Obsolete one, without Keep Colors. ↩️「Color Key」.
+  ///
+  /// 🗣️I-226-Q5 (유저 2026-12-17): it keys as it is added, as AE's does —
+  /// 「넣자마자 선 사라져 보이는거 전혀 문제없음. fx를 넣은 시점에서 유저는 그걸
+  /// 인지하고 넣기 때문임」. ↩️An Amount of 0 made a key just added change
+  /// nothing (8c777a707, a session's call); its share is the effect
+  /// opacity now ([takesEffectOpacity]), whole by default.
+  ///
+  /// 🗣️fx-color-key-opacity-Q1 (유저 2026-12-18): 「열되 컬러키만 경고로」 —
+  /// written as `linearColorKey`, a word 1.0.0 has none for, so 1.0.0 opens
+  /// a file this build saves and keeps each key as an effect it cannot read
+  /// (its `unread`), said so, where it would read 1.0.0's `colorKey` as
+  /// switched off and black. ↩️`colorKey`, the word 1.0.0 wrote — carried
+  /// up to this one as it is read (`carryAnicelProjectUp`).
   colorKey(
-    'colorKey',
+    'linearColorKey',
     label: 'Linear Color Key',
     parameters: colorKeyParameterSpecs,
     spreadsPixels: false,
     runsOnSourcePixels: true,
     drawsItsOwnPicture: false,
-    strength: 'amount',
     isBasic: false,
     staysOnItsRow: false,
     addedByItsKind: true,
-    changesNothingAtItsDefaults: true,
+    changesNothingAtItsDefaults: false,
     filtersSound: false,
     category: EffectCategory.keying,
   ),
@@ -751,8 +763,8 @@ enum EffectKind {
   final String jsonValue;
 
   /// The parameter at whose zero this kind changes no pixel, whatever its
-  /// others say — a blur of no length, whichever way it points; a key of no
-  /// amount — null for a kind that has none. A sample there is a no-op
+  /// others say — a blur of no length, whichever way it points — null for a
+  /// kind that has none. A sample there is a no-op
   /// ([ResolvedLayerEffect.isNoOp]), dropped by the resolver, so nothing
   /// downstream pays for it: no step, no buffer grown past its input, no
   /// row read.
@@ -834,8 +846,9 @@ enum EffectKind {
   /// Whether a sample at its parameters' defaults changes no pixel — every
   /// kind of the app's own is built so («an effect you just added must
   /// change nothing until you touch a value», [LayerEffect.defaults]) but
-  /// the cel number, whose letters are what it does, and a plugin's, whose
-  /// defaults are the plugin's to mean ([ResolvedLayerEffect.isNoOp]).
+  /// the cel number, whose letters are what it does, the colour key, which
+  /// keys as it is added as AE's does, and a plugin's, whose defaults are
+  /// the plugin's to mean ([ResolvedLayerEffect.isNoOp]).
   final bool changesNothingAtItsDefaults;
 
   /// Whether this kind filters the row's SOUND, not its picture — a sound
@@ -875,22 +888,23 @@ enum EffectKind {
   /// ([effectOpacitySpec]) — AE's Compositing Options ▸ Effect Opacity.
   ///
   /// 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — one mix for every
-  /// effect, the chain's (`Op::Mix`, I-226 ②). 🚧Three take it later, each
-  /// its own piece of I-226 ②: the colour key's Amount is that share by
-  /// another name and becomes it once I-226-Q5 is answered (관제 2026-12-16:
-  /// 「c3 는 Q5 답 뒤」); a plug-in's step puts a picture the chain's run
-  /// did not make, so what it was handed is its read's; a cel number's
-  /// letters are a picture of their own laid over the row
-  /// (`celNumberedRow`). A sound's filter and an unread kind lay no
-  /// picture.
+  /// effect, the chain's (`Op::Mix`, I-226 ②). The colour key's is folded
+  /// into its one pass over the cel's pixels (`CelColorKey.amount`): its
+  /// Amount was that share by another name, and became it as I-226-Q5 was
+  /// answered (유저 2026-12-17). 🚧Two take it later, each its own piece of
+  /// I-226 ②: a plug-in's step puts a picture the chain's run did not make,
+  /// so what it was handed is its read's; a cel number's letters are a
+  /// picture of their own laid over the row (`celNumberedRow`). A sound's
+  /// filter and an unread kind lay no picture.
   bool get takesEffectOpacity => switch (this) {
     brightnessContrast ||
     hueSaturation ||
     blur ||
     directionalBlur ||
     radialBlur ||
-    cameraLensBlur => true,
-    colorKey || celNumber || plugin => false,
+    cameraLensBlur ||
+    colorKey => true,
+    celNumber || plugin => false,
     equalizer || compressor || noiseRemoval || unread => false,
   };
 
@@ -1048,10 +1062,14 @@ const List<EffectParameterSpec> colorKeyParameterSpecs = [
   // The bytes the eyedropper and the surface both speak, so a key colour
   // picked off a pixel round-trips exactly. Its alpha names nothing: a key
   // compares red, green and blue (`CelColorKey.matches`).
+  //
+  // 🗣️I-226-Q5 (유저 2026-12-17): pure blue, AE's Linear Color Key's own —
+  // 「순 파랑(0000FF)이었음」. ↩️Black, which a file of format 41 means where
+  // it names none (`carryAnicelProjectUp`).
   EffectParameterSpec.color(
     id: 'keyColor',
     label: 'Key Color',
-    defaultValue: 0xFF000000,
+    defaultValue: 0xFF0000FF,
   ),
   // How far a pixel may sit from the key color and still count as it —
   // the largest single-channel difference, in bytes. 0 means exact.
@@ -1061,29 +1079,6 @@ const List<EffectParameterSpec> colorKeyParameterSpecs = [
     defaultValue: 0,
     minimum: 0,
     maximum: 255,
-  ),
-
-  // 🚨AMOUNT EXISTS SO THAT "ADD EFFECT" CHANGES NOTHING, and it defaults
-  // to 0 for that reason alone.
-  //
-  // [LayerEffect.defaults] promises an effect you just added does nothing
-  // until you touch a value, and [ResolvedLayerEffect.isNoOp] keeps that
-  // promise by dropping a chain entry whose every value is its default.
-  // Every OTHER kind gets this free — brightness 0 and blur 0 are already
-  // identities. A color key has no such value: some color is always the
-  // key, so at Amount 100 a freshly added "erase" would delete every black
-  // pixel (i.e. the line art) the moment it appeared.
-  //
-  // It is also the honest mix control. ⛔It must fold into the ONE pixel
-  // pass, never be drawn as a second layer over the first
-  // ([[derived-cel-projection-pattern]] rule 6: a two-pass mix accumulates
-  // alpha, so 128 comes back as 160).
-  EffectParameterSpec(
-    id: 'amount',
-    label: 'Amount',
-    defaultValue: 0,
-    minimum: 0,
-    maximum: 100,
   ),
 ];
 

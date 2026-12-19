@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/services/brush_tip_mask_defaults.dart';
-import 'package:anicel/src/services/brush_tip_mask_sampling.dart';
 
 void main() {
   group('BrushTipMask', () {
@@ -65,104 +64,6 @@ void main() {
       expect(alphaByteOnUnit, [
         for (var byte = 0; byte < 256; byte++) byte / 255.0,
       ]);
-    });
-  });
-
-  group('sampleBrushTipMaskCoverage', () {
-    // 2x2 mask over radius 1: mask pixel centers land exactly on tip-space
-    // offsets (-0.5, -0.5), (0.5, -0.5), etc., so samples are hand-checkable.
-    final mask = BrushTipMask(
-      id: 'test',
-      size: 2,
-      alpha: Uint8List.fromList([255, 0, 0, 255]),
-    );
-
-    double sample(double tipU, double tipV) => sampleBrushTipMaskCoverage(
-      mask: mask,
-      tipU: tipU,
-      tipV: tipV,
-      radius: 1.0,
-    );
-
-    test('samples texel centers exactly', () {
-      expect(sample(-0.5, -0.5), 1.0); // top-left texel = 255
-      expect(sample(0.5, -0.5), 0.0); // top-right texel = 0
-      expect(sample(-0.5, 0.5), 0.0);
-      expect(sample(0.5, 0.5), 1.0);
-    });
-
-    test('bilinear blends between texels', () {
-      // Tip center: equal blend of 255, 0, 0, 255 -> 0.5.
-      expect(sample(0.0, 0.0), closeTo(0.5, 1e-9));
-      // Halfway between the top texels: blend of 255 and 0 -> 0.5.
-      expect(sample(0.0, -0.5), closeTo(0.5, 1e-9));
-    });
-
-    test('fades toward the mask border where neighbors read as zero', () {
-      // Past the outermost texel centers the missing neighbor reads as
-      // zero, so coverage ramps down toward the mask border.
-      expect(sample(-0.9, -0.5), closeTo(0.6, 1e-9));
-      expect(sample(-1.0, -0.5), closeTo(0.5, 1e-9));
-    });
-  });
-
-  group('sampleBrushTipMaskTiledCoverage', () {
-    final checker = BrushTipMask(
-      id: 'checker',
-      size: 2,
-      alpha: Uint8List.fromList([255, 0, 0, 255]),
-    );
-
-    double sample(double dx, double dy) => sampleBrushTipMaskTiledCoverage(
-      mask: checker,
-      dx: dx,
-      dy: dy,
-      period: 4.0,
-      offsetU: 0.0,
-      offsetV: 0.0,
-    );
-
-    test('repeats with the tile period', () {
-      for (final dx in [-8.0, -4.0, 0.0, 4.0, 8.0]) {
-        expect(sample(dx + 0.5, 0.5), closeTo(sample(0.5, 0.5), 1e-12));
-      }
-    });
-
-    test('uniform mask yields full coverage everywhere', () {
-      final solid = BrushTipMask(
-        id: 'solid',
-        size: 2,
-        alpha: Uint8List.fromList([200, 200, 200, 200]),
-      );
-      for (final dx in [0.0, 1.3, -2.7, 5.5]) {
-        expect(
-          sampleBrushTipMaskTiledCoverage(
-            mask: solid,
-            dx: dx,
-            dy: dx * 0.5,
-            period: 3.0,
-            offsetU: 0.4,
-            offsetV: 0.9,
-          ),
-          closeTo(200 / 255, 1e-9),
-        );
-      }
-    });
-
-    test('offset shifts the sampled phase', () {
-      // A half-period shift of the checker samples the complementary
-      // blend: the two values differ and sum to full coverage.
-      final base = sample(0.5, 0.5);
-      final shifted = sampleBrushTipMaskTiledCoverage(
-        mask: checker,
-        dx: 0.5,
-        dy: 0.5,
-        period: 4.0,
-        offsetU: 0.5,
-        offsetV: 0.0,
-      );
-      expect(base, isNot(closeTo(shifted, 1e-9)));
-      expect(base + shifted, closeTo(1.0, 1e-9));
     });
   });
 

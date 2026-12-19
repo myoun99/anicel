@@ -10,12 +10,12 @@
 use fx_wgsl::{Cut, Frame};
 
 use super::{Over, Plugin, PluginMade, Since, Tiled};
-use crate::device::{Engine, let_go};
+use crate::device::{Engine, let_go, let_go_unwaited};
 use crate::fail;
 use crate::kernels::chain::{ChainRead, Kept};
 use crate::kernels::dab::abi::{reported, told_body};
 use crate::kernels::dab::landing::placed;
-use crate::kernels::effects::blur::TileRect;
+use crate::kernels::effects::blur::{Hands, TileRect};
 use crate::kernels::pool::{Cel, Pool};
 use crate::kernels::shared::{q, sixteen_bit};
 use crate::kernels::write::Change;
@@ -234,7 +234,7 @@ pub unsafe extern "C" fn gpu_engine_plugin_reach(
 /// chunks are sized for alone.
 ///
 /// 🚨WHY UNWAITED (card the-first-stroke-on-a-frame-come-to-runs-its-
-/// plugins-once, 관제 2026-11-25): `chunked_then` in mod.rs has it — a run
+/// plugins-once, 관제 2026-11-25): `batched_then` in pace.rs has it — a run
 /// held the engine's thread for each batch's cut, and every body handed
 /// the engine meanwhile stood behind it. ↩️Till 2026-11-25 the run waited
 /// on the engine's thread and its caller with it — the app asked it on a
@@ -305,6 +305,9 @@ pub unsafe extern "C" fn gpu_engine_plugin_render_read_unwaited(
         let Some(kept) = read.kept() else {
             return then(None);
         };
+        if kept.hands != Hands::Tiles {
+            return then(fail("a plug-in reads its SDK's RGBA8, and the read kept the chain unrounded"));
+        }
         let over = Asking { kept, asked, picture, share };
         plugin.render_tiled_then(engine, over, at, since, move |_, ran| {
             then(match ran {
@@ -347,7 +350,7 @@ struct Asking {
 
 impl Over for Asking {
     fn over<T>(&self, run: impl FnOnce(&Frame<'_>, Tiled, &[Tiled]) -> T) -> T {
-        let Kept { tiles, rect, rows } = &self.kept;
+        let Kept { tiles, rect, rows, .. } = &self.kept;
         let frame = self.asked.frame(self.picture, self.share, &[], &[]);
         let rows: Vec<Tiled> = rows.iter().map(|tiles| Tiled { tiles: tiles.buffer(), rect: *rect }).collect();
         run(&frame, Tiled { tiles: tiles.buffer(), rect: *rect }, &rows)
@@ -392,17 +395,22 @@ pub unsafe extern "C" fn gpu_engine_plugin_made_land(
             .collect::<Option<Vec<usize>>>()
             .and_then(|indices| {
                 let inked = indices.into_iter().map(|index| (index, Change::Inked, None));
-                placed(engine, (pool, Cel(cel)), &made.tiles, inked)
+                placed(engine, (pool, Cel(cel)), made.tiles.buffer(), inked)
             });
         // SAFETY: see the function's contract.
         unsafe { reported(landed, places, changes, inks) }
     })
 }
 
+/// Lets `made` go, the caller waiting for none of it, as
+/// `gpu_engine_chain_read_free` lets go of what its step read: it is freed
+/// once its tiles are landed, and counts nothing.
+///
 /// # Safety
-/// `made` came from `gpu_engine_plugin_render_read_unwaited`.
+/// `made` came from `gpu_engine_plugin_render_read_unwaited`, and is let
+/// go of once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_plugin_made_free(made: *mut PluginMade) {
     // SAFETY: see the function's contract.
-    unsafe { let_go(made) };
+    unsafe { let_go_unwaited(made) };
 }

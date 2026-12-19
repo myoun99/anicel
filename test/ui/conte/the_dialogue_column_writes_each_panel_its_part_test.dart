@@ -21,7 +21,8 @@ import 'package:anicel/src/ui/conte/conte_sheet_builder.dart';
 /// cd」 즉 이어지면 앞의 이름이랑 대사 표시 글자가 안적힘 … 컷1 패널1
 /// 이름「a / 컷1 패널2 b / 컷2 패널1 c / 컷2 패널2 d」 … 글자가 위치할때만임.
 /// 만약 블록 자체가 이어져있는데 해당 패널의 부분에만 띄어쓰기같은거로 인해
-/// 글자가 없으면 안적히고, 다음 패널에서 이름「 이게 다시 들어감」.
+/// 글자가 없으면 안적히고, 다음 패널에서 이름「 이게 다시 들어감」 — and
+/// where the delivery changes from one cut to the next (F-386-Q1).
 ///
 /// Read off the sheet's builder: what each cut's dialogue column writes, as
 /// (the frame it stands on, what it prints).
@@ -137,6 +138,67 @@ void main() {
       [
         [(0, 'A子「a」')],
         [(0, 'A子(OFF)「b'), (6, 'c」')],
+      ],
+    );
+  });
+
+  /// 🗣️F-386-Q1 (유저 2026-12-18): 「타입이 바뀌면 대사를 새로 연다」.
+  test('a line that turns OFF in the next cut closes before it and speaks '
+      'again there, in its delivery', () {
+    expect(
+      written(
+        'abcd',
+        panels: [0],
+        seTypes: SeLineTypes(byCut: {const CutId('c2'): SeLineType.off}),
+      ),
+      [
+        [(0, 'A子「ab」')],
+        [(0, 'A子(OFF)「cd」')],
+      ],
+      reason: '↩️cut 2 wrote cd」, its OFF nowhere',
+    );
+  });
+
+  test('a line that turns back ON speaks again too — its ON words are not '
+      'read in the OFF before them', () {
+    expect(
+      written(
+        'abcd',
+        panels: [0],
+        seTypes: SeLineTypes(
+          own: SeLineType.off,
+          byCut: {const CutId('c2'): SeLineType.on},
+        ),
+      ),
+      [
+        [(0, 'A子(OFF)「ab」')],
+        [(0, 'A子「cd」')],
+      ],
+    );
+  });
+
+  test('a line in one delivery in both cuts carries on — and inside a cut '
+      'its panels always do', () {
+    expect(
+      written(
+        'abcd',
+        panels: [0],
+        seTypes: SeLineTypes(own: SeLineType.mono),
+      ),
+      [
+        [(0, 'A子(MONO)「ab')],
+        [(0, 'cd」')],
+      ],
+    );
+    expect(
+      written(
+        'abcd',
+        panels: [0, 6],
+        seTypes: SeLineTypes(byCut: {const CutId('c2'): SeLineType.off}),
+      ),
+      [
+        [(0, 'A子「a'), (6, 'b」')],
+        [(0, 'A子(OFF)「c'), (6, 'd」')],
       ],
     );
   });

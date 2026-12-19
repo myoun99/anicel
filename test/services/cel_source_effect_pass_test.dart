@@ -24,14 +24,14 @@ void main() {
     int green = 0,
     int blue = 0,
     double tolerance = 0,
-    double amount = 100,
+    double opacity = 100,
   }) => ResolvedLayerEffect(
     kind: EffectKind.colorKey,
     values: [
       if (keep) 1 else 0,
       (0xFF000000 | red << 16 | green << 8 | blue).toDouble(),
       tolerance,
-      amount,
+      opacity,
     ],
   );
 
@@ -64,14 +64,15 @@ void main() {
       expect(keep.alphaFor(255, 0, 0, 200, original: 200), 200);
     });
 
-    test('Amount folds into the one pass instead of a second draw', () {
-      final half = CelColorKey.fromResolved(key(amount: 50))!;
+    test('its effect opacity folds into the one pass instead of a second '
+        'draw', () {
+      final half = CelColorKey.fromResolved(key(opacity: 50))!;
       // 🚨A two-pass mix would ACCUMULATE alpha here (the rule 6 bug):
       // 200 over 200 at half strength comes back ABOVE 200, not below it.
       expect(half.alphaFor(0, 0, 0, 200, original: 200), 100);
       expect(half.alphaFor(0, 0, 0, 255, original: 255), 128);
       // A keep at half gives back half of what was taken.
-      final halfBack = CelColorKey.fromResolved(key(keep: true, amount: 50))!;
+      final halfBack = CelColorKey.fromResolved(key(keep: true, opacity: 50))!;
       expect(halfBack.alphaFor(0, 0, 0, 0, original: 200), 100);
       expect(halfBack.alphaFor(0, 0, 0, 100, original: 200), 150);
     });
@@ -83,21 +84,32 @@ void main() {
       expect(keep.alphaFor(255, 0, 0, 0, original: 0), 0);
     });
 
-    test('Amount 0 is the no-op an added effect must be', () {
+    // 🗣️I-226-Q5 (유저 2026-12-17): 「순 파랑(0000FF)이었음」 · 「넣자마자 선
+    // 사라져 보이는거 전혀 문제없음」. ↩️A key just added keyed nothing, its
+    // Amount 0 (8c777a707).
+    test('a key just added keys pure blue, all of it, as AE\'s does; laying '
+        'none of it, it is dropped', () {
+      List<ResolvedLayerEffect> resolved(LayerEffect effect) =>
+          resolveLayerEffectsAt(
+            effects: [effect],
+            frameIndex: 0,
+            blocks: null,
+            worn: null,
+          );
       final fresh = LayerEffect.defaults(
         id: const EffectId('fx'),
         kind: EffectKind.colorKey,
       );
-      final resolved = resolveLayerEffectsAt(
-        effects: [fresh],
-        frameIndex: 0,
-        blocks: null,
-        worn: null,
-      );
+      final [added] = resolved(fresh);
+      final key = CelColorKey.fromResolved(added)!;
+      expect((key.red, key.green, key.blue), (0, 0, 255));
+      expect((key.tolerance, key.amount), (0, 1.0));
+      expect(key.operation, CelKeyOperation.eraseMatches);
       expect(
-        resolved,
+        resolved(
+          fresh.withParameter('effectOpacity', EffectParameter(value: 0)),
+        ),
         isEmpty,
-        reason: 'adding a color key must not erase the line art on sight',
       );
     });
   });

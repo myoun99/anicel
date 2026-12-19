@@ -23,6 +23,7 @@ import '../../services/bitmap_surface_geometry.dart'
     show bitmapSurfaceContentBounds;
 import '../../services/brush_frame_editing_coordinator.dart'
     show BrushFrameEditingCoordinator;
+import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/canvas_read_source.dart';
 import '../../services/canvas_selection.dart' show SelectionMaskOptions;
 import '../../services/canvas_selection_region.dart';
@@ -90,6 +91,15 @@ typedef _ShownCut = ({
 /// A row a pixel verb may reach ([PixelVerbs._reachableRow]): its id, and
 /// the row as its cut shows it — what its frames are found through.
 typedef _ReachedRow = ({LayerId id, Layer shown});
+
+/// What a read off the standing cel reads ([PixelVerbs._standingCutAsked]):
+/// the cel, its surface, and the region it reads through at its softness.
+typedef _CutAsked = ({
+  BrushFrameKey key,
+  CanvasSelectionRegion region,
+  BitmapSurface surface,
+  SelectionMaskOptions options,
+});
 
 /// How many times a row was asked whether a pixel verb reaches it — a
 /// test's count of what a range walk asks ONCE a row.
@@ -535,7 +545,10 @@ class PixelVerbs {
   /// could not run is a step that does nothing.
   PressedStep pixelVerbStep(CelPixelVerb verb) {
     final keys = canRunPixelVerb ? pixelVerbCellKeys() : const <Never>[];
-    final command = keys.isEmpty ? null : _commandFor(verb, keys);
+    // Every cel it writes is asked first ([PixelEditing.mayEdit]).
+    final command = keys.isEmpty || !_pixelEditing.mayEdit(keys)
+        ? null
+        : _commandFor(verb, keys);
     if (command == null) {
       return (ahead: null, step: () {});
     }
@@ -555,9 +568,13 @@ class PixelVerbs {
       return const {};
     }
     final shown = _celsTheCanvasShows(cut);
+    final coordinator = _pixelEditing.coordinator;
     final keys = [
       for (final key in pixelVerbCellKeys())
-        if (shown.contains(key)) key,
+        // A cel whose picture would not read shows nothing to work it on.
+        if (shown.contains(key) &&
+            coordinator?.whyAnEditOfItIsRefused(key) == null)
+          key,
     ];
     return keys.isEmpty
         ? const {}
@@ -710,6 +727,15 @@ class PixelVerbs {
   /// whether it took anything — 🔬24–43 ms of a copy on the desktop's VM.
   /// One block's step, as a confirm's (a-single-cel-confirm-still-waits-
   /// for-the-gpu-in-its-step-Q1 = a): what comes meanwhile takes it first.
+  ///
+  /// 🚨A cel whose picture would not read this moment is read of nothing:
+  /// the press throws its `CelUnreadableNow` as it is made, holding
+  /// nothing and taking nothing off the cel — made inside the door it is
+  /// pressed through, which asks of it (`takePastAnUnreadPicture` — -Q3 a:
+  /// 취소 · 다시 읽기, made anew once it reads). ↩️It was read as nothing
+  /// to read (e97309d79, till that window was decided): a copy held
+  /// nothing, the board kept the last piece, and 전체 잘라내기 said there
+  /// was nothing to cut.
   PressedStep _standingCut(
     void Function(({BrushFrameKey key, CutRead read})? cut) hold, {
     CanvasSelectionRegion? selection,
@@ -751,14 +777,9 @@ class PixelVerbs {
 
   /// What [_standingCut] reads, read now: the standing cel, its surface,
   /// and the region it reads through at its softness — null where there is
-  /// none.
-  ({
-    BrushFrameKey key,
-    CanvasSelectionRegion region,
-    BitmapSurface surface,
-    SelectionMaskOptions options,
-  })?
-  _standingCutAsked(
+  /// none. A cel whose picture would not read this moment throws its
+  /// [CelUnreadableNow] (`currentSurfaceOf`, a strict read).
+  _CutAsked? _standingCutAsked(
     CanvasSelectionRegion? selection,
     SelectionMaskOptions options,
   ) {
@@ -1193,10 +1214,12 @@ class PixelVerbs {
     landings,
   ) {
     final coordinator = _pixelEditing.coordinator;
+    final ground = pieceGround();
+    // Every cel it lands on is asked first ([PixelEditing.mayEdit]).
     return _pressOf(
-      coordinator == null
+      coordinator == null || !_pixelEditing.mayEdit(ground.cels)
           ? null
-          : oneStepOf(description, [...landings(coordinator, pieceGround())]),
+          : oneStepOf(description, [...landings(coordinator, ground)]),
     );
   }
 

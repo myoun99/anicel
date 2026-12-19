@@ -22,13 +22,16 @@ import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/brush_tip_order.dart';
 import 'package:anicel/src/models/brush_tip_rotation_mode.dart';
 import 'package:anicel/src/models/canvas_point.dart';
-import 'package:anicel/src/services/brush_dab_coverage.dart';
 import 'package:anicel/src/services/brush_preset_defaults.dart';
 import 'package:anicel/src/services/brush_tip_defaults.dart';
 import 'package:anicel/src/services/brush_tip_mask_defaults.dart';
 import 'package:anicel/src/services/brush_tip_masks_the_user_drew.dart';
 
+import '../helpers/a_dab_laid_alone.dart';
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('⛔no eraser group, and no preset smuggling one in', () {
     // 유저 2026-09-09: 「지우개그룹은 만들 이유를 못느끼겠고. 왜냐하면 툴이
     // 있으니까」 — the eraser is a TOOL. A group would duplicate it, and so
@@ -630,12 +633,13 @@ void main() {
   /// How wide and tall [dab] stands.
   ({int wide, int tall}) standsOnASidewaysSweep(BrushDab dab) {
     var (left, right, top, bottom) = (1 << 30, -1, 1 << 30, -1);
-    forEachBrushPixelCoverage(dab, (x, y, coverage, _) {
+    for (final MapEntry(key: (x, y), value: coverage)
+        in aDabLaidAlone(dab).entries) {
       if (coverage > 0.5) {
         (left, right) = (math.min(left, x), math.max(right, x));
         (top, bottom) = (math.min(top, y), math.max(bottom, y));
       }
-    });
+    }
     return (wide: right - left + 1, tall: bottom - top + 1);
   }
 
@@ -663,11 +667,12 @@ void main() {
     // column, as heavy above as below.
     expect(wide, greaterThan(tall * 0.6), reason: '$wide wide, $tall tall');
     var (above, below) = (0, 0);
-    forEachBrushPixelCoverage(grass, (x, y, coverage, _) {
-      if (coverage <= 0.5) return;
+    for (final MapEntry(key: (_, y), value: coverage)
+        in aDabLaidAlone(grass).entries) {
+      if (coverage <= 0.5) continue;
       if (y < 64) above += 1;
       if (y > 64) below += 1;
-    });
+    }
     // Measured 2026-10-29: the tuft 24 wide, 27 tall, 15 above and 131
     // below; the leaf it replaced 8 wide, 20 tall, 54 above and 46 below.
     expect(below, greaterThan(above * 3), reason: '$above above, $below below');

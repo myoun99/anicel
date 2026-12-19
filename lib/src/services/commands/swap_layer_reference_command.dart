@@ -52,6 +52,7 @@ import 'link_mirrored_layer_field_command.dart';
 class SwapLayerReferenceCommand
     implements
         Command,
+        ReadsCelsFirst,
         RetainedBytesCommand,
         ParkableCommand,
         PictureRestoringCommand {
@@ -159,6 +160,33 @@ class SwapLayerReferenceCommand
     }
   }
 
+  /// Every cel's picture the swap puts back, read as [readAhead] walks it,
+  /// before any is put — and before the reference turns. Its first run
+  /// reads the pictures it replaces, as [execute] reads them, asked of it
+  /// by the door that lands many rows (-Q3 a, 공통 12-18) — read as a use:
+  /// the run finds them in hand. ↩️The door landed a row at a time, and a
+  /// row that would not read stopped the press with the rows before it
+  /// swapped.
+  @override
+  void readCelsFirst(CelsReadFirst cels, {required bool undo}) {
+    if (_pictures case final pictures?) {
+      for (final key in pictures.keys) {
+        store.bakedSurfaceOrNone(key);
+      }
+      return;
+    }
+    readAhead(cels, undo: undo);
+  }
+
+  /// Every cel the swap puts a picture on, each way — those its first run
+  /// put one on (a swap the history holds has run).
+  @override
+  void visitCels(void Function(BrushFrameKey cel) visit) {
+    for (final pair in _surfaces) {
+      visit(pair.key);
+    }
+  }
+
   void _put(BrushFrameKey key, BitmapSurface surface) {
     bakeCelSurface(store, key, surface);
     cacheInvalidationSink?.invalidateBrushFrame(
@@ -183,7 +211,7 @@ class SwapLayerReferenceCommand
   void dropPayload() => UndoSurfaceSnapshot.dropAll(_snapshots);
 
   @override
-  void readAhead(CelsAhead cels, {required bool undo}) {
+  void readAhead(SnapshotsPutBack cels, {required bool undo}) {
     for (final pair in _surfaces) {
       final key = pair.before.key;
       cels.readSnapshot(

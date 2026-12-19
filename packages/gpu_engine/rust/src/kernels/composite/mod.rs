@@ -117,6 +117,7 @@ use crate::kernels::chain::{Against, Chain, Chained, Op, Stored, laid_as, live, 
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::effects::{KEY_WGSL, MATRIX_WGSL, MATRIX_WORDS};
 use crate::kernels::mask::{BYTE_WGSL, Mask};
+use crate::kernels::plugin::Pace;
 use crate::kernels::pool::{Lying, Stamps};
 use crate::kernels::shared::{
     Encoded, ISQRT_WGSL, Own, PREMULTIPLY_WGSL, Pages, RESAMPLE_WGSL, ResampleMap, TILE_WGSL,
@@ -910,6 +911,43 @@ pub(crate) struct Budget {
     pub(crate) pages: usize,
     pub(crate) tiles: usize,
     pub(crate) levels: usize,
+}
+
+/// What a step a walk lays costs an invocation, in the charges a device's
+/// [`Pace`] is measured in — what a walk's submits are cut by
+/// ([`tiles_a_submit`]), every invocation laying every step.
+///
+/// 🔬Measured on the main PC (2026-12-18 17:1x, picture_cost.rs's
+/// `what_a_laid_step_charges` — 40 rows over a 4904 × 2796 canvas), three
+/// runs beside the machine's tests: a step took 1.3–1.5e-11 s a pixel
+/// laid as it is, 2.2–2.8e-11 posed (Nearest, as the BG of cut 346) and
+/// 1.2–1.4e-11 each of the three of a row closed in place through a tint,
+/// as an onion skin is; the pace each run measured wandered more, 6.1e-14
+/// to 3.5e-13 s a charge, and posed came to 361, 64 and 152 charges. The
+/// most of them, as a larger one only makes submits smaller (lens.rs's
+/// `ROW_CHARGES` alike). ⚠️A ratio of that device's — a row read against a
+/// division turned —: one whose memory lags its arithmetic more spends
+/// more per charge on a step (the Galaxy Tab's to be measured).
+const STEP_CHARGES: u32 = 361;
+
+/// The output tiles one submit of a walk of `steps` steps holds at `pace`:
+/// as many as the device finishes within the budget, every invocation of
+/// their workgroups laying every step at [`STEP_CHARGES`] — one at least.
+///
+/// 🚨ONE LAW FOR WHAT ONE SUBMIT HOLDS (shared/dispatch.rs's `chunks`, 🗣️
+/// an-endless-plugin-stalls-the-app-Q19, 유저 2026-11-10 「그리기를 덩어리로
+/// 나눠 넘긴다」) — the plug-ins', a lens blur's gather's, and a walk's
+/// (card the-galaxy-loses-its-gpu-under-every-onion-row-and-the-engine-
+/// stays-dead, 관제 2026-12-18). ↩️A walk went in one submit till then,
+/// however many tiles and steps: 🔬the Galaxy Tab, every row's onion
+/// skin closed in place, a frame's picture kept one walk 1.46 s on the GPU
+/// (공통 12-18 16:21, the engine timed — `composite/mod.rs`'s `run_onto`),
+/// and the device was lost under such frames (12-17).
+fn tiles_a_submit(pace: Pace, steps: usize) -> usize {
+    let share = u32::try_from(steps).unwrap_or(u32::MAX).saturating_mul(STEP_CHARGES);
+    let side = TILE / 16;
+    let groups = pace.chunk(share, 16 * 16) / u64::from(side * side);
+    usize::try_from(groups).unwrap_or(usize::MAX).max(1)
 }
 
 /// What a run left: every output tile's pixels, straight RGBA8, tile after
@@ -2222,6 +2260,18 @@ impl Composite {
             let made = match found {
                 Some(made) => made,
                 None => {
+                    // A step under a hold that keeps none of this chain
+                    // ([`Op::Held`]): what the hold keeps under its number
+                    // is let go of, so the app weighs nothing held there
+                    // and meets the steps the next time.
+                    if let Some(Chained { ops, held, .. }) = chained
+                        && ops.iter().any(|op| matches!(op, Op::Held))
+                    {
+                        if let Some((held, id)) = held {
+                            held.let_go(*id);
+                        }
+                        return fail("a step under a hold is run, and the hold keeps none of its chain");
+                    }
                     let now = Plan { pages: &pages, sets: &sets, ..*plan };
                     let laying = (&mut opens, &mut steps);
                     let made = self.made(engine, &now, (index, step), rect, laying, budget)?;
@@ -2390,6 +2440,12 @@ impl Composite {
         if let Target::Tiles(_) = target {
             chunk = chunk.min(tiles_a_page(engine)?);
         }
+        // What one submit holds ([`tiles_a_submit`]), where the device's
+        // pace is measured — a run no more.
+        let a_submit = Pace::known(engine).map(|pace| tiles_a_submit(pace, laid.len()));
+        if let Some(most) = a_submit {
+            chunk = chunk.min(most);
+        }
         if chunk == 0 {
             return fail("a budget of no tiles a pass");
         }
@@ -2483,10 +2539,17 @@ impl Composite {
         let mut passes_words = starts.into_iter().zip(&pass_words);
         // A binding holds something, even where nothing waits.
         let work = engine.work.of(engine, size.max(16));
-        let encoder = encoding.encoder();
         let mut passes = 0;
+        // The output tiles encoded since the walk's last submit.
+        let mut in_submit = 0;
         for ((run, bound_onto), rows) in runs.into_iter().zip(bands) {
             let (first_tile, chunk_tiles) = (run.start, run.len());
+            if a_submit.is_some_and(|most| in_submit > 0 && in_submit + chunk_tiles > most) {
+                encoding.submit_now();
+                in_submit = 0;
+            }
+            in_submit += chunk_tiles;
+            let encoder = encoding.encoder();
             if let Some(mask) = plan.mask {
                 let (plane, bytes) = mask.rows(&rows);
                 if !bytes.is_empty() {

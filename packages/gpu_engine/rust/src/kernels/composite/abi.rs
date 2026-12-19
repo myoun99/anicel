@@ -30,7 +30,8 @@ use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::{KEYS_PER_RUN, KeyRun, MATRIX_WORDS, matrix_words};
 use crate::kernels::mask::{Mask, MaskBox};
-use crate::kernels::plugin::Pace;
+use crate::kernels::dab::abi::told_body;
+use crate::kernels::plugin::{Pace, PluginMade};
 use crate::kernels::pool::{Lying, Pool, Stamps, Taken, Weighs, told_by};
 use crate::kernels::shared::{Counted, ResampleMap, ResampleMode, words_buffer};
 use crate::platform::surface_format;
@@ -41,7 +42,7 @@ use super::kept::Kept;
 use super::screen::{Camera, Screen, ShowStep, show_screens};
 use super::shown::Shown;
 use super::{
-    Composite, Composited, KeyChain, Named, Nesting, Outline, Over, Paint, Plan, Step,
+    Composite, Composited, KeyChain, Lent, Named, Nesting, Outline, Over, Paint, Plan, Step,
     TILE_BYTES, TileSet, WHOLE,
 };
 
@@ -120,7 +121,7 @@ struct PlannedMap {
 /// What a blur map is read from: the tiles a run put, or the steps it is
 /// drawn from.
 enum MapFrom {
-    Laid(wgpu::Buffer),
+    Laid(Lent),
     Drawn(Vec<Step>),
 }
 
@@ -197,9 +198,10 @@ impl Planned {
             .collect()
     }
 
-    /// `op`, reading map `map` of the plan's where it names one.
+    /// `op`, reading map `map` of the plan's where it names one: a lens's,
+    /// or a read's for a lens run apart.
     fn mapped(&self, op: &Op<'static>, map: Option<usize>) -> Op<'_> {
-        let (Op::Lens { picture, lens, .. }, Some(at)) = (op, map) else {
+        let Some(at) = map else {
             return op.clone();
         };
         let PlannedMap { tiles, channel, focus } = &self.maps[at];
@@ -207,8 +209,11 @@ impl Planned {
             MapFrom::Laid(tiles) => MapTiles::Laid(tiles),
             MapFrom::Drawn(steps) => MapTiles::Drawn(steps),
         };
-        let map = BlurMap { tiles, channel: *channel, focus: *focus };
-        Op::Lens { picture: *picture, lens: *lens, map: Some(map) }
+        let mut op: Op<'_> = op.clone();
+        if let Op::Lens { map, .. } | Op::Read { map, .. } = &mut op {
+            *map = Some(BlurMap { tiles, channel: *channel, focus: *focus });
+        }
+        op
     }
 
     /// Adds `op` to effect chain `chain`, reading map `map` if any: 0, or
@@ -830,10 +835,12 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_held(
 }
 
 /// Adds to effect chain `chain` a read of what the ops before it put
-/// ([`Op::Read`]), kept on the device for a plug-in to run over, with
-/// `rows` — `count` of the plan's tile sets, the rows its layer values name
-/// by slot — kept as they are stored over the chain's rectangle. 0, or -1
-/// where the plan has no such chain or set; see the last error.
+/// ([`Op::Read`]), kept on the device for a step run apart to run over:
+/// a plug-in's, with `rows` — `count` of the plan's tile sets, the rows
+/// its layer values name by slot — kept as they are stored over the
+/// chain's rectangle; a lens blur's, `unrounded`, through blur map `map`
+/// where not -1, kept as the lens in the chain would read it. 0, or -1
+/// where the plan has no such chain, set or map; see the last error.
 ///
 /// # Safety
 /// `plan` and `read` are live, and `rows` holds `count` words.
@@ -844,6 +851,8 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_read(
     read: *const ChainRead,
     rows: *const u32,
     count: usize,
+    map: i32,
+    unrounded: bool,
 ) -> i32 {
     // SAFETY: see the function's contract.
     let (plan, read) = unsafe { (&mut *plan, &*read) };
@@ -855,7 +864,7 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_read(
     if !plan.names_sets(&rows) {
         return -1;
     }
-    plan.op(chain, Op::Read { read: read.clone(), rows }, None)
+    plan.op(chain, Op::Read { read: read.clone(), rows, map: None, unrounded }, named(map))
 }
 
 /// Adds to effect chain `chain` what a plug-in made ([`Op::Put`]): the
@@ -884,6 +893,30 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_put(plan: *mut Planned, chain: u3
     plan.op(chain, Op::Put(set), None)
 }
 
+/// Adds to effect chain `chain` a step run apart — a plug-in's, a lens
+/// blur's — that the hold the chain is named by keeps the picture of
+/// ([`Op::Held`]): the plan lays what the hold keeps, and runs none of the
+/// chain; one that does, its hold keeping nothing, fails. 0, or -1 where
+/// the plan has no such chain; see the last error.
+///
+/// 🚨★A HELD PICTURE MEETS NONE OF ITS STEPS (lens-blur-sends-every-band-
+/// in-one-submit, 캔버스 베이스 2026-12-18): the app meets a step only to
+/// run it, and a step met in a chain the engine will not run is a run for
+/// no one — a folder's lens blur run again at every recording under the
+/// hold of its picture (🔬Surface Pro 11, profile, S5_BA cut 353, one
+/// folder under a lens: the bar's 114 frames made ahead in 29.9–30.8 s
+/// with the folder's chain run at each, 8.0–8.5 s held — the app's
+/// `FramePictures.aheadNodes`).
+///
+/// # Safety
+/// `plan` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_step_held(plan: *mut Planned, chain: u32) -> i32 {
+    // SAFETY: see the function's contract.
+    let plan = unsafe { &mut *plan };
+    plan.op(chain, Op::Held, None)
+}
+
 /// A read of a chain's picture for the host ([`ChainRead`]), empty,
 /// `engine`'s to let go of.
 ///
@@ -896,14 +929,22 @@ pub unsafe extern "C" fn gpu_engine_chain_read_new(engine: *const Engine) -> *mu
     engine.hands(ChainRead::default())
 }
 
-/// Lets go of what `read` keeps that no plan names.
+/// Lets go of what `read` keeps that no plan names — the caller waiting
+/// for none of it: it goes on the engine's thread, after every body handed
+/// there before.
+///
+/// 🚨WAITS FOR NOTHING (card the-ui-isolate-still-waits-for-the-gpu-in-
+/// places): it is freed once the step it was read for has run, the next
+/// step's work ahead of it on that thread. 🔬검증/메인PC 12-19 02:5x, the
+/// Galaxy Tab, a camera-lens blur under the pen: the UI stood 22 ms here,
+/// the longest wait left of the scene. It counts nothing.
 ///
 /// # Safety
-/// `read` came from `gpu_engine_chain_read_new`.
+/// `read` came from `gpu_engine_chain_read_new`, and is let go of once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_chain_read_free(read: *mut ChainRead) {
     // SAFETY: see the function's contract.
-    unsafe { let_go(read) };
+    unsafe { let_go_unwaited(read) };
 }
 
 /// Reads into `out`, `length` bytes, what `read` kept of the rectangle its
@@ -1177,15 +1218,23 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_lens(
     // SAFETY: see the function's contract.
     let (plan, picture, l, paper) =
         unsafe { (&mut *plan, *picture.cast::<[i32; 4]>(), &*lens.cast::<[f64; 13]>(), rect_or_none(paper)) };
+    let Some(lens) = lens_of(sides, l, linear, (paper, edge)) else {
+        return -1;
+    };
+    plan.op(chain, Op::Lens { picture, lens, map: None }, named(map))
+}
+
+/// The lens of an iris of `sides` and `l`'s thirteen, its light linear
+/// where `linear`, keeping to `paper` and reading past it as `edge` has it
+/// — as [`gpu_engine_plan_chain_lens`] takes them; none where the edge is
+/// none of the menu's or not the paper's (the last error says).
+fn lens_of(sides: u32, l: &[f64; 13], linear: bool, (paper, edge): (Option<[i32; 4]>, u32)) -> Option<Lens> {
     let paper = match (paper, Edge::of_menu(edge)) {
         (None, Some(Edge::Nothing)) => None,
         (Some(rect), Some(edge)) if edge != Edge::Nothing => Some(Paper { rect, edge }),
-        _ => {
-            fail::<()>(format!("an edge of {edge} for a paper of {paper:?}"));
-            return -1;
-        }
+        _ => return fail(format!("an edge of {edge} for a paper of {paper:?}")),
     };
-    let lens = Lens {
+    Some(Lens {
         iris: Iris {
             sides,
             roundness: l[0],
@@ -1198,8 +1247,97 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_lens(
         fringe: l[9],
         light: Light { gain: l[10], threshold: l[11], saturation: l[12], linear },
         paper,
+    })
+}
+
+/// Runs fx Camera Lens Blur apart over what `read` kept of a chain — the
+/// picture, unrounded where a blur put it, and its blur map, as the lens
+/// in the chain reads them ([`Op::Read`]) —, the lens as
+/// [`gpu_engine_plan_chain_lens`] takes it, on `composite`'s blurs, laid
+/// against what it read at `mix` of 65535, its effect's own mix
+/// ([`Chain::lens_apart`]): handed over with no wait. Its sums and gather
+/// go to the device a batch at a time ([`LensBlur::run_then`]), and `told`
+/// is called with `number` once it has put its tiles — straight RGBA8 over
+/// the chain's rectangle, written to `rect` (column, row, columns, rows)
+/// and handed to `out` to land as a plug-in's are
+/// ([`gpu_engine_plugin_made_land`]) — or failed, `out` null; true then.
+/// False where the lens is refused as it is asked, or the mix is past
+/// whole (the last error says): nothing is handed over, and `told` is not
+/// called.
+///
+/// 🗣️lens-blur-sends-every-band-in-one-submit-Q1 a (유저 2026-12-18):
+/// 「렌즈도 플러그인처럼 따로 돈다(항상)」 — 🔬Galaxy Tab, a lens of radius
+/// 497.7 over a canvas: 16 s of the GPU's in one body, past 30 with a
+/// fringe; the UI's read of a pool waited behind it into an ANR, and the
+/// device was dropped (검증/메인PC 12-18).
+///
+/// [`Chain::lens_apart`]: crate::kernels::chain::Chain::lens_apart
+/// [`LensBlur::run_then`]: crate::kernels::effects::blur::lens::LensBlur::run_then
+/// [`gpu_engine_plugin_made_land`]: crate::kernels::plugin::abi::gpu_engine_plugin_made_land
+///
+/// # Safety
+/// `composite`, `engine` and `read` are live, `composite` made on `engine`,
+/// and `composite` and `read` live till `told` is called; `picture` holds
+/// four words, `lens` thirteen doubles and `paper` is null or holds four
+/// words; `rect` four writable words and `out` one, each live till `told`
+/// is called; and `told` is one any thread may call.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
+    composite: *const Composite,
+    engine: *const Engine,
+    read: *const ChainRead,
+    picture: *const i32,
+    sides: u32,
+    lens: *const f64,
+    linear: bool,
+    paper: *const i32,
+    edge: u32,
+    mix: u32,
+    rect: *mut i32,
+    out: *mut *mut PluginMade,
+    told: Listener,
+    number: u64,
+) -> bool {
+    // SAFETY: see the function's contract.
+    let (engine, picture, l, paper) =
+        unsafe { (&*engine, *picture.cast::<[i32; 4]>(), &*lens.cast::<[f64; 13]>(), rect_or_none(paper)) };
+    let Some(lens) = lens_of(sides, l, linear, (paper, edge)) else {
+        return false;
     };
-    plan.op(chain, Op::Lens { picture, lens, map: None }, named(map))
+    if mix > WHOLE {
+        fail::<()>(format!("a mix of {mix}, past whole"));
+        return false;
+    }
+    let run = move |engine: &Engine, _: &[wgpu::Buffer], then: Box<dyn FnOnce(Option<PluginMade>) + Send>| {
+        // SAFETY: each lives till `told` is called (the function's
+        // contract).
+        let (composite, read) = unsafe { (&*composite, &*read) };
+        let Some(kept) = read.kept() else {
+            return then(None);
+        };
+        let rect = kept.rect;
+        let put = move |_: &Engine, out: Option<Lent>| then(out.map(|tiles| PluginMade { rect, tiles, far: 0 }));
+        composite.chains(engine).lens_apart(engine, kept, picture, (&lens, mix), put);
+    };
+    let answer = move |engine: &Engine, made: Option<PluginMade>| {
+        let Some(made) = made else {
+            // SAFETY: live till `told` is called (the function's contract).
+            unsafe { *out = std::ptr::null_mut() };
+            return false;
+        };
+        let TileRect { x0, y0, columns, rows } = made.rect;
+        // SAFETY: live till `told` is called (the function's contract).
+        unsafe {
+            *rect.cast::<[i32; 4]>() = [x0, y0, columns as i32, rows as i32];
+            *out = engine.hands(made);
+        }
+        true
+    };
+    // SAFETY: what `run` holds lives till `told` is called; `out`, `rect`
+    // and `told` are the function's contract.
+    engine.posted(unsafe { told_body(engine, &[], (told, number), run, answer) });
+    true
 }
 
 
@@ -1224,7 +1362,7 @@ pub unsafe extern "C" fn gpu_engine_plan_map_laid(
     let Some(channel) = map_channel(channel) else {
         return -1;
     };
-    plan.map(MapFrom::Laid(composited.out.clone()), channel, Focus { focal, inverts })
+    plan.map(MapFrom::Laid(Lent::alone(composited.out.clone())), channel, Focus { focal, inverts })
 }
 
 /// How many steps the plan has: where the steps a blur map is drawn from

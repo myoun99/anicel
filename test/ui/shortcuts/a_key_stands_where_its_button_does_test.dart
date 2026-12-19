@@ -51,7 +51,9 @@ void main() {
     ]);
     // 🗣️F-580: 「브러시 도구 밑에 브러시 도구의 브러시 항목 … 그 다음 아래에
     // 지우개 도구, 그 밑에 지우개 도구의 브러시 항목」 — a shelf under 도구 is
-    // a tool's own, and stands under that tool's row.
+    // a tool's own, and stands under that tool's row — 🗣️F-714-Q4 a (유저
+    // 2026-12-16, the place it asked of: 「캔버스 › 도구 아래 「도구 수정자」
+    // 줄들」) but the tool modifiers, every tool's, after the tools' rows.
     expect(
       [for (final shelf in ShortcutShelf.tools.shelves) (shelf, shelf.tool)],
       [
@@ -59,6 +61,7 @@ void main() {
         (ShortcutShelf.eraserToolBrushes, CanvasTool.eraser),
         (ShortcutShelf.texts, CanvasTool.text),
         (ShortcutShelf.guides, CanvasTool.guide),
+        (ShortcutShelf.toolModifiers, null),
       ],
     );
     expect(ShortcutShelf.topStrip.shelves, [

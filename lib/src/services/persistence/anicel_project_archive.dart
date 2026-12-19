@@ -44,6 +44,7 @@ import '../../models/media_asset.dart'
 import '../../models/project.dart';
 import '../media/media_fingerprints.dart';
 import 'anicel_payload_codec.dart';
+import 'anicel_project_carry.dart';
 import 'brush_drawing_binary_codec.dart';
 import 'media_blob_codec.dart';
 
@@ -70,6 +71,25 @@ String projectDisplayName(String path) {
       : file;
 }
 
+/// v42 (2026-12-17, I-226-Q5 — 유저: 「순 파랑(0000FF)이었음」): a colour
+/// key's share is its effect opacity (`effectOpacity`, whole by default)
+/// where it was its Amount (`amount`, none by default), and its key colour
+/// is blue by default where it was black — the colour key keys as it is
+/// added, as AE's Linear Color Key does. It is written as
+/// `linearColorKey`, a word v41 has none for, where v41 wrote `colorKey`
+/// (fx-color-key-opacity-Q1): a v41 reader keeps it as an effect it cannot
+/// read, so the file's bones stay v41's ([anicelReadableFromFormatVersion]).
+///
+/// 🚨THE FIRST FORMAT AFTER A PUBLIC RELEASE (1.0.0 wrote v41), so v41 is
+/// carried up as it is read, not dropped with the floor
+/// ([carryAnicelProjectUp]): each colour key is named anew, and its Amount
+/// becomes its effect opacity, value for value and key for key — both lay
+/// that share of what it keys in its one pass (`CelColorKey.amount`) — an
+/// Amount it does not name its none, and a key colour it does not name
+/// black. Read as v42, a v41 key left at its Amount of none would key
+/// whole, and one left black would key blue: the picture would change with
+/// no word.
+///
 /// v41 (2026-12-03, card a-drawing-is-three-objects-on-the-dart-heap — 유저
 /// -Q2: 「가족을 값 레코드로」): a drawing named after something else is a
 /// record of what it is named after, not a string joining it — a mirror,
@@ -651,7 +671,7 @@ String projectDisplayName(String path) {
 /// is DELETED (R20-E3) and the v2 raw-cel reader retired with the format
 /// bump: no production file of either version exists (user-confirmed);
 /// legacy entries are simply ignored.
-const int anicelFormatVersion = 41;
+const int anicelFormatVersion = 42;
 
 /// The oldest format this build reads. A file below it is turned away at
 /// the door, by its number ([decodeAnicelProjectDocument]).
@@ -710,7 +730,15 @@ const int anicelOldestReadFormatVersion = 41;
 /// ⛔So a format that adds what an older reader passes over — a field, an
 /// entry of a name it does not list — leaves this where it is; one that an
 /// older reader would MISREAD — a field read another way, a cel encoded
-/// another way — raises it to the new format.
+/// another way — raises it to the new format. A field read another way can
+/// be written under a new name instead, which an older reader passes over:
+/// v42's colour key.
+///
+/// 🗣️fx-color-key-opacity-Q1 (유저 2026-12-18): 「열되 컬러키만 경고로」 —
+/// v42 renamed its colour key (v42 above) so 1.0.0 opens a file this build
+/// saves, the keys passed over. ↩️42: a v41 reader read a v42 key's share
+/// as its Amount and its key colour as black, so 1.0.0 turned away every
+/// file this build saved, a file keying nothing among them.
 const int anicelReadableFromFormatVersion = 41;
 
 /// A project document the format numbers refuse — saved by a NEWER Anicel
@@ -1818,7 +1846,9 @@ class AnicelProjectDocument {
 ///
 /// The other side is checked here as well: nothing reads the shapes of a
 /// file older than [anicelOldestReadFormatVersion], so it is refused by
-/// its number rather than left to fail wherever its first old value is.
+/// its number rather than left to fail wherever its first old value is —
+/// and one at or above it is carried up to this build's format before a
+/// word of it is read ([carryAnicelProjectUp]).
 ///
 /// The raw map does not leave: the two readers were still reading the
 /// fields around the project field by field, each its own way, which is
@@ -1831,6 +1861,10 @@ AnicelProjectDocument decodeAnicelProjectDocument(List<int> projectBytes) {
       readableFrom > anicelFormatVersion) {
     throw AnicelFormatRefused(saved);
   }
+  carryAnicelProjectUp(
+    decoded['project'] as Map<String, dynamic>,
+    saved: saved,
+  );
   if (saved <= anicelFormatVersion) {
     return _documentOf(decoded, savedByANewerAnicel: false);
   }

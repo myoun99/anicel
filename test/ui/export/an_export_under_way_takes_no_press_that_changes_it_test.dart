@@ -59,7 +59,9 @@ import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/export_format_pick.dart';
 import '../../helpers/paper_editing_kit.dart';
 import '../../helpers/poll_until.dart';
+import '../../helpers/settle_async.dart';
 import '../../helpers/temp_dir.dart';
+import '../../helpers/text_finders.dart';
 import '../../helpers/the_tree_goes_first.dart';
 
 /// A movie run that writes one byte where the movie goes, at once — so a
@@ -731,6 +733,43 @@ void main() {
     });
     await tester.pump();
     expect(window.runsHeld(), 1);
+  });
+
+  // 🔬a-focused-button-is-not-pressed-by-enter-or-space (검증/서피스
+  // 12-17): with the keyboard on 出力, Enter pressed nothing — 확정, a key
+  // the window lays (I-127) and does not take, stopped there. It presses
+  // the button (F-450 · F-450-Q1).
+  testWidgets('🚨Enter with the keyboard on 出力 presses it: the run starts', (
+    tester,
+  ) async {
+    final window = await openWindow(tester);
+    await tabs['the Sequence tab writing stills']!.setUp(tester);
+    Focus.of(
+      tester.element(
+        find
+            .descendant(
+              of: keyed('export-run-button'),
+              matching: find.anyText(),
+            )
+            .first,
+      ),
+    ).requestFocus();
+    await tester.pump();
+
+    await tester.runAsync(() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(await pollUntil(() => window.runsHeld() == 1), isTrue);
+      window.release();
+    });
+    expect(
+      await settleAsync(
+        tester,
+        () => keyed('export-cancel-button').evaluate().isEmpty,
+      ),
+      isTrue,
+      reason: 'it ran out',
+    );
+    expect(window.invoked, isNot(contains(EditorActionIds.confirm)));
   });
 
   // I-127: the window takes the editor's tool keys and its undo — which

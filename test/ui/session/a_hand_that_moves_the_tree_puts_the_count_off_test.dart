@@ -1,3 +1,4 @@
+import '../../helpers/a_bar_that_has_learned_its_cuts.dart';
 import '../../helpers/screens_left_of_the_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -81,24 +82,30 @@ void main() {
 
   /// The open cut — its drawn row [dressed] — and another, the track's SE
   /// rows [seRows].
+  /// The session, its cuts' structure learned ([learnEveryCutOf]): a hand
+  /// on a bar that knows its cuts.
   EditorSessionManager session({
     Layer Function(Layer row)? dressed,
     List<Layer> seRows = const [],
-  }) => EditorSessionManager(
-    initialProject: Project(
-      id: const ProjectId('project'),
-      name: 'P',
-      createdAt: DateTime.utc(2026),
-      tracks: [
-        Track(
-          id: const TrackId('track'),
-          name: 'T',
-          cuts: [cutOf('open', dressed: dressed), cutOf('other')],
-          seLayers: seRows,
-        ),
-      ],
-    ),
-  );
+  }) {
+    final made = EditorSessionManager(
+      initialProject: Project(
+        id: const ProjectId('project'),
+        name: 'P',
+        createdAt: DateTime.utc(2026),
+        tracks: [
+          Track(
+            id: const TrackId('track'),
+            name: 'T',
+            cuts: [cutOf('open', dressed: dressed), cutOf('other')],
+            seLayers: seRows,
+          ),
+        ],
+      ),
+    );
+    learnEveryCutOf(made);
+    return made;
+  }
 
   /// An SE row whose name tag stands over the open cut's frames — in its
   /// shot's own picture, laid where the camera's frame stands: the camera

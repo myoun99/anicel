@@ -41,29 +41,80 @@ void main() {
     });
   });
 
-  testWidgets('one ink over the whole width is a plain colour — no shader', (
+  // 🔬Glyphs in a shader part between a still region's image and the same
+  // writing live, on the Surface (card a-live-dock-frame-costs-a-whole-draw,
+  // 2026-12-19); a plain colour agrees. The VM's own engine draws both alike,
+  // so what is held here is that no writing is handed a shader.
+  for (final (ground, runs, inks)
+      in <(String, List<GroundInkRun>, List<Color>)>[
+    ('one ink', [(end: 1.0, ink: white)], [white]),
+    (
+      'two',
+      [(end: 0.5, ink: white), (end: 1.0, ink: black)],
+      [white, black],
+    ),
+    (
+      'a fill in the middle',
+      [(end: 0.2, ink: white), (end: 0.6, ink: black), (end: 1.0, ink: white)],
+      [white, black, white],
+    ),
+    (
+      'two levels of one ink side by side',
+      [(end: 0.2, ink: white), (end: 0.6, ink: white), (end: 1.0, ink: black)],
+      [white, black],
+    ),
+  ]) {
+    testWidgets('the writing is set in plain colours, once for each stretch '
+        'the ink changes over — $ground', (tester) async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: GroundInkWriting(
+            runs: runs,
+            builder: (context, ink) => Text('word', style: ink),
+          ),
+        ),
+      );
+
+      final styles = [
+        for (final text in tester.widgetList<Text>(
+          find.text('word', skipOffstage: false),
+        ))
+          text.style!,
+      ];
+      expect([for (final style in styles) style.foreground], everyElement(isNull));
+      expect([for (final style in styles) style.color], inks);
+    });
+  }
+
+  testWidgets('whatever the inks, the writing is read and found once', (
     tester,
   ) async {
+    final semantics = tester.ensureSemantics();
     await tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,
         child: GroundInkWriting(
-          runs: const [(end: 1.0, ink: white)],
-          builder: (context, ink) => Text('solid', style: ink),
+          runs: const [
+            (end: 0.2, ink: white),
+            (end: 0.6, ink: black),
+            (end: 1.0, ink: white),
+          ],
+          builder: (context, ink) => Text('word', style: ink),
         ),
       ),
     );
 
-    final style = tester.widget<Text>(find.text('solid')).style!;
-    expect(style.color, white);
-    expect(style.foreground, isNull);
+    expect(find.text('word'), findsOneWidget);
+    expect(find.bySemanticsLabel('word'), findsOneWidget);
+    semantics.dispose();
   });
 
   testWidgets('🚨the ink changes PART WAY THROUGH the writing, where the '
       'ground changes — measured in pixels, off the layer\'s origin', (
     tester,
   ) async {
-    // The writing sits 50 px into its layer on purpose: a shader read in
+    // The writing sits 50 px into its layer on purpose: a boundary read in
     // the LAYER's coordinates would split the ink at 100 of the layer —
     // 50 into the writing — instead of halfway through it.
     final boundary = GlobalKey();
@@ -109,40 +160,13 @@ void main() {
 
     expect(redAt(50 + 75, 10), greaterThan(200), reason: 'the left half: white');
     expect(redAt(50 + 125, 10), lessThan(50), reason: 'the right half: black');
-    expect(
-      tester.widgetList<Text>(find.text('XXXXXXXXXX')),
-      hasLength(1),
-      reason: 'one Text for one string — never the writing laid twice',
-    );
   });
 
   group('a change of shape stays inside the writing (2026-09-26)', () {
-    // A bar whose fill crossed into or out of its words throws its writing
-    // away and builds the other shape — a replaced child, which used to be
+    // A bar whose fill crossed into or out of its words sets its writing
+    // once more or once less — children that come and go, which used to be
     // laid out again all the way up to the row's first relayout boundary (on
     // a brush pick: the whole tool settings column, and its semantics).
-    Widget writing(List<GroundInkRun> runs, {ValueChanged<Offset>? painted}) =>
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 50),
-              child: SizedBox(
-                width: 200,
-                height: 20,
-                child: GroundInkWriting(
-                  runs: runs,
-                  builder: (context, ink) => _OffsetProbe(
-                    painted: painted ?? (_) {},
-                    child: Text('word', style: ink),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-
     testWidgets('a ground that starts or stops changing lays out nothing '
         'above the writing', (tester) async {
       var layouts = 0;
@@ -175,8 +199,8 @@ void main() {
         bar(const [(end: 0.5, ink: white), (end: 1.0, ink: black)]),
       );
       expect(
-        tester.widget<Text>(find.text('word')).style?.foreground?.shader,
-        isNotNull,
+        find.text('word', skipOffstage: false),
+        findsNWidgets(2),
         reason: 'fixture: the ground now changes under the writing',
       );
       await tester.pumpWidget(bar(const [(end: 1.0, ink: black)]));
@@ -219,29 +243,58 @@ void main() {
       );
     });
 
-    testWidgets('one ink paints the ordinary way — the canvas is moved only '
-        'for a shader', (tester) async {
-      final offsets = <Offset>[];
-      await tester.pumpWidget(
-        writing(const [(end: 1.0, ink: white)], painted: offsets.add),
-      );
-      expect(
-        offsets.last.dx,
-        50,
-        reason: 'one ink: painted at its offset, as it always was',
-      );
-
-      await tester.pumpWidget(
-        writing(
-          const [(end: 0.5, ink: white), (end: 1.0, ink: black)],
-          painted: offsets.add,
+    testWidgets('a ground that only moves under the writing lays out '
+        'nothing, and is painted where it moved to', (tester) async {
+      var layouts = 0;
+      final boundary = GlobalKey();
+      Widget bar(double end) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: RepaintBoundary(
+            key: boundary,
+            child: SizedBox(
+              width: 200,
+              height: 20,
+              child: GroundInkWriting(
+                runs: [(end: end, ink: white), (end: 1.0, ink: black)],
+                builder: (context, ink) => _LayoutCounter(
+                  onLayout: () => layouts += 1,
+                  child: Text(
+                    'XXXXXXXXXX',
+                    style: const TextStyle(fontSize: 20, height: 1).merge(ink),
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       );
-      expect(
-        offsets.last,
-        Offset.zero,
-        reason: 'a shader: the canvas moved to the writing\'s own origin',
-      );
+      Future<int> redAt(int x) async => (await tester.runAsync(() async {
+        final image = await tester
+            .renderObject<RenderRepaintBoundary>(find.byKey(boundary))
+            .toImage();
+        final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        final width = image.width;
+        image.dispose();
+        return data!.getUint8((10 * width + x) * 4);
+      }))!;
+      await tester.pumpWidget(bar(0.25));
+      expect(await redAt(75), lessThan(50), reason: '⛔premise');
+      final before = layouts;
+
+      await tester.pumpWidget(bar(0.75));
+
+      expect(layouts, before);
+      expect(await redAt(75), greaterThan(200));
+      expect(await redAt(175), lessThan(50));
+
+      // Nor the box the writing stands in: last, for a frame stopped here is
+      // a frame not drawn.
+      await tester.pumpWidget(bar(0.5), phase: EnginePhase.build);
+      final box = tester.renderObject(find.byType(GroundInkWriting));
+      expect(box.debugNeedsPaint, isTrue, reason: '⛔premise: it moved');
+      expect(box.debugNeedsLayout, isFalse);
     });
   });
 }
@@ -288,37 +341,6 @@ class _RenderPaintCounter extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     onPaint();
-    super.paint(context, offset);
-  }
-}
-
-/// Records the offset its paint is handed, then paints its child there.
-class _OffsetProbe extends SingleChildRenderObjectWidget {
-  const _OffsetProbe({required this.painted, required super.child});
-
-  final ValueChanged<Offset> painted;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderOffsetProbe(painted);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderOffsetProbe renderObject,
-  ) {
-    renderObject.painted = painted;
-  }
-}
-
-class _RenderOffsetProbe extends RenderProxyBox {
-  _RenderOffsetProbe(this.painted);
-
-  ValueChanged<Offset> painted;
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    painted(offset);
     super.paint(context, offset);
   }
 }

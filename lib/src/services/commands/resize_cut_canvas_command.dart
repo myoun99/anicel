@@ -32,7 +32,8 @@ class ResizeCutCanvasCommand
         RetainedBytesCommand,
         ParkableCommand,
         PictureRestoringCommand,
-        WorksAheadCommand {
+        WorksAheadCommand,
+        ReadsCelsFirst {
   ResizeCutCanvasCommand({
     required this.repository,
     required this.cutId,
@@ -221,7 +222,7 @@ class ResizeCutCanvasCommand
   /// cannot be read before it runs. The reader is the one [undo] uses, so
   /// the step recognises what this leaned on.
   @override
-  void readAhead(CelsAhead cels, {required bool undo}) {
+  void readAhead(SnapshotsPutBack cels, {required bool undo}) {
     final store = brushFrameStore;
     if (!undo || store == null) {
       return;
@@ -256,6 +257,14 @@ class ResizeCutCanvasCommand
   Iterable<UndoSurfaceSnapshot> get _snapshots => [
     for (final surfaces in _previousBaked.values) ...surfaces.values,
   ];
+
+  /// Every cel of its cuts: its undo puts each back, its redo resizes each.
+  @override
+  void visitCels(void Function(BrushFrameKey cel) visit) {
+    for (final snapshot in _snapshots) {
+      visit(snapshot.key);
+    }
+  }
 
   @override
   String get description =>
@@ -374,10 +383,15 @@ class ResizeCutCanvasCommand
         // restored whole above), so pixels the forward blit clipped
         // come back exactly — a reverse blit would only be overwritten.
         //
-        // ⛔A cel whose parked payload will not read back is LEFT OUT
-        // rather than restored half-made: the others come back, and the
-        // one that did not keeps the pixels it has instead of losing them
-        // to a surface with holes in it.
+        // 🚨A parked payload whose bytes would not read stopped this undo
+        // before the project or any cel was written ([readCelsFirst] —
+        // `UndoSurfaceSnapshot.readParkedFirst`): ↩️it was LEFT OUT here,
+        // and as [BrushFrameStore.restoreBakedForCut] lets every cel of the
+        // cut go before it puts the given ones back, a cel left out was
+        // left EMPTY (🔬probe 4c4ac804d, 공통 12-18). ⚠️One whose shared
+        // half the cel can no longer answer for (`surfaceOver` null) is
+        // left out — and so left empty — still, rather than put back
+        // half-made, a surface with holes in it.
         brushFrameStore?.restoreBakedForCut(target, {
           for (final entry in previousBaked.entries)
             // ⚠️`bakedSurfaceOrNull`, NOT the hot-only reader the measure
@@ -391,6 +405,21 @@ class ResizeCutCanvasCommand
             ),
         });
       }
+    }
+  }
+
+  /// Every cut's pictures read first, before the project or any cel is
+  /// written: for an undo, the ones it puts back, as [readAhead] walks
+  /// them; for a redo, the ones it resizes, as its run reads them
+  /// ([BrushFrameStore.bakedSurfacesForCut]).
+  @override
+  void readCelsFirst(CelsReadFirst cels, {required bool undo}) {
+    if (undo) {
+      readAhead(cels, undo: undo);
+      return;
+    }
+    for (final target in _targets) {
+      brushFrameStore?.bakedSurfacesForCut(target);
     }
   }
 }

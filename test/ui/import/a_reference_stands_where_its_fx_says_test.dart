@@ -298,9 +298,9 @@ void main() {
 
       expect(
         await tester.runAsync(
-          () => s.importDoors.swapReference(layerId: row.id, path: blue),
+          () => s.importDoors.swapReference(layerIds: [row.id], path: blue),
         ),
-        isA<ReferenceLaid>(),
+        [isA<ReferenceLaid>()],
       );
       expect(
         shown(s, row),
@@ -326,7 +326,7 @@ void main() {
       );
 
       await tester.runAsync(
-        () => s.importDoors.swapReference(layerId: row.id, path: blue),
+        () => s.importDoors.swapReference(layerIds: [row.id], path: blue),
       );
       expect(shown(s, row), const ui.Rect.fromLTRB(1720, 797, 1820, 857));
     });
@@ -337,7 +337,7 @@ void main() {
       final (s, row) = await placed(tester);
 
       await tester.runAsync(
-        () => s.importDoors.swapReference(layerId: row.id, path: blueTwice),
+        () => s.importDoors.swapReference(layerIds: [row.id], path: blueTwice),
       );
 
       expect(shown(s, row), const ui.Rect.fromLTRB(1070, 767, 1270, 887));
@@ -1272,7 +1272,7 @@ void main() {
             colors: {
               'keyColor': PropertyTrack<int>.empty().withKey(0, 0xFF000000),
             },
-            parameters: {'amount': EffectParameter(value: 50)},
+            parameters: {'effectOpacity': EffectParameter(value: 50)},
           ),
           // The black halved, over the white the frame stands on.
           shades: {127, 255},
@@ -2179,9 +2179,12 @@ void main() {
 
       expect(
         await tester.runAsync(
-          () => s.importDoors.swapReference(layerId: row.id, path: otherPath),
+          () => s.importDoors.swapReference(
+            layerIds: [row.id],
+            path: otherPath,
+          ),
         ),
-        isA<ReferenceLaid>(),
+        [isA<ReferenceLaid>()],
       );
       final asked = fake.asked.length;
       await shownAt(tester, s, row);
@@ -2696,17 +2699,23 @@ void main() {
 
       expect(
         await tester.runAsync(
-          () => s.importDoors.swapReference(layerId: row.id, path: files.png),
+          () => s.importDoors.swapReference(
+            layerIds: [row.id],
+            path: files.png,
+          ),
         ),
-        lacks(1),
+        [lacks(1)],
       );
       expect(s.layerById(row.id), row, reason: 'nothing changed');
 
       expect(
         await tester.runAsync(
-          () => s.importDoors.swapReference(layerId: row.id, path: files.gif),
+          () => s.importDoors.swapReference(
+            layerIds: [row.id],
+            path: files.gif,
+          ),
         ),
-        isA<ReferenceLaid>(),
+        [isA<ReferenceLaid>()],
       );
       expect(
         colourAt(celOf(s, row, 0), 50, 50),

@@ -20,27 +20,23 @@ void main() {
   const red = 0xFFC80A1E;
   const black = 0xFF000000;
 
-  for (final (kind, parameter) in [
-    (EffectKind.celNumber, 'ink'),
-    (EffectKind.colorKey, 'keyColor'),
+  // Each colour's rest, unkeyed — a colour key's AE's pure blue
+  // (I-226-Q5).
+  for (final (kind, parameter, rest, restLabel) in [
+    (EffectKind.celNumber, 'ink', black, '#000000'),
+    (EffectKind.colorKey, 'keyColor', 0xFF0000FF, '#0000FF'),
   ]) {
     group('${kind.label}: $parameter', () {
       final lane = effectLaneId(id, parameter);
 
-      LayerEffect effect({
-        Map<int, PropertyKey<int>> keys = const {},
-        bool changesPixels = false,
-      }) => LayerEffect(
-        id: id,
-        kind: kind,
-        colors: {parameter: PropertyTrack<int>(keys: keys)},
-        // One the chain holds: a key of no amount changes no pixel, and the
-        // resolver drops it (EffectKind.strength).
-        parameters: {
-          if (kind.strength case final strength? when changesPixels)
-            strength: EffectParameter(value: 100),
-        },
-      );
+      // Each the chain holds as it is added: a cel number's letters, a
+      // colour key's key (I-226-Q5).
+      LayerEffect effect({Map<int, PropertyKey<int>> keys = const {}}) =>
+          LayerEffect(
+            id: id,
+            kind: kind,
+            colors: {parameter: PropertyTrack<int>(keys: keys)},
+          );
 
       PropertyKey<int> key(int argb, {String? name}) =>
           PropertyKey(argb, name: name);
@@ -64,7 +60,7 @@ void main() {
         expect(row.colorCanBeNone, isFalse);
         expect(row.curve, isNull, reason: 'a colour draws no graph line');
         expect(row.scrubValue, isNull, reason: 'nor scrubs as a number');
-        expect(row.valueLabel!(0), '#000000', reason: 'unkeyed: black');
+        expect(row.valueLabel!(0), restLabel, reason: 'unkeyed: its rest');
         for (final channel in [
           'red',
           'green',
@@ -84,7 +80,7 @@ void main() {
       test('a colour picked keys it at the playhead, and the chain reads it '
           'there', () {
         final picked = effectsWithLaneValueEdited(
-          [effect(changesPixels: true)],
+          [effect()],
           laneId: lane,
           frameIndex: 3,
           input: formatLaneColorValue(red),
@@ -117,10 +113,7 @@ void main() {
       test('between two keys it walks channel by channel, not as a number',
           () {
         final effects = [
-          effect(
-            keys: {0: key(black), 10: key(0xFFFFFFFF)},
-            changesPixels: true,
-          ),
+          effect(keys: {0: key(black), 10: key(0xFFFFFFFF)}),
         ];
         final halfway = resolveLayerEffectsAt(
           effects: effects,
@@ -143,7 +136,7 @@ void main() {
           laneId: lane,
           frameIndex: 4,
         )!;
-        expect(keyedAt(rested, 4), black);
+        expect(keyedAt(rested, 4), rest);
 
         final frozen = effectsWithLaneKeyToggled(
           [
@@ -171,7 +164,7 @@ void main() {
           laneId: effectGroupLaneId(id),
           frameIndexes: [2],
         )!;
-        expect(keyedAt(reset, 2), black);
+        expect(keyedAt(reset, 2), rest);
 
         expect(
           effectsWithGroupReset(
@@ -264,7 +257,6 @@ void main() {
           for (final spec in EffectKind.colorKey.parameters)
             switch (spec.id) {
               'keyColor' => red.toDouble(),
-              'amount' => 100,
               _ => spec.defaultValue,
             },
         ],

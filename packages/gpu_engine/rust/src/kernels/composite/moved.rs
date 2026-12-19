@@ -32,6 +32,21 @@
 //! but what was made again since: its texels are stored onto the surface
 //! drawn on, moved as its own would be.
 //!
+//! 🚨FROM ANOTHER SURFACE, ONE COPY (card the-first-stroke-after-launch-
+//! holds-one-screen-61-ms-on-the-surface, 2026-12-17): the frame before's
+//! texels are copied onto the surface drawn on, texture to texture,
+//! where the surface takes copies onto it (`platform::SURFACE_USES`) — no
+//! band, no spare, no pass. 🔬검증/서피스 (fs7, master a6a0f856c): a first
+//! stroke's slowest screen was 31 ms, the move's body 6.71 of it on the
+//! engine's thread once and its submit 11.10 on the GPU once; the Galaxy
+//! Tab's (검증/메인PC, three launches) 78 to 93, the move's submit 7.8 to
+//! 10.6 and some 50 ms of waiting on the GPU no pass's clock holds. The
+//! RTX 4080 (first_run_cost.rs, warmed): its first 4.6 to 6.0 ms to the
+//! submit, a block of 16 MiB made for the band's spare each time — a
+//! spare a hand lets go of as it rests (spares.rs), so each first stroke
+//! made it again. A screen's own texels moved — a pan — are the bands
+//! below: a copy reads and writes no one texture.
+//!
 //! 🚨A BAND AT A TIME, the band the move goes away from first: a band is
 //! copied out whole before any of it is stored, and stored onto rows the
 //! bands after it do not read — down, the rows below are stored first.
@@ -77,6 +92,34 @@ pub(super) fn staying(by: i32, side: u32) -> Option<(u32, u32)> {
     (from < to).then(|| (from as u32, to as u32))
 }
 
+/// The texels of `source` in [`left`, `right`) × [`top`, `bottom`)
+/// copied onto `surface` moved by `by` — two surfaces, one taking copies
+/// onto it ([`Composite::moved`]): submitted, waited for by none.
+fn copied_across(
+    engine: &Engine,
+    source: &wgpu::Texture,
+    surface: &wgpu::Texture,
+    [left, top, right, bottom]: [u32; 4],
+    (dx, dy): (i32, i32),
+) -> Option<()> {
+    engine.apart.works();
+    let onto = |at: u32, by: i32| (i64::from(at) + i64::from(by)) as u32;
+    let at = |texture, x, y| wgpu::TexelCopyTextureInfo {
+        texture,
+        mip_level: 0,
+        origin: wgpu::Origin3d { x, y, z: 0 },
+        aspect: wgpu::TextureAspect::All,
+    };
+    let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    encoder.copy_texture_to_texture(
+        at(source, left, top),
+        at(surface, onto(left, dx), onto(top, dy)),
+        wgpu::Extent3d { width: right - left, height: bottom - top, depth_or_array_layers: 1 },
+    );
+    engine.queue.submit([encoder.finish()]);
+    Some(())
+}
+
 impl Composite {
     /// Stores the texels of `source` onto `surface` moved by `by` — the one
     /// at (x, y) at (x + dx, y + dy) — and leaves those of `surface` the
@@ -109,6 +152,9 @@ impl Composite {
         else {
             return Some(());
         };
+        if source != surface && surface.usage().contains(wgpu::TextureUsages::COPY_DST) {
+            return copied_across(engine, source, surface, [left, top, right, bottom], by);
+        }
         let columns = right - left;
         let stride = (columns * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         // A band's copy lies from the buffer's first word.

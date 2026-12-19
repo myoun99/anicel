@@ -109,19 +109,51 @@ class BrushFrameEditingCoordinator {
   /// ([BrushFrameStore.holdOnAhead]).
   void aStrokeGoesUp() => unawaited(frameStore.holdOnAhead(_activeFrameKey));
 
-  /// The active cel's session as a screen shows it — a session of nothing
-  /// while its picture would not read ([CelUnreadableNow]), kept for no
-  /// cel and read again at the next asking. An edit of it refuses
-  /// ([_sessionFor]).
-  BrushEditSessionState get activeSessionState {
+  /// The active cel's session as a screen shows it ([_shownSessionOf]).
+  BrushEditSessionState get activeSessionState =>
+      _shownSessionOf(_activeFrameKey);
+
+  /// [key]'s cel's pixels as a screen shows them ([_shownSessionOf]) —
+  /// ⛔never an edit's pre-image: an edit asks [currentSurfaceOf], which
+  /// refuses.
+  BitmapSurface shownSurfaceOf(BrushFrameKey key) =>
+      _shownSessionOf(key).canvasState.currentSurface;
+
+  /// [key]'s session as a screen shows it — a session of nothing while its
+  /// picture would not read ([CelUnreadableNow]), kept for no cel and read
+  /// again at the next asking. An edit of it refuses ([_sessionFor]).
+  BrushEditSessionState _shownSessionOf(BrushFrameKey key) {
     try {
-      return _sessionFor(_activeFrameKey);
+      return _sessionFor(key);
     } on CelUnreadableNow {
       return _unread.shownMeanwhile();
     }
   }
 
   late final _unread = _CelsThatWouldNotRead(sessionStore);
+
+  /// Why an edit of [key]'s cel would be refused this moment — its picture
+  /// would not read: why, and which file kept it ([CelUnreadableNow]) — or
+  /// null where one can begin. Asked as an edit begins, so it is refused
+  /// before anything of it shows (card an-edit-can-start-from-an-empty-cel-
+  /// when-its-room-file-misses-a-read, 관제: 「빈 셀로 시작하지 않고, 편집을
+  /// 거절하고 알립니다」).
+  ///
+  /// 🚨Of a session that stands too: what it stands on is read where the
+  /// engine let its slots go ([BrushFrameStore.whyItWouldNotReadNow]), the
+  /// read its stroke would make. ↩️Till 12-18 a cel shown before stood
+  /// read, and its stroke read the tiles the engine had let go mid-way —
+  /// the stroke gone with no window (검증/서피스 12-18 16:24).
+  CelUnreadableNow? whyAnEditOfItIsRefused(BrushFrameKey key) {
+    try {
+      return frameStore.whyItWouldNotReadNow(
+        key,
+        _sessionFor(key).canvasState.currentSurface,
+      );
+    } on CelUnreadableNow catch (unread) {
+      return unread;
+    }
+  }
 
   /// The cel's CURRENT pixels — the pre-image capture point for
   /// surface-snapshot undo entries.
@@ -516,9 +548,16 @@ class BrushFrameEditingCoordinator {
     if (surface.canvasSize != sessionStore.canvasSize) {
       return;
     }
-    _unread.refuseAWriteTo(frameStore.canonicalKeyOf(key), asked: key);
+    refuseAWriteTo(key);
     _restore(key, _sessionAfresh(key, surface), cacheInvalidationSink);
   }
+
+  /// Throws [CelUnreadableNow] where [restoreSurfaceSnapshot] would refuse
+  /// [key]: a cel seeded of a picture that would not read, shown as
+  /// nothing meanwhile — a step asks it before it writes any cel
+  /// (`ReadsCelsFirst`).
+  void refuseAWriteTo(BrushFrameKey key) =>
+      _unread.refuseAWriteTo(frameStore.canonicalKeyOf(key), asked: key);
 
   /// [state] made [key]'s cel as it stands — the session, the baked truth
   /// and its display cache — and the cel's tiles put through the one door
@@ -658,8 +697,7 @@ extension CelThatWouldNotReadDoors on BrushFrameEditingCoordinator {
     if (picture == null || !_standsAt(picture.canvasSize)) {
       return false;
     }
-    _unread.read(frameStore.canonicalKeyOf(key));
-    _restore(
+    _takenAs(
       key,
       _sessionAfresh(
         key,
@@ -670,19 +708,51 @@ extension CelThatWouldNotReadDoors on BrushFrameEditingCoordinator {
     return true;
   }
 
+  /// 기록에서 되살리기 (-Q4 a): [key]'s cel whose picture would not read
+  /// made [picture] — what its steps last left of it, held in RAM
+  /// (`HistoryManager.heldPictureOf`) — put as a restore puts one: true
+  /// once it is the cel's, an edit of it then starting from that picture
+  /// and its steps standing, as the cel is again what they left; false
+  /// where it is not of the size the cel stands at, nothing changed.
+  /// 🗣️유저 (an-edit-can-start-from-an-empty-cel-when-its-room-file-
+  /// misses-a-read-Q4, 12-18): 「기록에서 되살리기 버튼」.
+  bool takeHeldPicture(
+    BrushFrameKey key,
+    BitmapSurface picture, {
+    CacheInvalidationSink? cacheInvalidationSink,
+  }) {
+    if (!_standsAt(picture.canvasSize)) {
+      return false;
+    }
+    _takenAs(key, _sessionAfresh(key, picture), cacheInvalidationSink);
+    return true;
+  }
+
   /// 초기화 (-Q2): [key]'s cel begun again on nothing — the picture it kept
   /// let go, its session and its baked truth blank, an edit of it from
   /// then on starting from nothing.
   ///
   /// 🗣️유저 (card an-edit-can-start-from-an-empty-cel-when-its-room-file-
   /// misses-a-read, -Q2): its button says 「되돌리기로 안 돌아옴」 — no
-  /// history step is made of it, and no undo brings the picture back.
+  /// history step is made of it, and no undo brings the picture back: its
+  /// window lets the cel's steps go with it (`HistoryManager.cutStepsOf`,
+  /// -Q4 a).
   void startBlank(
     BrushFrameKey key, {
     CacheInvalidationSink? cacheInvalidationSink,
-  }) {
+  }) => _takenAs(key, sessionStore.reset(key), cacheInvalidationSink);
+
+  /// [key]'s cel whose picture would not read made [state] — read from
+  /// then on, an edit of it starting from what [state] shows: what each way
+  /// of its window but 다시 읽기 makes of it. ↩️Each of the three wrote the
+  /// two lines itself.
+  void _takenAs(
+    BrushFrameKey key,
+    BrushEditSessionState state,
+    CacheInvalidationSink? cacheInvalidationSink,
+  ) {
     _unread.read(frameStore.canonicalKeyOf(key));
-    _restore(key, sessionStore.reset(key), cacheInvalidationSink);
+    _restore(key, state, cacheInvalidationSink);
   }
 }
 

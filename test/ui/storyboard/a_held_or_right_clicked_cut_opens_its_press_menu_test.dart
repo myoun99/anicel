@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_camera_row.dart' show trackCameraRowId;
 import 'package:anicel/src/ui/dialogs/rename_cut_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
@@ -104,26 +106,81 @@ void main() {
     expect(session.activeCutId, stoodOn);
   });
 
-  // 🗣️F-709 (유저 2026-12-15): 「버튼안의 제스처만 인식하도록」.
-  testWidgets('🎯a touch held on a cut that crept onto the next one opens '
-      'no menu', (tester) async {
-    final session = await pumpTwoCuts(tester);
-    final cuts = trackOf(session).cuts;
-    final first = cutBlockScreenRect(tester, cuts.first.id.value);
-    expect(
-      cutBlockScreenRect(tester, cuts.last.id.value).left,
-      first.right,
-      reason: '⛔premise: the two cuts meet',
-    );
+  // 🗣️F-709 (유저 2026-12-15): 「버튼안의 제스처만 인식하도록」 — a cut, and a
+  // row's frame, is the button whoever's the finger is: the edit drag's
+  // where one finger draws (결정 10), the scroll's where it does anything
+  // else. 🐛(card a-finger-dragged-off-its-cell-still-opens-the-frame-menu,
+  // 검증 12-17 갤탭): under 넘기기 the scroll's finger opened the menu.
+  for (final (oneFinger, settings) in [
+    ('그리기', AppInputSettings.testCorpusBaseline),
+    ('넘기기', const AppInputSettings()),
+  ]) {
+    group('one finger set to $oneFinger', () {
+      setUp(() => AppInput.settings.value = settings);
 
+      /// A finger held 2 px short of [edge] and crept 4 px over it.
+      Future<void> creepOver(WidgetTester tester, Offset edge) async {
+        final hand = await tester.startGesture(
+          edge - const Offset(2, 0),
+          kind: PointerDeviceKind.touch,
+        );
+        await hand.moveBy(const Offset(4, 0));
+        await tester.pump(
+          kLongPressTimeout + const Duration(milliseconds: 50),
+        );
+        await tester.pump();
+        expect(_menuRows(tester), isEmpty);
+        await hand.up();
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('🎯a touch held on a cut that crept onto the next one '
+          'opens no menu', (tester) async {
+        final session = await pumpTwoCuts(tester);
+        final cuts = trackOf(session).cuts;
+        final first = cutBlockScreenRect(tester, cuts.first.id.value);
+        expect(
+          cutBlockScreenRect(tester, cuts.last.id.value).left,
+          first.right,
+          reason: '⛔premise: the two cuts meet',
+        );
+        await creepOver(tester, Offset(first.right, first.center.dy));
+      });
+
+      testWidgets('…nor on an S row\'s frame crept into the next', (
+        tester,
+      ) async {
+        final session = await pumpTwoCuts(tester);
+        final sRow = find.byKey(
+          ValueKey<String>(
+            'storyboard-se-press-${trackOf(session).seLayers.first.id}',
+          ),
+        );
+        // 12 px a frame: frame 2 ends 36 px along.
+        await creepOver(tester, tester.getTopLeft(sRow) + const Offset(36, 8));
+      });
+    });
+  }
+
+  // Under 그리기 the frame crossed is the cut row's own drag's first step.
+  testWidgets('🎯under 넘기기, a touch that crossed a frame inside its cut '
+      'opens the cut\'s menu — the cut is the button', (tester) async {
+    AppInput.settings.value = const AppInputSettings();
+    final session = await pumpTwoCuts(tester);
+    final first = cutBlockScreenRect(
+      tester,
+      trackOf(session).cuts.first.id.value,
+    );
+    // 12 px a frame: frame 1 ends 24 px into the cut.
+    expect(first.width, greaterThan(48), reason: '⛔premise');
     final hand = await tester.startGesture(
-      Offset(first.right - 2, first.center.dy),
+      Offset(first.left + 22, first.center.dy),
       kind: PointerDeviceKind.touch,
     );
     await hand.moveBy(const Offset(4, 0));
     await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
     await tester.pump();
-    expect(_menuRows(tester), isEmpty);
+    expect(_menuRows(tester), isNotEmpty);
     await hand.up();
     await tester.pumpAndSettle();
   });
@@ -149,7 +206,8 @@ void main() {
   });
 
   testWidgets('a right-click on a row\'s head opens the row\'s menu, and the '
-      'row is what its verbs take — the V row and an S row', (tester) async {
+      'row is what its verbs take — the V row, an S row and the camera row, '
+      'whose address is no layer of a cut', (tester) async {
     final session = await pumpTwoCuts(tester);
     final track = trackOf(session);
     final se = track.seLayers.first;
@@ -183,6 +241,19 @@ void main() {
       'timeline-toolbar-add-layer-button',
     );
     expect(session.rowSelection.value, [LayerRowAddress(se.id)]);
+    await _dismiss(tester);
+
+    await _rightClick(
+      tester,
+      tester.getCenter(
+        find.byKey(
+          ValueKey<String>('storyboard-camera-label-${track.id.value}'),
+        ),
+      ),
+    );
+    expect(session.rowSelection.value, [
+      LayerRowAddress(trackCameraRowId(track.id)),
+    ]);
   });
 
   testWidgets('a row\'s frame opens the frame\'s menu — right-clicked on an '

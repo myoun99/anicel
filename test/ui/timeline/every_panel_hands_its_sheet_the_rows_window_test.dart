@@ -28,6 +28,7 @@ import 'package:anicel/src/ui/timeline/xsheet_timeline_grid.dart'
     show XSheetFrameRailPainter;
 
 import '../../helpers/storyboard_host.dart';
+import '../../helpers/the_rows_sheet_drawn.dart';
 
 /// 🔬Card the-grid-sheet-draws-the-whole-axis-outside-the-shared-window:
 /// EVERY PANEL HANDS ITS GRID SHEET THE WINDOW ITS ROWS ARE LAID IN — the
@@ -69,14 +70,7 @@ void main() {
   TimelineGridSheetPainter sheetIn(WidgetTester tester, String key) =>
       tester
               .widget<CustomPaint>(
-                find.descendant(
-                  of: find.byKey(ValueKey<String>(key)),
-                  matching: find.byWidgetPredicate(
-                    (widget) =>
-                        widget is CustomPaint &&
-                        widget.painter is TimelineGridSheetPainter,
-                  ),
-                ),
+                theRowsSheetIn(find.byKey(ValueKey<String>(key))),
               )
               .painter!
           as TimelineGridSheetPainter;

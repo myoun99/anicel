@@ -76,8 +76,13 @@ FutureOr<T> Function() _reportingInto<T>(
 /// by it — a worker's error would lose its type at the wall, and with it
 /// what the caller tells it apart by. So [answer] answers something: null
 /// is how a refusal crosses.
+///
+/// An [answer] may take turns of this isolate's to make — the app's frames
+/// go on between them — and the job's ask waits for all of it (card
+/// clip-vector-import-draws-with-the-c-brush: a vector layer's stroke, its
+/// piles spread over turns).
 Future<T> onAWorkerAsking<Q, A extends Object, T>(
-  A Function(Q question) answer,
+  FutureOr<A> Function(Q question) answer,
   FutureOr<T> Function(Future<A> Function(Q question) ask) job,
 ) async {
   if (debugWorkersRunHere) {
@@ -85,10 +90,10 @@ Future<T> onAWorkerAsking<Q, A extends Object, T>(
   }
   final asked = ReceivePort();
   (Object, StackTrace)? refused;
-  asked.listen((message) {
+  asked.listen((message) async {
     final (question, reply) = message as (Q, SendPort);
     try {
-      reply.send(answer(question));
+      reply.send(await answer(question));
     } on Object catch (error, stack) {
       refused = (error, stack);
       reply.send(null);

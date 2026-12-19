@@ -104,6 +104,10 @@ final class _TheAppsLedger implements CelShells {
       EngineTileLedger.opened?.isWhole(shell) ?? false;
 
   @override
+  void readWhatWasLetGo(BitmapSurface surface) =>
+      EngineTileLedger.opened?.readWhatWasLetGo(surface);
+
+  @override
   bool storesLaidOf(int tileSize) =>
       EngineTileLedger.opened?.storesLaidOf(tileSize) ?? false;
 

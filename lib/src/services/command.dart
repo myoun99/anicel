@@ -1,3 +1,4 @@
+import '../models/brush_frame_key.dart';
 import 'cels_ahead.dart';
 
 abstract class Command {
@@ -135,6 +136,42 @@ void dropPayloadsOf(Iterable<Command> commands) {
   }
 }
 
+/// Commands whose undo or redo reads cels as it is taken.
+///
+/// 🚨★★★**A STEP READS EVERY CEL BEFORE IT WRITES ANY.** A cel that would
+/// not read this moment stops the step (`CelUnreadableNow`), and the app's
+/// window asks of it and takes the step again once it reads — 🗣️an-edit-
+/// can-start-from-an-empty-cel-when-its-room-file-misses-a-read-Q3 a (유저
+/// 2026-12-17: 「취소는 아무것도 안 바꾼다」). A step over many cels that
+/// stopped on its third had written its first two: half a step, and taken
+/// again it measured the cels it had already changed (card ⓐ, 공통 12-18).
+/// The history asks this of a step before it takes it; a composite asks it
+/// of every child, in the order it takes them, before any child is taken.
+abstract interface class ReadsCelsFirst {
+  /// Reads into [cels] every cel the next [Command.undo] — or, with [undo]
+  /// false, the next redo — reads or refuses, as strictly as that step
+  /// does, and changes nothing of the document: a cel that would not read
+  /// throws `CelUnreadableNow` here.
+  void readCelsFirst(CelsReadFirst cels, {required bool undo});
+
+  /// Visits every cel the step puts a picture on, its undo's and its
+  /// redo's alike — reading none: what the history lets go of with a cel
+  /// begun again (`HistoryManager.cutStepsOf`).
+  void visitCels(void Function(BrushFrameKey cel) visit);
+}
+
+/// A step that changes nothing of the document but its cels' pictures — a
+/// stroke, a pixel verb, a trade of pictures: one the history may let go of
+/// from the middle of a stack, as no other step leans on what it did but a
+/// step of the same cels (`HistoryManager.cutStepsOf`).
+abstract interface class ChangesOnlyPictures implements ReadsCelsFirst {}
+
+/// Whether [step] changes nothing but cels' pictures — itself, or every
+/// command folded into it ([oneStepOf]).
+bool changesOnlyPictures(Command step) =>
+    step is ChangesOnlyPictures ||
+    (step is CompositeCommand && step.commands.every(changesOnlyPictures));
+
 /// A command a band's move writes that leaves the document as it found it
 /// — pictures traded among cels (F-330): the band went where they went, so
 /// a step that holds one lets the band go when it is undone or redone, as
@@ -189,7 +226,8 @@ class CompositeCommand
         ParkableCommand,
         PictureRestoringCommand,
         WorksAheadCommand,
-        TidiesOnceTold {
+        TidiesOnceTold,
+        ReadsCelsFirst {
   CompositeCommand._({required this.description, required this.commands});
 
   @override
@@ -210,15 +248,36 @@ class CompositeCommand
   @override
   void dropPayload() => dropPayloadsOf(commands);
 
+  /// Every child read first, in the order the step takes them, before any
+  /// is taken: a child that stops on a cel that would not read stops the
+  /// whole step, none of it taken — and a later one reads what an earlier
+  /// one writes from no file ([CelsReadFirst]).
+  @override
+  void readCelsFirst(CelsReadFirst cels, {required bool undo}) {
+    for (final command in _taken(undo).whereType<ReadsCelsFirst>()) {
+      command.readCelsFirst(cels, undo: undo);
+    }
+  }
+
+  @override
+  void visitCels(void Function(BrushFrameKey cel) visit) {
+    for (final command in commands.whereType<ReadsCelsFirst>()) {
+      command.visitCels(visit);
+    }
+  }
+
   /// In the order the step runs the children: a later one leans on what an
   /// earlier one put back, and [CelsAhead] carries that along.
   @override
-  void readAhead(CelsAhead cels, {required bool undo}) {
-    final ordered = undo ? commands.reversed : commands;
-    for (final command in ordered.whereType<PictureRestoringCommand>()) {
+  void readAhead(SnapshotsPutBack cels, {required bool undo}) {
+    for (final command in _taken(undo).whereType<PictureRestoringCommand>()) {
       command.readAhead(cels, undo: undo);
     }
   }
+
+  /// The children in the order the step takes them: last first for an
+  /// undo.
+  Iterable<Command> _taken(bool undo) => undo ? commands.reversed : commands;
 
   @override
   void dropReadAhead() => dropReadAheadOf(commands);
@@ -229,9 +288,8 @@ class CompositeCommand
   /// picture it was worked out from.
   @override
   WorkAhead? workAhead({required bool undo}) {
-    final ordered = undo ? commands.reversed : commands;
     final aheads = [
-      for (final command in ordered.whereType<WorksAheadCommand>())
+      for (final command in _taken(undo).whereType<WorksAheadCommand>())
         ?command.workAhead(undo: undo),
     ];
     if (aheads.isEmpty) {

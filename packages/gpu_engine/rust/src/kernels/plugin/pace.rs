@@ -4,7 +4,10 @@
 //! [`CHUNK_BUDGET`] were every invocation of them to spend its whole
 //! share, so no submit keeps the device past it however a plugin spends.
 //! A camera lens blur's gather is chunked by the same pace and budget
-//! (blur/lens.rs, lens-blur-sends-every-band-in-one-submit 2026-11-22).
+//! (blur/lens.rs, lens-blur-sends-every-band-in-one-submit 2026-11-22),
+//! and a composite's walk (composite/mod.rs's `STEP_CHARGES`, the-galaxy-
+//! loses-its-gpu-under-every-onion-row-and-the-engine-stays-dead
+//! 2026-12-18).
 //!
 //! 🗣️관제 2026-11-11 11:25: measured on the device the app opened at the
 //! first plugin run of that run of the app — ⛔never as the app starts
@@ -17,12 +20,12 @@
 //! multiply-add took a tenth of it), so a share spent on anything
 //! else takes less.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use fx_wgsl::{Frame, open};
 
 use super::Plugin;
-use crate::device::{Engine, OwnClock};
+use crate::device::{Engine, GpuClock, OwnClock};
 use crate::fail;
 
 /// The longest one chunk keeps the device: a value no picture shows, so
@@ -51,7 +54,7 @@ pub(super) const MOST_IN_A_BATCH: usize = 16;
 /// the app's waited 0.36 ms. A budget of a few ms never let a batch grow
 /// there.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct Batches {
+pub(crate) struct Batches {
     size: usize,
     /// What a batch is held to ([`Batches::within`]).
     budget: Duration,
@@ -85,6 +88,96 @@ impl Batches {
         } else if took > self.budget {
             self.size = (self.size / 2).max(1);
         }
+    }
+}
+
+/// A run's chunks, each a submit of its own, as they go to the device a
+/// batch at a time — as many as [`Batches`] says — and what each batch
+/// reads back once it is through ([`batched`], [`batched_then`]).
+pub(crate) trait Chunked: Send + 'static {
+    /// How a run of them ends.
+    type Ended: Send + 'static;
+
+    /// Whether a chunk is still to go.
+    fn goes_on(&self) -> bool;
+
+    /// Submits the next chunk, a submit of its own.
+    fn submit_next(&mut self, engine: &Engine);
+
+    /// What a batch reads back once its chunks are through — none where it
+    /// reads nothing but that they are.
+    fn told(&self) -> Option<wgpu::Buffer>;
+
+    /// How the run ended, by what the batch just through read back of
+    /// [`Self::told`] — nothing where it reads none: none where another
+    /// batch is to go.
+    fn heard(&mut self, told: &[u8]) -> Option<Self::Ended>;
+}
+
+/// `chunked`'s run, a batch at a time as `batches` says, what each batch
+/// tells waited for on the calling thread: how it ended — none where the
+/// device failed (the last error says). The run from words — the pace's
+/// probe, as the device is opened, and the tests (`Plugin::chunked`).
+pub(crate) fn batched<C: Chunked>(engine: &Engine, mut chunked: C, mut batches: Batches) -> Option<C::Ended> {
+    loop {
+        let began = Instant::now();
+        batch(engine, &mut chunked, &batches);
+        let told = match chunked.told() {
+            Some(told) => engine.read_buffer(&told)?,
+            None => engine.wait().map(|()| Vec::new())?,
+        };
+        batches.took(began.elapsed());
+        if let Some(ended) = chunked.heard(&told) {
+            return Some(ended);
+        }
+    }
+}
+
+/// [`batched`] with no wait for the GPU: a batch submitted, what it tells
+/// read and told back on the engine's thread ([`Engine::read_back`],
+/// [`Engine::done_back`]) — in turn behind what else it was handed
+/// meanwhile — and the next batch submitted there; `then` told how the run
+/// ended, back on that thread: nothing where a read failed.
+///
+/// 🚨WHY UNWAITED (card the-first-stroke-on-a-frame-come-to-runs-its-
+/// plugins-once, 관제 2026-11-25 순서 「told 막고 읽기 → 안 막게」): a
+/// plug-in's cut was read with a wait on the engine's thread, a batch at a
+/// time — 🔬4.3–5.6 ms a write of the measuring scene's after the double
+/// composite went (k2439, 6.1–10.7 before), every body handed the engine
+/// meanwhile standing behind it. ↩️Waited for till 2026-11-25
+/// ([`batched`], which the run from words keeps).
+pub(crate) fn batched_then<C: Chunked>(
+    engine: &Engine,
+    mut chunked: C,
+    mut batches: Batches,
+    then: impl FnOnce(&Engine, Option<C::Ended>) + Send + 'static,
+) {
+    let began = Instant::now();
+    batch(engine, &mut chunked, &batches);
+    let asked = chunked.told();
+    let heard = move |engine: &Engine, told: Option<Vec<u8>>| {
+        let Some(told) = told else {
+            return then(engine, None);
+        };
+        batches.took(began.elapsed());
+        match chunked.heard(&told) {
+            Some(ended) => then(engine, Some(ended)),
+            None => batched_then(engine, chunked, batches, then),
+        }
+    };
+    match asked {
+        Some(asked) => engine.read_back(&asked, heard),
+        None => engine.done_back(move |engine, done| heard(engine, done.then(Vec::new))),
+    }
+}
+
+/// Submits the next of `chunked`'s chunks, as many as `batches` takes.
+fn batch(engine: &Engine, chunked: &mut impl Chunked, batches: &Batches) {
+    for _ in 0..batches.size() {
+        if !chunked.goes_on() {
+            return;
+        }
+        chunked.submit_next(engine);
     }
 }
 
@@ -142,6 +235,15 @@ impl Pace {
         Some(*engine.plugin_pace.get_or_init(|| measured))
     }
 
+    /// The engine's where it was measured, none where not — never measured
+    /// here: asked where a wait for the probe would hold what asks, a
+    /// walk of a composite's (`Composite::walk_laid`). The app measures it
+    /// before the first picture is asked for (`gpu_engine_composite_chains`,
+    /// in what it compiles ahead).
+    pub(crate) fn known(engine: &Engine) -> Option<Self> {
+        engine.plugin_pace.get().copied()
+    }
+
     fn measured(engine: &Engine) -> Option<Self> {
         let kernel = open(PROBE).unwrap_or_else(|refusal| panic!("the host's probe: {refusal}"));
         let turn = kernel.turns()[0] as f64;
@@ -186,9 +288,11 @@ fn turn_time(engine: &Engine, plugin: &Plugin, side: usize, turns: u32) -> Optio
 }
 
 /// The seconds a run of the probe `plugin` over a `side`-square picture
-/// takes, given so many turns — by the body's own clock ([`OwnClock`]):
-/// the jobs that held the engine's turn while the run waited to have it
-/// back, once the GPU was through, are not the device's.
+/// takes, given so many turns — by the GPU's own clock where the device has
+/// one ([`GpuClock`]): what it took of the run's submits, not of the work
+/// others handed it, which the run's waits wait out. Else by the body's
+/// own ([`OwnClock`]): the jobs that held the engine's turn while the run
+/// waited to have it back, once the GPU was through, are not the device's.
 pub(super) fn runs<'a>(engine: &'a Engine, plugin: &'a Plugin, side: usize) -> impl FnMut(u32) -> Option<f64> + 'a {
     let input: Vec<u32> = (0..(side * side) as u32).map(|at| at.wrapping_mul(2654435761) | 1).collect();
     let mut output = vec![0; side * side];
@@ -209,9 +313,14 @@ pub(super) fn runs<'a>(engine: &'a Engine, plugin: &'a Plugin, side: usize) -> i
             rows: &[],
             values: &values,
         };
-        let clock = OwnClock::start();
-        match plugin.run(engine, &frame, &mut output, u64::MAX, Batches::default())? {
-            Ok(_) => Some(clock.elapsed().as_secs_f64()),
+        let (gpu, own) = (GpuClock::start(engine), OwnClock::start());
+        let ran = plugin.run(engine, &frame, &mut output, u64::MAX, Batches::default())?;
+        let took = match gpu {
+            Some(gpu) => gpu.elapsed(engine)?,
+            None => own.elapsed(),
+        };
+        match ran {
+            Ok(_) => Some(took.as_secs_f64()),
             Err(_) => fail("the probe was cut"),
         }
     }

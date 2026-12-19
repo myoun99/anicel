@@ -53,7 +53,9 @@ import 'package:anicel/src/ui/export/export_frame_renderer.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/rasterize_fx_group.dart';
 
+import '../../helpers/a_cel_away_a_moment.dart';
 import '../../helpers/cel_text_fixture.dart' show pixelOf;
+import '../../helpers/settle_async.dart';
 import '../../helpers/wait_window.dart';
 
 /// 🗣️I-120 (유저 2026-10-21 · 11-04): an fx group header's RASTERIZE bakes
@@ -434,6 +436,63 @@ void main() {
     s.undo();
     expect(s.requireActiveCut.layers, before);
   });
+
+  // 🚨Card an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-
+  // a-read ③ (공통 12-18) · -Q3 a (유저 2026-12-17: 「다시 읽기 = 마저 한다 ·
+  // 버튼 둘(취소 · 다시 읽기)」). ↩️It threw past the window, to no one.
+  // A cel a screen noted it could not read is read again by a bake, as by
+  // a file (`celsAsWritten`): the frame's world skipped it, and the bake
+  // laid an empty cel.
+  for (final noted in [false, true]) {
+    final by = noted ? ', noted by a screen,' : '';
+    testWidgets('🚨a rasterize whose cel would not read$by asks of it, '
+        'baking nothing — read again once it is back, it bakes', (
+      tester,
+    ) async {
+      final s = sessionOf([rowA()]);
+      addTearDown(s.dispose);
+      final missing = aCelAwayAMoment(s, const LayerId('a'));
+      if (noted) {
+        s.renderCaches.layerFrameImageCache.unreadable.note(missing.key);
+      }
+      final before = s.repository.requireProject();
+      final row = a(s);
+      Finder way(String key) =>
+          find.byKey(ValueKey<String>('unread-cel-$key'));
+      final context = await hostedContext(tester);
+
+      unawaited(
+        rasterizeFxGroup(context, s, const LayerId('a'), bright, 'fx'),
+      );
+      expect(
+        await settleAsync(
+          tester,
+          () => way('read-again').evaluate().isNotEmpty,
+          step: const Duration(milliseconds: 20),
+        ),
+        isTrue,
+        reason: 'the press asks of the picture',
+      );
+      expect(identical(s.repository.requireProject(), before), isTrue);
+
+      missing.back();
+      await tester.tap(way('read-again'));
+      await settleBehindTheWaitWindow(
+        tester,
+        () =>
+            a(s) != row &&
+            find
+                .byKey(const ValueKey<String>('fx-rasterize-progress'))
+                .evaluate()
+                .isEmpty,
+      );
+      expect(
+        [for (final cel in shownCels(s)) (celAt(s, cel!, 36, 5)?[3] ?? 0) > 0],
+        [true, true, true],
+        reason: 'each picture baked of the cel, read again',
+      );
+    });
+  }
 
   testWidgets('🎯read by the block, the fx is one picture to a block: the '
       'cel keeps its name and its block, and the row shows what it showed', (
@@ -908,6 +967,53 @@ void main() {
 
       s.undo();
       expect(s.requireActiveCut.layers, before);
+    });
+
+    // 🔎Card a-synced-row-added-in-one-pair-cut-shows-another-rows-picture
+    // how ④ (검증/메인PC 2026-12-17 10:2x): the merge's undo was pinned for
+    // the pictures, the bake's for its rows alone. ⚠️`SyncedCelIds`' `held`
+    // is not what this bites: the row's cels after a bake are all minted
+    // anew (`_bankOf`), so a rider's mirror of one is an id nothing holds
+    // yet — the held list left empty stays green here, as nothing can show.
+    testWidgets('🎯a synced rider whose cel is its mirror of the row\'s, as '
+        'the app makes one, shows its own picture again after one undo — '
+        'the bake lays its pictures in cels it did not hold', (tester) async {
+      final mirror = attachedMirrorCelId(r, const FrameId('a-1'));
+      final s = ridden(
+        riderOf('a').copyWith(
+          frames: [Frame(id: mirror, duration: 3, name: '1')],
+          baseFrameLinks: {const FrameId('a-1'): mirror},
+        ),
+        // Every frame brightened, so no baked picture is the rider's own.
+        effects: [brightness(keyed: false)],
+      );
+      bakeCelSurface(
+        s.renderCaches.brushFrameStore,
+        s.brushFrameKeyForCut(s.requireActiveCut, r, mirror),
+        inkAt([TileCoord(x: 0, y: 1)], blue),
+      );
+      expect(celAt(s, mirror, 5, 20, of: r), blue, reason: '⛔전제: its ink');
+
+      await rasterize(tester, s);
+      expect(
+        celsOfR(s),
+        everyElement(isNot(mirror)),
+        reason: 'its new cels are none it held',
+      );
+      expect(
+        coloursOf([
+          for (final cel in celsOfR(s)) celAt(s, cel!, 5, 20, of: r)!,
+        ]),
+        isNot(contains(blue.join(','))),
+        reason: '⛔전제: the rider wears a\'s fx in what was baked',
+      );
+
+      s.undo();
+      expect(
+        celAt(s, mirror, 5, 20, of: r),
+        blue,
+        reason: 'its cel holds its own picture — not the bake\'s',
+      );
     });
 
     testWidgets('a free rider parts where its own picture does, into blocks '

@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:io';
+
+import 'package:flutter/material.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -15,15 +18,20 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/commands/link_mirror.dart'
     show linkedCutSiblings;
+import 'package:anicel/src/ui/cut_command_group.dart' show splitCutsInHand;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/app_clipboard.dart';
 import 'package:anicel/src/ui/session/cut_clipboard.dart';
 import 'package:anicel/src/ui/session/cuts_into_new_projects.dart';
+import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
+    show EditorActionIds;
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
+import '../../helpers/a_cel_away_a_moment.dart';
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/reference_to.dart';
+import '../../helpers/settle_async.dart';
 import '../../helpers/staged_carry.dart';
 
 /// 🗣️I-227 (유저 2026-12-16): 「대상 컷을 새 프로젝트로 분리함. 구체적으로는
@@ -118,6 +126,25 @@ void main() {
     for (final track in s.repository.requireProject().tracks)
       for (final cut in track.cuts) cut.name,
   ];
+
+  /// How many of [s]'s cels hold a picture.
+  int drawnIn(EditorSessionManager s) {
+    final store = s.renderCaches.brushFrameStore;
+    var drawn = 0;
+    for (final track in s.repository.requireProject().tracks) {
+      for (final cut in track.cuts) {
+        for (final layer in cut.layers) {
+          for (final frame in layer.frames) {
+            final key = s.brushFrameKeyForCut(cut, layer.id, frame.id);
+            if (!(store.bakedSurfaceOrNull(key)?.holdsNothing ?? true)) {
+              drawn += 1;
+            }
+          }
+        }
+      }
+    }
+    return drawn;
+  }
 
   /// Standing on the V row at [frame], cuts 11 and 12 in a band.
   void bandOf11And12(EditorSessionManager s) {
@@ -318,4 +345,126 @@ void main() {
       expect(linked, oneEach ? [0, 0] : [1, 1]);
     });
   }
+
+  // 🚨Card an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read
+  // ④ (공통 12-18) · -Q3 a (유저 2026-12-17: 「다시 읽기 = 마저 한다 · 버튼
+  // 둘(취소 · 다시 읽기)」). ↩️A cut's picture that would not read threw past
+  // the wait window, to no one — the projects split out before it open.
+  group('a split whose picture would not read asks of it', () {
+    Finder way(String key) => find.byKey(ValueKey<String>('unread-cel-$key'));
+
+    Future<BuildContext> hostedContext(WidgetTester tester) async {
+      late BuildContext hosted;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                hosted = context;
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+      );
+      return hosted;
+    }
+
+    /// Cuts 11 and 12 drawn and in hand, 12's cel away, ONE EACH pressed
+    /// — up to the window over its picture, no project made.
+    Future<void Function()> asked(WidgetTester tester) async {
+      final s = source();
+      for (final (frame, row) in [(5, 'cut-11-a'), (9, 'cut-12-a')]) {
+        s.selectGlobalFrame(frame);
+        s.selectTrackRow(v);
+        s.selectLayer(LayerId(row));
+        drawOnCurrentFrame(s);
+      }
+      bandOf11And12(s);
+      // The screen's walk warms the cuts before the cel goes: a warm after
+      // tells of the cel on its own channel, no part of the split's.
+      var rested = false;
+      unawaited(
+        s.playbackRig.prerenderScheduler.idle.then((_) => rested = true),
+      );
+      expect(
+        await settleAsync(
+          tester,
+          () => rested,
+          step: const Duration(milliseconds: 20),
+        ),
+        isTrue,
+        reason: '⛔premise: the walk rests',
+      );
+      final missing = aCelAwayAMoment(
+        s,
+        const LayerId('cut-12-a'),
+        of: const CutId('cut-12'),
+      );
+      final context = await hostedContext(tester);
+
+      unawaited(
+        splitCutsInHand(
+          context,
+          s,
+          EditorActionIds.cutSplitEachIntoAProject,
+          oneEach: true,
+        ),
+      );
+      expect(
+        await settleAsync(
+          tester,
+          () => way('read-again').evaluate().isNotEmpty,
+          step: const Duration(milliseconds: 20),
+        ),
+        isTrue,
+        reason: 'the split asks of the picture',
+      );
+      expect(opened, isEmpty, reason: 'no project made while it asks');
+      return missing.back;
+    }
+
+    testWidgets('🚨asked, it makes no project — and read again once it is '
+        'back, it splits each', (tester) async {
+      final back = await asked(tester);
+
+      back();
+      await tester.tap(way('read-again'));
+      expect(
+        await settleAsync(
+          tester,
+          () => opened.length == 2,
+          step: const Duration(milliseconds: 20),
+        ),
+        isTrue,
+      );
+      expect([for (final s in opened) namesIn(s)], [
+        ['11'],
+        ['12'],
+      ]);
+      expect(
+        [for (final s in opened) drawnIn(s)],
+        [1, 1],
+        reason: 'each cut takes its pictures along',
+      );
+    });
+
+    testWidgets('cancelled at the window, it makes no project', (
+      tester,
+    ) async {
+      final back = await asked(tester);
+
+      await tester.tap(way('cancel'));
+      expect(
+        await settleAsync(
+          tester,
+          () => way('cancel').evaluate().isEmpty,
+          step: const Duration(milliseconds: 20),
+        ),
+        isTrue,
+      );
+      back();
+      expect(opened, isEmpty);
+    });
+  });
 }

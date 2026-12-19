@@ -32,6 +32,7 @@ import '../../models/tile_coord.dart';
 import '../../models/track.dart';
 import '../../models/track_id.dart';
 import '../../models/track_se_migration.dart';
+import '../../native/engine_tile_ledger.dart';
 import '../../services/diagnostics/memory_black_box.dart';
 import '../../services/import/clip_cel_raster.dart';
 import '../../services/import/clip_container.dart';
@@ -484,11 +485,17 @@ final class ClipImportDoor {
   );
 
   /// The blocks of a picture decoded and never laid, given back — a stored
-  /// picture's, or a text layer's pictures'.
+  /// picture's, or a text layer's pictures' —, and a vector layer's tiles
+  /// let go of the engine's pool now ([EngineTileLedger.retire]): no cel
+  /// reads them, and their collection would be seconds away.
+  /// ↩️Till 2026-12-18 they waited for it (검증/메인PC 12-18, card
+  /// clip-vector-import-draws-with-the-c-brush).
   static void _giveBack(Object? decoded) {
     switch (decoded) {
       case final AnicelLaidCel laid:
         freeLaidCel(laid);
+      case (tiles: final Map<TileCoord, BitmapTile> tiles, unread: _):
+        tiles.values.forEach(EngineTileLedger.instance.retire);
       case final List<Object?> pictures:
         pictures.forEach(_giveBack);
     }

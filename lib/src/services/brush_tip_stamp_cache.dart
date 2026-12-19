@@ -2,11 +2,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../core/lru.dart';
-import '../models/brush_anti_alias.dart';
 import '../models/brush_dab.dart';
 import '../models/brush_tip_mask.dart';
 import '../models/brush_tip_shape.dart';
-import 'brush_dab_tip_geometry.dart';
 import 'mark_under_a_pixel.dart';
 
 /// The prerendered tip-stamp cache (R20-B — the CSP/Photoshop brush
@@ -118,14 +116,7 @@ class BrushTipStampCache {
 
     final mask = _masks.resolve(
       key,
-      () => _render(
-        key: key,
-        tipShape: dab.tipShape,
-        size: size,
-        hardness: hardnessQ / 128.0,
-        roundness: roundnessQ / 128.0,
-        angleDegrees: angleQ.toDouble(),
-      ),
+      () => _render(key: key, size: size),
     );
 
     return dab.copyWith(
@@ -170,20 +161,18 @@ class BrushTipStampCache {
     return 64.0 * math.pow(2.0, (step - 256) / 64.0).toDouble();
   }
 
-  /// Renders one cache mask: texel (i, j) carries the coverage today's
-  /// per-pixel path would compute at the canvas offset the consumer's
-  /// sampler maps that texel to — so consuming the mask through the
-  /// existing unrotated bilinear samplers reproduces the tip, with
-  /// rotation/roundness/hardness baked in.
-  BrushTipMask _render({
-    required String key,
-    required BrushTipShape tipShape,
-    required double size,
-    required double hardness,
-    required double roundness,
-    required double angleDegrees,
-  }) {
-    final radius = size / 2.0;
+  /// One cache mask: a square tip baked whole, every texel 255 — its
+  /// bounds are its edge, read as the engine reads a picture's square
+  /// (dab.wgsl `dab_tip`); its anti-alias step is the dab's to lay
+  /// (`brushDabEdgeLaw`).
+  ///
+  /// ↩️Till 2026-12-17 each texel asked the CPU's read of a tip
+  /// (`tipCoverageAt`) at the canvas offset the engine maps it to. A
+  /// square answered 1 wherever it was asked — a dab refuses a turned or
+  /// squashed one, and its hardness was never a square's — and a round tip
+  /// is not baked (its profile, above), so that was every answer the bake
+  /// ever had; the read went when only tests read it otherwise.
+  BrushTipMask _render({required String key, required double size}) {
     // ≈1 texel per canvas pixel, CAPPED for huge brushes (R21): a 1000px
     // tip at full resolution meant a ~1M-texel render (plus an 8MB
     // Float64 table and an 8MB engine upload) PER cache miss, on the UI
@@ -193,38 +182,11 @@ class BrushTipStampCache {
     // ~radius/cap pixels (≈2px at 1000px — the CSP/PS big-brush
     // contract).
     final maskSize = (size.ceil() + 2).clamp(4, 256);
-
-    final tip = brushTipGeometry((
-      size: radius * 2.0,
-      hardness: hardness,
-      roundness: roundness,
-      angleDegrees: angleDegrees,
-      tipShape: tipShape,
-      tipMask: null,
-      edge: BrushAntiAlias.none.edge,
-      // The mask is the raw coverage; the dab that lays it cuts it.
-      threshold: false,
-    ));
-
-    // The consumer maps texel i to tip-space (canvas-offset) coordinates
-    // through sampleBrushTipMaskCoverage's grid: mask [0, S) spans
-    // [-radius, +radius].
-    final texelSpan = (2.0 * radius) / maskSize;
-    final alpha = Uint8List(maskSize * maskSize);
-    var index = 0;
-    for (var j = 0; j < maskSize; j += 1) {
-      final dy = (j + 0.5) * texelSpan - radius;
-      for (var i = 0; i < maskSize; i += 1, index += 1) {
-        final dx = (i + 0.5) * texelSpan - radius;
-        // The law the coverage list runs per canvas pixel, evaluated once
-        // per texel here.
-        final coverage = tipCoverageAt(tip, dx, dy);
-        if (coverage <= 0.0) {
-          continue;
-        }
-        alpha[index] = (coverage * 255.0).round().clamp(0, 255);
-      }
-    }
-    return BrushTipMask(id: key, size: maskSize, alpha: alpha);
+    final texels = maskSize * maskSize;
+    return BrushTipMask(
+      id: key,
+      size: maskSize,
+      alpha: Uint8List(texels)..fillRange(0, texels, 255),
+    );
   }
 }

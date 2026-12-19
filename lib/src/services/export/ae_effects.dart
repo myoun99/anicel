@@ -24,8 +24,7 @@ import 'ae_script.dart';
 ///   ([aeBlurLengthPerBlurLength]).
 /// - Linear Color Key cuts at Matching Tolerance × 2.55 off the key, one
 ///   channel off or all three — the app's tolerance; two channels off, AE
-///   lets about 15 % more through. The app's Amount is the effect's
-///   opacity.
+///   lets about 15 % more through.
 /// - Hue/Saturation, Radial Blur and Camera Lens Blur take the app's
 ///   values as they are: their names and ranges are AE's (I-132-Q4, their
 ///   forms the app's). Their menus are AE's words in AE's order, counted
@@ -165,26 +164,22 @@ class _AeKin {
       '0006': const AeChannel.still([0]),
       '0007': _menu('keyOperation'),
     },
-    opacity: _same('amount'),
   );
 
-  /// [matchName]'s effect of [values], at [opacity] — its effect opacity
-  /// where its kind takes one ([EffectKind.takesEffectOpacity]), AE's
-  /// Compositing Options ▸ Effect Opacity, the app's own (I-226 ②) — and
-  /// [nearer], what of the app's it took as the nearest it has.
+  /// [matchName]'s effect of [values], at its effect opacity where its kind
+  /// takes one ([EffectKind.takesEffectOpacity]) — AE's Compositing Options
+  /// ▸ Effect Opacity, the app's own (I-226 ②) — and [nearer], what of the
+  /// app's it took as the nearest it has.
   AeEffect _ae(
     String matchName,
     Map<String, AeChannel> values, {
-    AeChannel? opacity,
     Set<AeNearer> nearer = const {},
   }) => AeEffect(
     matchName: matchName,
     enabled: effect.enabled,
-    opacity:
-        opacity ??
-        (effect.kind.takesEffectOpacity
-            ? _same(effectOpacitySpec.id)
-            : null),
+    opacity: effect.kind.takesEffectOpacity
+        ? _same(effectOpacitySpec.id)
+        : null,
     values: {
       for (final MapEntry(key: number, value: value) in values.entries)
         '$matchName-$number': value,

@@ -169,14 +169,16 @@ void main() {
         .shapeKind;
 
     // 🗣️I-53 (유저 2026-09-28): 「잘라내기도구에서 올가미 잘라내기를 단축키
-    // c로 두도록 변경하고, 스탬프를 v로」.
+    // c로 두도록 변경하고, 스탬프를 v로」. 🗣️I-119-Q6 (유저 2026-12-18):
+    // 「모든 프리셋 직선 V로, 스탬프는 겹치면 비워두고」 — V is the line's,
+    // held, and turns no tool; the stamp has no key.
     await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
     await tester.pumpAndSettle();
     expect(toolOf(), CanvasTool.cut);
     expect(shapeOf(), CanvasShapeKind.lasso);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
     await tester.pumpAndSettle();
-    expect(toolOf(), CanvasTool.cutStamp);
+    expect(toolOf(), CanvasTool.cut);
 
     // ↩️W until F-261: 「올가미를 z」. ↩️Z until I-63 (유저 2026-10-03):
     // 「올가미선택을 x로두고 z는 비워두도록」.

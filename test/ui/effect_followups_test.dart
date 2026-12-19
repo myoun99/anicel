@@ -375,7 +375,9 @@ void main() {
       final deleteBlack = LayerEffect(
         id: const EffectId('key'),
         kind: EffectKind.colorKey,
-        parameters: {'amount': EffectParameter(value: 100)},
+        colors: {
+          'keyColor': PropertyTrack<int>.empty().withKey(0, 0xFF000000),
+        },
       );
       Layer adjustment(List<LayerEffect> effects) => createAdjustmentLayer(
         id: const LayerId('fx'),

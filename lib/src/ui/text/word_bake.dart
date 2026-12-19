@@ -866,9 +866,7 @@ final class BakedWords {
   /// and narrowing, a block word one per word.
   static const int _capacity = 512;
 
-  BakeOnceLru<_Bake, ui.Image?> _images = _bakes();
-
-  static BakeOnceLru<_Bake, ui.Image?> _bakes() => BakeOnceLru(
+  final BakeOnceLru<_Bake, ui.Image?> _images = BakeOnceLru(
     capacity: _capacity,
     costOf: (image) =>
         image == null ? 0 : estimatedImageBytes(image.width, image.height),
@@ -932,15 +930,14 @@ final class BakedWords {
   /// none (`flutter_test_config.dart`).
   void forgetEveryBake() {
     // ⚖️Gives back what the landed bakes hold (their images, disposed by
-    // the store's retire): the store made below holds none of them, and
-    // left here they wait for no one. No test sees it — its mutant lived
-    // (11-20, 관제: 「안 죽는 줄」 kept with its reason).
-    _images.clear();
-    // The bakes in flight go with the store: a word asked again joins
-    // none of them, and is baked anew.
-    _images = _bakes();
-    // ⚖️Each key here names a bake of the store let go above, where it
-    // finds nothing: only the map's room is given back. No test sees it —
+    // the store's retire): left here they wait for no one. No test sees it
+    // — its mutant lived (11-20, 관제: 「안 죽는 줄」 kept with its reason) —
+    // and ↩️till 12-18 they were not given back: the store's `clear`
+    // retires nothing. The bakes in flight go with them: a word asked
+    // again joins none of them, and is baked anew.
+    _images.forgetEveryBake();
+    // ⚖️Each key here names a bake forgotten above, where it finds
+    // nothing: only the map's room is given back. No test sees it —
     // its mutant lived (11-20).
     _latestOf.clear();
     _waiting.clear();

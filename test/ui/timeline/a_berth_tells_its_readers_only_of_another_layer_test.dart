@@ -105,8 +105,8 @@ void main() {
 
     final stand = ValueNotifier<LayerId?>(const LayerId('two'));
     addTearDown(stand.dispose);
-    Widget stoodOn(String id) => RailStand(
-      activeLayer: stand,
+    Widget stoodOn(String id) => RailStand<LayerId>(
+      stood: stand,
       child: BerthRow(layer: layer(id), child: plate),
     );
     await tester.pumpWidget(stoodOn('one'));

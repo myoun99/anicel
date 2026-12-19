@@ -425,7 +425,7 @@ void main() {
 
     // Lifting it is letting the key go: the one question the panel's line
     // asks counts the fingers on the glass with the key
-    // ([CanvasTouchContacts.shiftIsHeld]).
+    // ([CanvasTouchContacts.constrainIsHeld]).
     testWidgets('🚨lifted and laid down again, it is a new hold: the press '
         'stamps where it is', (tester) async {
       fingers(shift: true, draw: false);

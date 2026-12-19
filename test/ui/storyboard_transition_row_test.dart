@@ -150,7 +150,7 @@ void main() {
       _panel(tester).onRowFramePress!(LayerRowAddress(layer.id), 4);
       await tester.pumpAndSettle();
 
-      expect(_panel(tester).selectedRow, LayerRowAddress(layer.id));
+      expect(_panel(tester).stoodRow!.value, LayerRowAddress(layer.id));
       // Owning no cuts, it lands the playhead and takes no cut active — the
       // SE rows' rule, and for the same reason.
       expect(_panel(tester).playheadFrame?.value, 4);

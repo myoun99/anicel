@@ -1221,9 +1221,16 @@ ExportCelGroupPlan buildExportCelGroupPlan({
 }
 
 /// One of a cut's documents before its files are counted: which, the cut it
-/// is of, how many files it is written as, and whether those are the
-/// digital sheet's halves ([XdtsSheetHalf]) rather than pages.
-typedef _Document = ({ExportCelKind kind, Cut of, int pages, bool halves});
+/// is of and the name it is called by ([ExportDocumentSheet.named]), how
+/// many files it is written as, and whether those are the digital sheet's
+/// halves ([XdtsSheetHalf]) rather than pages.
+typedef _Document = ({
+  ExportCelKind kind,
+  Cut of,
+  String named,
+  int pages,
+  bool halves,
+});
 
 /// The documents the export writes beside the cels of [entry]'s cut
 /// (F-289, 유저 2026-10-05: 「타임시트 탭을 그냥 셀 탭의 내부로 편입.
@@ -1232,24 +1239,38 @@ typedef _Document = ({ExportCelKind kind, Cut of, int pages, bool halves});
 /// for a 겸용 group, which shares it ([cutEnvelopeInkOwner]) — and the film
 /// of every cut (I-151).
 ///
-/// A timesheet is a file a page ([sheetPagesOf]) as pictures, and two files
-/// as the digital sheet — its blocks' ([XdtsSheetHalf]), those of them
-/// written ([CelsExportSpec.xdtsHalves]).
+/// A timesheet is a file a page ([sheetPagesOf]) as pictures, two files as
+/// the XDTS — its blocks' ([XdtsSheetHalf]), those of them written
+/// ([CelsExportSpec.xdtsHalves]) — and one as the TDTS, which holds both,
+/// and every cut of a 겸용 group a sheet of it: ONE file for the group, of
+/// its owner as the envelope is, called by the group's name
+/// ([celGroupCutName]) — 🗣️a-timesheet-exports-as-tdts-Q1 (유저 2026-12-18):
+/// 「겸용컷도 있으니까 참고될거임」, the samples' `12-57.tdts`.
 Iterable<ExportDocumentSheet> _documentsOf(
   _CutRun entry,
   ExportProjectOverrides? overrides,
   int Function(Cut cut) sheetPagesOf,
 ) sync* {
   final (:project, :spec, namer: _, strengthWords: _) = entry.run;
+  final owner = _ownerOf(entry);
   if (spec.kinds.contains(ExportCelKind.timesheet)) {
-    final digital = spec.sheetFormat == ExportTimesheetFormat.xdts;
-    for (final of in _cutsOf(entry)) {
+    final format = spec.sheetFormat;
+    final sheets = format == ExportTimesheetFormat.tdts
+        ? [(of: owner, named: entry.cutName)]
+        : [for (final of in _cutsOf(entry)) (of: of, named: of.name)];
+    for (final (:of, :named) in sheets) {
       yield* _filesOf(
         (
           kind: ExportCelKind.timesheet,
           of: of,
-          pages: digital ? XdtsSheetHalf.values.length : sheetPagesOf(of),
-          halves: digital,
+          named: named,
+          pages: switch (format) {
+            ExportTimesheetFormat.xdts => XdtsSheetHalf.values.length,
+            ExportTimesheetFormat.tdts => 1,
+            ExportTimesheetFormat.sheetImage => sheetPagesOf(of),
+          },
+          // An XDTS is a file a block.
+          halves: format == ExportTimesheetFormat.xdts,
         ),
         entry,
         overrides,
@@ -1257,11 +1278,11 @@ Iterable<ExportDocumentSheet> _documentsOf(
     }
   }
   if (spec.kinds.contains(ExportCelKind.envelope)) {
-    final owner = cutEnvelopeInkOwner(project, entry.cut.id);
     yield* _filesOf(
       (
         kind: ExportCelKind.envelope,
-        of: cutPositionOf(project, owner)?.cut ?? entry.cut,
+        of: owner,
+        named: owner.name,
         pages: 1,
         halves: false,
       ),
@@ -1274,7 +1295,13 @@ Iterable<ExportDocumentSheet> _documentsOf(
   if (spec.kinds.contains(ExportCelKind.video)) {
     for (final of in _cutsOf(entry)) {
       yield* _filesOf(
-        (kind: ExportCelKind.video, of: of, pages: 1, halves: false),
+        (
+          kind: ExportCelKind.video,
+          of: of,
+          named: of.name,
+          pages: 1,
+          halves: false,
+        ),
         entry,
         overrides,
       );
@@ -1294,6 +1321,14 @@ Iterable<ExportDocumentSheet> _documentsOf(
 List<Cut> _cutsOf(_CutRun entry) =>
     linkedCutGroupInTrackOrder(entry.run.project, cutId: entry.cut.id);
 
+/// The cut a document [entry]'s 겸용 group holds one of is OF — the
+/// envelope's owner ([cutEnvelopeInkOwner]).
+Cut _ownerOf(_CutRun entry) {
+  final project = entry.run.project;
+  final owner = cutEnvelopeInkOwner(project, entry.cut.id);
+  return cutPositionOf(project, owner)?.cut ?? entry.cut;
+}
+
 /// The files of [document], listed in [entry]'s cut. Each answers to the
 /// delta of the cut the document is OF: the file turned off there — its
 /// block, or its row's switch, which turns every page.
@@ -1305,7 +1340,7 @@ Iterable<ExportDocumentSheet> _filesOf(
   _CutRun entry,
   ExportProjectOverrides? overrides,
 ) sync* {
-  final (:kind, :of, :pages, :halves) = document;
+  final (:kind, :of, :named, :pages, :halves) = document;
   final delta = overrides?.deltaFor(of.id);
   for (var page = 0; page < pages; page += 1) {
     final half = halves ? XdtsSheetHalf.values[page] : null;
@@ -1318,6 +1353,7 @@ Iterable<ExportDocumentSheet> _filesOf(
       kind: kind,
       listedIn: entry.cut,
       of: of,
+      named: named,
       page: page,
       pageCount: pages,
       half: half,
@@ -1333,7 +1369,7 @@ Iterable<ExportDocumentSheet> _filesOf(
         cutName: entry.cutName,
         base:
             '${entry.run.namer.naming.prefixOf(kind)}'
-            '${exportDocumentBase(kind, of, page, pages, half: half)}',
+            '${exportDocumentBase(kind, named, page, pages, half: half)}',
         extension: exportDocumentExtension(kind, entry.run.spec),
       ),
     );

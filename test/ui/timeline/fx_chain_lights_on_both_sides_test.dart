@@ -13,6 +13,8 @@ import 'package:anicel/src/ui/timeline/timeline_grid_sheet.dart';
 import 'package:anicel/src/ui/timeline/timeline_lane_rows.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_edges.dart';
 
+import '../../helpers/the_rows_sheet_drawn.dart';
+
 /// F-25 — **the fx chain lights on both sides of the splitter.**
 ///
 /// 유저 2026-08-24: 「레이어 영역은 fx멤버에 서있을경우 레이어/헤더/멤버 3군데가
@@ -163,22 +165,14 @@ void main() {
         ),
       ),
     );
-    TimelineGridSheetPainter sheet() =>
-        tester
-                .widget<CustomPaint>(
-                  find.descendant(
-                    of: find.byType(TimelineRowsGridSheet),
-                    matching: find.byType(CustomPaint),
-                  ),
-                )
-                .painter!
-            as TimelineGridSheetPainter;
+    List<Color?> sheet() =>
+        theGroundsDrawnIn(tester, find.byType(TimelineRowsGridSheet));
 
-    expect(sheet().rows.rows[1].ground, groundOf(rows[1], null));
+    expect(sheet()[1], groundOf(rows[1], null));
     standing.value = const LaneRowAddress(layerId, 'position');
     await tester.pump();
     expect(
-      sheet().rows.rows[1].ground,
+      sheet()[1],
       groundOf(rows[1], const LaneRowAddress(layerId, 'position')),
       reason: 'a stand is a pointer-down claim — the sheet has to hear it, '
           'not wait for the next rebuild of the grid',

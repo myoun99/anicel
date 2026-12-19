@@ -25,7 +25,7 @@ use super::{
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::{Lent, TILE_TEXELS};
-use crate::kernels::plugin::Pace;
+use crate::kernels::plugin::{Batches, Chunked, Pace, batched_then};
 use crate::kernels::shared::{PREMULTIPLY_WGSL, WIDE_WGSL, chunks, q, room, sixteen_bit};
 
 /// The most gain a light takes — the app's Highlight Gain's.
@@ -94,6 +94,7 @@ impl Light {
 }
 
 /// The row sums' two passes, compiled once.
+#[derive(Clone)]
 pub(crate) struct LensSums {
     runs: wgpu::ComputePipeline,
     carry: wgpu::ComputePipeline,
@@ -346,6 +347,43 @@ impl LensBlur {
         (lens, map): (&Lens, Option<BlurMap<&wgpu::Buffer>>),
         (room, pace): (u64, Pace),
     ) -> Option<Lent> {
+        let mut gathering = self.gathering(engine, (tiles, rect, hands), picture, (lens, map), (room, pace))?;
+        while gathering.goes_on() {
+            gathering.submit_next(engine);
+        }
+        Some(gathering.out)
+    }
+
+    /// [`Self::run`] apart: its sums and gather go to the device a batch at
+    /// a time, the next once the last is through, told back unwaited on the
+    /// engine's thread ([`batched_then`]) — so the bodies handed the engine
+    /// meanwhile go between its batches, and a wait for the GPU waits for a
+    /// batch of it, not the whole blur. `then` is told there what it put —
+    /// none where it failed (the last error says).
+    pub(crate) fn run_then(
+        &self,
+        engine: &Engine,
+        (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
+        picture: [i32; 4],
+        (lens, map): (&Lens, Option<BlurMap<&wgpu::Buffer>>),
+        then: impl FnOnce(&Engine, Option<Lent>) + Send + 'static,
+    ) {
+        let laid = |pace| self.gathering(engine, (tiles, rect, hands), picture, (lens, map), (room(engine), pace));
+        match Pace::of(engine).and_then(laid) {
+            Some(gathering) => batched_then(engine, gathering, Batches::default(), then),
+            None => then(engine, None),
+        }
+    }
+
+    /// [`Self::run_in`]'s sums and gather laid, none submitted.
+    fn gathering(
+        &self,
+        engine: &Engine,
+        (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
+        picture: [i32; 4],
+        (lens, map): (&Lens, Option<BlurMap<&wgpu::Buffer>>),
+        (room, pace): (u64, Pace),
+    ) -> Option<Gathering> {
         let in_range = (0.0..=MOST_FRINGE).contains(&lens.fringe);
         let fringe = in_range.then(|| q(lens.fringe / MOST_FRINGE, 16, f64::MAX));
         let Some(fringe) = fringe.flatten() else {
@@ -404,36 +442,103 @@ impl LensBlur {
         own.extend(picture.iter().chain(&paper).map(|&edge| edge as u32));
         own.extend([edge.word(), fringe as u32, laid.reach, laid.rows]);
         own.extend([laid.levels, map.map_or(0, |map| map.channel as u32)]);
-        let uniform = wgpu::BufferUsages::UNIFORM;
         let held = held_words(hands[0].held(rect), hands[1].held(rect), rect);
-        let held = words_buffer(engine, "lens held", &held, uniform);
+        let held = words_buffer(engine, "lens held", &held, wgpu::BufferUsages::UNIFORM);
         // Nothing outside the pixels the gather puts: zeroed with the passes.
         let put_bytes = hands[1].bytes(rect);
         let out = engine.spares.of(engine, put_bytes);
-        let map_tiles = map.map_or(tiles, |map| map.tiles);
+        let map_tiles = map.map_or(tiles, |map| map.tiles).clone();
         let most = pace.chunk(gather_share(laid.reach, fringe > 0), GROUP * GROUP);
-        let both = [planes[0].buffer(), planes[1].buffer()];
-        let mut clear = Some((out.buffer(), put_bytes));
         // A band's sums, then its gather out of them a chunk at a time —
         // the next band's sums go in the same plane after its last.
-        for (&band, laid_sums) in bands.iter().zip(&sums) {
-            encode_cleared(engine, clear.take().as_slice(), &self.sums.passes(tiles, laid_sums, both));
+        let mut pieces = Vec::new();
+        for (at, &band) in bands.iter().enumerate() {
+            pieces.push(Piece::Sums(at));
             let (across, down) = groups(band);
-            for ([column, row], [wide, high]) in chunks([across, down], most) {
-                let mut own = own.clone();
-                let first = [left + (column * GROUP) as i32, band[0] + (row * GROUP) as i32];
-                let words = [sums_over(band)[1], first[0], first[1], band[1]];
-                own.extend(words.map(|word| word as u32));
+            let gathered = chunks([across, down], most).into_iter();
+            pieces.extend(gathered.map(|(first, size)| Piece::Gather { band: at, first, size }));
+        }
+        Some(Gathering {
+            sums: self.sums.clone(),
+            gather: self.gather.clone(),
+            tiles: tiles.clone(),
+            laid: sums,
+            planes,
+            out,
+            held,
+            table: laid.table,
+            map_tiles,
+            own,
+            bands: bands.iter().map(|&band| (band, sums_over(band)[1])).collect(),
+            left,
+            clear: Some(put_bytes),
+            pieces: pieces.into_iter(),
+        })
+    }
+}
+
+/// A camera lens blur's sums and gather as they go to the device
+/// ([`LensBlur::gathering`]), each a submit of its own: what they bind,
+/// each band's rows and the first its sums hold, the picture's left, the
+/// bytes the first band's sums clear of what the gather puts, and the
+/// submits still to go.
+struct Gathering {
+    sums: LensSums,
+    gather: wgpu::ComputePipeline,
+    tiles: wgpu::Buffer,
+    laid: Vec<Sums>,
+    planes: [Lent; 2],
+    out: Lent,
+    held: wgpu::Buffer,
+    table: wgpu::Buffer,
+    map_tiles: wgpu::Buffer,
+    own: Vec<u32>,
+    bands: Vec<([i32; 2], i32)>,
+    left: i32,
+    clear: Option<u64>,
+    pieces: std::vec::IntoIter<Piece>,
+}
+
+/// A submit of a lens blur's ([`Gathering`]): a band's sums, or a chunk of
+/// its gather — its first workgroup across and down, and how many.
+enum Piece {
+    Sums(usize),
+    Gather { band: usize, first: [u32; 2], size: [u32; 2] },
+}
+
+impl Chunked for Gathering {
+    type Ended = Lent;
+
+    fn goes_on(&self) -> bool {
+        self.pieces.len() > 0
+    }
+
+    fn submit_next(&mut self, engine: &Engine) {
+        let Some(piece) = self.pieces.next() else {
+            return;
+        };
+        let planes = [self.planes[0].buffer(), self.planes[1].buffer()];
+        match piece {
+            Piece::Sums(band) => {
+                let clear = self.clear.take().map(|bytes| (self.out.buffer(), bytes));
+                let passes = self.sums.passes(&self.tiles, &self.laid[band], planes);
+                encode_cleared(engine, clear.as_slice(), &passes);
+            }
+            Piece::Gather { band, first: [column, row], size: [wide, high] } => {
+                let ([top, end], sums_top) = self.bands[band];
+                let first = [self.left + (column * GROUP) as i32, top + (row * GROUP) as i32];
+                let mut own = self.own.clone();
+                own.extend([sums_top, first[0], first[1], end].map(|word| word as u32));
                 debug_assert_eq!(own.len(), GATHER_WORDS);
-                let own = words_buffer(engine, "lens gather", &own, uniform);
+                let own = words_buffer(engine, "lens gather", &own, wgpu::BufferUsages::UNIFORM);
                 let bound = [
-                    (0, &held),
-                    (1, tiles),
-                    (2, out.buffer()),
+                    (0, &self.held),
+                    (1, &self.tiles),
+                    (2, self.out.buffer()),
                     (3, &own),
-                    (4, planes[0].buffer()),
-                    (5, &laid.table),
-                    (6, map_tiles),
+                    (4, planes[0]),
+                    (5, &self.table),
+                    (6, &self.map_tiles),
                 ];
                 let gather = Encoded {
                     pipeline: &self.gather,
@@ -443,6 +548,13 @@ impl LensBlur {
                 encode(engine, &[gather]);
             }
         }
-        Some(out)
+    }
+
+    fn told(&self) -> Option<wgpu::Buffer> {
+        None
+    }
+
+    fn heard(&mut self, _: &[u8]) -> Option<Lent> {
+        (!self.goes_on()).then(|| self.out.clone())
     }
 }

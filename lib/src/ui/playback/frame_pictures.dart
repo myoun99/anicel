@@ -1617,6 +1617,10 @@ class FramePictures implements PlaybackPictures {
   /// live by that row's opacity, blend and pose, the first stroke on an
   /// empty cel included ([StackedFrame.of]). Its cel's stored pixels follow
   /// [_drawn] as every row's do.
+  ///
+  /// What it left out it says ([StackedFrame.leavesCelsOut]), asked of the
+  /// cels in the same turn as they are drawn: a read may bring one in the
+  /// turn after, and the frame stood still lacks it.
   StackedFrame frameAsItStands(
     List<CompositeNode<CanvasStackRow>> nodes,
     DemandedPicture picture, {
@@ -1631,6 +1635,7 @@ class FramePictures implements PlaybackPictures {
           : null,
       live: live,
       revisionOf: _revisionOf,
+      leavesCelsOut: !allInHand(nodes, picture),
     );
   }
 

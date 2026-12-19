@@ -726,6 +726,130 @@ void main() {
     expect(ran(drawn, out), isNot(ran(unmapped, out)));
   });
 
+  // The engine pins the lens run apart pixel for pixel against the lens in
+  // the chain (rust/src/kernels/chain/tests.rs); this, that each number
+  // Dart hands it reaches it — the read's map, the lens's paper and its
+  // mix among them — as the plan's do the lens in the chain.
+  test('a lens run apart over a read for it puts what the lens in the '
+      'chain puts', () async {
+    final tiles = storedOf(noise(3));
+    final out = [(0, 0), (1, 0), (2, 0)];
+    final picture = (0, 0, 3 * gpuTileSide, gpuTileSide);
+    final lens = hexagon(
+      7,
+      gain: 0.5,
+      threshold: 0.4,
+      paper: (rect: (20, 10, 300, 100), edge: GpuEdge.reflect),
+    );
+    GpuPlan lensed(void Function(GpuPlan plan, int chain, int map) step) {
+      final plan = GpuPlan(appGpuEngine);
+      addTearDown(plan.free);
+      final set = plan.set(0, 0, 3, 1, tiles);
+      final first = plan.steps;
+      threeTileRow(plan, set, inverse: nudged);
+      final map = plan.mapDrawn(
+        first,
+        channel: GpuMapChannel.blue,
+        focal: 90,
+        inverts: true,
+      );
+      final chain = plan.chain(0, 0, 3, 1);
+      step(plan, chain, map);
+      threeTileRow(plan, set, chain: chain);
+      return plan;
+    }
+
+    final read = GpuChainRead(appGpuEngine);
+    addTearDown(read.free);
+    ran(
+      lensed(
+        (plan, chain, map) =>
+            plan.chainRead(chain, read, map: map, unrounded: true),
+      ),
+      out,
+    );
+    Future<Uint8List> apart({int mix = 65535}) async {
+      final made = await composite.lensRendered(read, picture, lens, mix: mix);
+      expect(made.rect, (x0: 0, y0: 0, columns: 3, rows: 1));
+      final landed = made.land(pool, pool.cel(), [
+        for (var column = 0; column < 3; column++)
+          (column: column, row: 0, under: null),
+      ]);
+      made.free();
+      return ran(
+        lensed(
+          (plan, chain, _) => plan.chainPut(
+            chain,
+            plan.set(0, 0, 3, 1, [for (final one in landed) one.tile]),
+          ),
+        ),
+        out,
+      );
+    }
+
+    Uint8List inTheChain({int? mix}) => ran(
+      lensed((plan, chain, map) {
+        plan.chainLens(chain, picture, lens, map: map);
+        if (mix != null) {
+          plan.chainMix(chain, mix);
+        }
+      }),
+      out,
+    );
+
+    expect(await apart(), inTheChain());
+    expect(inTheChain(mix: 20000), isNot(inTheChain()), reason: '⛔premise');
+    expect(await apart(mix: 20000), inTheChain(mix: 20000));
+  });
+
+  test('a step under a hold lays what the hold keeps, and its run with the '
+      'hold keeping none is refused', () {
+    final tiles = storedOf(noise(1));
+    final held = GpuHeldChains(appGpuEngine);
+    addTearDown(held.free);
+    const darker = [
+      0.5, 0.0, 0.0, 0.0, 0.0, //
+      0.0, 0.5, 0.0, 0.0, 0.0, //
+      0.0, 0.0, 0.5, 0.0, 0.0, //
+      0.0, 0.0, 0.0, 1.0, 0.0,
+    ];
+    Uint8List heldAs(void Function(GpuPlan plan, int chain) op) {
+      final plan = GpuPlan(appGpuEngine);
+      addTearDown(plan.free);
+      final set = plan.set(0, 0, 1, 1, tiles);
+      final chain = plan.chain(0, 0, 1, 1);
+      op(plan, chain);
+      plan
+        ..chainHeld(chain, held, 3)
+        ..row(
+          set: set,
+          inverse: identity,
+          sampling: GpuSampling.blend,
+          columns: gpuTileSide,
+          rows: gpuTileSide,
+          mode: GpuBlend.normal,
+          chain: chain,
+        );
+      return ran(plan, [(0, 0)]);
+    }
+
+    void stepHeld(GpuPlan plan, int chain) => plan.chainStepHeld(chain);
+    expect(() => heldAs(stepHeld), throwsA(isA<GpuRefused>()));
+    expect(held.bytesOf(3), 0, reason: 'nothing kept of it');
+    final kept = heldAs((plan, chain) => plan.chainMatrix(chain, darker));
+    expect(held.bytesOf(3), greaterThan(0), reason: '⛔premise');
+    expect(heldAs(stepHeld), kept);
+  });
+
+  test('a lens run apart refuses a read no plan ran through', () async {
+    final read = GpuChainRead(appGpuEngine);
+    addTearDown(read.free);
+    await expectLater(
+      composite.lensRendered(read, (0, 0, 8, 8), hexagon(2)),
+      throwsA(isA<GpuRefused>()),
+    );
+  });
+
   // Each map a solid with one channel at the focal value and the rest off
   // it: through that channel the blur is in focus everywhere, alike for
   // every channel, and through the next it is not. Luminance is the

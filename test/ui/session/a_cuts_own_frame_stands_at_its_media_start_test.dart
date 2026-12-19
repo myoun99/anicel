@@ -30,6 +30,7 @@ import 'package:anicel/src/ui/playback/canvas_playback_controller.dart'
 import 'package:anicel/src/ui/session/storyboard_cursor.dart';
 import 'package:anicel/src/ui/storyboard_playhead_mapping.dart';
 
+import '../../helpers/a_bar_that_has_learned_its_cuts.dart';
 import '../../helpers/draw_on_current_frame.dart';
 
 /// 🚨A CUT'S OWN FRAME 0 IS ITS MEDIA START (I-73-ol-index-space).
@@ -757,6 +758,10 @@ void main() {
       at: CanvasPoint(x: 4, y: 4),
       size: 6,
     );
+
+    // What the bar says once it has learned the cuts: an ask of it lays no
+    // tree (opening-a-cut-holds-the-ui-before-the-band-starts-Q1).
+    learnEveryCutOf(session);
 
     expect(storyboardReadyRuns(session, 0, 48), [
       (startIndex: 0, endIndexExclusive: 26, unreadable: false),

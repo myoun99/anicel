@@ -1452,7 +1452,7 @@ T _planned<T>(
             ? null
             : (
                 steps: stages,
-                engine: composite.engine,
+                composite: composite,
                 ofThePensFrame: holds?.ofThePensFrame ?? false,
               ),
       );
@@ -1487,19 +1487,30 @@ ChainHolding? _holding(
   _FrameReading pass,
   Map<CompositeNode<EngineRow>, CompositeNode<_PaintRow>> origins,
   Rect paper,
-) => switch (holds) {
-  null => null,
-  final holds => (
-    held: holds.heldOf(engine),
-    idOf: (node) => switch (origins[node]) {
-      final origin? => switch (pass._pictureOf(origin)) {
-        final picture? => holds.idOf((picture: picture, paper: paper)),
-        null => null,
-      },
+) {
+  if (holds == null) {
+    return null;
+  }
+  // What [node] is held as: what it shows, on the paper.
+  Object? keyOf(CompositeNode<EngineRow> node) => switch (origins[node]) {
+    final origin? => switch (pass._pictureOf(origin)) {
+      final picture? => (picture: picture, paper: paper),
       null => null,
     },
-  ),
-};
+    null => null,
+  };
+  return (
+    held: holds.heldOf(engine),
+    idOf: (node) => switch (keyOf(node)) {
+      final key? => holds.idOf(key),
+      null => null,
+    },
+    keeps: (node) => switch (keyOf(node)) {
+      final key? => holds.keeps(key),
+      null => false,
+    },
+  );
+}
 
 extension on _FrameReading {
   /// [row] as the engine lays it: the paper a solid over the page, a

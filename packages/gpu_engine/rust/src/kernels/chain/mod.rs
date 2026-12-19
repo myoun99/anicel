@@ -35,7 +35,7 @@ use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::held::HeldChains;
 use crate::kernels::composite::{
-    Composite, KeyChain, Lent, Step, TILE, TILE_TEXELS, TileAt, TileSet, Through,
+    Composite, KeyChain, Lent, Step, TILE, TILE_TEXELS, TileAt, TileSet, Through, WHOLE,
 };
 use crate::kernels::effects::MATRIX_WORDS;
 use crate::kernels::effects::blur::colour::ColourPass;
@@ -71,15 +71,25 @@ pub(crate) enum Op<'a> {
         map: Option<BlurMap<MapTiles<'a>>>,
     },
     /// What the op before it put, handed on as it is and kept on the device
-    /// for the host's plug-in to run over — with `rows`, the plan's tile
-    /// sets of the rows its layer values name, by slot, each kept as it is
-    /// stored over the chain's rectangle ([`Stored::copied`]).
-    Read { read: ChainRead, rows: Vec<u32> },
+    /// for a step run apart to run over — a plug-in's, a lens blur's — with
+    /// `rows`, the plan's tile sets of the rows its plug-in's layer values
+    /// name, by slot, each kept as it is stored over the chain's rectangle
+    /// ([`Stored::copied`]), and the lens's blur map where it names one,
+    /// drawn as the lens in the chain reads it ([`MapTiles`]). Kept as
+    /// the step reads it: unrounded where `unrounded`, a lens's, else as
+    /// tiles, a plug-in's ([`Op::holds_planes`]).
+    Read { read: ChainRead, rows: Vec<u32>, map: Option<BlurMap<MapTiles<'a>>>, unrounded: bool },
     /// What a plug-in made — landed in the pool, named by the plan's tile
     /// set of that number — in place of what the op before it put, as it
     /// is stored over the chain's rectangle ([`Stored::copied`]): nothing
     /// past its tiles.
     Put(u32),
+    /// A step run apart — a plug-in's, a lens blur's — in a chain under a
+    /// hold that keeps what the chain put with it ([`HeldChains`]): the
+    /// plan lays that and runs none of the chain, so the step is met by
+    /// none. A chain run with it fails: its hold let go of what it kept,
+    /// and no picture the step is missing from is laid, or kept.
+    Held,
     /// What the op before it put, laid against what that op was handed —
     /// or what the chain was ([`Against::Head`]) — at `mix` of 65535
     /// ([`MixPass`]): AE's Effect Opacity, an adjustment's mix (I-226 ②).
@@ -134,11 +144,16 @@ pub(crate) struct ChainRead {
 /// would take it and write its own tiles over what the plug-in is yet
 /// to read (브러시/렌더링 2026-11-20, found reading, before the spares
 /// landed).
+///
+/// What the op before the read put is kept as it was handed it: tiles, or
+/// the pixels unrounded where both hold them ([`Hands`], `hands`).
 #[derive(Clone)]
 pub(crate) struct Kept {
     pub(crate) tiles: Lent,
+    pub(crate) hands: Hands,
     pub(crate) rect: TileRect,
     pub(crate) rows: Vec<Lent>,
+    pub(crate) map: Option<BlurMap<Lent>>,
 }
 
 impl ChainRead {
@@ -167,12 +182,14 @@ impl ChainRead {
 
     /// The pixels of `picture` the chain had come to — or, of `row`, that
     /// row's —, straight RGBA8 row after row, clear outside its tiles; none
-    /// where no plan ran through it or it keeps no such row. ⚠️Waits for
-    /// the GPU: a test's reading, and a test's stand-in plug-in's — the
-    /// app's run reads the tiles where they are.
+    /// where no plan ran through it or it keeps no such row, or the chain
+    /// unrounded — a lens's, read on the device alone. ⚠️Waits for the
+    /// GPU: a test's reading, and a test's stand-in plug-in's — the app's
+    /// run reads the tiles where they are.
     pub(crate) fn pixels(&self, engine: &Engine, picture: [i32; 4], row: Option<usize>) -> Option<Vec<u8>> {
-        let Kept { tiles, rect, rows } = self.kept()?;
+        let Kept { tiles, hands, rect, rows, .. } = self.kept()?;
         let tiles = match row {
+            None if hands != Hands::Tiles => return fail("a read kept unrounded is a lens's"),
             None => tiles,
             Some(row) => match rows.get(row) {
                 Some(tiles) => tiles.clone(),
@@ -218,9 +235,12 @@ pub(crate) fn each_pixel([left, top, right, bottom]: [i32; 4], rect: TileRect, m
 /// themselves, before the chain runs (`CompositeReadsRows`) — a plug-in's
 /// rows are kept as they are stored instead ([`Op::Read`]). No steps is a
 /// row that draws nothing at this frame: a map with nothing on it.
+///
+/// The tiles laid are held ([`Lent`]): a lens run apart reads them after
+/// the walk that drew them is through ([`Op::Read`]).
 #[derive(Clone, Copy)]
 pub(crate) enum MapTiles<'a> {
-    Laid(&'a wgpu::Buffer),
+    Laid(&'a Lent),
     Drawn(&'a [Step]),
 }
 
@@ -228,25 +248,34 @@ impl<'a> Op<'a> {
     /// Whether it takes its pixels unrounded from the op before it and
     /// hands them on so to the op after it, where that one does too
     /// ([`Hands::Plane`]): fx Gaussian Blur, Directional or Radial Blur and
-    /// Camera Lens Blur, whose passes read and put through held.wgsl, and a
-    /// colour matrix, whose pass does where it meets one ([`ColourPass`]).
-    /// A mix hands on as the op it mixes does ([`hands_on`]).
+    /// Camera Lens Blur, whose passes read and put through held.wgsl, a
+    /// colour matrix, whose pass does where it meets one ([`ColourPass`]),
+    /// and a read for a lens run apart, which keeps what it is handed for
+    /// the lens and hands it on as it is. A mix hands on as the op it mixes
+    /// does ([`hands_on`]).
+    ///
+    /// 🗣️I-226-Q1 (유저 2026-12-16): 「fx 사이 16bit 이상」 — a lens run
+    /// apart reads the blur before it as the lens in the chain does
+    /// (-Q1 a of lens-blur-sends-every-band-in-one-submit, 2026-12-18). A
+    /// plug-in's read keeps tiles: its SDK reads RGBA8.
     fn holds_planes(&self) -> bool {
-        matches!(self, Op::Gaussian(_) | Op::Line { .. } | Op::Lens { .. } | Op::Matrix(_))
+        matches!(
+            self,
+            Op::Gaussian(_) | Op::Line { .. } | Op::Lens { .. } | Op::Matrix(_) | Op::Read { unrounded: true, .. }
+        )
     }
 
     /// The steps this op's map is drawn from, where it names a map drawn
-    /// so.
+    /// so: a lens's, or a read's for a lens run apart.
     pub(crate) fn map_rows(&self) -> Option<&'a [Step]> {
         match self {
-            Op::Lens {
-                map:
-                    Some(BlurMap {
-                        tiles: MapTiles::Drawn(rows),
-                        ..
-                    }),
-                ..
-            } => Some(rows),
+            Op::Lens { map, .. } | Op::Read { map, .. } => match map {
+                Some(BlurMap {
+                    tiles: MapTiles::Drawn(rows),
+                    ..
+                }) => Some(rows),
+                _ => None,
+            },
             _ => None,
         }
     }
@@ -255,23 +284,12 @@ impl<'a> Op<'a> {
 /// `ops` with each map drawn from steps ([`Op::map_rows`]) laid as the
 /// tiles `drawn` holds at that op's place.
 pub(crate) fn with_drawn<'b>(ops: &[Op<'b>], drawn: &'b [Option<Lent>]) -> Vec<Op<'b>> {
-    let laid = |(op, drawn): (&Op<'b>, &'b Option<Lent>)| match (op, drawn) {
-        (
-            Op::Lens {
-                picture,
-                lens,
-                map: Some(map),
-            },
-            Some(tiles),
-        ) => Op::Lens {
-            picture: *picture,
-            lens: *lens,
-            map: Some(BlurMap {
-                tiles: MapTiles::Laid(tiles.buffer()),
-                ..*map
-            }),
-        },
-        (other, _) => other.clone(),
+    let laid = |(op, drawn): (&Op<'b>, &'b Option<Lent>)| {
+        let mut op = op.clone();
+        if let (Op::Lens { map: Some(map), .. } | Op::Read { map: Some(map), .. }, Some(tiles)) = (&mut op, drawn) {
+            map.tiles = MapTiles::Laid(tiles);
+        }
+        op
     };
     ops.iter().zip(drawn).map(laid).collect()
 }
@@ -306,6 +324,45 @@ impl Chain {
             colour: ColourPass::new(engine),
             mix: MixPass::new(engine),
         }
+    }
+
+    /// fx Camera Lens Blur by `lens` over `picture`, run apart over what a
+    /// read for it `kept` ([`Op::Read`]), its blur map with it — a batch of
+    /// its submits at a time ([`LensBlur::run_then`]) — and laid against
+    /// what it read at `mix` of 65535 where that is less, its effect's own
+    /// mix ([`Op::Mix`] against the op): `then` told there what the two
+    /// put over the kept rectangle, as tiles — what the lens and its mix in
+    /// the chain put where tiles follow them —, none where either failed.
+    /// What it read is held till then: a spare let go of meanwhile is the
+    /// next walk's to write over.
+    ///
+    /// 🚨ITS MIX IS ITS OWN (캔버스 베이스, 2026-12-18): what it made is put
+    /// in the chain's place ([`Op::Put`]), and no op before a put is run
+    /// ([`live`]) — a mix after the put has nothing it was handed.
+    pub(crate) fn lens_apart(
+        &self,
+        engine: &Engine,
+        kept: Kept,
+        picture: [i32; 4],
+        (lens, mix): (&Lens, u32),
+        then: impl FnOnce(&Engine, Option<Lent>) + Send + 'static,
+    ) {
+        let (tiles, rect, hands) = (kept.tiles.buffer().clone(), kept.rect, kept.hands);
+        let map_tiles = kept.map.as_ref().map(|map| (map.tiles.buffer().clone(), map.channel, map.focus));
+        let map = map_tiles.as_ref().map(|(tiles, channel, focus)| BlurMap { tiles, channel: *channel, focus: *focus });
+        let mixing = (mix < WHOLE).then(|| self.mix.clone());
+        let put = move |engine: &Engine, put: Option<Lent>| {
+            let put = match (put, mixing) {
+                (Some(put), Some(mixing)) => {
+                    let against = (kept.tiles.buffer(), rect, [hands, Hands::Tiles]);
+                    mixing.run(engine, against, put.buffer(), mix)
+                }
+                (put, _) => put,
+            };
+            drop(kept);
+            then(engine, put);
+        };
+        self.lens.run_then(engine, (&tiles, rect, [hands, Hands::Tiles]), picture, (lens, map), put);
     }
 
     /// `tiles` — straight RGBA8 over `rect`, tile after tile row by row —
@@ -401,37 +458,64 @@ impl Chain {
                 self.line.run(engine, (tiles, rect, hands), (*plate, *edge), passes)
             }
             Op::Lens { picture, lens, map } => {
-                let map = match *map {
-                    None => None,
-                    Some(BlurMap {
-                        tiles: MapTiles::Laid(laid),
-                        channel,
-                        focus,
-                    }) => Some(BlurMap {
-                        tiles: laid,
-                        channel,
-                        focus,
-                    }),
-                    Some(BlurMap {
-                        tiles: MapTiles::Drawn(_),
-                        ..
-                    }) => return fail("a map drawn from rows is the executor's to draw first"),
-                };
+                let map = laid(map, Lent::buffer)?;
                 self.lens.run(engine, (tiles, rect, hands), *picture, lens, map)
             }
-            Op::Read { read, rows } => {
+            Op::Read { read, rows, map, .. } => {
                 let rows = rows
                     .iter()
                     .map(|&set| stored.copied(engine, composite, set, rect))
                     .collect::<Option<Vec<_>>>()?;
-                read.keep(Kept { tiles: held.clone(), rect, rows });
-                Some(held.clone())
+                let map = laid(map, Lent::clone)?;
+                read.keep(Kept { tiles: held.clone(), hands: hands[0], rect, rows, map });
+                match hands {
+                    [taken, next] if taken == next => Some(held.clone()),
+                    // Kept unrounded for a lens, and the op after it takes
+                    // tiles — or the other way about.
+                    _ => self.colour.run(engine, (tiles, rect, hands), &UNCHANGED),
+                }
             }
             Op::Put(set) => stored.copied(engine, composite, *set, rect),
+            Op::Held => fail("a step under a hold is run, and the hold keeps none of its chain"),
             Op::Mix { .. } => fail("a mix is the chain's to lay, after the op it mixes"),
         }
     }
 }
+
+/// `map`'s tiles as `tiles` takes them, where they are laid; none where it
+/// names no map, and a failure where they are still to be drawn: the
+/// executor's to draw first ([`with_drawn`]).
+fn laid<'m, T>(map: &Option<BlurMap<MapTiles<'m>>>, tiles: impl FnOnce(&'m Lent) -> T) -> Option<Option<BlurMap<T>>> {
+    match *map {
+        None => Some(None),
+        Some(BlurMap {
+            tiles: MapTiles::Laid(laid),
+            channel,
+            focus,
+        }) => Some(Some(BlurMap {
+            tiles: tiles(laid),
+            channel,
+            focus,
+        })),
+        Some(BlurMap {
+            tiles: MapTiles::Drawn(_),
+            ..
+        }) => fail("a map drawn from rows is the executor's to draw first"),
+    }
+}
+
+/// The colour matrix that changes no pixel (`effects::matrix_words` of the
+/// identity, each one q(1, 16)): what a read hands on through where it
+/// keeps what it is handed another way than the op after it takes it
+/// ([`Op::Read`]) — the colour pass rounding a plane to tiles as a blur's
+/// own last pass does, or widening tiles as a blur reads them
+/// (a_colour_a_blur_meets_is_handed_unrounded).
+const UNCHANGED: [u32; MATRIX_WORDS] = [
+    1 << 16, 0, 0, 0, 0, //
+    0, 1 << 16, 0, 0, 0, //
+    0, 0, 1 << 16, 0, 0, //
+    0, 0, 0, 1 << 16, 0,
+];
 
 /// Whether a mix of `ops` lays what was put against what `against` names.
 pub(crate) fn mixes_against(ops: &[Op], against: Against) -> bool {

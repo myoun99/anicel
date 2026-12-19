@@ -30,6 +30,7 @@ import 'package:anicel/src/ui/timeline/timeline_horizontal_scrollbar_rail.dart';
 import '../helpers/app_icon_button_probe.dart';
 import '../helpers/exposure_of.dart';
 import '../helpers/the_classic_rail.dart';
+import '../helpers/the_rows_sheet_drawn.dart';
 import 'timeline/timeline_cell_probe.dart';
 import 'timeline/timeline_ruler_probe.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
@@ -2146,10 +2147,7 @@ void main() {
       ),
     );
 
-    final sheet = find.byWidgetPredicate(
-      (widget) =>
-          widget is CustomPaint && widget.painter is TimelineGridSheetPainter,
-    );
+    final sheet = theRowsSheetIn(find.byType(LayerTimelineGrid));
     expect(sheet, findsOneWidget);
     final body = tester.getSize(
       find.byKey(const ValueKey<String>('timeline-scrollable-body')),
@@ -2520,19 +2518,13 @@ void main() {
     final sheet = tester.widget<TimelineRowsGridSheet>(
       find.byType(TimelineRowsGridSheet),
     );
-    final grounds = (tester
-            .widget<CustomPaint>(
-              find.descendant(
-                of: find.byType(TimelineRowsGridSheet),
-                matching: find.byType(CustomPaint),
-              ),
-            )
-            .painter! as TimelineGridSheetPainter)
-        .rows
-        .rows;
+    final grounds = theGroundsDrawnIn(
+      tester,
+      find.byType(TimelineRowsGridSheet),
+    );
     Color groundOf(String layerId) => grounds[sheet.rows.indexWhere(
       (row) => !row.isLane && row.layer.id.value == layerId,
-    )].ground!;
+    )]!;
     final host = scheme.surfaceContainerHighest;
 
     // _grid pins layer-1 active.

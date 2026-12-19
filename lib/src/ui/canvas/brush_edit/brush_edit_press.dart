@@ -35,8 +35,9 @@ class _BrushEditPress {
     _state._activeDrawingPointer,
   );
 
-  /// Whether the stroke's Shift is held now — the key, or a finger.
-  bool get shiftHeld => ModifierKeys.isShiftPressed || aFingerHoldsShift;
+  /// Whether the stroke's constraint is held now — its key
+  /// ([ToolModifier.constrain], F-714-Q4 a), or a finger.
+  bool get constrainHeld => ToolModifier.constrain.isHeld || aFingerHoldsShift;
 
   /// R26 #5: a second finger landed SOMEWHERE on the ink surfaces — maybe
   /// on a sibling view, whose pointer this view will never see. A live
@@ -225,6 +226,15 @@ class _BrushEditPress {
     // Flash parity): strokes, the eyedropper and fill taps all work on
     // off-canvas artwork; only the pasteboard wall stops them.
     final canvasPosition = _state._canvasPositionFromLocal(event.localPosition);
+
+    // Then the CEL: drawn on as it stands, where its picture reads — the
+    // shell's window up over it where it would not
+    // ([InteractiveBrushEditCanvasView.anEditMayBegin]). A fill beyond the
+    // wall spends nothing, so it asks nothing.
+    if (!fillSpendsNothingAt(canvasPosition) &&
+        !(_state.widget.anEditMayBegin?.call() ?? true)) {
+      return;
+    }
 
     // FILL tap (R22-A / R23, a stroke of one dab since 2026-09-17): the
     // flood's result tiles become the overlay's pictures on the tap frame,

@@ -127,6 +127,13 @@ final class EngineChainHolds {
         .id;
   }
 
+  /// Whether the engine keeps what [key] shows as a run put it: weighed
+  /// so ([settleOnce]) and not let go of since — a plan that names it lays
+  /// that, and runs none of its chain, so none of the steps run apart in
+  /// it is met (`GpuPlan.chainStepHeld`). A LOOKUP: it names nothing.
+  bool keeps(Object key) =>
+      ((_asked[key] ?? _holds.peek(key))?.bytes ?? 0) > 0;
+
   /// Weighs each hold the plan just planned named ([idOf]) — what its run
   /// kept — once that run is [done], at once where it is null: as the
   /// newest, in the order named, letting go of the oldest past the room;

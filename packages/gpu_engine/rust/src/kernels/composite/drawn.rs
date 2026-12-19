@@ -351,9 +351,19 @@ fn kind_of(step: &DrawStep) -> usize {
 ///
 /// ⚠️Mine (12-13): the rect's alone would hold what a part takes, but
 /// every map and outline would be moved by its corner first.
+///
+/// One made is told as a part of the show, where it was asked
+/// ([`crate::kernels::composite::Spares::of`]'s why).
+#[track_caller]
 fn buffer(engine: &Engine, width: u32, height: u32) -> Lent<wgpu::Texture> {
     let serves = |kept: &wgpu::Texture| (kept.width(), kept.height()) == (width, height);
-    engine.drawn_spares.taken(serves, || made_buffer(engine, width, height))
+    let asked = std::panic::Location::caller();
+    engine.drawn_spares.taken(serves, || {
+        let making = engine.part_begun();
+        let made = made_buffer(engine, width, height);
+        engine.part_ended(making, asked);
+        made
+    })
 }
 
 /// [`buffer`], new.

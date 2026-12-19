@@ -293,6 +293,48 @@ pub(crate) fn submitting(by: u64) -> Option<SubmitTurn> {
 /// `buffer`'s bytes once the GPU is done with all that was submitted — the
 /// engine's own read-back (`Engine::read_buffer`), which the cel pixel pass
 /// hands the app its runs by. The buffer is `COPY_SRC`.
+/// The parts `engine` told since it was last asked (took.rs,
+/// `Whose::Part`), each by where it was asked, of the files whose path
+/// holds `file` — `engine` timed (`gpu_engine_timed`).
+pub(crate) fn parts_told(engine: &Engine, file: &str) -> Vec<String> {
+    let mut buffer = vec![0u8; 1 << 16];
+    // SAFETY: the engine is live through the call, and the buffer holds
+    // what it is said to.
+    let length = unsafe { crate::device::gpu_engine_took(engine, buffer.as_mut_ptr(), buffer.len()) };
+    let told = String::from_utf8_lossy(&buffer[..length.min(buffer.len())]).replace('\\', "/");
+    told.lines()
+        .filter_map(|line| line.strip_prefix("part "))
+        .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
+        .filter(|place| place.contains(file))
+        .collect()
+}
+
+/// The first of `sizes` whose work `took` reads past `past`, and what it
+/// read: work sized to the machine the test runs on, however quick its GPU,
+/// where a test needs work that holds it a while. None where a run fails,
+/// or the last size reads short of `past` — the last error says.
+///
+/// 🚨A TEST'S WORK IS NO FIXED SIZE (관제 12-18 · 12-19, four times on the
+/// main PC: a gigabyte cleared in 3.9 ms where 4 were asked, a lens blur
+/// of 12 × 12 tiles at a radius of 150 in 24.9 ms where 100 were): what
+/// took one machine long enough takes another a fraction of it, and the
+/// premise falls there.
+pub(crate) fn grown_past(
+    past: std::time::Duration,
+    sizes: std::ops::RangeInclusive<u32>,
+    mut took: impl FnMut(u32) -> Option<std::time::Duration>,
+) -> Option<(u32, std::time::Duration)> {
+    let mut read = None;
+    for size in sizes {
+        let took = took(size)?;
+        if took >= past {
+            return Some((size, took));
+        }
+        read = Some(took);
+    }
+    crate::fail(format!("the most work took {read:?}, short of {past:?}"))
+}
+
 pub fn read_buffer(engine: &Engine, buffer: &wgpu::Buffer) -> Vec<u8> {
     engine.read_buffer(buffer).expect("read back")
 }
@@ -320,6 +362,135 @@ pub(crate) fn done_here(engine: &Engine) -> Result<(), String> {
         let _ = tell.send(done);
     });
     told.recv().expect("a done is told, once")
+}
+
+/// Work for a test to hand the GPU ahead of, or beside, what it times:
+/// clears of one buffer of 64 MB, `count` of them, as many as take the GPU
+/// what a test asks alone, by its own clock ([`clears_past`]).
+#[derive(Clone)]
+pub(crate) struct Clears {
+    buffer: wgpu::Buffer,
+    count: u32,
+}
+
+impl Clears {
+    /// The clears, encoded on `encoder`.
+    pub(crate) fn on(&self, encoder: &mut wgpu::CommandEncoder) {
+        for _ in 0..self.count {
+            encoder.clear_buffer(&self.buffer, 0, None);
+        }
+    }
+
+    /// The clears, on an encoder of their own, not submitted.
+    pub(crate) fn encoded(&self, engine: &Engine) -> wgpu::CommandEncoder {
+        let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        self.on(&mut encoder);
+        encoder
+    }
+
+    /// The clears, submitted as one.
+    pub(crate) fn submit(&self, engine: &Engine) {
+        engine.queue.submit([self.encoded(engine).finish()]);
+    }
+}
+
+/// [`Clears`] that take `engine`'s GPU — by its own clock
+/// (`GpuClock`), the least of [`LEAST_OF`] runs ([`least_took`]) — `past`
+/// alone at the least: from 16, doubled till they do, up to 4096
+/// ([`grown_past`]). None where the device has no clock, or where 4096 do
+/// not — the last error says, for the test to say its premise fell.
+///
+/// 🚨GROWN TILL THEY HOLD THE GPU, NEVER FIXED (관제 12-18 20:2x, 21:1x):
+/// a gigabyte cleared stood for work that holds the GPU till then, and
+/// fell twice on the main PC's GPU in a release run — cleared in 1.8 ms
+/// under a probe's premise of eight of its runs, in 3.9 under a body's
+/// clock's premise of 4 ms. ↩️Grown by a loop of its own, till a lens blur
+/// was grown so too (관제 12-19: one helper for both).
+pub(crate) fn clears_past(engine: &Engine, past: std::time::Duration) -> Option<Clears> {
+    engine.queue.clock.as_ref()?;
+    let buffer = engine.device().create_buffer(&wgpu::BufferDescriptor {
+        label: Some("cleared"),
+        size: 64 << 20,
+        usage: wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let clears = |doublings: u32| {
+        let count = 16 << doublings;
+        Clears { buffer: buffer.clone(), count }
+    };
+    // 🔬Their first run on the buffer took the Surface's GPU twice what
+    // the same clears took later: 55–67 ms against 26 (12-18) — run once
+    // untimed, as the work a test hands later finds it.
+    clears(0).submit(engine);
+    let (doublings, _) = grown_past(past, 0..=8, |doublings| {
+        let clears = clears(doublings);
+        least_took(engine, &|| {}, &|| clears.submit(engine))
+    })?;
+    Some(clears(doublings))
+}
+
+/// How many runs a test's GPU clock reads take the least of
+/// ([`least_took`]).
+pub(crate) const LEAST_OF: usize = 3;
+
+/// What `own` took `engine`'s GPU by its own clock (`GpuClock`), `ahead`
+/// run before the clock starts: the least of [`LEAST_OF`] runs. None where
+/// the device has no clock, or one run's stamps went unread.
+///
+/// 🚨THE LEAST, AS THE WORK ALONE TAKES IT (관제 12-18 23:1x, the third
+/// red): the device is the machine's, and another process's work run
+/// between a run's stamps is read as its own — never less. The same clears
+/// read 89.2 ms sized, and 1.9 ms in a body handed over unwaited a moment
+/// later, on the main PC's GPU in a landing's crate run beside other
+/// sessions' GPU tests; a test held a body's clock to the first. It sizes
+/// work now: ↩️a test held its reads to the least, till the least too fell
+/// under the suite's other tests and it read them in pairs
+/// ([`one_pair_holds`]).
+pub(crate) fn least_took(engine: &Engine, ahead: &dyn Fn(), own: &dyn Fn()) -> Option<std::time::Duration> {
+    let mut least = None;
+    for _ in 0..LEAST_OF {
+        let took = took_once(engine, ahead, own)?;
+        least = Some(least.map_or(took, |least: std::time::Duration| least.min(took)));
+    }
+    least
+}
+
+/// What `own` took `engine`'s GPU by its own clock (`GpuClock`), `ahead`
+/// run before the clock starts: one run. None where the device has no
+/// clock, or the run's stamps went unread.
+pub(crate) fn took_once(engine: &Engine, ahead: &dyn Fn(), own: &dyn Fn()) -> Option<std::time::Duration> {
+    ahead();
+    let clock = crate::device::GpuClock::start(engine)?;
+    own();
+    clock.elapsed(engine)
+}
+
+/// How many pairs a test's GPU clock reads at the most for one to hold
+/// ([`one_pair_holds`]), and how long it waits after one that does not.
+pub(crate) const PAIRS: usize = 32;
+const PAUSE: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// The first pair `read` reads that `holds` — what a test's GPU clock
+/// compares, read back to back — of up to [`PAIRS`], [`PAUSE`] apart;
+/// else every pair read, for the test to say.
+///
+/// 🚨ONE PAIR OF MANY HOLDS, NEVER ONE READ (관제 12-19 00:5x, the fourth
+/// red): the work alone read 31.9 ms as the least of three runs, and 2.5
+/// ms in a body a moment later, on the main PC's GPU in a crate release
+/// run — the other tests on the GPU held it longer than three runs took,
+/// and the test alone held 6 times of 6. A clock a bug makes read short
+/// or long reads so in every pair: none holds.
+pub(crate) fn one_pair_holds<T: Copy>(mut read: impl FnMut() -> T, holds: impl Fn(T) -> bool) -> Result<T, Vec<T>> {
+    let mut pairs = Vec::with_capacity(PAIRS);
+    for _ in 0..PAIRS {
+        let pair = read();
+        if holds(pair) {
+            return Ok(pair);
+        }
+        pairs.push(pair);
+        std::thread::sleep(PAUSE);
+    }
+    Err(pairs)
 }
 
 /// The last error a call of the C ABI left, as the app reads it.
@@ -424,4 +595,41 @@ fn a_submit_that_waited_for_a_tests_own_device_is_the_tests_till_it_is_through()
         assert!(since.elapsed() < Duration::from_secs(120), "held past every submit through");
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+// Work grows till it takes past what a test asks, its first size that
+// does; none where none does, or a run fails.
+#[test]
+fn work_grows_till_it_takes_past_what_is_asked() {
+    use std::time::Duration;
+    let took = |size: u32| Some(Duration::from_millis(u64::from(size) * 10));
+    assert_eq!(grown_past(Duration::from_millis(25), 0..=5, took), Some((3, Duration::from_millis(30))));
+    assert_eq!(grown_past(Duration::from_millis(30), 0..=5, took), Some((3, Duration::from_millis(30))));
+    assert_eq!(grown_past(Duration::from_millis(60), 0..=5, took), None);
+    assert_eq!(last_error(), "the most work took Some(50ms), short of 60ms");
+    assert_eq!(grown_past(Duration::ZERO, 0..=5, |_| None), None);
+}
+
+// The reads end at the first pair that holds, and where none does every
+// pair is told, PAIRS of them.
+#[test]
+fn the_reads_end_at_the_first_pair_that_holds() {
+    let mut reads = 0;
+    let held = one_pair_holds(
+        || {
+            reads += 1;
+            (reads, 3)
+        },
+        |(read, past)| read >= past,
+    );
+    assert_eq!((held, reads), (Ok((3, 3)), 3));
+    let mut reads = 0;
+    let none = one_pair_holds(
+        || {
+            reads += 1;
+            reads
+        },
+        |_| false,
+    );
+    assert_eq!(none, Err((1..=PAIRS).collect()));
 }

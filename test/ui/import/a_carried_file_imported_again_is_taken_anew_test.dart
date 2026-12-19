@@ -36,6 +36,7 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/text/model_vocabulary.dart' show partsOf;
 import 'package:anicel/src/ui/widgets/transport_bar.dart';
 
+import '../../helpers/a_cel_away_a_moment.dart';
 import '../../helpers/fake_pdf_document.dart';
 import '../../helpers/fake_video_backend.dart';
 import '../../helpers/import_warnings.dart';
@@ -434,6 +435,50 @@ void main() {
       await pumpPastTheWaitWindow(tester);
       await tester.pumpAndSettle();
     }
+
+    // 🚨Card an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-
+    // a-read ① (공통 12-18) · -Q3 a (유저 2026-12-17: 「다시 읽기 = 마저
+    // 한다 · 버튼 둘(취소 · 다시 읽기)」). ↩️The exception's own words came
+    // out as a warning, and the rest of the import was left undone.
+    testWidgets('🚨a row the file carried anew draws whose cel would not '
+        'read asks of it before it is drawn — read again once it is back, it '
+        'is drawn', (tester) async {
+      final session = EditorSessionManager(
+        initialProject: createDefaultProject(),
+      );
+      addTearDown(session.dispose);
+      final (:path, :row) = await placeCarried(tester, session);
+      final missing = aCelAwayAMoment(session, row);
+      CanvasSize? pictureSize() =>
+          session.layerById(row)!.mediaReference!.pictureSize;
+      final before = pictureSize();
+      Finder way(String key) =>
+          find.byKey(ValueKey<String>('unread-cel-$key'));
+      await openWindow(tester, session, path);
+
+      await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
+      expect(
+        await settle(tester, () => way('read-again').evaluate().isNotEmpty),
+        isTrue,
+        reason: 'the import asks of the picture',
+      );
+      expect(pictureSize(), before, reason: 'the row not drawn while it asks');
+
+      missing.back();
+      await tester.tap(way('read-again'));
+      expect(
+        await settle(
+          tester,
+          () =>
+              way('read-again').evaluate().isEmpty &&
+              pictureSize() == const CanvasSize(width: 16, height: 16),
+        ),
+        isTrue,
+        reason: 'read, the row is drawn from the file carried anew',
+      );
+      await pumpPastTheWaitWindow(tester);
+      expect(importWarningsButton, findsNothing, reason: 'nothing to warn of');
+    });
 
     testWidgets('🗣️a carried file picked again: the window shows the FILE, '
         'and the press takes it — the pool and the row placed from it are '

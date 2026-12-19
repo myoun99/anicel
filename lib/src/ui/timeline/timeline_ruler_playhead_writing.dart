@@ -292,8 +292,11 @@ Widget timelineRulerStripWithWriting({
             axis: scale.axis,
             child: IgnorePointer(
               // What a tick moves, on the one layer every tick rides (I-22
-              // ③).
+              // ③). 🚨Drawn live: a pick and a hover move it
+              // (a-row-pick-breaks-the-timeline-dock-image, 12-18 —
+              // [TickLayer.alwaysLive]).
               child: TickLayer(
+                alwaysLive: true,
                 child: CustomPaint(key: writingKey, painter: writing),
               ),
             ),

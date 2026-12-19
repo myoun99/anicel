@@ -130,7 +130,13 @@ class TimelineFrameRuler extends StatelessWidget {
         // bare in the grid's layout scope, a step laid that scope out again
         // and repainted the whole panel around them, the layer rail's
         // controls included.
+        // 🚨Drawn live (a-row-pick-breaks-the-timeline-dock-image, 12-18 —
+        // [TickLayer.alwaysLive]): a drag moves them, and the conte's ruler
+        // is built again for every row picked on its rail (its host prints
+        // the rail's row), which lays the layer out again — folded into the
+        // dock's image, the pick took the dock again.
         TickOverlay(
+          alwaysLive: true,
           children: [
             // The のりしろ boundary UNDER the red line: it marks how much is
             // DRAWN, which is a length, while the red line marks where the cut

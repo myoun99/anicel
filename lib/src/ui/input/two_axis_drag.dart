@@ -12,6 +12,8 @@ import '../timeline/timeline_zoom_limits.dart';
 import 'pan_slide.dart';
 import 'pen_friendly_scroll_controller.dart';
 import 'scroller_drive.dart';
+import 'value_control_pointers.dart'
+    show forgetPointerDragStep, markPointerDragStepped;
 import 'wheel_law.dart';
 
 /// 🚨★★A SHEET SCROLLED TWO WAYS IS DRAGGED BOTH WAYS AT ONCE — the
@@ -352,6 +354,7 @@ class _SheetDrag extends PanGestureRecognizer {
     super.addAllowedPointer(event);
     if (event.kind == PointerDeviceKind.touch) {
       _fingers[event.pointer] = event.position;
+      _takeTheFingers();
       _regrip();
     }
   }
@@ -362,9 +365,42 @@ class _SheetDrag extends PanGestureRecognizer {
   @override
   void stopTrackingPointer(int pointer) {
     super.stopTrackingPointer(pointer);
+    forgetPointerDragStep(pointer, by: this);
     if (_fingers.remove(pointer) != null) {
       _regrip();
     }
+  }
+
+  /// Fingers that land TOGETHER are one gesture (PEN-12 #4): two or more
+  /// the drag holds are its, and none of them is a press held for a menu
+  /// or a tooltip — said where a held press asks
+  /// ([markPointerDragStepped]).
+  ///
+  /// 🐛F-506 (검증 12-17, 갤탭): a pinch slower than the long-press time
+  /// opened the frame's press menu under its fingers, and the zoom stopped
+  /// where the menu took them. The pinch held the fingers' arena; a held
+  /// press listens beside the arena and asked only this.
+  void _takeTheFingers() {
+    if (_fingers.length < 2) {
+      return;
+    }
+    for (final finger in _fingers.keys) {
+      markPointerDragStepped(finger, by: this);
+    }
+  }
+
+  /// The drag won the press: it is the pull it already is, and no press
+  /// held for a menu or a tooltip ([markPointerDragStepped]) — on whatever
+  /// part of the sheet it rests, after the sheet moved under it.
+  ///
+  /// 🐛(card a-finger-dragged-off-its-cell-still-opens-the-frame-menu, 검증
+  /// 12-17 갤탭): a finger that pulled the frames and rested opened the
+  /// menu of the cell it had come down on, which the sheet had carried
+  /// under it.
+  @override
+  void acceptGesture(int pointer) {
+    super.acceptGesture(pointer);
+    markPointerDragStepped(pointer, by: this);
   }
 
   @override

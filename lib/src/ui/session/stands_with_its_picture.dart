@@ -8,6 +8,7 @@ import '../../services/playback/frame_demand.dart'
     show DemandedPicture, standingPicturesOf;
 import '../playback/frame_pictures.dart' show FramePictures;
 import '../playback/moves_wait_for_their_pictures.dart';
+import '../playback/picture_failure_report.dart';
 import '../playback/playback_pictures.dart' show PictureState;
 
 /// 🚨★★★A CANVAS THAT STANDS GOES TO A FRAME WITH ITS PICTURE — the law of
@@ -272,13 +273,11 @@ final class _CanvasFrames {
         (_) {},
         onError: (Object error, StackTrace stack) {
           pictures.noteFailure(picture);
-          FlutterError.reportError(
-            FlutterErrorDetails(
-              exception: error,
-              stack: stack,
-              library: 'stands with its picture',
-              context: ErrorDescription('making the frame a move waits for'),
-            ),
+          reportPictureFailure(
+            error,
+            stack,
+            library: 'stands with its picture',
+            doing: 'making the frame a move waits for',
           );
         },
       );

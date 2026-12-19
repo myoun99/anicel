@@ -915,6 +915,25 @@ fn handed_within(most: std::time::Duration) -> i32 {
     }
 }
 
+/// Whether `done` came true within `most`, asked every millisecond.
+///
+/// 🚨A PIN OF WHETHER WORK GOES ON ASKS FOR THE WORK, NOT FOR HOW MUCH OF IT
+/// FITS A SPAN OF THE CLOCK: the crate's gate runs at idle priority, and
+/// beside a wide check it starves — 「9 reads in 100ms with the UI standing」
+/// went red against a reader that never stood (관제 2026-12-17 11:59,
+/// timing-pins-flake-in-the-idle-gate-beside-the-wide-check). A worker that
+/// stands does no work in any span; one starved does it later.
+fn came_within(most: std::time::Duration, done: impl Fn() -> bool) -> bool {
+    let deadline = std::time::Instant::now() + most;
+    while !done() {
+        if std::time::Instant::now() > deadline {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    true
+}
+
 #[test]
 fn the_reader_s_own_thread_hears_the_queue_unasked() {
     let (driver, _turn) = driver();
@@ -1140,16 +1159,18 @@ fn a_ui_that_stands_holding_what_is_kept_never_stands_the_mouse_s_reads() {
     let (_driver, _turn) = driver();
     let window = AppWindow::show();
     let reads = || crate::mouse_kept::READS.load(std::sync::atomic::Ordering::Relaxed);
-    let span = std::time::Duration::from_millis(100);
     crate::points_win::hear(window.0, WM_LBUTTONDOWN, WPARAM(0), LPARAM(0));
     let held = crate::mouse_kept::hold();
     let from = reads();
-    std::thread::sleep(span);
+    // Past the one read that may have been under way as the UI took hold.
+    // ↩️It asked for a read every 8 ms of 100 ms: how often is
+    // `a_held_button_s_history_is_read_well_inside_an_8_khz_mouse_s_64_moves`'s
+    // question; this one is whether the reads go on at all (`came_within`).
+    let read_on = came_within(std::time::Duration::from_secs(2), || reads() - from >= 3);
     let read = reads() - from;
     drop(held);
     crate::points_win::hear(window.0, WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
-    let eight_khz = std::time::Duration::from_millis(8);
-    assert!(span < eight_khz * u32::try_from(read).unwrap(), "{read} reads in {span:?} with the UI standing");
+    assert!(read_on, "{read} reads in 2 s with the UI standing");
 }
 
 #[test]
@@ -1162,12 +1183,13 @@ fn a_ui_that_stands_holding_what_was_heard_never_stands_the_drain() {
     driver.play(&installed(&[queued(1004, 200), queued(1008, 300)]));
     let held = wintab::hold();
     let before = driver.seen().asks;
-    std::thread::sleep(std::time::Duration::from_millis(100));
+    // Whether the drains go on, not how many fit 100 ms (`came_within`).
+    let drained_on = came_within(std::time::Duration::from_secs(2), || driver.seen().asks - before >= 5);
     let asks = driver.seen().asks - before;
     drop(held);
     let count = handed_soon();
     crate::qat_close();
-    assert!(asks >= 5, "{asks} drains in 100 ms with the UI standing");
+    assert!(drained_on, "{asks} drains in 2 s with the UI standing");
     assert_eq!(count, 2, "what was taken while it stood, heard once it was let go");
 }
 
@@ -1187,11 +1209,7 @@ fn what_the_drain_took_while_the_ui_held_what_was_heard_is_heard_at_its_next_rea
     let held = wintab::hold();
     let before = driver.seen().asks;
     crate::receiver::now(crate::receiver::Work::Drain, ASLEEP);
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    while driver.seen().asks == before && std::time::Instant::now() < deadline {
-        std::thread::sleep(std::time::Duration::from_millis(1));
-    }
-    let drained = driver.seen().asks > before;
+    let drained = came_within(std::time::Duration::from_secs(2), || driver.seen().asks > before);
     drop(held);
     let count = handed_within(std::time::Duration::from_millis(200));
     crate::qat_close();
@@ -1226,14 +1244,13 @@ fn the_mouse_s_reads_end_with_the_button() {
     let wait = || std::thread::sleep(std::time::Duration::from_millis(30));
     let before = reads();
     crate::points_win::hear(window.0, WM_LBUTTONDOWN, WPARAM(0), LPARAM(0));
-    wait();
-    let pressed = reads();
+    let read = came_within(std::time::Duration::from_secs(2), || reads() > before);
     crate::points_win::hear(window.0, WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
     // A read already under way ends.
     wait();
     let let_go = reads();
     wait();
-    assert!(pressed > before, "LIVENESS — read while the button was down");
+    assert!(read, "LIVENESS — read while the button was down");
     assert_eq!(reads(), let_go, "read with no button down");
 }
 
@@ -1249,11 +1266,10 @@ fn a_raw_input_stop_leaves_the_receiver_receiving() {
     crate::qpr_stop();
     crate::points_win::hear(window.0, WM_LBUTTONDOWN, WPARAM(0), LPARAM(0));
     let from = reads();
-    std::thread::sleep(std::time::Duration::from_millis(100));
-    let read = reads() - from;
+    let read = came_within(std::time::Duration::from_secs(2), || reads() > from);
     crate::points_win::hear(window.0, WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
     assert_eq!(started, 1, "LIVENESS — Raw Input listened to, and stopped");
-    assert!(read > 0, "read after the stop");
+    assert!(read, "read after the stop");
 }
 
 #[test]

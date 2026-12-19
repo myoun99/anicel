@@ -171,10 +171,14 @@ void main() {
         page: page,
         surfaceOf: (key) => key == cel ? checker : depth,
       );
-      return pixelsOfFrame(
-        frame,
-        Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      // The lens runs apart, answered by the engine's thread.
+      final laid = await tester.runAsync(
+        () => pixelsOfFrameAsLaid(
+          frame,
+          Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+        ),
       );
+      return laid!;
     }
 
     await expectReadWhereItShows(drawn);

@@ -1,0 +1,164 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/playback/cut_composite_structure.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/session/playback_cache_budget.dart';
+
+import '../../helpers/draw_on_current_frame.dart' show inkCel;
+
+/// 🗣️opening-a-cut-holds-the-ui-before-the-band-starts-Q1 = later (유저
+/// 2026-12-18): a ready bar's ask lays no tree. The bar a cut is first
+/// stood on says the tail past its drawings at once, and learns the rest a
+/// chunk at a time between frames — a stretch of nothing between two
+/// blocks turns ready a few frames late. 🔬Why: the bars learned the window
+/// in their paint, 18% of the frame that first stood on a cut (main PC,
+/// profile, S5_BA cuts 352 · 353 · 354).
+///
+/// And an edit — a new cut — keeps the bar it had till the new cut is
+/// learned (the same -Q1: 「새로 알 때까지 앞의 띠를 그대로」), not out and
+/// back on.
+void main() {
+  const canvasSize = CanvasSize(width: 8, height: 8);
+
+  EditorSessionManager bare() => EditorSessionManager(
+    initialProject: Project(
+      id: const ProjectId('project'),
+      name: 'P',
+      createdAt: DateTime.utc(2026),
+      tracks: [
+        Track(
+          id: const TrackId('track'),
+          name: 'T',
+          cuts: [
+            Cut(
+              id: const CutId('cut'),
+              name: '1',
+              duration: 40,
+              canvasSize: canvasSize,
+              layers: [
+                Layer(
+                  id: const LayerId('layer'),
+                  name: 'A',
+                  frames: [Frame(id: const FrameId('a'), duration: 1)],
+                  timeline: {
+                    0: const TimelineExposure.drawing(FrameId('a'), length: 10),
+                    20: const TimelineExposure.drawing(
+                      FrameId('a'),
+                      length: 10,
+                    ),
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  /// Two blocks of one inked cel with a hole between them — frames 10–19
+  /// show nothing — and nothing past frame 30. The blocks wait for their
+  /// picture; the hole and the tail are ready by definition.
+  EditorSessionManager session() {
+    final s = bare();
+    inkCel(
+      s,
+      s.brushFrameKeyForCut(
+        s.requireActiveCut,
+        const LayerId('layer'),
+        const FrameId('a'),
+      ),
+      canvasSize: canvasSize,
+      at: CanvasPoint(x: 4, y: 4),
+      size: 4,
+    );
+    return s;
+  }
+
+  /// The budget under test, held BY ITS OWN TYPE so the mutation campaign
+  /// finds this file as its witness.
+  PlaybackCacheBudget budgetOf(EditorSessionManager s) =>
+      s.playbackRig.playbackCache;
+
+  const theHole = (startIndex: 10, endIndexExclusive: 20, unreadable: false);
+  const theTail = (startIndex: 30, endIndexExclusive: 40, unreadable: false);
+
+  test('🚨the bar a cut is first stood on lays no tree: it says the tail, '
+      'and the hole between the blocks a step aside later', () async {
+    final s = session();
+    addTearDown(s.dispose);
+    final budget = budgetOf(s);
+    var heard = 0;
+    budget.readinessMoved.addListener(() => heard += 1);
+    final laid = debugCompositeStructureFramesResolved;
+
+    expect(budget.playbackReadyRuns(0, 40), [theTail]);
+    expect(
+      debugCompositeStructureFramesResolved - laid,
+      0,
+      reason: 'the ask is a paint\'s: it learns nothing there',
+    );
+
+    await pumpEventQueue(times: 50);
+
+    expect(debugCompositeStructureFramesResolved - laid, 30);
+    expect(heard, greaterThan(0), reason: 'the bars are told to read again');
+    expect(budget.playbackReadyRuns(0, 40), [theHole, theTail]);
+  });
+
+  test('🚨an edit keeps the bar it had till the cut it makes is learned — '
+      'not out and back on', () async {
+    final s = session();
+    addTearDown(s.dispose);
+    final budget = budgetOf(s);
+    budget.playbackReadyRuns(0, 40);
+    await pumpEventQueue(times: 50);
+    expect(budget.playbackReadyRuns(0, 40), [theHole, theTail]);
+    final before = s.requireActiveCut;
+
+    s.layerSwitches.setAllLayersVisibility(false);
+    expect(identical(s.requireActiveCut, before), isFalse, reason: 'a new cut');
+    final laid = debugCompositeStructureFramesResolved;
+
+    expect(
+      budget.playbackReadyRuns(0, 40),
+      [(startIndex: 0, endIndexExclusive: 40, unreadable: false)],
+      reason: 'the spans of the cut before it, each asked of this one — '
+          'every frame hidden shows nothing, so every span is ready',
+    );
+    expect(debugCompositeStructureFramesResolved - laid, 0);
+    expect(
+      knownCompositeStructureSpansIn(
+        s.requireActiveCut,
+        start: 0,
+        end: 40,
+      ).learned,
+      isFalse,
+      reason: '⛔CONTROL: what the bar said was not learned of this cut',
+    );
+
+    await pumpEventQueue(times: 50);
+
+    expect(knownCompositeStructureSpansIn(
+      s.requireActiveCut,
+      start: 0,
+      end: 40,
+    ).learned, isTrue);
+    expect(
+      budget.playbackReadyRuns(0, 40),
+      [(startIndex: 0, endIndexExclusive: 40, unreadable: false)],
+    );
+  });
+}

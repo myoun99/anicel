@@ -703,7 +703,6 @@ class _StoryboardRowsAndLabels {
   /// can do is a gesture on the strip (grips size the span, a press opens
   /// its term dialog).
   _RailLabel _transitionLabelOf(Track track, {bool chromeless = false}) {
-    final widget = _state.widget;
     final layer = track.transitionLayer;
     return (
       piece: _StoryboardRailHead(
@@ -711,7 +710,6 @@ class _StoryboardRowsAndLabels {
         rowId: layer.id,
         chromeless: chromeless,
         layer: layer,
-        active: widget.selectedRow == LayerRowAddress(layer.id),
         fxState: LayerFxState.on,
         metrics: _headMetrics(_state._rowHeights.transition),
         big: _state._railRows._standsBig(layer),
@@ -953,7 +951,6 @@ class _StoryboardRowsAndLabels {
         rowId: rowId,
         chromeless: chromeless,
         layer: head.layer,
-        active: widget.selectedRow == LayerRowAddress(rowId),
         // Its twirl — the timeline's camera row's — opens the row's lanes
         // under it (I-73 ④ⓔ): the camera's, which every camera has.
         hasLanes: true,
@@ -1029,7 +1026,6 @@ class _StoryboardRowsAndLabels {
     kind: row.kind,
     keyName: row.keyName,
     name: row.name,
-    active: _state.widget.selectedRow == LayerRowAddress(row.id),
     height: row.height,
     onSelectLayer: _state.widget.onSelectLayer,
     onSettledPress: _state.widget.onSettledPress,
@@ -1142,7 +1138,6 @@ class _StoryboardRowsAndLabels {
       // one level per 공정 folder above the row (I-99).
       depth: attachFolderLevelsAbove(head.row, head.cut.layers),
       layer: head.row,
-      active: widget.selectedRow == LayerRowAddress(rowId),
       // Its twirl — the timeline row's — opens the row's lanes under it
       // (I-73 ④ⓔ), the rows at its seat in every cut as one; a row riding
       // the conte opens its own (I-99), as on the timeline.
@@ -1204,24 +1199,31 @@ class _StoryboardRowsAndLabels {
   /// through the session's edge-drag form while a grip is held.
   Widget transitionStripRow(Track track) {
     final height = _state._railRows._transitionExtent(track);
-    KeptPiece row(Layer layer) => _StoryboardTransitionRow(
-      trackId: track.id,
-      layer: _state.widget.transitionRowShown?.call(track, layer) ?? layer,
-      height: height,
-      frameGeometry: _state._windowedFrameGeometry,
-      windowIsStill: true,
-      windowBucket: _state._horizontalWindowBucket,
-      showSeconds: _state.widget.showSeconds,
-      projectFrameRate: _state.widget.projectFrameRate,
-      defById: _state.widget.transitionDefById,
-      crossingTooltip: _state.widget.transitionCrossingTooltip,
-      commaDrag: _state.widget.transitionCommaDrag,
-      onRowFramePress: _state.widget.onRowFramePress,
-      onEditSpan: _state.widget.onEditTransitionSpan,
-      // The SE rows' selection bundle, unchanged: one rail, one range verb.
-      select: _state.widget.seSelect,
-      railSweepAt: _state._railRows._railSweepOn(track.id),
-    );
+    KeptPiece row(Layer layer) {
+      final shown =
+          _state.widget.transitionRowShown?.call(track, layer) ?? layer;
+      return _StoryboardTransitionRow(
+        trackId: track.id,
+        layer: shown,
+        height: height,
+        frameGeometry: _state._windowedFrameGeometry,
+        windowIsStill: true,
+        windowBucket: _state._horizontalWindowBucket,
+        showSeconds: _state.widget.showSeconds,
+        projectFrameRate: _state.widget.projectFrameRate,
+        defById: _state.widget.transitionDefById,
+        crossingTooltip: _state.widget.transitionCrossingTooltip,
+        commaDrag: _state.widget.transitionCommaDrag,
+        onRowFramePress: _state.widget.onRowFramePress,
+        onEditSpan: _state.widget.onEditTransitionSpan,
+        // The SE rows' selection bundle, unchanged: one rail, one range
+        // verb. Its moves walk this row alone — a transition span has no
+        // sibling row to land on (C1, [_StoryboardTransitionRow]).
+        band: _state._railRows._bandOn(track, [
+          TimelineDisplayRow.layer(shown, layerIndex: 0),
+        ]),
+      );
+    }
     // The SE strips' gate, as is: a grip or a move publishes the row's two
     // forms on the one channel, and this strip — the track axis — draws the
     // GLOBAL one while the cut's rows draw the projection.
@@ -1301,7 +1303,6 @@ class _StoryboardRowsAndLabels {
         rowId: layer.id,
         chromeless: chromeless,
         layer: layer,
-        active: widget.selectedRow == LayerRowAddress(layer.id),
         fxState: widget.layerFxStateOf?.call(layer.id) ?? LayerFxState.on,
         metrics: _headMetrics(_state._rowHeights.se),
         big: _state._railRows._standsBig(layer),

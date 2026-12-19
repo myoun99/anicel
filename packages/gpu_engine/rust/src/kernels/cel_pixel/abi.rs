@@ -19,7 +19,7 @@ mod told_tests;
 
 use std::sync::Arc;
 
-use crate::device::{Engine, let_go};
+use crate::device::{Engine, let_go, let_go_unwaited};
 use crate::fail;
 use crate::kernels::composite::abi::MaskPlane;
 use crate::kernels::composite::{Named, TileSet};
@@ -399,12 +399,17 @@ impl Held for HeldRun {
     }
 }
 
+/// Lets `passed` go, the caller waiting for none of it, as
+/// `gpu_engine_chain_read_free` lets go of what a step read: it is freed
+/// once its tiles are landed, a cel at a time of a verb over many, and
+/// counts nothing.
+///
 /// # Safety
-/// `passed` came from `gpu_engine_cel_pixels_run`.
+/// `passed` came from `gpu_engine_cel_pixels_run`, and is let go of once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_cel_passed_free(passed: *mut Passed) {
     // SAFETY: see the function's contract.
-    unsafe { let_go(passed) };
+    unsafe { let_go_unwaited(passed) };
 }
 
 /// How many tiles the pass walked.

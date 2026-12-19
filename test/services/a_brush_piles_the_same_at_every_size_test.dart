@@ -31,7 +31,8 @@ import 'package:anicel/src/services/brush_dab_share.dart';
 import 'package:anicel/src/services/brush_preset_defaults.dart';
 import 'package:anicel/src/services/brush_tip_mask_defaults.dart';
 import 'package:anicel/src/services/brush_tip_stamp_cache.dart';
-import 'package:anicel/src/ui/brush/brush_stroke_preview_cache.dart';
+
+import '../helpers/a_swatch_baked.dart';
 import '../helpers/surface_rgba_in_place.dart';
 
 BrushDab _dab(
@@ -255,7 +256,7 @@ void main() {
   });
 
   test('the swatch piles the same at every row height — it lays its dabs '
-      'as the canvas does', () {
+      'as the canvas does', () async {
     // A swatch's nib is 0.62 of its row: a 40px row draws a 25px nib and a
     // 140px row an 87px one, both about a pixel a dab.
     final settings = BrushSettings(
@@ -264,12 +265,10 @@ void main() {
       flow: 0.1,
       spacing: BrushShape.minSpacing,
     );
-    double strongest(int height) =>
-        rasterizeBrushStrokeSample(settings, height * 3, height).reduce(
-          math.max,
-        ) /
+    Future<double> strongest(int height) async =>
+        (await swatchAlpha(settings, height * 3, height)).reduce(math.max) /
         255.0;
-    expect(strongest(140), closeTo(strongest(40), 0.1));
+    expect(await strongest(140), closeTo(await strongest(40), 0.1));
   });
 
   group('who lays whole', () {

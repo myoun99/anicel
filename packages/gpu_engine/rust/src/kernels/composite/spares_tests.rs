@@ -98,6 +98,38 @@ fn a_new_spare_is_made_a_step_up_within_what_a_binding_takes() {
     assert_eq!(spares.made(), 1);
 }
 
+// 🚨The spares' books are held through no wait (spares.rs `HeldIdle`): a
+// test writing over the spares kept, its write waiting for the engine's
+// thread, while a body there brings one home stands neither off, and what
+// it wrote over is kept again beside what came home (a lane's landing
+// gate, 2026-12-18: the two stood each other off).
+#[test]
+fn spares_written_over_while_a_body_brings_one_home_stand_nothing_off() {
+    let engine = an_engine_of_its_own();
+    let home = engine.spares.out(&engine, 1);
+    drop(engine.spares.out(&engine, 2));
+    let (go, held) = std::sync::mpsc::channel::<()>();
+    let (done, brought) = std::sync::mpsc::channel();
+    engine.posted(move || {
+        held.recv().ok()?;
+        drop(home);
+        done.send(()).ok()
+    });
+    let (wrote, written) = std::sync::mpsc::channel();
+    let writing = engine.clone();
+    std::thread::spawn(move || {
+        writing.spares.scribble(&writing);
+        wrote.send(()).expect("heard");
+    });
+    // The write waits for the engine's thread, the body there for this.
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    go.send(()).expect("the body waits");
+    let within = std::time::Duration::from_secs(20);
+    brought.recv_timeout(within).expect("the body brought its spare home");
+    written.recv_timeout(within).expect("the spares kept were written over");
+    assert_eq!(engine.spares.bytes(), 3 * TILE_BYTES, "kept: what was written over, and what came home");
+}
+
 // A take in no compose is no compose's: the next compose to end, having
 // taken none itself, lets go of none for it.
 #[test]
@@ -396,7 +428,7 @@ fn a_read_holds_the_buffer_it_keeps_from_the_walks_after_it() {
     let own = Own { engine: &engine, composite: &composite };
     let laying = Laying::on(&engine, &[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
     let read = ChainRead::default();
-    let op = Op::Read { read: read.clone(), rows: Vec::new() };
+    let op = Op::Read { read: read.clone(), rows: Vec::new(), map: None, unrounded: false };
     let reading = [Chained { ops: vec![op], rect: RECT, held: None }];
     let base = row(0, (0, 0), WHOLE, NORMAL);
     let over = |set| [base, chained(row(set, (0, 0), WHOLE, NORMAL), 0)];
@@ -431,7 +463,7 @@ fn a_hold_keeps_the_buffer_a_read_handed_on_once_the_read_is_gone() {
     let held = HeldChains::default();
     // A read of its own each walk: gone as the walk's chains are.
     let reading = || {
-        let op = Op::Read { read: ChainRead::default(), rows: Vec::new() };
+        let op = Op::Read { read: ChainRead::default(), rows: Vec::new(), map: None, unrounded: false };
         [Chained { ops: vec![op], rect: RECT, held: Some((&held, 5)) }]
     };
     let base = row(0, (0, 0), WHOLE, NORMAL);

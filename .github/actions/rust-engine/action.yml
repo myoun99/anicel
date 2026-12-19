@@ -74,7 +74,8 @@ runs:
     # the seedless 11-06 shards spent 14-20 s — Wasmtime's cold build, on
     # the shards that decide the run.
     #
-    # Two ways back from cold, by the key:
+    # Three ways back from cold, by the key — its toolchain, its lock, its
+    # engine files:
     # - the same engine files (the hook's and the crate's, every file the
     #   hook reads but the target folders) restore the whole folder, and the
     #   hook finds its library among the folder's copies, which it matches
@@ -87,7 +88,17 @@ runs:
     #   this said 「a fresh checkout's files are newer than any build, so
     #   cargo builds the engine's own crates again either way」 — and the
     #   vendored wgpu-hal took wgpu-core and wgpu with it, 43-71 s of every
-    #   shard (the script's head says how it was measured).
+    #   shard (the script's head says how it was measured);
+    # - another lock restores the newest folder of the same toolchain: cargo
+    #   builds the crates whose version or features moved, and the engine's
+    #   own as above. ↩️Till 2026-12-18 the lock was the key's first part,
+    #   so a bundle that changed it found no folder at all — 1512, 1513 and
+    #   1515, every one of its six Linux shards and its master keep cold
+    #   (「Cache not found」 in each; card ci-shards-build-the-engine-cold,
+    #   보드/인프라 that day), three bundles of six. ⛔Not across a
+    #   toolchain: another rustc names every build anew, and the old set
+    #   would be kept along with the new one for nothing. What a lock leaves
+    #   behind, the keep job's floor takes out (tool/build_floor.sh).
     #
     # One writer, master's (ci.yml's engine-target job): a pull request's
     # cache is that request's alone. Linux only for now — its shards are the
@@ -97,16 +108,18 @@ runs:
       uses: actions/cache/restore@v4
       with:
         path: packages/gpu_engine/rust/target-hook
-        key: engine-target-${{ runner.os }}-${{ hashFiles('packages/gpu_engine/rust/Cargo.lock', 'packages/gpu_engine/rust/rust-toolchain.toml') }}-${{ hashFiles('packages/gpu_engine/hook/**', 'packages/gpu_engine/rust/**', '!packages/gpu_engine/rust/target*/**') }}
+        key: engine-target-${{ runner.os }}-${{ hashFiles('packages/gpu_engine/rust/rust-toolchain.toml') }}-${{ hashFiles('packages/gpu_engine/rust/Cargo.lock') }}-${{ hashFiles('packages/gpu_engine/hook/**', 'packages/gpu_engine/rust/**', '!packages/gpu_engine/rust/target*/**') }}
         restore-keys: |
-          engine-target-${{ runner.os }}-${{ hashFiles('packages/gpu_engine/rust/Cargo.lock', 'packages/gpu_engine/rust/rust-toolchain.toml') }}-
+          engine-target-${{ runner.os }}-${{ hashFiles('packages/gpu_engine/rust/rust-toolchain.toml') }}-${{ hashFiles('packages/gpu_engine/rust/Cargo.lock') }}-
+          engine-target-${{ runner.os }}-${{ hashFiles('packages/gpu_engine/rust/rust-toolchain.toml') }}-
     - if: inputs.target == 'keep'
       uses: actions/cache@v4
       with:
         path: packages/gpu_engine/rust/target-hook
-        key: engine-target-${{ runner.os }}-${{ hashFiles('packages/gpu_engine/rust/Cargo.lock', 'packages/gpu_engine/rust/rust-toolchain.toml') }}-${{ hashFiles('packages/gpu_engine/hook/**', 'packages/gpu_engine/rust/**', '!packages/gpu_engine/rust/target*/**') }}
+        key: engine-target-${{ runner.os }}-${{ hashFiles('packages/gpu_engine/rust/rust-toolchain.toml') }}-${{ hashFiles('packages/gpu_engine/rust/Cargo.lock') }}-${{ hashFiles('packages/gpu_engine/hook/**', 'packages/gpu_engine/rust/**', '!packages/gpu_engine/rust/target*/**') }}
         restore-keys: |
-          engine-target-${{ runner.os }}-${{ hashFiles('packages/gpu_engine/rust/Cargo.lock', 'packages/gpu_engine/rust/rust-toolchain.toml') }}-
+          engine-target-${{ runner.os }}-${{ hashFiles('packages/gpu_engine/rust/rust-toolchain.toml') }}-${{ hashFiles('packages/gpu_engine/rust/Cargo.lock') }}-
+          engine-target-${{ runner.os }}-${{ hashFiles('packages/gpu_engine/rust/rust-toolchain.toml') }}-
     - if: inputs.target != ''
       shell: bash
       run: bash tool/engine_target_times.sh
