@@ -43,7 +43,7 @@ use super::{
     Budget, Composite, Lent, MadeOf, NORMAL, Nesting, Placed, Plan, Step, TILE_BYTES, TileAt, TileSet,
 };
 use crate::device::{Encoding, Engine};
-use crate::kernels::shared::tiles_a_page;
+use crate::kernels::shared::{Copied, copied, tiles_a_page};
 
 /// The steps a picture made again walks — counted once for each tile they
 /// are walked over — from which on what stands still of it is worth
@@ -331,7 +331,8 @@ impl Halves {
             let bytes = 2 * page.held as u64 * TILE_BYTES;
             engine.on_thread(|| {
                 let mut encoding = Encoding::new(engine);
-                encoding.encoder().copy_buffer_to_buffer(page.on.buffer(), 0, grown.buffer(), 0, bytes);
+                let grown = Copied { from: (page.on.buffer(), 0), into: (grown.buffer(), 0), bytes };
+                copied(encoding.encoder(), [grown]);
                 encoding.submit();
             });
             (page.on, page.room) = (grown, room);
