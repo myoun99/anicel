@@ -284,4 +284,38 @@ void main() {
       }, skip: held && !Platform.isWindows); // A lock refuses a read there.
     }
   }
+
+  // The frame a step goes to is made for the move (`StandsWithItsPicture`),
+  // which notes what it could not make; this one no move asks for.
+  testWidgets('🚨a frame the canvas makes itself — a row shown again where it '
+      'stands — is back on the canvas once the held file reads', (tester) async {
+    final back = await pump(tester, row: const FrameId('o0'), held: true);
+    await nothingElseThrows(() async {
+      final session = sessionOf(tester);
+      session.layerSwitches.toggleLayerVisibility(under);
+      session.selectFrameIndex(1);
+      await tester.pump();
+      expect(
+        await settleAsync(tester, () => nothingOnItsWay(tester)),
+        isTrue,
+        reason: 'LIVENESS: the frame without the row stands',
+      );
+      expect(find.byKey(pill), findsNothing, reason: '⛔premise: not asked');
+
+      session.layerSwitches.toggleLayerVisibility(under);
+      await tester.pump();
+      expect(
+        await settleAsync(tester, () => find.byKey(pill).evaluate().isNotEmpty),
+        isTrue,
+        reason: 'LIVENESS: the canvas asked for it, and it would not read',
+      );
+      expect(await inkOnScreen(tester), isFalse, reason: '⛔premise');
+
+      back();
+      await tester.pump(const Duration(seconds: 2));
+      final shown = await inkComesOnScreen(tester);
+      expect(find.byKey(pill), findsNothing, reason: 'it reads');
+      expect(shown, isTrue, reason: 'the picture is back');
+    });
+  }, skip: !Platform.isWindows); // A lock refuses a read on Windows.
 }
