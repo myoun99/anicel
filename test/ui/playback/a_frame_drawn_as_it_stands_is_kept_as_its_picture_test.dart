@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -388,39 +387,6 @@ void main() {
     await tester.pump();
 
     expect(canvas.store.holds(first), isFalse);
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('🚨a frame the canvas itself gave up on for a cel refused this '
-      'moment is made once that cel reads', (tester) async {
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final canvas = standing(anOverlay());
-    final pictures = canvas.run.pictures;
-    await itsToolsOpen(tester, pictures.store);
-    final cels = pictures.layerImages.frameStore;
-    final kept = File(cels.bakedSnapshotForSave().cold[unread]!.filePath);
-    final away = kept.renameSync('${kept.path}.away');
-    final tree = treeOf(drawn: unread);
-    final key = pictures.keyOfStack(tree, frame);
-    final reported = FlutterError.onError;
-    FlutterError.onError = (_) {};
-    addTearDown(() => FlutterError.onError = reported);
-    await tester.pumpWidget(shown(canvas.run, canvas.live, tree));
-    expect(
-      await settleAsync(tester, () => pictures.gaveUpAt(key)),
-      isTrue,
-      reason: '⛔premise: its own making threw',
-    );
-    FlutterError.onError = reported;
-
-    away.renameSync(kept.path);
-    // As the app reads it again: the store, then its note taken back.
-    expect(cels.bakedSurfaceOrNull(unread), isNotNull);
-    pictures.layerImages.unreadable.clear(unread);
-
-    expect(pictures.keyOfStack(tree, frame), key, reason: 'the cel it was');
-    expect(await handed(tester, canvas, tree), key);
     await tester.pumpWidget(const SizedBox());
   });
 

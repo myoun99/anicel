@@ -149,9 +149,14 @@ void main() {
   }
 
   /// The app up standing on [row] at the first frame, the under row's
-  /// second cel parked in the run's room with its file away a moment (a
-  /// volume that blinked). Answers how to bring it back.
-  Future<void Function()> pump(WidgetTester tester, {required FrameId row}) async {
+  /// second cel parked in the run's room with its file [held] by another
+  /// this moment, or away (a volume that blinked). Answers how to bring it
+  /// back.
+  Future<void Function()> pump(
+    WidgetTester tester, {
+    required FrameId row,
+    bool held = false,
+  }) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.binding.setSurfaceSize(const Size(1700, 900));
@@ -171,11 +176,24 @@ void main() {
     );
     parkCold(store, {cel: inkedLike(like)});
     final park = File(store.bakedSnapshotForSave().cold[cel]!.filePath);
-    final away = park.renameSync('${park.path}.away');
-    void back() {
-      if (away.existsSync()) {
-        away.renameSync(park.path);
-      }
+    final void Function() back;
+    if (held) {
+      final hold = park.openSync(mode: FileMode.append)
+        ..lockSync(FileLock.exclusive);
+      var letGo = false;
+      back = () {
+        if (!letGo) {
+          letGo = true;
+          hold.closeSync();
+        }
+      };
+    } else {
+      final away = park.renameSync('${park.path}.away');
+      back = () {
+        if (away.existsSync()) {
+          away.renameSync(park.path);
+        }
+      };
     }
 
     addTearDown(back);
@@ -216,13 +234,19 @@ void main() {
       expect(find.byKey(pill), findsNothing);
     });
 
-    for (final (reads, byTheApp) in const [
-      ('the app read it again', true),
-      ('another reader read it', false),
+    // ⚠️Held and gone are two roads: the frame of a held file's cel is
+    // given up on whole, its cel noted nowhere; the frame of one whose file
+    // is gone is made without it (`FramePictures.drawingNow`). The release
+    // above held it.
+    for (final (reads, held, byTheApp) in const [
+      ('whose file was held is back on the canvas once the app', true, true),
+      ('whose file was held is back on the canvas once another', true, false),
+      ('whose file was gone is back on the canvas once the app', false, true),
+      ('whose file was gone is back on the canvas once another', false, false),
     ]) {
-      testWidgets('🚨a picture of $stands that would not read is back on the '
-          'canvas once $reads, nothing stepped to', (tester) async {
-        final back = await pump(tester, row: row);
+      testWidgets('🚨a picture of $stands $reads read it, nothing stepped '
+          'to', (tester) async {
+        final back = await pump(tester, row: row, held: held);
         await nothingElseThrows(() async {
           final session = sessionOf(tester);
           session.selectFrameIndex(1);
@@ -257,7 +281,7 @@ void main() {
           expect(find.byKey(pill), findsNothing, reason: 'it reads');
           expect(shown, isTrue, reason: 'the picture is back');
         });
-      });
+      }, skip: held && !Platform.isWindows); // A lock refuses a read there.
     }
   }
 }
