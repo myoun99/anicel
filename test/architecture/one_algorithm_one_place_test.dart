@@ -1063,8 +1063,12 @@ import '../../tool/refactor/clone_scan.dart';
 /// `bringFxPresetFile | bringSheetFormFile`: the palettes and the shortcut
 /// presets came to the same door and made it four, so a preset file has one
 /// way in (`bringPresetFile`).
+/// 71 → 69 (2026-12-21, clip-studios-ten-papers). 🔬`clones.dart` on the
+/// lane over master (`7c14b9f39`), 69 — of them one gone, none added here:
+/// `_textureModeOf | _textureModeOf`, the pair the near copies tell of
+/// below.
 void main() {
-  const ceiling = 71;
+  const ceiling = 69;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',
@@ -1607,8 +1611,15 @@ final _bodies = cloneBodies('lib');
 /// — `fxPresetShelf | sheetFormShelf` (70%): an fx preset's and a layer
 /// colour's kinds go out and come in through the one window's doors, so
 /// what each shelf still says is its own library and its own words.
+/// 189 → 188 (2026-12-21, clip-studios-ten-papers). 🔬`near_clones.dart
+/// --top 1000` on the lane over master (`7c14b9f39`): one gone, none
+/// added — `_textureModeOf | _textureModeOf` (78%), the Photoshop
+/// reader's and the Clip Studio one's. Clip Studio's ways of a paper are
+/// the app's own by number now, and Photoshop's say which of them were not
+/// compared, so the two are no more alike; both keep their ⛔SECOND
+/// comment, the law being one still.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 189;
+  const ceiling = 188;
 
   test(
     'near-miss copies across bodies do not grow past their count',
