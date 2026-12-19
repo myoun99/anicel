@@ -114,6 +114,19 @@ const DAB_DENSITY: u32 = 28u;
 const DAB_HALF_ACROSS: u32 = 29u;
 const DAB_HALF_DOWN: u32 = 30u;
 const DAB_AREA: u32 = 31u;
+// The stretch of the stroke a dab sweeps (`dab_source`): how many stamps
+// are laid along it, as far apart as the first is from where it starts —
+// one, where it stands; where it starts off the centre, in 1/256 px; how
+// far apart they lie, in 2^-23 of the way; the size the stretch starts at,
+// in 1/32768 of the dab's; and the most a distance in the tip's own frame
+// changes from one stamp to the next, its rounding in it — over 0
+// (mod.rs's `Sweep::moves`).
+const DAB_STAMPS: u32 = 33u;
+const DAB_BACK_X: u32 = 34u;
+const DAB_BACK_Y: u32 = 35u;
+const DAB_APART: u32 = 36u;
+const DAB_START_SIZE: u32 = 37u;
+const DAB_MOVES: u32 = 38u;
 
 // A dab's flags, the ones this kernel reads (mod.rs's, beside `Dab`; the
 // numbers were the C dab kernel's QA_DAB_FLAG_* and outlived it).
@@ -126,6 +139,57 @@ const DAB_SECOND: u32 = 256u;
 const NO_TABLE: u32 = 0xffffffffu;
 // What dab_source gives where a dab lays nothing: no alpha is as high.
 const NOTHING: u32 = 0xffffffffu;
+
+// A dab's shape as its record has it, read once for every stamp it lays:
+// what a round tip and a bitmap one share, the round one's own, the
+// bitmap's own — the other's left at 0, unread.
+// 🔬READ ONCE, NOT AT EACH USE (F-725, 2026-12-19): the plan's words came
+// one after another, some twenty a dab — 📏a dab 100 px across was 80 µs
+// on the Galaxy Tab, and a stamp more of a dab's sweep is its place and
+// its tables' words alone.
+struct DabShape {
+  cos: i32,
+  sin: i32,
+  inverse: u32,
+  major: u32,
+  minor: u32,
+  inner: i32,
+  scale: u32,
+  point: u32,
+  row: u32,
+  coverage: u32,
+  pile: u32,
+  tip: u32,
+  side: u32,
+  half_across: u32,
+  half_down: u32,
+  area: Wide,
+}
+
+fn dab_shape(at: u32, flags: u32) -> DabShape {
+  var shape: DabShape;
+  shape.cos = bitcast<i32>(plan[at + DAB_COS]);
+  shape.sin = bitcast<i32>(plan[at + DAB_SIN]);
+  shape.inverse = plan[at + DAB_INVERSE];
+  shape.major = plan[at + DAB_MAJOR];
+  shape.minor = plan[at + DAB_MINOR];
+  shape.tip = NO_TABLE;
+  if ((flags & DAB_ROUND) != 0u) {
+    shape.inner = bitcast<i32>(plan[at + DAB_INNER]);
+    shape.scale = plan[at + DAB_SCALE];
+    shape.point = plan[at + DAB_POINT];
+    shape.row = plan[at + DAB_ROW];
+    shape.coverage = plan[at + DAB_COVERAGE];
+    shape.pile = plan[at + DAB_PILE];
+  } else {
+    shape.tip = plan[at + DAB_TIP];
+    shape.side = plan[at + DAB_SIDE];
+    shape.half_across = plan[at + DAB_HALF_ACROSS];
+    shape.half_down = plan[at + DAB_HALF_DOWN];
+    shape.area = Wide(plan[at + DAB_AREA], plan[at + DAB_AREA + 1u]);
+  }
+  return shape;
+}
 
 // low to high by f15/32768, rounded — every table read's last step. Signed:
 // a table may fall. |high - low|·32767 stays under 2^31.
@@ -151,9 +215,9 @@ fn dab_shrunk(d: i32, shift: u32) -> i32 {
 // bits of the way to the one after, cut. The distance is under 2^15 and the
 // scale under 2^17, so their product stays in u32; the point is 15 or more
 // (mod.rs refuses a table finer than that).
-fn dab_entry(at: u32, distance: u32) -> vec2<u32> {
-  let position = distance * plan[at + DAB_SCALE];
-  let point = plan[at + DAB_POINT];
+fn dab_entry(shape: DabShape, distance: u32) -> vec2<u32> {
+  let position = distance * shape.scale;
+  let point = shape.point;
   return vec2<u32>(position >> point, (position >> (point - 15u)) & 0x7fffu);
 }
 
@@ -168,25 +232,21 @@ fn dab_square(table: u32, row: u32, across: vec2<u32>, down: vec2<u32>) -> u32 {
 }
 
 // (dx, dy) in the tip's own frame: turned, its minor axis stretched to the
-// major — or nothing past the tip: either axis past the major's reach. The minor is first held to its own reach,
-// which keeps the stretch's product in u32. |dx|, |dy| are under the guard,
-// under 2^15, so each product of the turn stays under 2^30. A circle turns
-// by nothing and stretches by 1 (cos 32768, sin 0, inverse 65536), and
-// comes out as it went in, to the bit.
-fn dab_turned(at: u32, dx: i32, dy: i32) -> vec3<i32> {
-  let cos = bitcast<i32>(plan[at + DAB_COS]);
-  let sin = bitcast<i32>(plan[at + DAB_SIN]);
-  let u = (dx * cos - dy * sin + 16384) >> 15u;
-  let v = (dx * sin + dy * cos + 16384) >> 15u;
-  let major = plan[at + DAB_MAJOR];
-  if (u32(abs(u)) > major || u32(abs(v)) > plan[at + DAB_MINOR]) {
-    return vec3<i32>(0, 0, 0);
-  }
-  let stretched = (u32(abs(v)) * plan[at + DAB_INVERSE] + 32768u) >> 16u;
-  if (stretched > major) {
-    return vec3<i32>(0, 0, 0);
-  }
-  return vec3<i32>(u, select(i32(stretched), -i32(stretched), v < 0), 1);
+// major — and how far past the tip it lies, either axis past the major's
+// reach: over 0, and nothing is laid there. The minor is first held to its
+// own reach, which keeps the stretch's product in u32. |dx|, |dy| are under
+// the guard, under 2^15, so each product of the turn stays under 2^30. A
+// circle turns by nothing and stretches by 1 (cos 32768, sin 0, inverse
+// 65536), and comes out as it went in, to the bit.
+fn dab_turned(shape: DabShape, dx: i32, dy: i32) -> vec3<i32> {
+  let u = (dx * shape.cos - dy * shape.sin + 16384) >> 15u;
+  let v = (dx * shape.sin + dy * shape.cos + 16384) >> 15u;
+  let major = i32(shape.major);
+  let minor = i32(shape.minor);
+  let down = abs(v);
+  let stretched = i32((u32(min(down, minor)) * shape.inverse + 32768u) >> 16u);
+  let past = max(max(abs(u) - major, down - minor), stretched - major);
+  return vec3<i32>(u, select(stretched, -stretched, v < 0), past);
 }
 
 // Where u lands on a bitmap tip of `side` texels over [-radius, radius]:
@@ -213,12 +273,13 @@ fn dab_tip_texel(tip: u32, side: u32, column: u32, row: u32) -> u32 {
 // the row, then down — or over its box. ↩️The app's Dart read it so too
 // (`sampleBrushTipMaskCoverage` · `sampleBrushTipMaskBoxed`) till
 // 2026-12-17.
-fn dab_tip(at: u32, tip: u32, u: i32, v: i32) -> u32 {
-  if (plan[at + DAB_HALF_ACROSS] != 0u) {
-    return dab_tip_boxed(at, tip, u, v);
+fn dab_tip(shape: DabShape, u: i32, v: i32) -> u32 {
+  if (shape.half_across != 0u) {
+    return dab_tip_boxed(shape, u, v);
   }
-  let radius = plan[at + DAB_MAJOR];
-  let side = plan[at + DAB_SIDE];
+  let tip = shape.tip;
+  let radius = shape.major;
+  let side = shape.side;
   let x = dab_texel(u, radius, side);
   let y = dab_texel(v, radius, side);
   let top = dab_lerp(
@@ -252,11 +313,12 @@ fn dab_tip(at: u32, tip: u32, u: i32, v: i32) -> u32 {
 //
 // The sum is exact — the takes 2^-31 a unit, their products on wide.wgsl's
 // words — and rounds once, as it is shared over the box's area.
-fn dab_tip_boxed(at: u32, table: u32, u: i32, v: i32) -> u32 {
-  let radius = plan[at + DAB_MAJOR];
-  let side = plan[at + DAB_SIDE];
-  let half_across = plan[at + DAB_HALF_ACROSS];
-  let half_down = plan[at + DAB_HALF_DOWN];
+fn dab_tip_boxed(shape: DabShape, u: i32, v: i32) -> u32 {
+  let table = shape.tip;
+  let radius = shape.major;
+  let side = shape.side;
+  let half_across = shape.half_across;
+  let half_down = shape.half_down;
   let across = dab_axis(dab_texel(u, radius, side), half_across, side);
   let down = dab_axis(dab_texel(v, radius, side), half_down, side);
   var sum: Wide128;
@@ -269,8 +331,7 @@ fn dab_tip_boxed(at: u32, table: u32, u: i32, v: i32) -> u32 {
   // texel² a unit: a level's 257 of the sum over 2^32 of the area. The 32
   // bits dropped move it under 257 / area of a unit, the area never under
   // 64² (mod.rs `box_half`).
-  let area = Wide(plan[at + DAB_AREA], plan[at + DAB_AREA + 1u]);
-  return wide128_divr(wide_times_u32(sum.yz, 257u), area, 16u).x;
+  return wide128_divr(wide_times_u32(sum.yz, 257u), shape.area, 16u).x;
 }
 
 // What a box takes of the tip, 2^-62 a unit: each row part's take of what
@@ -494,41 +555,45 @@ fn dab_paper(tile: u32, lx: u32, ly: u32) -> u32 {
   );
 }
 
-// What a round tip lays at (u, v) and what of it piles — the pile read
-// only where the tip holds an edge (DAB_EDGE_HELD), and 0 elsewhere, as
-// the C engine leaves it.
-fn dab_round(at: u32, flags: u32, u: i32, v: i32) -> vec2<u32> {
-  let reach = plan[at + DAB_MAJOR];
+// What a round tip lays at (u, v), what of it piles — the pile read only
+// where the tip holds an edge (DAB_EDGE_HELD), and 0 elsewhere, as the C
+// engine leaves it —, and of how many stamps from this one on that is
+// known (`dab_source`), each moving (u, v) by `moves` at the most.
+fn dab_round(shape: DabShape, flags: u32, u: i32, v: i32, moves: u32) -> vec3<u32> {
+  let reach = shape.major;
   let across = u32(abs(u));
   let down = u32(abs(v));
   let held = (flags & DAB_EDGE_HELD) != 0u;
-  let row = plan[at + DAB_ROW];
+  let row = shape.row;
   if (row != 0u) {
     // A small circle, read by its square's whole area at (|dx|, |dy|).
-    let i = dab_entry(at, across);
-    let j = dab_entry(at, down);
+    let i = dab_entry(shape, across);
+    let j = dab_entry(shape, down);
     var pile = 0u;
     if (held) {
-      pile = dab_square(plan[at + DAB_PILE], row, i, j);
+      pile = dab_square(shape.pile, row, i, j);
     }
-    return vec2<u32>(dab_square(plan[at + DAB_COVERAGE], row, i, j), pile);
+    return vec3<u32>(dab_square(shape.coverage, row, i, j), pile, 1u);
   }
   // round(√n) >= reach exactly when n + reach > reach², so a pixel past
   // the reach takes no root.
   let n = across * across + down * down;
   if (n + reach > reach * reach) {
-    return vec2<u32>(0u);
+    // √n - reach is (n - reach²) / (√n + reach), and neither axis is past
+    // the reach: √n + reach is under two and a half of it.
+    let past = (n - min(n, reach * reach)) / (reach * 5u / 2u + 1u);
+    return vec3<u32>(0u, 0u, 1u + past / moves);
   }
   let distance = isqrt_round(n);
-  if (i32(distance) <= bitcast<i32>(plan[at + DAB_INNER])) {
-    return vec2<u32>(W_ONE, W_ONE);
+  if (i32(distance) <= shape.inner) {
+    return vec3<u32>(W_ONE, W_ONE, 1u + (u32(shape.inner) - distance) / moves);
   }
-  let entry = dab_entry(at, distance);
+  let entry = dab_entry(shape, distance);
   var pile = 0u;
   if (held) {
-    pile = dab_between(plan[at + DAB_PILE] + entry.x, entry.y);
+    pile = dab_between(shape.pile + entry.x, entry.y);
   }
-  return vec2<u32>(dab_between(plan[at + DAB_COVERAGE] + entry.x, entry.y), pile);
+  return vec3<u32>(dab_between(shape.coverage + entry.x, entry.y), pile, 1u);
 }
 
 // The brush's own EDGE on a coverage, before anything tiles over it (유저
@@ -539,19 +604,18 @@ fn dab_round(at: u32, flags: u32, u: i32, v: i32) -> vec2<u32> {
 // would binarize a textured brush whole, which is a different brush.
 // ↩️The law's text stood in the app's Dart tile kernel
 // (`blendDabTilesDart`) till 2026-11-14, when that kernel went.
-fn dab_edge(at: u32, flags: u32, cover: u32) -> u32 {
+fn dab_edge(flags: u32, contrast: u32, cover: u32) -> u32 {
   if ((flags & DAB_THRESHOLD) != 0u) {
     return select(0u, W_ONE, cover >= 32768u);
   }
-  let spread = (i32(cover) - 32768) * i32(plan[at + DAB_CONTRAST]);
+  let spread = (i32(cover) - 32768) * i32(contrast);
   return u32(clamp(((spread + 128) >> 8u) + 32768, 0, i32(W_ONE)));
 }
 
 // What a dab would lay whole, through its share (`evenedLaid`): the table's
 // 1025 entries span 0..=1, and a 1026th repeats the last, so `whole` at 1
 // reads its pair like any other.
-fn dab_even(at: u32, whole: u32) -> u32 {
-  let table = plan[at + DAB_EVENING];
+fn dab_even(table: u32, whole: u32) -> u32 {
   if (table == NO_TABLE) {
     return whole;
   }
@@ -567,45 +631,156 @@ fn dab_erases(flags: u32) -> bool {
   return (flags & (DAB_ERASE | DAB_SECOND)) == DAB_ERASE;
 }
 
+// How a dab lays what its shape covers, read once for every stamp of it.
+struct DabLaw {
+  flags: u32,
+  contrast: u32,
+  // How much of the paper it takes — NO_TABLE where the stroke has none or
+  // the dab takes none.
+  density: u32,
+  opacity: u32,
+  norm: u32,
+  flow: u32,
+  evening: u32,
+}
+
 // What the dab whose record is at `at` lays at the pixel (x, y) over a
 // stroke standing `under` high there: its source alpha, or NOTHING.
+//
+// 🚨★★★A DAB LAYS THE STRETCH IT STANDS FOR, A STAMP AT EACH STEP OF THE
+// SPACING (F-725, 유저 2026-12-19 「지금 5%고정이라 너무 점끼리 끊김」 ·
+// 「촘촘한거는 문제없어」): from where the stretch starts to the dab's
+// centre, growing from the size it starts at to the dab's — each stamp at
+// its share, over what the ones before it raised, and the dab's source what
+// they lay together: one colour, so one lay over the pixel.
+// 🔬WHY HERE AND NOT A DAB A STAMP: the finest spacing is ten stamps a pixel
+// of the stroke, and each as a dab of its own took the Galaxy Tab 15 to
+// 20 ms a frame of a 100 px line where the dabs 5% apart took 2.2 — and ten
+// times the app's work to make them, and to keep them.
+//
+// 🚨★★★THE STAMPS A PIXEL MEETS ALIKE ARE LAID AT ONCE: inside a round tip
+// each lays the whole of it and beyond it none, and how far the pixel is
+// from its edge tells for how many stamps that stays so — so a pixel walks
+// the stamps that meet it on the tip's ramp, and steps over the rest.
+// 🔬Walked one by one a frame of a hard 300 px line took the Galaxy Tab 36
+// ms, where the dabs 5% apart took 3.7 (2026-12-19).
 fn dab_source(at: u32, x: i32, y: i32, under: u32, paper: u32) -> u32 {
   if (x < bitcast<i32>(plan[at + DAB_LEFT]) || x >= bitcast<i32>(plan[at + DAB_RIGHT])
       || y < bitcast<i32>(plan[at + DAB_TOP]) || y >= bitcast<i32>(plan[at + DAB_BOTTOM])) {
     return NOTHING;
   }
   let flags = plan[at + DAB_FLAGS];
-  // A square dab covers its region whole.
-  var cover = W_ONE;
-  var pile = 0u;
-  let tip = plan[at + DAB_TIP];
-  if ((flags & DAB_ROUND) != 0u || tip != NO_TABLE) {
-    // The pixel's centre from the dab's, in 1/256 px, then shifted.
-    let shift = plan[at + DAB_SHIFT];
-    let dx = dab_shrunk(x * 256 + 128 - bitcast<i32>(plan[at + DAB_CX]), shift);
-    let dy = dab_shrunk(y * 256 + 128 - bitcast<i32>(plan[at + DAB_CY]), shift);
-    // Nothing at or past the guard along either axis — and so nothing
-    // below overflows, however far the region runs.
-    let guard = plan[at + DAB_GUARD];
-    if (u32(abs(dx)) >= guard || u32(abs(dy)) >= guard) {
-      return NOTHING;
-    }
-    let turned = dab_turned(at, dx, dy);
-    if (turned.z == 0) {
-      return NOTHING;
-    }
-    if (tip != NO_TABLE) {
-      cover = dab_tip(at, tip, turned.x, turned.y);
-    } else {
-      let laid = dab_round(at, flags, turned.x, turned.y);
-      cover = laid.x;
-      pile = laid.y;
-    }
-    if (cover == 0u) {
-      return NOTHING;
-    }
+  var density = NO_TABLE;
+  if (plan[HEAD_PAPER] != NO_TABLE) {
+    density = plan[at + DAB_DENSITY];
   }
-  cover = dab_edge(at, flags, cover);
+  let law = DabLaw(
+    flags,
+    plan[at + DAB_CONTRAST],
+    density,
+    plan[at + DAB_OPACITY],
+    plan[at + DAB_NORM],
+    plan[at + DAB_FLOW],
+    plan[at + DAB_EVENING],
+  );
+  let shape = dab_shape(at, flags);
+  if ((flags & DAB_ROUND) == 0u && shape.tip == NO_TABLE) {
+    // A square dab covers its region whole.
+    return dab_stamped(law, W_ONE, 0u, 1u, under, paper);
+  }
+  // The pixel's centre from the dab's, in 1/256 px.
+  let dx = x * 256 + 128 - bitcast<i32>(plan[at + DAB_CX]);
+  let dy = y * 256 + 128 - bitcast<i32>(plan[at + DAB_CY]);
+  let shift = plan[at + DAB_SHIFT];
+  let guard = plan[at + DAB_GUARD];
+  let stamps = plan[at + DAB_STAMPS];
+  let back = vec2<i32>(bitcast<i32>(plan[at + DAB_BACK_X]), bitcast<i32>(plan[at + DAB_BACK_Y]));
+  let apart = plan[at + DAB_APART];
+  let start_size = i32(plan[at + DAB_START_SIZE]);
+  let moves = plan[at + DAB_MOVES];
+  var laid = NOTHING;
+  var risen = under;
+  var stamp = 0u;
+  while (stamp < stamps) {
+    // How far back toward the start, in 1/32768 of the way: the last stamp
+    // is the dab's own centre.
+    let way = i32(((stamps - 1u - stamp) * apart + 128u) >> 8u);
+    let covered = dab_cover(
+      shape,
+      flags,
+      vec2<i32>(
+        dab_shrunk(dx - ((back.x * way + 16384) >> 15u), shift),
+        dab_shrunk(dy - ((back.y * way + 16384) >> 15u), shift),
+      ),
+      guard,
+      u32(32768 + (((start_size - 32768) * way + 16384) >> 15u)),
+      moves,
+    );
+    let alike = min(covered.z, stamps - stamp);
+    stamp = stamp + alike;
+    if (covered.x == 0u) {
+      continue;
+    }
+    let source = dab_stamped(law, covered.x, covered.y, alike, risen, paper);
+    if (source == NOTHING) {
+      continue;
+    }
+    risen = blend_alpha_over(source, risen);
+    laid = blend_alpha_over(source, select(laid, 0u, laid == NOTHING));
+  }
+  return laid;
+}
+
+// What a stamp of `shape` covers at `away` from its centre, what of it
+// piles, and of how many stamps from this one on that is known
+// (`dab_round`) — nothing at or past the guard along either axis, and so
+// nothing below overflows, however far the region runs. The stamp is
+// `size`/32768 of the shape's size: where that is not one, the distance is
+// taken on the shape's own scale — under the guard there, so its product
+// stays under 2^30 (mod.rs holds the size under two).
+fn dab_cover(shape: DabShape, flags: u32, away: vec2<i32>, guard: u32, size: u32, moves: u32) -> vec3<u32> {
+  var d = away;
+  let reach = select((guard * size) >> 15u, guard, size == 32768u);
+  let far = u32(max(abs(d.x), abs(d.y)));
+  if (far >= reach) {
+    return vec3<u32>(0u, 0u, 1u + (far - reach) / moves);
+  }
+  if (size != 32768u) {
+    let scale = i32((1u << 30u) / size);
+    d = (d * scale + vec2<i32>(16384)) >> vec2<u32>(15u);
+  }
+  let turned = dab_turned(shape, d.x, d.y);
+  if (turned.z > 0) {
+    return vec3<u32>(0u, 0u, 1u + u32(turned.z) / moves);
+  }
+  if (shape.tip != NO_TABLE) {
+    return vec3<u32>(dab_tip(shape, turned.x, turned.y), 0u, 1u);
+  }
+  return dab_round(shape, flags, turned.x, turned.y, moves);
+}
+
+// What `times` lays of `whole`, one or more, lay together, each over the
+// ones before it: doubled, so thirty-two cost what five do.
+fn dab_times(whole: u32, times: u32) -> u32 {
+  var laid = 0u;
+  var part = whole;
+  for (var left = times; left > 1u; left = left >> 1u) {
+    if ((left & 1u) != 0u) {
+      laid = blend_alpha_over(part, laid);
+    }
+    part = blend_alpha_over(part, part);
+  }
+  return blend_alpha_over(part, laid);
+}
+
+// What `times` stamps lay where the tip of each covers `covered`, `pile` of
+// it piling, over a stroke standing `under` high: their source alpha
+// together, or NOTHING. Each raises the stroke by the same share of what is
+// left to where the dab settles, so together they lay as one of as much as
+// those shares come to.
+fn dab_stamped(law: DabLaw, covered: u32, pile: u32, times: u32, under: u32, paper: u32) -> u32 {
+  let flags = law.flags;
+  var cover = dab_edge(flags, law.contrast, covered);
   if (cover == 0u) {
     return NOTHING;
   }
@@ -622,8 +797,8 @@ fn dab_source(at: u32, x: i32, y: i32, under: u32, paper: u32) -> u32 {
   }
   // The paper, after the edge and its ceiling (`dab_edge` has why): it
   // takes from what the dab covers, not from how high the stroke may come.
-  let density = plan[at + DAB_DENSITY];
-  if (plan[HEAD_PAPER] != NO_TABLE && density != NO_TABLE) {
+  let density = law.density;
+  if (density != NO_TABLE) {
     if (plan[HEAD_PAPER_HEIGHT] != 0u) {
       // 高さ: the coverage times the density is how deep the dab reaches
       // into the paper, and it touches where the paper rises above that
@@ -637,15 +812,13 @@ fn dab_source(at: u32, x: i32, y: i32, under: u32, paper: u32) -> u32 {
       cover = blend_mul(cover, W_ONE - density + blend_mul(density, paper));
     }
   }
-  let opacity = plan[at + DAB_OPACITY];
+  let opacity = law.opacity;
   let effective = blend_mul(opacity, cover);
   if (effective == 0u) {
     return NOTHING;
   }
-  let norm = plan[at + DAB_NORM];
-  let flow = plan[at + DAB_FLOW];
   if (dab_erases(flags) || (opacity == W_ONE && ceiling == W_ONE)) {
-    return dab_even(at, blend_mul(blend_mul(norm, effective), flow));
+    return dab_times(dab_even(law.evening, blend_mul(blend_mul(law.norm, effective), law.flow)), times);
   }
   // 🚨A DAB'S OPACITY IS THE LEVEL IT SETTLES AT (`GpuDab.opacity`): it
   // raises the stroke towards it, never past.
@@ -657,8 +830,8 @@ fn dab_source(at: u32, x: i32, y: i32, under: u32, paper: u32) -> u32 {
   if (cover < ceiling) {
     share = blend_div(cover, ceiling);
   }
-  let whole = dab_even(at, blend_mul(blend_mul(norm, share), flow));
-  return blend_mul(whole, blend_div(settle - under, W_ONE - under));
+  let whole = dab_even(law.evening, blend_mul(blend_mul(law.norm, share), law.flow));
+  return blend_mul(dab_times(whole, times), blend_div(settle - under, W_ONE - under));
 }
 
 // The first tip's dab whose record is at `at` laid on `under`, the pixel at

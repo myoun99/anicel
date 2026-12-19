@@ -67,6 +67,28 @@ void main() {
       );
     });
 
+    test('🚨a dab that sweeps reaches from where its stretch starts, at the '
+        'size it starts at, to where it ends', () {
+      DirtyRegion? swept({required double startSize}) => dirtyRegionForBrushDab(
+        dab(x: 40, y: 10, size: 8).copyWith(
+          sweep: BrushDabSweep(
+            backX: -30,
+            backY: 20,
+            startSize: startSize,
+            stamps: 5,
+          ),
+        ),
+      );
+      expect(
+        swept(startSize: 1),
+        DirtyRegion(left: 6, top: 6, rightExclusive: 44, bottomExclusive: 34),
+      );
+      expect(
+        swept(startSize: 0.25),
+        DirtyRegion(left: 9, top: 6, rightExclusive: 44, bottomExclusive: 31),
+      );
+    });
+
     test('uses same conservative bounds for round and square tips', () {
       final round = dirtyRegionForBrushDab(
         dab(x: 10.25, y: 12.75, size: 5, tipShape: BrushTipShape.round),

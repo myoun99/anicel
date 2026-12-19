@@ -26,7 +26,7 @@ use super::landing::{self, Asked, Finished, Laid, Landed, Over};
 use super::mix::{Ground, Step, ground_of};
 use super::stamp::{Gradient, Paint, Shape as GradientShape, Source, StampLanding};
 use super::stroke::{Stroke, ground_of_rubs};
-use super::{Dab, Edge, KeptPlans, Paper, RoundProfile, Shape, Table, Texture, Turn};
+use super::{Dab, Edge, KeptPlans, Paper, RoundProfile, Shape, Sweep, Table, Texture, Turn};
 use crate::device::{
     Encoding, Engine, Sent, hands_bytes, let_go, let_go_bytes, let_go_unwaited, on_thread_of,
 };
@@ -76,6 +76,9 @@ pub struct DabSpec {
     /// and down its columns, in texels — 0 for none.
     across: f64,
     down: f64,
+    // The stretch it sweeps (`Sweep`), where `stamps` is not 0.
+    back: [f64; 2],
+    start_size: f64,
     texture: *const Texture,
     coverage: *const Table,
     pile: *const Table,
@@ -88,6 +91,7 @@ pub struct DabSpec {
     /// The mixing step whose colour it lays in place of `colour`
     /// (`Mixing`), [`NO_STEP`] for none.
     mix: u32,
+    stamps: u32,
 }
 
 /// `DabSpec::mix` of a dab that lays its own colour.
@@ -180,6 +184,11 @@ unsafe fn dab_of<'a>(spec: &'a DabSpec, profile: Option<&'a RoundProfile<'a>>) -
         // SAFETY: see the function's contract.
         evening: unsafe { spec.evening.as_ref() },
         density: has(PAPER).then_some(spec.density),
+        sweep: (spec.stamps != 0).then_some(Sweep {
+            back: spec.back,
+            start_size: spec.start_size,
+            stamps: spec.stamps,
+        }),
     }
 }
 

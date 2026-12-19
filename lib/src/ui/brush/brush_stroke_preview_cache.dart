@@ -274,10 +274,12 @@ BrushDabSequence brushStrokeSampleDabs(
   // The canvas's own step for this size and spacing — the preview draws by
   // the canvas's law (R20-B), and a floor of its own (0.02) stood here
   // while the canvas clamped at 0.05.
-  final spacing = const BrushDabInterpolator().spacingForBrushSize(
+  final interpolator = BrushDabInterpolator.of(settings.shape);
+  final spacing = interpolator.spacingForBrushSize(
     baseSize,
     BrushToolState.clampSpacing(settings.spacing),
   );
+  final stride = interpolator.strideForBrushSize(baseSize, spacing);
   final margin = baseSize * 0.5 + 1;
   final run = width - margin * 2;
   final swing = height * 0.18;
@@ -306,6 +308,7 @@ BrushDabSequence brushStrokeSampleDabs(
   );
   double? previousX;
   double? previousY;
+  BrushDab? previousDab;
   var pendingDistance = double.infinity;
   var sequence = 0;
   final dynamics = BrushStrokeDynamics(
@@ -326,7 +329,7 @@ BrushDabSequence brushStrokeSampleDabs(
     }
     previousX = x;
     previousY = y;
-    if (pendingDistance < spacing) {
+    if (pendingDistance < stride) {
       continue;
     }
     // The stretch since the dab before, which is what this one stands for
@@ -374,10 +377,22 @@ BrushDabSequence brushStrokeSampleDabs(
         pathStep: settings.adjustsFlowBySpacing && stretch.isFinite
             ? stretch
             : null,
+        sweep: previousDab == null
+            ? null
+            : interpolator.sweepBetween(
+                previousDab.center,
+                point,
+                stretch: stretch,
+                spacing: spacing,
+              ),
       ),
       shape: settings.shape,
     );
-    final curved = inAndOut.taper([read]).single;
+    final curved = sweptFromSizeToSize(
+      inAndOut.taper([read]),
+      previous: previousDab,
+    ).single;
+    previousDab = curved;
     // The curve's own heading here: the canvas reads the pen's last move,
     // and its opening dab waits for the first (H43) — which is this.
     final heading = strokeDirectionDegrees(

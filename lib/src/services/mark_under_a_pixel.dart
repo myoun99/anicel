@@ -43,11 +43,15 @@ BrushDab liftedToOnePixel(BrushDab dab) {
   }
   final antiAliased = dab.antiAlias != BrushAntiAlias.none;
   final landed = markUnderAPixel(dab.size, antiAliased: antiAliased);
-  final lifted = landed.width == dab.size
+  final sweep = dab.sweep;
+  final start = dab.size * (sweep?.startSize ?? 1.0);
+  final startLands = markUnderAPixel(start, antiAliased: antiAliased).width;
+  final lifted = landed.width == dab.size && startLands == start
       ? dab
       : dab.copyWith(
           size: landed.width,
           opacity: dab.opacity * landed.opacity,
+          sweep: sweep?.grownFrom(startLands, to: landed.width),
         );
   return antiAliased ? lifted : onItsPixel(lifted);
 }
@@ -84,5 +88,7 @@ BrushDab onItsPixel(BrushDab dab) {
       x: dab.center.x.floorToDouble() + 0.5,
       y: dab.center.y.floorToDouble() + 0.5,
     ),
+    // Its stamps lay that pixel with it, and sweep no other.
+    sweep: dab.sweep?.inPlace,
   );
 }

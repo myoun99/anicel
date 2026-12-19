@@ -1,0 +1,120 @@
+//! What a frame of a stroke costs the GPU by how close its dabs lie (card
+//! F-725, 2026-12-19): a measurement, no test — it asserts nothing, prints
+//! what it timed, and no run of the suite takes it. By name, in release, on
+//! the machine asked about:
+//!
+//! `cargo test --release -p gpu_engine --lib -- --ignored --nocapture what_a_frame_of_a_stroke_costs`
+//!
+//! A line drawn at two thousand pixels a second, a frame of it a pile, at
+//! sixty frames a second and at a hundred and twenty: round tips as the
+//! app's pens lay them, held at their edge, and a picture tip turned at
+//! every dab. Each in dabs as far apart as the app lays them (`dabStrideFor`
+//! — a tenth of the size, a quarter of a pixel to one, or 5% of it): one
+//! stamp each, as it laid them till F-725, then sweeping the stretch between
+//! them in the stamps the app asks for (`stampsLaidFor`: half of what the
+//! tip's edge rises over apart, or a hundredth of the size), then in stamps
+//! a quarter of a pixel apart — and last a dab a stamp, as close.
+
+use super::stroke::Stroke;
+use super::tests::{radial, round, table};
+use super::{Dab, EVENING_ENTRIES, Shape, Sweep, Texture, Turn};
+use crate::kernels::composite::tests::{Rig, rig};
+use crate::kernels::fold::cost::timed;
+
+/// The pixels a frame of the line runs, at 60 a second and at 120.
+const FRAMES: [f64; 2] = [33.3, 16.7];
+const SIZES: [f64; 4] = [8.0, 48.0, 100.0, 300.0];
+/// The frames of a line, then it starts over on a stroke cleared.
+const LINE: usize = 48;
+
+/// Where dab `at` of a line lies, its dabs `step` apart: across the canvas
+/// and a little down, off the pixels' grid.
+fn centre(at: usize, step: f64) -> [f64; 2] {
+    let along = at as f64 * step;
+    [400.3 + along * ALONG[0], 400.7 + along * ALONG[1]]
+}
+
+const ALONG: [f64; 2] = [0.96, 0.28];
+
+#[test]
+#[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
+fn what_a_frame_of_a_stroke_costs() {
+    let Rig { engine, .. } = rig();
+    let info = engine.adapter.get_info();
+    println!("pile cost: {} ({:?})", info.name, info.backend);
+    let evening = table(&(0..EVENING_ENTRIES).map(|at| (at as f64 / 1024.0).min(1.0) * 0.05).collect::<Vec<_>>());
+    let alphas: Vec<u8> = (0..128 * 128u32).map(|at| (at.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
+    let picture = Texture::of_alphas(&alphas, 128).expect("a picture");
+    for said in [false, true] {
+        for size in SIZES {
+            let entries = (size / 2.0 * 16.0) as usize + 32;
+            let ramp = |softness: f64| {
+                let edge = size / 2.0 + 0.5;
+                table(&(0..entries).map(|at| ((edge - at as f64 / 16.0) / softness).clamp(0.0, 1.0)).collect::<Vec<_>>())
+            };
+            let (hard, soft, whole) = (ramp(1.0), ramp(size / 2.0), table(&vec![1.0; entries]));
+            let inner = (size / 2.0 - 0.5).max(0.0);
+            let tips = [
+                ("hard", radial(&hard, &whole, size / 2.0 + 0.5, inner)),
+                ("soft", radial(&soft, &soft, size / 2.0 + 0.5, -1.0)),
+            ];
+            let stride = (size / 10.0).clamp(0.25, 1.0).max(size * 0.05);
+            let swept = |apart: f64| (stride, (stride / apart).ceil() as u32);
+            for (tip, rise) in [("hard", 1.0), ("soft", size / 2.0), ("picture", (size / 128.0).max(1.0))] {
+                let asked = swept((rise / 2.0).max(size / 100.0));
+                for frame in FRAMES {
+                    let ms = [(stride, 1), asked, swept(0.25), (0.25, 1)].map(|(step, stamps)| {
+                        let a_frame = (frame / step).round() as usize;
+                        let line: Vec<Vec<Dab>> = (0..LINE)
+                            .map(|at| {
+                                (0..a_frame)
+                                    .map(|dab| {
+                                        let dab = at * a_frame + dab;
+                                        let centre = centre(dab, step);
+                                        let base = match tips.iter().find(|(name, _)| *name == tip) {
+                                            Some((_, profile)) => round(profile, centre),
+                                            None => {
+                                                let turn = dab as f64 * 2.4;
+                                                Dab {
+                                                    shape: Shape::Tip { texture: &picture, radius: size / 2.0, across: 0.0, down: 0.0 },
+                                                    turn: Turn { cos: libm::cos(turn), sin: libm::sin(turn), roundness: 1.0 },
+                                                    ..round(&tips[0].1, centre)
+                                                }
+                                            }
+                                        };
+                                        let [left, top, right, bottom] = base.region;
+                                        let back = ALONG.map(|along| -along * step);
+                                        let sweep = (stamps > 1).then_some(Sweep { back, start_size: 1.0, stamps });
+                                        Dab {
+                                            region: [left + back[0].floor() as i32, top + back[1].floor() as i32, right, bottom],
+                                            edge_held: tip != "picture",
+                                            evening: Some(&evening),
+                                            flow: 0.6,
+                                            sweep,
+                                            ..base
+                                        }
+                                    })
+                                    .collect()
+                            })
+                            .collect();
+                        let mut stroke = Stroke::new(engine).expect("a stroke");
+                        let mut at = 0;
+                        let [ms] = timed([&mut || {
+                            if at == LINE {
+                                stroke.clear(engine);
+                                at = 0;
+                            }
+                            stroke.pile(engine, &line[at], None, None).expect("a pile");
+                            at += 1;
+                        }]);
+                        (a_frame, stamps, ms)
+                    });
+                    if said {
+                        let [was, asked, quarter, apart] = ms.map(|(dabs, stamps, ms)| format!("{dabs:3}x{stamps:<2} {ms:6.2}"));
+                        println!("pile cost: {size:>4} px {tip:<8} {frame:>4} px a frame, ms | one stamp {was} | swept as asked {asked} | by 1/4 {quarter} | dabs by 1/4 {apart}");
+                    }
+                }
+            }
+        }
+    }
+}

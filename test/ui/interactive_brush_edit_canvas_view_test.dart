@@ -2007,7 +2007,7 @@ BrushEditSessionState _paintedSessionState(List<int> rgba) {
 /// The dab centres the default one-pixel brush lays from [from] to [to]
 /// along a row: its finest step apart (`finestDabStep`).
 Matcher _alongTheRow(double from, double to) {
-  final step = finestDabStep(1.0) * (to > from ? 1 : -1);
+  final step = finestDabStep * (to > from ? 1 : -1);
   final count = ((to - from) / step).round();
   return pairwiseCompare<double, num>(
     [for (var i = 0; i <= count; i += 1) from + i * step],

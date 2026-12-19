@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'brush_anti_alias.dart';
 import 'brush_blend_mode.dart';
 import 'brush_stamp_image.dart';
@@ -52,6 +54,92 @@ final class BrushDabMix {
   final bool dry;
 }
 
+/// The stretch of a stroke a dab sweeps ([BrushDab.sweep]): its tip laid at
+/// each step of the spacing from where the stretch starts to the dab's
+/// centre, the last of them there.
+final class BrushDabSweep {
+  const BrushDabSweep({
+    required this.backX,
+    required this.backY,
+    required this.stamps,
+    this.startSize = 1.0,
+  });
+
+  factory BrushDabSweep.fromJson(Map<String, dynamic> json) => BrushDabSweep(
+    backX: (json['backX'] as num).toDouble(),
+    backY: (json['backY'] as num).toDouble(),
+    stamps: json['stamps'] as int,
+    startSize: (json['startSize'] as num?)?.toDouble() ?? 1.0,
+  );
+
+  /// Where the stretch starts, from the dab's centre, in canvas pixels.
+  final double backX;
+  final double backY;
+
+  /// How many times the spacing lays the tip along it: two or more.
+  final int stamps;
+
+  /// The size the tip starts the stretch at, as a share of the dab's: it
+  /// grows evenly to it.
+  final double startSize;
+
+  /// The stretch grown from a tip [size] across to one [to] across.
+  ///
+  /// The engine takes a start of twice the dab's size at most, and of a
+  /// 32nd of it at least: past either, a line tapering to nothing inside
+  /// one stretch is drawn from there.
+  BrushDabSweep grownFrom(double size, {required double to}) => BrushDabSweep(
+    backX: backX,
+    backY: backY,
+    stamps: stamps,
+    startSize: to > 0.0 ? (size / to).clamp(1 / 32, 2.0) : 1.0,
+  );
+
+  /// This stretch of a dab whose centre is [center], where [map] lays it.
+  BrushDabSweep mapped(
+    CanvasPoint Function(CanvasPoint point) map, {
+    required CanvasPoint center,
+  }) {
+    final start = map(CanvasPoint(x: center.x + backX, y: center.y + backY));
+    final end = map(center);
+    return BrushDabSweep(
+      backX: start.x - end.x,
+      backY: start.y - end.y,
+      stamps: stamps,
+      startSize: startSize,
+    );
+  }
+
+  /// Every one of its stamps laid where the dab stands.
+  BrushDabSweep get inPlace =>
+      BrushDabSweep(backX: 0, backY: 0, stamps: stamps);
+
+  /// How far apart its ends lie.
+  double get length => math.sqrt(backX * backX + backY * backY);
+
+  Map<String, dynamic> toJson() => {
+    'backX': backX,
+    'backY': backY,
+    'stamps': stamps,
+    if (startSize != 1.0) 'startSize': startSize,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is BrushDabSweep &&
+      other.backX == backX &&
+      other.backY == backY &&
+      other.stamps == stamps &&
+      other.startSize == startSize;
+
+  @override
+  int get hashCode => Object.hash(backX, backY, stamps, startSize);
+
+  @override
+  String toString() =>
+      'BrushDabSweep($stamps from ($backX, $backY), startSize: $startSize)';
+}
+
 class BrushDab {
   BrushDab({
     required this.center,
@@ -81,6 +169,7 @@ class BrushDab {
     this.blurs = false,
     this.stamp,
     this.pathStep,
+    this.sweep,
     this.mix,
   }) {
     if (!textureScale.isFinite || textureScale <= 0.0) {
@@ -259,6 +348,19 @@ class BrushDab {
   /// kernels even that out on the laid alpha (`stampShareOf`).
   final double? pathStep;
 
+  /// The stretch this dab sweeps, its tip laid at every step of the spacing
+  /// along it — null for a dab that is one stamp, where it stands.
+  ///
+  /// 🚨★★★A DAB IS NOT A STAMP (F-725, 유저 2026-12-19: 「지금 5%고정이라
+  /// 너무 점끼리 끊김」 · 「1%도 업계표준 1%가 아닐 가능성이 있다는점」). What
+  /// changes along a stroke — its pressure, its way, the ground a mixing
+  /// brush picks up — is read a dab ([BrushDabInterpolator]), and the tip is
+  /// laid between two of them as close as the spacing says, by the engine
+  /// (dab.wgsl `dab_source`). A brush that deals each dab its own tip or
+  /// place has none: each of its dabs is one throw
+  /// ([BrushShape.dealsEachDab]).
+  final BrushDabSweep? sweep;
+
   /// A mixing brush's dab whose colour the engine resolves as the stroke
   /// goes: it lays the colour of this step of the stroke's chain, not
   /// [color] — the drawing colour it was made with. A symmetry's copies
@@ -312,6 +414,7 @@ class BrushDab {
     bool? blurs,
     BrushStampImage? stamp,
     double? pathStep,
+    Object? sweep = _same,
     Object? mix = _same,
   }) {
     return BrushDab(
@@ -342,11 +445,12 @@ class BrushDab {
       blurs: blurs ?? this.blurs,
       stamp: stamp ?? this.stamp,
       pathStep: pathStep ?? this.pathStep,
+      sweep: identical(sweep, _same) ? this.sweep : sweep as BrushDabSweep?,
       mix: identical(mix, _same) ? this.mix : mix as BrushDabMix?,
     );
   }
 
-  /// [copyWith]'s [mix] left as it is — null lets it go.
+  /// [copyWith]'s [mix] or [sweep] left as it is — null lets it go.
   static const Object _same = Object();
 
   Map<String, dynamic> toJson() => {
@@ -383,6 +487,7 @@ class BrushDab {
     if (blurs) 'blurs': true,
     if (stamp != null) 'stamp': stamp!.toJson(),
     if (pathStep != null) 'pathStep': pathStep,
+    if (sweep != null) 'sweep': sweep!.toJson(),
   };
 
   factory BrushDab.fromJson(Map<String, dynamic> json) {
@@ -425,6 +530,9 @@ class BrushDab {
           ? null
           : BrushStampImage.fromJson(json['stamp'] as Map<String, dynamic>),
       pathStep: (json['pathStep'] as num?)?.toDouble(),
+      sweep: json['sweep'] == null
+          ? null
+          : BrushDabSweep.fromJson(json['sweep'] as Map<String, dynamic>),
     );
   }
 
@@ -459,6 +567,7 @@ class BrushDab {
           other.blurs == blurs &&
           other.stamp == stamp &&
           other.pathStep == pathStep &&
+          other.sweep == sweep &&
           other.mix == mix;
 
   @override
@@ -490,6 +599,7 @@ class BrushDab {
     blurs,
     stamp,
     pathStep,
+    sweep,
     mix,
   ]);
 

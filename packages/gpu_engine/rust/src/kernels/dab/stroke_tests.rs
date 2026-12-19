@@ -40,6 +40,7 @@ fn square(region: [i32; 4], colour: [u8; 4]) -> Dab<'static> {
         turn: Turn::STRAIGHT,
         evening: None,
         density: None,
+        sweep: None,
     }
 }
 

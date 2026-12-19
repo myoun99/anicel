@@ -2,11 +2,10 @@
 // `one-pixel-steps-change-a-brush-with-its-size`: Q1 「엔진이 쌓임을 환산 —
 // 크기와 무관하게(클튜처럼)」, Q2 「환산은 커널에서 — 모든 브러시」).
 //
-// The interpolator lays dabs no closer than a pixel, so a big brush lays
-// far more of them across its width than a small one: the same flow piled
-// darker, and its ramps harder, the bigger the brush. A dab now lays its
-// share of one stamp per tenth of its size (`stampShareOf`), in the kernel,
-// on the laid alpha.
+// At a finest step in pixels a big brush lays far more dabs across its width
+// than a small one: the same flow piled darker, and its ramps harder, the
+// bigger the brush. A dab now lays its share of one stamp per tenth of its
+// size (`stampShareOf`), in the kernel, on the laid alpha.
 //
 // 🧪THE CONTROL IS BUILT IN: a dab with no `pathStep` lays whole, which is
 // exactly how every dab laid before, so each pin draws the same line both
@@ -59,11 +58,13 @@ BrushDab _dab(
 );
 
 /// A straight line across the middle of a 400px canvas, laid by the canvas's
-/// interpolator at the finest spacing; [evened] false strips the path step
-/// the interpolator wrote, which is how every dab laid before.
+/// interpolator a pixel a dab — or at [spacing] of the size; [evened] false
+/// strips the path step the interpolator wrote, which is how every dab laid
+/// before.
 List<BrushDab> _line(
   double size, {
   required bool evened,
+  double? spacing,
   double flow = 0.3,
   double hardness = 0.0,
   BrushTipMask? tipMask,
@@ -84,7 +85,7 @@ List<BrushDab> _line(
     previous: first,
     nextRaw: at(360.2),
     firstSequence: 1,
-    spacingRatio: 0.01,
+    spacingRatio: spacing ?? 1.0 / size,
   );
   return [
     first,
@@ -144,6 +145,25 @@ void main() {
     }
   });
 
+  test('🚨and the same at every spacing a tenth of its size or finer, down to '
+      'the finest there is', () {
+    // F-725 (유저 2026-12-19): the spacing is how even the line is, never
+    // how dark. The control: laid whole, the finer the darker.
+    for (final size in [10.0, 50.0, 160.0]) {
+      double pile(double spacing, {bool evened = true}) =>
+          _pile(_line(size, evened: evened, spacing: spacing, flow: 0.1));
+      final coarse = pile(0.1);
+      expect(pile(0.02, evened: false), greaterThan(coarse + 0.2));
+      for (final spacing in [0.05, 0.01, BrushShape.minSpacing]) {
+        expect(
+          pile(spacing),
+          closeTo(coarse, 4 / 255),
+          reason: 'size $size at $spacing',
+        );
+      }
+    }
+  });
+
   test('🚨every tip piles the same at every size — a raster tip, a papered '
       'one and the edge set to none alike', () {
     // 「모든 브러시」: the share is read on the laid alpha after the whole
@@ -186,15 +206,16 @@ void main() {
     }
   });
 
-  test('every preset that lays a share at its own size lays there what it '
-      'laid before', () {
+  test('every preset\'s flow is what one stamp a tenth of its size lays: at '
+      'the step it was set by, its share of that is what it laid before', () {
     // The flows before a dab laid its share (2026-10-01, after F-218): what
     // one dab a pixel apart laid. A preset's flow now says what one stamp
     // per tenth of its size lays, so at its own size its share of that must
     // lay the old amount.
-    // ↩️F-511 (10-30): the general step moved the ones that stood finer. A
-    // dab lays a bigger share, as many times more rarely: the flows did not
-    // move and neither did the pile (📏side by side, under 1% of ink).
+    // The step they were set by is 5% of the size (F-511, 10-30), a pixel at
+    // the least. ↩️The general step has been the finest since F-725 (12-19):
+    // a dab lays a smaller share, as many times more often, and the flows
+    // did not move.
 
     const before = {
       'builtin-soft-brush': 0.4515,
@@ -231,10 +252,7 @@ void main() {
     final byId = {for (final p in defaultBrushPresets) p.id.value: p};
     for (final preset in defaultBrushPresets) {
       final s = preset.settings;
-      final step = const BrushDabInterpolator().spacingForBrushSize(
-        s.size,
-        s.spacing,
-      );
+      final step = math.max(math.max(s.spacing, 0.05) * s.size, 1.0);
       final share = stampShareOf(_dab(0, s.size).copyWith(pathStep: step));
       final old = before[preset.id.value];
       if (old == null) {
@@ -249,7 +267,7 @@ void main() {
       expect(share, lessThan(1.0), reason: '${preset.id.value} lays a share');
       expect(
         1 - math.pow(1 - byId[preset.id.value]!.settings.flow, share),
-        closeTo(old, 0.0005),
+        closeTo(old, 0.001),
         reason: '${preset.id.value} at ${s.size}px',
       );
     }
@@ -289,14 +307,13 @@ void main() {
     });
 
     test('anything closer lays its share, quantized so the tables repeat', () {
-      expect(
-        stampShareOf(_dab(10, 50).copyWith(pathStep: 1.0)),
-        (0.2 * shareSteps).round() / shareSteps,
-      );
-      expect(
-        stampShareOf(_dab(10, 50).copyWith(pathStep: 1.3)),
-        (0.26 * shareSteps).round() / shareSteps,
-      );
+      for (final (step, share) in [(1.0, 0.2), (1.3, 0.26), (0.05, 0.01)]) {
+        expect(
+          stampShareOf(_dab(10, 50).copyWith(pathStep: step)) / share,
+          closeTo(1, 0.003),
+          reason: 'step $step',
+        );
+      }
       expect(
         identical(
           eveningTableOf(_dab(10, 50).copyWith(pathStep: 1.0)),

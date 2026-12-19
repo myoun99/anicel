@@ -159,9 +159,10 @@ final List<BrushGroup> defaultBrushGroups = List.unmodifiable(<BrushGroup>[
 /// shares all of those is one brush wearing two names, which is what
 /// 「최대한 안겹치도록… 에어브러시 같은게 두개 안생기도록」 (유저) forbids.
 ///
-/// 🚨**A GENERAL BRUSH LAYS ITS DABS AT THE FINEST SPACING** (유저
-/// 2026-09-24: 「지금 프리셋 브러시들 간격이 너무 멀어서 일반적인 설정으론
-/// 최소치로 두자. 간격이 필요한 특수한거만 둬도되고」). A brush keeps a gap of
+/// 🚨**A GENERAL BRUSH LAYS ITS DABS AT THE GENERAL SPACING**
+/// ([BrushShape.generalSpacing]; 유저 2026-09-24: 「지금 프리셋 브러시들
+/// 간격이 너무 멀어서 일반적인 설정으론 최소치로 두자. 간격이 필요한
+/// 특수한거만 둬도되고」). A brush keeps a gap of
 /// its own only where its look IS the gap — measured on the sample stroke at
 /// an 87 px tip, texture being the neighbour-to-neighbour difference inside
 /// the stroke: the decorations (separate marks); the grain and bristle tips,
@@ -297,6 +298,18 @@ final Map<BrushGroupId, Set<BrushSettingsRow>> _shownByGroup = {
     group: {BrushSettingsRow.scatter, BrushSettingsRow.scatterCount},
 };
 
+/// The step of a brush that deals each dab a throw of its own
+/// ([BrushShape.dealsEachDab]) — a pencil's crumb turned, its edge chewed —
+/// and whose look is no gap of its own: 🗣️5%, the user's number (F-511,
+/// 2026-10-30: 「연필시리즈들 간격이 너무 길어. 5%로 하자. 그냥 다른
+/// 프리셋도 그렇고 특별한일없으면 기본값 다 5%로해도될듯」).
+///
+/// The gap between its throws IS its grain: 📏at the general step they
+/// average into a smooth grey band, and 「브러시 팁으로서 표현하라고」 (the
+/// same card) is gone with them — every other general brush draws there what
+/// it drew at 5%, without the steps (F-725's sheet, 2026-12-19).
+const double _dealtSpacing = 0.05;
+
 final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
   // ---- Basic -----------------------------------------------------------
   // 🚨THE TWO ROUNDS ARE OLD BRUSHES UNDER NEW NAMES (board F-218): the ids
@@ -395,9 +408,8 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
   // importer at 11–40 px (`F-511` card): 리얼 연필 lays a tip 57% empty every
   // 16% of its size on 8% of paper, and its size row runs from nothing.
   //
-  // ↩️AT THE GENERAL STEP (유저 F-511, 2026-10-30: 「연필시리즈들 간격이 너무
-  // 길어. 5%로 하자」): the grades no longer take a gap of their own by the
-  // softness of the lead.
+  // ↩️AT ONE STEP ([_dealtSpacing], 유저 F-511, 2026-10-30): the grades no
+  // longer take a gap of their own by the softness of the lead.
   BrushPreset(
     id: const BrushPresetId('builtin-hard-pencil'),
     name: '2H Pencil',
@@ -407,7 +419,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       hardness: 1.0,
       flow: 1.0,
       opacity: 0.6,
-      spacing: BrushShape.generalSpacing,
+      spacing: _dealtSpacing,
       tips: pencilCrumbBrushTipMasks,
       tipOrder: BrushTipOrder.random,
       angleJitter: 1.0,
@@ -427,7 +439,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       hardness: 0.95,
       flow: 1.0,
       opacity: 0.75,
-      spacing: BrushShape.generalSpacing,
+      spacing: _dealtSpacing,
       tips: pencilCrumbBrushTipMasks,
       tipOrder: BrushTipOrder.random,
       angleJitter: 1.0,
@@ -447,7 +459,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       hardness: 0.85,
       flow: 1.0,
       opacity: 0.88,
-      spacing: BrushShape.generalSpacing,
+      spacing: _dealtSpacing,
       tips: pencilCrumbBrushTipMasks,
       tipOrder: BrushTipOrder.random,
       angleJitter: 1.0,
@@ -466,7 +478,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       size: 8,
       hardness: 0.75,
       flow: 1.0,
-      spacing: BrushShape.generalSpacing,
+      spacing: _dealtSpacing,
       tips: pencilCrumbBrushTipMasks,
       tipOrder: BrushTipOrder.random,
       angleJitter: 1.0,
@@ -487,7 +499,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
     groupId: _pencilGroup,
     settings: BrushSettings(
       size: 4,
-      spacing: 0.05,
+      spacing: _dealtSpacing,
       tips: hardLeadBrushTipMasks,
       tipOrder: BrushTipOrder.random,
       textureMaskSource: graphiteToothTextureMask,
@@ -512,7 +524,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
     settings: BrushSettings(
       size: 1.5,
       hardness: 1.0,
-      spacing: BrushShape.generalSpacing,
+      spacing: _dealtSpacing,
       tips: [pencilCrumbBrushTipMasks.first],
       angleJitter: 1.0,
       textureMaskSource: graphiteToothTextureMask,
@@ -534,7 +546,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
     settings: BrushSettings(
       size: 6,
       flow: 0.7,
-      spacing: BrushShape.generalSpacing,
+      spacing: _dealtSpacing,
       tips: pencilCrumbBrushTipMasks,
       tipOrder: BrushTipOrder.random,
       angleJitter: 1.0,
@@ -655,7 +667,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       size: 22,
       hardness: 0.9,
       flow: 1.0,
-      spacing: BrushShape.generalSpacing,
+      spacing: _dealtSpacing,
       tips: [chalkBrushTipMask],
       // The EDGE is what varies, not the fill: roundness jitter chews the
       // silhouette while the dual grain keeps the inside from going flat.
@@ -899,7 +911,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
     settings: BrushSettings(
       size: 22,
       flow: 0.6,
-      spacing: BrushShape.generalSpacing,
+      spacing: _dealtSpacing,
       tips: [chalkBrushTipMask],
       textureMaskSource: canvasWeaveTextureMask,
       textureScale: 1.4,
@@ -1012,7 +1024,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       size: 34,
       flow: 0.5775,
       opacity: 0.8,
-      spacing: BrushShape.generalSpacing,
+      spacing: _dealtSpacing,
       // The wet edge lives in the TIP, not in a new engine field.
       tips: [wetBlotBrushTipMask],
       angleJitter: 1.0,
@@ -1143,7 +1155,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
     settings: BrushSettings(
       size: 26,
       flow: 0.9975,
-      spacing: BrushShape.generalSpacing,
+      spacing: _dealtSpacing,
       tips: [bristleBrushTipMask],
       // Bristles rake along the stroke, so the tip turns with it.
       rotationMode: BrushTipRotationMode.direction,
@@ -1325,7 +1337,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
   // setting of mixing rather than a tool. How far it smears is its size and
   // how hard it rubs its flow and the pen's pressure (Q3) — so pressure
   // drives the flow here.
-  // At the finest step, as every general brush lays (the roster's law): a
+  // At the general step, as every general brush lays (the roster's law): a
   // blur dab costs far more than a paint dab, and that is the kernel's to
   // answer, not the step's (⛔해상도로 속도를 사지 않는다).
   BrushPreset(
@@ -1415,7 +1427,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       size: 20,
       hardness: 1.0,
       flow: 0.9775,
-      spacing: BrushShape.generalSpacing,
+      spacing: _dealtSpacing,
       // A little larger than the tip, and turned at random (the second
       // tip's way: Rough Pencil's note).
       dualMask: chalkBrushTipMask,

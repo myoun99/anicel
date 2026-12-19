@@ -10,6 +10,9 @@ use crate::kernels::composite::{Composite, Plan, Step, TILE_TEXELS, TileAt, Tile
 use crate::kernels::shared::ResampleMap;
 use crate::testing::{assert_pinned, first_engine, read_buffer};
 
+#[path = "swept_tests.rs"]
+mod swept;
+
 #[path = "boxed_tests.rs"]
 mod boxed;
 
@@ -206,6 +209,7 @@ pub(super) fn square(region: [i32; 4], colour: [u8; 4], flow: f64) -> Dab<'stati
         turn: Turn::STRAIGHT,
         evening: None,
         density: Some(1.0),
+        sweep: None,
     }
 }
 

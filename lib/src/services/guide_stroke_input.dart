@@ -406,6 +406,7 @@ List<BrushDab> replicateDabs(
                 // the mapped axis covers rotations and reflections with one
                 // rule instead of a sign case for each.
                 angleDegrees: transform.mapTipAngleDegrees(dab.angleDegrees),
+                sweep: dab.sweep?.mapped(transform.apply, center: dab.center),
                 sequence: base + index,
               ),
       );

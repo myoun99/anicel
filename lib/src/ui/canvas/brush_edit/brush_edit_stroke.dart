@@ -643,7 +643,10 @@ class _BrushEditStroke {
         sequence: firstEndSequence,
       ),
     );
-    final baseDabs = _tapered([...segmentStartDabs, ...segmentEndDabs]);
+    final baseDabs = sweptFromSizeToSize(
+      _tapered([...segmentStartDabs, ...segmentEndDabs]),
+      previous: previousDab,
+    );
     if (baseDabs.isEmpty) {
       return;
     }
@@ -843,9 +846,7 @@ class _BrushEditStroke {
     required int sequence,
   }) {
     final reading = _state._dabFromPosition(at, sequence: sequence);
-    return BrushDabInterpolator(
-      adjustsFlowBySpacing: _strokeShape.adjustsFlowBySpacing,
-    ).interpolate(
+    return BrushDabInterpolator.of(_strokeShape).interpolate(
       previous: previous,
       nextRaw: reading,
       firstSequence: sequence,

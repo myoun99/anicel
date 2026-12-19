@@ -154,6 +154,12 @@ final class DabSpec extends Struct {
   external double across;
   @Double()
   external double down;
+  @Double()
+  external double backX;
+  @Double()
+  external double backY;
+  @Double()
+  external double startSize;
   external Pointer<DabTexture> texture;
   external Pointer<DabTable> coverage;
   external Pointer<DabTable> pile;
@@ -174,6 +180,8 @@ final class DabSpec extends Struct {
   external int colour;
   @Uint32()
   external int mix;
+  @Uint32()
+  external int stamps;
 }
 
 /// `StepSpec` (rust/src/kernels/dab/abi.rs), field by field.

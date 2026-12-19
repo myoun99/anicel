@@ -609,7 +609,7 @@ const List<String> _notCarried = [
 /// radius in pixels, TVPaint's page for its round brushes, and drew HB 8
 /// 16 wide (유저 11-15 「tvp에서랑 임포트한거랑 전혀다름」).
 /// With `stepon` 0 the step is the app's general one
-/// ([BrushShape.generalSpacing], 유저 10-30 「특별한일없으면 기본값 다 5%」).
+/// ([BrushShape.generalSpacing]).
 /// 🚨The anti-aliasing stays the brush default: a tip read from a picture
 /// keeps its own soft edge whatever TVPaint's own setting
 /// (유저 2026-11-14 「팁이 소재일때는 aa있어도되는거 … 괜히 aa없애는거 목표로

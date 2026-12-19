@@ -28,7 +28,13 @@ import 'brush_stroke_dynamics.dart';
 /// tip's ([BrushShape.secondTip]) through the code the first tip's goes
 /// through: the same interpolator, then the same [BrushStrokeDynamics].
 class BrushSecondStroke {
-  BrushSecondStroke._(this._shape, this._view, this._tip, this._dynamics);
+  BrushSecondStroke._(
+    this._shape,
+    this._view,
+    this._tip,
+    this._dynamics,
+    this._interpolator,
+  );
 
   /// The second stroke [shape]'s strokes draw, or null when it has no
   /// second tip. [random] throws its scatter and its turns.
@@ -47,6 +53,7 @@ class BrushSecondStroke {
         settings: BrushEditCanvasInputSettings.fromShape(placement),
         random: random,
       ),
+      BrushDabInterpolator.of(placement),
     );
   }
 
@@ -54,6 +61,7 @@ class BrushSecondStroke {
   final BrushDualView _view;
   final BrushTipMask _tip;
   final BrushStrokeDynamics _dynamics;
+  final BrushDabInterpolator _interpolator;
 
   /// Whether the second stroke turns on the stroke's direction, as
   /// [BrushStrokeDynamics.readsDirection] says of the first: a press waits
@@ -74,7 +82,7 @@ class BrushSecondStroke {
   }) {
     final laid = <BrushDab>[];
     for (final dab in path) {
-      final along = const BrushDabInterpolator().interpolate(
+      final along = _interpolator.interpolate(
         previous: _previous,
         nextRaw: _secondOf(dab),
         firstSequence: firstSequence + laid.length,
@@ -83,8 +91,8 @@ class BrushSecondStroke {
       if (along.isEmpty) {
         continue;
       }
+      laid.addAll(sweptFromSizeToSize(along, previous: _previous));
       _previous = along.last;
-      laid.addAll(along);
     }
     return _dynamics.apply(
       laid,

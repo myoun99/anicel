@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../models/brush_dab.dart';
+import '../models/brush_shape.dart';
 import '../models/canvas_point.dart';
 import 'brush_dab_share.dart';
 import 'input/pen_readings.dart';
@@ -11,7 +12,22 @@ import 'input/pen_readings.dart';
 /// interval is based on the materialized brush size and editor-session spacing
 /// ratio, never finer than [finestDabStep].
 class BrushDabInterpolator {
-  const BrushDabInterpolator({this.adjustsFlowBySpacing = true});
+  const BrushDabInterpolator({
+    this.adjustsFlowBySpacing = true,
+    this.sweeps = false,
+  });
+
+  /// How [shape]'s strokes are laid along.
+  BrushDabInterpolator.of(BrushShape shape)
+    : this(
+        adjustsFlowBySpacing: shape.adjustsFlowBySpacing,
+        sweeps: !shape.dealsEachDab,
+      );
+
+  /// Whether a dab sweeps the stretch it stands for, its tip laid at each
+  /// step of the spacing ([BrushDab.sweep]) — the dabs then as far apart as
+  /// [dabStrideFor] lets them stand. Without it a dab is a step.
+  final bool sweeps;
 
   /// See `BrushShape.adjustsFlowBySpacing`: without it a dab carries no
   /// [BrushDab.pathStep], and lays whole.
@@ -21,7 +37,30 @@ class BrushDabInterpolator {
     if (!brushSize.isFinite || brushSize <= 0 || !spacingRatio.isFinite) {
       return 1.0;
     }
-    return math.max(finestDabStep(brushSize), brushSize * spacingRatio);
+    return math.max(finestDabStep, brushSize * spacingRatio);
+  }
+
+  /// How far apart the dabs of a brush [brushSize] across stand at most:
+  /// its [spacing], or the stretch one may sweep where they [sweeps].
+  double strideForBrushSize(double brushSize, double spacing) =>
+      sweeps ? math.max(dabStrideFor(brushSize), spacing) : spacing;
+
+  /// What a dab at [to] sweeps, laid in steps of [spacing] since [from] —
+  /// null where that is one step, or a dab is a step.
+  BrushDabSweep? sweepBetween(
+    CanvasPoint from,
+    CanvasPoint to, {
+    required double stretch,
+    required double spacing,
+  }) {
+    final stamps = sweeps ? (stretch / spacing).ceil() : 1;
+    return stamps < 2
+        ? null
+        : BrushDabSweep(
+            backX: from.x - to.x,
+            backY: from.y - to.y,
+            stamps: stamps,
+          );
   }
 
   List<BrushDab> interpolate({
@@ -40,7 +79,14 @@ class BrushDabInterpolator {
       return const <BrushDab>[];
     }
 
-    final stepCount = math.max(1, (distance / spacing).ceil());
+    final stride = strideForBrushSize(nextRaw.size, spacing);
+    final stepCount = math.max(1, (distance / stride).ceil());
+    final sweep = sweepBetween(
+      previous.center,
+      CanvasPoint.lerp(previous.center, nextRaw.center, 1 / stepCount),
+      stretch: distance / stepCount,
+      spacing: spacing,
+    );
     final previousPressure = previous.pressure;
     final pressureDelta = nextRaw.pressure - previousPressure;
     // ⚠️Both ends have to have REPORTED a tilt for the ramp to mean anything.
@@ -104,7 +150,31 @@ class BrushDabInterpolator {
         // try): a stamp baked per pace would have baked a new mask per move.
         // The share is read in the kernel now, so nothing is baked.
         pathStep: adjustsFlowBySpacing ? distance / stepCount : null,
+        sweep: sweep,
       );
     });
   }
+}
+
+/// [dabs] each growing along its sweep from the size of the one before it —
+/// of [previous], the first —, once the pen and the line have said what size
+/// each is.
+List<BrushDab> sweptFromSizeToSize(
+  List<BrushDab> dabs, {
+  required BrushDab? previous,
+}) {
+  final grown = <BrushDab>[];
+  var before = previous;
+  for (final dab in dabs) {
+    grown.add(_grown(dab, before));
+    before = dab;
+  }
+  return grown;
+}
+
+BrushDab _grown(BrushDab dab, BrushDab? before) {
+  final sweep = dab.sweep;
+  return sweep == null || before == null || before.size == dab.size
+      ? dab
+      : dab.copyWith(sweep: sweep.grownFrom(before.size, to: dab.size));
 }

@@ -673,6 +673,15 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
       evening: plan.evening,
       density: plan.textureMask == null ? null : plan.textureDensity,
       mixStep: mixStep,
+      sweep: switch (plan.sweep) {
+        null => null,
+        final sweep => (
+          backX: sweep.backX,
+          backY: sweep.backY,
+          startSize: sweep.startSize,
+          stamps: plan.stamps,
+        ),
+      },
     );
   }
 

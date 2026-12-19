@@ -1796,6 +1796,7 @@ final class GpuDab {
     this.evening,
     this.density,
     this.mixStep,
+    this.sweep,
   });
 
   final double centreX;
@@ -1874,7 +1875,21 @@ final class GpuDab {
   /// The mixing step whose colour it lays in place of [colour]
   /// ([GpuMixStep] — the stroke's chain, from 0), or none.
   final int? mixStep;
+
+  /// The stretch of the stroke it sweeps, or none: it stands where it is.
+  final GpuDabSweep? sweep;
 }
+
+/// The stretch of the stroke a dab sweeps (rust `Sweep`; dab.wgsl's
+/// `dab_source` has the law): where it starts from the dab's centre, the
+/// size it starts at as a share of the dab's, and how many stamps are laid
+/// along it, the last at the centre — [GpuDab.evening] one's share.
+typedef GpuDabSweep = ({
+  double backX,
+  double backY,
+  double startSize,
+  int stamps,
+});
 
 /// A mixing brush's step as the stroke runs it
 /// (rust/src/kernels/dab/mix.rs `Step`): where its dab reads the ground
@@ -2290,6 +2305,9 @@ Pointer<rust.DabSpec> _specsOf(Arena arena, List<GpuDab> dabs) {
       ..density = dab.density ?? 0
       ..across = dab.across
       ..down = dab.down
+      ..backX = dab.sweep?.backX ?? 0
+      ..backY = dab.sweep?.backY ?? 0
+      ..startSize = dab.sweep?.startSize ?? 1
       ..texture = dab.tip?._texture ?? nullptr
       ..coverage = round == null ? nullptr : _tableOf(round.coverage)
       ..pile = round == null ? nullptr : _tableOf(round.pile)
@@ -2306,7 +2324,8 @@ Pointer<rust.DabSpec> _specsOf(Arena arena, List<GpuDab> dabs) {
       ..right = dab.right
       ..bottom = dab.bottom
       ..colour = dab.colour
-      ..mix = dab.mixStep ?? _noStep;
+      ..mix = dab.mixStep ?? _noStep
+      ..stamps = dab.sweep?.stamps ?? 0;
   }
   return specs;
 }
