@@ -1,5 +1,4 @@
 import 'dart:ffi';
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../native/tile_blocks.dart';
@@ -46,10 +45,9 @@ TileInkBounds? inkBoundsIn(
   while (pixels[last] == 0) {
     last -= step;
   }
-  final (from, to) = (first ~/ step, last ~/ step);
-  final (top, bottom) = (from ~/ width, to ~/ width);
-  var left = math.min(from % width, to % width);
-  var right = math.max(from % width, to % width);
+  final (top, bottom) = (first ~/ step ~/ width, last ~/ step ~/ width);
+  var left = first ~/ step % width;
+  var right = left;
   for (var y = top; y <= bottom; y += 1) {
     final row = y * width * step + step - 1;
     for (var x = 0; x < left; x += 1) {
