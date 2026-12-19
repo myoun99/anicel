@@ -314,7 +314,20 @@ void main() {
       final move = BrushLiftMoveHistoryCommand(
         coordinator: coordinator,
         frameKey: coordinator.activeFrameKey,
-        landingDabs: const <BrushDab>[],
+        // Erases where the cel holds nothing: no pixel of it moves.
+        landingDabs: [
+          BrushDab(
+            center: CanvasPoint(x: 4, y: 4),
+            color: 0xFF000000,
+            size: 4,
+            opacity: 1,
+            flow: 1,
+            hardness: 1,
+            pressure: 1,
+            sequence: 0,
+            erase: true,
+          ),
+        ],
         regionBefore: regionAt(0),
         readRegion: () => regionAt(left),
         restoreRegion: (_) {},

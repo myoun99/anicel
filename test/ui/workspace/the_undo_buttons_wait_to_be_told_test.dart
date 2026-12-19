@@ -47,6 +47,8 @@ void main() {
       expect(history.canUndo, isTrue, reason: 'LIVENESS: a press undoes it');
       expect(lit(), (false, true), reason: 'not told yet');
       step.telling.complete();
+      // One to be told, and one to show it.
+      await tester.pump();
       await tester.pump();
       expect(lit(), nothing ? (false, true) : (true, false));
     });
