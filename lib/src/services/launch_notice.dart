@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../core/build_stamp.dart' show buildNumber;
 import '../core/path_names.dart' show pathHash;
 import '../models/app_language.dart';
 import 'persistence/launch_notice_store.dart';
+import 'whats_new_text.dart';
 
 /// The files the window the app opens at launch is drawn from — one
 /// markdown file each, per language, under `assets/launch/<language>/` —
@@ -30,7 +33,8 @@ enum LaunchNoticeSection {
   /// which the release hands the other sections by name.
   debugOpening('debug_opening.md'),
 
-  /// What changed in this build — rewritten for every release build.
+  /// What changed in this build — rewritten for every release build, and
+  /// told of the platform the app runs on ([WhatsNewPlatform.toldOf]).
   whatsNew('whats_new.md'),
 
   /// Where feedback goes.
@@ -47,16 +51,30 @@ enum LaunchNoticeSection {
 
 /// What a build says at launch: every section in every language.
 class LaunchNoticeContent {
-  /// Every section in every language, as [textOf] answers it, in a build
-  /// stamped [number].
+  /// Every section in every language, as [textOf] answers it — what's new
+  /// as this platform is told it —, in a build stamped [number].
   LaunchNoticeContent(
     String Function(AppLanguage, LaunchNoticeSection) textOf, {
     this.number = buildNumber,
   }) : _texts = {
          for (final language in AppLanguage.values)
            for (final section in LaunchNoticeSection.values)
-             (language, section): _oneLineEnding(textOf(language, section)),
+             (language, section): _asToldHere(
+               section,
+               _oneLineEnding(textOf(language, section)),
+             ),
        };
+
+  static String _asToldHere(LaunchNoticeSection section, String text) =>
+      section == LaunchNoticeSection.whatsNew
+      ? switch (defaultTargetPlatform) {
+          TargetPlatform.iOS || TargetPlatform.macOS => WhatsNewPlatform.apple,
+          TargetPlatform.windows => WhatsNewPlatform.windows,
+          TargetPlatform.android => WhatsNewPlatform.android,
+          TargetPlatform.linux ||
+          TargetPlatform.fuchsia => WhatsNewPlatform.linux,
+        }.toldOf(text)
+      : text;
 
   /// The round's number this build was stamped with ([buildNumber]) —
   /// empty in a debug build.

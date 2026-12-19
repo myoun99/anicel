@@ -49,7 +49,7 @@ void main() {
       'updates page', () {
     final notes = storeNotes(
       sample,
-      platform: StorePlatform.apple,
+      platform: WhatsNewPlatform.apple,
       limit: 4000,
       more: 'All changes',
     );
@@ -69,7 +69,7 @@ void main() {
       'the reader to the updates page — within the limit', () {
     final notes = storeNotes(
       sample,
-      platform: StorePlatform.apple,
+      platform: WhatsNewPlatform.apple,
       limit: 120,
       more: 'All changes',
     );
@@ -100,7 +100,7 @@ void main() {
     expect(
       storeNotes(
         platforms,
-        platform: StorePlatform.apple,
+        platform: WhatsNewPlatform.apple,
         limit: 4000,
         more: 'All changes',
       ),
@@ -112,7 +112,7 @@ void main() {
     expect(
       storeNotes(
         platforms,
-        platform: StorePlatform.windows,
+        platform: WhatsNewPlatform.windows,
         limit: 4000,
         more: 'All changes',
       ),
@@ -125,8 +125,27 @@ void main() {
     );
   });
 
-  test('every language leaves the same items out of a store: a head that '
-      'says a platform by chance parts from the others', () {
+  test('it runs where no package has been got: the submitting workflow '
+      'has none', () {
+    final tool = File('tool/store_notes.dart').readAsStringSync();
+    final rule = File(
+      'lib/src/services/whats_new_text.dart',
+    ).readAsStringSync();
+    expect(
+      RegExp("^(?:import|export) '(.+?)'", multiLine: true)
+          .allMatches(tool)
+          .map((line) => line[1]),
+      [
+        'dart:io',
+        '../lib/src/services/whats_new_text.dart',
+        '../lib/src/services/whats_new_text.dart',
+      ],
+    );
+    expect(rule, isNot(matches(RegExp('^import ', multiLine: true))));
+  });
+
+  test('every language leaves the same items out for a platform: a head '
+      'that says one by chance parts from the others', () {
     const languages = {
       'ja': 'assets/launch/ja/whats_new.md',
       'ko': 'assets/launch/ko/whats_new.md',
@@ -134,7 +153,7 @@ void main() {
       'fr': 'assets/launch/fr/whats_new.md',
       'zhHans': 'assets/launch/zhHans/whats_new.md',
     };
-    for (final platform in [StorePlatform.apple, StorePlatform.windows]) {
+    for (final platform in WhatsNewPlatform.values) {
       final told = {
         for (final MapEntry(key: language, value: path) in languages.entries)
           language: [

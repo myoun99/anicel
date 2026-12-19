@@ -15,7 +15,8 @@
 /// fixes) is its first sentence. Items that do not fit are left for the
 /// site's updates page, which the last line names.
 ///
-/// ⚖️AN ITEM OF ANOTHER PLATFORM IS LEFT OUT ([StorePlatform]). App Review
+/// ⚖️AN ITEM OF ANOTHER PLATFORM IS LEFT OUT ([WhatsNewPlatform], the rule
+/// the app's own notice is told by). App Review
 /// turns an app away whose metadata names another mobile platform or store
 /// (App Review Guidelines 2.3.10, read 2026-12-19), and what's new tells
 /// every platform's fixes in one list ("On Android, …") — true in the app
@@ -23,6 +24,15 @@
 library;
 
 import 'dart:io';
+
+// By its path, not its package: the workflow that submits a build
+// (store-submit.yml) runs this with no `pub get` before it, where no
+// package has a place yet.
+// ignore: avoid_relative_lib_imports
+import '../lib/src/services/whats_new_text.dart';
+
+// ignore: avoid_relative_lib_imports
+export '../lib/src/services/whats_new_text.dart' show WhatsNewPlatform;
 
 /// App Store Connect's 「What's New in This Version」, in characters.
 const kAppStoreNotesLimit = 4000;
@@ -42,31 +52,6 @@ const kStoreLanguages = {
   'fr': (appStore: 'fr-FR', more: 'Toutes les modifications'),
   'zhHans': (appStore: 'zh-Hans', more: '全部变化'),
 };
-
-/// The platforms an item's head can name, by the words every language
-/// writes them with.
-///
-/// ⚠️A head that says "Windows" of the app's windows reads as the platform:
-/// English starts such a head "A window …".
-enum StorePlatform {
-  apple('iPhone|iPad|iOS|iPadOS|macOS|Mac|App Store'),
-  windows('Windows|Microsoft'),
-  android('Android|Galaxy|Google Play'),
-  linux('Linux');
-
-  const StorePlatform(this._words);
-
-  final String _words;
-
-  /// Whether [head] names this platform.
-  bool isNamedIn(String head) =>
-      RegExp('(?<![A-Za-z])(?:$_words)(?![A-Za-z])').hasMatch(head);
-
-  /// Whether an item under [head] is told in this platform's store: its
-  /// head names no other platform.
-  bool tells(String head) =>
-      values.every((other) => other == this || !other.isNamedIn(head));
-}
 
 /// The longest an item's own head may run before it is cut.
 const kItemHeadLimit = 160;
@@ -94,24 +79,12 @@ List<NotesSection> notesSections(String whatsNew) {
   ];
 }
 
-/// An item's own head: its bold opening, else its first sentence — no
-/// longer than [kItemHeadLimit].
+/// [headOfItem], no longer than [kItemHeadLimit].
 String itemHead(String item) {
-  final bold = RegExp(r'^\*\*(.+?)\*\*').firstMatch(item);
-  final head = bold != null ? bold.group(1)! : firstSentence(item);
+  final head = headOfItem(item);
   return head.length <= kItemHeadLimit
       ? head
       : '${head.substring(0, kItemHeadLimit - 1).trimRight()}…';
-}
-
-/// [text] up to its first sentence's end (`. `, `。`, `！`, `？`), markdown
-/// emphasis taken out.
-String firstSentence(String text) {
-  final plain = text.replaceAll('**', '').replaceAll('`', '');
-  final end = RegExp(r'(\.\s|。|！|？)').firstMatch(plain);
-  return end == null
-      ? plain.trim()
-      : plain.substring(0, end.start + end.group(0)!.trim().length).trim();
 }
 
 /// [whatsNew] as the notes of [platform]'s store: each section's head, its
@@ -120,7 +93,7 @@ String firstSentence(String text) {
 /// reader to [kUpdatesPage] under [more].
 String storeNotes(
   String whatsNew, {
-  required StorePlatform platform,
+  required WhatsNewPlatform platform,
   required int limit,
   required String more,
 }) {
@@ -128,9 +101,9 @@ String storeNotes(
   final lines = <String>[];
   var length = 0;
   var cut = false;
-  for (final section in notesSections(whatsNew)) {
+  for (final section in notesSections(platform.toldOf(whatsNew))) {
     final head = lines.isEmpty ? section.head : '\n${section.head}';
-    for (final (index, item) in section.items.where(platform.tells).indexed) {
+    for (final (index, item) in section.items.indexed) {
       final adding = [if (index == 0) head, '• $item'];
       final grows = adding.fold(0, (sum, line) => sum + line.length + 1);
       if (length + grows + tail.length > limit) {
@@ -166,7 +139,7 @@ void writeStoreNotes(String out) {
       ..writeAsStringSync(
         storeNotes(
           whatsNew,
-          platform: StorePlatform.apple,
+          platform: WhatsNewPlatform.apple,
           limit: kAppStoreNotesLimit,
           more: store.more,
         ),
@@ -176,7 +149,7 @@ void writeStoreNotes(String out) {
       ..writeAsStringSync(
         storeNotes(
           whatsNew,
-          platform: StorePlatform.windows,
+          platform: WhatsNewPlatform.windows,
           limit: kMicrosoftStoreNotesLimit,
           more: store.more,
         ),

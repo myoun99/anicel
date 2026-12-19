@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -5,6 +6,7 @@ import 'package:anicel/src/core/build_stamp.dart' show buildNumber;
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/services/launch_notice.dart';
 import 'package:anicel/src/services/persistence/launch_notice_store.dart';
+import 'package:anicel/src/services/whats_new_text.dart';
 
 /// A dismissal kept in memory, read back by the next launch.
 class _MemoryStore extends LaunchNoticeStore {
@@ -175,6 +177,90 @@ void main() {
     });
   });
 
+  // 🗣️유저 2026-12-19 (whats-new-for-1-0-1-Q1): 「그 기기의 이야기만」.
+  group('what is new is told of the device it opens on', () {
+    const news = '''
+## What's new
+
+## New
+
+- **A window from Windows Explorer** — From the Microsoft Store.
+
+## Fixed
+
+- On Android, a movie now shows. It showed blank, as on iPad.
+- On iPad and Mac, the text follows the language.
+- On Linux, such sounds play.
+  They were silent.
+- A window closes as you press outside. It did not on Android.
+''';
+    const everywhere =
+        '- A window closes as you press outside. It did not on Android.\n';
+    const told = {
+      TargetPlatform.windows:
+          '## What\'s new\n\n## New\n\n'
+          '- **A window from Windows Explorer** — From the Microsoft Store.\n'
+          '\n## Fixed\n\n$everywhere',
+      TargetPlatform.android:
+          '## What\'s new\n\n## Fixed\n\n'
+          '- On Android, a movie now shows. It showed blank, as on iPad.\n'
+          '$everywhere',
+      TargetPlatform.iOS:
+          '## What\'s new\n\n## Fixed\n\n'
+          '- On iPad and Mac, the text follows the language.\n$everywhere',
+      TargetPlatform.macOS:
+          '## What\'s new\n\n## Fixed\n\n'
+          '- On iPad and Mac, the text follows the language.\n$everywhere',
+      TargetPlatform.linux:
+          '## What\'s new\n\n## Fixed\n\n'
+          '- On Linux, such sounds play.\n  They were silent.\n$everywhere',
+    };
+
+    test('its own platform\'s items and those of every one — and no section '
+        'left empty', () {
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      for (final MapEntry(key: platform, value: text) in told.entries) {
+        debugDefaultTargetPlatformOverride = platform;
+        final here = _content(whatsNew: news);
+        for (final language in AppLanguage.values) {
+          expect(
+            here.textOf(language, LaunchNoticeSection.whatsNew),
+            text,
+            reason: '${platform.name} · ${language.name}',
+          );
+        }
+      }
+    });
+
+    test('the other sections say a platform\'s name to everyone', () {
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      const opening = '## Debug\n\n- On Android, a debug build.\n';
+      expect(
+        _content(number: '', debugOpening: opening).openingIn(AppLanguage.en),
+        opening,
+      );
+    });
+
+    test('news of another platform alone brings no dismissed notice back', () {
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      String keyOn(TargetPlatform platform, String whatsNew) {
+        debugDefaultTargetPlatformOverride = platform;
+        return _content(whatsNew: whatsNew).key;
+      }
+
+      const more = '$news- On Galaxy Tab, blurs come out the same.\n';
+      expect(
+        keyOn(TargetPlatform.iOS, more),
+        keyOn(TargetPlatform.iOS, news),
+      );
+      expect(
+        keyOn(TargetPlatform.android, more),
+        isNot(keyOn(TargetPlatform.android, news)),
+      );
+    });
+  });
+
   group('a launch', () {
     test('shows a notice nobody dismissed', () async {
       final notice = LaunchNotice(
@@ -212,11 +298,15 @@ void main() {
     final bundled = await LaunchNoticeContent.bundled();
     for (final language in AppLanguage.values) {
       for (final section in LaunchNoticeSection.values) {
+        final file = (await rootBundle.loadString(
+          section.assetIn(language),
+        )).replaceAll('\r\n', '\n');
         expect(
           bundled.textOf(language, section),
-          (await rootBundle.loadString(
-            section.assetIn(language),
-          )).replaceAll('\r\n', '\n'),
+          // A widget test stands on Android unless it says otherwise.
+          section == LaunchNoticeSection.whatsNew
+              ? WhatsNewPlatform.android.toldOf(file)
+              : file,
           reason: section.assetIn(language),
         );
         expect(
