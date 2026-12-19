@@ -286,8 +286,8 @@ class ExportDialogState extends State<ExportDialog> {
   String? _statusMessage;
 
   /// What the files of the run under way left out of them — said when it
-  /// ends ([_sayWhatWasLeftOut]).
-  final List<ImportWarning> _leftOut = [];
+  /// ends ([_sayWhatWasLeftOut]), each once: a cut's two XDTS say the same.
+  final Set<ImportWarning> _leftOut = {};
 
   /// The pictures the run under way met that would not read, and what the
   /// person said of them — every run's renderers leave out its
@@ -3930,6 +3930,13 @@ class ExportDialogState extends State<ExportDialog> {
     final file = File(_joinLocation(sheet.fileName));
     await _folderReadyFor(file.path);
     await file.writeAsString(content, flush: true);
+    _leftOut.addAll(
+      cutXdtsMisses(
+        _session,
+        cut: cut,
+        cutStartFrame: _trackStartOf(cut),
+      ),
+    );
     if (inkFace != null) {
       await _writeXdtsInk(
         cut,

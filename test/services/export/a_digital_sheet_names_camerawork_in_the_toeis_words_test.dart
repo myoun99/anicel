@@ -6,6 +6,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/exposure_instruction.dart';
+import 'package:anicel/src/models/import/import_warning.dart';
 import 'package:anicel/src/models/inbetween_mark.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -250,6 +251,65 @@ void main() {
     expect(tdts.keys, xdts.keys);
     expect(writtenOf(null).xdts, isEmpty);
     expect(writtenOf(null).tdts, isEmpty);
+  });
+
+  // 🚨(관제 2026-12-20, the program itself) ↩️A DF with no strength came out
+  // there as a nameless F.I, and nothing said so.
+  test('🎯a name the Toei\'s program does not know is said of its cut, once '
+      'each — and nothing of what it knows, or of a span past the sheet', () {
+    Layer rowOf(String id, Map<int, InstructionEvent> spans) => Layer(
+      id: LayerId(id),
+      name: id,
+      kind: LayerKind.instruction,
+      frames: const [],
+      timeline: const {},
+      instructions: SplayTreeMap.of(spans),
+    );
+
+    final said = digitalSheetMissesOf(
+      [
+        rowOf('T', {
+          0: const InstructionEvent(instructionId: 'ol', length: 2),
+          4: const InstructionEvent(
+            instructionId: null,
+            length: 2,
+            text: 'ワイプ風',
+          ),
+        }),
+        rowOf('direction', {
+          0: const InstructionEvent(instructionId: 'df', length: 1),
+          1: const InstructionEvent(
+            instructionId: 'df',
+            length: 1,
+            strength: InstructionStrength.weak,
+          ),
+          2: const InstructionEvent(instructionId: 'si', length: 1),
+          3: const InstructionEvent(instructionId: 'si', length: 1),
+          // Its own word is the program's; what is beside it the file holds.
+          4: const InstructionEvent(
+            instructionId: 'pan',
+            length: 1,
+            valueA: 'A',
+            valueB: 'B',
+          ),
+          // A span with nothing written is nothing to read wrong.
+          5: const InstructionEvent(instructionId: null, length: 1),
+          12: const InstructionEvent(instructionId: 'fog', length: 1),
+        }),
+      ],
+      duration: 12,
+      says: xdtsMissesOf('12'),
+      defById: CameraInstructionSet.standard.defById,
+    );
+
+    expect(
+      said,
+      unorderedEquals([
+        xdtsTermToeiLacks('12', 'ワイプ風'),
+        xdtsTermToeiHasByStrength('12', 'DF'),
+        xdtsTermToeiLacks('12', 'S.I'),
+      ]),
+    );
   });
 
   test('the list counts as the program does, each word once', () {

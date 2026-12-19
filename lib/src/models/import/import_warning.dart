@@ -290,6 +290,28 @@ ImportWarning tdtsHasNoWritingBeside(String name) => ImportWarning(
   {'name': name},
 );
 
+/// A direction of the cut [name] whose term the Toei's program has not: it
+/// shows there as the wedge of a fade with no name on it (관제 2026-12-20,
+/// the program itself, v3.8.0). The XDTS holds its name all the same —
+/// Clip Studio writes it out — so it is said, as what a TDTS leaves out is
+/// ([tdtsHasNoSuchTerm]).
+ImportWarning xdtsTermToeiLacks(String name, String term) => ImportWarning(
+  'xdtsTermToeiLacks',
+  '{name}: the Toei digital timesheet has no instruction "{term}" — it '
+      'shows there as a fade with no name.',
+  {'name': name, 'term': term},
+);
+
+/// One the Toei's program has by its strength alone, with none picked for it
+/// ([xdtsTermToeiLacks]'s kin, as [tdtsHasTermByStrength] is the TDTS's).
+ImportWarning xdtsTermToeiHasByStrength(String name, String term) =>
+    ImportWarning(
+      'xdtsTermToeiHasByStrength',
+      '{name}: the Toei digital timesheet has "{term}" by its strength only '
+          '— with none picked it shows there as a fade with no name.',
+      {'name': name, 'term': term},
+    );
+
 /// A layer that was locked, come in unlocked — no row here carries a lock
 /// — named, as every decoder says it (the same card, by the same 10-07 law
 /// as [layerEffectsNotApplied]; 유저 10-09 「다른 디코드 마찬가지 통일해서」).

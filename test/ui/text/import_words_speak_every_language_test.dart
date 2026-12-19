@@ -105,6 +105,8 @@ void main() {
     'tdtsHasNoSuchTerm',
     'tdtsHasTermByStrength',
     'tdtsHasNoWritingBeside',
+    'xdtsTermToeiLacks',
+    'xdtsTermToeiHasByStrength',
   ];
 
   for (final language in translated) {

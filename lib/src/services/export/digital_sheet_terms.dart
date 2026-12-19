@@ -1,6 +1,8 @@
 import '../../models/camera_instruction.dart';
 import '../../models/camera_moves.dart' show CameraMove, cameraTurnTerm;
 import '../../models/exposure_instruction.dart';
+import '../../models/import/import_warning.dart' show ImportWarning;
+import '../../models/layer.dart' show Layer;
 
 /// The camerawork the Toei digital timesheet knows, in the program's own
 /// order: an XDTS names a term by its word here, a TDTS by its place —
@@ -85,7 +87,7 @@ String? digitalSheetTermOf(InstructionEvent event, String label) =>
 
 /// Whether [event] is an effect the list names by its strength alone, with
 /// none picked for it.
-bool digitalSheetTermAsksStrength(InstructionEvent event) =>
+bool _asksStrength(InstructionEvent event) =>
     _leveledTermById.containsKey(event.instructionId) && event.strength == null;
 
 /// What [event] writes beside its [term] ([digitalSheetTermOf]): its own
@@ -97,6 +99,45 @@ String digitalSheetWritingBeside(InstructionEvent event, String? term) {
     if (term != null && text != null && text != term) text,
     if (valueA != null || valueB != null) '(${valueA ?? ''}→${valueB ?? ''})',
   ].join(' ');
+}
+
+/// What a format says of an instruction the one who opens its file does not
+/// read as the sheet says it: a term the Toei has no word for
+/// ([digitalSheetTerms]), one it has by a strength none was picked for, and
+/// what is written beside a term — null where the format holds that.
+typedef DigitalSheetMisses = ({
+  ImportWarning Function(String term) unknown,
+  ImportWarning Function(String term) byStrength,
+  ImportWarning? beside,
+});
+
+/// What [says] has to say of [rows]' instructions on a sheet of [duration]
+/// frames, each that starts on it — each thing once.
+///
+/// 🚨(관제 2026-12-20) 「조용히 빠지는 것은 안 된다」.
+Set<ImportWarning> digitalSheetMissesOf(
+  Iterable<Layer> rows, {
+  required int duration,
+  required CameraInstructionDef? Function(String instructionId)? defById,
+  required DigitalSheetMisses says,
+}) {
+  ImportWarning? ofEvent(InstructionEvent event) {
+    final label = event.displayLabel(event.defIn(defById));
+    final term = digitalSheetTermOf(event, label);
+    if (term == null && label.isNotEmpty) {
+      return _asksStrength(event)
+          ? says.byStrength(label)
+          : says.unknown(label);
+    }
+    return digitalSheetWritingBeside(event, term).isEmpty ? null : says.beside;
+  }
+
+  return {
+    for (final row in rows)
+      for (final MapEntry(key: start, value: event)
+          in row.instructions.entries)
+        if (start < duration) ?ofEvent(event),
+  };
 }
 
 /// The word of [digitalSheetTerms] the camera row's [move] is.

@@ -1064,6 +1064,37 @@ void main() {
       );
     });
 
+    // 🚨(관제 2026-12-20) A name the Toei's program does not know comes out
+    // there as a fade's: said when the run ends, of the cut once — its
+    // blocks' two files hold the same directions.
+    testWidgets('XDTS: a direction the Toei\'s program has no name for is said '
+        'when the run ends, once for the cut\'s two files', (tester) async {
+      final session = exportSession(direction: 'df');
+      addTearDown(session.dispose);
+      final state = await pumpDialog(
+        tester,
+        session,
+        exportDirectoryPicker: () async => temp.path,
+      );
+      await switchTab(tester, 'timesheet');
+      await pickPaperFormat(tester, 'export-tsformat', 'xdts');
+
+      await tester.runAsync(state.export);
+      await tester.pump();
+      expect(filesWrittenUnder(temp), [
+        '_TSCut_douga_ts.xdts',
+        '_TSCut_genga_ts.xdts',
+      ]);
+      final notice = find.byKey(
+        const ValueKey<String>('export-left-out-notice'),
+      );
+      await tester.pump();
+      Finder inNotice(Finder finder) =>
+          find.descendant(of: notice, matching: finder);
+      expect(inNotice(find.textContaining('"DF"')), findsOneWidget);
+      expect(inNotice(find.text('Cut')), findsOneWidget);
+    });
+
     // 🗣️a-timesheet-exports-as-tdts-Q1 (유저 2026-12-18): 「겸용컷도
     // 있으니까 참고될거임」 — the samples' `12-57.tdts`.
     testWidgets('TDTS: a 겸용 pair is ONE file of a sheet each, in track '

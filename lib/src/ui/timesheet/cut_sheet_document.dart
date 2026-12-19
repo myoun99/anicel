@@ -12,6 +12,8 @@ import '../../models/user_sheet_form.dart';
 import '../../models/xdts_viewer_sheet.dart' show xdtsViewerFps;
 import '../../models/xdts_sheet_half.dart';
 import '../../services/commands/link_mirror.dart';
+import '../../services/export/digital_sheet_terms.dart'
+    show digitalSheetMissesOf;
 import '../../services/export/tdts_builder.dart';
 import '../../services/export/xdts_builder.dart';
 import '../conte/conte_sheet_builder.dart';
@@ -169,6 +171,38 @@ String cutXdtsContent(
   cameraSize: session.repository.requireProject().cameraSize,
 );
 
+/// What [cut]'s XDTS says in words the Toei's program does not know
+/// ([xdtsMissesOf]) — its two halves write the same directions.
+Set<ImportWarning> cutXdtsMisses(
+  EditorSessionManager session, {
+  required Cut cut,
+  required int cutStartFrame,
+}) {
+  final sources = _cutSheetSources(session, cut, cutStartFrame);
+  return digitalSheetMissesOf(
+    [
+      ?_transitionRowOn(session, cut, cutStartFrame),
+      ...sources.instructionLayers,
+    ],
+    duration: sources.drawnFrameCount,
+    defById: session.camera.cameraInstructionSet.defById,
+    says: xdtsMissesOf(cut.name),
+  );
+}
+
+/// What [cut]'s sheet is projected off, with the same track rows on the same
+/// axis as its XDTS is handed them ([cutXdtsContent]).
+SheetSources _cutSheetSources(
+  EditorSessionManager session,
+  Cut cut,
+  int cutStartFrame,
+) => SheetSources.of(
+  cut: cut,
+  trackSeLayers: session.activeTrack.seLayers,
+  cutStartFrame: cutStartFrame,
+  transitionSpans: session.transitions.activeTrackTransitionSpans,
+);
+
 /// THE TDTS [cuts] export — a cut's, or its 겸용 group's in track order: one
 /// file of a sheet each ([tdtsFileContent]), both its blocks read off the
 /// projection its XDTS reads ([cutXdtsContent]), with the episode and the
@@ -205,9 +239,4 @@ int cutSheetFrameCount(
   EditorSessionManager session, {
   required Cut cut,
   required int cutStartFrame,
-}) => SheetSources.of(
-  cut: cut,
-  trackSeLayers: session.activeTrack.seLayers,
-  cutStartFrame: cutStartFrame,
-  transitionSpans: session.transitions.activeTrackTransitionSpans,
-).drawnFrameCount;
+}) => _cutSheetSources(session, cut, cutStartFrame).drawnFrameCount;

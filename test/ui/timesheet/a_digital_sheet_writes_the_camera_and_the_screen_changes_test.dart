@@ -12,6 +12,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/cut_metadata.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/import/import_warning.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -279,6 +280,28 @@ void main() {
       ...lasting(0, 12, '4'),
       ...lasting(24, 6, '1'),
     });
+  });
+
+  testWidgets('🎯a screen change the Toei\'s program does not know is told of '
+      'both its cuts, while its row is on the sheet', (tester) async {
+    Set<ImportWarning> told(EditorSessionManager s, CutId id) => cutXdtsMisses(
+      s,
+      cut: s.cutById(id)!,
+      cutStartFrame: id == cut301 ? 0 : 24,
+    );
+    const changes = {
+      18: InstructionEvent(instructionId: null, length: 12, text: 'ワイプ風'),
+      42: InstructionEvent(instructionId: 'fo', length: 6),
+    };
+    final s = session();
+    s.transitions.updateTransitionInstructions(changes);
+    for (final id in [cut301, cut302]) {
+      expect(told(s, id), {xdtsTermToeiLacks(id.value, 'ワイプ風')});
+    }
+
+    final bare = session(transitionsOnSheet: false);
+    bare.transitions.updateTransitionInstructions(changes);
+    expect(told(bare, cut302), isEmpty);
   });
 
   testWidgets('a row taken off the timesheet is off the files', (tester) async {

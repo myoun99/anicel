@@ -5,6 +5,8 @@ import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
 import '../../models/exposure_instruction.dart' show StrengthWords;
 import '../../models/frame.dart';
+import '../../models/import/import_warning.dart'
+    show xdtsTermToeiHasByStrength, xdtsTermToeiLacks;
 import '../../models/layer.dart';
 import '../../models/project.dart' show defaultProjectCameraSize;
 import '../../models/sheet_sources.dart';
@@ -480,3 +482,17 @@ List<String>? _instructionValues(
   ].where((value) => value.isNotEmpty).toList();
   return values.isEmpty ? null : values;
 }
+
+/// What the Toei's program does not read by its name of an XDTS of the cut
+/// [cut], which holds it as the printed sheet writes it
+/// ([_instructionValues]): that program draws a word it does not know as a
+/// fade. What stands beside a term is no miss — the file holds that too.
+///
+/// 🚨(관제 2026-12-20, the program itself) ↩️A DF with no strength came out
+/// there as a nameless F.I, and nothing said so. The word stays: Clip Studio
+/// writes it out.
+DigitalSheetMisses xdtsMissesOf(String cut) => (
+  unknown: (term) => xdtsTermToeiLacks(cut, term),
+  byStrength: (term) => xdtsTermToeiHasByStrength(cut, term),
+  beside: null,
+);

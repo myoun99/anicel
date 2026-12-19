@@ -380,8 +380,9 @@ class _CameraNumbers {
   }
 
   /// The camera that plays [byFrame], each of its lanes keyed where a work
-  /// moves it starts and ends — 🗣️(유저가 맡김 2026-12-20): 「시작과 끝에만
-  /// 키」 — and where one way between two does not play it
+  /// moves it starts and ends — 🗣️유저 2026-12-20: 「해당 지시의 시작과 끝에만
+  /// 두는거 ok … 중간에 이징 걸려있다면 우리식으로 … tvp나 클튜 임포트하듯이 법
+  /// 통일」 — and where one way between two does not play it
   /// ([cutCameraOfFramePoses]). Null where no work says one.
   CutCamera? camera() {
     if (byFrame.isEmpty) {
