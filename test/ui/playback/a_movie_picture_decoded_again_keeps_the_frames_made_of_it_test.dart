@@ -59,6 +59,13 @@ void main() {
 
   /// A session with the movie placed as a reference — its warmer held from
   /// before it, where [held].
+  ///
+  /// At its own size, on a tile or four of the canvas: every machine's line
+  /// for the frames' pictures holds the movie's frames whole, and a test
+  /// that wants a line that does not sets one. 🔬Fitted to the canvas, 36
+  /// times its size, a frame's picture weighed 129 MB — the first test held
+  /// them all on the main PC (48 GB) and 18 of 24 on CI's runner (16 GB),
+  /// red there alone (2026-12-19).
   Future<EditorSessionManager> withItsMovie(
     WidgetTester tester, {
     bool held = false,
@@ -77,7 +84,7 @@ void main() {
         settings: const ImportFileSettings(
           mode: ImportFileMode.reference,
           movieParts: MovieParts.picture,
-          fit: MediaFitMode.contain,
+          fit: MediaFitMode.none,
         ),
       ),
     );
@@ -203,7 +210,10 @@ void main() {
       final decoded = cels.movieCelBytes;
       cels.respondToMemoryPressure();
       cels.hotCelByteBudget = decoded ~/ 2;
+      // The line lends the cels' tile pages nothing: they are made by the
+      // page, and a small machine's tile line is short of one.
       rig.playbackCache
+        ..debugSetTilesPastTheirLine(() => 0)
         ..playbackCacheByteBudget = line
         ..enforcePlaybackCacheBudget();
       var landed = 0;
