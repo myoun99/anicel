@@ -1,0 +1,551 @@
+import 'dart:io';
+
+import 'package:anicel/src/core/path_names.dart' show fileNameOfPath;
+import 'package:anicel/src/models/camera_instruction.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_mark.dart';
+import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/sheet_laying_settings.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/xdts_sheet_half.dart';
+import 'package:anicel/src/services/export/tdts_builder.dart';
+import 'package:anicel/src/services/export/xdts_builder.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/import/import_dialog.dart';
+import 'package:anicel/src/ui/import/import_file_table.dart';
+import 'package:anicel/src/ui/menu/opened_files_door.dart'
+    show intoTheImportWindow, sortOpened;
+import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/draw_on_current_frame.dart';
+import '../../helpers/import_warnings.dart';
+import '../../helpers/solid_png_fixture.dart';
+import '../../helpers/temp_dir.dart';
+import '../../helpers/wait_window.dart';
+
+/// A DIGITAL TIMESHEET IN THE IMPORT WINDOW (card
+/// a-digital-timesheet-comes-in-and-goes-out-whole): a row a sheet, on by
+/// itself, whether it is opened alone or with the pictures it is for —
+/// 🗣️유저 2026-12-19: 「xdts같은 디지털 타임시트 포맷은 임포트시 같이있으면
+/// 반영 옵션항목 두고 기본값 반영」.
+void main() {
+  late Directory temp;
+  setUp(() => temp = Directory.systemTemp.createTempSync('anicel-sheet-rows'));
+  tearDown(() => deleteTempQuietly(temp));
+  tearDown(
+    () => SheetLayingSettings.settings.value = const SheetLayingSettings(),
+  );
+
+  /// A cel row called [name], its drawings [shown] by their number, each
+  /// held for so long from the first frame on.
+  Layer row(String name, List<(String, int)> shown) {
+    var at = 0;
+    return Layer(
+      id: LayerId('row-$name'),
+      name: name,
+      mark: const LayerMark(process: LayerProcess.key),
+      frames: [
+        for (final number in {for (final (number, _) in shown) number})
+          Frame(id: FrameId('$name-$number'), duration: 1, name: number),
+      ],
+      timeline: {
+        for (final (number, held) in shown)
+          (at += held) - held: TimelineExposure.drawing(
+            FrameId('$name-$number'),
+            length: held,
+          ),
+      },
+    );
+  }
+
+  Cut cut(String name, List<Layer> rows, {int duration = 24}) => Cut(
+    id: CutId('cut-$name'),
+    name: name,
+    duration: duration,
+    canvasSize: const CanvasSize(width: 8, height: 8),
+    layers: rows,
+  );
+
+  String writeXdts(String file, Cut of) => (File('${temp.path}/$file')
+        ..writeAsStringSync(
+          buildXdtsContent(
+            cut: of,
+            half: XdtsSheetHalf.genga,
+            cutLabel: of.name,
+            unnamedMark: InbetweenMark.two,
+            instructionDefById: CameraInstructionSet.standard.defById,
+          ),
+        ))
+      .path;
+
+  String writeTdts(String file, List<Cut> cuts) => (File('${temp.path}/$file')
+        ..writeAsStringSync(
+          tdtsFileContent([
+            for (final of in cuts)
+              tdtsTimeSheet(
+                cut: of,
+                cutLabel: of.name,
+                unnamedMark: InbetweenMark.two,
+                instructionDefById: CameraInstructionSet.standard.defById,
+              ),
+          ]),
+        ))
+      .path;
+
+  /// The window on [paths], over a project of [cuts], the first open.
+  Future<EditorSessionManager> open(
+    WidgetTester tester,
+    List<String> paths, {
+    required List<Cut> cuts,
+    bool poolOnly = false,
+    void Function(EditorSessionManager session)? before,
+  }) async {
+    final session = EditorSessionManager(
+      initialProject: Project(
+        id: const ProjectId('p'),
+        name: 'P',
+        createdAt: DateTime.utc(2026),
+        tracks: [Track(id: const TrackId('t'), name: 'T', cuts: cuts)],
+      ),
+    );
+    addTearDown(session.dispose);
+    before?.call(session);
+    tester.view.physicalSize = const Size(2700, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => ImportDialog(
+                  session: session,
+                  initialPaths: paths,
+                  poolOnly: poolOnly,
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    return session;
+  }
+
+  ImportFileTable table(WidgetTester tester) =>
+      tester.widget<ImportFileTable>(find.byType(ImportFileTable));
+
+  /// What [key]'s cell of the [id] column says, or a dash where it asks
+  /// nothing.
+  String says(WidgetTester tester, String id, String key) {
+    final column = table(tester).columns.singleWhere(
+      (column) => column.id == id,
+    );
+    return column.appliesTo(key) ? column.cellWordOf(key) : '—';
+  }
+
+  List<Object?> answers(WidgetTester tester, String id, String key) {
+    final column = table(tester).columns.singleWhere(
+      (column) => column.id == id,
+    );
+    return [
+      for (final answer in column.answersFor(key))
+        if (column.enabledFor(key, answer)) answer,
+    ];
+  }
+
+  /// A popup's way in or out. ⛔No settling: the preview turns its spinner
+  /// until the picture is read, which the fake clock never sees.
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  Future<void> answer(
+    WidgetTester tester,
+    String id,
+    String key,
+    String option,
+  ) async {
+    await tester.tap(find.byKey(ValueKey<String>('import-cell-$id-$key')));
+    await settle(tester);
+    await tester.tap(find.byKey(ValueKey<String>('import-option-$id-$option')));
+    await settle(tester);
+  }
+
+  Future<void> import(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
+    await pumpPastTheWaitWindow(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  /// [layer] as the blocks laid on it: where each starts, how long, which
+  /// drawing.
+  List<String> blocks(Layer layer) => [
+    for (final MapEntry(key: at, value: block) in layer.timeline.entries)
+      if (!block.ghost)
+        '$at+${block.length} '
+            '${layer.frames.singleWhere((cel) => cel.id == block.frameId).name}',
+  ];
+
+  Layer rowA(Cut cut) => cut.layers.singleWhere((row) => row.name == 'A');
+
+  Cut cutNamed(EditorSessionManager session, String name) => session.repository
+      .requireProject()
+      .tracks
+      .expand((track) => track.cuts)
+      .singleWhere((cut) => cut.name == name);
+
+  final strings = AppText.strings;
+
+  testWidgets('a sheet opened by itself is a row that goes on the open cut, '
+      'and is laid there', (tester) async {
+    final path = writeXdts(
+      'c012.xdts',
+      cut('12', [
+        row('A', [('1', 6), ('2', 6)]),
+      ], duration: 12),
+    );
+    final session = await open(
+      tester,
+      [path],
+      cuts: [
+        cut('1', [
+          row('A', [('1', 24)]),
+        ]),
+      ],
+    );
+    final key = '$path#sheet-1';
+    expect(table(tester).rows.map((row) => (row.path, row.name)), [
+      (key, 'c012'),
+    ]);
+    expect(says(tester, 'into', key), strings.imOntoOpenCut);
+    expect(says(tester, 'bake', key), '—');
+    expect(says(tester, 'option', key), '—', reason: 'it names every row');
+
+    await import(tester);
+    expect(find.byType(ImportDialog), findsNothing);
+    final laid = session.requireActiveCut;
+    expect((laid.name, laid.duration), ('12', 12));
+    expect(blocks(laid.layers.single), ['0+6 1', '6+6 2']);
+    session.historyManager.undo();
+    expect(blocks(cutNamed(session, '1').layers.single), ['0+24 1']);
+  });
+
+  testWidgets('🎯with the pictures it is for: each is on the row of its '
+      'column, as the sheet holds it — the lone one too — in one undo step', (
+    tester,
+  ) async {
+    final pictures = (await tester.runAsync(
+      () async => [
+        await writeSolidPng(temp, 'A0001.png', rgba: 0x112233FF),
+        await writeSolidPng(temp, 'A0002.png', rgba: 0x445566FF),
+        await writeSolidPng(temp, 'B0001.png', rgba: 0x778899FF),
+        await writeSolidPng(temp, 'BG1.png', rgba: 0xAABBCCFF),
+      ],
+    ))!;
+    final sheet = writeXdts(
+      'c012.xdts',
+      cut('12', [
+        row('A', [('2', 6), ('1', 6)]),
+        row('B', [('1', 12)]),
+      ], duration: 12),
+    );
+    final session = await open(
+      tester,
+      [...pictures, sheet],
+      cuts: [
+        cut('1', [
+          row('A', [('1', 24)]),
+        ]),
+      ],
+    );
+    final before = session.repository.requireProject();
+    final key = '$sheet#sheet-1';
+    expect(says(tester, 'into', key), strings.imOntoOpenCut);
+
+    await import(tester);
+    final laid = session.requireActiveCut;
+    expect((laid.name, laid.duration), ('12', 12));
+    expect(
+      {
+        for (final layer in laid.layers)
+          if (layer.id != const LayerId('row-A')) layer.name: blocks(layer),
+      },
+      {
+        'A': ['0+6 0002', '6+6 0001'],
+        'B': ['0+12 0001'],
+        'BG1': [anything],
+      },
+    );
+    expect(
+      blocks(laid.layers.singleWhere((row) => row.id.value == 'row-A')),
+      ['0+24 1'],
+      reason: 'the row that was there is not the pictures\' row',
+    );
+    for (final (name, number) in [('A', '0001'), ('B', '0001')]) {
+      final brought = laid.layers.singleWhere(
+        (layer) => layer.name == name && layer.id.value != 'row-A',
+      );
+      expect(
+        session.layerStack.celHoldsAPicture(
+          laid,
+          brought.id,
+          brought.frames.singleWhere((cel) => cel.name == number).id,
+        ),
+        isTrue,
+        reason: 'the sheet holds the picture itself on $name',
+      );
+    }
+    session.historyManager.undo();
+    expect(session.repository.requireProject(), before);
+  });
+
+  testWidgets('a sheet switched off leaves the pictures as they come in '
+      'alone', (tester) async {
+    final picture = (await tester.runAsync(
+      () => writeSolidPng(temp, 'B1.png'),
+    ))!;
+    final sheet = writeXdts(
+      'c012.xdts',
+      cut('12', [
+        row('B', [('1', 12)]),
+      ], duration: 12),
+    );
+    final session = await open(
+      tester,
+      [picture, sheet],
+      cuts: [cut('1', const [])],
+    );
+    final key = '$sheet#sheet-1';
+    expect(says(tester, 'option', picture), '—', reason: 'a column\'s drawing');
+    await answer(tester, 'into', key, 'left-out');
+    expect(says(tester, 'into', key), strings.imExcluded);
+    expect(says(tester, 'option', picture), isNot('—'));
+
+    await import(tester);
+    final laid = session.requireActiveCut;
+    expect((laid.name, laid.duration), ('1', 24));
+    expect(laid.layers.map((layer) => layer.name), ['B1']);
+  });
+
+  testWidgets('a sheet of another cut\'s number goes on that cut, and the '
+      'open one is left as it is', (tester) async {
+    final path = writeXdts(
+      'sheet.xdts',
+      cut('302', [
+        row('A', [('1', 8), ('2', 4)]),
+      ], duration: 12),
+    );
+    final session = await open(
+      tester,
+      [path],
+      cuts: [cut('301', const []), cut('302', const [])],
+    );
+    final key = '$path#sheet-1';
+    expect(says(tester, 'into', key), strings.imOntoCutNamed('302'));
+    await import(tester);
+    expect(session.requireActiveCut.name, '301');
+    expect(session.requireActiveCut.layers, isEmpty);
+    expect(blocks(cutNamed(session, '302').layers.single), ['0+8 1', '8+4 2']);
+  });
+
+  testWidgets('a TDTS of several cuts is a row each: the ones the project '
+      'has on theirs, the others on cuts of their own, in their order', (
+    tester,
+  ) async {
+    final path = writeTdts('all.tdts', [
+      for (final (name, length) in [('1', 12), ('2', 8), ('3', 6)])
+        cut(name, [
+          row('A', [('1', length)]),
+        ], duration: length),
+    ]);
+    final session = await open(tester, [path], cuts: [cut('1', const [])]);
+    expect(
+      [
+        for (final row in table(tester).rows)
+          (row.name, says(tester, 'into', row.path)),
+      ],
+      [
+        ('all · 1', strings.imOntoOpenCut),
+        ('all · 2', strings.imIntoNewCut),
+        ('all · 3', strings.imIntoNewCut),
+      ],
+    );
+    await import(tester);
+    expect(
+      [
+        for (final cut in session.activeTrack.cuts)
+          '${cut.name} ${cut.duration} ${blocks(rowA(cut))}',
+      ],
+      [
+        '1 12 [0+12 1]',
+        '2 8 [0+8 1]',
+        '3 6 [0+6 1]',
+      ],
+    );
+    session.historyManager.undo();
+    expect(session.activeTrack.cuts.map((cut) => cut.name), ['1']);
+  });
+
+  group('the rows of the cut the sheet does not name', () {
+    String sheetOfA() => writeXdts(
+      'sheet.xdts',
+      cut('1', [
+        row('A', [('1', 24)]),
+      ]),
+    );
+
+    testWidgets('are left alone until the person says otherwise, and what '
+        'they said is what the next sheet is offered', (tester) async {
+      final path = sheetOfA();
+      final session = await open(
+        tester,
+        [path],
+        cuts: [
+          cut('1', [
+            row('A', [('1', 24)]),
+            row('LO', [('1', 24)]),
+          ]),
+        ],
+      );
+      final key = '$path#sheet-1';
+      expect(says(tester, 'option', key), strings.imRowsNotOnSheetLeave);
+      await answer(tester, 'option', key, RowsNotOnSheet.hide.name);
+      await import(tester);
+      expect(
+        {
+          for (final layer in session.requireActiveCut.layers)
+            layer.name: layer.isVisible,
+        },
+        {'A': true, 'LO': false},
+      );
+      expect(
+        SheetLayingSettings.settings.value.rowsNotOnSheet,
+        RowsNotOnSheet.hide,
+      );
+    });
+
+    testWidgets('are deleted where none holds a picture', (tester) async {
+      SheetLayingSettings.settings.value = const SheetLayingSettings(
+        rowsNotOnSheet: RowsNotOnSheet.delete,
+      );
+      final path = sheetOfA();
+      final session = await open(
+        tester,
+        [path],
+        cuts: [
+          cut('1', [
+            row('A', [('1', 24)]),
+            row('LO', [('1', 24)]),
+          ]),
+        ],
+      );
+      expect(
+        says(tester, 'option', '$path#sheet-1'),
+        strings.imRowsNotOnSheetDelete,
+      );
+      await import(tester);
+      expect(session.requireActiveCut.layers.map((layer) => layer.name), ['A']);
+    });
+
+    testWidgets('🚨and never where one does: the answer is shut, and says '
+        'why', (tester) async {
+      SheetLayingSettings.settings.value = const SheetLayingSettings(
+        rowsNotOnSheet: RowsNotOnSheet.delete,
+      );
+      final path = sheetOfA();
+      final session = await open(
+        tester,
+        [path],
+        cuts: [
+          cut('1', [
+            row('LO', [('1', 24)]),
+            row('A', [('1', 24)]),
+          ]),
+        ],
+        before: (session) {
+          session.selectLayer(const LayerId('row-LO'));
+          inkTheCurrentCel(session);
+        },
+      );
+      final key = '$path#sheet-1';
+      expect(says(tester, 'option', key), strings.imRowsNotOnSheetLeave);
+      expect(answers(tester, 'option', key), [
+        RowsNotOnSheet.leave,
+        RowsNotOnSheet.hide,
+      ]);
+      await tester.tap(
+        find.byKey(ValueKey<String>('import-cell-option-$key')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(strings.imRowsNotOnSheetHoldPictures), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      await import(tester);
+      expect(session.requireActiveCut.layers.map((layer) => layer.name), [
+        'LO',
+        'A',
+      ]);
+    });
+  });
+
+  test('the one door hands the window the sheets of a folder with its pictures, '
+      'and the folder for its token', () async {
+    final folder = Directory('${temp.path}/c012')..createSync();
+    File('${folder.path}/A1.png').writeAsBytesSync(const []);
+    writeXdts('c012/c012.xdts', cut('12', const []));
+    List<String> named(List<FolderGrant> picked) => [
+      for (final grant in picked) fileNameOfPath(grant.path!),
+    ];
+    expect(
+      named(intoTheImportWindow(await sortOpened([handedPath(folder.path)]))),
+      ['A1.png', 'c012.xdts', 'c012'],
+    );
+    File('${folder.path}/A1.png').deleteSync();
+    expect(
+      named(intoTheImportWindow(await sortOpened([handedPath(folder.path)]))),
+      ['c012.xdts', 'c012'],
+    );
+  });
+
+  testWidgets('a window that registers files for later lays nothing until '
+      'the person says where', (tester) async {
+    final path = writeXdts('sheet.xdts', cut('1', const []));
+    await open(tester, [path], cuts: [cut('1', const [])], poolOnly: true);
+    expect(says(tester, 'into', '$path#sheet-1'), strings.imExcluded);
+  });
+
+  testWidgets('a file that is no sheet is named, and no row is made', (
+    tester,
+  ) async {
+    final path = '${temp.path}/broken.xdts';
+    File(path).writeAsStringSync('not a sheet');
+    await open(tester, [path], cuts: [cut('1', const [])]);
+    expect(table(tester).rows, isEmpty);
+    final notice = await openImportWarnings(tester);
+    expect(
+      find.descendant(of: notice, matching: find.textContaining('broken')),
+      findsOneWidget,
+    );
+  });
+}

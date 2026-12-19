@@ -71,6 +71,16 @@ void main() {
     expect(openableExtensions, contains(anicelSettingsExtension));
   });
 
+  // 🗣️유저 2026-12-19: 「xdts같은 디지털 타임시트 포맷은 임포트시 같이있으면
+  // 반영 옵션항목 두고 기본값 반영」.
+  test('a digital timesheet opens as one, which the import window lists a row a '
+      'sheet', () {
+    for (final extension in ['xdts', 'tdts', 'XDTS']) {
+      expect(openedAs('/work/c012.$extension'), OpenedAs.timesheet);
+    }
+    expect(openableExtensions, containsAll(digitalSheetFileExtensions));
+  });
+
   test('I-132: an fx plugin\'s file is installed as one', () {
     expect(
       openedAs('/work/Invert.$anicelFxPluginExtension'),

@@ -9,13 +9,17 @@ import 'package:flutter/material.dart';
 import '../text/app_strings.dart';
 import '../../controllers/default_project_helpers.dart'
     show newProjectToImportInto;
+import '../../core/names_by_value.dart' show compareDigitsByValue;
 import '../../core/progress_share.dart';
 import '../../models/canvas_size.dart';
+import '../../models/cut.dart';
 import '../../models/import/cut_folder_parse.dart'
     show labelOfPickedPicture;
+import '../../models/import/digital_sheet.dart';
 import '../../models/import/import_warning.dart';
 import '../../models/import/picture_run.dart';
 import '../../models/kept_span.dart';
+import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_kind_choices.dart'
     show layerKindHolding, layerKindHolds;
@@ -24,7 +28,9 @@ import '../../models/movie_clock.dart'
     show ProjectClock, clockPulledBy, framePullOf, movieClockFor;
 import '../../models/project_frame_rate.dart';
 import '../../models/reference_swap.dart' show ReferenceRedraw;
+import '../../models/sheet_laying_settings.dart';
 import '../../native/qa_video_decoder.dart' show QaVideoInfo;
+import '../../services/import/digital_sheet_reader.dart';
 import '../../services/import/import_layer_spot.dart';
 import '../../services/import/media_import_planner.dart';
 import '../../services/media/media_byte_source.dart'
@@ -48,6 +54,7 @@ import '../dialogs/cloud_wait.dart';
 import '../dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import '../editor_session_manager.dart';
 import '../open_projects.dart';
+import '../session/digital_sheet_laying.dart' show DigitalSheetLaid;
 import '../session/row_span_selection.dart' show RowSpanSelection;
 import '../session/trimmed_pieces.dart' show TrimmedPieces;
 import '../timeline/layer_label_controls.dart'
@@ -69,7 +76,9 @@ import '../widgets/pill_strip.dart' show TogglePill;
 import '../menu/open_from_rows.dart';
 import '../text/model_vocabulary.dart';
 
+part 'import_own_rows.dart';
 part 'import_settings_rows.dart';
+part 'import_sheet_rows.dart';
 
 /// The import window (§6-z21): ONE window for every import, defaults
 /// filled so the simple case is a single Enter. It picks nothing itself:
@@ -714,7 +723,9 @@ class _ImportDialogState extends State<ImportDialog> {
         folderName: _personsFolderOf(path),
         // By its names: whether it is placed is the seed's own answer. A
         // picture set apart from its run is a picture of its own.
-        inARun: _namedRunOf(path) != null && !_isApart(path),
+        inARun:
+            !_isApart(path) &&
+            (_namedRunOf(path) ?? _columnsOnePictureOf(path)) != null,
       ),
     );
     final preset = _poolEntryFor(path)?.preset;
@@ -840,10 +851,31 @@ class _ImportDialogState extends State<ImportDialog> {
   /// as none (F-637): a row that stood as one picture and again as its run
   /// stood twice — standing as its names say from the first, it stands once
   /// unless a size cuts the run.
+  ///
+  /// A picture in none is a run of its own where a digital timesheet that
+  /// comes in with it has it on a column ([_SheetRowsOfTheWindow.draws]) —
+  /// the column's one drawing.
   PictureRun? _runOf(String path) {
     if (!_placing(path) || _isApart(path)) {
       return null;
     }
+    return _numberedRunOf(path) ?? _columnsOnePictureOf(path);
+  }
+
+  PictureRun? _columnsOnePictureOf(String path) {
+    if (mediaAssetKindForPath(path) != MediaAssetKind.image) {
+      return null;
+    }
+    final alone = pictureRunAlone(
+      mediaFileName(path),
+      folderName: _personsFolderOf(path),
+    );
+    return alone != null && _sheetRows.draws(alone) ? alone : null;
+  }
+
+  /// The run [path] is part of by the names around its number, as far as
+  /// its pictures' sizes hold ([sameSizeRunOf]).
+  PictureRun? _numberedRunOf(String path) {
     final key = normalizedMediaPath(path);
     if (_measuredRuns.containsKey(key)) {
       return _measuredRuns[key];
@@ -878,10 +910,19 @@ class _ImportDialogState extends State<ImportDialog> {
     return run.pictures.sublist(span.first, span.last + 1);
   }
 
-  /// [path]'s run when its span keeps two pictures or more: they come in as
-  /// one layer's frames. One comes in alone ([_placeRun]).
-  PictureRun? _togetherRunOf(String path) =>
-      (_runKeptOf(path)?.length ?? 0) > 1 ? _runOf(path) : null;
+  /// [path]'s run when its span keeps two pictures or more, or the one
+  /// picture of a timesheet's column: they come in as one layer's frames.
+  /// Any other one comes in alone ([_placeRun]).
+  PictureRun? _togetherRunOf(String path) {
+    final run = _runOf(path);
+    final kept = _runKeptOf(path);
+    return run == null || kept == null
+        ? null
+        : kept.length > 1 ||
+              _sheetRows.draws(PictureRun(name: run.name, pictures: kept))
+        ? run
+        : null;
+  }
 
   /// Every picture of [path]'s run, in order — what the preview pages
   /// through — or null for a file in none.
@@ -1063,9 +1104,33 @@ class _ImportDialogState extends State<ImportDialog> {
     setState,
   );
 
+  /// What the digital timesheets handed in bring: a row a sheet.
+  late final _SheetRowsOfTheWindow _sheetRows = _SheetRowsOfTheWindow(
+    setState,
+    session: widget.session,
+    spot: widget.spot,
+    besidePictures: () => _comingIn.any(
+      (path) =>
+          _placing(path) &&
+          _placesPicture(path) &&
+          !_landsInANewProject(path),
+    ),
+    registering: widget.poolOnly,
+  );
+
+  /// The rows that are no file's, kind by kind, in the table's order.
+  late final List<_RowsOfTheirOwn> _ownRows = [_sheetRows, _settingsRows];
+
+  /// The kind of [key]'s row, where it is no file's.
+  _RowsOfTheirOwn? _ownKindOf(String key) =>
+      _ownRows.where((rows) => rows.holds(key)).firstOrNull;
+
   /// Every row of the table by its key, in its order: the files, then the
-  /// settings.
-  List<String> get _rowKeys => [..._listedFiles, ..._settingsRows.keys];
+  /// sheets and the settings.
+  List<String> get _rowKeys => [
+    ..._listedFiles,
+    for (final rows in _ownRows) ...rows.keys,
+  ];
 
   /// The files handed in that stand as rows ([_fileRows]), in their order.
   List<String> get _listedFiles => [..._fileRows.keys];
@@ -1171,17 +1236,7 @@ class _ImportDialogState extends State<ImportDialog> {
       // Once this build is done: the wait the copies go under redraws.
       unawaited(Future<void>.microtask(() => _takeDocuments(documents)));
     }
-    final settingsFiles = <String>[];
-    final handed = <String>[];
-    for (final path in [...paths, ...grantedPaths]) {
-      if (_isSettingsFile(path)) {
-        settingsFiles.add(path);
-      } else {
-        handed.add(path);
-      }
-    }
-    _takeSettingsFiles(settingsFiles);
-    _handIn(handed);
+    _handIn(_takeOwnRows([...paths, ...grantedPaths]));
   }
 
   @override
@@ -1221,29 +1276,30 @@ class _ImportDialogState extends State<ImportDialog> {
     if (paths.isEmpty || !mounted) {
       return;
     }
-    setState(() => _takeSettingsFiles(paths.where(_isSettingsFile)));
-    _handIn([
-      for (final path in paths)
-        if (!_isSettingsFile(path)) path,
-    ]);
+    late final List<String> files;
+    setState(() => files = _takeOwnRows(paths));
+    _handIn(files);
   }
 
-  /// Whether [path] is a settings file, which comes in as its rows
-  /// ([_settingsRows]).
-  static bool _isSettingsFile(String path) =>
-      openedAs(path) == OpenedAs.settings;
-
-  /// The settings files at [paths], each taken as its rows — or left out,
-  /// where nothing puts settings in place ([ImportDialog.putSettingsInPlace]).
-  /// One that is no settings file this build reads is named in the warnings
-  /// the status line opens.
-  void _takeSettingsFiles(Iterable<String> paths) {
-    if (widget.putSettingsInPlace == null) {
-      return;
-    }
+  /// [paths] with the files that come in as rows of their own taken — a
+  /// settings file's, left out where nothing puts settings in place
+  /// ([ImportDialog.putSettingsInPlace]), and a digital timesheet's — and
+  /// the rest of them handed back. One of either that does not read as
+  /// what it is named is named in the warnings the status line opens.
+  List<String> _takeOwnRows(Iterable<String> paths) {
+    final files = <String>[];
     final unread = <WarningLine>[];
     for (final path in paths) {
-      if (!_settingsRows.take(path, _textOf(path))) {
+      final took = switch (openedAs(path)) {
+        OpenedAs.settings =>
+          widget.putSettingsInPlace == null ||
+              _settingsRows.take(path, _textOf(path)),
+        OpenedAs.timesheet => _sheetRows.take(path, _textOf(path)),
+        _ => null,
+      };
+      if (took == null) {
+        files.add(path);
+      } else if (!took) {
         final name = mediaFileName(path);
         unread.add(partsOf(AppText.strings.imUnreadable(name), about: name));
       }
@@ -1254,6 +1310,7 @@ class _ImportDialogState extends State<ImportDialog> {
         ...unread,
       ]);
     }
+    return files;
   }
 
   /// What the file at [path] holds as text — none where it does not read.
@@ -1303,7 +1360,8 @@ class _ImportDialogState extends State<ImportDialog> {
 
   bool get _canImport =>
       !_busy &&
-      (_comingIn.isNotEmpty || _settingsRows.inPlace.isNotEmpty);
+      (_comingIn.isNotEmpty ||
+          _ownRows.any((rows) => rows.comingIn.isNotEmpty));
 
   /// The listed rows the press brings in: every one not switched off
   /// ([_fileComesIn]).
@@ -1317,29 +1375,31 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// [key]'s switch ([ImportFileTable.switchOf]) — by the answer each kind
   /// of row already keeps of whether it comes in: a file's own
-  /// ([_fileComesIn]), a settings row's its 「제외」
-  /// ([_SettingsRowsOfTheWindow.switchOf]), which its switch and its 넣을 곳
+  /// ([_fileComesIn]), a row's of its own its 「제외」
+  /// ([_RowsOfTheirOwn.switchOf]), which its switch and its 넣을 곳
   /// both say.
-  ImportRowSwitch _rowSwitch(String key) => _settingsRows.holds(key)
-      ? _settingsRows.switchOf(key)
-      : (on: _fileComesIn(key), locked: false);
+  ImportRowSwitch _rowSwitch(String key) =>
+      _ownKindOf(key)?.switchOf(key) ??
+      (on: _fileComesIn(key), locked: false);
 
   /// The rows [keys] switched [on], each in the answer its kind keeps
   /// ([_rowSwitch]).
   void _switchRows(Iterable<String> keys, bool on) {
     final files = [
       for (final key in keys)
-        if (!_settingsRows.holds(key)) key,
+        if (_ownKindOf(key) == null) key,
     ];
     if (files.isNotEmpty) {
       _setSettings(files, (settings) => settings.copyWith(imports: on));
     }
-    _settingsRows.switchRows(keys.where(_settingsRows.holds), on);
+    for (final rows in _ownRows) {
+      rows.switchRows(keys.where(rows.holds), on);
+    }
   }
 
   /// [key]'s colour label ([ImportFileTable.labelOf]) — a file's answer,
-  /// asked where its row makes a row of pictures; a settings row says none.
-  ImportRowLabel? _rowLabel(String key) => _settingsRows.holds(key)
+  /// asked where its row makes a row of pictures; a row of its own says none.
+  ImportRowLabel? _rowLabel(String key) => _ownKindOf(key) != null
       ? null
       : (mark: _settingsFor(key).mark, asked: _asksLabel(key));
 
@@ -1385,7 +1445,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// 「남기지 않는다」, warned 「지금 것은 사라집니다」).
   _Said get _statusLine => _wait.status.value.isNotEmpty
       ? _Sentence(_wait.status.value)
-      : _saysNothing(_status) && _settingsRows.inPlace.isNotEmpty
+      : _saysNothing(_status) && _settingsRows.comingIn.isNotEmpty
       ? _Sentence(AppText.strings.imSettingsGoInPlace)
       : _status;
 
@@ -1493,8 +1553,9 @@ class _ImportDialogState extends State<ImportDialog> {
           if (tally.done.contains(row)) ...[row, ...brought],
       };
       _files.removeWhere(landed.contains);
-      final settingsDone = tally.done.where(_settingsRows.holds).toList();
-      _settingsRows.landed(settingsDone);
+      for (final rows in _ownRows) {
+        rows.landed(tally.done.where(rows.holds).toList());
+      }
       _status = tally.warnings.isEmpty
           ? _Sentence(AppText.strings.imStatusNothing)
           : _Warnings(tally.warnings);
@@ -1746,6 +1807,7 @@ class _ImportDialogState extends State<ImportDialog> {
     void Function(double) report,
   ) async {
     try {
+      final sheets = _sheetRows.asked;
       // The settings rows before everything: put in place in no time the %
       // has to count.
       if (widget.putSettingsInPlace case final put?) {
@@ -1768,12 +1830,15 @@ class _ImportDialogState extends State<ImportDialog> {
         await _registerFiles(registering, tally, stretch(0, registered));
       }
       if (placing.isNotEmpty) {
-        // ⛔The `await` is NOT redundant: `return _placeFiles(tally)`
-        // hands the future to the caller and this try never sees it
-        // fail, so a throw part-way through the batch would escape as an
-        // unhandled async error and leave the spinner running forever.
-        return await _placeFiles(placing, tally, stretch(registered, 1));
+        // ⛔The `await` is NOT redundant: handing the future to the caller
+        // means this try never sees it fail, so a throw part-way through
+        // the batch would escape as an unhandled async error and leave the
+        // spinner running forever.
+        if (!await _placeFiles(placing, tally, stretch(registered, 1))) {
+          return false;
+        }
       }
+      _sheetRows.lay(sheets, tally);
     } on Object catch (error) {
       tally.warn('$error');
     }
@@ -2326,7 +2391,7 @@ class _ImportDialogState extends State<ImportDialog> {
       }
     }
     fileReport.readAgain(1 / 2);
-    if (files.length == 1) {
+    if (files.length == 1 && _togetherRunOf(path) == null) {
       return _placePicture(into, files.single.path, fileReport);
     }
     return into.session.importDoors.importPictureRun(
@@ -2873,9 +2938,9 @@ class _ImportDialogState extends State<ImportDialog> {
   }
 
   /// What the preview shows of the row at [key] ([_Shown]) — nothing, with
-  /// no row or a setting's.
+  /// no row or one that is no file's.
   _Shown _shownOf(String? key) {
-    if (key == null || _settingsRows.holds(key)) {
+    if (key == null || _ownKindOf(key) != null) {
       return (
         path: null,
         run: null,
@@ -2944,11 +3009,12 @@ class _ImportDialogState extends State<ImportDialog> {
     );
   }
 
-  /// The table's row at [key]: a file's, or a setting's — of its file's
+  /// The table's row at [key]: a file's, or one of its own — of its file's
   /// day.
-  ImportFileRow _tableRowOf(String key) => _settingsRows.holds(key)
-      ? _settingsRows.tableRow(key, _modifiedOf(_settingsRows.fileOf(key)))
-      : _tableRow(key);
+  ImportFileRow _tableRowOf(String key) => switch (_ownKindOf(key)) {
+    final rows? => rows.tableRow(key, _modifiedOf(rows.fileOf(key))),
+    null => _tableRow(key),
+  };
 
   /// One row per file, one column per question (§3 of the round).
   Widget _fileTable(
@@ -2999,7 +3065,7 @@ class _ImportDialogState extends State<ImportDialog> {
     final placementAsked = !widget.poolOnly;
     return [
       // The one question a setting's row is asked: the settings, or nowhere.
-      _settingsRows.alsoOfThem(_intoColumn(), asked: true),
+      _alsoOfOwnRows(_intoColumn()),
       for (final column in [
         // The layer's question, wherever something is placed (「플레이스가
         // 타임라인이면 굽기열 만들기」).
@@ -3017,9 +3083,13 @@ class _ImportDialogState extends State<ImportDialog> {
         // window, a pool's door's too (I-171-Q2).
         _optionColumn(),
       ])
-        _settingsRows.alsoOfThem(column),
+        _alsoOfOwnRows(column),
     ];
   }
+
+  /// [column] as every row that is no file's answers it too.
+  ImportColumn<Object?> _alsoOfOwnRows(ImportColumn<Object?> column) =>
+      _askedOfOwnRows(column, _ownRows);
 
   /// Whether [path] places as a PICTURE — the only thing a fit or a bake
   /// means anything for. A sound goes to the SE rows; a movie is a picture
@@ -3139,7 +3209,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// A run's question is its own when a run's pictures are Photoshop
   /// documents too: the run comes in as its pictures, merged.
   ImportColumn<Object?> _optionColumn() => ImportColumn<Object?>(
-    id: 'option',
+    id: _optionColumnId,
     label: AppText.strings.imOptions,
     values: [
       PsdPlaceMode.expand,
@@ -3223,9 +3293,11 @@ class _ImportDialogState extends State<ImportDialog> {
     }),
   );
 
-  /// Whether the 「묶음」 column is [path]'s row's: a run's, or a picture's
+  /// Whether the 「묶음」 column is [path]'s row's: a run's of more than one
+  /// picture, or a picture's
   /// set apart from one.
-  bool _bundleAsked(String path) => _isApart(path) || _runOf(path) != null;
+  bool _bundleAsked(String path) =>
+      _isApart(path) || (_runOf(path)?.pictures.length ?? 0) > 1;
 
   /// Whether [path] is a picture of a run set apart.
   bool _isApart(String path) =>
@@ -3367,7 +3439,9 @@ class _ImportDialogState extends State<ImportDialog> {
   /// is read. Its resolution cell turns the app's spinner meanwhile
   /// (🗣️F-678: 「그 줄에 로딩창 표시」).
   bool _rowReading(String path) =>
-      _runOf(path) != null &&
+      _placing(path) &&
+      !_isApart(path) &&
+      _namedRunOf(path) != null &&
       !_measuredRuns.containsKey(normalizedMediaPath(path));
 
   /// Whether [path]'s row is asked what kind of layer its pictures come in
@@ -3427,7 +3501,7 @@ class _ImportDialogState extends State<ImportDialog> {
   ImportColumn<Object?> _intoColumn() {
     final spot = widget.spot;
     return ImportColumn<Object?>(
-      id: 'into',
+      id: _intoColumnId,
       label: AppText.strings.imInto,
       values: [
         ...ImportDestination.values,
@@ -3579,7 +3653,7 @@ class _ImportDialogState extends State<ImportDialog> {
 
   Widget _sourceBar(BuildContext context) {
     final theme = Theme.of(context);
-    final sources = [..._files, ..._settingsRows.files];
+    final sources = [..._files, for (final rows in _ownRows) ...rows.files];
     final label = sources.isEmpty
         ? AppText.strings.imNoSource
         : sources.length == 1

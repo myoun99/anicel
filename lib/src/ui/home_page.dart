@@ -59,6 +59,7 @@ import '../services/persistence/app_workspace_colors_store.dart';
 import '../services/persistence/app_input_settings_store.dart';
 import '../services/persistence/app_save_settings.dart';
 import '../services/persistence/app_save_settings_store.dart';
+import '../services/persistence/app_sheet_laying_settings_store.dart';
 import '../services/persistence/app_gpu_settings_store.dart';
 import '../services/persistence/app_memory_settings_store.dart';
 import '../services/persistence/recent_projects.dart';
@@ -347,6 +348,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     frameCountSettingsStore: _unlessTesting(AppFrameCountSettingsStore.new),
     cameraPathSettingsStore: _unlessTesting(AppCameraPathSettingsStore.new),
     pixelVerbSettingsStore: _unlessTesting(AppPixelVerbSettingsStore.new),
+    sheetLayingSettingsStore: _unlessTesting(AppSheetLayingSettingsStore.new),
     usageStatsStore: _usageStatsStore,
     usageStatsClient: widget.usageStatsClient,
   )..restore();

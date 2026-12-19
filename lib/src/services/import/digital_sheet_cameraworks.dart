@@ -60,11 +60,13 @@ enum _CameraSaid {
 /// changes are the transition row's — an O.L only where [neighbours] has
 /// the cut it crosses into.
 ///
-/// [canvas] and [camera] are the cut's; [duration] is the sheet's.
+/// [canvas] and [camera] are the cut's, [frame] the project's camera frame;
+/// [duration] is the sheet's.
 CameraworksRead readCameraworks(
   List<DigitalSheetCameraRow> rows, {
   required int duration,
   required CanvasSize canvas,
+  required CanvasSize frame,
   required CutCamera camera,
   required CameraInstructionSet vocabulary,
   required ({bool before, bool after}) neighbours,
@@ -72,7 +74,7 @@ CameraworksRead readCameraworks(
   final words = DigitalSheetWords(vocabulary);
   final numbers = _CameraNumbers([
     for (final row in rows) ...row.works,
-  ], canvas: canvas);
+  ], canvas: canvas, frame: frame);
   final said = numbers.camera();
   final moves = cameraMoves((said ?? camera).track);
   final saidAlready =
@@ -162,11 +164,15 @@ bool _hasItsCuts(
 
 /// The camera numbers a sheet's works carry.
 class _CameraNumbers {
-  _CameraNumbers(this.works, {required CanvasSize canvas})
-    : _middle = defaultCameraPoseFor(canvas),
-      _fromTheMiddle = works.any(
-        (work) => work.camera?.any(_atZero) ?? false,
-      );
+  _CameraNumbers(
+    this.works, {
+    required CanvasSize canvas,
+    required CanvasSize frame,
+  }) : _middle = defaultCameraPoseFor(canvas),
+       _fromTheMiddle = works.any(
+         (work) => work.camera?.any(_atZero) ?? false,
+       ),
+       _zoomAtItsOwnSize = _zoomOf(works, frame);
 
   final List<DigitalSheetCamerawork> works;
 
@@ -179,12 +185,41 @@ class _CameraNumbers {
   /// Studio writes the middle's own place.
   final bool _fromTheMiddle;
 
+  /// The zoom that shows here what the sheet's camera shows at 100% — 1
+  /// where its frame is this project's, or it does not say how large its
+  /// frame is ([_zoomOf]).
+  final double _zoomAtItsOwnSize;
+
+  /// A scale is of the frame of the program that wrote it, and the frame's
+  /// size is in the numbers: Clip Studio turns a camera about its frame's
+  /// own middle, so 960 · 540 is a frame of 1920 × 1080, which a project of
+  /// 1280 × 720 looks at two thirds as close. ⚠️Only for a frame of this
+  /// project's shape: a point moved by hand is no middle, and the Toei
+  /// writes none (0 · 0).
+  static double _zoomOf(
+    List<DigitalSheetCamerawork> works,
+    CanvasSize frame,
+  ) {
+    final middles = {
+      for (final work in works)
+        for (final value in work.camera ?? const <DigitalSheetCameraValue>[])
+          (x: value.pivotX, y: value.pivotY),
+    };
+    if (middles.length != 1) {
+      return 1;
+    }
+    final (:x, :y) = middles.single;
+    final sameShape =
+        x > 0 && y > 0 && (2 * x * frame.height / frame.width - 2 * y).abs() < 1;
+    return sameShape ? frame.width / (2 * x) : 1;
+  }
+
   static bool _atZero(DigitalSheetCameraValue value) =>
       value.x == 0 && value.y == 0;
 
   /// [value] as the app stands a camera: the frame the larger the farther
-  /// back, its turn clockwise both. The point it turns about is not asked —
-  /// it moves no picture by itself.
+  /// back, its turn clockwise both, its scale of the sheet's own frame. The
+  /// point it turns about is not asked — it moves no picture by itself.
   CameraPose _poseOf(DigitalSheetCameraValue value) => CameraPose(
     center: _fromTheMiddle
         ? CanvasPoint(
@@ -195,6 +230,12 @@ class _CameraNumbers {
     zoom: value.scale > 0 ? 100 / value.scale : 1,
     rotationDegrees: value.rotation,
   );
+
+  /// [value] as a camera of this project shows what the sheet's does.
+  CameraPose _shownAs(DigitalSheetCameraValue value) {
+    final pose = _poseOf(value);
+    return pose.copyWith(zoom: pose.zoom * _zoomAtItsOwnSize);
+  }
 
   _CameraSaid of(DigitalSheetCamerawork work) {
     final poses = [for (final value in work.camera ?? const []) _poseOf(value)];
@@ -223,7 +264,7 @@ class _CameraNumbers {
         continue;
       }
       for (final (offset, value) in (work.camera ?? const []).indexed) {
-        shown.putIfAbsent(work.start + offset, () => _poseOf(value));
+        shown.putIfAbsent(work.start + offset, () => _shownAs(value));
       }
     }
     for (var frame = shown.firstKey()!; frame < shown.lastKey()!; frame += 1) {

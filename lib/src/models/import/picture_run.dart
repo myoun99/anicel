@@ -90,13 +90,32 @@ PictureRun? pictureRunOf(
   if (pictures.length < 2) {
     return null;
   }
-  final around = _trimmed('${key.before}${key.after}');
   return PictureRun(
-    name: around.isNotEmpty
-        ? around
-        : (folderName ?? mediaFileNameParts(picked).name),
+    name: _runNameOf(picked, key, folderName),
     pictures: [for (final entry in pictures) entry.picture],
   );
+}
+
+/// [picked] as the one picture of a run of its own, named and numbered as a
+/// run's are — null for a name with no number, or a `_` name. A digital
+/// timesheet that comes in with it says whether it is one: a column of one
+/// drawing is drawn on one file.
+PictureRun? pictureRunAlone(String picked, {required String? folderName}) {
+  final key = _runKeyOf(picked);
+  return key == null
+      ? null
+      : PictureRun(
+          name: _runNameOf(picked, key, folderName),
+          pictures: [RunPicture(file: picked, number: key.digits)],
+        );
+}
+
+/// What the run [picked] is of is called ([PictureRun.name]).
+String _runNameOf(String picked, _RunKey key, String? folderName) {
+  final around = _trimmed('${key.before}${key.after}');
+  return around.isNotEmpty
+      ? around
+      : (folderName ?? mediaFileNameParts(picked).name);
 }
 
 /// [run] as far as [picked]'s size holds on either side of it — [sizeOf]

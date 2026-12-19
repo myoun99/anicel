@@ -2631,6 +2631,29 @@ enum AppStrings {
   String get imIntoSettings => _s('imIntoSettings');
   String get imSettingsGoInPlace => _s('imSettingsGoInPlace');
   String get imSettingsUnreadable => _s('imSettingsUnreadable');
+
+  /// A digital timesheet's sheets in the import window (🗣️유저 2026-12-19:
+  /// 「임포트시 같이있으면 반영 옵션항목 두고 기본값 반영」): the cuts a sheet
+  /// may be laid on — the open one, and the one of its number — and what
+  /// becomes of the rows it does not name, which a picture on one keeps from
+  /// being deleted.
+  String get settingsRowSheetLaying => _s('settingsRowSheetLaying');
+  String get imOntoOpenCut => _s('imOntoOpenCut');
+  String get imOntoNumberedCut => _s('imOntoNumberedCut');
+  String imOntoCutNamed(String name) =>
+      _s('imOntoCutNamedTemplate').replaceAll('{name}', name);
+  String get imRowsNotOnSheetLeave => _s('imRowsNotOnSheetLeave');
+  String get imRowsNotOnSheetHide => _s('imRowsNotOnSheetHide');
+  String get imRowsNotOnSheetDelete => _s('imRowsNotOnSheetDelete');
+  String get imRowsNotOnSheetHoldPictures => _s('imRowsNotOnSheetHoldPictures');
+
+  /// The sounds a laid sheet has no line for, by their files.
+  String imSheetSoundsLost(String sheet, String sounds) => _s(
+    'imSheetSoundsLostTemplate',
+  ).replaceAll('{name}', sheet).replaceAll('{sounds}', sounds);
+
+  /// A sheet whose camera has a frame of another size, its moves read as
+  /// words alone.
   String brExportNotWritten(Object error) =>
       _s('brExportNotWrittenTemplate').replaceAll('{error}', '$error');
   String brExportedOne(String name) =>
@@ -4406,6 +4429,17 @@ enum AppStrings {
         'What goes into Settings replaces what is there now — '
         'the current ones will be gone.',
     'imSettingsUnreadable': 'Unreadable',
+    'settingsRowSheetLaying': 'Laying a timesheet',
+    'imOntoOpenCut': 'Current cut',
+    'imOntoNumberedCut': 'Cut of its number',
+    'imOntoCutNamedTemplate': 'Cut {name}',
+    'imRowsNotOnSheetLeave': 'Leave other layers',
+    'imRowsNotOnSheetHide': 'Hide other layers',
+    'imRowsNotOnSheetDelete': 'Delete other layers',
+    'imRowsNotOnSheetHoldPictures': 'Delete (has drawings)',
+    'imSheetSoundsLostTemplate':
+        '{name}: no line on the sheet for these sounds, so they came off — '
+        '{sounds}',
     'brExportNotWrittenTemplate': 'Could not write the brush file: {error}',
     'brExportedOneTemplate': 'Exported "{name}".',
     'brExportedManyTemplate': 'Exported {count} brushes.',
@@ -6724,6 +6758,16 @@ enum AppStrings {
     'imIntoSettings': '設定',
     'imSettingsGoInPlace': '「設定」に入れる項目は、今の設定が消えます。',
     'imSettingsUnreadable': '読めません',
+    'settingsRowSheetLaying': 'タイムシートの反映',
+    'imOntoOpenCut': '現在のカット',
+    'imOntoNumberedCut': '番号のカット',
+    'imOntoCutNamedTemplate': 'カット {name}',
+    'imRowsNotOnSheetLeave': '他のレイヤーはそのまま',
+    'imRowsNotOnSheetHide': '他のレイヤーを非表示',
+    'imRowsNotOnSheetDelete': '他のレイヤーを削除',
+    'imRowsNotOnSheetHoldPictures': '削除(絵があります)',
+    'imSheetSoundsLostTemplate':
+        '{name}: シートに対応するセリフがないため、音声が外れました — {sounds}',
     'brExportNotWrittenTemplate': 'ブラシファイルを書き込めませんでした: {error}',
     'brExportedOneTemplate': '「{name}」を書き出しました。',
     'brExportedManyTemplate': 'ブラシを{count}個書き出しました。',
@@ -9073,6 +9117,16 @@ enum AppStrings {
     'imIntoSettings': '설정',
     'imSettingsGoInPlace': '「설정」에 넣는 항목은 지금 것이 사라집니다.',
     'imSettingsUnreadable': '읽을 수 없음',
+    'settingsRowSheetLaying': '타임시트 반영',
+    'imOntoOpenCut': '현재 컷',
+    'imOntoNumberedCut': '번호의 컷',
+    'imOntoCutNamedTemplate': '컷 {name}',
+    'imRowsNotOnSheetLeave': '나머지 레이어 그대로',
+    'imRowsNotOnSheetHide': '나머지 레이어 숨기기',
+    'imRowsNotOnSheetDelete': '나머지 레이어 지우기',
+    'imRowsNotOnSheetHoldPictures': '지우기(그림이 있음)',
+    'imSheetSoundsLostTemplate':
+        '{name}: 시트에 맞는 대사가 없어 소리가 빠졌습니다 — {sounds}',
     'brExportNotWrittenTemplate': '브러시 파일을 쓰지 못했습니다: {error}',
     'brExportedOneTemplate': '브러시 「{name}」 내보냈습니다.',
     'brExportedManyTemplate': '브러시 {count}개를 내보냈습니다.',
@@ -11633,6 +11687,17 @@ enum AppStrings {
     'imSettingsGoInPlace':
         'Ce qui va dans Préférences remplace l’actuel — il sera perdu.',
     'imSettingsUnreadable': 'Illisible',
+    'settingsRowSheetLaying': 'Application d\'une feuille de temps',
+    'imOntoOpenCut': 'Plan actuel',
+    'imOntoNumberedCut': 'Plan de ce numéro',
+    'imOntoCutNamedTemplate': 'Plan {name}',
+    'imRowsNotOnSheetLeave': 'Laisser les autres calques',
+    'imRowsNotOnSheetHide': 'Masquer les autres calques',
+    'imRowsNotOnSheetDelete': 'Supprimer les autres calques',
+    'imRowsNotOnSheetHoldPictures': 'Supprimer (avec dessins)',
+    'imSheetSoundsLostTemplate':
+        '{name} : aucune réplique de la feuille pour ces sons, ils ont été '
+        'retirés — {sounds}',
     'brExportNotWrittenTemplate':
         'Impossible d’écrire le fichier de pinceaux : {error}',
     'brExportedOneTemplate': 'Pinceau exporté : « {name} ».',
@@ -13905,6 +13970,16 @@ enum AppStrings {
     'imIntoSettings': '设置',
     'imSettingsGoInPlace': '放入“设置”的项目会替换当前设置，当前设置将丢失。',
     'imSettingsUnreadable': '无法读取',
+    'settingsRowSheetLaying': '摄影表的应用',
+    'imOntoOpenCut': '当前镜头',
+    'imOntoNumberedCut': '该编号的镜头',
+    'imOntoCutNamedTemplate': '镜头 {name}',
+    'imRowsNotOnSheetLeave': '保留其他图层',
+    'imRowsNotOnSheetHide': '隐藏其他图层',
+    'imRowsNotOnSheetDelete': '删除其他图层',
+    'imRowsNotOnSheetHoldPictures': '删除（有画面）',
+    'imSheetSoundsLostTemplate':
+        '{name}：摄影表中没有对应的台词，声音已移除 — {sounds}',
     'brExportNotWrittenTemplate': '无法写入画笔文件：{error}',
     'brExportedOneTemplate': '已导出画笔“{name}”。',
     'brExportedManyTemplate': '已导出 {count} 个画笔。',

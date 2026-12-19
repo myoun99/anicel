@@ -114,6 +114,7 @@ const _builtOnlyOutsideTests = <String, String>{
   'onion_skin_settings.json': 'HomePage, _unlessTesting',
   'pixel_verb_settings.json': 'HomePage, _unlessTesting',
   'save_settings.json': 'HomePage, _unlessTesting',
+  'sheet_laying_settings.json': 'HomePage, _unlessTesting',
   'shortcut_overrides.json': 'HomePage, _unlessTesting',
   'ui_scale.json': 'HomePage, _unlessTesting — and the two main()s',
   'usage_stats.json': 'HomePage, _unlessTesting',

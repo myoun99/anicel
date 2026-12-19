@@ -11,6 +11,7 @@ import 'package:anicel/src/models/app_gpu_settings.dart';
 import 'package:anicel/src/models/frame.dart' show InbetweenMark;
 import 'package:anicel/src/models/camera_path_settings.dart';
 import 'package:anicel/src/models/pixel_verb_settings.dart';
+import 'package:anicel/src/models/sheet_laying_settings.dart';
 import 'package:anicel/src/services/persistence/app_accent_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_camera_path_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_frame_count_settings_store.dart';
@@ -24,6 +25,7 @@ import 'package:anicel/src/services/persistence/app_memory_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_memory_settings.dart';
 import 'package:anicel/src/services/persistence/app_onion_skin_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_pixel_verb_settings_store.dart';
+import 'package:anicel/src/services/persistence/app_sheet_laying_settings_store.dart';
 import 'package:anicel/src/models/onion_skin_settings.dart';
 import 'package:anicel/src/models/app_ui_scale.dart';
 import 'package:anicel/src/services/persistence/app_ui_scale_store.dart';
@@ -75,6 +77,7 @@ void main() {
     AppFrameCountSettings.settings.value = const AppFrameCountSettings();
     CameraPathSettings.settings.value = const CameraPathSettings();
     PixelVerbSettings.settings.value = const PixelVerbSettings();
+    SheetLayingSettings.settings.value = const SheetLayingSettings();
   }
 
   setUp(resetAppWideDefaults);
@@ -99,6 +102,7 @@ void main() {
       'count',
       'campath',
       'pixelverbs',
+      'sheetlaying',
     ];
     String path(String name) => '${directory.path}/$name.json';
 
@@ -132,6 +136,9 @@ void main() {
         ),
         pixelVerbSettingsStore: AppPixelVerbSettingsStore(
           filePath: path('pixelverbs'),
+        ),
+        sheetLayingSettingsStore: AppSheetLayingSettingsStore(
+          filePath: path('sheetlaying'),
         ),
       )..restore();
       addTearDown(settings.dispose);
@@ -240,6 +247,9 @@ void main() {
         keepColourTolerance: 9,
       ),
     );
+    appSettingsOf(first).setSheetLayingSettings(
+      const SheetLayingSettings(rowsNotOnSheet: RowsNotOnSheet.hide),
+    );
     // The saves are fire-and-forget. Waiting on the files rather than on a
     // fixed delay keeps this honest on a machine that is busy building.
     await pollUntil(
@@ -286,6 +296,8 @@ void main() {
               InbetweenMark.two &&
           CameraPathSettings.settings.value.tickEvery == 6 &&
           PixelVerbSettings.settings.value.binarizeThreshold == 179 &&
+          SheetLayingSettings.settings.value.rowsNotOnSheet ==
+              RowsNotOnSheet.hide &&
           appSettingsOf(second).audioSyncSettings.value.offset == 42,
     );
 
@@ -332,6 +344,10 @@ void main() {
         deleteColourTolerance: 4,
         keepColourTolerance: 9,
       ),
+    );
+    expect(
+      SheetLayingSettings.settings.value.rowsNotOnSheet,
+      RowsNotOnSheet.hide,
     );
     expect(appSettingsOf(second).audioSyncSettings.value.offset, 42);
     expect(appSettingsOf(second).audioSyncSettings.value.micGainDb, 3);

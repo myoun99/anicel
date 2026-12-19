@@ -26,6 +26,7 @@ typedef SortedOpen = ({
   List<FolderGrant> shortcuts,
   List<FolderGrant> palettes,
   List<FolderGrant> settings,
+  List<FolderGrant> sheets,
   List<FolderGrant> fxPlugins,
   List<FolderGrant> sheetForms,
   List<FolderGrant> fxPresets,
@@ -35,12 +36,12 @@ typedef SortedOpen = ({
 });
 
 /// [handed] sorted by the one judgement: a project opens in a tab, a
-/// picture · movie · sound · PDF and a settings file come in through the
-/// import window, a brush goes to the brush library, a font to this
-/// device's fonts, a program's shortcut files into a preset, a palette into
-/// the palettes, an fx plugin into this device's plugins, a company paper
-/// and an fx preset into this device's own — and what nothing opens is
-/// named.
+/// picture · movie · sound · PDF, a digital timesheet and a settings file
+/// come in through the import window, a brush goes to the brush library, a
+/// font to this device's fonts, a program's shortcut files into a preset, a
+/// palette into the palettes, an fx plugin into this device's plugins, a
+/// company paper and an fx preset into this device's own — and what nothing
+/// opens is named.
 ///
 /// A FOLDER is the files directly inside it, each sorted as it would be
 /// were they picked together ([filesDirectlyIn]) — one on a disk, or one
@@ -88,6 +89,7 @@ Future<SortedOpen> sortOpened(List<FolderGrant> handed) async {
     shortcuts: openedAsA(OpenedAs.shortcuts),
     palettes: openedAsA(OpenedAs.palette),
     settings: openedAsA(OpenedAs.settings),
+    sheets: openedAsA(OpenedAs.timesheet),
     fxPlugins: openedAsA(OpenedAs.fxPlugin),
     sheetForms: openedAsA(OpenedAs.sheetForm),
     fxPresets: openedAsA(OpenedAs.fxPreset),
@@ -174,15 +176,19 @@ int _byName(String a, String b) {
   return byName != 0 ? byName : a.compareTo(b);
 }
 
-/// What of [sorted] comes in through the import window: the media — and a
+/// What of [sorted] comes in through the import window: the media, the
+/// digital timesheets beside them or alone — a row for each sheet (🗣️유저
+/// 2026-12-19: 「임포트시 같이있으면 반영 옵션항목 두고 기본값 반영」) — and a
 /// settings file too, its settings rows of it (🗣️I-142-Q6: 「임포트 창에
 /// 설정 파일의 행으로」 — 「최대한 통일하고싶은게 이유」) — with the grant of
 /// each folder they came from, for its token alone; nothing where none of
 /// it does.
 List<FolderGrant> intoTheImportWindow(SortedOpen sorted) => [
   ...sorted.media,
+  ...sorted.sheets,
   ...sorted.settings,
-  if (sorted.media.isNotEmpty || sorted.settings.isNotEmpty)
+  if ([sorted.media, sorted.sheets, sorted.settings]
+      .any((files) => files.isNotEmpty))
     ...sorted.folders,
 ];
 

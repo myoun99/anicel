@@ -54,20 +54,20 @@ Map<int, Layer> rowsByName(Iterable<String> names, Iterable<Layer> rows) {
   return rowOf;
 }
 
-/// The rows of [layers] the cut's own sheet prints in [block] that
-/// [columns] do not name.
+/// The rows of [layers] the cut's own sheet prints in [block] whose name is
+/// none of [columns]'.
 List<LayerId> rowsNotNamed(
   List<DigitalSheetCelRow> columns, {
   required DigitalSheetBlock block,
   required List<Layer> layers,
 }) {
-  final rows = layers.where(block.holds);
-  final named = rowsByName([
-    for (final column in columns) column.name,
-  ], rows).values.toSet();
+  final names = {for (final column in columns) column.name.trim()};
   return [
-    for (final row in rows)
-      if (row.onTimesheet && !named.contains(row)) row.id,
+    for (final row in layers)
+      if (row.onTimesheet &&
+          block.holds(row) &&
+          !names.contains(row.name.trim()))
+        row.id,
   ];
 }
 
@@ -90,9 +90,11 @@ List<LayerId> rowsNotNamed(
 /// drawing of it wearing [unnamedMark]) is left as it is, with its holds and
 /// the notes on its blocks: a sheet of ours laid again changes nothing.
 ///
+/// [brought] are the rows that came in with the sheet, its pictures: a column
+/// is one of those before it is another of its name.
+///
 /// The cut is [playbackFrameCount] long and drawn for [drawnFrameCount] with
-/// the sheet
-/// on it, the sheet's own length — which a run's hold fills to
+/// the sheet on it, the sheet's own length — which a run's hold fills to
 /// ([rederiveRunBehaviors]).
 List<Layer> layCelColumns(
   List<DigitalSheetCelRow> columns, {
@@ -103,6 +105,7 @@ List<Layer> layCelColumns(
   required InbetweenMark unnamedMark,
   required LayerId Function() nextLayerId,
   required FrameId Function(LayerId layerId) nextFrameId,
+  Set<LayerId> brought = const {},
 }) {
   final laid = [...layers];
   // Every column's row is found before one is made: a made row stands by
@@ -110,7 +113,7 @@ List<Layer> layCelColumns(
   final rowOf = {
     for (final MapEntry(key: index, value: row) in rowsByName([
       for (final column in columns) column.name,
-    ], layers.where(block.holds)).entries)
+    ], _broughtFirst(layers.where(block.holds), brought)).entries)
       index: row.id,
   };
 
@@ -162,6 +165,12 @@ List<Layer> layCelColumns(
   return laid;
 }
 
+/// [rows] with the [brought] ones before the rest, each in their own order.
+List<Layer> _broughtFirst(Iterable<Layer> rows, Set<LayerId> brought) => [
+  ...rows.where((row) => brought.contains(row.id)),
+  ...rows.where((row) => !brought.contains(row.id)),
+];
+
 /// Whether a row showing [shown] shows what a sheet says, [said] — a ring
 /// the sheet does not draw asked of nobody.
 bool _sameOnSheet(List<DigitalSheetCel> shown, List<DigitalSheetCel> said) =>
@@ -191,7 +200,8 @@ int _seatOf(int index, Map<int, LayerId> rowOf, List<Layer> stack) {
       : stack.length;
 }
 
-/// [row] holding [cels] and nothing it held: each on the cel of its number,
+/// [row] holding [cels] and nothing it held: each on the cel of its number —
+/// as it is spelled, else by what it spells ([_valueOf]) —
 /// one made where it has none. A drawing with no number is the row's own
 /// nameless ones in the order its blocks showed them — a sheet cannot say
 /// which — and a new one past them.
@@ -205,6 +215,10 @@ Layer _withCels(
     for (final (at, cel) in bank.indexed.toList().reversed)
       ?cel.celNumber: at,
   };
+  final byValue = <String, int>{
+    for (final (at, cel) in bank.indexed.toList().reversed)
+      if (cel.celNumber case final number?) _valueOf(number): at,
+  };
   final nameless = Queue.of({
     for (final exposure in row.timeline.values)
       if (exposure.isDrawing && !exposure.ghost)
@@ -216,12 +230,12 @@ Layer _withCels(
     final number = cel.number?.trim();
     final known = number == null
         ? (nameless.isEmpty ? null : nameless.removeFirst())
-        : byNumber[number];
+        : byNumber[number] ?? byValue[_valueOf(number)];
     final at = known ?? bank.length;
     if (known == null) {
       bank.add(Frame(id: nextFrameId(row.id), duration: 1, name: number));
       if (number != null) {
-        byNumber[number] = at;
+        byNumber[number] = byValue[_valueOf(number)] = at;
       }
     }
     // A ring the sheet draws is the cel's; one it does not draw says
@@ -252,3 +266,10 @@ Layer _withCels(
   final timeline = {for (final cel in cels) cel.start: blockOf(cel)};
   return row.copyWith(timeline: timeline, frames: bank);
 }
+
+/// A cel number by the number it spells — `0001` is `1`'s: picture files are
+/// numbered with their zeros where a sheet writes the number alone. One that
+/// is no number is itself.
+String _valueOf(String number) => number.replaceFirst(_leadingZeros, '');
+
+final RegExp _leadingZeros = RegExp(r'^0+(?=\d+$)');

@@ -13,6 +13,7 @@ import '../../services/persistence/app_language_settings_store.dart';
 import '../../services/persistence/app_onion_skin_settings_store.dart';
 import '../../services/persistence/app_pixel_verb_settings_store.dart';
 import '../../services/persistence/app_save_settings_store.dart';
+import '../../services/persistence/app_sheet_laying_settings_store.dart';
 import '../../services/persistence/app_ui_scale_store.dart';
 import '../../services/persistence/app_workspace_colors_store.dart';
 import '../../services/persistence/audio_sync_settings_store.dart';
@@ -210,6 +211,12 @@ final List<SettingsRow> settingsRows = List.unmodifiable([
     AppPixelVerbSettingsStore.version,
     SettingsReader.appSettings,
     (s) => s.tlSharedColourEdit,
+  ),
+  _one(
+    'sheet_laying_settings.json',
+    AppSheetLayingSettingsStore.version,
+    SettingsReader.appSettings,
+    (s) => s.settingsRowSheetLaying,
   ),
   _one(
     'export_settings.json',

@@ -9,13 +9,16 @@ import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_section_defaults.dart';
+import '../../models/sheet_laying_settings.dart' show RowsNotOnSheet;
 import '../../models/track_transitions.dart';
 import '../../models/transition_geometry.dart';
 import '../../services/commands/cut_command_input_planner.dart'
     show plannedAddLayerCommand;
+import '../../services/commands/cut_insertion.dart' show CutLanding;
 import '../../services/commands/track_se_layer_commands.dart';
 import '../../services/commands/track_transition_commands.dart';
 import '../../services/commands/update_layer_timeline_command.dart';
+import '../../services/editing/run_id_mint.dart' show mintCutId;
 import '../../services/import/digital_sheet_cameraworks.dart';
 import '../../services/import/digital_sheet_directions.dart';
 import '../../services/import/digital_sheet_lines.dart';
@@ -23,11 +26,6 @@ import '../../services/import/digital_sheet_rows.dart';
 import '../../services/import/digital_sheet_transitions.dart';
 import 'layer_id_mint.dart';
 import 'session_roles.dart';
-
-/// What becomes of the rows a sheet does not name — Clip Studio's three,
-/// asked where there is one (관제 2026-12-19, the program itself:
-/// 「何もしない · 非表示にする · 削除する」).
-enum RowsNotOnSheet { leave, hide, delete }
 
 /// What laying a sheet could not keep ([DigitalSheetLaying.lay]).
 typedef DigitalSheetLaid = ({
@@ -81,36 +79,22 @@ class DigitalSheetLaying {
     ];
   }
 
-  /// [sheet] laid on [cutId].
+  /// [sheet] laid on [cutId]. [brought] are the rows that came in with it —
+  /// a column goes to one of those before another of its name, and [others]
+  /// is not asked of them: it was answered before they were there.
   DigitalSheetLaid lay(
     DigitalSheet sheet, {
     required CutId cutId,
     RowsNotOnSheet others = RowsNotOnSheet.leave,
+    Set<LayerId> brought = const {},
   }) {
-    final left = rowsNotOn(sheet, cutId: cutId);
-    var soundsLost = const <String>[];
-    _project.historyManager.gestures.runAsOneStep('Lay timesheet', () {
-      final words = _readCameraworks(sheet, cutId);
-      _project.cutCommandCoordinator
-        ..updateCameraInstructionSet(words.vocabulary)
-        ..nameCut(
-          cutId: cutId,
-          name: sheet.cut.isEmpty ? _positionOf(cutId).cut.name : sheet.cut,
-          scene: sheet.scene.isEmpty ? null : sheet.scene,
-        );
-      final head = _layLengthAndTransitions(sheet, cutId, words);
-      for (final (block, columns) in _blocksSaid(sheet)) {
-        _layCels(columns, block, sheet, cutId);
-      }
-      _layDirections(words.directions, cutId);
-      if (words.camera case final camera?) {
-        _project.cutCommandCoordinator.updateCutCamera(
-          cutId: cutId,
-          camera: camera,
-          description: 'Lay timesheet camera',
-        );
-      }
-      soundsLost = _layLines(sheet, cutId, head: head);
+    final left = [
+      for (final row in rowsNotOn(sheet, cutId: cutId))
+        if (!brought.contains(row)) row,
+    ];
+    late DigitalSheetLaid laid;
+    _asOneStep(() {
+      laid = _lay(sheet, cutId, brought);
       switch (others) {
         case RowsNotOnSheet.leave:
           break;
@@ -125,10 +109,65 @@ class DigitalSheetLaying {
           }
       }
     });
+    return laid;
+  }
+
+  /// [sheet] laid on a cut made for it at [landing], at the open cut's
+  /// canvas as every new cut's is.
+  DigitalSheetLaid layOnANewCut(
+    DigitalSheet sheet, {
+    required CutLanding landing,
+  }) {
+    final cutId = mintCutId();
+    late DigitalSheetLaid laid;
+    _asOneStep(() {
+      _project.cutCommandCoordinator.createCut(
+        cutId: cutId,
+        trackId: landing.trackId,
+        placement: (
+          index: landing.index,
+          leadingGapFrames: landing.leadingGapFrames,
+          duration: sheet.duration,
+        ),
+      );
+      laid = _lay(sheet, cutId, const {});
+    });
+    return laid;
+  }
+
+  void _asOneStep(void Function() body) {
+    _project.historyManager.gestures.runAsOneStep('Lay timesheet', body);
     _changes
       ..refreshAfterCutCommand()
       ..notifyChanged();
-    return (soundsLost: soundsLost);
+  }
+
+  DigitalSheetLaid _lay(
+    DigitalSheet sheet,
+    CutId cutId,
+    Set<LayerId> brought,
+  ) {
+    final words = _readCameraworks(sheet, cutId);
+    _project.cutCommandCoordinator
+      ..updateCameraInstructionSet(words.vocabulary)
+      ..nameCut(
+        cutId: cutId,
+        name: sheet.cut.isEmpty ? _positionOf(cutId).cut.name : sheet.cut,
+        scene: sheet.scene.isEmpty ? null : sheet.scene,
+      );
+    final head = _layLengthAndTransitions(sheet, cutId, words);
+    for (final (block, columns) in _blocksSaid(sheet)) {
+      _layCels(columns, block, sheet, cutId, brought);
+    }
+    _layDirections(words.directions, cutId);
+    if (words.camera case final camera?) {
+      _project.cutCommandCoordinator.updateCutCamera(
+        cutId: cutId,
+        camera: camera,
+        description: 'Lay timesheet camera',
+      );
+    }
+    return (soundsLost: _layLines(sheet, cutId, head: head));
   }
 
   /// The cel blocks [sheet] says something in. A block with nothing on it is
@@ -163,13 +202,15 @@ class DigitalSheetLaying {
   CameraworksRead _readCameraworks(DigitalSheet sheet, CutId cutId) {
     final at = _positionOf(cutId);
     final handles = _handlesOf(at);
+    final project = _project.repository.requireProject();
     final cuts = at.track.cuts;
     return readCameraworks(
       sheet.cameraworks,
       duration: sheet.duration,
       canvas: at.cut.canvasSize,
+      frame: project.cameraSize,
       camera: at.cut.camera,
-      vocabulary: _project.repository.requireProject().cameraInstructions,
+      vocabulary: project.cameraInstructions,
       neighbours: (
         before:
             handles.head > 0 ||
@@ -237,6 +278,7 @@ class DigitalSheetLaying {
     DigitalSheetBlock block,
     DigitalSheet sheet,
     CutId cutId,
+    Set<LayerId> brought,
   ) {
     final cut = _positionOf(cutId).cut;
     final laid = layCelColumns(
@@ -248,6 +290,7 @@ class DigitalSheetLaying {
       unnamedMark: _unnamedMark(),
       nextLayerId: _layerIds.mint,
       nextFrameId: _frameIds.mintFrameId,
+      brought: brought,
     );
     final before = {for (final layer in cut.layers) layer.id: layer};
     for (final (index, layer) in laid.indexed) {

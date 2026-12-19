@@ -105,6 +105,10 @@ const List<String> brushFileExtensions = [
 /// library. A collection is read as its first face (`font_file_reader`).
 const List<String> fontFileExtensions = ['ttf', 'otf', 'ttc'];
 
+/// Digital timesheets — the Toei Digital Timesheet's two, which other
+/// programs read and write too (`readDigitalSheets`).
+const List<String> digitalSheetFileExtensions = ['xdts', 'tdts'];
+
 /// What 「열기」 opens — and what a file dropped on the window is asked by,
 /// so the two entrances read one list (F-247, 유저 2026-09-30: 「드래그앤드롭으로
 /// 외부파일 임포트시 확장자?에 맞도록. anicel이면 배치창이아니라 새 프로젝트로
@@ -164,6 +168,12 @@ enum OpenedAs {
   /// 행으로」).
   settings,
 
+  /// Comes in through the import window as its sheets, a row each
+  /// ([digitalSheetFileExtensions]), laid on the cut each row says —
+  /// 🗣️유저 2026-12-19: 「xdts같은 디지털 타임시트 포맷은 임포트시
+  /// 같이있으면 반영 옵션항목 두고 기본값 반영」.
+  timesheet,
+
   /// Is installed as an fx plugin, once the person has seen what it says of
   /// itself ([anicelFxPluginExtension], I-132).
   fxPlugin,
@@ -210,6 +220,9 @@ OpenedAs? openedAs(String pathOrUri) {
   if (extension == anicelSettingsExtension) {
     return OpenedAs.settings;
   }
+  if (digitalSheetFileExtensions.contains(extension)) {
+    return OpenedAs.timesheet;
+  }
   if (extension == anicelSheetFormExtension) {
     return OpenedAs.sheetForm;
   }
@@ -233,6 +246,7 @@ const List<String> openableExtensions = [
   anicelShortcutExtension,
   anicelPaletteExtension,
   anicelSettingsExtension,
+  ...digitalSheetFileExtensions,
   anicelFxPluginExtension,
   anicelSheetFormExtension,
   anicelFxPresetExtension,

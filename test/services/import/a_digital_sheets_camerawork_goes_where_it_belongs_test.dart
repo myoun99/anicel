@@ -66,11 +66,13 @@ void main() {
     CutCamera? camera,
     int duration = 48,
     ({bool before, bool after}) neighbours = (before: true, after: true),
+    CanvasSize frame = const CanvasSize(width: 720, height: 540),
     CameraInstructionSet? vocabulary,
   }) => readCameraworks(
     [(name: 'CAM1', works: works)],
     duration: duration,
     canvas: canvas,
+    frame: frame,
     camera: camera ?? CutCamera.empty(),
     vocabulary: vocabulary ?? CameraInstructionSet.standard,
     neighbours: neighbours,
@@ -125,6 +127,31 @@ void main() {
     final last = poseOn(sheet.camera!, 12);
     expect(last.zoom, closeTo(100 / 220, 1e-9), reason: 'a larger frame');
     expect(last.rotationDegrees, closeTo(24, 1e-9));
+  });
+
+  test('🎯a scale is of the sheet\'s own frame: its camera shows the same of the '
+      'canvas on a frame of another size', () {
+    const half = CanvasSize(width: 360, height: 270);
+    final sheet = read([work('PAN', camera: pan)], frame: half);
+    expect(poseOn(sheet.camera!, 0).zoom, 0.5);
+    expect(poseOn(sheet.camera!, 12).center, CanvasPoint(x: 552, y: 324));
+    expect(
+      read(
+        [work('PAN', camera: List.filled(13, middle))],
+        frame: half,
+      ).camera,
+      isNull,
+      reason: 'one nobody touched is let be all the same',
+    );
+    final wide = read(
+      [work('PAN', camera: pan)],
+      frame: const CanvasSize(width: 640, height: 270),
+    );
+    expect(
+      poseOn(wide.camera!, 0).zoom,
+      1,
+      reason: 'a point that is no middle of this shape says no size',
+    );
   });
 
   test('a word the camera row would not write stays a direction beside it', () {

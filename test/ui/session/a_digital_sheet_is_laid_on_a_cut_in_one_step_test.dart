@@ -13,13 +13,13 @@ import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/sheet_laying_settings.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/xdts_sheet_half.dart';
 import 'package:anicel/src/services/import/digital_sheet_reader.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
-import 'package:anicel/src/ui/session/digital_sheet_laying.dart';
 import 'package:anicel/src/ui/timesheet/cut_sheet_document.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -28,8 +28,6 @@ import 'package:flutter_test/flutter_test.dart';
 /// of ours laid on the cut it was written of changes nothing
 /// (🗣️유저 2026-12-19, card a-digital-timesheet-comes-in-and-goes-out-whole).
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
   const cut301 = CutId('301');
   const cut302 = CutId('302');
 
@@ -103,6 +101,7 @@ void main() {
         ],
       ),
     );
+    addTearDown(s.dispose);
     s.transitions.updateTransitionInstructions({
       18: const InstructionEvent(instructionId: 'ol', length: 12),
     });
@@ -128,8 +127,8 @@ void main() {
       if (!exposure.ghost) at: exposure.length!,
   };
 
-  test('🎯a sheet of ours laid on its own cut changes nothing — in a cut an '
-      'O.L leaves and in the one it arrives into', () {
+  testWidgets('🎯a sheet of ours laid on its own cut changes nothing — in a cut an '
+      'O.L leaves and in the one it arrives into', (tester) async {
     final s = session();
     final before = s.repository.requireProject();
     for (final (id, start) in [(cut301, 0), (cut302, 24)]) {
@@ -154,7 +153,7 @@ void main() {
     expect(s.repository.requireProject(), before);
   });
 
-  test('🎯another sheet changes the cut as it says, in one undo step', () {
+  testWidgets('🎯another sheet changes the cut as it says, in one undo step', (tester) async {
     final s = session();
     final before = s.repository.requireProject();
     final steps = s.historyManager.undoCount;
@@ -254,7 +253,7 @@ void main() {
     expect(s.repository.requireProject(), before);
   });
 
-  test('the rows it does not name are asked about: let be, hidden or deleted', () {
+  testWidgets('the rows it does not name are asked about: let be, hidden or deleted', (tester) async {
     final sheet = DigitalSheet(
       cut: '301',
       duration: 30,
@@ -288,8 +287,8 @@ void main() {
     }
   });
 
-  test('🎯an O.L and a fade on the sheet stand on the track\'s transitions, '
-      'the cut shorter by what the O.L runs past it', () {
+  testWidgets('🎯an O.L and a fade on the sheet stand on the track\'s transitions, '
+      'the cut shorter by what the O.L runs past it', (tester) async {
     final s = session();
     s.transitions.updateTransitionInstructions({});
     DigitalSheetCamerawork change(String term, int start, int length) => (

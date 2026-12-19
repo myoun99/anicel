@@ -181,6 +181,7 @@ const List<String> appSettingsEntries = <String>[
   'recent_projects.json',
   'save_settings.json',
   'sheet_forms',
+  'sheet_laying_settings.json',
   'shortcut_overrides.json',
   'ui_scale.json',
   'usage_stats.json',
