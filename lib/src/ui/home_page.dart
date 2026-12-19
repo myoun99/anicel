@@ -100,6 +100,7 @@ import 'editor_session_manager.dart';
 import 'editor_workspace.dart';
 import 'gpu_started_again_message.dart';
 import 'menu/editor_top_strip.dart';
+import 'menu/mac_menu_bar.dart';
 import 'menu/project_open_door.dart';
 import 'panels/workspace_layout_store.dart';
 import 'panels/workspace_panels_menu.dart';
@@ -2090,7 +2091,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                     ]),
                                     builder: (context, _) => StillRaster(
                                       debugLabel: 'top-strip',
-                                      child: LiveSheet(child: _topStrip()),
+                                      // The app's menus and, on a Mac, the
+                                      // screen's: one place for both.
+                                      child: MacMenuBar(
+                                        invoke: _invokeAction,
+                                        child: LiveSheet(child: _topStrip()),
+                                      ),
                                     ),
                                   ),
                                 ),

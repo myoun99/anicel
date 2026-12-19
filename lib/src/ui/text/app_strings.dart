@@ -780,6 +780,10 @@ enum AppStrings {
   String get holdReturnToTool => _s('holdReturnToTool');
   String get holdKeep => _s('holdKeep');
 
+  // --- The Mac's menu bar (MacMenuBar) ---
+  String get macMenuHide => _s('macMenuHide');
+  String get macMenuQuit => _s('macMenuQuit');
+
   // --- Preferences ---
   String get prefsTitle => _s('prefsTitle');
   String get prefsInput => _s('prefsInput');
@@ -3188,6 +3192,8 @@ enum AppStrings {
     'mapRedo': 'Redo',
     'holdReturnToTool': 'Return to tool',
     'holdKeep': 'Keep',
+    'macMenuHide': 'Hide Anicel',
+    'macMenuQuit': 'Quit Anicel',
     'prefsTitle': 'Preferences',
     'prefsInput': 'Input',
     'prefsAutosave': 'Autosave',
@@ -5093,6 +5099,8 @@ enum AppStrings {
     'mapRedo': 'やり直す',
     'holdReturnToTool': 'ツールに戻る',
     'holdKeep': '保持',
+    'macMenuHide': 'Anicel を隠す',
+    'macMenuQuit': 'Anicel を終了',
     'prefsTitle': '環境設定',
     'prefsInput': '入力',
     'prefsAutosave': '自動保存',
@@ -7405,6 +7413,8 @@ enum AppStrings {
     'mapRedo': '다시 실행',
     'holdReturnToTool': '도구로 복귀',
     'holdKeep': '유지',
+    'macMenuHide': 'Anicel 가리기',
+    'macMenuQuit': 'Anicel 종료',
     'prefsTitle': '환경설정',
     'prefsInput': '입력',
     'prefsAutosave': '자동 저장',
@@ -9751,6 +9761,8 @@ enum AppStrings {
     'mapRedo': 'Rétablir',
     'holdReturnToTool': "Revenir à l'outil",
     'holdKeep': 'Conserver',
+    'macMenuHide': 'Masquer Anicel',
+    'macMenuQuit': 'Quitter Anicel',
     'prefsTitle': 'Préférences',
     'prefsInput': 'Saisie',
     'prefsAutosave': 'Sauvegarde auto',
@@ -12249,6 +12261,8 @@ enum AppStrings {
     'mapRedo': '重做',
     'holdReturnToTool': '返回原工具',
     'holdKeep': '保持',
+    'macMenuHide': '隐藏 Anicel',
+    'macMenuQuit': '退出 Anicel',
     'prefsTitle': '偏好设置',
     'prefsInput': '输入',
     'prefsAutosave': '自动保存',

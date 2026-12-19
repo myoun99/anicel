@@ -334,6 +334,8 @@ void main() {
     'mapRedo': (s) => s.mapRedo,
     'holdReturnToTool': (s) => s.holdReturnToTool,
     'holdKeep': (s) => s.holdKeep,
+    'macMenuHide': (s) => s.macMenuHide,
+    'macMenuQuit': (s) => s.macMenuQuit,
     'prefsTitle': (s) => s.prefsTitle,
     'prefsInput': (s) => s.prefsInput,
     'prefsAutosave': (s) => s.prefsAutosave,

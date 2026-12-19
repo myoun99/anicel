@@ -36,6 +36,7 @@
 - **A window closes the moment you press outside it** — Pressing outside a window or a list of buttons closes it at once, and so does a drag begun outside. The export window opens on the tab you last had open.
 - **One button to search the "Keyboard shortcuts" window by key** — Searching by key is now one button beside the search field: the key you are looking for is written on it, and pressing it lets the key go. Action names keep enough room not to fold over several lines, and the list scrolls sideways when the app's window is narrow.
 - **Permission windows on iPhone, iPad and Mac in the app's five languages** — The text asking for the microphone, camera or photos now follows the device's language, in Japanese, Korean, English, French or Simplified Chinese. It was in English only.
+- **The menu at the top of a Mac's screen in the app's language, and "Anicel" alone** — It holds Preferences, Hide and Quit, in the language the app speaks. Everything else is in the app's own menus and shortcuts; to minimize or go full screen, use the window's buttons or the app's. It was in English only, with items for things the app does not do.
 - **Told when a plugin needs a newer Anicel** — Installing a plugin that needs a later Anicel than this one now tells you which version it works from.
 - **Android: 64-bit devices only** — From 1.0.1 the app cannot be installed on 32-bit Android devices.
 

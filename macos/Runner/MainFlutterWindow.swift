@@ -595,12 +595,59 @@ final class PathGrantHandler {
   }
 }
 
+/// The names of the menu's items AppKit answers itself — hide and quit — in
+/// the app's language. Flutter's menu copies each of them off the xib's,
+/// found by its action, name and all (FlutterMenuPlugin), so the xib's own
+/// items are named, before Dart sets the menu that copies them.
+///
+/// UNVERIFIED-ON-DEVICE: authored on the Windows workstation.
+final class MenuNames {
+  private let channel: FlutterMethodChannel
+
+  /// The xib's items, kept: the menu Dart sets stands in their place.
+  private var items: [NSMenuItem] = []
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(
+      name: "anicel/menu_names", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "sayNames",
+        let names = call.arguments as? [String: String]
+      else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      self?.say(names)
+      result(nil)
+    }
+  }
+
+  private func say(_ names: [String: String]) {
+    if items.isEmpty {
+      items = NSApp.mainMenu?.items ?? []
+    }
+    name(items, names)
+  }
+
+  private func name(_ items: [NSMenuItem], _ names: [String: String]) {
+    for item in items {
+      if let action = item.action,
+        let name = names[NSStringFromSelector(action)]
+      {
+        item.title = name
+      }
+      if let inner = item.submenu {
+        name(inner.items, names)
+      }
+    }
+  }
+}
+
 /// I-103-Q2 (user 2026-10-16: 「데스크톱만 켜고 끄기, 모바일은 지금처럼 늘
 /// 전체 화면」): the window's full screen — the Mac's own, its Space, the
 /// menu bar and the Dock giving way. Thrown when Dart asks, and REPORTED
-/// whenever it is thrown — the green button and the Window menu's ⌃⌘F
-/// throw the same switch without asking anyone — so the app's mark follows
-/// the window, never the asking.
+/// whenever it is thrown — the green button throws the same switch without
+/// asking anyone — so the app's mark follows the window, never the asking.
 ///
 /// UNVERIFIED-ON-DEVICE: authored on the Windows workstation.
 final class FullScreenSwitch: NSObject {
@@ -1098,6 +1145,7 @@ class MainFlutterWindow: NSWindow {
 
   /// Held for the channel's sake, like the handlers beside it.
   private var fullScreenSwitch: FullScreenSwitch?
+  private var menuNames: MenuNames?
   private var windowPlaceKeeper: WindowPlaceKeeper?
   private var pictureCursors: PictureCursors?
 
@@ -1133,6 +1181,10 @@ class MainFlutterWindow: NSWindow {
     // I-103-Q2: the window's full screen, switched and reported.
     fullScreenSwitch = FullScreenSwitch(
       window: self,
+      messenger: flutterViewController.engine.binaryMessenger)
+
+    // The menu's items that are AppKit's, named in the app's language.
+    menuNames = MenuNames(
       messenger: flutterViewController.engine.binaryMessenger)
 
     // I-116: where the window stands, kept and put back.
