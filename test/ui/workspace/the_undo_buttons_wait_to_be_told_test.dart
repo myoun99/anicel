@@ -9,7 +9,6 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 
 import '../../helpers/app_icon_button_probe.dart';
-import '../../helpers/screens_left_of_the_engine.dart';
 
 /// 🚨THE RAIL'S ↶ ↷ DO NOT BLINK FOR A STROKE THAT CHANGED NOTHING (card
 /// a-stroke-told-the-same-keeps-its-undo-step): its step is filed at pen-up
@@ -17,14 +16,13 @@ import '../../helpers/screens_left_of_the_engine.dart';
 /// stand as they stood till then. 🗣️유저 2026-08-12: 「한프레임 보이는건
 /// 무조건걸리고 싫어」.
 void main() {
-  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
-
   for (final nothing in [true, false]) {
     testWidgets('a step told it changed ${nothing ? 'nothing' : 'something'}',
         (tester) async {
       await tester.pumpWidget(
         MaterialApp(home: HomePage(initialProject: createDefaultProject())),
       );
+      await tester.pumpAndSettle();
       final history = tester
           .widget<EditorWorkspace>(find.byType(EditorWorkspace))
           .session
