@@ -1,10 +1,13 @@
 import 'dart:convert' show utf8;
+import 'dart:ffi' show Uint8Pointer;
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:sqlite3/sqlite3.dart';
 
 import '../../models/frame.dart' show InbetweenMark;
+import '../../native/tile_blocks.dart';
 import '../persistence/sqlite_bytes.dart';
 import 'clip_cmt.dart';
 import 'clip_container.dart';
@@ -350,6 +353,10 @@ final class ClipDocument {
 /// [path]'s structure: its embedded database, read as every SQLite file
 /// the app reads from bytes is ([readSqliteBytes]) — its copy made in
 /// [scratch], [onRead] told how much of it is in ([readClipPlace]).
+///
+/// Its bytes — tens of megabytes — are none of the collector's, as a
+/// picture's blocks are none (`ReadBlock`, card opening-a-clip-stalls-the-
+/// ui-at-its-two-ends). ↩️A list of them till 2026-12-20.
 ClipDocument readClipDocument(
   String path, {
   required Directory scratch,
@@ -358,11 +365,22 @@ ClipDocument readClipDocument(
   final file = File(path).openSync();
   try {
     final container = ClipContainer.indexOf(file);
-    return readSqliteBytes(
-      readClipPlace(file, container.database, onRead: onRead),
-      (database) => _DocumentReader(database, file, container).read(),
-      within: scratch,
-    );
+    final ClipPlace(:length) = container.database;
+    final block = TileBlocks.alloc(math.max(length, 1));
+    try {
+      return readSqliteBytes(
+        readClipPlace(
+          file,
+          container.database,
+          into: block.asTypedList(length),
+          onRead: onRead,
+        ),
+        (database) => _DocumentReader(database, file, container).read(),
+        within: scratch,
+      );
+    } finally {
+      TileBlocks.free(block);
+    }
   } finally {
     file.closeSync();
   }

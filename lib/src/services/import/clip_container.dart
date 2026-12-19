@@ -106,7 +106,8 @@ final class ClipContainer {
 }
 
 /// The bytes at [place] in [file], read a piece at a time — [onRead] told
-/// how much of them is in ([PieceRead]).
+/// how much of them is in ([PieceRead]) — into [into], as long as they
+/// are, or a list of their own.
 ///
 /// 🗣️F-608-Q2 (유저 2026-11-17: 「내려받는중에 퍼센테이지가 조금이라도
 /// 안느는게 문제」): a file in the cloud comes down inside this read — the
@@ -115,9 +116,10 @@ final class ClipContainer {
 Uint8List readClipPlace(
   RandomAccessFile file,
   ClipPlace place, {
+  Uint8List? into,
   void Function(double fraction)? onRead,
 }) {
-  final read = PieceRead(place.length, onRead: onRead);
+  final read = PieceRead.into(into ?? Uint8List(place.length), onRead: onRead);
   file.setPositionSync(place.offset);
   while (!read.done) {
     if (!read.took(file.readIntoSync(read.bytes, read.from, read.to))) {

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:anicel/src/models/frame.dart' show InbetweenMark;
+import 'package:anicel/src/native/tile_blocks.dart';
 import 'package:anicel/src/services/import/clip_container.dart';
 import 'package:anicel/src/services/import/clip_document.dart';
 import 'package:anicel/src/services/import/clip_track_clip.dart';
@@ -1491,14 +1492,23 @@ void main() {
     );
   });
 
-  test('a file whose database holds no canvas is refused', () {
+  // Its database is read into a block of the process's allocator: a list of
+  // it is tens of megabytes the collector frees, the app standing.
+  test('a file whose database holds no canvas is refused, and what was read '
+      'of it given back', () {
     final database = databaseBytes(
       (db) => db.execute('CREATE TABLE Unrelated(a INTEGER)'),
+    );
+    final (laid, held) = (
+      TileBlocks.debugLaid(database.length),
+      TileBlocks.debugHeld(database.length),
     );
     expect(
       () => readClipDocument(write(database, const {}), scratch: folder),
       throwsA(isA<ClipFormatException>()),
     );
+    expect(TileBlocks.debugLaid(database.length), laid + 1);
+    expect(TileBlocks.debugHeld(database.length), held);
   });
 
   test('the copy of the database it read from is made in the room it is '
