@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import '../abr/photoshop_descriptor.dart';
 import 'photoshop_byte_reader.dart';
 import 'psd_pixels.dart';
+import '../../core/byte_needle.dart';
 import '../../models/import/import_warning.dart';
 
 /// Reads Photoshop documents — `.psd` and its large sibling `.psb`.
@@ -168,17 +169,7 @@ const List<int> _psdSignature = [0x38, 0x42, 0x50, 0x53]; // '8BPS'
 
 /// Whether [bytes] begins like a Photoshop document. Cheap enough to run on
 /// every file the image decoder is handed.
-bool looksLikePsdBytes(Uint8List bytes) {
-  if (bytes.length < 4) {
-    return false;
-  }
-  for (var i = 0; i < 4; i += 1) {
-    if (bytes[i] != _psdSignature[i]) {
-      return false;
-    }
-  }
-  return true;
-}
+bool looksLikePsdBytes(Uint8List bytes) => bytesAreAt(bytes, _psdSignature);
 
 /// Additional-info keys that mean "this layer is an instruction, not a
 /// picture" — adjustments and fills. Photoshop renders them into the

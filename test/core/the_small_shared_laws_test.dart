@@ -27,6 +27,16 @@ import '../helpers/pinned_fingerprints.dart';
 /// to four hand-written copies, and none was named by a test (the audit's
 /// untested-file pass, 2026-09-05).
 void main() {
+  test('bytesAreAt: the wanted bytes stand there whole, or not at all', () {
+    final bytes = Uint8List.fromList([1, 2, 3, 4]);
+    expect(bytesAreAt(bytes, [1, 2]), isTrue);
+    expect(bytesAreAt(bytes, [1, 3]), isFalse);
+    expect(bytesAreAt(bytes, [3, 4], 2), isTrue, reason: 'to the last byte');
+    expect(bytesAreAt(bytes, [4, 5], 3), isFalse, reason: 'past the end');
+    expect(bytesAreAt(bytes, [1, 2, 3, 4, 5]), isFalse);
+    expect(bytesAreAt(bytes, const []), isTrue);
+  });
+
   group('argb channels — the four bytes of 0xAARRGGBB, named once', () {
     test('each accessor reads its own byte and nothing of its neighbours', () {
       expect(argbAlpha(0x80123456), 0x80);

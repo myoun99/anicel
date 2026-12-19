@@ -37,6 +37,7 @@
 library;
 
 import 'dart:typed_data';
+import '../../core/byte_needle.dart';
 import '../../models/audio_pcm_scale.dart';
 import '../media/media_byte_source.dart';
 import 'audio_peaks_extractor.dart';
@@ -382,10 +383,8 @@ class ConformHeader {
     if (bytes.length < length) {
       throw const ConformFormatException('too short to be a conform');
     }
-    for (var i = 0; i < magic.length; i += 1) {
-      if (bytes[i] != magic[i]) {
-        throw const ConformFormatException('not a conform this app wrote');
-      }
+    if (!looksLikeConform(bytes)) {
+      throw const ConformFormatException('not a conform this app wrote');
     }
     final view = ByteData.sublistView(bytes, 0, length);
     final sampleRate = view.getUint32(8, Endian.little);
@@ -455,17 +454,8 @@ const int conformDecodeRecipe = 4;
 /// Whether [head] starts with the conform magic — the cheap half of「is this
 /// file ours」, and all the cache collector needs before it counts or deletes
 /// something in a folder the user chose.
-bool looksLikeConform(List<int> head) {
-  if (head.length < ConformHeader.magic.length) {
-    return false;
-  }
-  for (var i = 0; i < ConformHeader.magic.length; i += 1) {
-    if (head[i] != ConformHeader.magic[i]) {
-      return false;
-    }
-  }
-  return true;
-}
+bool looksLikeConform(List<int> head) =>
+    bytesAreAt(head, ConformHeader.magic);
 
 /// Encodes [samples] as a conform: [ConformHeader] then interleaved 16-bit
 /// PCM.
