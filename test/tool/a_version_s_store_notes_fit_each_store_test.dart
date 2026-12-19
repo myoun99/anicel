@@ -171,6 +171,27 @@ void main() {
     }
   });
 
+  // 🗣️유저 2026-12-19 (whats-new-opens-on-what-feedback-changed): 「맨 위에
+  // 유저 피드백 항목만들어서」.
+  test("what people's feedback changed is the first thing told, in every "
+      'language or in none', () {
+    const feedback = {
+      'assets/launch/ja/whats_new.md': 'お寄せいただいたご意見で変わったこと',
+      'assets/launch/ko/whats_new.md': '보내 주신 의견으로 바뀐 것',
+      'assets/launch/en/whats_new.md': 'Changed thanks to your feedback',
+      'assets/launch/fr/whats_new.md': 'Changé grâce à vos retours',
+      'assets/launch/zhHans/whats_new.md': '根据大家的反馈作出的改变',
+    };
+    final places = {
+      for (final MapEntry(key: path, value: head) in feedback.entries)
+        path: [
+          for (final section in notesSections(File(path).readAsStringSync()))
+            section.head,
+        ].indexOf(head),
+    };
+    expect(places.values.toSet(), anyOf({0}, {-1}), reason: '$places');
+  });
+
   test("what the round writes from every language's own what's new fits "
       "each store — by the stores' own numbers", () {
     final launch = Directory('assets/launch').listSync();
@@ -200,16 +221,28 @@ void main() {
     deleteAfterSessionEnds(out);
     writeStoreNotes(out.path);
     for (final MapEntry(key: language, value: path) in paths.entries) {
-      final head = notesSections(File(path).readAsStringSync()).first.head;
+      final whatsNew = File(path).readAsStringSync();
       final store = kStoreLanguages[language]!.appStore;
-      for (final (file, limit) in [
-        ('${out.path}/$store/release_notes.txt', appStore),
-        ('${out.path}/microsoft/$language.txt', partnerCenter),
+      for (final (file, limit, platform) in [
+        (
+          '${out.path}/$store/release_notes.txt',
+          appStore,
+          WhatsNewPlatform.apple,
+        ),
+        (
+          '${out.path}/microsoft/$language.txt',
+          partnerCenter,
+          WhatsNewPlatform.windows,
+        ),
       ]) {
         final notes = File(file).readAsStringSync();
         expect(notes.length, lessThanOrEqualTo(limit), reason: file);
         expect(notes, isNot(contains('**')), reason: file);
-        expect(notes.split('\n').first, head, reason: file);
+        expect(
+          notes.split('\n').first,
+          notesSections(platform.toldOf(whatsNew)).first.head,
+          reason: file,
+        );
       }
       // App Review Guidelines 2.3.10 bars another mobile platform or store
       // from the App Store's; a store's own readers have no use for either.

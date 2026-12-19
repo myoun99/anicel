@@ -1,5 +1,9 @@
 ## Nouveautés de cette version
 
+## Changé grâce à vos retours
+
+- **Un retour sur des traits saccadés → nous avons revu l'espacement des pinceaux** — Le trait suit maintenant exactement le pourcentage choisi, à toutes les tailles, et l'espacement par défaut des pinceaux ordinaires est passé de 5 % à 1 %. Vous pouvez le resserrer encore, jusqu'à 0,1 %.
+
 ## Nouveau
 
 - **Séparer des plans dans un nouveau projet** — Le menu « Plan » propose maintenant « Séparer les plans dans un nouveau projet (tous en un) » et « Séparer les plans en nouveaux projets (un par plan) ». Les plans choisis (ou le plan courant si aucun ne l'est) sont copiés dans un nouveau projet, dans un nouvel onglet, et le projet d'origine reste tel quel. Les lignes SE, les transitions et les effets de piste qui jouent sur ces plans les suivent pour cette durée, et des plans liés séparés ensemble restent liés. Un plan relié au précédent par un O.L garde cette longueur vide devant lui. Le nouveau projet reprend la cadence, la taille de la caméra, l'en-tête de la feuille et les autres réglages de l'original, et les projets séparés plan par plan portent le nom de leur plan.

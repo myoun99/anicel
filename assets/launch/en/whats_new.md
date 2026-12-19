@@ -1,5 +1,9 @@
 ## What's new in this version
 
+## Changed thanks to your feedback
+
+- **Feedback that lines come out jerky → we reworked how a brush's spacing is laid** — A line is now drawn at exactly the percentage you set, at every size, and the default spacing of ordinary brushes went from 5% down to 1%. You can set it finer still, down to 0.1%.
+
 ## New
 
 - **Split cuts into a new project** — The "Cut" menu now has "Split cuts into a new project (all in one)" and "Split cuts into new projects (one per cut)". The cuts you picked (or the current cut when none is picked) are copied into a new project in a new tab, and the project they came from stays as it was. The SE rows, transitions and track effects that play over those cuts go along for that stretch, and linked cuts split out together stay linked. A cut joined to the one before by an O.L keeps that length empty in front of it. The new project takes the frame rate, camera size, sheet header and other project settings of the first one, and projects split one per cut are named after their cut.

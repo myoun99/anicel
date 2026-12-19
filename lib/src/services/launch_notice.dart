@@ -35,6 +35,14 @@ enum LaunchNoticeSection {
 
   /// What changed in this build — rewritten for every release build, and
   /// told of the platform the app runs on ([WhatsNewPlatform.toldOf]).
+  ///
+  /// 🗣️유저 2026-12-19 (whats-new-opens-on-what-feedback-changed): it opens
+  /// on what changed because someone wrote to us — 「맨 위에 유저 피드백
+  /// 항목만들어서 거기다 바뀐거 적어준다던가 … 피드백하면 들어주는구나를
+  /// 알기쉽게 느끼게하니까」. Only what came in through the feedback form,
+  /// told there and in no other section, in our words and with no name; a
+  /// version no feedback changed has no such section. An item's head says
+  /// both, what was told us → what changed: the stores print heads alone.
   whatsNew('whats_new.md'),
 
   /// Where feedback goes.
