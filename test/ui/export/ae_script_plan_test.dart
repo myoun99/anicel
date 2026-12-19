@@ -17,6 +17,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
@@ -453,6 +454,42 @@ void main() {
     );
   });
 
+  // fx-masks-and-mattes: a mask is its layer's own in AE — carried, not said
+  // as an effect AE has none of; one not drawn yet cuts nothing, and is
+  // nothing there either.
+  test('a row\'s masks, a folder\'s and an adjustment row\'s are their '
+      'layers\' own', () {
+    LayerEffect mask({MaskShape? drawn}) => LayerEffect(
+      id: const EffectId('m'),
+      kind: EffectKind.mask,
+      drawn: drawn,
+    );
+    final masks = [
+      mask(drawn: MaskShape.rect),
+      mask(),
+      mask(drawn: MaskShape.ellipse),
+    ];
+    final comps = compsOf([
+      row('a', blocks: {0: ('1', 6)}).copyWith(
+        effects: [...masks, blurOf(10)],
+      ),
+      folder('f').copyWith(effects: masks),
+      row('c', blocks: {0: ('1', 6)}, folder: 'f'),
+      Layer(
+        id: const LayerId('v'),
+        name: 'V',
+        kind: LayerKind.adjustment,
+        frames: const [],
+        effects: [...masks, blurOf(10)],
+      ),
+    ]);
+    final canvas = compNamed(comps, 'C1 canvas');
+    for (final name in ['A', 'F', 'V']) {
+      expect(layerNamed(canvas, name).masks, hasLength(2), reason: name);
+    }
+    expect(canvas.leftOut, isEmpty);
+  });
+
   // 🗣️I-117-Q2: a row's clip to the layer below (I-92) is not handed to
   // AE — the layer is laid whole — and is said by the row, as the clip
   // law places it: clipped to a row, or clipping to nothing at its foot.
@@ -570,6 +607,22 @@ void main() {
         (row: 'G', what: AeLeftOut.clipping),
       ],
     );
+    const still = AeChannel.still([0]);
+    const masked = AeLayer(
+      name: 'M',
+      source: AeNullSource(),
+      masks: [
+        AeMask(
+          mode: MaskMode.add,
+          inverted: false,
+          path: still,
+          feather: still,
+          opacity: still,
+          expansion: still,
+          nearer: {AeNearer.maskHeldAsItOpens},
+        ),
+      ],
+    );
     final mirrored = layer('A', {AeNearer.edgeAsRepeated});
     const glowing = AeLayer(
       name: 'D',
@@ -583,6 +636,7 @@ void main() {
           mirrored,
           layer('B', {}),
           layer('C', {AeNearer.edgeAsBlack}),
+          masked,
           glowing,
         ]),
         comp([mirrored, glowing]),
@@ -592,6 +646,7 @@ void main() {
         clippingNotApplied('G'),
         borderTypeAsRepeatEdgePixels('A'),
         borderTypeAsBlack('C'),
+        maskModeAsItOpens('M'),
         blendAsNearest(
           'D',
           LayerBlendMode.glowAdd.labelFor(language),

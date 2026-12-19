@@ -218,6 +218,7 @@ SoundFilter soundFilterOf(ResolvedLayerEffect sample) => switch (sample.kind) {
   EffectKind.radialBlur ||
   EffectKind.cameraLensBlur ||
   EffectKind.colorKey ||
+  EffectKind.mask ||
   EffectKind.celNumber ||
   EffectKind.plugin ||
   EffectKind.unread => throw ArgumentError.value(

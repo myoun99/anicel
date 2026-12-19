@@ -226,4 +226,6 @@ GpuPluginValue _kindOf(EffectParameterUnit unit) => switch (unit) {
   EffectParameterUnit.choice ||
   EffectParameterUnit.flag ||
   EffectParameterUnit.layer => GpuPluginValue.whole,
+  EffectParameterUnit.path || EffectParameterUnit.command =>
+    throw ArgumentError.value(unit, 'unit', 'no plugin declares one'),
 };

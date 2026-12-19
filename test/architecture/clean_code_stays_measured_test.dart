@@ -1498,7 +1498,20 @@ void main() {
   /// and what reads the buffer — a folder stands for as far as its chain
   /// spreads, a row's law. 🔬`clean_code_diff` over the lane it stands on
   /// names that one added and nothing gone.
-  const wideSignatures = 486;
+  ///
+  /// 486 → 491 on 2026-12-19, five named (fx-masks-and-mattes, a mask drawn
+  /// on a row): `maskKeyedAt` (nine) is the ONE writer of a mask's keys —
+  /// the drag that draws it keys all it says, a corner, an edge, the turn
+  /// and the middle each its own —, so each lane is a name left out where
+  /// it is not keyed. `_maskBox` (seven) is the third box an effect is held
+  /// by and takes what the two beside it take. `_throughAdjustment` (five,
+  /// the eyedropper's) reads its masks at the point that is picked,
+  /// `AeScriptWriter._channel` (five) takes how a value is written as its
+  /// property takes it, and `TileLaying.lay` (five) the chain and the
+  /// strength a mask's plate is laid through.
+  /// 🔬`clean_code_diff` over the folder's lane names those five added and
+  /// nothing gone.
+  const wideSignatures = 491;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took

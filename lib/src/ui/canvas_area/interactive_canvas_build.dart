@@ -281,7 +281,11 @@ class _InteractiveCanvasBuild {
             valueListenable: _state.widget.brushToolState,
             slice: BrushCanvasPanel.structureOf,
             builder: (context, _) => ListenableBuilder(
-              listenable: session.standing.currentRowListenable,
+              listenable: Listenable.merge([
+                session.standing.currentRowListenable,
+                // Its box steps aside for the shape the canvas waits for.
+                session.maskDrawing,
+              ]),
               builder: (context, _) => _host(
                 context,
                 session,
@@ -307,7 +311,13 @@ class _InteractiveCanvasBuild {
     // A `final` local: the null check inside it promotes `activeLayer`
     // for the gates below, which a field never could.
     final canPoseActiveLayer = _canPoseActiveLayer && activeLayer != null;
-    final tool = _state.widget.brushToolState.value.tool;
+    // While the canvas waits for a mask's shape the press is the shape's,
+    // whatever is in hand: no box stands over it, and the tool is the
+    // select tool here as it is in the panel ([BrushCanvasPanel.shapeAsked]).
+    final waitsForAShape = session.maskDrawing.shape != null;
+    final tool = waitsForAShape
+        ? CanvasTool.select
+        : _state.widget.brushToolState.value.tool;
     final planes = session.projectSettings;
     // D12 × R6q2 (유저 확정 08-18): playback fit is the CAMERA
     // VIEW's — toggle ON frames the camera's output frame at the
@@ -325,7 +335,9 @@ class _InteractiveCanvasBuild {
     // published without a session notify, so a manipulator gate
     // computed above would answer the row you left. Same trap the
     // stroke gate two lines down was written to avoid.
-    final standing = session.standing.currentRowListenable.value;
+    final standing = waitsForAShape
+        ? null
+        : session.standing.currentRowListenable.value;
     final standingLane =
         canPoseActiveLayer &&
             standing is LaneRowAddress &&
@@ -651,6 +663,7 @@ class _InteractiveCanvasBuild {
       // I-191: the pill under a finished selection wears the 색 편집 list's
       // rows as buttons — the menu's own rows, on the session whose verbs
       // already work on the canvas selection.
+      shapeAsked: _EditorCanvasAreaState._maskAsked(session),
       selectionPillRows: (
         rows: colourEdit.rows,
         closed: colourEdit.closed,

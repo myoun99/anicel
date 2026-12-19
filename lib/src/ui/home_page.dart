@@ -1919,6 +1919,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       trace.abandonTrace();
       return;
     }
+    // A mask's 「作成」 still waiting for its shape is let go of, as the
+    // outline half traced for it is above.
+    if (_session.maskDrawing.now != null) {
+      _session.maskDrawing.letGo();
+      return;
+    }
     // R9-rest: Esc lets go of a text held by its box — what a click away
     // does (the press table 유저 took on 2026-10-06). Held by its letters
     // the key is the field's, and lets go of those.

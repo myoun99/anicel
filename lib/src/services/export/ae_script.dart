@@ -1,4 +1,6 @@
+import '../../core/collection_equality.dart';
 import '../../models/layer_blend_mode.dart';
+import '../../models/mask_outline.dart' show MaskMode;
 import '../../models/project_frame_rate.dart';
 
 /// After Effects as the AE Script tab hands it over (ae-script-export): a
@@ -12,8 +14,9 @@ import '../../models/project_frame_rate.dart';
 /// — what goes in which comp is the plan's (`aeCompsOf`); this is how a
 /// comp is SAID to After Effects.
 ///
-/// ⛔Nothing here reads the app's model beyond the blend a layer wears: the
-/// values are already AE's — percents, degrees, pixels of the comp.
+/// ⛔Nothing here reads the app's model beyond the blend a layer wears and
+/// the mode of a mask, whose words are AE's: the values are already AE's —
+/// percents, degrees, pixels of the comp.
 class AeScript {
   const AeScript({required this.name, required this.rate, required this.comps});
 
@@ -141,11 +144,16 @@ class AeLayer {
     this.parent,
     this.timeRemap = const [],
     this.guide = false,
+    this.masks = const [],
     this.effects = const [],
   });
 
   final String name;
   final AeLayerSource source;
+
+  /// After Effects' masks on it, first laid first: they cut what it shows
+  /// before its [effects].
+  final List<AeMask> masks;
 
   /// After Effects' effects on it, first applied first.
   final List<AeEffect> effects;
@@ -211,6 +219,37 @@ class AeEffect {
   final Set<AeNearer> nearer;
 }
 
+/// One of After Effects' masks on a layer, its values over the comp in the
+/// layer's own pixels and percents.
+class AeMask {
+  const AeMask({
+    required this.mode,
+    required this.inverted,
+    required this.path,
+    required this.feather,
+    required this.opacity,
+    required this.expansion,
+    this.nearer = const {},
+  });
+
+  /// How it joins the masks before it — null for After Effects' None: one
+  /// that cuts nothing.
+  final MaskMode? mode;
+
+  final bool inverted;
+
+  /// Its corners, the last joined to the first, six numbers each: where it
+  /// is, then its handle in and its handle out, from there.
+  final AeChannel path;
+
+  final AeChannel feather;
+  final AeChannel opacity;
+  final AeChannel expansion;
+
+  /// [AeEffect.nearer]'s twin.
+  final Set<AeNearer> nearer;
+}
+
 /// What of an app's effect After Effects has no kin of and takes as the
 /// nearest it has — said when the export ends, by the layer that wears it
 /// (🗣️I-117-Q2, `aeLeftOutOf`).
@@ -223,6 +262,10 @@ enum AeNearer {
   /// After Effects' Directional and Radial Blur read nothing past the
   /// layer (🗣️I-226-Q4 A).
   edgeAsBlack,
+
+  /// A mask whose Mode or Inverted changes along the comp, as what they are
+  /// where it opens: After Effects keys neither.
+  maskHeldAsItOpens,
 }
 
 /// One property's value over a comp: the one value it holds, or its value
@@ -249,14 +292,7 @@ class AeChannel {
   final List<List<double>>? frames;
 }
 
-bool _sameValue(List<double> a, List<double> b) {
-  for (var i = 0; i < a.length; i += 1) {
-    if (a[i] != b[i]) {
-      return false;
-    }
-  }
-  return true;
-}
+bool _sameValue(List<double> a, List<double> b) => listEquals(a, b);
 
 /// AE-friendly number text: integers bare, fractions trimmed to at most
 /// four decimals without trailing zeros.
@@ -441,6 +477,9 @@ class _AeScriptWriter {
     if (transform != null) {
       _writeTransform(id, transform);
     }
+    for (final (index, mask) in layer.masks.indexed) {
+      _writeMask(id, index + 1, mask);
+    }
     for (final (index, effect) in layer.effects.indexed) {
       _writeEffect(id, index + 1, effect);
     }
@@ -490,6 +529,31 @@ class _AeScriptWriter {
     _channel(id, _transformAt('ADBE Opacity'), transform.opacity);
   }
 
+  /// [mask], the [index]th on layer [id] (from 1).
+  void _writeMask(String id, int index, AeMask mask) {
+    final mode = switch (mask.mode) {
+      null => 'NONE',
+      MaskMode.add => 'ADD',
+      MaskMode.subtract => 'SUBTRACT',
+      MaskMode.intersect => 'INTERSECT',
+    };
+    _out.writeln('  mask($id, MaskMode.$mode, ${mask.inverted});');
+    void laid(
+      String name,
+      AeChannel channel, [
+      String Function(List<double> value) said = _value,
+    ]) => _channel(id, ['ADBE Mask Parade', index, name], channel, said: said);
+    laid('ADBE Mask Shape', mask.path, (corners) => 'outline(${_value(corners)})');
+    laid(
+      'ADBE Mask Feather',
+      mask.feather,
+      // Across and down, which the app's one is.
+      (feather) => _value([...feather, ...feather]),
+    );
+    laid('ADBE Mask Opacity', mask.opacity);
+    laid('ADBE Mask Offset', mask.expansion);
+  }
+
   /// [effect], the [index]th on layer [id] (from 1).
   void _writeEffect(String id, int index, AeEffect effect) {
     _out.writeln('  fx($id, ${_string(effect.matchName)});');
@@ -521,16 +585,18 @@ class _AeScriptWriter {
   /// or an effect's place among the layer's: its one value, or keys — at
   /// every frame for a spatial property ([everyFrame]), else only where a
   /// line through the frames around bends, so the linear keys still give
-  /// every frame its own value.
+  /// every frame its own value. [said] writes a value as the property takes
+  /// it.
   void _channel(
     String id,
     List<Object> path,
     AeChannel channel, {
     bool everyFrame = false,
+    String Function(List<double> value) said = _value,
   }) {
     final at = _pathText(path);
     if (channel.value case final value?) {
-      _out.writeln('  hold($id, $at, ${_value(value)});');
+      _out.writeln('  hold($id, $at, ${said(value)});');
       return;
     }
     final frames = channel.frames!;
@@ -540,7 +606,7 @@ class _AeScriptWriter {
     ];
     _out.writeln(
       '  keys($id, $at, [${kept.join(', ')}], '
-      '[${[for (final frame in kept) _value(frames[frame])].join(', ')}]);',
+      '[${[for (final frame in kept) said(frames[frame])].join(', ')}]);',
     );
   }
 
@@ -564,6 +630,10 @@ bool _bends(List<List<double>> frames, int frame) {
   final before = frames[frame - 1];
   final at = frames[frame];
   final after = frames[frame + 1];
+  // A path of other corners: no line goes between the two.
+  if (before.length != at.length || after.length != at.length) {
+    return true;
+  }
   for (var i = 0; i < at.length; i += 1) {
     if (((at[i] - before[i]) - (after[i] - at[i])).abs() > 1e-9) {
       return true;
@@ -661,6 +731,27 @@ const String _helpers = r'''
   function split(layer) {
     prop(layer, ["ADBE Transform Group", "ADBE Position"])
       .dimensionsSeparated = true;
+  }
+  function outline(corners) {
+    var made = new Shape();
+    var at = [];
+    var into = [];
+    var out = [];
+    for (var i = 0; i < corners.length; i += 6) {
+      at.push([corners[i], corners[i + 1]]);
+      into.push([corners[i + 2], corners[i + 3]]);
+      out.push([corners[i + 4], corners[i + 5]]);
+    }
+    made.vertices = at;
+    made.inTangents = into;
+    made.outTangents = out;
+    made.closed = true;
+    return made;
+  }
+  function mask(layer, mode, inverted) {
+    var made = layer.property("ADBE Mask Parade").addProperty("ADBE Mask Atom");
+    made.maskMode = mode;
+    made.inverted = inverted;
   }
   function fx(layer, name) {
     layer.property("ADBE Effect Parade").addProperty(name);

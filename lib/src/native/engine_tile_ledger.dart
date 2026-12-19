@@ -1335,6 +1335,26 @@ final GpuEngine _engine;
     };
   }
 
+  /// The tiles at [places] on the canvas's grid landed by [by] on the pages
+  /// of what lands ([landedCel]), each a tile where it lies: of a picture
+  /// its maker makes ([landWhole] has what that is), those that are its own
+  /// — a mask's, whose tiles all in its shape are one white tile
+  /// (`EngineMaskPlates`).
+  Map<TileCoord, BitmapTile> landMade(
+    List<TileCoord> places, {
+    required LandedBy by,
+  }) {
+    final landed = land(
+      [for (final at in places) (column: at.x, row: at.y, under: null)],
+      by: by,
+      ofTheHand: false,
+      again: _MadeByItsMaker(),
+    );
+    return {
+      for (final (at, place) in places.indexed) place: landed[at].tile!,
+    };
+  }
+
   /// Every tile of [rect] — a rectangle of tiles on the canvas's grid: its
   /// first tile's column and row, and how many columns and rows it spans —
   /// landed by [by] on the pages of what lands ([landedCel]), each a tile
@@ -1361,21 +1381,11 @@ final GpuEngine _engine;
     required LandedBy by,
   }) {
     final (:x0, :y0, :columns, :rows) = rect;
-    final asks = <TileAsk>[
+    return landMade([
       for (var down = 0; down < rows; down++)
         for (var across = 0; across < columns; across++)
-          (column: x0 + across, row: y0 + down, under: null),
-    ];
-    final landed = land(
-      asks,
-      by: by,
-      ofTheHand: false,
-      again: _MadeByItsMaker(),
-    );
-    return {
-      for (final (at, (:column, :row, under: _)) in asks.indexed)
-        TileCoord(x: column, y: row): landed[at].tile!,
-    };
+          TileCoord(x: x0 + across, y: y0 + down),
+    ], by: by);
   }
 
   /// Lets [slot] go, once — its tile's finalizer and a walk that found the

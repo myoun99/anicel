@@ -13,11 +13,15 @@
 // (I-132-Q12 b, [LayerEffect.points]): a Position of its own. Every such
 // lane is found by ONE question ([LayerEffect.transformLaneAt]). Its
 // colours ([LayerEffect.colors]) are colour lanes, as an SE name tag's
-// inks are (F-477): a key of the colour typed or picked, `#RRGGBB`.
+// inks are (F-477): a key of the colour typed or picked, `#RRGGBB`. A
+// mask's corners ([LayerEffect.paths]) are edited on the canvas alone: the
+// lane keys what it holds there, and takes no typed text.
 
+import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
 import '../../models/fx_basis.dart';
 import '../../models/layer_effect.dart';
+import '../../models/mask_outline.dart';
 import '../../models/property_track.dart';
 import '../../models/transform_track.dart';
 import 'effect_lane_policy.dart';
@@ -30,7 +34,8 @@ import 'transform_lane_editing.dart'
         transformLaneLens,
         transformTrackWithGroupReset,
         transformTrackWithLaneKeyToggled,
-        transformTrackWithLaneValueEdited;
+        transformTrackWithLaneValueEdited,
+        transformTrackWithPositionDragged;
 
 /// Adds a key at [frameIndex] holding the lane's RESOLVED value there (AE
 /// behaviour: keying a property freezes its current value), or removes the
@@ -75,6 +80,15 @@ List<LayerEffect>? effectsWithLaneKeyToggled(
               frameIndex,
               effectColorAt(keys, frameIndex.toDouble(), rest: rest),
             ),
+    );
+  }
+  if (_pathsOn(effects, laneId)) {
+    return _editPath(
+      effects,
+      laneId,
+      (keys) => keys.keyAt(frameIndex) != null
+          ? keys.withoutKey(frameIndex)
+          : keys.withKey(frameIndex, maskPathAt(keys, frameIndex.toDouble())),
     );
   }
   return _editParameter(effects, laneId, (parameter, spec) {
@@ -253,6 +267,12 @@ List<LayerEffect>? effectsWithGroupReset(
       if (effect.points.containsKey(spec.id)) {
         continue;
       }
+      // A mask's corners are what was drawn, and have no rest to go back
+      // to; a command holds nothing.
+      if (effect.paths.containsKey(spec.id) ||
+          spec.unit == EffectParameterUnit.command) {
+        continue;
+      }
       // A row has no keys: it goes back to none as an unkeyed parameter
       // goes back to its default.
       if (effect.layers.containsKey(spec.id)) {
@@ -360,10 +380,7 @@ class _EffectLaneLens implements LaneLens<List<LayerEffect>> {
 
   @override
   List<LayerEffect>? update(List<LayerEffect> effects, PropertyLaneEdit edit) =>
-      // A row keeps no keys to edit.
-      _namesARowOn(effects, laneId)
-      ? null
-      : _keptAsATransformOn(effects, laneId)
+      _keptAsATransformOn(effects, laneId)
       ? _editTransformLane(
           effects,
           laneId,
@@ -371,6 +388,9 @@ class _EffectLaneLens implements LaneLens<List<LayerEffect>> {
         )
       : _colorsOn(effects, laneId)
       ? _editColor(effects, laneId, (keys, _) => edit(keys))
+      : _pathsOn(effects, laneId)
+      ? _editPath(effects, laneId, (keys) => edit(keys))
+      // A row and a command keep no keys to edit: no parameter's lane.
       : _editParameter(effects, laneId, (parameter, spec) {
           final next = edit(parameter.track);
           return next == null ? null : parameter.copyWith(track: next);
@@ -507,9 +527,9 @@ List<LayerEffect>? _editTransformLane(
 /// reads it, null where it keeps none — rebuilt through [edit] and written
 /// back by [put]; null when it keeps nothing there or [edit] declines the
 /// change. ONE walk for a lane of every kind — a parameter's
-/// ([_editParameter]), a colour's ([_editColor]), a transform's
-/// ([_editTransformLane]): each says only what it keeps and how it is
-/// written.
+/// ([_editParameter]), a colour's ([_editColor]), a mask's corners'
+/// ([_editPath]), a transform's ([_editTransformLane]): each says only what
+/// it keeps and how it is written.
 LayerEffect? Function(LayerEffect effect, String lane)
 _keptEdited<K extends Object, T extends Object>(
   K? Function(LayerEffect effect, String lane) keptAt,
@@ -547,6 +567,29 @@ bool _namesARowOn(List<LayerEffect> effects, String laneId) =>
 bool _colorsOn(List<LayerEffect> effects, String laneId) =>
     _readLane(effects, laneId, (effect, lane) => effect.colors[lane] != null) ??
     false;
+
+/// Whether [laneId] is a path of its effect in [effects] ([LayerEffect
+/// .paths]).
+bool _pathsOn(List<LayerEffect> effects, String laneId) =>
+    _readLane(effects, laneId, (effect, lane) => effect.paths[lane] != null) ??
+    false;
+
+/// Rebuilds the corners an effect's path lane addresses through [edit],
+/// handed its keys; null when the lane is not one, the effect is gone, or
+/// [edit] declines the change.
+List<LayerEffect>? _editPath(
+  List<LayerEffect> effects,
+  String laneId,
+  PropertyTrack<MaskPath>? Function(PropertyTrack<MaskPath> keys) edit,
+) => _editLane(
+  effects,
+  laneId,
+  _keptEdited(
+    (effect, lane) => effect.paths[lane],
+    edit,
+    (effect, lane, next) => effect.withPath(lane, next),
+  ),
+);
 
 /// Rebuilds the colour an effect's colour lane addresses through [edit],
 /// handed its keys and its rest (the spec's default); null when the lane
@@ -612,6 +655,96 @@ Set<int> effectLaneKeyFrames(List<LayerEffect> effects, String laneId) {
     };
   }
   return const {};
+}
+
+/// [effects] with the effect [effectId] rebuilt through [edit] — a mask
+/// drawn, or its box or a corner dragged, which moves several of its lanes
+/// at once; null when it is not there, or [edit] declines the change.
+List<LayerEffect>? effectsWithEffectEdited(
+  List<LayerEffect> effects,
+  EffectId effectId,
+  LayerEffect? Function(LayerEffect effect) edit,
+) => _editEffect(effects, effectId, edit);
+
+/// [mask] at [frame] as the canvas has it — drawn there, or its box or one
+/// of its corners dragged: each value handed keyed there, as one typed into
+/// its lane is ([effectsWithLaneValueEdited]).
+///
+/// 🚨DRAWN ANEW AS ANOTHER SORT OF SHAPE, IT STARTS OVER: a box's keys say
+/// nothing of a polygon's corners, nor a polygon's of a box, so a mask
+/// [drawn] as the other sort keeps none of them. Drawn again as the sort it
+/// was, it is the shape at that frame beside the shapes at the others —
+/// and walks between them.
+LayerEffect maskKeyedAt(
+  LayerEffect mask,
+  int frame, {
+  CanvasPoint? center,
+  double? width,
+  double? height,
+  double? rotation,
+  MaskPath? path,
+  MaskDrawn? drawn,
+}) {
+  var next = mask;
+  if (drawn != null) {
+    if (mask.drawn?.isItsBox != drawn.shape.isItsBox) {
+      next = _maskUnkeyed(next);
+    }
+    next = next.copyWith(drawn: drawn.shape);
+  }
+  if (center != null) {
+    next = next.withTransformKeysAt(
+      maskCenterId,
+      transformTrackWithPositionDragged(
+        next.points[maskCenterId]!,
+        frameIndex: frame,
+        position: center,
+      ),
+    );
+  }
+  for (final (id, value) in [
+    (maskWidthId, width),
+    (maskHeightId, height),
+    (maskRotationId, rotation),
+  ]) {
+    if (value == null) {
+      continue;
+    }
+    final spec = next.specOf(id)!;
+    final parameter = next.parameterOf(id);
+    next = next.withParameter(
+      id,
+      parameter.copyWith(
+        track: parameter.track.withKey(
+          frame,
+          spec.clamp(value),
+          outgoing: spec.keyExit,
+        ),
+      ),
+    );
+  }
+  final corners = path ??
+      (drawn == null || drawn.shape.isItsBox ? null : drawn.path);
+  return corners == null
+      ? next
+      : next.withPath(
+          maskPathId,
+          next.paths[maskPathId]!.withKey(frame, corners),
+        );
+}
+
+/// [mask] with no key of where it lies left.
+LayerEffect _maskUnkeyed(LayerEffect mask) {
+  var next = mask
+      .withTransformKeysAt(maskCenterId, TransformTrack.empty())
+      .withPath(maskPathId, PropertyTrack<MaskPath>.empty());
+  for (final id in const [maskWidthId, maskHeightId, maskRotationId]) {
+    next = next.withParameter(
+      id,
+      next.parameterOf(id).copyWith(track: PropertyTrack<double>.empty()),
+    );
+  }
+  return next;
 }
 
 /// [effects] with [effect] appended — "Add effect".
@@ -687,8 +820,9 @@ List<LayerEffect>? _editEffect(
 }
 
 /// Rebuilds the ONE effect a parameter lane addresses through [edit]; null
-/// when the lane is not an effect parameter lane, the effect is gone, the
-/// parameter is not part of its kind, or [edit] declines the change.
+/// when the lane is not an effect parameter lane — one that holds a number
+/// ([EffectParameterSpec.isANumber]) — the effect is gone, the parameter is
+/// not part of its kind, or [edit] declines the change.
 List<LayerEffect>? _editParameter(
   List<LayerEffect> effects,
   String laneId,
@@ -699,8 +833,11 @@ List<LayerEffect>? _editParameter(
   laneId,
   _keptEdited(
     (effect, lane) => switch (effect.specOf(lane)) {
-      final spec? => (parameter: effect.parameterOf(lane), spec: spec),
-      null => null,
+      final spec? when spec.isANumber => (
+        parameter: effect.parameterOf(lane),
+        spec: spec,
+      ),
+      _ => null,
     },
     (kept) => edit(kept.parameter, kept.spec),
     (effect, lane, next) => effect.withParameter(lane, next),

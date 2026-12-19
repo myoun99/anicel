@@ -13,6 +13,7 @@ import '../models/cel_number_letters.dart' show celNumberText;
 import '../models/layer_effect.dart';
 import '../services/cel_numbered_row.dart' show celNumberLettersOf;
 import 'text/cel_number_paint.dart' show celNumberBox;
+import 'timeline/effect_lane_editing.dart' show maskKeyedAt;
 import 'timeline/effect_lane_policy.dart'
     show effectBoxedOn, effectLaneId;
 import '../models/camera_path_settings.dart';
@@ -25,6 +26,7 @@ import '../models/pasteboard_bounds.dart';
 import '../models/canvas_viewport.dart';
 import '../models/layer_id.dart';
 import '../models/key_path_walk.dart' show KeyPathKnob, keyPathKnobs;
+import '../models/mask_outline.dart' show MaskPath;
 import '../models/project_background.dart';
 import '../models/property_track.dart' show PropertyTrack;
 import '../services/canvas_color_sampler.dart';
@@ -39,6 +41,9 @@ import '../services/playback/frame_demand.dart'
 import '../services/playback/playback_frame_mapping.dart'
     show TrackStackContribution;
 import '../services/last_stroke_slot.dart';
+import '../services/mask_cut.dart' show masksOf;
+import '../services/mask_drawing.dart'
+    show MaskOnCanvas, maskDrawnOnCanvas, maskOnCanvas;
 import '../services/se_name_tag_plan.dart';
 import 'brush/brush_editor_selection.dart';
 import 'brush/brush_tool_state.dart';
@@ -86,6 +91,7 @@ import '../models/drawing_guide.dart';
 import 'canvas/guide_overlay.dart';
 import 'canvas/canvas_layer_stack_view.dart';
 import 'canvas/canvas_look.dart';
+import 'canvas/canvas_selection_layer.dart' show CanvasShapeAsked;
 import 'canvas/row_transform_box.dart';
 import 'canvas/shown_with_the_picture.dart';
 import 'editor_session_manager.dart';
@@ -197,6 +203,15 @@ typedef _TrackEdit =
 typedef _EffectLanding =
     RowBoxLanding<T> Function<T>(
       _TrackEdit Function(T value) editOf, {
+      required String description,
+    });
+
+/// How a mask's box hands what a handle's drag makes of the mask to its
+/// lanes ([_EditorCanvasAreaState._maskBox]) — [_EffectLanding]'s of a whole
+/// effect.
+typedef _MaskLanding =
+    RowBoxLanding<T> Function<T>(
+      LayerEffect Function(LayerEffect mask, int frame, T value) editOf, {
       required String description,
     });
 
@@ -1485,7 +1500,8 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
 
   /// The box an effect declares while the lane [_HostFrame.effectBox]
   /// names is stood on ([effectBoxedOn]) — over the picture it draws
-  /// ([_effectPictureBox]) or a point's cross ([_effectPointBox]) — on the
+  /// ([_effectPictureBox]), a mask's shape ([_maskBox]) or a point's cross
+  /// ([_effectPointBox]) — on the
   /// row whose value the lanes show: a track-SE row's at the global frame
   /// (F-102). Each grab writes ONE key at the playhead, one undo, through
   /// the lane's own keys ([LaneVerbs.editEffectKeysAtPlayhead]), as the
@@ -1507,20 +1523,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     if (boxed == null) {
       return const SizedBox.shrink();
     }
-    final verbs = session.laneVerbs;
-    RowBoxLanding<T> landing<T>(
-      _TrackEdit Function(T value) editOf, {
-      required String description,
-    }) => _landedThrough(
-      editOf,
-      preview: (edit) => verbs.previewEffectKeysAtPlayhead(row.id, laneId, edit),
-      write: (edit) => verbs.editEffectKeysAtPlayhead(
-        row.id,
-        laneId,
-        edit,
-        description: description,
-      ),
-    );
+    final landing = _effectLandings(session, row.id, laneId);
     final space = _shownThrough(
       session.frameVerbs.layerCanvasPoseSample(row.id),
     );
@@ -1531,6 +1534,17 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       worn: (owner: row.id, wearer: row.id),
     );
     final name = '${row.name} ${boxed.effect.label}';
+    if (resolved.drawn != null) {
+      return _maskBox(
+        frame,
+        viewport,
+        canvasSize,
+        row: row,
+        mask: resolved,
+        space: space,
+        name: name,
+      );
+    }
     return boxed.effect.kind.drawsItsOwnPicture
         ? _effectPictureBox(
             frame,
@@ -1551,6 +1565,28 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
             name: name,
             landing: landing,
           );
+  }
+
+  /// What a handle's drag makes of the keys of effect lane [laneId] of row
+  /// [layerId]: shown while it moves, written once it lets go
+  /// ([_landedThrough]).
+  _EffectLanding _effectLandings(
+    EditorSessionManager session,
+    LayerId layerId,
+    String laneId,
+  ) {
+    final verbs = session.laneVerbs;
+    return <T>(editOf, {required description}) => _landedThrough<T>(
+      editOf,
+      preview: (edit) =>
+          verbs.previewEffectKeysAtPlayhead(layerId, laneId, edit),
+      write: (edit) => verbs.editEffectKeysAtPlayhead(
+        layerId,
+        laneId,
+        edit,
+        description: description,
+      ),
+    );
   }
 
   /// The box of an effect that draws its own picture — a cel number's
@@ -1604,6 +1640,156 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       scale: RowBoxTwoScales(
         landing<CanvasPoint>(_scaledTo, description: 'Scale $name'),
       ),
+    );
+  }
+
+  /// The box of a MASK (fx-masks-and-mattes), about its shape where the
+  /// canvas shows it, on the row laid where it is: the inside and the cross
+  /// move it, a corner or an edge's middle sizes it, outside on stage turns
+  /// it — the transform tool's grabs (🗣️유저 2026-12-17: 「사각형 꼭짓점
+  /// 이동이나 바깥은 회전이나 그런 변형도구 규칙 그대로?」) — and a corner of
+  /// a shape of corners is carried alone. Each keys the lanes it says at the
+  /// playhead, one undo.
+  Widget _maskBox(
+    _HostFrame frame,
+    CanvasViewport viewport,
+    CanvasSize canvasSize, {
+    required Layer row,
+    required ResolvedLayerEffect mask,
+    required _ShownSpace space,
+    required String name,
+  }) {
+    final session = frame.session;
+    final landing = _maskLandings(session, row.id, frame.effectBox!.effect.id);
+    final outline = masksOf(
+      [mask],
+      paper:
+          Offset.zero &
+          Size(canvasSize.width.toDouble(), canvasSize.height.toDouble()),
+    ).single.outline;
+    final shown = maskOnCanvas(outline, shownBy: space.placement);
+    final move = landing<CanvasPoint>(
+      (mask, frame, dropped) =>
+          maskKeyedAt(mask, frame, center: space.fromCanvas(dropped)),
+      description: 'Move $name',
+    );
+    final center = space.toCanvas(outline.center);
+    return RowTransformBox(
+      corners: shown.box,
+      outline: shown.outline,
+      points: _maskCorners(
+        shown,
+        path: outline.drawn.path,
+        landing: landing,
+        name: name,
+      ),
+      // What its handles scale is its size: a ratio of it is the size.
+      pose: TransformPose(
+        center: center,
+        scaleX: outline.width,
+        scaleY: outline.height,
+        rotationDegrees: outline.rotation,
+      ),
+      pasteboard: session.pasteboardOf(canvasSize),
+      viewport: viewport,
+      presses: frame.boxPresses,
+      onCancelled: session.laneVerbs.endLaneEditPreview,
+      move: move,
+      scale: RowBoxTwoScales(
+        landing<CanvasPoint>((mask, frame, size) {
+          // An edge sizes its one way, and keys that lane alone.
+          final held = maskSizeAt(mask, frame.toDouble());
+          return maskKeyedAt(
+            mask,
+            frame,
+            width: size.x == held.width ? null : size.x.abs(),
+            height: size.y == held.height ? null : size.y.abs(),
+          );
+        }, description: 'Size $name'),
+      ),
+      turnSpace: space.fromCanvas,
+      turn: landing<double>(
+        (mask, frame, degrees) => maskKeyedAt(mask, frame, rotation: degrees),
+        description: 'Rotate $name',
+      ),
+      cross: (at: center, value: center, landing: move),
+    );
+  }
+
+  /// The corners of a mask [shown] on the canvas, each carried alone
+  /// ([_maskBox]) — none of a shape that has none of its own ([MaskOnCanvas
+  /// .pathPointAt]).
+  static List<RowBoxKnob> _maskCorners(
+    MaskOnCanvas shown, {
+    required MaskPath path,
+    required _MaskLanding landing,
+    required String name,
+  }) {
+    final pathPointAt = shown.pathPointAt;
+    return [
+      if (pathPointAt != null)
+        for (final (index, at) in shown.corners.indexed)
+          (
+            at: at,
+            landing: landing<CanvasPoint>(
+              (mask, frame, dropped) => maskKeyedAt(
+                mask,
+                frame,
+                path: path.withPoint(index, pathPointAt(dropped)),
+              ),
+              description: 'Move $name Corner',
+            ),
+          ),
+    ];
+  }
+
+  /// What a handle's drag makes of mask [id] of row [layerId] — several of
+  /// its lanes at once — shown while it moves, written once it lets go.
+  _MaskLanding _maskLandings(
+    EditorSessionManager session,
+    LayerId layerId,
+    EffectId id,
+  ) {
+    final verbs = session.laneVerbs;
+    return <T>(editOf, {required description}) => (
+      changed: (value) => verbs.previewEffectAtPlayhead(
+        layerId,
+        id,
+        (mask, frame) => editOf(mask, frame, value),
+      ),
+      committed: (value) => verbs.editEffectAtPlayhead(
+        layerId,
+        id,
+        (mask, frame) => editOf(mask, frame, value),
+        description: description,
+      ),
+    );
+  }
+
+  /// The shape the canvas is asked for while a mask's 「作成」 waits
+  /// ([MaskDrawing]) — drawn on the canvas, kept in the space of the row it
+  /// cuts.
+  static CanvasShapeAsked _maskAsked(EditorSessionManager session) {
+    final drawing = session.maskDrawing;
+    return (
+      changes: drawing,
+      shape: () => drawing.shape?.drawnBy,
+      drawn: (outline, box) {
+        final (waits, shape) = (drawing.now, drawing.shape);
+        if (waits == null || shape == null) {
+          return;
+        }
+        drawing.drawn(
+          maskDrawnOnCanvas(
+            shape: shape,
+            outline: outline.points,
+            box: box,
+            shownBy: session.frameVerbs.layerCanvasPoseSample(waits.row),
+          ),
+          description: 'Draw Mask',
+        );
+      },
+      letGo: drawing.letGo,
     );
   }
 

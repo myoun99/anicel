@@ -5,6 +5,7 @@ import 'dart:ui' show Offset;
 import '../core/cubic_curve.dart';
 import 'canvas_point.dart';
 import 'key_path_walk.dart' show keyPathHandle;
+import 'mask_outline.dart' show MaskPath, maskPathKeySpace;
 import 'property_track.dart';
 import 'transform_track.dart'
     show
@@ -181,6 +182,18 @@ bool _samePlace(CanvasPoint a, CanvasPoint b) =>
 const LaneValues<int> colourValues = (space: argbKeySpace, same: _sameColour);
 
 bool _sameColour(int a, int b) => a == b;
+
+/// A mask path's: corner by corner, each in its box's measure.
+const LaneValues<MaskPath> maskPathValues = (
+  space: maskPathKeySpace,
+  same: _sameMaskPath,
+);
+
+bool _sameMaskPath(MaskPath a, MaskPath b) =>
+    a.points.length == b.points.length &&
+    Iterable.generate(
+      a.points.length,
+    ).every((at) => _sameScale(a.points[at], b.points[at]));
 
 /// A switch's: it never walks between keys, so only the very value is the
 /// same.

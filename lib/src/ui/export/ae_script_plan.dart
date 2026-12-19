@@ -14,6 +14,7 @@ import '../../models/import/import_warning.dart'
         borderTypeAsRepeatEdgePixels,
         clippingNotApplied,
         layerEffectsNotApplied,
+        maskModeAsItOpens,
         trackMatteNotApplied;
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
@@ -149,14 +150,15 @@ List<ImportWarning> aeLeftOutOf(
           layer.blend.labelFor(language),
           nearest.labelFor(language),
         ),
-      for (final effect in layer.effects)
-        for (final nearer in effect.nearer)
-          switch (nearer) {
-            AeNearer.edgeAsRepeated => borderTypeAsRepeatEdgePixels(
-              layer.name,
-            ),
-            AeNearer.edgeAsBlack => borderTypeAsBlack(layer.name),
-          },
+      for (final nearer in [
+        for (final mask in layer.masks) ...mask.nearer,
+        for (final effect in layer.effects) ...effect.nearer,
+      ])
+        switch (nearer) {
+          AeNearer.edgeAsRepeated => borderTypeAsRepeatEdgePixels(layer.name),
+          AeNearer.edgeAsBlack => borderTypeAsBlack(layer.name),
+          AeNearer.maskHeldAsItOpens => maskModeAsItOpens(layer.name),
+        },
     ],
   ],
 }.toList();
@@ -521,6 +523,7 @@ class _CanvasLaying {
           resolveFolderOpacityAt(folder: folder, frameIndex: frame) *
           _passedStrength(folder, frame),
     ),
+    masks: _masksOf(folder.effects, blocks: folder.fxBlocks),
     effects: _effectsOf(folder, folder.effects, blocks: folder.fxBlocks),
   );
 
@@ -532,6 +535,7 @@ class _CanvasLaying {
     Map<LayerId, AeLayer> nulls,
   ) {
     final carrier = fxCarrierOf(row, cut.layers) ?? row;
+    final chain = chainWornBy(cut, row);
     return AeLayer(
       name: row.name,
       source: AeCompSource(bank.comp),
@@ -550,11 +554,8 @@ class _CanvasLaying {
                 1.0) *
             _passedStrength(row, frame),
       ),
-      effects: _effectsOf(
-        row,
-        chainWornBy(cut, row),
-        blocks: carrier.fxBlocks,
-      ),
+      masks: _masksOf(chain, blocks: carrier.fxBlocks),
+      effects: _effectsOf(row, chain, blocks: carrier.fxBlocks),
     );
   }
 
@@ -579,13 +580,31 @@ class _CanvasLaying {
           ],
         ),
       ),
+      masks: _masksOf(row.effects, blocks: row.fxBlocks),
       effects: _effectsOf(row, row.effects, blocks: row.fxBlocks),
     );
   }
 
+  /// The masks drawn in [chain] as After Effects' ([aeMaskOf]), each read
+  /// where its basis says over [blocks], its owner's.
+  List<AeMask> _masksOf(
+    List<LayerEffect> chain, {
+    required SplayTreeMap<int, TimelineExposure>? blocks,
+  }) => [
+    for (final effect in chain)
+      if (effect.drawn != null)
+        aeMaskOf(
+          effect,
+          frames: frames,
+          paper: cut.canvasSize,
+          blocks: blocks,
+        ),
+  ];
+
   /// [chain], [wearer]'s, as After Effects' nearest effects (Q5) — the ones
   /// it has, each read where its basis says over [blocks], its owner's; one
-  /// it has none of, on, puts [wearer] in [leftOut].
+  /// it has none of, on, puts [wearer] in [leftOut]. Its masks are the
+  /// layer's own ([_masksOf]).
   List<AeEffect> _effectsOf(
     Layer wearer,
     List<LayerEffect> chain, {
@@ -601,7 +620,7 @@ class _CanvasLaying {
       );
       if (kin != null) {
         carried.add(kin);
-      } else if (effect.enabled) {
+      } else if (effect.enabled && effect.kind != EffectKind.mask) {
         leftOut.add((row: wearer.name, what: AeLeftOut.effect));
       }
     }

@@ -1564,8 +1564,13 @@ final _bodies = cloneBodies('lib');
 /// `celSurfaceWithTextsLaid`, each beside its `…OnceTold` (85–89%): a
 /// text's plate goes on its way with no wait for the GPU, so the door told
 /// later, which a hand's preview alone asked, went.
+///
+/// 197 → 196 (2026-12-19, mask-fx). 🔬`near_clones.dart --top 400` on the
+/// lane over the matte's: one gone, none added — `_sameLengths |
+/// _sameValue` (84%): two lists told alike entry by entry. The After
+/// Effects script's is Flutter's own `listEquals`, as a mask's is.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 197;
+  const ceiling = 196;
 
   test(
     'near-miss copies across bodies do not grow past their count',

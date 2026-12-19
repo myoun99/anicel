@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import '../core/alike_maths.dart';
 import '../core/point_bounds.dart';
 import '../models/canvas_point.dart';
 import '../models/corner_roundness.dart';
@@ -94,7 +95,8 @@ class CanvasSelectionShape {
   /// answer comes from the RADIUS: [_ellipseSegments] picks the smallest
   /// count whose chord sags less than half a canvas pixel. A small ellipse
   /// gets a dozen sides and a huge one gets hundreds, and neither pays for
-  /// the other.
+  /// the other. A mask drawn on a row, whose edge shows how much of each
+  /// pixel it covers, says a finer [sag] of its own (`maskRing`).
   ///
   /// Segments are canvas-space, not screen-space, deliberately: the mask is
   /// rasterized in canvas space, so a zoomed-in view shows more of the same
@@ -105,12 +107,13 @@ class CanvasSelectionShape {
     required double top,
     required double right,
     required double bottom,
+    double sag = _ellipseSagPx,
   }) {
     final centerX = (left + right) / 2;
     final centerY = (top + bottom) / 2;
     final radiusX = (right - left).abs() / 2;
     final radiusY = (bottom - top).abs() / 2;
-    final segments = _ellipseSegments(math.max(radiusX, radiusY));
+    final segments = _ellipseSegments(math.max(radiusX, radiusY), sag: sag);
     return CanvasSelectionShape([
       ..._onArc(
         (x: centerX, y: centerY, radiusX: radiusX, radiusY: radiusY),
@@ -217,8 +220,8 @@ class CanvasSelectionShape {
     for (var i = 0; i <= steps; i += 1) {
       final angle = from + 2 * math.pi * i / perTurn;
       yield CanvasPoint(
-        x: oval.x + oval.radiusX * math.cos(angle),
-        y: oval.y + oval.radiusY * math.sin(angle),
+        x: oval.x + oval.radiusX * alikeCos(angle),
+        y: oval.y + oval.radiusY * alikeSin(angle),
       );
     }
   }
@@ -227,22 +230,29 @@ class CanvasSelectionShape {
   static bool _samePlace(CanvasPoint a, CanvasPoint b) =>
       (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9;
 
-  /// Sides enough that the chord sags less than [_ellipseSagPx] from the
-  /// true arc: for radius r and n sides the sag is `r · (1 − cos(π/n))`,
-  /// solved for n. Clamped at both ends — the floor keeps a tiny ellipse
-  /// from degenerating into a triangle, and the ceiling keeps a huge one
-  /// from turning a selection into a point cloud.
-  static int _ellipseSegments(double radius) {
-    if (radius <= _ellipseSagPx) {
+  /// Sides enough that the chord sags less than [sag] from the true arc:
+  /// for radius r and n sides the sag is `r · (1 − cos(π/n))`, solved for
+  /// n. Clamped at both ends — the floor keeps a tiny ellipse from
+  /// degenerating into a triangle, and the ceiling keeps a huge one from
+  /// turning a selection into a point cloud: as many more sides as a finer
+  /// [sag] asks.
+  static int _ellipseSegments(double radius, {double sag = _ellipseSagPx}) {
+    if (radius <= sag) {
       return _ellipseMinSegments;
     }
-    final exact = math.pi / math.acos(1 - _ellipseSagPx / radius);
-    return exact.ceil().clamp(_ellipseMinSegments, _ellipseMaxSegments);
+    final exact = math.pi / math.acos(1 - sag / radius);
+    return exact.ceil().clamp(
+      _ellipseMinSegments,
+      sag < _ellipseSagPx ? _finestSegments : _ellipseMaxSegments,
+    );
   }
 
   static const double _ellipseSagPx = 0.5;
   static const int _ellipseMinSegments = 12;
   static const int _ellipseMaxSegments = 512;
+
+  /// An outline a hundredth of a pixel off an ellipse 10,000 across.
+  static const int _finestSegments = 2048;
 
   final List<CanvasPoint> points;
 

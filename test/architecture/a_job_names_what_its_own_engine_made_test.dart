@@ -206,6 +206,12 @@ const _ofNoEngine = <String, (int, String)>{
         'letters in them, and a word is checked against them and rastered '
         'in them with no engine at all (`GpuWord`)',
   ),
+  'plate._plate': (
+    1,
+    'a mask\'s shape is its edges and what each of its tiles holds, in '
+        'memory (`GpuMaskPlate`, rust kernels/mask `Plate`): made with no '
+        'engine — the engine that lands it draws its tiles',
+  ),
 };
 
 /// The type — as the engine's bindings name it — of the pointer [read]

@@ -177,6 +177,7 @@ import 'session/onion_skin.dart';
 import 'shiage/shiage_view.dart';
 import 'session/effects_and_fx.dart';
 import 'session/lane_verbs.dart';
+import 'session/mask_drawing.dart';
 import 'session/auto_frame_for_stroke.dart';
 import 'session/track_se_display.dart';
 import 'session/storyboard_cursor.dart';
@@ -1116,6 +1117,8 @@ class EditorSessionManager extends ChangeNotifier
     conteLineOf: (band, row) => rangeSelections.conteLinePieces(band, row),
   );
   late final LayerClipboard layerClipboard = LayerClipboard(board: _appClipboard.layers, project: this, selection: this, changes: this, layerStack: layerStack, renderCaches: renderCaches, mediaBytesOf: projectFile.mediaByteSourceFor, staging: mediaStagingStore, rowSelection: rowSelectionVerbs, layerVerbs: layerVerbs);
+  /// The mask the canvas waits for a shape of — its 「作成」 pressed.
+  late final MaskDrawing maskDrawing = MaskDrawing(laneVerbs: laneVerbs, standing: standing.currentRowListenable);
   late final KeyClipboard keyClipboard = KeyClipboard(board: _appClipboard.keys, laneVerbs: laneVerbs, changes: this);
   late final EffectClipboard effectClipboard = EffectClipboard(board: _appClipboard.effects, laneVerbs: laneVerbs, effectsAndFx: effectsAndFx, changes: this);
   late final TextClipboard textClipboard = TextClipboard(
@@ -2252,6 +2255,8 @@ class EditorSessionManager extends ChangeNotifier
     timelineZoom.dispose,
     historyPictures.dispose,
     () => unawaited(movieCels.dispose()),
+    // Listens to the standing row while a mask is being drawn: before it.
+    maskDrawing.dispose,
     standing.dispose,
     _letGoOfTheFilesItHolds,
     // After the files: that reads what the stores read from (F-505).

@@ -71,6 +71,8 @@ Float64List fxPluginValuesOf(
           EffectParameterUnit.ratio ||
           EffectParameterUnit.choice:
         values[at] = value;
+      case EffectParameterUnit.path || EffectParameterUnit.command:
+        throw ArgumentError.value(spec.unit, spec.id, 'no plugin declares one');
     }
   }
   return values;

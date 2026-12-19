@@ -96,7 +96,9 @@ class Layer {
        // top to bottom, and a colour key UNDER a blur keys the blurred
        // result. The composite honours that by taking a raster per key
        // (`resolveCompositeEffectPlan`) instead of reordering the list.
-       effects = frozenList(effects),
+       // ⚠️But a mask, which stands before the rest (🗣️fx-masks-and-mattes
+       // -Q2, 유저 2026-12-18: 「늘 맨 앞(AE 와 같게)」).
+       effects = frozenList(effectsInTheirOrder(effects)),
        expandedLaneGroups = frozenSet(expandedLaneGroups),
        baseFrameLinks = frozenMap(baseFrameLinks),
        unreadEntries = unreadEntries.isEmpty

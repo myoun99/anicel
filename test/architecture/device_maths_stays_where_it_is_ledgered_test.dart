@@ -91,7 +91,7 @@ const _callsTheDevices = <String, (int, String)>{
   'lib/src/services/brush_stroke_dynamics.dart': (5, _notYetAlike),
   'lib/src/services/brush_tip_mask_defaults.dart': (14, _notYetAlike),
   'lib/src/services/brush_tip_stamp_cache.dart': (2, _notYetAlike),
-  'lib/src/services/canvas_selection_shape.dart': (4, _notYetAlike),
+  'lib/src/services/canvas_selection_shape.dart': (2, _notYetAlike),
   'lib/src/services/cel_text_frame.dart': (1, _notYetAlike),
   'lib/src/services/directional_blur_passes.dart': (
     8,
@@ -102,6 +102,7 @@ const _callsTheDevices = <String, (int, String)>{
   'lib/src/services/import/clip_lettering.dart': (3, _notYetAlike),
   'lib/src/services/import/clip_placement.dart': (4, _notYetAlike),
   'lib/src/services/input/pen_lean.dart': (4, _aHand),
+  'lib/src/services/mask_drawing.dart': (1, _aHand),
   'lib/src/services/playback/present_slot.dart': (
     1,
     'weighs the frame times THIS device measured, the newest most — its '

@@ -28,6 +28,7 @@ import '../models/track_matte_resolve.dart';
 import '../models/transform_track.dart';
 import 'layer_pose_matrix.dart' show pictureMoved;
 import 'layer_pose_paint.dart';
+import 'mask_cut.dart' show withMasksLaid;
 import 'cel_numbered_row.dart';
 import 'cel_text_laying.dart';
 
@@ -728,6 +729,24 @@ List<ResolvedLayerEffect> resolveFolderEffectsAt({
     blocks: folder.fxBlocks,
     worn: (owner: folder.id, wearer: folder.id),
   );
+}
+
+/// The chain of [row] — a folder or an adjustment layer of [cut], whose
+/// picture is the canvas's — at [frameIndex], its masks laid where the row
+/// is ([layerPlacementAt]): they move with it, as its box shows them, and
+/// the rest of its chain runs on the canvas.
+List<ResolvedLayerEffect> effectsOnTheCanvas(
+  Cut cut,
+  Layer row,
+  int frameIndex,
+) {
+  final effects = resolveFolderEffectsAt(folder: row, frameIndex: frameIndex);
+  return effects.every((effect) => effect.drawn == null)
+      ? effects
+      : withMasksLaid(
+          effects,
+          layerPlacementAt(cut: cut, layer: row, frameIndex: frameIndex),
+        );
 }
 
 /// A folder's own effective opacity at [frameIndex]: static × the animated
@@ -1493,12 +1512,7 @@ _adjustmentScopeNode({
     return null;
   }
   // R8: per-effect switches gate this, like every other row's chain.
-  final effects = resolveLayerEffectsAt(
-    effects: adjustment.effects,
-    frameIndex: frameIndex,
-    blocks: adjustment.fxBlocks,
-    worn: (owner: adjustment.id, wearer: adjustment.id),
-  );
+  final effects = effectsOnTheCanvas(cut, adjustment, frameIndex);
   if (effects.isEmpty) {
     return null;
   }
@@ -1681,10 +1695,7 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
           blendMode: layer.blendMode.isolatesGroup
               ? layer.blendMode
               : LayerBlendMode.normal,
-          effects: resolveFolderEffectsAt(
-            folder: layer,
-            frameIndex: frameIndex,
-          ),
+          effects: effectsOnTheCanvas(cut, layer, frameIndex),
         ),
       );
       continue;

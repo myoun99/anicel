@@ -82,6 +82,21 @@ enum EffectParameterUnit {
   /// How many to one — a compressor's ratio, the decibels over its
   /// threshold that go in for each that comes out.
   ratio,
+
+  /// A mask's corners ([MaskPath]) — AE's Mask Path: its keys are
+  /// [LayerEffect.paths]', walked corner by corner, and the canvas's
+  /// handles are what edits them. The lane says how many corners there are.
+  ///
+  /// 🗣️fx-masks-and-mattes-Q4 (유저 2026-12-19, 「그림대로 만든다」): 「폴리곤 ·
+  /// 올가미의 「パス」 레인(꼭짓점 목록 키 보간) + 캔버스에서 꼭짓점 점 끌기」.
+  path,
+
+  /// A command — no value and no keys: the lane's value cell is a button
+  /// that does it.
+  ///
+  /// 🗣️fx-masks-and-mattes (유저 2026-12-17): 「왜 작성버튼으로 작성하게
+  /// 하냐면, 새 도구를 만들고싶지 않아서」 — a mask's Draw the first.
+  command,
 }
 
 /// One word of a menu parameter ([EffectParameterUnit.choice]).
@@ -122,11 +137,14 @@ class EffectParameterSpec {
              unit != EffectParameterUnit.color &&
              unit != EffectParameterUnit.flag &&
              unit != EffectParameterUnit.point &&
-             unit != EffectParameterUnit.layer,
+             unit != EffectParameterUnit.layer &&
+             unit != EffectParameterUnit.path &&
+             unit != EffectParameterUnit.command,
          'A menu is EffectParameterSpec.choice, a colour '
          'EffectParameterSpec.color, a flag EffectParameterSpec.flag, a '
-         'point EffectParameterSpec.point and a row EffectParameterSpec.layer '
-         '— none has a range of its own.',
+         'point EffectParameterSpec.point, a row EffectParameterSpec.layer, '
+         'a path EffectParameterSpec.path and a command '
+         'EffectParameterSpec.command — none has a range of its own.',
        ),
        _maximum = maximum,
        choices = const [];
@@ -195,6 +213,25 @@ class EffectParameterSpec {
        unit = EffectParameterUnit.layer,
        choices = const [];
 
+  /// A mask's corners ([EffectParameterUnit.path]): no number at all — its
+  /// keys are [LayerEffect.paths]'.
+  const EffectParameterSpec.path({required this.id, required this.label})
+    : defaultValue = 0,
+      minimum = 0,
+      _maximum = 0,
+      unit = EffectParameterUnit.path,
+      choices = const [],
+      ownWords = false;
+
+  /// A command ([EffectParameterUnit.command]): nothing is held for it.
+  const EffectParameterSpec.command({required this.id, required this.label})
+    : defaultValue = 0,
+      minimum = 0,
+      _maximum = 0,
+      unit = EffectParameterUnit.command,
+      choices = const [],
+      ownWords = false;
+
   final String id;
   final String label;
   final double defaultValue;
@@ -217,15 +254,35 @@ class EffectParameterSpec {
   bool get _steps =>
       unit == EffectParameterUnit.choice || unit == EffectParameterUnit.flag;
 
+  /// Whether it holds a number, its keys a number's
+  /// ([LayerEffect.parameters]) — every unit but the ones whose value is
+  /// kept as what it is: a colour, a point, a row, a path — and a command,
+  /// which has none.
+  bool get isANumber => switch (unit) {
+    EffectParameterUnit.color ||
+    EffectParameterUnit.point ||
+    EffectParameterUnit.layer ||
+    EffectParameterUnit.path ||
+    EffectParameterUnit.command => false,
+    EffectParameterUnit.number ||
+    EffectParameterUnit.degrees ||
+    EffectParameterUnit.pixels ||
+    EffectParameterUnit.choice ||
+    EffectParameterUnit.flag ||
+    EffectParameterUnit.hertz ||
+    EffectParameterUnit.decibels ||
+    EffectParameterUnit.milliseconds ||
+    EffectParameterUnit.ratio => true,
+  };
+
   /// How the value walks between two keys: a menu and a flag step, a number
   /// lerps. A colour's keys are not numbers, and walk in [argbKeySpace].
   KeyValueSpace<double> get keySpace {
     assert(
-      unit != EffectParameterUnit.color &&
-          unit != EffectParameterUnit.point &&
-          unit != EffectParameterUnit.layer,
+      isANumber,
       'A colour keys in argbKeySpace, over LayerEffect.colors, a point as a '
-      'Position does, over LayerEffect.points, and a row not at all.',
+      'Position does, over LayerEffect.points, a path in maskPathKeySpace, '
+      'over LayerEffect.paths, and a row and a command not at all.',
     );
     return _steps ? menuKeySpace : doubleKeySpace;
   }

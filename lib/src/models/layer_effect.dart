@@ -11,6 +11,7 @@ import 'timeline_exposure.dart';
 import 'fx_plugin_description.dart';
 import 'fx_plugin_run.dart';
 import 'layer_id.dart';
+import 'mask_outline.dart';
 import 'property_track.dart';
 import 'string_id.dart';
 import 'unread_json.dart';
@@ -486,6 +487,112 @@ enum EffectKind {
     category: EffectCategory.keying,
   ),
 
+  /// The MASK (fx-masks-and-mattes): what of the row's picture shows, by a
+  /// shape drawn on the row — AE's masks, its Mask Mode, Inverted, Mask
+  /// Feather, Mask Opacity and Mask Expansion under their own names, each
+  /// mask an effect of its own with lanes of its own.
+  ///
+  /// 🗣️(유저 2026-12-17): 「fx에 마스크라는 새 fx 만들어서, 그거 레이어에
+  /// 추가하면 마스크fx생겨서, 거기서 작성 타입(폴리곤,사각형,원형 등?)이랑
+  /// 작성버튼 누르면 해당 타입대로 마스크 작성」 — its shape is drawn by the
+  /// [maskDrawId] command, and till it is the mask cuts nothing
+  /// ([LayerEffect.drawn], [ResolvedLayerEffect.isNoOp]). One that is drawn
+  /// cuts whatever its values: of no size, or at no opacity, it shows none
+  /// of the row.
+  ///
+  /// 🚨BEFORE EVERY OTHER EFFECT, AND AT THE TOP OF ITS CHAIN
+  /// ([standsFirst]): 🗣️fx-masks-and-mattes-Q2 (유저 2026-12-18): 「늘 맨
+  /// 앞(AE 와 같게)」 — 「목록에서 맨 위에 붙어 다닌다」.
+  mask(
+    'mask',
+    label: 'Mask',
+    parameters: [
+      EffectParameterSpec.choice(
+        id: maskShapeId,
+        label: 'Shape',
+        choices: [
+          EffectChoice(id: 'rect', label: 'Rectangle'),
+          EffectChoice(id: 'ellipse', label: 'Ellipse'),
+          EffectChoice(id: 'regularPolygon', label: 'Regular Polygon'),
+          EffectChoice(id: 'polygon', label: 'Polygon'),
+          EffectChoice(id: 'lasso', label: 'Lasso'),
+        ],
+      ),
+      EffectParameterSpec.command(id: maskDrawId, label: 'Draw'),
+      EffectParameterSpec.choice(
+        id: maskModeId,
+        label: 'Mode',
+        choices: [
+          EffectChoice(id: 'add', label: 'Add'),
+          EffectChoice(id: 'subtract', label: 'Subtract'),
+          EffectChoice(id: 'intersect', label: 'Intersect'),
+        ],
+      ),
+      EffectParameterSpec.flag(id: maskInvertedId, label: 'Inverted'),
+      EffectParameterSpec.point(id: maskCenterId, label: 'Center'),
+      EffectParameterSpec(
+        id: maskWidthId,
+        label: 'Width',
+        defaultValue: 600,
+        minimum: 0,
+        maximum: 10000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: maskHeightId,
+        label: 'Height',
+        defaultValue: 400,
+        minimum: 0,
+        maximum: 10000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        // A hand turns it on the canvas, round and round as it turns a row:
+        // a hundred turns is no end one meets.
+        id: maskRotationId,
+        label: 'Rotation',
+        defaultValue: 0,
+        minimum: -36000,
+        maximum: 36000,
+        unit: EffectParameterUnit.degrees,
+      ),
+      EffectParameterSpec.path(id: maskPathId, label: 'Path'),
+      EffectParameterSpec(
+        id: maskFeatherId,
+        label: 'Mask Feather',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 1000,
+        unit: EffectParameterUnit.pixels,
+      ),
+      EffectParameterSpec(
+        id: maskOpacityId,
+        label: 'Mask Opacity',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: maskExpansionId,
+        label: 'Mask Expansion',
+        defaultValue: 0,
+        minimum: -1000,
+        maximum: 1000,
+        unit: EffectParameterUnit.pixels,
+      ),
+    ],
+    // It takes pixels away and puts none past what it is handed.
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.keying,
+  ),
+
   /// The CEL NUMBER (I-65): the row's name and its drawing's, in letters
   /// laid over the row's picture — 「A1」 — where [LayerEffect.stand] puts
   /// them ([drawsItsOwnPicture]).
@@ -847,8 +954,9 @@ enum EffectKind {
   /// kind of the app's own is built so («an effect you just added must
   /// change nothing until you touch a value», [LayerEffect.defaults]) but
   /// the cel number, whose letters are what it does, the colour key, which
-  /// keys as it is added as AE's does, and a plugin's, whose defaults are
-  /// the plugin's to mean ([ResolvedLayerEffect.isNoOp]).
+  /// keys as it is added as AE's does, the mask, which cuts by its shape
+  /// once one is drawn, and a plugin's, whose defaults are the plugin's to
+  /// mean ([ResolvedLayerEffect.isNoOp]).
   final bool changesNothingAtItsDefaults;
 
   /// Whether this kind filters the row's SOUND, not its picture — a sound
@@ -875,6 +983,13 @@ enum EffectKind {
   /// the one effect there that letters a layer — 🗣️I-224-Q2 (유저
   /// 2026-12-16): 「テキスト 분류」.
   final EffectCategory? category;
+
+  /// Whether it runs before every other kind of its chain, wherever it is
+  /// put, and so stands before them in the list ([effectsInTheirOrder]) —
+  /// a mask's, AE's own order: masks, then effects, then the transform.
+  ///
+  /// 🗣️fx-masks-and-mattes-Q2 (유저 2026-12-18): 「늘 맨 앞(AE 와 같게)」.
+  bool get standsFirst => this == mask;
 
   /// Whether the chain of a row that [playsSound] (`LayerKind.playsSound`)
   /// takes this kind — a sound's filter on a sound's row, a picture's on a
@@ -904,6 +1019,9 @@ enum EffectKind {
     radialBlur ||
     cameraLensBlur ||
     colorKey => true,
+    // A mask's own Opacity is how much of the row its shape shows, AE's
+    // Mask Opacity, not a share of what it makes.
+    mask => false,
     celNumber || plugin => false,
     equalizer || compressor || noiseRemoval || unread => false,
   };
@@ -917,7 +1035,7 @@ enum EffectKind {
   bool get runsApart => switch (this) {
     plugin || cameraLensBlur => true,
     brightnessContrast || hueSaturation || blur || directionalBlur => false,
-    radialBlur || colorKey || celNumber => false,
+    radialBlur || colorKey || celNumber || mask => false,
     equalizer || compressor || noiseRemoval || unread => false,
   };
 
@@ -975,6 +1093,42 @@ final List<EffectKind> effectKindsAddedAlone = frozenList([
   for (final kind in EffectKind.values)
     if (kind.addedByItsKind) kind,
 ]);
+
+/// [effects] as a chain holds them: the ones that stand first
+/// ([EffectKind.standsFirst]) before the rest, each as they came otherwise
+/// — themselves where they stand so already.
+///
+/// ⛔WHERE A CHAIN IS KEPT, not where one is run ([Layer.effects],
+/// [Track.effects]): a list that could hold a mask under a blur would show
+/// an order its picture does not have.
+List<LayerEffect> effectsInTheirOrder(List<LayerEffect> effects) {
+  final firsts = effects.where((effect) => effect.kind.standsFirst).length;
+  return effects.take(firsts).every((effect) => effect.kind.standsFirst)
+      ? effects
+      : [
+          for (final effect in effects)
+            if (effect.kind.standsFirst) effect,
+          for (final effect in effects)
+            if (!effect.kind.standsFirst) effect,
+        ];
+}
+
+/// The ids of what the canvas edits of a mask ([EffectKind.mask]): what it
+/// is drawn as and the command that draws it, and where its shape lies.
+const String maskShapeId = 'maskShape';
+const String maskDrawId = 'maskDraw';
+const String maskCenterId = 'maskCenter';
+const String maskWidthId = 'maskWidth';
+const String maskHeightId = 'maskHeight';
+const String maskRotationId = 'maskRotation';
+const String maskPathId = 'maskPath';
+
+/// The ids of how a mask cuts with its shape.
+const String maskModeId = 'maskMode';
+const String maskInvertedId = 'maskInverted';
+const String maskFeatherId = 'maskFeather';
+const String maskOpacityId = 'maskOpacity';
+const String maskExpansionId = 'maskExpansion';
 
 /// The top of an equalizer's High Cut ([EffectKind.equalizer]), where it
 /// cuts nothing — the end of what is heard, as a mixing desk's high cut
@@ -1200,19 +1354,20 @@ class LayerEffect {
     Map<String, PropertyTrack<int>>? colors,
     Map<String, TransformTrack>? points,
     Map<String, LayerId?>? layers,
+    Map<String, PropertyTrack<MaskPath>>? paths,
+    MaskShape? drawn,
     TransformTrack? stand,
     UnreadJson? unread,
   }) : plugin = kind == EffectKind.plugin
            ? ArgumentError.checkNotNull(plugin, 'plugin')
            : null,
+       drawn = kind == EffectKind.mask ? drawn : null,
        unread = kind == EffectKind.unread
            ? ArgumentError.checkNotNull(unread, 'unread')
            : null,
        parameters = frozenMapOrSame(parameters, {
          for (final spec in _specsOf(kind, plugin))
-           if (spec.unit != EffectParameterUnit.color &&
-               spec.unit != EffectParameterUnit.point &&
-               spec.unit != EffectParameterUnit.layer)
+           if (spec.isANumber)
              spec.id:
                  parameters?[spec.id] ??
                  EffectParameter(value: spec.defaultValue),
@@ -1231,6 +1386,11 @@ class LayerEffect {
          for (final spec in _specsOf(kind, plugin))
            if (spec.unit == EffectParameterUnit.layer)
              spec.id: layers?[spec.id],
+       }),
+       paths = frozenMapOrSame(paths, {
+         for (final spec in _specsOf(kind, plugin))
+           if (spec.unit == EffectParameterUnit.path)
+             spec.id: paths?[spec.id] ?? PropertyTrack<MaskPath>.empty(),
        }),
        stand = kind.drawsItsOwnPicture && stand != null
            ? stand
@@ -1267,6 +1427,11 @@ class LayerEffect {
   /// kind's own. ⛔Ask here, never [EffectKind.parameters]: a plugin's kind
   /// declares none.
   List<EffectParameterSpec> get specs => _specsOf(kind, plugin);
+
+  /// What a mask ([EffectKind.mask]) is drawn as — null till it is drawn,
+  /// and for every other kind. A rectangle and an ellipse are one box: the
+  /// Shape menu's word says which of the two it is ([maskDrawnAt]).
+  final MaskShape? drawn;
 
   /// The parameter [id] of this effect ([specs]) — null for an id it does
   /// not declare.
@@ -1319,6 +1484,11 @@ class LayerEffect {
   /// declares — null for none. No keys: one row at every frame.
   final Map<String, LayerId?> layers;
 
+  /// Path id → the KEYS of that path's ONE lane ([EffectParameterUnit
+  /// .path]), every path the kind declares — a mask's corners, in its box's
+  /// measure ([MaskPath]). Unkeyed, none.
+  final Map<String, PropertyTrack<MaskPath>> paths;
+
   /// Where the picture a kind that draws its own ([EffectKind
   /// .drawsItsOwnPicture]) stands on the row's paper, and how big — the KEYS
   /// of its Position and Scale, in the transform lanes' own words, as the
@@ -1353,6 +1523,8 @@ class LayerEffect {
     Map<String, PropertyTrack<int>>? colors,
     Map<String, TransformTrack>? points,
     Map<String, LayerId?>? layers,
+    Map<String, PropertyTrack<MaskPath>>? paths,
+    MaskShape? drawn,
     TransformTrack? stand,
   }) {
     return LayerEffect(
@@ -1365,6 +1537,8 @@ class LayerEffect {
       colors: colors ?? this.colors,
       points: points ?? this.points,
       layers: layers ?? this.layers,
+      paths: paths ?? this.paths,
+      drawn: drawn ?? this.drawn,
       stand: stand ?? this.stand,
       unread: unread,
     );
@@ -1379,6 +1553,11 @@ class LayerEffect {
   /// [colors] with colour [colorId]'s keys replaced, [withParameter]'s twin.
   LayerEffect withColor(String colorId, PropertyTrack<int> keys) {
     return copyWith(colors: {...colors, colorId: keys});
+  }
+
+  /// [paths] with path [pathId]'s keys replaced, [withParameter]'s twin.
+  LayerEffect withPath(String pathId, PropertyTrack<MaskPath> keys) {
+    return copyWith(paths: {...paths, pathId: keys});
   }
 
   /// [layers] with row parameter [layerId] naming [row] — none for null.
@@ -1424,17 +1603,28 @@ class LayerEffect {
           keys,
           transformPropertyOfLaneId(kept)!,
         ),
-        // A row keeps no keys: its lane's track is an empty one.
-        null when layers.containsKey(lane) => PropertyTrack<Object?>.empty(),
-        null => colors[lane] ?? parameters[lane]?.track,
+        // A row keeps no keys, and a command nothing at all: its lane's
+        // track is an empty one.
+        null when keepsNoKeysAt(lane) => PropertyTrack<Object?>.empty(),
+        null => colors[lane] ?? paths[lane] ?? parameters[lane]?.track,
       };
+
+  /// Whether lane [lane] of this effect is one that is never keyed — a
+  /// row's, picked for every frame at once, and a command's.
+  bool keepsNoKeysAt(String lane) =>
+      layers.containsKey(lane) ||
+      specOf(lane)?.unit == EffectParameterUnit.command;
 
   /// Every lane of this effect, in the order its rows show them: where it
   /// stands first ([effectStandLanes]), as a transform's lanes lead, then
-  /// its parameters.
+  /// its parameters — a mask's corners only where it is drawn as them
+  /// ([MaskShape.isItsBox]).
   List<String> get lanes => [
     if (kind.drawsItsOwnPicture) ...effectStandLanes,
-    for (final spec in specs) spec.id,
+    for (final spec in specs)
+      if (spec.unit != EffectParameterUnit.path ||
+          !(drawn?.isItsBox ?? true))
+        spec.id,
   ];
 
   /// What every effect writes of itself, whatever its kind — all an
@@ -1484,6 +1674,13 @@ class LayerEffect {
         for (final MapEntry(key: id, value: row) in layers.entries)
           if (row != null) id: row.toJson(),
       },
+    if (paths.values.any((keys) => keys.isNotEmpty))
+      'paths': {
+        for (final entry in paths.entries)
+          if (entry.value.isNotEmpty)
+            entry.key: entry.value.toJson((path) => path.toJson()),
+      },
+    if (drawn case final drawn?) 'drawn': drawn.toJson(),
     if (stand.isNotEmpty) 'stand': stand.toJson(),
   };
 
@@ -1501,11 +1698,13 @@ class LayerEffect {
         basis: FxBasis.fromJson(json['basis']),
       );
     }
-    final rawParameters = json['parameters'] as Map<String, dynamic>? ?? {};
-    final rawColors = json['colors'] as Map<String, dynamic>? ?? {};
-    final rawPoints = json['points'] as Map<String, dynamic>? ?? {};
-    final rawLayers = json['layers'] as Map<String, dynamic>? ?? {};
     final stand = json['stand'] as Map<String, dynamic>?;
+    // Each parameter's of [field], by its id.
+    Map<String, T> each<T>(String field, T Function(Object? json) read) => {
+      for (final MapEntry(:key, :value)
+          in (json[field] as Map<String, dynamic>? ?? const {}).entries)
+        key: read(value),
+    };
     // The constructor fills whatever the file left out.
     return LayerEffect(
       id: EffectId.fromJson(json['id'] as Map<String, dynamic>),
@@ -1516,29 +1715,30 @@ class LayerEffect {
       plugin: FxPluginDescription.fromJson(json['plugin']),
       enabled: json['enabled'] as bool? ?? true,
       basis: FxBasis.fromJson(json['basis']),
-      parameters: {
-        for (final entry in rawParameters.entries)
-          entry.key: EffectParameter.fromJson(
-            entry.value as Map<String, dynamic>,
-          ),
-      },
-      colors: {
-        for (final entry in rawColors.entries)
-          entry.key: PropertyTrack.fromJson(
-            entry.value as List?,
-            (value) => (value! as num).toInt(),
-          ),
-      },
-      points: {
-        for (final entry in rawPoints.entries)
-          entry.key: TransformTrack.fromJson(
-            entry.value as Map<String, dynamic>,
-          ),
-      },
-      layers: {
-        for (final entry in rawLayers.entries)
-          entry.key: LayerId.fromJson(entry.value as Map<String, dynamic>),
-      },
+      parameters: each(
+        'parameters',
+        (json) => EffectParameter.fromJson(json! as Map<String, dynamic>),
+      ),
+      colors: each(
+        'colors',
+        (json) => PropertyTrack.fromJson(
+          json as List?,
+          (value) => (value! as num).toInt(),
+        ),
+      ),
+      points: each(
+        'points',
+        (json) => TransformTrack.fromJson(json! as Map<String, dynamic>),
+      ),
+      layers: each(
+        'layers',
+        (json) => LayerId.fromJson(json! as Map<String, dynamic>),
+      ),
+      paths: each(
+        'paths',
+        (json) => PropertyTrack.fromJson(json as List?, MaskPath.fromJson),
+      ),
+      drawn: MaskShape.fromJson(json['drawn']),
       stand: stand == null ? null : TransformTrack.fromJson(stand),
     );
   }
@@ -1557,6 +1757,8 @@ class LayerEffect {
           mapEquals(other.colors, colors) &&
           mapEquals(other.points, points) &&
           mapEquals(other.layers, layers) &&
+          mapEquals(other.paths, paths) &&
+          other.drawn == drawn &&
           other.stand == stand;
 
   @override
@@ -1567,6 +1769,10 @@ class LayerEffect {
     unread,
     enabled,
     basis,
+    drawn,
+    Object.hashAll([
+      for (final entry in paths.entries) Object.hash(entry.key, entry.value),
+    ]),
     Object.hashAll([
       for (final entry in parameters.entries)
         Object.hash(entry.key, entry.value),
@@ -1627,6 +1833,7 @@ class ResolvedLayerEffect {
     this.stand,
     Map<String, CanvasPoint?> points = const {},
     Map<String, LayerId?> layers = const {},
+    this.drawn,
     this.frame,
     this.worn,
     this.run,
@@ -1659,6 +1866,11 @@ class ResolvedLayerEffect {
   /// — null for none. Its id alone: what that row draws at this frame is
   /// the cut's to say, and its signature's.
   final Map<String, LayerId?> layers;
+
+  /// What a mask is drawn as at this frame ([maskDrawnAt]) — null for one
+  /// not drawn yet, which cuts nothing ([isNoOp]), and for every other
+  /// kind.
+  final MaskDrawn? drawn;
 
   /// The frame a PLUGIN's sample is of — null for every other kind's.
   ///
@@ -1716,6 +1928,24 @@ class ResolvedLayerEffect {
   /// effect without one changes no pixel.
   final FxPluginRun? run;
 
+  /// This sample, a mask's outline laid where [laid] carries the space it
+  /// is drawn in — the sample itself where it is no mask drawn.
+  ResolvedLayerEffect maskLaid(MaskLaid laid) => switch (drawn) {
+    null => this,
+    (:final shape, :final path, laid: _) => ResolvedLayerEffect(
+      kind: kind,
+      plugin: plugin,
+      values: values,
+      stand: stand,
+      points: points,
+      layers: layers,
+      drawn: (shape: shape, path: path, laid: laid),
+      frame: frame,
+      worn: worn,
+      run: run,
+    ),
+  };
+
   /// This sample run with [run].
   ResolvedLayerEffect withRun(FxPluginRun run) => ResolvedLayerEffect(
     kind: kind,
@@ -1724,6 +1954,7 @@ class ResolvedLayerEffect {
     stand: stand,
     points: points,
     layers: layers,
+    drawn: drawn,
     frame: frame,
     worn: worn,
     run: run,
@@ -1762,6 +1993,7 @@ class ResolvedLayerEffect {
           stand: stand,
           points: points,
           layers: {for (final parameter in layers.keys) parameter: null},
+          drawn: drawn,
           frame: frame,
           worn: worn,
           run: run,
@@ -1776,11 +2008,16 @@ class ResolvedLayerEffect {
   /// ([EffectKind.changesNothingAtItsDefaults]): a cel number's letters are
   /// what it does, and what a plugin does at its defaults is the plugin's.
   ///
+  /// A mask cuts from when it is drawn, whatever its values ([drawn]).
+  ///
   /// A sound's filter changes none at any value ([EffectKind.filtersSound]):
   /// what it does is the row's sound's, baked a span at a time.
   bool get isNoOp {
     if (kind.filtersSound) {
       return true;
+    }
+    if (kind == EffectKind.mask) {
+      return drawn == null;
     }
     if (kind.takesEffectOpacity && effectOpacity <= 0) {
       return true;
@@ -1813,6 +2050,7 @@ class ResolvedLayerEffect {
           other.stand == stand &&
           mapEquals(other.points, points) &&
           mapEquals(other.layers, layers) &&
+          other.drawn == drawn &&
           other.run == run &&
           (run != null || other.frame == frame);
 
@@ -1828,6 +2066,7 @@ class ResolvedLayerEffect {
     Object.hashAll([
       for (final entry in layers.entries) Object.hash(entry.key, entry.value),
     ]),
+    drawn,
     run == null ? frame : null,
     run,
   );
@@ -1887,11 +2126,64 @@ TransformPose effectStandPose(EffectStand stand, CanvasSize paper) =>
 int effectColorAt(PropertyTrack<int> keys, double time, {required int rest}) =>
     keys.resolveAtTime(time: time, orElse: () => rest, space: argbKeySpace);
 
+/// What the mask [effect] is drawn as at [time], a frame or between two —
+/// null for one not drawn ([LayerEffect.drawn]). A box reads as whichever
+/// box its Shape menu names there, and stays what it was drawn as while the
+/// menu names a shape that is no box: that is what the next Draw draws.
+///
+/// 🗣️fx-masks-and-mattes (유저 2026-12-17): 「사각/원형은 ae처럼 바꿀수있고,
+/// 폴리곤으로는 못바꾸고」.
+MaskDrawn? maskDrawnAt(LayerEffect effect, double time) {
+  final drawn = effect.drawn;
+  if (drawn == null) {
+    return null;
+  }
+  if (!drawn.isItsBox) {
+    return (
+      shape: drawn,
+      path: maskPathAt(effect.paths[maskPathId]!, time),
+      laid: null,
+    );
+  }
+  final named = maskShapeAt(effect, time);
+  return (
+    shape: named.isItsBox ? named : drawn,
+    path: MaskPath.none,
+    laid: null,
+  );
+}
+
+/// The word the Shape menu of the mask [effect] holds at [time], a frame or
+/// between two: what it is drawn as next — and, drawn as a box, which box it
+/// is ([maskDrawnAt]).
+MaskShape maskShapeAt(LayerEffect effect, double time) =>
+    MaskShape.values[effectValueAt(
+      effect,
+      effect.specOf(maskShapeId)!,
+      time,
+    ).round()];
+
+/// How large the box of the mask [effect] is at [time], a frame or between
+/// two.
+({double width, double height}) maskSizeAt(LayerEffect effect, double time) {
+  double at(String id) => effectValueAt(effect, effect.specOf(id)!, time);
+  return (width: at(maskWidthId), height: at(maskHeightId));
+}
+
+/// The corners [keys] hold at [time], a frame or between two — none
+/// unkeyed.
+MaskPath maskPathAt(PropertyTrack<MaskPath> keys, double time) =>
+    keys.resolveAtTime(
+      time: time,
+      orElse: () => MaskPath.none,
+      space: maskPathKeySpace,
+    );
+
 /// What lane [spec] of [effect] holds at [time], a frame or between two, as
 /// the number [ResolvedLayerEffect.values] carries: a colour its ARGB
-/// ([effectColorAt]), a point or a row its spec's 0 — neither is a number
-/// ([ResolvedLayerEffect.points], [ResolvedLayerEffect.layers]) — any
-/// other its parameter's walk.
+/// ([effectColorAt]), what is no number ([EffectParameterSpec.isANumber])
+/// its spec's 0 ([ResolvedLayerEffect.points], [ResolvedLayerEffect.layers],
+/// [ResolvedLayerEffect.drawn]) — any other its parameter's walk.
 double effectValueAt(
   LayerEffect effect,
   EffectParameterSpec spec,
@@ -1902,10 +2194,7 @@ double effectValueAt(
     time,
     rest: spec.defaultValue.toInt(),
   ).toDouble(),
-  null
-      when spec.unit == EffectParameterUnit.point ||
-          spec.unit == EffectParameterUnit.layer =>
-    spec.defaultValue,
+  null when !spec.isANumber => spec.defaultValue,
   null => effect
       .parameterOf(spec.id)
       .resolveAtTime(time, space: spec.keySpace),
@@ -1989,6 +2278,7 @@ ResolvedLayerEffect sampleLayerEffectAt(
         id: effectPointAt(keys, time),
     },
     layers: effect.layers,
+    drawn: maskDrawnAt(effect, time),
     frame: effect.plugin == null ? null : read,
     worn: switch ((effect.kind.runsApart, worn)) {
       (true, (:final owner, :final wearer)) => (
@@ -2076,6 +2366,11 @@ List<NamedEffectKeyChange> namedEffectKeyChanges(
     }
     for (final MapEntry(key: lane, value: keys) in effect.colors.entries) {
       if (old.colors[lane] case final oldKeys?) {
+        moved(lane, movedNamedKeys(oldKeys, keys));
+      }
+    }
+    for (final MapEntry(key: lane, value: keys) in effect.paths.entries) {
+      if (old.paths[lane] case final oldKeys?) {
         moved(lane, movedNamedKeys(oldKeys, keys));
       }
     }
@@ -2207,6 +2502,9 @@ LayerEffect? _withNamedValue(
           change.lane,
           keys.withNamedKeys(named.cast()),
         );
+      }
+      if (effect.paths[change.lane] case final keys?) {
+        return effect.withPath(change.lane, keys.withNamedKeys(named.cast()));
       }
       final parameter = effect.parameters[change.lane];
       if (parameter == null) {

@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import '../core/argb_channels.dart';
 import '../core/color_matrix.dart' show luminanceB, luminanceG, luminanceR;
@@ -8,6 +9,7 @@ import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
 import '../models/brush_frame_key.dart';
 import '../models/canvas_point.dart';
+import '../models/canvas_size.dart';
 import '../models/cut.dart';
 import '../models/layer.dart';
 import '../models/layer_effect.dart';
@@ -21,6 +23,7 @@ import 'layer_pose_matrix.dart' show canvasToArtwork;
 import 'canvas_read_source.dart';
 import 'cel_text_laying.dart';
 import 'cut_frame_composite_plan.dart';
+import 'mask_cut.dart';
 
 /// The default blend base when the caller does not thread the project
 /// background (R10-⑥: production passes the project's paper; a
@@ -101,6 +104,7 @@ typedef _Stack = ({double r, double g, double b, double coverage});
 /// therefore reads as if it applied to the whole stack below.
 _Stack? _throughAdjustment(
   _Stack stack, {
+  required CanvasPoint point,
   required Layer adjustment,
   required Cut cut,
   required int frameIndex,
@@ -117,20 +121,18 @@ _Stack? _throughAdjustment(
     return null;
   }
   final (:r, :g, :b, :coverage) = stack;
+  final effects = effectsOnTheCanvas(cut, adjustment, frameIndex);
+  // What its masks leave out is the stack as it is: its mix is theirs.
+  final share = mix * maskedShareAt(_masksOn(effects, cut.canvasSize), point);
   final graded = pixelThroughChain(
-    resolveLayerEffectsAt(
-      effects: adjustment.effects,
-      frameIndex: frameIndex,
-      blocks: adjustment.fxBlocks,
-      worn: (owner: adjustment.id, wearer: adjustment.id),
-    ),
+    effects,
     red: r / coverage,
     green: g / coverage,
     blue: b / coverage,
     alpha: coverage * 255,
   );
   final gradedCoverage = graded.alpha / 255;
-  double mixed(double from, double to) => from + (to - from) * mix;
+  double mixed(double from, double to) => from + (to - from) * share;
   return (
     r: mixed(r, graded.red * gradedCoverage),
     g: mixed(g, graded.green * gradedCoverage),
@@ -179,14 +181,29 @@ CanvasPoint? _artworkPointFor(
   if (rgba == null || rgba == 0) {
     return null;
   }
+  final left = maskedShareAt(
+    _masksOn(entry.effects, drawing.canvasSize),
+    artworkPoint,
+  );
+  if (left <= 0) {
+    return null;
+  }
   return pixelThroughChain(
     entry.effects,
     red: (rgba >> 24) & 0xFF,
     green: (rgba >> 16) & 0xFF,
     blue: (rgba >> 8) & 0xFF,
-    alpha: rgba & 0xFF,
+    alpha: (rgba & 0xFF) * left,
   );
 }
+
+/// The masks of [effects] on a picture of [paper]'s size.
+List<MaskCut> _masksOn(List<ResolvedLayerEffect> effects, CanvasSize paper) =>
+    masksOf(
+      effects,
+      paper: ui.Offset.zero &
+          ui.Size(paper.width.toDouble(), paper.height.toDouble()),
+    );
 
 /// How much of [point] [cutBy] covers, 0…1 — their pixels' alpha laid
 /// together, each what its mattes leave of it: where a row clipped to them
@@ -318,6 +335,7 @@ int? sampleCompositeColor({
       // composite tree emits no adjustment node either.
       if (_throughAdjustment(
             (r: r, g: g, b: b, coverage: coverage),
+            point: point,
             adjustment: layer,
             cut: cut,
             frameIndex: frameIndex,

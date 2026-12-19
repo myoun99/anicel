@@ -58,6 +58,17 @@ enum PropertyLaneValueKind {
   /// rest — 🗣️I-132-Q6 (유저 2026-10-27): 「값이 메뉴」. A flag's ring for a
   /// list: nothing between two words to scrub or type through.
   choice,
+
+  /// What a mask's corners are — how many: the value cell says it, and the
+  /// canvas is where they are edited.
+  readout,
+
+  /// A command — no value and no key: the value cell is its button
+  /// ([PropertyLaneEditCallbacks.command]), reading its name.
+  ///
+  /// 🗣️fx-masks-and-mattes-Q4 (유저 2026-12-19, 「그림대로 만든다」): 「레인
+  /// 값 칸의 「作成」 명령 버튼」.
+  command,
 }
 
 /// A [PropertyLaneValueKind.boolean] lane's word for [on] — what its row
@@ -539,6 +550,15 @@ typedef LaneKeyValues = ({
 /// ⓐ): by lane and by frame, the frame each key lands on.
 typedef LaneKeyLandings = Map<String, Map<int, int>>;
 
+/// A command lane's button ([PropertyLaneValueKind.command]): what its
+/// press does — and, pressed again while it waits for what it asked for
+/// ([isOn], told by [changes]), lets go.
+typedef LaneCommand = ({
+  Listenable changes,
+  bool Function(Layer layer, PropertyLaneRow lane) isOn,
+  void Function(Layer layer, PropertyLaneRow lane) toggle,
+});
+
 /// Lane key edit hooks — layer-generic on purpose: the camera routes them
 /// into its transform track today, and every layer (and FX property) plugs
 /// into the same signatures with the layer-transform work.
@@ -553,7 +573,12 @@ class PropertyLaneEditCallbacks {
     this.valueLink,
     this.keyedNow,
     this.valueNow,
+    this.command,
   });
+
+  /// What a [PropertyLaneValueKind.command] lane's button does — null
+  /// where the rail does none.
+  final LaneCommand? command;
 
   /// Adds a key (freezing the property's current value, AE-style) or
   /// removes the existing one — the keyframe navigator's diamond.
@@ -650,7 +675,15 @@ class PropertyLaneEditCallbacks {
     final previewKeySides = onPreviewKeySides;
     final keyed = keyedNow;
     final value = valueNow;
+    final command = this.command;
     return PropertyLaneEditCallbacks(
+      command: command == null
+          ? null
+          : (
+              changes: command.changes,
+              isOn: (_, lane) => command.isOn(layer, lane),
+              toggle: (_, lane) => command.toggle(layer, lane),
+            ),
       onToggleKeyAt: (_, lane, frameIndex) =>
           onToggleKeyAt(layer, lane, frameIndex),
       onSetValue: setValue == null

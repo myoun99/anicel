@@ -3,6 +3,7 @@ import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart';
 import 'package:anicel/src/ui/text/readout_text.dart';
@@ -187,6 +188,26 @@ void main() {
             ).firstWhere(
               (lane) => lane.laneId == effectLaneId(lens.id, 'blurMapLayer'),
             );
+            roundTrips(lane.valueLabel!(0));
+          }
+          continue;
+        }
+        // fx-masks-and-mattes: nor a path, which prints how many corners it
+        // has, nor a command, which prints its name.
+        if (unit == EffectParameterUnit.path ||
+            unit == EffectParameterUnit.command) {
+          final mask = LayerEffect(
+            id: const EffectId('mask'),
+            kind: EffectKind.mask,
+            drawn: MaskShape.polygon,
+          );
+          final specs = mask.specs.where((spec) => spec.unit == unit);
+          expect(specs, isNotEmpty, reason: '$unit');
+          for (final spec in specs) {
+            final lane = effectPropertyLanes(
+              [mask],
+              isExpanded: (_) => true,
+            ).firstWhere((lane) => lane.laneId == effectLaneId(mask.id, spec.id));
             roundTrips(lane.valueLabel!(0));
           }
           continue;

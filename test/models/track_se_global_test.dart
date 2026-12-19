@@ -5,6 +5,7 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
@@ -338,14 +339,19 @@ void main() {
                 position: at40(CanvasPoint(x: 1, y: 1)),
               ),
           },
+          // fx-masks-and-mattes: and a mask's corners.
+          paths: {
+            for (final spec in kind.specs) spec.id: at40(MaskPath.none),
+          },
         );
         final rebased = window.displayLayer(withEffect(effect)).effects;
         for (final lane in effect.lanes) {
           final laneId = effectLaneId(effect.id, lane);
           expect(
             effectLaneLens(laneId)!.keyFrames(rebased),
-            // 🗣️I-132-Q16 a: a row's lane keeps no keys to rebase.
-            effect.layers.containsKey(lane) ? isEmpty : {20},
+            // 🗣️I-132-Q16 a: a row's lane keeps no keys to rebase — nor
+            // does a command.
+            effect.keepsNoKeysAt(lane) ? isEmpty : {20},
             reason: '${kind.name}: $lane',
           );
         }

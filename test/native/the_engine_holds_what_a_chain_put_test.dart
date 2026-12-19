@@ -9,6 +9,7 @@ import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/composite_tree.dart';
@@ -17,6 +18,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/models/project_id.dart';
@@ -331,6 +333,50 @@ void main() {
 
     expect(await laidWith(holds, liveFrameOf(9)), await laid(liveFrameOf(9)));
     expect(holds.heldBytes, 0);
+  });
+
+  test('🚨a mask\'s faded edge is held round a row drawn live: the pen\'s '
+      'steps run it once, and another feather or another outline is its '
+      'own', () async {
+    List<CompositeNode<CanvasStackRow>> masked(double feather, double x) => [
+      CompositeLeaf(
+        CanvasActiveLayerRow(
+          opacity: 1,
+          effects: [
+            fx(
+              EffectKind.mask,
+              {maskWidthId: 120, maskHeightId: 80, maskFeatherId: feather},
+              points: {maskCenterId: CanvasPoint(x: x, y: 64)},
+              drawn: (
+                shape: MaskShape.ellipse,
+                path: MaskPath.none,
+                laid: null,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ];
+    final holds = holdsIn(1 << 30);
+    Future<void> agrees(int seed, double feather, double x) async {
+      final frame = liveFrameOf(seed, masked(feather, x));
+      expect(
+        await laidWith(holds, frame),
+        await laid(frame),
+        reason: 'feather $feather at $x',
+      );
+    }
+
+    await agrees(5, 0, 100);
+    expect(holds.heldBytes, 0, reason: 'a hard edge runs no chain');
+    await agrees(5, 40, 100);
+    final one = holds.heldBytes;
+    expect(one, greaterThan(0));
+    await agrees(9, 40, 100);
+    expect(holds.heldBytes, one, reason: 'the same mask round other pixels');
+    await agrees(9, 24, 100);
+    await agrees(9, 40, 140);
+    expect(holds.heldBytes, greaterThan(one));
   });
 
   test('🚨a folder on another paper runs its chain there', () async {

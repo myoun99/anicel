@@ -284,6 +284,8 @@ final class FxPluginDescription {
         'default': spec.defaultValue.toInt(),
       },
       EffectParameterUnit.layer => {...head, 'kind': 'layer'},
+      EffectParameterUnit.path || EffectParameterUnit.command =>
+        throw ArgumentError.value(spec.unit, spec.id, 'no plugin declares one'),
     };
   }
 

@@ -4,6 +4,7 @@ import '../core/neighbour_pairs.dart';
 import '../models/canvas_point.dart';
 import 'bezier_laying.dart';
 import 'input/pen_readings.dart';
+import 'line_left_standing.dart';
 import 'stroke_corners.dart';
 
 /// Clip Studio's 後補正: once the line is drawn, its wobble is taken out
@@ -24,8 +25,8 @@ import 'stroke_corners.dart';
 /// the smoothing goes into a corner and out of it, never round it.
 ///
 /// ⚠️How Clip Studio takes the wobble out is not published; this is a
-/// Douglas–Peucker pass at [within] — what is left of the line once every
-/// bend smaller than that is straightened.
+/// Douglas–Peucker pass at [within] ([pointsLeftStanding]) — what is left
+/// of the line once every bend smaller than that is straightened.
 List<PenPoint> postCorrected(
   List<PenPoint> drawn, {
   required double within,
@@ -35,7 +36,8 @@ List<PenPoint> postCorrected(
   if (drawn.length < 3 || within <= 0) {
     return drawn;
   }
-  final along = _distancesAlong(drawn);
+  final line = [for (final point in drawn) point.position];
+  final along = _distancesAlong(line);
   final ends = [
     0,
     if (keepCorners) ...StrokeCorners.of(drawn),
@@ -43,8 +45,8 @@ List<PenPoint> postCorrected(
   ];
   final pieces = <_Piece>[];
   for (final (from, to) in neighbourPairs(ends)) {
-    final kept = _standing(drawn, within, from: from, to: to);
-    final points = [for (final k in kept) drawn[k].position];
+    final kept = pointsLeftStanding(line, within: within, from: from, to: to);
+    final points = [for (final k in kept) line[k]];
     final places = [for (final k in kept) along[k]];
     pieces.addAll(
       bezier ? _quadraticChain(points, places) : _spline(points, places),
@@ -59,51 +61,12 @@ List<PenPoint> postCorrected(
 }
 
 /// How far along [line] each of its points stands.
-List<double> _distancesAlong(List<PenPoint> line) {
+List<double> _distancesAlong(List<CanvasPoint> line) {
   final along = [0.0];
   for (final (from, to) in neighbourPairs(line)) {
-    along.add(along.last + from.position.distanceTo(to.position));
+    along.add(along.last + from.distanceTo(to));
   }
   return along;
-}
-
-/// The indices of [line] from [from] to [to] that bends of [within] or less
-/// leave standing — [from] and [to] always.
-List<int> _standing(
-  List<PenPoint> line,
-  double within, {
-  required int from,
-  required int to,
-}) {
-  final stands = List<bool>.filled(line.length, false);
-  stands[from] = true;
-  stands[to] = true;
-  final spans = [(from, to)];
-  while (spans.isNotEmpty) {
-    final (from, to) = spans.removeLast();
-    var farthest = -1;
-    var farthestBy = within;
-    for (var i = from + 1; i < to; i += 1) {
-      final by = line[i].position.distanceToSegment(
-        line[from].position,
-        line[to].position,
-      );
-      if (by > farthestBy) {
-        farthest = i;
-        farthestBy = by;
-      }
-    }
-    if (farthest >= 0) {
-      stands[farthest] = true;
-      spans
-        ..add((from, farthest))
-        ..add((farthest, to));
-    }
-  }
-  return [
-    for (var i = from; i <= to; i += 1)
-      if (stands[i]) i,
-  ];
 }
 
 /// One piece of the curve: a Bézier on [controls], and where along the

@@ -28,6 +28,7 @@ import 'package:anicel/src/models/layer_folder.dart' show createFolderLayer;
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_link_registry.dart';
+import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/media_reference.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
@@ -877,6 +878,57 @@ void main() {
         verbs.planOfFx(const LayerId('a'), number)!.row.effects.first.enabled,
         verbs.planOfFx(const LayerId('a'), bright)!.row.effects.last.enabled,
       ], [false, true]);
+    });
+
+    test('fx-masks-and-mattes — a mask\'s corners are baked with it: none '
+        'over the band, every frame outside as it was — and a mask baked '
+        'cuts no more', () {
+      const masked = EffectId('e-mask');
+      MaskPath corners(double reach) => MaskPath([
+        CanvasPoint(x: -0.5, y: -0.5),
+        CanvasPoint(x: reach, y: -0.5),
+        CanvasPoint(x: 0, y: 0.5),
+      ]);
+      final fx = LayerEffect(
+        id: masked,
+        kind: EffectKind.mask,
+        drawn: MaskShape.polygon,
+        paths: {
+          maskPathId: PropertyTrack<MaskPath>.empty()
+              .withKey(0, corners(0))
+              .withKey(8, corners(0.48)),
+        },
+      );
+      final s = plain([
+        rowA(
+          effects: [fx],
+          timeline: {
+            0: const TimelineExposure.drawing(FrameId('a-1'), length: 9),
+          },
+        ),
+      ], duration: 9);
+
+      final baked = s.layerMerging
+          .planOfFx(const LayerId('a'), masked, band: (start: 2, end: 6))!
+          .row
+          .effects
+          .single;
+
+      List<CanvasPoint> at(LayerEffect fx, int frame) =>
+          maskPathAt(fx.paths[maskPathId]!, frame.toDouble()).points;
+      expect(baked.drawn, MaskShape.polygon);
+      expect(baked.enabled, isFalse);
+      for (final frame in [2, 3, 4, 5]) {
+        expect(at(baked, frame), isEmpty, reason: 'frame $frame');
+      }
+      for (final frame in [0, 1, 6, 7, 8]) {
+        expect(at(baked, frame), hasLength(3), reason: 'frame $frame');
+        expect(
+          at(baked, frame)[1].x,
+          closeTo(at(fx, frame)[1].x, 1e-6),
+          reason: 'frame $frame',
+        );
+      }
     });
 
     test('a cel the row does not show stays in its bank as it is', () {

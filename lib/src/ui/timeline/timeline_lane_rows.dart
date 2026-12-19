@@ -9,7 +9,11 @@ import '../widgets/instant_tap_region.dart';
 import '../widgets/press_menu_region.dart';
 import 'press_menu_scope.dart';
 import '../widgets/panel_flyout.dart'
-    show PanelFlyoutButton, PanelFlyoutChoice, PanelFlyoutValueChoices;
+    show
+        PanelFlyoutButton,
+        PanelFlyoutChip,
+        PanelFlyoutChoice,
+        PanelFlyoutValueChoices;
 import '../widgets/rail_glyph_button.dart';
 import '../widgets/scale_chain_button.dart';
 import '../widgets/tick_layer.dart';
@@ -349,6 +353,7 @@ class TimelineLaneControlsRow extends StatefulWidget {
       onSelectFrame != null,
       laneEdit != null,
       laneEdit?.valueLink != null,
+      laneEdit?.command != null,
       onToggleLaneGroup != null,
       onToggleLaneGroupEnabled != null,
       onSetLaneGroupBasis != null,
@@ -676,10 +681,59 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
         ),
       );
     }
+    if (lane.valueKind == PropertyLaneValueKind.command) {
+      return _commandButton(valueLabel);
+    }
+    if (lane.valueKind == PropertyLaneValueKind.readout) {
+      return _atValueEnd(
+        Text(
+          valueLabel,
+          key: ValueKey<String>(_valueKey(0)),
+          maxLines: 1,
+          softWrap: false,
+          style: TextStyle(fontSize: 12, color: AppColors.text),
+        ),
+      );
+    }
     if (lane.bar case final bar?) {
       return _valueBar(bar, valueLabel);
     }
     return _valueBoxes(valueLabel);
+  }
+
+  /// A COMMAND's button ([PropertyLaneValueKind.command]) — a mask's 「作成」
+  /// — in the face of the list the Shape above it is picked from. While what
+  /// it asked for is waited on its word wears the accent: colour alone, as
+  /// every selection is told.
+  ///
+  /// 🗣️fx-masks-and-mattes-Q4 (유저 2026-12-17 「그림대로 만든다」): 「레인 값
+  /// 칸의 「作成」 명령 버튼」.
+  Widget _commandButton(String word) {
+    final command = widget.laneEdit?.command;
+    Widget button({required bool on}) => RailPlateButton(
+      key: ValueKey<String>(
+        '$_keyPrefix-lane-command-${layer.id}-${lane.laneId}',
+      ),
+      tooltip: '',
+      onPressed: command == null ? null : () => command.toggle(layer, lane),
+      shape: PanelFlyoutChip.faceOf(enabled: command != null),
+      child: PanelFlyoutChip(
+        label: word,
+        labelColor: on ? AppColors.accent : null,
+        expand: true,
+        axis: widget.axis,
+        enabled: command != null,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(right: FieldSlider.handsReach),
+      child: command == null
+          ? button(on: false)
+          : ListenableBuilder(
+              listenable: command.changes,
+              builder: (context, _) => button(on: command.isOn(layer, lane)),
+            ),
+    );
   }
 
   /// The value as a BAR ([LaneValueBar]): the settings bar where its cell

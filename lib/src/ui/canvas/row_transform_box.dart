@@ -103,7 +103,8 @@ typedef RowBoxKnob = ({CanvasPoint at, RowBoxLanding<CanvasPoint> landing});
 /// whether a stage was handed in, the stage would answer two questions —
 /// where the box turns, and which presses are its.
 enum RowBoxPresses {
-  /// Its cross, its handles and a path's tangents alone — under the two
+  /// Its cross, its handles — a shape's corners with them — and a path's
+  /// tangents alone — under the two
   /// tools that draw an area on the empty canvas the rest is theirs
   /// (F-222-box-Q4).
   handles,
@@ -154,6 +155,8 @@ class RowTransformBox extends StatefulWidget {
     this.turnSpace,
     this.stage,
     this.cross,
+    this.outline = const [],
+    this.points = const [],
     this.tangents = const [],
     this.onPressedPast,
   });
@@ -229,6 +232,16 @@ class RowTransformBox extends StatefulWidget {
   })?
   cross;
 
+  /// The line of the shape the box frames, corner by corner on the canvas
+  /// and closed — a mask's. Empty for a box about a picture.
+  final List<CanvasPoint> outline;
+
+  /// The corners of that shape, each a square handle that carries it alone
+  /// (fx-masks-and-mattes-Q4, 「변형 도구 퍼스 모서리와 같은 네모 손잡이」) —
+  /// taken before the box's own where the two lie on one another, as the
+  /// transform tool's points are.
+  final List<RowBoxKnob> points;
+
   /// The handles of the row's curved keys, where the canvas draws its path
   /// (I-89 ④): a press on either knob carries it.
   final List<RowBoxTangent> tangents;
@@ -247,9 +260,11 @@ class _RowTransformBoxState extends State<RowTransformBox> {
   RowBoxKnob? _knobStart;
   Offset _press = Offset.zero;
 
-  /// The handle a [BoxPress.handle] grab took ([_screenHandles]' index),
-  /// and the box's corners on the canvas as the press found them — an
-  /// edge's travel is read against the box it was grabbed on.
+  /// The scale handle a [BoxPress.handle] grab took ([_scaleHandles]'
+  /// index; below 0 for one of the [RowTransformBox.points], which
+  /// [_knobStart] is then), and the box's corners on the canvas as the press
+  /// found them — an edge's travel is read against the box it was grabbed
+  /// on.
   int _grabbedHandle = -1;
   List<CanvasPoint> _startCorners = const [];
 
@@ -290,10 +305,18 @@ class _RowTransformBoxState extends State<RowTransformBox> {
       widget.viewport.canvasToViewportOffset(corner),
   ];
 
+  /// The square handles on screen, in the order a press takes them: the
+  /// shape's corners, then the scale's.
+  List<Offset> get _screenHandles => [
+    for (final point in widget.points)
+      widget.viewport.canvasToViewportOffset(point.at),
+    ..._scaleHandles,
+  ];
+
   /// The scale handles on screen: the corners, and for a value of two
   /// scales the middles of the edges after them — top, right, bottom, left,
   /// the transform tool's own order (`TransformHandle`).
-  List<Offset> get _screenHandles {
+  List<Offset> get _scaleHandles {
     final corners = _screenCorners;
     return switch (widget.scale) {
       null => const [],
@@ -383,11 +406,16 @@ class _RowTransformBoxState extends State<RowTransformBox> {
     }
     final hit = _downHit;
     _grab = hit?.press;
-    _grabbedHandle = hit?.handle ?? -1;
+    _grabbedHandle = (hit?.handle ?? -1) - widget.points.length;
     _startCorners = widget.corners;
     _start = pose;
     _crossStart = widget.cross?.value;
-    _knobStart = hit?.press == BoxPress.tangent ? _knobs[hit!.handle] : null;
+    _knobStart = switch (hit) {
+      (press: BoxPress.tangent, :final handle) => _knobs[handle],
+      (press: BoxPress.handle, :final handle) when _grabbedHandle < 0 =>
+        widget.points[handle],
+      _ => null,
+    };
     _press = local;
     _commit = null;
     _turned = 0;
@@ -443,6 +471,10 @@ class _RowTransformBoxState extends State<RowTransformBox> {
           CanvasPoint(x: start.center.x + travel.x, y: start.center.y + travel.y),
           from: start.center,
         );
+      case BoxPress.handle when _knobStart != null:
+      case BoxPress.tangent:
+        final knob = _knobStart!;
+        _carry(knob.landing, knob.at, local);
       case BoxPress.handle:
         switch (widget.scale!) {
           case RowBoxOneScale(:final landing):
@@ -473,14 +505,11 @@ class _RowTransformBoxState extends State<RowTransformBox> {
         );
       case BoxPress.anchor:
         _carry(widget.cross!.landing, _crossStart!, local);
-      case BoxPress.tangent:
-        final knob = _knobStart!;
-        _carry(knob.landing, knob.at, local);
     }
   }
 
   /// [from] carried as far as the hand has travelled since the press, shown
-  /// on [landing] — the cross, and a path's tangent.
+  /// on [landing] — the cross, a corner of the shape, and a path's tangent.
   void _carry(
     RowBoxLanding<CanvasPoint> landing,
     CanvasPoint from,
@@ -746,6 +775,10 @@ class _RowTransformBoxState extends State<RowTransformBox> {
                   handles: _screenHandles,
                   anchor: _crossOnScreen,
                 ),
+                outline: [
+                  for (final at in widget.outline)
+                    widget.viewport.canvasToViewportOffset(at),
+                ],
                 tangents: _screenTangents,
                 color: AppColors.accent,
                 underHand: underHand,
@@ -821,23 +854,30 @@ class _BoxPanGestureRecognizer extends OwningPanGestureRecognizer {
 class _RowBoxPainter extends CustomPainter with RepaintOnProps {
   _RowBoxPainter({
     required this.chrome,
+    required this.outline,
     required this.tangents,
     required this.color,
     required this.underHand,
   }) : super(repaint: underHand);
 
   final SelectionTransformChrome chrome;
+  final List<Offset> outline;
   final List<BoxTangentChrome> tangents;
   final Color color;
 
   /// The handle or the knob the hand is on ([MarkUnderHand]).
   final ValueListenable<BoxPressHit?> underHand;
 
-  /// The paths' tangents under the box's own chrome — the order a press
-  /// takes them in ([boxPressAt]).
+  /// The shape's line, then the paths' tangents, under the box's own chrome
+  /// — the order a press takes them in ([boxPressAt]).
   @override
   void paint(Canvas canvas, Size size) {
     final hand = underHand.value;
+    paintBoxChrome(
+      canvas,
+      (box: outline, handles: const [], anchor: null),
+      color: color,
+    );
     paintBoxTangents(
       canvas,
       tangents,
@@ -858,6 +898,7 @@ class _RowBoxPainter extends CustomPainter with RepaintOnProps {
     chrome.anchor,
     ByList(chrome.box),
     ByList(chrome.handles),
+    ByList(outline),
     ByList(tangents),
     ByIdentity(underHand),
   );

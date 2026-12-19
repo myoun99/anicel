@@ -417,6 +417,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.shapeFillRangeFor,
     this.runsAskedAhead,
     this.onSelectionMaskOptionsChanged,
+    this.shapeAsked,
     this.selectionPillRows,
     this.selectionNudge,
     this.transformOptions,
@@ -1090,6 +1091,10 @@ class BrushCanvasPanel extends StatefulWidget {
   /// is refused.
   final ValueChanged<SelectionMaskOptions>? onSelectionMaskOptionsChanged;
 
+  /// A shape the canvas is asked for, whatever tool is in hand — a mask's
+  /// (fx-masks-and-mattes).
+  final CanvasShapeAsked? shapeAsked;
+
   /// The rows the pill under a finished selection lays out right of its own
   /// four ([CanvasSelectionLayer.pillRows]) — the 색 편집 list's on the
   /// main canvas (I-191). Null: the pill wears its four alone.
@@ -1618,8 +1623,24 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   void _rebuild(VoidCallback fn) => setState(fn);
 
   /// The brush in hand NOW — see [BrushCanvasPanel.brushToolState].
-  BrushToolState get _brush =>
+  BrushToolState get _inHand =>
       widget.brushToolState?.value ?? BrushToolState.defaults;
+
+  /// The brush the canvas WORKS WITH: the one in hand — or, while a shape is
+  /// asked of it ([BrushCanvasPanel.shapeAsked]), that shape's tile of the
+  /// select tool, whatever is in hand. So the shape is traced as a selection
+  /// is, under its cursor and over its content, with every tool's own layer
+  /// out of its way; only what a finished outline is for is the asker's
+  /// ([_selectionLayer]).
+  BrushToolState get _brush => switch (_shapeAsked) {
+    null => _inHand,
+    final shape => _inHand.copyWith(
+      tool: CanvasTool.select,
+      selectShape: shape,
+    ),
+  };
+
+  CanvasShapeKind? get _shapeAsked => widget.shapeAsked?.shape();
 
   /// The gradient knobs of the fill in hand and the colour behind they may
   /// run to (I-160) — the fill tool's, or the shape tool's own (I-190-Q6,
@@ -1729,18 +1750,33 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// trace is drawn: that layer does not mount for the painting tools, so
   /// on "polygon half-drawn, user picks the brush" it is being disposed
   /// rather than updated and a check inside it never runs.
+  ///
+  /// And so is a shape asked of the canvas let go of
+  /// ([BrushCanvasPanel.shapeAsked]): it is waited for as the open trace is.
   bool _followStructure() {
-    final structure = BrushCanvasPanel.structureOf(_brush);
-    if (widget.toolHold?.sprangFrom == null && structure != _putDown) {
-      _putDown = structure;
+    final inHand = BrushCanvasPanel.structureOf(_inHand);
+    if (widget.toolHold?.sprangFrom == null && inHand != _putDown) {
+      _putDown = inHand;
       widget.selectionCommands?.abandonTrace();
       _rangeHold.now?.letGo();
+      widget.shapeAsked?.letGo();
     }
+    final structure = BrushCanvasPanel.structureOf(_brush);
     if (structure == _builtFor) {
       return false;
     }
     _builtFor = structure;
     return true;
+  }
+
+  /// A shape was asked of the canvas, or is waited for no more: what was
+  /// being traced is neither the tool's nor the asker's now.
+  void _onShapeAsked() {
+    widget.selectionCommands?.abandonTrace();
+    _rangeHold.now?.letGo();
+    if (_followStructure() && mounted) {
+      setState(() {});
+    }
   }
 
   /// [BrushCanvasPanel.onTemporaryToolRelease] for everything under this
@@ -1774,9 +1810,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     _builtFor = BrushCanvasPanel.structureOf(_brush);
     final sprangFrom = widget.toolHold?.sprangFrom;
     _putDown = sprangFrom == null
-        ? _builtFor
-        : BrushCanvasPanel.structureOf(_brush.copyWith(tool: sprangFrom));
+        ? BrushCanvasPanel.structureOf(_inHand)
+        : BrushCanvasPanel.structureOf(_inHand.copyWith(tool: sprangFrom));
     widget.brushToolState?.addListener(_handleBrushChanged);
+    widget.shapeAsked?.changes.addListener(_onShapeAsked);
     // Its small circles' tables, made ahead of its first stroke: the brush
     // in hand changing makes them for the next ([_handleBrushChanged]).
     penTipsMadeAhead(_brush.shape);
@@ -1969,6 +2006,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // quiet.
     _text.dispose();
     widget.brushToolState?.removeListener(_handleBrushChanged);
+    widget.shapeAsked?.changes.removeListener(_onShapeAsked);
     _selectionSeat.unbindSelectionHistoryRecorder();
     // Leave no verb pointing at a dead State: the buttons must go dead
     // with the canvas rather than throw when pressed after it is gone.
@@ -2259,6 +2297,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       widget.brushToolState,
       _handleBrushChanged,
     );
+    rebindListener(
+      oldWidget.shapeAsked?.changes,
+      widget.shapeAsked?.changes,
+      _onShapeAsked,
+    );
     _followStructure();
     _selectionSeat.bindSelectionHistoryRecorder();
     _syncIdleAnts();
@@ -2413,7 +2456,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
               transformOptions,
               _,
             ) => CanvasSelectionLayer(
-              tool: switch (_brush.tool) {
+              tool: _shapeAsked != null
+                  ? CanvasSelectionTool.drawMask
+                  : switch (_brush.tool) {
                 CanvasTool.move =>
                   CanvasSelectionTool
                       .move,
@@ -2453,6 +2498,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                   widget.oneFingerAction,
               onFillOutline:
                   _fillDrawnOutline,
+              onDrawMask: widget.shapeAsked?.drawn,
               onDrawShape:
                   _drawTracedShape,
               onDrawShapeDragged:

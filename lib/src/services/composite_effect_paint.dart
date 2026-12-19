@@ -71,7 +71,8 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
 /// over its run's input ([resolveCompositeEffectPlan]'s runs — the keys
 /// standing together), and the spatial ones skipped: one pixel cannot
 /// reach its neighbours, and dropping the colour with them would be
-/// strictly worse.
+/// strictly worse. Its masks have cut the pixel it is handed
+/// (`maskedShareAt`).
 ///
 /// ↩️The eyedropper ran every key first and every matrix after, which read
 /// a key under a colour effect as if it stood above it — and every key of
@@ -241,6 +242,13 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.celNumber => const _SplitPart(
       'A cel number splits the chain before a paint is resolved — see '
       'celNumberedRow.',
+    ),
+    // ⛔AND SO MUST A MASK: it cuts the picture before a chain runs on it,
+    // and is laid by what lays that picture (`masksOf`,
+    // composite_tree_plan.dart) — [resolveCompositeEffectPlan] passes it
+    // by.
+    EffectKind.mask => const _SplitPart(
+      'Masks cut the picture before its chain runs — see masksOf.',
     ),
     // 🗣️I-132-Q34 a (유저 2026-10-30): 「어디에 걸어도 돌고」 — a plugin,
     // at the head of a cel's chain or past anything, runs over the picture
@@ -771,6 +779,10 @@ class CompositeEffectPlan {
 /// as far past its input as the paper's corners lie from its centre
 /// ([_radialBlurPart]), so every route that grows a buffer by the plan
 /// says where its paper is.
+///
+/// 🚨THE MASKS ARE NO STEP OF IT: they cut the picture the chain runs on
+/// ([EffectKind.standsFirst]), and take nothing past it — a chain of masks
+/// alone is none.
 CompositeEffectPlan resolveCompositeEffectPlan(
   List<ResolvedLayerEffect> effects, {
   required ui.Rect paper,
@@ -781,6 +793,9 @@ CompositeEffectPlan resolveCompositeEffectPlan(
   final runs = <List<ResolvedLayerEffect>>[<ResolvedLayerEffect>[]];
   var outset = 0.0;
   for (final effect in effects) {
+    if (effect.kind.standsFirst) {
+      continue;
+    }
     final key = CelColorKey.fromResolved(effect);
     if (key == null) {
       final (lead, reach) = switch (_paintPartOf(effect, paper: paper)) {

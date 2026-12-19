@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/services/export/ae_script.dart';
 
@@ -403,6 +404,85 @@ void main() {
       script,
       contains('if (at.hasMax && value > at.maxValue) { return at.maxValue; }'),
     );
+  });
+
+  test('a layer\'s masks are After Effects\' own, each by its place among '
+      'the layer\'s, laid before its effects', () {
+    const corners = <double>[
+      ...[1, 2, 0, 0, 0, 0],
+      ...[3, 2, 0, 0, 0, 0],
+      ...[3, 4, 0, 0, 0, 0],
+    ];
+    const still = AeChannel.still([0]);
+    String scriptWith(List<AeMask> masks) => scriptOf([
+      compOf([
+        AeLayer(
+          name: 'A',
+          source: const AeNullSource(),
+          masks: masks,
+          effects: const [
+            AeEffect(matchName: 'ADBE Gaussian Blur 2', values: {}),
+          ],
+        ),
+      ]),
+    ]);
+    final script = scriptWith([
+      const AeMask(
+        mode: MaskMode.add,
+        inverted: false,
+        path: AeChannel.still(corners),
+        feather: AeChannel.still([8]),
+        opacity: AeChannel.still([40]),
+        expansion: AeChannel.still([-3]),
+      ),
+      AeMask(
+        mode: null,
+        inverted: true,
+        // Three corners, and from the third frame four: no line between.
+        path: AeChannel.sampled(
+          4,
+          (frame) => frame < 2 ? corners : [...corners, 5, 5, 0, 0, 0, 0],
+        ),
+        feather: still,
+        opacity: still,
+        expansion: still,
+      ),
+    ]);
+    const parade = '"ADBE Mask Parade"';
+    const said = '1, 2, 0, 0, 0, 0, 3, 2, 0, 0, 0, 0, 3, 4, 0, 0, 0, 0';
+    for (final line in [
+      'mask(L[0], MaskMode.ADD, false);',
+      'hold(L[0], [$parade, 1, "ADBE Mask Shape"], outline([$said]));',
+      'hold(L[0], [$parade, 1, "ADBE Mask Feather"], [8, 8]);',
+      'hold(L[0], [$parade, 1, "ADBE Mask Opacity"], 40);',
+      'hold(L[0], [$parade, 1, "ADBE Mask Offset"], -3);',
+      'mask(L[0], MaskMode.NONE, true);',
+      'keys(L[0], [$parade, 2, "ADBE Mask Shape"], [0, 1, 2, 3], '
+          '[outline([$said]), outline([$said]), '
+          'outline([$said, 5, 5, 0, 0, 0, 0]), '
+          'outline([$said, 5, 5, 0, 0, 0, 0])]);',
+    ]) {
+      expect(script, contains('  $line\n'));
+    }
+    expect(script.indexOf('mask(L[0]'), lessThan(script.indexOf('fx(L[0]')));
+    for (final (mode, word) in [
+      (MaskMode.subtract, 'SUBTRACT'),
+      (MaskMode.intersect, 'INTERSECT'),
+    ]) {
+      expect(
+        scriptWith([
+          AeMask(
+            mode: mode,
+            inverted: false,
+            path: const AeChannel.still(corners),
+            feather: still,
+            opacity: still,
+            expansion: still,
+          ),
+        ]),
+        contains('mask(L[0], MaskMode.$word, false);'),
+      );
+    }
   });
 
   test('an adjustment row is an adjustment layer', () {

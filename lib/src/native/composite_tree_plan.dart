@@ -6,12 +6,14 @@ import 'package:gpu_engine/gpu_engine.dart';
 import '../core/color_matrix.dart';
 import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
+import '../models/canvas_size.dart';
 import '../models/composite_tree.dart';
 import '../models/dirty_region.dart';
 import '../models/layer_blend_mode.dart';
 import '../models/layer_effect.dart';
 import '../models/layer_id.dart';
-import '../models/pasteboard_bounds.dart' show PasteboardWall;
+import '../models/mask_outline.dart' show MaskMode;
+import '../models/pasteboard_bounds.dart' show PasteboardReach, PasteboardWall;
 import '../models/tile_coord.dart';
 import '../services/brush_stroke_blend.dart'
     show nonSeparableBlendModeNativeId, separableBlendModeNativeId;
@@ -30,7 +32,8 @@ import '../services/composite_effect_paint.dart'
         PaperEdgeEffect,
         PluginEffect,
         ShadedEffect,
-
+        blurSigmaPerRadius,
+        blurSpreadForRadius,
         effectReadsRow,
         extentWithItsReach,
         onionTintColorMatrix,
@@ -43,6 +46,7 @@ import '../services/composite_effect_paint.dart'
 import '../services/guide_geometry.dart' show GuideTransform;
 import '../services/layer_pose_matrix.dart'
     show LayerPlacement, canvasToArtwork, placedRectBounds;
+import '../services/mask_cut.dart' show MaskCut, masksOf;
 import '../services/shaded_passes.dart'
     show IrisGatherPass, IrisMap, IrisMapChannel, LineBoxPass, irisTurnsOf;
 import '../services/tile_origin.dart'
@@ -50,6 +54,7 @@ import '../services/tile_origin.dart'
 import '../ui/canvas/landing_preview.dart';
 import '../ui/canvas/subtree_buffer_bounds.dart' show subtreeBufferBounds;
 import 'engine_letters.dart';
+import 'engine_mask_plates.dart';
 import 'engine_row_pose.dart';
 import 'engine_tile_ledger.dart';
 import 'plan_plugins.dart';
@@ -211,6 +216,11 @@ void planCompositeTree(
 /// map lays what its chain put on the canvas, and runs it once. 🔜Where a
 /// map's rows may read maps, the space a chain runs in joins the number.
 ///
+/// A mask's picture with its edge faded ([_TreePlan._plate]) is held so too,
+/// by whose outline it is, moved how far, its feather and over which tiles:
+/// it is no node's, and one round a row drawn live stands still as the pen
+/// goes.
+///
 /// [keeps] says whether the hold keeps what the chain that shows it put —
 /// the engine lays that and runs none of it ([_TreePlan._underAHold]).
 typedef ChainHolding = ({
@@ -219,6 +229,7 @@ typedef ChainHolding = ({
   int Function(Object shown) idOf,
   bool Function(Object shown) keeps,
 });
+
 
 class _TreePlan {
   _TreePlan(this._tiles, this.letters, this.holding, this.plugins);
@@ -282,7 +293,7 @@ class _TreePlan {
       _shown = outer.shown;
     }
     if (_stepsOff == off && chain != null && shown != null) {
-      plan.chainHeld(chain, holding!.held, holding.idOf(shown));
+      _heldUnder(chain, shown);
     }
   }
 
@@ -380,6 +391,11 @@ class _TreePlan {
   ) => _within(shows, () {
     plan.open();
     _lay(group.children);
+    _cutBy(
+      masksOf(group.effects, paper: paper),
+      over: () => _standsOver(group),
+      toOwn: _toTheCanvas,
+    );
     final (:chain, keys: _, :colour) = _chainOf(
       group.effects,
       over: () => _bufferOf(group),
@@ -419,6 +435,9 @@ class _TreePlan {
     final CompositeAdjustment(:children, :effects, :mix) = adjustment;
     plan.open();
     _lay(children);
+    if (masksOf(effects, paper: paper) case final masks when masks.isNotEmpty) {
+      return _gradedInside(masks, adjustment, reads);
+    }
     // A mix is no fade (R6b): half strength is half a grade, never a
     // half-transparent stack. A colour's is folded into its matrix, a grade
     // of that strength, and a chain's is its last op: what it put laid
@@ -449,6 +468,203 @@ class _TreePlan {
     plan.close(mode: GpuBlend.normal, chain: chain, matrix: _matrixOf(colour));
     return chain;
   });
+
+  /// [adjustment]'s scope, just laid, closed through its grade at as much
+  /// of its mix as [masks] leave of each pixel: what they leave out is the
+  /// scope as it is — After Effects' adjustment layer with a mask. The mix
+  /// is its chain's last op, by the picture the masks draw (`chainMix`'s
+  /// `by`), so its colour is the chain's too.
+  int? _gradedInside(
+    List<MaskCut> masks,
+    CompositeAdjustment<EngineRow> adjustment,
+    _Reads reads,
+  ) {
+    final CompositeAdjustment(:effects, :mix) = adjustment;
+    final (chain: ran, keys: _, :colour) = _chainOf(
+      effects,
+      over: () => _bufferOf(adjustment),
+      space: _space,
+      reads: reads,
+    );
+    final chain =
+        ran ??
+        (colour == null || colorMatrixIsIdentity(colour)
+            ? null
+            : _chainLaid(
+                [(chain) => plan.chainMatrix(chain, colour)],
+                const [],
+                _pixelsOf(_bufferOf(adjustment)),
+              ));
+    if (chain != null) {
+      final first = plan.steps;
+      plan.open();
+      _cover(
+        masks,
+        over: _pixelsOf(_standsOver(adjustment)),
+        toOwn: _toTheCanvas,
+      );
+      plan
+        ..close(mode: GpuBlend.normal)
+        ..chainMix(
+          chain,
+          strengthOf(mix),
+          head: true,
+          by: plan.mapDrawn(first, channel: GpuMapChannel.alpha, focal: 0),
+        );
+    }
+    plan.close(mode: GpuBlend.normal, chain: chain);
+    return chain;
+  }
+
+  /// What the open buffer holds, which [over] answers the rect of, cut by
+  /// [masks], drawn where [toOwn] reads them ([_cover]) — by nothing where
+  /// there are none.
+  void _cutBy(
+    List<MaskCut> masks, {
+    required ui.Rect Function() over,
+    required GuideTransform? toOwn,
+  }) {
+    if (masks.isEmpty) {
+      return;
+    }
+    plan.open();
+    _cover(masks, over: _pixelsOf(over()), toOwn: toOwn);
+    plan.closeMatte(luminance: false, inverted: false);
+  }
+
+  /// A pixel of the space the steps are laid in to one of the canvas, where
+  /// a folder's and an adjustment's masks are drawn — none where they are
+  /// one.
+  GuideTransform? get _toTheCanvas => switch (_space) {
+    null => null,
+    final space => canvasToArtwork(space),
+  };
+
+  /// [masks] laid in the open buffer, how much they leave of each pixel the
+  /// alpha of white, over the pixels [over] of what they cut: each joined
+  /// to those before it by its mode, the first to the whole where it does
+  /// not add — After Effects' order. Each is drawn where [toOwn] — a pixel
+  /// of the space the steps are laid in to one of the space the masks are
+  /// drawn in, none where they are one — reads it.
+  void _cover(
+    List<MaskCut> masks, {
+    required (int, int, int, int) over,
+    required GuideTransform? toOwn,
+  }) {
+    if (masks.first.mode != MaskMode.add) {
+      _whole(over);
+    }
+    for (final mask in masks) {
+      switch (mask.mode) {
+        case MaskMode.add:
+          _masked(mask, over: over, toOwn: toOwn);
+        case MaskMode.subtract || MaskMode.intersect:
+          plan.open();
+          _masked(mask, over: over, toOwn: toOwn);
+          plan.closeMatte(
+            luminance: false,
+            inverted: mask.mode == MaskMode.subtract,
+          );
+      }
+    }
+  }
+
+  /// Opaque white over the pixels [over].
+  void _whole((int, int, int, int) over) {
+    final (left, top, right, bottom) = over;
+    if (left < right && top < bottom) {
+      plan.solid(_TileLaying._opaque, left, top, right, bottom);
+    }
+  }
+
+  /// What [mask] covers alone, at its opacity: its picture, or what that
+  /// leaves of the whole where it is inverted ([_cover] has the rest).
+  void _masked(
+    MaskCut mask, {
+    required (int, int, int, int) over,
+    required GuideTransform? toOwn,
+  }) {
+    final opacity = strengthOf(mask.opacity);
+    if (!mask.inverted) {
+      _plate(mask, toOwn, opacity: opacity);
+      return;
+    }
+    plan.open();
+    _whole(over);
+    plan.open();
+    _plate(mask, toOwn);
+    plan
+      ..closeMatte(luminance: false, inverted: true)
+      ..close(mode: GpuBlend.normal, opacity: opacity);
+  }
+
+  /// [mask]'s picture ([EngineMaskPlates]) laid at [opacity], its edge
+  /// faded by the app's one Gaussian ([GaussianBlur]): half its feather
+  /// inside its outline and half out.
+  void _plate(MaskCut mask, GuideTransform? toOwn, {int opacity = 65535}) {
+    final reach = mask.featherReach;
+    final within = _boardOf(reach.ceil());
+    final tiles = EngineMaskPlates.of(mask, within: within);
+    if (tiles.isEmpty) {
+      return;
+    }
+    final chain = reach <= 0
+        ? null
+        : _chainLaid(
+            [],
+            [
+              GaussianBlur(
+                sigmaX: reach * blurSigmaPerRadius,
+                sigmaY: reach * blurSigmaPerRadius,
+                reachX: blurSpreadForRadius(reach),
+                reachY: blurSpreadForRadius(reach),
+                edge: BlurEdge.black,
+              ),
+            ],
+            _pixelsOf(tileCoordsWorldRect(tiles.keys, gpuTileSide)!),
+          );
+    // Under a node whose own put is kept it is not run, and a hold named
+    // there would stand beside that one with nothing to lay it.
+    if (chain != null && !_underAHold) {
+      _heldUnder(chain, (
+        outline: mask.outline,
+        expansion: mask.expansion,
+        feather: mask.feather,
+        within: within,
+      ));
+    }
+    _tiles.lay(
+      _tiles.setOf(tiles, tiles),
+      toOwn,
+      GpuBlend.normal,
+      chain: chain,
+      opacity: opacity,
+    );
+  }
+
+  /// The tiles the widest pasteboard of [paper] lies on, grown by [reach]
+  /// pixels: as far as a mask is drawn — one box for every frame and every
+  /// row, so a plate is kept whatever is drawn under it.
+  TileBox _boardOf(int reach) {
+    final board = PasteboardWall(
+      CanvasSize(width: paper.width.ceil(), height: paper.height.ceil()),
+      PasteboardReach.whole,
+    ).rect;
+    final (x0, y0, columns, rows) = _tilesOf(
+      _pixelsOf(board.inflate(reach.toDouble())),
+    );
+    return (x0: x0, y0: y0, columns: columns, rows: rows);
+  }
+
+  /// The rect [node] stands for, its chain's reach in it, in the space the
+  /// steps are laid in ([_space]).
+  ui.Rect _standsOver(CompositeNode<EngineRow> node) => subtreeBufferBounds(
+    node,
+    within: ui.Rect.largest,
+    extentOf: (row) => _extentOf(row, paper),
+    placementOf: (row) => _inSpace(_placementOf(row)),
+    paper: paper,
+  );
 
   /// [clip]'s base and its scope opened on it, closed atop it, the two
   /// closed at the base's strength in [mode].
@@ -531,11 +747,13 @@ class _TreePlan {
       );
   }
 
-  /// [row]'s picture — its tiles and what a hand holds over them — laid as
-  /// the row is, by [pose], through its chain on what it stands for, in
-  /// [mode]: that chain, if any.
+  /// [row]'s picture — its tiles and what a hand holds over them, cut by
+  /// its masks — laid as the row is, by [pose], through its chain on what
+  /// it stands for, in [mode]: that chain, if any.
   int? _picture(EngineTiles row, int mode, _Reads reads, _RowPose pose) {
-    final tiles = row.surface.tiles;
+    final masks = masksOf(row.effects, paper: paper);
+    // Its tiles alone, laid as they are stored.
+    final alone = row.held.isEmpty && masks.isEmpty;
     final picture = _rowExtentOf(row, paper);
     // Its chain runs on its own picture, the whole of what it stands for —
     // as far as the chain paints past what it holds — and is cut there,
@@ -548,17 +766,19 @@ class _TreePlan {
       over: () => picture,
       space: pose.space,
       reads: reads,
-      keysOnTheRow: row.held.isEmpty,
+      keysOnTheRow: alone,
       keyedBy: row.keyedBy,
       // The range a fill holds is laid after the row, never into its
-      // picture ([_row]): only what a hand holds goes in with the cel.
+      // picture ([_row]): only what a hand holds goes in with the cel — and
+      // its masks, which are of its effects a step's source names
+      // ([_stepSourceOf]).
       source: row.held.isEmpty ? row.surface : null,
     );
     final matrix = _matrixOf(_tinted(colour, row.tint));
     final opacity = strengthOf(row.opacity);
-    if (row.held.isEmpty) {
+    if (alone) {
       plan.row(
-        set: _tiles.setOf(row.lineage, tiles),
+        set: _tiles.setOf(row.lineage, row.surface.tiles),
         keys: keys,
         chain: chain,
         inverse: pose.posed,
@@ -571,13 +791,7 @@ class _TreePlan {
       );
       return chain;
     }
-    plan.open();
-    if (tiles.isNotEmpty) {
-      _tiles.lay(_tiles.setOf(row.lineage, tiles), null, GpuBlend.normal);
-    }
-    for (final held in row.held) {
-      _tiles.layHeld(held, row.surface.pasteboard);
-    }
+    _openPicture(row, masks, over: picture);
     plan.closeRow(
       chain: chain,
       tiles: chain == null ? _tilesOf(_pixelsOf(picture)) : null,
@@ -590,6 +804,25 @@ class _TreePlan {
       opacity: opacity,
     );
     return chain;
+  }
+
+  /// [row]'s picture laid in a buffer of its own, which is left open — its
+  /// tiles, what a hand holds over them, and [masks] cutting both over the
+  /// pixels [over] of it.
+  void _openPicture(
+    EngineTiles row,
+    List<MaskCut> masks, {
+    required ui.Rect over,
+  }) {
+    plan.open();
+    final tiles = row.surface.tiles;
+    if (tiles.isNotEmpty) {
+      _tiles.lay(_tiles.setOf(row.lineage, tiles), null, GpuBlend.normal);
+    }
+    for (final held in row.held) {
+      _tiles.layHeld(held, row.surface.pasteboard);
+    }
+    _cutBy(masks, over: () => over, toOwn: null);
   }
 
   /// [matrix] added to the plan, or none.
@@ -760,6 +993,13 @@ class _TreePlan {
     return chain;
   }
 
+  /// [chain] held as what puts [shown] ([ChainHolding]), where anything is
+  /// held.
+  void _heldUnder(int chain, Object shown) {
+    if (holding case (:final held, :final idOf, shownBy: _, keeps: _)) {
+      plan.chainHeld(chain, held, idOf(shown));
+    }
+  }
 
   /// The op [painted] lays on a chain: a colour over its tiles, a Gaussian
   /// reading [reads] and putting [puts], or a mix of what the one before
@@ -1216,7 +1456,7 @@ class _TreePlan {
   };
 
   /// The rect [node]'s buffer covers in the space it is laid in: all it
-  /// stands for, its chain's reach in it ([subtreeBufferBounds]).
+  /// stands for ([_standsOver]).
   // ⏳Uncut by what reads it, as the walk cuts it to the view (screen-on-
   // the-engine c6): what of it lies past the view changes no pixel a run
   // puts there, only how much the chain runs over.
@@ -1228,13 +1468,7 @@ class _TreePlan {
     if (_space != null) {
       throw UnsupportedError('a chain of a buffer a posed row reads: $node');
     }
-    return subtreeBufferBounds(
-      node,
-      within: ui.Rect.largest,
-      extentOf: (row) => _extentOf(row, paper),
-      placementOf: _placementOf,
-      paper: paper,
-    );
+    return _standsOver(node);
   }
 }
 
@@ -1315,12 +1549,20 @@ final class _TileLaying {
     }
   }
 
-  /// Tile set [set] laid whole in [mode] where [toOwn] — a pixel of the
-  /// space the steps are laid in to the set's own, none where they are
-  /// one — reads it.
-  void lay(int set, GuideTransform? toOwn, int mode) {
+  /// Tile set [set] laid at [opacity] in [mode] where [toOwn] — a pixel of
+  /// the space the steps are laid in to the set's own, none where they are
+  /// one — reads it, through [chain] if one is named.
+  void lay(
+    int set,
+    GuideTransform? toOwn,
+    int mode, {
+    int? chain,
+    int opacity = 65535,
+  }) {
     plan.row(
       set: set,
+      chain: chain,
+      opacity: opacity,
       inverse: gpuRowInverse(toOwn ?? const GuideTransform.identity()),
       sampling: sampling,
       columns: columns,

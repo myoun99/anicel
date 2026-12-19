@@ -240,6 +240,17 @@ ImportWarning borderTypeAsBlack(String name) => ImportWarning(
   {'name': name},
 );
 
+/// A mask whose Mode or Inverted changes along the cut, which After Effects
+/// keys neither of, written as what they are where the cut opens, named by
+/// the layer that wears it: what an export left out, said when it ends
+/// (🗣️I-117-Q2).
+ImportWarning maskModeAsItOpens(String name) => ImportWarning(
+  'maskModeAsItOpens',
+  "{name}: After Effects cannot key a mask's Mode and Inverted — written "
+      'as they are on the first frame.',
+  {'name': name},
+);
+
 /// A layer's blend After Effects has none of — a glow's dodge or add —
 /// written as the nearest it has, named by the layer that wears it: what an
 /// export left out, said when it ends (🗣️I-117-Q2).

@@ -40,7 +40,7 @@ import '../../services/history_manager.dart';
 import '../../services/piece_landing.dart';
 import '../canvas/active_stroke_overlay.dart';
 import '../canvas/canvas_selection_layer.dart'
-    show SelectionNudge, SelectionPillRows;
+    show CanvasShapeAsked, SelectionNudge, SelectionPillRows;
 import '../../services/layer_pose_paint.dart';
 import '../dialogs/unread_cel_window.dart';
 import 'brush_canvas_panel.dart';
@@ -121,6 +121,7 @@ class MainCanvasBrushHost extends StatefulWidget {
     this.shapeFillDabsFor,
     this.shapeFillRangeFor,
     this.onSelectionMaskOptionsChanged,
+    this.shapeAsked,
     this.selectionPillRows,
     this.selectionNudge,
     this.transformOptions,
@@ -345,6 +346,9 @@ class MainCanvasBrushHost extends StatefulWidget {
   /// Forwarded to [BrushCanvasPanel] (R26 · I-165): where the pill turns
   /// the select tile's mask knobs.
   final ValueChanged<SelectionMaskOptions>? onSelectionMaskOptionsChanged;
+
+  /// Forwarded to [BrushCanvasPanel]: the shape the canvas is asked for.
+  final CanvasShapeAsked? shapeAsked;
 
   /// Forwarded to [BrushCanvasPanel]: the rows the pill under a finished
   /// selection lays out right of its own four (I-191).
@@ -744,6 +748,7 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
       shapeFillDabsFor: widget.shapeFillDabsFor,
       shapeFillRangeFor: widget.shapeFillRangeFor,
       onSelectionMaskOptionsChanged: widget.onSelectionMaskOptionsChanged,
+      shapeAsked: widget.shapeAsked,
       selectionPillRows: widget.selectionPillRows,
       selectionNudge: widget.selectionNudge,
       transformOptions: widget.transformOptions,
