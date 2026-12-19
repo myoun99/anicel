@@ -18,12 +18,14 @@ void main() {
 
   test('🚨a ticket names the lanes its land waits for — and none when it '
       'lands alone', () {
-    final turn = script.codeOf('land_turn');
-    final alone = at(turn, r'if [ -n "$ALONE" ]; then : >"$line/$ticket"');
+    expect(at(script.codeOf('land_turn'), r'ticket_names "$line/$ticket"'),
+        isNot(-1));
+    final names = script.codeOf('ticket_names');
+    final alone = at(names, r'if [ -n "$ALONE" ]; then : >"$1"');
     expect(alone, isNot(-1));
     expect(
-      turn[alone],
-      contains(r'''else printf '%s\n' "${NAMES[@]}" >"$line/$ticket"'''),
+      names[alone],
+      contains(r'''else printf '%s\n' "${NAMES[@]}" >"$1"'''),
     );
   });
 
@@ -94,25 +96,45 @@ void main() {
         reason: 'a lane already in the bundle is not taken twice');
   });
 
-  test('🚨a land told it is back in the line names nothing on its ticket '
-      'before the note is gone, and lands alone', () {
+  test('🚨a land told it is back in the line writes its ticket before the '
+      'note is gone — and lands alone what was left out, or what was taken '
+      'by a land whose gates could not run', () {
     final told = script.codeOf('told_what_was_taken');
     final waits = at(
       told,
       r'if ! grep -qx end "$told" && kill -0 "$by" 2>/dev/null; then '
       'return 1; fi',
     );
-    final alone = told.indexWhere((line) => line.trim() == 'ALONE=1');
-    final blank = at(told, r': >"$ticket"');
+    final unmeasured =
+        at(told, r'! grep -qx unmeasured "$told" || ALONE=1');
+    final leftOut = at(told, r'if grep -qxF "left out $name" "$told"; then');
+    final names = at(told, r'ticket_names "$ticket"');
     final gone = at(told, r'rm -f "$told"');
-    expect([waits, alone, blank, gone], everyElement(isNot(-1)));
-    expect(blank, greaterThan(alone));
-    expect(gone, greaterThan(blank),
-        reason: 'a taker in between finds a note, or a ticket naming none');
+    expect([waits, unmeasured, leftOut, names, gone],
+        everyElement(isNot(-1)));
+    expect(told[leftOut + 1].trim(), 'ALONE=1');
+    expect(
+      [for (final line in told) if (line.contains('ALONE=1')) line].length,
+      2,
+      reason: 'not reached by a land that ended, it goes back by name',
+    );
+    expect(names, greaterThan(leftOut));
+    expect(gone, greaterThan(names),
+        reason: 'a taker in between finds a note, or the ticket as it is');
     final ends = at(told, 'land_said');
     expect(ends, isNot(-1));
     expect(told[ends + 1].trim(), 'exit 0');
-    expect(ends, lessThan(alone), reason: 'nothing left, it ends there');
+    expect(ends, lessThan(names), reason: 'nothing left, it ends there');
+    // What the told reads, the taker wrote.
+    expect(
+      at(script.codeOf('tell_the_taken'),
+          r'[ -z "$UNMEASURED" ] || told+=(unmeasured)'),
+      isNot(-1),
+    );
+    final green = script.codeOf('stack_is_green');
+    final marked = green.indexWhere((line) => line.trim() == 'UNMEASURED=1');
+    expect(marked, isNot(-1));
+    expect(at(green, 'die "the gates could not run'), marked + 1);
   });
 
   test('a land ends 0 only when every lane it was asked for landed', () {

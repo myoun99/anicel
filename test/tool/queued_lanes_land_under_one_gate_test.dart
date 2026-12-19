@@ -7,8 +7,8 @@ import '../helpers/lane_script.dart';
 /// 🧺A BUNDLE (card queued-lanes-land-under-one-gate, 관제 2026-11-17 for
 /// 유저 「할수있는거 최대한하자」): `lane.sh land <a> <b> …` stacks the lanes
 /// queued together and runs the gates once, on the top; red, it halves the
-/// stack down to the first red lane, lands the lanes before it and bundles
-/// the rest again without it. What it DOES is run by hand in scratch
+/// stack down to the first red lane, lands each green half where it is
+/// found and bundles the rest again without the red one. What it DOES is run by hand in scratch
 /// repositories (tool/lane_test.sh, 「1 A BUNDLE」); this holds each step in
 /// its place, as the single land's are held.
 void main() {
@@ -65,6 +65,41 @@ void main() {
         reason: 'copies are looked for past the nearest lane it holds');
   });
 
+  // 12-20, card a-green-half-waits-for-the-whole-search: a land killed
+  // under its gates left every lane it had stacked holding the ones before
+  // it, and the land of one of them alone took those into the trunk.
+  test('🚨what a bundle laid a lane on is written as it is laid, asked where '
+      'its own commits start, and goes with the lane', () {
+    final stack = script.codeOf('stack_bundle');
+    final written = at(stack, r'update-ref "$(below_ref "$name")" "$base"');
+    final rebased = at(stack, r'rebase --onto "$base" "${BELOW[$i]}"');
+    final moved = at(stack, r'base="$(git -C "$p" rev-parse HEAD)"');
+    expect([written, rebased, moved], everyElement(isNot(-1)));
+    expect(written, greaterThan(rebased), reason: 'of a lane that rebased');
+    expect(written, lessThan(moved), reason: 'what is under it, not itself');
+    expect(
+      at(script.codeOf('own_base'), r'"$(below_ref "${lane#work/}")"'),
+      isNot(-1),
+    );
+    for (final leaves in ['lanes_landed', 'cmd_drop']) {
+      expect(
+        at(script.codeOf(leaves), r'update-ref -d "$(below_ref "$name")"'),
+        isNot(-1),
+        reason: leaves,
+      );
+    }
+  });
+
+  test('🚨a stamp does not stand for a lane that sits on others the trunk '
+      'does not hold', () {
+    final land = script.codeOf('cmd_land');
+    final below = at(land, r'below="$(own_base "work/$name")"');
+    final asked = at(land, r'merge-base --is-ancestor "$below" "$TRUNK"; then');
+    expect([below, asked], everyElement(isNot(-1)));
+    expect(below, lessThan(asked));
+    expect(asked, lessThan(at(land, 'not measured again')));
+  });
+
   test('a stack is measured by the land\'s own gates, and only a gate\'s own '
       'refusal reads as red — one that could not run stops the land', () {
     final green = script.codeOf('stack_is_green');
@@ -76,13 +111,30 @@ void main() {
     expect(stops, greaterThan(alive));
   });
 
-  test('the first red lane is found by halving, past the last green', () {
-    final halving = script.codeOf('first_red');
-    expect(
-      at(halving, r'if stack_is_green "$mid"; then lo=$(( mid + 1 )); '
-          r'else hi=$mid; fi'),
-      isNot(-1),
-    );
+  test('🚨the first red lane is found by halving, and a green half lands '
+      'before the next run of the gates', () {
+    final halving = script.codeOf('land_up_to_the_red');
+    final asked = at(halving, r'if stack_is_green "$mid"; then');
+    final lands = at(halving, r'land_stack "$mid"');
+    final on = at(halving, r'bundle_goes_on_past "$mid"');
+    final past = at(halving, r'red=$(( red - mid - 1 ))');
+    final back = halving.indexWhere((line) => line.trim() == r'red=$mid');
+    expect([asked, lands, on, past, back], everyElement(isNot(-1)));
+    expect(lands, asked + 1, reason: 'measured, it waits for nothing');
+    expect(on, greaterThan(lands));
+    expect(past, greaterThan(on));
+    expect(back, greaterThan(past));
+    final bundle = script.codeOf('land_bundle');
+    final searched =
+        bundle.indexWhere((line) => line.trim() == 'land_up_to_the_red');
+    final refused = at(bundle, r'REFUSED+=("${BUNDLE[0]}")');
+    expect([searched, refused], everyElement(isNot(-1)));
+    expect(refused, greaterThan(searched));
+    final goesOn = script.codeOf('bundle_goes_on_past');
+    for (final list in ['BUNDLE', 'BELOW', 'ORIG', 'HEADS']) {
+      expect(at(goesOn, '$list=("\${$list[@]:\$from}")'), isNot(-1),
+          reason: 'the four say the same lanes');
+    }
   });
 
   test('🚨what lands was measured: refusal 7 for every lane of the stack, '

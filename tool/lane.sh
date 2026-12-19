@@ -601,8 +601,9 @@ cmd_drop() {
   git -C "$ROOT" worktree prune
   git -C "$ROOT" branch -D "$branch" 2>/dev/null
   # Its stamp goes with it: a lane opened later under the same name is
-  # another lane.
+  # another lane. So does what a bundle laid it on.
   git -C "$ROOT" update-ref -d "$(gate_ref "$name")" 2>/dev/null
+  git -C "$ROOT" update-ref -d "$(below_ref "$name")" 2>/dev/null
   echo "dropped $branch"
 }
 
@@ -1475,9 +1476,7 @@ land_turn() {
   local line="$turn.line" ticket holder told=
   mkdir -p "$line" "$turn.taken"
   ticket="$(date +%s)-$$"
-  # The ticket names the lanes this land waits to land (THE LINE IS A
-  # BUNDLE, below); a land that lands alone names none.
-  if [ -n "$ALONE" ]; then : >"$line/$ticket"; else printf '%s\n' "${NAMES[@]}" >"$line/$ticket"; fi
+  ticket_names "$line/$ticket"
   # shellcheck disable=SC2064
   trap "rm -f '$line/$ticket' '$turn.taken/$ticket'" EXIT
   while :; do
@@ -1508,6 +1507,12 @@ land_turn() {
   # The lands whose lanes it takes are told before the turn is free.
   # shellcheck disable=SC2064
   trap "tell_the_taken; give_turn_back '$turn'" EXIT
+}
+
+# The ticket $1 names the lanes this land waits to land (THE LINE IS A
+# BUNDLE, below); a land that lands alone names none.
+ticket_names() {
+  if [ -n "$ALONE" ]; then : >"$1"; else printf '%s\n' "${NAMES[@]}" >"$1"; fi
 }
 
 # The oldest ticket in the line at $1 of a waiter that lives; a dead
@@ -1570,9 +1575,13 @@ cmd_land() {
   # not moved from under it — the tree that merges is the tree that was
   # measured, and measuring it again would say the same. Save refusal 8:
   # on another machine's GPU it may not (the header).
-  local head; head="$(git -C "$p" rev-parse HEAD)"
+  # Nor does it stand for a lane that sits on others a bundle never landed:
+  # they were measured with it, and nobody asked for them.
+  local head below; head="$(git -C "$p" rev-parse HEAD)"
+  below="$(own_base "work/$name")"
   if [ "$(gated_at "$name")" = "$head" ] \
-    && git -C "$p" merge-base --is-ancestor "$TRUNK" HEAD; then
+    && git -C "$p" merge-base --is-ancestor "$TRUNK" HEAD \
+    && git -C "$p" merge-base --is-ancestor "$below" "$TRUNK"; then
     echo "lane: work/$name was gated at ${head:0:10} and sits on $TRUNK as it stands — not measured again, save refusal 8"
     # The stamp says nothing of where it was made: a lane gated and landed
     # here pays one more run of the crate (minutes) — rare, since this
@@ -1581,11 +1590,10 @@ cmd_land() {
     unmoved_since "$p" "$head" land
   else
     echo "lane: rebasing work/$name onto $TRUNK"
-    local below; below="$(own_base "work/$name")"
     if [ "$below" = "$(git -C "$ROOT" merge-base "$TRUNK" "work/$name")" ]; then
       git -C "$p" rebase "$TRUNK" >/dev/null 2>&1
     else
-      echo "lane: work/$name sat on a lane that has landed — its own commits alone, from ${below:0:10}"
+      echo "lane: work/$name sat on another lane — its own commits alone, from ${below:0:10}"
       git -C "$p" rebase --onto "$TRUNK" "$below" >/dev/null 2>&1
     fi || die "REBASE CONFLICT in $p
   Resolve it IN THE REBASE, commit by commit: fix the files, \`git -C $p add\`
@@ -1621,6 +1629,7 @@ lanes_landed() {
     git -C "$ROOT" branch -d "work/$name" 2>/dev/null
     # The stamp was for the lane that just merged; the name is free again.
     git -C "$ROOT" update-ref -d "$(gate_ref "$name")" 2>/dev/null
+    git -C "$ROOT" update-ref -d "$(below_ref "$name")" 2>/dev/null
   done
   echo "lane: $TRUNK is now $(git -C "$ROOT" rev-parse --short HEAD)"
   # ⛔NOBODY IS THERE TO ANSWER A LOGIN. A land runs unattended, and with no
@@ -1722,10 +1731,10 @@ trunk_resolved() {
 # before it, so the last holds them all, and ONE run of the gates on it
 # stands for the stack. Green, master fast-forwards to it. Red, the stack is
 # halved — the gates run on the middle lane, which holds every lane up to it
-# — down to the first lane whose stack is red: the lanes before it land, it
-# is refused, and the lanes after it are bundled again without it. A lane
-# that does not rebase onto the ones before it is left out as it was, to
-# land alone, where its conflict is resolved.
+# — down to the first lane whose stack is red: each green half lands where
+# it is found, the red lane is refused, and the lanes after it are bundled
+# again without it. A lane that does not rebase onto the ones before it is
+# left out as it was, to land alone, where its conflict is resolved.
 # The refusals hold for every lane of it — 1 (each is a worktree), 2 (none
 # is removed before the merge that holds it), 4 (master moves last), 7 (each
 # is unmoved since its stack was measured) — and 3 and 8 for the stack,
@@ -1739,6 +1748,8 @@ trunk_resolved() {
 # unless it was sent stacked on another lane:
 #   · on a lane earlier in the same bundle — $2… are those lanes' heads as
 #     they were sent: the nearest one it holds;
+#   · on the lanes a bundle laid it on and never landed, the bundle having
+#     ended first: the commit that bundle laid it on (below_ref);
 #   · on a lane that has landed since — its commits are on the trunk as
 #     copies, each with its author, author's time and subject: the run of
 #     the lane's first commits that are.
@@ -1750,7 +1761,7 @@ trunk_resolved() {
 own_base() {
   local lane="$1" below c landed; shift
   below="$(git -C "$ROOT" merge-base "$TRUNK" "$lane")"
-  for c in "$@"; do
+  for c in "$@" $(git -C "$ROOT" rev-parse -q --verify "$(below_ref "${lane#work/}")"); do
     if git -C "$ROOT" merge-base --is-ancestor "$c" "$lane" \
       && git -C "$ROOT" merge-base --is-ancestor "$below" "$c"; then
       below="$c"
@@ -1765,12 +1776,22 @@ own_base() {
   echo "$below"
 }
 
+# The ref that says which commit a bundle laid the lane $1 on.
+# 🚨A BUNDLE THAT ENDS BEFORE IT LANDS LEAVES ITS LANES STACKED (12-20, card
+# a-green-half-waits-for-the-whole-search): each branch holds every lane
+# before it, and a land of one of them alone took those into the trunk with
+# it — lanes nobody had asked to land, one of them dropped. Nothing is put
+# back: a land can be killed outright, and the lane's session may have
+# committed since. It is written before the gates run, read by own_base, and
+# goes with the lane; landed under, or rebased by hand, it says nothing more.
+below_ref() { echo "refs/lane-below/$1"; }
+
 # The bundle being landed: each lane, the commit its own commits sit on, the
 # commit it held when the land began, and the one its stack was measured at.
 BUNDLE=() BELOW=() ORIG=() HEADS=() LANDED=() REFUSED=() LEFT_OUT=()
 
 land_bundle() {
-  local name first t
+  local name t
   for name in "$@"; do
     BUNDLE+=("$name")
     BELOW+=("$(own_base "work/$name" ${ORIG[@]+"${ORIG[@]}"})")
@@ -1785,16 +1806,21 @@ land_bundle() {
       land_stack "$t"
       break
     fi
-    first_red
-    first=$FIRST_RED
-    [ "$first" -eq 0 ] || land_stack $(( first - 1 ))
-    REFUSED+=("${BUNDLE[$first]}")
-    echo "lane: work/${BUNDLE[$first]} is red on the lanes before it — refused; its gates' logs: $(lane_path "${BUNDLE[$first]}")/build"
+    land_up_to_the_red
+    REFUSED+=("${BUNDLE[0]}")
+    echo "lane: work/${BUNDLE[0]} is red on the lanes before it — refused; its gates' logs: $(lane_path "${BUNDLE[0]}")/build"
     # The lanes after it, bundled again: their own commits sit on its.
-    BUNDLE=("${BUNDLE[@]:$(( first + 1 ))}")
-    BELOW=("${BELOW[@]:$(( first + 1 ))}")
-    ORIG=("${ORIG[@]:$(( first + 1 ))}")
+    bundle_goes_on_past 0
   done
+}
+
+# The bundle without its lanes up to the one at $1, landed or refused.
+bundle_goes_on_past() {
+  local from=$(( $1 + 1 ))
+  BUNDLE=("${BUNDLE[@]:$from}")
+  BELOW=("${BELOW[@]:$from}")
+  ORIG=("${ORIG[@]:$from}")
+  HEADS=("${HEADS[@]:$from}")
 }
 
 # Rebases each lane of the bundle onto the one before it, the first onto the
@@ -1810,6 +1836,7 @@ stack_bundle() {
     p="$(lane_path "$name")"
     require_worktree "$p"
     if git -C "$p" rebase --onto "$base" "${BELOW[$i]}" >/dev/null 2>&1; then
+      git -C "$ROOT" update-ref "$(below_ref "$name")" "$base"
       kept+=("$name")
       below+=("$base")
       orig+=("${ORIG[$i]}")
@@ -1846,6 +1873,7 @@ stack_is_green() {
   if ! grep -q "analyze is not clean\|the architecture gate is red\|crate's tests are red\|ran no test in\|has not downloaded every package" "$out"; then
     cat "$out" >&2
     rm -f "$out"
+    UNMEASURED=1
     die "the gates could not run on the stack up to work/$name — nothing more of the bundle lands"
   fi
   tail -5 "$out"
@@ -1853,17 +1881,26 @@ stack_is_green() {
   return 1
 }
 
-# The first lane of the bundle whose stack is red, into FIRST_RED, the whole
-# stack being red: halved down, a green stack moving the search past it. The
-# search ends just past the last green it measured, so the lanes before the
-# one it names stand on a stack measured green — never on one it guessed.
-first_red() {
-  local lo=0 hi=$(( ${#BUNDLE[@]} - 1 )) mid
-  while [ "$lo" -lt "$hi" ]; do
-    mid=$(( (lo + hi) / 2 ))
-    if stack_is_green "$mid"; then lo=$(( mid + 1 )); else hi=$mid; fi
+# Brings the first lane whose stack is red to the head of the bundle, the
+# whole stack being red: halved down, and each green half lands then and
+# there — measured, it waits for nothing the search has still to ask. The
+# lanes after it sit on it already: the trunk moves up to where they are.
+# ↩️The halves landed once the search was over (관제 12-20, card
+# a-green-half-waits-for-the-whole-search): four lanes, two of them what
+# that night's build waited for, were green at 04:08, and were to merge
+# two runs of an hour later.
+land_up_to_the_red() {
+  local red=$(( ${#BUNDLE[@]} - 1 )) mid
+  while [ "$red" -gt 0 ]; do
+    mid=$(( red / 2 ))
+    if stack_is_green "$mid"; then
+      land_stack "$mid"
+      bundle_goes_on_past "$mid"
+      red=$(( red - mid - 1 ))
+    else
+      red=$mid
+    fi
   done
-  FIRST_RED=$lo
 }
 
 # Lands the lanes of the bundle up to the one at $1, whose stack was
@@ -1899,8 +1936,12 @@ land_stack() {
 # as its own land would have: landed — said, and 0 (the taker cleared its
 # worktree as any landed lane's); refused — said, and 1: the stack that
 # refused it is the trunk now under it, the very tree its own land would
-# measure; left out, or not reached when the taker ended — back in the line
-# on the ticket it had, to land ALONE, where its conflict is resolved.
+# measure; left out — back in the line on the ticket it had, to land ALONE,
+# where its conflict is resolved; not reached when the taker ended — back in
+# the line by name, for the next land to take (↩️alone too, till 12-20: a
+# land killed sent each lane it had taken to an hour of its own). ⚠️Alone as
+# well when the taker ended because its gates could not run: what stops them
+# may be a lane of that bundle, and together it would end every land in turn.
 # ⚠️A TICKET NAMES ITS LANES, AND ONE THAT NAMES NONE IS NOT TAKEN: a land
 # back to land alone writes none, and so did every lane.sh before this one —
 # the lands already waiting when it landed run on as they were read (the
@@ -1910,7 +1951,7 @@ land_stack() {
 # The lanes this land was asked for, those it still waits to land, those it
 # took from the line and the tickets they waited on, and whether it lands
 # alone.
-ASKED=() NAMES=() TAKEN=() TAKEN_TICKETS=() ALONE=
+ASKED=() NAMES=() TAKEN=() TAKEN_TICKETS=() ALONE= UNMEASURED=
 
 # Whether $1 is one of the names after it.
 named_in() {
@@ -1961,6 +2002,7 @@ tell_the_taken() {
     elif named_in "$name" ${LEFT_OUT[@]+"${LEFT_OUT[@]}"}; then told+=("left out $name")
     fi
   done
+  [ -z "$UNMEASURED" ] || told+=(unmeasured)
   told+=("$TRUNK $(git -C "$ROOT" log --oneline -1 "$TRUNK")" end)
   for ticket in "${TAKEN_TICKETS[@]}"; do
     printf '%s\n' "${told[@]}" >>"$HELD_TURN.taken/$ticket"
@@ -1970,9 +2012,11 @@ tell_the_taken() {
 # A land whose lanes were taken reads what became of them from $1 once the
 # land that took them has ended — 1 while it still lands. What landed or was
 # refused is said, and a land with nothing left ends there; the rest wait in
-# the line again on the ticket $2, to land alone.
+# the line again on the ticket $2, by name or to land alone (THE LINE IS A
+# BUNDLE, above).
 told_what_was_taken() {
   local told="$1" ticket="$2" by name left=()
+  ! grep -qx unmeasured "$told" || ALONE=1
   by="$(sed -n 's/^taken by //p' "$told" | head -1)"
   if ! grep -qx end "$told" && kill -0 "$by" 2>/dev/null; then return 1; fi
   for name in "${NAMES[@]}"; do
@@ -1985,9 +2029,10 @@ told_what_was_taken() {
     else
       [ -f "$(lane_path "$name")/.git" ] || die "work/$name's worktree is gone — the land that took it ended without saying what became of it; $TRUNK's log says whether it landed"
       if grep -qxF "left out $name" "$told"; then
+        ALONE=1
         echo "lane: work/$name does not rebase onto the lanes before it in the bundle of the land that took it — back in the line, to land alone"
       else
-        echo "lane: the land that took work/$name ended before it was landed — back in the line, to land alone"
+        echo "lane: the land that took work/$name ended before it was landed — back in the line${ALONE:+, to land alone}"
       fi
       left+=("$name")
     fi
@@ -1997,9 +2042,8 @@ told_what_was_taken() {
     exit 0
   fi
   NAMES=("${left[@]}")
-  ALONE=1
-  # Its ticket names nothing before it is free to be taken again.
-  : >"$ticket"
+  # Its ticket says what it waits for before it is free to be taken again.
+  ticket_names "$ticket"
   rm -f "$told"
 }
 

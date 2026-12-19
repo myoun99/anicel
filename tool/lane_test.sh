@@ -168,6 +168,12 @@
 # very gap — and the next receive lands it. ⚠️A land whose delete holds no
 # lease fails 4 of the 6 there, and section D2 none: it takes the new
 # offer off, and nothing lands it.
+# 🆕And the green half (2026-12-20, a-green-half-waits-for-the-whole-search
+# — section 4, 355 checks in all): each green half of a red bundle merges
+# before the next run of the gates; a land killed under them leaves the
+# lanes it had taken to the next land's bundle, each landing its own
+# commits alone, a later one of its session's with them; and gates that
+# could not run send them on one by one, as before.
 #
 # usage: bash tool/lane_test.sh [<another lane.sh to try>]
 SCRIPT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lane.sh}"
@@ -1240,19 +1246,25 @@ say "3 THE LINE IS A BUNDLE: the land that takes the turn takes the lanes waitin
 # comes into the line, in that order; then it lets go, and the lands run to
 # their end — and the land of the lane LATE names comes into the line once
 # the land that took the turn has taken the others. Each one's output is in
-# $E/land_<lane>.txt.
+# $E/land_<lane>.txt. With KILL_TAKER, the land that took the turn is killed
+# outright once its gates run.
 in_line() {
-  local name pids=() holder
+  local name pids=() holder g0
   sleep 300 & holder=$!
   mkdir -p "$T"; echo "$holder" > "$T/pid"
   for name in "$@"; do
     ( out "$E/home" land "$name" > "$E/land_$name.txt" ) & pids+=($!)
-    for _ in $(seq 1 80); do grep -qx "$name" "$T.line"/* 2>/dev/null && break; sleep 0.25; done
+    for _ in $(seq 1 1200); do grep -qx "$name" "$T.line"/* 2>/dev/null && break; sleep 0.25; done
     sleep 1
   done
+  g0=$(gates_run)
   kill "$holder" 2>/dev/null; rm -rf "$T"
+  if [ -n "${KILL_TAKER:-}" ]; then
+    for _ in $(seq 1 1200); do [ "$(gates_run)" -gt "$g0" ] && break; sleep 0.25; done
+    kill -9 "$(cat "$T/pid")"
+  fi
   if [ -n "${LATE:-}" ]; then
-    for _ in $(seq 1 120); do [ -n "$(ls "$T.taken" 2>/dev/null)" ] && break; sleep 0.25; done
+    for _ in $(seq 1 1200); do [ -n "$(ls "$T.taken" 2>/dev/null)" ] && break; sleep 0.25; done
     ( out "$E/home" land "$LATE" > "$E/land_$LATE.txt" ) & pids+=($!)
   fi
   wait "${pids[@]}"
@@ -1324,6 +1336,59 @@ check "master holds the taker's lane and the ones that landed alone, not the red
 check "four runs of the gates in all" "$(( $(gates_run) - G0 ))" 8
 check "nothing is left in the line" "$(find "$T.line" "$T.taken" -type f 2>/dev/null | wc -l | tr -d ' ')" 0
 quiet "$E/home" drop rr
+
+say "4 A GREEN HALF LANDS AT ONCE, AND A TAKER KILLED LEAVES NO LANE WITH ANOTHER'S COMMITS"
+# (관제 12-20, card a-green-half-waits-for-the-whole-search: four lanes of
+# eight were green at 04:08 and were to merge two runs of an hour later.)
+for n in 1 2 3 4; do quiet "$E/home" open "g$n"; done
+for n in 1 2 3; do commit "$HW/lane-g$n" "g$n.txt" "g$n"; done
+commit "$HW/lane-g4" breaks.txt "g4 breaks the build"
+G0=$(gates_run)
+O=$(LANE_TEST_FLUTTER=red_with out "$E/home" land g1 g2 g3 g4)
+has "the green half merges before the next run of the gates" "${O%%up to work/g3*}" "merged g1 g2 ->"
+has "then the lanes after it, as they are measured" "$O" "merged g3 ->"
+has "the red one is refused" "$O" "refused, red — g4"
+has "and the land says what became of each" "$O" "landed — g1 g2 g3"
+check "the top (red), g1 g2, g3: three runs of the gates in all" "$(( $(gates_run) - G0 ))" 6
+check "master holds them in their order" "$(git -C "$E/home" log --format=%s -3 master | tr '\n' ' ')" "g3 g2 g1 "
+quiet "$E/home" drop g4
+# A land killed outright, or a stopped task, runs no trap: no word is left
+# for the lands it took from, and their lanes are left stacked as it laid
+# them. k1's own land is the one killed, and its lane is dropped after.
+for n in 1 2 3; do quiet "$E/home" open "k$n"; commit "$HW/lane-k$n" "k$n.txt" "k$n"; done
+LANE_TEST_SLOW=12 KILL_TAKER=1 in_line k1 k2 k3
+K2=$(cat "$E/land_k2.txt"); K3=$(cat "$E/land_k3.txt")
+has "a lane the killed land had not landed is back in the line" "$K2" "ended before it was landed — back in the line"
+check "master holds none of the killed land's own lane" "$(git -C "$E/home" log --format=%s master | grep -cx k1)" 0
+check "nor its file" "$([ -e "$E/home/k1.txt" ] && echo there || echo gone)" gone
+has "the first of those left takes the other into its bundle" "$K2" "merged k2 k3 ->"
+has "which is told so" "$K3" "merged work/k3 in the bundle of the land that took it"
+check "each with its own commit alone" "$(git -C "$E/home" log --format=%s -3 master | tr '\n' ' ')" "k3 k2 g3 "
+check "nothing is left in the line" "$(find "$T.line" "$T.taken" -type f 2>/dev/null | wc -l | tr -d ' ')" 0
+check "the killed land's lane stays, for its own land or a drop" "$([ -f "$HW/lane-k1/.git" ] && echo there || echo gone)" there
+quiet "$E/home" drop k1
+# And a lane left so whose session went on: its later commit goes with it,
+# the others' do not — landed alone, and though it was gated as it stood.
+for n in 1 2; do quiet "$E/home" open "n$n"; commit "$HW/lane-n$n" "n$n.txt" "n$n"; done
+( LANE_TEST_SLOW=12 out "$E/home" land n1 n2 > "$E/land_n.txt" ) &
+for _ in $(seq 1 1200); do [ "$(git -C "$E/home" log --format=%s -2 work/n2 | tr '\n' ' ')" = "n2 n1 " ] && [ -s "$T/pid" ] && break; sleep 0.25; done
+kill -9 "$(cat "$T/pid")"; wait
+check "a land killed under its gates leaves its second lane on the first" "$(git -C "$E/home" log --format=%s -2 work/n2 | tr '\n' ' ')" "n2 n1 "
+commit "$HW/lane-n2" n2b.txt "n2 again"
+quiet "$E/home" gate n2
+O=$(out "$E/home" land n2)
+has "landed alone, it takes its own commits from where the bundle laid them" "$O" "its own commits alone"
+check "and those alone" "$(git -C "$E/home" log --format=%s -3 master | tr '\n' ' ')" "n2 again n2 k3 "
+check "nothing is kept of where it lay" "$(git -C "$E/home" for-each-ref refs/lane-below | grep -c 'lane-below/n2$')" 0
+quiet "$E/home" drop n1
+check "nor of a lane that was dropped" "$(git -C "$E/home" for-each-ref refs/lane-below | grep -cE 'lane-below/(k1|n1|g4)$')" 0
+# Gates that cannot run end the land that took the lanes, and together they
+# would end each one's after it: those go on alone, as before.
+for n in 1 2; do quiet "$E/home" open "u$n"; commit "$HW/lane-u$n" "u$n.txt" "u$n"; done
+LANE_TEST_ROOM=blind in_line u1 u2
+has "gates that could not run end the land" "$(cat "$E/land_u1.txt")" "the gates could not run on the stack"
+has "and the lanes it took wait to land alone" "$(cat "$E/land_u2.txt")" "back in the line, to land alone"
+quiet "$E/home" drop u1; quiet "$E/home" drop u2
 
 say "CARRY: commits master holds go onto release/<version> — picked in master's order, measured, then the branch moves and is pushed"
 git init -q --bare "$E/origin.git"
