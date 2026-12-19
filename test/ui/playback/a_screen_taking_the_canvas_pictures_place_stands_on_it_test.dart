@@ -398,12 +398,15 @@ void main() {
     final leftUp = PicturesLeftUp();
     final first = aRunOf(fill);
     final next = aRunOf(other);
+    final canvas = FrameOnCanvas();
+    addTearDown(canvas.dispose);
     await tester.pumpWidget(
       theCanvas(
         first,
         const ValueKey('first'),
         pictureUp: pictureUp,
         leftUp: leftUp,
+        stood: (canvas: canvas, stand: 'first'),
       ),
     );
     await upIn(tester, first);
@@ -413,9 +416,11 @@ void main() {
     // it, as the app's do — and the test is its GPU: drawn, a frame is not
     // up till it lets go.
     final finished = Completer<void>();
+    final opens = Completer<void>();
     final opener = debugOpenEngineScreen;
     addTearDown(() => debugOpenEngineScreen = opener);
     debugOpenEngineScreen = (_, width, height) async {
+      await opens.future;
       final surface = shownSurfaceOf(width, height);
       final id = shownScreens.length + 1;
       shownScreens[id] = surface;
@@ -426,6 +431,14 @@ void main() {
       );
     };
     const bigger = Size(8.0 * tileSize, 2.5 * tileSize);
+    await tester.runAsync(
+      () => next.pictures.make(frameOf(paper: true), shouldAbort: () => false),
+    );
+    expect(
+      next.pictures.has(frameOf(paper: true)),
+      isTrue,
+      reason: '⛔premise: its picture is there, as a run\'s is made ahead',
+    );
     await tester.pumpWidget(
       theCanvas(
         next,
@@ -433,8 +446,16 @@ void main() {
         pictureUp: pictureUp,
         leftUp: leftUp,
         size: bigger,
+        stood: (canvas: canvas, stand: 'next'),
       ),
     );
+    expect(
+      standsOn(canvas),
+      ('first', onItsWay: true),
+      reason: 'its picture there and its texture still to open, the playhead '
+          'stands where it stood for the picture left up (D7-2-Q4)',
+    );
+    opens.complete();
     expect(
       await settleAsync(
         tester,

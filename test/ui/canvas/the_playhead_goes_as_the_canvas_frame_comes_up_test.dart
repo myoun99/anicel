@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -70,7 +71,13 @@ void main() {
 
   /// The canvas on a cut with a drawing over frames 0–4 and another over
   /// the rest, both pictures made, standing on 0 with its frame up.
-  Future<EditorSessionManager> aCanvas(WidgetTester tester) async {
+  ///
+  /// Off the screen while [away] says so, as a canvas is whose tab is not
+  /// the one in front.
+  Future<EditorSessionManager> aCanvas(
+    WidgetTester tester, {
+    ValueListenable<bool>? away,
+  }) async {
     final session = EditorSessionManager(
       initialProject: createDefaultProject(),
     );
@@ -98,11 +105,16 @@ void main() {
         home: Scaffold(
           body: PlaybackClockMount(
             controller: session.playbackRig.playback,
-            child: EditorCanvasArea(
-              session: session,
-              brushToolState: tool,
-              cameraViewEnabled: camera,
-              cameraDimOpacity: dim,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: away ?? const AlwaysStoppedAnimation(false),
+              builder: (context, away, canvas) =>
+                  Offstage(offstage: away, child: canvas),
+              child: EditorCanvasArea(
+                session: session,
+                brushToolState: tool,
+                cameraViewEnabled: camera,
+                cameraDimOpacity: dim,
+              ),
             ),
           ),
         ),
@@ -181,6 +193,25 @@ void main() {
       ],
       List.filled(2, same(session.playheadCursors.waitsForThePicture)),
     );
+    await drain(tester);
+  });
+
+  testWidgets('a canvas off the screen, which no paint comes to, holds '
+      'nothing', (tester) async {
+    final away = ValueNotifier(false);
+    addTearDown(away.dispose);
+    final session = await aCanvas(tester, away: away);
+    final cursors = session.playheadCursors;
+    away.value = true;
+    await tester.pump();
+
+    session.frameScrub.scrubFrameIndex(5);
+    await theMoveLands(tester, session);
+    await tester.pump(const Duration(milliseconds: 16));
+
+    expect(session.currentFrameIndex, 5, reason: '⛔premise');
+    expect(cursors.cutFrame.value, 5);
+    expect(cursors.waitsForThePicture.value, isFalse);
     await drain(tester);
   });
 
