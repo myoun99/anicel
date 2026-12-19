@@ -42,6 +42,34 @@ void main() {
         '"options":[{"key":"a","label":"A안"},{"key":"b","label":"B안"}],'
         '"recommend":"a","ts":"2026-08-31T02:00:00Z"}';
 
+    // 관제 2026-12-19 (a-withdrawn-question-still-reads-as-open): 「유저가
+    // 답한 것과 거둔 것은 페이지에서도 갈려 보여야 한다(거둔 질문은 「답」이
+    // 아니다)」.
+    test('🚨a question taken back wears 거둠 — its writer\'s reason, no form '
+        'and no 답함', () {
+      const back = '{"id":"W-Q1","at":"취소","note":"다른 카드로 옮겼다",'
+          '"ts":"2026-08-31T03:00:00Z"}';
+      const answered = '{"id":"W-Q1","answer":"b","ts":"2026-08-31T03:00:00Z"}';
+      const taken = '<span class="chip">거둠</span>';
+      const given = '<span class="chip ok">답함</span>';
+      const waiting = '<span class="chip run">대기</span>';
+
+      final asked = page([origin, question('decision')]);
+      expect(asked, contains(waiting));
+
+      final withdrawn = page([origin, question('decision'), back]);
+      expect(withdrawn, contains(taken));
+      expect(withdrawn, contains('다른 카드로 옮겼다'));
+      expect(withdrawn, isNot(contains('name="ans-W-Q1"')));
+      expect(withdrawn, isNot(contains(given)));
+      expect(withdrawn, isNot(contains(waiting)));
+
+      final said = page([origin, question('decision'), answered]);
+      expect(said, contains(given));
+      expect(said, contains('→ B안'));
+      expect(said, isNot(contains(taken)));
+    });
+
     for (final kind in ['item', 'decision']) {
       test('🚨a $kind card with options draws RADIOS, not a row', () {
         final html = page([origin, question(kind)]);

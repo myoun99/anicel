@@ -1395,6 +1395,11 @@ String lastSection(BoardCard e) {
   for (var i = e.log.length - 1; i >= 0; i--) {
     final name = stageName(e, i);
     if (!kSection.containsKey(name)) continue;
+    // A question taken back holds its card nowhere. 🧪I-226 (12-19): ended,
+    // then asked, and the question withdrawn — its 「질문」 line was still the
+    // card's last word, so the card read as 답할 것 here and as 완료 on the
+    // page, and the one live question in it stood on neither.
+    if (e.log[i].ask case final q? when withdrawn(q)) continue;
     // ⏱🚨★★★하는 중 IS A CLAIM WITH A SHELF LIFE, and that is the whole
     // reason it can exist at all (유저 2026-08-31: 「해당 카드에 대한 작업을
     // 시작할 때 해당 세션이 작업자로서 자기 이름 기록하는 곳에 기록하고 …
@@ -1577,6 +1582,35 @@ List<String> checksWaiting(BoardCard e) {
 /// panel.
 bool cardAsks(BoardCard c) => c.options.isNotEmpty || c.kind == 'decision';
 
+/// Whether question [q] was put away with NO ANSWER — the writer took it back
+/// (취소), closed it (완료: folded into another, or no longer worth asking),
+/// or an old line archived it.
+///
+/// 🚨★★★IT ASKS NOBODY, AND IT IS NOT ANSWERED EITHER (card
+/// a-withdrawn-question-still-reads-as-open, 2026-12-19). The board read one
+/// field, `answer`, for both: a question taken back stood in its card's open
+/// questions for good, and the way round it was to write 「거둠 — 유저 답
+/// 아님」 into the field that holds the user's own words
+/// (fx-masks-and-mattes-Q3, 12-17).
+///
+/// ⚠️Its own last place word, read here and not off `state` alone: a card's
+/// section is being worked out ([lastSection]) while its question may not be
+/// placed yet. A question inside this one is that one's word, not its own.
+/// ⚠️Asked again after it was taken back, the newer word stands.
+bool withdrawn(BoardCard q) {
+  if (q.answer != null) return false;
+  if (q.state == 'archived' || q.state == 'deleted') return true;
+  for (var i = q.log.length - 1; i >= 0; i--) {
+    if (q.log[i].ask != null) continue;
+    final section = kSection[stageName(q, i)];
+    if (section != null) return section == 'archived';
+  }
+  return false;
+}
+
+/// Whether question [q] still waits on the user.
+bool stillAsked(BoardCard q) => q.answer == null && !withdrawn(q);
+
 /// Whether an answered question is STILL only a question — no 대분류 has
 /// moved it into a work column since.
 ///
@@ -1637,8 +1671,12 @@ Map<String, String> endedCards(List<BoardCard> cards) => {
     };
 
 /// Whether a card folded into [host] is drawn: [host] stands on the board
-/// itself — not ended ([ended], from [endedCards]) and not folded into
-/// another card.
+/// itself — not ended ([ended], from [endedCards], and as the page reads an
+/// ending, [hasEnded]) and not folded into another card.
+///
+/// ⚠️Both endings: a question asked of a card that had already ended is its
+/// last word, which stands the card in 답할 것 for [endedCards] while the page
+/// still draws it finished — and the question with it, for nobody.
 ///
 /// 🚨ONE ANSWER for the folds that put a card inside another
 /// ([standQuestionsOfCardsOffTheBoard], [foldChecksIntoCards]) and for the
@@ -1646,7 +1684,9 @@ Map<String, String> endedCards(List<BoardCard> cards) => {
 /// that decided it its own way could fold a card where the gate says nothing
 /// is drawn.
 bool drawsWhatFoldsIn(BoardCard host, Map<String, String> ended) =>
-    !ended.containsKey(host.id) && host.foldedInto == null;
+    !ended.containsKey(host.id) &&
+    !hasEnded(statusOf(host)) &&
+    host.foldedInto == null;
 
 void foldQuestionsIntoCards(Map<String, BoardCard> byId, [DateTime? now]) {
   for (final q in byId.values.toList()) {
@@ -2089,6 +2129,10 @@ BoardStatus statusOf(BoardCard e) {
   return _statusOfSection(e.state) ?? BoardStatus.triage;
 }
 
+/// Whether a card standing at [status] is finished — drawn on no list of work.
+bool hasEnded(BoardStatus status) =>
+    status == BoardStatus.done || status == BoardStatus.canceled;
+
 /// 🆕「원하면 확인」 — a card whose waiting checks the AI handed to a person
 /// (`👤유저 확인 필요`): it waits on nobody, and the user ticks it if and
 /// when they like (유저 2026-11-16 via 관제, board
@@ -2111,8 +2155,9 @@ bool onTheShelf(BoardCard e) {
   return false;
 }
 
-/// The questions on this card nobody has answered yet, oldest first — and the
-/// card itself, when it is a question standing on its own.
+/// The questions on this card still waiting on the user, oldest first — and
+/// the card itself, when it is a question standing on its own. One taken back
+/// ([withdrawn]) waits on nobody.
 ///
 /// 🚨A QUESTION THAT STANDS ALONE IS STILL THE USER'S TO ANSWER (card
 /// a-question-whose-card-ended-falls-into-triage-not-the-users-answer-list,
@@ -2125,9 +2170,9 @@ bool onTheShelf(BoardCard e) {
 /// ↩️Until 10-02 the 답할 것 list read `cardAsks(e) && e.answer == null` as
 /// well; the axes round kept only the folded half.
 List<BoardCard> openQuestions(BoardCard e) => [
-      if (e.foldedInto == null && cardAsks(e) && e.answer == null) e,
+      if (e.foldedInto == null && cardAsks(e) && stillAsked(e)) e,
       for (final l in e.log)
-        if (l.ask != null && l.ask!.answer == null) l.ask!,
+        if (l.ask case final q? when stillAsked(q)) q,
     ];
 
 /// Whether the user has SAID something — a memo, an answer, words left on a
@@ -2165,8 +2210,7 @@ bool userSpokeLast(BoardCard e) {
 /// board.
 ({bool user, bool me, bool aiCheck}) turnOf(BoardCard e) {
   final status = statusOf(e);
-  final ended = status == BoardStatus.done || status == BoardStatus.canceled;
-  if (ended) return (user: false, me: false, aiCheck: false);
+  if (hasEnded(status)) return (user: false, me: false, aiCheck: false);
   return (
     user: openQuestions(e).isNotEmpty,
     me: userSpokeLast(e) || status == BoardStatus.triage,
