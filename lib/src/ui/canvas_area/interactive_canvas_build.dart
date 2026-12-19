@@ -1038,7 +1038,7 @@ class _InteractiveCanvasBuild {
       drawnLive: drawnLive,
       carriesTheOverlays: panelsView == null,
       stood: (
-        canvas: session.frameOnCanvas,
+        canvas: session.playheadCursors.canvas,
         stand: session.playheadCursors.stand,
       ),
       around: _state._laidWith(planes, (

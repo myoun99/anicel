@@ -117,7 +117,7 @@ void main() {
       await settleAsync(
         tester,
         () =>
-            identical(session.frameOnCanvas.screen?.standUp, cursors.stand) &&
+            identical(cursors.canvas.screen?.standUp, cursors.stand) &&
             !cursors.waitsForThePicture.value,
       ),
       isTrue,
@@ -161,7 +161,7 @@ void main() {
 
     letItGo();
     await tester.pump(const Duration(milliseconds: 16));
-    expect(session.frameOnCanvas.screen?.standUp, same(cursors.stand));
+    expect(cursors.canvas.screen?.standUp, same(cursors.stand));
     expect(cursors.cutFrame.value, 5);
     expect(cursors.waitsForThePicture.value, isFalse);
     await drain(tester);
@@ -197,7 +197,7 @@ void main() {
       /// The second drawing's picture is up just where the playhead is
       /// drawn on one of its frames.
       void together(String when) {
-        final up = session.frameOnCanvas.screen?.standUp as PlayheadStand?;
+        final up = cursors.canvas.screen?.standUp as PlayheadStand?;
         expect(up, isNotNull, reason: '⛔premise: the run is on the canvas');
         expect(
           cursors.cutFrame.value >= 5,

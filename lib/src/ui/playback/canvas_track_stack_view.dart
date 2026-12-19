@@ -46,6 +46,16 @@ typedef TrackStackRun = ({bool Function(int frame) frameIsThere});
 /// where the playhead stands as it is asked ([CanvasStand]).
 typedef TrackStackStands = ({FrameOnCanvas canvas, Object Function() stand});
 
+/// What the first unit of a frame, whose screen the others are laid on,
+/// brings its picture's view: what its unit lays around the picture, what
+/// is over it, and where the playhead stood for the frame
+/// ([FramePictureView.stood]).
+typedef _ScreenOfTheStack = ({
+  List<ScreenStackPart> Function(StackedScreen picture) around,
+  List<ShownOver> over,
+  CanvasStand? stood,
+});
+
 /// The parked-state canvas content — the multitrack display path.
 ///
 /// With NO active cut (a gap parking, UI-R9 #3) the canvas used to show a
@@ -265,14 +275,16 @@ class CanvasTrackStackView extends StatelessWidget {
         _pictureOf(
           first,
           view,
-          around: (picture) => _laidFirst(first, view, ratio, picture),
-          over: [
-            if (_nameTagsOf(first, view) case final tags?)
-              ShownGuest(tags, around: (tags, _) => [?tags]),
-            ShownParts(_overFirst(first, view)),
-            for (final unit in rest) _shownOn(unit, view, ratio),
-          ],
-          stood: stood,
+          screen: (
+            around: (picture) => _laidFirst(first, view, ratio, picture),
+            over: [
+              if (_nameTagsOf(first, view) case final tags?)
+                ShownGuest(tags, around: (tags, _) => [?tags]),
+              ShownParts(_overFirst(first, view)),
+              for (final unit in rest) _shownOn(unit, view, ratio),
+            ],
+            stood: stood,
+          ),
         ),
       ],
     );
@@ -381,14 +393,12 @@ class CanvasTrackStackView extends StatelessWidget {
   }
 
   /// [unit]'s picture, followed by its own view — kept by its cut's key in
-  /// this stack ([TrackStackPictureKey]) — laid [around] what its unit
-  /// lays with it, with what is [over] it.
+  /// this stack ([TrackStackPictureKey]) — on the [screen] the others are
+  /// laid on, or null for a guest of it.
   FramePictureView _pictureOf(
     _Unit unit,
     CanvasViewport view, {
-    List<ScreenStackPart> Function(StackedScreen picture)? around,
-    List<ShownOver> over = const [],
-    CanvasStand? stood,
+    _ScreenOfTheStack? screen,
   }) {
     final cut = unit.position.cut;
     final frame = unit.position.localFrameIndex;
@@ -413,9 +423,9 @@ class CanvasTrackStackView extends StatelessWidget {
       // a cut shows its last whole frame until the next one is
       // ([FramePictureView.wholeFrames]).
       laysWhatItMisses: run == null,
-      around: around,
-      over: over,
-      stood: stood,
+      around: screen?.around,
+      over: screen?.over ?? const [],
+      stood: screen?.stood,
     );
   }
 

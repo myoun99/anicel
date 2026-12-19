@@ -80,7 +80,7 @@ void main() {
     final screen = _AScreen()
       ..standHanded = session.playheadCursors.stand
       ..standUp = session.playheadCursors.stand;
-    session.frameOnCanvas.shownOn(screen);
+    session.playheadCursors.canvas.shownOn(screen);
     return screen;
   }
 
@@ -116,7 +116,7 @@ void main() {
     screen
       ..standUp = stand
       ..isOnItsWay = toCome;
-    session.frameOnCanvas.moved();
+    session.playheadCursors.canvas.moved();
   }
 
   testWidgets('with no canvas on the screen it goes at once', (tester) async {
@@ -235,11 +235,11 @@ void main() {
     final cursors = session.playheadCursors;
 
     goes(session, 5);
-    session.frameOnCanvas.awaitsTheFilm = true;
+    session.playheadCursors.canvas.awaitsTheFilm = true;
     await aFrame(tester, session, screen, handed: false);
     expect(cursors.cutFrame.value, 0);
 
-    session.frameOnCanvas.awaitsTheFilm = false;
+    session.playheadCursors.canvas.awaitsTheFilm = false;
     expect(cursors.cutFrame.value, 5);
   });
 
@@ -252,12 +252,12 @@ void main() {
       ..standHanded = cursors.stand
       ..standUp = cursors.stand;
 
-    session.frameOnCanvas.shownOn(second);
+    session.playheadCursors.canvas.shownOn(second);
     goes(session, 5);
-    session.frameOnCanvas.letGoOf(first);
+    session.playheadCursors.canvas.letGoOf(first);
     expect(cursors.cutFrame.value, 0);
 
-    session.frameOnCanvas.letGoOf(second);
+    session.playheadCursors.canvas.letGoOf(second);
     expect(cursors.cutFrame.value, 5);
   });
 

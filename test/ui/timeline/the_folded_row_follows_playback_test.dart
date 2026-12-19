@@ -130,8 +130,13 @@ void main() {
     await tester.pump();
   }
 
-  Future<void> tick(WidgetTester tester) =>
-      tester.pump(const Duration(milliseconds: 42));
+  /// A frame of the film's, and one of the app's after it: the canvas's
+  /// picture of it is up, and the playhead drawn there (D7-2-Q4, 유저
+  /// 2026-12-19, `FrameOnCanvas`).
+  Future<void> tick(WidgetTester tester) async {
+    await tester.pump(const Duration(milliseconds: 42));
+    await tester.pump();
+  }
 
   /// Where the folded row's axis stands, in pixels.
   double origin(WidgetTester tester) =>
@@ -514,6 +519,7 @@ void main() {
     for (var i = 0; i < 40; i += 1) {
       await tick(tester);
     }
+
     expect(
       playback.position!.cutId,
       const CutId('b'),

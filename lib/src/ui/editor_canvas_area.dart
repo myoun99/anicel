@@ -793,7 +793,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     cameraView: ofTheRun && widget.cameraViewEnabled.value,
     run: ofTheRun ? (frameIsThere: session.playbackRig.frameIsThere) : null,
     stands: (
-      canvas: session.frameOnCanvas,
+      canvas: session.playheadCursors.canvas,
       stand: () => session.playheadCursors.stand,
     ),
     key: const ValueKey<String>('canvas-track-stack-view'),

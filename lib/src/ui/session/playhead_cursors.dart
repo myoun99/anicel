@@ -71,23 +71,24 @@ class PlayheadCursors {
     required SelectionAccess selection,
     required TimelineAccess timeline,
     required PlaybackRig playbackRig,
-    required FrameOnCanvas canvas,
   }) : _project = project,
        _selection = selection,
        _timeline = timeline,
-       _playbackRig = playbackRig,
-       _canvas = canvas {
+       _playbackRig = playbackRig {
     // Answered at construction, so a teardown never builds a channel only
     // to dispose it.
     sync();
-    _canvas.addListener(_draw);
+    canvas.addListener(_draw);
   }
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
   final TimelineAccess _timeline;
   final PlaybackRig _playbackRig;
-  final FrameOnCanvas _canvas;
+
+  /// The screen the canvas shows its frame on: what is drawn by the
+  /// playhead is drawn for the frame up there.
+  final FrameOnCanvas canvas = FrameOnCanvas();
 
   late final ValueNotifier<int> _cutFrame = ValueNotifier<int>(cutFrameNow());
   late final ValueNotifier<int?> _trackFrame = ValueNotifier<int?>(
@@ -245,14 +246,14 @@ class PlayheadCursors {
   /// to put up for it — handed its frame, or a frame of the app's made
   /// since and it was not. Null where what it shows is of none to come.
   PlayheadStand? _seen() {
-    final screen = _canvas.screen;
+    final screen = canvas.screen;
     final up = screen?.standUp;
     if (_toCome.isEmpty || screen == null || up == null) {
       return _stand;
     }
     final nothingToCome = identical(screen.standHanded, _stand)
         ? !screen.isOnItsWay
-        : _stand._aFramePassed && !_canvas.awaitsTheFilm;
+        : _stand._aFramePassed && !canvas.awaitsTheFilm;
     if (nothingToCome) {
       return _stand;
     }
@@ -268,7 +269,7 @@ class PlayheadCursors {
 
   void dispose() {
     _disposed = true;
-    _canvas.removeListener(_draw);
+    canvas.dispose();
     _cutFrame.dispose();
     _trackFrame.dispose();
     _waits.dispose();
