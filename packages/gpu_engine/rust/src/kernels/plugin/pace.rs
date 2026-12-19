@@ -273,7 +273,7 @@ impl Pace {
     }
 
     /// Its charge over a pixel of a full device — what a kernel's own cost
-    /// is measured against (lens.rs's `ROW_CHARGES`, composite/full_step.rs).
+    /// is measured against (lens.rs's `ROW_CHARGES`, composite/step_cost.rs).
     pub(crate) fn pixel(&self) -> f64 {
         self.pixel
     }

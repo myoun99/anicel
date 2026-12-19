@@ -2335,6 +2335,7 @@ fn a_pass_is_compiled_once_for_its_output_and_modes() {
         normal: true,
         outlined: false,
         matted: false,
+        still: false,
         pages: 1,
         variant: 0,
     };
@@ -2364,6 +2365,7 @@ fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go
         normal: false,
         outlined: false,
         matted: false,
+        still: false,
         pages: 1,
         variant: 0,
     };
@@ -2408,6 +2410,7 @@ fn a_compile_apart_that_panics_says_why_and_the_next_pass_asked_is_compiled() {
         normal: false,
         outlined: false,
         matted: false,
+        still: false,
         pages,
         variant: 0,
     };
@@ -2461,6 +2464,7 @@ fn a_plans_own_pass_is_timed_once_the_hand_rests() {
         normal: true,
         outlined: false,
         matted: false,
+        still: false,
         pages: 1,
         variant: 0,
     };
@@ -2507,6 +2511,7 @@ fn a_walk_is_laid_by_the_pass_it_is_told_or_not_at_all() {
         normal: true,
         outlined: false,
         matted: false,
+        still: false,
         pages: composite.pages.per_pass(),
         variant: 0,
     };
@@ -2628,6 +2633,7 @@ fn a_pass_that_stands_in_for_its_own_is_counted_and_its_own_compile_too() {
         normal: false,
         outlined: false,
         matted: false,
+        still: false,
         pages: 1,
         variant: 0,
     };
@@ -2657,7 +2663,7 @@ fn a_pass_that_stands_in_for_its_own_is_counted_and_its_own_compile_too() {
     assert_eq!((under_way, stood_in), (0, 2), "its own runs now, nothing compiling");
     engine.apart.rests(&engine);
     composite.settle();
-    assert_eq!(compiles()[0], opened + 2, "at the rest, the one binding a page more");
+    assert_eq!(compiles()[0], opened + 3, "at the rest, the one binding a page more and the one laying what stands still");
 }
 
 /// How many passes ran on the full one while their own was to come
@@ -2684,6 +2690,7 @@ fn a_pass_takes_the_plans_it_holds_as_much_as_or_more_of() {
         normal: true,
         outlined: true,
         matted: true,
+        still: false,
         pages: 2,
         variant: 0,
     };
@@ -2707,6 +2714,9 @@ fn a_pass_takes_the_plans_it_holds_as_much_as_or_more_of() {
     for (what, pass) in not {
         assert!(!takes(pass), "{what}");
     }
+    let still = Compiled { still: true, ..own };
+    assert!(takes(still), "more than the plan asks");
+    assert!(!own.takes(&still), "none that lays what stands still");
     let plain = Compiled { masked: true, windowed: false, normal: false, ..own };
     assert!(!own.takes(&plain), "no mask, a window, normal alone: none of the plain plan's");
     assert!(!Compiled { masked: true, normal: false, ..own }.takes(&plain), "a window");
@@ -2732,6 +2742,7 @@ fn a_pass_made_that_takes_a_plan_stands_in_for_its_own_while_it_compiles() {
         normal: false,
         outlined: false,
         matted: false,
+        still: false,
         pages: 1,
         variant: 0,
     };
@@ -2778,6 +2789,7 @@ fn a_shown_pass_readies_the_one_that_reads_every_camera_mode() {
         normal: true,
         outlined: false,
         matted: false,
+        still: false,
         pages: 1,
         variant: 0,
     };
@@ -2820,6 +2832,7 @@ fn a_pass_readies_the_one_that_binds_a_page_more() {
             normal: true,
             outlined: false,
             matted: false,
+            still: false,
             pages: 1,
             variant: 0,
         };
@@ -2918,6 +2931,7 @@ fn the_app_s_rest_makes_the_passes_asked_behind() {
         normal: true,
         outlined: false,
         matted: false,
+        still: false,
         pages: 1,
         variant: 0,
     };
@@ -2950,6 +2964,7 @@ fn a_pass_made_at_a_rest_then_asked_by_a_plan_is_the_plans() {
         normal: true,
         outlined: false,
         matted: false,
+        still: false,
         pages: 1,
         variant: 0,
     };
@@ -2982,6 +2997,7 @@ fn a_pass_asked_behind_then_by_a_plan_comes_with_no_rest() {
         normal: true,
         outlined: false,
         matted: false,
+        still: false,
         pages: 1,
         variant: 0,
     };
@@ -3009,6 +3025,7 @@ fn a_plan_on_a_pass_that_takes_it_is_the_picture_of_its_own() {
         normal: false,
         outlined: false,
         matted: false,
+        still: false,
         pages: 3,
         variant: 0,
     };
@@ -3088,6 +3105,7 @@ fn a_pass_compiled_for_a_plan_composites_as_the_full_one() {
         normal: false,
         outlined: false,
         matted: false,
+        still: false,
         pages: 3,
         variant: 0,
     };

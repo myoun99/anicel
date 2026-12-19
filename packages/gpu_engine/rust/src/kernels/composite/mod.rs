@@ -98,6 +98,7 @@ pub(crate) mod shown;
 #[cfg(test)]
 mod show_cost;
 pub(crate) mod spares;
+mod still;
 #[cfg(test)]
 mod spares_tests;
 #[cfg(test)]
@@ -135,6 +136,7 @@ use step_cost::CutShort;
 /// What a quadrilateral and a cut to one read of an outline, the walk's
 /// and the screen's draws' both (outline.wgsl, [`quad_step`]).
 pub(crate) const OUTLINE_WGSL: &str = include_str!("outline.wgsl");
+const STILL_WGSL: &str = include_str!("still.wgsl");
 
 /// A pass compiled where the executor is made ([`Composite::showing`]),
 /// with the cell it is kept in.
@@ -594,6 +596,12 @@ pub(crate) enum Step {
     /// cuts a layer — a cut's picture inside its box on a screen two cuts
     /// are shown on ([`Step::Quad`]).
     Within { outline: Outline },
+    /// Lays what other steps of a plan laid once, on nothing, and left on
+    /// the 16-bit scale ([`Target::Still`]): the tiles of set `set`, each
+    /// two words a pixel (still.wgsl), where they lie, whole and in normal
+    /// — what stands still of a picture while a part of it moves
+    /// (still.rs, which alone lays it).
+    Still { set: usize },
 }
 
 /// What a quadrilateral lays ([`Step::Quad`]): a colour — straight RGBA8,
@@ -898,7 +906,8 @@ impl Step {
             | Step::Solid { .. }
             | Step::Mark { .. }
             | Step::Quad { .. }
-            | Step::Within { .. } => Nesting::Draws,
+            | Step::Within { .. }
+            | Step::Still { .. } => Nesting::Draws,
         }
     }
 }
@@ -1067,10 +1076,12 @@ const TOLD_HERE: u32 = 7;
 const TOLD_ANYWHERE: u32 = 8;
 
 /// A telling under way ([`Plan::made_of`]): the words so far of what the
-/// output tile at `tile` is made of, and whether a row is laid on it.
+/// output tile at `tile` is made of, and whether a row is laid on it — or,
+/// for no one tile, of what some steps lay wherever they do
+/// ([`Plan::lays_of`]).
 struct Telling<'a> {
     stamps: &'a Stamps,
-    tile: (i32, i32),
+    tile: Option<(i32, i32)>,
     words: Vec<u32>,
     /// The stored tiles the row told last reads ([`Self::read`]): one
     /// buffer for every row of the tile, not one a row.
@@ -1078,20 +1089,24 @@ struct Telling<'a> {
     posed: bool,
 }
 
-impl Telling<'_> {
-    /// The tile's own corner, in the canvas's pixels.
-    fn corner(&self) -> (i64, i64) {
-        let side = i64::from(TILE);
-        (i64::from(self.tile.0) * side, i64::from(self.tile.1) * side)
-    }
+/// The pixels of the tile at `column`, `row`, [left, top, right, bottom).
+fn pixels_of((column, row): (i32, i32)) -> [i64; 4] {
+    let side = i64::from(TILE);
+    let (x, y) = (i64::from(column) * side, i64::from(row) * side);
+    [x, y, x + side, y + side]
+}
 
+impl Telling<'_> {
     /// The part of `rect` — [left, top, right, bottom) — on the tile, from
     /// the tile's own corner: all a pass tells a pixel of it inside the
-    /// rectangle by, wherever the tile lies.
+    /// rectangle by, wherever the tile lies. All of it for no one tile.
     fn on_tile(&self, rect: [i32; 4]) -> [u32; 4] {
-        let ((x, y), side) = (self.corner(), i64::from(TILE));
+        let Some(tile) = self.tile else {
+            return rect.map(|edge| edge as u32);
+        };
+        let [x, y, ..] = pixels_of(tile);
         let [left, top, right, bottom] = rect.map(i64::from);
-        [left - x, top - y, right - x, bottom - y].map(|edge| edge.clamp(0, side) as u32)
+        [left - x, top - y, right - x, bottom - y].map(|edge| edge.clamp(0, i64::from(TILE)) as u32)
     }
 
     /// `step` of `plan` told, as much of it as lies on the tile — none
@@ -1116,7 +1131,7 @@ impl Telling<'_> {
                 self.words.extend_from_slice(&self.read);
             }
             Step::Solid { colour, rect } => {
-                if meets(self.tile, rect) {
+                if self.tile.is_none_or(|tile| meets(tile, rect)) {
                     self.words.extend([TOLD_SOLID, colour]);
                     self.words.extend(self.on_tile(rect));
                 }
@@ -1171,10 +1186,12 @@ impl Telling<'_> {
         let Step::Row { keys, map, matrix, opacity, mode, masked: false, .. } = unchained(*step, 0) else {
             return None;
         };
-        let ((x, y), side) = (self.corner(), i64::from(TILE));
-        let [left, top, right, bottom] = tiles_under(rect, map.reads(x, y, x + side, y + side));
-        if left >= right || top >= bottom {
-            return Some(());
+        if let Some(tile) = self.tile {
+            let [x, y, to_x, to_y] = pixels_of(tile);
+            let [left, top, right, bottom] = tiles_under(rect, map.reads(x, y, to_x, to_y));
+            if left >= right || top >= bottom {
+                return Some(());
+            }
         }
         self.posed = true;
         self.words.extend([TOLD_PUT, opacity, mode]);
@@ -1191,12 +1208,18 @@ impl Telling<'_> {
     /// the pose bounds no rectangle — a homography's row reads every tile
     /// of its set ([`ResampleMap::reads`]), a telling of thousands of
     /// stamps a tile — or a tile it reads has no stamp. Read into
-    /// [`Self::read`]'s buffer, what the row before it read let go.
+    /// [`Self::read`]'s buffer, what the row before it read let go. Every
+    /// tile of the set for no one tile, whatever the pose.
     fn read(&mut self, set: &TileSet, map: ResampleMap) -> Option<()> {
-        let ((x, y), side) = (self.corner(), i64::from(TILE));
-        map.reads(x, y, x + side, y + side)?;
+        let under = match self.tile {
+            Some(tile) => {
+                let [x, y, to_x, to_y] = pixels_of(tile);
+                Some(map.reads(x, y, to_x, to_y)?)
+            }
+            None => None,
+        };
         self.read.clear();
-        for ((column, row), at) in set.read_for(map, self.tile) {
+        for ((column, row), at) in set.placed_under(under) {
             let stamp = self.stamps.of(at)?;
             self.read.extend([column as u32, row as u32, stamp as u32, (stamp >> 32) as u32]);
         }
@@ -1232,9 +1255,9 @@ impl Telling<'_> {
 
     /// The telling whole ([`TOLD_HERE`]).
     fn told(mut self) -> MadeOf {
-        match self.posed {
-            true => self.words.extend([TOLD_HERE, self.tile.0 as u32, self.tile.1 as u32]),
-            false => self.words.push(TOLD_ANYWHERE),
+        match self.tile.filter(|_| self.posed) {
+            Some((column, row)) => self.words.extend([TOLD_HERE, column as u32, row as u32]),
+            None => self.words.push(TOLD_ANYWHERE),
         }
         MadeOf::of(self.words)
     }
@@ -1298,9 +1321,28 @@ impl Plan<'_> {
         let pool = stamps.pool();
         let mut words = Vec::with_capacity(TOLD_A_ROW * (self.steps.len() + 1));
         words.extend([pool as u32, (pool >> 32) as u32, self.variant]);
-        let mut telling = Telling { stamps, tile, words, read: Vec::new(), posed: false };
+        let mut telling = Telling { stamps, tile: Some(tile), words, read: Vec::new(), posed: false };
         let inside = telling.on_tile(extent);
         telling.words.extend(inside);
+        self.told_into(&mut telling)?;
+        Some(telling.told())
+    }
+
+    /// What its steps lay, wherever they do: two plans of one telling lay
+    /// the same on every tile. None where the plan cannot tell
+    /// ([`Plan::made_of`]).
+    pub(crate) fn lays_of(&self) -> Option<MadeOf> {
+        let stamps = self.stamps?;
+        let pool = stamps.pool();
+        let words = vec![pool as u32, (pool >> 32) as u32, self.variant];
+        let mut telling = Telling { stamps, tile: None, words, read: Vec::new(), posed: false };
+        self.told_into(&mut telling)?;
+        Some(telling.told())
+    }
+
+    /// Every step told, in order — but those of a buffer closed through a
+    /// chain a hold names ([`Plan::made_of`]).
+    fn told_into(&self, telling: &mut Telling) -> Option<()> {
         // The closes are asked for only where a chain of the plan is held:
         // a pen's step tells a tile or two a hundred times a second.
         let held = self.chains.iter().any(|chain| chain.held.is_some());
@@ -1317,7 +1359,7 @@ impl Plan<'_> {
                 }
             };
         }
-        Some(telling.told())
+        Some(())
     }
 }
 
@@ -1335,6 +1377,11 @@ enum Target<'a> {
     Tiles(&'a wgpu::Buffer),
     Placed(Placed<'a>),
     Surface(wgpu::TextureView),
+    /// The 16-bit scale's pixels as the stack holds them between passes, no
+    /// byte rounded: a plan's steps laid once for the plans that go on
+    /// laying them ([`Step::Still`]) — two words a pixel, tile after tile
+    /// from `first` on (still.wgsl).
+    Still { onto: &'a wgpu::Buffer, first: usize },
 }
 
 /// Where a run puts each of its output tiles, in the order asked: a place
@@ -1679,6 +1726,22 @@ impl Composite {
         self.walk(engine, plan, tiles, extent, None, &Target::Placed(onto), budget)
     }
 
+    /// What `plan` lays on nothing over the output `tiles`, with no edge,
+    /// left on `onto` on the 16-bit scale from its tile `first` on
+    /// ([`Target::Still`]) — for plans that lay it as a step
+    /// ([`Step::Still`]). Submits the work. Nothing, and nothing said, where
+    /// the full pass alone would lay it ([`Composite::walk_laid`]).
+    fn run_still(
+        &self,
+        engine: &Engine,
+        plan: &Plan,
+        tiles: &[(i32, i32)],
+        (onto, first): (&wgpu::Buffer, usize),
+        budget: Budget,
+    ) -> Option<usize> {
+        self.walk(engine, plan, tiles, NO_EDGE, None, &Target::Still { onto, first }, budget)
+    }
+
     /// `plan`'s chains run as a compose of a picture over the pixels
     /// `extent` — [left, top, right, bottom) — runs them first
     /// ([`Composite::chained`]), and nothing composited of what they put:
@@ -1932,6 +1995,14 @@ impl Composite {
     /// mode (composite_tree_plan.dart's `sampling`), so the pass asked so is
     /// the stretch's own.
     ///
+    /// 🚨A PICTURE'S PASS ASKS TOO, BEHIND EVERY PASS ASKED FOR, FOR THE ONE
+    /// LIKE IT THAT LAYS WHAT STANDS STILL: what moves is a part of its plan
+    /// — as many levels or fewer, reading in its modes or those they move
+    /// into, off as many pages or fewer and the one of what stands still —,
+    /// so it takes every step of a drag over the plan ([`Step::Still`]),
+    /// which is walked whole till a pass does (still.rs): 0.6 to 1.8 s of a
+    /// drag on the Galaxy Tab, its first.
+    ///
     /// What is asked behind is compiled while the hand rests alone
     /// ([`CompilesApart::begin`]): a pass asked is a hand at work.
     fn pass(
@@ -1958,6 +2029,10 @@ impl Composite {
         let moved = Compiled { modes: wanted.modes.and(once_moved), ..wanted };
         if moved != full {
             self.passes.asked_behind(moved);
+        }
+        if wanted.surface.is_none() && !wanted.still {
+            let pages = widest.min(wanted.pages + 1);
+            self.passes.asked_behind(Compiled { still: true, pages, ..moved });
         }
         if begins {
             self.apart.begin(engine);
@@ -2456,8 +2531,9 @@ impl Composite {
         let pages = batches.iter().fold(1, |most, batch| most.max(batch.pages.len()));
         let variant = plan.variant;
         let modes = written.modes;
+        let still = laid.iter().any(|each| matches!(each.step, Step::Still { .. }));
         let wanted =
-            Compiled { surface, modes, levels, masked, windowed, normal, outlined, matted, pages, variant };
+            Compiled { surface, modes, levels, masked, windowed, normal, outlined, matted, still, pages, variant };
         let (pipeline, lays) = match budget.by {
             Some(by) if by == Compiled::full(surface, self.pages.per_pass()) => (self.full(engine, surface), by),
             Some(by) => match self.passes.made(by) {
@@ -2467,8 +2543,18 @@ impl Composite {
             None => self.pass(engine, wanted, written.once_moved),
         };
         let pipeline = &pipeline;
-        // The stack is kept between passes only; one pass keeps none.
-        let kept = batches[..batches.len() - 1]
+        let onto_still = matches!(target, Target::Still { .. });
+        // ⛔NOT BY THE FULL PASS, which compiles the read of what stands still
+        // out — and where it would lay that, laying it costs more than it
+        // ever saves (step_cost.rs): the caller walks its plan whole, till a
+        // pass that takes this one is made ([`still::Still::lay`]).
+        if (still || onto_still) && lays == Compiled::full(surface, self.pages.per_pass()) {
+            return None;
+        }
+        // The stack is kept between passes only; one pass keeps none — but
+        // where what stands still is the stack's bottom level, kept.
+        let between = batches.len() - usize::from(!onto_still);
+        let kept = batches[..between]
             .iter()
             .map(|batch| batch.depth_out as u64 + 1)
             .max()
@@ -2497,7 +2583,7 @@ impl Composite {
         // place; a run's own out is none of the pool's.
         let onto_page = |tile: usize| match target {
             Target::Placed(onto) => Some(onto.at[tile].page),
-            Target::Tiles(_) | Target::Surface(_) => None,
+            Target::Tiles(_) | Target::Surface(_) | Target::Still { .. } => None,
         };
         let per_pass = self.onto.per_pass();
         let runs = runs((0..tiles.len()).map(onto_page), rows.as_deref(), per_pass, chunk);
@@ -2556,7 +2642,7 @@ impl Composite {
                         batch.end as u32,
                         batch.depth_in as u32,
                         u32::from(index == 0),
-                        u32::from(index == batches.len() - 1),
+                        u32::from(index == batches.len() - 1 && !onto_still),
                         written.tiles_at + written.tile_words * run.start as u32,
                         written.tile_words,
                         run.len() as u32,
@@ -2618,6 +2704,8 @@ impl Composite {
                             let part = first_tile as u64 * TILE_BYTES..run.end as u64 * TILE_BYTES;
                             bound.extend(self.onto.resources([range(out, part)]));
                         }
+                        // Puts on no page: its pixels stay in `work`.
+                        Target::Still { .. } => bound.extend(self.onto.resources([])),
                         Target::Surface(view) => bound.push(wgpu::BindGroupEntry {
                             binding: self.surface_binding(),
                             resource: wgpu::BindingResource::TextureView(view),
@@ -2629,6 +2717,11 @@ impl Composite {
                 .collect();
             encode_on(engine, encoder, &dispatches);
             passes += dispatches.len();
+            if let Target::Still { onto, first } = target {
+                let a_tile = 2 * TILE_BYTES;
+                let (at, length) = ((first + first_tile) as u64 * a_tile, chunk_tiles as u64 * a_tile);
+                encoder.copy_buffer_to_buffer(&work, 0, onto, at, length);
+            }
         }
         Some(passes)
     }
@@ -2646,7 +2739,7 @@ fn places_of(target: &Target, runs: &[(Range<usize>, Vec<u16>)]) -> Vec<u32> {
             let k = bound.iter().position(|&page| page == at.page).unwrap_or_default();
             (k as u32) << 16 | u32::from(at.slot)
         }
-        Target::Tiles(_) | Target::Surface(_) => (tile - run.start) as u32,
+        Target::Tiles(_) | Target::Surface(_) | Target::Still { .. } => (tile - run.start) as u32,
     };
     runs.iter().flat_map(|(run, bound)| run.clone().map(move |tile| place(run, bound, tile))).collect()
 }
@@ -2700,9 +2793,10 @@ impl GoesOnAtRest for CompilesApart {
 /// [`Composite::window`]), whether every step it lays lays in normal
 /// (`composite_normal_only`, [`laid_in_normal`]), whether it lays a step
 /// over or cut to an outline (`composite_with_outlines`, [`outlined`]),
-/// whether it cuts one by a matte (`composite_with_mattes`), the most pages
-/// a pass of its plan binds ([`Pages::fewer`]), and the variant it is made
-/// under (`composite_variant`, [`Plan::variant`]).
+/// whether it cuts one by a matte (`composite_with_mattes`), whether it
+/// lays what stands still (`composite_with_still`, [`Step::Still`]), the
+/// most pages a pass of its plan binds ([`Pages::fewer`]), and the variant
+/// it is made under (`composite_variant`, [`Plan::variant`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Compiled {
     surface: Option<&'static str>,
@@ -2720,6 +2814,7 @@ pub(crate) struct Compiled {
     /// 2041 at × 1, three turns of each about).
     outlined: bool,
     matted: bool,
+    still: bool,
     /// 🔬THE PAGES A PASS BINDS ARE COMPILED IN (card
     /// the-galaxy-tab-canvas-went-slow-on-build-1095, 2026-12-11): each is
     /// a case of every word the pass reads, and the Galaxy Tab S9's Adreno
@@ -2741,7 +2836,8 @@ impl Compiled {
     /// The pass for `surface`'s output that takes any plan: every mode,
     /// every level, masked steps, every blend, outlines, mattes, no window, the
     /// `widest` pages the device lets a pass bind — what stands in for a
-    /// plan's own while it compiles, the window's too.
+    /// plan's own while it compiles, the window's too. ⛔Any but one that
+    /// lays what stands still ([`Composite::walk_laid`] has why).
     fn full(surface: Option<&'static str>, widest: usize) -> Self {
         Self {
             surface,
@@ -2752,6 +2848,7 @@ impl Compiled {
             normal: false,
             outlined: true,
             matted: true,
+            still: false,
             pages: widest,
             variant: 0,
         }
@@ -2762,7 +2859,8 @@ impl Compiled {
     /// output and variant, reading every mode `wanted` reads, holding as
     /// many levels or more, laying under the mask where `wanted` does or
     /// more, through a window only where `wanted` does, in normal alone
-    /// only where `wanted` does, reading outlines and cutting by mattes
+    /// only where `wanted` does, reading outlines, cutting by mattes and
+    /// reading what stands still
     /// where `wanted` does or more, binding as many pages or more.
     fn takes(&self, wanted: &Self) -> bool {
         self.surface == wanted.surface
@@ -2774,6 +2872,7 @@ impl Compiled {
             && (!self.normal || wanted.normal)
             && (self.outlined || !wanted.outlined)
             && (self.matted || !wanted.matted)
+            && (self.still || !wanted.still)
             && self.pages >= wanted.pages
     }
 }
@@ -2843,6 +2942,7 @@ fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled)
         LUMA_WGSL,
         BYTE_WGSL,
         OUTLINE_WGSL,
+        STILL_WGSL,
         &pages,
         &body,
     ];
@@ -2852,6 +2952,7 @@ fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled)
     let normal = ("composite_normal_only", f64::from(u8::from(compiled.normal)));
     let outlined = ("composite_with_outlines", f64::from(u8::from(compiled.outlined)));
     let matted = ("composite_with_mattes", f64::from(u8::from(compiled.matted)));
+    let still = ("composite_with_still", f64::from(u8::from(compiled.still)));
     let variant = ("composite_variant", f64::from(compiled.variant));
     // The float division is the blend's switch, which the composite's
     // variant 6 throws (composite.wgsl's VARIANT_FLOAT_DIVISION).
@@ -2859,7 +2960,7 @@ fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled)
     // Its window is written before it is read (composite.wgsl's
     // stage_row).
     let constants =
-        [blend, pick, nearest, bilinear, masked, windowed, normal, outlined, matted, variant, by_float];
+        [blend, pick, nearest, bilinear, masked, windowed, normal, outlined, matted, still, variant, by_float];
     pipeline_unzeroed(engine, &sources, "composite", &constants)
 }
 
@@ -3114,7 +3215,7 @@ fn check_depth(
     let mut depth = 0usize;
     for (index, step) in steps.iter().enumerate() {
         match *step {
-            Step::Row { set, .. } if set >= sets => {
+            Step::Row { set, .. } | Step::Still { set } if set >= sets => {
                 return fail(format!("step {index} lays tile set {set} of {sets}"));
             }
             Step::Row {
@@ -3195,7 +3296,12 @@ fn lay(
     let mut laid = Vec::new();
     let mut reads = Reads::default();
     for step in steps {
-        let Step::Row { set, map, .. } = *step else {
+        let read = match *step {
+            Step::Row { set, map, .. } => Some((set, map)),
+            Step::Still { set } => Some((set, ResampleMap::moved(0, 0))),
+            _ => None,
+        };
+        let Some((set, map)) = read else {
             // Any other step is live on every tile, till the walk takes a
             // buffer closed where it is off the tiles it lays nothing on
             // ([`spared`]): the tiles its close lays its row on are in the
@@ -3615,6 +3721,28 @@ fn plan_words(
             // Its paint, then where its outline is among the poses.
             Step::Quad { paint, outline } => quad_step(Some(paint), poses.put(&outline.words())),
             Step::Within { outline } => quad_step(None, poses.put(&outline.words())),
+            // Its tiles, as a row's (composite.wgsl's tile_entry).
+            Step::Still { set } => {
+                let pages = || each.pages.iter().copied().map(u32::from);
+                let (first, last) = (pages().min(), pages().max());
+                let TileSet { x0, y0, columns, rows, .. } = sets[set];
+                [
+                    11,
+                    0,
+                    0,
+                    first.expect("what is laid has its pages"),
+                    last.expect("what is laid has its pages"),
+                    map_at[set],
+                    x0 as u32,
+                    y0 as u32,
+                    columns,
+                    rows,
+                    0,
+                    0,
+                    0,
+                    NO_MATRIX,
+                ]
+            }
         };
         words.extend(step);
     }

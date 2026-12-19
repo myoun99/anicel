@@ -41,16 +41,20 @@ use std::time::{Duration, Instant};
 use crate::device::{Engine, gpu_engine_timed, gpu_engine_took};
 use crate::last_error;
 use crate::kernels::blend::mode::NORMAL;
-use crate::kernels::composite::tests::{Rig, rig, row, with_map};
+use crate::kernels::composite::kept::Kept;
+use crate::kernels::composite::still::MOST;
+use crate::kernels::composite::tests::{Rig, rig, row, texel, with_map};
 use crate::kernels::composite::{
-    Compiled, Composite, DEPTH, Placed, Plan, Step, TILE, TILE_BYTES, TileAt, TileSet, WHOLE,
+    Compiled, Composite, DEPTH, Placed, Plan, Step, TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE,
 };
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::effects::{MATRIX_WORDS, matrix_words};
 use crate::kernels::fold::cost::KINDS;
 use crate::kernels::fold::tests::tile_of;
 use crate::kernels::plugin::Pace;
+use crate::kernels::pool::Pictures;
 use crate::kernels::shared::{ResampleMap, ResampleMode, ResampleModes, tiles_a_page, words_buffer};
+use crate::testing::stored;
 
 /// Cut 346's canvas (CSM 14 sk).
 const CANVAS: (u32, u32) = (4904, 2796);
@@ -437,6 +441,113 @@ fn what_a_picture_made_at_the_canvas_costs() {
                     middle(cpus),
                 );
             }
+        }
+    }
+    // SAFETY: the engine is live.
+    unsafe { gpu_engine_timed(*engine, false) };
+}
+
+/// The rows a step of a drag is made of ([`what_a_step_of_a_drag_costs`]),
+/// as many as cut 346 shows on the Galaxy Tab with every row visible, and
+/// the tiles each is stored in: its own, over and over across the canvas.
+const DRAG_ROWS: usize = 12;
+const DRAG_TILES: usize = 64;
+/// The steps nobody times first: the passes they ask for are made after each.
+const DRAG_WARMS: usize = 8;
+
+/// 🔬What a step of a drag costs a canvas of [`DRAG_ROWS`] rows, each over
+/// all of it, one of them posed anew at each step — as it was, every row
+/// walked, and by what stands still, laid once (still.rs; card
+/// a-rotated-transform-drags-slower-than-an-unrotated-one). By name, in
+/// release, on the machine asked about:
+///
+/// `cargo test --release -p gpu_engine --lib -- --ignored --nocapture what_a_step_of_a_drag_costs`
+#[test]
+#[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
+fn what_a_step_of_a_drag_costs() {
+    let Rig { engine, composite } = rig();
+    composite.paced(engine).unwrap_or_else(|| panic!("the pace: {}", last_error()));
+    let info = engine.adapter.get_info();
+    println!("drag cost: {} ({:?}), {} × {}, {DRAG_ROWS} rows", info.name, info.backend, CANVAS.0, CANVAS.1);
+    let side = TILE as i32;
+    let tile = |seed: u32| -> Vec<u8> {
+        (0..TILE_TEXELS as i32).flat_map(|at| texel(seed, at % side, at / side).to_le_bytes()).collect()
+    };
+    let tiles: Vec<Vec<u8>> = (1..=(DRAG_ROWS * DRAG_TILES) as u32).map(tile).collect();
+    let (pool, at) = stored(&tiles);
+    let stamps = pool.stamps();
+    let extent = [0, 0, CANVAS.0 as i32, CANVAS.1 as i32];
+    let (columns, rows) = canvas_tiles();
+    let count = (columns * rows) as usize;
+    let sets: Vec<TileSet> = (0..DRAG_ROWS)
+        .map(|set| {
+            let tiles = (0..count).map(|tile| Some(at[set * DRAG_TILES + tile * 7 % DRAG_TILES])).collect();
+            TileSet { x0: 0, y0: 0, columns, rows, tiles }
+        })
+        .collect();
+    let steps = |moving: usize, turn: f64| -> Vec<Step> {
+        let turned = [0.98, 0.05, 3.0 * turn - 40.0, -0.05, 0.98, 2.0 * turn + 60.0, 0.0, 0.0, 1.0];
+        let map = ResampleMap::new(turned, 1.0, ResampleMode::Nearest, CANVAS.0, CANVAS.1).expect("a pose lands");
+        let rows = (0..DRAG_ROWS).map(|set| match set == moving {
+            true => with_map(set, map, WHOLE, NORMAL),
+            false => row(set, (0, 0), WHOLE, NORMAL),
+        });
+        std::iter::once(Step::Solid { colour: PAPER, rect: extent }).chain(rows).collect()
+    };
+    // SAFETY: the engine is live.
+    unsafe { gpu_engine_timed(*engine, true) };
+    for moving in [0, DRAG_ROWS / 2, DRAG_ROWS - 1] {
+        for (most, how) in [(0, "every row walked"), (MOST, "what stands still laid once")] {
+            let pictures = Pictures::sized(A_WALK).expect("a pool");
+            let mut kept: Option<Kept> = None;
+            let (mut cpus, mut walls, mut before) = (Vec::new(), Vec::new(), 0);
+            for turn in 0..DRAG_WARMS + TIMES {
+                let steps = steps(moving, turn as f64);
+                let plan = Plan {
+                    pages: pool.pages(),
+                    sets: &sets,
+                    keys: &[],
+                    matrices: &[],
+                    chains: &[],
+                    steps: &steps,
+                    mask: None,
+                    stamps: Some(&stamps),
+                    variant: 0,
+                };
+                let budget = composite.widest();
+                let started = Instant::now();
+                match &mut kept {
+                    Some(kept) => {
+                        kept.still().most(most);
+                        kept.made_again(engine, composite, &plan, |_| true, budget).expect("made again");
+                    }
+                    None => {
+                        let made = Kept::made_in(engine, composite, &plan, extent, None, &pictures, budget);
+                        kept = Some(made.expect("made"));
+                    }
+                }
+                let cpu = started.elapsed().as_secs_f64() * 1e3;
+                engine.wait().expect("wait for the GPU");
+                cpus.push(cpu);
+                walls.push(started.elapsed().as_secs_f64() * 1e3);
+                // Each pass the steps ask for made, and the first steps'
+                // submits said by no one.
+                if turn < DRAG_WARMS {
+                    composite.settle();
+                    let _ = took(engine);
+                    before = kept.as_mut().map_or(0, |kept| kept.still().laid());
+                }
+            }
+            let (gpu, submits) = gpu_of(&took(engine));
+            let laid = kept.as_mut().map_or(0, |kept| kept.still().laid()) - before;
+            println!(
+                "drag cost: row {moving:>2} moves, {how:<28} wall {:7.2} ms · cpu {:6.2} ms · gpu {:7.2} ms ({} submits) · {} tiles laid by it",
+                middle(walls.split_off(DRAG_WARMS)),
+                middle(cpus.split_off(DRAG_WARMS)),
+                gpu / TIMES as f64,
+                submits / TIMES as u64,
+                laid / TIMES,
+            );
         }
     }
     // SAFETY: the engine is live.

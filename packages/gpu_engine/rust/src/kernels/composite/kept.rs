@@ -16,6 +16,7 @@ use crate::device::Engine;
 use crate::fail;
 use crate::kernels::pool::{Cel, Pictures};
 
+use super::still::Still;
 use super::{
     Budget, Composite, MadeOf, Named, Placed, Plan, Step, TILE, TILE_BYTES, TileAt, TileSet,
 };
@@ -91,6 +92,13 @@ pub(crate) struct Kept {
     /// What its own tiles weigh together ([`Made::bytes`]), summed as
     /// they come and go — counted, as they are (⚠️ above).
     bytes: u64,
+    /// What stands still of it from one making again to the next
+    /// ([`Kept::made_again`]), till the hand rests.
+    ///
+    /// ⛔Not in what it weighs ([`Kept::bytes`]): it is a gesture's own and
+    /// gone with it, and the playback's line would let go of pictures that
+    /// are to stay for it.
+    still: Still,
 }
 
 /// A tile a picture made, of those it holds ([`Kept::own`]).
@@ -210,7 +218,8 @@ impl Kept {
         // Dropped where it is not made after all, it lets go the slots it
         // holds by then.
         let (pictures, own) = (pictures.clone(), HashMap::new());
-        let mut kept = Self { pictures, cel, set, extent, own, bytes: 0 };
+        let still = Still::default();
+        let mut kept = Self { pictures, cel, set, extent, own, bytes: 0, still };
         // The film's tile a tile is, where it is not made.
         let shared = |(column, row): (i32, i32)| {
             let (film, fresh) = over?;
@@ -232,7 +241,7 @@ impl Kept {
         let held: Vec<TileAt> = theirs.iter().map(|&(_, at)| at).collect();
         kept.pictures.hold(engine, &held)?;
         kept.place(theirs.into_iter());
-        kept.make(engine, composite, plan, &made, budget).map(|()| kept)
+        kept.make(engine, composite, plan, &made, false, budget).map(|()| kept)
     }
 
     /// `tiles` — each one `plan` lays something on — made of it and held
@@ -245,6 +254,9 @@ impl Kept {
     /// held tile is never written over (pool/mod.rs), so a tile made again
     /// takes a slot of its own.
     ///
+    /// Made `again`, what stands still of the plan it was last made again
+    /// of is laid once for both, where it is worth it (still.rs).
+    ///
     /// Nothing where a run fails or the pool makes no page more: the tiles
     /// placed by then stay placed, each slot held once a tile.
     fn make(
@@ -253,6 +265,7 @@ impl Kept {
         composite: &Composite,
         plan: &Plan,
         tiles: &[(i32, i32)],
+        again: bool,
         budget: Budget,
     ) -> Option<()> {
         let plan = &Plan { variant: self.pictures.variant(), ..*plan };
@@ -262,6 +275,7 @@ impl Kept {
         self.place(tiles.iter().zip(&kept).filter_map(|(&tile, &at)| Some((tile, at?))));
         let left = run_for(&made_of, |tile| kept[tile].is_some());
         let (fresh, same): (Vec<_>, Vec<_>) = left.into_iter().partition(|&(tile, first)| tile == first);
+        let moves = if again { self.still.moves(plan, &fresh.iter().map(|&(tile, _)| tiles[tile]).collect::<Vec<_>>()) } else { None };
         // A run puts no more than a page of the pool takes. 🚨The runs
         // are one compose: the buffers each made for itself are kept
         // for the next compose, where a run alone would let go of
@@ -271,7 +285,10 @@ impl Kept {
             let these: Vec<(i32, i32)> = some.iter().map(|&(tile, _)| tiles[tile]).collect();
             let (places, pages) = self.pictures.fresh(engine, self.cel, these.len())?;
             let onto = Placed { pages: &pages, at: &places };
-            if composite.run_onto(engine, plan, &these, self.extent, onto, budget).is_none() {
+            let by_parts = moves.as_ref().and_then(|moves| {
+                self.still.lay(engine, composite, plan, moves, &these, self.extent, onto, budget)
+            });
+            if by_parts.is_none() && composite.run_onto(engine, plan, &these, self.extent, onto, budget).is_none() {
                 self.pictures.release(places.into_iter(), std::iter::empty());
                 return None;
             }
@@ -280,8 +297,12 @@ impl Kept {
             self.own.extend(places.iter().map(|&at| (at, Made { tiles: 0, bytes: TILE_BYTES })));
             self.bytes += places.len() as u64 * TILE_BYTES;
             self.place(these.into_iter().zip(places.iter().copied()));
-            let told = some.iter().zip(&places);
-            self.pictures.kept_as(told.filter_map(|(&(tile, _), &at)| Some((made_of[tile].clone()?, at))));
+            // Laid in parts, a tile is told by nothing (still.rs): no other
+            // picture's holds it for one made whole.
+            if by_parts.is_none() {
+                let told = some.iter().zip(&places);
+                self.pictures.kept_as(told.filter_map(|(&(tile, _), &at)| Some((made_of[tile].clone()?, at))));
+            }
         }
         let at_first = |&(tile, first): &(usize, usize)| {
             let (column, row) = tiles[first];
@@ -330,6 +351,12 @@ impl Kept {
         self.pictures.release(had.into_iter(), left.into_iter());
     }
 
+    /// Test seam: what stands still of it.
+    #[cfg(test)]
+    pub(super) fn still(&mut self) -> &mut Still {
+        &mut self.still
+    }
+
     /// The slots its tiles are held in, one for each tile placed.
     fn places(&self) -> impl Iterator<Item = TileAt> + '_ {
         self.set.tiles.iter().flatten().copied()
@@ -370,7 +397,7 @@ impl Kept {
             self.set.unplace(tile);
         }
         self.let_go(emptied.iter().map(|&(_, at)| at).collect());
-        self.make(engine, composite, plan, &laid, budget)
+        self.make(engine, composite, plan, &laid, true, budget)
     }
 
     /// The bytes of the tiles it made, of those it holds: what keeping it
@@ -442,8 +469,10 @@ impl Kept {
 
     /// Its own tiles weighed again, each by what the pool keeps made for
     /// it now ([`Pictures::bytes_of`]): a rest's folds have moved them
-    /// (pool/mod.rs, `Weighs`).
+    /// (pool/mod.rs, `Weighs`). What stands still of it is kept for a hand
+    /// at work alone, and the hand rests: it is let go of.
     pub(crate) fn weighed_again(&mut self) {
+        self.still = Still::default();
         let made: Vec<TileAt> = self.own.keys().copied().collect();
         let weighed = self.pictures.bytes_of(&made);
         for (at, bytes) in made.iter().zip(weighed) {

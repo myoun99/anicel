@@ -39,6 +39,7 @@ const STEP_CLOSE_IN_PLACE: u32 = 7u;
 const STEP_QUAD: u32 = 8u;
 const STEP_WITHIN: u32 = 9u;
 const STEP_CLOSE_MATTE: u32 = 10u;
+const STEP_STILL: u32 = 11u;
 
 // One pass: the steps it runs, the stack depth it takes, the output tiles
 // it covers and the words each takes in the plan, where in the plan its
@@ -147,20 +148,31 @@ fn stored_texel(at: u32, x: i32, y: i32) -> u32 {
     let mask = MaskPlane(pass_.mask_at, pass_.mask_width, pass_.mask_height, pass_.mask_stride);
     return mask_byte_of(mask, u32(x - pass_.mask_left), u32(y - pass_.mask_top)) << 24u;
   }
+  let entry = tile_entry(at, x, y);
+  if (entry == NO_TILE) {
+    return 0u;
+  }
+  // A page the pass binds none of is NO_PAGE, no case of page_word's.
+  let k = plan[pass_.pages_at + (entry >> 16u)];
+  return row_keyed(at, stored_word(k, entry & 0xffffu, tile_texel(u32(x), u32(y))));
+}
+
+// Where the tile set of step `at` has its tile under its own pixel (x, y):
+// the page over the slot, as its map holds it — NO_TILE where it has none
+// there, or one on a page outside the step's.
+fn tile_entry(at: u32, x: i32, y: i32) -> u32 {
   let column = (x >> 7u) - bitcast<i32>(plan[at + 6u]);
   let row = (y >> 7u) - bitcast<i32>(plan[at + 7u]);
   let columns = plan[at + 8u];
   if (column < 0 || row < 0 || u32(column) >= columns || u32(row) >= plan[at + 9u]) {
-    return 0u;
+    return NO_TILE;
   }
   let entry = plan[plan[at + 5u] + u32(row) * columns + u32(column)];
   let page = entry >> 16u;
-  if (entry == NO_TILE || page < plan[at + 3u] || page > plan[at + 4u]) {
-    return 0u;
+  if (page < plan[at + 3u] || page > plan[at + 4u]) {
+    return NO_TILE;
   }
-  // A page the pass binds none of is NO_PAGE, no case of page_word's.
-  let k = plan[pass_.pages_at + page];
-  return row_keyed(at, stored_word(k, entry & 0xffffu, tile_texel(u32(x), u32(y))));
+  return entry;
 }
 
 // What the row of step `at` shows of the `word` R1 laid for it, straight
@@ -226,6 +238,11 @@ override composite_with_outlines: bool = true;
 // (mod.rs's `matted`): a pass with none has it compiled out, as an
 // outline's cover is.
 override composite_with_mattes: bool = true;
+
+// Whether a step the pass meets lays what stands still of its plan, laid
+// once before (still.wgsl; mod.rs's `Step::Still`): a pass with none has the
+// read of it compiled out. No byte changes, but time — as the outlines.
+override composite_with_still: bool = false;
 
 // 🔬The composite variant a picture's pass is made under (mod.rs's
 // `Plan::variant`; 🗣️유저 2026-11-26, card
@@ -695,6 +712,14 @@ fn composite(
       case STEP_WITHIN: {
         let alpha = blend_cover(head.w, outlined);
         head = blend_settled(head.xyz, alpha);
+      }
+      // What other steps of the plan laid once, on nothing, kept on the
+      // 16-bit scale and laid whole in normal (mod.rs's Step::Still).
+      case STEP_STILL: {
+        if (composite_with_still) {
+          laid = still_pixel(at, x, y);
+          lays = laid.w != 0u;
+        }
       }
       default: {}
     }

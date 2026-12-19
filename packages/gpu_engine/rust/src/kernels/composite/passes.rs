@@ -203,6 +203,12 @@ impl Passes {
             .min_by_key(|(made_for, _)| (made_for.pages, made_for.levels, made_for.modes.count()))
     }
 
+    /// How many passes asked for are made: one more each time what stood in
+    /// for a plan's own may stand in no longer (still.rs).
+    pub(super) fn count(&self) -> usize {
+        self.held().passes.iter().filter(|ask| ask.made.is_some()).count()
+    }
+
     /// `wanted`'s pipeline, made.
     pub(super) fn put(&self, wanted: Compiled, pipeline: wgpu::ComputePipeline) {
         let mut held = self.held();
