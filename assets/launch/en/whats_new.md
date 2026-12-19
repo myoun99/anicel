@@ -66,6 +66,7 @@
 - On the conte sheet, the picture of a cut whose camera moves now fits into the room left. It used to take one row more than it needed and go to the next page. When a wide picture covers most of the "ACTION" column, the words now move below it.
 - When a line carries on into a cut where its mark (such as OFF) changes, the conte sheet now closes the line and writes the speaker and the mark again. The mark was missing from the part carried on.
 - The letters of a long SE block now always stand on a whole koma. They used to fall between two, so they vanished at a cut's edge or crossed a line of the paper.
+- With the onion skin placed "On top", its ghosts now lie over SE name tags too. The tags used to cover them.
 - Stepping to the previous or next block now works on the conte panel's "ACTION" row too. Nothing happened before; the playhead and the end line also no longer cross the empty space above that row.
 - Dragging with the pen or mouse held down no longer brings up tooltips along the way. Every cell you passed used to show its own.
 - Holding a finger or pen on a button, bar or dimmed cell now shows its tooltip. The slightest tremble used to stop it.

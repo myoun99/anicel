@@ -66,6 +66,7 @@
 - Sur la feuille de conte, l'image d'un plan où la caméra bouge tient maintenant dans la place restante. Elle prenait une rangée de trop et passait à la page suivante. Quand une image large couvre presque toute la colonne « ACTION », le texte passe dessous.
 - Quand une réplique continue dans un plan où sa mention (OFF par exemple) change, la feuille de conte ferme la réplique et réécrit le personnage et la mention. La mention manquait à la suite de la réplique.
 - Les lettres d'un long bloc SE se posent maintenant toujours sur un koma entier. Elles tombaient entre deux, disparaissaient au bord d'un plan ou croisaient une ligne du papier.
+- Avec la pelure d'oignon placée « Au-dessus », ses fantômes passent maintenant aussi par-dessus les étiquettes des SE. Les étiquettes les cachaient.
 - Passer au bloc précédent ou suivant fonctionne aussi sur la ligne « ACTION » du panneau Conte. Rien ne se passait ; la tête de lecture et la ligne de fin ne traversent plus non plus le vide au-dessus de cette ligne.
 - Glisser avec le stylet ou la souris enfoncés ne fait plus surgir d'infobulles au passage. Chaque case traversée montrait la sienne.
 - Garder un doigt ou le stylet sur un bouton, une barre ou une case estompée montre maintenant son infobulle. Le moindre tremblement l'en empêchait.
