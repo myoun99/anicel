@@ -231,6 +231,7 @@ Layer duplicateLayerAsIndependentCopy({
     onTimesheet: source.onTimesheet,
     mark: source.mark,
     clipsToBelow: source.clipsToBelow,
+    matte: source.matte,
     // The duplicated layer shows the same library asset (§6-z23).
     mediaReference: source.mediaReference,
     seNameTag: source.seNameTag,
@@ -241,12 +242,8 @@ Layer duplicateLayerAsIndependentCopy({
     transformEnabled: source.transformEnabled,
     transformBasis: source.transformBasis,
     // The effect chain is layer state like the transform track (R6): a
-    // duplicated cut keeps its 촬영 work. The rows it names remap as the
-    // attach pointer does, below.
-    effects: effectsWithRowsRenamed(
-      source.effects,
-      (row) => layerIdMap[row] ?? row,
-    ),
+    // duplicated cut keeps its 촬영 work.
+    effects: source.effects,
     instructions: source.instructions,
     audioClips: [
       for (final clip in source.audioClips)
@@ -270,7 +267,8 @@ Layer duplicateLayerAsIndependentCopy({
         (frameIdMap[entry.key] ?? entry.key):
             frameIdMap[entry.value] ?? entry.value,
     },
-  );
+    // The rows it names remap as the attach pointer does.
+  ).namingRows((row) => layerIdMap[row] ?? row);
 }
 
 /// One frame's CONTENT under a new id, so the copy owes the source nothing

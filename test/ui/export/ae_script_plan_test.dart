@@ -22,6 +22,7 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/export/ae_script.dart';
@@ -465,6 +466,69 @@ void main() {
       (row: 'A', what: AeLeftOut.clipping),
       (row: 'C', what: AeLeftOut.clipping),
     ]);
+  });
+
+  // 🗣️fx-masks-and-mattes-Q1 (유저 2026-12): a track matte is After Effects'
+  // own, so it is handed on as one — layer by layer of the comp the two are
+  // laid in.
+  test('a row shown through another of its comp is so there, however it is '
+      'read — the one it names laid with its eye off', () {
+    for (final (byLuminance, inverted) in const [
+      (false, false),
+      (true, false),
+      (false, true),
+      (true, true),
+    ]) {
+      final canvas = compNamed(
+        compsOf([
+          row('a', blocks: {0: ('1', 6)}).copyWith(
+            matte: TrackMatte(
+              row: const LayerId('m'),
+              byLuminance: byLuminance,
+              inverted: inverted,
+            ),
+          ),
+          row('m', blocks: {0: ('1', 6)}).copyWith(isVisible: false),
+        ]),
+        'C1 canvas',
+      );
+      final (:layer, :by, :luminance, inverted: turned) =
+          canvas.mattes.single;
+      expect(layer, same(layerNamed(canvas, 'A')));
+      expect(by, same(layerNamed(canvas, 'M')));
+      expect((luminance, turned), (byLuminance, inverted));
+      expect(canvas.leftOut, isEmpty);
+    }
+  });
+
+  test('a folder shown through a row, or lending one its shape, is one layer '
+      'of the comp — a row in another comp than its matte is said', () {
+    final lent = compNamed(
+      compsOf([
+        row('a', blocks: {0: ('1', 6)}).copyWith(
+          matte: const TrackMatte(row: LayerId('f')),
+        ),
+        row('x', blocks: {0: ('1', 6)}, folder: 'f'),
+        folder('f').copyWith(isVisible: false),
+      ]),
+      'C1 canvas',
+    );
+    expect(lent.mattes.single.by, same(layerNamed(lent, 'F')));
+
+    final apart = compsOf([
+      row('a', blocks: {0: ('1', 6)}).copyWith(
+        matte: const TrackMatte(row: LayerId('x')),
+      ),
+      row('x', blocks: {0: ('1', 6)}, folder: 'f'),
+      folder('f', blend: LayerBlendMode.multiply),
+    ]);
+    final canvas = compNamed(apart, 'C1 canvas');
+    expect(canvas.mattes, isEmpty);
+    expect(canvas.leftOut, [(row: 'A', what: AeLeftOut.matte)]);
+    expect(
+      aeLeftOutOf([canvas], language: AppLanguage.ja),
+      [trackMatteNotApplied('A')],
+    );
   });
 
   // 🗣️I-117-Q2: what an export left out is said when it ends — the rows

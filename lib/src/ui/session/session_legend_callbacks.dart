@@ -35,6 +35,7 @@ LayerLegendCallbacks sessionLegendCallbacks(
   onClearTakeFilter: () =>
       onSetRowFilter?.call(rowFilter.copyWith(takes: const <int>{})),
   onClearAllClips: session.layerSwitches.clearAllClips,
+  onClearAllMattes: session.layerSwitches.clearAllMattes,
   onBypassAllFx: () => session.effectsAndFx.setAllLayersFxBypassed(true),
   onEnableAllFx: () => session.effectsAndFx.setAllLayersFxBypassed(false),
   onToggleMarkFilter: (mark) =>
@@ -50,6 +51,9 @@ LayerLegendCallbacks sessionLegendCallbacks(
       onSetRowFilter?.call(rowFilter.copyWith(fxOnly: !rowFilter.fxOnly)),
   onToggleClippedOnlyFilter: () => onSetRowFilter?.call(
     rowFilter.copyWith(clippedOnly: !rowFilter.clippedOnly),
+  ),
+  onToggleMattedOnlyFilter: () => onSetRowFilter?.call(
+    rowFilter.copyWith(mattedOnly: !rowFilter.mattedOnly),
   ),
   onPreviewLayersOpacity: session.opacityVerbs.previewLayersOpacity,
   onCommitLayersOpacity: session.opacityVerbs.commitLayersOpacity,

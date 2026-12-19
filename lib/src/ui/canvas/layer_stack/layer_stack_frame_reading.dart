@@ -182,6 +182,8 @@ class _FrameReading {
         CompositeAdjustment(:final children) => _activeRowIn(children),
         CompositeBackdropBlend(:final children) => _activeRowIn(children),
         CompositeClip(:final children) => _activeRowIn(children),
+        // Its matte's row drawn on is the same row there, as one read is.
+        CompositeMatte(:final children) => _activeRowIn(children),
         // The row drawn on, read by another's chain, is the same row
         // there — its keys, where it lies — and the one place it stands
         // where its eye is off (🗣️I-132-Q23 a).

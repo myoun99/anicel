@@ -216,6 +216,36 @@ void main() {
               tapNamed(tester, '$rail-layer-clip-${_two.draw}'),
           'fill ${_two.draw}',
         ),
+        'the matte button\'s list': (
+          (tester) => pick(
+            tester,
+            '$rail-layer-matte-${_two.draw}',
+            '$rail-layer-matte-none',
+          ),
+          'matte ${_two.draw}',
+        ),
+        'a matte drawn out of its button': (
+          (tester) async {
+            final from = tester.getCenter(
+              find.named('$rail-layer-matte-${_two.draw}'),
+            );
+            final hand = await tester.startGesture(from);
+            for (final at in [
+              Offset.lerp(
+                from,
+                tester.getCenter(find.named('$rail-layer-name-${_two.ref}')),
+                0.5,
+              )!,
+              tester.getCenter(find.named('$rail-layer-name-${_two.ref}')),
+            ]) {
+              await hand.moveTo(at);
+              await tester.pump();
+            }
+            await hand.up();
+            await tester.pumpAndSettle();
+          },
+          'matte ${_two.draw}',
+        ),
         'the blend chip': (
           (tester) => pick(
             tester,
@@ -704,6 +734,17 @@ Widget _panel(
         layerOnionSkinEnabledOf: (_) => false,
         onToggleLayerOnionSkin: (id) => hear('onion', id),
         onToggleLayerClip: (id) => hear('fill', id),
+        layerMatte: (
+          matteOf: (_) => null,
+          rowsFor: (id) => [
+            for (final row in layers ?? _layersOf(cut))
+              if (row.id != id) row,
+          ],
+          carried: (_) => const [],
+          pick: (id, _) => hear('matte', id),
+          read: (id, {byLuminance, inverted}) => hear('reading', id),
+          over: (_) {},
+        ),
         onLayerBlendModeSelected: (id, _) => hear('blend', id),
         layerKindMenu: (
           takes: (_, _) => true,

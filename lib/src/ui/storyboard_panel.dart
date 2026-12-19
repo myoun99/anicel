@@ -1031,7 +1031,10 @@ class StoryboardPanel extends StatefulWidget {
   // length and the column with it, and the name keeps what it gave
   // (「레이어 이름 길이는 … 지금 줄어든길이대로 좋음」) — the same number as
   // the timeline's again.
-  static const double _trackLabelWidth = 441;
+  //
+  // 441 → 463 (fx-masks-and-mattes-Q4, 유저 2026-12-19): the track matte's
+  // column, which the answer names on this rail too.
+  static const double _trackLabelWidth = 463;
 
   /// Which optional columns this rail's rows keep — the host's answer every
   /// row and the legend above them read ([layerRailTrailingCells]): an

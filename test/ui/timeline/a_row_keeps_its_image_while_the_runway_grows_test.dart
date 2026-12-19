@@ -229,7 +229,14 @@ void main() {
   ]) {
     testWidgets('the ${orientation.name} grid\'s rows keep their images '
         'through a growth of the runway', (tester) async {
-      await pumpTimelineHost(tester, project(), orientation: orientation);
+      // 22 taller than the host's own (fx-masks-and-mattes-Q4): the sheet's
+      // head took the matte's column, and its frames keep the room they had.
+      await pumpTimelineHost(
+        tester,
+        project(),
+        orientation: orientation,
+        surface: const Size(1400, 722),
+      );
       final axis = orientation == TimelineOrientation.horizontal
           ? Axis.horizontal
           : Axis.vertical;

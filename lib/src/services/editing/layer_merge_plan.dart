@@ -19,7 +19,6 @@ import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
-import '../../models/layer_effect.dart' show effectsWithRowsRenamed;
 import '../../models/layer_kind.dart';
 import '../../models/layer_link_registry.dart';
 import '../../core/first_unused.dart' show firstUnusedName;
@@ -51,6 +50,10 @@ enum LayerMergeChange {
   /// A row it took clipped to a row it did not, or a row it did not take
   /// clipped to one it did: the clip is laid against another row now.
   clip,
+
+  /// A row it did not take is shown through one it did, or its effect reads
+  /// one ([Layer.rowsRead]): what it reads is gone into the result.
+  readBy,
 
   /// A row it took came from outside the folder the result stands in, and
   /// that folder lays a look of its own over what it holds.
@@ -657,11 +660,10 @@ _Part _partOf(
     for (final folder in taking._index.ancestryOf(standing)) folder.id,
   };
   final rows = _bakedRows(taking);
-  final folders = _foldersLeft(taking, over, rows);
   // The result parts wherever a synced rider's picture does too: each
   // rides the result's cels one for one.
   final runs = runsByPicture(
-    _cutWith(taking, folders, [
+    _cutWith(taking, over, [
       ...rows,
       for (final rider in taking._riders)
         if (isSyncedAttachedLayer(rider)) drawnBare(rider),
@@ -675,7 +677,7 @@ _Part _partOf(
     reads: reads,
     standing: standing,
     over: over,
-    baked: _cutWith(taking, folders, rows),
+    baked: _cutWith(taking, over, rows),
     runs: runs,
     follows: _conteFollowed(taking, runs),
   );
@@ -1109,15 +1111,23 @@ Set<LayerId> _foldersLeft(
       if (!over.contains(folder.id)) folder.id,
 };
 
-/// [taking]'s cut holding only [rows] — each as it is laid there — and the
-/// [folders] over them, shown, in the cut's order, each pointing at the
-/// nearest row kept above it.
-Cut _cutWith(LayerMergeTaking taking, Set<LayerId> folders, List<Layer> rows) {
+/// [taking]'s cut holding only [rows] — each as it is laid there —, the
+/// folders over them the result does not stand in ([over]), shown, and what
+/// the pictures of both read ([_readWith]); in the cut's order, each
+/// pointing at the nearest row kept above it.
+Cut _cutWith(LayerMergeTaking taking, Set<LayerId> over, List<Layer> rows) {
   final laid = {for (final row in rows) row.id: row};
   final cut = taking.cut;
-  LayerId? keptParent(LayerId? folderId) {
+  final left = _foldersLeft(taking, over, rows);
+  for (final folder in cut.layers) {
+    if (left.contains(folder.id)) {
+      laid[folder.id] ??= _shown(folder);
+    }
+  }
+  final read = _readWith(taking, over, laid);
+  LayerId? keptParent(LayerId? folderId, bool Function(LayerId row) kept) {
     for (final folder in taking._index.ancestryOf(folderId)) {
-      if (laid.containsKey(folder.id) || folders.contains(folder.id)) {
+      if (kept(folder.id)) {
         return folder.id;
       }
     }
@@ -1127,11 +1137,53 @@ Cut _cutWith(LayerMergeTaking taking, Set<LayerId> folders, List<Layer> rows) {
   return cut.copyWith(
     layers: [
       for (final row in cut.layers)
-        if (laid[row.id] ?? (folders.contains(row.id) ? _shown(row) : null)
-            case final kept?)
-          kept.copyWith(folderId: keptParent(row.folderId)),
+        if (laid[row.id] case final kept?)
+          kept.copyWith(folderId: keptParent(row.folderId, laid.containsKey))
+        else if (read[row.id] case final kept?)
+          kept.copyWith(
+            folderId: keptParent(
+              row.folderId,
+              (id) => laid.containsKey(id) || read.containsKey(id),
+            ),
+          ),
     ],
   );
+}
+
+/// What the pictures of [laid] read of the other rows of [taking]'s cut
+/// ([Layer.rowsRead]) — a lens blur's map, a track matte —, each with what
+/// it is drawn of there: the base it rides, what it holds, the folders over
+/// it the result does not stand in ([over]), whose poses are where it lies.
+/// Every one hidden: it is read with its eye shut (🗣️I-132-Q23 「꺼도 맵으로
+/// 읽는다」), and is no part of the picture itself.
+///
+/// ↩️They were not kept: a row merged with a map or a matte of a row that
+/// was not taken with it lost the one and the other in the result.
+Map<LayerId, Layer> _readWith(
+  LayerMergeTaking taking,
+  Set<LayerId> over,
+  Map<LayerId, Layer> laid,
+) {
+  final cut = taking.cut;
+  final read = <LayerId, Layer>{};
+  void keep(Layer row) => read[row.id] = row;
+  for (final id in {for (final row in laid.values) ...row.rowsRead}) {
+    final row = cut.layers.byId(id);
+    if (row == null) {
+      continue;
+    }
+    taking._index.subtreeMembersOf(id).forEach(keep);
+    keep(row.copyWith(isVisible: false));
+    if (row.attachedToLayerId case final base?) {
+      keep(cut.layers.byId(base)!.copyWith(isVisible: false));
+    }
+    for (final folder in taking._index.ancestryOf(row.folderId)) {
+      if (!over.contains(folder.id)) {
+        read[folder.id] ??= folder;
+      }
+    }
+  }
+  return read;
 }
 
 /// [taking]'s cut holding [rider] alone with its base, and the folders over
@@ -1144,7 +1196,7 @@ Cut _aloneWithItsBase(
   Layer rider,
 ) {
   final base = taking.cut.layers.byId(rider.attachedToLayerId!)!;
-  return _cutWith(taking, _foldersLeft(taking, over, [base]), [
+  return _cutWith(taking, over, [
     base.copyWith(isVisible: false),
     drawnBare(rider),
   ]);
@@ -1155,13 +1207,14 @@ Layer _shown(Layer row) => row.copyWith(isVisible: true);
 
 /// [row] as a bake draws it into its pictures — a rider as it rides (a
 /// merge's), a row its fx is baked into (I-120): shown, with nothing of its
-/// own laid — its strength, blend and clip stay on its row, and land on
-/// the pictures as they did.
+/// own laid — its strength, blend, clip and track matte stay on its row,
+/// and land on the pictures as they did.
 Layer drawnBare(Layer row) => row.copyWith(
   isVisible: true,
   opacity: 1,
   blendMode: LayerBlendMode.normal,
   clipsToBelow: false,
+  matte: null,
 );
 
 /// One cel of a row the merge makes: its id, its name, and every run of
@@ -1216,7 +1269,7 @@ List<List<CutFrameCompositeSpan>> runsByPicture(
 }
 
 /// [cut] with each row [keys] names named so, wherever a row names one:
-/// its own id, its folder, the base it rides, the rows its effects read.
+/// its own id, its folder, the base it rides, the rows its picture reads.
 Cut _renamed(Cut cut, Map<LayerId, LayerId> keys) {
   if (keys.isEmpty) {
     return cut;
@@ -1229,11 +1282,7 @@ Cut _renamed(Cut cut, Map<LayerId, LayerId> keys) {
           id: named(row.id),
           folderId: named(row.folderId),
           attachedToLayerId: named(row.attachedToLayerId),
-          effects: effectsWithRowsRenamed(
-            row.effects,
-            (id) => keys[id] ?? id,
-          ),
-        ),
+        ).namingRows(named),
     ],
   );
 }
@@ -1522,6 +1571,10 @@ Set<LayerMergeChange> _changesOf(
     if (takenRows.any((row) => _blendsItsOwnWay(row.blendMode)))
       LayerMergeChange.blend,
     if (cut.layers.any(clipsAcross)) LayerMergeChange.clip,
+    if (cut.layers.any(
+      (row) => !taken.contains(row.id) && row.rowsRead.any(taken.contains),
+    ))
+      LayerMergeChange.readBy,
     if (looksOver &&
         pictureRows.any(
           (row) => !over.every(

@@ -772,6 +772,15 @@ external int planCloseRow(
 @Native<Void Function(Pointer<Planned>)>(symbol: 'gpu_engine_plan_close_atop')
 external void planCloseAtop(Pointer<Planned> plan);
 
+@Native<Void Function(Pointer<Planned>, Bool, Bool)>(
+  symbol: 'gpu_engine_plan_close_matte',
+)
+external void planCloseMatte(
+  Pointer<Planned> plan,
+  bool luminance,
+  bool inverted,
+);
+
 @Native<Void Function(Pointer<Planned>, Uint32, Int32, Int32, Int32, Int32)>(
   symbol: 'gpu_engine_plan_solid',
 )

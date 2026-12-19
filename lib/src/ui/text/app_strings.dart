@@ -1403,6 +1403,7 @@ enum AppStrings {
   String get tlMergeChanges => _s('tlMergeChanges');
   String get tlMergeChangeBlend => _s('tlMergeChangeBlend');
   String get tlMergeChangeClip => _s('tlMergeChangeClip');
+  String get tlMergeChangeReadBy => _s('tlMergeChangeReadBy');
   String get tlMergeChangeFolder => _s('tlMergeChangeFolder');
   String get tlMergeChangeRiderOver => _s('tlMergeChangeRiderOver');
   String get tlMergeChangeRiderUnder => _s('tlMergeChangeRiderUnder');
@@ -2693,6 +2694,7 @@ enum AppStrings {
   String get tlSoloColor => _s('tlSoloColor');
   String get tlSoloTake => _s('tlSoloTake');
   String get tlSoloClips => _s('tlSoloClips');
+  String get tlSoloMattes => _s('tlSoloMattes');
   String get tlSoloFxOnRows => _s('tlSoloFxOnRows');
   String get tlSoloSheetOnRows => _s('tlSoloSheetOnRows');
   String get tlApplyAllFx => _s('tlApplyAllFx');
@@ -2702,6 +2704,7 @@ enum AppStrings {
   String get tlClearMarkFilter => _s('tlClearMarkFilter');
   String get tlClearTakeFilter => _s('tlClearTakeFilter');
   String get tlClearAllClips => _s('tlClearAllClips');
+  String get tlClearAllMattes => _s('tlClearAllMattes');
   String get tlColVisibility => _s('tlColVisibility');
   String get tlColLayerKind => _s('tlColLayerKind');
   String get tlColOnionSkin => _s('tlColOnionSkin');
@@ -2711,6 +2714,7 @@ enum AppStrings {
   String get tlColMark => _s('tlColMark');
   String get tlColTake => _s('tlColTake');
   String get tlColClip => _s('tlColClip');
+  String get tlColMatte => _s('tlColMatte');
   String get tlColTimesheet => _s('tlColTimesheet');
   String get tlShowXSheet => _s('tlShowXSheet');
   String get tlShowTimeline => _s('tlShowTimeline');
@@ -2765,6 +2769,10 @@ enum AppStrings {
   String get laneGraphSnapOn => _s('laneGraphSnapOn');
   String get railClipOn => _s('railClipOn');
   String get railClip => _s('railClip');
+  String get railMatte => _s('railMatte');
+  String get railMatteByLuminance => _s('railMatteByLuminance');
+  String get railMatteByAlpha => _s('railMatteByAlpha');
+  String get railMatteInverted => _s('railMatteInverted');
   String get tlLayerMark => _s('tlLayerMark');
 
   /// 색 라벨이 안 붙은 상태. ⚠️「수정 없음」이 아니라 라벨 자체가 없는 것 —
@@ -4470,6 +4478,7 @@ enum AppStrings {
     'tlSoloColor': 'Solo color',
     'tlSoloTake': 'Solo take',
     'tlSoloClips': 'Solo clipped layers',
+    'tlSoloMattes': 'Solo layers with a track matte',
     'tlSoloFxOnRows': 'Solo fx-on rows',
     'tlSoloSheetOnRows': 'Solo sheet-on rows',
     'tlApplyAllFx': 'Apply all fx',
@@ -4479,6 +4488,7 @@ enum AppStrings {
     'tlClearMarkFilter': 'Clear mark filter',
     'tlClearTakeFilter': 'Clear take solo',
     'tlClearAllClips': 'Release all clipping',
+    'tlClearAllMattes': 'Release all track mattes',
     'tlColVisibility': 'Visibility column',
     'tlColLayerKind': 'Layer kind column',
     'tlColOnionSkin': 'Onion skin column',
@@ -4488,6 +4498,7 @@ enum AppStrings {
     'tlColMark': 'Mark column',
     'tlColTake': 'Take column',
     'tlColClip': 'Clipping column',
+    'tlColMatte': 'Track matte column',
     'tlColTimesheet': 'Timesheet column',
     'tlShowXSheet': 'Show X-sheet',
     'tlShowTimeline': 'Show timeline',
@@ -4536,6 +4547,10 @@ enum AppStrings {
     'laneGraphSnapOn': 'Snap (on)',
     'railClipOn': 'Clip to layer below (on)',
     'railClip': 'Clip to layer below',
+    'railMatte': 'Track matte',
+    'railMatteByLuminance': 'Cut by luminance',
+    'railMatteByAlpha': 'Cut by alpha',
+    'railMatteInverted': 'Invert',
     'tlLayerMark': 'Layer mark',
     'tlLayerMarkNone': 'No label',
     'tlLayerMarkSource': 'Material',
@@ -4644,6 +4659,8 @@ enum AppStrings {
         'A layer blends in its own mode — the merged layer is Normal',
     'tlMergeChangeClip':
         'A selected layer and one not selected are joined by clipping',
+    'tlMergeChangeReadBy':
+        'A layer not selected uses a selected one as its matte or blur map',
     'tlMergeChangeFolder':
         "The merged layer's folder lays its look over layers from outside it",
     'tlMergeChangeRiderOver': 'An attached layer comes to cover other pictures',
@@ -6099,6 +6116,7 @@ enum AppStrings {
     'importWarning.clippingNotApplied': '{name}: クリッピングマスクは適用しませんでした。',
     'importWarning.layerEffectsNotApplied': '{name}: レイヤー効果は適用しませんでした。',
     'importWarning.layerMaskNotApplied': '{name}: レイヤーマスクは適用しませんでした。',
+    'importWarning.trackMatteNotApplied': '{name}: トラックマットは適用しませんでした。',
     'importWarning.lockNotImported': '{name}: ロックを外して読み込みました。',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name}: 境界の種類の反射・ラップアラウンドは After Effects にないため、「エッジピクセルを繰り返す」で書き出しました。',
@@ -6751,6 +6769,7 @@ enum AppStrings {
     'tlSoloColor': '色をソロ',
     'tlSoloTake': 'テイクをソロ',
     'tlSoloClips': 'クリッピングをソロ',
+    'tlSoloMattes': 'トラックマットをソロ',
     'tlSoloFxOnRows': 'FXオンの行をソロ',
     'tlSoloSheetOnRows': 'シートオンの行をソロ',
     'tlApplyAllFx': 'FXをすべて適用',
@@ -6760,6 +6779,7 @@ enum AppStrings {
     'tlClearMarkFilter': 'マークフィルターを解除',
     'tlClearTakeFilter': 'テイクソロを解除',
     'tlClearAllClips': 'クリッピングをすべて解除',
+    'tlClearAllMattes': 'トラックマットをすべて解除',
     'tlColVisibility': '表示列',
     'tlColLayerKind': 'レイヤー種類列',
     'tlColOnionSkin': 'オニオンスキン列',
@@ -6769,6 +6789,7 @@ enum AppStrings {
     'tlColMark': 'マーク列',
     'tlColTake': 'テイク列',
     'tlColClip': 'クリッピング列',
+    'tlColMatte': 'トラックマット列',
     'tlColTimesheet': 'タイムシート列',
     'tlShowXSheet': 'Xシートで表示',
     'tlShowTimeline': 'タイムラインで表示',
@@ -6817,6 +6838,10 @@ enum AppStrings {
     'laneGraphSnapOn': 'スナップ（オン）',
     'railClipOn': '下のレイヤーでクリッピング（オン）',
     'railClip': '下のレイヤーでクリッピング',
+    'railMatte': 'トラックマット',
+    'railMatteByLuminance': 'ルミナンスで抜く',
+    'railMatteByAlpha': 'アルファで抜く',
+    'railMatteInverted': '反転',
     'tlLayerMark': 'レイヤーマーク',
     'tlLayerMarkNone': 'ラベルなし',
     'tlLayerMarkSource': '上がり',
@@ -6963,6 +6988,7 @@ enum AppStrings {
     'tlMergeChanges': '変わるもの',
     'tlMergeChangeBlend': '通常以外の合成モードが含まれています — 結合したレイヤーは通常になります',
     'tlMergeChangeClip': '選んだレイヤーと選んでいないレイヤーがクリッピングでつながっています',
+    'tlMergeChangeReadBy': '選んだレイヤーを、選んでいないレイヤーがマットやブラーマップに使っています',
     'tlMergeChangeFolder': '結合したレイヤーが入るフォルダーの効果が、フォルダーの外から来たレイヤーにもかかります',
     'tlMergeChangeRiderOver': 'アタッチレイヤーがほかの絵を覆うようになります',
     'tlMergeChangeRiderUnder': 'アタッチレイヤーがほかの絵の下に入ります',
@@ -8421,6 +8447,7 @@ enum AppStrings {
     'importWarning.clippingNotApplied': '{name}: 클리핑 마스크는 적용하지 않았습니다.',
     'importWarning.layerEffectsNotApplied': '{name}: 레이어 효과는 적용하지 않았습니다.',
     'importWarning.layerMaskNotApplied': '{name}: 레이어 마스크는 적용하지 않았습니다.',
+    'importWarning.trackMatteNotApplied': '{name}: 트랙 매트는 적용하지 않았습니다.',
     'importWarning.lockNotImported': '{name}: 잠금을 푼 채로 가져왔습니다.',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name}: Border Type 의 Reflect · Wrap Around 는 After Effects 에 없어 「가장자리 픽셀 반복」으로 내보냈습니다.',
@@ -9066,6 +9093,7 @@ enum AppStrings {
     'tlSoloColor': '색 솔로',
     'tlSoloTake': '테이크 솔로',
     'tlSoloClips': '클리핑 솔로',
+    'tlSoloMattes': '트랙 매트 솔로',
     'tlSoloFxOnRows': 'FX 켜진 행 솔로',
     'tlSoloSheetOnRows': '시트 켜진 행 솔로',
     'tlApplyAllFx': 'FX 모두 적용',
@@ -9075,6 +9103,7 @@ enum AppStrings {
     'tlClearMarkFilter': '마크 필터 해제',
     'tlClearTakeFilter': '테이크 솔로 지우기',
     'tlClearAllClips': '클리핑 모두 해제',
+    'tlClearAllMattes': '트랙 매트 모두 해제',
     'tlColVisibility': '표시 열',
     'tlColLayerKind': '레이어 종류 열',
     'tlColOnionSkin': '어니언 스킨 열',
@@ -9084,6 +9113,7 @@ enum AppStrings {
     'tlColMark': '마크 열',
     'tlColTake': '테이크 열',
     'tlColClip': '클리핑 열',
+    'tlColMatte': '트랙 매트 열',
     'tlColTimesheet': '타임시트 열',
     'tlShowXSheet': 'X시트로 보기',
     'tlShowTimeline': '타임라인으로 보기',
@@ -9132,6 +9162,10 @@ enum AppStrings {
     'laneGraphSnapOn': '스냅 (켜짐)',
     'railClipOn': '아래 레이어로 클리핑 (켜짐)',
     'railClip': '아래 레이어로 클리핑',
+    'railMatte': '트랙 매트',
+    'railMatteByLuminance': '루미넌스로 자르기',
+    'railMatteByAlpha': '알파로 자르기',
+    'railMatteInverted': '반전',
     'tlLayerMark': '레이어 마크',
     'tlLayerMarkNone': '라벨 없음',
     'tlLayerMarkSource': '소재',
@@ -9279,6 +9313,7 @@ enum AppStrings {
     'tlMergeChanges': '달라지는 것',
     'tlMergeChangeBlend': '표준이 아닌 합성 모드가 섞여 있습니다 — 병합한 레이어는 표준이 됩니다',
     'tlMergeChangeClip': '고른 레이어와 고르지 않은 레이어가 클리핑으로 이어져 있습니다',
+    'tlMergeChangeReadBy': '고른 레이어를 고르지 않은 레이어가 매트나 흐림 맵으로 쓰고 있습니다',
     'tlMergeChangeFolder': '병합한 레이어가 놓일 폴더의 효과가 그 폴더 밖에서 온 레이어에도 걸립니다',
     'tlMergeChangeRiderOver': '어태치 레이어가 다른 그림을 덮게 됩니다',
     'tlMergeChangeRiderUnder': '어태치 레이어가 다른 그림 밑으로 들어갑니다',
@@ -10865,6 +10900,7 @@ enum AppStrings {
     'importWarning.clippingNotApplied': '{name} : masque d\'écrêtage non appliqué.',
     'importWarning.layerEffectsNotApplied': '{name} : effets de calque non appliqués.',
     'importWarning.layerMaskNotApplied': '{name} : masque de fusion non appliqué.',
+    'importWarning.trackMatteNotApplied': '{name} : cache par piste non appliqué.',
     'importWarning.lockNotImported': '{name} : importé déverrouillé.',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name} : Border Type Reflect et Wrap Around n\'existent pas dans After Effects — exportés en « Répéter les pixels du contour ».',
@@ -11593,6 +11629,7 @@ enum AppStrings {
     'tlSoloColor': 'Solo par couleur',
     'tlSoloTake': 'Solo par prise',
     'tlSoloClips': 'Solo des calques écrêtés',
+    'tlSoloMattes': 'Solo des calques à cache par piste',
     'tlSoloFxOnRows': 'Solo des lignes avec FX',
     'tlSoloSheetOnRows': 'Solo des lignes sur la feuille',
     'tlApplyAllFx': 'Appliquer tous les FX',
@@ -11602,6 +11639,7 @@ enum AppStrings {
     'tlClearMarkFilter': 'Effacer le filtre de repères',
     'tlClearTakeFilter': 'Effacer le solo de prise',
     'tlClearAllClips': 'Libérer tous les masques d’écrêtage',
+    'tlClearAllMattes': 'Libérer tous les caches par piste',
     'tlColVisibility': 'Colonne visibilité',
     'tlColLayerKind': 'Colonne type de calque',
     'tlColOnionSkin': "Colonne pelure d'oignon",
@@ -11611,6 +11649,7 @@ enum AppStrings {
     'tlColMark': 'Colonne repère',
     'tlColTake': 'Colonne prise',
     'tlColClip': 'Colonne masque d’écrêtage',
+    'tlColMatte': 'Colonne cache par piste',
     'tlColTimesheet': 'Colonne feuille de temps',
     'tlShowXSheet': "Afficher en feuille d'exposition",
     'tlShowTimeline': 'Afficher en timeline',
@@ -11660,6 +11699,10 @@ enum AppStrings {
     'laneGraphSnapOn': 'Magnétisme (activé)',
     'railClipOn': 'Masque d’écrêtage sur le calque inférieur (activé)',
     'railClip': 'Masque d’écrêtage sur le calque inférieur',
+    'railMatte': 'Cache par piste',
+    'railMatteByLuminance': 'Découper par luminance',
+    'railMatteByAlpha': 'Découper par alpha',
+    'railMatteInverted': 'Inverser',
     'tlLayerMark': 'Repère de calque',
     'tlLayerMarkNone': 'Aucune étiquette',
     'tlLayerMarkSource': 'Matériel',
@@ -11793,6 +11836,8 @@ enum AppStrings {
         'Un calque a son propre mode de fusion — le résultat sera Normal',
     'tlMergeChangeClip':
         'Un écrêtage relie un calque choisi à un calque non choisi',
+    'tlMergeChangeReadBy':
+        'Un calque non choisi utilise un calque choisi comme cache ou carte',
     'tlMergeChangeFolder':
         "Le dossier du résultat s'applique à des calques venus d'ailleurs",
     'tlMergeChangeRiderOver':
@@ -13208,6 +13253,7 @@ enum AppStrings {
     'importWarning.clippingNotApplied': '{name}：未应用剪贴蒙版。',
     'importWarning.layerEffectsNotApplied': '{name}：未应用图层效果。',
     'importWarning.layerMaskNotApplied': '{name}：未应用图层蒙版。',
+    'importWarning.trackMatteNotApplied': '{name}：未应用轨道遮罩。',
     'importWarning.lockNotImported': '{name}：已解除锁定后导入。',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name}：After Effects 中没有 Border Type 的 Reflect 与 Wrap Around，已按“重复边缘像素”导出。',
@@ -13829,6 +13875,7 @@ enum AppStrings {
     'tlSoloColor': '按颜色独奏',
     'tlSoloTake': '按镜次独奏',
     'tlSoloClips': '独奏剪贴图层',
+    'tlSoloMattes': '独奏轨道遮罩图层',
     'tlSoloFxOnRows': '独奏已开 FX 的行',
     'tlSoloSheetOnRows': '独奏已上表的行',
     'tlApplyAllFx': '应用全部 FX',
@@ -13838,6 +13885,7 @@ enum AppStrings {
     'tlClearMarkFilter': '清除标记筛选',
     'tlClearTakeFilter': '清除镜次独奏',
     'tlClearAllClips': '释放所有剪贴',
+    'tlClearAllMattes': '释放所有轨道遮罩',
     'tlColVisibility': '可见性列',
     'tlColLayerKind': '图层类型列',
     'tlColOnionSkin': '洋葱皮列',
@@ -13847,6 +13895,7 @@ enum AppStrings {
     'tlColMark': '标记列',
     'tlColTake': '镜次列',
     'tlColClip': '剪贴列',
+    'tlColMatte': '轨道遮罩列',
     'tlColTimesheet': '摄影表列',
     'tlShowXSheet': '以摄影表显示',
     'tlShowTimeline': '以时间轴显示',
@@ -13895,6 +13944,10 @@ enum AppStrings {
     'laneGraphSnapOn': '吸附（开）',
     'railClipOn': '用下一图层剪贴（开）',
     'railClip': '用下一图层剪贴',
+    'railMatte': '轨道遮罩',
+    'railMatteByLuminance': '按亮度抠像',
+    'railMatteByAlpha': '按 Alpha 抠像',
+    'railMatteInverted': '反转',
     'tlLayerMark': '图层标记',
     'tlRepeat': '重复',
     'tlRepeatSelection': '重复所选',
@@ -14004,6 +14057,7 @@ enum AppStrings {
     'tlMergeChanges': '会改变的内容',
     'tlMergeChangeBlend': '含有非正常的混合模式 — 合并后的图层为正常',
     'tlMergeChangeClip': '选中的图层与未选中的图层之间有剪贴关系',
+    'tlMergeChangeReadBy': '未选中的图层把选中的图层用作遮罩或模糊图',
     'tlMergeChangeFolder': '合并后图层所在文件夹的效果也会作用于来自文件夹外的图层',
     'tlMergeChangeRiderOver': '附属图层会盖住其他画面',
     'tlMergeChangeRiderUnder': '附属图层会被压到其他画面下面',

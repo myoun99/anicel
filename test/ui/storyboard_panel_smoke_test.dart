@@ -261,9 +261,9 @@ void main() {
       expect(splitter, findsOneWidget);
       expect(
         tester.getTopLeft(splitter).dx,
-        panel.left + 441,
+        panel.left + 463,
         reason:
-            'the splitter follows the 441px rail — the timeline\'s number '
+            'the splitter follows the 463px rail — the timeline\'s number '
             'since 2026-08-04, though still this panel\'s own constant',
       );
       expect(

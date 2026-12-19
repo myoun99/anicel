@@ -23,7 +23,9 @@ void main() {
       // 519 → 461 (F-409): a layer row's name went to two thirds.
       // 461 → 441 (I-177): the S row's Total back to the opacity bar's
       // length, the blend column with it, and the name kept as it was.
-      expect(metrics.layerControlsWidth, 441);
+      // 441 → 463 (fx-masks-and-mattes-Q4): the track matte's column, and
+      // every name kept as it was.
+      expect(metrics.layerControlsWidth, 463);
       // 24×28 — the R-toolbar slim round (CSP/TVPaint density).
       expect(metrics.frameCellWidth, 24);
       expect(metrics.layerRowHeight, 28);

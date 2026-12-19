@@ -7,7 +7,6 @@ import '../../models/cut_id.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
-import '../../models/layer_effect.dart' show effectsWithRowsRenamed;
 import '../../models/layer_id.dart';
 import '../../models/layer_link_join.dart';
 import '../../models/layer_link_registry.dart';
@@ -473,20 +472,17 @@ class ConvertToLinkedCutCommand implements Command {
         plannedGroupId: newGroupIdBySource[sourceId],
       );
     }
-    // The rows a copy's effects name, at their counterparts in [into] —
+    // The rows a copy names, at their counterparts in [into] —
     // known once every copy is made, as a copy's base is
     // ([_seatedOnItsBase]); one that reaches no row there names none.
     final registry = _registryBefore!.copyWith(groups: groups);
     for (final (index, row) in into.layers.indexed) {
       if (copies.contains(row.id)) {
-        into.layers[index] = row.copyWith(
-          effects: effectsWithRowsRenamed(
-            row.effects,
-            (named) => registry.counterpartIn(
-              cutId: from.cutId,
-              layerId: named,
-              targetCutId: into.cutId,
-            ),
+        into.layers[index] = row.namingRows(
+          (named) => registry.counterpartIn(
+            cutId: from.cutId,
+            layerId: named,
+            targetCutId: into.cutId,
           ),
         );
       }

@@ -45,6 +45,7 @@ import 'timeline_exposure_comma_drag_policy.dart';
 import 'timeline_frame_range_gesture.dart';
 import 'timeline_grid_metrics.dart';
 import 'layer_label_controls.dart' show LayerMarkEdit;
+import 'layer_matte_button.dart' show LayerMatteHands;
 import 'layer_rail_columns.dart' show LayerKindMenu;
 import '../widgets/app_icon_button.dart';
 import 'timeline_command_bar.dart';
@@ -119,6 +120,7 @@ class TimelinePanel extends StatefulWidget {
     this.onLayerOpacityChangeEnd,
     required this.onToggleLayerTimesheet,
     this.onToggleLayerClip,
+    this.layerMatte,
     required this.onLayerMarkSelected,
     this.layerKindMenu,
     this.layerFxStateOf,
@@ -388,6 +390,10 @@ class TimelinePanel extends StatefulWidget {
 
   /// The clip toggle (I-92) of every row that can clip; null hides it.
   final ValueChanged<LayerId>? onToggleLayerClip;
+
+  /// The matte button's hands ([TimelineGridHooks.layerMatte]); null hides
+  /// it.
+  final LayerMatteHands? layerMatte;
   final void Function(LayerId layerId, LayerMarkEdit edit) onLayerMarkSelected;
 
   /// What a row's type button turns it with (F-613); null leaves every
@@ -835,6 +841,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
       attachArrowPlacementOf: (layerId) => attachArrows[layerId],
       attachGroups: attachGroups,
       onToggleLayerClip: widget.onToggleLayerClip,
+      layerMatte: widget.layerMatte,
       onToggleLayerVisibility: widget.onToggleLayerVisibility,
       onLayerOpacityChanged: widget.onLayerOpacityChanged,
       onLayerOpacityChangeEnd: widget.onLayerOpacityChangeEnd,

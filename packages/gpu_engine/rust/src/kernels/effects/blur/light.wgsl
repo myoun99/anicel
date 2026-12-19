@@ -6,7 +6,7 @@
 // A pixel's straight colour is held_straight's — a stored word's bytes
 // widened, or what a blur hands on unrounded (I-226 ①) — or, in linear
 // light, sRGB's curve out of LIGHT_LINEAR (light_linear). Its luma is
-// Rec. 709's, by the app's weights (`light_luma`). Past the threshold its
+// Rec. 709's, by the app's weights (luma.wgsl). Past the threshold its
 // colour gains t · tint: t = luma · gain · (luma − threshold), tint its own
 // colour over the luma by the saturation and white by the rest — as bright
 // as each other. Then premultiplied, which past 65535 a boosted channel may
@@ -15,7 +15,7 @@
 // ⛔both ways here, lens_light.glsl's ONE COPY: a pixel read one way and
 // stored another would seam.
 //
-// Needs shared/wide.wgsl, blend/blend.wgsl and held.wgsl.
+// Needs shared/wide.wgsl, shared/luma.wgsl, blend/blend.wgsl and held.wgsl.
 
 // sRGB's curve to linear light, round(65535 · c(byte / 255)), worked out
 // once (no libm here) — gpu-int-spec-canvas 1b (4/4) ①: a table in the
@@ -65,19 +65,6 @@ struct Light {
   linear: u32,
 }
 
-// Rec. 709's luma of a colour by the app's own weights — 0.2126, 0.7152 and
-// 0.0722 (the light's lens_light.glsl `kLuma`, the map's shaded_passes.dart
-// `luminance`) as ten-thousandths, rounded half up — on the 16-bit scale or
-// on bytes alike: the light's, and a blur map's where it reads one
-// (gather.wgsl). At most 10000 · 65535 + 5000: a u32.
-// 📐THE APP'S WEIGHTS, NOT A NEARBY 2^16 (11-07, every byte triple against
-// iris_gather.frag's ⌊dot(map, uChannel) · 255 + ½⌋ taken exactly):
-// weights summing to 2^16 (13933 · 46871 · 4732) put 7,564 of the
-// 16,777,216 map levels one off it, where a GPU running the app's float
-// puts 192 to 253 — these put none.
-fn light_luma(colour: vec3<u32>) -> u32 {
-  return (2126u * colour.x + 7152u * colour.y + 722u * colour.z + 5000u) / 10000u;
-}
 
 // sRGB's curve to linear light of a straight channel on the 16-bit scale
 // (I-226 ①: the light of what a blur hands on unrounded): between bytes b
@@ -120,17 +107,17 @@ fn light_read(pixel: vec4<u32>, light: Light) -> vec4<u32> {
   if (light.linear == 1u) {
     colour = vec3<u32>(light_linear(colour.x), light_linear(colour.y), light_linear(colour.z));
   }
-  let luma = light_luma(colour);
+  let bright = luma(colour);
   var lit = colour;
   // No gain or no luma past the threshold boosts by nothing, as the sums
   // below would also say — they are skipped, not changed (so `>=` here
   // gives the same values: mutant t6, 11-05).
-  if (light.gain > 0u && luma > light.threshold) {
-    let gained = wide_round(wide_mul_u32(luma, light.gain), 16u).x;
-    let t = wide_divr(wide_mul_u32(gained, luma - light.threshold), Wide(65535u, 0u), 24u);
+  if (light.gain > 0u && bright > light.threshold) {
+    let gained = wide_round(wide_mul_u32(bright, light.gain), 16u).x;
+    let t = wide_divr(wide_mul_u32(gained, bright - light.threshold), Wide(65535u, 0u), 24u);
     let white = wide_mul_u32(65536u - light.saturation, 65536u);
     for (var c = 0u; c < 3u; c++) {
-      let over_luma = wide_divr(wide_mul_u32(colour[c], 65536u), Wide(max(luma, 1u), 0u), 32u);
+      let over_luma = wide_divr(wide_mul_u32(colour[c], 65536u), Wide(max(bright, 1u), 0u), 32u);
       let tint = wide_round(wide_add(white, wide_mul_u32(light.saturation, over_luma)), 16u);
       // gain · (luma − threshold) · ((1 − s) · luma + s · colour) at most:
       // under 2^23.

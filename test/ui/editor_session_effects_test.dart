@@ -41,6 +41,7 @@ void main() {
         case CompositeAdjustment<CanvasStackRow>(:final children):
         case CompositeBackdropBlend<CanvasStackRow>(:final children):
         case CompositeClip<CanvasStackRow>(:final children):
+        case CompositeMatte<CanvasStackRow>(:final children):
         case CompositeOpaque<CanvasStackRow>(:final children):
         case CompositeCelNumber<CanvasStackRow>(:final children):
         case CompositeReadsRows<CanvasStackRow>(:final children):

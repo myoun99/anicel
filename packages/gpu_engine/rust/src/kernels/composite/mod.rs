@@ -121,7 +121,7 @@ use crate::kernels::mask::{BYTE_WGSL, Mask};
 use crate::kernels::plugin::Pace;
 use crate::kernels::pool::{Lying, Stamps};
 use crate::kernels::shared::{
-    Encoded, ISQRT_WGSL, Own, PREMULTIPLY_WGSL, Pages, RESAMPLE_WGSL, ResampleMap, TILE_WGSL,
+    Encoded, ISQRT_WGSL, LUMA_WGSL, Own, PREMULTIPLY_WGSL, Pages, RESAMPLE_WGSL, ResampleMap, TILE_WGSL,
     ResampleModes, WIDE_WGSL, encode_on, kept_or_made, le_bytes, page_table, pipeline_unzeroed,
     passes_on_the_plan, range, room, runs, storage_format, tiles_a_page, tiles_a_pass, whole,
 };
@@ -502,6 +502,13 @@ pub(crate) enum Step {
     },
     /// Closes a clip's scope onto its base by the base's alpha (srcATop).
     CloseAtop,
+    /// Closes a matte's picture onto the buffer it cuts: that buffer stays,
+    /// its alpha at each pixel thinned to the matte's own — or, with
+    /// `luminance`, to how bright the matte is there, as bright as it is
+    /// strong —, or, `inverted`, to what that leaves of whole (a track
+    /// matte, fx-masks-and-mattes-Q1 · Q4, 유저 2026-12-19). What the matte
+    /// draws goes nowhere else.
+    CloseMatte { luminance: bool, inverted: bool },
     /// Closes a buffer opened on nothing ([`Step::Open`]) as the row it is
     /// the picture of: its steps, laid in the row's own space, drawn alone
     /// over the tiles `over` names there, and laid as that row is — posed
@@ -884,6 +891,7 @@ impl Step {
             Step::Open | Step::OpenOpaque => Nesting::Opens,
             Step::Close { .. }
             | Step::CloseAtop
+            | Step::CloseMatte { .. }
             | Step::CloseRow { .. }
             | Step::CloseInPlace { .. } => Nesting::Closes,
             Step::Row { .. }
@@ -1050,6 +1058,7 @@ const TOLD_OPEN_OPAQUE: u32 = 4;
 const TOLD_CLOSE: u32 = 5;
 const TOLD_CLOSE_ATOP: u32 = 6;
 const TOLD_PUT: u32 = 9;
+const TOLD_CLOSE_MATTE: u32 = 10;
 /// The word a telling ends on ([`Telling::told`]): a tile a row is laid on
 /// is told with its own place after it — a row's pose reads by where the
 /// tile lies —, and a tile of solids and buffers alone with none: the same
@@ -1115,6 +1124,9 @@ impl Telling<'_> {
             Step::Open => self.words.push(TOLD_OPEN),
             Step::OpenOpaque => self.words.push(TOLD_OPEN_OPAQUE),
             Step::CloseAtop => self.words.push(TOLD_CLOSE_ATOP),
+            Step::CloseMatte { luminance, inverted } => {
+                self.words.extend([TOLD_CLOSE_MATTE, u32::from(luminance), u32::from(inverted)]);
+            }
             Step::Close { opacity, mode, matrix, chain: None } => {
                 self.words.extend([TOLD_CLOSE, opacity, mode]);
                 self.matrix(plan, matrix)?;
@@ -1261,6 +1273,7 @@ impl Plan<'_> {
             Step::Within { .. }
             | Step::Open
             | Step::CloseAtop
+            | Step::CloseMatte { .. }
             | Step::Close {
                 matrix: None,
                 chain: None,
@@ -2438,12 +2451,13 @@ impl Composite {
         let windowed = self.windowed.load(Ordering::Relaxed);
         let normal = laid.iter().all(|each| laid_in_normal(&each.step));
         let outlined = laid.iter().any(|each| outlined(&each.step));
+        let matted = laid.iter().any(|each| matches!(each.step, Step::CloseMatte { .. }));
         // One page at least: a walk binds the pages of one batch or more.
         let pages = batches.iter().fold(1, |most, batch| most.max(batch.pages.len()));
         let variant = plan.variant;
         let modes = written.modes;
         let wanted =
-            Compiled { surface, modes, levels, masked, windowed, normal, outlined, pages, variant };
+            Compiled { surface, modes, levels, masked, windowed, normal, outlined, matted, pages, variant };
         let (pipeline, lays) = match budget.by {
             Some(by) if by == Compiled::full(surface, self.pages.per_pass()) => (self.full(engine, surface), by),
             Some(by) => match self.passes.made(by) {
@@ -2685,9 +2699,10 @@ impl GoesOnAtRest for CompilesApart {
 /// tents read through a workgroup's window (`composite_with_window`,
 /// [`Composite::window`]), whether every step it lays lays in normal
 /// (`composite_normal_only`, [`laid_in_normal`]), whether it lays a step
-/// over or cut to an outline (`composite_with_outlines`, [`outlined`]), the
-/// most pages a pass of its plan binds ([`Pages::fewer`]), and the variant
-/// it is made under (`composite_variant`, [`Plan::variant`]).
+/// over or cut to an outline (`composite_with_outlines`, [`outlined`]),
+/// whether it cuts one by a matte (`composite_with_mattes`), the most pages
+/// a pass of its plan binds ([`Pages::fewer`]), and the variant it is made
+/// under (`composite_variant`, [`Plan::variant`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Compiled {
     surface: Option<&'static str>,
@@ -2704,6 +2719,7 @@ pub(crate) struct Compiled {
     /// grown in a pass that never ran it (a painted 4K canvas onto 3090 ×
     /// 2041 at × 1, three turns of each about).
     outlined: bool,
+    matted: bool,
     /// 🔬THE PAGES A PASS BINDS ARE COMPILED IN (card
     /// the-galaxy-tab-canvas-went-slow-on-build-1095, 2026-12-11): each is
     /// a case of every word the pass reads, and the Galaxy Tab S9's Adreno
@@ -2723,7 +2739,7 @@ pub(crate) struct Compiled {
 
 impl Compiled {
     /// The pass for `surface`'s output that takes any plan: every mode,
-    /// every level, masked steps, every blend, outlines, no window, the
+    /// every level, masked steps, every blend, outlines, mattes, no window, the
     /// `widest` pages the device lets a pass bind — what stands in for a
     /// plan's own while it compiles, the window's too.
     fn full(surface: Option<&'static str>, widest: usize) -> Self {
@@ -2735,6 +2751,7 @@ impl Compiled {
             windowed: false,
             normal: false,
             outlined: true,
+            matted: true,
             pages: widest,
             variant: 0,
         }
@@ -2745,8 +2762,8 @@ impl Compiled {
     /// output and variant, reading every mode `wanted` reads, holding as
     /// many levels or more, laying under the mask where `wanted` does or
     /// more, through a window only where `wanted` does, in normal alone
-    /// only where `wanted` does, reading outlines where `wanted` does or
-    /// more, binding as many pages or more.
+    /// only where `wanted` does, reading outlines and cutting by mattes
+    /// where `wanted` does or more, binding as many pages or more.
     fn takes(&self, wanted: &Self) -> bool {
         self.surface == wanted.surface
             && self.variant == wanted.variant
@@ -2756,6 +2773,7 @@ impl Compiled {
             && (!self.windowed || wanted.windowed)
             && (!self.normal || wanted.normal)
             && (self.outlined || !wanted.outlined)
+            && (self.matted || !wanted.matted)
             && self.pages >= wanted.pages
     }
 }
@@ -2822,6 +2840,7 @@ fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled)
         KEY_WGSL,
         MATRIX_WGSL,
         PREMULTIPLY_WGSL,
+        LUMA_WGSL,
         BYTE_WGSL,
         OUTLINE_WGSL,
         &pages,
@@ -2832,6 +2851,7 @@ fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled)
     let windowed = ("composite_with_window", f64::from(u8::from(compiled.windowed)));
     let normal = ("composite_normal_only", f64::from(u8::from(compiled.normal)));
     let outlined = ("composite_with_outlines", f64::from(u8::from(compiled.outlined)));
+    let matted = ("composite_with_mattes", f64::from(u8::from(compiled.matted)));
     let variant = ("composite_variant", f64::from(compiled.variant));
     // The float division is the blend's switch, which the composite's
     // variant 6 throws (composite.wgsl's VARIANT_FLOAT_DIVISION).
@@ -2839,7 +2859,7 @@ fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled)
     // Its window is written before it is read (composite.wgsl's
     // stage_row).
     let constants =
-        [blend, pick, nearest, bilinear, masked, windowed, normal, outlined, variant, by_float];
+        [blend, pick, nearest, bilinear, masked, windowed, normal, outlined, matted, variant, by_float];
     pipeline_unzeroed(engine, &sources, "composite", &constants)
 }
 
@@ -3563,6 +3583,9 @@ fn plan_words(
                 chain: _,
             } => [3, mode, opacity, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, matrix_at(matrix)],
             Step::CloseAtop => [4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            Step::CloseMatte { luminance, inverted } => {
+                [10, u32::from(luminance), u32::from(inverted), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            }
             Step::CloseRow { .. } => {
                 unreachable!("run before the walk ([`Composite::chained`]): none is left")
             }

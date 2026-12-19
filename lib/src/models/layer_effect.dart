@@ -2227,8 +2227,8 @@ LayerEffect? _withNamedValue(
 /// duplicated cut's, a linked cut's): what [rowOf] answers null for, they
 /// name none. [effects] themselves where they name none.
 ///
-/// ⛔ONE WAY a copy re-names its effects' rows, beside the attach pointer
-/// (`attachedToLayerId`) it re-names at every site that copies rows.
+/// ⛔ONE WAY a copy re-names its effects' rows — a copied row's with the
+/// other rows it names (`Layer.namingRows`).
 List<LayerEffect> effectsWithRowsRenamed(
   List<LayerEffect> effects,
   LayerId? Function(LayerId row) rowOf,

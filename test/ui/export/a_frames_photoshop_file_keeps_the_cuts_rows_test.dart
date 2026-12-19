@@ -29,6 +29,7 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/import/media_import_planner.dart'
@@ -165,11 +166,12 @@ void main() {
 
   /// A film of the one cut, its cels drawn: a black dot on 「A」, a blue one
   /// on 「B」, a red one on 「C」, a green one on 「D」 — 「A」's and 「B」's
-  /// one over the other.
+  /// one over the other. [mattes] are its rows', by their ids.
   EditorSessionManager film({
     bool effects = true,
     bool posed = false,
     bool clipped = false,
+    Map<String, TrackMatte> mattes = const {},
   }) {
     final session = EditorSessionManager(
       initialProject: Project(
@@ -187,11 +189,14 @@ void main() {
                 name: 'CUT',
                 duration: 1,
                 canvasSize: size,
-                layers: rows(
-                  effects: effects,
-                  posed: posed,
-                  clipped: clipped,
-                ),
+                layers: [
+                  for (final row in rows(
+                    effects: effects,
+                    posed: posed,
+                    clipped: clipped,
+                  ))
+                    row.copyWith(matte: mattes[row.id.value]),
+                ],
               ),
             ],
           ),
@@ -420,6 +425,47 @@ void main() {
         );
         expect(row.pixels, rgba, reason: name);
       }
+    });
+  });
+
+  testWidgets('a row\'s matte is in its picture — cut where the row it names '
+      'lies, that one\'s eye off; a folder\'s no row of the file holds, so '
+      'the folder is whole and said', (tester) async {
+    const throughA = TrackMatte(row: LayerId('a'));
+    await tester.runAsync(() async {
+      // 「B」's dot lies on 「A」's, 「C」's on none of it.
+      final (read, leftOut) = await written(
+        film(mattes: {'b': throughA, 'c': throughA, 'f': throughA}),
+        psdSpec(),
+      );
+      expect(rowNamed(read, 'B').pixels, blue);
+      expect(rowNamed(read, 'C').pixels, isNull, reason: 'nothing left of it');
+      expect(leftOut, [
+        trackMatteNotApplied('F'),
+        unsupportedLayerKind('FX'),
+        layerEffectsNotApplied('G'),
+      ]);
+    });
+    await tester.runAsync(() async {
+      final (read, _) = await written(
+        film(
+          mattes: {
+            'b': throughA.copyWith(inverted: true),
+            'c': throughA.copyWith(inverted: true),
+          },
+        ),
+        psdSpec(),
+      );
+      expect(rowNamed(read, 'B').pixels, isNull);
+      expect(rowNamed(read, 'C').pixels, red, reason: 'a hidden row\'s too');
+    });
+    await tester.runAsync(() async {
+      // 「A」's dot is black: by how bright it is it cuts all away.
+      final (read, _) = await written(
+        film(mattes: {'b': throughA.copyWith(byLuminance: true)}),
+        psdSpec(),
+      );
+      expect(rowNamed(read, 'B').pixels, isNull);
     });
   });
 

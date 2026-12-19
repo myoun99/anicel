@@ -18,7 +18,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/media/media_asset_drag_data.dart';
-import 'package:anicel/src/ui/media/media_drop_verdict.dart';
+import 'package:anicel/src/ui/widgets/drop_verdict.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart'
     show timelineLayerRowHeight;
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
@@ -104,7 +104,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: MediaDropVerdictScope(
+          body: DropVerdictScope(
             verdict: verdict,
             child: Column(
               children: [

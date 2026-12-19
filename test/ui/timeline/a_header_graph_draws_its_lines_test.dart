@@ -464,8 +464,9 @@ void main() {
     // third up and the rail is 461, so the view kept its forty. 622
     // → 530 (heavy-tests-timeline, 2026-10-25): the panel's own width,
     // which that window laid between its side docks. 530 → 510 (I-177,
-    // 2026-11-17): the rail is 441, so the view keeps what it had.
-    final s = await _pump(tester, frames: 600, width: 510);
+    // 2026-11-17): the rail is 441, so the view keeps what it had. 510 →
+    // 532 (fx-masks-and-mattes-Q4, 2026-12-19): the rail is 463, the same.
+    final s = await _pump(tester, frames: 600, width: 532);
     await _pinTheBlur(tester, s);
 
     final view = tester.getRect(

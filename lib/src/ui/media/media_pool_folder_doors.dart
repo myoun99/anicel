@@ -14,7 +14,7 @@ import '../timeline/layer_row_drag.dart'
     show layerRowCaretThickness, layerRowSwallowDecoration, rowBandUnder;
 import '../widgets/app_icon_button.dart';
 import 'media_asset_drag_data.dart';
-import 'media_drop_verdict.dart';
+import '../widgets/drop_verdict.dart';
 import 'media_pool_picks.dart';
 
 /// What the media pool's folders can be asked to do (I-221) — the
@@ -127,7 +127,7 @@ Widget mediaPoolFolderButton({required VoidCallback onPressed}) =>
 /// while a drag that would land there is over it.
 ///
 /// It is an entrance like the timeline's: it tells the chip under the
-/// pointer whether the line can land here ([MediaDropVerdictScope] — 「불가능
+/// pointer whether the line can land here ([DropVerdictScope] — 「불가능
 /// = 칩의 금지 표시」), and a chip over no entrance wears the ban (F-372).
 class MediaPoolDropInto extends StatelessWidget {
   const MediaPoolDropInto({
@@ -155,7 +155,7 @@ class MediaPoolDropInto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final verdict = MediaDropVerdictScope.maybeOf(context);
+    final verdict = DropVerdictScope.maybeOf(context);
     return DragTarget<Object>(
       onWillAcceptWithDetails: (details) => _takes(details.data),
       onMove: (details) => verdict?.value = _takes(details.data),
@@ -312,7 +312,7 @@ class _MediaPoolDropBesideState extends State<MediaPoolDropBeside> {
 
   @override
   Widget build(BuildContext context) {
-    final verdict = MediaDropVerdictScope.maybeOf(context);
+    final verdict = DropVerdictScope.maybeOf(context);
     final colorScheme = Theme.of(context).colorScheme;
     return DragTarget<Object>(
       onWillAcceptWithDetails: (details) =>

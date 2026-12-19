@@ -31,20 +31,20 @@ void main() {
     test('empty filter is inactive and passes everything', () {
       const filter = TimelineRowFilter.none;
       expect(filter.isActive, isFalse);
-      expect(filter.allowsLayerRow(_layer('a'), standing: false, fxEnabled: true), isTrue);
+      expect(filter.allowsLayerRow(_layer('a'), standing: false, fxEnabled: true, matted: false), isTrue);
     });
 
     test('mark set passes only matching marks', () {
       final filter = TimelineRowFilter(markColors: {const LayerMark(process: LayerProcess.layout)});
       expect(
-        filter.allowsLayerRow(_layer('a', mark: const LayerMark(process: LayerProcess.layout)), standing: false, fxEnabled: true),
+        filter.allowsLayerRow(_layer('a', mark: const LayerMark(process: LayerProcess.layout)), standing: false, fxEnabled: true, matted: false),
         isTrue,
       );
       expect(
-        filter.allowsLayerRow(_layer('b', mark: const LayerMark(process: LayerProcess.conte)), standing: false, fxEnabled: true),
+        filter.allowsLayerRow(_layer('b', mark: const LayerMark(process: LayerProcess.conte)), standing: false, fxEnabled: true, matted: false),
         isFalse,
       );
-      expect(filter.allowsLayerRow(_layer('c'), standing: false, fxEnabled: true), isFalse);
+      expect(filter.allowsLayerRow(_layer('c'), standing: false, fxEnabled: true, matted: false), isFalse);
     });
 
     test('facets combine with AND', () {
@@ -58,20 +58,40 @@ void main() {
           _layer('a', mark: const LayerMark(process: LayerProcess.layout), onTimesheet: true),
           standing: false,
           fxEnabled: true,
+          matted: false,
         ),
         isTrue,
       );
       // red but sheet-off fails.
       expect(
-        filter.allowsLayerRow(_layer('b', mark: const LayerMark(process: LayerProcess.layout)), standing: false, fxEnabled: true),
+        filter.allowsLayerRow(_layer('b', mark: const LayerMark(process: LayerProcess.layout)), standing: false, fxEnabled: true, matted: false),
         isFalse,
       );
     });
 
+    test('matted-only passes the rows with a matte, and a row that has no '
+        'such fact', () {
+      const filter = TimelineRowFilter(mattedOnly: true);
+      expect(filter.isActive, isTrue);
+      for (final matted in [true, false]) {
+        expect(
+          filter.allowsLayerRow(
+            _layer('a'),
+            standing: false,
+            fxEnabled: true,
+            matted: matted,
+          ),
+          matted,
+        );
+      }
+      expect(filter.allowsFacets(fxEnabled: true), isTrue);
+      expect(filter, isNot(TimelineRowFilter.none));
+    });
+
     test('fx-only reads the session fxEnabled parameter', () {
       const filter = TimelineRowFilter(fxOnly: true);
-      expect(filter.allowsLayerRow(_layer('a'), standing: false, fxEnabled: true), isTrue);
-      expect(filter.allowsLayerRow(_layer('a'), standing: false, fxEnabled: false), isFalse);
+      expect(filter.allowsLayerRow(_layer('a'), standing: false, fxEnabled: true, matted: false), isTrue);
+      expect(filter.allowsLayerRow(_layer('a'), standing: false, fxEnabled: false, matted: false), isFalse);
     });
 
     test('toggledMark flips membership', () {
@@ -86,17 +106,17 @@ void main() {
       const filter = TimelineRowFilter(kinds: {LayerKind.se});
       expect(filter.isActive, isTrue);
       expect(
-        filter.allowsLayerRow(_layer('s', kind: LayerKind.se), standing: false, fxEnabled: true),
+        filter.allowsLayerRow(_layer('s', kind: LayerKind.se), standing: false, fxEnabled: true, matted: false),
         isTrue,
       );
-      expect(filter.allowsLayerRow(_layer('a'), standing: false, fxEnabled: true), isFalse);
+      expect(filter.allowsLayerRow(_layer('a'), standing: false, fxEnabled: true, matted: false), isFalse);
 
       final combined = TimelineRowFilter(
         kinds: {LayerKind.animation},
         markColors: {const LayerMark(process: LayerProcess.layout)},
       );
       expect(
-        combined.allowsLayerRow(_layer('a', mark: const LayerMark(process: LayerProcess.layout)), standing: false, fxEnabled: true),
+        combined.allowsLayerRow(_layer('a', mark: const LayerMark(process: LayerProcess.layout)), standing: false, fxEnabled: true, matted: false),
         isTrue,
       );
       expect(
@@ -104,6 +124,7 @@ void main() {
           _layer('s', kind: LayerKind.se, mark: const LayerMark(process: LayerProcess.layout)),
           standing: false,
           fxEnabled: true,
+          matted: false,
         ),
         isFalse,
       );
@@ -126,11 +147,11 @@ void main() {
     test('a failing row hides, the standing one shows, an inactive filter '
         'shows both', () {
       expect(
-        filter.allowsLayerRow(failing, standing: false, fxEnabled: true),
+        filter.allowsLayerRow(failing, standing: false, fxEnabled: true, matted: false),
         isFalse,
       );
       expect(
-        filter.allowsLayerRow(failing, standing: true, fxEnabled: true),
+        filter.allowsLayerRow(failing, standing: true, fxEnabled: true, matted: false),
         isTrue,
       );
       expect(
@@ -138,6 +159,7 @@ void main() {
           failing,
           standing: false,
           fxEnabled: false,
+          matted: false,
         ),
         isTrue,
       );

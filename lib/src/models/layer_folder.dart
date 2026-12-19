@@ -165,8 +165,8 @@ extension LayerFolderQueries on List<Layer> {
 /// away — it is a cache of a value, so it must not outlive the stack it
 /// indexed.
 class LayerFolderIndex {
-  LayerFolderIndex(this._layers) {
-    for (final layer in _layers) {
+  LayerFolderIndex(this.layers) {
+    for (final layer in layers) {
       if (layer.kind.groupsLayers) {
         // First wins, matching folderById's scan order (a stack with
         // duplicate folder ids is already rejected by
@@ -176,7 +176,8 @@ class LayerFolderIndex {
     }
   }
 
-  final List<Layer> _layers;
+  /// The stack it indexes.
+  final List<Layer> layers;
   final Map<LayerId, Layer> _folderById = <LayerId, Layer>{};
   final Map<LayerId?, List<Layer>> _ancestry = <LayerId?, List<Layer>>{};
   Map<LayerId, List<Layer>>? _subtrees;
@@ -222,7 +223,7 @@ class LayerFolderIndex {
   List<Layer> subtreeMembersOf(LayerId folderId) {
     final subtrees = _subtrees ??= () {
       final built = <LayerId, List<Layer>>{};
-      for (final layer in _layers) {
+      for (final layer in layers) {
         for (final folder in ancestryOf(layer.folderId)) {
           (built[folder.id] ??= <Layer>[]).add(layer);
         }

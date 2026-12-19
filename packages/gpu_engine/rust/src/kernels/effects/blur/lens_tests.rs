@@ -11,7 +11,7 @@ use super::{LensSums, Light, MOST_GAIN};
 use crate::device::Engine;
 use crate::kernels::blend::BLEND_WGSL;
 use crate::kernels::effects::tests::{rgba, run_cases};
-use crate::kernels::shared::{ISQRT_WGSL, WIDE_WGSL, pipeline};
+use crate::kernels::shared::{ISQRT_WGSL, LUMA_WGSL, WIDE_WGSL, pipeline};
 use crate::testing::{assert_pinned, first_engine, read_buffer};
 
 struct Rig {
@@ -259,7 +259,8 @@ fn every_device_sums_the_pinned_picture() {
 fn curve() -> (Vec<u32>, Vec<u32>) {
     let engine = first_engine();
     let light = include_str!("light.wgsl");
-    let sources = [ISQRT_WGSL, BLEND_WGSL, WIDE_WGSL, light, include_str!("light_cases.wgsl")];
+    let sources =
+        [ISQRT_WGSL, BLEND_WGSL, WIDE_WGSL, LUMA_WGSL, light, include_str!("light_cases.wgsl")];
     let pipeline = pipeline(engine, &sources, "run_curve");
     let every: Vec<u32> = (0..=65535).collect();
     let words = run_cases(&pipeline, &every, &every, every.len() * 2);

@@ -355,6 +355,7 @@ Widget _panel(
         onClearMarkFilter: () {},
         onClearTakeFilter: () {},
         onClearAllClips: () {},
+        onClearAllMattes: () {},
         onBypassAllFx: () {},
         onEnableAllFx: () {},
         onToggleMarkFilter: (_) {},
@@ -363,6 +364,7 @@ Widget _panel(
         onToggleSheetOnlyFilter: () {},
         onToggleFxOnlyFilter: () {},
         onToggleClippedOnlyFilter: () {},
+        onToggleMattedOnlyFilter: () {},
         onPreviewLayersOpacity: (_, value) => values?.add(value),
         onCommitLayersOpacity: (ids, value) {
           committed.add(ids);

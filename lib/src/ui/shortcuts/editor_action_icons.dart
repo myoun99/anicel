@@ -241,6 +241,8 @@ final Map<String, IconData> _icons = {
   RailLegendActionIds.takeFilterClear: Icons.filter_alt_off_outlined,
   RailLegendActionIds.clipClear: Icons.layers_clear_outlined,
   RailLegendActionIds.soloClip: _solo,
+  RailLegendActionIds.matteClear: Icons.layers_clear_outlined,
+  RailLegendActionIds.soloMatte: _solo,
   RailLegendActionIds.soloFx: _solo,
   RailLegendActionIds.onionOnDisplayed: Icons.filter_none,
   RailLegendActionIds.onionOpenPanel: Icons.open_in_new,

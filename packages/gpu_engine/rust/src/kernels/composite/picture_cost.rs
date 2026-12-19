@@ -511,7 +511,7 @@ fn what_a_laid_step_charges() {
     })];
     let at: Vec<TileAt> = (0..tiles.len()).map(|slot| TileAt { page: 0, slot: slot as u16 }).collect();
     type Holds = fn(Compiled, usize) -> Compiled;
-    let passes: [(&str, Holds); 8] = [
+    let passes: [(&str, Holds); 9] = [
         ("its own", |own, _| own),
         ("every page", |own, widest| Compiled { pages: widest, ..own }),
         ("every level", |own, _| Compiled { levels: DEPTH, ..own }),
@@ -519,6 +519,7 @@ fn what_a_laid_step_charges() {
         ("the mask", |own, _| Compiled { masked: true, ..own }),
         ("every blend", |own, _| Compiled { normal: false, ..own }),
         ("outlines", |own, _| Compiled { outlined: true, ..own }),
+        ("mattes", |own, _| Compiled { matted: true, ..own }),
         ("the full one", |own, widest| Compiled::full(own.surface, widest)),
     ];
     // SAFETY: the engine is live.

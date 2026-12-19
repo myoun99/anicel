@@ -55,6 +55,7 @@ Future<void> mergeLayerRows(
     lineOf: (change) => switch (change) {
       LayerMergeChange.blend => strings.tlMergeChangeBlend,
       LayerMergeChange.clip => strings.tlMergeChangeClip,
+      LayerMergeChange.readBy => strings.tlMergeChangeReadBy,
       LayerMergeChange.folder => strings.tlMergeChangeFolder,
       LayerMergeChange.riderOver => strings.tlMergeChangeRiderOver,
       LayerMergeChange.riderUnder => strings.tlMergeChangeRiderUnder,

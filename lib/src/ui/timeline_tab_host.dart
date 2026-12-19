@@ -760,6 +760,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             onLayerOpacityChangeEnd: _rowPresses.commitOpacity,
             onToggleLayerTimesheet: _rowPresses.toggleTimesheet,
             onToggleLayerClip: _rowPresses.toggleClip,
+            layerMatte: _rowPresses.matteHands,
             onLayerMarkSelected: _rowPresses.pickMark,
             layerKindMenu: _rowPresses.kindMenu,
             // The AE-style fx MASTER over the row's per-group switches (R8:

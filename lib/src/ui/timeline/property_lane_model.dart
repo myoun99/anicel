@@ -15,6 +15,7 @@ import '../../models/se_name_tag.dart' show SeNameTag;
 import '../../models/timeline_exposure.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/timeline_run_behavior.dart';
+import '../../models/track_matte_resolve.dart' show trackMatteOf;
 import '../color/color_hex.dart';
 import '../text/readout_text.dart' show columnValueOf, columnValueText;
 import 'lane_graph.dart' show TimelineGraphSeat;
@@ -933,6 +934,7 @@ LayerRowHiddenBy? layerRowHiddenBy(
     layer,
     standing: layer.id == standingLayerId,
     fxEnabled: fxEnabledOf?.call(layer.id) ?? true,
+    matted: trackMatteOf(folders.layers, layer) != null,
   )) {
     return LayerRowHiddenBy.filter;
   }

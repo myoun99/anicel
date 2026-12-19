@@ -26,7 +26,7 @@ use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::{Lent, TILE, TILE_TEXELS};
 use crate::kernels::plugin::{Batches, Chunked, Pace, Since, again, batched_then};
-use crate::kernels::shared::{PREMULTIPLY_WGSL, WIDE_WGSL, chunks, q, room, sixteen_bit};
+use crate::kernels::shared::{LUMA_WGSL, PREMULTIPLY_WGSL, WIDE_WGSL, chunks, q, room, sixteen_bit};
 
 /// The most gain a light takes — the app's Highlight Gain's.
 pub(crate) const MOST_GAIN: f64 = 100.0;
@@ -102,7 +102,7 @@ pub(crate) struct LensSums {
 
 impl LensSums {
     pub(crate) fn new(engine: &Engine) -> Self {
-        let more = [WIDE_WGSL, include_str!("light.wgsl")];
+        let more = [WIDE_WGSL, LUMA_WGSL, include_str!("light.wgsl")];
         let own = include_str!("sums.wgsl");
         Self {
             runs: compile(engine, &more, own, "sums_runs"),
@@ -302,7 +302,7 @@ pub(crate) struct LensBlur {
 
 impl LensBlur {
     pub(crate) fn new(engine: &Engine) -> Self {
-        let more = [WIDE_WGSL, PREMULTIPLY_WGSL, include_str!("light.wgsl")];
+        let more = [WIDE_WGSL, LUMA_WGSL, PREMULTIPLY_WGSL, include_str!("light.wgsl")];
         Self {
             sums: LensSums::new(engine),
             table: IrisTable::new(engine),

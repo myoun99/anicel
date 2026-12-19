@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../core/argb_channels.dart';
+import '../core/color_matrix.dart' show luminanceB, luminanceG, luminanceR;
 import '../core/floor_math.dart';
 import '../core/lru.dart';
 import '../models/bitmap_surface.dart';
@@ -13,6 +14,7 @@ import '../models/layer_effect.dart';
 import '../models/layer_id.dart';
 import '../models/project_background.dart';
 import '../models/tile_coord.dart';
+import '../models/track_matte.dart' show MatteReading;
 import '../native/engine_tile_ledger.dart';
 import 'composite_effect_paint.dart' show pixelThroughChain;
 import 'layer_pose_matrix.dart' show canvasToArtwork;
@@ -187,21 +189,57 @@ CanvasPoint? _artworkPointFor(
 }
 
 /// How much of [point] [cutBy] covers, 0…1 — their pixels' alpha laid
-/// together: where a row clipped to them shows ([flatClipOf]).
+/// together, each what its mattes leave of it: where a row clipped to them
+/// shows ([flatClipOf]).
 double _coverageAt(
   List<CutFrameCompositeEntry> cutBy,
   CanvasPoint point,
-  LayerFrameSurfaceResolver surfaceResolver,
-) {
+  LayerFrameSurfaceResolver surfaceResolver, {
+  required double Function(Layer row) leftOf,
+}) {
   var covered = 0.0;
   for (final entry in cutBy) {
     final alphaByte = _shownPixelAt(entry, point, surfaceResolver)?.alpha;
     if (alphaByte != null) {
-      final alpha = alphaByte / 255.0;
+      final alpha = alphaByte / 255.0 * leftOf(entry.layer);
       covered = alpha + covered * (1 - alpha);
     }
   }
   return covered;
+}
+
+/// How much [mattes] leave of a row at [point], 0…1 ([flatMattesOf]): what
+/// each draws there laid together at its rows' strength, read as it cuts —
+/// its coverage, or how bright that is — as the engine reads it
+/// (composite.wgsl's STEP_CLOSE_MATTE).
+double _leftByMattes(
+  List<({List<CutFrameCompositeEntry> drawn, MatteReading by})> mattes,
+  CanvasPoint point,
+  LayerFrameSurfaceResolver surfaceResolver,
+) {
+  var left = 1.0;
+  for (final (:drawn, :by) in mattes) {
+    var covered = 0.0;
+    var bright = 0.0;
+    for (final entry in drawn) {
+      final shown = _shownPixelAt(entry, point, surfaceResolver);
+      if (shown == null) {
+        continue;
+      }
+      final alpha = shown.alpha / 255.0 * entry.opacity;
+      final light =
+          (luminanceR * shown.red +
+              luminanceG * shown.green +
+              luminanceB * shown.blue) /
+          255.0 *
+          alpha;
+      covered = alpha + covered * (1 - alpha);
+      bright = light + bright * (1 - alpha);
+    }
+    final cut = by.byLuminance ? bright : covered;
+    left *= by.inverted ? 1 - cut : cut;
+  }
+  return left;
 }
 
 /// Samples the color at [point] (P5 eyedropper); returns opaque ARGB, or
@@ -248,6 +286,14 @@ int? sampleCompositeColor({
     frameIndex: frameIndex,
   );
   final entryByLayerId = {for (final entry in entries) entry.layer.id: entry};
+
+  // What a row's mattes leave of it here, in the whole picture — each is
+  // another row, as a clip's base is (below).
+  double leftOf(Layer row) => _leftByMattes(
+    flatMattesOf(cut: cut, layer: row, frameIndex: frameIndex),
+    point,
+    surfaceResolver,
+  );
 
   // Walked in STACK order so the R6 effects land where they do on screen:
   // a row's own chain filters its pixel before it blends, and an
@@ -317,8 +363,10 @@ int? sampleCompositeColor({
           );
     final cutTo = clip == null
         ? 1.0
-        : _coverageAt(clip.cutBy, point, surfaceResolver) * clip.strength;
-    final alpha = alphaByte / 255.0 * entry.opacity * cutTo;
+        : _coverageAt(clip.cutBy, point, surfaceResolver, leftOf: leftOf) *
+              clip.strength;
+    final matted = read != null ? 1.0 : leftOf(layer);
+    final alpha = alphaByte / 255.0 * entry.opacity * cutTo * matted;
     if (alpha <= 0) {
       continue;
     }

@@ -428,6 +428,11 @@ fn a_telling_differs_by_every_word_a_tile_s_pixels_come_of() {
         told(&frame, &pool, (0, 0), PAGE)
     };
     let close = |opacity, mode, matrix| Step::Close { opacity, mode, matrix, chain: None };
+    let matte = |luminance, inverted| Step::CloseMatte { luminance, inverted };
+    let mattes = [(false, false), (true, false), (false, true)]
+        .map(|(luminance, inverted)| buffered(Step::Open, matte(luminance, inverted), None));
+    let [by_alpha, by_light, inverted] = &mattes;
+    assert!(by_alpha != by_light && by_alpha != inverted && by_light != inverted, "what of a matte cuts");
     let plain = buffered(Step::Open, close(WHOLE, NORMAL, None), None);
     let others = [
         ("opened on the one under it made whole", buffered(Step::OpenOpaque, close(WHOLE, NORMAL, None), None)),
@@ -435,6 +440,7 @@ fn a_telling_differs_by_every_word_a_tile_s_pixels_come_of() {
         ("its close's opacity", buffered(Step::Open, close(WHOLE / 2, NORMAL, None), None)),
         ("its close's mode", buffered(Step::Open, close(WHOLE, MULTIPLY, None), None)),
         ("a matrix it closes through", buffered(Step::Open, close(WHOLE, NORMAL, Some(0)), Some(matrix))),
+        ("closed as a matte", buffered(Step::Open, matte(false, false), None)),
     ];
     for (what, other) in &others {
         assert!(other.is_some() && *other != plain, "a buffer {what}");

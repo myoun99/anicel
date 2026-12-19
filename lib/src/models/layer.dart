@@ -31,6 +31,7 @@ import 'storyboard_coverage.dart' show storyboardConteStart;
 import 'timeline_coverage.dart';
 import 'timeline_exposure.dart';
 import 'timeline_run_behavior.dart';
+import 'track_matte.dart';
 import 'transform_track.dart';
 import 'unread_json.dart';
 
@@ -61,6 +62,7 @@ class Layer {
     this.onTimesheet = true,
     this.mark = LayerMark.none,
     this.clipsToBelow = false,
+    this.matte,
     this.mediaReference,
     this.seNameTag,
     TransformTrack? transformTrack,
@@ -236,6 +238,10 @@ class Layer {
   /// 마스크기능이 되면 됨」.
   final bool clipsToBelow;
 
+  /// The row this one is shown through ([TrackMatte]) — null for none; the
+  /// law is `trackMatteOf`'s.
+  final TrackMatte? matte;
+
   /// Non-null makes this a REFERENCE layer showing an external media
   /// asset (§6-z23's second axis): the brush refuses
   /// ([layerAcceptsBrushInput]), the pixels come from the library, and
@@ -380,6 +386,7 @@ class Layer {
     bool? onTimesheet,
     LayerMark? mark,
     bool? clipsToBelow,
+    Object? matte = copyWithSentinel,
     TransformTrack? transformTrack,
     bool? transformEnabled,
     FxBasis? transformBasis,
@@ -415,6 +422,9 @@ class Layer {
       onTimesheet: onTimesheet ?? this.onTimesheet,
       mark: mark ?? this.mark,
       clipsToBelow: clipsToBelow ?? this.clipsToBelow,
+      matte: identical(matte, copyWithSentinel)
+          ? this.matte
+          : matte as TrackMatte?,
       transformTrack: transformTrack ?? this.transformTrack,
       transformEnabled: transformEnabled ?? this.transformEnabled,
       transformBasis: transformBasis ?? this.transformBasis,
@@ -451,6 +461,32 @@ class Layer {
       unreadEntries: unreadEntries,
     );
   }
+
+  /// The rows it names beside where it stands, whose pictures its own reads:
+  /// those its effects read ([LayerEffect.layers]), the one it is shown
+  /// through ([matte]).
+  Set<LayerId> get rowsRead => {
+    for (final effect in effects) ...effect.layers.values.nonNulls,
+    ?matte?.row,
+  };
+
+  /// This row with every one of those ([rowsRead]) put through [rowOf]: a
+  /// copy's, whose rows are the copies of its source's (a duplicated cut's,
+  /// a linked cut's). What [rowOf] answers null for, it names none.
+  ///
+  /// ⛔ONE WAY a copied row re-names them, beside the attach pointer and the
+  /// folder ([attachedToLayerId], [folderId]) each site that copies rows
+  /// re-names itself.
+  Layer namingRows(LayerId? Function(LayerId row) rowOf) => copyWith(
+    effects: effectsWithRowsRenamed(effects, rowOf),
+    matte: switch (matte) {
+      final matte? => switch (rowOf(matte.row)) {
+        final row? => matte.copyWith(row: row),
+        null => null,
+      },
+      null => null,
+    },
+  );
 
   Map<String, dynamic> toJson() => switch (unread) {
     // A row of a kind this build has no word for goes back as the file
@@ -518,6 +554,7 @@ class Layer {
     'onTimesheet': onTimesheet,
     'mark': mark.toJson(),
     if (clipsToBelow) 'clipToBelow': true,
+    if (matte case final matte?) 'matte': matte.toJson(),
     if (mediaReference != null) 'mediaReference': mediaReference!.toJson(),
     if (seNameTag != null) 'seNameTag': seNameTag!.toJson(),
     if (folderId != null) 'folderId': folderId!.toJson(),
@@ -624,6 +661,9 @@ class Layer {
           ? LayerMark.fromJson(json['mark'])
           : LayerMark.none,
       clipsToBelow: json['clipToBelow'] as bool? ?? false,
+      matte: json['matte'] == null
+          ? null
+          : TrackMatte.fromJson(json['matte'] as Map<String, dynamic>),
       mediaReference: json['mediaReference'] == null
           ? null
           : MediaReference.fromJson(
@@ -697,6 +737,7 @@ class Layer {
           other.onTimesheet == onTimesheet &&
           other.mark == mark &&
           other.clipsToBelow == clipsToBelow &&
+          other.matte == matte &&
           other.mediaReference == mediaReference &&
           other.seNameTag == seNameTag &&
           other.transformTrack == transformTrack &&
@@ -754,7 +795,7 @@ class Layer {
     onTimesheet,
     mark,
     // Folded with clipsToBelow: Object.hash caps at 20 positional args.
-    Object.hash(clipsToBelow, mediaReference, seNameTag),
+    Object.hash(clipsToBelow, matte, mediaReference, seNameTag),
     // Folded with transformTrack: Object.hash caps at 20 positional args.
     Object.hash(
       transformTrack,

@@ -337,6 +337,8 @@ class _TreePlan {
         _node(source, mode: _blendOf(blendMode));
       case final CompositeClip<EngineRow> clip:
         _clip(clip, mode ?? _blendOf(clip.blendMode));
+      case final CompositeMatte<EngineRow> matted:
+        _matted(matted, mode ?? _blendOf(matted.blendMode));
       case CompositeOpaque():
         throw StateError(
           'a base made opaque lies at the bottom of its clip\'s scope, where '
@@ -458,6 +460,21 @@ class _TreePlan {
     _lay(rows);
     plan.closeAtop();
     plan.close(opacity: strengthOf(clip.opacity), mode: mode);
+  }
+
+  /// [matted]'s row and its matte's picture drawn over it apart, closed as
+  /// what cuts it, what is left closed at the row's strength in [mode].
+  void _matted(CompositeMatte<EngineRow> matted, int mode) {
+    plan.open();
+    _node(matted.node);
+    plan.open();
+    _lay(matted.matte);
+    plan
+      ..closeMatte(
+        luminance: matted.by.byLuminance,
+        inverted: matted.by.inverted,
+      )
+      ..close(opacity: strengthOf(matted.opacity), mode: mode);
   }
 
   /// [row] laid in [mode] — none where its pose collapses it: its tiles,

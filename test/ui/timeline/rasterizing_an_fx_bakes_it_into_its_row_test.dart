@@ -39,6 +39,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_run_behavior.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/brush_frame_store.dart' show CelRead;
 import 'package:anicel/src/services/cut_frame_composite_plan.dart'
@@ -734,6 +735,54 @@ void main() {
       (a(s).clipsToBelow, a(s).blendMode),
       (true, LayerBlendMode.difference),
     );
+    expect(await seenNow(), seen);
+  });
+
+  testWidgets('🎯its track matte stays on the row too, and cuts the baked '
+      'pictures as it cut the cel — once', (tester) async {
+    final s = sessionOf([
+      Layer(
+        id: const LayerId('b'),
+        name: 'B',
+        frames: [
+          Frame(id: const FrameId('b-1'), duration: 3, name: '1'),
+        ],
+        timeline: {
+          0: const TimelineExposure.drawing(FrameId('b-1'), length: 3),
+        },
+        isVisible: false,
+        // Half there: cut by it twice, a quarter would be left.
+        opacity: 0.5,
+      ),
+      rowA(
+        effects: [brightness(keyed: false)],
+      ).copyWith(matte: const TrackMatte(row: LayerId('b'))),
+    ]);
+    addTearDown(s.dispose);
+    bakeCelSurface(
+      s.renderCaches.brushFrameStore,
+      s.brushFrameKeyForCut(
+        s.requireActiveCut,
+        const LayerId('a'),
+        const FrameId('a-1'),
+      ),
+      inkAt([TileCoord(x: 2, y: 0), TileCoord(x: 3, y: 0)], green),
+    );
+    Future<List<List<int>>> seenNow() async => [
+      await shownAt(tester, s, 0, 36, 5),
+      await shownAt(tester, s, 0, 52, 5),
+    ];
+    final seen = await seenNow();
+    expect(seen.last[3], 0, reason: '⛔전제: cut off where b is not');
+    expect(
+      seen.first[3],
+      closeTo(128, 1),
+      reason: '⛔전제: half of it left where b is half there',
+    );
+
+    await rasterize(tester, s);
+
+    expect(a(s).matte, const TrackMatte(row: LayerId('b')));
     expect(await seenNow(), seen);
   });
 

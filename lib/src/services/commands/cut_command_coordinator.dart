@@ -40,6 +40,7 @@ import '../../models/timesheet_info.dart';
 import '../../models/timesheet_sheet_kind.dart';
 import '../../models/exposure_memo.dart';
 import '../../models/track_id.dart';
+import '../../models/track_matte.dart';
 import '../../models/track_transitions.dart';
 import '../../models/transform_track.dart';
 import '../bitmap_surface_geometry.dart' show CelTextSetter;
@@ -110,6 +111,7 @@ import 'update_layer_mark_command.dart';
 import 'update_layer_name_command.dart';
 import 'update_layer_effects_command.dart';
 import 'update_layer_clip_command.dart';
+import 'update_layer_matte_command.dart';
 import 'update_layer_timesheet_command.dart';
 import 'update_layer_transform_command.dart';
 import 'update_media_assets_command.dart';
@@ -1164,6 +1166,20 @@ class CutCommandCoordinator {
       cutId: cutId,
       layerId: layerId,
       clipsToBelow: clipsToBelow,
+    ),
+  );
+
+  void setLayerMatte({
+    required LayerId layerId,
+    required TrackMatte? matte,
+  }) => _executeIfChanged(
+    subject: _requireLayerAnywhere(layerId),
+    value: matte,
+    read: (layer) => layer.matte,
+    command: (_) => UpdateLayerMatteCommand(
+      repository: repository,
+      layerId: layerId,
+      matte: matte,
     ),
   );
 

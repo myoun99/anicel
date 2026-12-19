@@ -35,6 +35,7 @@ class AeComp {
     required this.height,
     required this.frames,
     required this.layers,
+    this.mattes = const [],
     this.tucked = false,
     this.leftOut = const [],
   });
@@ -47,6 +48,11 @@ class AeComp {
   /// Bottom-up, as the app stacks its rows — the script adds each on top of
   /// the ones before it.
   final List<AeLayer> layers;
+
+  /// The [layers] shown through another of them, After Effects' own track
+  /// matte (fx-masks-and-mattes-Q1, 유저 2026-12: the app's two are After
+  /// Effects' two).
+  final List<AeMatte> mattes;
 
   /// Whether the comp goes into the bin's sub-bin of parts — a row's cels,
   /// a folder's picture — rather than beside the cut comps.
@@ -66,7 +72,15 @@ enum AeLeftOut {
 
   /// Its clip to the layer below (I-92): the layer is laid whole.
   clipping,
+
+  /// Its track matte, whose row the comp it is laid in has no layer of: the
+  /// layer is laid whole.
+  matte,
 }
+
+/// Layer [layer] shown through [by], a layer of the same comp: by its alpha
+/// or by how bright it is, or through what either leaves.
+typedef AeMatte = ({AeLayer layer, AeLayer by, bool luminance, bool inverted});
 
 /// What a layer shows: a picture file, another comp, a sound — or nothing, a
 /// null layer that only carries the layers parented to it.
@@ -375,6 +389,14 @@ class _AeScriptWriter {
       layers[layer] = layerId;
       _writeLayer(id, layer, layers);
     }
+    // Once every layer is made: a matte may stand over what it cuts.
+    for (final (:layer, :by, :luminance, :inverted) in comp.mattes) {
+      final type = '${luminance ? 'LUMA' : 'ALPHA'}'
+          '${inverted ? '_INVERTED' : ''}';
+      _out.writeln(
+        '  matte(${layers[layer]}, ${layers[by]}, TrackMatteType.$type);',
+      );
+    }
     // The nulls on top, in the order they stand, as AE hands them over.
     final nulls = [
       for (final layer in comp.layers)
@@ -652,6 +674,18 @@ const String _helpers = r'''
   function parent(layer, to) {
     if (layer.setParentWithJump) { layer.setParentWithJump(to); }
     else { layer.parent = to; }
+  }
+  function matte(layer, by, type) {
+    var shown = by.enabled;
+    var over;
+    if (layer.setTrackMatte) { layer.setTrackMatte(by, type); }
+    else {
+      // Before 23.0 a layer takes its matte from the one right over it.
+      over = by.duplicate();
+      over.moveBefore(layer);
+      layer.trackMatteType = type;
+    }
+    by.enabled = shown;
   }
   function remap(layer, frames, sources) {
     var times = [];

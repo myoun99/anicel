@@ -25,6 +25,7 @@ import 'lane_graph.dart' show LaneGraphVerbs;
 import 'lane_graph_seats.dart' show laneGraphHeadedBy;
 import 'lane_graph_toggle.dart';
 import 'layer_label_controls.dart';
+import 'layer_matte_button.dart';
 import 'layer_opacity_field.dart';
 import 'axis_turn.dart';
 import 'berth_row.dart';
@@ -186,6 +187,8 @@ class TimelineLayerControlsRow extends StatelessWidget {
     required this.onLayerMarkSelected,
     this.kindMenu,
     this.onToggleLayerClip,
+    this.isMatted = false,
+    this.matte,
     this.onToggleLayerMute,
     this.onLayerTotalVolumeChangeEnd,
     this.onOpenLayerReference,
@@ -284,6 +287,11 @@ class TimelineLayerControlsRow extends StatelessWidget {
 
   /// The clip toggle (I-92) of every row that can clip; null hides it.
   final ValueChanged<LayerId>? onToggleLayerClip;
+
+  /// Whether the row is shown through another now (`trackMatteOf`), and the
+  /// hands of its button ([LayerMatteButton]); null hides it.
+  final bool isMatted;
+  final LayerMatteHands? matte;
 
   /// An S row's speaker, a mute toggle ([_speaker], F-577); null hides
   /// it.
@@ -1224,6 +1232,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
       blend: onLayerBlendModeSelected != null,
     ),
     clip: _clipToggle(context),
+    matte: _matteButton(),
     fx: _fxSwitch(context),
     onion: _onionToggle(context, colorScheme),
     visibility: _visibilityToggle(),
@@ -1255,6 +1264,26 @@ class TimelineLayerControlsRow extends StatelessWidget {
           iconSize: 16,
         ),
         onPressed: () => onToggle(layerIdNow(context, layer.id)),
+      ),
+    );
+  }
+
+  /// The track matte's button: every row that can have one
+  /// ([LayerKind.joinsMatte]), the slot kept on the others as the clip's is.
+  /// No toggle column: it opens a list, or is drawn onto a row.
+  Widget? _matteButton() {
+    final hands = matte;
+    if (hands == null || !layer.kind.joinsMatte) return null;
+    return LayerMatteButton(
+      keyPrefix: keyPrefix,
+      layer: layer,
+      isOn: isMatted,
+      hands: hands,
+      size: railSlotBox(
+        axis,
+        slot: layerMatteSlotWidth,
+        across: 26,
+        iconSize: 16,
       ),
     );
   }

@@ -8,7 +8,6 @@ import '../../models/cut_id.dart';
 import '../../models/layer_folder.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
-import '../../models/layer_effect.dart' show effectsWithRowsRenamed;
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_section_defaults.dart'
@@ -233,6 +232,7 @@ PasteLayerCommandInputPlan planPasteLayerCommandInput({
     mark: payload.mark,
     onTimesheet: payload.onTimesheet,
     clipsToBelow: payload.clipsToBelow,
+    matte: payload.matte,
     // It folds and twirls as the row it came from (F-579).
     collapsed: payload.collapsed,
     foldedAttaches: payload.foldedAttaches,
@@ -662,16 +662,18 @@ List<AddLayerCommandInputPlan> planAddLayersCommandInput({
   AddLayerCommandInputPlan planOf(Layer layer) {
     final mirrors = [
       for (final sibling in siblings)
-        if (copyIds[(layer.id, sibling)] case final copyId?)
+        if ((
+              copyIds[(layer.id, sibling)],
+              layer.namingRows((row) => copyOf(row, sibling)),
+            )
+            case (final copyId?, Layer(:final effects, :final matte)))
           AddLayerMirror(
             cutId: sibling,
             layerId: copyId,
             folderId: copyOf(layer.folderId, sibling),
             attachedToLayerId: copyOf(layer.attachedToLayerId, sibling),
-            effects: effectsWithRowsRenamed(
-              layer.effects,
-              (row) => copyOf(row, sibling),
-            ),
+            effects: effects,
+            matte: matte,
             bornCelId:
                 _copiesBornWithACelOfTheirOwn(
                   layer,

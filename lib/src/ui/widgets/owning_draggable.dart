@@ -35,8 +35,19 @@ class OwningDraggable<T extends Object> extends Draggable<T> {
     super.onDraggableCanceled,
     super.onDragCompleted,
     super.onDragEnd,
+    super.hitTestBehavior,
     this.stillOnTheThing,
+    this.onLift,
   });
+
+  /// Called as the drag starts, before any place is asked to take it: what a
+  /// source built earlier carries is settled here, where [data] was built
+  /// with it. A rail row is kept across a cut switch and then stands for
+  /// another cut's layer (`BerthRow`), so which one it lifts is read now.
+  ///
+  /// ⚠️The recogniser holds the one it was made with, so it reads through
+  /// its State as any callback of a kept widget does.
+  final VoidCallback? onLift;
 
   /// Whether the pointer is still on the thing it pressed. Null = the drag
   /// starts on the first movement, which is every source without standing
@@ -56,5 +67,11 @@ class OwningDraggable<T extends Object> extends Draggable<T> {
   ) => OwningMultiDragGestureRecognizer(
     allowedButtonsFilter: allowedButtonsFilter,
     stillOnTheThing: stillOnTheThing,
-  )..onStart = onStart;
+  )..onStart = switch (onLift) {
+    null => onStart,
+    final lift => (position) {
+      lift();
+      return onStart(position);
+    },
+  };
 }

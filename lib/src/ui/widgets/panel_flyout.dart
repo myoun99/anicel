@@ -465,6 +465,7 @@ extension PanelFlyoutSwitch<T> on (T, T) {
     required T now,
     required ({String label, IconData? icon}) Function(T way) faceOf,
     required ValueChanged<T> onSwitched,
+    bool enabled = true,
   }) {
     final other = now == $1 ? $2 : $1;
     final face = faceOf(other);
@@ -472,6 +473,7 @@ extension PanelFlyoutSwitch<T> on (T, T) {
       keyValue: keyValue,
       label: face.label,
       icon: face.icon,
+      enabled: enabled,
       onSelected: () => onSwitched(other),
     );
   }

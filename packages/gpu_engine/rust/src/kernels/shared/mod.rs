@@ -87,6 +87,8 @@ pub(crate) use resample::{CEILING, ResampleMap, ResampleMode, ResampleModes, q};
 
 /// `isqrt_round` — the blend family's soft light, the timeline's coverage.
 pub(crate) const ISQRT_WGSL: &str = include_str!("isqrt.wgsl");
+/// How bright a colour is, by the app's weights.
+pub(crate) const LUMA_WGSL: &str = include_str!("luma.wgsl");
 /// Signed 64- and 128-bit integers on u32 words.
 pub(crate) const WIDE_WGSL: &str = include_str!("wide.wgsl");
 /// R1, the integer resample — after [`WIDE_WGSL`]; its host defines

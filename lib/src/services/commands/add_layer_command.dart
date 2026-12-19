@@ -7,6 +7,7 @@ import '../../models/layer_id.dart';
 import '../../models/layer_link_registry.dart';
 import '../../models/project.dart';
 import '../../models/timeline_exposure.dart';
+import '../../models/track_matte.dart';
 import '../command.dart';
 import '../editing/cut_duplicate_helpers.dart'
     show duplicateFrameContent, remapTimelineExposure;
@@ -32,6 +33,7 @@ class AddLayerMirror {
     this.folderId,
     this.attachedToLayerId,
     required this.effects,
+    required this.matte,
     this.bornCelId,
   });
 
@@ -47,6 +49,9 @@ class AddLayerMirror {
   /// The source's effects, naming the sibling's own rows where they name
   /// the source's ([effectsWithRowsRenamed]).
   final List<LayerEffect> effects;
+
+  /// The row it is shown through, the sibling's own where the source's is.
+  final TrackMatte? matte;
 
   /// The cel of its own this copy is born with, when the row is one born
   /// with a frame — a covering row's fresh panel over ITS cut (F-99), an
@@ -178,6 +183,7 @@ class AddLayerCommand implements Command {
             folderId: mirror.folderId,
             attachedToLayerId: mirror.attachedToLayerId,
             effects: mirror.effects,
+            matte: mirror.matte,
             // Null keeps the source's lane — a row born empty.
             timeline: panels[mirror.layerId]?.timeline,
           ),

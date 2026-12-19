@@ -121,6 +121,9 @@ fn a_plan_built_call_by_call_composites_as_one_built_in_rust() {
         gpu_engine_plan_open(plan, true);
         assert_eq!(gpu_engine_plan_row(plan, 0, -1, -1, -1, OVER.as_ptr(), 1.0, NEAREST, 3 * TILE, TILE, 30000, MULTIPLY), 1);
         gpu_engine_plan_close_atop(plan);
+        gpu_engine_plan_open(plan, false);
+        assert_eq!(gpu_engine_plan_row(plan, 1, -1, -1, -1, OVER.as_ptr(), 1.0, NEAREST, 3 * TILE, TILE, 65535, NORMAL), 1);
+        gpu_engine_plan_close_matte(plan, true, false);
         gpu_engine_plan_close(plan, 50000, NORMAL, 1, -1);
     }
     let sets = [
@@ -149,6 +152,9 @@ fn a_plan_built_call_by_call_composites_as_one_built_in_rust() {
         Step::OpenOpaque,
         row(0, map(OVER, ResampleMode::Nearest), None, 30000, MULTIPLY),
         Step::CloseAtop,
+        Step::Open,
+        row(1, map(OVER, ResampleMode::Nearest), None, 65535, NORMAL),
+        Step::CloseMatte { luminance: true, inverted: false },
         Step::Close { opacity: 50000, mode: NORMAL, matrix: Some(1), chain: None },
     ];
     let matrices = [matrix_words(&contrast).expect("held"), matrix_words(&warm).expect("held")];

@@ -502,6 +502,8 @@ abstract final class RailLegendActionIds {
   static const takeFilterClear = 'rail-take-filter-clear';
   static const clipClear = 'rail-clip-clear';
   static const soloClip = 'rail-solo-clip';
+  static const matteClear = 'rail-matte-clear';
+  static const soloMatte = 'rail-solo-matte';
   static const fxEnableAll = 'rail-fx-enable-all';
   static const fxBypassAll = 'rail-fx-bypass-all';
   static const soloFx = 'rail-solo-fx';
@@ -581,6 +583,14 @@ List<EditorActionDefinition> _railLegendActions() {
     _railLegendAction(
       RailLegendActionIds.soloClip,
       (l) => s(l).tlSoloClips,
+    ),
+    _railLegendAction(
+      RailLegendActionIds.matteClear,
+      (l) => s(l).tlClearAllMattes,
+    ),
+    _railLegendAction(
+      RailLegendActionIds.soloMatte,
+      (l) => s(l).tlSoloMattes,
     ),
     _railLegendAction(
       RailLegendActionIds.fxEnableAll,

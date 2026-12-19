@@ -1272,6 +1272,89 @@ fn a_clipped_multiply_reads_the_base_made_opaque() {
     assert_eq!(pixel_at(&plain, &[(0, 0)], 1, 1), [0, 0, 0, 0]);
 }
 
+/// Colour `cut` everywhere, cut by the matte [`half_base`] at `alpha`
+/// draws — nothing on the left half, the grey on the right —, read so.
+fn matted(cut: u32, alpha: u32, luminance: bool, inverted: bool) -> Scene {
+    let mut pool = Pool::default();
+    let sets = vec![
+        pool.drawn(move |_, _| cut, (0, 0), (1, 1), |_, _| Some(0)),
+        pool.drawn(half_base(alpha), (0, 0), (1, 1), |_, _| Some(1)),
+    ];
+    Scene {
+        chains: Vec::new(),
+        pool,
+        sets,
+        keys: Vec::new(),
+        matrices: Vec::new(),
+        steps: vec![
+            Step::Open,
+            row(0, (0, 0), WHOLE, NORMAL),
+            Step::Open,
+            row(1, (0, 0), WHOLE, NORMAL),
+            Step::CloseMatte { luminance, inverted },
+            Step::Close { opacity: WHOLE, mode: NORMAL, matrix: None, chain: None },
+        ],
+        tiles: vec![(0, 0)],
+    }
+}
+
+// What a matte cuts keeps its colour and as much of its alpha as the matte
+// leaves it. By hand, the matte a grey of 128 at alpha 128 over half the
+// tile: by its alpha 128 of 255; by how bright it is, 128 at 128, 64
+// (64.25); inverted, 127 and 191 (190.7) — and where the matte draws
+// nothing, nothing, or all of it. What is cut at alpha 128 itself keeps
+// half of that: 64 and 32 (32.3), 64 (63.7) and 96 (95.7), and 128.
+#[test]
+fn a_matte_leaves_what_it_cuts_where_its_own_picture_is() {
+    let cut_by = |cut: u32, luminance, inverted| {
+        let out = widest(&matted(cut, 128, luminance, inverted));
+        [10, 100].map(|x| pixel_at(&out, &[(0, 0)], x, 50))
+    };
+    let orange = |alpha: u8| if alpha == 0 { [0; 4] } else { [240, 144, 48, alpha] };
+    let whole = [(false, false, [0, 128]), (true, false, [0, 64]), (false, true, [255, 127]), (true, true, [255, 191])];
+    for (luminance, inverted, left) in whole {
+        assert_eq!(cut_by(0xff30_90f0, luminance, inverted), left.map(orange), "{luminance} {inverted}");
+    }
+    let thin = [(false, false, [0, 64]), (true, false, [0, 32]), (false, true, [128, 64]), (true, true, [128, 96])];
+    for (luminance, inverted, left) in thin {
+        assert_eq!(cut_by(0x8030_90f0, luminance, inverted), left.map(orange), "thin {luminance} {inverted}");
+    }
+}
+
+// How bright a matte is tells its colours apart by the app's weights:
+// green cuts ten times as little off as blue does.
+#[test]
+fn a_matte_is_as_bright_as_its_colour() {
+    let mut scene = matted(0xff00_00ff, 255, true, false);
+    for (colour, left) in [(0xff00_00ff, 54), (0xff00_ff00, 182), (0xffff_0000, 18), (0xffff_ffff, 255)] {
+        scene.sets[1] = scene.pool.drawn(move |_, _| colour, (0, 0), (1, 1), |_, _| Some(1));
+        assert_eq!(pixel_at(&widest(&scene), &[(0, 0)], 50, 50), [255, 0, 0, left], "{colour:08x}");
+    }
+}
+
+// A plan with a matte takes a pass compiled for one, the same bytes as the
+// full one's; a plan with none takes a pass without (composite.wgsl's
+// `composite_with_mattes`), and put through it a matte cuts nothing.
+#[test]
+fn a_plan_with_a_matte_alone_takes_a_pass_with_one() {
+    let rig = Rig::new();
+    let scene = matted(0xff30_90f0, 128, true, true);
+    let by_the_full = widest_on(&rig, &scene);
+    rig.composite.settle();
+    let asked = rig.composite.passes.asked_by_plans();
+    let [own] = asked[..] else { panic!("one pass asked for: {asked:?}") };
+    assert!(own.matted, "{own:?}");
+    assert!(widest_on(&rig, &scene) == by_the_full, "the same bytes by its own pass");
+    let _ = widest_on(&rig, &folders());
+    rig.composite.settle();
+    let asked = rig.composite.passes.asked_by_plans();
+    assert_eq!(asked.iter().filter(|each| !each.matted).count(), 1, "{asked:?}");
+    let composite = &rig.composite;
+    let without = Compiled { matted: false, ..own };
+    composite.passes.put(own, compile(rig.engine, (&composite.pages, &composite.onto), without));
+    assert!(widest_on(&rig, &scene) != by_the_full, "what no plan with a matte is put through");
+}
+
 /// `pixel` over `size` from canvas (0, 0), as R1's own harness takes a
 /// source: nothing past it, as nothing is past a tile set.
 pub(crate) fn picture_of(pixel: impl Fn(i32, i32) -> u32, (width, height): (u32, u32)) -> Picture {
@@ -1592,6 +1675,8 @@ fn a_plan_must_close_what_it_opens_and_name_its_rows() {
     assert!(check_depth(&[Step::Open], 1, 0, 0, 0).is_none());
     assert!(check_depth(&[close], 1, 0, 0, 0).is_none());
     assert!(check_depth(&[Step::CloseAtop], 1, 0, 0, 0).is_none());
+    let matte = Step::CloseMatte { luminance: false, inverted: false };
+    assert!(check_depth(&[matte], 1, 0, 0, 0).is_none());
     assert!(check_depth(&[row(1, (0, 0), WHOLE, NORMAL)], 1, 0, 0, 0).is_none());
     let keyed_by_the_second = keyed(row(0, (0, 0), WHOLE, NORMAL), 1);
     assert!(check_depth(&[keyed_by_the_second], 1, 2, 0, 0).is_some());
@@ -2249,6 +2334,7 @@ fn a_pass_is_compiled_once_for_its_output_and_modes() {
         // A screen's one row, laid in normal.
         normal: true,
         outlined: false,
+        matted: false,
         pages: 1,
         variant: 0,
     };
@@ -2277,6 +2363,7 @@ fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go
         windowed: false,
         normal: false,
         outlined: false,
+        matted: false,
         pages: 1,
         variant: 0,
     };
@@ -2320,6 +2407,7 @@ fn a_compile_apart_that_panics_says_why_and_the_next_pass_asked_is_compiled() {
         windowed: false,
         normal: false,
         outlined: false,
+        matted: false,
         pages,
         variant: 0,
     };
@@ -2372,12 +2460,13 @@ fn a_plans_own_pass_is_timed_once_the_hand_rests() {
         windowed: false,
         normal: true,
         outlined: false,
+        matted: false,
         pages: 1,
         variant: 0,
     };
     // On every page a pass binds: none wider is compiled behind these.
     let read = Compiled { modes: ResampleModes::ALL, pages: composite.pages.per_pass(), ..copies };
-    let of_all = Compiled { levels: DEPTH, masked: true, windowed: true, normal: false, outlined: true, variant: 3, ..read };
+    let of_all = Compiled { levels: DEPTH, masked: true, windowed: true, normal: false, outlined: true, matted: true, variant: 3, ..read };
     let shown = ["rgba8unorm", "bgra8unorm"].map(|token| Compiled { surface: Some(token), ..read });
     let outputs = shown.into_iter().filter(|shown| {
         shown.surface != Some("bgra8unorm") || crate::platform::stores(&engine, wgpu::TextureFormat::Bgra8Unorm)
@@ -2417,6 +2506,7 @@ fn a_walk_is_laid_by_the_pass_it_is_told_or_not_at_all() {
         windowed: false,
         normal: true,
         outlined: false,
+        matted: false,
         pages: composite.pages.per_pass(),
         variant: 0,
     };
@@ -2537,6 +2627,7 @@ fn a_pass_that_stands_in_for_its_own_is_counted_and_its_own_compile_too() {
         windowed: false,
         normal: false,
         outlined: false,
+        matted: false,
         pages: 1,
         variant: 0,
     };
@@ -2592,6 +2683,7 @@ fn a_pass_takes_the_plans_it_holds_as_much_as_or_more_of() {
         windowed: true,
         normal: true,
         outlined: true,
+        matted: true,
         pages: 2,
         variant: 0,
     };
@@ -2602,10 +2694,12 @@ fn a_pass_takes_the_plans_it_holds_as_much_as_or_more_of() {
     assert!(takes(more));
     assert!(takes(Compiled { windowed: false, normal: false, ..own }));
     assert!(own.takes(&Compiled { outlined: false, ..own }), "outlines, for a plan of none");
+    assert!(own.takes(&Compiled { matted: false, ..own }), "mattes, for a plan of none");
     let not = [
         ("fewer modes", Compiled { modes: ResampleModes::default(), ..own }),
         ("fewer levels", Compiled { levels: 1, ..own }),
         ("no outlines", Compiled { outlined: false, ..own }),
+        ("no mattes", Compiled { matted: false, ..own }),
         ("fewer pages", Compiled { pages: 1, ..own }),
         ("another output", Compiled { surface: Some("rgba8unorm"), ..own }),
         ("another variant", Compiled { variant: 1, ..own }),
@@ -2637,6 +2731,7 @@ fn a_pass_made_that_takes_a_plan_stands_in_for_its_own_while_it_compiles() {
         windowed: false,
         normal: false,
         outlined: false,
+        matted: false,
         pages: 1,
         variant: 0,
     };
@@ -2682,6 +2777,7 @@ fn a_shown_pass_readies_the_one_that_reads_every_camera_mode() {
         windowed: false,
         normal: true,
         outlined: false,
+        matted: false,
         pages: 1,
         variant: 0,
     };
@@ -2723,6 +2819,7 @@ fn a_pass_readies_the_one_that_binds_a_page_more() {
             windowed: false,
             normal: true,
             outlined: false,
+            matted: false,
             pages: 1,
             variant: 0,
         };
@@ -2820,6 +2917,7 @@ fn the_app_s_rest_makes_the_passes_asked_behind() {
         windowed: false,
         normal: true,
         outlined: false,
+        matted: false,
         pages: 1,
         variant: 0,
     };
@@ -2851,6 +2949,7 @@ fn a_pass_made_at_a_rest_then_asked_by_a_plan_is_the_plans() {
         windowed: false,
         normal: true,
         outlined: false,
+        matted: false,
         pages: 1,
         variant: 0,
     };
@@ -2882,6 +2981,7 @@ fn a_pass_asked_behind_then_by_a_plan_comes_with_no_rest() {
         windowed: false,
         normal: true,
         outlined: false,
+        matted: false,
         pages: 1,
         variant: 0,
     };
@@ -2908,6 +3008,7 @@ fn a_plan_on_a_pass_that_takes_it_is_the_picture_of_its_own() {
         windowed: false,
         normal: false,
         outlined: false,
+        matted: false,
         pages: 3,
         variant: 0,
     };
@@ -2986,6 +3087,7 @@ fn a_pass_compiled_for_a_plan_composites_as_the_full_one() {
         windowed: false,
         normal: false,
         outlined: false,
+        matted: false,
         pages: 3,
         variant: 0,
     };

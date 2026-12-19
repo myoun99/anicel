@@ -15,6 +15,7 @@ import '../../models/se_name_tag.dart';
 import '../../models/se_sound.dart';
 import '../../models/timeline_exposure.dart';
 import '../../models/transform_track.dart';
+import '../../models/track_matte.dart';
 
 /// What "copy layer" carries: EVERYTHING about the row that a standalone
 /// copy can mean (user, 2026-07-30 — "합성포함해서 싹다").
@@ -56,6 +57,7 @@ class LayerCopyPayload {
     this.mark = LayerMark.none,
     this.onTimesheet = true,
     this.clipsToBelow = false,
+    this.matte,
     this.collapsed = false,
     Set<AttachedPlacement> foldedAttaches = const {},
     this.lanesExpanded = false,
@@ -131,6 +133,9 @@ class LayerCopyPayload {
   /// Clips to the layer below (I-92).
   final bool clipsToBelow;
 
+  /// The row it is shown through ([Layer.matte]), as it was named.
+  final TrackMatte? matte;
+
   /// How the rail is laid out around the row ([Layer.foldsLike]): its group
   /// fold, its twirl-down and the lane groups open in it — the row's own
   /// since F-360, so its copy's too.
@@ -172,6 +177,7 @@ class LayerCopyPayload {
     mark: mark,
     onTimesheet: onTimesheet,
     clipsToBelow: clipsToBelow,
+    matte: matte,
     collapsed: collapsed,
     foldedAttaches: foldedAttaches,
     lanesExpanded: lanesExpanded,
@@ -201,6 +207,7 @@ LayerCopyPayload copyLayerToPayload(Layer source) {
     mark: source.mark,
     onTimesheet: source.onTimesheet,
     clipsToBelow: source.clipsToBelow,
+    matte: source.matte,
     collapsed: source.collapsed,
     foldedAttaches: source.foldedAttaches,
     lanesExpanded: source.lanesExpanded,

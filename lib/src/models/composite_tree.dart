@@ -4,6 +4,7 @@ import 'cel_number_letters.dart';
 import 'layer_blend_mode.dart';
 import 'layer_effect.dart';
 import 'layer_id.dart';
+import 'track_matte.dart';
 
 /// One node of a composite TREE, bottom → top: something that PAINTS
 /// (whatever [L] is on this route), a FOLDER's group buffer, an
@@ -185,6 +186,64 @@ final class CompositeClip<L> extends CompositeNode<L> {
   List<CompositeNode<L>> get children => [base, ...scope];
 }
 
+/// A row — or a folder's buffer — SHOWN THROUGH ANOTHER ROW'S PICTURE, its
+/// track matte ([TrackMatte]): [node], its alpha thinned at every pixel to
+/// what [matte] leaves there ([by]), whole where [matte] is whole.
+///
+/// ONE picture: the [opacity] and [blendMode] are the ROW's, and apply once,
+/// to that picture — so it stands where the row stood: alone, as a clip's
+/// base ([CompositeClip]) or clipped to one, over its backdrop
+/// ([CompositeBackdropBlend]).
+///
+/// ⛔On the composite and not in the row's chain, where a chain reads a row
+/// (a blur map, [CompositeReadsRows]): a chain runs in the row's own space,
+/// before its pose, so the matte would be carried back through the pose to
+/// be read there and the cut edge through it once more with the row —
+/// blurred twice, at a pass of its own. Here both lie where they are shown.
+final class CompositeMatte<L> extends CompositeNode<L> {
+  const CompositeMatte({
+    required this.node,
+    required this.matte,
+    required this.by,
+    required this.opacity,
+    required this.blendMode,
+  });
+
+  /// The row cut, painting normal at full strength — its strength and blend
+  /// are this node's.
+  final CompositeNode<L> node;
+
+  /// What the matte's row draws, bottom → top, as it is read: where it
+  /// lies, its eye not asked, naming no row of its own. Empty where it
+  /// draws nothing at this frame: a picture with nothing on it.
+  final List<CompositeNode<L>> matte;
+
+  /// What of [matte]'s picture cuts.
+  final MatteReading by;
+
+  /// The ROW's strength.
+  final double opacity;
+
+  /// The ROW's blend against everything below it.
+  final LayerBlendMode blendMode;
+
+  /// This one over [node] as it is now, at [opacity] in [blendMode].
+  CompositeMatte<L> over(
+    CompositeNode<L> node, {
+    double? opacity,
+    LayerBlendMode? blendMode,
+  }) => CompositeMatte<L>(
+    node: node,
+    matte: matte,
+    by: by,
+    opacity: opacity ?? this.opacity,
+    blendMode: blendMode ?? this.blendMode,
+  );
+
+  @override
+  List<CompositeNode<L>> get children => [node, ...matte];
+}
+
 /// [of] with its alpha made 1 — a clip's base as the rows clipped to it
 /// blend with it ([CompositeClip]). Where the base is half there, a row
 /// over it composes with the base's whole colour, and the base's alpha
@@ -281,7 +340,8 @@ CompositeNode<L> clippedOnto<L>(
   final readsTheBase =
       switch (clipped) {
         CompositeLeaf<L>(:final payload) => blendOf(payload),
-        CompositeGroup<L>(:final blendMode) => blendMode,
+        CompositeGroup<L>(:final blendMode) ||
+        CompositeMatte<L>(:final blendMode) => blendMode,
         CompositeAdjustment<L>() ||
         CompositeBackdropBlend<L>() ||
         CompositeClip<L>() ||
@@ -310,41 +370,10 @@ CompositeNode<L> clippedOnto<L>(
       blendMode: blendMode,
     );
   }
-  final (base, opacity, blendMode) = switch (standing) {
-    CompositeLeaf<L>(:final payload) => switch (asClipBase(payload)) {
-      (:final base, :final opacity, :final blendMode) => (
-        CompositeLeaf<L>(base),
-        opacity,
-        blendMode,
-      ),
-    },
-    CompositeGroup<L>(
-      :final children,
-      :final opacity,
-      :final blendMode,
-      :final effects,
-      :final tint,
-    ) =>
-      (
-        CompositeGroup<L>(
-          children: children,
-          opacity: 1,
-          blendMode: LayerBlendMode.normal,
-          effects: effects,
-          tint: tint,
-        ),
-        opacity,
-        blendMode,
-      ),
-    CompositeAdjustment<L>() ||
-    CompositeBackdropBlend<L>() ||
-    CompositeClip<L>() ||
-    CompositeOpaque<L>() ||
-    CompositeCelNumber<L>() ||
-    CompositeReadsRows<L>() => throw StateError(
-      'only a row or a folder is clipped to, not $standing',
-    ),
-  };
+  final (:base, :opacity, :blendMode) = _asBase(
+    standing,
+    asClipBase: asClipBase,
+  );
   return CompositeClip<L>(
     base: base,
     scope: frozenList([
@@ -355,6 +384,83 @@ CompositeNode<L> clippedOnto<L>(
     blendMode: blendMode,
   );
 }
+
+/// THE MATTE'S HALF of the same law: [row] — a row, or a folder's buffer —
+/// shown through [matte] ([CompositeMatte]), its strength and blend handed
+/// to the picture the two make.
+CompositeNode<L> mattedBy<L>(
+  CompositeNode<L> row, {
+  required List<CompositeNode<L>> matte,
+  required MatteReading by,
+  required ({L base, double opacity, LayerBlendMode blendMode}) Function(
+    L payload,
+  )
+  asClipBase,
+}) {
+  final (:base, :opacity, :blendMode) = _asBase(row, asClipBase: asClipBase);
+  return CompositeMatte<L>(
+    node: base,
+    matte: frozenList(matte),
+    by: by,
+    opacity: opacity,
+    blendMode: blendMode,
+  );
+}
+
+/// [standing] painting normal at full strength, with the strength and the
+/// blend it hands the picture it is the base of ([CompositeClip],
+/// [CompositeMatte]).
+({CompositeNode<L> base, double opacity, LayerBlendMode blendMode})
+_asBase<L>(
+  CompositeNode<L> standing, {
+  required ({L base, double opacity, LayerBlendMode blendMode}) Function(
+    L payload,
+  )
+  asClipBase,
+}) => switch (standing) {
+  CompositeLeaf<L>(:final payload) => switch (asClipBase(payload)) {
+    (:final base, :final opacity, :final blendMode) => (
+      base: CompositeLeaf<L>(base),
+      opacity: opacity,
+      blendMode: blendMode,
+    ),
+  },
+  CompositeGroup<L>(
+    :final children,
+    :final opacity,
+    :final blendMode,
+    :final effects,
+    :final tint,
+  ) =>
+    (
+      base: CompositeGroup<L>(
+        children: children,
+        opacity: 1,
+        blendMode: LayerBlendMode.normal,
+        effects: effects,
+        tint: tint,
+      ),
+      opacity: opacity,
+      blendMode: blendMode,
+    ),
+  CompositeMatte<L>(:final node, :final opacity, :final blendMode) => (
+    base: standing.over(
+      node,
+      opacity: 1,
+      blendMode: LayerBlendMode.normal,
+    ),
+    opacity: opacity,
+    blendMode: blendMode,
+  ),
+  CompositeAdjustment<L>() ||
+  CompositeBackdropBlend<L>() ||
+  CompositeClip<L>() ||
+  CompositeOpaque<L>() ||
+  CompositeCelNumber<L>() ||
+  CompositeReadsRows<L>() => throw StateError(
+    'only a row or a folder cuts or is cut, not $standing',
+  ),
+};
 
 /// THE BACKDROP LAW: [nodes] with every row in an advanced blend
 /// ([LayerBlendMode.needsItsBackdrop]) composed over everything below it in
@@ -446,6 +552,12 @@ List<CompositeNode<L>> _composeOverTheirBackdrops<L>(
         CompositeOpaque<L>(bases[of] ?? scopeOf([of]).single),
         null,
       ),
+      // ⛔The matte's rows as they stand: each is read on nothing, in no
+      // blend.
+      CompositeMatte<L>(node: final row, :final blendMode) => (
+        node.over(scopeOf([row]).single),
+        blendMode,
+      ),
       // ⛔As it stands: its row is a leaf painting normal (`celNumberedRow`
       // gives any other blend to their group), which this fold hands on as
       // the very node it was — the one [CompositeCelNumber.on] names.
@@ -484,6 +596,10 @@ List<CompositeNode<L>> _composeOverTheirBackdrops<L>(
           opacity: opacity,
           blendMode: LayerBlendMode.normal,
         ),
+      CompositeMatte<L>(node: final row) => composed.over(
+        row,
+        blendMode: LayerBlendMode.normal,
+      ),
       _ => composed,
     };
     final below = frozenList<CompositeNode<L>>(out);
@@ -657,6 +773,11 @@ List<CompositeNode<L>> withTheRowsTheyRead<L>(
     CompositeOpaque<L>(:final of) => switch (lay(of)) {
       final same when identical(same, of) => node,
       final laidOf => CompositeOpaque<L>(laidOf),
+    },
+    // ⛔What its matte draws reads no row (one level).
+    CompositeMatte<L>(node: final row) => switch (lay(row)) {
+      final same when identical(same, row) => node,
+      final laidRow => node.over(laidRow),
     },
     // Already laid: what it reads is beside it.
     CompositeCelNumber<L>() || CompositeReadsRows<L>() => node,
@@ -842,6 +963,27 @@ class _Fold<L, M> {
         case CompositeOpaque<L>(:final of):
           if (_keptOf(of) case final base?) {
             stands(node, CompositeOpaque<M>(base));
+          }
+        case CompositeMatte<L>(
+          node: final row,
+          :final matte,
+          :final by,
+          :final opacity,
+          :final blendMode,
+        ):
+          // A matte that draws nothing here cuts all the same: nothing is
+          // left, or everything where it is inverted.
+          if (fold([row]).singleOrNull case final mapped?) {
+            stands(
+              node,
+              CompositeMatte<M>(
+                node: mapped,
+                matte: frozenList(fold(matte)),
+                by: by,
+                opacity: opacity,
+                blendMode: blendMode,
+              ),
+            );
           }
         case CompositeCelNumber<L>(:final on, :final letters):
           if (_keptOf(on) ?? _bareOf(on) case final CompositeLeaf<M> row) {

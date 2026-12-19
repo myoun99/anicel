@@ -269,6 +269,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
             "gpu_engine_plan_close",
             "gpu_engine_plan_close_row",
             "gpu_engine_plan_close_atop",
+            "gpu_engine_plan_close_matte",
             "gpu_engine_plan_solid",
             "gpu_engine_plan_mask",
             "gpu_engine_plan_mark",

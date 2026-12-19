@@ -75,7 +75,8 @@ final class LayerRowSubject extends LayerRowDragSubject {
   @override
   bool sharesLaneWith(LayerRowDragSubject other) =>
       (other is LayerRowSubject && other is! TrackSeRowSubject) ||
-      other is MediaPlacementSubject;
+      other is MediaPlacementSubject ||
+      other is MatteLinkSubject;
 
   @override
   bool namesRow(LayerId rowId) => rowId == layerId;
@@ -125,6 +126,22 @@ final class MediaPlacementSubject extends LayerRowDragSubject {
 
   @override
   int get hashCode => (MediaPlacementSubject).hashCode;
+}
+
+/// A row's MATTE drawn out of its button onto the row it is to be shown
+/// through (`LayerMatteButton`) — not a row, as a file is not: it lights
+/// the one it is over ([LayerRowDragState.onRowTarget]) and lifts none.
+final class MatteLinkSubject extends LayerRowDragSubject {
+  const MatteLinkSubject();
+
+  @override
+  bool sharesLaneWith(LayerRowDragSubject other) => other is LayerRowSubject;
+
+  @override
+  bool operator ==(Object other) => other is MatteLinkSubject;
+
+  @override
+  int get hashCode => (MatteLinkSubject).hashCode;
 }
 
 /// A storyboard V ROW: the project's track order (R5 #9).
@@ -303,6 +320,7 @@ TimelineRowAddress timelineRowAddressOfDragSubject(
   ),
   // A file is not a row: no surface asks a selection about one.
   MediaPlacementSubject() => throw StateError('a pool file is not a row'),
+  MatteLinkSubject() => throw StateError('a matte is not a row'),
   // A list's rows go by their keys, not by addresses.
   KeyRowSubject() => throw StateError('a list row is no rail row'),
 };
@@ -529,6 +547,7 @@ String _keyOf(LayerRowDragSubject subject) => switch (subject) {
   LaneRowSubject(:final layerId, :final laneId) => '${layerId.value}:$laneId',
   // A file is never a row's subject — here for the same reason.
   MediaPlacementSubject() => 'placement',
+  MatteLinkSubject() => 'matte',
   // Select-only, as a lane is.
   KeyRowSubject(:final key) => '$key',
 };

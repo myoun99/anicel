@@ -16,8 +16,8 @@
 //
 // Needs shared/isqrt.wgsl, blend/blend.wgsl, shared/wide.wgsl,
 // shared/resample.wgsl, shared/tile.wgsl, effects/key.wgsl,
-// effects/matrix.wgsl, shared/premultiply.wgsl and mask/byte.wgsl before
-// it; defines byte.wgsl's `mask_word`.
+// effects/matrix.wgsl, shared/premultiply.wgsl, shared/luma.wgsl and
+// mask/byte.wgsl before it; defines byte.wgsl's `mask_word`.
 
 const NO_TILE: u32 = 0xffffffffu;
 // The stack levels a pass holds: as many as its plan's passes reach
@@ -38,6 +38,7 @@ const STEP_MARK: u32 = 6u;
 const STEP_CLOSE_IN_PLACE: u32 = 7u;
 const STEP_QUAD: u32 = 8u;
 const STEP_WITHIN: u32 = 9u;
+const STEP_CLOSE_MATTE: u32 = 10u;
 
 // One pass: the steps it runs, the stack depth it takes, the output tiles
 // it covers and the words each takes in the plan, where in the plan its
@@ -220,6 +221,11 @@ override composite_normal_only: bool = false;
 // 12.3–12.4 once it told the pixels it covers whole (card playback-over-
 // green-frames-is-slow-on-the-tab, 2026-12-13).
 override composite_with_outlines: bool = true;
+
+// Whether a step the pass meets cuts a buffer by a matte's picture
+// (mod.rs's `matted`): a pass with none has it compiled out, as an
+// outline's cover is.
+override composite_with_mattes: bool = true;
 
 // 🔬The composite variant a picture's pass is made under (mod.rs's
 // `Plan::variant`; 🗣️유저 2026-11-26, card
@@ -634,6 +640,25 @@ fn composite(
         let closed = head;
         top -= 1u;
         head = blend_atop(closed, stack[top]);
+      }
+      // A matte's picture closed onto what it cuts, whose alpha stays where
+      // the matte leaves it: at the matte's own alpha or at how bright it
+      // is there — as bright as it is strong, so nothing where nothing is
+      // drawn —, or at what either leaves of whole (mod.rs's
+      // Step::CloseMatte). Straight on the stack, so the colour stays.
+      case STEP_CLOSE_MATTE: {
+        if (composite_with_mattes) {
+          var left = head.w;
+          if (plan[at + 1u] == 1u) {
+            left = blend_mul(left, luma(head.xyz));
+          }
+          if (plan[at + 2u] == 1u) {
+            left = W_ONE - left;
+          }
+          top -= 1u;
+          let cut = stack[top];
+          head = blend_settled(cut.xyz, blend_mul(cut.w, left));
+        }
       }
       // A colour over its rect, laid as a row of it is (mod.rs's
       // Step::Solid).

@@ -24,7 +24,11 @@ import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/fx_plugin_binding.dart';
 import '../../models/import/import_warning.dart'
-    show ImportWarning, layerEffectsNotApplied, unsupportedLayerKind;
+    show
+        ImportWarning,
+        layerEffectsNotApplied,
+        trackMatteNotApplied,
+        unsupportedLayerKind;
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer_effect.dart';
@@ -34,6 +38,7 @@ import '../../models/onion_skin_settings.dart' show OnionSkinPlacement;
 import '../../models/transition_geometry.dart'
     show TransitionSpan, TransitionVeil, cutTransitionVeilsAt;
 import '../../models/track_id.dart';
+import '../../models/track_matte_resolve.dart' show trackMatteOf;
 import '../../models/composite_tree.dart';
 import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/cel_content_notes.dart' show UnreadableCels;
@@ -268,7 +273,8 @@ class ExportFrameRenderer {
   /// Whether the frames drawn here go into a file that keeps the cut's rows
   /// apart — a PSD ([frameRows]). Its picture is then the one those rows
   /// lay up: what no row of the file can hold is left out of it as well —
-  /// a folder's effects, an adjustment row's filter ([leftOutOfRows]).
+  /// a folder's effects and its matte, an adjustment row's filter
+  /// ([leftOutOfRows]).
   ///
   /// 🗣️I-117-Q2 (유저 2026-10-22): 「층을 지키고 그 효과는 뺀다」 — and the
   /// cost it was chosen at: the file's picture differs from the app's by
@@ -443,7 +449,7 @@ class ExportFrameRenderer {
   Layer _layerForRender(Layer layer) {
     final output = _asOutput(layer);
     return keepsRowsApart && !output.kind.paintsArtwork
-        ? output.copyWith(effects: _switchedOff(output.effects))
+        ? output.copyWith(effects: _switchedOff(output.effects), matte: null)
         : output;
   }
 
@@ -1095,7 +1101,8 @@ class ExportFrameRenderer {
   /// [layer]'s [drawing] in [task]'s frame by itself — whole, in no blend,
   /// its pose and its effects on it, reading the rows they name as the
   /// film reads them ([readingTheirRows]), its cel number with them
-  /// ([celNumberedRow]): the picture a layered file lays by the row's own
+  /// ([celNumberedRow]), cut by the matte it is shown through
+  /// ([cutByItsMatte]): the picture a layered file lays by the row's own
   /// strength and blend ([frameRows]). Nothing where it exposes no cel
   /// here, or one with nothing on it.
   List<CompositeNode<CanvasStackRow>> _laidAlone(
@@ -1108,33 +1115,43 @@ class ExportFrameRenderer {
     if (frame == null || !_hasArtwork(cut, layer, frame)) {
       return const [];
     }
+    // Read off the cut as the file lays it ([_cutForRender]): a folder's
+    // chain no row of the file holds is out of a map or a matte as it is out
+    // of the file — I-117-Q2 「층을 지키고 그 효과는 뺀다」.
+    final laidOut = _cutForRender(cut);
     return _stackOf(
       task,
       readingTheirRows(
-        celNumberedRow(
-          paint: _alone(drawing.render.effects),
-          rowOf: (paint) => CutFrameCompositeEntry(
-            layer: layer,
-            frame: frame,
-            opacity: paint.opacity,
-            blendMode: paint.blendMode,
-            placement: drawing.render.placement,
-            effects: paint.effects,
-          ),
-          text: celNumberText(
-            rowName: layer.name,
-            drawing: frame,
-            kind: layer.kind,
-          ),
-          paper: cut.canvasSize,
-          // By itself in its picture: the file clips the picture, not a
-          // node.
-          asOnePicture: false,
-        ),
-        // Read off the cut as the file lays it ([_cutForRender]): a
-        // folder's chain no row of the file holds is out of a map as it is
-        // out of the file — I-117-Q2 「층을 지키고 그 효과는 뺀다」.
-        cut: _cutForRender(cut),
+        [
+          for (final node in celNumberedRow(
+            paint: _alone(drawing.render.effects),
+            rowOf: (paint) => CutFrameCompositeEntry(
+              layer: layer,
+              frame: frame,
+              opacity: paint.opacity,
+              blendMode: paint.blendMode,
+              placement: drawing.render.placement,
+              effects: paint.effects,
+            ),
+            text: celNumberText(
+              rowName: layer.name,
+              drawing: frame,
+              kind: layer.kind,
+            ),
+            paper: cut.canvasSize,
+            // By itself in its picture: the file clips the picture, not a
+            // node — but its matte cuts it here, letters and all.
+            asOnePicture: trackMatteOf(laidOut.layers, layer) != null,
+          ))
+            cutByItsMatte(
+              laidOut,
+              layer,
+              node,
+              frameIndex: task.frameIndex,
+              liveLayerId: null,
+            ),
+        ],
+        cut: laidOut,
         frameIndex: task.frameIndex,
         liveLayerId: null,
       ),
@@ -1143,7 +1160,8 @@ class ExportFrameRenderer {
 
   /// What a file that keeps [task]'s rows apart leaves out of them
   /// ([keepsRowsApart]) — every adjustment row, whose filter no row of the
-  /// file holds, every folder whose effects are on here, and the V row
+  /// file holds, every folder whose effects are on here or whose matte
+  /// would cut what it holds as one, and the V row
   /// whose chain a picture of the frame would lay ([_trackChainOf]) — each
   /// said as a PSD's reader says what it could not bring in. None where the
   /// file is the picture alone.
@@ -1155,12 +1173,15 @@ class ExportFrameRenderer {
       for (final layer in task.cut.layers)
         if (layer.kind.filtersBelow)
           unsupportedLayerKind(layer.name)
-        else if (layer.kind.groupsLayers &&
-            resolveFolderEffectsAt(
-              folder: _asOutput(layer),
-              frameIndex: task.frameIndex,
-            ).isNotEmpty)
-          layerEffectsNotApplied(layer.name),
+        else if (layer.kind.groupsLayers) ...[
+          if (resolveFolderEffectsAt(
+            folder: _asOutput(layer),
+            frameIndex: task.frameIndex,
+          ).isNotEmpty)
+            layerEffectsNotApplied(layer.name),
+          if (trackMatteOf(task.cut.layers, layer) != null)
+            trackMatteNotApplied(layer.name),
+        ],
       // The V row's chain lies over the whole picture, as a folder's does
       // over what it holds ([_stillChainOf]).
       if (session.trackOwningCut(task.cut.id) case final track?

@@ -3976,6 +3976,13 @@ class GpuPlan implements _OfAnEngine {
   /// Closes a clip's scope onto its base by the base's alpha.
   void closeAtop() => rust.planCloseAtop(_plan);
 
+  /// Closes a matte's picture onto the buffer it cuts, whose alpha stays
+  /// where the matte leaves it: at the matte's alpha, or with [luminance] at
+  /// how bright it is — nothing where nothing is drawn —, or with [inverted]
+  /// at what that leaves of whole.
+  void closeMatte({required bool luminance, required bool inverted}) =>
+      rust.planCloseMatte(_plan, luminance, inverted);
+
   /// Lays [colour] — straight RGBA8, A<<24|B<<16|G<<8|R — over the canvas
   /// pixels [[left], [top], [right], [bottom]) in normal.
   void solid(int colour, int left, int top, int right, int bottom) =>

@@ -178,6 +178,8 @@ String _shapeOf(CompositeNode<CutFrameCompositeRow> node) => switch (node) {
     'blend(${shapes(backdrop)} | ${_shapeOf(source)})',
   CompositeClip(:final base, :final scope) =>
     'clip(${_shapeOf(base)} | ${shapes(scope)})',
+  CompositeMatte(:final node, :final matte) =>
+    'matte(${_shapeOf(node)} | ${shapes(matte)})',
   CompositeOpaque(:final of) => 'opaque(${_shapeOf(of)})',
   CompositeCelNumber(:final on) => _shapeOf(on),
   CompositeReadsRows(:final node, :final rows) =>

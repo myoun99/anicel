@@ -346,6 +346,20 @@ class _LayerGridRailRows {
                         )
                         case final entrance?)
                       Positioned.fill(child: entrance),
+                    if (_state.widget.hooks.layerMatte case final hands?)
+                      Positioned.fill(
+                        child: LayerMatteEntrance(
+                          key: const ValueKey<String>(
+                            'timeline-layer-matte-entrance',
+                          ),
+                          rowAxis: Axis.vertical,
+                          rows: () => (
+                            rows: _state._dragRows,
+                            edges: _state._dragEdges,
+                          ),
+                          hands: hands,
+                        ),
+                      ),
                   ],
                 ),
               ),

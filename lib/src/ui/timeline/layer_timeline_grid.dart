@@ -13,6 +13,7 @@ import 'timeline_frame_geometry.dart'
 import 'timeline_frame_window.dart' show TimelineNextPage;
 import 'timeline_frame_coordinate_policy.dart' show timelineFrameEdge;
 import 'layer_drop_policy.dart' show rowsWithSilhouette;
+import 'layer_matte_entrance.dart';
 import 'layer_placement_entrance.dart';
 import 'layer_controls_row_facts.dart';
 import 'layer_row_drag.dart';

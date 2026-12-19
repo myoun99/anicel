@@ -11,10 +11,12 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/services/canvas_color_sampler.dart';
@@ -476,6 +478,103 @@ void main() {
       expect(pick(5), isNull);
       expect(pick(5, clips: false), 0xFF0000FF, reason: 'control');
       expect(pick(5, source: CanvasReadSource.layer), 0xFF0000FF);
+    });
+
+    test('a row shown through another picks what that one leaves of it — by '
+        'alpha or by how bright, or the other side — and read alone, as '
+        'drawn', () {
+      // Along the diagonal: white whole, black whole, white at half, none.
+      final shape = surfaceWithPixels({
+        (1, 1): [0xFF, 0xFF, 0xFF, 0xFF],
+        (2, 2): [0x00, 0x00, 0x00, 0xFF],
+        (3, 3): [0xFF, 0xFF, 0xFF, 0x80],
+      });
+      final blue = surfaceWithPixels({
+        for (var at = 1; at < 5; at += 1) (at, at): [0x00, 0x00, 0xFF, 0xFF],
+      });
+      final red = surfaceWithPixels({
+        for (var at = 1; at < 5; at += 1) (at, at): [0xFF, 0x00, 0x00, 0xFF],
+      });
+      List<int?> picks({
+        bool byLuminance = false,
+        bool inverted = false,
+        CanvasReadSource source = CanvasReadSource.display,
+      }) => [
+        for (var at = 1; at < 5; at += 1)
+          sampleCompositeColor(
+            cut: cut([
+              layer('under'),
+              layer('over').copyWith(
+                matte: TrackMatte(
+                  row: const LayerId('shape'),
+                  byLuminance: byLuminance,
+                  inverted: inverted,
+                ),
+              ),
+              layer('shape').copyWith(isVisible: false),
+            ]),
+            frameIndex: 0,
+            surfaceResolver: (layer, _) => switch (layer.id.value) {
+              'under' => red,
+              'over' => blue,
+              _ => shape,
+            },
+            point: CanvasPoint(x: at.toDouble(), y: at.toDouble()),
+            source: source,
+            activeLayerId: const LayerId('over'),
+          ),
+      ];
+      const all = 0xFF0000FF;
+      const none = 0xFFFF0000;
+      // Half blue over red, give or take the half's own rounding.
+      final half = anyOf(0xFF7F0080, 0xFF800080, 0xFF80007F, 0xFF7F007F);
+
+      expect(picks(), [all, all, half, none]);
+      expect(picks(byLuminance: true), [all, none, half, none]);
+      expect(picks(inverted: true), [none, none, half, all]);
+      expect(
+        picks(byLuminance: true, inverted: true),
+        [none, all, half, all],
+      );
+      expect(
+        picks(source: CanvasReadSource.layer),
+        [all, all, all, all],
+      );
+    });
+
+    test('a folder\'s matte cuts every row in it, and what clips to a cut '
+        'row shows where it is left', () {
+      final shape = surfaceWithPixels({
+        (1, 1): [0xFF, 0xFF, 0xFF, 0xFF],
+      });
+      final blue = surfaceWithPixels({
+        for (var at = 1; at < 3; at += 1) (at, at): [0x00, 0x00, 0xFF, 0xFF],
+      });
+      int? pick(int at, List<Layer> layers) => sampleCompositeColor(
+        cut: cut([...layers, layer('shape').copyWith(isVisible: false)]),
+        frameIndex: 0,
+        surfaceResolver: (layer, _) =>
+            layer.id.value == 'shape' ? shape : blue,
+        point: CanvasPoint(x: at.toDouble(), y: at.toDouble()),
+      );
+      const matte = TrackMatte(row: LayerId('shape'));
+
+      final inFolder = [
+        layer('a').copyWith(folderId: const LayerId('f')),
+        createFolderLayer(
+          id: const LayerId('f'),
+          name: 'F',
+        ).copyWith(matte: matte),
+      ];
+      expect(pick(1, inFolder), 0xFF0000FF);
+      expect(pick(2, inFolder), isNull);
+
+      final clippedOver = [
+        layer('a').copyWith(matte: matte),
+        layer('over', clips: true),
+      ];
+      expect(pick(1, clippedOver), 0xFF0000FF);
+      expect(pick(2, clippedOver), isNull);
     });
   });
 

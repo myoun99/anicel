@@ -8,11 +8,11 @@ import '../helpers/dart_sources.dart';
 ///
 /// A behaviour test cannot hold this: two chips that happen to look alike
 /// today pass it and drift tomorrow. So the source is read — every
-/// `feedback:` a `Draggable` is given in lib must BE the chip (or the pool's
+/// `feedback:` a `Draggable` is given in lib must BE the chip (or its one
 /// wrapper, whose only addition is the verdict it listens to), unless it is
 /// in the ledger with the reason it is not.
 void main() {
-  const chips = ['feedback: DragChip(', 'feedback: MediaPoolDragChip('];
+  const chips = ['feedback: DragChip(', 'feedback: AnsweredDragChip('];
 
   /// A drag whose feedback is its subject, carried live — the user's own
   /// line between the two: 「프레임블록은 애초에 라이브로 보여주니

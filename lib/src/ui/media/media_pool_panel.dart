@@ -35,6 +35,8 @@ import '../theme/app_theme.dart' show AppColors;
 import '../theme/disabled_ink.dart';
 import '../widgets/app_window.dart'
     show AppWindowAction, AppWindowActionEmphasis;
+import '../widgets/answered_drag_chip.dart';
+import '../widgets/drop_verdict.dart';
 import '../widgets/overflow_scrollers.dart';
 import '../widgets/owning_draggable.dart';
 import '../widgets/panel_flyout.dart';
@@ -42,7 +44,6 @@ import '../widgets/press_menu_region.dart';
 import '../widgets/static_raster.dart';
 import 'media_asset_drag_data.dart';
 import 'media_asset_kind_icon.dart';
-import 'media_drop_verdict.dart';
 import '../widgets/carry_edge_pan.dart';
 import 'media_pool_drag_chip.dart';
 import 'media_pool_folder_doors.dart';
@@ -1671,9 +1672,9 @@ class MediaPoolPanel extends StatelessWidget {
         dragAnchorStrategy: pointerDragAnchorStrategy,
         // The chip is built in the drag overlay, which the verdict's scope
         // does not reach — so the line hands it the channel from here.
-        feedback: MediaPoolDragChip(
-          items: [for (final line in lifted) mediaPoolDragChipOf(line)],
-          verdict: MediaDropVerdictScope.maybeOf(context),
+        feedback: AnsweredDragChip(
+          items: () => [for (final line in lifted) mediaPoolDragChipOf(line)],
+          verdict: DropVerdictScope.maybeOf(context),
         ),
         childWhenDragging: Opacity(opacity: 0.4, child: child),
         child: child,

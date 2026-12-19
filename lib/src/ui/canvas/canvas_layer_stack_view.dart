@@ -1234,8 +1234,9 @@ final class _FrameRows {
       // lands and nowhere else, so only what the row passes through decides.
       case CompositeBackdropBlend():
       // So does a clip: the base's alpha cuts pixel by pixel, and the base
-      // made opaque is the base's own pixels.
+      // made opaque is the base's own pixels. And a matte, which cuts so too.
       case CompositeClip():
+      case CompositeMatte():
         return inside();
       case final CompositeReadsRows<_PaintRow> reads:
         return _whereReadShows(reads, rect, isRow, paper: paper);
@@ -1291,6 +1292,7 @@ final class _FrameRows {
     CompositeLeaf() ||
     CompositeBackdropBlend() ||
     CompositeClip() ||
+    CompositeMatte() ||
     CompositeOpaque() ||
     CompositeCelNumber() ||
     CompositeReadsRows() => null,

@@ -195,6 +195,16 @@ ImportWarning clippingNotApplied(String name) => ImportWarning(
   {'name': name},
 );
 
+/// A row shown through a track matte the file it went to cannot show it
+/// through — a folder of a PSD; a row After Effects lays in another comp
+/// than its matte — gone there whole, and named, as what else a file could
+/// not hold is (🗣️I-117-Q2).
+ImportWarning trackMatteNotApplied(String name) => ImportWarning(
+  'trackMatteNotApplied',
+  '{name}: track matte not applied.',
+  {'name': name},
+);
+
 /// A layer whose mask, switched on, came in unapplied — a folder's (유저
 /// 10-07: 「폴더마스크는 나중에 구현할예정」), a text layer's, one this
 /// import cannot read — named, as every decoder says it. A mask that is

@@ -13,7 +13,8 @@ import '../../models/import/import_warning.dart'
         borderTypeAsBlack,
         borderTypeAsRepeatEdgePixels,
         clippingNotApplied,
-        layerEffectsNotApplied;
+        layerEffectsNotApplied,
+        trackMatteNotApplied;
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_folder.dart';
@@ -21,6 +22,8 @@ import '../../models/layer_id.dart';
 import '../../models/project.dart';
 import '../../models/timeline_coverage.dart';
 import '../../models/timeline_exposure.dart';
+import '../../models/track_matte.dart';
+import '../../models/track_matte_resolve.dart' show trackMatteOf;
 import '../../services/commands/link_mirror.dart'
     show linkCounterpartIn, linkedCutGroupInTrackOrder;
 import '../../services/cut_frame_composite_plan.dart'
@@ -96,7 +99,7 @@ List<AeComp> aeCompsOf({
       },
       comps: comps,
     );
-    final layers = laying.stack(null);
+    final (:layers, :mattes) = laying.stack(null);
     final canvas = AeComp(
       name: '${cut.name} canvas',
       width: cut.canvasSize.width,
@@ -111,6 +114,7 @@ List<AeComp> aeCompsOf({
             guide: true,
           ),
       ],
+      mattes: mattes,
       leftOut: [...laying.leftOut],
     );
     comps
@@ -136,6 +140,7 @@ List<ImportWarning> aeLeftOutOf(
       switch (what) {
         AeLeftOut.effect => layerEffectsNotApplied(row),
         AeLeftOut.clipping => clippingNotApplied(row),
+        AeLeftOut.matte => trackMatteNotApplied(row),
       },
     for (final layer in comp.layers) ...[
       if (aeNearestBlendOf(layer.blend) case final nearest?)
@@ -362,17 +367,25 @@ class _CanvasLaying {
   /// (`ExportFrameRenderer.leftOutOfRows`, 🗣️I-117-Q2).
   final Set<({String row, AeLeftOut what})> leftOut = {};
 
+  /// The rows that lend another their shape ([trackMatteOf]).
+  late final Set<LayerId> _lent = {
+    for (final row in cut.layers) ?trackMatteOf(cut.layers, row)?.row,
+  };
+
   /// Whether [folder] is a picture of its own — the app composites it as
-  /// one at any frame of the comp.
+  /// one at any frame of the comp, or it is seen as a matte alone, read as
+  /// one picture: only a layer can be another's.
   bool _isolated(Layer folder) => _isolates.putIfAbsent(
     folder.id,
-    () => Iterable<int>.generate(frames).any(
-      (frame) => folderNeedsCompositeBuffer(
-        cut: cut,
-        folder: folder,
-        frameIndex: frame,
-      ),
-    ),
+    () =>
+        !folder.isVisible && _lent.contains(folder.id) ||
+        Iterable<int>.generate(frames).any(
+          (frame) => folderNeedsCompositeBuffer(
+            cut: cut,
+            folder: folder,
+            frameIndex: frame,
+          ),
+        ),
   );
 
   /// The folders between [row] and the comp it is laid in, nearest first:
@@ -403,8 +416,8 @@ class _CanvasLaying {
   /// The layers of the comp [home] is — the canvas comp for null — bottom-up:
   /// the nulls of the folders that pass rows through first (AE moves them
   /// on top), then each row with cels here and each folder comp, where the
-  /// cut stacks them.
-  List<AeLayer> stack(LayerId? home) {
+  /// cut stacks them — and which of them another is shown through.
+  ({List<AeLayer> layers, List<AeMatte> mattes}) stack(LayerId? home) {
     final shown = <(Layer, AeLayer Function(Map<LayerId, AeLayer>))>[];
     for (final row in cut.layers) {
       if (_homeOf(row) != home) {
@@ -412,7 +425,7 @@ class _CanvasLaying {
       }
       if (row.kind.groupsLayers) {
         if (_isolated(row)) {
-          final inner = stack(row.id);
+          final (layers: inner, :mattes) = stack(row.id);
           if (inner.isNotEmpty) {
             final comp = AeComp(
               name: row.name,
@@ -421,6 +434,7 @@ class _CanvasLaying {
               frames: frames,
               tucked: true,
               layers: inner,
+              mattes: mattes,
             );
             comps.add(comp);
             shown.add((row, (nulls) => _folderLayer(row, comp, nulls)));
@@ -459,10 +473,26 @@ class _CanvasLaying {
         }
       }
     }
-    return [
-      ...nullOrder,
-      for (final (_, lay) in shown) lay(nulls),
-    ];
+    final laid = {for (final (row, lay) in shown) row.id: lay(nulls)};
+    final mattes = <AeMatte>[];
+    for (final (row, _) in shown) {
+      switch (trackMatteOf(cut.layers, row)) {
+        case null:
+          break;
+        case TrackMatte(row: final lent, :final byLuminance, :final inverted):
+          if (laid[lent] case final by?) {
+            mattes.add((
+              layer: laid[row.id]!,
+              by: by,
+              luminance: byLuminance,
+              inverted: inverted,
+            ));
+          } else {
+            leftOut.add((row: row.name, what: AeLeftOut.matte));
+          }
+      }
+    }
+    return (layers: [...nullOrder, ...laid.values], mattes: mattes);
   }
 
   /// A folder that passes its rows through: a null carrying its transform.

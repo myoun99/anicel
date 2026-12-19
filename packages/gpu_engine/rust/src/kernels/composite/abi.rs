@@ -520,6 +520,23 @@ pub unsafe extern "C" fn gpu_engine_plan_close_atop(plan: *mut Planned) {
     plan.steps.push(Step::CloseAtop);
 }
 
+/// Closes a matte's picture onto the buffer it cuts ([`Step::CloseMatte`]):
+/// by how bright it is where `luminance`, else by its alpha; and where
+/// `inverted`, by what that leaves of whole.
+///
+/// # Safety
+/// `plan` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_close_matte(
+    plan: *mut Planned,
+    luminance: bool,
+    inverted: bool,
+) {
+    // SAFETY: see the function's contract.
+    let plan = unsafe { &mut *plan };
+    plan.steps.push(Step::CloseMatte { luminance, inverted });
+}
+
 /// Lays `colour` — straight RGBA8, A<<24|B<<16|G<<8|R — over the canvas
 /// pixels [`left`, `top`, `right`, `bottom`) in normal.
 ///

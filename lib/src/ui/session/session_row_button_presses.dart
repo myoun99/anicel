@@ -20,6 +20,7 @@ import '../timeline/layer_label_controls.dart'
     show LayerMarkEdit, layerKindShowsOpacityControl, layerRowWearsFxSwitch;
 import '../timeline/lane_graph.dart'
     show LaneGraph, LaneGraphMode, LaneGraphVerbs;
+import '../timeline/layer_matte_button.dart' show LayerMatteHands;
 import '../timeline/layer_rail_columns.dart'
     show LayerKindMenu, layerRailEyeIsOn;
 import '../timeline/property_lane_model.dart'
@@ -84,6 +85,40 @@ class SessionRowButtonPresses {
         flip: session.layerSwitches.toggleLayerClip,
         description: 'Toggle clip to layer below',
       );
+
+  /// The track matte's button, its list and a drag out of it: a pick made
+  /// on every row a press acts on, as one step — each shown through the one
+  /// row picked, which is never shown through itself. Every one asks of the
+  /// layer a press on the row acts on ([RowSelection.layerActedOn]), as the
+  /// type button's kinds do.
+  LayerMatteHands get matteHands => (
+    matteOf: (pressed) => session.layerSwitches.layerMatteOf(
+      session.rowSelectionVerbs.layerActedOn(pressed),
+    ),
+    rowsFor: (pressed) => session.layerSwitches.matteRowsFor(
+      session.rowSelectionVerbs.layerActedOn(pressed),
+    ),
+    carried: (pressed) => [
+      for (final id in session.rowSelectionVerbs.layersActedOnBy(pressed))
+        if (_row(id) case final layer? when layer.kind.joinsMatte) layer,
+    ],
+    pick: (pressed, lent) => session.rowSelectionVerbs.pickAcross(
+      pressed,
+      (id) => session.layerSwitches.setLayerMatteRow(id, lent),
+      description: 'Set track matte',
+    ),
+    read: (pressed, {byLuminance, inverted}) =>
+        session.rowSelectionVerbs.pickAcross(
+          pressed,
+          (id) => session.layerSwitches.setLayerMatteReading(
+            id,
+            byLuminance: byLuminance,
+            inverted: inverted,
+          ),
+          description: 'Set track matte',
+        ),
+    over: session.layerRowDragVerbs.showMatteRow,
+  );
 
   /// The fx master reads as the tap flips it: a mixed row is ON — a tap
   /// turns it off (`EffectsAndFx.toggleLayerFx`). A row wearing its base's

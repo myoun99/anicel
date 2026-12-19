@@ -9,6 +9,7 @@ import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart' show LayerFxState;
 import '../../models/timeline_row_address.dart';
+import '../../models/track_matte_resolve.dart' show trackMatteOf;
 import '../text/app_strings.dart' show AppText;
 import 'berth_row.dart';
 import 'lane_graph_seats.dart' show laneGraphHeadedBy;
@@ -74,6 +75,10 @@ typedef LayerControlsRowFacts = ({
   bool isReferenceSourceShort,
   bool isMoviePastAllowance,
   bool wearsBaseComposite,
+  // Whether the row is shown through another now. Asked of the STACK: a
+  // matte whose row is gone is none ([trackMatteOf]). Not WHICH row: only
+  // its button's being lit is drawn.
+  bool isMatted,
   // I-89 ③: whether the row heads a header graph — the camera row, the
   // row being its own Transform group (㉙) — and whether it stands open:
   // view state, which the Layer cannot see. Not WHICH graph: its key is
@@ -146,6 +151,7 @@ LayerControlsRowFacts layerControlsRowFacts(
     isMoviePastAllowance:
         hooks.layerMovieIsPastAllowance?.call(id) ?? false,
     wearsBaseComposite: attachRowWearsBaseComposite(row.layer, grid.layers),
+    isMatted: trackMatteOf(grid.layers, row.layer) != null,
     headsGraph: graphKey != null,
     graphOpen:
         graphKey != null && hooks.laneGraphs.open.containsKey(graphKey),
@@ -191,6 +197,8 @@ Widget layerControlsRowFrom(
     onLayerMarkSelected: hooks.onLayerMarkSelected,
     kindMenu: hooks.layerKindMenu,
     onToggleLayerClip: hooks.onToggleLayerClip,
+    isMatted: facts.isMatted,
+    matte: hooks.layerMatte,
     onToggleLayerMute: hooks.onToggleLayerMute,
     onLayerTotalVolumeChangeEnd: hooks.onLayerTotalVolumeChangeEnd,
     onOpenLayerReference: hooks.onOpenLayerReference,

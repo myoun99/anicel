@@ -10,8 +10,12 @@ import '../../models/layer_kind_choices.dart' show canTurnInto;
 import '../../models/se_sound.dart';
 import '../../models/storyboard_coverage.dart';
 import '../../models/track_transitions.dart' show cutTransitionHandlesIn;
+import '../../models/track_matte.dart';
+import '../../models/track_matte_resolve.dart';
 import '../../services/commands/update_layer_clip_command.dart';
+import '../../services/commands/update_layer_matte_command.dart';
 import '../../services/commands/update_layer_timesheet_command.dart';
+
 import '../../services/project_lookup.dart'
     show
         cutWritingRow,
@@ -300,6 +304,81 @@ class LayerSwitchVerbs {
     _changes.notifyChanged();
   }
 
+  /// What [layerId] is shown through RIGHT NOW ([trackMatteOf]) — null for
+  /// none, or a row no cut holds.
+  TrackMatte? layerMatteOf(LayerId layerId) => switch (_rowInItsCut(layerId)) {
+    (:final cut, :final layer) => trackMatteOf(cut.layers, layer),
+    null => null,
+  };
+
+  /// The rows [layerId] can be shown through ([matteRowsOf]), as they stand
+  /// in its cut's stack.
+  List<Layer> matteRowsFor(LayerId layerId) => switch (_rowInItsCut(layerId)) {
+    (:final cut, :final layer) => [...matteRowsOf(cut.layers, layer)],
+    null => const [],
+  };
+
+  /// Shows [layerId] through row [lent] of its cut, or through none — one
+  /// undo step; nothing where [lent] cannot lend it its shape
+  /// ([matteRowsFor]) — itself, with the rest of a selection. How the matte
+  /// is read stays as it was set ([setLayerMatteReading]).
+  ///
+  /// 🚨THE ROW LENT GOES OUT OF THE PICTURE ITSELF, its eye off in the same
+  /// step, as After Effects does it: it is there for its shape, and its
+  /// picture over the row it cuts would hide what it shows. Off by hand —
+  /// so a solo ends with it ([_setEyesByHand]) —, and a press turns it back
+  /// on: the matte reads it either way. Let go of, it stays off, as it does
+  /// there.
+  void setLayerMatteRow(LayerId layerId, LayerId? lent) {
+    final standing = layerMatteOf(layerId);
+    if (standing?.row == lent ||
+        (lent != null &&
+            !matteRowsFor(layerId).any((row) => row.id == lent))) {
+      return;
+    }
+    void set() => _project.cutCommandCoordinator.setLayerMatte(
+      layerId: layerId,
+      matte: lent == null
+          ? null
+          : standing?.copyWith(row: lent) ?? TrackMatte(row: lent),
+    );
+    if (lent == null) {
+      set();
+      _changes.notifyChanged();
+      return;
+    }
+    _setEyesByHand(
+      endsTheSolo: true,
+      set: () {
+        set();
+        if (isLayerEyeOn(lent)) {
+          _controllers.layerController.setLayersVisible(
+            layerIds: [lent],
+            visible: false,
+          );
+        }
+      },
+    );
+  }
+
+  /// What of [layerId]'s matte cuts it: how bright it is or its alpha, and
+  /// which side of it stays — one undo step; nothing on a row with none.
+  void setLayerMatteReading(
+    LayerId layerId, {
+    bool? byLuminance,
+    bool? inverted,
+  }) {
+    final standing = layerMatteOf(layerId);
+    if (standing == null) {
+      return;
+    }
+    _project.cutCommandCoordinator.setLayerMatte(
+      layerId: layerId,
+      matte: standing.copyWith(byLuminance: byLuminance, inverted: inverted),
+    );
+    _changes.notifyChanged();
+  }
+
   // --- Legend bulk commands (R-toolbar round) -----------------------------
   //
   // One legend-flyout action sweeps every eligible layer of the active cut.
@@ -357,6 +436,25 @@ class LayerSwitchVerbs {
               cutId: cut.id,
               layerId: layer.id,
               clipsToBelow: false,
+            )
+          : null,
+    );
+    if (swept) {
+      _changes.notifyChanged();
+    }
+  }
+
+  /// Takes every row's track matte off it — one undo, as [clearAllClips].
+  void clearAllMattes() {
+    final swept = sweepActiveCutRows(
+      project: _project,
+      description: 'Release all track mattes',
+      rows: (cut) => cut.layers,
+      commandFor: (cut, layer) => layer.matte != null
+          ? UpdateLayerMatteCommand(
+              repository: _project.repository,
+              layerId: layer.id,
+              matte: null,
             )
           : null,
     );

@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/home_folded.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/ui/media/media_asset_drag_data.dart';
-import 'package:anicel/src/ui/media/media_pool_drag_chip.dart';
+import 'package:anicel/src/ui/widgets/answered_drag_chip.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/media/media_pool_picks.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
@@ -317,13 +317,13 @@ void main() {
     );
     await tester.pump();
     expect(
-      find.byType(MediaPoolDragChip),
+      find.byType(AnsweredDragChip),
       findsNothing,
       reason: 'fixture premise: a press alone lifts nothing',
     );
     await pen.moveBy(const Offset(2, 0));
     await tester.pump();
-    expect(find.byType(MediaPoolDragChip), findsOneWidget);
+    expect(find.byType(AnsweredDragChip), findsOneWidget);
 
     await pen.up();
     await tester.pumpAndSettle();

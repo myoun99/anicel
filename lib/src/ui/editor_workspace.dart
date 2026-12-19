@@ -102,7 +102,7 @@ import 'menu/project_open_door.dart' show ProjectPick;
 import '../services/import/import_layer_spot.dart';
 import 'media/media_asset_drag_data.dart';
 import 'media/media_asset_drop_target.dart';
-import 'media/media_drop_verdict.dart';
+import 'widgets/drop_verdict.dart';
 import 'media/media_pool_chooser.dart';
 import 'playback/playback_clock_mount.dart';
 import 'media/media_pool_folder_doors.dart';
@@ -178,6 +178,7 @@ import 'storyboard_panel.dart'
 import 'storyboard_playhead_mapping.dart';
 import '../models/storyboard_timeline_layout.dart' show movieEndFrames;
 import '../models/timeline_row_address.dart';
+import '../models/track_matte_resolve.dart' show trackMatteOf;
 import '../models/working_panel.dart';
 import 'timeline/collapsed_row_overlay.dart';
 import 'timeline/frame_ruler_view.dart';
@@ -733,7 +734,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// What the place entrance under a dragged pool file says of it — the
   /// chip's ban (「불가능 = 칩의 금지 표시」). One per workspace, because one
   /// drag is in flight at a time.
-  final ValueNotifier<bool?> _mediaDropVerdict = ValueNotifier<bool?>(null);
+  final ValueNotifier<bool?> _dropVerdict = ValueNotifier<bool?>(null);
 
   /// How the media pool shows its files — a line each or big pictures, each
   /// as it is or as its preset places it (🗣️asset-placement-presets Q4 ·
@@ -2080,7 +2081,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   void dispose() {
     _unbindSession(widget.session);
     _foldedStoryboard.dispose();
-    _mediaDropVerdict.dispose();
+    _dropVerdict.dispose();
     _mediaPoolView.dispose();
     _stopwatch.dispose();
     _brushTool.removeListener(_brushPresets.followBrushTool);
@@ -2904,8 +2905,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         },
         // Every place entrance and the pool are in here: the chip's answer
         // travels between them.
-        child: MediaDropVerdictScope(
-          verdict: _mediaDropVerdict,
+        child: DropVerdictScope(
+          verdict: _dropVerdict,
           // A run's clock ticks here, whatever lies on the floor (Q4,
           // [PlaybackClockMount]).
           child: PlaybackClockMount(

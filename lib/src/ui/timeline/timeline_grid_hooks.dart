@@ -19,6 +19,7 @@ import '../input/two_axis_drag.dart'
 import 'layer_label_controls.dart' show LayerMarkEdit;
 import 'layer_rail_columns.dart'
     show LayerKindMenu, LayerRailOptionalColumns;
+import 'layer_matte_button.dart' show LayerMatteHands;
 import 'layer_row_drag.dart';
 import 'timeline_current_row.dart';
 import 'timeline_double_tap.dart' show TimelineLabelDoubleClick;
@@ -138,6 +139,7 @@ class TimelineGridHooks {
     required this.onLayerMarkSelected,
     this.layerKindMenu,
     this.onToggleLayerClip,
+    this.layerMatte,
     this.commaDrag,
     this.rangeHooks,
     this.laneRange,
@@ -504,6 +506,11 @@ class TimelineGridHooks {
 
   /// The clip toggle (I-92) of every row that can clip; null hides it.
   final ValueChanged<LayerId>? onToggleLayerClip;
+
+  /// What the matte button of every row that can have one
+  /// ([LayerKind.joinsMatte]) asks and does, and a drag out of it; null
+  /// hides it.
+  final LayerMatteHands? layerMatte;
 
   /// Comma-drag hooks for the block edge grips (shared policy with the
   /// X-sheet); null hides the grips.

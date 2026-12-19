@@ -282,6 +282,11 @@ const double layerLaneToggleSlotWidth = 16;
 /// twirl's box, right of the opacity bar.
 const double layerBlendStepSlotWidth = layerLaneToggleSlotWidth;
 const double layerClipSlotWidth = 22;
+
+/// The track matte's button, beside the clip it is kin to
+/// (🗣️fx-masks-and-mattes-Q4, 유저 2026-12-19 「그림대로 만든다」). The rails
+/// are its 22 the wider (`timelineLayerControlsWidth`).
+const double layerMatteSlotWidth = 22;
 const double layerFxSlotWidth = 22;
 const double layerVisibilitySlotWidth = 22;
 

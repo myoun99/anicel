@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/drop_entrance_frame.dart';
 import 'media_asset_drag_data.dart';
-import 'media_drop_verdict.dart';
+import '../widgets/drop_verdict.dart';
 
 /// A full-bleed place ENTRANCE: the surface a media-browser row can be
 /// dropped on, wherever that surface is (a timeline layer row, the stage,
@@ -35,7 +35,7 @@ class MediaAssetDropTarget extends StatelessWidget {
   final void Function(MediaAssetDragData data, Offset globalPosition) onDrop;
 
   /// Whether the file standing at [globalPosition] can land here — the
-  /// answer the drag's chip wears ([MediaDropVerdictScope]: 「불가능 = 칩의
+  /// answer the drag's chip wears ([DropVerdictScope]: 「불가능 = 칩의
   /// 금지 표시」). Null is yes, for every file. An entrance that says no
   /// does nothing with the drop: impossible means nothing happens.
   final bool Function(MediaAssetDragData data, Offset globalPosition)?
@@ -71,7 +71,7 @@ class MediaAssetDropTarget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final verdict = MediaDropVerdictScope.maybeOf(context);
+    final verdict = DropVerdictScope.maybeOf(context);
     // Leaving and being let go both end the hover ([onLeave]).
     void ended() {
       verdict?.value = null;

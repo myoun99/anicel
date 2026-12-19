@@ -29,6 +29,7 @@ import '../../models/project_frame_rate.dart';
 import 'timeline_row_selection_bands.dart' show TimelineRowSelectionBands;
 import 'layer_drop_policy.dart'
     show effectHeaderRowsOf, rowsWithSilhouette;
+import 'layer_matte_entrance.dart';
 import 'layer_placement_entrance.dart';
 import 'layer_row_drag.dart';
 import 'layer_controls_row_facts.dart';
@@ -954,6 +955,18 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
                                     accepts:
                                         widget.hooks.rowDragHooks?.acceptsPlacement,
                                     onDrop: onDrop,
+                                  ),
+                                ),
+                              if (widget.hooks.layerMatte case final hands?)
+                                Positioned.fill(
+                                  child: LayerMatteEntrance(
+                                    key: const ValueKey<String>(
+                                      'xsheet-layer-matte-entrance',
+                                    ),
+                                    rowAxis: Axis.horizontal,
+                                    rows: () =>
+                                        (rows: _dragRows, edges: _dragEdges),
+                                    hands: hands,
                                   ),
                                 ),
                             ],

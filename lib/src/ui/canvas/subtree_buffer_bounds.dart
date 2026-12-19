@@ -49,8 +49,10 @@ Rect _subtreeExtent<T>(
     // The letters where they stand on their row's paper, laid as it lies.
     case CompositeCelNumber(:final on, :final letters):
       return _placed(celNumberExtent(letters), placementOf(on.payload));
-    // What clips is cut to the base: the base's rect is all of it.
+    // What clips is cut to the base: the base's rect is all of it. And a
+    // row its matte cuts shows nowhere past the row.
     case CompositeClip(base: final of):
+    case CompositeMatte(node: final of):
     case CompositeOpaque(:final of):
     // What it reads of a row is read, not drawn: its own rect is all.
     case CompositeReadsRows(node: final of):

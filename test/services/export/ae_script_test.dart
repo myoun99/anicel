@@ -35,6 +35,42 @@ void main() {
     layers: layers,
   );
 
+  test('a layer is shown through another by After Effects\' own track '
+      'matte, once both stand — read as it is set', () {
+    for (final (luminance, inverted, type) in const [
+      (false, false, 'ALPHA'),
+      (false, true, 'ALPHA_INVERTED'),
+      (true, false, 'LUMA'),
+      (true, true, 'LUMA_INVERTED'),
+    ]) {
+      final cut = AeLayer(
+        name: 'A',
+        source: const AeNullSource(),
+        transform: still(),
+      );
+      final by = AeLayer(
+        name: 'M',
+        source: const AeNullSource(),
+        transform: still(),
+      );
+      final script = scriptOf([
+        AeComp(
+          name: 'c1 canvas',
+          width: 8,
+          height: 8,
+          frames: 11,
+          layers: [cut, by],
+          mattes: [
+            (layer: cut, by: by, luminance: luminance, inverted: inverted),
+          ],
+        ),
+      ]);
+      final linked = script.indexOf('matte(L[0], L[1], TrackMatteType.$type);');
+      expect(linked, greaterThan(script.lastIndexOf('L[1] = ')));
+    }
+    expect(scriptOf([compOf(const [])]), isNot(contains('  matte(L')));
+  });
+
   group('a value that never changes is held, one that does is keyed', () {
     test('a still channel is one value', () {
       expect(AeChannel.sampled(5, (_) => [3, 4]).value, [3, 4]);

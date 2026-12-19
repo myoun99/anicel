@@ -21,6 +21,7 @@ class TimelineRowFilter {
     this.onTimesheetOnly = false,
     this.fxOnly = false,
     this.clippedOnly = false,
+    this.mattedOnly = false,
   });
 
   static const TimelineRowFilter none = TimelineRowFilter();
@@ -48,13 +49,17 @@ class TimelineRowFilter {
   /// When true, only clipped layers pass.
   final bool clippedOnly;
 
+  /// When true, only rows shown through a matte pass (`trackMatteOf`).
+  final bool mattedOnly;
+
   bool get isActive =>
       markColors.isNotEmpty ||
       takes.isNotEmpty ||
       kinds.isNotEmpty ||
       onTimesheetOnly ||
       fxOnly ||
-      clippedOnly;
+      clippedOnly ||
+      mattedOnly;
 
   /// Whether a ROW shows under this filter: an inactive filter shows every
   /// row, and past that the row is judged on the facets it carries
@@ -72,6 +77,7 @@ class TimelineRowFilter {
     bool? onTimesheet,
     required bool fxEnabled,
     bool? clipsToBelow,
+    bool? matted,
   }) =>
       !isActive ||
       standing ||
@@ -81,16 +87,19 @@ class TimelineRowFilter {
         onTimesheet: onTimesheet,
         fxEnabled: fxEnabled,
         clipsToBelow: clipsToBelow,
+        matted: matted,
       );
 
   /// [allowsRow] for a row that IS a layer, so it answers every chip.
   /// [fxEnabled] resolves the layer's session-level fx state for the
-  /// [fxOnly] facet; `standing: false` asks the plain facet question (the
-  /// workspace picks a new active layer with it).
+  /// [fxOnly] facet, and [matted] its stack's answer for the [mattedOnly]
+  /// one; `standing: false` asks the plain facet question (the workspace
+  /// picks a new active layer with it).
   bool allowsLayerRow(
     Layer layer, {
     required bool standing,
     required bool fxEnabled,
+    required bool matted,
   }) => allowsRow(
     standing: standing,
     mark: layer.mark,
@@ -98,6 +107,7 @@ class TimelineRowFilter {
     onTimesheet: layer.onTimesheet,
     fxEnabled: fxEnabled,
     clipsToBelow: layer.clipsToBelow,
+    matted: matted,
   );
 
   /// Whether a row passes, judged ONLY on the facets it actually carries
@@ -122,6 +132,7 @@ class TimelineRowFilter {
     bool? onTimesheet,
     required bool fxEnabled,
     bool? clipsToBelow,
+    bool? matted,
   }) {
     if (mark != null &&
         markColors.isNotEmpty &&
@@ -143,6 +154,9 @@ class TimelineRowFilter {
     if (clipsToBelow == false && clippedOnly) {
       return false;
     }
+    if (matted == false && mattedOnly) {
+      return false;
+    }
     return true;
   }
 
@@ -153,6 +167,7 @@ class TimelineRowFilter {
     bool? onTimesheetOnly,
     bool? fxOnly,
     bool? clippedOnly,
+    bool? mattedOnly,
   }) {
     return TimelineRowFilter(
       markColors: markColors ?? this.markColors,
@@ -161,6 +176,7 @@ class TimelineRowFilter {
       onTimesheetOnly: onTimesheetOnly ?? this.onTimesheetOnly,
       fxOnly: fxOnly ?? this.fxOnly,
       clippedOnly: clippedOnly ?? this.clippedOnly,
+      mattedOnly: mattedOnly ?? this.mattedOnly,
     );
   }
 
@@ -184,7 +200,8 @@ class TimelineRowFilter {
         setEquals(other.kinds, kinds) &&
         other.onTimesheetOnly == onTimesheetOnly &&
         other.fxOnly == fxOnly &&
-        other.clippedOnly == clippedOnly;
+        other.clippedOnly == clippedOnly &&
+        other.mattedOnly == mattedOnly;
   }
 
   @override
@@ -195,5 +212,6 @@ class TimelineRowFilter {
     onTimesheetOnly,
     fxOnly,
     clippedOnly,
+    mattedOnly,
   );
 }
