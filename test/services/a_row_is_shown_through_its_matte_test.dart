@@ -391,30 +391,34 @@ void main() {
     ],
   );
 
-  test('so is its ghost, the letters on it', () {
-    expect(
-      shapes(
-        treeOf(
-          [numbered, row('m', visible: false)],
-          ghostsOf: (layer) => [
-            if (layer.id == numbered.id)
-              CutFrameCompositeGhost(
-                layer: layer,
-                frameId: const FrameId('a2'),
-                frameIndex: 2,
-                opacity: 0.4,
-                effects: resolveLayerEffectsAt(
-                  effects: layer.effects,
+  test('so is its ghost, the letters on it — one picture with them whatever '
+      'strength it is shown at', () {
+    for (final opacity in [0.4, 1.0]) {
+      expect(
+        shapes(
+          treeOf(
+            [numbered, row('m', visible: false)],
+            ghostsOf: (layer) => [
+              if (layer.id == numbered.id)
+                CutFrameCompositeGhost(
+                  layer: layer,
+                  frameId: const FrameId('a2'),
                   frameIndex: 2,
-                  blocks: null,
-                  worn: null,
+                  opacity: opacity,
+                  effects: resolveLayerEffectsAt(
+                    effects: layer.effects,
+                    frameIndex: 2,
+                    blocks: null,
+                    worn: null,
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
-      ),
-      'cut(group(~a2 ~a2) | m2) cut(group(a0 a0) | m0)',
-    );
+        'cut(group(~a2 ~a2) | m2) cut(group(a0 a0) | m0)',
+        reason: 'at $opacity',
+      );
+    }
   });
 
   test('the film lays it so till the row it names goes: an edit of another '

@@ -515,6 +515,21 @@ void main() {
     );
     expect(lent.mattes.single.by, same(layerNamed(lent, 'F')));
 
+    // Its own eye open, in a folder whose eye is off: seen as a matte alone
+    // all the same.
+    final inside = compNamed(
+      compsOf([
+        row('a', blocks: {0: ('1', 6)}).copyWith(
+          matte: const TrackMatte(row: LayerId('f')),
+        ),
+        row('x', blocks: {0: ('1', 6)}, folder: 'f'),
+        folder('f').copyWith(folderId: const LayerId('g')),
+        folder('g').copyWith(isVisible: false),
+      ]),
+      'C1 canvas',
+    );
+    expect(inside.mattes.single.by, same(layerNamed(inside, 'F')));
+
     final apart = compsOf([
       row('a', blocks: {0: ('1', 6)}).copyWith(
         matte: const TrackMatte(row: LayerId('x')),

@@ -378,7 +378,7 @@ class _CanvasLaying {
   bool _isolated(Layer folder) => _isolates.putIfAbsent(
     folder.id,
     () =>
-        !folder.isVisible && _lent.contains(folder.id) ||
+        !cut.layers.rowVisible(folder) && _lent.contains(folder.id) ||
         Iterable<int>.generate(frames).any(
           (frame) => folderNeedsCompositeBuffer(
             cut: cut,

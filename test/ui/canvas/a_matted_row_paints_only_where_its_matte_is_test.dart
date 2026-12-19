@@ -71,13 +71,14 @@ void main() {
   }
 
   /// The alphas along the top row of the red row — a stored cel — shown
-  /// through the row being drawn on as [by] says, at [opacity]; every pixel
-  /// of it left is the red it was.
+  /// through the row being drawn on — at [matteOpacity], and drawing nothing
+  /// at this frame where it is null — as [by] says, at [opacity]; every
+  /// pixel of it left is the red it was.
   Future<List<int>> cut(
     WidgetTester tester,
     MatteReading by, {
     double opacity = 1,
-    double matteOpacity = 1,
+    double? matteOpacity = 1,
   }) async {
     final store = BrushFrameStore();
     parkCold(store, {
@@ -98,9 +99,10 @@ void main() {
                       CanvasLayerImageRequest(frameKey: key('a'), opacity: 1),
                     ),
                     matte: [
-                      CompositeLeaf<CanvasStackRow>(
-                        CanvasActiveLayerRow(opacity: matteOpacity),
-                      ),
+                      if (matteOpacity != null)
+                        CompositeLeaf<CanvasStackRow>(
+                          CanvasActiveLayerRow(opacity: matteOpacity),
+                        ),
                     ],
                     by: by,
                     opacity: opacity,
@@ -189,6 +191,18 @@ void main() {
     expect(
       await cut(tester, (byLuminance: true, inverted: true)),
       about([0, 127, 255, 127, 255]),
+    );
+  });
+
+  testWidgets('by a row that draws nothing there: nowhere, and everywhere '
+      'where it is not', (tester) async {
+    expect(
+      await cut(tester, (byLuminance: false, inverted: false), matteOpacity: null),
+      about([0, 0, 0, 0, 0]),
+    );
+    expect(
+      await cut(tester, (byLuminance: false, inverted: true), matteOpacity: null),
+      about([255, 255, 255, 255, 255]),
     );
   });
 
