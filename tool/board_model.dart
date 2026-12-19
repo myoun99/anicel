@@ -1593,20 +1593,12 @@ bool cardAsks(BoardCard c) => c.options.isNotEmpty || c.kind == 'decision';
 /// 아님」 into the field that holds the user's own words
 /// (fx-masks-and-mattes-Q3, 12-17).
 ///
-/// ⚠️Its own last place word, read here and not off `state` alone: a card's
-/// section is being worked out ([lastSection]) while its question may not be
-/// placed yet. A question inside this one is that one's word, not its own.
-/// ⚠️Asked again after it was taken back, the newer word stands.
-bool withdrawn(BoardCard q) {
-  if (q.answer != null) return false;
-  if (q.state == 'archived' || q.state == 'deleted') return true;
-  for (var i = q.log.length - 1; i >= 0; i--) {
-    if (q.log[i].ask != null) continue;
-    final section = kSection[stageName(q, i)];
-    if (section != null) return section == 'archived';
-  }
-  return false;
-}
+/// ⚠️Off its `state`, so it answers once the question is placed
+/// ([placeByStory]) — a board is placed twice over, and the second time every
+/// question has been. Asked again after it was taken back, the newer word
+/// stands there too.
+bool withdrawn(BoardCard q) =>
+    q.answer == null && (q.state == 'archived' || q.state == 'deleted');
 
 /// Whether question [q] still waits on the user.
 bool stillAsked(BoardCard q) => q.answer == null && !withdrawn(q);

@@ -761,6 +761,40 @@ void main() {
         expect(turnOf(question).user, isFalse);
       });
 
+      test('⛔어느 카드에도 안 달린 질문도 같다 — 그 카드가 곧 질문이다', () {
+        const alone = '{"kind":"decision","id":"LONE","at":"질문",'
+            '"title":"혼자 선 물음","where":"거기","why":"막혔다","options":'
+            '[{"key":"1","label":"A"},{"key":"2","label":"B"}],'
+            '"recommend":"1","ts":"2026-08-31T02:00:00Z"}';
+        const back = '{"id":"LONE","at":"취소","note":"거둔다",'
+            '"ts":"2026-08-31T03:00:00Z"}';
+        expect(openQuestions(read([alone], 'LONE')), hasLength(1),
+            reason: '⛔premise: it was asked');
+        expect(openQuestions(read([alone, back], 'LONE')), isEmpty);
+      });
+
+      test('말 없이 state 로만 치운 옛 줄도 거둔 것이다', () {
+        // Nine on the board (12-19): F-32-Q1, F-36-Q1 …
+        final lines = [
+          ...board(answered: false, hostAt: '하는 중'),
+          '{"id":"W-Q1","state":"archived","ts":"${at('11:30')}"}',
+        ];
+        expect(openQuestions(read(lines, 'W')), isEmpty);
+      });
+
+      test('⛔거둔 질문에 달린 물음은 남의 말이다 — 거둔 것을 다시 열지 않는다', () {
+        final lines = [
+          ...board(answered: false, hostAt: '하는 중'),
+          word('취소', '11:30'),
+          '{"kind":"decision","id":"W-Q1-Q1","at":"질문","title":"그다음 물음",'
+              '"where":"거기","why":"막혔다","options":[{"key":"1",'
+              '"label":"A"},{"key":"2","label":"B"}],"recommend":"1",'
+              '"ts":"${at('11:40')}"}',
+        ];
+        expect(openQuestions(read(lines, 'W')), isEmpty);
+        expect(turnOf(read(lines, 'W-Q1-Q1')).user, isTrue);
+      });
+
       test('⛔다시 물으면 다시 열린다 — 나중 말이 선다', () {
         final lines = [
           ...board(answered: false, hostAt: '하는 중'),

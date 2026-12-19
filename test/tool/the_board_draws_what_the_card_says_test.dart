@@ -53,9 +53,12 @@ void main() {
       const taken = '<span class="chip">거둠</span>';
       const given = '<span class="chip ok">답함</span>';
       const waiting = '<span class="chip run">대기</span>';
+      // The colour down the side of a question still asked.
+      const asking = '<details class="lg q';
 
       final asked = page([origin, question('decision')]);
       expect(asked, contains(waiting));
+      expect(asked, contains(asking));
 
       final withdrawn = page([origin, question('decision'), back]);
       expect(withdrawn, contains(taken));
@@ -63,6 +66,7 @@ void main() {
       expect(withdrawn, isNot(contains('name="ans-W-Q1"')));
       expect(withdrawn, isNot(contains(given)));
       expect(withdrawn, isNot(contains(waiting)));
+      expect(withdrawn, isNot(contains(asking)));
 
       final said = page([origin, question('decision'), answered]);
       expect(said, contains(given));
