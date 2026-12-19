@@ -333,7 +333,7 @@ class TimelineActionToolbar extends StatelessWidget {
       icon: row.icon!,
       accent: button.accent,
       danger: row.danger,
-      color: (row.checked ?? false) ? AppColors.accent : null,
+      color: button.ink,
       onPressed: button.press,
     );
   }
@@ -341,6 +341,13 @@ class TimelineActionToolbar extends StatelessWidget {
   // ⛔`_groupDivider` is gone. A group is a PILL now and its border says
   // where it ends — a rule drawn between two bordered things says nothing
   // the borders had not already said.
+
+  /// The layer colour and its caret — a context of its own, so its colour
+  /// windows open under the button and not under the pill.
+  Widget _layerColorButton() => Builder(
+    builder: (context) =>
+        _buttons.layerColorButton(context).strap(menuKey: 'layer-color-menu'),
+  );
 
   /// The LAYER pill.
   ///
@@ -357,7 +364,7 @@ class TimelineActionToolbar extends StatelessWidget {
         (mask, section) => mask | (1 << section.index),
       ),
       AppText.settings.value.programLanguage,
-      session.layerVerbs.canDeleteActiveLayer,
+      _buttons.layerColorShown,
     ),
     zoned: true,
     builder: (context) => CommandPill.bakedWhole(
@@ -374,6 +381,7 @@ class TimelineActionToolbar extends StatelessWidget {
         _buttons.addLayerButton().strap(
           menuKey: 'timeline-toolbar-add-layer-menu',
         ),
+        _layerColorButton(),
         // ⛔THE LAYER RENAME IS GONE FROM HERE TOO — T25 (유저 2026-08-14:
         // 「레이어 이름변경 버튼 필요없어지니 삭제」).
         //

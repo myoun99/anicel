@@ -188,6 +188,7 @@ final Map<String, IconData> _icons = {
   // The frame pill (timeline_pill_buttons.dart).
   EditorActionIds.frameNewDrawing: _add,
   EditorActionIds.layerAdd: _add,
+  EditorActionIds.layerColorToggle: Icons.tonality,
   EditorActionIds.frameBlankExposure: Icons.close,
   EditorActionIds.frameToggleMarkOne: inbetweenMarkIcon(InbetweenMark.one),
   EditorActionIds.frameToggleMarkTwo: inbetweenMarkIcon(InbetweenMark.two),

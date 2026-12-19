@@ -19,6 +19,7 @@ import '../../models/track_transform_lane_carrier.dart'
 import '../../models/track_id.dart';
 import '../../models/working_panel.dart';
 import '../../services/command.dart' show WorkAhead;
+import '../../services/project_lookup.dart' show layerAnywhereOrNull;
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
 import '../dialogs/unread_cel_window.dart'
@@ -81,6 +82,14 @@ abstract class ToolbarPanelContext {
   /// the timeline panel can name.
   bool get canAddAttachedLayer;
   void addAttachedLayer(AttachedPlacement placement, {AttachedMode mode});
+
+  /// The row the LAYER COLOUR's button presses — the press spreads over the
+  /// selected rows as a row's own buttons do
+  /// (`RowSelectionVerbs.pressAcross`), so it is one of them: the one stood
+  /// on, else the first that shows in a colour at all
+  /// ([LayerKind.takesLayerColor]). With none selected, the row stood on.
+  /// Null where no such row takes one.
+  LayerId? get layerColorRow;
 
   /// Whether the session's ACTIVE-LAYER menu verbs (the layer menu, the
   /// frame menu's duplicates) are THIS panel's own subject.
@@ -861,6 +870,37 @@ Listenable toolbarGateNews(EditorSessionManager session) => Listenable.merge([
   session.railView.drawn,
 ]);
 
+/// [ToolbarPanelContext.layerColorRow] for a panel whose row stood on is
+/// [standing].
+LayerId? _layerColorRowOf(
+  EditorSessionManager session, {
+  required LayerId? standing,
+}) {
+  final project = session.repository.currentProject;
+  final verbs = session.rowSelectionVerbs;
+  final selected = [
+    for (final row in session.rowSelection.value)
+      if (row is LayerRowAddress) row.layerId,
+  ];
+  final reached = selected.isEmpty
+      ? [?standing]
+      : [
+          ...selected.where((id) => verbs.layerActedOn(id) == standing),
+          ...selected,
+        ];
+  return reached
+      .where(
+        (id) =>
+            project != null &&
+            (layerAnywhereOrNull(
+                  project,
+                  verbs.layerActedOn(id),
+                )?.kind.takesLayerColor ??
+                false),
+      )
+      .firstOrNull;
+}
+
 /// The panel being worked in ([EditorSessionManager.workingPanel]) as its
 /// pill's context: what a key presses the buttons of, and a panel with no
 /// frames of its own — the stopwatch's 「블록에 적용」 (I-195) — likewise.
@@ -919,6 +959,10 @@ class TimelineToolbarPanelContext
     AttachedPlacement placement, {
     AttachedMode mode = AttachedMode.synced,
   }) => session.folders.addAttachedLayer(placement, mode: mode);
+
+  @override
+  LayerId? get layerColorRow =>
+      _layerColorRowOf(session, standing: session.activeLayerId);
 
   @override
   bool get servesActiveLayerVerbs => true;
@@ -1190,6 +1234,13 @@ class StoryboardToolbarPanelContext
     AttachedPlacement placement, {
     AttachedMode mode = AttachedMode.synced,
   }) => _projectedCell?.addAttachedLayer(placement, mode: mode);
+
+  /// A projection row stood on is the timeline's own row ([_projectedCell]).
+  @override
+  LayerId? get layerColorRow => _layerColorRowOf(
+    session,
+    standing: _projectedCell == null ? null : session.activeLayerId,
+  );
 
   @override
   bool get servesActiveLayerVerbs => false;

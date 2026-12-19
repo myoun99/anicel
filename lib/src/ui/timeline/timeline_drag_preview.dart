@@ -634,6 +634,25 @@ class StagePlanesPreview extends TimelineDragPreview {
   int get hashCode => planes.hashCode;
 }
 
+/// The rows a LAYER COLOUR's window is open for, in the colour it is on
+/// (a-row-shows-in-one-colour): a pick there is ONE operation, as the stage
+/// planes' windows are ([StagePlanesPreview]) — every colour its wheel
+/// passes is shown here, and the one it rests on is written once it closes,
+/// one undo (`LayerSwitchVerbs.previewLayersColor`).
+class LayerColorPreview extends TimelineDragPreview {
+  const LayerColorPreview({required this.rows});
+
+  /// Each row as the window's close would leave it.
+  final Map<LayerId, Layer> rows;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LayerColorPreview && mapEquals(other.rows, rows);
+
+  @override
+  int get hashCode => mapHash(rows);
+}
+
 /// The planes a screen shows: the colour window's in flight where [preview]
 /// is one, and [held] — the project's — otherwise.
 StagePlanes stagePlanesUnder(
@@ -694,6 +713,9 @@ Layer? timelineDragPreviewLayerFor(
       return preview.cameraMarkerLayer;
     }
     return preview.row?.id == layerId ? preview.row : null;
+  }
+  if (preview is LayerColorPreview) {
+    return preview.rows[layerId];
   }
   return null;
 }
@@ -991,6 +1013,8 @@ Project projectWithTimelineDragPreview(
         pasteboardArgb: planes.pasteboard.argb,
         pasteboardNone: planes.pasteboard.none,
       );
+    case LayerColorPreview(:final rows):
+      return _projectWithLayersSubstituted(project, rows);
     case RulerMarkerDragPreview():
       // No project view shows a marker: its ruler's own layer reads the
       // drag ([rulerMarkersUnder]), and the views are handed the project as

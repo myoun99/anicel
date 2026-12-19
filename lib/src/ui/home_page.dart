@@ -143,6 +143,7 @@ import 'open_projects.dart';
 import 'raster_watch.dart';
 import 'screen_canary.dart';
 import 'session/project_file_door.dart' show SaveAsked;
+import 'session/session_row_button_presses.dart';
 import 'timeline/timeline_layer_nav.dart' show TimelineLayerNavCommands;
 import 'workspace/workspace_bar_commands.dart';
 import 'workspace/workspace_door_commands.dart';
@@ -1654,6 +1655,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // storyboard an S row), which is what that button's press is.
       case EditorActionIds.layerAdd:
         _workingPanel.addLayer();
+      case EditorActionIds.layerColorToggle:
+        if (_workingPanel.layerColorRow case final row?) {
+          SessionRowButtonPresses(_session).toggleColor(row);
+        }
       // F-455: the cut pill's ＋ by key — its button's own press, which
       // opens no window where it has no place for a cut (I-100).
       case EditorActionIds.cutNew:

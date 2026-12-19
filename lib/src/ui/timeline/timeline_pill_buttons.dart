@@ -5,14 +5,22 @@ import 'package:flutter/material.dart';
 import '../../models/app_frame_count_settings.dart';
 import '../../models/app_input_settings.dart' show AppInput;
 import '../../models/frame.dart' show InbetweenMark;
+import '../../models/layer_color.dart';
+import '../../models/layer_color_settings.dart';
+import '../../models/layer_effect.dart' show EffectKind, EffectParameterSpec;
+import '../../models/layer_id.dart';
 import '../../models/ruler_marker.dart' show RulerMarkerColor;
+import '../../services/project_lookup.dart' show layerAnywhereOrNull;
 import '../dialogs/marker_dialog.dart' show markerColorName;
 import '../editor_session_manager.dart';
+import '../session/session_row_button_presses.dart';
 import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/app_strings.dart';
+import '../text/model_vocabulary.dart';
 import '../theme/ruler_marker_palette.dart';
+import '../widgets/color_swatch_button.dart' show showColorPickerPopup;
 import '../widgets/panel_flyout.dart';
 import 'colour_edit_rows.dart';
 import 'frame_pill_windows.dart';
@@ -22,6 +30,26 @@ import 'merge_layer_rows.dart' show mergeSelectionSubject;
 import 'pill_button.dart';
 import 'timeline_bar_menus.dart';
 import 'toolbar_panel_context.dart';
+
+/// Which of a layer colour's two a row of its list and its window are for.
+enum _LayerColorOf {
+  main,
+  sub;
+
+  /// What names it, in every language.
+  EffectParameterSpec get spec => EffectKind.layerColor.parameters[index];
+
+  int read(LayerColor color) => switch (this) {
+    main => color.main,
+    sub => color.sub,
+  };
+
+  /// [argb] picked for it, the other kept.
+  ({int? main, int? sub}) picked(int argb) => switch (this) {
+    main => (main: argb, sub: null),
+    sub => (main: null, sub: argb),
+  };
+}
 
 /// THE BUTTONS ON THE BAR'S PILLS, AS ROWS (🗣️I-188), for ONE panel: each
 /// pill draws these as its buttons ([PillButton]); a press menu lists the
@@ -277,6 +305,111 @@ class TimelinePillButtons {
     ),
     accent: true,
   );
+
+  /// What the layer colour's button shows: whether a row takes one, and
+  /// whether it is in it — the layer pill's gate.
+  ({bool takes, bool on}) get layerColorShown {
+    final row = panel.layerColorRow;
+    return (
+      takes: row != null,
+      on:
+          row != null &&
+          session.layerSwitches.isLayerInItsColor(
+            session.rowSelectionVerbs.layerActedOn(row),
+          ),
+    );
+  }
+
+  /// The layer pill's layer colour: the selected rows shown in one colour,
+  /// or as drawn again — and under its caret the two colours, each with its
+  /// window, and the pair kept as the default.
+  ///
+  /// 🗣️a-row-shows-in-one-colour (유저 2026-12-20): 「판단 알아서 클튜기준으로
+  /// 해줘」 — CLIP STUDIO's: one button on the layer palette for the layers
+  /// selected, its colour picked beside it, 「レイヤーカラー…」 ·
+  /// 「サブカラー…」 · the default. [context] is where a window opens.
+  PillButton layerColorButton(BuildContext context) {
+    final pressed = panel.layerColorRow;
+    final shown = layerColorShown;
+    return PillButton(
+      PanelFlyoutItem(
+        keyValue: 'layer-color-button',
+        label: editorActionLabel(EditorActionIds.layerColorToggle),
+        shortcuts: const [EditorActionIds.layerColorToggle],
+        icon: editorActionIcon(EditorActionIds.layerColorToggle),
+        checked: shown.on,
+        enabled: shown.takes,
+        onSelected: pressed == null
+            ? null
+            : () => SessionRowButtonPresses(session).toggleColor(pressed),
+        submenuBuilder: () => pressed == null
+            ? const []
+            : _layerColorRows(context, pressed),
+      ),
+    );
+  }
+
+  List<PanelFlyoutEntry> _layerColorRows(
+    BuildContext context,
+    LayerId pressed,
+  ) {
+    final kept = LayerColorSettings.settings.value.first;
+    final color =
+        layerAnywhereOrNull(
+          session.repository.requireProject(),
+          session.rowSelectionVerbs.layerActedOn(pressed),
+        )?.layerColor ??
+        kept;
+    return [
+      for (final ofThePair in _LayerColorOf.values)
+        PanelFlyoutItem(
+          keyValue: 'layer-color-${ofThePair.name}',
+          label: ofThePair.spec.labelFor(AppText.language),
+          swatch: PanelFlyoutSwatch(Color(ofThePair.read(color))),
+          onSelected: () =>
+              _pickLayerColor(context, pressed, ofThePair, from: color),
+        ),
+      const PanelFlyoutDivider(),
+      PanelFlyoutItem(
+        keyValue: 'layer-color-keep-as-default',
+        label: AppText.strings.tlLayerColorKeepAsDefault,
+        enabled: color.copyWith(isOn: true) != kept,
+        onSelected: () => session.appSettings.setLayerColorSettings(
+          LayerColorSettings(first: color.copyWith(isOn: true)),
+        ),
+      ),
+    ];
+  }
+
+  /// The window for [ofThePair], opened on [from]'s: what its wheel passes
+  /// is shown, and what it rests on written once it closes — nothing, where
+  /// no colour was touched.
+  void _pickLayerColor(
+    BuildContext context,
+    LayerId pressed,
+    _LayerColorOf ofThePair, {
+    required LayerColor from,
+  }) {
+    final presses = SessionRowButtonPresses(session);
+    int? last;
+    unawaited(
+      showColorPickerPopup(
+        context,
+        color: ofThePair.read(from),
+        defaultColor: ofThePair.read(LayerColorSettings.settings.value.first),
+        onChanged: (argb) {
+          last = argb;
+          final (:main, :sub) = ofThePair.picked(argb);
+          presses.previewColor(pressed, main: main, sub: sub);
+        },
+      ).whenComplete(() {
+        if (last case final argb?) {
+          final (:main, :sub) = ofThePair.picked(argb);
+          presses.pickColor(pressed, main: main, sub: sub);
+        }
+      }),
+    );
+  }
 
   /// The frame pill's first group: ＋ · × · 프레임 자동 생성 · ○ · ● · ● n코마마다
   /// · 블록 마커. [context] is where a window they open opens.

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show ValueNotifier;
+
 import '../../services/editing/default_layer_helpers.dart';
 import '../../models/attached_layer_resolve.dart' show groupFoldOpen;
 import '../../models/attached_placement.dart';
@@ -27,6 +29,8 @@ import '../../services/project_lookup.dart'
         rowTwirlsOf,
         stackWritingRow;
 import '../timeline/layer_label_controls.dart' show layerKindShowsBlendControl;
+import '../timeline/timeline_drag_preview.dart'
+    show LayerColorPreview, TimelineDragPreview;
 import 'active_cut_controllers.dart';
 import 'row_sweep.dart';
 import 'session_roles.dart';
@@ -49,12 +53,14 @@ class LayerSwitchVerbs {
     required FrameIds frameIds,
     required ActiveCutControllers controllers,
     required VisibilitySolo solo,
+    required ValueNotifier<TimelineDragPreview?> dragPreview,
   }) : _project = project,
        _selection = selection,
        _changes = changes,
        _frameIds = frameIds,
        _controllers = controllers,
-       _solo = solo;
+       _solo = solo,
+       _dragPreview = dragPreview;
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
@@ -62,6 +68,10 @@ class LayerSwitchVerbs {
   final FrameIds _frameIds;
   final ActiveCutControllers _controllers;
   final VisibilitySolo _solo;
+
+  /// The session's preview channel, where a colour window's rows ride while
+  /// it is open ([LayerColorPreview]).
+  final ValueNotifier<TimelineDragPreview?> _dragPreview;
 
   void toggleLayerVisibility(LayerId layerId) => _setEyesByHand(
     endsTheSolo: _rowAnywhere(layerId).kind.hasPictureEye,
@@ -216,19 +226,42 @@ class LayerSwitchVerbs {
   /// Passed by for a row that takes none ([LayerKind.takesLayerColor]).
   void pickLayerColor(LayerId layerId, {int? main, int? sub}) {
     final row = _rowAnywhere(layerId);
-    if (!row.kind.takesLayerColor) {
-      return;
-    }
-    final picked =
-        (row.layerColor ?? LayerColorSettings.settings.value.first).copyWith(
-          main: main,
-          sub: sub,
-          isOn: true,
-        );
-    if (picked != row.layerColor) {
+    final picked = _colorPickedFor(row, main: main, sub: sub);
+    if (picked != null && picked != row.layerColor) {
       _writeLayerColor(layerId, picked);
     }
   }
+
+  /// [layerIds]' rows SHOWN as [pickLayerColor] would leave them, writing
+  /// nothing — a colour the window's wheel passes ([LayerColorPreview]). Let
+  /// go by [endLayerColorPreview].
+  void previewLayersColor(Iterable<LayerId> layerIds, {int? main, int? sub}) {
+    final rows = layerIds.map(_rowAnywhere);
+    _dragPreview.value = LayerColorPreview(
+      rows: {
+        for (final row in rows)
+          if (_colorPickedFor(row, main: main, sub: sub) case final picked?)
+            row.id: row.copyWith(layerColor: picked),
+      },
+    );
+  }
+
+  void endLayerColorPreview() {
+    if (_dragPreview.value is LayerColorPreview) {
+      _dragPreview.value = null;
+    }
+  }
+
+  /// What [row] shows in with [main] or [sub] picked for it; null for a row
+  /// that takes no colour.
+  LayerColor? _colorPickedFor(Layer row, {int? main, int? sub}) =>
+      row.kind.takesLayerColor
+      ? (row.layerColor ?? LayerColorSettings.settings.value.first).copyWith(
+          main: main,
+          sub: sub,
+          isOn: true,
+        )
+      : null;
 
   void _writeLayerColor(LayerId layerId, LayerColor color) {
     _controllers.layerController.setLayerColor(

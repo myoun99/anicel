@@ -894,13 +894,7 @@ class _TreePlan {
   }) {
     final steps = resolveCompositeEffectPlan(effects, paper: paper);
     final carried = paintedEffectsOf(steps.finalEffects);
-    // The colour the draw lays it through is its last alone: one before it
-    // stands apart because it is cut to what shows first (a layer colour's,
-    // `_ColourPart.ofWhatShows`), and an op of the chain cuts it.
-    final colour = switch (carried.lastOrNull) {
-      PaintedColour(:final matrix) => matrix,
-      _ => null,
-    };
+    final colour = _laidThrough(carried);
     final pastColour = carried.length - (colour == null ? 0 : 1);
     if (_withoutAChain(
       steps,
@@ -953,6 +947,16 @@ class _TreePlan {
     final chain = _chainLaid(ops, carried.take(pastColour), picture);
     return (chain: chain, keys: null, colour: _colourAfter(chain, colour));
   }
+
+  /// The colour the draw lays what it carries through: [carried]'s last
+  /// alone. One before it stands apart because it is cut to what shows first
+  /// (a layer colour's, `_ColourPart.ofWhatShows`), and an op of the chain
+  /// cuts it.
+  static List<double>? _laidThrough(List<PaintedEffect> carried) =>
+      switch (carried.lastOrNull) {
+        PaintedColour(:final matrix) => matrix,
+        _ => null,
+      };
 
   /// [colour] after [chain] run as its last op where it runs one, and so
   /// none left for the row; else the row's own.

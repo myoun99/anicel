@@ -299,6 +299,10 @@ enum AppStrings {
 
   String get tlSharedColourEdit => _s('tlSharedColourEdit');
 
+  /// The layer colour's last row: the row's two colours kept as the ones a
+  /// row is first shown in.
+  String get tlLayerColorKeepAsDefault => _s('tlLayerColorKeepAsDefault');
+
   /// R27 #31: the export window's empty state — the project has no cuts
   /// at all (standing in a GAP is not this; that anchors on the first cut).
   String get exportNoCuts => _s('exportNoCuts');
@@ -2944,6 +2948,7 @@ enum AppStrings {
         'The app closed while {name} was being saved. Open it?',
     'commonNotice': 'Notice',
     'tlSharedColourEdit': 'Color Edit',
+    'tlLayerColorKeepAsDefault': 'Save as default',
     'exportNoCuts': 'This project has no cuts to export yet.',
     'exportQueueEmpty': 'No jobs queued',
     'exportPresetsEmpty': 'No presets',
@@ -4873,6 +4878,7 @@ enum AppStrings {
     'leftSaveAskTemplate': '{name} の保存中にアプリが終了しました。開きますか？',
     'commonNotice': 'お知らせ',
     'tlSharedColourEdit': '色編集',
+    'tlLayerColorKeepAsDefault': 'デフォルトに設定',
     'exportNoCuts': 'このプロジェクトには書き出せるカットがありません。',
     'exportQueueEmpty': 'キューにジョブがありません',
     'exportPresetsEmpty': 'プリセットがありません',
@@ -5708,6 +5714,7 @@ enum AppStrings {
     'shortcutAction.timeline-comma-n': 'Nコマに設定',
     'shortcutAction.frame-new-drawing': '新規フレーム',
     'shortcutAction.layer-add': '新規レイヤー',
+    'shortcutAction.layer-color-toggle': 'レイヤーカラー',
     'shortcutAction.frame-blank-exposure': '空にする',
     'shortcutAction.frame-toggle-mark-one': '中割りマーク1',
     'shortcutAction.frame-toggle-mark': '中割りマーク2',
@@ -7264,6 +7271,7 @@ enum AppStrings {
     'leftSaveAskTemplate': '{name}을(를) 저장하던 중 앱이 종료되었습니다. 열겠습니까?',
     'commonNotice': '알림',
     'tlSharedColourEdit': '색 편집',
+    'tlLayerColorKeepAsDefault': '기본색으로 저장',
     'exportNoCuts': '이 프로젝트에는 출력할 컷이 없습니다.',
     'exportQueueEmpty': '큐에 작업이 없습니다',
     'exportPresetsEmpty': '프리셋이 없습니다',
@@ -8104,6 +8112,7 @@ enum AppStrings {
     'shortcutAction.timeline-comma-n': 'N코마로 설정',
     'shortcutAction.frame-new-drawing': '새 프레임',
     'shortcutAction.layer-add': '새 레이어',
+    'shortcutAction.layer-color-toggle': '레이어 컬러',
     'shortcutAction.frame-blank-exposure': '비우기',
     'shortcutAction.frame-toggle-mark-one': '중간나누기 마크1',
     'shortcutAction.frame-toggle-mark': '중간나누기 마크2',
@@ -9666,6 +9675,7 @@ enum AppStrings {
         "L'ouvrir ?",
     'commonNotice': 'Avis',
     'tlSharedColourEdit': 'Édition couleur',
+    'tlLayerColorKeepAsDefault': 'Enregistrer par défaut',
     'exportNoCuts': 'Ce projet ne contient aucun plan à exporter.',
     'exportQueueEmpty': 'Aucune tâche dans la file',
     'exportPresetsEmpty': 'Aucun préréglage',
@@ -10590,6 +10600,7 @@ enum AppStrings {
     'shortcutAction.timeline-comma-n': 'Régler sur N commas',
     'shortcutAction.frame-new-drawing': 'Nouvelle image',
     'shortcutAction.layer-add': 'Nouveau calque',
+    'shortcutAction.layer-color-toggle': 'Couleur du calque',
     'shortcutAction.frame-blank-exposure': 'Vider',
     'shortcutAction.frame-toggle-mark-one': "Repère d'intervalle 1",
     'shortcutAction.frame-toggle-mark': "Repère d'intervalle 2",
@@ -12296,6 +12307,7 @@ enum AppStrings {
     'leftSaveAskTemplate': '保存 {name} 时应用已关闭。要打开吗？',
     'commonNotice': '提示',
     'tlSharedColourEdit': '颜色编辑',
+    'tlLayerColorKeepAsDefault': '存为默认颜色',
     'exportNoCuts': '此项目暂无可导出的镜头。',
     'exportQueueEmpty': '队列中没有任务',
     'exportPresetsEmpty': '没有预设',
@@ -13054,6 +13066,7 @@ enum AppStrings {
     'shortcutAction.timeline-comma-n': '设为 N 格',
     'shortcutAction.frame-new-drawing': '新建帧',
     'shortcutAction.layer-add': '新建图层',
+    'shortcutAction.layer-color-toggle': '图层颜色',
     'shortcutAction.frame-blank-exposure': '清空',
     'shortcutAction.frame-toggle-mark-one': '中间画标记1',
     'shortcutAction.frame-toggle-mark': '中间画标记2',

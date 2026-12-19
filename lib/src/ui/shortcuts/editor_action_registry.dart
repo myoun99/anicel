@@ -964,6 +964,10 @@ abstract final class EditorActionIds {
   /// 기본값 등록하고싶음」 — the layer pill's ＋.
   static const layerAdd = 'layer-add';
 
+  /// a-row-shows-in-one-colour (유저 2026-12-20) — the layer pill's layer
+  /// colour.
+  static const layerColorToggle = 'layer-color-toggle';
+
   /// 🗣️I-40 (유저 2026-09-18): 「버튼 전수감사해서 숏컷리스트에 등록. 타임라인
   /// 버튼같은거나」 — the timeline bar's menus: the cut pill's one (and its
   /// ＋), the layer pill's two, the frame pill's. Where the retired menu bar
@@ -2039,6 +2043,12 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     defaultActivators: [
       SingleActivator(LogicalKeyboardKey.keyN, control: true),
     ],
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.layerColorToggle,
+    label: 'Layer Color',
+    shelf: ShortcutShelf.layerPill,
+    defaultActivators: [],
   ),
   // 🗣️I-58 (유저 2026-10-18): 「x버튼은 비우기 … 마크 점은 중간나누기
   // 마크」 — each named for the button it presses. ↩️They read 'Blank

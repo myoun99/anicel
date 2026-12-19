@@ -56,6 +56,7 @@ void main() {
     'unsupportedFileTitle': (s) => s.unsupportedFileTitle,
     'commonNotice': (s) => s.commonNotice,
     'tlSharedColourEdit': (s) => s.tlSharedColourEdit,
+    'tlLayerColorKeepAsDefault': (s) => s.tlLayerColorKeepAsDefault,
     'exportNoCuts': (s) => s.exportNoCuts,
     'exportQueueEmpty': (s) => s.exportQueueEmpty,
     'exportPresetsEmpty': (s) => s.exportPresetsEmpty,

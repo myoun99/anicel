@@ -2695,7 +2695,9 @@ void main() {
   /// with what each has there — its store, its restore, its setter.
   /// 🔬`clean_code_diff` against the lane's base (`520462ffc`) names this
   /// one and no other class. ⛔Not split to fit: the object is the stores
-  /// and the one path into them.
+  /// and the one path into them — a setting kept elsewhere would be a second
+  /// room of them (`settings_live_in_one_room_test`). The colours a row is
+  /// first shown in (a-row-shows-in-one-colour) are one more the same day.
   const longClasses = 104;
 
   late CleanCodeScan scan;
