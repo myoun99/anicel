@@ -77,7 +77,7 @@ pub(crate) mod drawn;
 mod drawn_cost;
 #[cfg(test)]
 mod first_run_cost;
-mod full_step;
+mod step_cost;
 #[cfg(test)]
 mod drawn_tests;
 #[cfg(test)]
@@ -129,7 +129,8 @@ use crate::platform::stores;
 
 use held::HeldChains;
 pub(crate) use spares::{Lent, Spares};
-use passes::{OnePerOutput, Passes};
+use passes::{Next, OnePerOutput, Passes};
+use step_cost::CutShort;
 
 /// What a quadrilateral and a cut to one read of an outline, the walk's
 /// and the screen's draws' both (outline.wgsl, [`quad_step`]).
@@ -912,27 +913,10 @@ pub(crate) struct Budget {
     pub(crate) pages: usize,
     pub(crate) tiles: usize,
     pub(crate) levels: usize,
-    /// Whether the pass that takes any plan lays it, its own neither asked
-    /// for nor waited for: how that pass is timed (full_step.rs).
-    pub(crate) full: bool,
+    /// The pass that lays it, made already or the full one, a plan's own
+    /// neither asked for nor waited for: how a pass is timed (step_cost.rs).
+    pub(crate) by: Option<Compiled>,
 }
-
-/// What a step a walk lays costs an invocation, in the charges a device's
-/// [`Pace`] is measured in — what a walk's submits are cut by
-/// ([`tiles_a_submit`]), every invocation laying every step.
-///
-/// 🔬Measured on the main PC (2026-12-18 17:1x, picture_cost.rs's
-/// `what_a_laid_step_charges` — 40 rows over a 4904 × 2796 canvas), three
-/// runs beside the machine's tests: a step took 1.3–1.5e-11 s a pixel
-/// laid as it is, 2.2–2.8e-11 posed (Nearest, as the BG of cut 346) and
-/// 1.2–1.4e-11 each of the three of a row closed in place through a tint,
-/// as an onion skin is; the pace each run measured wandered more, 6.1e-14
-/// to 3.5e-13 s a charge, and posed came to 361, 64 and 152 charges. The
-/// most of them, as a larger one only makes submits smaller (lens.rs's
-/// `ROW_CHARGES` alike). ⚠️A ratio of that device's — a row read against a
-/// division turned —: one whose memory lags its arithmetic more spends
-/// more per charge on a step (the Galaxy Tab's to be measured).
-const STEP_CHARGES: u32 = 361;
 
 /// The steps one submit lays, counted once for each output tile it lays
 /// them over, where what a step costs is not known: the pace or the pass
@@ -1470,9 +1454,6 @@ pub(crate) struct Composite {
     /// named a chain (11-07), and a plan run before they stand still
     /// compiles them where it runs, as this crate's tests do.
     chain: OnceLock<Chain>,
-    /// What a step costs the pass that takes any plan, in the pace's charges
-    /// (full_step.rs), once measured.
-    full_charges: OnceLock<u32>,
     /// Whether its passes read what a workgroup's tent taps reach of a row
     /// once, into a window the workgroup shares (composite.wgsl's
     /// `stage_row`) — off till [`Composite::window`] says otherwise.
@@ -1526,26 +1507,10 @@ impl Composite {
         let pages = Pages::new(engine, own, OWN_BUFFERS + 1)?;
         let beside = Own { storage: OWN_BUFFERS + pages.per_pass() as u32, uniform: 1 };
         let onto = Pages::writable(engine, beside, pages.end(), ONTO_PAGES)?.named("onto");
-        let passes = Arc::<Passes>::default();
-        let apart = Arc::new(CompilesApart {
-            passes: Arc::clone(&passes),
-            pages: pages.clone(),
-            onto: onto.clone(),
-        });
+        let apart = Arc::new(CompilesApart { passes: Arc::default(), pages, onto });
         let woken: std::sync::Weak<CompilesApart> = Arc::downgrade(&apart);
         engine.apart.wakes_at_rest(woken);
-        let composite = Self {
-            fulls: OnePerOutput::default(),
-            moves: OnePerOutput::default(),
-            drawn: drawn::Drawn::new(),
-            passes,
-            apart,
-            pages,
-            onto,
-            chain: OnceLock::new(),
-            full_charges: OnceLock::new(),
-            windowed: AtomicBool::new(false),
-        };
+        let composite = Self::of(&apart);
         let shown = format.filter(|&format| stores(engine, format)).and_then(storage_format);
         // The tiles' output, and the surface's where there is one.
         let outputs = [Some(None), shown.map(Some)];
@@ -1570,6 +1535,23 @@ impl Composite {
         Some(composite)
     }
 
+    /// The composite of the passes `apart` makes, nothing else of it made:
+    /// the executor's, and the one its passes are timed by where they are
+    /// made ([`CompilesApart::begin`]).
+    fn of(apart: &Arc<CompilesApart>) -> Self {
+        Self {
+            fulls: OnePerOutput::default(),
+            moves: OnePerOutput::default(),
+            drawn: drawn::Drawn::new(),
+            passes: Arc::clone(&apart.passes),
+            apart: Arc::clone(apart),
+            pages: apart.pages.clone(),
+            onto: apart.onto.clone(),
+            chain: OnceLock::new(),
+            windowed: AtomicBool::new(false),
+        }
+    }
+
     /// The effect chains' blurs, compiled where the caller is if they are
     /// not — or waited for, where another thread is at it.
     pub(crate) fn chains(&self, engine: &Engine) -> &Chain {
@@ -1592,7 +1574,7 @@ impl Composite {
             pages: self.pages.per_pass(),
             tiles: usize::MAX,
             levels: DEPTH,
-            full: false,
+            by: None,
         }
     }
 
@@ -2401,16 +2383,18 @@ impl Composite {
     }
 
     /// The output tiles one submit holds of a walk of `steps` steps that
-    /// `lays` lays ([`tiles_a_submit`]): a step at what it costs that pass —
-    /// the one that takes any plan, or a plan's own, or one like it that
-    /// stands in —, or [`UNTOLD_STEPS`]' worth where that is not known.
+    /// `lays` lays ([`tiles_a_submit`]): a step at what it was measured to
+    /// cost that pass (step_cost.rs), or the full one till it is, which no
+    /// pass is dearer than — or [`UNTOLD_STEPS`]' worth where neither is
+    /// known.
     ///
-    /// ↩️Every pass's step at a plan's own ([`STEP_CHARGES`]) till
-    /// 2026-12-19: the full one's submits, meant to keep the device 100 ms,
-    /// kept the Galaxy Tab 423 and 751 (공통 12-18).
+    /// ↩️Every pass's step at the main PC's dearest, 361 charges, till
+    /// 2026-12-19: submits meant to keep the device 100 ms kept the Galaxy
+    /// Tab 423 and 751 by the full one (공통 12-18), and would have twice
+    /// what they were meant to by one compiled for every way a map is read.
     fn a_submit(&self, engine: &Engine, lays: Compiled, steps: usize) -> usize {
-        let full = lays == Compiled::full(lays.surface, self.pages.per_pass());
-        let charges = if full { self.full_charges.get().copied() } else { Some(STEP_CHARGES) };
+        let full = Compiled::full(None, self.pages.per_pass());
+        let charges = self.passes.charges(lays).or_else(|| self.passes.charges(full));
         match (Pace::known(engine), charges) {
             (Some(pace), Some(charges)) => tiles_a_submit(pace, steps, charges),
             _ => (UNTOLD_STEPS / steps.max(1)).max(1),
@@ -2460,10 +2444,13 @@ impl Composite {
         let modes = written.modes;
         let wanted =
             Compiled { surface, modes, levels, masked, windowed, normal, outlined, pages, variant };
-        let (pipeline, lays) = if budget.full {
-            (self.full(engine, surface), Compiled::full(surface, self.pages.per_pass()))
-        } else {
-            self.pass(engine, wanted, written.once_moved)
+        let (pipeline, lays) = match budget.by {
+            Some(by) if by == Compiled::full(surface, self.pages.per_pass()) => (self.full(engine, surface), by),
+            Some(by) => match self.passes.made(by) {
+                Some(made) if by.takes(&wanted) => (made, by),
+                _ => return fail(format!("{by:?}, not made or not one that takes {wanted:?}")),
+            },
+            None => self.pass(engine, wanted, written.once_moved),
         };
         let pipeline = &pipeline;
         // The stack is kept between passes only; one pass keeps none.
@@ -2670,11 +2657,14 @@ impl CompilesApart {
     /// Each waits its turn behind what the app compiles ahead for a hand
     /// (`Apart`, in `device.rs`): no one waits for a pass of a plan's own.
     /// Those asked behind, for no plan now, wait for the hand to rest — the
-    /// law and its card are at `Apart`'s head.
-    fn begin(&self, engine: &Engine) {
-        let (pages, onto) = (self.pages.clone(), self.onto.clone());
-        compiles_apart(engine, Arc::clone(&self.passes), move |engine, wanted| {
-            compile(engine, (&pages, &onto), wanted)
+    /// law and its card are at `Apart`'s head —, and so does what a step
+    /// costs those made ([`Composite::charges`]).
+    fn begin(self: &Arc<Self>, engine: &Engine) {
+        let (making, timed) = (Arc::clone(self), Composite::of(self));
+        let make = move |engine: &Engine, wanted| compile(engine, (&making.pages, &making.onto), wanted);
+        compiles_apart(engine, Arc::clone(&self.passes), make, move |engine, made, goes_on| {
+            timed.window(made.windowed);
+            timed.charges(engine, made, goes_on)
         });
     }
 }
@@ -2699,7 +2689,7 @@ impl GoesOnAtRest for CompilesApart {
 /// most pages a pass of its plan binds ([`Pages::fewer`]), and the variant
 /// it is made under (`composite_variant`, [`Plan::variant`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Compiled {
+pub(crate) struct Compiled {
     surface: Option<&'static str>,
     modes: ResampleModes,
     levels: usize,
@@ -2772,23 +2762,34 @@ impl Compiled {
 
 /// The thread [`CompilesApart::begin`] starts: each pass `passes` has
 /// asked for and not made — those asked behind while the hand rests
-/// ([`Passes::next`]) —, made by `make`, till none is left — or till
-/// `make` panics, which ends it as no pass left does and says what it said
+/// ([`Passes::next`]) —, made by `make`, and what a step costs each of a
+/// plan's `timed` at a rest, till none is left — or till one of the two
+/// panics, which ends it as no pass left does and says what it said
 /// ([`Passes::broke`]): a panic is not left to end the thread unheard.
+/// `timed` goes on while the hand rests: one cut short is timed at the next
+/// rest, and one the device would not time, never again.
 fn compiles_apart(
     engine: &Engine,
     passes: Arc<Passes>,
     make: impl Fn(&Engine, Compiled) -> wgpu::ComputePipeline + Send + 'static,
+    timed: impl Fn(&Engine, Compiled, &dyn Fn() -> bool) -> Result<Option<u32>, CutShort> + Send + 'static,
 ) {
     let engine = engine.clone();
     std::thread::spawn(move || loop {
         engine.apart.wait();
-        let Some(wanted) = passes.next(|| engine.apart.resting()) else {
+        let Some(next) = passes.next(|| engine.apart.resting()) else {
             return;
         };
-        match catch_unwind(AssertUnwindSafe(|| make(&engine, wanted))) {
-            Ok(pipeline) => passes.put(wanted, pipeline),
-            Err(panic) => return passes.broke(&*panic),
+        let done = catch_unwind(AssertUnwindSafe(|| match next {
+            Next::Make(wanted) => passes.put(wanted, make(&engine, wanted)),
+            Next::Time(made) => {
+                if let Ok(charges) = timed(&engine, made, &|| engine.apart.resting()) {
+                    passes.cost(made, charges);
+                }
+            }
+        }));
+        if let Err(panic) = done {
+            return passes.broke(&*panic);
         }
     });
 }

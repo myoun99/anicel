@@ -432,3 +432,11 @@ pub(crate) fn storage_format(format: wgpu::TextureFormat) -> Option<&'static str
         _ => None,
     }
 }
+
+/// The format `token` names ([`storage_format`]).
+pub(crate) fn stored_as(token: &str) -> wgpu::TextureFormat {
+    match token {
+        "bgra8unorm" => wgpu::TextureFormat::Bgra8Unorm,
+        _ => wgpu::TextureFormat::Rgba8Unorm,
+    }
+}

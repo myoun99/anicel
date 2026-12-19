@@ -8,7 +8,7 @@ use super::*;
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::composite::tests::{assert_same_at, mix, pixel_at, rig, surface, surface_on};
 use crate::kernels::composite::kept::tests::A_REST_S_FOLDS;
-use crate::kernels::composite::{NO_TILE, TILE, TILE_TEXELS, TileAt};
+use crate::kernels::composite::{Compiled, NO_TILE, TILE, TILE_TEXELS, TileAt};
 use crate::kernels::fold::Fold;
 use crate::kernels::mask::tests::masked;
 use crate::kernels::pool::folded_tests::{self, scrubbed, settled};
@@ -1154,7 +1154,8 @@ fn the_chains_made_ready_measure_the_engines_pace() {
     // SAFETY: both are live through the call.
     unsafe { gpu_engine_composite_chains(&composite, &engine) };
     assert!(engine.plugin_pace.get().is_some(), "{}", last_error());
-    assert!(composite.full_charges.get().is_some_and(|&charges| charges > 0), "{}", last_error());
+    let full = Compiled::full(None, composite.pages.per_pass());
+    assert!(composite.passes.charges(full).is_some_and(|charges| charges > 0), "{}", last_error());
     assert!(composite.passes.asked_for().is_empty(), "{:?}", composite.passes.asked_for());
 }
 

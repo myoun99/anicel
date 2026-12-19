@@ -453,8 +453,8 @@ const LAID: usize = 40;
 const LAID_OVER: usize = 128;
 
 /// 🔬What a step of a walk costs an invocation, in the charges a device's
-/// pace is measured in (mod.rs's `STEP_CHARGES`, what a walk's submits are
-/// cut by) — by name, in release, on the machine asked about:
+/// pace is measured in (step_cost.rs, what a walk's submits are cut by) —
+/// by name, in release, on the machine asked about:
 ///
 /// `cargo test --release -p gpu_engine --lib -- --ignored --nocapture what_a_laid_step_charges`
 ///
@@ -521,10 +521,6 @@ fn what_a_laid_step_charges() {
         ("outlines", |own, _| Compiled { outlined: true, ..own }),
         ("the full one", |own, widest| Compiled::full(own.surface, widest)),
     ];
-    let cut = Composite::new(engine).expect("compile the composite");
-    cut.paced(engine).unwrap_or_else(|| panic!("the full pass: {}", last_error()));
-    let charges = cut.full_charges.get().copied();
-    println!("step charges: the full one measured as the app does: {charges:?}");
     // SAFETY: the engine is live.
     unsafe { gpu_engine_timed(*engine, true) };
     for (by, holds) in passes {
@@ -561,6 +557,11 @@ fn what_a_laid_step_charges() {
             let _ = composite.pass(engine, held, ResampleModes::default());
             composite.settle();
             engine.apart.hold();
+            // Measured as the app does, and the walk cut by it.
+            let timing = Instant::now();
+            let measured = composite.charges(engine, held, &|| true).ok().flatten();
+            let timing = timing.elapsed().as_secs_f64() * 1e3;
+            composite.passes.cost(held, measured);
             let warming = Instant::now();
             while warming.elapsed() < WARM {
                 once(&composite);
@@ -569,21 +570,16 @@ fn what_a_laid_step_charges() {
             for _ in 0..TIMES {
                 once(&composite);
             }
-            let gpu = gpu_of(&took(engine)).0 / TIMES as f64;
-            if by == "the full one" {
-                // As the app cuts it, what the full pass costs measured.
-                once(&cut);
-                let told = took(engine);
-                let (all, submits) = gpu_of(&told);
-                let longest = told.lines().filter(|line| line.starts_with("gpu ")).map(|line| field(line, "longest=")).max();
-                println!(
-                    "step charges: cut by it     {name:<30} gpu {all:8.2} ms in {submits} submits · the longest {:.2} ms",
-                    longest.unwrap_or(0) as f64 / 1e3,
-                );
-            }
+            let told = took(engine);
+            let (gpu, submits) = (gpu_of(&told).0 / TIMES as f64, gpu_of(&told).1 / TIMES as u64);
+            let longest = told.lines().filter(|line| line.starts_with("gpu ")).map(|line| field(line, "longest=")).max();
+            println!(
+                "step charges: {by:<13} {name:<30} measured as the app does {:>5} in {timing:6.1} ms · cut by it in {submits} submits, the longest {:.2} ms",
+                measured.map_or("none".into(), |charges| charges.to_string()),
+                longest.unwrap_or(0) as f64 / 1e3,
+            );
             engine.apart.let_go();
             composite.settle();
-            cut.settle();
             if *steps_a_row == 0 {
                 paper_alone = gpu;
                 continue;

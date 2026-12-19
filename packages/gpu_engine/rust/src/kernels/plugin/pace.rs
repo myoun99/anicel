@@ -6,8 +6,7 @@
 //! no submit keeps the device past it however a plugin spends.
 //! A camera lens blur's gather is chunked by the same pace and budget
 //! (blur/lens.rs, lens-blur-sends-every-band-in-one-submit 2026-11-22),
-//! and a composite's walk (composite/mod.rs's `STEP_CHARGES` and what
-//! composite/full_step.rs measures, the-galaxy-loses-its-gpu-under-every-
+//! and a composite's walk (by what composite/step_cost.rs measures, the-galaxy-loses-its-gpu-under-every-
 //! onion-row-and-the-engine-stays-dead 2026-12-18 · 19).
 //!
 //! 🗣️관제 2026-11-11 11:25: measured on the device the app opened at the
