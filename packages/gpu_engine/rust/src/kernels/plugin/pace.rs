@@ -5,9 +5,9 @@
 //! share, so no submit keeps the device past it however a plugin spends.
 //! A camera lens blur's gather is chunked by the same pace and budget
 //! (blur/lens.rs, lens-blur-sends-every-band-in-one-submit 2026-11-22),
-//! and a composite's walk (composite/mod.rs's `STEP_CHARGES`, the-galaxy-
-//! loses-its-gpu-under-every-onion-row-and-the-engine-stays-dead
-//! 2026-12-18).
+//! and a composite's walk (composite/mod.rs's `STEP_CHARGES` and what
+//! composite/full_step.rs measures, the-galaxy-loses-its-gpu-under-every-
+//! onion-row-and-the-engine-stays-dead 2026-12-18 · 19).
 //!
 //! 🗣️관제 2026-11-11 11:25: measured on the device the app opened at the
 //! first plugin run of that run of the app — ⛔never as the app starts
@@ -273,8 +273,7 @@ impl Pace {
     }
 
     /// Its charge over a pixel of a full device — what a kernel's own cost
-    /// is measured against (lens.rs's `ROW_CHARGES`).
-    #[cfg(test)]
+    /// is measured against (lens.rs's `ROW_CHARGES`, composite/full_step.rs).
     pub(crate) fn pixel(&self) -> f64 {
         self.pixel
     }
@@ -284,7 +283,7 @@ impl Pace {
 /// its turns from `turns` ([`turn_time_of`]).
 fn turn_time(engine: &Engine, plugin: &Plugin, side: usize, turns: u32) -> Option<f64> {
     let mut run = runs(engine, plugin, side);
-    turn_time_of(|turns| Some(run(turns)?.min(run(turns)?)), turns)
+    turn_time_of(|turns| Some(run(turns)?.min(run(turns)?)), turns, MOST_TURNS)
 }
 
 /// The seconds a run of the probe `plugin` over a `side`-square picture
@@ -313,17 +312,27 @@ pub(super) fn runs<'a>(engine: &'a Engine, plugin: &'a Plugin, side: usize) -> i
             rows: &[],
             values: &values,
         };
-        let (gpu, own) = (GpuClock::start(engine), OwnClock::start());
-        let ran = plugin.run(engine, &frame, &mut output, u64::MAX, Batches::default())?;
-        let took = match gpu {
-            Some(gpu) => gpu.elapsed(engine)?,
-            None => own.elapsed(),
-        };
+        let (ran, took) =
+            seconds_of(engine, || plugin.run(engine, &frame, &mut output, u64::MAX, Batches::default()))?;
         match ran {
-            Ok(_) => Some(took.as_secs_f64()),
+            Ok(_) => Some(took),
             Err(_) => fail("the probe was cut"),
         }
     }
+}
+
+/// What `ran` made, and the seconds it took of the device: by the GPU's own
+/// clock where the device has one ([`GpuClock`]), else by the body's own
+/// ([`OwnClock`]) — [`runs`] has why. On the engine's thread, whose submits
+/// are its own; `ran` waits for what it submits.
+pub(crate) fn seconds_of<T>(engine: &Engine, ran: impl FnOnce() -> Option<T>) -> Option<(T, f64)> {
+    let (gpu, own) = (GpuClock::start(engine), OwnClock::start());
+    let made = ran()?;
+    let took = match gpu {
+        Some(gpu) => gpu.elapsed(engine)?,
+        None => own.elapsed(),
+    };
+    Some((made, took.as_secs_f64()))
 }
 
 /// The seconds one turn takes, `quicker` the quicker of two runs given so
@@ -331,7 +340,7 @@ pub(super) fn runs<'a>(engine: &'a Engine, plugin: &'a Plugin, side: usize) -> i
 /// once it adds [`STEP`] — a growth that added less is a run's own cost
 /// jumping, or a device still waking (🔬a fresh engine's first runs on
 /// the Surface took 4.3 ms, then 3.8 and 3.0 as their turns doubled,
-/// 2026-11-11), and the turns grow past it. At [`MOST_TURNS`], the whole
+/// 2026-11-11), and the turns grow past it. At `most` turns, the whole
 /// run's time over its turns, which is more: a pace taken too slow only
 /// makes chunks smaller.
 ///
@@ -346,7 +355,11 @@ pub(super) fn runs<'a>(engine: &'a Engine, plugin: &'a Plugin, side: usize) -> i
 /// on the engine's thread, the band's plug-in renders 0.8 to 8.6 s
 /// (a-plugin-step-is-keyed-by-a-moment-it-may-not-read). Stopped by what
 /// the growth adds: 0.053, 0.059 and 0.078 ps, 2–3 chunks.
-pub(super) fn turn_time_of(mut quicker: impl FnMut(u32) -> Option<f64>, mut turns: u32) -> Option<f64> {
+pub(crate) fn turn_time_of(
+    mut quicker: impl FnMut(u32) -> Option<f64>,
+    mut turns: u32,
+    most: u32,
+) -> Option<f64> {
     quicker(turns)?;
     let mut before = quicker(turns)?;
     loop {
@@ -356,7 +369,7 @@ pub(super) fn turn_time_of(mut quicker: impl FnMut(u32) -> Option<f64>, mut turn
         if added > STEP.as_secs_f64() {
             return Some(added / f64::from(next - turns));
         }
-        if next >= MOST_TURNS {
+        if next >= most {
             return Some(took / f64::from(next));
         }
         (turns, before) = (next, took);

@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 use super::{
     Batch, Budget, Compiled, Composite, DEPTH, KeyChain, Laid, NO_EDGE, Plan, Step,
     STEP_CHARGES, TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE, check_depth, compile,
-    compiles_apart, cut, tiles_a_submit,
+    UNTOLD_STEPS, compiles_apart, cut, tiles_a_submit,
 };
 use crate::device::{Encoding, Engine};
 use crate::kernels::blend::mode::{
@@ -278,6 +278,7 @@ fn within(pages: usize, tiles: usize) -> Budget {
         pages,
         tiles,
         levels: DEPTH,
+        full: false,
     }
 }
 
@@ -902,44 +903,81 @@ fn output_tiles_taken_a_few_at_a_time_composite_as_all_at_once() {
     }
 }
 
-// 🚨A walk goes in submits its device's pace holds (`tiles_a_submit`): no
-// submit of it lays more output tiles than one budget takes at their whole
-// share, and its pixels are a walk's in one — counted from what the engine
-// noted of its submits (submits.rs), on an engine of the test's own, so no
-// other test's are among them and the pace is the test's.
+/// The workgroups of each submit a walk of `scene` went in, as the engine
+/// noted them (submits.rs) — its pixels the same as a walk's in one.
+fn submits_of_a_walk(engine: &Engine, composite: &Composite, scene: &Scene) -> Vec<u64> {
+    let pages = scene.pool.upload(engine);
+    let before = engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+    let done = composite
+        .run(engine, &scene.plan(&pages), &scene.tiles, NO_EDGE, composite.widest())
+        .expect("composite");
+    let kept = engine.queue.submits.kept_now();
+    let walks = kept
+        .iter()
+        .filter(|submit| submit.number > before && submit.dispatches > 0)
+        .filter(|submit| submit.by.file().replace('\\', "/").ends_with("composite/mod.rs"));
+    let groups = walks.map(|submit| submit.groups).collect();
+    assert_same(&read_buffer(engine, &done.out), &widest(scene), &scene.tiles, "a walk in submits");
+    groups
+}
+
+// 🚨A walk goes in submits its device's pace holds (`tiles_a_submit`), a
+// step at what it costs the pass that lays it: by the pass that takes any
+// plan, which stands in while the plan's own compiles, at what that one was
+// measured to cost, and by its own at its own. Counted on an engine of the
+// test's own, so no other test's submits are among them and the pace is the
+// test's.
 #[test]
-fn a_walk_goes_in_submits_its_pace_holds() {
+fn a_walk_goes_in_submits_its_pace_holds_by_the_pass_that_lays_it() {
     let scene = rows();
-    let share = scene.steps.len() as f64 * f64::from(STEP_CHARGES);
+    let dearer = 4 * STEP_CHARGES;
+    let share = scene.steps.len() as f64 * f64::from(dearer);
     let a_tile = f64::from((TILE / 16) * (TILE / 16) * 16 * 16);
-    // Two tiles' and a half take the budget: the cut lands on two.
+    // Two tiles' and a half take the budget by the full pass: the cut lands
+    // on two.
     let pace = Pace::new(0.0, CHUNK_BUDGET.as_secs_f64() / (share * a_tile * 2.5));
-    assert_eq!(tiles_a_submit(pace, scene.steps.len()), 2, "⛔전제: two tiles a submit");
+    let holds = |charges| tiles_a_submit(pace, scene.steps.len(), charges);
+    assert_eq!(holds(dearer), 2, "⛔premise: two tiles a submit by the full pass");
+    assert!(holds(STEP_CHARGES) >= scene.tiles.len(), "⛔premise: one submit by its own");
     let engine = an_engine_of_its_own();
     engine.plugin_pace.set(pace).expect("a fresh engine's pace");
     let composite = Composite::new(&engine).expect("compile the composite");
-    let pages = scene.pool.upload(&engine);
-    let before = engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
-    let done = composite
-        .run(&engine, &scene.plan(&pages), &scene.tiles, NO_EDGE, composite.widest())
-        .expect("composite");
-    let walked = read_buffer(&engine, &done.out);
-    let walks: Vec<u64> = engine
-        .queue
-        .submits
-        .kept_now()
-        .iter()
-        .filter(|submit| submit.number > before && submit.dispatches > 0)
-        .filter(|submit| submit.by.file().replace('\\', "/").ends_with("composite/mod.rs"))
-        .map(|submit| submit.groups)
-        .collect();
-    assert_same(&walked, &widest(&scene), &scene.tiles, "a walk in submits");
+    composite.full_charges.set(dearer).expect("a fresh executor's");
+    engine.apart.hold();
+    let stood = submits_of_a_walk(&engine, &composite, &scene);
+    engine.apart.let_go();
     let tiles = scene.tiles.len() as u64;
-    let all: u64 = walks.iter().sum();
+    let all: u64 = stood.iter().sum();
     let a_tiles_groups = all / tiles;
-    assert_eq!(all, a_tiles_groups * tiles, "every tile's passes alike: {walks:?}");
-    assert_eq!(walks.len(), scene.tiles.len().div_ceil(2), "{walks:?}");
-    assert!(walks.iter().all(|&groups| groups <= 2 * a_tiles_groups), "{walks:?}");
+    assert_eq!(all, a_tiles_groups * tiles, "every tile's passes alike: {stood:?}");
+    assert_eq!(stood.len(), scene.tiles.len().div_ceil(2), "{stood:?}");
+    assert!(stood.iter().all(|&groups| groups <= 2 * a_tiles_groups), "{stood:?}");
+    composite.settle();
+    assert_eq!(submits_of_a_walk(&engine, &composite, &scene), [all], "its own takes the walk whole");
+}
+
+// 🚨Where what a step costs is not known — the device's pace not measured,
+// or the pass that takes any plan not — a walk goes in small submits
+// (`UNTOLD_STEPS`), never all in one: an engine opened in place of a lost
+// one is handed pictures before it is measured.
+#[test]
+fn a_walk_whose_steps_cost_is_not_known_goes_in_small_submits() {
+    let mut scene = rows();
+    // Two tiles' steps are past what one submit holds; one's are not.
+    let times = UNTOLD_STEPS / scene.steps.len() / 2 + 1;
+    scene.steps = scene.steps.repeat(times);
+    assert_eq!(UNTOLD_STEPS / scene.steps.len(), 1, "⛔premise: a tile a submit");
+    let engine = an_engine_of_its_own();
+    let composite = Composite::new(&engine).expect("compile the composite");
+    engine.apart.hold();
+    let tiles = scene.tiles.len();
+    assert_eq!(submits_of_a_walk(&engine, &composite, &scene).len(), tiles, "nothing measured");
+    // A pace that takes the whole walk at any pass's cost.
+    engine.plugin_pace.set(Pace::new(0.0, 1e-30)).expect("a fresh engine's pace");
+    assert_eq!(submits_of_a_walk(&engine, &composite, &scene).len(), tiles, "the full pass not measured");
+    composite.full_charges.set(1).expect("a fresh executor's");
+    assert_eq!(submits_of_a_walk(&engine, &composite, &scene).len(), 1, "measured");
+    engine.apart.let_go();
 }
 
 // ---- By hand ----
@@ -2208,12 +2246,12 @@ fn a_pass_is_compiled_once_for_its_output_and_modes() {
         variant: 0,
     };
     let composite = &apart().composite;
-    let (taken, binds) = composite.pass(apart().engine, own, ResampleModes::default());
+    let (taken, lays) = composite.pass(apart().engine, own, ResampleModes::default());
     assert_eq!(composite.passes.asked_for().iter().filter(|asked| **asked == own).count(), 1);
     assert_eq!(composite.fulls.outputs().iter().filter(|of| **of == own.surface).count(), 1);
     assert!(composite.fulls.cell(own.surface).get().is_some());
     assert_eq!(composite.passes.made(own), Some(taken));
-    assert_eq!(binds, 1, "its own binds the one page its plan reads");
+    assert_eq!(lays, own, "its own, binding the one page its plan reads");
 }
 
 // 🚨A pass of a plan's own is not compiled while what is compiled apart is
@@ -2245,7 +2283,8 @@ fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go
     }
     assert!(made().is_none(), "⛔not compiled while it is held");
     let given = composite.pass(&engine, own, ResampleModes::default());
-    assert!(given == (any.clone(), composite.pages.per_pass()), "the pass that takes any serves meanwhile");
+    let full = Compiled::full(None, composite.pages.per_pass());
+    assert!(given == (any.clone(), full), "the pass that takes any serves meanwhile");
     engine.apart.let_go();
     composite.settle();
     assert!(made().is_some_and(|its_own| its_own != any));
@@ -2436,15 +2475,15 @@ fn a_pass_made_that_takes_a_plan_stands_in_for_its_own_while_it_compiles() {
     let before = stood_in(&engine);
     engine.apart.hold();
     let given = composite.pass(&engine, own, ResampleModes::default());
-    assert!(given == (made(two), 2), "the one binding the fewest pages");
+    assert!(given == (made(two), two), "the one binding the fewest pages");
     assert_eq!(stood_in(&engine), before, "none stands in");
     let every_mode = Compiled { modes: ResampleModes::ALL, ..own };
-    let full = (composite.full(&engine, None), most);
+    let full = (composite.full(&engine, None), Compiled::full(None, most));
     assert!(composite.pass(&engine, every_mode, ResampleModes::default()) == full, "no pass made takes it");
     assert_eq!(stood_in(&engine), before + 1);
     engine.apart.let_go();
     composite.settle();
-    assert!(composite.pass(&engine, own, ResampleModes::default()) == (made(own), 1), "its own once made");
+    assert!(composite.pass(&engine, own, ResampleModes::default()) == (made(own), own), "its own once made");
 }
 
 // A pass a surface is shown by asks, behind it, for the one like it that
@@ -2481,7 +2520,7 @@ fn a_shown_pass_readies_the_one_that_reads_every_camera_mode() {
     assert_eq!(composite.passes.asked_for(), [wider, camera, shown], "behind it");
     let made = composite.passes.made(camera).expect("made");
     let bilinear = Compiled { modes: turned(ResampleMode::Bilinear), ..shown };
-    assert!(composite.pass(engine, bilinear, ResampleModes::default()) == (made, 1), "it stands in");
+    assert!(composite.pass(engine, bilinear, ResampleModes::default()) == (made, camera), "it stands in");
     let tiles = Compiled { surface: None, ..shown };
     let _ = composite.pass(engine, tiles, ResampleModes::default());
     composite.settle();
@@ -2522,7 +2561,7 @@ fn a_pass_readies_the_one_that_binds_a_page_more() {
         let made = composite.passes.made(grown).expect("made behind it at the rest");
         let before = stood_in(&engine);
         engine.apart.hold();
-        assert!(composite.pass(&engine, grown, ResampleModes::default()) == (made, 2), "{surface:?}: its own, made");
+        assert!(composite.pass(&engine, grown, ResampleModes::default()) == (made, grown), "{surface:?}: its own, made");
         assert_eq!(stood_in(&engine), before, "{surface:?}: none stands in");
         engine.apart.let_go();
         composite.settle();
@@ -3779,7 +3818,7 @@ fn a_composite_switched_to_its_window_asks_for_its_pass_with_it() {
     // modes of the two made that take it —, not the full one.
     let made_without = own.composite.passes.made(without).expect("its own without the window");
     let given = own.composite.pass(engine, with, ResampleModes::default());
-    assert!(given == (made_without, without.pages), "its own without it stands in");
+    assert!(given == (made_without, without), "its own without it stands in");
     let _asks = show();
     own.composite.settle();
     let on = show();

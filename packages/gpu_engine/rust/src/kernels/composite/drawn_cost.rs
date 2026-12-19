@@ -56,6 +56,8 @@ fn galaxy_screen(engine: &Engine) -> wgpu::Texture {
 #[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
 fn what_a_screen_drawn_from_its_sheet_costs() {
     let Rig { engine, composite } = rig();
+    // As the app's is before it shows anything (picture_cost.rs).
+    composite.paced(engine).expect("the pace");
     let budget = composite.widest();
     let info = engine.adapter.get_info();
     println!("drawn cost: {} ({:?}), {} × {}", info.name, info.backend, SCREEN.0, SCREEN.1);
@@ -236,6 +238,8 @@ fn millis(took: Duration) -> f64 {
 #[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
 fn what_a_played_frame_holds_the_engine_s_thread_for() {
     let Rig { engine, composite } = rig();
+    // As the app's is before it shows anything (picture_cost.rs).
+    composite.paced(engine).expect("the pace");
     let budget = composite.widest();
     let info = engine.adapter.get_info();
     println!("played cost: {} ({:?})", info.name, info.backend);

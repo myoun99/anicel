@@ -42,13 +42,15 @@ use crate::device::{Engine, gpu_engine_timed, gpu_engine_took};
 use crate::last_error;
 use crate::kernels::blend::mode::NORMAL;
 use crate::kernels::composite::tests::{Rig, rig, row, with_map};
-use crate::kernels::composite::{Placed, Plan, Step, TILE, TILE_BYTES, TileAt, TileSet, WHOLE};
+use crate::kernels::composite::{
+    Compiled, Composite, DEPTH, Placed, Plan, Step, TILE, TILE_BYTES, TileAt, TileSet, WHOLE,
+};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::effects::{MATRIX_WORDS, matrix_words};
 use crate::kernels::fold::cost::KINDS;
 use crate::kernels::fold::tests::tile_of;
 use crate::kernels::plugin::Pace;
-use crate::kernels::shared::{ResampleMap, ResampleMode, tiles_a_page, words_buffer};
+use crate::kernels::shared::{ResampleMap, ResampleMode, ResampleModes, tiles_a_page, words_buffer};
 
 /// Cut 346's canvas (CSM 14 sk).
 const CANVAS: (u32, u32) = (4904, 2796);
@@ -258,16 +260,18 @@ fn middle(mut times: Vec<f64>) -> f64 {
 fn gpu_of(told: &str) -> (f64, u64) {
     let (mut micros, mut times) = (0u64, 0u64);
     for line in told.lines().filter(|line| line.starts_with("gpu ")) {
-        let field = |name: &str| {
-            line.split_whitespace()
-                .find_map(|word| word.strip_prefix(name))
-                .and_then(|n| n.parse::<u64>().ok())
-                .unwrap_or(0)
-        };
-        micros += field("micros=");
-        times += field("times=");
+        micros += field(line, "micros=");
+        times += field(line, "times=");
     }
     (micros as f64 / 1e3, times)
+}
+
+/// The number `line` gives after `name`.
+fn field(line: &str, name: &str) -> u64 {
+    line.split_whitespace()
+        .find_map(|word| word.strip_prefix(name))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0)
 }
 
 fn took(engine: &Engine) -> String {
@@ -293,6 +297,9 @@ struct Scene<'a> {
 #[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
 fn what_a_picture_made_at_the_canvas_costs() {
     let Rig { engine, composite } = rig();
+    // As the app's is before it shows anything: not measured, a walk goes in
+    // small submits (mod.rs's `Composite::a_submit`).
+    composite.paced(engine).unwrap_or_else(|| panic!("the pace: {}", last_error()));
     let info = engine.adapter.get_info();
     println!(
         "picture cost: {} ({:?}), {} × {}, {} tiles a page",
@@ -436,28 +443,34 @@ fn what_a_picture_made_at_the_canvas_costs() {
     unsafe { gpu_engine_timed(*engine, false) };
 }
 
+/// The rows [`what_a_laid_step_charges`] lays: enough that what they add
+/// is past what the GPU's clock wanders by — 🔬five added nothing it could
+/// tell on an RTX 4080 (12-18: 1.15 ms with them, 1.23 without).
+const LAID: usize = 40;
+
+/// The output tiles it lays them over: few enough that the pass that takes
+/// any plan is through them in a moment on the slowest device asked.
+const LAID_OVER: usize = 128;
+
 /// 🔬What a step of a walk costs an invocation, in the charges a device's
 /// pace is measured in (mod.rs's `STEP_CHARGES`, what a walk's submits are
 /// cut by) — by name, in release, on the machine asked about:
 ///
 /// `cargo test --release -p gpu_engine --lib -- --ignored --nocapture what_a_laid_step_charges`
 ///
-/// The GPU's clock over a picture of [`CANVAS`] made as playback's warming
-/// makes one, by [`A_WALK`] tiles a walk, under the paper and [`LAID`]
-/// rows — [`ROWS`] rows' tiles, read again and again — three ways — as they are, posed as the BG is ([`posed`]), and each
-/// closed where it is through a tint as an onion skin is (an open, the
-/// row, a close in place: three steps a row) —: what each adds over the
-/// paper alone, a step's share of it over a pixel, against the pace
-/// (`Pace::of`).
-/// The rows [`what_a_laid_step_charges`] lays: enough that what they add
-/// is past what the GPU's clock wanders by — 🔬five added nothing it could
-/// tell on an RTX 4080 (12-18: 1.15 ms with them, 1.23 without).
-const LAID: usize = 40;
-
+/// The GPU's clock over [`LAID_OVER`] tiles of a picture under the paper
+/// and [`LAID`] rows — [`ROWS`] rows' tiles, read again and again — three
+/// ways — as they are, posed as the BG is ([`posed`]), and each closed
+/// where it is through a tint as an onion skin is (an open, the row, a
+/// close in place: three steps a row) —: what each adds over the paper
+/// alone, a step's share of it over a pixel, against the pace
+/// (`Pace::of`). Each by its plan's own pass, by one that holds more than
+/// the plan asks in one thing alone, and by the one that takes any plan:
+/// what stands in is one of these ([`Composite::pass`]).
 #[test]
 #[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
 fn what_a_laid_step_charges() {
-    let Rig { engine, composite } = rig();
+    let Rig { engine, .. } = rig();
     let pace = Pace::of(engine).unwrap_or_else(|| panic!("the pace: {}", last_error()));
     let info = engine.adapter.get_info();
     println!("step charges: {} ({:?}), {pace:?}", info.name, info.backend);
@@ -488,29 +501,35 @@ fn what_a_laid_step_charges() {
         ("rows posed", 1, laid().map(|set| with_map(set, posed(), WHOLE, NORMAL)).collect()),
         ("rows closed in place, tinted", 3, laid().flat_map(in_place).collect()),
     ];
-    let tiles = tiles_over(canvas);
-    let onto_pages: Vec<wgpu::Buffer> = (0..tiles.len().div_ceil(A_WALK))
-        .map(|_| {
-            engine.device().create_buffer(&wgpu::BufferDescriptor {
-                label: Some("a picture's page"),
-                size: A_WALK as u64 * TILE_BYTES,
-                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            })
-        })
-        .collect();
-    let places: Vec<TileAt> =
-        (0..tiles.len()).map(|at| TileAt { page: (at / A_WALK) as u16, slot: (at % A_WALK) as u16 }).collect();
+    let tiles: Vec<(i32, i32)> = tiles_over(canvas).into_iter().take(LAID_OVER).collect();
+    let pixels = (tiles.len() as u64 * u64::from(TILE * TILE)) as f64;
+    let onto_pages = [engine.device().create_buffer(&wgpu::BufferDescriptor {
+        label: Some("a picture's page"),
+        size: LAID_OVER as u64 * TILE_BYTES,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })];
+    let at: Vec<TileAt> = (0..tiles.len()).map(|slot| TileAt { page: 0, slot: slot as u16 }).collect();
+    type Holds = fn(Compiled, usize) -> Compiled;
+    let passes: [(&str, Holds); 8] = [
+        ("its own", |own, _| own),
+        ("every page", |own, widest| Compiled { pages: widest, ..own }),
+        ("every level", |own, _| Compiled { levels: DEPTH, ..own }),
+        ("every mode", |own, _| Compiled { modes: ResampleModes::ALL, ..own }),
+        ("the mask", |own, _| Compiled { masked: true, ..own }),
+        ("every blend", |own, _| Compiled { normal: false, ..own }),
+        ("outlines", |own, _| Compiled { outlined: true, ..own }),
+        ("the full one", |own, widest| Compiled::full(own.surface, widest)),
+    ];
+    let cut = Composite::new(engine).expect("compile the composite");
+    cut.paced(engine).unwrap_or_else(|| panic!("the full pass: {}", last_error()));
+    let charges = cut.full_charges.get().copied();
+    println!("step charges: the full one measured as the app does: {charges:?}");
     // SAFETY: the engine is live.
     unsafe { gpu_engine_timed(*engine, true) };
-    let mut gpu = [0.0; 4];
-    // 🚨EACH WAY BY ITS OWN PASS, as `what_a_picture_made_at_the_canvas_costs`
-    // times its scenes: the first round asks for each.
-    for said in [false, true] {
-        if said {
-            composite.settle();
-        }
-        for (at, (name, _, rows)) in ways.iter().enumerate() {
+    for (by, holds) in passes {
+        let mut paper_alone = 0.0;
+        for (name, steps_a_row, rows) in &ways {
             let steps = [std::slice::from_ref(&paper), rows].concat();
             let plan = Plan {
                 pages: &pages,
@@ -523,38 +542,61 @@ fn what_a_laid_step_charges() {
                 stamps: None,
                 variant: 0,
             };
-            let once = || {
-                for (walk, at) in tiles.chunks(A_WALK).zip(places.chunks(A_WALK)) {
-                    let onto = Placed { pages: &onto_pages, at };
-                    composite
-                        .run_onto(engine, &plan, walk, canvas, onto, composite.widest())
-                        .unwrap_or_else(|| panic!("{name}: {}", last_error()));
-                }
-                engine.wait().expect("wait for the GPU");
+            let once = |composite: &Composite| {
+                let onto = Placed { pages: &onto_pages, at: &at };
+                composite
+                    .run_onto(engine, &plan, &tiles, canvas, onto, composite.widest())
+                    .unwrap_or_else(|| panic!("{name} by {by}: {}", last_error()));
+                engine.wait().unwrap_or_else(|| panic!("{name} by {by}: {}", last_error()));
             };
+            // What the plan asks for, asked of a composite of its own.
+            let asked = Composite::new(engine).expect("compile the composite");
+            once(&asked);
+            let own = *asked.passes.asked_by_plans().last().expect("a pass asked for");
+            asked.settle();
+            // The pass timed is the one pass made that takes the plan: the
+            // plan's own is held back from being compiled.
+            let composite = Composite::new(engine).expect("compile the composite");
+            let held = holds(own, composite.pages.per_pass());
+            let _ = composite.pass(engine, held, ResampleModes::default());
+            composite.settle();
+            engine.apart.hold();
             let warming = Instant::now();
             while warming.elapsed() < WARM {
-                once();
+                once(&composite);
             }
             let _ = took(engine);
             for _ in 0..TIMES {
-                once();
+                once(&composite);
             }
-            gpu[at] = gpu_of(&took(engine)).0 / TIMES as f64;
+            let gpu = gpu_of(&took(engine)).0 / TIMES as f64;
+            if by == "the full one" {
+                // As the app cuts it, what the full pass costs measured.
+                once(&cut);
+                let told = took(engine);
+                let (all, submits) = gpu_of(&told);
+                let longest = told.lines().filter(|line| line.starts_with("gpu ")).map(|line| field(line, "longest=")).max();
+                println!(
+                    "step charges: cut by it     {name:<30} gpu {all:8.2} ms in {submits} submits · the longest {:.2} ms",
+                    longest.unwrap_or(0) as f64 / 1e3,
+                );
+            }
+            engine.apart.let_go();
+            composite.settle();
+            cut.settle();
+            if *steps_a_row == 0 {
+                paper_alone = gpu;
+                continue;
+            }
+            let a_step = (gpu - paper_alone) / 1e3 / (LAID * steps_a_row) as f64 / pixels;
+            println!(
+                "step charges: {by:<13} {name:<30} gpu {gpu:8.2} ms (paper {paper_alone:6.2}) · a step {a_step:e} s a pixel · {:.0} charges",
+                a_step / pace.pixel(),
+            );
         }
     }
     // SAFETY: the engine is live.
     unsafe { gpu_engine_timed(*engine, false) };
-    let pixels = (tiles.len() as u64 * u64::from(TILE * TILE)) as f64;
-    for (at, (name, steps_a_row, _)) in ways.iter().enumerate().skip(1) {
-        let a_step = (gpu[at] - gpu[0]) / 1e3 / (LAID * steps_a_row) as f64 / pixels;
-        println!(
-            "step charges: {name:<30} gpu {:7.2} ms (paper {:6.2}) · a step {a_step:e} s a pixel · {:.0} charges",
-            gpu[at],
-            gpu[0],
-            a_step / pace.pixel(),
-        );
-    }
 }
 
 /// Every tile the pixels `extent`, [left, top, right, bottom), meet, row

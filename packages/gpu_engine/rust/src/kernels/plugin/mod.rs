@@ -37,7 +37,7 @@ use crate::kernels::shared::{
     Encoded, chunks, encode, fits, le_bytes, le_words, pipeline_or_why, plane, whole, words_buffer,
 };
 
-pub(crate) use pace::{Batches, CHUNK_BUDGET, Chunked, Pace, batched_then};
+pub(crate) use pace::{Batches, CHUNK_BUDGET, Chunked, Pace, batched_then, seconds_of, turn_time_of};
 pub(crate) use tiles::Tiled;
 use tiles::Tiles;
 

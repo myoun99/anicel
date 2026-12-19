@@ -31,7 +31,7 @@ use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::{KEYS_PER_RUN, KeyRun, MATRIX_WORDS, matrix_words};
 use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::dab::abi::told_body;
-use crate::kernels::plugin::{Pace, PluginMade};
+use crate::kernels::plugin::PluginMade;
 use crate::kernels::pool::{Lying, Pool, Stamps, Taken, Weighs, told_by};
 use crate::kernels::shared::{Counted, ResampleMap, ResampleMode, words_buffer};
 use crate::platform::surface_format;
@@ -1443,9 +1443,10 @@ pub unsafe extern "C" fn gpu_engine_composite_showing(engine: *const Engine, bgr
 /// Makes the effect chains ready for their first run, on the calling
 /// thread: their blurs compiled if they are not — waited for where another
 /// thread is at it ([`Composite::chains`]) — and the engine's pace, which
-/// their lens blur and plug-ins cut their work by, measured if it is not
-/// ([`Pace::of`]). An app asks off the thread its frames are built on, and
-/// runs no plan that names a chain before this has returned.
+/// their lens blur, plug-ins and a walk cut their work by, measured if it
+/// is not, with what a step costs the pass that takes any plan
+/// ([`Composite::paced`]). An app asks off the thread its frames are built
+/// on, and runs no plan that names a chain before this has returned.
 ///
 /// 🚨THE PACE IS MEASURED HERE, NOT UNDER A CHAIN'S FIRST RUN (브러시/렌더링
 /// 2026-12-09, card a-frame-picture-compose-holds-the-engine-thread-300-ms):
@@ -1467,9 +1468,10 @@ pub unsafe extern "C" fn gpu_engine_composite_chains(composite: *const Composite
     let (composite, engine) = unsafe { (&*composite, &*engine) };
     engine.on_thread(|| {
         composite.chains(engine);
-        // None where the device refused the probe: a chain's run asks again
-        // and says why, as it compiles what was left uncompiled.
-        let _ = Pace::of(engine);
+        // None where the device refused a probe: a chain's run asks again
+        // and says why, as it compiles what was left uncompiled, and a walk
+        // goes in small submits (`Composite::a_submit`).
+        let _ = composite.paced(engine);
     })
 }
 

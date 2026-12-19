@@ -521,10 +521,10 @@ fn probe_runs(
 
 #[test]
 fn a_probe_is_paced_by_what_its_turns_add_not_by_its_runs_own_cost() {
-    use super::pace::turn_time_of;
+    use super::pace::{MOST_TURNS, turn_time_of};
     let turn = 1e-6;
     let (runs, asked) = probe_runs(0.010, turn);
-    let paced = turn_time_of(runs, 256).expect("measured");
+    let paced = turn_time_of(runs, 256, MOST_TURNS).expect("measured");
     // ↩️Stopped once a run passed 10 ms, a doubling's 2 ms jump over 512
     // turns: 4.9 µs a turn.
     assert!((paced / turn - 1.0).abs() < 0.25, "{paced:e} s a turn, for {turn:e}");
@@ -539,10 +539,10 @@ fn a_probe_is_paced_by_what_its_turns_add_not_by_its_runs_own_cost() {
 fn a_probe_whose_turns_never_add_enough_is_paced_at_the_most_turns() {
     use super::pace::{MOST_TURNS, turn_time_of};
     let (runs, asked) = probe_runs(0.010, 0.0);
-    let paced = turn_time_of(runs, 1 << 12).expect("measured");
+    let paced = turn_time_of(runs, 1 << 12, MOST_TURNS).expect("measured");
     assert_eq!(asked.borrow().last(), Some(&MOST_TURNS));
     assert_eq!(paced, 0.012 / f64::from(MOST_TURNS), "the whole run over its turns: slower, never quicker");
-    let failed = turn_time_of(|_| None, 1 << 12);
+    let failed = turn_time_of(|_| None, 1 << 12, MOST_TURNS);
     assert_eq!(failed, None, "a run the device did not make measures nothing");
 }
 

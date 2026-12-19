@@ -77,6 +77,7 @@ pub(crate) mod drawn;
 mod drawn_cost;
 #[cfg(test)]
 mod first_run_cost;
+mod full_step;
 #[cfg(test)]
 mod drawn_tests;
 #[cfg(test)]
@@ -911,6 +912,9 @@ pub(crate) struct Budget {
     pub(crate) pages: usize,
     pub(crate) tiles: usize,
     pub(crate) levels: usize,
+    /// Whether the pass that takes any plan lays it, its own neither asked
+    /// for nor waited for: how that pass is timed (full_step.rs).
+    pub(crate) full: bool,
 }
 
 /// What a step a walk lays costs an invocation, in the charges a device's
@@ -930,9 +934,23 @@ pub(crate) struct Budget {
 /// more per charge on a step (the Galaxy Tab's to be measured).
 const STEP_CHARGES: u32 = 361;
 
+/// The steps one submit lays, counted once for each output tile it lays
+/// them over, where what a step costs is not known: the pace or the pass
+/// that takes any plan not measured yet ([`Composite::paced`]).
+///
+/// 🚨SMALL TILL MEASURED (관제 2026-12-19, the card below: 「안 잰 동안에는
+/// 작게 자른다」) — ↩️one submit then, however much it laid: the frames made
+/// ahead start once the composite is compiled, the pace measured with the
+/// chains' kernels after it, so an engine opened in place of a lost one was
+/// handed whole pictures by its full pass in one submit each. 🔬The Galaxy
+/// Tab S9 Ultra's full pass lays these in some 150 ms at its dearest: a
+/// device ten times slower is still under the ~2 s a driver waits.
+const UNTOLD_STEPS: usize = 512;
+
 /// The output tiles one submit of a walk of `steps` steps holds at `pace`:
 /// as many as the device finishes within the budget, every invocation of
-/// their workgroups laying every step at [`STEP_CHARGES`] — one at least.
+/// their workgroups laying every step at `charges` — what one costs the
+/// pass that lays it ([`Composite::a_submit`]) — one at least.
 ///
 /// 🚨ONE LAW FOR WHAT ONE SUBMIT HOLDS (shared/dispatch.rs's `chunks`, 🗣️
 /// an-endless-plugin-stalls-the-app-Q19, 유저 2026-11-10 「그리기를 덩어리로
@@ -943,8 +961,8 @@ const STEP_CHARGES: u32 = 361;
 /// skin closed in place, a frame's picture kept one walk 1.46 s on the GPU
 /// (공통 12-18 16:21, the engine timed — `composite/mod.rs`'s `run_onto`),
 /// and the device was lost under such frames (12-17).
-fn tiles_a_submit(pace: Pace, steps: usize) -> usize {
-    let share = u32::try_from(steps).unwrap_or(u32::MAX).saturating_mul(STEP_CHARGES);
+fn tiles_a_submit(pace: Pace, steps: usize, charges: u32) -> usize {
+    let share = u32::try_from(steps).unwrap_or(u32::MAX).saturating_mul(charges);
     let side = TILE / 16;
     let groups = pace.chunk(share, 16 * 16) / u64::from(side * side);
     usize::try_from(groups).unwrap_or(usize::MAX).max(1)
@@ -1452,6 +1470,9 @@ pub(crate) struct Composite {
     /// named a chain (11-07), and a plan run before they stand still
     /// compiles them where it runs, as this crate's tests do.
     chain: OnceLock<Chain>,
+    /// What a step costs the pass that takes any plan, in the pace's charges
+    /// (full_step.rs), once measured.
+    full_charges: OnceLock<u32>,
     /// Whether its passes read what a workgroup's tent taps reach of a row
     /// once, into a window the workgroup shares (composite.wgsl's
     /// `stage_row`) — off till [`Composite::window`] says otherwise.
@@ -1522,6 +1543,7 @@ impl Composite {
             pages,
             onto,
             chain: OnceLock::new(),
+            full_charges: OnceLock::new(),
             windowed: AtomicBool::new(false),
         };
         let shown = format.filter(|&format| stores(engine, format)).and_then(storage_format);
@@ -1570,6 +1592,7 @@ impl Composite {
             pages: self.pages.per_pass(),
             tiles: usize::MAX,
             levels: DEPTH,
+            full: false,
         }
     }
 
@@ -1921,12 +1944,12 @@ impl Composite {
         engine: &Engine,
         wanted: Compiled,
         once_moved: ResampleModes,
-    ) -> (wgpu::ComputePipeline, usize) {
+    ) -> (wgpu::ComputePipeline, Compiled) {
         engine.apart.works();
         let widest = self.pages.per_pass();
         let full = Compiled::full(wanted.surface, widest);
         if wanted == full {
-            return (self.full(engine, wanted.surface), widest);
+            return (self.full(engine, wanted.surface), full);
         }
         let (made, begins) = self.passes.asked(wanted);
         let camera = Compiled { modes: wanted.modes.and(ResampleModes::CAMERA), ..wanted };
@@ -1945,13 +1968,13 @@ impl Composite {
             self.apart.begin(engine);
         }
         if let Some(made) = made {
-            return (made, wanted.pages);
+            return (made, wanted);
         }
         if let Some((taking, made)) = self.passes.taking(wanted) {
-            return (made, taking.pages);
+            return (made, taking);
         }
         engine.compiles.stood_in();
-        (self.full(engine, wanted.surface), widest)
+        (self.full(engine, wanted.surface), full)
     }
 
     /// The pass for `surface`'s output that takes any plan
@@ -2377,6 +2400,23 @@ impl Composite {
         self.chains(engine).run(engine, self, stored, under, chained.rect, &ops)
     }
 
+    /// The output tiles one submit holds of a walk of `steps` steps that
+    /// `lays` lays ([`tiles_a_submit`]): a step at what it costs that pass —
+    /// the one that takes any plan, or a plan's own, or one like it that
+    /// stands in —, or [`UNTOLD_STEPS`]' worth where that is not known.
+    ///
+    /// ↩️Every pass's step at a plan's own ([`STEP_CHARGES`]) till
+    /// 2026-12-19: the full one's submits, meant to keep the device 100 ms,
+    /// kept the Galaxy Tab 423 and 751 (공통 12-18).
+    fn a_submit(&self, engine: &Engine, lays: Compiled, steps: usize) -> usize {
+        let full = lays == Compiled::full(lays.surface, self.pages.per_pass());
+        let charges = if full { self.full_charges.get().copied() } else { Some(STEP_CHARGES) };
+        match (Pace::known(engine), charges) {
+            (Some(pace), Some(charges)) => tiles_a_submit(pace, steps, charges),
+            _ => (UNTOLD_STEPS / steps.max(1)).max(1),
+        }
+    }
+
     /// [`Composite::walk`] from the steps as `lay` laid them.
     fn walk_laid(
         &self,
@@ -2420,7 +2460,11 @@ impl Composite {
         let modes = written.modes;
         let wanted =
             Compiled { surface, modes, levels, masked, windowed, normal, outlined, pages, variant };
-        let (pipeline, binds) = self.pass(engine, wanted, written.once_moved);
+        let (pipeline, lays) = if budget.full {
+            (self.full(engine, surface), Compiled::full(surface, self.pages.per_pass()))
+        } else {
+            self.pass(engine, wanted, written.once_moved)
+        };
         let pipeline = &pipeline;
         // The stack is kept between passes only; one pass keeps none.
         let kept = batches[..batches.len() - 1]
@@ -2440,12 +2484,9 @@ impl Composite {
         if let Target::Tiles(_) = target {
             chunk = chunk.min(tiles_a_page(engine)?);
         }
-        // What one submit holds ([`tiles_a_submit`]), where the device's
-        // pace is measured — a run no more.
-        let a_submit = Pace::known(engine).map(|pace| tiles_a_submit(pace, laid.len()));
-        if let Some(most) = a_submit {
-            chunk = chunk.min(most);
-        }
+        // A run no more than one submit holds.
+        let a_submit = self.a_submit(engine, lays, laid.len());
+        chunk = chunk.min(a_submit);
         if chunk == 0 {
             return fail("a budget of no tiles a pass");
         }
@@ -2544,7 +2585,7 @@ impl Composite {
         let mut in_submit = 0;
         for ((run, bound_onto), rows) in runs.into_iter().zip(bands) {
             let (first_tile, chunk_tiles) = (run.start, run.len());
-            if a_submit.is_some_and(|most| in_submit > 0 && in_submit + chunk_tiles > most) {
+            if in_submit > 0 && in_submit + chunk_tiles > a_submit {
                 encoding.submit_now();
                 in_submit = 0;
             }
@@ -2566,7 +2607,7 @@ impl Composite {
                     let mut bound = whole(&[(1, &steps), (2, &work)]);
                     bound.push(wgpu::BindGroupEntry { binding: 0, resource: own });
                     let pages = batch.pages.iter().map(|&page| &plan.pages[usize::from(page)]);
-                    bound.extend(self.pages.entries(pages).into_iter().take(binds));
+                    bound.extend(self.pages.entries(pages).into_iter().take(lays.pages));
                     match target {
                         Target::Placed(onto) => {
                             let on = bound_onto.iter().map(|&page| &onto.pages[usize::from(page)]);

@@ -509,6 +509,7 @@ fn chains_run_innermost_first() {
         pages: 1,
         tiles: 1,
         levels: 2,
+        full: false,
     };
     let cut = laying.composited(&chains, &steps, None, narrowest);
     assert!(cut.as_ref() == Some(&got), "cut into passes");
@@ -689,6 +690,7 @@ fn a_buffer_closed_as_a_row_that_moves_nothing_lays_its_picture_as_the_row() {
         pages: 1,
         tiles: 1,
         levels: 2,
+        full: false,
     };
     let chains = held_chain(None, false);
     // Its own column of two; then the output's first tile alone, and its
