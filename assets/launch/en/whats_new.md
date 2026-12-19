@@ -11,6 +11,7 @@
 - **The conte sheet follows the playhead** — The "Conte Sheet" panel turns to the page of the cell the playhead is on and washes that cell's cut name and time in a light accent colour, as the timesheet does its current row (the picture is left clear). It does so during playback too. The "Timesheet" panel now works the same way and follows when nothing is playing as well. Both move only when the playhead comes onto another page or cut, so scrolling to another page during playback is no longer undone at once.
 - **PSD in "Save as"** — The image formats of "Save as" are now those of the export window's "Image" tab, so a frame can be saved as a PSD too. The PSD keeps the frame's rows as separate layers, and anything it could not hold is told once it is saved.
 - **The keys of tool modifiers can be changed** — The "Keyboard shortcuts" window now lists, under "Canvas" › "Tools" › "Tool modifiers", "Constrain (one way · 45° · ratio)", "Add to the selection", "Subtract from the selection", "Scale from the far corner", "Draw from the centre" and "Grab the text box while typing", and every tool follows the keys set there. A key held before you press belongs to the canvas (pan, rotate, eyedropper); one pressed while you drag belongs to the tool. So under "TVPaint based" Alt pans the canvas even with a selection, move or shape tool in hand, and under the other presets you subtract from a selection by pressing Alt after the drag has begun ("TVPaint based" has no key for subtracting).
+- **Pick the "1-finger drag" as you get started** — The "Getting started" window of the first launch now ends with "1-finger drag", under "Canvas touch". Pick "Touch drawing" there to draw with a finger right away, without a pen. It still starts as "Flip (frames / layers)", and can be changed later in Preferences, under "Input".
 - **Told when a drawing cannot be read, and read again** — When a saved drawing cannot be read (its file was deleted, or another program is holding it), "Drawing not read" and how many stand at the foot of the canvas, and the app keeps reading again until it can. Drawing on such a drawing opens a window to choose from "Read again", "Load the last saved", "Restore from history", "Reset" and "Cancel". During an export you choose between "Read again" and "Export without it", and what was left out is told when the export ends.
 - **Open a .anicel by double-clicking it in Windows Explorer** — With Anicel from the Microsoft Store, double-clicking a .anicel file in Explorer now opens it (in the window already open, if there is one). ARM64 PCs now get an app built for ARM64.
 
@@ -27,10 +28,12 @@
 - **Lighter drawing and playback** — The screen stalls for less time at the first stroke after the app starts, and there is less waiting as the pen lifts. Cuts whose camera zooms or moves play more lightly too. Picking a row or a frame redraws only what changed, not the whole timeline or conte panel, and entering a cut for the first time no longer stalls as long to work out its playback-ready bar.
 - **The app stays usable while a large camera lens blur is worked out** — Camera Lens Blur is now worked out a little at a time, so a large radius no longer freezes the app meanwhile. The picture before it stays up until it is done.
 - **Less memory while dragging an effect's value** — Dragging the value of a blur or another effect for a while used to leave a picture of every value passed in memory; now only the current value's is kept.
-- **The AE Script export tells you what it left out** — What could not be carried to After Effects, such as plug-ins, cel numbers and a layer's clipping, and any blend mode replaced by the nearest one, are told with the layer's name when the export ends.
+- **The AE Script export tells you what it left out** — What could not be carried to After Effects, such as plugins, cel numbers and a layer's clipping, and any blend mode replaced by the nearest one, are told with the layer's name when the export ends.
 - **A window closes the moment you press outside it** — Pressing outside a window or a list of buttons closes it at once, and so does a drag begun outside. The export window opens on the tab you last had open.
 - **One button to search the "Keyboard shortcuts" window by key** — Searching by key is now one button beside the search field: the key you are looking for is written on it, and pressing it lets the key go. Action names keep enough room not to fold over several lines, and the list scrolls sideways when the app's window is narrow.
 - **Permission windows on iPhone, iPad and Mac in the app's five languages** — The text asking for the microphone, camera or photos now follows the device's language, in Japanese, Korean, English, French or Simplified Chinese. It was in English only.
+- **Told when a plugin needs a newer Anicel** — Installing a plugin that needs a later Anicel than this one now tells you which version it works from.
+- **Android: 64-bit devices only** — From 1.0.1 the app cannot be installed on 32-bit Android devices.
 
 ## Fixed
 
@@ -39,7 +42,9 @@
 - On Windows, TIFF pictures can now be imported, viewed and used as a brush tip. None of them would open.
 - On Android, a movie kept inside the project file now shows its picture. It used to show blank. Very small movies (such as 64×48) open too.
 - On Android tablets, the canvas no longer goes out on a frame with many onion skins on. Too much work was handed to the GPU at once; it is now split up.
-- On Android, an effect plug-in the device cannot build no longer takes the canvas down with it. You are told why it cannot be used.
+- On Android, an effect plugin the device cannot build no longer takes the canvas down with it. You are told why it cannot be used.
+- "Fill" now reads a drawing with a plugin on it just as the screen shows it. It read the drawing as it was before the plugin, and stopped somewhere other than the lines you see.
+- Strokes drawn one after another on a frame with a slow plugin now appear as you go on. None of them showed until your hand stopped.
 - On Galaxy Tab, wide blurs and large brushes with a picture tip now come out the same every time. Some pixels used to change a little each time they were drawn again.
 - Looping a cut with a long movie on it no longer slows down. Frames used to drop after about 20 seconds.
 - Playback now runs with a timesheet, conte sheet or viewer laid on the floor. The play button lit up, but playback stood on its first frame.
