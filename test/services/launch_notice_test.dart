@@ -179,12 +179,15 @@ void main() {
 
   // 🗣️유저 2026-12-19 (whats-new-for-1-0-1-Q1): 「그 기기의 이야기만」.
   group('what is new is told of the device it opens on', () {
+    // 🗣️유저 2026-12-20 (the-news-shows-pictures-and-a-draft-the-user-
+    // publishes): the pictures are the site's.
     const news = '''
 ## What's new
 
 ## New
 
 - **A window from Windows Explorer** — From the Microsoft Store.
+  ![The window](the-window.png)
 
 ## Fixed
 
@@ -193,6 +196,8 @@ void main() {
 - On Linux, such sounds play.
   They were silent.
 - A window closes as you press outside. It did not on Android.
+  ![Before](the-press-before.png)
+  ![Now](the-press-now.png)
 ''';
     const everywhere =
         '- A window closes as you press outside. It did not on Android.\n';

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/services/whats_new_text.dart'
-    show kChangedByFeedbackHeadings;
+    show isPictureLine, kChangedByFeedbackHeadings;
 
 import '../../tool/store_notes.dart';
 import '../helpers/project_scratch_folder.dart';
@@ -198,6 +198,34 @@ void main() {
         ].indexOf(head),
     };
     expect(places.values.toSet(), anyOf({0}, {-1}), reason: '$places');
+  });
+
+  // 🗣️유저 2026-12-20 (the-news-shows-pictures-and-a-draft-the-user-
+  // publishes): 「최대한 그림자료로도 보여주고싶거든?」.
+  test('every language shows the same pictures under the same items', () {
+    Map<int, List<String>> picturesOf(String language) {
+      final pictures = <int, List<String>>{};
+      var item = 0;
+      for (final line in File(
+        'assets/launch/$language/whats_new.md',
+      ).readAsLinesSync()) {
+        if (line.startsWith('- ')) {
+          item += 1;
+        } else if (isPictureLine(line)) {
+          (pictures[item] ??= []).add(line.split('](').last);
+        }
+      }
+      return pictures;
+    }
+
+    final languages = kStoreLanguages.keys.toList();
+    for (final language in languages.skip(1)) {
+      expect(
+        picturesOf(language),
+        picturesOf(languages.first),
+        reason: language,
+      );
+    }
   });
 
   test("what the round writes from every language's own what's new fits "

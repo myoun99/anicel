@@ -8,6 +8,11 @@
 /// the files whole. ↩️Till then the notice told every platform's news on
 /// each of them: an iPad read "On Android, …".
 ///
+/// ⚠️AND ONLY THE SITE SHOWS THE PICTURES (유저 2026-12-20, the-news-shows-
+/// pictures-and-a-draft-the-user-publishes): a line `![what it shows]
+/// (name.png)` under an item is the site's — its `launch.js` draws it —,
+/// the app and the stores are told the words.
+///
 /// Plain Dart: the tool reads it with no Flutter beside it.
 library;
 
@@ -35,8 +40,8 @@ enum WhatsNewPlatform {
   bool tells(String head) =>
       values.every((other) => other == this || !other.isNamedIn(head));
 
-  /// [whatsNew] with the items of other platforms out — and a section whose
-  /// items all were, its heading with them.
+  /// [whatsNew] with the pictures out, and the items of other platforms —
+  /// and a section whose items all were, its heading with them.
   String toldOf(String whatsNew) => [
     for (final section in _sectionsOf(whatsNew)) ...?_toldOfSection(section),
   ].join('\n');
@@ -57,11 +62,15 @@ enum WhatsNewPlatform {
       } else if (line.trim().isEmpty) {
         leavingOut = false;
       }
-      if (!leavingOut) told.add(line);
+      if (!leavingOut && !isPictureLine(line)) told.add(line);
     }
     return hadItems && !tellsOne ? null : told;
   }
 }
+
+/// Whether [line] is a picture's, which the site draws and the app leaves
+/// out.
+bool isPictureLine(String line) => line.trimLeft().startsWith('![');
 
 /// [whatsNew]'s lines, a section at a time: each opens on its `## ` line,
 /// and what stands before the first is one too.
