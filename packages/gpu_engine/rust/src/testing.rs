@@ -465,8 +465,8 @@ pub(crate) fn took_once(engine: &Engine, ahead: &dyn Fn(), own: &dyn Fn()) -> Op
     clock.elapsed(engine)
 }
 
-/// How many pairs a test's GPU clock reads at the most for one to hold
-/// ([`one_pair_holds`]), and how long it waits after one that does not.
+/// How many pairs of the GPU's times a test reads at the most for one to
+/// hold ([`one_pair_holds`]), and how long it waits after one that does not.
 pub(crate) const PAIRS: usize = 32;
 const PAUSE: std::time::Duration = std::time::Duration::from_millis(50);
 

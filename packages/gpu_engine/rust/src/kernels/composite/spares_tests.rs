@@ -23,7 +23,7 @@ use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::chain::{ChainRead, Chained, MapTiles, Op, Put, tiles_of};
 use crate::kernels::pool::Pictures;
 use crate::kernels::shared::ResampleMap;
-use crate::testing::{an_engine_of_its_own, first_engine};
+use crate::testing::{an_engine_of_its_own, first_engine, last_error};
 
 // A spare is its holders' — handed to no other while one of them lives, a
 // clone being one more — and, let go of by the last, taken again where it
@@ -310,7 +310,8 @@ impl Own<'_> {
     fn run(&self, laying: &Laying, chains: &[Chained], steps: &[Step]) -> Vec<u8> {
         let plan = laying.plan(chains, steps, None);
         let budget = self.composite.widest();
-        let done = self.composite.run(self.engine, &plan, &TILES, NO_EDGE, budget).expect("run");
+        let done = self.composite.run(self.engine, &plan, &TILES, NO_EDGE, budget);
+        let done = done.unwrap_or_else(|| panic!("run: {}", last_error()));
         self.engine.read_buffer(&done.out).expect("read back")
     }
 

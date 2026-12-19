@@ -2071,6 +2071,9 @@ impl OwnClock {
 /// probe a third slower, 0.94–1.19 ps: the GPU's own work went slower so.
 pub(crate) struct GpuClock {
     time: Arc<GpuTime>,
+    /// What each of its submits' stamps read, as it is told
+    /// ([`GpuTime::told`]).
+    told: mpsc::Receiver<Option<Duration>>,
     /// The clock it was started inside of, on again once it is read.
     outer: Option<Arc<GpuTime>>,
     here: std::marker::PhantomData<*const ()>,
@@ -2081,22 +2084,41 @@ impl GpuClock {
     /// has no clock.
     pub(crate) fn start(engine: &Engine) -> Option<Self> {
         engine.queue.clock.as_ref()?;
-        let time = Arc::<GpuTime>::default();
+        let (tell, told) = mpsc::channel();
+        let time = Arc::new(GpuTime { stamped: AtomicUsize::new(0), tell });
         let outer = GPU_CLOCKED.with(|clocked| clocked.replace(Some(time.clone())));
-        Some(Self { time, outer, here: std::marker::PhantomData })
+        Some(Self { time, told, outer, here: std::marker::PhantomData })
     }
 
     /// What the GPU took of the submits made here since it was started,
     /// once their stamps are read — waited for where some are not yet;
     /// none where one could not be read (the last error says why).
+    ///
+    /// ⚠️Past the wait each is waited for till it is told, as a read's map
+    /// is ([`answered`]): whichever thread polls the device next takes up
+    /// what the GPU is through with and tells it after, so a poll of another
+    /// caller's may have them in hand still as this body's comes back.
+    /// ↩️One look after the wait, till 2026-12-19, took them for unread.
     pub(crate) fn elapsed(self, engine: &Engine) -> Option<Duration> {
-        if self.time.out.load(Ordering::Acquire) > 0 {
-            engine.wait()?;
+        let mut took = Duration::ZERO;
+        let mut waited = false;
+        for _ in 0..self.time.stamped.load(Ordering::Acquire) {
+            let told = match self.told.try_recv() {
+                Ok(told) => told,
+                Err(_) => {
+                    if !waited {
+                        engine.wait()?;
+                        waited = true;
+                    }
+                    self.told.recv_timeout(WAIT_LIMIT).ok().flatten()
+                }
+            };
+            let Some(told) = told else {
+                return fail("the GPU's clock went unread for a submit of the body's");
+            };
+            took += told;
         }
-        if self.time.out.load(Ordering::Acquire) > 0 || self.time.unread.load(Ordering::Acquire) {
-            return fail("the GPU's clock went unread for a submit of the body's");
-        }
-        Some(Duration::from_nanos(self.time.nanos.load(Ordering::Acquire)))
+        Some(took)
     }
 }
 
@@ -2107,34 +2129,24 @@ impl Drop for GpuClock {
     }
 }
 
-/// What the GPU took of a body's submits, as their stamps are read
+/// What the GPU took of a body's submits, told as their stamps are read
 /// ([`GpuClock`]).
-#[derive(Default)]
 struct GpuTime {
-    nanos: AtomicU64,
-    /// Its submits stamped whose stamps are not read yet.
-    out: AtomicUsize,
-    /// Whether the stamps of one of them could not be read.
-    unread: AtomicBool,
+    /// Its submits stamped: each is told of once.
+    stamped: AtomicUsize,
+    tell: mpsc::Sender<Option<Duration>>,
 }
 
 impl GpuTime {
     /// A submit of its body's stamped, to be told of ([`Self::told`]).
     fn stamped(&self) {
-        self.out.fetch_add(1, Ordering::AcqRel);
+        self.stamped.fetch_add(1, Ordering::AcqRel);
     }
 
     /// What the GPU took of a submit stamped — none where its stamps
-    /// could not be read.
+    /// could not be read. Nothing where the body asks no more.
     fn told(&self, took: Option<Duration>) {
-        match took {
-            Some(took) => {
-                let nanos = u64::try_from(took.as_nanos()).unwrap_or(u64::MAX);
-                self.nanos.fetch_add(nanos, Ordering::AcqRel);
-            }
-            None => self.unread.store(true, Ordering::Release),
-        }
-        self.out.fetch_sub(1, Ordering::AcqRel);
+        let _ = self.tell.send(took);
     }
 }
 
@@ -4557,6 +4569,30 @@ mod tests {
         }
         assert_eq!(clock.elapsed(&engine), None);
         assert!(last_error().contains("went unread"), "{}", last_error());
+    }
+
+    // The thread whose poll took a submit's stamps up tells them after it:
+    // another caller's may be at that yet as the body's own wait is back.
+    // Told here by a thread that takes a while, of a submit never made.
+    #[test]
+    fn a_body_s_gpu_clock_waits_for_stamps_told_after_its_wait_is_back() {
+        use super::GpuClock;
+        use std::time::Duration;
+        let engine = crate::testing::an_engine_of_its_own();
+        let Some(clock) = GpuClock::start(&engine) else {
+            return;
+        };
+        let (soon, late) = (Duration::from_millis(1), Duration::from_millis(2));
+        clock.time.stamped();
+        clock.time.told(Some(soon));
+        clock.time.stamped();
+        let time = clock.time.clone();
+        let teller = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            time.told(Some(late));
+        });
+        assert_eq!(clock.elapsed(&engine), Some(soon + late), "{}", last_error());
+        teller.join().expect("told");
     }
 
     // What an encoding holds is submitted where its body says, all of it
