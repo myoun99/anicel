@@ -233,6 +233,15 @@ constexpr wchar_t kEngineContextRestoredMessage[] =
     L"FlutterWindowsEglContextRestored";
 constexpr char kEngineToldOfALoss[] = "FlutterDesktopGLContextWasLost";
 constexpr UINT kEngineAnswersWithin = 8000;
+// 🚨WHETHER A DRAW ON A LOST CONTEXT ENDS THE DRAW ALONE, asked of the engine
+// by a name it exports: the engine Anicel builds (patch 0014), where such a
+// draw is told as a picture that could not be made. Flutter's own has no such
+// name and ends the process at it, so Dart draws its pixel there only while
+// the screen rests (lib/src/ui/screen_canary.dart, askAfterAnAnswer).
+// test/architecture/a_lost_screen_is_heard_from_the_runner_test.dart reads
+// both names.
+constexpr char kScreenOutlivesALoss[] = "outlivesALoss";
+constexpr char kEngineOutlivesALoss[] = "FlutterDesktopOutlivesALostGLContext";
 // The timer that waits for the answer.
 constexpr UINT_PTR kEngineAnswerTimer = 0x154;
 
@@ -447,17 +456,28 @@ UINT EngineContextRestoredMessage() {
   return message;
 }
 
+// What the engine exports by |name| — null where it has none: what only the
+// engine Anicel builds exports, Flutter's own has not.
+FARPROC FromTheEngine(const char* name) {
+  const HMODULE engine = ::GetModuleHandleW(L"flutter_windows.dll");
+  return engine == nullptr ? nullptr : ::GetProcAddress(engine, name);
+}
+
 // The engine's door to be told of a loss (kEngineToldOfALoss) — null where
 // the engine does not restore, Flutter's own among them.
 using TellTheEngine = void (*)();
 TellTheEngine EngineThatRestores() {
-  static const TellTheEngine tell = [] {
-    const HMODULE engine = ::GetModuleHandleW(L"flutter_windows.dll");
-    return engine == nullptr ? nullptr
-                             : reinterpret_cast<TellTheEngine>(
-                                   ::GetProcAddress(engine, kEngineToldOfALoss));
-  }();
+  static const TellTheEngine tell =
+      reinterpret_cast<TellTheEngine>(FromTheEngine(kEngineToldOfALoss));
   return tell;
+}
+
+// Whether the engine says a draw on a lost context ends that draw alone
+// (kEngineOutlivesALoss).
+bool EngineOutlivesALoss() {
+  const auto says =
+      reinterpret_cast<bool (*)()>(FromTheEngine(kEngineOutlivesALoss));
+  return says != nullptr && says();
 }
 
 // Says on |channel| by |method| that the screen went: the reason and the
@@ -834,6 +854,11 @@ void FlutterWindow::ListenForTheScreen() {
         if (call.method_name() == kScreenStands) {
           result->Success(flutter::EncodableValue(
               screen_watch_ != nullptr && screen_watch_->Stands()));
+          return;
+        }
+        // No words: the engine, asked by what it exports.
+        if (call.method_name() == kScreenOutlivesALoss) {
+          result->Success(flutter::EncodableValue(EngineOutlivesALoss()));
           return;
         }
         const auto* said =

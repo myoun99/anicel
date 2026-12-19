@@ -214,9 +214,13 @@ void main() {
     );
     expect(
       sourceBodyOf(source, 'TellTheEngine EngineThatRestores()'),
+      contains('FromTheEngine(kEngineToldOfALoss)'),
+    );
+    expect(
+      sourceBodyOf(source, 'FARPROC FromTheEngine('),
       stringContainsInOrder([
         '::GetModuleHandleW(L"flutter_windows.dll")',
-        '::GetProcAddress(engine, kEngineToldOfALoss)',
+        '::GetProcAddress(engine, name)',
       ]),
     );
     expect(
@@ -275,6 +279,45 @@ void main() {
         'flutter::EncodableValue(static_cast<int64_t>(seen_at))',
         'flutter::EncodableValue(std::string(said_by))',
         'flutter::EncodableValue(static_cast<int64_t>(stood_at))',
+      ]),
+    );
+  });
+
+  // 🗣️관제 2026-12-19 (board a-real-gpu-reset-ends-the-app-before-its-
+  // save-window): the pixel asked where a loss is likely is asked of no
+  // engine that would end the process by it — one place answers which it is.
+  test('the runner says whether a draw on a lost context ends the draw '
+      'alone, by the name patch 0014 has the engine export', () {
+    expect(
+      source,
+      contains(
+        'kScreenOutlivesALoss[] = "${LostScreen.outlivesALossMethod}";',
+      ),
+    );
+    final name = RegExp(
+      r'kEngineOutlivesALoss\[\] =\s*"(\w+)";',
+    ).firstMatch(source)?[1];
+    expect(name, isNotNull, reason: 'premise: the runner names it');
+    expect(
+      File(
+        'tool/flutter_engine/3.47.4/'
+        '0014-impeller-gles-a-pass-that-cannot-be-encoded-ends-its-picture-'
+        'not-the-process.patch',
+      ).readAsStringSync(),
+      contains('+FLUTTER_EXPORT bool $name(void);'),
+    );
+    expect(
+      sourceBodyOf(source, 'bool EngineOutlivesALoss()'),
+      stringContainsInOrder([
+        'FromTheEngine(kEngineOutlivesALoss)',
+        'return says != nullptr && says();',
+      ]),
+    );
+    expect(
+      sourceBodyOf(source, 'void FlutterWindow::ListenForTheScreen()'),
+      stringContainsInOrder([
+        'if (call.method_name() == kScreenOutlivesALoss) {',
+        'EncodableValue(EngineOutlivesALoss())',
       ]),
     );
   });

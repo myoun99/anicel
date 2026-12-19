@@ -879,6 +879,10 @@ class GpuEngine {
   bool doneWithin(Duration bound) =>
       !_closed && rust.doneWithin(_engine, bound.inMicroseconds);
 
+  /// Told how each wait on this isolate went as the GPU finished it
+  /// ([done]), whoever asked it and on whichever engine.
+  static void Function(GpuWaited waited)? heardDone;
+
   /// How the wait [wait] went where it finished — taken
   /// (rust/src/device.rs, `gpu_engine_done_waited`).
   GpuWaited? _waitedOf(int wait) => _closed
@@ -901,7 +905,11 @@ class GpuEngine {
         finished,
       ) {
         if (finished) {
-          asked.ended.complete(asked.engine._waitedOf(wait));
+          final waited = asked.engine._waitedOf(wait);
+          asked.ended.complete(waited);
+          if (waited != null) {
+            heardDone?.call(waited);
+          }
         } else {
           asked.ended.completeError(GpuRefused(asked.engine._whyNotDone(wait)));
         }

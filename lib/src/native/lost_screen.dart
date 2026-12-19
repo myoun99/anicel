@@ -80,6 +80,7 @@ abstract final class LostScreen {
   static const endMethod = 'end';
   static const standsMethod = 'stands';
   static const pixelNotSaidMethod = 'pixelNotSaid';
+  static const outlivesALossMethod = 'outlivesALoss';
 
   /// The screen's device gone, once it went this run — null till then.
   static ValueListenable<ScreenGone?> get went => _went;
@@ -182,6 +183,18 @@ abstract final class LostScreen {
       return await channel.invokeMethod<bool>(standsMethod) ?? false;
     } on MissingPluginException {
       return null;
+    }
+  }
+
+  /// Whether a draw on a screen's context that was lost ends that draw and
+  /// not the process: the engine Anicel builds says so by a name the runner
+  /// looks up in it (patch 0014). ⛔False of Flutter's own, and where no
+  /// runner watches: nothing there vouches for such a draw.
+  static Future<bool> outlivesALoss() async {
+    try {
+      return await channel.invokeMethod<bool>(outlivesALossMethod) ?? false;
+    } on MissingPluginException {
+      return false;
     }
   }
 
