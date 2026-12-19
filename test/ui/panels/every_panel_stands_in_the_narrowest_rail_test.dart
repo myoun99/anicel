@@ -71,12 +71,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: HomePage(layoutStore: store)),
     );
-    for (var beat = 0; beat < 40 && grip.evaluate().isEmpty; beat += 1) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump();
-    }
+    await settleAsync(tester, () => grip.evaluate().isNotEmpty);
     await tester.pumpAndSettle();
     expect(grip, findsOneWidget, reason: '⛔premise: the group is open');
   }
