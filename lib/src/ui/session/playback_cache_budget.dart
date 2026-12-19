@@ -221,8 +221,22 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
   ///
   /// Asked of the one picture ([FramePictures.wantedWithin]): the window is
   /// walked as far as the step that wants it, and whole only for one no
-  /// step does.
-  void letGoUnwanted(FramePictureKey key) {
+  /// step does — its frames read first, over turns: a shot follows an edit,
+  /// which let go of every frame read ([FramePictures.readAhead]). Asked
+  /// once they are, so it goes a few turns after.
+  Future<void> letGoUnwanted(FramePictureKey key) async {
+    if (_run.demand case final demand?) {
+      await _run.pictures.readAhead(
+        demand,
+        room: bytes,
+        toCome: _toCome,
+        until: key,
+        aside: () async {
+          await stepAside();
+          return true;
+        },
+      );
+    }
     final demand = _run.demand;
     if (demand == null ||
         !_run.pictures.wantedWithin(
@@ -243,6 +257,21 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
         within: this.bytes,
         wantedAt: _wantedAt(),
       );
+
+  @override
+  Future<bool> readAhead({
+    required int bytes,
+    required int from,
+    required Future<bool> Function() aside,
+  }) async => switch (_run.demand) {
+    final demand? => await _run.pictures.readAhead(
+      demand,
+      room: this.bytes,
+      toCome: (bytes: bytes, from: from),
+      aside: aside,
+    ),
+    null => true,
+  };
 
   @override
   void letGoPastTheWindow({
@@ -408,8 +437,8 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
   /// cut, the one its next learning goes by ([_learnOne]).
   final Map<CutId, ({Cut cut, int start, int end})> _toLearn = {};
 
-  /// The structure the bars did not find learned, learned a chunk at a time
-  /// between frames.
+  /// The structure the bars did not find learned, learned a turn's work at a
+  /// time between frames.
   ///
   /// 🗣️opening-a-cut-holds-the-ui-before-the-band-starts-Q1 = later (유저
   /// 2026-12-18): a bar's ask lays no tree — see
@@ -420,17 +449,26 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
     pass: _learnOne,
   );
 
-  /// One chunk learned, after a step aside — the frame that asked goes out
-  /// first — and the bars told ([readinessMoved]). An ask learned whole
-  /// goes.
+  /// A turn's work learned, after a step aside — the frame that asked goes
+  /// out first — and the bars told of a chunk it made whole
+  /// ([readinessMoved]). An ask learned whole goes.
   Future<bool> _learnOne() async {
     await stepAside();
     final MapEntry(key: id, value: (:cut, :start, :end)) = _toLearn.entries
         .first;
-    if (learnCompositeStructureIn(cut, start: start, end: end)) {
-      _structureLearned.value += 1;
-    } else {
-      _toLearn.remove(id);
+    final turn = TurnOfWork();
+    switch (learnCompositeStructureIn(
+      cut,
+      start: start,
+      end: end,
+      enough: () => turn.isSpent,
+    )) {
+      case StructureLearning.nothingLeft:
+        _toLearn.remove(id);
+      case StructureLearning.underWay:
+        break;
+      case StructureLearning.aChunk:
+        _structureLearned.value += 1;
     }
     return true;
   }

@@ -422,8 +422,10 @@ Future<GpuShown> _oneShot(
     // goes ([PlaybackCacheBudget.letGoUnwanted]) — the shot's hold on it
     // released ([FramePictures.pictureOf]), whatever became of the shot.
     if (picture != null) {
-      session.playbackRig.playbackCache.letGoUnwanted(
-        pictures.keyOfStack(nodes, frame, page: page),
+      unawaited(
+        session.playbackRig.playbackCache.letGoUnwanted(
+          pictures.keyOfStack(nodes, frame, page: page),
+        ),
       );
       picture.release();
     }

@@ -88,11 +88,11 @@ Future<List<PlacedTile>> strokeLandedOverTurns(
 
 /// The dabs [strokeLandedOverTurns] piles in one turn: some 2 ms of this
 /// isolate's on the main PC, where a stroke's 2,000–3,400 took 6–16 —
-/// their tips made ([_tipsMadeOverTurns]).
+/// their tips made ([_tipsMadeOverTurns]): what a [TurnOfWork] takes.
 const _pilesOfATurn = 512;
 
 /// [dabs]' tips made ([brushDabTipGeometry]) before one of them is piled,
-/// [_aTurnsWork] of this isolate's at a time, a turn apart.
+/// a turn's work ([TurnOfWork]) at a time.
 ///
 /// 🔬A tip's tables are made the first time its size is laid
 /// ([RoundTipProfile]), and a stroke laid with no pen can reach a new size
@@ -103,19 +103,15 @@ const _pilesOfATurn = 512;
 /// (≤ 5 px, read by area) 0.2–1 ms each and a larger one's some 4 µs.
 /// Made here, the piles find every one made.
 Future<void> _tipsMadeOverTurns(List<BrushDab> dabs) async {
-  final turn = Stopwatch()..start();
+  final turn = TurnOfWork();
   for (final dab in dabs) {
-    if (turn.elapsedMicroseconds >= _aTurnsWork) {
+    if (turn.isSpent) {
       await stepAside();
-      turn.reset();
+      turn.anew();
     }
     brushDabTipGeometry(dab);
   }
 }
-
-/// The microseconds of this isolate's [_tipsMadeOverTurns] takes in one
-/// turn: the figure [_pilesOfATurn] was chosen to keep a turn's piles to.
-const _aTurnsWork = 2000;
 
 /// [stroke] laid over [surface] by the rasterizer that shows a stroke: its
 /// dabs piled, then laid once — the one laying both doors take.

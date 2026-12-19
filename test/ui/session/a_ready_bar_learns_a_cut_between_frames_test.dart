@@ -13,6 +13,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/playback/cut_composite_structure.dart';
+import 'package:anicel/src/services/step_aside.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/playback_cache_budget.dart';
 
@@ -21,7 +22,7 @@ import '../../helpers/draw_on_current_frame.dart' show inkCel;
 /// 🗣️opening-a-cut-holds-the-ui-before-the-band-starts-Q1 = later (유저
 /// 2026-12-18): a ready bar's ask lays no tree. The bar a cut is first
 /// stood on says the tail past its drawings at once, and learns the rest a
-/// chunk at a time between frames — a stretch of nothing between two
+/// turn's work at a time between frames — a stretch of nothing between two
 /// blocks turns ready a few frames late. 🔬Why: the bars learned the window
 /// in their paint, 18% of the frame that first stood on a cut (main PC,
 /// profile, S5_BA cuts 352 · 353 · 354).
@@ -115,6 +116,42 @@ void main() {
 
     expect(debugCompositeStructureFramesResolved - laid, 30);
     expect(heard, greaterThan(0), reason: 'the bars are told to read again');
+    expect(budget.playbackReadyRuns(0, 40), [theHole, theTail]);
+  });
+
+  // 🔬2026-12-19, main PC, profile, S5_BA cut 354 stood on for the first
+  // time: learned a chunk in one go, the event loop stopped 20–23 ms a chunk.
+  test('🚨a turn learns no more than its work, and the bars are told once '
+      'the chunk is whole', () async {
+    final wasWork = aTurnsWork;
+    final wasAside = stepsAsideToTheEventLoop;
+    aTurnsWork = Duration.zero;
+    stepsAsideToTheEventLoop = true;
+    addTearDown(() {
+      aTurnsWork = wasWork;
+      stepsAsideToTheEventLoop = wasAside;
+    });
+    final s = session();
+    addTearDown(s.dispose);
+    final budget = budgetOf(s);
+    var heard = 0;
+    budget.readinessMoved.addListener(() => heard += 1);
+    expect(budget.playbackReadyRuns(0, 40), [theTail]);
+
+    var laid = debugCompositeStructureFramesResolved;
+    final first = laid;
+    final turns = <int>[];
+    while (heard == 0) {
+      await Future<void>.delayed(Duration.zero);
+      turns.add(debugCompositeStructureFramesResolved - laid);
+      laid = debugCompositeStructureFramesResolved;
+      if (heard == 0) {
+        expect(budget.playbackReadyRuns(0, 40), [theTail]);
+      }
+    }
+    expect(laid - first, 30);
+    // Two of its turns at most between two of these.
+    expect(turns.every((learned) => learned <= 2), isTrue, reason: '$turns');
     expect(budget.playbackReadyRuns(0, 40), [theHole, theTail]);
   });
 

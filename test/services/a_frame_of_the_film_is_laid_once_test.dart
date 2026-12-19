@@ -44,7 +44,8 @@ void main() {
 
   test('a frame whose spans were found is read from the same laying', () {
     final held = cut();
-    while (learnCompositeStructureIn(held, start: 0, end: 8)) {}
+    while (learnCompositeStructureIn(held, start: 0, end: 8) !=
+        StructureLearning.nothingLeft) {}
     final (:spans, learned: _) = knownCompositeStructureSpansIn(
       held,
       start: 0,

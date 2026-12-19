@@ -39,8 +39,8 @@ import 'cut_frame_composite_spans.dart';
 /// a cut stood on for the first time learned every chunk of the window
 /// there: 18% of that frame (main PC, profile, S5_BA cuts 352 · 353 · 354,
 /// first stands of 125–149 ms). Learning is the asker's to put off now: a
-/// bar draws what is known and learns the rest a chunk at a time between
-/// frames. So a stretch that shows nothing between two blocks turns ready
+/// bar draws what is known and learns the rest between frames. So a
+/// stretch that shows nothing between two blocks turns ready
 /// a few frames late on a cut's first stand. ↩️Every ask learned what it
 /// asked about before it answered.
 ///
@@ -57,14 +57,36 @@ knownCompositeStructureSpansIn(
   Cut? before,
 }) => _tableOf(cut, before: before).knownIn(start, end);
 
-/// Learns ONE chunk of [cut]'s frames in `[start, end)` that was not learned
-/// yet — the work [knownCompositeStructureSpansIn] leaves to its asker.
-/// False when every chunk there is learned already.
-bool learnCompositeStructureIn(
+/// Learns on the first chunk of [cut]'s frames in `[start, end)` that is not
+/// learned yet — the work [knownCompositeStructureSpansIn] leaves to its
+/// asker — till it is whole, or [enough] says so first: at least one frame
+/// of it, kept for the next learning to go on from.
+///
+/// 🚨A CHUNK IS NO ONE TURN'S WORK (card opening-a-cut-holds-the-ui-before-
+/// the-band-starts): a learner of the app's says [enough] once its turn is
+/// spent (`TurnOfWork`). ↩️It learned the 64 frames in one go — 🔬main PC,
+/// profile, S5_BA cut 354 (37 rows) stood on for the first time,
+/// 2026-12-19: as many stops of the event loop of 20–23 ms as it has chunks.
+StructureLearning learnCompositeStructureIn(
   Cut cut, {
   required int start,
   required int end,
-}) => _tableOf(cut).learnOneIn(start, end);
+  bool Function() enough = _never,
+}) => _tableOf(cut).learnOn(start, end, enough);
+
+bool _never() => false;
+
+/// What a learning came to ([learnCompositeStructureIn]).
+enum StructureLearning {
+  /// Every chunk there was learned already.
+  nothingLeft,
+
+  /// Some of a chunk's frames: nothing more is said of them yet.
+  underWay,
+
+  /// A chunk is whole, and said from now on.
+  aChunk,
+}
 
 _StructureTable _tableOf(Cut cut, {Cut? before}) => _tables[cut] ??=
     _StructureTable(cut, carried: before == null ? null : _tables[before]);
@@ -108,6 +130,10 @@ class _StructureTable {
   /// The chunks this cut has learned.
   final Map<int, List<CutFrameCompositeSpan>> _chunks = {};
 
+  /// The spans of each chunk learned in part, from its first frame on: the
+  /// last ends where the learning goes on ([learnOn]).
+  final Map<int, List<CutFrameCompositeSpan>> _begun = {};
+
   /// The chunks of the cut it was before an edit — what is said of a chunk
   /// till this one learns it ([knownCompositeStructureSpansIn]'s `before`).
   final Map<int, List<CutFrameCompositeSpan>> _carried;
@@ -136,25 +162,39 @@ class _StructureTable {
     }
   }
 
-  bool learnOneIn(int start, int end) {
+  StructureLearning learnOn(int start, int end, bool Function() enough) {
     for (final index in _chunksIn(start, end)) {
       if (!_chunks.containsKey(index)) {
-        _chunks[index] = _learn(index);
-        return true;
+        return _learn(index, enough);
       }
     }
-    return false;
+    return StructureLearning.nothingLeft;
   }
 
-  List<CutFrameCompositeSpan> _learn(int index) {
-    final from = index * _chunkFrames;
-    final to = math.min(from + _chunkFrames, _extent);
-    _framesResolved += to - from;
-    return computeCutFrameCompositeSpans(
-      cut: cut,
-      frames: (startIndex: from, endIndexExclusive: to),
-      revisionOf: _noRevision,
-    );
+  StructureLearning _learn(int index, bool Function() enough) {
+    final spans = _begun[index] ??= [];
+    final to = math.min((index + 1) * _chunkFrames, _extent);
+    var at = spans.lastOrNull?.endExclusive ?? index * _chunkFrames;
+    do {
+      joinCompositeSpan(
+        spans,
+        start: at,
+        endExclusive: at + 1,
+        signature: computeCutFrameCompositeSignature(
+          cut: cut,
+          frameIndex: at,
+          revisionOf: _noRevision,
+        ),
+      );
+      _framesResolved += 1;
+      at += 1;
+    } while (at < to && !enough());
+    if (at < to) {
+      return StructureLearning.underWay;
+    }
+    _chunks[index] = spans;
+    _begun.remove(index);
+    return StructureLearning.aChunk;
   }
 
   ({List<CutFrameCompositeSpan> spans, bool learned}) knownIn(
@@ -170,23 +210,11 @@ class _StructureTable {
       if (clippedFrom >= clippedTo) {
         return;
       }
-      final last = spans.isEmpty ? null : spans.last;
-      if (last != null &&
-          last.endExclusive == clippedFrom &&
-          last.signature == structure) {
-        spans.last = CutFrameCompositeSpan(
-          start: last.start,
-          endExclusive: clippedTo,
-          signature: structure,
-        );
-        return;
-      }
-      spans.add(
-        CutFrameCompositeSpan(
-          start: clippedFrom,
-          endExclusive: clippedTo,
-          signature: structure,
-        ),
+      joinCompositeSpan(
+        spans,
+        start: clippedFrom,
+        endExclusive: clippedTo,
+        signature: structure,
       );
     }
 

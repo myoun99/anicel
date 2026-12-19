@@ -27,3 +27,26 @@ Future<void> stepAside() => stepsAsideToTheEventLoop
 /// panel tests, 2026-12-17). A test of the turns sets it.
 @visibleForTesting
 bool stepsAsideToTheEventLoop = !underFlutterTest;
+
+/// ONE TURN'S WORK of something done over turns: spent ([isSpent]) once
+/// [aTurnsWork] of this isolate's time went to it, and taken [anew] after
+/// the step aside between two.
+///
+/// 🚨Written once, when the third appeared (3의 규칙, 2026-12-19). A
+/// stroke's tips were made so by hand (`strokeLandedOverTurns`); a cut's
+/// structure learned (`learnCompositeStructureIn`) and a demand's frames
+/// read (`FramePictures.readAhead`) were each a count of frames a turn —
+/// and a frame is a tenth of a millisecond in one cut and one in the next.
+final class TurnOfWork {
+  final _clock = Stopwatch()..start();
+
+  bool get isSpent => _clock.elapsed >= aTurnsWork;
+
+  void anew() => _clock.reset();
+}
+
+/// What a [TurnOfWork] may take of this isolate — small beside a frame, so
+/// the one that waits for it still goes out in time. A test of the turns
+/// sets it: at zero, each is one piece of work.
+@visibleForTesting
+Duration aTurnsWork = const Duration(milliseconds: 2);
