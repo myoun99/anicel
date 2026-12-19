@@ -1,0 +1,77 @@
+import '../../models/camera_instruction.dart';
+
+/// The camerawork the Toei digital timesheet knows, in the program's own
+/// order: an XDTS names a term by its word here, a TDTS by its place —
+/// counted from 0.
+///
+/// 🚨A WORD THAT IS NOT IN HERE IS NO TERM TO IT, spelled however close:
+/// 「PAN (A→B)」 — and 「DF(強)」 — came out there as a fade-in's wedge with no
+/// name on it (관제 2026-12-20, the program itself, v3.8.0, card our-xdts-
+/// reads-wrong-in-the-toei-timesheet-app).
+///
+/// 🔎Read off the program's menu 2026-12-19 (card a-digital-timesheet-comes-
+/// in-and-goes-out-whole), four of them by saving a sheet as well: PAN 12 ·
+/// BL K 29 · Rack Focus 34 · DF1 39. The nine samples bear out 4 · 12 where
+/// their handwriting says the term, and remaping's `lib_TDTS.js`
+/// (kiyo-nekomataya/remaping) counts the same.
+const List<String> digitalSheetTerms = [
+  'FI', 'FO', 'WI', 'WO', 'OL', //
+  'CAM SHAKE S', 'CAM SHAKE M', 'CAM SHAKE L', //
+  'TU', 'TB', 'ZI', 'ZO', //
+  'PAN', 'PAN UP', 'PAN DOWN', 'TILT', 'FOLLOW', //
+  'CU', 'CD', 'DOLLY', 'MULTI', 'Fairing', 'SL', 'Strobo1', //
+  'Rotate TU', 'Rotate TB', 'Handy S', 'Handy M', 'Handy L', //
+  'BL K', 'W K', 'SUBLINA', 'TFlash', 'HI CON', 'Rack Focus', //
+  'OverEX', 'UnderEX', 'ParsSL', 'JumpSL', //
+  'DF1', 'DF2', 'DF3', 'Fog1', 'Fog2', 'Fog3', //
+  'BOKEH S', 'BOKEH M', 'BOKEH L', //
+  'FIX', 'PAN TU', 'PAN TB', 'FollowPan', 'Rolling', 'Q TU', 'Q TB', //
+  'Focus IN', 'Focus Out', 'WaveGlass S', 'WaveGlass M', 'WaveGlass L', //
+  'Wipe', 'IrisIN', 'IrisOut', 'Insert', 'CutIN', //
+  'Blur1', 'Blur2', 'Blur3', 'WipeIN', 'Bar', 'D TU', 'D TB', 'Tuke Pan', //
+];
+
+/// The word of [digitalSheetTerms] each standard term is
+/// ([CameraInstructionSet.standard], by its id — never renamed).
+const Map<String, String> _termById = {
+  'fi': 'FI',
+  'fo': 'FO',
+  'wi': 'WI',
+  'wo': 'WO',
+  'ol': 'OL',
+  'tu': 'TU',
+  'tb': 'TB',
+  'pan': 'PAN',
+  'follow': 'FOLLOW',
+  'sl': 'SL',
+  'fix': 'FIX',
+  'qtu': 'Q TU',
+  'qtb': 'Q TB',
+  'wipe': 'Wipe',
+};
+
+/// The effects it names by how strongly they are laid: 1 · 2 · 3 is its 弱 ·
+/// 中 · 強 (its own words, 2026-12-19), which is a block's own strength. S.I
+/// has no word in it.
+///
+/// 🗣️a-timesheet-exports-as-tdts-Q2 (유저 2026-12-18 → c): 「tdts는 to_ai
+/// 폴더에 넣어놧는데 그거로 단계 유추하고, 기본 c방식으로」 — the terms the
+/// list names as they are, and the levels where they can be told. ↩️No level
+/// was written till the program was read: none of the nine samples has one.
+const Map<String, String> _leveledTermById = {
+  'df': 'DF',
+  'fog': 'Fog',
+  'blur': 'Blur',
+};
+
+/// The word of [digitalSheetTerms] [event]'s mark is — or what it says
+/// ([label]: a term the user added, one a file from before still holds, its
+/// own text) where that is spelled as one of them. None where it has none:
+/// an effect no strength was picked for is neither its 1 nor its 2.
+String? digitalSheetTermOf(InstructionEvent event, String label) =>
+    switch ((_leveledTermById[event.instructionId], event.strength)) {
+      (final effect?, final strength?) => '$effect${strength.index + 1}',
+      _ =>
+        _termById[event.instructionId] ??
+            (digitalSheetTerms.contains(label) ? label : null),
+    };

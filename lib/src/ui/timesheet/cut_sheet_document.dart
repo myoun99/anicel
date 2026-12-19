@@ -168,6 +168,7 @@ String cutsTdtsContent(
       episode: session.timesheetInfo.episode,
       unnamedMark: AppFrameGridSettings.settings.value.unnamedMark,
       bookNamesShortened: session.timesheetInfo.sheetBookNamesShortened,
+      instructionDefById: session.camera.cameraInstructionSet.defById,
       trackSeLayers: session.activeTrack.seLayers,
       cutStartFrame: cutStartFrameOf(cut),
       transitionSpans: session.transitions.activeTrackTransitionSpans,

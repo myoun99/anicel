@@ -62,7 +62,7 @@ Cut _cut() {
           ),
         ],
         timeline: {
-          // Starts past frame 0 → a leading SYMBOL_NULL_CELL entry.
+          // Starts past frame 0: nothing is written before it.
           2: const TimelineExposure.drawing(FrameId('se-f'), length: 4),
         },
       ),
@@ -244,26 +244,23 @@ void main() {
       (9, 'SYMBOL_NULL_CELL'),
     ]);
 
-    // DIALOG: a leading empty stretch precedes the serifu — its speaker and
+    // DIALOG: nothing on the empty stretch before the serifu — its speaker and
     // its line on its first frame, hyphens to its last (I-161-Q3).
     final dialog = trackFrames(3).cast<Map<String, dynamic>>();
     expect(dialog.map(frameValue), [
-      (0, 'SYMBOL_NULL_CELL'),
       (2, 'ミカ|こんにちは'),
       (3, hyphen),
       (4, hyphen),
       (5, hyphen),
-      (6, 'SYMBOL_NULL_CELL'),
     ]);
 
-    // CAMERAWORK: vocabulary name with A→B, then free text, adjacent gap —
-    // each lasting in hyphens.
+    // CAMERAWORK: the term alone, what the span writes beside it in the next
+    // value — each lasting in hyphens, nothing between them.
     final camerawork = trackFrames(5).cast<Map<String, dynamic>>();
     expect(camerawork.map(frameValue), [
-      (0, 'PAN (A→B)'),
+      (0, 'PAN|(A→B)'),
       for (var frame = 1; frame < 6; frame += 1) (frame, hyphen),
-      (6, 'SYMBOL_NULL_CELL'),
-      (8, 'ゆっくりFI'),
+      (8, 'FI|ゆっくりFI'),
       (9, hyphen),
       (10, hyphen),
       (11, hyphen),
@@ -403,7 +400,7 @@ void main() {
 
   // 🗣️I-72-block-without-instruction: a span with no mark is 「(없음)」 —
   // 「없으면 아무 표시도 안함」.
-  test('CAMERAWORK: a span that writes nothing is the empty cell it shows, '
+  test('CAMERAWORK: a span that writes nothing writes no frame, '
       'and one with no mark writes only its A→B', () {
     final content = buildXdtsContent(
       half: XdtsSheetHalf.genga,
@@ -463,14 +460,11 @@ void main() {
           ),
       ],
       [
-        (0, 'SYMBOL_NULL_CELL'),
         (2, '(C→D)'),
         (3, 'SYMBOL_HYPHEN'),
         (4, 'SYMBOL_HYPHEN'),
-        (5, 'SYMBOL_NULL_CELL'),
         (6, 'PAN'),
         (7, 'SYMBOL_HYPHEN'),
-        (8, 'SYMBOL_NULL_CELL'),
       ],
     );
   });
@@ -750,10 +744,8 @@ void main() {
     expect(frameValues(dialogTracks[0]), [
       (0, 'ただいま'),
       (6, 'おかえり'),
-      (10, 'SYMBOL_NULL_CELL'),
     ]);
     expect(frameValues(dialogTracks[1]), [
-      (0, 'SYMBOL_NULL_CELL'),
       (10, 'いくぞ'),
     ]);
     expect(
@@ -761,7 +753,7 @@ void main() {
         for (final entry in dialogTracks[1]['frames'] as List<dynamic>)
           (entry as Map<String, dynamic>)['frame'],
       ],
-      [0, 10, 11],
+      [10, 11],
       reason: 'the line crossing the end lasts to the sheet\'s last frame, '
           'and no further',
     );

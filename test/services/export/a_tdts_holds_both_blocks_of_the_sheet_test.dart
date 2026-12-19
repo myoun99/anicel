@@ -322,10 +322,7 @@ void main() {
       ).single,
     );
 
-    expect(dialog, [
-      for (final written in xdts)
-        if (written.$2 != xdtsNullCell) written,
-    ]);
+    expect(dialog, xdts, reason: 'the two files write one dialog');
     expect(dialog, [
       (2, '甲 あい'),
       (3, xdtsHyphen),
@@ -349,22 +346,6 @@ void main() {
       (8, xdtsHyphen),
       (9, xdtsHyphen),
     ]);
-    expect(tdtsCameraworkNumbers, {
-      'fi': 0,
-      'fo': 1,
-      'wi': 2,
-      'wo': 3,
-      'ol': 4,
-      'tu': 8,
-      'tb': 9,
-      'pan': 12,
-      'follow': 16,
-      'sl': 22,
-      'fix': 48,
-      'qtu': 53,
-      'qtb': 54,
-      'wipe': 60,
-    });
   });
 
   test('🗣️I-185: a ringed number writes its ring as the samples do, the '

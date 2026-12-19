@@ -6,6 +6,7 @@ import '../../models/layer.dart';
 import '../../models/sheet_sources.dart';
 import '../../models/inbetween_mark.dart';
 import '../../models/transition_geometry.dart';
+import 'digital_sheet_terms.dart';
 import 'xdts_builder.dart';
 
 /// Builds a TDTS (Toei Digital Time Sheet) file: ONE file holding a cut's
@@ -29,7 +30,7 @@ import 'xdts_builder.dart';
 /// 참고될거임」 — nine sheets of real cuts (Drive `reference/formats/tdts`,
 /// read by a local probe, never copied — shapes only), which write what the
 /// 66 had not: a dialog and its line lasting in hyphens ([_dialogTrack]), a
-/// camerawork's number ([tdtsCameraworkNumbers]), a ringed number's option,
+/// camerawork's number ([digitalSheetTerms]), a ringed number's option,
 /// the ACTION block's books ([_booksOf]) and a 겸용 group's cuts as sheets
 /// of one file. ↩️The dialog and camerawork fields were named and left
 /// empty, and no ring or book was written: the 66 had none.
@@ -57,40 +58,6 @@ const List<List<int>> tdtsFontColors = [
   [255, 128, 32],
 ];
 
-/// The number the TDTS's camerawork field writes for each standard term
-/// ([CameraInstructionSet.standard], by its id — never renamed), its place
-/// in the TDTS's list of camerawork.
-///
-/// 🔎The list is no vendor's: remaping's `lib_TDTS.js`
-/// (kiyo-nekomataya/remaping, `TDTS.SectionItemTable`, counted from 0) —
-/// no other source names one (SehataKuro/xdts: 「no basis」 for it). The
-/// nine samples bear it out where their handwriting says the term: 4 over
-/// an O.L's 「A,B,BG1 → A',B',BG2」, 12 over a PAN's stops A to E.
-///
-/// 🗣️a-timesheet-exports-as-tdts-Q2 (유저 2026-12-18 → c): 「tdts는 to_ai
-/// 폴더에 넣어놧는데 그거로 단계 유추하고, 기본 c방식으로」 — only the terms
-/// the list names as they are. The effects it names by level (DF1~3 ·
-/// Fog1~3 · Blur1~3) were to be read off the samples: none of the nine
-/// writes one (their camerawork is 69 · 4 · 12 · 1 alone, and their
-/// handwriting names no level — card, 12-18), so those, S.I and a term the
-/// user added are not written.
-const Map<String, int> tdtsCameraworkNumbers = {
-  'fi': 0,
-  'fo': 1,
-  'wi': 2,
-  'wo': 3,
-  'ol': 4,
-  'tu': 8,
-  'tb': 9,
-  'pan': 12,
-  'follow': 16,
-  'sl': 22,
-  'fix': 48,
-  'qtu': 53,
-  'qtb': 54,
-  'wipe': 60,
-};
-
 /// A TDTS file of [timeSheets] ([tdtsTimeSheet]) — a cut's one, or a 겸용
 /// group's, one a cut in track order: the samples' 겸용 cuts are one file
 /// of a sheet each (`12-57.tdts` holds 12's and 57's), as the export holds
@@ -114,6 +81,9 @@ Map<String, dynamic> tdtsTimeSheet({
 
   /// The mark a drawing with no cel number wears (as the XDTS's).
   required InbetweenMark unnamedMark,
+
+  /// The project's camera vocabulary, by a term's id (as the XDTS's).
+  CameraInstructionDef? Function(String instructionId)? instructionDefById,
 
   /// Whether a book's tag leaves out a row name the book before it wrote —
   /// the format's 「북 이름 생략」, as its printed sheet's
@@ -160,10 +130,10 @@ Map<String, dynamic> tdtsTimeSheet({
       ]),
       (tdtsFieldCamerawork, [
         for (final layer in sources.instructionLayers)
-          _cameraworkTrack(layer, duration),
+          _cameraworkTrack(layer, duration, instructionDefById),
       ]),
     ])
-      ?_field(fieldId, tracks),
+      ?digitalSheetField(fieldId, tracks),
   ];
   List<String> namesOf(List<Layer> layers) => [
     for (final layer in layers) layer.name,
@@ -232,21 +202,6 @@ Map<String, dynamic> _frame(
   'frame': frame,
 };
 
-/// Field [fieldId] of [tracks] (each row's frames, in the rows' order) —
-/// only the tracks that write a frame, each by its row's place; null when
-/// none does, as the samples leave out a field and a track with nothing on
-/// them.
-Map<String, dynamic>? _field(
-  int fieldId,
-  List<List<Map<String, dynamic>>> tracks,
-) {
-  final written = [
-    for (var track = 0; track < tracks.length; track += 1)
-      if (tracks[track].isNotEmpty) {'frames': tracks[track], 'trackNo': track},
-  ];
-  return written.isEmpty ? null : {'fieldId': fieldId, 'tracks': written};
-}
-
 /// An SE layer's dialog track: the XDTS's spans of it
 /// ([digitalSheetDialogSpans]) — speaker and line, lasting in hyphens —
 /// with no null cell between them or after: the samples write none there.
@@ -266,16 +221,22 @@ List<Map<String, dynamic>> _dialogTrack(
     _frame(frame, values),
 ];
 
-/// An instruction row's camerawork track: each span's term as its number
-/// ([tdtsCameraworkNumbers]) where it starts, lasting in hyphens, and no
-/// null cell, as the dialog's ([_dialogTrack]). What the span writes beside
-/// its term — its text, its A → B — has no place there: the samples hand
-/// those to a memo, a picture of handwriting.
-List<Map<String, dynamic>> _cameraworkTrack(Layer layer, int duration) => [
+/// An instruction row's camerawork track: each span's term
+/// ([digitalSheetTermOf]) as its place in the list where it starts, lasting
+/// in hyphens, and no null cell, as the dialog's ([_dialogTrack]). A span of
+/// no term there is not written — the place is a number's. What one writes
+/// beside its term — its text, its A → B — has none either: the samples
+/// hand those to a memo, a picture of handwriting.
+List<Map<String, dynamic>> _cameraworkTrack(
+  Layer layer,
+  int duration,
+  CameraInstructionDef? Function(String instructionId)? defById,
+) => [
   for (final (:frame, :values) in digitalSheetSpanFrames(
     digitalSheetInstructionSpans(layer, (event) {
-      final number = tdtsCameraworkNumbers[event.instructionId];
-      return number == null ? null : ['$number'];
+      final label = event.displayLabel(event.defIn(defById));
+      final term = digitalSheetTermOf(event, label);
+      return term == null ? null : ['${digitalSheetTerms.indexOf(term)}'];
     }),
     duration,
   ))
