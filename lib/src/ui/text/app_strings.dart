@@ -2611,7 +2611,10 @@ enum AppStrings {
   String get brBlendMode => _s('brBlendMode');
   String get brDualBlend => _s('brDualBlend');
   String get brTextureMode => _s('brTextureMode');
+  String get brTextureModeCompare => _s('brTextureModeCompare');
+  String get brTextureModeOutline => _s('brTextureModeOutline');
   String get brTextureModeHeight => _s('brTextureModeHeight');
+  String get brTextureModeGentleHeight => _s('brTextureModeGentleHeight');
   String get brEditGroup => _s('brEditGroup');
   String get brFolderIcon => _s('brFolderIcon');
   String get brFolderName => _s('brFolderName');
@@ -4462,7 +4465,10 @@ enum AppStrings {
     'brBlendMode': 'Brush blend mode',
     'brDualBlend': 'Dual blend',
     'brTextureMode': 'Texture mode',
+    'brTextureModeCompare': 'Compare',
+    'brTextureModeOutline': 'Outline',
     'brTextureModeHeight': 'Height',
+    'brTextureModeGentleHeight': 'Height (Gentle)',
     'brEditGroup': 'Edit group',
     'brFolderIcon': 'Folder icon',
     'brFolderName': 'Folder name',
@@ -6717,7 +6723,10 @@ enum AppStrings {
     'brBlendMode': 'ブラシの合成モード',
     'brDualBlend': 'デュアルの合成',
     'brTextureMode': 'テクスチャ合成',
+    'brTextureModeCompare': '比較',
+    'brTextureModeOutline': '輪郭',
     'brTextureModeHeight': '高さ',
+    'brTextureModeGentleHeight': '高さ（ゆるやか）',
     'brEditGroup': 'グループを編集',
     'brFolderIcon': 'フォルダーのアイコン',
     'brFolderName': 'フォルダー名',
@@ -9115,7 +9124,10 @@ enum AppStrings {
     'brBlendMode': '브러시 합성 모드',
     'brDualBlend': '듀얼 합성',
     'brTextureMode': '텍스처 합성',
+    'brTextureModeCompare': '비교',
+    'brTextureModeOutline': '윤곽',
     'brTextureModeHeight': '높이',
+    'brTextureModeGentleHeight': '높이 (완만)',
     'brEditGroup': '그룹 편집',
     'brFolderIcon': '폴더 아이콘',
     'brFolderName': '폴더 이름',
@@ -11686,7 +11698,10 @@ enum AppStrings {
     'brTexture': 'Texture',
     'brTextureDensity': 'Densité',
     'brTextureMode': 'Mode de texture',
+    'brTextureModeCompare': 'Comparaison',
+    'brTextureModeOutline': 'Contour',
     'brTextureModeHeight': 'Hauteur',
+    'brTextureModeGentleHeight': 'Hauteur (douce)',
     'brAddTipImage': 'Ajouter une pointe depuis une image',
     'brRenameTip': 'Renommer la pointe',
     'brDeleteTip': 'Supprimer la pointe',
@@ -14027,7 +14042,10 @@ enum AppStrings {
     'brTexture': '纹理',
     'brTextureDensity': '浓度',
     'brTextureMode': '纹理合成',
+    'brTextureModeCompare': '比较',
+    'brTextureModeOutline': '轮廓',
     'brTextureModeHeight': '高度',
+    'brTextureModeGentleHeight': '高度（平缓）',
     'brAddTipImage': '从图像添加笔尖',
     'brRenameTip': '重命名笔尖',
     'brDeleteTip': '删除笔尖',

@@ -292,12 +292,38 @@ pub(crate) enum Shape<'a> {
 
 /// The paper a stroke is drawn on (`BrushDab.texture*`): its texture,
 /// tiled from the canvas's origin at `scale` px a texel, and how a dab
-/// meets it — 高さ, its height cutting the coverage (dab.wgsl `dab_source`),
-/// or else multiplying it.
+/// meets it, by its mode's id (dab.wgsl `dab_papered`) — a blend mode's, or
+/// one of [`paper_mode`]'s.
 pub(crate) struct Paper<'a> {
     pub(crate) texture: &'a Texture,
     pub(crate) scale: f64,
-    pub(crate) height: bool,
+    pub(crate) mode: u32,
+}
+
+/// The ways a dab meets its paper that are no blend mode, as dab.wgsl names
+/// them (`PAPER_*`) — the ones Rust names, all but two in tests alone.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) mod paper_mode {
+    pub(crate) const NORMAL: u32 = 32;
+    pub(crate) const OUTLINE: u32 = 33;
+    pub(crate) const HARD_MIX: u32 = 34;
+    pub(crate) const CLIP_HEIGHT: u32 = 35;
+    pub(crate) const HEIGHT: u32 = 36;
+}
+
+/// Whether a dab meets a paper by `id`: any other would be laid as a blend
+/// nobody asked for.
+fn meets_a_paper(id: u32) -> bool {
+    matches!(
+        id,
+        mode::DARKEN
+            | mode::MULTIPLY
+            | mode::COLOR_BURN
+            | mode::COLOR_DODGE
+            | mode::OVERLAY
+            | mode::LINEAR_BURN
+            | paper_mode::NORMAL..=paper_mode::HEIGHT
+    )
 }
 
 /// A stroke's second tip (`BrushSecondStroke`, `dualViewAlpha`): the
@@ -945,6 +971,9 @@ fn planned(
     let paper = match paper {
         None => None,
         Some(paper) if paper.texture.summed => return fail("a summed table as the paper"),
+        Some(paper) if !meets_a_paper(paper.mode) => {
+            return fail(format!("a paper met by {}, which is no way to", paper.mode));
+        }
         Some(paper) => Some((paper, paper_step(paper)?)),
     };
     let mut head = [frame_at as u32, NO_TABLE, 0, 0, 0, NO_TABLE, 0];
@@ -953,7 +982,7 @@ fn planned(
             placed[&paper.texture.kept.id],
             paper.texture.side,
             step,
-            u32::from(paper.height),
+            paper.mode,
         ]);
     }
     if let Some(second) = second {

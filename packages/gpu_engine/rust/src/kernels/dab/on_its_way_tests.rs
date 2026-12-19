@@ -154,7 +154,7 @@ unsafe fn pile(own: &Own, dabs: &[DabSpec]) {
             dabs.len(),
             null(),
             1.0,
-            false,
+            0,
             -1,
             1.0,
             null(),
@@ -518,7 +518,7 @@ unsafe fn rub(own: &Own, blurs: *mut Blurs, region: [i32; 4], under: u32, told: 
             1,
             std::ptr::null(),
             1.0,
-            false,
+            0,
         );
     }
 }
@@ -707,7 +707,7 @@ unsafe fn pile_steps(own: &Own, steps: &[StepSpec], first: u32, under: u32, told
             0,
             std::ptr::null(),
             1.0,
-            false,
+            0,
             -1,
             1.0,
             steps.as_ptr(),

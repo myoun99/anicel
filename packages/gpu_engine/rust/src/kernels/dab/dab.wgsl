@@ -36,13 +36,13 @@
 
 // The head: where the tiles start; the stroke's paper — its texture's
 // place, NO_TABLE for none; its side; a pixel's step across it in 1/65536
-// texel; and 1 where its height cuts (高さ) —; and the view of its second
+// texel; and how a dab meets it (PAPER_*) —; and the view of its second
 // tip — the mode, NO_TABLE for none, and the density.
 const HEAD_TILES: u32 = 0u;
 const HEAD_PAPER: u32 = 1u;
 const HEAD_PAPER_SIDE: u32 = 2u;
 const HEAD_PAPER_STEP: u32 = 3u;
-const HEAD_PAPER_HEIGHT: u32 = 4u;
+const HEAD_PAPER_MODE: u32 = 4u;
 const HEAD_SECOND: u32 = 5u;
 const HEAD_SECOND_DENSITY: u32 = 6u;
 
@@ -625,6 +625,71 @@ fn dab_even(table: u32, whole: u32) -> u32 {
   return dab_between(table + index, f15);
 }
 
+// How a dab meets its paper (`BrushTextureMode`), by what its brush's mode
+// goes by: the blend mode's own id where it is a blend of the paper over
+// the coverage, and these where it is none.
+const PAPER_NORMAL: u32 = 32u;
+const PAPER_OUTLINE: u32 = 33u;
+const PAPER_HARD_MIX: u32 = 34u;
+const PAPER_CLIP_HEIGHT: u32 = 35u;
+const PAPER_HEIGHT: u32 = 36u;
+
+// What the paper, `paper` high here, leaves of a coverage it meets at
+// `density`.
+//
+// 🔬CLIP STUDIO's ten, measured in Clip Studio itself (12-20, board
+// clip-studios-ten-paper-modes: one dab of a soft round tip on one paper,
+// every mode at a density of 100 and of 50, each within 1.2 of 255 on
+// average): the paper is drawn towards white by what the density leaves of
+// it, and laid over the coverage — six of them as the blend family lays a
+// colour over a backdrop, so by its law and not one more: 乗算 multiply,
+// 減算 linear burn, 比較 darken, オーバーレイ overlay, 覆い焼きカラー and
+// 焼き込みカラー colour dodge and burn.
+fn dab_papered(cover: u32, density: u32, paper: u32) -> u32 {
+  let mode = plan[HEAD_PAPER_MODE];
+  switch (mode) {
+    case PAPER_HEIGHT: {
+      // This app's own height: the coverage times the density is how deep
+      // the dab reaches into the paper, and it touches where the paper rises
+      // above that floor — fully a quarter above it: narrow, so the dab's
+      // edge is the paper's edge, a grain one texel across one texel and not
+      // a soft blur of it. ↩️The app's Dart held the law too
+      // (`paperHeightCoverage`, its band `paperHeightBand`) till
+      // 2026-12-17.
+      let touched = (i32(paper) + i32(blend_mul(density, cover)) - 65535) * 4;
+      return u32(clamp(touched, 0, 65535));
+    }
+    case PAPER_CLIP_HEIGHT: {
+      // 高さ: ten times as deep, and the paper's dark is what it fills first.
+      let filled = 10 * i32(blend_mul(density, cover)) - i32(paper);
+      return u32(clamp(filled, 0, 65535));
+    }
+    case PAPER_OUTLINE: {
+      // 輪郭: the one whose density takes what the mode does, not the paper.
+      let past = i32(cover) + i32(paper) - 65535;
+      let taken = i32(blend_mul(density, u32(abs(past))));
+      return u32(clamp(i32(cover) + select(taken, -taken, past < 0), 0, 65535));
+    }
+    default: {
+    }
+  }
+  let white = W_ONE - density + blend_mul(density, paper);
+  switch (mode) {
+    case PAPER_NORMAL: {
+      // 通常: the coverage times the paper, and half the coverage more.
+      return min(blend_mul(cover, white) + (cover + 1u) / 2u, W_ONE);
+    }
+    case PAPER_HARD_MIX: {
+      // ハードミックス: 2 · cover + paper − 1 — linear light, the coverage laid
+      // over the paper.
+      return blend_channel(BLEND_LINEAR_LIGHT, cover, white);
+    }
+    default: {
+      return blend_channel(mode, white, cover);
+    }
+  }
+}
+
 // Whether the dab erases: a second tip's dab piles on its plane as any dab
 // piles over its alpha — over, never an erase — and the view shows it.
 fn dab_erases(flags: u32) -> bool {
@@ -799,18 +864,7 @@ fn dab_stamped(law: DabLaw, covered: u32, pile: u32, times: u32, under: u32, pap
   // takes from what the dab covers, not from how high the stroke may come.
   let density = law.density;
   if (density != NO_TABLE) {
-    if (plan[HEAD_PAPER_HEIGHT] != 0u) {
-      // 高さ: the coverage times the density is how deep the dab reaches
-      // into the paper, and it touches where the paper rises above that
-      // floor — fully a quarter above it: narrow, so the dab's edge is the
-      // paper's edge, a grain one texel across one texel and not a soft
-      // blur of it. ↩️The app's Dart held the law too (`paperHeightCoverage`,
-      // its band `paperHeightBand`) till 2026-12-17.
-      let touched = (i32(paper) + i32(blend_mul(density, cover)) - 65535) * 4;
-      cover = u32(clamp(touched, 0, 65535));
-    } else {
-      cover = blend_mul(cover, W_ONE - density + blend_mul(density, paper));
-    }
+    cover = dab_papered(cover, density, paper);
   }
   let opacity = law.opacity;
   let effective = blend_mul(opacity, cover);

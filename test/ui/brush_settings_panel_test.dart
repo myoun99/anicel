@@ -317,7 +317,7 @@ void main() {
       const texture = [
         'brush-tool-texture-scale-slider',
         'brush-tool-texture-density-slider',
-        'brush-tool-texture-mode-height',
+        'brush-tool-texture-mode-menu-button',
         'brush-tool-texture-invert-toggle',
         'brush-tool-texture-brightness-slider',
         'brush-tool-texture-contrast-slider',
@@ -577,10 +577,11 @@ void main() {
     });
 
     // With no paper the row is not there — the mask knobs' test above.
-    testWidgets('the paper\'s 高さ is picked by its row and reaches the '
+    testWidgets('a paper\'s way is picked from its menu — Clip Studio\'s ten '
+        'in its order, this app\'s own height after them — and reaches the '
         'canvas (F-451)', (tester) async {
-      final height = find.byKey(
-        const ValueKey<String>('brush-tool-texture-mode-height'),
+      final menu = find.byKey(
+        const ValueKey<String>('brush-tool-texture-mode-menu-button'),
       );
       final read = await _pumpPanel(
         tester,
@@ -590,11 +591,31 @@ void main() {
         ),
       );
       expect(read().textureMode, BrushTextureMode.multiply);
-      await tester.ensureVisible(height);
-      await tester.tap(height);
+      await tester.ensureVisible(menu);
+      await tester.tap(menu);
       await tester.pumpAndSettle();
+      const prefix = 'brush-tool-texture-mode-';
+      final listed = [
+        for (final mode in BrushTextureMode.values)
+          (
+            tester
+                .getTopLeft(find.byKey(ValueKey<String>('$prefix${mode.name}')))
+                .dy,
+            mode.name,
+          ),
+      ]..sort((a, b) => a.$1.compareTo(b.$1));
+      expect(
+        [for (final (_, name) in listed) name],
+        [
+          ...['normal', 'multiply', 'subtract', 'compare', 'outline'],
+          ...['overlay', 'colorDodge', 'colorBurn', 'hardMix', 'clipHeight'],
+          'height',
+        ],
+      );
 
-      expect(read().toInputSettings().textureMode, BrushTextureMode.height);
+      await tester.tap(find.byKey(const ValueKey<String>('${prefix}outline')));
+      await tester.pumpAndSettle();
+      expect(read().toInputSettings().textureMode, BrushTextureMode.outline);
       expect(tester.takeException(), isNull);
     });
 

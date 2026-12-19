@@ -2398,7 +2398,7 @@ class GpuStroke {
   int get bytes => rust.strokeBytes(_stroke);
 
   /// Piles [dabs], in their order, over [paper] — at [paperScale] px a
-  /// texel, 高さ where [paperHeight] — with a second tip shown by
+  /// texel, met by [paperMode] — with a second tip shown by
   /// [secondMode] at [secondDensity] where the stroke has one. Hands the
   /// work to the engine's thread, waiting for none of it
   /// (rust/src/kernels/dab/abi.rs, `gpu_engine_stroke_pile`, has why): a
@@ -2413,7 +2413,7 @@ class GpuStroke {
     List<GpuDab> dabs, {
     GpuDabTexture? paper,
     double paperScale = 1,
-    bool paperHeight = false,
+    int paperMode = 0,
     int? secondMode,
     double secondDensity = 1,
     GpuMixing? mixing,
@@ -2428,7 +2428,7 @@ class GpuStroke {
       dabs.length,
       paper?._texture ?? nullptr,
       paperScale,
-      paperHeight,
+      paperMode,
       secondMode ?? -1,
       secondDensity,
       ground?.steps ?? nullptr,
@@ -2505,7 +2505,7 @@ class GpuStroke {
     under,
     GpuDabTexture? paper,
     double paperScale = 1,
-    bool paperHeight = false,
+    int paperMode = 0,
   }) => using((arena) {
     final specs = _specsOf(arena, [for (final rub in rubs) rub.dab]);
     final radii = arena<Uint32>(_held(rubs.length));
@@ -2536,7 +2536,7 @@ class GpuStroke {
       rubs.length,
       paper?._texture ?? nullptr,
       paperScale,
-      paperHeight,
+      paperMode,
     );
   });
 

@@ -19,8 +19,11 @@ pub(crate) const BLEND_WGSL: &str = include_str!("blend.wgsl");
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) mod mode {
     pub(crate) const BEHIND: u32 = 0;
+    pub(crate) const DARKEN: u32 = 2;
     pub(crate) const MULTIPLY: u32 = 3;
+    pub(crate) const COLOR_BURN: u32 = 4;
     pub(crate) const SCREEN: u32 = 6;
+    pub(crate) const COLOR_DODGE: u32 = 7;
     pub(crate) const OVERLAY: u32 = 8;
     pub(crate) const DIFFERENCE: u32 = 11;
     pub(crate) const LINEAR_BURN: u32 = 13;

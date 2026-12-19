@@ -14,6 +14,7 @@ import '../../models/brush_shape.dart' show BrushMaskSlot;
 import '../../models/brush_tip_entry.dart';
 import '../../models/brush_tip_order.dart';
 import '../../models/brush_texture_mode.dart';
+import '../../models/layer_blend_mode.dart';
 import '../../models/separable_blend_mode.dart';
 import '../panels/editor_panel_frame.dart';
 import '../timeline/layer_label_controls.dart'
@@ -126,7 +127,6 @@ class BrushSettingsPanel extends StatefulWidget {
     end: _PanelSlider.endReach,
     controls: [
       ToolSettingChoiceRow.widthIn(context, _AntiAliasRow.answers),
-      ToolSettingChoiceRow.widthIn(context, _TextureModeRow.answers),
       ToolSettingChoiceRow.widthIn(context, _MixingMethodRow.answers),
       ToolSettingChoiceRow.widthIn(context, _SteadyingBySpeedRow.answers),
     ],
@@ -1216,36 +1216,58 @@ class _AntiAliasRow extends StatelessWidget {
   );
 }
 
-/// テクスチャの合成モード — the paper multiplied into the coverage, or its
-/// HEIGHT cutting the silhouette ([BrushTextureMode], F-451). There only
-/// with a texture to meet, as the texture's sliders above it (F-478-Q2).
+/// テクスチャの合成モード — how the paper meets the coverage
+/// ([BrushTextureMode]): Clip Studio's ten in its menu's order and words,
+/// and this app's own height after them. There only with a texture to meet,
+/// as the texture's sliders above it (F-478-Q2).
+///
+/// A menu, as the dual mask's blend is ([_DualBlendRow]). ↩️Two segments
+/// while it had two answers.
 class _TextureModeRow extends StatelessWidget {
   const _TextureModeRow({required this.state, required this.onChanged});
 
   final BrushToolState state;
   final ValueChanged<BrushToolState> onChanged;
 
-  static String _labelFor(BrushTextureMode mode) => switch (mode) {
-    BrushTextureMode.multiply => SeparableBlendMode.multiply.labelFor(
-      AppText.language,
-    ),
-    BrushTextureMode.height => AppText.strings.brTextureModeHeight,
-  };
-
-  static List<({BrushTextureMode value, String key, String label})>
-  get answers => [
-    for (final mode in BrushTextureMode.values)
-      (value: mode, key: mode.name, label: _labelFor(mode)),
-  ];
+  static String _labelFor(BrushTextureMode mode) {
+    final (language, strings) = (AppText.language, AppText.strings);
+    return switch (mode) {
+      BrushTextureMode.normal => LayerBlendMode.normal.labelFor(language),
+      BrushTextureMode.multiply => SeparableBlendMode.multiply.labelFor(
+        language,
+      ),
+      BrushTextureMode.subtract => SeparableBlendMode.subtract.labelFor(
+        language,
+      ),
+      BrushTextureMode.compare => strings.brTextureModeCompare,
+      BrushTextureMode.outline => strings.brTextureModeOutline,
+      BrushTextureMode.overlay => SeparableBlendMode.overlay.labelFor(language),
+      BrushTextureMode.colorDodge => SeparableBlendMode.colorDodge.labelFor(
+        language,
+      ),
+      BrushTextureMode.colorBurn => SeparableBlendMode.colorBurn.labelFor(
+        language,
+      ),
+      BrushTextureMode.hardMix => SeparableBlendMode.hardMix.labelFor(language),
+      BrushTextureMode.clipHeight => strings.brTextureModeHeight,
+      BrushTextureMode.height => strings.brTextureModeGentleHeight,
+    };
+  }
 
   @override
-  Widget build(BuildContext context) => ToolSettingChoiceRow<BrushTextureMode>(
-    tool: 'brush-tool',
-    name: 'texture-mode',
+  Widget build(BuildContext context) => ToolSettingRow(
     label: AppText.strings.brTextureMode,
-    current: state.textureMode,
-    answers: answers,
-    onPick: (mode) => () => onChanged(state.copyWith(textureMode: mode)),
+    child: PanelFlyoutButton(
+      key: const ValueKey<String>('brush-tool-texture-mode-menu-button'),
+      label: _labelFor(state.textureMode),
+      expand: true,
+      entriesBuilder: () => BrushTextureMode.values.asFlyoutChoices(
+        current: state.textureMode,
+        keyPrefix: 'brush-tool-texture-mode-',
+        labelOf: _labelFor,
+        onPicked: (mode) => onChanged(state.copyWith(textureMode: mode)),
+      ),
+    ),
   );
 }
 

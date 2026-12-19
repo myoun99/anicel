@@ -27,7 +27,7 @@ import 'brush_dab_dirty_region.dart';
 import 'brush_dab_kernel.dart';
 import 'selection_clip.dart';
 import 'brush_stroke_blend.dart'
-    show engineBlendModeOf, separableBlendModeNativeId;
+    show engineBlendModeOf, paperModeNativeId, separableBlendModeNativeId;
 
 /// A pre-blended overlay tile — the bytes the door ([pictureOf]) turns
 /// into the coordinate's picture — and the stroke [revision] they were
@@ -725,7 +725,9 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
           _engineDabs,
           paper: paper,
           paperScale: first?.textureScale ?? 1,
-          paperHeight: first?.textureMode == BrushTextureMode.height,
+          paperMode: paperModeNativeId(
+            first?.textureMode ?? BrushTextureMode.multiply,
+          ),
           secondMode: dual == null
               ? null
               : separableBlendModeNativeId(dual.compositeMode),
@@ -775,7 +777,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
         ]),
         paper: paper,
         paperScale: first.textureScale,
-        paperHeight: first.textureMode == BrushTextureMode.height,
+        paperMode: paperModeNativeId(first.textureMode),
       ),
     );
   }

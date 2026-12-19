@@ -147,6 +147,28 @@ void main() {
       ],
       [dab(0, textureMask: paper, textureDensity: 0.6)],
     ),
+    // Each way of a paper against the one before it, so no two go by one id.
+    for (final mode in BrushTextureMode.values.skip(1))
+      'paper met by ${mode.name}': (
+        [
+          dab(
+            0,
+            hardness: 0.2,
+            textureMask: paper,
+            textureDensity: 0.6,
+            textureMode: mode,
+          ),
+        ],
+        [
+          dab(
+            0,
+            hardness: 0.2,
+            textureMask: paper,
+            textureDensity: 0.6,
+            textureMode: BrushTextureMode.values[mode.index - 1],
+          ),
+        ],
+      ),
     'a second tip': (
       [
         dab(0, dual: const BrushDualView()),

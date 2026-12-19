@@ -8,7 +8,7 @@ use super::super::tests::{radial, round, table};
 use super::super::{Dab, EVENING_ENTRIES, Edge, KEPT_WORDS, Paper, Shape, Texture, Turn};
 use super::{Asked, DRIVER_HANDS, Laid, Landed, Stroke, TILES_A_PAGE, ground_of_rubs};
 use crate::device::{Engine, gpu_engine_timed};
-use crate::kernels::blend::mode::{ERASE, NORMAL};
+use crate::kernels::blend::mode::{ERASE, MULTIPLY, NORMAL};
 use crate::kernels::cel_pixel::ink::InkBox;
 use crate::kernels::composite::{Composite, TILE_BYTES, TileAt};
 use crate::kernels::mask::{Mask, MaskBox};
@@ -741,7 +741,7 @@ fn a_paper() -> Texture {
 }
 
 fn over(paper: &Texture) -> Paper<'_> {
-    Paper { texture: paper, scale: 1.0, height: false }
+    Paper { texture: paper, scale: 1.0, mode: MULTIPLY }
 }
 
 /// `count` dabs of red taking half the paper, each 20 a side along row 0.

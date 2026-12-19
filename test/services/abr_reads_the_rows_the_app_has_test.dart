@@ -175,13 +175,39 @@ void main() {
   });
 
   group('the texture\'s Mode', () {
-    test('Height is the paper\'s height', () async {
-      final (:settings, :warnings) = await _read([
-        ..._paper,
-        _textureMode('Hght'),
-      ]);
-      expect(settings.textureMode, BrushTextureMode.height);
-      expect(warnings, isEmpty);
+    test('a Mode Clip Studio names too is read as its own', () async {
+      const alike = {
+        'Drkn': BrushTextureMode.compare,
+        'Ovrl': BrushTextureMode.overlay,
+        'CDdg': BrushTextureMode.colorDodge,
+        'CBrn': BrushTextureMode.colorBurn,
+        'hardMix': BrushTextureMode.hardMix,
+      };
+      for (final MapEntry(key: name, value: mode) in alike.entries) {
+        final (:settings, :warnings) = await _read([
+          ..._paper,
+          _textureMode(name),
+        ]);
+        expect(settings.textureMode, mode, reason: name);
+        expect(warnings, isEmpty, reason: name);
+      }
+    });
+
+    // 🔜brush-fidelity-Q8: Photoshop's own samples take the words out, or
+    // turn the paper round.
+    test('Subtract and Height are too, and say they are not yet compared '
+        'with Photoshop', () async {
+      for (final (name, said, mode) in const [
+        ('Sbtr', 'Subtract', BrushTextureMode.subtract),
+        ('Hght', 'Height', BrushTextureMode.clipHeight),
+      ]) {
+        final (:settings, :warnings) = await _read([
+          ..._paper,
+          _textureMode(name),
+        ]);
+        expect(settings.textureMode, mode, reason: name);
+        expect(warnings.single, contains('at $said is laid as Clip Studio'));
+      }
     });
 
     test('Multiply, or no Mode at all, multiplies in silence', () async {
@@ -198,10 +224,10 @@ void main() {
     test('a Mode this app has not got multiplies, saying which', () async {
       final (:settings, :warnings) = await _read([
         ..._paper,
-        _textureMode('CBrn'),
+        _textureMode('linearHeight'),
       ]);
       expect(settings.textureMode, BrushTextureMode.multiply);
-      expect(warnings.single, contains('Color Burn'));
+      expect(warnings.single, contains('Linear Height'));
     });
   });
 

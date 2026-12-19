@@ -548,7 +548,7 @@ unsafe fn told_of(
 }
 
 /// Piles `dabs`, `count` of them, in their order, over the paper — `paper`,
-/// null for none, at `paper_scale` px a texel, 高さ where `paper_height` —
+/// null for none, at `paper_scale` px a texel, met by `paper_mode` —
 /// with a second tip shown by `second_mode` at `second_density` where that
 /// is not -1. Where `under` is not null the pile is a mixing brush's: its
 /// `steps`, `step_count` of them, `first` the first's place in the stroke's
@@ -589,7 +589,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
     count: usize,
     paper: *const Texture,
     paper_scale: f64,
-    paper_height: bool,
+    paper_mode: u32,
     second_mode: i32,
     second_density: f64,
     steps: *const StepSpec,
@@ -630,7 +630,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
         // nothing elsewhere reads more of it than its count, which any
         // thread may (`Stroke::bytes_at`).
         let stroke = unsafe { &mut *stroke };
-        let paper = paper.as_ref().map(|texture| Paper { texture, scale: paper_scale, height: paper_height });
+        let paper = paper.as_ref().map(|texture| Paper { texture, scale: paper_scale, mode: paper_mode });
         let ground = match &mixing {
             None => None,
             Some((steps, told, pages)) => match under_steps(stroke, steps, first, told) {
@@ -821,7 +821,7 @@ pub unsafe extern "C" fn gpu_engine_blurs_let_go(blurs: *mut Blurs) {
 
 /// Rubs `dabs`, `count` of them, each at its box radius of `radii`, into
 /// `stroke`'s picture, over the paper — `paper`, null for none, at
-/// `paper_scale` px a texel, 高さ where `paper_height` —: each tile their
+/// `paper_scale` px a texel, met by `paper_mode` —: each tile their
 /// blur reads that the stroke has not read yet made first of the cel's,
 /// which `ground` coordinates tell of (`coordinates` their column and row,
 /// `under` the cel's tile at each as a tile set names one, the app
@@ -859,7 +859,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_rub(
     count: usize,
     paper: *const Texture,
     paper_scale: f64,
-    paper_height: bool,
+    paper_mode: u32,
 ) {
     // SAFETY: see the function's contract.
     let (engine, specs, radii) = unsafe {
@@ -882,7 +882,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_rub(
         // contract); and nothing elsewhere reads more of the stroke than its
         // count, which any thread may (`Stroke::bytes_at`).
         let (stroke, blurs, composite) = unsafe { (&mut *stroke, &mut *blurs, &*composite) };
-        let paper = paper.as_ref().map(|texture| Paper { texture, scale: paper_scale, height: paper_height });
+        let paper = paper.as_ref().map(|texture| Paper { texture, scale: paper_scale, mode: paper_mode });
         let tools = (blurs, composite, pages.as_slice());
         // SAFETY: the specs point at what `piled` holds.
         let rubbed = unsafe {

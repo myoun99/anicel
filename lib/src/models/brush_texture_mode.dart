@@ -1,20 +1,54 @@
 /// How a brush's paper texture meets the coverage of each dab — Clip
-/// Studio's テクスチャ合成モード, Photoshop's texture Mode.
+/// Studio's 紙質適用方法, Photoshop's texture Mode.
 ///
-/// Both formats offer ten; this engine draws the two a brush here asks for.
+/// The first ten are Clip Studio's, in its menu's order, each by the law it
+/// was measured to lay in Clip Studio itself (12-20, card
+/// clip-studios-ten-paper-modes; dab.wgsl `dab_papered` has them). 🗣️유저
+/// 12-19: 「기본적으로 다 클튜대로」. In the words below C is the coverage and
+/// P the paper, drawn towards white by what the density leaves of it.
 enum BrushTextureMode {
-  /// The paper darkens the coverage by its density:
+  /// 通常 — `C * (P + 0.5)`.
+  normal,
+
+  /// 乗算 — the paper darkens the coverage by its density:
   /// `coverage * ((1 - density) + density * sample)`. Every brush drew this
   /// and only this before F-451, so the dab's silhouette is always the
   /// tip's own.
   multiply,
 
-  /// 高さ — the paper's HEIGHT decides where the dab touches it: the
-  /// texture's sample is how high the paper stands there, and the coverage
-  /// times the density is how deep the dab reaches into it. Where the tip
-  /// presses less — towards its rim — only the paper's peaks are reached,
-  /// so the paper cuts into the silhouette itself (Clip Studio: 「ストロー
-  /// クの縁にだけ」).
+  /// 減算 — `C + P - 1`.
+  subtract,
+
+  /// 比較 — the lesser of the two.
+  compare,
+
+  /// 輪郭 — `C + density * (C + P - 1)`, its P the paper as it is: the one
+  /// whose density takes what the mode does, not the paper.
+  outline,
+
+  /// オーバーレイ, the coverage its backdrop.
+  overlay,
+
+  /// 覆い焼きカラー — `C / (1 - P)`.
+  colorDodge,
+
+  /// 焼き込みカラー — `1 - (1 - C) / P`.
+  colorBurn,
+
+  /// ハードミックス — `2 * C + P - 1`.
+  hardMix,
+
+  /// 高さ as Clip Studio lays it — `10 * density * C - P`, its P the paper
+  /// as it is: the paper's dark fills first, and steeply. ⚠️Not [height],
+  /// which is this app's own.
+  clipHeight,
+
+  /// This app's own 高さ — the paper's HEIGHT decides where the dab touches
+  /// it: the texture's sample is how high the paper stands there, and the
+  /// coverage times the density is how deep the dab reaches into it. Where
+  /// the tip presses less — towards its rim — only the paper's peaks are
+  /// reached, so the paper cuts into the silhouette itself (Clip Studio:
+  /// 「ストロークの縁にだけ」).
   ///
   /// 🗣️F-451 (유저 2026-10-23): 「사각형을 지키면서 질감으로 얼버무리고
   /// 있는거고. 그런 실루엣적인 변화를 원함」 — the line a real pencil

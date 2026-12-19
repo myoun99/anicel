@@ -3096,7 +3096,7 @@ external bool strokeHolds(
     Size,
     Pointer<DabTexture>,
     Double,
-    Bool,
+    Uint32,
     Int32,
     Double,
     Pointer<StepSpec>,
@@ -3116,7 +3116,7 @@ external void strokePile(
   int count,
   Pointer<DabTexture> paper,
   double paperScale,
-  bool paperHeight,
+  int paperMode,
   int secondMode,
   double secondDensity,
   Pointer<StepSpec> steps,
@@ -3368,7 +3368,7 @@ external int rubGround(
     Size,
     Pointer<DabTexture>,
     Double,
-    Bool,
+    Uint32,
   )
 >(symbol: 'gpu_engine_stroke_rub')
 external void strokeRub(
@@ -3385,7 +3385,7 @@ external void strokeRub(
   int count,
   Pointer<DabTexture> paper,
   double paperScale,
-  bool paperHeight,
+  int paperMode,
 );
 
 @Native<
