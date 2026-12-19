@@ -1768,6 +1768,8 @@ enum AppStrings {
   String get panelTools => _s('panelTools');
 
   // --- The onion skin panel ---
+  String get onionCountBefore => _s('onionCountBefore');
+  String get onionCountAfter => _s('onionCountAfter');
   String get onionBeforeTint => _s('onionBeforeTint');
   String get onionAfterTint => _s('onionAfterTint');
   String get onionGhostColorHelp => _s('onionGhostColorHelp');
@@ -3831,6 +3833,8 @@ enum AppStrings {
     'panelExpandRegion': 'Expand',
     'panelToolSettings': 'Tool settings',
     'panelTools': 'Tools',
+    'onionCountBefore': 'Before',
+    'onionCountAfter': 'After',
     'onionBeforeTint': 'Before tint',
     'onionAfterTint': 'After tint',
     'onionGhostColorHelp': 'How the ghosts are colored',
@@ -5949,6 +5953,8 @@ enum AppStrings {
     'panelExpandRegion': '広げる',
     'panelToolSettings': 'ツール設定',
     'panelTools': 'ツール',
+    'onionCountBefore': '前',
+    'onionCountAfter': '後',
     'onionBeforeTint': '前の色',
     'onionAfterTint': '後の色',
     'onionGhostColorHelp': 'ゴーストの色付け方',
@@ -8306,6 +8312,8 @@ enum AppStrings {
     'panelExpandRegion': '펼치기',
     'panelToolSettings': '도구 설정',
     'panelTools': '도구',
+    'onionCountBefore': '앞',
+    'onionCountAfter': '뒤',
     'onionBeforeTint': '이전 색',
     'onionAfterTint': '이후 색',
     'onionGhostColorHelp': '고스트에 색을 입히는 방식',
@@ -10757,6 +10765,8 @@ enum AppStrings {
     'panelExpandRegion': 'Développer',
     'panelToolSettings': "Réglages de l'outil",
     'panelTools': 'Outils',
+    'onionCountBefore': 'Avant',
+    'onionCountAfter': 'Après',
     'onionBeforeTint': 'Teinte avant',
     'onionAfterTint': 'Teinte après',
     'onionGhostColorHelp': 'Comment les fantômes sont colorés',
@@ -13164,6 +13174,8 @@ enum AppStrings {
     'panelExpandRegion': '展开',
     'panelToolSettings': '工具设置',
     'panelTools': '工具',
+    'onionCountBefore': '前',
+    'onionCountAfter': '后',
     'onionBeforeTint': '之前色调',
     'onionAfterTint': '之后色调',
     'onionGhostColorHelp': '残影的着色方式',

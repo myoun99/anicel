@@ -889,7 +889,7 @@ class _WorkspaceTabs {
           label: AppText.strings.panelOnionSkin,
           icon: Icons.layers_outlined,
           locked: locked,
-          minContentWidth: EditorWorkspace.panelLeastWidth,
+          minContentWidth: OnionSkinPanel.minContentWidthIn(_state.context),
           builder: (context) => ValueListenableBuilder<OnionSkinSettings>(
             valueListenable: _state.widget.session.onionSkin.settings,
             builder: (context, settings, _) => OnionSkinPanel(

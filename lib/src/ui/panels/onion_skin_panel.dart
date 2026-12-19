@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../widgets/app_tooltip.dart';
 import 'package:flutter/material.dart';
 
@@ -24,11 +26,12 @@ import '../layout/device_grid.dart';
 ///
 /// Above the graph: what a peg step counts (drawing blocks or raw frames),
 /// the Colors/Images mode, where the ghosts lie (on top or in place), and
-/// each side's tint on the shared color-wheel swatch.
+/// each side's tint on the shared color-wheel swatch — and over those, how
+/// many drawings each side shows ([_OnionCounts]).
 ///
 /// There is NO master switch (UI-R17 #5): onion applies PER LAYER via the
 /// timeline rows' toggles — this panel only shapes the ghosts.
-class OnionSkinPanel extends StatelessWidget {
+class OnionSkinPanel extends StatefulWidget {
   const OnionSkinPanel({
     super.key,
     required this.settings,
@@ -42,6 +45,92 @@ class OnionSkinPanel extends StatelessWidget {
   /// The tool's colour, for the picker's 「현재 색 반영」 — see
   /// [ColorSwatchButton.currentColorOf] for why it is a callback.
   final int Function() currentColorOf;
+
+  /// The least width it is laid at where [context] shows it: what the
+  /// strip's bars and the two counts need — a narrower group scrolls it on
+  /// that floor, as the colour panel is ([EditorPanelTab.minContentWidth]).
+  ///
+  /// ↩️It had none, and shared whatever it was given among seventeen bars:
+  /// on a phone held upright each was 3 px wide, which no finger takes hold
+  /// of (the-onion-skin-count-is-there-but-not-found, 2026-12-19).
+  static double minContentWidthIn(BuildContext context) =>
+      _padding * 2 +
+      math.max(
+        _OnionFalloffStrip.leastWidthIn(context),
+        // Measured at the ends of its range, whatever it shows.
+        _OnionCounts(
+          settings: const OnionSkinSettings(),
+          onChanged: (_, _) {},
+        ).leastWidthIn(context),
+      );
+
+  static const double _padding = 8;
+
+  @override
+  State<OnionSkinPanel> createState() => _OnionSkinPanelState();
+}
+
+class _OnionSkinPanelState extends State<OnionSkinPanel> {
+  OnionSkinSettings get settings => widget.settings;
+  ValueChanged<OnionSkinSettings> get onChanged => widget.onChanged;
+  int Function() get currentColorOf => widget.currentColorOf;
+
+  /// What each peg was worth before it was silenced — by its number or by
+  /// its side's count —, so what turns it on again brings the same falloff
+  /// back instead of a guess.
+  final Map<(_Side, int), double> _silenced = {};
+
+  void _write(_Side side, List<OnionPeg> pegs) => onChanged(
+    switch (side) {
+      _Side.before => settings.copyWith(beforePegs: pegs),
+      _Side.after => settings.copyWith(afterPegs: pegs),
+    },
+  );
+
+  /// [pegs] of [side] with peg [index] silent, what it was worth kept.
+  List<OnionPeg> _silence(_Side side, List<OnionPeg> pegs, int index) {
+    _silenced[(side, index)] = pegs[index].opacity;
+    return _writePeg(pegs, index, 0);
+  }
+
+  /// [pegs] of [side] with peg [index] on: at what it was worth, or where
+  /// it never was anything, at what the fall-off from the side's nearest
+  /// peg gives it ([OnionPeg.fading]).
+  List<OnionPeg> _light(_Side side, List<OnionPeg> pegs, int index) {
+    final nearest = _pegAt(pegs, 0);
+    final fresh = OnionPeg.fading(
+      nearest.shows ? nearest.opacity : side.defaultFirst,
+      away: index,
+    );
+    return _writePeg(pegs, index, _silenced[(side, index)] ?? fresh.opacity);
+  }
+
+  void _toggle(_Side side, int index) {
+    final pegs = side.pegsOf(settings);
+    _write(
+      side,
+      _pegAt(pegs, index).shows
+          ? _silence(side, pegs, index)
+          : _light(side, pegs, index),
+    );
+  }
+
+  /// [side] showing [count] drawings: the nearest silent ones turned on, or
+  /// the farthest that show silenced, till as many show.
+  void _showAsMany(_Side side, int count) {
+    var pegs = side.pegsOf(settings);
+    for (var more = count - _shownIn(pegs); more > 0; more -= 1) {
+      final nearest = [
+        for (var at = 0; at < OnionSkinSettings.maxPegs; at += 1)
+          if (!_pegAt(pegs, at).shows) at,
+      ].first;
+      pegs = _light(side, pegs, nearest);
+    }
+    for (var less = _shownIn(pegs) - count; less > 0; less -= 1) {
+      pegs = _silence(side, pegs, pegs.lastIndexWhere((peg) => peg.shows));
+    }
+    _write(side, pegs);
+  }
 
   static String _stepLabel(OnionSkinStep step) => switch (step) {
     OnionSkinStep.blocks => AppText.strings.onionStepBlocks,
@@ -65,7 +154,9 @@ class OnionSkinPanel extends StatelessWidget {
       // ⚠️Quantized because this panel scrolls: the scroll body
       // cancels the OFFSET fraction and nothing else, so an
       // unquantized padding keeps its own. 8 × 1.35 = 10.8.
-      padding: EdgeInsets.all(DeviceGrid.of(context).position(8)),
+      padding: EdgeInsets.all(
+        DeviceGrid.of(context).position(OnionSkinPanel._padding),
+      ),
       // This panel is baked like every other, and its history is worth a
       // line because it was the one that would not: the parity test found
       // a band inside the strip that was present painting through and
@@ -84,6 +175,8 @@ class OnionSkinPanel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _OnionCounts(settings: settings, onChanged: _showAsMany),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Flexible(
@@ -160,12 +253,103 @@ class OnionSkinPanel extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            _OnionFalloffStrip(settings: settings, onChanged: onChanged),
+            _OnionFalloffStrip(
+              settings: settings,
+              onOpacity: (side, index, opacity) => _write(
+                side,
+                _writePeg(side.pegsOf(settings), index, opacity),
+              ),
+              onPressed: _toggle,
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+/// A side of the current drawing, and what the settings keep for it.
+enum _Side {
+  before,
+  after;
+
+  List<OnionPeg> pegsOf(OnionSkinSettings settings) => switch (this) {
+    before => settings.beforePegs,
+    after => settings.afterPegs,
+  };
+
+  Color tintOf(OnionSkinSettings settings) => Color(switch (this) {
+    before => settings.tintBefore,
+    after => settings.tintAfter,
+  });
+
+  /// What its nearest peg starts at.
+  double get defaultFirst => switch (this) {
+    before => OnionSkinSettings.defaultFirstBefore,
+    after => OnionSkinSettings.defaultFirstAfter,
+  };
+
+  /// What its count is called.
+  String get countLabel => switch (this) {
+    before => AppText.strings.onionCountBefore,
+    after => AppText.strings.onionCountAfter,
+  };
+
+  /// What its peg [index] is called.
+  String pegName(int index) => switch (this) {
+    before => AppText.strings.onionPegBefore(index + 1),
+    after => AppText.strings.onionPegAfter(index + 1),
+  };
+}
+
+/// How many of [pegs] show.
+int _shownIn(List<OnionPeg> pegs) => pegs.where((peg) => peg.shows).length;
+
+/// HOW MANY DRAWINGS EACH SIDE SHOWS, a bar a side — the app's one slider
+/// in the side's tint, 0 to [OnionSkinSettings.maxPegs] —, over everything
+/// else in the panel.
+///
+/// 🗣️the-onion-skin-count-is-there-but-not-found-Q1 (유저 2026-12-19, 「ok」
+/// to 「패널 맨 위에 「앞 n장 · 뒤 n장」 막대 두 개를 둘까요?」): the count was
+/// there as bars to be pulled up one by one, and a first user asked for it.
+/// What it says is what shows, so a peg silenced in the middle is one less.
+class _OnionCounts extends StatelessWidget {
+  const _OnionCounts({required this.settings, required this.onChanged});
+
+  final OnionSkinSettings settings;
+  final void Function(_Side side, int count) onChanged;
+
+  /// Between the two.
+  static const double _gap = 6;
+
+  /// What the two need side by side, each as wide as the other.
+  double leastWidthIn(BuildContext context) =>
+      _gap +
+      _Side.values.length *
+          [
+            for (final side in _Side.values)
+              _bar(context, side).narrowestIn(context),
+          ].reduce(math.max);
+
+  FieldSlider _bar(BuildContext context, _Side side) => FieldSlider(
+    key: ValueKey<String>('onion-count-${side.name}'),
+    label: side.countLabel,
+    value: _shownIn(side.pegsOf(settings)).toDouble(),
+    min: 0,
+    max: OnionSkinSettings.maxPegs.toDouble(),
+    divisions: OnionSkinSettings.maxPegs,
+    height: FieldSlider.defaultHeight + FieldSlider.growthIn(context),
+    color: side.tintOf(settings),
+    onChanged: (count) => onChanged(side, count.round()),
+  );
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: _gap,
+    children: [
+      for (final side in _Side.values) Expanded(child: _bar(context, side)),
+    ],
+  );
 }
 
 /// The peg at [index] — slots past a short list read as silent, so the
@@ -187,69 +371,51 @@ List<OnionPeg> _writePeg(List<OnionPeg> pegs, int index, double opacity) {
 /// The light table itself: `[before 8..1] ● [after 1..8]`, always all of
 /// them — each peg a bar standing up, its height its opacity, and its
 /// number under it.
-class _OnionFalloffStrip extends StatefulWidget {
-  const _OnionFalloffStrip({required this.settings, required this.onChanged});
+class _OnionFalloffStrip extends StatelessWidget {
+  const _OnionFalloffStrip({
+    required this.settings,
+    required this.onOpacity,
+    required this.onPressed,
+  });
 
   final OnionSkinSettings settings;
-  final ValueChanged<OnionSkinSettings> onChanged;
 
-  @override
-  State<_OnionFalloffStrip> createState() => _OnionFalloffStripState();
-}
+  /// A peg's bar was moved.
+  final void Function(_Side side, int index, double opacity) onOpacity;
 
-class _OnionFalloffStripState extends State<_OnionFalloffStrip> {
+  /// A peg's number was pressed.
+  final void Function(_Side side, int index) onPressed;
+
   static const double _stripHeight = 72;
 
   /// The order row's — the switches' — height.
   static const double _numberHeight = 16;
 
-  /// What a press on a number restores when the peg has no remembered
-  /// value.
-  static const double _restoreOpacity = 0.3;
-
   /// Between two bars.
   static const double _gap = 1;
+
+  /// The narrowest a bar is laid at. ⚠️My number, not a ruling: a hair
+  /// under what a side dock opens at gives each, so it scrolls only where
+  /// it was too narrow to be held.
+  static const double _leastBar = 12;
 
   static int get _slots => OnionSkinSettings.maxPegs;
   static int get _columns => _slots * 2 + 1;
 
-  /// What each peg was worth before its number silenced it, so the second
-  /// press brings the same falloff back instead of a guess.
-  final Map<String, double> _silenced = <String, double>{};
+  /// What its columns need: [_leastBar] each and the digits' growth, which
+  /// stand a glyph across one.
+  static double leastWidthIn(BuildContext context) =>
+      _columns * (_leastBar + FieldSlider.growthIn(context)) +
+      (_columns - 1) * _gap;
 
-  List<OnionPeg> _pegsOf(bool before) =>
-      before ? widget.settings.beforePegs : widget.settings.afterPegs;
-
-  void _write(bool before, List<OnionPeg> pegs) {
-    widget.onChanged(
-      before
-          ? widget.settings.copyWith(beforePegs: pegs)
-          : widget.settings.copyWith(afterPegs: pegs),
-    );
-  }
-
-  void _toggle({required bool before, required int index}) {
-    final pegs = _pegsOf(before);
-    final current = _pegAt(pegs, index).opacity;
-    final memo = '${before ? 'before' : 'after'}-$index';
-    final double next;
-    if (current > 0) {
-      _silenced[memo] = current;
-      next = 0;
-    } else {
-      next = _silenced[memo] ?? _restoreOpacity;
-    }
-    _write(before, _writePeg(pegs, index, next));
-  }
-
-  /// (before, peg index) for a column; null for the current-drawing column.
-  (bool, int)? _pegForColumn(int column) {
+  /// The peg a column stands for; null for the current-drawing column.
+  (_Side, int)? _pegForColumn(int column) {
     if (column == _slots) {
       return null;
     }
     return column < _slots
-        ? (true, _slots - 1 - column)
-        : (false, column - _slots - 1);
+        ? (_Side.before, _slots - 1 - column)
+        : (_Side.after, column - _slots - 1);
   }
 
   /// The [_columns] columns, [_gap] apart, each [cell] built for its
@@ -276,7 +442,10 @@ class _OnionFalloffStripState extends State<_OnionFalloffStrip> {
       children: [
         SizedBox(height: _stripHeight, child: _row(_buildBar)),
         const SizedBox(height: 2),
-        SizedBox(height: _numberHeight, child: _row(_buildNumber)),
+        SizedBox(
+          height: _numberHeight + FieldSlider.growthIn(context),
+          child: _row(_buildNumber),
+        ),
       ],
     );
   }
@@ -289,7 +458,6 @@ class _OnionFalloffStripState extends State<_OnionFalloffStrip> {
   /// side's tint at rest and while dragged ([FieldSlider.color], F-474) —
   /// the bar tap, drag, wheel and claim of every other bar in the app.
   Widget _buildBar(int column, double width) {
-    final settings = widget.settings;
     final target = _pegForColumn(column);
     if (target == null) {
       // The current drawing: no peg, nothing to set — the full bar.
@@ -304,26 +472,22 @@ class _OnionFalloffStripState extends State<_OnionFalloffStrip> {
         ),
       );
     }
-    final (before, index) = target;
-    final peg = _pegAt(_pegsOf(before), index);
-    final side = before ? 'before' : 'after';
-    final name = before
-        ? AppText.strings.onionPegBefore(index + 1)
-        : AppText.strings.onionPegAfter(index + 1);
+    final (side, index) = target;
+    final peg = _pegAt(side.pegsOf(settings), index);
+    final name = side.pegName(index);
     // The per cent is the bar's own to write (F-34) — the tooltip names the
     // peg, and says `off` where the bar has nothing to show.
     return AppTooltip(
-      key: ValueKey<String>('onion-peg-$side-${index + 1}'),
+      key: ValueKey<String>('onion-peg-${side.name}-${index + 1}'),
       message: peg.shows ? name : '$name · ${AppText.strings.commonOff}',
       child: FieldSlider.opacity(
-        key: ValueKey<String>('onion-peg-bar-$side-${index + 1}'),
+        key: ValueKey<String>('onion-peg-bar-${side.name}-${index + 1}'),
         value: peg.opacity,
         height: width,
         axis: Axis.vertical,
         upright: true,
-        color: Color(before ? settings.tintBefore : settings.tintAfter),
-        onChanged: (opacity) =>
-            _write(before, _writePeg(_pegsOf(before), index, opacity)),
+        color: side.tintOf(settings),
+        onChanged: (opacity) => onOpacity(side, index, opacity),
       ),
     );
   }
@@ -356,15 +520,12 @@ class _OnionFalloffStripState extends State<_OnionFalloffStrip> {
         ),
       );
     }
-    final (before, index) = target;
-    final shows = _pegAt(_pegsOf(before), index).shows;
-    void press() => _toggle(before: before, index: index);
+    final (side, index) = target;
+    final shows = _pegAt(side.pegsOf(settings), index).shows;
     return RailPlateButton(
-      key: ValueKey<String>(
-        'onion-peg-switch-${before ? 'before' : 'after'}-${index + 1}',
-      ),
+      key: ValueKey<String>('onion-peg-switch-${side.name}-${index + 1}'),
       tooltip: '',
-      onPressed: press,
+      onPressed: () => onPressed(side, index),
       shape: AppShapes.container(FieldSlider.radiusFor(width)),
       child: Center(
         child: Text(

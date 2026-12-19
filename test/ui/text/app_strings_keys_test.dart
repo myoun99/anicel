@@ -765,6 +765,8 @@ void main() {
     'onionBeforeTint': (s) => s.onionBeforeTint,
     'onionAfterTint': (s) => s.onionAfterTint,
     'onionGhostColorHelp': (s) => s.onionGhostColorHelp,
+    'onionCountBefore': (s) => s.onionCountBefore,
+    'onionCountAfter': (s) => s.onionCountAfter,
     'onionPegCountHelp': (s) => s.onionPegCountHelp,
     'onionPlacementHelp': (s) => s.onionPlacementHelp,
     'onionStepBlocks': (s) => s.onionStepBlocks,

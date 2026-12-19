@@ -226,21 +226,78 @@ void main() {
     });
   });
 
-  test('the shipped default ghosts exactly one drawing each way', () {
+  // 🗣️the-onion-skin-count-is-there-but-not-found-Q1 (유저 2026-12-19):
+  // 「처음을 자연스럽게 앞4장 뒤4장까지 보이도록 기본값 변경」.
+  test('the shipped default ghosts four drawings each way, the farther the '
+      'fainter', () {
     const defaults = OnionSkinSettings();
-    expect(defaults.beforePegs, hasLength(OnionSkinSettings.maxPegs));
-    expect(defaults.afterPegs, hasLength(OnionSkinSettings.maxPegs));
-    expect(
-      defaults.beforePegs.where((peg) => peg.shows).length,
-      1,
-      reason: 'the artist turns the rest up when they want them',
-    );
+    for (final (pegs, first) in [
+      (defaults.beforePegs, 0.4),
+      (defaults.afterPegs, 0.3),
+    ]) {
+      expect(pegs, hasLength(OnionSkinSettings.maxPegs));
+      final shown = [for (final peg in pegs.take(4)) peg.opacity];
+      expect(shown.first, first);
+      for (var at = 1; at < 4; at += 1) {
+        expect(shown[at], closeTo(shown[at - 1] - first / 8, 1e-9));
+      }
+      expect(pegs.skip(4).any((peg) => peg.shows), isFalse);
+    }
     final plans = planOnionSkin(
       layer: layer,
       frameIndex: 4,
       settings: defaults,
     );
-    expect(plans.map((p) => p.frameId.value), ['a', 'a']);
-    expect(plans.map((p) => p.opacity), [0.4, 0.3]);
+    // After B: the linked A, the empty cell at 7 — a step spent —, then C.
+    expect(plans.map((p) => p.frameId.value), ['a', 'c', 'a']);
+    expect(
+      [for (final plan in plans) (plan.opacity * 1000).round()],
+      [400, 225, 300],
+    );
+  });
+
+  test('🚨each side\'s nearest drawing lies over its farther ones', () {
+    final row = Layer(
+      id: const LayerId('row'),
+      name: 'Row',
+      frames: [for (final id in 'abcde'.split('')) frame(id)],
+      timeline: {
+        for (final (at, id) in 'abcde'.split('').indexed)
+          at: TimelineExposure.drawing(FrameId(id), length: 1),
+      },
+    );
+    final plans = planOnionSkin(
+      layer: row,
+      frameIndex: 2,
+      settings: const OnionSkinSettings(),
+    );
+    expect(plans.map((plan) => plan.frameId.value), ['a', 'b', 'e', 'd']);
+  });
+
+  test('a peg that comes on past the last still shows', () {
+    expect(
+      const OnionPeg.fading(0.4, away: OnionSkinSettings.maxPegs - 1).shows,
+      isTrue,
+    );
+  });
+
+  test('🚨a file keeps the pegs it was saved with: one saved with one '
+      'drawing each way opens with one, and a short list adds none; a file '
+      'of no pegs takes the defaults', () {
+    const saved = OnionSkinSettings(
+      beforePegs: [OnionPeg(opacity: 0.4)],
+      afterPegs: [OnionPeg(opacity: 0.3)],
+    );
+    final read = OnionSkinSettings.fromJson(saved.toJson());
+    for (final (pegs, first) in [
+      (read.beforePegs, 0.4),
+      (read.afterPegs, 0.3),
+    ]) {
+      expect(
+        [for (final peg in pegs) peg.opacity],
+        [first, 0, 0, 0, 0, 0, 0, 0],
+      );
+    }
+    expect(OnionSkinSettings.fromJson(const {}), const OnionSkinSettings());
   });
 }
