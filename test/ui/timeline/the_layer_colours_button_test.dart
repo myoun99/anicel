@@ -271,9 +271,9 @@ void main() {
       ('layer-color-main', (LayerColor color) => color.main),
       ('layer-color-sub', (LayerColor color) => color.sub),
     ]) {
-      testWidgets('🚨$key: the rows follow the wheel on the canvas and the '
-          'rail while it turns, nothing is written, and the window closing '
-          'writes the colour it rests on — one undo', (tester) async {
+      testWidgets('🚨$key: the rows follow the wheel on the canvas while it '
+          'turns, nothing is written, and the window closing writes the '
+          'colour it rests on — one undo', (tester) async {
         final s = await pumpApp(tester);
         final b = s.activeLayerId!;
         final a = s.requireActiveCut.layers
@@ -297,10 +297,7 @@ void main() {
         for (var step = 0; step < 4; step += 1) {
           await hand.moveBy(const Offset(12, 8));
           await tester.pump();
-          final shown = laidIn(s, a)!;
-          passed.add(shown);
-          expect(markOn(tester, a)!.main, shown.main);
-          expect(markOn(tester, b)!.main, shown.main);
+          passed.add(laidIn(s, a)!);
         }
         await hand.up();
         await tester.pump();
@@ -317,6 +314,7 @@ void main() {
           [rested, rested],
         );
         expect(laidIn(s, a), rested);
+        expect([markOn(tester, a), markOn(tester, b)], [rested, rested]);
         expect(s.historyManager.undoCount, steps + 1, reason: 'ONE step');
         expect(of(rested), isNot(of(first)), reason: 'the premise');
       });

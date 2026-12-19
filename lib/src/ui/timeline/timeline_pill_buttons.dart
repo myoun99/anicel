@@ -328,8 +328,11 @@ class TimelinePillButtons {
   /// 해줘」 — CLIP STUDIO's: one button on the layer palette for the layers
   /// selected, its colour picked beside it, 「レイヤーカラー…」 ·
   /// 「サブカラー…」 · the default. [context] is where a window opens.
+  ///
+  /// 🚨The row is asked AT THE PRESS: the pill keeps its button while the
+  /// button shows the same ([layerColorShown]), and the row stood on moves
+  /// under it — the one it was built on was pressed in its place.
   PillButton layerColorButton(BuildContext context) {
-    final pressed = panel.layerColorRow;
     final shown = layerColorShown;
     return PillButton(
       PanelFlyoutItem(
@@ -339,12 +342,15 @@ class TimelinePillButtons {
         icon: editorActionIcon(EditorActionIds.layerColorToggle),
         checked: shown.on,
         enabled: shown.takes,
-        onSelected: pressed == null
-            ? null
-            : () => SessionRowButtonPresses(session).toggleColor(pressed),
-        submenuBuilder: () => pressed == null
-            ? const []
-            : _layerColorRows(context, pressed),
+        onSelected: () {
+          if (panel.layerColorRow case final pressed?) {
+            SessionRowButtonPresses(session).toggleColor(pressed);
+          }
+        },
+        submenuBuilder: () => switch (panel.layerColorRow) {
+          final pressed? => _layerColorRows(context, pressed),
+          null => const [],
+        },
       ),
     );
   }
