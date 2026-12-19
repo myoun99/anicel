@@ -121,6 +121,12 @@ double wheelDeltaAlong(
 /// the canvas's zoom bar and panbars, which is exactly the pair the report
 /// named (「휠 줌이 패널과 띠에서 동시 발동」).
 ///
+/// A list keeps its notches however short it is: a layer's opacity that
+/// answered the wheel while the layers fit, and not once there was one more,
+/// would be a value changed by a hand that meant to scroll. What stands over
+/// a whole surface for the room too small to hold it is no list, and has the
+/// notch only while it scrolls ([ShortRoomScrollPhysics]).
+///
 /// ⚠️[axis] is the direction the NOTCH pushes, not the bar's own direction: a
 /// horizontal bar in a vertical list still has to let the list scroll.
 void handleWheelUnlessScrolling(
@@ -129,8 +135,39 @@ void handleWheelUnlessScrolling(
   void Function(PointerScrollEvent event) handle, {
   Axis axis = Axis.vertical,
 }) {
-  if (Scrollable.maybeOf(context, axis: axis) != null) {
+  if (_aScrollerTakesIt(context, axis)) {
     return;
   }
   handleWheelExclusively(event, handle);
+}
+
+bool _aScrollerTakesIt(BuildContext context, Axis axis) {
+  var over = Scrollable.maybeOf(context, axis: axis);
+  while (over != null) {
+    final position = over.position;
+    if (over.widget.physics is! ShortRoomScrollPhysics ||
+        position.physics.shouldAcceptUserOffset(position)) {
+      return true;
+    }
+    over = Scrollable.maybeOf(over.context, axis: axis);
+  }
+  return false;
+}
+
+/// The physics of a scroller that stands over a whole surface for the room
+/// too small to hold it — a panel's floor (`OverflowScrollers`), a rail's
+/// column (`WorkspaceRail`). It is mounted always, for one tree shape, and
+/// scrolls only where the room falls short; a control in it yields the wheel
+/// to it only then ([handleWheelUnlessScrolling]).
+///
+/// 🚨Card the-timeline-zoom-readout-ignores-the-wheel (검증/서피스
+/// 2026-12-19): the timeline's and the storyboard's zoom readout never heard
+/// the wheel, the canvas's own did — a dock's panel stands in such a scroller
+/// that had nothing to scroll, and the readout took it for a list.
+class ShortRoomScrollPhysics extends ScrollPhysics {
+  const ShortRoomScrollPhysics({super.parent});
+
+  @override
+  ShortRoomScrollPhysics applyTo(ScrollPhysics? ancestor) =>
+      ShortRoomScrollPhysics(parent: buildParent(ancestor));
 }

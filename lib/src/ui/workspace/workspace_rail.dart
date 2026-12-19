@@ -862,6 +862,7 @@ class _WorkspaceRail {
                   'rail-scroll-${room.right ? 'right' : 'left'}',
                 ),
                 controller: controller,
+                physics: const ShortRoomScrollPhysics(),
                 // 🚨★★ THE RAIL OWNS ITS PANELS, NOT ITS COLUMN
                 // (유저 2026-08-15 #1: 「작은거 열면 밑에 공간 남는데
                 // 그 공간에서 터치가 안먹힘」 — 그리기도 안 됐다).

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../input/pen_friendly_scroll_controller.dart';
 import '../input/scroller_press_hold.dart';
+import '../input/wheel_law.dart' show ShortRoomScrollPhysics;
 import 'app_scrollbar.dart';
 
 /// A body with a FLOOR: laid out at no less than [minWidth] × [minHeight],
@@ -176,6 +177,7 @@ class _OverflowScrollersState extends State<OverflowScrollers> {
                 scrollDirection: Axis.horizontal,
                 child: SingleChildScrollView(
                   controller: _vertical,
+                  physics: const ShortRoomScrollPhysics(),
                   child: ScrollConfiguration(
                     behavior: behavior,
                     child: ConstrainedBox(
