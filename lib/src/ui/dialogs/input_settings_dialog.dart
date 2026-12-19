@@ -102,16 +102,7 @@ class InputSettingsSection extends StatelessWidget {
                 settings.copyWith(touchIgnored: ignored),
               ),
             ),
-            settingsEnumPickerRow(
-              keyValue: 'settings-touch-slot-1',
-              label: strings.inputDragOneFinger,
-              value: settings.touchDragOneFinger,
-              values: CanvasTouchDragAction.values,
-              labelOf: _dragActionLabel,
-              onPicked: (action) => session.setInputSettings(
-                settings.copyWith(touchDragOneFinger: action),
-              ),
-            ),
+            OneFingerDragRow(session: session),
             settingsEnumPickerRow(
               keyValue: 'settings-touch-slot-2',
               label: strings.inputDragTwoFingers,
@@ -284,6 +275,32 @@ class InputSettingsSection extends StatelessWidget {
       },
     );
   }
+}
+
+/// What a one-finger drag on the canvas does — the one touch slot that can
+/// draw. Under 「Canvas touch」 here and in the first launch's window
+/// (🗣️유저 2026-12-19: 「처음 앱 켰을때 뜨는 첫 설정창에 항목 넣자. 1핑거
+/// 드래그 조작 설정하는 그 항목」).
+class OneFingerDragRow extends StatelessWidget {
+  const OneFingerDragRow({super.key, required this.session});
+
+  final EditorSessionManager session;
+
+  @override
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<AppInputSettings>(
+        valueListenable: AppInput.settings,
+        builder: (context, settings, _) => settingsEnumPickerRow(
+          keyValue: 'settings-touch-slot-1',
+          label: AppText.strings.inputDragOneFinger,
+          value: settings.touchDragOneFinger,
+          values: CanvasTouchDragAction.values,
+          labelOf: _dragActionLabel,
+          onPicked: (action) => session.setInputSettings(
+            settings.copyWith(touchDragOneFinger: action),
+          ),
+        ),
+      );
 }
 
 /// What a drag of two fingers or three may do. Drawing is single-finger by

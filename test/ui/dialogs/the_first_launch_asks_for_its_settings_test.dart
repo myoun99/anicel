@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/services/persistence/app_support_path.dart';
 import 'package:anicel/src/services/persistence/app_ui_scale_store.dart';
 import 'package:anicel/src/ui/dialogs/first_run_settings_window.dart';
@@ -53,11 +54,15 @@ void main() {
   tearDown(() {
     session.dispose();
     AppUiScale.value.value = AppUiScale.defaultScale;
+    AppInput.settings.value = AppInputSettings.testCorpusBaseline;
     deleteTempQuietly(temp);
   });
 
-  Future<void> open(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(1200, 900));
+  Future<void> open(
+    WidgetTester tester, {
+    Size screen = const Size(1200, 900),
+  }) async {
+    await tester.binding.setSurfaceSize(screen);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
@@ -77,8 +82,8 @@ void main() {
   }
 
   testWidgets('🎯one window: the languages, the scale, the palette, the '
-      'accent and the cursor — Preferences\' own rows — and where they '
-      'change later', (tester) async {
+      'accent, the cursor and the one-finger drag — Preferences\' own rows — '
+      'and where they change later', (tester) async {
     await open(tester);
     expect(_window, findsOneWidget);
     for (final row in [
@@ -88,6 +93,7 @@ void main() {
       'settings-color-mode',
       'settings-drawing-cursor',
       'settings-cursor-hand',
+      'settings-touch-slot-1',
     ]) {
       expect(
         find.descendant(of: _window, matching: find.byKey(ValueKey(row))),
@@ -133,6 +139,63 @@ void main() {
       ),
     );
   });
+
+  // 🗣️유저 2026-12-19: 「터치묘화는 폰인데 펜있는지 뭐 그런거 알기힘드니까
+  // 처음 앱 켰을때 뜨는 첫 설정창에 항목 넣자」.
+  testWidgets('🎯a finger that draws is picked here, on every device, down to '
+      'a small phone on its side — its Start in reach all the while', (
+    tester,
+  ) async {
+    AppInput.settings.value = const AppInputSettings();
+    const phone = Size(667, 375);
+    await open(tester, screen: phone);
+    void startIsInReach() {
+      expect(_start.hitTestable(), findsOneWidget);
+      expect(
+        (Offset.zero & phone).expandToInclude(tester.getRect(_start)),
+        Offset.zero & phone,
+      );
+    }
+
+    startIsInReach();
+    final row = find.byKey(const ValueKey('settings-touch-slot-1'));
+    await tester.scrollUntilVisible(
+      row,
+      60,
+      scrollable: find
+          .descendant(of: _window, matching: find.byType(Scrollable))
+          .first,
+    );
+    await tester.pumpAndSettle();
+    startIsInReach();
+    // Its heading stands right over it: the row alone does not say whose
+    // drag it is.
+    final heading = find.descendant(
+      of: _window,
+      matching: find.text(AppText.strings.inputCanvasTouchHeading),
+    );
+    expect(tester.getRect(heading).bottom, lessThan(tester.getRect(row).top));
+    expect(
+      find.descendant(
+        of: row,
+        matching: find.text(AppText.strings.dragActionFlip),
+      ),
+      findsOneWidget,
+      reason: 'it opens on the default, which did not change',
+    );
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-touch-slot-1-draw')));
+    await tester.pumpAndSettle();
+    expect(
+      AppInput.settings.value.touchDragOneFinger,
+      CanvasTouchDragAction.draw,
+    );
+    await tester.tap(_start);
+    await tester.pumpAndSettle();
+    expect(_window, findsNothing);
+  }, variant: TargetPlatformVariant.all());
 
   testWidgets('🎯the scale it closes on is kept — the device\'s default a '
       'person saw and went on with', (tester) async {

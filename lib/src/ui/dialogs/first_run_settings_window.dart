@@ -4,8 +4,10 @@ import '../editor_session_manager.dart';
 import '../text/app_strings.dart';
 import '../ui_scale.dart';
 import '../widgets/app_window.dart';
+import '../widgets/settings_rows.dart';
 import 'accent_settings_dialog.dart';
 import 'display_settings_section.dart';
+import 'input_settings_dialog.dart';
 import 'language_settings_dialog.dart';
 
 /// Opens the first launch's settings window, and keeps the scale it was
@@ -20,6 +22,10 @@ import 'language_settings_dialog.dart';
 /// 고를수있게」 — the palette's row too, above the accent as in
 /// Preferences. ↩️I-143-Q8 had answered 「안 넣는다」 an hour and a half
 /// before.
+///
+/// 🗣️유저 2026-12-19: 「터치묘화는 폰인데 펜있는지 뭐 그런거 알기힘드니까
+/// 처음 앱 켰을때 뜨는 첫 설정창에 항목 넣자. 1핑거 드래그 조작 설정하는 그
+/// 항목.」 — asked of every device, for none can say whether a pen will come.
 ///
 /// The scale is written however the window closes: the one it shows on a
 /// first launch is the device's default ([AppUiScale.firstRunScaleFor]),
@@ -37,8 +43,8 @@ Future<void> showFirstRunSettings(
 }
 
 /// The settings a person picks before anything else — the very rows of
-/// Preferences ▸ Language and ▸ Display, and a line on where they change
-/// later.
+/// Preferences ▸ Language and ▸ Display and ▸ Input's one-finger drag, and
+/// a line on where they change later.
 class FirstRunSettingsWindow extends StatelessWidget {
   const FirstRunSettingsWindow({super.key, required this.session});
 
@@ -64,6 +70,11 @@ class FirstRunSettingsWindow extends StatelessWidget {
           AccentSettingsRow(session: session),
           DrawingCursorRow(session: session),
           CursorHandRow(session: session),
+          // Under its heading, as Preferences has it: a 「1-finger drag」
+          // alone does not say it is the canvas's.
+          const Divider(height: 16),
+          SettingsSectionHeading(label: strings.inputCanvasTouchHeading),
+          OneFingerDragRow(session: session),
           const SizedBox(height: 12),
           // 🗣️유저 (I-144-Q3): 「나중에 바꿀수있다고 알림」 — the one line
           // this window says, asked for by name.
