@@ -135,6 +135,7 @@ const DAB_ROUND: u32 = 2u;
 const DAB_THRESHOLD: u32 = 32u;
 const DAB_EDGE_HELD: u32 = 128u;
 const DAB_SECOND: u32 = 256u;
+const DAB_DARKEST: u32 = 512u;
 
 const NO_TABLE: u32 = 0xffffffffu;
 // What dab_source gives where a dab lays nothing: no alpha is as high.
@@ -870,6 +871,20 @@ fn dab_stamped(law: DabLaw, covered: u32, pile: u32, times: u32, under: u32, pap
   let effective = blend_mul(opacity, cover);
   if (effective == 0u) {
     return NOTHING;
+  }
+  if ((flags & DAB_DARKEST) != 0u) {
+    // Clip Studio's 「ブラシ先端同士を比較暗で合成」: the stroke stands as high
+    // as the highest of its dabs here, and no two of them add up — so as
+    // many times as it is laid it is laid once, and whole: a share of a
+    // stamp is for stamps that pile.
+    // 🔬Measured in Clip Studio (12-20, board a-strokes-dabs-take-the-
+    // darkest-of-them): across a line laid at a flow of 50 it is the height
+    // of one dab, and where the line crosses itself no higher.
+    let height = blend_mul(blend_mul(law.norm, effective), law.flow);
+    if (under >= height) {
+      return NOTHING;
+    }
+    return blend_div(height - under, W_ONE - under);
   }
   if (dab_erases(flags) || (opacity == W_ONE && ceiling == W_ONE)) {
     return dab_times(dab_even(law.evening, blend_mul(blend_mul(law.norm, effective), law.flow)), times);

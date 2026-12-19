@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,7 +28,8 @@ import '../../helpers/a_swatch_baked.dart';
 /// `BrushAdjustFlowByInterval` 0 lays each stamp whole however close they
 /// lie. These hold it where the pen and the swatch lay dabs — the model
 /// carrying the value is `brush_settings_test`'s and the file's is
-/// `sut_decoder_test`'s.
+/// `sut_decoder_test`'s. And so for a brush that keeps its darkest dab
+/// (`BrushBlendPatternByDarken`), whose stroke is as high as one of them.
 void main() {
   const canvasSize = CanvasSize(width: 256, height: 128);
   const key = BrushFrameKey(
@@ -39,11 +42,15 @@ void main() {
 
   /// Closer than a stamp per tenth of its size at every step, so a share
   /// is there to lay.
-  BrushSettings brush({required bool adjustsFlow}) => BrushSettings(
+  BrushSettings brush({
+    bool adjustsFlow = true,
+    bool keepsDarkest = false,
+  }) => BrushSettings(
     size: 40,
     spacing: 0.02,
     flow: 0.5,
     adjustsFlowBySpacing: adjustsFlow,
+    keepsDarkestDab: keepsDarkest,
   );
 
   setUp(() {
@@ -144,6 +151,23 @@ void main() {
       everyElement(lessThan(1.0)),
       reason: 'the first dab opens the stroke and lays whole',
     );
+  });
+
+  testWidgets('a pen\'s dabs of a brush that keeps its darkest say so, and '
+      'lay no share', (tester) async {
+    final dabs = await dabsOf(tester, brush(keepsDarkest: true));
+
+    expect(dabs.map((dab) => dab.keepsDarkest), everyElement(isTrue));
+    expect(dabs.map(stampShareOf), everyElement(1.0));
+  });
+
+  test('its swatch stands as high as one dab, and no higher', () async {
+    Future<int> highest(BrushSettings settings) async =>
+        (await swatchAlpha(settings, 96, 32)).reduce(math.max);
+
+    // A flow of a half, a level of rounding either way.
+    expect(await highest(brush(keepsDarkest: true)), inInclusiveRange(126, 129));
+    expect(await highest(brush()), greaterThan(160), reason: 'it piles');
   });
 
   test('its swatch lays what the canvas lays', () async {

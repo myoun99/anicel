@@ -425,6 +425,8 @@ BrushSettings _settingsFromVariant(
     // A column an older file leaves out says nothing, and the brush lays its
     // share as every other does.
     adjustsFlowBySpacing: _intOf(variant['BrushAdjustFlowByInterval']) != 0,
+    // ブラシ先端同士を比較暗で合成.
+    keepsDarkestDab: _intOf(variant['BrushBlendPatternByDarken']) == 1,
     blendMode: _blendModeOf(
       variant['CompositeMode'],
       brushName: brushName,
@@ -452,6 +454,12 @@ BrushSettings _settingsFromVariant(
     dualAngleJitter: second.angleJitter,
     dualScatterRadiusRatio: second.scatterRadiusRatio,
     dualScatterCount: second.scatterCount,
+    dualKeepsDarkestDab:
+        _intOf(
+          variant['DualBlendPatternByDarken2'] ??
+              variant['DualBlendPatternByDarken'],
+        ) ==
+        1,
   );
 }
 

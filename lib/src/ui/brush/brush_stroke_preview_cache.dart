@@ -376,6 +376,7 @@ BrushDabSequence brushStrokeSampleDabs(
         angleDegrees: settings.angleDegrees,
         tipMask: settings.tipMask,
         dual: settings.shape.dualView,
+        keepsDarkest: settings.keepsDarkestDab,
         textureMask: settings.textureMask,
         textureScale: settings.textureScale,
         textureDensity: settings.textureDensity,

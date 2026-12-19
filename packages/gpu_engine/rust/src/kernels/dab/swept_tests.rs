@@ -163,3 +163,59 @@ fn a_swept_dab_lays_what_its_stamps_lay_one_by_one() {
         assert!(parted <= 13, "{name}: {parted} of {ONE}");
     });
 }
+
+// Clip Studio's 「ブラシ先端同士を比較暗で合成」: of dabs of several sizes,
+// flows and opacities lying over one another, and laid over again, the
+// stroke is as high as the highest is there alone — whatever share of a
+// stamp each is said to be. Each lay rounds by a unit.
+#[test]
+fn a_stroke_of_dabs_that_keep_the_darkest_stands_as_high_as_the_highest() {
+    each_tip(|name, dab| {
+        if dab.erase {
+            return;
+        }
+        let at = |x: f64, y: f64, flow: f64, opacity: f64| Dab {
+            centre: [x, y],
+            region: [20, 20, 110, 110],
+            flow,
+            opacity,
+            darkest: true,
+            ..dab
+        };
+        let dabs = [at(62.5, 60.5, 0.5, 1.0), at(68.0, 63.25, 0.8, 0.6), at(74.5, 58.0, 0.3, 1.0)];
+        let alone = dabs.map(|dab| piled(&[(0, 0)], [0; 4], &[Dab { evening: None, ..dab }]));
+        let together = [dabs, dabs].concat();
+        let together = piled(&[(0, 0)], [0; 4], &together);
+        let mut met = 0;
+        for (at, pixel) in together.planes.iter().enumerate() {
+            let heights = alone.each_ref().map(|one| one.planes[at][3]);
+            let highest = heights.into_iter().max().expect("three");
+            let off = pixel[3].abs_diff(highest);
+            assert!(off <= 6, "{name}: {} of {heights:?} at {at}", pixel[3]);
+            met += usize::from(heights.iter().filter(|height| **height > 0).count() > 1);
+        }
+        assert!(met > 100, "{name}, premise: they lie over one another at {met} pixels");
+    });
+}
+
+// And swept, it is as high as the highest of its stamps is.
+#[test]
+fn a_swept_dab_that_keeps_the_darkest_stands_as_high_as_one_stamp() {
+    each_tip(|name, dab| {
+        if dab.erase {
+            return;
+        }
+        let dab = Dab { darkest: true, ..dab };
+        let parted = apart(&[swept(dab, 13, 1.0)], &one_by_one(dab, 13));
+        assert!(parted <= 13, "{name}: {parted} of {ONE}");
+        let highest = |dabs: &[Dab]| {
+            piled(&[(0, 0)], [0; 4], dabs).planes.iter().map(|pixel| pixel[3]).max().expect("pixels")
+        };
+        let one = highest(&[Dab { region: [20, 20, 110, 110], evening: None, ..dab }]);
+        let many = highest(&[swept(dab, 13, 1.0), swept(dab, 13, 1.0)]);
+        // A picture's highest texel is not read alike at every place.
+        if name != "a picture" {
+            assert!(many.abs_diff(one) <= 13, "{name}: {many} against one stamp's {one}");
+        }
+    });
+}

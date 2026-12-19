@@ -36,6 +36,7 @@ fn square(region: [i32; 4], colour: [u8; 4]) -> Dab<'static> {
         edge_held: false,
         erase: false,
         second: false,
+        darkest: false,
         shape: Shape::Square,
         turn: Turn::STRAIGHT,
         evening: None,

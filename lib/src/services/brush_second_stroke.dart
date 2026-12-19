@@ -119,6 +119,7 @@ class BrushSecondStroke {
     tipMask: _tip,
     dual: _view,
     second: true,
+    keepsDarkest: _shape.dualKeepsDarkestDab,
     antiAlias: dab.antiAlias,
   );
 }

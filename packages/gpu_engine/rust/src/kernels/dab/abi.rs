@@ -47,6 +47,7 @@ const EDGE_HELD: u32 = 2;
 const ERASE: u32 = 4;
 const SECOND: u32 = 8;
 const PAPER: u32 = 16;
+const DARKEST: u32 = 32;
 
 /// A dab as the app hands one over, field by field `Dab`'s: a round tip
 /// where `coverage` is not null, a bitmap one where `texture` is not, else
@@ -179,6 +180,7 @@ unsafe fn dab_of<'a>(spec: &'a DabSpec, profile: Option<&'a RoundProfile<'a>>) -
         edge_held: has(EDGE_HELD),
         erase: has(ERASE),
         second: has(SECOND),
+        darkest: has(DARKEST),
         shape,
         turn: Turn { cos: spec.cos, sin: spec.sin, roundness: spec.roundness },
         // SAFETY: see the function's contract.

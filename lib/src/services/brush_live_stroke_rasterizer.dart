@@ -666,6 +666,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
       edgeHeld: plan.edgeHeld,
       erase: plan.erase,
       second: plan.second,
+      keepsDarkest: plan.keepsDarkest,
       round: profile == null
           ? null
           : (

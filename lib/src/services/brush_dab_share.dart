@@ -103,10 +103,11 @@ double dabStrideFor(double size) =>
     math.max(size * 0.05, (size * 0.1).clamp(0.25, 1.0));
 
 /// [dab]'s share of one stamp per tenth of its size, in (0, 1] — each of
-/// [stamps] laid along its stretch alike.
+/// [stamps] laid along its stretch alike. One that does not pile
+/// ([BrushDab.keepsDarkest]) has no share of it to lay.
 double stampShareOf(BrushDab dab, {int stamps = 1}) {
   final stretch = dab.pathStep;
-  if (stretch == null) {
+  if (stretch == null || dab.keepsDarkest) {
     return 1.0;
   }
   final share = stretch / stamps / stampStepFor(dab.size);

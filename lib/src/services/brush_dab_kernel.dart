@@ -58,6 +58,7 @@ class BrushDabPlan {
     required this.dabFlow,
     required this.erase,
     required this.second,
+    required this.keepsDarkest,
     required this.dual,
     required this.textureMask,
     required this.textureDensity,
@@ -123,6 +124,9 @@ class BrushDabPlan {
   /// Whether the dab is the second tip's ([BrushDab.second]): it piles on
   /// the tile's second plane and moves no byte — the view does.
   final bool second;
+
+  /// See [BrushDab.keepsDarkest].
+  final bool keepsDarkest;
 
   /// The stroke's view of its two planes ([BrushDab.dual]), or null for a
   /// stroke with one tip.
@@ -206,6 +210,7 @@ class BrushDabPlan {
       dabFlow: dab.flow,
       erase: erase,
       second: dab.second,
+      keepsDarkest: dab.keepsDarkest,
       dual: dab.dual,
       textureMask: dab.textureMask,
       textureDensity: dab.textureDensity,
@@ -247,7 +252,7 @@ int stampsLaidFor(BrushDab dab, BrushDabTipGeometry tip) {
   if (sweep == null) {
     return 1;
   }
-  if (dab.pathStep == null) {
+  if (dab.pathStep == null && !dab.keepsDarkest) {
     // Each lays whole: none of them is a part of another.
     return sweep.stamps;
   }

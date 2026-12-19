@@ -160,6 +160,7 @@ class BrushDab {
     this.tipMask,
     this.dual,
     this.second = false,
+    this.keepsDarkest = false,
     this.textureMask,
     this.textureScale = 1.0,
     this.textureDensity = 1.0,
@@ -288,6 +289,12 @@ class BrushDab {
   /// dab piles over its alpha — and paints no colour of its own.
   final bool second;
 
+  /// Whether the stroke keeps the darkest of its dabs at each pixel instead
+  /// of piling them up ([BrushShape.keepsDarkestDab]): one of them raises it
+  /// to its own height and no further, so however close they lie and however
+  /// often the stroke crosses itself it stands no higher than one.
+  final bool keepsDarkest;
+
   /// Paper texture: a mask tiled in CANVAS space (anchored to the canvas,
   /// no per-dab phase) whose sample darkens coverage by [textureDensity]:
   /// `coverage *= (1 - density) + density * sample`. Tile period =
@@ -405,6 +412,7 @@ class BrushDab {
     BrushTipMask? tipMask,
     BrushDualView? dual,
     bool? second,
+    bool? keepsDarkest,
     BrushTipMask? textureMask,
     double? textureScale,
     double? textureDensity,
@@ -436,6 +444,7 @@ class BrushDab {
       tipMask: tipMask ?? this.tipMask,
       dual: dual ?? this.dual,
       second: second ?? this.second,
+      keepsDarkest: keepsDarkest ?? this.keepsDarkest,
       textureMask: textureMask ?? this.textureMask,
       textureScale: textureScale ?? this.textureScale,
       textureDensity: textureDensity ?? this.textureDensity,
@@ -477,6 +486,7 @@ class BrushDab {
     if (tipMask != null) 'tipMask': tipMask!.toJson(),
     if (dual != null) 'dual': dual!.toJson(),
     if (second) 'second': true,
+    if (keepsDarkest) 'keepsDarkest': true,
     if (textureMask != null) 'textureMask': textureMask!.toJson(),
     'textureScale': textureScale,
     'textureDensity': textureDensity,
@@ -515,6 +525,7 @@ class BrushDab {
           ? null
           : BrushDualView.fromJson(json['dual'] as Map<String, dynamic>),
       second: json['second'] as bool? ?? false,
+      keepsDarkest: json['keepsDarkest'] as bool? ?? false,
       textureMask: json['textureMask'] == null
           ? null
           : BrushTipMask.fromJson(json['textureMask'] as Map<String, dynamic>),
@@ -558,6 +569,7 @@ class BrushDab {
           other.tipMask == tipMask &&
           other.dual == dual &&
           other.second == second &&
+          other.keepsDarkest == keepsDarkest &&
           other.textureMask == textureMask &&
           other.textureScale == textureScale &&
           other.textureDensity == textureDensity &&
@@ -590,6 +602,7 @@ class BrushDab {
     tipMask,
     dual,
     second,
+    keepsDarkest,
     textureMask,
     textureScale,
     textureDensity,

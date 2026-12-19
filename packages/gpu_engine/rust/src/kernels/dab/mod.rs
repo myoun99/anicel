@@ -93,6 +93,7 @@ const ROUND: u32 = 2;
 const THRESHOLD: u32 = 32;
 const EDGE_HELD: u32 = 128;
 const SECOND: u32 = 256;
+const DARKEST: u32 = 512;
 
 /// A scale is kept under this, so a distance under 2^15 times it stays in
 /// u32 (1a 보탬 기하).
@@ -430,6 +431,9 @@ pub(crate) struct Dab<'a> {
     /// Whether it is the second tip's (`BrushDab.second`): it piles on the
     /// second plane, and never erases.
     pub(crate) second: bool,
+    /// Whether the stroke keeps the darkest of such dabs at a pixel, none
+    /// piling on another (`BrushDab.keepsDarkest`).
+    pub(crate) darkest: bool,
     pub(crate) shape: Shape<'a>,
     pub(crate) turn: Turn,
     /// The table it lays its share through, [`EVENING_ENTRIES`] entries, or
@@ -1098,6 +1102,7 @@ fn record(dab: &Dab, placed: &HashMap<u64, u32>) -> Option<[u32; DAB_WORDS]> {
         | if dab.erase { ERASE } else { 0 }
         | if dab.edge_held { EDGE_HELD } else { 0 }
         | if dab.second { SECOND } else { 0 }
+        | if dab.darkest { DARKEST } else { 0 }
         | if matches!(dab.shape, Shape::Round(_)) { ROUND } else { 0 };
     let mut words = [0u32; DAB_WORDS];
     words[..13].copy_from_slice(&[

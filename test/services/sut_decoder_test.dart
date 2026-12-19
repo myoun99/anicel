@@ -301,6 +301,8 @@ void main() {
         DualSpraySize REAL, DualSprayDensity INTEGER,
         BrushMixColorEffector BLOB, BrushMixAlphaEffector BLOB,
         BrushAdjustFlowByInterval INTEGER, TextureCompositeMode INTEGER,
+        BrushBlendPatternByDarken INTEGER, DualBlendPatternByDarken INTEGER,
+        DualBlendPatternByDarken2 INTEGER,
         TextureDensityEffector BLOB,
         BrushUseIn INTEGER, BrushUseOut INTEGER, BrushInLength REAL,
         BrushOutLength REAL, BrushInLengthUnit INTEGER,
@@ -818,6 +820,58 @@ void main() {
     test('1 lays its share, as a file without the column does', () async {
       expect(await adjustsFlow(1), isTrue);
       expect(await adjustsFlow(null), isTrue);
+    });
+  });
+
+  group('ブラシ先端同士を比較暗で合成', () {
+    Future<BrushSettings> read(
+      Map<String, int?> columns, {
+      bool dual = false,
+    }) async {
+      final path = await buildFixture(
+        tipPng: await blackPng(4, 4),
+        dualPng: dual ? await blackPng(10, 10) : null,
+      );
+      final database = sqlite3.open(path);
+      for (final MapEntry(key: column, :value) in columns.entries) {
+        database.execute('UPDATE Variant SET $column = ?', [value]);
+      }
+      database.close();
+      final result = await decodeSutBrushFile(
+        File(path).readAsBytesSync(),
+        sourceName: 'fixture',
+      );
+      return result.presets.first.settings;
+    }
+
+    test('a brush that asks for it keeps its darkest dab', () async {
+      for (final (stored, keeps) in [(1, true), (0, false), (null, false)]) {
+        final settings = await read({'BrushBlendPatternByDarken': stored});
+        expect(settings.keepsDarkestDab, keeps, reason: '$stored');
+        expect(settings.dualKeepsDarkestDab, isFalse, reason: '$stored');
+      }
+    });
+
+    test('its second tip has its own say, the later column over the '
+        'first', () async {
+      for (final (first, later, keeps) in [
+        (1, null, true),
+        (0, 1, true),
+        (1, 0, false),
+        (null, null, false),
+      ]) {
+        final settings = await read({
+          'DualBlendPatternByDarken': first,
+          'DualBlendPatternByDarken2': later,
+        }, dual: true);
+        expect(settings.dualMask, isNotNull, reason: 'fixture premise');
+        expect(
+          settings.dualKeepsDarkestDab,
+          keeps,
+          reason: '$first, then $later',
+        );
+        expect(settings.keepsDarkestDab, isFalse);
+      }
     });
   });
 

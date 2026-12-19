@@ -73,6 +73,7 @@ class BrushShape {
     this.dualScatterRadiusRatio = 0.0,
     this.dualScatterCount = 1,
     this.dualScatterBothAxes = true,
+    this.dualKeepsDarkestDab = false,
     this.textureMaskSource,
     this.textureInvert = false,
     this.textureBrightness = 0.0,
@@ -88,6 +89,7 @@ class BrushShape {
     this.paintDensity = 1.0,
     this.colorStretch = 0.0,
     this.adjustsFlowBySpacing = true,
+    this.keepsDarkestDab = false,
     this.correction = const BrushCorrection(),
     this.inAndOut = BrushInAndOut.none,
   });
@@ -258,6 +260,7 @@ class BrushShape {
   final double dualScatterRadiusRatio;
   final int dualScatterCount;
   final bool dualScatterBothAxes;
+  final bool dualKeepsDarkestDab;
 
   /// The second tip's placement as a shape of its own, under the first
   /// tip's names — what the second stroke is walked and scattered by
@@ -274,6 +277,7 @@ class BrushShape {
           scatterRadiusRatio: dualScatterRadiusRatio,
           scatterCount: dualScatterCount,
           scatterBothAxes: dualScatterBothAxes,
+          keepsDarkestDab: dualKeepsDarkestDab,
         );
 
   /// How a stroke of this shape shows its second tip, or null when it has
@@ -419,6 +423,14 @@ class BrushShape {
   /// `stampShareOf`.
   final bool adjustsFlowBySpacing;
 
+  /// Whether a stroke keeps the darkest of its dabs at each pixel instead of
+  /// piling them up ([BrushDab.keepsDarkest]) — Clip Studio's
+  /// 「ブラシ先端同士を比較暗で合成」, and the file's
+  /// `BrushBlendPatternByDarken`. What the file says is followed, and no
+  /// panel row is made for it: the user's word for [adjustsFlowBySpacing],
+  /// the same kind of column.
+  final bool keepsDarkestDab;
+
   /// How the line this brush draws is corrected — Clip Studio's 補正, the
   /// brush's own (F-418-Q6).
   final BrushCorrection correction;
@@ -528,6 +540,7 @@ class BrushShape {
       paintDensity: paintDensity,
       colorStretch: colorStretch,
       adjustsFlowBySpacing: adjustsFlowBySpacing,
+      keepsDarkestDab: keepsDarkestDab,
       correction: correction,
       inAndOut: inAndOut,
       rotationMode: rotationMode,
@@ -547,6 +560,7 @@ class BrushShape {
       dualScatterRadiusRatio: dualScatterRadiusRatio,
       dualScatterCount: dualScatterCount,
       dualScatterBothAxes: dualScatterBothAxes,
+      dualKeepsDarkestDab: dualKeepsDarkestDab,
       textureMaskSource: slot == BrushMaskSlot.texture
           ? mask
           : textureMaskSource,
@@ -589,6 +603,7 @@ class BrushShape {
     double? dualScatterRadiusRatio,
     int? dualScatterCount,
     bool? dualScatterBothAxes,
+    bool? dualKeepsDarkestDab,
     BrushTipMask? textureMaskSource,
     bool? textureInvert,
     double? textureBrightness,
@@ -604,6 +619,7 @@ class BrushShape {
     double? paintDensity,
     double? colorStretch,
     bool? adjustsFlowBySpacing,
+    bool? keepsDarkestDab,
     BrushCorrection? correction,
     BrushInAndOut? inAndOut,
   }) {
@@ -638,6 +654,7 @@ class BrushShape {
           dualScatterRadiusRatio ?? this.dualScatterRadiusRatio,
       dualScatterCount: dualScatterCount ?? this.dualScatterCount,
       dualScatterBothAxes: dualScatterBothAxes ?? this.dualScatterBothAxes,
+      dualKeepsDarkestDab: dualKeepsDarkestDab ?? this.dualKeepsDarkestDab,
       textureMaskSource: textureMaskSource ?? this.textureMaskSource,
       textureInvert: textureInvert ?? this.textureInvert,
       textureBrightness: textureBrightness ?? this.textureBrightness,
@@ -653,6 +670,7 @@ class BrushShape {
       paintDensity: paintDensity ?? this.paintDensity,
       colorStretch: colorStretch ?? this.colorStretch,
       adjustsFlowBySpacing: adjustsFlowBySpacing ?? this.adjustsFlowBySpacing,
+      keepsDarkestDab: keepsDarkestDab ?? this.keepsDarkestDab,
       correction: correction ?? this.correction,
       inAndOut: inAndOut ?? this.inAndOut,
     );
@@ -693,6 +711,7 @@ class BrushShape {
           other.dualScatterRadiusRatio == dualScatterRadiusRatio &&
           other.dualScatterCount == dualScatterCount &&
           other.dualScatterBothAxes == dualScatterBothAxes &&
+          other.dualKeepsDarkestDab == dualKeepsDarkestDab &&
           other.textureMaskSource == textureMaskSource &&
           other.textureInvert == textureInvert &&
           other.textureBrightness == textureBrightness &&
@@ -708,6 +727,7 @@ class BrushShape {
           other.paintDensity == paintDensity &&
           other.colorStretch == colorStretch &&
           other.adjustsFlowBySpacing == adjustsFlowBySpacing &&
+          other.keepsDarkestDab == keepsDarkestDab &&
           other.correction == correction &&
           other.inAndOut == inAndOut;
 
@@ -743,6 +763,7 @@ class BrushShape {
     dualScatterRadiusRatio,
     dualScatterCount,
     dualScatterBothAxes,
+    dualKeepsDarkestDab,
     textureMaskSource,
     textureInvert,
     textureBrightness,
@@ -758,6 +779,7 @@ class BrushShape {
     paintDensity,
     colorStretch,
     adjustsFlowBySpacing,
+    keepsDarkestDab,
     correction,
     inAndOut,
   ]);

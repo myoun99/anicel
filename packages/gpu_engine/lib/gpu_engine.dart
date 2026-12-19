@@ -1793,6 +1793,7 @@ final class GpuDab {
     this.edgeHeld = false,
     this.erase = false,
     this.second = false,
+    this.keepsDarkest = false,
     this.round,
     this.tip,
     this.radius = 0,
@@ -1858,6 +1859,10 @@ final class GpuDab {
 
   /// Whether it piles on the stroke's second plane.
   final bool second;
+
+  /// Whether it raises the stroke to its own height and no further, none of
+  /// its kind piling on another (dab.wgsl `dab_stamped`).
+  final bool keepsDarkest;
   final GpuRoundTip? round;
   final GpuDabTexture? tip;
   final double radius;
@@ -2326,7 +2331,8 @@ Pointer<rust.DabSpec> _specsOf(Arena arena, List<GpuDab> dabs) {
           (dab.edgeHeld ? 2 : 0) |
           (dab.erase ? 4 : 0) |
           (dab.second ? 8 : 0) |
-          (dab.density != null ? 16 : 0)
+          (dab.density != null ? 16 : 0) |
+          (dab.keepsDarkest ? 32 : 0)
       ..left = dab.left
       ..top = dab.top
       ..right = dab.right
