@@ -7,7 +7,6 @@ import '../../models/project_font_file.dart';
 import '../font_library_service.dart' show isFontLibraryFileName;
 import '../persistence/anicel_incremental_writer.dart'
     show
-        AnicelZipLayout,
         anicelCrc32Finish,
         anicelCrc32Start,
         anicelCrc32Update;
@@ -15,7 +14,7 @@ import '../persistence/anicel_project_archive.dart';
 import '../persistence/media_staging_store.dart';
 import 'media_byte_source.dart';
 import 'project_media_sources.dart'
-    show entriesLeftBehind, readableAnicelLayout;
+    show ProjectFileAsRead, entriesLeftBehind;
 
 /// WHAT A SAVE SHOULD DO ABOUT THE FONTS A PROJECT CARRIES (R9-rest, the
 /// text tool's faces): the entry names the project may hold, and where the
@@ -74,19 +73,6 @@ Set<String> projectFontEntryNames(Project project) => {
     anicelFontEntryName(font.carriedAs),
 };
 
-/// A project file as it is read NOW: where it is, and the layout its
-/// entries lie in. One thing, because neither means anything without the
-/// other — an entry's place is a place in THAT file, as it stood at THAT
-/// read.
-typedef ProjectFileAsRead = ({String path, AnicelZipLayout layout});
-
-/// The project file at [path] as it reads now — null when there is none to
-/// read ([readableAnicelLayout]).
-ProjectFileAsRead? projectFileAsRead(String? path) {
-  final layout = readableAnicelLayout(path);
-  return layout == null ? null : (path: path!, layout: layout);
-}
-
 /// Where the bytes of the font a project carries as [carriedAs] are right
 /// now, in the ONE ORDER every reader and the save look in — the order a
 /// carried medium's are looked for in (`storedMediaBytesFor`):
@@ -135,7 +121,7 @@ MediaByteSource? storedFontBytesFor(
 /// half is a byte range, and offsets belong to one layout.
 ProjectFontsToStore projectFontSources({
   required Project project,
-  required String? projectFilePath,
+  required ProjectFileAsRead? Function() projectFile,
   required MediaStagingStore? staging,
   required String? Function(String file) deviceFontFile,
 }) {
@@ -143,14 +129,14 @@ ProjectFontsToStore projectFontSources({
   if (fonts.isEmpty) {
     return const ProjectFontsToStore.none();
   }
-  final projectFile = projectFileAsRead(projectFilePath);
+  final archive = projectFile();
   return ProjectFontsToStore(
     held: {for (final font in fonts) anicelFontEntryName(font.carriedAs)},
     entries: {
       for (final font in fonts)
         anicelFontEntryName(font.carriedAs): ?storedFontBytesFor(
           font.carriedAs,
-          projectFile: projectFile,
+          projectFile: archive,
           staging: staging,
           deviceFontFile: deviceFontFile,
         ),

@@ -384,7 +384,7 @@ void main() {
         ),
         conformBasePathFor: (_) => null,
         sounds: const {},
-        projectFilePath: path,
+        projectFile: () => projectFileAsRead(path),
         sampleRate: 48000,
         speedNumerator: 1,
         speedDenominator: 1,

@@ -2,8 +2,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/font_face_facts.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/project_font_file.dart';
 import 'package:anicel/src/services/audio/audio_conform_pipeline.dart';
 import 'package:anicel/src/services/audio/audio_conform_runner.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
@@ -181,6 +183,62 @@ void main() {
           ),
       },
     );
+  });
+
+  // 🔬card a-save-of-the-1500-cut-file-holds-the-hand-nine-seconds: what the
+  // file holds of the media, of their conforms and of the fonts were a read
+  // of the directory each, made as Save was pressed.
+  test('🚨a save asks the file once for all it carries', () async {
+    final file = await saved('one');
+    final project = file.project.copyWith(
+      fonts: [
+        ProjectFontFile(
+          carriedAs: 'ab12-cd34-font-1.ttf',
+          facts: FontFaceFacts(
+            family: 'Probe',
+            weight: 400,
+            italic: false,
+            fsType: 0,
+          ),
+        ),
+      ],
+    );
+    final session = sessionHearing(project, []);
+    addTearDown(session.dispose);
+    session.projectFile.bindToOpenedFile(
+      file.path,
+      mediaInFile: file.media,
+      fontsInFile: const {},
+      unsaved: false,
+    );
+    final before = parseAnicelZipLayoutFile(file.path);
+    final hold = await session.projectFile.holdMediaBytes(
+      file.sounds.last,
+    );
+    addTearDown(hold.release);
+    debugLayoutReadsOnThisIsolate = 0;
+
+    final carried = session.projectFile.carriesToStore(project);
+
+    expect(debugLayoutReadsOnThisIsolate, 1, reason: '🪦one for each kind');
+    expect(
+      {
+        for (final MapEntry(key: carry, value: stored) in carried.media.entries)
+          carry.poolPath: stored.span?.offset,
+      },
+      {
+        for (final sound in file.sounds)
+          sound: before
+              .entryNamed(
+                mediaEntryNameIn(file.media, wholeCarryOf(project, sound))!,
+              )!
+              .dataOffset,
+      },
+    );
+    expect(carried.conforms.entries.keys, [
+      conformNameOf(project, file.sounds.first),
+    ]);
+    expect(carried.fonts.held, hasLength(1));
   });
 
   test('a batch whose session moves to another file reads that one anew — '

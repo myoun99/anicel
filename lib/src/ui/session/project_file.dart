@@ -21,9 +21,7 @@ import '../../services/audio/audio_conform_pipeline.dart'
 import '../../services/media/media_byte_source.dart';
 import '../../services/media/project_font_sources.dart'
     show
-        ProjectFileAsRead,
         ProjectFontsToStore,
-        projectFileAsRead,
         projectFontSources,
         projectFontsKept,
         readLookingAgain,
@@ -33,10 +31,13 @@ import '../../services/media/project_media_sources.dart'
     show
         MediaBytesAt,
         ProjectConforms,
+        ProjectFileAsRead,
+        carriedAnicelLayout,
         mediaEntryHeld,
         mediaEntryNameIn,
         projectConformSources,
-        readableAnicelLayout,
+        projectFileAsRead,
+        projectMediaSources,
         storedMediaBytesFor;
 import '../../services/persistence/anicel_file_service.dart'
     show AnicelFileService;
@@ -248,25 +249,37 @@ class ProjectFile {
   /// nothing of this session writes the file, and a file the session has
   /// moved on to since ([_fileGeneration]) is read anew.
   T withOneReadOfTheFile<T>(T Function() batch) {
-    late final layout = readableAnicelLayout(_projectFilePath);
+    if (_oneRead?.generation == _fileGeneration) {
+      // A batch inside a batch asks the read already shared.
+      return batch();
+    }
+    final around = _oneRead;
+    late final layout = carriedAnicelLayout(_projectFilePath);
     _oneRead = (generation: _fileGeneration, layout: () => layout);
     try {
       return batch();
     } finally {
-      _oneRead = null;
+      _oneRead = around;
     }
   }
 
   /// The project file's directory as a reader sees it
-  /// ([readableAnicelLayout] — a torn tail's last committed one included):
+  /// ([carriedAnicelLayout] — a torn tail's last committed one included):
   /// the batch's read inside [withOneReadOfTheFile] while the file is the
   /// one it read, a read of its own otherwise.
   AnicelZipLayout? _layoutNow() {
     final batch = _oneRead;
     return batch != null && batch.generation == _fileGeneration
         ? batch.layout()
-        : readableAnicelLayout(_projectFilePath);
+        : carriedAnicelLayout(_projectFilePath);
   }
+
+  /// The bound file as it reads now ([_layoutNow]), or null where there is
+  /// none to read.
+  ProjectFileAsRead? _asItReadsNow() => switch (_layoutNow()) {
+    final layout? => (path: _projectFilePath!, layout: layout),
+    null => null,
+  };
 
   /// The read [withOneReadOfTheFile] shares while its batch runs.
   ({int generation, AnicelZipLayout? Function() layout})? _oneRead;
@@ -696,6 +709,36 @@ class ProjectFile {
     ).conformPathFor(sourcePath);
   }
 
+  /// What a save of [project] carries beside its cels, and where each one's
+  /// bytes are right now — with the bound file's directory read ONCE for
+  /// the three ([withOneReadOfTheFile]): a save asks on the thread that
+  /// draws, as the press is made. ↩️Each read it for itself.
+  ///
+  /// What the readers hold is stored too, whatever the pool names now
+  /// ([heldCarries]) — the pool's answer for a carry it names wins, being
+  /// the same bytes resolved the save's own way.
+  ({
+    Map<MediaCarry, MediaByteSource> media,
+    ProjectConforms conforms,
+    ProjectFontsToStore fonts,
+  })
+  carriesToStore(Project project) => withOneReadOfTheFile(() {
+    final media = {
+      ...heldCarries,
+      ...projectMediaSources(
+        project: project,
+        projectFile: _asItReadsNow,
+        mediaInFile: _mediaInFile,
+        staging: _staging,
+      ),
+    };
+    return (
+      media: media,
+      conforms: _conformsToStore(media),
+      fonts: _fontsToStore(project),
+    );
+  });
+
   /// What a save should do about conforms — the bytes to write and the
   /// entry names this project may hold — at the CURRENT audio settings.
   ///
@@ -705,13 +748,13 @@ class ProjectFile {
   /// [sounds] is what the same save stores of the media, where each one's
   /// bytes are — a sound that is its own conform carries none
   /// (`conformIsItsSound`).
-  ProjectConforms conformsToStore(Map<MediaCarry, MediaByteSource> sounds) {
+  ProjectConforms _conformsToStore(Map<MediaCarry, MediaByteSource> sounds) {
     final project = _requireProject();
     return projectConformSources(
       project: project,
       conformBasePathFor: conformPathFor,
       sounds: sounds,
-      projectFilePath: _projectFilePath,
+      projectFile: _asItReadsNow,
       sampleRate: project.audioSampleRate,
       speedNumerator: project.audioSpeedNumerator,
       speedDenominator: project.audioSpeedDenominator,
@@ -726,9 +769,9 @@ class ProjectFile {
   /// [project] is the one the save is writing (`ProjectFileDoor._carryFor`
   /// reads it once, for every road). ⚠️Resolved fresh at every save, like
   /// the media sources and the conforms beside it.
-  ProjectFontsToStore fontsToStore(Project project) => projectFontSources(
+  ProjectFontsToStore _fontsToStore(Project project) => projectFontSources(
     project: project,
-    projectFilePath: _projectFilePath,
+    projectFile: _asItReadsNow,
     staging: _staging,
     deviceFontFile: _deviceFontFile,
   );

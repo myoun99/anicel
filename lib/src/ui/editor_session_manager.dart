@@ -2316,7 +2316,7 @@ class EditorSessionManager extends ChangeNotifier
 
   /// The fonts a person brought to this device (R9-rest) — asked, at a save
   /// and whenever a font this project carries is read, where the file the
-  /// project registered is kept (`ProjectFile.fontsToStore`).
+  /// project registered is kept (`ProjectFile.carriesToStore`).
   ///
   /// The shell hands every open project the library its font list is read
   /// from. A session built without one reads the app's own folder — which

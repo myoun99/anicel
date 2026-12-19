@@ -24,6 +24,7 @@
 library;
 
 import 'dart:async' show Zone, runZoned;
+import 'dart:convert' show utf8;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -315,7 +316,9 @@ int? _localZip64CompressedSize(Uint8List extraBytes) {
 /// either way, which is why it travels as one.
 typedef _CentralBlock = ({ByteData data, Uint8List bytes, int limit});
 
-/// One central-directory record at [cursor], and where the next one starts.
+/// One central-directory record at [cursor], and where the next one starts —
+/// the record checked and passed over, with no entry, where [keep] will not
+/// have its name.
 ///
 /// ⛔BOUNDS FIRST, READS SECOND. A garbage length or offset behind a
 /// surviving EOCD (out-of-order page writeback, external corruption) must
@@ -330,11 +333,12 @@ typedef _CentralBlock = ({ByteData data, Uint8List bytes, int limit});
 /// seeks and reads four bytes. (Both now reach it through the one
 /// `readAt` the shared parse takes, so that difference is the SOURCE's,
 /// not a second parser's.)
-({AnicelZipEntry entry, int nextCursor}) _readCentralEntry(
+({AnicelZipEntry? entry, int nextCursor}) _readCentralEntry(
   _CentralBlock block,
   int cursor, {
   required int fileLength,
   required int Function(int localOffset, int nameLength) localHeaderLengths,
+  required _KeepNamed? keep,
 }) {
   final data = block.data;
   final limit = block.limit;
@@ -363,13 +367,18 @@ typedef _CentralBlock = ({ByteData data, Uint8List bytes, int limit});
     extraField,
     _Zip64CentralField.localOffset,
   );
-  final name = String.fromCharCodes(
-    block.bytes.sublist(cursor + 46, cursor + 46 + nameLength),
-  );
   // Local header: fixed 30 bytes + its own name/extra lengths.
   if (localOffset < 0 || localOffset + 30 > fileLength) {
     throw const FormatException('Corrupt central directory.');
   }
+  final nameAt = cursor + 46;
+  final nextCursor = nameAt + nameLength + extraLength + commentLength;
+  if (keep != null && !keep(block.bytes, nameAt, nameLength)) {
+    return (entry: null, nextCursor: nextCursor);
+  }
+  final name = String.fromCharCodes(
+    block.bytes.sublist(nameAt, nameAt + nameLength),
+  );
   final told = _toldOf(block, extraField);
   return (
     entry: AnicelZipEntry(
@@ -383,7 +392,7 @@ typedef _CentralBlock = ({ByteData data, Uint8List bytes, int limit});
       crc32: crc,
       summary: told?.summary,
     ),
-    nextCursor: cursor + 46 + nameLength + extraLength + commentLength,
+    nextCursor: nextCursor,
   );
 }
 
@@ -451,10 +460,18 @@ AnicelZipLayout parseAnicelZipLayout(Uint8List bytes) =>
 /// still 0.46 s; read in windows, 24 s). Every record this writer writes
 /// tells that place now ([_toldExtraId]), for every reader and the open
 /// too, and the session's word for it went: two answers to one question.
-AnicelZipLayout parseAnicelZipLayoutFile(String path) => _readingFile(
-  path,
-  (length, readAt) => _parseAnicelZipLayoutFrom(length: length, readAt: readAt),
-);
+AnicelZipLayout parseAnicelZipLayoutFile(String path) =>
+    _parseFile(path, keep: null);
+
+AnicelZipLayout _parseFile(String path, {required _KeepNamed? keep}) =>
+    _readingFile(
+      path,
+      (length, readAt) => _parseAnicelZipLayoutFrom(
+        length: length,
+        readAt: readAt,
+        keep: keep,
+      ),
+    );
 
 /// [read] over the file at [path]: its length, and reads by seek — what the
 /// parse and the recovery both need from a file and nothing more.
@@ -481,6 +498,7 @@ T _readingFile<T>(String path, T Function(int length, _ReadAt readAt) read) {
 AnicelZipLayout _parseAnicelZipLayoutFrom({
   required int length,
   required _ReadAt readAt,
+  _KeepNamed? keep,
 }) {
   if (length < 22) {
     throw const FormatException('No ZIP end-of-central-directory found.');
@@ -547,8 +565,11 @@ AnicelZipLayout _parseAnicelZipLayoutFrom({
         return localLengths.getUint16(0, Endian.little) +
             localLengths.getUint16(2, Endian.little);
       },
+      keep: keep,
     );
-    entries.add(read.entry);
+    if (read.entry case final entry?) {
+      entries.add(entry);
+    }
     cursor = read.nextCursor;
   }
   return AnicelZipLayout(
@@ -601,6 +622,53 @@ AnicelZipLayout readAnicelZipLayoutFile(String path) {
     return recoverAnicelZipLayoutFile(path);
   }
 }
+
+/// What a reader of the file at [path] finds it CARRIES beside its cels and
+/// its manifest ([anicelEntryIsCarried]): the directory
+/// [readAnicelZipLayoutFile] goes by, its other entries left out.
+///
+/// 🚨ASKED ON THE SCREEN'S THREAD, AT EVERY SAVE: a project of 1500 cuts has
+/// 187,673 cels and a few dozen of these, and each cel's name and entry were
+/// made to be walked past — 0.11 s a read, three reads a press (card
+/// `a-save-of-the-1500-cut-file-holds-the-hand-nine-seconds`, 2026-12-20).
+/// A cel's record is still checked as it is passed: a directory that is
+/// broken in one is read as the recovery reads it, here as there.
+AnicelZipLayout readAnicelCarriedLayoutFile(String path) {
+  try {
+    return _parseFile(path, keep: _namesACarriedEntry);
+  } on FormatException {
+    final recovered = recoverAnicelZipLayoutFile(path);
+    return AnicelZipLayout(
+      entries: [
+        for (final entry in recovered.entries)
+          if (anicelEntryIsCarried(entry.name)) entry,
+      ],
+      centralDirectoryOffset: recovered.centralDirectoryOffset,
+    );
+  }
+}
+
+/// Whether an entry is to be read, asked of its name's bytes where they lie
+/// — [length] of them from [at] in [bytes].
+typedef _KeepNamed = bool Function(Uint8List bytes, int at, int length);
+
+/// [anicelEntryIsCarried], of a name not yet made a string.
+bool _namesACarriedEntry(Uint8List bytes, int at, int length) =>
+    _carriedPrefixes.any((prefix) {
+      if (length < prefix.length) {
+        return false;
+      }
+      for (var i = 0; i < prefix.length; i += 1) {
+        if (bytes[at + i] != prefix[i]) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+final List<Uint8List> _carriedPrefixes = [
+  for (final prefix in anicelCarriedEntryPrefixes) utf8.encode(prefix),
+];
 
 /// [recoverAnicelZipLayoutFile] over bytes already in hand — the same
 /// recovery, so a test can open every state a crash can leave without a

@@ -113,7 +113,7 @@ void main() {
     // recovers what the tail no longer names.
     final sources = projectMediaSources(
       project: project,
-      projectFilePath: path,
+      projectFile: () => projectFileAsRead(path),
       mediaInFile: {...mediaEntryNames.values},
     );
     expect(
@@ -172,7 +172,7 @@ void main() {
     expect(
       () => projectMediaSources(
         project: project,
-        projectFilePath: archivePath,
+        projectFile: () => projectFileAsRead(archivePath),
         mediaInFile: {
           ...mediaEntryNamesFor({carry: MediaFileBytes(audioPath)}).values,
         },
