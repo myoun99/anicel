@@ -19,6 +19,15 @@ void main() {
     expect(File(seat).readAsStringSync(), contains(open));
   });
 
+  test('its copy waits for no disk', () {
+    expect(
+      File(seat).readAsStringSync(),
+      isNot(contains('flush:')),
+      reason: 'the copy is removed as the read ends: there is nothing to '
+          'keep from a machine going down',
+    );
+  });
+
   test('nothing else opens one', () {
     expect(
       [

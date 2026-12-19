@@ -32,8 +32,9 @@ T readSqliteBytes<T>(
     'anicel_sqlite',
   );
   try {
-    final copy = File('${folder.path}/copy.db')
-      ..writeAsBytesSync(bytes, flush: true);
+    // ⛔Not flushed: the copy goes with the read, and a flush waits for
+    // whatever else the disk is writing.
+    final copy = File('${folder.path}/copy.db')..writeAsBytesSync(bytes);
     final database = sqlite3.open(copy.path, mode: OpenMode.readOnly);
     try {
       return read(database);
