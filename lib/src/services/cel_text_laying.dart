@@ -34,16 +34,19 @@
 /// (float-warp-resamples-in-the-c-engine (1)(2), 2026-11-11).
 library;
 
+import 'dart:math' show max, min;
 import 'dart:typed_data';
 
 import '../core/floor_math.dart';
 import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
+import '../models/brush_frame_key.dart' show BrushFrameKey;
 import '../models/brush_stamp_image.dart';
 import '../models/cel_text.dart';
+import '../models/dirty_region.dart';
 import '../models/tile_coord.dart';
-import 'bitmap_surface_brush_commit.dart'
-    show PlacedStamp, stampLaidOver, stampLaidOverOnceTold;
+import '../native/engine_tile_ledger.dart' show EngineTileLedger;
+import 'bitmap_surface_brush_commit.dart' show PlacedStamp, stampLaidOver;
 
 /// [surface]'s drawing with every text it carries laid over it, bottom to
 /// top — a surface that carries no texts, whose tiles are the cel as shown.
@@ -52,32 +55,22 @@ import 'bitmap_surface_brush_commit.dart'
 ///
 /// A coordinate no text reaches keeps the drawing's own tile, the same
 /// object, so the pictures made for it stay in use.
-BitmapSurface celSurfaceWithTextsLaid(BitmapSurface surface) {
-  if (surface.texts.isEmpty) {
-    return surface;
-  }
-  final cached = _laidSurfaces[surface];
-  if (cached != null) {
-    return cached;
-  }
-  return _keptLaid(
-    surface,
-    celTilesWithPlatesLaid(
-      surface,
-      _undersOfItsTexts(surface),
-      _platesOfItsTexts(surface),
-    ),
-  );
-}
-
-/// [celSurfaceWithTextsLaid] with no wait for the GPU
-/// ([celTilesWithPlatesLaidOnceTold]): the cel a hand's preview of a
-/// landing shows (H108). [unput] is called where a plate's tiles were not
-/// put after all.
-Future<BitmapSurface> celSurfaceWithTextsLaidOnceTold(
+///
+/// The texts go on their way with no wait for the GPU
+/// ([celTilesWithPlatesLaid]); where a plate was not put after all, what it
+/// made is made again at the next asking, and [unput] — a hand's preview of
+/// a landing (H108), which gives up what it would show — is told.
+BitmapSurface celSurfaceWithTextsLaid(
   BitmapSurface surface, {
-  required void Function() unput,
-}) async {
+  void Function()? unput,
+}) => _textsLaid(surface, unput: unput ?? () {});
+
+/// [surface]'s texts laid over its drawing, kept for it ([_laidSurfaces]),
+/// by the door [unput] names ([celTilesWithPlatesLaid]).
+BitmapSurface _textsLaid(
+  BitmapSurface surface, {
+  required void Function()? unput,
+}) {
   if (surface.texts.isEmpty) {
     return surface;
   }
@@ -85,40 +78,24 @@ Future<BitmapSurface> celSurfaceWithTextsLaidOnceTold(
   if (cached != null) {
     return cached;
   }
-  return _keptLaid(
+  final shown = celTilesWithPlatesLaid(
     surface,
-    await celTilesWithPlatesLaidOnceTold(
-      surface,
-      _undersOfItsTexts(surface),
-      _platesOfItsTexts(surface),
-      unput: unput,
-    ),
+    {
+      for (final coord in celTextPlatesOver(surface)!.keys)
+        coord: surface.tileAt(coord),
+    },
+    [for (final text in surface.texts) (plate: text.plate, dx: 0, dy: 0)],
+    unput: unput == null
+        ? null
+        : () {
+            _laidSurfaces[surface] = null;
+            unput();
+          },
   );
-}
-
-/// The drawing's tile at each coordinate [surface]'s texts reach.
-Map<TileCoord, BitmapTile?> _undersOfItsTexts(BitmapSurface surface) => {
-  for (final coord in celTextPlatesOver(surface)!.keys)
-    coord: surface.tileAt(coord),
-};
-
-/// [surface]'s texts as plates, bottom to top, none moved.
-List<CelTextPixels> _platesOfItsTexts(BitmapSurface surface) => [
-  for (final text in surface.texts) (plate: text.plate, dx: 0, dy: 0),
-];
-
-/// [surface] carrying no texts, [shown]'s tiles in place of its own: what
-/// it shows, kept for it ([_laidSurfaces]).
-BitmapSurface _keptLaid(
-  BitmapSurface surface,
-  Map<TileCoord, BitmapTile?> shown,
-) {
-  final result = surface.withTexts(const []).withRebuiltTiles({
+  return _laidSurfaces[surface] = surface.withTexts(const []).withRebuiltTiles({
     for (final MapEntry(:key, :value) in shown.entries)
       key: ?value,
   });
-  _laidSurfaces[surface] = result;
-  return result;
 }
 
 /// [surface] with the text [id] it carries TURNED INTO DRAWING: no text of
@@ -151,8 +128,11 @@ BitmapSurface celSurfaceWithTextAsDrawing(BitmapSurface surface, int id) {
   if (at < 0) {
     return surface;
   }
-  return celSurfaceWithTextsLaid(
+  // Waited for: what it makes is the cel's drawing from here on, and one
+  // not put after all would be a drawing without its letters.
+  return _textsLaid(
     surface.withTexts([surface.texts[at]]),
+    unput: null,
   ).withTexts([...surface.texts]..removeAt(at));
 }
 
@@ -192,7 +172,7 @@ BitmapTile? celTileWithPlatesLaid(
   List<Map<TileCoord, BitmapTile>> plates,
 ) => celTilesWithPlatesLaid(grid, {coord: under}, [
   for (final plate in plates) (plate: plate, dx: 0, dy: 0),
-])[coord];
+], unput: () {})[coord];
 
 /// What [unders]' coordinates SHOW on [grid]'s cel — each the drawing's
 /// tile there, or null where it has none — with [plates] laid over them
@@ -206,108 +186,145 @@ BitmapTile? celTileWithPlatesLaid(
 /// ways than one.
 ///
 /// A plate lands once for all the coordinates it lays on ([stampLaidOver]:
-/// one picture, one landing — the engine answers a landing at once, and a
-/// landing a tile was a wait a tile). What a coordinate became under a
-/// plate before is not laid again ([_laidOver]).
+/// one picture, one landing). What a coordinate became under a plate before
+/// is not laid again ([_laidOver]).
+///
+/// 🚨A CEL'S OWN TEXTS WAIT FOR NO GPU (card the-ui-isolate-still-waits-for-
+/// the-gpu-in-places, 2026-12-19): a plate that lies where it was made goes
+/// on its way ([_laidWhereItLies]), as a stroke's step does — its tiles are
+/// laid over as the cel is drawn, a tile at a time under the pen, and again
+/// at the first build after each commit and undo. [unput] is called where
+/// one was not put after all, what it made forgotten first; with none to
+/// hear it every plate is waited for, as [stampLaidOver] is.
+///
+/// ⛔A plate MOVED is waited for either way: it is where a hand carries a
+/// text, whose landing is read back in the same call
+/// (`celTextLandingAsShown`), and which of the tiles it reaches hold ink is
+/// the GPU's to say.
 Map<TileCoord, BitmapTile?> celTilesWithPlatesLaid(
   BitmapSurface grid,
   Map<TileCoord, BitmapTile?> unders,
-  List<CelTextPixels> plates,
-) {
-  final shown = {...unders};
-  for (final turn in _platesTurns(grid, shown, plates)) {
-    turn.laid = stampLaidOver(grid, turn.at, unders: turn.asked);
-  }
-  return shown;
-}
-
-/// [celTilesWithPlatesLaid] with no wait for the GPU
-/// ([stampLaidOverOnceTold]): what a hand's preview of a landing asks for
-/// at every place it is carried to (H108). [unput] is called where a
-/// plate's tiles were not put after all.
-///
-/// ⚠️THE ONE FOLD STILL: its turns are the waited fold's own
-/// ([_platesTurns]) — its door to the engine alone is another.
-Future<Map<TileCoord, BitmapTile?>> celTilesWithPlatesLaidOnceTold(
-  BitmapSurface grid,
-  Map<TileCoord, BitmapTile?> unders,
   List<CelTextPixels> plates, {
-  required void Function() unput,
-}) async {
+  void Function()? unput,
+}) {
   final shown = {...unders};
-  for (final turn in _platesTurns(grid, shown, plates)) {
-    turn.laid = await stampLaidOverOnceTold(
-      grid,
-      turn.at,
-      unders: turn.asked,
-      unput: unput,
-    );
-  }
-  return shown;
-}
-
-/// THE ONE FOLD's turns over [shown], [plates] bottom → top: each plate
-/// that still has a coordinate to land on ([_askedOf]), as the stamp it
-/// lands as there.
-///
-/// ⚠️A turn's door lands it ([_PlateTurn.laid]) before asking for the
-/// next: [shown] takes what it laid ([_takeLaid]) then, and the plate over
-/// it is asked what it left. [shown] has taken every turn when they end.
-Iterable<_PlateTurn> _platesTurns(
-  BitmapSurface grid,
-  Map<TileCoord, BitmapTile?> shown,
-  List<CelTextPixels> plates,
-) sync* {
   for (final plate in plates) {
-    final asked = _askedOf(shown, plate, grid.tileSize);
-    if (asked.isEmpty) {
+    if (plate.dx == 0 && plate.dy == 0) {
+      shown.addAll(_laidWhereItLies(grid, shown, plate.plate, unput));
       continue;
     }
-    final (:stamp, :left, :top) = _stampOf(plate.plate, grid.tileSize);
-    final turn = _PlateTurn(
-      (stamp: stamp, left: left + plate.dx, top: top + plate.dy),
-      asked,
-    );
-    yield turn;
-    _takeLaid(shown, plate, asked, turn.laid);
-  }
-}
-
-/// A plate's turn in THE ONE FOLD ([_platesTurns]): the stamp it lands as
-/// ([at]) on each of [asked]'s coordinates, over what is there — and what
-/// that made of them ([laid]), put once by the door that landed it.
-final class _PlateTurn {
-  _PlateTurn(this.at, this.asked);
-
-  final PlacedStamp at;
-  final Map<TileCoord, BitmapTile?> asked;
-  late final Map<TileCoord, BitmapTile?> laid;
-}
-
-/// What [plate] still has to land on of [shown]: each coordinate it lays
-/// on whose answer is not known, with what is under it.
-Map<TileCoord, BitmapTile?> _askedOf(
-  Map<TileCoord, BitmapTile?> shown,
-  CelTextPixels plate,
-  int tileSize,
-) => plate.dx == 0 && plate.dy == 0
-    ? _unknownUnderItsTiles(shown, plate.plate)
-    : _underItsMove(shown, plate, tileSize);
-
-/// [shown] with what [plate] made of [asked] ([laid]), each pair kept
-/// where the plate was not moved ([_remember]).
-void _takeLaid(
-  Map<TileCoord, BitmapTile?> shown,
-  CelTextPixels plate,
-  Map<TileCoord, BitmapTile?> asked,
-  Map<TileCoord, BitmapTile?> laid,
-) {
-  for (final MapEntry(:key, :value) in laid.entries) {
-    shown[key] = value;
-    if (plate.dx == 0 && plate.dy == 0 && value != null) {
-      _remember(asked[key], plate.plate[key]!, value);
+    final asked = _underItsMove(shown, plate, grid.tileSize);
+    if (asked.isNotEmpty) {
+      final (:stamp, :left, :top) = _stampOf(plate.plate, grid.tileSize);
+      shown.addAll(
+        stampLaidOver(grid, (
+          stamp: stamp,
+          left: left + plate.dx,
+          top: top + plate.dy,
+        ), unders: asked),
+      );
     }
   }
+  return shown;
+}
+
+/// What [plate], lying where it was made, makes of the coordinates of
+/// [shown] whose answer is not known ([_unknownUnderItsTiles], which puts
+/// the known ones on [shown]): its ink said of each ([_sayItsInk]) and each
+/// pair kept ([_remember]). Put on its way where [unput] hears it: not put
+/// after all, its tiles hold no letters and no bytes to be stored again
+/// from, so each pair is forgotten and laid again where it is next asked
+/// for, as the letters' plate is (`EngineLetters._plateOf`).
+Map<TileCoord, BitmapTile?> _laidWhereItLies(
+  BitmapSurface grid,
+  Map<TileCoord, BitmapTile?> shown,
+  Map<TileCoord, BitmapTile> plate,
+  void Function()? unput,
+) {
+  _askItsInk(plate);
+  final asked = _unknownUnderItsTiles(shown, plate);
+  if (asked.isEmpty) {
+    return const {};
+  }
+  final laid = stampLaidOver(
+    grid,
+    _stampOf(plate, grid.tileSize),
+    unders: asked,
+    unput: unput == null
+        ? null
+        : () {
+            for (final MapEntry(key: coord, value: under) in asked.entries) {
+              _forget(under, plate[coord]!);
+            }
+            unput();
+          },
+  );
+  final wall = grid.pasteboard.region;
+  for (final MapEntry(key: coord, value: tile) in laid.entries) {
+    final under = asked[coord];
+    if (tile != null && !identical(tile, under)) {
+      if (_liesWithin(wall, coord, grid.tileSize)) {
+        _sayItsInk(tile, under: under, plate: plate[coord]!);
+      }
+      _remember(under, plate[coord]!, tile);
+    }
+  }
+  return laid;
+}
+
+/// Has the engine say the ink of every tile of [plate] whose pixels are not
+/// here — a text's moved, its pixels made there — and nobody told of: ONE
+/// wait a plate, the first time it is laid, where [BitmapTile.hasInk] and
+/// [BitmapTile.inkBounds] would each be a tile's.
+void _askItsInk(Map<TileCoord, BitmapTile> plate) {
+  final unsaid = [
+    for (final tile in plate.values)
+      if (!tile.hasItsBytesHere && !tile.inkBoundsKnown) tile,
+  ];
+  if (unsaid.isNotEmpty) {
+    EngineTileLedger.instance.rememberInk(BrushFrameKey.noCel, unsaid);
+  }
+}
+
+/// Whether the tile at [coord] lies within [wall] whole.
+bool _liesWithin(DirtyRegion wall, TileCoord coord, int tileSize) =>
+    coord.x * tileSize >= wall.left &&
+    coord.y * tileSize >= wall.top &&
+    (coord.x + 1) * tileSize <= wall.rightExclusive &&
+    (coord.y + 1) * tileSize <= wall.bottomExclusive;
+
+/// [laid] — [plate], which holds ink, laid whole over [under] — told its
+/// ink ([BitmapTile.toldInk]), and the box it fills where [under]'s is
+/// known: a picture laid over another takes no pixel's alpha away, so it
+/// is the two boxes' own. ↩️The GPU said both, waited for, till 2026-12-19
+/// ([stampLaidOver]).
+///
+/// ⛔Not where the wall cuts the plate: what of it landed is not its tile's
+/// to say, and the GPU is asked as it is of any tile nobody told of.
+void _sayItsInk(
+  BitmapTile laid, {
+  required BitmapTile? under,
+  required BitmapTile plate,
+}) {
+  laid.toldInk(true);
+  if (under != null && !under.inkBoundsKnown) {
+    return;
+  }
+  final letters = plate.inkBounds!;
+  final drawing = under?.inkBounds;
+  laid.rememberInkBounds(
+    drawing == null
+        ? letters
+        : (
+            left: min(letters.left, drawing.left),
+            top: min(letters.top, drawing.top),
+            rightExclusive: max(letters.rightExclusive, drawing.rightExclusive),
+            bottomExclusive: max(
+              letters.bottomExclusive,
+              drawing.bottomExclusive,
+            ),
+          ),
+  );
 }
 
 /// What [plate], not moved, still has to land on of [shown]: each
@@ -422,24 +439,43 @@ void _remember(BitmapTile? under, BitmapTile plate, BitmapTile laid) {
   }
 }
 
-/// Whether any pixel of [tile] with no alpha still carries a colour.
-bool _holdsColourBehindNothing(BitmapTile tile) => tile.readPixels((_, view) {
-  // RGBA little-endian: alpha is the word's top byte.
-  final words = view.buffer.asUint32List(
-    view.offsetInBytes,
-    view.length ~/ BitmapTile.bytesPerPixel,
-  );
-  for (var i = 0; i < words.length; i += 1) {
-    if (words[i] != 0 && (words[i] & 0xff000000) == 0) {
-      return true;
-    }
+/// What [plate] over [under] made, forgotten ([_remember]): laid again
+/// where it is next asked for.
+void _forget(BitmapTile? under, BitmapTile plate) {
+  if (under == null) {
+    _laidAlone[plate] = null;
+    return;
   }
-  return false;
-});
+  _laidPairs[under]?.removeWhere((pair) => identical(pair.plate, plate));
+}
+
+/// Whether any pixel of [tile] with no alpha still carries a colour — none
+/// where the engine alone holds it: the pool keeps no colour behind no
+/// alpha (the passes' `blend_pack8`), and a read back to find none was a
+/// wait a tile for each text moved over bare paper.
+bool _holdsColourBehindNothing(BitmapTile tile) =>
+    tile.hasItsBytesHere &&
+    tile.readPixels((_, view) {
+      // RGBA little-endian: alpha is the word's top byte.
+      final words = view.buffer.asUint32List(
+        view.offsetInBytes,
+        view.length ~/ BitmapTile.bytesPerPixel,
+      );
+      for (var i = 0; i < words.length; i += 1) {
+        if (words[i] != 0 && (words[i] & 0xff000000) == 0) {
+          return true;
+        }
+      }
+      return false;
+    });
 
 /// [plate] as one picture over the box of its tiles, and where its top-left
 /// pixel lies on the grid — made once for it: a plate is the object it is,
 /// and a text carried lands the same one at each step of the hand.
+///
+/// The tiles whose pixels are not here are read back together
+/// ([EngineTileLedger.readEach]), a wait for them all. ↩️One a tile, till
+/// 2026-12-19.
 PlacedStamp _stampOf(
   Map<TileCoord, BitmapTile> plate,
   int tileSize,
@@ -451,15 +487,19 @@ PlacedStamp _stampOf(
   const bytes = BitmapTile.bytesPerPixel;
   final rgba = Uint8List(width * height * bytes);
   final row = tileSize * bytes;
-  for (final MapEntry(key: coord, value: tile) in plate.entries) {
-    tile.readPixels((_, view) {
+  final coords = plate.keys.iterator;
+  EngineTileLedger.instance.readEach(
+    BrushFrameKey.noCel,
+    [...plate.values],
+    (view) {
+      final coord = (coords..moveNext()).current;
       final x = (coord.x - left) * row;
       for (var y = 0; y < tileSize; y += 1) {
         final at = ((coord.y - top) * tileSize + y) * width * bytes + x;
         rgba.setRange(at, at + row, view, y * row);
       }
-    });
-  }
+    },
+  );
   _platesMade += 1;
   return (
     stamp: BrushStampImage(

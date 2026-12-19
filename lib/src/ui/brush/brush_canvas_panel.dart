@@ -22,8 +22,7 @@ import '../../services/input/pen_pose.dart';
 import '../../services/input/pen_sidecars.dart';
 import '../../services/cel_source_effect_pass.dart';
 import '../../services/cel_surface_as_shown.dart';
-import '../../services/cel_text_laying.dart'
-    show celSurfaceWithTextsLaid, celSurfaceWithTextsLaidOnceTold;
+import '../../services/cel_text_laying.dart' show celSurfaceWithTextsLaid;
 import '../../services/bitmap_surface_geometry.dart'
     show bitmapSurfaceContentBounds, celTextPlateSurface, rememberInkOf;
 import '../../services/bitmap_surface_brush_commit.dart'

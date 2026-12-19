@@ -1477,7 +1477,13 @@ void main() {
   /// and where the hand stands — the select, the sweep and the rows a move
   /// walks are the band's. 🔬`clean_code_diff` over master (`5a100701c`)
   /// names that one gone and none added.
-  const wideSignatures = 484;
+  ///
+  /// 484 → 483 on 2026-12-19, one gone (card the-ui-isolate-still-waits-
+  /// for-the-gpu-in-places): `_picture` (six) is handed the picture as it
+  /// is laid, one `_PictureLaid` — the engine's two doors and the one put
+  /// on its way each lay the same. 🔬`clean_code_diff` over master
+  /// (`1b6f86a16`) names that one gone and none added.
+  const wideSignatures = 483;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took

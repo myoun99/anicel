@@ -3100,34 +3100,75 @@ class GpuStampLanding {
     GpuMask? mask,
   }) => _landed(
     asks,
-    (arena, coordinates, under, places, changes, inks) {
-      final (l, t, r, b) = within;
-      final box = arena<Int32>(4);
-      box[0] = l;
-      box[1] = t;
-      box[2] = r;
-      box[3] = b;
-      return rust.stampLand(
-        _landing,
-        _engine._engine,
-        _engine._its(composite)._composite,
-        _engine._its(pool)._pool,
-        cel,
-        _engine._its(picture)._picture,
-        left,
-        top,
-        box,
-        coordinates,
-        under,
-        asks.length,
-        opacity,
-        mode,
-        mask == null ? nullptr : _engine._its(mask)._mask,
-        places,
-        changes,
-        inks,
-      );
-    },
+    (arena, coordinates, under, places, changes, inks) => rust.stampLand(
+      _landing,
+      _engine._engine,
+      _engine._its(composite)._composite,
+      _engine._its(pool)._pool,
+      cel,
+      _engine._its(picture)._picture,
+      left,
+      top,
+      _rect(arena, within),
+      coordinates,
+      under,
+      asks.length,
+      opacity,
+      mode,
+      mask == null ? nullptr : _engine._its(mask)._mask,
+      places,
+      changes,
+      inks,
+    ),
+  );
+
+  /// [land] unasked what each result is — each [GpuChange.inked], in a
+  /// fresh slot — with no wait for the engine's turn: the slots are given
+  /// here, and the picture laid in them on the engine's thread
+  /// (rust/src/kernels/dab/abi.rs, `gpu_engine_stamp_land_unwaited`, has
+  /// why), as a stroke's step is ([GpuStroke.landOnItsWay]). [unput] is
+  /// called where its picture was not put.
+  List<GpuLanded> landOnItsWay(
+    GpuComposite composite,
+    GpuPool pool,
+    int cel,
+    GpuStampPicture picture, {
+    required int left,
+    required int top,
+    required (int, int, int, int) within,
+    required List<GpuTileAsk> asks,
+    int opacity = 65535,
+    required int mode,
+    GpuMask? mask,
+    required void Function() unput,
+  }) => _landed(
+    asks,
+    (arena, coordinates, under, places, changes, inks) =>
+        _putsOnTheirWay.handing(
+          unput,
+          (number) => rust.stampLandUnwaited(
+            _landing,
+            _engine._engine,
+            _engine._its(composite)._composite,
+            _engine._its(pool)._pool,
+            cel,
+            _engine._its(picture)._picture,
+            left,
+            top,
+            _rect(arena, within),
+            coordinates,
+            under,
+            asks.length,
+            opacity,
+            mode,
+            mask == null ? nullptr : _engine._its(mask)._mask,
+            places,
+            changes,
+            inks,
+            _putsOnTheirWay.told,
+            number,
+          ),
+        ),
   );
 
   /// Lays [coverage] under [paint] on the tiles [asks], as [land] lays a
@@ -3191,12 +3232,6 @@ class GpuStampLanding {
   }) => GpuFinished._of(
     _engine,
     (out, told, number) => using((arena) {
-      final (l, t, r, b) = within;
-      final box = arena<Int32>(4);
-      box[0] = l;
-      box[1] = t;
-      box[2] = r;
-      box[3] = b;
       final (:coordinates, :under) = _asked(arena, asks);
       rust.stampFinishUnwaited(
         _landing,
@@ -3206,7 +3241,7 @@ class GpuStampLanding {
         _engine._its(picture)._picture,
         left,
         top,
-        box,
+        _rect(arena, within),
         coordinates,
         under,
         asks.length,

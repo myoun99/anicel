@@ -1557,8 +1557,15 @@ final _bodies = cloneBodies('lib');
 /// _RenderWritingBox.performLayout` (72%): a box that lays one child out
 /// and stands it. A bar's writing is set once for each stretch of its
 /// ground now, so its box lays out as many.
+///
+/// 200 → 197 (2026-12-19, text-plates-land-no-wait). 🔬`near_clones.dart
+/// --top 400` on the lane over master (`1b6f86a16`): three gone, none
+/// added — `stampLaidOver`, `celTilesWithPlatesLaid` and
+/// `celSurfaceWithTextsLaid`, each beside its `…OnceTold` (85–89%): a
+/// text's plate goes on its way with no wait for the GPU, so the door told
+/// later, which a hand's preview alone asked, went.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 200;
+  const ceiling = 197;
 
   test(
     'near-miss copies across bodies do not grow past their count',

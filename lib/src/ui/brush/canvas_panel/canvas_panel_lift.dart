@@ -229,7 +229,7 @@ class _CanvasPanelLift {
       if (landed != null && !givenUp) {
         shown = _standing(
           landed.region,
-          await celSurfaceWithTextsLaidOnceTold(landed.surface, unput: unput),
+          celSurfaceWithTextsLaid(landed.surface, unput: unput),
         );
       }
     } on GpuRefused {

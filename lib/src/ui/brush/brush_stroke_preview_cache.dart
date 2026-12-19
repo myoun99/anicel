@@ -75,9 +75,9 @@ class BrushStrokePreviewCache {
   Future<void> _lastBake = Future<void>.value();
 
   /// Through once every bake asked for so far has come back ([_lastBake]):
-  /// each lands on the engine as a finished stroke does, a waited landing
-  /// (`EngineTileLedger.debugLandingsWaited`), and a test that counts
-  /// those waits for the brush list's before it counts.
+  /// each lands on the engine as a finished stroke does, waited for, and a
+  /// test that counts the waits here (`debugWaitsHere`) waits for the brush
+  /// list's before it counts.
   @visibleForTesting
   Future<void> get debugEveryBakeThrough => _lastBake;
 
