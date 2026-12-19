@@ -365,7 +365,8 @@ void main() {
         canvasGlobalOffset(tester, const Offset(1, 1)),
         pointer: 1,
       );
-      await gesture.moveTo(canvasGlobalOffset(tester, const Offset(1.5, 1)));
+      // Less than a step of the brush's spacing (`finestDabStep`).
+      await gesture.moveTo(canvasGlobalOffset(tester, const Offset(1.05, 1)));
       await gesture.up();
       await tester.pump();
 
@@ -2005,9 +2006,9 @@ BrushEditSessionState _paintedSessionState(List<int> rgba) {
 }
 
 /// The dab centres the default one-pixel brush lays from [from] to [to]
-/// along a row: its finest step apart (`finestDabStep`).
+/// along a row: as far apart as one sweeps (`dabStrideFor`).
 Matcher _alongTheRow(double from, double to) {
-  final step = finestDabStep * (to > from ? 1 : -1);
+  final step = dabStrideFor(1) * (to > from ? 1 : -1);
   final count = ((to - from) / step).round();
   return pairwiseCompare<double, num>(
     [for (var i = 0; i <= count; i += 1) from + i * step],

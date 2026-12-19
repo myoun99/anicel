@@ -104,9 +104,10 @@ List<CanvasPoint> _strokeWaypoints(List<CanvasPoint> path) {
   return points;
 }
 
-/// The longest stretch one advance takes: what holds 512 places of the
-/// finest step ([finestDabStep]), and so as many at most — at each as many
-/// dabs as the brush lays at one (its symmetry copies, its scatter).
-/// ↩️128 px, as many places at the quarter of a pixel the finest step was
-/// till 2026-12-19 (F-725).
-const double _waypointSpan = 512 * finestDabStep;
+/// The longest stretch one advance takes. The dabs of a stroke stand a
+/// quarter of a pixel apart at the least (`dabStrideFor`), so one advance
+/// lays at 512 places at most — at each as many dabs as the brush lays at
+/// one (its symmetry copies, its scatter). ⚠️A brush that deals each dab
+/// sets its own step, down to a tenth of a pixel (`finestDabStep`): at
+/// 1280 places then.
+const double _waypointSpan = 128;

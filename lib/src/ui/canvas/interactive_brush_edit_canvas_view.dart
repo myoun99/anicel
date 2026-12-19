@@ -36,7 +36,6 @@ import '../../models/frame_id.dart';
 import '../../models/layer_id.dart';
 import '../../models/tile_coord.dart';
 import '../../services/brush_dab_interpolator.dart';
-import '../../services/brush_dab_share.dart';
 import '../../services/brush_ground_color_mixing.dart';
 import '../../services/brush_in_and_out_along.dart';
 import '../../services/brush_fill_promotion.dart';

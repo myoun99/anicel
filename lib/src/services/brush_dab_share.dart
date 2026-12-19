@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../core/alike_maths.dart';
 import '../core/bounded_memo.dart';
 import '../models/brush_dab.dart';
 
@@ -41,8 +42,25 @@ const int _sharesAnOctave = 128;
 /// (a hundredth, or half of it where a move is barely two steps long).
 final Float64List _shares = Float64List.fromList([
   for (var step = 0; step < shareSteps; step += 1)
-    math.pow(2.0, -step / _sharesAnOctave).toDouble(),
+    alikeExp(-step / _sharesAnOctave * math.ln2),
 ]);
+
+/// Which of [_shares] stands nearest [share], counted in halvings of it: the
+/// two it lies between found by halving the list, then the one on its side
+/// of the mean of the two.
+int _nearestShare(double share) {
+  var above = 0;
+  var under = shareSteps - 1;
+  while (under - above > 1) {
+    final middle = (above + under) >> 1;
+    if (_shares[middle] >= share) {
+      above = middle;
+    } else {
+      under = middle;
+    }
+  }
+  return share * share >= _shares[above] * _shares[under] ? above : under;
+}
 
 /// The stretch of a stroke one whole stamp of a brush [size] across stands
 /// for: a tenth of the size.
@@ -92,11 +110,7 @@ double stampShareOf(BrushDab dab, {int stamps = 1}) {
     return 1.0;
   }
   final share = stretch / stamps / stampStepFor(dab.size);
-  if (share >= 1.0) {
-    return 1.0;
-  }
-  final under = -math.log(share) / math.ln2 * _sharesAnOctave;
-  return _shares[math.min(under.round(), shareSteps - 1)];
+  return share >= 1.0 ? 1.0 : _shares[_nearestShare(share)];
 }
 
 /// Entries past the first in an evening table: a laid alpha `a` in [0, 1]
