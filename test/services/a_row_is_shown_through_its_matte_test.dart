@@ -13,6 +13,7 @@ import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track_matte.dart';
+import 'package:anicel/src/models/track_matte_resolve.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/cut_frame_composite_plan.dart';
 import 'package:anicel/src/services/playback/cut_frame_composite_signature.dart';
@@ -206,6 +207,10 @@ void main() {
       shapes(treeOf([row('a', matte: camera.id.value), camera])),
       'a0',
     );
+    // Nor is a row of no picture cut, though it names one: a drawing row
+    // keeps its matte through the kinds the type button makes of it.
+    final cut = camera.copyWith(matte: const TrackMatte(row: LayerId('m')));
+    expect(trackMatteOf([cut, row('m')], cut), isNull);
   });
 
   test('a folder is cut as one picture — a pass-through one with nothing '

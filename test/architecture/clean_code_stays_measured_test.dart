@@ -1483,7 +1483,15 @@ void main() {
   /// is laid, one `_PictureLaid` — the engine's two doors and the one put
   /// on its way each lay the same. 🔬`clean_code_diff` over master
   /// (`1b6f86a16`) names that one gone and none added.
-  const wideSignatures = 483;
+  ///
+  /// 483 → 485 on 2026-12-19, two named (fx-masks-and-mattes-Q4, a row's
+  /// track matte): `cutByItsMatte` (five) is the one law by which the
+  /// screen, a ghost and a layered file cut a row — the cut, the row, the
+  /// picture to cut, and where its matte is read: the frame and the row
+  /// live there. `asFlyoutSwitch` (five) took `enabled`: which side of a
+  /// matte is read is out while the row has none. 🔬`clean_code_diff` over
+  /// master (`87d55350f`) names those two added and nothing gone.
+  const wideSignatures = 485;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -2629,7 +2637,16 @@ void main() {
   /// 🔬`clean_code_diff` against the lane's last commit (`7ccc58f76`) names
   /// this one and no other class. ⛔Not split to fit: the round's lookup is
   /// the store's, beside the patch it lays.
-  const longClasses = 101;
+  ///
+  /// ⚠️101 → 103 on 2026-12-19, TWO names, each carried over by the track
+  /// matte's column (fx-masks-and-mattes-Q4): `TimelineLayerControlsHeader`
+  /// by the column's heading (`_buildMatte`, beside its siblings'), and
+  /// `_WorkspaceCollapsedRows` by the two lines its folded row says of it.
+  /// 🔬`clean_code_diff` against master (`87d55350f`) names these and no
+  /// other class. ⛔Not split to fit: a rail's headings are one list in the
+  /// columns' order, and the folded row is told every column its panel
+  /// shows.
+  const longClasses = 103;
 
   late CleanCodeScan scan;
   setUpAll(() {

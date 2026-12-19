@@ -41,6 +41,17 @@ typedef LayerMatteHands = ({
   ValueChanged<LayerId?> over,
 });
 
+/// The hands of a button nothing presses — a row only drawn (the folded
+/// panel's), which carries the column all the same.
+final LayerMatteHands idleLayerMatteHands = (
+  matteOf: (_) => null,
+  rowsFor: (_) => const [],
+  carried: (_) => const [],
+  pick: (_, _) {},
+  read: (_, {byLuminance, inverted}) {},
+  over: (_) {},
+);
+
 /// The track matte's glyph: half of it there, half not.
 const IconData layerMatteIcon = Icons.contrast;
 

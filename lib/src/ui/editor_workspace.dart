@@ -204,6 +204,7 @@ import 'timeline/timeline_lane_rows.dart' show TimelineLaneFrameRow;
 import 'timeline/timeline_layer_controls_row.dart'
     show TimelineLayerControlsRow;
 import 'timeline/timeline_command_bar.dart' show TimelineCommandBar;
+import 'timeline/layer_matte_button.dart' show idleLayerMatteHands;
 import 'timeline/layer_rail_window.dart';
 import 'canvas/flip_hud_controller.dart';
 import 'canvas/flip_hud_model.dart';
