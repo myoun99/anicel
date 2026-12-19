@@ -29,27 +29,34 @@ use crate::movie_box::{self, length, length_field, scale, track};
 
 /// Writes into the movie at `path` that its sound starts `lead` frames in
 /// and plays `kept` frames from there — frames at `rate`. None, and nothing
-/// written, where the movie is not as the sink writer lays one.
+/// written, where the movie is not as its writer lays one: no sound in it,
+/// or one that says where it starts already.
 pub(super) fn mark_the_lead(path: &Path, rate: i64, lead: i64, kept: i64) -> Option<()> {
     let mut file = OpenOptions::new().read(true).write(true).open(path).ok()?;
     let length = file.metadata().ok()?.len();
     let (at, size) = movie_box::moov_in(length, |at, head| {
         file.seek(SeekFrom::Start(at)).is_ok() && file.read_exact(head).is_ok()
     })?;
-    // ⛔Only a movie box that closes the file grows where it stands: the
-    // sample tables say where each chunk is from the file's start (`stco`),
-    // and a movie box before the samples would push every one of them. The
-    // sink writer lays `ftyp` · `uuid` · `mdat` · `moov` (measured
-    // 2026-11-10: this export's movies and `tone_with_video.mp4`).
-    if at + size != length {
-        return None;
-    }
     let mut moov = vec![0u8; usize::try_from(size).ok()?];
     file.seek(SeekFrom::Start(at)).ok()?;
     file.read_exact(&mut moov).ok()?;
     let marked = marked(&moov, rate, lead, kept)?;
-    file.seek(SeekFrom::Start(at)).ok()?;
-    file.write_all(&marked).ok()
+    // ⛔A movie box grows where it stands only if it closes the file: the
+    // sample tables say where each chunk is from the file's start (`stco` ·
+    // `co64`), and one before the samples would push every one of them. So
+    // the sink writer's, which does (`ftyp` · `uuid` · `mdat` · `moov`,
+    // measured 2026-11-10), is written over; and AMediaMuxer's, which it
+    // keeps a place for before the samples (`ftyp` · `moov` · `free` ·
+    // `mdat`, measured 2026-12-19), goes to the end, and where it stood is
+    // free space — told last, so that the movie has one all along.
+    let last = at + size == length;
+    file.seek(SeekFrom::Start(if last { at } else { length })).ok()?;
+    file.write_all(&marked).ok()?;
+    if !last {
+        file.seek(SeekFrom::Start(at + 4)).ok()?;
+        file.write_all(b"free").ok()?;
+    }
+    Some(())
 }
 
 /// `moov` — a whole movie box — with an edit list on its sound track that
@@ -331,8 +338,8 @@ mod tests {
         assert_eq!(marked(moov, 44100, 1024, -1), None, "fewer frames than none");
     }
 
-    // The file: the movie box rewritten where it stood, the rest as it was
-    // — and a movie box that does not close the file not touched.
+    // The file: a movie box that closes it is rewritten where it stood, the
+    // rest as it was.
     #[test]
     fn the_file_grows_by_what_is_marked_and_nothing_before_the_movie_box_moves() {
         let movie = fixture("tone_with_video.mp4");
@@ -345,13 +352,36 @@ mod tests {
         assert_eq!(written[..moov.at], movie[..moov.at], "everything before the movie box");
         assert_eq!(written[moov.at..], marked(moov_of(&movie), 44100, 1024, 21000).unwrap()[..]);
 
-        let mut followed = movie.clone();
-        followed.extend_from_slice(&[0, 0, 0, 8, b'f', b'r', b'e', b'e']);
-        std::fs::write(&path, &followed).unwrap();
-        assert_eq!(mark_the_lead(&path, 44100, 1024, 21000), None, "a box follows the movie box");
-        assert_eq!(std::fs::read(&path).unwrap(), followed, "and the file is as it was");
         std::fs::write(&path, &movie[..moov.at]).unwrap();
         assert_eq!(mark_the_lead(&path, 44100, 1024, 21000), None, "no movie box at all");
+        assert_eq!(std::fs::read(&path).unwrap(), movie[..moov.at], "and the file is as it was");
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    // AMediaMuxer's: what follows the movie box stays where the sample
+    // tables say it is — the marked one goes to the end, and the one before
+    // it is free space of the size it was.
+    #[test]
+    fn a_movie_box_before_the_samples_goes_to_the_end_and_they_stay() {
+        let movie = fixture("tone_with_video.mp4");
+        let moov = moov_of(&movie);
+        let mut early = movie[..24].to_vec();
+        let at = early.len();
+        early.extend_from_slice(moov);
+        let samples = early.len();
+        early.extend_from_slice(&[0, 0, 0, 12, b'm', b'd', b'a', b't', 1, 2, 3, 4]);
+        let laid = TempFile::new("edit-list-early.mp4", &early);
+        let path = laid.path();
+        assert_eq!(mark_the_lead(&path, 44100, 1024, 21000), Some(()));
+        let written = std::fs::read(&path).unwrap();
+        let marked = marked(moov, 44100, 1024, 21000).unwrap();
+        assert_eq!(written[early.len()..], marked[..], "the marked one, at the end");
+        assert_eq!(written[samples..early.len()], early[samples..], "the samples, where they were");
+        assert_eq!(written[..at + 4], early[..at + 4], "the old one's place and its size");
+        let boxes: Vec<_> = iso_box::atoms(&written, at, written.len()).map(|atom| atom.kind).collect();
+        assert_eq!(boxes, [*b"free", *b"mdat", *b"moov"], "one movie box, and it is the new one");
+        assert_eq!(mark_the_lead(&path, 44100, 1024, 21000), None, "told once");
+        assert_eq!(std::fs::read(&path).unwrap(), written);
         std::fs::remove_file(&path).unwrap();
     }
 

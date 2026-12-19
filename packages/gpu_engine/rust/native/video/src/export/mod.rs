@@ -48,7 +48,8 @@
 //!     window and the Cancel on it. (Media Foundation's sink writer waits
 //!     for its encoder inside the write, and gives none up.)
 //!   - `finish()` finalizes the file (a cancelled run finalizes a playable
-//!     partial, matching the ffmpeg path's behavior) — and on Windows writes
+//!     partial, matching the ffmpeg path's behavior) — and on Windows and
+//!     Android writes
 //!     into it where its sound starts (`edit_list`); `abort()` discards.
 //!
 //! One export at a time, like the capture device: this is an offline render
@@ -72,10 +73,15 @@ mod os;
 #[path = "windows.rs"]
 mod os;
 
-// Windows' writer alone goes back into its movie; what it writes there is
-// read on every machine that runs the tests.
-#[cfg(any(windows, test))]
+// Windows' writer and Android's go back into their movie; what they write
+// there is read on every machine that runs the tests.
+#[cfg(any(windows, target_os = "android", test))]
 mod edit_list;
+// How long the front is that Android's encoder says nothing of.
+#[cfg(target_os = "android")]
+mod aac_lead;
+#[cfg(any(target_os = "android", test))]
+mod lead_heard;
 
 // The H.26x writers take the engine's NV12; what they lay of it is read on
 // every machine that runs the tests.

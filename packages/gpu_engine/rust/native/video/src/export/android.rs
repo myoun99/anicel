@@ -14,7 +14,9 @@
 //! finish a file since that backend was written (#646).
 
 use std::collections::VecDeque;
-use std::ffi::c_int;
+use std::ffi::{OsStr, c_int};
+use std::os::unix::ffi::OsStrExt;
+use std::path::PathBuf;
 use std::ptr::null_mut;
 use std::sync::Mutex;
 
@@ -33,7 +35,12 @@ use ndk_sys::{
     OutputFormat, media_status_t,
 };
 
-use super::{BAD_OPEN, CODEC_H264, CODEC_HEVC, CONTAINER_MP4, H26X_TAKES_NV12, Job, Step, bitrate, lock, set_error};
+use media::ndk::Codec;
+
+use super::{
+    BAD_OPEN, CODEC_H264, CODEC_HEVC, CONTAINER_MP4, H26X_TAKES_NV12, Job, Step, aac_lead, bitrate, edit_list, lock,
+    set_error,
+};
 use super::nv12;
 use crate::colour::{Colours, Planes, media_format};
 
@@ -89,6 +96,10 @@ struct Writer {
     audio_codec: *mut AMediaCodec,
     muxer: *mut AMediaMuxer,
     fd: c_int,
+    /// Where the movie is, and how many samples the encoder puts before its
+    /// sound: what the movie is told once it is closed ([`Writer::close`]).
+    path: PathBuf,
+    lead: Option<i64>,
     muxer_started: bool,
     /// The muxer's index of each track, -1 until its format is known.
     video_track: isize,
@@ -170,6 +181,41 @@ pub fn probe(container: i32, codec: i32) -> bool {
     true
 }
 
+/// The AAC encoder for a mix of `channels` at `rate`, started, or null.
+fn aac_encoder(rate: i32, channels: i32) -> *mut AMediaCodec {
+    // SAFETY: plain NDK calls on handles made and released here.
+    unsafe {
+        let codec = AMediaCodec_createEncoderByType(c"audio/mp4a-latm".as_ptr());
+        if codec.is_null() {
+            return null_mut();
+        }
+        let format = AMediaFormat_new();
+        AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, c"audio/mp4a-latm".as_ptr());
+        AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_SAMPLE_RATE, rate);
+        AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_CHANNEL_COUNT, channels);
+        AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_BIT_RATE, 192_000);
+        // 2 = AAC LC.
+        AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_AAC_PROFILE, 2);
+        let configured =
+            AMediaCodec_configure(codec, format, null_mut(), null_mut(), AMEDIACODEC_CONFIGURE_FLAG_ENCODE as u32);
+        AMediaFormat_delete(format);
+        if configured != AMEDIA_OK || AMediaCodec_start(codec) != AMEDIA_OK {
+            AMediaCodec_delete(codec);
+            return null_mut();
+        }
+        codec
+    }
+}
+
+/// The samples the AAC encoder puts before a mix, as the device's own does
+/// ([`aac_lead`]).
+fn lead_of(job: &Job) -> Option<i64> {
+    aac_lead::of(job.sample_rate, job.channels, || {
+        let codec = aac_encoder(job.sample_rate, job.channels);
+        (!codec.is_null()).then_some(Codec { codec, started: true })
+    })
+}
+
 impl Writer {
     fn open_video_codec(&self, mime: &std::ffi::CStr, color_format: i32, bitrate_bps: i32) -> *mut AMediaCodec {
         let bitrate = bitrate(bitrate_bps, self.width as i32, self.height as i32, self.fps_num as i32, self.fps_den as i32);
@@ -197,32 +243,6 @@ impl Writer {
             // that movie does not name. ⚠️Not read back on a device: none is
             // here.
             media_format::name(format, self.colours);
-            let configured =
-                AMediaCodec_configure(codec, format, null_mut(), null_mut(), AMEDIACODEC_CONFIGURE_FLAG_ENCODE as u32);
-            AMediaFormat_delete(format);
-            if configured != AMEDIA_OK || AMediaCodec_start(codec) != AMEDIA_OK {
-                AMediaCodec_delete(codec);
-                return null_mut();
-            }
-            codec
-        }
-    }
-
-    /// The AAC encoder for the mix, or null.
-    fn open_audio_codec(&self) -> *mut AMediaCodec {
-        // SAFETY: as open_video_codec.
-        unsafe {
-            let codec = AMediaCodec_createEncoderByType(c"audio/mp4a-latm".as_ptr());
-            if codec.is_null() {
-                return null_mut();
-            }
-            let format = AMediaFormat_new();
-            AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, c"audio/mp4a-latm".as_ptr());
-            AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_SAMPLE_RATE, self.sample_rate as i32);
-            AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_CHANNEL_COUNT, self.channels as i32);
-            AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_BIT_RATE, 192_000);
-            // 2 = AAC LC.
-            AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_AAC_PROFILE, 2);
             let configured =
                 AMediaCodec_configure(codec, format, null_mut(), null_mut(), AMEDIACODEC_CONFIGURE_FLAG_ENCODE as u32);
             AMediaFormat_delete(format);
@@ -451,7 +471,18 @@ impl Writer {
             set_error("video export: the MP4 failed to finalize");
             return Step::Refused;
         }
+        self.tell_the_lead();
         Step::Done
+    }
+
+    /// Says in the closed movie where its sound starts ([`edit_list`]) — the
+    /// muxer says nothing of what the encoder put before it. A movie that
+    /// would not be told is left as the muxer closed it: it is whole, its
+    /// sound as late as every movie's was before this.
+    fn tell_the_lead(&mut self) {
+        if let Some(lead) = self.lead.filter(|&lead| lead > 0 && self.audio_samples > 0) {
+            let _ = edit_list::mark_the_lead(&self.path, self.sample_rate, lead, self.audio_samples);
+        }
     }
 
     fn ending_pass(&mut self) -> Result<bool, Refused> {
@@ -524,6 +555,8 @@ pub fn open(job: &Job) -> bool {
         audio_codec: null_mut(),
         muxer: null_mut(),
         fd: -1,
+        path: PathBuf::from(OsStr::from_bytes(path.to_bytes())),
+        lead: None,
         muxer_started: false,
         video_track: -1,
         audio_track: -1,
@@ -573,7 +606,8 @@ pub fn open(job: &Job) -> bool {
         return false;
     }
     if job.channels > 0 {
-        writer.audio_codec = writer.open_audio_codec();
+        writer.lead = lead_of(job);
+        writer.audio_codec = aac_encoder(job.sample_rate, job.channels);
         if writer.audio_codec.is_null() {
             set_error("video export: no AAC encoder accepted the mix");
             return false;
