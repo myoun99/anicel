@@ -3,6 +3,12 @@ import 'dart:convert';
 import '../../models/camera_instruction.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
+import '../../models/import/import_warning.dart'
+    show
+        ImportWarning,
+        tdtsHasNoSuchTerm,
+        tdtsHasNoWritingBeside,
+        tdtsHasTermByStrength;
 import '../../models/layer.dart';
 import '../../models/project.dart' show defaultProjectCameraSize;
 import '../../models/sheet_sources.dart';
@@ -105,6 +111,9 @@ Map<String, dynamic> tdtsTimeSheet({
   /// looks through (as the XDTS's).
   Layer? transitionRow,
   CanvasSize cameraSize = defaultProjectCameraSize,
+
+  /// Told what of the sheet the file has no place for ([_leftOutOf]).
+  void Function(Iterable<ImportWarning> leftOut)? onLeftOut,
 }) {
   final sources = SheetSources.of(
     cut: cut,
@@ -132,6 +141,14 @@ Map<String, dynamic> tdtsTimeSheet({
     duration: duration,
     valuesOf: (event) => _placeOf(event, instructionDefById),
     written: _written,
+  );
+  onLeftOut?.call(
+    _leftOutOf(
+      [?transitionRow, ...sources.instructionLayers],
+      duration: duration,
+      cutLabel: cutLabel,
+      defById: instructionDefById,
+    ),
   );
   final books = _booksOf(sources, shortened: bookNamesShortened);
   final fields = [
@@ -258,6 +275,39 @@ List<String>? _placeOf(
     event.displayLabel(event.defIn(defById)),
   );
   return term == null ? null : [_written(term)];
+}
+
+/// What [rows]' instructions say on a sheet of [duration] frames that a TDTS
+/// has no place for, of the cut [cutLabel]: the ones [_placeOf] writes
+/// nothing of, and the writing beside the rest.
+///
+/// 🚨(관제 2026-12-20) 「조용히 빠지는 것은 안 된다」: a DF with no strength
+/// was on the XDTS and on paper, in no TDTS, and nothing said so.
+Set<ImportWarning> _leftOutOf(
+  Iterable<Layer> rows, {
+  required int duration,
+  required String cutLabel,
+  required CameraInstructionDef? Function(String instructionId)? defById,
+}) {
+  ImportWarning? ofEvent(InstructionEvent event) {
+    final label = event.displayLabel(event.defIn(defById));
+    final term = digitalSheetTermOf(event, label);
+    if (term == null && label.isNotEmpty) {
+      return digitalSheetTermAsksStrength(event)
+          ? tdtsHasTermByStrength(cutLabel, label)
+          : tdtsHasNoSuchTerm(cutLabel, label);
+    }
+    return digitalSheetWritingBeside(event, term).isEmpty
+        ? null
+        : tdtsHasNoWritingBeside(cutLabel);
+  }
+
+  return {
+    for (final row in rows)
+      for (final MapEntry(key: start, value: event)
+          in row.instructions.entries)
+        if (start < duration) ?ofEvent(event),
+  };
 }
 
 /// [term] as the TDTS writes one: its place in [digitalSheetTerms].

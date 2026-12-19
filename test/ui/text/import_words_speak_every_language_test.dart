@@ -102,6 +102,9 @@ void main() {
     'trackMatteNotApplied',
     'lockNotImported',
     'celLeftOutUnread',
+    'tdtsHasNoSuchTerm',
+    'tdtsHasTermByStrength',
+    'tdtsHasNoWritingBeside',
   ];
 
   for (final language in translated) {

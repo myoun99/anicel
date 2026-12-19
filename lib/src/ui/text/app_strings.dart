@@ -6187,6 +6187,11 @@ enum AppStrings {
         '{name}: After Effects ではマスクのモードと反転にキーを打てないため、最初のフレームの値で書き出しました。',
     'importWarning.blendAsNearest':
         '{name}: 描画モード「{mode}」は After Effects にないため、「{nearest}」で書き出しました。',
+    'importWarning.tdtsHasNoSuchTerm': '{name}: 指示「{term}」は TDTS に番号がないため、書き出していません。',
+    'importWarning.tdtsHasTermByStrength':
+        '{name}: 「{term}」は TDTS では強さ（弱・中・強）ごとの指示のため、強さを選んでいないものは書き出していません。',
+    'importWarning.tdtsHasNoWritingBeside':
+        '{name}: 指示に添えた文字と A→B は TDTS に書く欄がないため、書き出していません。',
     'importWarning.psdBlend': '{name}: 描画モード「{mode}」に相当するものがありません — 通常にしました。',
     'importWarning.folderNoCutNumber': 'フォルダー名にカット番号が見つかりません。',
     'importWarning.tvpMuted': '{file}: トラックはミュートでした — 音はそのまま繋いでいます。',
@@ -8552,6 +8557,11 @@ enum AppStrings {
         '{name}: After Effects 에서는 마스크의 모드와 반전에 키를 줄 수 없어, 첫 프레임의 값으로 내보냈습니다.',
     'importWarning.blendAsNearest':
         '{name}: 블렌드 모드 "{mode}" 는 After Effects 에 없어 "{nearest}" 로 내보냈습니다.',
+    'importWarning.tdtsHasNoSuchTerm': '{name}: "{term}" 지시는 TDTS 에 번호가 없어 적지 않았습니다.',
+    'importWarning.tdtsHasTermByStrength':
+        '{name}: "{term}" 는 TDTS 에 세기(약 · 중 · 강)로만 있어, 세기를 고르지 않은 것은 적지 않았습니다.',
+    'importWarning.tdtsHasNoWritingBeside':
+        '{name}: 지시 옆의 글과 A→B 는 TDTS 에 적을 자리가 없어 적지 않았습니다.',
     'importWarning.psdBlend': '{name}: 블렌드 모드 "{mode}" 에 해당하는 것이 없습니다 — 보통으로 설정했습니다.',
     'importWarning.folderNoCutNumber': '폴더 이름에서 컷 번호를 찾지 못했습니다.',
     'importWarning.tvpMuted': '{file}: 트랙이 뮤트 상태였습니다 — 소리는 그대로 연결합니다.',
@@ -11039,6 +11049,12 @@ enum AppStrings {
         '{name} : After Effects ne peut pas animer le Mode ni l\'option Inversé d\'un masque — exportés avec la valeur de la première image.',
     'importWarning.blendAsNearest':
         '{name} : le mode de fusion « {mode} » n\'existe pas dans After Effects — exporté en « {nearest} ».',
+    'importWarning.tdtsHasNoSuchTerm':
+        '{name} : l\'instruction « {term} » n\'a pas de numéro dans le TDTS — non écrite.',
+    'importWarning.tdtsHasTermByStrength':
+        '{name} : le TDTS n\'a « {term} » que par intensité — non écrit là où aucune n\'est choisie.',
+    'importWarning.tdtsHasNoWritingBeside':
+        '{name} : le TDTS n\'a pas de place pour le texte et le A → B d\'une instruction — non écrits.',
     'importWarning.psdBlend':
         '{name} : le mode de fusion « {mode} » n\'a pas d\'équivalent — réglé '
         'sur normal.',
@@ -13427,6 +13443,11 @@ enum AppStrings {
         '{name}：After Effects 无法为蒙版的模式与反转设置关键帧，已按第一帧的值导出。',
     'importWarning.blendAsNearest':
         '{name}：After Effects 中没有混合模式“{mode}”，已按“{nearest}”导出。',
+    'importWarning.tdtsHasNoSuchTerm': '{name}：TDTS 中没有指示“{term}”的编号，未写入。',
+    'importWarning.tdtsHasTermByStrength':
+        '{name}：TDTS 中的“{term}”只按强度（弱・中・强）区分，未选强度的没有写入。',
+    'importWarning.tdtsHasNoWritingBeside':
+        '{name}：TDTS 没有位置写指示旁的文字与 A→B，未写入。',
     'importWarning.psdBlend': '{name}：混合模式“{mode}”没有对应项——已设为正常。',
     'importWarning.folderNoCutNumber': '文件夹名中找不到镜头编号。',
     'importWarning.tvpMuted': '{file}：该轨道处于静音——声音仍然链接。',

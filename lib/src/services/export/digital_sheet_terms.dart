@@ -83,6 +83,22 @@ String? digitalSheetTermOf(InstructionEvent event, String label) =>
         _ => _termById[event.instructionId],
       };
 
+/// Whether [event] is an effect the list names by its strength alone, with
+/// none picked for it.
+bool digitalSheetTermAsksStrength(InstructionEvent event) =>
+    _leveledTermById.containsKey(event.instructionId) && event.strength == null;
+
+/// What [event] writes beside its [term] ([digitalSheetTermOf]): its own
+/// text, where the term is not that text already, and its A → B. Empty
+/// where it writes nothing more; with no term, its text is its name.
+String digitalSheetWritingBeside(InstructionEvent event, String? term) {
+  final InstructionEvent(:text, :valueA, :valueB) = event;
+  return [
+    if (term != null && text != null && text != term) text,
+    if (valueA != null || valueB != null) '(${valueA ?? ''}→${valueB ?? ''})',
+  ].join(' ');
+}
+
 /// The word of [digitalSheetTerms] the camera row's [move] is.
 ///
 /// A zoom that turns as well has a word of its own there. A turn has none,

@@ -200,16 +200,19 @@ void main() {
     expect(poseOn(camera, 6).center, CanvasPoint(x: 600, y: 450));
   });
 
+  // An ease this sharp on one side is read back in two ways, the first a
+  // T.B; the camera that plays it has one, a T.U (swept 2026-12-20).
   test('🎯an ease of ours that swings past its key is one move still, and its '
       'word the camera row\'s', () {
-    const back = EaseSide(speed: -2);
+    const out = EaseSide(influence: 0.01, speed: -1);
+    const back = EaseSide(speed: -4);
     final own = CutCamera.fromTrack(
       TransformTrack.properties(
         anchorPoint: PropertyTrack.empty(),
         position: PropertyTrack.empty(),
         scale: PropertyTrack(
           keys: {
-            0: PropertyKey(CanvasPoint(x: 1, y: 1), outgoing: back),
+            0: PropertyKey(CanvasPoint(x: 1, y: 1), outgoing: out),
             24: PropertyKey(CanvasPoint(x: 2, y: 2), incoming: back),
           },
         ),

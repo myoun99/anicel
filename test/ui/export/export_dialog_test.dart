@@ -1,4 +1,5 @@
 import '../../helpers/screens_left_of_the_engine.dart';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -105,6 +106,7 @@ void main() {
     TimesheetSheetKind sheetKind = TimesheetSheetKind.sixSeconds,
     String? logo,
     bool cutsLinked = false,
+    String? direction,
   }) {
     return EditorSessionManager(
       initialProject: Project(
@@ -161,6 +163,20 @@ void main() {
                       name: 'K$index',
                       mark: const LayerMark(process: LayerProcess.key),
                       frames: const [],
+                    ),
+                  if (direction != null)
+                    Layer(
+                      id: const LayerId('direction'),
+                      name: 'D',
+                      kind: LayerKind.instruction,
+                      frames: const [],
+                      timeline: const {},
+                      instructions: SplayTreeMap.of({
+                        0: InstructionEvent(
+                          instructionId: direction,
+                          length: 1,
+                        ),
+                      }),
                     ),
                   createCameraLayer(cutId: const CutId('cut')),
                 ],
@@ -1010,7 +1026,7 @@ void main() {
     // 🗣️I-161-Q12 (유저 2026-11-07): 「TDTS 를 더한다」.
     testWidgets('TDTS: the timesheet is ONE file of both blocks, and the '
         'XDTS\'s ink row stands dead under it', (tester) async {
-      final session = exportSession();
+      final session = exportSession(direction: 'df');
       addTearDown(session.dispose);
       final state = await pumpDialog(
         tester,
@@ -1033,6 +1049,18 @@ void main() {
           '${temp.path}${Platform.pathSeparator}_TSCut.tdts',
         ).readAsLinesSync().first,
         'toeiDigitalTimeSheet Save Data',
+      );
+      // What it has no place for is said when the run ends (🗣️I-117-Q2).
+      final notice = find.byKey(
+        const ValueKey<String>('export-left-out-notice'),
+      );
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: notice,
+          matching: find.textContaining('"DF"'),
+        ),
+        findsOneWidget,
       );
     });
 

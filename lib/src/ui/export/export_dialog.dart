@@ -3951,6 +3951,7 @@ class ExportDialogState extends State<ExportDialog> {
         _session,
         cuts: linkedCutGroupInTrackOrder(_project, cutId: sheet.of.id),
         cutStartFrameOf: _trackStartOf,
+        onLeftOut: _leftOut.addAll,
       ),
       flush: true,
     );

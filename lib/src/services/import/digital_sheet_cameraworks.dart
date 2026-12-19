@@ -285,9 +285,10 @@ final class _SheetCanvas {
     return sameShape ? frame.width / (2 * x) : 1;
   }
 
-  /// Whether [value]'s place can be a canvas's middle: the canvas is whole
-  /// pixels, and the frame with a margin in its proportion, as Clip Studio
-  /// lays one.
+  /// Whether [value]'s place can be a canvas's middle. ⚠️A guess: no sheet
+  /// writes how large its canvas is (관제 2026-12-20), so one is known by its
+  /// middle alone — the canvas is whole pixels, and the frame with a margin
+  /// in its proportion, as Clip Studio lays one.
   static bool _isAMiddle(DigitalSheetCameraValue value) =>
       value.pivotX > 0 &&
       value.pivotY > 0 &&

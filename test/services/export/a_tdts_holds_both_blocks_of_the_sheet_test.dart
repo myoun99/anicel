@@ -7,8 +7,11 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/cut_metadata.dart';
+import 'package:anicel/src/models/exposure_instruction.dart'
+    show InstructionStrength;
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/import/import_warning.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -487,5 +490,95 @@ void main() {
     expect(table['headDummykomas'], 24);
     expect(table['footDummykomas'], 24);
     expect(table['color'], 0);
+  });
+
+  // 🚨(관제 2026-12-20, a-digital-timesheet-comes-in-and-goes-out-whole):
+  // 「조용히 빠지는 것은 안 된다」 — ↩️a DF no strength was picked for was in
+  // the XDTS and on paper, in no TDTS, and nothing said so.
+  test('what the file has no place for is said of its cut, once each — and '
+      'nothing of what it writes, or of a span past its frames', () {
+    Layer rowOf(String id, Map<int, InstructionEvent> spans) => Layer(
+      id: LayerId(id),
+      name: id,
+      kind: LayerKind.instruction,
+      frames: const [],
+      timeline: const {},
+      instructions: SplayTreeMap.of(spans),
+    );
+
+    Iterable<ImportWarning> leftOutOf(
+      Map<int, InstructionEvent> spans, {
+      Map<int, InstructionEvent> transitions = const {},
+    }) {
+      var said = const Iterable<ImportWarning>.empty();
+      tdtsTimeSheet(
+        cut: cutOf([
+          rowOf('direction', spans),
+        ]).copyWith(duration: 12),
+        cutLabel: '12',
+        unnamedMark: InbetweenMark.one,
+        instructionDefById: CameraInstructionSet.standard.defById,
+        transitionRow: rowOf('T', transitions),
+        onLeftOut: (leftOut) => said = leftOut.toList(),
+      );
+      return said;
+    }
+
+    // The sheet's own row beside it: a DF of no strength, an O.L's A → B.
+    final ofTheSheet = [
+      tdtsHasTermByStrength('12', 'DF'),
+      tdtsHasNoWritingBeside('12'),
+    ];
+    expect(
+      leftOutOf({
+        0: const InstructionEvent(instructionId: 'pan', length: 2),
+        2: const InstructionEvent(
+          instructionId: 'df',
+          length: 2,
+          strength: InstructionStrength.weak,
+        ),
+        // A span with nothing written is nothing left out.
+        4: const InstructionEvent(instructionId: null, length: 2),
+        12: const InstructionEvent(instructionId: 'si', length: 2),
+      }),
+      unorderedEquals(ofTheSheet),
+    );
+    expect(
+      leftOutOf({
+        0: const InstructionEvent(instructionId: 'si', length: 2),
+        2: const InstructionEvent(instructionId: 'si', length: 2),
+        4: const InstructionEvent(instructionId: 'blur', length: 2),
+        6: const InstructionEvent(
+          instructionId: null,
+          length: 2,
+          text: 'ここで止め',
+        ),
+        8: const InstructionEvent(
+          instructionId: 'pan',
+          length: 2,
+          text: 'ゆっくり',
+        ),
+      }),
+      unorderedEquals([
+        ...ofTheSheet,
+        tdtsHasNoSuchTerm('12', 'S.I'),
+        tdtsHasTermByStrength('12', 'Blur'),
+        tdtsHasNoSuchTerm('12', 'ここで止め'),
+      ]),
+    );
+    expect(
+      leftOutOf(
+        const {},
+        transitions: {
+          0: const InstructionEvent(
+            instructionId: null,
+            length: 2,
+            text: 'ワイプ風',
+          ),
+        },
+      ),
+      unorderedEquals([...ofTheSheet, tdtsHasNoSuchTerm('12', 'ワイプ風')]),
+      reason: 'the transition row is on the sheet as well',
+    );
   });
 }

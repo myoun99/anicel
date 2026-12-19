@@ -474,13 +474,9 @@ List<String>? _instructionValues(
   final term = digitalSheetTermOf(event, event.displayLabel(def));
   final written =
       term ?? event.displayLabel(def, strengthWords: strengthWords);
-  final InstructionEvent(:text, :valueA, :valueB) = event;
   final values = [
     if (written.isNotEmpty) written,
-    [
-      if (term != null && text != null && text != term) text,
-      if (valueA != null || valueB != null) '(${valueA ?? ''}→${valueB ?? ''})',
-    ].join(' '),
+    digitalSheetWritingBeside(event, term),
   ].where((value) => value.isNotEmpty).toList();
   return values.isEmpty ? null : values;
 }

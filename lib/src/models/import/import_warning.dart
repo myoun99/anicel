@@ -262,6 +262,34 @@ ImportWarning blendAsNearest(String name, String mode, String nearest) =>
       {'name': name, 'mode': mode, 'nearest': nearest},
     );
 
+/// A direction of the cut [name] whose term is none of the TDTS's, which
+/// writes a term by its number alone — S.I, a term of the user's own, a
+/// note. Not written there (🗣️a-timesheet-exports-as-tdts-Q2, 유저
+/// 2026-12-18), and said when the export ends (🗣️I-117-Q2).
+ImportWarning tdtsHasNoSuchTerm(String name, String term) => ImportWarning(
+  'tdtsHasNoSuchTerm',
+  '{name}: a TDTS has no number for the instruction "{term}" — not written.',
+  {'name': name, 'term': term},
+);
+
+/// One the TDTS has by its strength alone — a DF, a FOG, a Blur — with none
+/// picked for it ([tdtsHasNoSuchTerm]'s kin: this one is written once it is).
+ImportWarning tdtsHasTermByStrength(String name, String term) => ImportWarning(
+  'tdtsHasTermByStrength',
+  '{name}: a TDTS has "{term}" by its strength only — not written where '
+      'none was picked.',
+  {'name': name, 'term': term},
+);
+
+/// What the cut [name]'s instructions say beside their terms — a text, an
+/// A → B: a TDTS holds the term's number and nothing else.
+ImportWarning tdtsHasNoWritingBeside(String name) => ImportWarning(
+  'tdtsHasNoWritingBeside',
+  '{name}: a TDTS has no place for the text and the A → B of an '
+      'instruction — not written.',
+  {'name': name},
+);
+
 /// A layer that was locked, come in unlocked — no row here carries a lock
 /// — named, as every decoder says it (the same card, by the same 10-07 law
 /// as [layerEffectsNotApplied]; 유저 10-09 「다른 디코드 마찬가지 통일해서」).

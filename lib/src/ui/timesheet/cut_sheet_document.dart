@@ -1,5 +1,6 @@
 import '../../models/app_frame_grid_settings.dart';
 import '../../models/cut.dart';
+import '../../models/import/import_warning.dart' show ImportWarning;
 import '../../models/layer.dart' show Layer;
 import '../../models/project.dart';
 import '../../models/sheet_sources.dart';
@@ -172,10 +173,12 @@ String cutXdtsContent(
 /// file of a sheet each ([tdtsFileContent]), both its blocks read off the
 /// projection its XDTS reads ([cutXdtsContent]), with the episode and the
 /// books its printed sheet's header and columns write ([cutSheetDocument]).
+/// [onLeftOut] is told what of them the format has no place for.
 String cutsTdtsContent(
   EditorSessionManager session, {
   required List<Cut> cuts,
   required int Function(Cut cut) cutStartFrameOf,
+  void Function(Iterable<ImportWarning> leftOut)? onLeftOut,
 }) => tdtsFileContent([
   for (final cut in cuts)
     tdtsTimeSheet(
@@ -190,6 +193,7 @@ String cutsTdtsContent(
       transitionSpans: session.transitions.activeTrackTransitionSpans,
       transitionRow: _transitionRowOn(session, cut, cutStartFrameOf(cut)),
       cameraSize: session.repository.requireProject().cameraSize,
+      onLeftOut: onLeftOut,
     ),
 ]);
 
