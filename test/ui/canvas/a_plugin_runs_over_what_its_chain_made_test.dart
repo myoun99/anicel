@@ -97,7 +97,7 @@ void main() {
   /// What a plugin reaching [reach] is handed of the row [source] lays:
   /// the row's content — the canvas and the tile it holds — grown by
   /// [reach], its chain run there, before the row's pose
-  /// (rowExtentWithItsReach). ↩️The paper alone while these rounds ran
+  /// (extentWithItsReach). ↩️The paper alone while these rounds ran
   /// on the Flutter chain, handed a picture the paper's size
   /// (the-flutter-fx-chain-is-a-second-chain).
   ({int left, int top, int width, int height}) handedReaching(int reach) => (

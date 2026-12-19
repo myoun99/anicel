@@ -270,11 +270,12 @@ class _FrameReading {
     within: within,
     extentOf: _extentOf,
     placementOf: _placementOf,
+    paper: _canvasRect,
   );
 
   /// The rect [row] stands for.
   Rect _extentOf(_PaintRow row) => switch (row) {
-    final _PaintActiveSurface live => rowExtentWithItsReach(
+    final _PaintActiveSurface live => extentWithItsReach(
       _activeSurfaceExtent(),
       live.effects,
       paper: _canvasRect,
@@ -282,7 +283,7 @@ class _FrameReading {
     // What a row beside the live one draws — its surface, and a lift's
     // float — as the live row's extent is measured
     // ([_activeSurfaceExtent]).
-    final _SurfaceRow surface => rowExtentWithItsReach(
+    final _SurfaceRow surface => extentWithItsReach(
       _slotOf(surface).extent,
       surface.effects,
       paper: _canvasRect,

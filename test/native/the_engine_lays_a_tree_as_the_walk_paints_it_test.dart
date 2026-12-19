@@ -935,7 +935,7 @@ void main() {
 
   // 🗣️pasteboard-blur-cut-at-row-extent-Q1 (유저 2026-11-08): 「행 범위에 그
   // 행의 번짐을 넣는다」 — a row stands for as far as its chain spreads
-  // (`rowExtentWithItsReach`), so clear tiles stored round it to the end of
+  // (`extentWithItsReach`), so clear tiles stored round it to the end of
   // its blur are nothing to it. ↩️It was laid as the walk painted it, kept
   // as a print of 11-10: cut to what it stood for — its canvas, where that
   // reached past its tiles — and so the blur there, read past that edge,
@@ -1241,6 +1241,74 @@ void main() {
     ];
     expect(reds.length, greaterThan(1000), reason: 'premise');
     expect(reds.where((red) => red.isEven), isNotEmpty);
+  });
+
+  // a-folders-blur-is-cut-at-the-papers-edge (2026-12-19): the picture an
+  // outer chain runs on holds as far as a folder in it spreads — so an
+  // empty row beside that folder, which stands for the whole paper, is
+  // nothing to it. ↩️It held the folder's rows alone, and cut the inner
+  // blur at their edge: WITHIN the paper, where they lie smaller than it.
+  final scopes = <String, CompositeNode<CutFrameCompositeLayer> Function(
+    List<CompositeNode<CutFrameCompositeLayer>> children,
+    List<ResolvedLayerEffect> effects,
+  )>{
+    'a folder': (children, effects) => CompositeGroup(
+      children: children,
+      opacity: 1,
+      blendMode: LayerBlendMode.normal,
+      effects: effects,
+    ),
+    'an adjustment': (children, effects) =>
+        CompositeAdjustment(children: children, effects: effects, mix: 1),
+  };
+  // Chains that read their picture and nothing past it: a blur and a line
+  // to the pixel, and a key to the tile — a colour no blur of these cels
+  // comes near (theirs is about grey).
+  final readers = {
+    'a blur': gaussian(4),
+    'a line': along,
+    'a key': fx(EffectKind.colorKey, {
+      'keyColor': 0xFF00FF00,
+      'tolerance': 1,
+    }),
+  };
+  for (final MapEntry(key: inner, value: spread) in scopes.entries) {
+    for (final MapEntry(key: outer, value: around) in scopes.entries) {
+      for (final MapEntry(key: name, value: reads) in readers.entries) {
+        test('$inner blurred within $outer wearing $name is cut nowhere on '
+            'the paper', () {
+          Uint8List shown({required bool beside}) => laid([
+            around([
+              spread([
+                // It ends where a tile does, halfway over the paper.
+                row(1, columns: [0], width: side, placement: moved(0, -40)),
+              ], [gaussian(40)]),
+              if (beside) row(2, columns: const []),
+            ], [reads]),
+          ], clear);
+
+          final picture = shown(beside: false);
+          expect(picture, shown(beside: true));
+          expect(
+            [
+              for (var y = 0; y < side; y += 1)
+                picture[(y * canvas.width + side + 24) * 4 + 3],
+            ],
+            contains(greaterThan(0)),
+            reason: 'LIVENESS: 24 past where the row ends',
+          );
+        });
+      }
+    }
+  }
+
+  test('a folder that holds nothing is blurred to nothing', () {
+    for (final scope in scopes.values) {
+      expect(
+        laid([row(1), scope(const [], [gaussian(20), key()])], clear),
+        laid([row(1)], clear),
+      );
+    }
   });
 
   // 🗣️I-132-Q14: with Repeat Edge Pixels on, artwork on the pasteboard

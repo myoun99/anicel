@@ -30,15 +30,15 @@ import '../services/composite_effect_paint.dart'
         PaperEdgeEffect,
         PluginEffect,
         ShadedEffect,
-        effectBufferBounds,
+
         effectReadsRow,
+        extentWithItsReach,
         onionTintColorMatrix,
         paintedEffectsOf,
         paperEdgeBlurOf,
         paperOnWholePixels,
         resolveColorOnlyMatrix,
         resolveCompositeEffectPlan,
-        rowExtentWithItsReach,
         shadedPassesOf;
 import '../services/guide_geometry.dart' show GuideTransform;
 import '../services/layer_pose_matrix.dart'
@@ -382,7 +382,7 @@ class _TreePlan {
     _lay(group.children);
     final (:chain, keys: _, :colour) = _chainOf(
       group.effects,
-      over: (outset) => _bufferOf(group, outset),
+      over: () => _bufferOf(group),
       space: _space,
       reads: reads,
     );
@@ -439,7 +439,7 @@ class _TreePlan {
     }
     final (:chain, keys: _, :colour) = _chainOf(
       effects,
-      over: (outset) => _bufferOf(adjustment, outset),
+      over: () => _bufferOf(adjustment),
       space: _space,
       reads: reads,
     );
@@ -545,7 +545,7 @@ class _TreePlan {
     // (the-flutter-fx-chain-is-a-second-chain).
     final (:chain, :keys, :colour) = _chainOf(
       row.effects,
-      over: (_) => picture,
+      over: () => picture,
       space: pose.space,
       reads: reads,
       keysOnTheRow: row.held.isEmpty,
@@ -599,7 +599,7 @@ class _TreePlan {
       : plan.matrix(matrix);
 
   /// What [effects] lay where a draw takes them, its picture standing for
-  /// the rect [over] answers for how far they reach past it, in [space]:
+  /// the rect [over], as far as they reach past what it holds, in [space]:
   /// the chain their steps run on that picture, reading the rows [reads]
   /// draw, then the Gaussians the draw carries — none where nothing past
   /// colour changes a pixel — and the colour after them: their last op, or
@@ -626,7 +626,7 @@ class _TreePlan {
   /// plug-in's step reads is made of ([PluginStepSource]).
   ({int? chain, int? keys, List<double>? colour}) _chainOf(
     List<ResolvedLayerEffect> effects, {
-    required ui.Rect Function(double outset) over,
+    required ui.Rect Function() over,
     required LayerPlacement? space,
     required _Reads reads,
     bool keysOnTheRow = false,
@@ -649,7 +649,7 @@ class _TreePlan {
       return (chain: null, keys: keys, colour: colour);
     }
     final keyedFirst = keyedBy.isNotEmpty;
-    final picture = _pixelsOf(over(steps.outsetPixels));
+    final picture = _pixelsOf(over());
     // What the next plug-in's step reads is made of, while the plan can
     // say: the source, then what the plug-in before it made, and the
     // effects of the chain since — none once a step reads another row.
@@ -1215,13 +1215,12 @@ class _TreePlan {
     ),
   };
 
-  /// The rect [node]'s buffer covers in the space it is laid in: all its
-  /// rows stand for ([subtreeBufferBounds]), grown by [outset], how far
-  /// its chain reaches past them.
+  /// The rect [node]'s buffer covers in the space it is laid in: all it
+  /// stands for, its chain's reach in it ([subtreeBufferBounds]).
   // ⏳Uncut by what reads it, as the walk cuts it to the view (screen-on-
   // the-engine c6): what of it lies past the view changes no pixel a run
   // puts there, only how much the chain runs over.
-  ui.Rect _bufferOf(CompositeNode<EngineRow> node, double outset) {
+  ui.Rect _bufferOf(CompositeNode<EngineRow> node) {
     // ⏳A folder's chain in the blur map a posed row reads: the walk rasters
     // it on the canvas's grid, its spread in canvas pixels, and lays that
     // under the row's pose undone — a buffer in the row's own space would
@@ -1229,14 +1228,12 @@ class _TreePlan {
     if (_space != null) {
       throw UnsupportedError('a chain of a buffer a posed row reads: $node');
     }
-    return effectBufferBounds(
-      subtreeBufferBounds(
-        node,
-        within: ui.Rect.largest,
-        extentOf: (row) => _extentOf(row, paper),
-        placementOf: _placementOf,
-      ),
-      outset,
+    return subtreeBufferBounds(
+      node,
+      within: ui.Rect.largest,
+      extentOf: (row) => _extentOf(row, paper),
+      placementOf: _placementOf,
+      paper: paper,
     );
   }
 }
@@ -1402,9 +1399,9 @@ ui.Rect _extentOf(EngineRow row, ui.Rect paper) => switch (row) {
 };
 
 /// What [row] stands for over [paper], in its own space: its content, as
-/// far as its own chain paints past it ([rowExtentWithItsReach]).
+/// far as its own chain paints past it ([extentWithItsReach]).
 ui.Rect _rowExtentOf(EngineTiles row, ui.Rect paper) =>
-    rowExtentWithItsReach(_rowContentOf(row), row.effects, paper: paper);
+    extentWithItsReach(_rowContentOf(row), row.effects, paper: paper);
 
 /// What [row] holds and draws, in its own space: the canvas with every
 /// tile it holds, what is held over it and the range marked over it, as

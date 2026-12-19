@@ -253,6 +253,7 @@ void main() {
         within: const ui.Rect.fromLTWH(-1000, -1000, 3000, 3000),
         extentOf: (_) => paper,
         placementOf: (placement) => placement,
+        paper: paper,
       );
     }
 

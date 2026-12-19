@@ -283,7 +283,7 @@ _PaintPart _pluginPart(ResolvedLayerEffect effect, ui.Rect? paper) {
     // reach is drawn by none; a route that draws it as if off is told it
     // reads as far as any plugin may, never less than this one will (0
     // would cut what it reads at the row's own extent,
-    // [rowExtentWithItsReach]).
+    // [extentWithItsReach]).
     return _PluginPart(reach: across);
   }
   final values = fxPluginValuesOf(
@@ -873,10 +873,11 @@ ui.Rect effectBufferBounds(ui.Rect bounds, double outsetPixels) {
   return bounds.inflate(outsetPixels);
 }
 
-/// The rect a row STANDS FOR — [content], all it holds and draws, in its
-/// own space — grown by how far its own chain [effects] paints past it, as
-/// a folder's buffer is ([effectBufferBounds]): what a frame's world, a
-/// folder's buffer and the row's own chain take it to be.
+/// The rect a row, a folder or an adjustment STANDS FOR — [content], all it
+/// holds and draws, a row's in its own space — grown by how far its own
+/// chain [effects] paints past it ([effectBufferBounds]): what a frame's
+/// world, the buffer of what holds it and its own chain take it to be. One
+/// that holds nothing stands for nothing, whatever its chain reaches.
 ///
 /// 🗣️pasteboard-blur-cut-at-row-extent-Q1 (유저 2026-11-08 19:56): 「행
 /// 범위에 그 행의 번짐을 넣는다」. ↩️A row stood for its content alone: a
@@ -884,11 +885,11 @@ ui.Rect effectBufferBounds(ui.Rect bounds, double outsetPixels) {
 /// differed there between a float held and the float landed — and a
 /// plug-in at the head of a cel's chain, a step of it now, had its reach
 /// cut so (float-warp-resamples-in-the-c-engine (2) ⓑ, 2026-11-11).
-ui.Rect rowExtentWithItsReach(
+ui.Rect extentWithItsReach(
   ui.Rect content,
   List<ResolvedLayerEffect> effects, {
   required ui.Rect paper,
-}) => effects.isEmpty
+}) => effects.isEmpty || content.isEmpty
     ? content
     : effectBufferBounds(
         content,

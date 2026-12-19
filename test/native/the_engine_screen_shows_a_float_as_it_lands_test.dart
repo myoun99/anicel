@@ -17,6 +17,7 @@ import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/dirty_region.dart';
 import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
@@ -284,7 +285,7 @@ void main() {
 
   for (final (name, at, dx, dy, seen) in [
     // The pasteboard as well: the screen's world holds the row as far as
-    // its blur spreads, held or landed (`rowExtentWithItsReach`). ↩️It was
+    // its blur spreads, held or landed (`extentWithItsReach`). ↩️It was
     // over the canvas alone while the world reached as far as the float's
     // tiles, at its offset, where the landed cel's reached its own tiles —
     // one tile apart on the pasteboard (pasteboard-blur-cut-at-row-extent,
@@ -490,7 +491,7 @@ void main() {
 
   // 🗣️pasteboard-blur-cut-at-row-extent-Q1 (유저 2026-11-08 「행 범위에 그
   // 행의 번짐을 넣는다」): the screen's world holds each row as far as its
-  // chain spreads (`rowExtentWithItsReach`), a row beside the pen's too —
+  // chain spreads (`extentWithItsReach`), a row beside the pen's too —
   // clear tiles stored round it are nothing to it.
   test('🚨a cel row\'s blur spreads on the pasteboard as far as it reaches',
       () {
@@ -531,6 +532,58 @@ void main() {
     );
 
     expect(seen(own), seen(rounded));
+  });
+
+  // a-folders-blur-is-cut-at-the-papers-edge (2026-12-19): the same law of
+  // a folder and an adjustment — its blur goes on over the pasteboard as a
+  // row's does. ↩️It ended at the paper's edge, cut straight.
+  test('🚨a folder\'s blur and an adjustment\'s spread on the pasteboard as a '
+      'row\'s does', () {
+    const key = BrushFrameKey(
+      projectId: ProjectId('p'),
+      trackId: TrackId('t'),
+      cutId: CutId('c'),
+      layerId: LayerId('blurred'),
+      frameId: FrameId('f'),
+    );
+    final blur = [
+      fx(EffectKind.blur, {'blurriness': 30, 'blurDimensions': 0}),
+    ];
+    final own = cel();
+    CompositeLeaf<CanvasStackRow> row([
+      List<ResolvedLayerEffect> effects = const [],
+    ]) => CompositeLeaf(
+      CanvasLayerImageRequest(frameKey: key, opacity: 1, effects: effects),
+    );
+    int seen(
+      CompositeNode<CanvasStackRow> node,
+      int Function(StackedFrame frame) shown,
+    ) => shown(
+      stackedFrameOf(
+        [node],
+        page: pageOf(PasteboardReach.whole),
+        surfaceOf: (_) => own,
+      ),
+    );
+
+    final folder = CompositeGroup<CanvasStackRow>(
+      children: [row()],
+      opacity: 1,
+      blendMode: LayerBlendMode.normal,
+      effects: blur,
+    );
+    final adjustment = CompositeAdjustment<CanvasStackRow>(
+      children: [row()],
+      effects: blur,
+      mix: 1,
+    );
+    expect(
+      seen(row(blur), shown),
+      isNot(seen(row(), shown)),
+      reason: 'LIVENESS: the blur moves what shows',
+    );
+    expect(seen(folder, shownPast), seen(row(blur), shownPast));
+    expect(seen(adjustment, shownPast), seen(row(blur), shownPast));
   });
 
   test('🚨a row a lift holds beside the pen\'s shows its float as it lands',
