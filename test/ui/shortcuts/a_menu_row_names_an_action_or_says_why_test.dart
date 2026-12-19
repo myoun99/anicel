@@ -123,8 +123,6 @@ const ledger = <String, Why>{
   // A row's matte (fx-masks-and-mattes-Q4): which row it is shown through,
   // one out of the list — none of them the first —, and which side of it
   // stays. Its ALPHA ↔ LUMINANCE is the one row above (`asFlyoutSwitch`).
-  "timeline/layer_matte_button.dart | '\$key-none'": Why.aChoice,
-  "timeline/layer_matte_button.dart | '\$key-row-\${lent.id}'": Why.aChoice,
   "timeline/layer_matte_button.dart | '\$key-inverted'": Why.aChoice,
   // 🗣️I-40-Q3 (유저 2026-10-09, two viewers — which one would a key take?):
   // 「안만들기로했음」.
