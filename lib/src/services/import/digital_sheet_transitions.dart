@@ -22,9 +22,10 @@ typedef CutUnderSheet = ({
 ///
 /// A sheet runs every frame its cut is DRAWN for — the のりしろ an O.L asks
 /// of either side with its conte (`SheetSources.drawnFrameCount`) — and a
-/// cut is as long as its sheet says once those are taken off: laid on the
-/// cut it was written of, it changes no length (🗣️판단 = 관제, 유저가 맡김
-/// 2026-12-20: 「적힌 길이 그대로」).
+/// cut is as long as its sheet says once those the sheet itself writes an
+/// O.L over are taken off: laid on the cut it was written of, it changes no
+/// length. One that writes none is the cut's length as it stands (🗣️판단 =
+/// 관제, 유저가 맡김 2026-12-20: 「O.L 이 없는 시트는 적힌 길이 그대로」).
 ///
 /// A sheet that writes no screen change says nothing of the cut's: they
 /// stay, and their のりしろ. One that writes any writes all of them. A new
@@ -41,10 +42,7 @@ CutUnderSheet cutUnderSheet({
   required int cutEnd,
 }) {
   if (transitions.isEmpty) {
-    return (
-      length: math.max(1, duration - handles.head - handles.tail),
-      head: handles.head,
-    );
+    return (length: math.max(1, duration), head: handles.head);
   }
   int? lengthOver(int boundary) => _spansOf(row, vocabulary)
       .where(

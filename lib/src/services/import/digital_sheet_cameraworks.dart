@@ -181,48 +181,100 @@ bool _hasItsCuts(
     neighbours.before && work.start == 0 ||
     neighbours.after && work.start + work.length == duration;
 
-/// The camera numbers a sheet's works carry.
-class _CameraNumbers {
-  _CameraNumbers(
-    this.works, {
-    required CanvasSize canvas,
+/// What a sheet's six numbers are counted from, and what it is here.
+///
+/// 🔎Both programs write where the camera's middle is in pixels, and neither
+/// writes how large the canvas is (관제 2026-12-19): Clip Studio counts from
+/// the canvas's top left, its margins in, so a camera nobody touched stands
+/// on the canvas's middle (432 · 324 of 864 × 648); the Toei counts from the
+/// camera at rest, 0 · 0.
+final class _SheetCanvas {
+  const _SheetCanvas._(
+    this._rest,
+    this._middle, {
+    this.spread = 1,
+    this.near = 1,
+  });
+
+  /// Read off the [works] a sheet writes, for a cut whose camera rests on
+  /// [middle] and a project that looks through [frame].
+  ///
+  /// The canvas is the cut's own where the sheet shows its camera at rest on
+  /// [middle], and where it shows no rest at all — the sheet of the pictures
+  /// it is laid with. ⚠️A camera at rest on another middle is of another
+  /// canvas: its places are taken from there and as far apart as its frame
+  /// is larger or smaller than this one's, or a PAN nobody gave numbers
+  /// would put the camera off this canvas's middle (🗣️유저 2026-12-20:
+  /// 「좌표가 기본값인채로 안바뀌니까」 is no camera move).
+  ///
+  /// Such a rest is looked for where a work starts and ends alone: a pan
+  /// across the canvas goes by places that look like one.
+  factory _SheetCanvas.of(
+    List<DigitalSheetCamerawork> works, {
+    required CanvasPoint middle,
     required CanvasSize frame,
-  }) : _middle = defaultCameraPoseFor(canvas),
-       _fromTheMiddle = works.any(
-         (work) => work.camera?.any(_atZero) ?? false,
-       ),
-       _zoomAtItsOwnSize = _zoomOf(works, frame);
+  }) {
+    final stood = [for (final work in works) ?work.camera];
+    final values = stood.expand((values) => values);
+    if (values.any((value) => value.x == 0 && value.y == 0)) {
+      return _SheetCanvas._(CanvasPoint(x: 0, y: 0), middle);
+    }
+    final size = _frameSizeFactor(values, frame);
+    bool asDrawn(DigitalSheetCameraValue value) =>
+        value.scale == 100 && value.rotation == 0;
+    final rest = values.any(
+      (value) =>
+          asDrawn(value) && value.x == middle.x && value.y == middle.y,
+    )
+        ? null
+        : stood
+              .expand((values) => [values.first, values.last])
+              .where((value) => asDrawn(value) && _isAMiddle(value))
+              .firstOrNull;
+    return rest == null
+        ? _SheetCanvas._(middle, middle, near: size)
+        : _SheetCanvas._(
+            CanvasPoint(x: rest.x, y: rest.y),
+            middle,
+            spread: size,
+          );
+  }
 
-  final List<DigitalSheetCamerawork> works;
+  /// The camera at rest as the sheet writes it, and here.
+  final CanvasPoint _rest;
+  final CanvasPoint _middle;
 
-  /// Where a camera nobody touched stands.
-  final CameraPose _middle;
+  /// Whether a camera at rest is one nothing was written of: the Toei's 0 · 0,
+  /// where Clip Studio writes the middle's own place.
+  bool get restIsUnwritten => _rest.x == 0 && _rest.y == 0;
 
-  /// Whether the sheet counts from the middle of the canvas, not from its
-  /// top left: 0 · 0 is the Toei's camera at rest (「0 · 0 이면 「안 적음」
-  /// 으로 읽어야지 왼쪽 위로 옮기면 안 된다」, 관제 2026-12-19), where Clip
-  /// Studio writes the middle's own place.
-  final bool _fromTheMiddle;
+  /// How far apart here two places a pixel apart there are: another
+  /// canvas's pictures are as large as its frame.
+  final double spread;
 
-  /// The zoom that shows here what the sheet's camera shows at 100% — 1
-  /// where its frame is this project's, or it does not say how large its
-  /// frame is ([_zoomOf]).
-  final double _zoomAtItsOwnSize;
+  /// The zoom that shows here what the sheet's camera shows at 100%, of the
+  /// same pictures: a frame of 1920 × 1080 sees as much of them as one of
+  /// 1280 × 720 two thirds as near.
+  final double near;
 
-  /// A scale is of the frame of the program that wrote it, and the frame's
-  /// size is in the numbers: Clip Studio turns a camera about its frame's
-  /// own middle, so 960 · 540 is a frame of 1920 × 1080, which a project of
-  /// 1280 × 720 looks at two thirds as close. ⚠️Only for a frame of this
-  /// project's shape: a point moved by hand is no middle, and the Toei
-  /// writes none (0 · 0).
-  static double _zoomOf(
-    List<DigitalSheetCamerawork> works,
+  /// [value]'s place here.
+  CanvasPoint placeOf(DigitalSheetCameraValue value) => _rest == _middle
+      ? CanvasPoint(x: value.x, y: value.y)
+      : CanvasPoint(
+          x: _middle.x + (value.x - _rest.x) * spread,
+          y: _middle.y + (value.y - _rest.y) * spread,
+        );
+
+  /// How many times as large [frame] is as the sheet's: Clip Studio turns a
+  /// camera about its frame's own middle, so 960 · 540 is a frame of 1920 ×
+  /// 1080. ⚠️1 for a frame of another shape than this project's: a point
+  /// moved by hand is no middle, and the Toei writes none (0 · 0).
+  static double _frameSizeFactor(
+    Iterable<DigitalSheetCameraValue> values,
     CanvasSize frame,
   ) {
     final middles = {
-      for (final work in works)
-        for (final value in work.camera ?? const <DigitalSheetCameraValue>[])
-          (x: value.pivotX, y: value.pivotY),
+      for (final value in values) (x: value.pivotX, y: value.pivotY),
     };
     if (middles.length != 1) {
       return 1;
@@ -233,19 +285,44 @@ class _CameraNumbers {
     return sameShape ? frame.width / (2 * x) : 1;
   }
 
-  static bool _atZero(DigitalSheetCameraValue value) =>
-      value.x == 0 && value.y == 0;
+  /// Whether [value]'s place can be a canvas's middle: the canvas is whole
+  /// pixels, and the frame with a margin in its proportion, as Clip Studio
+  /// lays one.
+  static bool _isAMiddle(DigitalSheetCameraValue value) =>
+      value.pivotX > 0 &&
+      value.pivotY > 0 &&
+      value.x >= value.pivotX &&
+      (value.x * 2) % 1 == 0 &&
+      (value.y * 2) % 1 == 0 &&
+      (value.x * value.pivotY / value.pivotX - value.y).abs() < 1;
+}
+
+/// The camera numbers a sheet's works carry.
+class _CameraNumbers {
+  _CameraNumbers(
+    this.works, {
+    required CanvasSize canvas,
+    required CanvasSize frame,
+  }) : _middle = defaultCameraPoseFor(canvas),
+       _canvas = _SheetCanvas.of(
+         works,
+         middle: defaultCameraPoseFor(canvas).center,
+         frame: frame,
+       );
+
+  final List<DigitalSheetCamerawork> works;
+
+  /// Where a camera nobody touched stands.
+  final CameraPose _middle;
+
+  /// What the numbers are counted from.
+  final _SheetCanvas _canvas;
 
   /// [value] as the app stands a camera: the frame the larger the farther
   /// back, its turn clockwise both, its scale of the sheet's own frame. The
   /// point it turns about is not asked — it moves no picture by itself.
   CameraPose _poseOf(DigitalSheetCameraValue value) => CameraPose(
-    center: _fromTheMiddle
-        ? CanvasPoint(
-            x: _middle.center.x + value.x,
-            y: _middle.center.y + value.y,
-          )
-        : CanvasPoint(x: value.x, y: value.y),
+    center: _canvas.placeOf(value),
     zoom: value.scale > 0 ? 100 / value.scale : 1,
     rotationDegrees: value.rotation,
   );
@@ -253,7 +330,7 @@ class _CameraNumbers {
   /// [value] as a camera of this project shows what the sheet's does.
   CameraPose _shownAs(DigitalSheetCameraValue value) {
     final pose = _poseOf(value);
-    return pose.copyWith(zoom: pose.zoom * _zoomAtItsOwnSize);
+    return pose.copyWith(zoom: pose.zoom * _canvas.near);
   }
 
   _CameraSaid of(DigitalSheetCamerawork work) {
@@ -279,7 +356,7 @@ class _CameraNumbers {
     for (final work in works) {
       // The middle written out is a place among others'; 0 · 0 · 100 · 0 is
       // nothing written.
-      if (_fromTheMiddle && of(work) == _CameraSaid.nothing) {
+      if (_canvas.restIsUnwritten && of(work) == _CameraSaid.nothing) {
         continue;
       }
       for (final (offset, value) in (work.camera ?? const []).indexed) {

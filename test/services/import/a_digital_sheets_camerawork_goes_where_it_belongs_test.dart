@@ -6,6 +6,8 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut_camera.dart';
 import 'package:anicel/src/models/exposure_instruction.dart';
 import 'package:anicel/src/models/import/digital_sheet.dart';
+import 'package:anicel/src/models/property_track.dart';
+import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/camera_pose_resolver.dart';
 import 'package:anicel/src/services/import/digital_sheet_cameraworks.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -152,6 +154,81 @@ void main() {
       1,
       reason: 'a point that is no middle of this shape says no size',
     );
+  });
+
+  test('🎯a sheet of another canvas is counted from its own camera at rest: '
+      'one nobody touched is no camera\'s, and a pan goes as far across the '
+      'frame', () {
+    // 720 × 540 looking at 1440 × 1080 with no margin: rest is 720 · 540.
+    DigitalSheetCameraValue there(double x, double y) => (
+      x: x,
+      y: y,
+      scale: 100,
+      rotation: 0,
+      pivotX: 720,
+      pivotY: 540,
+    );
+    final resting = read([
+      work('PAN', camera: List.filled(13, there(720, 540))),
+    ]);
+    expect(resting.camera, isNull);
+    expect(directions(resting), {
+      0: const InstructionEvent(instructionId: 'pan', length: 13),
+    });
+    final moved = read([
+      work(
+        'PAN',
+        camera: [for (var i = 0; i < 13; i += 1) there(720 + i * 20, 540)],
+      ),
+    ]).camera!;
+    expect(poseOn(moved, 0).center, CanvasPoint(x: 432, y: 324));
+    expect(
+      poseOn(moved, 12),
+      CameraPose(center: CanvasPoint(x: 552, y: 324)),
+      reason: 'a third of its frame, as a third of this one',
+    );
+  });
+
+  test('a pan of this canvas that goes by a place shaped as its frame is of '
+      'this canvas all the same', () {
+    // 600 · 450 is 4:3 as the frame is, and no canvas's middle.
+    final camera = read([
+      work('PAN', camera: [
+        for (var i = 0; i < 13; i += 1) at(540 + i * 10, 450),
+      ]),
+    ]).camera!;
+    expect(poseOn(camera, 6).center, CanvasPoint(x: 600, y: 450));
+  });
+
+  test('🎯an ease of ours that swings past its key is one move still, and its '
+      'word the camera row\'s', () {
+    const back = EaseSide(speed: -2);
+    final own = CutCamera.fromTrack(
+      TransformTrack.properties(
+        anchorPoint: PropertyTrack.empty(),
+        position: PropertyTrack.empty(),
+        scale: PropertyTrack(
+          keys: {
+            0: PropertyKey(CanvasPoint(x: 1, y: 1), outgoing: back),
+            24: PropertyKey(CanvasPoint(x: 2, y: 2), incoming: back),
+          },
+        ),
+        rotation: PropertyTrack.empty(),
+        opacity: PropertyTrack.empty(),
+      ),
+    );
+    final sheet = read([
+      work(
+        'TU',
+        length: 25,
+        camera: [
+          for (var frame = 0; frame < 25; frame += 1)
+            at(432, 324, scale: 100 / poseOn(own, frame).zoom),
+        ],
+      ),
+    ], camera: own);
+    expect(sheet.camera, isNull);
+    expect(directions(sheet), isEmpty);
   });
 
   test('a word the camera row would not write stays a direction beside it', () {

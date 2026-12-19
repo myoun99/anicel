@@ -150,11 +150,17 @@ void main() {
         .where((field) => field['fieldId'] == xdtsFieldCamerawork)
         .firstOrNull;
     final names = (fieldIn('timeTableHeaders')?['names'] as List?) ?? const [];
+    final tracks = ((fieldIn('fields')?['tracks'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>();
+    for (final track in tracks) {
+      final frames = [
+        for (final frame in track['frames'] as List) (frame as Map)['frame'],
+      ];
+      expect(frames.toSet(), hasLength(frames.length), reason: 'each once');
+    }
     return {
       for (final name in names) name as String: {},
-      for (final track
-          in ((fieldIn('fields')?['tracks'] as List?) ?? const [])
-              .cast<Map<String, dynamic>>())
+      for (final track in tracks)
         names[track['trackNo'] as int] as String: {
           for (final frame
               in (track['frames'] as List).cast<Map<String, dynamic>>())
@@ -308,7 +314,7 @@ void main() {
         'turning in': 'Rotate TU',
         'turning out': 'Rotate TB',
         'turning pan': 'PAN',
-        'turn alone': 'Rolling',
+        'turn alone': 'PAN',
       },
     );
     for (final turning in [false, true]) {

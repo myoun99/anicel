@@ -85,15 +85,16 @@ String? digitalSheetTermOf(InstructionEvent event, String label) =>
 
 /// The word of [digitalSheetTerms] the camera row's [move] is.
 ///
-/// A zoom that turns as well has a word of its own there. A pan that does has
-/// none and is its PAN, and a turn alone is the nearest it has, ローリング —
-/// the numbers written after the word say how it turns. ⛔Never our own
+/// A zoom that turns as well has a word of its own there. A turn has none,
+/// alone or with a pan, and is a PAN: the numbers written after the word
+/// say how it turns. ⛔Never ローリング, which asks the one who shoots it to
+/// sway the picture as a ship does (판단 = 관제, 2026-12-20) — nor our own
 /// 回転: a word it does not know it draws as a fade's wedge.
 String digitalSheetTermOfMove(CameraMove move) =>
     switch ((move.term, move.turning)) {
       ('tu', true) => 'Rotate TU',
       ('tb', true) => 'Rotate TB',
-      (cameraTurnTerm, _) => 'Rolling',
+      (cameraTurnTerm, _) => 'PAN',
       (final term, _) => _termById[term]!,
     };
 

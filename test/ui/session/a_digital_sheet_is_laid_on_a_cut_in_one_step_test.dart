@@ -222,10 +222,10 @@ void main() {
     final cut = cutOf(s);
     expect((cut.name, cut.metadata.scene), ('301A', '4'));
     expect(cut.metadata.pageNotes, ['リテイク']);
-    expect(cut.duration, 42, reason: 'the O.L\'s のりしろ is on the sheet');
+    expect(cut.duration, 48, reason: 'it writes no O.L: as long as it says');
     expect(
       s.activeTrack.transitionLayer.instructions.keys,
-      [36],
+      [42],
       reason: 'and rides the cut\'s end',
     );
     expect(blocks(rowNamed(s, 'A')), {0: 30, 30: 18});
