@@ -758,6 +758,7 @@ class BrushFrameStore {
   /// it whose ink is still to be told are told ([BitmapTile.inkTold]) —
   /// drawn meanwhile, as under the pen ([BitmapSurface.showsSomethingNow]):
   /// asked as it stands then, so a cel that has moved on crosses no more.
+  /// One not put after all is taken out of it first ([_takeAnewWhatWasNotPut]).
   ///
   /// 🗣️관제 2026-11-24 (card the-start-of-every-stroke-stalls-on-the-galaxy-
   /// tab ③-2): 「모름 → 아는 것으로 그리고, 답이 오면 고침」 — a crossing told
@@ -771,9 +772,40 @@ class BrushFrameStore {
     ];
     if (told.isNotEmpty) {
       unawaited(
-        Future.wait(told).then((_) => _noteCelContent(canonicalKey)),
+        Future.wait(told).then((_) {
+          _takeAnewWhatWasNotPut(canonicalKey);
+          _noteCelContent(canonicalKey);
+        }),
       );
     }
+  }
+
+  /// Every tile of [key]'s cel the engine did not put, and made again since
+  /// ([EngineTileLedger.notPut]), in another tile's place: the same pixels,
+  /// held by a tile no frame has drawn — what was drawn of the one it stands
+  /// for shows what its slot held before it.
+  ///
+  /// 🚨STORED AS AN EDIT'S IS ([storeBakedSurface]): a save or a park that
+  /// read the cel meanwhile read that slot. AND ITS REVISION MOVES
+  /// ([_changedWithNoEdit]): a picture made of it is kept under it.
+  void _takeAnewWhatWasNotPut(BrushFrameKey key) {
+    final surface = _bakedSurfaces[key];
+    if (surface == null) {
+      return;
+    }
+    final anew = [
+      for (final MapEntry(key: coord, value: tile) in surface.tiles.entries)
+        if (EngineTileLedger.wasNotPut(tile))
+          (
+            coord: coord,
+            tile: BitmapTile(size: tile.size, pixels: tile.pixels),
+          ),
+    ];
+    if (anew.isEmpty) {
+      return;
+    }
+    storeBakedSurface(key, surface.putMaterializedTiles(anew));
+    _changedWithNoEdit(key);
   }
 
   /// One bump of [celContentRevision] for every cel crossed since the last
@@ -924,7 +956,7 @@ class BrushFrameStore {
   void installMovieCel(BrushFrameKey key, BitmapSurface surface) {
     key = _canonicalize(key);
     if (_holdMovieCel(key, surface)) {
-      _movieCelChanged(key);
+      _changedWithNoEdit(key);
     }
   }
 
@@ -981,11 +1013,12 @@ class BrushFrameStore {
       return;
     }
     _releaseMovieCel(key);
-    _movieCelChanged(key);
+    _changedWithNoEdit(key);
   }
 
-  /// [key]'s movie picture changed: its caches go and its revision moves.
-  void _movieCelChanged(BrushFrameKey key) {
+  /// What [key]'s cel shows changed, and no edit of it did that — its movie
+  /// picture, a tile made again: its caches go and its revision moves.
+  void _changedWithNoEdit(BrushFrameKey key) {
     _displayCaches.remove(key);
     final state = getOrCreateFrame(key);
     _leave(state.sourceRevision);

@@ -796,7 +796,7 @@ final GpuEngine _engine;
     }
     if (!_reads(() => pool.read([slot.at], into)) &&
         !_makesAgain(tile, slot, into)) {
-      _layThePictureUnder(tile, slot, into);
+      _layThePictureUnder(tile, slot, into.asTypedList(gpuTileBytes));
     }
     // Its bytes are here: the tile it landed on is its to keep no longer,
     // nor how it was made.
@@ -825,9 +825,16 @@ final GpuEngine _engine;
   /// main PC, no window): a tile at a time was 5–14 ms a tile of a stroke
   /// over it — 160 ms a line over twelve —, a stroke over all its tiles
   /// 6–16 ms. ↩️Till 2026-11-24 each tile was made alone as it was read.
-  bool _makesAgain(BitmapTile tile, _Slot slot, Pointer<Uint8> into) {
+  bool _makesAgain(BitmapTile tile, _Slot slot, Pointer<Uint8> into) =>
+      !identical(opened, this) &&
+      _madeAgain(tile, slot, into.asTypedList(gpuTileBytes));
+
+  /// [_makesAgain] on the engine the app stands on, this ledger's or another
+  /// ([notPut]). False where nothing says how [tile] is made, or the making
+  /// is refused.
+  bool _madeAgain(BitmapTile tile, _Slot slot, Uint8List into) {
     final made = slot.made;
-    if (made == null || identical(opened, this)) {
+    if (made == null) {
       return false;
     }
     final lost = _lostWith((tile: tile, slot: slot), made.by);
@@ -843,7 +850,7 @@ final GpuEngine _engine;
         // The landing left the tile under it as it was: that tile's bytes.
         final source = change == GpuChange.same ? one.under : remade;
         if (identical(one, slot)) {
-          _layBytesOf(source, into.asTypedList(gpuTileBytes));
+          _layBytesOf(source, into);
         } else if (tile.isOnlyOnEngine) {
           // Not one that came to hold its bytes inside the making: a tile
           // it landed on, read as its own lost tile.
@@ -920,11 +927,61 @@ final GpuEngine _engine;
   /// 유지한다」 — what is lost with a device is what landed since the last
   /// copy came here ([copyHereABatch]), tile by tile; never the picture it
   /// landed on.
-  void _layThePictureUnder(BitmapTile tile, _Slot slot, Pointer<Uint8> into) {
-    _layBytesOf(slot.under, into.asTypedList(gpuTileBytes));
+  void _layThePictureUnder(BitmapTile tile, _Slot slot, Uint8List into) {
+    _layBytesOf(slot.under, into);
     tile.forgetInk();
     _landingsLost[tile] = true;
   }
+
+  /// The engine told that it did not put [tiles], landed here on their way
+  /// (`GpuStroke.landOnItsWay`'s `unput`): each one a cel has already —
+  /// handed over with how it is made ([makesAgain]) — is made so again, its
+  /// landing once more over the tile it landed on, and its bytes are kept
+  /// here. Its slot goes, which holds whatever tile lay there before: the
+  /// next frame that draws it stores it from its bytes. Where the making is
+  /// refused in its turn it reads as the picture it landed on, and a save
+  /// says so ([lostItsLanding]).
+  ///
+  /// One handed to nobody is its stroke's, which lands it again itself at
+  /// its next step. A device gone takes every tile it held: each is made
+  /// again where it is next read ([_makesAgain]), on the engine after it.
+  ///
+  /// 🐞↩️Until 12-19 a tile refused after pen-up stayed as it was (card
+  /// a-tile-refused-after-pen-up-is-not-made-again): the stroke that heard
+  /// of it was over, and the cel kept another tile's pixels, saved as its
+  /// own.
+  void notPut(Iterable<BitmapTile> tiles) {
+    final handedOver = [
+      for (final tile in tiles)
+        if (_slotNow(tile) case final slot? when slot.made != null)
+          (tile: tile, slot: slot),
+    ];
+    for (final (:tile, :slot) in handedOver) {
+      // Not one made with the one before it, its landing's.
+      if (tile.isOnlyOnEngine) {
+        final bytes = Uint8List(gpuTileBytes);
+        final made = !_engine.isGone && _madeAgain(tile, slot, bytes);
+        if (_engine.isGone) {
+          return;
+        }
+        if (!made) {
+          _layThePictureUnder(tile, slot, bytes);
+        }
+        tile.keepBytesHere(bytes);
+        slot.keepsNothing();
+      }
+      tile.forgetInk();
+      _tilesNotPut[tile] = true;
+      _letGo(slot);
+    }
+  }
+
+  /// Whether [tile] was handed over and not put ([notPut]): its pixels are
+  /// not the ones a frame drew of it before, nor what was asked of its slot
+  /// ([toldOf]) said of it.
+  static bool wasNotPut(BitmapTile tile) => _tilesNotPut[tile] ?? false;
+
+  static final Expando<bool> _tilesNotPut = Expando('notPut');
 
   /// A tile of the slot [at], which it now holds: the only copy of its
   /// pixels till they are read here ([BitmapTile.isOnlyOnEngine]), so till
@@ -1292,8 +1349,9 @@ final GpuEngine _engine;
     ({List<GpuChange> changes, List<GpuInkBox?> inks})? said,
   ) {
     for (final (at, (:tile, :under)) in asked.indexed) {
-      final change = said?.changes[at];
-      if (said != null) {
+      // What was said of a slot nothing was put in is no word of its tile.
+      final change = wasNotPut(tile) ? null : said?.changes[at];
+      if (said != null && change != null) {
         final box = _boundsOf(said.inks[at]);
         tile.rememberInkBounds(box);
         // 🗣️브러시/렌더링 2026-11-24: a tile told the same is the tile
