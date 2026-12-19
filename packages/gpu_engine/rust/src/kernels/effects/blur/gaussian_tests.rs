@@ -11,7 +11,7 @@ use super::super::pictures::{
     Blurred, LEDGER_TILES, ONE_TILE, WHITE, mirrored, pattern, tiles, white, wrapped,
 };
 use super::super::{Dispatch, Edge, Hands, Held, TileRect, bands, plane_turns};
-use super::{Blur, Gaussian, MOST_REACH, Way, integers, planes, weights};
+use super::{Blur, Gaussian, MOST_REACH, Taps, Way, integers, stride_of, taps_of, ways, weights};
 use crate::device::Engine;
 use crate::kernels::composite::TILE_TEXELS;
 use crate::kernels::effects::tests::rgba;
@@ -52,6 +52,11 @@ fn blur_in(
 /// `blur_in`, on a binding of the device's.
 fn blurred(rect: TileRect, blur: &Blur, pixel: impl Fn(i32, i32) -> u32) -> Option<Blurred> {
     blur_in(rect, blur, pixel, room(rig().engine))
+}
+
+/// The bytes the largest plane holds for `band` of `blur`.
+fn planes(blur: &Blur, band: [i32; 2]) -> u64 {
+    super::planes(blur, &ways(blur), band)
 }
 
 /// A way of sigma 1 reaching 3: weights 26152 · 15862 · 3539 · 291 from
@@ -115,6 +120,60 @@ fn every_way_s_weights_sum_whole_and_fall_from_the_middle() {
             assert!(weights.windows(2).all(|pair| pair[0] >= pair[1]), "{sigma} {reach}");
         }
     }
+}
+
+/// A way to three sigma, as the app lays every one.
+fn to_three_sigma(reach: u32) -> Way {
+    Way { sigma: f64::from(reach) / 3.0, reach }
+}
+
+/// How far apart the splines lie: the most of 2, 4, 8 … that goes into the
+/// reach 25 times — into three sigma, where the way reaches on past them —,
+/// and a way under fifty goes pixel by pixel.
+#[test]
+fn a_far_way_goes_strides_a_25th_of_its_reach_or_less() {
+    let strides = [(3, 1), (49, 1), (50, 2), (99, 2), (100, 4), (200, 8), (399, 8), (400, 16), (500, 16)];
+    for (reach, stride) in strides {
+        assert_eq!(stride_of(to_three_sigma(reach)), stride, "{reach}");
+    }
+    assert_eq!(stride_of(Way { sigma: 2.0, reach: 500 }), 1);
+    assert!(taps_of(NONE).is_empty());
+    assert_eq!(taps_of(ONE), vec![Taps { stride: 1, weights: weights(1.0, 3) }]);
+    let taps: Vec<(u32, u32)> =
+        taps_of(to_three_sigma(500)).iter().map(|taps| (taps.stride, taps.each_side())).collect();
+    assert_eq!(taps, vec![(1, 31), (16, 29)], "63 taps and 59 for 1001");
+}
+
+/// A way in two is the Gaussian's one sum to within half of one in 255
+/// wherever a step of white begins, reaches no farther, and weighs a whole.
+#[test]
+fn a_way_in_two_is_the_one_sum_to_under_half_a_byte() {
+    let mut most = 0.0f64;
+    for reach in (50..=500).chain([799, 800, 1500]) {
+        let way = to_three_sigma(reach);
+        let [spline, places] = &taps_of(way)[..] else { panic!("{reach} goes in two") };
+        assert!(spline.reach() + places.reach() <= reach, "{reach}");
+        let r = reach as i32;
+        let mut both = vec![0.0; 2 * reach as usize + 1];
+        let of = |taps: &Taps, d: i32| f64::from(taps.weights[d.unsigned_abs() as usize]) / 65536.0;
+        let (near, far) = (spline.each_side() as i32, places.each_side() as i32);
+        for k in -far..=far {
+            for d in -near..=near {
+                both[(r + k * places.stride as i32 + d) as usize] += of(places, k) * of(spline, d);
+            }
+        }
+        assert!((both.iter().sum::<f64>() - 1.0).abs() < 1e-9, "{reach}");
+        let one = weights(way.sigma, reach);
+        let (mut off, mut worst) = (0.0f64, 0.0f64);
+        for (at, two) in both.iter().enumerate() {
+            let d = (at as i32 - r).unsigned_abs() as usize;
+            off += two - f64::from(one[d]) / 65536.0;
+            worst = worst.max(off.abs());
+        }
+        most = most.max(worst * 255.0);
+    }
+    assert!(most < 0.5, "{most} of 255");
+    println!("{most} of 255 at the most");
 }
 
 #[test]
@@ -201,6 +260,35 @@ fn past_its_picture_across_a_blur_reads_nothing_either() {
         assert_eq!(blurred.row(y, 30..34), vec![0; 4], "{y}");
     }
     assert_eq!(blurred.row(64, 30..34), white(&[255; 4]));
+}
+
+/// 🔬What a blur costs by how far it reaches, over a new project's canvas
+/// (2340 × 1654) grown by its reach, both ways, each the quickest of five —
+/// run by hand: `cargo test --release what_a_blur_costs -- --ignored
+/// --nocapture`.
+#[test]
+#[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
+fn what_a_blur_costs_by_its_reach() {
+    let Rig { engine, blur: gaussian } = rig();
+    let tile = crate::kernels::composite::TILE as i32;
+    for reach in [30, 49, 50, 75, 100, 150, 250, 350, 500] {
+        let puts = [-reach, -reach, 2340 + reach, 1654 + reach];
+        let [x0, y0, x1, y1] = puts.map(|at: i32| at.div_euclid(tile));
+        let rect = TileRect { x0, y0, columns: (x1 + 1 - x0) as u32, rows: (y1 + 1 - y0) as u32 };
+        let way = to_three_sigma(reach as u32);
+        let blur = Blur { across: way, down: way, picture: [0, 0, 2340, 1654], edge: Edge::Nothing, puts };
+        let tiles = tiles(engine, rect, pattern);
+        let took = (0..5)
+            .map(|_| {
+                let started = std::time::Instant::now();
+                let out = gaussian.run(engine, (&tiles, rect, [Hands::Tiles; 2]), &blur).expect("blur");
+                crate::testing::done_here(engine).expect("done");
+                drop(out);
+                started.elapsed().as_secs_f64() * 1000.0
+            })
+            .fold(f64::MAX, f64::min);
+        println!("reach {reach:>4} stride {:>2}: {took:.2} ms", stride_of(way));
+    }
 }
 
 /// Either way alone reads the lines past its picture across as it reads
@@ -291,6 +379,48 @@ fn reflect_and_wrap_read_the_paper_mirrored_and_wrapped_round() {
     }
 }
 
+/// Each edge, read by ways that go in two, is the same blur of the picture
+/// laid out past it by hand with nothing past that — byte for byte, whole
+/// and in bands: each of its passes finds the picture past its edge as the
+/// pass before left it, and the lines a band's plane holds past it — a wrap
+/// holds them, where a band is near the picture's side — where they lie.
+#[test]
+fn a_far_blur_reads_past_every_edge_as_one_laid_out_by_hand() {
+    let (across, down) = (to_three_sigma(52), to_three_sigma(100));
+    assert_eq!([across, down].map(stride_of), [2, 4], "⛔premise: both go in two");
+    let near = TileRect { x0: -1, y0: -1, columns: 3, rows: 3 };
+    let tall = TileRect { x0: -1, y0: -1, columns: 4, rows: 8 };
+    type Lands = fn(i32, [i32; 2]) -> Option<i32>;
+    let edges: [(Edge, Lands); 4] = [
+        (Edge::Nothing, |p, [first, end]| (first..end).contains(&p).then_some(p)),
+        (Edge::Repeat, |p, [first, end]| Some(p.clamp(first, end - 1))),
+        (Edge::Reflect, |p, at| Some(mirrored(p, at))),
+        (Edge::Wrap, |p, at| Some(wrapped(p, at))),
+    ];
+    // One the ways reach past the far side of, and one its bands do not.
+    for (rect, paper) in [(near, [-20, 30, 60, 90]), (tall, [-72, -20, 328, 780])] {
+        for (edge, lands) in edges {
+            let [left, top, right, bottom] = paper;
+            let laid = |x: i32, y: i32| match (lands(x, [left, right]), lands(y, [top, bottom])) {
+                (Some(x), Some(y)) => pattern(x, y),
+                _ => 0,
+            };
+            // What the taps of a pixel of the paper reach is on the tiles.
+            let puts = [left, top, right, bottom];
+            let by_hand = Blur { across, down, picture: rect.pixels(), edge: Edge::Nothing, puts };
+            let want = blurred(rect, &by_hand, laid).expect("by hand");
+            assert!(want.words.iter().any(|&word| word != 0), "⛔premise: the paper shows");
+            let blur = Blur { across, down, picture: paper, edge, puts };
+            let room = (rect.tiles() * TILE_TEXELS * 4).max(planes(&blur, [top, top + 8]));
+            let cut = bands([top, bottom], |band| planes(&blur, band) <= room).map_or(0, |cut| cut.len());
+            assert_eq!(cut > 1, rect == tall, "⛔premise: {edge:?} on {rect:?} in {cut} bands");
+            for (got, how) in [(blurred(rect, &blur, pattern), "whole"), (blur_in(rect, &blur, pattern, room), "bands")] {
+                assert!(got.expect("blur").words == want.words, "{edge:?} of {paper:?}, {how}");
+            }
+        }
+    }
+}
+
 /// White stays white however far a way reaches: 65535 under weights of
 /// 65536 is 65535 · 65536 — what a u32 holds with the half beside it.
 #[test]
@@ -307,45 +437,73 @@ fn white_stays_white_however_far_a_way_reaches() {
     assert!(blurred.words.iter().all(|&word| word == WHITE));
 }
 
-/// The alphas a step of white from `edge` to `last` puts at each of
-/// `places` along a way: the weights reaching white, of 65535, rounded half
-/// up once — then to a byte, (v + 128) / 257.
+/// What a step of white from `edge` to `last` puts at each of `places`
+/// along a way: by each of its passes ([`taps_of`]), the weights reaching
+/// what the pass before left, rounded half up once — then, stored, to a
+/// byte, (v + 128) / 257.
 fn step(way: Way, [edge, last]: [i32; 2], places: Range<i32>) -> Vec<u32> {
-    let weights = weights(way.sigma, way.reach);
-    let reach = way.reach as i32;
-    places
-        .map(|p| {
-            let reached: u64 = (edge.max(p - reach)..=last.min(p + reach))
-                .map(|q| u64::from(weights[(q - p).unsigned_abs() as usize]))
-                .sum();
-            let v = ((65535 * reached + 32768) >> 16) as u32;
-            (v + 128) / 257
-        })
-        .collect()
+    let far = way.reach as i32;
+    let held = places.start - far..places.end + far;
+    let mut line: Vec<u64> = held.clone().map(|p| if (edge..=last).contains(&p) { 65535 } else { 0 }).collect();
+    for taps in taps_of(way) {
+        let at = |p: i32| line.get(usize::try_from(p - held.start).ok()?).copied();
+        line = held
+            .clone()
+            .map(|p| {
+                let sum: u64 = (-(taps.each_side() as i32)..=taps.each_side() as i32)
+                    .filter_map(|k| Some(u64::from(taps.weights[k.unsigned_abs() as usize]) * at(p + k * taps.stride as i32)?))
+                    .sum();
+                (sum + 32768) >> 16
+            })
+            .collect();
+    }
+    places.map(|p| (line[(p - held.start) as usize] as u32 + 128) / 257).collect()
 }
 
 /// A reach past what a workgroup's window holds at once — 2048 pixels of
 /// the rows' one line, 256 of each of the columns' eight (gaussian.wgsl) —
 /// sums over the stretches it takes as over one: a step of white spreads by
-/// the weights reaching it, every pixel along (the rows' two stretches, the
-/// columns' three).
+/// the weights reaching it, every pixel along. The ways reach on past what
+/// is more than nothing of their Gaussian, which goes pixel by pixel
+/// ([`stride_of`]): the rows' two stretches, the columns' three.
 #[test]
 fn a_reach_past_the_window_spreads_a_step_by_the_weights_it_reaches() {
     let first_off = |got: Vec<u32>, want: Vec<u32>| got.iter().zip(&want).position(|(g, w)| g != w);
 
     let rows = TileRect { x0: 0, y0: 0, columns: 24, rows: 1 };
-    let across = Way { sigma: 366.7, reach: 1100 };
+    let across = Way { sigma: 16.0, reach: 1100 };
+    assert_eq!(stride_of(across), 1, "⛔premise");
     let blur = whole(rows, across, NONE);
     let along = blurred(rows, &blur, |x, _| if x >= 1536 { WHITE } else { 0 }).expect("blur");
     let want = white(&step(across, [1536, 3071], 0..3072));
     assert_eq!(first_off(along.row(100, 0..3072), want), None, "along the rows");
 
     let columns = TileRect { x0: 0, y0: 0, columns: 1, rows: 12 };
-    let down = Way { sigma: 100.0, reach: 300 };
+    let down = Way { sigma: 16.0, reach: 300 };
     let blur = whole(columns, NONE, down);
     let downward = blurred(columns, &blur, |_, y| if y >= 768 { WHITE } else { 0 }).expect("blur");
     let want = white(&step(down, [768, 1535], 0..1536));
     assert_eq!(first_off(downward.column(100, 0..1536), want), None, "down the columns");
+}
+
+/// A way in two spreads a step as its two passes' weights do, every pixel
+/// along and at every place among the strides: at strides a workgroup's
+/// pixels side by side fill and at ones they do not.
+#[test]
+fn a_far_way_spreads_a_step_by_both_its_passes() {
+    let first_off = |got: Vec<u32>, want: Vec<u32>| got.iter().zip(&want).position(|(g, w)| g != w);
+    let rows = TileRect { x0: 0, y0: 0, columns: 12, rows: 1 };
+    let columns = TileRect { x0: 0, y0: 0, columns: 1, rows: 12 };
+    for (reach, stride) in [(50, 2), (100, 4), (250, 8), (500, 16), (800, 32)] {
+        let way = to_three_sigma(reach);
+        assert_eq!(stride_of(way), stride, "⛔premise");
+        let want = white(&step(way, [701, 1535], 0..1536));
+        let lit = |p: i32| if p >= 701 { WHITE } else { 0 };
+        let along = blurred(rows, &whole(rows, way, NONE), |x, _| lit(x)).expect("blur");
+        assert_eq!(first_off(along.row(100, 0..1536), want.clone()), None, "{reach} along the rows");
+        let downward = blurred(columns, &whole(columns, NONE, way), |_, y| lit(y)).expect("blur");
+        assert_eq!(first_off(downward.column(99, 0..1536), want), None, "{reach} down the columns");
+    }
 }
 
 #[test]
@@ -421,6 +579,15 @@ fn scenes() -> Vec<Blur> {
             down: Way { sigma: 2.0, reach: 6 },
             picture: tiles,
             edge: Edge::Wrap,
+            puts: tiles,
+        },
+        // a-big-blur-lays-one-picture-a-second-while-dragged: both ways in
+        // two.
+        Blur {
+            across: to_three_sigma(120),
+            down: to_three_sigma(50),
+            picture: inside,
+            edge: Edge::Nothing,
             puts: tiles,
         },
     ]

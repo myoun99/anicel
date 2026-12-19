@@ -16,6 +16,10 @@
 //! rounded half up once: a sum of integers, the same in any order on any
 //! device. The plane between the passes holds those 16-bit pixels.
 //!
+//! A way that reaches far goes in two ([`taps_of`]): every pixel through a
+//! cubic B-spline, then a Gaussian of the pixels each some pixels on from
+//! the last.
+//!
 //! What a blur reads is its picture: past it nothing — the walk's decal —
 //! or as its edge has it (`Edge`, edge.wgsl): its nearest pixel — Repeat Edge
 //! Pixels, the walk's clamp —, its pixels mirrored, or its far side. What it
@@ -77,6 +81,96 @@ pub(crate) fn weights(sigma: f64, reach: u32) -> Vec<u32> {
     integers(&gaussian.iter().map(|g| g * f64::from(WHOLE) / total).collect::<Vec<f64>>())
 }
 
+/// The weights one pass of a way sums by, from its middle's, and how many
+/// pixels lie from each pixel it reads to the next.
+#[derive(Clone, Debug, PartialEq)]
+struct Taps {
+    stride: u32,
+    weights: Vec<u32>,
+}
+
+impl Taps {
+    /// How many it reads either side of a pixel.
+    fn each_side(&self) -> u32 {
+        self.weights.len() as u32 - 1
+    }
+
+    /// How far either side of a pixel they lie.
+    fn reach(&self) -> u32 {
+        self.stride * self.each_side()
+    }
+}
+
+/// What the passes of `way` sum by, one after another — none where it does
+/// not reach.
+///
+/// 🚨★★A FAR REACH IS NOT SUMMED PIXEL BY PIXEL (a-big-blur-lays-one-
+/// picture-a-second-while-dragged, 캔버스 베이스 2026-12-19): 2·reach + 1
+/// taps a pixel each way, Blurriness 500 was 1001 of them twice over. A
+/// Gaussian is, to far less than a byte, cubic B-splines `stride` pixels
+/// apart under a Gaussian of their own — a spline's variance is stride²/3,
+/// so theirs is what is left of it —, and the splines' middles are the same
+/// for every pixel a stride on: so one pass lays the spline over every
+/// pixel, and one sums what it put a stride apart. 122 taps for the 1001.
+/// 🔬The Surface's Arc 140V, 2340 × 1654 both ways (`what_a_blur_costs_by_
+/// its_reach`, 2026-12-20): a reach of 500 193 → 26.5 ms, 250 76 → 17.4,
+/// 100 26 → 11.3, and the least that goes in two, 50, 14 → 10.
+///
+/// ⛔It is the Gaussian still, of the picture as it is (🗣️유저
+/// gpu-canonical-store-Q2): nothing is made smaller, and every pixel is
+/// read. At a stride a 25th of the reach or less, an edge of white and black
+/// blurs to within half of one in 255 of the one sum, which is itself cut
+/// at its reach, three sigma, and a third of one off the Gaussian.
+fn taps_of(way: Way) -> Vec<Taps> {
+    if way.reach == 0 {
+        return Vec::new();
+    }
+    let stride = stride_of(way);
+    if stride == 1 {
+        return vec![Taps { stride, weights: weights(way.sigma, way.reach) }];
+    }
+    let apart = f64::from(stride);
+    let left = (way.sigma * way.sigma - apart * apart / 3.0).sqrt();
+    let spline = 2 * stride - 1;
+    vec![
+        Taps { stride: 1, weights: spline_weights(stride) },
+        Taps { stride, weights: weights(left / apart, (way.reach - spline) / stride) },
+    ]
+}
+
+/// How far apart the splines of `way` lie: the most of 1, 2, 4, 8 … that
+/// goes into what it reaches of its Gaussian 25 times ([`taps_of`]).
+fn stride_of(way: Way) -> u32 {
+    let spread = f64::from(way.reach).min(3.0 * way.sigma);
+    let mut stride = 1;
+    while f64::from(stride * 2) * STRIDES <= spread {
+        stride *= 2;
+    }
+    stride
+}
+
+/// How many strides a way that goes in two reaches at least.
+const STRIDES: f64 = 25.0;
+
+/// The cubic B-spline of knots `stride` pixels apart at 0 ..= 2·stride − 1
+/// pixels from its middle, scaled and taken as integers as a Gaussian's
+/// weights are.
+fn spline_weights(stride: u32) -> Vec<u32> {
+    let apart = f64::from(stride);
+    let shares: Vec<f64> = (0..2 * stride)
+        .map(|i| {
+            let t = f64::from(i) / apart;
+            let share = if t < 1.0 {
+                2.0 / 3.0 - t * t + t * t * t / 2.0
+            } else {
+                (2.0 - t) * (2.0 - t) * (2.0 - t) / 6.0
+            };
+            share * f64::from(WHOLE) / apart
+        })
+        .collect();
+    integers(&shares)
+}
+
 /// `shares` — the middle's, then each pair's one — summing to 65536 both
 /// sides, as integers each within one of its share: the floors, then what
 /// they fall short given a pair at a time — a weight stands either side —
@@ -99,13 +193,14 @@ fn integers(shares: &[f64]) -> Vec<u32> {
     weights
 }
 
-/// One pass: along the rows or down the columns, its weights' reach and
-/// where they begin, the pixels it writes — [first, end) along, lines
-/// [line_first, line_end) across — and the picture's edge it reads past,
-/// along and across.
+/// One pass: along the rows or down the columns, how many pixels it reads
+/// either side and how far apart ([`Taps`]), where its weights begin, the
+/// pixels it writes — [first, end) along, lines [line_first, line_end)
+/// across — and the picture's edge it reads past, along and across.
 struct Pass {
     down: bool,
-    reach: u32,
+    taps: u32,
+    stride: u32,
     weights: u32,
     along: [i32; 2],
     lines: [i32; 2],
@@ -121,7 +216,8 @@ impl Pass {
     fn words(&self) -> Vec<u32> {
         vec![
             u32::from(self.down),
-            self.reach,
+            self.taps,
+            self.stride,
             self.along[0] as u32,
             self.along[1] as u32,
             self.lines[0] as u32,
@@ -135,14 +231,19 @@ impl Pass {
         ]
     }
 
-    /// Its dispatch: a workgroup of 256 threads a stretch of its lines —
-    /// the rows' one line 256 along, the columns' eight lines 32 down
-    /// (gaussian.wgsl's `gaussian_lines`).
+    /// Its dispatch: a workgroup of 256 threads, as many of them side by
+    /// side along a row as gaussian.wgsl's `gaussian_beside` says, the rest
+    /// a stride on from each other: the columns' eight lines 32 down, the
+    /// rows' one line 256 along — or, where they go strides, up to eight
+    /// pixels of it. The groups between two strides take the pixels
+    /// between.
     fn dispatch(&self) -> Dispatch {
         let along = (self.along[1] - self.along[0]) as u32;
         let lines = (self.lines[1] - self.lines[0]) as u32;
-        let lines_a_group = if self.down { 8 } else { 1 };
-        let along_groups = along.div_ceil(THREADS / lines_a_group);
+        let beside = if self.down { 8 } else { self.stride.min(8) };
+        let (lines_a_group, between) =
+            if self.down { (beside, self.stride) } else { (1, self.stride / beside) };
+        let along_groups = along.div_ceil(THREADS / beside * self.stride) * between;
         let line_groups = lines.div_ceil(lines_a_group);
         Dispatch {
             from: self.from,
@@ -157,87 +258,125 @@ impl Pass {
     }
 }
 
-/// The passes putting rows `band` of `blur`'s rectangle: the rows' along
-/// it, then the columns' down it, a way of no reach taking none. Where
-/// both go, the rows' put the lines of the picture the columns' read for
-/// the band ([`lines_read`]) in a plane as wide as the rectangle — which
-/// the columns' read whole, their edge across its own — and the columns'
-/// read past the picture by its edge. The first reads what is handed in,
-/// and the last puts what is handed out (`ends`).
-fn passes(blur: &Blur, band: [i32; 2], ends: [Held; 2]) -> Vec<Pass> {
+/// What `blur` sums by, pass by pass: the rows' along it, then the columns'
+/// down it — whether each goes down, its taps, and where in one list of
+/// them all its weights begin ([`weighed`]).
+fn ways(blur: &Blur) -> Vec<(bool, Taps, u32)> {
+    let mut begins = 0;
+    [(false, blur.across), (true, blur.down)]
+        .into_iter()
+        .flat_map(|(down, way)| taps_of(way).into_iter().map(move |taps| (down, taps)))
+        .map(|(down, taps)| {
+            let at = begins;
+            begins += taps.weights.len() as u32;
+            (down, taps, at)
+        })
+        .collect()
+}
+
+/// The weights of `ways`, one after another.
+fn weighed(ways: &[(bool, Taps, u32)]) -> Vec<u32> {
+    ways.iter().flat_map(|(_, taps, _)| taps.weights.iter().copied()).collect()
+}
+
+/// The passes putting rows `band` of `blur`'s rectangle by `ways`
+/// ([`ways`]), each reading the plane the one before it put. The first
+/// reads what is handed in, and the last puts what is handed out (`ends`).
+///
+/// A pass's plane holds what the next reads of it: along that one's way as
+/// far as it reaches ([`read`]), across it what it puts itself — so across
+/// its way a pass past the first reads no edge but its plane's own. Along
+/// it, what it reads past is the picture as the passes before left it: a
+/// spline laid over a picture with nothing past it, or its last pixel over
+/// and over, reaches past it by its own reach, and past that the edge is as
+/// it was; one mirrored or wrapped round is so still at the same edge.
+fn passes(blur: &Blur, ways: &[(bool, Taps, u32)], band: [i32; 2], ends: [Held; 2]) -> Vec<Pass> {
     let [left, top, right, bottom] = blur.picture;
     let [put_left, _, put_right, _] = blur.puts;
-    let edge = blur.edge.word();
-    let rows = |lines, to| Pass {
-        down: false,
-        reach: blur.across.reach,
-        weights: 0,
-        along: [put_left, put_right],
-        lines,
-        edge,
-        edge_along: [left, right],
-        edge_across: [top, bottom],
-        from: ends[0],
-        to,
-    };
-    let columns = |edge_along, edge_across, from| Pass {
-        down: true,
-        reach: blur.down.reach,
-        weights: blur.across.reach + 1,
-        along: band,
-        lines: [put_left, put_right],
-        edge,
-        edge_along,
-        edge_across,
-        from,
-        to: ends[1],
-    };
-    match (blur.across.reach, blur.down.reach) {
-        (_, 0) => vec![rows(band, ends[1])],
-        (0, _) => vec![columns([top, bottom], [left, right], ends[0])],
-        (_, down) => {
-            let lines = lines_read(band, down, [top, bottom], blur.edge);
-            let plane = Held::Plane {
-                x0: put_left,
-                y0: lines[0],
-                width: (put_right - put_left) as u32,
-            };
-            // Where the edge wraps, the columns wrap in the plane's lines:
-            // the lines past the picture the rows' read, or the picture.
-            let along = if blur.edge == Edge::Wrap { lines } else { [top, bottom] };
-            vec![rows(lines, plane), columns(along, [put_left, put_right], plane)]
-        }
+    // The picture along each way, rows' then columns', as each pass finds it.
+    let mut picture = [[left, right], [top, bottom]];
+    let found: Vec<[[i32; 2]; 2]> = ways
+        .iter()
+        .map(|(down, taps, _)| {
+            let found = picture;
+            if matches!(blur.edge, Edge::Nothing | Edge::Repeat) {
+                let along = &mut picture[usize::from(*down)];
+                *along = grown(*along, taps.reach());
+            }
+            found
+        })
+        .collect();
+    let mut puts = [[put_left, put_right], band];
+    let mut to = ends[1];
+    let mut passes: Vec<Pass> = Vec::with_capacity(ways.len());
+    for (at, (down, taps, weights)) in ways.iter().enumerate().rev() {
+        let way = usize::from(*down);
+        let [along, lines] = [puts[way], puts[1 - way]];
+        let (from, edge_along, edge_across) = if at == 0 {
+            (ends[0], found[at][way], found[at][1 - way])
+        } else {
+            let (held, edge) = read(along, taps.reach(), found[at][way], blur.edge);
+            puts[way] = held;
+            let [[x0, x1], [y0, _]] = puts;
+            (Held::Plane { x0, y0, width: (x1 - x0) as u32 }, edge, lines)
+        };
+        passes.push(Pass {
+            down: *down,
+            taps: taps.each_side(),
+            stride: taps.stride,
+            weights: *weights,
+            along,
+            lines,
+            edge: blur.edge.word(),
+            edge_along,
+            edge_across,
+            from,
+            to,
+        });
+        to = from;
     }
+    passes.reverse();
+    passes
 }
 
-/// The lines of the picture's `rows` the columns' pass reads putting
-/// `band` by weights reaching `down`: the band and `down` past it each
-/// side, held to the picture — past it the edge stands in, a line inside
-/// within `down` of it however it mirrors, and nothing still reads its
-/// first or its last line. Save where the `edge` wraps: the line it stands
-/// in for is the far side's, which a band near the near side does not
-/// reach — so the plane holds the lines past the picture, each as the
-/// rows' pass reads it there, as far as the band reaches; or, where that
-/// is the picture or more, the picture's own, the columns wrapping in it.
-fn lines_read(band: [i32; 2], down: u32, rows: [i32; 2], edge: Edge) -> [i32; 2] {
-    let (reach, last) = (down as i32, rows[1] - 1);
-    let (first, end) = (band[0] - reach, band[1] + reach);
+/// `span` and `reach` past it each side.
+fn grown([first, end]: [i32; 2], reach: u32) -> [i32; 2] {
+    [first - reach as i32, end + reach as i32]
+}
+
+/// What a pass reads of the `picture` along its way putting `span` by taps
+/// reaching `reach` — and where its edge is, the edge it reads past it by.
+///
+/// The span and the reach past it each side, held to the picture — past it
+/// the edge stands in, a line inside within the reach of it however it
+/// mirrors, and nothing still reads its first or its last line. Save where
+/// the `edge` wraps: the line it stands in for is the far side's, which a
+/// band near the near side does not reach — so the plane holds the lines
+/// past the picture, each as the pass before reads it there, as far as the
+/// span reaches; or, where that is the picture or more, the picture's own,
+/// the pass wrapping in it.
+fn read(span: [i32; 2], reach: u32, picture: [i32; 2], edge: Edge) -> ([i32; 2], [i32; 2]) {
+    let [first, end] = grown(span, reach);
     if edge == Edge::Wrap {
-        return if end - first < rows[1] - rows[0] { [first, end] } else { rows };
+        let held = if end - first < picture[1] - picture[0] { [first, end] } else { picture };
+        return (held, held);
     }
-    [first.clamp(rows[0], last), (end - 1).clamp(rows[0], last) + 1]
+    let last = picture[1] - 1;
+    ([first.clamp(picture[0], last), (end - 1).clamp(picture[0], last) + 1], picture)
 }
 
-/// The bytes the plane holds for `band` of `blur` — none where one way
-/// goes alone.
-fn planes(blur: &Blur, band: [i32; 2]) -> u64 {
-    if blur.across.reach == 0 || blur.down.reach == 0 {
-        return 0;
-    }
-    let [left, _, right, _] = blur.puts;
-    let [first, end] =
-        lines_read(band, blur.down.reach, [blur.picture[1], blur.picture[3]], blur.edge);
-    u64::from((right - left) as u32) * u64::from((end - first) as u32) * 8
+/// The bytes the largest plane holds for `band` of `blur` going by `ways` —
+/// none where one pass goes alone.
+fn planes(blur: &Blur, ways: &[(bool, Taps, u32)], band: [i32; 2]) -> u64 {
+    passes(blur, ways, band, [Held::Tiles; 2])
+        .iter()
+        .filter(|pass| matches!(pass.to, Held::Plane { .. }))
+        .map(|pass| {
+            let [along, lines] = [pass.along, pass.lines].map(|[first, end]| u64::from((end - first) as u32));
+            along * lines * 8
+        })
+        .max()
+        .unwrap_or(0)
 }
 
 /// The Gaussian's pass, compiled once.
@@ -298,27 +437,22 @@ impl Gaussian {
                 return fail(format!("{inside:?}: the {name} is no rectangle inside {rect:?}"));
             }
         }
+        let ways = self::ways(blur);
         let [_, top, _, bottom] = blur.puts;
-        let fits = |band| planes(blur, band) <= room;
+        let fits = |band| planes(blur, &ways, band) <= room;
         let Some(bands) = bands([top, bottom], fits) else {
-            let row = planes(blur, [top, top + 1]);
+            let row = planes(blur, &ways, [top, top + 1]);
             return fail(format!("a band of one row holds {row} bytes, past a binding of {room}"));
         };
         let ends = hands.map(|hand| hand.held(rect));
         let dispatches: Vec<Dispatch> = bands
             .iter()
-            .flat_map(|&band| passes(blur, band, ends))
+            .flat_map(|&band| passes(blur, &ways, band, ends))
             .map(|pass| pass.dispatch())
             .collect();
-        let words: Vec<u32> = ways
-            .iter()
-            .flat_map(|way| match way.reach {
-                0 => vec![WHOLE],
-                reach => weights(way.sigma, reach),
-            })
-            .collect();
-        let weights = words_buffer(engine, "gaussian weights", &words, wgpu::BufferUsages::STORAGE);
-        let plane = bands.iter().map(|&band| planes(blur, band)).max().unwrap_or(0);
+        let weights =
+            words_buffer(engine, "gaussian weights", &weighed(&ways), wgpu::BufferUsages::STORAGE);
+        let plane = bands.iter().map(|&band| planes(blur, &ways, band)).max().unwrap_or(0);
         run(engine, &self.pipeline, (tiles, rect, hands), (plane, room), &dispatches, (&[&weights], None))
     }
 }
