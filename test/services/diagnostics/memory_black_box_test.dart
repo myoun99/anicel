@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:anicel/src/native/qa_memory.dart';
@@ -51,7 +52,7 @@ void main() {
 
   test('🚨 work that never ended is what the next launch reads — with the '
       'size it had grown to', () {
-    // Exactly the shape of a kill: the BEGIN was flushed, the END never
+    // Exactly the shape of a kill: the BEGIN was written, the END never
     // came, and the process is gone. Nothing else in this app leaves an
     // unclosed entry.
     MemoryBlackBox.begin('save');
@@ -82,7 +83,7 @@ void main() {
     );
   });
 
-  test('the log is written where the app can always write, and flushed as '
+  test('the log is written where the app can always write, and written as '
       'it goes', () {
     MemoryBlackBox.begin('tvpp-import');
     final file = File(MemoryBlackBox.logPath());
@@ -93,6 +94,29 @@ void main() {
           'nothing, which is the one outcome this must not have',
     );
     expect(file.readAsStringSync(), contains('BEGIN tvpp-import'));
+  });
+
+  test('🚨 a line is with the OS when the call returns, and the screen\'s '
+      'isolate waits for no disk', () {
+    final asked = <({String contents, bool flush})>[];
+    IOOverrides.runWithIOOverrides(() {
+      MemoryBlackBox.begin('save');
+      MemoryBlackBox.end('save');
+    }, _WritesHeard(asked.add));
+
+    expect(
+      [for (final write in asked) write.contents.split(' ')[1]],
+      ['BEGIN', 'END'],
+      reason: 'a line that is not written before the call returns is one a '
+          'kill takes',
+    );
+    expect(
+      [for (final write in asked) write.flush],
+      [false, false],
+      reason: 'a flush waits for whatever else the disk is writing, on the '
+          'isolate that draws, at both ends of every save — and keeps '
+          'nothing a kill would take',
+    );
   });
 
   test('with nothing standing in, the reading is the engine\'s — what the '
@@ -132,4 +156,40 @@ void main() {
           'process is allowed',
     );
   });
+}
+
+/// The files this isolate writes a string into at once, told to [heard].
+final class _WritesHeard extends IOOverrides {
+  _WritesHeard(this.heard);
+
+  final void Function(({String contents, bool flush}) write) heard;
+
+  @override
+  File createFile(String path) => _FileHeard(super.createFile(path), heard);
+}
+
+class _FileHeard extends Fake implements File {
+  _FileHeard(this._file, this._heard);
+
+  final File _file;
+  final void Function(({String contents, bool flush}) write) _heard;
+
+  @override
+  Directory get parent => _file.parent;
+
+  @override
+  void writeAsStringSync(
+    String contents, {
+    FileMode mode = FileMode.write,
+    Encoding encoding = utf8,
+    bool flush = false,
+  }) {
+    _heard((contents: contents, flush: flush));
+    _file.writeAsStringSync(
+      contents,
+      mode: mode,
+      encoding: encoding,
+      flush: flush,
+    );
+  }
 }
