@@ -5290,23 +5290,41 @@ mod tests {
     // its hand-over (2026-11-25, never landed), it was taken back here, and
     // the engine with it.
     //
-    // ⚠️Twice the limit in all, a step well inside it: the limit asks only
-    // whether a step was taken since it last asked, and a thread a loaded
-    // machine starves steps late. ↩️Bodies of 60 ms under a limit of 150
-    // left 90 ms for that: 🔬taken back once on the main PC's landing gate
-    // beside a wide check (12-17, lane plugin-proved-apart — answered -1).
+    // ⚠️Twice the limit in all, a step well inside it — and where a loaded
+    // machine starved the thread of its steps, the body is taken back as
+    // the limit says: that run proves nothing and is asked again on a
+    // device of its own. The bodies' own starts tell which it was. ↩️Red
+    // for such a run till 2026-12-20, only its room made wider: 🔬twice on
+    // the main PC's landing gate, 90 ms of room beside a wide check (12-17,
+    // lane plugin-proved-apart) and 300 ms beside a bundle's tests (12-20),
+    // six lanes' gates to run again for it.
     #[test]
     fn a_body_behind_bodies_that_end_is_waited_for_past_the_limit() {
-        use std::time::Duration;
+        use std::sync::{Arc, Mutex};
+        use std::time::{Duration, Instant};
         let turn = a_device_of_its_own();
-        let engine = turn.engine();
         let (body, limit) = (Duration::from_millis(100), Duration::from_millis(400));
-        for _ in 0..8 {
-            engine.thread.post(move || std::thread::sleep(body));
+        for _ in 0..10 {
+            let engine = turn.engine();
+            let steps = Arc::new(Mutex::new(vec![Instant::now()]));
+            for _ in 0..8 {
+                let steps = Arc::clone(&steps);
+                engine.thread.post(move || {
+                    steps.lock().unwrap().push(Instant::now());
+                    std::thread::sleep(body);
+                });
+            }
+            let answered = engine.thread.run_lent_within(limit, || 7i32);
+            if answered == 7 {
+                assert!(!engine.gone());
+                return;
+            }
+            let mut steps = steps.lock().unwrap().clone();
+            steps.push(Instant::now());
+            let rest = steps.windows(2).map(|pair| pair[1] - pair[0]).max();
+            assert!(rest >= Some(limit / 2), "taken back from a thread at work: {rest:?} its longest rest");
         }
-        let answered = engine.thread.run_lent_within(limit, || 7i32);
-        assert_eq!(answered, 7);
-        assert!(!engine.gone());
+        panic!("⛔premise: a thread that steps within the limit, once in ten runs");
     }
 
     // 🚨A body on the tests' shared engine behind a submit that waits for a
