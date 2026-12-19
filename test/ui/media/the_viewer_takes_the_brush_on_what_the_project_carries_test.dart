@@ -12,6 +12,7 @@ import 'package:anicel/src/services/persistence/app_memory_settings.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/sheet_canvas_panel.dart' show sheetRunsTool;
+import 'package:anicel/src/ui/canvas/viewport_pages_painter.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/media/media_viewer_tab_host.dart';
 import 'package:anicel/src/ui/media/viewer_ink.dart';
@@ -20,6 +21,7 @@ import 'package:anicel/src/ui/playback/frame_picture_view.dart'
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart'
     show SheetInkLayer, SheetInkScreens, SheetInkWindow;
 
+import '../../helpers/a_picture_left_behind.dart';
 import '../../helpers/a_screen_shows_ink.dart';
 import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/carried_media_fixture.dart';
@@ -228,6 +230,38 @@ void main() {
     session.historyManager.redo();
     await tester.pump();
     expect(viewHoldsInk(), isTrue, reason: 'redone, it is back');
+  });
+
+  // 🗣️F-673 (유저 2026-12-09): 「캔버스 베이스패널에 그린 잉크가 패널 줌
+  // 조작할때마다 위치가 크게 흔들림.」 — the sheets' law
+  // (what_a_paper_lays_is_laid_where_its_pictures_stand), a viewer's page.
+  testWidgets('🚨the page stands with the ink laid on it, a frame of which '
+      'was drawn for a view the paper has left; the pen at the view as it '
+      'is', (tester) async {
+    final (:session, :path) = await carrying(
+      tester,
+      directory,
+      writeCarriedPicture,
+    );
+    await view(tester, session, path, allowed: true);
+
+    final live = await leaveAPictureOn(tester, page());
+
+    expect(
+      (tester.widget<CustomPaint>(page()).painter! as ViewportPagesPainter)
+          .viewport,
+      leftBehind(live),
+      reason: 'the page, with its ink',
+    );
+    final ink = tester.widget<SheetInkScreens>(
+      find.byKey(const ValueKey<String>('media-viewer-ink')),
+    );
+    expect(ink.views, (live: live, shown: leftBehind(live)));
+    expect(
+      tester.widget<ViewerInkOverlay>(find.byType(ViewerInkOverlay)).viewport,
+      live,
+      reason: 'the pen draws where the hand is',
+    );
   });
 
   testWidgets('the brush cursor stands only while the page takes ink — the '
