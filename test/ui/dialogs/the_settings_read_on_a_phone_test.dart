@@ -1,0 +1,230 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/ui/dialogs/first_run_settings_window.dart';
+import 'package:anicel/src/ui/dialogs/preferences_dialog.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/widgets/content_scrollbar.dart';
+import 'package:anicel/src/ui/widgets/settings_rows.dart';
+
+import '../../helpers/app_faces.dart';
+
+/// THE SETTINGS READ ON A PHONE (cards preferences-input-names-squeeze-on-
+/// a-phone and the-first-window-hides-the-finger-row-on-a-small-phone-held-
+/// sideways, 관제 2026-12-20) — in the app's own faces, in every language,
+/// at the two phones the cards were seen on, as the app's 80 % scale lays
+/// them out: 411×923 and 375×667.
+void main() {
+  late EditorSessionManager session;
+
+  setUpAll(loadTheAppFaces);
+  setUp(() {
+    session = EditorSessionManager(initialProject: createDefaultProject());
+  });
+  tearDown(() {
+    session.dispose();
+    AppText.settings.value = const AppLanguageSettings();
+  });
+
+  Future<void> open(
+    WidgetTester tester,
+    Size screen,
+    void Function(BuildContext context) opens,
+  ) async {
+    await tester.binding.setSurfaceSize(screen);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => opens(context),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openPreferences(
+    WidgetTester tester,
+    Size screen, [
+    PreferencesSection section = PreferencesSection.input,
+  ]) => open(
+    tester,
+    screen,
+    (context) => showPreferencesDialog(
+      context,
+      session: session,
+      openSessions: [session],
+      initialSection: section,
+    ),
+  );
+
+  void speak(AppLanguage language) =>
+      AppText.settings.value = AppLanguageSettings(
+        programLanguage: language,
+        notationLanguage: language,
+      );
+
+  for (final language in AppLanguage.values) {
+    for (final (phone, screen) in const [
+      ('411 wide', Size(514, 1154)),
+      ('375 wide', Size(469, 834)),
+    ]) {
+      testWidgets('every name of every tab reads on a phone $phone, upright, '
+          'in ${language.name}', (tester) async {
+        speak(language);
+        var named = 0;
+        for (final section in PreferencesSection.values) {
+          await openPreferences(tester, screen, section);
+          expect(tester.takeException(), isNull, reason: section.name);
+          for (final words in _namesOf(tester)) {
+            named += 1;
+            expect(
+              (words.size.height / words.preferredLineHeight).round(),
+              lessThanOrEqualTo(3),
+              reason: '${section.name}: ${words.text.toPlainText()}',
+            );
+            expect(
+              words.getMinIntrinsicWidth(double.infinity),
+              lessThanOrEqualTo(words.constraints.maxWidth),
+              reason:
+                  '${section.name}: a word of ${words.text.toPlainText()} '
+                  'is broken',
+            );
+          }
+        }
+        expect(named, greaterThan(30), reason: 'LIVENESS: the rows are read');
+      });
+    }
+  }
+
+  testWidgets('a mapping\'s two pickers stand side by side in the window a '
+      'desktop opens, and one under the other in their column on a phone', (
+    tester,
+  ) async {
+    Rect picker(String key) =>
+        tester.getRect(find.byKey(ValueKey<String>(key)));
+    for (final key in [
+      'settings-canvas-right',
+      'settings-canvas-wheel',
+      'settings-canvas-pen-tail',
+    ]) {
+      await openPreferences(tester, const Size(1200, 900));
+      var action = picker('$key-action');
+      var release = picker('$key-release');
+      expect(release.top, action.top, reason: key);
+      expect(release.left, greaterThan(action.right), reason: key);
+
+      await openPreferences(tester, const Size(514, 1154));
+      action = picker('$key-action');
+      release = picker('$key-release');
+      expect(release.top, greaterThan(action.bottom), reason: key);
+      final column = picker('settings-touch-slot-1');
+      for (final one in [action, release]) {
+        expect((one.left, one.right), (column.left, column.right));
+      }
+    }
+  });
+
+  testWidgets('the palette stands beside its name wherever it leaves the '
+      'name a word\'s room, and under it where it does not', (tester) async {
+    Rect swatch() => tester.getRect(
+      find.byKey(const ValueKey<String>('settings-accent1-preset-ff5b9bd5')),
+    );
+    Rect name() => tester.getRect(find.text(AppText.strings.prefsAccent));
+    void firstWindow(BuildContext context) =>
+        showFirstRunSettings(context, session);
+    for (final (window, beside) in [
+      (
+        () => openPreferences(
+          tester,
+          const Size(1200, 900),
+          PreferencesSection.display,
+        ),
+        true,
+      ),
+      (() => open(tester, const Size(1200, 900), firstWindow), true),
+      (() => open(tester, const Size(469, 834), firstWindow), false),
+    ]) {
+      await window();
+      if (beside) {
+        expect(swatch().center.dy, closeTo(name().center.dy, 1));
+      } else {
+        expect(swatch().top, greaterThanOrEqualTo(name().bottom));
+      }
+    }
+  });
+
+  for (final (held, screen) in const [
+    ('375 high', Size(834, 469)),
+    ('390 high', Size(1055, 488)),
+    ('375 high, at the full scale', Size(667, 375)),
+  ]) {
+    testWidgets('the first window shows what a finger does with no scroll on '
+        'a phone held sideways, $held', (tester) async {
+      for (final language in AppLanguage.values) {
+        speak(language);
+        await open(
+          tester,
+          screen,
+          (context) => showFirstRunSettings(context, session),
+        );
+        final view = tester.getRect(
+          find.byKey(const ValueKey<String>('first-run-settings-start')),
+        );
+        final finger = find.byKey(
+          const ValueKey<String>('settings-touch-slot-1'),
+        );
+        expect(finger.hitTestable(), findsOneWidget, reason: language.name);
+        expect(tester.getRect(finger).bottom, lessThan(view.top));
+        expect(
+          find.text(AppText.strings.inputCanvasTouchHeading).hitTestable(),
+          findsOneWidget,
+          reason: 'and whose drag it is — ${language.name}',
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey<String>('first-run-settings')),
+            matching: find.byType(ContentScrollbar),
+          ),
+          findsOneWidget,
+          reason: 'the rest, under the edge, says it is there',
+        );
+      }
+    });
+  }
+}
+
+/// The words of every settings row in the tree, as they are laid out — of
+/// those that have any.
+Iterable<RenderParagraph> _namesOf(WidgetTester tester) sync* {
+  for (final element in find.byType(SettingsRow).evaluate()) {
+    final row = element.widget as SettingsRow;
+    if (row.label.isEmpty) {
+      continue;
+    }
+    yield tester.renderObject<RenderParagraph>(
+      find
+          .descendant(
+            of: find.descendant(
+              of: find.byWidget(row),
+              matching: find.text(row.label),
+            ),
+            matching: find.byType(RichText),
+          )
+          .first,
+    );
+  }
+}

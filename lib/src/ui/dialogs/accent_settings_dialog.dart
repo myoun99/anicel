@@ -50,39 +50,59 @@ class AccentSettingsRow extends StatelessWidget {
       builder: (context, settings, _) {
         void pick(Color preset) =>
             session.setAccentSettings(settings.copyWith(accent: preset));
-        return SettingsRow(
-          label: strings.prefsAccent,
-          help: strings.accent1Help,
-          control: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 6,
-            children: [
-              for (final preset in _presetAccents)
-                ControlPressClaim(
-                  onPressed: () => pick(preset),
-                  child: FaceInkWell(
-                    key: ValueKey<String>(
-                      '$_keyPrefix-preset-'
-                      '${preset.toARGB32().toRadixString(16)}',
-                    ),
-                    edge: AppShapes.container(
-                      AppShapes.wellRadius,
-                      side: BorderSide(
-                        color: preset == settings.accent
-                            ? colorScheme.onSurface
-                            : colorScheme.outlineVariant,
-                        width: preset == settings.accent ? 2 : 1,
-                      ),
-                    ),
-                    fill: preset,
-                    onTap: silentPress(() => pick(preset)),
-                    child: const SizedBox.square(dimension: 24),
+        final palette = Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: _gap,
+          children: [
+            for (final preset in _presetAccents)
+              ControlPressClaim(
+                onPressed: () => pick(preset),
+                child: FaceInkWell(
+                  key: ValueKey<String>(
+                    '$_keyPrefix-preset-'
+                    '${preset.toARGB32().toRadixString(16)}',
                   ),
+                  edge: AppShapes.container(
+                    AppShapes.wellRadius,
+                    side: BorderSide(
+                      color: preset == settings.accent
+                          ? colorScheme.onSurface
+                          : colorScheme.outlineVariant,
+                      width: preset == settings.accent ? 2 : 1,
+                    ),
+                  ),
+                  fill: preset,
+                  onTap: silentPress(() => pick(preset)),
+                  child: const SizedBox.square(dimension: _swatch),
                 ),
-            ],
-          ),
+              ),
+          ],
+        );
+        SettingsRow row(String label, Widget control) =>
+            SettingsRow(label: label, help: strings.accent1Help, control: control);
+        return LayoutBuilder(
+          builder: (context, constraints) =>
+              constraints.maxWidth >= _besideItsName
+              ? row(strings.prefsAccent, palette)
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    row(strings.prefsAccent, const SizedBox.shrink()),
+                    row('', palette),
+                  ],
+                ),
         );
       },
     );
   }
+
+  static const double _swatch = 24;
+  static const double _gap = 6;
+
+  /// The narrowest row that holds the palette beside its name: one that
+  /// leaves the name room for its longest word — アクセントカラー, 97 in the
+  /// app's face. In a narrower one the palette takes a row of its own
+  /// under it. A phone 375 wide left the name 67, and broke its words.
+  static final double _besideItsName =
+      _presetAccents.length * (_swatch + _gap) - _gap + 16 + 100;
 }

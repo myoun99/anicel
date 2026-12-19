@@ -599,47 +599,65 @@ class _CanvasMappingRow extends StatelessWidget {
     final holdsTool =
         mapping.action == CanvasPointerAction.eyedropper ||
         mapping.action == CanvasPointerAction.eraser;
-    return SettingsRow(
-      label: label,
-      control: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: SettingsPickerRow.width,
-            child: PanelFlyoutButton(
-              key: ValueKey<String>('$keyPrefix-action'),
-              label: _actionLabel(mapping.action),
-              expand: true,
-              entriesBuilder: () =>
-                  CanvasPointerAction.values.asFlyoutChoices(
-                    current: mapping.action,
-                    keyPrefix: '$keyPrefix-action-',
-                    labelOf: _actionLabel,
-                    onPicked: (action) =>
-                        onChanged(mapping.copyWith(action: action)),
-                  ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: SettingsPickerRow.width,
-            child: PanelFlyoutButton(
-              key: ValueKey<String>('$keyPrefix-release'),
-              label: _releaseLabel(mapping.release),
-              expand: true,
-              enabled: holdsTool,
-              entriesBuilder: () =>
-                  CanvasPointerRelease.values.asFlyoutChoices(
-                    current: mapping.release,
-                    keyPrefix: '$keyPrefix-release-',
-                    labelOf: _releaseLabel,
-                    onPicked: (release) =>
-                        onChanged(mapping.copyWith(release: release)),
-                  ),
-            ),
-          ),
-        ],
+    final action = SizedBox(
+      width: SettingsPickerRow.width,
+      child: PanelFlyoutButton(
+        key: ValueKey<String>('$keyPrefix-action'),
+        label: _actionLabel(mapping.action),
+        expand: true,
+        entriesBuilder: () => CanvasPointerAction.values.asFlyoutChoices(
+          current: mapping.action,
+          keyPrefix: '$keyPrefix-action-',
+          labelOf: _actionLabel,
+          onPicked: (action) => onChanged(mapping.copyWith(action: action)),
+        ),
       ),
     );
+    final release = SizedBox(
+      width: SettingsPickerRow.width,
+      child: PanelFlyoutButton(
+        key: ValueKey<String>('$keyPrefix-release'),
+        label: _releaseLabel(mapping.release),
+        expand: true,
+        enabled: holdsTool,
+        entriesBuilder: () => CanvasPointerRelease.values.asFlyoutChoices(
+          current: mapping.release,
+          keyPrefix: '$keyPrefix-release-',
+          labelOf: _releaseLabel,
+          onPicked: (release) => onChanged(mapping.copyWith(release: release)),
+        ),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          constraints.maxWidth >= _besideEachOther
+          ? SettingsRow(
+              label: label,
+              control: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [action, const SizedBox(width: _gap), release],
+              ),
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SettingsRow(label: label, control: action),
+                SettingsRow(label: '', control: release),
+              ],
+            ),
+    );
   }
+
+  static const double _gap = 8;
+
+  /// The narrowest row that holds both its pickers beside its name: one
+  /// that leaves the name a picker's width, about what it has beside one
+  /// picker on a phone. In a narrower one the release takes a row of its
+  /// own under the action, in the column every picker of the tab stands in
+  /// ([SettingsPickerRow.width]).
+  ///
+  /// 🗣️관제 2026-12-20 (card preferences-input-names-squeeze-on-a-phone):
+  /// beside two pickers the name had 38 pixels on a phone 411 wide, and
+  /// none on one 375 wide — a row of some twenty lines.
+  static const double _besideEachOther = SettingsPickerRow.width * 3 + _gap;
 }

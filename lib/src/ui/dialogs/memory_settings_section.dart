@@ -834,7 +834,10 @@ class _MarkDot extends StatelessWidget {
 
 /// A ceiling's row, the same in both columns: its name in a column as wide
 /// as the widest of the two, its bar, and the slot for its button — kept
-/// where it has none, so the bars end together.
+/// where it has none, so the bars end together. Where the column is too
+/// narrow for both, the name takes half and its words break: the bar is
+/// what a hand drags (a phone 375 wide left a French one none of it, and
+/// the row ran over).
 class _CeilingRow extends StatelessWidget {
   const _CeilingRow({
     required this.named,
@@ -850,19 +853,29 @@ class _CeilingRow extends StatelessWidget {
   final Widget bar;
   final Widget? button;
 
+  static const double _gap = 8;
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 2),
-    child: Row(
-      children: [
-        SizedBox(width: labelWidth, child: _helpedName(named, labelStyle)),
-        const SizedBox(width: 8),
-        Expanded(child: bar),
-        SizedBox(
-          width: _buttonSlot,
-          child: button == null ? null : Center(child: button),
-        ),
-      ],
+    child: LayoutBuilder(
+      builder: (context, constraints) => Row(
+        children: [
+          SizedBox(
+            width: math.min(
+              labelWidth,
+              (constraints.maxWidth - _gap - _buttonSlot) / 2,
+            ),
+            child: _helpedName(named, labelStyle),
+          ),
+          const SizedBox(width: _gap),
+          Expanded(child: bar),
+          SizedBox(
+            width: _buttonSlot,
+            child: button == null ? null : Center(child: button),
+          ),
+        ],
+      ),
     ),
   );
 }
