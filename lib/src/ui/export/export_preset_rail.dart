@@ -36,7 +36,11 @@ class ExportPresetRail extends StatelessWidget {
   static String tabLabel(ExportTab tab) => switch (tab) {
     ExportTab.sequence => AppText.strings.exTabSequence,
     ExportTab.image => AppText.strings.exImage,
-    ExportTab.cels => AppText.strings.exCels,
+    // 🗣️유저 2026-12-20 「셀 탭 이름변경 추천대로」: a director looking for
+    // the XDTS found no timesheet in the six names. The kind of cel among
+    // the tab's kinds stays the one word ([exportCelKindLabel]).
+    ExportTab.cels =>
+      '${AppText.strings.exCels} · ${AppText.strings.panelTimesheet}',
     ExportTab.simpleCels => AppText.strings.exSimpleCels,
     ExportTab.conte => AppText.strings.panelConte,
     ExportTab.aeScript => AppText.strings.exAeScript,
@@ -70,9 +74,12 @@ class ExportPresetRail extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-          child: Text(
+          // One line on every tab, so that the presets under it stand where
+          // they stood as the tab changes.
+          child: EllipsisText(
             '${AppText.strings.exPresets.toUpperCase()} · '
             '${tabLabel(tab).toUpperCase()}',
+            maxLines: 1,
             style: theme.textTheme.labelSmall?.copyWith(
               fontSize: 9,
               letterSpacing: 1.1,

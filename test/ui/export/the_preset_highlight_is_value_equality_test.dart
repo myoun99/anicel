@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/export_preset.dart';
 import 'package:anicel/src/models/export_size_mode.dart';
 import 'package:anicel/src/models/export_spec.dart';
 import 'package:anicel/src/ui/export/export_preset_rail.dart';
+import 'package:anicel/src/ui/export/export_settings_modules.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart';
+
+import '../../helpers/app_faces.dart';
 
 /// The export window's preset drawer — nothing named it (2026-09-05).
 ///
@@ -157,4 +163,65 @@ void main() {
       reason: 'two tabs sharing a label would be a drawer nobody can read',
     );
   });
+
+  // 🗣️유저 2026-12-20 「셀 탭 이름변경 추천대로」: a director looking for the
+  // XDTS found 「타임시트」 in none of the window's six names.
+  test('🚨the Cels tab names the timesheet too, and the kind of cel stays '
+      'one word — in every language', () {
+    addTearDown(() => AppText.settings.value = const AppLanguageSettings());
+    for (final language in AppLanguage.values) {
+      AppText.settings.value = AppLanguageSettings(programLanguage: language);
+      final strings = AppText.strings;
+      expect(
+        ExportPresetRail.tabLabel(ExportTab.cels),
+        '${strings.exCels} · ${strings.panelTimesheet}',
+        reason: language.name,
+      );
+      expect(
+        exportCelKindLabel(ExportCelKind.cel),
+        strings.exCels,
+        reason: language.name,
+      );
+    }
+  });
+
+  // ↩️It wrapped: one line on 「Sequence」 and two on 「Simple Cels」, and the
+  // Cels tab's name with the timesheet stood three high in French.
+  for (final language in AppLanguage.values) {
+    testWidgets('🚨the drawer\'s heading stands one line high on every tab, '
+        'so the presets under it stay where they are — ${language.name}', (
+      tester,
+    ) async {
+      await loadTheAppFaces();
+      AppText.settings.value = AppLanguageSettings(programLanguage: language);
+      addTearDown(() => AppText.settings.value = const AppLanguageSettings());
+      final tops = <double>{};
+      for (final tab in ExportTab.values) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(),
+            home: Scaffold(
+              body: SizedBox(
+                // The drawer's own width in the window.
+                width: 152,
+                height: 300,
+                child: ExportPresetRail(
+                  tab: tab,
+                  presets: [preset('a', plain)],
+                  currentSpec: plain,
+                  enabled: true,
+                  onApply: (_) {},
+                  onSaveCurrent: () {},
+                  onDelete: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        tops.add(tester.getTopLeft(find.text('preset a')).dy);
+      }
+      expect(tops, hasLength(1), reason: '$tops');
+    });
+  }
 }
