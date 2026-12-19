@@ -14,6 +14,7 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/commands/convert_to_linked_cut_command.dart';
 import 'package:anicel/src/services/commands/create_linked_cut_command.dart';
@@ -28,9 +29,11 @@ import 'package:anicel/src/services/project_repository.dart';
 
 /// A copy of rows names its own rows: the row an effect names
 /// ([LayerEffect.layers] — a camera lens blur's blur map, 🗣️I-132-Q16 a)
-/// is re-named at every site that copies rows, as the attach pointer is
-/// beside it — the copy's where the row came along, the row it was where
-/// the copy stands in the same cut, and none where neither is there.
+/// and the one its track matte names ([Layer.matte],
+/// fx-masks-and-mattes-Q1) are re-named at every site that copies rows, as
+/// the attach pointer is beside them — the copy's where the row came along,
+/// the row it was where the copy stands in the same cut, and none where
+/// neither is there.
 void main() {
   const map = 'blurMapLayer';
   const a = CutId('a');
@@ -43,6 +46,8 @@ void main() {
     kind: EffectKind.cameraLensBlur,
   ).withLayer(map, LayerId(row));
 
+  /// A row — shown through the row its first effect names, read the other
+  /// way round, where it has one.
   Layer row(
     String id, {
     List<LayerEffect> effects = const [],
@@ -54,13 +59,29 @@ void main() {
     frames: const [],
     kind: kind,
     effects: effects,
+    matte: switch (effects.firstOrNull?.layers[map]) {
+      final named? => TrackMatte(row: named, inverted: true),
+      null => null,
+    },
     onTimesheet: on == null,
     attachedToLayerId: on == null ? null : LayerId(on),
     attachedPlacement: AttachedPlacement.above,
   );
 
   /// The row [layer]'s first effect names.
-  LayerId? namedBy(Layer layer) => layer.effects.first.layers[map];
+  LayerId? namedByItsEffect(Layer layer) => layer.effects.first.layers[map];
+
+  /// The row [layer] names: its first effect and its matte the one row, the
+  /// matte read as it was.
+  LayerId? namedBy(Layer layer) {
+    final named = namedByItsEffect(layer);
+    expect(
+      layer.matte,
+      named == null ? null : TrackMatte(row: named, inverted: true),
+      reason: 'the matte of ${layer.id} beside its effect',
+    );
+    return named;
+  }
 
   Cut cut(CutId id, List<Layer> layers) => Cut(
     id: id,
@@ -308,8 +329,14 @@ void main() {
         'counterpart', () {
       final repository = linkedRows(const []);
       write(repository, 'adj-a', lensOn('map-a'));
-      expect(namedBy(rowIn(repository, b, 'adj-b')), const LayerId('map-b'));
-      expect(namedBy(rowIn(repository, a, 'adj-a')), const LayerId('map-a'));
+      expect(
+        namedByItsEffect(rowIn(repository, b, 'adj-b')),
+        const LayerId('map-b'),
+      );
+      expect(
+        namedByItsEffect(rowIn(repository, a, 'adj-a')),
+        const LayerId('map-a'),
+      );
     });
 
     test('a drawing row\'s keeps the sibling\'s own row — its values are '
@@ -320,12 +347,18 @@ void main() {
       );
       final kept = linkedRows([lens]);
       write(kept, 'cel-a', lens.withLayer(map, const LayerId('map-a')));
-      expect(namedBy(rowIn(kept, a, 'cel-a')), const LayerId('map-a'));
-      expect(namedBy(rowIn(kept, b, 'cel-b')), isNull);
+      expect(
+        namedByItsEffect(rowIn(kept, a, 'cel-a')),
+        const LayerId('map-a'),
+      );
+      expect(namedByItsEffect(rowIn(kept, b, 'cel-b')), isNull);
 
       final arrives = linkedRows(const []);
       write(arrives, 'cel-a', lensOn('map-a'));
-      expect(namedBy(rowIn(arrives, b, 'cel-b')), const LayerId('map-b'));
+      expect(
+        namedByItsEffect(rowIn(arrives, b, 'cel-b')),
+        const LayerId('map-b'),
+      );
     });
   });
 }

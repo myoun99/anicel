@@ -13,6 +13,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/models/track_matte_resolve.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/timeline/layer_row_drag.dart';
 
 /// 🗣️fx-masks-and-mattes-Q1 (유저 2026-12): a row's track matte is a fact of
 /// the row — kept in the file, taken along by a copy, let go of where the
@@ -212,7 +213,7 @@ void main() {
       final session = open([
         row('m'),
         row('a', matte: through('m')),
-        row('b', matte: through('a')),
+        row('b', matte: through('a')).copyWith(isVisible: false),
       ]);
       final steps = session.historyManager.undoCount;
       session.layerSwitches.clearAllMattes();
@@ -227,5 +228,25 @@ void main() {
       expect(layerOf(session, 'a').matte, through('m'));
       expect(layerOf(session, 'b').matte, through('a'));
     });
+  });
+
+  test('the light a matte\'s drag raises goes with it, and what another drag '
+      'raised is left to that one', () {
+    final drags = open([row('m'), row('a')]).layerRowDragVerbs;
+    drags.showMatteRow(const LayerId('m'));
+    expect(drags.inFlight.value!.onRowTarget, const LayerId('m'));
+    drags.clearPlacementCaret();
+    expect(drags.inFlight.value, isNotNull, reason: 'a file\'s went, not it');
+    drags.showMatteRow(null);
+    expect(drags.inFlight.value, isNull);
+
+    const moved = LayerRowDragState(
+      subject: LayerRowSubject(LayerId('a')),
+      caretSlot: 0,
+      legal: true,
+    );
+    drags.inFlight.value = moved;
+    drags.showMatteRow(null);
+    expect(drags.inFlight.value, same(moved));
   });
 }

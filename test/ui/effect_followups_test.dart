@@ -21,6 +21,7 @@ import 'package:anicel/src/models/layer_section_defaults.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/canvas_color_sampler.dart';
 import 'package:anicel/src/services/canvas_read_source.dart';
@@ -44,6 +45,8 @@ void main() {
     parameters: {'brightness': EffectParameter(value: amount)},
   );
 
+  const matte = TrackMatte(row: LayerId('m'), byLuminance: true);
+
   group('copy layer carries EVERYTHING (user: 합성포함해서 싹다)', () {
     test(
       'the payload takes the composite-time state, not just the artwork',
@@ -65,6 +68,7 @@ void main() {
           mark: const LayerMark(process: LayerProcess.layout),
           onTimesheet: false,
           clipsToBelow: true,
+          matte: matte,
           transformTrack: TransformTrack.empty().copyWith(
             rotation: PropertyTrack<double>().withKey(0, 30),
           ),
@@ -75,6 +79,7 @@ void main() {
         expect(payload.mark, const LayerMark(process: LayerProcess.layout));
         expect(payload.onTimesheet, isFalse);
         expect(payload.clipsToBelow, isTrue);
+        expect(payload.matte, matte);
         expect(payload.transformTrack.rotation.keyAt(0)!.value, 30);
         expect(payload.effects.single.parameterOf('brightness').value, 25);
         expect(payload.timeline[0]!.endEdge, holdMark);
@@ -97,6 +102,7 @@ void main() {
           ),
         },
         blendMode: LayerBlendMode.screen,
+        matte: matte,
         effects: [brightness(25)],
       );
       final cut = Cut(
@@ -117,6 +123,7 @@ void main() {
         insertionIndex: 1,
       );
       expect(plan.layer.blendMode, LayerBlendMode.screen);
+      expect(plan.layer.matte, matte);
       expect(plan.layer.effects.single.parameterOf('brightness').value, 25);
       expect(plan.layer.timeline[0]!.endEdge, holdMark);
       expect(

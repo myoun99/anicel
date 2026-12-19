@@ -162,15 +162,16 @@ void main() {
     }
   });
 
-  test('a matte that draws nothing there cuts all the same', () {
+  test('a matte that draws nothing there cuts all the same, read as it is '
+      'set', () {
+    final tree = treeOf([
+      row('a', matte: 'm'),
+      row('m', until: 2),
+    ], frameIndex: 2);
+    expect(shapes(tree), 'cut(a2 | )');
     expect(
-      shapes(
-        treeOf([
-          row('a', matte: 'm'),
-          row('m', until: 2),
-        ], frameIndex: 2),
-      ),
-      'cut(a2 | )',
+      (tree.single as CompositeMatte<CutFrameCompositeRow>).by,
+      (byLuminance: false, inverted: false),
     );
   });
 
@@ -242,6 +243,54 @@ void main() {
       'cut(a0 | x0)',
       reason: 'a member\'s own eye is asked, as in the folder\'s picture',
     );
+  });
+
+  test('a folder is read with none of the mattes of the folders over it, '
+      'as with none of their strength', () {
+    expect(
+      shapes(
+        treeOf([
+          row('a', matte: 'f'),
+          row('x', folder: 'f'),
+          folderRow('f').copyWith(folderId: const LayerId('g')),
+          folderRow('g', matte: 'm', visible: false),
+          row('m', visible: false),
+        ]),
+      ),
+      'cut(a0 | x0)',
+    );
+  });
+
+  test('a row cut by its matte is the base of a clip at its whole strength, '
+      'and the clip lies at the row\'s', () {
+    final clip =
+        treeOf([
+              row('a', matte: 'm', opacity: 0.5),
+              row('over', clips: true),
+              row('m', visible: false),
+            ]).single
+            as CompositeClip<CutFrameCompositeRow>;
+    expect(clip.opacity, 0.5);
+    expect((clip.base as CompositeMatte<CutFrameCompositeRow>).opacity, 1);
+  });
+
+  test('a row cut by its matte reads the row its chain names still', () {
+    final lens = LayerEffect.defaults(
+      id: const EffectId('lens'),
+      kind: EffectKind.cameraLensBlur,
+    ).withParameter('blurRadius', EffectParameter(value: 6));
+    final tree = treeOf([
+      row('a', matte: 'm').copyWith(
+        effects: [lens.withLayer('blurMapLayer', const LayerId('map'))],
+      ),
+      row('map', visible: false),
+      row('m', visible: false),
+    ]);
+    final reader = preorderNodes(
+      tree,
+    ).whereType<CompositeReadsRows<CutFrameCompositeRow>>().single;
+    expect(reader.rows.keys, [const LayerId('map')]);
+    expect(shapes(tree), 'cut(a0 | m0)');
   });
 
   test('what clips to a row shows where its matte left it, and a clipped row '
@@ -332,16 +381,59 @@ void main() {
     );
   });
 
+  /// A row with its cel number written on it, shown through row `m`.
+  final numbered = row('a', matte: 'm').copyWith(
+    effects: [
+      LayerEffect.defaults(
+        id: const EffectId('number'),
+        kind: EffectKind.celNumber,
+      ),
+    ],
+  );
+
+  test('so is its ghost, the letters on it', () {
+    expect(
+      shapes(
+        treeOf(
+          [numbered, row('m', visible: false)],
+          ghostsOf: (layer) => [
+            if (layer.id == numbered.id)
+              CutFrameCompositeGhost(
+                layer: layer,
+                frameId: const FrameId('a2'),
+                frameIndex: 2,
+                opacity: 0.4,
+                effects: resolveLayerEffectsAt(
+                  effects: layer.effects,
+                  frameIndex: 2,
+                  blocks: null,
+                  worn: null,
+                ),
+              ),
+          ],
+        ),
+      ),
+      'cut(group(~a2 ~a2) | m2) cut(group(a0 a0) | m0)',
+    );
+  });
+
+  test('the film lays it so till the row it names goes: an edit of another '
+      'row, and none of its own', () {
+    final matte = row('m', visible: false);
+    final cut = cutOf([numbered, matte]);
+    expect(shapes(filmTreeOf(cut, 0)), 'cut(group(a0 a0) | m0)');
+    final without = cut.copyWith(layers: [cut.layers.first]);
+    expect(identical(without.layers.first, cut.layers.first), isTrue);
+    expect(
+      filmTreeOf(without, 0),
+      hasLength(treeOf([numbered]).length),
+      reason: 'the picture and its letters, as no matte makes them one',
+    );
+    expect(treeOf([numbered]), hasLength(2), reason: 'CONTROL');
+  });
+
   test('a row with its cel number written on it is cut with the letters on '
       'it, as one', () {
-    final numbered = row('a', matte: 'm').copyWith(
-      effects: [
-        LayerEffect.defaults(
-          id: const EffectId('number'),
-          kind: EffectKind.celNumber,
-        ),
-      ],
-    );
     final tree = treeOf([numbered, row('m', visible: false)]);
     final cut = tree.single as CompositeMatte<CutFrameCompositeRow>;
     expect(
@@ -387,6 +479,18 @@ void main() {
         signed(read()),
         isNot(signed([row('a'), row('m', visible: false)])),
       );
+    });
+
+    test('said node by node too: a hash the same tells no two apart', () {
+      // The frame's signature asks its hash first, which would part them
+      // alone.
+      CompositeNodeSignature of(List<Layer> rows, {int matteRevision = 0}) =>
+          signed(rows, matteRevision: matteRevision).nodes.single;
+      final rows = [row('a', matte: 'm'), row('m', visible: false)];
+      final inverted = [row('a', matte: 'm', inverted: true), rows.last];
+      expect(of(rows), of(rows));
+      expect(of(rows), isNot(of(rows, matteRevision: 1)));
+      expect(of(rows), isNot(of(inverted)));
     });
   });
 }
