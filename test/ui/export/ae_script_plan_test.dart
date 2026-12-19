@@ -20,6 +20,7 @@ import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -368,14 +369,44 @@ void main() {
     expect(effects.map((effect) => effect.matchName), ['ADBE Gaussian Blur 2']);
   });
 
-  test('a row is as strong as the app lays it apart — its own opacity in '
-      'too', () {
+  test('🎯a row\'s layer is laid at its animated opacity alone, its static '
+      'one in its cels\' pictures already — a folder\'s on its comp', () {
+    final fade = TransformTrack.empty().copyWith(
+      opacity: PropertyTrack<double>.empty().withKey(0, 1).withKey(4, 0.5),
+    );
+    AeChannel strengthOf(Layer layer) =>
+        layerNamed(
+          compNamed(compsOf([layer]), 'C1 canvas'),
+          'A',
+        ).transform!.opacity;
+    final half = row('a', blocks: {0: ('1', 6)}).copyWith(opacity: 0.5);
+
+    expect(strengthOf(half).value, [100], reason: '50% is in the picture');
+
+    final fading = half.copyWith(transformTrack: fade);
+    final frames = strengthOf(fading).frames!;
+    expect(frames[0], [100]);
+    expect(frames[4], [50]);
+
     final comps = compsOf([
-      row('a', blocks: {0: ('1', 6)}).copyWith(opacity: 0.5),
+      fading.copyWith(folderId: const LayerId('f')),
+      folder('f').copyWith(opacity: 0.25),
     ]);
-    final transform = layerNamed(compNamed(comps, 'C1 canvas'), 'A')
-        .transform!;
-    expect(transform.opacity.value, [50]);
+    final f = layerNamed(compNamed(comps, 'C1 canvas'), 'F');
+    expect(f.transform!.opacity.value, [25], reason: 'no picture holds it');
+    expect(
+      layerNamed((f.source as AeCompSource).comp, 'A')
+          .transform!
+          .opacity
+          .frames![4],
+      [50],
+    );
+
+    expect(
+      strengthOf(fading.copyWith(transformEnabled: false)).value,
+      [100],
+      reason: 'its transform switched off',
+    );
   });
 
   test('an adjustment row is an adjustment layer over the rows under it, '

@@ -154,13 +154,21 @@ double resolveLayerEffectiveOpacityAt({
 /// while the carrier's fx is on (R8). Unclamped: the composite folds the
 /// folders' strength in before it clamps ([_resolveLayerNode]).
 double _ownStrengthAt(Layer layer, Layer carrier, int frameIndex) =>
+    layer.opacity * resolveAnimatedOpacityAt(carrier, frameIndex);
+
+/// [carrier]'s animated Opacity sample at [frameIndex] — 1 while its
+/// TRANSFORM switch is off: an animated opacity is transform FX, where the
+/// STATIC one is a display property and stays.
+///
+/// What a file lays a row by whose picture holds the static one already:
+/// After Effects' layer of a row's cels (`aeCompsOf`).
+double resolveAnimatedOpacityAt(Layer carrier, int frameIndex) =>
     carrier.transformEnabled
-    ? layer.opacity *
-          resolveOpacityTrackAt(
-            carrier.transformTrack.opacity,
-            carrier.transformReadFrame(frameIndex),
-          )
-    : layer.opacity;
+    ? resolveOpacityTrackAt(
+        carrier.transformTrack.opacity,
+        carrier.transformReadFrame(frameIndex),
+      )
+    : 1.0;
 
 /// Resolves the drawable surface for a layer's frame (e.g. by replaying the
 /// brush store's paint commands); `null` when the frame has no artwork.
@@ -756,13 +764,7 @@ double resolveFolderOpacityAt({
   required Layer folder,
   required int frameIndex,
 }) {
-  return (folder.opacity *
-          (folder.transformEnabled
-              ? resolveOpacityTrackAt(
-                  folder.transformTrack.opacity,
-                  folder.transformReadFrame(frameIndex),
-                )
-              : 1.0))
+  return (folder.opacity * resolveAnimatedOpacityAt(folder, frameIndex))
       .clamp(0.0, 1.0)
       .toDouble();
 }
@@ -836,17 +838,11 @@ resolveFolderChainAt({
     // opacity — the layer fx switch's exact contract. Its static opacity
     // and blend are display properties, not FX, so they stay (matching a
     // bypassed layer, whose static opacity also survives).
-    final fxEnabled = folder.transformEnabled;
     if (!buffered) {
-      opacityFactor *=
-          (folder.opacity *
-                  (fxEnabled
-                      ? resolveOpacityTrackAt(
-                          folder.transformTrack.opacity,
-                          folder.transformReadFrame(frameIndex),
-                        )
-                      : 1.0))
-              .clamp(0.0, 1.0);
+      opacityFactor *= resolveFolderOpacityAt(
+        folder: folder,
+        frameIndex: frameIndex,
+      );
     }
     if (_folderPoseAt(folder, frameIndex, cut.canvasSize) case final pose?) {
       poses.add(pose);

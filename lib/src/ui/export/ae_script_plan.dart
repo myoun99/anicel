@@ -33,8 +33,8 @@ import '../../services/cut_frame_composite_plan.dart'
         chainWornBy,
         clipTargetOf,
         folderNeedsCompositeBuffer,
-        layerDrawingAt,
         layerOwnPlacementAt,
+        resolveAnimatedOpacityAt,
         resolveFolderOpacityAt;
 import '../../services/export/ae_effects.dart';
 import '../../services/export/ae_script.dart';
@@ -392,7 +392,8 @@ class _CanvasLaying {
 
   /// The folders between [row] and the comp it is laid in, nearest first:
   /// the ones that pass it through, up to the first that does not — or to
-  /// the top.
+  /// the top. Each at full strength: one below it is a picture of its own
+  /// ([folderNeedsCompositeBuffer]).
   List<Layer> _passedBy(Layer row) {
     final passed = <Layer>[];
     for (final folder in cut.layers.ancestryOf(row.folderId)) {
@@ -520,14 +521,18 @@ class _CanvasLaying {
     transform: _transformOf(
       folder,
       opacity: (frame) =>
-          resolveFolderOpacityAt(folder: folder, frameIndex: frame) *
-          _passedStrength(folder, frame),
+          resolveFolderOpacityAt(folder: folder, frameIndex: frame),
     ),
     masks: _masksOf(folder.effects, blocks: folder.fxBlocks),
     effects: _effectsOf(folder, folder.effects, blocks: folder.fxBlocks),
   );
 
   /// A row's cels: its cel comp a frame at a time where [holds] says.
+  ///
+  /// ⚠️Laid at the ANIMATED opacity alone: the static one is in each cel's
+  /// picture, each row of the cel at its own (`renderCelGroup`). ↩️Both were
+  /// laid here from 2026-10-30 — a 50% row came out of After Effects at 25%
+  /// (관제 2026-12-20, its pixels beside the app's, card ae-script-export ⑤).
   AeLayer _celLayer(
     Layer row,
     _Bank bank,
@@ -547,12 +552,7 @@ class _CanvasLaying {
       guide: exportCelKindOf(row, cut.layers) == ExportCelKind.direction,
       transform: _transformOf(
         carrier,
-        opacity: (frame) =>
-            (layerDrawingAt(cut: cut, layer: row, frameIndex: frame)
-                    ?.render
-                    .opacity ??
-                1.0) *
-            _passedStrength(row, frame),
+        opacity: (frame) => resolveAnimatedOpacityAt(carrier, frame),
       ),
       masks: _masksOf(chain, blocks: carrier.fxBlocks),
       effects: _effectsOf(row, chain, blocks: carrier.fxBlocks),
@@ -573,12 +573,7 @@ class _CanvasLaying {
         position: AeChannel.still(middle),
         scale: const AeChannel.still([100, 100]),
         rotation: const AeChannel.still([0]),
-        opacity: AeChannel.sampled(
-          frames,
-          (frame) => [
-            (row.opacity * _passedStrength(row, frame) * 100).clamp(0.0, 100.0),
-          ],
-        ),
+        opacity: AeChannel.still([(row.opacity * 100).clamp(0.0, 100.0)]),
       ),
       masks: _masksOf(row.effects, blocks: row.fxBlocks),
       effects: _effectsOf(row, row.effects, blocks: row.fxBlocks),
@@ -626,14 +621,6 @@ class _CanvasLaying {
     }
     return carried;
   }
-
-  /// The strength the folders passing [row] through lend it at [frame] —
-  /// a null has none to give, so each row takes it on.
-  double _passedStrength(Layer row, int frame) => _passedBy(row).fold(
-    1.0,
-    (strength, folder) =>
-        strength * resolveFolderOpacityAt(folder: folder, frameIndex: frame),
-  );
 
   /// [carrier]'s own transform over the comp, at [opacity] (0–1) a frame.
   AeTransform _transformOf(
