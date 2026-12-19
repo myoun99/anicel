@@ -1,8 +1,9 @@
 //! How fast the engine's device spends a plugin's share — what a run's
 //! chunks are sized by (an-endless-plugin-stalls-the-app 11-10 16:44 ① ·
 //! 11-11 11:25 ⑤): a chunk holds as many workgroups as finish within
-//! [`CHUNK_BUDGET`] were every invocation of them to spend its whole
-//! share, so no submit keeps the device past it however a plugin spends.
+//! [`CHUNK_BUDGET`] were every invocation of them to run all it may —
+//! its straight code and its whole share (fx_wgsl's `Kernel::most`) —, so
+//! no submit keeps the device past it however a plugin spends.
 //! A camera lens blur's gather is chunked by the same pace and budget
 //! (blur/lens.rs, lens-blur-sends-every-band-in-one-submit 2026-11-22),
 //! and a composite's walk (composite/mod.rs's `STEP_CHARGES` and what
@@ -246,7 +247,7 @@ impl Pace {
 
     fn measured(engine: &Engine) -> Option<Self> {
         let kernel = open(PROBE).unwrap_or_else(|refusal| panic!("the host's probe: {refusal}"));
-        let turn = kernel.turns()[0] as f64;
+        let turn = kernel.loops()[0].turn as f64;
         let plugin = match Plugin::open(engine, kernel) {
             Ok(plugin) => plugin,
             Err(why) => return fail(format!("the device refused the probe: {why}")),
@@ -257,13 +258,13 @@ impl Pace {
     }
 
     /// The most workgroups of `group` pixels one chunk takes when each
-    /// invocation may spend `share`: as many as finish within
-    /// [`CHUNK_BUDGET`] — or within the time one lane takes to spend it,
+    /// invocation may run `most` charges: as many as finish within
+    /// [`CHUNK_BUDGET`] — or within the time one lane takes to run them,
     /// where that is longer — and one at least.
-    pub(crate) fn chunk(&self, share: u32, group: u32) -> u64 {
-        let share = f64::from(share.max(1));
-        let within = CHUNK_BUDGET.as_secs_f64().max(share * self.lane);
-        let groups = within / (share * self.pixel * f64::from(group.max(1)));
+    pub(crate) fn chunk(&self, most: u32, group: u32) -> u64 {
+        let most = f64::from(most.max(1));
+        let within = CHUNK_BUDGET.as_secs_f64().max(most * self.lane);
+        let groups = within / (most * self.pixel * f64::from(group.max(1)));
         (groups as u64).max(1)
     }
 

@@ -16,8 +16,9 @@ typedef GpuFxPluginOpened = ({GpuFxPlugin? plugin, String? refusal});
 
 /// A GPU fx plugin (fx spec 2) opened on the app's engine: its reach run
 /// on the CPU, its picture on the GPU, each pixel of a run cut once it
-/// spends this machine's share ([AppGpuSettings.pluginShare]) — or, opened
-/// not to be cut, no run cut on the device.
+/// spends this machine's share ([AppGpuSettings.pluginShare]), or what the
+/// plugin says one spends where that is less (the engine's to ask) — or,
+/// opened not to be cut, no run cut on the device.
 ///
 /// ⚠️Asked by one isolate at a time — its runs told by the engine, each
 /// waited for by none ([render]); [close] lets it go once none is on its

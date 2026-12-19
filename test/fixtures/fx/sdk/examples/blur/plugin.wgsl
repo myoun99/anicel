@@ -26,3 +26,12 @@ fn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {
 fn anicel_reach() -> u32 {
   return u32(radius());
 }
+
+// What a pixel spends at the most: a row for each turn of the outer loop,
+// and in it a pixel for each of the inner. `anicel-fx check` says what a
+// turn of each spends; this says twice that, as a pixel that spends more
+// than it says is cut.
+fn anicel_spends() -> u32 {
+  let side = u32(2 * radius() + 1);
+  return side * (30u + side * 250u);
+}

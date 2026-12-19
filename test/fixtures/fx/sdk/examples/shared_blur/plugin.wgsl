@@ -55,3 +55,10 @@ fn anicel_render(
 fn anicel_reach() -> u32 {
   return u32(radius());
 }
+
+// What a pixel spends at the most, as Box blur says it: twice what its
+// loops' turns come to.
+fn anicel_spends() -> u32 {
+  let side = u32(2 * radius() + 1);
+  return side * (30u + side * 340u);
+}

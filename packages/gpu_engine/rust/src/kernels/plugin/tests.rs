@@ -1013,6 +1013,73 @@ fn a_run_since_another_lays_of_its_pictures_what_its_pixels_can_ask() {
     }
 }
 
+/// How many chunks a run of `source` over `tiles` × `tiles` of a chain's
+/// goes in with `fuel` a pixel, as the app's runs begin — or its cut.
+fn chunks_of(source: &str, cut: bool, tiles: u32, values: &[[i32; 4]], fuel: u32) -> Result<usize, Cut> {
+    let engine = first_engine();
+    let kernel = if cut { open(source) } else { open_uncut(source) };
+    let plugin = Plugin::open(engine, kernel.expect("opened")).expect("compiled");
+    let rect = TileRect { x0: 0, y0: 0, columns: tiles, rows: tiles };
+    let [left, top, right, bottom] = rect.pixels();
+    let frame = Frame { fuel, ..over([left, top, right - left, bottom - top], values) };
+    let laid = laid(rect, &pictures(rect, 7));
+    let input = Tiled { tiles: &laid[0], rect };
+    match engine.on_thread(|| plugin.begun(engine, &frame, [0, 0], input, &[], (None, Laid::Whole))) {
+        Some(Begun::Rendering(rendering)) => Ok(rendering.chunking.left.len()),
+        Some(Begun::Cut) => Err(Cut),
+        _ => panic!("it draws"),
+    }
+}
+
+/// A render that loops ten turns and says its pixels spend what value 0
+/// holds.
+const SAYING: &str = "@compute @workgroup_size(16, 16)\nfn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {\n\
+                      var n = 0u;\nfor (var i = 0u; i < 10u; i++) { n += at.x; }\nanicel_out(n | 0xff000000u);\n}\n\
+                      fn anicel_reach() -> u32 { return 0u; }\n\
+                      fn anicel_spends() -> u32 { return u32(anicel_value(0, 0)); }\n";
+
+#[test]
+fn a_run_goes_in_chunks_of_what_a_pixel_of_it_may_run() {
+    // 🗣️a-plugin-render-makes-its-buffers-anew-each-time-Q1 (유저
+    // 2026-12-18) 「플러그인이 자기 몫을 적는다」. On the greatest share a
+    // chunk is the few groups one lane's time covers, on any device; what
+    // spends none of it, or says it spends little, goes whole.
+    let most = u32::MAX;
+    let little = [[5_000, 0, 0, 0]];
+    assert_eq!(chunks_of(INVERT, true, 2, &[], most), Ok(1), "it has no loop");
+    assert_eq!(chunks_of(SAYING, true, 2, &little, most), Ok(1), "it says it spends little");
+    assert_eq!(chunks_of(BLUR, true, 2, &[[1 << 16, 0, 0, 0]], most), Ok(1), "as Box blur says");
+    let silent = SAYING.replace("anicel_spends", "spends");
+    let whole = chunks_of(&silent, true, 2, &little, most).expect("not cut");
+    assert!(whole > 1, "⛔CONTROL: one that says nothing may spend it all — {whole}");
+    assert_eq!(chunks_of(SAYING, true, 2, &[[-1, 0, 0, 0]], most), Ok(whole), "as one that says as much");
+    assert_eq!(chunks_of(SAYING, false, 2, &little, most), Ok(whole), "nothing cuts an uncut one at what it says");
+}
+
+#[test]
+fn a_pixel_that_spends_more_than_its_plugin_says_is_cut_on_the_device() {
+    let ten = 10 * open(SAYING).expect("opened").loops()[0].turn as i32;
+    let given = |says: i32| Given::new([19, 7], 0, &[[says, 0, 0, 0]]);
+    assert_eq!(assert_alike("says enough", &given(ten), SAYING), Ok(()));
+    assert_eq!(assert_alike("says a charge too few", &given(ten - 1), SAYING), Err(Cut));
+}
+
+#[test]
+fn a_plugin_that_never_says_what_it_spends_is_cut_before_it_is_dispatched() {
+    let body = "var n = 0u;\nloop { n += 1u; if n == 0u { break; } }\nreturn n;";
+    let source = SAYING.replace("return u32(anicel_value(0, 0));", body);
+    assert_eq!(chunks_of(&source, true, 1, &[], 5_000), Err(Cut));
+    let mut given = Given::new([19, 7], 0, &[]);
+    given.fuel = 5_000;
+    assert_eq!(assert_alike("never says", &given, &source), Err(Cut));
+    let rect = TileRect { x0: 0, y0: 0, columns: 1, rows: 1 };
+    let tiles = laid(rect, &pictures(rect, 7));
+    let frame = Frame { fuel: 5_000, ..over([0, 0, 64, 64], &[]) };
+    let plugin = Plugin::open(first_engine(), open(&source).expect("opened")).expect("compiled");
+    let told = rendered(&plugin, first_engine(), &frame, [0, 0], Tiled { tiles: &tiles[0], rect }, &[], None);
+    assert!(matches!(told, Some(Err(Cut))), "a chain's run of it is told cut");
+}
+
 #[test]
 fn a_run_since_another_that_asks_farther_than_was_laid_is_run_again_laid_whole() {
     // A blur of radius 3 told the run before read 0: the tile that changed

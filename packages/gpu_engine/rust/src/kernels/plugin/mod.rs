@@ -10,11 +10,19 @@
 //! 🗣️-Q19 (유저 2026-11-10 16:36): 「화소 하나의 몫으로 고정하고, 그리기를
 //! 덩어리로 나눠 넘긴다」 — the output is dispatched a chunk of workgroups
 //! at a time, each chunk a submit of its own and as many groups as the
-//! device finishes within a budget were each to spend its whole share
+//! device finishes within a budget were each to run all its pixels may
 //! ([`pace`]), so no plugin keeps the device past it; the counted render
 //! sees the ids of one dispatch of the whole (fx_wgsl's count.rs), its
 //! chunk's first group in the frame. The cut is read once a batch of
 //! chunks ([`pace::Batches`]), and a run cut stops at the end of its batch.
+//!
+//! 🗣️a-plugin-render-makes-its-buffers-anew-each-time-Q1 (유저 2026-12-18):
+//! 「플러그인이 자기 몫을 적는다」 — all a pixel may run is its straight
+//! code and, where it loops, the share: the setting's, or what the plugin
+//! says one spends where that is less, which it is then cut at
+//! (fx_wgsl's `Kernel::held` and `Kernel::most`). ↩️Every pixel was taken
+//! to run the setting's whole share till then: an invert, which spends
+//! none of it, went over a 2436 × 1524 cel in 31 submits.
 
 pub(crate) mod abi;
 #[cfg(test)]
@@ -117,7 +125,10 @@ impl Plugin {
     /// the tests' run from words, beside the CPU's.
     #[cfg(test)]
     pub(crate) fn render(&self, engine: &Engine, frame: &Frame<'_>, output: &mut [u32]) -> Option<Result<u32, Cut>> {
-        let most = self.most(engine, frame)?;
+        let most = match self.kernel.held(frame) {
+            Ok(held) => self.most(engine, &held)?,
+            Err(cut) => return Some(Err(cut)),
+        };
         self.run(engine, frame, output, most, Batches::default())
     }
 
@@ -138,6 +149,10 @@ impl Plugin {
         most: u64,
         batches: Batches,
     ) -> Option<Result<u32, Cut>> {
+        let frame = &match self.kernel.held(frame) {
+            Ok(held) => held,
+            Err(cut) => return Some(Err(cut)),
+        };
         let bindings = self.kernel.bindings();
         let words: Vec<Cow<[u32]>> = bindings
             .iter()
@@ -230,6 +245,7 @@ impl Plugin {
         let begun = over.over(|frame, input, rows| self.begun(engine, frame, at, input, rows, (since, laid)));
         let rendering = match begun {
             None => return then(engine, None),
+            Some(Begun::Cut) => return then(engine, Some(Err(Cut))),
             Some(Begun::Made(made)) => return then(engine, Some(Ok(made))),
             Some(Begun::Rendering(rendering)) => rendering,
         };
@@ -255,8 +271,9 @@ impl Plugin {
     }
 
     /// [`Self::rendered_then`] as far as its chunks: what it made at once,
-    /// where it draws no tile again; else the run with its chunks still to
-    /// go — none where the device failed.
+    /// where it draws no tile again, or that what the plugin says it spends
+    /// was cut; else the run with its chunks still to go — none where the
+    /// device failed.
     fn begun(
         &self,
         engine: &Engine,
@@ -274,6 +291,10 @@ impl Plugin {
             let tiles = plane(engine, "plugin tiles", 4 * LEAST_WORDS as u64);
             return Some(Begun::Made(PluginMade { rect, tiles: Lent::alone(tiles), far }));
         }
+        let frame = &match self.kernel.held(frame) {
+            Ok(held) => held,
+            Err(Cut) => return Some(Begun::Cut),
+        };
         let most = self.most(engine, frame)?;
         let place = |[left, top]: [i32; 2], [width, height]: [i32; 2]| {
             ([left + at[0], top + at[1], width, height], width.max(0) as u64 * height.max(0) as u64)
@@ -335,10 +356,11 @@ impl Plugin {
         Some(Begun::Rendering(Rendering { chunking, made, drawn, rect, since, reach }))
     }
 
-    /// The most workgroups a chunk of a render over `frame` takes.
+    /// The most workgroups a chunk of a render over `frame` takes — held
+    /// to its share already (fx_wgsl's `Kernel::held`).
     fn most(&self, engine: &Engine, frame: &Frame<'_>) -> Option<u64> {
         let [across, down, _] = self.kernel.workgroup_size();
-        Some(Pace::of(engine)?.chunk(frame.fuel, across * down))
+        Some(Pace::of(engine)?.chunk(self.kernel.most(frame.fuel), across * down))
     }
 
     /// The workgroups across and down a render over `frame` is dispatched
@@ -384,9 +406,11 @@ impl Plugin {
 }
 
 /// What [`Plugin::begun`] made of a run: what it made at once, where it
-/// draws no tile again, or the run with its chunks still to go.
+/// draws no tile again, that it was cut as it was asked what it spends, or
+/// the run with its chunks still to go.
 enum Begun {
     Made(PluginMade),
+    Cut,
     Rendering(Rendering),
 }
 

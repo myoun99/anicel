@@ -230,8 +230,9 @@ pub unsafe extern "C" fn gpu_engine_plugin_reach(
 /// rectangle written is of the tiles drawn again ([`Since`]): the rest are
 /// as that run made them. The values and moment are as
 /// `gpu_engine_plugin_reach` takes them; each pixel's share is `share`,
-/// however many there are — for a plugin opened not to be cut, what its
-/// chunks are sized for alone.
+/// however many there are, or what the plugin says one spends where that
+/// is less (fx_wgsl's `Kernel::held`) — for a plugin opened not to be cut,
+/// what its chunks are sized for alone, whatever it says.
 ///
 /// 🚨WHY UNWAITED (card the-first-stroke-on-a-frame-come-to-runs-its-
 /// plugins-once, 관제 2026-11-25): `batched_then` in pace.rs has it — a run
@@ -313,7 +314,9 @@ pub unsafe extern "C" fn gpu_engine_plugin_render_read_unwaited(
             then(match ran {
                 None => None,
                 Some(Ok(made)) => Some(made),
-                Some(Err(Cut)) => fail(format!("the plugin spent each pixel's share of {share} and was cut")),
+                Some(Err(Cut)) => fail(format!(
+                    "the plugin spent what a pixel may — {share}, or what it says one spends where that is less — and was cut"
+                )),
             });
         });
     };
