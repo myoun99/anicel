@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/native/os_clipboard.dart';
+import 'package:anicel/src/native/windows_clipboard.dart';
 import 'package:anicel/src/services/media/dib_picture.dart';
 import 'package:anicel/src/services/media/package_picture.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -178,6 +179,18 @@ void main() {
 
     copyToTheClipboard({cfDib: redOverBlue});
     expect(clipboard.change, isNot(clipboard.ownChange));
+  });
+
+  test('🚨it is let go of, read and put alike — open, it keeps every other '
+      'program out', () {
+    copyToTheClipboard({cfDib: redOverBlue});
+    expect(readWindowsClipboardPicture(), isNotNull);
+    expect(theClipboardWasLeftOpen(), isFalse, reason: 'read');
+    expect(
+      putPictureOnWindowsClipboard(png: Uint8List(1), dib: redOverBlue),
+      isNotNull,
+    );
+    expect(theClipboardWasLeftOpen(), isFalse, reason: 'put');
   });
 
   test('read on a worker, where the app reads it', () async {

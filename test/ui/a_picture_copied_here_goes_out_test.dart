@@ -237,6 +237,26 @@ void main() {
     expect(clipboard.givenOut!.rgba, blue);
   });
 
+  test('🚨a copy whose picture takes long goes out before the one after it, '
+      'never over it', () async {
+    final outgoing = OutgoingPicture();
+    BrushStampImage dot(List<int> colour) => BrushStampImage(
+      id: '$colour',
+      width: 1,
+      height: 1,
+      rgba: Uint8List.fromList(colour),
+    );
+    final made = Completer<BrushStampImage?>();
+    outgoing.copied(() => made.future);
+    final first = outgoing.putOut();
+    outgoing.copied(() async => dot(blue));
+    final second = outgoing.putOut();
+    await pumpEventQueue();
+    made.complete(dot(red));
+    await Future.wait([first, second]);
+    expect(clipboard.givenOut!.rgba, blue);
+  });
+
   test('a copy taken while one goes out waits for the app to leave again', () async {
     final outgoing = OutgoingPicture();
     final made = Completer<BrushStampImage?>();

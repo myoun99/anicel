@@ -45,6 +45,10 @@ void copyToTheClipboard(Map<int, Uint8List> formats) {
   }
 }
 
+/// Whether this thread has the clipboard open still — which no other
+/// program's window could open then. It closes it.
+bool theClipboardWasLeftOpen() => _closeClipboard() != 0;
+
 /// Whether something stands on the clipboard as [format].
 bool clipboardHas(int format) => _isFormatAvailable(format) != 0;
 

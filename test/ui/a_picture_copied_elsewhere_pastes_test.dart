@@ -240,6 +240,23 @@ void main() {
     expect(rows(session), hasLength(stood + 1));
   });
 
+  testWidgets('🚨the button lights and dims as the OS says its clipboard '
+      'changed — nothing in the app moving', (tester) async {
+    final png = await picture(tester);
+    final session = await pump(tester);
+    await theMoveLands(tester, session);
+    await tester.pumpAndSettle();
+    expect(tester.binding.hasScheduledFrame, isFalse, reason: '⛔premise');
+    expect(pasteIsLit(tester), isFalse);
+
+    clipboard.copiedElsewhere(png);
+    await tester.pump();
+    expect(pasteIsLit(tester), isTrue);
+    clipboard.textCopiedElsewhere();
+    await tester.pump();
+    expect(pasteIsLit(tester), isFalse);
+  });
+
   testWidgets('the key pastes as the button does', (tester) async {
     final session = await pump(tester);
     final stood = rows(session).length;
