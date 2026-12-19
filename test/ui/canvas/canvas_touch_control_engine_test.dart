@@ -22,12 +22,14 @@ void main() {
       List<String> actions,
       List<CanvasViewport> viewports,
       List<(double, bool)> sizeDrags,
+      List<String> sizeDragEnds,
     })
   >
   pumpEngine(
     WidgetTester tester, {
     CanvasViewport? viewport,
     CanvasTouchDragAction? oneFingerAction,
+    bool Function()? strokeActive,
   }) async {
     // Opt INTO an engine-driven one-finger slot (the corpus baseline
     // pins draw = the engine stands down): keep any custom settings a
@@ -41,6 +43,7 @@ void main() {
     final actions = <String>[];
     final viewports = <CanvasViewport>[];
     final sizeDrags = <(double, bool)>[];
+    final sizeDragEnds = <String>[];
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -51,15 +54,158 @@ void main() {
             onBrushSizeDragStart: () {},
             onBrushSizeDragUpdate: (delta, {required snap}) =>
                 sizeDrags.add((delta, snap)),
-            onBrushSizeDragEnd: () {},
+            onBrushSizeDragEnd: () => sizeDragEnds.add('end'),
             oneFingerAction: oneFingerAction,
+            strokeActive: strokeActive ?? () => false,
             child: const SizedBox.expand(),
           ),
         ),
       ),
     );
-    return (actions: actions, viewports: viewports, sizeDrags: sizeDrags);
+    return (
+      actions: actions,
+      viewports: viewports,
+      sizeDrags: sizeDrags,
+      sizeDragEnds: sizeDragEnds,
+    );
   }
+
+  // I-114 ④: a stroke under way holds the view — from the wheel (it did)
+  // and from fingers. ↩️Every stroke let two fingers navigate, as a
+  // finger's has to: they take that one back. A pen's goes on drawing, and
+  // the view slid out from under it.
+  group('a pen\'s stroke has the glass', () {
+    var drawing = false;
+    setUp(() => drawing = false);
+
+    Future<TestGesture> finger(WidgetTester tester, Offset at) =>
+        tester.startGesture(at, kind: PointerDeviceKind.touch);
+
+    /// Two fingers laid, spread and lifted — a pinch; then one drawn along
+    /// — a flip.
+    Future<void> pinchThenFlip(WidgetTester tester) async {
+      final left = await finger(tester, const Offset(300, 200));
+      final right = await finger(tester, const Offset(360, 200));
+      await left.moveBy(const Offset(-60, 0));
+      await right.moveBy(const Offset(60, 0));
+      await tester.pump();
+      await left.moveBy(const Offset(-30, 0));
+      await right.moveBy(const Offset(30, 0));
+      await tester.pump();
+      await left.up();
+      await right.up();
+      final one = await finger(tester, const Offset(200, 200));
+      await one.moveBy(const Offset(60, 0));
+      await one.moveBy(const Offset(60, 0));
+      await tester.pump();
+      await one.up();
+      await tester.pump();
+    }
+
+    for (final hand in [PointerDeviceKind.stylus, PointerDeviceKind.mouse]) {
+      testWidgets('fingers laid beside a ${hand.name}\'s move nothing, and '
+          'once it has lifted they do', (tester) async {
+        final probes = await pumpEngine(tester, strokeActive: () => drawing);
+        final pen = await tester.startGesture(
+          const Offset(100, 100),
+          kind: hand,
+        );
+        drawing = true;
+        await pinchThenFlip(tester);
+        expect(probes.viewports, isEmpty);
+        expect(probes.actions, isEmpty);
+
+        await pen.up();
+        drawing = false;
+        await pinchThenFlip(tester);
+        expect(probes.viewports, isNotEmpty);
+        expect(probes.actions, isNotEmpty);
+      });
+    }
+
+    testWidgets('a palm that lay there first moves nothing either — its '
+        'gesture ends with the stroke\'s first step, and the next is a finger '
+        'laid anew', (tester) async {
+      final probes = await pumpEngine(tester, strokeActive: () => drawing);
+      final palm = [
+        await finger(tester, const Offset(400, 300)),
+        await finger(tester, const Offset(460, 300)),
+      ];
+      final pen = await tester.startGesture(
+        const Offset(100, 100),
+        kind: PointerDeviceKind.stylus,
+      );
+      drawing = true;
+      for (final finger in palm) {
+        await finger.moveBy(const Offset(40, 20));
+      }
+      await tester.pump();
+      await pen.up();
+      drawing = false;
+      for (final finger in palm) {
+        await finger.moveBy(const Offset(40, 20));
+      }
+      await tester.pump();
+      expect(probes.viewports, isEmpty);
+      expect(probes.actions, isEmpty);
+      for (final finger in palm) {
+        await finger.up();
+      }
+      await pinchThenFlip(tester);
+      expect(probes.viewports, isNotEmpty);
+      expect(probes.actions, isNotEmpty);
+    });
+
+    testWidgets('a size drag under way as the stroke begins is ended, not '
+        'left open', (tester) async {
+      final probes = await pumpEngine(tester, strokeActive: () => drawing);
+      final fingers = [
+        for (final x in [200.0, 260.0, 320.0])
+          await finger(tester, Offset(x, 300)),
+      ];
+      for (final finger in fingers) {
+        await finger.moveBy(const Offset(0, -30));
+      }
+      await tester.pump();
+      for (final finger in fingers) {
+        await finger.moveBy(const Offset(0, -10));
+      }
+      await tester.pump();
+      expect(probes.sizeDrags, isNotEmpty, reason: '⛔premise: it is sizing');
+      final told = probes.sizeDrags.length;
+
+      final pen = await tester.startGesture(
+        const Offset(100, 100),
+        kind: PointerDeviceKind.stylus,
+      );
+      drawing = true;
+      for (final finger in fingers) {
+        await finger.moveBy(const Offset(0, -10));
+      }
+      await tester.pump();
+      expect(probes.sizeDrags, hasLength(told));
+      expect(probes.sizeDragEnds, ['end']);
+      await pen.up();
+      for (final finger in fingers) {
+        await finger.up();
+      }
+      await tester.pump();
+      expect(probes.sizeDragEnds, ['end'], reason: 'once');
+    });
+
+    testWidgets('⛔a finger\'s own stroke does not: the second finger takes it '
+        'back and navigates', (tester) async {
+      final probes = await pumpEngine(tester, strokeActive: () => true);
+      // The pen was here, and has gone.
+      final pen = await tester.startGesture(
+        const Offset(100, 100),
+        kind: PointerDeviceKind.stylus,
+      );
+      await pen.up();
+      await pinchThenFlip(tester);
+      expect(probes.viewports, isNotEmpty);
+    });
+  });
 
   testWidgets('1-finger horizontal flip steps drawings; the late finger '
       'switches to ONE-FRAME steps (lock-then-modifier)', (tester) async {

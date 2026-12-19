@@ -411,6 +411,64 @@ void main() {
     await tester.pump();
   });
 
+  // I-114 ④: the wheel above, and the fingers the same.
+  testWidgets('two fingers under a pen\'s stroke move no view — and once it '
+      'has lifted, they do', (tester) async {
+    final (:session, :path) = await carrying(
+      tester,
+      directory,
+      writeCarriedPicture,
+    );
+    final (:slot, :ink) = await view(tester, session, path, allowed: true);
+    final overlay = tester.widget<ViewerInkOverlay>(
+      find.byType(ViewerInkOverlay),
+    );
+    final window = overlay.windows.single;
+    final middle =
+        tester.getTopLeft(find.byType(ViewerInkOverlay)) +
+        window.screenRect(overlay.viewport).center;
+    final view0 = slot.viewport.value;
+
+    Future<void> dragTwoFingers() async {
+      final fingers = [
+        for (final side in [-40.0, 40.0])
+          await tester.startGesture(
+            middle + Offset(side, 0),
+            kind: PointerDeviceKind.touch,
+          ),
+      ];
+      await tester.pump();
+      for (var step = 0; step < 4; step += 1) {
+        for (final finger in fingers) {
+          await finger.moveBy(const Offset(0, 12));
+        }
+        await tester.pump();
+      }
+      for (final finger in fingers) {
+        await finger.up();
+      }
+      await tester.pump();
+    }
+
+    final pen = await tester.startGesture(
+      middle,
+      kind: PointerDeviceKind.stylus,
+    );
+    await tester.pump();
+    await pen.moveTo(middle + const Offset(6, 4));
+    await tester.pump();
+    expect(session.brushInputActive.value, isTrue, reason: '⛔premise');
+    await dragTwoFingers();
+    expect(slot.viewport.value, view0, reason: 'a stroke holds the view');
+    expect(session.brushInputActive.value, isTrue, reason: 'and goes on');
+    await pen.up();
+    await tester.pump();
+    expect(ink.hasInkFor(window.plane! as CanvasSize, window.key), isTrue);
+
+    await dragTwoFingers();
+    expect(slot.viewport.value, isNot(view0), reason: 'the same two fingers');
+  });
+
   testWidgets('a hold the pen raised is let go when the switch goes off — '
       'after the frame, as a sheet lets go', (tester) async {
     final (:session, :path) = await carrying(
