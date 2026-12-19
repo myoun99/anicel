@@ -192,6 +192,17 @@ void main() {
       expect({for (final (x, _) in placesOf(cel)) x}, {-1, 0, 1});
     });
 
+    test('past the top edge too, inside the tiles the wall cuts', () {
+      final cel = bakePast(0, -100, PasteboardReach.quarter);
+
+      expect(pixelAt(cel, 5, -64), [5, 36, 7, 255], reason: 'picture 5, 36');
+      expect(
+        pixelAt(cel, 5, -65),
+        [0, 0, 0, 0],
+        reason: 'one row past the wall, in the tile it cuts',
+      );
+    });
+
     test('past the right and bottom edges too', () {
       final cel = bakePast(200, 200, PasteboardReach.quarter);
 
@@ -254,16 +265,16 @@ void main() {
       );
     }
 
-    /// [picture] standing at (4, 6), baked through [mask] — the cel it
-    /// lays, adopted.
-    BitmapSurface? bakeThrough(ClipStoredMask mask) {
+    /// [picture] standing at ([left], [top]), baked through [mask] — the
+    /// cel it lays, adopted.
+    BitmapSurface? bakeThrough(ClipStoredMask mask, {int left = 4, int top = 6}) {
       final stored = picture();
       final laid = clipCelLaid(
         stored.attribute,
         stored.blocks,
         (
-          left: 4,
-          top: 6,
+          left: left,
+          top: top,
           wall: const CanvasSize(
             width: 300,
             height: 200,
@@ -298,6 +309,22 @@ void main() {
         reason: 'left of the mask its fill shows all',
       );
       expect(pixelAt(cel, 80, 30), [76, 24, 7, 255], reason: 'right of it');
+    });
+
+    test('where the picture reaches past the wall, still where the mask '
+        'stands', () {
+      final cel = bakeThrough(
+        mask(left: 10, top: 20, coverage: (x, y) => x < 32 ? 0 : 128),
+        left: -30,
+        top: -20,
+      )!;
+
+      expect(pixelAt(cel, 12, 25), [0, 0, 0, 0], reason: 'the mask\'s (2, 5)');
+      expect(
+        pixelAt(cel, 50, 30),
+        [80, 50, 7, 128],
+        reason: 'the mask\'s (40, 10) halves it — picture 80, 50',
+      );
     });
 
     test('a mask wider than it is tall stops at its own last row', () {
