@@ -683,8 +683,8 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
   }
 }
 
-/// The current sheet playhead frame: the playing local frame during
-/// playback, the editing playhead otherwise — and, since F-90, a live
-/// scrub's parked frame inside the cut the sheet prints.
+/// The current sheet playhead frame: the one the playhead is drawn on —
+/// the frame the canvas shows, as on the timeline
+/// ([PlayheadCursors.cutFrame]).
 int _resolvePlayheadFrame(EditorSessionManager session) =>
-    session.cutUnderPlayhead.localFrame;
+    session.playheadCursors.cutFrame.value;

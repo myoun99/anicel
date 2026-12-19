@@ -491,6 +491,10 @@ sealed class ScreenTexture with _DrawsAhead {
   /// up.
   int get shownAsked => _frames.shown?.asked ?? 0;
 
+  /// Whether a frame asked for is on its way up: being drawn, or waiting
+  /// for a surface to be drawn on ([_surfaceTaken]).
+  bool get comesUp => _frames.laying != null || _waitsForASurface;
+
   /// Since the draw of the frame begun last began, and how long that draw
   /// took ([upMicros]).
   final Stopwatch _sinceItsDraw = Stopwatch();
@@ -698,6 +702,9 @@ sealed class ScreenTexture with _DrawsAhead {
   /// Whether a surface the next frame can be drawn on is taken — else it
   /// waits for one ([ScreenTurns]).
   bool _surfaceTaken();
+
+  /// Whether it waits for one so.
+  bool get _waitsForASurface;
 
   /// [draw] onto the surface taken.
   void _draw(void Function(GpuSurface next) draw);
@@ -968,6 +975,9 @@ final class _AlternatedTextures extends ScreenTexture {
   }
 
   @override
+  bool get _waitsForASurface => _waiting.contains(this);
+
+  @override
   void _draw(void Function(GpuSurface next) draw) => draw(_surfaces[_next]);
 
   @override
@@ -1126,6 +1136,9 @@ final class _SurfaceTexture extends ScreenTexture {
   // One surface, read back by a test: nothing of Flutter's reads it.
   @override
   bool _surfaceTaken() => true;
+
+  @override
+  bool get _waitsForASurface => false;
 
   @override
   void _draw(void Function(GpuSurface next) draw) {

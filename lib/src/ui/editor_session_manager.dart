@@ -28,6 +28,7 @@ import '../services/persistence/app_memory_settings.dart';
 import '../models/app_input_settings.dart';
 import 'session/drags/media_placement_drag.dart';
 import 'canvas/after_frame_once.dart';
+import 'canvas/frame_on_canvas.dart';
 import 'session/attach_fx_confirm.dart';
 import 'session/canvas_adjust.dart';
 import 'session/unread_cels_read_again.dart';
@@ -403,7 +404,8 @@ class EditorSessionManager extends ChangeNotifier
     // after the cut follow above, so a tick that crosses into another cut
     // is answered against the cut it landed in. A scrub move fires the
     // editing cursor WITHOUT a session notify, so [playheadMoved], which
-    // carries it, is what keeps the playhead glued to the pointer.
+    // carries it, is what takes the playhead after the pointer — as the
+    // canvas shows each frame it goes to ([PlayheadCursors]).
     playhead.addListener(playheadCursors.sync);
     playheadMoved.addListener(playheadCursors.sync);
     addListener(playheadCursors.sync);
@@ -2179,6 +2181,7 @@ class EditorSessionManager extends ChangeNotifier
     () => removeListener(playheadCursors.sync),
     () => PlayheadTrace.unfollow(_playheadNow),
     playheadCursors.dispose,
+    frameOnCanvas.dispose,
     // The guard in [_hydrateShownMovieCels] is the belt and this the braces
     // — the same pair as the lane range above.
     () => editingFrameCursor.removeListener(_hydrateShownMovieCels),
@@ -2478,7 +2481,12 @@ class EditorSessionManager extends ChangeNotifier
     selection: this,
     timeline: this,
     playbackRig: playbackRig,
+    canvas: frameOnCanvas,
   );
+
+  /// The screen the canvas shows its frame on: what is drawn by the
+  /// playhead is drawn for the frame up there ([FrameOnCanvas]).
+  final FrameOnCanvas frameOnCanvas = FrameOnCanvas();
 
   // ── the editing canvas: its own object, in its own file ─────────────
   //

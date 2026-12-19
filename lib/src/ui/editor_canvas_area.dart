@@ -87,6 +87,7 @@ import 'canvas/guide_overlay.dart';
 import 'canvas/canvas_layer_stack_view.dart';
 import 'canvas/canvas_look.dart';
 import 'canvas/row_transform_box.dart';
+import 'canvas/shown_with_the_picture.dart';
 import 'editor_session_manager.dart';
 import 'playback/camera_shot.dart';
 import 'playback/canvas_track_stack_view.dart';
@@ -167,6 +168,7 @@ typedef _TrackStackMount = ({
   List<TrackStackContribution> Function(int globalFrame) positionsOf,
   bool cameraView,
   TrackStackRun? run,
+  TrackStackStands? stands,
   Key key,
 });
 
@@ -790,6 +792,10 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     positionsOf: session.rowSpans.trackStackContributionsAt,
     cameraView: ofTheRun && widget.cameraViewEnabled.value,
     run: ofTheRun ? (frameIsThere: session.playbackRig.frameIsThere) : null,
+    stands: (
+      canvas: session.frameOnCanvas,
+      stand: () => session.playheadCursors.stand,
+    ),
     key: const ValueKey<String>('canvas-track-stack-view'),
   ));
 
@@ -805,6 +811,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     positionsOf: (_) => partners,
     cameraView: throughCamera,
     run: null,
+    stands: null,
     key: const ValueKey<String>('canvas-ol-partner'),
   );
 
@@ -846,6 +853,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       cameraPoseOf: session.camera.cameraPoseForCut,
       cameraLanding: session.camera.shotLanding,
       run: mount.run,
+      stands: mount.stands,
       viewport: viewport,
       background: session.playbackRig.paperShown,
       backdropArgb: planes.backdrop.argb,

@@ -38,6 +38,7 @@ import '../canvas/canvas_layer_stack_view.dart'
         StackedScreen,
         pluginStepsOf,
         waitsForItsSteps;
+import '../canvas/frame_on_canvas.dart';
 import '../canvas/picture_up_view.dart';
 import '../canvas/shown_cels.dart' show ShownCels;
 import '../canvas/viewport_canvas_transform.dart' show landedViewport;
@@ -127,6 +128,7 @@ class FramePictureView extends StatefulWidget {
     this.ground,
     this.cutAtCanvas,
     this.carriesTheOverlays = false,
+    this.stood,
     this.placedOnPanel,
     this.over = const [],
     this.around,
@@ -249,6 +251,13 @@ class FramePictureView extends StatefulWidget {
   /// through, with every other picture laid there: they go up together
   /// (관제 11-16 (ㄱ) 「덮는 어니언 = 묶는다」, F-673).
   final bool carriesTheOverlays;
+
+  /// Where the playhead stands for the frame this view shows, where that is
+  /// the canvas's frame: what is drawn by the playhead is drawn as it goes
+  /// up on this view's screen ([FrameOnCanvas]) — seen through a camera or
+  /// through none, so ⛔not one question with [carriesTheOverlays]. Null
+  /// for every other view.
+  final CanvasStand? stood;
 
   /// Whether its frames are drawn by the walk over the screens' tiles, as
   /// the print it stands for is (`frame_shots.dart`), rather than from the
@@ -1707,6 +1716,7 @@ class _FramePictureViewState extends State<FramePictureView>
     overlays: widget.carriesTheOverlays
         ? PictureUpViewScope.maybeOf(context)
         : null,
+    stood: widget.stood,
     together: PictureUpViewScope.togetherOf(context),
     // The canvas's own picture — on its paper: the editing canvas's frame,
     // the film's stage — is handed on where one screen takes another's
@@ -1805,7 +1815,8 @@ _ScreenHolds _holdsOver((int, int) sides, Rect panel) {
 }
 
 /// What a frame of a view's screen was drawn for: the cut whose canvas it
-/// is, the view it was drawn through and the panel's own
+/// is and where the playhead stood for it ([FramePictureView.stood]), the
+/// view it was drawn through and the panel's own
 /// ([_FrameScreen.panelsView]), as every painter under them snaps them
 /// ([renderSnappedViewport]), the texel of the screen the view's corner
 /// stood on, and where the box lay on the panel, where the panel's view
@@ -1813,6 +1824,7 @@ _ScreenHolds _holdsOver((int, int) sides, Rect panel) {
 /// panel's.
 typedef _DrawnFor = ({
   CutId cut,
+  Object? stand,
   CanvasViewport viewport,
   CanvasViewport panel,
   (int, int) corner,
@@ -1838,6 +1850,7 @@ class _FrameScreen extends LeafRenderObjectWidget {
     required this.together,
     required this.leftUp,
     required this.placedOnPanel,
+    this.stood,
     this.over = const [],
     this.around,
     this.drawnAsItsPrint = false,
@@ -1878,6 +1891,9 @@ class _FrameScreen extends LeafRenderObjectWidget {
   /// The clock of what is drawn over the canvas, where this box carries it
   /// ([FramePictureView.carriesTheOverlays]).
   final PictureUpView? overlays;
+
+  /// [FramePictureView.stood].
+  final CanvasStand? stood;
 
   /// What its frames go up together with: the canvas's other pictures.
   final PicturesUpTogether? together;
@@ -1937,7 +1953,8 @@ class _FrameScreen extends LeafRenderObjectWidget {
 /// (「어긋나는거 ok」): that is a picture made again under a box that
 /// follows the hand. A pan makes nothing again — the same picture, seen
 /// from another place (관제 2026-11-15).
-class _RenderFrameScreen extends RenderBox implements StandingPicture {
+class _RenderFrameScreen extends RenderBox
+    implements StandingPicture, CanvasFrameScreen {
   _RenderFrameScreen(
     this._view, {
     required bool windowed,
@@ -1986,6 +2003,34 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// The view of the frame up the clock was last told of.
   CanvasViewport? _toldUp;
 
+  /// Where the playhead stands for the frame this box was handed last, and
+  /// the canvas it shows it on ([FramePictureView.stood]).
+  CanvasStand? _stood;
+
+  /// Whether this box has painted since it was handed [_stood].
+  bool _paintedForIt = false;
+
+  /// Whether the paint that drew last could not lay its frame yet
+  /// ([FrameKernelsToCome]).
+  bool _refused = false;
+
+  @override
+  Object? get standHanded => _stood?.stand;
+
+  @override
+  Object? get standUp => _frameStanding?.stand;
+
+  /// ⚠️A draw asked of a box no paint has come to since it was handed the
+  /// frame is none to wait for: where the box is off the screen no paint
+  /// comes, and the playhead would stand for ever.
+  @override
+  bool get isOnItsWay =>
+      _seen.standsIn ||
+      _refused ||
+      (_drawAsked && _paintedForIt) ||
+      (_shownThrough.texture?.comesUp ?? false) ||
+      !(_view._handed?.shows ?? true);
+
   /// What its frames go up together with: the canvas's other pictures.
   PicturesUpTogether? _together;
 
@@ -2027,7 +2072,11 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// ([ScreenTexture.putUp]), so the frame that shows it draws them with
   /// it. ⛔Not at each frame up: a stroke puts one up a frame, all of one
   /// view, and its overlays would be built again with nothing moved.
+  ///
+  /// And what is drawn by the playhead ([FrameOnCanvas]), which hears of
+  /// each frame up: whose it is, not how it is seen.
   void _tellTheOverlays() {
+    _stood?.canvas.moved();
     final shownFor = _shownFor();
     final up = shownFor == null ? null : _upThrough(shownFor);
     if (up == _toldUp) {
@@ -2279,6 +2328,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       }
       _overlays = screen.overlays;
     }
+    _takeTheStand(screen.stood);
     _together = screen.together;
     _seen.leftUp = screen.leftUp;
     // Where the panel lies over a window moves what it holds, not what is
@@ -2299,6 +2349,21 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       rebindListener(_repaint, screen.repaint, markNeedsPaint);
     }
     _repaint = screen.repaint;
+  }
+
+  /// Takes [stood] for where the playhead stands for the frame handed —
+  /// telling the canvas, where the frame up may be its picture already:
+  /// nothing is drawn for it then ([CanvasFrameScreen.isOnItsWay]).
+  void _takeTheStand(CanvasStand? stood) {
+    if (!identical(stood?.stand, _stood?.stand)) {
+      _paintedForIt = false;
+    }
+    if (attached && !identical(stood?.canvas, _stood?.canvas)) {
+      _stood?.canvas.letGoOf(this);
+      stood?.canvas.shownOn(this);
+    }
+    _stood = stood;
+    stood?.canvas.moved();
   }
 
   CanvasViewport? _viewportOrNull;
@@ -2355,6 +2420,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     _repaint?.addListener(markNeedsPaint);
     appEngineGetsReady.addListener(markNeedsPaint);
     _overlays?.carriedBy(this);
+    _stood?.canvas.shownOn(this);
     _shownThrough.start();
     // A box put back — moved under another parent, laid out with the
     // constraints it had — is not resized, and asks for its texture here
@@ -2373,6 +2439,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     _repaint?.removeListener(markNeedsPaint);
     appEngineGetsReady.removeListener(markNeedsPaint);
     _overlays?.letGoOf(this);
+    _stood?.canvas.letGoOf(this);
     _seen.leaveWhatIsUp();
     super.detach();
   }
@@ -2484,6 +2551,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       :viewport,
       corner: (cornerX, cornerY),
       cut: _,
+      stand: _,
       :panel,
       :laidAt,
     ) = drawnFor;
@@ -2527,6 +2595,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// drawn for.
   _DrawnFor _drawnFor((int, int) corner) => (
     cut: _cut,
+    stand: _stood?.stand,
     viewport: landedViewport(_viewport, _devicePixelRatio, _landing),
     panel: landedViewport(
       _panelsView,
@@ -2743,6 +2812,11 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
         : (layer: _shownThrough.standing(_placeAt(offset)), refused: false);
     for (final view in _feedsLaid) {
       view._waitsAtPaint(refused: refused);
+    }
+    _paintedForIt = true;
+    if (drawAsked) {
+      _refused = refused;
+      _stood?.canvas.moved();
     }
     _tellTheTrace();
     if (_seen.ownUp) {

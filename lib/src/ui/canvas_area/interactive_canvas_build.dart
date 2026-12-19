@@ -1037,6 +1037,10 @@ class _InteractiveCanvasBuild {
       // step to, where the ghosts lie in place.
       drawnLive: drawnLive,
       carriesTheOverlays: panelsView == null,
+      stood: (
+        canvas: session.frameOnCanvas,
+        stand: session.playheadCursors.stand,
+      ),
       around: _state._laidWith(planes, (
         canvasSize: _canvasSize,
         shot: shot,
@@ -1202,13 +1206,19 @@ class _InteractiveCanvasBuild {
   /// tools ([_controls]). It follows a drag, and a run the canvas plays,
   /// itself ([_followingDragAndRun]): the tags, the fade and the frame are
   /// asked afresh at each of its builds.
+  ///
+  /// On the screen it changes frames with the picture under it
+  /// ([ShownWithThePicture]), as the row's box does.
   Widget _overlay(
     BuildContext context,
     CanvasViewport viewport,
     _HostFrame frame,
-  ) => _followingDragAndRun(
-    frame.session,
-    (context) => _overlayStack(context, viewport, frame),
+  ) => ShownWithThePicture(
+    waits: frame.session.playheadCursors.waitsForThePicture,
+    child: _followingDragAndRun(
+      frame.session,
+      (context) => _overlayStack(context, viewport, frame),
+    ),
   );
 
   /// The cut's guides, and the layer their handles are pressed on while
@@ -1342,27 +1352,30 @@ class _InteractiveCanvasBuild {
     BuildContext context,
     CanvasViewport viewport,
     _HostFrame frame,
-  ) => Stack(
-    fit: StackFit.expand,
-    children: [
-      ListenableBuilder(
-        listenable: Listenable.merge([
-          frame.session.canvasAdjust,
-          CameraPathSettings.settings,
-        ]),
-        builder: (context, _) =>
-            _canvasAdjust(context, viewport, frame) ??
-            _followingDragAndRun(
-              frame.session,
-              (context) => _rowBox(viewport, frame),
-            ),
-      ),
-      UnreadCelsPill(
-        session: frame.session,
-        viewport: viewport,
-        canvasSize: _canvasSize,
-      ),
-    ],
+  ) => ShownWithThePicture(
+    waits: frame.session.playheadCursors.waitsForThePicture,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        ListenableBuilder(
+          listenable: Listenable.merge([
+            frame.session.canvasAdjust,
+            CameraPathSettings.settings,
+          ]),
+          builder: (context, _) =>
+              _canvasAdjust(context, viewport, frame) ??
+              _followingDragAndRun(
+                frame.session,
+                (context) => _rowBox(viewport, frame),
+              ),
+        ),
+        UnreadCelsPill(
+          session: frame.session,
+          viewport: viewport,
+          canvasSize: _canvasSize,
+        ),
+      ],
+    ),
   );
 
   /// What is adjusted on the canvas, when it is open on the cut this canvas
