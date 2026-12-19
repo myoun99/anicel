@@ -1594,8 +1594,15 @@ final _bodies = cloneBodies('lib');
 /// — `applyMaskToAlpha | eachRgbaRow` (71%): a mask's bake over a picture
 /// held whole. No picture a file holds is held whole any more, so the bake
 /// is a row's alone (`applyMaskToAlphaRow`).
+///
+/// 195 → 190 (2026-12-20, directory-without-cels). 🔬`near_clones.dart
+/// --top 400` on the lane over master (`ce41a92f1`): six gone, one added —
+/// `looksLikeConform`, `_startsLikePng` and `looksLikePsdBytes`, each beside
+/// the other two and beside `listsMatch` (73–88%), ask `bytesAreAt` now; it
+/// is the one added, beside `listsMatch` (75%): two lists equal throughout
+/// is another question than one standing in the other at a place.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 195;
+  const ceiling = 190;
 
   test(
     'near-miss copies across bodies do not grow past their count',
