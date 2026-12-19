@@ -23,8 +23,8 @@ pub(super) fn sweep() -> Vec<i16> {
             };
             let (at, whole) = (at as f64, SWEEP as f64);
             let turns = 0.01 * at + (0.1 - 0.01) * at * at / (2.0 * whole);
-            let swell = (1.0 - (TAU * at / whole).cos()) / 2.0;
-            (12_000.0 * swell * (TAU * turns).sin()) as i16
+            let swell = (1.0 - libm::cos(TAU * at / whole)) / 2.0;
+            (12_000.0 * swell * libm::sin(TAU * turns)) as i16
         })
         .collect()
 }
@@ -72,7 +72,7 @@ mod tests {
     fn what_is_not_the_sweep_is_no_answer() {
         assert_eq!(heard_late(&[]), None, "nothing came back");
         assert_eq!(heard_late(&vec![0.0; FRAMES]), None, "silence");
-        let tone: Vec<f32> = (0..FRAMES).map(|at| (at as f32 * 0.2).sin() * 9000.0).collect();
+        let tone: Vec<f32> = (0..FRAMES).map(|at| libm::sinf(at as f32 * 0.2) * 9000.0).collect();
         assert_eq!(heard_late(&tone), None, "a tone that stands still");
         assert_eq!(heard_late(&heard(MOST + 600, 1.0)), None, "later than any front");
     }
