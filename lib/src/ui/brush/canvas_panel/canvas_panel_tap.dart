@@ -388,7 +388,7 @@ class _CanvasPanelTap {
   /// artwork, and was carried back out through the pose; read by the panel
   /// it is on the canvas to begin with.
   void Function(CanvasPoint point)? eyedropperPick() {
-    final sample = _state.widget.sampleColorAt;
+    final sample = _state._colourAt;
     final pick = _state.widget.onEyedropperPick;
     if (sample == null || pick == null) {
       return null;

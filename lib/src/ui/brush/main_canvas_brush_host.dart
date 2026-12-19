@@ -18,7 +18,6 @@ import '../../models/brush_dab.dart';
 import '../../models/brush_frame_key.dart';
 
 import '../../models/brush_history_policy.dart';
-import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
 import '../../models/drawing_guide.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardSize;
@@ -30,6 +29,7 @@ import '../../services/command.dart';
 import '../../services/brush_frame_edit_session_store.dart';
 import '../../services/brush_frame_store.dart';
 import '../../services/brush_frame_editing_coordinator.dart';
+import '../../services/canvas_color_sampler.dart' show CanvasColourSampler;
 import '../../services/canvas_selection.dart' show SelectionMaskOptions;
 import '../../services/canvas_flood_fill.dart' show FillRange, FillRangeAt;
 import '../../services/canvas_selection_region.dart';
@@ -276,7 +276,7 @@ class MainCanvasBrushHost extends StatefulWidget {
 
   /// Forwarded to [BrushCanvasPanel]: the P5 eyedropper's composite sampler
   /// and pick handlers, and the P6 fill dab builder.
-  final int? Function(CanvasPoint point)? sampleColorAt;
+  final CanvasColourSampler? sampleColorAt;
 
   /// R28 #9 pass-through: the canvas paper (project) and the pasteboard,
   /// with their commit handlers.

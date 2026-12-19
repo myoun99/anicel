@@ -32,6 +32,7 @@ import '../../services/brush_stroke_blend.dart'
     show bitmapSurfaceRegionPixels;
 import '../../services/brush_stroke_commit_data.dart';
 import '../../services/undo_surface_snapshot.dart';
+import '../../services/wait_window.dart' show StepUnderWay;
 import '../../models/layer_effect.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/bitmap_tile.dart';
@@ -44,6 +45,8 @@ import '../../models/brush_dab_sequence.dart';
 import '../../models/brush_edit_canvas_input_settings.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/dirty_region.dart';
+import '../../services/canvas_color_sampler.dart'
+    show CanvasColourSampler, HeldCels;
 import '../../services/canvas_selection.dart';
 import '../../services/canvas_selection_paint_clip.dart';
 import '../../services/canvas_read_source.dart';
@@ -77,6 +80,7 @@ import '../../services/cache_invalidation_executor.dart';
 import '../../services/history_manager.dart';
 import '../canvas/bitmap_surface_painter.dart';
 import '../canvas/active_stroke_overlay.dart';
+import '../canvas/a_row_as_it_is_held.dart';
 import '../canvas/canvas_selection_layer.dart';
 import '../canvas/canvas_touch_contacts.dart' show CanvasTouchContacts;
 import '../widgets/ellipsis_text.dart';
@@ -131,7 +135,8 @@ import '../canvas/selection_drag.dart'
         guideCarriesOf;
 import '../../services/layer_pose_paint.dart';
 import '../../services/pen_tips_made_ahead.dart';
-import '../../services/layer_pose_matrix.dart' show placedRectBounds;
+import '../../services/layer_pose_matrix.dart'
+    show placedRectBounds, placementUndone;
 import 'brush_canvas_defaults.dart';
 import 'brush_tool_state.dart';
 import 'temporary_tool.dart' show ToolHoldMemory;
@@ -933,7 +938,7 @@ class BrushCanvasPanel extends StatefulWidget {
 
   /// Samples the VISIBLE composite color at a canvas point (P5); null
   /// disables the eyedropper tool and Alt-picks.
-  final int? Function(CanvasPoint point)? sampleColorAt;
+  final CanvasColourSampler? sampleColorAt;
 
   /// R28 #9: the surface colors and their commit handlers. The paper is
   /// the PROJECT's (it goes out in exports); the pasteboard is the working
@@ -1026,9 +1031,10 @@ class BrushCanvasPanel extends StatefulWidget {
 
   /// The app's one memory of a tool held — by a key, a mapped button, the
   /// pen's tail — and of what it sprang from ([ToolHoldMemory]): a tool in
-  /// hand only while it is held is not a tool put down, so the trace and
-  /// the range held for a gradient stay through it. Null = no hold reaches
-  /// this host, and every tool that comes is put down.
+  /// hand only while it is held is not a tool put down, so what the one put
+  /// down holds open stays through it ([_BrushCanvasPanelState._putDown]).
+  /// Null = no hold reaches this host, and every tool that comes is put
+  /// down.
   final ToolHoldMemory? toolHold;
 
   /// PEN-7b: control-mode touch slots — the flip action funnel and the
@@ -1711,8 +1717,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// the first CHANGE, and a lazy one would take the new brush as the old.
   late (CanvasTool, CanvasShapeKind?) _builtFor;
 
-  /// The tool and shape last PUT DOWN in hand — what the open trace and a
-  /// range held for a gradient belong to. A tool in hand only while it is
+  /// The tool and shape last PUT DOWN in hand — what the open trace, a
+  /// range held for a gradient, the transform box and the text in hand
+  /// belong to, and so whose layer the deck mounts
+  /// ([_CanvasPanelSelection.selectionLayerMounted],
+  /// [_CanvasPanelText.layerMounted]). A tool in hand only while it is
   /// held ([BrushCanvasPanel.toolHold]) puts nothing down: under a live
   /// hold this stays as it was ([_followStructure]) — ⛔not read off the
   /// brush then, which a sheet hands as none under a tool it does not run —
@@ -1723,8 +1732,97 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// 「누르는 동안만 바뀌는 도구는 내려놓기가 아니다 — 범위 · 다각형이 남는다」.
   /// Alt tapped alone over a held range brought the eyedropper and took it
   /// back, and the range went with that switch: the next drag picked a new
-  /// range instead of laying the gradient.
+  /// range instead of laying the gradient. ↩️The layers were mounted by the
+  /// tool in hand, so that same tap took an open box's layer away and
+  /// landed the box — and a text being typed with it (card
+  /// an-alt-tap-lands-an-open-transform-box).
   late (CanvasTool, CanvasShapeKind?) _putDown;
+
+  /// The tool and shape whose layer the deck mounts: the one put down
+  /// ([_putDown]) — or, while a shape is asked of the canvas, the one that
+  /// traces it ([_brush]), whatever is in hand or held.
+  (CanvasTool, CanvasShapeKind?) get _standing => _shapeAsked == null
+      ? _putDown
+      : BrushCanvasPanel.structureOf(_brush);
+
+  /// [layer], that of the tool that stands ([_standing]), hearing the
+  /// pointer while that tool is the one in hand: under a hold it stands,
+  /// drawn, and every press is the held tool's.
+  ///
+  /// ⚠️Read at the build, not at the hit test: the held tool's own layer
+  /// comes with the same build, so there is no moment a press falls through
+  /// both to the drawing view.
+  Widget _heardInHand(Widget layer) =>
+      IgnorePointer(ignoring: _brush.tool != _standing.$1, child: layer);
+
+  /// Whether a mark may begin on the cel this panel stands on
+  /// ([_anEditMayBegin]). What is open over the cel lands first — the
+  /// transform box, the text in hand — and the mark goes on the cel as that
+  /// leaves it: a tool PICKED landed it as it came (F-615-Q2), so only one
+  /// that is held, the eraser of the pen's tail or of a button, finds
+  /// anything open here (「누르는 동안 쥔 도구로 캔버스를 눌렀을 때는 그
+  /// 도구의 일이 먼저다」, the cost 유저 took with
+  /// a-lone-alt-tap-leaves-the-held-range-deaf-Q1).
+  ///
+  /// 🗣️F-615-Q1 (유저 2026-11-19, 「누름은 착지만」): a box over a range
+  /// lands behind the wait window, which takes the pointer — that press has
+  /// landed it, and marks nothing.
+  bool _aMarkMayBegin() {
+    if (widget.selectionCommands case final selection? when selection.isOpen) {
+      selection.landPendingMoveThen(() {});
+      StepUnderWay.instance.settle();
+      if (selection.isOpen) {
+        return false;
+      }
+    }
+    _text.tool.confirm();
+    return _anEditMayBegin();
+  }
+
+  /// [BrushCanvasPanel.sampleColorAt] with the cels as this panel shows
+  /// them ([_celsAsShown]) — null where nothing samples.
+  int? Function(CanvasPoint point)? get _colourAt =>
+      switch (widget.sampleColorAt) {
+        null => null,
+        final sample => (point) => sample(point, _celsAsShown()),
+      };
+
+  /// The cels this panel draws itself, as it draws them — read off what it
+  /// hands the composite: the row in hand's painter with what floats over
+  /// it (a lift's float, the text in hand), and the rows held beside it
+  /// ([_rowsHeldBeside]).
+  ///
+  /// The row's colour keys are none here: its chain runs over the pixel a
+  /// pick reads, as over a stored cel's.
+  ///
+  /// ⚠️What floats is asked of a row as the pick comes to it, not of every
+  /// row held: a row that shows its landing makes the first one waited
+  /// ([_CanvasPanelLift.landingShownOn], H108), and one whose eye is off
+  /// has made none.
+  HeldCels _celsAsShown() {
+    RowFloat? floating(BrushFrameKey key, SelectionFloatPaint? float) =>
+        float?.shownOn(const [], canvasToRow: _lift.canvasToRowOf(key));
+    final own = widget.coordinator?.activeFrameKey;
+    final painter = _memoActiveSurfacePainter;
+    final beside = {
+      for (final MapEntry(:key, :value) in _rowsHeldBeside().entries)
+        key.cel: (key: key, held: value),
+    };
+    return (row, cel) {
+      if (own != null && painter != null && own.cel == (row, cel)) {
+        return shownWith(
+          painter.surface,
+          painter.floatsOver(floating(own, _selectionFloat.value)),
+        );
+      }
+      return switch (beside[(row, cel)]) {
+        null => null,
+        (:final key, :final held) => shownWith(held.surface, [
+          ?floating(key, held.float?.value),
+        ]),
+      };
+    };
+  }
 
   /// A brush change reaches the tree only when the tool or its shape moved.
   void _handleBrushChanged() {
@@ -1776,17 +1874,6 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     _rangeHold.now?.letGo();
     if (_followStructure() && mounted) {
       setState(() {});
-    }
-  }
-
-  /// [BrushCanvasPanel.onTemporaryToolRelease] for everything under this
-  /// panel that holds a tool. A hold let go with its tool KEPT (the
-  /// mapping's 「keep」) is a switch, the tool it held put down — and no
-  /// brush change says so, the tool being in hand already.
-  void _releaseHeldTool({required bool keep}) {
-    widget.onTemporaryToolRelease?.call(keep: keep);
-    if (keep) {
-      _followStructure();
     }
   }
 
@@ -2431,6 +2518,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
 
   Positioned _selectionLayer() {
     return Positioned.fill(
+      // Keyed: a tool held lays its own layer under this one, and a box
+      // open here must not lose its State as that comes and goes.
+      key: const ValueKey<String>('the-selection-layers-place'),
       // A range held for its gradient takes the next press, whatever this
       // layer would trace with it (I-160-Q5 「그냥 클릭시작하면 조작임」): the
       // drawing view under it drags the gradient. ⚠️Asked AT THE HIT TEST,
@@ -2440,7 +2530,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         admits: (_) => !_aRangeIsHeld,
         // What a lift takes up is heard here as well as at the panel's
         // build ([BrushCanvasPanel.transformCelsUnderfootChanges], F-564).
-        child: _asideForTheContent(ListenableBuilder(
+        child: _heardInHand(_asideForTheContent(ListenableBuilder(
         listenable: Listenable.merge([
           widget.transformCelsUnderfootChanges,
           _viewShownMoves,
@@ -2458,7 +2548,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
             ) => CanvasSelectionLayer(
               tool: _shapeAsked != null
                   ? CanvasSelectionTool.drawMask
-                  : switch (_brush.tool) {
+                  : switch (_standing.$1) {
                 CanvasTool.move =>
                   CanvasSelectionTool
                       .move,
@@ -2484,7 +2574,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
               // to enumerate the
               // other.
               shapeKind:
-                  _brush.activeShapeKind ??
+                  _standing.$2 ??
                   CanvasShapeKind
                       .rect,
               onShapeCommitted:
@@ -2594,7 +2684,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
               antsTold: _antsTold,
             ),
         ),
-      ))),
+      )))),
     );
   }
 
@@ -2639,14 +2729,12 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       inputSettings: _inputSettingsNow,
       viewport: _viewportState._viewport,
       onPressNeedsCel: widget.onPressNeedsCel,
-      anEditMayBegin: _anEditMayBegin,
+      anEditMayBegin: _aMarkMayBegin,
       markMakesItsOwnCel: widget.markMakesItsOwnCel,
       // The pen's tail and a button mapped to the eraser — the holds that
       // DRAW. A held pick and the history verbs are [_mappedButtons]'.
       onTemporaryToolHold: widget.onTemporaryToolHold,
-      onTemporaryToolRelease: widget.onTemporaryToolRelease == null
-          ? null
-          : _releaseHeldTool,
+      onTemporaryToolRelease: widget.onTemporaryToolRelease,
       toolHolds: _toolHolds,
       onSourceStrokeCommitted: _handleSourceStrokeCommitted,
       // R22-A: the FILL tool runs through the view's stroke pipeline

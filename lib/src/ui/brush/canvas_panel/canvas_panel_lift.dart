@@ -78,6 +78,12 @@ class _CanvasPanelLift {
     };
   }
 
+  /// What takes a float of [key]'s cel — on the canvas — into its row: the
+  /// placement the lift crossed out through, undone. Null where the two are
+  /// one, or nothing of the cel is lifted.
+  Matrix4? canvasToRowOf(BrushFrameKey key) =>
+      placementUndone(_session?.celOf(key)?.placement);
+
   /// The cels a confirm of the open session lands on: the ones it lifted,
   /// and every one the ladder names beside them
   /// ([_ConfirmRange.landingsPerCel]) — as their keys spell them, a cel

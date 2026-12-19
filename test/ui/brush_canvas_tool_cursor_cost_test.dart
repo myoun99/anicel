@@ -98,7 +98,7 @@ void main() {
                 availableFrameKeys: frameKeys,
                 cacheInvalidationSink: BrushEditCacheInvalidationSink(),
                 brushToolState: brush,
-                sampleColorAt: (_) => 0x336699,
+                sampleColorAt: (_, _) => 0x336699,
                 onEyedropperPick: (_) {},
                 viewportUnderlayBuilder: (context, viewport, painter, _) =>
                     CustomPaint(

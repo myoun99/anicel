@@ -21,6 +21,7 @@ import 'package:anicel/src/ui/canvas/canvas_view_hold.dart';
 import 'package:anicel/src/ui/input/control_press_claim.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
 
+import '../helpers/a_hold_over.dart';
 import '../helpers/brush_canvas_fixture.dart';
 import '../helpers/device_viewport.dart';
 import '../helpers/placement_reading.dart';
@@ -1487,11 +1488,7 @@ class _Shell {
     final brush = ValueNotifier(BrushToolState.defaults.copyWith(tool: tool));
     addTearDown(brush.dispose);
     final shell = _Shell._(tester, brush, coordinator);
-    final temporary = TemporaryTool(
-      memory: ToolHoldMemory(),
-      current: () => brush.value,
-      bring: (tool) => brush.value = brush.value.copyWith(tool: tool),
-    );
+    final temporary = holdOver(brush, memory: ToolHoldMemory());
     // The pick's colour is the pixel's place, so a pick says where it read.
     final sampled = <int, Offset>{};
     await tester.pumpWidget(
@@ -1517,7 +1514,7 @@ class _Shell {
             cutPieceSlot: CutPieceSlot(),
             toolInputEnabled: toolInput,
             viewportControlsBuilder: controls,
-            sampleColorAt: (CanvasPoint point) {
+            sampleColorAt: (CanvasPoint point, _) {
               final color = 0xFF000000 | (sampled.length + 1);
               sampled[color] = Offset(point.x, point.y);
               return color;

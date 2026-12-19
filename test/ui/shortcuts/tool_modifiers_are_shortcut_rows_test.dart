@@ -13,6 +13,8 @@ import 'package:anicel/src/ui/shortcuts/shortcut_shelf.dart';
 import 'package:anicel/src/ui/shortcuts/tool_modifier.dart';
 import 'package:anicel/src/ui/shortcuts/tool_modifier_held.dart';
 
+import '../../helpers/a_hold_over.dart';
+
 /// 🗣️F-714-Q1 ① (유저 2026-12-16): 「일단 그런 도구 수정자도 그냥 단축키에
 /// 싹 등록하자. 애초에 단축키가 중복되서 발생한것으로 보이니까」 — and -Q4 a
 /// (the same day): 「뜻마다 한 줄」. Each meaning a tool reads while it
@@ -219,11 +221,7 @@ void main() {
       addTearDown(strokeLive.dispose);
       return EditorKeyHolds(
         bindings: bindings,
-        temporaryTool: TemporaryTool(
-          memory: ToolHoldMemory(),
-          current: () => tool.value,
-          bring: (held) => tool.value = tool.value.copyWith(tool: held),
-        ),
+        temporaryTool: holdOver(tool, memory: ToolHoldMemory()),
         strokeLive: strokeLive,
       );
     }

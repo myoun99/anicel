@@ -18,7 +18,8 @@ export 'layer_pose_matrix.dart'
         guideSpaceOf,
         layerPoseMatrix,
         placementMatrix,
-        placementOf;
+        placementOf,
+        placementUndone;
 
 /// Applies a picture's [placement] to [canvas] before its image draws at
 /// the origin — see [placementMatrix] for the mapping.

@@ -43,7 +43,7 @@ void main() {
               tool: tool,
               size: 40,
             )),
-            sampleColorAt: (point) => sample == null ? 0x336699 : sample(point),
+            sampleColorAt: (point, _) => sample == null ? 0x336699 : sample(point),
             onEyedropperPick: (_) {},
           ),
         ),

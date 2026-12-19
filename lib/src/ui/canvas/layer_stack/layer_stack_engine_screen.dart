@@ -1660,24 +1660,10 @@ extension on _FrameReading {
 
 /// [held] as the engine lays it over its row, which [canvasToRow] takes the
 /// space of its preview into — none where the two are one.
-EngineHeld _engineHeldOf(HeldTiles held, Matrix4? canvasToRow) {
-  final (:tiles, :dx, :dy, :laying) = held;
-  final rowToPreview = (canvasToRow == null
-          ? Matrix4.identity()
-          : Matrix4.inverted(canvasToRow))
-      .storage;
-  return EngineHeld(
-    // A float's tiles are no cel's: kept by the tile, as long as it lives.
-    lineage: BrushFrameKey.noCel,
-    tiles: tiles,
-    toHeld: GuideTransform(
-      rowToPreview[0],
-      rowToPreview[1],
-      rowToPreview[4],
-      rowToPreview[5],
-      rowToPreview[12] - dx,
-      rowToPreview[13] - dy,
-    ),
-    laying: laying,
-  );
-}
+EngineHeld _engineHeldOf(HeldTiles held, Matrix4? canvasToRow) => EngineHeld(
+  // A float's tiles are no cel's: kept by the tile, as long as it lives.
+  lineage: BrushFrameKey.noCel,
+  tiles: held.tiles,
+  toHeld: rowToHeld(held, canvasToRow),
+  laying: held.laying,
+);

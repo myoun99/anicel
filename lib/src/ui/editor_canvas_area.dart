@@ -48,6 +48,7 @@ import '../services/se_name_tag_plan.dart';
 import 'brush/brush_editor_selection.dart';
 import 'brush/brush_tool_state.dart';
 import 'brush/brush_value_group.dart' show BrushValueBars;
+import 'brush/paint_tool_state_notifier.dart';
 import 'brush/temporary_tool.dart';
 import '../core/collection_equality.dart' show listsMatch;
 import '../core/dev_profile.dart';
@@ -265,7 +266,7 @@ class EditorCanvasArea extends StatefulWidget {
     required this.cameraViewEnabled,
     required this.cameraDimOpacity,
     this.onBrushToolStateChanged,
-    this.bringTool,
+    this.tools,
     this.navigationRegionKey,
     this.canvasSelectionCommands,
     this.canvasTextCommands,
@@ -300,9 +301,10 @@ class EditorCanvasArea extends StatefulWidget {
   /// the sampled color (and return to the painting tool) through here.
   final ValueChanged<BrushToolState>? onBrushToolStateChanged;
 
-  /// Where a held button or the pen's tail brings its tool — as a press
-  /// brings one (`TemporaryTool.bring`); null where there is none.
-  final void Function(CanvasTool tool)? bringTool;
+  /// The app's tool in hand, whose tool a held button and the pen's tail
+  /// switch (`TemporaryTool.over`); null where there is none, and neither
+  /// holds one.
+  final PaintToolStateNotifier? tools;
 
   /// D13: attached to the canvas panel's container so the playback
   /// actuation gate can measure the navigation region (pan/zoom keep

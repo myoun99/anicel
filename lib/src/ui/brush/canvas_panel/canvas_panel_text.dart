@@ -39,9 +39,11 @@ class _CanvasPanelText implements CelTextToolHost {
     _letTheLandingGo();
   }
 
-  /// Whether the tool is in hand on a panel that runs it.
+  /// Whether the tool is put down in hand
+  /// ([_BrushCanvasPanelState._standing]) on a panel that runs it — its
+  /// layer, and the text it holds, stand under a hold of another.
   bool get layerMounted =>
-      _state.widget.toolInputEnabled && _state._brush.tool == CanvasTool.text;
+      _state.widget.toolInputEnabled && _state._standing.$1 == CanvasTool.text;
 
   @override
   TextToolOptions get options =>
@@ -305,21 +307,25 @@ class _CanvasPanelText implements CelTextToolHost {
   ({Object of, BitmapSurfacePainter painter})? _above;
 
   Widget layer() => Positioned.fill(
-    child: ListenableBuilder(
-      listenable: _state._viewShownMoves,
-      builder: (context, _) => CelTextToolLayer(
-        tool: tool,
-        stage: CelTextStage(
-          viewport: _state._viewShown,
-          pasteboard: _state._stagePasteboard,
-          placement: _state.widget.interactiveContentPose,
+    // Keyed for the selection layer's reason ([_selectionLayer]).
+    key: const ValueKey<String>('the-text-layers-place'),
+    child: _state._heardInHand(
+      ListenableBuilder(
+        listenable: _state._viewShownMoves,
+        builder: (context, _) => CelTextToolLayer(
+          tool: tool,
+          stage: CelTextStage(
+            viewport: _state._viewShown,
+            pasteboard: _state._stagePasteboard,
+            placement: _state.widget.interactiveContentPose,
+          ),
+          cel: cel,
+          onPressNeedsCel: _state._markDoorOverTheView,
+          markMakesItsOwnCel: _state.widget.markMakesItsOwnCel,
+          onDragActive: (active) => _state._textDragActive = active,
+          wearsItsCursor: _state.widget.toolCursorsEnabled,
+          oneFingerAction: _state.widget.oneFingerAction,
         ),
-        cel: cel,
-        onPressNeedsCel: _state._markDoorOverTheView,
-        markMakesItsOwnCel: _state.widget.markMakesItsOwnCel,
-        onDragActive: (active) => _state._textDragActive = active,
-        wearsItsCursor: _state.widget.toolCursorsEnabled,
-        oneFingerAction: _state.widget.oneFingerAction,
       ),
     ),
   );

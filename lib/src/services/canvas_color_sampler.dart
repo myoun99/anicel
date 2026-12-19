@@ -11,6 +11,7 @@ import '../models/brush_frame_key.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
 import '../models/cut.dart';
+import '../models/frame_id.dart';
 import '../models/layer.dart';
 import '../models/layer_effect.dart';
 import '../models/layer_id.dart';
@@ -24,6 +25,23 @@ import 'canvas_read_source.dart';
 import 'cel_text_laying.dart';
 import 'cut_frame_composite_plan.dart';
 import 'mask_cut.dart';
+
+/// A cel as a pick reads it: `at` a pixel of its own artwork, the
+/// straight-alpha RGBA, or null beyond the pasteboard's wall — and the
+/// `paper` it is drawn on, which its masks are measured by.
+typedef CelPixels = ({CanvasSize paper, int? Function(int x, int y) at});
+
+/// The cel [cel] of [row] as a canvas SHOWS it where it draws it from
+/// anything but the store — the hole a lift cut with its float over it, a
+/// text in hand: what a pick there reads. Null where it draws the store's.
+///
+/// A held eyedropper picks over what is open (a hold puts nothing down —
+/// `TemporaryTool`); ↩️it landed it first, so the store was what was shown.
+typedef HeldCels = CelPixels? Function(LayerId row, FrameId cel);
+
+/// Samples the visible composite's colour at a canvas point, over what the
+/// canvas asking holds open ([HeldCels]). Null where there is none.
+typedef CanvasColourSampler = int? Function(CanvasPoint point, HeldCels held);
 
 /// The default blend base when the caller does not thread the project
 /// background (R10-⑥: production passes the project's paper; a
@@ -51,9 +69,13 @@ int? surfacePixelRgba(BitmapSurface surface, int x, int y) {
   final tile = surface.tileAt(
     TileCoord(x: floorDiv(x, tileSize), y: floorDiv(y, tileSize)),
   );
-  if (tile == null) {
-    return 0;
-  }
+  return tile == null ? 0 : tilePixelRgba(tile, x, y);
+}
+
+/// The straight-alpha RGBA [tile] holds at the surface pixel ([x], [y]),
+/// which is in it.
+int tilePixelRgba(BitmapTile tile, int x, int y) {
+  final tileSize = tile.size;
   final index = ((y % tileSize) * tileSize + (x % tileSize)) * 4;
   final pixels = _tilesPicked.resolve(tile, () => _readBack(tile));
   return (pixels[index] << 24) |
@@ -166,23 +188,19 @@ CanvasPoint? _artworkPointFor(
 ({double red, double green, double blue, int alpha})? _shownPixelAt(
   CutFrameCompositeEntry entry,
   CanvasPoint point,
-  LayerFrameSurfaceResolver surfaceResolver,
+  _CelPixelsOf pixelsOf,
 ) {
-  final drawing = surfaceResolver(entry.layer, entry.frame);
+  final pixels = pixelsOf(entry);
   final artworkPoint = _artworkPointFor(entry, point);
-  if (drawing == null || artworkPoint == null) {
+  if (pixels == null || artworkPoint == null) {
     return null;
   }
-  final rgba = surfacePixelRgba(
-    celSurfaceWithTextsLaid(drawing),
-    artworkPoint.x.floor(),
-    artworkPoint.y.floor(),
-  );
+  final rgba = pixels.at(artworkPoint.x.floor(), artworkPoint.y.floor());
   if (rgba == null || rgba == 0) {
     return null;
   }
   final left = maskedShareAt(
-    _masksOn(entry.effects, drawing.canvasSize),
+    _masksOn(entry.effects, pixels.paper),
     artworkPoint,
   );
   if (left <= 0) {
@@ -205,18 +223,21 @@ List<MaskCut> _masksOn(List<ResolvedLayerEffect> effects, CanvasSize paper) =>
           ui.Size(paper.width.toDouble(), paper.height.toDouble()),
     );
 
+/// The pixels of an entry's cel, its letters laid — null where it has none.
+typedef _CelPixelsOf = CelPixels? Function(CutFrameCompositeEntry entry);
+
 /// How much of [point] [cutBy] covers, 0…1 — their pixels' alpha laid
 /// together, each what its mattes leave of it: where a row clipped to them
 /// shows ([flatClipOf]).
 double _coverageAt(
   List<CutFrameCompositeEntry> cutBy,
   CanvasPoint point,
-  LayerFrameSurfaceResolver surfaceResolver, {
+  _CelPixelsOf pixelsOf, {
   required double Function(Layer row) leftOf,
 }) {
   var covered = 0.0;
   for (final entry in cutBy) {
-    final alphaByte = _shownPixelAt(entry, point, surfaceResolver)?.alpha;
+    final alphaByte = _shownPixelAt(entry, point, pixelsOf)?.alpha;
     if (alphaByte != null) {
       final alpha = alphaByte / 255.0 * leftOf(entry.layer);
       covered = alpha + covered * (1 - alpha);
@@ -232,14 +253,14 @@ double _coverageAt(
 double _leftByMattes(
   List<({List<CutFrameCompositeEntry> drawn, MatteReading by})> mattes,
   CanvasPoint point,
-  LayerFrameSurfaceResolver surfaceResolver,
+  _CelPixelsOf pixelsOf,
 ) {
   var left = 1.0;
   for (final (:drawn, :by) in mattes) {
     var covered = 0.0;
     var bright = 0.0;
     for (final entry in drawn) {
-      final shown = _shownPixelAt(entry, point, surfaceResolver);
+      final shown = _shownPixelAt(entry, point, pixelsOf);
       if (shown == null) {
         continue;
       }
@@ -269,7 +290,8 @@ double _leftByMattes(
 /// pixels alone (its own chain applied; transparent artwork reads as the
 /// paper beneath, which is what Photoshop's "current layer" does once there
 /// is nothing to pick). Either way a POSED layer samples through the
-/// inverse of its pose, so the pick matches what the screen shows.
+/// inverse of its pose, so the pick matches what the screen shows. A cel
+/// the canvas holds something open over is read as [held] answers.
 ///
 /// Works in every section and on every layer kind by construction: a row
 /// with no artwork simply contributes nothing (an SE row read alone picks
@@ -282,7 +304,22 @@ int? sampleCompositeColor({
   int paperColor = canvasPaperColor,
   CanvasReadSource source = CanvasReadSource.display,
   LayerId? activeLayerId,
+  HeldCels? held,
 }) {
+  CelPixels? pixelsOf(CutFrameCompositeEntry entry) {
+    if (held?.call(entry.layer.id, entry.frame.id) case final shown?) {
+      return shown;
+    }
+    final drawing = surfaceResolver(entry.layer, entry.frame);
+    return drawing == null
+        ? null
+        : (
+            paper: drawing.canvasSize,
+            at: (x, y) =>
+                surfacePixelRgba(celSurfaceWithTextsLaid(drawing), x, y),
+          );
+  }
+
   final read = layersReadBy(source, activeLayerId);
   // The LAYER STACK accumulates on its own, PREMULTIPLIED, with its own
   // coverage — the paper, for a read that has one, joins once at the end.
@@ -309,7 +346,7 @@ int? sampleCompositeColor({
   double leftOf(Layer row) => _leftByMattes(
     flatMattesOf(cut: cut, layer: row, frameIndex: frameIndex),
     point,
-    surfaceResolver,
+    pixelsOf,
   );
 
   // Walked in STACK order so the R6 effects land where they do on screen:
@@ -362,7 +399,7 @@ int? sampleCompositeColor({
     //
     // The row's own chain filters its pixel BEFORE its opacity meets the
     // stack — the same order the paint routes use.
-    final shown = _shownPixelAt(entry, point, surfaceResolver);
+    final shown = _shownPixelAt(entry, point, pixelsOf);
     if (shown == null) {
       continue;
     }
@@ -381,7 +418,7 @@ int? sampleCompositeColor({
           );
     final cutTo = clip == null
         ? 1.0
-        : _coverageAt(clip.cutBy, point, surfaceResolver, leftOf: leftOf) *
+        : _coverageAt(clip.cutBy, point, pixelsOf, leftOf: leftOf) *
               clip.strength;
     final matted = read != null ? 1.0 : leftOf(layer);
     final alpha = alphaByte / 255.0 * entry.opacity * cutTo * matted;

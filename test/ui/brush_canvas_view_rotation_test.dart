@@ -18,6 +18,9 @@ import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import 'package:anicel/src/ui/widgets/app_icon_button.dart'
     show AppIconButtonFace;
 
+import 'package:anicel/src/services/canvas_color_sampler.dart'
+    show CanvasColourSampler;
+
 import '../helpers/app_icon_button_probe.dart';
 import '../helpers/brush_canvas_fixture.dart';
 import '../helpers/pinch_recognised_at.dart';
@@ -35,7 +38,7 @@ void main() {
 
   Future<CanvasViewCommands> pumpPanel(
     WidgetTester tester, {
-    int? Function(CanvasPoint point)? sampleColorAt,
+    CanvasColourSampler? sampleColorAt,
     ValueChanged<int>? onEyedropperPick,
     BrushToolState brushToolState = BrushToolState.defaults,
     bool onTheFloor = true,
@@ -397,7 +400,7 @@ void main() {
       brushToolState: BrushToolState.defaults.copyWith(
         tool: CanvasTool.eyedropper,
       ),
-      sampleColorAt: (point) {
+      sampleColorAt: (point, _) {
         sampledPoints.add(point);
         return null;
       },

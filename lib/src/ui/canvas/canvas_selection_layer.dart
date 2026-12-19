@@ -1550,7 +1550,9 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     // switch that matters most it is being DISPOSED rather than updated
     // and would never see it. The panel above watches the tool instead.
     // A TOOL CHANGE CANNOT CARRY THE EDIT, so it lands it — the second of
-    // the two answers, through the one door.
+    // the two answers, through the one door. A tool only HELD changes none
+    // here: the panel builds this layer for the tool put down
+    // (`_BrushCanvasPanelState._putDown`).
     //
     // ⚠️Deferred post-frame because history commands must never run inside
     // the build phase, not because anything here is optional.

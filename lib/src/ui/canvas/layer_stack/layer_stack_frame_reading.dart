@@ -14,7 +14,7 @@ class _SurfaceSlot {
     required this.float,
     required this.keys,
     required LayerPlacement? placement,
-  }) : canvasToSlot = _undoneWrap(placement);
+  }) : canvasToSlot = placementUndone(placement);
 
   final BitmapSurfacePainter painter;
   final SelectionFloatOverlay? float;
@@ -33,14 +33,6 @@ class _SurfaceSlot {
   /// them (`stampOnCanvas`). Drawn inside the wrap as they came, the float
   /// of a row moved right by 100 showed 100 further right than its box.
   final Matrix4? canvasToSlot;
-
-  static Matrix4? _undoneWrap(LayerPlacement? placement) {
-    if (placement == null) {
-      return null;
-    }
-    final wrap = placementMatrix(placement);
-    return wrap.invert() == 0 ? null : wrap;
-  }
 
   /// The float as this row shows it ([SelectionFloatPaint.shownOn]), or
   /// null when nothing floats — read ONCE per paint, as [extent] is: on a

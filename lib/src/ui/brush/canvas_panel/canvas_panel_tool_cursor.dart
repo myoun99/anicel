@@ -294,17 +294,9 @@ class _CanvasPanelToolCursor {
 
   /// The composite colour under a panel-local point, for the eyedropper's
   /// swatch — or null while the tool has no sampler.
-  int? _sampleAt(Offset viewportPosition) {
-    final sample = _state.widget.sampleColorAt;
-    if (sample == null) {
-      return null;
-    }
-    return sample(
-      _state._viewportState._viewport.viewportOffsetToCanvas(
-        viewportPosition,
-      ),
-    );
-  }
+  int? _sampleAt(Offset viewportPosition) => _state._colourAt?.call(
+    _state._viewportState._viewport.viewportOffsetToCanvas(viewportPosition),
+  );
 
   /// The tool cursors' VISUALS, for the deck above the artwork: a sprite
   /// per cursor (`ToolCursorSprite`, moved by layer offset — 유저, F-130:

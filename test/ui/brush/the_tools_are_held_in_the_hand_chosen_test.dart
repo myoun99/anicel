@@ -212,7 +212,7 @@ void main() {
               brushToolState: ValueNotifier(
                 BrushToolState.defaults.copyWith(tool: tool, size: 40),
               ),
-              sampleColorAt: samples ? (_) => 0xFF123456 : null,
+              sampleColorAt: samples ? (_, _) => 0xFF123456 : null,
               onEyedropperPick: samples ? (_) {} : null,
             ),
           ),

@@ -71,6 +71,7 @@ import 'package:anicel/src/models/app_input_settings.dart';
 import '../helpers/brush_canvas_fixture.dart';
 import '../helpers/placement_reading.dart';
 import '../helpers/the_points_the_os_saw.dart';
+import '../helpers/a_hold_over.dart';
 import '../helpers/poll_until.dart';
 import '../helpers/settle_async.dart';
 import '../helpers/steps_kept.dart';
@@ -9975,13 +9976,7 @@ void main() {
         shapeKind: CanvasShapeKind.polygon,
         toolHold: memory,
       );
-      final held = TemporaryTool(
-        memory: memory,
-        current: () => env.brush.value,
-        bring: (tool) => env.brush.value = env.brush.value.copyWith(
-          tool: tool,
-        ),
-      );
+      final held = holdOver(env.brush, memory: memory);
       await tapOnLayer(tester, const Offset(20, 20));
       await tapOnLayer(tester, const Offset(80, 20));
       held.hold(CanvasTool.eyedropper);
@@ -10007,13 +10002,7 @@ void main() {
         toolHold: memory,
         panelKey: () => ValueKey<int>(mounted),
       );
-      final held = TemporaryTool(
-        memory: memory,
-        current: () => env.brush.value,
-        bring: (tool) => env.brush.value = env.brush.value.copyWith(
-          tool: tool,
-        ),
-      );
+      final held = holdOver(env.brush, memory: memory);
       await tapOnLayer(tester, const Offset(20, 20));
       await tapOnLayer(tester, const Offset(80, 20));
       held.hold(CanvasTool.eyedropper);
@@ -10070,6 +10059,28 @@ void main() {
       await tapOnLayer(tester, const Offset(80, 80));
       expect(antsPainter(tester)?.closeTargetArmed, isTrue);
       expect(env.commands.canClosePolygon, isTrue);
+    });
+
+    testWidgets('🚨the trace stays drawn while another tool is held over it — '
+        'its line and its close ring', (tester) async {
+      final memory = ToolHoldMemory();
+      final env = await pumpSelectionPanel(
+        tester,
+        shapeKind: CanvasShapeKind.polygon,
+        toolHold: memory,
+      );
+      final held = holdOver(env.brush, memory: memory);
+      await tapOnLayer(tester, const Offset(20, 20));
+      await tapOnLayer(tester, const Offset(80, 20));
+
+      held.hold(CanvasTool.eyedropper);
+      await tester.pump();
+      expect(env.brush.value.tool, CanvasTool.eyedropper, reason: 'premise');
+      expect(antsPainter(tester)?.closeTarget, CanvasPoint(x: 20, y: 20));
+      expect(antsPainter(tester)?.openTrails.single, hasLength(2));
+      held.release(keep: false);
+      await tester.pump();
+      expect(antsPainter(tester)?.closeTarget, CanvasPoint(x: 20, y: 20));
     });
 
     testWidgets('tapping the ring before it can close ABANDONS the trace', (

@@ -10,7 +10,10 @@ import 'package:gpu_engine/gpu_engine.dart' show debugWaitsHere;
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_group_id.dart';
+import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -32,6 +35,8 @@ import 'package:anicel/src/services/canvas_selection.dart'
     show SelectionMaskOptions;
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
+import 'package:anicel/src/native/qa_tablet_bridge.dart';
+import 'package:anicel/src/services/input/raw_pen_input_service.dart';
 import 'package:anicel/src/services/playback/playback_scope.dart';
 import 'package:anicel/src/services/selection_lift.dart'
     show debugSelectionLiftsBuilt, debugSelectionLiftsWaited;
@@ -39,8 +44,11 @@ import 'package:anicel/src/services/viewport_transform_matrix.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_preset_panel.dart';
 import 'package:anicel/src/ui/brush/brush_press.dart';
-import 'package:anicel/src/ui/brush/brush_tool_state.dart' show CanvasTool;
+import 'package:anicel/src/ui/brush/brush_tool_state.dart'
+    show CanvasTool, canvasToolSelects;
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
+import 'package:anicel/src/ui/brush/paint_tool_state_notifier.dart';
+import 'package:anicel/src/ui/brush/transform_tool_options.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/canvas/canvas_selection_layer.dart';
 import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart'
@@ -57,6 +65,8 @@ import 'package:anicel/src/ui/playback/playback_transport_controls.dart'
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
     show editorActionLabel;
+import '../../helpers/device_viewport.dart' show seedFromRender;
+import '../../helpers/panel_finders.dart' show visibleCanvasPoint;
 import '../../helpers/wait_window.dart' show watchTheBar, windowBehind;
 import '../../helpers/poll_until.dart' show pollUntil;
 import '../../helpers/project_scratch_folder.dart';
@@ -1134,51 +1144,6 @@ void main() {
       expectEveryCelMoved(session);
     });
 
-    /// The window takes the pointers that were down under it (the
-    /// navigator cancels them), so a held button's hold ends with it: the
-    /// press landed the range and held nothing — and picked nothing
-    /// (🗣️F-615-Q1, 「누름은 착지만」): the right button is the eyedropper's
-    /// out of the box.
-    testWidgets('a held button\'s tool: the window first — and the window '
-        'takes the pointer, so the tool in hand stays and picks nothing', (
-      tester,
-    ) async {
-      final session = await pump(tester);
-      await moveTheBox(tester);
-      final tools = tester
-          .widget<EditorWorkspace>(find.byType(EditorWorkspace))
-          .brushTool!;
-      final before = tools.value.tool;
-      final colour = tools.value.color;
-
-      final inHand = <CanvasTool>[];
-      watchTheBar(tester, onShare: (_) => inHand.add(tools.value.tool));
-      late TestGesture right;
-      final window = await windowBehind(tester, () async {
-        right = await tester.startGesture(
-          tester.getTopLeft(find.byType(CanvasSelectionLayer).first) +
-              const Offset(8, 8),
-          kind: PointerDeviceKind.mouse,
-          buttons: kSecondaryMouseButton,
-        );
-      });
-      expect(window?.title, editorActionLabel(EditorActionIds.confirm));
-      expect(inHand, isNotEmpty);
-      expect(inHand, everyElement(before));
-      await tester.pumpAndSettle();
-      expect(tools.value.tool, before);
-
-      await right.up();
-      await tester.pumpAndSettle();
-      expect(tools.value.tool, before);
-      expect(
-        tools.value.color,
-        colour,
-        reason: 'the press landed the range and no more: no pick',
-      );
-      expectEveryCelMoved(session);
-    });
-
     testWidgets('a brush group\'s press: the window first, and its tool once '
         'it is down', (tester) async {
       final session = await pump(tester);
@@ -1310,4 +1275,459 @@ void main() {
       expect(projects.sessions, contains(session));
     });
   });
+
+  /// 🗣️a-lone-alt-tap-leaves-the-held-range-deaf-Q1 (유저 2026-12-11):
+  /// 「누르는 동안만 바뀌는 도구는 내려놓기가 아니다」 — asked of the trace
+  /// and the range held for a gradient, and the open box is the same
+  /// question (card an-alt-tap-lands-an-open-transform-box). ↩️A hold
+  /// landed what the box held as a picked tool does (F-615-Q2), so one tap
+  /// of Alt put the box past Esc's reach.
+  group('🗣️a tool in hand only while it is held puts no box down', () {
+    const ink = 0xFF000080;
+    const nothingPicked = 0xFF123456;
+
+    PaintToolStateNotifier toolsOf(WidgetTester tester) => tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .brushTool!;
+
+    CanvasSelectionLayer layerOf(WidgetTester tester) => tester
+        .widget<CanvasSelectionLayer>(find.byType(CanvasSelectionLayer).first);
+
+    /// The canvas pixel ([x], [y]) in window coordinates.
+    Offset at(WidgetTester tester, int x, int y) =>
+        tester.getTopLeft(find.byType(CanvasSelectionLayer).first) +
+        MatrixUtils.transformPoint(
+          viewportTransformMatrix(layerOf(tester).viewport),
+          Offset(x + 0.5, y + 0.5),
+        );
+
+    /// The box open on A's cel alone — the range over both rows and both
+    /// cels with [range] — moved right by 20, not confirmed.
+    Future<({EditorSessionManager session, CanvasSelectionCommands box})>
+    moved(
+      WidgetTester tester, {
+      bool range = false,
+      void Function(EditorSessionManager session)? first,
+    }) async {
+      final session = await pump(tester);
+      first?.call(session);
+      await tester.pumpAndSettle();
+      if (!range) {
+        session.frameRangeSelection.value = null;
+        await tester.pumpAndSettle();
+      }
+      final box = await openTheBox(tester);
+      box.editTransformValues((now) => now.copyWith(tx: 20));
+      // The ink in the open middle of the canvas, clear of every panel and
+      // pill over it: a press there is the canvas's.
+      final middle =
+          visibleCanvasPoint(tester) -
+          tester.getTopLeft(find.byType(CanvasSelectionLayer).first);
+      tester
+          .widget<BrushCanvasPanel>(find.byType(BrushCanvasPanel).first)
+          .viewportController!
+          .value = seedFromRender(
+        tester,
+        CanvasViewport(panX: middle.dx - 80, panY: middle.dy - 50),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        canvasToolSelects(toolsOf(tester).value.tool),
+        isTrue,
+        reason: '⛔premise: the transform tool in hand',
+      );
+      return (session: session, box: box);
+    }
+
+    /// What a press of [mouse] on the canvas pixel ([x], [y]) picks —
+    /// [nothingPicked] where it picks nothing.
+    Future<int> picked(
+      WidgetTester tester,
+      TestGesture mouse,
+      int x,
+      int y,
+    ) async {
+      final tools = toolsOf(tester);
+      tools.value = tools.value.copyWith(color: nothingPicked);
+      await mouse.moveTo(at(tester, x, y));
+      await tester.pump();
+      await mouse.down(at(tester, x, y));
+      await tester.pump();
+      await mouse.up();
+      await tester.pump();
+      return tools.value.color;
+    }
+
+    /// A mouse on the canvas, where Alt is the eyedropper (F-658-Q2).
+    Future<TestGesture> mouseAt(WidgetTester tester, Offset there) async {
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: there - const Offset(4, 4));
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(there);
+      await tester.pump();
+      return mouse;
+    }
+
+    for (final mode in TransformMode.values) {
+      testWidgets('🚨Alt pressed and let go over the box — ${mode.name}: it '
+          'stands as it stood, nothing landed, and Esc still takes it all '
+          'back', (tester) async {
+        final (:session, :box) = await moved(tester);
+        final layer = layerOf(tester);
+        layer.onTransformOptionsChanged!(
+          layer.transformOptions.copyWith(mode: mode),
+        );
+        await tester.pumpAndSettle();
+        if (mode != TransformMode.normal) {
+          box.editWarpPoint(0, (now) => CanvasPoint(x: now.x - 6, y: now.y));
+          await tester.pumpAndSettle();
+        }
+        final tools = toolsOf(tester);
+        final before = tools.value.tool;
+        final values = box.transformValues;
+        final steps = session.historyManager.undoCount;
+        await mouseAt(tester, at(tester, 45, 30));
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+        await tester.pump();
+        await tester.pump();
+        expect(tools.value.tool, CanvasTool.eyedropper, reason: 'held');
+        expect(box.transformActive, isTrue, reason: 'while Alt is down');
+        expect(box.transformValues, values);
+
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+        await tester.pump();
+        await tester.pumpAndSettle();
+        expect(tools.value.tool, before);
+        expect(box.transformActive, isTrue, reason: 'Alt let go');
+        expect(box.transformValues, values, reason: 'as far as it was moved');
+        expect(session.historyManager.undoCount, steps);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(box.movePending, isFalse);
+        expect(session.historyManager.undoCount, steps);
+        expect(
+          (inked(session, a, '0', 25, 25), inked(session, a, '0', 75, 25)),
+          (true, false),
+          reason: 'Esc: where it stood before the box',
+        );
+      });
+    }
+
+    testWidgets('🚨Alt held, a press picks what is SHOWN — the ink where the '
+        'box carried it, of the row in hand and of the row beside it, and '
+        'none where it was — and the box stands', (tester) async {
+      final (:session, :box) = await moved(tester, range: true);
+      final steps = session.historyManager.undoCount;
+      final mouse = await mouseAt(tester, at(tester, 75, 25));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        (
+          await picked(tester, mouse, 75, 25),
+          await picked(tester, mouse, 125, 75),
+        ),
+        (ink, ink),
+        reason: 'A\'s and B\'s, carried 20 to the right',
+      );
+      expect(
+        [
+          await picked(tester, mouse, 25, 25),
+          await picked(tester, mouse, 75, 75),
+        ],
+        everyElement(nothingPicked),
+        reason: 'the holes they left',
+      );
+
+      // Carried on from the settings meanwhile, and off every edge: what
+      // is picked is where it stands now, and what was there is not back.
+      box.editTransformValues((now) => now.copyWith(tx: 90));
+      await tester.pumpAndSettle();
+      expect(
+        [
+          await picked(tester, mouse, 145, 25),
+          await picked(tester, mouse, 195, 75),
+        ],
+        everyElement(ink),
+      );
+      expect(
+        await picked(tester, mouse, 75, 25),
+        nothingPicked,
+        reason: 'where it stood',
+      );
+      box.editTransformValues((now) => now.copyWith(tx: 90000));
+      await tester.pumpAndSettle();
+      expect(
+        [
+          await picked(tester, mouse, 25, 25),
+          await picked(tester, mouse, 75, 75),
+        ],
+        everyElement(nothingPicked),
+        reason: 'the holes, with nothing landing anywhere',
+      );
+      box.editTransformValues((now) => now.copyWith(tx: 20));
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pumpAndSettle();
+      expect((box.transformActive, box.transformValues?.tx), (true, 20));
+      expect(session.historyManager.undoCount, steps);
+    });
+
+    testWidgets('🚨and where a row stands moved, where it shows carried — not '
+        'where its own cel has it', (tester) async {
+      final (:session, :box) = await moved(
+        tester,
+        range: true,
+        first: (session) {
+          final size = session.requireActiveCut.canvasSize;
+          session.laneVerbs.updateLayerTransformTrack(
+            b,
+            TransformTrack.empty().copyWith(
+              position: PropertyTrack<CanvasPoint>.empty().withKey(
+                0,
+                CanvasPoint(x: size.width / 2 + 30, y: size.height / 2 - 40),
+              ),
+            ),
+          );
+        },
+      );
+      expect(box.movePending, isTrue, reason: '⛔premise');
+      expect(
+        await settleAsync(tester, () => box.debugFloatsCaughtUp),
+        isTrue,
+        reason: 'B shows its landing, laid with no wait for the GPU',
+      );
+      final mouse = await mouseAt(tester, at(tester, 75, 25));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.pump();
+      await tester.pump();
+
+      // B's ink shows at (100..140, 30..50), and carried 20 further right.
+      expect(
+        [
+          await picked(tester, mouse, 155, 35),
+          await picked(tester, mouse, 125, 45),
+        ],
+        everyElement(ink),
+      );
+      expect(
+        [
+          await picked(tester, mouse, 105, 35),
+          await picked(tester, mouse, 125, 75),
+        ],
+        everyElement(nothingPicked),
+        reason: 'the hole it left, and where its cel has it carried',
+      );
+
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(inked(session, b, '0', 75, 75), isTrue);
+    });
+
+    /// ↩️The press landed the range behind 확정's window, which took the
+    /// pointer, and picked nothing: F-615-Q1 · Q2 read as of a held button's
+    /// tool too.
+    testWidgets('🚨a held button\'s pick over a range: no window, the colour '
+        'picked, and the range still in the box', (tester) async {
+      final (:session, :box) = await moved(tester, range: true);
+      final tools = toolsOf(tester);
+      final before = tools.value.tool;
+      final steps = session.historyManager.undoCount;
+      late TestGesture right;
+      final window = await windowBehind(tester, () async {
+        right = await tester.startGesture(
+          at(tester, 75, 25),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+      });
+      expect(window, isNull);
+      expect(
+        (tools.value.tool, tools.value.color),
+        (CanvasTool.eyedropper, ink),
+      );
+
+      await right.up();
+      await tester.pumpAndSettle();
+      expect(tools.value.tool, before);
+      expect((box.transformActive, box.transformValues?.tx), (true, 20));
+      expect(session.historyManager.undoCount, steps, reason: 'none landed');
+    });
+
+    testWidgets('a held button let go with its tool KEPT is that tool '
+        'picked: the box lands, and the tool is in hand after it', (
+      tester,
+    ) async {
+      final saved = AppInput.settings.value;
+      addTearDown(() => AppInput.settings.value = saved);
+      AppInput.settings.value = saved.copyWith(
+        canvasRightClick: const CanvasPointerMapping(
+          action: CanvasPointerAction.eyedropper,
+          release: CanvasPointerRelease.keep,
+        ),
+      );
+      final (:session, :box) = await moved(tester);
+      final tools = toolsOf(tester);
+      final steps = session.historyManager.undoCount;
+      final right = await tester.startGesture(
+        at(tester, 75, 25),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pump();
+      expect(box.transformActive, isTrue, reason: 'while it is held');
+
+      await right.up();
+      expect(
+        await settleAsync(
+          tester,
+          () => tools.value.tool == CanvasTool.eyedropper,
+        ),
+        isTrue,
+        reason: 'once the cel\'s landing is worked out (StepUnderWay)',
+      );
+      await tester.pumpAndSettle();
+      expect(box.isOpen, isFalse);
+      expect(session.historyManager.undoCount, steps + 1);
+      expect(
+        (inked(session, a, '0', 25, 25), inked(session, a, '0', 75, 25)),
+        (false, true),
+      );
+    });
+
+    group('the pen turned over', () {
+      /// The pen over canvas pixel ([x], [y]), its tail down or not.
+      Future<void> hover(
+        WidgetTester tester,
+        int x,
+        int y, {
+        required bool tail,
+      }) async {
+        RawPenInputService.instance.debugInjectState(
+          QaPenRawState(flags: tail ? 0x08 : 0, sequence: _sequence += 1),
+        );
+        tester.binding.handlePointerEvent(
+          PointerHoverEvent(
+            kind: PointerDeviceKind.stylus,
+            position: at(tester, x, y),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+      }
+
+      /// The tail drawn from canvas pixel ([x], [y]) right by 6.
+      Future<void> erase(WidgetTester tester, int x, int y) async {
+        RawPenInputService.instance.debugInjectState(
+          QaPenRawState(flags: 0x08 | 0x04, sequence: _sequence += 1),
+        );
+        final tail = await tester.startGesture(
+          at(tester, x, y),
+          kind: PointerDeviceKind.stylus,
+        );
+        await tester.pump();
+        for (var step = 1; step <= 3; step += 1) {
+          await tail.moveTo(at(tester, x + 2 * step, y));
+          await tester.pump();
+        }
+        await tail.up();
+        await tester.pump();
+      }
+
+      setUp(() {
+        final raw = RawPenInputService.instance;
+        raw.debugPollOverride = () => null;
+        raw.start();
+      });
+      tearDown(RawPenInputService.instance.debugReset);
+
+      testWidgets('🚨the eraser is in hand from the flip, the box as it '
+          'stood; turned back, the box is the hand\'s again', (tester) async {
+        final (:session, :box) = await moved(tester);
+        final tools = toolsOf(tester);
+        final before = tools.value.tool;
+        final steps = session.historyManager.undoCount;
+
+        await hover(tester, 75, 25, tail: true);
+        expect(tools.value.tool, CanvasTool.eraser);
+        expect((box.transformActive, box.transformValues?.tx), (true, 20));
+
+        await hover(tester, 75, 25, tail: false);
+        expect(tools.value.tool, before);
+        expect((box.transformActive, box.transformValues?.tx), (true, 20));
+        expect(session.historyManager.undoCount, steps);
+      });
+
+      testWidgets('🚨its tail touched down erases the cel as the box leaves '
+          'it: the box lands first, a step of its own', (tester) async {
+        final (:session, :box) = await moved(tester);
+        final steps = session.historyManager.undoCount;
+        await hover(tester, 72, 25, tail: true);
+
+        await erase(tester, 72, 25);
+        await tester.pumpAndSettle();
+        expect(box.isOpen, isFalse);
+        expect(session.historyManager.undoCount, steps + 2);
+        expect(
+          (
+            inked(session, a, '0', 25, 25),
+            inked(session, a, '0', 45, 35),
+            inked(session, a, '0', 75, 25),
+          ),
+          (false, true, false),
+          reason: 'moved right by 20, and erased where the tail went',
+        );
+
+        session.historyManager.undo();
+        await tester.pumpAndSettle();
+        expect(inked(session, a, '0', 75, 25), isTrue, reason: 'the stroke');
+        session.historyManager.undo();
+        await tester.pumpAndSettle();
+        expect(
+          (inked(session, a, '0', 25, 25), inked(session, a, '0', 75, 25)),
+          (true, false),
+          reason: 'and the box',
+        );
+      });
+
+      testWidgets('🗣️F-615-Q1 「누름은 착지만」: over a range the tail\'s '
+          'contact lands it behind the window, and erases nothing', (
+        tester,
+      ) async {
+        final (:session, :box) = await moved(tester, range: true);
+        final steps = session.historyManager.undoCount;
+        await hover(tester, 72, 25, tail: true);
+        var strokes = 0;
+        void count() => strokes += session.brushInputActive.value ? 1 : 0;
+        session.brushInputActive.addListener(count);
+        addTearDown(() => session.brushInputActive.removeListener(count));
+
+        final window = await windowBehind(
+          tester,
+          () => erase(tester, 72, 25),
+        );
+        expect(window?.title, editorActionLabel(EditorActionIds.confirm));
+        await tester.pumpAndSettle();
+        expect(strokes, 0, reason: 'none begun over cels still landing');
+        expect(box.isOpen, isFalse);
+        expect(session.historyManager.undoCount, steps + 1);
+        for (final cel in ['0', '1']) {
+          expect(
+            (inked(session, a, cel, 25, 25), inked(session, a, cel, 75, 25)),
+            (false, true),
+            reason: 'A\'s cel $cel, moved and whole',
+          );
+        }
+      });
+    });
+  });
 }
+
+/// The raw pen reports told so far, over every test: each is read once.
+int _sequence = 0;

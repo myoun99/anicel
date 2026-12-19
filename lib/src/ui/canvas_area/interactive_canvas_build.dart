@@ -17,11 +17,10 @@ class _InteractiveCanvasBuild {
 
   /// The held-tool road (PEN-7a, I-15) over this canvas's tool channel —
   /// the same [TemporaryTool] the shell's held keys switch through.
-  TemporaryTool get _temporaryTool => TemporaryTool(
-    memory: _state._toolHold,
-    current: () => _state.widget.brushToolState.value,
-    bring: _state.widget.bringTool,
-  );
+  TemporaryTool? get _temporaryTool => switch (_state.widget.tools) {
+    null => null,
+    final tools => TemporaryTool.over(tools, memory: _state._toolHold),
+  };
 
   late final bool _isPlaybackActive;
 
@@ -563,10 +562,13 @@ class _InteractiveCanvasBuild {
       // silently reading as paper.
       // Lazy: only reachable with an editable _selection, which a
       // gap state never offers (requireActiveCut = backstop).
-      sampleColorAt: (point) => sampleCompositeColor(
+      // A cel the canvas holds something open over reads as it shows it —
+      // held, not landed, while a held eyedropper picks ([HeldCels]).
+      sampleColorAt: (point, held) => sampleCompositeColor(
         cut: session.requireActiveCut,
         frameIndex: session.currentFrameIndex,
         surfaceResolver: session.renderCaches.brushSurfaceForLayerFrame,
+        held: held,
         point: point,
         paperColor: planes.shownPlanes.paper.paintedArgb,
         source:
@@ -644,8 +646,8 @@ class _InteractiveCanvasBuild {
       // Release springs back (default) or keeps the switched
       // tool, per the mapping. I-15: a held KEY switches through
       // the same [TemporaryTool] from the shell.
-      onTemporaryToolHold: _temporaryTool.hold,
-      onTemporaryToolRelease: _temporaryTool.release,
+      onTemporaryToolHold: _temporaryTool?.hold,
+      onTemporaryToolRelease: _temporaryTool?.release,
       toolHold: _state._toolHold,
       // PEN-7b: the control-mode touch slots — the flip funnel
       // comes from the shell; the brush-size drag lands here
