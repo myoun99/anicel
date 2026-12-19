@@ -233,6 +233,7 @@ PasteLayerCommandInputPlan planPasteLayerCommandInput({
     onTimesheet: payload.onTimesheet,
     clipsToBelow: payload.clipsToBelow,
     matte: payload.matte,
+    layerColor: payload.layerColor,
     // It folds and twirls as the row it came from (F-579).
     collapsed: payload.collapsed,
     foldedAttaches: payload.foldedAttaches,

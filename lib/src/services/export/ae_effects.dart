@@ -1,7 +1,9 @@
 import 'dart:collection';
 
 import '../../models/canvas_point.dart';
+import '../../core/argb_channels.dart';
 import '../../models/canvas_size.dart';
+import '../../models/layer_color.dart';
 import '../../models/layer_effect.dart';
 import '../../models/mask_outline.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardBounds;
@@ -53,6 +55,7 @@ AeEffect? aeEffectOf(
     // After Effects' masks are its layer's own, no effect of it: [aeMaskOf].
     EffectKind.mask ||
     EffectKind.celNumber ||
+    EffectKind.layerColor ||
     EffectKind.plugin ||
     EffectKind.equalizer ||
     EffectKind.compressor ||
@@ -75,6 +78,26 @@ AeMask aeMaskOf(
   required CanvasSize paper,
   required SplayTreeMap<int, TimelineExposure>? blocks,
 }) => _AeKin(mask, frames: frames, paper: paper, blocks: blocks).mask();
+
+/// The colour a row shows in, as After Effects' Tint — Map Black To its
+/// main colour and Map White To its sub, all of it: what it is there, laid
+/// after every other effect of the layer as the app lays it.
+AeEffect aeLayerColorOf(LayerColor color) => AeEffect(
+  matchName: 'ADBE Tint',
+  values: {
+    'ADBE Tint-0001': AeChannel.still(_aeColor(color.main)),
+    'ADBE Tint-0002': AeChannel.still(_aeColor(color.sub)),
+    'ADBE Tint-0003': const AeChannel.still([100]),
+  },
+);
+
+/// [argb] as After Effects holds a colour: each channel 0…1, opaque.
+List<double> _aeColor(int argb) => [
+  argbRed(argb) / 255,
+  argbGreen(argb) / 255,
+  argbBlue(argb) / 255,
+  1,
+];
 
 /// After Effects' Gaussian Blurriness for the app's: AE's sigma is 0.284
 /// of its Blurriness (10, 30, 60 and 100 alike), the app's a third.
@@ -173,15 +196,7 @@ class _AeKin {
   AeEffect linearColorKey() => _ae(
     'ADBE Linear Color Key2',
     {
-      '0003': _channel((at) {
-        final argb = at.color('keyColor');
-        return [
-          ((argb >> 16) & 0xFF) / 255,
-          ((argb >> 8) & 0xFF) / 255,
-          (argb & 0xFF) / 255,
-          1,
-        ];
-      }),
+      '0003': _channel((at) => _aeColor(at.color('keyColor'))),
       '0005': _number((at) => at.parameter('tolerance') / 2.55),
       '0006': const AeChannel.still([0]),
       '0007': _menu('keyOperation'),

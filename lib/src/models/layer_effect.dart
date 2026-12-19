@@ -7,6 +7,7 @@ import 'canvas_point.dart';
 import 'canvas_size.dart';
 import 'effect_parameter_spec.dart';
 import 'fx_basis.dart';
+import 'layer_color.dart';
 import 'timeline_exposure.dart';
 import 'fx_plugin_description.dart';
 import 'fx_plugin_run.dart';
@@ -826,6 +827,44 @@ enum EffectKind {
     category: null,
   ),
 
+  /// A row's LAYER COLOUR ([LayerColor]) as the composite lays it: black in
+  /// its main colour, white in its sub, what lies between in their mix.
+  ///
+  /// ⛔NO LINK OF A CHAIN. The colour is the row's own, kept in
+  /// `Layer.layerColor` beside its blend — never added, never in a file as
+  /// an effect ([fromJson] passes over the word), in no lane. It is a kind
+  /// so that what is laid after a row's chain — its colour's matrix — is
+  /// carried, signed, cached and picked by what carries the chain
+  /// ([layerColorStep]), on every route at once. So the columns that ask
+  /// after a link's making are asked of none of these.
+  layerColor(
+    'layerColor',
+    label: 'Layer Color',
+    parameters: [
+      EffectParameterSpec.color(
+        id: 'layerColorMain',
+        label: 'Layer Color',
+        defaultValue: 0xFF000000,
+      ),
+      EffectParameterSpec.color(
+        id: 'layerColorSub',
+        label: 'Sub Color',
+        defaultValue: LayerColor.white,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: true,
+    staysOnItsRow: true,
+    addedByItsKind: false,
+    // Black and white at their own colours still take the hue out of the
+    // rest.
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: null,
+  ),
+
   /// An effect of a kind this build has no word for — one a newer Anicel
   /// wrote, kept as the file wrote it ([LayerEffect.unread]). It declares
   /// no parameter and changes nothing, so every sample of it is a no-op the
@@ -1022,7 +1061,7 @@ enum EffectKind {
     // A mask's own Opacity is how much of the row its shape shows, AE's
     // Mask Opacity, not a share of what it makes.
     mask => false,
-    celNumber || plugin => false,
+    celNumber || plugin || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,
   };
 
@@ -1035,7 +1074,7 @@ enum EffectKind {
   bool get runsApart => switch (this) {
     plugin || cameraLensBlur => true,
     brightnessContrast || hueSaturation || blur || directionalBlur => false,
-    radialBlur || colorKey || celNumber || mask => false,
+    radialBlur || colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,
   };
 
@@ -1062,7 +1101,7 @@ enum EffectKind {
   /// files-open-across-versions-from-the-public-release -Q3).
   static EffectKind? fromJson(Object? json) {
     for (final kind in EffectKind.values) {
-      if (kind != unread && json == kind.jsonValue) {
+      if (kind != unread && kind != layerColor && json == kind.jsonValue) {
         return kind;
       }
     }
@@ -2290,6 +2329,20 @@ ResolvedLayerEffect sampleLayerEffectAt(
     },
   );
 }
+
+/// [color] as the step the composite lays ([EffectKind.layerColor]): after
+/// everything a row's chain makes of its picture, before the row's strength
+/// and blend.
+///
+/// 🚨★LAST, SO A ROW ON SHOWS IN ITS COLOUR WHATEVER ITS FX: the colour is
+/// how the row is laid, as its strength and blend are, so whatever is baked
+/// into the row's pictures — an fx over some of its frames, two blocks made
+/// one — leaves it on the row and the picture as it was. Before the chain,
+/// an fx baked into the cels would have run under the colour it ran over.
+ResolvedLayerEffect layerColorStep(LayerColor color) => ResolvedLayerEffect(
+  kind: EffectKind.layerColor,
+  values: [color.main.toDouble(), color.sub.toDouble()],
+);
 
 /// Whether any of [effects] spreads pixels beyond their own coverage — the
 /// blur question the folder-buffer decision and the dirty-bounds math ask.

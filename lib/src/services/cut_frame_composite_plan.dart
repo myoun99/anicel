@@ -1,5 +1,3 @@
-import 'dart:collection';
-
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../core/collection_equality.dart' show listEquals, listsMatch;
@@ -16,13 +14,13 @@ import '../models/frame.dart';
 import '../models/frame_id.dart';
 import '../models/layer.dart';
 import '../models/layer_blend_mode.dart';
+import '../models/layer_color.dart';
 import '../models/layer_effect.dart';
 import '../models/layer_folder.dart';
 import '../models/layer_id.dart';
 import '../models/movie_cel.dart';
 import '../models/property_track.dart';
 import '../models/timeline_coverage.dart';
-import '../models/timeline_exposure.dart';
 import '../models/track_matte.dart';
 import '../models/track_matte_resolve.dart';
 import '../models/transform_track.dart';
@@ -498,6 +496,32 @@ bool folderNeedsCompositeBuffer({
 bool clipsToLayerBelow(Layer layer) =>
     layer.clipsToBelow && layer.kind.takesClipping;
 
+/// The colour [layer] shows in ([Layer.layerColor]): its own, switched on,
+/// on a row that takes one ([LayerKind.takesLayerColor]) — null for a row
+/// that shows as drawn.
+LayerColor? layerColorShownBy(Layer layer) => switch (layer.layerColor) {
+  final color? when color.isOn && layer.kind.takesLayerColor => color,
+  _ => null,
+};
+
+/// [layerColorShownBy] for [row] of [cut] — none where [cut] has no such
+/// row.
+LayerColor? layerColorOfRow(Cut cut, LayerId row) =>
+    switch (cut.layers.byId(row)) {
+      final layer? => layerColorShownBy(layer),
+      null => null,
+    };
+
+/// [chain] — all that is run over [layer]'s picture — and after it the
+/// colour the row shows in ([layerColorShownBy], [layerColorStep]).
+List<ResolvedLayerEffect> _inItsColor(
+  Layer layer,
+  List<ResolvedLayerEffect> chain,
+) => switch (layerColorShownBy(layer)) {
+  final color? => [...chain, layerColorStep(color)],
+  null => chain,
+};
+
 /// What [row] clips to when it clips to the layer below — the BASE: the
 /// first row under it in its own folder that does not clip itself
 /// (I-92-Q2 a, 유저 2026-10-24 「프로툴과 같게 — 모두 그 아래 첫 바탕에
@@ -731,7 +755,8 @@ final class ClipPlacing<P> {
   }
 }
 
-/// A folder's own effect chain at [frameIndex].
+/// A folder's own effect chain at [frameIndex], and the colour it shows in
+/// after it ([_inItsColor]).
 ///
 /// R8: every effect carries its OWN switch ([LayerEffect.enabled]), so
 /// there is nothing row-wide left to ask here. The layer-label master turns
@@ -742,11 +767,14 @@ List<ResolvedLayerEffect> resolveFolderEffectsAt({
   required Layer folder,
   required int frameIndex,
 }) {
-  return resolveLayerEffectsAt(
-    effects: folder.effects,
-    frameIndex: frameIndex,
-    blocks: folder.fxBlocks,
-    worn: (owner: folder.id, wearer: folder.id),
+  return _inItsColor(
+    folder,
+    resolveLayerEffectsAt(
+      effects: folder.effects,
+      frameIndex: frameIndex,
+      blocks: folder.fxBlocks,
+      worn: (owner: folder.id, wearer: folder.id),
+    ),
   );
 }
 
@@ -1304,20 +1332,53 @@ List<LayerEffect> chainWornBy(Cut cut, Layer layer) {
   return painting == null ? const [] : _wornChain(layer, painting.carrier);
 }
 
-/// The blocks the chain [layer] wears ([chainWornBy]) steps on where it is
-/// read by the block — its OWNER's, the base's for an attach row (I-120):
-/// the fx are the base's. Null where it wears none.
-SplayTreeMap<int, TimelineExposure>? chainBlocksOf(Cut cut, Layer layer) =>
-    _paintingRowOf(cut, layer)?.carrier.fxBlocks;
+/// All that is run over [layer]'s picture in [cut] at [frameIndex]: the
+/// chain it wears ([chainWornBy]) — of it, the links an output keeps
+/// ([kept]) — and the colour it shows in. Empty for a row that paints
+/// nothing of its own.
+///
+/// ⛔ONE answer for a route that lays a row apart from its cut's picture —
+/// a delivery cel, a ghost: ↩️each put the chain, its blocks and how it is
+/// worn together by itself, and what is laid after the chain would have had
+/// to be told to each.
+List<ResolvedLayerEffect> rowEffectsAt(
+  Cut cut,
+  Layer layer,
+  int frameIndex, {
+  List<LayerEffect> Function(List<LayerEffect> chain)? kept,
+}) => switch (_paintingRowOf(cut, layer)) {
+  (:final carrier, base: _) => _rowEffects(
+    layer,
+    carrier,
+    frameIndex,
+    kept: kept,
+  ),
+  null => const [],
+};
 
-/// How [layer] wears the chain it wears ([chainWornBy]): its OWNER's — the
-/// base's for an attach row — over its own picture. Null where it wears
-/// none.
-EffectWorn? chainWornAs(Cut cut, Layer layer) =>
-    switch (_paintingRowOf(cut, layer)) {
-      (:final carrier, base: _) => (owner: carrier.id, wearer: layer.id),
-      null => null,
-    };
+/// [rowEffectsAt], of a row whose [carrier] is known.
+///
+/// A chain read by the block steps on its OWNER's blocks — the base's, for
+/// an attach row that wears it (I-120): the fx are the base's, over the
+/// row's own picture. The colour is the ROW's, as its blend and its static
+/// opacity are: an attach row is drawn over its base in one of its own.
+List<ResolvedLayerEffect> _rowEffects(
+  Layer layer,
+  Layer carrier,
+  int frameIndex, {
+  List<LayerEffect> Function(List<LayerEffect> chain)? kept,
+}) {
+  final worn = _wornChain(layer, carrier);
+  return _inItsColor(
+    layer,
+    resolveLayerEffectsAt(
+      effects: kept == null ? worn : kept(worn),
+      frameIndex: frameIndex,
+      blocks: carrier.fxBlocks,
+      worn: (owner: carrier.id, wearer: layer.id),
+    ),
+  );
+}
 
 List<LayerEffect> _wornChain(Layer layer, Layer carrier) =>
     carrier.id == layer.id
@@ -1362,12 +1423,7 @@ List<LayerEffect> _wornChain(Layer layer, Layer carrier) =>
         layer: layer,
         frameIndex: frameIndex,
       ),
-      effects: resolveLayerEffectsAt(
-        effects: _wornChain(layer, painting.carrier),
-        frameIndex: frameIndex,
-        blocks: painting.carrier.fxBlocks,
-        worn: (owner: painting.carrier.id, wearer: layer.id),
-      ),
+      effects: _rowEffects(layer, painting.carrier, frameIndex),
     ),
   );
 }
@@ -1430,14 +1486,7 @@ CutFrameCompositeRow? _resolveLayerNode(
   // Each effect carries its own ([LayerEffect.enabled]) and the master
   // writes them all, so gating here too would make the row switch reach
   // effects it had not turned off.
-  // A chain read by the block steps on its OWNER's blocks — the base's, for
-  // an attach row that wears it (I-120): the fx are the base's.
-  final effects = resolveLayerEffectsAt(
-    effects: _wornChain(layer, fxCarrier),
-    frameIndex: frameIndex,
-    blocks: fxCarrier.fxBlocks,
-    worn: (owner: fxCarrier.id, wearer: layer.id),
-  );
+  final effects = _rowEffects(layer, fxCarrier, frameIndex);
   // The placement is [layerPlacementAt]'s: the same own part, under the
   // folder poses this walk already gathered with the chain's gates.
   final combined = placementUnderFolders(
@@ -2261,8 +2310,8 @@ List<CompositeNode<CutFrameCompositeRow>>? _rowAsRead(
 /// it: what it holds composed as it composes it, its own strength and
 /// chain on that (🗣️I-132-Q25 a 「폴더는 안의 행들을 합친 그림으로 읽는다」)
 /// — and otherwise as a row is read ([_rowAsRead]): under the poses of the
-/// folders above it and none of their strength, blend, chain or eye, its
-/// own eye not asked, on nothing, so in no blend, and naming no row, it or
+/// folders above it and none of their strength, blend, colour, chain or
+/// eye, its own eye not asked, on nothing, so in no blend, and naming no row, it or
 /// any row it holds (one level).
 ///
 /// The cut's one tree laid ([resolveCutFrameCompositeTree]) with every row
@@ -2301,6 +2350,7 @@ List<CompositeNode<CutFrameCompositeRow>> _folderAsRead(
         blendMode: LayerBlendMode.passThrough,
         clipsToBelow: false,
         matte: null,
+        layerColor: null,
         effects: const [],
         transformTrack: layer.transformTrack.copyWith(
           opacity: PropertyTrack<double>(),

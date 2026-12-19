@@ -110,6 +110,7 @@ const _builtOnlyOutsideTests = <String, String>{
   'input_settings.json': 'HomePage, _unlessTesting',
   'language_settings.json': 'HomePage, _unlessTesting',
   'launch_notice.json': 'HomePage, _unlessTesting',
+  'layer_color_settings.json': 'HomePage, _unlessTesting',
   'memory_settings.json': 'HomePage, _unlessTesting',
   'onion_skin_settings.json': 'HomePage, _unlessTesting',
   'pixel_verb_settings.json': 'HomePage, _unlessTesting',

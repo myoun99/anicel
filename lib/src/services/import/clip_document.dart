@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../../models/frame.dart' show InbetweenMark;
+import '../../models/layer_color.dart';
 import '../../native/tile_blocks.dart';
 import '../persistence/sqlite_bytes.dart';
 import 'clip_cmt.dart';
@@ -110,6 +111,7 @@ final class ClipLayer {
     this.camera,
     this.mainColour,
     this.effectsOn = false,
+    this.layerColor,
     this.clipped = false,
     this.mask,
     this.locked = false,
@@ -198,15 +200,23 @@ final class ClipLayer {
   final int? mainColour;
 
   /// Whether CLIP STUDIO draws an effect of the layer's properties over
-  /// its own pixels: one its `LayerEffectInfo` turns on ([clipEffectsOn]),
-  /// or its layer colour — `DrawColorEnable`, the main colour shown in
-  /// place of black and the sub in place of white (the manual's 「Layer
-  /// color」). Two samples' cels wear it on hundreds of layers, in red,
-  /// blue and green (10-17).
+  /// its own pixels that no row here does: one its `LayerEffectInfo` turns
+  /// on ([clipEffectsOn]).
+  ///
+  /// ↩️Its layer colour was one of them until a row had one
+  /// ([layerColor]).
+  final bool effectsOn;
+
+  /// The layer's LAYER COLOUR where it is on — `DrawColorEnable`, the main
+  /// colour shown in place of black and the sub in place of white (the
+  /// manual's 「Layer color」): `DrawColorMain…` and `DrawColorSub…`, read
+  /// as [mainColour] is, white where the file names no sub. Null for a
+  /// layer with none on. Two samples' cels wear it on hundreds of layers,
+  /// in red, blue and green (10-17).
   ///
   /// ⛔Never a paper's: a paper keeps its own colour in those columns
   /// ([mainColour]), its `DrawColorEnable` 1 on every sample's.
-  final bool effectsOn;
+  final LayerColor? layerColor;
 
   /// `LayerClip` — clipped to the layer under it.
   final bool clipped;
@@ -568,12 +578,19 @@ final class _DocumentReader {
     'LayerMaskOffscrOffsetY',
     'LayerLock',
     ..._mainColourColumns,
+    ..._subColourColumns,
   ];
 
   static const _mainColourColumns = [
     'DrawColorMainRed',
     'DrawColorMainGreen',
     'DrawColorMainBlue',
+  ];
+
+  static const _subColourColumns = [
+    'DrawColorSubRed',
+    'DrawColorSubGreen',
+    'DrawColorSubBlue',
   ];
 
   /// A mipmap's 100% picture, by the mipmap's id.
@@ -776,8 +793,9 @@ final class _DocumentReader {
       texts: lettering ? _textsOf(row) : const [],
       textPictures: lettering ? _textPicturesOf(id) : const [],
       camera: camera is Uint8List ? clipPlacementOf(camera) : null,
-      mainColour: _mainColourOf(row),
+      mainColour: _colourOf(row, _mainColourColumns),
       effectsOn: _effectsOn(row, kind),
+      layerColor: _layerColorOf(row, kind),
       clipped: _int(row['LayerClip']) != 0,
       mask: _maskOf(row, pictures),
       locked: _int(row['LayerLock']) != 0,
@@ -801,17 +819,36 @@ final class _DocumentReader {
     return (source: pictures[mipmap], left: at('X'), top: at('Y'));
   }
 
-  /// [row]'s [ClipLayer.effectsOn].
+  /// [row]'s [ClipLayer.effectsOn] — a layer colour on that the file names
+  /// no main colour of among them, since no row here can show it.
   static bool _effectsOn(Map<String, Object?> row, ClipLayerKind kind) {
     final info = row['LayerEffectInfo'];
     return (info is Uint8List && clipEffectsOn(info)) ||
-        (kind != ClipLayerKind.paper && _int(row['DrawColorEnable']) != 0);
+        (_wearsAColour(row, kind) && _layerColorOf(row, kind) == null);
   }
 
-  /// [row]'s [ClipLayer.mainColour].
-  static int? _mainColourOf(Map<String, Object?> row) {
+  /// [row]'s [ClipLayer.layerColor].
+  static LayerColor? _layerColorOf(
+    Map<String, Object?> row,
+    ClipLayerKind kind,
+  ) => switch (_colourOf(row, _mainColourColumns)) {
+    final main? when _wearsAColour(row, kind) => LayerColor(
+      main: main,
+      sub: _colourOf(row, _subColourColumns) ?? LayerColor.white,
+    ),
+    _ => null,
+  };
+
+  /// Whether [row]'s layer colour is on: `DrawColorEnable`, but a paper's.
+  static bool _wearsAColour(Map<String, Object?> row, ClipLayerKind kind) =>
+      kind != ClipLayerKind.paper && _int(row['DrawColorEnable']) != 0;
+
+  /// The colour [row] keeps in [columns] — its red, green and blue, each
+  /// read by its top byte ([ClipLayer.mainColour]) — as an opaque ARGB; null
+  /// where it names none.
+  static int? _colourOf(Map<String, Object?> row, List<String> columns) {
     final [red, green, blue] = [
-      for (final column in _mainColourColumns) row[column],
+      for (final column in columns) row[column],
     ];
     if (red is! int || green is! int || blue is! int) {
       return null;

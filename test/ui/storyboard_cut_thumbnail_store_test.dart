@@ -16,6 +16,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/models/project_id.dart';
@@ -533,6 +534,29 @@ void main() {
         2,
       );
     });
+
+    for (final (what, edited) in <(String, Layer Function(Layer))>[
+      (
+        'the colour a row shows in',
+        (row) =>
+            row.copyWith(layerColor: const LayerColor(main: 0xFF3E8CEC)),
+      ),
+      ('a row\'s clip', (row) => row.copyWith(clipsToBelow: true)),
+      (
+        'the folder a row stands in',
+        (row) => row.copyWith(folderId: const LayerId('folder')),
+      ),
+    ]) {
+      testWidgets('$what re-renders', (tester) async {
+        expect(
+          await renderCountAfter(tester, cut, () {
+            final base = cut();
+            return base.copyWith(layers: [edited(base.layers.single)]);
+          }),
+          2,
+        );
+      });
+    }
 
     testWidgets('exposure-only timeline edits re-render', (tester) async {
       expect(

@@ -232,6 +232,7 @@ Layer duplicateLayerAsIndependentCopy({
     mark: source.mark,
     clipsToBelow: source.clipsToBelow,
     matte: source.matte,
+    layerColor: source.layerColor,
     // The duplicated layer shows the same library asset (§6-z23).
     mediaReference: source.mediaReference,
     seNameTag: source.seNameTag,

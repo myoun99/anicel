@@ -4,6 +4,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
@@ -66,6 +67,9 @@ void main() {
       ),
       'clipsToBelow': (layer) =>
           layer.copyWith(clipsToBelow: !layer.clipsToBelow),
+      // a-row-shows-in-one-colour: the dot on its kind's glyph.
+      'the colour it shows in': (layer) =>
+          layer.copyWith(layerColor: const LayerColor(main: 0xFF3E8CEC)),
       'an attach': (layer) =>
           layer.copyWith(attachedToLayerId: const LayerId('other')),
       'attachedPlacement': (layer) => layer.copyWith(

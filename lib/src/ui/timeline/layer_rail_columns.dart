@@ -4,6 +4,7 @@ import 'axis_turn.dart';
 
 import '../../models/attached_placement.dart';
 import '../../models/layer.dart';
+import '../../models/layer_color.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_kind_choices.dart';
@@ -698,6 +699,7 @@ class LayerTypeButton extends StatelessWidget {
     required this.idValue,
     this.kind,
     this.folderCollapsed = false,
+    this.shownIn,
     this.icon,
     this.semanticLabel,
     this.onTap,
@@ -718,6 +720,10 @@ class LayerTypeButton extends StatelessWidget {
 
   /// A folder's glyph reads its own fold.
   final bool folderCollapsed;
+
+  /// The colour the row shows in, where it shows in one
+  /// ([layerColorShownBy]): its mark on the kind's glyph.
+  final LayerColor? shownIn;
 
   /// Overrides the glyph for rows that are not layers (the V row's film
   /// strip).
@@ -793,7 +799,14 @@ class LayerTypeButton extends StatelessWidget {
       name: name,
       tooltip: '',
       semanticLabel: label,
-      glyph: RailIconGlyph(glyph, color: color),
+      glyph: RailIconGlyph(
+        glyph,
+        color: color,
+        dot: switch (shownIn) {
+          final shown? => Color(shown.main),
+          null => null,
+        },
+      ),
       onPressed: onTap,
       size: AppIconButtonBox(
         width: layerTypeSlotWidth,

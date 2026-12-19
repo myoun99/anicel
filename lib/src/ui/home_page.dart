@@ -54,6 +54,7 @@ import '../services/persistence/app_camera_look_settings_store.dart';
 import '../services/persistence/app_frame_grid_settings_store.dart';
 import '../services/persistence/app_onion_skin_settings_store.dart';
 import '../services/persistence/app_pixel_verb_settings_store.dart';
+import '../services/persistence/app_layer_color_settings_store.dart';
 import '../services/persistence/app_ui_scale_store.dart';
 import '../services/persistence/app_workspace_colors_store.dart';
 import '../services/persistence/app_input_settings_store.dart';
@@ -349,6 +350,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     cameraPathSettingsStore: _unlessTesting(AppCameraPathSettingsStore.new),
     pixelVerbSettingsStore: _unlessTesting(AppPixelVerbSettingsStore.new),
     sheetLayingSettingsStore: _unlessTesting(AppSheetLayingSettingsStore.new),
+    layerColorSettingsStore: _unlessTesting(AppLayerColorSettingsStore.new),
     usageStatsStore: _usageStatsStore,
     usageStatsClient: widget.usageStatsClient,
   )..restore();

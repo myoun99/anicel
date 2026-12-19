@@ -55,6 +55,8 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
       return null;
     }
     switch (_paintPartOf(effect)) {
+      case _ColourPart(ofWhatShows: true) when matrix != null:
+        return null;
       case _ColourPart(:final next):
         matrix = matrix == null ? next : composeColorMatrices(next, matrix);
       case _NoPart():
@@ -97,6 +99,9 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
       runInput = null;
       final part = _paintPartOf(effect);
       if (part is _ColourPart) {
+        if (part.ofWhatShows) {
+          (r, g, b) = (_inRange(r), _inRange(g), _inRange(b));
+        }
         final filtered = applyColorMatrixToStraightColor(
           part.next,
           r,
@@ -116,6 +121,8 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
 
 int _byte(double channel) => channel.round().clamp(0, 255);
 
+double _inRange(double channel) => channel.clamp(0.0, 255.0);
+
 /// What ONE sampled effect is to a paint — the one place each kind's paint
 /// is written (I-132 「fx 하나 = 한 곳」): a colour matrix, a spatial filter, or
 /// nothing a paint can carry. Every reader of a chain — the plan
@@ -128,9 +135,15 @@ sealed class _PaintPart {
 }
 
 final class _ColourPart extends _PaintPart {
-  const _ColourPart(this.next);
+  const _ColourPart(this.next, {this.ofWhatShows = false});
 
   final List<double> next;
+
+  /// Whether it recolours the pixels as they SHOW — what the effects before
+  /// it made, cut to what a pixel holds. Such a colour is never folded onto
+  /// the one before: the fold carries a brightening past white, and white
+  /// itself came out past the sub colour ([EffectKind.layerColor]).
+  final bool ofWhatShows;
 }
 
 /// The part a paint carries past colour: a Gaussian.
@@ -220,6 +233,13 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
         saturation: effect.parameter('saturation'),
         lightness: effect.parameter('lightness'),
       ),
+    ),
+    EffectKind.layerColor => _ColourPart(
+      layerColorMatrix(
+        main: effect.color('layerColorMain'),
+        sub: effect.color('layerColorSub'),
+      ),
+      ofWhatShows: true,
     ),
     EffectKind.blur => _blurPart(effect),
     EffectKind.directionalBlur => _directionalBlurPart(effect),
@@ -426,8 +446,9 @@ final class PaintedMix extends PaintedEffect {
 /// What [effects] — a run of a chain's painted effects, which a draw
 /// carries ([CompositeEffectPlan.finalEffects], a step's `then`) — paint,
 /// in their order: each Gaussian, and the colour between them folded into
-/// one matrix; nothing for an effect that changes no pixel. The engine
-/// lays each (composite_tree_plan.dart).
+/// one matrix — but a colour of what shows ([_ColourPart.ofWhatShows]),
+/// which stands after it; nothing for an effect that changes no pixel. The
+/// engine lays each (composite_tree_plan.dart).
 List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
   final painted = <PaintedEffect>[];
   for (final effect in effects) {
@@ -445,8 +466,9 @@ List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
         );
       case _NoPart():
         break;
-      case _ColourPart(:final next):
-        if (painted.lastOrNull case PaintedColour(:final matrix)) {
+      case _ColourPart(:final next, :final ofWhatShows):
+        if (painted.lastOrNull case PaintedColour(:final matrix)
+            when !ofWhatShows) {
           painted.last = PaintedColour(composeColorMatrices(next, matrix));
         } else {
           painted.add(PaintedColour(next));

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
@@ -172,6 +173,21 @@ void main() {
     expect(Layer.fromJson(clipped.toJson()).clipsToBelow, isTrue);
     expect(_layer().toJson().containsKey('clipToBelow'), isFalse);
     expect(Layer.fromJson(_layer().toJson()).clipsToBelow, isFalse);
+  });
+
+  test('the colour a row shows in goes into its file only where one was '
+      'given, and is part of what makes the row (a-row-shows-in-one-colour)',
+      () {
+    const color = LayerColor(main: 0xFFFF0000, sub: 0xFF00FF00, isOn: false);
+    final coloured = _layer().copyWith(layerColor: color);
+
+    expect(Layer.fromJson(coloured.toJson()).layerColor, color);
+    expect(_layer().toJson().containsKey('layerColor'), isFalse);
+    expect(Layer.fromJson(_layer().toJson()).layerColor, isNull);
+    expect(coloured, isNot(_layer()));
+    expect(coloured.sameBesideTimeline(_layer()), isFalse);
+    expect(coloured.copyWith(name: 'B').layerColor, color);
+    expect(coloured.copyWith(layerColor: null).layerColor, isNull);
   });
 
   group('Layer.timeline', () {

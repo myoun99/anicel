@@ -18,6 +18,7 @@ import 'frame.dart';
 import 'frame_id.dart';
 import 'fx_basis.dart';
 import 'layer_blend_mode.dart';
+import 'layer_color.dart';
 import 'layer_effect.dart';
 import 'layer_id.dart';
 import 'layer_kind.dart';
@@ -63,6 +64,7 @@ class Layer {
     this.mark = LayerMark.none,
     this.clipsToBelow = false,
     this.matte,
+    this.layerColor,
     this.mediaReference,
     this.seNameTag,
     TransformTrack? transformTrack,
@@ -244,6 +246,11 @@ class Layer {
   /// law is `trackMatteOf`'s.
   final TrackMatte? matte;
 
+  /// The one colour the row shows in ([LayerColor], CLIP STUDIO's
+  /// レイヤーカラー) — null for a row none was ever given. What it draws is
+  /// `layerColorShownBy`'s to say: the colour on, on a row that takes one.
+  final LayerColor? layerColor;
+
   /// Non-null makes this a REFERENCE layer showing an external media
   /// asset (§6-z23's second axis): the brush refuses
   /// ([layerAcceptsBrushInput]), the pixels come from the library, and
@@ -389,6 +396,7 @@ class Layer {
     LayerMark? mark,
     bool? clipsToBelow,
     Object? matte = copyWithSentinel,
+    Object? layerColor = copyWithSentinel,
     TransformTrack? transformTrack,
     bool? transformEnabled,
     FxBasis? transformBasis,
@@ -427,6 +435,11 @@ class Layer {
       matte: identical(matte, copyWithSentinel)
           ? this.matte
           : matte as TrackMatte?,
+      // Sentinel: a row whose colour is baked into its pictures, or undone
+      // to before it had one, has none — null must be expressible.
+      layerColor: identical(layerColor, copyWithSentinel)
+          ? this.layerColor
+          : layerColor as LayerColor?,
       transformTrack: transformTrack ?? this.transformTrack,
       transformEnabled: transformEnabled ?? this.transformEnabled,
       transformBasis: transformBasis ?? this.transformBasis,
@@ -557,6 +570,7 @@ class Layer {
     'mark': mark.toJson(),
     if (clipsToBelow) 'clipToBelow': true,
     if (matte case final matte?) 'matte': matte.toJson(),
+    if (layerColor case final color?) 'layerColor': color.toJson(),
     if (mediaReference != null) 'mediaReference': mediaReference!.toJson(),
     if (seNameTag != null) 'seNameTag': seNameTag!.toJson(),
     if (folderId != null) 'folderId': folderId!.toJson(),
@@ -666,6 +680,7 @@ class Layer {
       matte: json['matte'] == null
           ? null
           : TrackMatte.fromJson(json['matte'] as Map<String, dynamic>),
+      layerColor: LayerColor.fromJson(json['layerColor']),
       mediaReference: json['mediaReference'] == null
           ? null
           : MediaReference.fromJson(
@@ -740,6 +755,7 @@ class Layer {
           other.mark == mark &&
           other.clipsToBelow == clipsToBelow &&
           other.matte == matte &&
+          other.layerColor == layerColor &&
           other.mediaReference == mediaReference &&
           other.seNameTag == seNameTag &&
           other.transformTrack == transformTrack &&
@@ -797,7 +813,13 @@ class Layer {
     onTimesheet,
     mark,
     // Folded with clipsToBelow: Object.hash caps at 20 positional args.
-    Object.hash(clipsToBelow, matte, mediaReference, seNameTag),
+    Object.hash(
+      clipsToBelow,
+      matte,
+      layerColor,
+      mediaReference,
+      seNameTag,
+    ),
     // Folded with transformTrack: Object.hash caps at 20 positional args.
     Object.hash(
       transformTrack,

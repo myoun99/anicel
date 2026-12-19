@@ -4,6 +4,8 @@ import '../../models/attached_placement.dart';
 import '../../models/cut.dart';
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
+import '../../models/layer_color.dart';
+import '../../models/layer_color_settings.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_kind_choices.dart' show canTurnInto;
@@ -16,6 +18,7 @@ import '../../services/commands/update_layer_clip_command.dart';
 import '../../services/commands/update_layer_matte_command.dart';
 import '../../services/commands/update_layer_timesheet_command.dart';
 
+import '../../services/cut_frame_composite_plan.dart' show layerColorShownBy;
 import '../../services/project_lookup.dart'
     show
         cutWritingRow,
@@ -183,6 +186,56 @@ class LayerSwitchVerbs {
       );
       _changes.notifyChanged();
     }
+  }
+
+  /// Whether [layerId]'s row shows in one colour RIGHT NOW — a LIVE read,
+  /// for [isLayerOnTimesheet]'s reason.
+  bool isLayerInItsColor(LayerId layerId) =>
+      layerColorShownBy(_rowAnywhere(layerId)) != null;
+
+  /// Shows [layerId]'s row in its one colour, or as drawn again — one undo
+  /// step. The colours it was given are kept while it is off; a row never
+  /// given any takes the first ones ([LayerColorSettings.first]). Passed by
+  /// for a row that takes none ([LayerKind.takesLayerColor]).
+  void toggleLayerColor(LayerId layerId) {
+    final row = _rowAnywhere(layerId);
+    if (!row.kind.takesLayerColor) {
+      return;
+    }
+    final color = row.layerColor;
+    _writeLayerColor(
+      layerId,
+      color?.copyWith(isOn: !color.isOn) ??
+          LayerColorSettings.settings.value.first,
+    );
+  }
+
+  /// Gives [layerId]'s row a colour to show in — black's [main], white's
+  /// [sub], each kept where none is picked — and shows it in it: a colour
+  /// picked for a row that shows as drawn would change nothing to look at.
+  /// Passed by for a row that takes none ([LayerKind.takesLayerColor]).
+  void pickLayerColor(LayerId layerId, {int? main, int? sub}) {
+    final row = _rowAnywhere(layerId);
+    if (!row.kind.takesLayerColor) {
+      return;
+    }
+    final picked =
+        (row.layerColor ?? LayerColorSettings.settings.value.first).copyWith(
+          main: main,
+          sub: sub,
+          isOn: true,
+        );
+    if (picked != row.layerColor) {
+      _writeLayerColor(layerId, picked);
+    }
+  }
+
+  void _writeLayerColor(LayerId layerId, LayerColor color) {
+    _controllers.layerController.setLayerColor(
+      layerId: layerId,
+      layerColor: color,
+    );
+    _changes.notifyChanged();
   }
 
   /// Shows or hides every layer of the active cut — but the camera, whose

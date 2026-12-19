@@ -179,6 +179,28 @@ class SessionRowButtonPresses {
     ),
   );
 
+  /// The one colour the rows show in, on or off.
+  void toggleColor(LayerId pressed) =>
+      session.rowSelectionVerbs.pressAcross(
+        pressed,
+        valueOf: (id) => _ifRow(
+          id,
+          (layer) => layer.kind.takesLayerColor,
+          session.layerSwitches.isLayerInItsColor,
+        ),
+        flip: session.layerSwitches.toggleLayerColor,
+        description: 'Toggle layer color',
+      );
+
+  /// A colour picked for the rows to show in: black's [main], or white's
+  /// [sub] — each row keeps its other one.
+  void pickColor(LayerId pressed, {int? main, int? sub}) =>
+      session.rowSelectionVerbs.pickAcross(
+        pressed,
+        (id) => session.layerSwitches.pickLayerColor(id, main: main, sub: sub),
+        description: 'Set layer color',
+      );
+
   void pickBlendMode(LayerId pressed, LayerBlendMode mode) =>
       session.layerSwitches.setBlendModeForLayers(
         session.rowSelectionVerbs.layersActedOnBy(pressed),

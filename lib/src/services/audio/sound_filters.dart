@@ -220,6 +220,7 @@ SoundFilter soundFilterOf(ResolvedLayerEffect sample) => switch (sample.kind) {
   EffectKind.colorKey ||
   EffectKind.mask ||
   EffectKind.celNumber ||
+  EffectKind.layerColor ||
   EffectKind.plugin ||
   EffectKind.unread => throw ArgumentError.value(
     sample.kind,

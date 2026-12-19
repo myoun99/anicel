@@ -7,6 +7,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:anicel/src/models/frame.dart' show InbetweenMark;
 import 'package:anicel/src/native/tile_blocks.dart';
 import 'package:anicel/src/services/import/clip_container.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/services/import/clip_document.dart';
 import 'package:anicel/src/services/import/clip_track_clip.dart';
 
@@ -600,14 +601,17 @@ void main() {
     );
   });
 
-  test('a layer\'s effects are on where its LayerEffectInfo turns one on or '
-      'its layer colour is — a paper\'s colour is none — and LayerClip '
-      'clips it', () {
+  test('a layer\'s effects are on where its LayerEffectInfo turns one on, '
+      'its layer colour where DrawColorEnable is — a paper\'s colour is '
+      'none — and LayerClip clips it', () {
     final database = databaseBytes((db) {
       db
         ..execute(clipSchema)
         ..execute('ALTER TABLE Layer ADD COLUMN LayerEffectInfo BLOB')
         ..execute('ALTER TABLE Layer ADD COLUMN DrawColorEnable INTEGER')
+        ..execute('ALTER TABLE Layer ADD COLUMN DrawColorSubRed INTEGER')
+        ..execute('ALTER TABLE Layer ADD COLUMN DrawColorSubGreen INTEGER')
+        ..execute('ALTER TABLE Layer ADD COLUMN DrawColorSubBlue INTEGER')
         ..execute('ALTER TABLE Layer ADD COLUMN LayerClip INTEGER')
         ..execute(
           'INSERT INTO Canvas(MainId, CanvasWidth, CanvasHeight, '
@@ -620,10 +624,13 @@ void main() {
       final layer = db.prepare(
         'INSERT INTO Layer(MainId, LayerName, LayerType, LayerFolder, '
         'LayerNextIndex, LayerEffectInfo, DrawColorEnable, LayerClip, '
-        'DrawColorMainRed, DrawColorMainGreen, DrawColorMainBlue) '
-        'VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)',
+        'DrawColorMainRed, DrawColorMainGreen, DrawColorMainBlue, '
+        'DrawColorSubRed, DrawColorSubGreen, DrawColorSubBlue) '
+        'VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       );
-      const red = [0xFFFFFFFF, 0, 0];
+      const white = [0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF];
+      const red = [0xFFFFFFFF, 0, 0, ...white];
+      const none = [null, null, null, null, null, null];
       layer
         ..execute([2, 'paper', 1584, 3, null, 1, null, ...red])
         ..execute([3, 'tinted', 1, 4, null, 1, null, ...red])
@@ -632,13 +639,23 @@ void main() {
         ..execute([
           5, 'bordered', 1, 6,
           layerEffectInfoBytes(on: {'EffectEdge'}), null, null,
-          null, null, null,
+          ...none,
         ])
         ..execute([
           6, 'switched off', 1, 7, layerEffectInfoBytes(), null, null,
-          null, null, null,
+          ...none,
         ])
-        ..execute([7, 'clipped', 1, 0, null, null, 1, null, null, null])
+        ..execute([7, 'clipped', 1, 8, null, null, 1, ...none])
+        ..execute([
+          8, 'two colours', 1, 9, null, 1, null,
+          0, 0, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0, //
+        ])
+        ..execute([
+          9, 'no sub named', 1, 10, null, 1, null,
+          0, 0, 0xFFFFFFFF, null, null, null, //
+        ])
+        // On, and no colour to show it in: what no row here can.
+        ..execute([10, 'no colour named', 1, 0, null, 1, null, ...none])
         ..close();
     });
 
@@ -650,15 +667,23 @@ void main() {
     expect(
       [
         for (final layer in document.root.children)
-          (layer.name, layer.effectsOn, layer.clipped),
+          (layer.name, layer.effectsOn, layer.clipped, layer.layerColor),
       ],
       [
-        ('paper', false, false),
-        ('tinted', true, false),
-        ('untinted', false, false),
-        ('bordered', true, false),
-        ('switched off', false, false),
-        ('clipped', false, true),
+        ('paper', false, false, null),
+        ('tinted', false, false, const LayerColor(main: 0xFFFF0000)),
+        ('untinted', false, false, null),
+        ('bordered', true, false, null),
+        ('switched off', false, false, null),
+        ('clipped', false, true, null),
+        (
+          'two colours',
+          false,
+          false,
+          const LayerColor(main: 0xFF0000FF, sub: 0xFFFFFF00),
+        ),
+        ('no sub named', false, false, const LayerColor(main: 0xFF0000FF)),
+        ('no colour named', true, false, null),
       ],
     );
   });

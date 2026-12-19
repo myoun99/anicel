@@ -15,6 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
+import 'package:anicel/src/models/layer_color_settings.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -207,6 +209,78 @@ void main() {
     });
   });
 
+  // a-row-shows-in-one-colour (유저 2026-12-20 「판단 알아서 클튜기준으로
+  // 해줘」): CLIP STUDIO's レイヤーカラー.
+  group('the layer colour', () {
+    const red = 0xFFFF0000;
+
+    test('🎯a row is first shown in the default colour, keeps the colour it '
+        'was given while it is off, and shows in it again', () {
+      final r = _Rig();
+      expect(r.row(r.a).layerColor, isNull, reason: 'born with none');
+
+      r.presses.toggleColor(r.a);
+      expect(r.row(r.a).layerColor, const LayerColorSettings().first);
+
+      r.presses.pickColor(r.a, main: red);
+      r.presses.toggleColor(r.a);
+      expect(r.row(r.a).layerColor, const LayerColor(main: red, isOn: false));
+      r.presses.toggleColor(r.a);
+      expect(r.row(r.a).layerColor, const LayerColor(main: red));
+    });
+
+    test('the default is the one kept in the settings', () {
+      addTearDown(
+        () => LayerColorSettings.settings.value = const LayerColorSettings(),
+      );
+      const kept = LayerColor(main: red, sub: 0xFF00FF00);
+      LayerColorSettings.settings.value = const LayerColorSettings(
+        first: kept,
+      );
+      final r = _Rig();
+      r.presses.toggleColor(r.a);
+      expect(r.row(r.a).layerColor, kept);
+    });
+
+    test('🎯picked inside the selection, it lands on every selected row and '
+        'shows it — each keeping its own other colour — as one undo', () {
+      final r = _Rig();
+      r.select(const []);
+      r.presses.pickColor(r.b, sub: 0xFF123456);
+      r.presses.toggleColor(r.b);
+      final was = r.row(r.b).layerColor;
+      r.select([r.a, r.b, r.s1]);
+
+      r.presses.pickColor(r.a, main: red);
+
+      expect(r.row(r.a).layerColor, const LayerColor(main: red));
+      expect(
+        r.row(r.b).layerColor,
+        const LayerColor(main: red, sub: 0xFF123456),
+      );
+      expect(r.row(r.c).layerColor, isNull, reason: 'outside the selection');
+      expect(r.row(r.s1).layerColor, isNull, reason: 'an SE row takes none');
+      r.s.undo();
+      expect([r.row(r.a).layerColor, r.row(r.b).layerColor], [null, was]);
+    });
+
+    test('a row that takes none answers no press and no pick — and leaves '
+        'no undo step; nor does the colour it already shows', () {
+      final r = _Rig();
+      r.select(const []);
+      r.presses.pickColor(r.a, main: red);
+      final depth = r.s.historyManager.undoCount;
+
+      r.presses.toggleColor(r.s1);
+      r.presses.pickColor(r.s1, main: red);
+      r.presses.pickColor(r.camera, main: red);
+      r.presses.pickColor(r.a, main: red);
+
+      expect([r.row(r.s1).layerColor, r.row(r.camera).layerColor], [null, null]);
+      expect(r.s.historyManager.undoCount, depth);
+    });
+  });
+
   group('the opacity slider', () {
     test('dragged inside the selection, it previews and sets every selected '
         'row — as one undo', () {
@@ -394,6 +468,12 @@ final List<_Button> _buttons = [
     name: 'clip',
     press: (p, id) => p.toggleClip(id),
     read: (r, id) => r.row(id).clipsToBelow,
+    undoes: true,
+  ),
+  (
+    name: 'layer colour',
+    press: (p, id) => p.toggleColor(id),
+    read: (r, id) => r.s.layerSwitches.isLayerInItsColor(id),
     undoes: true,
   ),
   (

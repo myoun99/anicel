@@ -83,6 +83,7 @@ import '../../models/frame_id.dart';
 import '../../models/import/import_warning.dart';
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
+import '../../models/layer_color.dart';
 import '../../models/layer_folder.dart' show createFolderLayer;
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
@@ -466,6 +467,7 @@ final class _FolderRow extends _Row {
     required this.blend,
     required this.collapsed,
     required this.clips,
+    required this.color,
     required this.move,
   });
 
@@ -478,6 +480,9 @@ final class _FolderRow extends _Row {
 
   /// Clipped to the layer under it, as in CLIP STUDIO (I-92-Q3 a).
   final bool clips;
+
+  /// Its layer colour, over all it holds as there.
+  final LayerColor? color;
 
   /// How its clips move it: as the 2D camera it is, moving what it holds,
   /// or as itself — null for a folder no clip moves.
@@ -495,6 +500,7 @@ final class _FolderRow extends _Row {
         blendMode: blend,
         collapsed: collapsed,
         clipsToBelow: clips,
+        layerColor: color,
         transformTrack: move?.trackIn(view),
       );
 }
@@ -556,6 +562,7 @@ final class _PictureRow extends _Row {
       opacity: source.opacity / _fullOpacity,
       blendMode: blend,
       clipsToBelow: source.clipped,
+      layerColor: source.layerColor,
       folderId: parent?.ids[cut],
       transformTrack: move?.trackIn(view),
     );
@@ -573,6 +580,7 @@ final class _BaseRow extends _Row {
     required this.bank,
     required this.blend,
     required this.visible,
+    required this.color,
   });
 
   final ClipLayer folder;
@@ -588,6 +596,9 @@ final class _BaseRow extends _Row {
   /// is hidden.
   final bool visible;
 
+  /// The colour those layers show in ([_Leaf.color]).
+  final LayerColor? color;
+
   @override
   String get name => folder.name;
 
@@ -600,6 +611,7 @@ final class _BaseRow extends _Row {
       timeline: _exposures(view),
       blendMode: blend,
       isVisible: visible,
+      layerColor: color,
       kind: LayerKind.animation,
       folderId: parent?.ids[cut],
     ),
@@ -665,6 +677,7 @@ final class _AttachRow extends _Row {
     required this.base,
     required this.blend,
     required this.visible,
+    required this.color,
   });
 
   final _BaseRow base;
@@ -676,6 +689,9 @@ final class _AttachRow extends _Row {
 
   /// Off for a line of the cels' hidden layers.
   final bool visible;
+
+  /// The colour its layers show in ([_Leaf.color]).
+  final LayerColor? color;
 
   /// [frameId]'s mirror cel — under the canonical member's id, so every 겸용
   /// cut names the same one (F-278).
@@ -692,6 +708,7 @@ final class _AttachRow extends _Row {
     timeline: const {},
     blendMode: blend,
     isVisible: visible,
+    layerColor: color,
     kind: LayerKind.animation,
     // An attach row is born off the sheet (`addAttachedLayer`).
     onTimesheet: false,
@@ -710,6 +727,7 @@ final class _Leaf {
     required this.visible,
     required this.opacity,
     required this.blend,
+    required this.color,
     required this.spread,
     required this.where,
   });
@@ -726,6 +744,11 @@ final class _Leaf {
   final double opacity;
   final LayerBlendMode blend;
 
+  /// The colour it shows in: its own, through that of every folder between
+  /// it and the cel's top ([LayerColor.shownIn]) — exact however the layers
+  /// of a folder overlap, the colour keeping what each covers.
+  final LayerColor? color;
+
   /// Whether a folder's opacity or blend inside the cel was handed down to
   /// it — exact for a layer alone, and only where layers overlap can it
   /// look different.
@@ -740,12 +763,16 @@ typedef _LineKey = ({String? name, int index});
 /// The base's key: every cel's top shown layer (Q2).
 const _LineKey _top = (name: null, index: 0);
 
-/// The cels of one line — a key, and a blend — on their way to one row.
+/// The cels of one line — a key, a blend and a colour — on their way to one
+/// row.
 final class _Line {
-  _Line(this.key, this.blend, this.visible);
+  _Line(this.key, this.blend, this.visible, this.color);
 
   final _LineKey key;
   final LayerBlendMode blend;
+
+  /// Its layers' colour ([_Leaf.color]) — one to a row, as its blend is.
+  final LayerColor? color;
 
   /// Its layers' eye. A row has one eye as it has one blend, so a key whose
   /// layers are shown in some cels and hidden in others is two lines — the
@@ -892,6 +919,7 @@ final class _Planner {
       blend: _blendOf(folder, folder.name),
       collapsed: folder.isCollapsed,
       clips: folder.clipped,
+      color: folder.layerColor,
       move: _moveOf(folder),
     );
   }
@@ -1019,6 +1047,7 @@ final class _Planner {
       ],
       blend: baseLine?.blend ?? LayerBlendMode.normal,
       visible: baseLine?.visible ?? true,
+      color: baseLine?.color,
     );
     if (baseLine != null) {
       _bake(base, baseLine, (cel) => base.bank[cel].id);
@@ -1049,6 +1078,7 @@ final class _Planner {
       base: base,
       blend: line.blend,
       visible: line.visible,
+      color: line.color,
     );
     _bake(row, line, (cel) => row.mirrorOf(base.bank[cel].id));
     return row;
@@ -1063,8 +1093,8 @@ final class _Planner {
   /// 같은행 없으면 전처럼 위치관계기준」 — a layer whose name a layer of another
   /// cel wears too stands in that name's line, and one whose name no other
   /// cel wears by its place from the top. A key whose layers blend two ways,
-  /// or are shown in some cels and hidden in others, is two lines: a row
-  /// has one blend and one eye. ↩️Every layer stood by its place alone, so
+  /// show in two colours, or are shown in some cels and hidden in others, is
+  /// two lines: a row has one blend, one colour and one eye. ↩️Every layer stood by its place alone, so
   /// one cel with an extra layer pushed its same-named layers into other
   /// cels' rows (a 46-cel sample did) — and the hidden ones were counted
   /// apart, a rule of their own (유저 10-09: 「숨긴레이어 이상한 규칙
@@ -1078,7 +1108,7 @@ final class _Planner {
         (wearers[name] ??= {}).add(cel);
       }
     }
-    final lines = <(_LineKey, LayerBlendMode, bool), _Line>{};
+    final lines = <(_LineKey, LayerBlendMode, bool, LayerColor?), _Line>{};
     final stacks = <List<_Line>>[];
     for (var cel = 0; cel < cels.length; cel += 1) {
       final stack = <_Line>[];
@@ -1089,8 +1119,8 @@ final class _Planner {
             ? (name: name.$1, index: name.$2)
             : (name: null, index: place);
         final line = lines.putIfAbsent(
-          (key, leaf.blend, leaf.visible),
-          () => _Line(key, leaf.blend, leaf.visible),
+          (key, leaf.blend, leaf.visible, leaf.color),
+          () => _Line(key, leaf.blend, leaf.visible, leaf.color),
         );
         line.leaves.add((cel, leaf, place));
         stack.add(line);
@@ -1269,6 +1299,13 @@ final class _Planner {
             (value, inside) => value * inside.opacity / _fullOpacity,
           ),
           blend: blend,
+          color: chain.reversed.fold(
+            layer.layerColor,
+            (shown, inside) => switch (inside.layerColor) {
+              final over? => shown?.shownIn(over) ?? over,
+              null => shown,
+            },
+          ),
           spread:
               blend != own ||
               chain.any((inside) => inside.opacity < _fullOpacity),

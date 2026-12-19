@@ -16,6 +16,7 @@ import '../../models/layer_kind_choices.dart' show turnsBetweenKinds;
 import '../../models/layer_id.dart';
 import '../../models/movie_cel.dart' show isMovieReference;
 import '../../models/timeline_row_address.dart';
+import '../../services/cut_frame_composite_plan.dart' show layerColorShownBy;
 import '../../models/app_input_settings.dart' show AppInput;
 import '../widgets/field_slider.dart';
 import '../widgets/instant_tap_region.dart';
@@ -121,6 +122,7 @@ final class ControlsRowFace {
             a.collapsed == b.collapsed &&
             setEquals(a.foldedAttaches, b.foldedAttaches) &&
             a.clipsToBelow == b.clipsToBelow &&
+            layerColorShownBy(a) == layerColorShownBy(b) &&
             isAttachedLayer(a) == isAttachedLayer(b) &&
             a.attachedPlacement == b.attachedPlacement &&
             _isReference(a) == _isReference(b) &&
@@ -147,6 +149,7 @@ final class ControlsRowFace {
     layer.collapsed,
     Object.hashAllUnordered(layer.foldedAttaches),
     layer.clipsToBelow,
+    layerColorShownBy(layer),
     isAttachedLayer(layer),
     layer.attachedPlacement,
     _isReference(layer),
@@ -845,6 +848,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
       idValue: '${layer.id}',
       kind: layer.kind,
       folderCollapsed: layer.collapsed,
+      shownIn: layerColorShownBy(layer),
       onTap: () => onSelectLayer(layerIdNow(context, layer.id)),
       kindChoices: menu == null || !turnsBetweenKinds(layer)
           ? null

@@ -13,6 +13,7 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_folder.dart' show createFolderLayer;
 import 'package:anicel/src/models/layer_id.dart';
@@ -686,6 +687,7 @@ void main() {
             opacity: 0.5,
             blendMode: LayerBlendMode.multiply,
             clipsToBelow: true,
+            layerColor: const LayerColor(main: 0xFFFF0000),
           ),
         ]),
         ['a', 'b'],
@@ -700,8 +702,20 @@ void main() {
       expect(rider.attachedToLayerId, const LayerId('a'));
       expect(rider.timeline, isEmpty, reason: 'it rides the result');
       expect(
-        [rider.isVisible, rider.opacity, rider.blendMode, rider.clipsToBelow],
-        [false, 0.5, LayerBlendMode.multiply, true],
+        [
+          rider.isVisible,
+          rider.opacity,
+          rider.blendMode,
+          rider.clipsToBelow,
+          rider.layerColor,
+        ],
+        [
+          false,
+          0.5,
+          LayerBlendMode.multiply,
+          true,
+          const LayerColor(main: 0xFFFF0000),
+        ],
         reason: 'what is its own stays on its row',
       );
       expect(
@@ -731,11 +745,12 @@ void main() {
               row.opacity,
               row.blendMode,
               row.clipsToBelow,
+              row.layerColor,
             ),
         ],
         [
-          ('a', false, 1.0, LayerBlendMode.normal, false),
-          ('r', true, 1.0, LayerBlendMode.normal, false),
+          ('a', false, 1.0, LayerBlendMode.normal, false, null),
+          ('r', true, 1.0, LayerBlendMode.normal, false, null),
         ],
         reason: 'and is laid on the pictures as it was, so none of it is '
             'baked',

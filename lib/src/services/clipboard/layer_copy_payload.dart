@@ -7,6 +7,7 @@ import '../../models/frame.dart';
 import '../../models/fx_basis.dart';
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
+import '../../models/layer_color.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_mark.dart';
@@ -58,6 +59,7 @@ class LayerCopyPayload {
     this.onTimesheet = true,
     this.clipsToBelow = false,
     this.matte,
+    this.layerColor,
     this.collapsed = false,
     Set<AttachedPlacement> foldedAttaches = const {},
     this.lanesExpanded = false,
@@ -136,6 +138,9 @@ class LayerCopyPayload {
   /// The row it is shown through ([Layer.matte]), as it was named.
   final TrackMatte? matte;
 
+  /// The colour the row shows in ([Layer.layerColor]).
+  final LayerColor? layerColor;
+
   /// How the rail is laid out around the row ([Layer.foldsLike]): its group
   /// fold, its twirl-down and the lane groups open in it — the row's own
   /// since F-360, so its copy's too.
@@ -178,6 +183,7 @@ class LayerCopyPayload {
     onTimesheet: onTimesheet,
     clipsToBelow: clipsToBelow,
     matte: matte,
+    layerColor: layerColor,
     collapsed: collapsed,
     foldedAttaches: foldedAttaches,
     lanesExpanded: lanesExpanded,
@@ -208,6 +214,7 @@ LayerCopyPayload copyLayerToPayload(Layer source) {
     onTimesheet: source.onTimesheet,
     clipsToBelow: source.clipsToBelow,
     matte: source.matte,
+    layerColor: source.layerColor,
     collapsed: source.collapsed,
     foldedAttaches: source.foldedAttaches,
     lanesExpanded: source.lanesExpanded,

@@ -894,14 +894,17 @@ class _TreePlan {
   }) {
     final steps = resolveCompositeEffectPlan(effects, paper: paper);
     final carried = paintedEffectsOf(steps.finalEffects);
-    final last = carried.lastIndexWhere((painted) => painted is! PaintedColour);
-    final colour = switch (carried.sublist(last + 1)) {
-      [PaintedColour(:final matrix)] => matrix,
+    // The colour the draw lays it through is its last alone: one before it
+    // stands apart because it is cut to what shows first (a layer colour's,
+    // `_ColourPart.ofWhatShows`), and an op of the chain cuts it.
+    final colour = switch (carried.lastOrNull) {
+      PaintedColour(:final matrix) => matrix,
       _ => null,
     };
+    final pastColour = carried.length - (colour == null ? 0 : 1);
     if (_withoutAChain(
       steps,
-      pastColour: last + 1,
+      pastColour: pastColour,
       keysOnTheRow: keysOnTheRow,
       keyedBy: keyedBy,
     ) case (:final keys)) {
@@ -947,7 +950,7 @@ class _TreePlan {
         ops.add(_paintedOp(painted, reads: picture, puts: picture));
       }
     }
-    final chain = _chainLaid(ops, carried.take(last + 1), picture);
+    final chain = _chainLaid(ops, carried.take(pastColour), picture);
     return (chain: chain, keys: null, colour: _colourAfter(chain, colour));
   }
 
@@ -968,7 +971,7 @@ class _TreePlan {
   }
 
   /// What [steps] — [pastColour] of them carried by the draw before its
-  /// colour, its Gaussians and their mixes — lay with no chain's picture
+  /// last colour, its Gaussians and their mixes — lay with no chain's picture
   /// between: nothing, or a run of keys the row takes as its own where
   /// [keysOnTheRow] — [keyedBy] where nothing past colour follows, the
   /// chain's keys where they are all of it and nothing keys

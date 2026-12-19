@@ -10,6 +10,8 @@ import 'package:anicel/src/models/app_frame_grid_settings.dart';
 import 'package:anicel/src/models/app_gpu_settings.dart';
 import 'package:anicel/src/models/frame.dart' show InbetweenMark;
 import 'package:anicel/src/models/camera_path_settings.dart';
+import 'package:anicel/src/models/layer_color.dart';
+import 'package:anicel/src/models/layer_color_settings.dart';
 import 'package:anicel/src/models/pixel_verb_settings.dart';
 import 'package:anicel/src/models/sheet_laying_settings.dart';
 import 'package:anicel/src/services/persistence/app_accent_settings_store.dart';
@@ -24,6 +26,7 @@ import 'package:anicel/src/services/persistence/app_save_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_memory_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_memory_settings.dart';
 import 'package:anicel/src/services/persistence/app_onion_skin_settings_store.dart';
+import 'package:anicel/src/services/persistence/app_layer_color_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_pixel_verb_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_sheet_laying_settings_store.dart';
 import 'package:anicel/src/models/onion_skin_settings.dart';
@@ -78,6 +81,7 @@ void main() {
     CameraPathSettings.settings.value = const CameraPathSettings();
     PixelVerbSettings.settings.value = const PixelVerbSettings();
     SheetLayingSettings.settings.value = const SheetLayingSettings();
+    LayerColorSettings.settings.value = const LayerColorSettings();
   }
 
   setUp(resetAppWideDefaults);
@@ -103,6 +107,7 @@ void main() {
       'campath',
       'pixelverbs',
       'sheetlaying',
+      'layercolor',
     ];
     String path(String name) => '${directory.path}/$name.json';
 
@@ -139,6 +144,9 @@ void main() {
         ),
         sheetLayingSettingsStore: AppSheetLayingSettingsStore(
           filePath: path('sheetlaying'),
+        ),
+        layerColorSettingsStore: AppLayerColorSettingsStore(
+          filePath: path('layercolor'),
         ),
       )..restore();
       addTearDown(settings.dispose);
@@ -250,6 +258,13 @@ void main() {
     appSettingsOf(first).setSheetLayingSettings(
       const SheetLayingSettings(rowsNotOnSheet: RowsNotOnSheet.hide),
     );
+    // The colours a row is first shown in (a-row-shows-in-one-colour) —
+    // both off their defaults.
+    appSettingsOf(first).setLayerColorSettings(
+      const LayerColorSettings(
+        first: LayerColor(main: 0xFFFF0000, sub: 0xFF00FF00),
+      ),
+    );
     // The saves are fire-and-forget. Waiting on the files rather than on a
     // fixed delay keeps this honest on a machine that is busy building.
     await pollUntil(
@@ -298,6 +313,7 @@ void main() {
           PixelVerbSettings.settings.value.binarizeThreshold == 179 &&
           SheetLayingSettings.settings.value.rowsNotOnSheet ==
               RowsNotOnSheet.hide &&
+          LayerColorSettings.settings.value.first.main == 0xFFFF0000 &&
           appSettingsOf(second).audioSyncSettings.value.offset == 42,
     );
 
@@ -348,6 +364,10 @@ void main() {
     expect(
       SheetLayingSettings.settings.value.rowsNotOnSheet,
       RowsNotOnSheet.hide,
+    );
+    expect(
+      LayerColorSettings.settings.value.first,
+      const LayerColor(main: 0xFFFF0000, sub: 0xFF00FF00),
     );
     expect(appSettingsOf(second).audioSyncSettings.value.offset, 42);
     expect(appSettingsOf(second).audioSyncSettings.value.micGainDb, 3);

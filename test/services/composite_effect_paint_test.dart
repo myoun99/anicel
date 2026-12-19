@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/color_matrix.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/services/composite_effect_paint.dart';
 
@@ -60,6 +61,48 @@ void main() {
         brightnessContrastMatrix(brightness: 10, contrast: 0),
       ),
       reason: 'list order = application order, folded outer∘inner',
+    );
+  });
+
+  test('🚨a layer colour is laid on what shows — never folded onto the '
+      'colour before it, which carries a brightening past white: white '
+      'comes out in the sub colour, not past it', () {
+    final shown = layerColorStep(
+      const LayerColor(main: 0xFF0000FF, sub: 0xFF804020),
+    );
+    final bright = colour(brightness: 60);
+
+    expect(
+      [
+        for (final painted in paintedEffectsOf([bright, shown]))
+          (painted as PaintedColour).matrix,
+      ],
+      [
+        brightnessContrastMatrix(brightness: 60, contrast: 0),
+        layerColorMatrix(main: 0xFF0000FF, sub: 0xFF804020),
+      ],
+    );
+    expect(paintedEffectsOf([shown]), hasLength(1));
+    expect(
+      resolveColorOnlyMatrix([bright, shown]),
+      isNull,
+      reason: 'no one matrix says it',
+    );
+    expect(
+      resolveColorOnlyMatrix([shown]),
+      layerColorMatrix(main: 0xFF0000FF, sub: 0xFF804020),
+    );
+
+    final white = pixelThroughChain(
+      [bright, shown],
+      red: 255,
+      green: 255,
+      blue: 255,
+      alpha: 200,
+    );
+    expect(
+      [white.red.round(), white.green.round(), white.blue.round(), white.alpha],
+      [0x80, 0x40, 0x20, 200],
     );
   });
 

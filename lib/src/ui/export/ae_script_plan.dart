@@ -33,6 +33,7 @@ import '../../services/cut_frame_composite_plan.dart'
         chainWornBy,
         clipTargetOf,
         folderNeedsCompositeBuffer,
+        layerColorShownBy,
         layerOwnPlacementAt,
         resolveAnimatedOpacityAt,
         resolveFolderOpacityAt;
@@ -535,7 +536,10 @@ class _CanvasLaying {
           resolveFolderOpacityAt(folder: folder, frameIndex: frame),
     ),
     masks: _masksOf(folder.effects, blocks: folder.fxBlocks),
-    effects: _effectsOf(folder, folder.effects, blocks: folder.fxBlocks),
+    effects: [
+      ..._effectsOf(folder, folder.effects, blocks: folder.fxBlocks),
+      ?_colorOf(folder),
+    ],
   );
 
   /// A row's cels: its cel comp a frame at a time where [holds] says.
@@ -566,9 +570,19 @@ class _CanvasLaying {
         opacity: (frame) => resolveAnimatedOpacityAt(carrier, frame),
       ),
       masks: _masksOf(chain, blocks: carrier.fxBlocks),
-      effects: _effectsOf(row, chain, blocks: carrier.fxBlocks),
+      effects: [
+        ..._effectsOf(row, chain, blocks: carrier.fxBlocks),
+        ?_colorOf(row),
+      ],
     );
   }
+
+  /// The colour [row] shows in, after its chain — null for one that shows
+  /// as drawn.
+  static AeEffect? _colorOf(Layer row) => switch (layerColorShownBy(row)) {
+    final color? => aeLayerColorOf(color),
+    null => null,
+  };
 
   /// An adjustment row: its effects over every layer under it in the comp,
   /// at its strength — their mix.

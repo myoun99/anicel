@@ -13,6 +13,7 @@ import '../../services/persistence/app_frame_grid_settings_store.dart';
 import '../../services/persistence/app_gpu_settings_store.dart';
 import '../../services/persistence/app_onion_skin_settings_store.dart';
 import '../../services/persistence/app_pixel_verb_settings_store.dart';
+import '../../services/persistence/app_layer_color_settings_store.dart';
 import '../../services/persistence/app_input_settings_store.dart';
 import '../../services/persistence/app_language_settings_store.dart';
 import '../../services/persistence/app_save_settings.dart';
@@ -39,6 +40,7 @@ import '../../models/app_gpu_settings.dart';
 import '../../models/onion_skin_settings.dart';
 import '../../models/pixel_verb_settings.dart';
 import '../../models/sheet_laying_settings.dart';
+import '../../models/layer_color_settings.dart';
 import '../theme/app_theme.dart' show AppColors;
 import '../../models/app_workspace_colors.dart';
 import '../ui_scale.dart';
@@ -83,6 +85,7 @@ class EditorAppSettings {
     AppCameraPathSettingsStore? cameraPathSettingsStore,
     AppPixelVerbSettingsStore? pixelVerbSettingsStore,
     AppSheetLayingSettingsStore? sheetLayingSettingsStore,
+    AppLayerColorSettingsStore? layerColorSettingsStore,
     UsageStatsStore? usageStatsStore,
     AptabaseClient? usageStatsClient,
     Iterable<String> Function()? deviceLanguageCodes,
@@ -104,6 +107,7 @@ class EditorAppSettings {
        _cameraPathSettingsStore = cameraPathSettingsStore,
        _pixelVerbSettingsStore = pixelVerbSettingsStore,
        _sheetLayingSettingsStore = sheetLayingSettingsStore,
+       _layerColorSettingsStore = layerColorSettingsStore,
        _usageStatsStore = usageStatsStore,
        _usageStatsClient = usageStatsClient;
 
@@ -128,6 +132,7 @@ class EditorAppSettings {
     unawaited(_restoreCameraPathSettings());
     unawaited(_restorePixelVerbSettings());
     unawaited(_restoreSheetLayingSettings());
+    unawaited(_restoreLayerColorSettings());
     unawaited(usageStats.restore());
   }
 
@@ -307,6 +312,27 @@ class EditorAppSettings {
     SheetLayingSettings.settings,
     settings,
     _sheetLayingSettingsStore?.save,
+  );
+
+  // --- Layer colour (a-row-shows-in-one-colour) -----------------------------
+
+  /// Injectable persistence; null (tests) keeps the in-memory defaults.
+  final AppLayerColorSettingsStore? _layerColorSettingsStore;
+
+  /// The LIVE value lives app-wide on [LayerColorSettings.settings] — the
+  /// button reads it at its press; the session only restores/persists.
+  Future<void> _restoreLayerColorSettings() async {
+    await _restore(
+      LayerColorSettings.settings,
+      _layerColorSettingsStore?.load,
+      const LayerColorSettings(),
+    );
+  }
+
+  void setLayerColorSettings(LayerColorSettings settings) => _publish(
+    LayerColorSettings.settings,
+    settings,
+    _layerColorSettingsStore?.save,
   );
 
   // --- Onion skin (F-150) ---------------------------------------------------

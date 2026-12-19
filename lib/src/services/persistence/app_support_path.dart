@@ -175,6 +175,7 @@ const List<String> appSettingsEntries = <String>[
   'input_settings.json',
   'language_settings.json',
   'launch_notice.json',
+  'layer_color_settings.json',
   'memory_settings.json',
   'onion_skin_settings.json',
   'pixel_verb_settings.json',

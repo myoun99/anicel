@@ -1,3 +1,4 @@
+import '../../models/layer_effect.dart' show EffectKind;
 import '../../services/brush_preset_file_service.dart';
 import '../../services/brush_tip_library_service.dart';
 import '../../services/color_palette_file_service.dart';
@@ -10,6 +11,7 @@ import '../../services/persistence/app_frame_count_settings_store.dart';
 import '../../services/persistence/app_frame_grid_settings_store.dart';
 import '../../services/persistence/app_input_settings_store.dart';
 import '../../services/persistence/app_language_settings_store.dart';
+import '../../services/persistence/app_layer_color_settings_store.dart';
 import '../../services/persistence/app_onion_skin_settings_store.dart';
 import '../../services/persistence/app_pixel_verb_settings_store.dart';
 import '../../services/persistence/app_save_settings_store.dart';
@@ -217,6 +219,15 @@ final List<SettingsRow> settingsRows = List.unmodifiable([
     AppSheetLayingSettingsStore.version,
     SettingsReader.appSettings,
     (s) => s.settingsRowSheetLaying,
+  ),
+  _one(
+    'layer_color_settings.json',
+    AppLayerColorSettingsStore.version,
+    SettingsReader.appSettings,
+    (s) => s.effectKindName(
+      EffectKind.layerColor.jsonValue,
+      EffectKind.layerColor.label,
+    ),
   ),
   _one(
     'export_settings.json',

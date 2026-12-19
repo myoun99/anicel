@@ -100,11 +100,12 @@ class UpdateLayerDisplayCommand implements Command {
         assert(
           applied.opacity == layer.opacity &&
               applied.blendMode == layer.blendMode &&
+              applied.layerColor == layer.layerColor &&
               applied.collapsed == layer.collapsed,
-          'The blend, the static opacity and the fold are the link '
-          'group\'s (F-278 · F-302): UpdateLayerBlendModeCommand, '
-          'UpdateLayerOpacityCommand and UpdateLayerCollapsedCommand write '
-          'them.',
+          'The blend, the colour, the static opacity and the fold are the '
+          'link group\'s (F-278 · F-302): UpdateLayerBlendModeCommand, '
+          'UpdateLayerColorCommand, UpdateLayerOpacityCommand and '
+          'UpdateLayerCollapsedCommand write them.',
         );
         return applied;
       },

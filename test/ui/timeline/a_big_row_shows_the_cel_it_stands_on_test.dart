@@ -15,6 +15,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
@@ -149,6 +150,38 @@ void main() {
         ['f1', 'f2', 'f1'],
         reason: 'drawn on, f1 is drawn again — and f2, not drawn on, is not',
       );
+    });
+
+    testWidgets('a cel\'s picture is drawn again when its row shows in '
+        'another colour — or as drawn again', (tester) async {
+      var drawn = 0;
+      final store = StoryboardCutThumbnailStore(
+        originalSize: () => const ui.Size(1920, 1080),
+        render: (_, _, _, _) => solidImage(2, 2, Colors.black),
+        renderCel: (_, _, _, _) {
+          drawn += 1;
+          return solidImage(2, 2, Colors.black);
+        },
+      );
+      addTearDown(store.dispose);
+      const blue = LayerColor(main: 0xFF3E8CEC);
+      for (final (shown, times) in [
+        (null, 1),
+        (blue, 2),
+        (blue, 2),
+        (blue.copyWith(sub: 0xFF000000), 3),
+        (blue.copyWith(isOn: false), 4),
+      ]) {
+        final asked = cut().copyWith(
+          layers: [cut().layers.single.copyWith(layerColor: shown)],
+        );
+        await shownUntilIdle(
+          tester,
+          store,
+          () => store.celPictureFor(asked, celOf('f1'), 0, shownHeight: 48),
+        );
+        expect(drawn, times, reason: '$shown');
+      }
     });
 
     testWidgets('a cel asked at another width shows the one in hand until '

@@ -2259,20 +2259,16 @@ class ExportFrameRenderer {
       layer: layer,
       frame: frame,
       // R6: the members' EFFECTS are the chain each row wears in its cut
-      // ([chainWornBy] — an attached row its base's, short of the cel
+      // ([rowEffectsAt] — an attached row its base's, short of the cel
       // number), as the tab's 레이어 FX keeps it ([chainAsOutput]) — the
-      // one answer every tab reads.
+      // one answer every tab reads — and the colour the row shows in.
       //
       // The cel tab's FX used to be a hardcoded false ("cels stay raw
       // artwork"); 유저 2026-08-27 made it the tab's own choice,
-      // defaulting ON — see [CelsExportSpec.layerFx]. Blend and static
-      // opacity are display properties and stay whatever it is.
-      effects: resolveLayerEffectsAt(
-        effects: _outputChainOf(chainWornBy(cut, layer)),
-        frameIndex: frameIndex,
-        blocks: chainBlocksOf(cut, layer),
-        worn: chainWornAs(cut, layer),
-      ),
+      // defaulting ON — see [CelsExportSpec.layerFx]. Blend, static
+      // opacity and the row's colour are display properties and stay
+      // whatever it is.
+      effects: rowEffectsAt(cut, layer, frameIndex, kept: _outputChainOf),
       placement: layerPlacementAt(
         cut: _cutForRender(cut),
         layer: _layerForRender(layer),

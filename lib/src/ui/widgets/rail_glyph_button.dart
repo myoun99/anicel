@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 
 import '../../core/lru.dart';
 import '../input/control_press_claim.dart';
+import '../theme/app_theme.dart' show AppColors;
 import 'icon_button_box.dart';
 import 'app_tooltip.dart';
 import 'named.dart';
@@ -16,18 +17,31 @@ sealed class RailGlyph {
 
 /// An [Icon]'s glyph — drawn as [Icon] draws it, in the button's ink unless
 /// [color] says otherwise (the eye's off colour, a soloed speaker).
+///
+/// [dot] is a small disc over the glyph's bottom right corner — the colour a
+/// row shows in, on its kind ([LayerTypeButton.shownIn]). It takes no room
+/// of its own, so a row that shows one stands as it stood.
 final class RailIconGlyph extends RailGlyph {
-  const RailIconGlyph(this.icon, {this.color});
+  const RailIconGlyph(this.icon, {this.color, this.dot});
 
   final IconData icon;
   final Color? color;
+  final Color? dot;
+
+  /// The dot's radius, and the clear ring that parts it from the glyph
+  /// under it.
+  static const double dotRadius = 4;
+  static const double dotRing = 1;
 
   @override
   bool operator ==(Object other) =>
-      other is RailIconGlyph && other.icon == icon && other.color == color;
+      other is RailIconGlyph &&
+      other.icon == icon &&
+      other.color == color &&
+      other.dot == dot;
 
   @override
-  int get hashCode => Object.hash(icon, color);
+  int get hashCode => Object.hash(icon, color, dot);
 }
 
 /// A word set in [style] over the ambient text style, as a [Text] with no
@@ -496,7 +510,26 @@ class RenderRailGlyphFace extends RenderBox
     paintStateLayer(context.canvas, offset & size);
     final ink = _spec.ink.foreground(_states);
     _paintedInk = ink;
-    _glyphPainter(ink).paint(context.canvas, offset + _glyphOffset);
+    final painter = _glyphPainter(ink);
+    final at = offset + _glyphOffset;
+    painter.paint(context.canvas, at);
+    if (_spec.glyph case RailIconGlyph(:final dot?)) {
+      _paintDot(context.canvas, dot, at & painter.size);
+    }
+  }
+
+  /// [dot] at the bottom right of the glyph in [glyph], in a ring of the
+  /// ground the face stands on ([RailIconGlyph.dot]).
+  void _paintDot(Canvas canvas, Color dot, Rect glyph) {
+    const radius = RailIconGlyph.dotRadius;
+    final centre = glyph.bottomRight - const Offset(radius, radius);
+    canvas
+      ..drawCircle(
+        centre,
+        radius + RailIconGlyph.dotRing,
+        Paint()..color = _spec.ground ?? AppColors.surface,
+      )
+      ..drawCircle(centre, radius, Paint()..color = dot);
   }
 
   @override

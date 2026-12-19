@@ -8,6 +8,7 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -205,6 +206,7 @@ void main() {
               folderId: const LayerId('folder'),
               blendMode: LayerBlendMode.multiply,
               clipsToBelow: true,
+              layerColor: const LayerColor(main: 0xFFFF0000),
               collapsed: true,
               lanesExpanded: true,
               expandedLaneGroups: const {'transform-group'},
@@ -246,6 +248,7 @@ void main() {
         );
         expect(copy.blendMode, LayerBlendMode.multiply);
         expect(copy.clipsToBelow, isTrue);
+        expect(copy.layerColor, const LayerColor(main: 0xFFFF0000));
         expect(copy.collapsed, isTrue);
         expect(copy.lanesExpanded, isTrue);
         expect(copy.expandedLaneGroups, {'transform-group'});

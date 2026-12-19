@@ -777,6 +777,24 @@ void main() {
       expect(rowIn(s, cut1, row1).blendMode, LayerBlendMode.normal);
     });
 
+    // a-row-shows-in-one-colour: how a layer is laid, as its blend is.
+    test('the colour a row shows in is every cut\'s — and one undo puts '
+        'back each', () {
+      final (:s, :cut1, :row1, :cut2, :row2) = linked();
+      final entries = s.historyManager.undoCount;
+
+      switchesOf(s).toggleLayerColor(row2);
+
+      final shown = rowIn(s, cut2, row2).layerColor;
+      expect(shown, isNotNull);
+      expect(rowIn(s, cut1, row1).layerColor, shown);
+      expect(s.historyManager.undoCount, entries + 1, reason: 'ONE step');
+
+      s.undo();
+      expect(rowIn(s, cut2, row2).layerColor, isNull);
+      expect(rowIn(s, cut1, row1).layerColor, isNull);
+    });
+
     test('the legend\'s bulk pick reaches the group too, in ONE undo', () {
       final (:s, :cut1, :row1, :cut2, :row2) = linked();
       final entries = s.historyManager.undoCount;

@@ -23,6 +23,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/fx_basis.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_folder.dart' show createFolderLayer;
 import 'package:anicel/src/models/layer_id.dart';
@@ -733,6 +734,30 @@ void main() {
 
     expect(a(s).matte, const TrackMatte(row: LayerId('b')));
     expect(await seenNow(), seen);
+  });
+
+  testWidgets('🎯the colour the row shows in stays on the row, and lays the '
+      'baked pictures as it laid the cel', (tester) async {
+    const color = LayerColor(main: 0xFFFF0000, sub: 0xFF00FFFF);
+    final s = sessionOf([rowA().copyWith(layerColor: color)]);
+    addTearDown(s.dispose);
+    Future<List<List<int>>> seenNow() async => [
+      for (var frame = 0; frame < 3; frame += 1)
+        await shownAt(tester, s, frame, 36, 5),
+    ];
+    final seen = await seenNow();
+    expect(coloursOf(seen), hasLength(3), reason: '⛔전제: every frame its own');
+
+    await rasterize(tester, s);
+
+    expect(a(s).layerColor, color);
+    for (final (frame, rgba) in (await seenNow()).indexed) {
+      for (final (channel, value) in rgba.indexed) {
+        expect(value, closeTo(seen[frame][channel], 1), reason: '$rgba');
+      }
+    }
+    final [red, green_, blue, _] = celAt(s, shownCels(s).first!, 36, 5)!;
+    expect((red, green_, blue), (0, 160, 0), reason: 'the cel as drawn');
   });
 
   testWidgets('a hold repeated past its run is made of blocks of its own '

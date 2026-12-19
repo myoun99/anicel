@@ -37,6 +37,7 @@ import '../cut_frame_composite_plan.dart'
         clipBaseOf,
         clipsToLayerBelow,
         exposedCelIdAt,
+        layerColorShownBy,
         layerParentPlacementAt,
         layerPlacementAt,
         treeDrawnApart;
@@ -1199,14 +1200,15 @@ Layer _shown(Layer row) => row.copyWith(isVisible: true);
 
 /// [row] as a bake draws it into its pictures — a rider as it rides (a
 /// merge's), a row its fx is baked into (I-120): shown, with nothing of its
-/// own laid — its strength, blend, clip and track matte stay on its row,
-/// and land on the pictures as they did.
+/// own laid — its strength, blend, clip, track matte and the colour it
+/// shows in stay on its row, and land on the pictures as they did.
 Layer drawnBare(Layer row) => row.copyWith(
   isVisible: true,
   opacity: 1,
   blendMode: LayerBlendMode.normal,
   clipsToBelow: false,
   matte: null,
+  layerColor: null,
 );
 
 /// One cel of a row the merge makes: its id, its name, and every run of
@@ -1683,6 +1685,7 @@ bool picturesCutAtTheWall(List<LayerMergePicture> drawn, WallCheck check) {
 bool _laysALook(Layer folder) =>
     folder.opacity != 1 ||
     _blendsItsOwnWay(folder.blendMode) ||
+    layerColorShownBy(folder) != null ||
     folder.effects.isNotEmpty ||
     folder.transformTrack.isNotEmpty;
 

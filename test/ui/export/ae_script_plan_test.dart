@@ -11,6 +11,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/import/import_warning.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -367,6 +368,41 @@ void main() {
     ]);
     final effects = layerNamed(compNamed(comps, 'C1 canvas'), 'A').effects;
     expect(effects.map((effect) => effect.matchName), ['ADBE Gaussian Blur 2']);
+  });
+
+  // a-row-shows-in-one-colour: After Effects' Tint is the app's layer
+  // colour — black mapped to one colour, white to another — and stands
+  // after the layer's other effects, as the app lays it.
+  test('the colour a row shows in is a Tint, the last effect of its layer '
+      '— a folder\'s its comp\'s; off, none', () {
+    const color = LayerColor(main: 0xFFFF0000, sub: 0xFF0000FF);
+    final comps = compsOf([
+      row('a', blocks: {0: ('1', 6)}, folder: 'f').copyWith(
+        effects: [blurOf(10)],
+        layerColor: color,
+      ),
+      folder('f').copyWith(layerColor: color),
+      row('b', blocks: {0: ('1', 6)}).copyWith(
+        layerColor: color.copyWith(isOn: false),
+      ),
+    ]);
+    List<String> effectsOf(String comp, String layer) => [
+      for (final effect in layerNamed(compNamed(comps, comp), layer).effects)
+        effect.matchName,
+    ];
+
+    expect(effectsOf('F', 'A'), ['ADBE Gaussian Blur 2', 'ADBE Tint']);
+    expect(effectsOf('C1 canvas', 'F'), ['ADBE Tint']);
+    expect(effectsOf('C1 canvas', 'B'), isEmpty);
+    final tint = layerNamed(compNamed(comps, 'C1 canvas'), 'F').effects.single;
+    expect(
+      {for (final entry in tint.values.entries) entry.key: entry.value.value},
+      {
+        'ADBE Tint-0001': [1, 0, 0, 1],
+        'ADBE Tint-0002': [0, 0, 1, 1],
+        'ADBE Tint-0003': [100],
+      },
+    );
   });
 
   test('🎯a row\'s layer is laid at its animated opacity alone, its static '
