@@ -64,7 +64,7 @@ void main() {
         RegExp(
           r'const size_t failed_before =\s*'
           r'context\.GetContext\(\)->GetFailedOperationCount\(\);'
-          r'[^}]*'
+          '[^}]*'
           r'if \(context\.GetContext\(\)->GetFailedOperationCount\(\) != '
           r'failed_before\) \{[^}]*return nullptr;\s*\}',
         ),
@@ -83,7 +83,7 @@ void main() {
       matches(
         RegExp(
           r'size_t Context::GetFailedOperationCount\(\) const \{\s*'
-          r'return 0u;',
+          'return 0u;',
         ),
       ),
     );
@@ -103,7 +103,7 @@ void main() {
       matches(
         RegExp(
           r'bool FlutterDesktopOutlivesALostGLContext\(void\) \{\s*'
-          r'return true;',
+          'return true;',
         ),
       ),
     );
