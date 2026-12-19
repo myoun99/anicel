@@ -917,6 +917,10 @@ abstract final class EditorActionIds {
   /// 「파일 열기 ▸」's photo library and camera (I-189-Q1).
   static const fileOpenPhotos = 'file-open-photos';
   static const fileOpenCamera = 'file-open-camera';
+
+  /// And the picture on the OS's clipboard (a-picture-copied-elsewhere-
+  /// pastes-into-the-canvas).
+  static const fileOpenClipboard = 'file-open-clipboard';
   static const fileBackUpFailedCopy = 'file-back-up-failed-copy';
   static const fileExport = 'file-export';
   static const workSettings = 'work-settings';
@@ -1456,6 +1460,13 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   const EditorActionDefinition(
     id: EditorActionIds.fileOpenCamera,
     label: 'Open from Camera',
+    shelf: ShortcutShelf.file,
+    defaultActivators: [],
+    menuRow: true,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.fileOpenClipboard,
+    label: 'Open from Clipboard',
     shelf: ShortcutShelf.file,
     defaultActivators: [],
     menuRow: true,

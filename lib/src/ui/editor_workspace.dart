@@ -103,6 +103,8 @@ import 'media/media_asset_drag_data.dart';
 import 'media/media_asset_drop_target.dart';
 import 'widgets/drop_verdict.dart';
 import 'media/media_pool_chooser.dart';
+import 'paste_outside_picture.dart'
+    show bringInTheOutsidePicture, bringTheOutsidePicture;
 import 'playback/playback_clock_mount.dart';
 import 'media/media_pool_folder_doors.dart';
 import 'media/media_pool_panel.dart';
@@ -1507,6 +1509,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       openFiles: () => unawaited(_pickAndOpen()),
       openPhotos: () => unawaited(_takePhotosIn(PhotoSource.library)),
       openCamera: () => unawaited(_takePhotosIn(PhotoSource.camera)),
+      openClipboard: () => unawaited(_takeTheOutsidePictureIn()),
       openFolder: () => unawaited(_pickFolderAndOpen()),
       openHanded: (handed) => unawaited(_door.open(context, handed)),
       paperEditing: () {
@@ -2738,6 +2741,24 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     }
   }
 
+  /// 「파일 열기 ▸ 클립보드」: the picture on the OS's clipboard, through the
+  /// one door as any file — where the import window asks where it goes, a
+  /// new project of its size too.
+  Future<void> _takeTheOutsidePictureIn() async {
+    final copy = await bringTheOutsidePicture(
+      context,
+      () => bringBehindTheWaitWindow(context, bringInTheOutsidePicture),
+    );
+    if (copy == null) {
+      return;
+    }
+    if (!mounted) {
+      SessionScratch.letOpenedCopyGo(copy);
+      return;
+    }
+    await _door.open(context, [handedPath(copy)]);
+  }
+
   /// The top strip's 「폴더 열기」: a folder, through the one door as the
   /// files directly inside it, picked together (H93).
   Future<void> _pickFolderAndOpen() async {
@@ -2783,6 +2804,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       openFiles: () => unawaited(_pickAndOpen()),
       openPhotos: () => unawaited(_takePhotosIn(PhotoSource.library)),
       openCamera: () => unawaited(_takePhotosIn(PhotoSource.camera)),
+      openClipboard: () => unawaited(_takeTheOutsidePictureIn()),
       openFolder: () => unawaited(_pickFolderAndOpen()),
       initialPaths: initialPaths,
       picked: picked,

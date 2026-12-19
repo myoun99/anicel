@@ -96,6 +96,8 @@ void main() {
           // photo library and the camera under the file row.
           EditorActionIds.fileOpenPhotos,
           EditorActionIds.fileOpenCamera,
+          // 유저 2026-12-20: 「파일열기에 클립보드버튼」.
+          EditorActionIds.fileOpenClipboard,
           EditorActionIds.fileOpenFolder,
           EditorActionIds.fileSave,
           EditorActionIds.fileSaveAs,
@@ -120,8 +122,9 @@ void main() {
       // one Debug Window (one-debug-window-shows-everything Q2, 2026-11-24);
       // 31 with 「파일 열기 ▸」's photo library and camera (I-189-Q1,
       // 2026-12-04); 32 with the project's S-rows switch (I-223-Q3,
-      // 2026-12-14); 33 with Save As's PSD (F-716, 2026-12-16).
-      expect(menuActions, hasLength(33));
+      // 2026-12-14); 33 with Save As's PSD (F-716, 2026-12-16); 34 with
+      // 「파일 열기 ▸」's clipboard (2026-12-20).
+      expect(menuActions, hasLength(34));
       expect(
         editorActionDefinitions.last.shelf,
         ShortcutShelf.panels,

@@ -9,6 +9,8 @@ import '../../models/bitmap_surface.dart';
 import '../../models/bitmap_tile.dart' show inkBoundsIn;
 import '../../models/brush_blend_mode.dart';
 import '../../models/brush_frame_key.dart';
+import '../../models/brush_stamp_image.dart';
+import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_piece.dart';
@@ -16,9 +18,11 @@ import '../../models/frame_id.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
+import '../../models/media_asset.dart' show MediaFitMode;
 import '../../models/pixel_clipboard_verb.dart';
 import '../../models/pixel_verb_settings.dart';
 import '../../models/pixel_verb_subject.dart';
+import '../../native/os_clipboard.dart';
 import '../../services/bitmap_surface_geometry.dart'
     show bitmapSurfaceContentBounds;
 import '../../services/brush_frame_store.dart' show CelUnreadableNow;
@@ -42,6 +46,8 @@ import '../../services/cut_piece_lift.dart'
 import '../../services/cut_piece_stamp.dart' show buildCutPasteDab;
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
 import '../../services/media/viewer_document.dart' show cropStraightRgba;
+import '../../services/import/raster_cel_import.dart'
+    show decodeImageFrames, fitPose;
 import '../../services/piece_landing.dart';
 import '../../services/project_lookup.dart' show cutWritingRow;
 import '../../services/selection_nudge.dart';
@@ -1049,10 +1055,19 @@ class PixelVerbs {
         PixelClipboardVerb.pasteBelow => _cellsTheLadderNames(),
       };
 
+  /// Whether [verb] lays the picture copied elsewhere: a paste, and that was
+  /// copied after the board's own piece ([PixelBoard.outside]).
+  bool laysTheOutsidePicture(PixelClipboardVerb verb) =>
+      switch (verb) {
+        PixelClipboardVerb.cut || PixelClipboardVerb.copy => false,
+        PixelClipboardVerb.pasteAbove || PixelClipboardVerb.pasteBelow => true,
+      } &&
+      _pixelBoard.outside.inHand;
+
   /// Both pastes' one gate: something on the board, and a cel the ladder
   /// names — a blank one will do.
   bool get _canPastePixels =>
-      _pixelBoard.piece != null &&
+      (_pixelBoard.piece != null || _pixelBoard.outside.inHand) &&
       _pixelEditing.coordinator != null &&
       _cellsTheLadderNames().isNotEmpty;
 
@@ -1068,9 +1083,69 @@ class PixelVerbs {
     return switch (verb) {
       PixelClipboardVerb.cut => _copyPixels(takeWhatItCopies: true),
       PixelClipboardVerb.copy => _copyPixels(),
-      PixelClipboardVerb.pasteAbove => _pastePixels(BrushBlendMode.color),
-      PixelClipboardVerb.pasteBelow => _pastePixels(BrushBlendMode.behind),
+      PixelClipboardVerb.pasteAbove => _paste(BrushBlendMode.color),
+      PixelClipboardVerb.pasteBelow => _paste(BrushBlendMode.behind),
     };
+  }
+
+  /// What was copied last, in this board or elsewhere, laid in [blend]'s
+  /// order.
+  PressedStep _paste(BrushBlendMode blend) => _pixelBoard.outside.inHand
+      ? _pasteOutsidePicture(blend)
+      : _pastePixels(blend);
+
+  /// 픽셀 위 / 아래 붙여넣기 of the picture copied elsewhere: laid on the
+  /// canvas where an import stands one ([fitPose] — its own size, in the
+  /// middle), over or under what the cels hold.
+  ///
+  /// ⚠️The step lays what was read AHEAD of it, and nothing without: a door
+  /// that takes it waits for all of that (`workAheadBehindTheWaitWindow`).
+  PressedStep _pasteOutsidePicture(BrushBlendMode blend) {
+    final canvas = _project.requireActiveCut.canvasSize;
+    PressedStep? lay;
+    return (
+      ahead: (report) async {
+        final frames = await decodeImageFrames(
+          await OsClipboard.here.takePicture(),
+        );
+        final picture = frames.first.picture;
+        try {
+          lay = canvasPictureStep(
+            _standingOn(canvas, picture.size, await picture.straightRgba()),
+            description: 'Paste pixels',
+            blend: blend,
+          );
+        } finally {
+          for (final frame in frames) {
+            frame.picture.dispose();
+          }
+        }
+        await lay?.ahead?.call(report);
+      },
+      step: () => lay?.step(),
+    );
+  }
+
+  static CutPiece _standingOn(
+    CanvasSize canvas,
+    CanvasSize picture,
+    Uint8List rgba,
+  ) {
+    final centre = fitPose(
+      picture: picture,
+      canvas: canvas,
+      fit: MediaFitMode.born,
+    ).center;
+    return CutPiece(
+      image: BrushStampImage(
+        id: 'outside-${DateTime.now().microsecondsSinceEpoch}',
+        width: picture.width,
+        height: picture.height,
+        rgba: rgba,
+      ),
+      originLeft: (centre.x - picture.width / 2).round(),
+      originTop: (centre.y - picture.height / 2).round(),
+    );
   }
 
   /// 픽셀 복사: the standing cel onto the pixel board — through the marquee
@@ -1144,15 +1219,18 @@ class PixelVerbs {
   ///
   /// The press, as [pixelVerbStep]'s: the step that lays it, and each cel's
   /// landing to work out ahead of it.
+  ///
+  /// [blend] is the order, as the paste's is: over what is there, or under.
   PressedStep canvasPictureStep(
     CutPiece picture, {
     required String description,
+    BrushBlendMode blend = BrushBlendMode.color,
   }) {
     final dab = buildCutPasteDab(picture);
     return _land(
       PieceStamp(
         onTheRow: (placement) => stampInArtwork(dab, placement),
-        blend: BrushBlendMode.color,
+        blend: blend,
         description: description,
       ),
     );

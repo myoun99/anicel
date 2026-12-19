@@ -100,6 +100,10 @@ enum AppStrings {
   String menuLabel(String id, String fallback) =>
       _values['menuAction.$id'] ?? fallback;
 
+  /// The OS's clipboard, as the list that opens a picture off it names it —
+  /// and as the row a pasted one comes in on is named.
+  String get clipboardName => menuLabel('file-open-clipboard', 'Clipboard');
+
   /// 색 라벨의 공정·수정 이름과 축약어(I-4).
   ///
   /// 🚨★★★Same contract as [menuLabel]: the ENGLISH wording lives at the call
@@ -5158,6 +5162,7 @@ enum AppStrings {
     'shortcutAction.file-open-folder': 'フォルダを開く',
     'shortcutAction.file-open-photos': 'フォトライブラリから開く',
     'shortcutAction.file-open-camera': 'カメラで撮って開く',
+    'shortcutAction.file-open-clipboard': 'クリップボードから開く',
     'shortcutAction.file-export': '書き出し',
     'shortcutAction.edit-keyboard-shortcuts': 'キーボードショートカット',
     'shortcutAction.edit-preferences': '環境設定',
@@ -5166,6 +5171,7 @@ enum AppStrings {
     'menuAction.file-open': 'ファイル',
     'menuAction.file-open-photos': 'フォトライブラリ',
     'menuAction.file-open-camera': 'カメラ',
+    'menuAction.file-open-clipboard': 'クリップボード',
     'menuAction.project-settings': 'プロジェクト設定',
     'shortcutAction.cut-create-linked': '兼用カットを作成',
     'shortcutAction.cut-convert-linked': '兼用カットに変換',
@@ -7561,6 +7567,7 @@ enum AppStrings {
     'shortcutAction.file-open-folder': '폴더 열기',
     'shortcutAction.file-open-photos': '사진 보관함에서 열기',
     'shortcutAction.file-open-camera': '카메라로 찍어 열기',
+    'shortcutAction.file-open-clipboard': '클립보드에서 열기',
     'shortcutAction.file-export': '내보내기',
     'shortcutAction.edit-keyboard-shortcuts': '키보드 단축키',
     'shortcutAction.edit-preferences': '환경설정',
@@ -7569,6 +7576,7 @@ enum AppStrings {
     'menuAction.file-open': '파일',
     'menuAction.file-open-photos': '사진 보관함',
     'menuAction.file-open-camera': '카메라',
+    'menuAction.file-open-clipboard': '클립보드',
     'menuAction.project-settings': '프로젝트 설정',
     'shortcutAction.cut-create-linked': '겸용컷 만들기',
     'shortcutAction.cut-convert-linked': '겸용컷으로 변환',
@@ -9989,6 +9997,7 @@ enum AppStrings {
     'shortcutAction.file-open-folder': 'Ouvrir un dossier',
     'shortcutAction.file-open-photos': 'Ouvrir depuis la photothèque',
     'shortcutAction.file-open-camera': "Ouvrir depuis l'appareil photo",
+    'shortcutAction.file-open-clipboard': 'Ouvrir depuis le presse-papiers',
     'shortcutAction.file-export': 'Exporter',
     'shortcutAction.edit-keyboard-shortcuts': 'Raccourcis clavier',
     'shortcutAction.edit-preferences': 'Préférences',
@@ -9997,6 +10006,7 @@ enum AppStrings {
     'menuAction.file-open': 'Fichiers',
     'menuAction.file-open-photos': 'Photothèque',
     'menuAction.file-open-camera': 'Appareil photo',
+    'menuAction.file-open-clipboard': 'Presse-papiers',
     'menuAction.project-settings': 'Réglages du projet',
     'shortcutAction.cut-create-linked': 'Créer un plan lié',
     'shortcutAction.cut-convert-linked': 'Convertir en plan lié',
@@ -12608,6 +12618,7 @@ enum AppStrings {
     'shortcutAction.file-open-folder': '打开文件夹',
     'shortcutAction.file-open-photos': '从照片图库打开',
     'shortcutAction.file-open-camera': '用相机拍摄并打开',
+    'shortcutAction.file-open-clipboard': '从剪贴板打开',
     'shortcutAction.file-export': '导出',
     'shortcutAction.edit-keyboard-shortcuts': '键盘快捷键',
     'shortcutAction.edit-preferences': '偏好设置',
@@ -12616,6 +12627,7 @@ enum AppStrings {
     'menuAction.file-open': '文件',
     'menuAction.file-open-photos': '照片图库',
     'menuAction.file-open-camera': '相机',
+    'menuAction.file-open-clipboard': '剪贴板',
     'menuAction.project-settings': '项目设置',
     'shortcutAction.cut-create-linked': '创建链接镜头',
     'shortcutAction.cut-convert-linked': '转换为链接镜头',

@@ -12,6 +12,7 @@ import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
 import '../dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import '../editor_session_manager.dart';
+import '../paste_outside_picture.dart' show bringTheOutsidePicture;
 import '../shortcuts/editor_action_icons.dart'
     show editorActionGlyph, editorActionIcon;
 import '../shortcuts/editor_action_registry.dart';
@@ -91,6 +92,7 @@ class ColourEditRows {
           pixelClipboardActionIdFor(verb),
           () => session.pixelVerbs.pixelClipboardVerbStep(verb),
           blocks: () => session.pixelVerbs.pixelClipboardVerbCels(verb),
+          outside: session.pixelVerbs.laysTheOutsidePicture(verb),
         ),
       ),
   ];
@@ -130,27 +132,45 @@ class ColourEditRows {
   /// 🗣️I-164: the list's preview is over once a row is chosen — 「그 색 편집
   /// 앵커창 나가면 사라짐」 — and it goes where the row's step lands, so the
   /// canvas never shows the cels as they were between the two.
+  ///
+  /// [outside]: the step lays the picture copied elsewhere — there is
+  /// nothing to lay until that has been read, so it waits for all of what is
+  /// ahead, behind the window on one cel too
+  /// ([workAheadBehindTheWaitWindow]); and where it did not come, that is
+  /// said ([bringTheOutsidePicture]).
   void _behindTheWaitWindow(
     BuildContext context,
     String actionId,
     PressedStep Function() pressed, {
     required Iterable<Object> Function() blocks,
+    bool outside = false,
   }) => unawaited(
     takePastAnUnreadPicture(
       context,
       unread: session.unreadPictures,
       () {
         final made = pressed();
+        void step() {
+          made.step();
+          closed();
+        }
+
+        final window = AppWaitWindow.working(editorActionLabel(actionId));
+        if (made.ahead case final ahead? when outside) {
+          return bringTheOutsidePicture(
+            context,
+            () => workAheadBehindTheWaitWindow(
+              context,
+              step,
+              window: window,
+              ahead: ahead,
+            ),
+          );
+        }
         return takeBehindTheWaitWindow(
           context,
-          (
-            ahead: made.ahead,
-            step: () {
-              made.step();
-              closed();
-            },
-          ),
-          window: AppWaitWindow.working(editorActionLabel(actionId)),
+          (ahead: made.ahead, step: step),
+          window: window,
           blocks: blocks(),
         );
       },

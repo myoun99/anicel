@@ -62,6 +62,15 @@ constexpr UINT kCloseApproved = WM_APP + 0x128;
 // reads this literal and sends it to the app.
 constexpr char kScreenReaderChannel[] = "anicel/screen_reader";
 
+// 유저 2026-12-20: 「os의 클립보드의 이미지를 넣는 기능」 — a picture copied in
+// another program, or a screen capture, lights the app's paste. The app asks
+// Windows itself what is there (lib/src/native/os_clipboard.dart); this
+// channel says when to ask again. A screen capture is taken over the app's
+// own window, so nothing else would tell it.
+// test/native/a_picture_is_read_off_windows_clipboard_test.dart reads this
+// literal and sends it to the app.
+constexpr char kOsClipboardChannel[] = "anicel/os_clipboard";
+
 // 🚨★★★F-427 — A WINDOW THAT HEARS AGAIN SAYS SO.
 //
 // 유저 2026-10-21: 「펜으로는 그리거나 패널열거나 다 가능한데 마우스로 아무
@@ -567,6 +576,8 @@ bool FlutterWindow::OnCreate() {
                       LetGoWithWindows, kLetGoWithWindows,
                       reinterpret_cast<DWORD_PTR>(this));
 
+  ::AddClipboardFormatListener(GetHandle());
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     // Maximized when the last run left it so, and not full screen over it.
     ShowWindowAs(GetHandle(), show_maximized_ && !full_screen_
@@ -592,6 +603,7 @@ void FlutterWindow::OnDestroy() {
   // A window going away takes no more files.
   if (GetHandle()) {
     ::RemovePropW(GetHandle(), kRunningWindowProp);
+    ::RemoveClipboardFormatListener(GetHandle());
     SayNoPressAndHold(GetHandle(), false);
   }
   // The watch posts to this window, which is going.
@@ -701,6 +713,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       break;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
+      break;
+    case WM_CLIPBOARDUPDATE:
+      if (flutter_controller_) {
+        flutter_controller_->engine()->messenger()->Send(kOsClipboardChannel,
+                                                         nullptr, 0);
+      }
       break;
     case WM_COPYDATA: {
       const auto* data = reinterpret_cast<const COPYDATASTRUCT*>(lparam);

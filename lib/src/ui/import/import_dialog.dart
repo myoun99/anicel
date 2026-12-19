@@ -130,6 +130,7 @@ class ImportDialog extends StatefulWidget {
     this.openFiles,
     this.openPhotos,
     this.openCamera,
+    this.openClipboard,
     this.openFolder,
   });
 
@@ -145,11 +146,12 @@ class ImportDialog extends StatefulWidget {
   /// buttons stand, shut.
   ///
   /// 「파일 추가」 opens the entrance's list over it — files, [openPhotos],
-  /// [openCamera] — as 「파일 열기 ▸」 does (I-189-Q1: the menu's list, by
+  /// [openCamera], [openClipboard] — as 「파일 열기 ▸」 does (I-189-Q1: the menu's list, by
   /// the same code).
   final VoidCallback? openFiles;
   final VoidCallback? openPhotos;
   final VoidCallback? openCamera;
+  final VoidCallback? openClipboard;
   final VoidCallback? openFolder;
 
   /// Test seam: how a listed file's facts are read ([readMediaFacts]) — for
@@ -2743,8 +2745,8 @@ class _ImportDialogState extends State<ImportDialog> {
   /// pool row's window has its source decided — none.
   ///
   /// 「파일 추가」 opens the open entrance's list over it — files, the photo
-  /// library, the camera ([openFromRows], I-189-Q1) — and the list says
-  /// itself which of them the device has.
+  /// library, the camera, the clipboard ([openFromRows], I-189-Q1) — and the
+  /// list says itself which of them the device has.
   List<AppWindowAction> get _adds => [
     if (!widget.placeOnly) ...[
       AppWindowAction(
@@ -2761,6 +2763,7 @@ class _ImportDialogState extends State<ImportDialog> {
                     files: widget.openFiles,
                     photos: widget.openPhotos,
                     camera: widget.openCamera,
+                    clipboard: widget.openClipboard,
                   ),
                 ),
               ),

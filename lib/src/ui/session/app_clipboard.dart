@@ -4,6 +4,7 @@ import 'effect_clipboard.dart' show EffectBoard;
 import 'frame_clipboard.dart' show FrameBoard;
 import 'key_clipboard.dart' show KeyBoard;
 import 'layer_clipboard.dart' show LayerBoard;
+import 'outside_picture.dart';
 import 'pixel_board.dart';
 import 'text_clipboard.dart' show TextBoard;
 
@@ -51,6 +52,13 @@ import 'text_clipboard.dart' show TextBoard;
 /// 🗣️I-150 (유저 2026-11-03): 「컷 잘라내기/복사/붙여넣기/링크붙여넣기등
 /// 공용알약 사용 가능하게」 — the CUT board is the sixth: the cuts in hand on
 /// the storyboard.
+///
+/// 🗣️a-picture-copied-elsewhere-pastes-into-the-canvas (유저 2026-12-20:
+/// 「os의 클립보드의 이미지를 넣는 기능」) — the picture another program
+/// copied is the seventh the pill's hand may hold ([outside]). Nobody says
+/// when it is taken: it is in hand while the OS's clipboard changed after
+/// the last copy of the app's own, and a copy here lets it go as it lets go
+/// of the other five.
 class AppClipboard {
   AppClipboard() {
     final letGoes = [
@@ -60,6 +68,7 @@ class AppClipboard {
       texts.letGo,
       effects.letGo,
       cuts.letGo,
+      outside.letGo,
     ];
     void Function() lettingGoAllBut(void Function() own) => () {
       for (final letGo in letGoes) {
@@ -90,6 +99,9 @@ class AppClipboard {
 
   /// The cuts a copy on the storyboard took ([CutBoard], I-150).
   final CutBoard cuts = CutBoard();
+
+  /// The picture another program copied, after this app's last copy.
+  final OutsidePicture outside = OutsidePicture();
 
   /// 픽셀 복사's board (I-55) — a third payload with a third set of verbs,
   /// which the frame copy neither reads nor overwrites (유저 2026-10-01:
