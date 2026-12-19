@@ -182,30 +182,37 @@ Future<void> shot(
 }) async {
   await gridsLaid(tester);
   await tester.runAsync(() async {
-    final full = await _capture(tester, ratio: ratio);
-    if (rect == null) {
-      await _write(full, name);
-      return;
-    }
-    final src = Rect.fromLTRB(
-      rect.left * ratio,
-      rect.top * ratio,
-      rect.right * ratio,
-      rect.bottom * ratio,
-    );
-    final recorder = ui.PictureRecorder();
-    Canvas(recorder).drawImageRect(
-      full,
-      src,
-      Rect.fromLTWH(0, 0, src.width, src.height),
-      Paint(),
-    );
-    final cut = await recorder.endRecording().toImage(
-      src.width.round(),
-      src.height.round(),
-    );
-    await _write(cut, name);
+    await _write(await _pictured(tester, rect, ratio), name);
   });
+}
+
+/// The window, or [rect] of it, at [ratio].
+Future<ui.Image> _pictured(
+  WidgetTester tester,
+  Rect? rect,
+  double ratio,
+) async {
+  final full = await _capture(tester, ratio: ratio);
+  if (rect == null) {
+    return full;
+  }
+  final src = Rect.fromLTRB(
+    rect.left * ratio,
+    rect.top * ratio,
+    rect.right * ratio,
+    rect.bottom * ratio,
+  );
+  final recorder = ui.PictureRecorder();
+  Canvas(recorder).drawImageRect(
+    full,
+    src,
+    Rect.fromLTWH(0, 0, src.width, src.height),
+    Paint(),
+  );
+  return recorder.endRecording().toImage(
+    src.width.round(),
+    src.height.round(),
+  );
 }
 
 /// Every frame grid's tiles in: asked of the grids' store — idle is its
@@ -645,6 +652,57 @@ Project sampleProject(AppLanguage language) {
   );
 }
 
+
+/// The three plain layers of [firstMovesProject], the top one first.
+const firstMovesLayers = [
+  (LayerId('first-moves-c'), 'C', 6),
+  (LayerId('first-moves-b'), 'B', 4),
+  (LayerId('first-moves-a'), 'A', 3),
+];
+
+/// [sampleProject]'s first cut with three drawing layers and nothing drawn:
+/// rows to take by the name and put elsewhere.
+Project firstMovesProject(AppLanguage language) {
+  final base = sampleProject(language);
+  final track = base.tracks.single;
+  final cut = track.cuts.first;
+  const gone = [shadowLayer, ballLayer, conte1];
+  Layer plain(LayerId id, String name, int hold) {
+    final count = cut.duration ~/ hold;
+    return Layer(
+      id: id,
+      name: name,
+      mark: const LayerMark(process: LayerProcess.key),
+      frames: [
+        for (var i = 0; i < count; i++) cel('$id-$i', name: '${i + 1}'),
+      ],
+      timeline: {
+        for (var i = 0; i < count; i++)
+          i * hold: TimelineExposure.drawing(
+            FrameId('$id-$i'),
+            length: hold,
+          ),
+      },
+    );
+  }
+
+  return base.copyWith(
+    tracks: [
+      track.copyWith(
+        cuts: [
+          cut.copyWith(
+            layers: [
+              for (final (id, name, hold) in firstMovesLayers.reversed)
+                plain(id, name, hold),
+              ...cut.layers.where((layer) => !gone.contains(layer.id)),
+            ],
+          ),
+          ...track.cuts.skip(1),
+        ],
+      ),
+    ],
+  );
+}
 
 /// Draws the ball and its shadow, and the two cuts' conte panels, through
 /// the pen.
@@ -1245,6 +1303,123 @@ Future<void> rowAndMenuShots(WidgetTester tester) async {
   }
 }
 
+/// The two drags that move a layer, the hand still down in each: ① the
+/// first, which selects its row, over ② the second, which carries the row to
+/// the line it will land on — `select-then-move.png`, with the numbers and
+/// no words.
+///
+/// 🗣️유저 2026-12-19 (the-guide-shows-the-first-moves-first): 「우리 앱이
+/// 애초에 레이어를 선택하고 이동한다는, 일반적으로 첫 드래그가 바로
+/// 레이어이동인 일반앱이랑 다르니까 이런 기본조작들은 페이지에서 알기쉬운곳에
+/// 보여지게하고싶어」.
+///
+/// ⛔Each drag is asked whether it did what its picture says: a picture of a
+/// row that was not selected, or that moved at the first drag, is not taken.
+Future<void> firstMovesShot(WidgetTester tester) async {
+  final s = sessionOf(tester);
+  final (carried, name, _) = firstMovesLayers[1];
+  List<LayerId> order() => [
+    for (final layer in s.requireActiveCut.layers) layer.id,
+  ];
+  final before = order();
+  final rows = keyed(tester, [
+    for (final (id, _, _) in firstMovesLayers) 'timeline-layer-row-$id',
+  ]);
+  final frame = Rect.fromLTRB(
+    rows.left,
+    rows.top - 6,
+    // Short of the SE row's line above (frame 16), whose foot would show.
+    rows.left + menuShotWidth - 66,
+    rows.bottom + 10,
+  );
+  final label = find.descendant(
+    of: byHandle('timeline-layer-row-$carried').first,
+    matching: find.text(name),
+  );
+  final grip = tester.getCenter(label.first);
+  const ratio = 2.0;
+
+  Future<(ui.Image, TestGesture)> held(Offset by) async {
+    final hand = await tester.startGesture(grip, kind: PointerDeviceKind.mouse);
+    for (var i = 1; i <= 12; i++) {
+      await hand.moveTo(grip + by * (i / 12));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await settleReal(tester, 4);
+    await gridsLaid(tester);
+    final picture = await tester.runAsync(
+      () => _pictured(tester, frame, ratio),
+    );
+    return (picture!, hand);
+  }
+
+  final (selecting, first) = await held(const Offset(26, 3));
+  await first.up();
+  await settleReal(tester, 4);
+  final selected = s.rowSelectionVerbs.rowSelection.value;
+  if (selected.length != 1 || selected.single.owningLayerId != carried) {
+    throw StateError('the first drag selected $selected, not $name\'s row');
+  }
+  if (order().toString() != before.toString()) {
+    throw StateError('the first drag moved a layer');
+  }
+
+  final row = handleRect(tester, 'timeline-layer-row-$carried');
+  // To the top edge of the row above, where the line between rows shows: in
+  // a row's middle the drop is ON it, and attaches (`rowBandUnder`).
+  final (moving, second) = await held(Offset(34, -row.height * 1.42));
+  await second.up();
+  await settleReal(tester, 4);
+  if (order().indexOf(carried) != before.indexOf(carried) + 1) {
+    throw StateError('the second drag did not move $name past the row above');
+  }
+
+  await tester.runAsync(
+    () async => _write(
+      await _numbered([selecting, moving], ratio),
+      'select-then-move',
+    ),
+  );
+}
+
+/// [pictures] one under another, each with its number at its left.
+Future<ui.Image> _numbered(List<ui.Image> pictures, double ratio) async {
+  final colours = buildAppTheme().colorScheme;
+  final margin = 44 * ratio;
+  final gap = 14 * ratio;
+  final width = margin + pictures.first.width;
+  final height =
+      pictures.fold(0.0, (sum, picture) => sum + picture.height) +
+      gap * (pictures.length - 1);
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  canvas.drawRect(
+    Rect.fromLTWH(0, 0, width, height),
+    Paint()..color = colours.surface,
+  );
+  var top = 0.0;
+  for (final (index, picture) in pictures.indexed) {
+    canvas.drawImage(picture, Offset(margin, top), Paint());
+    final at = Offset(margin / 2, top + picture.height / 2);
+    canvas.drawCircle(at, 13 * ratio, Paint()..color = colours.primary);
+    final number = TextPainter(
+      text: TextSpan(
+        text: '${index + 1}',
+        style: buildAppTheme().textTheme.titleMedium!.copyWith(
+          fontSize: 16 * ratio,
+          height: 1,
+          fontWeight: FontWeight.bold,
+          color: colours.onPrimary,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    number.paint(canvas, at - Offset(number.width / 2, number.height / 2));
+    top += picture.height + gap;
+  }
+  return recorder.endRecording().toImage(width.round(), height.round());
+}
+
 /// The settings menu with each of its drawers open over it, as
 /// `menu-<drawer>.png`; the work settings window as `work-settings.png`;
 /// and each tab of Preferences as `prefs-<tab>.png`, as tall as it is.
@@ -1816,6 +1991,19 @@ void guideShots(AppLanguage language) {
       await tester.pump();
       await settleReal(tester);
       await shot(tester, 'overview-conte');
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'the first moves, ${language.name}',
+    (tester) async {
+      outDir = '$outRoot/${language.name}/img';
+      Directory(outDir).createSync(recursive: true);
+      await pumpApp(tester, firstMovesProject(language), language);
+      sessionOf(tester).selectCut(cut1);
+      await settleReal(tester, 4);
+      await firstMovesShot(tester);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
