@@ -291,9 +291,7 @@ SutTipCoverage? _coverageOf(
   if (shape.isSingleChannel) {
     coverage = clipMaskPlane(shape, blocks);
   } else {
-    final rgba = shape.isGray
-        ? clipGrayRgba(shape, blocks)
-        : clipColourRgba(shape, blocks);
+    final rgba = clipRgba(shape, blocks);
     coverage = rgba == null ? null : brushTipCoverageOfRgba(rgba);
   }
   if (coverage == null || coverage.every((value) => value == 0)) {

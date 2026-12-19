@@ -1,7 +1,7 @@
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../../core/inflate_into.dart';
 import '../../models/canvas_size.dart';
 import '../../models/import/tvpp_parse.dart';
 import 'tile_cutter.dart' show RowSink, TileCutter;
@@ -383,10 +383,11 @@ Uint8List _reassembleZchk(Uint8List bytes, int offset, int length) {
     if (end > length) {
       break;
     }
-    final block = _inflated(bytes, offset + stream, offset + end);
-    final taken = math.min(block.length, expected - filled);
-    record.setRange(filled, filled + taken, block);
-    filled += taken;
+    final inflated = _inflatedInto(
+      Uint8List.sublistView(record, filled),
+      Uint8List.sublistView(bytes, offset + stream, offset + end),
+    );
+    filled += math.min(inflated, expected - filled);
     at = end;
   }
   if (filled < expected) {
@@ -397,13 +398,13 @@ Uint8List _reassembleZchk(Uint8List bytes, int offset, int length) {
   return record;
 }
 
-/// The zlib stream between [from] and [to] inflated — nothing, when it
-/// is not one, which the record's count then reports.
-List<int> _inflated(Uint8List bytes, int from, int to) {
+/// How many bytes the zlib [stream] holds, inflated into [into] — none,
+/// when it is not one, which the record's count then reports.
+int _inflatedInto(Uint8List into, Uint8List stream) {
   try {
-    return ZLibDecoder().convert(Uint8List.sublistView(bytes, from, to));
+    return inflateInto(stream, into);
   } on FormatException {
-    return const [];
+    return 0;
   }
 }
 

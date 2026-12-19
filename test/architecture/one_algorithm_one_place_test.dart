@@ -1044,8 +1044,12 @@ import '../../tool/refactor/clone_scan.dart';
 /// above. The band a row takes part in is one object (`_StoryboardBand`),
 /// made once where the row is made; a row holds it whole, and its facts
 /// are the band's.
+/// 76 → 75 (2026-12-20, clip-pictures-go-by-rows). 🔬`clones.dart` on the
+/// lane over surface11/bake-reads (`c928a26ba`, at 76): one gone, none
+/// added — `clipColourRgba | clipMaskPlane`, the 🔜 of 88 → 89 above. A CLIP STUDIO picture's blocks are walked in one place
+/// (`_eachBlockOf`), and its colour and its mask say what they put.
 void main() {
-  const ceiling = 76;
+  const ceiling = 75;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',
@@ -1569,8 +1573,14 @@ final _bodies = cloneBodies('lib');
 /// lane over the matte's: one gone, none added — `_sameLengths |
 /// _sameValue` (84%): two lists told alike entry by entry. The After
 /// Effects script's is Flutter's own `listEquals`, as a mask's is.
+///
+/// 196 → 195 (2026-12-20, clip-pictures-go-by-rows). 🔬`near_clones.dart
+/// --top 400` on the lane over master (`c55d81b4e`): one gone, none added
+/// — `applyMaskToAlpha | eachRgbaRow` (71%): a mask's bake over a picture
+/// held whole. No picture a file holds is held whole any more, so the bake
+/// is a row's alone (`applyMaskToAlphaRow`).
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 196;
+  const ceiling = 195;
 
   test(
     'near-miss copies across bodies do not grow past their count',

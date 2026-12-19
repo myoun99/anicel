@@ -222,6 +222,10 @@ void main() {
   });
 
   group('a picture', () {
+    /// [blocks] as a file holds them.
+    Map<int, Uint8List?> stored(Map<int, Uint8List?> blocks) =>
+        clipBlocksOf(blockRecordsBytes(blocks));
+
     test('its attribute says its size, its grid, its channels, its fill', () {
       final shape = parseClipOffscreenAttribute(
         offscreenAttributeBytes(
@@ -265,9 +269,9 @@ void main() {
       );
 
       expect(blocks.keys, [0, 1, 3]);
-      expect(blocks[0], first);
+      expect(zlib.decode(blocks[0]!), first, reason: 'as it is stored');
       expect(blocks[1], isNull);
-      expect(blocks[3]!.length, 256 * 256 * 5);
+      expect(zlib.decode(blocks[3]!), last);
     });
 
     test('a colour picture comes out as straight RGBA, each block in its '
@@ -281,14 +285,14 @@ void main() {
         colourChannels: 4,
         fill: 0,
       );
-      final rgba = clipColourRgba(shape, {
+      final rgba = clipRgba(shape, stored({
         0: colourBlock((x, y) => (x, y, 200, 128)),
         // Block 1 is column 1 of row 0 — the one block whose column and
         // row differ, so a block put by the wrong one lands elsewhere.
         1: colourBlock((x, y) => (60, 70, 80, 90)),
         2: null,
         3: colourBlock((x, y) => (10, 20, 30, x == 0 && y == 0 ? 255 : 99)),
-      })!;
+      }))!;
       (int, int, int, int) at(int x, int y) {
         final i = (y * 300 + x) * 4;
         return (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]);
@@ -309,6 +313,64 @@ void main() {
       expect(at(299, 259), (10, 20, 30, 99), reason: 'and is cut at the edge');
     });
 
+    test('🚨its rows are handed on one at a time out of one buffer, those no '
+        'whole block stands on left out', () {
+      const shape = ClipOffscreenShape(
+        width: 300,
+        height: 800,
+        columns: 2,
+        rows: 4,
+        alphaChannels: 1,
+        colourChannels: 4,
+        fill: 0,
+      );
+      final handed = <int>[];
+      final buffers = <ByteBuffer>{};
+      final laid = clipRgbaRows(
+        shape,
+        stored({
+          0: colourBlock((x, y) => (x, y, 200, 128)),
+          // Row 1 of the grid holds a block stored empty and one of another
+          // size than a whole one; row 2, none at all.
+          2: null,
+          3: Uint8List(10),
+          7: colourBlock((x, y) => (1, 2, 3, 4)),
+        }),
+        (y, rgba) {
+          handed.add(y);
+          buffers.add(rgba.buffer);
+          expect(rgba.length, 300 * 4);
+          if (y >= 768) {
+            expect(rgba.sublist(255 * 4, 257 * 4), [0, 0, 0, 0, 1, 2, 3, 4]);
+          }
+        },
+      );
+
+      expect(laid, isTrue);
+      expect(handed, [
+        for (var y = 0; y < 256; y += 1) y,
+        for (var y = 768; y < 800; y += 1) y,
+      ]);
+      expect(buffers, hasLength(1));
+    });
+
+    test('a picture of an alpha and a gray plane comes out as that gray', () {
+      const shape = ClipOffscreenShape(
+        width: 2,
+        height: 1,
+        columns: 1,
+        rows: 1,
+        alphaChannels: 1,
+        colourChannels: 1,
+        fill: 0,
+      );
+      final block = Uint8List(256 * 256 * 2);
+      block[1] = 40;
+      block[256 * 256 + 1] = 90;
+
+      expect(clipRgba(shape, stored({0: block})), [0, 0, 0, 0, 90, 90, 90, 40]);
+    });
+
     test('a picture of another channel bundle is not turned into colour', () {
       const mask = ClipOffscreenShape(
         width: 256,
@@ -319,7 +381,7 @@ void main() {
         colourChannels: 1,
         fill: 0,
       );
-      expect(clipColourRgba(mask, {0: Uint8List(256 * 256)}), isNull);
+      expect(clipRgba(mask, stored({0: Uint8List(256 * 256)})), isNull);
     });
 
     test('a mask comes out as one byte a pixel, each block in its place, cut '
@@ -344,12 +406,12 @@ void main() {
         return out;
       }
 
-      final plane = clipMaskPlane(mask(1), {
+      final plane = clipMaskPlane(mask(1), stored({
         0: block((x, y) => x),
         1: block((_, _) => 70),
         2: null,
         3: Uint8List(10),
-      })!;
+      }))!;
       int at(int x, int y) => plane[y * 300 + x];
 
       expect(plane.length, 300 * 260);
