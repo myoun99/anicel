@@ -211,10 +211,11 @@ void planCompositeTree(
 /// ⛔NO SPACE IN THE NUMBER: a chain puts its node's own pixels wherever
 /// the node is laid, and the one op that reads the space it runs in — a
 /// lens drawing its map there — is refused in a map (the engine's 「a
-/// chain reads a map whose rows read a map」), as a buffer's chain is in a
-/// posed row's ([_TreePlan._bufferOf]). So a row a posed lens reads as its
-/// map lays what its chain put on the canvas, and runs it once. 🔜Where a
-/// map's rows may read maps, the space a chain runs in joins the number.
+/// chain reads a map whose rows read a map」), and a buffer's chain runs
+/// where the canvas lays it, whoever reads it ([_TreePlan._asOnTheCanvas]).
+/// So a row a posed lens reads as its map lays what its chain put on the
+/// canvas, and runs it once. 🔜Where a map's rows may read maps, the space
+/// a chain runs in joins the number.
 ///
 /// A mask's picture with its edge faded ([_TreePlan._plate]) is held so too,
 /// by whose outline it is, moved how far, its feather and over which tiles:
@@ -336,9 +337,19 @@ class _TreePlan {
           rect.bottomExclusive,
         );
       case final CompositeGroup<EngineRow> group:
-        _group(group, mode ?? _blendOf(group.blendMode), reads, shows);
+        _asOnTheCanvas(
+          group,
+          group.effects,
+          mode ?? _blendOf(group.blendMode),
+          (mode) => _group(group, mode, reads, shows),
+        );
       case final CompositeAdjustment<EngineRow> adjustment:
-        _adjustment(adjustment, reads, shows);
+        _asOnTheCanvas(
+          adjustment,
+          adjustment.effects,
+          GpuBlend.normal,
+          (_) => _adjustment(adjustment, reads, shows),
+        );
       case CompositeBackdropBlend(
         :final backdrop,
         :final source,
@@ -380,6 +391,46 @@ class _TreePlan {
     }
   }
 
+  /// [lay] — what lays [buffer], which wears [effects], in the mode it is
+  /// handed — with its rows where the canvas has them, and what that puts
+  /// laid in [mode] in the space the steps are laid in, as a row is
+  /// (`GpuPlan.closeRow`) — where that is another ([_space]), and [buffer]
+  /// wears any.
+  ///
+  /// A folder's blur spreads in the canvas's pixels, and its masks and its
+  /// own map lie there: in the space of a posed row that reads the folder
+  /// as its map they would spread, and lie, by that row's pose. ↩️A chain
+  /// there was refused, and no frame shown
+  /// (a-moved-row-cannot-read-a-folder-wearing-an-fx-as-its-map).
+  void _asOnTheCanvas(
+    CompositeNode<EngineRow> buffer,
+    List<ResolvedLayerEffect> effects,
+    int mode,
+    void Function(int mode) lay,
+  ) {
+    final space = _space;
+    if (space == null || effects.isEmpty) {
+      return lay(mode);
+    }
+    plan.open();
+    _space = null;
+    try {
+      lay(GpuBlend.normal);
+      plan.closeRow(
+        tiles: _tilesOf(_pixelsOf(_standsOver(buffer))),
+        // The row that reads it is laid, so its pose has an inverse
+        // ([_row]).
+        inverse: gpuRowInverse(canvasToArtwork(space)!),
+        sampling: _tiles.sampling,
+        columns: _tiles.columns,
+        rows: _tiles.rows,
+        mode: mode,
+      );
+    } finally {
+      _space = space;
+    }
+  }
+
   /// [group]'s buffer, closed at its strength in [mode] through its chain
   /// and its colour — a ghost's tint last ([CompositeGroup.tint]) — held as
   /// what [shows] is.
@@ -394,12 +445,11 @@ class _TreePlan {
     _cutBy(
       masksOf(group.effects, paper: paper),
       over: () => _standsOver(group),
-      toOwn: _toTheCanvas,
     );
     final (:chain, keys: _, :colour) = _chainOf(
       group.effects,
-      over: () => _bufferOf(group),
-      space: _space,
+      over: () => _standsOver(group),
+      space: null,
       reads: reads,
     );
     plan.close(
@@ -458,8 +508,8 @@ class _TreePlan {
     }
     final (:chain, keys: _, :colour) = _chainOf(
       effects,
-      over: () => _bufferOf(adjustment),
-      space: _space,
+      over: () => _standsOver(adjustment),
+      space: null,
       reads: reads,
     );
     if (chain != null && mix < 1) {
@@ -482,8 +532,8 @@ class _TreePlan {
     final CompositeAdjustment(:effects, :mix) = adjustment;
     final (chain: ran, keys: _, :colour) = _chainOf(
       effects,
-      over: () => _bufferOf(adjustment),
-      space: _space,
+      over: () => _standsOver(adjustment),
+      space: null,
       reads: reads,
     );
     final chain =
@@ -493,16 +543,12 @@ class _TreePlan {
             : _chainLaid(
                 [(chain) => plan.chainMatrix(chain, colour)],
                 const [],
-                _pixelsOf(_bufferOf(adjustment)),
+                _pixelsOf(_standsOver(adjustment)),
               ));
     if (chain != null) {
       final first = plan.steps;
       plan.open();
-      _cover(
-        masks,
-        over: _pixelsOf(_standsOver(adjustment)),
-        toOwn: _toTheCanvas,
-      );
+      _cover(masks, over: _pixelsOf(_standsOver(adjustment)));
       plan
         ..close(mode: GpuBlend.normal)
         ..chainMix(
@@ -517,50 +563,31 @@ class _TreePlan {
   }
 
   /// What the open buffer holds, which [over] answers the rect of, cut by
-  /// [masks], drawn where [toOwn] reads them ([_cover]) — by nothing where
-  /// there are none.
-  void _cutBy(
-    List<MaskCut> masks, {
-    required ui.Rect Function() over,
-    required GuideTransform? toOwn,
-  }) {
+  /// [masks] ([_cover]) — by nothing where there are none.
+  void _cutBy(List<MaskCut> masks, {required ui.Rect Function() over}) {
     if (masks.isEmpty) {
       return;
     }
     plan.open();
-    _cover(masks, over: _pixelsOf(over()), toOwn: toOwn);
+    _cover(masks, over: _pixelsOf(over()));
     plan.closeMatte(luminance: false, inverted: false);
   }
-
-  /// A pixel of the space the steps are laid in to one of the canvas, where
-  /// a folder's and an adjustment's masks are drawn — none where they are
-  /// one.
-  GuideTransform? get _toTheCanvas => switch (_space) {
-    null => null,
-    final space => canvasToArtwork(space),
-  };
 
   /// [masks] laid in the open buffer, how much they leave of each pixel the
   /// alpha of white, over the pixels [over] of what they cut: each joined
   /// to those before it by its mode, the first to the whole where it does
-  /// not add — After Effects' order. Each is drawn where [toOwn] — a pixel
-  /// of the space the steps are laid in to one of the space the masks are
-  /// drawn in, none where they are one — reads it.
-  void _cover(
-    List<MaskCut> masks, {
-    required (int, int, int, int) over,
-    required GuideTransform? toOwn,
-  }) {
+  /// not add — After Effects' order.
+  void _cover(List<MaskCut> masks, {required (int, int, int, int) over}) {
     if (masks.first.mode != MaskMode.add) {
       _whole(over);
     }
     for (final mask in masks) {
       switch (mask.mode) {
         case MaskMode.add:
-          _masked(mask, over: over, toOwn: toOwn);
+          _masked(mask, over: over);
         case MaskMode.subtract || MaskMode.intersect:
           plan.open();
-          _masked(mask, over: over, toOwn: toOwn);
+          _masked(mask, over: over);
           plan.closeMatte(
             luminance: false,
             inverted: mask.mode == MaskMode.subtract,
@@ -579,20 +606,16 @@ class _TreePlan {
 
   /// What [mask] covers alone, at its opacity: its picture, or what that
   /// leaves of the whole where it is inverted ([_cover] has the rest).
-  void _masked(
-    MaskCut mask, {
-    required (int, int, int, int) over,
-    required GuideTransform? toOwn,
-  }) {
+  void _masked(MaskCut mask, {required (int, int, int, int) over}) {
     final opacity = strengthOf(mask.opacity);
     if (!mask.inverted) {
-      _plate(mask, toOwn, opacity: opacity);
+      _plate(mask, opacity: opacity);
       return;
     }
     plan.open();
     _whole(over);
     plan.open();
-    _plate(mask, toOwn);
+    _plate(mask);
     plan
       ..closeMatte(luminance: false, inverted: true)
       ..close(mode: GpuBlend.normal, opacity: opacity);
@@ -601,7 +624,7 @@ class _TreePlan {
   /// [mask]'s picture ([EngineMaskPlates]) laid at [opacity], its edge
   /// faded by the app's one Gaussian ([GaussianBlur]), as far as its
   /// feather reaches ([MaskCut.featherReach]).
-  void _plate(MaskCut mask, GuideTransform? toOwn, {int opacity = 65535}) {
+  void _plate(MaskCut mask, {int opacity = 65535}) {
     final reach = mask.featherReach;
     final within = _boardOf(reach.ceil());
     final tiles = EngineMaskPlates.of(mask, within: within);
@@ -635,7 +658,7 @@ class _TreePlan {
     }
     _tiles.lay(
       _tiles.setOf(tiles, tiles),
-      toOwn,
+      null,
       GpuBlend.normal,
       chain: chain,
       opacity: opacity,
@@ -658,6 +681,9 @@ class _TreePlan {
 
   /// The rect [node] stands for, its chain's reach in it, in the space the
   /// steps are laid in ([_space]).
+  // ⏳Uncut by what reads it, as the walk cut it to the view (screen-on-
+  // the-engine c6): what of it lies past the view changes no pixel a run
+  // puts there, only how much the chain runs over.
   ui.Rect _standsOver(CompositeNode<EngineRow> node) => subtreeBufferBounds(
     node,
     within: ui.Rect.largest,
@@ -822,7 +848,7 @@ class _TreePlan {
     for (final held in row.held) {
       _tiles.layHeld(held, row.surface.pasteboard);
     }
-    _cutBy(masks, over: () => over, toOwn: null);
+    _cutBy(masks, over: () => over);
   }
 
   /// [matrix] added to the plan, or none.
@@ -1454,22 +1480,6 @@ class _TreePlan {
       placement ?? const GuideTransform.identity(),
     ),
   };
-
-  /// The rect [node]'s buffer covers in the space it is laid in: all it
-  /// stands for ([_standsOver]).
-  // ⏳Uncut by what reads it, as the walk cuts it to the view (screen-on-
-  // the-engine c6): what of it lies past the view changes no pixel a run
-  // puts there, only how much the chain runs over.
-  ui.Rect _bufferOf(CompositeNode<EngineRow> node) {
-    // ⏳A folder's chain in the blur map a posed row reads: the walk rasters
-    // it on the canvas's grid, its spread in canvas pixels, and lays that
-    // under the row's pose undone — a buffer in the row's own space would
-    // spread it in the row's.
-    if (_space != null) {
-      throw UnsupportedError('a chain of a buffer a posed row reads: $node');
-    }
-    return _standsOver(node);
-  }
 }
 
 /// How a row is laid ([_TreePlan._poseOf]): [posed], the plan's inverse of
