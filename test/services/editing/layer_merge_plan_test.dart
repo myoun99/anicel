@@ -379,6 +379,52 @@ void main() {
       );
     });
 
+    test('the folder the rows stand in, read by one of them, keeps what else '
+        'it holds — and hides none of the rows taken', () {
+      final baked = bakedOf(
+        merge(
+          cutOf([
+            row('b', {0: 'B1'}, inside: 'm'),
+            readingM(row('a', {0: 'A1'}, inside: 'm'), matte: true),
+            row('x', {0: 'X1'}, inside: 'm'),
+            createFolderLayer(id: const LayerId('m'), name: 'm'),
+          ]),
+          ['a', 'b'],
+        )!,
+      );
+      expect(
+        [
+          for (final row in baked.layers)
+            (row.id.value, row.folderId?.value, row.isVisible),
+        ],
+        [
+          ('b', null, true),
+          ('a', null, true),
+          ('x', 'm', true),
+          ('m', null, false),
+        ],
+      );
+    });
+
+    test('a synced row read stands with the base it is drawn by', () {
+      final base = row('s', {0: 'S1'});
+      final baked = bakedOf(
+        merge(
+          cutOf([
+            row('b', {0: 'B1'}),
+            readingM(row('a', {0: 'A1'}), matte: true),
+            base,
+            synced('m', base),
+          ]),
+          ['a', 'b'],
+        )!,
+      );
+      expect(
+        [for (final row in baked.layers) (row.id.value, row.isVisible)],
+        [('b', true), ('a', true), ('s', false), ('m', false)],
+      );
+    });
+
     test('taken from under a row that reads it, the merge says so', () {
       for (final matte in [true, false]) {
         final plan = merge(

@@ -12,6 +12,7 @@ import 'package:anicel/src/ui/timeline/row_picture.dart' show RowPictures;
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart';
 import 'package:anicel/src/ui/timeline_tab_host.dart';
+import 'package:anicel/src/ui/widgets/drop_verdict.dart';
 import 'package:anicel/src/ui/widgets/tick_layer.dart';
 
 /// THE TIMELINE TAB AS THE WORKSPACE HOSTS IT (`workspace_tabs.dart`), with
@@ -115,6 +116,8 @@ Future<Widget> _timelineTab(
     rail: TabRailWiring.of(session, pictures: pictures),
     transformOptions: transformTool,
   );
+  final dropVerdict = ValueNotifier<bool?>(null);
+  addTearDown(dropVerdict.dispose);
   return MaterialApp(
     // A tab is its session's, as the conte's helper keys it.
     key: ObjectKey(session),
@@ -122,15 +125,19 @@ Future<Widget> _timelineTab(
     // what keeps a press inkless (`splashFactory`), among the rest.
     theme: buildAppTheme(),
     home: Scaffold(
-      // Laid out tight, as a dock lays its panel — the tick host asks it.
-      body: SizedBox.expand(
-        child: TickLayer.host(
-          child: ListenableBuilder(
-            listenable: Listenable.merge([turned, session.railView.drawn]),
-            builder: (context, _) => SlicedListenableBuilder<Object>(
-              listenable: session,
-              slice: () => TimelineTabHost.printedBy(session),
-              builder: (context, _) => tab(context, null),
+      // Laid out tight, as a dock lays its panel — the tick host asks it —,
+      // under the workspace's channel of what a drop says of itself.
+      body: DropVerdictScope(
+        verdict: dropVerdict,
+        child: SizedBox.expand(
+          child: TickLayer.host(
+            child: ListenableBuilder(
+              listenable: Listenable.merge([turned, session.railView.drawn]),
+              builder: (context, _) => SlicedListenableBuilder<Object>(
+                listenable: session,
+                slice: () => TimelineTabHost.printedBy(session),
+                builder: (context, _) => tab(context, null),
+              ),
             ),
           ),
         ),

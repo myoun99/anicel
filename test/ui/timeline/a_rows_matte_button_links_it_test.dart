@@ -21,6 +21,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/layer_row_drag.dart';
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/widgets/answered_drag_chip.dart';
+import 'package:anicel/src/ui/widgets/drag_chip.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
 import '../../helpers/named_finders.dart';
@@ -244,6 +245,29 @@ void main() {
       );
     });
 
+    testWidgets('it is lit on a row shown through another that is there', (
+      tester,
+    ) async {
+      final session = await open(tester, [
+        row('c', matte: const TrackMatte(row: LayerId('gone'))),
+        row('b', visible: false),
+        row('a', matte: const TrackMatte(row: LayerId('b'))),
+      ]);
+      Color? colourOf(String id) => tester
+          .widget<Icon>(
+            find.descendant(of: buttonOf(id), matching: find.byType(Icon)),
+          )
+          .color;
+      final lit = Theme.of(tester.element(buttonOf('a'))).colorScheme.primary;
+      expect(colourOf('a'), lit);
+      expect(colourOf('b'), isNot(lit));
+      expect(colourOf('c'), isNot(lit), reason: 'a row deleted is no matte');
+
+      session.layerSwitches.setLayerMatteRow(const LayerId('a'), null);
+      await tester.pump();
+      expect(colourOf('a'), isNot(lit));
+    });
+
     testWidgets('a row with no picture has none', (tester) async {
       final session = await open(tester, [row('a')]);
       final camera = session.requireActiveCut.layers.last;
@@ -293,6 +317,32 @@ void main() {
         expect(matteOf(session, 'a'), isNull, reason: where);
         expect(entry('none'), findsNothing, reason: where);
       }
+    });
+
+    testWidgets('the chip it carries says whether the row under it can lend',
+        (tester) async {
+      await open(tester, [row('b'), row('a')]);
+      bool refused() => tester
+          .widget<DragChip>(
+            find.descendant(
+              of: find.byType(AnsweredDragChip),
+              matching: find.byType(DragChip),
+            ),
+          )
+          .refused;
+      final gesture = await drawnOut(tester, 'a', onRow(tester, 'b'));
+      expect(refused(), isFalse);
+      await gesture.moveTo(onRow(tester, 'a'));
+      await tester.pump();
+      expect(refused(), isTrue, reason: 'its own row');
+      await gesture.moveTo(onRow(tester, 'b'));
+      await tester.pump();
+      expect(refused(), isFalse);
+      await gesture.moveTo(const Offset(900, 690));
+      await tester.pump();
+      expect(refused(), isTrue, reason: 'off the rows');
+      await gesture.up();
+      await tester.pumpAndSettle();
     });
 
     testWidgets('brought back and let go of on the button it is neither: no '
