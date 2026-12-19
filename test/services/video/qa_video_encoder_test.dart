@@ -244,6 +244,30 @@ void main() {
     encoder.abort();
   });
 
+  test('🚨an end the encoder refuses lets the job go: the next movie opens', () async {
+    final encoder = osVideoEncoderOrSkip();
+    if (encoder == null) {
+      return;
+    }
+    bool opens(String name) => encoder.open(
+      path: '${directory.path}/$name.mp4',
+      width: 64,
+      height: 48,
+      fpsNumerator: 24,
+      fpsDenominator: 1,
+    );
+    addTearDown(() => encoder.debugFinishes = null);
+    watch.step('a refused end: opening the writer');
+    expect(opens('refused_end'), isTrue, reason: encoder.lastError);
+    encoder.debugFinishes = () => EncoderStep.refused;
+    watch.step('a refused end: ending it');
+    expect(await encoder.finish(), isFalse);
+
+    watch.step('a refused end: opening the next');
+    expect(opens('after_it'), isTrue, reason: 'one movie at a time');
+    encoder.abort();
+  });
+
   test('the SERVICE takes the OS path end to end: rendered images and the '
       'mixed WAV land in one MP4', () async {
     if (osVideoEncoderOrSkip() == null) {

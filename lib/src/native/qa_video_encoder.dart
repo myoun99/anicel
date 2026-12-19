@@ -173,6 +173,10 @@ final class QaVideoEncoder {
   @visibleForTesting
   EncoderStep Function()? debugTakes;
 
+  /// What [finish] is answered in the writer's stead, as [debugTakes] is.
+  @visibleForTesting
+  EncoderStep Function()? debugFinishes;
+
   /// [handed], and the encoder ready for what comes next — each write below
   /// ends here, so none is handed on top of another
   /// ([untilTheEncoderIsDone], which [leaveOff] is for).
@@ -258,7 +262,7 @@ final class QaVideoEncoder {
   /// leads here, to the part that is kept. One given up is let go of.
   Future<bool> finish() async {
     final done = await untilTheEncoderIsDone(
-      () => EncoderStep.values[_finish()],
+      () => debugFinishes?.call() ?? EncoderStep.values[_finish()],
     );
     if (!done) {
       abort();
