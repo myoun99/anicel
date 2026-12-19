@@ -569,9 +569,9 @@ class ExportFrameRenderer {
   /// ([frameOnTheEngine]) at [outputSize], on [ground] — this renderer's own
   /// unless another is named ([_clear]) — with [paper] laid with the rows
   /// ([_pageOf]), cut at the canvas's edge where [cutsToTheCanvas] says,
-  /// its shot's name [tags] over it ([ShotNameTags]), and [over] laid over
-  /// all of it: a frame on the engine, for the caller to free — or to read
-  /// back as a picture ([pictureOfShot]).
+  /// the [picturesOver] over it ([ShotOver]), and [over] laid over all of
+  /// it: a frame on the engine, for the caller to free — or to read back as
+  /// a picture ([pictureOfShot]).
   Future<GpuShown> _shot(
     Cut cut,
     int frameIndex,
@@ -582,7 +582,7 @@ class ExportFrameRenderer {
     ProjectBackground? paper,
     FrameGhosts ghosts = FrameGhosts.none,
     bool cutsToTheCanvas = true,
-    ShotNameTags? tags,
+    List<ShotOver> picturesOver = const [],
     CameraOverlayPass? over,
   }) {
     final on = ground ?? this.ground;
@@ -597,7 +597,7 @@ class ExportFrameRenderer {
       output: outputSize ?? view.frameSize,
       ground: on,
       cutsToTheCanvas: cutsToTheCanvas,
-      tags: tags,
+      picturesOver: picturesOver,
       over: over,
       looks: _looks,
     );
@@ -795,7 +795,10 @@ class ExportFrameRenderer {
         outputSize: outputSize,
         paper: paper,
         ghosts: _ghostsInPlace ? FrameGhosts.inPlace : FrameGhosts.none,
-        tags: _shotTagsOf(task),
+        picturesOver: [
+          _shotTagsOf(task),
+          if (!_ghostsInPlace) _ghostsOver(task),
+        ],
         over: _shownOver(task, view, guideInk),
       ),
     );
@@ -803,24 +806,18 @@ class ExportFrameRenderer {
 
   /// Whether the canvas lays the onion's ghosts each directly under its
   /// row's drawing ([OnionSkinPlacement.inPlace]) — else over the frame's
-  /// every row.
+  /// every row and its shot's name tags ([_ghostsOver]).
   bool get _ghostsInPlace =>
       session.onionSkin.settings.value.placement == OnionSkinPlacement.inPlace;
 
   /// [task]'s tree under the V row's chain, as [renderComposite] lays it,
-  /// with its onion ghosts where the canvas lays them
-  /// ([OnionSkinPlacement]): each directly under its row's drawing, or over
-  /// the frame's every row.
-  List<CompositeNode<CanvasStackRow>> _nodesAsShown(ExportFrameTask task) {
-    final inPlace = _ghostsInPlace;
-    return [
-      ...underTheCutsFx(
-        _nodesFor(task, ghosts: inPlace ? _ghostsOf(task) : null),
+  /// with each onion ghost directly under its row's drawing where the
+  /// canvas lays them there ([_ghostsInPlace]).
+  List<CompositeNode<CanvasStackRow>> _nodesAsShown(ExportFrameTask task) =>
+      underTheCutsFx(
+        _nodesFor(task, ghosts: _ghostsInPlace ? _ghostsOf(task) : null),
         _stillChainOf(task),
-      ),
-      if (!inPlace) ..._ghostsAlone(task),
-    ];
-  }
+      );
 
   /// The onion ghosts of [task]'s frame, each onion row's under its id — of
   /// the cut as this render sees it, so a chain the render leaves off
@@ -832,8 +829,12 @@ class ExportFrameRenderer {
         null,
       );
 
-  /// [task]'s onion ghosts by themselves ([ghostsAlone]).
-  List<CompositeNode<CanvasStackRow>> _ghostsAlone(ExportFrameTask task) =>
+  /// [task]'s onion ghosts by themselves ([ghostsAlone]), as the canvas
+  /// lays them over its frame where they lie on top — as this run's files
+  /// write them ([_asWritten]).
+  ShotOver _ghostsOver(ExportFrameTask task) => (
+    of: FrameGhosts.alone,
+    nodes: _asWritten(
       _stackOf(
         task,
         ghostsAlone(
@@ -841,7 +842,10 @@ class ExportFrameRenderer {
           frameIndex: task.frameIndex,
           ghosts: _ghostsOf(task).values.expand((ghosts) => ghosts),
         ),
-      );
+      ),
+    ),
+    shot: null,
+  );
 
   /// What the canvas draws over [task]'s picture on the picture's own
   /// pixels, through [view], in the order it stacks them (`_overlayStack`):
@@ -957,9 +961,9 @@ class ExportFrameRenderer {
     final over = _shownOver(task, view, guideInk);
     // The SE rows' name tags stand in the shot, over every row the file
     // keeps apart, and no row of the file holds one: shown over them and
-    // the ghosts, as the canvas lays them ([_shotTagsOf]).
+    // under the ghosts, as the canvas lays them ([_shotTagsOf]).
     final names = _shotTagsOf(task);
-    final ghosts = _ghostsAlone(task);
+    final ghosts = _ghostsOver(task).nodes;
     final store = session.renderCaches.brushFrameStore;
     if (over == null &&
         names.nodes.isEmpty &&
@@ -976,10 +980,10 @@ class ExportFrameRenderer {
         return _pixelsOfShot(_shot(
           cut,
           task.frameIndex,
-          _ghostsAlone(task),
+          const [],
           view: view,
           ground: _clear,
-          tags: names,
+          picturesOver: [names, _ghostsOver(task)],
           over: over,
         ));
       },
@@ -1338,9 +1342,10 @@ class ExportFrameRenderer {
   /// own picture over the frame (`FrameGhosts.nameTags`, as the screens
   /// lay it — 🗣️F-651), outside the V row's chain, where the cut's camera
   /// stands on its canvas at the frame as this render sees the camera.
-  ShotNameTags _shotTagsOf(ExportFrameTask task) {
+  ShotOver _shotTagsOf(ExportFrameTask task) {
     final camera = _viewFor(task.cut, task.frameIndex, ExportSizeMode.camera);
     return (
+      of: FrameGhosts.nameTags,
       nodes: session.editingCanvas.nameTagsInTheShotAt(
         task.cut,
         task.frameIndex,
@@ -1454,7 +1459,7 @@ class ExportFrameRenderer {
     );
     final named = switch (tags) {
       null => null,
-      (:final nodes, :final shot) => (
+      (of: _, :final nodes, :final shot) => (
         pictures.keyOfStack(nodes, nameTagsPictureOf(cut, task.frameIndex)),
         shot,
       ),
@@ -1473,7 +1478,7 @@ class ExportFrameRenderer {
         outputSize: outputSize,
         ground: on,
         paper: paper,
-        tags: tags,
+        picturesOver: [?tags],
       ),
     );
   }

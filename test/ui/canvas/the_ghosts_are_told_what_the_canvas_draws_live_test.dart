@@ -5,12 +5,16 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/core/tree_nodes.dart' show preorderNodes;
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/composite_tree.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/onion_skin_settings.dart';
+import 'package:anicel/src/services/playback/frame_demand.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/debug/device_grid_probe.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
+
+import '../../helpers/name_tags_laid.dart';
 
 /// The onion's ghosts lie over the frame's one picture in a view of their
 /// own — or in the frame's picture itself, laid in place — and the cel the
@@ -88,4 +92,39 @@ void main() {
       );
     });
   }
+
+  // 🗣️유저 2026-11-13 (the-flutter-fx-chain-is-a-second-chain-Q2), 관제
+  // 2026-12-19: the shot, its name tags, then the ghosts laid on top.
+  testWidgets('🚨on top, the ghosts lie over the SE rows\' name tags', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(home: HomePage(initialProject: createDefaultProject())),
+    );
+    await tester.pumpAndSettle();
+    final session = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .session;
+    session.onionSkin.settings.value = session.onionSkin.settings.value
+        .copyWith(placement: OnionSkinPlacement.onTop);
+    session.selectLayer(
+      session.layers.firstWhere((layer) => layer.kind == LayerKind.se).id,
+    );
+    session.seEntries.createSeEntryAtCurrentFrame(name: 'a line');
+    await tester.pumpAndSettle();
+
+    final canvas = tester
+        .widgetList<FramePictureView>(theCanvasOwnPictures())
+        .firstWhere((view) => view.over.isNotEmpty);
+    expect(
+      [
+        for (final over in canvas.over)
+          if (over is ShownGuest) over.view.picture.ghosts,
+      ],
+      [FrameGhosts.nameTags, FrameGhosts.alone],
+      reason: 'the first lowest',
+    );
+  });
 }

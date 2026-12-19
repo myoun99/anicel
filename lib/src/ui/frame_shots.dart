@@ -36,13 +36,17 @@ import 'playback/frame_pictures.dart';
 /// folder does.
 typedef CameraOverlayPass = void Function(ui.Canvas canvas, double rasterScale);
 
-/// The SE rows' name tags a shot lays over its picture (🗣️F-651, I-67-Q1
-/// 「이름표를 카메라 화면 기준으로 읽는다」): their shot's own picture — its
-/// [nodes], `FrameGhosts.nameTags`, stacked as the warmer stacks it — and
-/// where that [shot] lies on the canvas at the frame (`shotPlacement`).
-typedef ShotNameTags = ({
+/// A picture a shot lays over its frame's, as the canvas lays one over the
+/// frame it stands on: the picture [of] the cut's frame that its [nodes]
+/// are, on no paper — and, where it stands in the shot, where that [shot]
+/// lies on the canvas at the frame (`shotPlacement`). The SE rows' name
+/// tags stand in it (`FrameGhosts.nameTags`; 🗣️F-651, I-67-Q1 「이름표를
+/// 카메라 화면 기준으로 읽는다」); the onion's ghosts that lie on top, on the
+/// canvas itself, cut at its edge as the frame is (`FrameGhosts.alone`).
+typedef ShotOver = ({
+  FrameGhosts of,
   List<CompositeNode<CanvasStackRow>> nodes,
-  LayerPlacement shot,
+  LayerPlacement? shot,
 });
 
 /// The frame [shoot] makes on the engine ([frameOnTheEngine]) read back
@@ -163,9 +167,9 @@ ui.Image pictureOfLaid(GpuShown laid) => pictureOf(
 /// front where [shownNow] says it is on screen now
 /// ([FramePictures.pictureOf]).
 ///
-/// Its shot's name [tags] are laid over it, under [over]: their shot's own
-/// picture, shot through the same view after the shot's placement on the
-/// canvas ([ShotNameTags]).
+/// The [picturesOver] are laid over it, the first lowest, under [over]: each
+/// shot through the same view, after its shot's placement on the canvas
+/// where it stands in one ([ShotOver]).
 ///
 /// 🚨A SHOT IS WORK OF ONE ENGINE ([_oneShot]) — and shot again, whole, on
 /// the next where the one it began on refused it and another stands in
@@ -182,7 +186,7 @@ Future<GpuShown> frameOnTheEngine(
   required CanvasSize output,
   required ui.Color ground,
   bool cutsToTheCanvas = true,
-  ShotNameTags? tags,
+  List<ShotOver> picturesOver = const [],
   CameraOverlayPass? over,
   CelLooks? looks,
   bool shownNow = false,
@@ -209,7 +213,7 @@ Future<GpuShown> frameOnTheEngine(
         output: output,
         ground: ground,
         cutsToTheCanvas: cutsToTheCanvas,
-        tags: tags,
+        picturesOver: picturesOver,
         over: over,
         looks: looking,
         shownNow: shownNow,
@@ -260,7 +264,7 @@ Future<GpuShown> _oneShot(
   required CanvasSize output,
   required ui.Color ground,
   required bool cutsToTheCanvas,
-  required ShotNameTags? tags,
+  required List<ShotOver> picturesOver,
   required CameraOverlayPass? over,
   required CelLooks looks,
   required bool shownNow,
@@ -362,30 +366,40 @@ Future<GpuShown> _oneShot(
             )
           : null,
     );
-    if (tags != null && tags.nodes.isNotEmpty) {
-      // Their shot's own picture, through the view the frame is shot
-      // through after where the shot lies on its canvas — on nothing, laid
-      // over the frame as a screen lays it over the shot (🗣️F-651).
-      final named = await _oneShot(
+    for (final (:of, nodes: laidOver, shot: standsIn) in picturesOver) {
+      if (laidOver.isEmpty) {
+        continue;
+      }
+      // Through the view the frame is shot through — after where its shot
+      // lies on the canvas, where it stands in one — on nothing, laid over
+      // the frame as a screen lays it over the shot (🗣️F-651).
+      final one = await _oneShot(
         session,
         pictures: pictures,
-        nodes: tags.nodes,
-        frame: nameTagsPictureOf(frame.cut, frame.frameIndex),
+        nodes: laidOver,
+        frame: (
+          cut: frame.cut,
+          frameIndex: frame.frameIndex,
+          paintPaper: false,
+          ghosts: of,
+        ),
         page: null,
-        onTheRaster: viewportOfTheShot(onTheRaster, tags.shot),
+        onTheRaster: standsIn == null
+            ? onTheRaster
+            : viewportOfTheShot(onTheRaster, standsIn),
         landing: landing,
         output: output,
         ground: const ui.Color(0x00000000),
-        cutsToTheCanvas: false,
-        tags: null,
+        cutsToTheCanvas: standsIn == null && cutsToTheCanvas,
+        picturesOver: const [],
         over: null,
         looks: looks,
         shownNow: shownNow,
       );
       try {
-        export.lay(made, named);
+        export.lay(made, one);
       } finally {
-        named.free();
+        one.free();
       }
     }
     if (over != null) {

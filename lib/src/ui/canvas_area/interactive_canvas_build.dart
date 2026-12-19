@@ -1048,6 +1048,25 @@ class _InteractiveCanvasBuild {
         devicePixelRatio: EffectiveDevicePixelRatio.of(context),
       )),
       over: [
+        // The shot's name tags over the frame — on the frame their own
+        // picture is ([_nameTagsOver]), whose edge is the shot's.
+        if (_inGap
+            ? null
+            : _nameTagsOver(
+                session,
+                nameTagsPictureOf(cut, session.currentFrameIndex),
+                panelsViewport,
+                shot,
+              )
+            case final tags?)
+          ShownGuest(tags, around: (picture, _) => [?picture]),
+        // 🚨THE GHOSTS OVER THE NAME TAGS (🗣️유저 2026-11-13, card
+        // the-flutter-fx-chain-is-a-second-chain-Q2: the onion's 「위에
+        // 겹치기」 lays its ghosts over an SE row's tag too), under the fade,
+        // which thins the cut they stand on. ↩️The tags lay over them from
+        // 2026-12-12, when they left the frame's picture for the shot's own
+        // (F-651) — 「완성된 카메라 위에」 says the shot under a tag, and a
+        // ghost is no part of the shot (관제 2026-12-19).
         // ⛔Standing with no ghost too: the cel the canvas drew live is read
         // off the widget the next build replaces ([FramePictureView.
         // drawnLive]) — mounted with the step, the ghosts' view would show
@@ -1068,19 +1087,6 @@ class _InteractiveCanvasBuild {
               if (picture != null) StackedGroup([picture], within: cutTo),
             ],
           ),
-        // The shot's name tags over all the frame shows — the ghosts too —
-        // under the fade, which thins the cut they stand on: on the frame
-        // their own picture is ([_nameTagsOver]), whose edge is the shot's.
-        if (_inGap
-            ? null
-            : _nameTagsOver(
-                session,
-                nameTagsPictureOf(cut, session.currentFrameIndex),
-                panelsViewport,
-                shot,
-              )
-            case final tags?)
-          ShownGuest(tags, around: (picture, _) => [?picture]),
         if (fade != null)
           ..._state._cutFadeOver(
             panelsViewport,
@@ -1108,8 +1114,8 @@ class _InteractiveCanvasBuild {
   };
 
   /// 🚨WHERE THEY LIE ON TOP (`OnionSkinPlacement.onTop`), THE ONION GHOSTS
-  /// LIE OVER THE FRAME'S ONE PICTURE — over its paper and every row, at
-  /// their tint and opacity as before (one-picture-per-frame-Q1 = a, 유저
+  /// LIE OVER THE FRAME'S ONE PICTURE — over its paper, every row and the
+  /// shot's name tags, at their tint and opacity as before (one-picture-per-frame-Q1 = a, 유저
   /// 2026-10-24 「한 장 위에 얹는다」), and a scrub shows them as it crosses
   /// frames. In place, they are in the frame's picture itself
   /// (`EditingCanvas.stackWithItsGhosts`, onion-ghosts-in-place).
@@ -1139,6 +1145,8 @@ class _InteractiveCanvasBuild {
     CanvasViewport viewport, {
     required Set<BrushFrameKey> drawnLive,
   }) => FramePictureView(
+    // Told apart from the tags' view under it, which comes and goes.
+    key: const ValueKey<String>('canvas-ghosts'),
     run: (
       landings: session.playbackRig.prerenderScheduler.landings,
       pictures: session.playbackRig.framePictures,

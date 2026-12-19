@@ -70,6 +70,20 @@ void main() {
   setUp(reset);
   tearDown(reset);
 
+  /// A row of two drawings, the second from frame 1 on: what a ghost is of.
+  Layer drawn() => Layer(
+    id: rowId,
+    name: 'A',
+    frames: [
+      Frame(id: earlier, duration: 1),
+      Frame(id: stood, duration: 9),
+    ],
+    timeline: const {
+      0: TimelineExposure.drawing(earlier, length: 1),
+      1: TimelineExposure.drawing(stood, length: 9),
+    },
+  );
+
   /// A cut of two drawings of one row, a frame each, its camera's eye shut,
   /// stood on the second: what a ghost is of. [fade] names a fade over its
   /// last five frames.
@@ -91,18 +105,7 @@ void main() {
                 duration: 10,
                 canvasSize: canvas,
                 layers: [
-                  Layer(
-                    id: rowId,
-                    name: 'A',
-                    frames: [
-                      Frame(id: earlier, duration: 1),
-                      Frame(id: stood, duration: 9),
-                    ],
-                    timeline: const {
-                      0: TimelineExposure.drawing(earlier, length: 1),
-                      1: TimelineExposure.drawing(stood, length: 9),
-                    },
-                  ),
+                  drawn(),
                   createCameraLayer(cutId: cutId).copyWith(isVisible: false),
                 ],
               ),
@@ -403,7 +406,8 @@ void main() {
 
   /// A cut whose SE row speaks through its ten frames, its camera's eye
   /// shut, on nothing — as the saved picture here is: a film lays its paper.
-  EditorSessionManager speaking() {
+  /// [drawing] stands it on a row of two drawings too ([drawn]).
+  EditorSessionManager speaking({bool drawing = false}) {
     const se = LayerId('se');
     return EditorSessionManager(
       initialProject: Project(
@@ -426,6 +430,7 @@ void main() {
                 duration: 10,
                 canvasSize: canvas,
                 layers: [
+                  if (drawing) drawn(),
                   createCameraLayer(cutId: cutId).copyWith(isVisible: false),
                 ],
               ),
@@ -622,6 +627,73 @@ void main() {
           placement: OnionSkinPlacement.onTop,
         );
         expect(at(await shown(s), 100, 100), isNot(drawing));
+      });
+    });
+
+    testWidgets('on top, it is cut at the canvas\'s edge as the frame is: a '
+        'camera that sees past it sees none there', (tester) async {
+      await tester.runAsync(() async {
+        final s = sessionOf();
+        ink(s, earlier, 100, 100, size: 900);
+        pan(s, by: 0, zoom: 0.25);
+        ghosting(s, OnionSkinPlacement.onTop);
+        final seen = await shown(s, mode: ExportSizeMode.camera);
+        final width = cameraSize.width;
+        final middle = (width ~/ 2, cameraSize.height ~/ 2);
+        expect(
+          at(seen, middle.$1, middle.$2, width: width)[3],
+          greaterThan(0),
+          reason: '⛔premise: the ghost is on the canvas',
+        );
+        expect(at(seen, 2, 2, width: width)[3], 0);
+      });
+    });
+
+    // 🗣️유저 2026-11-13 (the-flutter-fx-chain-is-a-second-chain-Q2): the
+    // ghosts laid on top lie over an SE row's name tag too; in place they
+    // are in the frame's picture, which the tag lies over.
+    testWidgets('🚨over the SE rows\' name tag on top, under it in place — as '
+        'the canvas lays it, and in the row shown over a layered file\'s', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        final s = speaking(drawing: true);
+        addTearDown(s.dispose);
+        s.selectFrameIndex(1);
+        final named = await shown(s);
+        // A pixel the tag covers whole: what lies under it shows nothing.
+        final of = [
+          for (var i = 0; i < named.length; i += 4)
+            if (named[i + 3] == 255) i,
+        ];
+        expect(of, isNotEmpty, reason: '⛔premise: the tag is drawn');
+        List<int> tag(Uint8List rgba) => rgba.sublist(of.first, of.first + 4);
+        ink(s, earlier, 100, 100, size: 600);
+
+        ghosting(s, OnionSkinPlacement.inPlace);
+        expect(tag(await shown(s)), tag(named));
+
+        s.onionSkin.settings.value = s.onionSkin.settings.value.copyWith(
+          placement: OnionSkinPlacement.onTop,
+        );
+        final tint = const OnionSkinSettings().tintBefore;
+        final row = rendererOf(s).rowShownOver(
+          standing(s),
+          ExportSizeMode.canvas,
+          guideInk: guideInk,
+        )!;
+        for (final rgba in [await shown(s), (await row.draw()).pixels]) {
+          for (final (channel, shift) in [16, 8, 0].indexed) {
+            expect(
+              tag(rgba)[channel],
+              closeTo(
+                0.6 * tag(named)[channel] + 0.4 * ((tint >> shift) & 0xFF),
+                3,
+              ),
+              reason: 'the ghost at its strength over the tag',
+            );
+          }
+        }
       });
     });
   });
