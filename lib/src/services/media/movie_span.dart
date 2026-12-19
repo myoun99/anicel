@@ -55,7 +55,7 @@ import 'media_byte_source.dart';
 /// (🔬F-494, 2026-10-28: two minutes of a 3.4GB 1080p movie took 61 s here,
 /// 55 of them this loop, the decode and the encode half each — through
 /// RGBA; reading the span's sound before it, 5).
-({KeptSpan? kept, String? failure}) writeMovieSpan(
+Future<({KeptSpan? kept, String? failure})> writeMovieSpan(
   String sourcePath,
   String piecePath, {
   required ({int inFrame, int? outFrame}) trim,
@@ -63,7 +63,7 @@ import 'media_byte_source.dart';
   bool withSound = true,
   ({int numerator, int denominator}) pull = noPull,
   void Function(double fraction)? onProgress,
-}) {
+}) async {
   final decoder = QaVideoDecoder.instance;
   final encoder = QaVideoEncoder.instance;
   if (!decoder.isSupported) {
@@ -115,7 +115,7 @@ import 'media_byte_source.dart';
     }
     // The source samples project frame [at] plays, handed to the encoder —
     // the sound was decoded from the span's first frame on.
-    bool writeSoundOf(int at) {
+    Future<bool> writeSoundOf(int at) async {
       final heard = sound;
       if (heard == null) {
         return true;
@@ -132,7 +132,7 @@ import 'media_byte_source.dart';
     var finished = false;
     try {
       if (sound != null &&
-          !_fillTheLead(
+          !await _fillTheLead(
             encoder,
             MediaFileBytes(sourcePath),
             // Where the span begins in the movie's own sound.
@@ -157,12 +157,13 @@ import 'media_byte_source.dart';
         if (nv12 == null) {
           return (kept: null, failure: decoder.lastError);
         }
-        if (!encoder.writeNv12(nv12, stride: stride) || !writeSoundOf(at)) {
+        if (!await encoder.writeNv12(nv12, stride: stride) ||
+            !await writeSoundOf(at)) {
           return (kept: null, failure: encoder.lastError);
         }
         onProgress?.call(doneShare(at - kept.first + 1, kept.count));
       }
-      finished = encoder.finish();
+      finished = await encoder.finish();
       return finished
           ? (kept: kept, failure: null)
           : (kept: null, failure: encoder.lastError);
@@ -186,15 +187,15 @@ import 'media_byte_source.dart';
 /// The writer's silence stays where the writer puts no frame, or nothing
 /// lies before the span. False means the encoder refused what it was
 /// handed.
-bool _fillTheLead(
+Future<bool> _fillTheLead(
   QaVideoEncoder encoder,
   MediaByteSource source, {
   required int before,
-}) {
+}) async {
   final samples = encoder.audioLead;
   if (samples == 0) {
     return true;
   }
   final lead = int16PcmBefore(source, before, count: samples);
-  return lead == null || encoder.writeLead(lead, samples);
+  return lead == null || await encoder.writeLead(lead, samples);
 }

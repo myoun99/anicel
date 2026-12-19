@@ -87,7 +87,7 @@ void main() {
 
     test('a movie is cut in a worker that finds the engine', () async {
       final movie = inTemp('take.mp4');
-      if (!writeEncodedMovie(movie, frames: 6)) {
+      if (!await writeEncodedMovie(movie, frames: 6)) {
         return;
       }
 

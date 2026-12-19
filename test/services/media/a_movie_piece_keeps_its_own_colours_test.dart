@@ -32,12 +32,12 @@ void main() {
     const pal = (primaries: 5, transfer: 1, matrix: 6, range: 0);
     final decoder = osVideoDecoderOrSkip();
     if (decoder == null ||
-        !writeEncodedMovie(at('source.mp4'), frames: 8, colours: pal)) {
+        !await writeEncodedMovie(at('source.mp4'), frames: 8, colours: pal)) {
       return;
     }
 
     watch.step('cutting the piece');
-    final cut = writeMovieSpan(
+    final cut = await writeMovieSpan(
       at('source.mp4'),
       at('piece.mp4'),
       trim: (inFrame: 2, outFrame: 5),

@@ -20,7 +20,8 @@ use oracle::TempFile;
 use super::{
     qa_video_export_abort, qa_video_export_audio_lead, qa_video_export_error, qa_video_export_finish,
     qa_video_export_nv12_shape, qa_video_export_open, qa_video_export_probe, qa_video_export_supported,
-    qa_video_export_write_audio, qa_video_export_write_frame, qa_video_export_write_lead, qa_video_export_write_nv12,
+    qa_video_export_takes, qa_video_export_write_audio, qa_video_export_write_frame, qa_video_export_write_lead,
+    qa_video_export_write_nv12,
 };
 
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
@@ -101,6 +102,21 @@ fn tried(path: Option<&str>, shape: Shape) -> i32 {
     opened
 }
 
+/// `ask` asked till its step is over, as the app asks
+/// (`lib/src/native/encoder_patience.dart`): what it came to — 2 where
+/// nothing moved for ten thousand naps.
+fn settled(ask: extern "C" fn() -> i32) -> i32 {
+    let mut still = 0;
+    loop {
+        match ask() {
+            2 if still < 10_000 => still += 1,
+            3 => still = 0,
+            over => return over,
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
 /// The movie `shape` makes of `frames` moving frames (and their sound),
 /// read back whole; panics where a step is refused.
 fn movie(file: &Path, shape: Shape, frames: i32) -> Vec<u8> {
@@ -115,14 +131,16 @@ fn written(file: &Path, shape: Shape, frames: i32) -> Vec<u8> {
     for frame in 0..frames {
         let wrote = hand(shape, frame as usize);
         assert_eq!(wrote, 1, "frame {frame}: {}", last_error());
+        assert_eq!(settled(qa_video_export_takes), 1, "frame {frame} taken: {}", last_error());
         if per_frame > 0 {
             let pcm = saw(per_frame as usize, shape.channels as usize, frame as usize);
             // SAFETY: `per_frame` frames of the opened channels.
             let wrote = unsafe { qa_video_export_write_audio(pcm.as_ptr(), per_frame) };
             assert_eq!(wrote, 1, "sound {frame}: {}", last_error());
+            assert_eq!(settled(qa_video_export_takes), 1, "sound {frame} taken: {}", last_error());
         }
     }
-    assert_eq!(qa_video_export_finish(), 1, "finish {shape:?}: {}", last_error());
+    assert_eq!(settled(qa_video_export_finish), 1, "finish {shape:?}: {}", last_error());
     let bytes = std::fs::read(file).unwrap();
     std::fs::remove_file(file).unwrap();
     bytes
@@ -568,6 +586,7 @@ fn a_call_out_of_turn_is_answered_in_the_platform_s_words() {
         qa_video_export_write_frame(frame.as_ptr()) * 1000
             + qa_video_export_write_nv12(nv12.as_ptr(), 64) * 100
             + qa_video_export_write_audio(pcm.as_ptr(), 10) * 10
+            + qa_video_export_takes()
             + qa_video_export_finish()
     });
     expect_own("nothing open", &said, (0, NOT_ON_WINDOWS), (0, NO_OS));
@@ -579,13 +598,14 @@ fn a_call_out_of_turn_is_answered_in_the_platform_s_words() {
         let answers = qa_video_export_write_frame(std::ptr::null()) * 10000
             + qa_video_export_write_nv12(std::ptr::null(), 64) * 1000
             + qa_video_export_write_audio(pcm.as_ptr(), 10) * 100
-            + hand(MOVIE, 0) * 10;
+            + hand(MOVIE, 0) * 10
+            + settled(qa_video_export_takes) * 2;
         qa_video_export_abort();
         let again = open(Some(path), MOVIE);
         qa_video_export_abort();
         answers + again
     });
-    expect_own("an open job", &said, (11, NOT_ON_WINDOWS), (-1, NO_OS));
+    expect_own("an open job", &said, (13, NOT_ON_WINDOWS), (-1, NO_OS));
 }
 
 // The message is handed out cut to the room given — a byte short of it, for

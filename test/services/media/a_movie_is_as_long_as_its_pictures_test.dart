@@ -25,7 +25,7 @@ void main() {
   tearDown(QaVideoDecoder.instance.close);
 
   test('🚨twelve pictures with three seconds of sound are twelve frames, and '
-      'the last of them is a picture', () {
+      'the last of them is a picture', () async {
     final decoder = osVideoDecoderOrSkip();
     if (decoder == null) {
       return;
@@ -35,7 +35,7 @@ void main() {
     final path = '${directory.path}${Platform.pathSeparator}movie.mp4';
     // Seventy-two frames' worth of sound, the first twelve with a picture
     // each — a quiet tone, so the codec has something to keep.
-    if (!writeEncodedMovie(
+    if (!await writeEncodedMovie(
       path,
       frames: 12,
       sampleRate: 48000,

@@ -24,7 +24,9 @@ use windows::Win32::System::Com::CoTaskMemFree;
 use windows::core::{GUID, PCWSTR, Result};
 
 use super::nv12::{self, Nv12};
-use super::{BAD_OPEN, CODEC_H264, CODEC_HEVC, CONTAINER_MP4, H26X_TAKES_NV12, Job, bitrate, edit_list, lock, set_error};
+use super::{
+    BAD_OPEN, CODEC_H264, CODEC_HEVC, CONTAINER_MP4, H26X_TAKES_NV12, Job, Step, bitrate, edit_list, lock, set_error,
+};
 use crate::colour::{Planes, media_foundation};
 use crate::hardware_law;
 
@@ -485,11 +487,21 @@ pub unsafe fn write_audio(interleaved: *const i16, frames: i32) -> bool {
     feed(writer, i64::from(frames), |target| target.copy_from_slice(pcm))
 }
 
+/// Done while a job is open: the sink writer takes what it is handed inside
+/// the write, waiting for its encoder itself.
+pub fn takes() -> Step {
+    Step::over(lock(&WRITER).is_some())
+}
+
+pub fn finish() -> Step {
+    Step::over(finalized())
+}
+
 /// Finalizes the movie and, where the mix went into it, goes back into the
 /// file to say where its sound starts ([AUDIO_LEAD]). A movie that cannot be
 /// told is a failed export: left as it is, its sound would play a frame
 /// late everywhere with nothing in it to say so.
-pub fn finish() -> bool {
+fn finalized() -> bool {
     let Some(Writer { writer, path, audio_samples, sample_rate, .. }) = lock(&WRITER).take() else {
         return false;
     };

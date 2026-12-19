@@ -33,7 +33,7 @@ use ndk_sys::{
     OutputFormat, media_status_t,
 };
 
-use super::{BAD_OPEN, CODEC_H264, CODEC_HEVC, CONTAINER_MP4, H26X_TAKES_NV12, Job, bitrate, lock, set_error};
+use super::{BAD_OPEN, CODEC_H264, CODEC_HEVC, CONTAINER_MP4, H26X_TAKES_NV12, Job, Step, bitrate, lock, set_error};
 use super::nv12;
 use crate::colour::{Colours, Planes, media_format};
 
@@ -49,13 +49,31 @@ pub const SUPPORTED: bool = true;
 const SEMI_PLANAR: i32 = 21;
 const PLANAR: i32 = 19;
 
-/// How long a codec may keep us waiting for an input buffer, in µs.
-const INPUT_WAIT_US: i64 = 100_000;
-
 #[derive(Clone, Copy, PartialEq)]
 enum Track {
     Video,
     Audio,
+}
+
+impl Track {
+    const BOTH: [Track; 2] = [Track::Video, Track::Audio];
+
+    /// What its encoder is called where one is said to have failed.
+    fn encoder(self) -> &'static str {
+        match self {
+            Track::Video => "the video encoder",
+            Track::Audio => "the AAC encoder",
+        }
+    }
+}
+
+/// A step that will not be done, its reason said ([`set_error`]).
+struct Refused;
+
+/// [`Refused`], and `why`.
+fn refused(why: &str) -> Refused {
+    set_error(&format!("video export: {why}"));
+    Refused
 }
 
 /// One deferred encoder sample: output that arrived before the muxer had
@@ -80,6 +98,14 @@ struct Writer {
     /// codec took.
     yuv: Vec<u8>,
     semi_planar: bool,
+    /// Whether `yuv` holds a frame no input buffer has taken yet, and the
+    /// sound none has: what [`Writer::hand_on`] hands on once there is room.
+    held_frame: bool,
+    held_sound: Vec<u8>,
+    /// Which codecs were told that no more comes ([`Writer::end`]), and which
+    /// have said their last — a track a place.
+    told: [bool; 2],
+    ended: [bool; 2],
     width: usize,
     height: usize,
     fps_num: i64,
@@ -235,23 +261,37 @@ impl Writer {
         let info = AMediaCodecBufferInfo { offset: 0, ..*info };
         if self.muxer_started {
             // SAFETY: a started muxer; `data` holds `info.size` bytes.
-            return unsafe { AMediaMuxer_writeSampleData(self.muxer, self.muxer_track(track), data.as_ptr(), &info) }
-                == AMEDIA_OK;
+            let wrote =
+                unsafe { AMediaMuxer_writeSampleData(self.muxer, self.muxer_track(track), data.as_ptr(), &info) };
+            if wrote != AMEDIA_OK {
+                set_error("video export: the MP4 muxer would not write a sample");
+            }
+            return wrote == AMEDIA_OK;
         }
         self.pending.push_back(Pending { track, info, data: data.to_vec() });
         true
     }
 
-    /// Drains one codec's ready output into the muxer (or the pending queue).
-    fn drain(&mut self, track: Track) -> bool {
-        let codec = if track == Track::Video { self.video_codec } else { self.audio_codec };
-        loop {
+    fn codec(&self, track: Track) -> *mut AMediaCodec {
+        if track == Track::Video { self.video_codec } else { self.audio_codec }
+    }
+
+    /// Drains one codec's ready output into the muxer (or the pending
+    /// queue): whether there was any.
+    fn drain(&mut self, track: Track) -> Result<bool, Refused> {
+        let codec = self.codec(track);
+        let mut took = false;
+        while !codec.is_null() && !self.ended[track as usize] {
             let mut info = NO_INFO;
             // SAFETY: our codec; `info` is a local.
             let index = unsafe { AMediaCodec_dequeueOutputBuffer(codec, &mut info, 0) };
             if index == AMEDIACODEC_INFO_TRY_AGAIN_LATER as isize {
-                return true;
+                break;
             }
+            if index == AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED as isize {
+                continue;
+            }
+            took = true;
             if index == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED as isize {
                 // SAFETY: the codec's format, handed to the muxer and deleted.
                 let added = unsafe {
@@ -261,8 +301,7 @@ impl Writer {
                     added
                 };
                 if added < 0 {
-                    set_error("video export: the muxer rejected a track");
-                    return false;
+                    return Err(refused("the muxer rejected a track"));
                 }
                 if track == Track::Video {
                     self.video_track = added;
@@ -271,13 +310,182 @@ impl Writer {
                 }
                 continue;
             }
-            if index == AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED as isize || index < 0 {
-                continue;
+            // ↩️Any other answer below zero was asked again at once, and a
+            // codec that has failed gives nothing else.
+            if index < 0 {
+                return Err(refused(&format!("{} failed ({index})", track.encoder())));
             }
             if !self.take_output(codec, track, index as usize, &info) {
-                return false;
+                return Err(Refused);
+            }
+            self.ended[track as usize] = info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM != 0;
+        }
+        Ok(took)
+    }
+
+    /// The input buffer `track`'s codec has free now: none while it is busy.
+    fn input(&self, track: Track) -> Result<Option<usize>, Refused> {
+        // SAFETY: our codec, asked without waiting.
+        let index = unsafe { AMediaCodec_dequeueInputBuffer(self.codec(track), 0) };
+        if index == AMEDIACODEC_INFO_TRY_AGAIN_LATER as isize {
+            return Ok(None);
+        }
+        usize::try_from(index).map(Some).map_err(|_| refused(&format!("{} failed ({index})", track.encoder())))
+    }
+
+    /// `bytes` into input buffer `index` of `track`'s codec, to show or
+    /// sound at `time_us`: as many whole `unit`s as it holds. How many bytes
+    /// went in.
+    fn fill(&self, track: Track, index: usize, bytes: &[u8], unit: usize, time_us: i64) -> Result<usize, Refused> {
+        let mut capacity = 0usize;
+        // SAFETY: our codec; a buffer it just handed out, filled within its
+        // capacity and queued once.
+        unsafe {
+            let target = AMediaCodec_getInputBuffer(self.codec(track), index, &mut capacity);
+            let room = if target.is_null() { 0 } else { bytes.len().min(capacity) / unit * unit };
+            if room == 0 {
+                return Err(refused(&format!("{}'s buffer holds {capacity} bytes of {unit}", track.encoder())));
+            }
+            target.copy_from_nonoverlapping(bytes.as_ptr(), room);
+            self.queue(track, index, room, time_us, 0)?;
+            Ok(room)
+        }
+    }
+
+    /// Input buffer `index`, `size` bytes of it filled, given to its codec.
+    ///
+    /// # Safety
+    /// `index` is one `track`'s codec handed out and has not had back.
+    unsafe fn queue(&self, track: Track, index: usize, size: usize, time_us: i64, flags: u32) -> Result<(), Refused> {
+        // SAFETY: the caller's contract.
+        let queued = unsafe { AMediaCodec_queueInputBuffer(self.codec(track), index, 0, size, time_us as u64, flags) };
+        if queued == AMEDIA_OK { Ok(()) } else { Err(refused(&format!("{} took no buffer ({})", track.encoder(), queued.0))) }
+    }
+
+    /// The frame that waits, if one does, into the video codec: whether it
+    /// went.
+    fn hand_frame(&mut self) -> Result<bool, Refused> {
+        if !self.held_frame {
+            return Ok(false);
+        }
+        let Some(input) = self.input(Track::Video)? else {
+            return Ok(false);
+        };
+        let time_us = self.frame_index * 1_000_000 * self.fps_den / self.fps_num;
+        self.fill(Track::Video, input, &self.yuv, self.yuv.len(), time_us)?;
+        self.frame_index += 1;
+        self.held_frame = false;
+        Ok(true)
+    }
+
+    /// [`Self::hand_frame`] for the sound that waits, a buffer at a time —
+    /// whole PCM frames only, so channel alignment never shifts.
+    fn hand_sound(&mut self) -> Result<bool, Refused> {
+        let mut went = false;
+        while !self.held_sound.is_empty() {
+            let Some(input) = self.input(Track::Audio)? else {
+                break;
+            };
+            let time_us = self.audio_samples * 1_000_000 / self.sample_rate;
+            let frame_bytes = self.channels * 2;
+            let taken = self.fill(Track::Audio, input, &self.held_sound, frame_bytes, time_us)?;
+            self.held_sound.drain(..taken);
+            self.audio_samples += (taken / frame_bytes) as i64;
+            went = true;
+        }
+        Ok(went)
+    }
+
+    /// Takes what the codecs have ready and hands them what waits, as far as
+    /// they take it now: whether anything moved.
+    fn pass(&mut self) -> Result<bool, Refused> {
+        let mut moved = false;
+        for track in Track::BOTH {
+            moved |= self.drain(track)?;
+        }
+        moved |= self.hand_frame()?;
+        moved |= self.hand_sound()?;
+        Ok(moved)
+    }
+
+    fn holds_back(&self) -> bool {
+        self.held_frame || !self.held_sound.is_empty()
+    }
+
+    /// [`Self::pass`], done once nothing waits.
+    fn hand_on(&mut self) -> Step {
+        match self.pass() {
+            Err(Refused) => Step::Refused,
+            Ok(_) if !self.holds_back() => Step::Done,
+            Ok(moved) => self.not_yet(moved),
+        }
+    }
+
+    /// The job's end, a pass at a time: what waits goes in, each codec is
+    /// told that no more comes, and it is done once each has said its last.
+    ///
+    /// ↩️A codec that gave no buffer within 100 ms was never told, and the
+    /// first 10 ms without a picture ended the movie there — a busy
+    /// encoder's last frames, and the last of its sound, were left out of a
+    /// movie said to be whole.
+    fn end(&mut self) -> Step {
+        match self.ending_pass() {
+            Err(Refused) => Step::Refused,
+            Ok(_) if Track::BOTH.iter().all(|track| self.codec(*track).is_null() || self.ended[*track as usize]) => {
+                self.close()
+            }
+            Ok(moved) => self.not_yet(moved),
+        }
+    }
+
+    /// The movie closed, each codec having said its last: whether it came
+    /// out.
+    fn close(&mut self) -> Step {
+        if !self.muxer_started {
+            set_error("video export: the encoders never produced a stream");
+            return Step::Refused;
+        }
+        self.muxer_started = false;
+        // SAFETY: our muxer, started and stopped once.
+        if unsafe { AMediaMuxer_stop(self.muxer) } != AMEDIA_OK {
+            set_error("video export: the MP4 failed to finalize");
+            return Step::Refused;
+        }
+        Step::Done
+    }
+
+    fn ending_pass(&mut self) -> Result<bool, Refused> {
+        let mut moved = self.pass()?;
+        for track in Track::BOTH {
+            if self.holds_back() || self.codec(track).is_null() || self.told[track as usize] {
+                continue;
+            }
+            if let Some(input) = self.input(track)? {
+                // SAFETY: the buffer just handed out; an empty one marks the
+                // end.
+                unsafe { self.queue(track, input, 0, 0, AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM)? };
+                self.told[track as usize] = true;
+                moved = true;
             }
         }
+        Ok(moved)
+    }
+
+    /// Not done yet — and, where nothing `moved`, what is waited for, said
+    /// for a caller that stops asking.
+    fn not_yet(&self, moved: bool) -> Step {
+        if moved {
+            return Step::Moving;
+        }
+        let video_ended = self.ended[Track::Video as usize];
+        refused(&if self.held_frame {
+            format!("{} took nothing at frame {}", Track::Video.encoder(), self.frame_index)
+        } else if !self.held_sound.is_empty() {
+            format!("{} took nothing at sample {}", Track::Audio.encoder(), self.audio_samples)
+        } else {
+            format!("{} never finished the movie", if video_ended { Track::Audio } else { Track::Video }.encoder())
+        });
+        Step::Still
     }
 
     /// Emits output buffer `index` — not a codec-config one, which the
@@ -322,6 +530,10 @@ pub fn open(job: &Job) -> bool {
         pending: VecDeque::new(),
         yuv: vec![0; width * height * 3 / 2],
         semi_planar: true,
+        held_frame: false,
+        held_sound: Vec::new(),
+        told: [false; 2],
+        ended: [false; 2],
         width,
         height,
         fps_num: i64::from(job.fps_num),
@@ -403,11 +615,16 @@ pub unsafe fn write_nv12(bytes: *const u8, stride: i64) -> bool {
     let Some(frame) = (unsafe { nv12::handed(bytes, stride as usize, writer.width, writer.height) }) else {
         return false;
     };
+    if writer.held_frame {
+        set_error("video export: a frame came before the last was taken");
+        return false;
+    }
     // The bytes as they are — the engine's, or a piece's movie's: the
     // semi-planar codec takes them row for row, the planar one with CbCr
     // parted — no sum either way.
     nv12::lay(&frame, &mut planes_of(writer));
-    queue(writer)
+    writer.held_frame = true;
+    !matches!(writer.hand_on(), Step::Refused)
 }
 
 /// The conversion buffer as the codec lays a frame: Y, then CbCr side by
@@ -422,34 +639,6 @@ fn planes_of(writer: &mut Writer) -> Planes<'_> {
     }
 }
 
-/// The conversion buffer handed to the codec as the next frame.
-fn queue(writer: &mut Writer) -> bool {
-    let frame_bytes = writer.width * writer.height * 3 / 2;
-    // SAFETY: our codec; an input buffer is filled within its capacity and
-    // queued once.
-    unsafe {
-        let input = AMediaCodec_dequeueInputBuffer(writer.video_codec, INPUT_WAIT_US);
-        if input < 0 {
-            set_error("video export: the encoder stopped taking frames");
-            return false;
-        }
-        let mut capacity = 0usize;
-        let target = AMediaCodec_getInputBuffer(writer.video_codec, input as usize, &mut capacity);
-        if target.is_null() || capacity < frame_bytes {
-            return false;
-        }
-        target.copy_from_nonoverlapping(writer.yuv.as_ptr(), frame_bytes);
-        let time_us = writer.frame_index * 1_000_000 * writer.fps_den / writer.fps_num;
-        if AMediaCodec_queueInputBuffer(writer.video_codec, input as usize, 0, frame_bytes, time_us as u64, 0)
-            != AMEDIA_OK
-        {
-            return false;
-        }
-    }
-    writer.frame_index += 1;
-    writer.drain(Track::Video)
-}
-
 /// # Safety
 /// `interleaved` is null or holds `frames` × the channels `open` was given.
 pub unsafe fn write_audio(interleaved: *const i16, frames: i32) -> bool {
@@ -459,91 +648,26 @@ pub unsafe fn write_audio(interleaved: *const i16, frames: i32) -> bool {
     else {
         return false;
     };
-    let frame_bytes = writer.channels * 2;
     // SAFETY: the caller's contract.
-    let mut pcm = unsafe { std::slice::from_raw_parts(interleaved.cast::<u8>(), frames as usize * frame_bytes) };
-    while !pcm.is_empty() {
-        // SAFETY: our codec; an input buffer is filled within its capacity
-        // and queued once.
-        let queued = unsafe {
-            let input = AMediaCodec_dequeueInputBuffer(writer.audio_codec, INPUT_WAIT_US);
-            if input < 0 {
-                set_error("video export: the AAC encoder stopped taking audio");
-                return false;
-            }
-            let mut capacity = 0usize;
-            let target = AMediaCodec_getInputBuffer(writer.audio_codec, input as usize, &mut capacity);
-            if target.is_null() || capacity == 0 {
-                return false;
-            }
-            // Whole PCM frames only, so channel alignment never shifts.
-            let mut chunk = pcm.len().min(capacity);
-            chunk -= chunk % frame_bytes;
-            target.copy_from_nonoverlapping(pcm.as_ptr(), chunk);
-            let time_us = writer.audio_samples * 1_000_000 / writer.sample_rate;
-            if AMediaCodec_queueInputBuffer(writer.audio_codec, input as usize, 0, chunk, time_us as u64, 0) != AMEDIA_OK {
-                return false;
-            }
-            chunk
-        };
-        writer.audio_samples += (queued / frame_bytes) as i64;
-        pcm = &pcm[queued..];
-        if !writer.drain(Track::Audio) {
-            return false;
-        }
-    }
-    true
+    let pcm = unsafe { std::slice::from_raw_parts(interleaved.cast::<u8>(), frames as usize * writer.channels * 2) };
+    writer.held_sound.extend_from_slice(pcm);
+    !matches!(writer.hand_on(), Step::Refused)
 }
 
-fn signal_end(codec: *mut AMediaCodec) {
-    // SAFETY: our codec; an empty buffer marks the end.
-    unsafe {
-        let input = AMediaCodec_dequeueInputBuffer(codec, INPUT_WAIT_US);
-        if input >= 0 {
-            AMediaCodec_queueInputBuffer(codec, input as usize, 0, 0, 0, AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM);
-        }
-    }
+pub fn takes() -> Step {
+    lock(&WRITER).as_mut().map_or(Step::Refused, Writer::hand_on)
 }
 
-pub fn finish() -> bool {
-    let Some(mut writer) = lock(&WRITER).take() else {
-        return false;
+pub fn finish() -> Step {
+    let mut held = lock(&WRITER);
+    let Some(writer) = held.as_mut() else {
+        return Step::Refused;
     };
-    signal_end(writer.video_codec);
-    if !writer.audio_codec.is_null() {
-        signal_end(writer.audio_codec);
+    let step = writer.end();
+    if matches!(step, Step::Refused | Step::Done) {
+        held.take();
     }
-    // Bounded drain of both tails: encoders flush within a few dequeues
-    // once end-of-stream is queued.
-    for _ in 0..1000 {
-        if !writer.drain(Track::Video) {
-            break;
-        }
-        if !writer.audio_codec.is_null() && !writer.drain(Track::Audio) {
-            break;
-        }
-        let mut info = NO_INFO;
-        // SAFETY: our codec; `info` is a local.
-        let index = unsafe { AMediaCodec_dequeueOutputBuffer(writer.video_codec, &mut info, 10_000) };
-        if index >= 0 {
-            // The C let a failed emit pass here: the tail is best effort.
-            writer.take_output(writer.video_codec, Track::Video, index as usize, &info);
-            if info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM != 0 {
-                break;
-            }
-            continue;
-        }
-        if index == AMEDIACODEC_INFO_TRY_AGAIN_LATER as isize {
-            break;
-        }
-    }
-    let started = writer.muxer_started;
-    drop(writer);
-    if !started {
-        set_error("video export: the encoders never produced a stream");
-        return false;
-    }
-    true
+    step
 }
 
 pub fn abort() {

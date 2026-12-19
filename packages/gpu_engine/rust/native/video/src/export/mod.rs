@@ -38,6 +38,15 @@
 //!     `audio_lead()` says how long it is — 0 where a writer puts none —
 //!     and `write_lead()` takes the sound just before the mix to fill it,
 //!     silence going there when it is handed none.
+//!   - `takes()` hands the encoder what a write left waiting and says
+//!     whether the next is welcome ([`Step`]). 🚨NO CALL WAITS FOR AN
+//!     ENCODER: a write answers once it holds what it was handed, and the
+//!     caller asks `takes()` — and, at the end, `finish()` — till the step
+//!     is done. How long a busy encoder is waited for is the caller's one
+//!     law for every platform (`lib/src/native/encoder_patience.dart`): it
+//!     calls from the thread that draws, where a wait in here held the
+//!     window and the Cancel on it. (Media Foundation's sink writer waits
+//!     for its encoder inside the write, and gives none up.)
 //!   - `finish()` finalizes the file (a cancelled run finalizes a playable
 //!     partial, matching the ffmpeg path's behavior) — and on Windows writes
 //!     into it where its sound starts (`edit_list`); `abort()` discards.
@@ -119,6 +128,37 @@ struct Job<'a> {
     /// and named [`Colours::LAW`].
     #[cfg_attr(not(any(windows, target_os = "android", target_vendor = "apple")), allow(dead_code))]
     colours: Option<Colours>,
+}
+
+/// What a writer answers of a step it takes without waiting
+/// ([`qa_video_export_takes`] · [`qa_video_export_finish`]) — by these
+/// numbers to Dart (`encoder_patience.dart`).
+///
+/// ↩️Each writer waited for its encoder in a law of its own (card an-android-
+/// movie-export-dies-when-the-encoder-is-busy-for-a-tenth-of-a-second,
+/// 2026-12-19): Android's gave a busy encoder 100 ms and failed the whole
+/// export, Apple's 10 s — each on the thread the app draws on.
+#[cfg_attr(not(any(target_os = "android", target_vendor = "apple")), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(i32)]
+enum Step {
+    /// It will not be done: why is the last error.
+    Refused = 0,
+    Done = 1,
+    /// Not yet, and nothing moved since it was last asked — what waits is
+    /// the last error, for a caller that stops asking.
+    Still = 2,
+    /// Not yet, and something moved — or the OS is at its own end of it and
+    /// says when it is done.
+    Moving = 3,
+}
+
+impl Step {
+    /// A step that is over once it answers.
+    #[cfg(windows)]
+    fn over(done: bool) -> Step {
+        if done { Step::Done } else { Step::Refused }
+    }
 }
 
 /// What an open says of a job it is not given — one that is no job at all,
@@ -378,6 +418,17 @@ pub unsafe extern "C" fn qa_video_export_write_lead(interleaved: *const i16, fra
     }
 }
 
+/// Hands the encoder what the writes before left waiting, as far as it
+/// takes it now, and says whether the next write is welcome ([`Step`]) —
+/// asked after each write till it is.
+#[unsafe(no_mangle)]
+pub extern "C" fn qa_video_export_takes() -> i32 {
+    os::takes() as i32
+}
+
+/// Ends the job a step at a time ([`Step`]): asked till it is done. Refused
+/// or done, the job is over; a caller that stops asking lets it go
+/// ([`qa_video_export_abort`]).
 #[unsafe(no_mangle)]
 pub extern "C" fn qa_video_export_finish() -> i32 {
     os::finish() as i32

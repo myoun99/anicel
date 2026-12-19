@@ -11,7 +11,7 @@ import '../../helpers/project_scratch_folder.dart';
 /// runner one refused frame failed three more tests that way
 /// (round-1091-builds-all-stop-at-their-checks, 2026-11-16).
 void main() {
-  test('a movie whose writing throws leaves the next one free to open', () {
+  test('a movie whose writing throws leaves the next one free to open', () async {
     final directory = Directory.systemTemp.createTempSync('qa_let_go');
     deleteAfterSessionEnds(directory);
     String path(String name) =>
@@ -20,7 +20,7 @@ void main() {
     final failed = StateError('frame 2 would not draw');
     Object? thrown;
     try {
-      writeEncodedMovie(
+      await writeEncodedMovie(
         path('broken.mp4'),
         frames: 4,
         picture: (frame, _) =>
@@ -36,7 +36,7 @@ void main() {
     expect(thrown, same(failed), reason: 'fixture: frame 2 threw');
 
     expect(
-      writeEncodedMovie(path('next.mp4'), frames: 4),
+      await writeEncodedMovie(path('next.mp4'), frames: 4),
       isTrue,
       reason: 'the job the throw left was let go',
     );

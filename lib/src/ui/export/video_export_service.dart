@@ -318,6 +318,7 @@ class VideoExportService {
       alpha: alpha,
       bitrateBps: bitrateBps,
       gif: gif,
+      isCancelled: isCancelled,
     );
     var abandoned = false;
 
@@ -439,6 +440,7 @@ class VideoExportService {
     required bool alpha,
     required int bitrateBps,
     required ExportGifSettings gif,
+    required bool Function()? isCancelled,
   }) async {
     if (writtenByTheApp(container)) {
       return _GifFile.open((
@@ -488,6 +490,7 @@ class VideoExportService {
           audio: audio,
           soundBefore: soundBefore,
           frameRate: frameRate,
+          isCancelled: isCancelled,
         );
       }
       // The OS could not take the job (an N-edition Windows with no codec
@@ -621,7 +624,7 @@ abstract interface class _FrameSink {
 /// hands that to the writer.
 typedef _EncoderFeed = ({
   _FramePixels<Uint8List> pixels,
-  bool Function(Uint8List bytes) write,
+  Future<bool> Function(Uint8List bytes) write,
 });
 
 /// The A/V feed of one OS-encoder run: how many video frames have gone
@@ -636,6 +639,7 @@ class _OsEncoderFeed implements _FrameSink {
     required this.audio,
     required this.soundBefore,
     required this.frameRate,
+    required this.isCancelled,
   });
 
   final QaVideoEncoder encoder;
@@ -645,6 +649,11 @@ class _OsEncoderFeed implements _FrameSink {
   /// ([_fillTheLead]).
   final SoundBefore? soundBefore;
   final ProjectFrameRate frameRate;
+
+  /// Whether the run was cancelled, asked while the encoder is waited for:
+  /// a run that was stops feeding it there and is ended with what went in
+  /// ([VideoExportService.exportVideo]).
+  final bool Function()? isCancelled;
 
   @override
   int written = 0;
@@ -657,7 +666,7 @@ class _OsEncoderFeed implements _FrameSink {
   late final _EncoderFeed _feed = switch (encoder.nv12Frame) {
     null => (
       pixels: _FramePixels((frame) => frame.export.read(frame).take()),
-      write: encoder.writeFrame,
+      write: (bytes) => encoder.writeFrame(bytes, leaveOff: isCancelled),
     ),
     (:final width, :final height) => _nv12Feed(width, height),
   };
@@ -679,7 +688,8 @@ class _OsEncoderFeed implements _FrameSink {
             )
             .take(),
       ),
-      write: (bytes) => encoder.writeNv12(bytes, stride: stride),
+      write: (bytes) =>
+          encoder.writeNv12(bytes, stride: stride, leaveOff: isCancelled),
     );
   }
 
@@ -692,7 +702,7 @@ class _OsEncoderFeed implements _FrameSink {
     if (written == 0 && !await _fillTheLead()) {
       return false;
     }
-    if (!_feed.write(pixels)) {
+    if (!await _feed.write(pixels)) {
       return false;
     }
     written += 1;
@@ -713,15 +723,14 @@ class _OsEncoderFeed implements _FrameSink {
     }
     final lead = await before(samples);
     return lead == null ||
-        encoder.writeLead(lead, lead.length ~/ reader.channels);
+        await encoder.writeLead(lead, lead.length ~/ reader.channels);
   }
 
   /// A CANCELLED run finalizes a playable partial — the pipe path's
-  /// behavior, kept. ⚠️Untested (2026-09-05): nothing cancels the OS path
-  /// mid-run yet, so `&& !cancelled` mutates away green.
+  /// behavior, kept.
   @override
   Future<void> finish({required bool cancelled}) async {
-    if (!encoder.finish() && !cancelled) {
+    if (!await encoder.finish() && !cancelled) {
       final detail = encoder.lastError;
       throw VideoExportException(
         detail.isEmpty ? 'video export: the MP4 failed to finalize' : detail,
@@ -737,7 +746,7 @@ class _OsEncoderFeed implements _FrameSink {
     return detail.isEmpty ? 'video export: the OS encoder failed' : detail;
   }
 
-  bool _feedAudioUpTo(int frames) {
+  Future<bool> _feedAudioUpTo(int frames) async {
     final reader = audio;
     if (reader == null) {
       return true;
@@ -756,7 +765,11 @@ class _OsEncoderFeed implements _FrameSink {
         return _padSilenceTo(target, reader.channels);
       }
       final frameCount = window.samples.length ~/ reader.channels;
-      if (!encoder.writeAudio(window.samples, frameCount)) {
+      if (!await encoder.writeAudio(
+        window.samples,
+        frameCount,
+        leaveOff: isCancelled,
+      )) {
         return false;
       }
       _audioCursor += frameCount;
@@ -766,9 +779,13 @@ class _OsEncoderFeed implements _FrameSink {
 
   /// Past the WAV's end (a cancelled mix, a rounding tail): pad with
   /// silence rather than starving the encoder.
-  bool _padSilenceTo(int target, int channels) {
+  Future<bool> _padSilenceTo(int target, int channels) async {
     final missing = target - _audioCursor;
-    if (!encoder.writeAudio(Int16List(missing * channels), missing)) {
+    if (!await encoder.writeAudio(
+      Int16List(missing * channels),
+      missing,
+      leaveOff: isCancelled,
+    )) {
       return false;
     }
     _audioCursor = target;

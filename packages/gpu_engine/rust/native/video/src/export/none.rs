@@ -1,7 +1,7 @@
 //! Linux (and anything else): no OS encoder story yet — the ffmpeg path
 //! remains, chosen by the caller because `supported()` said so.
 
-use super::{Job, set_error};
+use super::{Job, Step, set_error};
 
 pub const SUPPORTED: bool = false;
 
@@ -37,8 +37,12 @@ pub unsafe fn write_audio(_interleaved: *const i16, _frames: i32) -> bool {
     false
 }
 
-pub fn finish() -> bool {
-    false
+pub fn takes() -> Step {
+    Step::Refused
+}
+
+pub fn finish() -> Step {
+    Step::Refused
 }
 
 pub fn abort() {}

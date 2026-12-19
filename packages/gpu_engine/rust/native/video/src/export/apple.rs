@@ -12,7 +12,6 @@ use std::collections::VecDeque;
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
 use std::sync::{Mutex, mpsc};
-use std::time::Duration;
 
 use block2::RcBlock;
 use objc2::{AllocAnyThread, Message};
@@ -52,18 +51,12 @@ use objc2_foundation::{NSDictionary, NSFileManager, NSNumber, NSString, NSURL};
 
 use super::{
     BAD_OPEN, CODEC_H264, CODEC_HEVC, CODEC_PRORES_4444, CODEC_PRORES_422, CODEC_PRORES_HQ,
-    CODEC_PRORES_LT, CODEC_PRORES_PROXY, CONTAINER_MOV, CONTAINER_MP4, H26X_TAKES_NV12, Job, lock, set_error,
+    CODEC_PRORES_LT, CODEC_PRORES_PROXY, CONTAINER_MOV, CONTAINER_MP4, H26X_TAKES_NV12, Job, Step, lock, set_error,
 };
 use super::nv12::{self, Nv12};
 use crate::colour::{Colours, Planes, core_video};
 
 pub const SUPPORTED: bool = true;
-
-/// How long a write waits for an input that holds back more than it may
-/// ([`Writer::hand_on`]), in 1 ms naps with neither input taking anything:
-/// an offline render waits for the encoder to drain, and gives up after
-/// 10 s.
-const SPINS: u32 = 10_000;
 
 struct Writer {
     writer: Retained<AVAssetWriter>,
@@ -110,6 +103,11 @@ struct Writer {
     /// no Mac has run it yet.
     waiting_frames: VecDeque<(CFRetained<CVPixelBuffer>, CMTime, i64)>,
     waiting_sound: VecDeque<(CFRetained<CMSampleBuffer>, i64, i64)>,
+    /// The job's end as far as it got ([`Writer::end`]): whether the sound
+    /// was marked finished, and, once the pictures were too, where the
+    /// writer says it has closed the file.
+    sound_ended: bool,
+    closed: Option<mpsc::Receiver<()>>,
 }
 
 // SAFETY: the one export is called from whichever thread Dart is on, one
@@ -451,6 +449,8 @@ fn writer(path: Option<&str>, job: &Job) -> Result<Writer, &'static str> {
         colours: job.named(),
         waiting_frames: VecDeque::new(),
         waiting_sound: VecDeque::new(),
+        sound_ended: false,
+        closed: None,
     })
 }
 
@@ -593,7 +593,7 @@ impl Writer {
         let time = unsafe { CMTime::new(self.frame_index * self.fps_den, self.fps_num as i32) };
         self.waiting_frames.push_back((pixels, time, at));
         self.frame_index += 1;
-        self.hand_on(self.second())
+        !matches!(self.hand_on(self.second()), Step::Refused)
     }
 
     fn sound(&mut self, pcm: &[u8], frames: i32) -> bool {
@@ -651,7 +651,7 @@ impl Writer {
         let sample = unsafe { CFRetained::from_raw(sample) };
         self.waiting_sound.push_back((sample, at, i64::from(frames)));
         self.audio_samples += i64::from(frames);
-        self.hand_on(self.second())
+        !matches!(self.hand_on(self.second()), Step::Refused)
     }
 
     /// A second of the movie — its frames, rounded up, and its samples:
@@ -664,30 +664,24 @@ impl Writer {
     }
 
     /// Hands each input what it was handed and has not taken, as far as it
-    /// takes it, and while either holds back more than `room` (frames,
-    /// samples) waits for them to. False, in the writer's words, where it
-    /// refused one, or neither took anything for [`SPINS`] naps.
-    fn hand_on(&mut self, room: (usize, i64)) -> bool {
-        let mut naps = 0;
-        loop {
-            let Some(frames) = self.hand_frames() else {
-                return false;
-            };
-            let Some(sound) = self.hand_sound() else {
-                return false;
-            };
-            if self.waiting_frames.len() <= room.0 && self.waiting_samples() <= room.1 {
-                return true;
-            }
-            if frames || sound {
-                naps = 0;
-            } else if naps == SPINS {
-                return self.refuse_waiting(room);
-            } else {
-                naps += 1;
-                std::thread::sleep(Duration::from_millis(1));
-            }
+    /// takes it now: done once neither holds back more than `room` (frames,
+    /// samples), refused where an input would not have what it was ready
+    /// for.
+    fn hand_on(&mut self, room: (usize, i64)) -> Step {
+        let Some(frames) = self.hand_frames() else {
+            return Step::Refused;
+        };
+        let Some(sound) = self.hand_sound() else {
+            return Step::Refused;
+        };
+        if self.waiting_frames.len() <= room.0 && self.waiting_samples() <= room.1 {
+            return Step::Done;
         }
+        if frames || sound {
+            return Step::Moving;
+        }
+        self.say_what_waits(room);
+        Step::Still
     }
 
     /// The frames waiting, appended while the video input takes them:
@@ -734,19 +728,62 @@ impl Writer {
         self.waiting_sound.iter().map(|(_, _, frames)| frames).sum()
     }
 
-    /// False, and which input held back past `room` while neither took
-    /// anything for [`SPINS`] naps, with what each was holding.
-    fn refuse_waiting(&self, room: (usize, i64)) -> bool {
+    /// Which input holds back past `room`, and what each is holding: the
+    /// writer's last word for a caller that stops asking.
+    fn say_what_waits(&self, room: (usize, i64)) {
         let held = format!("{} frames and {} samples waiting", self.waiting_frames.len(), self.waiting_samples());
         match self.waiting_frames.front().filter(|_| self.waiting_frames.len() > room.0) {
             Some((_, _, at)) => {
-                refused(&self.writer, &format!("frame {at}: the video input took nothing for 10 s ({held})"))
+                refused(&self.writer, &format!("frame {at}: the video input took nothing ({held})"));
             }
             None => {
                 let at = self.waiting_sound.front().map_or(self.audio_samples, |(_, at, _)| *at);
-                refused(&self.writer, &format!("sound at sample {at}: the audio input took nothing for 10 s ({held})"))
+                refused(&self.writer, &format!("sound at sample {at}: the audio input took nothing ({held})"));
             }
         }
+    }
+
+    /// The job's end, a step at a time. What either input still holds back
+    /// goes in before it is marked finished — the sound first, so that no
+    /// frame is held for sound that will not come — and then the writer
+    /// closes the file and says when it has: however long that takes it, it
+    /// is at work.
+    fn end(&mut self) -> Step {
+        if let Some(closed) = &self.closed {
+            if matches!(closed.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+                return Step::Moving;
+            }
+            // SAFETY: a property read on a writer that has finished.
+            let status = unsafe { self.writer.status() };
+            let done = status == AVAssetWriterStatus::Completed || refused(&self.writer, "the movie did not finish");
+            return if done { Step::Done } else { Step::Refused };
+        }
+        if !self.sound_ended {
+            let step = self.hand_on((usize::MAX, 0));
+            if !matches!(step, Step::Done) {
+                return step;
+            }
+            if let Some((audio, _)) = &self.audio {
+                // SAFETY: an input of a writer that began, its appends
+                // returned.
+                unsafe { audio.markAsFinished() };
+            }
+            self.sound_ended = true;
+        }
+        let step = self.hand_on((0, 0));
+        if !matches!(step, Step::Done) {
+            return step;
+        }
+        // SAFETY: as above.
+        unsafe { self.video.markAsFinished() };
+        let (done, closed) = mpsc::channel();
+        let handler = RcBlock::new(move || {
+            let _ = done.send(());
+        });
+        // SAFETY: the handler only signals, from whichever queue runs it.
+        unsafe { self.writer.finishWritingWithCompletionHandler(&handler) };
+        self.closed = Some(closed);
+        Step::Moving
     }
 }
 
@@ -800,37 +837,29 @@ pub unsafe fn write_audio(interleaved: *const i16, frames: i32) -> bool {
     autoreleasepool(|_| writer.sound(pcm, frames))
 }
 
-pub fn finish() -> bool {
-    let Some(mut writer) = lock(&WRITER).take() else {
-        return false;
+/// [`Writer::hand_on`], an input free to hold back a second.
+pub fn takes() -> Step {
+    let mut held = lock(&WRITER);
+    let Some(writer) = held.as_mut() else {
+        return Step::Refused;
     };
-    autoreleasepool(|_| {
-        // What either input still holds back goes in before it is marked
-        // finished — the sound first, so that no frame is held for sound
-        // that will not come; a writer that will not take it is let go.
-        let heard = writer.hand_on((usize::MAX, 0));
-        if heard && let Some((audio, _)) = &writer.audio {
-            // SAFETY: an input of a writer that began, its appends returned.
-            unsafe { audio.markAsFinished() };
-        }
-        if !heard || !writer.hand_on((0, 0)) {
-            // SAFETY: a writer that began.
-            unsafe { writer.writer.cancelWriting() };
-            return false;
-        }
-        // SAFETY: as above.
-        unsafe { writer.video.markAsFinished() };
-        let (done, finished) = mpsc::channel();
-        let handler = RcBlock::new(move || {
-            let _ = done.send(());
-        });
-        // SAFETY: the handler only signals, from whichever queue runs it.
-        unsafe { writer.writer.finishWritingWithCompletionHandler(&handler) };
-        let _ = finished.recv();
-        // SAFETY: a property read on a writer that has finished.
-        let status = unsafe { writer.writer.status() };
-        status == AVAssetWriterStatus::Completed || refused(&writer.writer, "the movie did not finish")
-    })
+    autoreleasepool(|_| writer.hand_on(writer.second()))
+}
+
+pub fn finish() -> Step {
+    let mut held = lock(&WRITER);
+    let Some(writer) = held.as_mut() else {
+        return Step::Refused;
+    };
+    let step = autoreleasepool(|_| writer.end());
+    if matches!(step, Step::Refused) {
+        // SAFETY: a writer that began; one that failed by itself ignores it.
+        autoreleasepool(|_| unsafe { writer.writer.cancelWriting() });
+    }
+    if matches!(step, Step::Refused | Step::Done) {
+        held.take();
+    }
+    step
 }
 
 pub fn abort() {

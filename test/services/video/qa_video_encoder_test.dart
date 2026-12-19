@@ -12,8 +12,11 @@ import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/models/audio_pcm_scale.dart';
 import 'package:anicel/src/models/export_format_selection.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
+import 'package:anicel/src/native/encoder_patience.dart';
 import 'package:anicel/src/native/qa_video_encoder.dart';
 import 'package:anicel/src/services/audio/wav16_header.dart';
+import 'package:anicel/src/ui/export/png_sequence_export_service.dart'
+    show ExportWriteSummary;
 import 'package:anicel/src/ui/export/video_export_service.dart';
 
 import '../../helpers/a_film_frame_on_the_engine.dart';
@@ -102,7 +105,7 @@ void main() {
   });
 
   test('a real MP4 comes out: video + AAC audio, finalized and playable-'
-      'shaped', () {
+      'shaped', () async {
     watch.step('a real MP4: asking for the encoder');
     final encoder = osVideoEncoderOrSkip();
     if (encoder == null) {
@@ -130,7 +133,7 @@ void main() {
       watch.step('a real MP4: writing frame $frame');
       final nv12 = engineNv12Of(rgbaFrame(64, 48, frame), 64, 48, frameShape);
       expect(
-        encoder.writeNv12(nv12, stride: stride),
+        await encoder.writeNv12(nv12, stride: stride),
         isTrue,
         reason: 'frame $frame: ${encoder.lastError}',
       );
@@ -142,13 +145,13 @@ void main() {
       }
       watch.step('a real MP4: writing the sound of frame $frame');
       expect(
-        encoder.writeAudio(pcm, samplesPerFrame),
+        await encoder.writeAudio(pcm, samplesPerFrame),
         isTrue,
         reason: 'audio $frame: ${encoder.lastError}',
       );
     }
     watch.step('a real MP4: finishing the movie');
-    expect(encoder.finish(), isTrue, reason: encoder.lastError);
+    expect(await encoder.finish(), isTrue, reason: encoder.lastError);
     expect(
       looksLikeMp4(path),
       isTrue,
@@ -157,7 +160,7 @@ void main() {
     expect(File(path).lengthSync(), greaterThan(2000));
   });
 
-  test('an ODD canvas encodes — H.264 needs even, the pad supplies it', () {
+  test('an ODD canvas encodes — H.264 needs even, the pad supplies it', () async {
     watch.step('an odd canvas: asking for the encoder');
     final encoder = osVideoEncoderOrSkip();
     if (encoder == null) {
@@ -182,10 +185,10 @@ void main() {
     for (var frame = 0; frame < 6; frame += 1) {
       watch.step('an odd canvas: writing frame $frame');
       final nv12 = engineNv12Of(rgbaFrame(63, 47, frame), 63, 47, frameShape);
-      expect(encoder.writeNv12(nv12, stride: stride), isTrue);
+      expect(await encoder.writeNv12(nv12, stride: stride), isTrue);
     }
     watch.step('an odd canvas: finishing the movie');
-    expect(encoder.finish(), isTrue, reason: encoder.lastError);
+    expect(await encoder.finish(), isTrue, reason: encoder.lastError);
     expect(looksLikeMp4(path), isTrue);
   });
 
@@ -374,6 +377,99 @@ void main() {
     );
   });
 
+
+  // An encoder that is busy, or has stopped: no test machine's is when
+  // asked to be, so the writer's answer is the test's
+  // ([QaVideoEncoder.debugTakes]) and the movie is the machine's own.
+  group('an export over an encoder that will not take', () {
+    setUp(() => addTearDown(() => QaVideoEncoder.instance.debugTakes = null));
+
+    /// A movie of [count] frames with a second of sound, written to [path].
+    Future<ExportWriteSummary> exported(
+      String path, {
+      required int count,
+      bool Function()? isCancelled,
+    }) {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final mixPath = '${directory.path}/mix.wav';
+      File(mixPath).writeAsBytesSync(
+        wav16Bytes(Int16List(96000), sampleRate: 48000, channels: 2),
+      );
+      return VideoExportService(
+        encoderResolver: () => QaVideoEncoder.instance,
+      ).exportVideo(
+        count: count,
+        renderFrame: (_) => flatFrame(),
+        outputFilePath: path,
+        frameRate: ProjectFrameRate.fps24,
+        audioMixPath: mixPath,
+        isCancelled: isCancelled,
+      );
+    }
+
+    test('🎯busy at every picture and every sound, it is waited for and the '
+        'movie is whole', () async {
+      if (osVideoEncoderOrSkip() == null) {
+        return;
+      }
+      var asks = 0;
+      QaVideoEncoder.instance.debugTakes = () {
+        asks += 1;
+        return asks % 3 == 0 ? EncoderStep.done : EncoderStep.still;
+      };
+      final path = '${directory.path}/busy.mp4';
+      watch.step('a busy encoder: exporting the movie');
+      final summary = await exported(path, count: 6);
+
+      expect(summary, (written: 6, processed: 6));
+      expect(asks, 6 * 2 * 3, reason: 'each picture and each sound waited');
+      expect(looksLikeMp4(path), isTrue);
+    });
+
+    test('one that refuses ends the run, as a refused write does', () async {
+      if (osVideoEncoderOrSkip() == null) {
+        return;
+      }
+      QaVideoEncoder.instance.debugTakes = () => EncoderStep.refused;
+      watch.step('a refusing encoder: exporting the movie');
+      await expectLater(
+        exported('${directory.path}/refused.mp4', count: 6),
+        throwsA(isA<VideoExportException>()),
+      );
+    });
+
+    test('🚨Cancel is heard in the middle of the wait — over a picture and '
+        'over its sound — and what went in is kept', () async {
+      if (osVideoEncoderOrSkip() == null) {
+        return;
+      }
+      for (final (name, stuckFrom) in [('picture', 5), ('sound', 6)]) {
+        var asks = 0;
+        var cancelled = false;
+        QaVideoEncoder.instance.debugTakes = () {
+          asks += 1;
+          if (asks < stuckFrom) {
+            return EncoderStep.done;
+          }
+          // The press comes while the encoder stands still, and it stands
+          // still for good.
+          cancelled = asks >= stuckFrom + 4;
+          return EncoderStep.still;
+        };
+        final path = '${directory.path}/cancelled-$name.mp4';
+        watch.step('Cancel over a $name: exporting the movie');
+        final summary = await exported(
+          path,
+          count: 24,
+          isCancelled: () => cancelled,
+        );
+
+        expect(asks, lessThan(stuckFrom + 8), reason: 'heard, $name');
+        expect(summary.written, 3, reason: 'the frame it stood at is in');
+        expect(looksLikeMp4(path), isTrue, reason: 'the part is kept, $name');
+      }
+    });
+  });
 
   test('🚨a job the OS refuses goes to ffmpeg with the frame the movie was '
       'sized by — no frame is rendered twice', () async {
