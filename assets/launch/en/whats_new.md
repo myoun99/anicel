@@ -47,6 +47,9 @@
 - Strokes drawn one after another on a frame with a slow plugin now appear as you go on. None of them showed until your hand stopped.
 - On Galaxy Tab, wide blurs and large brushes with a picture tip now come out the same every time. Some pixels used to change a little each time they were drawn again.
 - Looping a cut with a long movie on it no longer slows down. Frames used to drop after about 20 seconds.
+- The view stays put when your palm or a finger touches the screen while you draw with a pen. It could slide, or turn to another frame, in the middle of a stroke.
+- The playhead and the picture on the canvas now change together as you move between frames and during playback. In the Timeline and Conte panels, the playhead could be ahead of the picture for a moment.
+- On Windows, the window no longer freezes for a moment when a video (MP4) export begins. It stood still for 0.1 to 0.3 seconds while the encoder started.
 - Playback now runs with a timesheet, conte sheet or viewer laid on the floor. The play button lit up, but playback stood on its first frame.
 - On a frame where you made a drawing and linked it, the rows below now show the right picture at once. The frame before used to stay on screen, and only where you drew a stroke changed.
 - Pasting a key now puts just that key on its frame and moves none after it. The keys after it used to be pushed back.

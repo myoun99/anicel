@@ -47,6 +47,9 @@
 - Les traits dessinés à la suite sur une image munie d'un plug-in lent apparaissent maintenant au fur et à mesure. Aucun ne se voyait avant que la main s'arrête.
 - Sur Galaxy Tab, les flous larges et les grands pinceaux à pointe d'image donnent maintenant le même résultat à chaque fois. Quelques pixels changeaient un peu à chaque nouveau rendu.
 - Lire en boucle un plan avec un long film ne ralentit plus. Des images sautaient au bout d'une vingtaine de secondes.
+- La vue ne bouge plus quand la paume ou un doigt touche l'écran pendant que vous dessinez au stylet. Elle pouvait glisser, ou passer à une autre image, au milieu d'un trait.
+- La tête de lecture et l'image du canevas changent désormais ensemble quand vous changez d'image et pendant la lecture. Dans les panneaux Timeline et Conte, la tête de lecture pouvait devancer un instant l'image.
+- Sous Windows, la fenêtre ne se fige plus un instant au début de l'export d'une vidéo (MP4). Elle restait immobile de 0,1 à 0,3 seconde, le temps que l'encodeur démarre.
 - La lecture fonctionne aussi avec une feuille de temps, une feuille de conte ou une visionneuse posée dans le dock du bas. Le bouton de lecture s'allumait, mais la lecture restait sur sa première image.
 - Sur une image où vous avez créé un dessin puis l'avez lié, les lignes du dessous montrent maintenant tout de suite la bonne image. Celle d'avant restait à l'écran, et seul l'endroit du trait changeait.
 - Coller une clé ne pose plus que cette clé sur son image et ne déplace aucune de celles qui suivent. Elles étaient repoussées.
