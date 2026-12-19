@@ -26,7 +26,7 @@ import '../models/timeline_exposure.dart';
 import '../models/track_matte.dart';
 import '../models/track_matte_resolve.dart';
 import '../models/transform_track.dart';
-import 'layer_pose_matrix.dart' show pictureMoved;
+import 'layer_pose_matrix.dart' show canvasToArtwork, pictureMoved;
 import 'layer_pose_paint.dart';
 import 'mask_cut.dart' show withMasksLaid;
 import 'cel_numbered_row.dart';
@@ -253,6 +253,17 @@ class CutFrameCompositeEntry extends CutFrameCompositeRow {
     placement: placement,
     effects: paint.effects,
   );
+
+  /// The same row lying at [placement].
+  CutFrameCompositeEntry lyingAt(LayerPlacement? placement) =>
+      CutFrameCompositeEntry(
+        layer: layer,
+        frame: frame,
+        opacity: opacity,
+        blendMode: blendMode,
+        placement: placement,
+        effects: effects,
+      );
 
   @override
   CutFrameCompositeEntry paintedNormal() => CutFrameCompositeEntry(
@@ -1585,7 +1596,7 @@ List<CompositeNode<CutFrameCompositeRow>> resolveCutFrameCompositeTree({
 }) => _layTree(
   cut: cut,
   frameIndex: frameIndex,
-  onScreen: (live: liveLayerId, ghostsOf: ghostsOf),
+  besides: (live: liveLayerId, ghostsOf: ghostsOf, apartFrom: null),
   ownNodesOf: (layer) => _ownNodesAt(cut, layer, (
     frameIndex: frameIndex,
     foldBufferedFolders: false,
@@ -1593,13 +1604,84 @@ List<CompositeNode<CutFrameCompositeRow>> resolveCutFrameCompositeTree({
   )),
 );
 
-/// What a picture of the screen lays besides the film
-/// ([resolveCutFrameCompositeTree]): the row drawn on, and each row's
-/// ghosts — neither, for the film.
-typedef _OnScreen = ({
+/// What a tree is laid of besides its cut as the film holds it
+/// ([_layTree]): the row drawn on and each row's ghosts, for a picture of
+/// the screen ([resolveCutFrameCompositeTree]), and the cut a picture
+/// drawn apart reads ([treeDrawnApart]) — none of them, for the film.
+typedef _Besides = ({
   LayerId? live,
   List<CutFrameCompositeGhost> Function(Layer row)? ghostsOf,
+  CutApart? apartFrom,
 });
+
+/// A cut made to draw some of the rows of another by themselves — a
+/// merge's, a RASTERIZE's: the [cut] that holds them as they are drawn, and
+/// the one it is made [of], where the rows their pictures read stand — and
+/// the [space] they are drawn in: where that lies on the canvas at a frame
+/// of it, null where it is the canvas.
+///
+/// 🚨WHAT A PICTURE READS IT READS WHERE THAT IS (card an-fx-rasterized-
+/// loses-a-map-that-is-a-folder, 캔버스 베이스 2026-12-20): in the cut as it
+/// stands, as the canvas reads it ([rowAsRead]), and seen from where the
+/// picture is drawn. ↩️The cut that drew it took the rows it read along,
+/// each by itself, and a merge what those were drawn of: a blur map that is
+/// a folder was baked without what it holds, an attach row's without its
+/// base, one in a moved folder without the move — and where the row blurred
+/// was moved itself, which stays on the row and off its cels, the map lay
+/// where the canvas has it, beside the picture.
+typedef CutApart = ({
+  Cut cut,
+  Cut of,
+  LayerPlacement? Function(int frameIndex) space,
+});
+
+/// [apart]'s rows at [frameIndex] as the film composites them, what their
+/// chains and mattes read of the cut they are from ([CutApart]).
+List<CompositeNode<CutFrameCompositeRow>> treeDrawnApart(
+  CutApart apart,
+  int frameIndex,
+) => _layTree(
+  cut: apart.cut,
+  frameIndex: frameIndex,
+  besides: (live: null, ghostsOf: null, apartFrom: apart),
+  ownNodesOf: (layer) => _ownNodesAt(apart.cut, layer, (
+    frameIndex: frameIndex,
+    foldBufferedFolders: false,
+    liveLayerId: null,
+  )),
+);
+
+/// [row] at [frameIndex] as a picture drawn [apart] reads it: as the cut it
+/// is from draws it ([_rowAsRead]), each row where it lies seen from the
+/// space the picture is drawn in — a row that lies just there, at no
+/// placement at all. As the canvas has it where that space has collapsed:
+/// the picture shows nothing there.
+// ⏳Where what is read is a folder that wears masks or a chain of its own,
+// those stay the canvas's: no tree lays a folder's chain in another space
+// (composite_tree_plan's `_bufferOf` says so of a posed row's on screen).
+List<CompositeNode<CutFrameCompositeRow>>? _rowReadApart(
+  CutApart apart,
+  LayerId row,
+  int frameIndex,
+) {
+  final read = rowAsRead(cut: apart.of, row: row, frameIndex: frameIndex);
+  final space = apart.space(frameIndex);
+  final back = space == null ? null : canvasToArtwork(space);
+  if (read == null || back == null) {
+    return read;
+  }
+  return mapCompositeLeaves<CutFrameCompositeRow, CutFrameCompositeRow>(
+    read,
+    (row) => switch (row) {
+      CutFrameCompositeEntry(placement: null) => row.lyingAt(back),
+      CutFrameCompositeEntry(:final placement?) => row.lyingAt(
+        placement == space ? null : back.compose(placement),
+      ),
+      // None is of a row that is read, and drawn on by no hand.
+      CutFrameCompositeLiveRow() || CutFrameCompositeGhost() => row,
+    },
+  );
+}
 
 /// [resolveCutFrameCompositeTree], each row's own nodes as [ownNodesOf]
 /// hands them ([_ownNodesAt]) — the film's kept across an edit where the
@@ -1607,11 +1689,21 @@ typedef _OnScreen = ({
 List<CompositeNode<CutFrameCompositeRow>> _layTree({
   required Cut cut,
   required int frameIndex,
-  required _OnScreen onScreen,
+  required _Besides besides,
   required List<CompositeNode<CutFrameCompositeRow>> Function(Layer layer)
   ownNodesOf,
 }) {
   _compositeTreesLaid += 1;
+  List<CompositeNode<CutFrameCompositeRow>>? drawnAsRead(LayerId row) =>
+      switch (besides.apartFrom) {
+        final apart? => _rowReadApart(apart, row, frameIndex),
+        null => _rowAsRead(
+          cut,
+          row,
+          frameIndex: frameIndex,
+          liveLayerId: besides.live,
+        ),
+      };
   // folder id (null = top level) → the nodes gathered under it so far.
   final childrenOf = <LayerId?, List<CompositeNode<CutFrameCompositeRow>>>{};
   void addTo(LayerId? folderId, CompositeNode<CutFrameCompositeRow> node) =>
@@ -1627,13 +1719,7 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
   // cut by what is left of it.
   void placeCut(Layer row, CompositeNode<CutFrameCompositeRow> node) => place(
     row,
-    cutByItsMatte(
-      cut,
-      row,
-      node,
-      frameIndex: frameIndex,
-      liveLayerId: onScreen.live,
-    ),
+    _cutByItsMatte(cut, row, node, drawnAsRead),
   );
 
   for (final layer in cut.layers) {
@@ -1703,7 +1789,7 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
     // clips to, cut as it is. ↩️As I-92 had `stackNodesWithGhosts` place
     // them.
     final ghosts =
-        onScreen.ghostsOf?.call(layer) ?? const <CutFrameCompositeGhost>[];
+        besides.ghostsOf?.call(layer) ?? const <CutFrameCompositeGhost>[];
     final baseAround = ghosts.isEmpty ? null : _clipBaseAround(cut, layer);
     for (final ghost in ghosts) {
       // Each as its row is laid ([_rowNodes]): a cel number split out of
@@ -1757,15 +1843,14 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
   // A row in an advanced blend goes over a picture of its scope — once
   // the tree is whole, because a scope is then simply a list (the law's own
   // doc says why) — and the rows a chain reads beside it, once that is.
-  return readingTheirRows(
+  return _readingTheirRows(
     composeOverTheirBackdrops(
       childrenOf[null] ?? const <CompositeNode<CutFrameCompositeRow>>[],
       blendOf: (row) => row.blendMode,
       paintedNormal: (row) => row.paintedNormal(),
     ),
-    cut: cut,
-    frameIndex: frameIndex,
-    liveLayerId: onScreen.live,
+    cut,
+    drawnAsRead,
   );
 }
 
@@ -1809,7 +1894,7 @@ List<CompositeNode<CutFrameCompositeRow>> filmTreeOf(
     _layTree(
       cut: cut,
       frameIndex: frameIndex,
-      onScreen: (live: null, ghostsOf: null),
+      besides: (live: null, ghostsOf: null, apartFrom: null),
       ownNodesOf: (layer) => rows.ownNodesOf(layer, frameIndex),
     ),
   );
@@ -1821,6 +1906,18 @@ List<CompositeNode<CutFrameCompositeRow>> filmTreeOf(
   _FilmRows? rows,
 })
 _filmTrees = (cut: null, trees: {}, rows: null);
+
+/// Every cel [tree] draws, what its chains and mattes read among them
+/// ([preorderNodes]).
+Iterable<CutFrameCompositeEntry> celsDrawnBy(
+  List<CompositeNode<CutFrameCompositeRow>> tree,
+) sync* {
+  for (final node in preorderNodes(tree)) {
+    if (node case CompositeLeaf(payload: final CutFrameCompositeEntry cel)) {
+      yield cel;
+    }
+  }
+}
 
 /// [cut]'s tree at [frameIndex] with [liveLayerId] drawn on and no ghosts —
 /// the editing canvas's at the playhead and a conte picture's while its
@@ -2074,7 +2171,24 @@ List<CompositeNode<CutFrameCompositeRow>> readingTheirRows(
   required Cut cut,
   required int frameIndex,
   required LayerId? liveLayerId,
-}) => withTheRowsTheyRead(
+}) => _readingTheirRows(
+  nodes,
+  cut,
+  (row) => _rowAsRead(
+    cut,
+    row,
+    frameIndex: frameIndex,
+    liveLayerId: liveLayerId,
+  ),
+);
+
+/// [readingTheirRows], each row read as [drawnAsRead] draws it — but for a
+/// ghost, which reads [cut]'s at its own frame.
+List<CompositeNode<CutFrameCompositeRow>> _readingTheirRows(
+  List<CompositeNode<CutFrameCompositeRow>> nodes,
+  Cut cut,
+  List<CompositeNode<CutFrameCompositeRow>>? Function(LayerId row) drawnAsRead,
+) => withTheRowsTheyRead(
   nodes,
   effectsOf: (row) => row.effects,
   drawnOf: (row, by) => switch (by) {
@@ -2084,12 +2198,7 @@ List<CompositeNode<CutFrameCompositeRow>> readingTheirRows(
       frameIndex: at,
       liveLayerId: null,
     ),
-    _ => _rowAsRead(
-      cut,
-      row,
-      frameIndex: frameIndex,
-      liveLayerId: liveLayerId,
-    ),
+    _ => drawnAsRead(row),
   },
 );
 
@@ -2248,17 +2357,28 @@ CompositeNode<CutFrameCompositeRow> cutByItsMatte(
   CompositeNode<CutFrameCompositeRow> node, {
   required int frameIndex,
   required LayerId? liveLayerId,
-}) => switch (trackMatteOf(cut.layers, row)) {
+}) => _cutByItsMatte(
+  cut,
+  row,
+  node,
+  (matte) => _rowAsRead(
+    cut,
+    matte,
+    frameIndex: frameIndex,
+    liveLayerId: liveLayerId,
+  ),
+);
+
+/// [cutByItsMatte], the matte's row read as [drawnAsRead] draws it.
+CompositeNode<CutFrameCompositeRow> _cutByItsMatte(
+  Cut cut,
+  Layer row,
+  CompositeNode<CutFrameCompositeRow> node,
+  List<CompositeNode<CutFrameCompositeRow>>? Function(LayerId row) drawnAsRead,
+) => switch (trackMatteOf(cut.layers, row)) {
   final matte? => mattedBy(
     node,
-    matte:
-        _rowAsRead(
-          cut,
-          matte.row,
-          frameIndex: frameIndex,
-          liveLayerId: liveLayerId,
-        ) ??
-        const [],
+    matte: drawnAsRead(matte.row) ?? const [],
     by: matte.by,
     asClipBase: _asClipBase,
   ),

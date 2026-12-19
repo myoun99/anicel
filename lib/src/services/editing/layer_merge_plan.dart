@@ -32,7 +32,14 @@ import '../../models/track_conte_laying.dart' show conteBaseOf;
 import '../../models/transform_track.dart';
 import '../commands/link_mirror.dart' show existenceMirrorTargets;
 import '../cut_frame_composite_plan.dart'
-    show clipBaseOf, clipsToLayerBelow, exposedCelIdAt, layerPlacementAt;
+    show
+        CutApart,
+        clipBaseOf,
+        clipsToLayerBelow,
+        exposedCelIdAt,
+        layerParentPlacementAt,
+        layerPlacementAt,
+        treeDrawnApart;
 import '../layer_pose_matrix.dart'
     show LayerPlacement, picturePlacement, placedRectBounds;
 import '../playback/cut_frame_composite_signature.dart';
@@ -96,12 +103,13 @@ typedef CelReads = ({
 
 /// One picture a merge bakes: the cel of the row it lands on, in the cut
 /// [into] — the row keeping the cels of the rows the result is one layer
-/// with — and the cut and frame it is drawn from.
+/// with — and the rows, apart from their cut, and the frame it is drawn
+/// from.
 typedef LayerMergePicture = ({
   Cut into,
   LayerId rowId,
   FrameId frameId,
-  Cut from,
+  CutApart from,
   int frameIndex,
 });
 
@@ -643,7 +651,7 @@ typedef _Part = ({
   CelReads reads,
   LayerId? standing,
   Set<LayerId> over,
-  Cut baked,
+  CutApart baked,
   List<List<CutFrameCompositeSpan>> runs,
   Layer? follows,
 });
@@ -663,7 +671,7 @@ _Part _partOf(
   // The result parts wherever a synced rider's picture does too: each
   // rides the result's cels one for one.
   final runs = runsByPicture(
-    _cutWith(taking, over, [
+    _apartWith(taking, over, [
       ...rows,
       for (final rider in taking._riders)
         if (isSyncedAttachedLayer(rider)) drawnBare(rider),
@@ -677,7 +685,7 @@ _Part _partOf(
     reads: reads,
     standing: standing,
     over: over,
-    baked: _cutWith(taking, over, rows),
+    baked: _apartWith(taking, over, rows),
     runs: runs,
     follows: _conteFollowed(taking, runs),
   );
@@ -762,7 +770,7 @@ typedef _BankCel = ({_Cel cel, int part});
         name: tailedName(
           held,
           _nameShownAt(
-            share.baked,
+            share.baked.cut,
             share.taking._pictureRows,
             spans.first.start,
           ),
@@ -1111,11 +1119,16 @@ Set<LayerId> _foldersLeft(
       if (!over.contains(folder.id)) folder.id,
 };
 
-/// [taking]'s cut holding only [rows] — each as it is laid there —, the
-/// folders over them the result does not stand in ([over]), shown, and what
-/// the pictures of both read ([_readWith]); in the cut's order, each
-/// pointing at the nearest row kept above it.
-Cut _cutWith(LayerMergeTaking taking, Set<LayerId> over, List<Layer> rows) {
+/// [taking]'s cut holding only [rows] — each as it is laid there — and the
+/// folders over them the result does not stand in ([over]), shown; in the
+/// cut's order, each pointing at the nearest row kept above it — drawn
+/// where the result stands, in the folder it does ([_standingFolderOf]),
+/// and reading of the cut what their pictures do ([CutApart]).
+CutApart _apartWith(
+  LayerMergeTaking taking,
+  Set<LayerId> over,
+  List<Layer> rows,
+) {
   final laid = {for (final row in rows) row.id: row};
   final cut = taking.cut;
   final left = _foldersLeft(taking, over, rows);
@@ -1124,79 +1137,58 @@ Cut _cutWith(LayerMergeTaking taking, Set<LayerId> over, List<Layer> rows) {
       laid[folder.id] ??= _shown(folder);
     }
   }
-  final read = _readWith(taking, over, laid);
-  LayerId? keptParent(LayerId? folderId, bool Function(LayerId row) kept) {
+  final read = {for (final row in laid.values) ...row.rowsRead};
+  LayerId? keptParent(LayerId? folderId) {
     for (final folder in taking._index.ancestryOf(folderId)) {
-      if (kept(folder.id)) {
+      if (laid.containsKey(folder.id)) {
         return folder.id;
       }
     }
     return null;
   }
 
-  return cut.copyWith(
-    layers: [
-      for (final row in cut.layers)
-        if (laid[row.id] case final kept?)
-          kept.copyWith(folderId: keptParent(row.folderId, laid.containsKey))
-        else if (read[row.id] case final kept?)
-          kept.copyWith(
-            folderId: keptParent(
-              row.folderId,
-              (id) => laid.containsKey(id) || read.containsKey(id),
-            ),
-          ),
-    ],
+  final standing = taking._anchor.copyWith(
+    folderId: _standingFolderOf(taking),
+  );
+  return (
+    cut: cut.copyWith(
+      layers: [
+        for (final row in cut.layers)
+          if (laid[row.id] case final kept?)
+            kept.copyWith(folderId: keptParent(row.folderId))
+          else if (read.contains(row.id))
+            namedAlone(row),
+      ],
+    ),
+    of: cut,
+    space: (frameIndex) => layerParentPlacementAt(
+      cut: cut,
+      layer: standing,
+      frameIndex: frameIndex,
+    ),
   );
 }
 
-/// What the pictures of [laid] read of the other rows of [taking]'s cut
-/// ([Layer.rowsRead]) — a lens blur's map, a track matte —, each with what
-/// it is drawn of there: the base it rides, what it holds, the folders over
-/// it the result does not stand in ([over]), whose poses are where it lies.
-/// Every one hidden: it is read with its eye shut (🗣️I-132-Q23 「꺼도 맵으로
-/// 읽는다」), and is no part of the picture itself.
+/// [row] as a cut made to draw others apart holds it for being read by one
+/// of them ([CutApart]): there to be named, and hidden, as it is no part of
+/// the picture itself — what it draws is read of the cut they are from, its
+/// eye not asked (🗣️I-132-Q23 「꺼도 맵으로 읽는다」).
 ///
-/// ↩️They were not kept: a row merged with a map or a matte of a row that
+/// ↩️A merge left it out: a row merged with a map or a matte of a row that
 /// was not taken with it lost the one and the other in the result.
-Map<LayerId, Layer> _readWith(
-  LayerMergeTaking taking,
-  Set<LayerId> over,
-  Map<LayerId, Layer> laid,
-) {
-  final cut = taking.cut;
-  final read = <LayerId, Layer>{};
-  void keep(Layer row) => read[row.id] = row;
-  for (final id in {for (final row in laid.values) ...row.rowsRead}) {
-    final row = cut.layers.byId(id);
-    if (row == null) {
-      continue;
-    }
-    taking._index.subtreeMembersOf(id).forEach(keep);
-    keep(row.copyWith(isVisible: false));
-    if (row.attachedToLayerId case final base?) {
-      keep(cut.layers.byId(base)!.copyWith(isVisible: false));
-    }
-    for (final folder in taking._index.ancestryOf(row.folderId)) {
-      if (!over.contains(folder.id)) {
-        read[folder.id] ??= folder;
-      }
-    }
-  }
-  return read;
-}
+Layer namedAlone(Layer row) => row.copyWith(isVisible: false, folderId: null);
 
 /// [taking]'s cut holding [rider] alone with its base, and the folders over
 /// the base the result does not stand in ([over]) — the base hidden, so
 /// what the rider is drawn of it is what it wore: the base's pose, keys
 /// and fx, and the looks of the folders it leaves.
-Cut _aloneWithItsBase(
+CutApart _aloneWithItsBase(
   LayerMergeTaking taking,
   Set<LayerId> over,
   Layer rider,
 ) {
   final base = taking.cut.layers.byId(rider.attachedToLayerId!)!;
-  return _cutWith(taking, over, [
+  return _apartWith(taking, over, [
     base.copyWith(isVisible: false),
     drawnBare(rider),
   ]);
@@ -1232,14 +1224,14 @@ typedef _Cel = ({
 /// empty there. Each picture is keyed with the rows [keys] names named so
 /// ([_renamed]), its cels read as their own rows' all the same.
 List<List<CutFrameCompositeSpan>> runsByPicture(
-  Cut shown,
+  CutApart shown,
   List<Layer> rows,
   BrushFrameRevisionResolver revisionOf, {
   Map<LayerId, LayerId> keys = const {},
 }) {
   final blocks = [
     for (final row in rows)
-      ...drawingBlocks(attachedRowAsShown(row, shown.layers).timeline),
+      ...drawingBlocks(attachedRowAsShown(row, shown.cut.layers).timeline),
   ];
   if (blocks.isEmpty) {
     return const [];
@@ -1247,16 +1239,24 @@ List<List<CutFrameCompositeSpan>> runsByPicture(
   final back = {
     for (final MapEntry(:key, :value) in keys.entries) value: key,
   };
-  final spans = computeCutFrameCompositeSpans(
-    cut: _renamed(shown, keys),
-    frames: (
+  final keyed = (
+    cut: _renamed(shown.cut, keys),
+    of: _renamed(shown.of, keys),
+    space: shown.space,
+  );
+  final spans = spansBySignature(
+    (
       startIndex: blocks.map((block) => block.startIndex).reduce(_min),
       endIndexExclusive: blocks
           .map((block) => block.endIndexExclusive)
           .reduce(_max),
     ),
-    revisionOf: (layerId, frameId) =>
-        revisionOf(back[layerId] ?? layerId, frameId),
+    (frameIndex) => signatureOfTree(
+      treeDrawnApart(keyed, frameIndex),
+      canvasSize: shown.cut.canvasSize,
+      revisionOf: (layerId, frameId) =>
+          revisionOf(back[layerId] ?? layerId, frameId),
+    ),
   );
   final bySignature =
       <CutFrameCompositeSignature, List<CutFrameCompositeSpan>>{};
@@ -1353,7 +1353,7 @@ List<LayerMergePicture> _picturesOf(
   Cut into,
   Layer row,
   List<_Cel> cels,
-  Cut from,
+  CutApart from,
 ) => [
   for (final cel in cels)
     (
@@ -1489,14 +1489,14 @@ typedef _Minting = ({
 /// takes a cel wherever its own picture changes.
 ({Layer row, List<LayerMergePicture> pictures}) _riderBaked(
   Layer rider,
-  Cut alone,
+  CutApart alone,
   _Ridden result,
   _Minting minting,
 ) {
   if (isSyncedAttachedLayer(rider)) {
     final cels = _celsOf(
       result.runs,
-      alone,
+      alone.cut,
       [rider],
       (picture) =>
           attachedMirrorCelId(rider.id, result.cels[picture].frameId),
@@ -1511,9 +1511,9 @@ typedef _Minting = ({
         },
       ),
       pictures: [
-        for (final picture in _picturesOf(alone, rider, cels, alone))
+        for (final picture in _picturesOf(alone.cut, rider, cels, alone))
           if (exposedCelIdAt(
-                cut: alone,
+                cut: alone.cut,
                 layerId: rider.id,
                 frameIndex: picture.frameIndex,
               ) !=
@@ -1524,7 +1524,7 @@ typedef _Minting = ({
   }
   final cels = _celsOf(
     runsByPicture(alone, [rider], minting.revisionOf),
-    alone,
+    alone.cut,
     [rider],
     (_) => minting.mintFrameId(rider.id),
   );
@@ -1535,7 +1535,7 @@ typedef _Minting = ({
       frames: _framesOf(cels),
       timeline: _timelineOf(cels),
     ),
-    pictures: _picturesOf(alone, rider, cels, alone),
+    pictures: _picturesOf(alone.cut, rider, cels, alone),
   );
 }
 
@@ -1615,7 +1615,9 @@ typedef WallCheck = ({PasteboardWall wall, CelInkResolver inkOf});
 /// and a reference's fx move it from where its pixels are laid ([_laidOf]).
 bool picturesCutAtTheWall(List<LayerMergePicture> drawn, WallCheck check) {
   final (:wall, :inkOf) = check;
-  for (final (:from, :frameIndex, into: _, rowId: _, frameId: _) in drawn) {
+  for (final picture in drawn) {
+    final from = picture.from.cut;
+    final frameIndex = picture.frameIndex;
     for (final row in from.layers) {
       final cel = from.layers.rowVisible(row)
           ? exposedCelIdAt(cut: from, layerId: row.id, frameIndex: frameIndex)

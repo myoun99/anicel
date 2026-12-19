@@ -4,7 +4,9 @@ import '../../core/in_flight.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
+import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
+import '../../models/layer.dart';
 import '../../models/media_asset.dart' show MediaCarry;
 import '../../models/media_reference.dart';
 import '../../models/movie_cel.dart';
@@ -13,7 +15,11 @@ import '../../models/project_frame_rate.dart';
 import '../../models/transform_pose.dart';
 import '../../native/qa_video_decoder.dart' show QaVideoInfo;
 import '../../services/cut_frame_composite_plan.dart'
-    show resolveCutFrameCompositeEntries;
+    show
+        CutFrameCompositeEntry,
+        CutFrameCompositeRow,
+        celsDrawnBy,
+        filmTreeOf;
 import '../../services/import/cel_picture.dart'
     show MovieFramePicture, MovieFrameUnread;
 import '../../services/import/raster_cel_import.dart' show layCelPicture;
@@ -188,7 +194,9 @@ class MovieCelHydrator {
 
   /// Decodes every movie cel [cut] composes at [frameIndex] that the store
   /// has not got at the cut's canvas — the rows the composite plan itself
-  /// resolves, so a hidden row is never decoded.
+  /// resolves, so a hidden row is decoded only where another's chain or
+  /// matte reads it (🗣️I-132-Q23 「꺼도 맵으로 읽는다」). ↩️It asked the rows
+  /// shown: a movie whose eye was shut lent no picture.
   ///
   /// 🗣️유저 12-10 (a-session-opens-at-most-eight-movies-Q1 = 2 「보는 컷의
   /// 동영상만 쥔다」): what [keeps] — the canvas the session stands on, the
@@ -207,27 +215,82 @@ class MovieCelHydrator {
     int frameIndex, {
     Object? keeps,
     bool fills = true,
-  }) async {
+  }) =>
+      // EVERY movie row of the cut is OPENED that the allowance has room
+      // for, not only the ones composing at this frame. What the file turns
+      // out to be is what the rail's reference button says about the row,
+      // and a row whose block the playhead has not reached yet is exactly
+      // the row someone is looking at when they wonder.
+      _withMoviesOf(
+        cut.layers,
+        keeps,
+        (movies) => _picturesOf(
+          cut,
+          celsDrawnBy(filmTreeOf(cut, frameIndex)),
+          movies,
+          fills: fills,
+        ),
+      );
+
+  /// [hydrate] for a picture of [cut] drawn apart from its film
+  /// ([CutApart]): [drawn] is all of it, and its movies are all that is
+  /// asked for.
+  Future<void> hydrateApart(
+    Cut cut,
+    List<CompositeNode<CutFrameCompositeRow>> drawn, {
+    Object? keeps,
+  }) {
+    final cels = celsDrawnBy(drawn);
+    return _withMoviesOf(
+      [for (final cel in cels) cel.layer],
+      keeps,
+      (movies) => _picturesOf(cut, cels, movies),
+    );
+  }
+
+  /// Opens the movies [rows] show, as many as the allowance has room for,
+  /// and kept as [keeps] asks — and waits for them with what [pictures]
+  /// begins of those opened.
+  Future<void> _withMoviesOf(
+    List<Layer> rows,
+    Object? keeps,
+    Iterable<Future<void>> Function(Set<_Movie> movies) pictures,
+  ) async {
     // Asked on every session change: a cut with no movie in it answers
     // before the composite visit runs.
-    if (_disposed || !cut.layers.any(isMovieReference)) {
+    if (_disposed || !rows.any(isMovieReference)) {
       if (keeps != null) {
         letGo(keeps);
       }
       return;
     }
+    final movies = _room.ask({
+      for (final row in _inAllowanceOrder(rows))
+        _movieAt(row.mediaReference!.assetPath),
+    }, keeps);
+    final jobs = [
+      for (final movie in movies) _movieFor(movie),
+      ...pictures(movies),
+    ];
+    try {
+      await Future.wait(jobs);
+    } finally {
+      _room.answered(movies, keeps);
+      _letGoOfUnkept();
+    }
+  }
+
+  /// The pictures of [cels] of [cut] that the store has not got, each begun
+  /// as it is come to — those of [movies], the ones open; none where not
+  /// [fills].
+  Iterable<Future<void>> _picturesOf(
+    Cut cut,
+    Iterable<CutFrameCompositeEntry> cels,
+    Set<_Movie> movies, {
+    bool fills = true,
+  }) sync* {
     final store = _renderCaches.brushFrameStore;
-    // EVERY movie row of the cut is OPENED that the allowance has room for,
-    // not only the ones composing at this frame. What the file turns out to
-    // be is what the rail's reference button says about the row, and a row
-    // whose block the playhead has not reached yet is exactly the row
-    // someone is looking at when they wonder.
-    final movies = _room.ask(_inAllowanceOrder(cut), keeps);
-    final jobs = <Future<void>>[for (final movie in movies) _movieFor(movie)];
-    for (final entry in resolveCutFrameCompositeEntries(
-      cut: cut,
-      frameIndex: frameIndex,
-    )) {
+    for (final entry in cels) {
       final movieCel = movieCelOf(entry.frame.id);
       final reference = entry.layer.mediaReference;
       if (movieCel == null || reference == null) {
@@ -250,13 +313,7 @@ class MovieCelHydrator {
               _showsItsReference(key, reference))) {
         continue;
       }
-      jobs.add(_fill(key, cut, reference, movieCel.elapsed));
-    }
-    try {
-      await Future.wait(jobs);
-    } finally {
-      _room.answered(movies, keeps);
-      _letGoOfUnkept();
+      yield _fill(key, cut, reference, movieCel.elapsed);
     }
   }
 
@@ -289,27 +346,6 @@ class MovieCelHydrator {
     costOf: _costOf,
     changes: _changes,
   );
-
-  /// [cut]'s movies in the order they take the allowance: the rows shown,
-  /// top of the rail first — the last of the cut's list — then the hidden
-  /// ones, the same way.
-  ///
-  /// ⚖️저장 2026-12-10 (-Q2 = 1): a hidden row shows nothing, so it takes
-  /// the room last — a movie being looked at is never the one left blank
-  /// for one that is not. The top first, as the picture stacks it: what is
-  /// on top is what is seen.
-  Set<_Movie> _inAllowanceOrder(Cut cut) {
-    final rows = [
-      for (final layer in cut.layers.reversed)
-        if (isMovieReference(layer)) layer,
-    ];
-    return {
-      for (final shown in [true, false])
-        for (final layer in rows)
-          if (layer.isVisible == shown)
-            _movieAt(layer.mediaReference!.assetPath),
-    };
-  }
 
   /// What [movie] costs open ([movieOpenBytesOf]) — by its size once an
   /// open has said it. A movie that would not open costs nothing: it holds
@@ -572,22 +608,6 @@ class MovieCelHydrator {
   Future<_OpenMovie?> _openAgain(_Movie movie, _OpenMovie opened) =>
       _openOn(movie.path, (_) => opened.again());
 
-  Future<_OpenMovie?> _openOn(String path, HoldMediaBytes hold) async {
-    final reader = videoDecodeBackend;
-    final movie = await openHeldMovie(reader, hold, path);
-    return movie == null
-        ? null
-        : (
-            reader: reader,
-            token: movie.token,
-            info: movie.info,
-            close: movie.close,
-            moved: movie.moved,
-            again: movie.again,
-          );
-  }
-
-
   /// Lets go of every movie of [paths] — its open document, what it turned
   /// out to be, the pictures decoded of it and which cels show them — so
   /// the next frame that shows one opens its file again
@@ -633,22 +653,53 @@ class MovieCelHydrator {
       await _close(document);
     }
   }
+}
 
-  /// Closes one movie this opened, by the reader that opened it.
-  ///
-  /// ⚠️Each on its own: one movie that failed to open, or will not close,
-  /// must not keep the rest open — and the bytes they hold.
-  static Future<void> _close(Future<_OpenMovie?> document) async {
-    try {
-      final movie = await document;
-      if (movie != null) {
-        await movie.close();
-      }
-    } on Object {
-      // Nothing further to put back for that one.
+/// Opens the movie at [path] on the bytes [hold] holds of it, by the reader
+/// in use now — null where it would not open.
+Future<_OpenMovie?> _openOn(String path, HoldMediaBytes hold) async {
+  final reader = videoDecodeBackend;
+  final movie = await openHeldMovie(reader, hold, path);
+  return movie == null
+      ? null
+      : (
+          reader: reader,
+          token: movie.token,
+          info: movie.info,
+          close: movie.close,
+          moved: movie.moved,
+          again: movie.again,
+        );
+}
+
+/// Closes the movie [document] opened, by the reader that opened it.
+///
+/// ⚠️Each on its own: one movie that failed to open, or will not close,
+/// must not keep the rest open — and the bytes they hold.
+Future<void> _close(Future<_OpenMovie?> document) async {
+  try {
+    final movie = await document;
+    if (movie != null) {
+      await movie.close();
     }
+  } on Object {
+    // Nothing further to put back for that one.
   }
 }
+
+/// The movie rows of [rows] in the order their movies take the allowance
+/// ([_Room]): the rows shown, top of the rail first — the last of the cut's
+/// list — then the hidden ones, the same way.
+///
+/// ⚖️저장 2026-12-10 (-Q2 = 1): a hidden row shows nothing, so it takes the
+/// room last — a movie being looked at is never the one left blank for one
+/// that is not. The top first, as the picture stacks it: what is on top is
+/// what is seen.
+List<Layer> _inAllowanceOrder(List<Layer> rows) => [
+  for (final shown in [true, false])
+    for (final row in rows.reversed)
+      if (isMovieReference(row) && row.isVisible == shown) row,
+];
 
 /// Who holds which movie, and what the allowance has room for: the movies
 /// each keeper of [MovieCelHydrator.hydrate] keeps, those each ask still

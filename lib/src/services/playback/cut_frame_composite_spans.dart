@@ -60,7 +60,22 @@ List<CutFrameCompositeSpan> computeCutFrameCompositeSpans({
   required Cut cut,
   required ({int startIndex, int endIndexExclusive}) frames,
   required BrushFrameRevisionResolver revisionOf,
-}) {
+}) => spansBySignature(
+  frames,
+  (frameIndex) => computeCutFrameCompositeSignature(
+    cut: cut,
+    frameIndex: frameIndex,
+    revisionOf: revisionOf,
+  ),
+);
+
+/// [frames] cut into maximal runs of frames that share the one signature
+/// [signatureAt] says of each: a cut's ([computeCutFrameCompositeSpans]),
+/// or of a picture drawn apart from it.
+List<CutFrameCompositeSpan> spansBySignature(
+  ({int startIndex, int endIndexExclusive}) frames,
+  CutFrameCompositeSignature Function(int frameIndex) signatureAt,
+) {
   final spans = <CutFrameCompositeSpan>[];
   for (
     var frameIndex = frames.startIndex;
@@ -71,11 +86,7 @@ List<CutFrameCompositeSpan> computeCutFrameCompositeSpans({
       spans,
       start: frameIndex,
       endExclusive: frameIndex + 1,
-      signature: computeCutFrameCompositeSignature(
-        cut: cut,
-        frameIndex: frameIndex,
-        revisionOf: revisionOf,
-      ),
+      signature: signatureAt(frameIndex),
     );
   }
   return spans;

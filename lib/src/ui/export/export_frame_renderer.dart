@@ -1216,16 +1216,21 @@ class ExportFrameRenderer {
   /// Drawn over what of [region] the frame's world reaches ([_shotOver]),
   /// and null where it reaches none of it.
   Future<RegionShot?> frameOver(
-    Cut cut,
+    CutApart from,
     int frameIndex,
     ui.Rect region,
   ) async {
+    assert(
+      layerFx == null && !keepsRowsApart,
+      'a picture drawn apart is the film\'s, its rows as they stand',
+    );
     _startFrame();
-    await _hydrate(cut, frameIndex);
+    final drawn = treeDrawnApart(from, frameIndex);
+    await session.movieCels.hydrateApart(from.of, drawn, keeps: this);
     return _shotOver(
-      cut,
+      from.cut,
       frameIndex,
-      _nodesFor(ExportFrameTask(cut: cut, frameIndex: frameIndex)),
+      session.editingCanvas.stackOfRows(from.cut, frameIndex, drawn),
       region,
     );
   }

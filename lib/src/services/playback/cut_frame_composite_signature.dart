@@ -593,9 +593,21 @@ CutFrameCompositeSignature computeCutFrameCompositeSignature({
   required Cut cut,
   required int frameIndex,
   required BrushFrameRevisionResolver revisionOf,
+}) => signatureOfTree(
+  filmTreeOf(cut, frameIndex),
+  canvasSize: cut.canvasSize,
+  revisionOf: revisionOf,
+);
+
+/// The signature of [tree] — a film's, or a picture's drawn apart from its
+/// cut ([treeDrawnApart]).
+CutFrameCompositeSignature signatureOfTree(
+  List<CompositeNode<CutFrameCompositeRow>> tree, {
+  required CanvasSize canvasSize,
+  required BrushFrameRevisionResolver revisionOf,
 }) => CutFrameCompositeSignature.of(
   mapCompositeLeaves(
-    filmTreeOf(cut, frameIndex),
+    tree,
     (row) => switch (row) {
       // R28 #13: the folder bypass rides the ENTRIES (poses and opacity
       // resolve through it), so the signature self-invalidates on a
@@ -625,7 +637,7 @@ CutFrameCompositeSignature computeCutFrameCompositeSignature({
       ),
     },
   ),
-  canvasSize: cut.canvasSize,
+  canvasSize: canvasSize,
 );
 
 /// [CutFrameCompositeSignature.of]'s walk: [tree]'s nodes as the

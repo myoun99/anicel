@@ -11,18 +11,26 @@
 // until 2026-10-17; each waits `patiently` now, at the one ceiling (board
 // `a-test-awaits-a-future-with-a-ceiling-of-its-own`).
 import 'dart:io';
+import 'dart:ui' show Color;
 
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/models/movie_cel.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/native/qa_video_decoder.dart';
 import 'package:anicel/src/services/cut_frame_composite_plan.dart';
 import 'package:anicel/src/services/media/video_decode_worker.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/export/export_frame_renderer.dart';
 import 'package:anicel/src/ui/import/import_file_settings.dart';
 
 import '../../helpers/fake_video_backend.dart';
@@ -211,6 +219,63 @@ void main() {
     });
 
     expect(fake.asked, contains(7));
+    await tester.pumpAndSettle();
+  });
+
+  // 🗣️I-132-Q23 「꺼도 맵으로 읽는다」.
+  testWidgets('a movie whose eye is shut is decoded where a row reads it, '
+      'and where none does it is not — nor by a picture drawn apart that '
+      'reads none', (tester) async {
+    final fake = FakeVideoBackend(frameCount: 24);
+    final (s, movie) = await placed(tester, fake);
+    final shut = movie.copyWith(isVisible: false);
+    final row = Layer(
+      id: const LayerId('reads'),
+      name: 'reads',
+      frames: [Frame(id: const FrameId('reads-1'), duration: 24)],
+      timeline: {
+        0: const TimelineExposure.drawing(FrameId('reads-1'), length: 24),
+      },
+    );
+    final reading = row.copyWith(matte: TrackMatte(row: movie.id));
+    Cut cutOf(List<Layer> rows) =>
+        s.requireActiveCut.copyWith(layers: rows);
+
+    await tester.runAsync(() async {
+      await patiently(s.movieCels.hydrate(cutOf([shut, row]), 5));
+      expect(fake.asked, isNot(contains(5)), reason: 'nothing reads it');
+      await patiently(s.movieCels.hydrate(cutOf([shut, reading]), 6));
+      expect(fake.asked, contains(6));
+
+      final renderer = ExportFrameRenderer(
+        session: s,
+        ground: const Color(0x00000000),
+      );
+      Future<void> drawnApart(Layer row, int frame) async {
+        final shot = await patiently(
+          renderer.frameOver(
+            (
+              cut: cutOf([shut.copyWith(mediaReference: null), row]),
+              of: cutOf([movie, row]),
+              space: (_) => null,
+            ),
+            frame,
+            s.pasteboardOf(s.requireActiveCut.canvasSize).rect,
+          ),
+        );
+        shot?.frame.free();
+      }
+
+      try {
+        await drawnApart(row, 7);
+        expect(fake.asked, isNot(contains(7)), reason: 'its cut shows it');
+        await drawnApart(reading, 8);
+        expect(fake.asked, contains(8));
+      } finally {
+        renderer.dispose();
+      }
+    });
+    expect(pictureAt(s, movie, 6), isNotNull);
     await tester.pumpAndSettle();
   });
 

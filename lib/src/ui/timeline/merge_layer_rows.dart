@@ -10,6 +10,7 @@ import '../../models/frame_id.dart';
 import '../../models/layer_id.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardWall;
 import '../../models/pill_subject.dart';
+import '../../services/cut_frame_composite_plan.dart' show CutApart;
 import '../../services/editing/layer_merge_plan.dart';
 import '../../services/guide_geometry.dart' show GuideTransform;
 import '../../services/import/raster_cel_import.dart' show layCelPicture;
@@ -321,7 +322,7 @@ final class _Laying {
 
   /// [from] at [frameIndex], over the wall: a frame on the engine, or none
   /// where nothing of it stands there.
-  Future<RegionShot?> draw(Cut from, int frameIndex) =>
+  Future<RegionShot?> draw(CutApart from, int frameIndex) =>
       _renderer.frameOver(from, frameIndex, wall.rect);
 
   /// [cels] of [cut]'s [rowId] stacked bottom → top over the wall

@@ -1,7 +1,7 @@
+import '../../helpers/a_bake_drawn.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import 'dart:async';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,7 +51,6 @@ import 'package:anicel/src/services/editing/fx_bake_plan.dart'
 import 'package:anicel/src/services/import/raster_cel_import.dart'
     show bakeCelSurface;
 import 'package:anicel/src/ui/editor_session_manager.dart';
-import 'package:anicel/src/ui/export/export_frame_renderer.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/rasterize_fx_group.dart';
 
@@ -249,64 +248,13 @@ void main() {
     return hosted;
   }
 
-  /// What [s]'s cut — [of], where given — shows on [frame], drawn as a bake
-  /// draws it: the wall's pixels row by row, straight as the engine reads
-  /// them, [width] to a row, the first at canvas ([left], [top]) — clear
-  /// past what the bake draws, where the frame's world stops.
-  Future<({List<int> rgba, int width, int left, int top})> wallAt(
+  /// What [s]'s cut — [of], where given — shows on [frame] ([wallDrawn]).
+  Future<WallDrawn> wallAt(
     WidgetTester tester,
     EditorSessionManager s,
     int frame, {
     Cut? of,
-  }) async {
-    final cut = of ?? s.requireActiveCut;
-    final wall = s.pasteboardOf(cut.canvasSize);
-    final (wide, high) = (
-      wall.rightExclusive - wall.left,
-      wall.bottomExclusive - wall.top,
-    );
-    final drawn = await tester.runAsync(() async {
-      final renderer = ExportFrameRenderer(
-        session: s,
-        ground: const ui.Color(0x00000000),
-      );
-      try {
-        final rgba = List.filled(wide * high * 4, 0);
-        final shot = await renderer.frameOver(cut, frame, wall.rect);
-        if (shot == null) {
-          return rgba;
-        }
-        final (frame: shown, :over) = shot;
-        try {
-          final drawn = shown.export
-              .straight(shown, shown.width, shown.height)
-              .take();
-          final (x, y) = (over.left.toInt(), over.top.toInt());
-          for (var row = 0; row < shown.height; row += 1) {
-            final from = row * shown.width * 4;
-            rgba.setRange(
-              ((y - wall.top + row) * wide + x - wall.left) * 4,
-              ((y - wall.top + row) * wide + x - wall.left) * 4 +
-                  shown.width * 4,
-              drawn,
-              from,
-            );
-          }
-          return rgba;
-        } finally {
-          shown.free();
-        }
-      } finally {
-        renderer.dispose();
-      }
-    });
-    return (
-      rgba: drawn!,
-      width: wide,
-      left: wall.left,
-      top: wall.top,
-    );
-  }
+  }) => wallDrawn(tester, s, of ?? s.requireActiveCut, frame);
 
   /// What [s]'s cut — [of], where given — shows at canvas ([x], [y]) on
   /// [frame] ([wallAt]).
@@ -975,7 +923,8 @@ void main() {
             .planOfFx(const LayerId('a'), const EffectId('e-lens'))!
             .pictures
             .first
-            .from;
+            .from
+            .cut;
         return (
           rows: [for (final row in from.layers) (row.id, row.isVisible)],
           worn: from.layers.byId(const LayerId('a'))!.effects,
@@ -2177,7 +2126,7 @@ void main() {
         (picture) => picture.frameId == two.id,
       );
       expect(
-        (drawn.from.id, drawn.into.id, drawn.rowId),
+        (drawn.from.cut.id, drawn.into.id, drawn.rowId),
         (cutId, cutId, const LayerId('a')),
         reason: 'drawn of the use that shows it',
       );
@@ -2563,7 +2512,7 @@ void main() {
           reason: 'one picture a cel',
         );
         expect(
-          {for (final picture in drawn) picture.from.id},
+          {for (final picture in drawn) picture.from.cut.id},
           {cutId, s.requireActiveCut.id},
           reason: 'what each cut showed is baked — neither lost',
         );
