@@ -192,7 +192,7 @@ void main() {
     final file = await saved('one');
     final project = file.project.copyWith(
       fonts: [
-        ProjectFontFile(
+        const ProjectFontFile(
           carriedAs: 'ab12-cd34-font-1.ttf',
           facts: FontFaceFacts(
             family: 'Probe',
