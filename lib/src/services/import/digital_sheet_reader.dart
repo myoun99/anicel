@@ -1,0 +1,375 @@
+import 'dart:convert';
+
+import '../../models/import/digital_sheet.dart';
+import '../../models/inbetween_mark.dart';
+import '../../models/sheet_sources.dart' show SheetBook;
+import '../../models/xdts_sheet_half.dart';
+import '../export/digital_sheet_terms.dart';
+import '../export/tdts_builder.dart';
+import '../export/xdts_builder.dart';
+
+/// The sheets [content] holds — a TDTS's one a cut, an XDTS's first table
+/// (XDTS Viewer and OpenToonz read no other) — or null where it is neither
+/// file. What a sheet lacks is read as not written; a sheet with no length
+/// is left out.
+///
+/// [half] is the block an XDTS's cel field is, which the file does not say:
+/// its name does where it wears a mark ([xdtsHalfNamed]).
+///
+/// The words of both formats are the writers' own (`xdts_builder.dart` ·
+/// `tdts_builder.dart` · `digital_sheet_terms.dart`): what one writes the
+/// other reads.
+List<DigitalSheet>? readDigitalSheets(
+  String content, {
+  required XdtsSheetHalf half,
+}) {
+  // A file another program wrote may open with a byte order mark.
+  final text = content.startsWith('\uFEFF') ? content.substring(1) : content;
+  final head = text.indexOf('\n');
+  if (head < 0) {
+    return null;
+  }
+  final identifier = text.substring(0, head).trim();
+  if (identifier != xdtsFileIdentifier && identifier != tdtsFileIdentifier) {
+    return null;
+  }
+  final Object? json;
+  try {
+    json = jsonDecode(text.substring(head + 1));
+  } on FormatException {
+    return null;
+  }
+  final body = _map(json);
+  if (identifier == xdtsFileIdentifier) {
+    final tables = _maps(body['timeTables']);
+    return [
+      if (tables.isNotEmpty)
+        ?_sheetOf(_map(body['header']), tables.first, celBlocks: (
+          action: half == XdtsSheetHalf.genga ? xdtsFieldCell : null,
+          cell: half == XdtsSheetHalf.douga ? xdtsFieldCell : null,
+        )),
+    ];
+  }
+  return [
+    for (final sheet in _maps(body['timeSheets']))
+      for (final table in _maps(sheet['timeTables']))
+        ?_sheetOf(_map(sheet['header']), table, celBlocks: (
+          action: tdtsFieldAction,
+          cell: tdtsFieldCell,
+        )),
+  ];
+}
+
+/// The block the XDTS file called [name] holds: the one its name is marked
+/// for ([XdtsSheetHalf.nameMark]), and the ACTION block where it wears no
+/// mark — 🗣️(판단 = 관제, 유저가 맡김 2026-12-20): 「파일 이름에 표시가
+/// 있으면 그대로, 없으면 원화」.
+XdtsSheetHalf xdtsHalfNamed(String name) =>
+    name.toLowerCase().contains(XdtsSheetHalf.douga.nameMark)
+    ? XdtsSheetHalf.douga
+    : XdtsSheetHalf.genga;
+
+/// The cut [table] is, under its sheet's [header] — null for one that runs
+/// no frames. [celBlocks] are the fields its two cel blocks stand in, null
+/// for one the format has not.
+DigitalSheet? _sheetOf(
+  Map<String, dynamic> header,
+  Map<String, dynamic> table, {
+  required ({int? action, int? cell}) celBlocks,
+}) {
+  final duration = _int(table['duration']) ?? 0;
+  if (duration < 1) {
+    return null;
+  }
+  final names = {
+    for (final heading in _maps(table['timeTableHeaders']))
+      _int(heading['fieldId']): [
+        for (final name in _list(heading['names'])) _words(name),
+      ],
+  };
+  final tracks = {
+    for (final field in _maps(table['fields']))
+      _int(field['fieldId']): {
+        for (final track in _maps(field['tracks']))
+          _int(track['trackNo']): _writtenOn(track, duration),
+      },
+  };
+
+  /// Field [id]'s rows, one a name of its heading and one a track past
+  /// them — the row named as it is, its frames as they are written.
+  List<({String name, List<_Written> written})> rowsOf(int id) {
+    final named = names[id] ?? const [];
+    final laid = tracks[id] ?? const {};
+    final last = laid.keys.nonNulls.fold(
+      named.length - 1,
+      (last, track) => track > last ? track : last,
+    );
+    return [
+      for (var row = 0; row <= last; row += 1)
+        (
+          name: row < named.length ? named[row] : '',
+          written: laid[row] ?? const [],
+        ),
+    ];
+  }
+
+  List<DigitalSheetCelRow> celRowsOf(int id) => [
+    for (final (:name, :written) in rowsOf(id))
+      (name: name, cels: _celsOf(written, duration)),
+  ];
+
+  return DigitalSheet(
+    cut: _words(header['cut']),
+    scene: _words(header['scene']),
+    episode: _words(header['episode']),
+    duration: duration,
+    action: switch (celBlocks.action) {
+      final id? => celRowsOf(id),
+      null => null,
+    },
+    cell: switch (celBlocks.cell) {
+      final id? => celRowsOf(id),
+      null => null,
+    },
+    dialogs: [
+      for (final (:name, :written) in rowsOf(xdtsFieldDialog))
+        (
+          name: name,
+          lines: [for (final span in _spansOf(written)) _lineOf(span)],
+        ),
+    ],
+    cameraworks: [
+      for (final (:name, :written) in rowsOf(xdtsFieldCamerawork))
+        (
+          name: name,
+          works: [for (final span in _spansOf(written)) _cameraworkOf(span)],
+        ),
+    ],
+    books: _booksOf(table),
+  );
+}
+
+/// What a track writes on one frame: its values, and the ring beside them.
+typedef _Written = ({int frame, List<String> values, InbetweenMark? ring});
+
+/// What [track] writes inside the sheet, in frame order.
+List<_Written> _writtenOn(Map<String, dynamic> track, int duration) {
+  final written = <_Written>[];
+  for (final entry in _maps(track['frames'])) {
+    final frame = _int(entry['frame']);
+    final items = _maps(entry['data']);
+    if (frame == null || frame < 0 || frame >= duration || items.isEmpty) {
+      continue;
+    }
+    written.add((
+      frame: frame,
+      values: [for (final value in _list(items.first['values'])) _words(value)],
+      ring: _ringOf(items),
+    ));
+  }
+  return written..sort((a, b) => a.frame.compareTo(b.frame));
+}
+
+/// The ring [items] draw around a number, in either spelling: the number
+/// item's option, or the XDTS Viewer's item beside it ([xdtsCelMark1]).
+InbetweenMark? _ringOf(List<Map<String, dynamic>> items) {
+  final said = {
+    for (final item in items) ...[
+      ..._list(item['options']),
+      if (_int(item['id']) != 0) ..._list(item['values']),
+    ],
+  };
+  if (said.contains(xdtsOptionKeyframe) || said.contains(xdtsCelMark1)) {
+    return InbetweenMark.one;
+  }
+  if (said.contains(xdtsOptionReferenceframe) || said.contains(xdtsCelMark2)) {
+    return InbetweenMark.two;
+  }
+  return null;
+}
+
+/// The drawings a cel column's [written] values hold on it: a number to the
+/// next, or to the empty cell, or to the sheet's end — a division mark
+/// inside one is that drawing's, and one with none before it a drawing
+/// wearing it.
+List<DigitalSheetCel> _celsOf(List<_Written> written, int duration) {
+  final cels = <DigitalSheetCel>[];
+  ({int start, String? number, InbetweenMark? headMark})? held;
+  var marks = <int, InbetweenMark>{};
+
+  void close(int end) {
+    if (held case (:final start, :final number, :final headMark)) {
+      cels.add((
+        start: start,
+        length: end - start,
+        number: number,
+        headMark: headMark,
+        marks: marks,
+      ));
+    }
+    held = null;
+    marks = {};
+  }
+
+  for (final (:frame, :values, :ring) in written) {
+    final value = values.firstOrNull ?? '';
+    final mark = switch (value) {
+      xdtsTick1 => InbetweenMark.one,
+      xdtsTick2 => InbetweenMark.two,
+      _ => null,
+    };
+    if (value.isEmpty || value == xdtsHyphen) {
+      continue;
+    }
+    if (mark != null && held != null) {
+      marks[frame - held!.start] = mark;
+      continue;
+    }
+    close(frame);
+    if (value != xdtsNullCell) {
+      held = (
+        start: frame,
+        number: mark == null ? value : null,
+        headMark: mark ?? ring,
+      );
+    }
+  }
+  close(duration);
+  return cels;
+}
+
+/// One value of a dialog or camerawork track and the frames it lasts: its
+/// own and the hyphens right after it.
+typedef _Span = ({int start, List<List<String>> frames});
+
+/// The spans [written] holds. A null cell is no span: what our files up to
+/// 1.0.0 opened a gap with.
+Iterable<_Span> _spansOf(List<_Written> written) sync* {
+  _Span? span;
+  for (final (:frame, :values, ring: _) in written) {
+    final first = values.firstOrNull ?? '';
+    final running = span != null && frame == span.start + span.frames.length;
+    if (first == xdtsHyphen) {
+      if (running) {
+        span.frames.add(values);
+      }
+      continue;
+    }
+    if (span != null) {
+      yield span;
+      span = null;
+    }
+    if (first != xdtsNullCell && values.any((value) => value.isNotEmpty)) {
+      span = (start: frame, frames: [values]);
+    }
+  }
+  if (span != null) {
+    yield span;
+  }
+}
+
+/// [span] as a line: the speaker and the words, or the words alone where it
+/// carries one value. A head with no words writes a mark
+/// (`digitalSheetDialogSpans`), which is none.
+DigitalSheetLine _lineOf(_Span span) {
+  final values = span.frames.first;
+  final words = values.length > 1 ? values[1] : values.first;
+  return (
+    start: span.start,
+    length: span.frames.length,
+    speaker: values.length > 1 ? values.first : '',
+    words: words == xdtsTick1 || words == xdtsTick2 ? '' : words,
+  );
+}
+
+/// `(A→B)` at the end of a writing, an end of it empty where none was named.
+final RegExp _namedEnds = RegExp(r'\(([^()→]*)→([^()→]*)\)$');
+
+/// [span] as a camerawork instruction: its first value the term — a TDTS's
+/// by its place in the list ([digitalSheetTerms]) — with what else is
+/// written in the value beside it, or after the term in the one value, as
+/// our files up to 1.0.0 wrote 「PAN (A→B)」.
+DigitalSheetCamerawork _cameraworkOf(_Span span) {
+  final first = span.frames.first;
+  final place = int.tryParse(first.first);
+  final said = place != null && place >= 0 && place < digitalSheetTerms.length
+      ? digitalSheetTerms[place]
+      : first.first;
+  final beside = first.length > 1 && double.tryParse(first[1]) == null
+      ? first[1]
+      : null;
+  final writing = beside ?? said;
+  final ends = _namedEnds.firstMatch(writing);
+  final rest = writing.substring(0, ends?.start ?? writing.length).trim();
+  String? named(int end) => switch (ends?.group(end)) {
+    null || '' => null,
+    final name => name,
+  };
+  return (
+    start: span.start,
+    length: span.frames.length,
+    term: beside == null ? rest : said,
+    text: beside == null ? '' : rest,
+    endA: named(1),
+    endB: named(2),
+    camera: _cameraOn(span.frames),
+  );
+}
+
+/// Where the camera stands on each of [frames] — null where one of them
+/// does not carry the six numbers.
+List<DigitalSheetCameraValue>? _cameraOn(List<List<String>> frames) {
+  final stood = <DigitalSheetCameraValue>[];
+  for (final values in frames) {
+    final numbers = [
+      for (final value in values.skip(1).take(6)) ?double.tryParse(value),
+    ];
+    if (numbers.length != 6 || numbers.any((number) => !number.isFinite)) {
+      return null;
+    }
+    stood.add((
+      x: numbers[0],
+      y: numbers[1],
+      scale: numbers[2],
+      rotation: numbers[3],
+      pivotX: numbers[4],
+      pivotY: numbers[5],
+    ));
+  }
+  return stood;
+}
+
+/// The ACTION block's books ([SheetBook]), as the TDTS's writer tags them.
+List<SheetBook> _booksOf(Map<String, dynamic> table) => [
+  for (final books in _maps(table['books']))
+    if (_int(books['fieldId']) == tdtsFieldAction)
+      for (final track in _maps(books['tracks']))
+        if (_int(track['trackNo']) case final boundary?)
+          for (final text in _list(track['texts']))
+            (boundary: boundary, label: _words(text)),
+];
+
+/// The file is another program's, so nothing in it is taken on trust: what
+/// is not of the kind asked for is read as not written.
+List<Object?> _list(Object? json) => json is List ? json : const [];
+
+Map<String, dynamic> _map(Object? json) =>
+    json is Map<String, dynamic> ? json : const {};
+
+List<Map<String, dynamic>> _maps(Object? json) => [
+  for (final item in _list(json))
+    if (item is Map<String, dynamic>) item,
+];
+
+int? _int(Object? json) => switch (json) {
+  final int number => number,
+  final double number when number.isFinite => number.toInt(),
+  final String text => int.tryParse(text),
+  _ => null,
+};
+
+String _words(Object? json) => switch (json) {
+  final String text => text,
+  final num number => '$number',
+  _ => '',
+};

@@ -1,0 +1,420 @@
+import 'dart:collection';
+import 'dart:convert';
+
+import 'package:anicel/src/models/camera_instruction.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/cut_metadata.dart';
+import 'package:anicel/src/models/exposure_instruction.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/import/digital_sheet.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/layer_mark.dart';
+import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/xdts_sheet_half.dart';
+import 'package:anicel/src/services/export/tdts_builder.dart';
+import 'package:anicel/src/services/export/xdts_builder.dart';
+import 'package:anicel/src/services/import/digital_sheet_reader.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Card a-digital-timesheet-comes-in-and-goes-out-whole: an XDTS and a TDTS
+/// are read by one reader into one model, and what our writers write of a
+/// cut comes back as it was. The files other programs write are made here
+/// after what was read in them (관제 2026-12-19, test sheets of the Toei
+/// digital timesheet and Clip Studio) — never a sample.
+void main() {
+  Layer cel(
+    String name,
+    Map<int, TimelineExposure> timeline, {
+    LayerProcess process = LayerProcess.key,
+    InbetweenMark? ringOnFirst,
+  }) => Layer(
+    id: LayerId('$name-${process.name}'),
+    name: name,
+    mark: LayerMark(process: process),
+    frames: [
+      Frame(
+        id: const FrameId('one'),
+        duration: 1,
+        name: '1',
+        headMark: ringOnFirst,
+      ),
+      Frame(id: const FrameId('two'), duration: 1, name: '2a'),
+      Frame(id: const FrameId('none'), duration: 1),
+    ],
+    timeline: timeline,
+  );
+
+  final cut = Cut(
+    id: const CutId('c'),
+    name: '39A',
+    duration: 12,
+    canvasSize: const CanvasSize(width: 64, height: 36),
+    metadata: const CutMetadata(scene: 'S2'),
+    layers: [
+      cel('A', {
+        1: const TimelineExposure.drawing(
+          FrameId('one'),
+          length: 5,
+          breakdownMarks: {2: InbetweenMark.one, 3: InbetweenMark.two},
+        ),
+        8: const TimelineExposure.drawing(FrameId('two'), length: 2),
+      }, ringOnFirst: InbetweenMark.one),
+      cel('B', {0: const TimelineExposure.drawing(FrameId('none'), length: 3)}),
+      cel('C', const {}),
+      cel('a', {
+        0: const TimelineExposure.drawing(FrameId('two'), length: 12),
+      }, process: LayerProcess.inbetween),
+      Layer(
+        id: const LayerId('se'),
+        name: 'S1',
+        kind: LayerKind.se,
+        frames: [
+          Frame(
+            id: const FrameId('line'),
+            duration: 1,
+            name: 'あい',
+            seName: '甲',
+          ),
+          Frame(id: const FrameId('noise'), duration: 1, seName: '乙'),
+        ],
+        timeline: {
+          2: const TimelineExposure.drawing(FrameId('line'), length: 3),
+          5: const TimelineExposure.drawing(FrameId('noise'), length: 1),
+        },
+      ),
+      Layer(
+        id: const LayerId('cam'),
+        name: 'CAM',
+        kind: LayerKind.instruction,
+        frames: const [],
+        timeline: const {},
+        instructions: SplayTreeMap.of({
+          0: const InstructionEvent(
+            instructionId: 'pan',
+            length: 3,
+            text: 'ゆっくり',
+            valueA: 'A',
+            valueB: 'B',
+          ),
+          3: const InstructionEvent(
+            instructionId: 'df',
+            length: 2,
+            strength: InstructionStrength.strong,
+          ),
+          7: const InstructionEvent(instructionId: 'ol', length: 1),
+        }),
+      ),
+    ],
+  );
+
+  /// A sheet's parts as text, one a thing on it — a record compares the
+  /// lists in it by identity.
+  List<String> celsOf(List<DigitalSheetCelRow>? rows) => [
+    for (final (:name, :cels) in rows ?? const <DigitalSheetCelRow>[]) ...[
+      '$name:',
+      for (final cel in cels)
+        '${cel.start}+${cel.length} ${cel.number} '
+            '${cel.headMark?.name} ${cel.marks}',
+    ],
+  ];
+  List<String> linesOf(DigitalSheet sheet) => [
+    for (final (:name, :lines) in sheet.dialogs) ...[
+      '$name:',
+      for (final line in lines)
+        '${line.start}+${line.length} ${line.speaker}/${line.words}',
+    ],
+  ];
+  List<String> worksOf(DigitalSheet sheet) => [
+    for (final (:name, :works) in sheet.cameraworks) ...[
+      '$name:',
+      for (final work in works)
+        '${work.start}+${work.length} ${work.term}/${work.text}'
+            '/${work.endA}/${work.endB}/${work.camera}',
+    ],
+  ];
+
+  DigitalSheet xdtsOf(XdtsSheetHalf half) => readDigitalSheets(
+    buildXdtsContent(
+      cut: cut,
+      half: half,
+      cutLabel: cut.name,
+      unnamedMark: InbetweenMark.two,
+      instructionDefById: CameraInstructionSet.standard.defById,
+    ),
+    half: half,
+  )!.single;
+
+  final tdts = readDigitalSheets(
+    tdtsFileContent([
+      tdtsTimeSheet(
+        cut: cut,
+        cutLabel: cut.name,
+        episode: '5',
+        unnamedMark: InbetweenMark.two,
+        instructionDefById: CameraInstructionSet.standard.defById,
+      ),
+    ]),
+    half: XdtsSheetHalf.genga,
+  )!.single;
+
+  const action = [
+    'A:',
+    '1+5 1 one {2: InbetweenMark.one, 3: InbetweenMark.two}',
+    '8+2 2a null {}',
+    'B:',
+    '0+3 null two {}',
+    'C:',
+  ];
+  const cell = ['a:', '0+12 2a null {}'];
+
+  test('🎯what the writers write of a cut reads back — an XDTS its one '
+      'block, a TDTS both', () {
+    final genga = xdtsOf(XdtsSheetHalf.genga);
+    expect(celsOf(genga.action), action);
+    expect(genga.cell, isNull, reason: 'the file says nothing of it');
+    final douga = xdtsOf(XdtsSheetHalf.douga);
+    expect(douga.action, isNull);
+    expect(celsOf(douga.cell), cell);
+    expect(celsOf(tdts.action), action);
+    expect(celsOf(tdts.cell), cell);
+
+    for (final sheet in [genga, douga, tdts]) {
+      expect((sheet.cut, sheet.scene, sheet.duration), ('39A', 'S2', 12));
+      expect(linesOf(sheet), ['S1:', '2+3 甲/あい', '5+1 乙/']);
+    }
+    expect((genga.episode, tdts.episode), ('', '5'));
+  });
+
+  test('the camerawork reads back in one set of words — an XDTS with what '
+      'was written beside the term, which a TDTS has no place for', () {
+    expect(worksOf(xdtsOf(XdtsSheetHalf.genga)), [
+      'CAM:',
+      '0+3 PAN/ゆっくり/A/B/null',
+      '3+2 DF3//null/null/null',
+      '7+1 OL//null/null/null',
+    ]);
+    expect(worksOf(tdts), [
+      'CAM:',
+      '0+3 PAN//null/null/null',
+      '3+2 DF3//null/null/null',
+      '7+1 OL//null/null/null',
+    ]);
+  });
+
+  /// A sheet of one table [tracks] fill, as [identifier]'s file.
+  DigitalSheet sheetOf(
+    String identifier,
+    Map<int, List<(int, List<String>)>> tracks, {
+    int duration = 12,
+    Map<String, Object> more = const {},
+  }) {
+    final table = {
+      'duration': duration,
+      'name': '',
+      'timeTableHeaders': [
+        for (final field in tracks.keys)
+          {
+            'fieldId': field,
+            'names': ['N$field'],
+          },
+      ],
+      'fields': [
+        for (final MapEntry(key: field, value: frames) in tracks.entries)
+          {
+            'fieldId': field,
+            'tracks': [
+              {
+                'trackNo': 0,
+                'frames': [
+                  for (final (frame, values) in frames)
+                    {
+                      'frame': frame,
+                      'data': [
+                        {'id': 0, 'values': values},
+                      ],
+                    },
+                ],
+              },
+            ],
+          },
+      ],
+      ...more,
+    };
+    final header = {'cut': '1', 'scene': ''};
+    final json = identifier == xdtsFileIdentifier
+        ? {
+            'header': header,
+            'timeTables': [table],
+          }
+        : {
+            'timeSheets': [
+              {
+                'header': header,
+                'timeTables': [table],
+              },
+            ],
+          };
+    return readDigitalSheets(
+      '$identifier\n${jsonEncode(json)}',
+      half: XdtsSheetHalf.genga,
+    )!.single;
+  }
+
+  test('🎯where a camera stands is read off either file, a term by its word '
+      'or its number', () {
+    // Clip Studio's: what it writes of a camera with two keys under a label.
+    final clip = sheetOf(xdtsFileIdentifier, {
+      5: [
+        (6, ['PAN', '476.0', '350.5', '125.0', '15.0', '360.0', '270.0']),
+        (
+          7,
+          [xdtsHyphen, '486.9', '357.1', '131.2', '18.7', '360.0', '270.0'],
+        ),
+      ],
+    }).cameraworks.single.works.single;
+    expect((clip.start, clip.length, clip.term, clip.text), (6, 2, 'PAN', ''));
+    expect((clip.endA, clip.endB), (null, null));
+    expect(clip.camera, [
+      (
+        x: 476.0,
+        y: 350.5,
+        scale: 125.0,
+        rotation: 15.0,
+        pivotX: 360.0,
+        pivotY: 270.0,
+      ),
+      (
+        x: 486.9,
+        y: 357.1,
+        scale: 131.2,
+        rotation: 18.7,
+        pivotX: 360.0,
+        pivotY: 270.0,
+      ),
+    ]);
+
+    // The Toei's, its term a place in its list.
+    final toei = sheetOf(tdtsFileIdentifier, {
+      5: [
+        (0, ['39', '0.0', '0.0', '100.0', '0.0', '0.0', '0.0']),
+      ],
+    }).cameraworks.single.works.single;
+    expect(toei.term, 'DF1');
+    expect(toei.camera!.single.scale, 100);
+
+    // Numbers on some of its frames say nowhere the camera is on the rest.
+    final broken = sheetOf(tdtsFileIdentifier, {
+      5: [
+        (0, ['12', '0.0', '0.0', '100.0', '0.0', '0.0', '0.0']),
+        (1, [xdtsHyphen]),
+      ],
+    }).cameraworks.single.works.single;
+    expect((broken.length, broken.camera), (2, null));
+  });
+
+  test('a file of ours from 1.0.0 reads as one from now: its gaps opened by '
+      'null cells, its ends after the name', () {
+    final sheet = sheetOf(xdtsFileIdentifier, {
+      3: [
+        (0, [xdtsNullCell]),
+        (2, ['甲', 'あい']),
+        (3, [xdtsHyphen]),
+        (4, [xdtsNullCell]),
+      ],
+      5: [
+        (0, ['PAN (A→B)']),
+        (1, [xdtsHyphen]),
+        (2, [xdtsNullCell]),
+        (6, ['(→C)']),
+        (7, [xdtsNullCell]),
+      ],
+    });
+    expect(linesOf(sheet), ['N3:', '2+2 甲/あい']);
+    expect(worksOf(sheet), [
+      'N5:',
+      '0+2 PAN//A/B/null',
+      '6+1 //null/C/null',
+    ]);
+  });
+
+  test('a column as any writer holds it: to the next value and the sheet\'s '
+      'end, nothing past it', () {
+    final rows = sheetOf(tdtsFileIdentifier, {
+      tdtsFieldAction: [
+        (9, ['3']),
+        (0, ['1']),
+        (1, [xdtsHyphen]),
+        (4, ['1']),
+        (6, [xdtsNullCell]),
+        (40, ['4']),
+      ],
+    }).action;
+    expect(celsOf(rows), [
+      'N0:',
+      '0+4 1 null {}',
+      '4+2 1 null {}',
+      '9+3 3 null {}',
+    ]);
+  });
+
+  test('a TDTS of several sheets is each of them, with its books', () {
+    Map<String, dynamic> sheet(String name) => tdtsTimeSheet(
+      cut: cut,
+      cutLabel: name,
+      unnamedMark: InbetweenMark.two,
+    );
+    final second = sheet('57');
+    (second['timeTables'] as List).cast<Map<String, dynamic>>().single['books'] =
+        [
+          {
+            'fieldId': tdtsFieldAction,
+            'tracks': [
+              {
+                'trackNo': 2,
+                'texts': ['BOOK1'],
+              },
+            ],
+          },
+        ];
+    final read = readDigitalSheets(
+      tdtsFileContent([sheet('12'), second]),
+      half: XdtsSheetHalf.genga,
+    )!;
+    expect([for (final sheet in read) sheet.cut], ['12', '57']);
+    expect(read.first.books, isEmpty);
+    expect(read.last.books, [(boundary: 2, label: 'BOOK1')]);
+  });
+
+  test('what is no sheet is said so, and a sheet holding the wrong kinds '
+      'reads without them', () {
+    List<DigitalSheet>? read(String content) =>
+        readDigitalSheets(content, half: XdtsSheetHalf.genga);
+    expect(read(''), isNull);
+    expect(read('{"timeTables": []}'), isNull);
+    expect(read('$xdtsFileIdentifier\n{"timeTables": ['), isNull);
+    expect(read('$xdtsFileIdentifier\n[]'), isEmpty);
+    expect(read('$tdtsFileIdentifier\n{"timeSheets": [3, {}]}'), isEmpty);
+    final odd = read(
+      '\uFEFF$xdtsFileIdentifier\r\n'
+      '{"header": 3, "timeTables": [{"duration": 4, "fields": '
+      '[{"fieldId": 0, "tracks": [null, {"trackNo": 0, "frames": '
+      '[{"frame": "x"}, {"frame": 1, "data": [{"values": [7]}]}]}]}]}]}',
+    )!.single;
+    expect((odd.cut, odd.duration), ('', 4));
+    expect(celsOf(odd.action), [':', '1+3 7 null {}']);
+  });
+
+  test('an XDTS\'s block is the one its name is marked for, 원화 with no '
+      'mark', () {
+    expect(xdtsHalfNamed('TS301_douga_ts.xdts'), XdtsSheetHalf.douga);
+    expect(xdtsHalfNamed('TS301_DOUGA_TS.XDTS'), XdtsSheetHalf.douga);
+    expect(xdtsHalfNamed('TS301_genga_ts.xdts'), XdtsSheetHalf.genga);
+    expect(xdtsHalfNamed('cut301.xdts'), XdtsSheetHalf.genga);
+  });
+}
