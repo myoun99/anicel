@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../../core/inflate_into.dart';
+import '../../core/zero_bytes.dart';
 import 'clip_container.dart' show ClipFormatException;
 
 /// What a CLIP STUDIO PAINT picture is made of before its pixels: its size,
@@ -171,7 +172,7 @@ bool clipRgbaRows(
   final block = Uint8List(plane * (1 + stride));
   final strip = Uint8List(width * side * 4);
   for (var top = 0; top < shape.height; top += side) {
-    strip.fillRange(0, strip.length, 0);
+    zeroBytes(strip);
     final any = _eachBlockOf(shape, blocks, top, block, (left, columns, rows) {
       for (var y = 0; y < rows; y += 1) {
         for (var x = 0; x < columns; x += 1) {

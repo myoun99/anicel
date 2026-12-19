@@ -1044,12 +1044,15 @@ import '../../tool/refactor/clone_scan.dart';
 /// above. The band a row takes part in is one object (`_StoryboardBand`),
 /// made once where the row is made; a row holds it whole, and its facts
 /// are the band's.
-/// 76 → 75 (2026-12-20, clip-pictures-go-by-rows). 🔬`clones.dart` on the
-/// lane over surface11/bake-reads (`c928a26ba`, at 76): one gone, none
-/// added — `clipColourRgba | clipMaskPlane`, the 🔜 of 88 → 89 above. A CLIP STUDIO picture's blocks are walked in one place
-/// (`_eachBlockOf`), and its colour and its mask say what they put.
+/// 76 → 72 (2026-12-20, clip-pictures-go-by-rows). 🔬`clones.dart` on the
+/// lane over surface11/map-under-a-pose (`72173b277`, at 72 — the ceiling
+/// stood four over): one gone, none added — `clipColourRgba |
+/// clipMaskPlane`, the 🔜 of 88 → 89 above. A CLIP STUDIO picture's blocks
+/// are walked in one place (`_eachBlockOf`), and its colour and its mask
+/// say what they put. One over what the lane counts: surface11's lanes on
+/// their way over the same tree bring one (`9204eb906`, at 73).
 void main() {
-  const ceiling = 75;
+  const ceiling = 72;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',
