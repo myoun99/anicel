@@ -24,26 +24,29 @@ void main() {
 
   group('a plugin file', () {
     test('holds its WGSL and its description', () {
-      final bundle = readFxPluginBundle(
+      final (:bundle, :needs) = readFxPluginBundle(
         fxPluginFileOf(description, source: source),
-      )!;
-      expect(bundle.source, source);
+      );
+      expect(bundle!.source, source);
       expect(bundle.description, description);
+      expect(needs, isNull);
     });
+
+    const noPlugin = (bundle: null, needs: null);
 
     test('is no plugin without either, as no zip, or with an entry no '
         'UTF-8', () {
       expect(
         readFxPluginBundle(fxPluginFileOf(description, withoutSource: true)),
-        isNull,
+        noPlugin,
       );
       expect(
         readFxPluginBundle(
           fxPluginFileOf(description, withoutDescription: true),
         ),
-        isNull,
+        noPlugin,
       );
-      expect(readFxPluginBundle(Uint8List.fromList([1, 2, 3, 4])), isNull);
+      expect(readFxPluginBundle(Uint8List.fromList([1, 2, 3, 4])), noPlugin);
       final notText = ZipEncoder().encodeBytes(
         Archive()
           ..add(ArchiveFile.bytes(fxPluginSourceEntry, [0x66, 0xFF, 0x6E]))
@@ -54,22 +57,45 @@ void main() {
             ),
           ),
       );
-      expect(readFxPluginBundle(notText), isNull);
+      expect(readFxPluginBundle(notText), noPlugin);
     });
 
-    test('is no plugin where its description is of spec 1', () {
+    FxPluginFileRead saying(String said) => readFxPluginBundle(
+      fxPluginFileOf(description, source: source, said: said),
+    );
+
+    test('is no plugin where its description is of spec 1, or no JSON', () {
       final spec1 = {...description.toJson(), 'spec': 1, 'can': ['cpu']};
-      final file = ZipEncoder().encodeBytes(
-        Archive()
-          ..add(ArchiveFile.bytes(fxPluginSourceEntry, utf8.encode(source)))
-          ..add(
-            ArchiveFile.bytes(
-              fxPluginDescriptionEntry,
-              utf8.encode(jsonEncode(spec1)),
-            ),
-          ),
-      );
-      expect(readFxPluginBundle(file), isNull);
+      expect(saying(jsonEncode(spec1)), noPlugin);
+      expect(saying('{"spec":'), noPlugin);
+    });
+
+    test('opens where this build reads the Anicel it needs, and says which '
+        'where a later one does', () {
+      final read = saying(fxPluginSaidNeeding(description, '1.0.1'));
+      expect(read.bundle?.description, description);
+      expect(read.needs, isNull);
+      expect(saying(fxPluginSaidNeeding(description, laterAnicel)), (
+        bundle: null,
+        needs: laterAnicel,
+      ));
+    });
+
+    test('is asked the Anicel it needs before the rest of what it says', () {
+      final later = {'spec': 9, 'anicel': laterAnicel};
+      expect(saying(jsonEncode(later)), (bundle: null, needs: laterAnicel));
+      expect(saying(jsonEncode({...later, 'anicel': '1.0.1'})), noPlugin);
+    });
+
+    test('needs the last Anicel said, and is no plugin where it names '
+        'none', () {
+      final own = jsonEncode({'anicel': laterAnicel, ...description.toJson()});
+      final packed = '${own.substring(0, own.length - 1)},"anicel":"1.0.0"}';
+      expect(saying(packed).bundle?.description, description);
+      for (final none in ['', 'later', '1.0', '1.0.0.1']) {
+        final said = fxPluginSaidNeeding(description, none);
+        expect(saying(said), noPlugin, reason: none);
+      }
     });
   });
 
@@ -85,7 +111,7 @@ void main() {
 
     FxPluginBundle bundle() => readFxPluginBundle(
       fxPluginFileOf(description, source: source),
-    )!;
+    ).bundle!;
 
     test('nothing installed is no plugins — no folder, no error', () async {
       expect(await library.loadIndex(), isEmpty);

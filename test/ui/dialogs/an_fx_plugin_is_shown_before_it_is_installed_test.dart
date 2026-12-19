@@ -155,6 +155,28 @@ void main() {
     expect(questions, isEmpty);
     expect(said, AppText.strings.fxPluginUnreadable('Invert.anifx'));
   });
+
+  testWidgets('one that needs a later Anicel is said so by that version, '
+      'with no question', (tester) async {
+    final questions = <String>[];
+    final description = fxPluginDescriptionOf('com.example.invert');
+    final said = await open(
+      tester,
+      fxPluginFileOf(
+        description,
+        said: fxPluginSaidNeeding(description, laterAnicel),
+      ),
+      answer: 'install-fx-plugin-confirm-button',
+      asked: questions.add,
+    );
+    expect(questions, isEmpty);
+    expect(
+      said,
+      AppText.strings.fxPluginNeedsAnicel('Invert.anifx', laterAnicel),
+    );
+    expect(said, allOf(contains('Invert.anifx'), contains(laterAnicel)));
+    expect(plugins.plugins, isEmpty);
+  });
 }
 
 /// The library with no disk under it: a widget test's clock finishes no

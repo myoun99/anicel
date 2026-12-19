@@ -2352,6 +2352,10 @@ enum AppStrings {
       _s('fxPluginInstalledTemplate').replaceAll('{name}', name);
   String fxPluginUnreadable(String file) =>
       _s('fxPluginUnreadableTemplate').replaceAll('{file}', file);
+  String fxPluginNeedsAnicel(String file, String version) =>
+      _s('fxPluginNeedsAnicelTemplate')
+          .replaceAll('{file}', file)
+          .replaceAll('{version}', version);
   String fxPluginUnopened(String file, String why) =>
       _s('fxPluginUnopenedTemplate')
           .replaceAll('{file}', file)
@@ -4399,6 +4403,8 @@ enum AppStrings {
     'fxPluginInstalledTemplate': 'Installed the FX plugin "{name}".',
     'fxPluginUnreadableTemplate':
         '"{file}" is not an FX plugin this app can read.',
+    'fxPluginNeedsAnicelTemplate':
+        'The FX plugin "{file}" needs Anicel {version} or later.',
     'fxPluginUnopenedTemplate':
         '"{file}" could not be opened as an FX plugin on this device: {why}',
     'fxPluginsOfDevice': 'Plugins on this device',
@@ -6677,6 +6683,8 @@ enum AppStrings {
     'fxPluginReplacesTemplate': 'この端末のバージョン {version} と置き換わります。',
     'fxPluginInstalledTemplate': 'FXプラグイン「{name}」をインストールしました。',
     'fxPluginUnreadableTemplate': '「{file}」は読み込めるFXプラグインではありません。',
+    'fxPluginNeedsAnicelTemplate':
+        'FXプラグイン「{file}」にはAnicel {version}以降が必要です。',
     'fxPluginUnopenedTemplate':
         '「{file}」をこの端末でFXプラグインとして開けませんでした: {why}',
     'fxPluginsOfDevice': 'このデバイスのプラグイン',
@@ -8988,6 +8996,8 @@ enum AppStrings {
     'fxPluginReplacesTemplate': '이 기기의 {version} 버전을 대신합니다.',
     'fxPluginInstalledTemplate': 'FX 플러그인 「{name}」을(를) 설치했습니다.',
     'fxPluginUnreadableTemplate': '「{file}」은(는) 읽을 수 있는 FX 플러그인이 아닙니다.',
+    'fxPluginNeedsAnicelTemplate':
+        'FX 플러그인 「{file}」은(는) Anicel {version} 이상이 필요합니다.',
     'fxPluginUnopenedTemplate':
         '「{file}」을(를) 이 기기에서 FX 플러그인으로 열 수 없습니다: {why}',
     'fxPluginsOfDevice': '이 기기의 플러그인',
@@ -11516,6 +11526,9 @@ enum AppStrings {
     'fxPluginInstalledTemplate': 'Plug-in FX « {name} » installé.',
     'fxPluginUnreadableTemplate':
         '« {file} » n’est pas un plug-in FX lisible par cette application.',
+    'fxPluginNeedsAnicelTemplate':
+        'Le plug-in FX « {file} » nécessite Anicel {version} ou une version '
+        'ultérieure.',
     'fxPluginUnopenedTemplate':
         '« {file} » n’a pas pu être ouvert comme plug-in FX sur cet '
         'appareil : {why}',
@@ -13744,6 +13757,7 @@ enum AppStrings {
     'fxPluginReplacesTemplate': '它将替换此设备上的 {version} 版本。',
     'fxPluginInstalledTemplate': '已安装 FX 插件“{name}”。',
     'fxPluginUnreadableTemplate': '“{file}”不是可读取的 FX 插件。',
+    'fxPluginNeedsAnicelTemplate': 'FX 插件“{file}”需要 Anicel {version} 或更高版本。',
     'fxPluginUnopenedTemplate': '无法在此设备上将“{file}”作为 FX 插件打开：{why}',
     'fxPluginsOfDevice': '此设备的插件',
     'fxPluginDelete': '删除插件',

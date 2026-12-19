@@ -147,6 +147,21 @@ fn opened(engine: &Engine, source: &[u8], cut: bool) -> Option<Plugin> {
     }
 }
 
+/// Whether this build reads a plugin that needs the Anicel `version`'s
+/// `length` bytes name — `1.0.1`, as `anicel-fx pack` writes it: 1, or 0
+/// where a later one does, or -1 where they name none. The SDK's table
+/// answers, the one the command writes it by (fx_wgsl's `Anicel`).
+///
+/// # Safety
+/// `version` holds `length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plugin_reads_anicel(version: *const u8, length: usize) -> i32 {
+    // SAFETY: see the function's contract.
+    let version = unsafe { std::slice::from_raw_parts(version, length) };
+    let named = std::str::from_utf8(version).ok().and_then(fx_wgsl::Anicel::named);
+    named.map_or(-1, |anicel| i32::from(anicel.is_read_here()))
+}
+
 /// # Safety
 /// `plugin` came from `gpu_engine_plugin_open`.
 #[unsafe(no_mangle)]

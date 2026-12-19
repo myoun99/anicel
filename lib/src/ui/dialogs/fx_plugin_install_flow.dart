@@ -41,6 +41,10 @@ Future<String?> installFxPluginFile(
     ),
     FxPluginDeclined() => null,
     FxPluginUnreadable() => strings.fxPluginUnreadable(name),
+    FxPluginNeedsAnicel(:final anicel) => strings.fxPluginNeedsAnicel(
+      name,
+      anicel,
+    ),
     FxPluginUnopened(:final why) => strings.fxPluginUnopened(name, why),
   };
 }

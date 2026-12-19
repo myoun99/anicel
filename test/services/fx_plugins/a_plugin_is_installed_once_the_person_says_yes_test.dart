@@ -85,6 +85,23 @@ void main() {
     expect(await library.loadIndex(), isEmpty);
   });
 
+  test('one that needs a later Anicel is said so before its WGSL is '
+      'opened, and nobody is asked', () async {
+    final installed = plugins(refusal: '3:7: a word this build lacks');
+    final description = fxPluginDescriptionOf('a.b');
+    final outcome = await installed.install(
+      fxPluginFileOf(
+        description,
+        said: fxPluginSaidNeeding(description, laterAnicel),
+      ),
+      confirm: answering(true),
+    );
+    expect((outcome as FxPluginNeedsAnicel).anicel, laterAnicel);
+    expect(checked, isEmpty);
+    expect(asked, isEmpty);
+    expect(await library.loadIndex(), isEmpty);
+  });
+
   test('a no keeps nothing', () async {
     final installed = plugins();
     final outcome = await installed.install(

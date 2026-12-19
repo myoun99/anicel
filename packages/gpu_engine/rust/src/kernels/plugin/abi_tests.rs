@@ -9,8 +9,8 @@ use crate::told::Listener;
 
 use super::abi::{
     Asked, CHANNELS, FIXED, WHOLE, gpu_engine_plugin_free, gpu_engine_plugin_made_free, gpu_engine_plugin_made_land,
-    gpu_engine_plugin_open, gpu_engine_plugin_reach, gpu_engine_plugin_reads_the_moment,
-    gpu_engine_plugin_render_read_unwaited,
+    gpu_engine_plugin_open, gpu_engine_plugin_reach, gpu_engine_plugin_reads_anicel,
+    gpu_engine_plugin_reads_the_moment, gpu_engine_plugin_render_read_unwaited,
 };
 use super::{Plugin, PluginMade};
 use super::tests::hashed;
@@ -303,6 +303,20 @@ fn the_open_says_whether_the_plugin_reads_the_moment() {
         // SAFETY: opened just now, freed as `opened` drops.
         assert_eq!(unsafe { gpu_engine_plugin_reads_the_moment(opened.0) }, reads, "{what}");
     }
+}
+
+#[test]
+fn a_build_says_whether_it_reads_a_plugin_of_the_anicel_it_needs() {
+    // SAFETY: the bytes are the text's.
+    let read = |version: &[u8]| unsafe { gpu_engine_plugin_reads_anicel(version.as_ptr(), version.len()) };
+    let needs = fx_wgsl::open(BLUR).expect("Box blur").needs().to_string();
+    assert_eq!(needs, "1.0.1", "LIVENESS: it says what its pixels spend");
+    for (version, said) in
+        [("1.0.0", 1), (needs.as_str(), 1), ("4000000000.0.0", 0), ("", -1), ("1.0", -1), ("later", -1)]
+    {
+        assert_eq!(read(version.as_bytes()), said, "{version:?}");
+    }
+    assert_eq!(read(&[0x31, 0xff]), -1, "no UTF-8");
 }
 
 #[test]

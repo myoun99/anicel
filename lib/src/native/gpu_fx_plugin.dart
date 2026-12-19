@@ -77,6 +77,10 @@ final class GpuFxPlugin implements FxPluginRunner {
     refusal: null,
   );
 
+  /// Whether this build reads a plugin that needs the Anicel [version]
+  /// names ([GpuPlugin.readsAnicel]) — null where it names none.
+  static bool? readsAnicel(String version) => GpuPlugin.readsAnicel(version);
+
   GpuPlugin? _plugin;
   final List<GpuPluginValue> _kinds;
 

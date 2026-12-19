@@ -193,6 +193,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
             "gpu_engine_composited_bytes",
             "gpu_engine_crc32_update",
             "gpu_engine_mix_ground",
+            "gpu_engine_plugin_reads_anicel",
             "gpu_engine_rub_ground",
         ],
     ),

@@ -58,8 +58,12 @@ void main() {
     {'id': 'hard', 'kind': 'checkbox', 'label': 'Hard', 'default': false},
   ]);
 
+  /// [json] as a plugin's file says it, read.
+  FxPluginDescription? read(Object? json) =>
+      FxPluginDescription.fromJson(jsonDecode(jsonEncode(json)));
+
   test('each kind is the app parameter of its kind', () {
-    final description = FxPluginDescription.read(jsonEncode(everyKind))!;
+    final description = read(everyKind)!;
     expect(description.id, 'com.example.every-kind');
     expect(description.version, '2.1.0');
     expect(description.can, ['cpu', 'gpu']);
@@ -95,10 +99,8 @@ void main() {
   });
 
   test('what a project keeps reads back as the same description', () {
-    final first = FxPluginDescription.read(jsonEncode(everyKind))!;
-    final again = FxPluginDescription.fromJson(
-      jsonDecode(jsonEncode(first.toJson())),
-    )!;
+    final first = read(everyKind)!;
+    final again = read(first.toJson())!;
     // What it keeps is what the plugin said — a colour of whole bytes
     // reads back to the very fractions.
     expect(first.toJson(), everyKind);
@@ -122,7 +124,7 @@ void main() {
     }..removeWhere((_, value) => value == null);
 
     final refused = <String, Object?>{
-      'not JSON': '{"spec":',
+      'no object': [plugin([])],
       'another spec': {...plugin([]), 'spec': 1},
       'no gpu among what it can do': {
         ...plugin([]),
@@ -196,10 +198,23 @@ void main() {
       ]),
     };
     for (final MapEntry(key: why, value: json) in refused.entries) {
-      test(why, () {
-        final text = json is String ? json : jsonEncode(json);
-        expect(FxPluginDescription.read(text), isNull);
-      });
+      test(why, () => expect(read(json), isNull));
     }
+  });
+
+  test('the Anicel it needs is asked of any description, and kept by '
+      'none', () {
+    final needing = {...everyKind, 'anicel': '1.0.1'};
+    expect(FxPluginDescription.anicelNeeded(needing), '1.0.1');
+    expect(
+      FxPluginDescription.anicelNeeded({'spec': 9, 'anicel': '1.0.1'}),
+      '1.0.1',
+      reason: 'one this app reads no more of',
+    );
+    expect(FxPluginDescription.anicelNeeded({'anicel': 2}), '2');
+    for (final none in [everyKind, null, '1.0.1', <Object?>[]]) {
+      expect(FxPluginDescription.anicelNeeded(none), isNull);
+    }
+    expect(read(needing)!.toJson(), everyKind);
   });
 }

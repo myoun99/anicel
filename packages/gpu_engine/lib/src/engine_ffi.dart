@@ -2478,6 +2478,11 @@ external Pointer<Plugin> pluginOpen(
   bool cut,
 );
 
+@Native<Int32 Function(Pointer<Uint8>, Size)>(
+  symbol: 'gpu_engine_plugin_reads_anicel',
+)
+external int pluginReadsAnicel(Pointer<Uint8> version, int length);
+
 @Native<Void Function(Pointer<Plugin>)>(symbol: 'gpu_engine_plugin_free')
 external void pluginFree(Pointer<Plugin> plugin);
 

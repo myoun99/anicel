@@ -8154,6 +8154,18 @@ class GpuPlugin {
     )).orRefused,
   );
 
+  /// Whether this build reads a plugin that needs the Anicel [version]
+  /// names — `1.0.1`, as the SDK's `anicel-fx pack` writes it — by the
+  /// SDK's own table; null where [version] names none. No device is asked.
+  static bool? readsAnicel(String version) => using((arena) {
+    final text = utf8.encode(version);
+    return switch (rust.pluginReadsAnicel(_bytes(arena, text), text.length)) {
+      1 => true,
+      0 => false,
+      _ => null,
+    };
+  });
+
   /// The open of [source]'s bytes on [on], as [cut] says.
   static Pointer<rust.Plugin> _opened(
     Pointer<rust.Engine> on,
