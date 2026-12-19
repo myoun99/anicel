@@ -9,6 +9,7 @@ import 'package:anicel/src/ui/session/project_file_door.dart'
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/draw_on_current_frame.dart';
+import '../../helpers/files_written_under.dart';
 import '../../helpers/no_rooms_of_runs.dart';
 
 /// 🚨A SAVE A RUN THAT ENDED LEFT BEHIND IS ASKED ABOUT TILL ITS WORK IS
@@ -52,16 +53,12 @@ void main() {
   /// run's room as it stands, under the name of one that ended — copied, for
   /// this run goes on.
   List<String> askedAboutAfterAKillNow() {
-    final mine = SessionScratch.thisRunsFolder();
-    final ended = '${SessionScratch.rootFolder()}/4313-9';
-    for (final entry in Directory('$mine/Outbox').listSync(recursive: true)) {
-      if (entry is File) {
-        File(
-            '$ended${entry.path.replaceAll(r'\', '/').substring(mine.length)}',
-          )
-          ..createSync(recursive: true)
-          ..writeAsBytesSync(entry.readAsBytesSync());
-      }
+    final mine = Directory('${SessionScratch.thisRunsFolder()}/Outbox');
+    final ended = '${SessionScratch.rootFolder()}/4313-9/Outbox';
+    for (final path in filesWrittenUnder(mine)) {
+      File('$ended/$path')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(File('${mine.path}/$path').readAsBytesSync());
     }
     return [
       for (final path in SessionScratch.takeSavesLeftByRunsThatEnded())
