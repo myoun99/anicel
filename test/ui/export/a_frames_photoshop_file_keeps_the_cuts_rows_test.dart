@@ -166,12 +166,14 @@ void main() {
 
   /// A film of the one cut, its cels drawn: a black dot on 「A」, a blue one
   /// on 「B」, a red one on 「C」, a green one on 「D」 — 「A」's and 「B」's
-  /// one over the other. [mattes] are its rows', by their ids.
+  /// one over the other. [mattes] are its rows', by their ids; the row
+  /// [numbered] names wears a cel number.
   EditorSessionManager film({
     bool effects = true,
     bool posed = false,
     bool clipped = false,
     Map<String, TrackMatte> mattes = const {},
+    String? numbered,
   }) {
     final session = EditorSessionManager(
       initialProject: Project(
@@ -195,7 +197,17 @@ void main() {
                     posed: posed,
                     clipped: clipped,
                   ))
-                    row.copyWith(matte: mattes[row.id.value]),
+                    row.copyWith(
+                      matte: mattes[row.id.value],
+                      effects: [
+                        ...row.effects,
+                        if (row.id.value == numbered)
+                          LayerEffect.defaults(
+                            id: const EffectId('number'),
+                            kind: EffectKind.celNumber,
+                          ),
+                      ],
+                    ),
                 ],
               ),
             ],
@@ -466,6 +478,57 @@ void main() {
         psdSpec(),
       );
       expect(rowNamed(read, 'B').pixels, isNull);
+    });
+  });
+
+  testWidgets('a numbered row\'s matte cuts the row and its letters as the '
+      'one picture they are', (tester) async {
+    await tester.runAsync(() async {
+      final session = film(
+        mattes: const {'b': TrackMatte(row: LayerId('a'))},
+        numbered: 'b',
+      );
+      // 「B」 inked all over, and 「A」 at half all over.
+      for (final (row, rgba) in [
+        ('a', const [0, 0, 0, 128]),
+        ('b', blue),
+      ]) {
+        session.renderCaches.brushFrameStore.storeBakedSurface(
+          session.brushFrameKeyForCut(
+            session.requireActiveCut,
+            LayerId(row),
+            FrameId('$row-1'),
+          ),
+          BitmapSurface(
+            canvasSize: size,
+            tileSize: defaultCelTileSize,
+            tiles: {
+              TileCoord(x: 0, y: 0): BitmapTile(
+                size: defaultCelTileSize,
+                pixels: only({
+                  for (var y = 0; y < size.height; y += 1)
+                    for (var x = 0; x < size.width; x += 1) (x, y): rgba,
+                }),
+              ),
+            },
+          ),
+        );
+      }
+      final (read, _) = await written(session, psdSpec());
+      final row = rowNamed(read, 'B');
+      final pixels = row.pixels!;
+      final paints = <String>{};
+      final shares = <int>{};
+      for (var at = 0; at < pixels.length; at += 4) {
+        paints.add('${pixels[at]},${pixels[at + 1]},${pixels[at + 2]}');
+        shares.add(pixels[at + 3]);
+      }
+      expect(paints.length, greaterThan(1), reason: 'the letters are on it');
+      // ⛔Cut each by itself, the half-cut letters over the half-cut row
+      // lay three quarters.
+      for (final share in shares) {
+        expect(share, closeTo(128, 1));
+      }
     });
   });
 
