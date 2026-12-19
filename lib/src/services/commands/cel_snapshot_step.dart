@@ -94,6 +94,11 @@ mixin CelSnapshotStep
     }
   }
 
+  /// Its two pictures are one — they are all it changes
+  /// ([ChangesOnlyPictures]).
+  @override
+  bool get changedNothing => surfaces?.holdsOnePicture ?? true;
+
   /// The snapshot the step puts back, read as [readAhead] walks it — and
   /// its cel asked whether it may be written, which a snapshot the step
   /// holds whole never reads.

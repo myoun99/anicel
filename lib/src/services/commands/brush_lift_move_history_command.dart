@@ -161,6 +161,13 @@ class BrushLiftMoveHistoryCommand
   @override
   UndoSurfacePair? get surfaces => _surfaces;
 
+  /// The selection it moved is a change of its own, which its undo takes
+  /// back ([regionBefore]).
+  @override
+  bool get changedNothing =>
+      super.changedNothing &&
+      (restoreRegion == null || _regionAfter == regionBefore);
+
   @override
   void execute() {
     if (_landed) {

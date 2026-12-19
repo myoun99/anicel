@@ -79,8 +79,9 @@ abstract interface class ParkableCommand {
 /// 🗣️관제 2026-11-24 (card the-start-of-every-stroke-stalls-on-the-galaxy-
 /// tab ③-1 ㉠): asked by the history alone, of its top step while nothing is
 /// undone and no gesture's line is being written — the one place a step's
-/// after is no other step's before (`HistoryManager._tidyOnceTold`). No
-/// step is made of it.
+/// after is no other step's before (`HistoryManager._onceTold`). No
+/// step is made of it — and a step told it changed nothing at all
+/// ([changedNothing]) goes from the history with it.
 abstract interface class TidiesOnceTold {
   /// When the tiles of this step's after whose ink is still to be told are
   /// told — null where none is.
@@ -89,6 +90,13 @@ abstract interface class TidiesOnceTold {
   /// The told picture taken in its after's place, where its cel still
   /// stands at that after — nothing otherwise.
   void tidyAfter();
+
+  /// Whether the step, its told picture taken ([tidyAfter]), turns out to
+  /// have changed nothing: what it stood on is what it left.
+  ///
+  /// ⛔Asked of the tiles, never of their pixels: a tile the engine alone
+  /// holds says those by waiting for the GPU.
+  bool get changedNothing;
 }
 
 /// What a step works out off the UI thread before it is taken, hearing
@@ -327,6 +335,15 @@ class CompositeCommand
       command.tidyAfter();
     }
   }
+
+  /// Every child did: one that cannot say — a frame made, a note written —
+  /// changed something.
+  @override
+  bool get changedNothing => commands.every(
+    (command) =>
+        command is TidiesOnceTold &&
+        (command as TidiesOnceTold).changedNothing,
+  );
 
   @override
   void execute() {

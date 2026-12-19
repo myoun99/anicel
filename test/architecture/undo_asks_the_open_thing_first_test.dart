@@ -32,10 +32,8 @@ void main() {
 
   test('undo asks the adjust, the polygon, the box, the photo held and the '
       'text held, then the document', () {
-    final undo = sourceBodyOf(
-      File(verbs).readAsStringSync(),
-      'VoidCallback? _undo()',
-    );
+    final source = File(verbs).readAsStringSync();
+    final undo = sourceBodyOf(source, 'VoidCallback? _undoOfWhatIsOpen()');
     const adjust = 'session.canvasAdjust.canStepBack';
     // ↩️F-380: the trace is asked of every canvas's (`CanvasTraces`) — a
     // viewer keeps one of its own — where it was the window's channel's.
@@ -43,7 +41,7 @@ void main() {
     const transform = 'selection.canUndoTransformStep';
     const photo = 'session.sheetPhotoHold.canStepBack';
     const text = 'text.canStepBack';
-    final document = undo.indexOf('session.canUndo');
+    _documentComesLast(source, 'undo');
 
     // ⚠️THE QUESTION IS THE WHOLE CONDITION, not a term inside one. ↩️This
     // pin read positions alone and a mutant that wrote `if (false && …)`
@@ -55,7 +53,6 @@ void main() {
         reason: '$question decides on its own answer, ungated',
       );
     }
-    expect(document, isNonNegative, reason: 'the document is the fallback');
     expect(
       undo.indexOf(polygon),
       greaterThan(undo.indexOf(adjust)),
@@ -68,31 +65,16 @@ void main() {
       greaterThan(undo.indexOf(polygon)),
       reason: 'the polygon is the newer thing on screen and keeps its place',
     );
-    for (final open in const [transform, photo, text]) {
-      expect(
-        document,
-        greaterThan(undo.indexOf(open)),
-        reason:
-            '⛔the document is LAST. Asked first it would land the session '
-            'and undo somebody else\'s edit while the user was still '
-            'transforming',
-      );
-    }
   });
 
   test('redo is the same shape, and says so by asking the trace first', () {
-    final redo = sourceBodyOf(
-      File(verbs).readAsStringSync(),
-      'VoidCallback? _redo()',
-    );
+    final source = File(verbs).readAsStringSync();
+    final redo = sourceBodyOf(source, 'VoidCallback? _redoOfWhatIsOpen()');
     expect(
       redo,
       matches(RegExp(r'if \(traces\.toRedo case final trace\?\) \{')),
     );
-    expect(
-      redo.indexOf('traces.toRedo'),
-      lessThan(redo.indexOf('session.canRedo')),
-    );
+    _documentComesLast(source, 'redo');
   });
 
   test('🚨every door opens the verb — nothing else undoes the document', () {
@@ -122,6 +104,24 @@ void main() {
     expect(_documentHistory.hasMatch('history.canUndo'), isFalse);
     expect(_documentHistory.hasMatch('session.canUndo'), isFalse);
   });
+}
+
+/// ⛔The document is LAST. Asked first it would land the session and undo
+/// somebody else's edit while the user was still transforming — so [verb] is
+/// what is open, and the document only where nothing is. ↩️One body asked all
+/// of them, and this read where in it each stood.
+void _documentComesLast(String source, String verb) {
+  final can = 'can${verb[0].toUpperCase()}${verb.substring(1)}';
+  expect(
+    source.replaceAll(RegExp(r'\s+'), ' '),
+    contains(
+      'VoidCallback? _$verb() => _${verb}OfWhatIsOpen() ?? (session.$can ? ',
+    ),
+  );
+  expect(
+    sourceBodyOf(source, 'VoidCallback? _${verb}OfWhatIsOpen()'),
+    isNot(contains('session.$can')),
+  );
 }
 
 /// A reach for the session's own undo or redo.
