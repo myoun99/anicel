@@ -15,6 +15,10 @@ after the reset, in a picture's snapshot).
   (DisplayListToTexture): Picture.toImage ends in the error and
   Picture.toImageSync in the image that says "Failed to create snapshot."
   which Flutter has for one that could not be made.
+- The Windows embedder says it carries this
+  (FlutterDesktopOutlivesALostGLContext), for the app to find by name at run
+  time: with a stock engine it draws nothing to ask whether a context still
+  stands, for the draw itself would end it.
 
 Stands on no other patch, and 0003 on none of it: where the context is
 made anew the passes after it encode again.
@@ -299,3 +303,37 @@ index 270f295..e8fa0d7 100644
    virtual bool AddTrackingFence(const std::shared_ptr<Texture>& texture) const;
  
    virtual std::shared_ptr<const IdleWaiter> GetIdleWaiter() const;
+diff --git a/engine/src/flutter/shell/platform/windows/flutter_windows.cc b/engine/src/flutter/shell/platform/windows/flutter_windows.cc
+index 616fcba..1cc2da3 100644
+--- a/engine/src/flutter/shell/platform/windows/flutter_windows.cc
++++ b/engine/src/flutter/shell/platform/windows/flutter_windows.cc
+@@ -375,6 +375,12 @@ UINT FlutterDesktopGetDpiForMonitor(HMONITOR monitor) {
+   return flutter::GetDpiForMonitor(monitor);
+ }
+ 
++// ANICEL — not Flutter's (patch 0014): impeller's GLES passes and the
++// reactor count what could not be encoded.
++bool FlutterDesktopOutlivesALostGLContext(void) {
++  return true;
++}
++
+ void FlutterDesktopResyncOutputStreams() {
+   FILE* unused;
+   if (freopen_s(&unused, "CONOUT$", "w", stdout)) {
+diff --git a/engine/src/flutter/shell/platform/windows/public/flutter_windows.h b/engine/src/flutter/shell/platform/windows/public/flutter_windows.h
+index 2194cca..a757c39 100644
+--- a/engine/src/flutter/shell/platform/windows/public/flutter_windows.h
++++ b/engine/src/flutter/shell/platform/windows/public/flutter_windows.h
+@@ -396,6 +396,12 @@ FLUTTER_EXPORT UINT FlutterDesktopGetDpiForHWND(HWND hwnd);
+ // See FlutterDesktopGetDpiForHWND for more information.
+ FLUTTER_EXPORT UINT FlutterDesktopGetDpiForMonitor(HMONITOR monitor);
+ 
++// ANICEL — not Flutter's (patch 0014). Whether a GL pass that cannot be
++// encoded — its context lost with the GPU — ends its picture alone, and not
++// the process. The app asks for it by name at run time: a stock engine has
++// no such export, and nothing is drawn there to ask whether a context stands.
++FLUTTER_EXPORT bool FlutterDesktopOutlivesALostGLContext(void);
++
+ // Reopens stdout and stderr and resysncs the standard library output streams.
+ // Should be called if output is being directed somewhere in the runner process
+ // (e.g., after an AllocConsole call).

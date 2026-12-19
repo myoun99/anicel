@@ -89,6 +89,26 @@ void main() {
     );
   });
 
+  test('🎯the engine says by name that it carries this, and the stock one '
+      'has no such name', () {
+    const windows = 'engine/src/flutter/shell/platform/windows';
+    expect(
+      changed('$windows/public/flutter_windows.h', '+'),
+      contains(
+        'FLUTTER_EXPORT bool FlutterDesktopOutlivesALostGLContext(void);',
+      ),
+    );
+    expect(
+      changed('$windows/flutter_windows.cc', '+'),
+      matches(
+        RegExp(
+          r'bool FlutterDesktopOutlivesALostGLContext\(void\) \{\s*'
+          r'return true;',
+        ),
+      ),
+    );
+  });
+
   test('the engine\'s own tests ask it of a context that makes nothing', () {
     expect(
       changed('$gles/render_pass_gles_unittests.cc', '+'),
