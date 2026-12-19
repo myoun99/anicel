@@ -10,10 +10,9 @@
 // and the embedding and each ABI's library are put on the patched engine's
 // own version here, 1.0.0-<engine.stamp>-anicel.<patch>.
 //
-// 🚨EVERY ABI A BUILD SHIPS, OR NONE: the plugin clears the app's abiFilters
-// and ships every ABI it targets (FlutterPlugin.kt configureAbiWithoutSplits
-// — `flutter build` targets armeabi-v7a, arm64-v8a and x86_64 unless told
-// otherwise), and the patched embedding calls a native the stock library has
+// 🚨EVERY ABI A BUILD SHIPS, OR NONE: `flutter build` targets armeabi-v7a,
+// arm64-v8a and x86_64 unless told otherwise (a release is told the ABIs of
+// android/abis), and the patched embedding calls a native the stock library has
 // not got. 🔬공통 2026-11-24 01:2x: fb3a4010b's `flutter build apk --release`
 // shipped arm64-v8a patched and the other two stock under the patched
 // embedding. So a mode whose embedding is laid takes each ABI's library from

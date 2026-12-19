@@ -47,9 +47,10 @@ dex_of() {
 }
 
 # pack <out> <dex dir in it> <lib dir in it> <dex>
-#   <abi=patched|0008|0007|0006|stock>…
+#   <abi=patched|0008|0007|0006|stock|dependency>…
 # — patched is 0006 · 0007 · 0008 · 0009's native; the stock one holds
-# `readSignal`, as the stock engine's strings do.
+# `readSignal`, as the stock engine's strings do; a dependency's library
+# stands in its ABI's folder with no libflutter.so beside it.
 pack() {
   local out=$1 dexdir=$2 libdir=$3 dex=$4
   local tree="$scratch/tree_$(basename "$1")"
@@ -62,6 +63,8 @@ pack() {
     patched)
       printf 'ELF io/flutter/view/TextureRegistry$HardwareBufferConsumer\0acquireLatestHardwareBuffer\0hardwareBufferReadSignal\0anicel 0008: GL reads are told by fences\0anicel 0009: a snapshot waits for a surface to draw it\0' \
         > "$tree/$libdir/${abi%%=*}/libflutter.so" ;;
+    dependency)
+      printf 'ELF jni\0' > "$tree/$libdir/${abi%%=*}/libdartjni.so" ;;
     0008)
       printf 'ELF io/flutter/view/TextureRegistry$HardwareBufferConsumer\0acquireLatestHardwareBuffer\0hardwareBufferReadSignal\0anicel 0008: GL reads are told by fences\0' \
         > "$tree/$libdir/${abi%%=*}/libflutter.so" ;;
@@ -151,9 +154,9 @@ passed=$((passed + 1))
 
 # 2 — a bundle keeps its dex and natives under base/: every ABI is read.
 pack "$scratch/good.aab" base/dex base/lib "$scratch/good.dex" \
-  arm64-v8a=patched armeabi-v7a=patched x86_64=patched
+  arm64-v8a=patched x86_64=patched
 said=$(bash "$check" "$scratch/good.aab" 2>&1) || fail "a good bundle was refused: $said"
-echo "$said" | grep -q 'in arm64-v8a armeabi-v7a x86_64$' ||
+echo "$said" | grep -q 'in arm64-v8a x86_64$' ||
   fail "a bundle's ABIs are not all read: $said"
 passed=$((passed + 1))
 
@@ -210,17 +213,17 @@ passed=$((passed + 1))
 
 # 6 — one ABI on the stock native fails by that ABI, and only it.
 pack "$scratch/mixed.aab" base/dex base/lib "$scratch/good.dex" \
-  arm64-v8a=patched armeabi-v7a=stock x86_64=patched
+  arm64-v8a=patched x86_64=stock
 said=$(bash "$check" "$scratch/mixed.aab" 2>&1) && fail "a stock ABI passed"
 [ "$(echo "$said" | grep -c 'carries no patch')" -eq 1 ] &&
-  echo "$said" | grep -q "armeabi-v7a's libflutter.so carries no patch 0006 0007 0008 0009" ||
+  echo "$said" | grep -q "x86_64's libflutter.so carries no patch 0006 0007 0008 0009" ||
   fail "the stock ABI is not named alone: $said"
 passed=$((passed + 1))
 
 # 6b — one ABI on 0006's native alone, the lay mixed: named by that ABI and
 # the patch it lacks (관제 2026-11-24 03:1x).
 pack "$scratch/mixed_0006.aab" base/dex base/lib "$scratch/good.dex" \
-  arm64-v8a=patched armeabi-v7a=patched x86_64=0006
+  arm64-v8a=patched x86_64=0006
 said=$(bash "$check" "$scratch/mixed_0006.aab" 2>&1) && fail "an ABI of 0006 alone passed"
 [ "$(echo "$said" | grep -c 'carries no patch')" -eq 1 ] &&
   echo "$said" | grep -q "x86_64's libflutter.so carries no patch 0007 0008 0009$" ||
@@ -230,10 +233,10 @@ passed=$((passed + 1))
 # 6c — one ABI on 0007's native, from before the GL texture told its reads:
 # named by that ABI and the two after it.
 pack "$scratch/mixed_0007.aab" base/dex base/lib "$scratch/good.dex" \
-  arm64-v8a=patched armeabi-v7a=0007 x86_64=patched
+  arm64-v8a=patched x86_64=0007
 said=$(bash "$check" "$scratch/mixed_0007.aab" 2>&1) && fail "an ABI of 0007 passed"
 [ "$(echo "$said" | grep -c 'carries no patch')" -eq 1 ] &&
-  echo "$said" | grep -q "armeabi-v7a's libflutter.so carries no patch 0008 0009$" ||
+  echo "$said" | grep -q "x86_64's libflutter.so carries no patch 0008 0009$" ||
   fail "the ABI of 0007 is not named alone: $said"
 passed=$((passed + 1))
 
@@ -241,7 +244,7 @@ passed=$((passed + 1))
 # surface (1103's crash, board a-picker-over-the-app-crashes-the-gles-raster-
 # on-1103): named by that ABI and 0009 alone.
 pack "$scratch/mixed_0008.aab" base/dex base/lib "$scratch/good.dex" \
-  arm64-v8a=0008 armeabi-v7a=patched x86_64=patched
+  arm64-v8a=0008 x86_64=patched
 said=$(bash "$check" "$scratch/mixed_0008.aab" 2>&1) && fail "an ABI of 0008 passed"
 [ "$(echo "$said" | grep -c 'carries no patch')" -eq 1 ] &&
   echo "$said" | grep -q "arm64-v8a's libflutter.so carries no patch 0009$" ||
@@ -253,5 +256,21 @@ pack "$scratch/nolib.apk" . lib "$scratch/good.dex"
 said=$(bash "$check" "$scratch/nolib.apk" 2>&1) && fail "a release with no native passed"
 echo "$said" | grep -q 'no libflutter.so' || fail "the missing native is not named: $said"
 passed=$((passed + 1))
+
+# 8 — an ABI the app does not ship for (android/abis) is refused by name,
+# in a bundle and in an apk: whole, as 1.0.0 went out, and by a dependency's
+# library alone, which no libflutter.so gives away.
+for kind in patched dependency; do
+  pack "$scratch/old_$kind.aab" base/dex base/lib "$scratch/good.dex" \
+    arm64-v8a=patched armeabi-v7a=$kind x86_64=patched
+  pack "$scratch/old_$kind.apk" . lib "$scratch/good.dex" \
+    arm64-v8a=patched armeabi-v7a=$kind x86_64=patched
+  for old in "$scratch/old_$kind.aab" "$scratch/old_$kind.apk"; do
+    said=$(bash "$check" "$old" 2>&1) && fail "a 32-bit $kind folder passed"
+    [ "$said" = "check_android_release: armeabi-v7a is in the release, and the app ships for arm64-v8a x86_64 alone" ] ||
+      fail "the 32-bit $kind folder is not named alone: $said"
+    passed=$((passed + 1))
+  done
+done
 
 echo "check_android_release_test: $passed passed"

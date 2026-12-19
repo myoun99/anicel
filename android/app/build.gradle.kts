@@ -46,11 +46,23 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
 
-        // B1 (R24): arm64 first — the shipping tablet ABI (↩️the C engine's
-        // pthread pool and scalar kernels were NDK-compile-verified for it,
-        // till they went — C ABI 80).
+        // 유저 2026-11-05 (gpu-engine-feasibility-Q2, 「요새 32비트인게 있나?
+        // … 옛날껀 끊어도되」): the app ships for 64-bit devices only. The ABIs
+        // are android/abis' one line, read here, by tool/release_build.sh
+        // (what is compiled) and by check_android_release.sh (what came out).
+        //
+        // ⚠️CLEARED FIRST: the Flutter plugin, applied above, has already put
+        // its own three here (FlutterPlugin.kt configureAbiWithoutSplits).
+        // ↩️Until 1.0.1 this line only ADDED arm64-v8a to them, which changed
+        // nothing, and 1.0.0 went out with 61 MB of armeabi-v7a.
+        //
+        // ⚠️AND NEEDED BESIDE THE BUILD'S --target-platform: that leaves out
+        // Flutter's own 32-bit libraries, and a dependency's would still be
+        // packed (package:jni's libdartjni.so) — Play reads the ABIs off the
+        // folders, so it would offer a 32-bit device an app with no engine.
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            abiFilters.clear()
+            abiFilters += file("../abis").readText().trim().split(" ")
         }
     }
 
