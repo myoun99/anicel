@@ -1,7 +1,7 @@
 //! What the GPU tests share.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard, TryLockError};
+use std::sync::{Once, OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard, TryLockError};
 
 use crate::device::Engine;
 use crate::kernels::composite::TileAt;
@@ -14,7 +14,22 @@ pub use ledger::assert_pinned;
 /// engines of their own went red in a land gate run twice as long as the
 /// one before, saying only that they needed an adapter.
 fn an_engine(engine: Option<Engine>) -> Engine {
+    static SAYS_WHY: Once = Once::new();
+    SAYS_WHY.call_once(a_panic_says_why);
     engine.unwrap_or_else(|| panic!("these tests need a GPU adapter: {}", crate::last_error()))
+}
+
+/// Has a panic in this process say its thread's last error of the engine
+/// after its own words ([`crate::fail`]): most tests ask a call by
+/// `expect`, which says what was asked and not why it was refused. 🔬관제
+/// 12-19 22:16: a landing's crate run was red by `expect("run")` alone,
+/// and nothing of it said why.
+fn a_panic_says_why() {
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        before(panic);
+        eprintln!("the engine's last error on this thread: {:?}", crate::last_error());
+    }));
 }
 
 /// The engine on the platform's first adapter, opened once for the whole
