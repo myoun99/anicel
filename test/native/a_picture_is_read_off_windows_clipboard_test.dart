@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/native/os_clipboard.dart';
+import 'package:anicel/src/services/media/dib_picture.dart';
 import 'package:anicel/src/services/media/package_picture.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -146,6 +147,37 @@ void main() {
     expect(clipboard.change, first);
     copyToTheClipboard({cfDib: redOverBlue});
     expect(clipboard.change, isNot(first));
+  });
+
+  test('🚨what the app puts there is read back whole, and is its own: a PNG '
+      'with what is clear, and a bitmap over white beside it', () async {
+    final clipboard = WindowsOsClipboard();
+    copyToTheClipboard({cfText: Uint8List.fromList([65, 0])});
+    expect(clipboard.ownChange, isNull);
+
+    // Two by two: red, half blue; clear, black.
+    const pixels = [
+      255, 0, 0, 255, 0, 0, 255, 128, //
+      0, 0, 0, 0, 0, 0, 0, 255,
+    ];
+    await clipboard.put(
+      (rgba: Uint8List.fromList(pixels), width: 2, height: 2),
+    );
+
+    expect(clipboard.change, clipboard.ownChange);
+    expect(clipboardHas(cfText), isFalse, reason: 'in place of what was there');
+    expect(await pixelsRead(clipboard), pixels);
+    final bitmap = clipboardBytesOf(cfDib);
+    expect(
+      readFramesByPackage(bmpFileOfDib(bitmap)).single.rgba,
+      [
+        255, 0, 0, 255, 127, 127, 255, 255, //
+        255, 255, 255, 255, 0, 0, 0, 255,
+      ],
+    );
+
+    copyToTheClipboard({cfDib: redOverBlue});
+    expect(clipboard.change, isNot(clipboard.ownChange));
   });
 
   test('read on a worker, where the app reads it', () async {

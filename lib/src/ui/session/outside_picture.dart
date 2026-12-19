@@ -18,9 +18,13 @@ class OutsidePicture {
   /// copy there is.
   int? _letGoAt;
 
+  /// ⚠️Never the app's own picture, which it put there for the others
+  /// (`OutgoingPicture`): the hands hold their copies themselves.
   bool get inHand {
     final clipboard = OsClipboard.here;
-    return clipboard.hasPicture && clipboard.change != _letGoAt;
+    return clipboard.hasPicture &&
+        clipboard.change != _letGoAt &&
+        clipboard.change != clipboard.ownChange;
   }
 
   void letGo() => _letGoAt = OsClipboard.here.change;

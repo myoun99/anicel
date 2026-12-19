@@ -56,6 +56,44 @@ Uint8List bmpFileOfDib(Uint8List dib) {
       .takeBytes();
 }
 
+/// [rgba] — straight, top-down — as a PNG file of four channels.
+Uint8List pngOfStraightRgba(Uint8List rgba, int width, int height) =>
+    encodeStillPng(
+      width: width,
+      height: height,
+      colourType: pngRgba,
+      imageData: pngDeflated(pngUnfiltered(rgba, width * 4)),
+    );
+
+/// [rgba] — straight, top-down — as a DIB over white: for the programs that
+/// take no PNG off the clipboard, what is clear shows as paper. Its fourth
+/// byte is full, for the ones that read that as how solid a pixel is.
+Uint8List dibOverWhite(Uint8List rgba, int width, int height) {
+  final dib = Uint8List(40 + width * height * 4);
+  ByteData.sublistView(dib)
+    ..setUint32(0, 40, Endian.little)
+    ..setInt32(4, width, Endian.little)
+    ..setInt32(8, height, Endian.little)
+    ..setUint16(12, 1, Endian.little)
+    ..setUint16(14, 32, Endian.little);
+  // A bitmap's rows go from the bottom up.
+  for (var row = 0; row < height; row += 1) {
+    var to = 40 + (height - 1 - row) * width * 4;
+    var from = row * width * 4;
+    for (var column = 0; column < width; column += 1) {
+      final alpha = rgba[from + 3];
+      final paper = 255 * (255 - alpha);
+      dib[to] = (rgba[from + 2] * alpha + paper + 127) ~/ 255;
+      dib[to + 1] = (rgba[from + 1] * alpha + paper + 127) ~/ 255;
+      dib[to + 2] = (rgba[from] * alpha + paper + 127) ~/ 255;
+      dib[to + 3] = 255;
+      to += 4;
+      from += 4;
+    }
+  }
+  return dib;
+}
+
 /// `BI_BITFIELDS` · `BI_ALPHABITFIELDS` (wingdi.h).
 const int _bitfields = 3;
 const int _alphaBitfields = 6;

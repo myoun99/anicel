@@ -48,6 +48,31 @@ bool windowsClipboardHasPicture() {
   }
 }
 
+/// Puts one copy on the Windows clipboard: [png], a PNG file, and [dib], the
+/// bitmap for the programs that take none — and answers the clipboard's
+/// number for it ([windowsClipboardChange]). Null where it would not open
+/// ([_openTries]) or would not take them.
+///
+/// A worker's to run, as [readWindowsClipboardPicture] is.
+int? putPictureOnWindowsClipboard({
+  required Uint8List png,
+  required Uint8List dib,
+}) {
+  final clipboard = _clipboard;
+  if (clipboard == null || !clipboard.opened()) {
+    return null;
+  }
+  try {
+    clipboard.empty();
+    if (!clipboard.put(clipboard.png, png) || !clipboard.put(_cfDib, dib)) {
+      return null;
+    }
+  } finally {
+    clipboard.close();
+  }
+  return clipboard.change();
+}
+
 /// `CF_DIB` (winuser.h).
 const int _cfDib = 8;
 
@@ -84,6 +109,24 @@ final class _WindowsClipboard {
       close = user32.lookupFunction<Int32 Function(), int Function()>(
         'CloseClipboard',
       ),
+      empty = user32.lookupFunction<Int32 Function(), int Function()>(
+        'EmptyClipboard',
+      ),
+      _setData = user32
+          .lookupFunction<
+            Pointer<Void> Function(Uint32, Pointer<Void>),
+            Pointer<Void> Function(int, Pointer<Void>)
+          >('SetClipboardData'),
+      _allocate = kernel32
+          .lookupFunction<
+            Pointer<Void> Function(Uint32, Size),
+            Pointer<Void> Function(int, int)
+          >('GlobalAlloc'),
+      _free = kernel32
+          .lookupFunction<
+            Pointer<Void> Function(Pointer<Void>),
+            Pointer<Void> Function(Pointer<Void>)
+          >('GlobalFree'),
       _dataOf = user32
           .lookupFunction<
             Pointer<Void> Function(Uint32),
@@ -116,6 +159,10 @@ final class _WindowsClipboard {
 
   final int Function(Pointer<Void> window) _open;
   final int Function() close;
+  final int Function() empty;
+  final Pointer<Void> Function(int format, Pointer<Void> held) _setData;
+  final Pointer<Void> Function(int how, int bytes) _allocate;
+  final Pointer<Void> Function(Pointer<Void> held) _free;
   final Pointer<Void> Function(int format) _dataOf;
   final Pointer<Uint8> Function(Pointer<Void> held) _lock;
   final int Function(Pointer<Void> held) _unlock;
@@ -146,6 +193,26 @@ final class _WindowsClipboard {
     }
     return false;
   }
+
+  /// Puts [bytes] on the open clipboard as [format]; whether it took them.
+  /// What it took is its own to free.
+  bool put(int format, Uint8List bytes) {
+    final held = _allocate(_moveable, bytes.length);
+    final at = held == nullptr ? nullptr : _lock(held);
+    if (at == nullptr) {
+      return false;
+    }
+    at.asTypedList(bytes.length).setAll(0, bytes);
+    _unlock(held);
+    final took = _setData(format, held) != nullptr;
+    if (!took) {
+      _free(held);
+    }
+    return took;
+  }
+
+  /// `GMEM_MOVEABLE` (winbase.h): the memory a clipboard takes.
+  static const int _moveable = 2;
 
   /// What stands on the open clipboard as [format], copied out — the memory
   /// is the clipboard's.

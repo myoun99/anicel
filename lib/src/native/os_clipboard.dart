@@ -47,10 +47,29 @@ abstract class OsClipboard extends ChangeNotifier {
   Future<Uint8List> takePicture() async =>
       await readPicture() ?? (throw const ClipboardGaveNoPicture());
 
+  /// The clipboard's number where what is on it is this app's own ([put]) —
+  /// null where it put nothing yet.
+  int? get ownChange => _ownChange;
+  int? _ownChange;
+
+  /// Puts [picture] on it for the other programs, in place of what is there.
+  ///
+  /// Nothing is said where the OS would not take it: the person copied it
+  /// for this app, which has it.
+  Future<void> put(StraightPicture picture) async =>
+      _ownChange = await putPicture(picture) ?? _ownChange;
+
+  /// [put]'s write: the clipboard's number for it, null where it took none.
+  @protected
+  Future<int?> putPicture(StraightPicture picture);
+
   /// [takePicture]'s read: null where there was none.
   @protected
   Future<Uint8List?> readPicture();
 }
+
+/// A picture's pixels: straight RGBA, top-down, row after row.
+typedef StraightPicture = ({Uint8List rgba, int width, int height});
 
 /// The OS's clipboard gave no picture, asked for the one it said it had: it
 /// was copied over between the press and the read, or another program would
@@ -86,6 +105,17 @@ class WindowsOsClipboard extends OsClipboard {
       (:final bytes, png: false) => pngOfDib(bytes),
     },
   );
+
+  @override
+  Future<int?> putPicture(StraightPicture picture) {
+    final (:rgba, :width, :height) = picture;
+    return onAWorker(
+      () => putPictureOnWindowsClipboard(
+        png: pngOfStraightRgba(rgba, width, height),
+        dib: dibOverWhite(rgba, width, height),
+      ),
+    );
+  }
 }
 
 /// Where the runner says the OS's clipboard changed, spelled again in
@@ -102,4 +132,7 @@ class _NoOsClipboard extends OsClipboard {
 
   @override
   Future<Uint8List?> readPicture() async => null;
+
+  @override
+  Future<int?> putPicture(StraightPicture picture) async => null;
 }

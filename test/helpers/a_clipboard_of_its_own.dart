@@ -45,6 +45,27 @@ void copyToTheClipboard(Map<int, Uint8List> formats) {
   }
 }
 
+/// Whether something stands on the clipboard as [format].
+bool clipboardHas(int format) => _isFormatAvailable(format) != 0;
+
+/// What stands on the clipboard as [format].
+Uint8List clipboardBytesOf(int format) {
+  if (_openClipboard(nullptr) == 0) {
+    throw StateError('the clipboard did not open');
+  }
+  try {
+    final held = _getClipboardData(format);
+    final at = _globalLock(held);
+    try {
+      return Uint8List.fromList(at.asTypedList(_globalSize(held)));
+    } finally {
+      _globalUnlock(held);
+    }
+  } finally {
+    _closeClipboard();
+  }
+}
+
 /// The number Windows hands out for the format named [name].
 int clipboardFormatNamed(String name) =>
     using((arena) => _registerFormat(name.toNativeUtf16(allocator: arena)));
@@ -90,6 +111,20 @@ final _setClipboardData = _user32
       Pointer<Void> Function(Uint32, Pointer<Void>),
       Pointer<Void> Function(int, Pointer<Void>)
     >('SetClipboardData');
+final _isFormatAvailable = _user32
+    .lookupFunction<Int32 Function(Uint32), int Function(int)>(
+      'IsClipboardFormatAvailable',
+    );
+final _getClipboardData = _user32
+    .lookupFunction<
+      Pointer<Void> Function(Uint32),
+      Pointer<Void> Function(int)
+    >('GetClipboardData');
+final _globalSize = _kernel32
+    .lookupFunction<
+      Size Function(Pointer<Void>),
+      int Function(Pointer<Void>)
+    >('GlobalSize');
 final _registerFormat = _user32
     .lookupFunction<
       Uint32 Function(Pointer<Utf16>),

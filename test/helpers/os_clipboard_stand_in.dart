@@ -37,6 +37,20 @@ class OsClipboardStandIn extends OsClipboard {
     notifyListeners();
   }
 
+  /// What this app put on it last, for the others.
+  StraightPicture? givenOut;
+
+  /// What the clipboard waits for before it takes what it is given.
+  Future<void>? takesAfter;
+
+  @override
+  Future<int?> putPicture(StraightPicture picture) async {
+    await takesAfter;
+    givenOut = picture;
+    _take(Uint8List(1));
+    return change;
+  }
+
   @override
   Future<Uint8List?> readPicture() async => letsGoOfNothing ? null : _picture;
 }
