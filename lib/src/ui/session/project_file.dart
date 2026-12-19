@@ -1050,6 +1050,11 @@ class ProjectFile {
   /// way out; nothing may save it again.
   bool _discardedUnsavedWork = false;
 
+  /// Whether this session's work is done with: in a file that still stands,
+  /// or thrown away by the person ([discardUnsavedWork]) — what a session
+  /// let go of by anything but a close is not.
+  bool get workIsSettled => _discardedUnsavedWork || !wouldLoseWork();
+
   /// [filePath] IS the project now, holding the media entries [mediaInFile],
   /// the font entries [fontsInFile] ([_fontsInFile])
   /// and every edit up to [cleanAsOf] — the tail BOTH writers share: the

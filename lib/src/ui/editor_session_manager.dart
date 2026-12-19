@@ -12,6 +12,7 @@ import '../services/sheet_form_library.dart';
 import '../services/persistence/failed_save_copies.dart';
 import '../services/persistence/media_staging_store.dart';
 import '../services/persistence/open_project_file.dart';
+import '../services/persistence/session_scratch.dart';
 import '../services/media/sheet_photo_edits.dart';
 import '../services/project_lookup.dart'
     show
@@ -2120,13 +2121,22 @@ class EditorSessionManager extends ChangeNotifier
   /// clean cels read from (a copy a save moved them onto). The process holds
   /// a file per open project (I-7), and a tab that closed has no reason to
   /// keep its file undeletable.
+  ///
+  /// A save a run that ended left behind goes with it, its work saved
+  /// elsewhere or thrown away ([ProjectFile.workIsSettled]): no launch asks
+  /// about it again. ⛔Not where nothing was settled — a tab that never
+  /// showed, an app torn down unasked — for there it is still the work.
   void _letGoOfTheFilesItHolds() {
     final files = {
       ?projectFile.path,
       for (final store in renderCaches.celStores) ...store.filesReadFrom,
     };
+    final settled = projectFile.workIsSettled;
     for (final path in files) {
       OpenProjectFile.instance.releaseFor(path);
+      if (settled && SessionScratch.isLeftSave(path)) {
+        SessionScratch.discardLeftSave(path);
+      }
     }
   }
 

@@ -1160,6 +1160,13 @@ class ProjectFileDoor {
     if (left == null || namesTheSameFile(left, filePath)) {
       return;
     }
+    if (SessionScratch.isLeftSave(left)) {
+      // The app's own copy of what is saved now: asked about by no launch,
+      // and gone once nothing reads it.
+      SessionScratch.leftSaveIsPlaced(left);
+      AnicelFileService.retireWhenUnread(left, _stores);
+      return;
+    }
     for (final store in _stores) {
       for (final path in store.filesReadFrom) {
         if (namesTheSameFile(path, left)) {

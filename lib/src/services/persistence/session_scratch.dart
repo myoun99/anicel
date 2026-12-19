@@ -136,11 +136,18 @@ class SessionScratch {
   /// Whether [path] is a copy [freshOpenedCopy] placed — one that goes
   /// with this run, so nothing may point at it past the run, and whose
   /// folder's name is a moment and not the person's.
-  static bool isOpenedCopy(String path) {
-    final room = '${thisRunsFolder()}/Opened'.replaceAll(r'\', '/');
+  static bool isOpenedCopy(String path) => _placeIn('Opened', path) != null;
+
+  /// The folder and the file [path] names where it is a file in a folder of
+  /// its own in [room] of this run's, or null.
+  static List<String>? _placeIn(String room, String path) {
+    final within = '${thisRunsFolder()}/$room'.replaceAll(r'\', '/');
     final spelled = path.replaceAll(r'\', '/');
-    return spelled.startsWith('$room/') &&
-        spelled.substring(room.length + 1).split('/').length == 2;
+    if (!spelled.startsWith('$within/')) {
+      return null;
+    }
+    final place = spelled.substring(within.length + 1).split('/');
+    return place.length == 2 ? place : null;
   }
 
   /// [path] read and no longer wanted: when it is an opened copy
@@ -337,6 +344,9 @@ class SessionScratch {
   /// that had cooled, a part of a drawing; this is a whole project file,
   /// written before the window opened.
   ///
+  /// ⛔Nor one a save has placed since ([leftSaveIsPlaced]): its work is in
+  /// a file the user chose, and goes with its room.
+  ///
   /// ⛔Only project files: what an export staged there is an output with no
   /// project to open, and goes with its room as before. Moved, not copied:
   /// a second copy is what 「사본 남으면 진짜 용서안할게」 forbids, and
@@ -350,11 +360,13 @@ class SessionScratch {
       }
       for (final left in outbox.listSync(recursive: true)) {
         if (left is! File ||
-            !left.path.toLowerCase().endsWith(anicelProjectSuffix)) {
+            !left.path.toLowerCase().endsWith(anicelProjectSuffix) ||
+            File(_placedNoteOf(left.path)).existsSync()) {
           continue;
         }
         final room = Directory(
-          '${outboxFolder()}/left-${DateTime.now().microsecondsSinceEpoch}'
+          '${outboxFolder()}/$_leftRoomPrefix'
+          '${DateTime.now().microsecondsSinceEpoch}'
           '-${taken.length}',
         )..createSync(recursive: true);
         final name = left.uri.pathSegments.last;
@@ -375,6 +387,36 @@ class SessionScratch {
   static void discardLeftSave(String path) {
     _deleteFolder(File(path).parent);
   }
+
+  /// Whether [path] is one of [takeSavesLeftByRunsThatEnded]'s, in the room
+  /// this run moved it into.
+  static bool isLeftSave(String path) =>
+      _placeIn('Outbox', path)?.first.startsWith(_leftRoomPrefix) ?? false;
+
+  /// What the room a left save is moved into is named with.
+  static const String _leftRoomPrefix = 'left-';
+
+  /// The work in [path], a left save ([isLeftSave]), stands in a file the
+  /// user placed: no launch asks about it any more.
+  ///
+  /// 🚨NOTED, NOT DELETED. Where the picker places the archive (iOS,
+  /// Android) the session's cels go on reading out of the left save till the
+  /// next save (`ProjectFileDoor.adoptPlacedArchive` repoints none), and a
+  /// run killed in between left it there to be asked about, though it was
+  /// saved: 「예」 opened the work as it was before that save (검증/메인PC
+  /// 2026-12-19, card a-recovered-save-is-asked-about-again-after-it-was-
+  /// saved). The file itself goes once nothing reads it
+  /// (`AnicelFileService.retireWhenUnread`).
+  static void leftSaveIsPlaced(String path) {
+    try {
+      File(_placedNoteOf(path)).writeAsStringSync('');
+    } on FileSystemException {
+      // No room for a note: the file is asked about once more at worst.
+    }
+  }
+
+  /// The note beside the left save at [path] that says a save placed it.
+  static String _placedNoteOf(String path) => '${File(path).parent.path}/placed';
 
   static Iterable<Directory> _foldersOfRunsThatEnded() sync* {
     final root = Directory(rootFolder());
