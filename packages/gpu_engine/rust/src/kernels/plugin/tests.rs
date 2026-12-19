@@ -4,6 +4,7 @@
 //! same counted module — the CPU's is the run the chain's plan asks the
 //! reach of anyway (fx_wgsl's run.rs), and what it computes is WGSL's.
 
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use fx_wgsl::{Cut, Frame, INPUT, Kernel, ROWS, open, open_uncut};
@@ -15,7 +16,7 @@ use crate::kernels::composite::{TILE, TILE_BYTES};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::shared::{le_bytes, le_words};
 use crate::kernels::shared::{Encoded, encode, pipeline_or_why, whole};
-use crate::testing::{a_device_of_its_own, first_engine};
+use crate::testing::{a_device_of_its_own, an_engine_of_its_own, first_engine};
 
 const INVERT: &str = fx_wgsl::sources::INVERT.wgsl;
 const BLUR: &str = fx_wgsl::sources::BLUR.wgsl;
@@ -1013,10 +1014,27 @@ fn a_run_since_another_lays_of_its_pictures_what_its_pixels_can_ask() {
     }
 }
 
+/// An engine whose pace is said, not measured: 40 groups of 16 × 16 run in
+/// the time one lane takes, as on an RTX 4080.
+///
+/// 🔬Asked of the first engine, a chunk was as many groups as the pace
+/// measured there said — and the crate's release run, over a thousand tests
+/// beside its probe, read a lane slow enough for all 256 groups to go at
+/// once: red on land, green alone (2026-12-19).
+fn a_paced_engine() -> &'static Engine {
+    static PACED: OnceLock<Engine> = OnceLock::new();
+    PACED.get_or_init(|| {
+        let engine = an_engine_of_its_own();
+        let lane = 4e-9;
+        engine.plugin_pace.set(Pace::new(lane, lane / f64::from(40 * 16 * 16))).expect("a fresh engine's pace");
+        engine
+    })
+}
+
 /// How many chunks a run of `source` over `tiles` × `tiles` of a chain's
 /// goes in with `fuel` a pixel, as the app's runs begin — or its cut.
 fn chunks_of(source: &str, cut: bool, tiles: u32, values: &[[i32; 4]], fuel: u32) -> Result<usize, Cut> {
-    let engine = first_engine();
+    let engine = a_paced_engine();
     let kernel = if cut { open(source) } else { open_uncut(source) };
     let plugin = Plugin::open(engine, kernel.expect("opened")).expect("compiled");
     let rect = TileRect { x0: 0, y0: 0, columns: tiles, rows: tiles };
@@ -1042,8 +1060,8 @@ const SAYING: &str = "@compute @workgroup_size(16, 16)\nfn anicel_render(@builti
 fn a_run_goes_in_chunks_of_what_a_pixel_of_it_may_run() {
     // 🗣️a-plugin-render-makes-its-buffers-anew-each-time-Q1 (유저
     // 2026-12-18) 「플러그인이 자기 몫을 적는다」. On the greatest share a
-    // chunk is the few groups one lane's time covers, on any device; what
-    // spends none of it, or says it spends little, goes whole.
+    // chunk is the few groups one lane's time covers; what spends none of
+    // it, or says it spends little, goes whole.
     let most = u32::MAX;
     let little = [[5_000, 0, 0, 0]];
     assert_eq!(chunks_of(INVERT, true, 2, &[], most), Ok(1), "it has no loop");
@@ -1051,7 +1069,8 @@ fn a_run_goes_in_chunks_of_what_a_pixel_of_it_may_run() {
     assert_eq!(chunks_of(BLUR, true, 2, &[[1 << 16, 0, 0, 0]], most), Ok(1), "as Box blur says");
     let silent = SAYING.replace("anicel_spends", "spends");
     let whole = chunks_of(&silent, true, 2, &little, most).expect("not cut");
-    assert!(whole > 1, "⛔CONTROL: one that says nothing may spend it all — {whole}");
+    // Two of its 16 rows of 16 groups in a chunk of 40.
+    assert_eq!(whole, 8, "⛔CONTROL: one that says nothing may spend it all");
     assert_eq!(chunks_of(SAYING, true, 2, &[[-1, 0, 0, 0]], most), Ok(whole), "as one that says as much");
     assert_eq!(chunks_of(SAYING, false, 2, &little, most), Ok(whole), "nothing cuts an uncut one at what it says");
 }
