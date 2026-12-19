@@ -1067,6 +1067,97 @@ final class LaunchSplash {
   }
 }
 
+/// a-picture-copied-elsewhere-pastes-into-the-canvas (user 2026-12-20): the
+/// pictures other programs copy, and the ones this one copies for them
+/// (lib/src/native/os_clipboard.dart says what is asked of every runner).
+///
+/// AppKit tells nobody of a copy: its pasteboard counts them, and that count
+/// is looked at twice a second — a screenshot taken onto the clipboard
+/// leaves this app in front, so coming to the front is no moment to wait
+/// for.
+///
+/// A file copied in Finder is no picture, though its icon lies beside it.
+///
+/// UNVERIFIED-ON-DEVICE: authored on the Windows workstation.
+final class OsClipboardWire: NSObject {
+  private let channel: FlutterMethodChannel
+  private let pasteboard = NSPasteboard.general
+  private var told = -1
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(
+      name: "anicel/os_clipboard", binaryMessenger: messenger)
+    super.init()
+    channel.setMethodCallHandler { [weak self] call, result in
+      // Answered whatever happens: a call never answered leaves Dart
+      // waiting for good.
+      guard let self else {
+        result(nil)
+        return
+      }
+      self.handle(call, result)
+    }
+    let look = Timer.scheduledTimer(
+      timeInterval: 0.5, target: self, selector: #selector(tellOfACopy),
+      userInfo: nil, repeats: true)
+    look.tolerance = 0.2
+  }
+
+  @objc private func tellOfACopy() {
+    if pasteboard.changeCount != told {
+      channel.invokeMethod("changed", arguments: state())
+    }
+  }
+
+  private func state() -> [String: Any] {
+    told = pasteboard.changeCount
+    let picture =
+      pasteboard.availableType(from: [.fileURL]) == nil
+      && pasteboard.availableType(from: [.png, .tiff]) != nil
+    return ["change": told, "picture": picture]
+  }
+
+  private func handle(
+    _ call: FlutterMethodCall, _ result: @escaping FlutterResult
+  ) {
+    switch call.method {
+    case "state":
+      result(state())
+    case "read":
+      read(result)
+    case "put":
+      guard let png = call.arguments as? FlutterStandardTypedData else {
+        result(nil)
+        return
+      }
+      pasteboard.clearContents()
+      let took = pasteboard.setData(png.data, forType: .png)
+      result(took ? state() : nil)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func read(_ result: @escaping FlutterResult) {
+    if let png = pasteboard.data(forType: .png) {
+      result(FlutterStandardTypedData(bytes: png))
+      return
+    }
+    guard let tiff = pasteboard.data(forType: .tiff) else {
+      result(nil)
+      return
+    }
+    // A screen's worth takes a while to write as a PNG.
+    DispatchQueue.global(qos: .userInitiated).async {
+      let png = NSBitmapImageRep(data: tiff)?
+        .representation(using: .png, properties: [:])
+      DispatchQueue.main.async {
+        result(png.map { FlutterStandardTypedData(bytes: $0) })
+      }
+    }
+  }
+}
+
 /// open-door-files-app (tapping-an-anicel-file-in-the-files-app-opens-an-
 /// empty-project, 유저 2026-11-26: 「… 전플랫폼도 확인해서」): what Finder
 /// opens Anicel with — a double-click, 「다음으로 열기」, a drop on the Dock
@@ -1148,6 +1239,7 @@ class MainFlutterWindow: NSWindow {
   private var menuNames: MenuNames?
   private var windowPlaceKeeper: WindowPlaceKeeper?
   private var pictureCursors: PictureCursors?
+  private var osClipboard: OsClipboardWire?
 
   /// Held as a property for the same reason `penStreamHandler` is: the
   /// channel keeps no strong reference, and this object owns the open
@@ -1194,6 +1286,10 @@ class MainFlutterWindow: NSWindow {
 
     // I-54 ⓔ · F-441: the cursors of one size, worn as the system's.
     pictureCursors = PictureCursors(
+      messenger: flutterViewController.engine.binaryMessenger)
+
+    // The pictures copied in other programs, and here for them.
+    osClipboard = OsClipboardWire(
       messenger: flutterViewController.engine.binaryMessenger)
 
     // PICK-2: the storage channel. macOS had none — `AppStorage` early

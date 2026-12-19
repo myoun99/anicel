@@ -1,6 +1,7 @@
 #include "my_application.h"
 
 #include "launch_splash.h"
+#include "os_clipboard.h"
 #include "picture_cursors.h"
 #include "window_full_screen.h"
 #include "window_place.h"
@@ -110,6 +111,9 @@ static void my_application_activate(GApplication* application) {
 
   // I-54 ⓔ · F-441: the cursors of one size, worn as the system's.
   anicel_picture_cursors_register(view);
+
+  // The pictures copied in other programs, and here for them.
+  anicel_os_clipboard_register(view);
 
   // Show the window when Flutter renders.
   // Requires the view to be realized so we can start rendering.

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
@@ -31,9 +32,11 @@ abstract class OsClipboard extends ChangeNotifier {
   @visibleForTesting
   static OsClipboard? debugHere;
 
-  static OsClipboard _ofThisMachine() => Platform.isWindows && !underFlutterTest
+  static OsClipboard _ofThisMachine() => underFlutterTest
+      ? _NoOsClipboard()
+      : Platform.isWindows
       ? WindowsOsClipboard()
-      : _NoOsClipboard();
+      : RunnerOsClipboard();
 
   /// The OS's number for what is on the clipboard now: another one after
   /// every copy, whichever program made it.
@@ -56,8 +59,15 @@ abstract class OsClipboard extends ChangeNotifier {
   ///
   /// Nothing is said where the OS would not take it: the person copied it
   /// for this app, which has it.
-  Future<void> put(StraightPicture picture) async =>
-      _ownChange = await putPicture(picture) ?? _ownChange;
+  Future<void> put(StraightPicture picture) async {
+    final change = await putPicture(picture);
+    if (change != null) {
+      _ownChange = change;
+      // The OS may have told of it before its number was known here: whose
+      // it is, is news too.
+      notifyListeners();
+    }
+  }
 
   /// [put]'s write: the clipboard's number for it, null where it took none.
   @protected
@@ -118,8 +128,72 @@ class WindowsOsClipboard extends OsClipboard {
   }
 }
 
-/// Where the runner says the OS's clipboard changed, spelled again in
-/// `windows/runner/flutter_window.cpp`.
+/// The clipboard of the OSes whose runner speaks for it — the Mac, the iPad,
+/// Android, Linux. Asked of each: `state`, the clipboard's number and
+/// whether a picture is on it; `read`, the picture as a PNG file's bytes;
+/// `put`, such bytes onto it, answered with the `state` after. Each says
+/// `changed`, with its `state`, as the app comes to the front and as it
+/// hears of a copy.
+///
+/// ⚠️What stands here is what the runner said last: a gate is answered at
+/// once, and the runner is a message away.
+///
+/// ⛔`state` never READS the clipboard: the iPad asks the person before an
+/// app may, and Android tells them one did — that is a paste's to bring on.
+class RunnerOsClipboard extends OsClipboard {
+  RunnerOsClipboard() {
+    channel.setMethodCallHandler((call) async {
+      if (call.method == 'changed') {
+        _heard(call.arguments);
+      }
+    });
+    unawaited(_ask());
+  }
+
+  static const channel = MethodChannel(osClipboardChannel);
+
+  int _change = 0;
+  bool _hasPicture = false;
+
+  Future<void> _ask() async {
+    try {
+      _heard(await channel.invokeMethod<Object>('state'));
+    } on MissingPluginException {
+      // A runner that says nothing has none.
+    }
+  }
+
+  void _heard(Object? state) {
+    if (state case {'change': final int change, 'picture': final bool picture}
+        when change != _change || picture != _hasPicture) {
+      _change = change;
+      _hasPicture = picture;
+      notifyListeners();
+    }
+  }
+
+  @override
+  int get change => _change;
+
+  @override
+  bool get hasPicture => _hasPicture;
+
+  @override
+  Future<Uint8List?> readPicture() => channel.invokeMethod<Uint8List>('read');
+
+  @override
+  Future<int?> putPicture(StraightPicture picture) async {
+    final (:rgba, :width, :height) = picture;
+    final png = await onAWorker(() => pngOfStraightRgba(rgba, width, height));
+    final state = await channel.invokeMethod<Object>('put', png);
+    _heard(state);
+    return state == null ? null : _change;
+  }
+}
+
+/// Where the runner speaks of the OS's clipboard, spelled again in each:
+/// Windows' says only that it changed ([WindowsOsClipboard]), the others all
+/// there is to say ([RunnerOsClipboard]).
 const String osClipboardChannel = 'anicel/os_clipboard';
 
 /// Where the app reads no picture off the OS's clipboard.
