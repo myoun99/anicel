@@ -188,6 +188,10 @@ const ledger = <String, Why>{
   // The tool size rack's ＋ (I-170): it opens the number pad on the size in
   // hand and runs nothing — the rack takes what the pad's ✓ hands back.
   'panels/tool_size_preset_panel.dart | addKey': Why.aSecondLevel,
+  // The brush settings' wrench (I-141): it opens the brush's detail window
+  // and runs nothing.
+  "brush/brush_settings_panel.dart | 'brush-detail-button'":
+      Why.aSecondLevel,
   // A panel's ⋮ on its sill (I-212): it opens the panel's settings and
   // runs nothing.
   'panels/panel_sill.dart | keyValue': Why.aSecondLevel,
@@ -284,6 +288,7 @@ const ledger = <String, Why>{
   // 패널 안의 미디어-임포트 이런식으로 패널 안 항목도 깔끔하게 삭제」 — the
   // shelves 「브러시 라이브러리」 and 「패널 안」 with every button they held
   // (I-148's reset beside the wrench was the library's too).
+  "brush/brush_settings_panel.dart | 'brush-reset-button'": Why.declined,
   "conte/conte_tab_host.dart | 'conte-format-button'": Why.declined,
   "envelope/cut_envelope_tab_host.dart | 'envelope-format-button'":
       Why.declined,

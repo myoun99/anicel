@@ -341,23 +341,21 @@ class _WorkspaceTabs {
     );
   }
 
-  /// The ⋮ of a panel that is the held tool's — its library, its settings:
-  /// the held tool's list in [menus], dead for a tool with none (I-212).
-  Widget _heldToolsSill(
-    String keyValue,
-    Map<CanvasTool, PanelSettingsMenu> menus,
-  ) => SlicedValueListenableBuilder<BrushToolState, CanvasTool>(
-    valueListenable: _state._brushTool,
-    slice: (state) => state.tool,
-    builder: (context, toolState) {
-      final menu = menus[toolState.tool];
-      return PanelSill(
-        keyValue: keyValue,
-        settings: menu?.entries ?? () => const [],
-        settingsLive: menu != null,
+  /// The ⋮ of the held tool's library: that tool's list, dead for a tool
+  /// with none (I-212).
+  Widget _librarySill() =>
+      SlicedValueListenableBuilder<BrushToolState, CanvasTool>(
+        valueListenable: _state._brushTool,
+        slice: (state) => state.tool,
+        builder: (context, toolState) {
+          final menu = _state._brushGroups.librarySettingsOf[toolState.tool];
+          return PanelSill(
+            keyValue: 'brush-preset',
+            settings: menu?.entries ?? () => const [],
+            settingsLive: menu != null,
+          );
+        },
       );
-    },
-  );
 
   /// The rack as the tool size panel shows it, built again as the rack and
   /// the tool's size move — for its sill (I-212).
@@ -559,10 +557,7 @@ class _WorkspaceTabs {
           locked: locked,
           // The held paint tool's library's ⋮ (I-212); a tool with no
           // library stands it dead.
-          sill: (context) => _heldToolsSill(
-            'brush-preset',
-            _state._brushGroups.librarySettingsOf,
-          ),
+          sill: (context) => _librarySill(),
           // Sliced (R18 UI-1) + per-tool keep-alive (R18 UI-4): the
           // library follows the active tool and that tool's remembered
           // preset — nothing else — and switching back to a tool whose
@@ -732,12 +727,6 @@ class _WorkspaceTabs {
           label: AppText.strings.panelToolSettings,
           icon: Icons.tune,
           locked: locked,
-          // The held paint tool's ⋮ (I-212); a tool with nothing to settle
-          // stands it dead.
-          sill: (context) => _heldToolsSill(
-            'tool-settings',
-            _state._brushGroups.toolSettingsOf,
-          ),
           // Per-tool keep-alive (R18 UI-4): switching back to a tool whose
           // settings didn't change is a pure index flip — the frozen-panel
           // experiment showed these per-switch rebuilds were the bulk of
@@ -787,8 +776,6 @@ class _WorkspaceTabs {
                                         builder: (context, cut) => ToolSettingsPanel(
                                           state: toolState,
                                           brushDetailAt: _state._brushDetailAt,
-                                          brushSettings: _state._brushGroups
-                                              .toolSettingsOf[toolState.tool],
                                           onResetBrush: _state
                                               ._brushPresets
                                               .resetHeldBrush,

@@ -98,9 +98,8 @@ const ledger = <String, Why>{
   "color/color_palettes.dart | 'palette-rename'": Why.declined,
   // A panel's ⋮ on its sill (I-212, 유저 2026-12-10) took the buttons that
   // stood in the panel, and each row keeps the answer its button had in
-  // the buttons' ledger: F-580's 「패널 안 항목」 declined (the brush's
-  // reset, the palettes' ＋, the size rack's delete — I-170 11-14) …
-  "brush/brush_settings_panel.dart | 'brush-reset-button'": Why.declined,
+  // the buttons' ledger: F-580's 「패널 안 항목」 declined (the palettes' ＋,
+  // the size rack's delete — I-170 11-14) …
   "color/color_palettes.dart | 'palette-new'": Why.declined,
   'panels/tool_size_preset_panel.dart | deleteKey': Why.declined,
   // … the pool's presets (asset-placement-presets Q6) — a way of looking at
@@ -108,12 +107,8 @@ const ledger = <String, Why>{
   "media/media_pool_panel.dart | 'media-view-presets'": Why.declined,
   // … its sort by name (F-702 ⑤ — ⚠️MY READING of F-580's 「패널 안 항목」,
   // not a question of its own: a row of the panel's own ⋮, as the presets
-  // are) …
+  // are).
   "media/media_pool_panel.dart | 'media-sort-by-name'": Why.declined,
-  // … and the brush's wrench (I-141), which opens the detail window and
-  // runs nothing.
-  "brush/brush_settings_panel.dart | 'brush-detail-button'":
-      Why.aSecondLevel,
   // A way of looking that is one of two, as one row (F-691,
   // `asFlyoutSwitch`): the palettes' compact and cards, a choice before it,
   // and the pool's list and icons, declined with its presets above — no
