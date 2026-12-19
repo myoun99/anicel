@@ -1491,7 +1491,14 @@ void main() {
   /// live there. `asFlyoutSwitch` (five) took `enabled`: which side of a
   /// matte is read is out while the row has none. 🔬`clean_code_diff` over
   /// master (`87d55350f`) names those two added and nothing gone.
-  const wideSignatures = 485;
+  ///
+  /// 485 → 486 on 2026-12-19, one named (a-folders-blur-is-cut-at-the-
+  /// papers-edge): `subtreeBufferBounds` (five) took the `paper` a folder's
+  /// own chain is measured on, beside the two answers of a row it asks for
+  /// and what reads the buffer — a folder stands for as far as its chain
+  /// spreads, a row's law. 🔬`clean_code_diff` over the lane it stands on
+  /// names that one added and nothing gone.
+  const wideSignatures = 486;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
