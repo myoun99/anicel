@@ -207,6 +207,35 @@ String? readMarkRefusal(
   return null;
 }
 
+/// What is wrong with a `ref` that names no entry of its card, or null.
+/// [cards] is the board the line would go onto, by id.
+///
+/// 🚨THE GATE SAYS THIS TOO LATE (관제 2026-12-20). On 12-19 one line
+/// carried a card's name in `ref` and another a lane's; both were written,
+/// and `board_check` named them at the end of every session's turn — where
+/// no new line can take them back.
+String? refToNothingRefusal(
+  Map<String, dynamic> json,
+  int lineNo,
+  Map<String, BoardCard> cards,
+) {
+  final ref = '${json['ref'] ?? ''}';
+  if (ref.isEmpty || json['kind'] == 'meta') return null;
+  final id = '${json['id'] ?? ''}';
+  final card = cards[id];
+  final stamps = card == null ? const <String>[] : stampsOf(card).toList();
+  if (stamps.contains(ref)) return null;
+  final last = stamps.skip(stamps.length > 3 ? stamps.length - 3 : 0);
+  final there = last.isEmpty
+      ? '이 카드에는 아직 줄이 없습니다'
+      : '이 카드의 마지막 줄들: ${last.join(' · ')}';
+  return '$lineNo번째 줄: `ref` 「$ref」 가 가리키는 줄이 「$id」 에 '
+      '없습니다.\n'
+      '  `ref` 는 같은 카드에 이미 있는 줄 하나의 `ts` 입니다 — $there.\n'
+      '  ⇒ 다른 카드 · 레인 · 커밋을 가리키는 말이면 `ref` 없이 `note` 에 '
+      '적으세요. 한 번 적힌 줄은 덧붙여서 못 지웁니다.';
+}
+
 /// Every letter of [cards], by the card and the stamp a mark names it with.
 Map<String, Map<String, BoardLog>> lettersByStamp(List<BoardCard> cards) {
   final found = <String, Map<String, BoardLog>>{};
@@ -502,7 +531,7 @@ Map<String, String> lawCares(List<BoardCard> cards) => {
   Set<String> holders = const {},
   Set<String> claimed = const {},
   Map<String, String> standing = const {},
-  Set<String> ids = const {},
+  Map<String, BoardCard> cards = const {},
 }) {
   final records = <Map<String, dynamic>>[];
   final warnings = <String>[];
@@ -531,9 +560,10 @@ Map<String, String> lawCares(List<BoardCard> cards) => {
     }
     final why = recordRefusal(json, lineNo) ??
         endedCardRefusal(json, lineNo, ended) ??
-        standingQuestionRefusal(json, lineNo, standing, ids) ??
+        standingQuestionRefusal(json, lineNo, standing, cards.keys) ??
         recordCardRefusal(json, lineNo, inRecords) ??
         readMarkRefusal(json, lineNo, letters) ??
+        refToNothingRefusal(json, lineNo, cards) ??
         quotedPrRefusal(json, lineNo, claimedAfter);
     if (why != null) {
       return (refusal: why, bytes: null, warnings: const <String>[]);
@@ -593,7 +623,7 @@ BoardSaid sayToRecords(File records, List<String> lines, DateTime now) {
     now,
     ended: ended,
     standing: standingQuestions(cards, ended),
-    ids: {for (final c in cards) c.id},
+    cards: {for (final c in cards) c.id: c},
     inRecords: recordCards(cards),
     lawCare: lawCares(cards),
     letters: lettersByStamp(cards),

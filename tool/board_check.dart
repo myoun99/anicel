@@ -323,7 +323,7 @@ Iterable<String> _pointersToNothing(
   for (final c in cards) {
     if (acks.contains(c.id)) continue;
     dangling.addAll(_refsToNothing[c] ??= () {
-      final stamps = {for (final l in c.log) l.ts};
+      final stamps = stampsOf(c);
       return [
         for (final l in c.log)
           if (l.ref.isNotEmpty && !stamps.contains(l.ref))

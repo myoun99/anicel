@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/board_check.dart';
+import '../../tool/board_say.dart';
 import '../helpers/temp_dir.dart';
 
 /// 🚨★★★A POINTER THAT POINTS AT NOTHING.
@@ -51,6 +52,59 @@ void main() {
             '"said":"확인","ts":"2026-08-31T02:00:00Z"}',
       ]);
       expect(out, isNot(contains(kLaw)));
+    });
+  });
+
+  group('ref — 쓰기 전에 묻는다', () {
+    // 관제 2026-12-20 (board-say-takes-a-ref-that-points-nowhere): on 12-19
+    // two lines named a card and a lane in `ref`; board_say took both, and
+    // the gate's word came where no new line can take them back.
+    // ⚠️Asked through [sayToRecords]: `board_say` and the server's `/say`
+    // both run it.
+    const other = '{"kind":"item","id":"V","at":"하는 중","title":"딴 일",'
+        '"note":"딴 말","ts":"2026-08-31T01:30:00Z"}';
+    final now = DateTime.utc(2026, 8, 31, 2);
+
+    (BoardSaid, String) say(String line) {
+      final records = File('${dir.path}/board.jsonl')
+        ..writeAsStringSync('$check\n$other\n');
+      final said = sayToRecords(records, [line], now);
+      return (said, records.readAsStringSync());
+    }
+
+    for (final (what, ref) in [
+      ('a lane', 'work/some-lane'),
+      ('another card', 'V'),
+      ('an entry of another card', '2026-08-31T01:30:00Z'),
+    ]) {
+      test('🚨a ref that names $what is refused, and nothing is written', () {
+        final (said, records) = say('{"id":"W","ref":"$ref","note":"덧붙임"}');
+        expect(said.refusal, contains('`ref` 「$ref」'));
+        expect(
+          said.refusal,
+          contains('2026-08-31T01:00:00Z'),
+          reason: 'it says what could be named: the card\'s own entries',
+        );
+        expect(records, '$check\n$other\n');
+      });
+    }
+
+    test('🚨a card that is not on the board has no entry to name', () {
+      final (said, _) = say(
+        '{"id":"N","ref":"2026-08-31T01:00:00Z","note":"새 일"}',
+      );
+      expect(said.refusal, contains('아직 줄이 없습니다'));
+    });
+
+    test('⛔a ref that names an entry of the card is written, and the gate '
+        'is silent about it', () {
+      final (said, records) = say(
+        '{"id":"W","at":"확인 완료","ref":"2026-08-31T01:00:00Z",'
+        '"note":"확인"}',
+      );
+      expect(said.refusal, isNull);
+      expect(records, contains('"ref":"2026-08-31T01:00:00Z"'));
+      expect(complaints(records.trim().split('\n')), isNot(contains(kLaw)));
     });
   });
 

@@ -1507,6 +1507,12 @@ String? aiVerdictIn(BoardLog entry) {
   return null;
 }
 
+/// What a `ref` on [card] can name: the `ts` of each entry that stands on
+/// it ([BoardLog.ref]). One answer for the writer, who asks before a line is
+/// kept (`board_say`), and for the gate, which asks of the lines already
+/// there (`board_check`).
+Set<String> stampsOf(BoardCard card) => {for (final l in card.log) l.ts};
+
 /// 🚨★★★HOW MANY HANDS-ON CHECKS ON THIS CARD ARE STILL WAITING.
 ///
 /// ⚠️Read by the TICK HANDLER, not by [placeByStory]. 유저 2026-08-31:
