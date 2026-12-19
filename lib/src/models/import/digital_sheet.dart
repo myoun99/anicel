@@ -1,3 +1,4 @@
+import '../cut_metadata.dart' show CutMetadata;
 import '../inbetween_mark.dart';
 import '../sheet_sources.dart' show SheetBook;
 
@@ -18,6 +19,7 @@ class DigitalSheet {
     this.dialogs = const [],
     this.cameraworks = const [],
     this.books = const [],
+    this.memo = '',
   });
 
   /// The cut NUMBER its header writes — a cut's name (`39A`).
@@ -41,6 +43,10 @@ class DigitalSheet {
 
   /// The ACTION block's books, which a TDTS alone writes.
   final List<SheetBook> books;
+
+  /// What is typed on the sheet, whole — its 指示, which a TDTS alone writes
+  /// ([CutMetadata.writtenMemo]).
+  final String memo;
 }
 
 /// A cel column by its name: the drawings held on it, in order.

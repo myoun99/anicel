@@ -7,9 +7,12 @@ import '../../models/frame_id.dart';
 import '../../models/import/digital_sheet.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
+import '../../models/layer_kind.dart';
 import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
 import '../../models/new_row_placement.dart';
+import '../../models/sheet_sources.dart'
+    show SheetBook, SheetBooks, sheetBookNameOf, sheetBookTag;
 import '../../models/timeline_exposure.dart';
 import '../../models/timeline_repeat.dart';
 import 'digital_sheet_reader.dart' show celsOnSheetOf;
@@ -164,6 +167,96 @@ List<Layer> layCelColumns(
 
   return laid;
 }
+
+/// [layers] with a row for each of a sheet's [books] they have none for: a
+/// 美術 row of no picture, by the book's name, standing over the column the
+/// sheet marks it over — [columns], its ACTION block.
+///
+/// A book is there where a picture row prints as it does, or is named it
+/// ([sheetBookNameOf]), and every book of a tag the cut's own sheet prints
+/// ([marked]) is: a sheet of ours laid again makes none.
+///
+/// 🗣️(판단 = 관제, 유저가 맡김 2026-12-20): books are in the first version.
+/// Clip Studio has none to follow: an XDTS has no place for one.
+List<Layer> layBooks(
+  List<SheetBook> books, {
+  required List<DigitalSheetCelRow> columns,
+  required List<SheetBooks> marked,
+  required List<Layer> layers,
+  required LayerId Function() nextLayerId,
+}) {
+  final laid = [...layers];
+  final printed = {
+    for (final (boundary: _, :books) in marked)
+      for (final shortened in const [true, false])
+        sheetBookTag(books, shortened: shortened),
+  };
+  final rowOf = {
+    for (final MapEntry(key: index, value: row) in rowsByName([
+      for (final column in columns) column.name,
+    ], layers.where(DigitalSheetBlock.action.holds)).entries)
+      index: row.id,
+  };
+  for (final (:boundary, :label) in books) {
+    if (printed.contains(label)) {
+      continue;
+    }
+    var seat = _seatOf(boundary, rowOf, laid);
+    for (final name in bookNamesIn(label)) {
+      final there = laid.indexWhere((row) => _printsAsBook(row, name));
+      if (there < 0) {
+        final place = newRowPlacement(laid, seat);
+        laid.insert(
+          place.index,
+          Layer(
+            id: nextLayerId(),
+            name: name,
+            kind: LayerKind.image,
+            mark: const LayerMark(process: LayerProcess.art),
+            frames: const [],
+            timeline: const {},
+            folderId: place.folderId,
+          ),
+        );
+        seat = place.index + 1;
+      } else if (there >= seat) {
+        seat = there + 1;
+      }
+    }
+  }
+  return laid;
+}
+
+bool _printsAsBook(Layer row, String name) {
+  if (row.kind != LayerKind.image && row.kind != LayerKind.animation) {
+    return false;
+  }
+  final (row: word, :picture) = sheetBookNameOf(row);
+  return word.trim() == name || '$word${picture ?? ''}'.trim() == name;
+}
+
+/// The books a tag names: 「BOOK1,2,boo1」 is BOOK1, BOOK2 and boo1 — a
+/// number alone has the word of the book before it, as [sheetBookTag]
+/// leaves it out.
+List<String> bookNamesIn(String label) {
+  final names = <String>[];
+  var word = '';
+  for (final part in label.split(RegExp('[,、，]'))) {
+    final written = part.trim();
+    if (written.isEmpty) {
+      continue;
+    }
+    final number = _numberAlone.hasMatch(written);
+    names.add(number ? '$word$written' : written);
+    if (!number) {
+      word = written.replaceFirst(_numberAtTheEnd, '');
+    }
+  }
+  return names;
+}
+
+final RegExp _numberAlone = RegExp(r'^\d+$');
+final RegExp _numberAtTheEnd = RegExp(r'\d+$');
 
 /// [rows] with the [brought] ones before the rest, each in their own order.
 List<Layer> _broughtFirst(Iterable<Layer> rows, Set<LayerId> brought) => [

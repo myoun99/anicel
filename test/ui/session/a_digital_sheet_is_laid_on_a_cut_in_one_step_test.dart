@@ -162,6 +162,8 @@ void main() {
       DigitalSheet(
         cut: '301A',
         scene: '4',
+        memo: 'リテイク',
+        books: const [(boundary: 2, label: 'BOOK')],
         duration: 48,
         action: [
           (name: 'A', cels: [cel(0, 30, '1'), cel(30, 18, '7')]),
@@ -219,6 +221,7 @@ void main() {
     expect(s.historyManager.undoCount, steps + 1);
     final cut = cutOf(s);
     expect((cut.name, cut.metadata.scene), ('301A', '4'));
+    expect(cut.metadata.pageNotes, ['リテイク']);
     expect(cut.duration, 42, reason: 'the O.L\'s のりしろ is on the sheet');
     expect(
       s.activeTrack.transitionLayer.instructions.keys,
@@ -227,6 +230,11 @@ void main() {
     );
     expect(blocks(rowNamed(s, 'A')), {0: 30, 30: 18});
     expect(blocks(rowNamed(s, 'C')), {0: 48});
+    expect(
+      cut.layers.indexWhere((layer) => layer.name == 'BOOK'),
+      cut.layers.indexWhere((layer) => layer.name == 'C') + 1,
+      reason: 'over the second column',
+    );
     expect(
       [
         for (final layer in cut.layers)

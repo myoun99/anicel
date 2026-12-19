@@ -63,6 +63,19 @@ class CutMetadata {
     return page >= 0 && page < notes.length ? notes[page] : '';
   }
 
+  /// Every memo written on the sheet as one, a line each: page by page, the
+  /// left of one before its right — where a sheet has one place for them all
+  /// (a TDTS's 指示).
+  String get writtenMemo => [
+    for (
+      var page = 0;
+      page < pageNotes.length || page < rightPageNotes.length;
+      page += 1
+    )
+      for (final side in SheetMemoSide.values)
+        if (noteOf(page, side: side) case final note when note.isNotEmpty) note,
+  ].join('\n');
+
   /// [text] as the memo on [side] of page [page], the others as they are.
   CutMetadata withPageNote(
     int page,

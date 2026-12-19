@@ -5,6 +5,7 @@ import '../../models/inbetween_mark.dart';
 import '../../models/layer.dart';
 import '../../models/sheet_sources.dart' show SheetBook;
 import '../../models/xdts_sheet_half.dart';
+import '../export/digital_sheet_spans.dart' show xdtsHyphen;
 import '../export/digital_sheet_terms.dart';
 import '../export/tdts_builder.dart';
 import '../export/xdts_builder.dart';
@@ -147,6 +148,7 @@ DigitalSheet? _sheetOf(
         ),
     ],
     books: _booksOf(table),
+    memo: _words(table['direction']),
   );
 }
 

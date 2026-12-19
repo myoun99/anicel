@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import '../../models/camera_instruction.dart';
 import '../../models/cut_id.dart';
+import '../../models/cut_metadata.dart' show CutMetadata;
 import '../../models/cut_position.dart';
 import '../../models/import/digital_sheet.dart';
 import '../../models/inbetween_mark.dart';
@@ -10,6 +11,8 @@ import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_section_defaults.dart';
 import '../../models/sheet_laying_settings.dart' show RowsNotOnSheet;
+import '../../models/sheet_memo_side.dart';
+import '../../models/sheet_sources.dart' show SheetSources;
 import '../../models/track_transitions.dart';
 import '../../models/transition_geometry.dart';
 import '../../services/commands/cut_command_input_planner.dart'
@@ -159,6 +162,8 @@ class DigitalSheetLaying {
     for (final (block, columns) in _blocksSaid(sheet)) {
       _layCels(columns, block, sheet, cutId, brought);
     }
+    _layBooks(sheet, cutId);
+    _layMemo(sheet.memo, cutId);
     _layDirections(words.directions, cutId);
     if (words.camera case final camera?) {
       _project.cutCommandCoordinator.updateCutCamera(
@@ -292,13 +297,54 @@ class DigitalSheetLaying {
       nextFrameId: _frameIds.mintFrameId,
       brought: brought,
     );
-    final before = {for (final layer in cut.layers) layer.id: layer};
+    _fileRows(cut.layers, laid, cutId);
+  }
+
+  /// The rows of a cut that were [had] as they are [laid], each a step of its
+  /// own.
+  void _fileRows(List<Layer> had, List<Layer> laid, CutId cutId) {
+    final before = {for (final layer in had) layer.id: layer};
     for (final (index, layer) in laid.indexed) {
       final was = before[layer.id];
       if (was == null) {
         _addRow(layer, cutId, at: index);
       } else if (was != layer) {
         _replaceRow(was, layer);
+      }
+    }
+  }
+
+  void _layBooks(DigitalSheet sheet, CutId cutId) {
+    final cut = _positionOf(cutId).cut;
+    final laid = layBooks(
+      sheet.books,
+      columns: sheet.action ?? const [],
+      marked: SheetSources.of(cut: cut).actionBooks,
+      layers: cut.layers,
+      nextLayerId: _layerIds.mint,
+    );
+    _fileRows(cut.layers, laid, cutId);
+  }
+
+  /// [memo] as the one memo of the cut's sheet, on its first page: a sheet
+  /// has one place for them all ([CutMetadata.writtenMemo]). One with
+  /// nothing typed on it, or what the cut's say already, leaves them.
+  void _layMemo(String memo, CutId cutId) {
+    final metadata = _positionOf(cutId).cut.metadata;
+    if (memo.isEmpty || memo == metadata.writtenMemo) {
+      return;
+    }
+    for (final (side, notes) in [
+      (SheetMemoSide.left, metadata.pageNotes),
+      (SheetMemoSide.right, metadata.rightPageNotes),
+    ]) {
+      for (var page = 0; page < notes.length || page == 0; page += 1) {
+        _project.cutCommandCoordinator.updateCutNote(
+          cutId: cutId,
+          page: page,
+          side: side,
+          note: page == 0 && side == SheetMemoSide.left ? memo : '',
+        );
       }
     }
   }
