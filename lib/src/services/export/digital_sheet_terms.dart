@@ -1,4 +1,5 @@
 import '../../models/camera_instruction.dart';
+import '../../models/exposure_instruction.dart';
 
 /// The camerawork the Toei digital timesheet knows, in the program's own
 /// order: an XDTS names a term by its word here, a TDTS by its place —
@@ -64,14 +65,69 @@ const Map<String, String> _leveledTermById = {
   'blur': 'Blur',
 };
 
-/// The word of [digitalSheetTerms] [event]'s mark is — or what it says
-/// ([label]: a term the user added, one a file from before still holds, its
-/// own text) where that is spelled as one of them. None where it has none:
+/// The words of [digitalSheetTerms] our vocabulary has one term for: a PAN
+/// keeps the sheet's own word as its text.
+///
+/// 🗣️I-225 (유저 2026-12-14): 「PAN만 남기고 PAN up이랑 down 삭제」.
+const Set<String> _pansOfTheirOwnWord = {'PAN UP', 'PAN DOWN'};
+
+/// The word of [digitalSheetTerms] [event] is: what it says ([label]) where
+/// that is spelled as one of them, else its mark's. None where it has none:
 /// an effect no strength was picked for is neither its 1 nor its 2.
 String? digitalSheetTermOf(InstructionEvent event, String label) =>
-    switch ((_leveledTermById[event.instructionId], event.strength)) {
-      (final effect?, final strength?) => '$effect${strength.index + 1}',
-      _ =>
-        _termById[event.instructionId] ??
-            (digitalSheetTerms.contains(label) ? label : null),
-    };
+    digitalSheetTerms.contains(label)
+    ? label
+    : switch ((_leveledTermById[event.instructionId], event.strength)) {
+        (final effect?, final strength?) => '$effect${strength.index + 1}',
+        _ => _termById[event.instructionId],
+      };
+
+/// What a sheet's word for a camerawork is here — [digitalSheetTermOf] read
+/// back, over a [vocabulary] that takes in the terms it lacked.
+class DigitalSheetWords {
+  DigitalSheetWords(this.vocabulary);
+
+  /// The vocabulary the sheet was read with: the one given, and each of
+  /// [digitalSheetTerms] it had no term for that the sheet says.
+  CameraInstructionSet vocabulary;
+
+  /// [word] as an instruction: the standard term it is, else the
+  /// vocabulary's term of that name, else a term of that name added — where
+  /// the Toei has it as one. Any other word is writing with no mark, as
+  /// Clip Studio's track labels and a hand's notes are.
+  ExposureInstruction read(String word) {
+    if (_pansOfTheirOwnWord.contains(word) &&
+        vocabulary.defById('pan') != null) {
+      return ExposureInstruction(instructionId: 'pan', text: word);
+    }
+    for (final MapEntry(key: id, value: effect) in _leveledTermById.entries) {
+      for (final strength in InstructionStrength.values) {
+        if (word == '$effect${strength.index + 1}' &&
+            vocabulary.defById(id) != null) {
+          return ExposureInstruction(instructionId: id, strength: strength);
+        }
+      }
+    }
+    final standard = _termById.entries
+        .where((term) => term.value == word)
+        .map((term) => term.key)
+        .where((id) => vocabulary.defById(id) != null)
+        .firstOrNull;
+    final known =
+        standard ??
+        vocabulary.defs.where((def) => def.name == word).firstOrNull?.id;
+    if (known != null) {
+      return ExposureInstruction(instructionId: known);
+    }
+    if (!digitalSheetTerms.contains(word)) {
+      return ExposureInstruction(instructionId: null, text: word);
+    }
+    final added = CameraInstructionDef(
+      id: vocabulary.freeCustomId(),
+      name: word,
+      iconKey: 'note',
+    );
+    vocabulary = CameraInstructionSet(defs: [...vocabulary.defs, added]);
+    return ExposureInstruction(instructionId: added.id);
+  }
+}

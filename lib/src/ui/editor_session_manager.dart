@@ -23,6 +23,7 @@ import '../services/project_lookup.dart'
         rowPoseSpace;
 import '../models/attached_layer_resolve.dart' show layerBlocksMove;
 import '../models/attached_placement.dart';
+import '../models/app_frame_grid_settings.dart';
 import '../models/app_language.dart';
 import '../services/persistence/app_save_settings.dart';
 import '../services/persistence/app_memory_settings.dart';
@@ -143,6 +144,7 @@ import 'session/media_fingerprint_ledger.dart';
 import 'session/media_grant_ledger.dart';
 import 'media/media_pool_picks.dart' show MediaPoolPicks;
 import 'session/media_pool.dart';
+import 'session/digital_sheet_laying.dart';
 import 'session/import_landing.dart';
 import 'session/project_import_doors.dart';
 import 'session/tvpp_import_door.dart';
@@ -3278,6 +3280,19 @@ class EditorSessionManager extends ChangeNotifier
     layerIds: layerIds,
     acceptsPlacedFrames: acceptsPlacedFrames,
     placement: cutPlacement,
+  );
+
+  /// A digital timesheet laid on a cut ([DigitalSheetLaying]).
+  late final DigitalSheetLaying digitalSheets = DigitalSheetLaying(
+    project: this,
+    changes: this,
+    frameIds: this,
+    layerIds: layerIds,
+    hide: (rows) => activeCutControllers.layerController.setLayersVisible(
+      layerIds: rows,
+      visible: false,
+    ),
+    unnamedMark: () => AppFrameGridSettings.settings.value.unnamedMark,
   );
 
   /// A trimmed file carried in as only its span ([TrimmedPieces]).

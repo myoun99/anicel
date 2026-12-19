@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../models/import/digital_sheet.dart';
 import '../../models/inbetween_mark.dart';
+import '../../models/layer.dart';
 import '../../models/sheet_sources.dart' show SheetBook;
 import '../../models/xdts_sheet_half.dart';
 import '../export/digital_sheet_terms.dart';
@@ -187,6 +188,24 @@ InbetweenMark? _ringOf(List<Map<String, dynamic>> items) {
   }
   return null;
 }
+
+/// The drawings [row] shows over a sheet of [duration] frames, as a sheet
+/// our writers made of it reads back ([digitalSheetCelColumn]) — what tells
+/// a row a sheet has nothing new for.
+List<DigitalSheetCel> celsOnSheetOf(
+  Layer row, {
+  required int duration,
+  required int playbackFrameCount,
+  required InbetweenMark unnamedMark,
+}) => _celsOf([
+  for (final (:frame, :value, :ring) in digitalSheetCelColumn(
+    row,
+    duration: duration,
+    playbackFrameCount: playbackFrameCount,
+    unnamedMark: unnamedMark,
+  ))
+    (frame: frame, values: [value], ring: ring),
+], duration);
 
 /// The drawings a cel column's [written] values hold on it: a number to the
 /// next, or to the empty cell, or to the sheet's end — a division mark

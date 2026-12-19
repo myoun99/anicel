@@ -1,0 +1,265 @@
+import 'package:anicel/src/models/exposure_memo.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/import/digital_sheet.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_mark.dart';
+import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_repeat.dart';
+import 'package:anicel/src/services/import/digital_sheet_reader.dart';
+import 'package:anicel/src/services/import/digital_sheet_rows.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// A SHEET'S CEL COLUMNS LIE ON A CUT'S ROWS BY THEIR NAMES, as Clip Studio
+/// lays them (관제 2026-12-19, the program itself — card a-digital-timesheet-
+/// comes-in-and-goes-out-whole).
+void main() {
+  /// A row holding its blocks, each `number: length` laid end to end.
+  Layer row(
+    String name,
+    List<(String, int)> held, {
+    LayerProcess process = LayerProcess.key,
+    bool shown = true,
+    List<String> more = const [],
+  }) {
+    var at = 0;
+    return Layer(
+      id: LayerId(process == LayerProcess.key ? 'row-$name' : 'cell-$name'),
+      name: name,
+      mark: LayerMark(process: process),
+      isVisible: shown,
+      onTimesheet: shown,
+      frames: [
+        for (final number in {for (final (number, _) in held) number, ...more})
+          Frame(id: FrameId('$name$number'), duration: 1, name: number),
+      ],
+      timeline: {
+        for (final (number, length) in held)
+          (at += length) - length: TimelineExposure.drawing(
+            FrameId('$name$number'),
+            length: length,
+          ),
+      },
+    );
+  }
+
+  DigitalSheetCelRow column(String name, List<(String?, int)> held) {
+    var at = 0;
+    return (
+      name: name,
+      cels: [
+        for (final (number, length) in held)
+          (
+            start: (at += length) - length,
+            length: length,
+            number: number,
+            headMark: number == null ? InbetweenMark.one : null,
+            marks: const {},
+          ),
+      ],
+    );
+  }
+
+  List<Layer> lay(
+    List<DigitalSheetCelRow> columns,
+    List<Layer> layers, {
+    DigitalSheetBlock block = DigitalSheetBlock.action,
+    int duration = 24,
+  }) {
+    var rows = 0;
+    var cels = 0;
+    return layCelColumns(
+      columns,
+      block: block,
+      layers: layers,
+      playbackFrameCount: duration,
+      drawnFrameCount: duration,
+      unnamedMark: InbetweenMark.one,
+      nextLayerId: () => LayerId('made${rows += 1}'),
+      nextFrameId: (_) => FrameId('cel${cels += 1}'),
+    );
+  }
+
+  List<String> names(List<Layer> laid) => [
+    for (final layer in laid) layer.name,
+  ];
+
+  /// What [layer] shows: each block's number from its first frame, for its
+  /// length.
+  List<(int, String?, int)> held(Layer layer) => [
+    for (final MapEntry(key: at, value: exposure) in layer.timeline.entries)
+      if (!exposure.ghost)
+        (at, layer.frameById(exposure.frameId!)!.name, exposure.length!),
+  ];
+
+  test('🎯a column goes to the row of its name, whatever their orders, and '
+      'what the row held is replaced whole', () {
+    final laid = lay([
+      column('B', [('2', 24)]),
+      column('A', [('1', 8), ('3', 16)]),
+    ], [
+      row('A', [('1', 12), ('2', 12)]),
+      row('B', [('1', 24)], more: ['2']),
+    ]);
+    expect(names(laid), ['A', 'B'], reason: 'the cut\'s order is the cut\'s');
+    expect(held(laid[0]), [(0, '1', 8), (8, '3', 16)]);
+    expect(held(laid[1]), [(0, '2', 24)]);
+  });
+
+  test('🚨a drawing the sheet does not place stays in the bank, and a number '
+      'with no drawing is its name alone', () {
+    final laid = lay([
+      column('A', [('1', 12), ('9', 12)]),
+    ], [
+      row('A', [('1', 12), ('2', 12)]),
+    ]).single;
+    expect(
+      [for (final frame in laid.frames) (frame.id.value, frame.name)],
+      [('A1', '1'), ('A2', '2'), ('cel1', '9')],
+    );
+  });
+
+  test('🎯a column no row has is a new row, at its place in the sheet — an '
+      'empty one none', () {
+    final laid = lay([
+      column('C', [('1', 24)]),
+      column('A', [('1', 24)]),
+      column('D', []),
+      column('E', [('1', 24)]),
+      column('F', [('1', 24)]),
+    ], [
+      row('A', [('1', 24)]),
+      row('Z', [('1', 24)]),
+    ]);
+    expect(names(laid), ['C', 'A', 'E', 'F', 'Z']);
+    expect(laid.first.mark.process, LayerProcess.key);
+    expect(held(laid.first), [(0, '1', 24)]);
+  });
+
+  test('a row switched off is still the row of its name, and a row off the '
+      'sheet is not asked about', () {
+    final laid = lay([
+      column('A', [('2', 24)]),
+    ], [
+      row('A', [('1', 24)], shown: false),
+      row('B', [('1', 24)], shown: false),
+    ]);
+    expect(names(laid), ['A', 'B']);
+    expect(held(laid.first), [(0, '2', 24)]);
+  });
+
+  test('the rows a sheet does not name are the ones the cut\'s own sheet '
+      'prints in its block', () {
+    final layers = [
+      row('A', [('1', 24)]),
+      row('Z', [('1', 24)]),
+      row('OFF', [('1', 24)], shown: false),
+      row('T', [('1', 24)], process: LayerProcess.inbetween),
+    ];
+    final columns = [
+      column('A', [('1', 24)]),
+    ];
+    expect(
+      rowsNotNamed(columns, block: DigitalSheetBlock.action, layers: layers),
+      [const LayerId('row-Z')],
+    );
+    expect(
+      rowsNotNamed(columns, block: DigitalSheetBlock.cell, layers: layers),
+      [const LayerId('cell-T')],
+    );
+  });
+
+  test('the two blocks keep to their own rows', () {
+    final layers = [
+      row('A', [('1', 24)]),
+      row('A', [('1', 24)], process: LayerProcess.inbetween),
+    ];
+    final laid = lay(
+      [
+        column('A', [('5', 24)]),
+        column('B', [('1', 24)]),
+      ],
+      layers,
+      block: DigitalSheetBlock.cell,
+    );
+    expect(laid[0], layers[0]);
+    expect(held(laid[1]), [(0, '5', 24)]);
+    expect(laid[2].mark.process, LayerProcess.inbetween);
+  });
+
+  test('a ring the sheet draws is put on the cel; one it does not draw is left', () {
+    final ringed = row('A', [('1', 24)]);
+    final cel = ringed.frames.single.copyWith(headMark: InbetweenMark.two);
+    final layers = [
+      ringed.copyWith(frames: [cel]),
+    ];
+    expect(lay([column('A', [('1', 12)])], layers).single.frames, [cel]);
+    final drawn = lay([
+      (
+        name: 'A',
+        cels: [
+          (
+            start: 0,
+            length: 24,
+            number: '1',
+            headMark: InbetweenMark.one,
+            marks: const {},
+          ),
+        ],
+      ),
+    ], layers);
+    expect(drawn.single.frames.single.headMark, InbetweenMark.one);
+  });
+
+  test('🎯what a row writes, laid on it again, changes nothing: its hold, its '
+      'notes, its nameless drawing', () {
+    final plain = row('A', [('1', 6), ('2', 6)]);
+    final held = rederiveRunBehaviors(
+      plain.copyWith(
+        frames: [
+          plain.frames.first,
+          plain.frames.last.copyWith(name: null),
+        ],
+        timeline: {
+          0: plain.timeline[0]!.copyWith(
+            memo: () => const ExposureMemo(note: 'careful'),
+            breakdownMarks: {2: InbetweenMark.two},
+          ),
+          10: plain.timeline[6]!.copyWith(
+            endEdge: const TimelineRunEdgeMark(
+              mode: TimelineRunEdgeMode.hold,
+            ),
+          ),
+        },
+      ),
+      drawnFrameCount: 24,
+    );
+    final written = celsOnSheetOf(
+      held,
+      duration: 24,
+      playbackFrameCount: 24,
+      unnamedMark: InbetweenMark.one,
+    );
+    expect(written.last.length, 14, reason: 'fixture: the hold is on the sheet');
+    expect(lay([(name: 'A', cels: written)], [held]).single, same(held));
+  });
+
+  test('a block the sheet leaves as it was keeps its note beside one that moved', () {
+    final plain = row('A', [('1', 6), ('2', 6)]);
+    final noted = plain.copyWith(
+      timeline: {
+        ...plain.timeline,
+        0: plain.timeline[0]!.copyWith(
+          memo: () => const ExposureMemo(note: 'careful'),
+        ),
+      },
+    );
+    final laid = lay([
+      column('A', [('1', 6), ('2', 18)]),
+    ], [noted]).single;
+    expect(laid.timeline[0]!.memo?.note, 'careful');
+    expect(laid.timeline[6]!.length, 18);
+  });
+}

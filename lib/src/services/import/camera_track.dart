@@ -90,6 +90,14 @@ CutCamera cutCameraOfFramePoses(
   ),
 );
 
+/// Whether a camera standing at [played] shows what one at [shown] does —
+/// each lane within what a key of an import may miss its file by.
+bool cameraPosePlays(CameraPose played, CameraPose shown) =>
+    _pointMiss(played.center, shown.center) <= _pointTolerance &&
+    (played.zoom - shown.zoom).abs() <= _scaleTolerance &&
+    (played.rotationDegrees - shown.rotationDegrees).abs() <=
+        _rotationTolerance;
+
 /// The transform that plays [byFrame] — a pose and its anchor on every
 /// frame given, the move as the file shows it — in keys, each lane its own
 /// as [cutCameraOfFramePoses] lays a camera's; empty for no frame. A frame

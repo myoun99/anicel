@@ -1,0 +1,254 @@
+import 'dart:collection';
+
+import '../../core/collection_equality.dart';
+import '../../models/attached_layer_resolve.dart' show attachedGroupEndIndex;
+import '../../models/frame.dart';
+import '../../models/frame_id.dart';
+import '../../models/import/digital_sheet.dart';
+import '../../models/layer.dart';
+import '../../models/layer_id.dart';
+import '../../models/layer_mark.dart';
+import '../../models/layer_process.dart';
+import '../../models/new_row_placement.dart';
+import '../../models/timeline_exposure.dart';
+import '../../models/timeline_repeat.dart';
+import 'digital_sheet_reader.dart' show celsOnSheetOf;
+
+/// The two blocks of cel columns a sheet has: the ACTION block's rows
+/// (원화) and the CELL block's (동화).
+enum DigitalSheetBlock {
+  action,
+  cell;
+
+  /// Whether [row] is of this block's — one [layerTakesSheetCelColumn]
+  /// answers for, whether its sheet switch is on or off.
+  bool holds(Layer row) =>
+      layerTakesSheetCelColumn(row.copyWith(onTimesheet: true)) &&
+      layerTakesTheCelBlock(row) == (this == cell);
+
+  /// The label a row made for the block is born with: the one that puts it
+  /// there ([layerTakesTheCelBlock]).
+  LayerMark get bornLabel => LayerMark(
+    process: switch (this) {
+      action => LayerProcess.key,
+      cell => LayerProcess.inbetween,
+    },
+  );
+}
+
+/// The row of [rows] each of [names] is, by its place among them — one row
+/// no more than one name's. ⚠️As Clip Studio finds them (관제 2026-12-19,
+/// the program itself), whatever their orders.
+Map<int, Layer> rowsByName(Iterable<String> names, Iterable<Layer> rows) {
+  final free = [...rows];
+  final rowOf = <int, Layer>{};
+  for (final (index, name) in names.indexed) {
+    final named = free
+        .where((row) => row.name.trim() == name.trim())
+        .firstOrNull;
+    if (named != null) {
+      free.remove(named);
+      rowOf[index] = named;
+    }
+  }
+  return rowOf;
+}
+
+/// The rows of [layers] the cut's own sheet prints in [block] that
+/// [columns] do not name.
+List<LayerId> rowsNotNamed(
+  List<DigitalSheetCelRow> columns, {
+  required DigitalSheetBlock block,
+  required List<Layer> layers,
+}) {
+  final rows = layers.where(block.holds);
+  final named = rowsByName([
+    for (final column in columns) column.name,
+  ], rows).values.toSet();
+  return [
+    for (final row in rows)
+      if (row.onTimesheet && !named.contains(row)) row.id,
+  ];
+}
+
+/// [columns] — a sheet's [block] — laid on a cut's [layers].
+///
+/// 🗣️유저 2026-12-19: 「기본적으론 다 클튜대로야」 — as Clip Studio lays one
+/// (관제 2026-12-19, the program itself): a row is found BY ITS NAME
+/// wherever it stands, and the rows there keep their order; a name no row
+/// has is a new row, at its place in the sheet's order — but for an empty
+/// column, which is how a blank sheet is printed; what a row held is
+/// replaced whole by the sheet's; a number none of its cels has is a cel
+/// with the name alone. ⚠️Not as it does in one thing: a row switched off is
+/// found too — Clip Studio makes a second of its name (판단 = 관제, 유저가
+/// 맡김 2026-12-20).
+///
+/// A cel the sheet does not place stays in its row's bank, its picture
+/// with it ([CelBankLanes]'s law).
+///
+/// A row that shows what the sheet says already ([celsOnSheetOf], a nameless
+/// drawing of it wearing [unnamedMark]) is left as it is, with its holds and
+/// the notes on its blocks: a sheet of ours laid again changes nothing.
+///
+/// The cut is [playbackFrameCount] long and drawn for [drawnFrameCount] with
+/// the sheet
+/// on it, the sheet's own length — which a run's hold fills to
+/// ([rederiveRunBehaviors]).
+List<Layer> layCelColumns(
+  List<DigitalSheetCelRow> columns, {
+  required DigitalSheetBlock block,
+  required List<Layer> layers,
+  required int playbackFrameCount,
+  required int drawnFrameCount,
+  required InbetweenMark unnamedMark,
+  required LayerId Function() nextLayerId,
+  required FrameId Function(LayerId layerId) nextFrameId,
+}) {
+  final laid = [...layers];
+  // Every column's row is found before one is made: a made row stands by
+  // the rows its neighbours in the sheet are.
+  final rowOf = {
+    for (final MapEntry(key: index, value: row) in rowsByName([
+      for (final column in columns) column.name,
+    ], layers.where(block.holds)).entries)
+      index: row.id,
+  };
+
+  Layer relaid(Layer row, List<DigitalSheetCel> cels) {
+    final shown = celsOnSheetOf(
+      row,
+      duration: drawnFrameCount,
+      playbackFrameCount: playbackFrameCount,
+      unnamedMark: unnamedMark,
+    );
+    return _sameOnSheet(shown, cels)
+        ? row
+        : rederiveRunBehaviors(
+            _withCels(row, cels, nextFrameId),
+            drawnFrameCount: drawnFrameCount,
+          );
+  }
+
+  for (final (index, (:name, :cels)) in columns.indexed) {
+    if (rowOf[index] case final found?) {
+      final at = laid.indexWhere((row) => row.id == found);
+      laid[at] = relaid(laid[at], cels);
+      continue;
+    }
+    // The columns a blank sheet is printed with hold nothing to make a row
+    // for.
+    if (cels.isEmpty) {
+      continue;
+    }
+    final place = newRowPlacement(laid, _seatOf(index, rowOf, laid));
+    final id = nextLayerId();
+    rowOf[index] = id;
+    laid.insert(
+      place.index,
+      relaid(
+        Layer(
+          id: id,
+          name: name,
+          mark: block.bornLabel,
+          frames: const [],
+          timeline: const {},
+          folderId: place.folderId,
+        ),
+        cels,
+      ),
+    );
+  }
+
+  return laid;
+}
+
+/// Whether a row showing [shown] shows what a sheet says, [said] — a ring
+/// the sheet does not draw asked of nobody.
+bool _sameOnSheet(List<DigitalSheetCel> shown, List<DigitalSheetCel> said) =>
+    shown.length == said.length &&
+    shown.indexed.every((entry) {
+      final (at, cel) = entry;
+      final other = said[at];
+      return cel.start == other.start &&
+          cel.length == other.length &&
+          cel.number == other.number &&
+          (other.headMark == null || cel.headMark == other.headMark) &&
+          mapEquals(cel.marks, other.marks);
+    });
+
+/// Where in [stack] the row for column [index] goes: right above the row of
+/// the nearest column before it, the rows riding that one with it; where
+/// none has a row, right under the nearest after it; and on top where no
+/// column has.
+int _seatOf(int index, Map<int, LayerId> rowOf, List<Layer> stack) {
+  final columns = rowOf.keys.toList()..sort();
+  final below = columns.where((column) => column < index).lastOrNull;
+  final above = columns.where((column) => column > index).firstOrNull;
+  return below != null
+      ? attachedGroupEndIndex(rowOf[below]!, stack)
+      : above != null
+      ? stack.indexWhere((layer) => layer.id == rowOf[above])
+      : stack.length;
+}
+
+/// [row] holding [cels] and nothing it held: each on the cel of its number,
+/// one made where it has none. A drawing with no number is the row's own
+/// nameless ones in the order its blocks showed them — a sheet cannot say
+/// which — and a new one past them.
+Layer _withCels(
+  Layer row,
+  List<DigitalSheetCel> cels,
+  FrameId Function(LayerId layerId) nextFrameId,
+) {
+  final bank = [...row.frames];
+  final byNumber = <String, int>{
+    for (final (at, cel) in bank.indexed.toList().reversed)
+      ?cel.celNumber: at,
+  };
+  final nameless = Queue.of({
+    for (final exposure in row.timeline.values)
+      if (exposure.isDrawing && !exposure.ghost)
+        for (final (at, cel) in bank.indexed)
+          if (cel.id == exposure.frameId && cel.celNumber == null) at,
+  });
+
+  int celOf(DigitalSheetCel cel) {
+    final number = cel.number?.trim();
+    final known = number == null
+        ? (nameless.isEmpty ? null : nameless.removeFirst())
+        : byNumber[number];
+    final at = known ?? bank.length;
+    if (known == null) {
+      bank.add(Frame(id: nextFrameId(row.id), duration: 1, name: number));
+      if (number != null) {
+        byNumber[number] = at;
+      }
+    }
+    // A ring the sheet draws is the cel's; one it does not draw says
+    // nothing — Clip Studio's has none to draw.
+    if (cel.headMark case final mark?) {
+      bank[at] = bank[at].copyWith(headMark: mark);
+    }
+    return at;
+  }
+
+  // A block the sheet leaves as it was keeps what else it wears.
+  TimelineExposure blockOf(DigitalSheetCel cel) {
+    final frameId = bank[celOf(cel)].id;
+    final there = row.timeline[cel.start];
+    return there != null &&
+            !there.ghost &&
+            there.frameId == frameId &&
+            there.length == cel.length
+        ? there.copyWith(breakdownMarks: cel.marks)
+        : TimelineExposure.drawing(
+            frameId,
+            length: cel.length,
+            breakdownMarks: cel.marks,
+          );
+  }
+
+  // Every cel is found before the bank is handed on: one made is in it.
+  final timeline = {for (final cel in cels) cel.start: blockOf(cel)};
+  return row.copyWith(timeline: timeline, frames: bank);
+}
