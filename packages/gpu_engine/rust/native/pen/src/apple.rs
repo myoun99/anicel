@@ -351,20 +351,20 @@ pub(crate) mod events {
 /// Runner writes each touch's batch.
 pub(crate) fn hand_every_point() {
     #[cfg(target_os = "macos")]
-    {
-        fn unmerged() {
-            let Some(events) = objc2::runtime::AnyClass::get(c"NSEvent") else {
-                return;
-            };
-            // SAFETY: +[NSEvent setMouseCoalescingEnabled:].
-            let _: () = unsafe { objc2::msg_send![events, setMouseCoalescingEnabled: objc2::runtime::Bool::NO] };
-        }
-        if objc2::MainThreadMarker::new().is_some() {
-            unmerged();
-        } else {
-            dispatch2::DispatchQueue::main().exec_async(unmerged);
-        }
+    if objc2::MainThreadMarker::new().is_some() {
+        merge_no_event();
+    } else {
+        dispatch2::DispatchQueue::main().exec_async(merge_no_event);
     }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn merge_no_event() {
+    let Some(events) = objc2::runtime::AnyClass::get(c"NSEvent") else {
+        return;
+    };
+    // SAFETY: +[NSEvent setMouseCoalescingEnabled:].
+    let _: () = unsafe { objc2::msg_send![events, setMouseCoalescingEnabled: objc2::runtime::Bool::NO] };
 }
 
 /// Starts whatever the platform needs to keep the ledger: the event monitor

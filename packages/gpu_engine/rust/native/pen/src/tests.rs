@@ -9,6 +9,8 @@
 
 #[cfg(target_vendor = "apple")]
 mod apple;
+#[cfg(target_os = "macos")]
+mod appkit;
 mod hid_axis;
 mod ledger;
 #[cfg(windows)]

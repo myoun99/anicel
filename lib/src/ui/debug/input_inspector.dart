@@ -7,9 +7,11 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 
 import '../../native/os_input_trace.dart';
+import '../../native/qa_pen_ledger.dart';
 import '../../native/qa_pen_points.dart';
 import '../../native/qa_tablet_bridge.dart' show QaPenRawState, QaTabletPacket;
 import '../../services/input/modifier_keys.dart';
+import '../../services/input/pen_path.dart';
 import '../../services/input/pen_sidecars.dart';
 import '../../services/input/platform_pen_channel_service.dart';
 import '../../services/input/raw_pen_input_service.dart';
@@ -278,6 +280,60 @@ abstract final class InputInspector {
     if (phase == 'down' && event.kind == PointerDeviceKind.touch) {
       touchDownCount += 1;
     }
+    _followStroke(event, phase);
+  }
+
+  /// The newest stroke, the points its line took ([PenPath.eventsOf]) one by
+  /// one, each with what the platform's ledger had of its pressure
+  /// ([QaPenLedger]) — for the copy alone ([strokeLines]): what tells a line
+  /// that came in jagged from one drawn so, on a machine only its user has.
+  ///
+  /// 📮The first Mac's word on the app (2026-12-19, card
+  /// a-mac-pens-lines-come-out-jagged): 「描線がガタガタする」 — whether its
+  /// points came merged, or cut to whole pixels, no slot of [events] could
+  /// say: each holds its kind's latest alone.
+  static final List<(InputInspectorSample, double?)> _stroke = [];
+
+  /// The most of it the copy takes: half a minute of a 240 Hz pen.
+  static const int _strokeMost = 7200;
+
+  static void _followStroke(PointerEvent event, String phase) {
+    if (phase == 'down') {
+      _stroke.clear();
+    } else if (_stroke.isEmpty ||
+        _stroke.first.$1.pointer != event.pointer ||
+        (phase != 'move' && phase != 'up')) {
+      return;
+    }
+    for (final point in PenPath.eventsOf(event)) {
+      if (_stroke.length < _strokeMost) {
+        _stroke.add((
+          InputInspectorSample.of(point, phase),
+          QaPenLedger.forceAt(point.timeStamp)?.value,
+        ));
+      }
+    }
+  }
+
+  /// The newest stroke as text: what it is of, then a line a point — its
+  /// milliseconds since the one that opened it; where, in logical pixels;
+  /// its event's pressure, and the ledger's (`-` where it had none).
+  static List<String> strokeLines() {
+    if (_stroke.isEmpty) {
+      return const ['stroke -'];
+    }
+    final opened = _stroke.first.$1;
+    String since(InputInspectorSample point) =>
+        ((point.at - opened.at).inMicroseconds / 1000).toStringAsFixed(2);
+    return [
+      'stroke ${opened.kind.name} ${_stroke.length} points in '
+          '${since(_stroke.last.$1)} ms',
+      for (final (point, said) in _stroke)
+        '${since(point)} ${point.position.dx.toStringAsFixed(3)} '
+            '${point.position.dy.toStringAsFixed(3)} '
+            '${point.pressure.toStringAsFixed(3)} '
+            '${said?.toStringAsFixed(3) ?? '-'}',
+    ];
   }
 
   static String? _phaseOf(PointerEvent event) => switch (event) {
@@ -295,6 +351,7 @@ abstract final class InputInspector {
   /// Clears the events + peak + counters/notes (the card's ⟲).
   static void clear() {
     events.clear();
+    _stroke.clear();
     os.clear();
     peakPressure = 0;
     touchDownCount = 0;
