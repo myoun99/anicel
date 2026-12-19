@@ -9,6 +9,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -174,6 +175,31 @@ void main() {
       );
       expect([for (final entry in laid.conte.below) entry.head.name], ['U']);
       expect(laid.conte.base?.name, 'Conte');
+    });
+
+    test('a row shows in one colour in every cut: the first cut\'s that has '
+        'it — and reads so from its file', () {
+      const red = LayerColor(main: 0xFFFF0000, sub: 0xFFFFF000);
+      final laid = write(
+        edited(legacy, 'a', (layers) => [
+          for (final layer in layers)
+            if (layer.name == 'X') layer.copyWith(layerColor: red) else layer,
+        ]),
+      );
+
+      for (final track in [laid, Track.fromJson(laid.toJson())]) {
+        expect(
+          [
+            for (final (cut, row) in [('a', 'X'), ('b', 'X'), ('b', 'Q')])
+              rowOf(track, cut, row).layerColor,
+          ],
+          [red, red, null],
+        );
+        expect(
+          [for (final entry in track.conte.above) entry.head.layerColor],
+          [red, null],
+        );
+      }
     });
 
     test('gives a cut the row it has none of empty, riding its own conte on '

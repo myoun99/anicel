@@ -5,6 +5,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
@@ -28,6 +29,22 @@ void main() {
     expect(payload.opacity, source.opacity);
     expect(payload.frames, source.frames);
     expect(payload.timeline, source.timeline);
+  });
+
+  test('a row copied and pasted shows in the colour it showed in', () {
+    const color = LayerColor(main: 0xFFFF0000, sub: 0xFFFFF000, isOn: false);
+    final cut = _cut(layers: [_layer().copyWith(layerColor: color)]);
+
+    final payload = copyLayerToPayload(cut.layers.single);
+    expect(payload.layerColor, color);
+
+    final plan = planPasteLayerCommandInput(
+      project: _project(cut),
+      targetCut: cut,
+      payload: payload,
+      insertionIndex: 1,
+    );
+    expect(plan.layer.layerColor, color);
   });
 
   test('copying to payload does not mutate repository state', () {

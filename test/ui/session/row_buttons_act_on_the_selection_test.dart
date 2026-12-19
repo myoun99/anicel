@@ -276,7 +276,8 @@ void main() {
       r.presses.pickColor(r.camera, main: red);
       r.presses.pickColor(r.a, main: red);
 
-      expect([r.row(r.s1).layerColor, r.row(r.camera).layerColor], [null, null]);
+      expect(r.row(r.s1).layerColor, isNull);
+      expect(r.row(r.camera).layerColor, isNull);
       expect(r.s.historyManager.undoCount, depth);
     });
   });

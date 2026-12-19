@@ -1094,9 +1094,9 @@ final class _Planner {
   /// cel wears too stands in that name's line, and one whose name no other
   /// cel wears by its place from the top. A key whose layers blend two ways,
   /// show in two colours, or are shown in some cels and hidden in others, is
-  /// two lines: a row has one blend, one colour and one eye. ↩️Every layer stood by its place alone, so
-  /// one cel with an extra layer pushed its same-named layers into other
-  /// cels' rows (a 46-cel sample did) — and the hidden ones were counted
+  /// two lines: a row has one blend, one colour and one eye. ↩️Every layer
+  /// stood by its place alone, so one cel with an extra layer pushed its
+  /// same-named layers into other cels' rows (a 46-cel sample did) — and the hidden ones were counted
   /// apart, a rule of their own (유저 10-09: 「숨긴레이어 이상한 규칙
   /// 만들지말고 그냥 눈만 끄게하면되는거야」).
   ({List<_Line> lines, int crossed}) _lined(List<List<_Leaf>> cels) {

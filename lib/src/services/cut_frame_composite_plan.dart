@@ -2311,8 +2311,8 @@ List<CompositeNode<CutFrameCompositeRow>>? _rowAsRead(
 /// chain on that (🗣️I-132-Q25 a 「폴더는 안의 행들을 합친 그림으로 읽는다」)
 /// — and otherwise as a row is read ([_rowAsRead]): under the poses of the
 /// folders above it and none of their strength, blend, colour, chain or
-/// eye, its own eye not asked, on nothing, so in no blend, and naming no row, it or
-/// any row it holds (one level).
+/// eye, its own eye not asked, on nothing, so in no blend, and naming no
+/// row, it or any row it holds (one level).
 ///
 /// The cut's one tree laid ([resolveCutFrameCompositeTree]) with every row
 /// but the folder's hidden: the stack's structure as it stands, so a row it

@@ -99,9 +99,6 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
       runInput = null;
       final part = _paintPartOf(effect);
       if (part is _ColourPart) {
-        if (part.ofWhatShows) {
-          (r, g, b) = (_inRange(r), _inRange(g), _inRange(b));
-        }
         final filtered = applyColorMatrixToStraightColor(
           part.next,
           r,
@@ -120,8 +117,6 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
 }
 
 int _byte(double channel) => channel.round().clamp(0, 255);
-
-double _inRange(double channel) => channel.clamp(0.0, 255.0);
 
 /// What ONE sampled effect is to a paint — the one place each kind's paint
 /// is written (I-132 「fx 하나 = 한 곳」): a colour matrix, a spatial filter, or

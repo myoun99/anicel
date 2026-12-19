@@ -394,11 +394,12 @@ void main() {
 
     final keys = [for (final item in _menuRows(tester)) item.keyValue];
     expect(keys.take(shared.length), shared);
-    expect(keys.sublist(shared.length, keys.length - 1), [
+    expect(keys.sublist(shared.length), [
       for (final item in nameList)
         if (!renames.contains(item.keyValue)) item.keyValue,
+      'timeline-toolbar-add-layer-button',
+      'layer-color-button',
     ]);
-    expect(keys.last, 'timeline-toolbar-add-layer-button');
     expect(session.activeLayerId, other.id);
     expect(session.rowSelection.value, [LayerRowAddress(other.id)]);
 

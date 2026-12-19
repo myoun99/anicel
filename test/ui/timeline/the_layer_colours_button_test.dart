@@ -29,14 +29,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/an_empty_drawing_row.dart';
-import '../../helpers/screens_left_of_the_engine.dart';
 
 /// THE LAYER COLOUR'S BUTTON (card a-row-shows-in-one-colour, 유저
 /// 2026-12-20: 「판단 알아서 클튜기준으로 해줘」): one on the layer pill, as
 /// CLIP STUDIO's layer palette has one, for the rows selected — and beside
 /// it, under its caret, the two colours and the default.
 void main() {
-  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
   tearDown(
     () => LayerColorSettings.settings.value = const LayerColorSettings(),
   );

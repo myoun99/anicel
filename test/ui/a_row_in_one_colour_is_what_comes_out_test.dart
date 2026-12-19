@@ -2,12 +2,14 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/export_spec.dart' show ExportLayerFx;
+import 'package:anicel/src/models/export_size_mode.dart' show ExportSizeMode;
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -25,9 +27,11 @@ import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/import/raster_cel_import.dart'
     show bakeCelSurface;
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/export/export_cel_group_plan.dart';
 import 'package:anicel/src/ui/export/export_frame_renderer.dart';
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
+import '../helpers/no_guides_laid.dart';
 
 /// 🗣️a-row-shows-in-one-colour (유저 2026-12-20 「판단 알아서 클튜기준으로
 /// 해줘」): what is shown is what is put out — read off the engine's own
@@ -116,6 +120,21 @@ void main() {
     return session;
   }
 
+  /// [picture] at the middle of each square, straight RGBA — its top-left
+  /// pixel the paper's ([left], [top]).
+  List<List<int>> squaresOf(GpuShown picture, {int left = 0, int top = 0}) {
+    final rgba = picture.export
+        .straight(picture, picture.width, picture.height)
+        .take();
+    return [
+      for (final x in const [4, 12, 20, 28])
+        [
+          for (var channel = 0; channel < 4; channel += 1)
+            rgba[((4 - top) * picture.width + x - left) * 4 + channel],
+        ],
+    ];
+  }
+
   /// What [session]'s frame puts out at the middle of each square, straight
   /// RGBA — written with [layerFx], as the screen shows it where null.
   Future<List<List<int>>> shown(
@@ -136,20 +155,11 @@ void main() {
       );
       final (frame: picture, :over) = shot!;
       try {
-        final rgba = picture.export
-            .straight(picture, picture.width, picture.height)
-            .take();
-        return [
-          for (final x in const [4, 12, 20, 28])
-            [
-              for (var channel = 0; channel < 4; channel += 1)
-                rgba[((4 - over.top.toInt()) * picture.width +
-                            x -
-                            over.left.toInt()) *
-                        4 +
-                    channel],
-            ],
-        ];
+        return squaresOf(
+          picture,
+          left: over.left.toInt(),
+          top: over.top.toInt(),
+        );
       } finally {
         picture.free();
       }
@@ -228,6 +238,43 @@ void main() {
     ]);
     final on = await shown(tester, session, layerFx: ExportLayerFx.on);
     expectClose([on[1]], [inColor[0]]);
+  });
+
+  testWidgets('🎯a cel written by itself wears it, with every fx off too', (
+    tester,
+  ) async {
+    final session = sessionOf([row(shownIn: color)]);
+    final cut = session.requireActiveCut;
+    final layer = cut.layers.first;
+    for (final layerFx in ExportLayerFx.values) {
+      final cel = await tester.runAsync(() async {
+        final renderer = ExportFrameRenderer(
+          session: session,
+          ground: const ui.Color(0x00000000),
+          layerFx: layerFx,
+        );
+        try {
+          return squaresOf(
+            (await renderer.celGroupFrame(
+              ExportCelGroupTask(
+                cut: cut,
+                baseLayer: layer,
+                members: [layer],
+                memberFrames: [layer.frames.single],
+                baseFrame: layer.frames.single,
+                celName: '1',
+                fileName: 'A1.png',
+              ),
+              ExportSizeMode.canvas,
+              guideColor: noGuidesLaid,
+            ))!,
+          );
+        } finally {
+          renderer.dispose();
+        }
+      });
+      expectClose(cel!, inColor);
+    }
   });
 
   testWidgets('🚨a brightening past white under it is cut to white first: '

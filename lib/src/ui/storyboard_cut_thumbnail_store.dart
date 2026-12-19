@@ -410,8 +410,8 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   /// [shownHeight] device pixels tall, seen at [frameIndex] — as
   /// [thumbnailFor] answers a panel's: asked for again when the cel was
   /// drawn on, or its canvas, its paper or the colour its row shows in
-  /// ([layerColorOfRow]) changed, the stale picture meanwhile, and another width
-  /// of it until this one lands.
+  /// ([layerColorOfRow]) changed, the stale picture meanwhile, and another
+  /// width of it until this one lands.
   ui.Image? celPictureFor(
     Cut cut,
     BrushFrameKey cel,

@@ -655,22 +655,40 @@ void main() {
       expect(plan.changes, isEmpty);
     });
 
-    test('a row from outside the folder the result stands in is warned of '
-        'when that folder lays a look', () {
-      final plan = merge(
-        cutOf([
-          row('b', {0: 'B1'}),
-          row('a', {0: 'A1'}, inside: 'P'),
-          createFolderLayer(
-            id: const LayerId('P'),
-            name: 'P',
-          ).copyWith(opacity: 0.5),
-        ]),
-        ['a', 'b'],
-      )!;
+    const red = LayerColor(main: 0xFFFF0000);
+    for (final (what, look, changes) in <
+      (String, Layer Function(Layer), Set<LayerMergeChange>)
+    >[
+      (
+        'its strength',
+        (folder) => folder.copyWith(opacity: 0.5),
+        {LayerMergeChange.folder},
+      ),
+      (
+        'the colour it shows in',
+        (folder) => folder.copyWith(layerColor: red),
+        {LayerMergeChange.folder},
+      ),
+      (
+        'a colour that is off — none',
+        (folder) => folder.copyWith(layerColor: red.copyWith(isOn: false)),
+        const {},
+      ),
+    ]) {
+      test('a row from outside the folder the result stands in is warned of '
+          'when that folder lays a look: $what', () {
+        final plan = merge(
+          cutOf([
+            row('b', {0: 'B1'}),
+            row('a', {0: 'A1'}, inside: 'P'),
+            look(createFolderLayer(id: const LayerId('P'), name: 'P')),
+          ]),
+          ['a', 'b'],
+        )!;
 
-      expect(plan.changes, {LayerMergeChange.folder});
-    });
+        expect(plan.changes, changes);
+      });
+    }
   });
 
   group('an attach row the merge does not take rides the result (Q8)', () {
