@@ -10,6 +10,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
@@ -145,6 +146,9 @@ void main() {
 
     final refused = refusedOn(base);
     expect(refused, isNotEmpty, reason: '⛔premise: handed over');
+    // Taken here, where another wait of the app's would: the canvas's own
+    // would fail the picture it puts up, and make it again for that alone.
+    final taken = expectLater(appGpuEngine.done(), throwsA(isA<GpuRefused>()));
     store
       ..storeBakedSurface(
         key,
@@ -160,28 +164,19 @@ void main() {
       reason: '⛔premise: drawn before this isolate hears of it',
     );
 
-    // The refusal made here on purpose, as the app hears of it: at a picture
-    // it puts up.
-    final told = <Object>[];
-    final reported = FlutterError.onError;
-    FlutterError.onError = (details) => told.add(details.exception);
-    final bool notPut;
-    final bool shown;
-    try {
-      notPut = await settleAsync(
+    expect(
+      await settleAsync(
         tester,
         () => refused.every((one) => EngineTileLedger.wasNotPut(one.tile)),
-      );
-      shown = await settleAsync(tester, () => inkOnScreen(tester));
-    } finally {
-      FlutterError.onError = reported;
-    }
-    expect(told, everyElement(isA<GpuRefused>()));
-    expect(
-      notPut,
+      ),
       isTrue,
       reason: '⛔premise: the engine told it put none of them',
     );
-    expect(shown, isTrue, reason: 'the stroke is on the canvas');
+    await taken;
+    expect(
+      await settleAsync(tester, () => inkOnScreen(tester)),
+      isTrue,
+      reason: 'the stroke is on the canvas',
+    );
   });
 }

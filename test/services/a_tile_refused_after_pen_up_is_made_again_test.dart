@@ -233,24 +233,50 @@ void main() {
     expect(read, kept.values.toList());
   });
 
-  test('its ink is its own, not what lay in the slot before', () async {
-    // On nothing: the slot asked holds no ink, or another tile's.
-    final empty = BitmapSurface(canvasSize: canvasSize, tileSize: tileSize);
-    final drawn = handedOver(across(), empty, refused: false);
-    final boxes = {
-      for (final MapEntry(:key, :value) in drawn.entries)
-        key: BitmapTile(size: tileSize, pixels: value.tile.pixels).inkBounds,
-    };
+  for (final asked in [false, true]) {
+    test('its ink is its own, not what lay in the slot before'
+        '${asked ? ' — asked before the engine told, too' : ''}', () async {
+      // On nothing, at a height no other stroke here is at: the slot asked
+      // holds no ink, or another's.
+      final empty = BitmapSurface(canvasSize: canvasSize, tileSize: tileSize);
+      final dabs = [
+        for (var i = 0; i < 20; i += 1)
+          dab(24.0 + i * 11.0, asked ? 80.5 : 96.5, sequence: i),
+      ];
+      Map<TileCoord, TileInkBounds?> inkOf(
+        Map<TileCoord, PromotedStrokeTile> tiles,
+      ) => {
+        for (final MapEntry(:key, :value) in tiles.entries)
+          key: value.tile.inkBounds,
+      };
+      final drawn = handedOver(dabs, empty, refused: false);
+      final boxes = {
+        for (final MapEntry(:key, :value) in bytesOf(drawn).entries)
+          key: BitmapTile(size: tileSize, pixels: value).inkBounds,
+      };
 
-    final refused = handedOver(across(), empty, refused: true);
-    await told(refused.values);
-    await refusalTaken();
+      final refused = handedOver(dabs, empty, refused: true);
+      if (asked) {
+        // As a transform's box asks it (`rememberInkOf`): no bytes read.
+        EngineTileLedger.instance.rememberInk(EngineTileLedger.landedCel, [
+          for (final one in refused.values) one.tile,
+        ]);
+        expect(inkOf(refused), isNot(boxes), reason: '⛔premise: the slot\'s');
+      }
+      expect(
+        await pollUntil(
+          () => refused.values.every(
+            (one) => EngineTileLedger.wasNotPut(one.tile),
+          ),
+        ),
+        isTrue,
+        reason: '⛔premise: told not put',
+      );
+      await refusalTaken();
 
-    expect({
-      for (final MapEntry(:key, :value) in refused.entries)
-        key: value.tile.inkBounds,
-    }, boxes);
-  });
+      expect(inkOf(refused), boxes);
+    });
+  }
 
   test('⛔one refused again, as it would be each time, reads as the paint it '
       'landed on — and a save is told it lost its landing', () async {
