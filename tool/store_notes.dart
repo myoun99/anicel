@@ -14,6 +14,12 @@
 /// 1500. An item that opens on a bold head is that head; one without (the
 /// fixes) is its first sentence. Items that do not fit are left for the
 /// site's updates page, which the last line names.
+///
+/// ⚖️AN ITEM OF ANOTHER PLATFORM IS LEFT OUT ([StorePlatform]). App Review
+/// turns an app away whose metadata names another mobile platform or store
+/// (App Review Guidelines 2.3.10, read 2026-12-19), and what's new tells
+/// every platform's fixes in one list ("On Android, …") — true in the app
+/// and on the updates page, and of no use to a store's own readers.
 library;
 
 import 'dart:io';
@@ -36,6 +42,31 @@ const kStoreLanguages = {
   'fr': (appStore: 'fr-FR', more: 'Toutes les modifications'),
   'zhHans': (appStore: 'zh-Hans', more: '全部变化'),
 };
+
+/// The platforms an item's head can name, by the words every language
+/// writes them with.
+///
+/// ⚠️A head that says "Windows" of the app's windows reads as the platform:
+/// English starts such a head "A window …".
+enum StorePlatform {
+  apple('iPhone|iPad|iOS|iPadOS|macOS|Mac|App Store'),
+  windows('Windows|Microsoft'),
+  android('Android|Galaxy|Google Play'),
+  linux('Linux');
+
+  const StorePlatform(this._words);
+
+  final String _words;
+
+  /// Whether [head] names this platform.
+  bool isNamedIn(String head) =>
+      RegExp('(?<![A-Za-z])(?:$_words)(?![A-Za-z])').hasMatch(head);
+
+  /// Whether an item under [head] is told in this platform's store: its
+  /// head names no other platform.
+  bool tells(String head) =>
+      values.every((other) => other == this || !other.isNamedIn(head));
+}
 
 /// The longest an item's own head may run before it is cut.
 const kItemHeadLimit = 160;
@@ -83,17 +114,23 @@ String firstSentence(String text) {
       : plain.substring(0, end.start + end.group(0)!.trim().length).trim();
 }
 
-/// [whatsNew] as one store's notes: each section's head, its items one a
-/// line, in [limit] characters; when they do not all fit, the last line
-/// sends the reader to [kUpdatesPage] under [more].
-String storeNotes(String whatsNew, {required int limit, required String more}) {
+/// [whatsNew] as the notes of [platform]'s store: each section's head, its
+/// items one a line — those that name another platform left out — in
+/// [limit] characters; when they do not all fit, the last line sends the
+/// reader to [kUpdatesPage] under [more].
+String storeNotes(
+  String whatsNew, {
+  required StorePlatform platform,
+  required int limit,
+  required String more,
+}) {
   final tail = '\n\n$more: $kUpdatesPage';
   final lines = <String>[];
   var length = 0;
   var cut = false;
   for (final section in notesSections(whatsNew)) {
     final head = lines.isEmpty ? section.head : '\n${section.head}';
-    for (final (index, item) in section.items.indexed) {
+    for (final (index, item) in section.items.where(platform.tells).indexed) {
       final adding = [if (index == 0) head, '• $item'];
       final grows = adding.fold(0, (sum, line) => sum + line.length + 1);
       if (length + grows + tail.length > limit) {
@@ -127,13 +164,19 @@ void writeStoreNotes(String out) {
     File('$out/${store.appStore}/release_notes.txt')
       ..createSync(recursive: true)
       ..writeAsStringSync(
-        storeNotes(whatsNew, limit: kAppStoreNotesLimit, more: store.more),
+        storeNotes(
+          whatsNew,
+          platform: StorePlatform.apple,
+          limit: kAppStoreNotesLimit,
+          more: store.more,
+        ),
       );
     File('$out/microsoft/$language.txt')
       ..createSync(recursive: true)
       ..writeAsStringSync(
         storeNotes(
           whatsNew,
+          platform: StorePlatform.windows,
           limit: kMicrosoftStoreNotesLimit,
           more: store.more,
         ),

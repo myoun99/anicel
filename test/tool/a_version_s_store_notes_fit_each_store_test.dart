@@ -47,7 +47,12 @@ void main() {
 
   test('notes that fit are every head and item, with no pointer to the '
       'updates page', () {
-    final notes = storeNotes(sample, limit: 4000, more: 'All changes');
+    final notes = storeNotes(
+      sample,
+      platform: StorePlatform.apple,
+      limit: 4000,
+      more: 'All changes',
+    );
     expect(
       notes,
       'New\n'
@@ -62,11 +67,89 @@ void main() {
 
   test('notes that do not fit stop at the last item that does, and send '
       'the reader to the updates page — within the limit', () {
-    final notes = storeNotes(sample, limit: 120, more: 'All changes');
+    final notes = storeNotes(
+      sample,
+      platform: StorePlatform.apple,
+      limit: 120,
+      more: 'All changes',
+    );
     expect(notes.length, lessThanOrEqualTo(120));
     expect(notes, startsWith('New\n• A keyboard in the window\n'));
     expect(notes, endsWith('\n\nAll changes: $kUpdatesPage'));
     expect(notes, isNot(contains('Fixed')));
+  });
+
+  test("an item whose head names another platform is left out of a store's "
+      'notes, and a section left with none has no head', () {
+    const platforms = '''
+## What's new in this version
+
+## New
+
+- **Open a .anicel from Windows Explorer** — From the Microsoft Store.
+
+## Fixed
+
+- On Android, a movie now shows. It used to show blank, as on iPad.
+- On Galaxy Tab, blurs come out the same.
+- On Linux, such sounds play.
+- The permission text on iPhone, iPad and Mac follows the language.
+- A window closes as you press outside. It did not on Android.
+- Machines are no platform.
+''';
+    expect(
+      storeNotes(
+        platforms,
+        platform: StorePlatform.apple,
+        limit: 4000,
+        more: 'All changes',
+      ),
+      'Fixed\n'
+      '• The permission text on iPhone, iPad and Mac follows the language.\n'
+      '• A window closes as you press outside.\n'
+      '• Machines are no platform.',
+    );
+    expect(
+      storeNotes(
+        platforms,
+        platform: StorePlatform.windows,
+        limit: 4000,
+        more: 'All changes',
+      ),
+      'New\n'
+      '• Open a .anicel from Windows Explorer\n'
+      '\n'
+      'Fixed\n'
+      '• A window closes as you press outside.\n'
+      '• Machines are no platform.',
+    );
+  });
+
+  test('every language leaves the same items out of a store: a head that '
+      'says a platform by chance parts from the others', () {
+    const languages = {
+      'ja': 'assets/launch/ja/whats_new.md',
+      'ko': 'assets/launch/ko/whats_new.md',
+      'en': 'assets/launch/en/whats_new.md',
+      'fr': 'assets/launch/fr/whats_new.md',
+      'zhHans': 'assets/launch/zhHans/whats_new.md',
+    };
+    for (final platform in [StorePlatform.apple, StorePlatform.windows]) {
+      final told = {
+        for (final MapEntry(key: language, value: path) in languages.entries)
+          language: [
+            for (final section in notesSections(File(path).readAsStringSync()))
+              [for (final item in section.items) platform.tells(item)],
+          ],
+      };
+      for (final language in languages.keys) {
+        expect(
+          told[language],
+          told['ja'],
+          reason: '$language, ${platform.name}',
+        );
+      }
+    }
   });
 
   test("what the round writes from every language's own what's new fits "
@@ -108,6 +191,22 @@ void main() {
         expect(notes.length, lessThanOrEqualTo(limit), reason: file);
         expect(notes, isNot(contains('**')), reason: file);
         expect(notes.split('\n').first, head, reason: file);
+      }
+      // App Review Guidelines 2.3.10: no other mobile platform, no other
+      // store.
+      for (final other in [
+        'Android',
+        'Galaxy',
+        'Google Play',
+        'Microsoft',
+        'Windows',
+        'Linux',
+      ]) {
+        expect(
+          File('${out.path}/$store/release_notes.txt').readAsStringSync(),
+          isNot(contains(other)),
+          reason: '$language: App Review turns $other away',
+        );
       }
     }
   });
