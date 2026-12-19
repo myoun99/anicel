@@ -68,6 +68,8 @@ class EditorPanelLayoutModel extends ChangeNotifier {
   /// logical pixels; docks without an entry use their built-in size.
   final Map<String, double> _dockExtents;
 
+  /// The least a dock is dragged to along the axis no caller knows a truer
+  /// least of — a panel's HEIGHT.
   static const double _minDockExtent = 160;
 
   /// The default ceiling — a guard against an absurd WIDTH, which is the
@@ -95,10 +97,13 @@ class EditorPanelLayoutModel extends ChangeNotifier {
   ///
   /// [minExtent] is what the dock's own PANELS need along this axis (the
   /// caller knows the tabs; this model does not). It raises the floor above
-  /// [_minDockExtent] so the splitter stops where the content stops
-  /// shrinking, instead of dragging on past it and cutting the bottom off —
-  /// the shrink-floor round's whole point. It never LOWERS the floor, and a
+  /// [least] so the splitter stops where the content stops shrinking,
+  /// instead of dragging on past it and cutting the bottom off — the
+  /// shrink-floor round's whole point. It never LOWERS the floor, and a
   /// dock too small for its own maximum keeps the maximum.
+  ///
+  /// [least] is the dock's own floor, whatever it holds: a rail's WIDTH has
+  /// one of its own (`EditorWorkspace.sideDockLeastWidth`, F-723).
   /// Returns the part of [delta] that actually moved the edge.
   ///
   /// The remainder is travel the hand made past a floor or a ceiling, and
@@ -110,13 +115,14 @@ class EditorPanelLayoutModel extends ChangeNotifier {
     String dockId,
     double delta, {
     required double fallback,
+    double least = _minDockExtent,
     double? minExtent,
     double? maxExtent,
   }) {
     final ceiling = (maxExtent ?? maxDockExtent).clamp(0.0, double.infinity)
         .toDouble();
     final floor = math
-        .max(_minDockExtent, minExtent ?? 0)
+        .max(least, minExtent ?? 0)
         .clamp(0.0, ceiling)
         .toDouble();
     // The CURRENT value is clamped first: a dock restored from a layout

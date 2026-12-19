@@ -889,6 +889,7 @@ class _WorkspaceTabs {
           label: AppText.strings.panelOnionSkin,
           icon: Icons.layers_outlined,
           locked: locked,
+          minContentWidth: EditorWorkspace.panelLeastWidth,
           builder: (context) => ValueListenableBuilder<OnionSkinSettings>(
             valueListenable: _state.widget.session.onionSkin.settings,
             builder: (context, settings, _) => OnionSkinPanel(
@@ -948,6 +949,7 @@ class _WorkspaceTabs {
           label: AppText.strings.panelShiage,
           icon: Icons.fact_check_outlined,
           locked: locked,
+          minContentWidth: EditorWorkspace.panelLeastWidth,
           builder: (context) => ListenableBuilder(
             listenable: Listenable.merge([
               session.shiageView,
@@ -976,6 +978,7 @@ class _WorkspaceTabs {
           label: AppText.strings.panelStopwatch,
           icon: Icons.timer_outlined,
           locked: locked,
+          minContentWidth: EditorWorkspace.panelLeastWidth,
           minContentHeight: StopwatchPanel.minContentHeight,
           builder: (context) => StopwatchPanel(
             clock: _state._stopwatch,

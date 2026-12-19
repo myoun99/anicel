@@ -1,6 +1,7 @@
 import '../shortcuts/brush_actions.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -15,6 +16,7 @@ import '../../models/reorder_target.dart';
 import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/app_prompt_dialog.dart';
 import '../dialogs/dialog_verb.dart';
+import '../layout/device_grid.dart';
 import '../panels/editor_panel_frame.dart';
 import '../panels/panel_sill.dart' show PanelSettingsMenu;
 import '../theme/app_theme.dart' show AppShapes, SuperellipseFace;
@@ -25,12 +27,14 @@ import '../widgets/dock_edge_splitter.dart' show DockSplitterEdges;
 import '../widgets/group_tab.dart';
 import '../widgets/face_ink_well.dart';
 import '../widgets/instant_tap_region.dart';
+import '../widgets/name_line.dart';
 import '../widgets/overflow_scrollers.dart';
 import '../widgets/rail_glyph_button.dart' show RailPlateButton;
 import '../widgets/panel_flyout.dart';
 import '../widgets/press_menu_region.dart';
 import '../widgets/stand_on_reorder_list.dart';
 import 'brush_group_icon_glyph.dart';
+import 'brush_library_columns.dart';
 import 'brush_library_look.dart';
 import 'brush_preset_reorder.dart';
 import 'brush_preset_reorder_grid.dart';
@@ -215,6 +219,15 @@ class BrushPresetPanel extends StatefulWidget {
   /// own — a widget test pumping it inside a scroll view. Docked, the
   /// section's height wins and the list takes all of it.
   static const double _fallbackListHeight = 312;
+
+  /// The least width the panel is laid whole at: its margins, the rail at
+  /// the width of a tab's picture and one cell of a tip, a lane after each.
+  /// Narrower than that it scrolls sideways.
+  static const double leastWidth =
+      _libraryMargin * 2 +
+      GroupTab.extent +
+      _BrushPresetRow.leastWidth +
+      AppScrollbarLane.thin * 2;
 
   @override
   State<BrushPresetPanel> createState() => _BrushPresetPanelState();
@@ -1032,54 +1045,44 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
     final tabs = _tabs;
     final open = _openGroupId;
     final reorderable = widget.onGroupsReordered != null;
-    return SizedBox(
-      key: _railKey,
-      // The tabs' own width plus a LANE (H35, 유저 2026-09-11: 「그룹쪽이랑
-      // 브러시리스트쪽 … 내용물에 공통적으로 스크롤바 넣자. 항상 보이도록」).
-      // ↩️This said the opposite on purpose until then: the bar was laid
-      // over the tabs and only while they overflowed, so the rail paid
-      // nothing for a bar that was usually not there — and on a tablet there
-      // was no bar at all.
-      width: _railWidth,
-      child: ContentScrollbar(
-        controller: _railController,
-        builder: (context, controller) => StandOnReorderList(
-          listKey: const ValueKey<String>('brush-preset-tab-rail'),
-          scrollController: controller,
-          itemCount: tabs.length,
-          entryKeyOf: (index) => ValueKey<String>(
-            'brush-preset-tab-entry-${tabs[index]?.id.value ?? 'root'}',
-          ),
-          // The root section is not a group and always sorts last, so only
-          // real tabs drag.
-          canMove: (index) => reorderable && tabs[index] != null,
-          onReorderItem: _handleTabReorder,
-          itemBuilder: (context, index, row) {
-            final group = tabs[index];
-            return row.grip(
-              _BrushGroupTab(
-                keyValue: 'brush-preset-tab-${group?.id.value ?? 'root'}',
-                label: group?.name ?? brushRootSectionLabel,
-                shortcuts: [
-                  if (group != null) brushGroupActionId(widget.tool, group.id),
-                ],
-                icon: group?.icon,
-                showIcon: _railShowIcon,
-                showName: _railShowName,
-                showTooltip: !row.reordering,
-                onEdit: group == null || widget.onGroupEdited == null
-                    ? null
-                    : () => _editGroup(group),
-                // The tab wears its group's first brush, so a chalk group
-                // looks chalky and no one has to pick an icon.
-                preview: _firstPresetIn(group?.id),
-                selected: group?.id == open,
-                onTap: () => _enterTab(group?.id),
-                onMenu: (region, held) => _openGroupMenu(region, held, group),
-              ),
-            );
-          },
+    return ContentScrollbar(
+      controller: _railController,
+      builder: (context, controller) => StandOnReorderList(
+        listKey: const ValueKey<String>('brush-preset-tab-rail'),
+        scrollController: controller,
+        itemCount: tabs.length,
+        entryKeyOf: (index) => ValueKey<String>(
+          'brush-preset-tab-entry-${tabs[index]?.id.value ?? 'root'}',
         ),
+        // The root section is not a group and always sorts last, so only
+        // real tabs drag.
+        canMove: (index) => reorderable && tabs[index] != null,
+        onReorderItem: _handleTabReorder,
+        itemBuilder: (context, index, row) {
+          final group = tabs[index];
+          return row.grip(
+            _BrushGroupTab(
+              keyValue: 'brush-preset-tab-${group?.id.value ?? 'root'}',
+              label: group?.name ?? brushRootSectionLabel,
+              shortcuts: [
+                if (group != null) brushGroupActionId(widget.tool, group.id),
+              ],
+              icon: group?.icon,
+              showIcon: _railShowIcon,
+              showName: _railShowName,
+              showTooltip: !row.reordering,
+              onEdit: group == null || widget.onGroupEdited == null
+                  ? null
+                  : () => _editGroup(group),
+              // The tab wears its group's first brush, so a chalk group
+              // looks chalky and no one has to pick an icon.
+              preview: _firstPresetIn(group?.id),
+              selected: group?.id == open,
+              onTap: () => _enterTab(group?.id),
+              onMenu: (region, held) => _openGroupMenu(region, held, group),
+            ),
+          );
+        },
       ),
     );
   }
@@ -1092,52 +1095,64 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
   /// The brush grid, kept as built while nothing it is built from changes.
   /// A pick changes none of it: the rows read the selection for themselves
   /// ([_selection]).
-  Widget _buildList(List<BrushPreset> visible, bool reorderable) =>
+  ///
+  /// [tipsSayNames]: the cells are too narrow to show a letter of the name
+  /// they are to show, so each says it as its tooltip.
+  Widget _buildList(
+    List<BrushPreset> visible,
+    bool reorderable, {
+    required bool tipsSayNames,
+  }) =>
       keptWhileSame(
         _kept,
         #list,
         (
           visible,
           reorderable,
+          tipsSayNames,
           _showTipIcon,
           _showStrokePreview,
           _showName,
           widget.onPresetApplied,
           widget.tool,
         ),
-        () => _buildListFresh(visible, reorderable),
+        () =>
+            _buildListFresh(visible, reorderable, tipsSayNames: tipsSayNames),
       );
 
-  /// The rail across: its tabs' own width plus a lane (H35).
-  double get _railWidth =>
-      (_railShowName ? GroupTab.namedWidth : GroupTab.extent) +
-      AppScrollbarLane.thin;
+  /// 🚨H37 (유저 2026-09-11): 「이름이나 스트로크 프리뷰 없애고 팁 이미지?
+  /// 아이콘만 남게하면 그에 맞춰서 공간 줄이도록」 — a cell is as wide as what
+  /// it draws, the way the rail's tabs already are. The four-column ceiling
+  /// is about reading STROKES side by side, so a list of bare tips has none.
+  bool get _tipsOnly => !_showName && !_showStrokePreview;
 
-  /// THE BODY'S FLOOR ACROSS: the rail, and one brush cell at the least it
-  /// lays out at with nothing in it running over ([_BrushPresetRow.floorFor]).
-  /// A panel narrower than that scrolls sideways instead of squeezing the
-  /// one column the grid is left with ([OverflowScrollers], the media pool's
-  /// way, R10-①).
-  ///
-  /// 🔬Board the-brush-preset-row-runs-over-on-a-portrait-phone (12-03, found
-  /// by the store's portrait phone shots): the library stood 154 wide there,
-  /// the named rail took 128 of it and the list's lane 8, and a cell got the
-  /// other 8 of the 37 its bar, tip and gap take — the row ran over by 29.
-  double _floorWidth(BuildContext context) =>
-      (_tabs.isNotEmpty ? _railWidth : 0) +
-      _BrushPresetRow.floorFor(
-        showTipIcon: _showTipIcon,
-        showName: _showName,
-        showStrokePreview: _showStrokePreview,
-      ) +
-      ContentScrollbar.laneIn(context);
+  /// How wide a cell wants to be, in the view as it stands.
+  double get _cellWants => _tipsOnly
+      ? _BrushPresetRow.leastWidth
+      : brushPresetCellTargetWidth;
 
-  Widget _buildListFresh(List<BrushPreset> visible, bool reorderable) {
-    // 🚨H37 (유저 2026-09-11): 「이름이나 스트로크 프리뷰 없애고 팁 이미지?
-    // 아이콘만 남게하면 그에 맞춰서 공간 줄이도록」 — a cell is as wide as what
-    // it draws, the way the rail's tabs already are. The four-column ceiling
-    // is about reading STROKES side by side, so a list of bare tips has none.
-    final tipsOnly = !_showName && !_showStrokePreview;
+  /// The rail across: its tabs and a LANE (H35, 유저 2026-09-11: 「그룹쪽이랑
+  /// 브러시리스트쪽 … 내용물에 공통적으로 스크롤바 넣자. 항상 보이도록」) —
+  /// nothing where no group is filed and the list has no rail beside it.
+  /// ↩️The bar was laid over the tabs, and only while they overflowed, until
+  /// then — on a tablet there was none at all.
+  LibraryColumn _railColumn(double lane) => _tabs.isEmpty
+      ? (wants: 0, least: 0)
+      : (
+          wants:
+              (_railShowName ? GroupTab.namedWidth : GroupTab.extent) + lane,
+          least: GroupTab.extent + lane,
+        );
+
+  /// The list across: one cell and a lane.
+  LibraryColumn _listColumn(double lane) =>
+      (wants: _cellWants + lane, least: _BrushPresetRow.leastWidth + lane);
+
+  Widget _buildListFresh(
+    List<BrushPreset> visible,
+    bool reorderable, {
+    required bool tipsSayNames,
+  }) {
     return BrushPresetReorderGrid(
       key: const ValueKey<String>('brush-preset-list'),
       scrollController: _scrollController,
@@ -1146,10 +1161,9 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
         showName: _showName,
         showStrokePreview: _showStrokePreview,
       ),
-      cellTargetWidth: tipsOnly
-          ? _BrushPresetRow.tipsOnlyWidth
-          : brushPresetCellTargetWidth,
-      maxColumns: tipsOnly ? null : brushPresetMaxColumns,
+      cellTargetWidth: _cellWants,
+      maxColumns: _tipsOnly ? null : brushPresetMaxColumns,
+      cellsFillTheRow: !_tipsOnly,
       itemKey: (index) =>
           ValueKey<String>('brush-preset-entry-${visible[index].id.value}'),
       onDragStart: (index) {
@@ -1175,6 +1189,7 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
           showTipIcon: _showTipIcon,
           showStrokePreview: _showStrokePreview,
           showName: _showName,
+          tooltip: tipsSayNames ? preset.name : '',
           carry: carry,
         );
         // Every cell its own repaint boundary (H40, 2026-09-24). The cells
@@ -1262,25 +1277,67 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
                     : BrushPresetPanel._fallbackListHeight;
                 return SizedBox(
                   height: height,
-                  child: OverflowScrollers(
-                    minWidth: _floorWidth(context),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (_tabs.isNotEmpty) _buildRail(),
-                        Expanded(
-                          child: ContentScrollbar(
-                            controller: _scrollController,
-                            builder: (context, _) =>
-                                _buildList(visible, reorderable),
-                          ),
-                        ),
-                      ],
-                    ),
+                  child: _columns(
+                    context,
+                    constraints.maxWidth,
+                    visible,
+                    reorderable,
                   ),
                 );
               },
             ),
+    );
+  }
+
+  /// The rail and the list beside it in a body [width] wide, as
+  /// [brushRailWidthIn] shares it out — and in one narrower than the least
+  /// of the two, at that least, scrolled sideways ([OverflowScrollers], the
+  /// media pool's way, R10-①).
+  ///
+  /// 🔬Board the-brush-preset-row-runs-over-on-a-portrait-phone (12-03, found
+  /// by the store's portrait phone shots): the library stood 154 wide there,
+  /// the named rail took 128 of it and the list's lane 8, and a cell got the
+  /// other 8 of the 37 its bar, tip and gap take — the row ran over by 29.
+  /// ↩️A floor of 221 had that phone scroll sideways until F-723 had the
+  /// rail and the names give way instead.
+  Widget _columns(
+    BuildContext context,
+    double width,
+    List<BrushPreset> visible,
+    bool reorderable,
+  ) {
+    final lane = ContentScrollbar.laneIn(context);
+    final rail = _railColumn(lane);
+    final list = _listColumn(lane);
+    final least = rail.least + list.least;
+    final body = math.max(width, least);
+    // On a device pixel, as a panel's own edges are: the tabs' edges and
+    // the list's whole picture stand on it.
+    final railWidth = DeviceGrid.of(
+      context,
+    ).position(brushRailWidthIn(body, rail: rail, list: list));
+    final cell = body - railWidth - lane;
+    return OverflowScrollers(
+      minWidth: least,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_tabs.isNotEmpty)
+            SizedBox(key: _railKey, width: railWidth, child: _buildRail()),
+          Expanded(
+            child: ContentScrollbar(
+              controller: _scrollController,
+              builder: (context, _) => _buildList(
+                visible,
+                reorderable,
+                tipsSayNames:
+                    _showName &&
+                    cell < _BrushPresetRow.namedFrom(showTipIcon: _showTipIcon),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1504,10 +1561,16 @@ class _BrushPresetRow extends StatelessWidget {
     required this.showTipIcon,
     required this.showStrokePreview,
     required this.showName,
+    required this.tooltip,
     required this.carry,
   });
 
   final BrushPreset preset;
+
+  /// What a hover on the cell says — the name, where the cell is too narrow
+  /// to show a letter of it; a name that ends in its `…` says itself
+  /// (F-530).
+  final String tooltip;
 
   /// Opens the cell's press menu ([PressMenuRegion]) — inside the plate,
   /// whose claim would otherwise own the press (`controlOwnsTap`).
@@ -1533,26 +1596,18 @@ class _BrushPresetRow extends StatelessWidget {
   static const double _tipGap = 6;
   static const double _trailing = 2;
 
-  /// A cell showing the tip and nothing else (H37) — the list's counterpart
-  /// of the rail's `extent`: exactly the width of what is drawn.
-  static const double tipsOnlyWidth = _barWidth + _tipSide + _trailing;
+  /// The least a cell is laid at, whatever its view shows: the bar, the tip
+  /// and the trailing edge — the list's counterpart of the rail's `extent`,
+  /// and exactly the width of a cell showing the tip and nothing else (H37).
+  /// The stroke, the name and its key give way down to nothing (F-723); in
+  /// a view with no tip they keep the tip's room.
+  static const double leastWidth = _barWidth + _tipSide + _trailing;
 
-  /// The least a cell lays out at with nothing in it running over, in the
-  /// view as it stands: the parts that do not give — the bar, the tip and
-  /// the gap after it ([_face]), the room the name's key may take
-  /// ([_BrushKeyText]) and the trailing edge. The stroke and the name itself
-  /// give: the stroke draws at the width it is handed, and the name ends in
-  /// an ellipsis.
-  static double floorFor({
-    required bool showTipIcon,
-    required bool showName,
-    required bool showStrokePreview,
-  }) =>
+  /// The narrowest cell a letter of its name shows in.
+  static double namedFrom({required bool showTipIcon}) =>
       _barWidth +
-      (showTipIcon
-          ? _tipSide + (showName || showStrokePreview ? _tipGap : 0)
-          : 0) +
-      (showName ? _BrushKeyText._room : 0) +
+      (showTipIcon ? _tipSide + _tipGap : 0) +
+      BrushNameLabel.leastWidth +
       _trailing;
 
   @override
@@ -1586,7 +1641,7 @@ class _BrushPresetRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: brushPresetCellGap),
       child: RailPlateButton(
-        tooltip: '',
+        tooltip: tooltip,
         // A key's and a screen reader's press: the pointer's pick is
         // [InstantTapRegion]'s, whose lift hushes this one.
         onPressed: silentPress(pick),
@@ -1668,10 +1723,15 @@ class _BrushPresetRow extends StatelessWidget {
                   well: AppShapes.container(AppShapes.wellRadius),
                 ),
               ),
-              if (showName || showStrokePreview)
-                const SizedBox(width: _tipGap),
             ],
-            Expanded(child: _rowBody(colorScheme, selected: selected)),
+            Expanded(
+              child: Padding(
+                // Part of what gives way: in a cell at its least the tip
+                // stands alone.
+                padding: EdgeInsets.only(left: showTipIcon ? _tipGap : 0),
+                child: _rowBody(colorScheme, selected: selected),
+              ),
+            ),
             const SizedBox(width: _trailing),
           ],
         ),
@@ -1720,19 +1780,12 @@ class _BrushPresetRow extends StatelessWidget {
               height: brushPresetNameBandHeight,
               // 🗣️F-319: 「이름이 있는곳은 흐린글자로 표시임」 — the brush's
               // key after its name, as its group's tab wears one.
-              child: Row(
-                children: [
-                  Expanded(
-                    child: BrushNameLabel(
-                      name: preset.name,
-                      selected: selected,
-                    ),
-                  ),
-                  _BrushKeyText(
-                    shortcuts,
-                    fontSize: BrushNameLabel.fontSize,
-                  ),
-                ],
+              child: NameLine(
+                name: BrushNameLabel(name: preset.name, selected: selected),
+                tail: _BrushKeyText(
+                  shortcuts,
+                  fontSize: BrushNameLabel.fontSize,
+                ),
               ),
             ),
         ],

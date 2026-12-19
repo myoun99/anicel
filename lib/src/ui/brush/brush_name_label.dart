@@ -37,11 +37,17 @@ class BrushNameLabel extends StatelessWidget {
   /// ⚠️12 until F-82 — 「글자크기는 지금보다 더 작아도될듯」.
   static const double fontSize = 10;
 
+  /// Off the stroke's ends, on either side of the name.
+  static const double _inset = 5;
+
+  /// The narrowest a letter of a name shows in.
+  static const double leastWidth = _inset * 2 + fontSize;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 5),
+      padding: const EdgeInsets.symmetric(horizontal: _inset),
       child: Align(
         // ⛔LEFT, which is where the bare-name row has always written it.
         // Centring it under the stroke would read better in that one view

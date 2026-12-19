@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'ellipsis_text.dart';
 import 'face_ink_well.dart';
 import 'instant_tap_region.dart';
+import 'name_line.dart';
 import 'superellipse_clip.dart';
 
 /// One tab in a rail of groups down a panel's left side — the brush
@@ -50,11 +51,16 @@ class GroupTab extends StatelessWidget {
   /// the card as the price of the answer, not a regression to fix.
   static const double extent = 23;
 
-  /// Rail width once names are showing.
+  /// The width a tab wants once names are showing.
   ///
   /// 96 cut a group name at two or three characters, which is what 「이름이
-  /// 제대로 보이도록」 was about.
+  /// 제대로 보이도록」 was about. ⚠️A want, not a floor: the brush library's
+  /// rail gives it up as its panel narrows, down to [extent] (F-723,
+  /// `brushRailWidthIn`), and the name ends in its `…` on the way.
   static const double namedWidth = 120;
+
+  /// The picture's room before a name.
+  static const double _faceWidth = 20;
 
   /// The size a group's name is written at — and the key after it.
   static const double nameFontSize = 11;
@@ -100,18 +106,11 @@ class GroupTab extends StatelessWidget {
           shape: edge,
           child: Padding(
             padding: edge.dimensions,
-            child: Row(
-              children: [
-                // No fixed width: the selected tab's border is thicker, so a
-                // hard-sized box overflows it by a pixel.
-                if (face != null)
-                  if (showName)
-                    SizedBox(width: 20, child: face)
-                  else
-                    Expanded(child: face),
-                if (showName)
-                  Expanded(
-                    child: Padding(
+            child: showName
+                ? NameLine(
+                    lead: face,
+                    leadWidth: _faceWidth,
+                    name: Padding(
                       padding: EdgeInsets.only(
                         left: face != null ? 0 : 5,
                         right: 3,
@@ -129,10 +128,11 @@ class GroupTab extends StatelessWidget {
                         ),
                       ),
                     ),
-                  ),
-                if (showName) ?trailing,
-              ],
-            ),
+                    tail: trailing,
+                  )
+                // No fixed width: the selected tab's border is thicker, so a
+                // hard-sized box overflows it by a pixel.
+                : Row(children: [if (face != null) Expanded(child: face)]),
           ),
         ),
       ),

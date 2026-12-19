@@ -971,6 +971,7 @@ class _WorkspaceRail {
       EditorWorkspace.railWidthKey(right: room.right),
       room.right ? -delta : delta,
       fallback: room.width,
+      least: EditorWorkspace.sideDockLeastWidth,
       minExtent: _state._railWidthFloor(right: room.right),
       maxExtent: room.dragCeiling,
     );

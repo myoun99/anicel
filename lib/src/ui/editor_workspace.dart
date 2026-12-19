@@ -493,6 +493,22 @@ class EditorWorkspace extends StatefulWidget {
   static const double bottomPanelHeight = 350;
   static const double sideDockWidth = 260;
 
+  /// How narrow a side dock may be dragged — the least the narrowest panel
+  /// there is, the brush library, is laid whole at.
+  ///
+  /// 🗣️F-723 (유저 2026-12-19: 「더 줄일수있게 … 아무튼 최대한 줄게」). ONE
+  /// number for a rail, whatever it holds: what a panel needs past it is its
+  /// own to say — the tool settings hold their rail wider
+  /// ([ToolSettingsPanel.minPanelWidthIn]), and the others scroll sideways
+  /// on their own floors. ↩️160, every dock's on either axis.
+  static const double sideDockLeastWidth = BrushPresetPanel.leastWidth;
+
+  /// The least width a panel drawn for a rail of 160 is laid at — the least
+  /// every rail had until F-723. A rail dragged under it scrolls the panel
+  /// sideways ([EditorPanelTab.minContentWidth]), where its rows would run
+  /// over their own ends.
+  static const double panelLeastWidth = 160;
+
   /// The side dock's opening width for a window [availableWidth] wide,
   /// landed on the device grid.
   ///
