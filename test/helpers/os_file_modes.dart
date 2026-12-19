@@ -26,6 +26,30 @@ bool setUndeletable(String path, {required bool on}) {
   return _chmod(File(path).parent.path, on ? 0x16D : 0x1ED); // 0555, 0755
 }
 
+/// Holds the file at [path] as a scanner or a sync client holds one: it
+/// stands, and every read of it is refused. Answers how to let go of it.
+///
+/// ⚠️A lock does that on Windows alone: elsewhere it is advice, and says
+/// nothing to the process that took it — the read it was to refuse read
+/// (CI's Linux, 2026-12-19) —, so there the file's mode lets nobody read.
+void Function() holdUnread(String path) {
+  if (Platform.isWindows) {
+    final held = File(path).openSync(mode: FileMode.append)
+      ..lockSync(FileLock.exclusive);
+    return held.closeSync;
+  }
+  if (!_chmod(path, 0)) {
+    throw FileSystemException('its mode was not changed', path);
+  }
+  return () => _chmod(path, 0x1A4); // 0644
+}
+
+/// Why [holdUnread] holds nothing for this user, for a test's `skip` — null
+/// where it holds.
+String? get nothingIsHeldHere => !Platform.isWindows && _getuid() == 0
+    ? 'root may read anything'
+    : null;
+
 bool _setAttributes(String path, int attributes) => using((arena) {
   final setAttributes = DynamicLibrary.open('kernel32.dll')
       .lookupFunction<

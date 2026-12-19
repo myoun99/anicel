@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:anicel/src/models/bitmap_surface.dart';
@@ -21,6 +20,7 @@ import 'package:anicel/src/ui/dialogs/unread_cel_window.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/cels_parked_cold.dart';
+import '../helpers/os_file_modes.dart';
 import '../helpers/shells_with_no_bytes.dart';
 
 /// 🚨검증/서피스 12-18 16:24 (card an-edit-can-start-from-an-empty-cel-when-
@@ -116,14 +116,14 @@ void main() {
     engine
       ..slots = false
       ..whole = false;
-    final park = File(store.bakedSnapshotForSave().cold[cel]!.filePath);
-    final held = park.openSync(mode: FileMode.append)
-      ..lockSync(FileLock.exclusive);
+    final held = holdUnread(
+      store.bakedSnapshotForSave().cold[cel]!.filePath,
+    );
     var let = false;
     void letGo() {
       if (!let) {
         let = true;
-        held.closeSync();
+        held();
       }
     }
 
@@ -141,7 +141,7 @@ void main() {
       () => shell.tiles[origin]!.readPixels((_, _) {}),
       throwsA(unreadAs(CelReadMiss.busy, CelKeptIn.runsRoom)),
     );
-  });
+  }, skip: nothingIsHeldHere);
 
   test('🚨an edit of it is refused before it begins — and begins once '
       'the room reads', () async {
@@ -157,7 +157,7 @@ void main() {
 
     letGo();
     expect(coordinator.whyAnEditOfItIsRefused(cel), isNull);
-  });
+  }, skip: nothingIsHeldHere);
 
   test('🚨다시 읽기 of it does not read while the room is held — and '
       'reads once it is let go', () async {
@@ -184,7 +184,7 @@ void main() {
     expect(await store.readAgain(cel), isTrue);
     expect(store.readsAgainOf(cel), 1);
     expect(coordinator.whyAnEditOfItIsRefused(cel), isNull);
-  });
+  }, skip: nothingIsHeldHere);
 
   test('nothing is read where every slot stands, the room held or not',
       () async {
@@ -225,7 +225,7 @@ void main() {
 
     letGo();
     expect(unread.heldPictures, {cel: shell});
-  });
+  }, skip: nothingIsHeldHere);
 }
 
 /// A history whose steps hold [_picture] of every cel, in RAM.
