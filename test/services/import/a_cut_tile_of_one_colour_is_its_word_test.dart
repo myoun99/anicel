@@ -128,7 +128,7 @@ void main() {
       addTearDown(() => TileBlocks.free(block));
 
       expect(
-        LaidBlock(block.address, hasInk: false).inABlock(side).address,
+        LaidBlock(block.address, ink: null).inABlock(side).address,
         block.address,
       );
     });
@@ -141,8 +141,16 @@ void main() {
       two.asTypedList(length).setAll(0, filled(red)..[0] = 0);
       final held = TileBlocks.debugHeld(length);
 
-      final laidOne = LaidPixels.keeping(one, one.asTypedList(length));
-      final laidTwo = LaidPixels.keeping(two, two.asTypedList(length));
+      final laidOne = LaidPixels.keeping(
+        one,
+        one.asTypedList(length),
+        tileSize: side,
+      );
+      final laidTwo = LaidPixels.keeping(
+        two,
+        two.asTypedList(length),
+        tileSize: side,
+      );
       addTearDown(laidTwo.giveBack);
 
       expect(laidOne, isA<LaidWord>());

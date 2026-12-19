@@ -1,4 +1,5 @@
 import 'dart:ffi';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../native/tile_blocks.dart';
@@ -12,40 +13,61 @@ typedef TileInkBounds = ({
   int bottomExclusive,
 });
 
-/// The tight box of the ink in [words] — RGBA pixels, [width] by [height],
-/// one little-endian word each, so alpha is the word's top byte. A box
-/// with nothing in it (`rightExclusive <= left`) where no alpha is above 0.
+/// The tight box of the ink in [pixels] — RGBA, four bytes each, [width] by
+/// [height] —, or null where no alpha is above 0.
 ///
-/// The tile's own scan ([BitmapTile.inkBounds]) and a picture's that is
-/// not a tile — what the cut tool's 「표시」 frames (I-163) — are this loop,
-/// and why it stays written out is said at the tile's scan.
-TileInkBounds inkBoundsOfWords(
-  Uint32List words, {
+/// The tile's own scan ([BitmapTile.inkBounds]), a worker's of a tile it
+/// lays (`LaidPixels`) and a picture's that is not a tile — what the cut
+/// tool's 「표시」 frames (I-163) — are this walk, and why its loops stay
+/// written out is said at the tile's scan.
+///
+/// From the edges inward: the first pixel and the last that show give the
+/// rows, and each of those rows is read only as far in as the sides found
+/// yet — so what is read is what lies outside the box, and one that fills
+/// its tile costs nothing. By the byte, [pixels] lying anywhere in a file's
+/// payload ([oneWordOf]). 🔬A tile of 128², compiled ahead (the main PC,
+/// 2026-12-19): 9 to 14 µs where every pixel read was 13 to 25, and 0.2
+/// where the tile is full.
+TileInkBounds? inkBoundsIn(
+  Uint8List pixels, {
   required int width,
   required int height,
 }) {
-  var minX = width;
-  var minY = height;
-  var maxX = -1;
-  var maxY = -1;
-  for (var y = 0; y < height; y += 1) {
-    final rowStart = y * width;
-    for (var x = 0; x < width; x += 1) {
-      final word = words[rowStart + x];
-      if (word == 0 || (word & 0xff000000) == 0) {
-        continue;
+  const step = BitmapTile.bytesPerPixel;
+  final end = width * height * step;
+  var first = step - 1;
+  while (first < end && pixels[first] == 0) {
+    first += step;
+  }
+  if (first >= end) {
+    return null;
+  }
+  var last = end - 1;
+  while (pixels[last] == 0) {
+    last -= step;
+  }
+  final (from, to) = (first ~/ step, last ~/ step);
+  final (top, bottom) = (from ~/ width, to ~/ width);
+  var left = math.min(from % width, to % width);
+  var right = math.max(from % width, to % width);
+  for (var y = top; y <= bottom; y += 1) {
+    final row = y * width * step + step - 1;
+    for (var x = 0; x < left; x += 1) {
+      if (pixels[row + x * step] != 0) {
+        left = x;
       }
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
+    }
+    for (var x = width - 1; x > right; x -= 1) {
+      if (pixels[row + x * step] != 0) {
+        right = x;
+      }
     }
   }
   return (
-    left: minX,
-    top: minY,
-    rightExclusive: maxX + 1,
-    bottomExclusive: maxY + 1,
+    left: left,
+    top: top,
+    rightExclusive: right + 1,
+    bottomExclusive: bottom + 1,
   );
 }
 
@@ -688,7 +710,7 @@ class BitmapTile implements Finalizable {
   ///
   /// ⛔**NOT a second [hasInk].** That one answers on its first opaque
   /// byte, which for a drawn-on tile is almost immediately; this one has
-  /// to read every pixel to know the extent. Folding them would make the
+  /// to read all that lies outside the box to know the extent. Folding them would make the
   /// cheap question pay the expensive question's price. They agree by
   /// construction instead — no ink, no box — which is why `??=` is enough
   /// here with no "computed yet" flag beside it.
@@ -732,22 +754,18 @@ class BitmapTile implements Finalizable {
     _toBeTold = null;
   }
 
-  /// The reference scan: this tile's words, in Dart.
+  /// The reference scan: this tile's bytes, in Dart.
   ///
-  /// ⛔**IT IS WRITTEN OUT, AND THE WORD LOOP STAYS.** It runs per PIXEL,
-  /// and a helper call inside it would cost there. It used to live in
+  /// ⛔**IT IS WRITTEN OUT, AND THE PIXEL LOOPS STAY.** They run per PIXEL,
+  /// and a helper call inside them would cost there. It used to live in
   /// `bitmap_surface_geometry`; it moved here so the answer can be
-  /// MEMOIZED where the pixels are. Since I-163 the loop itself is
-  /// [inkBoundsOfWords] — one call per tile, outside the pixel loop — so a
+  /// MEMOIZED where the pixels are. Since I-163 the walk itself is
+  /// [inkBoundsIn] — one call per tile, outside the pixel loops — so a
   /// picture that is not a tile asks the same scan. ↩️Till ABI 74 it was
   /// also the twin a native parity test measured a batched C scan against;
   /// the engine finds a cel's ink now (`EngineTileLedger.rememberInk`).
-  TileInkBounds _scanInkBounds() => readPixels(
-    (_, view) => inkBoundsOfWords(
-      view.buffer.asUint32List(view.offsetInBytes, size * size),
-      width: size,
-      height: size,
-    ),
+  TileInkBounds? _scanInkBounds() => readPixels(
+    (_, view) => inkBoundsIn(view, width: size, height: size),
   );
 
   /// Copies the pixel bytes into [target] without the intermediate copy

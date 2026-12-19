@@ -1620,6 +1620,43 @@ final GpuEngine _engine;
     }
   });
 
+  @override
+  void tellInkOf(BitmapSurface surface) =>
+      unawaited(rememberInkOnceTold(surface.tiles.values));
+
+  /// [rememberInk] of those of [tiles] that have a slot here and do not
+  /// know their box, with no wait for the GPU: each is told it once the
+  /// engine has said, and the rest are asked nothing. Done once they are
+  /// told.
+  ///
+  /// ⛔Not where its slot went meanwhile: a tile lost with its device reads
+  /// as another picture ([BitmapTile.forgetInk]), and what was said is of
+  /// the pixels that are gone. Where the engine could not say, none is
+  /// told, and whoever asks next has it found as ever ([rememberInk]).
+  Future<void> rememberInkOnceTold(Iterable<BitmapTile> tiles) async {
+    final asked = [
+      for (final tile in tiles)
+        if (!tile.inkBoundsKnown)
+          if (_slotNow(tile) case final slot?) (tile: tile, slot: slot),
+    ];
+    if (asked.isEmpty) {
+      return;
+    }
+    try {
+      final told = await _ink.scanned(pool, 0, 0, asked.length, 1, [
+        for (final (tile: _, :slot) in asked) slot.at,
+      ]);
+      for (final (:column, row: _, :box) in told) {
+        final (:tile, :slot) = asked[column];
+        if (identical(_slotNow(tile), slot)) {
+          tile.rememberInkBounds(_boundsOf(box));
+        }
+      }
+    } on GpuRefused {
+      return;
+    }
+  }
+
   /// The engine's [box] of a tile's ink as the app keeps one — none where
   /// it holds none.
   static TileInkBounds? _boundsOf(GpuInkBox? box) => box == null

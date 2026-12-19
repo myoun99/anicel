@@ -1430,9 +1430,16 @@ class BrushFrameStore {
   /// What a use of [key] takes in place of a thaw: the shell the looks
   /// let go of ([_usedAsItsShell]), else what a look holds
   /// ([_usedAsLooked]) — the shell first, which the engine holds whole
-  /// and no byte here weighs.
-  BitmapSurface? _usedAsInHand(BrushFrameKey key) =>
-      _usedAsItsShell(key) ?? _usedAsLooked(key);
+  /// and no byte here weighs. A look asks no tile's ink box, which a use's
+  /// transform will: the engine is asked it here, ahead
+  /// ([CelShells.tellInkOf]).
+  BitmapSurface? _usedAsInHand(BrushFrameKey key) {
+    final taken = _usedAsItsShell(key) ?? _usedAsLooked(key);
+    if (taken != null) {
+      _celShells.tellInkOf(taken);
+    }
+    return taken;
+  }
 
   /// 🚨A USE OF A KEPT CEL A LOOK HAS IN HAND TAKES WHAT THE LOOK WAS
   /// HANDED ([_lookedOf]) — hot from here on as that surface, its bytes

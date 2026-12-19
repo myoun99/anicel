@@ -139,45 +139,51 @@ typedef CelParts<P> = ({
 /// its cels asked it of every tile it shelled, on the UI thread, outside
 /// every frame (card `a-picture-lay-holds-the-raster-thread`, 2026-11-17:
 /// some 27,000 tiles and 108–156 ms a sweep of the onion on, the Surface).
+/// A block's is the box it fills ([LaidBlock.ink]); a span's, whether there
+/// is any ([LaidSpan]).
 ///
 /// One value of three shapes, as the tile it becomes holds its pixels: an
 /// address beside a word would let a record carry both, or neither.
 sealed class LaidPixels {
   const LaidPixels();
 
-  /// [pixels] laid: copied into a tile's block ([TileBlocks]), or —
-  /// one colour — their word, and no block asked for.
-  factory LaidPixels.copyOf(Uint8List pixels) => _laid(pixels, (hasInk) {
+  /// [pixels] — a tile's of [tileSize] — laid: copied into a tile's block
+  /// ([TileBlocks]), or — one colour — their word, and no block asked for.
+  factory LaidPixels.copyOf(Uint8List pixels, {required int tileSize}) {
+    final word = oneWordOf(pixels);
+    if (word != null) {
+      return LaidWord(word);
+    }
     final block = TileBlocks.alloc(pixels.length);
     block.asTypedList(pixels.length).setAll(0, pixels);
-    return LaidBlock(block.address, hasInk: hasInk);
-  });
+    return LaidBlock(block.address, ink: _inkOf(pixels, tileSize));
+  }
 
   /// [pixels] — lying at [address] in a cel's inflated bytes — laid where
   /// they lie ([LaidSpan]), or — one colour — their word.
   factory LaidPixels.inPlace(Uint8List pixels, int address) =>
-      _laid(pixels, (hasInk) => LaidSpan(address, hasInk: hasInk));
+      switch (oneWordOf(pixels)) {
+        final word? => LaidWord(word),
+        null => LaidSpan(address, hasInk: anyInkIn(pixels)),
+      };
 
-  /// [block], whose bytes [pixels] are, laid: itself, or — one colour —
-  /// their word, and the block given back.
-  factory LaidPixels.keeping(Pointer<Uint8> block, Uint8List pixels) {
+  /// [block], whose bytes [pixels] — a tile's of [tileSize] — are, laid:
+  /// itself, or — one colour — their word, and the block given back.
+  factory LaidPixels.keeping(
+    Pointer<Uint8> block,
+    Uint8List pixels, {
+    required int tileSize,
+  }) {
     final word = oneWordOf(pixels);
     if (word == null) {
-      return LaidBlock(block.address, hasInk: anyInkIn(pixels));
+      return LaidBlock(block.address, ink: _inkOf(pixels, tileSize));
     }
     TileBlocks.free(block);
     return LaidWord(word);
   }
 
-  /// [pixels]' word where they are one colour, else the bytes [laid]
-  /// makes of them, told whether they show anything.
-  static LaidPixels _laid(
-    Uint8List pixels,
-    LaidBytes Function(bool hasInk) laid,
-  ) => switch (oneWordOf(pixels)) {
-    final word? => LaidWord(word),
-    null => laid(anyInkIn(pixels)),
-  };
+  static TileInkBounds? _inkOf(Uint8List pixels, int tileSize) =>
+      inkBoundsIn(pixels, width: tileSize, height: tileSize);
 
   /// The tile of [tileSize] they are, made on the isolate that keeps it: no
   /// pixel is copied, but those lying in bytes it does not own
@@ -198,13 +204,13 @@ sealed class LaidPixels {
 /// A tile's bytes at [address]: what the engine stores a look's shell's
 /// tile from, where they lie (`CelShells.shellsOfLaid`).
 sealed class LaidBytes extends LaidPixels {
-  const LaidBytes(this.address, {required this.hasInk});
+  const LaidBytes(this.address);
 
   final int address;
 
   /// Whether its pixels show anything ([anyInkIn]) — asked by whoever laid
   /// them, on their isolate, and adopted with them.
-  final bool hasInk;
+  bool get hasInk;
 
   Pointer<Uint8> get _bytes => Pointer.fromAddress(address);
 }
@@ -212,7 +218,19 @@ sealed class LaidBytes extends LaidPixels {
 /// A tile's block ([TileBlocks]) at [address], the adopting tile's to
 /// free.
 final class LaidBlock extends LaidBytes {
-  const LaidBlock(super.address, {required super.hasInk});
+  const LaidBlock(super.address, {required this.ink});
+
+  /// The box its ink fills, null where it shows nothing — found by whoever
+  /// laid it ([inkBoundsIn]), on their isolate, and adopted with it.
+  ///
+  /// 🗣️관제 2026-11-12 (the UI never waits for the GPU; card
+  /// the-ui-isolate-still-waits-for-the-gpu-in-places): a block is a cel's
+  /// that is stood on or edited, and a transform asks its box the moment it
+  /// is — ↩️a scan of the engine's, the UI's thread waiting for it.
+  final TileInkBounds? ink;
+
+  @override
+  bool get hasInk => ink != null;
 
   @override
   BitmapTile adopted(int tileSize, [TileWeight? weighedBy]) =>
@@ -221,7 +239,7 @@ final class LaidBlock extends LaidBytes {
         pixels: _bytes,
         hasInk: hasInk,
         weighedBy: weighedBy,
-      );
+      )..rememberInkBounds(ink);
 
   @override
   Pointer<Uint8> inABlock(int tileSize) => _bytes;
@@ -242,23 +260,35 @@ final class LaidBlock extends LaidBytes {
 /// copy from and the block to be given back — 🔬a third of each thaw's
 /// job on its worker, 19–31 µs a tile beside 39–57 inflating it (the
 /// Surface, the 1,500-cut file's conte, 2026-12-04).
+///
+/// ⛔Its box is not asked ([LaidBlock.ink]): looks thaw tens of cels a
+/// second while a film plays, and none asks it of them. 🔬The box beside
+/// [anyInkIn] is 4.7 and 9.6 % of the thaw more (260 cels each of a copy of
+/// S5_BA and of a larger file, the main PC, 2026-12-19). A use that takes
+/// up what a look holds has the engine say it (`CelShells.tellInkOf`).
 final class LaidSpan extends LaidBytes {
-  const LaidSpan(super.address, {required super.hasInk});
+  const LaidSpan(super.address, {required this.hasInk});
 
-  /// Its bytes copied into a block of their own.
-  LaidBlock _copied(int tileSize) {
-    final length = BitmapTile.bytesFor(tileSize);
-    final block = TileBlocks.alloc(length);
-    block.asTypedList(length).setAll(0, _bytes.asTypedList(length));
-    return LaidBlock(block.address, hasInk: hasInk);
-  }
+  @override
+  final bool hasInk;
 
   @override
   BitmapTile adopted(int tileSize, [TileWeight? weighedBy]) =>
-      _copied(tileSize).adopted(tileSize, weighedBy);
+      BitmapTile.adoptNative(
+        size: tileSize,
+        pixels: inABlock(tileSize),
+        hasInk: hasInk,
+        weighedBy: weighedBy,
+      );
 
+  /// Its bytes copied into a block of their own.
   @override
-  Pointer<Uint8> inABlock(int tileSize) => _copied(tileSize)._bytes;
+  Pointer<Uint8> inABlock(int tileSize) {
+    final length = BitmapTile.bytesFor(tileSize);
+    final block = TileBlocks.alloc(length);
+    block.asTypedList(length).setAll(0, _bytes.asTypedList(length));
+    return block;
+  }
 
   @override
   void giveBack() {}
@@ -520,7 +550,7 @@ AnicelLaidCel layCelEntry(
   final got = <LaidPixels>[];
   LaidPixels laid(Uint8List pixels, int? address) {
     final one = address == null
-        ? LaidPixels.copyOf(pixels)
+        ? LaidPixels.copyOf(pixels, tileSize: entry.tileSize)
         : LaidPixels.inPlace(pixels, address);
     got.add(one);
     return one;

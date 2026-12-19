@@ -130,6 +130,13 @@ final class ShellsWithNoBytes implements CelShells {
   /// ([CelShells.shellsOfLaid]).
   int laidHandedOver = 0;
 
+  /// The surfaces whose tiles' ink the engine was asked, ahead
+  /// ([CelShells.tellInkOf]).
+  final List<BitmapSurface> inkAsked = [];
+
+  @override
+  void tellInkOf(BitmapSurface surface) => inkAsked.add(surface);
+
   /// As the ledger says it (`EngineTileLedger.storesLaidOf`): of any size
   /// a test has the engine store, and room made or not.
   @override

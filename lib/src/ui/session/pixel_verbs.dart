@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart'
 
 import '../../models/attached_layer_resolve.dart' show attachedRowAsShown;
 import '../../models/bitmap_surface.dart';
-import '../../models/bitmap_tile.dart' show inkBoundsOfWords;
+import '../../models/bitmap_tile.dart' show inkBoundsIn;
 import '../../models/brush_blend_mode.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/cut.dart';
@@ -1006,15 +1006,12 @@ class PixelVerbs {
   static CanvasSelectionRegion? _inkOf(
     ({int width, int height, Uint8List rgba}) picture,
   ) {
-    final ink = inkBoundsOfWords(
-      picture.rgba.buffer.asUint32List(
-        picture.rgba.offsetInBytes,
-        picture.width * picture.height,
-      ),
+    final ink = inkBoundsIn(
+      picture.rgba,
       width: picture.width,
       height: picture.height,
     );
-    if (ink.rightExclusive <= ink.left) {
+    if (ink == null) {
       return null;
     }
     return CanvasSelectionRegion.shape(

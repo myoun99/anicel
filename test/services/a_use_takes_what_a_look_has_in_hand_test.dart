@@ -166,6 +166,34 @@ void main() {
     });
   });
 
+  // Card the-ui-isolate-still-waits-for-the-gpu-in-places, the ink box: a
+  // look asks none (`LaidSpan`), and a transform of the cel a use stands on
+  // asks it at once.
+  group('a use that takes up what a look read has the engine say its '
+      'tiles\' ink ahead', () {
+    test('what a look holds, and the shell the looks let go of', () async {
+      final held = await aLookAt('f');
+      final looked = await aLookAt('g');
+      theLooksLetGo('g', looked);
+      expect(engine.inkAsked, isEmpty, reason: 'a look asks none');
+
+      store
+        ..bakedSurfaceOrNull(key('f'))
+        ..bakedSurfaceOrNull(key('g'));
+
+      expect(engine.inkAsked, [same(held), same(engine.made.single)]);
+    });
+
+    test('hot, it is asked no more', () async {
+      await aLookAt('f');
+      store
+        ..bakedSurfaceOrNull(key('f'))
+        ..bakedSurfaceOrNull(key('f'));
+
+      expect(engine.inkAsked, hasLength(1));
+    });
+  });
+
   group('🚨a use and a look at once thaw the cel once', () {
     /// The most thaws under way at once until [asked] have all answered,
     /// read at every turn: a worker's job is done on this thread in a
