@@ -20,14 +20,20 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/ruler_marker.dart' show RulerMarkerColor;
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_row_address.dart'
+    show LayerRowAddress;
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/storyboard/storyboard_rows_channel.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/timeline/timeline_block_markers.dart'
     show BlockMarkerRibbonPainter;
+import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart'
+    show timelineBigRowRows;
 
 import '../../helpers/storyboard_host.dart';
+import '../timeline/timeline_frame_geometry_probe.dart';
 
 /// 🗣️I-186-Q2 (유저 2026-12-04): 「블록이 있는 모든 행」 — on the conte panel
 /// too (block-markers-5): its S rows and its transition row wear their
@@ -103,18 +109,18 @@ void main() {
   Finder ribbon(LayerId row) => find.byKey(
     ValueKey<String>('storyboard-block-marker-$row-#0'),
   );
-  // Where a hand takes a marker: its ribbon's paint, in the band of its
-  // cell — the rest of the cell is the block's.
-  Offset grip(WidgetTester tester, LayerId row) => tester.getCenter(
-    find.descendant(
-      of: ribbon(row),
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is CustomPaint &&
-            widget.painter is BlockMarkerRibbonPainter,
-      ),
+  // Its ribbon's paint, in the band of its cell — the rest of the cell is
+  // the block's.
+  Finder paint(LayerId row) => find.descendant(
+    of: ribbon(row),
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is CustomPaint && widget.painter is BlockMarkerRibbonPainter,
     ),
   );
+  // Where a hand takes a marker.
+  Offset grip(WidgetTester tester, LayerId row) =>
+      tester.getCenter(paint(row));
   double ppfOf(WidgetTester tester) => tester
       .widget<StoryboardPanel>(find.byType(StoryboardPanel))
       .pixelsPerFrame;
@@ -127,8 +133,15 @@ void main() {
   Map<int, BlockMarker> spanMarkers(EditorSessionManager session) =>
       session.activeTrack.transitionLayer.instructions[14]!.markers;
 
-  Future<EditorSessionManager> pump(WidgetTester tester) =>
-      pumpStoryboardHost(tester, _project(), surface: const Size(1900, 800));
+  Future<EditorSessionManager> pump(
+    WidgetTester tester, {
+    StoryboardRowsChannel? rowsChannel,
+  }) => pumpStoryboardHost(
+    tester,
+    _project(),
+    surface: const Size(1900, 800),
+    rowsChannel: rowsChannel,
+  );
 
   testWidgets('the S row and the transition row wear their markers, each '
       'on its cell of the track', (tester) async {
@@ -169,6 +182,78 @@ void main() {
       session.undo();
       await tester.pumpAndSettle();
       expect(read(session), {from: _pink}, reason: 'one step');
+    });
+  }
+
+  for (final (name, row, read, from) in [
+    ('S row', _se, soundMarkers, 0),
+    ('transition row', _transition, spanMarkers, 1),
+  ]) {
+    testWidgets('🗣️I-186 (유저 2026-12-08): 「썸네일모드시 … 마커 크기는 유지」 — '
+        'a big $name\'s markers keep their size, in the panel and folded to '
+        'its one row, and are taken there by the hand', (tester) async {
+      final channel = StoryboardRowsChannel();
+      final session = await pump(tester, rowsChannel: channel);
+      final cell = tester.getSize(ribbon(row)).height;
+      final marker = tester.getSize(paint(row)).height;
+      session.railView.bigRowIds.value = {row};
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(ribbon(row)).height,
+        moreOrLessEquals(cell * timelineBigRowRows, epsilon: 2),
+        reason: '⛔premise: the row stands big',
+      );
+      expect(
+        tester.getSize(paint(row)).height,
+        moreOrLessEquals(marker, epsilon: 1),
+      );
+
+      final ppf = ppfOf(tester);
+      final hand = await tester.startGesture(
+        grip(tester, row),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      for (var step = 0; step < 2; step += 1) {
+        await hand.moveBy(Offset(ppf, 0));
+        await tester.pump();
+      }
+      await hand.up();
+      await tester.pumpAndSettle();
+      expect(read(session), {from + 2: _pink}, reason: 'two cells on');
+
+      // Folded to the row stood on (`StoryboardRowsChannel.foldedRowFor`).
+      final folded = channel.foldedRowFor(LayerRowAddress(row))!;
+      final geometry = testFrameGeometry(
+        frameCellExtent: ppf,
+        frameEndIndexExclusive: 32,
+      );
+      addTearDown(geometry.dispose);
+      final strip = folded.frames!(
+        tester.element(find.byType(StoryboardPanel)),
+        geometry,
+      );
+      final theme = Theme.of(tester.element(find.byType(StoryboardPanel)));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Material(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(width: 800, height: folded.height, child: strip),
+            ),
+          ),
+        ),
+      );
+      expect(
+        tester.getSize(ribbon(row)).height,
+        greaterThan(cell * 2),
+        reason: '⛔premise: folded it stands big too',
+      );
+      expect(
+        tester.getSize(paint(row)).height,
+        moreOrLessEquals(marker, epsilon: 1),
+      );
     });
   }
 

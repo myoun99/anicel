@@ -1200,6 +1200,7 @@ class _StoryboardRowsAndLabels {
   /// through the session's edge-drag form while a grip is held.
   Widget transitionStripRow(Track track) {
     final height = _state._railRows._transitionExtent(track);
+    final big = _state._railRows._standsBig(track.transitionLayer);
     KeptPiece row(Layer layer) {
       final shown =
           _state.widget.transitionRowShown?.call(track, layer) ?? layer;
@@ -1207,6 +1208,7 @@ class _StoryboardRowsAndLabels {
         trackId: track.id,
         layer: shown,
         height: height,
+        big: big,
         frameGeometry: _state._windowedFrameGeometry,
         windowIsStill: true,
         windowBucket: _state._horizontalWindowBucket,

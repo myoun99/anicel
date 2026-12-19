@@ -4584,12 +4584,9 @@ mixin _StoryboardRowRunLabels {
 
 /// The markers [layer]'s blocks hold on a row of the panel (I-186) — the
 /// timeline row's own ribbons ([timelineRowBlockMarkers]) on the track's
-/// axis, over the range layer and under the grips as the timeline row lays
-/// them: the S rows, the transition row and the conte row alike
-/// (block-markers-5, I-186-Q2 「블록이 있는 모든 행」).
-/// A conte panel row's block markers (block-markers-5; 🗣️I-186-Q2:
-/// 「블록이 있는 모든 행」) — the timeline row's ribbons
-/// ([timelineRowBlockMarkers]) on the track's frames, over the whole row.
+/// frames, over the whole row: over its range layer and under its grips, as
+/// the timeline row lays them. The S rows, the transition row and the conte
+/// row alike (block-markers-5; 🗣️I-186-Q2: 「블록이 있는 모든 행」).
 class _StoryboardBlockMarkers extends StatelessWidget {
   const _StoryboardBlockMarkers({
     required this.layer,
@@ -4602,8 +4599,13 @@ class _StoryboardBlockMarkers extends StatelessWidget {
   final TimelineFrameGeometryHandle geometry;
   final double height;
 
-  /// Whether the row stands big: its markers are sized as a big row's (the
-  /// timeline row's reading).
+  /// Whether the row stands big, so its markers keep the size they are at
+  /// its own height ([timelineBlockMarkerRowExtent]) — every row of the
+  /// panel may ([_StoryboardRailRows._standsBig]).
+  ///
+  /// ↩️The S rows and the transition row said they never do, and their
+  /// markers grew with the row to five times a timeline row's (검증/서피스
+  /// 2026-12-19).
   final bool big;
 
   @override
@@ -4647,6 +4649,7 @@ class _StoryboardTransitionRow extends KeptPiece
     required this.trackId,
     required this.layer,
     required this.height,
+    required this.big,
     required this.frameGeometry,
     required this.windowBucket,
     required this.showSeconds,
@@ -4671,9 +4674,12 @@ class _StoryboardTransitionRow extends KeptPiece
   /// ([_storyboardRowBox]) — every row of the panel's strips.
   final bool windowIsStill;
 
-  /// Its label's height ([_StoryboardRowHeights.transition]) — one row.
+  /// Its label's height ([_StoryboardRailRows._transitionExtent]).
   @override
   final double height;
+
+  /// Whether [height] is a big row's ([_StoryboardRailRows._standsBig]).
+  final bool big;
 
   /// The panel's live axis and window, which the spans' lengths are printed
   /// on ([_StoryboardRowRunLabels]).
@@ -4716,6 +4722,7 @@ class _StoryboardTransitionRow extends KeptPiece
     trackId,
     ByIdentity(layer),
     height,
+    big,
     ByIdentity(frameGeometry),
     ByIdentity(windowBucket),
     showSeconds,
@@ -4857,7 +4864,7 @@ class _StoryboardTransitionRow extends KeptPiece
         layer: layer,
         geometry: frameGeometry,
         height: height,
-        big: false,
+        big: big,
       ),
     );
     // …and the edge grips LAST, so they sit above the range gesture and the
@@ -4930,6 +4937,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     required this.slot,
     required this.layer,
     required this.height,
+    required this.big,
     required this.projectFrameRate,
     required this.frameGeometry,
     required this.windowBucket,
@@ -4960,9 +4968,12 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   /// ([_storyboardRowBox]) — every row of the panel's strips.
   final bool windowIsStill;
 
-  /// Its label's height ([_StoryboardRowHeights.se]) — one row.
+  /// Its label's height ([_StoryboardRailRows._seExtent]).
   @override
   final double height;
+
+  /// Whether [height] is a big row's ([_StoryboardRailRows._standsBig]).
+  final bool big;
   @override
   final ProjectFrameRate projectFrameRate;
   final AudioPeaks? Function(String filePath)? audioPeaksFor;
@@ -5027,6 +5038,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     slot,
     ByIdentity(layer),
     height,
+    big,
     projectFrameRate,
     ByIdentity(frameGeometry),
     ByIdentity(windowBucket),
@@ -5265,7 +5277,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
         layer: layer,
         geometry: frameGeometry,
         height: height,
-        big: false,
+        big: big,
       ),
     );
     // …and EVERY block carries the timeline's own comma edge grips

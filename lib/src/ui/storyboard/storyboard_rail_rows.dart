@@ -4156,6 +4156,7 @@ class _StoryboardRailRows {
       slot: slot,
       layer: layer,
       height: _seExtent(track, slot),
+      big: _standsBig(_trackSeAt(track, slot)),
       projectFrameRate: _state.widget.projectFrameRate,
       frameGeometry: _state._windowedFrameGeometry,
       windowIsStill: true,

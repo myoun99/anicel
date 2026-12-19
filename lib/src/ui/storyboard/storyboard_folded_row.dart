@@ -125,9 +125,9 @@ class _StoryboardFolded {
       };
     }
     if (slot.seSlot case final seSlot?) {
-      return _se(track, (index: trackIndex, slot: seSlot), slot.height);
+      return _se(rows, track, (index: trackIndex, slot: seSlot));
     }
-    return _transition(track, slot.height);
+    return _transition(rows, track);
   }
 
   /// The conte row at [seat] as [rows] lay it: its height and whether it
@@ -194,18 +194,20 @@ class _StoryboardFolded {
     ),
   );
 
-  /// An S row: [at] is its track's place among the tracks and its slot.
+  /// An S row as [rows] lay it: [at] is its track's place among the tracks
+  /// and its slot.
   _FoldedStrip _se(
+    _StoryboardRailRows rows,
     Track track,
     ({int index, int slot}) at,
-    double height,
   ) => (
     rail: () => _state._rows._seLabel(track, at.slot, chromeless: true),
     frames: (context, geometry) => _StoryboardSeRow(
       trackIndex: at.index,
       slot: at.slot,
       layer: _state._seDisplayAt(track, at.slot),
-      height: height,
+      height: rows._seExtent(track, at.slot),
+      big: rows._standsBig(_trackSeAt(track, at.slot)),
       projectFrameRate: _state.widget.projectFrameRate,
       frameGeometry: geometry,
       windowBucket: _still,
@@ -214,7 +216,7 @@ class _StoryboardFolded {
     ),
   );
 
-  _FoldedStrip _transition(Track track, double height) {
+  _FoldedStrip _transition(_StoryboardRailRows rows, Track track) {
     final widget = _state.widget;
     final transition = track.transitionLayer;
     return (
@@ -223,7 +225,8 @@ class _StoryboardFolded {
         trackId: track.id,
         layer:
             widget.transitionRowShown?.call(track, transition) ?? transition,
-        height: height,
+        height: rows._transitionExtent(track),
+        big: rows._standsBig(transition),
         frameGeometry: geometry,
         windowBucket: _still,
         showSeconds: widget.showSeconds,
