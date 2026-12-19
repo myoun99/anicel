@@ -29,6 +29,7 @@ import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
 import 'package:anicel/src/services/playback/playback_lap.dart';
+import 'package:anicel/src/services/step_aside.dart' show aTurnsWork;
 import 'package:anicel/src/services/cut_frame_composite_plan.dart'
     show resolveExposedFrameAt;
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart'
@@ -1731,6 +1732,11 @@ void main() {
 
     testWidgets('a playhead that moves on costs the walk a frame or two, not '
         'the window', (tester) async {
+      // One turn, however busy the machine: each turn of a walk asks again
+      // for the frame it stands on.
+      final turn = aTurnsWork;
+      aTurnsWork = const Duration(hours: 1);
+      addTearDown(() => aTurnsWork = turn);
       await tester.runAsync(() async {
         final f = inked();
         var asked = 0;
