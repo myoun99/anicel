@@ -1,4 +1,5 @@
 import '../../models/camera_instruction.dart';
+import '../../models/camera_moves.dart' show CameraMove, cameraTurnTerm;
 import '../../models/exposure_instruction.dart';
 
 /// The camerawork the Toei digital timesheet knows, in the program's own
@@ -81,6 +82,20 @@ String? digitalSheetTermOf(InstructionEvent event, String label) =>
         (final effect?, final strength?) => '$effect${strength.index + 1}',
         _ => _termById[event.instructionId],
       };
+
+/// The word of [digitalSheetTerms] the camera row's [move] is.
+///
+/// A zoom that turns as well has a word of its own there. A pan that does has
+/// none and is its PAN, and a turn alone is the nearest it has, ローリング —
+/// the numbers written after the word say how it turns. ⛔Never our own
+/// 回転: a word it does not know it draws as a fade's wedge.
+String digitalSheetTermOfMove(CameraMove move) =>
+    switch ((move.term, move.turning)) {
+      ('tu', true) => 'Rotate TU',
+      ('tb', true) => 'Rotate TB',
+      (cameraTurnTerm, _) => 'Rolling',
+      (final term, _) => _termById[term]!,
+    };
 
 /// What a sheet's word for a camerawork is here — [digitalSheetTermOf] read
 /// back, over a [vocabulary] that takes in the terms it lacked.

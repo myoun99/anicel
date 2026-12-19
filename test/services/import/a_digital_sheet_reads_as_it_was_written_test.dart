@@ -17,6 +17,8 @@ import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/xdts_sheet_half.dart';
+import 'package:anicel/src/services/export/digital_sheet_spans.dart'
+    show xdtsHyphen;
 import 'package:anicel/src/services/export/tdts_builder.dart';
 import 'package:anicel/src/services/export/xdts_builder.dart';
 import 'package:anicel/src/services/import/digital_sheet_reader.dart';

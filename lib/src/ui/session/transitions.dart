@@ -386,14 +386,18 @@ class Transitions {
   /// (I-57 ②).
   ///
   /// [olWord] is the sheet's: it prints in the NOTATION language (F-229).
+  /// With none the spans are as they are written on the track — a digital
+  /// sheet's, which says an O.L by the Toei's word and not by its cuts' names.
   Layer trackTransitionSheetLayerFor({
     required int cutStart,
     required int duration,
-    required String olWord,
+    String? olWord,
   }) {
     final track = _selection.activeTrack;
     final (:display, :crossing, origins: _) = _projectOntoCut(
-      names.rowNamed(track, track.transitionLayer, olWord: olWord),
+      olWord == null
+          ? track.transitionLayer
+          : names.rowNamed(track, track.transitionLayer, olWord: olWord),
       cutStart: cutStart,
       duration: duration,
       // 🗣️I-73-ol-sheet-columns: the sheet's rows are the cut's own frames,

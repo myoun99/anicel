@@ -20,6 +20,8 @@ import 'package:anicel/src/models/timesheet_document.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/xdts_sheet_half.dart';
+import 'package:anicel/src/services/export/digital_sheet_spans.dart'
+    show xdtsHyphen;
 import 'package:anicel/src/services/export/xdts_builder.dart';
 import 'package:anicel/src/ui/editor_command_actions.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';

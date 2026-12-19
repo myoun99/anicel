@@ -1,11 +1,15 @@
 import 'dart:convert';
 
 import '../../models/camera_instruction.dart';
+import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
 import '../../models/layer.dart';
+import '../../models/project.dart' show defaultProjectCameraSize;
 import '../../models/sheet_sources.dart';
 import '../../models/inbetween_mark.dart';
 import '../../models/transition_geometry.dart';
+import 'digital_sheet_camera_side.dart';
+import 'digital_sheet_spans.dart';
 import 'digital_sheet_terms.dart';
 import 'xdts_builder.dart';
 
@@ -96,6 +100,11 @@ Map<String, dynamic> tdtsTimeSheet({
   List<Layer> trackSeLayers = const [],
   int cutStartFrame = 0,
   List<TransitionSpan> transitionSpans = const [],
+
+  /// The track's transition row on this cut, and the frame its camera
+  /// looks through (as the XDTS's).
+  Layer? transitionRow,
+  CanvasSize cameraSize = defaultProjectCameraSize,
 }) {
   final sources = SheetSources.of(
     cut: cut,
@@ -115,6 +124,15 @@ Map<String, dynamic> tdtsTimeSheet({
       _frame(frame, [value], ring: ring),
   ];
   final seLayers = [for (final slot in sources.seLayers) slot.layer];
+  final cameraworks = digitalSheetCameraworks(
+    cut,
+    cameraSize: cameraSize,
+    transitions: transitionRow,
+    directions: sources.instructionLayers,
+    duration: duration,
+    valuesOf: (event) => _placeOf(event, instructionDefById),
+    written: _written,
+  );
   final books = _booksOf(sources, shortened: bookNamesShortened);
   final fields = [
     for (final (fieldId, tracks) in [
@@ -129,8 +147,7 @@ Map<String, dynamic> tdtsTimeSheet({
         for (final layer in sources.cellLayers) celTrackOf(layer),
       ]),
       (tdtsFieldCamerawork, [
-        for (final layer in sources.instructionLayers)
-          _cameraworkTrack(layer, duration, instructionDefById),
+        for (final (name: _, :frames) in cameraworks) _track(frames),
       ]),
     ])
       ?digitalSheetField(fieldId, tracks),
@@ -156,7 +173,9 @@ Map<String, dynamic> tdtsTimeSheet({
             {'fieldId': tdtsFieldAction, 'tracks': books},
           ],
         'color': 0,
-        'direction': '',
+        // What is typed on the sheet: the cut's memos. The samples write it on
+        // every sheet (🔎a probe of their keys and lengths, 2026-12-20).
+        'direction': cut.metadata.writtenMemo,
         'duration': duration,
         'fields': fields,
         'footDummykomas': tdtsDummyKomas,
@@ -174,7 +193,7 @@ Map<String, dynamic> tdtsTimeSheet({
           {'fieldId': tdtsFieldCell, 'names': namesOf(sources.cellLayers)},
           {
             'fieldId': tdtsFieldCamerawork,
-            'names': namesOf(sources.instructionLayers),
+            'names': [for (final track in cameraworks) track.name],
           },
         ],
       },
@@ -209,39 +228,40 @@ List<Map<String, dynamic>> _dialogTrack(
   Layer layer,
   int duration,
   InbetweenMark unnamedMark,
-) => [
-  for (final (:frame, :values) in digitalSheetSpanFrames(
+) => _track(
+  digitalSheetSpanFrames(
     digitalSheetDialogSpans(
       layer,
       duration: duration,
       unnamedMark: unnamedMark,
     ),
     duration,
-  ))
-    _frame(frame, values),
+  ),
+);
+
+/// A dialog or camerawork track's [frames] as the TDTS writes them.
+List<Map<String, dynamic>> _track(Iterable<DigitalSheetFrame> frames) => [
+  for (final (:frame, :values) in frames) _frame(frame, values),
 ];
 
-/// An instruction row's camerawork track: each span's term
-/// ([digitalSheetTermOf]) as its place in the list where it starts, lasting
-/// in hyphens, and no null cell, as the dialog's ([_dialogTrack]). A span of
-/// no term there is not written — the place is a number's. What one writes
-/// beside its term — its text, its A → B — has none either: the samples
-/// hand those to a memo, a picture of handwriting.
-List<Map<String, dynamic>> _cameraworkTrack(
-  Layer layer,
-  int duration,
+/// What [event] writes on its first frame: its term ([digitalSheetTermOf])
+/// by its place in the list. One of no term there is not written — the
+/// place is a number's. What it writes beside its term — its text, its
+/// A → B — has none either: the samples hand those to a memo, a picture of
+/// handwriting.
+List<String>? _placeOf(
+  InstructionEvent event,
   CameraInstructionDef? Function(String instructionId)? defById,
-) => [
-  for (final (:frame, :values) in digitalSheetSpanFrames(
-    digitalSheetInstructionSpans(layer, (event) {
-      final label = event.displayLabel(event.defIn(defById));
-      final term = digitalSheetTermOf(event, label);
-      return term == null ? null : ['${digitalSheetTerms.indexOf(term)}'];
-    }),
-    duration,
-  ))
-    _frame(frame, values),
-];
+) {
+  final term = digitalSheetTermOf(
+    event,
+    event.displayLabel(event.defIn(defById)),
+  );
+  return term == null ? null : [_written(term)];
+}
+
+/// [term] as the TDTS writes one: its place in [digitalSheetTerms].
+String _written(String term) => '${digitalSheetTerms.indexOf(term)}';
 
 /// The ACTION block's books as the samples' `books` track them: each
 /// boundary's tag ([SheetSources.actionBookTags]) at the cel column it

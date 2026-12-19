@@ -76,7 +76,6 @@ CameraworksRead readCameraworks(
     for (final row in rows) ...row.works,
   ], canvas: canvas, frame: frame);
   final said = numbers.camera();
-  final moves = cameraMoves((said ?? camera).track);
   final saidAlready =
       said == null ||
       numbers.byFrame.entries.every(
@@ -90,19 +89,21 @@ CameraworksRead readCameraworks(
         ),
       );
 
-  /// Whether the camera row writes all that [writing] does over [work].
-  bool rowWrites(DigitalSheetCamerawork work, ExposureInstruction writing) {
+  final moves = cameraMoves((saidAlready ? camera : said).track);
+
+  /// Whether the camera moves over [work], and each move there is one that
+  /// [writesIt].
+  bool rowWrites(
+    DigitalSheetCamerawork work,
+    bool Function(CameraMove move) writesIt,
+  ) {
     final over = moves.where(
       (move) =>
           move.from < work.start + work.length - 1 && move.to > work.start,
     );
     return numbers.of(work) == _CameraSaid.moves &&
         over.isNotEmpty &&
-        over.every(
-          (move) =>
-              !move.turning &&
-              writing == ExposureInstruction(instructionId: move.term),
-        );
+        over.every(writesIt);
   }
 
   final transitions = SplayTreeMap<int, InstructionEvent>();
@@ -110,6 +111,16 @@ CameraworksRead readCameraworks(
   for (final (:name, :works) in rows) {
     final spans = SplayTreeMap<int, InstructionEvent>();
     for (final work in works) {
+      // The word our own sheets say the move by ([digitalSheetTermOfMove]).
+      // ⚠️Asked before the word is read, which would take one we have no
+      // term for into the vocabulary.
+      if (_saysItsTermAlone(work) &&
+          rowWrites(
+            work,
+            (move) => work.term == digitalSheetTermOfMove(move),
+          )) {
+        continue;
+      }
       final writing = _writingOf(work, words);
       final event = InstructionEvent.of(writing, length: work.length);
       final def = event.defIn(words.vocabulary.defById);
@@ -117,7 +128,12 @@ CameraworksRead readCameraworks(
           cameraInstructionIsTransition(def) &&
           _hasItsCuts(def, work, duration: duration, neighbours: neighbours)) {
         transitions[work.start] = event;
-      } else if (!rowWrites(work, writing)) {
+      } else if (!rowWrites(
+        work,
+        (move) =>
+            !move.turning &&
+            writing == ExposureInstruction(instructionId: move.term),
+      )) {
         spans[work.start] = event;
       }
     }
@@ -132,6 +148,9 @@ CameraworksRead readCameraworks(
     vocabulary: words.vocabulary,
   );
 }
+
+bool _saysItsTermAlone(DigitalSheetCamerawork work) =>
+    work.text.isEmpty && work.endA == null && work.endB == null;
 
 /// What [work] writes, its ends with it.
 ExposureInstruction _writingOf(

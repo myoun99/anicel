@@ -1,5 +1,6 @@
 import '../../models/app_frame_grid_settings.dart';
 import '../../models/cut.dart';
+import '../../models/layer.dart' show Layer;
 import '../../models/project.dart';
 import '../../models/sheet_sources.dart';
 import '../../models/camera_instruction.dart' show CameraInstructionSet;
@@ -63,19 +64,12 @@ TimesheetDocument cutSheetDocument(
     trackSeLayers: track.seLayers,
     cutStartFrame: cutStartFrame,
     transitionSpans: session.transitions.activeTrackTransitionSpans,
-    // D31: the transition row prints when its own timesheet flag is on —
-    // through the SESSION'S cut-view projection (one walk for the sheet and
-    // the cut timeline's row; spans re-keyed to this cut's local axis),
-    // MINUS the D26-refused crossing fades (the sheet prints only what
-    // applies — the row keeps them for the warning to sit on). Off = the
-    // slot stays blank form space, the camera column's own precedent.
-    transitionLayer: track.transitionLayer.onTimesheet
-        ? session.transitions.trackTransitionSheetLayerFor(
-            cutStart: cutStartFrame,
-            duration: cut.duration,
-            olWord: sheetOlWord(session),
-          )
-        : null,
+    transitionLayer: _transitionRowOn(
+      session,
+      cut,
+      cutStartFrame,
+      olWord: sheetOlWord(session),
+    ),
     dataSheet: dataSheet,
     unnamedMark: AppFrameGridSettings.settings.value.unnamedMark,
     fixedLinesOfPages: (pages) {
@@ -95,6 +89,26 @@ TimesheetDocument cutSheetDocument(
     linkedCuts: sheetLinkedCutNames(session.repository.requireProject(), cut),
   );
 }
+
+/// The transition row as [cut]'s sheets have it, printed or digital — D31: it
+/// prints when its own timesheet flag is on, through the SESSION'S cut-view
+/// projection (one walk for the sheet and the cut timeline's row; spans
+/// re-keyed to this cut's local axis), MINUS the D26-refused crossing fades
+/// (the sheet prints only what applies — the row keeps them for the warning
+/// to sit on). Off = the slot stays blank form space, the camera column's
+/// own precedent.
+Layer? _transitionRowOn(
+  EditorSessionManager session,
+  Cut cut,
+  int cutStartFrame, {
+  String? olWord,
+}) => session.activeTrack.transitionLayer.onTimesheet
+    ? session.transitions.trackTransitionSheetLayerFor(
+        cutStart: cutStartFrame,
+        duration: cut.duration,
+        olWord: olWord,
+      )
+    : null;
 
 /// THE sheet a company's paper is fitted under: its sample cut
 /// ([sheetFormSample], 🗣️I-197-Q4) — a cut of no project, so no track's
@@ -150,6 +164,8 @@ String cutXdtsContent(
   trackSeLayers: session.activeTrack.seLayers,
   cutStartFrame: cutStartFrame,
   transitionSpans: session.transitions.activeTrackTransitionSpans,
+  transitionRow: _transitionRowOn(session, cut, cutStartFrame),
+  cameraSize: session.repository.requireProject().cameraSize,
 );
 
 /// THE TDTS [cuts] export — a cut's, or its 겸용 group's in track order: one
@@ -172,6 +188,8 @@ String cutsTdtsContent(
       trackSeLayers: session.activeTrack.seLayers,
       cutStartFrame: cutStartFrameOf(cut),
       transitionSpans: session.transitions.activeTrackTransitionSpans,
+      transitionRow: _transitionRowOn(session, cut, cutStartFrameOf(cut)),
+      cameraSize: session.repository.requireProject().cameraSize,
     ),
 ]);
 

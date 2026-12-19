@@ -12,6 +12,8 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/xdts_sheet_half.dart';
 import 'package:anicel/src/services/export/digital_sheet_terms.dart';
+import 'package:anicel/src/services/export/digital_sheet_spans.dart'
+    show xdtsHyphen;
 import 'package:anicel/src/services/export/tdts_builder.dart';
 import 'package:anicel/src/services/export/xdts_builder.dart';
 import 'package:flutter_test/flutter_test.dart';
