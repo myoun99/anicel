@@ -387,6 +387,7 @@ enum AppStrings {
   String get recordNothingRecording => _s('recordNothingRecording');
   String get recordTakeEmpty => _s('recordTakeEmpty');
   String get recordPlacementFailed => _s('recordPlacementFailed');
+  String get recordKeptInPool => _s('recordKeptInPool');
 
   /// '{count}' is replaced with the dropped-frame count.
   String get recordDroppedFramesTemplate => _s('recordDroppedFramesTemplate');
@@ -3050,6 +3051,7 @@ enum AppStrings {
     'recordNothingRecording': 'Nothing was recording.',
     'recordTakeEmpty': 'The take was empty — nothing to place.',
     'recordPlacementFailed': 'The recording could not be placed.',
+    'recordKeptInPool': 'The recording could not be placed. It is kept in the Media panel.',
     'recordDroppedFramesTemplate':
         'Recorded, but {count} frames were dropped (the machine could not keep up) — check the take.',
     'audioGainLabel': 'Gain',
@@ -5003,6 +5005,7 @@ enum AppStrings {
     'recordNothingRecording': '録音中ではありません。',
     'recordTakeEmpty': 'テイクが空でした — 配置するものがありません。',
     'recordPlacementFailed': '録音を配置できませんでした。',
+    'recordKeptInPool': '録音を配置できませんでした。メディアパネルに残してあります。',
     'recordDroppedFramesTemplate':
         '録音しましたが{count}フレームが欠落しました（処理が追いつきませんでした）— テイクを確認してください。',
     'audioGainLabel': 'ゲイン',
@@ -7423,6 +7426,7 @@ enum AppStrings {
     'recordNothingRecording': '녹음 중이 아닙니다.',
     'recordTakeEmpty': '테이크가 비어 있어 배치할 것이 없습니다.',
     'recordPlacementFailed': '녹음을 배치하지 못했습니다.',
+    'recordKeptInPool': '녹음을 배치하지 못했습니다. 미디어 패널에 남겨 두었습니다.',
     'recordDroppedFramesTemplate':
         '녹음됐지만 {count}프레임이 유실됐습니다(처리가 따라가지 못함) — 테이크를 확인하세요.',
     'audioGainLabel': '게인',
@@ -9860,6 +9864,7 @@ enum AppStrings {
     'recordNothingRecording': 'Aucun enregistrement en cours.',
     'recordTakeEmpty': 'La prise était vide — rien à placer.',
     'recordPlacementFailed': 'La prise n\'a pas pu être placée.',
+    'recordKeptInPool': 'La prise n\'a pas pu être placée. Elle est conservée dans le panneau Médias.',
     'recordDroppedFramesTemplate':
         'Enregistré, mais {count} trames ont été perdues (la machine n\'a pas suivi) — vérifiez la prise.',
     'audioGainLabel': 'Gain',
@@ -12517,6 +12522,7 @@ enum AppStrings {
     'recordNothingRecording': '当前没有在录音。',
     'recordTakeEmpty': '录音为空 — 没有可放置的内容。',
     'recordPlacementFailed': '录音未能放置。',
+    'recordKeptInPool': '录音未能放置，已保留在媒体面板中。',
     'recordDroppedFramesTemplate': '已录音，但丢失了 {count} 帧（机器未能跟上）— 请检查这条录音。',
     'audioGainLabel': '增益',
     'audioPanLabel': '声像',

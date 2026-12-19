@@ -882,13 +882,27 @@ class EditorSessionManager extends ChangeNotifier
   /// Stop landed on a playlist GAP frame (UI-R9 #3): match the editing
   /// gap semantics — park there with NO active cut.
   /// ⚠️`void` and `async` for the same reason as [_onPlaybackStopped].
-  Future<void> _onPlaybackStoppedInGap(int globalFrame) async {
+  Future<void> _onPlaybackStoppedInGap(
+    int globalFrame, {
+    required bool pastTheFilm,
+  }) async {
     // The gap-stop twin of _onPlaybackStopped's take finish: a lane is
     // cut-independent, so a take may legitimately end over a gap.
     if (voiceRecording.isVoiceRecording.value) {
       await voiceRecording.finishTakeThroughTheNotice();
     }
-    parkGlobalFrame(globalFrame);
+    // Past the film's end a take rolls over the runway of the cut the
+    // session stands in, and crosses into nothing: the playhead is that
+    // cut's own still, and the timeline goes on showing the row the take
+    // lies on.
+    final runway = pastTheFilm
+        ? playheadCursors.runwayFrameAt(globalFrame)
+        : null;
+    if (runway == null) {
+      parkGlobalFrame(globalFrame);
+    } else {
+      goToCut(activeCutId!, runway);
+    }
   }
 
   /// Premiere-style follow: while playback crosses cut boundaries the
@@ -971,10 +985,13 @@ class EditorSessionManager extends ChangeNotifier
     int startGlobalFrame,
   ) {
     final playback = playbackRig.playback;
-    final lap = playback.lap;
+    final lap = playback.lapOverTheFilm;
     if (lap == null) {
-      return;
+      return; // Past the film's end there is no picture to make.
     }
+    // A take's roll that goes on past it never comes round
+    // ([CanvasPlaybackController.roll]).
+    final comesRound = lap == playback.lap;
     final alone = scope == PlaybackScope.activeCut;
     // Where each cut's own frame 0 stands on the film's axis: asked once a
     // cut, because the budget asks it of every picture it weighs. And how
@@ -1026,7 +1043,7 @@ class EditorSessionManager extends ChangeNotifier
     playbackRig.prerenderScheduler.follow(
       PlayingDemand(
         lap: lap,
-        loops: () => playback.loopMode == PlaybackLoopMode.loop,
+        loops: () => comesRound && playback.loopMode == PlaybackLoopMode.loop,
         playhead: () => playback.playlistFrame,
         picturesOf: alone
             ? (frame) {
@@ -3409,6 +3426,7 @@ class EditorSessionManager extends ChangeNotifier
     // A closure, not a tear-off: the selections reach the run through the
     // camera, and the run builds this — read at a press, never as it builds.
     selected: () => rangeSelections.onTrack(),
+    stopWhatPlays: () => playbackRig.transports.stopAll(),
     notify: notifyListeners,
   );
   @override

@@ -19,6 +19,7 @@ import '../playback/audio_device_transport.dart';
 import '../../models/audio_sync_settings.dart';
 import '../playback/canvas_playback_controller.dart';
 import '../text/app_strings.dart';
+import '../../services/command.dart' show Command;
 import '../../services/commands/cut_command_coordinator.dart';
 import '../../services/commands/update_layer_timeline_command.dart';
 import '../../native/qa_audio_filter.dart' show denoiseVoiceTake;
@@ -51,7 +52,7 @@ import '../audio/audio_conform_store.dart';
 /// It moved out of [EditorSessionManager] whole; callers say
 /// `session.voiceRecording.x` (the forwarders went in G3, 2026-09-07).
 ///
-/// What it needs from the session it NAMES: the twenty-one members in the
+/// What it needs from the session it NAMES: the members in the
 /// constructor below. That width is the finding, not an accident of the move
 /// — this block is a client of most of the session's audio and timeline
 /// state rather than a passenger on it, and a constructor that lists them is
@@ -82,6 +83,7 @@ class EditorVoiceRecording {
     required void Function(String, Uint8List) rememberMediaFingerprint,
     required MediaStagingStore staging,
     required SelectionOnTrack? Function() selected,
+    required void Function() stopWhatPlays,
     required void Function() notify,
   }) : _playback = playback,
        _audioDeviceTransport = audioDeviceTransport,
@@ -101,6 +103,7 @@ class EditorVoiceRecording {
        _mediaAssets = mediaAssets,
        _rememberMediaFingerprint = rememberMediaFingerprint,
        _selected = selected,
+       _stopWhatPlays = stopWhatPlays,
        _notify = notify;
 
   // --- The session, seen from here -----------------------------------------
@@ -188,6 +191,9 @@ class EditorVoiceRecording {
 
   /// Where on the track the live selection lies (`RangeSelections.onTrack`).
   final SelectionOnTrack? Function() _selected;
+
+  /// Stops everything in the app that plays (`PlaybackTransports.stopAll`).
+  final void Function() _stopWhatPlays;
 
   // 🪦**`_projectFilePath` STOOD HERE** and its one reader was
   // `releaseShelfTakesToProject`, which asked「has this project got a file
@@ -1044,10 +1050,23 @@ class EditorVoiceRecording {
 
   /// 🚨T28: with pause gone, "active" already means rolling — there is
   /// nothing to resume, only a transport to start when there is none.
+  ///
+  /// 🚨THE END OF A COUNT-IN IS NO PRESS, so the gate that stops what else
+  /// plays at one never heard it (`PlaybackActuationGate`): the roll stops
+  /// it here, by the same stop — 🗣️유저 2026-09-07 「나중에 누른 쪽이 이기고
+  /// 진 쪽은 정지」. ↩️A viewer played during a count-in lost its sound to the
+  /// roll and stood under a button that went on saying it played (card
+  /// a-viewer-stays-lit-as-playing-when-a-recording-takes-the-sound,
+  /// 2026-12-19).
   void _startVoiceRoll(int rollStart) {
-    if (!playback.isPlaying) {
-      playback.play(scope: PlaybackScope.allCuts, startGlobalFrame: rollStart);
+    if (playback.isPlaying) {
+      return;
     }
+    _stopWhatPlays();
+    playback.roll(
+      from: rollStart,
+      reach: _voiceRecordPunchEndFrame ?? _voiceRecordAnchorFrame + 1,
+    );
   }
 
   /// ADR cue clips + the streamer window (REC1-E): only with a punch
@@ -1154,18 +1173,21 @@ class EditorVoiceRecording {
     if (recording.length == 0) {
       return uiStrings.recordTakeEmpty;
     }
+    final head = _voiceRecordHeadMeasured ?? _voiceRecordHeadEstimate;
     final placed = await placeVoiceRecording(
       recording,
       laneId: laneId,
       anchorFrame: _voiceRecordAnchorFrame,
       punchEndFrame: _voiceRecordPunchEndFrame,
-      headTrimSamples: _voiceRecordHeadMeasured ?? _voiceRecordHeadEstimate,
+      headTrimSamples: head,
       gainDb: _voiceRecordGainDb,
       channelMode: _voiceRecordChannelMode,
       denoise: _voiceRecordDenoise,
     );
     if (!placed) {
-      return uiStrings.recordPlacementFailed;
+      return await _keepInThePool(recording, headTrimSamples: head)
+          ? uiStrings.recordKeptInPool
+          : uiStrings.recordPlacementFailed;
     }
     if (recording.droppedFrames > 0) {
       return uiStrings.recordDroppedFramesTemplate.replaceAll(
@@ -1201,20 +1223,9 @@ class EditorVoiceRecording {
         recording.sampleRate <= 0) {
       return false;
     }
-    var samples = recording.samples;
-    if (headTrimSamples > 0) {
-      final trimFloats = headTrimSamples * recording.channels;
-      if (trimFloats >= samples.length) {
-        return false; // Shorter than the run-up it rode on: nothing real.
-      }
-      samples = Float32List.sublistView(samples, trimFloats);
-    } else if (headTrimSamples < 0) {
-      // The anchor was heard before the microphone opened — a take begun
-      // mid-roll, on the frame it was pressed on: what it says starts
-      // that much after the anchor.
-      final padFloats = -headTrimSamples * recording.channels;
-      samples = Float32List(padFloats + samples.length)
-        ..setRange(padFloats, padFloats + samples.length, samples);
+    final samples = _fromItsAnchor(recording, headTrimSamples);
+    if (samples == null) {
+      return false;
     }
     final window = punchEndFrame == null ? null : punchEndFrame - anchorFrame;
     // The take's whole length runs through the chain below once — RNNoise's
@@ -1242,13 +1253,12 @@ class EditorVoiceRecording {
     if (carry == null) {
       return false;
     }
-    final path = carry.poolPath;
 
     final plan = planSeTakePlacement(
       layer: lane,
       startFrame: anchorFrame,
       lengthFrames: lengthFrames,
-      filePath: path,
+      filePath: carry.poolPath,
       takeFrameId: _mintFrameId(lane.id),
       newFrameId: () => _mintFrameId(lane.id),
       takeClipped: baked.clipped,
@@ -1256,8 +1266,81 @@ class EditorVoiceRecording {
     if (plan == null) {
       return false;
     }
-    // The ONE undo step — pool entry + the lane's whole swap — and then the
-    // conform (below).
+    _recordVoiceStep(carry, [
+      UpdateLayerTimelineCommand(
+        repository: _repository,
+        before: lane,
+        after: plan.layer,
+      ),
+    ]);
+    return true;
+  }
+
+  /// [recording]'s samples from its anchor on: [headTrimSamples] taken off
+  /// its head, or — below nothing — that much silence put before it. Null
+  /// where it stopped in the run-up, before there was a take.
+  static Float32List? _fromItsAnchor(
+    AudioRecording recording,
+    int headTrimSamples,
+  ) {
+    final samples = recording.samples;
+    final trimFloats = headTrimSamples * recording.channels;
+    if (trimFloats >= samples.length) {
+      return null; // Shorter than the run-up it rode on: nothing real.
+    }
+    if (trimFloats >= 0) {
+      return Float32List.sublistView(samples, trimFloats);
+    }
+    // The anchor was heard before the microphone opened — a take begun
+    // mid-roll, on the frame it was pressed on: what it says starts
+    // that much after the anchor.
+    return Float32List(samples.length - trimFloats)
+      ..setRange(-trimFloats, samples.length - trimFloats, samples);
+  }
+
+  /// Keeps a take that could not be laid on its lane as a sound of the
+  /// pool's: all of it from its anchor on, through the chain it was
+  /// recorded with. False where there was no take — it stopped in its
+  /// run-up — or its bytes would not be written.
+  ///
+  /// 🚨WHAT WAS SPOKEN IS NOT THROWN AWAY (card a-take-begun-past-the-end-
+  /// of-the-film-is-thrown-away, 2026-12-19): the one who spoke hears only
+  /// at the end that it has no place, and cannot be asked to have said it.
+  Future<bool> _keepInThePool(
+    AudioRecording recording, {
+    required int headTrimSamples,
+  }) async {
+    if (recording.channels <= 0 || recording.sampleRate <= 0) {
+      return false;
+    }
+    final samples = _fromItsAnchor(recording, headTrimSamples);
+    if (samples == null) {
+      return false;
+    }
+    final baked = await bakeVoiceTakeOnAWorker((
+      samples: samples,
+      channels: recording.channels,
+      sampleRate: recording.sampleRate,
+      gainDb: _voiceRecordGainDb,
+      channelMode: _voiceRecordChannelMode,
+      denoiser: _voiceRecordDenoise
+          ? (debugVoiceDenoiser ?? _nativeVoiceDenoiser)
+          : null,
+      windowFrames: null,
+      rate: projectFrameRate,
+    ));
+    final carry = await _stageRecordingWav(baked.wav, laneName: '');
+    if (carry == null) {
+      return false;
+    }
+    _recordVoiceStep(carry, const []);
+    return true;
+  }
+
+  /// The ONE undo step of a take staged as [carry] — its pool entry + what
+  /// else [lays] it — and then its conform (below).
+  void _recordVoiceStep(MediaCarry carry, List<Command> lays) {
+    final path = carry.poolPath;
     audioConformStore.invalidate(path);
     // 🪦A second `stageCarriedBytes(...)` stood here, and its comment said
     // 「⛔BEFORE the pool records it, like every other way an asset becomes
@@ -1294,11 +1377,7 @@ class EditorVoiceRecording {
           ],
           description: 'Record voice',
         ),
-      UpdateLayerTimelineCommand(
-        repository: _repository,
-        before: lane,
-        after: plan.layer,
-      ),
+      ...lays,
     ]);
     // ⚠️AFTER the pool records the take, not before: a take has no file of
     // its own, and its bytes are found through the carry the pool names
@@ -1306,7 +1385,6 @@ class EditorVoiceRecording {
     // was none, and the conform read a path where nothing is.
     audioConformStore.warmPaths([path]);
     notifyListeners();
-    return true;
   }
 
   /// Stages a take's bytes and answers the carry they are held as — the

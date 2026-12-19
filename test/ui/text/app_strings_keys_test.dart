@@ -106,6 +106,7 @@ void main() {
     'recordNothingRecording': (s) => s.recordNothingRecording,
     'recordTakeEmpty': (s) => s.recordTakeEmpty,
     'recordPlacementFailed': (s) => s.recordPlacementFailed,
+    'recordKeptInPool': (s) => s.recordKeptInPool,
     'recordDroppedFramesTemplate': (s) => s.recordDroppedFramesTemplate,
     'audioGainLabel': (s) => s.audioGainLabel,
     'audioPanLabel': (s) => s.audioPanLabel,

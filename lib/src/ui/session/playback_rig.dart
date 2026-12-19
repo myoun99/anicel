@@ -64,7 +64,8 @@ class PlaybackRig implements PlaybackRun {
     required AudioConformStore audioConformStore,
     required MovieCelHydrator movieCels,
     required void Function(PlaybackPosition lastPosition) onStopped,
-    required void Function(int globalFrame) onStoppedInGap,
+    required void Function(int globalFrame, {required bool pastTheFilm})
+    onStoppedInGap,
     required void Function(
       List<StoryboardTimelineLayoutEntry> playlist,
       PlaybackScope scope,
@@ -111,7 +112,8 @@ class PlaybackRig implements PlaybackRun {
   final AudioConformStore _audioConformStore;
   final MovieCelHydrator _movieCels;
   final void Function(PlaybackPosition lastPosition) _onStopped;
-  final void Function(int globalFrame) _onStoppedInGap;
+  final void Function(int globalFrame, {required bool pastTheFilm})
+  _onStoppedInGap;
   final void Function(
     List<StoryboardTimelineLayoutEntry> playlist,
     PlaybackScope scope,

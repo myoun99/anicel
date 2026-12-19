@@ -43,6 +43,9 @@ abstract interface class PlaybackTransport {
 /// here arbitrating: press one, playback stops; press again, the other one
 /// runs. ⛔No「claim」verb, no start-time arbitration — a second mechanism
 /// would be a second answer to 「who is playing」, and the two would drift.
+/// ⚠️One run is started by no press, a take's at the end of its count-in:
+/// it asks [stopAll] itself, as the gate does at a press
+/// (`EditorVoiceRecording`).
 ///
 /// ⚠️The double press is the LAW showing through, not a bug: 유저
 /// 2026-09-08, asked whether to make the viewer an exception, said 「그대로
