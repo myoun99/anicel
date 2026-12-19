@@ -18,10 +18,35 @@ typedef SheetLinesLaid = ({
   List<String> soundsLost,
 });
 
+/// A stretch of a track's own axis, [end] not in it.
+typedef TrackFrames = ({int start, int end});
+
+/// The frames whose lines a sheet that runs over [sheet] says anew, laid on
+/// a cut that stood over [cut] and was drawn for [drawn]: the cut's own, and
+/// of the のりしろ it shares with the cuts beside it what both reach.
+///
+/// 🚨NOT EVERY FRAME THE SHEET RUNS OVER: one longer than the cut reaches
+/// where the cut after it stood, whose lines stay where they are on the
+/// track (🗣️유저 2026-07-26: 「컷 길이는 V트랙 조절이고 오디오는 오디오 트랙
+/// 조절, 독립적인 글로벌 트랙 — 컷을 민다고 오디오는 안 바뀐다」). ↩️They
+/// were cleared as the cut's, and the next cut lost its dialogue (a mutant
+/// that cleared further still lived, 2026-12-20).
+TrackFrames framesSaidAnew({
+  required TrackFrames cut,
+  required TrackFrames drawn,
+  required TrackFrames sheet,
+}) => (
+  start: math.min(cut.start, math.max(drawn.start, sheet.start)),
+  end: math.max(cut.end, math.min(drawn.end, sheet.end)),
+);
+
+typedef _Block = ({Frame frame, int start, int end});
+
 /// [row], an SE row of a track, with [lines] over the frames of [over] — on
-/// the track's own axis — and nothing else there: what a sheet's dialog
-/// column says of one cut. What lies outside stays, a sound that comes in
-/// from the cut before keeping the part before.
+/// the track's own axis — and nothing else on those of [anew]
+/// ([framesSaidAnew]): what a sheet's dialog column says of one cut. What
+/// lies outside stays but where a new line is laid over it, a sound that
+/// comes in from the cut before keeping the part before.
 ///
 /// 🚨A LINE THAT IS THERE ALREADY IS NOT LAID AGAIN, SO IT KEEPS ITS SOUND.
 /// A sheet holds a line's words and no file: a block as long, where the
@@ -32,58 +57,58 @@ typedef SheetLinesLaid = ({
 SheetLinesLaid laySheetLines(
   Layer row,
   List<DigitalSheetLine> lines, {
-  required ({int start, int end}) over,
+  required ({TrackFrames sheet, TrackFrames anew}) over,
   required FrameId Function() nextFrameId,
 }) {
-  final (:start, :end) = over;
-  final there = [
+  final (:sheet, :anew) = over;
+  final there = <_Block>[
     for (final MapEntry(key: at, value: exposure)
         in ghostFreeTimeline(row).entries)
-      if (row.frameById(exposure.frameId!) case final frame?
-          when at < end && at + exposure.length! > start)
-        (
-          frame: frame,
-          start: math.max(at, start),
-          end: math.min(at + exposure.length!, end),
-        ),
+      if (row.frameById(exposure.frameId!) case final frame?)
+        (frame: frame, start: at, end: at + exposure.length!),
   ];
   DialogueReader.hold();
+  bool isAt(_Block block, DigitalSheetLine line) =>
+      sheet.start + line.start == math.max(block.start, sheet.start) &&
+      sheet.start + line.start + line.length == math.min(block.end, sheet.end);
   final kept = [
     for (final block in there)
-      if (lines.any(
-        (line) =>
-            start + line.start == block.start &&
-            start + line.start + line.length == block.end &&
-            _says(block.frame, line),
-      ))
+      if (lines.any((line) => isAt(block, line) && _says(block.frame, line)))
         block,
+  ];
+  final fresh = [
+    for (final line in lines)
+      if (!kept.any((block) => isAt(block, line))) line,
+  ];
+  final moved = [
+    for (final block in there)
+      if (!kept.contains(block) &&
+          math.max(block.start, anew.start) <
+              math.min(block.end, anew.end))
+        block.frame,
   ];
 
   var laid = row;
-  var from = start;
-  for (final until in [...kept, (frame: null, start: end, end: end)]) {
-    if (until.start > from) {
-      laid = seRowClearedOver(
-        laid,
-        start: from,
-        end: until.start,
-        newFrameId: nextFrameId,
-      );
-    }
-    from = until.end;
+  for (final gap in [
+    ..._between(kept, anew),
+    for (final line in fresh)
+      (
+        start: sheet.start + line.start,
+        end: sheet.start + line.start + line.length,
+      ),
+  ]) {
+    laid = seRowClearedOver(
+      laid,
+      start: gap.start,
+      end: gap.end,
+      newFrameId: nextFrameId,
+    );
   }
 
-  final moved = [
-    for (final block in there)
-      if (!kept.contains(block)) block.frame,
-  ];
   final frames = {for (final frame in laid.frames) frame.id: frame};
   final clips = [...laid.audioClips];
   final timeline = {...laid.timeline};
-  for (final line in lines) {
-    if (kept.any((block) => block.start == start + line.start)) {
-      continue;
-    }
+  for (final line in fresh) {
     final same = moved.indexWhere((frame) => _says(frame, line));
     final frame = same >= 0
         ? moved.removeAt(same)
@@ -97,7 +122,7 @@ SheetLinesLaid laySheetLines(
       frames[frame.id] = frame;
       clips.addAll(_soundsOf(row, frame.id));
     }
-    timeline[start + line.start] = TimelineExposure.drawing(
+    timeline[sheet.start + line.start] = TimelineExposure.drawing(
       frame.id,
       length: line.length,
     );
@@ -116,6 +141,20 @@ SheetLinesLaid laySheetLines(
           for (final clip in _soundsOf(row, block.frame.id)) clip.filePath,
     ],
   );
+}
+
+/// What of [stretch] no block of [kept], in their order, stands on.
+Iterable<TrackFrames> _between(List<_Block> kept, TrackFrames stretch) sync* {
+  var from = stretch.start;
+  for (final block in kept) {
+    if (block.start > from && from < stretch.end) {
+      yield (start: from, end: math.min(block.start, stretch.end));
+    }
+    from = math.max(from, block.end);
+  }
+  if (from < stretch.end) {
+    yield (start: from, end: stretch.end);
+  }
 }
 
 /// Whether [frame]'s block is [line], as a sheet writes it.

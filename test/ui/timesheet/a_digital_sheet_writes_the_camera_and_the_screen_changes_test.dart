@@ -99,6 +99,7 @@ void main() {
   EditorSessionManager session({
     bool cameraOnSheet = true,
     bool transitionsOnSheet = true,
+    Map<int, CameraPose> later = const {},
   }) {
     final s = EditorSessionManager(
       initialProject: Project(
@@ -119,6 +120,7 @@ void main() {
                     2: pose(400, 300),
                     6: pose(440, 300),
                     10: pose(440, 300, zoom: 0.5, turn: 30),
+                    ...later,
                   },
                 ),
               ),
@@ -241,6 +243,23 @@ void main() {
       reason: 'the TDTS names a term by its place',
     );
     expect(written(s, cut302).xdts.keys, isNot(contains('Camera')));
+  });
+
+  testWidgets('a move that runs on past the sheet is on it to its last frame', (
+    tester,
+  ) async {
+    final s = session(
+      later: {
+        20: pose(440, 300, zoom: 0.5, turn: 30),
+        40: pose(500, 300, zoom: 0.5, turn: 30),
+      },
+    );
+    final (:xdts, :tdts) = written(s, cut301);
+    for (final sheet in [xdts, tdts]) {
+      expect(sheet['Camera']!.keys.where((frame) => frame >= 20), [
+        for (var frame = 20; frame < 30; frame += 1) frame,
+      ]);
+    }
   });
 
   testWidgets('🎯an O.L is on the sheets of both its cuts, from each one\'s own '

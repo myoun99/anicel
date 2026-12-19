@@ -54,7 +54,7 @@ void main() {
   );
 
   /// Two 24-frame cuts with an O.L over frames 18..29, and a sound on S1
-  /// that runs from the first into the second.
+  /// that runs from the first into the second, where a line of its own is.
   EditorSessionManager session() {
     final s = EditorSessionManager(
       initialProject: Project(
@@ -77,9 +77,16 @@ void main() {
                     name: '行くぞ',
                     seName: 'TARO',
                   ),
+                  Frame(
+                    id: const FrameId('answer'),
+                    duration: 1,
+                    name: 'おう',
+                    seName: 'JIRO',
+                  ),
                 ],
                 timeline: const {
                   20: TimelineExposure.drawing(FrameId('line'), length: 8),
+                  34: TimelineExposure.drawing(FrameId('answer'), length: 4),
                 },
                 audioClips: [
                   AudioClip(
@@ -254,11 +261,32 @@ void main() {
           .instructions,
       {20: const InstructionEvent(instructionId: 'fix', length: 6)},
     );
-    expect(blocks(s.activeTrack.seLayers.first), {2: 6});
+    expect(
+      blocks(s.activeTrack.seLayers.first),
+      {2: 6, 34: 4},
+      reason: 'the line of the cut after stays where it is on the track',
+    );
     expect(laid.soundsLost, ['go.wav']);
 
     s.historyManager.undo();
     expect(s.repository.requireProject(), before);
+  });
+
+  testWidgets('🚨a sheet on a cut of its own leaves the lines it lands over', (
+    tester,
+  ) async {
+    final s = session();
+    final row = s.activeTrack.seLayers.first;
+    s.digitalSheets.layOnANewCut(
+      const DigitalSheet(cut: '301B', duration: 24),
+      landing: (trackId: const TrackId('t'), index: 1, leadingGapFrames: 0),
+    );
+    expect([for (final cut in s.activeTrack.cuts) cut.name], [
+      '301',
+      '301B',
+      '302',
+    ], reason: 'fixture: it stands over the second line');
+    expect(blocks(s.activeTrack.seLayers.first), blocks(row));
   });
 
   testWidgets('the rows it does not name are asked about: let be, hidden or deleted', (tester) async {

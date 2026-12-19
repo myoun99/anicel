@@ -133,7 +133,9 @@ class DigitalSheetLaying {
           duration: sheet.duration,
         ),
       );
-      laid = _lay(sheet, cutId, const {});
+      laid = _lay(sheet, cutId, {
+        for (final row in _positionOf(cutId).cut.layers) row.id,
+      });
     });
     return laid;
   }
@@ -158,6 +160,8 @@ class DigitalSheetLaying {
         name: sheet.cut.isEmpty ? _positionOf(cutId).cut.name : sheet.cut,
         scene: sheet.scene.isEmpty ? null : sheet.scene,
       );
+    final was = _positionOf(cutId);
+    final drawn = _drawnFramesOf(was);
     final head = _layLengthAndTransitions(sheet, cutId, words);
     for (final said in _blocksSaid(sheet)) {
       _layCels(said, sheet, cutId, brought);
@@ -172,7 +176,21 @@ class DigitalSheetLaying {
         description: 'Lay timesheet camera',
       );
     }
-    return (soundsLost: _layLines(sheet, cutId, head: head));
+    final start = was.startFrame - head;
+    final under = (start: start, end: start + sheet.duration);
+    // A cut that came in with its sheet had no lines: the ones under it are
+    // other cuts'.
+    final anew = was.cut.layers.every((row) => brought.contains(row.id))
+        ? (start: start, end: start)
+        : framesSaidAnew(
+            cut: (
+              start: was.startFrame,
+              end: was.startFrame + was.cut.duration,
+            ),
+            drawn: drawn,
+            sheet: under,
+          );
+    return (soundsLost: _layLines(sheet, cutId, (sheet: under, anew: anew)));
   }
 
   /// The cel blocks [sheet] says something in. A block with nothing on it is
@@ -209,6 +227,15 @@ class DigitalSheetLaying {
     cutStart: at.startFrame,
     cutEnd: at.startFrame + at.cut.duration,
   );
+
+  /// The frames of its track [at]'s cut is drawn for, its のりしろ with it.
+  TrackFrames _drawnFramesOf(CutPosition at) {
+    final handles = _handlesOf(at);
+    return (
+      start: at.startFrame - handles.head,
+      end: at.startFrame + at.cut.duration + handles.tail,
+    );
+  }
 
   CameraworksRead _readCameraworks(DigitalSheet sheet, CutId cutId) {
     final at = _positionOf(cutId);
@@ -430,14 +457,13 @@ class DigitalSheetLaying {
   /// on it is how most programs print one, and an SE row holds the files.
   List<String> _layLines(
     DigitalSheet sheet,
-    CutId cutId, {
-    required int head,
-  }) {
+    CutId cutId,
+    ({TrackFrames sheet, TrackFrames anew}) over,
+  ) {
     final said = [
       for (final column in sheet.dialogs)
         if (column.lines.isNotEmpty) column,
     ];
-    final start = _positionOf(cutId).startFrame - head;
     final rows = [..._positionOf(cutId).track.seLayers];
     final rowOf = rowsByName([
       for (final (:name, lines: _) in said) name,
@@ -462,7 +488,7 @@ class DigitalSheetLaying {
       final laid = laySheetLines(
         before,
         lines,
-        over: (start: start, end: start + sheet.duration),
+        over: over,
         nextFrameId: () => _frameIds.mintFrameId(before.id),
       );
       lost.addAll(laid.soundsLost);

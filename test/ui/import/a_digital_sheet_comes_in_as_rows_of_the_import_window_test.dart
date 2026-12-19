@@ -235,9 +235,10 @@ void main() {
       ],
     );
     final key = '$path#sheet-1';
-    expect(table(tester).rows.map((row) => (row.path, row.name)), [
-      (key, 'c012'),
-    ]);
+    expect(
+      table(tester).rows.map((row) => (row.path, row.name, row.extension)),
+      [(key, 'c012', '.xdts')],
+    );
     expect(says(tester, 'into', key), strings.imOntoOpenCut);
     expect(says(tester, 'bake', key), '—');
     expect(says(tester, 'option', key), '—', reason: 'it names every row');

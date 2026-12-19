@@ -40,12 +40,18 @@ void main() {
   DigitalSheetLine line(int start, int length, String speaker, String words) =>
       (start: start, length: length, speaker: speaker, words: words);
 
-  SheetLinesLaid lay(Layer row, List<DigitalSheetLine> lines) {
+  /// [lines] laid by a sheet of frames 100 to 148 — on a cut that stood there,
+  /// or had the frames of [anew].
+  SheetLinesLaid lay(
+    Layer row,
+    List<DigitalSheetLine> lines, {
+    TrackFrames anew = (start: 100, end: 148),
+  }) {
     var made = 0;
     return laySheetLines(
       row,
       lines,
-      over: (start: 100, end: 148),
+      over: (sheet: (start: 100, end: 148), anew: anew),
       nextFrameId: () => FrameId('new${made += 1}'),
     );
   }
@@ -95,6 +101,69 @@ void main() {
       148: ('after', 10),
     }, reason: 'the cut before and the cut after keep theirs');
     expect(laid.soundsLost, ['gone.wav']);
+  });
+
+  // 🗣️유저 2026-07-26: 「컷을 민다고 오디오는 안 바뀐다」 — ↩️a sheet longer than
+  // its cut cleared the lines of the cut after it.
+  test('🚨a sheet longer than its cut leaves the lines of the cut after where '
+      'they are, all but what a line of its own is laid over', () {
+    final row = rowOf({
+      106: (said('gone', 'キエル'), 6),
+      126: (said('next', 'ツギ'), 6),
+      140: (said('over', 'ウエ'), 12),
+    }, heard: ['gone', 'next', 'over']);
+    final laid = lay(row, [
+      line(44, 4, '', 'アラタ'),
+    ], anew: (start: 100, end: 124));
+    expect(blocksOf(laid.row), {
+      126: ('next', 6),
+      140: ('over', 4),
+      144: ('new2', 4),
+      148: ('new1', 4),
+    }, reason: 'cut as tape is, its two parts outside the new line');
+    expect(laid.soundsLost, ['gone.wav']);
+  });
+
+  test('a line the cut after has where the sheet says the same is left to it', () {
+    final row = rowOf({126: (said('next', 'ツギ'), 6)}, heard: ['next']);
+    final laid = lay(row, [
+      line(26, 6, '', 'ツギ'),
+    ], anew: (start: 100, end: 124));
+    expect(laid.row, row);
+  });
+
+  test('a cut the sheet makes shorter loses the lines of its end', () {
+    final row = rowOf({150: (said('end', 'オワリ'), 6)}, heard: ['end']);
+    final laid = lay(row, const [], anew: (start: 100, end: 160));
+    expect(blocksOf(laid.row), isEmpty);
+    expect(laid.soundsLost, ['end.wav']);
+  });
+
+  test('a cut that had no frames yet has no line to lose, not the one that runs '
+      'in from the cut before', () {
+    final row = rowOf({90: (said('before', 'マエ'), 20)}, heard: ['before']);
+    final laid = lay(row, [
+      line(30, 6, '', 'マエ'),
+    ], anew: (start: 100, end: 100));
+    expect(blocksOf(laid.row), {90: ('before', 20), 130: ('new1', 6)});
+  });
+
+  test('🎯what a sheet says anew: the cut\'s own frames, and of the のりしろ what '
+      'both reach', () {
+    const cut = (start: 100, end: 124);
+    const drawn = (start: 94, end: 130);
+    for (final (sheet, anew) in [
+      (drawn, drawn),
+      ((start: 100, end: 148), (start: 100, end: 130)),
+      ((start: 100, end: 112), cut),
+      ((start: 90, end: 126), (start: 94, end: 126)),
+    ]) {
+      expect(
+        framesSaidAnew(cut: cut, drawn: drawn, sheet: sheet),
+        anew,
+        reason: '$sheet',
+      );
+    }
   });
 
   test('a line of another speaker is another line', () {
