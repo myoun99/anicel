@@ -346,7 +346,15 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.binding.setSurfaceSize(const Size(700, 400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await _pumpPanel(tester, _project(storyboardLayer: null));
+    // A movie longer than the panel is wide, whatever the rail leaves of
+    // it. ↩️A one-second cut overflowed by what its last cell hung over the
+    // edge, and by nothing once the rail's width made the cells fit
+    // (fx-masks-and-mattes: 22px wider).
+    await _pumpPanel(
+      tester,
+      _longSequentialCutProject(),
+      activeCutId: const CutId('cut-01'),
+    );
     await tester.pumpAndSettle();
 
     final controller = tester
@@ -358,7 +366,7 @@ void main() {
         .controller!;
     expect(
       controller.position.maxScrollExtent,
-      greaterThan(0),
+      greaterThan(controller.position.viewportDimension),
       reason: 'the frame axis must overflow, or nothing can scroll at all',
     );
 
@@ -377,7 +385,7 @@ void main() {
 
       final ruler = find.byKey(const ValueKey<String>('storyboard-ruler'));
       final area = find.byKey(
-        const ValueKey<String>('storyboard-track-timeline-area-track-a'),
+        const ValueKey<String>('storyboard-track-timeline-area-track-long'),
       );
       if (ruler.evaluate().isEmpty || area.evaluate().isEmpty) {
         continue;
