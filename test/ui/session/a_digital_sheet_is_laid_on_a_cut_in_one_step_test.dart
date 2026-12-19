@@ -54,7 +54,8 @@ void main() {
   );
 
   /// Two 24-frame cuts with an O.L over frames 18..29, and a sound on S1
-  /// that runs from the first into the second, where a line of its own is.
+  /// that runs from the first into the second, where a line of its own runs on
+  /// past its end.
   EditorSessionManager session() {
     final s = EditorSessionManager(
       initialProject: Project(
@@ -86,7 +87,7 @@ void main() {
                 ],
                 timeline: const {
                   20: TimelineExposure.drawing(FrameId('line'), length: 8),
-                  34: TimelineExposure.drawing(FrameId('answer'), length: 4),
+                  44: TimelineExposure.drawing(FrameId('answer'), length: 8),
                 },
                 audioClips: [
                   AudioClip(
@@ -263,7 +264,7 @@ void main() {
     );
     expect(
       blocks(s.activeTrack.seLayers.first),
-      {2: 6, 34: 4},
+      {2: 6, 44: 8},
       reason: 'the line of the cut after stays where it is on the track',
     );
     expect(laid.soundsLost, ['go.wav']);
@@ -276,17 +277,29 @@ void main() {
     tester,
   ) async {
     final s = session();
-    final row = s.activeTrack.seLayers.first;
     s.digitalSheets.layOnANewCut(
-      const DigitalSheet(cut: '301B', duration: 24),
+      const DigitalSheet(
+        cut: '301B',
+        duration: 24,
+        dialogs: [
+          (
+            name: 'S1',
+            lines: [(start: 14, length: 3, speaker: '', words: 'マテ')],
+          ),
+        ],
+      ),
       landing: (trackId: const TrackId('t'), index: 1, leadingGapFrames: 0),
     );
     expect([for (final cut in s.activeTrack.cuts) cut.name], [
       '301',
       '301B',
       '302',
-    ], reason: 'fixture: it stands over the second line');
-    expect(blocks(s.activeTrack.seLayers.first), blocks(row));
+    ], reason: 'fixture: it stands over the ends of both lines');
+    expect(
+      blocks(s.activeTrack.seLayers.first),
+      {20: 8, 32: 3, 44: 8},
+      reason: 'its own counts from the のりしろ the O.L gives it, as its cels',
+    );
   });
 
   testWidgets('the rows it does not name are asked about: let be, hidden or deleted', (tester) async {
