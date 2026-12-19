@@ -257,12 +257,14 @@ void main() {
         _MemoryStore(),
         content: () => _content(
           whatsNew:
-              '## What changed\n\n## $heading\n\n- It was asked for.\n\n'
+              '## What changed\n\n## $heading\n\nWe were told.\n\n'
+              '- It was asked for.\n\n'
               '## New\n\n- One thing is new.\n',
         ),
       );
       await launch(tester);
 
+      expect(find.text('We were told.'), findsOneWidget);
       expect(find.text('It was asked for.'), findsOneWidget);
       expect(find.text('One thing is new.'), findsNothing);
       final asked = tester.getRect(find.text('It was asked for.'));
@@ -272,6 +274,7 @@ void main() {
       await tester.tap(_whatsNewFold);
       await tester.pumpAndSettle();
       expect(find.text('One thing is new.'), findsOneWidget);
+      expect(find.text('We were told.'), findsOneWidget);
       expect(find.text('It was asked for.'), findsOneWidget);
       expect(
         find.byWidgetPredicate(

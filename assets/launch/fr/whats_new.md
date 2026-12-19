@@ -2,7 +2,10 @@
 
 ## Changé grâce à vos retours
 
-- **Un retour sur des traits saccadés → nous avons revu l'espacement des pinceaux** — Le trait suit maintenant exactement le pourcentage choisi, à toutes les tailles, et l'espacement par défaut des pinceaux ordinaires est passé de 5 % à 1 %. Vous pouvez le resserrer encore, jusqu'à 0,1 %.
+Suite à un retour sur des traits saccadés, nous avons changé deux choses.
+
+- **Correction de l'espacement des pinceaux** — Avant, les petits pinceaux étaient plus espacés que le réglage (un pinceau de 20 px réglé à 1 % était en réalité à 5 %). Toutes les tailles suivent maintenant exactement l'espacement choisi.
+- **Espacement par défaut abaissé de 5 % à 1 %** — Cela concerne les pinceaux ordinaires ; les pinceaux texturés, comme les crayons, restent à 5 %. L'espacement minimal passe aussi de 1 % à 0,1 %.
 
 ## Nouveau
 

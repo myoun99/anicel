@@ -41,8 +41,12 @@ enum LaunchNoticeSection {
   /// 항목만들어서 거기다 바뀐거 적어준다던가 … 피드백하면 들어주는구나를
   /// 알기쉽게 느끼게하니까」. Only what came in through the feedback form,
   /// told there and in no other section, in our words and with no name; a
-  /// version no feedback changed has no such section. An item's head says
-  /// both, what was told us → what changed: the stores print heads alone.
+  /// version no feedback changed has no such section.
+  ///
+  /// 🗣️유저 2026-12-20 (whats-new-for-1-0-1): 「두가지로 해결했다는걸 제대로
+  /// 나누도록 … 기존은 어땠고 바뀐건 이렇고」 — a sentence says what we were
+  /// told, and an item a thing done about it, each with what it was before
+  /// and what it is now. ↩️One item's head said both, with an arrow between.
   whatsNew('whats_new.md'),
 
   /// Where feedback goes.

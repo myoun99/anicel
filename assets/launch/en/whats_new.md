@@ -2,7 +2,10 @@
 
 ## Changed thanks to your feedback
 
-- **Feedback that lines come out jerky → we reworked how a brush's spacing is laid** — A line is now drawn at exactly the percentage you set, at every size, and the default spacing of ordinary brushes went from 5% down to 1%. You can set it finer still, down to 0.1%.
+We heard that lines come out jerky, and changed two things.
+
+- **Fixed how brush spacing works** — Small brushes used to be stamped wider apart than you set (a 20 px brush set to 1% was really 5%). Every size now uses exactly the spacing you set.
+- **Lowered the default spacing from 5% to 1%** — This applies to ordinary brushes; textured ones such as pencils stay at 5%. The smallest spacing you can set also went from 1% to 0.1%.
 
 ## New
 
