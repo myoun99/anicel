@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/services/launch_notice.dart';
 import 'package:anicel/src/services/persistence/launch_notice_store.dart';
+import 'package:anicel/src/services/whats_new_text.dart';
 import 'package:anicel/src/ui/dialogs/launch_notice_window.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
     show EditorActionIds;
@@ -243,6 +244,72 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('One thing changed.'), findsOneWidget);
     expect(heading, findsOneWidget, reason: 'drawn once, as the fold\'s words');
+  });
+
+  // 🗣️유저 2026-12-20 (whats-new-opens-on-what-feedback-changed-Q1): 「의견
+  // 묶음만 밖에 보인다」.
+  for (final heading in kChangedByFeedbackHeadings) {
+    testWidgets('🎯what feedback changed stands open right under the button '
+        'that sends it, the rest folded, and nothing is told twice — '
+        '$heading', (tester) async {
+      await pumpHost(
+        tester,
+        _MemoryStore(),
+        content: () => _content(
+          whatsNew:
+              '## What changed\n\n## $heading\n\n- It was asked for.\n\n'
+              '## New\n\n- One thing is new.\n',
+        ),
+      );
+      await launch(tester);
+
+      expect(find.text('It was asked for.'), findsOneWidget);
+      expect(find.text('One thing is new.'), findsNothing);
+      final asked = tester.getRect(find.text('It was asked for.'));
+      expect(asked.top, greaterThan(tester.getRect(_sendFeedback).bottom));
+      expect(asked.bottom, lessThan(tester.getRect(_whatsNewFold).top));
+
+      await tester.tap(_whatsNewFold);
+      await tester.pumpAndSettle();
+      expect(find.text('One thing is new.'), findsOneWidget);
+      expect(find.text('It was asked for.'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is SettingsSectionHeading && widget.label == heading,
+        ),
+        findsOneWidget,
+      );
+    });
+  }
+
+  testWidgets('a build no feedback changed keeps no place for it', (
+    tester,
+  ) async {
+    Future<double> fromButtonToFold(String whatsNew) async {
+      await pumpHost(
+        tester,
+        _MemoryStore(),
+        content: () => _content(whatsNew: whatsNew),
+      );
+      await launch(tester);
+      final gap =
+          tester.getRect(_whatsNewFold).top -
+          tester.getRect(_sendFeedback).bottom;
+      await tester.tap(_close);
+      await tester.pumpAndSettle();
+      return gap;
+    }
+
+    expect(
+      await fromButtonToFold('## What changed\n\n## New\n\n- A thing.\n'),
+      await fromButtonToFold('## What changed\n\n- A thing.\n'),
+    );
+    expect(
+      await fromButtonToFold('## What changed\n\n- A thing.\n'),
+      lessThan(32),
+      reason: "the divider's own room and nothing more",
+    );
   });
 
   // 🗣️유저 2026-11-16 (board launch-notice-says-debug-build): 「디버그에서만

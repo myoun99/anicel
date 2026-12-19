@@ -120,10 +120,16 @@ class LaunchNoticeWindow extends StatelessWidget {
   /// 🗣️유저 2026-12-14 (the-launch-notice-drops-the-pre-release-warning): a
   /// round's build opens on the feedback, with no place kept before it —
   /// what a build carries is its own, as the what's-new is.
+  ///
+  /// 🗣️유저 2026-12-20 (whats-new-opens-on-what-feedback-changed-Q1 「의견
+  /// 묶음만 밖에 보인다」): what people's feedback changed stands open right
+  /// under the button that sends it, and out of the fold, so that it is told
+  /// once. A build no feedback changed has no place kept for it.
   Widget _sections(BuildContext context) {
     final language = AppText.language;
-    String text(LaunchNoticeSection section) =>
-        content.textOf(language, section);
+    final whatsNew = content.showsWhatsNew
+        ? content.whatsNewIn(language)
+        : null;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -132,7 +138,9 @@ class LaunchNoticeWindow extends StatelessWidget {
           MarkdownSubset(opening),
           const Divider(height: 24),
         ],
-        MarkdownSubset(text(LaunchNoticeSection.feedback)),
+        MarkdownSubset(
+          content.textOf(language, LaunchNoticeSection.feedback),
+        ),
         const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerLeft,
@@ -144,9 +152,13 @@ class LaunchNoticeWindow extends StatelessWidget {
             ),
           ),
         ),
-        if (content.showsWhatsNew) ...[
+        if (whatsNew?.byFeedback case final changed?) ...[
+          const SizedBox(height: 16),
+          MarkdownSubset(changed),
+        ],
+        if (whatsNew != null) ...[
           const Divider(height: 24),
-          _whatsNew(text(LaunchNoticeSection.whatsNew)),
+          _whatsNew(whatsNew.rest),
         ],
       ],
     );

@@ -37,16 +37,9 @@ enum WhatsNewPlatform {
 
   /// [whatsNew] with the items of other platforms out — and a section whose
   /// items all were, its heading with them.
-  String toldOf(String whatsNew) {
-    final sections = <List<String>>[[]];
-    for (final line in whatsNew.split('\n')) {
-      if (line.startsWith('## ')) sections.add([]);
-      sections.last.add(line);
-    }
-    return [
-      for (final section in sections) ...?_toldOfSection(section),
-    ].join('\n');
-  }
+  String toldOf(String whatsNew) => [
+    for (final section in _sectionsOf(whatsNew)) ...?_toldOfSection(section),
+  ].join('\n');
 
   /// [section]'s lines without the items of other platforms, null where
   /// that leaves none of the items it had. An item runs to the next one or
@@ -68,6 +61,46 @@ enum WhatsNewPlatform {
     }
     return hadItems && !tellsOne ? null : told;
   }
+}
+
+/// [whatsNew]'s lines, a section at a time: each opens on its `## ` line,
+/// and what stands before the first is one too.
+List<List<String>> _sectionsOf(String whatsNew) {
+  final sections = <List<String>>[[]];
+  for (final line in whatsNew.split('\n')) {
+    if (line.startsWith('## ')) sections.add([]);
+    sections.last.add(line);
+  }
+  return sections;
+}
+
+/// The heading each language's what's-new sets over what changed because
+/// someone wrote to us.
+const kChangedByFeedbackHeadings = {
+  'お寄せいただいたご意見で変わったこと',
+  '보내 주신 의견으로 바뀐 것',
+  'Changed thanks to your feedback',
+  'Changé grâce à vos retours',
+  '根据大家的反馈作出的改变',
+};
+
+/// [whatsNew] in two: the section of what people's feedback changed, null
+/// where it has none, and all the rest — told once each, by whoever shows
+/// the two apart.
+({String? byFeedback, String rest}) partedByFeedback(String whatsNew) {
+  final byFeedback = <String>[];
+  final rest = <String>[];
+  for (final section in _sectionsOf(whatsNew)) {
+    final head = section.firstOrNull ?? '';
+    final isIt =
+        head.startsWith('## ') &&
+        kChangedByFeedbackHeadings.contains(head.substring(3).trim());
+    (isIt ? byFeedback : rest).addAll(section);
+  }
+  return (
+    byFeedback: byFeedback.isEmpty ? null : byFeedback.join('\n'),
+    rest: rest.join('\n'),
+  );
 }
 
 /// An item's own head: its bold opening, else its first sentence.

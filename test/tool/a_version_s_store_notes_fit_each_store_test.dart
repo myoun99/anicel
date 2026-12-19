@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/services/whats_new_text.dart'
+    show kChangedByFeedbackHeadings;
+
 import '../../tool/store_notes.dart';
 import '../helpers/project_scratch_folder.dart';
 
@@ -182,6 +185,11 @@ void main() {
       'assets/launch/fr/whats_new.md': 'Changé grâce à vos retours',
       'assets/launch/zhHans/whats_new.md': '根据大家的反馈作出的改变',
     };
+    expect(
+      kChangedByFeedbackHeadings,
+      feedback.values.toSet(),
+      reason: 'the launch window finds the section by these',
+    );
     final places = {
       for (final MapEntry(key: path, value: head) in feedback.entries)
         path: [

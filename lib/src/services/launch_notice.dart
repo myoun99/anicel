@@ -102,6 +102,11 @@ class LaunchNoticeContent {
   /// older round's.
   bool get showsWhatsNew => !_debug;
 
+  /// The what's-new in [language], with what people's feedback changed
+  /// apart from the rest: the window shows the one and folds the other.
+  ({String? byFeedback, String rest}) whatsNewIn(AppLanguage language) =>
+      partedByFeedback(textOf(language, LaunchNoticeSection.whatsNew));
+
   /// What opens the window in [language]: that this is a debug build, in a
   /// build no round stamped; nothing in a round's build, whose window opens
   /// on the feedback.
