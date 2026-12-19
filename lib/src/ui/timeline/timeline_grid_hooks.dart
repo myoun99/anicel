@@ -17,6 +17,7 @@ import '../dialogs/link_window.dart' show LinkKind;
 import '../input/two_axis_drag.dart'
     show SheetZoom, TwoAxisScrollController, sheetZoom;
 import 'layer_label_controls.dart' show LayerMarkEdit;
+import 'layer_color_dots.dart' show LayerColorOpener;
 import 'layer_rail_columns.dart'
     show LayerKindMenu, LayerRailOptionalColumns;
 import 'layer_matte_button.dart' show LayerMatteHands;
@@ -138,6 +139,7 @@ class TimelineGridHooks {
     this.onToggleLayerFx,
     required this.onLayerMarkSelected,
     this.layerKindMenu,
+    this.onOpenLayerColor,
     this.onToggleLayerClip,
     this.layerMatte,
     this.commaDrag,
@@ -503,6 +505,10 @@ class TimelineGridHooks {
   /// What a row's type button turns it with (F-613); null leaves every
   /// row's press a pick of the row.
   final LayerKindMenu? layerKindMenu;
+
+  /// What a press on one of a row's two colours opens (`LayerColorDots`);
+  /// null leaves them pictures.
+  final LayerColorOpener? onOpenLayerColor;
 
   /// The clip toggle (I-92) of every row that can clip; null hides it.
   final ValueChanged<LayerId>? onToggleLayerClip;

@@ -303,6 +303,10 @@ enum AppStrings {
   /// row is first shown in.
   String get tlLayerColorKeepAsDefault => _s('tlLayerColorKeepAsDefault');
 
+  /// The window the layer colour presets are kept in, and its save.
+  String get layerColorPresetsTitle => _s('layerColorPresetsTitle');
+  String get layerColorPresetSave => _s('layerColorPresetSave');
+
   /// R27 #31: the export window's empty state — the project has no cuts
   /// at all (standing in a GAP is not this; that anchors on the first cut).
   String get exportNoCuts => _s('exportNoCuts');
@@ -1373,13 +1377,13 @@ enum AppStrings {
   /// the name a preset is asked for under, and what bringing one says.
   String get fxPresetsTitle => _s('fxPresetsTitle');
   String get fxPresetSave => _s('fxPresetSave');
-  String get fxPresetNameEmpty => _s('fxPresetNameEmpty');
-  String get fxPresetRename => _s('fxPresetRename');
+  String get keptPresetNameEmpty => _s('keptPresetNameEmpty');
+  String get keptPresetRename => _s('keptPresetRename');
   String get fxPresetExport => _s('fxPresetExport');
   String get fxPresetImport => _s('fxPresetImport');
-  String get fxPresetDelete => _s('fxPresetDelete');
-  String fxPresetDeleteBody(String name) =>
-      _s('fxPresetDeleteTemplate').replaceAll('{name}', name);
+  String get keptPresetDelete => _s('keptPresetDelete');
+  String keptPresetDeleteBody(String name) =>
+      _s('keptPresetDeleteTemplate').replaceAll('{name}', name);
   String fxPresetBrought(String name) =>
       _s('fxPresetBroughtTemplate').replaceAll('{name}', name);
 
@@ -2949,6 +2953,8 @@ enum AppStrings {
     'commonNotice': 'Notice',
     'tlSharedColourEdit': 'Color Edit',
     'tlLayerColorKeepAsDefault': 'Save as default',
+    'layerColorPresetsTitle': 'Layer color presets',
+    'layerColorPresetSave': 'Save layer color',
     'exportNoCuts': 'This project has no cuts to export yet.',
     'exportQueueEmpty': 'No jobs queued',
     'exportPresetsEmpty': 'No presets',
@@ -4747,12 +4753,12 @@ enum AppStrings {
     'tlEffectsOfPicture': 'Video',
     'fxPresetsTitle': 'Effect presets',
     'fxPresetSave': 'Save selected effects',
-    'fxPresetNameEmpty': 'Preset name cannot be empty.',
-    'fxPresetRename': 'Rename preset',
+    'keptPresetNameEmpty': 'Preset name cannot be empty.',
+    'keptPresetRename': 'Rename preset',
     'fxPresetExport': 'Export…',
     'fxPresetImport': 'Import…',
-    'fxPresetDelete': 'Delete preset',
-    'fxPresetDeleteTemplate': 'Delete the preset "{name}"?',
+    'keptPresetDelete': 'Delete preset',
+    'keptPresetDeleteTemplate': 'Delete the preset "{name}"?',
     'fxPresetBroughtTemplate': 'Added the effect preset "{name}".',
     'presetKindPalette': 'Palette',
     'presetKindShortcuts': 'Shortcuts',
@@ -4879,6 +4885,8 @@ enum AppStrings {
     'commonNotice': 'お知らせ',
     'tlSharedColourEdit': '色編集',
     'tlLayerColorKeepAsDefault': 'デフォルトに設定',
+    'layerColorPresetsTitle': 'レイヤーカラープリセット',
+    'layerColorPresetSave': 'レイヤーカラーを保存',
     'exportNoCuts': 'このプロジェクトには書き出せるカットがありません。',
     'exportQueueEmpty': 'キューにジョブがありません',
     'exportPresetsEmpty': 'プリセットがありません',
@@ -5715,6 +5723,7 @@ enum AppStrings {
     'shortcutAction.frame-new-drawing': '新規フレーム',
     'shortcutAction.layer-add': '新規レイヤー',
     'shortcutAction.layer-color-toggle': 'レイヤーカラー',
+    'shortcutAction.layer-color-presets-manage': 'レイヤーカラープリセットを管理',
     'shortcutAction.frame-blank-exposure': '空にする',
     'shortcutAction.frame-toggle-mark-one': '中割りマーク1',
     'shortcutAction.frame-toggle-mark': '中割りマーク2',
@@ -7143,12 +7152,12 @@ enum AppStrings {
     'tlEffectsOfPicture': '映像',
     'fxPresetsTitle': 'エフェクトプリセット',
     'fxPresetSave': '選んだエフェクトを保存',
-    'fxPresetNameEmpty': 'プリセット名を空にはできません。',
-    'fxPresetRename': 'プリセット名を変更',
+    'keptPresetNameEmpty': 'プリセット名を空にはできません。',
+    'keptPresetRename': 'プリセット名を変更',
     'fxPresetExport': '書き出し…',
     'fxPresetImport': '読み込み…',
-    'fxPresetDelete': 'プリセットを削除',
-    'fxPresetDeleteTemplate': 'プリセット「{name}」を削除しますか？',
+    'keptPresetDelete': 'プリセットを削除',
+    'keptPresetDeleteTemplate': 'プリセット「{name}」を削除しますか？',
     'fxPresetBroughtTemplate': 'エフェクトプリセット「{name}」を追加しました。',
     'presetKindPalette': 'パレット',
     'presetKindShortcuts': 'ショートカット',
@@ -7272,6 +7281,8 @@ enum AppStrings {
     'commonNotice': '알림',
     'tlSharedColourEdit': '색 편집',
     'tlLayerColorKeepAsDefault': '기본색으로 저장',
+    'layerColorPresetsTitle': '레이어 컬러 프리셋',
+    'layerColorPresetSave': '레이어 컬러 저장',
     'exportNoCuts': '이 프로젝트에는 출력할 컷이 없습니다.',
     'exportQueueEmpty': '큐에 작업이 없습니다',
     'exportPresetsEmpty': '프리셋이 없습니다',
@@ -8113,6 +8124,7 @@ enum AppStrings {
     'shortcutAction.frame-new-drawing': '새 프레임',
     'shortcutAction.layer-add': '새 레이어',
     'shortcutAction.layer-color-toggle': '레이어 컬러',
+    'shortcutAction.layer-color-presets-manage': '레이어 컬러 프리셋 관리',
     'shortcutAction.frame-blank-exposure': '비우기',
     'shortcutAction.frame-toggle-mark-one': '중간나누기 마크1',
     'shortcutAction.frame-toggle-mark': '중간나누기 마크2',
@@ -9535,12 +9547,12 @@ enum AppStrings {
     'tlEffectsOfPicture': '영상',
     'fxPresetsTitle': '이펙트 프리셋',
     'fxPresetSave': '고른 이펙트 저장',
-    'fxPresetNameEmpty': '프리셋 이름은 비울 수 없습니다.',
-    'fxPresetRename': '프리셋 이름 바꾸기',
+    'keptPresetNameEmpty': '프리셋 이름은 비울 수 없습니다.',
+    'keptPresetRename': '프리셋 이름 바꾸기',
     'fxPresetExport': '내보내기…',
     'fxPresetImport': '불러오기…',
-    'fxPresetDelete': '프리셋 삭제',
-    'fxPresetDeleteTemplate': '「{name}」 프리셋을 삭제할까요?',
+    'keptPresetDelete': '프리셋 삭제',
+    'keptPresetDeleteTemplate': '「{name}」 프리셋을 삭제할까요?',
     'fxPresetBroughtTemplate': '「{name}」 이펙트 프리셋을 추가했습니다.',
     'presetKindPalette': '팔레트',
     'presetKindShortcuts': '단축키',
@@ -9676,6 +9688,8 @@ enum AppStrings {
     'commonNotice': 'Avis',
     'tlSharedColourEdit': 'Édition couleur',
     'tlLayerColorKeepAsDefault': 'Enregistrer par défaut',
+    'layerColorPresetsTitle': 'Préréglages de couleur du calque',
+    'layerColorPresetSave': 'Enregistrer la couleur du calque',
     'exportNoCuts': 'Ce projet ne contient aucun plan à exporter.',
     'exportQueueEmpty': 'Aucune tâche dans la file',
     'exportPresetsEmpty': 'Aucun préréglage',
@@ -10601,6 +10615,8 @@ enum AppStrings {
     'shortcutAction.frame-new-drawing': 'Nouvelle image',
     'shortcutAction.layer-add': 'Nouveau calque',
     'shortcutAction.layer-color-toggle': 'Couleur du calque',
+    'shortcutAction.layer-color-presets-manage':
+        'Gérer les préréglages de couleur du calque',
     'shortcutAction.frame-blank-exposure': 'Vider',
     'shortcutAction.frame-toggle-mark-one': "Repère d'intervalle 1",
     'shortcutAction.frame-toggle-mark': "Repère d'intervalle 2",
@@ -12128,12 +12144,12 @@ enum AppStrings {
     'tlEffectsOfPicture': 'Vidéo',
     'fxPresetsTitle': 'Préréglages d’effets',
     'fxPresetSave': 'Enregistrer les effets choisis',
-    'fxPresetNameEmpty': 'Le nom du préréglage ne peut pas être vide.',
-    'fxPresetRename': 'Renommer le préréglage',
+    'keptPresetNameEmpty': 'Le nom du préréglage ne peut pas être vide.',
+    'keptPresetRename': 'Renommer le préréglage',
     'fxPresetExport': 'Exporter…',
     'fxPresetImport': 'Importer…',
-    'fxPresetDelete': 'Supprimer le préréglage',
-    'fxPresetDeleteTemplate': 'Supprimer le préréglage « {name} » ?',
+    'keptPresetDelete': 'Supprimer le préréglage',
+    'keptPresetDeleteTemplate': 'Supprimer le préréglage « {name} » ?',
     'fxPresetBroughtTemplate': 'Préréglage d’effets « {name} » ajouté.',
     'presetKindPalette': 'Palette',
     'presetKindShortcuts': 'Raccourcis',
@@ -12308,6 +12324,8 @@ enum AppStrings {
     'commonNotice': '提示',
     'tlSharedColourEdit': '颜色编辑',
     'tlLayerColorKeepAsDefault': '存为默认颜色',
+    'layerColorPresetsTitle': '图层颜色预设',
+    'layerColorPresetSave': '保存图层颜色',
     'exportNoCuts': '此项目暂无可导出的镜头。',
     'exportQueueEmpty': '队列中没有任务',
     'exportPresetsEmpty': '没有预设',
@@ -13067,6 +13085,7 @@ enum AppStrings {
     'shortcutAction.frame-new-drawing': '新建帧',
     'shortcutAction.layer-add': '新建图层',
     'shortcutAction.layer-color-toggle': '图层颜色',
+    'shortcutAction.layer-color-presets-manage': '管理图层颜色预设',
     'shortcutAction.frame-blank-exposure': '清空',
     'shortcutAction.frame-toggle-mark-one': '中间画标记1',
     'shortcutAction.frame-toggle-mark': '中间画标记2',
@@ -14421,12 +14440,12 @@ enum AppStrings {
     'tlEffectsOfPicture': '视频',
     'fxPresetsTitle': '效果预设',
     'fxPresetSave': '保存所选效果',
-    'fxPresetNameEmpty': '预设名称不能为空。',
-    'fxPresetRename': '重命名预设',
+    'keptPresetNameEmpty': '预设名称不能为空。',
+    'keptPresetRename': '重命名预设',
     'fxPresetExport': '导出…',
     'fxPresetImport': '导入…',
-    'fxPresetDelete': '删除预设',
-    'fxPresetDeleteTemplate': '要删除预设“{name}”吗？',
+    'keptPresetDelete': '删除预设',
+    'keptPresetDeleteTemplate': '要删除预设“{name}”吗？',
     'fxPresetBroughtTemplate': '已添加效果预设“{name}”。',
     'presetKindPalette': '调色板',
     'presetKindShortcuts': '快捷键',

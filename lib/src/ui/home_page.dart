@@ -37,6 +37,7 @@ import '../services/brush_tip_library_service.dart';
 import '../services/font_library_service.dart';
 import '../services/fx_plugins/installed_fx_plugins.dart';
 import '../services/fx_preset_library.dart';
+import '../services/layer_color_preset_library.dart';
 import '../services/sheet_form_library.dart';
 import '../services/last_stroke_slot.dart';
 import '../services/launch_notice.dart';
@@ -143,7 +144,6 @@ import 'open_projects.dart';
 import 'raster_watch.dart';
 import 'screen_canary.dart';
 import 'session/project_file_door.dart' show SaveAsked;
-import 'session/session_row_button_presses.dart';
 import 'timeline/timeline_layer_nav.dart' show TimelineLayerNavCommands;
 import 'workspace/workspace_bar_commands.dart';
 import 'workspace/workspace_door_commands.dart';
@@ -179,6 +179,7 @@ class HomePage extends StatefulWidget {
     this.fxPlugins,
     this.sheetForms,
     this.fxPresets,
+    this.layerColorPresets,
     this.languageSettingsStore,
     this.launchNotice,
     this.usageStatsStore,
@@ -230,6 +231,10 @@ class HomePage extends StatefulWidget {
   /// The fx presets this device keeps — null keeps the app's own, as
   /// [fxPlugins] says.
   final FxPresetLibrary? fxPresets;
+
+  /// The layer colour presets this device keeps — null keeps the app's own,
+  /// as [fxPlugins] says.
+  final LayerColorPresetLibrary? layerColorPresets;
 
   /// Where the program language is restored from, beside the two services
   /// above. Null reads the saved file outside tests and nothing inside them.
@@ -319,6 +324,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// as [_sheetForms] is: a preset kept in one tab is in every tab's Fx list.
   late final FxPresetLibrary _fxPresets =
       widget.fxPresets ?? FxPresetLibrary();
+
+  /// The layer colour presets this device keeps — one for every open
+  /// project, as [_fxPresets] is.
+  late final LayerColorPresetLibrary _layerColorPresets =
+      widget.layerColorPresets ?? LayerColorPresetLibrary();
 
   /// The tool a temporary hold sprang from — the app's, beside the tool
   /// ([ToolHoldMemory]).
@@ -658,6 +668,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     unawaited(_fxPlugins.load());
     unawaited(_sheetForms.load());
     unawaited(_fxPresets.load());
+    unawaited(_layerColorPresets.load());
     // Before anything is made that is named in the program language: on a
     // first launch, that language is picked in the first settings window
     // ([EditorAppSettings.languageDecided]).
@@ -897,6 +908,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       fxPlugins: _fxPlugins,
       sheetForms: _sheetForms,
       fxPresets: _fxPresets,
+      layerColorPresets: _layerColorPresets,
       // The library the workspace lists its fonts from, so a project is
       // saved with the files a person sees in that list.
       fontLibrary: widget.fontLibraryService,
@@ -1417,6 +1429,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (widget.fxPresets == null) {
       _fxPresets.dispose();
     }
+    if (widget.layerColorPresets == null) {
+      _layerColorPresets.dispose();
+    }
     _panelsMenu.removeListener(_showPanelsToShortcuts);
     _panelsMenu.dispose();
     _brushTool.dispose();
@@ -1655,10 +1670,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // storyboard an S row), which is what that button's press is.
       case EditorActionIds.layerAdd:
         _workingPanel.addLayer();
-      case EditorActionIds.layerColorToggle:
-        if (_workingPanel.layerColorRow case final row?) {
-          SessionRowButtonPresses(_session).toggleColor(row);
-        }
       // F-455: the cut pill's ＋ by key — its button's own press, which
       // opens no window where it has no place for a cut (I-100).
       case EditorActionIds.cutNew:

@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../theme/app_theme.dart' show AppColors;
 import '../widgets/command_pill.dart' show StrapIconButton;
 import '../widgets/panel_flyout.dart';
 
@@ -26,11 +25,6 @@ class PillButton {
   /// 4 · N ([CommaButton]).
   final String? face;
 
-  /// The glyph's own colour: the row's, or — a toggle that is on — the
-  /// accent.
-  Color? get ink =>
-      row.ink ?? ((row.checked ?? false) ? AppColors.accent : null);
-
   /// The press, or null where the row is dark.
   VoidCallback? get press => row.enabled ? row.onSelected : null;
 
@@ -42,7 +36,7 @@ class PillButton {
     menuKey: menuKey,
     icon: row.icon!,
     accent: accent,
-    ink: ink,
+    ink: row.ink,
     tooltip: row.label,
     shortcuts: row.shortcuts,
     onPressed: press,

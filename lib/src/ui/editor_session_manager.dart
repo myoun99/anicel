@@ -8,6 +8,7 @@ import '../services/font_library_service.dart';
 import '../services/fx_plugins/device_fx_plugin_binding.dart';
 import '../services/fx_plugins/installed_fx_plugins.dart';
 import '../services/fx_preset_library.dart';
+import '../services/layer_color_preset_library.dart';
 import '../services/sheet_form_library.dart';
 import '../services/persistence/failed_save_copies.dart';
 import '../services/persistence/media_staging_store.dart';
@@ -255,6 +256,7 @@ class EditorSessionManager extends ChangeNotifier
     InstalledFxPlugins? fxPlugins,
     SheetFormLibrary? sheetForms,
     FxPresetLibrary? fxPresets,
+    LayerColorPresetLibrary? layerColorPresets,
     ImageCache? frameworkImageCache,
     FailedSaveCopies? failedSaveCopies,
     AppClipboard? appClipboard,
@@ -276,6 +278,8 @@ class EditorSessionManager extends ChangeNotifier
        _ownsSheetForms = sheetForms == null,
        fxPresets = fxPresets ?? FxPresetLibrary(),
        _ownsFxPresets = fxPresets == null,
+       layerColorPresets = layerColorPresets ?? LayerColorPresetLibrary(),
+       _ownsLayerColorPresets = layerColorPresets == null,
        appSettings = appSettings ?? (EditorAppSettings()..restore()),
        repository = ProjectRepository(initialProject: initialProject) {
     historyManager = HistoryManager()
@@ -473,6 +477,13 @@ class EditorSessionManager extends ChangeNotifier
 
   /// Whether [fxPresets] is this session's own to let go of.
   final bool _ownsFxPresets;
+
+  /// The layer colour presets this device keeps — the app's one, or this
+  /// session's own, as [fxPresets] is.
+  final LayerColorPresetLibrary layerColorPresets;
+
+  /// Whether [layerColorPresets] is this session's own to let go of.
+  final bool _ownsLayerColorPresets;
 
   /// The program + notation languages — a value-only channel (widgets
   /// subscribe where they read strings; no whole-session notify).
@@ -2241,6 +2252,9 @@ class EditorSessionManager extends ChangeNotifier
       }
       if (_ownsFxPresets) {
         fxPresets.dispose();
+      }
+      if (_ownsLayerColorPresets) {
+        layerColorPresets.dispose();
       }
     },
     editingFrameCursor.dispose,

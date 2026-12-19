@@ -78,6 +78,7 @@ import '../models/storyboard_video_row_name.dart';
 export '../models/storyboard_video_row_name.dart' show storyboardVideoRowName;
 import 'theme/app_theme.dart';
 import 'timeline/timeline_frame_axis_follower.dart';
+import 'timeline/layer_color_dots.dart' show LayerColorOpener;
 import 'timeline/layer_label_controls.dart';
 import 'timeline/timeline_cut_end_handle.dart'
     show EndLineDrag, WholeFramesGrip, timelineCutEndPreviewFrameCount;
@@ -883,6 +884,7 @@ class StoryboardPanel extends StatefulWidget {
     this.onLayerOpacityChangeEnd,
     this.onLayerMarkSelected,
     this.layerKindMenu,
+    this.onOpenLayerColor,
     this.onToggleLayerTimesheet,
     this.layerOnTimesheetOf,
     this.onToggleLayerOnionSkin,
@@ -1595,6 +1597,10 @@ class StoryboardPanel extends StatefulWidget {
   /// What a conte row's type button turns it with, as the timeline's
   /// (F-613).
   final LayerKindMenu? layerKindMenu;
+
+  /// What a press on one of a conte row's two colours opens, as the
+  /// timeline's (`LayerColorDots`).
+  final LayerColorOpener? onOpenLayerColor;
 
   /// B5③ (2026-08-17, ordered twice before): the timeline rows' timesheet
   /// toggle on this rail's rows too — the SAME session verb the timeline
@@ -3943,6 +3949,7 @@ class _StoryboardRailHead extends KeptPiece {
     this.onToggleLanes,
     this.onLayerOpacityChanged,
     this.kindMenu,
+    this.onOpenLayerColor,
     this.onToggleLayerTimesheet,
     this.onToggleLayerOnionSkin,
     this.onionSkinEnabled = false,
@@ -3990,6 +3997,7 @@ class _StoryboardRailHead extends KeptPiece {
   final void Function(LayerId layerId, double opacity)? onLayerOpacityChanged;
   final void Function(LayerId layerId, double opacity)? onLayerOpacityChangeEnd;
   final LayerKindMenu? kindMenu;
+  final LayerColorOpener? onOpenLayerColor;
 
   /// The sheet toggle, where the row is handed one
   /// ([_StoryboardRailSweep.handsSheetToggle]): a conte row's writes its
@@ -4050,6 +4058,7 @@ class _StoryboardRailHead extends KeptPiece {
     onLayerOpacityChanged != null,
     onLayerOpacityChangeEnd != null,
     kindMenu != null,
+    onOpenLayerColor != null,
     onToggleLayerTimesheet != null,
     onToggleLayerOnionSkin != null,
     onionSkinEnabled,
@@ -4108,6 +4117,11 @@ class _StoryboardRailHead extends KeptPiece {
           takes: (_, kind) => menu.takes(rowId, kind),
           pick: (_, kind) => menu.pick(rowId, kind),
         ),
+        null => null,
+      },
+      onOpenLayerColor: switch (onOpenLayerColor) {
+        final open? => (anchorContext, _, ofThePair) =>
+            open(anchorContext, rowId, ofThePair),
         null => null,
       },
       onToggleLayerTimesheet: toggleSheet == null

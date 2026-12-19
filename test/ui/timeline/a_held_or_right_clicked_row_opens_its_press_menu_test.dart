@@ -398,8 +398,12 @@ void main() {
       for (final item in nameList)
         if (!renames.contains(item.keyValue)) item.keyValue,
       'timeline-toolbar-add-layer-button',
-      'layer-color-button',
     ]);
+    expect(
+      nameList.map((item) => item.keyValue),
+      contains('layer-color-button'),
+      reason: 'a-row-shows-in-one-colour: a row of the 「레이어」 list (12-20)',
+    );
     expect(session.activeLayerId, other.id);
     expect(session.rowSelection.value, [LayerRowAddress(other.id)]);
 

@@ -3,6 +3,7 @@ import '../../services/brush_preset_file_service.dart';
 import '../../services/brush_tip_library_service.dart';
 import '../../services/color_palette_file_service.dart';
 import '../../services/fx_preset_library.dart';
+import '../../services/layer_color_preset_library.dart';
 import '../../services/persistence/app_accent_settings_store.dart';
 import '../../services/persistence/app_camera_look_settings_store.dart';
 import '../../services/persistence/app_camera_path_settings_store.dart';
@@ -56,6 +57,9 @@ enum SettingsReader {
 
   /// The fx presets this device keeps (I-224, `FxPresetLibrary`).
   fxPresets,
+
+  /// The layer colour presets this device keeps (`LayerColorPresetLibrary`).
+  layerColorPresets,
 }
 
 /// One row a settings file brings to the import window (🗣️I-142-Q6:
@@ -300,5 +304,11 @@ final List<SettingsRow> settingsRows = List.unmodifiable([
     FxPresetLibrary.version,
     SettingsReader.fxPresets,
     (s) => s.fxPresetsTitle,
+  ),
+  _one(
+    'layer_color_presets.json',
+    LayerColorPresetLibrary.version,
+    SettingsReader.layerColorPresets,
+    (s) => s.layerColorPresetsTitle,
   ),
 ]);

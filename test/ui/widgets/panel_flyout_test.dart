@@ -6,6 +6,7 @@ import 'package:anicel/src/ui/theme/disabled_ink.dart';
 import 'package:anicel/src/ui/widgets/command_pill.dart';
 import 'package:anicel/src/ui/widgets/boolean_dot.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
+import 'package:anicel/src/ui/widgets/swatch_dot.dart';
 import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/boolean_dot_probe.dart';
 import '../../helpers/text_finders.dart';
@@ -245,6 +246,66 @@ void main() {
     // layer will not get.
     expect(labelOf('swatch-dimmed'), isNot(labelOf('swatch-live')));
     expect(swatchOf('swatch-dimmed'), swatch.color);
+  });
+
+  testWidgets('a list about a pair of colours keeps two places in every row: '
+      'each colour in its own, the words in one line', (tester) async {
+    const left = Color(0xFFCC3344);
+    const right = Color(0xFF3344CC);
+    await tester.pumpWidget(
+      harness(
+        PanelFlyoutTrigger(
+          key: const ValueKey<String>('pair-trigger'),
+          entriesBuilder: () => const [
+            PanelFlyoutItem(
+              keyValue: 'both',
+              label: 'Pair',
+              swatch: PanelFlyoutSwatch.pair(left, right),
+            ),
+            PanelFlyoutItem(
+              keyValue: 'left',
+              label: 'Pair',
+              swatch: PanelFlyoutSwatch.pair(left, null),
+            ),
+            PanelFlyoutItem(
+              keyValue: 'right',
+              label: 'Pair',
+              swatch: PanelFlyoutSwatch.pair(null, right),
+            ),
+            PanelFlyoutItem(
+              keyValue: 'neither',
+              label: 'Pair',
+              swatch: PanelFlyoutSwatch.pair(null, null),
+            ),
+          ],
+          child: const Icon(Icons.circle, size: 16),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('pair-trigger')));
+    await tester.pumpAndSettle();
+
+    Finder inRow(String key, Finder matching) => find.descendant(
+      of: find.byKey(ValueKey<String>(key)),
+      matching: matching,
+    );
+    List<(Color, double)> dots(String key) => [
+      for (final dot in inRow(key, find.byType(SwatchDot)).evaluate())
+        (
+          (dot.widget as SwatchDot).color,
+          tester.getTopLeft(find.byWidget(dot.widget)).dx,
+        ),
+    ];
+    final [(one, atOne), (other, atOther)] = dots('both');
+    expect([one, other], [left, right]);
+    expect(atOther - atOne, SwatchDot.listExtent + SwatchDot.pairGap);
+    expect(dots('left'), [(left, atOne)]);
+    expect(dots('right'), [(right, atOther)]);
+    expect(dots('neither'), isEmpty);
+    expect({
+      for (final key in ['both', 'left', 'right', 'neither'])
+        tester.getTopLeft(inRow(key, find.anyText())).dx,
+    }, hasLength(1));
   });
 
   testWidgets('PanelFlyoutTrigger opens the shared list from an arbitrary '

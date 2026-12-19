@@ -197,7 +197,7 @@ void main() {
     File(path).writeAsStringSync(
       encodeSettingsFile({
         ...readSettingsFile(
-          fxPresetSettingsFile(
+          presets.settingsFileOf(
             FxPreset(id: 'line-art', name: '線画抜き', effects: effects),
           ),
         )!.documents,

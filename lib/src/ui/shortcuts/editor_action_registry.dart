@@ -964,9 +964,10 @@ abstract final class EditorActionIds {
   /// 기본값 등록하고싶음」 — the layer pill's ＋.
   static const layerAdd = 'layer-add';
 
-  /// a-row-shows-in-one-colour (유저 2026-12-20) — the layer pill's layer
-  /// colour.
+  /// a-row-shows-in-one-colour (유저 2026-12-20) — the layer list's layer
+  /// colour, and the window its presets are kept in.
   static const layerColorToggle = 'layer-color-toggle';
+  static const layerColorPresetsManage = 'layer-color-presets-manage';
 
   /// 🗣️I-40 (유저 2026-09-18): 「버튼 전수감사해서 숏컷리스트에 등록. 타임라인
   /// 버튼같은거나」 — the timeline bar's menus: the cut pill's one (and its
@@ -2044,12 +2045,6 @@ final List<EditorActionDefinition> editorActionDefinitions = [
       SingleActivator(LogicalKeyboardKey.keyN, control: true),
     ],
   ),
-  const EditorActionDefinition(
-    id: EditorActionIds.layerColorToggle,
-    label: 'Layer Color',
-    shelf: ShortcutShelf.layerPill,
-    defaultActivators: [],
-  ),
   // 🗣️I-58 (유저 2026-10-18): 「x버튼은 비우기 … 마크 점은 중간나누기
   // 마크」 — each named for the button it presses. ↩️They read 'Blank
   // Exposure' and 'Toggle Mark'.
@@ -2262,6 +2257,20 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   const EditorActionDefinition(
     id: EditorActionIds.layerDetach,
     label: 'Detach from base',
+    shelf: ShortcutShelf.layerPill,
+    defaultActivators: [],
+    menuRow: true,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.layerColorToggle,
+    label: 'Layer Color',
+    shelf: ShortcutShelf.layerPill,
+    defaultActivators: [],
+    menuRow: true,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.layerColorPresetsManage,
+    label: 'Manage layer color presets',
     shelf: ShortcutShelf.layerPill,
     defaultActivators: [],
     menuRow: true,

@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
+import '../../models/kept_preset.dart';
+import '../../services/kept_preset_library.dart';
 import '../../services/persistence/file_type_groups.dart';
 import '../../services/persistence/folder_grant.dart';
 import '../../services/persistence/settings_file.dart';
@@ -36,6 +38,23 @@ PresetShelf presetShelf<T>(
   take: (file) async => switch (read(file)) {
     final brought? when brought.isNotEmpty => await keep(brought),
     _ => const [],
+  },
+);
+
+/// The presets of [kept], as a preset file reaches them — each said as
+/// [brought] words it. One of an id this device keeps comes in in its place
+/// ([KeptPresetLibrary.keep]), as a company paper's does.
+PresetShelf keptPresetShelf<P extends KeptPreset<P>>(
+  KeptPresetLibrary<P> kept, {
+  required String Function(String name) brought,
+}) => presetShelf(
+  kept.document,
+  read: kept.presetsOf,
+  keep: (presets) async {
+    for (final preset in presets) {
+      await kept.keep(preset);
+    }
+    return [for (final preset in presets) brought(preset.name)];
   },
 );
 

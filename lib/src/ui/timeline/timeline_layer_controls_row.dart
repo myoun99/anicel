@@ -30,6 +30,7 @@ import 'layer_matte_button.dart';
 import 'layer_opacity_field.dart';
 import 'axis_turn.dart';
 import 'berth_row.dart';
+import 'layer_color_dots.dart';
 import 'layer_rail_columns.dart';
 import 'press_menu_scope.dart';
 import 'rail_eyes.dart';
@@ -189,6 +190,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
     this.onToggleLayerTimesheet,
     required this.onLayerMarkSelected,
     this.kindMenu,
+    this.onOpenLayerColor,
     this.onToggleLayerClip,
     this.isMatted = false,
     this.matte,
@@ -287,6 +289,10 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// What the type button turns a row it [turnsBetweenKinds] with (F-613);
   /// null leaves every row's press a pick of the row.
   final LayerKindMenu? kindMenu;
+
+  /// What a press on one of the row's two colours opens
+  /// ([LayerColorDots]); null leaves them pictures.
+  final LayerColorOpener? onOpenLayerColor;
 
   /// The clip toggle (I-92) of every row that can clip; null hides it.
   final ValueChanged<LayerId>? onToggleLayerClip;
@@ -841,14 +847,15 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// can turn into; any other still picks the row, as every row's did while
   /// the button had no verb of its own (R26 #30-1 moved the blend list
   /// away; 「tap selects for now」).
+  ///
+  /// A row shown in one colour wears its two on it ([LayerColorDots]).
   Widget _typeButton(BuildContext context) {
     final menu = kindMenu;
-    return LayerTypeButton(
+    final button = LayerTypeButton(
       keyPrefix: keyPrefix,
       idValue: '${layer.id}',
       kind: layer.kind,
       folderCollapsed: layer.collapsed,
-      shownIn: layerColorShownBy(layer),
       onTap: () => onSelectLayer(layerIdNow(context, layer.id)),
       kindChoices: menu == null || !turnsBetweenKinds(layer)
           ? null
@@ -858,6 +865,21 @@ class TimelineLayerControlsRow extends StatelessWidget {
               menu: menu,
             ),
     );
+    return switch (layerColorShownBy(layer)) {
+      final shown? => LayerColorDots(
+        axis: axis,
+        keyPrefix: keyPrefix,
+        idValue: '${layer.id}',
+        color: shown,
+        onOpen: switch (onOpenLayerColor) {
+          final open? => (anchor, ofThePair) =>
+              open(anchor, layerIdNow(context, layer.id), ofThePair),
+          null => null,
+        },
+        child: button,
+      ),
+      null => button,
+    };
   }
 
   // ── nesting and the name ──────────────────────────────────────────────

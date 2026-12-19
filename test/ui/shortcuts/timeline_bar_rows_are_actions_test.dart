@@ -57,6 +57,8 @@ final barRows = [
   EditorActionIds.cutSplitEachIntoAProject,
   EditorActionIds.layerRename,
   EditorActionIds.layerDetach,
+  EditorActionIds.layerColorToggle,
+  EditorActionIds.layerColorPresetsManage,
   for (final kind in addLayerKinds) addLayerKindActionId(kind),
   EditorActionIds.layerAttachFreeAbove,
   EditorActionIds.layerAttachFreeBelow,
@@ -299,9 +301,8 @@ void main() {
 
   group('the bar\'s menus', () {
     testWidgets('🚨every one of those actions has its row, and every row '
-        'that runs something names an action — but the colour labels', (
-      tester,
-    ) async {
+        'that runs something names an action — but the colour labels and '
+        'what stands at the layer colour\'s ▸ end', (tester) async {
       await pumpApp(tester);
       final rows = timelineRows(tester);
       final named = {for (final row in rows) ...row.shortcuts};
@@ -317,13 +318,14 @@ void main() {
             row.keyValue,
       ];
       expect(silent, isNotEmpty, reason: '⛔premise: the labels are there');
-      // ⚠️A colour label is a choice out of a list, not a command — the
-      // one family of rows here that is no action. ↩️The kinds of layer and
-      // of effect stood beside it until their names were composed (「레이어
-      // 추가: 애니메이션」).
+      // ⚠️A colour label is a choice out of a list, not a command, and so
+      // are the layer colour's two (a-row-shows-in-one-colour) — the
+      // families of rows here that are no action. ↩️The kinds of layer and
+      // of effect stood beside them until their names were composed
+      // (「레이어 추가: 애니메이션」).
       expect(
         silent.where((key) => !key.startsWith('layer-mark-option-')),
-        isEmpty,
+        ['layer-color-main', 'layer-color-sub', 'layer-color-keep-as-default'],
       );
     });
 

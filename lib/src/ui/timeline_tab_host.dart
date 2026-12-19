@@ -18,6 +18,7 @@ import 'camera/camera_path_settings_rows.dart' show showCameraPathSettings;
 import 'media/media_pool_chooser.dart' show MediaFileChooser;
 import 'timeline/cut_list.dart' show cutListButton;
 import 'timeline/frame_ruler_view.dart';
+import 'timeline/layer_color_window.dart';
 import 'timeline/layer_link_window.dart';
 import 'timeline/layer_reference_popover.dart';
 import 'timeline/movie_source_shortfall.dart';
@@ -763,6 +764,13 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             layerMatte: _rowPresses.matteHands,
             onLayerMarkSelected: _rowPresses.pickMark,
             layerKindMenu: _rowPresses.kindMenu,
+            onOpenLayerColor: (anchorContext, layerId, ofThePair) =>
+                openLayerColorWindow(
+                  anchorContext,
+                  _session,
+                  layerId,
+                  ofThePair,
+                ),
             // The AE-style fx MASTER over the row's per-group switches (R8:
             // model state, read straight off the layer).
             layerFxStateOf: _session.effectsAndFx.layerFxState,

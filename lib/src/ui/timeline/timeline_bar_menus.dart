@@ -10,8 +10,8 @@ import '../../models/layer_effect.dart';
 import '../../models/layer_kind.dart';
 import '../../models/sound_preset.dart';
 import '../cut_command_group.dart';
-import '../dialogs/fx_preset_window.dart'
-    show FxPresetWindow, showFxPresetWindow;
+import '../dialogs/fx_preset_window.dart' show showFxPresetWindow;
+import '../dialogs/kept_preset_window.dart' show KeptPresetWindow;
 import '../editor_session_manager.dart';
 import '../session/effects_and_fx.dart' show EffectChainHolder;
 import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
@@ -23,6 +23,7 @@ import '../text/model_vocabulary.dart'
 import '../widgets/panel_flyout.dart';
 import 'colour_edit_rows.dart';
 import 'instance_editor_commands.dart' show stripLeadingZerosOn;
+import 'layer_color_rows.dart';
 import 'layer_label_controls.dart' show layerKindDisplayName, layerKindIcon;
 import 'layer_name_commands.dart' show renameActiveLayerWithDialog;
 import 'toolbar_panel_context.dart';
@@ -237,7 +238,7 @@ class TimelineBarMenus {
   ///
   /// 🗣️I-224-Q1 (유저 2026-12-16): 「메뉴엔 적용만, 관리는 창 하나」 — a row
   /// here applies; saving, naming, the order, the file and deleting are the
-  /// window's ([FxPresetWindow]).
+  /// window's ([KeptPresetWindow]).
   List<PanelFlyoutEntry> _presets(
     BuildContext context,
     EffectChainHolder? holder,
@@ -398,10 +399,12 @@ class TimelineBarMenus {
         enabled: serves && session.folders.canDetachRows,
         onSelected: session.folders.detachRows,
       ),
+      LayerColorRows(session: session, panel: panel).row(context),
       // R5 #5: IMPORT AUDIO left. The media pool is the one entrance —
       // it links an audio asset onto a frame block, which is the shape the
       // work actually has; this entry offered a second, thinner door.
-      const PanelFlyoutDivider(),
+      // ↩️A rule ended the list, over nothing, once the last of what stood
+      // under it had left (below).
       // R5 #6: the EFFECT chain moved out to a button of its own — the
       // effect list is going to be what that button shows, so it stopped
       // being a tail on the layer menu.

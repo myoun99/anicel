@@ -191,13 +191,16 @@ const ledger = <String, Why>{
   // the ruler markers' six; the button itself is the action.
   "timeline/timeline_pill_buttons.dart | 'block-marker-color-\${color.name}'":
       Why.aChoice,
-  // a-row-shows-in-one-colour: the two colours under the layer colour
-  // button's caret, each a value its window picks; the button itself is the
-  // action. ⚠️MY READING of I-40-Q2's answer for the pair kept as the
-  // default, as a palette's is above.
-  "timeline/timeline_pill_buttons.dart | 'layer-color-\${ofThePair.name}'":
+  // a-row-shows-in-one-colour: the two colours at the layer colour row's ▸
+  // end, each a value its window picks; the row itself is the action.
+  // ⚠️MY READING of I-40-Q2's answer for the pair kept as the default, as a
+  // palette's is above — and of Q5's for a row per preset this device keeps,
+  // as the fx presets' is.
+  "timeline/layer_color_rows.dart | 'layer-color-\${ofThePair.name}'":
       Why.aChoice,
-  "timeline/timeline_pill_buttons.dart | 'layer-color-keep-as-default'":
+  "timeline/layer_color_rows.dart | 'layer-color-keep-as-default'":
+      Why.declined,
+  "timeline/layer_color_rows.dart | 'layer-color-preset-\${preset.id}'":
       Why.declined,
   // Every stage opens its labels — 用紙 too since F-578.
   "timeline/layer_label_controls.dart | 'layer-mark-stage-\${process.jsonValue}'":

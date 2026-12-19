@@ -366,6 +366,7 @@ class _WorkspaceCollapsedRows {
       matte: idleLayerMatteHands,
       onToggleLayerMute: (_) {},
       onLayerTotalVolumeChangeEnd: (_, _) {},
+      onOpenLayerColor: (_, _, _) {},
       onOpenLayerReference: (_, _) async {},
       onOpenLayerLinks: (_, _, _) async {},
       onOpenCameraPath: (_) async {},

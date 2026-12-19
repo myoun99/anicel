@@ -2868,6 +2868,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         await widget.session.sheetForms.load();
       case SettingsReader.fxPresets:
         await widget.session.fxPresets.load();
+      case SettingsReader.layerColorPresets:
+        await widget.session.layerColorPresets.load();
     }
   }
 

@@ -7,26 +7,21 @@ import '../text/app_strings.dart';
 import 'folder_pick_flow.dart';
 import 'preset_file_doors.dart';
 
-/// The fx presets of [presets] (I-224), as a preset file reaches them. A
-/// preset of an id this device keeps comes in in its place
-/// ([FxPresetLibrary.keep]), as a company paper's does.
-PresetShelf fxPresetShelf(FxPresetLibrary presets) => presetShelf(
-  FxPresetLibrary.fileName,
-  read: fxPresetsInSettingsFile,
-  keep: (brought) async => [
-    for (final preset in brought)
-      AppText.strings.fxPresetBrought((await presets.keep(preset)).name),
-  ],
-);
+/// The fx presets of [presets] (I-224), as a preset file reaches them.
+PresetShelf fxPresetShelf(FxPresetLibrary presets) =>
+    keptPresetShelf(presets, brought: AppText.strings.fxPresetBrought);
 
-/// [preset] put in the person's hands as a preset file.
-Future<void> exportFxPreset(BuildContext context, FxPreset preset) =>
-    handPresetFileToUser(
-      context,
-      name: preset.name,
-      kind: AppText.strings.presetKindFx,
-      contents: () => fxPresetSettingsFile(preset),
-    );
+/// [preset] of [presets] put in the person's hands as a preset file.
+Future<void> exportFxPreset(
+  BuildContext context,
+  FxPresetLibrary presets,
+  FxPreset preset,
+) => handPresetFileToUser(
+  context,
+  name: preset.name,
+  kind: AppText.strings.presetKindFx,
+  contents: () => presets.settingsFileOf(preset),
+);
 
 /// 「読み込み…」: the preset files the person picks, each brought onto
 /// [shelves] ([bringPickedPresetFiles]).

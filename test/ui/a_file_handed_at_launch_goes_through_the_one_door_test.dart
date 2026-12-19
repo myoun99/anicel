@@ -459,7 +459,7 @@ void main() {
           keys: const {},
         ),
         sheetFormSettingsFile(aCompanyPaper.form, picture),
-        fxPresetSettingsFile(
+        FxPresetLibrary().settingsFileOf(
           FxPreset(
             id: 'handed',
             name: 'Handed effects',

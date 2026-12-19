@@ -215,10 +215,7 @@ class PanelPressMenus implements PressMenus {
       ),
       PressMenuNoun.layer => (
         _withoutTheEditsTwin(menus.layer(context), EditorActionIds.layerRename),
-        <PanelFlyoutEntry>[
-          buttons.addLayerButton().row,
-          buttons.layerColorButton(context).row,
-        ],
+        <PanelFlyoutEntry>[buttons.addLayerButton().row],
       ),
       PressMenuNoun.frame => (
         menus.frame(context),

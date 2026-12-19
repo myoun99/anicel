@@ -86,7 +86,7 @@ void main() {
       keys: const {},
     ),
     SheetFormLibraryService.indexEntry: sheetFormSettingsFile(paper, picture),
-    FxPresetLibrary.fileName: fxPresetSettingsFile(lines),
+    FxPresetLibrary.fileName: fxPresets.settingsFileOf(lines),
   };
 
   /// The one file holding what each of [texts] holds.

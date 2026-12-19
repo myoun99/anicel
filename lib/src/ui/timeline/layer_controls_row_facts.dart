@@ -196,6 +196,7 @@ Widget layerControlsRowFrom(
     onToggleLayerOnionSkin: hooks.onToggleLayerOnionSkin,
     onLayerMarkSelected: hooks.onLayerMarkSelected,
     kindMenu: hooks.layerKindMenu,
+    onOpenLayerColor: hooks.onOpenLayerColor,
     onToggleLayerClip: hooks.onToggleLayerClip,
     isMatted: facts.isMatted,
     matte: hooks.layerMatte,

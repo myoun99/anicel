@@ -8,6 +8,8 @@ import '../../models/attached_layer_resolve.dart'
 import '../../models/attached_placement.dart';
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
+import '../../models/layer_color.dart';
+import '../../models/layer_color_settings.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/track_row_twirls.dart';
@@ -178,6 +180,12 @@ class SessionRowButtonPresses {
       description: 'Change layer kind',
     ),
   );
+
+  /// The colours [pressed]'s row shows in or waits with — the first ones,
+  /// for a row never given any.
+  LayerColor colorOf(LayerId pressed) =>
+      _row(session.rowSelectionVerbs.layerActedOn(pressed))?.layerColor ??
+      LayerColorSettings.settings.value.first;
 
   /// The one colour the rows show in, on or off.
   void toggleColor(LayerId pressed) =>

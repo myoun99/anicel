@@ -57,6 +57,7 @@ void main() {
         'brushes': SettingsReader.brushes,
         'sheet_forms': SettingsReader.sheetForms,
         'fx_presets.json': SettingsReader.fxPresets,
+        'layer_color_presets.json': SettingsReader.layerColorPresets,
       },
     );
   });

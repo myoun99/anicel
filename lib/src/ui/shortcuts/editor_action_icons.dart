@@ -228,6 +228,7 @@ final Map<String, IconData> _icons = {
   for (final preset in SoundPreset.values)
     soundPresetActionId(preset): _effect,
   EditorActionIds.effectPresetsManage: Icons.settings_outlined,
+  EditorActionIds.layerColorPresetsManage: Icons.settings_outlined,
   for (final kind in effectKindsAddedAlone) addEffectActionId(kind): _effect,
   // The layer header's legend (timeline_legend_menus.dart).
   RailLegendActionIds.pinCamera: Icons.push_pin_outlined,

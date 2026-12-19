@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/timeline/axis_turn.dart' show offsetAlong;
@@ -132,6 +133,11 @@ void main() {
             '$rail-layer-kind-image-${_two.draw}',
           ),
           'kind ${_two.draw}',
+        ),
+        'a dot of its layer colour': (
+          (tester) =>
+              tapNamed(tester, '$rail-layer-color-sub-${_two.inside}'),
+          'colour sub ${_two.inside}',
         ),
         'a folder\'s type button': (
           (tester) =>
@@ -612,7 +618,10 @@ List<Layer> _layersOf(_Cut cut) => [
     cut.inside,
     'Inside',
     LayerKind.animation,
-  ).copyWith(folderId: LayerId(cut.folder)),
+  ).copyWith(
+    folderId: LayerId(cut.folder),
+    layerColor: const LayerColor(main: 0xFF3E8CEC),
+  ),
   _row(cut.base, 'Base', LayerKind.animation),
   _row(cut.rider, 'Rider', LayerKind.animation).copyWith(
     attachedToLayerId: LayerId(cut.base),
@@ -750,6 +759,8 @@ Widget _panel(
           takes: (_, _) => true,
           pick: (id, _) => hear('kind', id),
         ),
+        onOpenLayerColor: (_, id, ofThePair) =>
+            hear('colour ${ofThePair.name}', id),
         layerLinkPartnersOf: (id) =>
             id.value.startsWith('draw') ? const ['Elsewhere'] : const [],
         onOpenLayerLinks: (_, id, _) async => hear('links', id),
