@@ -33,8 +33,8 @@ import '../../services/cel_text_laying.dart';
 /// step's input with these stages and goes on as if the step were off; the
 /// route that asked for the picture sees it [_missed], waits for the
 /// plugin ([_resolve]), and records the same picture
-/// again — each step met then draws what its plugin made, in the order the
-/// steps were met ([_recording]).
+/// again — each step met then draws what its plugin made, found by the
+/// place it is met at ([_MetAt], [_recording]).
 ///
 /// ⛔ONE STAGE A ROUND — AND EVERY STEP FED BY NONE WITH IT. A plugin
 /// over another's picture meets its input only once the inner one has
@@ -63,8 +63,14 @@ import '../../services/cel_text_laying.dart';
 final class FxPluginStages implements PluginSteps {
   FxPluginStages._();
 
-  final List<_Stage> _stages = [];
-  int _met = 0;
+  /// Every step these recordings met, by where they did.
+  final Map<_MetAt, _Stage> _stages = {};
+
+  /// The steps this round met, in the order it met them.
+  final List<_Stage> _met = [];
+
+  /// How many steps this round met in each thing shown ([_MetAt.nth]).
+  final Map<Object?, int> _metIn = {};
   bool _missed = false;
   int _round = 0;
 
@@ -313,7 +319,7 @@ final class FxPluginStages implements PluginSteps {
   /// (`EngineFramePicture.tellAs`).
   FxPluginRunsTold get _told => {
     for (final worn in _drewHeld) worn: false,
-    for (final stage in _stages.take(_met))
+    for (final stage in _met)
       if (stage.effect case ResolvedLayerEffect(
         :final worn?,
         run: _?,
@@ -327,7 +333,8 @@ final class FxPluginStages implements PluginSteps {
   /// [record], each plugin's step met in it drawing what its plugin made
   /// where these stages hold it ([stepOf]).
   T _recording<T>(T Function() record) {
-    _met = 0;
+    _met.clear();
+    _metIn.clear();
     _missed = false;
     _drewHeld.clear();
     return runZoned(record, zoneValues: {_zoneKey: this});
@@ -339,7 +346,7 @@ final class FxPluginStages implements PluginSteps {
   /// by none ([_Stage.fedByNone]).
   Future<void> _resolve() async {
     var first = true;
-    for (final stage in _stages.take(_met)) {
+    for (final stage in _met) {
       if (!stage.ran && (first || stage.fedByNone)) {
         first = false;
         await stage.run();
@@ -348,7 +355,7 @@ final class FxPluginStages implements PluginSteps {
   }
 
   void _dispose() {
-    for (final stage in _stages) {
+    for (final stage in _stages.values) {
       stage.dispose();
     }
     _stages.clear();
@@ -388,9 +395,12 @@ final class FxPluginStages implements PluginSteps {
     required int height,
     required ui.Rect paper,
     required bool ofThePensFrame,
+    required Object? shown,
     PluginStepSource? from,
   }) {
+    final nth = _metIn.update(shown, (met) => met + 1, ifAbsent: () => 0);
     final met = _taken(
+      (shown: shown, nth: nth),
       effect,
       input,
       width: width,
@@ -407,6 +417,7 @@ final class FxPluginStages implements PluginSteps {
   /// [input] held for the run, where it is still to be. What it makes
   /// takes [from]'s place where the plan is [ofThePensFrame].
   _Stage? _taken(
+    _MetAt at,
     ResolvedLayerEffect effect,
     StepInput input, {
     required int width,
@@ -422,7 +433,6 @@ final class FxPluginStages implements PluginSteps {
       input.free();
       throw FrameKernelsToCome.forAPlugin(toCome);
     }
-    final at = _met++;
     final step = (
       effect: effect,
       width: width,
@@ -442,9 +452,10 @@ final class FxPluginStages implements PluginSteps {
       since: since,
       over: over,
     );
-    final there = at < _stages.length ? _stages[at] : null;
+    final there = _stages[at];
     if (there != null && there.stands && there.step == step) {
       asked.dispose();
+      _met.add(there);
       return there;
     }
     final ranBefore = kept != null && kept.ran;
@@ -454,12 +465,9 @@ final class FxPluginStages implements PluginSteps {
     }
     // Not run yet, it takes its input as this round met it: the round
     // before may have drawn a step under it as if off.
-    if (there == null) {
-      _stages.add(asked);
-    } else {
-      there.dispose();
-      _stages[at] = asked;
-    }
+    there?.dispose();
+    _stages[at] = asked;
+    _met.add(asked);
     if (ranBefore) {
       return asked;
     }
@@ -467,6 +475,23 @@ final class FxPluginStages implements PluginSteps {
     return null;
   }
 }
+
+/// Where a round meets a step: the [nth] met in what the node whose chain
+/// it is in shows ([PluginSteps.stepOf]).
+///
+/// 🚨NOT THE NTH OF THE ROUND (card two-equal-effects-show-the-first-ones-
+/// picture, 캔버스 베이스 2026-12-20): a node whose steps all drew is held
+/// from then on, and the next round meets none of them
+/// ([PluginSteps.held]) — so every step after it was met as the one before
+/// it had been. ↩️It was, from 2026-12-18 on: a second folder under an
+/// equal lens, and a row riding one under a lens with a map, took what the
+/// first's made and showed its picture for their own.
+///
+/// Two nodes that show the same are one here, and either may take what the
+/// other's made: it is the same picture. In what nothing holds — a row
+/// drawn live, the folders it stands in — every step is met each round, and
+/// the nth of them is the nth again.
+typedef _MetAt = ({Object? shown, int nth});
 
 /// A plugin's step as it is asked for: the same sample of the same effect,
 /// over a picture of the same size at the same place, is the same step.

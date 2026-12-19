@@ -60,6 +60,7 @@ final class _KeepsTheInput implements PluginSteps {
     required int height,
     required ui.Rect paper,
     required bool ofThePensFrame,
+    required Object? shown,
     PluginStepSource? from,
   }) {
     this.input = input as EngineFxPluginInput;

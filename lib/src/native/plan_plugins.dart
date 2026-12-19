@@ -249,6 +249,13 @@ abstract interface class PluginSteps {
   /// ([StepMade]), on the engine: `ran` false where it is still to be run,
   /// [input] kept until it is; `made` null where it ran and failed — drawn
   /// as if off.
+  ///
+  /// [shown] is what the node whose chain the step is in shows
+  /// ([ChainHolding.shownBy]), null where nothing holds it: which step of
+  /// the round before it is, told by that and its place among the steps met
+  /// in that. ⛔Not by its place among them all: those of a picture held
+  /// since are met by none ([held]).
+  ///
   /// [from] says what [input] is made of, where the plan can say — and
   /// what the step makes is kept on that past the plan where the plan is
   /// [ofThePensFrame] ([PlanPlugins]), by no other.
@@ -259,6 +266,7 @@ abstract interface class PluginSteps {
     required int height,
     required ui.Rect paper,
     required bool ofThePensFrame,
+    required Object? shown,
     PluginStepSource? from,
   });
 

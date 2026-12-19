@@ -192,10 +192,14 @@ void main() {
     revisionOf: (key) => key == inside ? revision : 1,
   );
 
-  /// The frame of the folder holding the row a pen draws on, drawn live
-  /// from [seed]'s pixels: no key says what it shows.
-  StackedFrame liveFrameOf(int seed) => stackedFrameOf(
-    nodes(const CanvasActiveLayerRow(opacity: 1)),
+  /// The frame of the folder holding the row a pen draws on — of [tree],
+  /// where given —, drawn live from [seed]'s pixels: no key says what it
+  /// shows.
+  StackedFrame liveFrameOf(
+    int seed, [
+    List<CompositeNode<CanvasStackRow>>? tree,
+  ]) => stackedFrameOf(
+    tree ?? nodes(const CanvasActiveLayerRow(opacity: 1)),
     page: pageOf(canvas),
     surfaceOf: (_) => cel(3, canvas),
     live: (
@@ -435,6 +439,109 @@ void main() {
     expect(await laidWith(holds, frameOf(5, tree: tree)), first);
     expect(runner.renders, 1, reason: 'laid from its hold');
     expect(tells, [false]);
+  });
+
+  // Card two-equal-effects-show-the-first-ones-picture: the first's steps
+  // drawn, it is held, and the round after meets none of them — the
+  // second's are the first it meets. ↩️Each then took what the first's made,
+  // and showed the first's picture for its own.
+  group('🚨two under one equal step each show their own picture, the first '
+      'held before the second\'s is run —', () {
+    final lens = lensOn(inside);
+    CompositeNode<CanvasStackRow> under(
+      ResolvedLayerEffect step,
+      CompositeNode<CanvasStackRow> node,
+    ) => CompositeGroup(
+      children: [node],
+      opacity: 0.5,
+      blendMode: LayerBlendMode.normal,
+      effects: [step],
+    );
+    CompositeNode<CanvasStackRow> mapped(BrushFrameKey row) =>
+        CompositeReadsRows(
+          node: rowOf(row, opacity: 0.5, effects: [lens]),
+          rows: {
+            inside.layerId: [rowOf(inside)],
+          },
+        );
+    final shift = aStepOf(ShiftingFxPlugin(by: 1));
+    for (final MapEntry(key: what, value: tree) in {
+      'folders under a plug-in': [
+        under(shift, rowOf(inside)),
+        under(shift, rowOf(outside)),
+      ],
+      'folders under a lens blur': [
+        under(lens, rowOf(inside)),
+        under(lens, rowOf(outside)),
+      ],
+      'rows under a lens that reads one map': [
+        mapped(inside),
+        mapped(outside),
+      ],
+      'folders in one folder': [
+        CompositeGroup(
+          children: [
+            under(lens, rowOf(inside)),
+            under(lens, rowOf(outside)),
+          ],
+          opacity: 0.5,
+          blendMode: LayerBlendMode.normal,
+        ),
+      ],
+    }.entries) {
+      test(what, () async {
+        final holds = holdsIn(1 << 30);
+        expect(
+          await laidWith(holds, frameOf(5, tree: tree)),
+          await laid(frameOf(5, tree: tree)),
+        );
+        expect(
+          chainsHeldIn(holds),
+          2,
+          reason: '⛔premise: each is held, so the first was met once alone',
+        );
+      });
+    }
+
+    test('⛔premise: the two show apart', () async {
+      final (one, other) = (
+        under(lens, rowOf(inside)),
+        under(lens, rowOf(outside)),
+      );
+      expect(
+        await laid(frameOf(5, tree: [one, one])),
+        isNot(await laid(frameOf(5, tree: [one, other]))),
+      );
+    });
+
+    // In what a row drawn live is in, nothing is held: each step is the
+    // nth again.
+    test('and so does each of the folders a row drawn live stands in, after '
+        'one that is held', () async {
+      final tree = [
+        under(shift, rowOf(inside)),
+        under(
+          shift,
+          CompositeGroup(
+            children: [
+              under(
+                shift,
+                const CompositeLeaf(CanvasActiveLayerRow(opacity: 1)),
+              ),
+              rowOf(outside, opacity: 0.5),
+            ],
+            opacity: 1,
+            blendMode: LayerBlendMode.normal,
+          ),
+        ),
+      ];
+      final holds = holdsIn(1 << 30);
+      expect(
+        await laidWith(holds, liveFrameOf(5, tree)),
+        await laid(liveFrameOf(5, tree)),
+      );
+      expect(chainsHeldIn(holds), 1, reason: '⛔premise: the first alone');
+    });
   });
 
   // What a step that failed drew as if off is no picture to hold: the

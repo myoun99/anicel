@@ -200,8 +200,8 @@ void planCompositeTree(
 )._lay(nodes);
 
 /// Where the chains a plan runs are held past it ([GpuHeldChains]): the
-/// hold, and the number [idOf] gives the chain of a node — null for one
-/// that runs each time.
+/// hold, what [shownBy] says a node shows — compared whole, null for one
+/// that runs each time — and the number [idOf] gives that.
 ///
 /// ⛔NO SPACE IN THE NUMBER: a chain puts its node's own pixels wherever
 /// the node is laid, and the one op that reads the space it runs in — a
@@ -211,12 +211,13 @@ void planCompositeTree(
 /// map lays what its chain put on the canvas, and runs it once. 🔜Where a
 /// map's rows may read maps, the space a chain runs in joins the number.
 ///
-/// [keeps] says whether the hold keeps what a node's chain put — the
-/// engine lays that and runs none of it ([_TreePlan._underAHold]).
+/// [keeps] says whether the hold keeps what the chain that shows it put —
+/// the engine lays that and runs none of it ([_TreePlan._underAHold]).
 typedef ChainHolding = ({
   GpuHeldChains held,
-  int? Function(CompositeNode<EngineRow> node) idOf,
-  bool Function(CompositeNode<EngineRow> node) keeps,
+  Object? Function(CompositeNode<EngineRow> node) shownBy,
+  int Function(Object shown) idOf,
+  bool Function(Object shown) keeps,
 });
 
 class _TreePlan {
@@ -257,23 +258,31 @@ class _TreePlan {
   /// 8.0–8.5 s held (Surface Pro 11, `FramePictures.aheadNodes`).
   bool _underAHold = false;
 
+  /// What the node being laid shows ([ChainHolding.shownBy]): what a step
+  /// run apart met in it is told apart by ([PluginSteps.stepOf]) — null in
+  /// one that shows a row drawn live, and where nothing is held.
+  Object? _shown;
+
   /// [lay] — what lays [shows], or what is under it, and the chain, if
   /// any, [shows]'s picture is laid through — under the hold that keeps
   /// what it put, where one does ([_underAHold]); that chain held as what
   /// [shows] is where each step run apart [lay] met drew ([_stepsOff]).
   void _within(CompositeNode<EngineRow>? shows, int? Function() lay) {
-    final outer = _underAHold;
-    final keeps = holding?.keeps;
-    _underAHold = outer || (shows != null && keeps != null && keeps(shows));
+    final holding = this.holding;
+    final shown = shows == null ? null : holding?.shownBy(shows);
+    final outer = (held: _underAHold, shown: _shown);
+    _underAHold = outer.held || (shown != null && holding!.keeps(shown));
+    _shown = shows == null ? outer.shown : shown;
     final off = _stepsOff;
     final int? chain;
     try {
       chain = lay();
     } finally {
-      _underAHold = outer;
+      _underAHold = outer.held;
+      _shown = outer.shown;
     }
-    if (_stepsOff == off) {
-      _hold(chain, shows);
+    if (_stepsOff == off && chain != null && shown != null) {
+      plan.chainHeld(chain, holding!.held, holding.idOf(shown));
     }
   }
 
@@ -734,17 +743,6 @@ class _TreePlan {
     return chain;
   }
 
-  /// [chain], if any, held as what [shows] is, where [holding] gives it a
-  /// number.
-  void _hold(int? chain, CompositeNode<EngineRow>? shows) {
-    final holding = this.holding;
-    if (chain == null || shows == null || holding == null) {
-      return;
-    }
-    if (holding.idOf(shows) case final id?) {
-      plan.chainHeld(chain, holding.held, id);
-    }
-  }
 
   /// The op [painted] lays on a chain: a colour over its tiles, a Gaussian
   /// reading [reads] and putting [puts], or a mix of what the one before
@@ -893,6 +891,7 @@ class _TreePlan {
       height: bottom - top,
       paper: paper.shift(ui.Offset(-left.toDouble(), -top.toDouble())),
       ofThePensFrame: plugins.ofThePensFrame,
+      shown: _shown,
       from: from,
     );
     final made = step.made;

@@ -1495,24 +1495,18 @@ ChainHolding? _holding(
   if (holds == null) {
     return null;
   }
-  // What [node] is held as: what it shows, on the paper.
-  Object? keyOf(CompositeNode<EngineRow> node) => switch (origins[node]) {
-    final origin? => switch (pass._pictureOf(origin)) {
-      final picture? => (picture: picture, paper: paper),
-      null => null,
-    },
-    null => null,
-  };
   return (
     held: holds.heldOf(engine),
-    idOf: (node) => switch (keyOf(node)) {
-      final key? => holds.idOf(key),
+    // What it shows, on the paper.
+    shownBy: (node) => switch (origins[node]) {
+      final origin? => switch (pass._pictureOf(origin)) {
+        final picture? => (picture: picture, paper: paper),
+        null => null,
+      },
       null => null,
     },
-    keeps: (node) => switch (keyOf(node)) {
-      final key? => holds.keeps(key),
-      null => false,
-    },
+    idOf: holds.idOf,
+    keeps: holds.keeps,
   );
 }
 
