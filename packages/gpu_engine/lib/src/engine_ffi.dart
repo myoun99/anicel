@@ -848,6 +848,66 @@ external int selectionMasksBytes(Pointer<SelectionMasks> masks);
 )
 external void selectionMasksLetGo(Pointer<SelectionMasks> masks);
 
+/// What a mask drawn on a row covers, and which of its tiles are made
+/// (rust/src/kernels/mask/plate.rs).
+final class MaskPlate extends Opaque {}
+
+@Native<
+  Pointer<MaskPlate> Function(Pointer<Double>, Size, Int32, Pointer<Int32>)
+>(symbol: 'gpu_engine_mask_plate_new')
+external Pointer<MaskPlate> maskPlateNew(
+  Pointer<Double> ring,
+  int count,
+  int expansion,
+  Pointer<Int32> within,
+);
+
+@Native<Void Function(Pointer<MaskPlate>)>(
+  symbol: 'gpu_engine_mask_plate_free',
+)
+external void maskPlateFree(Pointer<MaskPlate> plate);
+
+@Native<Void Function(Pointer<MaskPlate>, Pointer<Int32>)>(
+  symbol: 'gpu_engine_mask_plate_rect',
+)
+external void maskPlateRect(Pointer<MaskPlate> plate, Pointer<Int32> rect);
+
+@Native<Void Function(Pointer<MaskPlate>, Pointer<Uint8>)>(
+  symbol: 'gpu_engine_mask_plate_kinds',
+)
+external void maskPlateKinds(Pointer<MaskPlate> plate, Pointer<Uint8> kinds);
+
+@Native<
+  IntPtr Function(
+    Pointer<SelectionMasks>,
+    Pointer<Engine>,
+    Pointer<MaskPlate>,
+    Pointer<Pool>,
+    Uint32,
+    Pointer<Int32>,
+    Size,
+    Pointer<Uint32>,
+    Pointer<Uint8>,
+    Pointer<Int32>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_mask_plate_land')
+external int maskPlateLand(
+  Pointer<SelectionMasks> masks,
+  Pointer<Engine> engine,
+  Pointer<MaskPlate> plate,
+  Pointer<Pool> pool,
+  int cel,
+  Pointer<Int32> asks,
+  int count,
+  Pointer<Uint32> places,
+  Pointer<Uint8> changes,
+  Pointer<Int32> inks,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+);
+
 @Native<
   Pointer<MaskPlane> Function(
     Pointer<SelectionMasks>,
@@ -1140,10 +1200,16 @@ external int planChainMatrix(
   Pointer<Double> matrix,
 );
 
-@Native<Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32)>(
+@Native<Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32, Int32)>(
   symbol: 'gpu_engine_plan_chain_mix',
 )
-external int planChainMix(Pointer<Planned> plan, int chain, int mix, int head);
+external int planChainMix(
+  Pointer<Planned> plan,
+  int chain,
+  int mix,
+  int head,
+  int by,
+);
 
 @Native<Int32 Function(Pointer<Planned>, Uint32, Uint32)>(
   symbol: 'gpu_engine_plan_chain_keys',

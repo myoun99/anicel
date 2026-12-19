@@ -630,7 +630,7 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
     chained(tiles(picture), &[gaussian.clone(), reading]).expect("chain");
     let lensed = Op::Lens { picture: PICTURE, lens: lens(), map: Some(map) };
     let in_the_chain = held(&chained(tiles(picture), &[gaussian.clone(), lensed.clone()]).expect("chain"));
-    let mixed = Op::Mix { mix: WHOLE / 3, against: Against::Op };
+    let mixed = Op::Mix { mix: WHOLE / 3, against: Against::Op, by: None };
     let mixing = [gaussian.clone(), lensed.clone(), mixed.clone()];
     let mixed_in_the_chain = held(&chained(tiles(picture), &mixing).expect("chain"));
     assert_ne!(mixed_in_the_chain, in_the_chain, "⛔premise: the mix lays the lens over less");
@@ -984,7 +984,11 @@ fn a_chain_runs_over_whole_tiles_as_far_as_it_reaches() {
 /// beside it was holding. Read whole, that tail failed the whole share
 /// once (the RTX's landing gate, 12-17, board
 /// a-mix-at-whole-share-came-back-not-what-was-put-on-the-rtx).
-fn mixed_by((engine, chain): (&Engine, &Chain), handed: u32, put: [u32; 4], mix: u32) -> Vec<[u32; 4]> {
+fn mixed_by(
+    (engine, chain): (&Engine, &Chain),
+    (handed, put): (u32, [u32; 4]),
+    (mix, by): (u32, Option<u32>),
+) -> Vec<[u32; 4]> {
     let pixels = (RECT.columns * RECT.rows) as usize * TILE_TEXELS as usize;
     let bytes = Hands::Plane.bytes(RECT);
     let just = engine.spares.of(engine, bytes);
@@ -996,7 +1000,8 @@ fn mixed_by((engine, chain): (&Engine, &Chain), handed: u32, put: [u32; 4], mix:
     let put = crate::kernels::shared::words_buffer(engine, "a put plane", &words, usage);
     let hands = [Hands::Tiles, Hands::Plane];
     let tiles = tiles_on(engine, |_, _| handed);
-    let out = chain.mix.run(engine, (&tiles, RECT, hands), &put, mix, None).expect("mix");
+    let by = by.map(|by| tiles_on(engine, |_, _| by));
+    let out = chain.mix.run(engine, (&tiles, RECT, hands), &put, (mix, by.as_ref()), None).expect("mix");
     assert!(out.buffer().size() > bytes, "the premise: a spare larger than what is put");
     drop(just);
     let words = le_words(&read_buffer(engine, out.buffer()));
@@ -1017,10 +1022,27 @@ fn a_mix_lays_what_was_put_over_what_was_handed_by_its_share() {
     let chain = Chain::new(&engine);
     let handed = rgba(128, 255, 0, 255);
     let put = [0, 1000, 65535, 65535];
-    let at = |mix| mixed_by((&engine, &chain), handed, put, mix);
+    let at = |mix| mixed_by((&engine, &chain), (handed, put), (mix, None));
     assert!(at(30000).iter().all(|&pixel| pixel == [17837, 35993, 30000, 65535]));
     assert!(at(0).iter().all(|&pixel| pixel == [32896, 65535, 0, 65535]));
     assert!(at(65535).iter().all(|&pixel| pixel == put));
+}
+
+/// A mix by a picture lays at each pixel as much of its share as the
+/// picture covers it, whatever its colour: where it covers 128 of 255 —
+/// 32896 of 65535 — a mix of 30000 is one of 15059 (15058.8), so the pair
+/// above comes to 25337, 50706, 15059 and whole; where it covers nothing
+/// it is what was handed, and where it covers all, the mix with none.
+#[test]
+fn a_mix_by_a_picture_lays_as_much_as_the_picture_covers() {
+    let engine = an_engine_of_its_own();
+    let chain = Chain::new(&engine);
+    let handed = rgba(128, 255, 0, 255);
+    let put = [0, 1000, 65535, 65535];
+    let covered = |alpha| mixed_by((&engine, &chain), (handed, put), (30000, Some(rgba(9, 200, 77, alpha))));
+    assert!(covered(128).iter().all(|&pixel| pixel == [25337, 50706, 15059, 65535]));
+    assert!(covered(0).iter().all(|&pixel| pixel == [32896, 65535, 0, 65535]));
+    assert!(covered(255).iter().all(|&pixel| pixel == [17837, 35993, 30000, 65535]));
 }
 
 /// A mix between two blurs takes the first's pixels and hands its own on
@@ -1040,7 +1062,7 @@ fn a_mix_between_two_blurs_hands_its_pixels_on_unrounded() {
         passes: vec![LinePass::along([1.5, 0.5], 7)],
     };
     let mixed = |mix, against| {
-        let mix = Op::Mix { mix, against };
+        let mix = Op::Mix { mix, against, by: None };
         in_turn(&[first.clone(), mix, second.clone()])
     };
     assert_same(&mixed(WHOLE, Against::Op), &in_turn(&[first.clone(), second.clone()]));
@@ -1050,7 +1072,7 @@ fn a_mix_between_two_blurs_hands_its_pixels_on_unrounded() {
     assert_ne!(halfway, mixed(0, Against::Op));
     let second_first = Op::Gaussian(blur(0.6, 1.2, Edge::Nothing));
     let after = |against| {
-        let mix = Op::Mix { mix: 32768, against };
+        let mix = Op::Mix { mix: 32768, against, by: None };
         in_turn(&[second_first.clone(), first.clone(), mix, second.clone()])
     };
     assert_ne!(after(Against::Op), after(Against::Head), "against the op, not the head");
@@ -1061,14 +1083,14 @@ fn a_mix_between_two_blurs_hands_its_pixels_on_unrounded() {
         runs: vec![key_run(KEY_RED, false, half)],
     });
     let keyed = |mix| {
-        let mix = Op::Mix { mix, against: Against::Op };
+        let mix = Op::Mix { mix, against: Against::Op, by: None };
         in_turn(&[keys.clone(), mix, second.clone()])
     };
     assert_same(&keyed(WHOLE), &in_turn(&[keys.clone(), second.clone()]));
     // A mix of a mix — an adjustment's of an effect's own — hands on as the
     // op they mix does: a blur's plane, keys' tiles.
     let twice = |mixed: &Op| {
-        let mixes = [Against::Op, Against::Head].map(|against| Op::Mix { mix: WHOLE, against });
+        let mixes = [Against::Op, Against::Head].map(|against| Op::Mix { mix: WHOLE, against, by: None });
         in_turn(&[mixed.clone(), mixes[0].clone(), mixes[1].clone(), second.clone()])
     };
     assert_same(&twice(&first), &in_turn(&[first.clone(), second.clone()]));

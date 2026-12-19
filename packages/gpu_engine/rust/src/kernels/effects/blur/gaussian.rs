@@ -319,6 +319,6 @@ impl Gaussian {
             .collect();
         let weights = words_buffer(engine, "gaussian weights", &words, wgpu::BufferUsages::STORAGE);
         let plane = bands.iter().map(|&band| planes(blur, band)).max().unwrap_or(0);
-        run(engine, &self.pipeline, (tiles, rect, hands), (plane, room), &dispatches, (Some(&weights), None))
+        run(engine, &self.pipeline, (tiles, rect, hands), (plane, room), &dispatches, (&[&weights], None))
     }
 }

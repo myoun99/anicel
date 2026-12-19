@@ -59,8 +59,8 @@ use crate::kernels::letters::abi::{
 };
 use crate::kernels::letters::glyphs_tests::file;
 use crate::kernels::mask::abi::{
-    gpu_engine_run_contours_free, gpu_engine_selection_masks_free, gpu_engine_selection_masks_new,
-    gpu_engine_selection_runs_free,
+    gpu_engine_mask_plate_free, gpu_engine_mask_plate_new, gpu_engine_run_contours_free,
+    gpu_engine_selection_masks_free, gpu_engine_selection_masks_new, gpu_engine_selection_runs_free,
 };
 use crate::kernels::mask::contours::RunContours;
 use crate::kernels::mask::runs::SelectionRuns;
@@ -111,7 +111,7 @@ fn composited() -> Composited {
 }
 
 /// Each free, by its name, and a box of its own made and let go of.
-fn frees() -> [(&'static str, fn(&'static str)); 44] {
+fn frees() -> [(&'static str, fn(&'static str)); 45] {
     [
         ("gpu_engine_close", |name| {
             gives_back(name, first_engine().clone().boxed(), gpu_engine_close)
@@ -238,6 +238,12 @@ fn frees() -> [(&'static str, fn(&'static str)); 44] {
             // SAFETY: the engine is live.
             let made = unsafe { gpu_engine_selection_masks_new(first_engine()) };
             gives_back(name, made, gpu_engine_selection_masks_free)
+        }),
+        ("gpu_engine_mask_plate_free", |name| {
+            let ring = [0.0, 0.0, 9.0, 0.0, 9.0, 9.0];
+            // SAFETY: the ring holds three points and the tiles four words.
+            let made = unsafe { gpu_engine_mask_plate_new(ring.as_ptr(), 3, 0, [0, 0, 1, 1].as_ptr()) };
+            gives_back(name, made, gpu_engine_mask_plate_free)
         }),
         ("gpu_engine_selection_runs_free", |name| {
             let runs = SelectionRuns { offsets: vec![0, 0], ends: Vec::new() };

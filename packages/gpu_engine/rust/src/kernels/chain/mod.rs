@@ -91,8 +91,10 @@ pub(crate) enum Op<'a> {
     Held,
     /// What the op before it put, laid against what that op was handed —
     /// or what the chain was ([`Against::Head`]) — at `mix` of 65535
-    /// ([`MixPass`]): AE's Effect Opacity, an adjustment's mix (I-226 ②).
-    Mix { mix: u32, against: Against },
+    /// ([`MixPass`]): AE's Effect Opacity, an adjustment's mix (I-226 ②) —
+    /// at each pixel as much of it as the picture `by` covers it, where one
+    /// is named: an adjustment layer's masks (card fx-masks-and-mattes).
+    Mix { mix: u32, against: Against, by: Option<MapTiles<'a>> },
 }
 
 /// What a step run apart made, as a plan puts it in a chain ([`Op::Put`]).
@@ -259,8 +261,9 @@ pub(crate) fn each_pixel([left, top, right, bottom]: [i32; 4], rect: TileRect, m
     }
 }
 
-/// What a lens blur's map is read from: tiles laid over the chain's
-/// rectangle, or the steps that draw the rows the effect names, which the
+/// What a lens blur's map, or the picture a mix goes by, is read from:
+/// tiles laid over the chain's rectangle, or the steps that draw the rows
+/// the effect names — a mix's, the masks it goes by —, which the
 /// executor draws alone over that rectangle, where they show by
 /// themselves, before the chain runs (`CompositeReadsRows`) — a plug-in's
 /// rows are kept as they are stored instead ([`Op::Read`]). No steps is a
@@ -304,18 +307,25 @@ impl<'a> Op<'a> {
     }
 
     /// The steps this op's map is drawn from, where it names a map drawn
-    /// so: a lens's, or a read's for a lens run apart.
+    /// so: a lens's, or a read's for a lens run apart — and those of the
+    /// picture a mix goes by.
     pub(crate) fn map_rows(&self) -> Option<&'a [Step]> {
         match self {
-            Op::Lens { map, .. } | Op::Read { map, .. } => match map {
-                Some(BlurMap {
-                    tiles: MapTiles::Drawn(rows),
-                    ..
-                }) => Some(rows),
-                _ => None,
+            Op::Lens { map: Some(BlurMap { tiles, .. }), .. }
+            | Op::Read { map: Some(BlurMap { tiles, .. }), .. }
+            | Op::Mix { by: Some(tiles), .. } => match tiles {
+                MapTiles::Drawn(rows) => Some(rows),
+                MapTiles::Laid(_) => None,
             },
             _ => None,
         }
+    }
+
+    /// Whether it reads a blur map drawn from rows of the cut — what a
+    /// blur map's own rows never do (`composite`'s `reads_drawn_maps`). The
+    /// masks a mix goes by are no row's, and read none.
+    pub(crate) fn reads_rows(&self) -> bool {
+        !matches!(self, Op::Mix { .. }) && self.map_rows().is_some()
     }
 }
 
@@ -324,8 +334,12 @@ impl<'a> Op<'a> {
 pub(crate) fn with_drawn<'b>(ops: &[Op<'b>], drawn: &'b [Option<Lent>]) -> Vec<Op<'b>> {
     let laid = |(op, drawn): (&Op<'b>, &'b Option<Lent>)| {
         let mut op = op.clone();
-        if let (Op::Lens { map: Some(map), .. } | Op::Read { map: Some(map), .. }, Some(tiles)) = (&mut op, drawn) {
-            map.tiles = MapTiles::Laid(tiles);
+        match (&mut op, drawn) {
+            (Op::Lens { map: Some(map), .. } | Op::Read { map: Some(map), .. }, Some(tiles)) => {
+                map.tiles = MapTiles::Laid(tiles);
+            }
+            (Op::Mix { by: Some(by), .. }, Some(tiles)) => *by = MapTiles::Laid(tiles),
+            _ => {}
         }
         op
     };
@@ -419,7 +433,7 @@ impl Chain {
                 (Some(put), Some(mixing)) => {
                     let against = (kept.tiles.buffer(), rect, [hands, made_so]);
                     let over = again.as_ref().map(|(tiles, made)| Again { tiles: *tiles, under: Some(made.buffer()) });
-                    mixing.run(engine, against, put.buffer(), mix, over)
+                    mixing.run(engine, against, put.buffer(), (mix, None), over)
                 }
                 (put, _) => put,
             };
@@ -472,7 +486,7 @@ impl Chain {
         let (mut handed, mut taken) = (None, Hands::Tiles);
         for (at, (op, &next)) in ops.iter().zip(&hands).enumerate() {
             put = match *op {
-                Op::Mix { mix, against } => {
+                Op::Mix { mix, against, by } => {
                     let laid_against = match against {
                         Against::Op => handed.take(),
                         Against::Head => head.clone().map(|head| (head, Hands::Tiles)),
@@ -480,7 +494,12 @@ impl Chain {
                     let Some((against, hands)) = laid_against else {
                         return fail("a mix has nothing handed to lay what was put against");
                     };
-                    self.mix.run(engine, (against.buffer(), rect, [hands, next]), put.buffer(), mix, None)?
+                    let by = match by {
+                        Some(MapTiles::Drawn(_)) => return fail("a map drawn from rows is the executor's to draw first"),
+                        Some(MapTiles::Laid(by)) => Some(by.buffer()),
+                        None => None,
+                    };
+                    self.mix.run(engine, (against.buffer(), rect, [hands, next]), put.buffer(), (mix, by), None)?
                 }
                 _ => {
                     if matches!(ops.get(at + 1), Some(Op::Mix { against: Against::Op, .. })) {

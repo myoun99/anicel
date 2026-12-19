@@ -379,15 +379,16 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
         }
         let lensed = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), true, paper.as_ptr(), 2, 0);
         assert_eq!(lensed, 0);
-        assert_eq!(gpu_engine_plan_chain_mix(plan, 0, 30000, 0), 0);
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 0, 30000, 0, -1), 0);
         assert_eq!(gpu_engine_plan_chain(plan, 0, 0, 3, 1), 1);
         let past = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 4, wide.as_ptr());
         assert_eq!(past, -1, "an edge past the menu's four");
         let across = gpu_engine_plan_chain_gaussian(plan, 1, [0.7, 0.0].as_ptr(), [2u32, 0].as_ptr(), wide.as_ptr(), 3, wide.as_ptr());
         assert_eq!(across, 0);
-        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 1), 0);
-        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 65536, 1), -1, "a mix past whole");
-        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 2), -1, "against neither");
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 1, 0), 0);
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 1, 7), -1, "a map the plan has not");
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 65536, 1, 0), -1, "a mix past whole");
+        assert_eq!(gpu_engine_plan_chain_mix(plan, 1, 40000, 2, 0), -1, "against neither");
         gpu_engine_plan_open(plan, false);
         assert_eq!(gpu_engine_plan_row(plan, 0, -1, 0, -1, POSED.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 60000, MULTIPLY), 1);
         assert_eq!(gpu_engine_plan_row(plan, 0, -1, -1, 0, IDENTITY.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 50000, SCREEN), 1);
@@ -433,7 +434,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                     lens: lens_of(&lens, true, Some(Paper { rect: paper, edge: Edge::Reflect })),
                     map: Some(drawn),
                 },
-                Op::Mix { mix: 30000, against: Against::Op },
+                Op::Mix { mix: 30000, against: Against::Op, by: None },
             ],
             rect: TileRect { x0: 0, y0: 0, columns: 2, rows: 1 },
             held: None,
@@ -445,7 +446,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
                 picture: wide,
                 edge: Edge::Wrap,
                 puts: wide,
-            }), Op::Mix { mix: 40000, against: Against::Head }],
+            }), Op::Mix { mix: 40000, against: Against::Head, by: Some(MapTiles::Drawn(&map_rows)) }],
             rect: TileRect { x0: 0, y0: 0, columns: 3, rows: 1 },
             held: None,
         },

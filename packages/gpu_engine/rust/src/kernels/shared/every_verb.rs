@@ -146,7 +146,7 @@ const ON_THEIR_CALLERS: [(&str, &str); 25] = [
 /// hand on the device — each named, under why: its body was read for it
 /// (2026-11-14), and a verb that comes after is read for it before it is
 /// written here.
-const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
+const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 21] = [
     (
         "throws the composite's own switch (`Composite::window`), an atomic of its own: the \
          screen throws it on the UI's thread at each show, where a frame is built",
@@ -312,6 +312,11 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
         &["gpu_engine_readout_rows"],
     ),
     ("the plug-in's reach, run on the CPU (fx_wgsl's `Kernel::reach`)", &["gpu_engine_plugin_reach"]),
+    (
+        "reads what a mask's shape was laid out as where it was called (`MaskPlate`): the tiles it \
+         lies on and what each holds, bytes on its caller's heap",
+        &["gpu_engine_mask_plate_rect", "gpu_engine_mask_plate_kinds"],
+    ),
     (
         "copies a face's file into the faces being handed, on its caller's heap, or maps it \
          there: no device is asked till they are set up (`gpu_engine_faces_of`)",

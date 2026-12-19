@@ -15,6 +15,7 @@
 
 pub(crate) mod abi;
 pub(crate) mod contours;
+pub(crate) mod plate;
 pub(crate) mod region;
 pub(crate) mod runs;
 pub(crate) mod within;

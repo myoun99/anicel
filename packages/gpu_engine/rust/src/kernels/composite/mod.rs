@@ -2979,12 +2979,12 @@ fn read_through(rect: TileRect, map: &ResampleMap, tiles: &[(i32, i32)]) -> Tile
 }
 
 /// Whether `steps` name a chain whose lens blur reads a map drawn from
-/// rows — what a map's rows never do: a map's own blur map is not read
+/// rows ([`Op::reads_rows`]) — what a map's rows never do: a map's own blur map is not read
 /// (🗣️I-132-Q22 a; the app's `namingNoRow` takes it off the rows it
 /// draws), and one that were would be drawn again under it, without end
 /// where it read its own reader.
 fn reads_drawn_maps(steps: &[Step], chains: &[Chained]) -> bool {
-    let reads = |chained: &Chained| chained.ops.iter().any(|op| op.map_rows().is_some());
+    let reads = |chained: &Chained| chained.ops.iter().any(Op::reads_rows);
     steps.iter().filter_map(chain_of).filter_map(|at| chains.get(at)).any(reads)
 }
 

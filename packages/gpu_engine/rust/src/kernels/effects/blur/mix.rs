@@ -10,30 +10,35 @@ use crate::kernels::shared::room;
 #[derive(Clone)]
 pub(crate) struct MixPass {
     pipeline: wgpu::ComputePipeline,
+    by: wgpu::ComputePipeline,
 }
 
 impl MixPass {
     pub(crate) fn new(engine: &Engine) -> Self {
-        Self {
-            pipeline: compile(engine, &[], include_str!("mix.wgsl"), "mix_run"),
-        }
+        let entry = |entry| compile(engine, &[], include_str!("mix.wgsl"), entry);
+        Self { pipeline: entry("mix_run"), by: entry("mix_run_by") }
     }
 
     /// `put` — what an op put over `rect`, laid out as `hands[1]` says —
     /// laid against what was `handed` over it (`hands[0]`) at `mix` of
-    /// 65535, handed on as `hands[1]` says: over the whole rectangle, or
-    /// over the tiles `again` says alone, the rest as it holds them.
-    /// Submits the work; the caller waits.
+    /// 65535 — at each pixel as much of it as the picture `by` covers it,
+    /// tiles over `rect`, where one is named —, handed on as `hands[1]`
+    /// says: over the whole rectangle, or over the tiles `again` says
+    /// alone, the rest as it holds them. Submits the work; the caller
+    /// waits.
     pub(crate) fn run(
         &self,
         engine: &Engine,
         (handed, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
         put: &wgpu::Buffer,
-        mix: u32,
+        (mix, by): (u32, Option<&wgpu::Buffer>),
         again: Option<Again<'_>>,
     ) -> Option<Lent> {
         if put.size() < hands[1].bytes(rect) {
             return fail(format!("what an op put holds less than {rect:?}"));
+        }
+        if by.is_some_and(|by| by.size() < Hands::Tiles.bytes(rect)) {
+            return fail(format!("the picture a mix goes by holds less than {rect:?}"));
         }
         if let Some(again) = again.filter(|again| !again.tiles.lies_in(rect)) {
             return fail(format!("{:?} put again lie past {rect:?}", again.tiles));
@@ -49,6 +54,10 @@ impl MixPass {
             groups: (tiles.columns * per_tile, tiles.rows * per_tile),
         };
         let room = room(engine);
-        run(engine, &self.pipeline, (handed, rect, hands), (0, room), &[dispatch], (Some(put), under))
+        let (pipeline, more) = match by {
+            None => (&self.pipeline, vec![put]),
+            Some(by) => (&self.by, vec![put, by]),
+        };
+        run(engine, pipeline, (handed, rect, hands), (0, room), &[dispatch], (&more, under))
     }
 }

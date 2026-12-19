@@ -199,7 +199,7 @@ impl Planned {
     }
 
     /// `op`, reading map `map` of the plan's where it names one: a lens's,
-    /// or a read's for a lens run apart.
+    /// or a read's for a lens run apart — or the picture a mix goes by.
     fn mapped(&self, op: &Op<'static>, map: Option<usize>) -> Op<'_> {
         let Some(at) = map else {
             return op.clone();
@@ -210,8 +210,13 @@ impl Planned {
             MapFrom::Drawn(steps) => MapTiles::Drawn(steps),
         };
         let mut op: Op<'_> = op.clone();
-        if let Op::Lens { map, .. } | Op::Read { map, .. } = &mut op {
-            *map = Some(BlurMap { tiles, channel: *channel, focus: *focus });
+        match &mut op {
+            Op::Lens { map, .. } | Op::Read { map, .. } => {
+                *map = Some(BlurMap { tiles, channel: *channel, focus: *focus });
+            }
+            // Its alpha, whatever channel the map names.
+            Op::Mix { by, .. } => *by = Some(tiles),
+            _ => {}
         }
         op
     }
@@ -1094,14 +1099,22 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_matrix(plan: *mut Planned, chain:
 
 /// Adds to effect chain `chain` its mix: what the op before put laid
 /// against what that op was handed — or, where `head` is 1, what the chain
-/// was: an adjustment's — at `mix` of 65535 (I-226 ②). 0, or -1 where the
-/// plan has no such chain, the mix is past whole or `head` is neither 0
-/// nor 1; see the last error.
+/// was: an adjustment's — at `mix` of 65535 (I-226 ②), at each pixel as
+/// much of it as the plan's map `by` covers it, its alpha, where not -1 —
+/// an adjustment layer's masks. 0, or -1 where the plan has no such chain
+/// or map, the mix is past whole or `head` is neither 0 nor 1; see the
+/// last error.
 ///
 /// # Safety
 /// `plan` is live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_plan_chain_mix(plan: *mut Planned, chain: u32, mix: u32, head: u32) -> i32 {
+pub unsafe extern "C" fn gpu_engine_plan_chain_mix(
+    plan: *mut Planned,
+    chain: u32,
+    mix: u32,
+    head: u32,
+    by: i32,
+) -> i32 {
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
     let against = match head {
@@ -1116,7 +1129,7 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_mix(plan: *mut Planned, chain: u3
         fail::<()>(format!("a mix of {mix}, past whole"));
         return -1;
     }
-    plan.op(chain, Op::Mix { mix, against }, None)
+    plan.op(chain, Op::Mix { mix, against, by: None }, named(by))
 }
 
 /// Adds to effect chain `chain` the runs of key chain `keys`, every key

@@ -3576,9 +3576,11 @@ class GpuPlan implements _OfAnEngine {
 
   /// Adds to effect chain [chain] its mix: what the op before put laid
   /// against what that op was handed — or, where [head], what the chain
-  /// was: an adjustment's — at [mix] (65535 whole).
-  void chainMix(int chain, int mix, {bool head = false}) =>
-      _checked(rust.planChainMix(_plan, chain, mix, head ? 1 : 0));
+  /// was: an adjustment's — at [mix] (65535 whole), and at each pixel as
+  /// much of it as the picture of map [by] ([mapDrawn]) covers it, where
+  /// one is named: an adjustment layer's masks.
+  void chainMix(int chain, int mix, {bool head = false, int? by}) =>
+      _checked(rust.planChainMix(_plan, chain, mix, head ? 1 : 0, by ?? -1));
 
   /// Adds to effect chain [chain] the runs of key chain [keys], every key
   /// against the alpha of what the op reads.
@@ -6491,6 +6493,81 @@ final class GpuFloods {
   void free() => rust.floodsFree(_given.letGo());
 }
 
+/// What a tile of a mask's picture holds ([GpuMaskPlate.kinds]), by the
+/// engine's id (`TileKind`, rust/src/kernels/mask/plate.rs).
+enum GpuMaskTile {
+  /// None of it is covered.
+  nothing,
+
+  /// Pixels of its own, which [GpuSelectionMasks.land] makes.
+  part,
+
+  /// White whole.
+  whole,
+}
+
+/// A mask drawn on a row, as a picture: white where its outline holds the
+/// pixel, its alpha how much of it, moved out or in (AE's Mask Expansion).
+///
+/// 🚨ONLY THE TILES ITS OUTLINE PASSES THROUGH ARE MADE ([GpuMaskTile
+/// .part]): the rest are all in, or all out, and need no picture of their
+/// own ([kinds]).
+final class GpuMaskPlate {
+  GpuMaskPlate._(this._given);
+
+  /// The shape [ring] draws — x then y, on the canvas, the last joined to
+  /// the first, the even-odd rule saying what is in it — moved out
+  /// [expansion] 256ths of a pixel (in, below 0), over the tiles of
+  /// [within]. Null where it covers none of them. The CPU's work, on this
+  /// isolate.
+  static GpuMaskPlate? laid(
+    Float64List ring, {
+    required int expansion,
+    required ({int x0, int y0, int columns, int rows}) within,
+  }) => using((arena) {
+    final box = arena<Int32>(4)
+      ..asTypedList(4).setAll(0, [
+        within.x0,
+        within.y0,
+        within.columns,
+        within.rows,
+      ]);
+    final plate = rust.maskPlateNew(
+      _doubles(arena, ring),
+      ring.length ~/ 2,
+      expansion,
+      box,
+    );
+    return plate == nullptr
+        ? null
+        : GpuMaskPlate._(_Held(plate, 'a mask\'s picture'));
+  });
+
+  Pointer<rust.MaskPlate> get _plate => _given.ofIt;
+  final _Held<rust.MaskPlate> _given;
+
+  /// The tiles it lies on: the first's column and row, and how many columns
+  /// and rows.
+  late final ({int x0, int y0, int columns, int rows}) rect = using((arena) {
+    final rect = arena<Int32>(4);
+    rust.maskPlateRect(_plate, rect);
+    final [x0, y0, columns, rows] = rect.asTypedList(4).toList();
+    return (x0: x0, y0: y0, columns: columns, rows: rows);
+  });
+
+  /// What each tile of [rect] holds, row by row.
+  late final List<GpuMaskTile> kinds = using((arena) {
+    final count = rect.columns * rect.rows;
+    final kinds = arena<Uint8>(_held(count));
+    rust.maskPlateKinds(_plate, kinds);
+    return [
+      for (final kind in kinds.asTypedList(count)) GpuMaskTile.values[kind],
+    ];
+  });
+
+  void free() => rust.maskPlateFree(_given.letGo());
+}
+
 /// A selection's mask made on the engine (rust/src/kernels/mask/abi.rs):
 /// its hard mask's passes and its finishing's, one set for every
 /// selection.
@@ -6556,6 +6633,38 @@ final class GpuSelectionMasks {
     });
     return GpuMask._kept(_engine, mask, width * height);
   }
+
+  /// Gives each tile of [plate] that [asks] names a fresh slot of [cel] of
+  /// [pool], and hands the drawing of them and their putting there to the
+  /// engine's thread, as [GpuLetters.land] does a picture of letters: the
+  /// plate may be freed once this returns. [unput] is called where they
+  /// were not put.
+  List<GpuLanded> land(
+    GpuMaskPlate plate,
+    GpuPool pool,
+    int cel,
+    List<GpuTileAsk> asks, {
+    required void Function() unput,
+  }) => _landed(
+    asks,
+    (_, coordinates, _, places, changes, inks) => _putsOnTheirWay.handing(
+      unput,
+      (number) => rust.maskPlateLand(
+        _masks,
+        _engine._engine,
+        plate._plate,
+        _engine._its(pool)._pool,
+        cel,
+        coordinates,
+        asks.length,
+        places,
+        changes,
+        inks,
+        _putsOnTheirWay.told,
+        number,
+      ),
+    ),
+  );
 
   /// [mask] cut by the selection [by] — a fill's range as its mark shows
   /// it under a selection: whole where both take any of the pixel, nothing

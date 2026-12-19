@@ -402,7 +402,7 @@ fn plane_turns(dispatches: &[Dispatch]) -> Vec<[Option<usize>; 2]> {
 
 /// Runs `dispatches` of `pipeline` over `tiles` — what is handed in over
 /// `rect` (`hands[0]`) — with planes of `plane` bytes between them, on
-/// bindings of `room` bytes, and `taps` bound fifth where given; returns
+/// bindings of `room` bytes, and `more` bound from the fifth on; returns
 /// what the last one put, as `hands[1]` says: where it put none, nothing
 /// — or what `under` holds there, where given ([`Again`]).
 /// Submits the work; the caller waits. The dispatches may be a picture's
@@ -419,7 +419,7 @@ fn run(
     (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
     (plane_bytes, room): (u64, u64),
     dispatches: &[Dispatch],
-    (taps, under): (Option<&wgpu::Buffer>, Option<&wgpu::Buffer>),
+    (more, under): (&[&wgpu::Buffer], Option<&wgpu::Buffer>),
 ) -> Option<Lent> {
     let groups = dispatches.iter().map(|d| d.groups);
     checked(engine, tiles, (rect, hands, room), &[plane_bytes], groups)?;
@@ -454,7 +454,7 @@ fn run(
             let from = read.map_or(tiles, |plane| planes[plane].buffer());
             let to = put.map_or(out.buffer(), |plane| planes[plane].buffer());
             let mut bound = vec![(0, held), (1, from), (2, to), (3, own)];
-            bound.extend(taps.map(|taps| (4, taps)));
+            bound.extend((4..).zip(more.iter().copied()));
             Encoded {
                 pipeline,
                 bound: whole(&bound),
