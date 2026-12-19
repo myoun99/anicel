@@ -147,7 +147,11 @@ void main() {
     // Camera center (1000, 600) at viewport zoom 0.5 = screen (500, 300);
     // its top-left corner shows at (20, 30). The stage is a 1920×1080
     // canvas, whose pasteboard covers the whole test screen.
-    Future<List<_Commit>> pumpBox(WidgetTester tester) async {
+    Future<List<_Commit>> pumpBox(
+      WidgetTester tester, {
+      double cameraZoom = 1,
+      CanvasViewport? viewport,
+    }) async {
       final committed = <_Commit>[];
       RowBoxLanding<T> into<T>(String member) => (
         changed: (_) {},
@@ -157,13 +161,16 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: CameraFrameBox(
-              pose: CameraPose(center: CanvasPoint(x: 1000, y: 600)),
+              pose: CameraPose(
+                center: CanvasPoint(x: 1000, y: 600),
+                zoom: cameraZoom,
+              ),
               cameraFrameSize: frameSize,
               pasteboard: const CanvasSize(
                 width: 1920,
                 height: 1080,
               ).pasteboardAt(PasteboardReach.whole),
-              viewport: CanvasViewport(zoom: 0.5),
+              viewport: viewport ?? CanvasViewport(zoom: 0.5),
               presses: RowBoxPresses.viewport,
               onCancelled: () {},
               move: into('move'),
@@ -200,6 +207,23 @@ void main() {
       expect(committed, hasLength(1));
       expect(committed.single.member, 'zoom', reason: 'the zoom alone');
       expect(committed.single.value as double, closeTo(2, 1e-6));
+    });
+
+    testWidgets('a corner dragged on out stops at the least zoom a camera '
+        'has', (tester) async {
+      // The frame fifty times the canvas's span, its centre at (400, 300)
+      // and its top-left corner at (160, 165): dragged to three times its
+      // size, a third of the zoom would be under the least.
+      final committed = await pumpBox(
+        tester,
+        cameraZoom: 0.02,
+        viewport: CanvasViewport(zoom: 0.005, panX: 395, panY: 297),
+      );
+
+      await tester.dragFrom(const Offset(160, 165), const Offset(-480, -270));
+      await tester.pump();
+
+      expect(committed, [(member: 'zoom', value: CameraPose.minZoom)]);
     });
 
     testWidgets('outside the frame, on stage, turns the camera about its '

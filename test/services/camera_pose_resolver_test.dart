@@ -1,8 +1,11 @@
+import 'dart:math' show max, min;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut_camera.dart';
+import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/services/camera_pose_resolver.dart';
 
 void main() {
@@ -100,6 +103,47 @@ void main() {
     );
 
     expect(resolve(camera, 5).rotationDegrees, closeTo(180, 1e-9));
+  });
+
+  // a-camera-ease-pulled-under-zero-breaks-the-cut (2026-12-20): a handle
+  // of the zoom's value graph pulled under its key asks for an overshoot,
+  // and the zoom between the two keys went under zero — which no camera
+  // can have, and the cut was not drawn.
+  test('🚨an ease that swings the zoom under zero stands at the least a '
+      'camera has, and swings back as it did', () {
+    final even = CutCamera(
+      keyframes: {
+        0: CameraPose(center: CanvasPoint(x: 0, y: 0), zoom: 1),
+        24: CameraPose(center: CanvasPoint(x: 0, y: 0), zoom: 2),
+      },
+    );
+    final scale = even.track.scale;
+    final camera = CutCamera.fromTrack(
+      even.track.copyWith(
+        scale: PropertyTrack(
+          keys: {
+            0: PropertyKey(
+              scale.keys[0]!.value,
+              outgoing: const EaseSide(influence: 1, speed: -6),
+            ),
+            24: scale.keys[24]!,
+          },
+        ),
+      ),
+    );
+    final swung = [
+      for (var frame = 0; frame <= 24; frame += 1)
+        camera.track.resolveAt(
+          frameIndex: frame,
+          orElse: () => throw StateError('keyed'),
+        ).scaleX,
+    ];
+    expect(swung.reduce(min), lessThan(0), reason: '⛔premise: under zero');
+
+    final zooms = [
+      for (var frame = 0; frame <= 24; frame += 1) resolve(camera, frame).zoom,
+    ];
+    expect(zooms, [for (final zoom in swung) max(zoom, CameraPose.minZoom)]);
   });
 
   test('a single keyframe applies everywhere', () {

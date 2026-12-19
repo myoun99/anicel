@@ -31,6 +31,11 @@ class CameraPose {
     }
   }
 
+  /// The least a camera zooms: its frame a hundred times the canvas's
+  /// span. Where a hand's corner stops, and where a zoom read between its
+  /// keys does ([TransformPose.toCameraPose]).
+  static const double minZoom = 0.01;
+
   final CanvasPoint center;
   final double zoom;
   final double rotationDegrees;
