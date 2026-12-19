@@ -324,7 +324,9 @@ class FramePictures implements PlaybackPictures {
     this.cutStoodIn,
     this.line,
     QuietTurns? quietTurns,
-  }) : quietTurns = quietTurns ?? QuietTurns.instance;
+  }) : quietTurns = quietTurns ?? QuietTurns.instance {
+    layerImages.frameStore.refusedThisMomentMoved.addListener(_refusalsMoved);
+  }
 
   final EngineFramePictureStore<FramePictureKey> store;
 
@@ -441,7 +443,17 @@ class FramePictures implements PlaybackPictures {
   /// — noted by the key of that content, so a walk does not make them
   /// again and a run is not held for a frame that will not come. A new
   /// content is a new key.
-  final Lru<FramePictureKey, bool> _gaveNothing = Lru(entryCap: () => 256);
+  ///
+  /// 🚨EACH WITH THE CELS OF IT THE STORE WAS REFUSED THIS MOMENT
+  /// ([BrushFrameStore.isRefusedThisMoment]), and the word holds till they
+  /// read ([_isGivenUpOn]): a cel that reads again is the cel it was, so its
+  /// frame's key is the one given up on. ↩️It held for good: 🔬검증/서피스
+  /// 12-19 06:48, a release — the file let go, the cel read two seconds on,
+  /// and the frame stood on white paper still at 33 s, till another was
+  /// stepped to (2/2).
+  final Lru<FramePictureKey, List<BrushFrameKey>> _gaveNothing = Lru(
+    entryCap: () => 256,
+  );
 
   /// 🚨★WHAT THE CHAINS OF A FRAME A CANVAS STANDS ON PUT
   /// ([EngineChainHolds]; card paint-walk-redoes-the-same-work-each-step,
@@ -553,6 +565,9 @@ class FramePictures implements PlaybackPictures {
   }
 
   void dispose() {
+    layerImages.frameStore.refusedThisMomentMoved.removeListener(
+      _refusalsMoved,
+    );
     heldNodes.free();
     aheadNodes.free();
   }
@@ -946,9 +961,26 @@ class FramePictures implements PlaybackPictures {
 
   PictureState _stateAt(FramePictureKey key) => _isThere(key)
       ? PictureState.there
-      : _gaveNothing.containsKey(key)
+      : _isGivenUpOn(key)
       ? PictureState.gaveUp
       : PictureState.toCome;
+
+  /// Whether a making of [key]'s frame threw ([_gaveNothing]), and no cel it
+  /// threw without came to read since.
+  bool _isGivenUpOn(FramePictureKey key) {
+    final refused = _gaveNothing.peek(key);
+    return refused != null &&
+        (refused.isEmpty ||
+            refused.any(layerImages.frameStore.isRefusedThisMoment));
+  }
+
+  /// A cel came to be refused, or reads again: a frame given up on may be
+  /// one to come again ([_isGivenUpOn]).
+  void _refusalsMoved() {
+    if (_gaveNothing.isNotEmpty) {
+      _gaveUpTold.ask();
+    }
+  }
 
   /// 🚨A FRAME WHOSE PICTURE A CANVAS HOLDS AS ITS OWN IS THERE — lent while
   /// the canvas shows what no cel stores over it ([FramePictureKey
@@ -983,23 +1015,30 @@ class FramePictures implements PlaybackPictures {
   /// ⚠️Not where the frame is there: a cel's throw is handed on once the
   /// frame is laid without it ([make]), and the picture laid is no failure.
   @override
-  void noteFailure(DemandedPicture picture) => noteFailureAt(keyOf(picture));
+  void noteFailure(DemandedPicture picture) {
+    final stood = _standing(picture);
+    noteFailureAt(stood.key, cels: stood.cels.drawn);
+  }
 
-  /// [noteFailure] of the frame under [key]: as a screen stacks it
-  /// ([makeShown]), which is not always as the warmer does.
-  void noteFailureAt(FramePictureKey key) {
+  /// [noteFailure] of the frame under [key], which draws [cels]: as a screen
+  /// stacks it ([makeShown]), which is not always as the warmer does.
+  void noteFailureAt(
+    FramePictureKey key, {
+    required Iterable<BrushFrameKey> cels,
+  }) {
     if (!_isThere(key)) {
-      _gaveNothing.keep(key, true);
+      _gaveNothing.keep(key, [
+        ...cels.where(layerImages.frameStore.isRefusedThisMoment),
+      ]);
       _gaveUpTold.ask();
     }
   }
 
   /// Tells that what [standingOf] answers of a frame may have moved: a
   /// picture laid or let go of ([EngineFramePictureStore.laidOrLetGo]), a
-  /// making given up on ([noteFailureAt]) or let be again
-  /// ([letGoWithTheirEngine]), a cel found unreadable, a cel's pixels
-  /// edited — what a bar that counts the frames ready hears (the green
-  /// band).
+  /// making given up on ([noteFailureAt]) or let be again ([givenUpMoved]),
+  /// a cel found unreadable, a cel's pixels edited — what a bar that counts
+  /// the frames ready hears (the green band).
   ///
   /// 🗣️the-screen-shows-a-frame-the-green-band-leaves-empty (유저
   /// 2026-11-15): a frame a canvas made was on the screen, and the band
@@ -1013,8 +1052,11 @@ class FramePictures implements PlaybackPictures {
     layerImages.frameStore.celPixelRevision,
   ]);
 
-  /// Bumped once a making given up on is noted, or they are all let be
-  /// again with their engine ([standingMoved]).
+  /// Bumped once a making given up on is noted, or is let be again: all of
+  /// them with their engine ([letGoWithTheirEngine]), or one as a cel of it
+  /// reads ([_isGivenUpOn]) — what a screen standing on such a frame asks
+  /// for it again at (`FramePictureView`).
+  Listenable get givenUpMoved => _gaveUp;
   final ValueNotifier<int> _gaveUp = ValueNotifier<int>(0);
   late final _gaveUpTold = OnceAMicrotask(() => _gaveUp.value += 1);
 

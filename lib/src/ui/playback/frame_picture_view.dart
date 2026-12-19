@@ -532,7 +532,11 @@ class _FramePictureViewState extends State<FramePictureView>
   /// screen ([EngineFramePictureStore.waits], [_waitsAtPaint]): its tools
   /// opened — or found unable to open, nothing waits for them then — and
   /// its line come behind kernels still to be compiled, or through them.
+  ///
+  /// And asks again for a frame whose making was given up on once it is let
+  /// be ([FramePictures.givenUpMoved], [_askAgainIfLetBe]).
   void _hearItsStore() {
+    _pictures.givenUpMoved.addListener(_askAgainIfLetBe);
     _store.waits.addListener(_paintAgain);
     _store.wentWithItsTools.addListener(_itsPicturesWent);
     _askForItsTools();
@@ -545,10 +549,34 @@ class _FramePictureViewState extends State<FramePictureView>
   /// rest.
   void _askForItsTools() => _store.tools.ignore();
 
-  /// Hears [store] no more ([_hearItsStore]).
-  void _hearNoMore(EngineFramePictureStore<FramePictureKey> store) {
-    store.waits.removeListener(_paintAgain);
-    store.wentWithItsTools.removeListener(_itsPicturesWent);
+  /// Hears [pictures] and their store no more ([_hearItsStore]).
+  void _hearNoMore(FramePictures pictures) {
+    pictures.givenUpMoved.removeListener(_askAgainIfLetBe);
+    pictures.store.waits.removeListener(_paintAgain);
+    pictures.store.wentWithItsTools.removeListener(_itsPicturesWent);
+  }
+
+  /// The frame this view stands on, its picture neither there nor being
+  /// made, stood anew and asked for again where it is to come again: its
+  /// making was given up on for a cel that would not read, and the cel read.
+  /// ↩️Nothing was handed to a view whose cel read: its frame stood without
+  /// it till another was stepped to (12-19).
+  void _askAgainIfLetBe() {
+    final key = _showing;
+    if (mounted &&
+        key != null &&
+        _shown == null &&
+        _making == null &&
+        _keeping == null &&
+        _pictures.toComeAt(key)) {
+      _showing = null;
+      setState(
+        () => _standAnew(
+          const {},
+          _pictures.keyAsItStands(widget.nodes, widget.picture),
+        ),
+      );
+    }
   }
 
   /// 🗣️gpu-canonical-store-Q11 (유저 2026-11-10): 「장치를 잃으면 앱은 꺼지지
@@ -628,7 +656,7 @@ class _FramePictureViewState extends State<FramePictureView>
       widget.run.landings.addListener(_landed);
     }
     if (!identical(oldWidget.run.pictures, widget.run.pictures)) {
-      _hearNoMore(oldWidget.run.pictures.store);
+      _hearNoMore(oldWidget.run.pictures);
       _hearItsStore();
       // What keeps its frame from the screen is this store's to say now.
       _paintAgain();
@@ -675,7 +703,7 @@ class _FramePictureViewState extends State<FramePictureView>
   @override
   void dispose() {
     widget.run.landings.removeListener(_landed);
-    _hearNoMore(_store);
+    _hearNoMore(_pictures);
     _place?.says(this, waits: false);
     _liveChanges?.removeListener(_liveMoved);
     _letGo(_store);
@@ -1032,10 +1060,11 @@ class _FramePictureViewState extends State<FramePictureView>
       return;
     }
     _making = key;
+    final nodes = widget.nodes;
     unawaited(
       _pictures
           .makeShown(
-            widget.nodes,
+            nodes,
             widget.picture,
             shouldAbort: () => !mounted || _making != key,
             canvas: _canvas,
@@ -1051,7 +1080,7 @@ class _FramePictureViewState extends State<FramePictureView>
               // moment it had thrown, for as long as it threw, and came back
               // to no frame of the app's (🔬2026-11-11: its pin never
               // ended; 🗣️관제: 「끝나지 않는 재시도로 가지 않는지」).
-              _pictures.noteFailureAt(key);
+              _pictures.noteFailureAt(key, cels: stackedCelsOf(nodes));
               _report((error, stack), 'making the frame a screen shows');
             },
           )

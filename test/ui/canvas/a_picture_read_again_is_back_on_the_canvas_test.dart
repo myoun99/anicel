@@ -1,0 +1,263 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/services/brush_frame_store.dart'
+    show CelUnreadableNow;
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
+import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/session/unread_cels_read_again.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/cels_parked_cold.dart';
+import '../../helpers/panel_finders.dart';
+import '../../helpers/settle_async.dart';
+
+/// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read-Q6
+/// a (유저 2026-12-18): 「읽히면 그림이 돌아오고 알약이 사라진다」 — THE
+/// PICTURE COMES BACK ON THE FRAME THE CANVAS STANDS ON, as the pixels of
+/// its screen say it, whichever row it is of and whoever read it.
+///
+/// 🔬검증/서피스 12-19 06:48, a release on 8a07d9834: the pill went within
+/// three seconds of the file let go, and the frame stood on was white
+/// paper still, 33 seconds on — till another frame was stepped to. ↩️What
+/// was pinned was the pill and the store's word, and no test looked at the
+/// canvas.
+void main() {
+  opensTheEnginesScreens();
+  setUp(() => UnreadCelsReadAgain.byItself = true);
+  tearDown(() => UnreadCelsReadAgain.byItself = false);
+
+  const pill = ValueKey<String>('unread-cels-pill');
+  const fill = [0x30, 0x60, 0x90];
+  const under = LayerId('under-row');
+  const inked = FrameId('u1');
+
+  /// The default cut's drawing row over another of its kind, each one cel a
+  /// frame long at the first two frames.
+  Project fixture() {
+    final base = createDefaultProject();
+    final track = base.tracks.first;
+    final cut = track.cuts.first;
+    final row = cut.layers.firstWhere(layerAcceptsBrushInput);
+    Layer drawn(Layer layer, String name) => layer.copyWith(
+      frames: [
+        for (var at = 0; at < 2; at += 1)
+          Frame(id: FrameId('$name$at'), duration: 1),
+      ],
+      timeline: {
+        for (var at = 0; at < 2; at += 1)
+          at: TimelineExposure.drawing(FrameId('$name$at'), length: 1),
+      },
+    );
+    return base.copyWith(
+      tracks: [
+        track.copyWith(
+          cuts: [
+            cut.copyWith(
+              layers: [
+                for (final layer in cut.layers)
+                  if (layer.id == row.id) ...[
+                    drawn(layer.copyWith(id: under, name: 'Under'), 'u'),
+                    drawn(layer, 'o'),
+                  ] else
+                    layer,
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  EditorSessionManager sessionOf(WidgetTester tester) =>
+      tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).session;
+
+  BrushFrameKey keyOf(EditorSessionManager session, FrameId cel) =>
+      session.brushFrameKeyForCut(
+        session.requireActiveCut,
+        session.layers
+            .firstWhere((l) => l.frames.any((frame) => frame.id == cel))
+            .id,
+        cel,
+      );
+
+  /// A cel inked over the tile at the middle of its canvas.
+  BitmapSurface inkedLike(BitmapSurface like) => BitmapSurface(
+    canvasSize: like.canvasSize,
+    tileSize: like.tileSize,
+    tiles: {
+      TileCoord.fromPixel(
+        pixelX: like.canvasSize.width ~/ 2,
+        pixelY: like.canvasSize.height ~/ 2,
+        tileSize: like.tileSize,
+      ): BitmapTile(
+        size: like.tileSize,
+        pixels: Uint8List.fromList([
+          for (var at = 0; at < like.tileSize * like.tileSize; at += 1)
+            ...const [...fill, 0xFF],
+        ]),
+      ),
+    },
+  );
+
+  /// Whether the cel's ink is on the canvas, as the frame's own screen
+  /// shows it. ⛔Not off a shot of the window: it has none of what the
+  /// engine draws, so the ink was never in it, read or not (this file's
+  /// first cut, red for that alone).
+  Future<bool> inkOnScreen(WidgetTester tester) async {
+    final shot = await shotOfBox(
+      tester,
+      tester.renderObject<RenderBox>(
+        theFrameScreenIn(theFramesPicture(within: mainCanvasPanel())),
+      ),
+    );
+    var ink = 0;
+    for (var at = 0; at < shot.rgba.length; at += 4) {
+      if ([
+        for (var channel = 0; channel < 3; channel += 1)
+          (shot.rgba[at + channel] - fill[channel]).abs(),
+      ].every((apart) => apart < 8)) {
+        ink += 1;
+      }
+    }
+    return ink > 20;
+  }
+
+  /// Lends both clocks till the cel's ink is on the canvas: whether it came.
+  Future<bool> inkComesOnScreen(WidgetTester tester) async {
+    var shown = false;
+    for (var beat = 0; beat < 12 && !shown; beat += 1) {
+      await lendBothClocks(tester, rounds: 2);
+      await tester.pump();
+      shown = await inkOnScreen(tester);
+    }
+    return shown;
+  }
+
+  /// The app up standing on [row] at the first frame, the under row's
+  /// second cel parked in the run's room with its file away a moment (a
+  /// volume that blinked). Answers how to bring it back.
+  Future<void Function()> pump(WidgetTester tester, {required FrameId row}) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.binding.setSurfaceSize(const Size(1700, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(home: HomePage(initialProject: fixture())),
+    );
+    await tester.pumpAndSettle();
+    final session = sessionOf(tester);
+    session.selectLayer(keyOf(session, row).layerId);
+    session.selectFrameIndex(0);
+    await tester.pump();
+    final store = session.renderCaches.brushFrameStore;
+    final cel = keyOf(session, inked);
+    final like = session.pixelEditing.coordinator!.currentSurfaceOf(
+      keyOf(session, row),
+    );
+    parkCold(store, {cel: inkedLike(like)});
+    final park = File(store.bakedSnapshotForSave().cold[cel]!.filePath);
+    final away = park.renameSync('${park.path}.away');
+    void back() {
+      if (away.existsSync()) {
+        away.renameSync(park.path);
+      }
+    }
+
+    addTearDown(back);
+    await tester.pumpAndSettle();
+    return back;
+  }
+
+  /// [body] run with what the app reports collected: a picture whose file
+  /// is gone is the pictures' to tell ([CelUnreadableNow]) — anything else
+  /// reported fails.
+  Future<void> nothingElseThrows(Future<void> Function() body) async {
+    final told = <String>[];
+    final reported = FlutterError.onError;
+    FlutterError.onError = (details) {
+      if (details.exception is! CelUnreadableNow) {
+        told.add('${details.exception}');
+      }
+    };
+    try {
+      await body();
+    } finally {
+      FlutterError.onError = reported;
+    }
+    expect(told, isEmpty, reason: 'nothing else is reported');
+  }
+
+  for (final (stands, row) in const [
+    ('the row the canvas stands on', FrameId('u0')),
+    ('a row under the one it stands on', FrameId('o0')),
+  ]) {
+    testWidgets('⛔CONTROL: a picture of $stands that reads is on the canvas as '
+        'it is stepped to', (tester) async {
+      final back = await pump(tester, row: row);
+      back();
+      sessionOf(tester).selectFrameIndex(1);
+      await tester.pump();
+      expect(await inkComesOnScreen(tester), isTrue);
+      expect(find.byKey(pill), findsNothing);
+    });
+
+    for (final (reads, byTheApp) in const [
+      ('the app read it again', true),
+      ('another reader read it', false),
+    ]) {
+      testWidgets('🚨a picture of $stands that would not read is back on the '
+          'canvas once $reads, nothing stepped to', (tester) async {
+        final back = await pump(tester, row: row);
+        await nothingElseThrows(() async {
+          final session = sessionOf(tester);
+          session.selectFrameIndex(1);
+          await tester.pump();
+          expect(
+            await settleAsync(tester, () => nothingOnItsWay(tester)),
+            isTrue,
+            reason: 'LIVENESS: the frame without it stands',
+          );
+          await tester.pump();
+          expect(find.byKey(pill), findsOneWidget, reason: '⛔premise: asked');
+          expect(
+            await inkOnScreen(tester),
+            isFalse,
+            reason: '⛔premise: it would not read',
+          );
+
+          back();
+          final store = session.renderCaches.brushFrameStore;
+          final cel = keyOf(session, inked);
+          if (byTheApp) {
+            await tester.pump(const Duration(seconds: 2));
+          } else {
+            expect(store.bakedSurfaceOrNull(cel), isNotNull);
+          }
+          expect(
+            await settleAsync(tester, () => !store.isRefusedThisMoment(cel)),
+            isTrue,
+            reason: 'LIVENESS: it is read',
+          );
+          final shown = await inkComesOnScreen(tester);
+          expect(find.byKey(pill), findsNothing, reason: 'it reads');
+          expect(shown, isTrue, reason: 'the picture is back');
+        });
+      });
+    }
+  }
+}

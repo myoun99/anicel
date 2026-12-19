@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
@@ -29,6 +30,7 @@ import 'package:anicel/src/ui/playback/stacked_frame_picture.dart'
 import 'package:anicel/src/ui/quiet_turns.dart';
 
 import '../../helpers/cels_kept_in_a_file.dart';
+import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
@@ -645,6 +647,57 @@ void main() {
       reason: 'a was drawn on',
     );
     expect(pictures.partsToMake(at(0)), {pictures.keyOf(at(0))});
+  });
+
+  // 🔬검증/서피스 12-19 06:48 (card an-edit-can-start-from-an-empty-cel-
+  // when-its-room-file-misses-a-read): the file let go, the cel read two
+  // seconds on, and the frame stood on was white paper still.
+  testWidgets('🚨a frame given up on for a cel refused this moment is to come '
+      'again once that cel reads — and told of, its key the same', (
+    tester,
+  ) async {
+    final drawn = storeOf(['a', 'b']);
+    final store = BrushFrameStore();
+    parkCold(store, {
+      for (final cel in ['a', 'b'])
+        keyOf(cel): drawn.bakedSurfaceOrNull(keyOf(cel))!,
+    });
+    void Function() away(String cel) {
+      final park = File(
+        store.bakedSnapshotForSave().cold[keyOf(cel)]!.filePath,
+      );
+      final moved = park.renameSync('${park.path}.away');
+      return () => moved.renameSync(park.path);
+    }
+
+    final back = away('a');
+    final images = LayerFrameImageCache(frameStore: store);
+    addTearDown(images.dispose);
+    final pictures = picturesOf(images);
+    expect(store.bakedSurfaceOrNull(keyOf('a')), isNull);
+    expect(store.isRefusedThisMoment(keyOf('a')), isTrue, reason: '⛔premise');
+    final key = pictures.keyOf(at(0));
+    pictures
+      ..noteFailure(at(0))
+      // A frame of b alone, whose making threw for no cel of its own.
+      ..noteFailure(at(2));
+    await tester.pump();
+    var told = 0;
+    pictures.givenUpMoved.addListener(() => told += 1);
+    expect(pictures.gaveUpAt(key), isTrue);
+
+    back();
+    expect(store.bakedSurfaceOrNull(keyOf('a')), isNotNull);
+    await tester.pump();
+
+    expect(pictures.keyOf(at(0)), key, reason: 'the cel it was');
+    expect(pictures.standingOf(at(0)).state, PictureState.toCome);
+    expect(told, greaterThan(0), reason: 'who stands on it hears');
+    expect(
+      pictures.standingOf(at(2)).state,
+      PictureState.gaveUp,
+      reason: 'a frame no refused cel kept from being made is not let be',
+    );
   });
 
   // 🪶Card frame-panels-build-in-one-frame (2026-10-28): the storyboard's

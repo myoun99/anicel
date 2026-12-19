@@ -638,6 +638,12 @@ extension CelThatWouldNotReadDoors on BrushFrameEditingCoordinator {
   /// ([BrushFrameStore.readAgain]) — and its session seeded of what it
   /// read: true once it reads, an edit of it then starting from its
   /// picture; false where it still would not, nothing of it changed.
+  ///
+  /// ⛔A session that stands on what the store holds is left as it is
+  /// ([_sessionFor]): the app reads a cel again by itself within two
+  /// seconds (`UnreadCelsReadAgain`), and one stepped to and drawn on
+  /// meanwhile had its session begun anew under the hand, the steps it
+  /// kept to undo by dropped (read in the code, 12-19).
   Future<bool> readAgain(
     BrushFrameKey key, {
     CacheInvalidationSink? cacheInvalidationSink,
@@ -646,7 +652,7 @@ extension CelThatWouldNotReadDoors on BrushFrameEditingCoordinator {
       return false;
     }
     try {
-      _seedSession(key);
+      _sessionFor(key);
     } on CelUnreadableNow {
       return false;
     }
