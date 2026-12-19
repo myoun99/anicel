@@ -16,6 +16,7 @@ import 'package:anicel/src/native/engine_stamp_pictures.dart';
 import 'package:anicel/src/services/brush_stroke_commit_data.dart';
 import 'package:anicel/src/services/cut_piece_slot.dart';
 import 'package:anicel/src/services/last_stroke_slot.dart';
+import 'package:anicel/src/ui/session/outgoing_picture.dart';
 import 'package:anicel/src/ui/session/pixel_board.dart';
 
 /// What 확정 holds between strokes (confirm-button) — the pixels to lay
@@ -244,7 +245,7 @@ void main() {
       'reading none', () {
     final cut = CutPieceSlot();
     addTearDown(cut.dispose);
-    final board = PixelBoard();
+    final board = PixelBoard(OutgoingPicture());
     addTearDown(board.dispose);
     CutPiece pieceOf(BrushStampImage image) =>
         CutPiece(image: image, originLeft: 0, originTop: 0);

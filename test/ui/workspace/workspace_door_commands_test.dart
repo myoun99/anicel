@@ -14,6 +14,7 @@ void main() {
       openFiles: () {},
       openPhotos: () {},
       openCamera: () {},
+      openClipboard: () {},
       openFolder: () {},
       openHanded: (grants) => handed.add([for (final g in grants) g.path]),
     );
