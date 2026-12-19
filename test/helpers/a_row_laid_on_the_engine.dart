@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' show Rect;
 
 import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart' show PasteboardBounds;
@@ -95,26 +96,43 @@ Uint8List aRowLaidOnce(
   PlanPlugins? plugins,
   EngineTileLedger? ledger,
   Rect? paper,
+}) => rowsLaidOnce(
+  composite,
+  letters,
+  surface.canvasSize,
+  [
+    EngineTiles(
+      lineage: surface,
+      surface: surface,
+      placement: placement,
+      effects: effects,
+      keyedBy: keyedBy,
+      held: held,
+    ),
+  ],
+  plugins: plugins,
+  ledger: ledger,
+  paper: paper,
+);
+
+/// [rows] laid once over [canvas], bottom to top, as [aRowLaidOnce] lays
+/// one: one plan, as a round of a route's recording is.
+Uint8List rowsLaidOnce(
+  GpuComposite composite,
+  EngineLetters letters,
+  CanvasSize canvas,
+  List<EngineTiles> rows, {
+  PlanPlugins? plugins,
+  EngineTileLedger? ledger,
+  Rect? paper,
 }) {
-  final canvas = surface.canvasSize;
   final tiles = _ledgerOf(ledger);
   return tiles.held((hold) {
     final plan = GpuPlan(appGpuEngine);
     try {
       planCompositeTree(
         plan,
-        [
-          CompositeLeaf<EngineRow>(
-            EngineTiles(
-              lineage: surface,
-              surface: surface,
-              placement: placement,
-              effects: effects,
-              keyedBy: keyedBy,
-              held: held,
-            ),
-          ),
-        ],
+        [for (final row in rows) CompositeLeaf<EngineRow>(row)],
         hold: hold,
         paper: paper ?? canvas.canvasRect,
         letters: letters,

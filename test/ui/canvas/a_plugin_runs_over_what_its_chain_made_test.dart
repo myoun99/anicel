@@ -11,6 +11,7 @@ import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
+import 'package:anicel/src/native/composite_tree_plan.dart' show EngineTiles;
 import 'package:anicel/src/native/engine_letters.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/native/plan_plugins.dart' show PlanPlugins;
@@ -484,26 +485,24 @@ void main() {
     final right = ShiftingFxPlugin(by: 2);
     final steps = [plugin(left), plugin(right)];
     var rounds = 0;
-    late List<List<int>> leftRow;
-    late List<List<int>> rightRow;
+    late List<List<int>> row;
 
     await FxPluginStages.recordedThrough(() {
       rounds += 1;
-      leftRow = rowOf(
-        aRowLaidOnce(
+      row = rowOf(
+        rowsLaidOnce(
           composite,
           letters,
-          source(),
-          [steps.first],
-          plugins: waiting(),
-        ),
-      );
-      rightRow = rowOf(
-        aRowLaidOnce(
-          composite,
-          letters,
-          source(),
-          [steps.last],
+          const CanvasSize(width: width, height: height),
+          [
+            for (final step in steps)
+              if (source() case final surface)
+                EngineTiles(
+                  lineage: surface,
+                  surface: surface,
+                  effects: [step],
+                ),
+          ],
           plugins: waiting(),
         ),
       );
@@ -511,8 +510,11 @@ void main() {
 
     expect(rounds, 2, reason: 'one round to meet them, one to lay them');
     expect((left.renders, right.renders), (1, 1));
-    expect(leftRow[1], red);
-    expect(rightRow[2], red);
+    expect(
+      row.sublist(0, 3),
+      [clear, red, red],
+      reason: 'each moved its own row, by one and by two',
+    );
   });
 
   test('a plugin that fails is laid as if off, and asked no more', () async {

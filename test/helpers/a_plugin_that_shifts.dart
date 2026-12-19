@@ -228,11 +228,16 @@ final class ShiftingFxPlugin implements FxPluginRunner {
     this.fails = false,
     this.reachFails = false,
     this.readsTheMoment = true,
+    this.answersOnce,
   });
 
   final int? by;
   final bool fails;
   final bool reachFails;
+
+  /// What its answer waits for, if anything: a device's plug-in's comes once
+  /// the GPU has run it, turns of the app's later.
+  final Future<void> Function()? answersOnce;
   int renders = 0;
   final List<({int left, int top, int width, int height})> inputs = [];
   late Uint8List lastInput;
@@ -270,6 +275,7 @@ final class ShiftingFxPlugin implements FxPluginRunner {
     lastValues = values;
     lastLayers = fxPluginInputRows(input);
     lastMoment = moment;
+    await answersOnce?.call();
     if (fails) {
       return null;
     }
