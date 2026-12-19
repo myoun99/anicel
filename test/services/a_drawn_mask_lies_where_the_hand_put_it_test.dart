@@ -69,10 +69,8 @@ void main() {
     ).single;
     expect(cut.mode, MaskMode.intersect);
     expect(cut.inverted, isTrue);
-    expect(
-      [cut.feather, cut.featherReach, cut.opacity, cut.expansion],
-      [24, 12, 0.4, -6.5],
-    );
+    expect([cut.feather, cut.opacity, cut.expansion], [24, 0.4, -6.5]);
+    expect(cut.featherReach, closeTo(28.704398340249, 1e-9));
     expectAt(cut.outline.center, at(-20, 30));
     expect(
       [cut.outline.width, cut.outline.height, cut.outline.rotation],

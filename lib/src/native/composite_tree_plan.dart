@@ -599,8 +599,8 @@ class _TreePlan {
   }
 
   /// [mask]'s picture ([EngineMaskPlates]) laid at [opacity], its edge
-  /// faded by the app's one Gaussian ([GaussianBlur]): half its feather
-  /// inside its outline and half out.
+  /// faded by the app's one Gaussian ([GaussianBlur]), as far as its
+  /// feather reaches ([MaskCut.featherReach]).
   void _plate(MaskCut mask, GuideTransform? toOwn, {int opacity = 65535}) {
     final reach = mask.featherReach;
     final within = _boardOf(reach.ceil());
