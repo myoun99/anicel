@@ -133,6 +133,37 @@ void main() {
     expect(await traceOfARun(tester, up: false), isNull);
   });
 
+  testWidgets('a hand dragging the playhead along the ruler writes each '
+      'move as it is asked for and stood on, and the frames drawn — and '
+      'nothing once it lets go', (tester) async {
+    MeasurementMode.debugWindow.value = true;
+    final session = await pumpTimelineHost(tester, project());
+    session.selectCut(const CutId('cut'));
+    await tester.pumpAndSettle();
+    session.frameScrub.scrubFrameIndex(5);
+    await tester.pump();
+    session.frameScrub.scrubFrameIndex(9);
+    await tester.pump();
+    session.frameScrub.commitFrameScrub();
+    final atRelease = PlayheadTrace.debugGathered;
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(PlayheadTrace.debugGathered, atRelease, reason: 'let go');
+    MeasurementMode.debugWindow.value = false;
+
+    final lines = [
+      for (final line in traceFile().readAsLinesSync()) line.split('\t'),
+    ];
+    expect(
+      [
+        for (final [kind, ...rest] in lines)
+          if (kind == 'H') (rest[1], rest[2]),
+      ],
+      [('5', '0'), ('5', '1'), ('9', '0'), ('9', '1')],
+      reason: 'no screen shows the cut here: the playhead waits for none',
+    );
+    expect(lines.where((line) => line.first == 'F'), isNotEmpty);
+  });
+
   // 🔬검증/메인PC 12-17: the stack's pin asks its paints be turned away
   // none — green with the counting gone, a pin of nothing standing empty.
   testWidgets('a paint handed in with the window down is counted turned '
@@ -153,8 +184,14 @@ void main() {
   // the frames waiting on them — went unread: each mutant below was green.
   group('what a window up gathers is written once, and kept no longer than '
       'it is asked for', () {
-    PlayheadNow playing() =>
-        (playing: true, head: 0, cutFrame: 0, whole: true, dropped: 0);
+    PlayheadNow playing() => (
+      playing: true,
+      dragged: false,
+      head: 0,
+      cutFrame: 0,
+      whole: true,
+      dropped: 0,
+    );
     var number = 0;
     setUp(() {
       number = 0;

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../debug/playhead_trace.dart';
 import 'playback_rig.dart';
 import 'active_cut_controllers.dart';
 import 'session_roles.dart';
@@ -218,11 +219,13 @@ class FrameScrub {
       // warms; per-move warms would only thrash the scheduler's ordering.
       _changes.warmActiveCut();
     }
+    PlayheadTrace.dragged(frameIndex, stood: false);
     _moves.moveTo(frameIndex, () => _scrubbedTo(frameIndex));
   }
 
   /// [scrubFrameIndex] as it lands.
   void _scrubbedTo(int frameIndex) {
+    PlayheadTrace.dragged(frameIndex, stood: true);
     if (frameIndex != _controllers.timelineController.currentFrameIndex) {
       _walkOff();
       _standTheCursorAt(frameIndex);
