@@ -304,6 +304,76 @@ void main() {
     );
   });
 
+  testWidgets('a range is worked on though no cel was stood on since the '
+      'file opened (card a-folder-stood-on-at-open-lifts-nothing)', (
+    tester,
+  ) async {
+    final project = projectWithACel();
+    final track = project.tracks.first;
+    final cut = track.cuts.first;
+    final row = cut.layers.firstWhere(layerAcceptsBrushInput);
+    // A cut opens on its first row: one that is hidden, and so takes no
+    // stroke.
+    final hidden = row.copyWith(id: const LayerId('hidden'), isVisible: false);
+    await tester.binding.setSurfaceSize(const Size(1700, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(
+          initialProject: project.copyWith(
+            tracks: [
+              track.copyWith(
+                cuts: [
+                  cut.copyWith(layers: [hidden, ...cut.layers]),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final session = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .session;
+    expect(session.activeLayerId, hidden.id, reason: '⛔premise');
+    expect(
+      session.editingCanvas.activeBrushEditorSelection,
+      isNull,
+      reason: '⛔premise: no cel to draw on',
+    );
+    inkEveryCel(session);
+
+    session.frameRangeSelection.value = TimelineFrameRangeSelection(
+      layerId: row.id,
+      startIndex: 0,
+      endIndexExclusive: 2,
+    );
+    await tester.pump();
+
+    expect(pixelVerbsOf(session).canRunPixelVerb, isTrue);
+    pixelVerbsOf(session).pixelVerbStep(CelPixelVerb.clearPixels).step();
+    await tester.pumpAndSettle();
+    expect(
+      [
+        for (final frame in row.frames)
+          session.pixelEditing.coordinator!
+              .currentSurfaceOf(
+                session.brushFrameKeyForCut(
+                  session.requireActiveCut,
+                  row.id,
+                  frame.id,
+                ),
+              )
+              .tileAt(TileCoord(x: 0, y: 0))
+              ?.hasInk ??
+              false,
+      ],
+      [false, false, true],
+      reason: 'the range\'s two cels are cleared, the third is not',
+    );
+  });
+
   testWidgets('the buttons dim rather than the press throwing when no canvas '
       'coordinator has been published', (tester) async {
     final session = await pump(tester);

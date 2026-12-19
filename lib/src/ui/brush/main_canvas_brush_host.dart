@@ -9,9 +9,14 @@ import '../canvas/stroke_in_flight.dart';
 
 import '../../models/app_input_settings.dart';
 import '../../models/layer_effect.dart';
+import '../../models/cut_id.dart';
+import '../../models/frame_id.dart';
+import '../../models/layer_id.dart';
+import '../../models/project_id.dart';
+import '../../models/track_id.dart';
 import '../../models/brush_dab.dart';
 import '../../models/brush_frame_key.dart';
-import '../playback/playback_frame_painter.dart';
+
 import '../../models/brush_history_policy.dart';
 import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
@@ -48,7 +53,7 @@ import 'transform_tool_options.dart';
 import 'brush_tool_state.dart';
 import 'brush_edit_cache_invalidation_sink.dart';
 import 'brush_canvas_defaults.dart';
-import '../effective_device_pixel_ratio.dart';
+
 import '../session/pixel_verb_preview.dart';
 
 /// Production main-canvas Brush host for HomePage integration.
@@ -66,7 +71,7 @@ class MainCanvasBrushHost extends StatefulWidget {
     this.guides,
     this.frameStore,
     this.cacheInvalidationSink,
-    this.onCoordinatorChanged,
+    this.onCoordinatorMade,
     this.onEditDoor,
     this.historyManager,
     this.viewport,
@@ -133,7 +138,7 @@ class MainCanvasBrushHost extends StatefulWidget {
     this.onPressNeedsCel,
     this.markMakesItsOwnCel,
     this.onStrokeNeedsCel,
-    this.standingFrameKeyOf,
+
     this.onAutoFrameSettled,
     this.takeStrokePrefixCommand,
     this.rowAcceptsStrokes = true,
@@ -164,8 +169,9 @@ class MainCanvasBrushHost extends StatefulWidget {
   /// playback caches hear about stroke edits); defaults to a local recorder.
   final CacheInvalidationSink? cacheInvalidationSink;
 
-  /// 🚨Called when the live editing coordinator appears or is replaced, so a
-  /// verb pressed OUTSIDE the canvas can act on the cels it owns.
+  /// 🚨Called with the live editing coordinator as the canvas is built, so a
+  /// verb pressed OUTSIDE the canvas can act on the cels it owns — whatever
+  /// the playhead stands on ([_MainCanvasBrushHostState._coordinator]).
   ///
   /// The PIXEL verbs (색 변환 · 픽셀 비우기) are pressed on the TIMELINE and
   /// write cel surfaces, and every surface write goes through this
@@ -177,11 +183,11 @@ class MainCanvasBrushHost extends StatefulWidget {
   /// session already owns `BrushFrameStore` and this host already takes it
   /// back as an injection, so 「the session holds the shared brush state」 is
   /// an existing fact rather than a new one.
-  final ValueChanged<BrushFrameEditingCoordinator?>? onCoordinatorChanged;
+  final ValueChanged<BrushFrameEditingCoordinator>? onCoordinatorMade;
 
   /// The door every edit of the published coordinator's cels asks first
   /// (`_anEditMayBegin`), published with it — for the pixel verbs pressed
-  /// on the timeline, for the reason [onCoordinatorChanged] gives.
+  /// on the timeline, for the reason [onCoordinatorMade] gives.
   final ValueChanged<bool Function(Iterable<BrushFrameKey> cels)>?
   onEditDoor;
 
@@ -426,15 +432,6 @@ class MainCanvasBrushHost extends StatefulWidget {
   /// its tool question.
   final bool Function()? onStrokeNeedsCel;
 
-  /// 🚨F-171 — where the editing stack STANDS before any cel exists: the
-  /// cel the next press would make (`AutoFrameForStroke.frameIdForNextCel`).
-  ///
-  /// Asked when there is no editing stack and nothing under the playhead to
-  /// key one to, so the editing view is mounted — and hears the press — from
-  /// the first frame on, exactly as it does on any other empty cell. Null
-  /// leaves the blank canvas standing in, as it does for a host that makes
-  /// no cels.
-  final BrushFrameKey? Function()? standingFrameKeyOf;
 
   /// Settles a block [onPressNeedsCel] made that no stroke claimed
   /// (I-10). Safe in either order against the stroke's own take.
@@ -507,7 +504,39 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
       widget.frameStore ?? BrushFrameStore();
 
   late List<BrushFrameKey> _frameKeys = _resolveFrameKeys();
-  BrushFrameEditingCoordinator? _coordinator;
+
+  /// 🚨THE EDITING STACK IS THERE AS LONG AS THE CANVAS IS, whatever the
+  /// playhead stands on: on a cel it edits that one, and with none under it
+  /// it stands where it last stood, or [_nowhere] — and the view over it
+  /// stands down ([BrushCanvasPanel.celEditable]). What a verb reaches is
+  /// the verb's own cels, not the one the stack stands on: a range's, a
+  /// folder's, a paste's.
+  ///
+  /// ↩️It was made at the first cel stood on, and everything that asked for
+  /// it took its absence for an answer. 🗣️F-171 (유저): 「그 가장 처음
+  /// 상태만 선이 안그어짐 … 다른 규칙 두지말고 법 완벽통일」 gave an empty
+  /// row a stack standing on the cel a press would make there, which the
+  /// session was not handed; a file opened on a folder, the camera or the
+  /// V row still had none, and nothing was lifted off the folder and no
+  /// pixel verb ran on the timeline till a drawing row was stood on once
+  /// (card a-folder-stood-on-at-open-lifts-nothing, 2026-12-19).
+  late final BrushFrameEditingCoordinator _coordinator =
+      BrushFrameEditingCoordinator(
+        initialFrameKey: widget.resolvedActiveFrameKey ?? _nowhere,
+        frameStore: _frameStore,
+        sessionStore: BrushFrameEditSessionStore(canvasSize: widget.canvasSize),
+        historyPolicy: const BrushHistoryPolicy(),
+      );
+
+  /// No cel of any project: where the stack stands till the first is under
+  /// the playhead.
+  static const BrushFrameKey _nowhere = BrushFrameKey(
+    projectId: ProjectId(''),
+    trackId: TrackId(''),
+    cutId: CutId(''),
+    layerId: LayerId(''),
+    frameId: FrameId(''),
+  );
 
   /// 🚨WHETHER AN EDIT OF [cels] MAY BEGIN — the one question every edit's
   /// entrance asks as it begins ([BrushCanvasPanel.anEditMayBegin]), of
@@ -521,12 +550,8 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
   /// (`_EditorCanvasAreaState._strokeNeedsCel`), so nothing of the edit
   /// shows before the answer.
   bool _anEditMayBegin(Iterable<BrushFrameKey> cels) {
-    final coordinator = _coordinator;
-    if (coordinator == null) {
-      return true;
-    }
     final misses = {
-      for (final cel in cels) cel: ?coordinator.whyAnEditOfItIsRefused(cel),
+      for (final cel in cels) cel: ?_coordinator.whyAnEditOfItIsRefused(cel),
     };
     if (misses.isEmpty) {
       return true;
@@ -537,7 +562,7 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
       unawaited(
         _askOfTheUnreadCels(
           UnreadCelsOfAnEdit(
-            coordinator,
+            _coordinator,
             misses,
             cacheInvalidationSink: _cacheInvalidationSink,
             history: widget.historyManager,
@@ -569,6 +594,8 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
   void initState() {
     super.initState();
     _selectResolvedFrame();
+    widget.onCoordinatorMade?.call(_coordinator);
+    widget.onEditDoor?.call(_anEditMayBegin);
   }
 
   @override
@@ -583,9 +610,9 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
       // are never touched (the old global resize clipped them).
       final cutId = _frameKeys.isNotEmpty ? _frameKeys.first.cutId : null;
       if (cutId != null) {
-        _coordinator?.resizeCanvas(widget.canvasSize, cutId: cutId);
+        _coordinator.resizeCanvas(widget.canvasSize, cutId: cutId);
       } else {
-        _coordinator?.adoptCanvasSize(widget.canvasSize);
+        _coordinator.adoptCanvasSize(widget.canvasSize);
       }
     }
     _selectResolvedFrame();
@@ -593,7 +620,6 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
 
   @override
   Widget build(BuildContext context) {
-    final coordinator = _coordinator;
     // 🚨H19 (유저 2026-08-23): 「**서있는 곳이 fx행이면 현재 있는 레이어의
     // 그림이 사라짐.** 대체 이딴규칙 누가만드는거지?」
     //
@@ -609,17 +635,12 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
     // on an fx row blanked artwork that exists. They are separate now: the
     // CEL question decides what is PAINTED, the ROW question decides what a
     // press may DO.
-    final hasCelUnderPlayhead = _frameKeys.isNotEmpty && coordinator != null;
-    // The blank canvas is for having NO COORDINATOR — a project where
-    // nothing has been drawn yet, so the panel has no editing stack to
-    // show. It is deliberately NOT the answer to "the playhead is on an
-    // empty frame": that used to swap the whole interactive canvas for a
-    // blank box on every flip that crossed a block, mounting and
-    // unmounting the editing view per step. The frame's emptiness travels
-    // as `celEditable` now, and the view stands down in place.
-    final contentOverride =
-        widget.contentOverride ??
-        (coordinator == null ? _blankCanvasContent : null);
+    //
+    // ↩️A blank canvas stood in for the view on an empty frame — mounting
+    // and unmounting the editing view on every flip that crossed a block —
+    // and then where nothing had been drawn yet. The frame's emptiness
+    // travels as `celEditable`, and the view stands down in place.
+    final hasCelUnderPlayhead = _frameKeys.isNotEmpty;
 
     // ⛔Nothing wraps the panel CONDITIONALLY here. A [ValueKey] holds
     // identity only under the SAME parent, so a wrapper that came and went
@@ -647,18 +668,14 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
         percent: settings.zoomCeiling,
         child: panel!,
       ),
-      child: _buildPanel(coordinator, hasCelUnderPlayhead, contentOverride),
+      child: _buildPanel(hasCelUnderPlayhead),
     );
   }
 
-  Widget _buildPanel(
-    BrushFrameEditingCoordinator? coordinator,
-    bool hasCelUnderPlayhead,
-    Widget Function(BuildContext, CanvasViewport)? contentOverride,
-  ) {
+  Widget _buildPanel(bool hasCelUnderPlayhead) {
     return BrushCanvasPanel(
       key: const ValueKey<String>('main-canvas-brush-host'),
-      coordinator: coordinator,
+      coordinator: _coordinator,
       celEditable: hasCelUnderPlayhead,
       // H19: the row question, carried separately — the pixel verbs still
       // refuse on a property lane, the artwork still shows.
@@ -691,7 +708,7 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
       interactiveContentOpacity: widget.interactiveContentOpacity,
       interactiveContentPose: widget.interactiveContentPose,
       activeSourceEffects: widget.activeSourceEffects,
-      contentOverride: contentOverride,
+      contentOverride: widget.contentOverride,
       toolInputEnabled: widget.toolInputEnabled,
       fitFocusRect: widget.fitFocusRect,
       autoFrame: widget.autoFrame,
@@ -744,29 +761,6 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
     );
   }
 
-  Widget _blankCanvasContent(BuildContext context, CanvasViewport viewport) {
-    // With an underlay the paper AND the layers below the active one are
-    // already painted underneath — drawing another opaque paper here buried
-    // them (the "artwork exists but the canvas shows blank paper" bug
-    // whenever the active layer had no frame at the playhead). Only the
-    // standalone case paints its own paper.
-    if (widget.viewportUnderlayBuilder != null) {
-      return const SizedBox.expand(
-        key: ValueKey<String>('main-canvas-brush-host-blank-canvas'),
-      );
-    }
-    return CustomPaint(
-      key: const ValueKey<String>('main-canvas-brush-host-blank-canvas'),
-      painter: PlaybackFramePainter(
-        canvasSize: widget.canvasSize,
-        viewport: viewport,
-        // The pan-phase snap's device grid — the blank-canvas paper must
-        // sit exactly where the editing stack's paper lands.
-        devicePixelRatio: EffectiveDevicePixelRatio.of(context),
-      ),
-      child: const SizedBox.expand(),
-    );
-  }
 
   List<BrushFrameKey> _resolveFrameKeys() {
     final explicitKeys = widget.availableFrameKeys;
@@ -783,60 +777,10 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
     return List<BrushFrameKey>.unmodifiable([...explicitKeys, activeKey]);
   }
 
+  /// Stands the stack on the cel under the playhead, where one is.
   void _selectResolvedFrame() {
-    if (_frameKeys.isEmpty) {
-      _standWithoutACel();
-      return;
+    if (widget.resolvedActiveFrameKey case final key?) {
+      _coordinator.selectFrame(key);
     }
-    final activeKey = widget.resolvedActiveFrameKey ?? _frameKeys.first;
-    final coordinator = _coordinator;
-    if (coordinator == null) {
-      final made = _createCoordinator(initialFrameKey: activeKey);
-      _coordinator = made;
-      _publish(made);
-      return;
-    }
-    coordinator.selectFrame(activeKey);
-    _publish(coordinator);
-  }
-
-  /// 🚨F-171: with no stack and no cel, the stack STANDS on the cel the
-  /// next press would make, so the editing view is there to hear it. A
-  /// standing stack touches no frame (only [BrushFrameEditingCoordinator.
-  /// selectFrame] does) and is not handed to the session until it stands on
-  /// a real cel — until then there is nothing the session's verbs could act
-  /// on.
-  void _standWithoutACel() {
-    if (_coordinator != null) {
-      return;
-    }
-    final key = widget.standingFrameKeyOf?.call();
-    if (key != null) {
-      _coordinator = _createCoordinator(initialFrameKey: key);
-    }
-  }
-
-  /// Hands the stack to the session the first time it stands on a cel.
-  void _publish(BrushFrameEditingCoordinator coordinator) {
-    if (identical(_published, coordinator)) {
-      return;
-    }
-    _published = coordinator;
-    widget.onCoordinatorChanged?.call(coordinator);
-    widget.onEditDoor?.call(_anEditMayBegin);
-  }
-
-  /// The stack the session was last handed — see [_publish].
-  BrushFrameEditingCoordinator? _published;
-
-  BrushFrameEditingCoordinator _createCoordinator({
-    required BrushFrameKey initialFrameKey,
-  }) {
-    return BrushFrameEditingCoordinator(
-      initialFrameKey: initialFrameKey,
-      frameStore: _frameStore,
-      sessionStore: BrushFrameEditSessionStore(canvasSize: widget.canvasSize),
-      historyPolicy: const BrushHistoryPolicy(),
-    );
   }
 }

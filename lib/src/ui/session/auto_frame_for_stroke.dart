@@ -284,21 +284,13 @@ class AutoFrameForStroke {
         );
   }
 
-  /// 🚨F-171 — THE CEL A PRESS ON [layerId] WOULD MAKE, named before it
-  /// exists.
+  /// THE CEL A PRESS ON [layerId] WOULD MAKE, named before it exists: a
+  /// conte picture's pen draws under it ([conteCelFor]), and the press makes
+  /// exactly this cel.
   ///
-  /// 유저 (F-171): 「앱의 초기값 상태에서 프레임 자동생성 버튼 누르고 선
-  /// 그으면 그 가장 처음 상태만 선이 안그어짐. 블록은 생기는데. … 다른 규칙
-  /// 두지말고 법 완벽통일」.
-  ///
-  /// The canvas can only draw a press it heard, and it hears a press only
-  /// while its editing view is mounted — which needs an editing stack keyed
-  /// to a cel. Before anything was ever drawn there is no cel to key it to,
-  /// so the host stands the stack on THIS name, and the press makes exactly
-  /// this cel: the view that heard the press is already standing on it.
-  /// ↩️Until then the host fell back to a blank canvas, and the one press
-  /// made before any stack existed made its block and drew nothing — the
-  /// exception I-10 wrote down instead of closing.
+  /// ↩️The canvas stood its editing stack on it too (F-171), until the stack
+  /// was there whatever it stood on (`_MainCanvasBrushHostState
+  /// ._coordinator`).
   FrameId frameIdForNextCel(LayerId layerId) =>
       _nextCel.putIfAbsent(layerId, () => _frameIds.mintFrameId(layerId));
 

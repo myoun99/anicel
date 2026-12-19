@@ -11,9 +11,10 @@ import '../../services/brush_frame_editing_coordinator.dart';
 /// either a ROLE, a SIBLING it takes by constructor, or code that moves INTO
 /// the collaborator」. `PixelVerbs` takes it, the canvas fills it in.
 ///
-/// 🚨Null before the canvas has built one — a fresh project, a gap parking,
-/// a test that mounts the timeline alone. Every pixel verb asks, and the
-/// buttons dim rather than the press throwing.
+/// 🚨Null only where no canvas has been built — a test that mounts the
+/// timeline alone: the canvas makes one as it is built, whatever the
+/// playhead stands on (`MainCanvasBrushHost`). Every pixel verb asks, and
+/// the buttons dim rather than the press throwing.
 class PixelEditing {
   /// The live editing coordinator, published by the canvas host.
   BrushFrameEditingCoordinator? coordinator;
