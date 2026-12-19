@@ -133,9 +133,9 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
 
-      expect(itemOf(tester, 'none').checked, isTrue);
+      expect(itemOf(tester, 'none').selected, isTrue);
       for (final other in const ['c', 'a']) {
-        expect(itemOf(tester, 'row-$other').checked, isFalse, reason: other);
+        expect(itemOf(tester, 'row-$other').selected, isFalse, reason: other);
       }
       expect(entry('row-b'), findsNothing, reason: 'never through itself');
       expect(
@@ -177,8 +177,8 @@ void main() {
       session.redo();
       await tester.pumpAndSettle();
       await openList(tester, 'a');
-      expect(itemOf(tester, 'row-b').checked, isTrue);
-      expect(itemOf(tester, 'none').checked, isFalse);
+      expect(itemOf(tester, 'row-b').selected, isTrue);
+      expect(itemOf(tester, 'none').selected, isFalse);
       await tester.tap(entry('none'));
       await tester.pumpAndSettle();
       expect(matteOf(session, 'a'), isNull);

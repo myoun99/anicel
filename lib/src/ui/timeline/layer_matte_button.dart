@@ -64,11 +64,14 @@ final class LayerMatteDrag {
 /// The list a row's matte button opens: no matte, the rows that can lend
 /// one, how it cuts and which side of it stays.
 ///
-/// 🗣️fx-masks-and-mattes-Q4 (유저 2026-12-19): 「그림대로 만든다」 — the
-/// drawing's rows wear the app's dot, which of them is the matte's lit, and
+/// 🗣️fx-masks-and-mattes-Q4 (유저 2026-12-19): 「그림대로 만든다」, and
 /// 「ae처럼 그 마스크버튼 안에 스샷에있는 마스크 알파 에서 루미넌스? 로
 /// 바꾸는버튼이나 매트 반전버튼 두면 좋을듯?」: the last two, out while the
 /// row has no matte to read.
+///
+/// The matte's own row is told by its colour, as the current one of every
+/// list is ([PanelFlyoutItem.selected]). ⛔Not by the dot the drawing gave
+/// each: the dot is a toggle's.
 List<PanelFlyoutEntry> layerMatteEntries(
   LayerId row, {
   required String keyPrefix,
@@ -76,23 +79,21 @@ List<PanelFlyoutEntry> layerMatteEntries(
 }) {
   final strings = AppText.strings;
   final matte = hands.matteOf(row);
+  final rows = hands.rowsFor(row);
   final key = '$keyPrefix-layer-matte';
   return [
     PanelFlyoutHeader(strings.railMatte),
-    PanelFlyoutItem(
-      keyValue: '$key-none',
-      label: strings.commonNone,
-      checked: matte == null,
-      onSelected: () => hands.pick(row, null),
+    ...<Layer?>[null, ...rows].asFlyoutValueChoices(
+      current: matte == null ? null : rows.byId(matte.row),
+      choiceOf: (lent) => lent == null
+          ? PanelFlyoutChoice(key: '$key-none', label: strings.commonNone)
+          : PanelFlyoutChoice(
+              key: '$key-row-${lent.id}',
+              label: lent.name,
+              icon: layerKindIcon(lent.kind),
+            ),
+      onPicked: (lent) => hands.pick(row, lent?.id),
     ),
-    for (final lent in hands.rowsFor(row))
-      PanelFlyoutItem(
-        keyValue: '$key-row-${lent.id}',
-        label: lent.name,
-        icon: layerKindIcon(lent.kind),
-        checked: matte?.row == lent.id,
-        onSelected: () => hands.pick(row, lent.id),
-      ),
     const PanelFlyoutDivider(),
     (false, true).asFlyoutSwitch(
       keyValue: '$key-luminance',
