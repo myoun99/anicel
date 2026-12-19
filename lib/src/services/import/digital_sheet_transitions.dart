@@ -4,6 +4,12 @@ import 'dart:math' as math;
 import '../../models/camera_instruction.dart';
 import '../../models/track_transitions.dart' show transitionSpanOfEvent;
 import '../../models/transition_geometry.dart';
+import 'digital_sheet_cameraworks.dart' show CameraworksRead;
+
+/// A cut where it stands on its track, and the track's transition [row].
+typedef CutOnItsTrack = (
+  {Map<int, InstructionEvent> row, int cutStart, int cutEnd}
+);
 
 /// Where a cut stands on its track with a sheet on it ([cutUnderSheet]).
 typedef CutUnderSheet = ({
@@ -15,10 +21,9 @@ typedef CutUnderSheet = ({
   int head,
 });
 
-/// How long a cut is whose sheet runs [duration] frames, [transitions] (the
-/// sheet's, on its own frames) with it, and where on the track its sheet
-/// begins. [handles] are the のりしろ the cut draws now; [cutStart] is its
-/// place.
+/// How long [cut] is whose sheet runs [duration] frames and says [words],
+/// and where on the track its sheet begins. [handles] are the のりしろ the
+/// cut draws now.
 ///
 /// A sheet runs every frame its cut is DRAWN for — the のりしろ an O.L asks
 /// of either side with its conte (`SheetSources.drawnFrameCount`) — and a
@@ -32,19 +37,17 @@ typedef CutUnderSheet = ({
 /// O.L stands over its cuts' boundary by its middle, as the conte counts
 /// one ([CutTransitionHandles]); one as long as the one there is the one
 /// there.
-CutUnderSheet cutUnderSheet({
+CutUnderSheet cutUnderSheet(
+  CutOnItsTrack cut,
+  CameraworksRead words, {
   required int duration,
-  required SplayTreeMap<int, InstructionEvent> transitions,
   required CutTransitionHandles handles,
-  required int cutStart,
-  required CameraInstructionSet vocabulary,
-  required Map<int, InstructionEvent> row,
-  required int cutEnd,
 }) {
+  final CameraworksRead(:transitions, :vocabulary) = words;
   if (transitions.isEmpty) {
     return (length: math.max(1, duration), head: handles.head);
   }
-  int? lengthOver(int boundary) => _spansOf(row, vocabulary)
+  int? lengthOver(int boundary) => _spansOf(cut.row, vocabulary)
       .where(
         (span) =>
             transitionSidesOf(span.mark) == TransitionSides.both &&
@@ -59,31 +62,30 @@ CutUnderSheet cutUnderSheet({
   final first = transitions[0];
   final head = first == null || !crosses(first)
       ? 0
-      : first.length == lengthOver(cutStart)
+      : first.length == lengthOver(cut.cutStart)
       ? handles.head
-      : math.min(first.length ~/ 2, cutStart);
+      : math.min(first.length ~/ 2, cut.cutStart);
   final last = transitions.entries.last;
   final tail =
       !crosses(last.value) || last.key + last.value.length != duration
       ? 0
-      : last.value.length == lengthOver(cutEnd)
+      : last.value.length == lengthOver(cut.cutEnd)
       ? handles.tail
       : last.value.length - last.value.length ~/ 2;
   return (length: math.max(1, duration - head - tail), head: head);
 }
 
-/// [row], a track's transitions, with a sheet's [transitions] as the ones of
-/// the cut standing from [cutStart] to [cutEnd] — the sheet's first frame
-/// [head] before it — and every other cut's as they were. A span that is
-/// there already is let be, its markers with it.
+/// The transition row [cut] is under with the screen changes of [words] as
+/// the cut's — the sheet's first frame [head] before it — and every other
+/// cut's as they were. A span that is there already is let be, its markers
+/// with it.
 SplayTreeMap<int, InstructionEvent> rowWithSheetTransitions(
-  Map<int, InstructionEvent> row,
-  SplayTreeMap<int, InstructionEvent> transitions, {
-  required int cutStart,
-  required int cutEnd,
+  CutOnItsTrack cut,
+  CameraworksRead words, {
   required int head,
-  required CameraInstructionSet vocabulary,
 }) {
+  final CutOnItsTrack(:row, :cutStart, :cutEnd) = cut;
+  final CameraworksRead(:transitions, :vocabulary) = words;
   final laid = SplayTreeMap<int, InstructionEvent>.of(row);
   if (transitions.isEmpty) {
     return laid;

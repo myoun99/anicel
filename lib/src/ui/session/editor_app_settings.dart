@@ -297,13 +297,11 @@ class EditorAppSettings {
 
   /// The LIVE value lives app-wide on [SheetLayingSettings.settings] — the
   /// import window offers it; the session only restores/persists.
-  Future<void> _restoreSheetLayingSettings() async {
-    await _restore(
-      SheetLayingSettings.settings,
-      _sheetLayingSettingsStore?.load,
-      const SheetLayingSettings(),
-    );
-  }
+  Future<void> _restoreSheetLayingSettings() => _restore(
+    SheetLayingSettings.settings,
+    _sheetLayingSettingsStore?.load,
+    const SheetLayingSettings(),
+  );
 
   void setSheetLayingSettings(SheetLayingSettings settings) => _publish(
     SheetLayingSettings.settings,

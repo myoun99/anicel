@@ -18,8 +18,23 @@ abstract base class _RowsOfTheirOwn {
   /// The files the rows came in, each once.
   Iterable<String> get files => {for (final key in keys) fileOf(key)};
 
-  /// [key]'s row as the table lists it, from its file of [modified] day.
-  ImportFileRow tableRow(String key, String modified);
+  /// What [key]'s row is listed as: its name, and the extension of a file
+  /// that is one row.
+  ({String name, String extension}) listedAs(String key);
+
+  /// [key]'s row as the table lists it, from its file of [modified] day: it
+  /// is no file, so it has no size and no pixels.
+  ImportFileRow tableRow(String key, String modified) {
+    final (:name, :extension) = listedAs(key);
+    return ImportFileRow(
+      path: key,
+      name: name,
+      extension: extension,
+      modified: modified,
+      size: '',
+      resolution: '',
+    );
+  }
 
   /// The answers the [column] column asks [key]'s row — none where it is a
   /// dash on it.

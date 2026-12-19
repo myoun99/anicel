@@ -159,8 +159,8 @@ class DigitalSheetLaying {
         scene: sheet.scene.isEmpty ? null : sheet.scene,
       );
     final head = _layLengthAndTransitions(sheet, cutId, words);
-    for (final (block, columns) in _blocksSaid(sheet)) {
-      _layCels(columns, block, sheet, cutId, brought);
+    for (final said in _blocksSaid(sheet)) {
+      _layCels(said, sheet, cutId, brought);
     }
     _layBooks(sheet, cutId);
     _layMemo(sheet.memo, cutId);
@@ -204,6 +204,12 @@ class DigitalSheetLaying {
     ),
   );
 
+  CutOnItsTrack _onItsTrack(CutPosition at) => (
+    row: at.track.transitionLayer.instructions,
+    cutStart: at.startFrame,
+    cutEnd: at.startFrame + at.cut.duration,
+  );
+
   CameraworksRead _readCameraworks(DigitalSheet sheet, CutId cutId) {
     final at = _positionOf(cutId);
     final handles = _handlesOf(at);
@@ -212,18 +218,20 @@ class DigitalSheetLaying {
     return readCameraworks(
       sheet.cameraworks,
       duration: sheet.duration,
-      canvas: at.cut.canvasSize,
-      frame: project.cameraSize,
-      camera: at.cut.camera,
       vocabulary: project.cameraInstructions,
-      neighbours: (
-        before:
-            handles.head > 0 ||
-            at.cutIndex > 0 && at.cut.leadingGapFrames == 0,
-        after:
-            handles.tail > 0 ||
-            at.cutIndex + 1 < cuts.length &&
-                cuts[at.cutIndex + 1].leadingGapFrames == 0,
+      cut: (
+        canvas: at.cut.canvasSize,
+        camera: at.cut.camera,
+        frame: project.cameraSize,
+        neighbours: (
+          before:
+              handles.head > 0 ||
+              at.cutIndex > 0 && at.cut.leadingGapFrames == 0,
+          after:
+              handles.tail > 0 ||
+              at.cutIndex + 1 < cuts.length &&
+                  cuts[at.cutIndex + 1].leadingGapFrames == 0,
+        ),
       ),
     );
   }
@@ -238,13 +246,10 @@ class DigitalSheetLaying {
   ) {
     final before = _positionOf(cutId);
     final under = cutUnderSheet(
+      _onItsTrack(before),
+      words,
       duration: sheet.duration,
-      transitions: words.transitions,
       handles: _handlesOf(before),
-      cutStart: before.startFrame,
-      cutEnd: before.startFrame + before.cut.duration,
-      row: before.track.transitionLayer.instructions,
-      vocabulary: words.vocabulary,
     );
     if (under.length != before.cut.duration) {
       _project.cutCommandCoordinator.commitCutDurationDrag(
@@ -257,12 +262,9 @@ class DigitalSheetLaying {
     final row = after.track.transitionLayer;
     final laid = row.copyWith(
       instructions: rowWithSheetTransitions(
-        row.instructions,
-        words.transitions,
-        cutStart: after.startFrame,
-        cutEnd: after.startFrame + after.cut.duration,
+        _onItsTrack(after),
+        words,
         head: under.head,
-        vocabulary: words.vocabulary,
       ),
     );
     if (laid != row) {
@@ -279,12 +281,12 @@ class DigitalSheetLaying {
   }
 
   void _layCels(
-    List<DigitalSheetCelRow> columns,
-    DigitalSheetBlock block,
+    (DigitalSheetBlock, List<DigitalSheetCelRow>) said,
     DigitalSheet sheet,
     CutId cutId,
     Set<LayerId> brought,
   ) {
+    final (block, columns) = said;
     final cut = _positionOf(cutId).cut;
     final laid = layCelColumns(
       columns,
@@ -317,8 +319,7 @@ class DigitalSheetLaying {
   void _layBooks(DigitalSheet sheet, CutId cutId) {
     final cut = _positionOf(cutId).cut;
     final laid = layBooks(
-      sheet.books,
-      columns: sheet.action ?? const [],
+      sheet,
       marked: SheetSources.of(cut: cut).actionBooks,
       layers: cut.layers,
       nextLayerId: _layerIds.mint,
@@ -461,8 +462,7 @@ class DigitalSheetLaying {
       final laid = laySheetLines(
         before,
         lines,
-        start: start,
-        duration: sheet.duration,
+        over: (start: start, end: start + sheet.duration),
         nextFrameId: () => _frameIds.mintFrameId(before.id),
       );
       lost.addAll(laid.soundsLost);
@@ -480,5 +480,4 @@ class DigitalSheetLaying {
     }
     return lost;
   }
-
 }

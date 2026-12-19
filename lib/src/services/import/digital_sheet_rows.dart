@@ -12,7 +12,7 @@ import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
 import '../../models/new_row_placement.dart';
 import '../../models/sheet_sources.dart'
-    show SheetBook, SheetBooks, sheetBookNameOf, sheetBookTag;
+    show SheetBooks, sheetBookNameOf, sheetBookTag;
 import '../../models/timeline_exposure.dart';
 import '../../models/timeline_repeat.dart';
 import 'digital_sheet_reader.dart' show celsOnSheetOf;
@@ -168,9 +168,9 @@ List<Layer> layCelColumns(
   return laid;
 }
 
-/// [layers] with a row for each of a sheet's [books] they have none for: a
+/// [layers] with a row for each of [sheet]'s books they have none for: a
 /// 美術 row of no picture, by the book's name, standing over the column the
-/// sheet marks it over — [columns], its ACTION block.
+/// sheet marks it over, in its ACTION block.
 ///
 /// A book is there where a picture row prints as it does, or is named it
 /// ([sheetBookNameOf]), and every book of a tag the cut's own sheet prints
@@ -179,8 +179,7 @@ List<Layer> layCelColumns(
 /// 🗣️(판단 = 관제, 유저가 맡김 2026-12-20): books are in the first version.
 /// Clip Studio has none to follow: an XDTS has no place for one.
 List<Layer> layBooks(
-  List<SheetBook> books, {
-  required List<DigitalSheetCelRow> columns,
+  DigitalSheet sheet, {
   required List<SheetBooks> marked,
   required List<Layer> layers,
   required LayerId Function() nextLayerId,
@@ -193,11 +192,12 @@ List<Layer> layBooks(
   };
   final rowOf = {
     for (final MapEntry(key: index, value: row) in rowsByName([
-      for (final column in columns) column.name,
+      for (final column in sheet.action ?? const <DigitalSheetCelRow>[])
+        column.name,
     ], layers.where(DigitalSheetBlock.action.holds)).entries)
       index: row.id,
   };
-  for (final (:boundary, :label) in books) {
+  for (final (:boundary, :label) in sheet.books) {
     if (printed.contains(label)) {
       continue;
     }

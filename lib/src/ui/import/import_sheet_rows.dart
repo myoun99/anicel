@@ -82,15 +82,11 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
   String fileOf(String key) => _rows[key]!.path;
 
   @override
-  ImportFileRow tableRow(String key, String modified) {
+  ({String name, String extension}) listedAs(String key) {
     final held = _rows[key]!;
-    return ImportFileRow(
-      path: key,
+    return (
       name: held.name,
       extension: mediaFileNameParts(held.path).extension,
-      modified: modified,
-      size: '',
-      resolution: '',
     );
   }
 

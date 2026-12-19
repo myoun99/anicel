@@ -126,17 +126,8 @@ final class _SettingsRowsOfTheWindow extends _RowsOfTheirOwn {
   /// The setting by its name — a row of the file, as a folder's are, so no
   /// extension of its own.
   @override
-  ImportFileRow tableRow(String key, String modified) {
-    final held = _rows[key]!;
-    return ImportFileRow(
-      path: key,
-      name: held.row.label(AppText.strings),
-      extension: '',
-      modified: modified,
-      size: '',
-      resolution: '',
-    );
-  }
+  ({String name, String extension}) listedAs(String key) =>
+      (name: _rows[key]!.row.label(AppText.strings), extension: '');
 
   @override
   String fileOf(String key) => _rows[key]!.path;

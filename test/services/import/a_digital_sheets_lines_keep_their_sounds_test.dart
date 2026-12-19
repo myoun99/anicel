@@ -45,8 +45,7 @@ void main() {
     return laySheetLines(
       row,
       lines,
-      start: 100,
-      duration: 48,
+      over: (start: 100, end: 148),
       nextFrameId: () => FrameId('new${made += 1}'),
     );
   }

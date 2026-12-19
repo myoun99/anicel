@@ -1511,7 +1511,21 @@ void main() {
   /// strength a mask's plate is laid through.
   /// 🔬`clean_code_diff` over the folder's lane names those five added and
   /// nothing gone.
-  const wideSignatures = 491;
+  ///
+  /// 491 → 493 on 2026-12-20, two named (a digital timesheet comes in and
+  /// goes out whole): `layCelColumns` (nine) lays a
+  /// sheet's columns on the rows of their names — the columns and the block
+  /// they are of, the cut's rows and those that came in with the sheet, how
+  /// long the cut plays and how long it is drawn, the mark an unnamed
+  /// drawing wears, and what makes a row's id and a frame's.
+  /// `digitalSheetCameraworks` (seven) is the ONE camerawork field of both
+  /// formats: the cut, the frame its camera looks through, its transition
+  /// row, its directions, the sheet's length, and the two ways a format
+  /// writes — an event, and one of the Toei's words. 🔬`clean_code_diff`
+  /// over master (`2d24278c8`) names those two added and nothing
+  /// gone. ⛔Not bundled to fit: what did travel together is one value now
+  /// (the cut a camerawork is read for, a cut on its track's row).
+  const wideSignatures = 493;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -2666,7 +2680,15 @@ void main() {
   /// other class. ⛔Not split to fit: a rail's headings are one list in the
   /// columns' order, and the folded row is told every column its panel
   /// shows.
-  const longClasses = 103;
+  ///
+  /// ⚠️103 → 104 on 2026-12-20, ONE name: `EditorAppSettings` crossed
+  /// (600 → 622) when how a digital timesheet is laid came to be kept (card
+  /// a-digital-timesheet-comes-in-and-goes-out-whole): an app setting more,
+  /// with what each has there — its store, its restore, its setter.
+  /// 🔬`clean_code_diff` against the lane's base (`520462ffc`) names this
+  /// one and no other class. ⛔Not split to fit: the object is the stores
+  /// and the one path into them.
+  const longClasses = 104;
 
   late CleanCodeScan scan;
   setUpAll(() {

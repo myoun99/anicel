@@ -55,9 +55,8 @@ List<DigitalSheetCameraworkTrack> digitalSheetCameraworks(
           cut,
           moves,
           cameraSize: cameraSize,
-          duration: duration,
           written: written,
-        ),
+        ).where((frame) => frame.frame < duration),
       ),
     if (transitions != null && transitions.instructions.isNotEmpty)
       rowOf(transitions),
@@ -77,17 +76,12 @@ Iterable<DigitalSheetFrame> _cameraFrames(
   Cut cut,
   List<CameraMove> moves, {
   required CanvasSize cameraSize,
-  required int duration,
   required String Function(String term) written,
 }) sync* {
   final starts = {for (final move in moves) move.from};
   for (final move in moves) {
     final end = starts.contains(move.to) ? move.to : move.to + 1;
-    for (
-      var frame = move.from;
-      frame < end && frame < duration;
-      frame += 1
-    ) {
+    for (var frame = move.from; frame < end; frame += 1) {
       yield (
         frame: frame,
         values: [

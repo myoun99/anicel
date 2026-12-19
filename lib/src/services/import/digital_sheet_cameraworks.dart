@@ -48,6 +48,18 @@ enum _CameraSaid {
   moves,
 }
 
+/// The cut a sheet's cameraworks are read for.
+typedef CameraworkCut = ({
+  CanvasSize canvas,
+  CutCamera camera,
+
+  /// The project's camera frame.
+  CanvasSize frame,
+
+  /// Whether its track has a cut beside it, for an O.L to cross into.
+  ({bool before, bool after}) neighbours,
+});
+
 /// [rows] read into what each of a cut's rows takes.
 ///
 /// 🗣️유저 2026-12-19: 「카메라 지시는 PAN같은 카메라 지시면 카메라레이어에
@@ -57,20 +69,17 @@ enum _CameraSaid {
 /// camera row writes its name itself ([cameraMoves]), so no direction says
 /// it again but one whose words that name would lose; ones that stand
 /// somewhere put the camera there and stay a direction. The five screen
-/// changes are the transition row's — an O.L only where [neighbours] has
-/// the cut it crosses into.
+/// changes are the transition row's — an O.L only where there is the cut it
+/// crosses into.
 ///
-/// [canvas] and [camera] are the cut's, [frame] the project's camera frame;
 /// [duration] is the sheet's.
 CameraworksRead readCameraworks(
   List<DigitalSheetCameraRow> rows, {
   required int duration,
-  required CanvasSize canvas,
-  required CanvasSize frame,
-  required CutCamera camera,
+  required CameraworkCut cut,
   required CameraInstructionSet vocabulary,
-  required ({bool before, bool after}) neighbours,
 }) {
+  final CameraworkCut(:canvas, :camera, :frame, :neighbours) = cut;
   final words = DigitalSheetWords(vocabulary);
   final numbers = _CameraNumbers([
     for (final row in rows) ...row.works,

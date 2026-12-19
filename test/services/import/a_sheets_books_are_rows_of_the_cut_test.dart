@@ -45,12 +45,16 @@ void main() {
   List<Layer> laid(List<SheetBook> books, List<Layer> layers) {
     var made = 0;
     return layBooks(
-      books,
-      columns: const <DigitalSheetCelRow>[
-        (name: 'A', cels: []),
-        (name: 'B', cels: []),
-        (name: 'C', cels: []),
-      ],
+      DigitalSheet(
+        cut: '',
+        duration: 24,
+        books: books,
+        action: const <DigitalSheetCelRow>[
+          (name: 'A', cels: []),
+          (name: 'B', cels: []),
+          (name: 'C', cels: []),
+        ],
+      ),
       marked: sheetBooksOf(layers),
       layers: layers,
       nextLayerId: () => LayerId('made-${made += 1}'),

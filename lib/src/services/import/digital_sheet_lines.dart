@@ -18,10 +18,10 @@ typedef SheetLinesLaid = ({
   List<String> soundsLost,
 });
 
-/// [row], an SE row of a track, with [lines] over the [duration] frames from
-/// [start] on — both on the track's own axis — and nothing else there: what
-/// a sheet's dialog column says of one cut. What lies outside stays, a
-/// sound that comes in from the cut before keeping the part before.
+/// [row], an SE row of a track, with [lines] over the frames of [over] — on
+/// the track's own axis — and nothing else there: what a sheet's dialog
+/// column says of one cut. What lies outside stays, a sound that comes in
+/// from the cut before keeping the part before.
 ///
 /// 🚨A LINE THAT IS THERE ALREADY IS NOT LAID AGAIN, SO IT KEEPS ITS SOUND.
 /// A sheet holds a line's words and no file: a block as long, where the
@@ -32,11 +32,10 @@ typedef SheetLinesLaid = ({
 SheetLinesLaid laySheetLines(
   Layer row,
   List<DigitalSheetLine> lines, {
-  required int start,
-  required int duration,
+  required ({int start, int end}) over,
   required FrameId Function() nextFrameId,
 }) {
-  final end = start + duration;
+  final (:start, :end) = over;
   final there = [
     for (final MapEntry(key: at, value: exposure)
         in ghostFreeTimeline(row).entries)

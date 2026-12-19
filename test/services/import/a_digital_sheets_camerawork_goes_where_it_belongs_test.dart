@@ -73,11 +73,13 @@ void main() {
   }) => readCameraworks(
     [(name: 'CAM1', works: works)],
     duration: duration,
-    canvas: canvas,
-    frame: frame,
-    camera: camera ?? CutCamera.empty(),
     vocabulary: vocabulary ?? CameraInstructionSet.standard,
-    neighbours: neighbours,
+    cut: (
+      canvas: canvas,
+      camera: camera ?? CutCamera.empty(),
+      frame: frame,
+      neighbours: neighbours,
+    ),
   );
 
   Map<int, InstructionEvent> directions(CameraworksRead read) =>
