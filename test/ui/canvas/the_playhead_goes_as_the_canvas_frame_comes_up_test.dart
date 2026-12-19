@@ -9,6 +9,7 @@ import 'package:anicel/src/native/screen_texture.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart'
     show standingPicturesOf;
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+import 'package:anicel/src/ui/canvas/shown_with_the_picture.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/engine_screen_texture.dart'
@@ -164,6 +165,36 @@ void main() {
     expect(cursors.canvas.screen?.standUp, same(cursors.stand));
     expect(cursors.cutFrame.value, 5);
     expect(cursors.waitsForThePicture.value, isFalse);
+    await drain(tester);
+  });
+
+  testWidgets('what Flutter lays over the canvas waits with it: what lies on '
+      'the canvas, and the row\'s box over the tools', (tester) async {
+    final session = await aCanvas(tester);
+
+    expect(
+      [
+        for (final over in tester.widgetList<ShownWithThePicture>(
+          find.byType(ShownWithThePicture),
+        ))
+          over.waits,
+      ],
+      List.filled(2, same(session.playheadCursors.waitsForThePicture)),
+    );
+    await drain(tester);
+  });
+
+  testWidgets('a canvas asked to draw again after it has painted has its '
+      'frame on its way till it paints', (tester) async {
+    final session = await aCanvas(tester);
+    final screen = session.playheadCursors.canvas.screen!;
+    expect(screen.isOnItsWay, isFalse, reason: '⛔premise');
+
+    (screen as RenderObject).markNeedsPaint();
+    expect(screen.isOnItsWay, isTrue);
+
+    await tester.pump();
+    expect(screen.isOnItsWay, isFalse);
     await drain(tester);
   });
 

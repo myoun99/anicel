@@ -27,6 +27,7 @@ import 'package:anicel/src/services/playback/frame_demand.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
 import 'package:anicel/src/ui/playback/engine_frame_picture_store.dart';
+import 'package:anicel/src/ui/canvas/frame_on_canvas.dart' show CanvasStand;
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/frame_wait_mark.dart';
@@ -104,6 +105,7 @@ FramePictureView standingOn(
   CanvasSize? cutAtCanvas,
   bool carriesTheOverlays = false,
   CanvasViewport? panelsView,
+  CanvasStand? stood,
 }) => FramePictureView(
   key: key,
   run: run,
@@ -117,6 +119,7 @@ FramePictureView standingOn(
   cutAtCanvas: cutAtCanvas,
   carriesTheOverlays: carriesTheOverlays,
   panelsView: panelsView,
+  stood: stood,
 );
 
 /// The frame's own picture where a canvas stands on it or plays it — under

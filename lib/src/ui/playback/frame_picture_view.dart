@@ -2816,7 +2816,6 @@ class _RenderFrameScreen extends RenderBox
     _paintedForIt = true;
     if (drawAsked) {
       _refused = refused;
-      _stood?.canvas.moved();
     }
     _tellTheTrace();
     if (_seen.ownUp) {

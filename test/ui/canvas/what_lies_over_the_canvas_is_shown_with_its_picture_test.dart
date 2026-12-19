@@ -35,10 +35,8 @@ void main() {
     );
   }
 
-  /// Two marks of [colour] over a canvas that [waits]: one painted in the
-  /// overlay's own layer, one in a layer of its own under it — which paints
-  /// itself, whatever is asked above it.
-  Widget marks(Color colour, ValueListenable<bool> waits) => Directionality(
+  /// [lies] over a canvas that [waits].
+  Widget over(ValueListenable<bool> waits, Widget lies) => Directionality(
     textDirection: TextDirection.ltr,
     child: Align(
       alignment: Alignment.topLeft,
@@ -47,20 +45,23 @@ void main() {
         child: SizedBox(
           width: 40,
           height: 20,
-          child: ShownWithThePicture(
-            waits: waits,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: ColoredBox(color: colour)),
-                Expanded(
-                  child: RepaintBoundary(child: ColoredBox(color: colour)),
-                ),
-              ],
-            ),
-          ),
+          child: ShownWithThePicture(waits: waits, child: lies),
         ),
       ),
+    ),
+  );
+
+  /// Two marks of [colour] over a canvas that [waits]: one painted in the
+  /// overlay's own layer, one in a layer of its own under it — which paints
+  /// itself, whatever is asked above it.
+  Widget marks(Color colour, ValueListenable<bool> waits) => over(
+    waits,
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: ColoredBox(color: colour)),
+        Expanded(child: RepaintBoundary(child: ColoredBox(color: colour))),
+      ],
     ),
   );
 
@@ -101,6 +102,39 @@ void main() {
 
     expect(await shownAt(tester, left), blue);
     expect(await shownAt(tester, right), blue);
+
+    await tester.pumpWidget(marks(red, waits));
+    expect(await shownAt(tester, left), blue, reason: 'shown, it is held');
+    expect(await shownAt(tester, right), blue, reason: 'shown, it is held');
+  });
+
+  testWidgets('what went while the picture was on its way is gone in the '
+      'frame the wait ends', (tester) async {
+    final waits = ValueNotifier(false);
+    addTearDown(waits.dispose);
+    await tester.pumpWidget(marks(red, waits));
+    waits.value = true;
+    await tester.pumpWidget(over(waits, const SizedBox.expand()));
+    expect(await shownAt(tester, left), red, reason: '⛔premise: held');
+
+    waits.value = false;
+    await tester.pump();
+
+    expect(await shownAt(tester, left), const Color(0x00000000));
+    expect(await shownAt(tester, right), const Color(0x00000000));
+  });
+
+  testWidgets('a wait that ends asks the app for the frame that shows it', (
+    tester,
+  ) async {
+    final waits = ValueNotifier(true);
+    addTearDown(waits.dispose);
+    await tester.pumpWidget(marks(red, waits));
+    expect(tester.binding.hasScheduledFrame, isFalse, reason: '⛔premise');
+
+    waits.value = false;
+
+    expect(tester.binding.hasScheduledFrame, isTrue);
   });
 
   testWidgets('another canvas to wait for is heard in the place of the one '

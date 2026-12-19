@@ -133,6 +133,11 @@ void main() {
     );
     expect(overlay.debugNeedsPaint, isFalse, reason: 'fixture: painted');
     session.frameScrub.scrubGlobalFrame(first.duration + 4);
+    expect(
+      _sheetPlayheadFrame(tester),
+      3,
+      reason: 'the frame the canvas shows still, whatever paints the row',
+    );
     // ↩️Asked at once till D7-2-Q4 (유저 2026-12-19, `FrameOnCanvas`): the
     // canvas shows the frame the cursor went to in the app's frame after,
     // and the row goes with it.

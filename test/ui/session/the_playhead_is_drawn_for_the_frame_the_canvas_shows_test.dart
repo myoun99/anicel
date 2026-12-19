@@ -10,22 +10,11 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_coverage.dart' show TimelineBlockEdge;
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
-import 'package:anicel/src/ui/canvas/frame_on_canvas.dart';
+import 'package:anicel/src/ui/canvas/frame_on_canvas.dart' show FrameOnCanvas;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/playhead_cursors.dart';
 
-/// The canvas's screen, and the test its canvas and its GPU: what it is
-/// handed and what is up are the test's to say.
-final class _AScreen implements CanvasFrameScreen {
-  @override
-  Object? standHanded;
-
-  @override
-  Object? standUp;
-
-  @override
-  bool isOnItsWay = false;
-}
+import '../../helpers/a_canvas_whose_frame_is_told.dart';
 
 /// 🚨★★★THE PLAYHEAD IS DRAWN FOR THE FRAME THE CANVAS SHOWS
 /// ([PlayheadCursors], [FrameOnCanvas]).
@@ -75,14 +64,6 @@ void main() {
     return session..selectCut(a);
   }
 
-  /// [session] with the canvas's screen showing the frame it stands on.
-  _AScreen aCanvasOf(EditorSessionManager session) {
-    final screen = _AScreen()
-      ..standHanded = session.playheadCursors.stand
-      ..standUp = session.playheadCursors.stand;
-    session.playheadCursors.canvas.shownOn(screen);
-    return screen;
-  }
 
   void goes(EditorSessionManager session, int frame) =>
       session.frameScrub.scrubFrameIndex(frame);
@@ -92,7 +73,7 @@ void main() {
   Future<void> aFrame(
     WidgetTester tester,
     EditorSessionManager session,
-    _AScreen screen, {
+    AScreenToldOf screen, {
     bool handed = true,
     bool drawing = true,
   }) async {
@@ -109,7 +90,7 @@ void main() {
   /// or with another still [toCome].
   void up(
     EditorSessionManager session,
-    _AScreen screen,
+    AScreenToldOf screen,
     PlayheadStand stand, {
     bool toCome = false,
   }) {
@@ -131,7 +112,7 @@ void main() {
 
   testWidgets('so it does with a canvas that shows no frame', (tester) async {
     final session = aSession();
-    aCanvasOf(session).standUp = null;
+    aCanvasToldOf(session).standUp = null;
 
     goes(session, 5);
 
@@ -141,7 +122,7 @@ void main() {
   testWidgets('🚨it goes as the picture of the frame goes up — on every '
       'axis, and what lies over the canvas with it', (tester) async {
     final session = aSession();
-    final screen = aCanvasOf(session);
+    final screen = aCanvasToldOf(session);
     final cursors = session.playheadCursors;
 
     goes(session, 5);
@@ -168,7 +149,7 @@ void main() {
   testWidgets('🚨under a hand that never stops it is drawn for each picture '
       'that comes up, one behind', (tester) async {
     final session = aSession();
-    final screen = aCanvasOf(session);
+    final screen = aCanvasToldOf(session);
     final cursors = session.playheadCursors;
     final drawn = <int>[];
 
@@ -187,10 +168,26 @@ void main() {
     expect(cursors.waitsForThePicture.value, isTrue);
   });
 
+  testWidgets('a frame passed over, its picture never up, is waited for no '
+      'more once one after it is', (tester) async {
+    final session = aSession();
+    final screen = aCanvasToldOf(session);
+    final cursors = session.playheadCursors;
+
+    goes(session, 1);
+    await aFrame(tester, session, screen);
+    goes(session, 2);
+    await aFrame(tester, session, screen);
+    up(session, screen, cursors.stand);
+
+    expect(cursors.cutFrame.value, 2);
+    expect(cursors.waitsForThePicture.value, isFalse);
+  });
+
   testWidgets('back on the frame that is up with another on its way, it '
       'goes with each as it comes', (tester) async {
     final session = aSession();
-    final screen = aCanvasOf(session);
+    final screen = aCanvasToldOf(session);
     final cursors = session.playheadCursors;
 
     goes(session, 5);
@@ -209,7 +206,7 @@ void main() {
   testWidgets('a frame the canvas draws nothing for, its picture the one '
       'up, is gone to once the canvas has been handed it', (tester) async {
     final session = aSession();
-    final screen = aCanvasOf(session);
+    final screen = aCanvasToldOf(session);
 
     goes(session, 5);
     await aFrame(tester, session, screen, drawing: false);
@@ -220,7 +217,7 @@ void main() {
   testWidgets('⛔a canvas that goes nowhere holds nothing past the frame it '
       'was not handed', (tester) async {
     final session = aSession();
-    final screen = aCanvasOf(session);
+    final screen = aCanvasToldOf(session);
 
     goes(session, 5);
     await aFrame(tester, session, screen, handed: false);
@@ -231,7 +228,7 @@ void main() {
   testWidgets('a film that stands till the frame asked for is whole holds it '
       'there', (tester) async {
     final session = aSession();
-    final screen = aCanvasOf(session);
+    final screen = aCanvasToldOf(session);
     final cursors = session.playheadCursors;
 
     goes(session, 5);
@@ -246,9 +243,9 @@ void main() {
   testWidgets('the screen gone, it goes at once; one gone after another has '
       'taken its place says nothing', (tester) async {
     final session = aSession();
-    final first = aCanvasOf(session);
+    final first = aCanvasToldOf(session);
     final cursors = session.playheadCursors;
-    final second = _AScreen()
+    final second = AScreenToldOf()
       ..standHanded = cursors.stand
       ..standUp = cursors.stand;
 
@@ -267,7 +264,7 @@ void main() {
   ) async {
     final session = aSession();
     goes(session, 7);
-    final screen = aCanvasOf(session);
+    final screen = aCanvasToldOf(session);
     final cursors = session.playheadCursors;
 
     session.selectCut(b);
@@ -288,7 +285,7 @@ void main() {
       'frame moves it at once', (tester) async {
     final session = aSession()..selectCut(b);
     goes(session, 3);
-    aCanvasOf(session);
+    aCanvasToldOf(session);
     expect(session.playheadCursors.trackFrame.value, 27, reason: '⛔premise');
 
     session.edgeDrag

@@ -35,6 +35,7 @@ import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart'
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/ui/canvas/frame_on_canvas.dart';
 import 'package:anicel/src/ui/media/viewer_page_loading.dart';
 import 'package:anicel/src/ui/playback/engine_frame_picture_store.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
@@ -49,6 +50,7 @@ import 'package:gpu_engine/gpu_engine.dart'
     show GpuComposite, debugKernelsCompiledHere;
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/a_canvas_whose_frame_is_told.dart';
 import '../../helpers/a_plugin_that_shifts.dart';
 import '../../helpers/a_shown_surface.dart';
 import '../../helpers/an_effect_sampled.dart';
@@ -286,6 +288,7 @@ void main() {
     bool penOnABlankCel = false,
     bool parked = false,
     bool justOpened = false,
+    CanvasStand Function()? stood,
   }) async {
     final cels = BrushFrameStore();
     keepInAFile(cels, {
@@ -393,6 +396,7 @@ void main() {
                   floatOverlay: null,
                   liftedRows: const {},
                 ),
+                stood: stood?.call(),
               ),
       ),
     );
@@ -1501,19 +1505,29 @@ void main() {
     final screen = GlobalKey();
     final store = StoreLayingNothing(tools: () async => tools);
     await itsToolsOpen(tester, store);
+    final canvas = FrameOnCanvas();
+    addTearDown(canvas.dispose);
+    Object playhead = 'before';
     final (store: _, picture: _, overlay: _, :handAnew) = await standOn(
       tester,
       screen,
       inAFolder(const []),
       laidBy: store,
+      stood: () => (canvas: canvas, stand: playhead),
     );
     await tester.pump();
     final before = await shotOf(tester, screen);
     expect(onlyTheScreen(before), isFalse, reason: '⛔premise: it is shown');
 
+    playhead = 'after';
     await handAnew(inAFolder([blurs]));
 
     expect(differences(before, await shotOf(tester, screen)), isEmpty);
+    expect(
+      standsOn(canvas),
+      ('before', onItsWay: true),
+      reason: 'and the playhead with it (D7-2-Q4, `FrameOnCanvas`)',
+    );
     expect(
       await settleAsync(
         tester,
@@ -1523,6 +1537,7 @@ void main() {
       isTrue,
       reason: 'LIVENESS: the frame handed is shown once they are compiled',
     );
+    expect(standsOn(canvas), ('after', onItsWay: false));
     expect(debugKernelsCompiledHere, built);
     await tester.pumpWidget(const SizedBox());
   });
