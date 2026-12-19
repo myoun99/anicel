@@ -263,6 +263,7 @@ check "cargo builds there with no incremental cache" \
 # while another has waited, waits behind it — the one waiting tries again
 # only seconds later, and the folder was free for whoever tried first.
 : > "$LOG"
+: > "$TMP/second.err"
 rm -f "$GO"
 (cd "$STAGE" && FAKE_UNTIL="$GO" bash tool/cargo_turn.sh first) 2>/dev/null &
 until_it grep -q '^start' "$LOG"
