@@ -70,6 +70,10 @@ Future<void> _pump(
       height: _height,
     );
 
+/// How many images have been made and let go of since a test began to count.
+int _made = 0;
+int _gone = 0;
+
 const _red = Color(0xFFE53935);
 const _blue = Color(0xFF1E88E5);
 const _green = Color(0xFF43A047);
@@ -936,6 +940,63 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     expect(StillRaster.census, isEmpty);
     expect(StillRaster.censusBytes, 0);
+  });
+
+  group('an image thrown away', () {
+    /// The images made and not let go of since the test began.
+    int held() => _made - _gone;
+
+    setUp(() {
+      _made = _gone = 0;
+      ui.Image.onCreate = (_) => _made += 1;
+      ui.Image.onDispose = (_) => _gone += 1;
+      addTearDown(() {
+        ui.Image.onCreate = null;
+        ui.Image.onDispose = null;
+      });
+    });
+
+    /// A region standing still on its image, then changed: the frame that
+    /// threw the image away made.
+    Future<RenderStillRaster> changed(WidgetTester tester) async {
+      await _pump(tester, _box());
+      await _untilImage(tester);
+      final region = _region(tester);
+      expect(held(), 1, reason: '⛔premise: it stands on its one image');
+      await _pump(tester, _box(color: _blue));
+      expect(region.debugDrawnFromImage, isFalse, reason: '⛔premise');
+      return region;
+    }
+
+    testWidgets('is held through the frames the region moves in, and let go '
+        'of as the next is taken', (tester) async {
+      final region = await changed(tester);
+      final bytes = region.rasterBytes;
+      expect(_gone, 0);
+      expect(bytes, greaterThan(0), reason: 'held, it is counted');
+      await _pump(tester, _box());
+      expect(_gone, 0);
+
+      await _untilImage(tester);
+      expect(region.debugCaptureCount, 2, reason: '⛔premise: the next');
+      expect((_made, _gone), (2, 1));
+      expect(region.rasterBytes, bytes, reason: 'the one image');
+    });
+
+    testWidgets('is let go of at once where the region is turned off', (
+      tester,
+    ) async {
+      final region = await changed(tester);
+      region.enabled = false;
+      expect(held(), 0);
+      expect(region.rasterBytes, 0);
+    });
+
+    testWidgets('goes with the region taken down', (tester) async {
+      await changed(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(held(), 0);
+    });
   });
 
   testWidgets('a nested boundary that repaints shows in the next frame', (

@@ -337,8 +337,11 @@ class RenderStillRaster extends RenderProxyBox
   @visibleForTesting
   Offset? get debugGridShift => _layer?._strata?.fit.shift;
 
-  /// What the region's image holds, in bytes — zero while it paints.
-  int get rasterBytes => _layer?._strata?.bytes ?? 0;
+  /// What the region's images hold, in bytes: the one it is drawn from, and
+  /// the one thrown away last till it is let go of
+  /// ([_StillLayer._thrownAway]).
+  int get rasterBytes =>
+      (_layer?._strata?.bytes ?? 0) + (_layer?._thrownAway?.bytes ?? 0);
 
   _StillLayer? get _layer => layer as _StillLayer?;
 
@@ -367,7 +370,7 @@ class RenderStillRaster extends RenderProxyBox
   void detach() {
     StillRaster.census.remove(this);
     MeasurementMode.showRepaints.removeListener(_restart);
-    _layer?._drop();
+    _layer?._letGo();
     super.detach();
   }
 
@@ -383,7 +386,7 @@ class RenderStillRaster extends RenderProxyBox
   void drawAgainOnTheNewScreen() => _restart();
 
   void _restart() {
-    _layer?._drop();
+    _layer?._letGo();
     markNeedsPaint();
   }
 
@@ -479,6 +482,20 @@ class _StillLayer extends TickSceneLayer {
   _Strata? _strata;
   List<Object?>? _imageSignature;
 
+  /// The strata thrown away last ([_drop]), let go of as the next are taken
+  /// ([_capture]).
+  ///
+  /// 🚨NOT IN THE FRAME THAT THROWS THEM AWAY (card zoom-present-waits-half-
+  /// the-launches): that frame is the hand's — a notch of the wheel, a press
+  /// — and the driver gives a texture's memory back behind a lock, on which
+  /// the same frame's own draws wait. The next are taken once the region
+  /// stands still, and drawing them is work of the raster thread's that no
+  /// frame waits for. 🔬The Surface, 120 Hz, the conte zoomed by a notch
+  /// every 1.2 s (12-20): 38 of the 39 stacks read while a present took over
+  /// 5 ms stood in that lock, another thread giving memory back in 37 of 41;
+  /// a notch threw away nine images of 21 MB in its own frame (test VM).
+  _Strata? _thrownAway;
+
   /// What the region's layer tree was, every tick's own layers aside, and
   /// where it sat, the last time it was re-added — a re-add that only a
   /// tick asked for changes nothing that is still.
@@ -504,8 +521,19 @@ class _StillLayer extends TickSceneLayer {
 
   @override
   void dispose() {
-    _drop();
+    _letGo();
     super.dispose();
+  }
+
+  /// Holds no strata, nor any thrown away.
+  void _letGo() {
+    _drop();
+    _letGoOfTheThrownAway();
+  }
+
+  void _letGoOfTheThrownAway() {
+    _thrownAway?.dispose();
+    _thrownAway = null;
   }
 
   void _drop() {
@@ -527,7 +555,10 @@ class _StillLayer extends TickSceneLayer {
           : StillRaster.stillFrames;
     }
     _FrameGap.leave(this);
-    _strata?.dispose();
+    if (_strata != null) {
+      _letGoOfTheThrownAway();
+      _thrownAway = _strata;
+    }
     _strata = null;
     _imageSignature = null;
     _capturedAt = null;
@@ -930,6 +961,7 @@ class _StillLayer extends TickSceneLayer {
   /// is not is painted into its stratum like anything else, and its
   /// moving later is a change of the region's.
   bool _capture() {
+    _letGoOfTheThrownAway();
     final fit = _owner._gridFit();
     if (fit == null) {
       _owner._standDown = StillStandDown.unlocatable;
