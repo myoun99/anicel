@@ -1533,7 +1533,16 @@ void main() {
   /// where the other rows wait by the blocks they land on.
   /// 🔬`clean_code_diff` over master (`7c14b9f39`) names that one added
   /// and nothing gone.
-  const wideSignatures = 494;
+  ///
+  /// 494 → 495 on 2026-12-22, one named (F-729, a line's letters sharing
+  /// their cut's room): `dialogueGlyphSlots` (five) took the frames a cut
+  /// begins or ends on inside the block, beside how many letters, how many
+  /// frames, how long they run and the spacing they were given. ⛔Not
+  /// folded into the frames: a sheet, a row and a ruler's marker each count
+  /// those of their own block, and the last has no cut to say.
+  /// 🔬`clean_code_diff` over master (`ebad3880d`) names that one added and
+  /// nothing gone.
+  const wideSignatures = 495;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
