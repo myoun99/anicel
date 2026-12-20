@@ -1,6 +1,6 @@
 import 'dart:async' show StreamSubscription, unawaited;
 
-import 'package:flutter/foundation.dart' show Listenable, ValueNotifier;
+import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
 
 import '../../core/in_flight.dart';
 import '../../models/bitmap_surface.dart';
@@ -143,16 +143,7 @@ class MovieCelHydrator {
   /// What each movie TURNED OUT TO BE, once its open has answered.
   final Map<_Movie, QaVideoInfo> _facts = {};
 
-  /// Pictures being decoded right now: positions that show one frame of the
-  /// file — and askers that come back before it lands — wait for ONE
-  /// decode.
-  final InFlight<_MoviePicture, BitmapSurface?> _decoding = InFlight();
-
-  /// Pictures decoded before, for as long as the store still holds them —
-  /// the next position showing the same movie frame takes the same
-  /// surface. Weak, because the store's budget decides how long a picture
-  /// lives, not this.
-  final Map<_MoviePicture, WeakReference<BitmapSurface>> _decoded = {};
+  final _MoviePictures _pictures = _MoviePictures();
 
   /// What each cel's installed picture is OF: the movie, its frame, the
   /// canvas, and the pose it is laid at ([MediaReference.laid]). A cel keeps
@@ -297,14 +288,16 @@ class MovieCelHydrator {
     final store = _renderCaches.brushFrameStore;
     // What a row pointed at another movie since could not show is not that
     // one's to answer for.
-    _forgetRefused(
-      (cel, movie) =>
-          cel.cutId == cut.id &&
-          switch (cut.layers.byId(cel.layerId)?.mediaReference) {
-            final reference? => _movieAt(reference.assetPath) != movie,
-            null => true,
-          },
-    );
+    _refused
+        .where(
+          (cel, movie) =>
+              cel.cutId == cut.id &&
+              switch (cut.layers.byId(cel.layerId)?.mediaReference) {
+                final reference? => _movieAt(reference.assetPath) != movie,
+                null => true,
+              },
+        )
+        .forEach(_forget);
     for (final entry in cels) {
       final movieCel = movieCelOf(entry.frame.id);
       final reference = entry.layer.mediaReference;
@@ -366,27 +359,23 @@ class MovieCelHydrator {
   /// open has said it. A movie that would not open costs nothing: it holds
   /// no decoder.
   int _costOf(_Movie movie) {
-    if (_wouldNotOpen.containsKey(movie)) {
+    if (_wouldNotOpen.contains(movie)) {
       return 0;
     }
     final facts = _facts[movie];
     return movieOpenBytesOf(width: facts?.width, height: facts?.height);
   }
 
-  /// The movies whose last open answered nothing — remembered as such, so
-  /// no look asks the file again ([_letGoOfUnkept] leaves them be) until it
-  /// is read again ([readAgain]) — each with why its pictures cannot be had.
-  final Map<_Movie, CelReadMiss> _wouldNotOpen = {};
+  final _WouldNotOpen _wouldNotOpen = _WouldNotOpen();
 
   /// Whether the movie [path]'s rows show did not open here the last time
   /// it was asked — not one picture of it can be had, so every block of
   /// those rows is red (`LayerStack.celCannotBeReadForLayer`).
   bool doesNotOpen(String path) =>
-      _wouldNotOpen.isNotEmpty && _wouldNotOpen.containsKey(_movieAt(path));
+      _wouldNotOpen.isNotEmpty && _wouldNotOpen.contains(_movieAt(path));
 
   /// Each time [doesNotOpen] can answer otherwise.
-  Listenable get opensMoved => _opensMoved;
-  final ValueNotifier<int> _opensMoved = ValueNotifier<int>(0);
+  Listenable get opensMoved => _wouldNotOpen;
 
   /// Closes every movie no keeper keeps and no ask is using. What each
   /// turned out to be stays ([factsFor] — the file's own truth, which a
@@ -397,7 +386,7 @@ class MovieCelHydrator {
       return;
     }
     for (final movie in [..._opened.keys]) {
-      if (_room.holds(movie) || _wouldNotOpen.containsKey(movie)) {
+      if (_room.holds(movie) || _wouldNotOpen.contains(movie)) {
         continue;
       }
       unawaited(_close(_opened.remove(movie)!));
@@ -416,7 +405,7 @@ class MovieCelHydrator {
       return;
     }
     if (movie == null) {
-      _refuse(key, at, _wouldNotOpen[at]);
+      _refuse(key, at, _wouldNotOpen.why(at));
       return;
     }
     final movieFrame = movieClockFor(
@@ -425,7 +414,7 @@ class MovieCelHydrator {
       movie: movie.info,
     ).movieFrameAt(elapsed);
     final shows = (at, movieFrame, cut.canvasSize, reference.laid);
-    final picture = await _pictureOf(movie, shows);
+    final picture = await _pictures.of(movie, shows);
     if (_disposed) {
       return;
     }
@@ -440,7 +429,7 @@ class MovieCelHydrator {
       return;
     }
     final store = _renderCaches.brushFrameStore;
-    _letRefusalGo(key);
+    _refused.letGo(key);
     if (_shown[key] == shows) {
       store.putBackMovieCel(key, picture);
     } else {
@@ -462,41 +451,12 @@ class MovieCelHydrator {
   void _forget(BrushFrameKey key) {
     _renderCaches.brushFrameStore.forgetMovieCel(key);
     _shown.remove(key);
-    _letRefusalGo(key);
-  }
-
-  /// The cels whose picture could not be had ([_refuse]), each with the
-  /// movie it was asked of.
-  final Map<BrushFrameKey, _Movie> _refused = {};
-
-  /// Every refused cel [ofThose] says so of is one nobody has asked yet
-  /// ([_forget]): its row names another movie now, or the file is read
-  /// again.
-  void _forgetRefused(
-    bool Function(BrushFrameKey cel, _Movie movie) ofThose,
-  ) {
-    for (final MapEntry(key: cel, value: movie) in [..._refused.entries]) {
-      if (ofThose(cel, movie)) {
-        _forget(cel);
-      }
-    }
-  }
-
-  void _letRefusalGo(BrushFrameKey key) {
-    if (_refused.remove(key) != null) {
-      _unreadable.clear(key);
-    }
+    _refused.letGo(key);
   }
 
   /// [key]'s picture of [movie] cannot be had, for [why]: the movie does
   /// not open, or the frame does not decode. What it showed goes as
-  /// [_forget] lets it go, and it is a cel that cannot be read, as any
-  /// other — its block red, named by the canvas's warning, and an export
-  /// stops to ask of it (🗣️유저 2026-12-16 「투명하게 공개하고 선택지 주는게
-  /// 중요」). ↩️It was forgotten and no more: a project with an H.265 movie,
-  /// opened on a PC with no decoder of it, showed white paper and exported
-  /// it without a word (card a-placed-movie-that-does-not-open-leaves-a-
-  /// blank-without-a-word).
+  /// [_forget] lets it go, and it is one of [_refused].
   void _refuse(BrushFrameKey key, _Movie movie, CelReadMiss? why) {
     if (why == null) {
       // Opened anew meanwhile: that open answers for it.
@@ -505,51 +465,12 @@ class MovieCelHydrator {
     }
     _renderCaches.brushFrameStore.refuseMovieCel(key, why);
     _shown.remove(key);
-    _refused[key] = movie;
-    _unreadable.note(key);
+    _refused.note(key, movie);
   }
 
-  /// The session's record of the cels that cannot be read.
-  UnreadableCels get _unreadable =>
-      _renderCaches.layerFrameImageCache.unreadable;
-
-  Future<BitmapSurface?> _pictureOf(_OpenMovie movie, _MoviePicture at) {
-    final kept = _decoded[at]?.target;
-    if (kept != null) {
-      return Future.value(kept);
-    }
-    _decoded.remove(at);
-    return _decoding.join(at, () => _decode(movie, at));
-  }
-
-  Future<BitmapSurface?> _decode(_OpenMovie movie, _MoviePicture at) async {
-    final (_, movieFrame, canvas, pose) = at;
-    if (_disposed) {
-      return null;
-    }
-    final picture = MovieFramePicture(
-      movie.reader,
-      movie.token,
-      movieFrame,
-      movie.info,
-    );
-    try {
-      // Where the row's reference fx stands the frame (I-68). ↩️It was the
-      // pool's fit for the file, fitted to the canvas as it was at each
-      // decode — so a canvas grown since put the movie in its middle.
-      // Whole, past the wall (F-374-Q8: 「참조 그림은 벽 밖까지 통째로」).
-      final surface = await layCelPicture(
-        picture: picture,
-        canvas: canvas,
-        placement: picturePlacement(pose, picture.size),
-        whole: true,
-      );
-      _decoded[at] = WeakReference(surface);
-      return surface;
-    } on MovieFrameUnread {
-      return null;
-    }
-  }
+  late final _RefusedCels _refused = _RefusedCels(
+    _renderCaches.layerFrameImageCache.unreadable,
+  );
 
   /// [movie]'s open document — opened once, and the moment it answers its
   /// facts become askable ([factsFor]).
@@ -560,14 +481,13 @@ class MovieCelHydrator {
   Future<_OpenMovie?> _movieFor(_Movie movie) async {
     final opening = _opened[movie] ??= _openAnew(movie);
     final opened = await opening;
-    if (opened == null && !_wouldNotOpen.containsKey(movie)) {
-      final why = await _whyItDoesNotOpen(movie.path);
+    if (opened == null && !_wouldNotOpen.contains(movie)) {
+      final why = await _whyNotOpen(movie.path, _holdBytes);
       // Asked again: the row's fact and its picture wait for one opening,
       // and the first of them to read why has told the rows.
       if (identical(_opened[movie], opening) &&
-          !_wouldNotOpen.containsKey(movie)) {
-        _wouldNotOpen[movie] = why;
-        _opensMoved.value += 1;
+          !_wouldNotOpen.contains(movie)) {
+        _wouldNotOpen.note(movie, why);
       }
     }
     if (opened == null || _disposed || _facts.containsKey(movie)) {
@@ -578,17 +498,6 @@ class MovieCelHydrator {
     return opened;
   }
 
-  /// Why [path]'s movie did not open: its bytes are not there, or they are
-  /// and this device does not read them.
-  Future<CelReadMiss> _whyItDoesNotOpen(String path) => readOnHeldBytes(
-    _holdBytes,
-    path,
-    (source) async => switch (movieOpening(source)) {
-      final at? => CelReadMiss.of(at.path),
-      null => CelReadMiss.gone,
-    },
-  );
-
   /// Opens [movie] — after letting go of any other carry of its path, the
   /// one the pool no longer names. ⛔One carry of a path open at a time:
   /// the other would hold its bytes for the rest of the session — a staged
@@ -598,7 +507,7 @@ class MovieCelHydrator {
       for (final other in _opened.keys)
         if (other.path == movie.path && other != movie) other,
     ]);
-    return _following(movie, _open(movie.path));
+    return _following(movie, _openOn(movie.path, _holdBytes));
   }
 
   /// [opening], followed each time the bytes it reads move
@@ -690,17 +599,13 @@ class MovieCelHydrator {
     for (final movie in movies) {
       final document = _opened.remove(movie);
       _facts.remove(movie);
-      if (_wouldNotOpen.remove(movie) != null) {
-        _opensMoved.value += 1;
-      }
-      _decoded.removeWhere((at, _) => at.$1 == movie);
+      _wouldNotOpen.letGo(movie);
+      _pictures.letGo(movie);
       if (document != null) {
         unawaited(_close(document));
       }
     }
   }
-
-  Future<_OpenMovie?> _open(String path) => _openOn(path, _holdBytes);
 
   /// [opened]'s bytes opened again, wherever they are now.
   Future<_OpenMovie?> _openAgain(_Movie movie, _OpenMovie opened) =>
@@ -721,7 +626,7 @@ class MovieCelHydrator {
         if (paths.contains(movie.path)) movie,
     ]);
     _shown.removeWhere((_, shown) => paths.contains(shown.$1.path));
-    _forgetRefused((_, movie) => paths.contains(movie.path));
+    _refused.where((_, movie) => paths.contains(movie.path)).forEach(_forget);
     _changes.notifyChanged();
   }
 
@@ -749,7 +654,7 @@ class MovieCelHydrator {
   Future<void> dispose() {
     if (!_disposed) {
       _disposed = true;
-      _opensMoved.dispose();
+      _wouldNotOpen.dispose();
       unawaited(_readingAgain.cancel());
     }
     return _closeEveryMovie();
@@ -759,8 +664,8 @@ class MovieCelHydrator {
     final opened = [..._opened.values];
     _opened.clear();
     _facts.clear();
-    _wouldNotOpen.clear();
-    _decoded.clear();
+    _wouldNotOpen.letGoOfAll();
+    _pictures.letGoOfAll();
     _shown.clear();
     for (final document in opened) {
       await _close(document);
@@ -784,6 +689,18 @@ Future<_OpenMovie?> _openOn(String path, HoldMediaBytes hold) async {
           again: movie.again,
         );
 }
+
+/// Why the movie at [path] did not open ([_openOn]): its bytes are not
+/// there, or they are and this device does not read them.
+Future<CelReadMiss> _whyNotOpen(String path, HoldMediaBytes hold) =>
+    readOnHeldBytes(
+      hold,
+      path,
+      (source) async => switch (movieOpening(source)) {
+        final at? => CelReadMiss.of(at.path),
+        null => CelReadMiss.gone,
+      },
+    );
 
 /// Closes the movie [document] opened, by the reader that opened it.
 ///
@@ -813,6 +730,120 @@ List<Layer> _inAllowanceOrder(List<Layer> rows) => [
     for (final row in rows.reversed)
       if (isMovieReference(row) && row.isVisible == shown) row,
 ];
+
+/// The movies whose last open answered nothing — remembered as such, so no
+/// look asks the file again ([MovieCelHydrator._letGoOfUnkept] leaves them
+/// be) until it is read again ([MovieCelHydrator.readAgain]) — each with why
+/// its pictures cannot be had. It tells each time it changes.
+class _WouldNotOpen extends ChangeNotifier {
+  final Map<_Movie, CelReadMiss> _why = {};
+
+  bool get isNotEmpty => _why.isNotEmpty;
+  bool contains(_Movie movie) => _why.containsKey(movie);
+  CelReadMiss? why(_Movie movie) => _why[movie];
+
+  void note(_Movie movie, CelReadMiss why) {
+    _why[movie] = why;
+    notifyListeners();
+  }
+
+  void letGo(_Movie movie) {
+    if (_why.remove(movie) != null) {
+      notifyListeners();
+    }
+  }
+
+  /// Told to nobody: the movies are closed with who showed them.
+  void letGoOfAll() => _why.clear();
+}
+
+/// The pictures decoded of the open movies.
+class _MoviePictures {
+  /// Pictures being decoded right now: positions that show one frame of the
+  /// file — and askers that come back before it lands — wait for ONE
+  /// decode.
+  final InFlight<_MoviePicture, BitmapSurface?> _decoding = InFlight();
+
+  /// Pictures decoded before, for as long as the store still holds them —
+  /// the next position showing the same movie frame takes the same
+  /// surface. Weak, because the store's budget decides how long a picture
+  /// lives, not this.
+  final Map<_MoviePicture, WeakReference<BitmapSurface>> _decoded = {};
+
+  /// The picture [at] of [movie] — null where the frame does not decode.
+  Future<BitmapSurface?> of(_OpenMovie movie, _MoviePicture at) {
+    final kept = _decoded[at]?.target;
+    if (kept != null) {
+      return Future.value(kept);
+    }
+    _decoded.remove(at);
+    return _decoding.join(at, () => _decode(movie, at));
+  }
+
+  Future<BitmapSurface?> _decode(_OpenMovie movie, _MoviePicture at) async {
+    final (_, movieFrame, canvas, pose) = at;
+    final picture = MovieFramePicture(
+      movie.reader,
+      movie.token,
+      movieFrame,
+      movie.info,
+    );
+    try {
+      // Where the row's reference fx stands the frame (I-68). ↩️It was the
+      // pool's fit for the file, fitted to the canvas as it was at each
+      // decode — so a canvas grown since put the movie in its middle.
+      // Whole, past the wall (F-374-Q8: 「참조 그림은 벽 밖까지 통째로」).
+      final surface = await layCelPicture(
+        picture: picture,
+        canvas: canvas,
+        placement: picturePlacement(pose, picture.size),
+        whole: true,
+      );
+      _decoded[at] = WeakReference(surface);
+      return surface;
+    } on MovieFrameUnread {
+      return null;
+    }
+  }
+
+  void letGo(_Movie movie) => _decoded.removeWhere((at, _) => at.$1 == movie);
+
+  void letGoOfAll() => _decoded.clear();
+}
+
+/// The cels whose movie picture could not be had, each with the movie it was
+/// asked of. Each is a cel that cannot be read, as any other, for as long —
+/// in [_unreadable], the session's record of them: its block red, named by
+/// the canvas's warning, and an export stops to ask of it (🗣️유저 2026-12-16
+/// 「투명하게 공개하고 선택지 주는게 중요」). ↩️It was forgotten and no more:
+/// a project with an H.265 movie, opened on a PC with no decoder of it,
+/// showed white paper and exported it without a word (card a-placed-movie-
+/// that-does-not-open-leaves-a-blank-without-a-word).
+class _RefusedCels {
+  _RefusedCels(this._unreadable);
+
+  final UnreadableCels _unreadable;
+  final Map<BrushFrameKey, _Movie> _movieOf = {};
+
+  void note(BrushFrameKey cel, _Movie movie) {
+    _movieOf[cel] = movie;
+    _unreadable.note(cel);
+  }
+
+  void letGo(BrushFrameKey cel) {
+    if (_movieOf.remove(cel) != null) {
+      _unreadable.clear(cel);
+    }
+  }
+
+  /// The ones [ofThose] says so of.
+  List<BrushFrameKey> where(
+    bool Function(BrushFrameKey cel, _Movie movie) ofThose,
+  ) => [
+    for (final MapEntry(key: cel, value: movie) in _movieOf.entries)
+      if (ofThose(cel, movie)) cel,
+  ];
+}
 
 /// Who holds which movie, and what the allowance has room for: the movies
 /// each keeper of [MovieCelHydrator.hydrate] keeps, those each ask still
