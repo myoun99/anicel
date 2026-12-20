@@ -9,13 +9,14 @@ import '../helpers/project_scratch_folder.dart';
 /// Card the-round-submits-to-the-stores-itself (🗣️유저 12-14 Q7 = submit):
 /// the Microsoft Store submission the round makes from the one Partner
 /// Center clones — the packages swapped, each listing's notes in its own
-/// language, and 「지금 게시」 left to the user (tool/ms_store_submission.dart).
+/// language, and published once certified (🗣️유저 12-20, card a-store-
+/// releases-an-update-once-its-review-passes; tool/ms_store_submission.dart).
 /// The HTTP around it (tool/ms_store_submit.sh) waits on the Entra ID app
 /// the user links; its words are pinned here.
 void main() {
   Map<String, Object?> cloned() => {
     'id': '1152921504621243680',
-    'targetPublishMode': 'Immediate',
+    'targetPublishMode': 'Manual',
     'applicationPackages': [
       {
         'fileName': 'Anicel-windows-1.0.0-1111.msix',
@@ -85,13 +86,14 @@ void main() {
     expect(next['id'], '1152921504621243680');
   });
 
-  test('🗣️published by hand: certified, it waits for the user', () {
+  test('🗣️certified, it is published — though the one before it waited for '
+      'a hand', () {
     final next = nextSubmission(cloned(), packages: const [], notes: const {});
-    expect(next['targetPublishMode'], 'Manual');
+    expect(next['targetPublishMode'], 'Immediate');
   });
 
   test('🗣️what the round writes for its PUT is the changed submission, '
-      'not the clone — published by hand, its notes, its packages', () {
+      'not the clone — published once certified, its notes, its packages', () {
     final at = Directory.systemTemp.createTempSync('ms-store');
     deleteAfterSessionEnds(at);
     File('${at.path}/cloned.json').writeAsStringSync(jsonEncode(cloned()));
@@ -105,7 +107,7 @@ void main() {
     );
     final next =
         jsonDecode(File('${at.path}/next.json').readAsStringSync()) as Map;
-    expect(next['targetPublishMode'], 'Manual');
+    expect(next['targetPublishMode'], 'Immediate');
     final listings = next['listings'] as Map;
     expect(
       ((listings['en-us'] as Map)['baseListing'] as Map)['releaseNotes'],
@@ -127,7 +129,7 @@ void main() {
   });
 
   test('the HTTP side stops on a pending submission, deletes what it made '
-      'when anything fails, and never publishes', () {
+      'when anything fails, and commits nothing it only checked', () {
     final script = File('tool/ms_store_submit.sh')
         .readAsStringSync()
         .replaceAll('\r\n', '\n');
@@ -135,7 +137,16 @@ void main() {
     expect(script, contains('is already pending in Partner Center'));
     expect(script, contains(r'gone() { store DELETE "$API/submissions/$id"'));
     expect(script, contains(r'"$API/submissions/$id/commit"'));
-    expect(script, isNot(contains('/publish')));
+    final check = RegExp(
+      r'^if \[ "\$mode" = check \]; then\n  gone\n.*?\n  exit 0\nfi$',
+      multiLine: true,
+      dotAll: true,
+    ).firstMatch(script);
+    expect(
+      check?.end,
+      allOf(isNotNull, lessThan(script.indexOf('/commit"'))),
+      reason: 'a commit is a release now: what only checks ends before it',
+    );
     expect(
       script,
       contains(
@@ -148,7 +159,7 @@ void main() {
       script,
       contains(r'code=$(store PUT "$API/submissions/$id" "$TMP/next.json")'),
       reason: "the clone keeps the last publish's mode — it is not what goes "
-          'back (검증/메인PC 12-16: Immediate)',
+          'back (검증/메인PC 12-16)',
     );
   });
 }

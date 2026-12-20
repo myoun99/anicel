@@ -2,15 +2,16 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// Card the-round-submits-to-the-stores-itself (🗣️유저 12-14 Q7 = submit —
-/// the round submits, the user releases; Q2 = staged): the Fastfile's
-/// `submit` lanes and the workflow that runs them. What App Store Connect
-/// does with them is seen on the first promoted build.
+/// Cards the-round-submits-to-the-stores-itself (🗣️유저 12-14 Q7 = submit;
+/// Q2 = staged) and a-store-releases-an-update-once-its-review-passes
+/// (🗣️유저 12-20 「업데이트는 심사되면 바로 출시하는 설정으로. 자동출시.」): the
+/// Fastfile's `submit` lanes and the workflow that runs them. What App
+/// Store Connect does with them is seen on the first promoted build.
 void main() {
   String read(String path) =>
       File(path).readAsStringSync().replaceAll('\r\n', '\n');
 
-  test('both platforms submit through one helper — released by hand, '
+  test('both platforms submit through one helper — released once approved, '
       'phased, with nothing uploaded and only the notes written', () {
     final fastfile = read('ios/fastlane/Fastfile');
     final helper = RegExp(
@@ -20,7 +21,7 @@ void main() {
     ).firstMatch(fastfile)!.group(1)!;
     for (final word in [
       'submit_for_review: true,',
-      'automatic_release: false,',
+      'automatic_release: true,',
       'phased_release: true,',
       'skip_binary_upload: true,',
       'skip_screenshots: true,',
@@ -37,13 +38,13 @@ void main() {
       keys.toSet(),
       hasLength(keys.length),
       reason: 'Ruby lets a key said twice take its last word — '
-          '「automatic_release: true,」 under the false one released '
+          'the line that is pinned would not be the one that counts '
           '(검증/메인PC 12-16)',
     );
     expect(
       'automatic_release'.allMatches(fastfile),
       hasLength(1),
-      reason: '⛔no lane here releases',
+      reason: 'one line says when a version goes out',
     );
     expect(fastfile, contains('submit_for_review(platform: "ios")'));
     expect(fastfile, contains('submit_for_review(platform: "osx")'));
@@ -66,8 +67,9 @@ void main() {
           key.group(1),
       ],
       ['workflow_dispatch'],
-      reason: '⛔no schedule, push or pull request starts a submission — '
-          'only the round asks (검증/메인PC 12-16: pull_request stayed green)',
+      reason: '⛔no schedule, push or pull request starts a submission, '
+          'which is a release — only the round asks (검증/메인PC 12-16: '
+          'pull_request stayed green)',
     );
     expect(workflow, contains('    runs-on: ubuntu-latest\n'));
     expect(workflow, contains(r'BUILD_NUMBER: ${{ inputs.build_number }}'));
