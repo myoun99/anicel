@@ -334,6 +334,21 @@ void main() {
     expect(opacities(tester, 'before'), [0, 0, 30, 0, 0, 0, 0, 0]);
   });
 
+  testWidgets('a drawing silenced comes back as it was, not as the fall-off '
+      'would have it', (tester) async {
+    await pumpPanel(
+      tester,
+      initial: const OnionSkinSettings(
+        afterPegs: [OnionPeg(opacity: 0.8), OnionPeg(opacity: 0.1)],
+      ),
+    );
+    for (final worth in [0, 10]) {
+      await tester.tap(pegSwitch('after', 2));
+      await tester.pumpAndSettle();
+      expect(opacities(tester, 'after'), [80, worth, 0, 0, 0, 0, 0, 0]);
+    }
+  });
+
   testWidgets('the switch sits under its own bar', (tester) async {
     await pumpPanel(tester);
 
