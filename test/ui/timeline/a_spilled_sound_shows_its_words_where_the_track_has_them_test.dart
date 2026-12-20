@@ -59,7 +59,10 @@ void main() {
 
   /// One sound [4, 12) across the cut-1 → cut-2 boundary at 8, and one
   /// inside cut 2 right after it: cut 2 sees the first from 4 frames in.
-  Project film({SeLineTypes seTypes = SeLineTypes.allOn}) => Project(
+  Project film({
+    SeLineTypes seTypes = SeLineTypes.allOn,
+    List<int> cuts = const [8, 6],
+  }) => Project(
     id: const ProjectId('spilled-words'),
     name: 'Spilled words',
     createdAt: DateTime.utc(2026, 10, 18),
@@ -67,7 +70,10 @@ void main() {
       Track(
         id: const TrackId('spill-track'),
         name: 'Video',
-        cuts: [cut('cut-1', 8), cut('cut-2', 6)],
+        cuts: [
+          for (final (index, frames) in cuts.indexed)
+            cut('cut-${index + 1}', frames),
+        ],
         seLayers: [
           Layer(
             id: const LayerId('se-row-1'),
@@ -100,13 +106,14 @@ void main() {
   Future<void> pumpFilm(
     WidgetTester tester, {
     SeLineTypes seTypes = SeLineTypes.allOn,
+    List<int> cuts = const [8, 6],
   }) async {
     await tester.binding.setSurfaceSize(const Size(1600, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),
-        home: HomePage(initialProject: film(seTypes: seTypes)),
+        home: HomePage(initialProject: film(seTypes: seTypes, cuts: cuts)),
       ),
     );
     await tester.pumpAndSettle();
@@ -234,7 +241,10 @@ void main() {
 
   testWidgets('🚨and the canvas\'s folded row sees it through the same '
       'window', (tester) async {
-    await pumpFilm(tester);
+    // The sound runs past both ends of the cut stood in: the track's 8 and
+    // 11. ⚠️A cut's own start is the track's 0 told by that cut's frames
+    // and by the track's alike, so one edge tells nothing of which.
+    await pumpFilm(tester, cuts: const [8, 3, 6]);
     final session = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;
@@ -254,7 +264,7 @@ void main() {
       ),
     );
     expect([folded.frames, folded.shownFrom], [8, 4]);
-    expect(folded.cutEdges, [4]);
+    expect(folded.cutEdges, [4, 7]);
   });
 
   // 🗣️F-496 (유저 2026-10-28): 「타임라인패널도 … OFF랑 MONO도 se블록에

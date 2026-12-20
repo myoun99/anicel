@@ -278,6 +278,24 @@ void main() {
     ], reason: 'the six rows before the cut to A, its twenty-four to five');
   });
 
+  // An O.L over 8–40 on halves of twelve: the second cut is drawn from the
+  // track's 8, so it begins four rows into its second half.
+  test('and inside a later half, on that half\'s own rows', () {
+    expect(
+      inkOf(
+        24,
+        seName: null,
+        spacing: const SeDialogueSpacing(komaPerGlyph: 9),
+        line: 'ABCDEFG',
+        transitionSpans: const [
+          (start: 8, length: 32, mark: CameraInstructionMarkType.ol),
+        ],
+      ).writing,
+      [for (final at in [16, 24, 28]) closeTo(at + 16 + 0.5, 0.02)],
+      reason: 'none to the four rows before the cut, its first eight to two',
+    );
+  });
+
   // 🗣️F-358 (유저 2026-10-17): 「컷 엔드라인(OL여백이든 뭐든 총합적인
   // 엔드라인) 넘어가는건 안보이게하고」.
   test('the rows a page has past the line the cut is drawn to print none '

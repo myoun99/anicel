@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show listEquals;
 
+import '../core/frozen_collections.dart';
 import 'cut.dart';
 import 'storyboard_timeline_layout.dart' show cutSpansOfCuts;
 
@@ -19,7 +20,7 @@ class CutEdges {
   /// cuts are a frozen list, made anew at every write, and a view of a cut
   /// asks at every cut a scrub crosses.
   factory CutEdges.of(List<Cut> cuts, {int origin = 0}) => CutEdges._(
-    _walked[cuts] ??= List.unmodifiable({
+    _walked[cuts] ??= frozenList({
       for (final placed in cutSpansOfCuts(cuts)) ...[
         placed.startFrame,
         placed.endFrame,
