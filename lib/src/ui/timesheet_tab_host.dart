@@ -7,6 +7,7 @@ import '../models/app_language.dart';
 import '../models/canvas_viewport.dart';
 import '../models/canvas_size.dart';
 import '../models/cut.dart';
+import '../models/cut_edges.dart';
 import '../models/inbetween_mark.dart';
 import '../models/layer.dart';
 import '../models/rows_as_printed.dart';
@@ -137,6 +138,7 @@ typedef _Printed = ({
   AppLanguage notation,
   ByIdentity<Object> instructionSet,
   AsPrinted<List<Layer>> trackSe,
+  CutEdges cutEdges,
   AsPrinted<Layer> transition,
   ByList<String> linkedCuts,
   int fps,
@@ -220,6 +222,10 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
         session.activeTrack.seLayers,
         (rows) => ByList(rowsAsPrinted(rows, eye)),
       ),
+      // What their lines are shared out at (F-729): the next cut trimmed
+      // moves the letters of a line that runs on into it, and neither the
+      // printed cut nor the rows.
+      cutEdges: CutEdges.of(session.activeTrack.cuts),
       // Same story for the transition row: track-owned, so an edit there
       // changes the track's identity rather than the cut's. It is keyed as
       // it PRINTS (F-229): an O.L writes the cuts it joins and the word of

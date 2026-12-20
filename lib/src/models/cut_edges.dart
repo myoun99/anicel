@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show listEquals;
+
 import 'cut.dart';
 import 'storyboard_timeline_layout.dart' show cutSpansOfCuts;
 
@@ -62,12 +64,16 @@ class CutEdges {
     ];
   }
 
+  /// By where the cuts stand: a cut renamed, or a row of it edited, writes
+  /// the track's cuts anew and moves none of them, and a view that keeps
+  /// what it drew by this draws nothing again for it.
   @override
   bool operator ==(Object other) =>
       other is CutEdges &&
-      identical(other._onTheTrack, _onTheTrack) &&
-      other.origin == origin;
+      other.origin == origin &&
+      listEquals(other._onTheTrack, _onTheTrack);
 
   @override
-  int get hashCode => Object.hash(identityHashCode(_onTheTrack), origin);
+  int get hashCode =>
+      Object.hash(origin, _onTheTrack.length, _onTheTrack.lastOrNull);
 }

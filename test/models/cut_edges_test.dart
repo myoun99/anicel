@@ -37,13 +37,17 @@ void main() {
     expect(inB.origin, 10);
   });
 
-  test('the same cuts seen from the same frame are the same edges; another '
-      'frame, or another write of the cuts, is not', () {
+  test('edges that stand on the same frames are the same edges, however the '
+      'cuts were written — seen from another frame, or a cut trimmed, they '
+      'are not', () {
     expect(CutEdges.of(cuts, origin: 10), CutEdges.of(cuts, origin: 10));
     expect(
       CutEdges.of(cuts, origin: 10).hashCode,
       CutEdges.of(cuts, origin: 10).hashCode,
     );
+    final renamed = [cuts.first.copyWith(name: 'A'), ...cuts.skip(1)];
+    expect(CutEdges.of(renamed), CutEdges.of(cuts));
+    expect(CutEdges.of(renamed).hashCode, CutEdges.of(cuts).hashCode);
     expect(CutEdges.of(cuts, origin: 10) == CutEdges.of(cuts), isFalse);
     expect(
       CutEdges.of([cut('a', 12), ...cuts.skip(1)]) == CutEdges.of(cuts),
