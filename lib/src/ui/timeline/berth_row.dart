@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../models/cut_edges.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
@@ -130,6 +131,11 @@ typedef BerthWorld = ({
   /// The cut the row is seen in, where an SE block reads its delivery
   /// (F-386 · F-496) — null for a row in no cut.
   CutId? cutId,
+
+  /// Where the track's cuts begin and end, which an SE row's lines are
+  /// shared out at (F-729) — none for every other row, so none is drawn
+  /// again for a cut trimmed elsewhere on the track.
+  CutEdges cutEdges,
 
   /// ㉘: what the row's coverage follows when it is not the layer.
   ByIdentity<Object?> coverageIdentity,

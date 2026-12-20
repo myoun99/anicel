@@ -7,6 +7,7 @@ import '../shortcuts/editor_action_icons.dart' show editorActionGlyph;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../text/app_strings.dart';
 import '../../models/camera_instruction.dart';
+import '../../models/cut_edges.dart';
 import '../../models/cut_id.dart';
 import '../../models/fx_basis.dart';
 import '../../models/layer_blend_mode.dart';
@@ -203,6 +204,7 @@ class TimelinePanel extends StatefulWidget {
     this.dragPreview,
     this.spillInLeadFrames = const {},
     this.cutId,
+    this.cutEdges = CutEdges.none,
     this.cutEndDrag,
     this.rulerMarkers,
     this.substrateGeneration = '',
@@ -243,6 +245,9 @@ class TimelinePanel extends StatefulWidget {
 
   /// The cut the rows are seen in — [TimelineGridHooks.cutId].
   final CutId? cutId;
+
+  /// The track's cut edges — [TimelineGridHooks.cutEdges].
+  final CutEdges cutEdges;
 
   /// The frame cursor (editing playhead / playback position). Only the
   /// cursor-driven widgets subscribe — a tick never rebuilds the panel or
@@ -909,6 +914,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
       opacityDragPreview: widget.opacityDragPreview,
       spillInLeadFrames: widget.spillInLeadFrames,
       cutId: widget.cutId,
+      cutEdges: widget.cutEdges,
       cutEndDrag: widget.cutEndDrag,
       rulerMarkers: widget.rulerMarkers,
       substrateGeneration: widget.substrateGeneration,

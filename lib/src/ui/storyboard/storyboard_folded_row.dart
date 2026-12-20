@@ -206,6 +206,7 @@ class _StoryboardFolded {
       trackIndex: at.index,
       slot: at.slot,
       layer: _state._seDisplayAt(track, at.slot),
+      cutEdges: CutEdges.of(track.cuts),
       height: rows._seExtent(track, at.slot),
       big: rows._standsBig(_trackSeAt(track, at.slot)),
       projectFrameRate: _state.widget.projectFrameRate,

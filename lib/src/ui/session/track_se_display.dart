@@ -1,4 +1,5 @@
 import '../../core/identity_memo.dart';
+import '../../models/cut_edges.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
@@ -53,6 +54,13 @@ class TrackSeDisplay {
           : _project.activeCutGlobalStartFrame + cut.duration - opens,
     );
   }
+
+  /// Where the active track's cuts begin and end on the open cut's frames —
+  /// what a line crossing them is shared out at (F-729).
+  CutEdges get cutEdges => CutEdges.of(
+    _selection.activeTrack.cuts,
+    origin: trackSeWindow.cutStartFrame,
+  );
 
   /// Whether [layerId] names a TRACK-owned SE row — a question about what
   /// KIND of row it is, on any track in the project.

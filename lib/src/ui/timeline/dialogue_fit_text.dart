@@ -8,6 +8,7 @@ import '../text/laid_out_glyph.dart';
 import '../text/word_bake.dart' show RepaintOnWordBakes;
 import '../text/word_condensation.dart';
 import 'axis_turn.dart';
+import 'memo_token.dart' show ByList;
 import 'timeline_cell_style.dart';
 import '../repaint_props.dart';
 
@@ -35,6 +36,7 @@ class DialogueFitText extends StatelessWidget {
     required this.color,
     required this.frames,
     required this.spacing,
+    this.edges = const [],
     this.fontSize = 12,
     this.shownFromPart = 0,
   });
@@ -46,6 +48,10 @@ class DialogueFitText extends StatelessWidget {
   /// How many frames the box runs along [axis] — what [spacing] counts in.
   final int frames;
   final SeDialogueSpacing spacing;
+
+  /// The frames into the box the glyphs sharing it are divided at
+  /// ([dialogueGlyphSlots]).
+  final List<int> edges;
   final double fontSize;
 
   /// Where along the text's length a window on it opens, as a part of the
@@ -68,6 +74,7 @@ class DialogueFitText extends StatelessWidget {
           axis: axis,
           frames: frames,
           spacing: spacing,
+          edges: ByList(edges),
           style: dialogueFitStyle(context, color: color, fontSize: fontSize),
           shownFromPart: shownFromPart,
         ),
@@ -96,6 +103,7 @@ class _DialogueFitPainter extends CustomPainter
     required this.axis,
     required this.frames,
     required this.spacing,
+    required this.edges,
     required this.style,
     required this.shownFromPart,
   });
@@ -104,6 +112,7 @@ class _DialogueFitPainter extends CustomPainter
   final Axis axis;
   final int frames;
   final SeDialogueSpacing spacing;
+  final ByList<int> edges;
   final TextStyle style;
   final double shownFromPart;
 
@@ -117,6 +126,7 @@ class _DialogueFitPainter extends CustomPainter
         extent: size.height,
         frames: frames,
         spacing: spacing,
+        edges: edges.value,
         style: style,
         setWord: paintFittedText,
         maxCrossExtent: size.width,
@@ -131,6 +141,7 @@ class _DialogueFitPainter extends CustomPainter
       frames: frames,
       mainExtent: mainExtent,
       spacing: spacing,
+      edges: edges.value,
     );
     final shown = dialogueGlyphsShownIn(
       slots,
@@ -152,5 +163,6 @@ class _DialogueFitPainter extends CustomPainter
   }
 
   @override
-  Object get props => (text, axis, frames, spacing, style, shownFromPart);
+  Object get props =>
+      (text, axis, frames, spacing, edges, style, shownFromPart);
 }

@@ -160,6 +160,41 @@ void main() {
     );
   });
 
+  testWidgets('and by the room its cut gives it, trimmed under a span that '
+      'stands (F-729)', (tester) async {
+    Future<double> chipAt(List<int> cutEdges) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              // Thirty frames of one: ten to a glyph, six where the cut
+              // ends on the sixth.
+              width: 30,
+              height: 52,
+              child: SeSpanVisual(
+                layer: anSeRow(),
+                axis: Axis.horizontal,
+                frames: 30,
+                dialogue: 'せりふ',
+                seName: 'SE',
+                spacing: const SeDialogueSpacing(komaPerGlyph: 11),
+                cutEdges: cutEdges,
+              ),
+            ),
+          ),
+        ),
+      );
+      return tester.getSize(find.bySemanticsLabel(RegExp('SE name'))).width;
+    }
+
+    final uncut = await chipAt(const []);
+    final cut = await chipAt(const [6]);
+    expect(cut, lessThan(uncut));
+    expect(await chipAt([6]), cut);
+    expect(await chipAt(const []), uncut);
+  });
+
   testWidgets('normal spans keep the name box', (tester) async {
     await tester.pumpWidget(host(width: 120, height: 52, name: 'ドア'));
     expect(tester.takeException(), isNull);

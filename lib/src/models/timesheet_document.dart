@@ -3,6 +3,7 @@ import 'camera_instruction.dart';
 import 'camera_moves.dart';
 import 'camera_work_marks.dart' show cameraKeyLabel;
 import 'cut.dart';
+import 'cut_edges.dart';
 import 'cut_id.dart';
 import 'exposure_instruction.dart' show StrengthWords;
 import 'frame.dart'
@@ -359,6 +360,7 @@ class TimesheetColumn {
     this.previewCellsBuilder,
     this.crossesCutEnd = false,
     this.spillInLeadFrames,
+    this.cutEdges = CutEdges.none,
   });
 
   final TimesheetColumnKind kind;
@@ -396,6 +398,10 @@ class TimesheetColumn {
   /// when none spills in ([TrackSeWindow.spillInLeadFrames]). The sheet
   /// lays its words out from that head and shows its own part (F-358).
   final int? spillInLeadFrames;
+
+  /// SE columns: where the track's cuts begin and end on the sheet's rows,
+  /// which a line crossing them is shared out at (F-729).
+  final CutEdges cutEdges;
 
   /// SE columns: whether a sound from an earlier cut spills into row 0 —
   /// the timeline's start-side `~`, printed at the column's first row.
@@ -472,6 +478,9 @@ class TimesheetDocument {
     // cut; [cutStartFrame] is the cut's global start on its track.
     List<Layer> trackSeLayers = const [],
     int cutStartFrame = 0,
+    // Where that track's cuts begin and end, on its own frames: what a line
+    // crossing them is shared out at (F-729).
+    CutEdges cutEdges = CutEdges.none,
     // The track's transition spans on the GLOBAL axis. Only the ones that
     // CROSS one of this cut's boundaries matter, and what they buy the
     // sheet is のりしろ: the frames drawn outside the conte 尺 so the two
@@ -516,6 +525,7 @@ class TimesheetDocument {
     final sources = SheetSources.of(
       cut: cut,
       trackSeLayers: trackSeLayers,
+      cutEdges: cutEdges,
       cutStartFrame: cutStartFrame,
       transitionSpans: transitionSpans,
     );
@@ -607,6 +617,7 @@ class TimesheetDocument {
           playbackFrameCount,
           dataSheet,
           sources.clipToSheet,
+          cutEdges: sources.cutEdges,
           drawnFrameCount: drawnFrameCount,
           sheetOf: cut.id,
           unnamedMark: unnamedMark,
@@ -673,6 +684,7 @@ class TimesheetDocument {
     int playbackFrameCount,
     bool dataSheet,
     Layer Function(Layer displayClone) clipToSheet, {
+    required CutEdges cutEdges,
     required int drawnFrameCount,
     required CutId sheetOf,
     required InbetweenMark unnamedMark,
@@ -694,6 +706,7 @@ class TimesheetDocument {
       spillInLeadFrames: slot < seSlots.length
           ? seSlots[slot].spillInLeadFrames
           : null,
+      cutEdges: cutEdges,
       cells: slot < seSlots.length
           ? timesheetLayerCells(
               layer: seSlots[slot].layer,

@@ -1,5 +1,6 @@
 import '../../models/app_frame_grid_settings.dart';
 import '../../models/cut.dart';
+import '../../models/cut_edges.dart';
 import '../../models/import/import_warning.dart' show ImportWarning;
 import '../../models/layer.dart' show Layer;
 import '../../models/project.dart';
@@ -66,6 +67,7 @@ TimesheetDocument cutSheetDocument(
     strengthWords: sheetStrengthWords(session),
     trackSeLayers: track.seLayers,
     cutStartFrame: cutStartFrame,
+    cutEdges: CutEdges.of(track.cuts),
     transitionSpans: session.transitions.activeTrackTransitionSpans,
     transitionLayer: _transitionRowOn(
       session,

@@ -157,6 +157,37 @@ void main() {
     expect(sheet.drawnFrameCount, 24 + 6);
   });
 
+  // F-729: what a line crossing the cuts is shared out at.
+  test('each cut\'s sheet knows where the track\'s cuts begin and end on its '
+      'own rows', () {
+    final s = session(
+      seLayers: [
+        Layer(
+          id: const LayerId('s1'),
+          name: 'S1',
+          kind: LayerKind.se,
+          frames: [named('door')],
+          timeline: const {
+            12: TimelineExposure.drawing(FrameId('door'), length: 24),
+          },
+        ),
+      ],
+    );
+    addTearDown(s.dispose);
+    List<int> edgesOn(TimesheetDocument sheet) => sheet.columns
+        .firstWhere((column) => column.kind == TimesheetColumnKind.se)
+        .cutEdges
+        .within(0, 100);
+    expect(edgesOn(sheetOf301(s)), [24, 48]);
+    expect(
+      edgesOn(
+        cutSheetDocument(s, cut: s.activeTrack.cuts.last, cutStartFrame: 24),
+      ),
+      [6, 30],
+      reason: '302 is drawn from the O.L\'s start, six rows before its place',
+    );
+  });
+
   test('the O.L prints in the notation language\'s word', () {
     final s = session();
     addTearDown(s.dispose);

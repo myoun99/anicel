@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../models/camera_instruction.dart';
+import '../../models/cut_edges.dart';
 import '../../models/cut_id.dart';
 import '../../models/fx_basis.dart';
 import '../../models/layer_blend_mode.dart';
@@ -185,6 +186,7 @@ class TimelineGridHooks {
     this.opacityDragPreview,
     this.spillInLeadFrames = const {},
     this.cutId,
+    this.cutEdges = CutEdges.none,
     this.cutEndDrag,
     this.rulerMarkers,
     this.substrateGeneration = '',
@@ -719,6 +721,10 @@ class TimelineGridHooks {
   /// The cut the rows are seen in — what an SE block's delivery is read in
   /// ([SeLineTypes.inCut], F-386 · F-496). Null for a grid in no cut.
   final CutId? cutId;
+
+  /// Where the cuts of the rows' track begin and end on the rows' frames —
+  /// what an SE block's line is shared out at (F-729).
+  final CutEdges cutEdges;
 
   /// End-line drag hooks (UI-R18 #14): the red cut-end boundary grows a
   /// grip that end-trims the ACTIVE cut through the session's trim

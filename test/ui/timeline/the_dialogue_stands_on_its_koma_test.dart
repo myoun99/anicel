@@ -26,6 +26,7 @@ void main() {
       WidgetTester tester, {
       required String dialogue,
       required SeDialogueSpacing spacing,
+      List<int> cutEdges = const [],
       int frames = frames,
       double frameExtent = frame,
     }) async {
@@ -44,6 +45,7 @@ void main() {
                 frames: frames,
                 dialogue: dialogue,
                 spacing: spacing,
+                cutEdges: cutEdges,
               ),
             ),
           ),
@@ -102,6 +104,44 @@ void main() {
       expect(
         [for (final box in boxes) centreFrame(box)],
         [for (final at in [2, 6, 10]) closeTo(at + 0.5, 1e-6)],
+      );
+    });
+
+    // 🗣️F-729-Q1 (유저 2026-12-20) — and a cut trimmed under a span kept as
+    // it was lays its words anew.
+    testWidgets('a line with a koma too few shares the frames evenly, and '
+        'each side of a cut its own (${axis.name})', (tester) async {
+      Future<List<double>> centres({List<int> cutEdges = const []}) async => [
+        for (final box in await paintedAlong(
+          tester,
+          dialogue: 'あいうえ',
+          spacing: SeDialogueSpacing.standard,
+          cutEdges: cutEdges,
+          frames: 11,
+        ))
+          centreFrame(box),
+      ];
+      Matcher on(List<double> starts) =>
+          equals([for (final at in starts) closeTo(at + 0.5, 1e-6)]);
+      CustomPainter painter() => tester
+          .widget<CustomPaint>(
+            find.descendant(
+              of: find.byType(DialogueFitText),
+              matching: find.byType(CustomPaint),
+            ),
+          )
+          .painter!;
+
+      expect(await centres(), on([0, 2.75, 5.5, 8.25]));
+      final uncut = painter();
+      expect(await centres(cutEdges: [6]), on([0, 3, 6, 8.5]));
+      expect(painter().shouldRepaint(uncut), isTrue);
+      final cut = painter();
+      expect(await centres(cutEdges: [6]), on([0, 3, 6, 8.5]));
+      expect(
+        painter().shouldRepaint(cut),
+        isFalse,
+        reason: 'the same edges, listed again, are the same print',
       );
     });
 

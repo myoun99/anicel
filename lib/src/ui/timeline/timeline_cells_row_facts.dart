@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../models/attached_layer_resolve.dart';
 import '../../models/camera_instruction.dart' show CameraInstructionDef;
+import '../../models/cut_edges.dart';
 import '../../models/layer.dart';
 import '../../models/layer_kind.dart';
 import '../../models/project_frame_rate.dart';
@@ -191,6 +192,9 @@ BerthWorld timelineCellsRowWorld(
     // F-113: the waveform's start moves with it.
     spillInLeadFrames: hooks.spillInLeadFrames[row.layer.id],
     cutId: hooks.cutId,
+    cutEdges: layerKindUsesSeSheetCells(row.layer.kind)
+        ? hooks.cutEdges
+        : CutEdges.none,
     // The sparse rows' EXTERNAL inputs (UI-R20 #4): the camera track / the
     // instruction registry.
     coverageIdentity: ByIdentity(
@@ -289,6 +293,7 @@ Widget timelineCellsRowFrom(TimelineDisplayRow row, TimelineCellsRowGrid grid) {
     runEdit: hooks.runEdit,
     spillInLeadFrames: world.spillInLeadFrames,
     cutId: world.cutId,
+    cutEdges: world.cutEdges,
     windowBucket: grid.windowBucket,
     nextPage: grid.nextPage,
     stepsUntilShown: hooks.stepsUntilShown,

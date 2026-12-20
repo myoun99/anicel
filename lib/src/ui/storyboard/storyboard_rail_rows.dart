@@ -4155,6 +4155,7 @@ class _StoryboardRailRows {
       trackIndex: index,
       slot: slot,
       layer: layer,
+      cutEdges: CutEdges.of(track.cuts),
       height: _seExtent(track, slot),
       big: _standsBig(_trackSeAt(track, slot)),
       projectFrameRate: _state.widget.projectFrameRate,

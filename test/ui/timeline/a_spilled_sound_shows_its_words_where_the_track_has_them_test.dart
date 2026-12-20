@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_edges.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -11,6 +12,8 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/se_line_type.dart';
+import 'package:anicel/src/models/timeline_coverage.dart'
+    show TimelineBlockEdge;
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -134,6 +137,7 @@ void main() {
       [8, line, 'X', 0],
       reason: '⛔전제: the storyboard draws the whole block',
     );
+    expect(track.cutEdges, [4], reason: 'the cut ends four frames in');
     // The panel opened: its pictures land before the test goes on — a
     // shot still laid as the test ends keeps its screen. Its stills lay
     // the shot's name tags too since F-651, one more lay of the engine's.
@@ -162,6 +166,12 @@ void main() {
       reason: 'the block the track has, not the four frames the cut holds',
     );
     expect(inCut.shownFrom, 4, reason: 'seen from the cut\'s frame 0 on');
+    expect(
+      inCut.cutEdges,
+      track.cutEdges,
+      reason: 'F-729: shared out at the same edge, so the glyphs stand where '
+          'the storyboard has them',
+    );
 
     // Laid from where it really starts: it ends where the next sound
     // begins, eight cells long.
@@ -181,6 +191,44 @@ void main() {
         timelineFrameEdge(4, cell) - timelineFrameEdge(-4, cell),
         epsilon: 0.5,
       ),
+    );
+  });
+
+  // F-729: the row is kept while its sound stands, and the cut under it is
+  // what its line is shared out at.
+  testWidgets('a cut trimmed under a sound that stands shares its line out '
+      'at the cut\'s new end, on the storyboard', (tester) async {
+    await pumpFilm(tester);
+    await tapKey(tester, 'timeline-mode-storyboard-button');
+    final session = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .session;
+    SeSpanVisual span() => spanOf(
+      tester,
+      find.byKey(const ValueKey<String>('storyboard-se-label-se-row-1-4')),
+    );
+    expect(span().cutEdges, [4], reason: '⛔전제');
+
+    session.edgeDrag
+      ..beginCutEdgeDrag(
+        cutId: const CutId('cut-1'),
+        edge: TimelineBlockEdge.end,
+      )
+      ..updateCutEdgeDrag(-2)
+      ..endCutEdgeDrag();
+    await tester.pumpAndSettle();
+    expect(session.cutById(const CutId('cut-1'))!.duration, 6);
+    expect(span().frames, 8, reason: '⛔전제: the sound stands');
+    expect(
+      span().cutEdges,
+      CutEdges.of(session.activeTrack.cuts).within(4, 12),
+    );
+    expect(span().cutEdges.first, 2, reason: 'the cut ends two frames in');
+    await untilThePanelPicturesLand(
+      tester,
+      tester
+          .widget<StoryboardTabHost>(find.byType(StoryboardTabHost))
+          .thumbnails!,
     );
   });
 
@@ -206,6 +254,7 @@ void main() {
       ),
     );
     expect([folded.frames, folded.shownFrom], [8, 4]);
+    expect(folded.cutEdges, [4]);
   });
 
   // 🗣️F-496 (유저 2026-10-28): 「타임라인패널도 … OFF랑 MONO도 se블록에

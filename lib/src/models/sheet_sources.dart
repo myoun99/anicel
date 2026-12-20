@@ -1,4 +1,5 @@
 import 'cut.dart';
+import 'cut_edges.dart';
 import 'layer.dart';
 import 'layer_kind.dart';
 import 'timesheet_sheet_kind.dart';
@@ -21,6 +22,7 @@ class SheetSources {
     required this.celLayers,
     required this.actionBooks,
     required this.seLayers,
+    required this.cutEdges,
     required this.instructionLayers,
   });
 
@@ -30,6 +32,7 @@ class SheetSources {
   factory SheetSources.of({
     required Cut cut,
     List<Layer> trackSeLayers = const [],
+    CutEdges cutEdges = CutEdges.none,
     int cutStartFrame = 0,
     List<TransitionSpan> transitionSpans = const [],
   }) {
@@ -83,6 +86,7 @@ class SheetSources {
         ),
         clipToSheet: clipToSheet,
       ),
+      cutEdges: cutEdges.seenFrom(cutStartFrame - handles.head),
       instructionLayers: [
         for (final layer in cut.layers)
           if (layer.kind == LayerKind.instruction && layer.onTimesheet) layer,
@@ -202,6 +206,10 @@ class SheetSources {
   /// runs past the end is the sheet's to ask, at the line it draws the cut
   /// to ([seSoundRunsPast], F-358).
   final List<({Layer layer, int? spillInLeadFrames})> seLayers;
+
+  /// Where the track's cuts begin and end on the sheet's rows, which a line
+  /// of [seLayers] crossing them is shared out at (F-729).
+  final CutEdges cutEdges;
 
   /// The instruction rows the sheet prints.
   final List<Layer> instructionLayers;

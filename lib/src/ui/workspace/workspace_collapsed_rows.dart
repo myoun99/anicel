@@ -555,6 +555,7 @@ class _WorkspaceCollapsedRows {
             spillInLeadFrames:
                 session.activeCutSpan.activeCutSpillInLeadFrames[layer.id],
             cutId: session.activeCutId,
+            cutEdges: session.trackSe.cutEdges,
             geometry: geometry,
             crossAxisExtent: collapsedRowHeight(),
             // A big row's blocks show their cels, as the open grid's and

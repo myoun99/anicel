@@ -16,6 +16,7 @@ import '../models/block_move_ends.dart';
 import '../models/canvas_size.dart';
 import '../models/conte_group.dart';
 import '../models/cut.dart';
+import '../models/cut_edges.dart';
 import '../models/fx_basis.dart';
 import '../models/cut_id.dart';
 import '../models/cut_position.dart';
@@ -4936,6 +4937,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     required this.trackIndex,
     required this.slot,
     required this.layer,
+    required this.cutEdges,
     required this.height,
     required this.big,
     required this.projectFrameRate,
@@ -4963,6 +4965,10 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
 
   /// The track's GLOBAL SE layer behind this row (null = fewer rows).
   final Layer? layer;
+
+  /// Where the track's cuts begin and end, which the row's lines are shared
+  /// out at (F-729).
+  final CutEdges cutEdges;
 
   /// Whether the row's window is a still region of its own
   /// ([_storyboardRowBox]) — every row of the panel's strips.
@@ -5037,6 +5043,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     trackIndex,
     slot,
     ByIdentity(layer),
+    cutEdges,
     height,
     big,
     projectFrameRate,
@@ -5187,6 +5194,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
             frameEndIndexExclusive: window.endIndexExclusive + nameFrames,
             axis: Axis.horizontal,
             readings: readings,
+            cutEdges: cutEdges,
             keyPrefix: 'storyboard',
           ),
         ),

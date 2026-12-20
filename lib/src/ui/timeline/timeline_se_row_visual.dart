@@ -2,8 +2,10 @@ import '../widgets/app_tooltip.dart';
 import '../widgets/ellipsis_text.dart' show PressesGoThrough;
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
+import '../../models/cut_edges.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_kind.dart';
@@ -68,6 +70,9 @@ bool layerKindUsesSeSheetCells(LayerKind kind) => kind == LayerKind.se;
 /// ([SeLineTypes.inCut]) — the cut a cut's view shows; null for a strip of
 /// the whole track, where each line wears the one its head's cut has.
 ///
+/// [cutEdges]: where the track's cuts begin and end on the row's frames,
+/// which a line crossing them is shared out at (F-729).
+///
 /// [readings]: whether each block shows its line as the timesheet writes
 /// it — in kana, the reading a hand wrote or the draft
 /// ([sheetDialogueOf]) — or as written. 🗣️I-223 (유저 2026-12-14): 「se블록,
@@ -80,6 +85,7 @@ List<Widget> timelineRowSeLabelOverlays({
   required int frameEndIndexExclusive,
   required Axis axis,
   required bool readings,
+  required CutEdges cutEdges,
   int? spillInLeadFrames,
   CutId? cutId,
   String keyPrefix = 'timeline',
@@ -122,6 +128,10 @@ List<Widget> timelineRowSeLabelOverlays({
               seName: frame?.seName,
               delivery: frame?.seTypes.inCut(cutId),
               spacing: frame?.seSpacing ?? SeDialogueSpacing.standard,
+              cutEdges: cutEdges.within(
+                block.startIndex - lead,
+                block.endIndexExclusive,
+              ),
               shownFrom: lead,
               framesFreeBefore: seFramesFreeBefore(blocks, index),
             ),
@@ -683,6 +693,7 @@ class SeSpanVisual extends StatelessWidget {
     this.seName,
     this.delivery,
     this.spacing = SeDialogueSpacing.standard,
+    this.cutEdges = const [],
     this.shownFrom = 0,
     this.framesFreeBefore = 0,
   });
@@ -713,6 +724,10 @@ class SeSpanVisual extends StatelessWidget {
   /// Where the dialogue's glyphs stand on the block (F-496 ③,
   /// [dialogueGlyphSlots]).
   final SeDialogueSpacing spacing;
+
+  /// The frames into the block a cut begins or ends on
+  /// ([CutEdges.within]): where the glyphs sharing it are divided.
+  final List<int> cutEdges;
 
   /// How many of [frames] run before the window the span is seen through:
   /// the cut a sound spilled into sees its block from its own frame 0 on,
@@ -754,6 +769,7 @@ class SeSpanVisual extends StatelessWidget {
       named: chipShown,
       dialogue: dialogue,
       spacing: spacing,
+      cutEdges: cutEdges,
       style: dialogueFitStyle(context, color: ink),
     );
     return CustomPaint(
@@ -769,6 +785,7 @@ class SeSpanVisual extends StatelessWidget {
               color: ink,
               frames: frames,
               spacing: spacing,
+              edges: cutEdges,
               shownFromPart: shownFrom <= 0 || frames <= 0
                   ? 0
                   : shownFrom / frames,
@@ -829,6 +846,7 @@ final class _SeSpanFit {
     required this.named,
     required this.dialogue,
     required this.spacing,
+    required this.cutEdges,
     required this.style,
   }) : _glyphCount = dialogue.characters.length;
 
@@ -853,6 +871,7 @@ final class _SeSpanFit {
   /// Where the dialogue's glyphs stand: the room each has, which the chip
   /// narrows against.
   final SeDialogueSpacing spacing;
+  final List<int> cutEdges;
   final TextStyle style;
   final int _glyphCount;
 
@@ -914,6 +933,7 @@ final class _SeSpanFit {
       frames: frames,
       mainExtent: along,
       spacing: spacing,
+      edges: cutEdges,
     );
     final place = seNameChipPlace(
       along,
@@ -943,6 +963,7 @@ final class _SeSpanFit {
       named == other.named &&
       dialogue == other.dialogue &&
       spacing == other.spacing &&
+      listEquals(cutEdges, other.cutEdges) &&
       style == other.style;
 }
 

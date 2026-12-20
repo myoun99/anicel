@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_edges.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -12,6 +14,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/se_dialogue_spacing.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timesheet_document.dart';
+import 'package:anicel/src/models/transition_geometry.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_words_in.dart';
@@ -56,19 +59,25 @@ void main() {
   // the third sheet (F-496 ③).
   const reach = SeDialogueSpacing(komaPerGlyph: 4);
 
+  Cut cutAt(int cutStart) => Cut(
+    id: CutId('cut-$cutStart'),
+    name: '$cutStart',
+    duration: 24,
+    canvasSize: const CanvasSize(width: 1920, height: 1080),
+    layers: const [],
+  );
+
   TimesheetDocument sheetAt(
     int cutStart, {
     String? seName = 'N',
     int pageSeconds = 1,
     SeDialogueSpacing spacing = reach,
+    String line = words,
+    List<TransitionSpan> transitionSpans = const [],
   }) => TimesheetDocument.fromCut(
-    cut: Cut(
-      id: CutId('cut-$cutStart'),
-      name: '$cutStart',
-      duration: 24,
-      canvasSize: const CanvasSize(width: 1920, height: 1080),
-      layers: const [],
-    ),
+    cut: cutAt(cutStart),
+    cutEdges: CutEdges.of([for (final start in cutStarts) cutAt(start)]),
+    transitionSpans: transitionSpans,
     projectName: 'P',
     fps: 24,
     pageSeconds: pageSeconds,
@@ -81,7 +90,7 @@ void main() {
           Frame(
             id: const FrameId('s'),
             duration: 40,
-            name: words,
+            name: line,
             seName: seName,
             seSpacing: spacing,
           ),
@@ -127,6 +136,8 @@ void main() {
     String? seName = 'N',
     int pageSeconds = 1,
     SeDialogueSpacing spacing = reach,
+    String line = words,
+    List<TransitionSpan> transitionSpans = const [],
   }) {
     // The name box's tint — not the wash an empty row wears.
     final nameBox = AppColors.accent.withValues(alpha: 0.3).toARGB32();
@@ -135,6 +146,8 @@ void main() {
       seName: seName,
       pageSeconds: pageSeconds,
       spacing: spacing,
+      line: line,
+      transitionSpans: transitionSpans,
     );
     final layout = TimesheetDocumentLayout(document: sheet);
     final ink = _SheetInk();
@@ -222,6 +235,48 @@ void main() {
       });
     }
   }
+
+  // 🗣️F-729-Q1 (유저 2026-12-20), and 관제's word on the card: 「용지의 단 ·
+  // 쪽 경계에 걸린 글자도 같은 법으로 볼 것」. Seven glyphs to forty rows:
+  // their shares, 40/7 long, run across the halves' feet at 24, 36 and 48.
+  test('a line with rows too few shares them evenly on each half it runs '
+      'over — no glyph lies across a column\'s foot', () {
+    const tight = SeDialogueSpacing(komaPerGlyph: 9);
+    final writing = [
+      for (final start in cutStarts)
+        ...inkOf(start, seName: null, spacing: tight, line: 'ABCDEFG').writing,
+    ];
+    expect(writing, [
+      // Eight rows to one; twelve to two; twelve to three, the first of
+      // them across the foot with its middle on it; eight to one.
+      for (final at in [16, 24, 30, 36, 40, 44, 48]) closeTo(at + 0.5, 0.02),
+    ]);
+  });
+
+  // An O.L over 18–30: the first cut is drawn six rows past its conte, the
+  // next one from six before its own — both inside a half of 36.
+  test('and a cut\'s end divides it inside a half, where the cut is drawn '
+      'on past it', () {
+    const tight = SeDialogueSpacing(komaPerGlyph: 9);
+    List<double> sheet(int start) => inkOf(
+      start,
+      seName: null,
+      spacing: tight,
+      line: 'ABCDEFG',
+      pageSeconds: 3,
+      transitionSpans: const [
+        (start: 18, length: 12, mark: CameraInstructionMarkType.ol),
+      ],
+    ).writing;
+    expect(sheet(0), [
+      for (final at in [16, 24]) closeTo(at + 0.5, 0.02),
+    ], reason: 'the cut\'s eight rows to A, the six after it to B');
+    // Its row 0 is the track's 18: read off as the cut's own 24, six on.
+    expect(sheet(24), [
+      for (final at in [18, 24, 28.8, 33.6, 38.4, 43.2])
+        closeTo(at + 6 + 0.5, 0.02),
+    ], reason: 'the six rows before the cut to A, its twenty-four to five');
+  });
 
   // 🗣️F-358 (유저 2026-10-17): 「컷 엔드라인(OL여백이든 뭐든 총합적인
   // 엔드라인) 넘어가는건 안보이게하고」.

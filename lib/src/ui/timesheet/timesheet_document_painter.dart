@@ -14,6 +14,7 @@ import '../../models/camera_instruction.dart';
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/cel_photo.dart';
+import '../../models/cut_edges.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame.dart' show InbetweenMark;
 import '../../models/se_dialogue_spacing.dart';

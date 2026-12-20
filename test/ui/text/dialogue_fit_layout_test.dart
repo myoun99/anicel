@@ -12,11 +12,13 @@ void main() {
     int glyphs, {
     int frames = 12,
     SeDialogueSpacing spacing = SeDialogueSpacing.standard,
+    List<int> edges = const [],
   }) => dialogueGlyphSlots(
     glyphCount: glyphs,
     frames: frames,
     mainExtent: frames * 10.0,
     spacing: spacing,
+    edges: edges,
   );
 
   test('glyph i stands on the frame i koma in, its koma to grow into', () {
@@ -54,58 +56,95 @@ void main() {
     );
   });
 
-  test('🗣️F-496-Q4: glyphs sharing the frames stand each on the first '
-      'whole koma of its share, the koma to the next one\'s its room', () {
-    // Eleven koma to four glyphs: shares of 2.75 begin at 0, 2.75, 5.5 and
-    // 8.25 koma.
-    expect(slots(4, frames: 11), [
-      (cellStart: 0.0, cellExtent: 10.0, roomExtent: 30.0),
-      (cellStart: 30.0, cellExtent: 10.0, roomExtent: 30.0),
-      (cellStart: 60.0, cellExtent: 10.0, roomExtent: 30.0),
-      (cellStart: 90.0, cellExtent: 10.0, roomExtent: 20.0),
-    ]);
-    // Shares of 11/3 koma.
+  /// What [found] stands on and has to grow into, in frames.
+  List<(Matcher, Matcher)> shares(List<(double, double)> found) => [
+    for (final (at, room) in found)
+      (closeTo(at * 10, 1e-9), closeTo(room * 10, 1e-9)),
+  ];
+  void expectShares(
+    List<DialogueGlyphSlot> found,
+    List<(double, double)> wanted, {
+    String? reason,
+  }) {
+    expect(found, hasLength(wanted.length), reason: reason);
+    for (final (index, (at, room)) in shares(wanted).indexed) {
+      expect(found[index].cellStart, at, reason: '$index · $reason');
+      expect(found[index].roomExtent, room, reason: '$index · $reason');
+    }
+  }
+
+  // ↩️F-496-Q4 (12-18 「글자는 늘 한 코마 위에」) stood each on the first whole
+  // koma of its share: 0, 3, 6, 9 of these eleven, three koma to each but
+  // the last.
+  test('🗣️F-729-Q1: the moment their koma do not all fit, the glyphs share '
+      'the frames evenly — every one the same width', () {
+    expectShares(slots(4), [(0, 3), (3, 3), (6, 3), (9, 3)],
+        reason: '⛔전제: twelve koma hold three each');
+    expectShares(slots(4, frames: 11), [
+      (0, 2.75), (2.75, 2.75), (5.5, 2.75), (8.25, 2.75),
+    ], reason: 'a koma short');
     expect(
-      slots(3, frames: 11, spacing: const SeDialogueSpacing(komaPerGlyph: 4)),
-      [
-        (cellStart: 0.0, cellExtent: 10.0, roomExtent: 40.0),
-        (cellStart: 40.0, cellExtent: 10.0, roomExtent: 40.0),
-        (cellStart: 80.0, cellExtent: 10.0, roomExtent: 30.0),
-      ],
+      slots(4, frames: 11).map((slot) => slot.cellExtent),
+      everyElement(10.0),
+      reason: 'a glyph its frame holds stands in the middle of a frame',
     );
-    // Shares of 29/7 koma: seven of them, as doubles, come to a hair over
-    // 29 — counted so, the last glyph's room would end a koma past the
-    // block.
-    final last = slots(
-      7,
-      frames: 29,
-      spacing: const SeDialogueSpacing(komaPerGlyph: 5),
-    ).last;
-    expect(last.cellStart, 250.0);
-    expect(last.cellStart + last.roomExtent, 290.0);
-    expect(
-      slots(4, frames: 13, spacing: const SeDialogueSpacing(offset: 2))
-          .map((slot) => slot.cellStart),
-      [20.0, 50.0, 80.0, 110.0],
+    expectShares(
+      slots(4, frames: 12, spacing: const SeDialogueSpacing(offset: 2)),
+      [(2, 2.5), (4.5, 2.5), (7, 2.5), (9.5, 2.5)],
       reason: 'counted from the offset, which stays where it was set',
     );
   });
 
-  test('🗣️F-496-Q3: a glyph whose share spans a cut\'s edge stands whole in '
-      'the cut its koma is in', () {
-    // The block runs six koma in the cut before, five in the one after.
-    final slots11 = slots(4, frames: 11);
+  // ↩️F-496-Q3 asked the koma the glyph stood on.
+  test('🗣️F-729-Q1: a glyph across a cut\'s edge is of the cut the middle '
+      'of its share is in, and each cut\'s share its frames evenly', () {
+    // Shares of 2.75: the middles are 1.375, 4.125, 6.875 and 9.625.
+    final found = slots(4, frames: 11, edges: [6]);
+    expectShares(found, [(0, 3), (3, 3), (6, 2.5), (8.5, 2.5)]);
+    expect(dialogueGlyphsShownIn(found, to: 60), (first: 0, end: 2));
+    expect(dialogueGlyphsShownIn(found, from: 60), (first: 2, end: 4));
+  });
+
+  test('a glyph whose middle lies on the edge is the next cut\'s', () {
+    // Shares of two: the second glyph's middle is the third frame's start.
+    expectShares(
+      slots(3, frames: 6, edges: [3]),
+      [(0, 3), (3, 1.5), (4.5, 1.5)],
+    );
+    // Seven to thirty: shares of 30/7 — the fourth's middle is 15, whatever
+    // a division comes to.
     expect(
-      dialogueGlyphsShownIn(slots11, to: 60),
-      (first: 0, end: 2),
-      reason: 'a and b in the cut before',
+      slots(7, frames: 30, edges: [15], spacing: const SeDialogueSpacing(
+        komaPerGlyph: 5,
+      )).map((slot) => slot.cellStart < 150),
+      [true, true, true, false, false, false, false],
+    );
+  });
+
+  test('every edge inside the glyphs\' frames divides them — a cut too '
+      'short for a glyph has none, and the others keep to their own', () {
+    expectShares(slots(4, frames: 11, edges: [4, 6]), [
+      (0, 4), (4, 2), (6, 2.5), (8.5, 2.5),
+    ]);
+    expectShares(slots(4, frames: 11, edges: [3, 4]), [
+      (0, 3), (4, 7 / 3), (4 + 7 / 3, 7 / 3), (4 + 14 / 3, 7 / 3),
+    ], reason: 'no middle lies on the fourth frame');
+    expectShares(
+      slots(
+        4,
+        frames: 11,
+        edges: [-3, 0, 1, 11, 20],
+        spacing: const SeDialogueSpacing(offset: 1),
+      ),
+      [(1, 2.5), (3.5, 2.5), (6, 2.5), (8.5, 2.5)],
+      reason: 'the frames the glyphs share end on these, or never reach '
+          'them',
     );
     expect(
-      dialogueGlyphsShownIn(slots11, from: 60),
-      (first: 2, end: 4),
-      reason: 'c on the first koma of the cut after, d with it',
+      slots(3, edges: [4]),
+      slots(3),
+      reason: 'glyphs whose koma all fit stand on them, cut or no cut',
     );
-    expect(slots11[2].cellStart, 60.0);
   });
 
   test('an offset past the block stands on its last frame', () {
