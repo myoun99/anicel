@@ -1,15 +1,14 @@
-import 'dart:convert';
-import 'dart:typed_data';
-
-import '../../services/persistence/settings_file.dart';
 import '../../services/shortcuts/program_keymap.dart';
 import '../brush/picked_file.dart' show PickedFile;
+import '../dialogs/preset_file_doors.dart' show PresetShelf, presetShelf;
 import '../text/app_strings.dart';
 import 'editor_shortcut_bindings.dart';
 import 'shortcut_presets.dart';
-import 'shortcut_settings_store.dart' show shortcutPresetsInSettingsFile;
+import 'shortcut_settings_store.dart'
+    show ShortcutSettingsStore, shortcutPresetsInSettingsFile;
 
-/// Brings the shortcut files [files] into [bindings] (I-107) — what to say
+/// Brings a program's shortcut files [files] into [bindings] (I-107) — what
+/// to say
 /// of them: a line for each new preset, and one for each file no keys could
 /// be read out of.
 ///
@@ -21,7 +20,7 @@ import 'shortcut_settings_store.dart' show shortcutPresetsInSettingsFile;
 /// ↩️The keys were put on the program's own preset until that answer
 /// (추천 a, built while the question waited).
 /// Our own file (I-142) holds a preset whole, and each it holds comes in
-/// as a new one by the same answer.
+/// as a new one by the same answer ([shortcutPresetShelf]).
 List<String> importShortcutFiles(
   EditorShortcutBindings bindings,
   List<PickedFile> files,
@@ -29,9 +28,7 @@ List<String> importShortcutFiles(
   final said = <String>[];
   final byProgram = <KeymapProgram, List<(String, ProgramKeymap)>>{};
   for (final (:name, :bytes) in files) {
-    if (name.toLowerCase().endsWith('.$anicelShortcutExtension')) {
-      said.addAll(_presetsOfOurFile(bindings, name, bytes));
-    } else if (readShortcutFile(name, bytes) case final keymap?) {
+    if (readShortcutFile(name, bytes) case final keymap?) {
       byProgram.putIfAbsent(keymap.program, () => []).add((name, keymap));
     } else {
       said.add(AppText.strings.shortcutFileUnreadable(name));
@@ -58,28 +55,16 @@ List<String> importShortcutFiles(
   return said;
 }
 
-/// Our own shortcut file [name] (I-142), holding [bytes]: each preset it
-/// holds a new one of the user's, the last coming into use — a line for
-/// each, or one saying it could not be read.
-List<String> _presetsOfOurFile(
-  EditorShortcutBindings bindings,
-  String name,
-  Uint8List bytes,
-) {
-  final String text;
-  try {
-    text = utf8.decode(bytes);
-  } on FormatException {
-    return [AppText.strings.shortcutFileUnreadable(name)];
-  }
-  final read = shortcutPresetsInSettingsFile(text, keeps: bindings.keeps);
-  if (read == null || read.isEmpty) {
-    return [AppText.strings.shortcutFileUnreadable(name)];
-  }
-  return [
-    for (final preset in read)
+/// The user's shortcut presets in [bindings] (I-142), as a preset file
+/// reaches them: each it holds a new one of the user's, the last coming
+/// into use.
+PresetShelf shortcutPresetShelf(EditorShortcutBindings bindings) => presetShelf(
+  ShortcutSettingsStore.fileName,
+  read: (file) => shortcutPresetsInSettingsFile(file, keeps: bindings.keeps),
+  keep: (brought) => [
+    for (final preset in brought)
       AppText.strings.shortcutPresetBrought(
         bindings.duplicatePreset(preset, preset.name).name,
       ),
-  ];
-}
+  ],
+);

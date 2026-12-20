@@ -209,9 +209,9 @@
 		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>com.myoun.anicel.fxpreset</string>
+			<string>com.myoun.anicel.preset</string>
 			<key>UTTypeDescription</key>
-			<string>Anicel Fx Preset</string>
+			<string>Anicel Preset</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>
@@ -220,7 +220,7 @@
 			<dict>
 				<key>public.filename-extension</key>
 				<array>
-					<string>anifxpreset</string>
+					<string>anipreset</string>
 				</array>
 			</dict>
 		</dict>

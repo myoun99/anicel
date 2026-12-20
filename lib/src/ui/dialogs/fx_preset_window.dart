@@ -18,6 +18,7 @@ import 'app_confirm_dialog.dart';
 import 'app_prompt_dialog.dart';
 import 'dialog_verb.dart';
 import 'fx_preset_doors.dart';
+import 'preset_file_doors.dart';
 
 /// Opens the fx preset window over [presets]. Its save keeps [selected] —
 /// what a copy of the rail's selected fx headers takes
@@ -27,10 +28,17 @@ Future<void> showFxPresetWindow(
   BuildContext context, {
   required FxPresetLibrary presets,
   required List<LayerEffect> selected,
-}) => showDialog<void>(
-  context: context,
-  builder: (context) => FxPresetWindow(presets: presets, selected: selected),
-);
+}) {
+  final shelves = PresetShelvesScope.of(context);
+  return showDialog<void>(
+    context: context,
+    builder: (context) => FxPresetWindow(
+      presets: presets,
+      selected: selected,
+      shelves: shelves,
+    ),
+  );
+}
 
 /// THE ONE PLACE THE FX PRESETS ARE KEPT (I-224): the list, and what is
 /// done to it — save, rename, the file out and in, delete; the order by a
@@ -44,10 +52,14 @@ class FxPresetWindow extends StatefulWidget {
     super.key,
     required this.presets,
     required this.selected,
+    required this.shelves,
   });
 
   final FxPresetLibrary presets;
   final List<LayerEffect> selected;
+
+  /// Where the preset files it brings in go, by what each holds.
+  final List<PresetShelf> shelves;
 
   @override
   State<FxPresetWindow> createState() => _FxPresetWindowState();
@@ -104,7 +116,7 @@ class _FxPresetWindowState extends State<FxPresetWindow> {
           label: strings.fxPresetImport,
           actionKey: const ValueKey<String>('fx-preset-import'),
           onPressed: () =>
-              unawaited(pickFxPresetFiles(context, widget.presets)),
+              unawaited(pickFxPresetFiles(context, widget.shelves)),
         ),
         AppWindowAction(
           label: strings.commonDelete,

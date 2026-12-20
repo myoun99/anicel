@@ -7,6 +7,7 @@ import 'package:anicel/src/models/fx_preset.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/services/fx_preset_library.dart';
+import 'package:anicel/src/ui/dialogs/preset_file_doors.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
     show EditorActionIds;
@@ -136,11 +137,14 @@ void main() {
       'presets', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () =>
-                rowOf('fx-preset-manage', at: context).onSelected!(),
-            child: const Text('open'),
+        home: PresetShelvesScope(
+          shelves: () => const [],
+          child: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  rowOf('fx-preset-manage', at: context).onSelected!(),
+              child: const Text('open'),
+            ),
           ),
         ),
       ),

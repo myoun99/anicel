@@ -13,24 +13,36 @@ import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/brush_preset.dart';
 import 'package:anicel/src/models/brush_preset_id.dart';
 import 'package:anicel/src/models/brush_settings.dart';
+import 'package:anicel/src/models/fx_preset.dart';
+import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/native/app_kernels_ahead.dart';
 import 'package:anicel/src/native/handed_files.dart';
 import 'package:anicel/src/services/brush_pack_file.dart';
 import 'package:anicel/src/services/brush_preset_file_service.dart';
 import 'package:anicel/src/services/brush_tip_library_service.dart';
+import 'package:anicel/src/services/color_palette_file_service.dart';
+import 'package:anicel/src/services/fx_preset_library.dart';
 import 'package:anicel/src/services/persistence/app_language_settings_store.dart';
 import 'package:anicel/src/services/persistence/file_type_groups.dart'
     show openableExtensions;
 import 'package:anicel/src/services/persistence/recent_projects.dart';
 import 'package:anicel/src/services/persistence/recent_projects_store.dart';
+import 'package:anicel/src/services/persistence/settings_file.dart';
+import 'package:anicel/src/services/sheet_form_library_service.dart';
 import 'package:anicel/src/ui/brush/brush_preset_panel.dart';
 import 'package:anicel/src/ui/dialogs/app_confirm_dialog.dart';
+import 'package:anicel/src/ui/dialogs/preset_file_doors.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
+import 'package:anicel/src/ui/shortcuts/shortcut_presets.dart';
+import 'package:anicel/src/ui/shortcuts/shortcut_settings_store.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/timeline/timeline_panel.dart';
+import 'package:anicel/src/ui/timesheet_tab_host.dart';
 
+import '../helpers/a_company_paper.dart';
 import '../helpers/project_scratch_folder.dart';
 import '../helpers/settle_async.dart';
 import '../helpers/wait_window.dart';
@@ -424,6 +436,92 @@ void main() {
       bookmark,
       reason: 'on Apple a path alone is refused after relaunch',
     );
+  });
+
+  // 🗣️one-file-type-for-every-preset (유저 2026-12-20): one type for every
+  // preset, and what the file holds says where each goes — in the app as it
+  // stands, with the stores it keeps them in.
+  testWidgets('🎯a preset file of every kind goes to each of them, and what '
+      'opens a window that brings one finds the same shelves', (tester) async {
+    final picture = Uint8List.fromList([1, 2, 3, 4]);
+    final files = [
+      for (final text in [
+        paletteSettingsFile(
+          NamedPalette(
+            id: 'p1',
+            name: 'Handed colours',
+            slots: NamedPalette.placed(const [PaletteColor(0xFFE53935)]),
+          ),
+        ),
+        shortcutPresetSettingsFile(
+          ShortcutPreset.tvpaint,
+          name: 'Handed keys',
+          keys: const {},
+        ),
+        sheetFormSettingsFile(aCompanyPaper.form, picture),
+        fxPresetSettingsFile(
+          FxPreset(
+            id: 'handed',
+            name: 'Handed effects',
+            effects: [
+              LayerEffect.defaults(
+                id: const EffectId('fx-key'),
+                kind: EffectKind.colorKey,
+              ),
+            ],
+          ),
+        ),
+      ])
+        readSettingsFile(text)!,
+    ];
+    final path = '${spelled(folder.path)}/Handed.anipreset';
+    File(path).writeAsStringSync(
+      encodeSettingsFile(
+        {for (final file in files) ...file.documents},
+        files: {for (final file in files) ...file.files},
+      ),
+    );
+
+    await pumpApp(
+      tester,
+      HomePage(initialProject: createDefaultProject(), handedAtLaunch: [path]),
+    );
+    final said = find.byType(AppConfirmDialog);
+    await settleBehindTheWaitWindow(
+      tester,
+      () => said.evaluate().isNotEmpty,
+    );
+
+    final strings = AppText.strings;
+    expect(tester.widget<AppConfirmDialog>(said).message.split('\n'), [
+      strings.paletteBrought('Handed colours'),
+      strings.shortcutPresetBrought('Handed keys'),
+      strings.sheetFormBrought(aCompanyPaper.form.name),
+      strings.fxPresetBrought('Handed effects'),
+    ]);
+
+    final session = tester
+        .widget<EditorTopStrip>(find.byType(EditorTopStrip))
+        .projects
+        .active;
+    expect(session.fxPresets.presets.single.name, 'Handed effects');
+    expect(session.sheetForms.forms.single.name, aCompanyPaper.form.name);
+
+    final kinds = [for (final file in files) file.documents.keys.single];
+    for (final panel in [TimelinePanel, TimesheetTabHost]) {
+      final mounted = find.byType(panel, skipOffstage: false);
+      expect(mounted, findsWidgets, reason: '⛔premise: $panel is up');
+      expect(
+        [
+          for (final shelf in PresetShelvesScope.of(
+            tester.element(mounted.first),
+          ))
+            shelf.document,
+        ],
+        kinds,
+        reason: '$panel',
+      );
+    }
   });
 
   testWidgets('nothing handed, nothing opened and nothing said', (

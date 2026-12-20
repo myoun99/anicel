@@ -84,8 +84,6 @@ void main() {
     'brushPackNewer',
     'brushPackEmpty',
     'brushPackDamaged',
-    'sheetFormNotOurs',
-    'sheetFormNewer',
     'abrTooShort',
     'abrOldVersion',
     'abrUnknownVersion',

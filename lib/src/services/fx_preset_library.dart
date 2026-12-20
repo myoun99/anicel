@@ -4,6 +4,7 @@ import '../models/fx_preset.dart';
 import '../models/layer_effect.dart';
 import '../models/reorder_target.dart';
 import 'persistence/app_support_path.dart';
+import 'persistence/settings_file.dart';
 import 'persistence/versioned_settings_file.dart';
 
 /// THE FX PRESETS ON THIS DEVICE (I-224) — ONE for every open project, as
@@ -20,6 +21,11 @@ class FxPresetLibrary extends ChangeNotifier {
   final String filePath;
   List<FxPreset> _presets = const [];
   bool _disposed = false;
+
+  /// Its document's name in a settings file ([fxPresetSettingsFile]): its
+  /// file's in the settings room. ⚠️Spelled out again below, as the
+  /// palettes' is (`ColorPaletteFileService.fileName`).
+  static const String fileName = 'fx_presets.json';
 
   /// ⚠️Sandboxed under `FLUTTER_TEST`, as every library of the room is: a
   /// widget test reaching it through the production wiring would list, and
@@ -47,10 +53,7 @@ class FxPresetLibrary extends ChangeNotifier {
         await loadVersionedSettings(
           filePath: filePath,
           version: version,
-          fromJson: (json) => [
-            for (final entry in json['presets'] as List<dynamic>)
-              ?FxPreset.fromJson(entry),
-          ],
+          fromJson: _presetsIn,
         ) ??
         const <FxPreset>[];
     if (_disposed) {
@@ -63,18 +66,20 @@ class FxPresetLibrary extends ChangeNotifier {
   /// [effects] kept as a new preset called [name], at the end.
   Future<FxPreset> save(String name, List<LayerEffect> effects) async {
     final preset = FxPreset(id: mintPresetId(), name: name, effects: effects);
-    await keep(preset);
-    return preset;
+    return keep(preset);
   }
 
   /// Keeps [preset]: in the place of the preset of its id where there is
   /// one — a file of it brought back in — and at the end where there is
   /// none, as a paper is kept (`SheetFormLibrary.keep`).
-  Future<void> keep(FxPreset preset) => _write([
-    for (final kept in _presets)
-      if (kept.id == preset.id) preset else kept,
-    if (!_presets.any((kept) => kept.id == preset.id)) preset,
-  ]);
+  Future<FxPreset> keep(FxPreset preset) async {
+    await _write([
+      for (final kept in _presets)
+        if (kept.id == preset.id) preset else kept,
+      if (!_presets.any((kept) => kept.id == preset.id)) preset,
+    ]);
+    return preset;
+  }
 
   /// The preset of [id] under [name].
   Future<void> rename(String id, String name) => _write([
@@ -97,9 +102,7 @@ class FxPresetLibrary extends ChangeNotifier {
     await saveVersionedSettings(
       filePath: filePath,
       version: version,
-      json: {
-        'presets': [for (final preset in presets) preset.toJson()],
-      },
+      json: _documentOf(presets),
     );
     _presets = List.unmodifiable(presets);
     if (!_disposed) {
@@ -113,3 +116,31 @@ class FxPresetLibrary extends ChangeNotifier {
     super.dispose();
   }
 }
+
+Map<String, dynamic> _documentOf(List<FxPreset> presets) => {
+  'presets': [for (final preset in presets) preset.toJson()],
+};
+
+List<FxPreset> _presetsIn(Map<String, dynamic> json) => [
+  for (final entry in json['presets'] as List<dynamic>)
+    ?FxPreset.fromJson(entry),
+];
+
+/// [preset] alone as a settings file: the library's own document, holding
+/// just it — what a preset leaves this device as, and comes into another's
+/// as (🗣️I-224-Q1 시안 3: 「파일로 내보내기 · 읽어 오기」).
+String fxPresetSettingsFile(FxPreset preset) => encodeSettingsFile({
+  FxPresetLibrary.fileName: versionedSettingsDocument(
+    FxPresetLibrary.version,
+    _documentOf([preset]),
+  ),
+});
+
+/// The fx presets [file] holds — null where it holds none this build reads.
+List<FxPreset>? fxPresetsInSettingsFile(SettingsFile file) =>
+    readStoreDocument(
+      file,
+      FxPresetLibrary.fileName,
+      version: FxPresetLibrary.version,
+      read: _presetsIn,
+    );

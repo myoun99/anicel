@@ -19,6 +19,7 @@ import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/conte/conte_book_page.dart';
 import 'package:anicel/src/ui/conte/conte_ink.dart';
 import 'package:anicel/src/ui/conte/conte_tab_host.dart';
+import 'package:anicel/src/ui/dialogs/preset_file_doors.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/sheet/sheet_text_edit_layer.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
@@ -124,14 +125,17 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: TimesheetTabHost(
-              session: session,
-              viewport: CanvasViewport(),
-              onViewportChanged: (_) {},
-              inkController: ink,
-              brushToolState: brush,
-              brushAllowed: false,
-              onBrushAllowedChanged: (_) {},
+            body: PresetShelvesScope(
+              shelves: () => const [],
+              child: TimesheetTabHost(
+                session: session,
+                viewport: CanvasViewport(),
+                onViewportChanged: (_) {},
+                inkController: ink,
+                brushToolState: brush,
+                brushAllowed: false,
+                onBrushAllowedChanged: (_) {},
+              ),
             ),
           ),
         ),

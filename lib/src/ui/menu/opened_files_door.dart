@@ -24,12 +24,10 @@ typedef SortedOpen = ({
   List<FolderGrant> brushes,
   List<FolderGrant> fonts,
   List<FolderGrant> shortcuts,
-  List<FolderGrant> palettes,
+  List<FolderGrant> presets,
   List<FolderGrant> settings,
   List<FolderGrant> sheets,
   List<FolderGrant> fxPlugins,
-  List<FolderGrant> sheetForms,
-  List<FolderGrant> fxPresets,
   List<String> refused,
   List<FolderGrant> folders,
   List<String> unlisted,
@@ -39,9 +37,8 @@ typedef SortedOpen = ({
 /// picture · movie · sound · PDF, a digital timesheet and a settings file
 /// come in through the import window, a brush goes to the brush library, a
 /// font to this device's fonts, a program's shortcut files into a preset, a
-/// palette into the palettes, an fx plugin into this device's plugins, a
-/// company paper and an fx preset into this device's own — and what nothing
-/// opens is named.
+/// preset file to where what it holds is kept, an fx plugin into this
+/// device's plugins — and what nothing opens is named.
 ///
 /// A FOLDER is the files directly inside it, each sorted as it would be
 /// were they picked together ([filesDirectlyIn]) — one on a disk, or one
@@ -87,12 +84,10 @@ Future<SortedOpen> sortOpened(List<FolderGrant> handed) async {
     brushes: openedAsA(OpenedAs.brush),
     fonts: openedAsA(OpenedAs.font),
     shortcuts: openedAsA(OpenedAs.shortcuts),
-    palettes: openedAsA(OpenedAs.palette),
+    presets: openedAsA(OpenedAs.preset),
     settings: openedAsA(OpenedAs.settings),
     sheets: openedAsA(OpenedAs.timesheet),
     fxPlugins: openedAsA(OpenedAs.fxPlugin),
-    sheetForms: openedAsA(OpenedAs.sheetForm),
-    fxPresets: openedAsA(OpenedAs.fxPreset),
     refused: refused,
     folders: folders,
     unlisted: unlisted,
@@ -238,10 +233,8 @@ final class OpenedFilesDoor {
     required this.bringBrushes,
     required this.bringFont,
     required this.bringShortcuts,
-    required this.bringPalettes,
+    required this.bringPresets,
     required this.bringFxPlugins,
-    required this.bringSheetForms,
-    required this.bringFxPresets,
   });
 
   /// Opens each pick in a tab of its own — the shell's Open door, which
@@ -267,24 +260,14 @@ final class OpenedFilesDoor {
   /// preset.
   final Future<List<String>> Function(List<PickedFile> files) bringShortcuts;
 
-  /// Brings the palette file [name], holding [bytes], into the palettes
-  /// (I-142) — what to say of it.
-  final Future<String?> Function(String name, Uint8List bytes) bringPalettes;
+  /// Adds the presets of the file [name], holding [bytes], each to its own
+  /// (`bringPresetFile`) — what to say of it.
+  final Future<String?> Function(String name, Uint8List bytes) bringPresets;
 
   /// Installs the fx plugin file [name], holding [bytes], once the person
   /// has said yes to what it says of itself (I-132) — what to say of it.
   final Future<String?> Function(String name, Uint8List bytes)
   bringFxPlugins;
-
-  /// Brings the company paper file [name], holding [bytes], into this
-  /// device's papers (I-197) — what to say of it.
-  final Future<String?> Function(String name, Uint8List bytes)
-  bringSheetForms;
-
-  /// Brings the fx preset file [name], holding [bytes], into this device's
-  /// fx presets (I-224) — what to say of it.
-  final Future<String?> Function(String name, Uint8List bytes)
-  bringFxPresets;
 
   /// Takes [handed] in, each where the judgement sends it.
   Future<void> open(
@@ -334,16 +317,13 @@ final class OpenedFilesDoor {
   }
 
   /// Whether any of [sorted] goes into a library — a brush, a font, a
-  /// palette, an fx plugin, a program's shortcuts, a company paper, an fx
-  /// preset.
+  /// preset, an fx plugin, a program's shortcuts.
   static bool _intoTheLibraries(SortedOpen sorted) => [
     sorted.brushes,
     sorted.fonts,
-    sorted.palettes,
+    sorted.presets,
     sorted.fxPlugins,
     sorted.shortcuts,
-    sorted.sheetForms,
-    sorted.fxPresets,
   ].any((files) => files.isNotEmpty);
 
   /// [sorted]'s files read and brought into their libraries, behind the one
@@ -358,14 +338,10 @@ final class OpenedFilesDoor {
         await bringGranted(grant, bringBrushes),
       for (final grant in sorted.fonts)
         await bringGranted(grant, (_, bytes) => bringFont(bytes)),
-      for (final grant in sorted.palettes)
-        await bringGranted(grant, bringPalettes),
+      for (final grant in sorted.presets)
+        await bringGranted(grant, bringPresets),
       for (final grant in sorted.fxPlugins)
         await bringGranted(grant, bringFxPlugins),
-      for (final grant in sorted.sheetForms)
-        await bringGranted(grant, bringSheetForms),
-      for (final grant in sorted.fxPresets)
-        await bringGranted(grant, bringFxPresets),
       for (final (:name, :bytes) in shortcuts)
         if (bytes == null) AppText.strings.imUnreadable(name),
       if (shortcuts.any((file) => file.bytes != null))

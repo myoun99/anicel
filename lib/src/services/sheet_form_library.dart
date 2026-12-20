@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 
 import '../models/timesheet_sheet_kind.dart';
 import '../models/user_sheet_form.dart';
-import 'sheet_form_file.dart';
 import 'sheet_form_library_service.dart';
 
 /// THE COMPANY PAPERS ON THIS DEVICE (I-197), as the app reads them: the
@@ -96,13 +95,6 @@ class SheetFormLibrary extends ChangeNotifier {
   /// The picture [form] was kept on — null where it is gone.
   Future<Uint8List?> pictureOf(UserSheetForm form) =>
       _service.readPicture(form.picture);
-
-  /// [form] as the file it leaves this device in (`.anisheet`) — null where
-  /// its picture is gone.
-  Future<SheetFormFile?> fileOf(UserSheetForm form) async {
-    final picture = await pictureOf(form);
-    return picture == null ? null : (form: form, picture: picture);
-  }
 
   @override
   void dispose() {

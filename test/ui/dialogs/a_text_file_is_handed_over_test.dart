@@ -19,7 +19,7 @@ void main() {
     String? asked;
     final handed = await handTextFile(
       'Skin: face/hair.',
-      'anipalette',
+      'anipreset',
       () => 'text',
       hand: (name, write) async {
         asked = name;
@@ -28,7 +28,7 @@ void main() {
       },
     );
 
-    expect(asked, 'Skin_ face_hair.anipalette');
+    expect(asked, 'Skin_ face_hair.anipreset');
     expect(handed, isA<TextFileLanded>());
     final where = (handed as TextFileLanded).where;
     expect(where, '${folder.path}/$asked');
@@ -40,7 +40,7 @@ void main() {
     var made = 0;
     final handed = await handTextFile(
       'Skin',
-      'anipalette',
+      'anipreset',
       () {
         made++;
         return 'text';
@@ -55,28 +55,28 @@ void main() {
   test('a file not written is told from a place not chosen', () async {
     final notWritten = await handTextFile(
       'Skin',
-      'anipalette',
+      'anipreset',
       () => 'text',
       hand: (name, write) async =>
           await write('${folder.path}/no/such/folder/$name') ? 'landed' : null,
     );
     final unmade = await handTextFile(
       'Skin',
-      'anipalette',
+      'anipreset',
       () => throw StateError('no text'),
       hand: (name, write) async =>
           await write('${folder.path}/$name') ? 'landed' : null,
     );
     final notPlaced = await handTextFile(
       'Skin',
-      'anipalette',
+      'anipreset',
       () => 'text',
       hand: (_, _) async => throw StateError('no window'),
     );
 
     expect(notWritten, isA<TextFileNotWritten>());
     expect((unmade as TextFileNotWritten).error, isA<StateError>());
-    expect(File('${folder.path}/Skin.anipalette').existsSync(), isFalse);
+    expect(File('${folder.path}/Skin.anipreset').existsSync(), isFalse);
     expect(
       '${(notPlaced as TextFileNotPlaced).error}',
       'Bad state: no window',

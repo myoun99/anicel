@@ -1,20 +1,18 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:anicel/src/models/fx_preset.dart';
 import 'package:anicel/src/models/layer_effect.dart';
-import 'package:anicel/src/services/fx_preset_file.dart';
 import 'package:anicel/src/services/fx_preset_library.dart';
-import 'package:anicel/src/ui/dialogs/fx_preset_doors.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/temp_dir.dart';
 
 /// 🗣️I-224 (유저 2026-12-14): 「컬러키+블러를 매번 일마다 동일하게 쓰니까
 /// 한번에 쓸수있게」 — THE FX PRESETS THIS DEVICE KEEPS: what a copy of the
-/// selected fx takes, under a name, in the person's order, and the file one
-/// leaves the device in.
+/// selected fx takes, under a name, in the person's order. The file one
+/// leaves in is every preset's
+/// (`a_preset_file_goes_where_its_presets_are_kept_test.dart`).
 void main() {
   late Directory room;
   late FxPresetLibrary library;
@@ -122,67 +120,5 @@ void main() {
     );
     await library.load();
     expect([for (final preset in library.presets) preset.id], ['a']);
-  });
-
-  group('the file a preset leaves in', () {
-    test('reads back as the preset it was', () {
-      final read = decodeFxPresetFile(encodeFxPresetFile(named('a', 'A')));
-      expect(read.id, 'a');
-      expect(read.name, 'A');
-      expect(read.effects, effects);
-    });
-
-    String keyOf(String source) {
-      try {
-        decodeFxPresetFile(source);
-      } on FxPresetFileException catch (refusal) {
-        return refusal.reason.key;
-      }
-      return 'read';
-    }
-
-    test('refuses a file that is not ours, and one a newer build wrote', () {
-      final ours =
-          jsonDecode(encodeFxPresetFile(named('a', 'A')))
-              as Map<String, dynamic>;
-      expect(keyOf('not json'), 'fxPresetNotOurs');
-      expect(keyOf('[1]'), 'fxPresetNotOurs');
-      expect(
-        keyOf(jsonEncode({...ours}..remove('anicelFxPreset'))),
-        'fxPresetNotOurs',
-      );
-      expect(keyOf(jsonEncode({...ours, 'preset': 7})), 'fxPresetNotOurs');
-      expect(
-        keyOf(jsonEncode({...ours, 'anicelFxPreset': fxPresetFileVersion})),
-        'read',
-      );
-      expect(
-        keyOf(
-          jsonEncode({...ours, 'anicelFxPreset': fxPresetFileVersion + 1}),
-        ),
-        'fxPresetNewer',
-      );
-    });
-
-    test('brought in, it joins the library — in the place of the preset of '
-        'its id — and says so; a file that is not one says why', () async {
-      await library.keep(named('a', 'A'));
-      final said = await bringFxPresetFile(
-        library,
-        'A.anifxpreset',
-        Uint8List.fromList(utf8.encode(encodeFxPresetFile(named('a', 'A2')))),
-      );
-      expect([for (final preset in library.presets) preset.name], ['A2']);
-      expect(said, contains('A2'));
-
-      final refused = await bringFxPresetFile(
-        library,
-        'B.anifxpreset',
-        Uint8List.fromList(utf8.encode('not json')),
-      );
-      expect(library.presets, hasLength(1));
-      expect(refused, isNot(contains('B')));
-      expect(refused, isNotEmpty);
-    });
   });
 }

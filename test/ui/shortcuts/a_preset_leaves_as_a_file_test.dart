@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -58,13 +57,9 @@ void main() {
         keys: bindings.keysOf(preset),
       );
 
-  Uint8List bytesOf(String text) => Uint8List.fromList(utf8.encode(text));
-
-  /// [file] handed to [into] by 「파일 열기」 — what it said.
-  List<String> bring(EditorShortcutBindings into, String file) =>
-      importShortcutFiles(into, [
-        (name: 'In.$anicelShortcutExtension', bytes: bytesOf(file)),
-      ]);
+  /// [file] handed to [into] as a preset file of it — what it said.
+  Future<List<String>> bring(EditorShortcutBindings into, String file) =>
+      shortcutPresetShelf(into).take(readSettingsFile(file)!);
 
   group('the file', () {
     test('⛔fixture premise: what the TVPaint preset holds', () {
@@ -76,13 +71,13 @@ void main() {
 
     test('a preset the app ships leaves as the user has it — what was '
         'recorded over it along — and comes back a new preset of the '
-        'user\'s, in use', () {
+        'user\'s, in use', () async {
       bindings
         ..setPreset(ShortcutPreset.tvpaint)
         ..setActivators(EditorActionIds.cutNew, const [f9])
         ..setPreset(ShortcutPreset.anicel);
 
-      bring(elsewhere, fileOf(ShortcutPreset.tvpaint, 'TVPaint'));
+      await bring(elsewhere, fileOf(ShortcutPreset.tvpaint, 'TVPaint'));
 
       final brought = elsewhere.userPresets;
       expect(brought, hasLength(1));
@@ -101,14 +96,14 @@ void main() {
     });
 
     test('a preset of the user\'s leaves whole — what it was made with and '
-        'what was recorded under it', () {
+        'what was recorded under it', () async {
       bindings
         ..setPreset(ShortcutPreset.tvpaint)
         ..setActivators(EditorActionIds.cutNew, const [f9]);
       final mine = bindings.duplicatePreset(bindings.preset, 'Mine');
       bindings.setActivators(EditorActionIds.undo, const [f2]);
 
-      bring(elsewhere, fileOf(mine, 'Mine'));
+      await bring(elsewhere, fileOf(mine, 'Mine'));
 
       expect(elsewhere.preset.base, ShortcutPreset.tvpaint);
       expect(keysOf(EditorActionIds.cutNew, elsewhere), ['F9']);
@@ -116,13 +111,13 @@ void main() {
     });
 
     test('brought in twice, it is two presets — never the id of one still '
-        'on the list', () {
+        'on the list', () async {
       final mine = bindings.duplicatePreset(ShortcutPreset.tvpaint, 'Mine');
       final file = fileOf(mine, 'Mine');
 
-      bring(elsewhere, file);
-      bring(elsewhere, file);
-      bring(bindings, file);
+      await bring(elsewhere, file);
+      await bring(elsewhere, file);
+      await bring(bindings, file);
 
       expect([for (final preset in elsewhere.userPresets) preset.name], [
         'Mine',
@@ -139,15 +134,15 @@ void main() {
         appSettingsFilePath(ShortcutSettingsStore.fileName),
         ShortcutSettingsStore.defaultShortcutSettingsFilePath(),
       );
-      final documents = decodeSettingsFile(
+      final documents = readSettingsFile(
         fileOf(ShortcutPreset.anicel, 'Anicel'),
-      )!;
+      )!.documents;
       expect(documents.keys, [ShortcutSettingsStore.fileName]);
       expect(documents.values.single['version'], ShortcutSettingsStore.version);
     });
 
     test('an action this build does not know is left out, as the store '
-        'leaves it out of its own file', () {
+        'leaves it out of its own file', () async {
       final file = encodeSettingsFile({
         ShortcutSettingsStore.fileName: {
           'version': ShortcutSettingsStore.version,
@@ -165,7 +160,7 @@ void main() {
         },
       });
 
-      bring(elsewhere, file);
+      await bring(elsewhere, file);
 
       final brought = elsewhere.userPresets.single;
       expect(brought.ownKeys.keys, [EditorActionIds.cutNew]);
@@ -181,16 +176,16 @@ void main() {
 
     /// [pressed] recorded on [from] and its file opened on [to] — the
     /// key it comes back as there.
-    SingleActivator carried(
+    Future<SingleActivator> carried(
       SingleActivator pressed, {
       required TargetPlatform from,
       required TargetPlatform to,
-    }) {
+    }) async {
       debugDefaultTargetPlatformOverride = from;
       bindings.setActivators(EditorActionIds.cutNew, [pressed]);
       final file = fileOf(bindings.preset, 'Mine');
       debugDefaultTargetPlatformOverride = to;
-      bring(elsewhere, file);
+      await bring(elsewhere, file);
       return elsewhere.activatorsFor(EditorActionIds.cutNew).single;
     }
 
@@ -204,10 +199,10 @@ void main() {
     ];
 
     test('a Ctrl recorded on a PC is ⌘ on a Mac — and a ⌘ recorded on an '
-        'iPad is Ctrl on Android', () {
+        'iPad is Ctrl on Android', () async {
       expect(
         held(
-          carried(
+          await carried(
             const SingleActivator(k, control: true, shift: true, alt: true),
             from: TargetPlatform.windows,
             to: TargetPlatform.macOS,
@@ -217,7 +212,7 @@ void main() {
       );
       expect(
         held(
-          carried(
+          await carried(
             const SingleActivator(k, meta: true),
             from: TargetPlatform.iOS,
             to: TargetPlatform.android,
@@ -227,10 +222,10 @@ void main() {
       );
     });
 
-    test('a ⌘ recorded on a PC — its Windows key — is Ctrl on a Mac', () {
+    test('a ⌘ recorded on a PC — its Windows key — is Ctrl on a Mac', () async {
       expect(
         held(
-          carried(
+          await carried(
             const SingleActivator(k, meta: true),
             from: TargetPlatform.linux,
             to: TargetPlatform.iOS,
@@ -240,7 +235,8 @@ void main() {
       );
     });
 
-    test('between two devices with one command key, a key is as pressed', () {
+    test('between two devices with one command key, a key is as '
+        'pressed', () async {
       for (final (from, to, pressed) in [
         (
           TargetPlatform.windows,
@@ -255,7 +251,7 @@ void main() {
         (TargetPlatform.windows, TargetPlatform.macOS, f9),
       ]) {
         expect(
-          held(carried(pressed, from: from, to: to)),
+          held(await carried(pressed, from: from, to: to)),
           held(pressed),
           reason: '$from → $to',
         );
@@ -263,9 +259,9 @@ void main() {
     });
 
     test('a shortcut document that names no command key is read as '
-        'pressed', () {
+        'pressed', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-      bring(
+      await bring(
         elsewhere,
         encodeSettingsFile({
           ShortcutSettingsStore.fileName: {
@@ -338,51 +334,37 @@ void main() {
     });
   });
 
-  group('「파일 열기」', () {
-    test('says a line for each preset it brought — the name\'s extension '
-        'in any case, as every door tells a file', () {
+  group('a preset file', () {
+    test('says a line for each preset it brought, the last in use', () async {
       final mine = bindings.duplicatePreset(ShortcutPreset.tvpaint, 'Mine');
 
-      expect(
-        importShortcutFiles(elsewhere, [
-          (name: 'Mine.ANISHORTCUT', bytes: bytesOf(fileOf(mine, 'Mine'))),
-        ]),
-        [AppText.strings.shortcutPresetBrought('Mine')],
-      );
+      expect(await bring(elsewhere, fileOf(mine, 'Mine')), [
+        AppText.strings.shortcutPresetBrought('Mine'),
+      ]);
       expect(elsewhere.preset, elsewhere.userPresets.single);
     });
 
-    test('a file of ours that holds no preset is named, and nothing comes '
-        'in', () {
-      final written = decodeSettingsFile(
+    test('one that holds no preset this build reads brings nothing', () async {
+      final written = readSettingsFile(
         fileOf(ShortcutPreset.anicel, 'Anicel'),
-      )!.values.single;
+      )!.documents.values.single;
       String withDocument(Map<String, dynamic> document) =>
           encodeSettingsFile({ShortcutSettingsStore.fileName: document});
-      const name = 'Broken.$anicelShortcutExtension';
 
-      for (final bytes in [
-        bytesOf('not json'),
-        Uint8List.fromList([0xFF, 0xFE, 0x00]),
-        bytesOf(encodeSettingsFile({})),
-        bytesOf(
-          withDocument({
-            ...written,
-            'version': ShortcutSettingsStore.version + 1,
-          }),
-        ),
-        bytesOf(withDocument({...written, 'presets': []})),
-        bytesOf(withDocument({...written, 'presets': 'x'})),
+      for (final file in [
+        encodeSettingsFile({}),
+        withDocument({
+          ...written,
+          'version': ShortcutSettingsStore.version + 1,
+        }),
+        withDocument({...written, 'presets': []}),
+        withDocument({...written, 'presets': 'x'}),
       ]) {
-        expect(importShortcutFiles(elsewhere, [(name: name, bytes: bytes)]), [
-          AppText.strings.shortcutFileUnreadable(name),
-        ]);
+        expect(await bring(elsewhere, file), isEmpty);
       }
       expect(elsewhere.userPresets, isEmpty);
       expect(
-        importShortcutFiles(elsewhere, [
-          (name: name, bytes: bytesOf(withDocument(written))),
-        ]),
+        await bring(elsewhere, withDocument(written)),
         [AppText.strings.shortcutPresetBrought('Anicel')],
         reason: '⛔전제: the document as it was written is read',
       );
@@ -443,8 +425,9 @@ void main() {
         everyFrame: tester.pump,
       );
 
-      expect(asked, ['$shown.$anicelShortcutExtension']);
-      bring(
+      final named = '$shown (${AppText.strings.presetKindShortcuts})';
+      expect(asked, ['$named.$anicelPresetExtension']);
+      await bring(
         elsewhere,
         File('${folder.path}/${asked.single}').readAsStringSync(),
       );
@@ -453,7 +436,7 @@ void main() {
       expect(bindings.preset, ShortcutPreset.anicel);
       expect(
         tester.widget<AppConfirmDialog>(notice).message,
-        AppText.strings.settingsExported(shown),
+        AppText.strings.settingsExported(named),
       );
     });
   });

@@ -3,7 +3,13 @@ import 'dart:io';
 import 'package:anicel/src/models/fx_preset.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/services/fx_preset_library.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart';
+import 'package:anicel/src/services/persistence/settings_file.dart';
+import 'package:anicel/src/ui/dialogs/app_confirm_dialog.dart';
+import 'package:anicel/src/ui/dialogs/fx_preset_doors.dart';
 import 'package:anicel/src/ui/dialogs/fx_preset_window.dart';
+import 'package:anicel/src/ui/dialogs/preset_file_doors.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,15 +57,21 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
-        home: Builder(
-          builder: (context) => Center(
-            child: TextButton(
-              onPressed: () => showFxPresetWindow(
-                context,
-                presets: presets,
-                selected: selected,
+        home: PresetShelvesScope(
+          shelves: () => [
+            fxPresetShelf(presets),
+            (document: 'another.json', take: (_) async => const ['another']),
+          ],
+          child: Builder(
+            builder: (context) => Center(
+              child: TextButton(
+                onPressed: () => showFxPresetWindow(
+                  context,
+                  presets: presets,
+                  selected: selected,
+                ),
+                child: const Text('open'),
               ),
-              child: const Text('open'),
             ),
           ),
         ),
@@ -175,6 +187,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(rowOf('a'), findsNothing);
     expect(lit(tester, 'fx-preset-delete'), isFalse, reason: 'none picked');
+  });
+
+  // 🗣️one-file-type-for-every-preset (유저 2026-12-20).
+  testWidgets('a preset file picked here goes by what it holds — an fx '
+      'preset onto the list, another kind to its own', (tester) async {
+    addTearDown(() => FolderPicker.debugFilePicker = null);
+    final path = '${room.path}/Both.anipreset';
+    File(path).writeAsStringSync(
+      encodeSettingsFile({
+        ...readSettingsFile(
+          fxPresetSettingsFile(
+            FxPreset(id: 'line-art', name: '線画抜き', effects: effects),
+          ),
+        )!.documents,
+        'another.json': {'version': 1},
+      }),
+    );
+    FolderPicker.debugFilePicker =
+        ({required acceptedTypeGroups, required allowMultiple}) async => [
+          handedPath(path),
+        ];
+    await open(tester);
+
+    await tester.tap(find.byKey(const ValueKey<String>('fx-preset-import')));
+    final notice = find.byType(AppConfirmDialog);
+    expect(
+      await settleAsync(
+        tester,
+        () => notice.evaluate().isNotEmpty,
+        everyFrame: tester.pump,
+      ),
+      isTrue,
+    );
+
+    expect(
+      tester.widget<AppConfirmDialog>(notice).message,
+      '${AppText.strings.fxPresetBrought('線画抜き')}\nanother',
+    );
+    expect(ids(), ['line-art']);
+    expect(rowOf('line-art'), findsOneWidget);
   });
 
   testWidgets('a row carried up stands where it was let go', (tester) async {

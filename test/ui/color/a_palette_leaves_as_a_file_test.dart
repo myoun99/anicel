@@ -1,6 +1,4 @@
-import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
@@ -66,7 +64,8 @@ void main() {
   List<Object?> shapeOf(NamedPalette palette) =>
       [palette.name, palette.slots, palette.folded, palette.locked];
 
-  Uint8List bytesOf(String text) => Uint8List.fromList(utf8.encode(text));
+  List<NamedPalette>? palettesIn(String text) =>
+      palettesInSettingsFile(readSettingsFile(text)!);
 
   group('the file', () {
     test('a palette comes back as it left — its name, its places, how it '
@@ -74,7 +73,7 @@ void main() {
       for (final palette in [skin, sky]) {
         expect(
           [
-            for (final back in palettesInSettingsFile(
+            for (final back in palettesIn(
               paletteSettingsFile(palette),
             )!)
               shapeOf(back),
@@ -90,7 +89,7 @@ void main() {
         appSettingsFilePath(ColorPaletteFileService.fileName),
         ColorPaletteFileService.defaultColorPaletteFilePath(),
       );
-      final documents = decodeSettingsFile(paletteSettingsFile(skin))!;
+      final documents = readSettingsFile(paletteSettingsFile(skin))!.documents;
       expect(documents.keys, [ColorPaletteFileService.fileName]);
       expect(
         documents.values.single['version'],
@@ -101,13 +100,14 @@ void main() {
     test('a file this build cannot read holds no palette', () {
       String withDocument(Map<String, dynamic> document) =>
           encodeSettingsFile({ColorPaletteFileService.fileName: document});
-      final written = decodeSettingsFile(paletteSettingsFile(skin))!.values
+      final written = readSettingsFile(
+        paletteSettingsFile(skin),
+      )!.documents.values
           .single;
 
-      expect(palettesInSettingsFile('not json'), isNull);
-      expect(palettesInSettingsFile(encodeSettingsFile({})), isNull);
+      expect(palettesIn(encodeSettingsFile({})), isNull);
       expect(
-        palettesInSettingsFile(
+        palettesIn(
           withDocument({
             ...written,
             'version': ColorPaletteFileService.version + 1,
@@ -116,20 +116,20 @@ void main() {
         isNull,
       );
       expect(
-        palettesInSettingsFile(withDocument({...written, 'palettes': []})),
+        palettesIn(withDocument({...written, 'palettes': []})),
         isNull,
       );
       expect(
-        palettesInSettingsFile(withDocument({...written, 'palettes': 'x'})),
+        palettesIn(withDocument({...written, 'palettes': 'x'})),
         isNull,
       );
       expect(
-        palettesInSettingsFile(withDocument({...written, 'version': 'two'})),
+        palettesIn(withDocument({...written, 'version': 'two'})),
         isNull,
         reason: 'a document the store would throw on is no palette either',
       );
       expect(
-        palettesInSettingsFile(withDocument(written)),
+        palettesIn(withDocument(written)),
         hasLength(1),
         reason: '⛔전제: the document as it was written is read',
       );
@@ -159,36 +159,21 @@ void main() {
       expect(after.palettes[2].slots, mine().palettes.first.slots);
     });
 
-    test('「파일 열기」 hands a palette file in: the palettes after, and a '
-        'line for each it brought', () {
-      final (:palettes, :said) = importPaletteFile(
-        mine(),
-        'Skin.anipalette',
-        bytesOf(paletteSettingsFile(skin)),
-      );
+    test('a preset file of one goes over the palettes, and is said', () async {
+      final palettes = ValueNotifier(mine());
+      addTearDown(palettes.dispose);
+      final said = await paletteShelf(
+        palettes,
+        (after) => palettes.value = after,
+      ).take(readSettingsFile(paletteSettingsFile(skin))!);
 
-      expect([for (final palette in palettes!.palettes) palette.name], [
+      expect([for (final palette in palettes.value.palettes) palette.name], [
         'Skin',
         'Mine',
         'Other',
       ]);
-      expect(shapeOf(palettes.palettes.first), shapeOf(skin));
-      expect(said, AppText.strings.paletteBrought('Skin'));
-    });
-
-    test('a file that holds no palette changes nothing, and is named', () {
-      for (final bytes in [
-        bytesOf('not json'),
-        Uint8List.fromList([0xFF, 0xFE, 0x00]),
-      ]) {
-        final (:palettes, :said) = importPaletteFile(
-          mine(),
-          'Broken.anipalette',
-          bytes,
-        );
-        expect(palettes, isNull);
-        expect(said, AppText.strings.imUnreadable('Broken.anipalette'));
-      }
+      expect(shapeOf(palettes.value.palettes.first), shapeOf(skin));
+      expect(said, [AppText.strings.paletteBrought('Skin')]);
     });
   });
 
@@ -281,15 +266,16 @@ void main() {
         ),
       );
 
-      expect(asked, ['Sky.$anicelPaletteExtension']);
+      final named = 'Sky (${AppText.strings.presetKindPalette})';
+      expect(asked, ['$named.$anicelPresetExtension']);
       final written = File('${folder.path}/${asked.single}');
       expect([
-        for (final palette in palettesInSettingsFile(
+        for (final palette in palettesIn(
           written.readAsStringSync(),
         )!)
           shapeOf(palette),
       ], [shapeOf(sky)]);
-      expect(said, AppText.strings.settingsExported('Sky'));
+      expect(said, AppText.strings.settingsExported(named));
     });
 
     testWidgets('backed out of, nothing is written and nothing said', (

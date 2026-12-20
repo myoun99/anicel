@@ -15,6 +15,7 @@ import 'dialog_verb.dart';
 import '../text/app_strings.dart';
 import '../text/full_width_numerals.dart';
 import '../widgets/pill_strip.dart';
+import 'preset_file_doors.dart' show PresetShelf;
 import 'sheet_form_doors.dart';
 import 'sheet_form_fitting_window.dart' show SheetFormFitting;
 import 'work_and_cut_setting_field.dart';
@@ -53,6 +54,7 @@ class TimesheetFormatWindow extends StatefulWidget {
     this.sheet,
     this.papers,
     this.fitting,
+    this.shelves = const [],
   });
 
   final TimesheetInfo initialInfo;
@@ -65,6 +67,9 @@ class TimesheetFormatWindow extends StatefulWidget {
   /// How a picture or a PDF picked to make a paper of is read and its
   /// sample written (I-197-Q2 · Q4). Null fits none.
   final SheetFormFitting? fitting;
+
+  /// Where the preset files it brings in go, by what each holds.
+  final List<PresetShelf> shelves;
 
   /// The cut the sheet shows: the paper it chose, the cel rows of each of
   /// its blocks and the frames a second it counts — what decides which
@@ -274,8 +279,14 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
         label: strings.sheetFormImport,
         icon: Icons.file_open_outlined,
         enabled: papers != null && fitting != null,
-        onSelected: () =>
-            unawaited(pickSheetFormFiles(context, papers!, fitting: fitting!)),
+        onSelected: () => unawaited(
+          pickSheetFormFiles(
+            context,
+            papers!,
+            fitting: fitting!,
+            shelves: widget.shelves,
+          ),
+        ),
       ),
     ];
   }

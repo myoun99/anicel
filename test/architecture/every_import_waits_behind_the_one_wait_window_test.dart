@@ -58,8 +58,10 @@ void main() {
     },
     // The brush tips' — its declaration and its ＋.
     r'\bregisterImageBytes\(': {'lib/src/ui/brush/brush_tip_library.dart': 2},
-    r'\bimportPaletteFile\(': {
-      'lib/src/ui/color/palette_file_import.dart': 1,
+    // A preset file — its declaration, the one door's, and the step a
+    // window's own pick takes.
+    r'\bbringPresetFile\(': {
+      'lib/src/ui/dialogs/preset_file_doors.dart': 2,
       'lib/src/ui/editor_workspace.dart': 1,
     },
     r'\bimportShortcutFiles\(': {

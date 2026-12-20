@@ -24,6 +24,7 @@ import 'brush/temporary_tool.dart' show ToolHoldMemory;
 import 'brush/canvas_book.dart';
 import 'brush/canvas_stage.dart' show StandsOnTheStage;
 import 'dialogs/dialog_verb.dart';
+import 'dialogs/preset_file_doors.dart' show PresetShelvesScope;
 import 'dialogs/timesheet_format_window.dart';
 import 'editor_session_manager.dart';
 import 'widgets/app_icon_button.dart';
@@ -376,11 +377,13 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
   Future<void> _editSheetFormat() {
     final session = widget.session;
     final cut = session.cutUnderPlayhead.resolve()?.cut;
+    final shelves = PresetShelvesScope.of(context);
     return askThenCommit<TimesheetFormat>(
       context,
       dialog: (_) => TimesheetFormatWindow(
         initialInfo: session.timesheetInfo,
         papers: session.sheetForms,
+        shelves: shelves,
         fitting: (
           hold: session.projectFile.holdFileBytes,
           notation: session.languageSettings.value.notationLanguage,

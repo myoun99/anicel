@@ -127,8 +127,9 @@ import 'dialogs/app_prompt_dialog.dart';
 import 'dialogs/behind_the_wait_window.dart';
 import 'dialogs/folder_pick_flow.dart';
 import 'dialogs/fx_plugin_install_flow.dart';
-import 'dialogs/fx_preset_doors.dart' show bringFxPresetFile;
-import 'dialogs/sheet_form_doors.dart' show bringSheetFormFile;
+import 'dialogs/fx_preset_doors.dart' show fxPresetShelf;
+import 'dialogs/preset_file_doors.dart';
+import 'dialogs/sheet_form_doors.dart' show sheetFormShelf;
 import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import 'dialogs/app_confirm_dialog.dart'
     show
@@ -2657,7 +2658,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
 
   /// THE ONE DOOR, with what this workspace holds for it (F-282): the
   /// shell's Open door for projects, the import window, the brush library,
-  /// the fonts, the shortcut presets, the palettes and the fx plugins.
+  /// the fonts, the shortcut presets, the preset shelves and the fx
+  /// plugins.
   OpenedFilesDoor get _door => OpenedFilesDoor(
     openProjects: widget.onOpenProjects,
     // Into the window that stands, when one does (H81) — its 「파일 추가」
@@ -2684,25 +2686,23 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       final bindings? => importShortcutFiles(bindings, files),
       null => const [],
     },
-    bringPalettes: (name, bytes) async {
-      final current = widget.colorPalette?.value;
-      final change = widget.onColorPaletteChanged;
-      if (current == null || change == null) {
-        return null;
-      }
-      final (:palettes, :said) = importPaletteFile(current, name, bytes);
-      if (palettes != null) {
-        change(palettes);
-      }
-      return said;
-    },
+    bringPresets: (name, bytes) =>
+        bringPresetFile(_presetShelves(), name, bytes),
     bringFxPlugins: (name, bytes) =>
         installFxPluginFile(context, widget.session.fxPlugins, name, bytes),
-    bringSheetForms: (name, bytes) =>
-        bringSheetFormFile(widget.session.sheetForms, name, bytes),
-    bringFxPresets: (name, bytes) =>
-        bringFxPresetFile(widget.session.fxPresets, name, bytes),
   );
+
+  /// Where the app keeps each kind of preset a preset file brings
+  /// ([PresetShelf]) — the one list of them: a new kind is a line here.
+  List<PresetShelf> _presetShelves() => [
+    if ((widget.colorPalette, widget.onColorPaletteChanged)
+        case (final palettes?, final change?))
+      paletteShelf(palettes, change),
+    if (EditorShortcutScope.peek(context) case final bindings?)
+      shortcutPresetShelf(bindings),
+    sheetFormShelf(widget.session.sheetForms),
+    fxPresetShelf(widget.session.fxPresets),
+  ];
 
   /// The top strip's 「파일 열기」 — and the media panel's ＋, which
   /// [toPool] says: the files it brings register.
@@ -2912,7 +2912,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
           // [PlaybackClockMount]).
           child: PlaybackClockMount(
             controller: widget.session.playbackRig.playback,
-            child: _buildWorkspace(context),
+            child: PresetShelvesScope(
+              shelves: _presetShelves,
+              child: _buildWorkspace(context),
+            ),
           ),
         ),
       ),

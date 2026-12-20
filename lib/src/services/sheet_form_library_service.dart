@@ -4,6 +4,7 @@ import '../models/media_asset.dart' show isOneStoredName, mintMediaCarry;
 import '../models/user_sheet_form.dart';
 import 'persistence/app_support_path.dart';
 import 'persistence/named_file_folder.dart';
+import 'persistence/settings_file.dart';
 import 'persistence/versioned_settings_file.dart';
 
 /// Reads and writes THE COMPANY PAPERS THIS DEVICE KEEPS (I-197): a folder
@@ -21,6 +22,14 @@ class SheetFormLibraryService {
 
   /// Folder holding `index.json` and one picture per paper.
   final String directoryPath;
+
+  /// The folder's name in the settings room — its files' in a settings file
+  /// under it ([sheetFormSettingsFile]). ⚠️Spelled out again below, as the
+  /// palettes' is (`ColorPaletteFileService.fileName`).
+  static const String entry = 'sheet_forms';
+
+  /// The index's name in a settings file.
+  static const String indexEntry = '$entry/index.json';
 
   /// ⚠️Sandboxed under `FLUTTER_TEST`, as every library of the room is: a
   /// widget test reaching it through the production wiring would list, and
@@ -52,10 +61,8 @@ class SheetFormLibraryService {
         filePath: indexPath,
         version: indexVersion,
         fromJson: (json) => [
-          for (final entry in json['forms'] as List<dynamic>)
-            if (UserSheetForm.fromJson(entry) case final form?
-                when isSheetFormPictureName(form.picture))
-              form,
+          for (final form in _formsIn(json))
+            if (isSheetFormPictureName(form.picture)) form,
         ],
       ) ??
       const [];
@@ -63,9 +70,7 @@ class SheetFormLibraryService {
   Future<void> saveIndex(List<UserSheetForm> forms) => saveVersionedSettings(
     filePath: indexPath,
     version: indexVersion,
-    json: {
-      'forms': [for (final form in forms) form.toJson()],
-    },
+    json: _indexOf(forms),
   );
 
   /// Where the picture kept under [file] lies — [file] a name of the
@@ -79,6 +84,53 @@ class SheetFormLibraryService {
 
   Future<void> deletePicture(String file) => _folder.delete(file);
 }
+
+Map<String, dynamic> _indexOf(List<UserSheetForm> forms) => {
+  'forms': [for (final form in forms) form.toJson()],
+};
+
+List<UserSheetForm> _formsIn(Map<String, dynamic> json) => [
+  for (final entry in json['forms'] as List<dynamic>)
+    ?UserSheetForm.fromJson(entry),
+];
+
+/// [form] alone, on [picture], as a settings file: the library's own index
+/// holding just it, and its picture beside it — what a paper leaves this
+/// device as, and comes into another's as (🗣️I-197, 유저 2026-12-07:
+/// 「물론 브러시 프리셋처럼 이거도 개별로 내보내기 가능」).
+String sheetFormSettingsFile(UserSheetForm form, Uint8List picture) =>
+    encodeSettingsFile(
+      {
+        SheetFormLibraryService.indexEntry: versionedSettingsDocument(
+          SheetFormLibraryService.indexVersion,
+          _indexOf([form]),
+        ),
+      },
+      files: {_pictureEntryOf(form): picture},
+    );
+
+/// The papers [file] holds, each with the picture it was fitted on — null
+/// where it holds none this build reads.
+///
+/// ⚠️A paper's picture is found under the name the form says, and kept
+/// under none: the receiving library mints its own
+/// (`SheetFormLibrary.keep`).
+List<({UserSheetForm form, Uint8List picture})>? sheetFormsInSettingsFile(
+  SettingsFile file,
+) => readStoreDocument(
+  file,
+  SheetFormLibraryService.indexEntry,
+  version: SheetFormLibraryService.indexVersion,
+  read: (json) => [
+    for (final form in _formsIn(json))
+      if (file.files[_pictureEntryOf(form)] case final picture?
+          when picture.isNotEmpty)
+        (form: form, picture: picture),
+  ],
+);
+
+String _pictureEntryOf(UserSheetForm form) =>
+    '${SheetFormLibraryService.entry}/${form.picture}';
 
 /// Whether the library keeps a paper's picture under [file]: a name it
 /// mints ([SheetFormLibraryService.mintPictureName]) — one stored name, a

@@ -1057,8 +1057,14 @@ import '../../tool/refactor/clone_scan.dart';
 /// of a cut as they hand them to the one reader of each; what they reckon is
 /// shared already (`digitalSheetCameraworks`). 🔜 The lane
 /// on its way (sheet-columns) writes a TDTS's columns apart.
+/// 73 → 71 (2026-12-20, one-file-type-for-every-preset). 🔬`clones.dart` on
+/// the lane over the one above: two gone, none added — the two pairs
+/// of 80 → 78 above, `pickFxPresetFiles | pickSheetFormFiles` and
+/// `bringFxPresetFile | bringSheetFormFile`: the palettes and the shortcut
+/// presets came to the same door and made it four, so a preset file has one
+/// way in (`bringPresetFile`).
 void main() {
-  const ceiling = 73;
+  const ceiling = 71;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',

@@ -42,8 +42,7 @@ import '../shortcuts/program_keymap.dart' show shortcutFileExtensions;
 import 'anicel_project_archive.dart';
 import 'provider_documents.dart';
 import 'settings_file.dart';
-import '../sheet_form_file.dart' show anicelSheetFormExtension;
-import '../fx_preset_file.dart' show anicelFxPresetExtension;
+import '../preset_file.dart' show presetFileExtensions;
 
 /// The exported type for a project file — the identifier declared in both
 /// Apple Info.plists. Public because a test pins the two together.
@@ -61,17 +60,12 @@ const String anicelBrushUti = 'com.myoun.anicel.brush';
 
 /// The exported types for the settings files this app writes (I-142) — ours,
 /// declared beside [anicelBrushUti] for the same reason.
-const String anicelPaletteUti = 'com.myoun.anicel.palette';
-const String anicelShortcutUti = 'com.myoun.anicel.shortcut';
+///
+/// ⚠️The plists keep the three types 1.0.0 wrote presets under as well
+/// (`palette` · `shortcut` · `sheetform`): an undeclared extension is
+/// UNSELECTABLE on iOS, and those files still open (`presetFileExtensions`).
+const String anicelPresetUti = 'com.myoun.anicel.preset';
 const String anicelSettingsUti = 'com.myoun.anicel.settings';
-
-/// The exported type for a company paper this app writes (I-197) — ours,
-/// declared beside the settings files for the same reason.
-const String anicelSheetFormUti = 'com.myoun.anicel.sheetform';
-
-/// The exported type for an fx preset this app writes (I-224) — ours,
-/// declared beside the papers for the same reason.
-const String anicelFxPresetUti = 'com.myoun.anicel.fxpreset';
 
 /// Apple's umbrella types. Filtering on the umbrella rather than on a dozen
 /// concrete identifiers is deliberate: it keeps working for formats the OS
@@ -153,15 +147,16 @@ enum OpenedAs {
   /// Goes into this device's fonts ([fontFileExtensions]).
   font,
 
-  /// Makes a program's keys a preset ([shortcutFileExtensions], I-107) —
-  /// and our own file's preset one too ([anicelShortcutExtension], I-142).
+  /// Makes a program's keys a preset ([shortcutFileExtensions], I-107).
   /// ⚠️`.txt` · `.ini` · `.cfg` are names other files use too: what is not
   /// a program's shortcut file is said so when it is read (the cost
   /// I-107-Q2 named — 유저 2026-10-18: 「다섯 다」).
   shortcuts,
 
-  /// Goes into the palettes ([anicelPaletteExtension], I-142).
-  palette,
+  /// Adds the presets it holds — palettes, shortcut presets, company
+  /// papers, fx presets — each to its own ([presetFileExtensions]): which
+  /// kind it is, its inside says.
+  preset,
 
   /// Comes in through the import window as its settings, a row each
   /// ([anicelSettingsExtension] — 🗣️I-142-Q6: 「임포트 창에 설정 파일의
@@ -177,13 +172,6 @@ enum OpenedAs {
   /// Is installed as an fx plugin, once the person has seen what it says of
   /// itself ([anicelFxPluginExtension], I-132).
   fxPlugin,
-
-  /// Goes into this device's company papers ([anicelSheetFormExtension],
-  /// I-197).
-  sheetForm,
-
-  /// Goes into this device's fx presets ([anicelFxPresetExtension], I-224).
-  fxPreset,
 }
 
 /// What the file [pathOrUri] names opens as — null for a file nothing in the
@@ -207,12 +195,11 @@ OpenedAs? openedAs(String pathOrUri) {
   if (fontFileExtensions.contains(extension)) {
     return OpenedAs.font;
   }
-  if (shortcutFileExtensions.contains(extension) ||
-      extension == anicelShortcutExtension) {
+  if (shortcutFileExtensions.contains(extension)) {
     return OpenedAs.shortcuts;
   }
-  if (extension == anicelPaletteExtension) {
-    return OpenedAs.palette;
+  if (presetFileExtensions.contains(extension)) {
+    return OpenedAs.preset;
   }
   if (extension == anicelFxPluginExtension) {
     return OpenedAs.fxPlugin;
@@ -222,12 +209,6 @@ OpenedAs? openedAs(String pathOrUri) {
   }
   if (digitalSheetFileExtensions.contains(extension)) {
     return OpenedAs.timesheet;
-  }
-  if (extension == anicelSheetFormExtension) {
-    return OpenedAs.sheetForm;
-  }
-  if (extension == anicelFxPresetExtension) {
-    return OpenedAs.fxPreset;
   }
   return mediaAssetKindForPath(name) == null ? null : OpenedAs.media;
 }
@@ -243,13 +224,10 @@ const List<String> openableExtensions = [
   ...brushFileExtensions,
   ...fontFileExtensions,
   ...shortcutFileExtensions,
-  anicelShortcutExtension,
-  anicelPaletteExtension,
+  ...presetFileExtensions,
   anicelSettingsExtension,
   ...digitalSheetFileExtensions,
   anicelFxPluginExtension,
-  anicelSheetFormExtension,
-  anicelFxPresetExtension,
 ];
 
 /// What each identifier means to Android, which filters by MIME and has
@@ -273,11 +251,8 @@ const Map<String, String> mimeForUti = {
   _utiData: '*/*',
   anicelProjectUti: '*/*',
   anicelBrushUti: '*/*',
-  anicelPaletteUti: '*/*',
-  anicelShortcutUti: '*/*',
+  anicelPresetUti: '*/*',
   anicelSettingsUti: '*/*',
-  anicelSheetFormUti: '*/*',
-  anicelFxPresetUti: '*/*',
 };
 
 /// Every identifier this file hands to a picker. Public so the test can
@@ -291,11 +266,8 @@ const List<String> allPickerUtis = [
   _utiData,
   anicelProjectUti,
   anicelBrushUti,
-  anicelPaletteUti,
-  anicelShortcutUti,
+  anicelPresetUti,
   anicelSettingsUti,
-  anicelSheetFormUti,
-  anicelFxPresetUti,
 ];
 
 /// The picker filters, one per surface that opens a file dialog.
@@ -351,19 +323,13 @@ abstract final class FileTypeGroups {
     uniformTypeIdentifiers: [anicelBrushUti],
   );
 
-  /// Anicel's own palette and shortcut preset files (I-142), for the places
-  /// that write one: the palette's menu and the shortcut window's preset
-  /// rows.
-  static const XTypeGroup anicelPalette = XTypeGroup(
-    label: 'Anicel palette',
-    extensions: [anicelPaletteExtension],
-    uniformTypeIdentifiers: [anicelPaletteUti],
-  );
-
-  static const XTypeGroup anicelShortcut = XTypeGroup(
-    label: 'Anicel shortcut preset',
-    extensions: [anicelShortcutExtension],
-    uniformTypeIdentifiers: [anicelShortcutUti],
+  /// Anicel's own preset file, for the places that write one: the palette's
+  /// menu, the shortcut window's preset rows, the company papers' rows and
+  /// the fx preset window.
+  static const XTypeGroup anicelPreset = XTypeGroup(
+    label: 'Anicel preset',
+    extensions: [anicelPresetExtension],
+    uniformTypeIdentifiers: [anicelPresetUti],
   );
 
   /// Every setting that travels, from the preferences window (I-142-Q1).
@@ -371,21 +337,6 @@ abstract final class FileTypeGroups {
     label: 'Anicel settings',
     extensions: [anicelSettingsExtension],
     uniformTypeIdentifiers: [anicelSettingsUti],
-  );
-
-  /// One company paper, from its row in the 타임시트 서식 window's list
-  /// (I-197).
-  static const XTypeGroup anicelSheetForm = XTypeGroup(
-    label: 'Anicel timesheet paper',
-    extensions: [anicelSheetFormExtension],
-    uniformTypeIdentifiers: [anicelSheetFormUti],
-  );
-
-  /// One fx preset, from its row in the fx preset window (I-224).
-  static const XTypeGroup anicelFxPreset = XTypeGroup(
-    label: 'Anicel fx preset',
-    extensions: [anicelFxPresetExtension],
-    uniformTypeIdentifiers: [anicelFxPresetUti],
   );
 
   /// Brush files for the IMPORT picker — ours plus the two it borrows

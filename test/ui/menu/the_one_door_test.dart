@@ -45,10 +45,8 @@ void main() {
   late Map<String, Uint8List> brushesGot;
   late List<Uint8List> fontsGot;
   late Map<String, Uint8List> shortcutsGot;
-  late Map<String, Uint8List> palettesGot;
+  late Map<String, Uint8List> presetsGot;
   late Map<String, Uint8List> fxPluginsGot;
-  late Map<String, Uint8List> sheetFormsGot;
-  late Map<String, Uint8List> fxPresetsGot;
 
   /// Whether the import window stood as each library was brought into.
   late List<bool> broughtBehindTheWindow;
@@ -67,10 +65,8 @@ void main() {
     brushesGot = {};
     fontsGot = [];
     shortcutsGot = {};
-    palettesGot = {};
+    presetsGot = {};
     fxPluginsGot = {};
-    sheetFormsGot = {};
-    fxPresetsGot = {};
     return OpenedFilesDoor(
       openProjects: (picks) async {
         done.add('projects');
@@ -99,29 +95,17 @@ void main() {
         shortcutsGot = {for (final (:name, :bytes) in files) name: bytes};
         return ['keys from ${[for (final file in files) file.name]}'];
       },
-      bringPalettes: (name, bytes) async {
-        done.add('palettes');
+      bringPresets: (name, bytes) async {
+        done.add('presets');
         bringing();
-        palettesGot[name] = bytes;
-        return 'colours from $name';
+        presetsGot[name] = bytes;
+        return 'presets from $name';
       },
       bringFxPlugins: (name, bytes) async {
         done.add('fx plugins');
         bringing();
         fxPluginsGot[name] = bytes;
         return 'a plugin from $name';
-      },
-      bringSheetForms: (name, bytes) async {
-        done.add('sheet forms');
-        bringing();
-        sheetFormsGot[name] = bytes;
-        return 'a paper from $name';
-      },
-      bringFxPresets: (name, bytes) async {
-        done.add('fx presets');
-        bringing();
-        fxPresetsGot[name] = bytes;
-        return 'a preset from $name';
       },
     );
   }
@@ -193,7 +177,7 @@ void main() {
     // I-197: a company paper into this device's papers.
     final paper = fileNamed('OO 스튜디오.anisheet', [2]);
     // I-224: an fx preset into this device's presets.
-    final fxPreset = fileNamed('線画抜き.anifxpreset', [8]);
+    final fxPreset = fileNamed('線画抜き (エフェクト).anipreset', [8]);
 
     await knock(tester, [
       paper,
@@ -212,26 +196,24 @@ void main() {
     expect(done, [
       'brushes',
       'font',
-      'palettes',
+      'presets',
+      'presets',
+      'presets',
+      'presets',
       'fx plugins',
-      'sheet forms',
-      'fx presets',
       'shortcuts',
       'notice',
       'window',
       'projects',
     ]);
-    expect(palettesGot, {
+    expect(presetsGot, {
+      'OO 스튜디오.anisheet': [2],
+      '線画抜き (エフェクト).anipreset': [8],
       'Skin.anipalette': [6],
+      'Mine.anishortcut': [8],
     });
     expect(fxPluginsGot, {
       'Invert.anifx': [3],
-    });
-    expect(sheetFormsGot, {
-      'OO 스튜디오.anisheet': [2],
-    });
-    expect(fxPresetsGot, {
-      '線画抜き.anifxpreset': [8],
     });
     expect([for (final grant in windowGot) grant.path], [
       picture.path,
@@ -243,7 +225,6 @@ void main() {
     expect(fontsGot.single, [9]);
     expect(shortcutsGot, {
       'default.khc': [4],
-      'Mine.anishortcut': [8],
     });
   });
 
@@ -263,7 +244,7 @@ void main() {
         fileNamed('Skin.anipalette', [6]),
         fileNamed('Invert.anifx', [3]),
         fileNamed('OO 스튜디오.anisheet', [2]),
-        fileNamed('線画抜き.anifxpreset', [8]),
+        fileNamed('線画抜き (エフェクト).anipreset', [8]),
         fileNamed('default.khc', [4]),
       ],
       onNotice: () => windowAtNotice = find
@@ -275,10 +256,10 @@ void main() {
     expect(done.take(7), [
       'brushes',
       'font',
-      'palettes',
+      'presets',
+      'presets',
+      'presets',
       'fx plugins',
-      'sheet forms',
-      'fx presets',
       'shortcuts',
     ], reason: '⛔premise: each was brought');
     expect(broughtBehindTheWindow, List.filled(7, true));

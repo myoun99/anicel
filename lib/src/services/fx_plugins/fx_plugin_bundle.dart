@@ -16,7 +16,7 @@ import '../../models/fx_plugin_description.dart';
 import '../../native/gpu_fx_plugin.dart';
 
 /// The extension of an fx plugin's file — one of the app's own, named as
-/// its others are (`anibrush` · `anipalette`).
+/// its others are (`anibrush` · `anipreset`).
 const String anicelFxPluginExtension = 'anifx';
 
 /// What an fx plugin's file holds: its WGSL, and its description.

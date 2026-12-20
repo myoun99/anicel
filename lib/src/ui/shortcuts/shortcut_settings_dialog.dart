@@ -9,7 +9,6 @@ import 'package:flutter/services.dart';
 
 import '../../models/brush_group.dart';
 import '../../services/input/modifier_keys.dart';
-import '../../services/persistence/file_type_groups.dart' show FileTypeGroups;
 import '../brush/brush_press.dart';
 import '../brush/brush_tool_state.dart';
 import '../brush/tool_library_panel.dart' show subToolTilesOf;
@@ -17,7 +16,7 @@ import '../brush/tool_press.dart';
 import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/app_prompt_dialog.dart';
 import '../dialogs/dialog_verb.dart';
-import '../dialogs/settings_file_export.dart';
+import '../dialogs/preset_file_doors.dart' show handPresetFileToUser;
 import '../input/control_press_claim.dart'
     show ControlPressClaim, silentPress;
 import '../timeline/layer_label_controls.dart' show layerLaneToggleSlotWidth;
@@ -1258,10 +1257,10 @@ final class _PresetVerbs {
   /// its row shows.
   Future<void> _exportPreset(BuildContext context, ShortcutLayout preset) {
     final name = nameOf(preset);
-    return handSettingsFileToUser(
+    return handPresetFileToUser(
       context,
       name: name,
-      type: FileTypeGroups.anicelShortcut,
+      kind: AppText.strings.presetKindShortcuts,
       contents: () => shortcutPresetSettingsFile(
         preset,
         name: name,

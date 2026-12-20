@@ -1368,6 +1368,16 @@ enum AppStrings {
       _s('fxPresetDeleteTemplate').replaceAll('{name}', name);
   String fxPresetBrought(String name) =>
       _s('fxPresetBroughtTemplate').replaceAll('{name}', name);
+
+  /// A preset file (`.anipreset`): the kind in its name — its extension says
+  /// only that it holds presets — and what is said of one that holds what
+  /// this build reads as no preset.
+  String get presetKindPalette => _s('presetKindPalette');
+  String get presetKindShortcuts => _s('presetKindShortcuts');
+  String get presetKindSheetForm => _s('presetKindSheetForm');
+  String get presetKindFx => _s('presetKindFx');
+  String presetsUnread(String name) =>
+      _s('presetsUnreadTemplate').replaceAll('{name}', name);
   String get tlAddEffectTemplate => _s('tlAddEffectTemplate');
   String get tlDropIntoFolderTemplate => _s('tlDropIntoFolderTemplate');
   String get tlDropOutOfFolder => _s('tlDropOutOfFolder');
@@ -3883,7 +3893,7 @@ enum AppStrings {
     'shortcutPresetRename': 'Rename preset',
     'shortcutPresetDuplicate': 'Duplicate preset',
     'shortcutPresetExport': 'Export preset',
-    'shortcutPresetBroughtTemplate': 'Added the preset "{name}".',
+    'shortcutPresetBroughtTemplate': 'Added the shortcut preset "{name}".',
     'shortcutPresetDeleteTemplate': 'Delete the preset "{name}"?',
     'shortcutFileUnreadableTemplate':
         '{name}: no shortcuts could be read out of this file.',
@@ -4681,7 +4691,13 @@ enum AppStrings {
     'fxPresetImport': 'Import…',
     'fxPresetDelete': 'Delete preset',
     'fxPresetDeleteTemplate': 'Delete the preset "{name}"?',
-    'fxPresetBroughtTemplate': 'Added the preset "{name}".',
+    'fxPresetBroughtTemplate': 'Added the effect preset "{name}".',
+    'presetKindPalette': 'Palette',
+    'presetKindShortcuts': 'Shortcuts',
+    'presetKindSheetForm': 'Company paper',
+    'presetKindFx': 'Effects',
+    'presetsUnreadTemplate':
+        '{name}: holds a preset this version of Anicel cannot read.',
     'tlAddEffectTemplate': 'Add {name}',
     'tlDropIntoFolderTemplate': 'into {name}',
     'tlDropOutOfFolder': 'out of the folder',
@@ -6010,7 +6026,7 @@ enum AppStrings {
     'shortcutPresetRename': 'プリセット名を変更',
     'shortcutPresetDuplicate': 'プリセットを複製',
     'shortcutPresetExport': 'プリセットを書き出し',
-    'shortcutPresetBroughtTemplate': 'プリセット「{name}」を追加しました。',
+    'shortcutPresetBroughtTemplate': 'ショートカットプリセット「{name}」を追加しました。',
     'shortcutPresetDeleteTemplate': 'プリセット「{name}」を削除しますか？',
     'shortcutFileUnreadableTemplate':
         '{name}: このファイルから読めるショートカットがありません。',
@@ -6243,15 +6259,6 @@ enum AppStrings {
         'このブラシファイルは新しいバージョンの Anicel で書かれています（形式 {version}）。'
         'このビルドが読めるのは {readable} までです。',
     'importWarning.brushPackEmpty': 'このブラシファイルにはブラシが入っていません。',
-    'importWarning.sheetFormNotOurs': 'このファイルは Anicel の用紙ファイルではありません。',
-    'importWarning.sheetFormNewer':
-        'この用紙ファイルは新しいバージョンの Anicel で書かれています（形式 {version}）。'
-        'このビルドが読めるのは {readable} までです。',
-    'importWarning.fxPresetNotOurs':
-        'このファイルは Anicel のエフェクトプリセットファイルではありません。',
-    'importWarning.fxPresetNewer':
-        'このエフェクトプリセットファイルは新しいバージョンの Anicel で書かれています'
-        '（形式 {version}）。このビルドが読めるのは {readable} までです。',
     'importWarning.brushPackDamaged': 'このブラシファイルは壊れていて読み込めませんでした。',
     'importWarning.abrTooShort': 'ABR ファイルとしては短すぎます。',
     'importWarning.abrOldVersion':
@@ -7054,7 +7061,13 @@ enum AppStrings {
     'fxPresetImport': '読み込み…',
     'fxPresetDelete': 'プリセットを削除',
     'fxPresetDeleteTemplate': 'プリセット「{name}」を削除しますか？',
-    'fxPresetBroughtTemplate': 'プリセット「{name}」を追加しました。',
+    'fxPresetBroughtTemplate': 'エフェクトプリセット「{name}」を追加しました。',
+    'presetKindPalette': 'パレット',
+    'presetKindShortcuts': 'ショートカット',
+    'presetKindSheetForm': '会社用紙',
+    'presetKindFx': 'エフェクト',
+    'presetsUnreadTemplate':
+        '{name}: このバージョンの Anicel では読めないプリセットが入っています。',
     'tlAddEffectTemplate': '{name}を追加',
     'tlDropIntoFolderTemplate': '{name} の中へ',
     'tlDropOutOfFolder': 'フォルダの外へ',
@@ -8386,7 +8399,7 @@ enum AppStrings {
     'shortcutPresetRename': '프리셋 이름 바꾸기',
     'shortcutPresetDuplicate': '프리셋 복제',
     'shortcutPresetExport': '프리셋 내보내기',
-    'shortcutPresetBroughtTemplate': '「{name}」 프리셋을 추가했습니다.',
+    'shortcutPresetBroughtTemplate': '「{name}」 단축키 프리셋을 추가했습니다.',
     'shortcutPresetDeleteTemplate': '「{name}」 프리셋을 삭제할까요?',
     'shortcutFileUnreadableTemplate':
         '{name}: 이 파일에서 읽을 단축키가 없습니다.',
@@ -8616,14 +8629,6 @@ enum AppStrings {
         '이 브러시 파일은 더 새 버전의 Anicel 에서 썼습니다(형식 {version}). '
         '이 빌드는 {readable} 까지 읽습니다.',
     'importWarning.brushPackEmpty': '이 브러시 파일에는 브러시가 없습니다.',
-    'importWarning.sheetFormNotOurs': '이 파일은 Anicel 용지 파일이 아닙니다.',
-    'importWarning.sheetFormNewer':
-        '이 용지 파일은 더 새 버전의 Anicel 에서 썼습니다(형식 {version}). '
-        '이 빌드는 {readable} 까지 읽습니다.',
-    'importWarning.fxPresetNotOurs': '이 파일은 Anicel 이펙트 프리셋 파일이 아닙니다.',
-    'importWarning.fxPresetNewer':
-        '이 이펙트 프리셋 파일은 더 새 버전의 Anicel 에서 썼습니다(형식 {version}). '
-        '이 빌드는 {readable} 까지 읽습니다.',
     'importWarning.brushPackDamaged': '이 브러시 파일은 손상되어 읽지 못했습니다.',
     'importWarning.abrTooShort': 'ABR 파일이라기엔 너무 짧습니다.',
     'importWarning.abrOldVersion':
@@ -9422,7 +9427,13 @@ enum AppStrings {
     'fxPresetImport': '불러오기…',
     'fxPresetDelete': '프리셋 삭제',
     'fxPresetDeleteTemplate': '「{name}」 프리셋을 삭제할까요?',
-    'fxPresetBroughtTemplate': '「{name}」 프리셋을 추가했습니다.',
+    'fxPresetBroughtTemplate': '「{name}」 이펙트 프리셋을 추가했습니다.',
+    'presetKindPalette': '팔레트',
+    'presetKindShortcuts': '단축키',
+    'presetKindSheetForm': '회사 용지',
+    'presetKindFx': '이펙트',
+    'presetsUnreadTemplate':
+        '{name}: 이 버전의 Anicel 에서 읽지 못하는 프리셋이 들어 있습니다.',
     'tlAddEffectTemplate': '{name} 추가',
     'tlDropIntoFolderTemplate': '{name} 안으로',
     'tlDropOutOfFolder': '폴더 밖으로',
@@ -10858,7 +10869,8 @@ enum AppStrings {
     'shortcutPresetRename': 'Renommer le préréglage',
     'shortcutPresetDuplicate': 'Dupliquer le préréglage',
     'shortcutPresetExport': 'Exporter le préréglage',
-    'shortcutPresetBroughtTemplate': 'Préréglage « {name} » ajouté.',
+    'shortcutPresetBroughtTemplate':
+        'Préréglage de raccourcis « {name} » ajouté.',
     'shortcutPresetDeleteTemplate': 'Supprimer le préréglage « {name} » ?',
     'shortcutFileUnreadableTemplate':
         '{name} : aucun raccourci lisible dans ce fichier.',
@@ -11158,18 +11170,6 @@ enum AppStrings {
         '{readable}.',
     'importWarning.brushPackEmpty':
         'Ce fichier de pinceaux ne contient aucun pinceau.',
-    'importWarning.sheetFormNotOurs':
-        'Ce fichier n’est pas un fichier de papier Anicel.',
-    'importWarning.sheetFormNewer':
-        'Ce fichier de papier a été écrit par une version plus récente '
-        'd’Anicel (format {version}) ; cette version lit jusqu’au format '
-        '{readable}.',
-    'importWarning.fxPresetNotOurs':
-        'Ce fichier n’est pas un fichier de préréglage d’effets Anicel.',
-    'importWarning.fxPresetNewer':
-        'Ce fichier de préréglage d’effets a été écrit par une version plus '
-        'récente d’Anicel (format {version}) ; cette version lit jusqu’au '
-        'format {readable}.',
     'importWarning.brushPackDamaged':
         'Ce fichier de pinceaux est endommagé et n’a pas pu être lu.',
     'importWarning.abrTooShort':
@@ -11987,7 +11987,14 @@ enum AppStrings {
     'fxPresetImport': 'Importer…',
     'fxPresetDelete': 'Supprimer le préréglage',
     'fxPresetDeleteTemplate': 'Supprimer le préréglage « {name} » ?',
-    'fxPresetBroughtTemplate': 'Préréglage « {name} » ajouté.',
+    'fxPresetBroughtTemplate': 'Préréglage d’effets « {name} » ajouté.',
+    'presetKindPalette': 'Palette',
+    'presetKindShortcuts': 'Raccourcis',
+    'presetKindSheetForm': 'Papier de studio',
+    'presetKindFx': 'Effets',
+    'presetsUnreadTemplate':
+        '{name} : contient un préréglage que cette version d’Anicel ne peut '
+        'pas lire.',
     'tlAddEffectTemplate': 'Ajouter {name}',
     'tlDropIntoFolderTemplate': 'dans {name}',
     'tlDropOutOfFolder': 'hors du dossier',
@@ -13283,7 +13290,7 @@ enum AppStrings {
     'shortcutPresetRename': '重命名预设',
     'shortcutPresetDuplicate': '复制预设',
     'shortcutPresetExport': '导出预设',
-    'shortcutPresetBroughtTemplate': '已添加预设“{name}”。',
+    'shortcutPresetBroughtTemplate': '已添加快捷键预设“{name}”。',
     'shortcutPresetDeleteTemplate': '要删除预设“{name}”吗？',
     'shortcutFileUnreadableTemplate': '{name}：此文件中没有可读取的快捷键。',
     'shortcutResetToDefault': '恢复默认',
@@ -13503,12 +13510,6 @@ enum AppStrings {
     'importWarning.brushPackNewer':
         '此画笔文件由更新版本的 Anicel 写入（格式 {version}）；此版本最多读取到 {readable}。',
     'importWarning.brushPackEmpty': '此画笔文件中没有画笔。',
-    'importWarning.sheetFormNotOurs': '此文件不是 Anicel 用纸文件。',
-    'importWarning.sheetFormNewer':
-        '此用纸文件由更新版本的 Anicel 写入（格式 {version}）；此版本最多读取到 {readable}。',
-    'importWarning.fxPresetNotOurs': '此文件不是 Anicel 效果预设文件。',
-    'importWarning.fxPresetNewer':
-        '此效果预设文件由更新版本的 Anicel 写入（格式 {version}）；此版本最多读取到 {readable}。',
     'importWarning.brushPackDamaged': '此画笔文件已损坏，无法读取。',
     'importWarning.abrTooShort': '文件太短，不是 ABR 文件。',
     'importWarning.abrOldVersion':
@@ -14254,7 +14255,13 @@ enum AppStrings {
     'fxPresetImport': '导入…',
     'fxPresetDelete': '删除预设',
     'fxPresetDeleteTemplate': '要删除预设“{name}”吗？',
-    'fxPresetBroughtTemplate': '已添加预设“{name}”。',
+    'fxPresetBroughtTemplate': '已添加效果预设“{name}”。',
+    'presetKindPalette': '调色板',
+    'presetKindShortcuts': '快捷键',
+    'presetKindSheetForm': '公司用纸',
+    'presetKindFx': '效果',
+    'presetsUnreadTemplate':
+        '{name}：其中有此版本的 Anicel 无法读取的预设。',
     'tlAddEffectTemplate': '添加{name}',
     'tlDropIntoFolderTemplate': '移入 {name}',
     'tlDropOutOfFolder': '移出文件夹',

@@ -1,52 +1,37 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
-import '../../models/import/import_warning.dart';
 import '../../models/media_asset.dart'
     show imageFileExtensions, mediaFileNameParts, pdfFileExtensions;
 import '../../models/user_sheet_form.dart';
 import '../../services/persistence/file_type_groups.dart';
 import '../../services/persistence/folder_grant.dart';
 import '../../services/persistence/provider_documents.dart';
-import '../../services/sheet_form_file.dart';
+import '../../services/preset_file.dart' show presetFileExtensions;
 import '../../services/sheet_form_library.dart';
-import '../menu/opened_files_door.dart' show OpenedFilesDoor;
+import '../../services/sheet_form_library_service.dart';
 import '../text/app_strings.dart';
-import '../text/model_vocabulary.dart';
-import 'app_confirm_dialog.dart' show showAppNotice;
 import 'folder_pick_flow.dart';
-import 'settings_file_export.dart';
+import 'preset_file_doors.dart';
 import 'sheet_form_fitting_window.dart';
 
-/// The company paper file [name], holding [bytes], brought into [papers]
-/// (I-197) — what to say of it: the paper it added, or why the file is not
-/// one.
-///
-/// ONE way in for a paper file, wherever it comes from: the one door
-/// (「파일 열기」, a drop) and the paper list's 「서식 불러오기…」.
-/// A paper of an id this device keeps comes in in its place, fitted again
+/// The company papers of [papers] (I-197), as a preset file reaches them. A
+/// paper of an id this device keeps comes in in its place, fitted again
 /// ([SheetFormLibrary.keep]).
-Future<String> bringSheetFormFile(
-  SheetFormLibrary papers,
-  String name,
-  Uint8List bytes,
-) async {
-  final SheetFormFile file;
-  try {
-    file = decodeSheetFormFile(utf8.decode(bytes, allowMalformed: true));
-  } on ImportRefusal catch (refusal) {
-    return refusal.reason.textFor(AppText.language);
-  }
-  final kept = await papers.keep(file.form, picture: file.picture);
-  return AppText.strings.sheetFormBrought(kept.name);
-}
+PresetShelf sheetFormShelf(SheetFormLibrary papers) => presetShelf(
+  SheetFormLibraryService.indexEntry,
+  read: sheetFormsInSettingsFile,
+  keep: (brought) async => [
+    for (final (:form, :picture) in brought)
+      AppText.strings.sheetFormBrought(
+        (await papers.keep(form, picture: picture)).name,
+      ),
+  ],
+);
 
-/// [form] put in the person's hands as the file it leaves this device in
-/// (`.anisheet`), by the door every settings file leaves by — nothing where
-/// its picture is gone.
+/// [form] put in the person's hands as a preset file — nothing where its
+/// picture is gone.
 ///
 /// 🗣️I-197 (유저 2026-12-07): 「물론 브러시 프리셋처럼 이거도 개별로
 /// 내보내기 가능」.
@@ -55,55 +40,48 @@ Future<void> exportSheetForm(
   SheetFormLibrary papers,
   UserSheetForm form,
 ) async {
-  final file = await papers.fileOf(form);
-  if (file == null || !context.mounted) {
+  final picture = await papers.pictureOf(form);
+  if (picture == null || !context.mounted) {
     return;
   }
-  await handSettingsFileToUser(
+  await handPresetFileToUser(
     context,
     name: form.name,
-    type: FileTypeGroups.anicelSheetForm,
-    contents: () => encodeSheetFormFile(file),
+    kind: AppText.strings.presetKindSheetForm,
+    contents: () => sheetFormSettingsFile(form, picture),
   );
 }
 
-/// 「서식 불러오기…」: the files the person picks — a paper file brought into
-/// [papers] ([bringSheetFormFile]), what each said shown; a picture or a
-/// PDF fitted into a paper, one 「서식 맞추기」 after another (🗣️I-197-Q2,
-/// 유저 2026-12-09: 「그림 + PDF」), as [fitting] reads it.
+/// 「서식 불러오기…」: the files the person picks — a preset file brought onto
+/// [shelves] ([bringPickedPresetFiles]); a picture or a PDF fitted into a
+/// paper of [papers], one 「서식 맞추기」 after another (🗣️I-197-Q2, 유저
+/// 2026-12-09: 「그림 + PDF」), as [fitting] reads it.
 Future<void> pickSheetFormFiles(
   BuildContext context,
   SheetFormLibrary papers, {
   required SheetFormFitting fitting,
+  required List<PresetShelf> shelves,
 }) async {
   final picked = await pickFileGrantsForUser(
     context,
     supportedExtensions: const [
-      anicelSheetFormExtension,
+      ...presetFileExtensions,
       ...imageFileExtensions,
       ...pdfFileExtensions,
     ],
     allowMultiple: true,
     acceptsDocuments: true,
   );
-  bool isPaperFile(FolderGrant grant) =>
-      openedAs(_nameOf(grant)) == OpenedAs.sheetForm;
-  final said = [
-    for (final grant in picked.where(isPaperFile))
-      await OpenedFilesDoor.bringGranted(
-        grant,
-        (name, bytes) => bringSheetFormFile(papers, name, bytes),
-      ),
-  ].nonNulls.toList();
-  if (said.isNotEmpty && context.mounted) {
-    await showAppNotice(
+  bool isPresetFile(FolderGrant grant) =>
+      openedAs(_nameOf(grant)) == OpenedAs.preset;
+  if (context.mounted) {
+    await bringPickedPresetFiles(
       context,
-      title: AppText.strings.commonNotice,
-      message: said.join('\n'),
-      windowKey: const ValueKey<String>('sheet-form-import-notice'),
+      shelves,
+      picked.where(isPresetFile),
     );
   }
-  for (final grant in picked.where((grant) => !isPaperFile(grant))) {
+  for (final grant in picked.where((grant) => !isPresetFile(grant))) {
     if (!context.mounted) {
       return;
     }
