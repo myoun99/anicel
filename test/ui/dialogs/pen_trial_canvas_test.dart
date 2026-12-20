@@ -177,6 +177,24 @@ void main() {
     }
   });
 
+  testWidgets('a finger set to move the view leaves no gap over the paper: '
+      'nothing stands there to keep it out from under', (tester) async {
+    AppInput.settings.value = AppInput.settings.value.copyWith(
+      touchDragOneFinger: CanvasTouchDragAction.navigate,
+    );
+    await pump(tester);
+    expect(
+      await stroke(tester, 0.5, kind: PointerDeviceKind.touch),
+      isEmpty,
+      reason: '⛔premise: the finger moves the view down the room',
+    );
+
+    final first = (await stroke(tester, 1, pointer: 8)).first;
+    final ratio = tester.view.devicePixelRatio;
+    expect(first.center.x, closeTo(150 * ratio, 0.5));
+    expect(first.center.y, closeTo(40 * ratio, 0.5));
+  });
+
   testWidgets('the UI size picked beside it: the paper is the room\'s again, '
       'what is drawn stands, and the brush is as wide as it was', (
     tester,
