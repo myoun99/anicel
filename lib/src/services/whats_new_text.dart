@@ -41,20 +41,38 @@ enum WhatsNewPlatform {
       values.every((other) => other == this || !other.isNamedIn(head));
 
   /// [whatsNew] with the pictures out, and the items of other platforms —
-  /// and a section whose items all were, its heading with them.
+  /// and a section whose items all were, its heading with them, as a line
+  /// that leads to such items alone goes with those.
   String toldOf(String whatsNew) => [
     for (final section in _sectionsOf(whatsNew)) ...?_toldOfSection(section),
   ].join('\n');
 
   /// [section]'s lines without the items of other platforms, null where
-  /// that leaves none of the items it had. An item runs to the next one or
-  /// to a blank line.
+  /// that leaves none of the items it had — nor, of the parts a line leads
+  /// ([_partsOf]), one it leaves none of.
   List<String>? _toldOfSection(List<String> section) {
+    final parts = [for (final part in _partsOf(section)) _toldOfPart(part)];
+    if (parts.any((part) => part.hadItems) &&
+        !parts.any((part) => part.tellsOne)) {
+      return null;
+    }
+    return [
+      for (final (index, part) in parts.indexed)
+        if (index == 0 || !part.hadItems || part.tellsOne) ...part.told,
+    ];
+  }
+
+  /// [part]'s lines without the items of other platforms, and whether it had
+  /// any item and has one still. An item runs to the next one or to a blank
+  /// line.
+  ({List<String> told, bool hadItems, bool tellsOne}) _toldOfPart(
+    List<String> part,
+  ) {
     final told = <String>[];
     var hadItems = false;
     var tellsOne = false;
     var leavingOut = false;
-    for (final line in section) {
+    for (final line in part) {
       if (line.startsWith('- ')) {
         hadItems = true;
         leavingOut = !tells(headOfItem(line.substring(2)));
@@ -64,7 +82,7 @@ enum WhatsNewPlatform {
       }
       if (!leavingOut && !isPictureLine(line)) told.add(line);
     }
-    return hadItems && !tellsOne ? null : told;
+    return (told: told, hadItems: hadItems, tellsOne: tellsOne);
   }
 }
 
@@ -90,6 +108,20 @@ List<List<String>> _sectionsOf(String whatsNew) {
     sections.last.add(line);
   }
   return sections;
+}
+
+/// [section]'s lines, a part at a time: what stands under its heading, and
+/// each line that leads to items — 「we heard …」 — with those it leads to.
+List<List<String>> _partsOf(List<String> section) {
+  final parts = <List<String>>[[]];
+  var leading = false;
+  for (final line in section) {
+    final leads = RegExp(r'^(?!- |## )\S').hasMatch(line);
+    if (leads && !leading) parts.add([]);
+    leading = leads;
+    parts.last.add(line);
+  }
+  return parts;
 }
 
 /// The heading each language's what's-new sets over what changed because

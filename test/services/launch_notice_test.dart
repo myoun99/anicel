@@ -237,6 +237,51 @@ void main() {
       }
     });
 
+    test('🎯a line that leads to items of another platform alone goes with '
+        'them, and one that leads to any told here stays', () {
+      const heard = '## What\'s new\n\n## Feedback\n\n'
+          'We heard that lines come out jerky.\n\n'
+          '- **Spacing** — As you set it.\n'
+          '- **Android tablets** — As you set it there.\n\n'
+          'We heard that the Android app\nwould not open.\n\n'
+          '- **The Android app was replaced** — Download it again.\n\n'
+          'More is to come.\n\n'
+          '## New\n\n- **Masks** — Draw a shape.\n';
+      expect(WhatsNewPlatform.android.toldOf(heard), heard);
+      expect(
+        WhatsNewPlatform.apple.toldOf(heard),
+        '## What\'s new\n\n## Feedback\n\n'
+        'We heard that lines come out jerky.\n\n'
+        '- **Spacing** — As you set it.\n\n'
+        'More is to come.\n\n'
+        '## New\n\n- **Masks** — Draw a shape.\n',
+      );
+    });
+
+    test('⛔no language\'s own text leaves a platform a line that leads to '
+        'nothing', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      for (final language in AppLanguage.values) {
+        final file = (await rootBundle.loadString(
+          LaunchNoticeSection.whatsNew.assetIn(language),
+        )).replaceAll('\r\n', '\n');
+        for (final platform in WhatsNewPlatform.values) {
+          final lines = [
+            for (final line in platform.toldOf(file).split('\n'))
+              if (line.trim().isNotEmpty) line,
+          ];
+          for (final (index, line) in lines.indexed) {
+            if (RegExp('^(- |## | )').hasMatch(line)) continue;
+            expect(
+              lines.elementAtOrNull(index + 1),
+              startsWith('- '),
+              reason: '${language.name} · ${platform.name}: $line',
+            );
+          }
+        }
+      }
+    });
+
     test('the other sections say a platform\'s name to everyone', () {
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
