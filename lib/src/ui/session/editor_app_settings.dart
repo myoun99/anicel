@@ -155,7 +155,7 @@ class EditorAppSettings {
   /// privacy policy changed beside it. ⛔Never Preferences whole: a path
   /// setting carries the PC's user name.
   static Map<String, Object> _usageSettings() => {
-    'uiScale': AppUiScale.label(AppUiScale.value.value),
+    'uiScale': AppUiScale.label(AppUiScale.stop.value),
     'accent': colorHexOf(AppColors.accentSettings.value.accent.toARGB32()),
     'autosave': switch (AppSave.settings.value.periodicSnapshotMinutes) {
       null => 'off',
@@ -409,17 +409,17 @@ class EditorAppSettings {
   ///
   /// Snapped on the way in: the value has to be one the settings row can
   /// show as selected.
-  void setUiScale(double scale) =>
-      _publish(AppUiScale.value, AppUiScale.snap(scale), _uiScaleStore?.save);
+  void setUiScale(double stop) =>
+      _publish(AppUiScale.stop, AppUiScale.snap(stop), _uiScaleStore?.save);
 
   /// The UI scale read again from its file — the one read after `main()`'s:
   /// a settings file's put in place (I-142), where the jump the start avoids
   /// is what was asked for.
   Future<void> rereadUiScale() =>
       _restore(
-        AppUiScale.value,
+        AppUiScale.stop,
         _uiScaleStore?.load,
-        AppUiScale.firstRunScaleHere(),
+        AppUiScale.firstRunStopHere(),
       );
 
   // --- Language settings (UI-R10 #7) ----------------------------------------

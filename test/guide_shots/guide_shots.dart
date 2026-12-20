@@ -85,6 +85,7 @@ import 'guide_shortcut_table.dart';
 import 'guide_workflow_steps.dart';
 
 import '../helpers/rail_group_button.dart';
+import '../helpers/scaled_test_binding.dart';
 import '../helpers/a_folder_made_by_hand.dart';
 
 final outRoot = Platform.environment['GUIDE_OUT'] ?? 'build/guide';
@@ -246,17 +247,20 @@ Future<void> settleReal(WidgetTester tester, [int rounds = 10]) =>
 /// pixels large — the guide's [window] unless another is asked for (the
 /// store's tablets and phones, `store_shots.dart`) — mounted as `main.dart`
 /// mounts it: its scrollbars, and the UI scale ([AppUiScale]) the window's
-/// logical size is divided by ([windowOf]). The scale reaches the root only
-/// under `ScaledTestBinding`; the guide stays at 100%.
+/// logical size is divided by ([windowOf]) — under `ScaledTestBinding`,
+/// where it reaches the root as the app's own does.
+///
+/// The guide is at 100%, on the monitor whose ratio has the chrome drawn at
+/// two pixels to the logical one ([window]'s, every guide picture's).
 Future<void> pumpApp(
   WidgetTester tester,
   Project project,
   AppLanguage language, {
-  Size size = window,
-  double ratio = 2,
+  Size? size,
+  double? ratio,
 }) async {
-  tester.view.physicalSize = size * ratio;
-  tester.view.devicePixelRatio = ratio;
+  tester.view.physicalSize = size == null ? window * 2 : size * ratio!;
+  tester.view.devicePixelRatio = ratio ?? 2 / AppUiScale.base;
   addTearDown(tester.view.reset);
   AppText.settings.value = AppLanguageSettings(
     programLanguage: language,
@@ -278,7 +282,7 @@ Future<void> pumpApp(
         debugShowCheckedModeBanner: false,
         scrollBehavior: const AppScrollBehavior(),
         builder: (context, child) => EffectiveDevicePixelRatioScope(
-          uiScale: AppUiScale.value.value,
+          uiScale: AppUiScale.drawn,
           child: child ?? const SizedBox.shrink(),
         ),
         home: HomePage(initialProject: project),
@@ -347,7 +351,7 @@ Rect bottomDock(WidgetTester tester) {
 /// UI scale.
 Size windowOf(WidgetTester tester) =>
     tester.view.physicalSize /
-    (tester.view.devicePixelRatio * AppUiScale.value.value);
+    (tester.view.devicePixelRatio * AppUiScale.drawn);
 
 // ─────────────────────────────── drawing
 
@@ -1936,6 +1940,7 @@ Future<void> closeWindow(WidgetTester tester) async {
 
 /// Every scene of the guide in [language] — the body of a `<lang>_test.dart`.
 void guideShots(AppLanguage language) {
+  ScaledTestBinding.ensureInitialized();
   setUpAll(() async {
     await loadTheAppFaces();
     await loadMonospace();

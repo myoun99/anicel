@@ -285,16 +285,16 @@ Future<void> main(List<String> handedAtLaunch) async {
   //
   // A failure here is a default, not a crash: `load` swallows a missing or
   // corrupt file and returns null.
-  final storedScale = await AppUiScaleStore().load();
-  if (storedScale != null) {
-    AppUiScale.value.value = storedScale;
+  final storedStop = await AppUiScaleStore().load();
+  if (storedStop != null) {
+    AppUiScale.stop.value = storedStop;
   } else {
     // ⛔FIRST RUN ONLY (유저 2026-08-31, I-11: 「초기값은 첫 실행 때만
     // 정해짐」). `load` returns null exactly when no settings file exists,
     // so a stored scale — even one equal to the default — is never
     // reconsidered. The branch structure IS the guarantee: there is no path
     // from here that can overwrite a value the user chose.
-    AppUiScale.value.value = AppUiScale.firstRunScaleHere();
+    AppUiScale.stop.value = AppUiScale.firstRunStopHere();
   }
   // AWAITED like the scale, and for its reason (I-103-Q2: 「다음 실행 때도
   // 기억한다」): a window the last run left full screen opens full screen,
@@ -395,7 +395,7 @@ class AnicelApp extends StatelessWidget {
         // matching MediaQuery down (see
         // [EffectiveDevicePixelRatioScope]). Both hang off the same
         // notifier so they cannot land a frame apart.
-        AppUiScale.value,
+        AppUiScale.stop,
         // 🚨THE PROGRAM LANGUAGE, because the FONT depends on it
         // ([AppTypography.familyFor]): 한자는 일본과 중국이 코드포인트를
         // 공유하면서 자형이 다르므로, 언어가 바뀌면 얼굴도 바뀌어야 한다.
@@ -430,7 +430,7 @@ class AnicelApp extends StatelessWidget {
         // `ListenableBuilder` above). Moving it there is fine; moving it
         // BELOW the Navigator is not.
         builder: (context, child) => EffectiveDevicePixelRatioScope(
-          uiScale: AppUiScale.value.value,
+          uiScale: AppUiScale.drawn,
           child: DebugWindowHost(
             child: child ?? const SizedBox.shrink(),
           ),

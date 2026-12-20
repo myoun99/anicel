@@ -930,14 +930,12 @@ Future<void> standOn(WidgetTester tester, String name) async {
 
 /// A screen a store asks pictures of: [size] × [ratio] its pixels, the
 /// platform it runs as — and so the UI scale a new install starts on there
-/// ([uiScaleOf]) unless [scale] says the picture's own. The picture is the
-/// screen's own pixels.
+/// ([AppUiScale.firstRunStopFor]). The picture is the screen's own pixels.
 typedef StoreDevice = ({
   String name,
   Size size,
   double ratio,
   TargetPlatform platform,
-  double? scale,
 });
 
 /// The screens the stores ask for (2026-12-01, each store's help page): the
@@ -957,60 +955,38 @@ const List<StoreDevice> storeDevices = [
     size: Size(1920, 1080),
     ratio: 2,
     platform: TargetPlatform.windows,
-    scale: null,
   ),
   (
     name: 'mac',
     size: Size(1440, 900),
     ratio: 2,
     platform: TargetPlatform.macOS,
-    scale: null,
   ),
   (
     name: 'ipad',
     size: Size(1376, 1032),
     ratio: 2,
     platform: TargetPlatform.iOS,
-    scale: null,
   ),
   (
     name: 'tablet',
     size: Size(1280, 800),
     ratio: 2,
     platform: TargetPlatform.android,
-    scale: null,
   ),
   (
     name: 'iphone',
     size: Size(440, 956),
     ratio: 3,
     platform: TargetPlatform.iOS,
-    scale: phoneScale,
   ),
   (
     name: 'phone',
     size: Size(432, 960),
     ratio: 2.5,
     platform: TargetPlatform.android,
-    scale: phoneScale,
   ),
 ];
-
-/// The UI scale a phone's pictures are at, below the 80% a new install
-/// starts on there: 「폰은 ui배율 좀 더 낮추자 … 80이나 70? 그부분은 알아서
-/// 판단해줘」 (유저 2026-12-03) — 70%, the next stop down the ladder.
-const double phoneScale = 0.7;
-
-/// The UI scale [device]'s pictures are at: its own [StoreDevice.scale],
-/// else the one the app starts on there the first time it runs — the app's
-/// own rule ([AppUiScale.firstRunScaleFor]: 80% on Android and on a ratio of
-/// 2.5 and up, I-144-Q2).
-double uiScaleOf(StoreDevice device) =>
-    device.scale ??
-    AppUiScale.firstRunScaleFor(
-      device.ratio,
-      android: device.platform == TargetPlatform.android,
-    );
 
 /// [by], a drag in the guide's [window], as long in this one.
 Offset scaled(WidgetTester tester, Offset by) {
@@ -1021,9 +997,10 @@ Offset scaled(WidgetTester tester, Offset by) {
   );
 }
 
-/// A phone's screen: Material's compact window, its shortest side under
-/// 600 dp. The panels laid out for a desktop's cover its canvas.
-bool isPhone(StoreDevice device) => device.size.shortestSide < 600;
+/// A phone's screen, as the app tells one ([AppUiScale.phoneShortestSide]).
+/// The panels laid out for a desktop's cover its canvas.
+bool isPhone(StoreDevice device) =>
+    device.size.shortestSide < AppUiScale.phoneShortestSide;
 
 /// The rail groups shut but [keeps] — as a person on a phone shuts what
 /// covers the canvas, and keeps what the picture is of — and the dock
@@ -2208,8 +2185,11 @@ void storeShots(AppLanguage language) {
           shotLanguage = language;
           shotDevice = device;
           Directory(outDir).createSync(recursive: true);
-          AppUiScale.value.value = uiScaleOf(device);
-          addTearDown(() => AppUiScale.value.value = AppUiScale.defaultScale);
+          AppUiScale.stop.value = AppUiScale.firstRunStopFor(
+            device.size,
+            platform: device.platform,
+          );
+          addTearDown(() => AppUiScale.stop.value = AppUiScale.defaultStop);
           await pumpApp(
             tester,
             createDefaultProject(),
@@ -2266,7 +2246,7 @@ void storeShots(AppLanguage language) {
           await shot(
             tester,
             scene.name,
-            ratio: device.ratio * uiScaleOf(device),
+            ratio: device.ratio * AppUiScale.drawn,
           );
         },
         variant: TargetPlatformVariant.only(device.platform),

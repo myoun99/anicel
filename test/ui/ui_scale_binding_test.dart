@@ -1,42 +1,43 @@
 import 'dart:developer' show Timeline;
+import 'dart:io' show Directory, File;
 import 'dart:ui' as ui show PointerChange, PointerData, PointerDataPacket;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/main.dart';
 import 'package:anicel/src/ui/debug/frame_stats.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/pointer_clock.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
+import 'package:anicel/src/ui/effective_device_pixel_ratio.dart';
 import 'package:anicel/src/ui/ui_scale.dart';
 
+import '../helpers/chrome_drawn_at.dart';
 import '../helpers/scaled_test_binding.dart';
 
 void main() {
   final binding = ScaledTestBinding.ensureInitialized();
 
-  tearDown(() => AppUiScale.value.value = AppUiScale.defaultScale);
+  setUp(() => drawChromeAt(1));
+  tearDown(() => AppUiScale.stop.value = AppUiScale.defaultStop);
 
   testWidgets('the scale multiplies into the ROOT device matrix', (
     tester,
   ) async {
     await tester.pumpWidget(const SizedBox.expand());
     final raw = tester.view.devicePixelRatio;
-    expect(binding.renderViews.single.configuration.devicePixelRatio, raw);
+    double root() => binding.renderViews.single.configuration.devicePixelRatio;
+    expect(root(), raw);
 
-    AppUiScale.value.value = 1.25;
+    drawChromeAt(1.25);
     await tester.pump();
-    expect(
-      binding.renderViews.single.configuration.devicePixelRatio,
-      raw * 1.25,
-    );
+    expect(root(), closeTo(raw * 1.25, 1e-9));
 
-    AppUiScale.value.value = 0.75;
+    drawChromeAt(0.75);
     await tester.pump();
-    expect(
-      binding.renderViews.single.configuration.devicePixelRatio,
-      raw * 0.75,
-    );
+    expect(root(), closeTo(raw * 0.75, 1e-9));
   });
 
   testWidgets('the root matrix is a PURE SCALE — no translation', (
@@ -46,15 +47,15 @@ void main() {
     // origin is exactly on the device grid, so any app-chosen integral
     // device offset keeps its descendants there. A UI scale must not put a
     // translation into that matrix.
-    AppUiScale.value.value = 1.1;
+    drawChromeAt(1.1);
     await tester.pumpWidget(const SizedBox.expand());
     final matrix = binding.renderViews.single.configuration.toMatrix();
     expect(matrix.getTranslation().x, 0);
     expect(matrix.getTranslation().y, 0);
     expect(matrix.getTranslation().z, 0);
     final raw = tester.view.devicePixelRatio;
-    expect(matrix.entry(0, 0), raw * 1.1);
-    expect(matrix.entry(1, 1), raw * 1.1);
+    expect(matrix.entry(0, 0), closeTo(raw * 1.1, 1e-9));
+    expect(matrix.entry(1, 1), closeTo(raw * 1.1, 1e-9));
   });
 
   testWidgets('scaling up SHRINKS the logical box the child is given', (
@@ -74,12 +75,12 @@ void main() {
     await tester.pumpWidget(probe());
     final unscaled = given;
 
-    AppUiScale.value.value = 1.25;
+    drawChromeAt(1.25);
     await tester.pumpWidget(probe());
     expect(given.width, closeTo(unscaled.width / 1.25, 1e-9));
     expect(given.height, closeTo(unscaled.height / 1.25, 1e-9));
 
-    AppUiScale.value.value = 0.9;
+    drawChromeAt(0.9);
     await tester.pumpWidget(probe());
     expect(given.width, closeTo(unscaled.width / 0.9, 1e-9));
   });
@@ -97,7 +98,7 @@ void main() {
       ),
     );
     final unscaled = given;
-    AppUiScale.value.value = 1.5;
+    drawChromeAt(1.5);
     // ⛔No `pumpWidget` — the widget tree is untouched. Only the binding's
     // listener can produce a new layout here.
     await tester.pump();
@@ -138,7 +139,7 @@ void main() {
       testWidgets(
         'a press lands where it was aimed at ${AppUiScale.label(stop)}',
         (tester) async {
-          AppUiScale.value.value = stop;
+          AppUiScale.stop.value = stop;
           Offset? pressedAt;
           await tester.pumpWidget(
             Directionality(
@@ -154,7 +155,7 @@ void main() {
             ),
           );
 
-          final raw = tester.view.devicePixelRatio;
+          final root = tester.view.devicePixelRatio * stop * 0.8;
           const physical = Offset(600, 400);
           await sendTap(tester, physical);
 
@@ -162,8 +163,8 @@ void main() {
           // The logical coordinate the tree is laid out in — physical over
           // the ratio the ROOT MATRIX uses, not over the raw one. Divide by
           // the raw ratio instead and this is off by exactly the scale.
-          expect(pressedAt!.dx, closeTo(physical.dx / (raw * stop), 1e-9));
-          expect(pressedAt!.dy, closeTo(physical.dy / (raw * stop), 1e-9));
+          expect(pressedAt!.dx, closeTo(physical.dx / root, 1e-9));
+          expect(pressedAt!.dy, closeTo(physical.dy / root, 1e-9));
         },
       );
     }
@@ -173,7 +174,7 @@ void main() {
     ) async {
       // The user-facing form of the same claim: the thing you can see at
       // those pixels is the thing that gets pressed.
-      AppUiScale.value.value = 1.25;
+      drawChromeAt(1.25);
       var pressed = false;
       await tester.pumpWidget(
         Directionality(
@@ -282,17 +283,64 @@ void main() {
     });
   });
 
-  testWidgets('every ladder stop lands its exact product', (tester) async {
+  testWidgets('🎯the app knows the ratio and the size it is drawn at, at '
+      'whatever stop', (tester) async {
+    // The widget half and the root, side by side in the REAL app: one of
+    // them reading the stop where the other reads what is drawn would lay
+    // every dialog, inset and grid snap out beside the pixels.
+    tester.view.devicePixelRatio = 2;
+    tester.view.physicalSize = const Size(2880, 1800);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const AnicelApp());
+    for (final stop in [1.0, 0.7, 1.5]) {
+      AppUiScale.stop.value = stop;
+      await tester.pump();
+      final root = binding.renderViews.single;
+      final inside = tester.element(find.byType(EditorWorkspace));
+      expect(
+        EffectiveDevicePixelRatio.of(inside),
+        root.configuration.devicePixelRatio,
+        reason: 'at ${AppUiScale.label(stop)}',
+      );
+      final known = MediaQuery.sizeOf(inside);
+      expect(known.width, closeTo(root.size.width, 1e-6));
+      expect(known.height, closeTo(root.size.height, 1e-6));
+    }
+  });
+
+  test('⛔nothing is drawn at the stop itself', () {
+    // The lab mounts its own shell ([brush_lab_main.dart]), which no test
+    // stands up.
+    final shells = [
+      for (final file in Directory('lib').listSync(recursive: true))
+        if (file is File && file.path.endsWith('.dart'))
+          ...RegExp(
+            r'uiScale: (AppUiScale\.[\w.]+)',
+          ).allMatches(file.readAsStringSync()).map((m) => m.group(1)),
+    ];
+    expect(shells, hasLength(greaterThanOrEqualTo(3)));
+    expect(shells.toSet(), {'AppUiScale.drawn'});
+  });
+
+  testWidgets('🎯100% draws what 80% did, and every stop its share of it '
+      '(유저 2026-12-20)', (tester) async {
     await tester.pumpWidget(const SizedBox.expand());
     final raw = tester.view.devicePixelRatio;
     for (final stop in AppUiScale.ladder) {
-      AppUiScale.value.value = stop;
+      AppUiScale.stop.value = stop;
       await tester.pump();
       expect(
         binding.renderViews.single.configuration.devicePixelRatio,
-        raw * stop,
+        closeTo(raw * stop * 0.8, 1e-9),
         reason: 'stop ${AppUiScale.label(stop)}',
       );
     }
+    AppUiScale.stop.value = AppUiScale.defaultStop;
+    await tester.pump();
+    expect(
+      binding.renderViews.single.configuration.devicePixelRatio,
+      raw * 0.8,
+      reason: 'the very ratio 80% had: nothing lands a hair beside it',
+    );
   });
 }

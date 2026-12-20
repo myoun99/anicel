@@ -38,10 +38,11 @@ class UiScaledOutbound implements BinaryMessenger {
   static const JSONMethodCodec _codec = JSONMethodCodec();
 
   /// [message] for the text input channel, the place it says in the
-  /// embedder's units at [scale] — the live UI scale where none is given.
+  /// embedder's units at [scale] — what the chrome is drawn at
+  /// ([AppUiScale.drawn]) where none is given.
   /// Any other message is handed back as it is.
   static ByteData? placed(ByteData? message, {double? scale}) {
-    final by = scale ?? AppUiScale.value.value;
+    final by = scale ?? AppUiScale.drawn;
     if (message == null || by == 1.0 || !by.isFinite || by <= 0) {
       return message;
     }

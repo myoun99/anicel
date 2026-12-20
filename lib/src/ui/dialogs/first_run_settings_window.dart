@@ -28,7 +28,7 @@ import 'language_settings_dialog.dart';
 /// 항목.」 — asked of every device, for none can say whether a pen will come.
 ///
 /// The scale is written however the window closes: the one it shows on a
-/// first launch is the device's default ([AppUiScale.firstRunScaleFor]),
+/// first launch is the device's default ([AppUiScale.firstRunStopFor]),
 /// and a person who saw it and went on has chosen it. The accent and the
 /// cursor are written as they are picked, like everywhere else.
 Future<void> showFirstRunSettings(
@@ -39,7 +39,7 @@ Future<void> showFirstRunSettings(
     context: context,
     builder: (context) => FirstRunSettingsWindow(session: session),
   );
-  session.setUiScale(AppUiScale.value.value);
+  session.setUiScale(AppUiScale.stop.value);
 }
 
 /// The settings a person picks before anything else — the very rows of

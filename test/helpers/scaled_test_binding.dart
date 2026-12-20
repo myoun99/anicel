@@ -42,7 +42,7 @@ class ScaledTestBinding extends AutomatedTestWidgetsFlutterBinding
   void initInstances() {
     super.initInstances();
     _instance = this;
-    // ⛔No `AppUiScale.value.addListener` here. It used to be, and that is
+    // ⛔No `AppUiScale.stop.addListener` here. There was one, and that is
     // exactly what made the production wire untestable: deleting the
     // `addListener` from `UiScaleViewConfiguration` left the binding pins
     // green because the copy here still fired. The subscription lives in

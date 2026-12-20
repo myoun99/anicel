@@ -48,12 +48,12 @@ void main() {
       initialProject: createDefaultProject(),
       appSettings: EditorAppSettings(uiScaleStore: scaleStore),
     );
-    AppUiScale.value.value = 0.8;
+    AppUiScale.stop.value = 0.8;
   });
 
   tearDown(() {
     session.dispose();
-    AppUiScale.value.value = AppUiScale.defaultScale;
+    AppUiScale.stop.value = AppUiScale.defaultStop;
     AppInput.settings.value = AppInputSettings.testCorpusBaseline;
     deleteTempQuietly(temp);
   });

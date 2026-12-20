@@ -54,9 +54,9 @@ Future<void> main() async {
   // writes the setting it overwrites the user's real `ui_scale.json` with
   // a value they never chose. A measuring instrument must not change the
   // thing it measures.
-  final storedScale = await AppUiScaleStore().load();
-  if (storedScale != null) {
-    AppUiScale.value.value = storedScale;
+  final storedStop = await AppUiScaleStore().load();
+  if (storedStop != null) {
+    AppUiScale.stop.value = storedStop;
   }
   runApp(const _BrushLabApp());
 }
@@ -73,7 +73,7 @@ class _BrushLabApp extends StatelessWidget {
     // that `ui_scale_binding.dart` calls fatal — and the lab exists to
     // measure exactly that box.
     return ListenableBuilder(
-      listenable: AppUiScale.value,
+      listenable: AppUiScale.stop,
       builder: (context, _) => MaterialApp(
         title: 'Anicel Brush Lab',
         theme: buildAppTheme(),
@@ -84,7 +84,7 @@ class _BrushLabApp extends StatelessWidget {
         // back to MediaQuery, which reports the RAW view ratio and would
         // disagree with the binding above at any scale but 100%.
         builder: (context, child) => EffectiveDevicePixelRatioScope(
-          uiScale: AppUiScale.value.value,
+          uiScale: AppUiScale.drawn,
           child: child ?? const SizedBox.shrink(),
         ),
         home: const _BrushLabDriver(child: HomePage()),

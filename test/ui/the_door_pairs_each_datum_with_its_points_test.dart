@@ -9,6 +9,7 @@ import 'package:anicel/src/native/qa_pen_points.dart';
 import 'package:anicel/src/services/input/pen_path.dart';
 import 'package:anicel/src/ui/ui_scale.dart';
 
+import '../helpers/chrome_drawn_at.dart';
 import '../helpers/scaled_test_binding.dart';
 
 /// H56: where the platform's events come in, each datum is paired with the
@@ -20,7 +21,7 @@ void main() {
   final binding = ScaledTestBinding.ensureInitialized();
 
   tearDown(() {
-    AppUiScale.value.value = AppUiScale.defaultScale;
+    AppUiScale.stop.value = AppUiScale.defaultStop;
     AppInput.settings.value = AppInputSettings.testCorpusBaseline;
     QaPenPoints.debugTake = null;
   });
@@ -84,7 +85,7 @@ void main() {
   testWidgets('a move hears the points of its message, the newest its own', (
     tester,
   ) async {
-    AppUiScale.value.value = 1.25;
+    drawChromeAt(1.25);
     final heard = <PointerEvent>[];
     await tester.pumpWidget(
       Directionality(

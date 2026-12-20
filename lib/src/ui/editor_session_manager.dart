@@ -488,7 +488,7 @@ class EditorSessionManager extends ChangeNotifier
   void setAccentSettings(AppAccentSettings settings) =>
       appSettings.setAccentSettings(settings);
 
-  /// R11: the chrome's scale. Reading it is [AppUiScale.value], app-wide
+  /// R11: the chrome's scale. Reading it is [AppUiScale.stop], app-wide
   /// like the accents — this is only the write half.
   void setUiScale(double scale) => appSettings.setUiScale(scale);
 

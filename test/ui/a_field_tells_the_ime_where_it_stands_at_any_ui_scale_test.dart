@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/ui_scale.dart';
 import 'package:anicel/src/ui/ui_scaled_outbound.dart';
 
+import '../helpers/chrome_drawn_at.dart';
 import '../helpers/scaled_test_binding.dart';
 
 /// Card the-sheet-memo-field-shows-no-ime-candidate-window (유저 12-12):
@@ -17,7 +18,7 @@ import '../helpers/scaled_test_binding.dart';
 void main() {
   ScaledTestBinding.ensureInitialized();
 
-  tearDown(() => AppUiScale.value.value = AppUiScale.defaultScale);
+  tearDown(() => AppUiScale.stop.value = AppUiScale.defaultStop);
 
   const codec = JSONMethodCodec();
   const place = 'TextInput.setEditableSizeAndTransform';
@@ -38,13 +39,14 @@ void main() {
     MethodCall(place, {'width': 200.0, 'height': 20.0, 'transform': transform}),
   );
 
-  testWidgets('🚨at 80% the IME is told the field stands where it is shown', (
+  testWidgets('🚨drawn at 80% the IME is told the field stands where it is '
+      'shown', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(2000, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
-    AppUiScale.value.value = 0.8;
+    drawChromeAt(0.8);
     await tester.pumpWidget(
       const MaterialApp(
         home: Material(
@@ -92,11 +94,11 @@ void main() {
       const MethodCall('TextInput.setEditingState', {'text': 'かんじ'}),
     );
 
-    AppUiScale.value.value = 0.8;
+    drawChromeAt(0.8);
     await out.send('flutter/textinput', said);
     await out.send('flutter/textinput', state);
     await out.send('anicel/keyboard', said);
-    AppUiScale.value.value = 1.0;
+    drawChromeAt(1);
     await out.send('flutter/textinput', said);
 
     expect(cornerAt(heard[0].$2!, 1.0), const Offset(480, 320));

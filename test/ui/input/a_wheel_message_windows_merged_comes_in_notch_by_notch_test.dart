@@ -7,7 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/ui/input/merged_notches.dart';
+import 'package:anicel/src/ui/ui_scale.dart';
 
+import '../../helpers/chrome_drawn_at.dart';
 import '../../helpers/scaled_test_binding.dart';
 
 // Card a-zoom-step-is-lost-when-a-frame-outlasts-the-step (🤖AI 검증
@@ -52,7 +54,11 @@ void main() {
     return heard;
   }
 
-  tearDown(() => MergedNotches.debugNotchDelta = null);
+  setUp(() => drawChromeAt(1));
+  tearDown(() {
+    AppUiScale.stop.value = AppUiScale.defaultStop;
+    MergedNotches.debugNotchDelta = null;
+  });
 
   testWidgets('🚨on Windows, a message of two notches is two events of '
       'one notch each — and three, three', (tester) async {

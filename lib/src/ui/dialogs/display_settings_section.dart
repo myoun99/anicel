@@ -134,7 +134,7 @@ class UiScaleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<double>(
-    valueListenable: AppUiScale.value,
+    valueListenable: AppUiScale.stop,
     builder: (context, scale, _) => SettingsPickerRow(
       pickerKey: const ValueKey<String>('settings-ui-scale'),
       label: AppText.strings.uiScaleLabel,
