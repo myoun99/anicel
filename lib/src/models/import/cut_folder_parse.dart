@@ -31,6 +31,7 @@ import '../layer_kind.dart';
 import '../layer_mark.dart';
 import '../layer_process.dart';
 import '../media_asset.dart' show MediaAssetKind, mediaAssetKindForPath;
+import '../revise_letters.dart';
 import 'import_warning.dart';
 
 /// How the folder NAME is read (rule I: studios differ).
@@ -411,15 +412,6 @@ final RegExp _celFilePattern = RegExp(
   r'^([A-Za-z]+)(\d+)([A-Za-z]*)((?:_+[A-Za-z]*)*)$',
 );
 
-/// Rule N's corrections — the letters a file name says whose correction a
-/// drawing is, read as the colour label's revise.
-const Map<String, LayerRevise> _corrections = {
-  'e': LayerRevise.direction,
-  's': LayerRevise.animationDirector,
-  'ss': LayerRevise.chiefAnimationDirector,
-  'k': LayerRevise.director,
-};
-
 /// A correction written after an underscore (`A1_s`, `B1_ss` — the CSM
 /// spelling), and the revision underscores after it.
 final RegExp _underscoredCorrection = RegExp(r'^_([a-z]+)(_*)$');
@@ -428,18 +420,20 @@ final RegExp _underscoredCorrection = RegExp(r'^_([a-z]+)(_*)$');
 /// is, and the revision marks left — `A1s` · `A1_s` are 작감 of cel 1,
 /// `G3a` is the insertion 3a, `A2__` is cel 2's second revision.
 ///
-/// ⚠️ONE correction letter run, exactly — `A1es` names none and stays the
-/// insertion it always read as (rule N's `A1esk` was never seen, 07-29).
+/// ⚠️ONE correction letter run, exactly ([ReviseLetters.read]) — `A1es`
+/// names none and stays the insertion it always read as (rule N's `A1esk`
+/// was never seen, 07-29).
 ({String insertion, LayerRevise? correction, String marks}) _readSuffix(
   String letters,
   String marks,
 ) {
-  final lettered = _corrections[letters];
+  const table = ReviseLetters.standard;
+  final lettered = table.read(letters);
   if (lettered != null) {
     return (insertion: '', correction: lettered, marks: marks);
   }
   final underscored = _underscoredCorrection.firstMatch(marks);
-  final correction = _corrections[underscored?.group(1)];
+  final correction = table.read(underscored?.group(1) ?? '');
   if (underscored != null && correction != null) {
     return (
       insertion: letters,

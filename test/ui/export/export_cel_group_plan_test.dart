@@ -23,6 +23,7 @@ import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/revise_letters.dart';
 import 'package:anicel/src/models/timeline_coverage.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_run_behavior.dart';
@@ -888,6 +889,125 @@ void main() {
         ['_Camera_T.U.png'],
         reason: 'the ghost says nothing — walked first, it named the file '
             '`_Camera`',
+      );
+    });
+  });
+
+  group('🗣️the suffix by the label (유저 2026-12-20: 「LO면 A1.png이고 '
+      'Lo연출이면 A1e.png … 동화도 시아게도 뒤에 안붙임. 동화검사는 '
+      '붙이는식」)', () {
+    const byLabel = ExportCelNaming(suffixFrom: ExportCelSuffix.label);
+
+    /// The files of a run about [label], of a row A wearing it: the row
+    /// itself where the label is a material's, and where it is a
+    /// correction's one riding the material it corrects.
+    List<String> filesAbout(
+      LayerMark label, {
+      ExportCelNaming naming = byLabel,
+    }) {
+      final material = base(
+        'a',
+        'A',
+        [frame('f1'), frame('f2')],
+        mark: LayerMark(process: label.process),
+      );
+      return files(
+        plan([
+          material,
+          if (label.revise != null)
+            Layer(
+              id: const LayerId('a-c'),
+              name: 'A+1',
+              frames: [frame('d1'), frame('d2')],
+              mark: label,
+              attachedToLayerId: material.id,
+              attachedMode: AttachedMode.synced,
+              baseFrameLinks: {
+                const FrameId('f1'): const FrameId('d1'),
+                const FrameId('f2'): const FrameId('d2'),
+              },
+            ),
+        ], spec: celsAlone.copyWith(label: label, naming: naming)),
+      );
+    }
+
+    test('🎯a correction\'s cels wear its letters, and a material\'s none — '
+        'of LO, 原画, 動画 and 仕上げ alike', () {
+      for (final process in [
+        LayerProcess.layout,
+        LayerProcess.key,
+        LayerProcess.inbetween,
+        LayerProcess.finish,
+      ]) {
+        expect(
+          filesAbout(LayerMark(process: process)),
+          ['A1.png', 'A2.png'],
+          reason: process.jsonValue,
+        );
+        for (final revise in revisesFor(process)) {
+          final letters = ReviseLetters.standard.of(revise);
+          expect(
+            filesAbout(LayerMark(process: process, revise: revise)),
+            ['A1$letters.png', 'A2$letters.png'],
+            reason: '${process.jsonValue} ${revise.jsonValue}',
+          );
+        }
+      }
+      expect(
+        filesAbout(
+          const LayerMark(
+            process: LayerProcess.layout,
+            revise: LayerRevise.direction,
+          ),
+        ),
+        ['A1e.png', 'A2e.png'],
+      );
+    });
+
+    test('what was typed waits while the labels say it, and the label says '
+        'nothing while what was typed does', () {
+      const check = LayerMark(
+        process: LayerProcess.inbetween,
+        revise: LayerRevise.inbetweenCheck,
+      );
+      const typed = ExportCelNaming(suffix: '_v2');
+      expect(filesAbout(check, naming: typed), ['A1_v2.png', 'A2_v2.png']);
+      expect(
+        filesAbout(
+          check,
+          naming: typed.copyWith(suffixFrom: ExportCelSuffix.label),
+        ),
+        ['A1dk.png', 'A2dk.png'],
+      );
+    });
+
+    test('one file of a material and its correction is the correction\'s', () {
+      final row = base('a', 'A', [frame('f1')], mark: layout);
+      final corrected = Layer(
+        id: const LayerId('a-c'),
+        name: 'A+1',
+        frames: [frame('d1')],
+        mark: const LayerMark(
+          process: LayerProcess.layout,
+          revise: LayerRevise.animationDirector,
+        ),
+        attachedToLayerId: row.id,
+        attachedMode: AttachedMode.synced,
+        baseFrameLinks: {const FrameId('f1'): const FrameId('d1')},
+      );
+      expect(
+        files(
+          plan(
+            [row, corrected],
+            spec: celsAlone.copyWith(label: layout, naming: byLabel),
+            overrides: ExportProjectOverrides(celsCutDeltas: {
+              const CutId('cut'): ExportCelsCutDelta(
+                layerOverrides: {corrected.id: true},
+              ),
+            }),
+          ),
+        ),
+        ['A1s.png'],
       );
     });
   });

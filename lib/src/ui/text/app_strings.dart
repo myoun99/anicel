@@ -1925,6 +1925,8 @@ enum AppStrings {
   String get exPresetNameEmpty => _s('exPresetNameEmpty');
   String get exBaseName => _s('exBaseName');
   String get exSuffix => _s('exSuffix');
+  String get exSuffixLabel => _s('exSuffixLabel');
+  String get exSuffixTip => _s('exSuffixTip');
   String get exPrefix => _s('exPrefix');
 
   /// The Cels list's band: what is laid over the drawing shown (F-289).
@@ -3985,6 +3987,10 @@ enum AppStrings {
     'exPresetNameEmpty': 'Preset name cannot be empty.',
     'exBaseName': 'Base name',
     'exSuffix': 'Suffix',
+    'exSuffixLabel': 'Process label',
+    'exSuffixTip':
+        'What the file name ends in. By the process label, each correction has '
+        'its own letters and a material none. e.g. A1e.png, A1.png',
     'exPrefix': 'Prefix',
     'exLayDirection': 'Lay direction on this drawing',
     'exLayGuides': 'Guides',
@@ -6124,6 +6130,10 @@ enum AppStrings {
     'exPresetNameEmpty': 'プリセット名を空にはできません。',
     'exBaseName': 'ベース名',
     'exSuffix': '接尾辞',
+    'exSuffixLabel': '工程ラベル',
+    'exSuffixTip':
+        'ファイル名の最後に付く文字です。工程ラベルにすると修正ごとの文字が付き、'
+        '素材には付きません。例: A1e.png、A1.png',
     'exPrefix': '接頭辞',
     'exLayDirection': 'この絵にディレクションを適用',
     'exLayGuides': 'ガイド',
@@ -8504,6 +8514,10 @@ enum AppStrings {
     'exPresetNameEmpty': '프리셋 이름은 비울 수 없습니다.',
     'exBaseName': '기본 이름',
     'exSuffix': '접미사',
+    'exSuffixLabel': '공정 라벨',
+    'exSuffixTip':
+        '파일 이름 끝에 붙는 글자입니다. 공정 라벨이면 수정마다 제 글자가 붙고 '
+        '소재에는 붙지 않습니다. 예: A1e.png, A1.png',
     'exPrefix': '접두사',
     'exLayDirection': '이 그림에 디렉션 적용',
     'exLayGuides': '가이드',
@@ -10990,6 +11004,10 @@ enum AppStrings {
     'exPresetNameEmpty': 'Le nom du préréglage ne peut pas être vide.',
     'exBaseName': 'Nom de base',
     'exSuffix': 'Suffixe',
+    'exSuffixLabel': 'Étiquette',
+    'exSuffixTip':
+        'Ce qui termine le nom du fichier. Par l\'étiquette, chaque correction '
+        'a ses lettres et un original aucune. Ex. : A1e.png, A1.png',
     'exPrefix': 'Préfixe',
     'exLayDirection': 'Poser une direction sur ce dessin',
     'exLayGuides': 'Repères',
@@ -13410,6 +13428,10 @@ enum AppStrings {
     'exPresetNameEmpty': '预设名称不能为空。',
     'exBaseName': '基础名称',
     'exSuffix': '后缀',
+    'exSuffixLabel': '工序标签',
+    'exSuffixTip':
+        '文件名末尾的字符。选工序标签时，每种修正加上各自的字母，'
+        '原素材不加。例：A1e.png、A1.png',
     'exPrefix': '前缀',
     'exLayDirection': '在此画上应用指示',
     'exLayGuides': '参考线',

@@ -3,6 +3,20 @@ import 'package:flutter/foundation.dart' show mapEquals;
 import 'export_cel_kind.dart';
 import '../core/sparse_map.dart';
 
+/// What stands after the cel's number in a file's name.
+///
+/// 🗣️유저 2026-12-20: 「이 기능은 좋다고 생각해서, 파일 접미사쪽에
+/// 공정라벨로 고를수있게. 즉 접미사 커스텀/공정 이렇게」 (card
+/// the-suffix-can-be-the-process-label).
+enum ExportCelSuffix {
+  /// What the user typed ([ExportCelNaming.suffix]), on every file.
+  custom,
+
+  /// Each cel's own: the letters of the correction its row's label says
+  /// (`ReviseLetters`) — nothing on a material.
+  label,
+}
+
 /// How cel files are named and foldered (CSP-style cel export options).
 ///
 /// The name is `[prefix][project_][cut_][layer]<cel>[suffix].png`: the
@@ -22,6 +36,7 @@ class ExportCelNaming {
     this.includeLayerName = true,
     this.frameDigits = 0,
     this.suffix = '',
+    this.suffixFrom = ExportCelSuffix.custom,
     this.projectFolder = false,
     this.cutFolder = false,
     this.layerFolder = false,
@@ -71,8 +86,12 @@ class ExportCelNaming {
   /// digits are left alone.
   final int frameDigits;
 
-  /// Appended right before '.png' (TVPaint's 後ろ文字付け).
+  /// Appended right before '.png' (TVPaint's 後ろ文字付け) — where
+  /// [suffixFrom] asks for what was typed, and kept for then where it does
+  /// not.
   final String suffix;
+
+  final ExportCelSuffix suffixFrom;
 
   /// Per-project / per-cut / per-layer subfolders under the export
   /// directory, nested in that order.
@@ -86,6 +105,7 @@ class ExportCelNaming {
     bool? includeLayerName,
     int? frameDigits,
     String? suffix,
+    ExportCelSuffix? suffixFrom,
     bool? projectFolder,
     bool? cutFolder,
     bool? layerFolder,
@@ -98,6 +118,7 @@ class ExportCelNaming {
     includeLayerName: includeLayerName ?? this.includeLayerName,
     frameDigits: frameDigits ?? this.frameDigits,
     suffix: suffix ?? this.suffix,
+    suffixFrom: suffixFrom ?? this.suffixFrom,
     projectFolder: projectFolder ?? this.projectFolder,
     cutFolder: cutFolder ?? this.cutFolder,
     layerFolder: layerFolder ?? this.layerFolder,
@@ -112,6 +133,7 @@ class ExportCelNaming {
     if (!includeLayerName) 'includeLayerName': false,
     if (frameDigits != 0) 'frameDigits': frameDigits,
     if (suffix.isNotEmpty) 'suffix': suffix,
+    if (suffixFrom != ExportCelSuffix.custom) 'suffixFrom': suffixFrom.name,
     if (projectFolder) 'projectFolder': true,
     if (cutFolder) 'cutFolder': true,
     if (layerFolder) 'layerFolder': true,
@@ -132,6 +154,9 @@ class ExportCelNaming {
         includeLayerName: json['includeLayerName'] as bool? ?? true,
         frameDigits: (json['frameDigits'] as num?)?.round() ?? 0,
         suffix: json['suffix'] as String? ?? '',
+        suffixFrom:
+            ExportCelSuffix.values.asNameMap()[json['suffixFrom']] ??
+            ExportCelSuffix.custom,
         projectFolder: json['projectFolder'] as bool? ?? false,
         cutFolder: json['cutFolder'] as bool? ?? false,
         layerFolder: json['layerFolder'] as bool? ?? false,
@@ -158,6 +183,7 @@ class ExportCelNaming {
           other.includeLayerName == includeLayerName &&
           other.frameDigits == frameDigits &&
           other.suffix == suffix &&
+          other.suffixFrom == suffixFrom &&
           other.projectFolder == projectFolder &&
           other.cutFolder == cutFolder &&
           other.layerFolder == layerFolder &&
@@ -172,6 +198,7 @@ class ExportCelNaming {
     includeLayerName,
     frameDigits,
     suffix,
+    suffixFrom,
     projectFolder,
     cutFolder,
     layerFolder,

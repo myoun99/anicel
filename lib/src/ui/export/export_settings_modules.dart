@@ -212,7 +212,8 @@ enum ExportCaption {
   projectFolderName,
   cutFolderName,
   nameParts,
-  prefix;
+  prefix,
+  suffix;
 
   String wordsIn(AppStrings strings) => switch (this) {
     format => strings.exFormat,
@@ -239,6 +240,7 @@ enum ExportCaption {
     cutFolderName => strings.exCut,
     nameParts => strings.exNameParts,
     prefix => strings.exPrefix,
+    suffix => strings.exSuffix,
   };
 }
 
@@ -1643,6 +1645,28 @@ class ExportCelNamingModule extends StatelessWidget {
     );
   }
 
+  /// Whose the suffix is: what the user types, or each label's own
+  /// ([ExportCelSuffix]).
+  PillStrip _suffixChoice() {
+    final strings = AppText.strings;
+    return PillStrip(
+      items: [
+        for (final (from, label) in [
+          (ExportCelSuffix.custom, strings.exSelCustom),
+          (ExportCelSuffix.label, strings.exSuffixLabel),
+        ])
+          PillItem(
+            keyValue: 'export-cel-suffix-${from.name}',
+            label: label,
+            selected: naming.suffixFrom == from,
+            onTap: enabled
+                ? () => onChanged(naming.copyWith(suffixFrom: from))
+                : null,
+          ),
+      ],
+    );
+  }
+
   /// [folder]'s prefix and suffix, on a row of their own under 「폴더 생성」.
   ///
   /// 🗣️I-153 (유저 2026-11-04): 「폴더생성에서 컷이나 프로젝트 누르면
@@ -1758,6 +1782,11 @@ class ExportCelNamingModule extends StatelessWidget {
           caption: ExportCaption.prefix,
           child: _prefixFields(),
         ),
+        ExportModuleRow.strip(
+          caption: ExportCaption.suffix,
+          help: AppText.strings.exSuffixTip,
+          strip: _suffixChoice(),
+        ),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -1777,7 +1806,10 @@ class ExportCelNamingModule extends StatelessWidget {
                 label: AppText.strings.exSuffix,
                 fieldKey: const ValueKey<String>('export-cel-suffix-field'),
                 controller: suffixController,
-                enabled: enabled,
+                // Its seat stays, locked, where the labels say the suffix:
+                // what was typed is there for when they no longer do.
+                enabled:
+                    enabled && naming.suffixFrom == ExportCelSuffix.custom,
                 onChanged: (value) =>
                     onChanged(naming.copyWith(suffix: value.trim())),
               ),

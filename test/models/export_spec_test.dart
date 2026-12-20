@@ -197,6 +197,27 @@ void main() {
       );
     });
 
+    test('🗣️the suffix\'s source is kept beside what was typed, the typed '
+        'one the default — and one this version does not know is the typed',
+        () {
+      const naming = ExportCelNaming(
+        suffix: '_v2',
+        suffixFrom: ExportCelSuffix.label,
+      );
+      final json = naming.toJson();
+      expect(json, {'suffix': '_v2', 'suffixFrom': 'label'});
+      expect(ExportCelNaming.fromJson(json), naming);
+      final typed = naming.copyWith(suffixFrom: ExportCelSuffix.custom);
+      expect(typed, const ExportCelNaming(suffix: '_v2'));
+      expect(typed, isNot(naming));
+      expect(typed.hashCode, isNot(naming.hashCode));
+      expect(typed.toJson(), {'suffix': '_v2'});
+      expect(
+        ExportCelNaming.fromJson({'suffix': '_v2', 'suffixFrom': 'take'}),
+        typed,
+      );
+    });
+
     test('🗣️I-153: the folders\' names keep what they wear, and a bare one '
         'is not written', () {
       const naming = ExportCelNaming(

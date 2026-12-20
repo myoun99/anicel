@@ -124,6 +124,24 @@ void main() {
     );
   });
 
+  test('and the letters of the row\'s own correction, where the labels say '
+      'the suffix', () {
+    const byLabel = ExportCelNaming(suffixFrom: ExportCelSuffix.label);
+    expect(files(a, naming: byLabel).first, 'A1.png@0');
+    expect(
+      files(
+        a.copyWith(
+          mark: const LayerMark(
+            process: LayerProcess.key,
+            revise: LayerRevise.animationDirector,
+          ),
+        ),
+        naming: byLabel,
+      ),
+      ['A1s.png@0', 'A2s.png@2', 'A3s.png@5', 'A4s.png@8'],
+    );
+  });
+
   test('an art row\'s files lead with its kind\'s prefix', () {
     final art = Layer(
       id: const LayerId('bg'),

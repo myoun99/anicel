@@ -854,6 +854,8 @@ void main() {
     'exPresetNameEmpty': (s) => s.exPresetNameEmpty,
     'exBaseName': (s) => s.exBaseName,
     'exSuffix': (s) => s.exSuffix,
+    'exSuffixLabel': (s) => s.exSuffixLabel,
+    'exSuffixTip': (s) => s.exSuffixTip,
     'exPrefix': (s) => s.exPrefix,
     'exLayDirection': (s) => s.exLayDirection,
     'exLayGuides': (s) => s.exLayGuides,

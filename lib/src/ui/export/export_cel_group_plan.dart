@@ -15,7 +15,9 @@ import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/layer_process.dart' show LayerRevise;
 import '../../models/project.dart';
+import '../../models/revise_letters.dart';
 import '../../models/timeline_coverage.dart';
 import '../../models/xdts_sheet_half.dart';
 import '../../services/commands/link_mirror.dart'
@@ -538,6 +540,16 @@ _CelBundle _bundleOf(
   pictureIds: pictureIds,
 );
 
+/// Whose correction [bundle]'s files are: the topmost of those its PICTURES
+/// wear — null where every one of them is a material.
+///
+/// ⚠️Not the axis's: a correction rides its base and is numbered by it, so
+/// the axis of a run of LO 연출 is the LO row ([exportCelsAxisOf]).
+LayerRevise? _correctionIn(_CelBundle bundle) => [
+  for (final row in bundle.members.reversed)
+    if (bundle.pictureIds.contains(row.id)) ?row.mark.revise,
+].firstOrNull;
+
 /// A bundle as ONE cut of its 겸용 group has it: that cut, and the bundle's
 /// rows there.
 typedef _BundleIn = ({Cut cut, _CelBundle bundle});
@@ -872,11 +884,14 @@ Iterable<ExportCelSheet> _axisSheets(
         cut,
         drawing,
         fileName: cut.run.fileNameFor(
-          // A bundle is listed — so it has a kind: its axis's
-          // ([exportCelKindOf]; a lone attach row answers with its base's).
-          kind: exportCelKindOf(bundle.axis, cut.cut.layers)!,
           cutName: cut.cutName,
-          labelName: bundle.filedAs,
+          filed: (
+            // A bundle is listed — so it has a kind: its axis's
+            // ([exportCelKindOf]; a lone attach row answers with its base's).
+            kind: exportCelKindOf(bundle.axis, cut.cut.layers)!,
+            label: bundle.filedAs,
+            correctedBy: _correctionIn(bundle),
+          ),
           celName: drawing.celName,
         ),
       ),
@@ -1125,19 +1140,17 @@ typedef _NamingRun = ({
 
 extension _NamingRunFiles on _NamingRun {
   String fileNameFor({
-    required ExportCelKind kind,
     required String cutName,
-    required String labelName,
+    required CelFiledAs filed,
     required String celName,
   }) => namer.uniqueFileName(
     projectName: project.name,
     cutName: cutName,
-    layerName: labelName,
+    layerName: filed.label,
     base: celGroupFileBase(
-      kind: kind,
       projectName: project.name,
       cutName: cutName,
-      labelName: labelName,
+      filed: filed,
       celName: celName,
       naming: namer.naming,
     ),
@@ -1379,25 +1392,37 @@ Iterable<ExportDocumentSheet> _filesOf(
   }
 }
 
+/// What the file of a cel says of the row it stands on: the kind its name
+/// is led by, the name it goes under, and whose correction its picture is —
+/// null of a material.
+typedef CelFiledAs = ({
+  ExportCelKind kind,
+  String label,
+  LayerRevise? correctedBy,
+});
+
 /// `[prefix][proj_][cut_]<label><cel>[suffix]` — the bundle reading of the
 /// CSP naming options ([ExportCelNaming.includeLayerName] switches the LABEL
 /// text, the number always prints; a cel with no number keeps its label),
-/// led by what [kind]'s files start with ([ExportCelNaming.prefixOf] —
+/// led by what its kind's files start with ([ExportCelNaming.prefixOf] —
 /// `_BG1`).
 ///
 /// A DIRECTION drawing is named, not numbered ([directionCelName]): the
 /// name stands off the label by an underscore and is never padded —
 /// `Direction_T.U_A-B` (유저 2026-10-06: 「디렉션레이어는 프레임이름이랑
 /// 레이어이름사이에 _ 넣고, 지시랑 첫/끝이름 사이에 _ 넣는거지」).
+///
+/// The suffix is what was typed, or — where the naming asks the labels for
+/// it ([ExportCelSuffix.label]) — the letters of whose correction the cel's
+/// picture is by its label ([CelFiledAs.correctedBy]): `A1e`.
 String celGroupFileBase({
-  required ExportCelKind kind,
   required String projectName,
   required String cutName,
-  required String labelName,
+  required CelFiledAs filed,
   required String celName,
   required ExportCelNaming naming,
 }) {
-  final joined = StringBuffer(naming.prefixOf(kind));
+  final joined = StringBuffer(naming.prefixOf(filed.kind));
   if (naming.includeProjectName) {
     joined.write('${sanitizeExportFileComponent(projectName)}_');
   }
@@ -1409,17 +1434,20 @@ String celGroupFileBase({
   // with the label switched off too — else the file would have no name.
   final labelled = naming.includeLayerName || celName.isEmpty;
   if (labelled) {
-    joined.write(sanitizeExportFileComponent(labelName));
+    joined.write(sanitizeExportFileComponent(filed.label));
   }
-  if (kind != ExportCelKind.direction) {
+  if (filed.kind != ExportCelKind.direction) {
     joined.write(padFrameNumber(celName, naming.frameDigits));
   } else if (celName.isNotEmpty) {
     joined
       ..write(labelled ? '_' : '')
       ..write(sanitizeExportFileComponent(celName));
   }
-  if (naming.suffix.isNotEmpty) {
-    joined.write(naming.suffix);
-  }
+  joined.write(switch (naming.suffixFrom) {
+    ExportCelSuffix.custom => naming.suffix,
+    ExportCelSuffix.label => ReviseLetters.standard.of(
+      filed.correctedBy,
+    ),
+  });
   return joined.toString();
 }
