@@ -1,8 +1,14 @@
 import 'dart:io';
 
 import 'package:anicel/src/models/layer_color.dart';
+import 'package:anicel/src/models/layer_effect.dart' show EffectKind;
 import 'package:anicel/src/services/layer_color_preset_library.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart';
+import 'package:anicel/src/ui/dialogs/app_confirm_dialog.dart';
 import 'package:anicel/src/ui/dialogs/layer_color_preset_window.dart';
+import 'package:anicel/src/ui/dialogs/preset_file_doors.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/text/model_vocabulary.dart';
 import 'package:anicel/src/ui/widgets/swatch_dot.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,15 +43,18 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
-        home: Builder(
-          builder: (context) => Center(
-            child: TextButton(
-              onPressed: () => showLayerColorPresetWindow(
-                context,
-                presets: presets,
-                shown: shown,
+        home: PresetShelvesScope(
+          shelves: () => [layerColorPresetShelf(presets)],
+          child: Builder(
+            builder: (context) => Center(
+              child: TextButton(
+                onPressed: () => showLayerColorPresetWindow(
+                  context,
+                  presets: presets,
+                  shown: shown,
+                ),
+                child: const Text('open'),
               ),
-              child: const Text('open'),
             ),
           ),
         ),
@@ -85,6 +94,70 @@ void main() {
     final row = tester.getRect(keyed(saved.id));
     expect(tester.getRect(dots.last).right, lessThan(name.left));
     expect(name.center.dy, moreOrLessEquals(row.center.dy, epsilon: 1));
+  });
+
+  // 🗣️a-row-shows-in-one-colour (유저 2026-12-20): 「그리고 레이어 컬러
+  // 프리셋도 내보내기 존재하도록」.
+  testWidgets('🎯a preset leaves by its own button under its name and its '
+      'kind, and the file picked under the list comes back as it was', (
+    tester,
+  ) async {
+    FolderPicker.debugOperatingSystem = 'windows';
+    addTearDown(() {
+      FolderPicker.debugOperatingSystem = null;
+      FolderPicker.debugSaveDestinationPicker = null;
+      FolderPicker.debugFilePicker = null;
+    });
+    await tester.runAsync(() async {
+      await presets.save('하이라이트', const LayerColor(main: 0xFFFFFFFF));
+      await presets.save('그림자', shadow);
+    });
+    final kept = presets.presets.last;
+    final path = '${room.path}/Out.anipreset';
+    final asked = <String>[];
+    FolderPicker.debugSaveDestinationPicker = ({
+      required String suggestedName,
+      String? initialDirectory,
+    }) async {
+      asked.add(suggestedName);
+      return handedPath(path);
+    };
+    FolderPicker.debugFilePicker =
+        ({required acceptedTypeGroups, required allowMultiple}) async => [
+          handedPath(path),
+        ];
+    final notice = find.byType(AppConfirmDialog);
+    Future<String> said() async {
+      expect(
+        await settleAsync(
+          tester,
+          () => notice.evaluate().isNotEmpty,
+          everyFrame: tester.pump,
+        ),
+        isTrue,
+      );
+      final message = tester.widget<AppConfirmDialog>(notice).message;
+      Navigator.of(tester.element(notice)).pop();
+      await tester.pumpAndSettle();
+      return message;
+    }
+
+    await open(tester, shown: null);
+    await tester.tap(keyed('${kept.id}-export'));
+    await said();
+    final kind = EffectKind.layerColor.labelFor(AppText.language);
+    expect(asked, ['그림자 ($kind).anipreset']);
+
+    await tester.runAsync(() => presets.remove(kept.id));
+    await tester.pumpAndSettle();
+    await tester.tap(keyed('import'));
+    expect(await said(), AppText.strings.layerColorPresetBrought('그림자'));
+    expect(
+      [for (final preset in presets.presets) preset.name],
+      ['하이라이트', '그림자'],
+    );
+    final back = presets.presets.last;
+    expect((back.id, back.color), (kept.id, shadow));
   });
 
   testWidgets('with no row that takes a colour there is nothing to add', (

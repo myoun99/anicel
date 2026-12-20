@@ -127,7 +127,8 @@ import 'dialogs/app_prompt_dialog.dart';
 import 'dialogs/behind_the_wait_window.dart';
 import 'dialogs/folder_pick_flow.dart';
 import 'dialogs/fx_plugin_install_flow.dart';
-import 'dialogs/fx_preset_doors.dart' show fxPresetShelf;
+import 'dialogs/fx_preset_window.dart' show fxPresetShelf;
+import 'dialogs/layer_color_preset_window.dart' show layerColorPresetShelf;
 import 'dialogs/preset_file_doors.dart';
 import 'dialogs/sheet_form_doors.dart' show sheetFormShelf;
 import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
@@ -2711,6 +2712,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       shortcutPresetShelf(bindings),
     sheetFormShelf(widget.session.sheetForms),
     fxPresetShelf(widget.session.fxPresets),
+    layerColorPresetShelf(widget.session.layerColorPresets),
   ];
 
   /// The top strip's 「파일 열기」 — and the media panel's ＋, which

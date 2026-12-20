@@ -12,6 +12,7 @@ import '../../services/preset_file.dart';
 import '../menu/opened_files_door.dart' show OpenedFilesDoor;
 import '../text/app_strings.dart';
 import 'app_confirm_dialog.dart' show showAppNotice;
+import 'folder_pick_flow.dart';
 import 'settings_file_export.dart';
 
 /// Where one kind of preset is kept, as a preset file reaches it: the
@@ -113,6 +114,23 @@ Future<void> bringPickedPresetFiles(
       message: said.join('\n'),
       windowKey: const ValueKey<String>('preset-import-notice'),
     );
+  }
+}
+
+/// 「読み込み…」: the preset files the person picks, each brought onto
+/// [shelves] ([bringPickedPresetFiles]).
+Future<void> pickPresetFiles(
+  BuildContext context,
+  List<PresetShelf> shelves,
+) async {
+  final picked = await pickFileGrantsForUser(
+    context,
+    supportedExtensions: presetFileExtensions,
+    allowMultiple: true,
+    acceptsDocuments: true,
+  );
+  if (context.mounted) {
+    await bringPickedPresetFiles(context, shelves, picked);
   }
 }
 

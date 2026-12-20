@@ -6,7 +6,6 @@ import 'package:anicel/src/services/fx_preset_library.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/settings_file.dart';
 import 'package:anicel/src/ui/dialogs/app_confirm_dialog.dart';
-import 'package:anicel/src/ui/dialogs/fx_preset_doors.dart';
 import 'package:anicel/src/ui/dialogs/fx_preset_window.dart';
 import 'package:anicel/src/ui/dialogs/preset_file_doors.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';

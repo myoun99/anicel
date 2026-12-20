@@ -2,16 +2,20 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:anicel/src/models/fx_preset.dart';
+import 'package:anicel/src/models/layer_color.dart';
+import 'package:anicel/src/models/layer_color_preset.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/services/color_palette_file_service.dart';
 import 'package:anicel/src/services/fx_preset_library.dart';
+import 'package:anicel/src/services/layer_color_preset_library.dart';
 import 'package:anicel/src/services/persistence/file_type_groups.dart';
 import 'package:anicel/src/services/persistence/settings_file.dart';
 import 'package:anicel/src/services/preset_file.dart';
 import 'package:anicel/src/services/sheet_form_library.dart';
 import 'package:anicel/src/services/sheet_form_library_service.dart';
 import 'package:anicel/src/ui/color/palette_file_import.dart';
-import 'package:anicel/src/ui/dialogs/fx_preset_doors.dart';
+import 'package:anicel/src/ui/dialogs/fx_preset_window.dart';
+import 'package:anicel/src/ui/dialogs/layer_color_preset_window.dart';
 import 'package:anicel/src/ui/dialogs/preset_file_doors.dart';
 import 'package:anicel/src/ui/dialogs/sheet_form_doors.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_bindings.dart';
@@ -27,7 +31,7 @@ import '../../helpers/temp_dir.dart';
 
 /// 🗣️one-file-type-for-every-preset (유저 2026-12-20, 📨-Q1 = `preset`):
 /// ONE FILE TYPE FOR EVERY PRESET — a palette, a shortcut preset, a company
-/// paper, an fx preset. The name says only that the file holds presets; what
+/// paper, an fx preset, a row's two colours. The name says only that the file holds presets; what
 /// it holds says where each goes, whichever door it came in by.
 void main() {
   late Directory room;
@@ -35,6 +39,7 @@ void main() {
   late EditorShortcutBindings bindings;
   late SheetFormLibrary papers;
   late FxPresetLibrary fxPresets;
+  late LayerColorPresetLibrary layerColors;
   late List<PresetShelf> shelves;
 
   setUp(() {
@@ -45,11 +50,15 @@ void main() {
       service: SheetFormLibraryService(directoryPath: '${room.path}/forms'),
     );
     fxPresets = FxPresetLibrary(filePath: '${room.path}/fx_presets.json');
+    layerColors = LayerColorPresetLibrary(
+      filePath: '${room.path}/layer_color_presets.json',
+    );
     shelves = [
       paletteShelf(palettes, (after) => palettes.value = after),
       shortcutPresetShelf(bindings),
       sheetFormShelf(papers),
       fxPresetShelf(fxPresets),
+      layerColorPresetShelf(layerColors),
     ];
   });
   tearDown(() {
@@ -57,6 +66,7 @@ void main() {
     bindings.dispose();
     papers.dispose();
     fxPresets.dispose();
+    layerColors.dispose();
     deleteTempQuietly(room);
   });
 
@@ -75,6 +85,11 @@ void main() {
       ),
     ],
   );
+  const shadow = LayerColorPreset(
+    id: 'b',
+    name: '그림자',
+    color: LayerColor(main: 0xFF1030C0, sub: 0xFFD0E0FF),
+  );
   final paper = aCompanyPaper.form;
   final picture = Uint8List.fromList([1, 2, 3, 4]);
 
@@ -87,6 +102,7 @@ void main() {
     ),
     SheetFormLibraryService.indexEntry: sheetFormSettingsFile(paper, picture),
     FxPresetLibrary.fileName: fxPresets.settingsFileOf(lines),
+    LayerColorPresetLibrary.fileName: layerColors.settingsFileOf(shadow),
   };
 
   /// The one file holding what each of [texts] holds.
@@ -109,6 +125,7 @@ void main() {
     [for (final preset in bindings.userPresets) preset.name],
     [for (final form in papers.forms) form.name],
     [for (final preset in fxPresets.presets) preset.name],
+    [for (final preset in layerColors.presets) preset.name],
   ];
 
   test('each kind goes to its own, and the line says which it was', () async {
@@ -119,6 +136,7 @@ void main() {
     );
     expect(held(), [
       ['Skin', 'Mine'],
+      <String>[],
       <String>[],
       <String>[],
       <String>[],
@@ -135,12 +153,18 @@ void main() {
       await bring(files.values.elementAt(3)),
       strings.fxPresetBrought('線画抜き'),
     );
+    expect(
+      await bring(files.values.elementAt(4)),
+      strings.layerColorPresetBrought('그림자'),
+    );
     expect(held(), [
       ['Skin', 'Mine'],
       ['My keys'],
       [paper.name],
       ['線画抜き'],
+      ['그림자'],
     ]);
+    expect(layerColors.presets.single.color, shadow.color);
     expect(await papers.pictureOf(papers.forms.single), picture);
     expect(fxPresets.presets.single.effects, lines.effects);
     expect(
@@ -149,8 +173,9 @@ void main() {
         strings.shortcutPresetBrought('X'),
         strings.sheetFormBrought('X'),
         strings.fxPresetBrought('X'),
+        strings.layerColorPresetBrought('X'),
       },
-      hasLength(4),
+      hasLength(5),
       reason: 'no two kinds are said alike: it is how a person knows where '
           'a file from anywhere went',
     );
@@ -159,12 +184,13 @@ void main() {
   test('a file of several goes to each, a line for each', () async {
     final said = await bring(together(files.values));
 
-    expect(said.split('\n'), hasLength(4));
+    expect(said.split('\n'), hasLength(5));
     expect(held(), [
       ['Skin', 'Mine'],
       ['My keys'],
       [paper.name],
       ['線画抜き'],
+      ['그림자'],
     ]);
   });
 
@@ -172,7 +198,9 @@ void main() {
       'comes in — nothing is left out in silence', () async {
     final strings = AppText.strings;
     final unread = strings.presetsUnread('In.anipreset');
-    final known = readSettingsFile(files.values.last)!.documents;
+    final known = readSettingsFile(
+      files[FxPresetLibrary.fileName]!,
+    )!.documents;
 
     expect(
       await bring(
@@ -274,6 +302,10 @@ void main() {
     expect(
       FxPresetLibrary.defaultFilePath(),
       endsWith(FxPresetLibrary.fileName),
+    );
+    expect(
+      LayerColorPresetLibrary.defaultFilePath(),
+      endsWith(LayerColorPresetLibrary.fileName),
     );
     expect(
       '${SheetFormLibraryService.defaultDirectoryPath()}/index.json',

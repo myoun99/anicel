@@ -16,12 +16,7 @@ import '../widgets/stand_on_reorder_list.dart';
 import 'app_confirm_dialog.dart';
 import 'app_prompt_dialog.dart';
 import 'dialog_verb.dart';
-
-/// The doors a kind's presets go out as files and come in by.
-typedef KeptPresetFileDoors<P> = ({
-  Future<void> Function(BuildContext context, P preset) export,
-  Future<void> Function(BuildContext context) import,
-});
+import 'preset_file_doors.dart';
 
 /// THE ONE PLACE A KIND OF PRESETS IS CHANGED IN ([KeptPreset]): the list,
 /// each row with what is done to it — rename, the file out, delete — and
@@ -45,11 +40,12 @@ class KeptPresetWindow<P extends KeptPreset<P>> extends StatelessWidget {
     required this.keyPrefix,
     required this.title,
     required this.titleIcon,
+    required this.kind,
     required this.addLabel,
     required this.onAdd,
+    required this.shelves,
     this.mark,
     this.holds,
-    this.fileDoors,
   });
 
   final KeptPresetLibrary<P> presets;
@@ -59,6 +55,10 @@ class KeptPresetWindow<P extends KeptPreset<P>> extends StatelessWidget {
 
   final String title;
   final IconData titleIcon;
+
+  /// What the kind is called in the name of a file one leaves in
+  /// ([handPresetFileToUser]).
+  final String kind;
 
   /// What a new preset is made of, in the words of the row that adds it and
   /// of the window that asks its name.
@@ -75,8 +75,8 @@ class KeptPresetWindow<P extends KeptPreset<P>> extends StatelessWidget {
   /// The line under a preset's name, for a kind words tell: what it holds.
   final Widget Function(BuildContext context, P preset)? holds;
 
-  /// Null for a kind whose presets leave with every setting alone (I-142).
-  final KeptPresetFileDoors<P>? fileDoors;
+  /// Where the preset files it brings in go, by what each holds.
+  final List<PresetShelf> shelves;
 
   /// The list's height: the room it takes whatever it holds.
   static const double _listHeight = _PresetRow.extent * 8;
@@ -150,13 +150,17 @@ class KeptPresetWindow<P extends KeptPreset<P>> extends StatelessWidget {
           icon: Icons.drive_file_rename_outline,
           act: () => _rename(context, preset),
         ),
-        if (fileDoors case final doors?)
-          button(
-            'export',
-            tooltip: strings.keptPresetExport,
-            icon: Icons.upload_file_outlined,
-            act: () => doors.export(context, preset),
+        button(
+          'export',
+          tooltip: strings.keptPresetExport,
+          icon: Icons.upload_file_outlined,
+          act: () => handPresetFileToUser(
+            context,
+            name: preset.name,
+            kind: kind,
+            contents: () => presets.settingsFileOf(preset),
           ),
+        ),
         button(
           'delete',
           tooltip: strings.keptPresetDelete,
@@ -186,16 +190,15 @@ class KeptPresetWindow<P extends KeptPreset<P>> extends StatelessWidget {
                 : () => unawaited(_add(context, onAdd)),
           ),
         ),
-        if (fileDoors case final doors?)
-          SizedBox(
-            height: _PresetRow.extent,
-            child: GlyphTextButton(
-              keyValue: _key('import'),
-              glyph: Icons.file_open_outlined,
-              label: AppText.strings.keptPresetImport,
-              onPressed: () => unawaited(doors.import(context)),
-            ),
+        SizedBox(
+          height: _PresetRow.extent,
+          child: GlyphTextButton(
+            keyValue: _key('import'),
+            glyph: Icons.file_open_outlined,
+            label: AppText.strings.keptPresetImport,
+            onPressed: () => unawaited(pickPresetFiles(context, shelves)),
           ),
+        ),
       ],
     );
   }

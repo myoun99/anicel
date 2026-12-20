@@ -303,9 +303,12 @@ enum AppStrings {
   /// row is first shown in.
   String get tlLayerColorKeepAsDefault => _s('tlLayerColorKeepAsDefault');
 
-  /// The window the layer colour presets are kept in, and its save.
+  /// The window the layer colour presets are kept in, its add, and what
+  /// bringing one in says.
   String get layerColorPresetsTitle => _s('layerColorPresetsTitle');
   String get layerColorPresetAdd => _s('layerColorPresetAdd');
+  String layerColorPresetBrought(String name) =>
+      _s('layerColorPresetBroughtTemplate').replaceAll('{name}', name);
 
   /// R27 #31: the export window's empty state — the project has no cuts
   /// at all (standing in a GAP is not this; that anchors on the first cut).
@@ -2955,6 +2958,8 @@ enum AppStrings {
     'tlLayerColorKeepAsDefault': 'Save as default',
     'layerColorPresetsTitle': 'Layer color presets',
     'layerColorPresetAdd': 'Add a preset of these colors',
+    'layerColorPresetBroughtTemplate':
+        'Added the layer color preset "{name}".',
     'exportNoCuts': 'This project has no cuts to export yet.',
     'exportQueueEmpty': 'No jobs queued',
     'exportPresetsEmpty': 'No presets',
@@ -4887,6 +4892,7 @@ enum AppStrings {
     'tlLayerColorKeepAsDefault': 'デフォルトに設定',
     'layerColorPresetsTitle': 'レイヤーカラープリセット',
     'layerColorPresetAdd': '今の色でプリセットを追加',
+    'layerColorPresetBroughtTemplate': 'レイヤーカラープリセット「{name}」を追加しました。',
     'exportNoCuts': 'このプロジェクトには書き出せるカットがありません。',
     'exportQueueEmpty': 'キューにジョブがありません',
     'exportPresetsEmpty': 'プリセットがありません',
@@ -7283,6 +7289,7 @@ enum AppStrings {
     'tlLayerColorKeepAsDefault': '기본색으로 저장',
     'layerColorPresetsTitle': '레이어 컬러 프리셋',
     'layerColorPresetAdd': '지금 색으로 프리셋 추가',
+    'layerColorPresetBroughtTemplate': '「{name}」 레이어 컬러 프리셋을 추가했습니다.',
     'exportNoCuts': '이 프로젝트에는 출력할 컷이 없습니다.',
     'exportQueueEmpty': '큐에 작업이 없습니다',
     'exportPresetsEmpty': '프리셋이 없습니다',
@@ -9690,6 +9697,8 @@ enum AppStrings {
     'tlLayerColorKeepAsDefault': 'Enregistrer par défaut',
     'layerColorPresetsTitle': 'Préréglages de couleur du calque',
     'layerColorPresetAdd': 'Ajouter un préréglage de ces couleurs',
+    'layerColorPresetBroughtTemplate':
+        'Préréglage de couleur du calque « {name} » ajouté.',
     'exportNoCuts': 'Ce projet ne contient aucun plan à exporter.',
     'exportQueueEmpty': 'Aucune tâche dans la file',
     'exportPresetsEmpty': 'Aucun préréglage',
@@ -12326,6 +12335,7 @@ enum AppStrings {
     'tlLayerColorKeepAsDefault': '存为默认颜色',
     'layerColorPresetsTitle': '图层颜色预设',
     'layerColorPresetAdd': '用当前颜色添加预设',
+    'layerColorPresetBroughtTemplate': '已添加图层颜色预设“{name}”。',
     'exportNoCuts': '此项目暂无可导出的镜头。',
     'exportQueueEmpty': '队列中没有任务',
     'exportPresetsEmpty': '没有预设',
