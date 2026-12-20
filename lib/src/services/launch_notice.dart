@@ -75,6 +75,14 @@ class LaunchNoticeContent {
                section,
                _oneLineEnding(textOf(language, section)),
              ),
+       },
+       _pictured = {
+         for (final language in AppLanguage.values)
+           if (textOf(
+             language,
+             LaunchNoticeSection.whatsNew,
+           ).split('\n').any(isPictureLine))
+             language,
        };
 
   static String _asToldHere(LaunchNoticeSection section, String text) =>
@@ -110,6 +118,17 @@ class LaunchNoticeContent {
   /// apart from the rest: the window shows the one and folds the other.
   ({String? byFeedback, String rest}) whatsNewIn(AppLanguage language) =>
       partedByFeedback(textOf(language, LaunchNoticeSection.whatsNew));
+
+  /// The page that shows the what's-new in [language] with its pictures,
+  /// null where it has none.
+  ///
+  /// 🗣️유저 2026-12-20 (the-news-shows-pictures-and-a-draft-the-user-
+  /// publishes-Q1 「추천대로」): the window is told the words and opens the
+  /// pictures on the site. ↩️The other way was to carry them in the app,
+  /// 2.4 MB of them for every version.
+  Uri? picturesPageIn(AppLanguage language) => _pictured.contains(language)
+      ? updatesPageOf(language.name, number)
+      : null;
 
   /// What opens the window in [language]: that this is a debug build, in a
   /// build no round stamped; nothing in a round's build, whose window opens
@@ -147,6 +166,9 @@ class LaunchNoticeContent {
   }
 
   final Map<(AppLanguage, LaunchNoticeSection), String> _texts;
+
+  /// The languages whose what's-new names a picture.
+  final Set<AppLanguage> _pictured;
 
   String textOf(AppLanguage language, LaunchNoticeSection section) =>
       _texts[(language, section)]!;

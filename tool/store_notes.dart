@@ -32,16 +32,14 @@ import 'dart:io';
 import '../lib/src/services/whats_new_text.dart';
 
 // ignore: avoid_relative_lib_imports
-export '../lib/src/services/whats_new_text.dart' show WhatsNewPlatform;
+export '../lib/src/services/whats_new_text.dart'
+    show WhatsNewPlatform, kUpdatesPage;
 
 /// App Store Connect's 「What's New in This Version」, in characters.
 const kAppStoreNotesLimit = 4000;
 
 /// Partner Center's 「What's new in this version」, in characters.
 const kMicrosoftStoreNotesLimit = 1500;
-
-/// Where every change of a version is told in full.
-const kUpdatesPage = 'https://myoun99.github.io/anicel-site/updates.html';
 
 /// The app's languages: each one's App Store locale, and the line that
 /// sends a reader to [kUpdatesPage].

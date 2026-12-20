@@ -224,6 +224,14 @@ enum AppStrings {
   String get launchNoticeTitle => _s('launchNoticeTitle');
   String get launchNoticeDontShowAgain => _s('launchNoticeDontShowAgain');
 
+  /// The button that opens the what's-new on the site, where its pictures
+  /// are.
+  String get launchNoticeSeePictures => _s('launchNoticeSeePictures');
+
+  /// A page of ours no browser would open: where it is.
+  String pageNotOpened(String address) =>
+      _s('pageNotOpenedTemplate').replaceAll('{address}', address);
+
   /// The usage statistics' one switch (I-70), in Preferences ▸ System, and
   /// what it sends, as its tooltip.
   String get usageStatsSend => _s('usageStatsSend');
@@ -2887,6 +2895,9 @@ enum AppStrings {
     'launchProgressRunning': 'Preparing…',
     'launchNoticeTitle': 'About this build',
     'launchNoticeDontShowAgain': "Don't show again",
+    'launchNoticeSeePictures': 'See it in pictures',
+    'pageNotOpenedTemplate':
+        'No browser could be opened. The page is here:\n{address}',
     'usageStatsSend': 'Send usage statistics',
     'usageStatsHelp':
         'When on, the app sends anonymously, when it opens, every 55 '
@@ -4821,6 +4832,8 @@ enum AppStrings {
     'launchProgressRunning': '準備中…',
     'launchNoticeTitle': 'ご案内',
     'launchNoticeDontShowAgain': '次回から表示しない',
+    'launchNoticeSeePictures': '画像で見る',
+    'pageNotOpenedTemplate': 'ブラウザーを開けませんでした。ページのアドレス:\n{address}',
     'usageStatsSend': '利用統計を送信',
     'usageStatsHelp':
         'オンにすると、アプリを開いたとき・使っている間の55分ごと・離れたときに、使用中であることを'
@@ -7206,6 +7219,8 @@ enum AppStrings {
     'launchProgressRunning': '준비 중…',
     'launchNoticeTitle': '안내',
     'launchNoticeDontShowAgain': '다음부터 표시 안 함',
+    'launchNoticeSeePictures': '그림으로 보기',
+    'pageNotOpenedTemplate': '브라우저를 열지 못했습니다. 페이지 주소:\n{address}',
     'usageStatsSend': '사용 통계 보내기',
     'usageStatsHelp':
         '켜 두면 앱을 열 때 · 쓰는 동안 55분마다 · 앱을 떠날 때, 쓰고 있다는 것을 '
@@ -9592,6 +9607,9 @@ enum AppStrings {
     'launchProgressRunning': 'Préparation…',
     'launchNoticeTitle': 'À propos de cette version',
     'launchNoticeDontShowAgain': 'Ne plus afficher',
+    'launchNoticeSeePictures': 'Voir en images',
+    'pageNotOpenedTemplate':
+        "Aucun navigateur n'a pu être ouvert. Adresse de la page :\n{address}",
     'usageStatsSend': "Envoyer des statistiques d'utilisation",
     'usageStatsHelp':
         "Activé, l'app envoie de façon anonyme, à son ouverture, toutes les "
@@ -12229,6 +12247,8 @@ enum AppStrings {
     'launchProgressRunning': '正在准备…',
     'launchNoticeTitle': '本版本说明',
     'launchNoticeDontShowAgain': '不再显示',
+    'launchNoticeSeePictures': '看图了解',
+    'pageNotOpenedTemplate': '无法打开浏览器。网页地址：\n{address}',
     'usageStatsSend': '发送使用统计',
     'usageStatsHelp':
         '开启后，会在打开应用时、使用期间每 55 分钟一次以及离开应用时，匿名发送“正在使用”，'

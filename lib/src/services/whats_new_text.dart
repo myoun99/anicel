@@ -72,6 +72,15 @@ enum WhatsNewPlatform {
 /// out.
 bool isPictureLine(String line) => line.trimLeft().startsWith('![');
 
+/// Where every version's what's-new is told in full, its pictures with it:
+/// the app's own site.
+const kUpdatesPage = 'https://myoun99.github.io/anicel-site/updates.html';
+
+/// [kUpdatesPage] in [language] — `AppLanguage.name`, which is the site's
+/// own code for one —, at the build numbered [number].
+Uri updatesPageOf(String language, String number) =>
+    Uri.parse('$kUpdatesPage?lang=$language#build-$number');
+
 /// [whatsNew]'s lines, a section at a time: each opens on its `## ` line,
 /// and what stands before the first is one too.
 List<List<String>> _sectionsOf(String whatsNew) {
