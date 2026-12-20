@@ -47,6 +47,7 @@ Suite à un retour sur le nombre de dessins affichés en pelure d'oignon, nous a
 
 ## Améliorations
 
+- **« Taille de l'interface » a un nouveau 100 %, plus petit** — L'ancien 100 % était trop grand : l'ancien 80 % devient 100 %. Un appareil resté à 100 % affiche une interface plus petite ; un appareil réglé sur une autre valeur passe à celle qui est la plus proche de la taille affichée (80 % → 100 %, 70 % → 90 %). À la première installation, un téléphone commence à 70 % et les autres appareils à 100 %. Le réglage se trouve dans « Préférences », sous « Affichage ».
 - **Le menu « Effets » rangé comme After Effects** — Le menu « Effets » tient maintenant en trois lignes, « Préréglages », « Audio » et « Vidéo », qui s'ouvrent au survol. « Vidéo » suit les catégories et les noms d'After Effects (Flou & Netteté, Correction colorimétrique, Incrustations, Texte), avec les modules installés sur cet appareil à la fin.
   ![Avant](effects-menu-before.png)
   ![Maintenant](effects-menu.png)
@@ -77,6 +78,8 @@ Suite à un retour sur le nombre de dessins affichés en pelure d'oignon, nous a
 - **Le menu en haut de l'écran du Mac dans la langue de l'application, réduit à « Anicel »** — Il contient Préférences, Masquer et Quitter, dans la langue de l'application. Le reste se trouve dans les menus et raccourcis de l'application ; pour réduire la fenêtre ou passer en plein écran, utilisez les boutons de la fenêtre ou de l'application. Il n'était qu'en anglais et proposait des fonctions que l'application n'a pas.
 - **Un plug-in qui demande un Anicel plus récent le dit** — Installer un plug-in qui demande un Anicel plus récent que celui-ci indique maintenant à partir de quelle version il fonctionne.
 - **Android : appareils 64 bits uniquement** — À partir de la 1.0.1, l'application ne peut plus être installée sur les appareils Android 32 bits.
+- **Les fichiers CLIP STUDIO s'ouvrent plus vite** — Un fichier .clip contenant de grandes images s'ouvre en moins de temps, et l'écran se fige moins pendant l'ouverture.
+- **Les transformations sont plus légères dans les plans à nombreux calques** — Pendant que vous faites glisser une image avec « Transformation », les calques qui ne bougent pas ne sont dessinés qu'une fois. Dans un plan où beaucoup de calques se superposent, l'image suit la main avec moins de retard.
 
 ## Corrections
 
@@ -129,3 +132,6 @@ Suite à un retour sur le nombre de dessins affichés en pelure d'oignon, nous a
 - Le son d'un MP4 exporté sous Windows est maintenant calé sur l'image dans After Effects. Il était en avance d'environ 0,02 seconde.
 - Une ligne transmise par le Script AE garde maintenant l'opacité qu'elle a dans l'application. Une ligne à 50 % ressortait à 25 % dans After Effects.
 - Sous Android, l'export d'une vidéo va maintenant jusqu'au bout même quand l'appareil est occupé. Il échouait en route dès que l'encodeur prenait un peu de retard.
+- Pixelliser ou fusionner un calque qui lit une carte de flou, ou y graver ses effets, garde l'image telle qu'elle s'affichait. Elle changeait quand la carte était un dossier ou se trouvait dans un dossier animé, et la fusion laissait la carte de côté.
+- Maintenir Alt pour la Pipette laisse ouvert le cadre « Transformation ». Appuyer sur Alt validait aussitôt la transformation, qu'Échap ne pouvait plus annuler ; changer de fenêtre avec Alt+Tab faisait de même.
+- Si un appareil ne parvient pas à dessiner un morceau de l'image juste après que le stylet est levé, ce morceau est redessiné. Il arrivait, rarement, qu'une autre image reste à sa place et soit enregistrée.

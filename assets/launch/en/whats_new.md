@@ -47,6 +47,7 @@ We heard that you want to adjust how many onion skin drawings show, and changed 
 
 ## Improved
 
+- **"Interface scale" has a new, smaller 100%** — The old 100% was too large, so what was 80% is now 100%. A device left at 100% draws its interface smaller, and one set to another value moves to the value nearest the size it showed (80% → 100%, 70% → 90%). On a first install, a phone starts at 70% and any other device at 100%. Change it in "Preferences", under "Display".
 - **The "Effects" menu laid out like After Effects** — The "Effects" menu is now three rows, "Presets", "Audio" and "Video", each opening as you hover. "Video" is sorted by After Effects' own categories and names (Blur & Sharpen, Color Correction, Keying, Text), with the plug-ins on this device at its end.
   ![Before](effects-menu-before.png)
   ![Now](effects-menu.png)
@@ -77,6 +78,8 @@ We heard that you want to adjust how many onion skin drawings show, and changed 
 - **The menu at the top of a Mac's screen in the app's language, and "Anicel" alone** — It holds Preferences, Hide and Quit, in the language the app speaks. Everything else is in the app's own menus and shortcuts; to minimize or go full screen, use the window's buttons or the app's. It was in English only, with items for things the app does not do.
 - **Told when a plugin needs a newer Anicel** — Installing a plugin that needs a later Anicel than this one now tells you which version it works from.
 - **Android: 64-bit devices only** — From 1.0.1 the app cannot be installed on 32-bit Android devices.
+- **CLIP STUDIO files open faster** — A .clip file with large pictures takes less time to open, and the screen stalls less while it does.
+- **Transform drags are lighter in cuts with many layers** — While you drag a picture with "Transform", the layers that do not move are drawn once and kept. In a cut of many overlapping layers, the picture trails your hand less.
 
 ## Fixed
 
@@ -129,3 +132,6 @@ We heard that you want to adjust how many onion skin drawings show, and changed 
 - The sound of an MP4 exported on Windows now lines up with the picture in After Effects. It played about 0.02 seconds early.
 - A row handed over by the AE Script now has the same opacity as in the app. A 50% row came out at 25% in After Effects.
 - On Android, a video export now runs to the end even while the device is busy. It failed partway as soon as the encoder fell a little behind.
+- Rasterizing or merging a layer that reads a blur map, or baking its effects, keeps the picture as it was shown. It came out different where the map was a folder or stood in a folder that moves, and merging left the map out.
+- Holding Alt for the Eyedropper leaves an open "Transform" box as it is. Pressing Alt used to apply the transform at once, so Esc could no longer cancel it, and so did switching windows with Alt+Tab.
+- When a device fails to draw a piece of the picture just after the pen is lifted, that piece is drawn again. On rare occasions another picture could stay in its place and be saved.
