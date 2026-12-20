@@ -2,18 +2,30 @@
 
 ## Changed thanks to your feedback
 
+We heard that you want to open a digital timesheet (XDTS) together with its drawings, and worked on both opening and exporting them.
+
+- **Open digital timesheets (XDTS and TDTS)** — Bring one in with your drawings and the timeline follows the sheet, along with the cut length, dialogue, camera moves and transitions. It can also be laid on a cut you already have.
+- **Exported timesheets carry the camera and transitions** — Exported XDTS and TDTS files now carry the camera layer's moves and the cut's transitions (F.I, F.O, O.L). A TDTS also carries the timesheet memo.
+- **An exported XDTS opens correctly in Toei Animation's digital timesheet** — PAN and other instructions show by name there. One with a start and end name was drawn as a fade-in, and empty dialogue cells printed "SYMBOL_NULL_CELL".
+- **The "Cels" tab is now "Cels · Timesheet"** — The export window's tab names the timesheet too, so the XDTS and TDTS export is easier to find. What is inside it has not changed.
+  ![Now](export-tabs.png)
+
 We heard that lines come out jerky, and changed two things.
 
 - **Fixed how brush spacing works** — Small brushes used to be stamped wider apart than you set (a 20 px brush set to 1% was really 5%). Every size now uses exactly the spacing you set.
 - **Lowered the default spacing from 5% to 1%** — This applies to ordinary brushes; textured ones such as pencils stay at 5%. The smallest spacing you can set also went from 1% to 0.1%.
 
-We heard that you want to adjust how many onion skin drawings show, and changed how it starts.
+We heard that you want to adjust how many onion skin drawings show, and changed how it starts and its panel.
 
 - **Onion skin starts with four drawings each way** — It used to show only one before and one after. It now shows four before and four after, the farther the fainter. Settings you have already changed stay as they are. The number of drawings, their colors and their opacity are set in the "Onion skin" panel. In the factory layout, the "Onion skin" button on the right strip opens it.
+- **The bars can be grabbed on a phone held upright** — The bars of the "Onion skin" panel were too narrow there. They are wide enough now.
+
+We heard that the Android app from our site would not open, and replaced the file.
+
+- **The Android app on our site was replaced (December 19)** — The 1.0.0 file we first put up opened onto a notice to get the app from Google Play instead. If you have that file, download it again and install it over the old one, with no need to remove that first.
 
 ## New
 
-- **Open digital timesheets (XDTS and TDTS)** — Bring one in with your drawings and the timeline follows the sheet, along with the cut length, dialogue, camera moves and transitions. It can also be laid on a cut you already have.
 - **Masks** — Draw a shape on a layer and only the picture inside it shows. Add "Mask" from the "Effects" menu › "Video" › "Keying", pick a "Shape" (Rectangle, Ellipse, Regular Polygon, Polygon or Lasso), press "Draw" and draw it on the canvas. Soften its edge with "Mask Feather", and set "Mask Expansion", "Mask Opacity" and "Inverted". A layer can wear several, combined by their "Mode" (Add, Subtract, Intersect), and they can be keyed to move. The AE Script export writes them as After Effects masks.
   ![The picture of a layer](mask-before.png)
   ![An ellipse drawn on it, its edge softened](mask.png)
@@ -66,8 +78,6 @@ We heard that you want to adjust how many onion skin drawings show, and changed 
   ![As narrow as it goes](library-narrow.png)
 - **The two buttons of "Tool settings" at the bottom** — "Reset brush to its initial settings" and "Brush Details" leave the ⋮ menu and stand as buttons under the settings.
   ![Now](tool-settings-buttons.png)
-- **The "Cels" tab is now "Cels · Timesheet"** — The export window's tab names the timesheet too, so the XDTS and TDTS export is easier to find. What is inside it has not changed.
-  ![Now](export-tabs.png)
 - **Lighter drawing and playback** — The screen stalls for less time at the first stroke after the app starts, and there is less waiting as the pen lifts. Cuts whose camera zooms or moves play more lightly too. Picking a row or a frame redraws only what changed, not the whole timeline or conte panel, and entering a cut for the first time no longer stalls as long to work out its playback-ready bar.
 - **Large Gaussian Blurs are faster** — The larger the blur, the longer it used to take. Large values are now worked out much faster (Surface Pro 11, a 2340×1654 canvas, a blur of 500: 0.19 s to 0.03 s).
 - **The app stays usable while a large camera lens blur is worked out** — Camera Lens Blur is now worked out a little at a time, so a large radius no longer freezes the app meanwhile. The picture before it stays up until it is done.
@@ -82,7 +92,6 @@ We heard that you want to adjust how many onion skin drawings show, and changed 
 - **CLIP STUDIO files open faster** — A .clip file with large pictures takes less time to open, and the screen stalls less while it does.
 - **Transform drags are lighter in cuts with many layers** — While you drag a picture with "Transform", the layers that do not move are drawn once and kept. In a cut of many overlapping layers, the picture trails your hand less.
 - **One preset file, .anipreset** — Exported palettes, shortcuts, company papers and effect presets are all .anipreset files now. Open one from the app or drop it there, and it joins the list of its kind. The .anipalette, .anishortcut and .anisheet files you exported before still open. Brushes stay .anibrush.
-- **Exported timesheets carry the camera and transitions** — Exported XDTS and TDTS files now carry the camera layer's moves and the cut's transitions (F.I, F.O, O.L). A TDTS also carries the timesheet memo.
 
 ## Fixed
 
@@ -128,10 +137,8 @@ We heard that you want to adjust how many onion skin drawings show, and changed 
 - In a file saved with a folder or the camera row picked, "Free Transform" and the commands that clear or paste pixels work as soon as it opens. They did nothing until a row with drawings had been picked once.
 - A blur on a folder now spreads past the edge of the paper. It used to be cut straight at that edge, and even within the paper when the folder was inside another folder with an effect.
 - A layer with a Camera Lens Blur can be moved or turned and still use a folder with an effect as its blur map. That frame used not to be drawn.
-- On a phone held upright, the bars of the "Onion skin" panel are wide enough to grab. They were too narrow.
 - Where the onion skin drawings after the current one overlap, the nearer now lies on top. The farther one did.
 - A project recovered from an interrupted save is no longer asked about once you have saved it. The "Project not saved" window used to come up at every launch even after that.
-- An exported XDTS now shows PAN and other instructions by name in Toei Animation's digital timesheet. One with a start and end name was drawn as a fade-in, and empty dialogue cells printed "SYMBOL_NULL_CELL".
 - The sound of an MP4 exported on Windows now lines up with the picture in After Effects. It played about 0.02 seconds early.
 - A row handed over by the AE Script now has the same opacity as in the app. A 50% row came out at 25% in After Effects.
 - On Android, a video export now runs to the end even while the device is busy. It failed partway as soon as the encoder fell a little behind.

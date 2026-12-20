@@ -2,18 +2,30 @@
 
 ## Changé grâce à vos retours
 
+Suite à un retour demandant d'ouvrir une feuille de temps numérique (XDTS) avec ses dessins, nous avons revu l'ouverture comme l'export.
+
+- **Ouvrez les feuilles de temps numériques (XDTS et TDTS)** — Importées avec vos dessins, elles placent tout sur la timeline : durée du plan, dialogues, mouvements de caméra et transitions. Elles s'appliquent aussi à un plan existant.
+- **Les feuilles de temps exportées portent la caméra et les transitions** — Les XDTS et TDTS exportés contiennent maintenant les mouvements du calque caméra et les transitions du plan (F.I, F.O, O.L). Le TDTS contient aussi le mémo de la feuille.
+- **Un XDTS exporté s'ouvre correctement dans la feuille de temps numérique de Toei Animation** — PAN et les autres indications y portent leur nom. Une indication avec un début et une fin nommés s'affichait comme un fondu, et les cases de dialogue vides imprimaient « SYMBOL_NULL_CELL ».
+- **L'onglet « Cellulos » devient « Cellulos · Feuille de temps »** — L'onglet de la fenêtre d'export nomme aussi la feuille de temps, pour trouver plus facilement l'export XDTS et TDTS. Son contenu n'a pas changé.
+  ![Maintenant](export-tabs.png)
+
 Suite à un retour sur des traits saccadés, nous avons changé deux choses.
 
 - **Correction de l'espacement des pinceaux** — Avant, les petits pinceaux étaient plus espacés que le réglage (un pinceau de 20 px réglé à 1 % était en réalité à 5 %). Toutes les tailles suivent maintenant exactement l'espacement choisi.
 - **Espacement par défaut abaissé de 5 % à 1 %** — Cela concerne les pinceaux ordinaires ; les pinceaux texturés, comme les crayons, restent à 5 %. L'espacement minimal passe aussi de 1 % à 0,1 %.
 
-Suite à un retour sur le nombre de dessins affichés en pelure d'oignon, nous avons changé le réglage de départ.
+Suite à un retour sur le nombre de dessins affichés en pelure d'oignon, nous avons revu le réglage de départ et le panneau.
 
 - **La pelure d'oignon montre quatre dessins de chaque côté dès le départ** — Avant, elle n'en montrait qu'un avant et un après. Elle en montre maintenant quatre avant et quatre après, plus pâles en s'éloignant. Les réglages que vous avez déjà modifiés restent tels quels. Le nombre de dessins, leurs couleurs et leur opacité se règlent dans le panneau « Pelure d'oignon ». Dans la disposition de départ, le bouton « Pelure d'oignon » de la barre de droite l'ouvre.
+- **Les barres se saisissent sur un téléphone tenu à la verticale** — Celles du panneau « Pelure d'oignon » y étaient trop étroites. Elles sont maintenant assez larges.
+
+Suite à un retour sur l'application Android de notre site, qui ne s'ouvrait pas, nous avons remplacé le fichier.
+
+- **L'application Android de notre site a été remplacée (19 décembre)** — Le premier fichier 1.0.0 mis en ligne affichait, à la place de l'application, une invitation à l'obtenir sur Google Play. Si vous avez ce fichier, téléchargez-le à nouveau et installez-le par-dessus, sans désinstaller l'ancien.
 
 ## Nouveau
 
-- **Ouvrez les feuilles de temps numériques (XDTS et TDTS)** — Importées avec vos dessins, elles placent tout sur la timeline : durée du plan, dialogues, mouvements de caméra et transitions. Elles s'appliquent aussi à un plan existant.
 - **Masques** — Tracez une forme sur un calque : seule l'image à l'intérieur s'affiche. Ajoutez « Masque » depuis le menu « Effets » › « Vidéo » › « Incrustations », choisissez le « Type de forme » (Rectangle, Ellipse, Polygone régulier, Polygone ou Lasso), appuyez sur « Tracer » et dessinez sur le canevas. « Contour progressif du masque » adoucit le bord ; « Extension du masque », « Opacité du masque » et « Inversé » se règlent aussi. Un calque peut en porter plusieurs, combinés par leur « Mode » (Addition, Soustraction, Intersection), et les animer par des clés. L'export Script AE les écrit comme des masques After Effects.
   ![L'image d'un calque](mask-before.png)
   ![Une ellipse tracée dessus, au bord adouci](mask.png)
@@ -66,8 +78,6 @@ Suite à un retour sur le nombre de dessins affichés en pelure d'oignon, nous a
   ![Au plus étroit](library-narrow.png)
 - **Les deux boutons de « Réglages de l'outil » tout en bas** — « Rétablir les réglages initiaux du pinceau » et « Détails du pinceau » sortent du menu ⋮ et se tiennent en boutons sous les réglages.
   ![Maintenant](tool-settings-buttons.png)
-- **L'onglet « Cellulos » devient « Cellulos · Feuille de temps »** — L'onglet de la fenêtre d'export nomme aussi la feuille de temps, pour trouver plus facilement l'export XDTS et TDTS. Son contenu n'a pas changé.
-  ![Maintenant](export-tabs.png)
 - **Dessin et lecture plus légers** — L'écran accroche moins longtemps au premier trait après le lancement, et on attend moins quand le stylet se lève. Les plans où la caméra zoome ou bouge se lisent aussi plus légèrement. Choisir une ligne ou une image ne redessine que ce qui change, pas toute la timeline ni tout le panneau Conte, et entrer dans un plan pour la première fois accroche moins pour calculer sa barre de lecture prête.
 - **Les grands Flous gaussiens sont plus rapides** — Avant, plus le flou était grand, plus le calcul était long. Les grandes valeurs se calculent maintenant bien plus vite (Surface Pro 11, canevas de 2340×1654, flou de 500 : 0,19 s → 0,03 s).
 - **L'application reste utilisable pendant le calcul d'un grand flou d'objectif** — Flou objectif appareil photo se calcule maintenant par petites parts : un grand rayon ne fige plus l'application. L'image d'avant reste affichée jusqu'à la fin.
@@ -82,7 +92,6 @@ Suite à un retour sur le nombre de dessins affichés en pelure d'oignon, nous a
 - **Les fichiers CLIP STUDIO s'ouvrent plus vite** — Un fichier .clip contenant de grandes images s'ouvre en moins de temps, et l'écran se fige moins pendant l'ouverture.
 - **Les transformations sont plus légères dans les plans à nombreux calques** — Pendant que vous faites glisser une image avec « Transformation », les calques qui ne bougent pas ne sont dessinés qu'une fois. Dans un plan où beaucoup de calques se superposent, l'image suit la main avec moins de retard.
 - **Un seul fichier de préréglage, .anipreset** — Les palettes, raccourcis, papiers de studio et préréglages d'effets exportés sont maintenant tous des fichiers .anipreset. Ouvrez-en un avec « Ouvrir un fichier » ou déposez-le dans l'application : il rejoint la liste de son type. Les fichiers .anipalette, .anishortcut et .anisheet déjà exportés s'ouvrent toujours. Les pinceaux restent en .anibrush.
-- **Les feuilles de temps exportées portent la caméra et les transitions** — Les XDTS et TDTS exportés contiennent maintenant les mouvements du calque caméra et les transitions du plan (F.I, F.O, O.L). Le TDTS contient aussi le mémo de la feuille.
 
 ## Corrections
 
@@ -128,10 +137,8 @@ Suite à un retour sur le nombre de dessins affichés en pelure d'oignon, nous a
 - Dans un fichier enregistré avec un dossier ou la ligne de la caméra sélectionnés, « Transformation libre » et les commandes qui effacent ou collent des pixels fonctionnent dès l'ouverture. Elles ne faisaient rien tant qu'une ligne avec des dessins n'avait pas été sélectionnée une fois.
 - Le flou posé sur un dossier déborde maintenant du papier. Avant, il était coupé net au bord du papier, et même à l'intérieur quand le dossier se trouvait dans un autre dossier portant un effet.
 - Un calque portant un Flou objectif appareil photo peut être déplacé ou tourné et garder comme « Calque de la carte de flou » un dossier qui porte un effet. Avant, l'image n'était pas dessinée.
-- Sur un téléphone tenu à la verticale, les barres du panneau « Pelure d'oignon » sont assez larges pour être saisies. Elles étaient trop étroites.
 - Quand les dessins suivants de la pelure d'oignon se superposent, le plus proche est maintenant au-dessus. C'était le plus éloigné.
 - Un projet récupéré après un enregistrement interrompu n'est plus proposé une fois enregistré. La fenêtre « Projet non enregistré » revenait à chaque lancement.
-- Un XDTS exporté montre maintenant PAN et les autres indications sous leur nom dans la feuille de temps numérique de Toei Animation. Une indication avec un début et une fin nommés s'affichait comme un fondu, et les cases de dialogue vides imprimaient « SYMBOL_NULL_CELL ».
 - Le son d'un MP4 exporté sous Windows est maintenant calé sur l'image dans After Effects. Il était en avance d'environ 0,02 seconde.
 - Une ligne transmise par le Script AE garde maintenant l'opacité qu'elle a dans l'application. Une ligne à 50 % ressortait à 25 % dans After Effects.
 - Sous Android, l'export d'une vidéo va maintenant jusqu'au bout même quand l'appareil est occupé. Il échouait en route dès que l'encodeur prenait un peu de retard.
