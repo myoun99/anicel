@@ -205,9 +205,9 @@ void main() {
 
   testWidgets('⛔a sideways pull of the corner leaves the height un-chosen: '
       'it still follows the window', (tester) async {
-    // D37: a region nobody has sized opens at half the window and follows
-    // it; a height the hand chose stays in pixels. The corner pulled only
-    // sideways chose no height.
+    // D37: a region nobody has sized opens at a share of the window and
+    // follows it; a height the hand chose stays in pixels. The corner pulled
+    // only sideways chose no height.
     Future<double> topOnceGrown(Offset? pull) async {
       await tester.pumpWidget(const SizedBox());
       await pumpApp(tester);
@@ -232,7 +232,7 @@ void main() {
   testWidgets('the top edge\'s first pull moves the region by the pull — it '
       'starts from the height the region is drawn at', (tester) async {
     // ↩️Found by the corner: the edge fell back on the fixed 350 while the
-    // region opens at half the window, so the first pull jumped it.
+    // region opened at half the window, so the first pull jumped it.
     await pumpApp(tester);
     final top = rectOf(tester, 'dock-resize-bottom');
     await tester.drag(

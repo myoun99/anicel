@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -99,6 +101,45 @@ void main() {
           'user chose',
     );
   });
+
+  // 🗣️the-bottom-panel-jumps-on-its-first-pull (유저 2026-12-20): 「처음으로
+  // 앱 기동시 아래 타임라인패널 되게 위까지 있어서 패널길이 조절하려하면
+  // 한번 위치 튕기는거」. ↩️The hand stopped at 640 as well as at half the
+  // window, and the panel opened at that half: in a window past 1280 tall
+  // the first pixel of a pull brought it down to 640. ↩️And in one under 750
+  // it opens at more than the half (its least, 350), and came down to it.
+  for (final height in const [500.0, 620.0, 740.0, 1000.0, 1440.0, 2400.0]) {
+    testWidgets('🚨the first pull of a panel no hand has dragged moves it by '
+        'the pull, down and back, in a window $height tall', (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await pumpAt(tester, Size(1600, height));
+      final grip = find.byKey(const ValueKey<String>('dock-resize-bottom'));
+      for (final by in const [6.0, -3.0]) {
+        final before = regionHeight(tester);
+        final pull = await tester.startGesture(tester.getCenter(grip));
+        await pull.moveBy(Offset(0, by));
+        await tester.pump();
+        expect(regionHeight(tester), closeTo(before - by, 0.6));
+        await pull.up();
+        await tester.pumpAndSettle();
+        expect(regionHeight(tester), closeTo(before - by, 0.6));
+      }
+    });
+
+    testWidgets('🚨and the hand takes it to half of it, or to what it opens '
+        'at where that is more, and no further, in a window $height tall', (
+      tester,
+    ) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await pumpAt(tester, Size(1600, height));
+      final opened = regionHeight(tester);
+      final half =
+          tester.getSize(find.byType(EditorWorkspace)).height *
+          EditorWorkspace.bottomDockCeilingFraction;
+      await growTimeline(tester, height);
+      expect(regionHeight(tester), closeTo(math.max(half, opened), 1));
+    });
+  }
 
   testWidgets('⛔an UNDRAGGED dock is not clamped by the half at all', (
     tester,

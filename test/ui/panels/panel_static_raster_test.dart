@@ -389,8 +389,8 @@ void main() {
     };
 
     // ⛔A point on the VISIBLE canvas, not a hardcoded one. (800, 500) was
-    // on the drawing while the bottom region opened 350 tall; D37 opens it
-    // at half the window, so that coordinate is now under the timeline —
+    // on the drawing while the bottom region opened 350 tall; D37 opened it
+    // at half the window, so that coordinate was under the timeline —
     // the hover never reached the canvas and the channel had nothing to
     // report. [visibleCanvasPoint] takes the same visible rect every
     // framing verb uses, and its own doc describes this exact trap.

@@ -463,8 +463,10 @@ class EditorWorkspace extends StatefulWidget {
   /// size sees no change; it is the far ends that move.
   static const double sideDockWidthFraction = 0.18;
 
-  /// Half the window (유저 원문: 「타임라인 세로 = 화면 절반」).
-  static const double bottomDockHeightFraction = 0.5;
+  /// A third of the window (🗣️the-bottom-panel-jumps-on-its-first-pull-Q1,
+  /// 유저 2026-12-20). ↩️Half of it (D37, 유저 원문: 「타임라인 세로 = 화면
+  /// 절반」): 「처음으로 앱 기동시 아래 타임라인패널 되게 위까지 있어서」.
+  static const double bottomDockHeightFraction = 1 / 3;
 
   /// 🚨결정 8 (유저 확정 2026-08-22) — **A RAIL'S CEILING IS A SHARE OF THE
   /// WINDOW, AND OF NOTHING ELSE.**
@@ -543,8 +545,8 @@ class EditorWorkspace extends StatefulWidget {
   /// landed on the device grid.
   ///
   /// ⚠️Floored the same way and for the same reason as
-  /// [sideDockWidthFor] — half of a short window is less than the timeline
-  /// needs to show a row of blocks.
+  /// [sideDockWidthFor] — a third of a short window is less than the
+  /// timeline needs to show a row of blocks.
   static double bottomDockHeightFallbackFor(
     double availableHeight,
     DeviceGrid grid,
@@ -3564,14 +3566,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       // is on the bottom.
       onTop ? delta : -delta,
       // ↩️It fell back on the fixed 350 while the region is DRAWN at its
-      // D37 opening (half the window), so the first pull of a region
-      // nobody had sized jumped it to 350 and moved on from there — 125px
-      // the wrong way on a 1000px window (found by I-60's corner, which is
-      // this edge). The same opening the drawing reads.
-      fallback: EditorWorkspace.bottomDockHeightFallbackFor(
-        constraints.maxHeight,
-        DeviceGrid.of(context),
-      ),
+      // D37 opening, so the first pull of a region nobody had sized jumped
+      // it to 350 and moved on from there — 125px the wrong way on a 1000px
+      // window (found by I-60's corner, which is this edge). The same
+      // opening the drawing reads.
+      fallback: _docks.bottomDockOpening(constraints.maxHeight),
       // The splitter stops where the
       // panels stop shrinking, and
       // never banks height past what
@@ -3584,18 +3583,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         _verticalDockMinimumExtent(EditorWorkspace.bottomGroupId),
         _docks.bottomDockCeiling(constraints.maxHeight),
       ),
-      // The model's own 640 still
-      // applies here — the region
-      // has always had it, and
-      // lifting it is a separate
-      // decision from fixing the
-      // banking.
-      // 결정 8: the HAND stops at
-      // half the window.
-      maxExtent: math.min(
-        EditorPanelLayoutModel.maxDockExtent,
-        _docks.bottomDockDragCeiling(constraints.maxHeight),
-      ),
+      // 결정 8: the HAND stops at half the window, and at nothing else.
+      // ↩️And at 640, the model's own for a width: a region opening above
+      // it came down to it under the first pixel of a pull
+      // (the-bottom-panel-jumps-on-its-first-pull, 유저 2026-12-20).
+      maxExtent: _docks.bottomDockDragCeiling(constraints.maxHeight),
     );
     return onTop ? used : -used;
   };
