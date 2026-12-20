@@ -115,6 +115,7 @@ We heard that the Android app from our site would not open, and replaced the fil
 - Pasting a key now puts just that key on its frame and moves none after it. The keys after it used to be pushed back.
   ![Before: pasted at frame 5, the later keys are pushed back](key-paste-before.png)
   ![Now: only a key at frame 5](key-paste.png)
+- Pulling a handle hard in the graph of the camera's "Scale" no longer stops the canvas or an export. A scale that went under zero turned the canvas gray and broke the export off partway; it now stops at the smallest value. Files saved in that state open as they are.
 - "Swap the reference" and "Refresh from file" on a reference row now apply to every linked row and undo in one step. Only the row you picked pointed at the new file, and a refresh brought the old picture back.
 - Turning an image row into an animation row (or back) now turns its attached layers with it. They used to keep the old icon and kind.
 - Moving to another frame by the ruler while typing text no longer confuses undo: the text is undone on the frame it was typed on. It used to be undone while you stood on the frame you had moved to.

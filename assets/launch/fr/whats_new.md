@@ -115,6 +115,7 @@ Suite à un retour sur l'application Android de notre site, qui ne s'ouvrait pas
 - Coller une clé ne pose plus que cette clé sur son image et ne déplace aucune de celles qui suivent. Elles étaient repoussées.
   ![Avant : collée à l’image 5, elle repousse les clés suivantes](key-paste-before.png)
   ![Maintenant : seulement une clé à l’image 5](key-paste.png)
+- Tirer fort sur une poignée dans le graphique « Échelle » de la caméra n'arrête plus le canevas ni une exportation. Une échelle passée sous zéro grisait le canevas et coupait l'exportation en route ; elle s'arrête désormais à la plus petite valeur. Les fichiers enregistrés dans cet état s'ouvrent tels quels.
 - « Remplacer la référence » et « Actualiser depuis le fichier » sur une ligne de référence s'appliquent maintenant à toutes les lignes liées et s'annulent en une fois. Seule la ligne choisie pointait vers le nouveau fichier, et une actualisation ramenait l'ancienne image.
 - Changer une ligne image en animation (ou l'inverse) change maintenant aussi ses calques attachés. Ils gardaient l'ancienne icône et l'ancien type.
 - Passer à une autre image par la règle pendant la saisie d'un texte ne trouble plus l'annulation : le texte s'annule sur l'image où il a été saisi. Il s'annulait alors que vous étiez sur l'image d'arrivée.
