@@ -12,7 +12,6 @@ import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 import 'package:anicel/src/ui/widgets/overflow_scrollers.dart';
 
-
 import '../helpers/drawn_shapes.dart';
 import '../helpers/rail_group_button.dart';
 import '../helpers/vertical_text_finder.dart';
@@ -80,11 +79,6 @@ void main() {
       (barOf(tester, side, index).value * 100).round(),
   ];
 
-  /// The bar of how many drawings [side] shows, and what it says.
-  Finder count(String side) =>
-      find.byKey(ValueKey<String>('onion-count-$side'));
-  int countOf(WidgetTester tester, String side) =>
-      tester.widget<FieldSlider>(count(side)).value.round();
 
   testWidgets('all 8 pegs a side are on screen from the start, each bar the '
       'shared slider stood up across the strip', (tester) async {
@@ -124,108 +118,18 @@ void main() {
     // ... and the order row underneath.
     expect(find.text('8'), findsNWidgets(2));
     expect(find.text('●'), findsOneWidget);
-    expect((countOf(tester, 'before'), countOf(tester, 'after')), (4, 4));
   });
 
-  group('🗣️the-onion-skin-count-is-there-but-not-found-Q1 — how many each '
-      'side shows is a bar of its own, over everything else', () {
-    /// Sets [side]'s count to [to] by a press where the bar holds it.
-    Future<void> setCount(WidgetTester tester, String side, int to) async {
-      final bar = tester.getRect(
-        find.descendant(
-          of: count(side),
-          matching: find.byType(FieldSliderTrack),
-        ),
-      );
-      // A hair inside: the ends themselves are the neighbours'.
-      final along = (to / OnionSkinSettings.maxPegs).clamp(0.01, 0.99);
-      await tester.tapAt(Offset(bar.left + bar.width * along, bar.center.dy));
-      await tester.pumpAndSettle();
-      expect(countOf(tester, side), to, reason: '⛔premise: the press');
-    }
-
-    testWidgets('🚨raised, the next drawings come on, the farther the fainter '
-        '— what shows already is left; lowered, the farthest go', (
-      tester,
-    ) async {
-      await pumpPanel(
-        tester,
-        initial: const OnionSkinSettings(
-          beforePegs: [OnionPeg(opacity: 0.4), OnionPeg(opacity: 0.8)],
-        ),
-      );
-      expect(countOf(tester, 'before'), 2);
-
-      await setCount(tester, 'before', 5);
-      expect(opacities(tester, 'before'), [40, 80, 30, 25, 20, 0, 0, 0]);
-
-      await setCount(tester, 'before', 1);
-      expect(opacities(tester, 'before'), [40, 0, 0, 0, 0, 0, 0, 0]);
-      expect(
-        opacities(tester, 'after'),
-        [30, 26, 22, 19, 0, 0, 0, 0],
-        reason: 'one side, not both',
-      );
-
-      await setCount(tester, 'before', 8);
-      expect(
-        opacities(tester, 'before'),
-        [40, 80, 30, 25, 20, 15, 10, 5],
-        reason: 'what was silenced comes back as it was',
-      );
-      await setCount(tester, 'before', 0);
-      expect(opacities(tester, 'before'), everyElement(0));
-    });
-
-    testWidgets('a drawing that comes on fades from the nearest as it is '
-        'set', (tester) async {
-      await pumpPanel(
-        tester,
-        initial: const OnionSkinSettings(
-          afterPegs: [OnionPeg(opacity: 0.8)],
-        ),
-      );
-      await setCount(tester, 'after', 3);
-      expect(opacities(tester, 'after'), [80, 70, 60, 0, 0, 0, 0, 0]);
-    });
-
-    testWidgets('🚨it counts what shows: a drawing silenced by its number is '
-        'one less, and the one the count brings back first', (tester) async {
-      await pumpPanel(tester);
-      await tester.tap(pegSwitch('before', 2));
-      await tester.pumpAndSettle();
-      expect(countOf(tester, 'before'), 3);
-
-      await setCount(tester, 'before', 4);
-      expect(opacities(tester, 'before'), [40, 35, 30, 25, 0, 0, 0, 0]);
-    });
-
-    testWidgets('in each side\'s tint, under its own name', (tester) async {
-      AppText.settings.value = const AppLanguageSettings(
-        programLanguage: AppLanguage.ja,
-        notationLanguage: AppLanguage.ja,
-      );
-      addTearDown(() => AppText.settings.value = const AppLanguageSettings());
-      await pumpPanel(
-        tester,
-        initial: const OnionSkinSettings(
-          tintBefore: 0xFF112233,
-          tintAfter: 0xFF445566,
-        ),
-      );
-      FieldSlider bar(String side) => tester.widget<FieldSlider>(count(side));
-      expect((bar('before').label, bar('after').label), ('前', '後'));
-      expect(bar('before').color, const Color(0xFF112233));
-      expect(bar('after').color, const Color(0xFF445566));
-      expect(
-        tester.getRect(count('before')).bottom,
-        lessThan(
-          tester
-              .getRect(find.byKey(const ValueKey<String>('onion-step-button')))
-              .top,
-        ),
-      );
-    });
+  // 🗣️유저 2026-12-20 (the-onion-skin-count-is-there-but-not-found): 「그냥
+  // 막대쪽 클릭하면 되는 문제라 … 그냥 어니언스킨패널은 지금대로」.
+  testWidgets('⛔the pegs are its only bars: no count stands over them', (
+    tester,
+  ) async {
+    await pumpPanel(tester);
+    expect(
+      find.byType(FieldSlider),
+      findsNWidgets(2 * OnionSkinSettings.maxPegs),
+    );
   });
 
   Future<double> floorIn(WidgetTester tester, {double textScale = 1}) async {
@@ -251,8 +155,10 @@ void main() {
   }
 
   testWidgets('🚨on the floor it names, every bar is wide enough to be held '
-      'and the counts say their names and numbers whole', (tester) async {
-    await pumpPanel(tester, width: await floorIn(tester));
+      '— and a side dock as it opens is no narrower', (tester) async {
+    final floor = await floorIn(tester);
+    expect(floor, lessThanOrEqualTo(EditorWorkspace.sideDockWidth));
+    await pumpPanel(tester, width: floor);
 
     for (final side in ['before', 'after']) {
       for (var index = 1; index <= OnionSkinSettings.maxPegs; index += 1) {
@@ -261,34 +167,25 @@ void main() {
           greaterThanOrEqualTo(12 - 1e-6),
         );
       }
-      final bar = tester.widget<FieldSlider>(count(side));
-      expect(
-        tester.getSize(count(side)).width,
-        greaterThanOrEqualTo(bar.narrowestIn(tester.element(count(side)))),
-      );
     }
   });
 
   testWidgets('with words read at twice the size its bars and its numbers '
       'have room for them', (tester) async {
     await pumpPanel(tester, width: await floorIn(tester));
-    final (number, counts) = (
-      tester.getSize(pegSwitch('before', 1)).height,
-      tester.getSize(count('before')).height,
-    );
+    final number = tester.getSize(pegSwitch('before', 1)).height;
     await pumpPanel(
       tester,
       width: await floorIn(tester, textScale: 2),
       textScale: 2,
     );
-    final growth = FieldSlider.growthIn(tester.element(count('before')));
+    final growth = FieldSlider.growthIn(tester.element(peg('before', 1)));
     expect(growth, greaterThan(4), reason: '⛔premise: the words grew');
     expect(
       tester.getSize(peg('before', 1)).width,
       greaterThanOrEqualTo(12 + growth - 1e-6),
     );
     expect(tester.getSize(pegSwitch('before', 1)).height, number + growth);
-    expect(tester.getSize(count('before')).height, counts + growth);
   });
 
   testWidgets('🚨on a phone held upright the panel scrolls on that floor: '
@@ -416,6 +313,25 @@ void main() {
     await tester.tap(pegSwitch('after', 5));
     await tester.pumpAndSettle();
     expect(read().afterPegs[4], const OnionPeg.fading(0.3, away: 4));
+  });
+
+  testWidgets('a drawing that comes on fades from its side\'s nearest as it '
+      'is set — and from where that one starts while it is silent', (
+    tester,
+  ) async {
+    await pumpPanel(
+      tester,
+      initial: const OnionSkinSettings(
+        beforePegs: [OnionPeg(opacity: 0)],
+        afterPegs: [OnionPeg(opacity: 0.8)],
+      ),
+    );
+    for (final side in ['after', 'before']) {
+      await tester.tap(pegSwitch(side, 3));
+      await tester.pumpAndSettle();
+    }
+    expect(opacities(tester, 'after'), [80, 0, 60, 0, 0, 0, 0, 0]);
+    expect(opacities(tester, 'before'), [0, 0, 30, 0, 0, 0, 0, 0]);
   });
 
   testWidgets('the switch sits under its own bar', (tester) async {
