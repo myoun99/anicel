@@ -490,7 +490,9 @@ class _StillLayer extends TickSceneLayer {
   /// — and the driver gives a texture's memory back behind a lock, on which
   /// the same frame's own draws wait. The next are taken once the region
   /// stands still, and drawing them is work of the raster thread's that no
-  /// frame waits for. 🔬The Surface, 120 Hz, the conte zoomed by a notch
+  /// frame waits for — but where the region is taken again in the frame it
+  /// changed in ([addToScene]), which lets go of them there, as it did.
+  /// 🔬The Surface, 120 Hz, the conte zoomed by a notch
   /// every 1.2 s (12-20): 38 of the 39 stacks read while a present took over
   /// 5 ms stood in that lock, another thread giving memory back in 37 of 41;
   /// a notch threw away nine images of 21 MB in its own frame (test VM).
