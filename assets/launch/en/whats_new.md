@@ -9,7 +9,7 @@ We heard that lines come out jerky, and changed two things.
 
 We heard that you want to adjust how many onion skin drawings show, and changed how it starts.
 
-- **Onion skin starts with four drawings each way** — It used to show only one before and one after. It now shows four before and four after, the farther the fainter. Settings you have already changed stay as they are.
+- **Onion skin starts with four drawings each way** — It used to show only one before and one after. It now shows four before and four after, the farther the fainter. Settings you have already changed stay as they are. The number of drawings, their colors and their opacity are set in the "Onion skin" panel. In the factory layout, the "Onion skin" button on the right strip opens it.
 
 ## New
 

@@ -9,7 +9,7 @@ Suite à un retour sur des traits saccadés, nous avons changé deux choses.
 
 Suite à un retour sur le nombre de dessins affichés en pelure d'oignon, nous avons changé le réglage de départ.
 
-- **La pelure d'oignon montre quatre dessins de chaque côté dès le départ** — Avant, elle n'en montrait qu'un avant et un après. Elle en montre maintenant quatre avant et quatre après, plus pâles en s'éloignant. Les réglages que vous avez déjà modifiés restent tels quels.
+- **La pelure d'oignon montre quatre dessins de chaque côté dès le départ** — Avant, elle n'en montrait qu'un avant et un après. Elle en montre maintenant quatre avant et quatre après, plus pâles en s'éloignant. Les réglages que vous avez déjà modifiés restent tels quels. Le nombre de dessins, leurs couleurs et leur opacité se règlent dans le panneau « Pelure d'oignon ». Dans la disposition de départ, le bouton « Pelure d'oignon » de la barre de droite l'ouvre.
 
 ## Nouveau
 
