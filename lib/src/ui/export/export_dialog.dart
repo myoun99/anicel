@@ -21,7 +21,8 @@ import '../../models/import/import_warning.dart'
     show ImportWarning, tdtsHandedOverLacks;
 import '../../services/brush_frame_store.dart' show CelRead;
 import '../../services/camera_path.dart' show CameraPath;
-import '../../services/export/tdts_builder.dart' show tdtsFileContent;
+import '../../services/export/tdts_builder.dart'
+    show tdtsFileContent, tdtsSheetsCalled;
 import '../../services/export/ae_script.dart' show AeScript, writeAeScript;
 import '../../services/export/xdts_viewer_ink.dart';
 import '../../models/timesheet_sheet_kind.dart';
@@ -4024,13 +4025,16 @@ class ExportDialogState extends State<ExportDialog> {
   /// file with a tab more, at a place of its own — or the file it would have
   /// been, and that said, where none of them holds its cut.
   Future<void> _writeTdts(ExportDocumentSheet sheet) async {
-    final sheets = cutsTdtsSheets(
-      _session,
-      cuts: sheet.holds,
-      cutStartFrameOf: _trackStartOf,
-      onLeftOut: _leftOut.addAll,
-    );
     final into = _tdtsInto;
+    final sheets = tdtsSheetsCalled(
+      into?.tab ?? _tdtsTab,
+      cutsTdtsSheets(
+        _session,
+        cuts: sheet.holds,
+        cutStartFrameOf: _trackStartOf,
+        onLeftOut: _leftOut.addAll,
+      ),
+    );
     final withTab = into?.contentWith(sheets);
     if (into != null && withTab == null) {
       _leftOut.add(tdtsHandedOverLacks(sheet.named));
@@ -4043,6 +4047,11 @@ class ExportDialogState extends State<ExportDialog> {
       flush: true,
     );
   }
+
+  /// What a timesheet's tab is called: the label picked, in the sheet's own
+  /// language — empty for none ([tdtsSheetsCalled]).
+  String get _tdtsTab =>
+      _specs.cels.label.abbreviationFor(_notationLanguage);
 
   /// The TDTS files the timesheets of the run under way go into — asked as
   /// its export was pressed ([_askIntoAndWhere]), or with its job.
@@ -4062,8 +4071,7 @@ class ExportDialogState extends State<ExportDialog> {
     if (groups.isNotEmpty) {
       final into = await askTdtsHandedOver(
         context,
-        // A tab's name is written on the sheet: in its language.
-        tab: _specs.cels.label.abbreviationFor(_notationLanguage),
+        tab: _tdtsTab,
         groups: groups,
         initialDirectory: AppExport.settings.value.lastFolder,
       );

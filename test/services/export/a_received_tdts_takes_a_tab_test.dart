@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:anicel/src/services/export/received_tdts.dart';
 import 'package:anicel/src/services/export/tdts_builder.dart'
-    show tdtsFileIdentifier;
+    show tdtsFileIdentifier, tdtsSheetsCalled;
 import 'package:flutter_test/flutter_test.dart';
 
 /// 🗣️I-231-Q1 (유저 2026-12-20): 「받은 TDTS 에 새 탭으로 더하기. 탭이름은
@@ -39,9 +39,8 @@ void main() {
     List<Map<String, dynamic>> sheets, {
     bool replaced = false,
     String file = received,
-  }) => ReceivedTdts.read(file)!.withTab(
-    tab,
-    sheets,
+  }) => ReceivedTdts.read(file)!.withTabs(
+    tdtsSheetsCalled(tab, sheets),
     replaced: replaced,
     claimed: (name, taken) => '$name of ${taken.length + 1}',
   );

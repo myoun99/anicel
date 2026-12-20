@@ -89,6 +89,28 @@ String tdtsFileContent(List<Map<String, dynamic>> timeSheets) {
       '${const JsonEncoder.withIndent('    ').convert(json)}\n';
 }
 
+/// [timeSheets] with the tab of each — its one table — called [tab], or by
+/// its cut's name, as it is built ([tdtsTimeSheet]), where that is empty.
+///
+/// 🗣️I-231-Q1 (유저 2026-12-20): 「탭이름은 고른라벨. LO연출 이런식으로
+/// 문제없음」 — of a tab put into a file handed over, and of a file of its
+/// own alike (판단 = 관제 2026-12-20: the samples call a sheet's tabs so).
+/// ↩️A file of its own called it by its cut whatever the label.
+List<Map<String, dynamic>> tdtsSheetsCalled(
+  String tab,
+  List<Map<String, dynamic>> timeSheets,
+) => [
+  for (final sheet in timeSheets)
+    {
+      ...sheet,
+      if (tab.isNotEmpty)
+        'timeTables': [
+          for (final table in sheet['timeTables'] as List)
+            {...table as Map<String, dynamic>, 'name': tab},
+        ],
+    },
+];
+
 /// One cut's sheet of a TDTS file ([tdtsFileContent]).
 Map<String, dynamic> tdtsTimeSheet({
   required Cut cut,

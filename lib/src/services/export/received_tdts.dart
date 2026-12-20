@@ -70,15 +70,13 @@ final class ReceivedTdts {
   ];
 
   /// The file with [timeSheets] of ours ([tdtsTimeSheet]) in it, each the
-  /// tab called [tab] — by the name it has, where that is empty — of the
-  /// sheet of its cut: a sheet more, at the end, where the file has none of
-  /// it.
+  /// tab it is called ([tdtsSheetsCalled]) of the sheet of its cut: a sheet
+  /// more, at the end, where the file has none of it.
   ///
   /// A sheet that has a tab of the name already has it [replaced], or keeps
   /// it and takes ours by the name [claimed] answers of it and the ones
   /// taken.
-  String withTab(
-    String tab,
+  String withTabs(
     List<Map<String, dynamic>> timeSheets, {
     required bool replaced,
     required String Function(String name, List<String> taken) claimed,
@@ -99,26 +97,15 @@ final class ReceivedTdts {
       final sheet = free.where((sheet) => sheet.cut == cut).firstOrNull;
       free.remove(sheet);
       final table = (ours['timeTables'] as List).first as Map<String, dynamic>;
-      final called = (tab.isEmpty ? '${table['name']}' : tab).trim();
       if (sheet == null) {
-        added.add(
-          jsonEncode({
-            ...ours,
-            'timeTables': [
-              {...table, 'name': called},
-            ],
-          }),
-        );
+        added.add(jsonEncode(ours));
         continue;
       }
+      final called = '${table['name']}'.trim();
       final at = sheet.tabs.indexOf(called);
       if (at >= 0 && replaced) {
         final (:start, :end) = _body.elementsOf(sheet.tables)[at];
-        pieces.add((
-          start: start,
-          end: end,
-          text: jsonEncode({...table, 'name': called}),
-        ));
+        pieces.add((start: start, end: end, text: jsonEncode(table)));
         continue;
       }
       final name = at < 0 ? called : claimed(called, sheet.tabs);

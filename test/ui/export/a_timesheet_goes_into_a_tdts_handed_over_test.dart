@@ -145,6 +145,7 @@ void main() {
     LayerMark label = loDirection,
     ExportScopeKind scope = ExportScopeKind.cut,
     Directory? into,
+    bool asTab = true,
   }) async {
     AppExport.settings.value = AppExportSettings(
       lastSpecs: ExportTabSpecs(
@@ -153,7 +154,7 @@ void main() {
           kinds: const {ExportCelKind.timesheet},
           label: label,
           sheetFormat: ExportTimesheetFormat.tdts,
-          tdtsAsTab: true,
+          tdtsAsTab: asTab,
         ),
       ),
     );
@@ -364,16 +365,41 @@ void main() {
     expect(filesIn(out), isEmpty);
   });
 
+  for (final (label, named) in [(loDirection, true), (LayerMark.none, false)]) {
+    testWidgets('🎯a file of its own calls its tab by the label picked too, '
+        'and by its cut where that names none: ${named ? 'LO 연출' : 'none'}', (
+      tester,
+    ) async {
+      // 판단 = 관제 2026-12-20: 「새 파일의 탭 이름: 고른 라벨로 … 라벨
+      // 없음이면 지금처럼 컷 이름」.
+      picks(null);
+      final session = film();
+      final state = await pumpCels(
+        tester,
+        session,
+        label: label,
+        asTab: false,
+      );
+      await run(tester, state.export);
+      expect(asked, 0, reason: 'a new file asks for none');
+      expect(
+        tabsOf('_TS301.tdts'),
+        ['301: ${named ? wordsOf(session, label) : '301'}'],
+      );
+    });
+  }
+
   testWidgets('where no file picked has the cut it is a file of its own, '
       'and that is said', (tester) async {
+    final session = film();
     picks([
       handed('12.tdts', {
         '12': ['LO'],
       }),
     ]);
-    final state = await pumpCels(tester, film());
+    final state = await pumpCels(tester, session);
     await run(tester, state.export);
-    expect(tabsOf('_TS301.tdts'), ['301: 301']);
+    expect(tabsOf('_TS301.tdts'), ['301: ${wordsOf(session, loDirection)}']);
     await tester.pump();
     expect(keyed('export-left-out-notice'), findsOneWidget);
   });
@@ -412,9 +438,8 @@ void main() {
     });
   }
 
-  testWidgets('a job of the queue keeps the file picked as it was queued', (
-    tester,
-  ) async {
+  testWidgets('a job of the queue keeps the file picked as it was queued, '
+      'and the tab it was asked about', (tester) async {
     final session = film();
     picks([
       handed('12.tdts', {
@@ -424,6 +449,13 @@ void main() {
     final state = await pumpCels(tester, session);
     await run(tester, state.addToQueue);
     expect(asked, 1);
+    final tab = wordsOf(session, loDirection);
+    session.setLanguageSettings(
+      session.languageSettings.value.copyWith(
+        notationLanguage: AppLanguage.fr,
+      ),
+    );
+    expect(wordsOf(session, loDirection), isNot(tab), reason: 'the fixture');
     // Another is picked for an export of its own in between.
     picks([
       handed('13.tdts', {
@@ -431,18 +463,16 @@ void main() {
       }),
     ]);
     await run(tester, state.export);
-    expect(tabsOf('_TS301.tdts'), ['301: 301']);
+    expect(tabsOf('_TS301.tdts'), ['301: ${wordsOf(session, loDirection)}']);
     await run(tester, state.runQueue);
     expect(asked, 1, reason: 'the job was asked as it was queued');
-    expect(
-      tabsOf('_TS301.tdts'),
-      ['301: LO · ${wordsOf(session, loDirection)}'],
-    );
+    expect(tabsOf('_TS301.tdts'), ['301: LO · $tab']);
   });
 
   testWidgets('새 파일 · 기존 파일에 탭으로 stand under every format, live '
       'under the TDTS alone', (tester) async {
-    final state = await pumpCels(tester, film());
+    final session = film();
+    final state = await pumpCels(tester, session);
     picks([
       handed('12.tdts', {
         '301': ['LO'],
@@ -469,7 +499,7 @@ void main() {
     picks(null);
     await run(tester, state.export);
     expect(asked, 0, reason: 'a new file asks for none');
-    expect(tabsOf('_TS301.tdts'), ['301: 301']);
+    expect(tabsOf('_TS301.tdts'), ['301: ${wordsOf(session, loDirection)}']);
 
     await pickPaperFormat(tester, 'export-tsformat', 'xdts');
     expect(keyed('export-tsformat-tdts-tab'), findsOneWidget);

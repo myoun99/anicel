@@ -53,13 +53,13 @@ final class TdtsHandedOver {
           cut,
   ];
 
-  /// [timeSheets] of ours (`tdtsTimeSheet`) in the file that holds one of
-  /// their cuts ([ReceivedTdts.withTab]), or null where none does.
+  /// [timeSheets] of ours, called [tab] (`tdtsSheetsCalled`), in the file
+  /// that holds one of their cuts ([ReceivedTdts.withTabs]), or null where
+  /// none does.
   String? contentWith(List<Map<String, dynamic>> timeSheets) =>
       _fileOf([
         for (final sheet in timeSheets) '${(sheet['header'] as Map)['cut']}',
-      ])?.withTab(
-        tab,
+      ])?.withTabs(
         timeSheets,
         replaced: replaces,
         // It keeps its own name; ours is bumped as a second file of one
