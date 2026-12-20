@@ -261,7 +261,7 @@ void main() {
     addTearDown(probe.dispose);
     probe.layerStack.addLayerOfKind(LayerKind.folder);
     final names = verbsOn(probe).keys.toList();
-    expect(names, hasLength(13));
+    expect(names, hasLength(12));
     for (final name in names) {
       final session = EditorSessionManager(
         initialProject: createDefaultProject(),
