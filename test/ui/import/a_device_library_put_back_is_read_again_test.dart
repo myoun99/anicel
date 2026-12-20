@@ -36,31 +36,19 @@ void main() {
   testWidgets('a file that brings an fx preset and a layer colour and puts '
       'the papers at their defaults leaves the presets it brought and no '
       'paper', (tester) async {
-    // The room's own places, so what the import puts in the room is what
-    // the libraries read again.
-    final papers = SheetFormLibrary(
-      service: SheetFormLibraryService(
-        directoryPath: settingsRoomPath('sheet_forms'),
-      ),
-    );
-    final presets = FxPresetLibrary(
-      filePath: settingsRoomPath('fx_presets.json'),
-    );
-    final colours = LayerColorPresetLibrary(
-      filePath: settingsRoomPath('layer_color_presets.json'),
-    );
-    addTearDown(papers.dispose);
-    addTearDown(presets.dispose);
-    addTearDown(colours.dispose);
+    // Kept on the device by the run before this one. ↩️Kept through the
+    // libraries the app is handed, they were in its lists already, and an
+    // app that read nothing as it started passed the CONTROL below.
+    final before = _librariesOfTheRoom();
     await tester.runAsync(() async {
-      await papers.keep(
+      await before.papers.keep(
         aCompanyPaper.form,
         picture: Uint8List.fromList([1, 2, 3]),
       );
-      await presets.keep(
+      await before.presets.keep(
         const FxPreset(id: 'mine', name: 'mine', effects: []),
       );
-      await colours.keep(
+      await before.colours.keep(
         const LayerColorPreset(
           id: 'mine',
           name: 'mine',
@@ -68,6 +56,8 @@ void main() {
         ),
       );
     });
+
+    final (:papers, :presets, :colours) = _librariesOfTheRoom();
 
     const brought = FxPreset(id: 'brought', name: 'brought', effects: []);
     const broughtColour = LayerColorPreset(
@@ -157,4 +147,29 @@ void main() {
       reason: 'no paper in the room is none, read again',
     );
   });
+}
+
+/// The three libraries of the room's own places, nothing read yet — so what
+/// the import puts in the room is what they read again.
+({
+  SheetFormLibrary papers,
+  FxPresetLibrary presets,
+  LayerColorPresetLibrary colours,
+})
+_librariesOfTheRoom() {
+  final papers = SheetFormLibrary(
+    service: SheetFormLibraryService(
+      directoryPath: settingsRoomPath('sheet_forms'),
+    ),
+  );
+  final presets = FxPresetLibrary(
+    filePath: settingsRoomPath('fx_presets.json'),
+  );
+  final colours = LayerColorPresetLibrary(
+    filePath: settingsRoomPath('layer_color_presets.json'),
+  );
+  addTearDown(papers.dispose);
+  addTearDown(presets.dispose);
+  addTearDown(colours.dispose);
+  return (papers: papers, presets: presets, colours: colours);
 }
