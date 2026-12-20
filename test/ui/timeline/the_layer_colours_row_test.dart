@@ -558,7 +558,7 @@ void main() {
       await openItsList(tester);
       await pick(tester, 'layer-color-preset-manage');
       expect(window, findsOneWidget);
-      await pick(tester, 'layer-color-preset-save');
+      await pick(tester, 'layer-color-preset-add');
       await tester.enterText(
         find.byKey(
           const ValueKey<String>('layer-color-preset-name-text-field'),

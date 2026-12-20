@@ -10,7 +10,7 @@ import '../widgets/swatch_dot.dart';
 import 'kept_preset_window.dart';
 
 /// Opens the one window the layer colour presets are kept in
-/// ([KeptPresetWindow]) over [presets]. Its save keeps [shown] — the two
+/// ([KeptPresetWindow]) over [presets]. Its add keeps [shown] — the two
 /// colours of the row the menu was opened on, read as the window opens;
 /// null where no row stood on takes a colour.
 Future<void> showLayerColorPresetWindow(
@@ -24,14 +24,15 @@ Future<void> showLayerColorPresetWindow(
     keyPrefix: 'layer-color-preset',
     title: AppText.strings.layerColorPresetsTitle,
     titleIcon: editorActionIcon(EditorActionIds.layerColorToggle)!,
-    saveLabel: AppText.strings.layerColorPresetSave,
-    onSave: shown == null ? null : (name) => presets.save(name, shown),
-    holds: _colorsOf,
+    addLabel: AppText.strings.layerColorPresetAdd,
+    onAdd: shown == null ? null : (name) => presets.save(name, shown),
+    mark: _colorsOf,
   ),
 );
 
 /// [preset]'s two colours: what black shows as, then what white does.
 Widget _colorsOf(BuildContext context, LayerColorPreset preset) => Row(
+  mainAxisSize: MainAxisSize.min,
   spacing: SwatchDot.pairGap,
   children: [
     for (final argb in [preset.color.main, preset.color.sub])

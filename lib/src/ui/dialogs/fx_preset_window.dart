@@ -11,7 +11,7 @@ import 'kept_preset_window.dart';
 import 'preset_file_doors.dart';
 
 /// Opens the one window the fx presets (I-224) are kept in
-/// ([KeptPresetWindow]) over [presets]. Its save keeps [selected] — what a
+/// ([KeptPresetWindow]) over [presets]. Its add keeps [selected] — what a
 /// copy of the rail's selected fx headers takes
 /// (`EffectClipboard.copyHere`), read as the window opens: nothing under a
 /// window moves while it is up.
@@ -28,8 +28,8 @@ Future<void> showFxPresetWindow(
       keyPrefix: 'fx-preset',
       title: AppText.strings.fxPresetsTitle,
       titleIcon: Icons.auto_awesome_motion_outlined,
-      saveLabel: AppText.strings.fxPresetSave,
-      onSave: selected.isEmpty ? null : (name) => presets.save(name, selected),
+      addLabel: AppText.strings.fxPresetAdd,
+      onAdd: selected.isEmpty ? null : (name) => presets.save(name, selected),
       holds: _effectsOf,
       fileDoors: (
         export: (context, preset) => exportFxPreset(context, presets, preset),

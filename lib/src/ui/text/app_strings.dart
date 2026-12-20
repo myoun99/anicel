@@ -305,7 +305,7 @@ enum AppStrings {
 
   /// The window the layer colour presets are kept in, and its save.
   String get layerColorPresetsTitle => _s('layerColorPresetsTitle');
-  String get layerColorPresetSave => _s('layerColorPresetSave');
+  String get layerColorPresetAdd => _s('layerColorPresetAdd');
 
   /// R27 #31: the export window's empty state — the project has no cuts
   /// at all (standing in a GAP is not this; that anchors on the first cut).
@@ -1376,11 +1376,11 @@ enum AppStrings {
   /// the library's name, as the settings file's row reads it — its buttons,
   /// the name a preset is asked for under, and what bringing one says.
   String get fxPresetsTitle => _s('fxPresetsTitle');
-  String get fxPresetSave => _s('fxPresetSave');
+  String get fxPresetAdd => _s('fxPresetAdd');
   String get keptPresetNameEmpty => _s('keptPresetNameEmpty');
   String get keptPresetRename => _s('keptPresetRename');
-  String get fxPresetExport => _s('fxPresetExport');
-  String get fxPresetImport => _s('fxPresetImport');
+  String get keptPresetExport => _s('keptPresetExport');
+  String get keptPresetImport => _s('keptPresetImport');
   String get keptPresetDelete => _s('keptPresetDelete');
   String keptPresetDeleteBody(String name) =>
       _s('keptPresetDeleteTemplate').replaceAll('{name}', name);
@@ -2954,7 +2954,7 @@ enum AppStrings {
     'tlSharedColourEdit': 'Color Edit',
     'tlLayerColorKeepAsDefault': 'Save as default',
     'layerColorPresetsTitle': 'Layer color presets',
-    'layerColorPresetSave': 'Save layer color',
+    'layerColorPresetAdd': 'Add a preset of these colors',
     'exportNoCuts': 'This project has no cuts to export yet.',
     'exportQueueEmpty': 'No jobs queued',
     'exportPresetsEmpty': 'No presets',
@@ -4752,11 +4752,11 @@ enum AppStrings {
     'tlEffectsOfSound': 'Audio',
     'tlEffectsOfPicture': 'Video',
     'fxPresetsTitle': 'Effect presets',
-    'fxPresetSave': 'Save selected effects',
+    'fxPresetAdd': 'Add a preset of the selected effects',
     'keptPresetNameEmpty': 'Preset name cannot be empty.',
     'keptPresetRename': 'Rename preset',
-    'fxPresetExport': 'Export…',
-    'fxPresetImport': 'Import…',
+    'keptPresetExport': 'Export…',
+    'keptPresetImport': 'Import from a file…',
     'keptPresetDelete': 'Delete preset',
     'keptPresetDeleteTemplate': 'Delete the preset "{name}"?',
     'fxPresetBroughtTemplate': 'Added the effect preset "{name}".',
@@ -4886,7 +4886,7 @@ enum AppStrings {
     'tlSharedColourEdit': '色編集',
     'tlLayerColorKeepAsDefault': 'デフォルトに設定',
     'layerColorPresetsTitle': 'レイヤーカラープリセット',
-    'layerColorPresetSave': 'レイヤーカラーを保存',
+    'layerColorPresetAdd': '今の色でプリセットを追加',
     'exportNoCuts': 'このプロジェクトには書き出せるカットがありません。',
     'exportQueueEmpty': 'キューにジョブがありません',
     'exportPresetsEmpty': 'プリセットがありません',
@@ -7151,11 +7151,11 @@ enum AppStrings {
     'tlEffectsOfSound': '音声',
     'tlEffectsOfPicture': '映像',
     'fxPresetsTitle': 'エフェクトプリセット',
-    'fxPresetSave': '選んだエフェクトを保存',
+    'fxPresetAdd': '選んだエフェクトでプリセットを追加',
     'keptPresetNameEmpty': 'プリセット名を空にはできません。',
     'keptPresetRename': 'プリセット名を変更',
-    'fxPresetExport': '書き出し…',
-    'fxPresetImport': '読み込み…',
+    'keptPresetExport': '書き出し…',
+    'keptPresetImport': 'ファイルから読み込み…',
     'keptPresetDelete': 'プリセットを削除',
     'keptPresetDeleteTemplate': 'プリセット「{name}」を削除しますか？',
     'fxPresetBroughtTemplate': 'エフェクトプリセット「{name}」を追加しました。',
@@ -7282,7 +7282,7 @@ enum AppStrings {
     'tlSharedColourEdit': '색 편집',
     'tlLayerColorKeepAsDefault': '기본색으로 저장',
     'layerColorPresetsTitle': '레이어 컬러 프리셋',
-    'layerColorPresetSave': '레이어 컬러 저장',
+    'layerColorPresetAdd': '지금 색으로 프리셋 추가',
     'exportNoCuts': '이 프로젝트에는 출력할 컷이 없습니다.',
     'exportQueueEmpty': '큐에 작업이 없습니다',
     'exportPresetsEmpty': '프리셋이 없습니다',
@@ -9546,11 +9546,11 @@ enum AppStrings {
     'tlEffectsOfSound': '오디오',
     'tlEffectsOfPicture': '영상',
     'fxPresetsTitle': '이펙트 프리셋',
-    'fxPresetSave': '고른 이펙트 저장',
+    'fxPresetAdd': '고른 이펙트로 프리셋 추가',
     'keptPresetNameEmpty': '프리셋 이름은 비울 수 없습니다.',
     'keptPresetRename': '프리셋 이름 바꾸기',
-    'fxPresetExport': '내보내기…',
-    'fxPresetImport': '불러오기…',
+    'keptPresetExport': '내보내기…',
+    'keptPresetImport': '파일에서 불러오기…',
     'keptPresetDelete': '프리셋 삭제',
     'keptPresetDeleteTemplate': '「{name}」 프리셋을 삭제할까요?',
     'fxPresetBroughtTemplate': '「{name}」 이펙트 프리셋을 추가했습니다.',
@@ -9689,7 +9689,7 @@ enum AppStrings {
     'tlSharedColourEdit': 'Édition couleur',
     'tlLayerColorKeepAsDefault': 'Enregistrer par défaut',
     'layerColorPresetsTitle': 'Préréglages de couleur du calque',
-    'layerColorPresetSave': 'Enregistrer la couleur du calque',
+    'layerColorPresetAdd': 'Ajouter un préréglage de ces couleurs',
     'exportNoCuts': 'Ce projet ne contient aucun plan à exporter.',
     'exportQueueEmpty': 'Aucune tâche dans la file',
     'exportPresetsEmpty': 'Aucun préréglage',
@@ -12143,11 +12143,11 @@ enum AppStrings {
     'tlEffectsOfSound': 'Audio',
     'tlEffectsOfPicture': 'Vidéo',
     'fxPresetsTitle': 'Préréglages d’effets',
-    'fxPresetSave': 'Enregistrer les effets choisis',
+    'fxPresetAdd': 'Ajouter un préréglage des effets choisis',
     'keptPresetNameEmpty': 'Le nom du préréglage ne peut pas être vide.',
     'keptPresetRename': 'Renommer le préréglage',
-    'fxPresetExport': 'Exporter…',
-    'fxPresetImport': 'Importer…',
+    'keptPresetExport': 'Exporter…',
+    'keptPresetImport': 'Importer un fichier…',
     'keptPresetDelete': 'Supprimer le préréglage',
     'keptPresetDeleteTemplate': 'Supprimer le préréglage « {name} » ?',
     'fxPresetBroughtTemplate': 'Préréglage d’effets « {name} » ajouté.',
@@ -12325,7 +12325,7 @@ enum AppStrings {
     'tlSharedColourEdit': '颜色编辑',
     'tlLayerColorKeepAsDefault': '存为默认颜色',
     'layerColorPresetsTitle': '图层颜色预设',
-    'layerColorPresetSave': '保存图层颜色',
+    'layerColorPresetAdd': '用当前颜色添加预设',
     'exportNoCuts': '此项目暂无可导出的镜头。',
     'exportQueueEmpty': '队列中没有任务',
     'exportPresetsEmpty': '没有预设',
@@ -14439,11 +14439,11 @@ enum AppStrings {
     'tlEffectsOfSound': '音频',
     'tlEffectsOfPicture': '视频',
     'fxPresetsTitle': '效果预设',
-    'fxPresetSave': '保存所选效果',
+    'fxPresetAdd': '用所选效果添加预设',
     'keptPresetNameEmpty': '预设名称不能为空。',
     'keptPresetRename': '重命名预设',
-    'fxPresetExport': '导出…',
-    'fxPresetImport': '导入…',
+    'keptPresetExport': '导出…',
+    'keptPresetImport': '从文件导入…',
     'keptPresetDelete': '删除预设',
     'keptPresetDeleteTemplate': '要删除预设“{name}”吗？',
     'fxPresetBroughtTemplate': '已添加效果预设“{name}”。',

@@ -6,6 +6,7 @@ import '../timeline/instruction_icon_palette.dart';
 import 'instance_edit_dialog.dart';
 import 'instance_edit_preview.dart';
 import '../widgets/app_window.dart';
+import '../widgets/glyph_text_button.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/pill_strip.dart';
 import '../text/app_strings.dart';
@@ -286,14 +287,11 @@ class _InstructionEventDialogState extends State<InstructionEventDialog> {
           ],
           if (widget.onEditInstructionSet != null) ...[
             const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const ValueKey<String>('instruction-edit-set-button'),
-                onPressed: widget.onEditInstructionSet,
-                icon: const Icon(Icons.tune, size: 16),
-                label: Text(strings.instructionEditSetButton),
-              ),
+            GlyphTextButton(
+              keyValue: 'instruction-edit-set-button',
+              glyph: Icons.tune,
+              label: strings.instructionEditSetButton,
+              onPressed: widget.onEditInstructionSet,
             ),
           ],
         ],

@@ -36,6 +36,7 @@ import '../widgets/app_icon_button.dart';
 import '../widgets/app_window.dart';
 import '../widgets/drawn_again_when_the_screen_stands.dart';
 import '../widgets/field_slider.dart';
+import '../widgets/glyph_text_button.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/pill_strip.dart';
 import 'dialog_verb.dart';
@@ -389,18 +390,12 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow>
           ])
             _bar(number),
           for (var box = 0; box < _form.info.length; box += 1) _boxRow(box),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              key: const ValueKey<String>('sheet-form-fitting-box-add'),
-              onPressed: () => _set(_form.withBoxAdded()),
-              icon: Icon(
-                Icons.add,
-                size: 16,
-                color: AppColors.addGlyph(enabled: true),
-              ),
-              label: Text(strings.sheetFormBoxAdd),
-            ),
+          GlyphTextButton(
+            keyValue: 'sheet-form-fitting-box-add',
+            glyph: Icons.add,
+            adds: true,
+            label: strings.sheetFormBoxAdd,
+            onPressed: () => _set(_form.withBoxAdded()),
           ),
         ],
       ),

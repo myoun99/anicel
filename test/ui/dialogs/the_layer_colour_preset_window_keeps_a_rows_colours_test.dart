@@ -12,9 +12,8 @@ import '../../helpers/temp_dir.dart';
 
 /// THE ONE WINDOW the layer colour presets are kept in (card
 /// a-row-shows-in-one-colour) — the fx presets' window over another kind
-/// (`the_fx_preset_window_keeps_the_presets_test` holds its picking,
-/// renaming, deleting and order): what its save keeps and what its rows
-/// show.
+/// (`the_fx_preset_window_keeps_the_presets_test` holds its buttons and
+/// order): what its add keeps and what its rows show.
 void main() {
   late Directory room;
   late LayerColorPresetLibrary presets;
@@ -57,10 +56,10 @@ void main() {
     expect(keyed('window'), findsOneWidget);
   }
 
-  testWidgets('🎯saved, the row\'s two colours join the list under the name '
-      'given, its row showing both', (tester) async {
+  testWidgets('🎯added, the row\'s two colours join the list under the name '
+      'given, its row showing both before it', (tester) async {
     await open(tester, shown: shadow);
-    await tester.tap(keyed('save'));
+    await tester.tap(keyed('add'));
     await tester.pumpAndSettle();
     await tester.enterText(keyed('name-text-field'), '그림자');
     await tester.tap(keyed('name-ok-button'));
@@ -74,25 +73,24 @@ void main() {
     final saved = presets.presets.single;
     expect((saved.name, saved.color), ('그림자', shadow));
     expect(find.text('그림자'), findsOneWidget);
+    final dots = find.descendant(
+      of: keyed(saved.id),
+      matching: find.byType(SwatchDot),
+    );
     expect(
-      [
-        for (final dot in tester.widgetList<SwatchDot>(
-          find.descendant(
-            of: keyed(saved.id),
-            matching: find.byType(SwatchDot),
-          ),
-        ))
-          dot.color,
-      ],
+      [for (final dot in tester.widgetList<SwatchDot>(dots)) dot.color],
       [Color(shadow.main), Color(shadow.sub)],
     );
+    final name = tester.getRect(find.text('그림자'));
+    final row = tester.getRect(keyed(saved.id));
+    expect(tester.getRect(dots.last).right, lessThan(name.left));
+    expect(name.center.dy, moreOrLessEquals(row.center.dy, epsilon: 1));
   });
 
-  testWidgets('with no row that takes a colour there is nothing to save — '
-      'and no file to go out as or come in by', (tester) async {
+  testWidgets('with no row that takes a colour there is nothing to add', (
+    tester,
+  ) async {
     await open(tester, shown: null);
-    expect(tester.widget<TextButton>(keyed('save')).onPressed, isNull);
-    expect(keyed('export'), findsNothing);
-    expect(keyed('import'), findsNothing);
+    expect(tester.widget<TextButton>(keyed('add')).onPressed, isNull);
   });
 }

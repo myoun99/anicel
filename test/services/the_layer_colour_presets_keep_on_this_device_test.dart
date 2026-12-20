@@ -43,6 +43,7 @@ void main() {
       hasLength(2),
       reason: 'each its own',
     );
+    expect(library.presets.first.color, shadow, reason: 'shown at once too');
     expect(await readAgain(), [
       ('그림자', shadow),
       ('하이라이트', const LayerColor(main: 0xFFFF8000)),
