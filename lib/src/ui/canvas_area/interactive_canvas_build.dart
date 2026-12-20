@@ -755,6 +755,7 @@ class _InteractiveCanvasBuild {
       // with a drag it hears for itself ([_overlay]), and a slot that came
       // and went with the SE tags or the fade would be the area's to rebuild
       // for every drag that moved them.
+      standShown: session.playheadCursors.shown,
       viewportOverlayBuilder: _isPlaybackActive && !_canvasPlays
           ? null
           : (context, viewport) => _overlay(context, viewport, frame),
@@ -1223,7 +1224,7 @@ class _InteractiveCanvasBuild {
     CanvasViewport viewport,
     _HostFrame frame,
   ) => ShownWithThePicture(
-    waits: frame.session.playheadCursors.waitsForThePicture,
+    shown: frame.session.playheadCursors.shown,
     child: _followingDragAndRun(
       frame.session,
       (context) => _overlayStack(context, viewport, frame),
@@ -1362,7 +1363,7 @@ class _InteractiveCanvasBuild {
     CanvasViewport viewport,
     _HostFrame frame,
   ) => ShownWithThePicture(
-    waits: frame.session.playheadCursors.waitsForThePicture,
+    shown: frame.session.playheadCursors.shown,
     child: Stack(
       fit: StackFit.expand,
       children: [

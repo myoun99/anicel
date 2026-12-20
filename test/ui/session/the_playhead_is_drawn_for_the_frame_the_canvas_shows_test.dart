@@ -107,7 +107,7 @@ void main() {
 
     expect(session.playheadCursors.cutFrame.value, 5);
     expect(session.playheadCursors.trackFrame.value, 5);
-    expect(session.playheadCursors.waitsForThePicture.value, isFalse);
+    expect(waitsForItsPicture(session.playheadCursors), isFalse);
   });
 
   testWidgets('so it does with a canvas that shows no frame', (tester) async {
@@ -129,7 +129,7 @@ void main() {
     expect(session.currentFrameIndex, 5, reason: '⛔premise: it stands there');
     expect(cursors.cutFrame.value, 0);
     expect(cursors.trackFrame.value, 0);
-    expect(cursors.waitsForThePicture.value, isTrue);
+    expect(waitsForItsPicture(cursors), isTrue);
     expect(
       (cursors.cutFrameNow(), cursors.trackFrameNow()),
       (5, 5),
@@ -143,7 +143,7 @@ void main() {
     up(session, screen, cursors.stand);
     expect(cursors.cutFrame.value, 5);
     expect(cursors.trackFrame.value, 5);
-    expect(cursors.waitsForThePicture.value, isFalse);
+    expect(waitsForItsPicture(cursors), isFalse);
   });
 
   testWidgets('🚨under a hand that never stops it is drawn for each picture '
@@ -165,7 +165,7 @@ void main() {
     }
 
     expect(drawn, [1, 2, 3]);
-    expect(cursors.waitsForThePicture.value, isTrue);
+    expect(waitsForItsPicture(cursors), isTrue);
   });
 
   testWidgets('a frame passed over, its picture never up, is waited for no '
@@ -181,7 +181,7 @@ void main() {
     up(session, screen, cursors.stand);
 
     expect(cursors.cutFrame.value, 2);
-    expect(cursors.waitsForThePicture.value, isFalse);
+    expect(waitsForItsPicture(cursors), isFalse);
   });
 
   testWidgets('back on the frame that is up with another on its way, it '
@@ -273,12 +273,12 @@ void main() {
     expect(frame, isNot(7), reason: '⛔premise');
     expect(cursors.cutFrame.value, frame);
     expect(cursors.trackFrame.value, 7);
-    expect(cursors.waitsForThePicture.value, isTrue);
+    expect(waitsForItsPicture(cursors), isTrue);
 
     await aFrame(tester, session, screen);
     up(session, screen, cursors.stand);
     expect(cursors.trackFrame.value, 24 + frame);
-    expect(cursors.waitsForThePicture.value, isFalse);
+    expect(waitsForItsPicture(cursors), isFalse);
   });
 
   testWidgets('an edit that moves the cut under a playhead that stays on its '
@@ -294,6 +294,6 @@ void main() {
       ..endCutEdgeDrag();
 
     expect(session.playheadCursors.trackFrame.value, 33);
-    expect(session.playheadCursors.waitsForThePicture.value, isFalse);
+    expect(waitsForItsPicture(session.playheadCursors), isFalse);
   });
 }

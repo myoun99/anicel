@@ -94,7 +94,6 @@ class PlayheadCursors {
   late final ValueNotifier<int?> _trackFrame = ValueNotifier<int?>(
     trackFrameNow(),
   );
-  final ValueNotifier<bool> _waits = ValueNotifier<bool>(false);
 
   /// Where the playhead stands: what a canvas is handed with the frame it
   /// shows there ([CanvasStand]).
@@ -108,10 +107,12 @@ class PlayheadCursors {
   /// The stands whose pictures are still to come up, [stand] last.
   final List<PlayheadStand> _toCome = [];
 
-  /// Whether the canvas's picture of the frame the playhead stands on is on
-  /// its way up still: what Flutter lays over the canvas stands as it was
-  /// shown meanwhile (`ShownWithThePicture`).
-  ValueListenable<bool> get waitsForThePicture => _waits;
+  /// [stand], and the one whose picture is up: what Flutter lays over the
+  /// canvas is shown as it was laid for that one (`ShownWithThePicture`).
+  ValueListenable<StandShown> get shown => _shown;
+  late final ValueNotifier<StandShown> _shown = ValueNotifier(_shownNow);
+
+  StandShown get _shownNow => (stands: _stand, up: _drawnAt);
 
   /// The active cut's frame the playhead stands on — what the timeline's
   /// playhead, rulers and lane values follow, and the row the timeline folds
@@ -224,7 +225,7 @@ class PlayheadCursors {
     final ofThisCut = _drawnAt._place.cut == _stand._place.cut;
     _cutFrame.value = (ofThisCut ? _drawnAt : _stand).cutFrame;
     _trackFrame.value = _drawnAt._trackFrame;
-    _waits.value = _toCome.isNotEmpty;
+    _shown.value = _shownNow;
     if (_toCome.isNotEmpty && !identical(_askedAfter, _stand)) {
       final asked = _askedAfter = _stand;
       SchedulerBinding.instance
@@ -272,6 +273,6 @@ class PlayheadCursors {
     canvas.dispose();
     _cutFrame.dispose();
     _trackFrame.dispose();
-    _waits.dispose();
+    _shown.dispose();
   }
 }

@@ -1,10 +1,20 @@
 import 'dart:async';
+import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/brush_history_policy.dart';
+import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/models/transform_track.dart';
+import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
+import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/models/timeline_coverage.dart' show TimelineBlockEdge;
 import 'package:anicel/src/native/screen_texture.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart'
@@ -12,6 +22,8 @@ import 'package:anicel/src/services/playback/frame_demand.dart'
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/shown_with_the_picture.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart';
+import 'package:anicel/src/ui/timeline/effect_lane_policy.dart'
+    show effectLaneId;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/engine_screen_texture.dart'
     show debugOpenEngineScreen;
@@ -20,7 +32,10 @@ import 'package:anicel/src/ui/playback/playback_clock_mount.dart';
 import 'package:anicel/src/ui/session/playhead_cursors.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart'
-    show opensTheEnginesScreens, theFrameIsShown;
+    show opensTheEnginesScreens, shotOf, theFrameIsShown;
+import '../../helpers/cel_text_fixture.dart' show textOf;
+import '../../helpers/a_canvas_whose_frame_is_told.dart'
+    show waitsForItsPicture;
 import '../../helpers/a_move_lands.dart';
 import '../../helpers/a_shown_surface.dart';
 import '../../helpers/draw_on_current_frame.dart';
@@ -69,14 +84,20 @@ void main() {
     was.complete();
   }
 
+  final area = GlobalKey();
+
   /// The canvas on a cut with a drawing over frames 0–4 and another over
-  /// the rest, both pictures made, standing on 0 with its frame up.
+  /// the rest, both pictures made, standing on 0 with its frame up — or
+  /// with what [dressed] does to it, the pictures of [visited] made.
   ///
   /// Off the screen while [away] says so, as a canvas is whose tab is not
   /// the one in front.
   Future<EditorSessionManager> aCanvas(
     WidgetTester tester, {
     ValueListenable<bool>? away,
+    void Function(EditorSessionManager session)? dressed,
+    List<int> visited = const [5, 0],
+    CanvasTool inHand = CanvasTool.brush,
   }) async {
     final session = EditorSessionManager(
       initialProject: createDefaultProject(),
@@ -94,8 +115,9 @@ void main() {
         ..updateExposureEdgeDrag(held)
         ..endExposureEdgeDrag();
     }
-    final tool = ValueNotifier(BrushToolState.defaults);
-    final camera = ValueNotifier(false);
+    dressed?.call(session);
+    final tool = ValueNotifier(BrushToolState.defaults.copyWith(tool: inHand));
+    final camera = ValueNotifier(dressed != null);
     final dim = ValueNotifier(0.5);
     addTearDown(tool.dispose);
     addTearDown(camera.dispose);
@@ -109,29 +131,33 @@ void main() {
               valueListenable: away ?? const AlwaysStoppedAnimation(false),
               builder: (context, away, canvas) =>
                   Offstage(offstage: away, child: canvas),
-              child: EditorCanvasArea(
-                session: session,
-                brushToolState: tool,
-                cameraViewEnabled: camera,
-                cameraDimOpacity: dim,
+              child: RepaintBoundary(
+                key: area,
+                child: EditorCanvasArea(
+                  session: session,
+                  brushToolState: tool,
+                  cameraViewEnabled: camera,
+                  cameraDimOpacity: dim,
+                ),
               ),
             ),
           ),
         ),
       ),
     );
-    for (final frame in [5, 0]) {
+    final cursors = session.playheadCursors;
+    for (final frame in visited) {
       session.frameScrub.scrubFrameIndex(frame);
       await theMoveLands(tester, session);
       await theFrameIsShown(tester);
     }
-    final cursors = session.playheadCursors;
     expect(
       await settleAsync(
         tester,
         () =>
-            identical(cursors.canvas.screen?.standUp, cursors.stand) &&
-            !cursors.waitsForThePicture.value,
+            (dressed != null ||
+                identical(cursors.canvas.screen?.standUp, cursors.stand)) &&
+            !waitsForItsPicture(cursors),
       ),
       isTrue,
       reason: '⛔premise: the canvas stands on frame 0, its frame up',
@@ -144,9 +170,12 @@ void main() {
       ).frame,
     );
     expect(
-      [for (var frame = 0; frame < 24; frame += 1) made(frame)],
+      [
+        for (var frame = 0; frame < 24; frame += 1)
+          if (dressed == null || visited.contains(frame)) made(frame),
+      ],
       everyElement(isTrue),
-      reason: '⛔premise: two pictures, over every frame of the cut',
+      reason: '⛔premise: the pictures, over every frame gone to',
     );
     return session;
   }
@@ -169,14 +198,14 @@ void main() {
     for (var frame = 0; frame < 4; frame += 1) {
       await tester.pump(const Duration(milliseconds: 16));
       expect(cursors.cutFrame.value, 0);
-      expect(cursors.waitsForThePicture.value, isTrue);
+      expect(waitsForItsPicture(cursors), isTrue);
     }
 
     letItGo();
     await tester.pump(const Duration(milliseconds: 16));
     expect(cursors.canvas.screen?.standUp, same(cursors.stand));
     expect(cursors.cutFrame.value, 5);
-    expect(cursors.waitsForThePicture.value, isFalse);
+    expect(waitsForItsPicture(cursors), isFalse);
     await drain(tester);
   });
 
@@ -189,11 +218,220 @@ void main() {
         for (final over in tester.widgetList<ShownWithThePicture>(
           find.byType(ShownWithThePicture),
         ))
-          over.waits,
+          over.shown,
       ],
-      List.filled(2, same(session.playheadCursors.waitsForThePicture)),
+      List.filled(2, same(session.playheadCursors.shown)),
     );
     await drain(tester);
+  });
+
+  /// 🗣️F-728 (유저 2026-12-20): 「fx에 서있는채로 스크럽할때 변형등의 사각형
+  /// ui가 바로바로 안따라옴. 그림은 오히려 바로 바뀌는데 사각형 ui가 안맞음.
+  /// 이걸 넘어서 다른곳도 확인해서 법 통일하면서 해결」.
+  group('🚨every frame the app makes of a scrub is one frame of the cut, '
+      'whole — its picture and all that lies over it:', () {
+    const frames = [0, 1, 2, 3, 4];
+
+    /// A row's walk across [session]'s canvas, from its middle.
+    TransformTrack walkOver(EditorSessionManager session) {
+      final size = session.requireActiveCut.canvasSize;
+      return TransformTrack(
+        keyframes: {
+          for (final frame in [0, 8])
+            frame: TransformPose(
+              center: CanvasPoint(
+                x: size.width / 2 + 60 * frame,
+                y: size.height / 2,
+              ),
+            ),
+        },
+      );
+    }
+
+    /// The row drawn on walks, so every frame has a picture of its own.
+    LayerId walks(EditorSessionManager session) {
+      final row = session.activeLayerId!;
+      session.selectFrameIndex(0);
+      inkCel(
+        session,
+        session.brushFrameKeyForCut(
+          session.requireActiveCut,
+          row,
+          session.editingCanvas.activeBrushEditorSelection!.frameId,
+        ),
+        canvasSize: session.requireActiveCut.canvasSize,
+        at: CanvasPoint(x: 400, y: 400),
+        size: 200,
+      );
+      session.laneVerbs.updateLayerTransformTrack(row, walkOver(session));
+      return row;
+    }
+
+    for (final (what, inHand, dressed)
+        in <(String, CanvasTool, void Function(EditorSessionManager))>[
+      (
+        'the transform tool\'s box at rest on the cel\'s ink',
+        CanvasTool.move,
+        (session) => session.standOnRow(LayerRowAddress(walks(session))),
+      ),
+      (
+        'the text tool\'s boxes on the cel\'s texts',
+        CanvasTool.text,
+        (session) {
+          final row = walks(session);
+          final key = session.brushFrameKeyForCut(
+            session.requireActiveCut,
+            row,
+            session.editingCanvas.activeBrushEditorSelection!.frameId,
+          );
+          final cels = BrushFrameEditingCoordinator(
+            initialFrameKey: key,
+            frameStore: session.renderCaches.brushFrameStore,
+            sessionStore: BrushFrameEditSessionStore(
+              canvasSize: session.requireActiveCut.canvasSize,
+            ),
+            historyPolicy: const BrushHistoryPolicy(),
+          );
+          cels.restoreSurfaceSnapshot(
+            key,
+            cels.currentSurfaceOf(key).withTexts([
+              textOf(1, anchor: CanvasPoint(x: 700, y: 700)),
+            ]),
+          );
+          session.standOnRow(LayerRowAddress(row));
+        },
+      ),
+      (
+        'a row stood on at its position, its box and its path',
+        CanvasTool.brush,
+        (session) =>
+            session.standOnRow(LaneRowAddress(walks(session), 'position')),
+      ),
+      (
+        'an effect\'s point, its cross',
+        CanvasTool.brush,
+        (session) {
+          final row = walks(session);
+          session.effectsAndFx.addEffectToActiveLayer(EffectKind.radialBlur);
+          final lane = effectLaneId(
+            session.layerById(row)!.effects.single.id,
+            'center',
+          );
+          for (final frame in [0, 8]) {
+            session.selectFrameIndex(frame);
+            session.laneVerbs.editEffectKeysAtPlayhead(
+              row,
+              lane,
+              (track, at) => track.copyWith(
+                position: track.position.withKey(
+                  at,
+                  CanvasPoint(x: 900 + 40.0 * frame, y: 900),
+                ),
+              ),
+              description: 'the point',
+            );
+          }
+          session.standOnRow(LaneRowAddress(row, lane));
+        },
+      ),
+      (
+        'an SE row\'s tag and its box',
+        CanvasTool.brush,
+        (session) {
+          walks(session);
+          final se = session.activeTrack.seLayers.first;
+          session
+            ..selectLayer(se.id)
+            ..selectFrameIndex(0)
+            ..seEntries.createSeEntryAtCurrentFrame(name: 'a', seName: 'b')
+            ..laneVerbs.updateLayerTransformTrack(se.id, walkOver(session))
+            ..standOnRow(LaneRowAddress(se.id, 'position'));
+        },
+      ),
+      (
+        'the camera\'s frame, its box and its path',
+        CanvasTool.brush,
+        (session) {
+          walks(session);
+          final camera = session.camera;
+          session.selectFrameIndex(0);
+          final start = camera.cameraPoseAtCurrentFrame;
+          camera.setCameraKeyframeAtCurrentFrame(start);
+          session.selectFrameIndex(8);
+          camera.setCameraKeyframeAtCurrentFrame(
+            start.copyWith(
+              center: CanvasPoint(
+                x: start.center.x - 480,
+                y: start.center.y - 240,
+              ),
+            ),
+          );
+          session.standOnRow(
+            LayerRowAddress(
+              session.requireActiveCut.layers
+                  .firstWhere((layer) => layer.kind == LayerKind.camera)
+                  .id,
+            ),
+          );
+        },
+      ),
+    ]) {
+      testWidgets(what, (tester) async {
+        final session = await aCanvas(
+          tester,
+          dressed: dressed,
+          inHand: inHand,
+          visited: [for (final frame in frames.reversed) frame],
+        );
+        final settled = <Uint8List>[];
+        for (final frame in frames) {
+          session.frameScrub.scrubFrameIndex(frame);
+          await theMoveLands(tester, session);
+          await theFrameIsShown(tester);
+          expect(
+            await settleAsync(
+              tester,
+              () => !waitsForItsPicture(session.playheadCursors),
+            ),
+            isTrue,
+          );
+          await tester.pump();
+          settled.add((await shotOf(tester, area)).rgba);
+        }
+        for (final (i, one) in settled.indexed) {
+          for (final other in settled.skip(i + 1)) {
+            expect(listEquals(one, other), isFalse, reason: '⛔premise: each '
+                'frame of the cut is its own');
+          }
+        }
+        int frameOf(Uint8List shot) =>
+            settled.indexWhere((one) => listEquals(one, shot));
+
+        session.frameScrub.scrubFrameIndex(0);
+        await theMoveLands(tester, session);
+        await theFrameIsShown(tester);
+        await tester.pump();
+        expect(frameOf((await shotOf(tester, area)).rgba), 0, reason: '⛔전제');
+
+        // A hand that never stops: the GPU's word of each frame comes after
+        // the app has made the next.
+        final seen = <int>[];
+        for (final frame in frames.skip(1)) {
+          holdTheGpu();
+          session.frameScrub.scrubFrameIndex(frame);
+          await tester.pump(const Duration(milliseconds: 16));
+          seen.add(frameOf((await shotOf(tester, area)).rgba));
+          letItGo();
+          await tester.idle();
+        }
+        for (var after = 0; after < 3; after += 1) {
+          await tester.pump(const Duration(milliseconds: 16));
+          seen.add(frameOf((await shotOf(tester, area)).rgba));
+        }
+        expect(seen, [0, 1, 2, 3, 4, 4, 4]);
+        await drain(tester);
+      });
+    }
   });
 
   testWidgets('a canvas off the screen, which no paint comes to, holds '
@@ -211,7 +449,7 @@ void main() {
 
     expect(session.currentFrameIndex, 5, reason: '⛔premise');
     expect(cursors.cutFrame.value, 5);
-    expect(cursors.waitsForThePicture.value, isFalse);
+    expect(waitsForItsPicture(cursors), isFalse);
     await drain(tester);
   });
 
@@ -240,7 +478,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
 
     expect(cursors.cutFrame.value, 3);
-    expect(cursors.waitsForThePicture.value, isFalse);
+    expect(waitsForItsPicture(cursors), isFalse);
     letItGo();
     await drain(tester);
   });
@@ -281,7 +519,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 16));
           together('the next made, the GPU at it still');
         }
-        if (cursors.waitsForThePicture.value) {
+        if (waitsForItsPicture(cursors)) {
           held += 1;
         }
         letItGo();

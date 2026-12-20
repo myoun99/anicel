@@ -3,18 +3,30 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/ui/canvas/frame_on_canvas.dart';
 import 'package:anicel/src/ui/canvas/shown_with_the_picture.dart';
 
-/// 🗣️D7-2-Q4 (유저 2026-12-19): 「눈금자가 캔버스를 따라간다」 — what Flutter
-/// lays over the canvas by the frame stood on keeps showing what it showed
-/// last while the canvas's picture of that frame is on its way
-/// ([ShownWithThePicture]), read off the screen.
+/// 🗣️D7-2-Q4 (유저 2026-12-19): 「눈금자가 캔버스를 따라간다」, and F-728
+/// (12-20): 「그림은 오히려 바로 바뀌는데 사각형 ui가 안맞음」 — what Flutter
+/// lays over the canvas by the frame stood on is shown as it was laid for
+/// the frame whose picture is up ([ShownWithThePicture]), read off the
+/// screen.
 void main() {
   const left = Offset(10, 10);
   const right = Offset(30, 10);
   const red = Color(0xFFFF0000);
+  const green = Color(0xFF00FF00);
   const blue = Color(0xFF0000FF);
   final screen = GlobalKey();
+
+  /// The playhead's stands, in the order it comes to them.
+  final [first, second, third, fourth] = List.generate(4, (_) => Object());
+
+  ValueNotifier<StandShown> shownFor(Object stands, {required Object up}) {
+    final shown = ValueNotifier<StandShown>((stands: stands, up: up));
+    addTearDown(shown.dispose);
+    return shown;
+  }
 
   /// The colour the screen shows at [at].
   Future<Color> shownAt(WidgetTester tester, Offset at) async {
@@ -35,27 +47,42 @@ void main() {
     );
   }
 
-  /// [lies] over a canvas that [waits].
-  Widget over(ValueListenable<bool> waits, Widget lies) => Directionality(
-    textDirection: TextDirection.ltr,
-    child: Align(
-      alignment: Alignment.topLeft,
-      child: RepaintBoundary(
-        key: screen,
-        child: SizedBox(
-          width: 40,
-          height: 20,
-          child: ShownWithThePicture(waits: waits, child: lies),
-        ),
-      ),
-    ),
-  );
+  /// Both marks ([marks]) show [colour].
+  Future<void> bothShow(
+    WidgetTester tester,
+    Color colour, {
+    String? reason,
+  }) async {
+    expect(await shownAt(tester, left), colour, reason: reason);
+    expect(
+      await shownAt(tester, right),
+      colour,
+      reason: '${reason ?? ''} — a layer of its own under it, with the rest',
+    );
+  }
 
-  /// Two marks of [colour] over a canvas that [waits]: one painted in the
-  /// overlay's own layer, one in a layer of its own under it — which paints
-  /// itself, whatever is asked above it.
-  Widget marks(Color colour, ValueListenable<bool> waits) => over(
-    waits,
+  /// [lies] over a canvas whose picture is up for what is [shown].
+  Widget over(ValueListenable<StandShown> shown, Widget lies) =>
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: RepaintBoundary(
+            key: screen,
+            child: SizedBox(
+              width: 40,
+              height: 20,
+              child: ShownWithThePicture(shown: shown, child: lies),
+            ),
+          ),
+        ),
+      );
+
+  /// Two marks of [colour]: one painted in the overlay's own layer, one in
+  /// a layer of its own under it — which paints itself, whatever is asked
+  /// above it.
+  Widget marks(Color colour, ValueListenable<StandShown> shown) => over(
+    shown,
     Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -65,93 +92,191 @@ void main() {
     ),
   );
 
+  int kept(WidgetTester tester) => tester
+      .renderObject<RenderShownWithThePicture>(
+        find.byType(ShownWithThePicture),
+      )
+      .debugKept;
+
   testWidgets('it shows what it showed while the picture is on its way, and '
-      'what it has become in the frame the wait ends', (tester) async {
-    final waits = ValueNotifier(false);
-    addTearDown(waits.dispose);
-    await tester.pumpWidget(marks(red, waits));
-    expect(await shownAt(tester, left), red, reason: '⛔premise');
-    expect(await shownAt(tester, right), red, reason: '⛔premise');
+      'what it has become in the frame the picture is up', (tester) async {
+    final shown = shownFor(first, up: first);
+    await tester.pumpWidget(marks(red, shown));
+    await bothShow(tester, red, reason: '⛔premise');
 
-    waits.value = true;
-    await tester.pumpWidget(marks(blue, waits));
-    expect(await shownAt(tester, left), red);
-    expect(
-      await shownAt(tester, right),
-      red,
-      reason: 'a layer of its own under it is held with the rest',
-    );
-    // Held for as long as the wait is, not for the frame after it.
-    await tester.pumpWidget(marks(const Color(0xFF00FF00), waits));
-    await tester.pumpWidget(marks(blue, waits));
-    expect(await shownAt(tester, left), red);
-    expect(await shownAt(tester, right), red);
+    shown.value = (stands: second, up: first);
+    await tester.pumpWidget(marks(blue, shown));
+    await bothShow(tester, red);
+    // For as long as it takes, not for the frame after it.
+    await tester.pumpWidget(marks(green, shown));
+    await tester.pumpWidget(marks(blue, shown));
+    await bothShow(tester, red);
 
-    waits.value = false;
+    shown.value = (stands: second, up: second);
     await tester.pump();
-    expect(await shownAt(tester, left), blue);
-    expect(await shownAt(tester, right), blue);
+    await bothShow(tester, blue);
   });
 
-  testWidgets('what comes while the picture is on its way, with nothing of '
-      'it shown yet, is shown as it is', (tester) async {
-    final waits = ValueNotifier(true);
-    addTearDown(waits.dispose);
+  testWidgets('🚨under a hand that never stops it goes with each picture as '
+      'it comes up', (tester) async {
+    final shown = shownFor(first, up: first);
+    await tester.pumpWidget(marks(red, shown));
 
-    await tester.pumpWidget(marks(blue, waits));
+    shown.value = (stands: second, up: first);
+    await tester.pumpWidget(marks(green, shown));
+    await bothShow(tester, red);
 
-    expect(await shownAt(tester, left), blue);
-    expect(await shownAt(tester, right), blue);
+    shown.value = (stands: third, up: second);
+    await tester.pumpWidget(marks(blue, shown));
+    await bothShow(tester, green, reason: 'the picture of the second is up');
 
-    await tester.pumpWidget(marks(red, waits));
-    expect(await shownAt(tester, left), blue, reason: 'shown, it is held');
-    expect(await shownAt(tester, right), blue, reason: 'shown, it is held');
+    shown.value = (stands: fourth, up: third);
+    await tester.pumpWidget(marks(red, shown));
+    await bothShow(tester, blue, reason: 'the picture of the third is up');
+
+    shown.value = (stands: fourth, up: fourth);
+    await tester.pump();
+    await bothShow(tester, red);
+    expect(kept(tester), 1, reason: 'no stand gone by is kept');
+  });
+
+  testWidgets('a frame passed over, its picture never up, is never shown', (
+    tester,
+  ) async {
+    final shown = shownFor(first, up: first);
+    await tester.pumpWidget(marks(red, shown));
+    shown.value = (stands: second, up: first);
+    await tester.pumpWidget(marks(green, shown));
+    shown.value = (stands: third, up: first);
+    await tester.pumpWidget(marks(blue, shown));
+    await bothShow(tester, red);
+
+    shown.value = (stands: third, up: third);
+    await tester.pump();
+    await bothShow(tester, blue);
+    expect(kept(tester), 1);
+  });
+
+  testWidgets('what stays the same from one stand to the next is shown for '
+      'both', (tester) async {
+    final shown = shownFor(first, up: first);
+    final same = marks(red, shown);
+    await tester.pumpWidget(same);
+    shown.value = (stands: second, up: first);
+    await tester.pumpWidget(same);
+    shown.value = (stands: third, up: second);
+    await tester.pumpWidget(marks(blue, shown));
+
+    await bothShow(tester, red, reason: 'the second was as the first');
+    shown.value = (stands: third, up: third);
+    await tester.pump();
+    await bothShow(tester, blue);
+  });
+
+  testWidgets('what comes while the picture is on its way comes with it', (
+    tester,
+  ) async {
+    const nothing = Color(0x00000000);
+    final shown = shownFor(second, up: first);
+
+    await tester.pumpWidget(marks(blue, shown));
+    await bothShow(tester, nothing);
+    shown.value = (stands: third, up: first);
+    await tester.pumpWidget(marks(red, shown));
+    await bothShow(tester, nothing);
+
+    shown.value = (stands: third, up: second);
+    await tester.pump();
+    await bothShow(tester, blue);
+    shown.value = (stands: third, up: third);
+    await tester.pump();
+    await bothShow(tester, red);
+    expect(kept(tester), 1);
   });
 
   testWidgets('what went while the picture was on its way is gone in the '
-      'frame the wait ends', (tester) async {
-    final waits = ValueNotifier(false);
-    addTearDown(waits.dispose);
-    await tester.pumpWidget(marks(red, waits));
-    waits.value = true;
-    await tester.pumpWidget(over(waits, const SizedBox.expand()));
+      'frame the picture is up', (tester) async {
+    final shown = shownFor(first, up: first);
+    await tester.pumpWidget(marks(red, shown));
+    shown.value = (stands: second, up: first);
+    await tester.pumpWidget(over(shown, const SizedBox.expand()));
     expect(await shownAt(tester, left), red, reason: '⛔premise: held');
 
-    waits.value = false;
+    shown.value = (stands: second, up: second);
     await tester.pump();
 
     expect(await shownAt(tester, left), const Color(0x00000000));
     expect(await shownAt(tester, right), const Color(0x00000000));
   });
 
-  testWidgets('a wait that ends asks the app for the frame that shows it', (
-    tester,
-  ) async {
-    final waits = ValueNotifier(true);
-    addTearDown(waits.dispose);
-    await tester.pumpWidget(marks(red, waits));
+  testWidgets('a picture that comes up asks the app for the frame that shows '
+      'it', (tester) async {
+    final shown = shownFor(second, up: first);
+    await tester.pumpWidget(marks(red, shown));
     expect(tester.binding.hasScheduledFrame, isFalse, reason: '⛔premise');
 
-    waits.value = false;
+    shown.value = (stands: second, up: second);
 
     expect(tester.binding.hasScheduledFrame, isTrue);
   });
 
-  testWidgets('another canvas to wait for is heard in the place of the one '
+  testWidgets('another canvas to go with is heard in the place of the one '
       'before', (tester) async {
-    final first = ValueNotifier(false);
-    final second = ValueNotifier(false);
-    addTearDown(first.dispose);
-    addTearDown(second.dispose);
-    await tester.pumpWidget(marks(red, first));
-    await tester.pumpWidget(marks(red, second));
+    final one = shownFor(first, up: first);
+    final other = shownFor(first, up: first);
+    await tester.pumpWidget(marks(red, one));
+    await tester.pumpWidget(marks(red, other));
 
-    second.value = true;
-    await tester.pumpWidget(marks(blue, second));
-    expect(await shownAt(tester, left), red);
+    other.value = (stands: second, up: first);
+    await tester.pumpWidget(marks(blue, other));
+    await bothShow(tester, red);
 
-    second.value = false;
+    other.value = (stands: second, up: second);
     await tester.pump();
-    expect(await shownAt(tester, left), blue);
+    await bothShow(tester, blue);
+  });
+
+  testWidgets('a frame of the app\'s that changes nothing of it lays nothing '
+      'of it again — standing, and while a picture is on its way', (
+    tester,
+  ) async {
+    final shown = shownFor(first, up: first);
+    Object? laid() {
+      final layer = tester
+          .renderObject(find.byType(ShownWithThePicture))
+          .debugLayer!;
+      // ignore: invalid_use_of_protected_member
+      return layer.engineLayer;
+    }
+
+    final standing = marks(red, shown);
+    await tester.pumpWidget(standing);
+    final stood = laid();
+    expect(stood, isNotNull);
+    tester.binding.scheduleFrame();
+    await tester.pump();
+    expect(laid(), same(stood));
+
+    shown.value = (stands: second, up: first);
+    await tester.pumpWidget(marks(blue, shown));
+    final waited = laid();
+    tester.binding.scheduleFrame();
+    await tester.pump();
+    expect(laid(), same(waited));
+  });
+
+  testWidgets('taken down while a picture is on its way, it goes quietly', (
+    tester,
+  ) async {
+    final shown = shownFor(first, up: first);
+    await tester.pumpWidget(marks(red, shown));
+    shown.value = (stands: second, up: first);
+    await tester.pumpWidget(marks(blue, shown));
+
+    await tester.pumpWidget(const SizedBox());
+    shown.value = (stands: second, up: second);
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
   });
 }

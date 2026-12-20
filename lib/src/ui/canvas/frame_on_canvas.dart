@@ -7,6 +7,11 @@ import '../told_outside_the_build.dart';
 /// told apart by identity alone (`PlayheadCursors.stand`).
 typedef CanvasStand = ({FrameOnCanvas canvas, Object stand});
 
+/// Where the playhead [stands], and the stand whose picture is [up] on the
+/// canvas — the same one where no picture is to come
+/// (`PlayheadCursors.shown`); told apart by identity.
+typedef StandShown = ({Object stands, Object up});
+
 /// The screen the canvas's frame is shown on, as what is drawn by the
 /// playhead asks of it ([FrameOnCanvas]).
 abstract interface class CanvasFrameScreen {

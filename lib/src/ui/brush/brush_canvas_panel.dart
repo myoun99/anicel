@@ -10,6 +10,8 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 import '../canvas/canvas_drag_in_flight.dart';
 import '../canvas/canvas_under_the_hand.dart';
 import '../canvas/shown_cels.dart';
+import '../canvas/frame_on_canvas.dart' show StandShown;
+import '../canvas/shown_with_the_picture.dart';
 import '../canvas/stroke_in_flight.dart';
 import '../canvas/view_hand.dart';
 import '../timeline/memo_token.dart'
@@ -372,6 +374,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.viewport,
     this.viewportController,
     this.onViewportChanged,
+    this.standShown,
     this.viewportOverlayBuilder,
     this.viewportControlsBuilder,
     this.viewportUnderlayBuilder,
@@ -773,6 +776,17 @@ class BrushCanvasPanel extends StatefulWidget {
   /// opens a list showing stale state (a register command still enabled
   /// for a file that has since joined the pool).
   final Object? bottomBarHostToken;
+
+  /// Where the playhead stands, and for which of its stands the canvas's
+  /// picture is up: what the tools lay over the canvas by the cel stood on
+  /// — the box at rest on its ink, its texts' boxes — is shown as it was
+  /// laid for that one ([ShownWithThePicture]). Null where no playhead moves
+  /// what the panel shows.
+  ///
+  /// ⛔Not asked for [viewportOverlayBuilder]'s and
+  /// [viewportControlsBuilder]'s: whoever builds those lays them so itself,
+  /// and a run's layer is shown as it is.
+  final ValueListenable<StandShown>? standShown;
 
   /// Optional layer stacked over the canvas inside the editor viewport,
   /// receiving the live viewport so it can transform canvas coordinates
@@ -2458,6 +2472,13 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     return _PanelBuild(this).build(context);
   }
 
+  /// [over], shown with the picture of the frame it is laid for, where a
+  /// playhead moves the picture ([BrushCanvasPanel.standShown]).
+  Widget _withThePicture(Widget over) => switch (widget.standShown) {
+    final shown? => ShownWithThePicture(shown: shown, child: over),
+    null => over,
+  };
+
   Positioned _idleSelectionAnts(CanvasSelectionRegion? idleSelection) {
     return Positioned.fill(
       key: const ValueKey<String>(
@@ -2530,7 +2551,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         admits: (_) => !_aRangeIsHeld,
         // What a lift takes up is heard here as well as at the panel's
         // build ([BrushCanvasPanel.transformCelsUnderfootChanges], F-564).
-        child: _heardInHand(_asideForTheContent(ListenableBuilder(
+        child: _heardInHand(_asideForTheContent(_withThePicture(ListenableBuilder(
         listenable: Listenable.merge([
           widget.transformCelsUnderfootChanges,
           _viewShownMoves,
@@ -2684,7 +2705,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
               antsTold: _antsTold,
             ),
         ),
-      )))),
+      ))))),
     );
   }
 

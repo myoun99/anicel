@@ -310,7 +310,7 @@ class _CanvasPanelText implements CelTextToolHost {
     // Keyed for the selection layer's reason ([_selectionLayer]).
     key: const ValueKey<String>('the-text-layers-place'),
     child: _state._heardInHand(
-      ListenableBuilder(
+      _state._withThePicture(ListenableBuilder(
         listenable: _state._viewShownMoves,
         builder: (context, _) => CelTextToolLayer(
           tool: tool,
@@ -326,7 +326,7 @@ class _CanvasPanelText implements CelTextToolHost {
           wearsItsCursor: _state.widget.toolCursorsEnabled,
           oneFingerAction: _state.widget.oneFingerAction,
         ),
-      ),
+      )),
     ),
   );
 }
