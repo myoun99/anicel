@@ -49,6 +49,7 @@ const kStoreLanguages = {
   'en': (appStore: 'en-US', more: 'All changes'),
   'fr': (appStore: 'fr-FR', more: 'Toutes les modifications'),
   'zhHans': (appStore: 'zh-Hans', more: '全部变化'),
+  'zhHant': (appStore: 'zh-Hant', more: '全部變更'),
 };
 
 /// The longest an item's own head may run before it is cut.

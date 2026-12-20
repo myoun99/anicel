@@ -34,6 +34,9 @@ void main() {
       'zh-hans-cn': {
         'baseListing': {'releaseNotes': 'old'},
       },
+      'zh-hant-tw': {
+        'baseListing': {'releaseNotes': 'old'},
+      },
       'de-de': {
         'baseListing': {'releaseNotes': 'kept'},
       },
@@ -73,7 +76,11 @@ void main() {
     final next = nextSubmission(
       cloned(),
       packages: const [],
-      notes: const {'en': 'New\n• Folders', 'zhHans': '新功能'},
+      notes: const {
+        'en': 'New\n• Folders',
+        'zhHans': '新功能',
+        'zhHant': '新增功能',
+      },
     );
     final listings = next['listings']! as Map;
     Map base(String code) => (listings[code] as Map)['baseListing'] as Map;
@@ -82,6 +89,7 @@ void main() {
       'releaseNotes': 'New\n• Folders',
     });
     expect(base('zh-hans-cn')['releaseNotes'], '新功能');
+    expect(base('zh-hant-tw')['releaseNotes'], '新增功能');
     expect(base('de-de')['releaseNotes'], 'kept');
     expect(next['id'], '1152921504621243680');
   });
