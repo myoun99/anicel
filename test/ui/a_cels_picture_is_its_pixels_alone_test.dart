@@ -185,12 +185,12 @@ void main() {
       session.projectSettings.showPaper(
         const ProjectBackground.color(0xFF00C000),
       );
-      session.layerSwitches.toggleLayerColor(const LayerId('a'));
+      session.layerColors.toggleLayerColor(const LayerId('a'));
       final cel = await celOf(session);
       expect(cel.rgbaAt(ink.x, ink.y), [0x3E, 0x8C, 0xEC, 255]);
       expect(cel.rgbaAt(clear.x, clear.y), [0, 0xC0, 0, 255]);
 
-      session.layerSwitches.toggleLayerColor(const LayerId('a'));
+      session.layerColors.toggleLayerColor(const LayerId('a'));
       expect(
         (await celOf(session)).rgbaAt(ink.x, ink.y),
         [0, 0, 0, 255],

@@ -223,7 +223,7 @@ void main() {
     ),
     'the colour it shows in': (
       write: (session, row) =>
-          session.layerSwitches.toggleLayerColor(row),
+          session.layerColors.toggleLayerColor(row),
       read: (row) => row.layerColor,
       written: const LayerColorSettings().first,
     ),

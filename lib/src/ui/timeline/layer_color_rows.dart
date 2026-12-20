@@ -48,7 +48,7 @@ class LayerColorRows {
       icon: editorActionIcon(EditorActionIds.layerColorToggle),
       checked:
           pressed != null &&
-          session.layerSwitches.isLayerInItsColor(
+          session.layerColors.isLayerInItsColor(
             session.rowSelectionVerbs.layerActedOn(pressed),
           ),
       enabled: pressed != null,

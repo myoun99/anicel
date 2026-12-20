@@ -194,15 +194,15 @@ class SessionRowButtonPresses {
         valueOf: (id) => _ifRow(
           id,
           (layer) => layer.kind.takesLayerColor,
-          session.layerSwitches.isLayerInItsColor,
+          session.layerColors.isLayerInItsColor,
         ),
-        flip: session.layerSwitches.toggleLayerColor,
+        flip: session.layerColors.toggleLayerColor,
         description: 'Toggle layer color',
       );
 
   /// The rows shown in a colour its window's wheel passes, not written.
   void previewColor(LayerId pressed, {int? main, int? sub}) =>
-      session.layerSwitches.previewLayersColor(
+      session.layerColors.previewLayersColor(
         session.rowSelectionVerbs.layersActedOnBy(pressed),
         main: main,
         sub: sub,
@@ -213,10 +213,10 @@ class SessionRowButtonPresses {
   void pickColor(LayerId pressed, {int? main, int? sub}) {
     session.rowSelectionVerbs.pickAcross(
       pressed,
-      (id) => session.layerSwitches.pickLayerColor(id, main: main, sub: sub),
+      (id) => session.layerColors.pickLayerColor(id, main: main, sub: sub),
       description: 'Set layer color',
     );
-    session.layerSwitches.endLayerColorPreview();
+    session.layerColors.endLayerColorPreview();
   }
 
   void pickBlendMode(LayerId pressed, LayerBlendMode mode) =>

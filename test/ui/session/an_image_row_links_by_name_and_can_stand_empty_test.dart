@@ -783,7 +783,7 @@ void main() {
       final (:s, :cut1, :row1, :cut2, :row2) = linked();
       final entries = s.historyManager.undoCount;
 
-      switchesOf(s).toggleLayerColor(row2);
+      s.layerColors.toggleLayerColor(row2);
 
       final shown = rowIn(s, cut2, row2).layerColor;
       expect(shown, isNotNull);

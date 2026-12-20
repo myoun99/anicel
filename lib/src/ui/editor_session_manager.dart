@@ -225,6 +225,7 @@ import 'session/track_axis_walk.dart';
 import 'session/standing.dart';
 import 'session/cut_move_drag.dart';
 import 'session/trimmed_pieces.dart';
+import 'session/layer_color_verbs.dart';
 import 'session/layer_switch_verbs.dart';
 import 'session/editing_canvas.dart';
 import 'track_effect_paint_policy.dart' show trackEffectsAt;
@@ -2981,7 +2982,10 @@ class EditorSessionManager extends ChangeNotifier
   late final FoldersAndAttachments folders = FoldersAndAttachments(project: this, selection: this, changes: this, controllers: activeCutControllers, layerIds: layerIds, activeCut: _activeCutEdits, handOffOnFolderFold: standing.handOffCurrentRowOnFolderFold, keepStandingShown: standing.keepStandingShown, layerVerbs: layerVerbs);
 
   // The layer switches (Round 6): eye, mute, audio, blend mode, target kind.
-  late final LayerSwitchVerbs layerSwitches = LayerSwitchVerbs(project: this, selection: this, changes: this, frameIds: this, controllers: activeCutControllers, solo: visibilitySolo, dragPreview: dragPreview);
+  late final LayerSwitchVerbs layerSwitches = LayerSwitchVerbs(project: this, selection: this, changes: this, frameIds: this, controllers: activeCutControllers, solo: visibilitySolo);
+
+  // The one colour a row shows in: its switch, its colours, their preview.
+  late final LayerColorVerbs layerColors = LayerColorVerbs(project: this, changes: this, controllers: activeCutControllers, dragPreview: dragPreview);
 
   /// AUDIO-PRO R3: mid-run schedule refresh, fired by the history
   /// listener — every mix switch is an edit and undoes (mute, the Total,

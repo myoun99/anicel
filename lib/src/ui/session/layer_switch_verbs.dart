@@ -1,13 +1,9 @@
-import 'package:flutter/foundation.dart' show ValueNotifier;
-
 import '../../services/editing/default_layer_helpers.dart';
 import '../../models/attached_layer_resolve.dart' show groupFoldOpen;
 import '../../models/attached_placement.dart';
 import '../../models/cut.dart';
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
-import '../../models/layer_color.dart';
-import '../../models/layer_color_settings.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_kind_choices.dart' show canTurnInto;
@@ -20,7 +16,6 @@ import '../../services/commands/update_layer_clip_command.dart';
 import '../../services/commands/update_layer_matte_command.dart';
 import '../../services/commands/update_layer_timesheet_command.dart';
 
-import '../../services/cut_frame_composite_plan.dart' show layerColorShownBy;
 import '../../services/project_lookup.dart'
     show
         cutWritingRow,
@@ -29,8 +24,6 @@ import '../../services/project_lookup.dart'
         rowTwirlsOf,
         stackWritingRow;
 import '../timeline/layer_label_controls.dart' show layerKindShowsBlendControl;
-import '../timeline/timeline_drag_preview.dart'
-    show LayerColorPreview, TimelineDragPreview;
 import 'active_cut_controllers.dart';
 import 'row_sweep.dart';
 import 'session_roles.dart';
@@ -53,14 +46,12 @@ class LayerSwitchVerbs {
     required FrameIds frameIds,
     required ActiveCutControllers controllers,
     required VisibilitySolo solo,
-    required ValueNotifier<TimelineDragPreview?> dragPreview,
   }) : _project = project,
        _selection = selection,
        _changes = changes,
        _frameIds = frameIds,
        _controllers = controllers,
-       _solo = solo,
-       _dragPreview = dragPreview;
+       _solo = solo;
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
@@ -68,10 +59,6 @@ class LayerSwitchVerbs {
   final FrameIds _frameIds;
   final ActiveCutControllers _controllers;
   final VisibilitySolo _solo;
-
-  /// The session's preview channel, where a colour window's rows ride while
-  /// it is open ([LayerColorPreview]).
-  final ValueNotifier<TimelineDragPreview?> _dragPreview;
 
   void toggleLayerVisibility(LayerId layerId) => _setEyesByHand(
     endsTheSolo: _rowAnywhere(layerId).kind.hasPictureEye,
@@ -196,79 +183,6 @@ class LayerSwitchVerbs {
       );
       _changes.notifyChanged();
     }
-  }
-
-  /// Whether [layerId]'s row shows in one colour RIGHT NOW — a LIVE read,
-  /// for [isLayerOnTimesheet]'s reason.
-  bool isLayerInItsColor(LayerId layerId) =>
-      layerColorShownBy(_rowAnywhere(layerId)) != null;
-
-  /// Shows [layerId]'s row in its one colour, or as drawn again — one undo
-  /// step. The colours it was given are kept while it is off; a row never
-  /// given any takes the first ones ([LayerColorSettings.first]). Passed by
-  /// for a row that takes none ([LayerKind.takesLayerColor]).
-  void toggleLayerColor(LayerId layerId) {
-    final row = _rowAnywhere(layerId);
-    if (!row.kind.takesLayerColor) {
-      return;
-    }
-    final color = row.layerColor;
-    _writeLayerColor(
-      layerId,
-      color?.copyWith(isOn: !color.isOn) ??
-          LayerColorSettings.settings.value.first,
-    );
-  }
-
-  /// Gives [layerId]'s row a colour to show in — black's [main], white's
-  /// [sub], each kept where none is picked — and shows it in it: a colour
-  /// picked for a row that shows as drawn would change nothing to look at.
-  /// Passed by for a row that takes none ([LayerKind.takesLayerColor]).
-  void pickLayerColor(LayerId layerId, {int? main, int? sub}) {
-    final row = _rowAnywhere(layerId);
-    final picked = _colorPickedFor(row, main: main, sub: sub);
-    if (picked != null && picked != row.layerColor) {
-      _writeLayerColor(layerId, picked);
-    }
-  }
-
-  /// [layerIds]' rows SHOWN as [pickLayerColor] would leave them, writing
-  /// nothing — a colour the window's wheel passes ([LayerColorPreview]). Let
-  /// go by [endLayerColorPreview].
-  void previewLayersColor(Iterable<LayerId> layerIds, {int? main, int? sub}) {
-    final rows = layerIds.map(_rowAnywhere);
-    _dragPreview.value = LayerColorPreview(
-      rows: {
-        for (final row in rows)
-          if (_colorPickedFor(row, main: main, sub: sub) case final picked?)
-            row.id: row.copyWith(layerColor: picked),
-      },
-    );
-  }
-
-  void endLayerColorPreview() {
-    if (_dragPreview.value is LayerColorPreview) {
-      _dragPreview.value = null;
-    }
-  }
-
-  /// What [row] shows in with [main] or [sub] picked for it; null for a row
-  /// that takes no colour.
-  LayerColor? _colorPickedFor(Layer row, {int? main, int? sub}) =>
-      row.kind.takesLayerColor
-      ? (row.layerColor ?? LayerColorSettings.settings.value.first).copyWith(
-          main: main,
-          sub: sub,
-          isOn: true,
-        )
-      : null;
-
-  void _writeLayerColor(LayerId layerId, LayerColor color) {
-    _controllers.layerController.setLayerColor(
-      layerId: layerId,
-      layerColor: color,
-    );
-    _changes.notifyChanged();
   }
 
   /// Shows or hides every layer of the active cut — but the camera, whose

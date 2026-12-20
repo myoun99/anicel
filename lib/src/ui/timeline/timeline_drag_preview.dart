@@ -638,7 +638,7 @@ class StagePlanesPreview extends TimelineDragPreview {
 /// (a-row-shows-in-one-colour): a pick there is ONE operation, as the stage
 /// planes' windows are ([StagePlanesPreview]) — every colour its wheel
 /// passes is shown here, and the one it rests on is written once it closes,
-/// one undo (`LayerSwitchVerbs.previewLayersColor`).
+/// one undo (`LayerColorVerbs.previewLayersColor`).
 class LayerColorPreview extends TimelineDragPreview {
   const LayerColorPreview({required this.rows});
 

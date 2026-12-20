@@ -474,7 +474,7 @@ final List<_Button> _buttons = [
   (
     name: 'layer colour',
     press: (p, id) => p.toggleColor(id),
-    read: (r, id) => r.s.layerSwitches.isLayerInItsColor(id),
+    read: (r, id) => r.s.layerColors.isLayerInItsColor(id),
     undoes: true,
   ),
   (

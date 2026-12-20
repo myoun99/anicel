@@ -427,7 +427,7 @@ void main() {
     ) async {
       final s = await pumpApp(tester);
       final row = s.activeLayerId!;
-      s.layerSwitches.pickLayerColor(row, main: red);
+      s.layerColors.pickLayerColor(row, main: red);
       await tester.pumpAndSettle();
       PanelFlyoutItem keep() => flyoutRowsOf([
         listed(tester, s),
@@ -549,7 +549,7 @@ void main() {
         'in, whose save keeps the colours the row shows in; so does its key '
         '— with a row that takes no colour stood on too', (tester) async {
       final s = await pumpApp(tester);
-      s.layerSwitches.pickLayerColor(s.activeLayerId!, main: red);
+      s.layerColors.pickLayerColor(s.activeLayerId!, main: red);
       await tester.pumpAndSettle();
       final window = find.byKey(
         const ValueKey<String>('layer-color-preset-window'),
@@ -602,7 +602,7 @@ void main() {
       pixelsPerFrame: 12,
     );
     const conte = LayerId('cut-1-conte');
-    s.layerSwitches.pickLayerColor(conte, main: red);
+    s.layerColors.pickLayerColor(conte, main: red);
     s.selectCut(const CutId('cut-2'));
     await tester.pumpAndSettle();
     expect(s.activeCutId, const CutId('cut-2'), reason: '⛔premise');
@@ -638,7 +638,7 @@ void main() {
     addTearDown(s.dispose);
     final a = theOnlyOf(s, LayerKind.animation);
     final camera = theOnlyOf(s, LayerKind.camera);
-    s.layerSwitches.previewLayersColor([a, camera], main: red);
+    s.layerColors.previewLayersColor([a, camera], main: red);
     final shown = s.dragPreview.value;
     expect(
       timelineDragPreviewLayerFor(shown, a)!.layerColor,
@@ -657,11 +657,11 @@ void main() {
       const LayerColor(main: red),
       reason: 'the project views read it as the canvas does',
     );
-    s.layerSwitches.previewLayersColor([a, camera], main: red);
+    s.layerColors.previewLayersColor([a, camera], main: red);
     expect(s.dragPreview.value, shown);
-    s.layerSwitches.previewLayersColor([a], sub: red);
+    s.layerColors.previewLayersColor([a], sub: red);
     expect(s.dragPreview.value, isNot(shown));
-    s.layerSwitches.endLayerColorPreview();
+    s.layerColors.endLayerColorPreview();
     expect(s.dragPreview.value, isNull);
   });
 }
