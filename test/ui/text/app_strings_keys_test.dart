@@ -1129,6 +1129,7 @@ void main() {
     'brHardness': (s) => s.brHardness,
     'stepUp': (s) => s.stepUp,
     'stepDown': (s) => s.stepDown,
+    'stepsFollowToolSizes': (s) => s.stepsFollowToolSizes,
     'brEdgeNone': (s) => s.brEdgeNone,
     'brSpacing': (s) => s.brSpacing,
     'brAngle': (s) => s.brAngle,

@@ -2507,6 +2507,11 @@ enum AppStrings {
   String get brHardness => _s('brHardness');
   String get stepUp => _s('stepUp');
   String get stepDown => _s('stepDown');
+
+  /// What the brush size's ± go by, under their own words (🗣️the-size-steps-
+  /// say-what-they-follow, 유저 2026-12-20).
+  String get stepsFollowToolSizes =>
+      _s('stepsFollowToolSizesTemplate').replaceAll('{panel}', panelToolSize);
   String get brEdgeNone => _s('brEdgeNone');
   String get brSpacing => _s('brSpacing');
   String get brAngle => _s('brAngle');
@@ -4332,6 +4337,7 @@ enum AppStrings {
     'brHardness': 'Hardness',
     'stepUp': 'Step up',
     'stepDown': 'Step down',
+    'stepsFollowToolSizesTemplate': 'Follows the sizes in the {panel} panel.',
     'brEdgeNone': 'None',
     'brSpacing': 'Spacing',
     'brAngle': 'Angle',
@@ -6561,6 +6567,7 @@ enum AppStrings {
     'brHardness': '硬さ',
     'stepUp': '1目盛り上げる',
     'stepDown': '1目盛り下げる',
+    'stepsFollowToolSizesTemplate': '{panel}パネルにあるサイズの順に変わります。',
     'brEdgeNone': 'なし',
     'brSpacing': '間隔',
     'brAngle': '角度',
@@ -8934,6 +8941,7 @@ enum AppStrings {
     'brHardness': '경도',
     'stepUp': '한 걸음 올리기',
     'stepDown': '한 걸음 내리기',
+    'stepsFollowToolSizesTemplate': '{panel} 패널에 있는 크기 순서를 따릅니다.',
     'brEdgeNone': '없음',
     'brSpacing': '간격',
     'brAngle': '각도',
@@ -11506,6 +11514,7 @@ enum AppStrings {
     'brHardness': 'Dureté',
     'stepUp': 'Monter d’un cran',
     'stepDown': 'Baisser d’un cran',
+    'stepsFollowToolSizesTemplate': 'Suit les tailles du panneau {panel}.',
     'brEdgeNone': 'Aucun',
     'brSpacing': 'Espacement',
     'brAngle': 'Angle',
@@ -13823,6 +13832,7 @@ enum AppStrings {
     'brHardness': '硬度',
     'stepUp': '增加一级',
     'stepDown': '减少一级',
+    'stepsFollowToolSizesTemplate': '按“{panel}”面板中的大小依次变化。',
     'brEdgeNone': '无',
     'brSpacing': '间距',
     'brAngle': '角度',

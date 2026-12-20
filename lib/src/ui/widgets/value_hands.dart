@@ -37,6 +37,7 @@ class ValueSteps extends StatelessWidget {
     required this.height,
     required this.enabled,
     required this.onStep,
+    this.follows,
     this.axis = Axis.horizontal,
   });
 
@@ -48,6 +49,14 @@ class ValueSteps extends StatelessWidget {
   final double height;
   final bool enabled;
   final ValueChanged<int> onStep;
+
+  /// What a step goes by, in a sentence of its host's — the second line of
+  /// the tooltips; null where a step is the bar's own notch.
+  ///
+  /// 🗣️the-size-steps-say-what-they-follow (유저 2026-12-20): 「한걸음
+  /// 올리기/내리기 버튼은 호버시 툴팁에 추가로 툴 사이즈 패널의 기준을
+  /// 따릅니다 이런식으로 적자. 기준을 모르겠다는 의견이 있었어」.
+  final String? follows;
 
   /// Which way the value runs. A stood value (the canvas's brush pill,
   /// I-34) has the pair UNDER it, turned with it: − then +, side by side,
@@ -107,9 +116,13 @@ class ValueSteps extends StatelessWidget {
     final stood = axis == Axis.vertical;
     return AppIconButton(
       keyValue: '$keyPrefix-${direction > 0 ? 'up' : 'down'}',
-      tooltip: direction > 0
-          ? AppText.strings.stepUp
-          : AppText.strings.stepDown,
+      tooltip: [
+        if (direction > 0)
+          AppText.strings.stepUp
+        else
+          AppText.strings.stepDown,
+        ?follows,
+      ].join('\n'),
       size: AppIconButtonBox(
         width: stood ? half : width,
         height: stood ? width : half,

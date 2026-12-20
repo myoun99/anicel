@@ -11,6 +11,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 
@@ -307,6 +308,35 @@ void main() {
     await tester.sendEventToBinding(pointer.scroll(const Offset(0, 20)));
     await tester.pump();
     expect(value, 10, reason: 'one wheel notch is the − — the same step');
+  });
+
+  testWidgets('a bar whose stops are somebody\'s says whose, under each of '
+      'its ±\'s own words — and a bar that steps its own notch says its own '
+      'words alone', (tester) async {
+    for (final (stops, follow) in const [
+      ([2.0, 5.0], 'Follows the rack.'),
+      (null, null),
+    ]) {
+      await pump(
+        tester,
+        FieldSlider(
+          value: 5,
+          min: 1,
+          max: 20,
+          label: 'Size',
+          stops: stops,
+          stopsFollow: follow,
+          onChanged: (_) {},
+        ),
+      );
+      final words = AppText.strings;
+      for (final (cell, own) in [(up, words.stepUp), (down, words.stepDown)]) {
+        expect(
+          tester.appIconButton(cell).tooltip,
+          follow == null ? own : '$own\n$follow',
+        );
+      }
+    }
   });
 
   testWidgets('a stop past the bar\'s range lands on its end, as a step '

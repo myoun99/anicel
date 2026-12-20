@@ -12,6 +12,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/brush_value_group.dart';
 import 'package:anicel/src/ui/canvas/canvas_capsule.dart';
@@ -100,6 +101,43 @@ void main() {
       expect(tester.getSize(readout(side)).width, 35, reason: side);
     }
   });
+
+  // 🗣️the-size-steps-say-what-they-follow (유저 2026-12-20): 「한걸음
+  // 올리기/내리기 버튼은 호버시 툴팁에 추가로 툴 사이즈 패널의 기준을
+  // 따릅니다 이런식으로」.
+  for (final (language, follows) in const [
+    (AppLanguage.en, 'Follows the sizes in the Tool size panel.'),
+    (AppLanguage.ja, 'ツールサイズパネルにあるサイズの順に変わります。'),
+    (AppLanguage.ko, '툴 사이즈 패널에 있는 크기 순서를 따릅니다.'),
+    (AppLanguage.fr, 'Suit les tailles du panneau Taille de l\'outil.'),
+    (AppLanguage.zhHans, '按“工具大小”面板中的大小依次变化。'),
+  ]) {
+    testWidgets('the size\'s ± say the rack they follow under their own '
+        'words, and the opacity\'s say their own alone — in '
+        '${language.name}', (tester) async {
+      AppText.settings.value = AppLanguageSettings(programLanguage: language);
+      addTearDown(() => AppText.settings.value = const AppLanguageSettings());
+      await pumpPill(tester);
+      final words = AppText.strings;
+      for (final (way, own) in [
+        ('up', words.stepUp),
+        ('down', words.stepDown),
+      ]) {
+        String said(String side) => tester
+            .appIconButton(
+              find.descendant(
+                of: bar(side),
+                matching: find.byKey(
+                  ValueKey<String>('field-slider-step-$way'),
+                ),
+              ),
+            )
+            .tooltip;
+        expect(said('size'), '$own\n$follows');
+        expect(said('opacity'), own);
+      }
+    });
+  }
 
   testWidgets('the pill\'s bars write nothing and wear no pencil — their ± '
       'stay — and their numbers stand in readouts, the size without its px '
