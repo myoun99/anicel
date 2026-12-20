@@ -31,6 +31,14 @@ const double _rotationTolerance = 0.04;
 /// 0.00002px.
 const double _nearerBy = 1 / 100;
 
+/// The last digit a timesheet writes a lane in — Clip Studio and the Toei
+/// both write tenths: of a pixel, of a degree, of a hundredth of the
+/// frame's size — by which a stop is told from a slow move's frames, alike
+/// only because the file rounds them ([_LaneKeys._stood]).
+const double _pointDigit = 0.1;
+const double _scaleDigit = 1e-3;
+const double _rotationDigit = 0.1;
+
 /// The frames a transform's lanes are keyed on, each its own — as After
 /// Effects keys them apart and as the files an import reads key them
 /// (I-89 ⑦).
@@ -157,13 +165,17 @@ final class _TransformLane<T> {
   const _TransformLane(
     this.space,
     this.miss,
-    this.tolerance, {
+    this.tolerance,
+    this.digit, {
     this.bentWays,
   });
 
   final KeyValueSpace<T> space;
   final double Function(T played, T shown) miss;
   final double tolerance;
+
+  /// The last digit of it a file may be rounded to ([_pointDigit]).
+  final double digit;
 
   /// The ways from the value at one index of the file's values to the
   /// value at another that bend nearest the ones between, on their frames
@@ -191,6 +203,7 @@ const _anchorLane = _TransformLane<CanvasPoint>(
   pathKeySpace,
   _pointMiss,
   _pointTolerance,
+  _pointDigit,
   bentWays: _bentWays,
 );
 
@@ -198,6 +211,7 @@ const _positionLane = _TransformLane<CanvasPoint>(
   pathKeySpace,
   _pointMiss,
   _pointTolerance,
+  _pointDigit,
   bentWays: _bentWays,
 );
 
@@ -205,12 +219,14 @@ const _scaleLane = _TransformLane<CanvasPoint>(
   pointKeySpace,
   _pointMiss,
   _scaleTolerance,
+  _scaleDigit,
 );
 
 final _rotationLane = _TransformLane<double>(
   doubleKeySpace,
   (played, shown) => (played - shown).abs(),
   _rotationTolerance,
+  _rotationDigit,
 );
 
 /// How a way between two keys goes: the side it leaves the one by and the
@@ -244,6 +260,53 @@ final class _LaneKeys<T> {
   final List<int> frames;
   final List<T> values;
   final _TransformLane<T> lane;
+
+  /// The stand each index of one is in, by its first index and its last:
+  /// three frames or more in turn that the file shows alike, come to or
+  /// left by a step that is none of a slow move's ([_slowestStep]).
+  ///
+  /// 🚨WHERE THE FILE STANDS STILL, WHAT IS KEYED DOES — a way plays such a
+  /// frame as the file shows it, not within the pixel an ease may miss by,
+  /// and a key stands where the camera came to rest (card
+  /// `a-held-camera-read-from-a-sheet-stays-still`): Clip Studio's pan,
+  /// stopped for the last six frames of its instruction, came in as one way
+  /// bent over the stop as well, swaying 0.085px on it — a camera that
+  /// stands, another picture on every frame.
+  late final Map<int, (int, int)> _stood = {
+    for (final (from, to) in _alike())
+      if (to - from >= 2 &&
+          math.max(_stepInto(from), _stepInto(to + 1)) >
+              _slowestStep(to - from + 1))
+        for (var index = from; index <= to; index += 1) index: (from, to),
+  };
+
+  /// The longest step a move that never stops can take beside [alike]
+  /// frames the file rounds to one value: one that turns on the middle one
+  /// has gone a digit by the last of them — as the square of the frames —
+  /// and what the step itself is rounded by comes on top.
+  ///
+  /// ⚠️Taken for stops, such frames were keys nobody needs: a pan of 10px
+  /// over 144 frames came in on seven, not two (유저 2026-11-17: 「필요한
+  /// 키만으로」).
+  double _slowestStep(int alike) =>
+      lane.digit * (1 + 4 * alike / ((alike - 1) * (alike - 1)));
+
+  /// The runs of [values] alike, by their first index and their last.
+  Iterable<(int, int)> _alike() sync* {
+    var from = 0;
+    for (var index = 1; index <= values.length; index += 1) {
+      if (index == values.length || values[index] != values[from]) {
+        yield (from, index - 1);
+        from = index;
+      }
+    }
+  }
+
+  /// How far the file moves to [index] from the one before it — nowhere at
+  /// either end of it.
+  double _stepInto(int index) => index > 0 && index < values.length
+      ? lane.miss(values[index], values[index - 1])
+      : 0;
 
   /// The index of each key, the sides the ways either side give it, and
   /// the handles a bent way leaves it by ([_ahead]) or reaches it by.
@@ -337,6 +400,11 @@ final class _LaneKeys<T> {
         _lay(at, to, whole);
         return;
       }
+      if (_stood[at] case (_, final left) when left > at && left < to) {
+        _lay(at, left, _straight);
+        at = left;
+        continue;
+      }
       var reach = at + 1;
       var carried = _straight;
       var short = to;
@@ -412,6 +480,7 @@ final class _LaneKeys<T> {
   /// How far [way] from index [from] to [to] plays from the file on the
   /// frame between where it is the farthest — read the way the app plays a
   /// lane ([PropertyTrack.resolveAt]), so what is measured is what is seen.
+  /// Endlessly far where it moves on a frame the file stands on ([_stood]).
   double _worstMiss(int from, int to, _Way way) {
     final bend = way.bend;
     final track = PropertyTrack<T>(
@@ -439,7 +508,11 @@ final class _LaneKeys<T> {
         orElse: () => values[index],
         space: lane.space,
       );
-      worst = math.max(worst, lane.miss(played, values[index]));
+      final miss = lane.miss(played, values[index]);
+      if (miss > 0 && _stood.containsKey(index)) {
+        return double.infinity;
+      }
+      worst = math.max(worst, miss);
     }
     return worst;
   }

@@ -312,6 +312,40 @@ void main() {
     expect(apart.camera!.track.position.keys.keys, [0, 12, 24, 36]);
   });
 
+  // Clip Studio EX 3.0.0's own numbers of a pan that stops six frames before
+  // its instruction does (card a-held-camera-read-from-a-sheet-stays-still):
+  // one way was laid over the pan and the stop, and swayed over the stop.
+  test('🎯a camera that stops before its instruction does stands still from '
+      'there — and the stop is a key', () {
+    const written = [
+      (476.0, 350.5, 125.0, 15.0),
+      (486.9, 357.1, 131.2, 18.7),
+      (497.2, 363.3, 137.0, 22.2),
+      (506.3, 368.7, 142.2, 25.3),
+      (513.5, 373.1, 146.3, 27.8),
+      (518.3, 376.0, 149.0, 29.4),
+      (520.0, 377.0, 150.0, 30.0),
+      (520.0, 377.0, 150.0, 30.0),
+      (520.0, 377.0, 150.0, 30.0),
+      (520.0, 377.0, 150.0, 30.0),
+      (520.0, 377.0, 150.0, 30.0),
+      (520.0, 377.0, 150.0, 30.0),
+    ];
+    final camera = read([
+      work('PAN', start: 6, length: 12, camera: [
+        for (final (x, y, scale, rotation) in written)
+          at(x, y, scale: scale, rotation: rotation),
+      ]),
+    ]).camera!;
+    expect(
+      {for (var frame = 12; frame <= 17; frame += 1) poseOn(camera, frame)},
+      hasLength(1),
+      reason: 'the file stands still on all six',
+    );
+    expect(poseOn(camera, 15).center, CanvasPoint(x: 520, y: 377));
+    expect(camera.track.position.keys.keys, [6, 12, 17]);
+  });
+
   test('🎯a camera that already plays the sheet is kept, its keys as they are', () {
     final own = read([work('PAN', camera: pan)]).camera!
         .withKeyframe(40, CameraPose(center: CanvasPoint(x: 90, y: 90)));
