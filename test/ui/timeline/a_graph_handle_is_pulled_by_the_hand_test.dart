@@ -295,12 +295,28 @@ void main() {
       };
 
       // The high values' way: up the timeline's, right across the sheet's.
+      // And a speed graph's all the way in to its key: its line runs as
+      // high as a handle that reaches some way along it, and turns before
+      // that beside one that reaches hardly at all.
+      final stood = _handleOf(tester, grid);
+      final inward = switch (mode) {
+        LaneGraphMode.value => 0.0,
+        LaneGraphMode.speed =>
+          sheet ? stood.key.dy - stood.at.dy : stood.key.dx - stood.at.dx,
+      };
       await _pull(
         tester,
         grid,
-        sheet ? Offset(4 * depth, 0) : Offset(0, -4 * depth),
+        sheet ? Offset(4 * depth, inward) : Offset(inward, -4 * depth),
       );
       final pulled = _leaving(s) as EaseSide;
+      if (mode == LaneGraphMode.speed) {
+        expect(
+          pulled.influence,
+          EaseSide.leastInfluence,
+          reason: '⛔전제: in to its key',
+        );
+      }
       // A speed graph runs to its line's fastest, about twice its even
       // speed: four boxes of it.
       expect(
@@ -318,7 +334,7 @@ void main() {
       );
       expect(painter.handleAt(out.at, box.size)?.frame, 0);
 
-      // Back on its key's level: as it stood.
+      // Back on its key's level, as far along as it was: as it stood.
       await _pull(tester, grid, switch (mode) {
         LaneGraphMode.value =>
           sheet
@@ -326,8 +342,14 @@ void main() {
               : Offset(0, out.key.dy - out.at.dy),
         LaneGraphMode.speed =>
           sheet
-              ? Offset(out.across.from - out.at.dx, 0)
-              : Offset(0, out.across.from - out.at.dy),
+              ? Offset(
+                  out.across.from - out.at.dx,
+                  stood.at.dy - out.at.dy,
+                )
+              : Offset(
+                  stood.at.dx - out.at.dx,
+                  out.across.from - out.at.dy,
+                ),
       });
       final back = _leaving(s) as EaseSide;
       expect(back.speed, closeTo(0, 1e-6));
