@@ -129,22 +129,31 @@ void main() {
     expectShares(slots(4, frames: 11, edges: [3, 4]), [
       (0, 3), (4, 7 / 3), (4 + 7 / 3, 7 / 3), (4 + 14 / 3, 7 / 3),
     ], reason: 'no middle lies on the fourth frame');
-    expectShares(
-      slots(
-        4,
-        frames: 11,
-        edges: [-3, 0, 1, 11, 20],
-        spacing: const SeDialogueSpacing(offset: 1),
-      ),
-      [(1, 2.5), (3.5, 2.5), (6, 2.5), (8.5, 2.5)],
-      reason: 'the frames the glyphs share end on these, or never reach '
-          'them',
-    );
-    expect(
-      slots(3, edges: [4]),
-      slots(3),
-      reason: 'glyphs whose koma all fit stand on them, cut or no cut',
-    );
+    for (final (edges, reason) in const [
+      ([-3, 0], 'before the offset'),
+      ([1], 'where they start'),
+      ([11], 'where the block ends'),
+      ([20], 'past the block'),
+    ]) {
+      expectShares(
+        slots(
+          4,
+          frames: 11,
+          edges: edges,
+          spacing: const SeDialogueSpacing(offset: 1),
+        ),
+        [(1, 2.5), (3.5, 2.5), (6, 2.5), (8.5, 2.5)],
+        reason: reason,
+      );
+    }
+    for (final count in [3, 4]) {
+      expect(
+        slots(count, edges: [4]),
+        slots(count),
+        reason: 'glyphs whose koma all fit — the last of them to the end '
+            '— stand on them, cut or no cut',
+      );
+    }
   });
 
   test('an offset past the block stands on its last frame', () {
