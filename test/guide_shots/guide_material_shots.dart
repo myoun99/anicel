@@ -10,6 +10,14 @@
 // page 「LO인 상태의 프로젝트에 수정작업의 그림을 타임라인에 불러와서 배치.
 // 어태치레이어같은거 활용하면서」.
 //
+// 🗣️유저 2026-12-20 (the-work-pages-lean-on-sync-attach-rows), having read
+// the first two: 「어태치 싱크 레이어 만들어서 거기에 그림 옮기도록 …
+// 기본적으로는 싱크레이어 활용이야. 6 수정보며 원화도 똑같아. 싱크레이어
+// 만들어서 원화라벨두고 1,2,3 그린 상태까지. 수정작업은 기본적으로 파일전달은
+// 폴더야 … 기본적으로는 타임시트도 png나 psd등 사진파일이라서 … 연출은
+// 타임시트 수정안하면 시트는 출력안해」. ↩️The corrections rode A as a free
+// row timed by hand, and the keys went on a row of their own.
+//
 // ⛔What a step moves, attaches, times or names is asked afterwards whether
 // it did (`_must`): no picture is taken of a page the app does not follow.
 import 'dart:io';
@@ -21,6 +29,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/models/attached_mode.dart';
+import 'package:anicel/src/models/export_cel_kind.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -35,6 +45,7 @@ import 'package:anicel/src/ui/widgets/app_window.dart' show AppWindow;
 
 import '../helpers/home_page_probes.dart' show tapToolbarButton;
 import '../helpers/named_finders.dart';
+import '../helpers/rail_group_button.dart';
 import '../helpers/wait_window.dart';
 import '../ui/timeline/timeline_row_chrome_probe.dart';
 import 'guide_shots.dart';
@@ -58,6 +69,15 @@ final _ball = [
 /// The drawings the director corrects, by their numbers.
 const _corrected = [3, 6];
 
+/// The keys drawn by the time the key page's picture is taken.
+const _keyed = [1, 2, 3];
+
+/// How long each of the bench's drawings is held.
+const _benchHold = 12;
+
+/// The timesheet that comes in the cut folder, a picture as the rest are.
+const _sheetPicture = '_012_ts';
+
 const _layoutInk = Color(0xFF222222);
 const _correctionInk = Color(0xFFE0562F);
 
@@ -67,12 +87,12 @@ Future<String> _picture(
   WidgetTester tester,
   String folder,
   String name,
-  void Function(Canvas canvas, Size size) draw,
-) async {
+  void Function(Canvas canvas, Size size) draw, {
+  Size size = const Size(1920, 1080),
+}) async {
   final path = '${scratch.path}/$folder/$name.png';
   await tester.runAsync(() async {
     Directory('${scratch.path}/$folder').createSync(recursive: true);
-    const size = Size(1920, 1080);
     final recorder = ui.PictureRecorder();
     draw(Canvas(recorder), size);
     final image = await recorder.endRecording().toImage(
@@ -108,8 +128,11 @@ void Function(Canvas, Size) _ballAt(
     );
 };
 
-/// A bench at the right of the field.
-void _bench(Canvas canvas, Size size) {
+/// A bench at the right of the field — the cel B, with a bird on it from
+/// its second drawing on.
+void Function(Canvas canvas, Size size) _bench({
+  required bool withTheBird,
+}) => (canvas, size) {
   final left = size.width * 0.74;
   final top = size.height * 0.7;
   final ink = _line(_layoutInk);
@@ -117,10 +140,105 @@ void _bench(Canvas canvas, Size size) {
   for (final leg in [left + 40, left + 300]) {
     canvas.drawLine(Offset(leg, top + 34), Offset(leg, top + 150), ink);
   }
+  if (withTheBird) {
+    final body = Offset(left + 170, top - 44);
+    canvas
+      ..drawOval(Rect.fromCenter(center: body, width: 92, height: 60), ink)
+      ..drawLine(
+        body + const Offset(-44, -8),
+        body + const Offset(-70, 0),
+        ink,
+      )
+      ..drawLine(body + const Offset(0, 30), body + const Offset(0, 44), ink);
+  }
+};
+
+/// The cut's timesheet as it comes: a page scanned, A's eight drawings on it
+/// three frames each and B's two a half of the cut each.
+void _timesheet(Canvas canvas, Size size) {
+  const ink = Color(0xFF2E5E3E);
+  const pencil = Color(0xFF303030);
+  final thin = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 4
+    ..color = ink;
+  final thick = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 8
+    ..color = ink;
+  void word(String text, Offset at, {double height = 26, Color? of}) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontFamily: 'BIZ UDPGothic',
+          fontSize: height,
+          color: of ?? ink,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    painter
+      ..paint(canvas, at - Offset(painter.width / 2, painter.height / 2))
+      ..dispose();
+  }
+
+  canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFFFCFCF8));
+  const left = 60.0;
+  const top = 250.0;
+  const frames = 24;
+  const columns = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  final row = (size.height - top - 60) / frames;
+  final column = (size.width - 2 * left) / columns.length;
+  canvas.drawRect(Rect.fromLTRB(left, 60, size.width - left, 160), thick);
+  for (final (index, text) in ['ANC', '01', '012', '1+0'].indexed) {
+    word(
+      text,
+      Offset(left + (size.width - 2 * left) * (index + 0.5) / 4, 110),
+      height: 40,
+      of: pencil,
+    );
+  }
+  for (final (index, name) in columns.indexed) {
+    word(name, Offset(left + column * (index + 0.5), top - 30));
+  }
+  for (var frame = 0; frame <= frames; frame++) {
+    canvas.drawLine(
+      Offset(left, top + row * frame),
+      Offset(size.width - left, top + row * frame),
+      frame % 6 == 0 ? thick : thin,
+    );
+  }
+  for (var index = 0; index <= columns.length; index++) {
+    canvas.drawLine(
+      Offset(left + column * index, top),
+      Offset(left + column * index, top + row * frames),
+      thin,
+    );
+  }
+  for (var number = 0; number < _ball.length; number++) {
+    word(
+      '${number + 1}',
+      Offset(left + column / 2, top + row * (number * _hold + 0.5)),
+      height: 40,
+      of: pencil,
+    );
+  }
+  for (final number in [1, 2]) {
+    word(
+      '$number',
+      Offset(
+        left + column * 1.5,
+        top + row * ((number - 1) * _benchHold + 0.5),
+      ),
+      height: 40,
+      of: pencil,
+    );
+  }
 }
 
-/// The layout's cut folder: the ball's drawings A1–A8, the bench B1 and
-/// the background.
+/// The layout's cut folder: the ball's drawings A1–A8, the bench's B1 · B2, the
+/// background and the timesheet.
 Future<String> _writeLayout(WidgetTester tester) async {
   for (final (index, at) in _ball.indexed) {
     await _picture(
@@ -130,7 +248,21 @@ Future<String> _writeLayout(WidgetTester tester) async {
       _ballAt(at, _layoutInk),
     );
   }
-  await _picture(tester, _layoutFolder, 'B1', _bench);
+  for (final number in [1, 2]) {
+    await _picture(
+      tester,
+      _layoutFolder,
+      'B$number',
+      _bench(withTheBird: number == 2),
+    );
+  }
+  await _picture(
+    tester,
+    _layoutFolder,
+    _sheetPicture,
+    _timesheet,
+    size: const Size(1240, 1754),
+  );
   final field = await writeBackground(tester, 'field');
   File(field).renameSync('${scratch.path}/$_layoutFolder/_BG.png');
   return '${scratch.path}/$_layoutFolder';
@@ -228,6 +360,71 @@ Future<void> _windowShot(WidgetTester tester, String name) => shot(
   rect: windowBody(tester, find.byType(AppWindow).last),
 );
 
+/// What the window or panel keys [prefix] and the timesheet's path.
+Finder _ofTheSheet(String prefix) => find
+    .byWidgetPredicate(
+      (widget) => switch (widget.key) {
+        ValueKey<String>(:final value) =>
+          value.startsWith(prefix) && value.contains(_sheetPicture),
+        _ => false,
+      },
+    )
+    .first;
+
+/// The folder's timesheet told to go to the media panel, not the timeline:
+/// its row's 「넣을 곳」.
+Future<void> _sheetIntoThePool(WidgetTester tester) async {
+  await tester.tap(_ofTheSheet('import-cell-into-'));
+  await settleReal(tester, 4);
+  await tester.tap(byKey('import-option-into-pool'));
+  await settleReal(tester, 4);
+}
+
+/// The right strip's group [slot] opened, or shut.
+Future<void> _pressRail(WidgetTester tester, int slot) async {
+  await tester.tap(
+    byKey(
+      railGroupButtonKey(EditorWorkspace.railGroupId(right: true, slot: slot)),
+    ),
+  );
+  await settleReal(tester, 10);
+}
+
+/// The timesheet beside the drawing as [shoot] is taken: opened from its
+/// line in the media panel, the sub viewer alone on the right and as tall
+/// as it goes.
+Future<void> _sheetBeside(
+  WidgetTester tester,
+  Future<void> Function() shoot,
+) async {
+  await _pressRail(tester, 3);
+  final menu = _ofTheSheet('media-asset-menu-');
+  await tester.ensureVisible(menu);
+  await settleReal(tester, 4);
+  await tester.tap(menu);
+  await settleReal(tester, 4);
+  await tester.tap(byKey('media-asset-menu-open-sub'));
+  await settleReal(tester, 20);
+  await _pressRail(tester, 3);
+  await _pressRail(tester, 2);
+  final viewer = EditorWorkspace.railGroupId(right: true, slot: 5);
+  await _drag(
+    tester,
+    tester.getCenter(byKey('dock-resize-$viewer-height')),
+    const Offset(0, 360),
+  );
+  await tester.tap(
+    find.descendant(
+      of: byKey('rail-group-body-$viewer'),
+      matching: byKey('canvas-viewport-fit'),
+    ),
+  );
+  await settleReal(tester, 10);
+  await shoot();
+  await _pressRail(tester, 5);
+  await _pressRail(tester, 2);
+}
+
 Future<void> _import(WidgetTester tester) async {
   await tester.tap(byKey('import-run-button'));
   await pumpPastTheWaitWindow(tester);
@@ -281,10 +478,17 @@ Future<void> _layoutInTheCut(
   final folder = await _writeLayout(tester);
   await _sizeTheCut(tester);
   await _openFolder(tester, folder);
+  await _sheetIntoThePool(tester);
   if (shots) {
     await _windowShot(tester, 'import-folder');
   }
   await _import(tester);
+  _must(
+    s.requireActiveCut.layers.every(
+      (layer) => !layer.name.contains(_sheetPicture),
+    ),
+    'the timesheet takes no row',
+  );
 
   final empty = s.requireActiveCut.layers.singleWhere(
     (layer) => layer.kind == LayerKind.animation && layer.timeline.isEmpty,
@@ -312,7 +516,35 @@ Future<void> _layoutInTheCut(
         blocks.containsKey((_ball.length - 1) * _hold),
     'every block of A is $_hold frames: $blocks',
   );
+  await _benchHeld(tester);
   await barToItsStart(tester);
+}
+
+/// B's two drawings held as the sheet says, each by a drag of its block's
+/// end: they came in a frame long.
+Future<void> _benchHeld(WidgetTester tester) async {
+  final s = sessionOf(tester);
+  final cell = _cellWidth(tester, _row(s, 'A'));
+  final bench = _row(s, 'B').id;
+  for (final block in [0, 1]) {
+    await _drag(
+      tester,
+      timelineRowChromeCenter(
+        tester,
+        '$bench',
+        'block-edge-grip-end-$bench-$block',
+      ),
+      Offset(cell * (_benchHold - 1), 0),
+    );
+  }
+  final held = [
+    for (final block in _row(s, 'B').timeline.entries)
+      (block.key, block.value.length),
+  ];
+  _must(
+    '$held' == '${[(0, _benchHold), (_benchHold, _benchHold)]}',
+    'each drawing of B is $_benchHold frames: $held',
+  );
 }
 
 /// [row] seen through: its opacity bar dragged down to about a third.
@@ -340,8 +572,13 @@ Future<void> _label(WidgetTester tester, LayerId row, LayerMark mark) async {
 }
 
 /// The export window on its Cels tab, listing what wears [mark] and showing
-/// the first cel of it.
-Future<void> _exportOf(WidgetTester tester, LayerMark mark) async {
+/// the first cel of it — the cut's timesheet left out unless
+/// [withTheSheet]. Answers the cels' files.
+Future<List<String>> _exportOf(
+  WidgetTester tester,
+  LayerMark mark, {
+  bool withTheSheet = true,
+}) async {
   await tester.tap(byKey('top-strip-project-button'));
   await settleReal(tester, 4);
   await tester.tap(byKey('menu-file-export'));
@@ -354,17 +591,32 @@ Future<void> _exportOf(WidgetTester tester, LayerMark mark) async {
   await settleReal(tester, 4);
   await tester.tap(byKey('layer-mark-option-${mark.keySlug}'));
   await settleReal(tester, 10);
-  await tester.tap(
-    find
-        .byWidgetPredicate(
-          (widget) =>
-              widget is ExportCelBlock &&
-              widget.sheet.written &&
-              !widget.rowId.startsWith('document-'),
-        )
-        .first,
+  Finder written({required bool documents}) => find.byWidgetPredicate(
+    (widget) =>
+        widget is ExportCelBlock &&
+        widget.sheet.written &&
+        widget.rowId.startsWith('document-') == documents,
   );
+  bool theSheetGoes() => written(documents: true).evaluate().isNotEmpty;
+  // Pressed where it stands otherwise: the window remembers the last pick.
+  if (theSheetGoes() != withTheSheet) {
+    await tester.tap(
+      byKey('export-cels-kind-${ExportCelKind.timesheet.jsonValue}'),
+    );
+    await settleReal(tester, 10);
+  }
+  _must(
+    theSheetGoes() == withTheSheet,
+    'the timesheet goes out only where it is asked for',
+  );
+  final cels = written(documents: false);
+  final named = [
+    for (final block in tester.widgetList<ExportCelBlock>(cels))
+      block.sheet.fileName,
+  ];
+  await tester.tap(cels.first);
   await settleReal(tester, 10);
+  return named;
 }
 
 /// The pen in [ink], drawing a ball of [radius] (of the paper's width) at
@@ -392,21 +644,10 @@ Future<void> correctionShots(WidgetTester tester) async {
   final s = sessionOf(tester);
   await _layoutInTheCut(tester, shots: true);
   s.selectFrameIndex(0);
-  await settleReal(tester, 4);
-  await shot(tester, 'material-timed', rect: timelineRows(tester), ratio: 2);
+  await _sheetBeside(tester, () => shot(tester, 'material-timed'));
 
-  s.selectLayer(_row(s, 'A').id);
-  await settleReal(tester, 4);
-  await _press(tester, 'timeline-toolbar-add-layer-menu');
-  await tester.tap(byKey('add-layer-attach-above'));
-  await settleReal(tester, 4);
-  const mark = LayerMark(
-    process: LayerProcess.layout,
-    revise: LayerRevise.direction,
-  );
-  final correction = s.activeLayer!;
-  await _label(tester, correction.id, mark);
-  s.selectLayer(correction.id);
+  const mark = _directionMark;
+  await _syncedAbove(tester, _row(s, 'A').id, mark);
   for (final number in _corrected) {
     await _drawBall(
       tester,
@@ -421,9 +662,57 @@ Future<void> correctionShots(WidgetTester tester) async {
   await settleReal(tester);
   await shot(tester, 'correction-drawn');
 
-  await _exportOf(tester, mark);
+  final named = await _exportOf(tester, mark, withTheSheet: false);
+  _must(
+    named.join(' ') ==
+        [for (final number in _corrected) 'A$number.png'].join(' '),
+    'the corrections alone go out: $named',
+  );
   await _windowShot(tester, 'export-correction');
-  await closeWindow(tester);
+  await _closeTheExport(tester);
+}
+
+const _directionMark = LayerMark(
+  process: LayerProcess.layout,
+  revise: LayerRevise.direction,
+);
+
+/// A synced attach layer made over [row] and labelled [mark], stood on.
+Future<LayerId> _syncedAbove(
+  WidgetTester tester,
+  LayerId row,
+  LayerMark mark,
+) async {
+  final s = sessionOf(tester);
+  s.selectLayer(row);
+  await settleReal(tester, 4);
+  await _press(tester, 'timeline-toolbar-add-layer-menu');
+  await tester.tap(byKey('add-layer-attach-above'));
+  await settleReal(tester, 4);
+  final made = s.activeLayer!;
+  _must(
+    made.attachedToLayerId != null &&
+        made.attachedMode == AttachedMode.synced,
+    'a synced attach layer stands over the row',
+  );
+  await _label(tester, made.id, mark);
+  s.selectLayer(made.id);
+  await settleReal(tester, 4);
+  return made.id;
+}
+
+Future<void> _closeTheExport(WidgetTester tester) async {
+  await tester.tap(byKey('app-window-close'));
+  for (var i = 0; i < 20 && find.byType(AppWindow).evaluate().isNotEmpty; i++) {
+    await settleReal(tester, 4);
+  }
+  _must(find.byType(AppWindow).evaluate().isEmpty, 'the export window shuts');
+}
+
+/// The middle of frame [frame]'s cell on [row].
+Offset _cellOf(WidgetTester tester, LayerId row, double cell, num frame) {
+  final cells = tester.getRect(byHandle('timeline-row-$row-cells').first);
+  return Offset(cells.left + cell * (frame + 0.5), cells.center.dy);
 }
 
 /// The key page: the corrections received, laid on the drawings they
@@ -438,57 +727,50 @@ Future<void> keyShots(WidgetTester tester) async {
   Layer correction() => s.requireActiveCut.layers.singleWhere(
     (layer) => layer.mark.revise == LayerRevise.direction,
   );
-  // Let go ON the base's row — its middle, where a drop attaches.
-  await _selectRow(tester, correction());
-  final from = _nameOf(tester, correction());
+  final came = correction().id;
   final base = _row(s, 'A');
-  await _drag(
-    tester,
-    from,
-    Offset(
-      8,
-      tester
-              .getCenter(byHandle('timeline-layer-row-${base.id}').first)
-              .dy -
-          from.dy,
-    ),
-  );
-  _must(
-    correction().attachedToLayerId == base.id,
-    'the corrections ride A',
-  );
-
-  // Each block to the number it corrects, the last first: a drag over it
-  // selects it, and a drag on what is selected moves it. The whole row's
-  // selection let go before — with it standing, every block goes along.
-  s.selectLayer(correction().id);
-  s.selectFrameIndex(0);
-  await settleReal(tester, 4);
-  await _wholeRow(tester);
-  await _press(tester, 'set-comma-$_hold-button');
-  final cells = tester.getRect(
-    byHandle('timeline-row-${correction().id}-cells').first,
-  );
   final cell = _cellWidth(tester, base);
-  Offset cellAt(double frame) =>
-      Offset(cells.left + cell * (frame + 0.5), cells.center.dy);
-  await tester.tapAt(cellAt(_corrected.length * _hold + 1));
+  final revised = await _syncedAbove(tester, base.id, _directionMark);
+
+  // Each picture to the number it corrects: a drag inside its one cell,
+  // farther than a tap may travel, selects it (F-468), and the block let go
+  // on the layer's block hands it the picture — the layer's blocks are A's,
+  // and stay.
+  await tester.tapAt(_cellOf(tester, came, cell, _corrected.length + 2));
   await settleReal(tester, 4);
-  for (final (index, number) in _corrected.indexed.toList().reversed) {
-    final start = index * _hold;
-    await _drag(tester, cellAt(start + 0.0), Offset(cell * (_hold - 1), 0));
+  for (final (index, number) in _corrected.indexed) {
+    final block = _cellOf(tester, came, cell, index);
     await _drag(
       tester,
-      cellAt(start + 1.0),
-      Offset(cell * ((number - 1) * _hold - start), 0),
+      block - Offset(cell * 0.3, 10),
+      Offset(cell * 0.6, 20),
+    );
+    await _drag(
+      tester,
+      block,
+      _cellOf(tester, revised, cell, (number - 1) * _hold + 1) - block,
     );
   }
-  _must(
-    [
-      for (final number in _corrected) (number - 1) * _hold,
-    ].every(_blocks(correction()).containsKey),
-    'each correction stands on its drawing: ${_blocks(correction())}',
+  // The row they came in, with nothing left on it.
+  await _selectRow(
+    tester,
+    s.requireActiveCut.layers.singleWhere((layer) => layer.id == came),
   );
+  await _press(tester, 'shared-delete-button');
+  await tester.tap(byKey('delete-layer-confirm-button'));
+  await settleReal(tester, 4);
+  _must(
+    s.requireActiveCut.layers.every((layer) => layer.id != came),
+    'the row they came in is deleted',
+  );
+  final carried = await _exportOf(tester, _directionMark);
+  _must(
+    carried.join(' ') ==
+        [for (final number in _corrected) 'A$number.png'].join(' '),
+    'each correction stands on its drawing: $carried',
+  );
+  await _closeTheExport(tester);
+  s.selectLayer(revised);
   await barToItsStart(tester);
   s.selectFrameIndex((_corrected.first - 1) * _hold);
   await settleReal(tester, 4);
@@ -499,67 +781,37 @@ Future<void> keyShots(WidgetTester tester) async {
     ratio: 2,
   );
 
-  s.selectLayer(base.id);
-  await settleReal(tester, 4);
-  await _press(tester, 'timeline-toolbar-add-layer-button');
   const mark = LayerMark(process: LayerProcess.key);
-  final key = s.activeLayer!;
-  await _label(tester, key.id, mark);
-  // The keys' row goes by the cel's name — its files are named after it —
-  // and the sheet keeps that row alone.
-  await _selectRow(tester, key);
-  await _press(tester, 'shared-edit-button');
-  await tester.enterText(byKey('rename-layer-text-field'), base.name);
-  await tester.tap(byKey('rename-layer-ok-button'));
-  await settleReal(tester, 4);
-  await tester.tap(find.named('timeline-layer-timesheet-${base.id}'));
-  await settleReal(tester, 4);
-  _must(
-    [
-      for (final layer in s.requireActiveCut.layers)
-        if (layer.name == base.name && layer.onTimesheet) layer.id,
-    ].join() == '${key.id}',
-    'the sheet has the keys for ${base.name}, not the layout',
-  );
-
-  for (final row in [base.id, correction().id]) {
+  final key = await _syncedAbove(tester, revised, mark);
+  for (final row in [base.id, revised]) {
     await _fade(tester, row);
   }
 
-  s.selectLayer(key.id);
-  for (final (index, at) in [
-    _ball.first,
-    _ball[_corrected.first - 1] - const Offset(0, 0.07),
-  ].indexed) {
-    final frame = index * (_corrected.first - 1) * _hold;
-    if (index > 0) {
-      s.selectFrameIndex(frame);
-      await settleReal(tester, 4);
-      await _press(tester, 'new-frame-button');
-    }
-    await _drawBall(tester, frame, at, 0.056, const Color(0xFF1B1B1B));
+  // The keys through them, the layer's own blocks A's: a drawing needs no
+  // block made and no name given — its number is A's.
+  s.selectLayer(key);
+  for (final number in _keyed) {
+    await _drawBall(
+      tester,
+      (number - 1) * _hold,
+      _ball[number - 1] -
+          (_corrected.contains(number) ? const Offset(0, 0.07) : Offset.zero),
+      0.056,
+      const Color(0xFF1B1B1B),
+    );
   }
-  // Named before they go out: a drawing with no name is the in-between
-  // mark, and writes no file (`_fileCelName`).
-  await _wholeRow(tester);
-  await _press(tester, 'shared-auto-name-button');
-  await tester.tap(byKey('auto-name-apply-button'));
-  await settleReal(tester, 4);
-  final keyed = s.requireActiveCut.layers.singleWhere(
-    (layer) => layer.id == key.id,
-  );
-  _must(
-    keyed.frames.every((frame) => frame.name?.isNotEmpty ?? false),
-    'the keys are named',
-  );
   s.selectFrameIndex((_corrected.first - 1) * _hold);
   await barToItsStart(tester);
   await settleReal(tester);
   await shot(tester, 'key-drawn');
 
-  await _exportOf(tester, mark);
+  final named = await _exportOf(tester, mark);
+  _must(
+    named.join(' ') == [for (final number in _keyed) 'A$number.png'].join(' '),
+    'the keys go out under A\'s numbers: $named',
+  );
   await _windowShot(tester, 'export-key');
-  await closeWindow(tester);
+  await _closeTheExport(tester);
 }
 
 /// How wide a frame's cell stands: [row]'s second block end to its first's,

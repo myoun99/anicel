@@ -17,6 +17,7 @@ import 'dart:io';
 
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/export_cel_kind.dart';
 import 'package:anicel/src/models/export_spec.dart' show ExportTab;
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_process.dart';
@@ -28,6 +29,8 @@ import 'package:anicel/src/ui/brush/brush_tool_state.dart' show CanvasTool;
 import 'package:anicel/src/ui/brush/tool_press.dart' show RailToolPress;
 import 'package:anicel/src/ui/editor_workspace.dart' show EditorWorkspace;
 import 'package:anicel/src/ui/export/export_preset_rail.dart';
+import 'package:anicel/src/ui/export/export_settings_modules.dart'
+    show exportCelKindLabel;
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
     show EditorActionIds, toolActionIdFor;
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
@@ -195,6 +198,43 @@ GuideStep _wholeRowOnThrees(String id) => GuideStep(
     [() => editorActionLabel(EditorActionIds.timelineComma3)],
   ],
   see: 'timeline',
+);
+
+/// A synced attach layer over the row stood on, wearing [label]: the
+/// corrections' and the keys' alike.
+///
+/// 🗣️유저 2026-12-20 (the-work-pages-lean-on-sync-attach-rows): 「어태치
+/// 싱크 레이어 만들어서 거기에 그림 옮기도록 … 기본적으로는 싱크레이어
+/// 활용이야. 6 수정보며 원화도 똑같아」.
+GuideStep _syncedAbove(String id, List<String Function()> label) => GuideStep(
+  id,
+  icon: 'add-layer-attach-above',
+  under: _addLayerMenu,
+  paths: [
+    [
+      _addLayer,
+      () => editorActionLabel(EditorActionIds.layerAttachSyncedAbove),
+    ],
+    [_layerMark, ...label],
+  ],
+  see: 'attach-layers',
+);
+
+/// The director's corrections' layer over the layout — drawn on by the one
+/// who corrects, filled with what came by the one who draws the keys.
+final _correctionLayer = _syncedAbove(
+  'correction-layer',
+  _labelOf(LayerProcess.layout, LayerRevise.direction),
+);
+
+/// A row left with nothing on it, deleted.
+final _emptyRow = GuideStep(
+  'empty-row',
+  icon: 'shared-delete-button',
+  paths: [
+    [() => editorActionLabel(EditorActionIds.editDelete)],
+  ],
+  see: 'layers',
 );
 
 /// Every drawing of the row stood on, named by its number — what a cel
@@ -421,14 +461,6 @@ final guideWorkflows = [
       see: 'media-pool',
     ),
     GuideStep(
-      'material-document',
-      icon: 'top-strip-project-button',
-      paths: [_openFiles],
-      see: 'files',
-      section: 'other-apps',
-    ),
-    _inTheSubViewer('material-sheet'),
-    GuideStep(
       'import-window',
       icon: 'top-strip-project-button',
       paths: [
@@ -438,13 +470,19 @@ final guideWorkflows = [
       ],
       see: 'media-pool',
     ),
+    _emptyRow,
     GuideStep(
-      'empty-row',
-      icon: 'shared-delete-button',
+      'sheet-beside',
+      icon: railGroupButtonKey(
+        EditorWorkspace.railGroupId(right: true, slot: 3),
+      ),
       paths: [
-        [() => editorActionLabel(EditorActionIds.editDelete)],
+        [
+          () => AppText.strings.panelMedia,
+          () => AppText.strings.mediaOpenInSubViewer,
+        ],
       ],
-      see: 'layers',
+      see: 'media-pool',
     ),
     _wholeRowOnThrees('timing'),
     _cutLength,
@@ -456,19 +494,7 @@ final guideWorkflows = [
       ],
       see: 'playback',
     ),
-    GuideStep(
-      'correction-layer',
-      icon: 'add-layer-attach-above',
-      under: _addLayerMenu,
-      paths: [
-        [
-          _addLayer,
-          () => editorActionLabel(EditorActionIds.layerAttachSyncedAbove),
-        ],
-        [_layerMark, ..._labelOf(LayerProcess.layout, LayerRevise.direction)],
-      ],
-      see: 'attach-layers',
-    ),
+    _correctionLayer,
     const GuideStep(
       'correction-draw',
       icon: 'tool-brush-button',
@@ -485,6 +511,10 @@ final guideWorkflows = [
         [
           () => AppText.strings.exLabel,
           ..._labelOf(LayerProcess.layout, LayerRevise.direction),
+        ],
+        [
+          () => AppText.strings.exKinds,
+          () => exportCelKindLabel(ExportCelKind.timesheet),
         ],
       ],
       see: 'export',
@@ -506,17 +536,9 @@ final guideWorkflows = [
       ],
       see: 'media-pool',
     ),
-    _wholeRowOnThrees('corrections-timing'),
-    GuideStep(
-      'key-layer',
-      icon: 'timeline-toolbar-add-layer-button',
-      paths: [
-        [_addLayer],
-        [_layerMark, _stage(LayerProcess.key)],
-        [() => editorActionLabel(EditorActionIds.editInstance)],
-      ],
-      see: 'animation-layers',
-    ),
+    _correctionLayer,
+    _emptyRow,
+    _syncedAbove('key-layer', [_stage(LayerProcess.key)]),
     GuideStep(
       'key-onion',
       icon: 'rail-onion-skin-button',
@@ -527,14 +549,12 @@ final guideWorkflows = [
     ),
     const GuideStep(
       'key-draw',
-      icon: 'new-frame-button',
+      icon: 'tool-brush-button',
       paths: [
-        [_newFrame],
         [_brush],
       ],
-      see: 'timeline',
+      see: 'brushes',
     ),
-    _wholeRowNamed('key-names'),
     GuideStep(
       'key-export',
       icon: 'top-strip-project-button',

@@ -49,10 +49,9 @@ void main() {
     'cut-size',
     'material-folder',
     'material-files',
-    'material-document',
-    'material-sheet',
     'import-window',
     'empty-row',
+    'sheet-beside',
     'timing',
     'cut-length',
     'play',
@@ -63,11 +62,11 @@ void main() {
   const keySteps = [
     'open-project',
     'corrections-in',
-    'corrections-timing',
+    'correction-layer',
+    'empty-row',
     'key-layer',
     'key-onion',
     'key-draw',
-    'key-names',
     'key-export',
   ];
   const conteSteps = [
@@ -100,6 +99,7 @@ void main() {
       'attach-layers',
       'brushes',
       'onion-skin',
+      'files',
     ]) {
       page(linked, '# $linked title\n\nbody');
     }
@@ -107,10 +107,6 @@ void main() {
       'camera-section',
       '# camera-section title\n\n## the camera\n\n'
           "## the storyboard's camera :id=storyboard-camera\n\nbody",
-    );
-    page(
-      'files',
-      '# files title\n\n## other apps\' files :id=other-apps\n\nbody',
     );
     workflowPage(conteSteps, name: 'workflow-conte');
     workflowPage(correctionSteps, name: 'workflow-correction');
