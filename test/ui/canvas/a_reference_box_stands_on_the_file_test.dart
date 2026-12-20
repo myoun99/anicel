@@ -201,6 +201,24 @@ void main() {
       expect([for (final key in path.path.keys) key.frameIndex], [0, 5]);
       expect(boxOf(tester)!.tangents, hasLength(2), reason: lane);
     }
+
+    // A handle carried bends THAT path — the file's, not the row's own.
+    final before = s.layerById(row.id)!;
+    final knob = boxOf(tester)!.tangents.first.ahead!;
+    final bent = CanvasPoint(x: knob.at.x, y: knob.at.y + 60);
+    knob.landing.changed(bent);
+    expect(s.layerById(row.id), before, reason: 'a drag writes nothing');
+    knob.landing.committed(bent);
+    await tester.pump();
+    expect(
+      referenceOf(s, row).fx.position.keyAt(0)!.path,
+      isNot(before.mediaReference!.fx.position.keyAt(0)!.path),
+    );
+    expect(s.layerById(row.id)!.transformTrack, before.transformTrack);
+    s.undo();
+    expect(s.layerById(row.id), before, reason: 'ONE undo');
+    await tester.pump();
+
     s.standOnRow(LaneRowAddress(row.id, referenceScaleLaneId));
     await tester.pump();
     expect(find.byType(CameraPathOverlay), findsNothing);
