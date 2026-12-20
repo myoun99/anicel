@@ -209,6 +209,24 @@ void main() {
     expect(shownBy(tester), 0.99, reason: 'no film to wait for');
   });
 
+  testWidgets('a bar taken down before the film it waited for goes quietly', (
+    tester,
+  ) async {
+    final run = controller();
+    final progress = ValueNotifier(
+      const PrerenderProgress(cached: 0, total: 4),
+    );
+    addTearDown(progress.dispose);
+    run.play(scope: PlaybackScope.activeCut);
+    await pumpLayer(tester, run, progress: progress);
+
+    progress.value = const PrerenderProgress(cached: 3, total: 4);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.takeException(), isNull);
+    run.stop();
+  });
+
   testWidgets('while a run waits for its picture the bar moves as they '
       'come', (tester) async {
     final run = controller()..waitsOn = (frame, {required placed}) => true;

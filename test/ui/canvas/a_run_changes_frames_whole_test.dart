@@ -314,14 +314,15 @@ void main() {
     await pumpRun(tester, run, 'blue');
     expect(await middle(tester), blue, reason: '⛔premise: blue is up');
 
-    await makePicture(tester, pictures, 'red');
+    await makePicture(tester, pictures, 'empty');
     await tester.pump();
     expect(tester.binding.hasScheduledFrame, isFalse, reason: '⛔premise');
     landings.value += 1;
     expect(tester.binding.hasScheduledFrame, isFalse);
 
-    await pumpRun(tester, run, 'empty');
+    await pumpRun(tester, run, 'red');
     await tester.pump();
+    expect(await middle(tester), blue, reason: '⛔premise: red is waited for');
     expect(tester.binding.hasScheduledFrame, isFalse, reason: '⛔premise');
     landings.value += 1;
     expect(tester.binding.hasScheduledFrame, isFalse);
