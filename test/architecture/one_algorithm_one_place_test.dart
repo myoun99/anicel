@@ -1051,8 +1051,14 @@ import '../../tool/refactor/clone_scan.dart';
 /// are walked in one place (`_eachBlockOf`), and its colour and its mask
 /// say what they put. One over what the lane counts: surface11's lanes on
 /// their way over the same tree bring one (`9204eb906`, at 73).
+/// 72 → 73 (2026-12-20, a-digital-timesheet-comes-in-and-goes-out-whole).
+/// 🔬`clones.dart` on the lane over master (`55b1e588f`): one added —
+/// `tdtsTimeSheet | buildXdtsContent`, the two writers naming the same facts
+/// of a cut as they hand them to the one reader of each; what they reckon is
+/// shared already (`digitalSheetCameraworks`). 🔜 The lane
+/// on its way (sheet-columns) writes a TDTS's columns apart.
 void main() {
-  const ceiling = 72;
+  const ceiling = 73;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',
