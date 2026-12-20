@@ -181,29 +181,14 @@ class CameraPathOverlay extends StatefulWidget {
     );
   }
 
-  /// Where the words stand that were written before its own
-  /// ([writtenFirst]).
-  List<Rect> get _wordsFirst {
-    final first = writtenFirst;
-    if (first == null) {
-      return const [];
-    }
-    final before = first._wordsFirst;
-    return [
-      ...before,
-      for (final mark in first._keyMarks(before))
-        if (mark is SheetWords) mark.slot,
-    ];
-  }
-
-  /// What it draws, in screen pixels.
-  List<SheetMark> get marks {
-    final (:from, :to) = settings.framesShownAt(playhead);
-    final written = _wordsFirst;
-    return [
-      ..._keyMarks(written),
-      if (standing && settings.show == CameraPathShow.spaceAndTime)
-        ...cameraPathTicks(
+  /// Its crosses in time from frame [from] to [to], clear of the words
+  /// already [written] ([cameraPathTicks]) — none where it shows no time.
+  Iterable<SheetMark> _tickMarks(
+    List<Rect> written, {
+    required int? from,
+    required int? to,
+  }) => standing && settings.show == CameraPathShow.spaceAndTime
+      ? cameraPathTicks(
           path,
           place: _place,
           every: settings.tickEvery,
@@ -217,7 +202,34 @@ class CameraPathOverlay extends StatefulWidget {
           from: from,
           to: to,
           written: written,
-        ),
+        )
+      : const [];
+
+  /// Where the words stand that were written before its own
+  /// ([writtenFirst]): at that path's keys, and at the frame the playhead
+  /// stands on — where an anchor's path and its position's always meet.
+  List<Rect> get _wordsFirst {
+    final first = writtenFirst;
+    if (first == null) {
+      return const [];
+    }
+    final before = first._wordsFirst;
+    return [
+      ...before,
+      for (final mark in first._keyMarks(before).followedBy(
+        first._tickMarks(before, from: playhead, to: playhead),
+      ))
+        if (mark is SheetWords) mark.slot,
+    ];
+  }
+
+  /// What it draws, in screen pixels.
+  List<SheetMark> get marks {
+    final (:from, :to) = settings.framesShownAt(playhead);
+    final written = _wordsFirst;
+    return [
+      ..._keyMarks(written),
+      ..._tickMarks(written, from: from, to: to),
     ];
   }
 
