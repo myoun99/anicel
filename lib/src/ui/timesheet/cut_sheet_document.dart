@@ -205,8 +205,9 @@ SheetSources _cutSheetSources(
 
 /// THE TDTS [cuts] export — a cut's, or its 겸용 group's in track order: one
 /// file of a sheet each ([tdtsFileContent]), both its blocks read off the
-/// projection its XDTS reads ([cutXdtsContent]), with the episode and the
-/// books its printed sheet's header and columns write ([cutSheetDocument]).
+/// projection its XDTS reads ([cutXdtsContent]), with the episode, the title
+/// and the books its printed sheet's header and columns write
+/// ([cutSheetDocument]).
 /// [onLeftOut] is told what of them the format has no place for.
 String cutsTdtsContent(
   EditorSessionManager session, {
@@ -219,6 +220,9 @@ String cutsTdtsContent(
       cut: cut,
       cutLabel: cut.name,
       episode: session.timesheetInfo.episode,
+      title: session.timesheetInfo.titleOr(
+        session.repository.requireProject().name,
+      ),
       unnamedMark: AppFrameGridSettings.settings.value.unnamedMark,
       bookNamesShortened: session.timesheetInfo.sheetBookNamesShortened,
       instructionDefById: session.camera.cameraInstructionSet.defById,

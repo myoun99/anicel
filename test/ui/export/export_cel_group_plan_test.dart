@@ -2339,26 +2339,49 @@ void main() {
       }
     });
 
-    test('🗣️F-618 ④: a digital sheet\'s block shows the sheet\'s first page '
-        'whichever half it is — a picture\'s block its own page', () {
-      final digital = paged(
-        3,
-        spec: documents.copyWith(sheetFormat: ExportTimesheetFormat.xdts),
+    /// The pages the window shows of each timesheet of [built], the cuts'
+    /// sheets as long as [pages] says.
+    List<String> pagesShown(
+      ExportCelGroupPlan built,
+      Map<String, int> pages,
+    ) => [
+      for (final sheet in built.documents)
+        if (sheet.kind == ExportCelKind.timesheet)
+          [
+            for (final (:of, :page) in sheet.pagesShown(
+              (cut) => pages[cut.name]!,
+            ))
+              '${of.name}-$page',
+          ].join(' '),
+    ];
+
+    // 🗣️F-730 (유저 2026-12-20): 「미리보기창 밑에 남는줄에 페이지 넘길수있게
+    // 한다던가? pdf랑 같은규칙이기도하니까」. ↩️The sheet's first page stood
+    // for the file (F-618 ④).
+    test('🎯a digital sheet file shows every page of the sheets it holds, '
+        'whichever half it is — a picture\'s block its own page alone', () {
+      const pages = {'CUT1': 3};
+      expect(
+        pagesShown(
+          paged(
+            3,
+            spec: documents.copyWith(sheetFormat: ExportTimesheetFormat.xdts),
+          ),
+          pages,
+        ),
+        ['CUT1-0 CUT1-1 CUT1-2', 'CUT1-0 CUT1-1 CUT1-2'],
       );
       expect(
-        [
-          for (final sheet in digital.documents)
-            if (sheet.kind == ExportCelKind.timesheet) sheet.sheetPage,
-        ],
-        [0, 0],
+        pagesShown(
+          paged(
+            3,
+            spec: documents.copyWith(sheetFormat: ExportTimesheetFormat.tdts),
+          ),
+          pages,
+        ),
+        ['CUT1-0 CUT1-1 CUT1-2'],
       );
-      expect(
-        [
-          for (final sheet in paged(3).documents)
-            if (sheet.kind == ExportCelKind.timesheet) sheet.sheetPage,
-        ],
-        [0, 1, 2],
-      );
+      expect(pagesShown(paged(3), pages), ['CUT1-0', 'CUT1-1', 'CUT1-2']);
     });
 
     test('each document is written in its OWN format, behind its own prefix '

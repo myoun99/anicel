@@ -70,7 +70,7 @@ import 'conte_pdf_writer.dart';
 import 'ae_script_plan.dart';
 import 'export_audio_mix.dart';
 import 'export_cel_group_plan.dart';
-import 'export_document_sheet.dart' show xdtsHalfWord;
+import 'export_document_sheet.dart' show ExportSheetPage, xdtsHalfWord;
 import 'export_cels_board.dart';
 import 'export_cels_stack.dart';
 import 'export_cels_standing.dart';
@@ -79,7 +79,7 @@ import 'export_cels_selection.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_mark.dart';
 import '../../services/commands/link_mirror.dart'
-    show linkedCutGroupInTrackOrder, linkedCutSiblings;
+    show linkedCutSiblings;
 import '../brush/sheet_canvas_panel.dart' show sheetBrushSwitch;
 import '../sheet/paper_editing.dart';
 import '../shortcuts/editor_action_registry.dart'
@@ -91,6 +91,7 @@ import '../timeline/layer_label_controls.dart';
 import '../timeline/memo_token.dart' show ByIdentity;
 import '../timeline/timeline_cell_style.dart' show timelineTextOnColor;
 import 'export_paper_panel.dart';
+import '../widgets/page_turn_bar.dart' show viewerPage;
 import '../widgets/panel_flyout.dart';
 import '../widgets/settings_rows.dart';
 import 'export_cut_grid.dart';
@@ -342,6 +343,11 @@ class ExportDialogState extends State<ExportDialog> {
 
   /// The frame a cut's film on the Cels list stands on ([_filmShown]).
   int _filmPosition = 0;
+
+  /// The page turned to of a digital sheet file on the Cels list
+  /// ([_digitalSheetShown]), and the cut the file is of: another cut's file
+  /// opens at its first, the other half of one cut's stays where it is.
+  ({CutId of, int page})? _sheetTurnedTo;
 
   /// The last cut a film was drawn of ([_filmCutOf]), kept while the cut
   /// and the rows it holds are the same: a running preview is asked of ONE
@@ -1352,18 +1358,18 @@ class ExportDialogState extends State<ExportDialog> {
   /// page ([buildExportCelGroupPlan]).
   int _sheetPagesOf(Cut cut) => _sheetDocFor(cut).$1.pages.length;
 
-  /// The page of its cut's timesheet [sheet] is, as the page renderer takes
-  /// it. The sheet's digital file has no picture of its own: its block
-  /// shows the sheet's first page.
-  ExportTimesheetPageTask _sheetPageTask(ExportDocumentSheet sheet) =>
-      ExportTimesheetPageTask(
-        cut: sheet.of,
-        cutLabel: sheet.of.name,
-        cutStartFrame: _trackStartOf(sheet.of),
-        pageIndex: sheet.sheetPage,
-        pageCount: _sheetPagesOf(sheet.of),
-        fileName: sheet.fileName,
-      );
+  /// Page [shown] of a timesheet, as the page renderer takes it.
+  ExportTimesheetPageTask _sheetPageTask(
+    ExportSheetPage shown, {
+    required String fileName,
+  }) => ExportTimesheetPageTask(
+    cut: shown.of,
+    cutLabel: shown.of.name,
+    cutStartFrame: _trackStartOf(shown.of),
+    pageIndex: shown.page,
+    pageCount: _sheetPagesOf(shown.of),
+    fileName: fileName,
+  );
 
   /// The conte sheet, laid out — pages the plan/preview/nav all read.
   (ConteSheetSource, List<ContePageLayout>) _conteSheet() {
@@ -1803,29 +1809,36 @@ class ExportDialogState extends State<ExportDialog> {
   /// What the file the tab stood on is — the band its preview wears, with a
   /// file to show or none yet ([ExportPreviewShape]): frames that run (the
   /// Sequence and Image tabs, and a cut's film the Cels list stands on),
-  /// pages a book turns, or one picture (a cel).
+  /// pages a book turns, or one picture (a cel) — with pages of its own, on
+  /// a digital sheet file.
   ExportPreviewShape _previewShape() => switch (_tab) {
     ExportTab.sequence || ExportTab.image => ExportPreviewShape.runs,
     ExportTab.cels || ExportTab.aeScript =>
-      _filmShown() == null
-          ? ExportPreviewShape.single
-          : ExportPreviewShape.runs,
+      _filmShown() != null
+          ? ExportPreviewShape.runs
+          : _digitalSheetShown() != null
+          ? ExportPreviewShape.turned
+          : ExportPreviewShape.single,
     ExportTab.simpleCels || ExportTab.conte => ExportPreviewShape.book,
   };
 
-  /// The page of it the window stands on — on a cut's film, its frame.
+  /// The page of it the window stands on — on a cut's film, its frame; on a
+  /// digital sheet file, the page of it.
   int _previewPage() => switch (_tab) {
     ExportTab.sequence => _sequencePosition,
     ExportTab.image => _currentImageFrame(),
     ExportTab.cels || ExportTab.aeScript =>
-      _filmShown() == null ? math.max(0, _celPages().at) : _filmPosition,
+      _filmShown() != null
+          ? _filmPosition
+          : _digitalSheetShown()?.at ?? math.max(0, _celPages().at),
     ExportTab.simpleCels => _simpleCelShown(_simpleCelsPlan().length),
     ExportTab.conte => _contePosition,
   };
 
   /// The preview moved to [page] — a hand on its transport or its page
   /// cluster, or its run. (A row's drawings are turned by the list's band:
-  /// [_stepCel]; a film's frames run on its transport.)
+  /// [_stepCel]; a film's frames run on its transport, and a digital sheet
+  /// file's pages are turned under the preview.)
   void _turnPreviewTo(int page) => setState(() {
     switch (_tab) {
       case ExportTab.sequence:
@@ -1839,6 +1852,8 @@ class ExportDialogState extends State<ExportDialog> {
       case ExportTab.cels || ExportTab.aeScript:
         if (_filmShown() != null) {
           _filmPosition = page;
+        } else if (_digitalSheetShown() case final shown?) {
+          _sheetTurnedTo = (of: shown.sheet.of.id, page: page);
         }
     }
   });
@@ -1921,18 +1936,43 @@ class ExportDialogState extends State<ExportDialog> {
     );
   }
 
+  /// The document the Cels list stands on, or null while it stands on a
+  /// drawing or on nothing.
+  ExportDocumentSheet? _documentShown() {
+    final (cut: _, :pages, :at) = _celPages();
+    return pages.isEmpty
+        ? null
+        : switch (pages[math.max(0, at)]) {
+            final ExportDocumentSheet sheet => sheet,
+            _ => null,
+          };
+  }
+
   /// The cut's film the Cels list stands on, or null while it stands on
   /// something else.
-  ExportDocumentSheet? _filmShown() {
-    final (cut: _, :pages, :at) = _celPages();
-    if (pages.isEmpty) {
+  ExportDocumentSheet? _filmShown() => switch (_documentShown()) {
+    final sheet? when sheet.kind == ExportCelKind.video => sheet,
+    _ => null,
+  };
+
+  /// The digital sheet file the Cels list stands on — the pages of the
+  /// sheets it holds and the one turned to — or null while it stands on
+  /// something else.
+  ({ExportDocumentSheet sheet, List<ExportSheetPage> pages, int at})?
+  _digitalSheetShown() {
+    final sheet = _documentShown();
+    if (sheet == null || !sheet.digital) {
       return null;
     }
-    return switch (pages[math.max(0, at)]) {
-      final ExportDocumentSheet sheet when sheet.kind == ExportCelKind.video =>
-        sheet,
-      _ => null,
-    };
+    final pages = sheet.pagesShown(_sheetPagesOf);
+    final turned = _sheetTurnedTo;
+    return (
+      sheet: sheet,
+      pages: pages,
+      at: turned?.of == sheet.of.id
+          ? math.min(turned!.page, pages.length - 1)
+          : 0,
+    );
   }
 
   /// The Image tab's cut, frame by frame: what the transport stands on IS
@@ -2076,6 +2116,19 @@ class ExportDialogState extends State<ExportDialog> {
             );
     }
     final face = _documentFace;
+    final digital = _digitalSheetShown();
+    if (digital != null) {
+      final pictures = [
+        for (final page in digital.pages) _timesheetPicture(page, face),
+      ];
+      return ExportPreviewDocument(
+        subject: (_tab, 'sheet file', digital.sheet.of.id),
+        look: [for (final picture in pictures) picture.look].join('\n'),
+        pageCount: pictures.length,
+        sizeOf: (page) => pictures[page].size,
+        renderAt: (page, size) => pictures[page].render(size),
+      );
+    }
     final guideInk = guideColorOf(context);
     final pictures = [
       for (final sheet in pages) _sheetPicture(sheet, face, guideInk),
@@ -2115,12 +2168,11 @@ class ExportDialogState extends State<ExportDialog> {
   ///
   /// ONE place tells a cel from a timesheet's page from a cut envelope: the
   /// three answers were each a walk over the same question.
-  ({
-    CanvasSize size,
-    String look,
-    Future<ui.Image?> Function(CanvasSize size) render,
-  })
-  _sheetPicture(ExportListSheet sheet, TextStyle face, Color guideInk) {
+  _ListedPicture _sheetPicture(
+    ExportListSheet sheet,
+    TextStyle face,
+    Color guideInk,
+  ) {
     final spec = _celsSpec;
     if (sheet is ExportCelSheet) {
       final renderer = _previewRendererFor(
@@ -2165,13 +2217,19 @@ class ExportDialogState extends State<ExportDialog> {
         ),
       );
     }
-    return (
-      size: _sheetDocFor(page.of).$2.paperPixelSize,
-      look: 'sheet:$owner:${page.sheetPage}:${face.fontFamily}',
-      render: (size) =>
-          _renderSheetPage(_sheetPageTask(page), face: face, outputSize: size),
-    );
+    return _timesheetPicture(page.pagesShown(_sheetPagesOf).first, face);
   }
+
+  /// Page [shown] of a timesheet as a picture ([_sheetPicture]).
+  _ListedPicture _timesheetPicture(ExportSheetPage shown, TextStyle face) => (
+    size: _sheetDocFor(shown.of).$2.paperPixelSize,
+    look: 'sheet:${shown.of.id.value}:${shown.page}:${face.fontFamily}',
+    render: (size) => _renderSheetPage(
+      _sheetPageTask(shown, fileName: ''),
+      face: face,
+      outputSize: size,
+    ),
+  );
 
   /// The conte book, a page a page.
   ExportPreviewDocument? _contePreview() {
@@ -3658,8 +3716,8 @@ class ExportDialogState extends State<ExportDialog> {
     );
     final face = _documentFace;
     final guideInk = guideColorOf(context);
-    bool isDigitalSheet(ExportDocumentSheet sheet) =>
-        spec.sheetFormat.isDigital && sheet.kind == ExportCelKind.timesheet;
+    ExportTimesheetPageTask pageOf(ExportDocumentSheet sheet) =>
+        _sheetPageTask((of: sheet.of, page: sheet.page), fileName: sheet.fileName);
     final inkingSheets = plan.inkingSheets;
     // 🚨THE FILES THAT ARE ON, not every planned one. ↩️The run walked the
     // list the window PREVIEWS, so a cel whose switch was off was counted
@@ -3705,19 +3763,18 @@ class ExportDialogState extends State<ExportDialog> {
               ),
             ),
           )
-        else if (sheet.kind == ExportCelKind.timesheet &&
-            !isDigitalSheet(sheet))
+        else if (sheet.kind == ExportCelKind.timesheet && !sheet.digital)
           (
             fileName: sheet.fileName,
             render: () => drawn.of(
-              _renderSheetPage(_sheetPageTask(sheet), face: face),
+              _renderSheetPage(pageOf(sheet), face: face),
             ),
             encoder: layeredEncoderFor(
               spec.sheetImage,
               () => sheetStrataRows(
                 paperSheetStrata,
                 (layers) => _renderSheetPage(
-                  _sheetPageTask(sheet),
+                  pageOf(sheet),
                   face: face,
                   layers: layers,
                 ),
@@ -3733,7 +3790,7 @@ class ExportDialogState extends State<ExportDialog> {
         encoderFor: (index) => pictures[index].encoder,
         thenWrite: [
           for (final sheet in plan.writtenDocuments)
-            if (isDigitalSheet(sheet))
+            if (sheet.digital)
               _AfterFile.whole(
                 () => switch (spec.sheetFormat) {
                   ExportTimesheetFormat.tdts => _writeTdts(sheet),
@@ -3956,7 +4013,7 @@ class ExportDialogState extends State<ExportDialog> {
     await file.writeAsString(
       cutsTdtsContent(
         _session,
-        cuts: linkedCutGroupInTrackOrder(_project, cutId: sheet.of.id),
+        cuts: sheet.holds,
         cutStartFrameOf: _trackStartOf,
         onLeftOut: _leftOut.addAll,
       ),
@@ -3993,12 +4050,8 @@ class ExportDialogState extends State<ExportDialog> {
       // ([_pastUnread]).
       final image = await _pastUnread(
         () => _renderSheetPage(
-          ExportTimesheetPageTask(
-            cut: cut,
-            cutLabel: cut.name,
-            cutStartFrame: _trackStartOf(cut),
-            pageIndex: page,
-            pageCount: pageCount,
+          _sheetPageTask(
+            (of: cut, page: page),
             fileName: xdtsInkPageFileName(page),
           ),
           face: face,
@@ -4715,6 +4768,7 @@ class ExportDialogState extends State<ExportDialog> {
         session: _session,
         editing: editing,
         paper: paper,
+        onTurnTo: _turnPreviewTo,
         fileName: file.name,
         fileAbsent: file.absent,
         enabled: !_isExporting,
@@ -4759,12 +4813,8 @@ class ExportDialogState extends State<ExportDialog> {
     if (_tab != ExportTab.cels) {
       return null;
     }
-    final (cut: _, :pages, :at) = _celPages();
-    if (pages.isEmpty) {
-      return null;
-    }
-    final sheet = pages[math.max(0, at)];
-    if (sheet is! ExportDocumentSheet) {
+    final sheet = _documentShown();
+    if (sheet == null) {
       return null;
     }
     switch (sheet.kind) {
@@ -4776,10 +4826,17 @@ class ExportDialogState extends State<ExportDialog> {
           source: task.source,
         );
       case ExportCelKind.timesheet:
+        final turned = _digitalSheetShown();
+        final (:of, :page) = turned == null
+            ? (of: sheet.of, page: sheet.page)
+            : turned.pages[turned.at];
         return ExportTimesheetPage(
-          cutId: sheet.of.id,
-          layout: _sheetDocFor(sheet.of).$2,
-          page: sheet.sheetPage,
+          cutId: of.id,
+          layout: _sheetDocFor(of).$2,
+          page: page,
+          inFile: turned == null
+              ? null
+              : viewerPage(turned.at, turned.pages.length),
         );
       // A film is no paper: it runs in the preview ([_celsPreview]).
       case ExportCelKind.video ||
@@ -6172,6 +6229,14 @@ typedef _FrameRun = ({
   ExportLayerFx layerFx,
   PictureLanding cameraLook,
   bool withSound,
+});
+
+/// What the Cels list stands on as a picture: the pixels its file is
+/// written at, what decides how it looks, and its render at a size.
+typedef _ListedPicture = ({
+  CanvasSize size,
+  String look,
+  Future<ui.Image?> Function(CanvasSize size) render,
 });
 
 /// One picture file of a run: where it is written, what it is, and the

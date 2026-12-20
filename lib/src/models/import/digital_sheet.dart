@@ -26,7 +26,9 @@ class DigitalSheet {
   final String cut;
   final String scene;
 
-  /// The episode, which a TDTS alone writes.
+  /// What its box of the episode and the subtitle says, whole — which a TDTS
+  /// alone writes, ours the two joined (`tdtsTimeSheet`). ⛔Not the work's
+  /// episode: nothing read back may write it there (F-731).
   final String episode;
 
   /// How many frames the sheet runs.

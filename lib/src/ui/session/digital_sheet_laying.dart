@@ -415,7 +415,9 @@ class DigitalSheetLaying {
           rowOf[index] ??
           (spans.isEmpty || rows.isEmpty ? null : rows.removeAt(0));
       if (row != null) {
-        _layDirection(row.id, spans, cutId);
+        if (spans.isNotEmpty || emptyColumnSaysOf(row)) {
+          _layDirection(row.id, spans, cutId);
+        }
       } else if (spans.isNotEmpty) {
         final made = createInstructionLayer(
           cutId: cutId,

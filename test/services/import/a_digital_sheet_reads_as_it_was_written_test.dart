@@ -183,12 +183,18 @@ void main() {
     final douga = xdtsOf(XdtsSheetHalf.douga);
     expect(douga.action, isNull);
     expect(celsOf(douga.cell), cell);
-    expect(celsOf(tdts.action), action);
-    expect(celsOf(tdts.cell), cell);
+    // With the columns a fresh sheet has beside them, nothing on those.
+    expect(celsOf(tdts.action), [...action, 'D:', 'E:', 'F:', 'G:']);
+    expect(celsOf(tdts.cell), [...cell, 'b:', 'c:', 'd:', 'e:', 'f:', 'g:']);
 
     for (final sheet in [genga, douga, tdts]) {
       expect((sheet.cut, sheet.scene, sheet.duration), ('39A', 'S2', 12));
-      expect(linesOf(sheet), ['S1:', '2+3 甲/あい', '5+1 乙/']);
+      expect(linesOf(sheet), [
+        'S1:',
+        '2+3 甲/あい',
+        '5+1 乙/',
+        if (sheet == tdts) 'S2:',
+      ]);
     }
     expect((genga.episode, tdts.episode), ('', '5'));
   });
@@ -206,6 +212,7 @@ void main() {
       '0+3 PAN//null/null/null',
       '3+2 DF3//null/null/null',
       '7+1 OL//null/null/null',
+      '2:',
     ]);
   });
 

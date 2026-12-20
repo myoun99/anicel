@@ -57,6 +57,14 @@ Map<int, Layer> rowsByName(Iterable<String> names, Iterable<Layer> rows) {
   return rowOf;
 }
 
+/// Whether a column with nothing on it says of [row], found by its name,
+/// that it has nothing: of one the cut's own sheet prints.
+///
+/// 🚨A sheet has its seven cel columns and its two of camerawork whatever the
+/// cut has (F-730), so one we wrote names `B` of a cut whose B is switched
+/// off — laid back on that cut, it took every block off the row.
+bool emptyColumnSaysOf(Layer row) => row.onTimesheet;
+
 /// The rows of [layers] the cut's own sheet prints in [block] whose name is
 /// none of [columns]'.
 List<LayerId> rowsNotNamed(
@@ -84,7 +92,8 @@ List<LayerId> rowsNotNamed(
 /// replaced whole by the sheet's; a number none of its cels has is a cel
 /// with the name alone. ⚠️Not as it does in one thing: a row switched off is
 /// found too — Clip Studio makes a second of its name (판단 = 관제, 유저가
-/// 맡김 2026-12-20).
+/// 맡김 2026-12-20) — where the sheet has something for it: an empty column
+/// is a blank sheet's there as well ([emptyColumnSaysOf]).
 ///
 /// A cel the sheet does not place stays in its row's bank, its picture
 /// with it ([CelBankLanes]'s law).
@@ -138,7 +147,9 @@ List<Layer> layCelColumns(
   for (final (index, (:name, :cels)) in columns.indexed) {
     if (rowOf[index] case final found?) {
       final at = laid.indexWhere((row) => row.id == found);
-      laid[at] = relaid(laid[at], cels);
+      if (cels.isNotEmpty || emptyColumnSaysOf(laid[at])) {
+        laid[at] = relaid(laid[at], cels);
+      }
       continue;
     }
     // The columns a blank sheet is printed with hold nothing to make a row

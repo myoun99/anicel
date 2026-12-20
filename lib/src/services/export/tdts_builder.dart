@@ -12,9 +12,11 @@ import '../../models/import/import_warning.dart'
 import '../../models/layer.dart';
 import '../../models/project.dart' show defaultProjectCameraSize;
 import '../../models/sheet_sources.dart';
+import '../../models/timesheet_document.dart' show sheetArtistMark;
 import '../../models/inbetween_mark.dart';
 import '../../models/transition_geometry.dart';
 import 'digital_sheet_camera_side.dart';
+import 'digital_sheet_columns.dart';
 import 'digital_sheet_spans.dart';
 import 'digital_sheet_terms.dart';
 import 'xdts_builder.dart';
@@ -51,6 +53,14 @@ const int tdtsFieldCell = 4;
 const int tdtsFieldDialog = 3;
 const int tdtsFieldCamerawork = 5;
 
+/// The columns a fresh sheet names, as the Toei's program writes one it
+/// made itself (관제 2026-12-20, counted in its own file): a sheet of ours
+/// has them all, a row in each or none (`digital_sheet_columns.dart`).
+const List<String> tdtsActionColumns = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+const List<String> tdtsCellColumns = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+const List<String> tdtsDialogColumns = ['S1', 'S2'];
+const List<String> tdtsCameraworkColumns = ['1', '2'];
+
 /// The rows a sample's head and foot dummies run — every sample's 24.
 const int tdtsDummyKomas = 24;
 
@@ -86,8 +96,10 @@ Map<String, dynamic> tdtsTimeSheet({
   /// The cut NUMBER as the sheet writes it — the cut's NAME, as the XDTS's.
   required String cutLabel,
 
-  /// The project's episode, as its printed sheet's header writes it.
+  /// The work's episode and its title, as the printed sheet's header writes
+  /// each: the sheet has one box for the two ([_episodeBox]).
   String episode = '',
+  String title = '',
 
   /// The mark a drawing with no cel number wears (as the XDTS's).
   required InbetweenMark unnamedMark,
@@ -132,15 +144,33 @@ Map<String, dynamic> tdtsTimeSheet({
     ))
       _frame(frame, [value], ring: ring),
   ];
-  final seLayers = [for (final slot in sources.seLayers) slot.layer];
-  final cameraworks = digitalSheetCameraworks(
-    cut,
-    cameraSize: cameraSize,
-    transitions: transitionRow,
-    directions: sources.instructionLayers,
-    duration: duration,
-    valuesOf: (event) => _placeOf(event, instructionDefById),
-    written: _written,
+  List<DigitalSheetColumn<Layer>> celsOf(
+    List<Layer> layers,
+    List<String> letters,
+  ) => digitalSheetCelColumns(
+    layers,
+    nameOf: (layer) => layer.name,
+    letters: letters,
+  );
+  final actions = celsOf(sources.actionLayers, tdtsActionColumns);
+  final cells = celsOf(sources.cellLayers, tdtsCellColumns);
+  final dialogs = digitalSheetColumnsAtLeast(
+    [for (final slot in sources.seLayers) slot.layer],
+    nameOf: (layer) => layer.name,
+    names: tdtsDialogColumns,
+  );
+  final cameraworks = digitalSheetColumnsAtLeast(
+    digitalSheetCameraworks(
+      cut,
+      cameraSize: cameraSize,
+      transitions: transitionRow,
+      directions: sources.instructionLayers,
+      duration: duration,
+      valuesOf: (event) => _placeOf(event, instructionDefById),
+      written: _written,
+    ),
+    nameOf: (track) => track.name,
+    names: tdtsCameraworkColumns,
   );
   onLeftOut?.call(
     digitalSheetMissesOf(
@@ -150,34 +180,27 @@ Map<String, dynamic> tdtsTimeSheet({
       says: _tdtsMissesOf(cutLabel),
     ),
   );
-  final books = _booksOf(sources, shortened: bookNamesShortened);
+  final books = _booksOf(sources, actions, shortened: bookNamesShortened);
   final fields = [
-    for (final (fieldId, tracks) in [
-      (tdtsFieldAction, [
-        for (final layer in sources.actionLayers) celTrackOf(layer),
-      ]),
-      (tdtsFieldDialog, [
-        for (final layer in seLayers)
-          _dialogTrack(layer, duration, unnamedMark),
-      ]),
-      (tdtsFieldCell, [
-        for (final layer in sources.cellLayers) celTrackOf(layer),
-      ]),
-      (tdtsFieldCamerawork, [
-        for (final (name: _, :frames) in cameraworks) _track(frames),
-      ]),
-    ])
-      ?digitalSheetField(fieldId, tracks),
-  ];
-  List<String> namesOf(List<Layer> layers) => [
-    for (final layer in layers) layer.name,
+    ?_fieldOf(tdtsFieldAction, actions, celTrackOf),
+    ?_fieldOf(
+      tdtsFieldDialog,
+      dialogs,
+      (layer) => _dialogTrack(layer, duration, unnamedMark),
+    ),
+    ?_fieldOf(tdtsFieldCell, cells, celTrackOf),
+    ?_fieldOf(
+      tdtsFieldCamerawork,
+      cameraworks,
+      (track) => _track(track.frames),
+    ),
   ];
 
   return {
     'free': <Object>[],
     'header': {
       'cut': cutLabel,
-      'episode': episode,
+      'episode': _episodeBox(episode, title),
       'scene': cut.metadata.scene,
       'showHeadDummy': false,
       'timeTableFontColors': tdtsFontColors,
@@ -198,25 +221,50 @@ Map<String, dynamic> tdtsTimeSheet({
         'footDummykomas': tdtsDummyKomas,
         'headDummykomas': tdtsDummyKomas,
         'name': cut.name,
-        'operatorName': '',
+        // Who the printed sheet's 作業者 box says (F-731, 유저 2026-12-20:
+        // 「결과적으로 시트에 작업자로 표시되는 칸의 글자가 들어가야함」).
+        'operatorName': cut.metadata.staffNameFor(sheetArtistMark),
         'timeTableHeaders': [
-          {
-            'fieldId': tdtsFieldAction,
-            'names': namesOf(sources.actionLayers),
-          },
+          _headerOf(tdtsFieldAction, actions),
           {'fieldId': 1, 'names': <String>[]},
           {'fieldId': 2, 'names': <String>[]},
-          {'fieldId': tdtsFieldDialog, 'names': namesOf(seLayers)},
-          {'fieldId': tdtsFieldCell, 'names': namesOf(sources.cellLayers)},
-          {
-            'fieldId': tdtsFieldCamerawork,
-            'names': [for (final track in cameraworks) track.name],
-          },
+          _headerOf(tdtsFieldDialog, dialogs),
+          _headerOf(tdtsFieldCell, cells),
+          _headerOf(tdtsFieldCamerawork, cameraworks),
         ],
       },
     ],
   };
 }
+
+/// What the sheet's one box of the episode and the subtitle writes.
+///
+/// 🗣️F-731 (유저 2026-12-20): 「tdts의 화수/서브타이틀칸엔 화수랑 타이틀을
+/// 붙여서 쓰게하고」. ↩️The episode alone was written.
+String _episodeBox(String episode, String title) => [
+  for (final word in [episode, title])
+    if (word.isNotEmpty) word,
+].join(' ');
+
+/// What names field [fieldId]'s [columns].
+Map<String, dynamic> _headerOf<T>(
+  int fieldId,
+  List<DigitalSheetColumn<T>> columns,
+) => {
+  'fieldId': fieldId,
+  'names': [for (final column in columns) column.name],
+};
+
+/// Field [fieldId] of [columns], each with the frames [trackOf] writes of
+/// its row ([digitalSheetField]): a column with no row has a name alone.
+Map<String, dynamic>? _fieldOf<T>(
+  int fieldId,
+  List<DigitalSheetColumn<T>> columns,
+  List<Map<String, dynamic>> Function(T row) trackOf,
+) => digitalSheetField(fieldId, [
+  for (final (name: _, :row) in columns)
+    if (row == null) const [] else trackOf(row),
+]);
 
 /// A frame of a TDTS track: its one data item, and a ringed number's ring
 /// as its option, the XDTS's spelling ([digitalSheetRingOption]) — the
@@ -293,10 +341,11 @@ String _written(String term) => '${digitalSheetTerms.indexOf(term)}';
 
 /// The ACTION block's books as the samples' `books` track them: each
 /// boundary's tag ([SheetSources.actionBookTags]) at the cel column it
-/// stands before — `trackNo` 2 over a sheet of two columns is the one over
-/// the last, as ours is.
+/// stands before among [columns] — `trackNo` 2 over a sheet of two columns
+/// is the one over the last, as ours is.
 List<Map<String, dynamic>> _booksOf(
-  SheetSources sources, {
+  SheetSources sources,
+  List<DigitalSheetColumn<Layer>> columns, {
   required bool shortened,
 }) => [
   for (final (:boundary, :label) in sources.actionBookTags(
@@ -304,7 +353,7 @@ List<Map<String, dynamic>> _booksOf(
   ))
     {
       'texts': [label],
-      'trackNo': boundary,
+      'trackNo': digitalSheetColumnAt(columns, boundary),
     },
 ];
 

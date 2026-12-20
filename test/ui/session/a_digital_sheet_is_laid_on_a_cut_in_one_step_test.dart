@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:anicel/src/models/audio_clip.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -158,6 +160,60 @@ void main() {
       )!.single;
       s.digitalSheets.lay(both, cutId: id);
     }
+    expect(s.repository.requireProject(), before);
+  });
+
+  // 🚨F-730: a TDTS has its seven cel columns and its two of camerawork
+  // whatever the cut has, so ours names `B` and `2` of a cut whose rows of
+  // those names are switched off.
+  testWidgets('🚨a sheet of ours laid on its own cut leaves the rows that are '
+      'off it as they were — the columns it has in their names are blank', (
+    tester,
+  ) async {
+    final s = session();
+    s.repository.updateProject((project) {
+      final track = project.tracks.single;
+      return project.copyWith(
+        tracks: [
+          track.copyWith(
+            cuts: [
+              cut(cut301, [
+                celRow('a', 'A'),
+                celRow('b', 'B').copyWith(onTimesheet: false),
+                Layer(
+                  id: const LayerId('direction'),
+                  name: '2',
+                  kind: LayerKind.instruction,
+                  onTimesheet: false,
+                  frames: const [],
+                  timeline: const {},
+                  instructions: SplayTreeMap.of({
+                    0: const InstructionEvent(instructionId: 'fix', length: 6),
+                  }),
+                ),
+              ]),
+              track.cuts.last,
+            ],
+          ),
+        ],
+      );
+    });
+    final before = s.repository.requireProject();
+    final ours = readDigitalSheets(
+      cutsTdtsContent(s, cuts: [cutOf(s)], cutStartFrameOf: (_) => 0),
+      half: XdtsSheetHalf.genga,
+    )!.single;
+    expect(
+      [for (final column in ours.action!) column.name],
+      ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
+      reason: 'premise: the sheet has a column of the row\'s name',
+    );
+    expect(
+      [for (final column in ours.cameraworks) column.name],
+      contains('2'),
+      reason: 'premise',
+    );
+    s.digitalSheets.lay(ours, cutId: cut301);
     expect(s.repository.requireProject(), before);
   });
 

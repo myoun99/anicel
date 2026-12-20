@@ -21,6 +21,8 @@ import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timesheet_document.dart'
+    show sheetArtistMark;
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/xdts_sheet_half.dart';
@@ -308,7 +310,42 @@ void main() {
     final bare = session(cameraOnSheet: false, transitionsOnSheet: false);
     final (:xdts, :tdts) = written(bare, cut301);
     expect(xdts, isEmpty);
-    expect(tdts, isEmpty);
+    expect(tdts, {'1': isEmpty, '2': isEmpty}, reason: 'a fresh sheet\'s');
+  });
+
+  // 🗣️F-731 (유저 2026-12-20): 「tdts의 화수/서브타이틀칸엔 화수랑 타이틀을
+  // 붙여서 쓰게하고 … 결과적으로 시트에 작업자로 표시되는 칸의 글자가
+  // 들어가야함」.
+  testWidgets('🎯a TDTS writes the episode, the title and the worker its '
+      'printed sheet does — the project\'s name for a work with no title', (
+    tester,
+  ) async {
+    final s = session();
+    Map<String, dynamic> sheet() =>
+        ((jsonOf(tdtsOf(s, cut301))['timeSheets'] as List).single as Map)
+            .cast<String, dynamic>();
+    (Object?, Object?) written() => (
+      (sheet()['header'] as Map)['episode'],
+      ((sheet()['timeTables'] as List).single as Map)['operatorName'],
+    );
+    expect(written(), ('P', ''));
+
+    s.repository.updateProject(
+      (project) => project.copyWith(
+        timesheetInfo: project.timesheetInfo.copyWith(
+          episode: '5',
+          title: '題',
+        ),
+      ),
+    );
+    s.cutVerbs.setCutStaffName(cut301, sheetArtistMark, '甲');
+    final printed = cutSheetDocument(
+      s,
+      cut: s.cutById(cut301)!,
+      cutStartFrame: 0,
+    );
+    expect((printed.episode, printed.title, printed.artist), ('5', '題', '甲'));
+    expect(written(), ('5 題', '甲'));
   });
 
   testWidgets('a TDTS has the cut\'s memos as one, page by page', (tester) async {

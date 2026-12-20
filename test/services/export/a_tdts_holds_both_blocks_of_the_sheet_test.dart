@@ -18,6 +18,8 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timesheet_document.dart'
+    show sheetArtistMark;
 import 'package:anicel/src/models/xdts_sheet_half.dart';
 import 'package:anicel/src/services/export/digital_sheet_spans.dart'
     show xdtsHyphen;
@@ -222,17 +224,30 @@ void main() {
     }
   });
 
-  test('the headers name fields 0 to 5, and each field with a row is '
-      'written', () {
+  /// Field [fieldId]'s columns by name.
+  List<String> namesIn(Map<String, dynamic> table, int fieldId) =>
+      ((table['timeTableHeaders'] as List)
+                  .cast<Map<String, dynamic>>()
+                  .singleWhere((heading) => heading['fieldId'] == fieldId)
+              ['names']
+              as List)
+          .cast<String>();
+
+  // 🗣️F-730 (유저 2026-12-20): 「지금 셀 갯수만큼만 딱 만들어지는데, TDTS 기본
+  // 상태처럼 A셀만 있더라도 G셀까지 목록 존재하도록. CAM도 2까지 있고 SE도 2까지
+  // 있음」. ↩️The headers named the rows there were and no more.
+  test('🎯the headers name fields 0 to 5 with the columns a fresh sheet has — '
+      'the rows there are and, with nothing on them, the rest — and each '
+      'field with a row is written', () {
     final table = tableOf(tdtsOf(both));
 
     expect(table['timeTableHeaders'], [
-      {'fieldId': 0, 'names': ['A', 'B']},
+      {'fieldId': 0, 'names': ['A', 'B', 'C', 'D', 'E', 'F', 'G']},
       {'fieldId': 1, 'names': <String>[]},
       {'fieldId': 2, 'names': <String>[]},
-      {'fieldId': 3, 'names': ['S1']},
-      {'fieldId': 4, 'names': ['a']},
-      {'fieldId': 5, 'names': ['CAM']},
+      {'fieldId': 3, 'names': ['S1', 'S2']},
+      {'fieldId': 4, 'names': ['a', 'b', 'c', 'd', 'e', 'f', 'g']},
+      {'fieldId': 5, 'names': ['CAM', '2']},
     ]);
     expect([for (final field in table['fields'] as List) (field as Map)['fieldId']], [
       0,
@@ -240,6 +255,57 @@ void main() {
       4,
       5,
     ]);
+  });
+
+  test('🎯a row stands in the column of its own name, its track with it', () {
+    final table = tableOf(
+      tdtsOf(
+        cutOf([
+          cel('B', [('1', 0, 12)]),
+          cel('D', [('2', 0, 12)]),
+        ]),
+      ),
+    );
+
+    expect(namesIn(table, 0), ['A', 'B', 'C', 'D', 'E', 'F', 'G']);
+    expect([
+      for (final track
+          in (((table['fields'] as List).first as Map)['tracks'] as List)
+              .cast<Map<String, dynamic>>())
+        '${track['trackNo']}: ${said((track['frames'] as List).cast()).first}',
+    ], ['1: (0, 1)', '3: (0, 2)']);
+  });
+
+  // 🗣️F-730 (유저 2026-12-20): 「셀이 없는 경우(그런 컷은 BGonly 컷이락 함.)도
+  // 있으니 그런거도 문제없도록」 — the shape of the sample that has no cel.
+  test('🎯a cut of no cel has a fresh sheet\'s columns, and nothing on them',
+      () {
+    final table = tableOf(
+      tdtsOf(
+        Cut(
+          id: const CutId('tdts-bg-only'),
+          name: '8',
+          duration: 6,
+          canvasSize: const CanvasSize(width: 64, height: 36),
+          layers: [
+            Layer(
+              id: const LayerId('bg'),
+              name: 'BG',
+              kind: LayerKind.image,
+              mark: const LayerMark(process: LayerProcess.art),
+              frames: [Frame(id: const FrameId('bg-f'), duration: 1)],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    expect(
+      [for (final id in [0, 3, 4, 5]) namesIn(table, id).join(' ')],
+      ['A B C D E F G', 'S1 S2', 'a b c d e f g', '1 2'],
+    );
+    expect(table['fields'], isEmpty);
+    expect(table['duration'], 6);
   });
 
   test('a block with no rows writes no field', () {
@@ -427,6 +493,24 @@ void main() {
       },
     ]);
     expect(tableOf(tdtsOf(both)).containsKey('books'), isFalse);
+
+    // The book between B and D, C standing empty: right over B (F-730).
+    final apart = tableOf(
+      tdtsOf(
+        cutOf([
+          cel('B', [('1', 0, 12)]),
+          book('BOOK'),
+          cel('D', [('1', 0, 12)]),
+        ]),
+      ),
+    );
+    expect(
+      (((apart['books'] as List).single as Map)['tracks'] as List).single,
+      {
+        'texts': ['BOOK'],
+        'trackNo': 2,
+      },
+    );
   });
 
   test('-Q1: a file holds the sheets it is handed, each its own cut\'s — a '
@@ -490,6 +574,37 @@ void main() {
     expect(table['headDummykomas'], 24);
     expect(table['footDummykomas'], 24);
     expect(table['color'], 0);
+    expect(table['operatorName'], '');
+  });
+
+  // 🗣️F-731 (유저 2026-12-20): 「tdts의 화수/서브타이틀칸엔 화수랑 타이틀을
+  // 붙여서 쓰게하고 … 작업자도 지금 시트에서 설정했는데 안들어감(결과적으로
+  // 시트에 작업자로 표시되는 칸의 글자가 들어가야함)」.
+  test('🎯the episode and the title share the sheet\'s one box, and its '
+      'worker is who the printed sheet says', () {
+    Map<String, dynamic> sheetWith({String episode = '', String title = ''}) =>
+        tdtsTimeSheet(
+          cut: both.copyWith(
+            metadata: both.metadata
+                .withStaffName(sheetArtistMark, '甲')
+                .withStaffName(const LayerMark(process: LayerProcess.key), '乙'),
+          ),
+          cutLabel: '12',
+          episode: episode,
+          title: title,
+          unnamedMark: InbetweenMark.one,
+        );
+    String boxOf(Map<String, dynamic> sheet) =>
+        (sheet['header'] as Map)['episode'] as String;
+
+    expect(boxOf(sheetWith(episode: '5', title: '題')), '5 題');
+    expect(boxOf(sheetWith(episode: '5')), '5');
+    expect(boxOf(sheetWith(title: '題')), '題');
+    expect(boxOf(sheetWith()), '');
+    expect(
+      ((sheetWith()['timeTables'] as List).single as Map)['operatorName'],
+      '甲',
+    );
   });
 
   // 🚨(관제 2026-12-20, a-digital-timesheet-comes-in-and-goes-out-whole):
