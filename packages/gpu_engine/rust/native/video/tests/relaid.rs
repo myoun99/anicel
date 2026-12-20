@@ -67,7 +67,8 @@ enum Laid {
 /// The ladder's pictures under a list of `edits` (how long each lasts, in
 /// thousandths, and the media time it starts at; -1 an empty one), `laid`.
 fn relaid(edits: &[(u32, i32)], laid: Laid) -> Vec<u8> {
-    let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../test/fixtures/ladder_two_frames_late.mp4");
+    let crate_dir = std::env::var("CARGO_MANIFEST_DIR").expect("cargo runs the test");
+    let fixture = format!("{crate_dir}/../../../../../test/fixtures/ladder_two_frames_late.mp4");
     let movie = std::fs::read(fixture).expect("the fixture");
     let trak = [b"moov", b"trak"];
     let media = [&trak[..], &[b"mdia"]].concat();
