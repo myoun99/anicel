@@ -1,5 +1,4 @@
 import 'dart:developer' show Timeline;
-import 'dart:io' show Directory, File;
 import 'dart:ui' as ui show PointerChange, PointerData, PointerDataPacket;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -15,6 +14,7 @@ import 'package:anicel/src/ui/effective_device_pixel_ratio.dart';
 import 'package:anicel/src/ui/ui_scale.dart';
 
 import '../helpers/chrome_drawn_at.dart';
+import '../helpers/dart_sources.dart';
 import '../helpers/scaled_test_binding.dart';
 
 void main() {
@@ -312,11 +312,10 @@ void main() {
     // The lab mounts its own shell ([brush_lab_main.dart]), which no test
     // stands up.
     final shells = [
-      for (final file in Directory('lib').listSync(recursive: true))
-        if (file is File && file.path.endsWith('.dart'))
-          ...RegExp(
-            r'uiScale: (AppUiScale\.[\w.]+)',
-          ).allMatches(file.readAsStringSync()).map((m) => m.group(1)),
+      for (final file in dartFilesUnder('lib'))
+        ...RegExp(
+          r'uiScale: (AppUiScale\.[\w.]+)',
+        ).allMatches(file.readAsStringSync()).map((m) => m.group(1)),
     ];
     expect(shells, hasLength(greaterThanOrEqualTo(3)));
     expect(shells.toSet(), {'AppUiScale.drawn'});

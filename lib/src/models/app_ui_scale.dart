@@ -23,8 +23,7 @@ import 'package:flutter/foundation.dart';
 ///
 /// ## ⛔ It is a LADDER, not a slider
 ///
-/// 유저 확정: "배율을 사다리로". Six stops clustered around 100 because that
-/// is where a hand actually lands; a continuous control would multiply the
+/// 유저 확정: "배율을 사다리로". A continuous control would multiply the
 /// monitor ratio into an unbounded set of effective ratios, and every pin in
 /// the quantization round would then assert about a grid nobody can
 /// enumerate.
@@ -205,7 +204,6 @@ class AppUiScale {
     }
     return best;
   }
-
 
   /// "125%" — the label, with no trailing `.0`.
   static String label(double scale) {
