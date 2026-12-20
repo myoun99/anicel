@@ -972,7 +972,6 @@ class _WorkspaceRail {
       room.right ? -delta : delta,
       fallback: room.width,
       least: EditorWorkspace.sideDockLeastWidth,
-      minExtent: _state._railWidthFloor(right: room.right),
       maxExtent: room.dragCeiling,
     );
     return room.right ? -used : used;

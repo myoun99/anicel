@@ -727,6 +727,7 @@ class _WorkspaceTabs {
           label: AppText.strings.panelToolSettings,
           icon: Icons.tune,
           locked: locked,
+          minContentWidth: ToolSettingsPanel.minPanelWidthIn(_state.context),
           // Per-tool keep-alive (R18 UI-4): switching back to a tool whose
           // settings didn't change is a pure index flip — the frozen-panel
           // experiment showed these per-switch rebuilds were the bulk of

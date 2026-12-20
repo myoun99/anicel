@@ -58,8 +58,8 @@ class TextToolSettings extends StatelessWidget {
   final ImportedFonts? fonts;
 
   /// The least width the section lays its choices readable at — every one
-  /// it can show, lines and columns alike, so writing the other way does
-  /// not move the rail (see `ToolSettingsPanel.minPanelWidthIn`).
+  /// it can show, lines and columns alike, so writing the other way moves
+  /// nothing (see `ToolSettingsPanel.minPanelWidthIn`).
   static double minWidthIn(BuildContext context) {
     final strings = AppText.strings;
     return ToolSettingColumns.panelFor(
