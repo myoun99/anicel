@@ -409,6 +409,60 @@ void main() {
     );
   });
 
+  // Card a-lent-folder-is-empty-in-after-effects (관제 2026-12-20): a folder
+  // that lends its shape has its eye off, and its comp was laid with every
+  // layer of it off.
+  test('the comp of a folder switched off holds its rows as their own eyes '
+      'say — a row, a folder and an adjustment row alike', () {
+    Layer shade(String id) => Layer(
+      id: LayerId(id),
+      name: id.toUpperCase(),
+      kind: LayerKind.adjustment,
+      frames: const [],
+      folderId: const LayerId('f'),
+      effects: [blurOf(20)],
+    );
+    final comps = compsOf([
+      row('a', blocks: {0: ('1', 6)}).copyWith(
+        matte: const TrackMatte(row: LayerId('f')),
+      ),
+      row('on', blocks: {0: ('1', 6)}, folder: 'f'),
+      row('off', blocks: {0: ('1', 6)}, folder: 'f').copyWith(isVisible: false),
+      row('in', blocks: {0: ('1', 6)}, folder: 'own'),
+      folder('own', blend: LayerBlendMode.multiply).copyWith(
+        folderId: const LayerId('f'),
+      ),
+      row('thru', blocks: {0: ('1', 6)}, folder: 'shut'),
+      folder('shut').copyWith(
+        folderId: const LayerId('f'),
+        isVisible: false,
+      ),
+      shade('lit'),
+      shade('dark').copyWith(isVisible: false),
+      folder('f').copyWith(isVisible: false),
+    ]);
+    final canvasComp = compNamed(comps, 'C1 canvas');
+    final lent = layerNamed(canvasComp, 'F');
+    expect(lent.enabled, isFalse, reason: 'the folder\'s own eye');
+    final inside = (lent.source as AeCompSource).comp;
+    expect(
+      {
+        for (final layer in inside.layers)
+          if (layer.source is! AeNullSource) layer.name: layer.enabled,
+      },
+      {
+        'ON': true,
+        'OFF': false,
+        'OWN': true,
+        'THRU': false,
+        'LIT': true,
+        'DARK': false,
+      },
+    );
+    final own = (layerNamed(inside, 'OWN').source as AeCompSource).comp;
+    expect(layerNamed(own, 'IN').enabled, isTrue);
+  });
+
   test('an adjustment row is an adjustment layer over the rows under it, '
       'its strength the mix — none where AE has none of its effects', () {
     final comps = compsOf([

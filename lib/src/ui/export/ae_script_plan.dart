@@ -416,6 +416,17 @@ class _CanvasLaying {
     return null;
   }
 
+  /// Whether [row]'s layer is on in the comp it is laid in: its own eye, and
+  /// those of the folders that pass it through there.
+  ///
+  /// 🚨NOT THE EYE OF THE FOLDER WHOSE COMP THAT IS (card a-lent-folder-is-
+  /// empty-in-after-effects): the layer the comp is laid as holds it, or the
+  /// folder lends its shape with its eye off. ↩️Every folder above was asked:
+  /// a lent folder's comp was empty in After Effects, and what it cut was
+  /// nowhere (관제 2026-12-20, its pixels beside the app's).
+  bool _onInItsComp(Layer row) =>
+      cut.layers.rowVisible(row, within: _homeOf(row));
+
   /// The layers of the comp [home] is — the canvas comp for null — bottom-up:
   /// the nulls of the folders that pass rows through first (AE moves them
   /// on top), then each row with cels here and each folder comp, where the
@@ -517,7 +528,7 @@ class _CanvasLaying {
     source: AeCompSource(comp),
     parent: nulls[folder.folderId],
     blend: folder.blendMode,
-    enabled: cut.layers.rowVisible(folder),
+    enabled: _onInItsComp(folder),
     transform: _transformOf(
       folder,
       opacity: (frame) =>
@@ -547,7 +558,7 @@ class _CanvasLaying {
       timeRemap: holds,
       parent: nulls[row.folderId],
       blend: row.blendMode,
-      enabled: cut.layers.rowVisible(row),
+      enabled: _onInItsComp(row),
       // A direction is seen over the shot, never in it (Q3).
       guide: exportCelKindOf(row, cut.layers) == ExportCelKind.direction,
       transform: _transformOf(
@@ -567,7 +578,7 @@ class _CanvasLaying {
     return AeLayer(
       name: row.name,
       source: const AeAdjustmentSource(),
-      enabled: cut.layers.rowVisible(row),
+      enabled: _onInItsComp(row),
       transform: AeTransform(
         anchor: AeChannel.still(middle),
         position: AeChannel.still(middle),

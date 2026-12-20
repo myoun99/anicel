@@ -116,9 +116,12 @@ extension LayerFolderQueries on List<Layer> {
   }
 
   /// Whether every folder in the chain is visible (a hidden ancestor hides
-  /// the whole subtree).
-  bool subtreeVisible(LayerId? folderId) {
+  /// the whole subtree) — of those [within] a folder, where one is named.
+  bool subtreeVisible(LayerId? folderId, {LayerId? within}) {
     for (final folder in ancestryOf(folderId)) {
+      if (folder.id == within) {
+        return true;
+      }
       if (!folder.isVisible) {
         return false;
       }
@@ -129,14 +132,18 @@ extension LayerFolderQueries on List<Layer> {
   /// 🚨WHETHER [layer] IS SHOWN AT ALL — its own eye AND every folder it
   /// lives in. This is the question, and callers must ask it here.
   ///
+  /// [within] a folder it lives in: whether it is in that folder's picture,
+  /// the folder's own eye and those above it not asked — a folder that
+  /// lends its shape with its eye off has its rows in it all the same.
+  ///
   /// [subtreeVisible] answers only half of it (the ancestors), which is why
   /// it sat in this file with zero callers while seven places re-derived the
   /// other half as a bare `layer.isVisible` and got the folders wrong:
   /// artwork went on being drawn into a hidden folder, onion ghosts kept
   /// showing, and cel export kept writing files for rows the user had
   /// switched off. A predicate nobody can reach is not a law.
-  bool rowVisible(Layer layer) =>
-      layer.isVisible && subtreeVisible(layer.folderId);
+  bool rowVisible(Layer layer, {LayerId? within}) =>
+      layer.isVisible && subtreeVisible(layer.folderId, within: within);
 
   /// Whether any ancestor is collapsed (the row hides in the list).
   bool subtreeCollapsed(LayerId? folderId) {
