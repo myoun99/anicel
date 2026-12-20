@@ -841,7 +841,7 @@ Future<void> _toolSettingsPicture(WidgetTester tester) async {
     'tool-settings-buttons',
     rect: Rect.fromLTRB(
       body.left,
-      buttons.top - 102,
+      buttons.top - 72,
       body.right,
       buttons.bottom + 10,
     ),

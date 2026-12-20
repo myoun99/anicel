@@ -540,8 +540,10 @@ void main() {
           home: LaunchNoticeWindow(content: content, onDontShowAgain: () {}),
         ),
       );
-      // The what's-new starts folded; its words are drawn once opened.
+      // The what's-new starts folded; its words are drawn once opened. What
+      // feedback changed stands over it, as long as a release makes it.
       if (content.showsWhatsNew) {
+        await tester.ensureVisible(_whatsNewFold);
         await tester.tap(_whatsNewFold);
         await tester.pumpAndSettle();
       }
