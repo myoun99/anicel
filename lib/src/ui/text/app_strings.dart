@@ -11000,7 +11000,7 @@ enum AppStrings {
     'exMuxSeMix': 'Intégrer le mixage SE dans la vidéo',
     'exXdtsInk': "Sortie de l'encre",
     'exTdtsNewFile': 'Nouveau fichier',
-    'exTdtsAsTab': 'Onglet d\'un fichier existant',
+    'exTdtsAsTab': 'Nouvel onglet',
     'exTabTakenTitle': 'Un onglet de ce nom existe',
     'exTabTakenBody':
         'Le fichier choisi a déjà un onglet « {tab} ». Le remplacer, ou en ajouter un autre ?',
