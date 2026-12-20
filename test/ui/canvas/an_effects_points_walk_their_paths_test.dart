@@ -316,6 +316,11 @@ void main() {
       final (before, stands) = (at0(moved), at0(left));
       await dragCross(index);
       expect(at0(moved).y, lessThan(before.y - 10), reason: moved);
+      expect(
+        at0(moved).x,
+        closeTo(before.x, 1e-6),
+        reason: '$moved is carried from where it stood',
+      );
       expect(at0(left), stands, reason: '$left is left alone');
       s.undo();
       await tester.pump();
