@@ -13,6 +13,7 @@ import 'package:anicel/src/ui/widgets/content_scrollbar.dart';
 import 'package:anicel/src/ui/widgets/settings_rows.dart';
 
 import '../../helpers/app_faces.dart';
+import '../../helpers/text_finders.dart';
 
 /// THE SETTINGS READ ON A PHONE (cards preferences-input-names-squeeze-on-
 /// a-phone and the-first-window-hides-the-finger-row-on-a-small-phone-held-
@@ -222,7 +223,7 @@ Iterable<RenderParagraph> _namesOf(WidgetTester tester) sync* {
               of: find.byWidget(row),
               matching: find.text(row.label),
             ),
-            matching: find.byType(RichText),
+            matching: find.anyRichText(),
           )
           .first,
     );

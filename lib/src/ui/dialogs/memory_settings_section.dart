@@ -403,6 +403,14 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
           final left = ram.cells();
           final right = vram.cells();
           assert(left.length == right.length, 'the columns are one shape');
+          // The ceilings' bars stand level where one side's name breaks and
+          // the other's does not ([_CeilingRow]).
+          Widget inRow(int row, Widget cell) => row == _MemoryColumn.ceilingRow
+              ? TableCell(
+                  verticalAlignment: TableCellVerticalAlignment.middle,
+                  child: cell,
+                )
+              : cell;
           body = Table(
             columnWidths: const {
               0: FlexColumnWidth(),
@@ -411,7 +419,13 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
             },
             children: [
               for (var row = 0; row < left.length; row++)
-                TableRow(children: [left[row], const _Rule(), right[row]]),
+                TableRow(
+                  children: [
+                    inRow(row, left[row]),
+                    const _Rule(),
+                    inRow(row, right[row]),
+                  ],
+                ),
             ],
           );
         }
@@ -597,6 +611,9 @@ class _MemoryColumn {
   final List<_Holding> holdings;
 
   final String Function(int?) format;
+
+  /// Where the [ceiling] stands among [cells].
+  static const int ceilingRow = 2;
 
   /// The column's rows, top to bottom, the holdings last — each keyed
   /// `<column>-cell-<row>`.
