@@ -2551,7 +2551,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         admits: (_) => !_aRangeIsHeld,
         // What a lift takes up is heard here as well as at the panel's
         // build ([BrushCanvasPanel.transformCelsUnderfootChanges], F-564).
-        child: _heardInHand(_asideForTheContent(_withThePicture(ListenableBuilder(
+        child: _heardInHand(
+          _asideForTheContent(_withThePicture(ListenableBuilder(
         listenable: Listenable.merge([
           widget.transformCelsUnderfootChanges,
           _viewShownMoves,
