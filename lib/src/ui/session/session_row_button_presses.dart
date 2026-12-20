@@ -22,7 +22,7 @@ import '../timeline/layer_label_controls.dart'
     show LayerMarkEdit, layerKindShowsOpacityControl, layerRowWearsFxSwitch;
 import '../timeline/lane_graph.dart'
     show LaneGraph, LaneGraphMode, LaneGraphVerbs;
-import '../timeline/layer_matte_button.dart' show LayerMatteHands;
+import '../timeline/layer_matte_link.dart' show LayerMatteHands;
 import '../timeline/layer_rail_columns.dart'
     show LayerKindMenu, layerRailEyeIsOn;
 import '../timeline/property_lane_model.dart'

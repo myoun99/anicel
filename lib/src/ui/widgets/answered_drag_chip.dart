@@ -4,15 +4,14 @@ import 'package:flutter/material.dart';
 import 'drag_chip.dart';
 
 /// The chips a drag hangs at the pointer where the places it passes ANSWER
-/// it — the media pool's lines, a row's matte button — one for every thing
-/// it carries ([items]), wearing the ban over a place it cannot land (유저
-/// 2026-09-11, 미디어 배치 라운드: 「불가능 = 칩의 금지 표시(커서는 그대로)」,
-/// the mockup's drag chip). The chip is every drag's ([DragChip], I-39);
-/// what is added is the answer it wears — a file's, a folder's (I-221) and
-/// a matte's alike.
+/// it — the media pool's lines — one for every thing it carries ([items]),
+/// wearing the ban over a place it cannot land (유저 2026-09-11, 미디어 배치
+/// 라운드: 「불가능 = 칩의 금지 표시(커서는 그대로)」, the mockup's drag chip).
+/// The chip is every drag's ([DragChip], I-39); what is added is the answer
+/// it wears — a file's and a folder's (I-221) alike.
 ///
-/// ↩️It was the pool's own (`MediaPoolDragChip`) until a matte was dragged
-/// onto its row.
+/// ↩️A row's matte button hung it too (2026-12-19) until F-734: a matte is
+/// linked, not carried (`DragLink`).
 ///
 /// [verdict] is the place's answer (`DropVerdictScope`); anything but `true`
 /// rings the chip in danger and adds the ban after the name — `null`, over

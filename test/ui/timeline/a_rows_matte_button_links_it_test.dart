@@ -18,10 +18,12 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/timeline/layer_matte_button.dart';
 import 'package:anicel/src/ui/timeline/layer_row_drag.dart';
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
-import 'package:anicel/src/ui/widgets/answered_drag_chip.dart';
 import 'package:anicel/src/ui/widgets/drag_chip.dart';
+import 'package:anicel/src/ui/widgets/drag_link.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
 import '../../helpers/named_finders.dart';
@@ -119,6 +121,34 @@ void main() {
     await gesture.moveTo(to + const Offset(1, 1));
     await tester.pump();
     return gesture;
+  }
+
+  /// The line the drag shows.
+  final line = find.byType(DragLink);
+  ({List<Offset> from, Offset to, Color color}) lines(WidgetTester tester) =>
+      tester.renderObject<RenderDragLink>(line).debugLines;
+
+  /// That the drag's lines start in the middle of [ids]' buttons, as each
+  /// stands now, and end at [at].
+  void expectDrawnFrom(
+    WidgetTester tester,
+    List<String> ids,
+    Offset at, {
+    String surface = 'timeline',
+    String? reason,
+    double within = 0.01,
+  }) {
+    final drawn = lines(tester);
+    expect(drawn.from, hasLength(ids.length), reason: reason);
+    for (final id in ids) {
+      final button = tester.getCenter(buttonOf(id, surface: surface));
+      expect(
+        drawn.from.any((start) => (start - button).distance < within),
+        isTrue,
+        reason: '$id at $button in ${drawn.from} ${reason ?? ''}',
+      );
+    }
+    expect((drawn.to - at).distance, lessThan(0.01), reason: reason);
   }
 
   group('let go of inside, it opens its list', () {
@@ -319,31 +349,137 @@ void main() {
       }
     });
 
-    testWidgets('the chip it carries says whether the row under it can lend',
-        (tester) async {
+    // 🗣️F-734 (유저 2026-12-20): 「현재 레이어를 그랩카드ui로서 집는데,
+    // 그게아니라 ae처럼 커서까지 그냥 직선으로 이어서 뭔가 이어진다는 느낌
+    // 내도록」.
+    testWidgets('🎯by a line from the middle of its button to the pointer, '
+        'wherever that goes, and no card — gone as it is let go', (
+      tester,
+    ) async {
       await open(tester, [row('b'), row('a')]);
-      bool refused() => tester
-          .widget<DragChip>(
-            find.descendant(
-              of: find.byType(AnsweredDragChip),
-              matching: find.byType(DragChip),
-            ),
-          )
-          .refused;
       final gesture = await drawnOut(tester, 'a', onRow(tester, 'b'));
-      expect(refused(), isFalse);
-      await gesture.moveTo(onRow(tester, 'a'));
+      expect(find.byType(DragChip), findsNothing);
+      for (final to in [
+        onRow(tester, 'b'),
+        const Offset(900, 690),
+        const Offset(1390, 5),
+      ]) {
+        await gesture.moveTo(to);
+        await tester.pump();
+        expectDrawnFrom(tester, ['a'], to);
+        expect(
+          tester.renderObject(line),
+          paints..line(
+            p1: tester
+                .renderObject<RenderBox>(line)
+                .globalToLocal(tester.getCenter(buttonOf('a'))),
+            p2: Offset.zero,
+          ),
+        );
+      }
+      await gesture.up();
       await tester.pump();
-      expect(refused(), isTrue, reason: 'its own row');
-      await gesture.moveTo(onRow(tester, 'b'));
-      await tester.pump();
-      expect(refused(), isFalse);
-      await gesture.moveTo(const Offset(900, 690));
-      await tester.pump();
-      expect(refused(), isTrue, reason: 'off the rows');
+      expect(line, findsNothing);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the line\'s colour says whether the row under it can lend', (
+      tester,
+    ) async {
+      await open(tester, [row('b'), row('a')]);
+      final lent = Theme.of(tester.element(buttonOf('a'))).colorScheme.primary;
+      final gesture = await drawnOut(tester, 'a', onRow(tester, 'b'));
+      for (final (where, to, color) in [
+        ('a row that can', onRow(tester, 'b'), lent),
+        ('its own row', onRow(tester, 'a'), AppColors.danger),
+        ('a row that can, again', onRow(tester, 'b'), lent),
+        ('off the rows', const Offset(900, 690), AppColors.danger),
+      ]) {
+        await gesture.moveTo(to);
+        await tester.pump();
+        expect(lines(tester).color, color, reason: where);
+      }
       await gesture.up();
       await tester.pumpAndSettle();
     });
+
+    for (final (turned, surface) in const [
+      (TimelineOrientation.horizontal, 'timeline'),
+      (TimelineOrientation.vertical, 'xsheet'),
+    ]) {
+      testWidgets('🚨scrolled under a pointer that stands still, the line '
+          'still starts at the button — and where it would be, once its row '
+          'is not built ($surface)', (tester) async {
+        await open(
+          tester,
+          [for (var index = 0; index < 60; index += 1) row('r$index')],
+          orientation: turned,
+        );
+        // Drawn out of a row that stands in the middle of the view.
+        final home = tester.getRect(find.byType(Scaffold));
+        final id = [
+          for (var index = 0; index < 60; index += 1) 'r$index',
+        ].firstWhere((id) {
+          final button = buttonOf(id, surface: surface);
+          return button.evaluate().isNotEmpty &&
+              button.hitTestable().evaluate().isNotEmpty &&
+              (tester.getCenter(button) - home.center).distance < 500;
+        });
+        final out = home.bottomRight - const Offset(20, 10);
+        final gesture = await drawnOut(tester, id, out, surface: surface);
+        expectDrawnFrom(
+          tester,
+          [id],
+          out + const Offset(1, 1),
+          surface: surface,
+        );
+
+        final axis = turned == TimelineOrientation.horizontal
+            ? Axis.vertical
+            : Axis.horizontal;
+        final rows = Scrollable.of(
+          tester.element(buttonOf(id, surface: surface)),
+          axis: axis,
+        ).position;
+        final stood = lines(tester).from.single;
+        final from = rows.pixels;
+        final render = tester.renderObject<RenderDragLink>(line);
+        for (final to in [
+          rows.maxScrollExtent,
+          rows.minScrollExtent,
+          rows.maxScrollExtent / 2,
+        ]) {
+          rows.jumpTo(to);
+          expect(render.debugNeedsPaint, isTrue, reason: 'told of the scroll');
+          await tester.pump();
+          final gone = to - from;
+          expect(
+            (lines(tester).from.single -
+                    (stood -
+                        (axis == Axis.vertical
+                            ? Offset(0, gone)
+                            : Offset(gone, 0))))
+                .distance,
+            lessThan(0.01),
+            reason: 'scrolled $gone',
+          );
+        }
+        if (turned == TimelineOrientation.horizontal) {
+          rows.jumpTo(
+            from > rows.maxScrollExtent / 2 ? 0 : rows.maxScrollExtent,
+          );
+          await tester.pump();
+          expect(
+            buttonOf(id),
+            findsNothing,
+            reason: '⛔premise: so far out, its row is not built',
+          );
+          expect(lines(tester).from, hasLength(1));
+        }
+        await gesture.up();
+        await tester.pumpAndSettle();
+      });
+    }
 
     testWidgets('brought back and let go of on the button it is neither: no '
         'link, no list — and the next press opens it', (tester) async {
@@ -371,7 +507,7 @@ void main() {
       );
       await gesture.moveTo(at + const Offset(4, 3));
       await tester.pump();
-      expect(find.byType(AnsweredDragChip), findsNothing);
+      expect(line, findsNothing);
       await gesture.up();
       await tester.pumpAndSettle();
       expect(entry('none'), findsOneWidget);
@@ -415,18 +551,27 @@ void main() {
       expect(layerOf(session, 'm').isVisible, isTrue);
     });
 
-    testWidgets('a drag carries each, says each at the pointer, and links '
-        'each', (tester) async {
+    testWidgets('a drag draws a line from the button of each, a big row\'s '
+        'where it is, and links each', (tester) async {
       final session = await three(tester);
-      final gesture = await drawnOut(tester, 'b', onRow(tester, 'm'));
-      final chip = find.byType(AnsweredDragChip);
-      for (final id in const ['a', 'b']) {
-        expect(
-          find.descendant(of: chip, matching: find.text(id)),
-          findsOneWidget,
-          reason: id,
+      session.railView.bigRowIds.value = {const LayerId('b')};
+      await tester.pumpAndSettle();
+      final to = onRow(tester, 'm');
+      for (final pressed in const ['b', 'a']) {
+        final gesture = await drawnOut(tester, pressed, to);
+        expectDrawnFrom(
+          tester,
+          const ['a', 'b'],
+          to + const Offset(1, 1),
+          reason: 'pressed on $pressed',
+          // A big row's first line is half a pixel off a row's own.
+          within: 1,
         );
+        await gesture.moveTo(const Offset(900, 690));
+        await gesture.up();
+        await tester.pumpAndSettle();
       }
+      final gesture = await drawnOut(tester, 'b', to);
       await gesture.up();
       await tester.pumpAndSettle();
       for (final id in const ['a', 'b']) {
@@ -443,6 +588,72 @@ void main() {
       await tester.pumpAndSettle();
       expect(matteOf(session, 'a')?.row, const LayerId('b'));
       expect(matteOf(session, 'b'), isNull);
+    });
+  });
+
+  // 🗣️F-734 (유저 2026-12-20): 「그리고 트랙매트 반전시 버튼 아이콘도
+  // 반전(강조색부분이 왼쪽인데, 오른쪽으로 둔다던가? …)으로 바꼈으면좋겟음」.
+  group('the glyph has its lit half on the other side', () {
+    /// Whether [id]'s glyph is drawn mirrored.
+    bool mirrored(WidgetTester tester, String id, String surface) {
+      final glyph = tester.renderObject(
+        find.descendant(
+          of: find.descendant(
+            of: buttonOf(id, surface: surface),
+            matching: find.byIcon(layerMatteIcon),
+          ),
+          matching: find.byType(RichText),
+        ),
+      );
+      return glyph.getTransformTo(null).storage[0] < 0;
+    }
+
+    for (final (turned, surface) in const [
+      (TimelineOrientation.horizontal, 'timeline'),
+      (TimelineOrientation.vertical, 'xsheet'),
+    ]) {
+      testWidgets('while the matte is inverted, as the list turns it '
+          '($surface)', (tester) async {
+        await open(
+          tester,
+          [
+            row('b', visible: false),
+            row('a', matte: const TrackMatte(row: LayerId('b'))),
+          ],
+          orientation: turned,
+        );
+        for (final turnedOver in const [true, false, true]) {
+          await tester.tap(buttonOf('a', surface: surface));
+          await tester.pumpAndSettle();
+          await tester.tap(entry('inverted', surface: surface));
+          await tester.pumpAndSettle();
+          expect(mirrored(tester, 'a', surface), turnedOver);
+          expect(mirrored(tester, 'b', surface), isFalse);
+        }
+        expect(
+          tester.getCenter(
+            find.descendant(
+              of: buttonOf('a', surface: surface),
+              matching: find.byIcon(layerMatteIcon),
+            ),
+          ),
+          offsetMoreOrLessEquals(
+            tester.getCenter(buttonOf('a', surface: surface)),
+            epsilon: 0.01,
+          ),
+          reason: 'turned where it stands',
+        );
+      });
+    }
+
+    testWidgets('⛔not for a matte whose row is gone', (tester) async {
+      await open(tester, [
+        row(
+          'a',
+          matte: const TrackMatte(row: LayerId('gone'), inverted: true),
+        ),
+      ]);
+      expect(mirrored(tester, 'a', 'timeline'), isFalse);
     });
   });
 
@@ -475,6 +686,13 @@ void main() {
       expect(
         session.layerRowDragVerbs.inFlight.value?.onRowTarget,
         const LayerId('b'),
+      );
+      expectDrawnFrom(
+        tester,
+        ['a'],
+        tester.getCenter(buttonOf('b', surface: 'xsheet')) +
+            const Offset(1, 1),
+        surface: 'xsheet',
       );
       await gesture.up();
       await tester.pumpAndSettle();

@@ -362,7 +362,7 @@ class _WorkspaceCollapsedRows {
       onToggleLayerOnionSkin: (_) {},
       onToggleLanes: (_) {},
       onToggleLayerClip: (_) {},
-      isMatted: trackMatteOf(session.layers, layer) != null,
+      matteFace: layerMatteFaceOf(session.layers, layer),
       matte: idleLayerMatteHands,
       onToggleLayerMute: (_) {},
       onLayerTotalVolumeChangeEnd: (_, _) {},

@@ -896,7 +896,7 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
                             entries,
                             geometry.columnEdges,
                           ),
-                          child: Stack(
+                          child: _matteEntrance(Stack(
                             children: [
                               _rowBerths.counting(
                                 Row(
@@ -957,20 +957,8 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
                                     onDrop: onDrop,
                                   ),
                                 ),
-                              if (widget.hooks.layerMatte case final hands?)
-                                Positioned.fill(
-                                  child: LayerMatteEntrance(
-                                    key: const ValueKey<String>(
-                                      'xsheet-layer-matte-entrance',
-                                    ),
-                                    rowAxis: Axis.horizontal,
-                                    rows: () =>
-                                        (rows: _dragRows, edges: _dragEdges),
-                                    hands: hands,
-                                  ),
-                                ),
                             ],
-                          ),
+                          )),
                         ),
                       ),
                     ],
@@ -1006,6 +994,19 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
       ),
     );
   }
+
+  /// The rail's, turned on its side: [headers] as the place a matte is drawn
+  /// onto.
+  Widget _matteEntrance(Widget headers) => switch (widget.hooks.layerMatte) {
+    null => headers,
+    final hands => LayerMatteEntrance(
+      key: const ValueKey<String>('xsheet-layer-matte-entrance'),
+      rowAxis: Axis.horizontal,
+      rows: () => (rows: _dragRows, edges: _dragEdges),
+      hands: hands,
+      child: headers,
+    ),
+  };
 
   /// The paper sheet's group headings: one bracket cell per section run,
   /// wrapping its columns — [named] where a probe measures where the band

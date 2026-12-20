@@ -27,6 +27,7 @@ import 'lane_graph_seats.dart' show laneGraphHeadedBy;
 import 'lane_graph_toggle.dart';
 import 'layer_label_controls.dart';
 import 'layer_matte_button.dart';
+import 'layer_matte_link.dart' show LayerMatteFace, LayerMatteHands;
 import 'layer_opacity_field.dart';
 import 'axis_turn.dart';
 import 'berth_row.dart';
@@ -192,7 +193,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
     this.kindMenu,
     this.onOpenLayerColor,
     this.onToggleLayerClip,
-    this.isMatted = false,
+    this.matteFace,
     this.matte,
     this.onToggleLayerMute,
     this.onLayerTotalVolumeChangeEnd,
@@ -297,9 +298,9 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// The clip toggle (I-92) of every row that can clip; null hides it.
   final ValueChanged<LayerId>? onToggleLayerClip;
 
-  /// Whether the row is shown through another now (`trackMatteOf`), and the
-  /// hands of its button ([LayerMatteButton]); null hides it.
-  final bool isMatted;
+  /// The matte the row is shown through now — null for none — and the hands
+  /// of its button ([LayerMatteButton]); null hides it.
+  final LayerMatteFace? matteFace;
   final LayerMatteHands? matte;
 
   /// An S row's speaker, a mute toggle ([_speaker], F-577); null hides
@@ -1303,7 +1304,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
     return LayerMatteButton(
       keyPrefix: keyPrefix,
       layer: layer,
-      isOn: isMatted,
+      face: matteFace,
       hands: hands,
       size: railSlotBox(
         axis,

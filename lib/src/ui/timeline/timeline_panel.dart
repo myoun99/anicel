@@ -45,7 +45,7 @@ import 'timeline_exposure_comma_drag_policy.dart';
 import 'timeline_frame_range_gesture.dart';
 import 'timeline_grid_metrics.dart';
 import 'layer_label_controls.dart' show LayerMarkEdit;
-import 'layer_matte_button.dart' show LayerMatteHands;
+import 'layer_matte_link.dart' show LayerMatteHands;
 import 'layer_color_dots.dart' show LayerColorOpener;
 import 'layer_rail_columns.dart' show LayerKindMenu;
 import '../widgets/app_icon_button.dart';

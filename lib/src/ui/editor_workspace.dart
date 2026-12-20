@@ -178,7 +178,7 @@ import 'storyboard_panel.dart'
 import 'storyboard_playhead_mapping.dart';
 import '../models/storyboard_timeline_layout.dart' show movieEndFrames;
 import '../models/timeline_row_address.dart';
-import '../models/track_matte_resolve.dart' show trackMatteOf;
+
 import '../models/working_panel.dart';
 import 'timeline/collapsed_row_overlay.dart';
 import 'timeline/frame_ruler_view.dart';
@@ -204,7 +204,8 @@ import 'timeline/timeline_lane_rows.dart' show TimelineLaneFrameRow;
 import 'timeline/timeline_layer_controls_row.dart'
     show TimelineLayerControlsRow;
 import 'timeline/timeline_command_bar.dart' show TimelineCommandBar;
-import 'timeline/layer_matte_button.dart' show idleLayerMatteHands;
+import 'timeline/layer_matte_link.dart'
+    show idleLayerMatteHands, layerMatteFaceOf;
 import 'timeline/layer_rail_window.dart';
 import 'canvas/flip_hud_controller.dart';
 import 'canvas/flip_hud_model.dart';

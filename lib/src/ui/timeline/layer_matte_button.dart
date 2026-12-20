@@ -4,62 +4,22 @@ import 'package:flutter/material.dart';
 
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
-import '../../models/track_matte.dart';
 import '../input/control_press_claim.dart';
 import '../text/app_strings.dart';
 import '../theme/app_theme.dart' show AppShapes;
-import '../widgets/answered_drag_chip.dart';
 import '../widgets/app_icon_button.dart';
-import '../widgets/drag_chip.dart';
+import '../widgets/drag_link.dart';
 import '../widgets/drop_verdict.dart';
 import '../widgets/owning_draggable.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/rail_glyph_button.dart';
 import 'berth_row.dart';
 import 'layer_kind_icon.dart' show layerKindIcon;
-
-/// What a row's matte button, its list and a drag out of it ask and do —
-/// each asked at the event, of the row it stands for then.
-typedef LayerMatteHands = ({
-  /// What the row is shown through now — null for none.
-  TrackMatte? Function(LayerId row) matteOf,
-
-  /// The rows that can lend it their shape, as its cut's stack has them.
-  List<Layer> Function(LayerId row) rowsFor,
-
-  /// The rows a press on it acts on — what a drag from its button carries.
-  List<Layer> Function(LayerId pressed) carried,
-
-  /// Shown through [lent], or through none.
-  void Function(LayerId pressed, LayerId? lent) pick,
-
-  /// What of its matte cuts it.
-  void Function(LayerId pressed, {bool? byLuminance, bool? inverted}) read,
-
-  /// The row a drag from the button stands on and can be let go on — null
-  /// for none.
-  ValueChanged<LayerId?> over,
-});
-
-/// The hands of a button nothing presses — a row only drawn (the folded
-/// panel's), which carries the column all the same.
-final LayerMatteHands idleLayerMatteHands = (
-  matteOf: (_) => null,
-  rowsFor: (_) => const [],
-  carried: (_) => const [],
-  pick: (_, _) {},
-  read: (_, {byLuminance, inverted}) {},
-  over: (_) {},
-);
+import 'layer_matte_entrance.dart';
+import 'layer_matte_link.dart';
 
 /// The track matte's glyph: half of it there, half not.
 const IconData layerMatteIcon = Icons.contrast;
-
-/// A matte being drawn out of a row's button: the row it is for — settled as
-/// it lifts ([OwningDraggable.onLift]), not as the button was built.
-final class LayerMatteDrag {
-  late LayerId row;
-}
 
 /// The list a row's matte button opens: no matte, the rows that can lend
 /// one, how it cuts and which side of it stays.
@@ -130,7 +90,7 @@ class LayerMatteButton extends StatefulWidget {
     super.key,
     required this.keyPrefix,
     required this.layer,
-    required this.isOn,
+    required this.face,
     required this.hands,
     required this.size,
   });
@@ -139,8 +99,8 @@ class LayerMatteButton extends StatefulWidget {
   final String keyPrefix;
   final Layer layer;
 
-  /// Whether the row is shown through another now.
-  final bool isOn;
+  /// The matte the row is shown through now — null for none.
+  final LayerMatteFace? face;
   final LayerMatteHands hands;
   final AppIconButtonBox size;
 
@@ -173,16 +133,48 @@ class _LayerMatteButtonState extends State<LayerMatteButton> {
     );
   }
 
-  /// The chips at the pointer: every row the link is made for (F-706).
-  List<DragChipItem> _carried() => [
-    for (final row in widget.hands.carried(_drag.row))
-      (icon: layerMatteIcon, label: row.name),
-  ];
+  /// The drag lifts out of the box at [button]: its lines are drawn from
+  /// here.
+  void _lift(BuildContext button) {
+    _drag.row = _row;
+    final rows = LayerMatteEntrance.maybeOf(button);
+    final box = button.findRenderObject();
+    if (rows == null || box is! RenderBox) {
+      return;
+    }
+    _drag
+      ..moved = rows.carried
+      ..from = rows.buttonsOf(
+        [for (final row in widget.hands.carried(_drag.row)) row.id],
+        pressed: _drag.row,
+        button: box.localToGlobal(box.size.center(Offset.zero)),
+      );
+  }
+
+  /// The glyph — the half that is there on the other side while the matte is
+  /// inverted.
+  ///
+  /// 🗣️F-734 (유저 2026-12-20): 「트랙매트 반전시 버튼 아이콘도
+  /// 반전(강조색부분이 왼쪽인데, 오른쪽으로 둔다던가? 아니면 진짜 반전?)으로
+  /// 바꼈으면좋겟음」 — one picture either way: the disc is half filled.
+  Widget _glyph(ColorScheme colorScheme) {
+    final face = widget.face;
+    final icon = Icon(
+      layerMatteIcon,
+      size: widget.size.iconSize,
+      color: face != null
+          ? colorScheme.primary
+          : colorScheme.outline.withValues(alpha: 0.45),
+    );
+    return face?.inverted ?? false
+        ? Transform.flip(flipX: true, child: icon)
+        : icon;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final size = widget.size;
+    final verdict = DropVerdictScope.maybeOf(context);
     return PressFireScope(
       fireOn: PressFire.upInside,
       // The drag INSIDE the claim, as a palette's place carries its colour:
@@ -200,24 +192,22 @@ class _LayerMatteButtonState extends State<LayerMatteButton> {
             // drag starts as the pointer leaves it (F-138).
             stillOnTheThing: (global) => pointerIsStillOn(button, global),
             data: _drag,
-            onLift: () => _drag.row = _row,
+            onLift: () => _lift(button),
             dragAnchorStrategy: pointerDragAnchorStrategy,
-            feedback: AnsweredDragChip(
-              items: _carried,
-              verdict: DropVerdictScope.maybeOf(context),
+            // Built as the drag lifts, so what it lifted is settled.
+            feedback: Builder(
+              builder: (_) => DragLink(
+                from: _drag.from,
+                moved: _drag.moved,
+                verdict: verdict,
+              ),
             ),
             onDragStarted: () => _drawnOut = true,
             onDragEnd: (_) => _drawnOut = false,
             child: SizedBox(
               width: size.minWidth,
               height: size.height,
-              child: Icon(
-                layerMatteIcon,
-                size: size.iconSize,
-                color: widget.isOn
-                    ? colorScheme.primary
-                    : colorScheme.outline.withValues(alpha: 0.45),
-              ),
+              child: _glyph(Theme.of(context).colorScheme),
             ),
           ),
         ),

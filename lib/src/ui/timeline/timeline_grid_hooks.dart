@@ -20,7 +20,7 @@ import 'layer_label_controls.dart' show LayerMarkEdit;
 import 'layer_color_dots.dart' show LayerColorOpener;
 import 'layer_rail_columns.dart'
     show LayerKindMenu, LayerRailOptionalColumns;
-import 'layer_matte_button.dart' show LayerMatteHands;
+import 'layer_matte_link.dart' show LayerMatteHands;
 import 'layer_row_drag.dart';
 import 'timeline_current_row.dart';
 import 'timeline_double_tap.dart' show TimelineLabelDoubleClick;
