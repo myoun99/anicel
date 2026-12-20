@@ -4,6 +4,10 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_language.dart';
 
+import 'guide_material_shots.dart';
 import 'guide_shots.dart';
 
-void main() => guideShots(AppLanguage.fr);
+void main() {
+  guideShots(AppLanguage.fr);
+  guideMaterialShots(AppLanguage.fr);
+}

@@ -20,7 +20,7 @@ void main() {
 
   /// The workflow page [name], with a marker for each of [steps] and a word
   /// already where each step's line goes.
-  void workflowPage(List<String> steps, {String name = 'workflow-key'}) =>
+  void workflowPage(List<String> steps, {String name = 'workflow-layout'}) =>
       page(name, [
         '# $name',
         for (final step in steps) ...[
@@ -32,7 +32,7 @@ void main() {
         'kept',
       ].join('\n'));
 
-  const keySteps = [
+  const layoutSteps = [
     'paper-layer',
     'conte-viewer',
     'conte-layer',
@@ -43,6 +43,31 @@ void main() {
     'book-layer',
     'sheet-panel',
     'cel-export',
+  ];
+  const correctionSteps = [
+    'cut-size',
+    'material-folder',
+    'material-files',
+    'material-document',
+    'material-sheet',
+    'import-window',
+    'empty-row',
+    'timing',
+    'cut-length',
+    'play',
+    'correction-layer',
+    'correction-draw',
+    'correction-export',
+  ];
+  const keySteps = [
+    'open-project',
+    'corrections-in',
+    'corrections-timing',
+    'key-layer',
+    'key-onion',
+    'key-draw',
+    'key-names',
+    'key-export',
   ];
   const conteSteps = [
     'conte-layer',
@@ -68,6 +93,12 @@ void main() {
       'conte-layer',
       'media-pool',
       'tools',
+      'canvas-size',
+      'layers',
+      'playback',
+      'attach-layers',
+      'brushes',
+      'onion-skin',
     ]) {
       page(linked, '# $linked title\n\nbody');
     }
@@ -76,7 +107,13 @@ void main() {
       '# camera-section title\n\n## the camera\n\n'
           "## the storyboard's camera :id=storyboard-camera\n\nbody",
     );
+    page(
+      'files',
+      '# files title\n\n## other apps\' files :id=other-apps\n\nbody',
+    );
     workflowPage(conteSteps, name: 'workflow-conte');
+    workflowPage(correctionSteps, name: 'workflow-correction');
+    workflowPage(keySteps, name: 'workflow-key');
     final before = AppText.settings.value;
     AppText.settings.value = const AppLanguageSettings(
       programLanguage: AppLanguage.en,
@@ -85,14 +122,14 @@ void main() {
     addTearDown(() => AppText.settings.value = before);
   });
 
-  String written([String name = 'workflow-key']) =>
+  String written([String name = 'workflow-layout']) =>
       File('${guide.path}/ko/$name.md').readAsStringSync();
 
   void write() => writeWorkflowSteps(guide.path, AppLanguage.ko);
 
   test('a step is its button face, its clicks in the page language and its '
       'page by that page\'s title, between its markers', () {
-    workflowPage(keySteps);
+    workflowPage(layoutSteps);
     write();
     final ko = AppStrings.of(AppLanguage.ko);
     final text = written();
@@ -119,13 +156,25 @@ void main() {
       text,
       contains(' → [export title](/ko/export)\n<!-- /step -->'),
     );
-    expect(written('workflow-conte'), isNot(contains('stale')));
+    for (final page in const [
+      'workflow-conte',
+      'workflow-correction',
+      'workflow-key',
+    ]) {
+      expect(written(page), isNot(contains('stale')), reason: page);
+    }
+    // A correction is drawn and sent back under its stage's own correction
+    // — the label its export filters by.
+    expect(
+      '› **연출**'.allMatches(written('workflow-correction')),
+      hasLength(2),
+    );
     // The program language is put back as it was.
     expect(AppText.settings.value.programLanguage, AppLanguage.en);
   });
 
   test('written twice, the page is the same', () {
-    workflowPage(keySteps);
+    workflowPage(layoutSteps);
     write();
     final once = written();
     write();
@@ -133,7 +182,7 @@ void main() {
   });
 
   test('a step with no markers in its page is an error', () {
-    workflowPage(keySteps.skip(1).toList());
+    workflowPage(layoutSteps.skip(1).toList());
     expect(write, throwsA(isA<StateError>()));
   });
 
@@ -143,13 +192,13 @@ void main() {
   });
 
   test('a workflow page that is not there is an error', () {
-    workflowPage(keySteps);
+    workflowPage(layoutSteps);
     File('${guide.path}/ko/workflow-conte.md').deleteSync();
     expect(write, throwsA(isA<StateError>()));
   });
 
   test('a step with a section links to that heading by its own words', () {
-    workflowPage(keySteps);
+    workflowPage(layoutSteps);
     write();
     expect(
       written('workflow-conte'),
@@ -161,13 +210,13 @@ void main() {
   });
 
   test('a section no heading of its page carries is an error', () {
-    workflowPage(keySteps);
+    workflowPage(layoutSteps);
     page('camera-section', '# camera-section title\n\n## the camera');
     expect(write, throwsA(isA<StateError>()));
   });
 
   test('a step linking to a page that is not there is an error', () {
-    workflowPage(keySteps);
+    workflowPage(layoutSteps);
     File('${guide.path}/ko/export.md').deleteSync();
     expect(write, throwsA(isA<StateError>()));
   });
