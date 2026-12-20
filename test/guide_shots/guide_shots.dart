@@ -423,7 +423,12 @@ Future<void> fitCanvas(WidgetTester tester) async {
   await findPaper(tester);
 }
 
-/// A pen stroke through [points], given as fractions of the paper (0..1).
+/// A pen stroke through [points], given as fractions of the paper (0..1),
+/// each at a time of its own.
+///
+/// ⚠️With no times given, every point is at 0: to the brush's steadying that
+/// is one moment, and the ball of the guide's pictures was a dot (1098's
+/// round's to 1110's, as looked at), its arc a straight line.
 Future<void> penStroke(WidgetTester tester, List<Offset> points) async {
   Offset at(Offset f) =>
       Offset(paper.left + f.dx * paper.width, paper.top + f.dy * paper.height);
@@ -431,11 +436,12 @@ Future<void> penStroke(WidgetTester tester, List<Offset> points) async {
     at(points.first),
     kind: PointerDeviceKind.mouse,
   );
-  for (final p in points.skip(1)) {
-    await gesture.moveTo(at(p));
-    await tester.pump(const Duration(milliseconds: 8));
+  const beat = Duration(milliseconds: 8);
+  for (final (i, p) in points.indexed.skip(1)) {
+    await gesture.moveTo(at(p), timeStamp: beat * i);
+    await tester.pump(beat);
   }
-  await gesture.up();
+  await gesture.up(timeStamp: beat * points.length);
   await tester.pump(const Duration(milliseconds: 50));
 }
 
