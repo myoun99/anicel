@@ -231,6 +231,10 @@ class ExportDialogState extends State<ExportDialog> {
     _ => null,
   };
 
+  /// Whether the run under way keeps nothing when it is stopped: its outputs
+  /// are made in an outbox, which goes with it ([_runIntoDestination]).
+  bool get _stoppedKeepsNothing => _destination is ExportHandOver;
+
   /// The path the run under way WRITES its one file at, when it was asked a
   /// place for one ([ExportToFile]); null for every other run. The place
   /// itself, on every platform that asks one (H112-Q5,
@@ -2617,6 +2621,7 @@ class ExportDialogState extends State<ExportDialog> {
     _runOutbox = outbox;
     try {
       final message = await run();
+      // [_stoppedKeepsNothing].
       if (_cancelRequested) {
         _discardOutboxes([outbox]);
         return (message: message, outbox: null);
@@ -3411,11 +3416,12 @@ class ExportDialogState extends State<ExportDialog> {
       onProgress: _reportProgress,
     );
     if (summary.processed < plan.length) {
+      final written = AppText.strings.exFrameCount(summary.written);
       return summary.written == 0
           ? AppText.strings.exCancelled
-          : AppText.strings.exCancelledVideo(
-              AppText.strings.exFrameCount(summary.written),
-            );
+          : _stoppedKeepsNothing
+          ? _exportCancelled(written)
+          : AppText.strings.exCancelledVideo(written);
     }
     return AppText.strings.exDoneVideo(
       AppText.strings.exFrameCount(summary.written),

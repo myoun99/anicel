@@ -1015,9 +1015,8 @@ void main() {
       expect(leftIn(outbox()), isEmpty);
     });
 
-    testWidgets('a run that is stopped hands nothing over and keeps nothing', (
-      tester,
-    ) async {
+    testWidgets('a run that is stopped hands nothing over and keeps nothing '
+        '— and says no more than that it was stopped', (tester) async {
       final handed = iosPickerPlaces();
       late ExportDialogState state;
       final fake = FakeFfmpegProcess(
@@ -1040,6 +1039,13 @@ void main() {
 
       expect(handed, isEmpty);
       expect(leftIn(outbox()), isEmpty);
+      // ↩️「partial video kept」, which is the sentence of a film written
+      // where it was asked: here the part went with the outbox
+      // (a-cancelled-movie-says-its-part-was-kept-where-it-was-thrown-away).
+      expect(
+        status(tester),
+        AppText.strings.exCancelledAfter(AppText.strings.exFrameCount(1)),
+      );
     });
 
     testWidgets('a run that fails hands nothing over and keeps nothing', (
