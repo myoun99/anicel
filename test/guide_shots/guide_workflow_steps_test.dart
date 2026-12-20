@@ -42,6 +42,7 @@ void main() {
     'cel-layer',
     'book-layer',
     'sheet-panel',
+    'cel-names',
     'cel-export',
   ];
   const correctionSteps = [

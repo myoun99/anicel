@@ -197,6 +197,18 @@ GuideStep _wholeRowOnThrees(String id) => GuideStep(
   see: 'timeline',
 );
 
+/// Every drawing of the row stood on, named by its number — what a cel
+/// export asks of it: a drawing with no name is the in-between mark.
+GuideStep _wholeRowNamed(String id) => GuideStep(
+  id,
+  icon: 'shared-auto-name-button',
+  paths: [
+    _wholeRow,
+    [() => editorActionLabel(EditorActionIds.editAutoName)],
+  ],
+  see: 'timeline',
+);
+
 /// The conte made from the Conte row's ＋ on the storyboard — the same step
 /// on both pages.
 final _conteLayer = GuideStep(
@@ -217,8 +229,9 @@ final _conteLayer = GuideStep(
 /// 내용으로 문제없음). 다음 수정작업(방금말한 소재 불러와서 타임라인 배치), 다음
 /// 원화작업(LO인 상태의 프로젝트에 수정작업의 그림을 타임라인에 불러와서 배치.
 /// 어태치레이어같은거 활용하면서.)」. ↩️Key animation · conte: the key page's
-/// steps are the layout page's now, and the key page holds new ones under
-/// its old address.
+/// steps are the layout page's now — with one more, the drawings' names,
+/// without which none of them went out as a cel — and the key page holds
+/// new ones under its old address.
 ///
 /// 🗣️I-196-Q1 (유저 2026-12-09): 「큰 항목 기능설명/작업순서 이렇게 나누고
 /// 작업순서안에 원화작업/콘티작업 이렇게 두는식」.
@@ -372,6 +385,7 @@ final guideWorkflows = [
       ],
       see: 'sheets',
     ),
+    _wholeRowNamed('cel-names'),
     GuideStep(
       'cel-export',
       icon: 'top-strip-project-button',
@@ -520,15 +534,7 @@ final guideWorkflows = [
       ],
       see: 'timeline',
     ),
-    GuideStep(
-      'key-names',
-      icon: 'shared-auto-name-button',
-      paths: [
-        _wholeRow,
-        [() => editorActionLabel(EditorActionIds.editAutoName)],
-      ],
-      see: 'timeline',
-    ),
+    _wholeRowNamed('key-names'),
     GuideStep(
       'key-export',
       icon: 'top-strip-project-button',
