@@ -429,11 +429,16 @@ void main() {
       CameraPathSettings.settings.value = const CameraPathSettings();
       CameraPathSettings.ofFx.value = const CameraPathSettings();
     });
-    final session = sessionOn(await deviceWith([]))
-      ..selectCut(const CutId('none'));
+    final session = sessionOn(await deviceWith([]));
+    session.repository.updateCutLeadingGap(
+      cutId: const CutId('a'),
+      leadingGapFrames: 4,
+    );
+    session.selectGlobalFrame(1);
+    expect(session.activeCutOrNull, isNull, reason: '⛔premise: a gap');
     expect(
-      TimelineToolbarPanelContext(session).effectChainHolder,
-      isNull,
+      entryOf(session, 'add-effect-blur').enabled,
+      isFalse,
       reason: '⛔premise: nothing to put an effect on',
     );
     expect(entryOf(session, 'fx-settings').enabled, isTrue);
