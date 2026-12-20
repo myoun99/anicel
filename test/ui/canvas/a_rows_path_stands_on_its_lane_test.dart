@@ -416,10 +416,23 @@ void main() {
       [for (final each in shown()) each.key],
       const [ValueKey<String>('position'), ValueKey<String>('anchor-point')],
     );
-    expect(
-      [for (final each in shown()) each.look],
-      [CameraPathLook.own, CameraPathLook.anchor],
-    );
+    final looks = [CameraPathLook.own, CameraPathLook.anchor];
+    expect([for (final each in shown()) each.look], looks);
+    for (final (index, each) in shown().indexed) {
+      final strokes = each.marks.whereType<SheetStroke>();
+      expect(
+        {for (final look in looks) look.tickAheadArgb}.intersection({
+          for (final stroke in strokes) stroke.argb,
+        }),
+        {looks[index].tickAheadArgb},
+        reason: 'the frames ahead, in its own colour',
+      );
+      expect(
+        strokes.where((stroke) => stroke.closed),
+        hasLength(looks[index].ringed ? 3 : 0),
+        reason: 'a ring a key of the anchor\'s',
+      );
+    }
     // Both set out from one point: the anchor's name for its first key
     // stands across the cross from the position's, not beside it.
     final [first, across] = [
