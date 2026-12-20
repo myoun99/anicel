@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/ui/cut/cut_note_dialog.dart';
+import 'package:anicel/src/ui/conte/conte_words_window.dart';
 import 'package:anicel/src/ui/dialogs/delete_layer_dialog.dart';
 import 'package:anicel/src/ui/dialogs/frame_name_conflict_dialog.dart';
 import 'package:anicel/src/ui/dialogs/rename_cut_dialog.dart';
@@ -241,8 +241,8 @@ void main() {
     });
   });
 
-  group('the cut note', () {
-    testWidgets('🚨an EMPTY note is popped, not refused — clearing the note '
+  group('the conte words', () {
+    testWidgets('🚨EMPTY words are popped, not refused — clearing them '
         'is a real edit', (tester) async {
       Object? popped;
       await tester.pumpWidget(
@@ -255,7 +255,7 @@ void main() {
                     popped = await showDialog<Object?>(
                       context: context,
                       builder: (_) =>
-                          const CutNoteDialog(initialNote: 'old note'),
+                          const ConteWordsWindow(words: 'old words'),
                     );
                   },
                   child: const Text('open'),
@@ -269,7 +269,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(
-        find.byKey(const ValueKey<String>('cut-note-text-field')),
+        find.byKey(const ValueKey<String>('conte-words-text-field')),
         '   ',
       );
       await tester.tap(find.text(AppText.strings.commonSave));
@@ -437,15 +437,15 @@ void main() {
       );
     });
 
-    testWidgets('the cut note names its buttons after the verb', (
+    testWidgets('the conte words name their buttons after the verb', (
       tester,
     ) async {
-      await pump(tester, const CutNoteDialog(initialNote: 'n'));
+      await pump(tester, const ConteWordsWindow(words: 'w'));
       expectKeys(tester, [
-        'cut-note-dialog',
-        'cut-note-text-field',
-        'cancel-cut-note-button',
-        'save-cut-note-button',
+        'conte-words-window',
+        'conte-words-text-field',
+        'cancel-conte-words-button',
+        'save-conte-words-button',
       ]);
     });
   });
@@ -472,9 +472,9 @@ void main() {
         strings.tlFrame,
       ),
       (
-        const CutNoteDialog(initialNote: 'note'),
-        strings.editNoteAction,
-        strings.tlCut,
+        const ConteWordsWindow(words: 'words'),
+        strings.editConteWordsAction,
+        strings.tlKindStoryboard,
       ),
     ]) {
       final title = strings.windowTitleOn(action, target);

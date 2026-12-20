@@ -8,8 +8,8 @@ import '../text/app_strings.dart';
 
 /// A conte panel's WORDS — the conte sheet's content column — in a window
 /// of their own: the words row's Edit (🗣️I-219, 유저 2026-12-12: 「블록에서
-/// 편집버튼 통해서 편집창 열면 내용 편집가능」). The cut note's window
-/// ([AppPromptDialog], many lines), named by the timeline buttons' law —
+/// 편집버튼 통해서 편집창 열면 내용 편집가능」). A prompt of many lines
+/// ([AppPromptDialog]), named by the timeline buttons' law —
 /// what it does, and in brackets the kind of thing it does it to (I-24).
 class ConteWordsWindow extends StatelessWidget {
   const ConteWordsWindow({super.key, required this.words});

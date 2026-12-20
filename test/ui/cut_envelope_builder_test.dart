@@ -42,7 +42,11 @@ void main() {
   });
 
   test('title falls back to the project name; the memo comes from the cut', () {
-    session.cutVerbs.updateActiveCutNote(page: 0, note: 'PAN (A)→(B)');
+    session.cutVerbs.updateCutNote(
+      cutId: session.requireActiveCut.id,
+      page: 0,
+      note: 'PAN (A)→(B)',
+    );
 
     final source = buildCutEnvelopeSource(
       project: session.repository.requireProject(),

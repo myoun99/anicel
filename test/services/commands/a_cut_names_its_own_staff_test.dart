@@ -23,7 +23,7 @@ import 'package:anicel/src/services/project_repository.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_builder.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// 컷 설정 — a cut names who does each stage's work but the conte's, the
+/// 컷 스태프 — a cut names who does each stage's work but the conte's, the
 /// work's (유저 2026-10-08, F-291-Q1: 「원화 작업자나 시아게는 컷마다 다름 …
 /// 나머진 컷마다 스태프설정」). A 겸용 pair is one cut to the person naming
 /// it, and a pick for several cuts passes on the stages it changed, leaving
@@ -120,7 +120,7 @@ void main() {
       'every cut back', () {
     final (:repository, :cuts, :history) = fixture();
 
-    cuts.saveCutSettings(cutIds: const [cut1, cut3], names: {key: '佐藤'});
+    cuts.saveCutStaff(cutIds: const [cut1, cut3], names: {key: '佐藤'});
 
     expect(staffOf(repository, cut1), {'key': '佐藤'});
     expect(staffOf(repository, cut2), {'key': '佐藤'}, reason: 'the sibling');
@@ -140,7 +140,7 @@ void main() {
   test('a name every one of the cuts already has is no undo step', () {
     final (:repository, :cuts, :history) = fixture();
 
-    cuts.saveCutSettings(cutIds: const [cut3], names: {layout: '清'});
+    cuts.saveCutStaff(cutIds: const [cut3], names: {layout: '清'});
 
     expect(history.undoCount, 0);
     expect(staffOf(repository, cut3), {'layout': '清'});
@@ -170,7 +170,7 @@ void main() {
       reason: '⛔not the work\'s 山田 — a cut names its own',
     );
 
-    cuts.saveCutSettings(cutIds: const [cut2], names: {roughKey: '林'});
+    cuts.saveCutStaff(cutIds: const [cut2], names: {roughKey: '林'});
     expect(
       artist(cut2),
       '林',
@@ -178,7 +178,7 @@ void main() {
     );
     expect(artist(cut3), '');
 
-    cuts.saveCutSettings(cutIds: const [cut2], names: {key: ''});
+    cuts.saveCutStaff(cutIds: const [cut2], names: {key: ''});
     expect(staffOf(repository, cut2), {'rough-key': '林'});
     expect(envelopeKey(cut2), '');
   });
@@ -186,7 +186,7 @@ void main() {
   // ↩️It also pinned that a conte's name in a cut's staff, as a file held
   // it, was dropped on reading — what a file from before F-291-Q1 held
   // (format 9). Those formats are refused by their number now (the save
-  // law, 유저 2026-10-06), and 컷 설정 offers only the stages a cut keeps.
+  // law, 유저 2026-10-06), and 컷 스태프 offers only the stages a cut keeps.
   test('a cut\'s names travel with it through its file', () {
     final metadata = const CutMetadata(
       pageNotes: ['n'],
@@ -202,7 +202,7 @@ void main() {
 
   /// 🗣️유저 2026-10-28 (F-291): 「이런 접힘/펼침상태는 컷별로 기억」 ·
   /// F-291-Q4 「파일에, 저장 버튼을 누를 때만」.
-  group('the folds 컷 설정 opens on', () {
+  group('the folds 컷 스태프 opens on', () {
     Set<LayerProcess> foldsOf(ProjectRepository repository, CutId id) =>
         requireCut(repository.requireProject(), id).metadata.openStaffFolds;
 
@@ -214,7 +214,7 @@ void main() {
         expect(foldsOf(repository, id), {LayerProcess.roughKey});
       }
 
-      cuts.saveCutSettings(
+      cuts.saveCutStaff(
         cutIds: const [cut1, cut3],
         names: {layout: '林'},
         openFolds: {LayerProcess.key, LayerProcess.layout},
@@ -241,14 +241,14 @@ void main() {
     test('a save of folds alone is a step; one that changes nothing is '
         'none', () {
       final (:repository, :cuts, :history) = fixture();
-      cuts.saveCutSettings(
+      cuts.saveCutStaff(
         cutIds: const [cut1],
         names: const {},
         openFolds: {LayerProcess.roughKey},
       );
       expect(history.canUndo, isFalse);
 
-      cuts.saveCutSettings(
+      cuts.saveCutStaff(
         cutIds: const [cut1],
         names: const {},
         openFolds: const {},

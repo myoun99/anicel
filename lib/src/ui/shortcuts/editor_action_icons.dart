@@ -205,8 +205,8 @@ final Map<String, IconData> _icons = {
   // The cut pill (cut_command_group.dart).
   EditorActionIds.cutNew: _add,
   EditorActionIds.cutRename: Icons.drive_file_rename_outline,
-  EditorActionIds.cutEditNote: Icons.note_alt_outlined,
-  EditorActionIds.cutSettings: Icons.tune,
+  // ⚠️Mine: the row names people, where it wore the sliders of a setting.
+  EditorActionIds.cutStaff: Icons.people_outline,
   // ⚠️Mine (F-633): the row wore no glyph while it was a number.
   EditorActionIds.cutEndLine: Icons.last_page,
   EditorActionIds.cutCanvasSize: Icons.aspect_ratio,

@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/cut_metadata.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/ui/cut_command_group.dart';
-import 'package:anicel/src/ui/dialogs/cut_settings_window.dart';
+import 'package:anicel/src/ui/dialogs/cut_staff_window.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 
 /// 🗣️유저 2026-10-08 (F-291-Q1): 「원화 작업자나 시아게는 컷마다 다름 …
 /// 스태프는 콘티만 남겨둠. 나머진 삭제. 나머진 컷마다 스태프설정」. The cut
-/// button's 「컷 설정」 names every stage but the conte's — the work's — and
+/// button's 「컷 스태프」 names every stage but the conte's — the work's — and
 /// what is typed there is the cut's.
 ///
 /// 🗣️유저 2026-10-28 (F-291): 「컷 설정의 미술 항목 전부 삭제 … 항목들
@@ -28,10 +29,10 @@ void main() {
   );
   const roughKey = LayerMark(process: LayerProcess.roughKey);
 
-  Future<void> openCutSettings(WidgetTester tester) async {
+  Future<void> openCutStaff(WidgetTester tester) async {
     await tester.tap(find.byKey(const ValueKey<String>('cut-menu-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey<String>('cut-settings-button')));
+    await tester.tap(find.byKey(const ValueKey<String>('cut-staff-button')));
     await tester.pumpAndSettle();
   }
 
@@ -47,15 +48,15 @@ void main() {
         ),
       ),
     );
-    await openCutSettings(tester);
+    await openCutStaff(tester);
     return session;
   }
 
   Finder fieldOf(LayerMark mark) =>
-      find.byKey(ValueKey<String>('cut-settings-staff-${mark.keySlug}'));
+      find.byKey(ValueKey<String>('cut-staff-staff-${mark.keySlug}'));
 
   Finder foldOf(LayerProcess process) =>
-      find.byKey(ValueKey<String>('cut-settings-process-${process.jsonValue}'));
+      find.byKey(ValueKey<String>('cut-staff-process-${process.jsonValue}'));
 
   /// Taps [target] once the window has scrolled it into view.
   Future<void> tapInView(WidgetTester tester, Finder target) async {
@@ -76,20 +77,40 @@ void main() {
 
   Future<void> save(WidgetTester tester) => tapInView(
     tester,
-    find.byKey(const ValueKey<String>('cut-settings-save-button')),
+    find.byKey(const ValueKey<String>('cut-staff-save-button')),
   );
 
   Future<void> cancel(WidgetTester tester) => tapInView(
     tester,
-    find.byKey(const ValueKey<String>('cut-settings-cancel-button')),
+    find.byKey(const ValueKey<String>('cut-staff-cancel-button')),
   );
 
-  testWidgets('컷 설정 folds every stage but the conte\'s, 美術\'s and '
+  // 🗣️유저 2026-12-20: 「컷 메모 편집 버튼 필요없으니 깔끔히 삭제. 컷
+  // 설정버튼은 컷 설정이 아니라 스태프 버튼이니까 이름 제대로 변경. 컷
+  // 스태프 이런이름?」
+  testWidgets('the cut menu says 컷 스태프, its window the same, and has no '
+      'row for the memo', (tester) async {
+    addTearDown(() => AppText.settings.value = const AppLanguageSettings());
+    AppText.settings.value = const AppLanguageSettings(
+      programLanguage: AppLanguage.ko,
+    );
+    await pumpCutButton(tester);
+    expect(find.text('컷 스태프'), findsOneWidget, reason: 'the window');
+    await cancel(tester);
+
+    await tester.tap(find.byKey(const ValueKey<String>('cut-menu-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('컷 스태프'), findsOneWidget, reason: 'the row');
+    expect(find.text('컷 설정'), findsNothing);
+    expect(find.textContaining('메모'), findsNothing);
+  });
+
+  testWidgets('컷 스태프 folds every stage but the conte\'s, 美術\'s and '
       '用紙\'s, and a name typed there is the cut\'s own — one undo takes it '
       'back', (tester) async {
     final session = await pumpCutButton(tester);
     expect(
-      find.byKey(const ValueKey<String>('cut-settings-window')),
+      find.byKey(const ValueKey<String>('cut-staff-window')),
       findsOneWidget,
     );
     for (final process in LayerProcess.values) {
@@ -174,7 +195,7 @@ void main() {
       LayerProcess.key,
     });
 
-    await openCutSettings(tester);
+    await openCutStaff(tester);
     expect(fieldOf(key), findsOneWidget, reason: 'opens as it was saved');
     expect(fieldOf(roughKey), findsNothing);
 
@@ -184,7 +205,7 @@ void main() {
       LayerProcess.key,
     }, reason: 'a cancel remembers nothing');
 
-    await openCutSettings(tester);
+    await openCutStaff(tester);
     expect(
       fieldOf(const LayerMark(process: LayerProcess.layout)),
       findsNothing,
@@ -193,16 +214,16 @@ void main() {
 
   testWidgets('saving gives back only the stages whose names changed, with '
       'the folds; a cancel gives back nothing', (tester) async {
-    CutSettingsSave? answer;
+    CutStaffSave? answer;
     var answered = false;
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
           builder: (context) => TextButton(
             onPressed: () async {
-              answer = await showDialog<CutSettingsSave>(
+              answer = await showDialog<CutStaffSave>(
                 context: context,
-                builder: (_) => CutSettingsWindow(
+                builder: (_) => CutStaffWindow(
                   cut: const CutMetadata().withStaffName(key, 'Cut Genga'),
                 ),
               );
@@ -239,10 +260,10 @@ void main() {
   });
 
   testWidgets('I-82 (10-31): a cut\'s camera room moved to the conte format '
-      'window — 컷 설정 keeps no row of it', (tester) async {
+      'window — 컷 스태프 keeps no row of it', (tester) async {
     await pumpCutButton(tester);
     expect(
-      find.byKey(const ValueKey<String>('cut-settings-window')),
+      find.byKey(const ValueKey<String>('cut-staff-window')),
       findsOneWidget,
     );
     expect(find.text(AppText.strings.conteCameraRoom), findsNothing);

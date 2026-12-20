@@ -308,7 +308,7 @@ List<LayerMark> labelsOf(LayerProcess process) => switch (process) {
 /// [staff] — who does each stage's work, by its label's [LayerMark.keySlug]
 /// — with [mark]'s name set to [name]; an empty one drops the entry, so the
 /// map never holds a blank. ONE rule for the work's staff (작품 설정) and a
-/// cut's own (컷 설정).
+/// cut's own (컷 스태프).
 Map<String, String> staffWithName(
   Map<String, String> staff,
   LayerMark mark,
@@ -328,7 +328,7 @@ enum StaffHolder {
   /// The work (작품 설정): the conte — one book for the whole work.
   work,
 
-  /// Each cut (컷 설정): every other stage with staff, whose people change
+  /// Each cut (컷 스태프): every other stage with staff, whose people change
   /// from cut to cut.
   cut,
 }

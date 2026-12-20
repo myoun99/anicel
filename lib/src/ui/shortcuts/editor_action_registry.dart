@@ -976,8 +976,9 @@ abstract final class EditorActionIds {
   static const cutNew = 'cut-new';
   static const cutCreateLinked = 'cut-create-linked';
   static const cutRename = 'cut-rename';
-  static const cutEditNote = 'cut-edit-note';
-  static const cutSettings = 'cut-settings';
+  /// ⚠️The id is the one it had as 「컷 설정」: a key saved by 1.0.0 is kept
+  /// under it.
+  static const cutStaff = 'cut-settings';
   static const cutEndLine = 'cut-end-line';
   static const cutCanvasSize = 'cut-canvas-size';
   static const cutConvertLinked = 'cut-convert-linked';
@@ -2186,15 +2187,8 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     menuRow: true,
   ),
   const EditorActionDefinition(
-    id: EditorActionIds.cutEditNote,
-    label: 'Edit cut note',
-    shelf: ShortcutShelf.cutPill,
-    defaultActivators: [],
-    menuRow: true,
-  ),
-  const EditorActionDefinition(
-    id: EditorActionIds.cutSettings,
-    label: 'Cut settings',
+    id: EditorActionIds.cutStaff,
+    label: 'Cut staff',
     shelf: ShortcutShelf.cutPill,
     defaultActivators: [],
     menuRow: true,

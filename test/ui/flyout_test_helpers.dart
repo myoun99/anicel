@@ -43,7 +43,7 @@ const Map<String, String> flyoutOwnerByItemKey = {
   // them: 겸용컷 만들기 is a row of the cut menu now.
   'add-cut-create-linked': 'cut-menu-button',
   'convert-cut-to-linked-button': 'cut-menu-button',
-  'edit-cut-note-button': 'cut-menu-button',
+  'rename-cut-button': 'cut-menu-button',
   'resize-cut-canvas-button': 'cut-menu-button',
   // ⛔'delete-cut-button' is NOT here any more: ① moved it out of the cut
   // menu and onto the pill, so it is a plain bar button with no owner to

@@ -569,7 +569,7 @@ String projectDisplayName(String path) {
 /// file older than this one ([anicelOldestReadFormatVersion]). What to
 /// carry when one is asked for: each cut's `note` becomes its first page's
 /// memo (`pageNotes: [note]`, left out when the note is empty) — the page
-/// the envelope and the cut-memo window show (F-301-Q1).
+/// the envelope shows (F-301-Q1).
 ///
 /// v10 (2026-10-08, F-252 — 유저 10-01 「잉크는 용지에 귀속됨」): a
 /// timesheet's ink is the paper's, one surface per page

@@ -131,7 +131,7 @@ class CutMetadata {
   /// alone (09-25: 「씬은 작품설정에선 필요없어」).
   final String scene;
 
-  /// The stages whose folds 컷 설정 opens on for this cut — as it was last
+  /// The stages whose folds 컷 스태프 opens on for this cut — as it was last
   /// saved with them.
   ///
   /// 🗣️유저 2026-10-28 (F-291): 「이런 접힘/펼침상태는 컷별로 기억」 · F-291-Q4

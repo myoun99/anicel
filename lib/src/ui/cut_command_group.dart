@@ -6,8 +6,7 @@ import '../models/canvas_size.dart';
 import '../models/cut.dart';
 import '../models/cut_metadata.dart';
 import '../models/timeline_coverage.dart' show TimelineBlockEdge;
-import 'cut/cut_note_dialog.dart';
-import 'dialogs/cut_settings_window.dart';
+import 'dialogs/cut_staff_window.dart';
 import 'editor_command_actions.dart';
 import 'dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import 'dialogs/behind_the_wait_window.dart';
@@ -43,7 +42,7 @@ import 'timeline/layer_label_controls.dart'
 /// rides the timeline 「일단 통일성으로」. That is why the shared delete not
 /// reaching a cut from the timeline is the intended shape rather than a hole.
 ///
-/// Its dialog flows (rename/note/settings/canvas size) are free functions of
+/// Its dialog flows (rename/staff/canvas size) are free functions of
 /// this file, so both hosts — and a key — share the wiring; menu item keys
 /// reuse the retired buttons' key strings so tests only gain a menu-open
 /// tap.
@@ -56,28 +55,16 @@ class CutCommandGroup extends StatefulWidget {
   State<CutCommandGroup> createState() => _CutCommandGroupState();
 }
 
-/// 「컷 메모」 is the memo on the timesheet's FIRST page — F-301-Q1 (유저
-/// 2026-10-08): 「봉투와 「컷 메모」 창은 1쪽 메모 … 구조만 통일하면됨」.
-Future<void> _editActiveCutNote(
-  BuildContext context,
-  EditorSessionManager session,
-) => askAboutThenCommit<String, String>(
-  context,
-  session.cutVerbs.activeCutNoteOf(0),
-  dialog: (note) => CutNoteDialog(initialNote: note),
-  commit: (note) => session.cutVerbs.updateActiveCutNote(page: 0, note: note),
-);
-
-/// 컷 설정 on the cuts the pick is about — the range's, or the active cut
+/// 컷 스태프 on the cuts the pick is about — the range's, or the active cut
 /// ([CutVerbs.addressedCutIds], as the 색 라벨 beside it).
-Future<void> _editCutSettings(
+Future<void> _editCutStaff(
   BuildContext context,
   EditorSessionManager session,
-) => askAboutThenCommit<CutMetadata, CutSettingsSave>(
+) => askAboutThenCommit<CutMetadata, CutStaffSave>(
   context,
   session.cutVerbs.addressedCutMetadata,
-  dialog: (cut) => CutSettingsWindow(cut: cut),
-  commit: (save) => session.cutVerbs.saveAddressedCutSettings(
+  dialog: (cut) => CutStaffWindow(cut: cut),
+  commit: (save) => session.cutVerbs.saveAddressedCutStaff(
     save.names,
     openFolds: save.openFolds,
   ),
@@ -88,7 +75,7 @@ Future<void> _resizeActiveCutCanvas(
   EditorSessionManager session,
 ) => askAboutThenCommit<Cut, CanvasResizeRequest>(
   context,
-  // The cuts the pick is about, opened on the first as 컷 설정 is
+  // The cuts the pick is about, opened on the first as 컷 스태프 is
   // ([CutVerbs.addressedCut]) — none in the gap state.
   session.cutVerbs.addressedCut,
   dialog: (cut) => CanvasSizeDialog(
@@ -250,13 +237,9 @@ List<PanelFlyoutEntry> cutMenuEntries(
       onSelected: () =>
           unawaited(renameActiveCutWithDialog(context, session)),
     ),
-    PanelFlyoutItem(
-      keyValue: 'edit-cut-note-button',
-      label: editorActionLabel(EditorActionIds.cutEditNote),
-      shortcuts: const [EditorActionIds.cutEditNote],
-      icon: editorActionIcon(EditorActionIds.cutEditNote),
-      onSelected: () => unawaited(_editActiveCutNote(context, session)),
-    ),
+    // ⛔「컷 메모 편집」 stood here until 2026-12-20 (유저: 「이 컷 메모 편집
+    // 버튼 필요없으니 깔끔히 삭제」): a cut's memo is typed on the papers
+    // that print it, the timesheet and the cut envelope.
     // 🗣️유저 2026-09-26: 「색라벨 정하는건 블록마다 다른거니까 컷버튼안에
     // 있다던가. 선택범위 한상태로 조작가능한거 물론이고」 — THE label list
     // ([layerMarkFlyoutEntries], its third trigger after the rail chip and
@@ -274,11 +257,11 @@ List<PanelFlyoutEntry> cutMenuEntries(
       ),
     ),
     PanelFlyoutItem(
-      keyValue: 'cut-settings-button',
-      label: editorActionLabel(EditorActionIds.cutSettings),
-      shortcuts: const [EditorActionIds.cutSettings],
-      icon: editorActionIcon(EditorActionIds.cutSettings),
-      onSelected: () => unawaited(_editCutSettings(context, session)),
+      keyValue: 'cut-staff-button',
+      label: editorActionLabel(EditorActionIds.cutStaff),
+      shortcuts: const [EditorActionIds.cutStaff],
+      icon: editorActionIcon(EditorActionIds.cutStaff),
+      onSelected: () => unawaited(_editCutStaff(context, session)),
     ),
     _endLineItem(context, session),
     // ↩️It wore the window's title, 「Canvas size」; it wears its action's

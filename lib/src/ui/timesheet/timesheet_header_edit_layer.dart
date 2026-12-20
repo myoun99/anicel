@@ -23,7 +23,7 @@ import 'timesheet_document_painter.dart';
 /// 변경가능하게. 변경한게 러프원화 스태프 이름에 연동? 아무튼 결과적으로
 /// 그런느낌. 동기화되있는듯한?」 — the name box prints the cut's 러프원화
 /// worker (F-291), so what is typed into it is that worker's name on the
-/// cut: ONE name, which 컷 설정 shows too. ↩️09-25 printed it unedited.
+/// cut: ONE name, which 컷 스태프 shows too. ↩️09-25 printed it unedited.
 ///
 /// 🗣️I-112 (유저 2026-10-21): 「추가로 화수,타이틀,신,이름 등 다른
 /// 변경가능한것도 변경가능하게. 타임은 안하는게 나을듯. 페이지도 자동이고.

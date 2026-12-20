@@ -294,7 +294,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.getTopLeft(byKey('rename-cut-button')).dy,
-      lessThan(tester.getTopLeft(byKey('edit-cut-note-button')).dy),
+      lessThan(tester.getTopLeft(byKey('cut-mark-button')).dy),
       reason: 'at the head of the menu',
     );
     await tester.tap(byKey('rename-cut-button'));

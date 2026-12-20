@@ -4,7 +4,7 @@ import '../../models/project.dart';
 import '../project_lookup.dart';
 import 'mirrored_field_command.dart';
 
-/// Writes the stages whose folds 컷 설정 opens on (`CutMetadata
+/// Writes the stages whose folds 컷 스태프 opens on (`CutMetadata
 /// .openStaffFolds`) onto [cutIds] — each cut's own: a 겸용 sibling keeps
 /// its own, as it is a window's memory of the cut, not the picture's.
 class UpdateCutStaffFoldsCommand

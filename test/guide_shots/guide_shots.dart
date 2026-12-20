@@ -1702,9 +1702,9 @@ Future<void> layerKindShots(WidgetTester tester) async {
     'menu-cut',
     rect: menuShot(tester, [
       'cut-menu-button',
-      'edit-cut-note-button',
+      'rename-cut-button',
       'cut-mark-button',
-      'cut-settings-button',
+      'cut-staff-button',
       'resize-cut-canvas-button',
       'add-cut-create-linked',
       'convert-cut-to-linked-button',

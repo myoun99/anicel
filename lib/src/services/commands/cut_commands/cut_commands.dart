@@ -372,12 +372,12 @@ class _CutCommands {
     ),
   );
 
-  /// 컷 설정: each stage of [names] named on [cutIds] and their 겸용
+  /// 컷 스태프: each stage of [names] named on [cutIds] and their 겸용
   /// siblings, as ONE undo step — the stages it does not name keep each
   /// cut's own, and a stage every cut already has so is no step at all —
   /// with, where the window was saved with them, the folds it opens on
   /// ([openFolds], F-291-Q4: each of [cutIds]' own).
-  void saveCutSettings({
+  void saveCutStaff({
     required List<CutId> cutIds,
     required Map<LayerMark, String> names,
     Set<LayerProcess>? openFolds,

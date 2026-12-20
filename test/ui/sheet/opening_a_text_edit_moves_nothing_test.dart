@@ -342,7 +342,11 @@ void main() {
       tester,
     ) async {
       await pumpSheet(tester);
-      session.cutVerbs.updateActiveCutNote(page: 0, note: words);
+      session.cutVerbs.updateCutNote(
+        cutId: session.requireActiveCut.id,
+        page: 0,
+        note: words,
+      );
       await tester.pumpAndSettle();
       final box = tester.getRect(
         find.byKey(const ValueKey<String>('timesheet-memo-edit-p0')),

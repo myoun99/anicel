@@ -455,7 +455,6 @@ enum AppStrings {
   String get renameGuideEmpty => _s('renameGuideEmpty');
 
   /// The cut's note — empty is allowed, it CLEARS the note.
-  String get editNoteAction => _s('editNoteAction');
 
   /// A conte panel's words — the sheet's content column (I-219).
   String get editConteWordsAction => _s('editConteWordsAction');
@@ -1521,7 +1520,8 @@ enum AppStrings {
   /// 말만 엔드라인으로」 — the length is the cut length (カット尺), and only
   /// the line on the rulers is the end line. ↩️It read 「엔드라인」.
   String get cutEndLine => _s('cutEndLine');
-  String get cutSettingsTitle => _s('cutSettingsTitle');
+  /// The cut's own answer beside the work's ([WorkAndCutSettingField]).
+  String get cutOwnSetting => _s('cutOwnSetting');
 
   // --- The media pool ---
   String get mediaActions => _s('mediaActions');
@@ -3040,7 +3040,6 @@ enum AppStrings {
     'commonPreview': 'Preview',
     'windowTitleTemplate': '{action} ({target})',
     'editNameAction': 'Edit name',
-    'editNoteAction': 'Edit note',
     'editConteWordsAction': 'Edit action',
     'renameLayerEmpty': 'Layer name cannot be empty.',
     'renameCutEmpty': 'Cut name cannot be empty.',
@@ -3762,7 +3761,7 @@ enum AppStrings {
         'Which implementation each subsystem is running right now. Fallback paths keep the app working but usually run slower — the names are searchable if you want the details.',
     'cutCommands': 'Cut commands',
     'cutEndLine': 'Cut length',
-    'cutSettingsTitle': 'Cut settings',
+    'cutOwnSetting': 'Cut settings',
     'mediaActions': 'Media actions',
     'mediaPoolEmpty': 'No media',
     'mediaRename': 'Rename media',
@@ -4976,7 +4975,6 @@ enum AppStrings {
     'commonPreview': 'プレビュー',
     'windowTitleTemplate': '{action}（{target}）',
     'editNameAction': '名前の編集',
-    'editNoteAction': 'メモの編集',
     'editConteWordsAction': '内容の編集',
     'renameLayerEmpty': 'レイヤー名を空にはできません。',
     'renameCutEmpty': 'カット名を空にはできません。',
@@ -5936,11 +5934,10 @@ enum AppStrings {
     'cutEndLine': 'カット尺',
     'shortcutAction.cut-new': '新規カット',
     'shortcutAction.cut-rename': 'カット名を変更',
-    'shortcutAction.cut-edit-note': 'カットメモを編集',
-    'shortcutAction.cut-settings': 'カット設定',
+    'shortcutAction.cut-settings': 'カットスタッフ',
     'shortcutAction.effect-presets-manage': 'プリセットを管理',
     'shortcutAction.cut-end-line': 'カット尺',
-    'cutSettingsTitle': 'カット設定',
+    'cutOwnSetting': 'カット設定',
     'mediaActions': 'メディア操作',
     'mediaPoolEmpty': 'メディアがありません',
     'mediaRename': 'メディア名を変更',
@@ -7379,7 +7376,6 @@ enum AppStrings {
     'commonPreview': '미리보기',
     'windowTitleTemplate': '{action} ({target})',
     'editNameAction': '이름 편집',
-    'editNoteAction': '메모 편집',
     'editConteWordsAction': '내용 편집',
     'renameLayerEmpty': '레이어 이름은 비울 수 없습니다.',
     'renameCutEmpty': '컷 이름은 비울 수 없습니다.',
@@ -8346,11 +8342,10 @@ enum AppStrings {
     'cutEndLine': '컷 길이',
     'shortcutAction.cut-new': '새 컷',
     'shortcutAction.cut-rename': '컷 이름 변경',
-    'shortcutAction.cut-edit-note': '컷 메모 편집',
-    'shortcutAction.cut-settings': '컷 설정',
+    'shortcutAction.cut-settings': '컷 스태프',
     'shortcutAction.effect-presets-manage': '프리셋 관리',
     'shortcutAction.cut-end-line': '컷 길이',
-    'cutSettingsTitle': '컷 설정',
+    'cutOwnSetting': '컷 설정',
     'mediaActions': '미디어 작업',
     'mediaPoolEmpty': '미디어가 없습니다',
     'mediaRename': '미디어 이름 변경',
@@ -9799,7 +9794,6 @@ enum AppStrings {
     'commonPreview': 'Aperçu',
     'windowTitleTemplate': '{action} ({target})',
     'editNameAction': 'Modifier le nom',
-    'editNoteAction': 'Modifier la note',
     'editConteWordsAction': "Modifier l'action",
     'renameLayerEmpty': 'Le nom du calque ne peut pas être vide.',
     'renameCutEmpty': 'Le nom du plan ne peut pas être vide.',
@@ -10847,11 +10841,10 @@ enum AppStrings {
     'cutEndLine': 'Durée du plan',
     'shortcutAction.cut-new': 'Nouveau plan',
     'shortcutAction.cut-rename': 'Renommer le plan',
-    'shortcutAction.cut-edit-note': 'Modifier la note du plan',
-    'shortcutAction.cut-settings': 'Réglages du plan',
+    'shortcutAction.cut-settings': 'Équipe du plan',
     'shortcutAction.effect-presets-manage': 'Gérer les préréglages',
     'shortcutAction.cut-end-line': 'Durée du plan',
-    'cutSettingsTitle': 'Réglages du plan',
+    'cutOwnSetting': 'Réglages du plan',
     'mediaActions': 'Actions média',
     'mediaPoolEmpty': 'Aucun média',
     'mediaRename': 'Renommer le média',
@@ -12436,7 +12429,6 @@ enum AppStrings {
     'commonPreview': '预览',
     'windowTitleTemplate': '{action}（{target}）',
     'editNameAction': '编辑名称',
-    'editNoteAction': '编辑备注',
     'editConteWordsAction': '编辑内容',
     'renameLayerEmpty': '图层名称不能为空。',
     'renameCutEmpty': '镜头名称不能为空。',
@@ -13321,11 +13313,10 @@ enum AppStrings {
     'cutEndLine': '镜头时长',
     'shortcutAction.cut-new': '新建镜头',
     'shortcutAction.cut-rename': '重命名镜头',
-    'shortcutAction.cut-edit-note': '编辑镜头备注',
-    'shortcutAction.cut-settings': '镜头设置',
+    'shortcutAction.cut-settings': '镜头人员',
     'shortcutAction.effect-presets-manage': '管理预设',
     'shortcutAction.cut-end-line': '镜头时长',
-    'cutSettingsTitle': '镜头设置',
+    'cutOwnSetting': '镜头设置',
     'mediaActions': '媒体操作',
     'mediaPoolEmpty': '没有媒体',
     'mediaRename': '重命名媒体',

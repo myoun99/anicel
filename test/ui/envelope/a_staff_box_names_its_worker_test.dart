@@ -23,7 +23,7 @@ import 'package:anicel/src/ui/sliced_value_listenable_builder.dart';
 /// 🗣️I-127-Q1 (유저 2026-10-25): 「봉투 용지 패널에도 넣고, 셀 출력은 그대로
 /// 부른다」 — a box that prints a stage's worker is typed into as the
 /// timesheet's name box is, and what is typed is that worker on the cut:
-/// the name 컷 설정 shows.
+/// the name 컷 스태프 shows.
 void main() {
   const cutId = CutId('39');
   const key = LayerMark(process: LayerProcess.key);

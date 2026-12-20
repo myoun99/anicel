@@ -15,7 +15,7 @@ import 'cut_envelope_painter.dart';
 ///
 /// 🗣️I-127-Q1 (유저 2026-10-25): 「봉투 용지 패널에도 넣고, 셀 출력은 그대로
 /// 부른다」 — the boxes are typed into as the timesheet's name box is, and
-/// what is typed is that stage's worker on the cut, the name 컷 설정 shows.
+/// what is typed is that stage's worker on the cut, the name 컷 스태프 shows.
 /// ↩️The envelope printed its staff and took only ink.
 ///
 /// 🗣️I-127-Q2 (유저 2026-10-27): 「같은 값을 찍는 칸은 전부 — 타임시트

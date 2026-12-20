@@ -47,8 +47,7 @@ const k = LogicalKeyboardKey.keyK;
 /// The bar's menu rows, in the bar's order — 컷 · 레이어 · 프레임 · fx.
 final barRows = [
   EditorActionIds.cutRename,
-  EditorActionIds.cutEditNote,
-  EditorActionIds.cutSettings,
+  EditorActionIds.cutStaff,
   EditorActionIds.cutEndLine,
   EditorActionIds.cutCanvasSize,
   EditorActionIds.cutCreateLinked,
@@ -377,7 +376,7 @@ void main() {
 
     testWidgets('a row wears its action\'s name, and its key', (tester) async {
       await pumpApp(tester);
-      keys(tester).setActivators(EditorActionIds.cutEditNote, const [
+      keys(tester).setActivators(EditorActionIds.cutStaff, const [
         SingleActivator(k, control: true),
       ]);
       await tester.pump();
@@ -385,9 +384,9 @@ void main() {
         find.byKey(const ValueKey<String>('cut-menu-button')).first,
       );
       await tester.pumpAndSettle();
-      final row = find.byKey(const ValueKey<String>('edit-cut-note-button'));
+      final row = find.byKey(const ValueKey<String>('cut-staff-button'));
       expect(
-        find.descendant(of: row, matching: find.text('Edit cut note')),
+        find.descendant(of: row, matching: find.text('Cut staff')),
         findsOneWidget,
       );
       expect(

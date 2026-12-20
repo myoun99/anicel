@@ -51,7 +51,7 @@ void main() {
     await tester.tap(cutMenu);
     await tester.pumpAndSettle();
     for (final item in [
-      'edit-cut-note-button',
+      'cut-staff-button',
       'resize-cut-canvas-button',
       'add-cut-create-linked',
       'convert-cut-to-linked-button',

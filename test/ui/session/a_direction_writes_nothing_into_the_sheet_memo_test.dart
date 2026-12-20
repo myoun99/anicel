@@ -79,11 +79,11 @@ void main() {
         isNotNull,
         reason: 'LIVENESS: the span was laid',
       );
-      expect(s.cutVerbs.activeCutNoteOf(0), note);
+      expect(s.requireActiveCut.metadata.noteOf(0), note);
 
       s.undo();
       expect(s.instructionVerbs.instructionSpanAt(direction, 0), isNull);
-      expect(s.cutVerbs.activeCutNoteOf(0), note);
+      expect(s.requireActiveCut.metadata.noteOf(0), note);
     });
   }
 }

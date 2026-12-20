@@ -268,11 +268,11 @@ class CutCommandCoordinator {
     required String note,
     SheetMemoSide side = SheetMemoSide.left,
   }) => _cuts.updateCutNote(cutId: cutId, page: page, note: note, side: side);
-  void saveCutSettings({
+  void saveCutStaff({
     required List<CutId> cutIds,
     required Map<LayerMark, String> names,
     Set<LayerProcess>? openFolds,
-  }) => _cuts.saveCutSettings(
+  }) => _cuts.saveCutStaff(
     cutIds: cutIds,
     names: names,
     openFolds: openFolds,

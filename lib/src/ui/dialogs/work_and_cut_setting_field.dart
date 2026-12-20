@@ -102,7 +102,7 @@ class WorkAndCutSettingField<T extends Object> extends StatelessWidget {
         spacing: 8,
         children: [
           _row(strings.conteCameraRoomAll, work),
-          _row(strings.cutSettingsTitle, _cutRow()),
+          _row(strings.cutOwnSetting, _cutRow()),
         ],
       ),
     );
