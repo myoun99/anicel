@@ -6,6 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/canvas/frame_on_canvas.dart';
 import 'package:anicel/src/ui/canvas/shown_with_the_picture.dart';
 
+/// A notifier that says whether anyone hears it.
+final class _Heard extends ValueNotifier<StandShown> {
+  _Heard(super.value);
+
+  bool get isHeard => hasListeners;
+}
+
 /// 🗣️D7-2-Q4 (유저 2026-12-19): 「눈금자가 캔버스를 따라간다」, and F-728
 /// (12-20): 「그림은 오히려 바로 바뀌는데 사각형 ui가 안맞음」 — what Flutter
 /// lays over the canvas by the frame stood on is shown as it was laid for
@@ -268,12 +275,15 @@ void main() {
   testWidgets('taken down while a picture is on its way, it goes quietly', (
     tester,
   ) async {
-    final shown = shownFor(first, up: first);
+    final shown = _Heard((stands: first, up: first));
+    addTearDown(shown.dispose);
     await tester.pumpWidget(marks(red, shown));
+    expect(shown.isHeard, isTrue, reason: '⛔premise');
     shown.value = (stands: second, up: first);
     await tester.pumpWidget(marks(blue, shown));
 
     await tester.pumpWidget(const SizedBox());
+    expect(shown.isHeard, isFalse);
     shown.value = (stands: second, up: second);
     await tester.pump();
 
