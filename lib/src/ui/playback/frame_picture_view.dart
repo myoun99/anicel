@@ -691,7 +691,20 @@ class _FramePictureViewState extends State<FramePictureView>
   /// ([FramePictureView.standsAs]), where it draws live.
   Object? get _canvas => widget.live == null ? null : widget.standsAs ?? this;
 
-  void _landed() => setState(_look);
+  /// A frame's picture landed — any frame's: the one this view is handed is
+  /// looked at again, and the view built again where it draws another for
+  /// it.
+  ///
+  /// 🚨NOT AT EVERY LANDING. ↩️It was: the walk makes the pictures of the
+  /// frames ahead one after another, under a run and with nothing playing,
+  /// and each was a frame drawn of the canvas as it stood (🔬Surface Pro 11,
+  /// 12-20: ten seconds of film at 24 a second drew 627 frames, card
+  /// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+  void _landed() {
+    if (_look()) {
+      setState(() {});
+    }
+  }
 
   static bool _sameLive(LiveRows? a, LiveRows? b) =>
       identical(a?.activeSurfacePainter, b?.activeSurfacePainter) &&
@@ -805,8 +818,8 @@ class _FramePictureViewState extends State<FramePictureView>
   }
 
   /// Takes the frame asked for where it is there; leaves what stands where
-  /// it is not yet.
-  void _look() {
+  /// it is not yet. Whether the view draws another for it.
+  bool _look() {
     final key = _pictures.keyOfStack(widget.nodes, widget.picture);
     _looked = (
       key: key,
@@ -816,7 +829,7 @@ class _FramePictureViewState extends State<FramePictureView>
     if (key == _showing && _shown != null) {
       // Shown for the frame handed now, which may be another of its key's.
       _shown!.tellAs(pluginStepsOf(widget.nodes));
-      return;
+      return false;
     }
     // ⛔Not peeked under this view's own key ([_keptUnder]) where a landing
     // moved the picture there: it is the one shown already, and the view
@@ -826,10 +839,10 @@ class _FramePictureViewState extends State<FramePictureView>
     if (there != null) {
       _take(key, there);
       there.tellAs(pluginStepsOf(widget.nodes));
-      return;
+      return true;
     }
     if (key == _showing) {
-      return;
+      return false;
     }
     // 🚨A PAGE A PEN DRAWS ON IS A PICTURE TOO ([FramePictures.makeShown]):
     // drawn as it stood, each step of its first stroke composed the whole
@@ -837,10 +850,10 @@ class _FramePictureViewState extends State<FramePictureView>
     if (_pictures.gaveUpAt(key) ||
         (_pictures.drawsOnlyItsPage(key) && widget.live == null)) {
       _standAsStored(key);
-      return;
+      return true;
     }
     if (_moves(key)) {
-      return;
+      return true;
     }
     if (widget.laysWhatItMisses) {
       _makeOrKeep(key);
@@ -850,6 +863,7 @@ class _FramePictureViewState extends State<FramePictureView>
       _letGo(_store, forAnother: true);
       _showing = key;
     }
+    return _standsMeanwhile;
   }
 
   /// The picture shown was written into — by another view's stroke, or by

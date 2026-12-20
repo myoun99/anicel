@@ -298,6 +298,35 @@ void main() {
     expect(standsOn(canvas), ('red', onItsWay: false));
   });
 
+  /// 🔬The walk makes the pictures of the frames ahead one after another,
+  /// under a run and with nothing playing, and each landing built the
+  /// canvas again and drew a frame of it as it stood (Surface Pro 11,
+  /// 12-20: 627 frames drawn in ten seconds of film at 24 a second).
+  testWidgets('🚨a picture landing for another frame draws nothing: not '
+      'where the frame is up, nor where it is still waited for', (
+    tester,
+  ) async {
+    final cache = images();
+    addTearDown(cache.dispose);
+    final pictures = picturesOver(cache);
+    final (:run, :landings) = runOver(pictures);
+    await makePicture(tester, pictures, 'blue');
+    await pumpRun(tester, run, 'blue');
+    expect(await middle(tester), blue, reason: '⛔premise: blue is up');
+
+    await makePicture(tester, pictures, 'red');
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse, reason: '⛔premise');
+    landings.value += 1;
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await pumpRun(tester, run, 'empty');
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse, reason: '⛔premise');
+    landings.value += 1;
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
   testWidgets('🚨under a run the view makes nothing — the run\'s maker does',
       (tester) async {
     final cache = images();

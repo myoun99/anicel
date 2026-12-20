@@ -1,7 +1,10 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/ui/present_pacing.dart';
 import 'package:anicel/src/ui/timeline/timeline_ruler_cursor_overlay.dart';
+
+import '../../helpers/look_test_binding.dart';
 
 /// F-166 (2026-09-26): warm progress ticks once per frame the prerender
 /// finishes, and between two strokes it walks the whole cut — nearly every
@@ -45,6 +48,8 @@ List<ReadyRun> runsOf(
 }
 
 void main() {
+  LookTestBinding.ensureInitialized();
+
   Future<RenderCustomPaint> mount(
     WidgetTester tester, {
     required Listenable signal,
@@ -114,6 +119,31 @@ void main() {
     expect(drawnRuns(strip), [
       (startIndex: 0, endIndexExclusive: 4, unreadable: false),
     ]);
+  });
+
+  /// 유저 2026-10-08: 「3 화면을 프레임만큼만 다시그리도록」.
+  testWidgets('🚨while a run\'s clock goes it is repainted with the film, not '
+      'as the frame turns green', (tester) async {
+    final signal = ValueNotifier<int>(0);
+    final ready = {0, 1, 2};
+    final strip = await mount(tester, signal: signal, ready: ready);
+    final clock = Object();
+    clockStarted(clock);
+    addTearDown(() => clockStopped(clock));
+
+    ready.add(3);
+    signal.value += 1;
+    expect(strip.debugNeedsPaint, isFalse);
+
+    lookChangedWhatItShows();
+    expect(strip.debugNeedsPaint, isTrue);
+
+    await tester.pump();
+    ready.add(4);
+    signal.value += 1;
+    await tester.pumpWidget(const SizedBox());
+    lookChangedWhatItShows();
+    expect(tester.takeException(), isNull, reason: 'a strip taken down');
   });
 
   testWidgets('and one that takes a frame away (a cel edit) repaints it '

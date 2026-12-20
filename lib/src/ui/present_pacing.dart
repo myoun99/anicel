@@ -4,12 +4,13 @@ import 'dart:ui' as ui show FramePhase, FrameTiming, SceneBuilder;
 
 import 'package:flutter/foundation.dart' show protected, visibleForTesting;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, TimingsCallback;
-import 'package:flutter/widgets.dart' show WidgetsBinding;
+import 'package:flutter/widgets.dart' show VoidCallback, WidgetsBinding;
 
 import '../core/the_newest_kept.dart';
 import '../native/qa_display_timing.dart';
 import '../services/playback/present_slot.dart';
 import 'gpu_fences.dart';
+import 'told_outside_the_build.dart';
 
 /// 🚨THE MOMENT THE FRAME UNDER WAY IS SHOWN, ON THE FRAME CLOCK — the time
 /// a clock that looks in it is read at (유저 2026-10-08: 「소리 싱크나
@@ -28,7 +29,8 @@ Duration frameShownAt() {
 /// A clock's look changed what it shows in the frame under way — what
 /// holds the frame for its claim's hand-off ([PresentPacing]), and lets the
 /// look after it take back the lead that wait spent
-/// ([PresentClaims.changed]). Said anywhere else, it is nobody's news.
+/// ([PresentClaims.changed]) — and what goes on beside the clock is told
+/// ([tellWithTheFilm]). Said anywhere else, it is nobody's news.
 void lookChangedWhatItShows() {
   final binding = SchedulerBinding.instance;
   if (binding is PresentPacing) {
@@ -61,6 +63,35 @@ void clockStopped(Object clock) {
 bool aClockRuns() {
   final binding = SchedulerBinding.instance;
   return binding is PresentPacing && binding._clocks.isNotEmpty;
+}
+
+/// [tell]s with the film: where a clock follows time ([aClockRuns]), in the
+/// look that next changes what it shows — once, however often it is asked
+/// for till then — and at once where none does.
+///
+/// 🚨WHAT GOES ON BESIDE A RUN ASKS FOR NO FRAME OF ITS OWN (유저
+/// 2026-10-08: 「3 화면을 프레임만큼만 다시그리도록」, `LookOnlyFrames`): the
+/// pictures made ahead of the playhead land between its frames, and what
+/// says how many there are — the run's bar, the rulers' green band — is
+/// drawn with the film's next. 🔬Told as each landed, ten seconds of film
+/// at 24 a second drew 627 frames where nothing but the film's 240 was to
+/// be drawn (Surface Pro 11, a 1500-cut file, 12-20, card conte-view-
+/// playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+///
+/// A run that stands to wait for its picture is no clock's ([clockStopped]):
+/// what waited is told as it stops, and what comes while it stands at once
+/// — the bar is the one thing that moves then (유저 F-296-Q5).
+///
+/// ⚠️A clock that runs and changes nothing — its ticker silenced, a lap of
+/// one frame — tells it once the film has stood
+/// ([PresentPacing._runGoneMicros]).
+void tellWithTheFilm(VoidCallback tell) {
+  final binding = SchedulerBinding.instance;
+  if (binding is PresentPacing && binding._clocks.isNotEmpty) {
+    binding._owe(tell);
+  } else {
+    tell();
+  }
 }
 
 /// Whether a clock's frames are held for their vblanks now — a clock running
@@ -208,8 +239,31 @@ mixin PresentPacing on WidgetsBinding {
       if (_clocks.isEmpty) {
         // Nothing will be held: what waits for a quiet need not.
         _quietMoved();
+        _tellWhatIsOwed();
       }
     }
+  }
+
+  /// What is told with the film's next change ([tellWithTheFilm]), and what
+  /// tells it where the film stands.
+  final Set<VoidCallback> _owed = <VoidCallback>{};
+  Timer? _filmStands;
+
+  void _owe(VoidCallback tell) {
+    _owed.add(tell);
+    _filmStands ??= Timer(
+      const Duration(microseconds: _runGoneMicros),
+      _tellWhatIsOwed,
+    );
+  }
+
+  /// ⚠️Outside the build: a clock stops as its mount is taken down too.
+  void _tellWhatIsOwed() {
+    _filmStands?.cancel();
+    _filmStands = null;
+    final owed = [..._owed];
+    _owed.clear();
+    owed.forEach(tellOutsideTheBuild);
   }
 
   /// A test's own run starts where a run starts — every test replays the
@@ -263,6 +317,7 @@ mixin PresentPacing on WidgetsBinding {
   }
 
   void _changedInALook() {
+    _tellWhatIsOwed();
     if (_claim != null) {
       _changed = true;
       _claims.changed();
