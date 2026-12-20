@@ -40,6 +40,8 @@ void main() {
         value: 0.5,
         min: 0,
         max: 1,
+        divisions: 100,
+        displayScale: 100,
         label: 'Size',
         unit: '%',
         onChanged: (_) {},
@@ -59,6 +61,8 @@ void main() {
         value: 0.5,
         min: 0,
         max: 1,
+        divisions: 100,
+        displayScale: 100,
         unit: '%',
         onChanged: (_) {},
       ),
@@ -66,6 +70,111 @@ void main() {
     expect(up, findsNothing);
     expect(down, findsNothing);
     expect(pencil, findsNothing);
+  });
+
+  testWidgets('🗣️a bar of few values wears none and ends where the others do '
+      '— counted by what a drag lands on, whatever it steps by', (
+    tester,
+  ) async {
+    // 🗣️a-bar-of-ten-steps-wears-no-buttons (유저 2026-12-20): 「수가
+    // 많아봐야 10정도까진데, 그정도면 드래그로 세부조절하기 쉬우니까 한걸음
+    // 올리기 내리기랑 연필버튼 필요없어보임. 앞으로의 기준」.
+    FieldSlider bar({
+      double min = 0,
+      required double max,
+      int? divisions,
+      double displayScale = 1,
+      List<double>? stops,
+      bool enabled = true,
+    }) => FieldSlider(
+      value: min,
+      min: min,
+      max: max,
+      divisions: divisions,
+      displayScale: displayScale,
+      stops: stops,
+      label: 'Gap',
+      onChanged: enabled ? (_) {} : null,
+    );
+    Future<({int hands, double track})> worn(FieldSlider bar) async {
+      await pump(tester, bar);
+      return (
+        hands: [up, down, pencil].where((hand) => hand.evaluate().isNotEmpty)
+            .length,
+        track: tester.getSize(find.byType(FieldSliderTrack)).width,
+      );
+    }
+
+    final many = await worn(bar(max: 100, divisions: 100));
+    expect(many.hands, 3);
+    for (final (few, said) in [
+      (bar(max: 4, divisions: 4), 'five notches'),
+      (bar(max: 4, divisions: 4, enabled: false), 'and none while it is dead'),
+      (bar(min: 1, max: 12, divisions: 11), 'a sheet\'s twelve columns'),
+      (bar(min: 2, max: 16, divisions: 7), 'a mirror\'s lines, by twos'),
+      (bar(max: 1), 'the eleven tenths it writes, notches or none'),
+    ]) {
+      expect(await worn(few), (hands: 0, track: many.track), reason: said);
+    }
+    for (final (wearing, said) in [
+      (bar(min: 2, max: 16, divisions: 14), 'a guide\'s fifteen lines'),
+      (bar(max: 1, displayScale: 100), 'it writes tenths of a per cent'),
+      (bar(max: 100, stops: [0, 50, 100]), 'three stops, a drag between them'),
+    ]) {
+      expect(await worn(wearing), many, reason: said);
+    }
+  });
+
+  testWidgets('a bar of few values asks as much room as one of many that '
+      'says the same', (tester) async {
+    late BuildContext context;
+    await pump(
+      tester,
+      Builder(
+        builder: (built) {
+          context = built;
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+    double narrowest(int divisions) => FieldSlider(
+      value: 0,
+      min: 0,
+      max: 8,
+      divisions: divisions,
+      label: 'Gap',
+      valueTextBuilder: (_, _) => 'off',
+      onChanged: (_) {},
+    ).narrowestIn(context);
+
+    expect(narrowest(8), narrowest(800));
+  });
+
+  testWidgets('a bar of few values is set by the drag and stepped by the '
+      'wheel as it was', (tester) async {
+    var value = 4.0;
+    await pump(
+      tester,
+      StatefulBuilder(
+        builder: (context, setState) => FieldSlider(
+          value: value,
+          min: 0,
+          max: 8,
+          divisions: 8,
+          label: 'Gap',
+          onChanged: (next) => setState(() => value = next),
+        ),
+      ),
+    );
+    final track = tester.getRect(find.byType(FieldSliderTrack));
+    await tester.tapAt(Offset(track.right - 2, track.center.dy));
+    await tester.pump();
+    expect(value, 8);
+    final pointer = TestPointer(1, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(pointer.hover(track.center));
+    await tester.sendEventToBinding(pointer.scroll(const Offset(0, 20)));
+    await tester.pump();
+    expect(value, 7, reason: 'one notch of the wheel, one value');
   });
 
   /// A bar stood 20 thick in a 200-tall slot — the canvas's brush pill's
@@ -198,6 +307,8 @@ void main() {
           value: 0.5,
           min: 0,
           max: 1,
+          divisions: 100,
+          displayScale: 100,
           label: 'Size',
           unit: '%',
           onChanged: enabled ? (_) {} : null,

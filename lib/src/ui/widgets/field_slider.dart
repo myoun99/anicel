@@ -604,7 +604,7 @@ class FieldSlider extends StatefulWidget implements NamesItself {
   /// first (F-577-Q1, [insetGivenWay]) and then the name to an ellipsis,
   /// which is where a bar stops saying what it is.
   double narrowestIn(BuildContext context) {
-    final hands = _carriesHands ? _handsReach : 0.0;
+    final hands = _keepsHandsRoom ? _handsReach : 0.0;
     if (readout != null) {
       // Its number is in its readout: nothing in its track asks room.
       return hands;
@@ -663,10 +663,31 @@ class FieldSlider extends StatefulWidget implements NamesItself {
         inks: inks,
       );
 
-  /// Whether this is the kind of bar that carries the hands — the +/− pair
-  /// and the pencil — the rule is [_FieldSliderState._withHands]'s, and
-  /// this is its one statement.
-  bool get _carriesHands => label != null;
+  /// Whether this is the kind of bar that keeps room for the hands — the
+  /// +/− pair and the pencil — the rule is [_FieldSliderState._withHands]'s,
+  /// and this is its one statement.
+  bool get _keepsHandsRoom => label != null;
+
+  /// Whether the hands stand in that room: on a bar of more values than a
+  /// drag alone picks from ([mostValuesADragPicks]).
+  bool get _wearsHands =>
+      _keepsHandsRoom && _valuesToPick > mostValuesADragPicks;
+
+  /// How many values a drag lands on: the notches of [divisions], or every
+  /// number the bar writes in its range ([held]). ⛔Not its [stops]: a step
+  /// goes by them, a drag between them.
+  int get _valuesToPick =>
+      (divisions ?? ((max - min) * _writtenPerUnit).round()) + 1;
+
+  /// The most values a drag picks from by itself, with no step and no typed
+  /// number to help it.
+  ///
+  /// 🗣️a-bar-of-ten-steps-wears-no-buttons (유저 2026-12-20): 「수가
+  /// 많아봐야 10정도까진데, 그정도면 드래그로 세부조절하기 쉬우니까 한걸음
+  /// 올리기 내리기랑 연필버튼 필요없어보임. 앞으로의 기준」. ⚠️The twelve is
+  /// mine: the app's bars have 5 to 12 values or 15 and more, and it stands
+  /// in that gap.
+  static const int mostValuesADragPicks = 12;
 
   /// How many digits this bar writes after the point — THE SAME COUNT AT
   /// EVERY VALUE, which is the whole of F-34 (유저 확정 2026-09-01: 「위젯이
@@ -1374,6 +1395,11 @@ class _FieldSliderState extends State<FieldSlider> {
   ///   a number in a gap. More buttons there would take the track it has
   ///   left, and the value is not being tuned to a digit in that context.
   ///
+  /// 🗣️A labelled bar of FEW values wears none
+  /// ([FieldSlider.mostValuesADragPicks], 유저 2026-12-20) and keeps their
+  /// room empty, so it ends where the bars of the rows beside it do. The
+  /// wheel steps it still.
+  ///
   /// ⛔NO PER-SITE FLAG. A boolean here is how the two kinds stop being two
   /// kinds — the same trap `ControlPressClaim` names about its own scope: the
   /// panels would grow bars that disagree with the rows beside them.
@@ -1386,54 +1412,55 @@ class _FieldSliderState extends State<FieldSlider> {
   ///
   /// A bar whose number is in its readout has no pencil: the readout is
   /// its pencil (I-135: 「연필버튼도 여기선 대체되니 없애고」).
-  Widget _withHands(Widget bar) {
-    if (!widget._carriesHands) {
-      return bar;
-    }
-    // Kept while nothing they show changes (see [_hands]). Its [_stepBy]
-    // reads the bar's value at press time, so a pair built under an earlier
-    // value steps from the current one.
-    final hands = keptWhileSame(
-      _hands,
-      FieldSlider,
-      (
-        widget.reachAcross,
-        widget.axis,
-        _enabled,
-        widget.readout == null,
-        widget.stopsFollow,
-      ),
-      () => Flex(
-        direction: widget.axis,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ValueSteps(
-            keyPrefix: 'field-slider-step',
-            height: widget.reachAcross,
+  Widget _withHands(Widget bar) => !widget._keepsHandsRoom
+      ? bar
+      : Flex(
+          direction: widget.axis,
+          children: [
+            Expanded(child: bar),
+            if (widget._wearsHands)
+              _handsBeside()
+            else
+              alongBox(widget.axis, widget._handsReach),
+          ],
+        );
+
+  /// The hands themselves, kept while nothing they show changes (see
+  /// [_hands]). Its [_stepBy] reads the bar's value at press time, so a pair
+  /// built under an earlier value steps from the current one.
+  Widget _handsBeside() => keptWhileSame(
+    _hands,
+    FieldSlider,
+    (
+      widget.reachAcross,
+      widget.axis,
+      _enabled,
+      widget.readout == null,
+      widget.stopsFollow,
+    ),
+    () => Flex(
+      direction: widget.axis,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ValueSteps(
+          keyPrefix: 'field-slider-step',
+          height: widget.reachAcross,
+          enabled: _enabled,
+          onStep: _stepBy,
+          follows: widget.stopsFollow,
+          axis: widget.axis,
+        ),
+        if (widget.readout == null)
+          ValuePencil(
+            keyValue: 'field-slider-type',
+            height: widget.height,
             enabled: _enabled,
-            onStep: _stepBy,
-            follows: widget.stopsFollow,
+            onPressed: _beginTyping,
             axis: widget.axis,
           ),
-          if (widget.readout == null)
-            ValuePencil(
-              keyValue: 'field-slider-type',
-              height: widget.height,
-              enabled: _enabled,
-              onPressed: _beginTyping,
-              axis: widget.axis,
-            ),
-        ],
-      ),
-    );
-    return Flex(
-      direction: widget.axis,
-      children: [
-        Expanded(child: bar),
-        hands,
       ],
-    );
-  }
+    ),
+  );
 }
 
 /// What a bar writes in its track — its name and its number, or its number
