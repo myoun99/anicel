@@ -217,6 +217,83 @@ void main() {
     expect(s.repository.requireProject(), before);
   });
 
+  for (final (onSheet, left) in [(true, 0), (false, 1)]) {
+    testWidgets('a camerawork column that holds the camera\'s move alone says '
+        'nothing of the direction row of its name — '
+        '${onSheet ? 'which empties' : 'which is off the sheet, and stays'}', (
+      tester,
+    ) async {
+      final s = session();
+      const row = LayerId('direction');
+      s.repository.updateProject((project) {
+        final track = project.tracks.single;
+        return project.copyWith(
+          tracks: [
+            track.copyWith(
+              cuts: [
+                cut(cut301, [
+                  Layer(
+                    id: row,
+                    name: '1',
+                    kind: LayerKind.instruction,
+                    onTimesheet: onSheet,
+                    frames: const [],
+                    timeline: const {},
+                    instructions: SplayTreeMap.of({
+                      0: const InstructionEvent(
+                        instructionId: 'fix',
+                        length: 6,
+                      ),
+                    }),
+                  ),
+                ]),
+                track.cuts.last,
+              ],
+            ),
+          ],
+        );
+      });
+      s.digitalSheets.lay(
+        DigitalSheet(
+          cut: '301',
+          duration: cutOf(s).duration,
+          cameraworks: [
+            (
+              name: '1',
+              works: [
+                (
+                  start: 0,
+                  length: 13,
+                  term: 'PAN',
+                  text: '',
+                  endA: null,
+                  endB: null,
+                  camera: [
+                    for (var i = 0; i < 13; i += 1)
+                      (
+                        x: 320.0 + i * 10,
+                        y: 180.0,
+                        scale: 100.0,
+                        rotation: 0.0,
+                        pivotX: 320.0,
+                        pivotY: 180.0,
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+        cutId: cut301,
+      );
+      expect(cutOf(s).camera.track.position.keys.keys, [0, 12]);
+      expect(
+        cutOf(s).layers.firstWhere((layer) => layer.id == row).instructions,
+        hasLength(left),
+      );
+    });
+  }
+
   testWidgets('🎯another sheet changes the cut as it says, in one undo step', (tester) async {
     final s = session();
     final before = s.repository.requireProject();
