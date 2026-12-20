@@ -16,6 +16,7 @@ import '../../models/canvas_size.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/rgba_image_bytes.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngine;
+import '../../native/app_kernels_ahead.dart' show onceTheAppIsLetGo;
 import '../../native/engine_tile_ledger.dart';
 import '../../native/lost_screen.dart';
 import '../../services/brush_dab_interpolator.dart';
@@ -125,14 +126,27 @@ class BrushStrokePreviewCache {
     int height,
   ) => _rasterize(settings, width, height);
 
+  /// 🚨NONE BEGINS WHILE THE APP GETS ITS ENGINE READY ([onceTheAppIsLetGo]),
+  /// as no frame's picture is shown till then (🗣️gpu-canonical-store-Q15
+  /// 유저 2026-11-11 「준비가 끝난 뒤에 그림을 띄운다」): a launch's brush list
+  /// asks a few frames after its first, its engine's kernels still being
+  /// compiled. ↩️From 2026-12-17 (1baad1a21, a swatch baked on the engine)
+  /// to 2026-12-20 a bake began there and then: the thread the frames are
+  /// built on waited for a stroke's kernels, then for the composite's — and
+  /// opened the engine itself where it was not open yet. 🔬An Android
+  /// emulator of four cores drawing in software, the app started thirteen
+  /// times: the system said 「isn't responding」 in six, each time with that
+  /// thread in `gpu_engine_stroke_new` or `gpu_engine_stroke_land` for five
+  /// seconds and more (card
+  /// an-android-start-holds-its-main-thread-while-kernels-compile).
   Future<BrushStrokeSample> _rasterize(
     BrushSettings settings,
     int width,
     int height,
   ) async {
-    final baked = _lastBake.then(
-      (_) => bakeBrushStrokeSample(settings, width, height),
-    );
+    final baked = _lastBake
+        .then((_) => onceTheAppIsLetGo())
+        .then((_) => bakeBrushStrokeSample(settings, width, height));
     _lastBake = baked.then<void>((_) {}, onError: (Object _) {});
     final rgba = await baked;
     return BrushStrokeSample(
