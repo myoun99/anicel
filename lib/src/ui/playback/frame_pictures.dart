@@ -1731,7 +1731,12 @@ class FramePictures implements PlaybackPictures {
   /// the warmer asked the room for its first picture.
   ///
   /// Where the tree moves between two turns the reading ends: what was read
-  /// is let go of with it, and the walk reads what it finds.
+  /// is let go of with it, and the walk reads what it finds. Where a cel
+  /// alone does — made, or read in, as the turns go by — the frames of the
+  /// turns to come are read under the cels as they stand then. ↩️They were
+  /// read under the first turn's to the end: a frame kept from before was
+  /// handed out by the cel it had stood on (2026-12-20, card
+  /// reading-a-cuts-frames-ahead-goes-by-the-cels-of-its-first-turn).
   Future<bool> readAhead(
     FrameDemand demand, {
     required int room,
@@ -1739,12 +1744,13 @@ class FramePictures implements PlaybackPictures {
     required Future<bool> Function() aside,
     FramePictureKey? until,
   }) async {
-    if (_readUnder() == null) {
+    var cels = _readUnder();
+    if (cels == null) {
       return true; // Nothing read is kept.
     }
     final under = _stoodUnder;
     final walk = _Walk(
-      _firstShownOf(demand),
+      _firstShownUnder(demand, () => cels),
       room: room,
       weighs: _weighsToCome(toCome.bytes, madeFrom: toCome.from),
       until: until,
@@ -1754,7 +1760,7 @@ class FramePictures implements PlaybackPictures {
       if (!await aside()) {
         return false;
       }
-      _readUnder();
+      cels = _readUnder();
       if (_stoodUnder != under) {
         return true;
       }
@@ -1888,15 +1894,23 @@ class FramePictures implements PlaybackPictures {
       return held;
     }
     final cels = _readUnder();
-    final shown = _FirstShown(
-      demand,
-      (picture) => _standingUnder(picture, cels).key,
-    );
+    final shown = _firstShownUnder(demand, () => cels);
     if (_walkingOnce) {
       _shownOnce = shown;
     }
     return shown;
   }
+
+  /// [demand]'s steps that show a picture first, each read under what [cels]
+  /// answers as it is read: one answer for a walk that runs through, each
+  /// turn's own for one that rests between two ([readAhead]).
+  _FirstShown _firstShownUnder(
+    FrameDemand demand,
+    _CelsStamp? Function() cels,
+  ) => _FirstShown(
+    demand,
+    (picture) => _standingUnder(picture, cels()).key,
+  );
 }
 
 /// THE ONE WALK of a demand within a room: its steps from the playhead on,

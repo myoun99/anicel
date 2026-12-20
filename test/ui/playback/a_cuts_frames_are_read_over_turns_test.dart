@@ -53,6 +53,19 @@ void main() {
     });
   });
 
+  /// Draws on the cel of the frame [at].
+  void ink(EditorSessionManager s, int at) => inkCel(
+    s,
+    s.brushFrameKeyForCut(
+      s.requireActiveCut,
+      const LayerId('layer'),
+      FrameId('$at'),
+    ),
+    canvasSize: canvasSize,
+    at: CanvasPoint(x: 4, y: 4),
+    size: 4,
+  );
+
   /// A cut of [frames] frames, a cel each — drawn where [inked], so each
   /// frame shows a picture of its own; else none shows any, and a walk goes
   /// by one step alone.
@@ -94,17 +107,7 @@ void main() {
     );
     if (inked) {
       for (var at = 0; at < frames; at += 1) {
-        inkCel(
-          s,
-          s.brushFrameKeyForCut(
-            s.requireActiveCut,
-            const LayerId('layer'),
-            FrameId('$at'),
-          ),
-          canvasSize: canvasSize,
-          at: CanvasPoint(x: 4, y: 4),
-          size: 4,
-        );
+        ink(s, at);
       }
     }
     // A hand on: the warmer follows the cut and reads nothing of it, so
@@ -238,6 +241,37 @@ void main() {
     );
     expect(asides, 2);
     expect(pictures.keysSigned - signed, lessThanOrEqualTo(2 * aStep));
+  });
+
+  // Card reading-a-cuts-frames-ahead-goes-by-the-cels-of-its-first-turn
+  // (2026-12-20): a cel made between two turns moves no tree.
+  test('🚨a cel drawn between two turns is read as it stands then, where the '
+      'frame it is on was read before', () async {
+    final s = session(inked: true);
+    addTearDown(s.dispose);
+    final pictures = picturesOf(s);
+    askTheRoom(s);
+    final signed = pictures.keysSigned;
+    var asides = 0;
+    expect(
+      await budgetOf(s).readAhead(
+        bytes: 10,
+        from: 0,
+        aside: () async {
+          asides += 1;
+          if (asides == 2) {
+            ink(s, frames - 1);
+          }
+          return true;
+        },
+      ),
+      isTrue,
+    );
+    expect(asides, greaterThan(2), reason: '⛔premise: read on past it');
+    final read = pictures.keysSigned - signed;
+    expect(read, greaterThan(0), reason: 'the frame drawn on is read anew');
+    askTheRoom(s);
+    expect(pictures.keysSigned - signed, read, reason: 'and stands read');
   });
 
   // What a panel's shot leaves: the shot follows the edit, and the edit let
