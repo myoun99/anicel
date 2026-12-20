@@ -63,7 +63,10 @@ void main() {
 
     final added = await pressImport(tester, s);
     expect(added, hasLength(1));
-    expect(added.single.name, 'A1');
+    expect(
+      (added.single.name, added.single.frames.single.name),
+      ('A', '1'),
+    );
     expect(added.single.frames, hasLength(1));
   });
 

@@ -23,6 +23,7 @@ import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_kind_choices.dart'
     show layerKindHolding, layerKindHolds;
+import '../../models/layer_mark.dart' show LayerMark;
 import '../../models/media_asset.dart';
 import '../../models/movie_clock.dart'
     show ProjectClock, clockPulledBy, framePullOf, movieClockFor;
@@ -720,7 +721,7 @@ class _ImportDialogState extends State<ImportDialog> {
     final named = _seed.copyWith(
       mark: labelOfPickedPicture(
         mediaFileName(path),
-        folderName: _personsFolderOf(path),
+        folderName: SessionScratch.personsFolderOf(path),
         // By its names: whether it is placed is the seed's own answer. A
         // picture set apart from its run is a picture of its own.
         inARun:
@@ -769,29 +770,11 @@ class _ImportDialogState extends State<ImportDialog> {
     return _namedRuns.putIfAbsent(normalizedMediaPath(path), () {
       final at = _besideOf(path);
       return (
-        run: pictureRunOf(
-          mediaFileName(path),
-          at.keys,
-          folderName: _personsFolderOf(path),
-        ),
+        run: pictureRunOf(mediaFileName(path), at.keys),
         at: at,
       );
     });
   }
-
-  /// The name of the folder [path] is the person's picture in — what its
-  /// label and its run are named by where its name says nothing — or null
-  /// for a copy in this run's room ([SessionScratch.isOpenedCopy]) — a
-  /// provider's document read through a working copy, a photo a phone
-  /// handed over — whose folder is the app's own, named by the moment the
-  /// copy was made.
-  ///
-  /// 🗣️H113 (유저 2026-11-30): 「번호만 있으면 … 숫자가 연결되있으면
-  /// 연결되도록」 — `0001` · `0002` picked from Drive on Android ran as one
-  /// layer named `1764432000000001`; a run with no folder is named by the
-  /// picture picked ([pictureRunOf]).
-  static String? _personsFolderOf(String path) =>
-      SessionScratch.isOpenedCopy(path) ? null : mediaParentFolderName(path);
 
   /// The pictures [path] can run with, each at its path by its name: the
   /// files of its folder — none while the files picked come in alone
@@ -866,12 +849,21 @@ class _ImportDialogState extends State<ImportDialog> {
     if (mediaAssetKindForPath(path) != MediaAssetKind.image) {
       return null;
     }
-    final alone = pictureRunAlone(
-      mediaFileName(path),
-      folderName: _personsFolderOf(path),
-    );
-    return alone != null && _sheetRows.draws(alone) ? alone : null;
+    final alone = pictureRunAlone(mediaFileName(path));
+    return alone != null && _onAColumn(path, alone.pictures) ? alone : null;
   }
+
+  /// Whether a timesheet that comes in with [path] has [pictures], its run's,
+  /// on a column — by the name the FILES say, the letters of a correction in
+  /// it: a column's A is drawn on A1 · A2, and A1s · A2s correct them.
+  bool _onAColumn(String path, List<RunPicture> pictures) => _sheetRows.draws(
+    pictureNamesOf(
+      mediaFileNameParts(path).name,
+      folderName: SessionScratch.personsFolderOf(path),
+      mark: LayerMark.none,
+    ).row,
+    pictures,
+  );
 
   /// The run [path] is part of by the names around its number, as far as
   /// its pictures' sizes hold ([sameSizeRunOf]).
@@ -918,8 +910,7 @@ class _ImportDialogState extends State<ImportDialog> {
     final kept = _runKeptOf(path);
     return run == null || kept == null
         ? null
-        : kept.length > 1 ||
-              _sheetRows.draws(PictureRun(name: run.name, pictures: kept))
+        : kept.length > 1 || _onAColumn(path, kept)
         ? run
         : null;
   }
@@ -2396,7 +2387,11 @@ class _ImportDialogState extends State<ImportDialog> {
     }
     return into.session.importDoors.importPictureRun(
       files: files,
-      name: _runOf(path)!.name,
+      name: pictureNamesOf(
+        mediaFileNameParts(path).name,
+        folderName: SessionScratch.personsFolderOf(path),
+        mark: into.settings.mark,
+      ).row,
       settings: into.settings,
       spot: into.spot,
       onReadProgress: (done, total) =>

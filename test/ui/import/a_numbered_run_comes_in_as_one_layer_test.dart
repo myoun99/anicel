@@ -289,15 +289,15 @@ void main() {
 
     expect(
       [for (final layer in added) (layer.name, layer.frames.length)],
-      unorderedEquals([('A', 2), ('A', 2), ('A3', 1)]),
+      unorderedEquals([('A', 2), ('A', 2), ('A', 1)]),
     );
     expect(
       [
-        for (final layer in added)
-          if (layer.name == 'A') [for (final frame in layer.frames) frame.name],
+        for (final layer in added) [for (final frame in layer.frames) frame.name],
       ],
       unorderedEquals([
         ['1', '2'],
+        ['3'],
         ['4', '5'],
       ]),
     );
@@ -586,8 +586,10 @@ void main() {
     final added = await place(tester, s);
 
     expect(added, hasLength(1));
-    expect(added.single.name, 'A2', reason: 'the picture\'s own layer');
-    expect(added.single.frames, hasLength(1));
+    // Named as the run would name it. ↩️「A2」, its file's whole name, until
+    // 유저 2026-12-20 (`pictureNamesOf`).
+    expect(added.single.name, 'A');
+    expect([for (final frame in added.single.frames) frame.name], ['2']);
     final project = s.repository.requireProject();
     expect(
       project.mediaAssetByPath(normalizedMediaPath(files['A2']!)),
@@ -1124,7 +1126,7 @@ void main() {
 
       final added = await place(tester, s);
 
-      expect([for (final layer in added) layer.name], ['B1']);
+      expect([for (final layer in added) layer.name], ['B']);
     });
 
     testWidgets('a press on a selected row\'s switch speaks for the '

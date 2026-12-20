@@ -1,0 +1,84 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:anicel/src/models/import/picture_run.dart';
+import 'package:anicel/src/models/layer_mark.dart';
+import 'package:anicel/src/models/layer_process.dart';
+
+/// 🗣️유저 2026-12-20: 「B1.png라는 이름이면 B1이라는 레이어가 되는거같은데,
+/// 숫자면 우리 규칙대로 프레임이름을 변경해야지. 레이어이름 B 프레임이름 1
+/// 이런식으로 … 다른 연번소재 들어올때 프레임이름 지정하는것이랑 같이 법 통일」.
+void main() {
+  (String, String?) namesOf(
+    String name, {
+    String? folder = 'walk',
+    LayerMark mark = LayerMark.none,
+  }) {
+    final names = pictureNamesOf(name, folderName: folder, mark: mark);
+    return (names.row, names.frame);
+  }
+
+  test('🎯the last number is the frame\'s, as it is spelled, and what stands '
+      'around it the row\'s — what only stood between them falls away', () {
+    expect(namesOf('B1'), ('B', '1'));
+    expect(namesOf('shot_0001'), ('shot', '0001'));
+    expect(namesOf('shot_012_0002'), ('shot_012', '0002'));
+    expect(namesOf('A2_'), ('A', '2'));
+  });
+
+  test('a name that is a number alone is the frame\'s, and the row is its '
+      'folder\'s — or, in none, the picture\'s own', () {
+    expect(namesOf('12'), ('walk', '12'));
+    expect(namesOf('0001', folder: null), ('0001', '0001'));
+  });
+
+  test('a name with no number, and a `_` name (rule E), is the row\'s whole',
+      () {
+    expect(namesOf('BG'), ('BG', null));
+    expect(namesOf('_BOOK2'), ('_BOOK2', null));
+  });
+
+  group('letters that say whose correction it is', () {
+    // 🗣️유저 2026-12-20: 「우리 앱은 수정할때 Ae라는 이름을 붙이는게 아니야 …
+    // 그런건 라벨로 표시하는게 우리 컨셉이니 심플하게 A만 두는거야」.
+    test('🎯are the label\'s where the row wears a correction\'s', () {
+      for (final (name, revise, row) in [
+        ('A3e', LayerRevise.direction, 'A'),
+        ('A3s', LayerRevise.animationDirector, 'A'),
+        ('A3_ss', LayerRevise.chiefAnimationDirector, 'A'),
+        ('A3_s__', LayerRevise.animationDirector, 'A'),
+        ('a3S', LayerRevise.animationDirector, 'a'),
+        // The insertion letter is no correction's: it stays, as written.
+        ('G3A_s', LayerRevise.animationDirector, 'GA'),
+      ]) {
+        expect(
+          namesOf(
+            name,
+            mark: LayerMark(process: LayerProcess.layout, revise: revise),
+          ),
+          (row, '3'),
+          reason: name,
+        );
+      }
+    });
+
+    test('are the row\'s where it wears none — they are all that tells it '
+        'from the picture it corrects', () {
+      expect(namesOf('A3e'), ('Ae', '3'));
+      expect(
+        namesOf('A3e', mark: const LayerMark(process: LayerProcess.layout)),
+        ('Ae', '3'),
+      );
+    });
+
+    test('which a label does not make of letters that say none', () {
+      const mark = LayerMark(
+        process: LayerProcess.layout,
+        revise: LayerRevise.animationDirector,
+      );
+      expect(namesOf('A3x', mark: mark), ('Ax', '3'));
+      // Two in one run of letters name none (rule N).
+      expect(namesOf('A3es', mark: mark), ('Aes', '3'));
+      expect(namesOf('A3 rough', mark: mark), ('A rough', '3'));
+    });
+  });
+}

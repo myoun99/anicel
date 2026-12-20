@@ -88,6 +88,26 @@ void main() {
     );
   });
 
+  test('over the column\'s own row, not one of its name that corrects it', () {
+    final corrects = row('A').copyWith(
+      id: const LayerId('corrects'),
+      mark: const LayerMark(
+        process: LayerProcess.key,
+        revise: LayerRevise.animationDirector,
+      ),
+    );
+    expect(
+      [
+        for (final row in laid(
+          const [(boundary: 1, label: 'BOOK')],
+          [corrects, row('C'), row('A'), row('B')],
+        ))
+          row.id.value,
+      ],
+      ['corrects', 'row-C-', 'row-A-', 'made-1', 'row-B-'],
+    );
+  });
+
   test('🎯a book that is there is not made again: by the name it prints, by '
       'its row\'s own, or in a tag of ours that leaves names out', () {
     for (final (label, there) in [

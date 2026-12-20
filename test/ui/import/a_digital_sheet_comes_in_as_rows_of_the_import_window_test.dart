@@ -9,6 +9,7 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/project.dart';
@@ -295,7 +296,7 @@ void main() {
       {
         'A': ['0+6 0002', '6+6 0001'],
         'B': ['0+12 0001'],
-        'BG1': [anything],
+        'BG': [anything],
       },
     );
     expect(
@@ -346,7 +347,50 @@ void main() {
     await import(tester);
     final laid = session.requireActiveCut;
     expect((laid.name, laid.duration), ('1', 24));
-    expect(laid.layers.map((layer) => layer.name), ['B1']);
+    expect(laid.layers.map((layer) => layer.name), ['B']);
+  });
+
+  // 🗣️유저 2026-12-20: 「심플하게 A만 두는거야」 — B1.png and B1s.png are two
+  // rows called B, and the sheet's B is the drawing, not its correction.
+  testWidgets('🎯a correction that comes in beside the drawing of a column is '
+      'not the column\'s: it comes in as a picture alone does', (tester) async {
+    final pictures = (await tester.runAsync(
+      () async => [
+        await writeSolidPng(temp, 'B1s.png', rgba: 0x112233FF),
+        await writeSolidPng(temp, 'B1.png', rgba: 0x445566FF),
+      ],
+    ))!;
+    final sheet = writeXdts(
+      'c012.xdts',
+      cut('12', [
+        row('B', [('1', 12)]),
+      ], duration: 12),
+    );
+    final session = await open(
+      tester,
+      [...pictures, sheet],
+      cuts: [cut('1', const [])],
+    );
+    expect(says(tester, 'option', pictures.last), '—');
+    expect(
+      says(tester, 'option', pictures.first),
+      isNot('—'),
+      reason: 'asked its kind, as a picture alone is',
+    );
+
+    await import(tester);
+    final laid = session.requireActiveCut;
+    expect(
+      {
+        for (final layer in laid.layers)
+          (layer.name, layer.kind, layer.mark.revise): '${blocks(layer)}',
+      },
+      {
+        ('B', LayerKind.animation, null): '[0+12 1]',
+        // One frame, held to the cut's end: a picture row's block (D22).
+        ('B', LayerKind.image, LayerRevise.animationDirector): '[0+1 1]',
+      },
+    );
   });
 
   testWidgets('a sheet of another cut\'s number goes on that cut, and the '

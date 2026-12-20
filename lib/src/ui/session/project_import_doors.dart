@@ -56,6 +56,7 @@ import '../../services/import/import_layer_spot.dart';
 import '../../services/import/cel_picture.dart';
 import '../../services/import/media_identity_reader.dart';
 import '../../services/import/media_import_planner.dart';
+import '../../services/import/placed_names.dart';
 import '../../services/import/psd_expand_import.dart';
 import '../../services/import/raster_cel_import.dart';
 import '../../services/reference_move_carried.dart'
@@ -356,6 +357,12 @@ class ProjectImportDoors {
         ? null
         : placedReference(source, first.size, arrival.canvasSize, fit);
 
+    final names = placedNamesOf(
+      source,
+      name: arrival.displayName,
+      pictures: allFrames.length,
+      mark: mark,
+    );
     final Layer layer;
     final List<PlannedCelBake> bakes;
     final List<MediaAsset> assets;
@@ -368,7 +375,8 @@ class ProjectImportDoors {
     )) {
       final plan = planStillImageLayer(
         sourceFile: source,
-        displayName: arrival.displayName,
+        displayName: names.row,
+        frameName: names.frame,
         cutId: cutId,
         duration: stillDuration,
         reference: reference,
@@ -391,7 +399,11 @@ class ProjectImportDoors {
       final plan = planSequenceLayer(
         sourceFiles: List<String>.filled(decoded.length, source),
         frameFingerprints: fingerprints,
-        displayName: arrival.displayName,
+        displayName: names.row,
+        frameNames: switch (names.frame) {
+          final frame? => [frame],
+          null => null,
+        },
         cutId: cutId,
         mint: arrival.mint,
         reference: reference,
@@ -454,7 +466,7 @@ class ProjectImportDoors {
   /// picture comes in ([planSequenceLayer]): a picture the one before it
   /// already showed folds into that one's exposure. [files] are in the
   /// run's order, each with its number, which names its frame; the layer is
-  /// [name].
+  /// [name] — both as a picture alone is named (`pictureNamesOf`).
   ///
   /// 🗣️I-76 (유저 2026-10-06 · I-76-Q1 10-08): 「A1-A3 이렇게 한 레이어의 세
   /// 프레임으로 인식하는 느낌」.

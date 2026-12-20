@@ -777,7 +777,8 @@ String mediaAssetDefaultName(String path) => mediaFileNameParts(path).name;
 /// The name a placement of the file at [path] gives what it makes — the
 /// layer, the new cut, a sound's dialogue — when [entry] is that file's pool
 /// entry: the entry's own name, which a rename changed; for a file the pool
-/// has not seen, the name it would start with.
+/// has not seen, the name it would start with. A placed PICTURE's row and
+/// frame are what this name says of them (`pictureNamesOf`).
 ///
 /// 🚨ONE answer for the landing and for the silhouette drawn while the file
 /// hovers. Both rebuilt the name from the path, so a file renamed in the pool

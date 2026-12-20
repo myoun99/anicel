@@ -124,7 +124,10 @@ void main() {
     await tester.pump();
 
     final added = await pressImport(tester, session);
-    expect([for (final layer in added) layer.name], ['A1', 'A3']);
+    expect(
+      [for (final layer in added) (layer.name, layer.frames.single.name)],
+      [('A', '1'), ('A', '3')],
+    );
     expect([for (final layer in added) layer.frames.length], [1, 1]);
   });
 
@@ -204,7 +207,10 @@ void main() {
     await tester.tap(cell('bundle', at['A1']!));
     await importRowStandsAs(tester, beside('A3'), 'A3');
     final added = await pressImport(tester, session);
-    expect([for (final layer in added) layer.name], ['A1', 'A2', 'A3']);
+    expect(
+      [for (final layer in added) (layer.name, layer.frames.single.name)],
+      [('A', '1'), ('A', '2'), ('A', '3')],
+    );
   });
 
   testWidgets('set together again, a run of the picked alone is the picked '

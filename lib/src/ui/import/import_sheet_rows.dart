@@ -90,18 +90,17 @@ final class _SheetRowsOfTheWindow extends _RowsOfTheirOwn {
     );
   }
 
-  /// Whether a sheet coming in has every picture of [run] on a column of the
-  /// run's name — its numbers by their value, whatever zeros a file name
-  /// wears.
+  /// Whether a sheet coming in has every one of [pictures] on a column called
+  /// [name] — their numbers by their value, whatever zeros a file name wears.
   ///
   /// ⚠️Asked by the answer the person gave, not by where the sheet goes of
   /// itself ([_seedOf]), which asks in turn whether a picture is placed.
-  bool draws(PictureRun run) => _rows.entries
+  bool draws(String name, List<RunPicture> pictures) => _rows.entries
       .where((row) => _into[row.key] is! _LeftOut)
       .expand((row) => [...?row.value.sheet.action, ...?row.value.sheet.cell])
-      .where((column) => column.name.trim() == run.name)
+      .where((column) => column.name.trim() == name)
       .any(
-        (column) => run.pictures.every(
+        (column) => pictures.every(
           (picture) => column.cels.any(
             (cel) =>
                 cel.number != null &&

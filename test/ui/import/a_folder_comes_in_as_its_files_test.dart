@@ -178,7 +178,7 @@ void main() {
     final fromFolder = await place(tester, folder.session);
 
     expect(fromFolder, fromFiles);
-    expect(fromFolder, unorderedEquals([('A', 2), ('B1', 1)]));
+    expect(fromFolder, unorderedEquals([('A', 2), ('B', 1)]));
   });
 
   /// What the one door did with [handed], in the order it did it: each

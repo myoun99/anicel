@@ -67,6 +67,7 @@ void main() {
     List<Layer> layers, {
     DigitalSheetBlock block = DigitalSheetBlock.action,
     int duration = 24,
+    Set<LayerId> brought = const {},
   }) {
     var rows = 0;
     var cels = 0;
@@ -79,6 +80,7 @@ void main() {
       unnamedMark: InbetweenMark.one,
       nextLayerId: () => LayerId('made${rows += 1}'),
       nextFrameId: (_) => FrameId('cel${cels += 1}'),
+      brought: brought,
     );
   }
 
@@ -106,6 +108,41 @@ void main() {
     expect(names(laid), ['A', 'B'], reason: 'the cut\'s order is the cut\'s');
     expect(held(laid[0]), [(0, '1', 8), (8, '3', 16)]);
     expect(held(laid[1]), [(0, '2', 24)]);
+  });
+
+  // 🗣️유저 2026-12-20: 「그런건 라벨로 표시하는게 우리 컨셉이니 심플하게 A만
+  // 두는거야」 — `A1` · `A2` and `A1s` · `A2s` are two rows called A.
+  test('🎯of two rows of a column\'s name it goes to the one that corrects '
+      'nothing, wherever they stand and whichever came in with the sheet — '
+      'and to the correction where it is the only one', () {
+    Layer corrected(String id) => row('A', [('1', 24)]).copyWith(
+      id: LayerId(id),
+      mark: const LayerMark(
+        process: LayerProcess.key,
+        revise: LayerRevise.animationDirector,
+      ),
+    );
+    final plain = row('A', [('1', 24)]);
+    final columns = [
+      column('A', [('2', 24)]),
+    ];
+    for (final (layers, brought) in [
+      ([corrected('s'), plain], const <LayerId>{}),
+      ([plain, corrected('s')], const <LayerId>{}),
+      ([corrected('s'), plain], {const LayerId('s')}),
+      ([corrected('s'), plain], {const LayerId('s'), const LayerId('row-A')}),
+    ]) {
+      final laid = lay(columns, layers, brought: brought);
+      expect(
+        {for (final layer in laid) layer.id.value: held(layer)},
+        {
+          's': [(0, '1', 24)],
+          'row-A': [(0, '2', 24)],
+        },
+        reason: '$brought',
+      );
+    }
+    expect(held(lay(columns, [corrected('s')]).single), [(0, '2', 24)]);
   });
 
   test('🚨a drawing the sheet does not place stays in the bank, and a number '

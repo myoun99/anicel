@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../../models/media_asset.dart' show mediaParentFolderName;
 import 'anicel_project_archive.dart' show anicelProjectSuffix;
 import 'app_support_path.dart';
 import 'same_file.dart';
@@ -137,6 +138,19 @@ class SessionScratch {
   /// with this run, so nothing may point at it past the run, and whose
   /// folder's name is a moment and not the person's.
   static bool isOpenedCopy(String path) => _placeIn('Opened', path) != null;
+
+  /// The name of the folder [path] is the person's picture in — what its
+  /// label and its row are named by where its name says nothing — or null
+  /// for a copy in this run's room ([isOpenedCopy]) — a provider's document
+  /// read through a working copy, a photo a phone handed over — whose
+  /// folder is the app's own, named by the moment the copy was made.
+  ///
+  /// 🗣️H113 (유저 2026-11-30): 「번호만 있으면 … 숫자가 연결되있으면
+  /// 연결되도록」 — `0001` · `0002` picked from Drive on Android ran as one
+  /// layer named `1764432000000001`; a picture with no folder is named by
+  /// itself (`pictureNamesOf`).
+  static String? personsFolderOf(String path) =>
+      isOpenedCopy(path) ? null : mediaParentFolderName(path);
 
   /// The folder and the file [path] names where it is a file in a folder of
   /// its own in [room] of this run's, or null.

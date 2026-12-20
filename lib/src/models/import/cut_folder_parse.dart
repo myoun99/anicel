@@ -450,6 +450,27 @@ final RegExp _underscoredCorrection = RegExp(r'^_([a-z]+)(_*)$');
   return (insertion: letters, correction: null, marks: marks);
 }
 
+/// What stands after a cel's number in its name: letters, then marks.
+final RegExp _celSuffix = RegExp(r'^([A-Za-z]*)((?:_+[A-Za-z]*)*)$');
+
+/// [suffix] — what stands after the number in a picture's name — without
+/// the letters that say whose correction it is ([_readSuffix]): `s` of
+/// `A1s` leaves nothing, `a_s` of `G3a_s` leaves `a`. Null where none of it
+/// says one.
+String? suffixWithoutCorrection(String suffix) {
+  final match = _celSuffix.firstMatch(suffix);
+  if (match == null) {
+    return null;
+  }
+  final (:insertion, :correction, :marks) = _readSuffix(
+    match.group(1)!.toLowerCase(),
+    match.group(2)!.toLowerCase(),
+  );
+  return correction == null
+      ? null
+      : '${suffix.substring(0, insertion.length)}$marks';
+}
+
 /// Every mark character deepens the revision.
 int _revisionRankOf(String marks) => marks.length;
 

@@ -12,14 +12,13 @@ void main() {
     for (final picture in run!.pictures) picture.file,
   ];
 
-  test('numbers alone run — in their numbers\' order, 2 before 10 — and '
-      'the layer takes the folder\'s name, nothing standing around them', () {
+  test('numbers alone run — in their numbers\' order, 2 before 10', () {
     final run = pictureRunOf('2.jpg', [
       '10.jpg',
       '1.jpg',
       '2.jpg',
       'notes.txt',
-    ], folderName: 'walk');
+    ]);
 
     expect(filesOf(run), ['1.jpg', '2.jpg', '10.jpg']);
     expect([for (final picture in run!.pictures) picture.number], [
@@ -27,21 +26,18 @@ void main() {
       '2',
       '10',
     ]);
-    expect(run.name, 'walk');
   });
 
-  test('A1 · A2 run as A, and A1s · A2s · A3s as As apart from them — what '
-      'follows the number is the name\'s', () {
+  test('A1 · A2 run, and A1s · A2s · A3s apart from them — what follows the '
+      'number is the name\'s', () {
     const names = ['A1.jpg', 'A2.jpg', 'A1s.jpg', 'A2s.jpg', 'A3s.jpg'];
 
-    final plain = pictureRunOf('A1.jpg', names, folderName: 'cut');
+    final plain = pictureRunOf('A1.jpg', names);
     expect(filesOf(plain), ['A1.jpg', 'A2.jpg']);
-    expect(plain!.name, 'A');
 
-    final suffixed = pictureRunOf('A2s.jpg', names, folderName: 'cut');
+    final suffixed = pictureRunOf('A2s.jpg', names);
     expect(filesOf(suffixed), ['A1s.jpg', 'A2s.jpg', 'A3s.jpg']);
-    expect(suffixed!.name, 'As');
-    expect(suffixed.pictures.first.shown, 'A1s');
+    expect(suffixed!.pictures.first.shown, 'A1s');
   });
 
   // 🗣️a-number-anywhere-in-a-name-makes-a-run (H94, 유저 2026-11-26):
@@ -66,23 +62,21 @@ void main() {
       ('a1s.png', ['a1s.png', 'a2s.png']),
     ]) {
       expect(
-        filesOf(pictureRunOf(picked, names, folderName: 'cut')),
+        filesOf(pictureRunOf(picked, names)),
         run,
         reason: picked,
       );
     }
   });
 
-  test('the LAST number is the run\'s, and what only stood between the name '
-      'and it falls away', () {
+  test('the LAST number is the run\'s', () {
     final run = pictureRunOf('shot_012_0002.png', [
       'shot_012_0001.png',
       'shot_012_0002.png',
       'shot_013_0001.png',
-    ], folderName: 'cut');
+    ]);
 
     expect(filesOf(run), ['shot_012_0001.png', 'shot_012_0002.png']);
-    expect(run!.name, 'shot_012');
   });
 
   test('a picture alone in its name runs with nothing — another extension '
@@ -98,11 +92,7 @@ void main() {
     ];
 
     for (final picked in ['A1.png', '_BOOK2.png', 'BG.png']) {
-      expect(
-        pictureRunOf(picked, names, folderName: 'cut'),
-        isNull,
-        reason: picked,
-      );
+      expect(pictureRunOf(picked, names), isNull, reason: picked);
     }
   });
 
@@ -113,7 +103,7 @@ void main() {
       '3.png',
       '4.png',
       '5.png',
-    ], folderName: 'cut')!;
+    ])!;
     const small = CanvasSize(width: 8, height: 8);
     const large = CanvasSize(width: 16, height: 8);
 
@@ -140,13 +130,12 @@ void main() {
       expect(sameSizeRunOf(run, '4.png', sizeOf), isNull);
     });
 
-    test('the two sides of a stop are two runs though they share a name — '
-        'what the window tells one picked run\'s layer from another by', () {
+    test('the two sides of a stop are two runs — what the window tells one '
+        'picked run\'s layer from another by', () {
       CanvasSize sizeOf(String file) => file == '3.png' ? large : small;
 
       final before = sameSizeRunOf(run, '1.png', sizeOf)!;
       final after = sameSizeRunOf(run, '5.png', sizeOf)!;
-      expect(after.name, before.name, reason: '⛔fixture: one name');
       expect(after, isNot(before));
     });
   });

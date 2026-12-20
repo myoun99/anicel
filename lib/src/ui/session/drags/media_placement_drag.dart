@@ -7,6 +7,7 @@ import '../../../models/cel_bank_lanes.dart';
 import '../../../models/drawing_block_move.dart';
 import '../../../models/frame.dart';
 import '../../../models/frame_id.dart';
+import '../../../models/import/cut_folder_parse.dart' show labelOfPickedPicture;
 import '../../../models/layer.dart';
 import '../../../models/layer_id.dart';
 import '../../../models/layer_kind.dart';
@@ -20,8 +21,10 @@ import '../../../models/timeline_repeat.dart' show rederiveRunBehaviors;
 import '../../../models/track_se_window.dart';
 import '../../../services/audio/audio_peaks_extractor.dart';
 import '../../../services/import/media_import_planner.dart' show placesAStill;
+import '../../../services/import/placed_names.dart';
 import '../../../services/media/media_facts.dart'
     show MediaFacts, placedPicturesOf;
+import '../../../services/persistence/session_scratch.dart';
 import '../../timeline/timeline_drag_preview.dart';
 
 /// A FILE FROM THE POOL, HELD OVER THE TIMELINE — 「끄는 동안 보이는 것은
@@ -280,8 +283,18 @@ class MediaPlacementDrag {
     final count = _cellsFor(path) ?? 1;
     final kind = (_assetFor(path)?.preset ?? const MediaPreset()).pictureKind;
     final cut = _cutFrameCount();
-    // The name the landing gives the row ([mediaAssetNameFor]).
-    final name = mediaAssetNameFor(_assetFor(path), path);
+    // The name the landing gives the row ([placedNamesOf]), in the label
+    // the import window starts it with.
+    final asset = _assetFor(path);
+    final name = placedNamesOf(
+      path,
+      name: mediaAssetNameFor(asset, path),
+      pictures: asset?.pictures,
+      mark: labelOfPickedPicture(
+        mediaFileName(path),
+        folderName: SessionScratch.personsFolderOf(path),
+      ),
+    ).row;
     return placesAStill(count, kind, ontoFrames: false)
         ? Layer(
             id: id,

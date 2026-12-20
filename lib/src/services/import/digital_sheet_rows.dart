@@ -94,7 +94,7 @@ List<LayerId> rowsNotNamed(
 /// the notes on its blocks: a sheet of ours laid again changes nothing.
 ///
 /// [brought] are the rows that came in with the sheet, its pictures: a column
-/// is one of those before it is another of its name.
+/// is one of those before it is another of its name ([_asAColumnLooks]).
 ///
 /// The cut is [playbackFrameCount] long and drawn for [drawnFrameCount] with
 /// the sheet on it, the sheet's own length — which a run's hold fills to
@@ -116,7 +116,7 @@ List<Layer> layCelColumns(
   final rowOf = {
     for (final MapEntry(key: index, value: row) in rowsByName([
       for (final column in columns) column.name,
-    ], _broughtFirst(layers.where(block.holds), brought)).entries)
+    ], _asAColumnLooks(layers.where(block.holds), brought)).entries)
       index: row.id,
   };
 
@@ -194,7 +194,8 @@ List<Layer> layBooks(
     for (final MapEntry(key: index, value: row) in rowsByName([
       for (final column in sheet.action ?? const <DigitalSheetCelRow>[])
         column.name,
-    ], layers.where(DigitalSheetBlock.action.holds)).entries)
+    ], _asAColumnLooks(layers.where(DigitalSheetBlock.action.holds), const {}))
+        .entries)
       index: row.id,
   };
   for (final (:boundary, :label) in sheet.books) {
@@ -258,10 +259,19 @@ List<String> bookNamesIn(String label) {
 final RegExp _numberAlone = RegExp(r'^\d+$');
 final RegExp _numberAtTheEnd = RegExp(r'\d+$');
 
-/// [rows] with the [brought] ones before the rest, each in their own order.
-List<Layer> _broughtFirst(Iterable<Layer> rows, Set<LayerId> brought) => [
-  ...rows.where((row) => brought.contains(row.id)),
-  ...rows.where((row) => !brought.contains(row.id)),
+/// [rows] as a column looks through them for one of its name: the [brought]
+/// ones before the rest, each in their own order — and the rows that correct
+/// another's drawings, as their label says, after all of those. `A1` · `A2`
+/// and `A1s` · `A2s` come in as two rows called A (`pictureNamesOf`), and the
+/// sheet's A is the one corrected.
+List<Layer> _asAColumnLooks(Iterable<Layer> rows, Set<LayerId> brought) => [
+  for (final corrects in [false, true])
+    for (final cameWithIt in [true, false])
+      ...rows.where(
+        (row) =>
+            (row.mark.revise != null) == corrects &&
+            brought.contains(row.id) == cameWithIt,
+      ),
 ];
 
 /// Whether a row showing [shown] shows what a sheet says, [said] — a ring
