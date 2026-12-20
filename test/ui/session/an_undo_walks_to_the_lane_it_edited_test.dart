@@ -402,4 +402,30 @@ void main() {
     s.undo();
     expect(edited(s), isFalse);
   });
+
+  // 🗣️I-126: the rail stands where the timeline stands, while the timeline
+  // is worked in — a walk made there too.
+  test('⛔a walk made in the timeline stands the storyboard where the '
+      'timeline stands, not on the row the edit was made on there', () {
+    const track = TrackRowAddress(conteTrackId);
+    final onTheTrack = LaneRowAddress(carrier, effectGroupLaneId(trackBlur));
+    final s = session()
+      ..standOnRow(onTheTrack, panel: WorkingPanel.storyboard)
+      ..selectGlobalFrame(2);
+    expect(s.standingPlace!.rail, onTheTrack, reason: '⛔premise');
+    edit(s);
+    s
+      ..standOnRow(const LayerRowAddress(cel))
+      ..selectFrameIndex(7);
+    expect(
+      (s.workingPanel, s.storyboardStandingRow),
+      (WorkingPanel.timeline, track),
+      reason: '⛔premise: the rail followed the timeline off the effect',
+    );
+
+    s.undo();
+    expect(s.currentFrameIndex, 2, reason: 'the walk was made');
+    expect(edited(s), isTrue, reason: 'and only the walk');
+    expect(s.storyboardStandingRow, track);
+  });
 }
