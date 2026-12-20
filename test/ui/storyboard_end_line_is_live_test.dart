@@ -1,4 +1,5 @@
 import '../helpers/screens_left_of_the_engine.dart';
+import '../helpers/the_bottom_panel_up.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +37,9 @@ void main() {
       find.byKey(const ValueKey<String>('timeline-mode-storyboard-button')),
     );
     await tester.pumpAndSettle();
+    // Every row of the conte in view: in a lower panel its foot stands
+    // frozen, with an end line of its own.
+    await pullTheBottomPanelUp(tester);
 
     return tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
@@ -103,6 +107,9 @@ void main() {
       find.byKey(const ValueKey<String>('timeline-mode-storyboard-button')),
     );
     await tester.pumpAndSettle();
+    // Every row of the conte in view: in a lower panel its foot stands
+    // frozen, with an end line of its own.
+    await pullTheBottomPanelUp(tester);
     final session = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;

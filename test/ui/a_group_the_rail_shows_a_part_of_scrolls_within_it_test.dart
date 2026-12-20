@@ -12,6 +12,7 @@ import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 
 import '../helpers/rail_group_button.dart';
+import '../helpers/the_bottom_panel_up.dart';
 
 /// 🗣️tool-settings-rows-cut-off-under-the-variants-panel-Q1 (유저
 /// 2026-11-19): 「가려진 패널의 안쪽 칸을 레일이 보여 주는 부분만큼만
@@ -21,7 +22,8 @@ import '../helpers/rail_group_button.dart';
 ///
 /// The card's fixture: the Surface's window (2880×1814 at 2 — 1440×907),
 /// the fill tool, and the tool library over the tool settings on the left
-/// rail — 320 + 8 + 320 against a window of about 417.
+/// rail — 320 + 8 + 320 against a window of about 417, its bottom panel
+/// pulled up.
 void main() {
   final leftRail = railScroll(right: false);
   ScrollPosition rail(WidgetTester tester) =>
@@ -41,12 +43,15 @@ void main() {
   }
 
   Future<void> pumpTheCardsFixture(WidgetTester tester) async {
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.binding.setSurfaceSize(const Size(1440, 907));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: const HomePage()),
     );
     await tester.pumpAndSettle();
+    await pullTheBottomPanelUp(tester);
     await tester.tap(find.byKey(const ValueKey<String>('tool-fill-button')));
     await tester.pumpAndSettle();
     await pressToolSettingsButton(tester);

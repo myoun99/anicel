@@ -32,6 +32,7 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 
 import '../helpers/rail_group_button.dart';
+import '../helpers/scrollable_of.dart';
 import '../helpers/wait_window.dart'
     show expectOneBar, settleBehindTheWaitWindow, watchTheBar;
 import '../helpers/surface_rgba_in_place.dart';
@@ -87,16 +88,15 @@ void main() {
     expect(inkOf(session), isNull, reason: '⛔premise: a blank cel');
 
     final button = find.byKey(const ValueKey<String>('guide-rasterize'));
-    await tester.scrollUntilVisible(
-      button,
-      200,
-      scrollable: find
-          .ancestor(
-            of: find.byType(GuideSettings),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
+    // At the end of its settings' list — the part of them the rail shows
+    // scrolls in it.
+    final list = scrollableOf(
+      tester,
+      find.byType(GuideSettings),
+    ).controller!.position;
+    list.jumpTo(list.maxScrollExtent);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(button);
     await tester.pump();
     final told = watchTheBar(tester);
     await tester.tap(button);

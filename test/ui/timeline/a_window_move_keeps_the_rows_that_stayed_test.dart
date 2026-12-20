@@ -19,6 +19,7 @@ import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
 
 import '../../helpers/home_page_probes.dart';
 import '../../helpers/named_finders.dart';
+import '../../helpers/the_bottom_panel_up.dart';
 
 /// A move of a windowed host's window keeps the rows that stayed in it —
 /// handed back as the very widgets they were — and a build of the host
@@ -118,6 +119,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pumpAndSettle();
+    await pullTheBottomPanelUp(tester);
     final session = sessionOf(tester);
     session.selectLayer(
       session.layers.firstWhere((layer) => layer.kind == kind).id,

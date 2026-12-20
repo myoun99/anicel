@@ -44,6 +44,7 @@ import '../../helpers/name_tags_laid.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/placement_reading.dart';
 import '../../helpers/roll_rows_until_built.dart';
+import '../../helpers/the_bottom_panel_up.dart';
 
 /// F-195 — 유저 2026-09-27: 「카메라레이어든 트랜스폼이든 fx든 다 편집이
 /// 실시간으로 화면에 보이도록. 레이어에서 값편집이든 캔버스에서 편집이든」.
@@ -138,6 +139,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(home: HomePage(initialProject: project())));
     await tester.pumpAndSettle();
+    await pullTheBottomPanelUp(tester);
     final session = sessionOf(tester);
     session.selectLayer(row);
     await pumpFrames(tester);

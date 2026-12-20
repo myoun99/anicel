@@ -293,7 +293,7 @@ Future<void> pumpApp(
   // As tall as a hand takes it, half the window: what the pictures are
   // framed by. ↩️The bottom dock opened there until it opened at a third
   // (the-bottom-panel-jumps-on-its-first-pull-Q1, 유저 2026-12-20).
-  await dragGrip(tester, 'bottom', Offset(0, -size.height));
+  await dragGrip(tester, 'bottom', Offset(0, -windowOf(tester).height));
 }
 
 EditorSessionManager sessionOf(WidgetTester tester) =>

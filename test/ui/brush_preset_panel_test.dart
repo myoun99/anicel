@@ -26,6 +26,7 @@ import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors, AppShapes;
 import 'package:anicel/src/ui/widgets/app_scrollbar.dart';
 import 'package:anicel/src/ui/widgets/content_scrollbar.dart';
+import 'package:anicel/src/ui/widgets/name_line.dart';
 import 'package:anicel/src/ui/brush/brush_preset_reorder_grid.dart';
 import 'package:anicel/src/ui/brush/brush_stroke_preview.dart';
 import 'package:anicel/src/ui/brush/brush_tip_preview.dart';
@@ -2048,7 +2049,13 @@ void main() {
     );
 
     final stroke = tester.getRect(find.byType(BrushStrokePreview));
-    final name = tester.getRect(find.byType(BrushNameLabel));
+    // The line the name is written on, its clear ends with it.
+    final name = tester.getRect(
+      find.ancestor(
+        of: find.byType(BrushNameLabel),
+        matching: find.byType(NameLine),
+      ),
+    );
     expect(
       name.top,
       greaterThanOrEqualTo(stroke.bottom),
