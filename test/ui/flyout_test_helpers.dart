@@ -45,6 +45,9 @@ const Map<String, String> flyoutOwnerByItemKey = {
   'convert-cut-to-linked-button': 'cut-menu-button',
   'rename-cut-button': 'cut-menu-button',
   'resize-cut-canvas-button': 'cut-menu-button',
+  // F-732: two buttons of the frame pill until the user moved them in.
+  'auto-frame-toggle-button': 'timeline-frame-menu-button',
+  'mark-every-button': 'timeline-frame-menu-button',
   // ⛔'delete-cut-button' is NOT here any more: ① moved it out of the cut
   // menu and onto the pill, so it is a plain bar button with no owner to
   // open first.

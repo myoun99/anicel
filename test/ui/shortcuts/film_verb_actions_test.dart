@@ -93,9 +93,9 @@ void main() {
     final ids = [for (final it in editorActionDefinitions) it.id];
     expect(
       ids.indexOf(EditorActionIds.frameMarkEvery),
-      ids.indexOf(EditorActionIds.frameToggleMarkTwo) + 1,
-      reason: 'the shortcut list prints the registry in order, and the '
-          'button stands right of the ● (I-58-Q1)',
+      ids.indexOf(EditorActionIds.frameAutoCreate) + 1,
+      reason: 'the shortcut list prints the registry in order, and the two '
+          'are the last rows of the 「프레임」 list (F-732)',
     );
     expect(
       ids.indexOf(EditorActionIds.frameToggleMarkOne),

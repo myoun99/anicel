@@ -218,12 +218,12 @@ class PanelPressMenus implements PressMenus {
         <PanelFlyoutEntry>[buttons.addLayerButton().row],
       ),
       PressMenuNoun.frame => (
-        menus.frame(context),
+        _withoutTheSetting(
+          menus.frame(context),
+          EditorActionIds.frameAutoCreate,
+        ),
         <PanelFlyoutEntry>[
-          ..._withoutTheSetting([
-            for (final button in buttons.frameMakeButtons(context))
-              button.row,
-          ], EditorActionIds.frameAutoCreate),
+          for (final button in buttons.frameMakeButtons()) button.row,
           // The commas, one level down: five rows of one verb.
           PanelFlyoutItem(
             keyValue: 'press-menu-commas',
@@ -280,10 +280,10 @@ List<PanelFlyoutEntry> _withoutTheEditsTwin(
 ///
 /// 🗣️I-188 ① (유저 2026-12-03): 「프레임블록 우클릭하면 프레임 자동생성
 /// 뜨는데, 이건 솔직히 세션설정에 해당하잖아? 이런건 없애고싶음」 — the
-/// frame pill's 프레임 자동 생성 is an input setting
+/// 「프레임」 list's 프레임 자동 생성 is an input setting
 /// (`AppInputSettings.autoCreateFrameOnDraw`), and it stays where it is
-/// turned: the pill, and its key. Of every row the three menus hold, it is
-/// the one setting (I-188, 12-03).
+/// turned: that button's list (F-732), and its key. Of every row the three
+/// menus hold, it is the one setting (I-188, 12-03).
 List<PanelFlyoutEntry> _withoutTheSetting(
   List<PanelFlyoutEntry> entries,
   String actionId,

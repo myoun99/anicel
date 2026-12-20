@@ -1868,10 +1868,8 @@ Future<void> scrolledWindowShot(
 const framePillButtons = [
   'new-frame-button',
   'blank-exposure-button',
-  'auto-frame-toggle-button',
   'toggle-mark-one-button',
   'toggle-mark-button',
-  'mark-every-button',
   'push-blocks-button',
   'pull-blocks-button',
   'set-comma-1-button',

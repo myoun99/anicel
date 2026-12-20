@@ -24,6 +24,7 @@ import '../text/model_vocabulary.dart'
     show EffectCategoryWords, SoundPresetWords;
 import '../widgets/panel_flyout.dart';
 import 'colour_edit_rows.dart';
+import 'frame_pill_windows.dart' show showMarkEveryDialog;
 import 'instance_editor_commands.dart' show stripLeadingZerosOn;
 import 'layer_color_rows.dart';
 import 'layer_label_controls.dart' show layerKindDisplayName, layerKindIcon;
@@ -32,8 +33,7 @@ import 'toolbar_panel_context.dart';
 
 /// The frame pill's standing switch, pressed — 「빈 칸에 그리면 프레임 자동
 /// 생성」 on or off, through the setting's own door, which writes it down
-/// (F-191). The button's press and its key's (I-40): one sentence, so the
-/// two cannot come to flip different things.
+/// (F-191).
 void toggleAutoCreateFrameOnDraw(EditorSessionManager session) {
   final input = AppInput.settings.value;
   session.setInputSettings(
@@ -526,8 +526,42 @@ class TimelineBarMenus {
         onSelected: () =>
             unawaited(stripLeadingZerosOn(context, session, panel: panel)),
       ),
+      ..._frameRowsOffThePill(context),
     ];
   }
+
+  /// 🗣️F-732 (유저 2026-12-20): 「타임라인 프레임 알약 버튼 최대한 간소화
+  /// 전략. 자주 안쓰는 프레임 자동생성버튼, 중간나누기 마크 자동추가 버튼을
+  /// 프레임 버튼 안으로」 — these two, in the order the user names them.
+  /// ↩️Both were buttons of the pill: 프레임 자동 생성 since F-61 (「프레임
+  /// 알약 안, 중간나누기 버튼 오른쪽」), the ● every n koma since I-58-Q1
+  /// (「토글은 지금 자리, 새 버튼만 ● 오른쪽」).
+  ///
+  /// ⚠️A SETTING among commands: the standing answer to 「what does a press on
+  /// an empty cell do」, so it belongs beside the verbs that make and unmake a
+  /// block rather than beside brush size. F-191: its press goes through the
+  /// setting's own door, which writes it down
+  /// ([toggleAutoCreateFrameOnDraw]). ↩️It set the live notifier alone, so the
+  /// toggle came back off (or on) with every restart.
+  List<PanelFlyoutEntry> _frameRowsOffThePill(BuildContext context) => [
+    PanelFlyoutItem(
+      keyValue: 'auto-frame-toggle-button',
+      label: editorActionLabel(EditorActionIds.frameAutoCreate),
+      shortcuts: const [EditorActionIds.frameAutoCreate],
+      icon: editorActionIcon(EditorActionIds.frameAutoCreate),
+      checked: AppInput.settings.value.autoCreateFrameOnDraw,
+      onSelected: () => toggleAutoCreateFrameOnDraw(session),
+    ),
+    PanelFlyoutItem(
+      keyValue: 'mark-every-button',
+      label: editorActionLabel(EditorActionIds.frameMarkEvery),
+      shortcuts: const [EditorActionIds.frameMarkEvery],
+      icon: editorActionIcon(EditorActionIds.frameMarkEvery),
+      enabled: panel.canMarkEvery,
+      onSelected: () =>
+          unawaited(showMarkEveryDialog(context, session, panel: panel)),
+    ),
+  ];
 
   /// The 색 편집 popover: its rows ([ColourEditRows]) under its heading.
   List<PanelFlyoutEntry> colourEdit(BuildContext context) => [

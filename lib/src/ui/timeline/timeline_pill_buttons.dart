@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../models/app_frame_count_settings.dart';
-import '../../models/app_input_settings.dart' show AppInput;
 import '../../models/frame.dart' show InbetweenMark;
 import '../../models/ruler_marker.dart' show RulerMarkerColor;
 import '../dialogs/marker_dialog.dart' show markerColorName;
@@ -278,17 +277,15 @@ class TimelinePillButtons {
     accent: true,
   );
 
-  /// The frame pill's first group: ＋ · × · 프레임 자동 생성 · ○ · ● · ● n코마마다
-  /// · 블록 마커. [context] is where a window they open opens.
+  /// The frame pill's first group: ＋ · × · ○ · ● · 블록 마커.
   ///
-  /// ↩️이름 앞자리 0 제거 ended it (I-206, 12-09) until the user moved it into
-  /// the 「프레임」 button's list ([TimelineBarMenus.frame], 12-10).
-  List<PillButton> frameMakeButtons(BuildContext context) => [
+  /// ↩️이름 앞자리 0 제거 ended it (I-206, 12-09), and 프레임 자동 생성 and the ●
+  /// every n koma stood among them, until the user moved each into the
+  /// 「프레임」 button's list ([TimelineBarMenus.frame], 12-10 · F-732).
+  List<PillButton> frameMakeButtons() => [
     newFrameButton(),
     blankButton(),
-    autoCreateButton(),
     ...markButtons(),
-    markEveryButton(context),
     markerButton(),
   ];
 
@@ -323,38 +320,6 @@ class TimelinePillButtons {
     panel.canBlankExposure ? panel.blankExposure : null,
   );
 
-  /// 🚨F-61 (유저): 「프레임 자동생성 버튼 툴 설정에 있는데, **왜 이딴식으로
-  /// 결정한거지? 내가 분명 타임라인 헤더쪽에 두라하지않았나?** 프레임 알약
-  /// 안, **중간나누기 버튼 오른쪽**에 두도록. 기존 잔재는 삭제」.
-  ///
-  /// ↩️A session read 「중간나누기 버튼」 as the × (中割なし) and stood this
-  /// to its right. The user names the × 「비우기」 and the ● 「중간나누기
-  /// 마크」 (I-58, 10-18), and keeps this where it stands — I-58-Q1: 「토글은
-  /// 지금 자리, 새 버튼만 ● 오른쪽」.
-  ///
-  /// ⚠️A SETTING among commands, and that is the point: it is the standing
-  /// answer to 「what does a press on an empty cell do」, so it belongs
-  /// beside the verbs that make and unmake a block rather than beside brush
-  /// size. Its ON state is [PanelFlyoutItem.checked] — the pill says it in
-  /// colour alone (`project_settings_menu`: current ? accent : text), never
-  /// `accent:`, which 유저 확정 reserved for the ＋ glyph.
-  ///
-  /// 🗣️I-40: an action now, so it wears that action's name and shows its
-  /// key. F-191: its press goes through the setting's own door, which
-  /// writes it down ([toggleAutoCreateFrameOnDraw]). ↩️It set the live
-  /// notifier alone, so the toggle came back off (or on) with every
-  /// restart.
-  PillButton autoCreateButton() => PillButton(
-    PanelFlyoutItem(
-      keyValue: 'auto-frame-toggle-button',
-      label: editorActionLabel(EditorActionIds.frameAutoCreate),
-      shortcuts: const [EditorActionIds.frameAutoCreate],
-      icon: editorActionIcon(EditorActionIds.frameAutoCreate),
-      checked: AppInput.settings.value.autoCreateFrameOnDraw,
-      onSelected: () => toggleAutoCreateFrameOnDraw(session),
-    ),
-  );
-
   /// 🗣️I-130 (유저 2026-10-25): 「기존 중간나누기 버튼 왼쪽에 중간나누기
   /// 마크1 버튼 신설」 — ○ mark 1, then ● mark 2.
   List<PillButton> markButtons() => [
@@ -368,15 +333,6 @@ class TimelinePillButtons {
         panel.canToggleMark ? () => panel.toggleMark(mark) : null,
       ),
   ];
-
-  /// 🗣️I-58-Q1 (유저 2026-10-18): 「토글은 지금 자리, 새 버튼만 ● 오른쪽」.
-  PillButton markEveryButton(BuildContext context) => _action(
-    'mark-every-button',
-    EditorActionIds.frameMarkEvery,
-    panel.canMarkEvery
-        ? () => unawaited(showMarkEveryDialog(context, session, panel: panel))
-        : null,
-  );
 
   /// 🗣️I-186 (유저 2026-12-01): 「중간나누기 자동지정버튼 오른쪽에 마크버튼」,
   /// and 「마커버튼오른쪽에 펼치는 버튼 있어서 마커의 색 바꿀수있게하도록.

@@ -68,8 +68,18 @@ void main() {
     final rows = _menuRows(tester);
     final keys = [for (final item in rows) item.keyValue];
     expect(keys.take(shared.length), shared);
-    expect(keys.sublist(shared.length, keys.length - 9), [
-      for (final item in nameList) item.keyValue,
+    // 🗣️I-188 ① (유저 2026-12-03): 「프레임 자동생성 … 세션설정에
+    // 해당하잖아? 이런건 없애고싶음」 — the list's 프레임 자동 생성 (F-732) is
+    // a setting, and stays in the 「프레임」 button's list alone.
+    const theSetting = 'auto-frame-toggle-button';
+    expect(
+      nameList.map((item) => item.keyValue),
+      contains(theSetting),
+      reason: '⛔premise: the button\'s list holds it',
+    );
+    expect(keys.sublist(shared.length, keys.length - 8), [
+      for (final item in nameList)
+        if (item.keyValue != theSetting) item.keyValue,
     ]);
     expect(
       nameList.map((item) => item.keyValue),
@@ -77,15 +87,12 @@ void main() {
       reason: 'I-206: 이름 앞자리 0 제거, a row of the 「프레임」 list (12-10)',
     );
     // 🗣️I-188-Q5 (유저 2026-12-03): 「셋 다 넣는다」 — push and pull end
-    // it, two rows at the bottom. 🗣️I-188 ① (유저 2026-12-03): 「프레임
-    // 자동생성 … 세션설정에 해당하잖아? 이런건 없애고싶음」 — the pill's
-    // 프레임 자동 생성 is a setting, and stays on the pill alone.
-    expect(keys.skip(keys.length - 9), [
+    // it, two rows at the bottom.
+    expect(keys.skip(keys.length - 8), [
       'new-frame-button',
       'blank-exposure-button',
       'toggle-mark-one-button',
       'toggle-mark-button',
-      'mark-every-button',
       // I-186: the pill's marker button, its colours one level down.
       'block-marker-button',
       'press-menu-commas',

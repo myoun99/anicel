@@ -11,11 +11,11 @@ import 'package:anicel/src/ui/widgets/field_slider.dart';
 import 'package:anicel/src/ui/session/editor_app_settings.dart';
 import 'package:anicel/src/ui/timeline/timeline_action_toolbar.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
-import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 
 import '../../helpers/a_session_of_painted_rows.dart'
     show standUpTheCanvasOn;
 import '../../helpers/draw_on_current_frame.dart';
+import '../flyout_test_helpers.dart' show tapCommandButton;
 
 /// 🗣️F-191 (유저 2026-09-27): 「환경설정에서 필압곡선이나 속도곡선이 앱
 /// 재기동하면 초기화되있음. 앱 설정으로서 저장하게하고 설정창 등
@@ -185,19 +185,17 @@ void main() {
     expect(AppInput.settings.value.rotationSnapDegrees, dragged);
   });
 
-  testWidgets('the toolbar\'s 「프레임 자동 생성」 is written down too', (
+  testWidgets('the 「프레임」 list\'s 프레임 자동 생성 is written down too', (
     tester,
   ) async {
     final store = _RecordingInputStore();
     await pumpTheToolbar(tester, run(store));
     final before = AppInput.settings.value.autoCreateFrameOnDraw;
 
-    await tester.tap(
-      find.byWidgetPredicate(
-        (w) => w is AppIconButton && w.keyValue == 'auto-frame-toggle-button',
-      ),
+    await tapCommandButton(
+      tester,
+      const ValueKey<String>('auto-frame-toggle-button'),
     );
-    await tester.pumpAndSettle();
     expect(AppInput.settings.value.autoCreateFrameOnDraw, !before);
     expect(store.saved?.autoCreateFrameOnDraw, !before);
 

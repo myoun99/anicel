@@ -322,10 +322,8 @@ void main() {
       moved.difference({
         'new-frame-button',
         'blank-exposure-button',
-        'auto-frame-toggle-button',
         'toggle-mark-one-button',
         'toggle-mark-button',
-        'mark-every-button',
         // I-186: the marker button asks the cell the playhead stands on.
         'block-marker-button',
       }),
@@ -427,10 +425,8 @@ void main() {
       moved.difference({
         'new-frame-button',
         'blank-exposure-button',
-        'auto-frame-toggle-button',
         'toggle-mark-one-button',
         'toggle-mark-button',
-        'mark-every-button',
         'block-marker-button',
       }),
       isEmpty,

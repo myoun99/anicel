@@ -134,8 +134,7 @@ import 'timeline/instance_editor_commands.dart'
 import 'timeline/layer_name_commands.dart' show deleteRowSelectionWithDialog;
 import 'timeline/marker_commands.dart' show editRulerMarkerAtPlayhead;
 import 'timeline/merge_layer_rows.dart';
-import 'timeline/frame_pill_windows.dart'
-    show showMarkEveryDialog, showTimelineCommaCountDialog;
+import 'timeline/frame_pill_windows.dart' show showTimelineCommaCountDialog;
 import 'timeline/timeline_bar_menus.dart';
 import 'timeline/toolbar_panel_context.dart';
 import 'text/app_strings.dart';
@@ -1736,22 +1735,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (panel.canToggleMark) {
           panel.toggleMark(InbetweenMark.two);
         }
-      // I-58: the ● every n koma — its button's window, on the panel being
-      // worked in.
-      case EditorActionIds.frameMarkEvery:
-        final panel = _workingPanel;
-        if (panel.canMarkEvery) {
-          unawaited(showMarkEveryDialog(context, _session, panel: panel));
-        }
       // I-186: the marker button's press, in the colour its caret picked.
       case EditorActionIds.frameBlockMarker:
         final panel = _workingPanel;
         if (panel.canToggleMarker) {
           panel.toggleMarker();
         }
-      // I-40: the frame pill's standing switch, by key — its button's press.
-      case EditorActionIds.frameAutoCreate:
-        toggleAutoCreateFrameOnDraw(_session);
       case EditorActionIds.timelinePushBlocks:
         final row = _workingPanel.shiftCurrentRow;
         if (_session.blockShift.canPushBlocks(currentRow: row)) {
