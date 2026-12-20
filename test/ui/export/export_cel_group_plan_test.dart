@@ -981,34 +981,74 @@ void main() {
       );
     });
 
-    test('one file of a material and its correction is the correction\'s', () {
-      final row = base('a', 'A', [frame('f1')], mark: layout);
-      final corrected = Layer(
-        id: const LayerId('a-c'),
-        name: 'A+1',
-        frames: [frame('d1')],
-        mark: const LayerMark(
-          process: LayerProcess.layout,
-          revise: LayerRevise.animationDirector,
+    /// [by]'s correction of LO, riding the row A.
+    Layer correctionOfA(LayerRevise by) => Layer(
+      id: LayerId('a-${by.jsonValue}'),
+      name: 'A+${by.jsonValue}',
+      frames: [frame('${by.jsonValue}1', name: '1')],
+      mark: LayerMark(process: LayerProcess.layout, revise: by),
+      attachedToLayerId: const LayerId('a'),
+      attachedMode: AttachedMode.synced,
+      baseFrameLinks: {const FrameId('f1'): FrameId('${by.jsonValue}1')},
+    );
+
+    /// The files of [rows] with the rows of [picked] ticked by hand.
+    List<String> filesPicking(
+      Map<LayerId, bool> picked,
+      List<Layer> rows, {
+      LayerMark label = layout,
+    }) => files(
+      plan(
+        rows,
+        spec: celsAlone.copyWith(label: label, naming: byLabel),
+        overrides: ExportProjectOverrides(
+          celsCutDeltas: {
+            const CutId('cut'): ExportCelsCutDelta(layerOverrides: picked),
+          },
         ),
-        attachedToLayerId: row.id,
-        attachedMode: AttachedMode.synced,
-        baseFrameLinks: {const FrameId('f1'): const FrameId('d1')},
+      ),
+    );
+
+    test('one file of a material and its corrections is the topmost\'s', () {
+      final a = base('a', 'A', [frame('f1')], mark: layout);
+      final direction = correctionOfA(LayerRevise.direction);
+      final director = correctionOfA(LayerRevise.animationDirector);
+      final both = {direction.id: true, director.id: true};
+      expect(filesPicking(both, [a, direction]), ['A1e.png']);
+      expect(filesPicking(both, [a, direction, director]), ['A1s.png']);
+      expect(filesPicking(both, [a, director, direction]), ['A1e.png']);
+    });
+
+    test('🚨a correction\'s paper under a material makes no correction of '
+        'it', () {
+      const corrected = LayerMark(
+        process: LayerProcess.layout,
+        revise: LayerRevise.direction,
+      );
+      final a = base('a', 'A', [frame('f1')], mark: layout);
+      final paperRow = base(
+        'p',
+        '용지',
+        [frame('p1')],
+        mark: const LayerMark.paper(LayerRevise.direction),
+      );
+      final made = plan(
+        [paperRow, a],
+        spec: celsAlone.copyWith(label: corrected, naming: byLabel),
+        overrides: ExportProjectOverrides(
+          celsCutDeltas: {
+            const CutId('cut'): ExportCelsCutDelta(
+              layerOverrides: {a.id: true},
+            ),
+          },
+        ),
       );
       expect(
-        files(
-          plan(
-            [row, corrected],
-            spec: celsAlone.copyWith(label: layout, naming: byLabel),
-            overrides: ExportProjectOverrides(celsCutDeltas: {
-              const CutId('cut'): ExportCelsCutDelta(
-                layerOverrides: {corrected.id: true},
-              ),
-            }),
-          ),
-        ),
-        ['A1s.png'],
+        names(made.cels.single.members),
+        ['용지', 'A'],
+        reason: 'the fixture: the paper lies under it',
       );
+      expect(files(made), ['A1.png']);
     });
   });
 
