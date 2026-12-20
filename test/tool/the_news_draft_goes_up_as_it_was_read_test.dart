@@ -42,8 +42,7 @@ void main() {
   });
 
   setUp(() {
-    final news = newsDirOf(records);
-    if (news.existsSync()) news.deleteSync(recursive: true);
+    deleteTempQuietly(newsDirOf(records));
     records.writeAsStringSync('${jsonEncode({
       'kind': 'item',
       'id': 'whats-new-for-1-0-1',
@@ -62,8 +61,7 @@ void main() {
   /// A folder as a lane's `assets/launch` is: every language's text, and
   /// under [pictures] the bytes each language's own picture has.
   Directory texts(String says, {Map<String, List<int>> pictures = const {}}) {
-    final from = Directory.systemTemp.createTempSync('news-from');
-    addTearDown(() => deleteTempQuietly(from));
+    final from = dir.createTempSync('news-from');
     for (final language in kNewsLanguages) {
       final lines = [
         '## $language',
@@ -220,6 +218,15 @@ void main() {
       (await get('/news/draft/1.0.1/$draft/fr/a-tab.png')).status,
       HttpStatus.ok,
     );
+
+    // A client folds `..` away before it asks; one that does not is asked
+    // here, with a file standing where it would climb to.
+    final news = newsDirOf(records);
+    File('${news.path}/1.0.1/whats_new.md').writeAsStringSync('beside');
+    expect(
+      newsFileOf(news, '/news/draft/1.0.1/$draft/../whats_new.md'),
+      isNull,
+    );
   });
 
   test('a board with no draft has the page all the same', () async {
@@ -238,7 +245,7 @@ void main() {
 
     test('without a language', () {
       final from = texts('words');
-      Directory('${from.path}/fr').deleteSync(recursive: true);
+      File('${from.path}/fr/whats_new.md').deleteSync();
       expect(tryPut([from]).refusal, contains('fr/whats_new.md'));
     });
 

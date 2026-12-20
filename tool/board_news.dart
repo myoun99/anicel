@@ -262,7 +262,7 @@ const standing = () => {
   const up = shown && shown.published === shown.draft;
   $('publish').disabled = !shown || up;
   say(!shown ? '' : up
-    ? `이 초안으로 게시하기로 정했습니다 (${stampText(shown.draft)} 초안)`
+    ? `게시로 정했습니다 · ${stampText(shown.draft)} 초안`
     : shown.published
     ? `${stampText(shown.draft)} 초안 — 앞서 게시로 정한 것은 ${stampText(shown.published)} 초안`
     : `${stampText(shown.draft)} 초안`);
