@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -15,6 +17,7 @@ import 'package:anicel/src/ui/shortcuts/brush_actions.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_bindings.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart';
 import 'package:anicel/src/ui/theme/app_scroll_behavior.dart';
+import 'package:anicel/src/ui/widgets/group_tab.dart';
 
 /// 🗣️F-723 (유저 2026-12-19): 「더 줄일수있게. 지금 브러시 그룹쪽 쓸데없이
 /// 공간 차지하니까 줄어들면 공간줄어들고 이름줄어들고 ...되도록. 아무튼
@@ -200,6 +203,51 @@ void main() {
     expect(find.text(presets.first.name), findsNWidgets(2));
     await hover(tester, tipOf(tab));
     expect(find.text(groupName), findsNWidgets(2));
+  });
+
+  testWidgets('a name of one letter leaves no mark where its tab has no room '
+      'for it', (tester) async {
+    Future<ByteData> drawn(String name, double width) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: RepaintBoundary(
+                key: const ValueKey<String>('shot'),
+                child: SizedBox(
+                  width: width,
+                  child: GroupTab(
+                    keyValue: 'tab',
+                    label: name,
+                    selected: false,
+                    face: const SizedBox.expand(),
+                    onTap: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return (await tester.runAsync(() async {
+        final image = await captureImage(
+          tester.element(find.byKey(const ValueKey<String>('shot'))),
+        );
+        return (await image.toByteData())!;
+      }))!;
+    }
+
+    List<int> bytes(ByteData data) => data.buffer.asUint8List();
+    expect(
+      bytes(await drawn('W', GroupTab.namedWidth)),
+      isNot(bytes(await drawn('', GroupTab.namedWidth))),
+      reason: '⛔premise: it is written where there is room',
+    );
+    expect(
+      bytes(await drawn('W', GroupTab.extent)),
+      bytes(await drawn('', GroupTab.extent)),
+    );
   });
 
   testWidgets('a cell that shows its name says no tooltip over its tip', (

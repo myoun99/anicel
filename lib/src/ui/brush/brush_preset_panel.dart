@@ -1781,6 +1781,7 @@ class _BrushPresetRow extends StatelessWidget {
               // 🗣️F-319: 「이름이 있는곳은 흐린글자로 표시임」 — the brush's
               // key after its name, as its group's tab wears one.
               child: NameLine(
+                inset: BrushNameLabel.inset,
                 name: BrushNameLabel(name: preset.name, selected: selected),
                 tail: _BrushKeyText(
                   shortcuts,

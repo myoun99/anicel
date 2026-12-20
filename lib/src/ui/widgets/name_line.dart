@@ -22,12 +22,16 @@ class NameLine extends StatelessWidget {
     this.lead,
     this.leadWidth = 0,
     required this.name,
+    this.inset = EdgeInsets.zero,
     this.tail,
   });
 
   final Widget? lead;
   final double leadWidth;
   final Widget name;
+
+  /// What the name keeps clear at its ends, out of its own room.
+  final EdgeInsets inset;
   final Widget? tail;
 
   @override
@@ -35,7 +39,13 @@ class NameLine extends StatelessWidget {
     delegate: _NameLineLayout(leadWidth: lead == null ? 0 : leadWidth),
     children: [
       if (lead case final lead?) LayoutId(id: _Part.lead, child: lead),
-      LayoutId(id: _Part.name, child: name),
+      // Held to its room, the [inset] out of it: a word of one letter has
+      // nothing to cut to its `…` and was written past it — a stroke of
+      // 「펜」 stood at the edge of its tab in a rail of 80 (2026-12-20).
+      LayoutId(
+        id: _Part.name,
+        child: Padding(padding: inset, child: ClipRect(child: name)),
+      ),
       if (tail case final tail?) LayoutId(id: _Part.tail, child: tail),
     ],
   );

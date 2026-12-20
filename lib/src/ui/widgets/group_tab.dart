@@ -110,22 +110,20 @@ class GroupTab extends StatelessWidget {
                 ? NameLine(
                     lead: face,
                     leadWidth: _faceWidth,
-                    name: Padding(
-                      padding: EdgeInsets.only(
-                        left: face != null ? 0 : 5,
-                        right: 3,
-                      ),
-                      child: EllipsisText(
-                        label,
-                        maxLines: 1,
-                        // Group names run long — a pack keeps the file's name
-                        // — so the tail is what gives.
-                        style: TextStyle(
-                          fontSize: nameFontSize,
-                          color: selected
-                              ? colorScheme.onSurface
-                              : colorScheme.onSurfaceVariant,
-                        ),
+                    inset: EdgeInsets.only(
+                      left: face != null ? 0 : 5,
+                      right: 3,
+                    ),
+                    name: EllipsisText(
+                      label,
+                      maxLines: 1,
+                      // Group names run long — a pack keeps the file's name
+                      // — so the tail is what gives.
+                      style: TextStyle(
+                        fontSize: nameFontSize,
+                        color: selected
+                            ? colorScheme.onSurface
+                            : colorScheme.onSurfaceVariant,
                       ),
                     ),
                     tail: trailing,
