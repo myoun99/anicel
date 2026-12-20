@@ -12,6 +12,8 @@ import 'package:anicel/src/ui/audio/audio_conform_store.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/playback/audio_recorder.dart';
 import 'package:anicel/src/ui/playback/canvas_playback_controller.dart';
+import 'package:anicel/src/ui/playback/voice_take_processing.dart'
+    show micGainFactor;
 
 import '../../helpers/canned_audio_recorder.dart';
 import '../../helpers/fake_playback_transport.dart';
@@ -27,6 +29,8 @@ void main() {
   EditorSessionManager session({
     required double seconds,
     int countInSeconds = 0,
+    int micGainDb = 0,
+    bool denoiseVoice = false,
   }) {
     final manager = EditorSessionManager(
       initialProject: createDefaultProject(),
@@ -44,6 +48,8 @@ void main() {
       AudioSyncSettings(
         microphoneAllowed: true,
         countInSeconds: countInSeconds,
+        micGainDb: micGainDb,
+        denoiseVoice: denoiseVoice,
       ),
     );
     manager.playbackRig.playback.attachTicker(const TestVSync());
@@ -248,8 +254,17 @@ void main() {
   });
 
   testWidgets('a take whose row went away meanwhile is kept in the pool — '
-      'one step, and said', (tester) async {
-    final manager = session(seconds: 2.5, countInSeconds: 2);
+      'one step, and said — through the chain it was recorded with', (
+    tester,
+  ) async {
+    final manager = session(
+      seconds: 2.5,
+      countInSeconds: 2,
+      micGainDb: 6,
+      denoiseVoice: true,
+    );
+    manager.voiceRecording.debugVoiceDenoiser = (samples, _, _) =>
+        Float32List(samples.length)..fillRange(0, samples.length, 0.125);
     final lanes = manager.activeTrack.seLayers.length;
     // Off every SE row, so the press opens the take one of its own — and an
     // undo pressed while it is counted in takes that away again.
@@ -273,6 +288,11 @@ void main() {
       manager.projectFile.mediaByteSourceFor(kept.path).readSync(),
     );
     expect(heard.length, 24000, reason: 'all half a second of it');
+    expect(
+      heard.samples.first,
+      closeTo(0.125 * micGainFactor(6), 1e-3),
+      reason: 'the room taken out of it, then 6 dB louder',
+    );
     manager.undo();
     expect(pool.mediaAssets, isEmpty);
     await tester.pumpAndSettle();
