@@ -627,6 +627,8 @@ void main() {
     'unreadCelFileBusy': (s) => s.unreadCelFileBusy,
     'unreadCelRoomGone': (s) => s.unreadCelRoomGone,
     'unreadCelRoomBusy': (s) => s.unreadCelRoomBusy,
+    'unreadCelMovieGone': (s) => s.unreadCelMovieGone,
+    'unreadCelMovieUnread': (s) => s.unreadCelMovieUnread,
     'unreadCelReadAgain': (s) => s.unreadCelReadAgain,
     'unreadCelReadAgainToDraw': (s) => s.unreadCelReadAgainToDraw,
     'unreadCelReadAgainToExport': (s) => s.unreadCelReadAgainToExport,

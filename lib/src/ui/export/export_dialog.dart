@@ -2562,13 +2562,8 @@ class ExportDialogState extends State<ExportDialog> {
   void _sayWhatWasLeftOut() {
     final leftOut = [
       ..._leftOut,
-      // The pictures the person said to go on without (-Q1), each as a
-      // door says a picture it could not read.
-      for (final miss in _unread.leftOutWhy)
-        ImportWarning.celUnreadable(
-          _session.unreadPictures.nameOf(miss.cel),
-          unreadCelWhyWords([miss]),
-        ),
+      // The pictures the person said to go on without (-Q1).
+      ..._unread.leftOutSaid(_session.unreadPictures),
     ];
     _leftOut.clear();
     unawaited(showWhatTheFileLeftOut(context, leftOut));

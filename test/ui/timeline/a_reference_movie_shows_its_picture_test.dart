@@ -3,7 +3,8 @@
 // sound's clock picks into the store — where the canvas stands, and ahead of
 // the playback warmer — standing where the file was placed; positions that
 // show one movie frame share one decode, a movie that will not open leaves
-// its span empty, and closing the session puts every movie back.
+// its span empty and says so as a cel that cannot be read does, and closing
+// the session puts every movie back.
 //
 // A hydrate that never answers must FAIL here, not hang the suite — the
 // playback warmer waits on it before every frame, so a hang is a warmer
@@ -11,15 +12,18 @@
 // until 2026-10-17; each waits `patiently` now, at the one ceiling (board
 // `a-test-awaits-a-future-with-a-ceiling-of-its-own`).
 import 'dart:io';
-import 'dart:ui' show Color;
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/import/import_warning.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/media_asset.dart';
@@ -27,11 +31,19 @@ import 'package:anicel/src/models/movie_cel.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/native/qa_video_decoder.dart';
+import 'package:anicel/src/services/brush_frame_store.dart'
+    show CelKeptIn, CelReadMiss, CelUnreadableNow;
 import 'package:anicel/src/services/cut_frame_composite_plan.dart';
 import 'package:anicel/src/services/media/video_decode_worker.dart';
+import 'package:anicel/src/ui/dialogs/unread_cel_window.dart'
+    show unreadCelWhyWords;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_frame_renderer.dart';
+import 'package:anicel/src/ui/export/export_plan.dart';
+import 'package:anicel/src/ui/export/unread_cels_of_a_run.dart';
 import 'package:anicel/src/ui/import/import_file_settings.dart';
+import 'package:anicel/src/ui/session/unread_cels_read_again.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
 
 import '../../helpers/fake_video_backend.dart';
 import '../../helpers/placed_sound_conform.dart';
@@ -249,7 +261,7 @@ void main() {
 
       final renderer = ExportFrameRenderer(
         session: s,
-        ground: const Color(0x00000000),
+        ground: const ui.Color(0x00000000),
       );
       Future<void> drawnApart(Layer row, int frame) async {
         final shot = await patiently(
@@ -331,6 +343,288 @@ void main() {
 
     expect(pictureAt(s, gone, 0), isNull);
     await tester.pumpAndSettle();
+  });
+
+  // 🚨A picture that cannot be had is said so (유저 2026-12-16 「투명하게
+  // 공개하고 선택지 주는게 중요」): the row red, the canvas's warning naming
+  // it, an export stopped to ask. ↩️Till 2026-12-20 a placed movie this PC
+  // had no decoder of stood as white paper and was exported so, without a
+  // word (a-placed-movie-that-does-not-open-leaves-a-blank-without-a-word).
+  group('🚨a placed movie whose picture cannot be had says so', () {
+    /// The row's movie read by [backend] from here on, and looked at where
+    /// the canvas stands — at [frame].
+    ///
+    /// ⚠️Opened inside `runAsync`: a movie opened on the test's own clock
+    /// answers whoever asks it later on that clock too, which a `runAsync`
+    /// of two asks never turns.
+    Future<void> lookAt(
+      WidgetTester tester,
+      EditorSessionManager s,
+      int frame, {
+      VideoDecodeBackend? backend,
+    }) async {
+      await tester.runAsync(() {
+        if (backend != null) {
+          debugVideoDecodeBackend = backend;
+          s.movieCels.readAgain({
+            for (final row in s.requireActiveCut.layers)
+              if (isMovieReference(row)) row.mediaReference!.assetPath,
+          });
+        }
+        return patiently(s.movieCels.hydrate(s.requireActiveCut, frame));
+      });
+    }
+
+    final unread = FakeVideoBackend(refusal: 'could not open the container');
+
+    BrushFrameKey celAt(EditorSessionManager s, Layer layer, int frame) =>
+        s.brushFrameKeyForCut(
+          s.requireActiveCut,
+          layer.id,
+          resolveExposedFrameAt(layer, frame)!.id,
+        );
+
+    /// The frames of the row's first six whose block is red.
+    List<int> redOf(EditorSessionManager s, Layer layer) => [
+      for (var at = 0; at < 6; at += 1)
+        if (s.layerStack.celCannotBeReadForLayer(layer, at)) at,
+    ];
+
+    const every = [0, 1, 2, 3, 4, 5];
+
+    Future<CelUnreadableNow> theExportStopsAt(
+      WidgetTester tester,
+      EditorSessionManager s,
+      int frame,
+    ) async {
+      final renderer = ExportFrameRenderer(
+        session: s,
+        ground: const ui.Color(0x00000000),
+      );
+      final stopped = await tester.runAsync(() async {
+        try {
+          final image = await renderer.renderComposite(
+            ExportFrameTask(cut: s.requireActiveCut, frameIndex: frame),
+            ExportSizeMode.canvas,
+          );
+          image.dispose();
+          return null;
+        } on CelUnreadableNow catch (miss) {
+          return miss;
+        }
+      });
+      expect(stopped, isNotNull, reason: 'a blank frame written unasked');
+      return stopped!;
+    }
+
+    testWidgets('one this device does not read: every block of it red, the '
+        'frame looked at counted, an export stopped with why', (tester) async {
+      final (s, layer) = await placed(tester, FakeVideoBackend(frameCount: 24));
+      await lookAt(tester, s, 0);
+      expect(redOf(s, layer), isEmpty, reason: '⛔CONTROL: it reads');
+      await lookAt(tester, s, 0, backend: unread);
+
+      expect(redOf(s, layer), every);
+      expect(s.layerStack.celsThatCannotBeReadAt(0), [celAt(s, layer, 0)]);
+      expect(pictureAt(s, layer, 0), isNull);
+      final miss = await theExportStopsAt(tester, s, 2);
+      expect(
+        (miss.cel, miss.keptIn, miss.why),
+        (celAt(s, layer, 2), CelKeptIn.movie, CelReadMiss.busy),
+      );
+      expect(
+        unreadCelWhyWords([miss]),
+        AppText.strings.unreadCelMovieUnread,
+      );
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('one whose file is gone is said to be gone', (tester) async {
+      final (s, placedRow) = await placed(
+        tester,
+        FakeVideoBackend(frameCount: 24),
+      );
+      final layer = placedRow.copyWith(
+        mediaReference: placedRow.mediaReference!.copyWith(
+          assetPath: '${moviePath}_gone.mov',
+        ),
+      );
+      s.repository.replaceLayer(layer: layer);
+      await lookAt(tester, s, 0, backend: unread);
+
+      final miss = await theExportStopsAt(tester, s, 0);
+      expect((miss.keptIn, miss.why), (CelKeptIn.movie, CelReadMiss.gone));
+      expect(unreadCelWhyWords([miss]), AppText.strings.unreadCelMovieGone);
+      expect(redOf(s, layer), every);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('its blocks are red where the playhead stands on none of '
+        'them — and the rows are told each time that moves', (tester) async {
+      final (s, placedRow) = await placed(
+        tester,
+        FakeVideoBackend(frameCount: 24),
+      );
+      // Hidden, so no picture of it is asked for and no cel of it noted:
+      // what opening it said is all there is to tell the rows by.
+      final layer = placedRow.copyWith(isVisible: false);
+      s.repository.replaceLayer(layer: layer);
+      final bumps = [0];
+      void heard() => bumps[0] += 1;
+      s.layerStack.celTintRevision.addListener(heard);
+      addTearDown(() => s.layerStack.celTintRevision.removeListener(heard));
+
+      await lookAt(tester, s, 0, backend: unread);
+      expect(redOf(s, layer), every);
+      expect(
+        s.renderCaches.layerFrameImageCache.unreadable.isEmpty,
+        isTrue,
+        reason: '⛔premise',
+      );
+      expect(bumps.single, 1);
+
+      await lookAt(tester, s, 0, backend: FakeVideoBackend(frameCount: 24));
+      expect(redOf(s, layer), isEmpty);
+      expect(bumps.single, 2);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('an export told to leave it out draws the frame without it', (
+      tester,
+    ) async {
+      final (s, layer) = await placed(tester, FakeVideoBackend(frameCount: 24));
+      await lookAt(tester, s, 0, backend: unread);
+      final run = UnreadCelsOfARun();
+      final renderer = ExportFrameRenderer(
+        session: s,
+        ground: const ui.Color(0x00000000),
+        leaveOut: run.leftOut,
+      );
+      final asked = <CelUnreadableNow>[];
+      await tester.runAsync(() async {
+        for (final frame in [0, 1, 2]) {
+          final image = await run.past(
+            () => renderer.renderComposite(
+              ExportFrameTask(cut: s.requireActiveCut, frameIndex: frame),
+              ExportSizeMode.canvas,
+            ),
+            ask: (miss, ways) async {
+              asked.add(miss);
+              final way = ways.singleWhere(
+                (way) => way.key == const ValueKey('unread-cel-leave-out'),
+              );
+              await way.press!();
+            },
+            readAgain: s.unreadPictures.readAgain,
+          );
+          image.dispose();
+        }
+      });
+
+      expect(asked, hasLength(1), reason: 'asked once for the whole run');
+      expect(run.leftOut, {for (final at in [0, 1, 2]) celAt(s, layer, at)});
+      expect(run.leftOutWhy, hasLength(3), reason: '⛔premise: three frames');
+      expect(
+        run.leftOutSaid(s.unreadPictures),
+        {
+          ImportWarning.celUnreadable(
+            s.unreadPictures.nameOf(celAt(s, layer, 0)),
+            AppText.strings.unreadCelMovieUnread,
+          ),
+        },
+        reason: 'the end says the movie once, not a line a frame of it',
+      );
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('read again by the hand, it opens — and no frame of it that '
+        'was asked before stays red', (tester) async {
+      final (s, layer) = await placed(tester, FakeVideoBackend(frameCount: 24));
+      await lookAt(tester, s, 0, backend: unread);
+      await lookAt(tester, s, 3);
+      final cel = celAt(s, layer, 0);
+      expect(
+        await tester.runAsync(() => s.unreadPictures.readAgain(cel)),
+        isFalse,
+        reason: 'nothing here reads it yet',
+      );
+      expect(redOf(s, layer), every);
+
+      debugVideoDecodeBackend = FakeVideoBackend(frameCount: 24);
+      expect(
+        await tester.runAsync(() => s.unreadPictures.readAgain(cel)),
+        isTrue,
+      );
+      expect(redOf(s, layer), isEmpty);
+      await lookAt(tester, s, 0);
+      expect(pictureAt(s, layer, 0), isNotNull);
+      expect(s.layerStack.celsThatCannotBeReadAt(0), isEmpty);
+      expect(s.layerStack.celsThatCannotBeReadAt(3), isEmpty);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a row pointed at a movie that opens is red nowhere', (
+      tester,
+    ) async {
+      final (s, layer) = await placed(tester, FakeVideoBackend(frameCount: 24));
+      await lookAt(tester, s, 0, backend: unread);
+      await lookAt(tester, s, 3);
+      expect(redOf(s, layer), every, reason: '⛔premise');
+
+      debugVideoDecodeBackend = FakeVideoBackend(frameCount: 24);
+      final other = File('${tempDir.path}${Platform.pathSeparator}other.mov')
+        ..writeAsBytesSync(standInMovieBytes);
+      final relinked = layer.copyWith(
+        mediaReference: layer.mediaReference!.copyWith(assetPath: other.path),
+      );
+      s.repository.replaceLayer(layer: relinked);
+      await lookAt(tester, s, 0);
+
+      expect(redOf(s, relinked), isEmpty);
+      expect(pictureAt(s, relinked, 0), isNotNull);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a movie that opens with one frame that does not decode is '
+        'red at that frame alone', (tester) async {
+      final reader = FakeVideoBackend(frameCount: 24)..held.add(2);
+      final (s, layer) = await placed(tester, reader);
+      for (final at in every) {
+        await lookAt(tester, s, at);
+      }
+
+      expect(redOf(s, layer), [2]);
+      expect((await theExportStopsAt(tester, s, 2)).cel, celAt(s, layer, 2));
+
+      reader.held.clear();
+      await lookAt(tester, s, 2);
+      expect(redOf(s, layer), isEmpty, reason: 'it decodes now');
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the app does not open it again every two seconds', (
+      tester,
+    ) async {
+      final (s, _) = await placed(tester, FakeVideoBackend(frameCount: 24));
+      final reader = FakeVideoBackend(refusal: 'no decoder');
+      await lookAt(tester, s, 0, backend: reader);
+      final opened = reader.openedAt.length;
+      expect(opened, greaterThan(0), reason: '⛔premise');
+      final again = UnreadCelsReadAgain(
+        noted: s.renderCaches.layerFrameImageCache.unreadable,
+        store: s.renderCaches.brushFrameStore,
+        unread: s.unreadPictures,
+      );
+      addTearDown(again.dispose);
+
+      expect(again.isSet, isFalse);
+      for (var pass = 0; pass < 3; pass += 1) {
+        await tester.pump(const Duration(seconds: 2));
+      }
+      await lookAt(tester, s, 0);
+      expect(reader.openedAt, hasLength(opened));
+      await tester.pumpAndSettle();
+    });
   });
 
   testWidgets('closing the session puts back every movie it opened — each '

@@ -914,6 +914,8 @@ enum AppStrings {
   String get unreadCelFileBusy => _s('unreadCelFileBusy');
   String get unreadCelRoomGone => _s('unreadCelRoomGone');
   String get unreadCelRoomBusy => _s('unreadCelRoomBusy');
+  String get unreadCelMovieGone => _s('unreadCelMovieGone');
+  String get unreadCelMovieUnread => _s('unreadCelMovieUnread');
 
   /// Its ways out, each with what pressing it leaves behind — what is lost,
   /// and whether Undo brings it back.
@@ -3465,6 +3467,12 @@ enum AppStrings {
         'The copy of this drawing the app had set aside in its own working '
         'folder while memory was full is there, but it does not read, even '
         'read again.',
+    'unreadCelMovieGone':
+        'This picture is a frame of a movie, and the movie file is gone — '
+        'deleted or moved.',
+    'unreadCelMovieUnread':
+        'This picture is a frame of a movie this device cannot read. Opened '
+        'in the media viewer, the movie says why.',
     'unreadCelReadAgain': 'Read again',
     'unreadCelReadAgainToDraw':
         'Nothing is lost. If it reads, this window closes and you draw on the '
@@ -5376,6 +5384,9 @@ enum AppStrings {
         'メモリが足りないときにアプリが自分の作業フォルダーへ退避しておいたこの絵のコピーがありません。',
     'unreadCelRoomBusy':
         'メモリが足りないときにアプリが自分の作業フォルダーへ退避しておいたこの絵のコピーはありますが、読み直しても読めません。',
+    'unreadCelMovieGone': 'この絵は動画の1コマですが、その動画ファイルがありません — 削除されたか移動されました。',
+    'unreadCelMovieUnread':
+        'この絵は動画の1コマですが、この端末ではその動画を読めません。メディアビューアで開くと理由が表示されます。',
     'unreadCelReadAgain': '読み直す',
     'unreadCelReadAgainToDraw':
         '失うものはありません。読めればこの画面が閉じ、その絵にそのまま描けます。読めなければ画面は残ります。',
@@ -7756,6 +7767,9 @@ enum AppStrings {
     'unreadCelRoomGone': '메모리가 찼을 때 앱이 자기 작업 폴더에 옮겨 둔 이 그림의 사본이 없습니다.',
     'unreadCelRoomBusy':
         '메모리가 찼을 때 앱이 자기 작업 폴더에 옮겨 둔 이 그림의 사본은 있지만, 다시 읽어도 읽히지 않습니다.',
+    'unreadCelMovieGone': '이 그림은 동영상의 한 장인데, 그 동영상 파일이 없습니다 — 지워지거나 옮겨졌습니다.',
+    'unreadCelMovieUnread':
+        '이 그림은 동영상의 한 장인데, 이 기기에서 그 동영상을 읽지 못합니다. 미디어 뷰어에서 열면 이유가 나옵니다.',
     'unreadCelReadAgain': '다시 읽기',
     'unreadCelReadAgainToDraw':
         '잃는 것은 없습니다. 읽히면 창이 닫히고 그 그림에 그대로 그립니다. 안 읽히면 창이 남습니다.',
@@ -10204,6 +10218,12 @@ enum AppStrings {
         "La copie de ce dessin que l'application avait mise de côté dans son "
         'propre dossier de travail quand la mémoire était pleine est là, mais '
         'elle ne se lit pas, même relue.',
+    'unreadCelMovieGone':
+        "Ce dessin est une image d'un film dont le fichier a disparu — "
+        'supprimé ou déplacé.',
+    'unreadCelMovieUnread':
+        "Ce dessin est une image d'un film que cet appareil ne peut pas "
+        'lire. Ouvert dans la visionneuse, le film dit pourquoi.',
     'unreadCelReadAgain': 'Relire',
     'unreadCelReadAgainToDraw':
         "Rien n'est perdu. S'il se lit, cette fenêtre se ferme et vous "
@@ -12731,6 +12751,8 @@ enum AppStrings {
     'unreadCelFileBusy': '存放此画面的项目文件仍在，但重新读取也无法读取。',
     'unreadCelRoomGone': '内存不足时应用移到自己工作文件夹里的此画面的副本已不存在。',
     'unreadCelRoomBusy': '内存不足时应用移到自己工作文件夹里的此画面的副本仍在，但重新读取也无法读取。',
+    'unreadCelMovieGone': '此画面是影片中的一帧，但该影片文件已不存在——已被删除或移动。',
+    'unreadCelMovieUnread': '此画面是影片中的一帧，但本设备无法读取该影片。在媒体查看器中打开可查看原因。',
     'unreadCelReadAgain': '重新读取',
     'unreadCelReadAgainToDraw': '不会丢失任何内容。读取成功则关闭此窗口，可在该画面上照常绘制；读取失败则窗口保留。',
     'unreadCelReadAgainToExport': '不会丢失任何内容。读取成功则带上该画面继续导出；读取失败则窗口保留。',

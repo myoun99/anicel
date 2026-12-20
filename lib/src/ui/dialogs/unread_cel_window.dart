@@ -240,6 +240,8 @@ String unreadCelWhyWords(Iterable<CelUnreadableNow> misses) {
     (CelKeptIn.projectFile, CelReadMiss.busy) => strings.unreadCelFileBusy,
     (CelKeptIn.runsRoom, CelReadMiss.gone) => strings.unreadCelRoomGone,
     (CelKeptIn.runsRoom, CelReadMiss.busy) => strings.unreadCelRoomBusy,
+    (CelKeptIn.movie, CelReadMiss.gone) => strings.unreadCelMovieGone,
+    (CelKeptIn.movie, CelReadMiss.busy) => strings.unreadCelMovieUnread,
   };
 }
 

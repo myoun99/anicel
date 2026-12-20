@@ -124,6 +124,71 @@ void main() {
     expect(store.celPixelRevision.value, pixels + 1);
   });
 
+  // a-placed-movie-that-does-not-open-leaves-a-blank-without-a-word
+  // (2026-12-20): a picture that cannot be had is not an empty cel.
+  group('🚨refused — its picture cannot be had —', () {
+    test('it is held with nothing to read, and says why; the picture it '
+        'had is gone', () {
+      final store = BrushFrameStore();
+      expect(
+        store.holdsAt(key(5), canvas),
+        isFalse,
+        reason: '⛔premise: not decoded yet is no refusal',
+      );
+      store.installMovieCel(key(5), picture(1));
+      final revision = store.frameOrNull(key(5))!.sourceRevision;
+
+      store.refuseMovieCel(key(5), CelReadMiss.gone);
+
+      expect(
+        store.currentSurfaceWithoutReplay(key(5), canvasSize: canvas),
+        isNull,
+      );
+      expect(store.holdsAt(key(5), canvas), isTrue);
+      final miss = store.unreadNow(key(5));
+      expect(
+        (miss.cel, miss.keptIn, miss.why),
+        (key(5), CelKeptIn.movie, CelReadMiss.gone),
+      );
+      expect(store.movieCelBytes, 0);
+      expect(store.frameOrNull(key(5))!.sourceRevision, greaterThan(revision));
+
+      final refused = store.frameOrNull(key(5))!.sourceRevision;
+      store.refuseMovieCel(key(5), CelReadMiss.gone);
+      expect(
+        store.frameOrNull(key(5))!.sourceRevision,
+        refused,
+        reason: 'asked again and refused the same, nothing moves',
+      );
+      store.refuseMovieCel(key(5), CelReadMiss.busy);
+      expect(store.unreadNow(key(5)).why, CelReadMiss.busy);
+    });
+
+    test('forgotten, it is one nobody has asked', () {
+      final store = BrushFrameStore();
+      store.refuseMovieCel(key(5), CelReadMiss.busy);
+      final revision = store.frameOrNull(key(5))!.sourceRevision;
+      store.forgetMovieCel(key(5));
+      expect(store.holdsAt(key(5), canvas), isFalse);
+      expect(store.frameOrNull(key(5))!.sourceRevision, greaterThan(revision));
+    });
+
+    test('a picture put there ends it for good: let go of by the budget '
+        'after, it is one to decode again', () {
+      final store = BrushFrameStore();
+      store.refuseMovieCel(key(5), CelReadMiss.busy);
+      store.installMovieCel(key(5), picture(1));
+      expect(
+        store.currentSurfaceWithoutReplay(key(5), canvasSize: canvas),
+        isNotNull,
+      );
+      store.hotCelByteBudget = 1;
+      store.installMovieCel(key(6), picture(2));
+      expect(store.hasMovieCel(key(5), canvas), isFalse, reason: '⛔premise');
+      expect(store.holdsAt(key(5), canvas), isFalse);
+    });
+  });
+
   test('a key with no movie picture forgets nothing and moves nothing', () {
     final store = BrushFrameStore();
     store.installMovieCel(key(5), picture(1));

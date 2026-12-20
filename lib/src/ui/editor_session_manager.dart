@@ -1205,6 +1205,8 @@ class EditorSessionManager extends ChangeNotifier
     dragPreview: dragPreview,
     soundCannotPlay: (filePath) => playbackRig.soundCannotPlay(filePath),
     soundsMoved: () => playbackRig.soundsMoved,
+    movieDoesNotOpen: (filePath) => movieCels.doesNotOpen(filePath),
+    movieOpensMoved: () => movieCels.opensMoved,
     selectedLayers: () => rowSelectionVerbs.selectedLayerIds,
   );
 
@@ -1748,6 +1750,7 @@ class EditorSessionManager extends ChangeNotifier
     cutById: cutById,
     caches: renderCaches,
     pixelEditing: pixelEditing,
+    movieOpensReadAgain: (path) => movieCels.opensReadAgain(path),
   );
 
   /// The cels a screen could not read, read again by the app while any is

@@ -95,7 +95,11 @@ enum CelKeptIn {
   projectFile,
 
   /// The copy the app kept in this run's room ([SessionScratch]).
-  runsRoom;
+  runsRoom,
+
+  /// The movie a reference row shows, decoded where it is looked at
+  /// ([BrushFrameStore.refuseMovieCel]) — kept nowhere of the project's.
+  movie;
 
   /// Where [key] is kept, of its [parks] in the run's room and its
   /// [stretches] of the project file — its park first: the ONE order every
@@ -941,6 +945,10 @@ class BrushFrameStore {
 
   int _movieCelBytes = 0;
 
+  /// The movie cels whose picture cannot be had, each with why
+  /// ([refuseMovieCel]).
+  final Map<BrushFrameKey, CelReadMiss> _movieCelsRefused = {};
+
   /// What the decoded movie pictures hold right now.
   int get movieCelBytes => _movieCelBytes;
 
@@ -988,6 +996,7 @@ class BrushFrameStore {
     if (identical(_movieCels[key], surface)) {
       return false;
     }
+    _movieCelsRefused.remove(key);
     _releaseMovieCel(key);
     _movieCels[key] = surface;
     final holders = _movieCelHolders[surface] ?? 0;
@@ -999,19 +1008,42 @@ class BrushFrameStore {
     return true;
   }
 
-  /// Lets go of [key]'s movie picture because it is no longer the row's —
-  /// its movie no longer opens, or the frame no longer decodes — where
+  /// Lets go of [key]'s movie picture, or of what was said of one that
+  /// cannot be had ([refuseMovieCel]), because it is no longer the row's —
+  /// its movie is past the allowance, or the row names another — where
   /// [installMovieCel] put one. The revision moves as an install moves it,
-  /// so nothing made with the picture stays shown; a key with none moves
+  /// so nothing made with the picture stays shown; a key with neither moves
   /// nothing.
   ///
   /// ⛔Not the budget's letting go ([_fitMovieCels]), which keeps the
   /// revision because what was drawn with the picture is still right.
   void forgetMovieCel(BrushFrameKey key) {
     key = _canonicalize(key);
-    if (!_movieCels.containsKey(key)) {
+    final refused = _movieCelsRefused.remove(key) != null;
+    if (!refused && !_movieCels.containsKey(key)) {
       return;
     }
+    _releaseMovieCel(key);
+    _changedWithNoEdit(key);
+  }
+
+  /// [key]'s movie picture cannot be had, for [why]: its movie is not where
+  /// the row names it ([CelReadMiss.gone]), or is there and this device
+  /// does not read it ([CelReadMiss.busy]) — the movie or that one frame of
+  /// it. A read of it is refused so ([unreadNow]), as one of a cel's kept
+  /// bytes that would not read is, till a picture is put there
+  /// ([installMovieCel]) or the row shows none of it ([forgetMovieCel]).
+  ///
+  /// ↩️Till 2026-12-20 it was let go of as a picture that is no longer the
+  /// row's: the canvas showed white paper and an export wrote it, neither
+  /// saying a word (card a-placed-movie-that-does-not-open-leaves-a-blank-
+  /// without-a-word).
+  void refuseMovieCel(BrushFrameKey key, CelReadMiss why) {
+    key = _canonicalize(key);
+    if (_movieCelsRefused[key] == why && !_movieCels.containsKey(key)) {
+      return;
+    }
+    _movieCelsRefused[key] = why;
     _releaseMovieCel(key);
     _changedWithNoEdit(key);
   }
@@ -1061,6 +1093,7 @@ class BrushFrameStore {
 
   void _dropMovieCels() {
     _movieCels.clear();
+    _movieCelsRefused.clear();
     _movieCelHolders.clear();
     _movieCelBytes = 0;
   }
@@ -3559,14 +3592,15 @@ class BrushFrameStore {
       _HeldAt.preview => validPreviewSurfaceOrNull(key),
       _HeldAt.movie => _movieReadAsUse(key),
       _HeldAt.hot || _HeldAt.kept => bakedSurfaceOrNull(key, read: read),
-      null => null,
+      _HeldAt.refusedMovie || null => null,
     };
   }
 
   /// Whether [key]'s pixels are held at [canvasSize] in some tier — what
   /// [currentSurfaceWithoutReplay] reads there. One it read as nothing
   /// that is held so was not read THIS time: kept bytes that would not
-  /// read a moment ([_keptBlobOrNull]), which the next read tries again.
+  /// read a moment ([_keptBlobOrNull]), which the next read tries again —
+  /// or a movie's picture that cannot be had ([refuseMovieCel]).
   bool holdsAt(BrushFrameKey key, CanvasSize canvasSize) =>
       _tierAt(_canonicalize(key), canvasSize) != null;
 
@@ -3574,9 +3608,15 @@ class BrushFrameStore {
   /// — was not read: only its kept bytes answer none so, a park or a
   /// stretch that would not read this moment, and it is said of them as a
   /// read of them throws it ([_keptBlob]). Its file is asked, its bytes
-  /// are not read again.
-  CelUnreadableNow unreadNow(BrushFrameKey key) =>
-      _unread(key, _kept(_canonicalize(key))!);
+  /// are not read again. A movie's that cannot be had ([refuseMovieCel])
+  /// is said of its movie.
+  CelUnreadableNow unreadNow(BrushFrameKey key) {
+    final cel = _canonicalize(key);
+    final refused = _movieCelsRefused[cel];
+    return refused == null
+        ? _unread(key, _kept(cel)!)
+        : CelUnreadableNow(key, why: refused, keptIn: CelKeptIn.movie);
+  }
 
   /// Whether [key]'s pixels at [canvasSize] are only its kept bytes — none
   /// of them in hand: what a thaw ahead that would not read leaves it as
@@ -3594,6 +3634,9 @@ class BrushFrameStore {
     }
     if (_movieCels[key] case final movie?) {
       return movie.canvasSize == canvasSize ? _HeldAt.movie : null;
+    }
+    if (_movieCelsRefused.containsKey(key)) {
+      return _HeldAt.refusedMovie;
     }
     if (_bakedSurfaces[key] case final hot?) {
       return hot.canvasSize == canvasSize ? _HeldAt.hot : null;
@@ -5069,8 +5112,9 @@ typedef _TakenTile = ({WeakReference<BitmapTile> tile, TileCoord at});
 /// The tier a cel's pixels at a canvas size are read from
 /// ([BrushFrameStore._tierAt]): a valid display cache, a decoded movie, the
 /// hot tier, or its kept bytes — a park in the run's room or its stretch
-/// of the saved file.
-enum _HeldAt { preview, movie, hot, kept }
+/// of the saved file. A movie's picture that cannot be had is none of them,
+/// and not the nothing of an empty cel ([BrushFrameStore.refuseMovieCel]).
+enum _HeldAt { preview, movie, refusedMovie, hot, kept }
 
 /// A cel's kept bytes as the tiles of its shells read them again
 /// ([BrushFrameStore._readAgain]): the cel's own, by its [key], while it

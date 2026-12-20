@@ -37,7 +37,11 @@ import '../../helpers/cels_parked_cold.dart';
 /// draws it as a cel with nothing in it. ↩️1.0.0 went on without it,
 /// telling no one; and a cel a screen had noted unreadable was drawn by no
 /// export after.
+///
+/// A movie's picture is kept nowhere: its own question
+/// (`a_reference_movie_shows_its_picture_test.dart`).
 void main() {
+  const keptSomewhere = [CelKeptIn.projectFile, CelKeptIn.runsRoom];
   const tileSide = defaultCelTileSize;
   const canvasSize = CanvasSize(width: tileSide, height: tileSide);
   const cutId = CutId('cut');
@@ -136,10 +140,11 @@ void main() {
       CelKeptIn.projectFile => File(
         keepInAFile(store, cels)[celOf(s, over)]!.filePath,
       ),
+      CelKeptIn.movie => throw ArgumentError.value(keptIn),
     };
   }
 
-  for (final keptIn in CelKeptIn.values) {
+  for (final keptIn in keptSomewhere) {
     testWidgets('🚨a cel kept in the ${keptIn.name} that would not read '
         'stops the frame with where it was kept and why — and, read again, is '
         'drawn by the export after, whatever a screen noted', (tester) async {
@@ -208,7 +213,7 @@ void main() {
   // 🚨A linked cel (겸용) is kept under the cel it is linked to: told by the
   // name its row asks it by, the run leaves it out by that name — told by
   // the name it is kept by, the run asked again for every frame.
-  for (final keptIn in CelKeptIn.values) {
+  for (final keptIn in keptSomewhere) {
     testWidgets('🚨a linked cel kept in the ${keptIn.name} that would not '
         'read is told by the name its row asks it by, and left out by it', (
       tester,
@@ -233,6 +238,7 @@ void main() {
             return store.bakedSnapshotForSave().cold[keptBy]!.filePath;
           }(),
           CelKeptIn.projectFile => keepInAFile(store, cels)[keptBy]!.filePath,
+          CelKeptIn.movie => throw ArgumentError.value(keptIn),
         });
         final away = file.renameSync('${file.path}.away');
         addTearDown(() {
