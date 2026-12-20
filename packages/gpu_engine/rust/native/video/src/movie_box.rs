@@ -118,6 +118,37 @@ pub(crate) fn length(bytes: &[u8], header: &Atom) -> Option<u64> {
     Some(u64::from_be_bytes(wide))
 }
 
+/// One edit of a track's list.
+pub(crate) struct Edit {
+    /// How long it lasts, in ticks of the movie's scale — 0 where the movie
+    /// does not say, as one written in fragments does not.
+    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
+    pub(crate) lasts: u64,
+    /// Where in the media it starts, in ticks of the media's own scale: -1
+    /// for an empty one.
+    pub(crate) starts: i64,
+}
+
+/// The edits of `trak`'s list, in order — none where it has no list.
+pub(crate) fn edits(moov: &[u8], trak: &Atom) -> Vec<Edit> {
+    let list = iso_box::find(moov, trak.body, trak.end, &[b"edts", b"elst"]).map(|elst| &moov[elst.body..elst.end]);
+    let Some((list, count)) = list.and_then(|list| Some((list, list.get(4..8)?))) else { return Vec::new() };
+    let wide = list[0] == 1;
+    let entry = if wide { 20 } else { 12 };
+    let count = count.iter().fold(0, |count, &byte| count << 8 | usize::from(byte));
+    let edit = |index: usize| {
+        let edit = list.get(8 + index * entry..8 + (index + 1) * entry)?;
+        let word = |at: usize| edit[at..at + 4].iter().fold(0u32, |word, &byte| word << 8 | u32::from(byte));
+        let long = |at: usize| u64::from(word(at)) << 32 | u64::from(word(at + 4));
+        Some(if wide {
+            Edit { lasts: long(0), starts: long(8) as i64 }
+        } else {
+            Edit { lasts: u64::from(word(0)), starts: i64::from(word(4) as i32) }
+        })
+    };
+    (0..count).map_while(edit).collect()
+}
+
 /// Where `trak`'s edit list says its media starts: the media time of its
 /// first edit that plays media, in ticks of the media's own scale. None
 /// where it has no list, or no edit of it plays media.
@@ -134,23 +165,7 @@ pub(crate) fn length(bytes: &[u8], header: &Atom) -> Option<u64> {
 /// frames into its media, and ffmpeg's list takes them off (11-17,
 /// `test/fixtures/ladder_two_frames_late.mp4`: 1024 of 12288 at 24).
 pub(crate) fn media_start(moov: &[u8], trak: &Atom) -> Option<i64> {
-    let elst = iso_box::find(moov, trak.body, trak.end, &[b"edts", b"elst"])?;
-    let list = &moov[elst.body..elst.end];
-    let wide = *list.first()? == 1;
-    let entry = if wide { 20 } else { 12 };
-    let count = u32::from_be_bytes(list.get(4..8)?.try_into().ok()?) as usize;
-    for index in 0..count {
-        let edit = list.get(8 + index * entry..8 + (index + 1) * entry)?;
-        let media_time = if wide {
-            i64::from_be_bytes(edit[8..16].try_into().ok()?)
-        } else {
-            i64::from(i32::from_be_bytes(edit[4..8].try_into().ok()?))
-        };
-        if media_time >= 0 {
-            return Some(media_time);
-        }
-    }
-    None
+    edits(moov, trak).iter().map(|edit| edit.starts).find(|&starts| starts >= 0)
 }
 
 /// A file of this checkout's own test fixtures.

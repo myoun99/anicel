@@ -67,6 +67,26 @@ external void _closeAll();
 @Native<Pointer<Utf8> Function()>(symbol: 'qa_video_decode_last_error')
 external Pointer<Utf8> _lastError();
 
+/// The codec [reason] says nothing on this device decodes — as the app names
+/// it, and whether it is HEVC, which a Windows PC can be given a decoder of
+/// — or null when [reason], a reader's own sentence
+/// ([QaVideoDecoder.lastError]), says something else.
+///
+/// The sentence is the engine's `NO_DECODER`, the codec in brackets
+/// (native/video `decode/mod.rs`, `no_decoder_for`): a family and the four
+/// letters the file writes it by, the letters alone, or Android's MIME.
+({String name, bool hevc})? codecWithNoDecoder(String reason) {
+  final named = RegExp(
+    r"^no decoder on this device for this codec \((.+?)(?: '[^']+')?\)$",
+  ).firstMatch(reason);
+  final codec = named?.group(1);
+  if (codec == null) {
+    return null;
+  }
+  final hevc = codec == 'HEVC' || codec == 'video/hevc';
+  return (name: hevc ? 'H.265 (HEVC)' : codec, hevc: hevc);
+}
+
 /// The OS video DECODER — a movie in, one RGBA frame out.
 ///
 /// The export path's mirror ([QaVideoEncoder]): both go through the

@@ -1,5 +1,9 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+
 import '../../models/media_asset.dart';
 import '../../models/movie_clock.dart' show ProjectClock;
+import '../../native/qa_video_decoder.dart' show codecWithNoDecoder;
 import '../../services/audio/audio_peaks_extractor.dart';
 import '../../services/media/held_viewer_document.dart';
 import '../../services/media/image_viewer_document.dart';
@@ -95,8 +99,26 @@ Future<ViewerDocument?> openViewerDocument(
 /// the-failed-copy-picker-and-file-errors-show-the-users-folder).
 /// ↩️It wrote the home `~` (2026-12-15) — the fold is the debug window's
 /// alone now (`homeFolded`).
-String viewerCouldNotOpen(Object error) =>
-    '${AppText.strings.mediaViewerLoadFailed}\n$error';
+///
+/// 🗣️But a movie nothing here decodes is said in the user's language, with
+/// what opens it (유저 2026-12-20 「mp4 임포트 … 되는지 안되는지」, card
+/// some-mp4s-open-and-then-show-no-picture-on-windows): converted — or, on
+/// Windows, its HEVC given the decoder Microsoft's store has.
+/// ↩️Its reason was the engine's one line of English, as any other's is.
+String viewerCouldNotOpen(Object error) {
+  final s = AppText.strings;
+  final codec = error is ViewerDocumentException
+      ? codecWithNoDecoder(error.reason)
+      : null;
+  final why = codec == null
+      ? '$error'
+      : [
+          s.mediaViewerNoCodec(codec.name),
+          if (codec.hevc && defaultTargetPlatform == TargetPlatform.windows)
+            s.mediaViewerHevcExtension,
+        ].join('\n');
+  return '${s.mediaViewerLoadFailed}\n$why';
+}
 
 /// What a surface says when this build has nothing that opens a [kind] —
 /// [openViewerDocument] answered null. The honest-absence states, each

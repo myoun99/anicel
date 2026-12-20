@@ -674,6 +674,7 @@ void main() {
     'mediaViewerCannotDisplay': (s) => s.mediaViewerCannotDisplay,
     'mediaViewerNoPdfRenderer': (s) => s.mediaViewerNoPdfRenderer,
     'mediaViewerNoVideoDecoder': (s) => s.mediaViewerNoVideoDecoder,
+    'mediaViewerHevcExtension': (s) => s.mediaViewerHevcExtension,
     'mediaViewerNoAudioDecoder': (s) => s.mediaViewerNoAudioDecoder,
     'mediaViewerSwap': (s) => s.mediaViewerSwap,
     'mediaViewerRegisterAsset': (s) => s.mediaViewerRegisterAsset,

@@ -1615,6 +1615,14 @@ enum AppStrings {
   String get mediaViewerNoPdfRenderer => _s('mediaViewerNoPdfRenderer');
   String get mediaViewerNoVideoDecoder => _s('mediaViewerNoVideoDecoder');
 
+  /// A movie whose [codec] nothing on this device decodes, and what opens it
+  /// (`viewerCouldNotOpen`).
+  String mediaViewerNoCodec(String codec) =>
+      _s('mediaViewerNoCodecTemplate').replaceAll('{codec}', codec);
+
+  /// Under [mediaViewerNoCodec], of an H.265 movie on Windows.
+  String get mediaViewerHevcExtension => _s('mediaViewerHevcExtension');
+
   /// Sound the viewer cannot read. ⚠️Its own sentence rather than the
   /// generic 「이 종류는 표시할 수 없다」, for the reason the video one has
   /// its own: a missing decoder is a different BUILD, which is something
@@ -3779,6 +3787,12 @@ enum AppStrings {
         'No PDF renderer in this build — PDF pages cannot be shown.',
     'mediaViewerNoVideoDecoder':
         'No video decoder in this build — movies cannot be shown.',
+    'mediaViewerNoCodecTemplate':
+        'This movie is {codec}, which nothing on this device can read. '
+        'Converted to an H.264 MP4 (4:2:0, 8-bit), it opens.',
+    'mediaViewerHevcExtension':
+        'Installing “HEVC Video Extensions” from the Microsoft Store opens it '
+        'too.',
     'mediaViewerNoAudioDecoder':
         'This sound could not be read — no waveform to show.',
     'unsupportedFileTitle': 'Unsupported file',
@@ -5926,6 +5940,9 @@ enum AppStrings {
     'mediaViewerCannotDisplay': 'この種類のメディアはまだ表示できません。',
     'mediaViewerNoPdfRenderer': 'このビルドにはPDFレンダラーがありません — PDFページを表示できません。',
     'mediaViewerNoVideoDecoder': 'このビルドには動画デコーダーがありません — 動画を表示できません。',
+    'mediaViewerNoCodecTemplate':
+        'この動画は {codec} のため、この端末では読み込めません。H.264（4:2:0・8ビット）のMP4に変換すると開けます。',
+    'mediaViewerHevcExtension': 'Microsoft Storeの「HEVC ビデオ拡張機能」を入れても開けます。',
     'mediaViewerNoAudioDecoder': 'この音声を読み込めませんでした — 波形を表示できません。',
     'mediaViewerSwap': 'もう一方のビューアと入れ替え',
     'unsupportedFileTitle': 'サポートされていないファイル',
@@ -8312,6 +8329,9 @@ enum AppStrings {
     'mediaViewerCannotDisplay': '이 종류의 미디어는 아직 표시할 수 없습니다.',
     'mediaViewerNoPdfRenderer': '이 빌드에는 PDF 렌더러가 없습니다 — PDF 페이지를 표시할 수 없습니다.',
     'mediaViewerNoVideoDecoder': '이 빌드에는 비디오 디코더가 없습니다 — 동영상을 표시할 수 없습니다.',
+    'mediaViewerNoCodecTemplate':
+        '이 동영상은 {codec} 형식이라 이 기기에서 읽지 못합니다. H.264(4:2:0 · 8비트) MP4로 바꾸면 열립니다.',
+    'mediaViewerHevcExtension': 'Microsoft Store의 「HEVC 비디오 확장」을 설치해도 열립니다.',
     'mediaViewerNoAudioDecoder': '이 소리를 읽지 못했습니다 — 파형을 표시할 수 없습니다.',
     'mediaViewerSwap': '반대쪽 뷰어와 맞바꾸기',
     'unsupportedFileTitle': '지원하지 않는 파일',
@@ -10787,6 +10807,12 @@ enum AppStrings {
     'mediaViewerNoVideoDecoder':
         'Pas de décodeur vidéo dans cette version — les films ne peuvent '
         'pas être affichés.',
+    'mediaViewerNoCodecTemplate':
+        'Ce film est en {codec}, que rien sur cet appareil ne sait lire. '
+        'Converti en MP4 H.264 (4:2:0, 8 bits), il s’ouvre.',
+    'mediaViewerHevcExtension':
+        'Installer « Extensions vidéo HEVC » depuis le Microsoft Store '
+        'l’ouvre aussi.',
     'mediaViewerNoAudioDecoder':
         'Ce son n\'a pas pu être lu — aucune forme d\'onde à afficher.',
     'unsupportedFileTitle': 'Fichier non pris en charge',
@@ -13231,6 +13257,9 @@ enum AppStrings {
     'mediaViewerCannotDisplay': '此类媒体暂时无法查看。',
     'mediaViewerNoPdfRenderer': '此版本没有 PDF 渲染器 — 无法显示 PDF 页面。',
     'mediaViewerNoVideoDecoder': '此版本没有视频解码器 — 无法显示影片。',
+    'mediaViewerNoCodecTemplate':
+        '此影片为 {codec} 格式，本设备无法读取。转换为 H.264（4:2:0、8 位）的 MP4 后即可打开。',
+    'mediaViewerHevcExtension': '安装 Microsoft Store 中的“HEVC 视频扩展”后也可打开。',
     'mediaViewerNoAudioDecoder': '无法读取此声音 — 没有可显示的波形。',
     'mediaViewerSwap': '与另一个查看器互换',
     'unsupportedFileTitle': '不支持的文件',
