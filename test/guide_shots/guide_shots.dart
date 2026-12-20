@@ -1039,7 +1039,7 @@ Future<void> railPanelShot(
   WidgetTester tester,
   String railId,
   String name,
-) => _aloneOnRail(tester, railId, () => _grownShot(tester, railId, name));
+) => aloneOnRail(tester, railId, () => _grownShot(tester, railId, name));
 
 /// Each of [tabs] of the rail group [railId] as `panel-<tab>.png`, alone on
 /// its rail as in [railPanelShot] — and the group back on its first tab,
@@ -1048,7 +1048,7 @@ Future<void> railTabShots(
   WidgetTester tester,
   String railId,
   List<String> tabs,
-) => _aloneOnRail(tester, railId, () async {
+) => aloneOnRail(tester, railId, () async {
   for (final tab in tabs) {
     await tester.tap(byKey('panel-tab-$tab'));
     await settleReal(tester, 4);
@@ -1060,7 +1060,7 @@ Future<void> railTabShots(
 
 /// Runs [shoot] with the rail group [railId] the one open on its rail, then
 /// opens and shuts the groups back as they were.
-Future<void> _aloneOnRail(
+Future<void> aloneOnRail(
   WidgetTester tester,
   String railId,
   Future<void> Function() shoot,
