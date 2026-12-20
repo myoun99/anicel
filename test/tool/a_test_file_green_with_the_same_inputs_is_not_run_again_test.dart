@@ -278,6 +278,49 @@ void main() {
       );
     });
 
+    test('🎯lanes side by side keep a green each: one lane\'s run takes no '
+        'other\'s out, and its red takes only its own', () {
+      const file = 'test/a_test.dart';
+      Map<String, String> ran(
+        Map<String, String> greens,
+        String key, {
+        required bool green,
+      }) => greensAfter(
+        greens,
+        [(path: file, ms: 1, green: green)],
+        (_) => key,
+      );
+      bool isGreen(Map<String, String> greens, String key) =>
+          stillGreen([file], greens, (_) => key).isNotEmpty;
+
+      final both = ran(ran({}, 'here', green: true), 'there', green: true);
+      expect(isGreen(both, 'here'), isTrue);
+      expect(isGreen(both, 'there'), isTrue);
+      expect(isGreen(both, 'here there'), isFalse, reason: 'a key is whole');
+
+      final red = ran(both, 'there', green: false);
+      expect(isGreen(red, 'here'), isTrue);
+      expect(isGreen(red, 'there'), isFalse);
+      expect(ran(red, 'here', green: false), isEmpty);
+      expect(
+        greensAfter(both, [(path: file, ms: 1, green: false)], (_) => null),
+        isEmpty,
+        reason: 'a red of no key could be any of them',
+      );
+    });
+
+    test('a file keeps its latest keys and lets the oldest go', () {
+      String? held;
+      for (var i = 0; i <= kKeysOfAFile; i++) {
+        held = withKey(held, 'k$i');
+      }
+      expect(held!.split(' '), [
+        for (var i = kKeysOfAFile; i > 0; i--) 'k$i',
+      ]);
+      expect(withKey(held, 'k1').split(' ').first, 'k1');
+      expect(withKey(held, 'k1').split(' '), hasLength(kKeysOfAFile));
+    });
+
     test('a red batch is let through only when every file in it was said '
         'and every red one is forgiven', () {
       SuiteRun said(String path, bool? green) =>
