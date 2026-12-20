@@ -142,6 +142,8 @@ We heard that the Android app from our site would not open, and replaced the fil
 - The sound of an MP4 exported on Windows now lines up with the picture in After Effects. It played about 0.02 seconds early.
 - A row handed over by the AE Script now has the same opacity as in the app. A 50% row came out at 25% in After Effects.
 - On Android, a video export now runs to the end even while the device is busy. It failed partway as soon as the encoder fell a little behind.
+- The sound of a video exported on Android now lines up with its picture. It played slightly late.
+- The names in "Preferences" can be read on a phone held upright. They used to break every few letters.
 - Rasterizing or merging a layer that reads a blur map, or baking its effects, keeps the picture as it was shown. It came out different where the map was a folder or stood in a folder that moves, and merging left the map out.
 - Holding Alt for the Eyedropper leaves an open "Transform" box as it is. Pressing Alt used to apply the transform at once, so Esc could no longer cancel it, and so did switching windows with Alt+Tab.
 - When a device fails to draw a piece of the picture just after the pen is lifted, that piece is drawn again. On rare occasions another picture could stay in its place and be saved.

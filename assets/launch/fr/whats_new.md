@@ -142,6 +142,8 @@ Suite à un retour sur l'application Android de notre site, qui ne s'ouvrait pas
 - Le son d'un MP4 exporté sous Windows est maintenant calé sur l'image dans After Effects. Il était en avance d'environ 0,02 seconde.
 - Une ligne transmise par le Script AE garde maintenant l'opacité qu'elle a dans l'application. Une ligne à 50 % ressortait à 25 % dans After Effects.
 - Sous Android, l'export d'une vidéo va maintenant jusqu'au bout même quand l'appareil est occupé. Il échouait en route dès que l'encodeur prenait un peu de retard.
+- Le son d'une vidéo exportée sous Android est maintenant calé sur l'image. Il arrivait un peu en retard.
+- Les noms des « Préférences » se lisent sur un téléphone tenu à la verticale. Ils étaient coupés toutes les quelques lettres.
 - Pixelliser ou fusionner un calque qui lit une carte de flou, ou y graver ses effets, garde l'image telle qu'elle s'affichait. Elle changeait quand la carte était un dossier ou se trouvait dans un dossier animé, et la fusion laissait la carte de côté.
 - Maintenir Alt pour la Pipette laisse ouvert le cadre « Transformation ». Appuyer sur Alt validait aussitôt la transformation, qu'Échap ne pouvait plus annuler ; changer de fenêtre avec Alt+Tab faisait de même.
 - Si un appareil ne parvient pas à dessiner un morceau de l'image juste après que le stylet est levé, ce morceau est redessiné. Il arrivait, rarement, qu'une autre image reste à sa place et soit enregistrée.
