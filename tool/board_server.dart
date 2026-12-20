@@ -230,18 +230,32 @@ bool _sourceMoved() {
 /// hooks sat in that folder. They are in the repository now
 /// (`tool/session_hooks/`, so a second machine runs the same ones), and the
 /// folder the records are in is what the script is handed.
-Never _relaunch() {
-  final up = File('$_gitRoot/tool/session_hooks/board_up.sh');
+///
+/// One for however many tabs ask: each would start a launcher of its own.
+final Future<Never> _relaunched = stepAside(
+  File('$_gitRoot/tool/session_hooks/board_up.sh'),
+  File(_recordsPath).parent.path,
+);
+
+/// Starts the launcher [up] on [folder], then ends this process.
+///
+/// 🚨THE START IS WAITED FOR. dart:io starts a process on a turn AFTER the
+/// one that asked (`Timer.run` in its `_start`), so an `exit` on the next
+/// line came first and no launcher ever ran: the board stayed down until
+/// some session's Stop hook found it so. Measured 2026-12-20: 0 of 3 started
+/// that way and 3 of 3 waited for, and the board had been gone from 14:56 to
+/// 15:03.
+Future<Never> stepAside(File up, String folder) async {
   if (up.existsSync()) {
     // ⚠️A bare `bash`, not [bashExecutable]: through the shell, cmd walks
     // PATH itself, and it cuts a quoted path with a space at the space —
     // `C:\Program Files\…` would start nothing (measured 2026-10-24).
-    unawaited(Process.start(
+    await Process.start(
       'bash',
-      [up.path, File(_recordsPath).parent.path],
+      [up.path, folder],
       mode: ProcessStartMode.detached,
       runInShell: true,
-    ));
+    );
   }
   exit(0);
 }
@@ -1003,7 +1017,7 @@ Future<void> _handle(HttpRequest req) async {
       ..headers.set('Cache-Control', 'no-store')
       ..write(_rebuildingPage());
     await req.response.close();
-    _relaunch();
+    await _relaunched;
   }
   final boot = await _boardJson();
   req.response
