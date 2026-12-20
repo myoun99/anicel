@@ -14,12 +14,10 @@ void main() {
         spec: const SequenceExportSpec(),
         destination: const ExportIntoFolder('D:/out'),
         typedName: 'a.mp4',
-        now: () => DateTime.utc(2026),
       );
       final second = queue.enqueue(
         spec: const CelsExportSpec(),
         destination: const ExportIntoFolder('D:/out'),
-        now: () => DateTime.utc(2026),
       );
 
       expect(first.id, 1);

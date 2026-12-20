@@ -414,6 +414,7 @@ class CelsExportSpec extends ExportTabSpec {
     this.sheetInk = false,
     this.viewerSheet,
     this.xdtsHalves = allXdtsHalves,
+    this.tdtsAsTab = false,
     this.envelopePaper = CutEnvelopePaperMode.cut,
     this.envelopeImage = paperDocumentFormat,
     this.videoFormat = const ExportFormatSelection(),
@@ -557,6 +558,17 @@ class CelsExportSpec extends ExportTabSpec {
     XdtsSheetHalf.douga,
   };
 
+  /// Whether this export puts its timesheets into files handed over
+  /// ([tdtsAsTab]).
+  bool get writesTdtsTabs =>
+      tdtsAsTab && sheetFormat == ExportTimesheetFormat.tdts;
+
+  /// 새 파일 · 기존 파일에 탭으로: whether a TDTS goes into a file handed over,
+  /// as one more tab of its cut's sheet — the file asked for at each export
+  /// (`askTdtsHandedOver`). 🗣️I-231-Q1 (유저 2026-12-20): 「받은 TDTS 에 새
+  /// 탭으로 더하기」.
+  final bool tdtsAsTab;
+
   /// 컷봉투 형식: the paper a cut envelope is written on (유저 2026-10-05:
   /// 「기존의 컷봉투탭에 있던 용지는 컷크기/실측용지 이거는 컷봉투 형식안에
   /// 넣고」). The CUT's own pixel size from the start, because the point of
@@ -623,6 +635,7 @@ class CelsExportSpec extends ExportTabSpec {
     bool? sheetInk,
     XdtsViewerSheet? viewerSheet,
     Set<XdtsSheetHalf>? xdtsHalves,
+    bool? tdtsAsTab,
     CutEnvelopePaperMode? envelopePaper,
     ExportFormatSelection? envelopeImage,
     ExportFormatSelection? videoFormat,
@@ -647,6 +660,7 @@ class CelsExportSpec extends ExportTabSpec {
     sheetInk: sheetInk ?? this.sheetInk,
     viewerSheet: viewerSheet ?? this.viewerSheet,
     xdtsHalves: xdtsHalves ?? this.xdtsHalves,
+    tdtsAsTab: tdtsAsTab ?? this.tdtsAsTab,
     envelopePaper: envelopePaper ?? this.envelopePaper,
     envelopeImage: envelopeImage ?? this.envelopeImage,
     videoFormat: videoFormat ?? this.videoFormat,
@@ -691,6 +705,7 @@ class CelsExportSpec extends ExportTabSpec {
         for (final half in XdtsSheetHalf.values)
           if (xdtsHalves.contains(half)) half.jsonValue,
       ],
+    if (tdtsAsTab) 'tdtsAsTab': true,
     if (envelopePaper != CutEnvelopePaperMode.cut)
       'envelopePaper': envelopePaper.toJson(),
     if (envelopeImage != paperDocumentFormat)
@@ -743,6 +758,7 @@ class CelsExportSpec extends ExportTabSpec {
       },
       _ => allXdtsHalves,
     },
+    tdtsAsTab: json['tdtsAsTab'] as bool? ?? false,
     // Absent means the DEFAULT (cut-fitted), not the enum's own fallback.
     envelopePaper: json['envelopePaper'] == null
         ? CutEnvelopePaperMode.cut

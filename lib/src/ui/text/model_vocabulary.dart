@@ -129,6 +129,15 @@ extension LayerMarkWords on LayerMark {
     final second = shownStep;
     return second == null ? name : '$name ${second.labelFor(language)}';
   }
+
+  /// The plate's two abbreviations as one reading (「원화 작감」) — empty for
+  /// no label: what the export window calls the label picked, in the
+  /// program's language, and the tab it makes of a TDTS handed over, in the
+  /// sheet's (I-231).
+  String abbreviationFor(AppLanguage language) => [
+    ?process?.abbreviationFor(language),
+    ?shownStep?.abbreviationFor(language),
+  ].join(' ');
 }
 
 /// A label's stage or correction by name ([LabelStep]) — the one place that

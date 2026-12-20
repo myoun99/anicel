@@ -17,9 +17,11 @@ import '../../models/export_format_selection.dart';
 import '../../models/export_preset.dart';
 import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/export_spec.dart';
-import '../../models/import/import_warning.dart' show ImportWarning;
+import '../../models/import/import_warning.dart'
+    show ImportWarning, tdtsHandedOverLacks;
 import '../../services/brush_frame_store.dart' show CelRead;
 import '../../services/camera_path.dart' show CameraPath;
+import '../../services/export/tdts_builder.dart' show tdtsFileContent;
 import '../../services/export/ae_script.dart' show AeScript, writeAeScript;
 import '../../services/export/xdts_viewer_ink.dart';
 import '../../models/timesheet_sheet_kind.dart';
@@ -128,9 +130,11 @@ import '../dialogs/display_settings_section.dart' show CameraLookRow;
 import '../dialogs/folder_pick_flow.dart';
 import '../dialogs/unread_cel_window.dart'
     show askOfAnUnreadCel, unreadCelWhyWords;
+import 'tdts_handed_over.dart';
 import 'unread_cels_of_a_run.dart';
 import '../text/app_face.dart';
 import '../text/app_strings.dart';
+import '../text/model_vocabulary.dart' show LayerMarkWords;
 import '../text/imported_fonts.dart' show ImportedFonts, LetterFaceFile;
 import '../text/printed_letter_faces.dart' show leftOutOfPrint;
 import '../input/control_press_claim.dart';
@@ -2779,7 +2783,7 @@ class ExportDialogState extends State<ExportDialog> {
     if (!_canExport) {
       return;
     }
-    final destination = await _askWhere();
+    final destination = await _askIntoAndWhere();
     if (destination == null || !mounted) {
       return;
     }
@@ -2864,13 +2868,14 @@ class ExportDialogState extends State<ExportDialog> {
     if (!_canExport) {
       return;
     }
-    final destination = await _askWhere();
+    final destination = await _askIntoAndWhere();
     if (destination == null || !mounted) {
       return;
     }
     _queue.enqueue(
       spec: _specs.specFor(_tab),
       destination: destination,
+      tdtsInto: _tdtsInto,
       // What was typed, not what it makes: a field left empty comes back
       // empty, its file still called what the export covers.
       typedName: _loneFileName() == null
@@ -2892,6 +2897,7 @@ class ExportDialogState extends State<ExportDialog> {
       _tab = job.tab;
       _specs = _specs.withSpec(job.spec);
       _destination = job.destination;
+      _tdtsInto = job.tdtsInto;
       final field = _nameFieldOf(job.tab);
       final typed = job.typedName;
       if (field != null && typed != null) {
@@ -4007,18 +4013,60 @@ class ExportDialogState extends State<ExportDialog> {
   /// A cut's TDTS ([sheet]): one file of its 겸용 group's sheets, both
   /// blocks of each, at its file — no ink beside it, which is the XDTS
   /// Viewer's.
+  ///
+  /// Where the export puts it into a file handed over ([_tdtsInto]), that
+  /// file with a tab more, at a place of its own — or the file it would have
+  /// been, and that said, where none of them holds its cut.
   Future<void> _writeTdts(ExportDocumentSheet sheet) async {
-    final file = File(_joinLocation(sheet.fileName));
-    await _folderReadyFor(file.path);
-    await file.writeAsString(
-      cutsTdtsContent(
-        _session,
-        cuts: sheet.holds,
-        cutStartFrameOf: _trackStartOf,
-        onLeftOut: _leftOut.addAll,
-      ),
+    final sheets = cutsTdtsSheets(
+      _session,
+      cuts: sheet.holds,
+      cutStartFrameOf: _trackStartOf,
+      onLeftOut: _leftOut.addAll,
+    );
+    final into = _tdtsInto;
+    final withTab = into?.contentWith(sheets);
+    if (into != null && withTab == null) {
+      _leftOut.add(tdtsHandedOverLacks(sheet.named));
+    }
+    final placed = _joinLocation(sheet.fileName);
+    final path = into?.besideThem(placed) ?? placed;
+    await _folderReadyFor(path);
+    await File(path).writeAsString(
+      withTab ?? tdtsFileContent(sheets),
       flush: true,
     );
+  }
+
+  /// The TDTS files the timesheets of the run under way go into — asked as
+  /// its export was pressed ([_askIntoAndWhere]), or with its job.
+  TdtsHandedOver? _tdtsInto;
+
+  /// What an export is asked as it is pressed: the TDTS files its timesheets
+  /// go into as a tab, where they do ([CelsExportSpec.tdtsAsTab]), then
+  /// where its outputs go ([_askWhere]). Null = backed out of either.
+  Future<ExportDestination?> _askIntoAndWhere() async {
+    final groups = _tab == ExportTab.cels && _specs.cels.writesTdtsTabs
+        ? [
+            for (final sheet in _celGroupPlan().writtenDocuments)
+              if (sheet.digital) [for (final cut in sheet.holds) cut.name],
+          ]
+        : const <List<String>>[];
+    _tdtsInto = null;
+    if (groups.isNotEmpty) {
+      final into = await askTdtsHandedOver(
+        context,
+        // A tab's name is written on the sheet: in its language.
+        tab: _specs.cels.label.abbreviationFor(_notationLanguage),
+        groups: groups,
+        initialDirectory: AppExport.settings.value.lastFolder,
+      );
+      if (into == null || !mounted) {
+        return null;
+      }
+      _tdtsInto = into;
+    }
+    return _askWhere();
   }
 
   /// [cut]'s ink folder [beside] its digital sheet (`xdts_viewer_ink.dart`):
@@ -4177,12 +4225,23 @@ class ExportDialogState extends State<ExportDialog> {
   ///
   /// The window opens where the last export was asked a place
   /// ([AppExportSettings.lastFolder]).
-  Future<ExportDestination?> _askWhere() => askWhereOutputsGo(
-    context,
-    loneFileName: _loneOutputName(),
-    initialDirectory: AppExport.settings.value.lastFolder,
-    windows: _standInWindows(),
-  );
+  ///
+  /// A lone file placed on a TDTS handed over goes beside it, under the
+  /// name the run then says ([TdtsHandedOver.besideThem]).
+  Future<ExportDestination?> _askWhere() async {
+    final answered = await askWhereOutputsGo(
+      context,
+      loneFileName: _loneOutputName(),
+      initialDirectory: AppExport.settings.value.lastFolder,
+      windows: _standInWindows(),
+    );
+    return switch ((answered, _tdtsInto)) {
+      (ExportToFile(:final path), final into?) => ExportToFile(
+        into.besideThem(path),
+      ),
+      _ => answered,
+    };
+  }
 
   /// The test seam's windows: the folder [ExportDialog.exportDirectoryPicker]
   /// answers stands for what a person picks in WHICHEVER window the door
@@ -5683,6 +5742,25 @@ class ExportDialogState extends State<ExportDialog> {
                               xdtsHalves: toggledSet(spec.xdtsHalves, half),
                             ),
                           ),
+                  ),
+              ],
+            ),
+          ),
+          // Live under the TDTS alone, as the rows around it are under the
+          // XDTS (I-231).
+          ExportModuleRow.strip(
+            caption: ExportCaption.file,
+            strip: PillStrip(
+              items: [
+                for (final asTab in [false, true])
+                  PillItem(
+                    keyValue: 'export-tsformat-tdts-${asTab ? 'tab' : 'new'}',
+                    label: asTab ? strings.exTdtsAsTab : strings.exTdtsNewFile,
+                    selected: spec.tdtsAsTab == asTab,
+                    onTap:
+                        _isExporting || format != ExportTimesheetFormat.tdts
+                        ? null
+                        : () => _updateSpec(spec.copyWith(tdtsAsTab: asTab)),
                   ),
               ],
             ),

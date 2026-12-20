@@ -51,7 +51,6 @@ void main() {
     spec: const ImageExportSpec(),
     destination: const ExportIntoFolder('/out'),
     typedName: name,
-    now: () => DateTime.utc(2026, 9, 5),
   );
 
   testWidgets('an empty queue says so rather than showing a bare column', (
@@ -108,12 +107,10 @@ void main() {
     final first = queue.enqueue(
       spec: const ImageExportSpec(),
       destination: const ExportIntoFolder('/out'),
-      now: () => DateTime.utc(2026),
     );
     final second = queue.enqueue(
       spec: const ImageExportSpec(),
       destination: const ExportIntoFolder('/out'),
-      now: () => DateTime.utc(2026),
     );
 
     expect(second.id, greaterThan(first.id));

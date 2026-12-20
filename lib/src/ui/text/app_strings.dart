@@ -1947,6 +1947,12 @@ enum AppStrings {
   String get exApplyLayerFx => _s('exApplyLayerFx');
   String get exMuxSeMix => _s('exMuxSeMix');
   String get exXdtsInk => _s('exXdtsInk');
+  String get exTdtsNewFile => _s('exTdtsNewFile');
+  String get exTdtsAsTab => _s('exTdtsAsTab');
+  String get exTabTakenTitle => _s('exTabTakenTitle');
+  String exTabTakenBody(String tab) =>
+      _s('exTabTakenBody').replaceAll('{tab}', tab);
+  String get exTabAddAnother => _s('exTabAddAnother');
 
   /// A sheet of the XDTS Viewer's, as the export and the timesheet's paper
   /// name it — the viewer's name, its paper and the seconds a page holds
@@ -3991,6 +3997,12 @@ enum AppStrings {
     'exApplyLayerFx': 'Layer FX',
     'exMuxSeMix': 'Mux the SE mix into the video',
     'exXdtsInk': 'Ink output',
+    'exTdtsNewFile': 'New file',
+    'exTdtsAsTab': 'Tab in an existing file',
+    'exTabTakenTitle': 'A tab of that name is there',
+    'exTabTakenBody':
+        'The file picked already has a tab called "{tab}". Replace it, or add another?',
+    'exTabAddAnother': 'Add another',
     'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds} sec',
     'exLabel': 'Label',
     'exApply': 'Apply',
@@ -6122,6 +6134,12 @@ enum AppStrings {
     'exApplyLayerFx': 'レイヤーFX',
     'exMuxSeMix': 'SEミックスを動画に多重化',
     'exXdtsInk': 'インク出力',
+    'exTdtsNewFile': '新規ファイル',
+    'exTdtsAsTab': '既存ファイルのタブ',
+    'exTabTakenTitle': '同じ名前のタブがあります',
+    'exTabTakenBody':
+        '選んだファイルには「{tab}」タブがすでにあります。置き換えますか、新しく追加しますか？',
+    'exTabAddAnother': '新しく追加',
     'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds}秒',
     'exLabel': 'ラベル',
     'exApply': '適用',
@@ -6208,6 +6226,8 @@ enum AppStrings {
         '{name}: 「{term}」は TDTS では強さ（弱・中・強）ごとの指示のため、強さを選んでいないものは書き出していません。',
     'importWarning.tdtsHasNoWritingBeside':
         '{name}: 指示に添えた文字と A→B は TDTS に書く欄がないため、書き出していません。',
+    'importWarning.tdtsHandedOverLacks':
+        '{name}: 選んだファイルにこのカットのシートがないため、新規ファイルとして書き出しました。',
     'importWarning.xdtsTermToeiLacks':
         '{name}: 指示「{term}」は東映デジタルタイムシートの一覧にないため、そのアプリでは名前のないフェードのように表示されます。',
     'importWarning.xdtsTermToeiHasByStrength':
@@ -8493,6 +8513,12 @@ enum AppStrings {
     'exApplyLayerFx': '레이어 FX',
     'exMuxSeMix': 'SE 믹스를 영상에 먹싱',
     'exXdtsInk': '잉크 출력',
+    'exTdtsNewFile': '새 파일',
+    'exTdtsAsTab': '기존 파일에 탭으로',
+    'exTabTakenTitle': '같은 이름의 탭이 있습니다',
+    'exTabTakenBody':
+        '고른 파일에 「{tab}」 탭이 이미 있습니다. 바꿀까요, 새로 더할까요?',
+    'exTabAddAnother': '새로 더하기',
     'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds}초',
     'exLabel': '라벨',
     'exApply': '적용',
@@ -8579,6 +8605,8 @@ enum AppStrings {
         '{name}: "{term}" 는 TDTS 에 세기(약 · 중 · 강)로만 있어, 세기를 고르지 않은 것은 적지 않았습니다.',
     'importWarning.tdtsHasNoWritingBeside':
         '{name}: 지시 옆의 글과 A→B 는 TDTS 에 적을 자리가 없어 적지 않았습니다.',
+    'importWarning.tdtsHandedOverLacks':
+        '{name}: 고른 파일에 이 컷의 시트가 없어 새 파일로 내보냈습니다.',
     'importWarning.xdtsTermToeiLacks':
         '{name}: "{term}" 지시는 도에이 디지털 타임시트의 목록에 없어, 그 앱에서는 이름 없이 페이드처럼 보입니다.',
     'importWarning.xdtsTermToeiHasByStrength':
@@ -10971,6 +10999,12 @@ enum AppStrings {
     'exApplyLayerFx': 'FX de calque',
     'exMuxSeMix': 'Intégrer le mixage SE dans la vidéo',
     'exXdtsInk': "Sortie de l'encre",
+    'exTdtsNewFile': 'Nouveau fichier',
+    'exTdtsAsTab': 'Onglet d\'un fichier existant',
+    'exTabTakenTitle': 'Un onglet de ce nom existe',
+    'exTabTakenBody':
+        'Le fichier choisi a déjà un onglet « {tab} ». Le remplacer, ou en ajouter un autre ?',
+    'exTabAddAnother': 'En ajouter un autre',
     'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds} s',
     'exLabel': 'Étiquette',
     'exApply': 'Appliquer',
@@ -11075,6 +11109,8 @@ enum AppStrings {
         '{name} : le TDTS n\'a « {term} » que par intensité — non écrit là où aucune n\'est choisie.',
     'importWarning.tdtsHasNoWritingBeside':
         '{name} : le TDTS n\'a pas de place pour le texte et le A → B d\'une instruction — non écrits.',
+    'importWarning.tdtsHandedOverLacks':
+        '{name} : aucun des fichiers choisis n\'a de feuille de ce plan — exporté dans un nouveau fichier.',
     'importWarning.xdtsTermToeiLacks':
         '{name} : la feuille numérique de Toei n\'a pas l\'instruction « {term} » — elle y apparaît comme un fondu sans nom.',
     'importWarning.xdtsTermToeiHasByStrength':
@@ -13381,6 +13417,12 @@ enum AppStrings {
     'exApplyLayerFx': '图层 FX',
     'exMuxSeMix': '将 SE 混音封装进视频',
     'exXdtsInk': '墨迹输出',
+    'exTdtsNewFile': '新文件',
+    'exTdtsAsTab': '现有文件的标签页',
+    'exTabTakenTitle': '已有同名标签页',
+    'exTabTakenBody':
+        '所选文件中已有“{tab}”标签页。要替换它，还是另外添加？',
+    'exTabAddAnother': '另外添加',
     'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds}秒',
     'exLabel': '标签',
     'exApply': '应用',
@@ -13467,6 +13509,8 @@ enum AppStrings {
         '{name}：TDTS 中的“{term}”只按强度（弱・中・强）区分，未选强度的没有写入。',
     'importWarning.tdtsHasNoWritingBeside':
         '{name}：TDTS 没有位置写指示旁的文字与 A→B，未写入。',
+    'importWarning.tdtsHandedOverLacks':
+        '{name}：所选文件中没有该镜头的摄影表，已导出为新文件。',
     'importWarning.xdtsTermToeiLacks':
         '{name}：东映数字摄影表的列表中没有指示“{term}”，在该软件中会显示为没有名称的淡入淡出。',
     'importWarning.xdtsTermToeiHasByStrength':

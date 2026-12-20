@@ -290,6 +290,15 @@ ImportWarning tdtsHasNoWritingBeside(String name) => ImportWarning(
   {'name': name},
 );
 
+/// The timesheet of the cut [name] went to a file of its own: none of the
+/// TDTS files picked to take it as a tab has a sheet of it (I-231).
+ImportWarning tdtsHandedOverLacks(String name) => ImportWarning(
+  'tdtsHandedOverLacks',
+  '{name}: none of the files picked has a sheet of this cut — exported as a '
+      'file of its own.',
+  {'name': name},
+);
+
 /// A direction of the cut [name] whose term the Toei's program has not: it
 /// shows there as the wedge of a fade with no name on it (관제 2026-12-20,
 /// the program itself, v3.8.0). The XDTS holds its name all the same —

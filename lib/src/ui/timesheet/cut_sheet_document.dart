@@ -214,7 +214,23 @@ String cutsTdtsContent(
   required List<Cut> cuts,
   required int Function(Cut cut) cutStartFrameOf,
   void Function(Iterable<ImportWarning> leftOut)? onLeftOut,
-}) => tdtsFileContent([
+}) => tdtsFileContent(
+  cutsTdtsSheets(
+    session,
+    cuts: cuts,
+    cutStartFrameOf: cutStartFrameOf,
+    onLeftOut: onLeftOut,
+  ),
+);
+
+/// The sheets [cutsTdtsContent] writes a file of — what goes into a file
+/// handed over, each as a tab (`TdtsHandedOver`).
+List<Map<String, dynamic>> cutsTdtsSheets(
+  EditorSessionManager session, {
+  required List<Cut> cuts,
+  required int Function(Cut cut) cutStartFrameOf,
+  void Function(Iterable<ImportWarning> leftOut)? onLeftOut,
+}) => [
   for (final cut in cuts)
     tdtsTimeSheet(
       cut: cut,
@@ -233,7 +249,7 @@ String cutsTdtsContent(
       cameraSize: session.repository.requireProject().cameraSize,
       onLeftOut: onLeftOut,
     ),
-]);
+];
 
 /// How many rows [cut]'s sheet runs — its XDTS's duration, read off the
 /// same projection with the same track rows ([cutXdtsContent]): the conte
