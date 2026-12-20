@@ -444,6 +444,17 @@ void main() {
     ];
     expect(across.right, lessThan(first.left));
     expect(across.bottom, lessThan(first.top));
+    // A step of the playhead keeps both: a path read again at every step
+    // is drawn again at every step.
+    final kept = [for (final each in shown()) each.path];
+    s.selectFrameIndex(1);
+    await tester.pump();
+    for (final (index, each) in shown().indexed) {
+      expect(each.playhead, 1);
+      expect(each.path, same(kept[index]));
+    }
+    s.selectFrameIndex(0);
+    await tester.pump();
     expect(box(tester).crosses, hasLength(1), reason: 'the header\'s box');
     expect(box(tester).tangents, hasLength(2), reason: 'a handle a path');
     // At frame 0 the anchor stands on the position: each path lies where
