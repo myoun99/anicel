@@ -13,6 +13,7 @@ We heard that you want to adjust how many onion skin drawings show, and changed 
 
 ## New
 
+- **Open digital timesheets (XDTS and TDTS)** — Bring one in with your drawings and the timeline follows the sheet, along with the cut length, dialogue, camera moves and transitions. It can also be laid on a cut you already have.
 - **Masks** — Draw a shape on a layer and only the picture inside it shows. Add "Mask" from the "Effects" menu › "Video" › "Keying", pick a "Shape" (Rectangle, Ellipse, Regular Polygon, Polygon or Lasso), press "Draw" and draw it on the canvas. Soften its edge with "Mask Feather", and set "Mask Expansion", "Mask Opacity" and "Inverted". A layer can wear several, combined by their "Mode" (Add, Subtract, Intersect), and they can be keyed to move. The AE Script export writes them as After Effects masks.
   ![The picture of a layer](mask-before.png)
   ![An ellipse drawn on it, its edge softened](mask.png)
@@ -22,7 +23,7 @@ We heard that you want to adjust how many onion skin drawings show, and changed 
   ![With the track matte on](matte.png)
 - **Split cuts into a new project** — The "Cut" menu now has "Split cuts into a new project (all in one)" and "Split cuts into new projects (one per cut)". The cuts you picked (or the current cut when none is picked) are copied into a new project in a new tab, and the project they came from stays as it was. The SE rows, transitions and track effects that play over those cuts go along for that stretch, and linked cuts split out together stay linked. A cut joined to the one before by an O.L keeps that length empty in front of it. The new project takes the frame rate, camera size, sheet header and other project settings of the first one, and projects split one per cut are named after their cut.
   ![The "Cut" menu](cut-split.png)
-- **Effect presets** — Effects you often use together can be kept under a name and put on at once. Pick the effects' headers on the timeline, open the "Effects" menu › "Presets" › "Manage presets" and press "Save selected effects"; from then on, pressing its name in "Presets" puts them on the current row. The same window renames presets, reorders them by dragging and deletes them, and "Export…" and "Import…" pass them on as a file (.anifxpreset). Presets stay on this device and work in every project.
+- **Effect presets** — Effects you often use together can be kept under a name and put on at once. Pick the effects' headers on the timeline, open the "Effects" menu › "Presets" › "Manage presets" and press "Save selected effects"; from then on, pressing its name in "Presets" puts them on the current row. The same window renames presets, reorders them by dragging and deletes them, and "Export…" and "Import…" pass them on as a file (.anipreset). Presets stay on this device and work in every project.
 - **An "Effect Opacity" on every effect** — Brightness & Contrast, Hue/Saturation, Gaussian Blur, Directional Blur, Radial Blur, Camera Lens Blur and Linear Color Key now have an "Effect Opacity" as their last setting. At 100% the effect is as it was, and the lower it goes the more of the picture before the effect is mixed in. It can be keyed over time, and the AE Script export writes the same value. Files made before open looking as they did.
   ![100%](effect-opacity-100.png)
   ![50%](effect-opacity-50.png)
@@ -80,6 +81,8 @@ We heard that you want to adjust how many onion skin drawings show, and changed 
 - **Android: 64-bit devices only** — From 1.0.1 the app cannot be installed on 32-bit Android devices.
 - **CLIP STUDIO files open faster** — A .clip file with large pictures takes less time to open, and the screen stalls less while it does.
 - **Transform drags are lighter in cuts with many layers** — While you drag a picture with "Transform", the layers that do not move are drawn once and kept. In a cut of many overlapping layers, the picture trails your hand less.
+- **One preset file, .anipreset** — Exported palettes, shortcuts, company papers and effect presets are all .anipreset files now. Open one from the app or drop it there, and it joins the list of its kind. The .anipalette, .anishortcut and .anisheet files you exported before still open. Brushes stay .anibrush.
+- **Exported timesheets carry the camera and transitions** — Exported XDTS and TDTS files now carry the camera layer's moves and the cut's transitions (F.I, F.O, O.L). A TDTS also carries the timesheet memo.
 
 ## Fixed
 
