@@ -45,6 +45,14 @@ import '../playback/voice_take_processing.dart';
 import '../../services/project_repository.dart';
 import '../audio/audio_conform_store.dart';
 
+/// What a take is put through on its way to the pool: how much louder, of
+/// which of the microphone's channels, and whether the room is taken out.
+typedef _VoiceChain = ({
+  int gainDb,
+  VoiceInputChannelMode channelMode,
+  bool denoise,
+});
+
 /// The voice-recording section of the editor session: guide takes and ADR
 /// cueing (AUDIO-PRO R5, REC1-E), the settings input meter and test tone
 /// (REC1-D2), the live take preview (REC1-C), and the take's landing.
@@ -1217,32 +1225,19 @@ class EditorVoiceRecording {
     bool denoise = false,
   }) async {
     final lane = laneId == null ? null : trackSeGlobalLayerById(laneId);
-    if (lane == null ||
-        anchorFrame < 0 ||
-        recording.channels <= 0 ||
-        recording.sampleRate <= 0) {
-      return false;
-    }
-    final samples = _fromItsAnchor(recording, headTrimSamples);
-    if (samples == null) {
+    if (lane == null || anchorFrame < 0) {
       return false;
     }
     final window = punchEndFrame == null ? null : punchEndFrame - anchorFrame;
-    // The take's whole length runs through the chain below once — RNNoise's
-    // FFT and network over every 480 samples among it — so it runs on a
-    // worker and the thread that draws keeps its turns (board
-    // a-voice-take-is-denoised-on-the-ui-isolate), the road a long sound's
-    // windows took ([onAWorker]).
-    final baked = await bakeVoiceTakeOnAWorker((
-      samples: samples,
-      channels: recording.channels,
-      sampleRate: recording.sampleRate,
-      gainDb: gainDb,
-      channelMode: channelMode,
-      denoiser: denoise ? (debugVoiceDenoiser ?? _nativeVoiceDenoiser) : null,
+    final baked = await _throughItsChain(
+      recording,
+      headTrimSamples: headTrimSamples,
+      chain: (gainDb: gainDb, channelMode: channelMode, denoise: denoise),
       windowFrames: window,
-      rate: projectFrameRate,
-    ));
+    );
+    if (baked == null) {
+      return false;
+    }
     _lastVoiceTakeClipped = baked.clipped;
     if (window != null && window < 1) {
       return false;
@@ -1274,6 +1269,41 @@ class EditorVoiceRecording {
       ),
     ]);
     return true;
+  }
+
+  /// [recording] from its anchor on ([_fromItsAnchor]) through [chain], no
+  /// longer than [windowFrames] where a punch ends it. Null where it holds
+  /// no take.
+  ///
+  /// The take's whole length runs through the chain once — RNNoise's FFT
+  /// and network over every 480 samples among it — so it runs on a worker
+  /// and the thread that draws keeps its turns (board
+  /// a-voice-take-is-denoised-on-the-ui-isolate), the road a long sound's
+  /// windows took ([onAWorker]).
+  Future<BakedVoiceTake?> _throughItsChain(
+    AudioRecording recording, {
+    required int headTrimSamples,
+    required _VoiceChain chain,
+    int? windowFrames,
+  }) async {
+    final samples = recording.channels <= 0 || recording.sampleRate <= 0
+        ? null
+        : _fromItsAnchor(recording, headTrimSamples);
+    if (samples == null) {
+      return null;
+    }
+    return bakeVoiceTakeOnAWorker((
+      samples: samples,
+      channels: recording.channels,
+      sampleRate: recording.sampleRate,
+      gainDb: chain.gainDb,
+      channelMode: chain.channelMode,
+      denoiser: chain.denoise
+          ? (debugVoiceDenoiser ?? _nativeVoiceDenoiser)
+          : null,
+      windowFrames: windowFrames,
+      rate: projectFrameRate,
+    ));
   }
 
   /// [recording]'s samples from its anchor on: [headTrimSamples] taken off
@@ -1310,25 +1340,18 @@ class EditorVoiceRecording {
     AudioRecording recording, {
     required int headTrimSamples,
   }) async {
-    if (recording.channels <= 0 || recording.sampleRate <= 0) {
+    final baked = await _throughItsChain(
+      recording,
+      headTrimSamples: headTrimSamples,
+      chain: (
+        gainDb: _voiceRecordGainDb,
+        channelMode: _voiceRecordChannelMode,
+        denoise: _voiceRecordDenoise,
+      ),
+    );
+    if (baked == null) {
       return false;
     }
-    final samples = _fromItsAnchor(recording, headTrimSamples);
-    if (samples == null) {
-      return false;
-    }
-    final baked = await bakeVoiceTakeOnAWorker((
-      samples: samples,
-      channels: recording.channels,
-      sampleRate: recording.sampleRate,
-      gainDb: _voiceRecordGainDb,
-      channelMode: _voiceRecordChannelMode,
-      denoiser: _voiceRecordDenoise
-          ? (debugVoiceDenoiser ?? _nativeVoiceDenoiser)
-          : null,
-      windowFrames: null,
-      rate: projectFrameRate,
-    ));
     final carry = await _stageRecordingWav(baked.wav, laneName: '');
     if (carry == null) {
       return false;
