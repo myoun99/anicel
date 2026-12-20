@@ -315,6 +315,20 @@ Future<void> _layoutInTheCut(
   await barToItsStart(tester);
 }
 
+/// [row] seen through: its opacity bar dragged down to about a third.
+Future<void> _fade(WidgetTester tester, LayerId row) async {
+  final bar = tester.getRect(find.named('timeline-layer-opacity-$row'));
+  await _drag(
+    tester,
+    bar.centerRight - const Offset(3, 0),
+    Offset(-bar.width * 0.62, 0),
+  );
+  final opacity = sessionOf(tester).requireActiveCut.layers
+      .singleWhere((layer) => layer.id == row)
+      .opacity;
+  _must(opacity > 0.2 && opacity < 0.5, 'the row is seen through: $opacity');
+}
+
 /// [row]'s colour label picked from its chip.
 Future<void> _label(WidgetTester tester, LayerId row, LayerMark mark) async {
   await tester.tap(find.named('timeline-layer-mark-$row'));
@@ -507,6 +521,10 @@ Future<void> keyShots(WidgetTester tester) async {
     ].join() == '${key.id}',
     'the sheet has the keys for ${base.name}, not the layout',
   );
+
+  for (final row in [base.id, correction().id]) {
+    await _fade(tester, row);
+  }
 
   s.selectLayer(key.id);
   for (final (index, at) in [
