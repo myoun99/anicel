@@ -1017,15 +1017,7 @@ class BrushFrameStore {
   ///
   /// ⛔Not the budget's letting go ([_fitMovieCels]), which keeps the
   /// revision because what was drawn with the picture is still right.
-  void forgetMovieCel(BrushFrameKey key) {
-    key = _canonicalize(key);
-    final refused = _movieCelsRefused.remove(key) != null;
-    if (!refused && !_movieCels.containsKey(key)) {
-      return;
-    }
-    _releaseMovieCel(key);
-    _changedWithNoEdit(key);
-  }
+  void forgetMovieCel(BrushFrameKey key) => _standWithNoMovieCel(key, null);
 
   /// [key]'s movie picture cannot be had, for [why]: its movie is not where
   /// the row names it ([CelReadMiss.gone]), or is there and this device
@@ -1038,12 +1030,21 @@ class BrushFrameStore {
   /// row's: the canvas showed white paper and an export wrote it, neither
   /// saying a word (card a-placed-movie-that-does-not-open-leaves-a-blank-
   /// without-a-word).
-  void refuseMovieCel(BrushFrameKey key, CelReadMiss why) {
+  void refuseMovieCel(BrushFrameKey key, CelReadMiss why) =>
+      _standWithNoMovieCel(key, why);
+
+  /// [key] has no movie picture from now on: for [why] it cannot be had, or
+  /// null where it is no longer the row's.
+  void _standWithNoMovieCel(BrushFrameKey key, CelReadMiss? why) {
     key = _canonicalize(key);
     if (_movieCelsRefused[key] == why && !_movieCels.containsKey(key)) {
       return;
     }
-    _movieCelsRefused[key] = why;
+    if (why == null) {
+      _movieCelsRefused.remove(key);
+    } else {
+      _movieCelsRefused[key] = why;
+    }
     _releaseMovieCel(key);
     _changedWithNoEdit(key);
   }

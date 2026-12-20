@@ -743,10 +743,15 @@ class MovieCelHydrator {
   /// decoded the LAST project's bytes and facts, and that project's file
   /// stayed open until the app quit (audit 2026-09-24). A hydrator now
   /// lives and goes with the one project its session holds.
+  ///
+  /// ⚠️Asked again it closes what is open still, and that is all: who has to
+  /// wait for the closing asks before the session's own teardown does.
   Future<void> dispose() {
-    _disposed = true;
-    _opensMoved.dispose();
-    unawaited(_readingAgain.cancel());
+    if (!_disposed) {
+      _disposed = true;
+      _opensMoved.dispose();
+      unawaited(_readingAgain.cancel());
+    }
     return _closeEveryMovie();
   }
 
