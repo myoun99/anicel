@@ -552,6 +552,11 @@ enum AppStrings {
   String get cameraPathTickEvery => _s('cameraPathTickEvery');
   String get cameraPathAround => _s('cameraPathAround');
 
+  /// The Fx button's last row, and what its rows are of: how the canvas
+  /// shows the paths the fx's keys walk — After Effects' own word.
+  String get fxSettings => _s('fxSettings');
+  String get motionPath => _s('motionPath');
+
   // --- Convert to linked cut ---
   String get convertLinkedCutTitle => _s('convertLinkedCutTitle');
 
@@ -3156,6 +3161,8 @@ enum AppStrings {
     'cameraPathAroundPlayhead': 'Around playhead',
     'cameraPathTickEvery': 'Dots every',
     'cameraPathAround': 'Either side',
+    'fxSettings': 'Fx settings',
+    'motionPath': 'Motion path',
     'convertLinkedCutTitle': 'Convert to linked cut',
     'convertLinkedCutBodyTemplate':
         'Link "{cut}" (origin) with another cut. Layers with the SAME NAME '
@@ -5123,6 +5130,8 @@ enum AppStrings {
     'cameraPathAroundPlayhead': '再生ヘッド周辺',
     'cameraPathTickEvery': '点の間隔',
     'cameraPathAround': '前後',
+    'fxSettings': 'Fx設定',
+    'motionPath': 'モーションパス',
     'convertLinkedCutTitle': '兼用カットに変換',
     'convertLinkedCutBodyTemplate':
         '「{cut}」（原本）を別のカットとリンクします。同じ名前のレイヤーが'
@@ -7586,6 +7595,8 @@ enum AppStrings {
     'cameraPathAroundPlayhead': '재생헤드 주변',
     'cameraPathTickEvery': '점 간격',
     'cameraPathAround': '앞뒤',
+    'fxSettings': 'Fx 설정',
+    'motionPath': '이동 경로',
     'convertLinkedCutTitle': '겸용컷으로 변환',
     'convertLinkedCutBodyTemplate':
         '"{cut}"(원본)을 다른 컷과 링크합니다. 이름이 같은 레이어끼리 '
@@ -10069,6 +10080,8 @@ enum AppStrings {
     'cameraPathAroundPlayhead': 'Autour de la tête',
     'cameraPathTickEvery': 'Points tous les',
     'cameraPathAround': 'De chaque côté',
+    'fxSettings': 'Réglages Fx',
+    'motionPath': 'Trajectoire',
     'convertLinkedCutTitle': 'Convertir en plan lié',
     'convertLinkedCutBodyTemplate':
         'Lier « {cut} » (origine) à un autre plan. Les calques de MÊME NOM '
@@ -12764,6 +12777,8 @@ enum AppStrings {
     'cameraPathAroundPlayhead': '播放头附近',
     'cameraPathTickEvery': '点间隔',
     'cameraPathAround': '前后',
+    'fxSettings': 'Fx 设置',
+    'motionPath': '运动路径',
     'convertLinkedCutTitle': '转换为链接镜头',
     'convertLinkedCutBodyTemplate': '将“{cut}”（原本）与另一个镜头链接。同名图层会合并为一张共用画面。',
     'convertLinkedCutTargetLabel': '链接的镜头',

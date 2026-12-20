@@ -73,14 +73,18 @@ String effectLaneId(EffectId effectId, String parameterId) =>
 }
 
 /// The effect of [effects] the CANVAS's box drives while [laneId] is stood
-/// on, and the [lane] of it whose keys the box moves — R5 #10, 「an fx
+/// on, and the [lanes] of it whose keys the box moves — R5 #10, 「an fx
 /// declares its own manipulators」 (`canvasManipulatorsForLane`): an
 /// effect on and drawing declares, on its header and on the lanes its
 /// keys keep as a transform's ([LayerEffect.transformLaneAt]), the box
 /// over the picture it draws — where it stands — as a transform's header
 /// and its Position and Scale declare the row's; or a point's cross — on
-/// its header, its first point's. Its colours and numbers, and every lane
-/// of any other effect, declare none. Null for every other lane.
+/// its header, every point's. Its colours and numbers, and every lane of
+/// any other effect, declare none. Null for every other lane.
+///
+/// 🗣️every-path-is-bent-where-its-key-stands (유저 2026-12-20): 「머리줄엔
+/// 조작가능한게 전부 나오니까」. ↩️A header declared its FIRST point's cross
+/// alone, so a plugin of two points placed one of them from it.
 ///
 /// A MASK declares its shape's box on its header and on every lane of it,
 /// once it is drawn (🗣️fx-masks-and-mattes, 유저 2026-12-17: 「한번
@@ -91,7 +95,7 @@ String effectLaneId(EffectId effectId, String parameterId) =>
 /// 캔버스에 뜨고 조작가능하고, 키에 서도 해당 키 조작가능한거면 가능할수
 /// 있게」. ↩️Only the transform's lanes declared one, so a cel number's
 /// header and its Position and Scale drew nothing on the canvas.
-({LayerEffect effect, String lane})? effectBoxedOn(
+({LayerEffect effect, List<String> lanes})? effectBoxedOn(
   List<LayerEffect> effects,
   String? laneId,
 ) {
@@ -105,18 +109,16 @@ String effectLaneId(EffectId effectId, String parameterId) =>
     }
     if (effect.kind == EffectKind.mask) {
       return effect.enabled && effect.drawn != null
-          ? (effect: effect, lane: maskCenterId)
+          ? (effect: effect, lanes: const [maskCenterId])
           : null;
     }
-    final lane =
-        address.parameterId ??
-        (effect.kind.drawsItsOwnPicture
-            ? effectStandLanes.first
-            : effect.points.keys.firstOrNull);
-    return effect.enabled &&
-            lane != null &&
-            effect.transformLaneAt(lane) != null
-        ? (effect: effect, lane: lane)
+    final lanes = switch (address.parameterId) {
+      final lane? => [if (effect.transformLaneAt(lane) != null) lane],
+      null when effect.kind.drawsItsOwnPicture => [effectStandLanes.first],
+      null => effect.points.keys.toList(),
+    };
+    return effect.enabled && lanes.isNotEmpty
+        ? (effect: effect, lanes: lanes)
         : null;
   }
   return null;

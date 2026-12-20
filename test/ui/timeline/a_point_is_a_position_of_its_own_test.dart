@@ -351,11 +351,11 @@ void main() {
 
   group('the canvas', () {
     test('its lane and its header declare its cross; a number of it none', () {
-      expect(effectBoxedOn([radial()], center), (
-        effect: radial(),
-        lane: 'center',
-      ));
-      expect(effectBoxedOn([radial()], effectGroupLaneId(id))?.lane, 'center');
+      expect(effectBoxedOn([radial()], center)?.effect, radial());
+      expect(effectBoxedOn([radial()], center)?.lanes, ['center']);
+      expect(effectBoxedOn([radial()], effectGroupLaneId(id))?.lanes, [
+        'center',
+      ]);
       expect(effectBoxedOn([radial()], effectLaneId(id, 'amount')), isNull);
       expect(effectBoxedOn([radial(enabled: false)], center), isNull);
     });
@@ -363,7 +363,9 @@ void main() {
     test('a cel number\'s header still declares its stand', () {
       final number = LayerEffect.defaults(id: id, kind: EffectKind.celNumber);
 
-      expect(effectBoxedOn([number], effectGroupLaneId(id))?.lane, 'position');
+      expect(effectBoxedOn([number], effectGroupLaneId(id))?.lanes, [
+        'position',
+      ]);
       expect(effectBoxedOn([number], effectLaneId(id, 'ink')), isNull);
     });
 

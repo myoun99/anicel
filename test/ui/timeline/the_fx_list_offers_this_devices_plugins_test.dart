@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/models/camera_path_settings.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -29,6 +30,7 @@ import 'package:anicel/src/ui/text/model_vocabulary.dart'
 import 'package:anicel/src/ui/timeline/timeline_bar_menus.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
+import 'package:anicel/src/ui/widgets/pill_strip.dart';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -218,7 +220,8 @@ void main() {
   // 기반/이름따라서 항목화」.
   test('🎯three heads, each opening its level: the presets, the sound kinds '
       'as they are, the picture kinds by AE\'s categories in AE\'s order; '
-      'a picture row\'s sound rows are dimmed, never hidden', () async {
+      'a picture row\'s sound rows are dimmed, never hidden — and after a '
+      'rule, the fx\'s own settings', () async {
     final session = sessionOn(await deviceWith([]));
     final list = listOf(session);
     List<String> keysOf(List<PanelFlyoutEntry> level) => [
@@ -226,13 +229,20 @@ void main() {
         if (entry is PanelFlyoutItem) entry.keyValue else '—',
     ];
 
-    expect(keysOf(list), ['fx-presets', 'fx-of-sound', 'fx-of-picture']);
+    expect(keysOf(list), [
+      'fx-presets',
+      'fx-of-sound',
+      'fx-of-picture',
+      '—',
+      'fx-settings',
+    ]);
     expect(
-      [for (final head in list) (head as PanelFlyoutItem).label],
+      [for (final head in list.whereType<PanelFlyoutItem>()) head.label],
       [
         AppText.strings.tlEffectPresets,
         AppText.strings.tlEffectsOfSound,
         AppText.strings.tlEffectsOfPicture,
+        AppText.strings.fxSettings,
       ],
     );
     // With no preset of the device's (I-224), its rule and the window's
@@ -409,5 +419,44 @@ void main() {
     );
     expect(chainOf(session).single.plugin!.id, 'a.b');
     expect(chainOf(session).single.lanes, ['amount']);
+  });
+
+  // 🗣️every-path-is-bent-where-its-key-stands-Q2 (유저 2026-12-20): 「fx
+  // 버튼안에 fx설정버튼 넣는게 나으려나」 → 「그럼 추천대로」.
+  test('the fx\'s settings are pressed with no row picked, and set the fx\'s '
+      'paths alone', () async {
+    addTearDown(() {
+      CameraPathSettings.settings.value = const CameraPathSettings();
+      CameraPathSettings.ofFx.value = const CameraPathSettings();
+    });
+    final session = sessionOn(await deviceWith([]))
+      ..selectCut(const CutId('none'));
+    expect(
+      TimelineToolbarPanelContext(session).effectChainHolder,
+      isNull,
+      reason: '⛔premise: nothing to put an effect on',
+    );
+    expect(entryOf(session, 'fx-settings').enabled, isTrue);
+
+    final rows = levelOf(listOf(session), 'fx-settings');
+    expect([for (final row in rows.whereType<PanelFlyoutRow>()) row.keyValue], [
+      'fx-path-show',
+      'fx-path-range',
+      'fx-path-tick-every-row',
+      'fx-path-around-row',
+    ]);
+    final shows = rows.whereType<PanelFlyoutRow>().first.builder(noScreen);
+    (shows as PillStrip).items
+        .singleWhere((item) => item.keyValue == 'fx-path-show-off')
+        .onTap!();
+    expect(
+      CameraPathSettings.ofFx.value,
+      const CameraPathSettings(show: CameraPathShow.off),
+    );
+    expect(
+      CameraPathSettings.settings.value,
+      const CameraPathSettings(),
+      reason: 'the camera\'s stay the camera\'s',
+    );
   });
 }

@@ -5,7 +5,8 @@ import 'box_chrome.dart' show SelectionTransformChrome, boxCrossFootprint;
 
 /// What a press on a transform box takes hold of.
 enum BoxPress {
-  /// The cross — the centre a turn and a scale keep still.
+  /// A cross — the centre a turn and a scale keep still, or a point of an
+  /// effect's own ([BoxPressHit.handle] says which).
   anchor,
 
   /// One of the box's handles ([BoxPressHit.handle] says which).
@@ -22,7 +23,8 @@ enum BoxPress {
   turn,
 }
 
-/// Where a press landed on a box, and which handle when it is one.
+/// Where a press landed on a box, and which handle or cross when it is one
+/// — -1 where it is neither.
 typedef BoxPressHit = ({BoxPress press, int handle});
 
 /// Where [press] lands on a box — the ONE order every box on the canvas
@@ -30,12 +32,13 @@ typedef BoxPressHit = ({BoxPress press, int handle});
 /// path's tangent, then the inside, and outside is the turn. Null when it
 /// lands on none of them.
 ///
-/// [anchor] is null for a box that wears no cross, [handles] empty for one
+/// [crosses] is empty for a box that wears no cross, [handles] for one
 /// that does not scale, [tangents] empty for one whose path is not bent at
 /// hand (I-89 ④ — a row's position keys), and [turns] false for one that
 /// does not turn — a box offers what its value can take (R5 #10). The
 /// tangents are drawn under the handles and the cross, so they are taken
-/// after them; the last drawn of two that overlap, first.
+/// after them; the last drawn of two that overlap, first — as of two
+/// crosses, an effect's points'.
 ///
 /// ⚠️THE CROSS IS ON TOP, SO IT IS GRABBED FIRST. It is painted over
 /// everything else, and 「what you see is what you grab」 is the only rule
@@ -62,15 +65,17 @@ typedef BoxPressHit = ({BoxPress press, int handle});
 /// (F-222-box-Q6 「페이스트보드 안 — 변형 도구와 같게」).
 BoxPressHit? boxPressAt(
   Offset press, {
-  required Offset? anchor,
+  required List<Offset> crosses,
   required List<Offset> handles,
   required bool Function(Offset press) inside,
   required bool Function(Offset press) onStage,
   List<Offset> tangents = const [],
   bool turns = true,
 }) {
-  if (anchor != null && boxCrossFootprint(anchor).contains(press)) {
-    return (press: BoxPress.anchor, handle: -1);
+  for (var index = crosses.length - 1; index >= 0; index -= 1) {
+    if (boxCrossFootprint(crosses[index]).contains(press)) {
+      return (press: BoxPress.anchor, handle: index);
+    }
   }
   for (var index = 0; index < handles.length; index += 1) {
     if (handleMarkTakes(HandleMarkShape.square, handles[index], press)) {
@@ -95,7 +100,7 @@ BoxPressHit? boxPressAt(
 int? boxHandleAt(SelectionTransformChrome chrome, Offset press) {
   final hit = boxPressAt(
     press,
-    anchor: chrome.anchor,
+    crosses: [?chrome.anchor],
     handles: chrome.handles,
     inside: (_) => false,
     onStage: (_) => false,

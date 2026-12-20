@@ -7,23 +7,47 @@ import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
 import '../../helpers/number_pad_keyboard.dart';
 
-/// I-89 ④ — how the canvas shows a camera's path, as rows of a list
-/// ([cameraPathSettingsRows]): what is chosen there is written whole, the
+/// I-89 ④ — how the canvas shows a path, as rows of a list
+/// ([pathSettingsRows]): the camera's by one value and the fx's by another,
+/// in the same rows (every-path-is-bent-where-its-key-stands, 유저
+/// 2026-12-20). What is chosen there is written whole, the
 /// chosen one is the one tinted, and a count of frames is one at least
 /// (유저 2026-10-10: 「점은 1f2f3f 정하는게아니라 커스텀으로 … 6f든 뭐든」)
 /// and reads as every length reads on the rulers' view — the bare count
 /// (R27 #3: 「프레임이라고 해서 뒤에 f붙이지마. 그냥 숫자만」), or its seconds
 /// and its koma in boxes of their own (I-24).
 ///
-/// The list opens from the camera row's path button (④-Q1, 유저 2026-10-12:
-/// 「카메라 경로표시 설정은 카메라 레이어에 두고싶어. 거기에 버튼으로서」);
-/// here the rows open from a trigger of their own.
+/// The camera's opens from the camera row's path button (④-Q1, 유저 2026-10-12:
+/// 「카메라 경로표시 설정은 카메라 레이어에 두고싶어. 거기에 버튼으로서」), the
+/// fx's from the Fx button's last row; here the rows open from a trigger of their own.
 void main() {
-  void reset() =>
-      CameraPathSettings.settings.value = const CameraPathSettings();
+  void reset() {
+    CameraPathSettings.settings.value = const CameraPathSettings();
+    CameraPathSettings.ofFx.value = const CameraPathSettings();
+  }
+
   setUp(reset);
   tearDown(reset);
 
+  for (final (of, hand, live, title) in [
+    (
+      'camera-path',
+      PathSettingsHand.ofCamera,
+      CameraPathSettings.settings,
+      'Camera path',
+    ),
+    ('fx-path', PathSettingsHand.ofFx, CameraPathSettings.ofFx, 'Motion path'),
+  ]) {
+    group(of, () => _rowsOf(of, hand, live, title));
+  }
+}
+
+void _rowsOf(
+  String of,
+  PathSettingsHand Function(ValueChanged<CameraPathSettings> write) hand,
+  ValueNotifier<CameraPathSettings> live,
+  String title,
+) {
   /// Opens the rows, their counts read on [ruler] at 24 a second. What
   /// they write lands in the list returned, and on the live value, as the
   /// app's settings write it.
@@ -39,11 +63,11 @@ void main() {
           body: Center(
             child: PanelFlyoutTrigger(
               key: const ValueKey<String>('open'),
-              entriesBuilder: () => cameraPathSettingsRows(
-                (settings) {
+              entriesBuilder: () => pathSettingsRows(
+                hand((settings) {
                   written.add(settings);
-                  CameraPathSettings.settings.value = settings;
-                },
+                  live.value = settings;
+                }),
                 rulerView: view,
                 countingBase: 24,
               ),
@@ -79,14 +103,15 @@ void main() {
     tester,
   ) async {
     final written = await open(tester);
+    expect(find.text(title), findsOneWidget);
     expect(
-      chosenIn(tester, 'camera-path-show'),
-      'camera-path-show-spaceAndTime',
+      chosenIn(tester, '$of-show'),
+      '$of-show-spaceAndTime',
     );
-    expect(chosenIn(tester, 'camera-path-range'), 'camera-path-range-allKeys');
+    expect(chosenIn(tester, '$of-range'), '$of-range-allKeys');
 
-    await tap(tester, 'camera-path-show-space');
-    await tap(tester, 'camera-path-range-aroundPlayhead');
+    await tap(tester, '$of-show-space');
+    await tap(tester, '$of-range-aroundPlayhead');
     expect(written, const [
       CameraPathSettings(show: CameraPathShow.space),
       CameraPathSettings(
@@ -94,10 +119,15 @@ void main() {
         range: CameraPathRange.aroundPlayhead,
       ),
     ]);
-    expect(chosenIn(tester, 'camera-path-show'), 'camera-path-show-space');
+    expect(chosenIn(tester, '$of-show'), '$of-show-space');
     expect(
-      chosenIn(tester, 'camera-path-range'),
-      'camera-path-range-aroundPlayhead',
+      chosenIn(tester, '$of-range'),
+      '$of-range-aroundPlayhead',
+    );
+    expect(
+      [CameraPathSettings.settings.value, CameraPathSettings.ofFx.value],
+      containsAll([const CameraPathSettings(), written.last]),
+      reason: 'the other one\'s value stands',
     );
   });
 
@@ -117,27 +147,27 @@ void main() {
   testWidgets('a count of frames reads as the bare count, steps by one, '
       'takes what is typed — and is one at least', (tester) async {
     await open(tester);
-    expect(readout('camera-path-tick-every', '1'), findsOneWidget);
-    expect(readout('camera-path-around', '12'), findsOneWidget);
-    expect(readout('camera-path-around', '12f'), findsNothing);
+    expect(readout('$of-tick-every', '1'), findsOneWidget);
+    expect(readout('$of-around', '12'), findsOneWidget);
+    expect(readout('$of-around', '12f'), findsNothing);
 
-    await tap(tester, 'camera-path-tick-every-step-up');
-    await tap(tester, 'camera-path-around-step-down');
+    await tap(tester, '$of-tick-every-step-up');
+    await tap(tester, '$of-around-step-down');
     expect(
-      CameraPathSettings.settings.value,
+      live.value,
       const CameraPathSettings(tickEvery: 2, around: 11),
     );
-    expect(readout('camera-path-tick-every', '2'), findsOneWidget);
-    expect(readout('camera-path-around', '11'), findsOneWidget);
+    expect(readout('$of-tick-every', '2'), findsOneWidget);
+    expect(readout('$of-around', '11'), findsOneWidget);
 
-    await type(tester, 'camera-path-tick-every', '6');
-    expect(CameraPathSettings.settings.value.tickEvery, 6);
-    await type(tester, 'camera-path-around', '0');
-    expect(CameraPathSettings.settings.value.around, 1);
+    await type(tester, '$of-tick-every', '6');
+    expect(live.value.tickEvery, 6);
+    await type(tester, '$of-around', '0');
+    expect(live.value.around, 1);
 
-    await type(tester, 'camera-path-tick-every', '1');
-    await tap(tester, 'camera-path-tick-every-step-down');
-    expect(CameraPathSettings.settings.value.tickEvery, 1);
+    await type(tester, '$of-tick-every', '1');
+    await tap(tester, '$of-tick-every-step-down');
+    expect(live.value.tickEvery, 1);
   });
 
   // As the end line's row reads its length under the rulers' seconds
@@ -148,10 +178,10 @@ void main() {
     final ruler = ValueNotifier(FrameRulerView.secondsPlusFrames);
     await open(tester, ruler: ruler);
     for (final (box, text) in [
-      ('camera-path-around-seconds', '0'),
-      ('camera-path-around-koma', '12'),
-      ('camera-path-tick-every-seconds', '0'),
-      ('camera-path-tick-every-koma', '1'),
+      ('$of-around-seconds', '0'),
+      ('$of-around-koma', '12'),
+      ('$of-tick-every-seconds', '0'),
+      ('$of-tick-every-koma', '1'),
     ]) {
       expect(
         find.descendant(
@@ -162,26 +192,26 @@ void main() {
         reason: box,
       );
     }
-    expect(readout('camera-path-around', '+'), findsOneWidget);
+    expect(readout('$of-around', '+'), findsOneWidget);
 
-    await tap(tester, 'camera-path-around-seconds-step-up');
-    expect(CameraPathSettings.settings.value.around, 36);
-    await type(tester, 'camera-path-around-koma', '30');
-    expect(CameraPathSettings.settings.value.around, 54);
-    await type(tester, 'camera-path-around-seconds', '0');
-    expect(CameraPathSettings.settings.value.around, 6);
-    await type(tester, 'camera-path-tick-every-koma', '0');
+    await tap(tester, '$of-around-seconds-step-up');
+    expect(live.value.around, 36);
+    await type(tester, '$of-around-koma', '30');
+    expect(live.value.around, 54);
+    await type(tester, '$of-around-seconds', '0');
+    expect(live.value.around, 6);
+    await type(tester, '$of-tick-every-koma', '0');
     expect(
-      CameraPathSettings.settings.value.tickEvery,
+      live.value.tickEvery,
       1,
       reason: 'one at least',
     );
 
     ruler.value = FrameRulerView.frames;
     await tester.pump();
-    expect(readout('camera-path-around', '6'), findsOneWidget);
+    expect(readout('$of-around', '6'), findsOneWidget);
     expect(
-      find.byKey(const ValueKey<String>('camera-path-around-koma')),
+      find.byKey(ValueKey<String>('$of-around-koma')),
       findsNothing,
     );
   });
@@ -189,11 +219,11 @@ void main() {
   testWidgets('a list left open writes from the value as it is at the '
       'press, never the one it opened on', (tester) async {
     final written = await open(tester);
-    CameraPathSettings.settings.value = const CameraPathSettings(
+    live.value = const CameraPathSettings(
       range: CameraPathRange.aroundPlayhead,
     );
     await tester.pump();
-    await tap(tester, 'camera-path-show-off');
+    await tap(tester, '$of-show-off');
     expect(
       written.single,
       const CameraPathSettings(

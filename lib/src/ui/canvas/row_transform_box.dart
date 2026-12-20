@@ -132,7 +132,7 @@ enum RowBoxPresses {
 /// each grab drives the ONE value it names: the inside the position, a
 /// handle the scale, outside the rotation, the cross the anchor point (R5
 /// #10, 「잡은 것만」). A box offers what its value can take: a grab with no
-/// landing is not on it ([move], [scale], [turn], [cross]).
+/// landing is not on it ([move], [scale], [turn], [crosses]).
 ///
 /// The box turns and scales about [TransformPose.center] — where the pose
 /// puts its anchor, by construction. What its handles are is its scale's
@@ -154,7 +154,7 @@ class RowTransformBox extends StatefulWidget {
     this.turn,
     this.turnSpace,
     this.stage,
-    this.cross,
+    this.crosses = const [],
     this.outline = const [],
     this.points = const [],
     this.tangents = const [],
@@ -218,19 +218,19 @@ class RowTransformBox extends StatefulWidget {
   /// A press the box did not take went down — what lies under it has it.
   final ValueChanged<PointerDownEvent>? onPressedPast;
 
-  /// The cross: where it stands on the canvas ([at]), the point a drag
-  /// carries ([value], moved by the drag's travel), and where that lands.
+  /// The crosses, in the order they are drawn: where each stands on the
+  /// canvas (`at`), the point a drag carries (`value`, moved by the drag's
+  /// travel), and where that lands. A row's box wears its anchor's alone; an
+  /// effect's, one for each of its points shown.
   ///
   /// Two points and not one: a layer's cross stands where its anchor LANDS
   /// — the centre the box turns about, After Effects' mark — while a drag
   /// carries the anchor's own VALUE, which keys alone and moves the picture
   /// (F-222-box-Q3).
-  final ({
-    CanvasPoint at,
-    CanvasPoint value,
-    RowBoxLanding<CanvasPoint> landing,
-  })?
-  cross;
+  final List<
+    ({CanvasPoint at, CanvasPoint value, RowBoxLanding<CanvasPoint> landing})
+  >
+  crosses;
 
   /// The line of the shape the box frames, corner by corner on the canvas
   /// and closed — a mask's. Empty for a box about a picture.
@@ -256,7 +256,10 @@ class _RowTransformBoxState extends State<RowTransformBox> {
   /// mid-drag, and measuring against it would count every move twice.
   BoxPress? _grab;
   TransformPose? _start;
-  CanvasPoint? _crossStart;
+
+  /// Which of [RowTransformBox.crosses] the grab took, and the value it
+  /// stood at.
+  ({int index, CanvasPoint value})? _crossStart;
   RowBoxKnob? _knobStart;
   Offset _press = Offset.zero;
 
@@ -330,12 +333,10 @@ class _RowTransformBoxState extends State<RowTransformBox> {
     };
   }
 
-  Offset? get _crossOnScreen {
-    final cross = widget.cross;
-    return cross == null
-        ? null
-        : widget.viewport.canvasToViewportOffset(cross.at);
-  }
+  List<Offset> get _crossesOnScreen => [
+    for (final cross in widget.crosses)
+      widget.viewport.canvasToViewportOffset(cross.at),
+  ];
 
   List<BoxTangentChrome> get _screenTangents {
     final viewport = widget.viewport;
@@ -363,7 +364,7 @@ class _RowTransformBoxState extends State<RowTransformBox> {
 
   BoxPressHit? _pressAt(Offset local) => boxPressAt(
     local,
-    anchor: _crossOnScreen,
+    crosses: _crossesOnScreen,
     handles: _screenHandles,
     tangents: [
       for (final knob in _knobs)
@@ -409,7 +410,13 @@ class _RowTransformBoxState extends State<RowTransformBox> {
     _grabbedHandle = (hit?.handle ?? -1) - widget.points.length;
     _startCorners = widget.corners;
     _start = pose;
-    _crossStart = widget.cross?.value;
+    _crossStart = switch (hit) {
+      (press: BoxPress.anchor, :final handle) => (
+        index: handle,
+        value: widget.crosses[handle].value,
+      ),
+      _ => null,
+    };
     _knobStart = switch (hit) {
       (press: BoxPress.tangent, :final handle) => _knobs[handle],
       (press: BoxPress.handle, :final handle) when _grabbedHandle < 0 =>
@@ -504,7 +511,8 @@ class _RowTransformBoxState extends State<RowTransformBox> {
           from: start.rotationDegrees,
         );
       case BoxPress.anchor:
-        _carry(widget.cross!.landing, _crossStart!, local);
+        final (:index, :value) = _crossStart!;
+        _carry(widget.crosses[index].landing, value, local);
     }
   }
 
@@ -773,8 +781,9 @@ class _RowTransformBoxState extends State<RowTransformBox> {
                 chrome: (
                   box: widget.outlined ? corners : const [],
                   handles: _screenHandles,
-                  anchor: _crossOnScreen,
+                  anchor: null,
                 ),
+                crosses: _crossesOnScreen,
                 outline: [
                   for (final at in widget.outline)
                     widget.viewport.canvasToViewportOffset(at),
@@ -854,6 +863,7 @@ class _BoxPanGestureRecognizer extends OwningPanGestureRecognizer {
 class _RowBoxPainter extends CustomPainter with RepaintOnProps {
   _RowBoxPainter({
     required this.chrome,
+    required this.crosses,
     required this.outline,
     required this.tangents,
     required this.color,
@@ -861,6 +871,7 @@ class _RowBoxPainter extends CustomPainter with RepaintOnProps {
   }) : super(repaint: underHand);
 
   final SelectionTransformChrome chrome;
+  final List<Offset> crosses;
   final List<Offset> outline;
   final List<BoxTangentChrome> tangents;
   final Color color;
@@ -890,12 +901,19 @@ class _RowBoxPainter extends CustomPainter with RepaintOnProps {
       color: color,
       underHand: hand?.press == BoxPress.handle ? hand!.handle : null,
     );
+    for (final cross in crosses) {
+      paintBoxChrome(
+        canvas,
+        (box: const [], handles: const [], anchor: cross),
+        color: color,
+      );
+    }
   }
 
   @override
   Object get props => (
     color,
-    chrome.anchor,
+    ByList(crosses),
     ByList(chrome.box),
     ByList(chrome.handles),
     ByList(outline),

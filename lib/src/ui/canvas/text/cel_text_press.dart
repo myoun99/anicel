@@ -182,7 +182,7 @@ CelTextPress? _pressOnBox(_Pressed pressed, CelTextSession session) {
   final cross = celTextCrossOf(scene.tool, layout);
   final hit = boxPressAt(
     event.localPosition,
-    anchor: scene.stage.onPanel(cross),
+    crosses: [scene.stage.onPanel(cross)],
     handles: [
       for (final handle in celTextHandlesOf(layout))
         scene.stage.onPanel(handle),

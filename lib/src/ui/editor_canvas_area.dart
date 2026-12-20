@@ -16,7 +16,7 @@ import '../services/cel_numbered_row.dart' show celNumberLettersOf;
 import 'text/cel_number_paint.dart' show celNumberBox;
 import 'timeline/effect_lane_editing.dart' show maskKeyedAt;
 import 'timeline/effect_lane_policy.dart'
-    show effectBoxedOn, effectLaneId;
+    show effectBoxedOn, effectLaneId, parseEffectLaneId;
 import '../models/camera_path_settings.dart';
 import '../models/camera_pose.dart';
 import '../models/canvas_size.dart';
@@ -151,8 +151,7 @@ import '../models/transform_track.dart'
         TransformTrack,
         transformPathLaneOf,
         transformPropertyOfLaneId,
-        uniformScale,
-        walksAPath;
+        uniformScale;
 import '../models/transition_geometry.dart' show TransitionVeil;
 import '../models/timeline_row_address.dart'
     show LaneRowAddress, TimelineRowAddress;
@@ -163,6 +162,8 @@ import 'timeline/transform_lane_editing.dart';
 import 'effective_device_pixel_ratio.dart';
 import 'timeline/transform_lane_policy.dart'
     show CanvasManipulator, canvasManipulatorsForLane;
+import 'timeline/canvas_path_lanes.dart'
+    show canvasPathLanesOn, transformKeysOfLane;
 import 'timeline/reference_lane_policy.dart' show laneIsReference;
 import 'session/editing_canvas.dart' show StrokeRefusal;
 import 'shiage/shiage_cels.dart';
@@ -203,17 +204,17 @@ typedef _RowPicture = ({Rect? drawn, Rect space});
 typedef _TrackEdit =
     TransformTrack Function(TransformTrack track, int frameIndex);
 
-/// How an effect's box hands what a handle's drag makes of the lane's keys
-/// to the lane ([_EditorCanvasAreaState._effectBox]) — one for every handle
-/// of whichever box the effect declares.
-typedef _EffectLanding =
+/// How what a handle's drag makes of a lane's keys is handed to the lane
+/// ([_EditorCanvasAreaState._landingsOn]) — one for every handle that drives
+/// it, of a box or of a path.
+typedef _LaneLanding =
     RowBoxLanding<T> Function<T>(
       _TrackEdit Function(T value) editOf, {
       required String description,
     });
 
 /// How a mask's box hands what a handle's drag makes of the mask to its
-/// lanes ([_EditorCanvasAreaState._maskBox]) — [_EffectLanding]'s of a whole
+/// lanes ([_EditorCanvasAreaState._maskBox]) — [_LaneLanding]'s of a whole
 /// effect.
 typedef _MaskLanding =
     RowBoxLanding<T> Function<T>(
@@ -221,15 +222,20 @@ typedef _MaskLanding =
       required String description,
     });
 
-/// A row's [lane] — its transform [property] — whose keys walk a path, as
-/// the canvas shows it: its frames [axisOffset] ahead of the cut's, its
-/// points shown through [space].
+/// A row's [lane] — [property] of the transform's keys it is kept in —
+/// whose keys walk a path, as the canvas shows it: its frames [axisOffset]
+/// ahead of the cut's, its points shown through [space], and its handles'
+/// drags landing by [landing].
 typedef _PathShown = ({
   TransformPropertyId property,
   PropertyTrack<CanvasPoint> lane,
   int axisOffset,
   _ShownSpace space,
+  _LaneLanding landing,
 });
+
+/// A path of the active row, and what it is drawn and bent from.
+typedef _RowPath = ({String laneId, CameraPath path, _PathShown shown});
 
 /// The backdrop's share of the editing canvas over the live cut once the
 /// O.L's other cuts are laid above it: the live cut keeps [cutFadeOpacity],
@@ -1186,22 +1192,41 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     return _positionSpaceOf(session, layer).placement?.compose(own) ?? own;
   }
 
-  /// Where a value of [layer]'s lane [property] — one whose keys walk a
+  /// Where a value of [layer]'s lane [laneId] — one whose keys walk a
   /// path — shows on the canvas, and back: a position where the row's
   /// position shows ([_positionSpaceOf]); an anchor point on the row's
   /// picture as it stands now ([_picturePlacementOf]), where After Effects
   /// draws an anchor's path in the layer panel — on the layer's own
   /// picture (anchor-walks-a-path-Q1 A, 유저 2026-10-13 「A로 가자」: 「그
   /// 행의 그림 위에 — 그림과 같이 움직인다」). The anchor where it stands now
-  /// lands on the position, so the cross is always on its path.
+  /// lands on the position, so the cross is always on its path. A reference
+  /// fx's and an effect's, where their box shows them ([_referenceSpaceOf],
+  /// [_effectSpaceOf]).
   _ShownSpace _pathSpaceOf(
     EditorSessionManager session,
     Layer layer,
-    TransformPropertyId property,
+    String laneId,
     CanvasSize canvasSize,
-  ) => property == TransformPropertyId.anchorPoint
+  ) => parseEffectLaneId(laneId) != null
+      ? _effectSpaceOf(session, layer.id)
+      : laneIsReference(laneId)
+      ? _referenceSpaceOf(session, layer.id)
+      : transformPropertyOfLaneId(laneId) == TransformPropertyId.anchorPoint
       ? _shownThrough(_picturePlacementOf(session, layer, canvasSize))
       : _positionSpaceOf(session, layer);
+
+  /// Where the file reference row [rowId] shows stands its picture.
+  static _ShownSpace _referenceSpaceOf(
+    EditorSessionManager session,
+    LayerId rowId,
+  ) => _shownThrough(session.frameVerbs.layerReferenceSpace(rowId));
+
+  /// Where the paper of row [rowId] is laid — what an effect of it stands
+  /// its picture, its shape and its points on.
+  static _ShownSpace _effectSpaceOf(
+    EditorSessionManager session,
+    LayerId rowId,
+  ) => _shownThrough(session.frameVerbs.layerCanvasPoseSample(rowId));
 
   /// [layer] as the canvas shows it — the drag in flight on it, if one is
   /// (F-195, canvas-follows-block-moves), so a handle stands where the
@@ -1210,55 +1235,101 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       timelineDragPreviewLayerFor(session.dragPreview.value, layer.id) ??
       layer;
 
-  /// [layer]'s lane [property] — one whose keys walk a path ([walksAPath])
-  /// — of the row as the canvas shows it and where its values come from
-  /// ([LaneVerbs.laneValueSourceAt]: a track-SE row's is the track's), and
-  /// how far that lane's frames run ahead of the cut's
+  /// The paths of the active row the canvas shows — of every lane the one
+  /// stood on says ([_HostFrame.pathLanes]) — as [_rowPathOf] finds each.
+  List<_RowPath> _rowPaths(_HostFrame frame, CanvasSize canvasSize) {
+    final lanes = frame.pathLanes;
+    _pathsKept.removeWhere((laneId, _) => !lanes.contains(laneId));
+    return [
+      for (final laneId in lanes)
+        ?_rowPathOf(frame.session, frame.activeLayer!, laneId, canvasSize),
+    ];
+  }
+
+  /// The path [layer]'s lane [laneId] walks ([CameraPath.ofLane]) — of the
+  /// row as the canvas shows it and where its values come from
+  /// ([LaneVerbs.laneValueSourceAt]: a track-SE row's is the track's), that
+  /// lane's frames running ahead of the cut's by as much as the row's do
   /// ([EditorSessionManager.rowAxisOffset]). Null for a lane that walks
   /// none.
-  static ({PropertyTrack<CanvasPoint> lane, int axisOffset})? _pathLaneOf(
+  _RowPath? _rowPathOf(
     EditorSessionManager session,
     Layer layer,
-    TransformPropertyId property,
+    String laneId,
+    CanvasSize canvasSize,
   ) {
     final source = session.laneVerbs.laneValueSourceAt(
       _shownRow(session, layer),
       session.currentFrameIndex,
     );
-    final lane = transformPathLaneOf(source.layer.transformTrack, property);
-    return lane == null
+    final kept = transformKeysOfLane(source.layer, laneId);
+    final property = kept == null ? null : transformPropertyOfLaneId(kept.lane);
+    final lane = property == null
         ? null
-        : (lane: lane, axisOffset: session.rowAxisOffset(layer.id));
-  }
-
-  /// The path [layer]'s lane [property] walks ([CameraPath.ofLane]) — built
-  /// again only for another lane: its points between keys are read as the
-  /// canvas asks for them, and kept while it asks again at every step of a
-  /// scrub.
-  CameraPath? _rowPathOf(
-    EditorSessionManager session,
-    Layer layer,
-    TransformPropertyId property,
-  ) {
-    final shown = _pathLaneOf(session, layer, property);
-    if (shown == null) {
+        : transformPathLaneOf(kept!.keys, property);
+    if (lane == null) {
       return null;
     }
-    final (:lane, :axisOffset) = shown;
-    if (_rowPathMemo case (
-      lane: final memoLane,
-      axisOffset: final memoOffset,
+    final axisOffset = session.rowAxisOffset(layer.id);
+    final path = _pathKept(laneId, lane, axisOffset);
+    return path == null
+        ? null
+        : (
+            laneId: laneId,
+            path: path,
+            shown: (
+              property: property!,
+              lane: lane,
+              axisOffset: axisOffset,
+              space: _pathSpaceOf(session, layer, laneId, canvasSize),
+              landing: _landingsOn(session, layer.id, laneId),
+            ),
+          );
+  }
+
+  /// The path [lane], shown as [laneId], walks — built again only for
+  /// another lane: its points between keys are read as the canvas asks for
+  /// them, and kept while it asks again at every step of a scrub.
+  CameraPath? _pathKept(
+    String laneId,
+    PropertyTrack<CanvasPoint> lane,
+    int axisOffset,
+  ) {
+    if (_pathsKept[laneId] case (
+      lane: final keptLane,
+      axisOffset: final keptOffset,
       :final path,
-    ) when identical(memoLane, lane) && memoOffset == axisOffset) {
+    ) when identical(keptLane, lane) && keptOffset == axisOffset) {
       return path;
     }
     final path = CameraPath.ofLane(lane, axisOffset: axisOffset);
-    _rowPathMemo = (lane: lane, axisOffset: axisOffset, path: path);
+    _pathsKept[laneId] = (lane: lane, axisOffset: axisOffset, path: path);
     return path;
   }
 
-  ({PropertyTrack<CanvasPoint> lane, int axisOffset, CameraPath? path})?
-  _rowPathMemo;
+  /// [_pathKept]'s, by lane — of the lanes shown now alone ([_rowPaths]).
+  final Map<
+    String,
+    ({PropertyTrack<CanvasPoint> lane, int axisOffset, CameraPath? path})
+  >
+  _pathsKept = {};
+
+  /// How a handle's drag lands on lane [laneId] of row [rowId]: on an
+  /// effect's own keys, or on a transform's — the row's or its reference
+  /// fx's ([_handleLandings]).
+  _LaneLanding _landingsOn(
+    EditorSessionManager session,
+    LayerId rowId,
+    String laneId,
+  ) => parseEffectLaneId(laneId) != null
+      ? _effectLandings(session, rowId, laneId)
+      : <T>(editOf, {required description}) => _handleLandings<T>(
+          session,
+          rowId,
+          editOf,
+          description: description,
+          reference: laneIsReference(laneId),
+        );
 
   /// A canvas handle's ONE edit, landed two ways (F-195): shown while the
   /// handle moves, written when it lets go — and dropped when it is
@@ -1456,18 +1527,19 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       // it LANDS — the position, the centre the layer turns and scales about
       // — so the cross stands there, never apart from the box's pivot, and
       // stays with the position while the drag moves the picture under it.
-      cross: frame.crossGrabbable
-          ? (
-              at: pose.center,
-              value: parent.toCanvas(anchorPoint),
-              landing: _handleLandings<CanvasPoint>(
-                session,
-                activeLayer.id,
-                (dropped) => _anchoredAt(parent.fromCanvas(dropped)),
-                description: 'Anchor $name',
-              ),
-            )
-          : null,
+      crosses: [
+        if (frame.crossGrabbable)
+          (
+            at: pose.center,
+            value: parent.toCanvas(anchorPoint),
+            landing: _handleLandings<CanvasPoint>(
+              session,
+              activeLayer.id,
+              (dropped) => _anchoredAt(parent.fromCanvas(dropped)),
+              description: 'Anchor $name',
+            ),
+          ),
+      ],
       tangents: _rowPathTangents(frame, canvasSize),
     );
   }
@@ -1490,9 +1562,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     final row = _shownRow(session, frame.activeLayer!);
     final reference = row.mediaReference!;
     final pose = reference.poseAt(session.currentFrameIndex);
-    final space = _shownThrough(
-      session.frameVerbs.layerReferenceSpace(row.id),
-    );
+    final space = _referenceSpaceOf(session, row.id);
     final name = row.name;
     return RowTransformBox(
       corners: _referenceBoxCorners(
@@ -1529,10 +1599,11 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         description: 'Rotate $name reference',
         reference: true,
       ),
+      tangents: _rowPathTangents(frame, canvasSize),
     );
   }
 
-  /// The box an effect declares while the lane [_HostFrame.effectBox]
+  /// The box an effect declares while the lane [_HostFrame.effectBoxLane]
   /// names is stood on ([effectBoxedOn]) — over the picture it draws
   /// ([_effectPictureBox]), a mask's shape ([_maskBox]) or a point's cross
   /// ([_effectPointBox]) — on the
@@ -1551,16 +1622,11 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       session.currentFrameIndex,
     );
     final row = at.layer;
-    final (:effect, :lane) = frame.effectBox!;
-    final laneId = effectLaneId(effect.id, lane);
-    final boxed = effectBoxedOn(row.effects, laneId);
+    final boxed = effectBoxedOn(row.effects, frame.effectBoxLane);
     if (boxed == null) {
       return const SizedBox.shrink();
     }
-    final landing = _effectLandings(session, row.id, laneId);
-    final space = _shownThrough(
-      session.frameVerbs.layerCanvasPoseSample(row.id),
-    );
+    final space = _effectSpaceOf(session, row.id);
     final resolved = sampleLayerEffectAt(
       boxed.effect,
       frameIndex: at.frame,
@@ -1573,7 +1639,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         frame,
         viewport,
         canvasSize,
-        row: row,
+        landing: _maskLandings(session, row.id, boxed.effect.id),
         mask: resolved,
         space: space,
         name: name,
@@ -1588,23 +1654,33 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
             number: resolved,
             space: space,
             name: name,
-            landing: landing,
+            landing: _effectLandings(
+              session,
+              row.id,
+              effectLaneId(boxed.effect.id, boxed.lanes.single),
+            ),
           )
         : _effectPointBox(
             frame,
             viewport,
             canvasSize,
-            point: effectPointOnPaper(resolved.points[lane], canvasSize),
+            row: row,
+            points: {
+              for (final lane in boxed.lanes)
+                effectLaneId(boxed.effect.id, lane): effectPointOnPaper(
+                  resolved.points[lane],
+                  canvasSize,
+                ),
+            },
             space: space,
             name: name,
-            landing: landing,
           );
   }
 
   /// What a handle's drag makes of the keys of effect lane [laneId] of row
   /// [layerId]: shown while it moves, written once it lets go
   /// ([_landedThrough]).
-  _EffectLanding _effectLandings(
+  _LaneLanding _effectLandings(
     EditorSessionManager session,
     LayerId layerId,
     String laneId,
@@ -1638,7 +1714,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     required ResolvedLayerEffect number,
     required _ShownSpace space,
     required String name,
-    required _EffectLanding landing,
+    required _LaneLanding landing,
   }) {
     final session = frame.session;
     final letters = celNumberLettersOf(
@@ -1670,6 +1746,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       scale: RowBoxTwoScales(
         landing<CanvasPoint>(_scaledTo, description: 'Scale $name'),
       ),
+      tangents: _rowPathTangents(frame, canvasSize),
     );
   }
 
@@ -1684,13 +1761,12 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     _HostFrame frame,
     CanvasViewport viewport,
     CanvasSize canvasSize, {
-    required Layer row,
+    required _MaskLanding landing,
     required ResolvedLayerEffect mask,
     required _ShownSpace space,
     required String name,
   }) {
     final session = frame.session;
-    final landing = _maskLandings(session, row.id, frame.effectBox!.effect.id);
     final outline = masksOf(
       [mask],
       paper:
@@ -1742,7 +1818,8 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         (mask, frame, degrees) => maskKeyedAt(mask, frame, rotation: degrees),
         description: 'Rotate $name',
       ),
-      cross: (at: center, value: center, landing: move),
+      crosses: [(at: center, value: center, landing: move)],
+      tangents: _rowPathTangents(frame, canvasSize),
     );
   }
 
@@ -1823,39 +1900,43 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     );
   }
 
-  /// A point's cross (I-132-Q12 b) — a radial blur's centre — while its
-  /// lane or its effect's header is stood on ([effectBoxedOn]): the cross a
-  /// row's anchor point is placed with, where the canvas shows [point] — on
-  /// the row's paper, laid where the row is — and a drag keys the point
-  /// where it lets go, as Position's key is laid ([_movedTo]).
+  /// The crosses of an effect's [points], by lane (I-132-Q12 b) — a radial
+  /// blur's centre — while a point's lane or its effect's header is stood on
+  /// ([effectBoxedOn]): the cross a row's anchor point is placed with, where
+  /// the canvas shows each — on the row's paper, laid where the row is — and
+  /// a drag keys the point where it lets go, as Position's key is laid
+  /// ([_movedTo]).
   Widget _effectPointBox(
     _HostFrame frame,
     CanvasViewport viewport,
     CanvasSize canvasSize, {
-    required CanvasPoint point,
+    required Layer row,
+    required Map<String, CanvasPoint> points,
     required _ShownSpace space,
     required String name,
-    required _EffectLanding landing,
   }) {
     final session = frame.session;
-    final shown = space.toCanvas(point);
     return RowTransformBox(
       // A point frames nothing: the cross alone, as a row's anchor stands
       // over a row with nothing drawn.
       corners: const [],
-      pose: TransformPose(center: shown),
+      pose: TransformPose(center: space.toCanvas(points.values.first)),
       pasteboard: session.pasteboardOf(canvasSize),
       viewport: viewport,
       presses: frame.boxPresses,
       onCancelled: session.laneVerbs.endLaneEditPreview,
-      cross: (
-        at: shown,
-        value: shown,
-        landing: landing<CanvasPoint>(
-          (dropped) => _movedTo(space.fromCanvas(dropped)),
-          description: 'Move $name',
-        ),
-      ),
+      crosses: [
+        for (final MapEntry(key: laneId, value: point) in points.entries)
+          (
+            at: space.toCanvas(point),
+            value: space.toCanvas(point),
+            landing: _effectLandings(session, row.id, laneId)<CanvasPoint>(
+              (dropped) => _movedTo(space.fromCanvas(dropped)),
+              description: 'Move $name',
+            ),
+          ),
+      ],
+      tangents: _rowPathTangents(frame, canvasSize),
     );
   }
 
@@ -2005,48 +2086,34 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     }
     return _pathTangents(
       session,
-      cameraRowId,
       (
         property: TransformPropertyId.position,
         lane: track.position,
         axisOffset: 0,
         space: _shownThrough(null),
+        landing: _landingsOn(session, cameraRowId, 'position'),
       ),
+      settings: CameraPathSettings.settings.value,
       description: 'Bend camera path',
     );
   }
 
-  /// The handles of the active layer's curved keys on the path of the lane
-  /// it stands on ([_pathTangents]: I-89-Q9), while that path is drawn
-  /// ([_rowPath]) — where that lane's values show ([_pathSpaceOf]).
+  /// The handles of the active row's curved keys on every path of it the
+  /// canvas shows ([_rowPaths]), in the order the paths are drawn — where
+  /// each lane's values show ([_pathSpaceOf]), over the frames the fx's
+  /// path settings say ([CameraPathSettings.ofFx]).
   List<RowBoxTangent> _rowPathTangents(
     _HostFrame frame,
     CanvasSize canvasSize,
-  ) {
-    final session = frame.session;
-    final layer = frame.activeLayer!;
-    final property = frame.pathLane;
-    final shown = property == null
-        ? null
-        : _pathLaneOf(session, layer, property);
-    if (property == null ||
-        shown == null ||
-        _rowPathOf(session, layer, property) == null) {
-      return const [];
-    }
-    final (:lane, :axisOffset) = shown;
-    return _pathTangents(
-      session,
-      layer.id,
-      (
-        property: property,
-        lane: lane,
-        axisOffset: axisOffset,
-        space: _pathSpaceOf(session, layer, property, canvasSize),
+  ) => [
+    for (final (laneId: _, path: _, :shown) in _rowPaths(frame, canvasSize))
+      ..._pathTangents(
+        frame.session,
+        shown,
+        settings: CameraPathSettings.ofFx.value,
+        description: 'Bend ${frame.activeLayer!.name} path',
       ),
-      description: 'Bend ${layer.name} path',
-    );
-  }
+  ];
 
   /// The handles of a row's curved keys on the path its [path]'s lane
   /// walks (I-89 ④): drawn wherever it is, in space and in space and time
@@ -2056,17 +2123,18 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// over the frames it is drawn for, each tangent carried bending its key
   /// — one undo where it is let go — where the canvas shows the lane's
   /// values (a camera's position is on it already).
+  ///
+  /// [settings]: the camera's, or the fx's.
   List<RowBoxTangent> _pathTangents(
     EditorSessionManager session,
-    LayerId rowId,
     _PathShown path, {
+    required CameraPathSettings settings,
     required String description,
   }) {
-    final settings = CameraPathSettings.settings.value;
     if (settings.show == CameraPathShow.off) {
       return const [];
     }
-    final (:property, :lane, :axisOffset, space: shown) = path;
+    final (:property, :lane, :axisOffset, space: shown, :landing) = path;
     final (:from, :to) = settings.framesShownAt(session.currentFrameIndex);
     RowBoxKnob? knobOf(KeyPathKnob knob, {required bool ahead}) {
       final end = ahead ? knob.ahead : knob.behind;
@@ -2075,9 +2143,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       }
       return (
         at: shown.toCanvas(end),
-        landing: _handleLandings<CanvasPoint>(
-          session,
-          rowId,
+        landing: landing<CanvasPoint>(
           (carried) => (track, _) {
             final reached = shown.fromCanvas(carried);
             return transformTrackWithPathHandle(
@@ -2160,43 +2226,40 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     ),
   );
 
-  /// The path the active layer's lane [property] walks — its position's
-  /// (I-89-Q9, 유저 2026-10-12 「같은 코드로 레이어 위치 레인에도」) or its
-  /// anchor point's (anchor-walks-a-path-Q1 A) — by the camera's path's
-  /// code, a point where the camera has its frame, drawn standing on that
-  /// lane, where the box that moves its keys is: as the canvas's camera
-  /// path settings say, in time as well, and laid where the lane's values
-  /// show ([_pathSpaceOf]).
-  Positioned _rowPath(
+  /// The paths of the active row ([_rowPaths]) — a position's (I-89-Q9,
+  /// 유저 2026-10-12 「같은 코드로 레이어 위치 레인에도」), an anchor point's
+  /// (anchor-walks-a-path-Q1 A), an effect's point's — by the camera's
+  /// path's code, a point where the camera has its frame, drawn standing on
+  /// the lane or its header, where the box that moves its keys is: in time
+  /// as well, and laid where the lane's values show ([_pathSpaceOf]).
+  ///
+  /// 🗣️every-path-is-bent-where-its-key-stands (유저 2026-12-20): as the
+  /// FX's path settings say ([CameraPathSettings.ofFx]), and no longer the
+  /// camera's — 「그건 카메라행이니까 카메라 행 전용버튼이야. 그거랑
+  /// 연관지으려는 이유가 뭐야?」.
+  Positioned _rowPathsOver(
     _HostFrame frame,
-    TransformPropertyId property,
     CanvasViewport viewport,
     CanvasSize canvasSize,
   ) => Positioned.fill(
     child: ValueListenableBuilder<CameraPathSettings>(
-      valueListenable: CameraPathSettings.settings,
-      builder: (context, settings, _) {
-        final session = frame.session;
-        final layer = frame.activeLayer!;
-        final path = settings.show == CameraPathShow.off
-            ? null
-            : _rowPathOf(session, layer, property);
-        return path == null
-            ? const SizedBox.shrink()
-            : CameraPathOverlay(
+      valueListenable: CameraPathSettings.ofFx,
+      builder: (context, settings, _) => Stack(
+        fit: StackFit.expand,
+        children: [
+          if (settings.show != CameraPathShow.off)
+            for (final (:laneId, :path, :shown) in _rowPaths(frame, canvasSize))
+              CameraPathOverlay(
+                key: ValueKey<String>(laneId),
                 path: path,
-                playhead: session.currentFrameIndex,
+                playhead: frame.session.currentFrameIndex,
                 settings: settings,
                 viewport: viewport,
                 standing: true,
-                toCanvas: _pathSpaceOf(
-                  session,
-                  layer,
-                  property,
-                  canvasSize,
-                ).toCanvas,
-              );
-      },
+                toCanvas: shown.space.toCanvas,
+              ),
+        ],
+      ),
     ),
   );
 

@@ -87,9 +87,10 @@ void main() {
         : null,
     turn: turns == null ? null : into(turns),
     turnSpace: turnSpace,
-    cross: anchors == null
-        ? null
-        : (at: anchor, value: anchor, landing: into(anchors)),
+    crosses: [
+      if (anchors != null)
+        (at: anchor, value: anchor, landing: into(anchors)),
+    ],
     tangents: tangents,
   );
 
@@ -720,11 +721,13 @@ void main() {
         viewport: CanvasViewport(),
         presses: RowBoxPresses.viewport,
         onCancelled: () {},
-        cross: (
-          at: anchor,
-          value: CanvasPoint(x: 260, y: 150),
-          landing: into(anchors),
-        ),
+        crosses: [
+          (
+            at: anchor,
+            value: CanvasPoint(x: 260, y: 150),
+            landing: into(anchors),
+          ),
+        ],
       ),
     );
 

@@ -208,10 +208,10 @@ void main() {
 
     final box = boxOf(tester);
     expect(box.move, isNull, reason: '⛔premise: the lane declares the cross');
-    expect(box.cross, isNotNull, reason: '⛔premise: … and the cross alone');
+    expect(box.crosses, hasLength(1), reason: '⛔premise: … and the cross alone');
     expectCorners(box.corners, canvasCorners, 'the canvas stands in for it');
 
-    final grabbed = box.viewport.canvasToViewportOffset(box.cross!.at);
+    final grabbed = box.viewport.canvasToViewportOffset(box.crosses.single.at);
     const by = Offset(40, 0);
     final travel = travelOf(box, grabbed, by);
     final midway = await dragged(tester, grabbed, by);
@@ -261,7 +261,7 @@ void main() {
     s.standOnRow(const LaneRowAddress(row, 'anchor-point'));
     await tester.pump();
     final box = boxOf(tester);
-    expect(box.cross, isNotNull, reason: '⛔premise: the cross stands');
+    expect(box.crosses, hasLength(1), reason: '⛔premise: the cross stands');
     expect(box.corners, isEmpty, reason: 'the picture is what moves');
     await drain(tester);
   });

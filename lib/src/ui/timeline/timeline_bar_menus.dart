@@ -9,6 +9,8 @@ import '../../models/fx_preset.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_kind.dart';
 import '../../models/sound_preset.dart';
+import '../camera/camera_path_settings_rows.dart'
+    show PathSettingsHand, pathSettingsRows;
 import '../cut_command_group.dart';
 import '../dialogs/fx_preset_window.dart' show showFxPresetWindow;
 import '../dialogs/kept_preset_window.dart' show KeptPresetWindow;
@@ -228,6 +230,19 @@ class TimelineBarMenus {
         keyValue: 'fx-of-picture',
         label: AppText.strings.tlEffectsOfPicture,
         submenuBuilder: () => _pictureKinds(holder),
+      ),
+      // 🗣️every-path-is-bent-where-its-key-stands-Q2 (유저 2026-12-20): 「fx
+      // 버튼안에 fx설정버튼 넣는게 나으려나」 → 「그럼 추천대로」 — how the
+      // canvas shows the fx's paths, the app's own, so no row is asked.
+      const PanelFlyoutDivider(),
+      PanelFlyoutItem(
+        keyValue: 'fx-settings',
+        label: AppText.strings.fxSettings,
+        submenuBuilder: () => pathSettingsRows(
+          PathSettingsHand.ofFx(session.appSettings.setFxPathSettings),
+          rulerView: session.panelViews.rulerView,
+          countingBase: session.projectSettings.projectFrameRate.countingBase,
+        ),
       ),
     ];
   }

@@ -118,7 +118,7 @@ void main() {
       expect(box.move, isNotNull, reason: lane);
       expect(box.scale, isNotNull, reason: lane);
       expect(box.turn, isNull, reason: '「위치/비율 두개 키」 — no rotation');
-      expect(box.cross, isNull, reason: 'no anchor point');
+      expect(box.crosses, isEmpty, reason: 'no anchor point');
     }
 
     s.standOnRow(LaneRowAddress(row.id, effectLaneId(id, 'ink')));

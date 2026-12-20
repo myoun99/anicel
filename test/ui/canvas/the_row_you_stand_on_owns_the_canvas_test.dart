@@ -338,7 +338,7 @@ void main() {
       reason: 'the premise: the row moved',
     );
     expect(
-      moved.cross!.at,
+      moved.crosses.single.at,
       moved.pose.center,
       reason: 'the cross went with the position — AE\'s mark, never apart '
           'from the pivot',
@@ -347,8 +347,8 @@ void main() {
     final positionBefore = committedRow(session).transformTrack.position
         .keyAt(0)!
         .value;
-    final value = moved.cross!.value;
-    moved.cross!.landing.committed(CanvasPoint(x: value.x, y: value.y + 40));
+    final value = moved.crosses.single.value;
+    moved.crosses.single.landing.committed(CanvasPoint(x: value.x, y: value.y + 40));
     await pumpFrames(tester);
 
     final track = committedRow(session).transformTrack;
@@ -359,8 +359,8 @@ void main() {
       reason: 'and only the anchor — the position is untouched',
     );
     expect(
-      boxOf(tester).cross!.at,
-      moved.cross!.at,
+      boxOf(tester).crosses.single.at,
+      moved.crosses.single.at,
       reason: 'so the cross stays where the position is, and the picture '
           'moved under it',
     );

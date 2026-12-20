@@ -369,6 +369,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     cameraLookSettingsStore: _unlessTesting(AppCameraLookSettingsStore.new),
     frameCountSettingsStore: _unlessTesting(AppFrameCountSettingsStore.new),
     cameraPathSettingsStore: _unlessTesting(AppCameraPathSettingsStore.new),
+    fxPathSettingsStore: _unlessTesting(AppCameraPathSettingsStore.ofFx),
     pixelVerbSettingsStore: _unlessTesting(AppPixelVerbSettingsStore.new),
     sheetLayingSettingsStore: _unlessTesting(AppSheetLayingSettingsStore.new),
     layerColorSettingsStore: _unlessTesting(AppLayerColorSettingsStore.new),

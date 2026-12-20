@@ -200,6 +200,8 @@ void main() {
     'cameraPathAroundPlayhead': (s) => s.cameraPathAroundPlayhead,
     'cameraPathTickEvery': (s) => s.cameraPathTickEvery,
     'cameraPathAround': (s) => s.cameraPathAround,
+    'fxSettings': (s) => s.fxSettings,
+    'motionPath': (s) => s.motionPath,
     'convertLinkedCutTitle': (s) => s.convertLinkedCutTitle,
     'convertLinkedCutBodyTemplate': (s) => s.convertLinkedCutBodyTemplate,
     'convertLinkedCutTargetLabel': (s) => s.convertLinkedCutTargetLabel,

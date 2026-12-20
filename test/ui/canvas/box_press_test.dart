@@ -37,7 +37,7 @@ void main() {
 
   BoxPressHit? pressAt(Offset press, {bool turns = true}) => boxPressAt(
     press,
-    anchor: box.center,
+    crosses: [box.center],
     handles: handles,
     inside: box.contains,
     onStage: (_) => true,
@@ -80,12 +80,12 @@ void main() {
   });
 
   test('the cross is taken on the box its arms span', () {
-    expect(pressAt(box.center), (press: BoxPress.anchor, handle: -1));
+    expect(pressAt(box.center), (press: BoxPress.anchor, handle: 0));
     // The arms reach 7 from the centre; the corner of that box has no ink
     // in it and is still the cross — 유저: 「십자가크기의 박스」.
     expect(
       pressAt(box.center + const Offset(6, 6)),
-      (press: BoxPress.anchor, handle: -1),
+      (press: BoxPress.anchor, handle: 0),
     );
   });
 
@@ -108,13 +108,39 @@ void main() {
     expect(
       boxPressAt(
         box.topLeft,
-        anchor: box.topLeft,
+        crosses: [box.topLeft],
         handles: handles,
         inside: box.contains,
         onStage: (_) => true,
       ),
-      (press: BoxPress.anchor, handle: -1),
+      (press: BoxPress.anchor, handle: 0),
     );
+  });
+
+  test('of two crosses each is taken where it stands, and the last drawn '
+      'where they lie on one another', () {
+    BoxPressHit? pressOn(Offset press, List<Offset> crosses) => boxPressAt(
+      press,
+      crosses: crosses,
+      handles: const [],
+      inside: (_) => false,
+      onStage: (_) => false,
+    );
+    const one = Offset(40, 40);
+    const other = Offset(300, 40);
+    expect(pressOn(one, const [one, other]), (
+      press: BoxPress.anchor,
+      handle: 0,
+    ));
+    expect(pressOn(other, const [one, other]), (
+      press: BoxPress.anchor,
+      handle: 1,
+    ));
+    expect(pressOn(one, const [one, one]), (
+      press: BoxPress.anchor,
+      handle: 1,
+    ));
+    expect(pressOn(const Offset(170, 40), const [one, other]), isNull);
   });
 
   /// ⛔The other half, read off the PAINT: the pixels the chrome puts down
@@ -236,7 +262,7 @@ void main() {
 
     BoxPressHit? pressOn(Offset press, List<Offset> tangents) => boxPressAt(
       press,
-      anchor: box.center,
+      crosses: [box.center],
       handles: handles,
       tangents: tangents,
       inside: box.contains,
@@ -268,7 +294,7 @@ void main() {
       );
       expect(
         pressOn(box.center, [box.center]),
-        (press: BoxPress.anchor, handle: -1),
+        (press: BoxPress.anchor, handle: 0),
       );
       expect(
         pressOn(box.topLeft - const Offset(4, 4), [box.topLeft]),
