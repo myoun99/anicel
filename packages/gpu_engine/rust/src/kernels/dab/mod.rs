@@ -310,6 +310,13 @@ pub(crate) mod paper_mode {
     pub(crate) const HARD_MIX: u32 = 34;
     pub(crate) const CLIP_HEIGHT: u32 = 35;
     pub(crate) const HEIGHT: u32 = 36;
+    pub(crate) const PS_SUBTRACT: u32 = 37;
+    pub(crate) const PS_OVERLAY: u32 = 38;
+    pub(crate) const PS_DODGE: u32 = 39;
+    pub(crate) const PS_BURN: u32 = 40;
+    pub(crate) const PS_HARD_MIX: u32 = 41;
+    pub(crate) const PS_HEIGHT: u32 = 42;
+    pub(crate) const PS_LINEAR_HEIGHT: u32 = 43;
 }
 
 /// Whether a dab meets a paper by `id`: any other would be laid as a blend
@@ -323,7 +330,7 @@ fn meets_a_paper(id: u32) -> bool {
             | mode::COLOR_DODGE
             | mode::OVERLAY
             | mode::LINEAR_BURN
-            | paper_mode::NORMAL..=paper_mode::HEIGHT
+            | paper_mode::NORMAL..=paper_mode::PS_LINEAR_HEIGHT
     )
 }
 

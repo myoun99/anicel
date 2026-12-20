@@ -1218,8 +1218,11 @@ class _AntiAliasRow extends StatelessWidget {
 
 /// テクスチャの合成モード — how the paper meets the coverage
 /// ([BrushTextureMode]): Clip Studio's ten in its menu's order and words,
-/// and this app's own height after them. There only with a texture to meet,
-/// as the texture's sliders above it (F-478-Q2).
+/// this app's own height after them, and Photoshop's seven last, each said
+/// to be Photoshop's (🗣️유저 2026-12-20, card photoshops-ten-texture-modes-
+/// have-their-laws-Q1: 「메뉴 아래에 「(포토샵)」을 붙여 일곱을 더한다」).
+/// There only with a texture to meet, as the texture's sliders above it
+/// (F-478-Q2).
 ///
 /// A menu, as the dual mask's blend is ([_DualBlendRow]). ↩️Two segments
 /// while it had two answers.
@@ -1231,6 +1234,8 @@ class _TextureModeRow extends StatelessWidget {
 
   static String _labelFor(BrushTextureMode mode) {
     final (language, strings) = (AppText.language, AppText.strings);
+    String photoshops(BrushTextureMode named) =>
+        strings.brTextureModeOfPhotoshop(_labelFor(named));
     return switch (mode) {
       BrushTextureMode.normal => LayerBlendMode.normal.labelFor(language),
       BrushTextureMode.multiply => SeparableBlendMode.multiply.labelFor(
@@ -1251,6 +1256,22 @@ class _TextureModeRow extends StatelessWidget {
       BrushTextureMode.hardMix => SeparableBlendMode.hardMix.labelFor(language),
       BrushTextureMode.clipHeight => strings.brTextureModeHeight,
       BrushTextureMode.height => strings.brTextureModeGentleHeight,
+      BrushTextureMode.photoshopSubtract => photoshops(
+        BrushTextureMode.subtract,
+      ),
+      BrushTextureMode.photoshopOverlay => photoshops(BrushTextureMode.overlay),
+      BrushTextureMode.photoshopColorDodge => photoshops(
+        BrushTextureMode.colorDodge,
+      ),
+      BrushTextureMode.photoshopColorBurn => photoshops(
+        BrushTextureMode.colorBurn,
+      ),
+      BrushTextureMode.photoshopHardMix => photoshops(BrushTextureMode.hardMix),
+      BrushTextureMode.photoshopHeight => photoshops(
+        BrushTextureMode.clipHeight,
+      ),
+      BrushTextureMode.photoshopLinearHeight =>
+        strings.brTextureModeOfPhotoshop(strings.brTextureModeLinearHeight),
     };
   }
 

@@ -175,15 +175,21 @@ void main() {
   });
 
   group('the texture\'s Mode', () {
-    test('a Mode Clip Studio names too is read as its own', () async {
-      const alike = {
+    test('each is read as the way it was measured to lay, in silence — three '
+        'as Clip Studio\'s of the same law, seven as Photoshop\'s own', () async {
+      const measured = {
+        'Mltp': BrushTextureMode.multiply,
         'Drkn': BrushTextureMode.compare,
-        'Ovrl': BrushTextureMode.overlay,
-        'CDdg': BrushTextureMode.colorDodge,
-        'CBrn': BrushTextureMode.colorBurn,
-        'hardMix': BrushTextureMode.hardMix,
+        'linearBurn': BrushTextureMode.subtract,
+        'Sbtr': BrushTextureMode.photoshopSubtract,
+        'Ovrl': BrushTextureMode.photoshopOverlay,
+        'CDdg': BrushTextureMode.photoshopColorDodge,
+        'CBrn': BrushTextureMode.photoshopColorBurn,
+        'hardMix': BrushTextureMode.photoshopHardMix,
+        'Hght': BrushTextureMode.photoshopHeight,
+        'linearHeight': BrushTextureMode.photoshopLinearHeight,
       };
-      for (final MapEntry(key: name, value: mode) in alike.entries) {
+      for (final MapEntry(key: name, value: mode) in measured.entries) {
         final (:settings, :warnings) = await _read([
           ..._paper,
           _textureMode(name),
@@ -193,41 +199,19 @@ void main() {
       }
     });
 
-    // 🔜brush-fidelity-Q8: Photoshop's own samples take the words out, or
-    // turn the paper round.
-    test('Subtract and Height are too, and say they are not yet compared '
-        'with Photoshop', () async {
-      for (final (name, said, mode) in const [
-        ('Sbtr', 'Subtract', BrushTextureMode.subtract),
-        ('Hght', 'Height', BrushTextureMode.clipHeight),
-      ]) {
-        final (:settings, :warnings) = await _read([
-          ..._paper,
-          _textureMode(name),
-        ]);
-        expect(settings.textureMode, mode, reason: name);
-        expect(warnings.single, contains('at $said is laid as Clip Studio'));
-      }
-    });
-
-    test('Multiply, or no Mode at all, multiplies in silence', () async {
-      for (final items in [
-        [..._paper, _textureMode('Mltp')],
-        _paper,
-      ]) {
-        final (:settings, :warnings) = await _read(items);
-        expect(settings.textureMode, BrushTextureMode.multiply);
-        expect(warnings, isEmpty);
-      }
+    test('no Mode at all multiplies in silence', () async {
+      final (:settings, :warnings) = await _read(_paper);
+      expect(settings.textureMode, BrushTextureMode.multiply);
+      expect(warnings, isEmpty);
     });
 
     test('a Mode this app has not got multiplies, saying which', () async {
       final (:settings, :warnings) = await _read([
         ..._paper,
-        _textureMode('linearHeight'),
+        _textureMode('pinLight'),
       ]);
       expect(settings.textureMode, BrushTextureMode.multiply);
-      expect(warnings.single, contains('Linear Height'));
+      expect(warnings.single, contains('pinLight'));
     });
   });
 

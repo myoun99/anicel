@@ -1067,8 +1067,13 @@ import '../../tool/refactor/clone_scan.dart';
 /// lane over master (`7c14b9f39`), 69 — of them one gone, none added here:
 /// `_textureModeOf | _textureModeOf`, the pair the near copies tell of
 /// below.
+/// 69 → 70 (2026-12-21, photoshops-ways-of-a-paper). 🔬`clones.dart` on
+/// the lane over a-stroke-keeps-its-darkest-dab: that pair again —
+/// `_textureModeOf | _textureModeOf`: all ten of Photoshop's ways are
+/// measured, so its reader too is a table, as Clip Studio's is. ⛔Not
+/// merged, by the rule of three, as their comments say.
 void main() {
-  const ceiling = 69;
+  const ceiling = 70;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',
@@ -1618,8 +1623,15 @@ final _bodies = cloneBodies('lib');
 /// the app's own by number now, and Photoshop's say which of them were not
 /// compared, so the two are no more alike; both keep their ⛔SECOND
 /// comment, the law being one still.
+///
+/// 188 → 189 (2026-12-21, photoshops-ways-of-a-paper). 🔬`near_clones.dart
+/// --top 1000` on the lane over a-stroke-keeps-its-darkest-dab: that pair
+/// again (81%) — all ten of Photoshop's ways are measured, so its reader
+/// too is a table and a word for a mode it has not. ⛔Not merged, by the
+/// rule of three, as their comments say.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 188;
+
+  const ceiling = 189;
 
   test(
     'near-miss copies across bodies do not grow past their count',

@@ -230,6 +230,13 @@ int paperModeNativeId(BrushTextureMode mode) => switch (mode) {
   BrushTextureMode.hardMix => 34,
   BrushTextureMode.clipHeight => 35,
   BrushTextureMode.height => 36,
+  BrushTextureMode.photoshopSubtract => 37,
+  BrushTextureMode.photoshopOverlay => 38,
+  BrushTextureMode.photoshopColorDodge => 39,
+  BrushTextureMode.photoshopColorBurn => 40,
+  BrushTextureMode.photoshopHardMix => 41,
+  BrushTextureMode.photoshopHeight => 42,
+  BrushTextureMode.photoshopLinearHeight => 43,
 };
 
 /// The same fixed ids for the six that mix the three channels, which have

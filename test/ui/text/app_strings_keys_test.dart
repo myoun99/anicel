@@ -1179,6 +1179,7 @@ void main() {
     'brTextureModeOutline': (s) => s.brTextureModeOutline,
     'brTextureModeHeight': (s) => s.brTextureModeHeight,
     'brTextureModeGentleHeight': (s) => s.brTextureModeGentleHeight,
+    'brTextureModeLinearHeight': (s) => s.brTextureModeLinearHeight,
     'brFeather': (s) => s.brFeather,
     'brTolerance': (s) => s.brTolerance,
     'brGapClose': (s) => s.brGapClose,

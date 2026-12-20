@@ -2615,6 +2615,12 @@ enum AppStrings {
   String get brTextureModeOutline => _s('brTextureModeOutline');
   String get brTextureModeHeight => _s('brTextureModeHeight');
   String get brTextureModeGentleHeight => _s('brTextureModeGentleHeight');
+  String get brTextureModeLinearHeight => _s('brTextureModeLinearHeight');
+
+  /// A way of a paper that is Photoshop's, beside the one of the same
+  /// [name] that is Clip Studio's.
+  String brTextureModeOfPhotoshop(String name) =>
+      _s('brTextureModeOfPhotoshopTemplate').replaceAll('{name}', name);
   String get brEditGroup => _s('brEditGroup');
   String get brFolderIcon => _s('brFolderIcon');
   String get brFolderName => _s('brFolderName');
@@ -4468,6 +4474,8 @@ enum AppStrings {
     'brTextureModeOutline': 'Outline',
     'brTextureModeHeight': 'Height',
     'brTextureModeGentleHeight': 'Height (Gentle)',
+    'brTextureModeLinearHeight': 'Linear Height',
+    'brTextureModeOfPhotoshopTemplate': '{name} (Photoshop)',
     'brEditGroup': 'Edit group',
     'brFolderIcon': 'Folder icon',
     'brFolderName': 'Folder name',
@@ -6724,6 +6732,8 @@ enum AppStrings {
     'brTextureModeOutline': '輪郭',
     'brTextureModeHeight': '高さ',
     'brTextureModeGentleHeight': '高さ（ゆるやか）',
+    'brTextureModeLinearHeight': '高さ（リニア）',
+    'brTextureModeOfPhotoshopTemplate': '{name}（Photoshop）',
     'brEditGroup': 'グループを編集',
     'brFolderIcon': 'フォルダーのアイコン',
     'brFolderName': 'フォルダー名',
@@ -9123,6 +9133,8 @@ enum AppStrings {
     'brTextureModeOutline': '윤곽',
     'brTextureModeHeight': '높이',
     'brTextureModeGentleHeight': '높이 (완만)',
+    'brTextureModeLinearHeight': '선형 높이',
+    'brTextureModeOfPhotoshopTemplate': '{name} (포토샵)',
     'brEditGroup': '그룹 편집',
     'brFolderIcon': '폴더 아이콘',
     'brFolderName': '폴더 이름',
@@ -11695,6 +11707,8 @@ enum AppStrings {
     'brTextureModeOutline': 'Contour',
     'brTextureModeHeight': 'Hauteur',
     'brTextureModeGentleHeight': 'Hauteur (douce)',
+    'brTextureModeLinearHeight': 'Hauteur linéaire',
+    'brTextureModeOfPhotoshopTemplate': '{name} (Photoshop)',
     'brAddTipImage': 'Ajouter une pointe depuis une image',
     'brRenameTip': 'Renommer la pointe',
     'brDeleteTip': 'Supprimer la pointe',
@@ -14037,6 +14051,8 @@ enum AppStrings {
     'brTextureModeOutline': '轮廓',
     'brTextureModeHeight': '高度',
     'brTextureModeGentleHeight': '高度（平缓）',
+    'brTextureModeLinearHeight': '线性高度',
+    'brTextureModeOfPhotoshopTemplate': '{name}（Photoshop）',
     'brAddTipImage': '从图像添加笔尖',
     'brRenameTip': '重命名笔尖',
     'brDeleteTip': '删除笔尖',

@@ -66,7 +66,34 @@ enum BrushTextureMode {
   /// ⚠️THE DENSITY READS DIFFERENTLY HERE, as Photoshop's depth does under
   /// its Height mode: not how much of the paper shows, but how far the dab
   /// presses into it — at 0 it reaches nothing.
-  height;
+  height,
+
+  // Photoshop's seven that Clip Studio has not, each by the law it was
+  // measured to lay in Photoshop itself (12-20, card photoshops-ten-texture-
+  // modes-have-their-laws; dab.wgsl `dab_papered_as_photoshop`). D is the
+  // depth, and E that of 248 in 255.
+
+  /// Subtract — `C - D * P`.
+  photoshopSubtract,
+
+  /// Overlay, the coverage its backdrop: `C + D * (overlay - C)`.
+  photoshopOverlay,
+
+  /// Color Dodge — `C / (1 - E * P)`.
+  photoshopColorDodge,
+
+  /// Color Burn — `1 - (1 - C) / (1 - E + E * P)`.
+  photoshopColorBurn,
+
+  /// Hard Mix — `4 * C - 3 * (1 - D * P)`.
+  photoshopHardMix,
+
+  /// Height — `12 * D * C - P`.
+  photoshopHeight,
+
+  /// Linear Height — the more of `12 * D * C - P` and
+  /// `12 * D * C * (1 - P)`.
+  photoshopLinearHeight;
 
   static BrushTextureMode fromName(Object? name) =>
       values.asNameMap()[name] ?? multiply;

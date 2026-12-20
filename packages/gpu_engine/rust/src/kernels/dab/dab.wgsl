@@ -634,6 +634,58 @@ const PAPER_OUTLINE: u32 = 33u;
 const PAPER_HARD_MIX: u32 = 34u;
 const PAPER_CLIP_HEIGHT: u32 = 35u;
 const PAPER_HEIGHT: u32 = 36u;
+const PAPER_PS_SUBTRACT: u32 = 37u;
+const PAPER_PS_OVERLAY: u32 = 38u;
+const PAPER_PS_DODGE: u32 = 39u;
+const PAPER_PS_BURN: u32 = 40u;
+const PAPER_PS_HARD_MIX: u32 = 41u;
+const PAPER_PS_HEIGHT: u32 = 42u;
+const PAPER_PS_LINEAR_HEIGHT: u32 = 43u;
+// What of a paper Photoshop's dodge and burn take at the whole depth:
+// 248 of 255.
+const PAPER_PS_REACH: u32 = 63736u;
+
+// The seven ways of PHOTOSHOP's that Clip Studio has not, measured in
+// Photoshop 2027 itself (12-20, board photoshops-ten-texture-modes-have-
+// their-laws: one dab of a soft round tip on one paper, at five depths,
+// each within 1.3 of 255 on average). Its Multiply, Darken and Linear Burn
+// are Clip Studio's 乗算, 比較 and 減算.
+fn dab_papered_as_photoshop(mode: u32, cover: u32, depth: u32, paper: u32) -> u32 {
+  // The paper drawn towards black by what the depth leaves of it — where
+  // Clip Studio draws it towards white.
+  let black = blend_mul(depth, paper);
+  switch (mode) {
+    case PAPER_PS_SUBTRACT: {
+      return blend_channel(BLEND_SUBTRACT, black, cover);
+    }
+    case PAPER_PS_OVERLAY: {
+      // The one whose depth takes what the mode does, not the paper.
+      let over = blend_channel(BLEND_OVERLAY, paper, cover);
+      let taken = blend_mul(depth, max(over, cover) - min(over, cover));
+      return select(cover + taken, cover - taken, over < cover);
+    }
+    case PAPER_PS_DODGE: {
+      return blend_channel(BLEND_COLOR_DODGE, blend_mul(PAPER_PS_REACH, black), cover);
+    }
+    case PAPER_PS_BURN: {
+      let reach = blend_mul(PAPER_PS_REACH, depth);
+      return blend_channel(BLEND_COLOR_BURN, W_ONE - reach + blend_mul(reach, paper), cover);
+    }
+    case PAPER_PS_HARD_MIX: {
+      let mixed = 4 * i32(cover) - 3 * i32(W_ONE - black);
+      return u32(clamp(mixed, 0, 65535));
+    }
+    default: {
+      // Height: twelve times as deep as the dab, and the paper's dark is
+      // what it fills first. Linear Height: that, or as much of it as the
+      // paper leaves, the more of the two.
+      let reached = blend_mul(depth, cover);
+      let filled = max(12 * i32(reached) - i32(paper), 0);
+      let left = 12 * i32(blend_mul(reached, W_ONE - paper));
+      return u32(min(select(filled, max(filled, left), mode == PAPER_PS_LINEAR_HEIGHT), 65535));
+    }
+  }
+}
 
 // What the paper, `paper` high here, leaves of a coverage it meets at
 // `density`.
@@ -648,6 +700,9 @@ const PAPER_HEIGHT: u32 = 36u;
 // 焼き込みカラー colour dodge and burn.
 fn dab_papered(cover: u32, density: u32, paper: u32) -> u32 {
   let mode = plan[HEAD_PAPER_MODE];
+  if (mode >= PAPER_PS_SUBTRACT) {
+    return dab_papered_as_photoshop(mode, cover, density, paper);
+  }
   switch (mode) {
     case PAPER_HEIGHT: {
       // This app's own height: the coverage times the density is how deep

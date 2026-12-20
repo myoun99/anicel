@@ -578,8 +578,8 @@ void main() {
 
     // With no paper the row is not there — the mask knobs' test above.
     testWidgets('a paper\'s way is picked from its menu — Clip Studio\'s ten '
-        'in its order, this app\'s own height after them — and reaches the '
-        'canvas (F-451)', (tester) async {
+        'in its order, this app\'s own height after them, Photoshop\'s seven '
+        'last — and reaches the canvas (F-451)', (tester) async {
       final menu = find.byKey(
         const ValueKey<String>('brush-tool-texture-mode-menu-button'),
       );
@@ -610,6 +610,9 @@ void main() {
           ...['normal', 'multiply', 'subtract', 'compare', 'outline'],
           ...['overlay', 'colorDodge', 'colorBurn', 'hardMix', 'clipHeight'],
           'height',
+          ...['photoshopSubtract', 'photoshopOverlay', 'photoshopColorDodge'],
+          ...['photoshopColorBurn', 'photoshopHardMix', 'photoshopHeight'],
+          'photoshopLinearHeight',
         ],
       );
 

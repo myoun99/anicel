@@ -689,37 +689,66 @@ fn the_papers_height_cuts_where_it_stands_below_the_dab() {
     assert_eq!(papered(&paper, on_paper(0.5)), [ONE; 4]);
 }
 
+/// What a way lays of C, what the tip covers, over P, the paper, at d, the
+/// density.
+type Way = fn(f64, f64, f64) -> f64;
+
+/// The paper drawn towards white by what the density leaves of it.
+fn white(p: f64, d: f64) -> f64 {
+    1.0 - (1.0 - p) * d
+}
+
+fn overlaid(c: f64, p: f64) -> f64 {
+    if c < 0.5 { 2.0 * c * p } else { 1.0 - 2.0 * (1.0 - c) * (1.0 - p) }
+}
+
 // CLIP STUDIO's ten ways of a paper, as they were measured in it (board
-// clip-studios-ten-paper-modes, 12-20) — C what the tip covers, P the
-// paper, d the density, P′ the paper drawn towards white by what d leaves.
-// Sixteen covers down by sixteen papers across, each within an eighth of a
-// byte's step: a division by little grows its own rounding.
+// clip-studios-ten-paper-modes, 12-20).
 #[test]
 fn the_paper_is_met_in_clip_studios_ten_ways() {
-    type Way = fn(f64, f64, f64) -> f64;
-    fn white(p: f64, d: f64) -> f64 {
-        1.0 - (1.0 - p) * d
-    }
-    let ways: [(&str, u32, Way); 10] = [
+    each_way_is_laid(&[
         ("normal", paper_mode::NORMAL, |c, p, d| c * (white(p, d) + 0.5)),
         ("multiply", MULTIPLY, |c, p, d| c * white(p, d)),
         ("subtract", LINEAR_BURN, |c, p, d| c + white(p, d) - 1.0),
         ("compare", DARKEN, |c, p, d| c.min(white(p, d))),
         ("outline", paper_mode::OUTLINE, |c, p, d| c + d * (c + p - 1.0)),
-        ("overlay", OVERLAY, |c, p, d| {
-            if c < 0.5 { 2.0 * c * white(p, d) } else { 1.0 - 2.0 * (1.0 - c) * (1.0 - white(p, d)) }
-        }),
+        ("overlay", OVERLAY, |c, p, d| overlaid(c, white(p, d))),
         ("colour dodge", COLOR_DODGE, |c, p, d| if c == 0.0 { 0.0 } else { c / (1.0 - white(p, d)) }),
         ("colour burn", COLOR_BURN, |c, p, d| if c == 1.0 { 1.0 } else { 1.0 - (1.0 - c) / white(p, d) }),
         ("hard mix", paper_mode::HARD_MIX, |c, p, d| 2.0 * c + white(p, d) - 1.0),
         ("height", paper_mode::CLIP_HEIGHT, |c, p, d| 10.0 * d * c - p),
-    ];
+    ]);
+}
+
+// The seven of PHOTOSHOP's ways that Clip Studio has not, as they were
+// measured in it (board photoshops-ten-texture-modes-have-their-laws,
+// 12-20): its dodge and burn take 248 in 255 of the depth.
+#[test]
+fn the_paper_is_met_in_photoshops_seven_ways() {
+    const REACH: f64 = 248.0 / 255.0;
+    each_way_is_laid(&[
+        ("subtract", paper_mode::PS_SUBTRACT, |c, p, d| c - d * p),
+        ("overlay", paper_mode::PS_OVERLAY, |c, p, d| c + d * (overlaid(c, p) - c)),
+        ("colour dodge", paper_mode::PS_DODGE, |c, p, d| c / (1.0 - REACH * d * p)),
+        ("colour burn", paper_mode::PS_BURN, |c, p, d| 1.0 - (1.0 - c) / white(p, REACH * d)),
+        ("hard mix", paper_mode::PS_HARD_MIX, |c, p, d| 4.0 * c - 3.0 * (1.0 - d * p)),
+        ("height", paper_mode::PS_HEIGHT, |c, p, d| 12.0 * d * c - p),
+        ("linear height", paper_mode::PS_LINEAR_HEIGHT, |c, p, d| {
+            (12.0 * d * c - p).max(12.0 * d * c * (1.0 - p))
+        }),
+    ]);
+}
+
+/// Holds each of `ways` to what it lays, by its mode: sixteen covers down
+/// by sixteen papers across, at three densities, each within an eighth of a
+/// byte's step — a division by little grows its own rounding.
+fn each_way_is_laid(ways: &[(&str, u32, Way)]) {
     let step = |at: usize| at as f64 / 15.0;
     let covers: Vec<f64> = (0..256).map(|at| step(at / 16)).collect();
     let papers: Vec<f64> = (0..256).map(|at| step(at % 16)).collect();
     let (tip, grain) = (texture(&covers, 16), texture(&papers, 16));
     let kernel = &mut new_dabs();
-    for (name, mode, way) in ways {
+    for &(name, mode, way) in ways {
         let paper = Paper { texture: &grain, scale: 1.0, mode };
         for d in [1.0, 0.5, 0.0] {
             let dab = Dab { density: Some(d), ..tipped(&tip, 8.0, Turn::STRAIGHT, [8.0, 8.0]) };
@@ -735,12 +764,12 @@ fn the_paper_is_met_in_clip_studios_ten_ways() {
     }
 }
 
-// A way no dab meets a paper by is refused — a blend mode the ten are not
-// among, and an id nothing goes by.
+// A way no dab meets a paper by is refused — a blend mode the seventeen are
+// not among, and an id nothing goes by.
 #[test]
 fn a_paper_met_by_no_way_is_refused() {
     let grain = texture(&CORNERS, 2);
-    for mode in [0, SCREEN, SUBTRACT, NORMAL, 37] {
+    for mode in [0, SCREEN, SUBTRACT, NORMAL, 44] {
         let paper = Paper { texture: &grain, scale: 1.0, mode };
         assert!(laid(&mut new_dabs(), &[(0, 0)], [0; 4], Some(&paper), &[on_paper(1.0)]).is_none(), "{mode}");
     }
