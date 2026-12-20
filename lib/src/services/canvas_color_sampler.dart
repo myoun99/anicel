@@ -2,7 +2,6 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import '../core/argb_channels.dart';
-import '../core/color_matrix.dart' show luminanceB, luminanceG, luminanceR;
 import '../core/floor_math.dart';
 import '../core/lru.dart';
 import '../models/bitmap_surface.dart';
@@ -17,7 +16,7 @@ import '../models/layer_effect.dart';
 import '../models/layer_id.dart';
 import '../models/project_background.dart';
 import '../models/tile_coord.dart';
-import '../models/track_matte.dart' show MatteReading;
+import '../models/track_matte.dart' show MatteReading, matteLightOf;
 import '../native/engine_tile_ledger.dart';
 import 'composite_effect_paint.dart' show pixelThroughChain;
 import 'layer_pose_matrix.dart' show canvasToArtwork;
@@ -266,11 +265,7 @@ double _leftByMattes(
       }
       final alpha = shown.alpha / 255.0 * entry.opacity;
       final light =
-          (luminanceR * shown.red +
-              luminanceG * shown.green +
-              luminanceB * shown.blue) /
-          255.0 *
-          alpha;
+          matteLightOf(shown.red, shown.green, shown.blue) / 255.0 * alpha;
       covered = alpha + covered * (1 - alpha);
       bright = light + bright * (1 - alpha);
     }

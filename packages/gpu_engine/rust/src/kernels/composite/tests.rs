@@ -1321,12 +1321,12 @@ fn a_matte_leaves_what_it_cuts_where_its_own_picture_is() {
     }
 }
 
-// How bright a matte is tells its colours apart by the app's weights:
-// green cuts ten times as little off as blue does.
+// How bright a matte is tells its colours apart as After Effects does:
+// 0.299, 0.587 and 0.114 of 255 — 76.2, 149.7 and 29.1.
 #[test]
 fn a_matte_is_as_bright_as_its_colour() {
     let mut scene = matted(0xff00_00ff, 255, true, false);
-    for (colour, left) in [(0xff00_00ff, 54), (0xff00_ff00, 182), (0xffff_0000, 18), (0xffff_ffff, 255)] {
+    for (colour, left) in [(0xff00_00ff, 76), (0xff00_ff00, 150), (0xffff_0000, 29), (0xffff_ffff, 255)] {
         scene.sets[1] = scene.pool.drawn(move |_, _| colour, (0, 0), (1, 1), |_, _| Some(1));
         assert_eq!(pixel_at(&widest(&scene), &[(0, 0)], 50, 50), [255, 0, 0, left], "{colour:08x}");
     }

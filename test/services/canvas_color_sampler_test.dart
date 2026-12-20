@@ -542,6 +542,40 @@ void main() {
       );
     });
 
+    test('a matte read by how bright it is weighs its colours as After '
+        'Effects does, as the screen\'s does', () {
+      final shape = surfaceWithPixels({
+        (1, 1): [0xFF, 0x00, 0x00, 0xFF],
+        (2, 2): [0x00, 0xFF, 0x00, 0xFF],
+        (3, 3): [0x00, 0x00, 0xFF, 0xFF],
+      });
+      final white = surfaceWithPixels({
+        for (var at = 1; at < 4; at += 1) (at, at): [0xFF, 0xFF, 0xFF, 0xFF],
+      });
+      final black = surfaceWithPixels({
+        for (var at = 1; at < 4; at += 1) (at, at): [0x00, 0x00, 0x00, 0xFF],
+      });
+      for (final (at, light) in const [(1, 76), (2, 150), (3, 29)]) {
+        final picked = sampleCompositeColor(
+          cut: cut([
+            layer('under'),
+            layer('over').copyWith(
+              matte: const TrackMatte(row: LayerId('shape'), byLuminance: true),
+            ),
+            layer('shape').copyWith(isVisible: false),
+          ]),
+          frameIndex: 0,
+          surfaceResolver: (layer, _) => switch (layer.id.value) {
+            'under' => black,
+            'over' => white,
+            _ => shape,
+          },
+          point: CanvasPoint(x: at.toDouble(), y: at.toDouble()),
+        )!;
+        expect(picked & 0xFF, closeTo(light, 1), reason: 'at $at');
+      }
+    });
+
     test('a folder\'s matte cuts every row in it, and what clips to a cut '
         'row shows where it is left', () {
       final shape = surfaceWithPixels({

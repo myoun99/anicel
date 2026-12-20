@@ -122,7 +122,7 @@ use crate::kernels::mask::{BYTE_WGSL, Mask};
 use crate::kernels::plugin::Pace;
 use crate::kernels::pool::{Lying, Stamps};
 use crate::kernels::shared::{
-    Encoded, ISQRT_WGSL, LUMA_WGSL, Own, PREMULTIPLY_WGSL, Pages, RESAMPLE_WGSL, ResampleMap, TILE_WGSL,
+    Encoded, ISQRT_WGSL, Own, PREMULTIPLY_WGSL, Pages, RESAMPLE_WGSL, ResampleMap, TILE_WGSL,
     ResampleModes, WIDE_WGSL, encode_on, kept_or_made, le_bytes, page_table, pipeline_unzeroed,
     passes_on_the_plan, range, room, runs, storage_format, tiles_a_page, tiles_a_pass, whole,
 };
@@ -2939,7 +2939,6 @@ fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled)
         KEY_WGSL,
         MATRIX_WGSL,
         PREMULTIPLY_WGSL,
-        LUMA_WGSL,
         BYTE_WGSL,
         OUTLINE_WGSL,
         STILL_WGSL,

@@ -43,7 +43,7 @@ void main() {
 
   /// What cuts, along the top row: white whole, white at half, black whole,
   /// grey whole, nothing.
-  const matte = {
+  const greys = {
     0: [255, 255, 255, 255],
     1: [255, 255, 255, 128],
     2: [0, 0, 0, 255],
@@ -79,6 +79,7 @@ void main() {
     MatteReading by, {
     double opacity = 1,
     double? matteOpacity = 1,
+    Map<int, List<int>> matte = greys,
   }) async {
     final store = BrushFrameStore();
     parkCold(store, {
@@ -180,6 +181,22 @@ void main() {
     expect(
       await cut(tester, (byLuminance: true, inverted: false)),
       about([255, 128, 0, 128, 0]),
+    );
+  });
+
+  testWidgets('each colour as bright as After Effects reads it (관제 '
+      '2026-12-20, its pixels)', (tester) async {
+    expect(
+      await cut(
+        tester,
+        (byLuminance: true, inverted: false),
+        matte: const {
+          0: [255, 0, 0, 255],
+          1: [0, 255, 0, 255],
+          2: [0, 0, 255, 255],
+        },
+      ),
+      about([76, 150, 29, 0, 0]),
     );
   });
 
