@@ -159,6 +159,7 @@ flutter:
     - assets/launch/ko/
     - assets/launch/fr/
     - assets/launch/zhHans/
+    - assets/launch/zhHant/
 
   # 🚨THE APP UI's OWN FACE (유저 확정 2026-08-28). The app used to have no
   # font of its own and wore whatever the OS handed it, so the same screen
@@ -181,7 +182,7 @@ flutter:
         - asset: assets/fonts/NanumGothic-Regular.ttf
         - asset: assets/fonts/NanumGothic-Bold.ttf
           weight: 700
-    # The Chinese UI's face (유저 2026-11-05, gpu-int-spec-word-bake-Q2:
+    # The Simplified Chinese UI's face (유저 2026-11-05, gpu-int-spec-word-bake-Q2:
     # 「중국어 글꼴을 번들한다」), in two fixed weights (유저 2026-11-09,
     # connection-round-checklist-Q32: 「가변 글꼴을 이 두 파일로 바꾼다」): the
     # conte's PDF embeds them, and its writer copies a file's default outlines
@@ -191,6 +192,12 @@ flutter:
       fonts:
         - asset: assets/fonts/NotoSansSC-Regular.ttf
         - asset: assets/fonts/NotoSansSC-Bold.ttf
+          weight: 700
+    # The Traditional Chinese UI's (유저 2026-12-20, I-230-Q1).
+    - family: Noto Sans TC
+      fonts:
+        - asset: assets/fonts/NotoSansTC-Regular.ttf
+        - asset: assets/fonts/NotoSansTC-Bold.ttf
           weight: 700
 
   # ↩️Fragment shaders (`shaders:`) stood here till the Flutter chain went

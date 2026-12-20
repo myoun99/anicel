@@ -207,13 +207,14 @@ certifies or is affiliated with Anicel.
 
 ### Bundled fonts (`assets/fonts/`)
 
-Three OFL families ship. Two are **the app's own** (유저 확정 2026-08-28):
+Four OFL families ship. Two are **the app's own** (유저 확정 2026-08-28):
 BIZ UDPGothic draws Japanese, Latin, French accents and kanji; 나눔고딕 draws
 Hangul behind it. The conte PDF embeds the same two into exported files
 (2026-09-25; it used to ship M PLUS 1p and IBM Plex Sans KR for that). The
-third, Noto Sans SC, draws the Chinese UI in front of those two (유저
-2026-11-05), and stands behind them in every other UI and in the conte and its
-PDF, for a letter neither has (유저 2026-11-08).
+other two draw the Chinese UIs in front of those two — Noto Sans SC the
+Simplified one (유저 2026-11-05), Noto Sans TC the Traditional one (유저
+2026-12-20, I-230-Q1) — and stand behind them in every other UI and in the
+conte and its PDF, for a letter neither has (유저 2026-11-08).
 
 All are licensed under the **SIL Open Font License 1.1** (OFL), obtained
 from the Google Fonts collection (`github.com/google/fonts`, `ofl/` tree):
@@ -224,8 +225,10 @@ from the Google Fonts collection (`github.com/google/fonts`, `ofl/` tree):
 | `BIZUDPGothic-Bold.ttf` | BIZ UDPGothic | The BIZ UDGothic Project Authors | 앱 UI · 콘티 PDF |
 | `NanumGothic-Regular.ttf` | Nanum Gothic | NHN Corporation | 앱 UI · 콘티 PDF |
 | `NanumGothic-Bold.ttf` | Nanum Gothic | NHN Corporation | 앱 UI · 콘티 PDF |
-| `NotoSansSC-Regular.ttf` | Noto Sans SC | Adobe (Reserved Font Name 'Source') | 중국어 앱 UI · 콘티 PDF |
-| `NotoSansSC-Bold.ttf` | Noto Sans SC | Adobe (Reserved Font Name 'Source') | 중국어 앱 UI · 콘티 PDF |
+| `NotoSansSC-Regular.ttf` | Noto Sans SC | Adobe (Reserved Font Name 'Source') | 중국어(간체) 앱 UI · 콘티 PDF |
+| `NotoSansSC-Bold.ttf` | Noto Sans SC | Adobe (Reserved Font Name 'Source') | 중국어(간체) 앱 UI · 콘티 PDF |
+| `NotoSansTC-Regular.ttf` | Noto Sans TC | Adobe (Reserved Font Name 'Source') | 중국어(번체) 앱 UI · 콘티 PDF |
+| `NotoSansTC-Bold.ttf` | Noto Sans TC | Adobe (Reserved Font Name 'Source') | 중국어(번체) 앱 UI · 콘티 PDF |
 
 **The two `BIZUDPGothic-*.ttf` files are a modified version**: U+007E is taken
 out of their cmaps, so that 나눔고딕 draws the keyboard's `~` in the middle of a
@@ -235,6 +238,8 @@ obtained. BIZ UDPGothic declares no reserved font name.
 `NotoSansSC-Regular.ttf` and `NotoSansSC-Bold.ttf` are Google Fonts' fixed
 weights 400 and 700 of the family, as served from `fonts.gstatic.com` (v41),
 renamed only; their license text is `OFL-NotoSansSC.txt`, the family's `OFL.txt`.
+`NotoSansTC-Regular.ttf` and `NotoSansTC-Bold.ttf` are the same of Noto Sans TC
+(v40), under the same copyright and license (`OFL-NotoSansTC.txt`).
 
 `packages/gpu_engine/rust/testdata/NotoSansSC-Variable.ttf` is Google Fonts'
 `NotoSansSC[wght].ttf`, renamed only, under the same license. It is the engine's

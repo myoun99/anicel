@@ -249,11 +249,15 @@ void main() {
       'names none, as a cel number does', () {
     List<int> facesOf(TextStyle style) =>
         _word(_laid(TextSpan(text: 'a', style: style))).families;
-    expect(facesOf(_ja), [0, 1, 2], reason: 'the Japanese UI: theirs (Q21)');
+    expect(
+      facesOf(_ja),
+      [0, 1, 2, 3],
+      reason: 'the Japanese UI: theirs (Q21)',
+    );
     expect(
       facesOf(_zh),
-      [2, 0, 1],
-      reason: 'the Chinese UI begins with Noto Sans SC',
+      [2, 0, 1, 3],
+      reason: 'the Simplified UI begins with Noto Sans SC',
     );
     expect(
       facesOf(
@@ -265,7 +269,7 @@ void main() {
       [1, 0],
       reason: 'a repeat is one',
     );
-    expect(facesOf(const TextStyle()), [0, 1, 2]);
+    expect(facesOf(const TextStyle()), [0, 1, 2, 3]);
   });
 
   test('what the engine is not handed is refused', () {
@@ -362,8 +366,8 @@ void main() {
       final word = _word(_laid(TextSpan(text: 'A1', style: style)));
       expect(
         word.families,
-        unorderedEquals([0, 1, 2]),
-        reason: 'the three bundled faces, in the UI\'s order',
+        unorderedEquals([0, 1, 2, 3]),
+        reason: 'the four bundled faces, in the UI\'s order',
       );
       expect(
         word.runs.single.weight,
@@ -378,7 +382,7 @@ void main() {
     expect(EngineFaces.areRead, isFalse, reason: 'premise: none asked yet');
     final bundled = await EngineFaces.bundled();
     expect(EngineFaces.areRead, isTrue);
-    expect(EngineFaces.inOrder([0, 1, 2]), same(bundled));
+    expect(EngineFaces.inOrder([0, 1, 2, 3]), same(bundled));
     final ordered = EngineFaces.inOrder([2, 0, 1]);
     expect(ordered, isNot(same(bundled)));
     expect(EngineFaces.inOrder([2, 0, 1]), same(ordered));

@@ -235,11 +235,11 @@ void main() {
     );
     expect(
       EngineWord.of(painter, pixelsAPx: 1).families,
-      [2, 0, 1],
+      [2, 0, 1, 3],
       reason: 'fixture',
     );
-    expect(baked.alpha, inOrder([2, 0, 1]));
-    expect(baked.alpha, isNot(inOrder([0, 1, 2])), reason: 'LIVENESS');
+    expect(baked.alpha, inOrder([2, 0, 1, 3]));
+    expect(baked.alpha, isNot(inOrder([0, 1, 2, 3])), reason: 'LIVENESS');
   });
 
   test('a word of no size, or of no ink, is no bake or its box of nothing',

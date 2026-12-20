@@ -49,11 +49,11 @@ import 'still_frame_bytes.dart' show rgbOverGroundOf, straightOf;
 /// out in the very faces this file embeds, and the PDF prints those lines
 /// verbatim. A break on screen IS a break on the page.
 ///
-/// Fonts: the app's bundled faces ([AppTypography.bundledFiles] — BIZ
-/// UDPGothic for Latin, kana and kanji; 나눔고딕 behind it for Hangul and
-/// the keyboard's `~` ([AppTypography] says why); Noto Sans SC last, for what
-/// neither has ([AppTypography.documentFallback] — the order the app's own
-/// text resolves in)), both weights, per-run selection by glyph coverage so
+/// Fonts: the app's bundled faces ([AppTypography.bundledFiles] — BIZ UDPGothic
+/// for Latin, kana and kanji; 나눔고딕 behind it for Hangul and the keyboard's `~`
+/// ([AppTypography] says why); Noto Sans SC and Noto Sans TC last, for what
+/// neither has ([AppTypography.documentFallback] — the order the app's own text
+/// resolves in)), both weights, per-run selection by glyph coverage so
 /// mixed-script lines print whole. All are OFL (THIRD_PARTY.md).
 ///
 /// 🗣️I-215 (유저 2026-12-10): 「폰트는 그냥 모든 텍스트에 적용되고」 — the
@@ -103,20 +103,14 @@ class ContePdfFonts {
 
   /// The app's faces by family, in the order the app's words resolve in.
   static Future<Map<String, ContePdfFace>> _appFaces() async {
-    Future<ContePdfFace> face(({String regular, String bold}) files) async =>
-        (
-          regular: await rootBundle.load(files.regular),
-          bold: await rootBundle.load(files.bold),
-          whole: false,
-        );
     return {
-      AppTypography.bundledFamily: await face(AppTypography.bundledFiles),
-      AppTypography.documentFallback.first: await face(
-        AppTypography.bundledFallbackFiles,
-      ),
-      AppTypography.documentFallback.last: await face(
-        AppTypography.chineseFiles,
-      ),
+      for (final (:family, files: [regular, bold])
+          in AppTypography.canvasLetterFaces)
+        family: (
+          regular: await rootBundle.load(regular),
+          bold: await rootBundle.load(bold),
+          whole: false,
+        ),
     };
   }
 
@@ -495,8 +489,8 @@ class _ContePdfPageWriter {
 
   /// Splits [text] into per-font runs, the order the engine resolves the
   /// same line in: the work's face where it has the glyph, then the app's,
-  /// then 나눔고딕, then Noto Sans SC; unknown-to-all stays on the first
-  /// face (its notdef says honestly that the glyph is missing).
+  /// in theirs ([AppTypography.documentFallback]); unknown-to-all stays on the
+  /// first face (its notdef says honestly that the glyph is missing).
   List<({PdfFont font, String text})> _runsFor(
     String text, {
     required bool isBold,

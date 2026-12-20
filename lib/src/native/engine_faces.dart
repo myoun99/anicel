@@ -11,16 +11,15 @@ import '../services/persistence/app_documents.dart' show AppStorage;
 import '../ui/theme/app_theme.dart' show AppTypography;
 
 /// THE FACES THE GPU ENGINE SETS LETTERS IN: the app's bundled families
-/// ([AppTypography.canvasLetterFaces] — BIZ UDPGothic, 나눔고딕, Noto Sans
-/// SC) read from its bundle once, as one [GpuFaces] the process keeps, and
-/// laid in whatever order of them a style goes down — the canvas letters'
-/// own, or the UI's, which a Chinese UI begins with Noto Sans SC
-/// ([AppTypography.fallbackFor]) — sharing those files
-/// ([GpuFaces.ordered]).
+/// ([AppTypography.canvasLetterFaces] — BIZ UDPGothic, 나눔고딕, Noto Sans SC, Noto
+/// Sans TC) read from its bundle once, as one [GpuFaces] the process keeps, and
+/// laid in whatever order of them a style goes down — the canvas letters' own,
+/// or the UI's, which a Chinese UI begins with its own face
+/// ([AppTypography.fallbackFor]) — sharing those files ([GpuFaces.ordered]).
 ///
-/// ⚠️ONE READ OF THE FILES: they are 35 MB (BIZ UDPGothic 9.3, 나눔고딕
-/// 4.1, Noto Sans SC 21.7), held from the first letters the engine sets to
-/// the process' end — mapped where the bundle is files, else copied
+/// ⚠️ONE READ OF THE FILES: they are 49 MB (BIZ UDPGothic 9.3, 나눔고딕 4.1, Noto
+/// Sans SC 21.7, Noto Sans TC 14.2), held from the first letters the engine
+/// sets to the process' end — mapped where the bundle is files, else copied
 /// ([read]) — and a second [GpuFaces] read again would hold them twice.
 abstract final class EngineFaces {
   /// The bundled families, in [AppTypography.canvasLetterFaces]' order.
@@ -50,7 +49,7 @@ abstract final class EngineFaces {
   /// bundle lies ([bundleFolder]) — copied by no one, the pages Flutter's
   /// own mapping of it shows ([GpuFacesHanding.addAt]) —, else handed to it
   /// as soon as the bundle has read it, so the copy it costs falls in the
-  /// turn its read ends and not all six in one ([GpuFacesHanding.add]).
+  /// turn its read ends and not all eight in one ([GpuFacesHanding.add]).
   ///
   /// 🗣️유저 (engine-fonts-held-twice): 「사본이나 ram에있는걸 최대한
   /// 없애고싶어서」. 🔬공통 11-21, a Windows release run: Flutter maps the

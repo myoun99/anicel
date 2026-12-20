@@ -16748,7 +16748,7 @@ enum AppStrings {
     'builtinBrush.builtin-kabura-pen': '鏑筆（Kabura）',
     'builtinBrush.builtin-technical-pen': '針管筆',
     'builtinBrush.builtin-dry-ink': '枯墨',
-    'builtinBrush.builtin-mechanical-pen': '自動鉛筆',
+    'builtinBrush.builtin-mechanical-pen': '自動筆',
     'builtinBrush.builtin-chalk-preset': '粉筆',
     'builtinBrush.builtin-charcoal': '炭筆',
     'builtinBrush.builtin-pastel': '粉彩',

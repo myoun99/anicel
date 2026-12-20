@@ -640,7 +640,7 @@ abstract final class AppTypography {
   /// 사람에게는 틀린 글자로 보인다.
   ///
   /// 🗣️gpu-int-spec-word-bake-Q2 (유저 2026-11-05): 「중국어 글꼴을
-  /// 번들한다」 — 중국어는 간체 글꼴 [_chineseFamily] 가 앞에 서고, 그 뒤는
+  /// 번들한다」 — 중국어는 간체 글꼴 [_simplifiedFamily] 가 앞에 서고, 그 뒤는
   /// 다른 언어의 순서 그대로다. 블록 글자를 GPU 엔진이 직접 그리게 되면서
   /// (같은 카드 Q1) 엔진은 OS 글꼴을 볼 수 없으므로, Flutter 와 엔진이 같은
   /// 파일을 쓴다. 🔬앱의 중국어 한자 803자를 이 파일이 전부 갖는다(11-05 실측
@@ -653,10 +653,14 @@ abstract final class AppTypography {
   /// ↩️I-4-Q10 (2026-08-28, 답 1)은 중국어를 OS 에 맡겼다: BIZ 는 앱의 중국어
   /// 한자를 다 갖지 않아(그때 582자 중 174자, 11-05 에 다시 세면 803자 중
   /// 240자) 한 문장 안에서 일본 자형과 OS 폰트로 섞였기 때문이다.
-  static String familyFor(AppLanguage language) =>
-      _chinese.contains(language) ? _chineseFamily : _family;
-
-  static const _chinese = {AppLanguage.zhHans, AppLanguage.zhHant};
+  ///
+  /// 🗣️I-230-Q1 (유저 2026-12-20): 「둘다 추천대로」 — 번체는 대만 글꼴이 앞에
+  /// 선다: 간체 글꼴도 Big5 의 한자를 다 갖지만, 그 자형은 대륙의 것이다.
+  static String familyFor(AppLanguage language) => switch (language) {
+    AppLanguage.zhHans => _simplifiedFamily,
+    AppLanguage.zhHant => _traditionalFamily,
+    _ => _family,
+  };
 
   /// 🗣️connection-round-checklist-Q21 (유저 2026-11-08): 「UI 글꼴 끝에 Noto
   /// Sans SC 를 더한다」 — outside the Chinese UI, a letter neither BIZ nor
@@ -666,10 +670,15 @@ abstract final class AppTypography {
   /// letters' answer to the same question, engine-canvas-letters-Q2).
   /// ↩️Such a letter was the OS's face's until then — and the engine's
   /// empty box in a narrowed word.
-  static List<String> fallbackFor(AppLanguage language) =>
-      _chinese.contains(language)
-      ? const <String>[_family, ..._fallback]
-      : documentFallback;
+  ///
+  /// 🗣️I-230-Q1 (유저 2026-12-20): the Traditional face is the last of
+  /// them, for the 1,695 letters it alone has. Every UI goes down the one
+  /// order, its own face taken to the front.
+  static List<String> fallbackFor(AppLanguage language) => switch (language) {
+    AppLanguage.zhHans => const [_family, ..._fallback, _traditionalFamily],
+    AppLanguage.zhHant => const [_family, ..._fallback, _simplifiedFamily],
+    _ => documentFallback,
+  };
 
   /// [style] in the face the app speaks in now.
   ///
@@ -716,28 +725,33 @@ abstract final class AppTypography {
   /// `the_keyboard_tilde_is_nanums_test` holds them.
   static const List<String> _fallback = <String>['Nanum Gothic'];
 
-  /// The Chinese UI's face, in front of [_family] ([familyFor]).
-  static const String _chineseFamily = 'Noto Sans SC';
+  /// The faces of the two Chinese UIs, each in front of [_family] in its own
+  /// ([familyFor]).
+  static const String _simplifiedFamily = 'Noto Sans SC';
+  static const String _traditionalFamily = 'Noto Sans TC';
 
-  /// The two files behind [_chineseFamily] as `pubspec.yaml` declares them.
+  /// The two files behind each of them as `pubspec.yaml` declares them.
   ///
   /// 🗣️connection-round-checklist-Q32 (유저 2026-11-09): 「가변 글꼴을 이 두
   /// 파일로 바꾼다」 — the conte's PDF embeds them, and the PDF writer copies
   /// a file's default outlines alone. ↩️One variable file until then, its
   /// weight set by the style's and its default outlines weight 100: the PDF
   /// would have printed those letters thin.
-  static const ({String regular, String bold}) chineseFiles = (
+  static const ({String regular, String bold}) simplifiedFiles = (
     regular: 'assets/fonts/NotoSansSC-Regular.ttf',
     bold: 'assets/fonts/NotoSansSC-Bold.ttf',
+  );
+  static const ({String regular, String bold}) traditionalFiles = (
+    regular: 'assets/fonts/NotoSansTC-Regular.ttf',
+    bold: 'assets/fonts/NotoSansTC-Bold.ttf',
   );
 
   /// 🚨THE BUNDLED FACES, whatever the UI language — for what has to print
   /// the same on every machine and in every file (유저 2026-09-25: 「글꼴
   /// 앱에서 정한거 통일하는거 해주고」): the conte, whose PDF embeds these
   /// very files, and a text cel, which bakes into the picture. Only the UI
-  /// follows the language ([familyFor]) — a Chinese UI wears
-  /// [_chineseFamily] in front of these two, any other UI behind them
-  /// ([fallbackFor]).
+  /// follows the language ([familyFor]) — a Chinese UI wears its own face in
+  /// front of these two, any other UI both behind them ([fallbackFor]).
   ///
   /// ↩️The conte printed in faces of its own (M PLUS 1p + IBM Plex Sans KR)
   /// and a text cel caught CJK in them: two more families, bundled for two
@@ -746,15 +760,16 @@ abstract final class AppTypography {
   static const List<String> bundledFallback = _fallback;
 
   /// What a document's words fall back on, in the order its PDF embeds them:
-  /// [bundledFallback], then the Chinese face — the order of every UI but the
-  /// Chinese one ([fallbackFor]).
+  /// [bundledFallback], then the Chinese faces — the order of every UI but the
+  /// Chinese ones ([fallbackFor]).
   ///
   /// 🗣️connection-round-checklist-Q22 (유저 2026-11-08): 「콘티도 끝에 Noto
   /// Sans SC 를 더한다」. ↩️A letter neither of the two has was the OS's face's
   /// on the conte's screen, and the first face's empty box in its PDF.
   static const List<String> documentFallback = <String>[
     ..._fallback,
-    _chineseFamily,
+    _simplifiedFamily,
+    _traditionalFamily,
   ];
 
   /// The files behind [bundledFamily] and [bundledFallback], as
@@ -769,7 +784,7 @@ abstract final class AppTypography {
   );
 
   /// 🚨THE FACES A CANVAS LETTER IS SET IN, in the order a letter goes down
-  /// them — [bundledFamily], [bundledFallback], then the Chinese UI's face —
+  /// them — [bundledFamily], [bundledFallback], then the Chinese UIs' faces —
   /// each one's files as `pubspec.yaml` declares them: the names the app
   /// sets its canvas letters in (`canvasLetterTextStyle`) and the files the
   /// GPU engine is handed (`engine_letters.dart`), one order read by both.
@@ -788,8 +803,12 @@ abstract final class AppTypography {
           files: [bundledFallbackFiles.regular, bundledFallbackFiles.bold],
         ),
         (
-          family: _chineseFamily,
-          files: [chineseFiles.regular, chineseFiles.bold],
+          family: _simplifiedFamily,
+          files: [simplifiedFiles.regular, simplifiedFiles.bold],
+        ),
+        (
+          family: _traditionalFamily,
+          files: [traditionalFiles.regular, traditionalFiles.bold],
         ),
       ];
 }

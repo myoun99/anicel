@@ -5,10 +5,10 @@ import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppTypography;
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 
-/// Loads the app's own faces — BIZ UDPGothic and 나눔고딕, both weights, and
-/// the Chinese UI's Noto Sans SC — by the names and files `AppTypography`
-/// declares (the ones `pubspec.yaml` ships) — so a test measures text the
-/// way the app lays it out, in every language.
+/// Loads the app's own faces — BIZ UDPGothic and 나눔고딕, both weights, and the
+/// Chinese UIs' Noto Sans SC and Noto Sans TC — by the names and files
+/// `AppTypography` declares (the ones `pubspec.yaml` ships) — so a test
+/// measures text the way the app lays it out, in every language.
 ///
 /// ⚠️flutter_test does not load the app's fonts. Without this every glyph is
 /// measured in the test font, and a box that clips in BIZ UDPGothic can pass
@@ -20,7 +20,11 @@ Future<void> loadTheAppFaces() async {
   }
   await loadFace(
     AppTypography.familyFor(AppLanguage.zhHans),
-    weightsOf(AppTypography.chineseFiles),
+    weightsOf(AppTypography.simplifiedFiles),
+  );
+  await loadFace(
+    AppTypography.familyFor(AppLanguage.zhHant),
+    weightsOf(AppTypography.traditionalFiles),
   );
 }
 
