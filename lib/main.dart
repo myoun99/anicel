@@ -97,7 +97,7 @@ Future<void> main(List<String> handedAtLaunch) async {
   // 2026-11-11 20:12).
   AppText.settings.value =
       await AppLanguageSettingsStore().load() ??
-      AppLanguageSettings.ofDevice(AppText.deviceLanguageCodes());
+      AppLanguageSettings.ofDevice(AppText.deviceLanguageTags());
   await LaunchSplash.preparing(AppText.strings);
   // The ground a new project is made on, AWAITED like the language: the
   // first untitled project is made as the home page starts and COPIES the

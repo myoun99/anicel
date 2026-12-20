@@ -23,6 +23,7 @@ void main() {
     AppLanguage.ko,
     AppLanguage.fr,
     AppLanguage.zhHans,
+    AppLanguage.zhHant,
   ];
 
   for (final language in translated) {

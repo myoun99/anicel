@@ -89,10 +89,10 @@ class EditorAppSettings {
     AppLayerColorSettingsStore? layerColorSettingsStore,
     UsageStatsStore? usageStatsStore,
     AptabaseClient? usageStatsClient,
-    Iterable<String> Function()? deviceLanguageCodes,
+    Iterable<String> Function()? deviceLanguageTags,
   }) : _languageSettingsStore = languageSettingsStore,
-       _deviceLanguageCodes =
-           deviceLanguageCodes ?? AppText.deviceLanguageCodes,
+       _deviceLanguageTags =
+           deviceLanguageTags ?? AppText.deviceLanguageTags,
        _accentSettingsStore = accentSettingsStore,
        _workspaceColorsStore = workspaceColorsStore,
        _inputSettingsStore = inputSettingsStore,
@@ -533,7 +533,7 @@ class EditorAppSettings {
   /// The device's preferred languages, in its own order — injectable
   /// because a test that read the operating system would pass or fail by
   /// the machine it ran on.
-  final Iterable<String> Function() _deviceLanguageCodes;
+  final Iterable<String> Function() _deviceLanguageTags;
 
   Future<void> _restoreLanguageSettings() async {
     final store = _languageSettingsStore;
@@ -552,7 +552,7 @@ class EditorAppSettings {
       return;
     }
     languageSettings.value = AppLanguageSettings.ofDevice(
-      _deviceLanguageCodes(),
+      _deviceLanguageTags(),
     );
   }
 

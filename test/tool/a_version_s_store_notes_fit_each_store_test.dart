@@ -155,6 +155,7 @@ void main() {
       'en': 'assets/launch/en/whats_new.md',
       'fr': 'assets/launch/fr/whats_new.md',
       'zhHans': 'assets/launch/zhHans/whats_new.md',
+      'zhHant': 'assets/launch/zhHant/whats_new.md',
     };
     for (final platform in WhatsNewPlatform.values) {
       final told = {
@@ -184,6 +185,7 @@ void main() {
       'assets/launch/en/whats_new.md': 'Changed thanks to your feedback',
       'assets/launch/fr/whats_new.md': 'Changé grâce à vos retours',
       'assets/launch/zhHans/whats_new.md': '根据大家的反馈作出的改变',
+      'assets/launch/zhHant/whats_new.md': '根據大家的意見作出的改變',
     };
     expect(
       kChangedByFeedbackHeadings,
@@ -252,6 +254,7 @@ void main() {
       'en': 'assets/launch/en/whats_new.md',
       'fr': 'assets/launch/fr/whats_new.md',
       'zhHans': 'assets/launch/zhHans/whats_new.md',
+      'zhHant': 'assets/launch/zhHant/whats_new.md',
     };
     final out = Directory.systemTemp.createTempSync('store-notes');
     deleteAfterSessionEnds(out);

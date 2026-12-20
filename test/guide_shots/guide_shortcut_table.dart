@@ -40,6 +40,7 @@ const _end = '<!-- shortcuts:end -->';
       AppLanguage.en => (action: 'Action', key: 'Key', or: 'or'),
       AppLanguage.fr => (action: 'Action', key: 'Touche', or: 'ou'),
       AppLanguage.zhHans => (action: '操作', key: '按键', or: '或'),
+      AppLanguage.zhHant => (action: '操作', key: '按鍵', or: '或'),
     };
 
 /// Re-writes the generated part of `<language>/shortcuts.md` under

@@ -1002,6 +1002,7 @@ void main() {
         AppLanguage.ko: ['쓰기 방향', '가로', '세로', '위', '아래'],
         AppLanguage.fr: ['Direction', 'Horizontale', 'Verticale', 'Haut', 'Bas'],
         AppLanguage.zhHans: ['文字方向', '横排', '竖排', '上', '下'],
+        AppLanguage.zhHant: ['文字方向', '橫排', '直排', '上', '下'],
       },
     );
   });
@@ -1022,6 +1023,7 @@ void main() {
         AppLanguage.ko: '래스터라이즈',
         AppLanguage.fr: 'Pixelliser',
         AppLanguage.zhHans: '栅格化',
+        AppLanguage.zhHant: '點陣化',
       },
     );
   });

@@ -165,6 +165,7 @@ void main() {
         AppLanguage.en: '## A debug version',
         AppLanguage.fr: '## Une version de débogage',
         AppLanguage.zhHans: '## 调试版本',
+        AppLanguage.zhHant: '## 偵錯版本',
       };
       expect(headings.keys.toSet(), AppLanguage.values.toSet());
       for (final MapEntry(key: language, value: heading) in headings.entries) {

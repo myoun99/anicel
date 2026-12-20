@@ -531,6 +531,13 @@ Words wordsFor(AppLanguage language) => switch (language) {
     field: '原野',
     bounce: '嘭',
   ),
+  AppLanguage.zhHant => (
+    speaker: '皮球',
+    line: '砰！',
+    shadow: '影子',
+    field: '原野',
+    bounce: '砰',
+  ),
 };
 
 const shadowLayer = LayerId('c1-shadow');

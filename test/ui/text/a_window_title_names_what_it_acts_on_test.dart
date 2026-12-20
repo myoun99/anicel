@@ -24,6 +24,7 @@ void main() {
       AppLanguage.ko: '노출 길이 설정 (프레임)',
       AppLanguage.fr: "Définir la durée d'exposition (Image)",
       AppLanguage.zhHans: '设置曝光长度（帧）',
+      AppLanguage.zhHant: '設定曝光長度（影格）',
     };
     expect(titled.keys, unorderedEquals(AppLanguage.values), reason: '⛔전제');
     for (final language in AppLanguage.values) {

@@ -20,6 +20,7 @@ void main() {
     AppLanguage.ko: '버려',
     AppLanguage.fr: 'supprimé',
     AppLanguage.zhHans: '舍弃',
+    AppLanguage.zhHant: '捨棄',
   };
 
   const keyWords = <AppLanguage, ({String value, String drawing})>{

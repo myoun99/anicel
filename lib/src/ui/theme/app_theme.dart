@@ -654,7 +654,9 @@ abstract final class AppTypography {
   /// 한자를 다 갖지 않아(그때 582자 중 174자, 11-05 에 다시 세면 803자 중
   /// 240자) 한 문장 안에서 일본 자형과 OS 폰트로 섞였기 때문이다.
   static String familyFor(AppLanguage language) =>
-      language == AppLanguage.zhHans ? _chineseFamily : _family;
+      _chinese.contains(language) ? _chineseFamily : _family;
+
+  static const _chinese = {AppLanguage.zhHans, AppLanguage.zhHant};
 
   /// 🗣️connection-round-checklist-Q21 (유저 2026-11-08): 「UI 글꼴 끝에 Noto
   /// Sans SC 를 더한다」 — outside the Chinese UI, a letter neither BIZ nor
@@ -665,7 +667,7 @@ abstract final class AppTypography {
   /// ↩️Such a letter was the OS's face's until then — and the engine's
   /// empty box in a narrowed word.
   static List<String> fallbackFor(AppLanguage language) =>
-      language == AppLanguage.zhHans
+      _chinese.contains(language)
       ? const <String>[_family, ..._fallback]
       : documentFallback;
 

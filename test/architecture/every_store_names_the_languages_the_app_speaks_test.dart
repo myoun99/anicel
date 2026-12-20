@@ -22,6 +22,7 @@ void main() {
     AppLanguage.ko => 'ko',
     AppLanguage.fr => 'fr',
     AppLanguage.zhHans => 'zh-Hans',
+    AppLanguage.zhHant => 'zh-Hant',
   };
 
   String microsoft(AppLanguage language) => switch (language) {
@@ -30,6 +31,7 @@ void main() {
     AppLanguage.ko => 'ko-KR',
     AppLanguage.fr => 'fr-FR',
     AppLanguage.zhHans => 'zh-CN',
+    AppLanguage.zhHant => 'zh-TW',
   };
 
   final apples = AppLanguage.values.map(apple).toList();

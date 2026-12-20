@@ -51,6 +51,7 @@ void main() {
       AppLanguage.ko,
       AppLanguage.ja,
       AppLanguage.zhHans,
+      AppLanguage.zhHant,
     ]) {
       AppText.settings.value = AppLanguageSettings(programLanguage: language);
       final family = AppTypography.familyFor(language);
@@ -177,14 +178,15 @@ void main() {
     // 전부 있다. By their written paths, so a change to either file runs
     // this (`affected_tests`).
     final source = File('lib/src/ui/text/app_strings.dart').readAsStringSync();
-    final start = source.indexOf('_zhHansValues = <String, String>{');
-    expect(start, isNot(-1), reason: '⛔전제: 중국어 표를 찾았다');
-    final table = source.substring(start, source.indexOf('\n  };', start));
-    final han = {
-      for (final rune in table.runes)
-        if (rune >= 0x4E00 && rune <= 0x9FFF) rune,
-    };
-    expect(han, isNotEmpty, reason: '⛔전제: 표의 한자를 읽었다');
+    final han = <int>{};
+    for (final name in ['_zhHansValues', '_zhHantValues']) {
+      final start = source.indexOf('$name = <String, String>{');
+      expect(start, isNot(-1), reason: '⛔전제: $name 표를 찾았다');
+      final table = source.substring(start, source.indexOf('\n  };', start));
+      final read = table.runes.where((it) => it >= 0x4E00 && it <= 0x9FFF);
+      expect(read, isNotEmpty, reason: '⛔전제: $name 의 한자를 읽었다');
+      han.addAll(read);
+    }
     final covered = TtfParser(
       ByteData.view(
         File(AppTypography.chineseFiles.regular).readAsBytesSync().buffer,

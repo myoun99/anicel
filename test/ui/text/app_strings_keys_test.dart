@@ -1643,6 +1643,29 @@ void main() {
     }
   });
 
+  test('no other table holds a Korean letter', () {
+    // ↩️The window that links two cuts said 「원본 승리」 in English, French
+    // and Chinese (found 2026-12-20, writing the sixth table).
+    final source = File('lib/src/ui/text/app_strings.dart').readAsStringSync();
+    final tables = {
+      for (final table in RegExp(
+        r'static const _(\w+)Values = <String, String>\{(.*?)\n  \};',
+        dotAll: true,
+      ).allMatches(source))
+        table.group(1)!: table.group(2)!,
+    };
+    final hangul = RegExp('[가-힣]+');
+    expect(hangul.hasMatch(tables['ko']!), isTrue, reason: '⛔premise');
+    for (final MapEntry(key: language, value: table) in tables.entries) {
+      if (language == AppLanguage.ko.name) continue;
+      final words = table
+          .split('\n')
+          .where((line) => !line.trimLeft().startsWith('//'))
+          .expand((line) => hangul.allMatches(line).map((it) => it[0]!));
+      expect(words, isEmpty, reason: language);
+    }
+  });
+
   test('no action\'s name carries a trailing ellipsis, in any language — '
       '編集, not 編集… (B9, 유저 2026-08-17: 「심플하게 編集」; F-437, '
       '10-21: 「점 세개 삭제 … 앱에서 찾아서 전부」)', () {
