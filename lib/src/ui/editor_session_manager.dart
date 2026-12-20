@@ -1402,7 +1402,7 @@ class EditorSessionManager extends ChangeNotifier
   );
 
   // Where the user stands (Round 6): cut, row and layer.
-  late final Standing standing = Standing(project: this, selection: this, changes: this, timeline: this, controllers: activeCutControllers, rowSelectionVerbs: rowSelectionVerbs, solo: visibilitySolo, trackSe: trackSe, rangeSelections: rangeSelections, selectTrackCutAtPlayhead: selectTrackCutAtPlayhead, brushInputActive: brushInputActive, sessionDisposed: () => disposed, playbackRig: playbackRig, railView: railView, fxEnabledOf: (layerId) => effectsAndFx.isLayerFxEnabled(layerId), cutHasLayer: (cut, layerId) => activeCutSpan.cutHasLayer(cut, layerId));
+  late final Standing standing = Standing(project: this, selection: this, changes: this, timeline: this, controllers: activeCutControllers, rowSelectionVerbs: rowSelectionVerbs, solo: visibilitySolo, trackSe: trackSe, rangeSelections: rangeSelections, selectTrackCutAtPlayhead: selectTrackCutAtPlayhead, brushInputActive: brushInputActive, sessionDisposed: () => disposed, playbackRig: playbackRig, railView: railView, fxEnabledOf: (layerId) => effectsAndFx.isLayerFxEnabled(layerId), cutHasLayer: (cut, layerId) => activeCutSpan.cutHasLayer(cut, layerId), hasLane: (layerId, laneId) => laneVerbs.hasLane(layerId, laneId));
 
   // I-41: every door that MOVES where the user stands — the cut, the row,
   // the frame, the gap — first walks off ([HistoryPlaces.leave]): the last
@@ -2886,9 +2886,17 @@ class EditorSessionManager extends ChangeNotifier
   /// gap between cuts. What the history writes beside every entry (I-41).
   StandingPlace? get standingPlace {
     final cut = activeCutId;
-    return cut == null
-        ? null
-        : (cut: cut, layer: activeLayerId, frame: currentFrameIndex);
+    if (cut == null) {
+      return null;
+    }
+    final (:lane, :rail) = standing.standingRows;
+    return (
+      cut: cut,
+      layer: activeLayerId,
+      lane: lane,
+      rail: rail,
+      frame: currentFrameIndex,
+    );
   }
 
   /// ⚠️Through [historyPictures], never straight to the history: a step

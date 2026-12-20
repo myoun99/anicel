@@ -111,7 +111,13 @@ void main() {
       r.press(r.a, AttachedPlacement.above);
       r.press(r.a, AttachedPlacement.below);
 
-      r.s.standing.standOn((cut: r.cut, layer: r.aBelow, frame: 0));
+      r.s.standing.standOn((
+        cut: r.cut,
+        layer: r.aBelow,
+        lane: null,
+        rail: null,
+        frame: 0,
+      ));
 
       expect(r.s.activeLayerId, r.aBelow);
       expect(r.sides(r.a), {AttachedPlacement.above});

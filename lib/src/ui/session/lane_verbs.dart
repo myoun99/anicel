@@ -1347,7 +1347,25 @@ class LaneVerbs {
     String laneId,
     int frameIndex, {
     required bool frameIsGlobal,
-  }) {
+  }) => switch (_laneNow(layerId, laneId)) {
+    final lane? => (
+      lane: lane,
+      frame: _laneVerbFrameAt(
+        layerId,
+        frameIndex,
+        frameIsGlobal: frameIsGlobal,
+      ),
+    ),
+    null => null,
+  };
+
+  /// Whether the row [layerId] names still has the lane [laneId]: an effect
+  /// goes, and a reference, and their lanes with them.
+  bool hasLane(LayerId layerId, String laneId) =>
+      _laneNow(layerId, laneId) != null;
+
+  /// [_laneNowAt]'s lane.
+  PropertyLaneRow? _laneNow(LayerId layerId, String laneId) {
     final layer = laneVerbLayerFor(layerId);
     if (layer == null) {
       return null;
@@ -1374,14 +1392,7 @@ class LaneVerbs {
           );
     for (final lane in lanes) {
       if (lane.laneId == laneId) {
-        return (
-          lane: lane,
-          frame: _laneVerbFrameAt(
-            layerId,
-            frameIndex,
-            frameIsGlobal: frameIsGlobal,
-          ),
-        );
+        return lane;
       }
     }
     return null;

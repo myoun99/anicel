@@ -82,6 +82,7 @@ class Standing {
     required RailView railView,
     required bool Function(LayerId layerId) fxEnabledOf,
     required bool Function(Cut cut, LayerId? layerId) cutHasLayer,
+    required bool Function(LayerId layerId, String laneId) hasLane,
   }) : _project = project,
        _selection = selection,
        _changes = changes,
@@ -97,7 +98,8 @@ class Standing {
        _rangeSelections = rangeSelections,
        _railView = railView,
        _fxEnabledOf = fxEnabledOf,
-       _cutHasLayer = cutHasLayer;
+       _cutHasLayer = cutHasLayer,
+       _rowHasLane = hasLane;
 
   final RangeSelections _rangeSelections;
 
@@ -110,6 +112,10 @@ class Standing {
   /// selected track — asked through the session for the construction cycle
   /// that note names.
   final bool Function(Cut cut, LayerId? layerId) _cutHasLayer;
+
+  /// Whether a row still has a lane ([LaneVerbs.hasLane]), asked through the
+  /// session, which builds the lane verbs on this object.
+  final bool Function(LayerId layerId, String laneId) _rowHasLane;
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
@@ -482,8 +488,9 @@ class Standing {
   /// 로컬이랑 똑같이 최상단행」) — the selected track's own: they are there in
   /// every cut and in a gap, so each is stood on under the row's own address
   /// ([trackIdOfProjectionRow]) and never under a cut's layer.
-  TimelineRowAddress get selectedRow {
-    final row = _storyboardRow;
+  TimelineRowAddress get selectedRow => _railRowLitBy(_storyboardRow);
+
+  TimelineRowAddress _railRowLitBy(TimelineRowAddress? row) {
     // A row the rail mints for the selected track lights as itself: a
     // projection row (I-73), and the words row (I-219).
     if (row is LayerRowAddress &&
@@ -522,13 +529,15 @@ class Standing {
   ///
   /// ⛔Only a lane THIS RAIL SHOWS ([_trackSe.trackOwnedRailOwner], the
   /// question already asked of a lane's carrier elsewhere).
-  TimelineRowAddress get storyboardStandingRow {
-    final stored = _storyboardRow;
-    return stored is LaneRowAddress &&
-            _trackSe.trackOwnedRailOwner(stored.layerId) != null
-        ? stored
-        : selectedRow;
-  }
+  TimelineRowAddress get storyboardStandingRow =>
+      _railRowAnswering(_storyboardRow);
+
+  /// [storyboardStandingRow] with [stored] for the rail's row.
+  TimelineRowAddress _railRowAnswering(TimelineRowAddress? stored) =>
+      stored is LaneRowAddress &&
+          _trackSe.trackOwnedRailOwner(stored.layerId) != null
+      ? stored
+      : _railRowLitBy(stored);
 
   /// The row the TIMELINE's verbs act on: the row it last stood on, else the
   /// active layer's — with nothing picked yet the row you are on is the one
@@ -1497,6 +1506,8 @@ class Standing {
   /// from a gap ([from] null) too, which is elsewhere from any cut.
   /// ↩️A gap walked before this was asked, to a cut that was gone too
   /// (F-559, 2026-11-04).
+  ///
+  /// A row is asked of the panel being worked in too ([_onAnotherRow]).
   bool isElsewhere(StandingPlace there, {required StandingPlace? from}) {
     if (_project.cutById(there.cut) == null) {
       return false;
@@ -1508,10 +1519,55 @@ class Standing {
       return true;
     }
     final row = there.layer;
-    return row != null &&
+    if (row != null &&
         row != from.layer &&
-        _project.layerById(row) != null;
+        _project.layerById(row) != null) {
+      return true;
+    }
+    return _onAnotherRow(there, from: from);
   }
+
+  /// Whether the panel being worked in stands on another row at [from] than
+  /// at [there], on the same layer: the timeline on another of its lanes, or
+  /// off them; the storyboard on another row of its rail. ⛔Of that panel
+  /// alone — a walk that moved the other one only would press for nothing
+  /// the user can see.
+  ///
+  /// ⚠️A lane that is gone is the layer's own row, as a row that is gone is
+  /// nowhere to walk to ([isElsewhere]).
+  bool _onAnotherRow(StandingPlace there, {required StandingPlace from}) =>
+      switch (_working.value) {
+        WorkingPanel.timeline =>
+          there.layer == from.layer && _laneAt(there) != _laneAt(from),
+        WorkingPanel.storyboard => switch (there.rail) {
+          final rail? => rail != from.rail && _railShows(rail),
+          null => false,
+        },
+      };
+
+  /// The lane of [place]'s layer stood on there — null on the layer's own
+  /// row, and on a lane the layer has no more.
+  LaneRowAddress? _laneAt(StandingPlace place) => switch (place) {
+    (:final layer?, :final lane?, cut: _, rail: _, frame: _) => switch (
+      LaneRowAddress(layer, lane)
+    ) {
+      final row when _hasLane(row) => row,
+      _ => null,
+    },
+    _ => null,
+  };
+
+  /// Whether the row [lane] names still has it ([LaneVerbs.hasLane]) — the
+  /// row in hand, for a conte or a camera row of the storyboard's rail.
+  bool _hasLane(LaneRowAddress lane) => _rowHasLane(
+    _rowSelectionVerbs.layerActedOn(lane.layerId),
+    lane.laneId,
+  );
+
+  /// Whether the storyboard's rail would light [row], stood on: a row it no
+  /// longer shows resolves back to the track's ([storyboardStandingRow]).
+  bool _railShows(TimelineRowAddress row) =>
+      _railRowAnswering(row) == row && (row is! LaneRowAddress || _hasLane(row));
 
   /// 🚨★★★I-41 — WALKS THE USER TO [place]: its cut, its row, its frame, and
   /// then shows the row.
@@ -1523,7 +1579,9 @@ class Standing {
   /// with reveal), and the rails scroll it into view.
   ///
   /// ⚠️Only the cut, the row and the frame move (유저: 「화면 확대·스크롤·
-  /// 선택범위·도구는 그대로」).
+  /// 선택범위·도구는 그대로」). The row is the lane stood on where it was one
+  /// (F-727), and the storyboard's own while it is the panel worked in — the
+  /// rail follows the timeline otherwise (I-126).
   ///
   /// [landed] once the user stands there — the walk waits for the frame's
   /// picture, and a move that comes first takes its place: one that never
@@ -1551,8 +1609,9 @@ class Standing {
           // a-stand-outside-the-conte-band-keeps-it-Q1, 유저 2026-12-04
           // 「되돌리기만 띠를 그대로」). ↩️It let the cut's band go when it
           // landed outside it, as a stand does.
-          _seatLayerNow(row, keepsTheRanges: true);
+          _seatLayerNow(row, row: _laneAt(place), keepsTheRanges: true);
         }
+        _standTheRailOn(place.rail);
         _selection.selectFrameIndex(place.frame);
         keepStandingShown(reveal: true);
         _rangeSelections.revealSelection();
@@ -1560,6 +1619,31 @@ class Standing {
       },
     );
   }
+
+  /// Puts the storyboard's rail on [row] while it is the panel worked in and
+  /// still shows it — the stand alone: which panel is worked in, the track
+  /// and the timeline's seat are the walk's own ([standOn]).
+  void _standTheRailOn(TimelineRowAddress? row) {
+    if (_working.value != WorkingPanel.storyboard ||
+        row == null ||
+        !_railShows(row)) {
+      return;
+    }
+    final before = storyboardStandingRow;
+    _storyboardRow = row;
+    publishCurrentRow();
+    announceStand(moved: storyboardStandingRow != before, more: false);
+  }
+
+  /// Where the user stands on each panel, as a place keeps it: the lane of
+  /// the timeline's row, and the storyboard's row.
+  ({String? lane, TimelineRowAddress rail}) get standingRows => (
+    lane: switch (timelineStandingRow) {
+      final LaneRowAddress row when _hasLane(row) => row.laneId,
+      _ => null,
+    },
+    rail: storyboardStandingRow,
+  );
 
   /// Opens every shut folder above [row], OUTSIDE history.
   ///

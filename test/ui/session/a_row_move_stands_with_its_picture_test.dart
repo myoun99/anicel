@@ -282,7 +282,13 @@ void main() {
     var landed = false;
 
     s.standing.standOn(
-      (cut: s.activeCutId!, layer: const LayerId('b'), frame: 0),
+      (
+        cut: s.activeCutId!,
+        layer: const LayerId('b'),
+        lane: null,
+        rail: null,
+        frame: 0,
+      ),
       landed: () => landed = true,
     );
     await tester.pump();
