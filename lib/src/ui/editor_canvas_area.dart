@@ -163,7 +163,7 @@ import 'effective_device_pixel_ratio.dart';
 import 'timeline/transform_lane_policy.dart'
     show CanvasManipulator, canvasManipulatorsForLane;
 import 'timeline/canvas_path_lanes.dart'
-    show canvasPathLanesOn, transformKeysOfLane;
+    show canvasPathLanesOn, canvasPathLookOf, transformKeysOfLane;
 import 'timeline/reference_lane_policy.dart' show laneIsReference;
 import 'session/editing_canvas.dart' show StrokeRefusal;
 import 'shiage/shiage_cels.dart';
@@ -2246,22 +2246,39 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       valueListenable: CameraPathSettings.ofFx,
       builder: (context, settings, _) => Stack(
         fit: StackFit.expand,
-        children: [
-          if (settings.show != CameraPathShow.off)
-            for (final (:laneId, :path, :shown) in _rowPaths(frame, canvasSize))
-              CameraPathOverlay(
-                key: ValueKey<String>(laneId),
-                path: path,
-                playhead: frame.session.currentFrameIndex,
-                settings: settings,
-                viewport: viewport,
-                standing: true,
-                toCanvas: shown.space.toCanvas,
-              ),
-        ],
+        children: settings.show == CameraPathShow.off
+            ? const []
+            : _rowPathOverlays(frame, settings, viewport, canvasSize),
       ),
     ),
   );
+
+  /// The active row's paths as drawn, each told from the one before it
+  /// ([canvasPathLookOf]) and its words clear of that one's.
+  List<CameraPathOverlay> _rowPathOverlays(
+    _HostFrame frame,
+    CameraPathSettings settings,
+    CanvasViewport viewport,
+    CanvasSize canvasSize,
+  ) {
+    final drawn = <CameraPathOverlay>[];
+    for (final (:laneId, :path, :shown) in _rowPaths(frame, canvasSize)) {
+      drawn.add(
+        CameraPathOverlay(
+          key: ValueKey<String>(laneId),
+          path: path,
+          playhead: frame.session.currentFrameIndex,
+          settings: settings,
+          viewport: viewport,
+          standing: true,
+          toCanvas: shown.space.toCanvas,
+          look: canvasPathLookOf(laneId, frame.activeLayer!.effects),
+          writtenFirst: drawn.lastOrNull,
+        ),
+      );
+    }
+    return drawn;
+  }
 
   /// The camera's frame — the dim outside it and its hairline — drawn for
   /// every row. It takes no press: on the camera row the frame's box does

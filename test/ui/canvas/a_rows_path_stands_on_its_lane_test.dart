@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/camera_path_settings.dart';
 import 'package:anicel/src/models/camera_pose.dart';
+import 'package:anicel/src/models/camera_work_marks.dart' show CameraPathLook;
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -413,8 +414,23 @@ void main() {
         tester.widgetList<CameraPathOverlay>(path()).toList();
     expect(
       [for (final each in shown()) each.key],
-      const [ValueKey<String>('anchor-point'), ValueKey<String>('position')],
+      const [ValueKey<String>('position'), ValueKey<String>('anchor-point')],
     );
+    expect(
+      [for (final each in shown()) each.look],
+      [CameraPathLook.own, CameraPathLook.anchor],
+    );
+    // Both set out from one point: the anchor's name for its first key
+    // stands across the cross from the position's, not beside it.
+    final [first, across] = [
+      for (final each in shown())
+        each.marks
+            .whereType<SheetWords>()
+            .firstWhere((words) => words.text == '1f')
+            .slot,
+    ];
+    expect(across.right, lessThan(first.left));
+    expect(across.bottom, lessThan(first.top));
     expect(box(tester).crosses, hasLength(1), reason: 'the header\'s box');
     expect(box(tester).tangents, hasLength(2), reason: 'a handle a path');
     // At frame 0 the anchor stands on the position: each path lies where
@@ -424,14 +440,14 @@ void main() {
     }
 
     final bent = CanvasPoint(x: b.x + 50, y: b.y + 50);
-    box(tester).tangents[1].ahead!.landing.committed(bent);
+    box(tester).tangents[0].ahead!.landing.committed(bent);
     await tester.pump();
     expectJoined(pathAt5(s), (x: 50, y: 50), 200 / 3, 'the position\'s');
     expect(rowTrack().anchorPoint.keyAt(5)!.path, KeyPath.auto);
     s.undo();
     await tester.pump();
 
-    box(tester).tangents[0].ahead!.landing.committed(bent);
+    box(tester).tangents[1].ahead!.landing.committed(bent);
     await tester.pump();
     expectJoined(
       rowTrack().anchorPoint.keyAt(5)!.path,

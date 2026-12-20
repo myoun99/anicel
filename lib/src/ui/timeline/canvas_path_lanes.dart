@@ -1,8 +1,10 @@
+import '../../models/camera_work_marks.dart' show CameraPathLook;
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/transform_track.dart' show TransformTrack, laneWalksAPath;
 import 'effect_lane_editing.dart' show effectLaneWalksAPath;
-import 'effect_lane_policy.dart' show effectLaneId, parseEffectLaneId;
+import 'effect_lane_policy.dart'
+    show effectGroupLaneId, effectLaneId, parseEffectLaneId;
 import 'reference_lane_policy.dart'
     show
         laneIsReference,
@@ -13,7 +15,9 @@ import 'transform_lane_policy.dart'
     show headerLeadsTransform, transformLaneDisplayOrder;
 
 /// The lanes whose path the canvas shows while [laneId] of a row with
-/// [effects] is stood on, in the order their paths are drawn: a lane whose
+/// [effects] is stood on, in the order their paths are drawn — a
+/// transform's position before its anchor, whose path is told from it
+/// ([canvasPathLookOf]): a lane whose
 /// keys walk a path, itself; a header, all its members' — an fx declares
 /// its own manipulators, and its header every one of them
 /// (`canvasManipulatorsForLane`, `effectBoxedOn`). None on any other lane.
@@ -25,7 +29,8 @@ import 'transform_lane_policy.dart'
 /// an effect's point, which walks one as a Position does, never showed it.
 List<String> canvasPathLanesOn(String laneId, List<LayerEffect> effects) {
   if (headerLeadsTransform(laneId)) {
-    return transformLaneDisplayOrder.where(laneWalksAPath).toList();
+    final lanes = transformLaneDisplayOrder.where(laneWalksAPath);
+    return lanes.toList().reversed.toList();
   }
   if (laneIsReference(laneId)) {
     return [
@@ -48,6 +53,24 @@ List<String> canvasPathLanesOn(String laneId, List<LayerEffect> effects) {
                 when effectLaneWalksAPath(effects, id))
               id,
   ];
+}
+
+const String _anchorLane = 'anchor-point';
+
+/// How the path of lane [laneId] of a row with [effects] is told from the
+/// others its header shows with it — on its own lane as on the header, so a
+/// path wears one look wherever it is stood on: a transform's anchor point
+/// from its position, and of an effect's points every second one from the
+/// one before it.
+CameraPathLook canvasPathLookOf(String laneId, List<LayerEffect> effects) {
+  final effect = parseEffectLaneId(laneId)?.effectId;
+  if (effect == null) {
+    return laneId == _anchorLane ? CameraPathLook.anchor : CameraPathLook.own;
+  }
+  final points = canvasPathLanesOn(effectGroupLaneId(effect), effects);
+  return points.indexOf(laneId).isOdd
+      ? CameraPathLook.next
+      : CameraPathLook.own;
 }
 
 /// The keys lane [laneId] of [row] is kept in as a transform's lane, and

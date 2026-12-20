@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/camera_work_marks.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -35,11 +37,16 @@ void main() {
 
   Offset same(Offset point) => point;
 
-  List<SheetMark> marksOf(CameraPath path) => cameraPathMarks(
+  List<SheetMark> marksOf(
+    CameraPath path, {
+    CameraMarkSizes at = sizes,
+    List<Rect> written = const [],
+  }) => cameraPathMarks(
     path,
     place: same,
-    sizes: sizes,
+    sizes: at,
     layer: SheetPaintLayer.picture,
+    written: written,
   ).toList();
 
   List<SheetWords> wordsIn(Iterable<SheetMark> marks) =>
@@ -191,6 +198,109 @@ void main() {
     expect(frame.slot.right, closeTo(-2, 1e-9), reason: 'above-left');
     expect(frame.slot.bottom, closeTo(-2, 1e-9));
     expect((frame.h, frame.v), (SheetAlign.end, SheetAlign.end));
+  });
+
+  test('a label beside a cross where another path\'s word stands goes across '
+      'from it, off its own path, and its frame into a third quarter; a word '
+      'written elsewhere moves nothing', () {
+    final own = wordsIn(marksOf(pathOf(lane)));
+    final across = wordsIn(
+      marksOf(pathOf(lane), written: [own[0].slot]),
+    );
+    expect(own[0].slot.topLeft, const Offset(4, 4), reason: 'below-right');
+    expect(across[0].slot.bottomRight, const Offset(-4, -4));
+    expect((across[0].h, across[0].v), (SheetAlign.end, SheetAlign.end));
+    expect([for (final words in across.skip(1)) words.slot], [
+      for (final words in own.skip(1)) words.slot,
+    ], reason: 'the other keys stand far off it');
+
+    // A path that leaves through the quarter across: it stands above and
+    // right, on neither that path nor the word's line.
+    final back = wordsIn(
+      marksOf(
+        pathOf(
+          PropertyTrack<CanvasPoint>()
+              .withKey(0, p(0, 0))
+              .withKey(10, p(-100, -100))
+              .withKeyName(0, 'A'),
+        ),
+        written: [own[0].slot],
+      ),
+    );
+    expect(back[0].slot.bottomLeft, const Offset(4, -4));
+    final frame = wordsIn(
+      cameraPathTicks(
+        pathOf(lane.withKeyName(0, 'A')),
+        place: same,
+        every: 100,
+        playhead: 0,
+        arm: 3,
+        width: 1.1,
+        labelSize: 10,
+        labelGap: 2,
+        layer: SheetPaintLayer.picture,
+        written: [own[0].slot],
+      ),
+    ).single;
+    expect(frame.text, '1f');
+    expect(frame.slot.bottomLeft, const Offset(2, -2), reason: 'above-right');
+  });
+
+  test('an anchor\'s path is told from a position\'s: every key\'s cross in a '
+      'ring of its colour, and its crosses in time in colours of their own', () {
+    List<SheetStroke> ringsIn(List<SheetMark> marks) => [
+      for (final mark in marks)
+        if (mark is SheetStroke && mark.closed) mark,
+    ];
+    expect(ringsIn(marksOf(pathOf(lane))), isEmpty);
+    final rings = ringsIn(marksOf(pathOf(lane), at: sizes.ringed));
+    expect([for (final ring in rings) ring.argb], [
+      cameraInArgb,
+      cameraBetweenArgb,
+      cameraOutArgb,
+    ]);
+    for (final (index, at) in const [
+      Offset.zero,
+      Offset(100, 0),
+      Offset(200, 100),
+    ].indexed) {
+      for (final point in rings[index].points) {
+        expect((point - at).distance, closeTo(5 + 1.6, 1e-9));
+      }
+    }
+
+    Set<int> inksOf(CameraPathLook look) => {
+      for (final mark in cameraPathTicks(
+        pathOf(lane),
+        place: same,
+        every: 4,
+        playhead: 8,
+        arm: 3,
+        width: 1.1,
+        labelSize: 10,
+        labelGap: 2,
+        layer: SheetPaintLayer.picture,
+        look: look,
+      ))
+        if (mark is SheetStroke) mark.argb,
+    };
+    expect(inksOf(CameraPathLook.own), {
+      cameraTickPastArgb,
+      cameraBetweenArgb,
+      cameraTickAheadArgb,
+    });
+    for (final look in [CameraPathLook.next, CameraPathLook.anchor]) {
+      expect(inksOf(look), {
+        look.tickPastArgb,
+        cameraBetweenArgb,
+        look.tickAheadArgb,
+      });
+      expect(
+        inksOf(look).intersection(inksOf(CameraPathLook.own)),
+        {cameraBetweenArgb},
+        reason: 'the frame it stands on alone is inked alike',
+      );
+    }
   });
 
   test('a lane whose frames run ahead of the cut\'s — a track-SE row\'s — '

@@ -54,6 +54,8 @@ class CameraPathOverlay extends StatefulWidget {
     required this.standing,
     this.printedAt,
     this.toCanvas,
+    this.look = CameraPathLook.own,
+    this.writtenFirst,
   });
 
   /// How large the export writes a camera's work, in its file's pixels
@@ -114,6 +116,14 @@ class CameraPathOverlay extends StatefulWidget {
   /// canvas already.
   final CanvasPoint Function(CanvasPoint point)? toCanvas;
 
+  /// How it is told from another shown with it.
+  final CameraPathLook look;
+
+  /// The path shown with it whose keys' words are written before its own:
+  /// its labels keep clear of them, and of the ones that path keeps clear
+  /// of in turn.
+  final CameraPathOverlay? writtenFirst;
+
   /// [point] of [path] on the screen.
   Offset _place(Offset point) {
     final at = CanvasPoint(x: point.dx, y: point.dy);
@@ -145,6 +155,9 @@ class CameraPathOverlay extends StatefulWidget {
   /// a camera at 1 — else as they are.
   CameraMarkSizes get _shownSizes {
     final printed = printedAt;
+    final sizes = look.ringed
+        ? CameraPathOverlay.sizes.ringed
+        : CameraPathOverlay.sizes;
     return printed == null
         ? sizes
         : sizesOnTheCanvas(
@@ -152,18 +165,39 @@ class CameraPathOverlay extends StatefulWidget {
           ).withWordsOf(sizes).scaledBy(viewport.zoom);
   }
 
+  /// What the export writes of it: its trail, and at every key its cross
+  /// and its label ([cameraPathMarks]).
+  Iterable<SheetMark> get _keyMarks {
+    final (:from, :to) = settings.framesShownAt(playhead);
+    return cameraPathMarks(
+      path,
+      place: _place,
+      sizes: _shownSizes,
+      layer: SheetPaintLayer.picture,
+      from: from,
+      to: to,
+      written: _wordsFirst,
+    );
+  }
+
+  /// Where the words stand that were written before its own
+  /// ([writtenFirst]).
+  List<Rect> get _wordsFirst {
+    final first = writtenFirst;
+    return [
+      if (first != null) ...[
+        ...first._wordsFirst,
+        for (final mark in first._keyMarks)
+          if (mark is SheetWords) mark.slot,
+      ],
+    ];
+  }
+
   /// What it draws, in screen pixels.
   List<SheetMark> get marks {
     final (:from, :to) = settings.framesShownAt(playhead);
     return [
-      ...cameraPathMarks(
-        path,
-        place: _place,
-        sizes: _shownSizes,
-        layer: SheetPaintLayer.picture,
-        from: from,
-        to: to,
-      ),
+      ..._keyMarks,
       if (standing && settings.show == CameraPathShow.spaceAndTime)
         ...cameraPathTicks(
           path,
@@ -175,8 +209,10 @@ class CameraPathOverlay extends StatefulWidget {
           labelSize: tickLabelSize,
           labelGap: tickLabelGap,
           layer: SheetPaintLayer.picture,
+          look: look,
           from: from,
           to: to,
+          written: _wordsFirst,
         ),
     ];
   }
@@ -200,6 +236,8 @@ class CameraPathOverlay extends StatefulWidget {
     standing: standing,
     printedZoom: printedAt?.zoom,
     toCanvas: toCanvas,
+    look: look,
+    writtenFirst: writtenFirst?._drawnFrom(context),
     accent: AppColors.accent,
     devicePixelRatio: EffectiveDevicePixelRatio.of(context),
   );

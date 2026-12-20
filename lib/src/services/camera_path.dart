@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'dart:ui' show Offset;
+import 'dart:ui' show Offset, Rect;
 
 import 'package:flutter/foundation.dart' show listEquals;
 
@@ -219,7 +219,8 @@ class CameraPath {
 /// either side of it (I-89-Q9).
 ///
 /// [place] lays a point of the path on the surface. Only the frames [from]
-/// to [to] are written, where a surface keeps to some.
+/// to [to] are written, where a surface keeps to some. [written] are the
+/// words its points' labels keep clear of ([cameraCrossLabel]).
 Iterable<SheetMark> cameraPathMarks(
   CameraPath path, {
   required Offset Function(Offset point) place,
@@ -227,6 +228,7 @@ Iterable<SheetMark> cameraPathMarks(
   required SheetPaintLayer layer,
   int? from,
   int? to,
+  Iterable<Rect> written = const [],
 }) {
   final first = math.max(path.firstFrame, from ?? path.firstFrame);
   final last = math.min(path.lastFrame, to ?? path.lastFrame);
@@ -248,6 +250,7 @@ Iterable<SheetMark> cameraPathMarks(
     sizes: sizes,
     layer: layer,
     crossed: true,
+    written: written,
   );
 }
 
@@ -273,8 +276,9 @@ List<Offset> _eitherSide(
 /// 유저 2026-10-10: 「시간 표시가 지금 동그란 점인데 동일한 십자가로 … 점은
 /// 1f2f3f 정하는게아니라 커스텀으로」): one at the camera's centre every
 /// [every] frames counted from the cut's first, square to its frame there —
-/// grey where the [playhead] has passed, blue where it is yet to go, in ink
-/// where it stands. A key wears its own cross where a tick would fall.
+/// in [look]'s colours where the [playhead] has passed and where it is yet
+/// to go — grey and blue — and in ink where it stands. A key wears its own
+/// cross where a tick would fall.
 ///
 /// Each wears the frame it stands on beside it, in its colour, off the way
 /// the path runs ([cameraCrossLabel]: 유저 2026-10-12 「궤도 십자가? 보이는
@@ -287,7 +291,7 @@ List<Offset> _eitherSide(
 /// frame, unless it is named, and then the frame takes the next free
 /// quarter.
 ///
-/// [place], [from] and [to] as [cameraPathMarks] takes them.
+/// [place], [from], [to] and [written] as [cameraPathMarks] takes them.
 Iterable<SheetMark> cameraPathTicks(
   CameraPath path, {
   required Offset Function(Offset point) place,
@@ -298,8 +302,10 @@ Iterable<SheetMark> cameraPathTicks(
   required double labelSize,
   required double labelGap,
   required SheetPaintLayer layer,
+  CameraPathLook look = CameraPathLook.own,
   int? from,
   int? to,
+  Iterable<Rect> written = const [],
 }) sync* {
   SheetWords frameBeside(
     int frame,
@@ -317,6 +323,7 @@ Iterable<SheetMark> cameraPathTicks(
     gap: labelGap,
     layer: layer,
     after: after,
+    written: written,
   );
   final first = math.max(path.firstFrame, from ?? path.firstFrame);
   final last = math.min(path.lastFrame, to ?? path.lastFrame);
@@ -330,11 +337,7 @@ Iterable<SheetMark> cameraPathTicks(
       continue;
     }
     final corners = [for (final corner in path.frameAt(frame)) place(corner)];
-    final argb = frame < playhead
-        ? cameraTickPastArgb
-        : frame > playhead
-        ? cameraTickAheadArgb
-        : cameraBetweenArgb;
+    final argb = look.tickArgbAt(frame, playhead: playhead);
     yield* cameraCrossMarks(
       corners,
       at: cameraFrameCentre(corners),

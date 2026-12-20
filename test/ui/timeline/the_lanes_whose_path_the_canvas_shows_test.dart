@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/models/camera_work_marks.dart' show CameraPathLook;
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/mask_outline.dart' show MaskShape;
 import 'package:anicel/src/ui/timeline/canvas_path_lanes.dart';
@@ -44,13 +45,25 @@ void main() {
       transformGroupHeaderLane.laneId,
       seNameTagGroupLaneId,
     ]) {
-      expect(on(header), ['anchor-point', 'position'], reason: header);
+      expect(on(header), ['position', 'anchor-point'], reason: header);
     }
     expect(on('position'), ['position']);
     expect(on('anchor-point'), ['anchor-point']);
     for (final lane in ['scale', 'rotation', 'opacity']) {
       expect(on(lane), isEmpty, reason: lane);
     }
+  });
+
+  test('🎯two paths one header shows are told apart — an anchor\'s from a '
+      'position\'s, an effect\'s second point\'s from its first\'s — and each '
+      'is told the same on its own lane', () {
+    CameraPathLook look(String lane) => canvasPathLookOf(lane, effects);
+    expect(look('position'), CameraPathLook.own);
+    expect(look('anchor-point'), CameraPathLook.anchor);
+    expect(look(referencePositionLaneId), CameraPathLook.own);
+    expect(look(effectLaneId(plugin, 'p')), CameraPathLook.own);
+    expect(look(effectLaneId(plugin, 'q')), CameraPathLook.next);
+    expect(look(effectLaneId(blur, 'center')), CameraPathLook.own);
   });
 
   test('a file\'s reference: its header and its position, its position\'s', () {

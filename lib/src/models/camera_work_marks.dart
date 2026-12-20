@@ -12,6 +12,8 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' show Offset, Rect;
 
+import 'package:flutter/foundation.dart' show mergeSort;
+
 import 'sheet_marks.dart';
 import 'sheet_paint_layer.dart';
 
@@ -60,6 +62,51 @@ const int cameraTrailArgb = 0x805F5E5A;
 /// key between's ink.
 const int cameraTickPastArgb = 0xFF8E9093;
 const int cameraTickAheadArgb = 0xFF3A78C8;
+
+/// How a path over the canvas is told from another shown with it: what its
+/// crosses in time wear where the playhead has passed and where it is yet
+/// to go, and whether its keys' crosses stand in a ring.
+///
+/// 🗣️every-path-is-bent-where-its-key-stands (유저 2026-12-20 「머리줄엔
+/// 조작가능한게 전부 나오니까 기준점의 길과 손잡이도 보여야하는거아닌가?」):
+/// a Transform header shows its position's path and its anchor point's at
+/// once, and both were drawn alike. Neither After Effects nor Clip Studio
+/// Paint shows the two in one view — After Effects keeps the anchor's to
+/// the Layer panel, Clip Studio draws the picked row's one path — so there
+/// was none to follow.
+enum CameraPathLook {
+  /// A camera's, a row's position's, an effect's first point's: a path that
+  /// stands alone, or the one another is told from.
+  own(cameraTickPastArgb, cameraTickAheadArgb),
+
+  /// The one after it on one header — an effect's second point's: violet,
+  /// as light as the blue, so it reads on a dark picture and a pale one as
+  /// that does, and none of the onion skin's red and green, IN's green or
+  /// OUT's red.
+  next(0xFFA58DB0, 0xFFA94FCB),
+
+  /// An anchor point's: told as [next] is, its keys ringed as the anchor's
+  /// own cross is.
+  anchor(0xFFA58DB0, 0xFFA94FCB, ringed: true);
+
+  const CameraPathLook(
+    this.tickPastArgb,
+    this.tickAheadArgb, {
+    this.ringed = false,
+  });
+
+  final int tickPastArgb;
+  final int tickAheadArgb;
+  final bool ringed;
+
+  /// What the cross at [frame] wears while the playhead stands at
+  /// [playhead]: the ink of a key between where it stands.
+  int tickArgbAt(int frame, {required int playhead}) => frame < playhead
+      ? tickPastArgb
+      : frame > playhead
+      ? tickAheadArgb
+      : cameraBetweenArgb;
+}
 
 /// The colour [role] wears: its frame, its cross and its label.
 int cameraKeyArgb(CameraKeyRole role) => switch (role) {
@@ -123,6 +170,7 @@ class CameraMarkSizes {
     required this.crossArm,
     required this.crossWidth,
     required this.labelInset,
+    this.crossRing = 0,
   });
 
   final double frameWidth;
@@ -137,6 +185,21 @@ class CameraMarkSizes {
   /// off a point's cross.
   final double labelInset;
 
+  /// How far the ring round a key's cross stands from where it crosses —
+  /// none at 0.
+  final double crossRing;
+
+  /// These sizes with every key's cross in a ring.
+  CameraMarkSizes get ringed => CameraMarkSizes(
+    frameWidth: frameWidth,
+    trailWidth: trailWidth,
+    labelSize: labelSize,
+    crossArm: crossArm,
+    crossWidth: crossWidth,
+    labelInset: labelInset,
+    crossRing: crossArm + crossWidth,
+  );
+
   /// These sizes [factor] times over — one surface's in another's units.
   CameraMarkSizes scaledBy(double factor) => CameraMarkSizes(
     frameWidth: frameWidth * factor,
@@ -145,6 +208,7 @@ class CameraMarkSizes {
     crossArm: crossArm * factor,
     crossWidth: crossWidth * factor,
     labelInset: labelInset * factor,
+    crossRing: crossRing * factor,
   );
 
   /// These sizes with [other]'s words: its labels' size, and how far they
@@ -156,13 +220,15 @@ class CameraMarkSizes {
     crossArm: crossArm,
     crossWidth: crossWidth,
     labelInset: other.labelInset,
+    crossRing: crossRing,
   );
 }
 
 /// [trails], and over them each of [keys]: its frame, its cross where
 /// [crossed] and its label — at [sizes], in [layer]. A key's frame and
 /// label are on every surface (I-82), so no surface can write one without
-/// its frame.
+/// its frame. A point's label keeps clear of the words already [written]
+/// ([cameraCrossLabel]).
 ///
 /// 🗣️F-622 (유저 2026-11-19): 「콘티용지패널만 예외로 카메라 오버레이
 /// 중앙의 십자사각형 없도록. 혹시나 궤도가 온다면 궤도도 중앙에 없도록」 —
@@ -176,6 +242,7 @@ Iterable<SheetMark> cameraWorkMarks({
   required CameraMarkSizes sizes,
   required SheetPaintLayer layer,
   required bool crossed,
+  Iterable<Rect> written = const [],
 }) sync* {
   for (final trail in trails) {
     yield SheetStroke(
@@ -206,6 +273,9 @@ Iterable<SheetMark> cameraWorkMarks({
         width: sizes.crossWidth,
         layer: layer,
       );
+      if (sizes.crossRing > 0) {
+        yield _ring(at, argb, sizes, layer);
+      }
     }
     yield cameraPlaceIsAPoint(key.corners)
         ? cameraCrossLabel(
@@ -213,6 +283,7 @@ Iterable<SheetMark> cameraWorkMarks({
             key.corners,
             at: at,
             taken: key.beside,
+            written: written,
             argb: argb,
             size: sizes.labelSize,
             gap: sizes.labelInset,
@@ -220,6 +291,27 @@ Iterable<SheetMark> cameraWorkMarks({
           )
         : _label(key.label, key.corners, argb, sizes, layer);
   }
+}
+
+/// The ring round a key's cross [at] ([CameraMarkSizes.crossRing]), in as
+/// many straight sides as look round at its few pixels.
+SheetStroke _ring(
+  Offset at,
+  int argb,
+  CameraMarkSizes sizes,
+  SheetPaintLayer layer,
+) {
+  const sides = 24;
+  return SheetStroke(
+    layer,
+    points: [
+      for (var side = 0; side < sides; side += 1)
+        at + Offset.fromDirection(side * 2 * math.pi / sides, sizes.crossRing),
+    ],
+    argb: argb,
+    width: sizes.crossWidth,
+    closed: true,
+  );
 }
 
 /// Whether [corners] are one point — a layer's position, where a camera
@@ -276,6 +368,11 @@ const double _crossLabelLetters = 4;
 /// first quarters this order gives: this one takes the quarter after
 /// theirs, a taken one once the free run out (a named point's frame,
 /// beside its name — I-89-Q9).
+///
+/// [written] are the words another path shown with this one wrote at its
+/// keys first: a label beside a cross where one already stands goes across
+/// from it — never in its quarter, and not on its line, where the two read
+/// as one word (「1f 1f」, two paths that set out from one point).
 SheetWords cameraCrossLabel(
   String label,
   List<Offset> corners, {
@@ -286,22 +383,36 @@ SheetWords cameraCrossLabel(
   required double gap,
   required SheetPaintLayer layer,
   int after = 0,
+  Iterable<Rect> written = const [],
 }) {
   final (:right, :down, :turn) = _frameAxes(corners);
+  final standing = [
+    for (final words in written)
+      if (words.inflate(words.height).contains(at)) words.center,
+  ];
   bool holds(({bool left, bool above}) quarter, Offset point) {
     final x = _dot(point - at, right);
     final y = _dot(point - at, down);
     return (quarter.left ? x < 0 : x > 0) && (quarter.above ? y < 0 : y > 0);
   }
 
-  bool free(({bool left, bool above}) quarter) =>
-      !taken.any((point) => holds(quarter, point));
+  // How much is in a quarter's way: the path through it, words on its
+  // line, and — the least — words on its side of the cross.
+  int inTheWayOf(({bool left, bool above}) quarter) =>
+      [
+        if (taken.any((point) => holds(quarter, point))) 2,
+        for (final words in standing) ...[
+          if ((_dot(words - at, down) < 0) == quarter.above) 2,
+          if ((_dot(words - at, right) < 0) == quarter.left) 1,
+        ],
+      ].fold(0, (all, one) => all + one);
   // The free quarters in turn, then the taken ones: a label after others
   // never stands on theirs.
-  final quarters = [
-    ..._labelQuarters.where(free),
-    ..._labelQuarters.where((quarter) => !free(quarter)),
-  ];
+  final quarters = [..._labelQuarters];
+  mergeSort(
+    quarters,
+    compare: (a, b) => inTheWayOf(a).compareTo(inTheWayOf(b)),
+  );
   final quarter = quarters[after % quarters.length];
   final width = size * _crossLabelLetters;
   final height = size * 1.25;
