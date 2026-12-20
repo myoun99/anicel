@@ -29,16 +29,25 @@ void main() {
   setUp(reset);
   tearDown(reset);
 
-  for (final (of, hand, live, title) in [
+  // Each where the app opens it: the camera's under its row's button, the
+  // fx's as a level of the Fx button's list.
+  for (final (of, hand, live, title, under) in [
     (
       'camera-path',
       PathSettingsHand.ofCamera,
       CameraPathSettings.settings,
       'Camera path',
+      null,
     ),
-    ('fx-path', PathSettingsHand.ofFx, CameraPathSettings.ofFx, 'Motion path'),
+    (
+      'fx-path',
+      PathSettingsHand.ofFx,
+      CameraPathSettings.ofFx,
+      'Motion path',
+      'Fx settings',
+    ),
   ]) {
-    group(of, () => _rowsOf(of, hand, live, title));
+    group(of, () => _rowsOf(of, hand, live, title, under: under));
   }
 }
 
@@ -46,10 +55,11 @@ void _rowsOf(
   String of,
   PathSettingsHand Function(ValueChanged<CameraPathSettings> write) hand,
   ValueNotifier<CameraPathSettings> live,
-  String title,
-) {
-  /// Opens the rows, their counts read on [ruler] at 24 a second. What
-  /// they write lands in the list returned, and on the live value, as the
+  String title, {
+  required String? under,
+}) {
+  /// Opens the rows — beside the row named [under] where there is one —
+  /// their counts read on [ruler] at 24 a second. What they write lands in the list returned, and on the live value, as the
   /// app's settings write it.
   Future<List<CameraPathSettings>> open(
     WidgetTester tester, {
@@ -57,20 +67,29 @@ void _rowsOf(
   }) async {
     final view = ruler ?? ValueNotifier(FrameRulerView.frames);
     final written = <CameraPathSettings>[];
+    List<PanelFlyoutEntry> rows() => pathSettingsRows(
+      hand((settings) {
+        written.add(settings);
+        live.value = settings;
+      }),
+      rulerView: view,
+      countingBase: 24,
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Center(
             child: PanelFlyoutTrigger(
               key: const ValueKey<String>('open'),
-              entriesBuilder: () => pathSettingsRows(
-                hand((settings) {
-                  written.add(settings);
-                  live.value = settings;
-                }),
-                rulerView: view,
-                countingBase: 24,
-              ),
+              entriesBuilder: () => under == null
+                  ? rows()
+                  : [
+                      PanelFlyoutItem(
+                        keyValue: 'under',
+                        label: under,
+                        submenuBuilder: rows,
+                      ),
+                    ],
               child: const Icon(Icons.tune),
             ),
           ),
@@ -79,6 +98,10 @@ void _rowsOf(
     );
     await tester.tap(find.byKey(const ValueKey<String>('open')));
     await tester.pumpAndSettle();
+    if (under != null) {
+      await tester.tap(find.text(under));
+      await tester.pumpAndSettle();
+    }
     return written;
   }
 
