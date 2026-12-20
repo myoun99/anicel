@@ -58,7 +58,6 @@ import 'board_check.dart';
 import 'board_door.dart';
 import 'board_letter_holders.dart';
 import 'board_model.dart';
-import 'board_news.dart';
 import 'board_say.dart';
 
 const _repo = 'myoun99/anicel';
@@ -580,13 +579,6 @@ Future<void> _handle(HttpRequest req) async {
     return;
   }
 
-  // What's new in the next version, as the user reads it before it is
-  // published — see [board_news.dart].
-  if (req.method == 'GET' && (path == '/news' || path.startsWith('/news/'))) {
-    await answerNews(req, newsDirOf(File(_recordsPath)));
-    return;
-  }
-
   // 🆕WHAT A SESSION SAYS, through the server (유저 2026-10-07: the board
   // is one file on one machine, and a session on another machine has no file
   // to append to). The body is what `board_say` is handed as its lines file,
@@ -900,17 +892,6 @@ Future<void> _handle(HttpRequest req) async {
         await outOfLine(_ghStale.force());
       case '/shot':
         _saveShot(body);
-      case '/news/publish' || '/news/words':
-        final news = newsDirOf(File(_recordsPath));
-        final line = path == '/news/publish'
-            ? publishNews(news, body, _now())
-            : newsWords(news, body, _now());
-        if (line == null) {
-          req.response.statusCode = HttpStatus.badRequest;
-          await req.response.close();
-          return;
-        }
-        _append(line);
       default:
         req.response.statusCode = 404;
         await req.response.close();
@@ -2161,7 +2142,6 @@ String _shell(Map<String, Object?> boot) {
       '<input id="q" type="search" placeholder="찾기 — 번호 · 제목 · 태그  /"'
       ' autocomplete="off">'
       '<button class="new" type="button" onclick="compose()">＋ 새로 적기</button>'
-      '<a class="new" href="/news">새 기능 초안</a>'
       '<span class="stamp" id="stamp"></span></header>'
       '<div class="app"><nav class="rail" id="rail"></nav>'
       '<main class="list" id="list"></main>'
