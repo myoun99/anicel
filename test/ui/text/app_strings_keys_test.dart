@@ -27,6 +27,7 @@ void main() {
     'launchProgressRunning': (s) => s.launchProgressRunning,
     'launchNoticeTitle': (s) => s.launchNoticeTitle,
     'launchNoticeDontShowAgain': (s) => s.launchNoticeDontShowAgain,
+    'launchNoticeSeePictures': (s) => s.launchNoticeSeePictures,
     'usageStatsSend': (s) => s.usageStatsSend,
     'usageStatsHelp': (s) => s.usageStatsHelp,
     'usageStatsTitle': (s) => s.usageStatsTitle,
