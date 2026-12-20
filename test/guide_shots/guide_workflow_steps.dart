@@ -471,19 +471,6 @@ final guideWorkflows = [
       see: 'media-pool',
     ),
     _emptyRow,
-    GuideStep(
-      'sheet-beside',
-      icon: railGroupButtonKey(
-        EditorWorkspace.railGroupId(right: true, slot: 3),
-      ),
-      paths: [
-        [
-          () => AppText.strings.panelMedia,
-          () => AppText.strings.mediaOpenInSubViewer,
-        ],
-      ],
-      see: 'media-pool',
-    ),
     _wholeRowOnThrees('timing'),
     _cutLength,
     GuideStep(

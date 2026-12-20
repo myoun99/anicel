@@ -14,9 +14,10 @@
 // the first two: 「어태치 싱크 레이어 만들어서 거기에 그림 옮기도록 …
 // 기본적으로는 싱크레이어 활용이야. 6 수정보며 원화도 똑같아. 싱크레이어
 // 만들어서 원화라벨두고 1,2,3 그린 상태까지. 수정작업은 기본적으로 파일전달은
-// 폴더야 … 기본적으로는 타임시트도 png나 psd등 사진파일이라서 … 연출은
-// 타임시트 수정안하면 시트는 출력안해」. ↩️The corrections rode A as a free
-// row timed by hand, and the keys went on a row of their own.
+// 폴더야 … 연출은 타임시트 수정안하면 시트는 출력안해」. ↩️The corrections
+// rode A as a free row timed by hand, and the keys went on a row of their
+// own. ⛔No picture of a timesheet comes in (유저, the same day): 「보통
+// 타임시트png는 임포트 안해 … 앱에 안넣고 그냥 보는게 일반적」.
 //
 // ⛔What a step moves, attaches, times or names is asked afterwards whether
 // it did (`_must`): no picture is taken of a page the app does not follow.
@@ -45,7 +46,6 @@ import 'package:anicel/src/ui/widgets/app_window.dart' show AppWindow;
 
 import '../helpers/home_page_probes.dart' show tapToolbarButton;
 import '../helpers/named_finders.dart';
-import '../helpers/rail_group_button.dart';
 import '../helpers/wait_window.dart';
 import '../ui/timeline/timeline_row_chrome_probe.dart';
 import 'guide_shots.dart';
@@ -75,8 +75,6 @@ const _keyed = [1, 2, 3];
 /// How long each of the bench's drawings is held.
 const _benchHold = 12;
 
-/// The timesheet that comes in the cut folder, a picture as the rest are.
-const _sheetPicture = '_012_ts';
 
 const _layoutInk = Color(0xFF222222);
 const _correctionInk = Color(0xFFE0562F);
@@ -87,12 +85,12 @@ Future<String> _picture(
   WidgetTester tester,
   String folder,
   String name,
-  void Function(Canvas canvas, Size size) draw, {
-  Size size = const Size(1920, 1080),
-}) async {
+  void Function(Canvas canvas, Size size) draw,
+) async {
   final path = '${scratch.path}/$folder/$name.png';
   await tester.runAsync(() async {
     Directory('${scratch.path}/$folder').createSync(recursive: true);
+    const size = Size(1920, 1080);
     final recorder = ui.PictureRecorder();
     draw(Canvas(recorder), size);
     final image = await recorder.endRecording().toImage(
@@ -153,92 +151,8 @@ void Function(Canvas canvas, Size size) _bench({
   }
 };
 
-/// The cut's timesheet as it comes: a page scanned, A's eight drawings on it
-/// three frames each and B's two a half of the cut each.
-void _timesheet(Canvas canvas, Size size) {
-  const ink = Color(0xFF2E5E3E);
-  const pencil = Color(0xFF303030);
-  final thin = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 4
-    ..color = ink;
-  final thick = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 8
-    ..color = ink;
-  void word(String text, Offset at, {double height = 26, Color? of}) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          fontFamily: 'BIZ UDPGothic',
-          fontSize: height,
-          color: of ?? ink,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    painter
-      ..paint(canvas, at - Offset(painter.width / 2, painter.height / 2))
-      ..dispose();
-  }
-
-  canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFFFCFCF8));
-  const left = 60.0;
-  const top = 250.0;
-  const frames = 24;
-  const columns = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-  final row = (size.height - top - 60) / frames;
-  final column = (size.width - 2 * left) / columns.length;
-  canvas.drawRect(Rect.fromLTRB(left, 60, size.width - left, 160), thick);
-  for (final (index, text) in ['ANC', '01', '012', '1+0'].indexed) {
-    word(
-      text,
-      Offset(left + (size.width - 2 * left) * (index + 0.5) / 4, 110),
-      height: 40,
-      of: pencil,
-    );
-  }
-  for (final (index, name) in columns.indexed) {
-    word(name, Offset(left + column * (index + 0.5), top - 30));
-  }
-  for (var frame = 0; frame <= frames; frame++) {
-    canvas.drawLine(
-      Offset(left, top + row * frame),
-      Offset(size.width - left, top + row * frame),
-      frame % 6 == 0 ? thick : thin,
-    );
-  }
-  for (var index = 0; index <= columns.length; index++) {
-    canvas.drawLine(
-      Offset(left + column * index, top),
-      Offset(left + column * index, top + row * frames),
-      thin,
-    );
-  }
-  for (var number = 0; number < _ball.length; number++) {
-    word(
-      '${number + 1}',
-      Offset(left + column / 2, top + row * (number * _hold + 0.5)),
-      height: 40,
-      of: pencil,
-    );
-  }
-  for (final number in [1, 2]) {
-    word(
-      '$number',
-      Offset(
-        left + column * 1.5,
-        top + row * ((number - 1) * _benchHold + 0.5),
-      ),
-      height: 40,
-      of: pencil,
-    );
-  }
-}
-
-/// The layout's cut folder: the ball's drawings A1–A8, the bench's B1 · B2, the
-/// background and the timesheet.
+/// The layout's cut folder: the ball's drawings A1–A8, the bench's B1 · B2
+/// and the background.
 Future<String> _writeLayout(WidgetTester tester) async {
   for (final (index, at) in _ball.indexed) {
     await _picture(
@@ -256,13 +170,6 @@ Future<String> _writeLayout(WidgetTester tester) async {
       _bench(withTheBird: number == 2),
     );
   }
-  await _picture(
-    tester,
-    _layoutFolder,
-    _sheetPicture,
-    _timesheet,
-    size: const Size(1240, 1754),
-  );
   final field = await writeBackground(tester, 'field');
   File(field).renameSync('${scratch.path}/$_layoutFolder/_BG.png');
   return '${scratch.path}/$_layoutFolder';
@@ -360,71 +267,6 @@ Future<void> _windowShot(WidgetTester tester, String name) => shot(
   rect: windowBody(tester, find.byType(AppWindow).last),
 );
 
-/// What the window or panel keys [prefix] and the timesheet's path.
-Finder _ofTheSheet(String prefix) => find
-    .byWidgetPredicate(
-      (widget) => switch (widget.key) {
-        ValueKey<String>(:final value) =>
-          value.startsWith(prefix) && value.contains(_sheetPicture),
-        _ => false,
-      },
-    )
-    .first;
-
-/// The folder's timesheet told to go to the media panel, not the timeline:
-/// its row's 「넣을 곳」.
-Future<void> _sheetIntoThePool(WidgetTester tester) async {
-  await tester.tap(_ofTheSheet('import-cell-into-'));
-  await settleReal(tester, 4);
-  await tester.tap(byKey('import-option-into-pool'));
-  await settleReal(tester, 4);
-}
-
-/// The right strip's group [slot] opened, or shut.
-Future<void> _pressRail(WidgetTester tester, int slot) async {
-  await tester.tap(
-    byKey(
-      railGroupButtonKey(EditorWorkspace.railGroupId(right: true, slot: slot)),
-    ),
-  );
-  await settleReal(tester, 10);
-}
-
-/// The timesheet beside the drawing as [shoot] is taken: opened from its
-/// line in the media panel, the sub viewer alone on the right and as tall
-/// as it goes.
-Future<void> _sheetBeside(
-  WidgetTester tester,
-  Future<void> Function() shoot,
-) async {
-  await _pressRail(tester, 3);
-  final menu = _ofTheSheet('media-asset-menu-');
-  await tester.ensureVisible(menu);
-  await settleReal(tester, 4);
-  await tester.tap(menu);
-  await settleReal(tester, 4);
-  await tester.tap(byKey('media-asset-menu-open-sub'));
-  await settleReal(tester, 20);
-  await _pressRail(tester, 3);
-  await _pressRail(tester, 2);
-  final viewer = EditorWorkspace.railGroupId(right: true, slot: 5);
-  await _drag(
-    tester,
-    tester.getCenter(byKey('dock-resize-$viewer-height')),
-    const Offset(0, 360),
-  );
-  await tester.tap(
-    find.descendant(
-      of: byKey('rail-group-body-$viewer'),
-      matching: byKey('canvas-viewport-fit'),
-    ),
-  );
-  await settleReal(tester, 10);
-  await shoot();
-  await _pressRail(tester, 5);
-  await _pressRail(tester, 2);
-}
-
 Future<void> _import(WidgetTester tester) async {
   await tester.tap(byKey('import-run-button'));
   await pumpPastTheWaitWindow(tester);
@@ -478,17 +320,10 @@ Future<void> _layoutInTheCut(
   final folder = await _writeLayout(tester);
   await _sizeTheCut(tester);
   await _openFolder(tester, folder);
-  await _sheetIntoThePool(tester);
   if (shots) {
     await _windowShot(tester, 'import-folder');
   }
   await _import(tester);
-  _must(
-    s.requireActiveCut.layers.every(
-      (layer) => !layer.name.contains(_sheetPicture),
-    ),
-    'the timesheet takes no row',
-  );
 
   final empty = s.requireActiveCut.layers.singleWhere(
     (layer) => layer.kind == LayerKind.animation && layer.timeline.isEmpty,
@@ -520,8 +355,8 @@ Future<void> _layoutInTheCut(
   await barToItsStart(tester);
 }
 
-/// B's two drawings held as the sheet says, each by a drag of its block's
-/// end: they came in a frame long.
+/// B's two drawings held half the cut each, by a drag of their blocks'
+/// ends: they came in a frame long.
 Future<void> _benchHeld(WidgetTester tester) async {
   final s = sessionOf(tester);
   final cell = _cellWidth(tester, _row(s, 'A'));
@@ -644,7 +479,8 @@ Future<void> correctionShots(WidgetTester tester) async {
   final s = sessionOf(tester);
   await _layoutInTheCut(tester, shots: true);
   s.selectFrameIndex(0);
-  await _sheetBeside(tester, () => shot(tester, 'material-timed'));
+  await settleReal(tester, 4);
+  await shot(tester, 'material-timed', rect: timelineRows(tester), ratio: 2);
 
   const mark = _directionMark;
   await _syncedAbove(tester, _row(s, 'A').id, mark);

@@ -51,7 +51,6 @@ void main() {
     'material-files',
     'import-window',
     'empty-row',
-    'sheet-beside',
     'timing',
     'cut-length',
     'play',
