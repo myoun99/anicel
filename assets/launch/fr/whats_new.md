@@ -20,6 +20,10 @@ Suite à un retour sur le nombre de dessins affichés en pelure d'oignon, nous a
 - **La pelure d'oignon montre quatre dessins de chaque côté dès le départ** — Avant, elle n'en montrait qu'un avant et un après. Elle en montre maintenant quatre avant et quatre après, plus pâles en s'éloignant. Les réglages que vous avez déjà modifiés restent tels quels. Le nombre de dessins, leurs couleurs et leur opacité se règlent dans le panneau « Pelure d'oignon ». Dans la disposition de départ, le bouton « Pelure d'oignon » de la barre de droite l'ouvre.
 - **Les barres se saisissent sur un téléphone tenu à la verticale** — Celles du panneau « Pelure d'oignon » y étaient trop étroites. Elles sont maintenant assez larges.
 
+Suite à un retour sur les boutons − et + de la taille du pinceau, dont on ne savait pas ce qu'ils suivent, nous l'avons indiqué sur les boutons.
+
+- **Les boutons − et + de la taille du pinceau disent ce qu'ils suivent** — Survolez un bouton, ou appuyez longuement dessus : l'infobulle indique qu'il suit les tailles du panneau « Taille de l'outil ». L'ordre des tailles n'a pas changé.
+
 Suite à un retour sur l'application Android de notre site, qui ne s'ouvrait pas, nous avons remplacé le fichier.
 
 - **L'application Android de notre site a été remplacée (19 décembre)** — Le premier fichier 1.0.0 mis en ligne affichait, à la place de l'application, une invitation à l'obtenir sur Google Play. Si vous avez ce fichier, téléchargez-le à nouveau et installez-le par-dessus, sans désinstaller l'ancien.
@@ -74,9 +78,11 @@ Suite à un retour sur l'application Android de notre site, qui ne s'ouvrait pas
 - **Couper et copier une plage prend tout ce qu'elle contient** — Les clés de caméra et les transitions (O.L, F.I, F.O) d'une plage sont maintenant coupées et copiées aussi, et collées avec le même espacement. Une plage qui n'a que des clés fonctionne, comme une plage commencée sur la ligne de la caméra. Avant, seule la suppression les prenait ; couper et copier étaient estompés ou les oubliaient.
 - **Les panneaux « Effets » et « Finition » ont leur propre bouton** — Dans la disposition de départ, « Effets » et « Finition » quittent le bouton « Pelure d'oignon » de la barre de droite et se tiennent sous « Taille de l'outil » sur la barre de gauche, chacun avec son bouton, et « Chronomètre » passe au bouton de « Feuille de temps » et « Feuille de conte ». Une disposition enregistrée reste telle quelle.
   ![De haut en bas : « Taille de l'outil », « Effets », « Finition »](left-rail.png)
-- **« Bibliothèque d'outils » plus étroite** — Sur une barre sans « Réglages de l'outil », le panneau peut se réduire jusqu'à ne montrer que les images des groupes et les pointes des pinceaux (sur la même barre que « Réglages de l'outil », il s'arrête à la largeur que ces réglages demandent). Les groupes et les pinceaux rétrécissent ensemble, et un nom coupé se lit en entier dans son infobulle. Avant, il fallait défiler de côté dès que le panneau était réduit de moitié environ.
+- **« Bibliothèque d'outils » plus étroite** — Le panneau peut se réduire jusqu'à ne montrer que les images des groupes et les pointes des pinceaux. Les groupes et les pinceaux rétrécissent ensemble, et un nom coupé se lit en entier dans son infobulle. Avant, il fallait défiler de côté dès que le panneau était réduit de moitié environ.
   ![Au départ](library-wide.png)
   ![Au plus étroit](library-narrow.png)
+- **Les barres de gauche et de droite se réduisent à la même largeur** — Avant, une barre contenant « Réglages de l'outil » s'arrêtait à une certaine largeur : celle de gauche ne pouvait pas être réduite dans la disposition de départ. Toutes se réduisent maintenant autant, et les réglages qui ne tiennent pas défilent de côté.
+- **Le panneau du bas s'ouvre au tiers de la fenêtre** — Au premier lancement, ce panneau, où se trouve la timeline, montait jusqu'à la moitié de la fenêtre. Si vous avez déjà changé sa hauteur, elle ne bouge pas.
 - **Les deux boutons de « Réglages de l'outil » tout en bas** — « Rétablir les réglages initiaux du pinceau » et « Détails du pinceau » sortent du menu ⋮ et se tiennent en boutons sous les réglages.
   ![Maintenant](tool-settings-buttons.png)
 - **Dessin et lecture plus légers** — L'écran accroche moins longtemps au premier trait après le lancement, et on attend moins quand le stylet se lève. Les plans où la caméra zoome ou bouge se lisent aussi plus légèrement. Choisir une ligne ou une image ne redessine que ce qui change, pas toute la timeline ni tout le panneau Conte, et entrer dans un plan pour la première fois accroche moins pour calculer sa barre de lecture prête.
@@ -152,3 +158,4 @@ Suite à un retour sur l'application Android de notre site, qui ne s'ouvrait pas
 - Si un appareil ne parvient pas à dessiner un morceau de l'image juste après que le stylet est levé, ce morceau est redessiné. Il arrivait, rarement, qu'une autre image reste à sa place et soit enregistrée.
 - Sous Windows, Annuler agit maintenant aussitôt pendant l'export d'une vidéo dont l'image reste la même. L'export allait jusqu'au bout.
 - Après l'annulation d'un export vidéo, l'application ne dit avoir gardé la partie faite que si c'est le cas. Elle le disait même quand il ne restait rien.
+- Le panneau du bas ne saute plus la première fois que vous faites glisser sa hauteur. Dans une fenêtre très haute ou très basse, il passait à une autre hauteur dès le début du geste.

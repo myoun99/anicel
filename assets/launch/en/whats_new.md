@@ -20,6 +20,10 @@ We heard that you want to adjust how many onion skin drawings show, and changed 
 - **Onion skin starts with four drawings each way** — It used to show only one before and one after. It now shows four before and four after, the farther the fainter. Settings you have already changed stay as they are. The number of drawings, their colors and their opacity are set in the "Onion skin" panel. In the factory layout, the "Onion skin" button on the right strip opens it.
 - **The bars can be grabbed on a phone held upright** — The bars of the "Onion skin" panel were too narrow there. They are wide enough now.
 
+We heard that it was hard to tell what the brush size's − and + buttons go by, and put it on the buttons.
+
+- **The brush size's − and + say what they follow** — Hover over a button, or press and hold it, and its tooltip says that it follows the sizes in the "Tool size" panel. The order of the sizes has not changed.
+
 We heard that the Android app from our site would not open, and replaced the file.
 
 - **The Android app on our site was replaced (December 19)** — The 1.0.0 file we first put up opened onto a notice to get the app from Google Play instead. If you have that file, download it again and install it over the old one, with no need to remove that first.
@@ -74,9 +78,11 @@ We heard that the Android app from our site would not open, and replaced the fil
 - **Cutting and copying a range takes everything in it** — Camera keys and transitions (O.L, F.I, F.O) inside a range are now cut and copied too, and pasted at the same spacing. A range holding keys and no drawing works, and so does one started on the camera row. Before, only Delete took them; cut and copy were dimmed or left them out.
 - **The "Effects" and "Shiage" panels have buttons of their own** — In the factory layout, "Effects" and "Shiage" leave the "Onion skin" button on the right strip and stand under "Tool size" on the left strip, each as its own button, and "Stopwatch" moves to the button of "Timesheet" and "Conte Sheet". A saved layout stays as it was.
   ![From the top: "Tool size", "Effects", "Shiage"](left-rail.png)
-- **"Tool library" goes narrower** — On a strip without "Tool settings", the panel can be narrowed until only the groups' pictures and the brush tips are left (beside "Tool settings" it stops at the width those settings need). The groups and the brushes give way together, and a name cut short is shown whole in its tooltip. Before, a panel narrowed about halfway had to be scrolled sideways.
+- **"Tool library" goes narrower** — The panel can be narrowed until only the groups' pictures and the brush tips are left. The groups and the brushes give way together, and a name cut short is shown whole in its tooltip. Before, a panel narrowed about halfway had to be scrolled sideways.
   ![As it starts](library-wide.png)
   ![As narrow as it goes](library-narrow.png)
+- **The left and right strips narrow to the same width** — A strip holding "Tool settings" used to stop at a set width, so the left one could not be narrowed as the app first lays it out. Every strip now goes as narrow, and settings that do not fit are scrolled sideways.
+- **The bottom panel opens at a third of the window** — On the first launch, the bottom panel with the timeline used to stand up to half of the window. If you have already changed its height, it stays as you left it.
 - **The two buttons of "Tool settings" at the bottom** — "Reset brush to its initial settings" and "Brush Details" leave the ⋮ menu and stand as buttons under the settings.
   ![Now](tool-settings-buttons.png)
 - **Lighter drawing and playback** — The screen stalls for less time at the first stroke after the app starts, and there is less waiting as the pen lifts. Cuts whose camera zooms or moves play more lightly too. Picking a row or a frame redraws only what changed, not the whole timeline or conte panel, and entering a cut for the first time no longer stalls as long to work out its playback-ready bar.
@@ -152,3 +158,4 @@ We heard that the Android app from our site would not open, and replaced the fil
 - When a device fails to draw a piece of the picture just after the pen is lifted, that piece is drawn again. On rare occasions another picture could stay in its place and be saved.
 - On Windows, Cancel now works at once while a video export runs through frames of the same picture. It used to go on to the end.
 - After a cancelled video export, you are told that the part made was kept only when it was. It used to say so even when nothing was left.
+- The bottom panel no longer jumps the first time you drag its height. In a very tall or a short window it went to another height as soon as you pulled it.
