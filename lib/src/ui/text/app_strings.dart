@@ -250,6 +250,9 @@ enum AppStrings {
   String get firstRunTitle => _s('firstRunTitle');
   String get firstRunChangeLater => _s('firstRunChangeLater');
   String get firstRunStart => _s('firstRunStart');
+  String get firstRunPenHeading => _s('firstRunPenHeading');
+  String get firstRunTabletStandard => _s('firstRunTabletStandard');
+  String get firstRunPaperGoes => _s('firstRunPaperGoes');
 
   /// The timeline/timesheet gap empty state.
   String get noCutSelected => _s('noCutSelected');
@@ -2932,6 +2935,9 @@ enum AppStrings {
     'firstRunTitle': 'Getting started',
     'firstRunChangeLater': 'You can change these any time in Preferences.',
     'firstRunStart': 'Start',
+    'firstRunPenHeading': 'Pen',
+    'firstRunTabletStandard': 'Standard',
+    'firstRunPaperGoes': 'What you draw is gone when you close this window.',
     'programLanguageLabel': 'Program language',
     'notationLanguageLabel': 'Notation language',
     'programLanguageHelp': 'Menus, panels and labels.',
@@ -4867,6 +4873,9 @@ enum AppStrings {
     'firstRunTitle': 'はじめの設定',
     'firstRunChangeLater': '環境設定でいつでも変更できます。',
     'firstRunStart': 'はじめる',
+    'firstRunPenHeading': 'ペン',
+    'firstRunTabletStandard': '標準',
+    'firstRunPaperGoes': 'ウィンドウを閉じると、描いたものは消えます。',
     'programLanguageLabel': 'プログラム言語',
     'notationLanguageLabel': '表記言語',
     'programLanguageHelp': 'メニュー・パネル・ラベルの言語。',
@@ -7264,6 +7273,9 @@ enum AppStrings {
     'firstRunTitle': '처음 설정',
     'firstRunChangeLater': '환경설정에서 언제든 바꿀 수 있습니다.',
     'firstRunStart': '시작',
+    'firstRunPenHeading': '펜',
+    'firstRunTabletStandard': '표준',
+    'firstRunPaperGoes': '창을 닫으면 그린 것은 사라집니다.',
     'programLanguageLabel': '프로그램 언어',
     'notationLanguageLabel': '표기용 언어',
     'programLanguageHelp': '메뉴·패널·라벨의 언어.',
@@ -9670,6 +9682,10 @@ enum AppStrings {
     'firstRunChangeLater':
         'Vous pouvez les changer à tout moment dans les Préférences.',
     'firstRunStart': 'Commencer',
+    'firstRunPenHeading': 'Stylet',
+    'firstRunTabletStandard': 'Standard',
+    'firstRunPaperGoes':
+        'Ce que vous dessinez disparaît quand vous fermez cette fenêtre.',
     'programLanguageLabel': 'Langue du programme',
     'notationLanguageLabel': 'Langue de notation',
     'programLanguageHelp': 'Menus, panneaux et libellés.',
@@ -12310,6 +12326,9 @@ enum AppStrings {
     'firstRunTitle': '初始设置',
     'firstRunChangeLater': '可随时在偏好设置中更改。',
     'firstRunStart': '开始',
+    'firstRunPenHeading': '笔',
+    'firstRunTabletStandard': '标准',
+    'firstRunPaperGoes': '关闭窗口后，所画的内容会消失。',
     'programLanguageLabel': '程序语言',
     'notationLanguageLabel': '标注语言',
     'programLanguageHelp': '菜单、面板与标签的语言。',

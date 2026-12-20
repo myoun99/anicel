@@ -224,6 +224,7 @@ class _PanelBuild {
       onFloor: state._onFloor,
       lane: state._panbarLane,
       panbars: state.widget.panbars,
+      pill: state.widget.pill,
       leftRailBand: floor?.leftRailBand,
       rightRailBand: floor?.rightRailBand,
       bottomOverlaySpan: floor?.bottomOverlaySpan ?? 0,
@@ -240,7 +241,7 @@ class _PanelBuild {
           horizontalStripBar: state._onThePicture(
             (_, _) => bars.memoizedHorizontalStripBar(),
           ),
-          bottomBar: shown.bottom,
+          bottomBar: facts.pill ? shown.bottom : null,
           transport: facts.transport,
           leftPill: facts.leftPill,
           onLeftPillLaidOut: state._rememberLeftPillBeside,

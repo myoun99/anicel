@@ -448,6 +448,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.toolInputEnabled = true,
     this.hasContentToView = true,
     this.panbars = CanvasPanbars.both,
+    this.pill = true,
     this.oneToOneOnPill = false,
     this.bottomBarLeading = const <Widget>[],
     this.bottomBarSettings = const <PanelFlyoutEntry>[],
@@ -1287,6 +1288,15 @@ class BrushCanvasPanel extends StatefulWidget {
   /// so does what they hid of the window ([CanvasStage]).
   final CanvasPanbars panbars;
 
+  /// Whether the view wears its pill. Without it the band it floats in goes
+  /// too, and the artwork has the whole window ([_framingInsets]).
+  ///
+  /// The one canvas with none is the first launch's, to try the pen on:
+  /// drawn for the user as white paper and nothing on it, and settled so
+  /// (🗣️유저 2026-12-20, the-first-run-window-tries-the-pen: 「좋아
+  /// 그렇게하자」).
+  final bool pill;
+
   /// Whether the pill keeps its 1:1 out where it is seen, as the floor's
   /// does — folded only for room — instead of behind the gear.
   ///
@@ -2007,7 +2017,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     _lane = _onFloor
         ? AppScrollbarLane.thick
         : AppScrollbarLaneScope.of(context);
-    _pillBand = _CanvasEditorPanelShell.pillBandIn(context);
+    _pillBand = widget.pill ? _CanvasEditorPanelShell.pillBandIn(context) : 0;
     // ⛔Nothing here answers a RATIO change any more, deliberately. Holding
     // the percentage across one used to take a remembered scale, a re-zoom
     // around a chosen anchor, a value held through the build that noticed
@@ -2900,7 +2910,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   }
 
   /// [_CanvasEditorPanelShell.pillBandIn], measured where the words it is
-  /// sized by are known — and again whenever they change.
+  /// sized by are known — and again whenever they change. Nothing where the
+  /// view wears no pill ([BrushCanvasPanel.pill]).
   late double _pillBand;
 
   /// Whether the left pill stood past the left rail when it was last laid
@@ -4371,7 +4382,8 @@ class _CanvasEditorPanelShell extends StatelessWidget {
     required this.panbars,
   });
 
-  final Widget bottomBar;
+  /// The pill — null where the view wears none ([BrushCanvasPanel.pill]).
+  final Widget? bottomBar;
   final Widget rightStripBar;
 
   /// Whether this panel is the FLOOR under the others — the canvas or the
@@ -4542,41 +4554,42 @@ class _CanvasEditorPanelShell extends StatelessWidget {
               // NOT the timeline's edge, for the old reason — that edge
               // moves on every resize and every threshold switch, and
               // 좌우반전 gets pressed dozens of times an hour.
-              Positioned(
-                left: _capsuleMargin,
-                top: _capsuleMargin,
-                right: _capsuleMargin,
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  // BOUNDED on purpose: an unbounded pill would offer itself
-                  // everything, keep every control and overflow. The
-                  // shedding is the whole reason it is measured. The bound
-                  // is the two edges it is pinned between — the Align hands
-                  // the pill what they leave, and nothing more.
-                  //
-                  // 🚨I-57 (10-13): it was a LayoutBuilder measuring the
-                  // window to bound the pill a second time with the same
-                  // number. A builder runs again whenever the panel is
-                  // built, and its layout repainted the whole shell — the
-                  // pill, its swatches and readouts, the panbars — on every
-                  // notify and every cut crossed, for a pill that had not
-                  // changed. (The bound was the builder's job when the pill
-                  // sat in a Row, which hands its children no width.)
-                  //
-                  // There is no floor under which the pill disappears.
-                  // There used to be — below 190px it stood down, on the
-                  // reading that a capsule around an empty row says
-                  // nothing. With the docked bar gone the row is never
-                  // empty: Fit is in it at every width, and the panel narrow
-                  // enough to have lost the pill is the one that needed it
-                  // most.
-                  child: CanvasCapsule(
-                    keyValue: 'canvas-view-pill',
-                    height: _CanvasViewportBottomBar.heightIn(context),
-                    child: bottomBar,
+              if (bottomBar case final pill?)
+                Positioned(
+                  left: _capsuleMargin,
+                  top: _capsuleMargin,
+                  right: _capsuleMargin,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    // BOUNDED on purpose: an unbounded pill would offer itself
+                    // everything, keep every control and overflow. The
+                    // shedding is the whole reason it is measured. The bound
+                    // is the two edges it is pinned between — the Align hands
+                    // the pill what they leave, and nothing more.
+                    //
+                    // 🚨I-57 (10-13): it was a LayoutBuilder measuring the
+                    // window to bound the pill a second time with the same
+                    // number. A builder runs again whenever the panel is
+                    // built, and its layout repainted the whole shell — the
+                    // pill, its swatches and readouts, the panbars — on every
+                    // notify and every cut crossed, for a pill that had not
+                    // changed. (The bound was the builder's job when the pill
+                    // sat in a Row, which hands its children no width.)
+                    //
+                    // There is no floor under which the pill disappears.
+                    // There used to be — below 190px it stood down, on the
+                    // reading that a capsule around an empty row says
+                    // nothing. With the docked bar gone the row is never
+                    // empty: Fit is in it at every width, and the panel narrow
+                    // enough to have lost the pill is the one that needed it
+                    // most.
+                    child: CanvasCapsule(
+                      keyValue: 'canvas-view-pill',
+                      height: _CanvasViewportBottomBar.heightIn(context),
+                      child: pill,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

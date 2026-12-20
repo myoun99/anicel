@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../editor_session_manager.dart';
+import '../layout/device_grid.dart';
+import '../layout/device_grid_scroll_controller.dart';
+import '../layout/seated_on_the_grid.dart';
 import '../text/app_strings.dart';
 import '../ui_scale.dart';
 import '../widgets/app_window.dart';
@@ -10,6 +13,7 @@ import 'accent_settings_dialog.dart';
 import 'display_settings_section.dart';
 import 'input_settings_dialog.dart';
 import 'language_settings_dialog.dart';
+import 'pen_trial_canvas.dart';
 
 /// Opens the first launch's settings window, and keeps the scale it was
 /// closed on.
@@ -28,6 +32,13 @@ import 'language_settings_dialog.dart';
 /// 처음 앱 켰을때 뜨는 첫 설정창에 항목 넣자. 1핑거 드래그 조작 설정하는 그
 /// 항목.」 — asked of every device, for none can say whether a pen will come.
 ///
+/// 🗣️유저 2026-12-20 (the-first-run-window-tries-the-pen): 「딱 켰을때 필압
+/// 안먹어서 윈탭으로 바꿔서 됫다는 얘기가 있었어서, 그부분 알기쉽게
+/// 첫설정창에서 설정하게하려고 … 임시캔버스(창 닫으면 저장안하고 사라짐 …)
+/// 둬서 필압같은거 제대로 먹히고있나 설정하는창」 — the pen's two settings,
+/// and paper to try them on ([PenTrialCanvas]). The window's shape is the
+/// one drawn for the user and settled: 「좋아 그렇게하자」.
+///
 /// The scale is written however the window closes: the one it shows on a
 /// first launch is the device's default ([AppUiScale.firstRunStopFor]),
 /// and a person who saw it and went on has chosen it. The accent and the
@@ -43,16 +54,45 @@ Future<void> showFirstRunSettings(
   session.setUiScale(AppUiScale.stop.value);
 }
 
-/// The settings a person picks before anything else — the very rows of
-/// Preferences ▸ Language and ▸ Display and ▸ Input's one-finger drag, and
-/// a line on where they change later.
+/// The settings a person picks before anything else — the very settings of
+/// Preferences ▸ Language and ▸ Display and ▸ Input's pen and one-finger
+/// drag — with paper beside them to try the pen on, and a line on where
+/// they change later.
 class FirstRunSettingsWindow extends StatelessWidget {
   const FirstRunSettingsWindow({super.key, required this.session});
 
   final EditorSessionManager session;
 
+  /// The settings, as wide as the window held them while it held them
+  /// alone.
+  static const double _rowsWidth = 456;
+
+  /// The paper beside them, and how tall it stands where it is under them.
+  static const double _paperWidth = 360;
+  static const double _paperHeightUnder = 240;
+
+  /// The settings' column: they, the room around them, and the lane they
+  /// scroll in.
+  static double _columnWidth(BuildContext context) =>
+      AppWindow.defaultBodyPadding.horizontal +
+      _rowsWidth +
+      ContentScrollbar.laneIn(context);
+
+  /// ⚠️The builder stands OUTSIDE the window: the window owns its dialog, so
+  /// the room read is the app's, not the dialog's.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, screen) {
+      final column = _columnWidth(context);
+      final both =
+          column + _paperWidth + AppWindow.defaultBodyPadding.right;
+      return AppWindow.hasRoomFor(both, screen)
+          ? _window(context, both, _beside(context))
+          : _window(context, column, _under(context));
+    },
+  );
+
+  Widget _window(BuildContext context, double width, Widget body) {
     final strings = AppText.strings;
     void close() => Navigator.of(context).pop();
     return AppWindow(
@@ -60,17 +100,15 @@ class FirstRunSettingsWindow extends StatelessWidget {
       title: strings.firstRunTitle,
       titleIcon: Icons.tune,
       onClose: close,
-      width: 480,
+      width: width,
       // The content's own lane, as Preferences scrolls (F-440).
       scrollBody: false,
       bodyPadding: EdgeInsets.zero,
-      body: ContentScrollbar(
-        builder: (context, controller) => SingleChildScrollView(
-          controller: controller,
-          primary: false,
-          padding: AppWindow.defaultBodyPadding,
-          child: _rows(context),
-        ),
+      body: body,
+      // 🗣️유저 (I-144-Q3): 「나중에 바꿀수있다고 알림」 — asked for by name.
+      footerBetween: Text(
+        strings.firstRunChangeLater,
+        style: Theme.of(context).textTheme.bodySmall,
       ),
       actions: [
         AppWindowAction(
@@ -83,38 +121,104 @@ class FirstRunSettingsWindow extends StatelessWidget {
     );
   }
 
-  Widget _rows(BuildContext context) {
+  /// The paper at the settings' right, as tall as they are — as tall as the
+  /// window has room for where they scroll.
+  Widget _beside(BuildContext context) {
+    final column = DeviceGrid.of(context).position(_columnWidth(context));
+    final room = _roomAround(context);
+    return Stack(
+      children: [
+        SizedBox(width: column, child: _scrolled(_rows())),
+        Positioned(
+          top: room.top,
+          left: column,
+          right: room.right,
+          bottom: room.bottom,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Expanded(child: PenTrialCanvas()),
+              _goes(context),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The paper under the settings, where the window is too narrow for both.
+  Widget _under(BuildContext context) => _scrolled(
+    Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        EndsOnTheGrid(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _rows(),
+          ),
+        ),
+        const SizedBox(height: _paperHeightUnder, child: PenTrialCanvas()),
+        _goes(context),
+      ],
+    ),
+  );
+
+  /// [content] in the room a window leaves around one, and on the device
+  /// grid wherever it is scrolled to: the paper may stand in it.
+  Widget _scrolled(Widget content) => ContentScrollbar(
+    builder: (context, controller) => SingleChildScrollView(
+      controller: controller,
+      primary: false,
+      child: DeviceGridScrollBody(
+        controller: controller,
+        axisDirection: AxisDirection.down,
+        child: Padding(padding: _roomAround(context), child: content),
+      ),
+    ),
+  );
+
+  static EdgeInsets _roomAround(BuildContext context) =>
+      DeviceGrid.of(context).insets(AppWindow.defaultBodyPadding);
+
+  Widget _rows() {
     final strings = AppText.strings;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LanguageSettingsSection(session: session),
-        // Right under the languages: the window is asked of a phone for
-        // this row above all, and one held sideways shows no more than the
-        // first few with no scroll. ↩️It stood last, under the edge there
-        // (card the-first-window-hides-the-finger-row-on-a-small-phone-
-        // held-sideways, 관제 2026-12-20).
+        UiScaleRow(session: session),
+        ColorModeRow(session: session),
+        AccentSettingsRow(session: session),
+        DrawingCursorRow(session: session),
+        CursorHandRow(session: session),
+        const Divider(height: 16),
+        SettingsSectionHeading(label: strings.firstRunPenHeading),
+        PenSettingsRows(session: session),
+        // Last, as drawn. Every phone's first launch has the whole column
+        // in sight, held either way: one opens at 70% (the-ui-size-counts-
+        // from-todays-80-percent). ↩️Some hours under the languages, for a
+        // phone held sideways at the 80% of before, which cut it off (card
+        // the-first-window-hides-the-finger-row-on-a-small-phone-held-
+        // sideways, 관제 2026-12-20).
         //
         // Under its heading, as Preferences has it: a 「1-finger drag」
         // alone does not say it is the canvas's.
         const Divider(height: 16),
         SettingsSectionHeading(label: strings.inputCanvasTouchHeading),
         OneFingerDragRow(session: session),
-        const Divider(height: 16),
-        UiScaleRow(session: session),
-        ColorModeRow(session: session),
-        AccentSettingsRow(session: session),
-        DrawingCursorRow(session: session),
-        CursorHandRow(session: session),
-        const SizedBox(height: 12),
-        // 🗣️유저 (I-144-Q3): 「나중에 바꿀수있다고 알림」 — the one line
-        // this window says, asked for by name.
-        Text(
-          strings.firstRunChangeLater,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
       ],
     );
   }
+
+  /// 🗣️유저 2026-12-20: 「창 닫으면 사라진다고만 써두도록」 — the one line
+  /// at the paper, asked for by name.
+  Widget _goes(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: Text(
+      AppText.strings.firstRunPaperGoes,
+      style: Theme.of(context).textTheme.bodySmall,
+    ),
+  );
 }

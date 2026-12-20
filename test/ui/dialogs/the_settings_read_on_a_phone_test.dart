@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/app_ui_scale.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/ui/dialogs/first_run_settings_window.dart';
 import 'package:anicel/src/ui/dialogs/preferences_dialog.dart';
@@ -168,13 +169,22 @@ void main() {
     }
   });
 
-  for (final (held, screen) in const [
-    ('375 high', Size(834, 469)),
-    ('390 high', Size(1055, 488)),
-    ('375 high, at the full scale', Size(667, 375)),
-  ]) {
+  // As the first launch lays a phone out ([AppUiScale.firstRunStopFor]).
+  // ↩️At the 80% of before, where the row stood under the languages to be
+  // in sight; the window as drawn for the user has it last
+  // (the-first-run-window-tries-the-pen, 🗣️유저 2026-12-20).
+  for (final phone in const [Size(640, 360), Size(667, 375), Size(844, 390)]) {
     testWidgets('the first window shows what a finger does with no scroll on '
-        'a phone held sideways, $held', (tester) async {
+        'a phone held sideways, ${phone.width} by ${phone.height}', (
+      tester,
+    ) async {
+      final screen =
+          phone /
+          (AppUiScale.base *
+              AppUiScale.firstRunStopFor(
+                phone,
+                platform: TargetPlatform.android,
+              ));
       for (final language in AppLanguage.values) {
         speak(language);
         await open(
