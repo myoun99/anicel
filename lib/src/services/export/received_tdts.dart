@@ -22,11 +22,8 @@ final class ReceivedTdts {
   /// [content] as one, or null where it is no TDTS.
   static ReceivedTdts? read(String content) {
     final line = content.indexOf('\n');
-    // A file another program wrote may open with a byte order mark.
-    final identifier = line < 0
-        ? ''
-        : content.substring(0, line).replaceFirst('\uFEFF', '').trim();
-    if (identifier != tdtsFileIdentifier) {
+    // Trimmed of the byte order mark another program may open its file with.
+    if (line < 0 || content.substring(0, line).trim() != tdtsFileIdentifier) {
       return null;
     }
     final body = JsonText(content.substring(line + 1));

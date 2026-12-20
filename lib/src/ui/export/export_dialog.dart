@@ -4225,23 +4225,12 @@ class ExportDialogState extends State<ExportDialog> {
   ///
   /// The window opens where the last export was asked a place
   /// ([AppExportSettings.lastFolder]).
-  ///
-  /// A lone file placed on a TDTS handed over goes beside it, under the
-  /// name the run then says ([TdtsHandedOver.besideThem]).
-  Future<ExportDestination?> _askWhere() async {
-    final answered = await askWhereOutputsGo(
-      context,
-      loneFileName: _loneOutputName(),
-      initialDirectory: AppExport.settings.value.lastFolder,
-      windows: _standInWindows(),
-    );
-    return switch ((answered, _tdtsInto)) {
-      (ExportToFile(:final path), final into?) => ExportToFile(
-        into.besideThem(path),
-      ),
-      _ => answered,
-    };
-  }
+  Future<ExportDestination?> _askWhere() => askWhereOutputsGo(
+    context,
+    loneFileName: _loneOutputName(),
+    initialDirectory: AppExport.settings.value.lastFolder,
+    windows: _standInWindows(),
+  );
 
   /// The test seam's windows: the folder [ExportDialog.exportDirectoryPicker]
   /// answers stands for what a person picks in WHICHEVER window the door

@@ -92,6 +92,7 @@ void main() {
     expect(tabsOf(after), ['12: LO · LO 演出', '57: LO · LO 演出']);
     final put = putInTo(received, after);
     expect(put, isNotNull, reason: 'one piece, and the rest as it was');
+    expect(put, startsWith(',\n        {'), reason: 'spaced as its own are');
     expect(jsonDecode(put!.replaceFirst(',', '')), {
       'name': 'LO 演出',
       'duration': 12,
