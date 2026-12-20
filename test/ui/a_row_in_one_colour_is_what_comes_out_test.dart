@@ -9,7 +9,6 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/export_spec.dart' show ExportLayerFx;
-import 'package:anicel/src/models/export_size_mode.dart' show ExportSizeMode;
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -29,6 +28,7 @@ import 'package:anicel/src/services/import/raster_cel_import.dart'
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_cel_group_plan.dart';
 import 'package:anicel/src/ui/export/export_frame_renderer.dart';
+import 'package:anicel/src/ui/export/export_plan.dart';
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/no_guides_laid.dart';
@@ -120,23 +120,22 @@ void main() {
     return session;
   }
 
-  /// [picture] at the middle of each square, straight RGBA — its top-left
-  /// pixel the paper's ([left], [top]).
-  List<List<int>> squaresOf(GpuShown picture, {int left = 0, int top = 0}) {
-    final rgba = picture.export
-        .straight(picture, picture.width, picture.height)
-        .take();
-    return [
-      for (final x in const [4, 12, 20, 28])
-        [
-          for (var channel = 0; channel < 4; channel += 1)
-            rgba[((4 - top) * picture.width + x - left) * 4 + channel],
-        ],
-    ];
-  }
+  /// [rgba], [width] pixels to a row, at the middle of each square.
+  List<List<int>> squaresIn(List<int> rgba, int width) => [
+    for (final x in const [4, 12, 20, 28])
+      rgba.sublist((4 * width + x) * 4, (4 * width + x) * 4 + 4),
+  ];
+
+  /// [picture] at the middle of each square, straight RGBA.
+  List<List<int>> squaresOf(GpuShown picture) => squaresIn(
+    picture.export.straight(picture, picture.width, picture.height).take(),
+    picture.width,
+  );
 
   /// What [session]'s frame puts out at the middle of each square, straight
-  /// RGBA — written with [layerFx], as the screen shows it where null.
+  /// RGBA — written with [layerFx], as the screen shows it where null. The
+  /// film's own frame, which is what an output's fx switch is of: a bake
+  /// draws a row as it stands and takes none.
   Future<List<List<int>>> shown(
     WidgetTester tester,
     EditorSessionManager session, {
@@ -148,20 +147,17 @@ void main() {
       layerFx: layerFx,
     );
     try {
-      final shot = await renderer.frameOver(
-        session.requireActiveCut,
-        0,
-        const ui.Rect.fromLTWH(0, 0, 64, 48),
+      final picture = await renderer.renderComposite(
+        ExportFrameTask(cut: session.requireActiveCut, frameIndex: 0),
+        ExportSizeMode.canvas,
       );
-      final (frame: picture, :over) = shot!;
       try {
-        return squaresOf(
-          picture,
-          left: over.left.toInt(),
-          top: over.top.toInt(),
+        final bytes = await picture.toByteData(
+          format: ui.ImageByteFormat.rawStraightRgba,
         );
+        return squaresIn(bytes!.buffer.asUint8List(), picture.width);
       } finally {
-        picture.free();
+        picture.dispose();
       }
     } finally {
       renderer.dispose();
