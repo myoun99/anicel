@@ -145,6 +145,77 @@ class _FolderAndAttachmentCommands {
     return commands;
   }
 
+  /// The attach row [layerId] turned to [mode] on the base it rides, in
+  /// every cut of its link group as one step — false, and nothing written,
+  /// where one of them cannot turn ([attachmentTurned]): the relation and
+  /// its mode are one answer for the group, as a mount's are
+  /// ([layerAttachmentCommands]).
+  ///
+  /// A row turned SYNCED wears its base's kind too, as one born synced does
+  /// (F-708: 「싱크행의 아이콘이 안따라감」).
+  bool turnAttachment({
+    required CutId cutId,
+    required LayerId layerId,
+    required AttachedMode mode,
+  }) {
+    final project = _coordinator.repository.requireProject();
+    final row = requireLayer(project, cutId: cutId, layerId: layerId);
+    final baseId = row.attachedToLayerId;
+    if (baseId == null || row.attachedMode == mode) {
+      return false;
+    }
+    const description = 'Change attach type';
+    final commands = <Command>[];
+    for (final use in mountUses(
+      project,
+      cutId: cutId,
+      rowId: layerId,
+      baseId: baseId,
+    )) {
+      final turned = attachmentTurned(
+        mode,
+        standaloneRow: use.standalone,
+        base: use.base,
+      );
+      if (turned == null) {
+        return false;
+      }
+      commands.add(
+        SetLayerAttachmentCommand(
+          repository: _coordinator.repository,
+          layerId: use.rowId,
+          attachment: turned,
+          description: description,
+        ),
+      );
+    }
+    if (commands.isEmpty) {
+      return false;
+    }
+    final baseKind = requireLayer(
+      project,
+      cutId: cutId,
+      layerId: baseId,
+    ).kind;
+    _coordinator.historyManager.runAsOneStep(description, () {
+      commands.forEach(_coordinator.historyManager.execute);
+      if (mode == AttachedMode.synced &&
+          row.kind != baseKind &&
+          layerKindChoices.contains(row.kind) &&
+          layerKindChoices.contains(baseKind)) {
+        _coordinator.historyManager.execute(
+          UpdateLayerKindCommand(
+            repository: _coordinator.repository,
+            cutId: cutId,
+            layerId: layerId,
+            kind: baseKind,
+          ),
+        );
+      }
+    });
+    return true;
+  }
+
   /// Every use of the relation being made: the cut asked plus each 겸용
   /// sibling where BOTH rows have counterparts, with the row in its
   /// STANDALONE form (what a mount measures — see [attachmentForMount]).

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -23,6 +24,7 @@ void main() {
     LayerKind kind = LayerKind.animation,
     List<String> cels = const [],
     String? ridesOn,
+    AttachedMode mode = AttachedMode.synced,
   }) => Layer(
     id: LayerId(id),
     name: id,
@@ -36,6 +38,7 @@ void main() {
         at * 2: TimelineExposure.drawing(FrameId(cel), length: 2),
     },
     attachedToLayerId: ridesOn == null ? null : LayerId(ridesOn),
+    attachedMode: mode,
   );
 
   Cut cutOf(List<Layer> layers) => Cut(
@@ -69,7 +72,43 @@ void main() {
       }
     });
 
-    test('⛔an attach row wears its base\'s kind — it does not turn', () {
+    test('🎯a free attach row turns between the image and the animation, and '
+        '⛔never into the conte by itself', () {
+      final rider = row('rider', ridesOn: 'base', mode: AttachedMode.free);
+      expect(turnsBetweenKinds(rider), isTrue);
+      final cut = cutOf([row('base'), rider]);
+      expect(canTurnInto(rider, LayerKind.image, cut: cut), isTrue);
+      expect(canTurnInto(rider, LayerKind.animation, cut: cut), isTrue);
+      expect(
+        cut.layers.any((layer) => layer.kind == LayerKind.storyboard),
+        isFalse,
+        reason: 'premise: the cut has room for a conte',
+      );
+      expect(canTurnInto(rider, LayerKind.storyboard, cut: cut), isFalse);
+      expect(
+        canTurnInto(
+          row('r', ridesOn: 'base', mode: AttachedMode.free, cels: ['a', 'b']),
+          LayerKind.image,
+          cut: cut,
+        ),
+        isFalse,
+        reason: 'an image holds one cel, riding or not',
+      );
+    });
+
+    test('⛔a row riding the conte is the conte\'s kind, free or synced', () {
+      for (final mode in AttachedMode.values) {
+        final rider = row(
+          'rider',
+          kind: LayerKind.storyboard,
+          ridesOn: 'conte',
+          mode: mode,
+        );
+        expect(turnsBetweenKinds(rider), isFalse, reason: mode.name);
+      }
+    });
+
+    test('⛔a synced attach row wears its base\'s kind — it does not turn', () {
       final rider = row('rider', ridesOn: 'base');
       expect(turnsBetweenKinds(rider), isFalse);
       final cut = cutOf([row('base'), rider]);

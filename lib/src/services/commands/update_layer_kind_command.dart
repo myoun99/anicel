@@ -53,6 +53,7 @@ class UpdateLayerKindCommand
       member,
       for (final rider in ridersTurningWith(
         requireLayerAnywhere(project, member.layerId),
+        value,
         requireCut(project, member.cutId),
       ))
         (cutId: member.cutId, layerId: rider.id),

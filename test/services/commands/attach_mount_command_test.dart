@@ -145,6 +145,150 @@ LayerAttachDrop _mount(String row, String base, [AttachedPlacement? side]) =>
     );
 
 void main() {
+  // 🗣️I-229 (유저 2026-12-20): 「어태치 화살표아이콘 눌러서 어태치타입(프리,
+  // 싱크) 변경가능하게. 변경시 규칙은 기존 관련 어태치규칙 참고해서 통일」.
+  group('a row turned on the base it rides', () {
+    /// [fixture]'s `row` mounted on `base` of every cut, as a drag mounts it.
+    void mounted(_Fixture fixture) => fixture.coordinator.setLayerAttachment(
+      cutId: _cut1,
+      attach: _mount('row', 'base', AttachedPlacement.below),
+    );
+
+    bool turn(_Fixture fixture, AttachedMode mode) =>
+        fixture.coordinator.turnAttachment(
+          cutId: _cut1,
+          layerId: const LayerId('row'),
+          mode: mode,
+        );
+
+    test('🎯synced → free: the blocks it was seen with are its own, on the '
+        'same base and side — and back again', () {
+      final fixture = _fixture(
+        cut1: [
+          _row('base', blocks: [(0, 2, 'b1'), (2, 1, 'b2')]),
+          _row('row', blocks: [(0, 2, 'r1'), (2, 1, 'r2')]),
+        ],
+      );
+      mounted(fixture);
+      final synced = fixture.layer(_cut1, 'row');
+      expect(synced.attachedMode, AttachedMode.synced, reason: '⛔premise');
+
+      expect(turn(fixture, AttachedMode.free), isTrue);
+      final free = fixture.layer(_cut1, 'row');
+      expect(free.attachedMode, AttachedMode.free);
+      expect(free.attachedToLayerId, const LayerId('base'));
+      expect(free.attachedPlacement, AttachedPlacement.below);
+      expect(free.baseFrameLinks, isEmpty);
+      expect(fixture.blocks(_cut1, 'row'), [(0, 2, 'r1'), (2, 1, 'r2')]);
+
+      expect(turn(fixture, AttachedMode.synced), isTrue);
+      final again = fixture.layer(_cut1, 'row');
+      expect(again.attachedMode, AttachedMode.synced);
+      expect(again.attachedPlacement, AttachedPlacement.below);
+      expect(again.timeline, isEmpty);
+      expect(again.baseFrameLinks, synced.baseFrameLinks);
+      expect(again.frames, synced.frames, reason: 'no cel came or went');
+
+      fixture.history.undo();
+      expect(fixture.layer(_cut1, 'row').attachedMode, AttachedMode.free);
+      fixture.history.undo();
+      expect(fixture.layer(_cut1, 'row'), synced);
+    });
+
+    test('⛔free → synced is refused where its blocks are not the base\'s, '
+        'and nothing is written', () {
+      final fixture = _fixture(
+        cut1: [
+          _row('base', blocks: [(0, 2, 'b1'), (2, 1, 'b2')]),
+          _row('row', blocks: [(4, 3, 'r1')]),
+        ],
+      );
+      mounted(fixture);
+      final before = fixture.project;
+
+      expect(turn(fixture, AttachedMode.synced), isFalse);
+      expect(fixture.project, same(before));
+    });
+
+    test('🎯an empty free row turns synced, a cel of its own for each of '
+        'the base\'s', () {
+      final fixture = _fixture(
+        cut1: [
+          _row('base', blocks: [(0, 2, 'b1'), (2, 1, 'b2')]),
+          _row('row'),
+        ],
+      );
+      mounted(fixture);
+      expect(
+        fixture.layer(_cut1, 'row').attachedMode,
+        AttachedMode.free,
+        reason: '⛔premise: an empty row mounts free',
+      );
+
+      expect(turn(fixture, AttachedMode.synced), isTrue);
+      final row = fixture.layer(_cut1, 'row');
+      expect(row.attachedMode, AttachedMode.synced);
+      expect(row.baseFrameLinks.keys, [
+        const FrameId('b1'),
+        const FrameId('b2'),
+      ]);
+
+    });
+
+    test('🎯every 겸용 cut turns with it, each by its own base — and one that '
+        'cannot holds them all', () {
+      _Fixture linked((int, int, String) inTheSecond) {
+        final fixture = _fixture(
+          cut1: [
+            _row('base', blocks: [(0, 2, 'b1')]),
+            _row('row', blocks: [(0, 2, 'r1')]),
+          ],
+          cut2: [
+            _row('base2', blocks: [(0, 5, 'b1')]),
+            _row('row2', blocks: [inTheSecond]),
+          ],
+          registry: _registry([
+            ('g-base', 'base', 'base2'),
+            ('g-row', 'row', 'row2'),
+          ]),
+        );
+        mounted(fixture);
+        return fixture;
+      }
+
+      final agreed = linked((0, 5, 'r1'));
+      expect(
+        agreed.layer(_cut2, 'row2').attachedMode,
+        AttachedMode.synced,
+        reason: '⛔premise',
+      );
+      expect(turn(agreed, AttachedMode.free), isTrue);
+      expect(agreed.layer(_cut2, 'row2').attachedMode, AttachedMode.free);
+      expect(agreed.blocks(_cut1, 'row'), [(0, 2, 'r1')]);
+      expect(agreed.blocks(_cut2, 'row2'), [(0, 5, 'r1')]);
+      expect(turn(agreed, AttachedMode.synced), isTrue);
+      expect(agreed.layer(_cut2, 'row2').attachedMode, AttachedMode.synced);
+
+      final apart = linked((3, 1, 'r1'));
+      expect(turn(apart, AttachedMode.synced), isFalse);
+      expect(apart.layer(_cut1, 'row').attachedMode, AttachedMode.free);
+    });
+
+    test('a row that rides no base does not turn, nor one already so', () {
+      final fixture = _fixture(
+        cut1: [
+          _row('base', blocks: [(0, 2, 'b1')]),
+          _row('row', blocks: [(0, 2, 'r1')]),
+        ],
+      );
+      expect(turn(fixture, AttachedMode.free), isFalse);
+      mounted(fixture);
+      final before = fixture.project;
+      expect(turn(fixture, AttachedMode.synced), isFalse);
+      expect(fixture.project, same(before));
+    });
+  });
+
   group('the MODE is decided across every use', () {
     test('SYNCED when the row already exposes what the base does — and the '
         'links are COMPLETE, so the always-mirror pass publishes no empty '

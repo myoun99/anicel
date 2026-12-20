@@ -886,6 +886,7 @@ class StoryboardPanel extends StatefulWidget {
     this.onLayerMarkSelected,
     this.layerKindMenu,
     this.onOpenLayerColor,
+    this.onToggleAttachSynced,
     this.onToggleLayerTimesheet,
     this.layerOnTimesheetOf,
     this.onToggleLayerOnionSkin,
@@ -1602,6 +1603,10 @@ class StoryboardPanel extends StatefulWidget {
   /// What a press on one of a conte row's two colours opens, as the
   /// timeline's (`LayerColorDots`).
   final LayerColorOpener? onOpenLayerColor;
+
+  /// What a press on a conte attach row's arrow turns, as the timeline's
+  /// (I-229).
+  final ValueChanged<LayerId>? onToggleAttachSynced;
 
   /// B5③ (2026-08-17, ordered twice before): the timeline rows' timesheet
   /// toggle on this rail's rows too — the SAME session verb the timeline
@@ -3951,6 +3956,7 @@ class _StoryboardRailHead extends KeptPiece {
     this.onLayerOpacityChanged,
     this.kindMenu,
     this.onOpenLayerColor,
+    this.onToggleAttachSynced,
     this.onToggleLayerTimesheet,
     this.onToggleLayerOnionSkin,
     this.onionSkinEnabled = false,
@@ -3999,6 +4005,7 @@ class _StoryboardRailHead extends KeptPiece {
   final void Function(LayerId layerId, double opacity)? onLayerOpacityChangeEnd;
   final LayerKindMenu? kindMenu;
   final LayerColorOpener? onOpenLayerColor;
+  final ValueChanged<LayerId>? onToggleAttachSynced;
 
   /// The sheet toggle, where the row is handed one
   /// ([_StoryboardRailSweep.handsSheetToggle]): a conte row's writes its
@@ -4060,6 +4067,7 @@ class _StoryboardRailHead extends KeptPiece {
     onLayerOpacityChangeEnd != null,
     kindMenu != null,
     onOpenLayerColor != null,
+    onToggleAttachSynced != null,
     onToggleLayerTimesheet != null,
     onToggleLayerOnionSkin != null,
     onionSkinEnabled,
@@ -4118,6 +4126,10 @@ class _StoryboardRailHead extends KeptPiece {
           takes: (_, kind) => menu.takes(rowId, kind),
           pick: (_, kind) => menu.pick(rowId, kind),
         ),
+        null => null,
+      },
+      onToggleAttachSynced: switch (onToggleAttachSynced) {
+        final toggle? => (_) => toggle(rowId),
         null => null,
       },
       onOpenLayerColor: switch (onOpenLayerColor) {

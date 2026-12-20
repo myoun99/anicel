@@ -283,6 +283,10 @@ enum AppStrings {
   /// redirects to the owner (the synced-block UI's cursor guidance).
   String get noticeEditAttachOwner => _s('noticeEditAttachOwner');
 
+  /// A press on a free attach row's arrow that cannot turn it synced: its
+  /// blocks are not its base's (I-229).
+  String get noticeAttachNotSynced => _s('noticeAttachNotSynced');
+
   /// Shared dialog verbs — tabled once, reused by every dialog that
   /// adopts localization.
   String get commonCancel => _s('commonCancel');
@@ -1423,6 +1427,10 @@ enum AppStrings {
   String get tlDropOutOfFolder => _s('tlDropOutOfFolder');
   String get tlDropAttachSyncedTemplate => _s('tlDropAttachSyncedTemplate');
   String get tlDropAttachFreeTemplate => _s('tlDropAttachFreeTemplate');
+
+  /// The attach arrow's tip: which of the two the row is (I-229).
+  String get tlAttachSynced => _s('tlAttachSynced');
+  String get tlAttachFree => _s('tlAttachFree');
 
   /// An attach in words — the row it rides by [name], and whether it rides
   /// SYNCED or free (「A에 어태치 (싱크)」). The timeline's drag caret, the
@@ -2988,6 +2996,8 @@ enum AppStrings {
     'noticeLayerNotDrawable': 'This layer cannot be drawn on',
     'noticeLayerHidden': 'This layer is hidden',
     'noticeEditAttachOwner': 'Edit the owner layer',
+    'noticeAttachNotSynced':
+        'Cannot sync: its blocks differ from the base layer',
     'commonCancel': 'Cancel',
     'commonApply': 'Apply',
     'commonRefresh': 'Refresh',
@@ -4842,6 +4852,8 @@ enum AppStrings {
     'tlDropOutOfFolder': 'out of the folder',
     'tlDropAttachSyncedTemplate': 'attach to {name} (synced)',
     'tlDropAttachFreeTemplate': 'attach to {name} (free)',
+    'tlAttachSynced': 'Attached (synced)',
+    'tlAttachFree': 'Attached (free)',
     'tlDropDetachAttach': 'detach',
     'tlAttachDropsFxRows': 'Layers that lose their fx',
     'tlAttachDropsFxTitle': 'Attaching drops its fx',
@@ -4947,6 +4959,7 @@ enum AppStrings {
     'noticeLayerNotDrawable': 'このレイヤーには描けません',
     'noticeLayerHidden': 'このレイヤーは非表示です',
     'noticeEditAttachOwner': '親レイヤーを編集してください',
+    'noticeAttachNotSynced': 'コマが基準レイヤーと違うため、シンクにできません',
     'commonCancel': 'キャンセル',
     'commonApply': '適用',
     'commonRefresh': '更新',
@@ -7305,6 +7318,8 @@ enum AppStrings {
     'tlDropOutOfFolder': 'フォルダの外へ',
     'tlDropAttachSyncedTemplate': '{name} にアタッチ（シンク）',
     'tlDropAttachFreeTemplate': '{name} にアタッチ（フリー）',
+    'tlAttachSynced': 'シンクアタッチ',
+    'tlAttachFree': 'フリーアタッチ',
     'tlDropDetachAttach': 'アタッチを解除',
     'shortcutAction.layer-rename': 'レイヤー名を変更',
     'shortcutAction.layer-detach': 'アタッチを解除',
@@ -7407,6 +7422,7 @@ enum AppStrings {
     'noticeLayerNotDrawable': '드로잉이 허용되지 않은 레이어입니다',
     'noticeLayerHidden': '숨김 상태인 레이어입니다',
     'noticeEditAttachOwner': '주인 레이어를 편집하세요',
+    'noticeAttachNotSynced': '블록이 기준 레이어와 달라 싱크로 바꿀 수 없습니다',
     'commonCancel': '취소',
     'commonApply': '적용',
     'commonRefresh': '새로고침',
@@ -9764,6 +9780,8 @@ enum AppStrings {
     'tlDropOutOfFolder': '폴더 밖으로',
     'tlDropAttachSyncedTemplate': '{name}에 어태치 (싱크)',
     'tlDropAttachFreeTemplate': '{name}에 어태치 (프리)',
+    'tlAttachSynced': '싱크 어태치',
+    'tlAttachFree': '프리 어태치',
     'tlDropDetachAttach': '어태치 해제',
     'shortcutAction.layer-rename': '레이어 이름 변경',
     'shortcutAction.layer-detach': '어태치 해제',
@@ -9877,6 +9895,8 @@ enum AppStrings {
     'noticeLayerNotDrawable': 'Ce calque n\'accepte pas le dessin',
     'noticeLayerHidden': 'Ce calque est masqué',
     'noticeEditAttachOwner': 'Modifiez le calque parent',
+    'noticeAttachNotSynced':
+        'Synchronisation impossible : ses blocs diffèrent du calque parent',
     'commonCancel': 'Annuler',
     'commonApply': 'Appliquer',
     'commonRefresh': 'Actualiser',
@@ -12431,6 +12451,8 @@ enum AppStrings {
     'tlDropOutOfFolder': 'hors du dossier',
     'tlDropAttachSyncedTemplate': 'attacher à {name} (synchronisé)',
     'tlDropAttachFreeTemplate': 'attacher à {name} (libre)',
+    'tlAttachSynced': 'Attaché (synchronisé)',
+    'tlAttachFree': 'Attaché (libre)',
     'tlDropDetachAttach': 'détacher',
     'shortcutAction.layer-rename': 'Renommer le calque',
     'shortcutAction.layer-detach': 'Détacher de la base',
@@ -12583,6 +12605,7 @@ enum AppStrings {
     'noticeLayerNotDrawable': '该图层不可绘制',
     'noticeLayerHidden': '该图层已隐藏',
     'noticeEditAttachOwner': '请编辑父图层',
+    'noticeAttachNotSynced': '帧块与基准图层不同，无法改为同步',
     'commonCancel': '取消',
     'commonApply': '应用',
     'commonRefresh': '刷新',
@@ -14790,6 +14813,8 @@ enum AppStrings {
     'tlDropOutOfFolder': '移出文件夹',
     'tlDropAttachSyncedTemplate': '附属到 {name}（同步）',
     'tlDropAttachFreeTemplate': '附属到 {name}（自由）',
+    'tlAttachSynced': '同步附属',
+    'tlAttachFree': '自由附属',
     'tlDropDetachAttach': '解除附属',
     'shortcutAction.layer-rename': '重命名图层',
     'shortcutAction.layer-detach': '解除附属',

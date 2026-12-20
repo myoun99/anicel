@@ -764,6 +764,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             layerMatte: _rowPresses.matteHands,
             onLayerMarkSelected: _rowPresses.pickMark,
             layerKindMenu: _rowPresses.kindMenu,
+            onToggleAttachSynced: _rowPresses.toggleAttachSynced,
             onOpenLayerColor: (anchorContext, layerId, ofThePair) =>
                 openLayerColorWindow(
                   anchorContext,

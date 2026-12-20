@@ -181,6 +181,15 @@ class SessionRowButtonPresses {
     ),
   );
 
+  /// The attach arrow: each row it acts on rides synced, or free.
+  void toggleAttachSynced(LayerId pressed) =>
+      session.rowSelectionVerbs.pressAcross(
+        pressed,
+        valueOf: session.layerSwitches.isAttachSynced,
+        flip: session.layerSwitches.toggleAttachSynced,
+        description: 'Change attach type',
+      );
+
   /// The colours [pressed]'s row shows in or waits with — the first ones,
   /// for a row never given any.
   LayerColor colorOf(LayerId pressed) =>

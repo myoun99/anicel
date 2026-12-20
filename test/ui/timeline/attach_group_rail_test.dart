@@ -17,12 +17,16 @@ import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/timeline/timeline_panel.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_hooks.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
     show layerKindIcon;
+import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 
 import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/room_for_the_pills.dart';
+
+const _arrow = Icons.subdirectory_arrow_right;
 
 /// UI-R20 P6 (#8–#11): the attach-layer rail — placement arrows instead
 /// of kind icons, the group fold twirl, and the + flyout entrance.
@@ -47,6 +51,7 @@ void main() {
     LayerId activeLayerId = const LayerId('base'),
     Set<LayerId> attachFoldedRowIds = const {},
     void Function(LayerId layerId, AttachedPlacement? side)? onToggleGroupFold,
+    ValueChanged<LayerId>? onToggleAttachSynced,
   }) {
     return MaterialApp(
       home: Scaffold(
@@ -67,6 +72,7 @@ onToggleLayerTimesheet: (_) {},
 onLayerMarkSelected: (_, _) {},
 attachFoldedRowIds: attachFoldedRowIds,
 onToggleGroupFold: onToggleGroupFold,
+onToggleAttachSynced: onToggleAttachSynced,
 attachGroups: attachGroupRowsBySide(layers),
 attachArrowPlacementOf: (layerId) => attachArrowPlacement(
               layers.firstWhere((layer) => layer.id == layerId),
@@ -134,6 +140,114 @@ layers: layers,
     expect(
       find.named('timeline-layer-timesheet-up1'),
       findsNothing,
+    );
+  });
+
+  testWidgets('🎯the arrow of an attach row is a button, pressed as the press '
+      'lands: it names its row, and its tip the way it rides — drawn as the '
+      'picture is, up for a row above', (tester) async {
+    final pressed = <String>[];
+    await tester.pumpWidget(
+      grid(
+        layers: [
+          layer('base'),
+          layer('up1', attachedTo: const LayerId('base')),
+          layer(
+            'down1',
+            attachedTo: const LayerId('base'),
+            placement: AttachedPlacement.below,
+          ).copyWith(attachedMode: AttachedMode.free),
+        ],
+        onToggleAttachSynced: (id) => pressed.add(id.value),
+      ),
+    );
+    RailGlyphButton arrow(String id) => tester.widget<RailGlyphButton>(
+      find.named('timeline-layer-attach-arrow-$id'),
+    );
+
+    expect(arrow('up1').tooltip, AppText.strings.tlAttachSynced);
+    expect(arrow('down1').tooltip, AppText.strings.tlAttachFree);
+    expect(
+      [for (final id in ['up1', 'down1']) (arrow(id).glyph as RailIconGlyph)],
+      [
+        for (final flipped in [true, false])
+          isA<RailIconGlyph>()
+              .having((glyph) => glyph.icon, 'icon', _arrow)
+              .having((glyph) => glyph.flipped, 'flipped', flipped),
+      ],
+    );
+
+    // The row's one glyph is drawn over, about the middle of its button.
+    final up = tester.renderObject<RenderBox>(
+      find.named('timeline-layer-attach-arrow-up1'),
+    );
+    expect(
+      up,
+      paints
+        ..translate(x: 0, y: up.size.height)
+        ..scale(x: 1, y: -1)
+        ..paragraph(),
+    );
+    expect(
+      tester.renderObject(find.named('timeline-layer-attach-arrow-down1')),
+      isNot(paints..scale()),
+    );
+
+    for (final id in ['up1', 'down1']) {
+      final press = await tester.startGesture(
+        tester.getCenter(find.named('timeline-layer-attach-arrow-$id')),
+      );
+      await tester.pump();
+      expect(pressed, [id]);
+      await press.up();
+      await tester.pump();
+      pressed.clear();
+    }
+  });
+
+  testWidgets('a row turned from synced to free is built again: its arrow\'s '
+      'tip says so', (tester) async {
+    Widget turned(AttachedMode mode) => grid(
+      layers: [
+        layer('base'),
+        layer(
+          'up1',
+          attachedTo: const LayerId('base'),
+        ).copyWith(attachedMode: mode),
+      ],
+      onToggleAttachSynced: (_) {},
+    );
+    String tip() => tester
+        .widget<RailGlyphButton>(
+          find.named('timeline-layer-attach-arrow-up1'),
+        )
+        .tooltip;
+
+    await tester.pumpWidget(turned(AttachedMode.synced));
+    expect(tip(), AppText.strings.tlAttachSynced);
+    await tester.pumpWidget(turned(AttachedMode.free));
+    expect(tip(), AppText.strings.tlAttachFree);
+  });
+
+  testWidgets('a folder\'s arrow over a group is a picture: it rides '
+      'nothing itself', (tester) async {
+    final folder = createFolderLayer(id: const LayerId('f'), name: 'BOOK');
+    await tester.pumpWidget(
+      grid(
+        layers: [
+          layer('base'),
+          layer('m', attachedTo: const LayerId('base')).copyWith(
+            folderId: const LayerId('f'),
+          ),
+          folder,
+        ],
+        onToggleAttachSynced: (_) {},
+      ),
+    );
+    expect(find.named('timeline-layer-attach-arrow-f'), findsOneWidget);
+    expect(
+      tester.widget(find.named('timeline-layer-attach-arrow-f')),
+      isNot(isA<RailGlyphButton>()),
     );
   });
 

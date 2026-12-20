@@ -139,6 +139,11 @@ void main() {
               tapNamed(tester, '$rail-layer-color-sub-${_two.inside}'),
           'colour sub ${_two.inside}',
         ),
+        'the attach arrow': (
+          (tester) =>
+              tapNamed(tester, '$rail-layer-attach-arrow-${_two.rider}'),
+          'attach ${_two.rider}',
+        ),
         'a folder\'s type button': (
           (tester) =>
               tapNamed(tester, '$rail-layer-type-button-${_two.folder}'),
@@ -761,6 +766,7 @@ Widget _panel(
         ),
         onOpenLayerColor: (_, id, ofThePair) =>
             hear('colour ${ofThePair.name}', id),
+        onToggleAttachSynced: (id) => hear('attach', id),
         layerLinkPartnersOf: (id) =>
             id.value.startsWith('draw') ? const ['Elsewhere'] : const [],
         onOpenLayerLinks: (_, id, _) async => hear('links', id),

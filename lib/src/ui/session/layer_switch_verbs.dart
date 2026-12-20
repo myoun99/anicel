@@ -1,5 +1,7 @@
 import '../../services/editing/default_layer_helpers.dart';
-import '../../models/attached_layer_resolve.dart' show groupFoldOpen;
+import '../../models/attached_layer_resolve.dart'
+    show groupFoldOpen, isSyncedAttachedLayer;
+import '../../models/attached_mode.dart';
 import '../../models/attached_placement.dart';
 import '../../models/cut.dart';
 import '../../models/layer.dart';
@@ -25,7 +27,9 @@ import '../../services/project_lookup.dart'
         requireLayerAnywhere,
         rowTwirlsOf,
         stackWritingRow;
+import '../text/app_strings.dart';
 import '../timeline/layer_label_controls.dart' show layerKindShowsBlendControl;
+import '../widgets/cursor_notice.dart';
 import 'active_cut_controllers.dart';
 import 'row_sweep.dart';
 import 'session_roles.dart';
@@ -564,6 +568,42 @@ class LayerSwitchVerbs {
       layerId: targetLayer.id,
       kind: kind,
     );
+    _changes.refreshAfterCutCommand();
+    _changes.notifyChanged();
+  }
+
+  /// Whether [layerId]'s row rides its base synced — null for a row that is
+  /// no attach row.
+  bool? isAttachSynced(LayerId layerId) {
+    final row = _rowInItsCut(layerId)?.layer;
+    return row == null || !isAttachedLayer(row)
+        ? null
+        : isSyncedAttachedLayer(row);
+  }
+
+  /// Turns [layerId]'s attach row from synced to free, or back — a press on
+  /// its arrow (🗣️I-229, 유저 2026-12-20: 「어태치 화살표아이콘 눌러서
+  /// 어태치타입(프리,싱크) 변경가능하게」).
+  ///
+  /// Where its blocks are not its base's, it stays free and says so: the
+  /// base's timing over them would put pictures of its own out of sight
+  /// (`attachedLinksForSync`).
+  void toggleAttachSynced(LayerId layerId) {
+    final row = _rowInItsCut(layerId);
+    if (row == null || !isAttachedLayer(row.layer)) {
+      return;
+    }
+    final turned = _project.cutCommandCoordinator.turnAttachment(
+      cutId: row.cut.id,
+      layerId: row.layer.id,
+      mode: isSyncedAttachedLayer(row.layer)
+          ? AttachedMode.free
+          : AttachedMode.synced,
+    );
+    if (!turned) {
+      cursorNotices.show(AppText.strings.noticeAttachNotSynced);
+      return;
+    }
     _changes.refreshAfterCutCommand();
     _changes.notifyChanged();
   }

@@ -505,31 +505,34 @@ Cut cutWithoutAttachedMirrors(Cut cut, List<AttachedMirrorGiven> given) {
 }
 
 /// [row] without the links of [given] it still holds, and without the cels
-/// that came with them that no link of its own is left on.
+/// that came with them that no link of its own is left on — whether the
+/// link goes here or went with the step's own undo: a row turned synced in
+/// the step is free again by then, its links off with the turn and the
+/// empty cels the pass gave it still on (I-229).
 Layer _withoutLinksGiven(Layer row, List<AttachedMirrorGiven> given) {
   final links = {...row.baseFrameLinks};
   final came = <FrameId>{};
   for (final link in given) {
-    if (link.rowId == row.id && links[link.baseCel] == link.cel) {
+    if (link.rowId != row.id) {
+      continue;
+    }
+    if (links[link.baseCel] == link.cel) {
       links.remove(link.baseCel);
-      if (link.celCame) {
-        came.add(link.cel);
-      }
+    }
+    if (link.celCame) {
+      came.add(link.cel);
     }
   }
-  if (links.length == row.baseFrameLinks.length) {
+  final gone = came.difference(links.values.toSet());
+  final frames = [
+    for (final frame in row.frames)
+      if (!gone.contains(frame.id)) frame,
+  ];
+  if (links.length == row.baseFrameLinks.length &&
+      frames.length == row.frames.length) {
     return row;
   }
-  final gone = came.difference(links.values.toSet());
-  return row.copyWith(
-    baseFrameLinks: links,
-    frames: gone.isEmpty
-        ? null
-        : [
-            for (final frame in row.frames)
-              if (!gone.contains(frame.id)) frame,
-          ],
-  );
+  return row.copyWith(baseFrameLinks: links, frames: frames);
 }
 
 /// The index of [baseId]'s attach group's FIRST row — the below-placement

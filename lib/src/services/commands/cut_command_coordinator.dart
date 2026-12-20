@@ -22,6 +22,7 @@ import '../../models/layer_effect.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/layer_kind_choices.dart' show canTurnInto, layerKindChoices;
 import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
 import '../../models/timeline_repeat.dart' show rederiveRunBehaviors;
@@ -588,6 +589,11 @@ class CutCommandCoordinator {
     attach: attach,
     description: description,
   );
+  bool turnAttachment({
+    required CutId cutId,
+    required LayerId layerId,
+    required AttachedMode mode,
+  }) => _folders.turnAttachment(cutId: cutId, layerId: layerId, mode: mode);
 
   void deleteLayer({required CutId cutId, required LayerId layerId}) {
     final cut = _requireCut(cutId);
@@ -1842,8 +1848,9 @@ class CutCommandCoordinator {
     if (layer.kind == kind) {
       return;
     }
-    if (isAttachedLayer(layer)) {
-      throw StateError('Attach layers keep their base\'s kind: $layerId');
+    if (isAttachedLayer(layer) &&
+        !canTurnInto(layer, kind, cut: _requireCut(cutId))) {
+      throw StateError('The attach row wears its base\'s kind: $layerId');
     }
     if (layer.kind.isFixed || kind.isFixed) {
       throw StateError(

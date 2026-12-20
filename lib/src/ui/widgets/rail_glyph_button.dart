@@ -15,19 +15,25 @@ sealed class RailGlyph {
 }
 
 /// An [Icon]'s glyph — drawn as [Icon] draws it, in the button's ink unless
-/// [color] says otherwise (the eye's off colour, a soloed speaker).
+/// [color] says otherwise (the eye's off colour, a soloed speaker), and
+/// upside down where it is [flipped] (the attach arrow of a row above its
+/// base).
 final class RailIconGlyph extends RailGlyph {
-  const RailIconGlyph(this.icon, {this.color});
+  const RailIconGlyph(this.icon, {this.color, this.flipped = false});
 
   final IconData icon;
   final Color? color;
+  final bool flipped;
 
   @override
   bool operator ==(Object other) =>
-      other is RailIconGlyph && other.icon == icon && other.color == color;
+      other is RailIconGlyph &&
+      other.icon == icon &&
+      other.color == color &&
+      other.flipped == flipped;
 
   @override
-  int get hashCode => Object.hash(icon, color);
+  int get hashCode => Object.hash(icon, color, flipped);
 }
 
 /// A word set in [style] over the ambient text style, as a [Text] with no
@@ -496,7 +502,19 @@ class RenderRailGlyphFace extends RenderBox
     paintStateLayer(context.canvas, offset & size);
     final ink = _spec.ink.foreground(_states);
     _paintedInk = ink;
-    _glyphPainter(ink).paint(context.canvas, offset + _glyphOffset);
+    final painter = _glyphPainter(ink);
+    final at = offset + _glyphOffset;
+    if (_spec.glyph case RailIconGlyph(flipped: true)) {
+      final middle = at.dy + painter.height / 2;
+      context.canvas
+        ..save()
+        ..translate(0, middle * 2)
+        ..scale(1, -1);
+      painter.paint(context.canvas, at);
+      context.canvas.restore();
+      return;
+    }
+    painter.paint(context.canvas, at);
   }
 
   @override
