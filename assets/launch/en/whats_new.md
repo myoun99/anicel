@@ -45,8 +45,9 @@ We heard that the Android app from our site would not open, and replaced the fil
   ![Replicate](border-type-replicate.png)
   ![Reflect](border-type-reflect.png)
   ![Wrap Around](border-type-wrap-around.png)
-- **The timesheet as a TDTS file** — "Timesheet format" in the export window's "Cels · Timesheet" tab now offers "TDTS". Where an XDTS export is two files, one for ACTION and one for CELL, a TDTS holds both in one, with the dialogue, camera work, ringed numbers and books. A group of linked cuts goes out as one file with a sheet for each cut. DF, FOG, Blur, S.I and instructions you made yourself are not written in the camera work.
+- **The timesheet as a TDTS file** — "Timesheet format" in the export window's "Cels · Timesheet" tab now offers "TDTS". Where an XDTS export is two files, one for ACTION and one for CELL, a TDTS holds both in one, with the dialogue, camera work, ringed numbers and books. A group of linked cuts goes out as one file with a sheet for each cut. DF, FOG, Blur, S.I and instructions you made yourself are not written in the camera work. The sheet always has at least cels A to G, two SE columns and two camera columns, and the episode, its title and the artist go in their own boxes. In the preview you can turn through the sheets of linked cuts.
   ![The timesheet format in the export window](export-tdts.png)
+- **Add your sheet to a TDTS you were given, as a tab** — With "Timesheet format" on "TDTS", pick "Tab in an existing file" and your timesheet goes into the same cut's sheet in the file you were given, as a new tab named by the label you picked. What was there stays as it is, and the result is saved as a new file, never over the one you were given. If a tab of that name is already there, you are asked whether to replace it or add another.
 - **A "Strength" for direction blocks** — Blur, DF, FOG and S.I blocks on a direction layer can now be given a "Strength" (Weak, Medium or Strong). It is written after the name on the timeline block and on the timesheet (paper and XDTS), in the sheet's language, like "DF(強)"; with none picked only the name is written, as before. Blocks of different strengths are different drawings. The instruction list of a new project now has Blur and no longer has PAN UP, PAN DOWN and 回転 (projects you already made keep their list, and the 回転 a turning camera writes on the sheet stays).
   ![A DF block set to strong](direction-strength.png)
 - **The conte sheet follows the playhead** — The "Conte Sheet" panel turns to the page of the cell the playhead is on and washes that cell's cut name and time in a light accent colour, as the timesheet does its current row (the picture is left clear). It does so during playback too. The "Timesheet" panel now works the same way and follows when nothing is playing as well. Both move only when the playhead comes onto another page or cut, so scrolling to another page during playback is no longer undone at once.
@@ -92,6 +93,7 @@ We heard that the Android app from our site would not open, and replaced the fil
 - **CLIP STUDIO files open faster** — A .clip file with large pictures takes less time to open, and the screen stalls less while it does.
 - **Transform drags are lighter in cuts with many layers** — While you drag a picture with "Transform", the layers that do not move are drawn once and kept. In a cut of many overlapping layers, the picture trails your hand less.
 - **One preset file, .anipreset** — Exported palettes, shortcuts, company papers and effect presets are all .anipreset files now. Open one from the app or drop it there, and it joins the list of its kind. The .anipalette, .anishortcut and .anisheet files you exported before still open. Brushes stay .anibrush.
+- **A single numbered picture is named as a run is** — Even on its own, B1.png comes in as frame "1" of layer "B", and A3e.png as frame "3" of layer "A" with the "Direction" label. The layer used to take the whole file name.
 
 ## Fixed
 
@@ -147,3 +149,5 @@ We heard that the Android app from our site would not open, and replaced the fil
 - Rasterizing or merging a layer that reads a blur map, or baking its effects, keeps the picture as it was shown. It came out different where the map was a folder or stood in a folder that moves, and merging left the map out.
 - Holding Alt for the Eyedropper leaves an open "Transform" box as it is. Pressing Alt used to apply the transform at once, so Esc could no longer cancel it, and so did switching windows with Alt+Tab.
 - When a device fails to draw a piece of the picture just after the pen is lifted, that piece is drawn again. On rare occasions another picture could stay in its place and be saved.
+- On Windows, Cancel now works at once while a video export runs through frames of the same picture. It used to go on to the end.
+- After a cancelled video export, you are told that the part made was kept only when it was. It used to say so even when nothing was left.
