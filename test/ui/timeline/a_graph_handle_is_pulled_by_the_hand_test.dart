@@ -301,7 +301,13 @@ void main() {
         sheet ? Offset(4 * depth, 0) : Offset(0, -4 * depth),
       );
       final pulled = _leaving(s) as EaseSide;
-      expect(pulled.speed, greaterThan(10), reason: '⛔전제: written so far');
+      // A speed graph runs to its line's fastest, about twice its even
+      // speed: four boxes of it.
+      expect(
+        pulled.speed,
+        greaterThan(mode == LaneGraphMode.value ? 10 : 7),
+        reason: '⛔전제: written so far',
+      );
 
       final (:painter, :box) = _graphOf(tester, grid);
       final out = _handleOf(tester, grid);
