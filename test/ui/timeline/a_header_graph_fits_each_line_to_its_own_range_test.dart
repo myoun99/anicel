@@ -126,6 +126,15 @@ void main() {
       expect(range.high, greaterThanOrEqualTo(65 + (65 - 10) * 0.12));
     });
 
+    test('and out to where its handles stand, 12% of that beyond', () {
+      final ranges = laneGraphRanges(line((time) => [time]), [0, 10], tips: [
+        -30,
+        50,
+      ]);
+      expect(ranges.single.low, closeTo(-30 - 80 * 0.12, 1e-9));
+      expect(ranges.single.high, closeTo(50 + 80 * 0.12, 1e-9));
+    });
+
     test('a line that never moves is given one either way first', () {
       final range = laneGraphRanges(line((_) => [5]), [0, 8]).single;
       expect(range.low, closeTo(4 - 2 * 0.12, 1e-9));

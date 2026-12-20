@@ -2135,10 +2135,24 @@ double _laneGraphMiddle(int frame, TimelineFrameGeometry frames) =>
 /// Read between the keys as well as on them: an eased stretch can pass
 /// beyond the keys it runs between. Each time is read once for all its
 /// numbers — a point's two are one pose.
-List<LaneGraphRange> laneGraphRanges(LaneCurve curve, List<int> keyed) {
+///
+/// 🚨And out to where its handles stand ([tips], on a line of one number —
+/// the only one that takes them): a handle stands farther out than the line
+/// it bends ever goes, so a range read off the line alone left one pulled
+/// far outside the graph, where no hand could take it again
+/// (a-graph-handle-pulled-far-cannot-be-held-again).
+List<LaneGraphRange> laneGraphRanges(
+  LaneCurve curve,
+  List<int> keyed, {
+  Iterable<double> tips = const [],
+}) {
   final parts = curve.parts.length;
   final low = List.filled(parts, double.infinity);
   final high = List.filled(parts, double.negativeInfinity);
+  for (final tip in tips) {
+    low[0] = math.min(low[0], tip);
+    high[0] = math.max(high[0], tip);
+  }
   void take(double time) {
     final numbers = curve.at(time);
     for (var part = 0; part < parts; part += 1) {
@@ -2234,9 +2248,14 @@ Iterable<({double time, double speed})> laneGraphSpeeds(
 /// timeline's foot, the sheet's left — to the fastest it goes between its
 /// [keyed] frames, with no spare either way (the mock's, 5판); read on
 /// both ends of every stretch and [_laneGraphRangeSteps] times across it.
-/// A line that never moves is given 0 to 1.
-LaneGraphRange laneGraphSpeedRange(LaneCurve curve, List<int> keyed) {
-  var fastest = 0.0;
+/// A line that never moves is given 0 to 1. And up to its handles' speeds
+/// ([tips]), as [laneGraphRanges] reaches out to a value graph's.
+LaneGraphRange laneGraphSpeedRange(
+  LaneCurve curve,
+  List<int> keyed, {
+  Iterable<double> tips = const [],
+}) {
+  var fastest = tips.fold(0.0, math.max);
   for (final (from, to) in neighbourPairs(keyed)) {
     for (var step = 0; step <= _laneGraphRangeSteps; step += 1) {
       final time = from + (to - from) * step / _laneGraphRangeSteps;
@@ -2390,6 +2409,22 @@ typedef LaneGraphFit = ({List<int> keyed, List<LaneGraphRange> ranges});
 /// A line as a painter plots it: in dashes or not, and what it is fitted
 /// to — or null for a line with nothing to draw.
 typedef _LaneGraphPlot = ({LaneGraphLine line, bool dashed, LaneGraphFit? fit});
+
+/// A handle as its line holds it, before the graph lays it: the [side] of
+/// the key on [frame] it pulls, [leaving] the key or arriving at it, on the
+/// segment [span] — how far along it each of the two stands, a share of the
+/// way, and at what value of those the graph plots: the handle [at], its
+/// key at [key]. What a handle's height is measured in is the segment's
+/// [unit].
+typedef _LaneGraphTip = ({
+  ({int from, int to}) span,
+  ({double from, double to}) unit,
+  EaseSide side,
+  int frame,
+  bool leaving,
+  ({double along, double value}) at,
+  ({double along, double value}) key,
+});
 
 /// A HANDLE a header graph draws (I-89 ③): the [side] of [line]'s key on
 /// [frame] — the line's own, where the pull is written — it pulls —
@@ -2605,16 +2640,17 @@ class TimelineLaneGraphPainter extends CustomPainter {
   }
 
   /// Each number's range [line] is fitted to across its graph, read off
-  /// its [keyed] frames as they stand.
+  /// its [keyed] frames as they stand, and off its handles.
   List<LaneGraphRange> _rangesOf(
     LaneGraphLine line,
     LaneCurve curve,
     List<int> keyed,
   ) {
     final drawn = _fittedFramesOf(line, keyed);
+    final tips = _tipsOf(line, curve, keyed).map((tip) => tip.at.value);
     return switch (mode) {
-      LaneGraphMode.value => laneGraphRanges(curve, drawn),
-      LaneGraphMode.speed => [laneGraphSpeedRange(curve, drawn)],
+      LaneGraphMode.value => laneGraphRanges(curve, drawn, tips: tips),
+      LaneGraphMode.speed => [laneGraphSpeedRange(curve, drawn, tips: tips)],
     };
   }
 
@@ -2840,13 +2876,8 @@ class TimelineLaneGraphPainter extends CustomPainter {
     return (strokes: strokes, handles: handles, keys: keys);
   }
 
-  /// The handles [plot]'s line takes (the mock's, 5판): one on each side of
-  /// a key that eases toward the key beside it, on every segment [window]
-  /// shows some of — in a value graph on a line of one number, where that
-  /// side bends their segment ([keyHandlePoint]); in a speed graph on every
-  /// line, as far along as the side reaches and as high as the speed it
-  /// moves at by its key, a stem's length from it (I-89-Q5 B, AE's speed
-  /// graph).
+  /// The handles [plot]'s line takes, laid ([_tipsOf]) — on every segment
+  /// [window] shows some of.
   Iterable<LaneGraphHandle> _handlesOf(
     _LaneGraphPlot plot,
     TimelineFrameGeometry frames,
@@ -2855,18 +2886,62 @@ class TimelineLaneGraphPainter extends CustomPainter {
   ) sync* {
     final (:line, dashed: _, :fit) = plot;
     final curve = line.lane.curve;
-    if (curve == null ||
-        fit == null ||
-        (mode == LaneGraphMode.value && curve.parts.length != 1)) {
+    if (curve == null || fit == null) {
       return;
     }
-    final (:keyed, :ranges) = fit;
     final shift = _shiftOf(line);
-    double across(double value) =>
-        laneGraphAcross(value, ranges.single, depth, axis);
+    for (final (:span, :unit, :side, :frame, :leaving, :at, :key) in _tipsOf(
+      line,
+      curve,
+      fit.keyed,
+      where: (span) =>
+          span.to + shift >= window.startIndex &&
+          span.from + shift < window.endIndexExclusive,
+    )) {
+      final laid = (from: span.from + shift, to: span.to + shift);
+      double across(double value) =>
+          laneGraphAcross(value, fit.ranges.single, depth, axis);
+      Offset place(({double along, double value}) point) => offsetAlong(
+        axis,
+        along: laneGraphAlong(
+          laid.from + point.along * (laid.to - laid.from),
+          frames,
+        ),
+        across: across(point.value),
+      );
+      yield (
+        line: line,
+        mode: mode,
+        side: side,
+        frame: frame,
+        leaving: leaving,
+        at: place(at),
+        key: place(key),
+        frames: laid,
+        across: (from: across(unit.from), to: across(unit.to)),
+      );
+    }
+  }
+
+  /// The handles [line] takes (the mock's, 5판), in the order they are
+  /// drawn: one on each side of a key that eases toward the key beside it —
+  /// in a value graph on a line of one number, where that side bends their
+  /// segment ([keyHandlePoint]); in a speed graph on every line, as far
+  /// along as the side reaches and as high as the speed it moves at by its
+  /// key, a stem's length from it (I-89-Q5 B, AE's speed graph). [where]:
+  /// of these segments alone — a pull reads them again at every move, and
+  /// the rest are not drawn.
+  Iterable<_LaneGraphTip> _tipsOf(
+    LaneGraphLine line,
+    LaneCurve curve,
+    List<int> keyed, {
+    bool Function(({int from, int to}) span)? where,
+  }) sync* {
+    if (mode == LaneGraphMode.value && curve.parts.length != 1) {
+      return;
+    }
     for (final span in _laneGraphSegmentsOf(curve, keyed)) {
-      if (span.to + shift < window.startIndex ||
-          span.from + shift >= window.endIndexExclusive) {
+      if (where != null && !where(span)) {
         continue;
       }
       final eases = _laneGraphEasesToward(curve, span);
@@ -2874,12 +2949,7 @@ class TimelineLaneGraphPainter extends CustomPainter {
         continue;
       }
       final unit = _unitOf(curve, span);
-      final laid = (from: span.from + shift, to: span.to + shift);
-      Offset place(double x, double y) => offsetAlong(
-        axis,
-        along: laneGraphAlong(laid.from + x * (laid.to - laid.from), frames),
-        across: across(unit.from + y * (unit.to - unit.from)),
-      );
+      double valueAt(double y) => unit.from + y * (unit.to - unit.from);
       for (final (:side, :leaving) in eases) {
         final point = keyHandlePoint(
           (influence: side.influence, speed: side.speed),
@@ -2895,15 +2965,13 @@ class TimelineLaneGraphPainter extends CustomPainter {
           LaneGraphMode.speed => (side.speed.abs(), side.speed.abs()),
         };
         yield (
-          line: line,
-          mode: mode,
+          span: span,
+          unit: unit,
           side: side,
           frame: frame,
           leaving: leaving,
-          at: place(point.x, handle),
-          key: place(end, key),
-          frames: laid,
-          across: (from: across(unit.from), to: across(unit.to)),
+          at: (along: point.x, value: valueAt(handle)),
+          key: (along: end, value: valueAt(key)),
         );
       }
     }

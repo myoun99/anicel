@@ -266,6 +266,83 @@ void main() {
     await tester.pumpAndSettle();
     expect(_leaving(s), isNot(const EaseSide()));
   });
+
+  // ↩️A graph was fitted to its line alone: a handle let go of past its box
+  // stood out there, and only an undo brought it back.
+  for (final (grid, mode) in [
+    for (final grid in ['timeline', 'xsheet'])
+      for (final mode in LaneGraphMode.values) (grid, mode),
+  ]) {
+    testWidgets('🎯let go of four boxes out, a handle stands inside its '
+        'graph and is pulled back — ${mode.name}, $grid', (tester) async {
+      final sheet = grid == 'xsheet';
+      final s = await _pump(tester, tall: sheet);
+      await _openTheGraph(tester, s);
+      if (mode == LaneGraphMode.speed) {
+        await _tap(
+          tester,
+          'timeline-lane-graph-plot-${mode.name}-$_transformGroup',
+        );
+        _framesScroll(tester).jumpTo(0);
+        await tester.pump();
+      }
+      if (sheet) {
+        await _tap(tester, 'timeline-orientation-toggle-button');
+      }
+      expect(_handleOf(tester, grid).mode, mode, reason: '⛔전제');
+      final depth = switch (_graphOf(tester, grid).box.size) {
+        final size => sheet ? size.width : size.height,
+      };
+
+      // The high values' way: up the timeline's, right across the sheet's.
+      await _pull(
+        tester,
+        grid,
+        sheet ? Offset(4 * depth, 0) : Offset(0, -4 * depth),
+      );
+      final pulled = _leaving(s) as EaseSide;
+      expect(pulled.speed, greaterThan(10), reason: '⛔전제: written so far');
+
+      final (:painter, :box) = _graphOf(tester, grid);
+      final out = _handleOf(tester, grid);
+      expect(
+        (Offset.zero & box.size).contains(out.at),
+        isTrue,
+        reason: '${out.at} in ${box.size}',
+      );
+      expect(painter.handleAt(out.at, box.size)?.frame, 0);
+
+      // Back on its key's level: as it stood.
+      await _pull(tester, grid, switch (mode) {
+        LaneGraphMode.value =>
+          sheet
+              ? Offset(out.key.dx - out.at.dx, 0)
+              : Offset(0, out.key.dy - out.at.dy),
+        LaneGraphMode.speed =>
+          sheet
+              ? Offset(out.across.from - out.at.dx, 0)
+              : Offset(0, out.across.from - out.at.dy),
+      });
+      final back = _leaving(s) as EaseSide;
+      expect(back.speed, closeTo(0, 1e-6));
+      expect(back.influence, closeTo(EaseSide.easeInfluence, 1e-6));
+    });
+  }
+}
+
+/// [grid]'s one handle pulled [by], and let go of.
+Future<void> _pull(WidgetTester tester, String grid, Offset by) async {
+  final gesture = await tester.startGesture(
+    _handleOnScreen(tester, grid),
+    kind: PointerDeviceKind.mouse,
+  );
+  await tester.pump();
+  for (var step = 0; step < 4; step += 1) {
+    await gesture.moveBy(by / 4);
+    await tester.pump();
+  }
+  await gesture.up();
+  await tester.pumpAndSettle();
 }
 
 const _drawId = LayerId('draw');
