@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
+import 'package:flutter/gestures.dart' show DragGestureRecognizer;
 import 'package:flutter/material.dart';
 
 import '../../core/set_toggle.dart';
@@ -427,12 +428,12 @@ class _BrushSettingsPanelState extends State<BrushSettingsPanel> {
   Widget _detailWindow(
     BuildContext context,
     Size size,
-    GestureDragUpdateCallback onTitleDrag,
+    void Function(DragGestureRecognizer recognizer) titleGrip,
   ) => AppWindow(
     windowKey: const ValueKey<String>('brush-detail-window'),
     title: AppText.strings.brDetailTitle,
     onClose: () => setState(_detail.hide),
-    onTitleDrag: onTitleDrag,
+    titleGrip: titleGrip,
     width: size.width,
     height: size.height,
     scrollBody: false,

@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'app_tooltip.dart';
 import 'app_icon_button.dart';
 import 'ellipsis_text.dart';
+import 'owning_axis_grip.dart';
 import 'press_outside_closes.dart';
 import 'settings_rows.dart' show settingsHelpTooltip;
+import 'package:flutter/gestures.dart' show DragGestureRecognizer;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
     show
@@ -148,7 +150,7 @@ class AppWindow extends StatelessWidget {
     this.footerBetween,
     this.footerNote,
     this.onClose,
-    this.onTitleDrag,
+    this.titleGrip,
     this.width,
     this.minWidth = 264,
     this.maxWidth = 720,
@@ -233,10 +235,11 @@ class AppWindow extends StatelessWidget {
   /// Null hides the close button (a window that must be answered).
   final VoidCallback? onClose;
 
-  /// Moves the window by its title bar — a window its HOST places
-  /// ([FloatingAppWindow]) rather than the dialog route, which centres it
-  /// inside its inset. Null for a window the route places.
-  final GestureDragUpdateCallback? onTitleDrag;
+  /// Moves the window by its title bar ([OwningAxisGrip]'s `configure`) — a
+  /// window its HOST places ([FloatingAppWindow]) rather than the dialog
+  /// route, which centres it inside its inset. Null for a window the route
+  /// places.
+  final void Function(DragGestureRecognizer recognizer)? titleGrip;
 
   /// A fixed width, or null to size between [minWidth] and [maxWidth].
   ///
@@ -337,8 +340,8 @@ class AppWindow extends StatelessWidget {
     return Dialog(
       key: windowKey,
       // A window the hand places stands where it was put, not inside the
-      // route's inset ([onTitleDrag]).
-      insetPadding: onTitleDrag == null ? null : EdgeInsets.zero,
+      // route's inset ([titleGrip]).
+      insetPadding: titleGrip == null ? null : EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
         constraints: switch (width) {
@@ -420,14 +423,14 @@ class AppWindow extends StatelessWidget {
         fontWeight: FontWeight.w500,
       ),
     );
-    final onTitleDrag = this.onTitleDrag;
-    if (onTitleDrag == null) {
+    final titleGrip = this.titleGrip;
+    if (titleGrip == null) {
       return text;
     }
-    return GestureDetector(
+    return OwningAxisGrip(
       key: const ValueKey<String>('app-window-title-drag'),
-      behavior: HitTestBehavior.opaque,
-      onPanUpdate: onTitleDrag,
+      axis: null,
+      configure: titleGrip,
       child: Align(alignment: Alignment.centerLeft, child: text),
     );
   }

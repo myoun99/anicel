@@ -10,6 +10,7 @@ import '../theme/app_theme.dart';
 import '../timeline/axis_turn.dart' show acrossBox, partAlong;
 import '../timeline/timeline_edge_auto_pan.dart' show edgeAutoPanApply;
 import 'owning_axis_grip.dart';
+import 'travel_debt.dart';
 
 /// A draggable divider between two areas that share an extent.
 ///
@@ -284,29 +285,6 @@ class _DockEdgeSplitterState extends State<DockEdgeSplitter> {
     }
     return grip;
   }
-}
-
-/// Travel a drag could not use, in pointer pixels, signed — one axis of it.
-///
-/// It is the distance the hand has run past the edge — so it is also
-/// exactly the distance the hand must come back before the edge is
-/// entitled to move, which is what makes the return trip line up
-/// ([DockEdgeSplitter]'s law). A corner keeps one per axis.
-class TravelDebt {
-  double _owed = 0;
-
-  /// Hands [use] this frame's [delta] with the debt folded in, and keeps
-  /// what it did not use.
-  void apply(double delta, double Function(double delta) use) {
-    final wanted = _owed + delta;
-    // A debt of the SAME sign as the new travel is the hand going further
-    // out; it is not repaid by going further out.
-    final used = use(wanted);
-    _owed = wanted - used;
-  }
-
-  /// A new drag owes nothing.
-  void clear() => _owed = 0;
 }
 
 /// The edges of a panel its splitters lie along, each as deep as the band
