@@ -258,6 +258,21 @@ void main() {
       );
     });
 
+    test('⛔a heading stays over what is told under it, though the items '
+        'right beneath it all went', () {
+      expect(
+        WhatsNewPlatform.apple.toldOf(
+          '## Feedback\n\n'
+          '- **The Android app was replaced** — Download it again.\n\n'
+          'We heard that lines come out jerky.\n\n'
+          '- **Spacing** — As you set it.\n',
+        ),
+        '## Feedback\n\n\n'
+        'We heard that lines come out jerky.\n\n'
+        '- **Spacing** — As you set it.\n',
+      );
+    });
+
     test('⛔no language\'s own text leaves a platform a line that leads to '
         'nothing', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
