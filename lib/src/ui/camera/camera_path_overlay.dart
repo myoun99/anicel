@@ -166,8 +166,9 @@ class CameraPathOverlay extends StatefulWidget {
   }
 
   /// What the export writes of it: its trail, and at every key its cross
-  /// and its label ([cameraPathMarks]).
-  Iterable<SheetMark> get _keyMarks {
+  /// and its label, clear of the words already [written]
+  /// ([cameraPathMarks]).
+  Iterable<SheetMark> _keyMarks(List<Rect> written) {
     final (:from, :to) = settings.framesShownAt(playhead);
     return cameraPathMarks(
       path,
@@ -176,7 +177,7 @@ class CameraPathOverlay extends StatefulWidget {
       layer: SheetPaintLayer.picture,
       from: from,
       to: to,
-      written: _wordsFirst,
+      written: written,
     );
   }
 
@@ -184,20 +185,23 @@ class CameraPathOverlay extends StatefulWidget {
   /// ([writtenFirst]).
   List<Rect> get _wordsFirst {
     final first = writtenFirst;
+    if (first == null) {
+      return const [];
+    }
+    final before = first._wordsFirst;
     return [
-      if (first != null) ...[
-        ...first._wordsFirst,
-        for (final mark in first._keyMarks)
-          if (mark is SheetWords) mark.slot,
-      ],
+      ...before,
+      for (final mark in first._keyMarks(before))
+        if (mark is SheetWords) mark.slot,
     ];
   }
 
   /// What it draws, in screen pixels.
   List<SheetMark> get marks {
     final (:from, :to) = settings.framesShownAt(playhead);
+    final written = _wordsFirst;
     return [
-      ..._keyMarks,
+      ..._keyMarks(written),
       if (standing && settings.show == CameraPathShow.spaceAndTime)
         ...cameraPathTicks(
           path,
@@ -212,7 +216,7 @@ class CameraPathOverlay extends StatefulWidget {
           look: look,
           from: from,
           to: to,
-          written: _wordsFirst,
+          written: written,
         ),
     ];
   }
