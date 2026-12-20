@@ -138,6 +138,20 @@ void main() {
     expect([isHot('held'), isHot('drawn')], [false, true]);
   });
 
+  test('the cooling stops at the budget: what it holds stays hot, stood on '
+      'or not', () async {
+    store.storeBakedSurface(key('a'), ink(1));
+    store.hotCelByteBudget = 2 * store.hotBakedBytes;
+    store.storeBakedSurface(key('b'), ink(2));
+    await store.drainCooling();
+    expect([isHot('a'), isHot('b')], [true, true]);
+
+    store.storeBakedSurface(key('c'), ink(3));
+    await store.drainCooling();
+
+    expect([isHot('a'), isHot('b'), isHot('c')], [false, true, true]);
+  });
+
   test('where a canvas stands on every hot cel the passes end, over the '
       'budget: each is parked once', () async {
     stands = [key('a'), key('b'), key('c')];

@@ -62,6 +62,8 @@ class EditingCanvas {
       TimelineDragPreview? dragPreview,
     )
     ghostsAt,
+    required Iterable<BrushFrameKey> Function(Cut cut, int frameIndex)
+    celsStackedAt,
     required FxBinding Function(Cut cut) bindingIn,
     required List<ResolvedSeNameTag> Function(
       Cut cut,
@@ -71,6 +73,7 @@ class EditingCanvas {
     )
     nameTagsAt,
   }) : _ghostsAt = ghostsAt,
+       _celsStackedAt = celsStackedAt,
        _bindingIn = bindingIn,
        _nameTagsAt = nameTagsAt,
        _trackFx = trackFx,
@@ -130,14 +133,14 @@ class EditingCanvas {
         _controllers.timelineController.currentFrameIndex,
       );
 
-  /// The tiles of the hot cels the frame at the playhead shows — each
-  /// row's cel as the cut exposes it there ([resolveExposedFrameAt]),
-  /// where [hotOf] answers it (`BrushFrameStore.hotBakedSurfaceOrNull`):
-  /// what this canvas stands on, for a full pool to leave their slots
-  /// (`TilesStoodOn`, which has why).
-  ///
-  /// ⚠️The cut's own rows: a track's SE rows are shown as clones no pen
-  /// draws on ([_trackSeDisplayNodes]).
+  /// The cels the picture of a cut's frame is stacked of where a canvas
+  /// stands on it, as its key read them (`FramePictures.celsStackedIn`).
+  final Iterable<BrushFrameKey> Function(Cut cut, int frameIndex)
+  _celsStackedAt;
+
+  /// The tiles of the hot cels this canvas stands on ([celsAtThePlayhead]),
+  /// where [hotOf] answers one (`BrushFrameStore.hotBakedSurfaceOrNull`):
+  /// for a full pool to leave their slots (`TilesStoodOn`, which has why).
   Iterable<BitmapTile> hotTilesAtThePlayhead(
     BitmapSurface? Function(BrushFrameKey key) hotOf,
   ) sync* {
@@ -149,23 +152,28 @@ class EditingCanvas {
     }
   }
 
-  /// The cels the frame at the playhead shows — each row's as the cut
-  /// exposes it there ([resolveExposedFrameAt]): what this canvas
-  /// stands on, whose bytes its store keeps here through the parking
-  /// behind (`BrushFrameStore.setCelsStoodOn`), and whose tiles
-  /// [hotTilesAtThePlayhead] answers.
-  Iterable<BrushFrameKey> celsAtThePlayhead() sync* {
+  /// The cels this canvas stands on: every one the picture it shows is
+  /// stacked of, its onion's ghosts among them where they lie in place —
+  /// what a stroke's next step, patched into that picture, is made of. They
+  /// stay hot past the store's budget and through the parking behind
+  /// (`BrushFrameStore.setCelsStoodOn`), and a full pool leaves them their
+  /// slots ([hotTilesAtThePlayhead]).
+  ///
+  /// ↩️Till 2026-12-20 this walked the cut's rows for itself, each row's cel
+  /// as the cut exposes it at the playhead, and named no ghost: a full pool
+  /// took a ghost's slots under the pen, and the next step read its cel
+  /// again (card
+  /// a-stroke-stalls-a-tenth-of-a-second-at-the-lowest-allowance). And it
+  /// named a hidden row's cel, which no step is made of and no pen comes
+  /// down on ([activeRowStrokeRefusal]).
+  Iterable<BrushFrameKey> celsAtThePlayhead() {
     final cut = _project.activeCutOrNull;
-    if (cut == null) {
-      return;
-    }
-    final frameIndex = _controllers.timelineController.currentFrameIndex;
-    for (final layer in cut.layers) {
-      final frame = resolveExposedFrameAt(layer, frameIndex);
-      if (frame != null) {
-        yield* _project.keysOfCel(cut, layer.id, frame.id);
-      }
-    }
+    return cut == null
+        ? const []
+        : _celsStackedAt(
+            cut,
+            _controllers.timelineController.currentFrameIndex,
+          );
   }
 
   /// The editing canvas's composite TREE at the playhead — the same tree

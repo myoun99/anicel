@@ -375,9 +375,9 @@ class EditorSessionManager extends ChangeNotifier
     // person chose — set now, and again whenever the allowance moves.
     _applyCacheBudgets(enforce: false);
     AppMemory.settings.addListener(_applyCacheBudgets);
-    // The hot cels of the frame this project's canvas stands on keep
-    // their slots where a full pool makes room ([TilesStoodOn]) — read
-    // then, of where the playhead is then.
+    // The hot cels this project's canvas stands on keep their slots where a
+    // full pool makes room ([TilesStoodOn]) — read then, of where the
+    // playhead is then.
     TilesStoodOn.app.standsOn(
       editingCanvas,
       () => editingCanvas.hotTilesAtThePlayhead(
@@ -385,10 +385,10 @@ class EditorSessionManager extends ChangeNotifier
       ),
     );
     // Its store hears from it which cels a canvas stands on: those
-    // stay hot as an import's cels are parked behind, every one
-    // (`BrushFrameStore.parkBehind`). And every hot cel that is kept —
-    // in the saved file, in the run's room — lets go of its bytes here
-    // once the engine's tiles rest ([TilesAtRest]).
+    // stay hot past its budget, and as an import's cels are parked
+    // behind, every one (`BrushFrameStore.parkBehind`). And every hot
+    // cel that is kept — in the saved file, in the run's room — lets go
+    // of its bytes here once the engine's tiles rest ([TilesAtRest]).
     renderCaches.brushFrameStore.setCelsStoodOn(
       editingCanvas.celsAtThePlayhead,
     );
@@ -2663,6 +2663,15 @@ class EditorSessionManager extends ChangeNotifier
     movieLaidAt: (key) => movieCels.laidAt(key),
     ghostsAt: (cut, frameIndex, dragPreview) =>
         onionSkin.ghostsAt(cut, frameIndex, dragPreview),
+    // ⛔Not the rig's tear-off: as at the rig's own `stackOf`.
+    celsStackedAt: (cut, frameIndex) =>
+        playbackRig.framePictures.celsStackedIn(
+          standingPicturesOf(
+            cut,
+            frameIndex,
+            onionSkin.settings.value.placement,
+          ).frame,
+        ),
     bindingIn: fxBindingIn,
     nameTagsAt: (cut, frameIndex, dragPreview, opacityPreview) =>
         seEntries.seNameTagsForCutFrame(
