@@ -369,10 +369,10 @@ const double _crossLabelLetters = 4;
 /// theirs, a taken one once the free run out (a named point's frame,
 /// beside its name — I-89-Q9).
 ///
-/// [written] are the words another path shown with this one wrote at its
-/// keys first: a label beside a cross where one already stands goes across
-/// from it — never in its quarter, and not on its line, where the two read
-/// as one word (「1f 1f」, two paths that set out from one point).
+/// [written] are the words another path shown with this one wrote first: a
+/// label covers as little of them as it can, and beside a cross where one
+/// already stands it goes across from it — not on its line, where the two
+/// read as one word (「1f 1f」, two paths that set out from one point).
 SheetWords cameraCrossLabel(
   String label,
   List<Offset> corners, {
@@ -396,10 +396,26 @@ SheetWords cameraCrossLabel(
     return (quarter.left ? x < 0 : x > 0) && (quarter.above ? y < 0 : y > 0);
   }
 
-  // How much is in a quarter's way: the path through it, words on its
-  // line, and — the least — words on its side of the cross.
-  int inTheWayOf(({bool left, bool above}) quarter) =>
+  final width = size * _crossLabelLetters;
+  final height = size * 1.25;
+  Rect slotIn(({bool left, bool above}) quarter) {
+    final origin =
+        at +
+        right * (quarter.left ? -(gap + width) : gap) +
+        down * (quarter.above ? -(gap + height) : gap);
+    return Rect.fromLTWH(origin.dx, origin.dy, width, height);
+  }
+
+  // How much is in a quarter's way: the words its slot would cover, by how
+  // much of it they take — all of it outweighs the rest together; the path
+  // through it, words on its line, and — the least — words on its side of
+  // the cross.
+  // 🔬Weighed by line and side alone, two words near one cross — the other
+  // path's frame and its key's name — tied the quarter the frame stood in
+  // with the one across, and 「8f」 was written on 「8f」 (12-20).
+  double inTheWayOf(({bool left, bool above}) quarter) =>
       [
+        for (final words in written) 10 * _shareOf(slotIn(quarter), words),
         if (taken.any((point) => holds(quarter, point))) 2,
         for (final words in standing) ...[
           if ((_dot(words - at, down) < 0) == quarter.above) 2,
@@ -414,16 +430,10 @@ SheetWords cameraCrossLabel(
     compare: (a, b) => inTheWayOf(a).compareTo(inTheWayOf(b)),
   );
   final quarter = quarters[after % quarters.length];
-  final width = size * _crossLabelLetters;
-  final height = size * 1.25;
-  final origin =
-      at +
-      right * (quarter.left ? -(gap + width) : gap) +
-      down * (quarter.above ? -(gap + height) : gap);
   return SheetWords(
     layer,
     text: label,
-    slot: Rect.fromLTWH(origin.dx, origin.dy, width, height),
+    slot: slotIn(quarter),
     size: size,
     argb: argb,
     bold: true,
@@ -435,6 +445,14 @@ SheetWords cameraCrossLabel(
 }
 
 double _dot(Offset a, Offset b) => a.dx * b.dx + a.dy * b.dy;
+
+/// How much of [slot] lies under [words], 0 to 1.
+double _shareOf(Rect slot, Rect words) {
+  final under = slot.intersect(words);
+  return under.isEmpty
+      ? 0
+      : under.width * under.height / (slot.width * slot.height);
+}
 
 /// Which way the frame [corners] draw runs from its top-left corner —
 /// along its top side ([right]) and down its left ([down]), at [turn]

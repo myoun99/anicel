@@ -304,6 +304,15 @@ void main() {
           reason: '$kind',
         );
       }
+      expect(
+        TimelineBarMenus(session: session, panel: storyboard)
+            .effects(noScreen)
+            .whereType<PanelFlyoutItem>()
+            .singleWhere((item) => item.keyValue == 'fx-settings')
+            .enabled,
+        isTrue,
+        reason: 'how the canvas shows the paths is the app\'s, no row\'s',
+      );
     }
 
     test('the conte row over a cut with no conte — the timeline holds a '

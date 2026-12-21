@@ -454,20 +454,24 @@ void main() {
       expect(each.path, same(kept[index]));
     }
     // The anchor stands on the position at every frame, so its path meets
-    // that one's where the playhead stands: that frame's two words keep
-    // off one line too.
-    final [firstNow, acrossNow] = [
-      for (final each in shown())
-        each.marks
-            .whereType<SheetWords>()
-            .singleWhere((words) => words.text == '2f')
-            .slot,
-    ];
-    expect(
-      acrossNow.bottom <= firstNow.top || acrossNow.top >= firstNow.bottom,
-      isTrue,
-      reason: '$firstNow and $acrossNow',
-    );
+    // that one's where the playhead stands: that frame's two words never
+    // cover each other, however near the keys' own stand.
+    for (var frame = 1; frame < 10; frame += 1) {
+      s.selectFrameIndex(frame);
+      await tester.pump();
+      final [firstNow, acrossNow] = [
+        for (final each in shown())
+          each.marks
+              .whereType<SheetWords>()
+              .singleWhere((words) => words.text == '${frame + 1}f')
+              .slot,
+      ];
+      expect(
+        acrossNow.overlaps(firstNow),
+        isFalse,
+        reason: '${frame + 1}f: $firstNow and $acrossNow',
+      );
+    }
     s.selectFrameIndex(0);
     await tester.pump();
     expect(box(tester).crosses, hasLength(1), reason: 'the header\'s box');

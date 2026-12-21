@@ -228,6 +228,19 @@ void main() {
       ),
     );
     expect(back[0].slot.bottomLeft, const Offset(4, -4));
+    // A word's side of the cross before the path: above and left of one
+    // whose path leaves below and right, a label stands below and left.
+    final under = wordsIn(
+      marksOf(
+        pathOf(
+          PropertyTrack<CanvasPoint>()
+              .withKey(0, p(0, 0))
+              .withKey(10, p(100, 100)),
+        ),
+        written: [across[0].slot],
+      ),
+    );
+    expect(under[0].slot.topRight, const Offset(-4, 4));
     final frame = wordsIn(
       cameraPathTicks(
         pathOf(lane.withKeyName(0, 'A')),
