@@ -9,6 +9,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/ui/editor_command_actions.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
 /// 🗣️I-72-direction-link (유저 2026-10-08): 「디렉션 레이어도 링크프레임
@@ -41,7 +42,7 @@ void main() {
   /// A one-frame block on [at] of the active direction row.
   void block(int at) {
     session.selectFrameIndex(at);
-    session.instructionVerbs.createDefaultInstructionEventAtCurrentFrame();
+    createActiveInstance(session);
   }
 
   /// What the block on [at] is told through the window's commit — the
@@ -353,7 +354,7 @@ void main() {
         'joins the drawing there saying the same', () {
       final second = copiedOntoASecondRow();
       session.selectFrameIndex(6);
-      session.instructionVerbs.createDefaultInstructionEventAtCurrentFrame();
+      createActiveInstance(session);
       session.instructionVerbs.upsertInstructionEventAt(
         second,
         6,

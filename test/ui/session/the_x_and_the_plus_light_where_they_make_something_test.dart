@@ -186,27 +186,46 @@ void main() {
       }
     });
 
-    // F-339 (유저 2026-10-11: 「버튼 활성화되고 눌러도 아무반응없는데」) —
-    // F-107's 「그 외도 있나 확인」: the direction row lit on every cell.
-    test('on a direction row, is lit on an empty cell and dark on a block, '
-        'where its press makes nothing', () {
-      final session = EditorSessionManager(
-        initialProject: createDefaultProject(),
-      );
-      addTearDown(session.dispose);
-      session.layerStack.addLayerOfKind(LayerKind.instruction);
-      session.selectFrameIndex(3);
-      final before = session.historyManager.undoCount;
+    // 🗣️F-739 (유저 2026-12-20): 「일반 프레임블록이나 se블록은 중간에
+    // 프레임 추가버튼 사용할수있는데 디렉션레이어만 안됨」 — every row whose
+    // blocks are cels' takes the ＋ alike: inside a block it divides it, at
+    // its head it pushes it, each in one undo. ↩️A direction row's ＋ went
+    // dark on a block (F-339: 「버튼 활성화되고 눌러도 아무반응없는데」),
+    // its own press making a block on an empty cell alone.
+    for (final kind in [
+      LayerKind.animation,
+      LayerKind.se,
+      LayerKind.instruction,
+    ]) {
+      test('on a row of ${kind.name}, divides a block from inside and pushes '
+          'it from its head', () {
+        final session = EditorSessionManager(
+          initialProject: createDefaultProject(),
+        );
+        addTearDown(session.dispose);
+        session.layerStack.addLayerOfKind(kind);
+        final id = session.activeLayer!.id;
+        // What a new row of the kind holds from the start (an animation
+        // row's first cel), off the frames below.
+        final held = rowOf(session, id);
+        session.selectFrameIndex(3);
+        createActiveInstance(session);
+        session.edgeDrag.setCommaForTimelineCursor(4);
+        expect(rowOf(session, id), {...held, 3: 4}, reason: '⛔전제');
 
-      expect(session.cellInstances.canCreateInstance, isTrue);
-      createActiveInstance(session);
-      final made = session.historyManager.undoCount;
-      expect(made, before + 1, reason: '⛔전제: an empty cell makes a block');
-
-      expect(session.cellInstances.canCreateInstance, isFalse);
-      createActiveInstance(session);
-      expect(session.historyManager.undoCount, made);
-    });
+        for (final (at, row) in [
+          (5, {...held, 3: 2, 5: 2}),
+          (3, {...held, 3: 1, 4: 2, 6: 2}),
+        ]) {
+          session.selectFrameIndex(at);
+          final steps = session.historyManager.undoCount;
+          expect(session.cellInstances.canCreateInstance, isTrue);
+          createActiveInstance(session);
+          expect(rowOf(session, id), row, reason: 'at $at');
+          expect(session.historyManager.undoCount, steps + 1);
+        }
+      });
+    }
   });
 
   group('the conte row\'s other buttons are lit, and each press lands', () {

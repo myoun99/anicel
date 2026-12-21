@@ -240,15 +240,19 @@ class CellInstances {
       // [EditorSessionManager.createDrawingAtCurrentFrame], which refuses a
       // block's FIRST cell (nothing there to divide) and a picture row whose
       // one cel exists (D22) — the catch-all lit the ＋ over both.
+      //
+      // 🗣️F-739 (유저 2026-12-20): 「일반 프레임블록이나 se블록은 중간에 프레임
+      // 추가버튼 사용할수있는데 디렉션레이어만 안됨」 — a direction row's block
+      // is a cel's (R27), so its ＋ is theirs. ↩️It had a press of its own that
+      // made a block on an empty cell alone.
       LayerKind.animation ||
       LayerKind.storyboard ||
-      LayerKind.image => _frameVerbs.canCreateDrawingAtCurrentFrame,
+      LayerKind.image ||
+      LayerKind.instruction => _frameVerbs.canCreateDrawingAtCurrentFrame,
       // F-180: the cut view creates on the transition row too, by the
       // storyboard's verb ([Transitions.transitionSpanCreationInCutOrNull]).
       LayerKind.transition =>
         _transitions.transitionSpanCreationInCutOrNull != null,
-      LayerKind.instruction =>
-        _instructionVerbs.canCreateDefaultInstructionEventAtCurrentFrame,
       LayerKind.folder || LayerKind.adjustment || LayerKind.unread => false,
       LayerKind.camera => true,
     };

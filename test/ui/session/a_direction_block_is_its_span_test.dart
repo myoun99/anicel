@@ -9,6 +9,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_coverage.dart'
     show TimelineBlockEdge;
 import 'package:anicel/src/models/timeline_frame_range.dart';
+import 'package:anicel/src/ui/editor_command_actions.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_marker.dart';
@@ -43,7 +44,7 @@ void main() {
   /// The ＋ on frame [at]: the dialog-free creation.
   void plus(int at) {
     session.selectFrameIndex(at);
-    session.instructionVerbs.createDefaultInstructionEventAtCurrentFrame();
+    createActiveInstance(session);
   }
 
   /// A span of [length] frames at [at], through the dialog's commit.
@@ -86,7 +87,7 @@ void main() {
       );
       session.selectFrameIndex(2);
       expect(
-        session.instructionVerbs.canCreateDefaultInstructionEventAtCurrentFrame,
+        session.cellInstances.canCreateInstance,
         isTrue,
       );
 

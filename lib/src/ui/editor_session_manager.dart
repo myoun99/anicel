@@ -3248,7 +3248,6 @@ class EditorSessionManager extends ChangeNotifier
   // would be a second name for the same verb (round 8, G4).
   late final Instructions instructionVerbs = Instructions(
     project: this,
-    selection: this,
     changes: this,
     frameIds: this,
     controllers: activeCutControllers,

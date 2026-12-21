@@ -28,18 +28,15 @@ import 'session_roles.dart';
 class Instructions {
   Instructions({
     required ProjectAccess project,
-    required SelectionAccess selection,
     required ChangeSink changes,
     required FrameIds frameIds,
     required ActiveCutControllers controllers,
   }) : _project = project,
-       _selection = selection,
        _changes = changes,
        _frameIds = frameIds,
        _controllers = controllers;
 
   final ProjectAccess _project;
-  final SelectionAccess _selection;
   final ChangeSink _changes;
   final FrameIds _frameIds;
   final ActiveCutControllers _controllers;
@@ -53,43 +50,6 @@ class Instructions {
     final layer? => instructionSpanCovering(layer.instructions, frameIndex),
     null => null,
   };
-
-  /// Whether [createDefaultInstructionEventAtCurrentFrame] makes a block —
-  /// the ONE sentence its press and the ＋ that lights for it read (T25).
-  ///
-  /// 🗣️F-107 (유저 2026-09-12): 「불가능한 버튼 비활성화 … 그 외도 있나
-  /// 확인」. ↩️The ＋ lit on every direction cell while the press made
-  /// nothing on a covered one (F-339: 「버튼 활성화되고 눌러도 아무반응없는데」).
-  bool get canCreateDefaultInstructionEventAtCurrentFrame {
-    final layer = _selection.activeLayer;
-    if (layer == null || layer.kind != LayerKind.instruction) {
-      return false;
-    }
-    final frameIndex = _controllers.timelineController.currentFrameIndex;
-    return frameIndex >= 0 && instructionSpanAt(layer.id, frameIndex) == null;
-  }
-
-  /// Dialog-free instruction creation (UI-R25 #2, 조작 통일화): an EMPTY
-  /// instruction cell gains a ONE-frame block that says nothing — the Edit
-  /// Instance dialog tells it something afterwards, as an SE entry made here
-  /// is named afterwards. Covered cells no-op (creation never edits).
-  ///
-  /// 🗣️I-72-block-without-instruction (유저 2026-10-08): 「생성시 기본값
-  /// 없음」. ↩️The block took the vocabulary's first entry, and an emptied
-  /// vocabulary left the ＋ dark.
-  void createDefaultInstructionEventAtCurrentFrame() {
-    if (!canCreateDefaultInstructionEventAtCurrentFrame) {
-      return;
-    }
-    final layer = _selection.activeLayer!;
-    final frameIndex = _controllers.timelineController.currentFrameIndex;
-    upsertInstructionEventAt(
-      layer.id,
-      frameIndex,
-      const InstructionEvent(instructionId: null, length: 1),
-      createLengthFrames: 1,
-    );
-  }
 
   /// Creates or edits the instruction event at [frameIndex] in ONE undo
   /// step: a covered cell replaces what its block says — and what every
