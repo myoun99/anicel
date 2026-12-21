@@ -253,6 +253,8 @@ void main() {
         binarizeThreshold: 179,
         deleteColourTolerance: 4,
         keepColourTolerance: 9,
+        targetColour: 0xFFC8280A,
+        replaceTargetTolerance: 12,
       ),
     );
     appSettingsOf(first).setSheetLayingSettings(
@@ -359,6 +361,8 @@ void main() {
         binarizeThreshold: 179,
         deleteColourTolerance: 4,
         keepColourTolerance: 9,
+        targetColour: 0xFFC8280A,
+        replaceTargetTolerance: 12,
       ),
     );
     expect(

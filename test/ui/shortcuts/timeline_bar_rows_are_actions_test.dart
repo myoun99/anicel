@@ -248,9 +248,9 @@ void main() {
       );
     });
 
-    test('the colour edit list\'s nine are menu rows too — the third list '
+    test('the colour edit list\'s ten are menu rows too — the third list '
         'on the one rule', () {
-      expect(colourEditRows, hasLength(9), reason: '⛔premise');
+      expect(colourEditRows, hasLength(10), reason: '⛔premise');
       for (final id in colourEditRows) {
         expect(
           editorActionDefinitions
@@ -350,6 +350,7 @@ void main() {
       ].nonNulls.toList();
 
       expect(order, [
+        EditorActionIds.editReplaceTargetColour,
         EditorActionIds.editReplaceColour,
         EditorActionIds.editDeleteColour,
         EditorActionIds.editKeepColour,

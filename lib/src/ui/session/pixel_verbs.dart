@@ -185,6 +185,11 @@ class PixelVerbs {
   /// 🚨The colour's ALPHA is ignored downstream — RGB only (유저 확정).
   PixelVerbCanvas Function()? pixelVerbCanvas;
 
+  /// The colour a press would work with now ([_commandFor]) — what 대상 색
+  /// 변환's colour window copies in by 「현재 색 반영」, so a colour the
+  /// eyedropper took off the canvas becomes the target.
+  int get currentArgb => pixelVerbCanvas?.call().argb ?? 0xFF000000;
+
   /// WHICH cels the PIXEL verbs would act on — see [PixelVerbSubject].
   PixelVerbSubject get pixelVerbSubject => _subjectOn(_holdsADrawing);
 

@@ -53,6 +53,9 @@ final Map<String, Widget> _drawn = {
   EditorActionIds.toolFill: const FillGlyphIcon(FillGlyph.tool),
   EditorActionIds.toolFillBucket: const FillGlyphIcon(FillGlyph.tool),
   EditorActionIds.editReplaceColour: const FillGlyphIcon(FillGlyph.withBar),
+  EditorActionIds.editReplaceTargetColour: const FillGlyphIcon(
+    FillGlyph.withBar,
+  ),
   EditorActionIds.selectionInvertInCanvas: const InvertGlyph(
     wall: Icons.crop_square,
   ),

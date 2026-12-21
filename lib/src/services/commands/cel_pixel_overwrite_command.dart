@@ -105,6 +105,7 @@ class CelPixelOverwriteCommand
     // cases would be unreachable — a false alarm the next author has to
     // work out. Adding a sixth VERB is what must stop here, and does.
     value: switch (verb) {
+      CelPixelVerb.replaceTargetColour ||
       CelPixelVerb.replaceColour => Uint8List.fromList([
         argbRed(argb),
         argbGreen(argb),
@@ -116,8 +117,11 @@ class CelPixelOverwriteCommand
       CelPixelVerb.keepColour => Uint8List.fromList([0]),
     },
     selector: verb.selectorFor(
-      argb,
+      // 대상 색 변환's current colour is what it writes; what it picks by is
+      // the target its row keeps.
+      verb == CelPixelVerb.replaceTargetColour ? settings.targetColour : argb,
       tolerance: switch (verb) {
+        CelPixelVerb.replaceTargetColour => settings.replaceTargetTolerance,
         CelPixelVerb.deleteColour => settings.deleteColourTolerance,
         CelPixelVerb.keepColour => settings.keepColourTolerance,
         CelPixelVerb.replaceColour ||
@@ -127,12 +131,14 @@ class CelPixelOverwriteCommand
     ),
     threshold: switch (verb) {
       CelPixelVerb.binarize => settings.binarizeThreshold,
+      CelPixelVerb.replaceTargetColour ||
       CelPixelVerb.replaceColour ||
       CelPixelVerb.clearPixels ||
       CelPixelVerb.deleteColour ||
       CelPixelVerb.keepColour => 0,
     },
     description: switch (verb) {
+      CelPixelVerb.replaceTargetColour => 'Replace target colour',
       CelPixelVerb.replaceColour => 'Replace colour',
       CelPixelVerb.clearPixels => 'Clear pixels',
       CelPixelVerb.binarize => 'Binarize',
@@ -366,7 +372,8 @@ class CelPixelOverwriteCommand
       restore: restore,
       // The SAME selector: an alpha write preserves RGB, so it picks
       // exactly the pixels the forward pass picked and the recipe's
-      // positional walk lines up.
+      // positional walk lines up. A colour write's picks no pixel of the
+      // walk either way ([celPixelParticipates]).
       selector: selector,
     );
   }

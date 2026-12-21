@@ -889,6 +889,7 @@ abstract final class EditorActionIds {
 
   /// The colour edit list's five verbs, in its order — every one an action
   /// (유저 2026-09-13: 「그 외 같이있는 버튼들도 다 숏컷 지정가능하게」).
+  static const editReplaceTargetColour = 'edit-replace-target-colour';
   static const editReplaceColour = 'edit-replace-colour';
   static const editDeleteColour = 'edit-delete-colour';
   static const editKeepColour = 'edit-keep-colour';
@@ -1355,9 +1356,19 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   // 버튼이면 왠만해선 숏컷 지정 가능하게 리스트로 올리는걸 기본으로 두고
   // 싶어」 — the colour edit list's rows, in its order; Backspace is the
   // one key the list ships with.
+  // 🗣️I-235 (유저 2026-12-21): 대상 색 변환, above 색 변환 — which is
+  // 「전체 색 변환」 since. No key ships with it: none was named.
+  const EditorActionDefinition(
+    id: EditorActionIds.editReplaceTargetColour,
+    label: 'Replace Target Color',
+    shelf: ShortcutShelf.colourEdit,
+    defaultActivators: [],
+    pixelVerb: CelPixelVerb.replaceTargetColour,
+    menuRow: true,
+  ),
   const EditorActionDefinition(
     id: EditorActionIds.editReplaceColour,
-    label: 'Replace Color',
+    label: 'Replace All Colors',
     shelf: ShortcutShelf.colourEdit,
     defaultActivators: [],
     pixelVerb: CelPixelVerb.replaceColour,

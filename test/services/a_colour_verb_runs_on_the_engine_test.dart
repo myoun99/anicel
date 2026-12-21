@@ -218,7 +218,23 @@ void main() {
   final hardens = (channel: CelPixelChannel.alpha, value: bytes([255]));
 
   final verbs = <String, _Verb>{
-    '색 변환': (of: colour, selector: null, threshold: 0),
+    '전체 색 변환': (of: colour, selector: null, threshold: 0),
+    '대상 색 변환': (
+      of: colour,
+      selector: CelPixelVerb.replaceTargetColour.selectorFor(
+        0xFFC8280A,
+        tolerance: 0,
+      ),
+      threshold: 0,
+    ),
+    '대상 색 변환, 허용차 3': (
+      of: colour,
+      selector: CelPixelVerb.replaceTargetColour.selectorFor(
+        0xFFC8280A,
+        tolerance: 3,
+      ),
+      threshold: 0,
+    ),
     '픽셀 비우기': (of: empties, selector: null, threshold: 0),
     '2치화 128': (of: hardens, selector: null, threshold: 128),
     '2치화 1': (of: hardens, selector: null, threshold: 1),

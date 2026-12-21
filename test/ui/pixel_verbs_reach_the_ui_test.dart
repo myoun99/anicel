@@ -205,6 +205,8 @@ void main() {
         // The retired buttons' own key strings, kept — so a test aimed at
         // them only gains a menu-open tap.
         'shared-replace-colour-button',
+        // I-235.
+        'shared-replace-target-colour-button',
         'shared-clear-pixels-button',
         'shared-delete-colour-button',
         'shared-keep-colour-button',
@@ -272,6 +274,7 @@ void main() {
         (EditorActionIds.editDeleteColour, LogicalKeyboardKey.digit8),
         (EditorActionIds.editKeepColour, LogicalKeyboardKey.digit9),
         (EditorActionIds.editBinarize, LogicalKeyboardKey.digit6),
+        (EditorActionIds.editReplaceTargetColour, LogicalKeyboardKey.digit5),
       ]) {
         bindings.setActivators(id, [SingleActivator(key)]);
       }
@@ -284,6 +287,7 @@ void main() {
         ('shared-delete-colour-button', '8'),
         ('shared-keep-colour-button', '9'),
         ('shared-binarize-button', '6'),
+        ('shared-replace-target-colour-button', '5'),
       ]) {
         expect(
           find.descendant(

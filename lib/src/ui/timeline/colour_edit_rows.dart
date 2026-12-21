@@ -19,6 +19,7 @@ import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/app_strings.dart';
 import '../widgets/boolean_dot.dart' show BooleanDotButton;
+import '../widgets/color_swatch_button.dart' show ColorSwatchButton;
 import '../widgets/field_slider.dart';
 import '../widgets/icon_button_box.dart' show AppIconButtonSize;
 import '../widgets/panel_flyout.dart';
@@ -184,6 +185,7 @@ class ColourEditRows {
   ) => PanelFlyoutItem(
     keyValue: switch (verb) {
       // The retired buttons' own key strings, kept.
+      CelPixelVerb.replaceTargetColour => 'shared-replace-target-colour-button',
       CelPixelVerb.replaceColour => 'shared-replace-colour-button',
       CelPixelVerb.clearPixels => 'shared-clear-pixels-button',
       CelPixelVerb.binarize => 'shared-binarize-button',
@@ -199,7 +201,9 @@ class ColourEditRows {
     // hand chosen, as the tools' own buttons wear them.
     glyph: _heldFaces[verb],
     icon: switch (verb) {
-      CelPixelVerb.replaceColour || CelPixelVerb.keepColour => null,
+      CelPixelVerb.replaceTargetColour ||
+      CelPixelVerb.replaceColour ||
+      CelPixelVerb.keepColour => null,
       CelPixelVerb.clearPixels ||
       CelPixelVerb.binarize ||
       CelPixelVerb.deleteColour => editorActionIcon(pixelVerbActionIdFor(verb)),
@@ -215,6 +219,7 @@ class ColourEditRows {
     // 🗣️I-13: 2치화's cut (09-11) and the colour verbs' reach (Q4 = a), each
     // in its own row — the value the row's command runs with.
     knob: _previewed(verb, switch (verb) {
+      CelPixelVerb.replaceTargetColour => _targetKnob(context),
       CelPixelVerb.binarize => _byteKnob(
         context,
         'shared-binarize-cut',
@@ -281,6 +286,46 @@ class ColourEditRows {
     );
   }
 
+  /// 대상 색 변환's knob: the colour it turns, a chip that opens the app's
+  /// colour window, then its reach — 🗣️I-235-Q1 (유저 2026-12-22): 「줄에
+  /// 대상 색 칩을 둔다」, kept in the app's settings as the reach is.
+  PanelFlyoutKnob _targetKnob(BuildContext context) {
+    final reach = _byteKnob(
+      context,
+      'shared-replace-target-colour-tolerance',
+      lowest: 0,
+      read: (settings) => settings.replaceTargetTolerance,
+      write: (settings, byte) =>
+          settings.copyWith(replaceTargetTolerance: byte),
+    );
+    PixelVerbSettings picked(int argb) =>
+        PixelVerbSettings.settings.value.copyWith(targetColour: argb);
+    return PanelFlyoutKnob(
+      listenable: PixelVerbSettings.settings,
+      width: ColorSwatchButton.diameter + 4 + reach.width,
+      builder: (context) => Row(
+        spacing: 4,
+        children: [
+          ColorSwatchButton(
+            keyValue: 'shared-replace-target-colour',
+            tooltip: editorActionLabel(
+              pixelVerbActionIdFor(CelPixelVerb.replaceTargetColour),
+            ),
+            color: PixelVerbSettings.settings.value.targetColour,
+            currentColorOf: () => session.pixelVerbs.currentArgb,
+            defaultColor: PixelVerbSettings.defaultTargetColour,
+            onChanged: (argb) =>
+                PixelVerbSettings.settings.value = picked(argb),
+            onSettled: () => session.appSettings.setPixelVerbSettings(
+              PixelVerbSettings.settings.value,
+            ),
+          ),
+          SizedBox(width: reach.width, child: reach.builder(context)),
+        ],
+      ),
+    );
+  }
+
   /// [bar], and right of it the ring that shows the canvas as [verb]'s row
   /// would leave it (`PixelVerbPreview`) — null for a row with no number.
   ///
@@ -320,6 +365,10 @@ class ColourEditRows {
 /// hand chosen. Made once, as the const glyphs they were: the canvas's
 /// pill wears the very glyph its list's row names.
 final Map<CelPixelVerb, Widget> _heldFaces = {
-  for (final verb in [CelPixelVerb.replaceColour, CelPixelVerb.keepColour])
+  for (final verb in [
+    CelPixelVerb.replaceTargetColour,
+    CelPixelVerb.replaceColour,
+    CelPixelVerb.keepColour,
+  ])
     verb: HeldToolGlyph(editorActionGlyph(pixelVerbActionIdFor(verb))!),
 };
