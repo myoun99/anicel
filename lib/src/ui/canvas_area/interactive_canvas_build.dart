@@ -637,9 +637,12 @@ class _InteractiveCanvasBuild {
         none: true,
       )),
       onStagePlanesSettled: planes.writeShownPlanes,
-      onEyedropperPick: (color) => _state.widget.onBrushToolStateChanged?.call(
-        _state.widget.brushToolState.value.copyWith(color: color),
-      ),
+      onEyedropperPick: (color) => switch (LentEyedropper.taker) {
+        final window? => window(color),
+        null => _state.widget.onBrushToolStateChanged?.call(
+          _state.widget.brushToolState.value.copyWith(color: color),
+        ),
+      },
       // PEN-7a: the mapped hold temporarily switches the TOOL —
       // the user's design: reuse the one tool-switch path so the
       // cursor, panels and per-tool settings memory all follow.

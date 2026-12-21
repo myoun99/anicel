@@ -23,6 +23,13 @@ library;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'over_the_page.dart';
+
+/// Hands a press at a point of a window's field to what is under the window,
+/// where that press is for it — whether it did.
+typedef PressPassesBy =
+    bool Function(BoxHitTestResult result, RenderBox field, Offset position);
+
 /// Lays [child] out as it is, and over the route it stands in a field that
 /// takes every press the route's page does not and closes the route on that
 /// press's down. The field wears the key `<keyPrefix>-dismiss-field`.
@@ -39,11 +46,17 @@ class PressOutsideCloses extends StatefulWidget {
   const PressOutsideCloses({
     super.key,
     required this.keyPrefix,
+    this.passesBy,
     required this.child,
   });
 
   /// Names the field: `<keyPrefix>-dismiss-field`.
   final String keyPrefix;
+
+  /// The presses outside that are for what is under the window, and leave it
+  /// standing — a colour window's eyedropper on the canvas. Null where every
+  /// press outside closes.
+  final PressPassesBy? passesBy;
 
   final Widget child;
 
@@ -58,11 +71,25 @@ class _PressOutsideClosesState extends State<PressOutsideCloses> {
   void initState() {
     super.initState();
     _field.show();
+    OverThePage.stands(_page);
   }
 
   @override
+  void dispose() {
+    OverThePage.goes(_page);
+    super.dispose();
+  }
+
+  ModalRoute<Object?>? _route;
+
+  /// The page of the route this window came up on — none for a window that
+  /// floats on the app's own page, which says its box itself
+  /// (`FloatingAppWindow`).
+  RenderBox? _page() => _route is PopupRoute ? _pageOf(_route) : null;
+
+  @override
   Widget build(BuildContext context) {
-    final route = ModalRoute.of(context);
+    final route = _route = ModalRoute.of(context);
     if (route == null || !route.barrierDismissible) {
       return widget.child;
     }
@@ -71,34 +98,49 @@ class _PressOutsideClosesState extends State<PressOutsideCloses> {
       overlayChildBuilder: (_) => _OutsideField(
         key: ValueKey<String>('${widget.keyPrefix}-dismiss-field'),
         route: route,
+        passesBy: widget.passesBy,
       ),
       child: widget.child,
     );
   }
 }
 
+RenderBox? _pageOf(ModalRoute<Object?>? route) =>
+    switch (route?.subtreeContext?.findRenderObject()) {
+      final RenderBox page => page,
+      _ => null,
+    };
+
 class _OutsideField extends LeafRenderObjectWidget {
-  const _OutsideField({super.key, required this.route});
+  const _OutsideField({
+    super.key,
+    required this.route,
+    required this.passesBy,
+  });
 
   final ModalRoute<Object?> route;
+  final PressPassesBy? passesBy;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderOutsideField(route);
+      _RenderOutsideField(route, passesBy);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderOutsideField renderObject,
   ) {
-    renderObject.route = route;
+    renderObject
+      ..route = route
+      ..passesBy = passesBy;
   }
 }
 
 class _RenderOutsideField extends RenderBox {
-  _RenderOutsideField(this.route);
+  _RenderOutsideField(this.route, this.passesBy);
 
   ModalRoute<Object?> route;
+  PressPassesBy? passesBy;
 
   @override
   bool get sizedByParent => true;
@@ -107,19 +149,15 @@ class _RenderOutsideField extends RenderBox {
   Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
 
   @override
-  bool hitTestSelf(Offset position) =>
-      route.isCurrent && !_thePageIsAt(position);
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      (hitTestSelf(position) &&
+          (passesBy?.call(result, this, position) ?? false)) ||
+      super.hitTest(result, position: position);
 
-  bool _thePageIsAt(Offset position) {
-    final page = route.subtreeContext?.findRenderObject();
-    if (page is! RenderBox || !page.hasSize) {
-      return false;
-    }
-    return page.hitTest(
-      BoxHitTestResult(),
-      position: page.globalToLocal(localToGlobal(position)),
-    );
-  }
+  @override
+  bool hitTestSelf(Offset position) =>
+      route.isCurrent &&
+      !OverThePage.isAt(_pageOf(route), localToGlobal(position));
 
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {

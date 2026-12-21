@@ -90,6 +90,7 @@ import 'promoted_touch_aim_policy.dart' show aimIsPromotedTouch;
 import '../canvas/canvas_zoom_scale.dart';
 import '../canvas/selection_ants_painter.dart';
 import '../canvas/landing_preview.dart';
+import '../canvas/lent_eyedropper.dart' show LentEyedropper;
 import '../canvas/selection_float_overlay.dart';
 import '../session/pixel_verb_preview.dart';
 import '../canvas/canvas_line_hold.dart';
@@ -1813,11 +1814,17 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
 
   /// The cels this panel draws itself, as it draws them — read off what it
   /// hands the composite: the row in hand's painter with what floats over
-  /// it (a lift's float, the text in hand), and the rows held beside it
-  /// ([_rowsHeldBeside]).
+  /// it (a lift's float, the text in hand), and the rows a lift holds beside
+  /// it ([_CanvasPanelLift.liftedRows]).
   ///
   /// The row's colour keys are none here: its chain runs over the pixel a
   /// pick reads, as over a stored cel's.
+  ///
+  /// ⛔Nor is the colour edit list's preview ([PixelVerbPreview]): it is what
+  /// a row WOULD do. 대상 색 변환's own window picks the target while that
+  /// row's preview is up (I-235), and a colour read off the preview is the
+  /// one the target had just turned into — the next move of the same drag
+  /// would take that for the target, and the one after it the first again.
   ///
   /// ⚠️What floats is asked of a row as the pick comes to it, not of every
   /// row held: a row that shows its landing makes the first one waited
@@ -1828,12 +1835,16 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         float?.shownOn(const [], canvasToRow: _lift.canvasToRowOf(key));
     final own = widget.coordinator?.activeFrameKey;
     final painter = _memoActiveSurfacePainter;
+    final previewed = widget.pixelVerbPreview?.cels()[own];
     final beside = {
-      for (final MapEntry(:key, :value) in _rowsHeldBeside().entries)
+      for (final MapEntry(:key, :value) in _lift.liftedRows.entries)
         key.cel: (key: key, held: value),
     };
     return (row, cel) {
       if (own != null && painter != null && own.cel == (row, cel)) {
+        if (identical(painter.surface, previewed)) {
+          return null;
+        }
         return shownWith(
           painter.surface,
           painter.floatsOver(floating(own, _selectionFloat.value)),

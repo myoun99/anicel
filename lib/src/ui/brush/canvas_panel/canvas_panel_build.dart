@@ -314,9 +314,15 @@ class _PanelBuild {
     onPointerMove: _state._mappedButtons.move,
     onPointerUp: _state._mappedButtons.up,
     onPointerCancel: _state._mappedButtons.up,
-    child: HitGate(
-      admits: (_) => !CanvasUnderTheHand.awaitsTheHand(),
-      child: _toolLayers(context),
+    child: MetaData(
+      metaData: _state.widget.onEyedropperPick == null
+          ? null
+          : LentEyedropper.ground,
+      behavior: HitTestBehavior.translucent,
+      child: HitGate(
+        admits: (_) => !CanvasUnderTheHand.awaitsTheHand(),
+        child: _toolLayers(context),
+      ),
     ),
   );
 

@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart'
     show DragGestureRecognizer, DragStartBehavior;
 import 'package:flutter/material.dart';
 
+import 'over_the_page.dart';
 import 'travel_debt.dart';
 
 /// A window that FLOATS over the workspace: the canvas under it keeps taking
@@ -71,6 +72,24 @@ class _FloatingAppWindowState extends State<FloatingAppWindow> {
   final _x = TravelDebt();
   final _y = TravelDebt();
 
+  final _box = GlobalKey();
+
+  /// The window's box while it is up ([OverThePage]).
+  RenderBox? _window() =>
+      _box.currentContext?.findRenderObject() as RenderBox?;
+
+  @override
+  void initState() {
+    super.initState();
+    OverThePage.stands(_window);
+  }
+
+  @override
+  void dispose() {
+    OverThePage.goes(_window);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => OverlayPortal(
     controller: widget.controller,
@@ -116,6 +135,7 @@ class _FloatingAppWindowState extends State<FloatingAppWindow> {
       // elsewhere (F-733, 유저 2026-12-20 「커서대로 안따라옴 … 렉」 — every
       // move built every row of the brush's settings again).
       child: RepaintBoundary(
+        key: _box,
         child: widget.window(
           context,
           box,

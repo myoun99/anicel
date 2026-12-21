@@ -1,5 +1,6 @@
 import 'package:anicel/src/ui/widgets/app_window.dart';
 import 'package:anicel/src/ui/widgets/floating_app_window.dart';
+import 'package:anicel/src/ui/widgets/over_the_page.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,7 @@ void main() {
 
   late int built;
   late int painted;
+  late OverlayPortalController controller;
 
   Future<ValueNotifier<Offset?>> open(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(screen);
@@ -25,7 +27,7 @@ void main() {
     painted = 0;
     final at = ValueNotifier<Offset?>(null);
     addTearDown(at.dispose);
-    final controller = OverlayPortalController();
+    controller = OverlayPortalController();
     await tester.pumpWidget(
       MaterialApp(
         home: FloatingAppWindow(
@@ -60,6 +62,16 @@ void main() {
     expect(tester.getTopLeft(window), const Offset(350, 300));
     return at;
   }
+
+  testWidgets('it stands over the page where its box is and nowhere else, as '
+      'long as it is up', (tester) async {
+    await open(tester);
+    expect(OverThePage.at(tester.getCenter(window)), isTrue);
+    expect(OverThePage.at(const Offset(10, 10)), isFalse);
+    controller.hide();
+    await tester.pumpAndSettle();
+    expect(OverThePage.at(const Offset(500, 400)), isFalse);
+  });
 
   for (final kind in [
     PointerDeviceKind.mouse,

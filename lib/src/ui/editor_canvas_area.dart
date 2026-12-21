@@ -94,6 +94,7 @@ import 'canvas/guide_overlay.dart';
 import 'canvas/canvas_layer_stack_view.dart';
 import 'canvas/canvas_look.dart';
 import 'canvas/canvas_selection_layer.dart' show CanvasShapeAsked;
+import 'canvas/lent_eyedropper.dart';
 import 'canvas/row_transform_box.dart';
 import 'canvas/shown_with_the_picture.dart';
 import 'editor_session_manager.dart';
@@ -457,6 +458,17 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// See [EditorCanvasArea.toolHold].
   late final ToolHoldMemory _toolHold = widget.toolHold ?? ToolHoldMemory();
 
+  /// This canvas's eyedropper, for a colour window to take up
+  /// ([LentEyedropper]).
+  late final EyedropperLender? _lender = switch (widget.tools) {
+    null => null,
+    final tools => EyedropperLender(
+      tools: tools,
+      memory: _toolHold,
+      context: context,
+    ),
+  };
+
   /// The frame the canvas was last turned to ([_FrameRetargetScope]): what
   /// shows the frame hears it ([_InteractiveCanvasBuild._followingDragAndRun])
   /// where a step hands the host back as it was.
@@ -576,12 +588,18 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     super.initState();
     final playback = widget.session.playbackRig.playback;
     playback.globalFrameIndexListenable.addListener(_followTheRun);
+    if (_lender case final lender?) {
+      LentEyedropper.lendFrom(lender);
+    }
   }
 
   @override
   void dispose() {
     final playback = widget.session.playbackRig.playback;
     playback.globalFrameIndexListenable.removeListener(_followTheRun);
+    if (_lender case final lender?) {
+      LentEyedropper.stopLendingFrom(lender);
+    }
     _activeStrokeOverlay.dispose();
     _frameTurnedTo.dispose();
     super.dispose();
