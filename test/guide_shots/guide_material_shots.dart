@@ -564,7 +564,12 @@ Future<void> keyShots(WidgetTester tester) async {
     (layer) => layer.mark.revise == LayerRevise.direction,
   );
   final came = correction().id;
-  final base = _row(s, 'A');
+  // A3e · A6e come in as a row called A that wears the director's label
+  // (add558750 — the user 12-20: a row's name carries no Ae, its label tells
+  // the correction): the layout's A is the one that corrects nothing.
+  final base = s.requireActiveCut.layers.singleWhere(
+    (layer) => layer.name == 'A' && layer.mark.revise == null,
+  );
   final cell = _cellWidth(tester, base);
   final revised = await _syncedAbove(tester, base.id, _directionMark);
 
