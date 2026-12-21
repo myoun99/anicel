@@ -291,6 +291,12 @@ pub(crate) enum Shape {
     Letters(Run),
     /// A box or a line: [left, top, right, bottom), 1/64 px of the layout.
     Rect([i32; 4]),
+    /// A shape the letters wear round them — a cel number's head ring
+    /// (F-735, `headRingContours`): closed polygons, each its corners'
+    /// [x, y], 1/64 px of the layout, covered by their winding — a contour
+    /// run as a box is ([`boxed`]) covered, one run the other way inside
+    /// it a hole.
+    Contours(Vec<Vec<[i32; 2]>>),
 }
 
 /// A shape, and where its own space stands in the layout's — what the
@@ -342,6 +348,11 @@ pub(crate) fn covered(faces: &Faces, shapes: &[Placed], paint: Paint, to_grid: A
             Shape::Rect(rect) => {
                 let mut outline = Vec::new();
                 boxed(rect, &mut outline);
+                laid(&outline, Inked::of(paint, 0.0), placed.at, &mut path);
+            }
+            Shape::Contours(contours) => {
+                let mut outline = Vec::new();
+                cornered(contours, &mut outline);
                 laid(&outline, Inked::of(paint, 0.0), placed.at, &mut path);
             }
         }
@@ -626,6 +637,19 @@ pub(super) fn boxed(&[left, top, right, bottom]: &[i32; 4], path: &mut Vec<Comma
         Command::LineTo(at(left, bottom)),
         Command::Close,
     ]);
+}
+
+/// `contours`, each its corners in 1/64 px, as a path: each closed.
+pub(super) fn cornered(contours: &[Vec<[i32; 2]>], path: &mut Vec<Command>) {
+    let at = |[x, y]: [i32; 2]| Vector::new(x as f32 / 64.0, y as f32 / 64.0);
+    for contour in contours {
+        let Some((&first, rest)) = contour.split_first() else {
+            continue;
+        };
+        path.push(Command::MoveTo(at(first)));
+        path.extend(rest.iter().map(|&corner| Command::LineTo(at(corner))));
+        path.push(Command::Close);
+    }
 }
 
 /// `run`'s glyphs, inked as `paint` inks them and laid by `at`: each line

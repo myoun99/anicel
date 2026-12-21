@@ -138,6 +138,13 @@ fn read(engine: &Engine, composite: &Composite, letters: *const Lettering, rect:
     (rect, bytes)
 }
 
+/// A ring as the app hands one: a triangle run as a box is, past the
+/// letters, and a box run the other way inside it — its corners in 64ths.
+const RING: [&[[i32; 2]]; 2] = [
+    &[[60 * 64, 0], [120 * 64, 60 * 64], [0, 60 * 64]],
+    &[[50 * 64, 40 * 64], [50 * 64, 50 * 64], [70 * 64, 50 * 64], [70 * 64, 40 * 64]],
+];
+
 #[test]
 fn a_picture_built_call_by_call_is_the_one_built_in_rust() {
     let rig = rig();
@@ -151,6 +158,10 @@ fn a_picture_built_call_by_call_is_the_one_built_in_rust() {
         assert!(gpu_engine_letters_pass(letters, 0xC0FF_FFFF, false, 0));
         assert!(run_of(letters, "A셀业", WORDS));
         assert!(gpu_engine_letters_rect(letters, WORDS.as_ptr(), [0, 44 * 64, 100 * 64, 46 * 64].as_ptr()));
+        // A ring round the letters (F-735): a triangle out, a box back in.
+        let corners: [u32; 2] = [3, 4];
+        let points: Vec<i32> = RING.iter().flat_map(|contour| contour.iter().flatten()).copied().collect();
+        assert!(gpu_engine_letters_contours(letters, WORDS.as_ptr(), points.as_ptr(), corners.as_ptr(), 2));
     }
     let mut rect = [0; 4];
     // SAFETY: every pointer is live.
@@ -176,6 +187,7 @@ fn a_picture_built_call_by_call_is_the_one_built_in_rust() {
                 shapes: here(vec![
                     Shape::Letters(run("A셀业", 30 * 64, (5 * 64, 40 * 64), 31 * 64)),
                     Shape::Rect([0, 44 * 64, 100 * 64, 46 * 64]),
+                    Shape::Contours(RING.iter().map(|contour| contour.to_vec()).collect()),
                 ]),
             },
         ],

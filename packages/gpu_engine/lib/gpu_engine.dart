@@ -7071,6 +7071,32 @@ class GpuLetters {
     ),
   );
 
+  /// Adds to the pass begun last a shape the letters wear — [contours],
+  /// closed polygons of corners, each x and y 64ths of a px — covered by
+  /// their winding, standing in the layout where [at] puts its own space.
+  void contours(List<double> at, List<List<(int, int)>> contours) =>
+      using((arena) {
+        final count = contours.fold(0, (sum, each) => sum + each.length);
+        final corners = arena<Uint32>(_held(contours.length))
+          ..asTypedList(contours.length).setAll(0, [
+            for (final contour in contours) contour.length,
+          ]);
+        final points = arena<Int32>(_held(2 * count))
+          ..asTypedList(2 * count).setAll(0, [
+            for (final contour in contours)
+              for (final (x, y) in contour) ...[x, y],
+          ]);
+        _done(
+          rust.lettersContours(
+            _letters,
+            _floats(arena, _six(at)),
+            points,
+            corners,
+            contours.length,
+          ),
+        );
+      });
+
   /// The letters set in [faces] and laid on the grid by [toGrid] — the
   /// layout's space to the grid's —, on this isolate's thread, the CPU's
   /// work alone: the rectangle of tiles they cover — its first tile's

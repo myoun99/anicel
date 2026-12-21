@@ -292,6 +292,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 21] = [
             "gpu_engine_letters_pass",
             "gpu_engine_letters_run",
             "gpu_engine_letters_rect",
+            "gpu_engine_letters_contours",
             "gpu_engine_word_run",
         ],
     ),

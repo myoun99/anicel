@@ -2550,6 +2550,23 @@ external bool lettersRect(
 @Native<
   Bool Function(
     Pointer<Lettering>,
+    Pointer<Float>,
+    Pointer<Int32>,
+    Pointer<Uint32>,
+    Size,
+  )
+>(symbol: 'gpu_engine_letters_contours')
+external bool lettersContours(
+  Pointer<Lettering> letters,
+  Pointer<Float> at,
+  Pointer<Int32> points,
+  Pointer<Uint32> corners,
+  int count,
+);
+
+@Native<
+  Bool Function(
+    Pointer<Lettering>,
     Pointer<Faces>,
     Pointer<Float>,
     Pointer<Int32>,
