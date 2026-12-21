@@ -14,6 +14,10 @@ Suite à un retour demandant qu’un calque attaché s’affiche dans une couleu
 
 - **Couleur du calque** — Affiche un calque en deux couleurs : le noir dans sa couleur du calque, le blanc dans sa couleur secondaire, sans changer le dessin. Elle s’active depuis la pilule « Calque » de la timeline, et les deux couleurs que vous utilisez souvent se gardent en préréglage pour les appliquer d’un coup. Les préréglages s’échangent en fichiers (.anipreset).
 
+Suite à un retour demandant de coller une image copiée dans un autre logiciel, l'application partage maintenant le presse-papiers avec les autres.
+
+- **Collez une image copiée dans un autre logiciel** — Une capture d'écran, ou une image copiée dans une autre application, se colle en nouveau calque au-dessus de celui choisi. « Ouvrir un fichier » › « Presse-papiers » l'ouvre aussi. Une image copiée dans l'application se colle aussi dans les autres logiciels. Avant, seul ce qui était copié dans l'application se collait.
+
 Suite à un retour sur des traits saccadés, nous avons changé deux choses.
 
 - **Correction de l'espacement des pinceaux** — Avant, les petits pinceaux étaient plus espacés que le réglage (un pinceau de 20 px réglé à 1 % était en réalité à 5 %). Toutes les tailles suivent maintenant exactement l'espacement choisi.

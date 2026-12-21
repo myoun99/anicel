@@ -14,6 +14,10 @@ We heard that an attach layer should show in a color of its own, and made layer 
 
 - **Layer color** — Shows a layer in two colors: black in its layer color, white in its sub color, while the drawing itself stays as drawn. Turn it on from the "Layer" pill on the timeline, and keep the two colors you use often as a preset to apply them at once. Presets can be shared as files (.anipreset).
 
+We heard that you want to paste a picture copied in another program, and the app now shares the clipboard with other programs.
+
+- **Paste a picture copied in another program** — Paste a screenshot, or a picture copied in another app, and it comes in as a new layer over the one you picked. "Open File" › "Clipboard" opens one too. A picture copied in the app can be pasted into other programs as well. Only what was copied in the app could be pasted before.
+
 We heard that lines come out jerky, and changed two things.
 
 - **Fixed how brush spacing works** — Small brushes used to be stamped wider apart than you set (a 20 px brush set to 1% was really 5%). Every size now uses exactly the spacing you set.
