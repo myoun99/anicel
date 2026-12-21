@@ -9,7 +9,6 @@ import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart' show LayerFxState;
 import '../../models/timeline_row_address.dart';
-
 import '../text/app_strings.dart' show AppText;
 import 'berth_row.dart';
 import 'lane_graph_seats.dart' show laneGraphHeadedBy;

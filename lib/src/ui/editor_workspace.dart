@@ -178,7 +178,6 @@ import 'storyboard_panel.dart'
 import 'storyboard_playhead_mapping.dart';
 import '../models/storyboard_timeline_layout.dart' show movieEndFrames;
 import '../models/timeline_row_address.dart';
-
 import '../models/working_panel.dart';
 import 'timeline/collapsed_row_overlay.dart';
 import 'timeline/frame_ruler_view.dart';

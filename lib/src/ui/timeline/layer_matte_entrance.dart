@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../models/layer_id.dart';
-
 import '../widgets/drop_verdict.dart';
 import 'axis_turn.dart' show offsetAlong, partAcross, partAlong;
 import 'layer_drop_policy.dart' show layerRowsOf;
@@ -75,7 +74,7 @@ class LayerMatteEntranceState extends State<LayerMatteEntrance> {
 
   /// Told when the rows are carried along under a pointer that stands
   /// still.
-  Listenable? get carried =>
+  Listenable? get scrolled =>
       Scrollable.maybeOf(context, axis: widget.rowAxis)?.position;
 
   /// Where on the screen the matte button of each of [rows] stands, asked

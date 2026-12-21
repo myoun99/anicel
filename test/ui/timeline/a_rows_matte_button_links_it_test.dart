@@ -18,15 +18,21 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
+import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/timeline/collapsed_row_overlay.dart';
+import 'package:anicel/src/ui/timeline/axis_turn.dart' show offsetAlong;
 import 'package:anicel/src/ui/timeline/layer_matte_button.dart';
 import 'package:anicel/src/ui/timeline/layer_row_drag.dart';
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/widgets/drag_chip.dart';
 import 'package:anicel/src/ui/widgets/drag_link.dart';
+import 'package:anicel/src/ui/widgets/drop_verdict.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
 import '../../helpers/named_finders.dart';
+import '../../helpers/text_finders.dart';
 import '../../helpers/timeline_host.dart';
 
 /// 🗣️fx-masks-and-mattes-Q4 (유저 2026-12-19): 「ae는 버튼 드래그해서 다른
@@ -44,32 +50,34 @@ void main() {
     isVisible: visible,
   );
 
+  Project projectOf(List<Layer> layers) => Project(
+    id: const ProjectId('p'),
+    name: 'p',
+    createdAt: DateTime.utc(2026, 12, 19),
+    tracks: [
+      Track(
+        id: const TrackId('t'),
+        name: 'V',
+        cuts: [
+          Cut(
+            id: const CutId('c'),
+            name: 'c',
+            duration: 8,
+            canvasSize: const CanvasSize(width: 640, height: 360),
+            layers: [...layers, createCameraLayer(cutId: const CutId('c'))],
+          ),
+        ],
+      ),
+    ],
+  );
+
   Future<EditorSessionManager> open(
     WidgetTester tester,
     List<Layer> layers, {
     TimelineOrientation orientation = TimelineOrientation.horizontal,
   }) => pumpTimelineHost(
     tester,
-    Project(
-      id: const ProjectId('p'),
-      name: 'p',
-      createdAt: DateTime.utc(2026, 12, 19),
-      tracks: [
-        Track(
-          id: const TrackId('t'),
-          name: 'V',
-          cuts: [
-            Cut(
-              id: const CutId('c'),
-              name: 'c',
-              duration: 8,
-              canvasSize: const CanvasSize(width: 640, height: 360),
-              layers: [...layers, createCameraLayer(cutId: const CutId('c'))],
-            ),
-          ],
-        ),
-      ],
-    ),
+    projectOf(layers),
     orientation: orientation,
   );
 
@@ -367,15 +375,17 @@ void main() {
         await gesture.moveTo(to);
         await tester.pump();
         expectDrawnFrom(tester, ['a'], to);
-        expect(
-          tester.renderObject(line),
-          paints..line(
-            p1: tester
-                .renderObject<RenderBox>(line)
-                .globalToLocal(tester.getCenter(buttonOf('a'))),
-            p2: Offset.zero,
-          ),
-        );
+        // As a paint that stands it at [place] draws it.
+        const place = Offset(7, 11);
+        final drawn = TestRecordingCanvas();
+        final link = tester.renderObject<RenderDragLink>(line)
+          ..paint(TestRecordingPaintingContext(drawn), place);
+        final call = drawn.invocations.single.invocation;
+        expect(call.memberName, #drawLine);
+        expect(call.positionalArguments.take(2), [
+          place + link.globalToLocal(tester.getCenter(buttonOf('a'))),
+          place,
+        ]);
       }
       await gesture.up();
       await tester.pump();
@@ -399,6 +409,10 @@ void main() {
         await tester.pump();
         expect(lines(tester).color, color, reason: where);
       }
+      // The answer alone, the pointer still.
+      DropVerdictScope.maybeOf(tester.element(buttonOf('a')))!.value = true;
+      expect(tester.renderObject(line).debugNeedsPaint, isTrue);
+      expect(lines(tester).color, lent);
       await gesture.up();
       await tester.pumpAndSettle();
     });
@@ -455,10 +469,7 @@ void main() {
           final gone = to - from;
           expect(
             (lines(tester).from.single -
-                    (stood -
-                        (axis == Axis.vertical
-                            ? Offset(0, gone)
-                            : Offset(gone, 0))))
+                    (stood - offsetAlong(axis, along: gone, across: 0)))
                 .distance,
             lessThan(0.01),
             reason: 'scrolled $gone',
@@ -594,19 +605,23 @@ void main() {
   // 🗣️F-734 (유저 2026-12-20): 「그리고 트랙매트 반전시 버튼 아이콘도
   // 반전(강조색부분이 왼쪽인데, 오른쪽으로 둔다던가? …)으로 바꼈으면좋겟음」.
   group('the glyph has its lit half on the other side', () {
-    /// Whether [id]'s glyph is drawn mirrored.
-    bool mirrored(WidgetTester tester, String id, String surface) {
+    /// Whether the glyph under [button] is drawn mirrored.
+    bool mirroredIn(WidgetTester tester, Finder button) {
       final glyph = tester.renderObject(
         find.descendant(
           of: find.descendant(
-            of: buttonOf(id, surface: surface),
+            of: button,
             matching: find.byIcon(layerMatteIcon),
           ),
-          matching: find.byType(RichText),
+          matching: find.anyRichText(),
         ),
       );
       return glyph.getTransformTo(null).storage[0] < 0;
     }
+
+    /// Whether [id]'s glyph is drawn mirrored.
+    bool mirrored(WidgetTester tester, String id, String surface) =>
+        mirroredIn(tester, buttonOf(id, surface: surface));
 
     for (final (turned, surface) in const [
       (TimelineOrientation.horizontal, 'timeline'),
@@ -645,6 +660,44 @@ void main() {
         );
       });
     }
+
+    testWidgets('and on the folded panel\'s row, which is the rail\'s own', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1500, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomePage(
+            initialProject: projectOf([
+              row('b', visible: false),
+              row(
+                'a',
+                matte: const TrackMatte(row: LayerId('b'), inverted: true),
+              ),
+            ]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      tester
+          .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+          .session
+          .selectLayer(const LayerId('a'));
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const ValueKey<String>('dock-resize-bottom')),
+        const Offset(0, -420),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('floating-bottom-collapse')),
+      );
+      await tester.pumpAndSettle();
+      final folded = find.byType(CollapsedRowOverlay);
+      expect(folded, findsOneWidget, reason: 'CONTROL: the folded row is up');
+      expect(mirroredIn(tester, folded), isTrue);
+    });
 
     testWidgets('⛔not for a matte whose row is gone', (tester) async {
       await open(tester, [
