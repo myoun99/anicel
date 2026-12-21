@@ -417,18 +417,16 @@ class CutVerbs {
         _project.cutCommandCoordinator.setCutScene(cutId: cutId, scene: scene),
   );
 
-  /// [cutId]'s memo on [side] of page [page] of its timesheet — the cut the
-  /// paper prints (I-127).
+  /// [cutId]'s memo on [side] of its timesheet — the cut the paper prints
+  /// (I-127).
   void updateCutNote({
     required CutId cutId,
-    required int page,
     required String note,
     SheetMemoSide side = SheetMemoSide.left,
   }) => _activeCut.onCut(
     cutId,
     (cutId) => _project.cutCommandCoordinator.updateCutNote(
       cutId: cutId,
-      page: page,
       note: note,
       side: side,
     ),

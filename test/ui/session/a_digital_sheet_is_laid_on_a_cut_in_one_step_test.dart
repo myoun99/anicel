@@ -362,7 +362,7 @@ void main() {
     expect(s.historyManager.undoCount, steps + 1);
     final cut = cutOf(s);
     expect((cut.name, cut.metadata.scene), ('301A', '4'));
-    expect(cut.metadata.pageNotes, ['リテイク']);
+    expect(cut.metadata.memo, 'リテイク');
     expect(cut.duration, 48, reason: 'it writes no O.L: as long as it says');
     expect(
       s.activeTrack.transitionLayer.instructions.keys,

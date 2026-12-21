@@ -132,10 +132,9 @@ class TimesheetPaper extends StatelessWidget {
                 key: const ValueKey<String>('timesheet-header-edit-layer'),
                 layout: layout,
                 viewport: views.shown,
-                onMemoCommitted: (page, side, memo) =>
+                onMemoCommitted: (side, memo) =>
                     session.cutVerbs.updateCutNote(
                       cutId: cutId,
-                      page: page,
                       side: side,
                       note: memo,
                     ),

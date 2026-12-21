@@ -433,8 +433,8 @@ class TimesheetDocument {
     required this.episode,
     required this.artist,
     required this.printedLogo,
-    required this.pageMemos,
-    required this.rightPageMemos,
+    required this.memo,
+    required this.rightMemo,
     required this.pageFixedLines,
     required this.visibleHeaderFields,
     required this.exposureBarThreshold,
@@ -628,8 +628,8 @@ class TimesheetDocument {
       episode: info.episode,
       artist: cut.metadata.staffNameFor(sheetArtistMark),
       printedLogo: xdtsForm == null ? null : info.logoAssetPath,
-      pageMemos: cut.metadata.pageNotes,
-      rightPageMemos: cut.metadata.rightPageNotes,
+      memo: cut.metadata.memo,
+      rightMemo: cut.metadata.rightMemo,
       pageFixedLines:
           fixedLinesOfPages?.call((
             count: pageCount,
@@ -755,23 +755,30 @@ class TimesheetDocument {
   /// XDTS sheet (I-162-Q5); none on one of our own or in a work with none.
   final String? printedLogo;
 
-  /// The Direction memo printed in each page's memo band, by page
-  /// ([CutMetadata.pageNotes]) — editable in place on the sheet, the
-  /// person's alone. ↩️A new direction wrote its shorthand into it
-  /// (R5-⑥) until I-72 took that out.
-  final List<String> pageMemos;
+  /// The Direction memo printed in the first page's memo band
+  /// ([CutMetadata.memo]) — editable in place on the sheet, the person's
+  /// alone. ↩️A new direction wrote its shorthand into it (R5-⑥) until I-72
+  /// took that out.
+  final String memo;
 
-  /// The memo on the right of each page's band ([CutMetadata.rightPageNotes]).
-  final List<String> rightPageMemos;
+  /// The memo on the right of the first page's band
+  /// ([CutMetadata.rightMemo]).
+  final String rightMemo;
 
-  /// The memo on [side] of page [page], empty where none is written (F-301).
-  String memoTextOf(int page, {SheetMemoSide side = SheetMemoSide.left}) {
-    final memos = switch (side) {
-      SheetMemoSide.left => pageMemos,
-      SheetMemoSide.right => rightPageMemos,
-    };
-    return page >= 0 && page < memos.length ? memos[page] : '';
-  }
+  /// Whether page [page] holds the memos: the first alone. The pages after
+  /// it keep their band — its fixed lines and the ink on it — with no memo
+  /// to print or type (🗣️F-740, [CutMetadata.memo]).
+  static bool holdsMemos(int page) => page == 0;
+
+  /// The memo on [side] of page [page], empty on a page that holds none
+  /// ([holdsMemos]).
+  String memoTextOf(int page, {SheetMemoSide side = SheetMemoSide.left}) =>
+      !holdsMemos(page)
+      ? ''
+      : switch (side) {
+          SheetMemoSide.left => memo,
+          SheetMemoSide.right => rightMemo,
+        };
 
   /// What each page writes of itself over its memos, by page: a conte cell's
   /// fixed lines (`SheetFixedLines`, F-542), never in a memo.

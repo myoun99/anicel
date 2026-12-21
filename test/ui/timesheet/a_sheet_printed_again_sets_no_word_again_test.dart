@@ -121,7 +121,7 @@ TimesheetDocument _sheet(TimesheetSheetKind kind) => TimesheetDocument.fromCut(
     canvasSize: const CanvasSize(width: 1920, height: 1080),
     metadata: CutMetadata(
       sheetKind: kind,
-      pageNotes: const ['a memo long enough to wrap across its band twice'],
+      memo: 'a memo long enough to wrap across its band twice',
     ),
     layers: [
       Layer(

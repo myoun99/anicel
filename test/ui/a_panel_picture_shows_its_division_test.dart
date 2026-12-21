@@ -28,7 +28,7 @@ void main() {
       'thumbnailFrame': 7,
     });
 
-    expect(read, const CutMetadata(pageNotes: ['memo']));
+    expect(read, const CutMetadata(memo: 'memo'));
     expect(read.toJson().containsKey('thumbnailFrame'), isFalse);
   });
 

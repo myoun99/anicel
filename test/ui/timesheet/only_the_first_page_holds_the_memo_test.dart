@@ -15,11 +15,13 @@ import 'package:anicel/src/ui/timesheet/timesheet_words_in.dart';
 
 import '../../helpers/canvas_on_its_pixels.dart';
 
-/// 🗣️F-301 (유저 2026-10-05): 「타임시트의 메모란은 페이지별로 다름. 지금
-/// 1페이지에 적은게 2,3페이지 등등 적용되있는데, 페이지별로 독립」 — each
-/// page's memo band prints that page's memo, and no other's.
+/// 🗣️F-740 (유저 2026-12-21): 「업계에서 사실상 두번째 이후 페이지의
+/// 메모란에 뭐 쓰는거 본적없음 … 우리앱도 첫번째 페이지에만 메모란
+/// 작성가능하게. 두번째부턴 삭제」 — the first page's band prints the memos,
+/// and a later page's prints none. ↩️F-301 (유저 2026-10-05) printed each
+/// page's own.
 void main() {
-  TimesheetDocumentLayout layoutWith(List<String> notes) =>
+  TimesheetDocumentLayout layoutWith({String memo = '', String right = ''}) =>
       TimesheetDocumentLayout(
         document: TimesheetDocument.fromCut(
           cut: Cut(
@@ -28,15 +30,16 @@ void main() {
             layers: const [],
             duration: 200,
             canvasSize: const CanvasSize(width: 1920, height: 1080),
-            metadata: CutMetadata(pageNotes: notes),
+            metadata: CutMetadata(memo: memo, rightMemo: right),
           ),
           projectName: 'P',
           fps: 24,
         ),
       );
 
-  testWidgets('a page\'s memo prints in its own band alone', (tester) async {
-    final empty = layoutWith(const []);
+  testWidgets('🎯the memos print on the first page alone: a later page\'s '
+      'band is as blank as with none', (tester) async {
+    final empty = layoutWith();
     expect(empty.pageIndexes, [0, 1], reason: '⛔전제: two pages');
     final size = empty.documentSize;
     final width = size.width.ceil();
@@ -71,29 +74,25 @@ void main() {
     }
 
     final blank = [await band(empty, 0), await band(empty, 1)];
-    final first = layoutWith(const ['One']);
-    final second = layoutWith(const ['', 'Two']);
-
-    expect(await band(first, 0), isNot(blank[0]), reason: '⛔CONTROL');
-    expect(
-      await band(first, 1),
-      blank[1],
-      reason: 'the first page\'s memo is not the second\'s',
-    );
-    expect(
-      await band(second, 0),
-      blank[0],
-      reason: 'the second page\'s memo is not the first\'s',
-    );
-    expect(await band(second, 1), isNot(blank[1]));
+    for (final written in [
+      layoutWith(memo: 'One'),
+      layoutWith(right: 'One'),
+    ]) {
+      expect(await band(written, 0), isNot(blank[0]), reason: '⛔CONTROL');
+      expect(
+        await band(written, 1),
+        blank[1],
+        reason: 'the second page holds no memo',
+      );
+    }
   });
 
   test('a memo longer than its band holds stops at the band, its end '
       'cut', () {
     const face = TextStyle(fontFamily: 'BIZ UDPGothic');
-    final layout = layoutWith([
-      List.filled(80, 'a memo written past its band').join(' '),
-    ]);
+    final layout = layoutWith(
+      memo: List.filled(80, 'a memo written past its band').join(' '),
+    );
     final canvas = _Paragraphs();
     TimesheetDocumentPainter(
       words: timesheetWordsIn(AppLanguage.en),

@@ -26,7 +26,7 @@ CutEnvelopeSource buildCutEnvelopeSource({
     episode: info.episode,
     // The timesheet's first page's memo — F-301-Q1 (유저 2026-10-08):
     // 「봉투와 「컷 메모」 창은 1쪽 메모」.
-    note: cut.metadata.noteOf(0),
+    note: cut.metadata.memo,
     cuts: [
       for (final line in _cutLines(project, cut))
         CutEnvelopeCutLine(

@@ -641,8 +641,8 @@ void main() {
 
     TimesheetDocumentLayout layoutWith(
       List<List<String>> lines, {
-      List<String> notes = const [],
-      List<String> rightNotes = const [],
+      String memo = '',
+      String rightMemo = '',
     }) => TimesheetDocumentLayout(
       document: TimesheetDocument.fromCut(
         cut: Cut(
@@ -651,7 +651,7 @@ void main() {
           layers: const [],
           duration: 200,
           canvasSize: const CanvasSize(width: 1920, height: 1080),
-          metadata: CutMetadata(pageNotes: notes, rightPageNotes: rightNotes),
+          metadata: CutMetadata(memo: memo, rightMemo: rightMemo),
         ),
         projectName: 'P',
         fps: 24,
@@ -932,12 +932,12 @@ void main() {
     testWidgets('🎯each memo prints on its own side, as it prints without the '
         'other: 「둘 다 동일한 메모」', (tester) async {
       final blank = layoutWith(const [[]]);
-      final leftAlone = layoutWith(const [[]], notes: const ['MEMO']);
-      final rightAlone = layoutWith(const [[]], rightNotes: const ['MEMO']);
+      final leftAlone = layoutWith(const [[]], memo: 'MEMO');
+      final rightAlone = layoutWith(const [[]], rightMemo: 'MEMO');
       final both = layoutWith(
         const [[]],
-        notes: const ['MEMO'],
-        rightNotes: const ['MEMO'],
+        memo: 'MEMO',
+        rightMemo: 'MEMO',
       );
 
       expect(
@@ -965,9 +965,9 @@ void main() {
       const written = [
         ['LINE', 'LINE'],
       ];
-      final both = layoutWith(written, notes: const ['MEMO']);
+      final both = layoutWith(written, memo: 'MEMO');
       final linesAlone = layoutWith(written);
-      final memoAlone = layoutWith(const [[]], notes: const ['MEMO']);
+      final memoAlone = layoutWith(const [[]], memo: 'MEMO');
 
       Rect overTheMemo(TimesheetDocumentLayout layout, int page) {
         final room = layout.memoSideRect(page, left);
@@ -1010,7 +1010,7 @@ void main() {
         'does', (tester) async {
       final blank = layoutWith(const [[]]);
       final long = 'MEMO ' * 600;
-      final wide = layoutWith(const [[]], notes: [long]);
+      final wide = layoutWith(const [[]], memo: long);
       expect(
         await rowsOf(tester, wide, rectOf: rightSide),
         await rowsOf(tester, blank, rectOf: rightSide),
@@ -1021,7 +1021,7 @@ void main() {
         reason: '⛔CONTROL',
       );
 
-      final under = layoutWith([lines(7)], notes: [long]);
+      final under = layoutWith([lines(7)], memo: long);
       final memo = under.memoWordsRect(0, left, face: _face);
       expect(memo.height ~/ line, 1, reason: 'the line kept for it');
       final foot = (memo.top + line - under.memoBandRect(0).top).ceil();

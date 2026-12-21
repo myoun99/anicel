@@ -344,7 +344,6 @@ void main() {
       await pumpSheet(tester);
       session.cutVerbs.updateCutNote(
         cutId: session.requireActiveCut.id,
-        page: 0,
         note: words,
       );
       await tester.pumpAndSettle();

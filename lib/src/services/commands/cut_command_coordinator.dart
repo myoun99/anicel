@@ -264,10 +264,9 @@ class CutCommandCoordinator {
   );
   void updateCutNote({
     required CutId cutId,
-    required int page,
     required String note,
     SheetMemoSide side = SheetMemoSide.left,
-  }) => _cuts.updateCutNote(cutId: cutId, page: page, note: note, side: side);
+  }) => _cuts.updateCutNote(cutId: cutId, note: note, side: side);
   void saveCutStaff({
     required List<CutId> cutIds,
     required Map<LayerMark, String> names,

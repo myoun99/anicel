@@ -189,12 +189,12 @@ void main() {
   // law, 유저 2026-10-06), and 컷 스태프 offers only the stages a cut keeps.
   test('a cut\'s names travel with it through its file', () {
     final metadata = const CutMetadata(
-      pageNotes: ['n'],
+      memo: 'n',
     ).withStaffName(key, '大川').withStaffName(layout, '清');
 
     expect(CutMetadata.fromJson(metadata.toJson()), metadata);
     expect(
-      CutMetadata.fromJson(const CutMetadata(pageNotes: ['n']).toJson()).staff,
+      CutMetadata.fromJson(const CutMetadata(memo: 'n').toJson()).staff,
       isEmpty,
       reason: 'a cut naming no one writes nothing',
     );

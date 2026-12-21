@@ -11,8 +11,8 @@ import 'user_sheet_form.dart';
 
 class CutMetadata {
   const CutMetadata({
-    this.pageNotes = const [],
-    this.rightPageNotes = const [],
+    this.memo = '',
+    this.rightMemo = '',
     this.mark = LayerMark.none,
     this.staff = const {},
     this.sheetKind = TimesheetSheetKind.sixSeconds,
@@ -25,8 +25,8 @@ class CutMetadata {
   });
 
   const CutMetadata.empty()
-    : pageNotes = const [],
-      rightPageNotes = const [],
+    : memo = '',
+      rightMemo = '',
       mark = LayerMark.none,
       staff = const {},
       sheetKind = TimesheetSheetKind.sixSeconds,
@@ -37,64 +37,42 @@ class CutMetadata {
       sheetFixedText = null,
       rulerMarkers = const RulerMarkers.none();
 
-  /// The memo written on the left of each page of the cut's timesheet, by
-  /// page — trailing blanks left off ([withPageNote]).
+  /// The memo written on the left of the cut's timesheet, on its first page
+  /// alone.
   ///
-  /// 🗣️F-301 (유저 2026-10-05): 「타임시트의 메모란은 페이지별로 다름 …
-  /// 페이지별로 독립」. ↩️It was one note per cut, printed on every page and
-  /// written by any of them. A page the cut no longer prints keeps its memo
-  /// and shows it again when it prints again — the sheet's ink's law
-  /// (F-252).
-  final List<String> pageNotes;
+  /// 🗣️F-740 (유저 2026-12-21): 「업계에서 사실상 두번째 이후 페이지의
+  /// 메모란에 뭐 쓰는거 본적없음. tdts도 메모란은 하나 … 우리앱도 첫번째
+  /// 페이지에만 메모란 작성가능하게. 두번째부턴 삭제」 — the Toei program's
+  /// Direction is one per sheet (its manual: 「タイムシートごとに設定」).
+  /// ↩️F-301 (유저 2026-10-05: 「페이지별로 독립」) kept one per page; before
+  /// that it was one per cut printed on every page.
+  final String memo;
 
-  /// The memo on the right of each page, as [pageNotes] is the left's
+  /// The memo on the right of the first page, as [memo] is the left's
   /// ([SheetMemoSide], F-542).
-  final List<String> rightPageNotes;
+  final String rightMemo;
 
-  List<String> _notesOn(SheetMemoSide side) => switch (side) {
-    SheetMemoSide.left => pageNotes,
-    SheetMemoSide.right => rightPageNotes,
+  /// The memo on [side].
+  String memoOn(SheetMemoSide side) => switch (side) {
+    SheetMemoSide.left => memo,
+    SheetMemoSide.right => rightMemo,
   };
 
-  /// The memo on [side] of page [page] (0-based), empty where none is
-  /// written.
-  String noteOf(int page, {SheetMemoSide side = SheetMemoSide.left}) {
-    final notes = _notesOn(side);
-    return page >= 0 && page < notes.length ? notes[page] : '';
-  }
-
-  /// Every memo written on the sheet as one, a line each: page by page, the
-  /// left of one before its right — where a sheet has one place for them all
-  /// (a TDTS's 指示).
+  /// Every memo written on the sheet as one, a line each, the left's before
+  /// the right's — where a sheet has one place for them all (a TDTS's 指示).
   String get writtenMemo => [
-    for (
-      var page = 0;
-      page < pageNotes.length || page < rightPageNotes.length;
-      page += 1
-    )
-      for (final side in SheetMemoSide.values)
-        if (noteOf(page, side: side) case final note when note.isNotEmpty) note,
+    for (final side in SheetMemoSide.values)
+      if (memoOn(side) case final memo when memo.isNotEmpty) memo,
   ].join('\n');
 
-  /// [text] as the memo on [side] of page [page], the others as they are.
-  CutMetadata withPageNote(
-    int page,
+  /// [text] as the memo on [side], the other as it is.
+  CutMetadata withMemo(
     String text, {
     SheetMemoSide side = SheetMemoSide.left,
-  }) {
-    final notes = [
-      for (var at = 0; at < _notesOn(side).length || at <= page; at += 1)
-        if (at == page) text else noteOf(at, side: side),
-    ];
-    while (notes.isNotEmpty && notes.last.isEmpty) {
-      notes.removeLast();
-    }
-    final kept = frozenList<String>(notes);
-    return switch (side) {
-      SheetMemoSide.left => copyWith(pageNotes: kept),
-      SheetMemoSide.right => copyWith(rightPageNotes: kept),
-    };
-  }
+  }) => switch (side) {
+    SheetMemoSide.left => copyWith(memo: text),
+    SheetMemoSide.right => copyWith(rightMemo: text),
+  };
 
   /// The cut's 색 라벨 — the SAME label a layer carries, palette and all.
   ///
@@ -168,8 +146,8 @@ class CutMetadata {
       copyWith(staff: staffWithName(staff, mark, name));
 
   CutMetadata copyWith({
-    List<String>? pageNotes,
-    List<String>? rightPageNotes,
+    String? memo,
+    String? rightMemo,
     LayerMark? mark,
     Map<String, String>? staff,
     TimesheetSheet? sheetKind,
@@ -181,8 +159,8 @@ class CutMetadata {
     RulerMarkers? rulerMarkers,
   }) {
     return CutMetadata(
-      pageNotes: pageNotes ?? this.pageNotes,
-      rightPageNotes: rightPageNotes ?? this.rightPageNotes,
+      memo: memo ?? this.memo,
+      rightMemo: rightMemo ?? this.rightMemo,
       mark: mark ?? this.mark,
       staff: staff ?? this.staff,
       sheetKind: sheetKind ?? this.sheetKind,
@@ -202,8 +180,10 @@ class CutMetadata {
   }
 
   Map<String, dynamic> toJson() => {
-    if (pageNotes.isNotEmpty) 'pageNotes': [...pageNotes],
-    if (rightPageNotes.isNotEmpty) 'rightPageNotes': [...rightPageNotes],
+    // Still a list by page, the first page's alone (F-740): a build that
+    // reads a memo per page opens it on the page it is on.
+    if (memo.isNotEmpty) 'pageNotes': [memo],
+    if (rightMemo.isNotEmpty) 'rightPageNotes': [rightMemo],
     if (!mark.isNone) 'mark': mark.toJson(),
     if (staff.isNotEmpty) 'staff': {...staff},
     ...switch (sheetKind) {
@@ -232,12 +212,8 @@ class CutMetadata {
 
   factory CutMetadata.fromJson(Map<String, dynamic> json) {
     return CutMetadata(
-      pageNotes: frozenList([
-        for (final note in json['pageNotes'] as List? ?? const []) '$note',
-      ]),
-      rightPageNotes: frozenList([
-        for (final note in json['rightPageNotes'] as List? ?? const []) '$note',
-      ]),
+      memo: _firstPageMemoOf(json['pageNotes']),
+      rightMemo: _firstPageMemoOf(json['rightPageNotes']),
       mark: LayerMark.fromJson(json['mark']),
       staff: staffFromJson(json['staff']),
       sheetKind: switch (UserSheetForm.fromJson(json['sheetForm'])) {
@@ -262,8 +238,8 @@ class CutMetadata {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is CutMetadata &&
-          listEquals(other.pageNotes, pageNotes) &&
-          listEquals(other.rightPageNotes, rightPageNotes) &&
+          other.memo == memo &&
+          other.rightMemo == rightMemo &&
           other.mark == mark &&
           mapEquals(other.staff, staff) &&
           other.sheetKind == sheetKind &&
@@ -276,8 +252,8 @@ class CutMetadata {
 
   @override
   int get hashCode => Object.hash(
-    Object.hashAll(pageNotes),
-    Object.hashAll(rightPageNotes),
+    memo,
+    rightMemo,
     mark,
     Object.hashAllUnordered(
       staff.entries.map((entry) => Object.hash(entry.key, entry.value)),
@@ -293,10 +269,18 @@ class CutMetadata {
 
   @override
   String toString() =>
-      'CutMetadata(pageNotes: $pageNotes, rightPageNotes: $rightPageNotes, '
+      'CutMetadata(memo: $memo, rightMemo: $rightMemo, '
       'mark: $mark, staff: $staff, sheetKind: $sheetKind, scene: $scene, '
       'openStaffFolds: $openStaffFolds, '
       'conteCameraRoom: $conteCameraRoom, '
       'conteFixedText: $conteFixedText, sheetFixedText: $sheetFixedText, '
       'rulerMarkers: $rulerMarkers)';
 }
+/// The memo a file writes by page ([CutMetadata.memo]) as the first page's:
+/// a page after it — written by a build that kept one per page (F-301) —
+/// goes on under it, a line each, as a TDTS's one 指示 already takes them
+/// all ([CutMetadata.writtenMemo]). Nothing a person wrote is lost (F-740).
+String _firstPageMemoOf(Object? pages) => [
+  for (final page in pages as List? ?? const [])
+    if ('$page' case final memo when memo.isNotEmpty) memo,
+].join('\n');

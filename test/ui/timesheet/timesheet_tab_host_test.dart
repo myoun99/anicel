@@ -195,7 +195,6 @@ void main() {
       await pumpHost(tester, brushAllowed: false);
       session.cutVerbs.updateCutNote(
         cutId: session.requireActiveCut.id,
-        page: 0,
         note: 'LEFT',
       );
       await tester.pumpAndSettle();
@@ -214,12 +213,12 @@ void main() {
       await tester.pumpAndSettle();
 
       final written = session.requireActiveCut.metadata;
-      expect(written.noteOf(0, side: SheetMemoSide.right), 'RIGHT');
-      expect(written.noteOf(0), 'LEFT');
+      expect(written.memoOn(SheetMemoSide.right), 'RIGHT');
+      expect(written.memo, 'LEFT');
 
       session.undo();
       expect(
-        session.requireActiveCut.metadata.noteOf(0, side: SheetMemoSide.right),
+        session.requireActiveCut.metadata.memoOn(SheetMemoSide.right),
         '',
       );
     });
@@ -238,7 +237,7 @@ void main() {
       await tester.tapAt(paperOrigin + const Offset(5, 5));
       await tester.pumpAndSettle();
 
-      expect(session.requireActiveCut.metadata.noteOf(0), 'カットO.L');
+      expect(session.requireActiveCut.metadata.memo, 'カットO.L');
     });
 
     // 🗣️I-112 (유저 2026-10-19): 「원화 이름 클릭해서 변경가능하게. 변경한게

@@ -1374,23 +1374,23 @@ void main() {
         activeCutId: cutA.id,
       );
 
-      fixture.coordinator.updateCutNote(cutId: cutA.id, page: 0, note: 'General note');
+      fixture.coordinator.updateCutNote(cutId: cutA.id, note: 'General note');
 
-      expect(requireCut(fixture.project, cutA.id).metadata.noteOf(0), 'General note');
+      expect(requireCut(fixture.project, cutA.id).metadata.memo, 'General note');
       expect(fixture.editingSession.activeCutId, cutA.id);
       expect(fixture.historyManager.undoCount, 1);
       expect(fixture.historyManager.redoCount, 0);
 
       fixture.historyManager.undo();
 
-      expect(requireCut(fixture.project, cutA.id).metadata.noteOf(0), '');
+      expect(requireCut(fixture.project, cutA.id).metadata.memo, '');
       expect(fixture.editingSession.activeCutId, cutA.id);
       expect(fixture.historyManager.undoCount, 0);
       expect(fixture.historyManager.redoCount, 1);
 
       fixture.historyManager.redo();
 
-      expect(requireCut(fixture.project, cutA.id).metadata.noteOf(0), 'General note');
+      expect(requireCut(fixture.project, cutA.id).metadata.memo, 'General note');
       expect(fixture.editingSession.activeCutId, cutA.id);
       expect(fixture.historyManager.undoCount, 1);
       expect(fixture.historyManager.redoCount, 0);
@@ -1402,7 +1402,7 @@ void main() {
       final cutA = _cut(
         id: 'cut-1',
         name: 'Cut A',
-        metadata: const CutMetadata(pageNotes: ['Same note']),
+        metadata: const CutMetadata(memo: 'Same note'),
       );
       final fixture = _fixture(
         _project(
@@ -1415,18 +1415,16 @@ void main() {
 
       fixture.coordinator.updateCutNote(
         cutId: cutA.id,
-        page: 0,
         note: 'Same note',
         side: right,
       );
 
       final written = requireCut(fixture.project, cutA.id).metadata;
-      expect(written.noteOf(0, side: right), 'Same note');
+      expect(written.memoOn(right), 'Same note');
       expect(fixture.historyManager.undoCount, 1, reason: 'the left said it');
 
       fixture.coordinator.updateCutNote(
         cutId: cutA.id,
-        page: 0,
         note: 'Same note',
         side: right,
       );
@@ -1434,15 +1432,15 @@ void main() {
 
       fixture.historyManager.undo();
       final undone = requireCut(fixture.project, cutA.id).metadata;
-      expect(undone.noteOf(0, side: right), '');
-      expect(undone.noteOf(0), 'Same note');
+      expect(undone.memoOn(right), '');
+      expect(undone.memo, 'Same note');
     });
 
     test('updateCutNote skips unchanged note without history entry', () {
       final cutA = _cut(
         id: 'cut-1',
         name: 'Cut A',
-        metadata: const CutMetadata(pageNotes: ['Same note']),
+        metadata: const CutMetadata(memo: 'Same note'),
       );
       final fixture = _fixture(
         _project(
@@ -1454,10 +1452,10 @@ void main() {
       );
       final beforeJson = fixture.project.toJson();
 
-      fixture.coordinator.updateCutNote(cutId: cutA.id, page: 0, note: 'Same note');
+      fixture.coordinator.updateCutNote(cutId: cutA.id, note: 'Same note');
 
       expect(fixture.project.toJson(), beforeJson);
-      expect(requireCut(fixture.project, cutA.id).metadata.noteOf(0), 'Same note');
+      expect(requireCut(fixture.project, cutA.id).metadata.memo, 'Same note');
       expect(fixture.editingSession.activeCutId, cutA.id);
       expect(fixture.historyManager.undoCount, 0);
       expect(fixture.historyManager.redoCount, 0);
@@ -1478,7 +1476,6 @@ void main() {
       expect(
         () => fixture.coordinator.updateCutNote(
           cutId: const CutId('cut-missing'),
-          page: 0,
           note: 'General note',
         ),
         throwsA(

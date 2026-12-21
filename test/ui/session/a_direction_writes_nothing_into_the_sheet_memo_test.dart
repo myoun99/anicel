@@ -39,7 +39,7 @@ void main() {
                 name: '12',
                 duration: 24,
                 canvasSize: const CanvasSize(width: 640, height: 360),
-                metadata: CutMetadata(pageNotes: [note]),
+                metadata: CutMetadata(memo: note),
                 layers: [
                   Layer(
                     id: direction,
@@ -79,11 +79,11 @@ void main() {
         isNotNull,
         reason: 'LIVENESS: the span was laid',
       );
-      expect(s.requireActiveCut.metadata.noteOf(0), note);
+      expect(s.requireActiveCut.metadata.memo, note);
 
       s.undo();
       expect(s.instructionVerbs.instructionSpanAt(direction, 0), isNull);
-      expect(s.requireActiveCut.metadata.noteOf(0), note);
+      expect(s.requireActiveCut.metadata.memo, note);
     });
   }
 }

@@ -52,7 +52,7 @@ void main() {
         rotationDegrees: turn,
       );
 
-  /// A cut of a cel row and a book over it, memos on two of its pages.
+  /// A cut of a cel row and a book over it, a memo on each side.
   Cut cut(CutId id, {required CutCamera camera, bool cameraOnSheet = true}) =>
       Cut(
         id: id,
@@ -60,8 +60,8 @@ void main() {
         duration: 24,
         canvasSize: const CanvasSize(width: 800, height: 600),
         metadata: const CutMetadata(
-          pageNotes: ['一', '二'],
-          rightPageNotes: ['右'],
+          memo: '一',
+          rightMemo: '右',
         ),
         layers: [
           for (final (name, kind, process) in [
@@ -348,11 +348,13 @@ void main() {
     expect(written(), ('5 題', '甲'));
   });
 
-  testWidgets('a TDTS has the cut\'s memos as one, page by page', (tester) async {
+  testWidgets('a TDTS has the cut\'s memos as one, the left\'s first', (
+    tester,
+  ) async {
     final table =
         ((jsonOf(tdtsOf(session(), cut301))['timeSheets'] as List).single
             as Map)['timeTables'] as List;
-    expect((table.single as Map)['direction'], '一\n右\n二');
+    expect((table.single as Map)['direction'], '一\n右');
   });
 
   testWidgets('🎯laid back on their cuts they change nothing, the words of a '

@@ -354,26 +354,20 @@ class DigitalSheetLaying {
     _fileRows(cut.layers, laid, cutId);
   }
 
-  /// [memo] as the one memo of the cut's sheet, on its first page: a sheet
-  /// has one place for them all ([CutMetadata.writtenMemo]). One with
-  /// nothing typed on it, or what the cut's say already, leaves them.
+  /// [memo] as the one memo of the cut's sheet, on its left: a sheet has
+  /// one place for them all ([CutMetadata.writtenMemo]). One with nothing
+  /// typed on it, or what the cut's say already, leaves them.
   void _layMemo(String memo, CutId cutId) {
     final metadata = _positionOf(cutId).cut.metadata;
     if (memo.isEmpty || memo == metadata.writtenMemo) {
       return;
     }
-    for (final (side, notes) in [
-      (SheetMemoSide.left, metadata.pageNotes),
-      (SheetMemoSide.right, metadata.rightPageNotes),
-    ]) {
-      for (var page = 0; page < notes.length || page == 0; page += 1) {
-        _project.cutCommandCoordinator.updateCutNote(
-          cutId: cutId,
-          page: page,
-          side: side,
-          note: page == 0 && side == SheetMemoSide.left ? memo : '',
-        );
-      }
+    for (final side in SheetMemoSide.values) {
+      _project.cutCommandCoordinator.updateCutNote(
+        cutId: cutId,
+        side: side,
+        note: side == SheetMemoSide.left ? memo : '',
+      );
     }
   }
 
