@@ -1601,8 +1601,14 @@ final _bodies = cloneBodies('lib');
 /// the other two and beside `listsMatch` (73–88%), ask `bytesAreAt` now; it
 /// is the one added, beside `listsMatch` (75%): two lists equal throughout
 /// is another question than one standing in the other at a place.
+///
+/// 190 → 189 (2026-12-20, a-row-shows-in-one-colour). 🔬`near_clones.dart
+/// --top 1000` on the lane over master (`89870d90a`): one gone, none added
+/// — `fxPresetShelf | sheetFormShelf` (70%): an fx preset's and a layer
+/// colour's kinds go out and come in through the one window's doors, so
+/// what each shelf still says is its own library and its own words.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 190;
+  const ceiling = 189;
 
   test(
     'near-miss copies across bodies do not grow past their count',

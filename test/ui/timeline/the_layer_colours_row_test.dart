@@ -8,6 +8,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_color_preset.dart';
 import 'package:anicel/src/models/layer_color_settings.dart';
+import 'package:anicel/src/ui/color/color_status_bar.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -389,6 +390,22 @@ void main() {
         await openItsList(tester);
         await pick(tester, key);
         expect(s.dragPreview.value, isNull, reason: 'opened, nothing shown');
+        // On its own colour of the two the rows wait with — the default's.
+        final opened = Color(
+          tester
+              .widget<ColorStatusBar>(
+                find.byKey(const ValueKey<String>('color-picker-status')),
+              )
+              .color,
+        );
+        final waiting = Color(of(LayerColorSettings.settings.value.first));
+        for (final (one, other) in [
+          (opened.r, waiting.r),
+          (opened.g, waiting.g),
+          (opened.b, waiting.b),
+        ]) {
+          expect(one, closeTo(other, 1 / 255), reason: '$opened, $waiting');
+        }
         final passed = await turnTheWheel(tester, s, a);
         expect(passed.map(of).toSet().length, greaterThan(1));
         expect(rowOf(s, a).layerColor, isNull, reason: 'nothing written yet');
