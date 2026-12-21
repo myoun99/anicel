@@ -145,7 +145,7 @@ class AeLayer {
     this.parent,
     this.timeRemap = const [],
     this.guide = false,
-    this.preservesTransparency = false,
+    this.stencils = false,
     this.masks = const [],
     this.effects = const [],
   });
@@ -153,10 +153,10 @@ class AeLayer {
   final String name;
   final AeLayerSource source;
 
-  /// Whether it is laid only where what is under it in its comp is there,
-  /// that much — After Effects' Preserve Underlying Transparency: the clip
-  /// to the layer below (I-92) of a row laid over its base, `srcATop`.
-  final bool preservesTransparency;
+  /// Whether it shows nothing of itself and cuts all that is under it in
+  /// its comp by its alpha — After Effects' Stencil Alpha, in place of a
+  /// [blend]: a clipping group cut by its base (I-92).
+  final bool stencils;
 
   /// After Effects' masks on it, first laid first: they cut what it shows
   /// before its [effects].
@@ -189,7 +189,6 @@ class AeLayer {
     LayerBlendMode? blend,
     bool? enabled,
     bool? guide,
-    bool? preservesTransparency,
   }) => AeLayer(
     name: name,
     source: source,
@@ -199,7 +198,7 @@ class AeLayer {
     parent: parent,
     timeRemap: timeRemap,
     guide: guide ?? this.guide,
-    preservesTransparency: preservesTransparency ?? this.preservesTransparency,
+    stencils: stencils,
     masks: masks,
     effects: effects,
   );
@@ -343,18 +342,15 @@ String formatAeNumber(double value) {
   return text;
 }
 
-/// The blend After Effects writes [blend] as where it has none of its own —
-/// a glow's dodge and add, as the plain ones — null where it has it: said
-/// when the export ends (🗣️I-117-Q2).
-LayerBlendMode? aeNearestBlendOf(LayerBlendMode blend) => switch (blend) {
-  LayerBlendMode.glowDodge => LayerBlendMode.colorDodge,
-  LayerBlendMode.glowAdd => LayerBlendMode.add,
-  _ => null,
-};
-
 /// After Effects' name for [blend] (`BlendingMode.…`). A folder's 통과 has
-/// none: a folder that passes its rows through is no layer of its own. A
-/// blend it has none of is written as the nearest ([aeNearestBlendOf]).
+/// none: a folder that passes its rows through is no layer of its own.
+///
+/// 🔬The adds and the dodges are named by what they draw, not by what they
+/// are called (관제 2026-12-22, After Effects 2027 beside the app, within 5
+/// of 255 where the picture is half there): the app's add is its Linear
+/// Dodge, a glow's add its Add, a glow's dodge its Classic Color Dodge.
+/// ↩️The add was written as Add, 43 off where half there, and the two glows
+/// as the plain ones, said to be the nearest it had.
 String aeBlendingModeOf(LayerBlendMode blend) => switch (blend) {
   LayerBlendMode.passThrough || LayerBlendMode.normal => 'NORMAL',
   LayerBlendMode.darken => 'DARKEN',
@@ -365,7 +361,7 @@ String aeBlendingModeOf(LayerBlendMode blend) => switch (blend) {
   LayerBlendMode.lighten => 'LIGHTEN',
   LayerBlendMode.screen => 'SCREEN',
   LayerBlendMode.colorDodge => 'COLOR_DODGE',
-  LayerBlendMode.add => 'ADD',
+  LayerBlendMode.add => 'LINEAR_DODGE',
   LayerBlendMode.overlay => 'OVERLAY',
   LayerBlendMode.softLight => 'SOFT_LIGHT',
   LayerBlendMode.hardLight => 'HARD_LIGHT',
@@ -382,8 +378,8 @@ String aeBlendingModeOf(LayerBlendMode blend) => switch (blend) {
   LayerBlendMode.saturation => 'SATURATION',
   LayerBlendMode.chroma => 'COLOR',
   LayerBlendMode.luminosity => 'LUMINOSITY',
-  LayerBlendMode.glowDodge ||
-  LayerBlendMode.glowAdd => aeBlendingModeOf(aeNearestBlendOf(blend)!),
+  LayerBlendMode.glowDodge => 'CLASSIC_COLOR_DODGE',
+  LayerBlendMode.glowAdd => 'ADD',
 };
 
 /// [script] as ExtendScript.
@@ -518,7 +514,9 @@ class _AeScriptWriter {
     for (final (index, effect) in layer.effects.indexed) {
       _writeEffect(id, index + 1, effect);
     }
-    if (layer.blend != LayerBlendMode.normal &&
+    if (layer.stencils) {
+      _out.writeln('  $id.blendingMode = BlendingMode.STENCIL_ALPHA;');
+    } else if (layer.blend != LayerBlendMode.normal &&
         layer.blend != LayerBlendMode.passThrough) {
       _out.writeln(
         '  $id.blendingMode = BlendingMode.${aeBlendingModeOf(layer.blend)};',
@@ -529,9 +527,6 @@ class _AeScriptWriter {
     }
     if (layer.guide) {
       _out.writeln('  $id.guideLayer = true;');
-    }
-    if (layer.preservesTransparency) {
-      _out.writeln('  $id.preserveTransparency = true;');
     }
   }
 

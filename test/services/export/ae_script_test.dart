@@ -289,19 +289,19 @@ void main() {
     expect(script, isNot(contains('L[1].guideLayer')));
   });
 
-  test('a layer over its base preserves the transparency under it', () {
+  test('a layer that stencils what is under it is so in place of a blend',
+      () {
     final script = scriptOf([
       compOf(const [
         AeLayer(name: 'B', source: AeNullSource()),
-        AeLayer(
-          name: 'C',
-          source: AeNullSource(),
-          preservesTransparency: true,
-        ),
+        AeLayer(name: 'C', source: AeNullSource(), stencils: true),
       ]),
     ]);
-    expect(script, contains('L[1].preserveTransparency = true;'));
-    expect(script, isNot(contains('L[0].preserveTransparency')));
+    expect(
+      script,
+      contains('L[1].blendingMode = BlendingMode.STENCIL_ALPHA;'),
+    );
+    expect(script, isNot(contains('L[0].blendingMode')));
   });
 
   test('a sound is its file beside the script, laid as it is', () {
@@ -508,27 +508,26 @@ void main() {
     expect(script, contains('layer.adjustmentLayer = true;'));
   });
 
-  // 🗣️I-117-Q2: a glow's dodge or add has no blend of After Effects' own —
-  // written as the plain one, the nearest, from the one table the notice
-  // says it from; every other blend is AE's own.
-  test('a blend After Effects has none of is written as the nearest it has',
-      () {
-    expect(
-      {
-        for (final blend in LayerBlendMode.values)
-          blend: ?aeNearestBlendOf(blend),
-      },
-      {
-        LayerBlendMode.glowDodge: LayerBlendMode.colorDodge,
-        LayerBlendMode.glowAdd: LayerBlendMode.add,
-      },
-    );
+  // 관제 2026-12-22, After Effects 2027 beside the app: the two adds and the
+  // two dodges by what they draw where the picture is half there.
+  test('every blend is one of After Effects\' own, no two the same — the '
+      'adds and the dodges by what they draw', () {
     expect(
       [
-        aeBlendingModeOf(LayerBlendMode.glowDodge),
-        aeBlendingModeOf(LayerBlendMode.glowAdd),
+        for (final blend in const [
+          LayerBlendMode.add,
+          LayerBlendMode.glowAdd,
+          LayerBlendMode.colorDodge,
+          LayerBlendMode.glowDodge,
+        ])
+          aeBlendingModeOf(blend),
       ],
-      ['COLOR_DODGE', 'ADD'],
+      ['LINEAR_DODGE', 'ADD', 'COLOR_DODGE', 'CLASSIC_COLOR_DODGE'],
     );
+    final blends = [
+      for (final blend in LayerBlendMode.values)
+        if (blend != LayerBlendMode.passThrough) aeBlendingModeOf(blend),
+    ];
+    expect(blends.toSet(), hasLength(blends.length));
   });
 }

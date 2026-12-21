@@ -6327,8 +6327,6 @@ enum AppStrings {
         '{name}: After Effects のブラー（方向）・ブラー（放射状）には境界の種類がないため、ブラックで書き出しました。',
     'importWarning.maskModeAsItOpens':
         '{name}: After Effects ではマスクのモードと反転にキーを打てないため、最初のフレームの値で書き出しました。',
-    'importWarning.blendAsNearest':
-        '{name}: 描画モード「{mode}」は After Effects にないため、「{nearest}」で書き出しました。',
     'importWarning.tdtsHasNoSuchTerm': '{name}: 指示「{term}」は TDTS に番号がないため、書き出していません。',
     'importWarning.tdtsHasTermByStrength':
         '{name}: 「{term}」は TDTS では強さ（弱・中・強）ごとの指示のため、強さを選んでいないものは書き出していません。',
@@ -8736,8 +8734,6 @@ enum AppStrings {
         '{name}: After Effects 의 방향 흐림 · 방사형 흐림에는 Border Type 이 없어 Black 으로 내보냈습니다.',
     'importWarning.maskModeAsItOpens':
         '{name}: After Effects 에서는 마스크의 모드와 반전에 키를 줄 수 없어, 첫 프레임의 값으로 내보냈습니다.',
-    'importWarning.blendAsNearest':
-        '{name}: 블렌드 모드 "{mode}" 는 After Effects 에 없어 "{nearest}" 로 내보냈습니다.',
     'importWarning.tdtsHasNoSuchTerm': '{name}: "{term}" 지시는 TDTS 에 번호가 없어 적지 않았습니다.',
     'importWarning.tdtsHasTermByStrength':
         '{name}: "{term}" 는 TDTS 에 세기(약 · 중 · 강)로만 있어, 세기를 고르지 않은 것은 적지 않았습니다.',
@@ -11279,8 +11275,6 @@ enum AppStrings {
         '{name} : Flou directionnel et Flou radial d\'After Effects n\'ont pas de Border Type — exportés en Black.',
     'importWarning.maskModeAsItOpens':
         '{name} : After Effects ne peut pas animer le Mode ni l\'option Inversé d\'un masque — exportés avec la valeur de la première image.',
-    'importWarning.blendAsNearest':
-        '{name} : le mode de fusion « {mode} » n\'existe pas dans After Effects — exporté en « {nearest} ».',
     'importWarning.tdtsHasNoSuchTerm':
         '{name} : l\'instruction « {term} » n\'a pas de numéro dans le TDTS — non écrite.',
     'importWarning.tdtsHasTermByStrength':
@@ -13709,8 +13703,6 @@ enum AppStrings {
         '{name}：After Effects 的定向模糊与径向模糊没有 Border Type，已按 Black 导出。',
     'importWarning.maskModeAsItOpens':
         '{name}：After Effects 无法为蒙版的模式与反转设置关键帧，已按第一帧的值导出。',
-    'importWarning.blendAsNearest':
-        '{name}：After Effects 中没有混合模式“{mode}”，已按“{nearest}”导出。',
     'importWarning.tdtsHasNoSuchTerm': '{name}：TDTS 中没有指示“{term}”的编号，未写入。',
     'importWarning.tdtsHasTermByStrength':
         '{name}：TDTS 中的“{term}”只按强度（弱・中・强）区分，未选强度的没有写入。',

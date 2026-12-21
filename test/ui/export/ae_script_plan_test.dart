@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -28,10 +27,10 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
+import 'package:anicel/src/services/export/ae_effects.dart' show aeWholeAlpha;
 import 'package:anicel/src/services/export/ae_script.dart';
 import 'package:anicel/src/ui/export/ae_script_plan.dart';
 import 'package:anicel/src/ui/export/export_cel_group_plan.dart';
-import 'package:anicel/src/ui/text/model_vocabulary.dart';
 
 import '../../helpers/every_frame_drawn.dart';
 
@@ -611,15 +610,15 @@ void main() {
     expect(canvas.leftOut, isEmpty);
   });
 
-  // Card a-clip-goes-to-after-effects-as-preserve-transparency (관제
-  // 2026-12-20): a clip to the layer below (I-92) is handed to After
-  // Effects as its own Preserve Underlying Transparency, in a comp of the
-  // group — the one picture the app paints it as.
+  // Card a-clip-goes-to-after-effects-as-preserve-transparency: a clip to
+  // the layer below (I-92) is handed to After Effects as a comp of the
+  // group — the one picture the app paints it as, laid as the app lays it
+  // (관제 2026-12-22, measured beside the app).
   group('a clipping group', () {
     AeComp groupOf(AeLayer layer) => (layer.source as AeCompSource).comp;
 
-    test('🎯is a comp of its base and the rows clipped to it, each over '
-        'the base preserving the transparency under it — laid where the '
+    test('🎯is the base in its whole colour, the rows clipped to it over it '
+        'in their blends, and the base cutting it all — laid where the '
         'base stood, at its blend and animated strength', () {
       final fade = TransformTrack.empty().copyWith(
         opacity: PropertyTrack<double>.empty().withKey(0, 1).withKey(4, 0.5),
@@ -652,23 +651,79 @@ void main() {
       final laid = layerNamed(canvas, 'B');
       expect(laid.blend, LayerBlendMode.multiply);
       expect(laid.transform!.opacity.frames![4], [50]);
-      expect(laid.preservesTransparency, isFalse);
       final clip = groupOf(laid);
       expect((clip.name, clip.tucked), ('B clipping', true));
       expect(
         [
           for (final layer in clip.layers)
-            (layer.name, layer.preservesTransparency, layer.blend),
+            (
+              layer.name,
+              whole: layer.effects.contains(aeWholeAlpha),
+              layer.blend,
+              stencils: layer.stencils,
+            ),
         ],
-        [
-          ('B', false, LayerBlendMode.normal),
-          ('C', true, LayerBlendMode.screen),
-          ('D', true, LayerBlendMode.normal),
+        const [
+          ('B', whole: true, LayerBlendMode.normal, stencils: false),
+          ('C', whole: false, LayerBlendMode.screen, stencils: false),
+          ('D', whole: false, LayerBlendMode.normal, stencils: false),
+          ('B stencil', whole: false, LayerBlendMode.normal, stencils: true),
         ],
       );
-      final base = layerNamed(clip, 'B');
-      expect(base.transform!.opacity.value, [100]);
-      expect(groupOf(base).name, 'B cels');
+      expect(
+        groupOf(
+          layerNamed(clip, 'B'),
+        ).layers.single.transform!.opacity.value,
+        [100],
+        reason: 'its strength is the group\'s, once',
+      );
+    });
+
+    test('🎯lays its base twice as one comp, posed and in its chain there, '
+        'each unmoved over it — made whole as it lies, as the app makes it',
+        () {
+      final moved = TransformTrack.empty().copyWith(
+        position: PropertyTrack<CanvasPoint>.empty().withKey(
+          0,
+          CanvasPoint(x: 2.5, y: 4),
+        ),
+      );
+      final canvas = compNamed(
+        compsOf([
+          row(
+            'b',
+            blocks: {0: ('1', 6)},
+            blend: LayerBlendMode.multiply,
+            transformTrack: moved,
+          ),
+          row('c', blocks: {0: ('1', 6)}).copyWith(clipsToBelow: true),
+        ]),
+        'C1 canvas',
+      );
+      final clip = groupOf(layerNamed(canvas, 'B'));
+      final whole = layerNamed(clip, 'B');
+      final cutting = layerNamed(clip, 'B stencil');
+      expect(aeWholeAlpha.matchName, 'ADBE Shift Channels');
+      expect(
+        {
+          for (final MapEntry(:key, :value) in aeWholeAlpha.values.entries)
+            key: value.value,
+        },
+        {'ADBE Shift Channels-0001': [9]},
+        reason: 'Take Alpha From: Full On',
+      );
+      final base = groupOf(whole);
+      expect((base.name, base.tucked), ('B base', true));
+      expect(groupOf(cutting), same(base));
+      for (final layer in [whole, cutting, layerNamed(canvas, 'B')]) {
+        expect(layer.transform!.anchor.value, [4, 4]);
+        expect(layer.transform!.position.value, [4, 4]);
+      }
+      final posed = base.layers.single;
+      expect(posed.transform!.position.value, [2.5, 4]);
+      expect(posed.transform!.opacity.value, [100]);
+      expect(posed.blend, LayerBlendMode.normal);
+      expect(groupOf(posed).name, 'B cels');
     });
 
     test('wears the base\'s eye, a clipped row its own; a folder clips and '
@@ -696,23 +751,23 @@ void main() {
       final clip = groupOf(laid);
       expect(
         [for (final layer in clip.layers) layer.name],
-        ['P', 'B', 'G', 'C'],
+        ['P', 'B', 'G', 'C', 'B stencil'],
       );
-      final p = layerNamed(clip, 'P');
-      expect(p.source, isA<AeNullSource>());
-      for (final (name, enabled, preserves) in const [
-        ('B', true, false),
-        ('G', true, true),
-        ('C', false, true),
+      final base = groupOf(layerNamed(clip, 'B'));
+      expect([for (final layer in base.layers) layer.name], ['P', 'B']);
+      for (final (comp, name, enabled) in [
+        (base, 'B', true),
+        (clip, 'G', true),
+        (clip, 'C', false),
       ]) {
-        final layer = layerNamed(clip, name);
+        final p = layerNamed(comp, 'P');
+        expect(p.source, isA<AeNullSource>());
+        final layer = layerNamed(comp, name);
         expect(layer.parent, same(p), reason: name);
-        expect(
-          (layer.enabled, layer.preservesTransparency),
-          (enabled, preserves),
-          reason: name,
-        );
+        expect(layer.enabled, enabled, reason: name);
       }
+      expect(layerNamed(clip, 'B').enabled, isTrue);
+      expect(layerNamed(clip, 'B stencil').enabled, isTrue);
       expect(groupOf(layerNamed(clip, 'G')).name, 'G');
     });
 
@@ -737,7 +792,10 @@ void main() {
       expect(by, same(layerNamed(canvas, 'M')));
       expect((luminance, inverted), (false, true));
       final clip = groupOf(laid);
-      expect([for (final layer in clip.layers) layer.name], ['M', 'B', 'C']);
+      expect(
+        [for (final layer in clip.layers) layer.name],
+        ['B', 'M', 'C', 'B stencil'],
+      );
       final again = layerNamed(clip, 'M');
       expect(again.enabled, isFalse);
       // Seen where it stands as well, it is not seen a second time here.
@@ -764,6 +822,31 @@ void main() {
       expect(canvas.leftOut, isEmpty);
     });
 
+    test('⛔shows a clipped row through its base as it is drawn, not as it '
+        'is made whole', () {
+      final clip = groupOf(
+        layerNamed(
+          compNamed(
+            compsOf([
+              row('b', blocks: {0: ('1', 6)}),
+              row('c', blocks: {0: ('1', 6)}).copyWith(
+                clipsToBelow: true,
+                matte: const TrackMatte(row: LayerId('b')),
+              ),
+            ]),
+            'C1 canvas',
+          ),
+          'B',
+        ),
+      );
+      expect(
+        [for (final layer in clip.layers) layer.name],
+        ['B', 'C', 'B stencil'],
+        reason: 'the base cuts from the top, lent or not',
+      );
+      expect(clip.mattes.single.by, same(layerNamed(clip, 'B stencil')));
+    });
+
     test('⛔has no row clipped to a row the comp lays nothing of: that one '
         'is laid whole, and said', () {
       final canvas = compNamed(
@@ -774,7 +857,6 @@ void main() {
         'C1 canvas',
       );
       expect([for (final layer in canvas.layers) layer.name], ['C']);
-      expect(layerNamed(canvas, 'C').preservesTransparency, isFalse);
       expect(canvas.leftOut, [(row: 'C', what: AeLeftOut.clipping)]);
     });
   });
@@ -852,15 +934,15 @@ void main() {
     expect(canvas.mattes, isEmpty);
     expect(canvas.leftOut, [(row: 'A', what: AeLeftOut.matte)]);
     expect(
-      aeLeftOutOf([canvas], language: AppLanguage.ja),
+      aeLeftOutOf([canvas]),
       [trackMatteNotApplied('A')],
     );
   });
 
   // 🗣️I-117-Q2: what an export left out is said when it ends — the rows
-  // whose effects or clip AE is not handed, a blend it has none of, and an AE
-  // layer whose blur went as the nearest After Effects has (🗣️I-226-Q4 A)
-  // — once a layer however many comps lay it.
+  // whose effects or clip AE is not handed, and an AE layer whose blur went
+  // as the nearest After Effects has (🗣️I-226-Q4 A) — once a layer however
+  // many comps lay it.
   test('what AE left out or took as the nearest it has is said, once a '
       'layer', () {
     AeLayer layer(String name, Set<AeNearer> nearer) => AeLayer(
@@ -898,12 +980,6 @@ void main() {
       ],
     );
     final mirrored = layer('A', {AeNearer.edgeAsRepeated});
-    const glowing = AeLayer(
-      name: 'D',
-      source: AeNullSource(),
-      blend: LayerBlendMode.glowAdd,
-    );
-    const language = AppLanguage.ja;
     expect(
       aeLeftOutOf([
         comp([
@@ -911,21 +987,15 @@ void main() {
           layer('B', {}),
           layer('C', {AeNearer.edgeAsBlack}),
           masked,
-          glowing,
         ]),
-        comp([mirrored, glowing]),
-      ], language: language),
+        comp([mirrored]),
+      ]),
       [
         layerEffectsNotApplied('E'),
         clippingNotApplied('G'),
         borderTypeAsRepeatEdgePixels('A'),
         borderTypeAsBlack('C'),
         maskModeAsItOpens('M'),
-        blendAsNearest(
-          'D',
-          LayerBlendMode.glowAdd.labelFor(language),
-          LayerBlendMode.add.labelFor(language),
-        ),
       ],
     );
   });

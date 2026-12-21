@@ -3950,7 +3950,7 @@ class ExportDialogState extends State<ExportDialog> {
     final file = File(_joinLocation('$name.jsx'));
     await _folderReadyFor(file.path);
     await file.writeAsString(writeAeScript(script), flush: true);
-    _leftOut.addAll(aeLeftOutOf(script.comps, language: AppText.language));
+    _leftOut.addAll(aeLeftOutOf(script.comps));
   }
 
   /// Each of [cuts]' sound as the app plays it over the frames its comps

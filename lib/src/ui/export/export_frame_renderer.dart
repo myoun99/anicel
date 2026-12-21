@@ -2084,8 +2084,7 @@ class ExportFrameRenderer {
     // The members clip as their cut clips them (I-92) — to a row of the
     // cel's. One that clips to a row the cel does not hold is laid by
     // itself ([_clipsPastTheCel]): that row is a cel of its own, and what
-    // lays the two clips it to it — the AE tab's clipping comp, by After
-    // Effects' Preserve Underlying Transparency.
+    // lays the two clips it to it — the AE tab's clipping comp.
     // ↩️It showed nowhere (my call 2026-10-25, 「as over a base with no
     // drawing here」): a clipped key row's cel came out empty, and the AE
     // tab had nothing to clip (card

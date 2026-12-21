@@ -251,17 +251,6 @@ ImportWarning maskModeAsItOpens(String name) => ImportWarning(
   {'name': name},
 );
 
-/// A layer's blend After Effects has none of — a glow's dodge or add —
-/// written as the nearest it has, named by the layer that wears it: what an
-/// export left out, said when it ends (🗣️I-117-Q2).
-ImportWarning blendAsNearest(String name, String mode, String nearest) =>
-    ImportWarning(
-      'blendAsNearest',
-      '{name}: blend mode "{mode}" is not in After Effects — written as '
-          '"{nearest}".',
-      {'name': name, 'mode': mode, 'nearest': nearest},
-    );
-
 /// A direction of the cut [name] whose term is none of the TDTS's, which
 /// writes a term by its number alone — S.I, a term of the user's own, a
 /// note. Not written there (🗣️a-timesheet-exports-as-tdts-Q2, 유저

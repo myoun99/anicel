@@ -91,6 +91,14 @@ AeEffect aeLayerColorOf(LayerColor color) => AeEffect(
   },
 );
 
+/// What a layer shows, in its whole colour: After Effects' Shift Channels
+/// with Take Alpha From at Full On, its ninth — a clipping group's base as
+/// the rows clipped to it blend with it (I-92, `CompositeOpaque`).
+const aeWholeAlpha = AeEffect(
+  matchName: 'ADBE Shift Channels',
+  values: {'ADBE Shift Channels-0001': AeChannel.still([9])},
+);
+
 /// [argb] as After Effects holds a colour: each channel 0…1, opaque.
 List<double> _aeColor(int argb) => [
   argbRed(argb) / 255,

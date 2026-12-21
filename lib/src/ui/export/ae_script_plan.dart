@@ -1,6 +1,5 @@
 import 'dart:collection';
 
-import '../../models/app_language.dart';
 import '../../models/attached_layer_resolve.dart' show fxCarrierOf;
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
@@ -9,7 +8,6 @@ import '../../models/frame_id.dart';
 import '../../models/import/import_warning.dart'
     show
         ImportWarning,
-        blendAsNearest,
         borderTypeAsBlack,
         borderTypeAsRepeatEdgePixels,
         clippingNotApplied,
@@ -40,7 +38,6 @@ import '../../services/cut_frame_composite_plan.dart'
 import '../../services/export/ae_effects.dart';
 import '../../services/export/ae_script.dart';
 import '../canvas/canvas_look.dart' show CanvasCamera;
-import '../text/model_vocabulary.dart' show LayerBlendModeWords;
 import 'ae_keyframe_data.dart' show aeCameraSampleOf;
 import 'export_cel_group_plan.dart';
 import 'export_cels_selection.dart' show exportCelKindOf;
@@ -129,14 +126,9 @@ List<AeComp> aeCompsOf({
 /// What [comps] left out of After Effects, by the layer it is of, once a
 /// layer — said when the export ends, as a PSD's reader says what it could
 /// not bring in (🗣️I-117-Q2): what a row wears it is not handed
-/// ([AeComp.leftOut]), a blend it has none of
-/// ([aeNearestBlendOf]), and what it took as the nearest it has of what it
-/// has none of ([AeNearer]). A blend is named as the app names it, in its
-/// [language].
-List<ImportWarning> aeLeftOutOf(
-  List<AeComp> comps, {
-  required AppLanguage language,
-}) => {
+/// ([AeComp.leftOut]), and what it took as the nearest it has of what it
+/// has none of ([AeNearer]).
+List<ImportWarning> aeLeftOutOf(List<AeComp> comps) => {
   for (final comp in comps) ...[
     for (final (:row, :what) in comp.leftOut)
       switch (what) {
@@ -144,13 +136,7 @@ List<ImportWarning> aeLeftOutOf(
         AeLeftOut.clipping => clippingNotApplied(row),
         AeLeftOut.matte => trackMatteNotApplied(row),
       },
-    for (final layer in comp.layers) ...[
-      if (aeNearestBlendOf(layer.blend) case final nearest?)
-        blendAsNearest(
-          layer.name,
-          layer.blend.labelFor(language),
-          nearest.labelFor(language),
-        ),
+    for (final layer in comp.layers)
       for (final nearer in [
         for (final mask in layer.masks) ...mask.nearer,
         for (final effect in layer.effects) ...effect.nearer,
@@ -160,7 +146,6 @@ List<ImportWarning> aeLeftOutOf(
           AeNearer.edgeAsBlack => borderTypeAsBlack(layer.name),
           AeNearer.maskHeldAsItOpens => maskModeAsItOpens(layer.name),
         },
-    ],
   ],
 }.toList();
 
@@ -447,16 +432,7 @@ class _CanvasLaying {
         if (_isolated(row)) {
           final (layers: inner, :mattes) = stack(row.id);
           if (inner.isNotEmpty) {
-            final comp = AeComp(
-              name: row.name,
-              width: cut.canvasSize.width,
-              height: cut.canvasSize.height,
-              frames: frames,
-              tucked: true,
-              layers: inner,
-              mattes: mattes,
-            );
-            comps.add(comp);
+            final comp = _part(row.name, inner, mattes: mattes);
             shown.add((row, (nulls) => _folderLayer(row, comp, nulls)));
           }
         }
@@ -569,14 +545,18 @@ class _CanvasLaying {
     return mattes;
   }
 
-  /// A CLIPPING GROUP (I-92) as After Effects lays one: a comp of [base]
-  /// and the rows [clipped] to it, each laid over the base preserving the
-  /// transparency under it — what lands where the base is not, is not
-  /// there, the app's `srcATop`, measured clean in After Effects (관제
-  /// 2026-12-20: 424 edge pixels, no black let through). The base stands in
-  /// it whole, in normal; the group is laid where the base stood, at the
-  /// base's strength, blend and eye, as the app hands the group the base's
-  /// ([CompositeClip], Photoshop's law).
+  /// A CLIPPING GROUP (I-92) as After Effects lays one, the app's own way
+  /// ([CompositeClip], Photoshop's law): the base's whole colour
+  /// ([CompositeOpaque]) at the foot of a comp, the rows [clipped] to it
+  /// over that in their blends, and the base again on top, cutting it all
+  /// by its alpha once. The group is laid where the base stood, at the
+  /// base's strength, blend and eye.
+  ///
+  /// 🔬Measured in After Effects 2027 beside the app (관제 2026-12-22, 70
+  /// cells): within 5 of 255 but for a hard mix's threshold. ↩️Each clipped
+  /// row preserved the transparency under it (T): right in normal, but a
+  /// blend was let through whole where the base is half there — 20 to 38
+  /// off along its edge, 89 in saturation.
   ///
   /// A clipped row's matte whose row is not of the group is that row laid
   /// again in the comp, its eye off — a matte is a layer of the comp it
@@ -584,58 +564,110 @@ class _CanvasLaying {
   /// layer: cutting the base cuts all that is laid over it by its alpha, so
   /// the group cut once is the same picture.
   AeLayer _clipLayer(_Shown base, List<_Shown> clipped, List<_Shown> shown) {
-    final group = [base, ...clipped];
-    final ids = {for (final (row, _) in group) row.id};
-    final lenders = [
-      for (final entry in shown)
-        if (!ids.contains(entry.$1.id) &&
-            clipped.any(
-              (member) => trackMatteOf(cut.layers, member.$1)?.row ==
-                  entry.$1.id,
-            ))
-          entry,
-    ];
+    const full = AeChannel.still([100]);
+    final (baseRow, _) = base;
+    final (:standing, :picture) = _clipBase(base);
+    final lenders = _lendersTo(clipped, base: baseRow, shown: shown);
     final (:nulls, :order) = _nullsOf([
-      for (final (row, _) in [...group, ...lenders]) row,
+      for (final (row, _) in [...clipped, ...lenders]) row,
     ]);
-    final (baseRow, layBase) = base;
-    final standing = layBase(nulls);
     final laid = <LayerId, AeLayer>{
       for (final (row, lay) in lenders) row.id: lay(nulls).copyWith(
         enabled: false,
       ),
-      baseRow.id: standing.copyWith(
-        transform: standing.transform?.copyWith(
-          opacity: const AeChannel.still([100]),
-        ),
-        blend: LayerBlendMode.normal,
-        enabled: true,
-        guide: false,
+      for (final (row, lay) in clipped) row.id: lay(nulls),
+      baseRow.id: AeLayer(
+        name: '${baseRow.name} stencil',
+        source: picture,
+        transform: _whole(opacity: full),
+        stencils: true,
       ),
-      for (final (row, lay) in clipped)
-        row.id: lay(nulls).copyWith(preservesTransparency: true),
     };
+    return AeLayer(
+      name: baseRow.name,
+      source: AeCompSource(
+        _part(
+          '${baseRow.name} clipping',
+          [
+            ...order,
+            AeLayer(
+              name: baseRow.name,
+              source: picture,
+              transform: _whole(opacity: full),
+              effects: const [aeWholeAlpha],
+            ),
+            ...laid.values,
+          ],
+          mattes: _mattesOf([for (final (row, _) in clipped) row], laid),
+        ),
+      ),
+      blend: standing.blend,
+      enabled: standing.enabled,
+      guide: standing.guide,
+      transform: _whole(opacity: standing.transform?.opacity ?? full),
+    );
+  }
+
+  /// A clipping group's [base]: its layer as it would stand by itself, and
+  /// its picture painting normal at full strength — a comp of its own,
+  /// which the group lays twice.
+  ///
+  /// ⚠️So it is made whole AFTER it is posed, as the app makes it: an
+  /// effect runs before its layer's transform, and a posed layer made whole
+  /// would mix the nothing round the drawing into its edge as it is read
+  /// between pixels.
+  ({AeLayer standing, AeCompSource picture}) _clipBase(_Shown base) {
+    final (row, lay) = base;
+    final (:nulls, :order) = _nullsOf([row]);
+    final standing = lay(nulls);
+    final painted = standing.copyWith(
+      transform: standing.transform?.copyWith(
+        opacity: const AeChannel.still([100]),
+      ),
+      blend: LayerBlendMode.normal,
+      enabled: true,
+      guide: false,
+    );
+    return (
+      standing: standing,
+      picture: AeCompSource(_part('${row.name} base', [...order, painted])),
+    );
+  }
+
+  /// The rows of [shown] that lend the rows [clipped] to [base] their shape
+  /// ([trackMatteOf]) and are not of the group.
+  List<_Shown> _lendersTo(
+    List<_Shown> clipped, {
+    required Layer base,
+    required List<_Shown> shown,
+  }) {
+    final lent = {
+      for (final (row, _) in clipped) ?trackMatteOf(cut.layers, row)?.row,
+    }.difference({base.id, for (final (row, _) in clipped) row.id});
+    return [
+      for (final entry in shown)
+        if (lent.contains(entry.$1.id)) entry,
+    ];
+  }
+
+  /// A part of the cut as a comp of the canvas's size, in the script's
+  /// ([comps]) before the comp it is laid in.
+  AeComp _part(
+    String name,
+    List<AeLayer> layers, {
+    List<AeMatte> mattes = const [],
+  }) {
     final comp = AeComp(
-      name: '${baseRow.name} clipping',
+      name: name,
       width: cut.canvasSize.width,
       height: cut.canvasSize.height,
       frames: frames,
       tucked: true,
-      layers: [...order, ...laid.values],
-      mattes: _mattesOf([for (final (row, _) in clipped) row], laid),
+      layers: layers,
+      mattes: mattes,
     );
     comps.add(comp);
-    return AeLayer(
-      name: baseRow.name,
-      source: AeCompSource(comp),
-      blend: standing.blend,
-      enabled: standing.enabled,
-      guide: standing.guide,
-      transform: _whole(
-        opacity:
-            standing.transform?.opacity ?? const AeChannel.still([100]),
-      ),
-    );
+    return comp;
   }
 
   /// A layer of the canvas's size where it stands, unmoved, at [opacity].
