@@ -17,18 +17,34 @@ void main() {
     return (names.row, names.frame);
   }
 
-  test('🎯the last number is the frame\'s, as it is spelled, and what stands '
-      'around it the row\'s — what only stood between them falls away', () {
+  test('🎯the last number is the frame\'s, and what stands around it the '
+      'row\'s — what only stood between them falls away', () {
     expect(namesOf('B1'), ('B', '1'));
-    expect(namesOf('shot_0001'), ('shot', '0001'));
-    expect(namesOf('shot_012_0002'), ('shot_012', '0002'));
+    expect(namesOf('shot_012_2'), ('shot_012', '2'));
     expect(namesOf('A2_'), ('A', '2'));
+  });
+
+  test('🎯the frame is the number a sheet writes: the zeros a file pads it '
+      'with fall away, and a number that is zero stays 0', () {
+    // 🗣️F-741 (유저 2026-12-21): 「셀 이름이 A0001 일 경우도 프레임이름 1로서
+    // 인식하고 그거대로 배치되는지」. The shapes are the ones Clip Studio's and
+    // TVPaint's exports write (the reference folder's pictures, counted).
+    for (final (name, row, frame) in [
+      ('A0001', 'A', '1'),
+      ('A_0001', 'A', '1'),
+      ('A_0010', 'A', '10'),
+      ('shot_012_0002', 'shot_012', '2'),
+      ('A0000', 'A', '0'),
+      ('A0001e', 'Ae', '1'),
+    ]) {
+      expect(namesOf(name), (row, frame), reason: name);
+    }
   });
 
   test('a name that is a number alone is the frame\'s, and the row is its '
       'folder\'s — or, in none, the picture\'s own', () {
     expect(namesOf('12'), ('walk', '12'));
-    expect(namesOf('0001', folder: null), ('0001', '0001'));
+    expect(namesOf('0001', folder: null), ('0001', '1'));
   });
 
   test('a name with no number, and a `_` name (rule E), is the row\'s whole',

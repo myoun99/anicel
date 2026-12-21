@@ -294,8 +294,8 @@ void main() {
           if (layer.id != const LayerId('row-A')) layer.name: blocks(layer),
       },
       {
-        'A': ['0+6 0002', '6+6 0001'],
-        'B': ['0+12 0001'],
+        'A': ['0+6 2', '6+6 1'],
+        'B': ['0+12 1'],
         'BG': [anything],
       },
     );
@@ -304,7 +304,7 @@ void main() {
       ['0+24 1'],
       reason: 'the row that was there is not the pictures\' row',
     );
-    for (final (name, number) in [('A', '0001'), ('B', '0001')]) {
+    for (final (name, number) in [('A', '1'), ('B', '1')]) {
       final brought = laid.layers.singleWhere(
         (layer) => layer.name == name && layer.id.value != 'row-A',
       );

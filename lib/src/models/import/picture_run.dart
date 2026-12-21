@@ -2,6 +2,7 @@ import '../../core/collection_equality.dart';
 import '../../core/names_by_value.dart' show compareDigitsByValue;
 import '../canvas_size.dart';
 import '../layer_mark.dart';
+import '../leading_zeros.dart';
 import '../media_asset.dart';
 import 'cut_folder_parse.dart' show suffixWithoutCorrection;
 
@@ -50,11 +51,16 @@ class PictureRun {
 typedef PictureNames = ({String row, String? frame});
 
 /// What a picture called [name] — its file's name without the extension, or
-/// the pool's for it — names: its frame by the LAST number in it, as the
-/// name spells it, and its row by what stands around that — `A` and `1` of
-/// `A1`, `shot` and `0001` of `shot_0001` — or, where nothing does (`1`),
-/// by [folderName], the folder it is in. A name with no number, or a `_`
-/// name (rule E), is its row's whole.
+/// the pool's for it — names: its frame by the LAST number in it, and its
+/// row by what stands around that — `A` and `1` of `A1`, `shot` and `1` of
+/// `shot_0001` — or, where nothing does (`1`), by [folderName], the folder
+/// it is in. A name with no number, or a `_` name (rule E), is its row's
+/// whole.
+///
+/// The frame is the number without the zeros a file name pads it with
+/// ([withoutLeadingZeros], I-206's law): 🗣️F-741 (유저 2026-12-21): 「셀
+/// 이름이 A0001 일 경우도 프레임이름 1로서 인식하고 그거대로 배치되는지」 —
+/// a sheet writes the cel `1`. ↩️It was the number as spelled, `0001`.
 ///
 /// ONE rule for a picture alone and for the pictures of a run, whose row
 /// the picked one names: 🗣️유저 2026-12-20 「B1.png라는 이름이면 B1이라는
@@ -87,7 +93,7 @@ PictureNames pictureNamesOf(
   final around = _trimmed('$before${unlabelled ?? after}');
   return (
     row: around.isNotEmpty ? around : (folderName ?? name),
-    frame: digits,
+    frame: withoutLeadingZeros(digits),
   );
 }
 
@@ -98,9 +104,12 @@ class RunPicture {
   /// The file's name in its folder.
   final String file;
 
-  /// The number as the name spells it — what the picture's frame is called
-  /// ([pictureNamesOf]).
+  /// The number as the name spells it — the file's, `0001` of `A0001`.
   final String number;
+
+  /// What the picture's frame is called: its number without the zeros
+  /// before it, as one picked alone names its own ([pictureNamesOf]).
+  String get frame => withoutLeadingZeros(number);
 
   /// The name it is shown by: the file's, without its extension.
   String get shown => mediaFileNameParts(file).name;

@@ -8,6 +8,7 @@ import '../../models/import/digital_sheet.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/leading_zeros.dart';
 import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
 import '../../models/new_row_placement.dart';
@@ -315,7 +316,9 @@ int _seatOf(int index, Map<int, LayerId> rowOf, List<Layer> stack) {
 }
 
 /// [row] holding [cels] and nothing it held: each on the cel of its number —
-/// as it is spelled, else by what it spells ([_valueOf]) —
+/// as it is spelled, else by what it spells ([withoutLeadingZeros]: picture
+/// files are numbered with their zeros where a sheet writes the number
+/// alone) —
 /// one made where it has none. A drawing with no number is the row's own
 /// nameless ones in the order its blocks showed them — a sheet cannot say
 /// which — and a new one past them.
@@ -331,7 +334,7 @@ Layer _withCels(
   };
   final byValue = <String, int>{
     for (final (at, cel) in bank.indexed.toList().reversed)
-      if (cel.celNumber case final number?) _valueOf(number): at,
+      if (cel.celNumber case final number?) withoutLeadingZeros(number): at,
   };
   final nameless = Queue.of({
     for (final exposure in row.timeline.values)
@@ -344,12 +347,12 @@ Layer _withCels(
     final number = cel.number?.trim();
     final known = number == null
         ? (nameless.isEmpty ? null : nameless.removeFirst())
-        : byNumber[number] ?? byValue[_valueOf(number)];
+        : byNumber[number] ?? byValue[withoutLeadingZeros(number)];
     final at = known ?? bank.length;
     if (known == null) {
       bank.add(Frame(id: nextFrameId(row.id), duration: 1, name: number));
       if (number != null) {
-        byNumber[number] = byValue[_valueOf(number)] = at;
+        byNumber[number] = byValue[withoutLeadingZeros(number)] = at;
       }
     }
     // A ring the sheet draws is the cel's; one it does not draw says
@@ -380,10 +383,3 @@ Layer _withCels(
   final timeline = {for (final cel in cels) cel.start: blockOf(cel)};
   return row.copyWith(timeline: timeline, frames: bank);
 }
-
-/// A cel number by the number it spells — `0001` is `1`'s: picture files are
-/// numbered with their zeros where a sheet writes the number alone. One that
-/// is no number is itself.
-String _valueOf(String number) => number.replaceFirst(_leadingZeros, '');
-
-final RegExp _leadingZeros = RegExp(r'^0+(?=\d+$)');

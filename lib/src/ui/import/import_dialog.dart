@@ -2380,7 +2380,7 @@ class _ImportDialogState extends State<ImportDialog> {
           await _readsForPlacement(file, tally);
       fileReport.reading(doneShare(index + 1, kept.length) / 2);
       if (reads) {
-        files.add((path: file, label: picture.number));
+        files.add((path: file, label: picture.frame));
       }
     }
     fileReport.readAgain(1 / 2);

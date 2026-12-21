@@ -1014,7 +1014,7 @@ void main() {
     expect(added.single.name, '0001');
     expect(
       [for (final frame in added.single.frames) frame.name],
-      ['0001', '0002', '0003'],
+      ['1', '2', '3'],
     );
   });
 
