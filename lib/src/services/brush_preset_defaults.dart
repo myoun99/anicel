@@ -310,22 +310,27 @@ final Map<BrushGroupId, Set<BrushSettingsRow>> _shownByGroup = {
 /// it drew at 5%, without the steps (F-725's sheet, 2026-12-19).
 const double _dealtSpacing = 0.05;
 
+/// The first of the built-ins, which a library nobody has changed opens on
+/// — by itself, for a hand that needs it before there is a library: the
+/// roster around it draws every tip it carries as it is made.
+final BrushPreset firstBuiltInBrush = BrushPreset(
+  id: const BrushPresetId('builtin-ink-pen'),
+  name: 'Hard Round',
+  groupId: _basicGroup,
+  settings: BrushSettings(
+    size: 8,
+    hardness: 1.0,
+    spacing: BrushShape.generalSpacing,
+    sizePressureCurve: BrushPressureCurve.identity(),
+  ),
+);
+
 final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
   // ---- Basic -----------------------------------------------------------
   // 🚨THE TWO ROUNDS ARE OLD BRUSHES UNDER NEW NAMES (board F-218): the ids
   // stay `builtin-ink-pen` and `builtin-soft-brush`, so a project's resumed
   // tools and the hand bank still find them.
-  BrushPreset(
-    id: const BrushPresetId('builtin-ink-pen'),
-    name: 'Hard Round',
-    groupId: _basicGroup,
-    settings: BrushSettings(
-      size: 8,
-      hardness: 1.0,
-      spacing: BrushShape.generalSpacing,
-      sizePressureCurve: BrushPressureCurve.identity(),
-    ),
-  ),
+  firstBuiltInBrush,
   BrushPreset(
     id: const BrushPresetId('builtin-soft-brush'),
     name: 'Soft Round',

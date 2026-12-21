@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/brush_frame_key.dart';
@@ -11,11 +12,10 @@ import '../../models/pasteboard_bounds.dart';
 import '../../models/project_id.dart';
 import '../../models/track_id.dart';
 import '../../services/brush_frame_store.dart';
-import '../../services/brush_preset_defaults.dart';
 import '../brush/brush_canvas_panel.dart';
 import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/brush_tool_state.dart';
-import '../effective_device_pixel_ratio.dart';
+import '../brush/temporary_tool.dart' show ToolHoldMemory;
 import '../layout/device_grid.dart';
 import '../sheet/sheet_ink_controller.dart' show InkPlaneSlot;
 
@@ -31,10 +31,30 @@ import '../sheet/sheet_ink_controller.dart' show InkPlaneSlot;
 /// would say nothing of one that draws there. ⛔So no small painter of its
 /// own in its place.
 ///
+/// 🗣️And with the tool IN HAND, as every panel that is drawn in has it
+/// (유저 2026-12-22): 「첫설정창 입력테스트는 기존 재료 다 그대로 …
+/// 켜져있는 브러시 그대로 사용하면되고 그런거 싹 다」. ↩️It held a brush and
+/// a width of its own, which nobody had asked for: what it showed was not
+/// what the canvas draws.
+///
 /// What is drawn stands in a store no project, undo or save knows of, and
 /// goes with this widget.
 class PenTrialCanvas extends StatefulWidget {
-  const PenTrialCanvas({super.key});
+  const PenTrialCanvas({
+    super.key,
+    required this.brushToolState,
+    required this.colorBackground,
+    required this.toolHold,
+  });
+
+  /// See [BrushCanvasPanel.brushToolState].
+  final ValueListenable<BrushToolState> brushToolState;
+
+  /// See [BrushCanvasPanel.colorBackground].
+  final ValueListenable<int> colorBackground;
+
+  /// See [BrushCanvasPanel.toolHold].
+  final ToolHoldMemory toolHold;
 
   @override
   State<PenTrialCanvas> createState() => _PenTrialCanvasState();
@@ -50,37 +70,11 @@ class _PenTrialCanvasState extends State<PenTrialCanvas> {
     frameId: FrameId('pen-trial'),
   );
 
-  /// How wide the brush is at a full press, in logical pixels: wide enough
-  /// that a light press and a heavy one are two widths at a glance.
-  static const double _brushWidth = 14;
-
   final InkPlaneSlot _paper = InkPlaneSlot(
     store: BrushFrameStore(),
     initialFrameKey: _cel,
   );
   final BrushEditCacheInvalidationSink _sink = BrushEditCacheInvalidationSink();
-
-  /// The app's own Hard Round, whose width the pen's pressure says.
-  final ValueNotifier<BrushToolState> _brush = ValueNotifier(
-    BrushToolState.defaults.withPreset(
-      defaultBrushPresets.first,
-      tool: CanvasTool.brush,
-    ),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _brush.value = _brush.value.copyWith(
-      size: _brushWidth * EffectiveDevicePixelRatio.of(context),
-    );
-  }
-
-  @override
-  void dispose() {
-    _brush.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -104,7 +98,9 @@ class _PenTrialCanvasState extends State<PenTrialCanvas> {
           availableFrameKeys: const [_cel],
           cacheInvalidationSink: _sink,
           canvasSize: paper,
-          brushToolState: _brush,
+          brushToolState: widget.brushToolState,
+          colorBackground: widget.colorBackground,
+          toolHold: widget.toolHold,
           // The view stops at the paper's edges, so it is white whatever
           // the fingers do at 100%.
           viewLimit: paper.canvasRect,

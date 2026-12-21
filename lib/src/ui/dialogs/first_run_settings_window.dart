@@ -36,8 +36,8 @@ import 'pen_trial_canvas.dart';
 /// 안먹어서 윈탭으로 바꿔서 됫다는 얘기가 있었어서, 그부분 알기쉽게
 /// 첫설정창에서 설정하게하려고 … 임시캔버스(창 닫으면 저장안하고 사라짐 …)
 /// 둬서 필압같은거 제대로 먹히고있나 설정하는창」 — the pen's two settings,
-/// and paper to try them on ([PenTrialCanvas]). The window's shape is the
-/// one drawn for the user and settled: 「좋아 그렇게하자」.
+/// and [paper] to try them on, with the brush in hand. The window's shape
+/// is the one drawn for the user and settled: 「좋아 그렇게하자」.
 ///
 /// The scale is written however the window closes: the one it shows on a
 /// first launch is the device's default ([AppUiScale.firstRunStopFor]),
@@ -45,11 +45,13 @@ import 'pen_trial_canvas.dart';
 /// cursor are written as they are picked, like everywhere else.
 Future<void> showFirstRunSettings(
   BuildContext context,
-  EditorSessionManager session,
-) async {
+  EditorSessionManager session, {
+  required PenTrialCanvas paper,
+}) async {
   await showDialog<void>(
     context: context,
-    builder: (context) => FirstRunSettingsWindow(session: session),
+    builder: (context) =>
+        FirstRunSettingsWindow(session: session, paper: paper),
   );
   session.setUiScale(AppUiScale.stop.value);
 }
@@ -59,9 +61,16 @@ Future<void> showFirstRunSettings(
 /// drag — with paper beside them to try the pen on, and a line on where
 /// they change later.
 class FirstRunSettingsWindow extends StatelessWidget {
-  const FirstRunSettingsWindow({super.key, required this.session});
+  const FirstRunSettingsWindow({
+    super.key,
+    required this.session,
+    required this.paper,
+  });
 
   final EditorSessionManager session;
+
+  /// What the pen is tried on.
+  final PenTrialCanvas paper;
 
   /// The settings, as wide as the window held them while it held them
   /// alone.
@@ -137,7 +146,7 @@ class FirstRunSettingsWindow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Expanded(child: PenTrialCanvas()),
+              Expanded(child: paper),
               _goes(context),
             ],
           ),
@@ -158,7 +167,7 @@ class FirstRunSettingsWindow extends StatelessWidget {
             child: _rows(),
           ),
         ),
-        const SizedBox(height: _paperHeightUnder, child: PenTrialCanvas()),
+        SizedBox(height: _paperHeightUnder, child: paper),
         _goes(context),
       ],
     ),

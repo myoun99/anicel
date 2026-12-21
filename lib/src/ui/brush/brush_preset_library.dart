@@ -25,6 +25,7 @@ import '../dialogs/handed_text_file.dart';
 import '../dialogs/open_file_flow.dart' show fileIsSupported;
 import 'brush_import_merge.dart';
 import 'brush_tip_library.dart';
+import 'brush_tool_state.dart';
 import 'picked_file.dart';
 import '../../models/brush_hand_settings.dart';
 import '../../models/import/import_warning.dart' show ImportRefusal;
@@ -72,6 +73,19 @@ BrushPreset? openingPresetFor({
   }
   return presets.first;
 }
+
+/// What the hand holds until there is a library to open on
+/// ([openingPresetFor]): the brush one nobody has changed opens on, under no
+/// name — so the library still names it as it lands.
+///
+/// 🚨A first launch stands on this for as long as its settings window is
+/// open: the library waits for the language picked there. ↩️It was
+/// [BrushToolState.defaults], a round that hears no pressure, under the very
+/// window that has the pen's pressure tried
+/// (the-first-run-window-tries-the-pen, 2026-12-22).
+BrushToolState get handBeforeTheLibrary => BrushToolState.defaults.copyWith(
+  shape: firstBuiltInBrush.settings.shape,
+);
 
 /// Where every brush stands in the library: each preset's place and group,
 /// and the groups' order — what a move in the panel changes, and what its

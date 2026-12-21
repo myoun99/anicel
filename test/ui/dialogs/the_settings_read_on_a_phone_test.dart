@@ -15,6 +15,7 @@ import 'package:anicel/src/ui/widgets/settings_rows.dart';
 
 import '../../helpers/app_faces.dart';
 import '../../helpers/text_finders.dart';
+import '../../helpers/the_pens_trial_paper.dart';
 
 /// THE SETTINGS READ ON A PHONE (cards preferences-input-names-squeeze-on-
 /// a-phone and the-first-window-hides-the-finger-row-on-a-small-phone-held-
@@ -147,7 +148,7 @@ void main() {
     );
     Rect name() => tester.getRect(find.text(AppText.strings.prefsAccent));
     void firstWindow(BuildContext context) =>
-        showFirstRunSettings(context, session);
+        showFirstRunSettings(context, session, paper: trialPaper());
     for (final (window, beside) in [
       (
         () => openPreferences(
@@ -190,7 +191,8 @@ void main() {
         await open(
           tester,
           screen,
-          (context) => showFirstRunSettings(context, session),
+          (context) =>
+              showFirstRunSettings(context, session, paper: trialPaper()),
         );
         final view = tester.getRect(
           find.byKey(const ValueKey<String>('first-run-settings-start')),

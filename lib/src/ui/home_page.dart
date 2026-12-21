@@ -17,6 +17,7 @@ import 'dialogs/app_progress_dialog.dart' show runWithAppProgress;
 import 'dialogs/behind_the_wait_window.dart' show stepBehindTheWaitWindow;
 import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import 'dialogs/first_run_settings_window.dart' show showFirstRunSettings;
+import 'dialogs/pen_trial_canvas.dart';
 import 'dialogs/launch_notice_window.dart' show showLaunchNoticeIfDue;
 import 'dialogs/usage_stats_question.dart' show askUsageStatsIfUnanswered;
 import '../services/flutter_test_run.dart';
@@ -77,6 +78,7 @@ import '../services/persistence/project_autosave_service.dart';
 import '../services/color_palette_file_service.dart';
 import '../services/project_repository.dart';
 import 'brush/brush_library_keys.dart';
+import 'brush/brush_preset_library.dart' show handBeforeTheLibrary;
 import 'brush/brush_tool_state.dart';
 import 'brush/brush_value_group.dart';
 import 'brush/confirm_verb.dart';
@@ -386,7 +388,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// remember their own preset/settings). A press brings a tool once the
   /// canvas has landed what its box holds (F-615-Q2).
   late final PaintToolStateNotifier _brushTool = PaintToolStateNotifier(
-    BrushToolState.defaults,
+    handBeforeTheLibrary,
     landsFirst: _canvasSelectionCommands.landPendingMoveThen,
   );
 
@@ -892,7 +894,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       try {
         await _askAboutLeftSaves();
         if (widget.firstLaunch && mounted) {
-          await showFirstRunSettings(context, _session);
+          await showFirstRunSettings(
+            context,
+            _session,
+            paper: PenTrialCanvas(
+              brushToolState: _brushTool,
+              colorBackground: _colorWheelBackground,
+              toolHold: _toolHold,
+            ),
+          );
         }
       } finally {
         // The language is picked — or no window will pick it, and what

@@ -3,14 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/app_input_settings.dart';
-import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_pressure_curve.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
+import 'package:anicel/src/ui/brush/brush_preset_library.dart';
+import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/canvas_touch_contacts.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart'
     show debugStrokeDabsLaid;
-import 'package:anicel/src/ui/dialogs/pen_trial_canvas.dart';
 
+import '../../helpers/the_pens_trial_paper.dart';
 import '../../helpers/the_tree_goes_first.dart';
 
 /// 🗣️유저 2026-12-20 (the-first-run-window-tries-the-pen): 「임시캔버스(창
@@ -31,8 +32,11 @@ void main() {
   final scroll = ScrollController();
 
   /// The canvas in a window's scrolling body, with more under it than the
-  /// body shows.
-  Future<void> pump(WidgetTester tester) async {
+  /// body shows, drawn on with [hand]'s tool.
+  Future<void> pump(
+    WidgetTester tester, {
+    ValueNotifier<BrushToolState>? hand,
+  }) async {
     theTreeGoesFirst(tester);
     await tester.pumpWidget(
       MaterialApp(
@@ -41,7 +45,7 @@ void main() {
             controller: scroll,
             child: Column(
               children: [
-                SizedBox.fromSize(size: room, child: const PenTrialCanvas()),
+                SizedBox.fromSize(size: room, child: trialPaper(hand: hand)),
                 const SizedBox(height: 2000),
               ],
             ),
@@ -55,58 +59,12 @@ void main() {
   BrushCanvasPanel panel(WidgetTester tester) =>
       tester.widget(find.byType(BrushCanvasPanel));
 
-  /// A stroke down the canvas pressed as hard as [pressure] says.
-  Future<List<BrushDab>> stroke(
-    WidgetTester tester,
-    double pressure, {
-    PointerDeviceKind kind = PointerDeviceKind.stylus,
-    int pointer = 7,
-  }) async {
-    final laid = debugStrokeDabsLaid = <BrushDab>[];
-    final from = tester.getTopLeft(find.byType(PenTrialCanvas));
-    Offset at(double y) => from + Offset(150, y);
-    final binding = tester.binding;
-    binding.handlePointerEvent(
-      PointerDownEvent(
-        pointer: pointer,
-        kind: kind,
-        position: at(40),
-        pressure: pressure,
-        pressureMin: 0,
-        pressureMax: 1,
-      ),
-    );
-    for (var y = 50.0; y <= 160; y += 10) {
-      binding.handlePointerEvent(
-        PointerMoveEvent(
-          pointer: pointer,
-          kind: kind,
-          position: at(y),
-          delta: const Offset(0, 10),
-          pressure: pressure,
-          pressureMin: 0,
-          pressureMax: 1,
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 8));
-    }
-    binding.handlePointerEvent(
-      PointerUpEvent(pointer: pointer, kind: kind, position: at(160)),
-    );
-    await tester.pump();
-    debugStrokeDabsLaid = null;
-    return laid;
-  }
-
-  double widest(List<BrushDab> dabs) =>
-      dabs.map((dab) => dab.size).reduce((a, b) => a > b ? a : b);
-
   testWidgets('🎯a heavy press lays a wider line than a light one, and the '
       'curve changed is the next stroke\'s', (tester) async {
     await pump(tester);
 
-    final light = widest(await stroke(tester, 0.25));
-    final heavy = widest(await stroke(tester, 1));
+    final light = widestOf(await strokeOnTheTrialPaper(tester, 0.25));
+    final heavy = widestOf(await strokeOnTheTrialPaper(tester, 1));
     expect(light, lessThan(heavy * 0.5));
 
     final softer = BrushPressureCurve(const [
@@ -119,10 +77,31 @@ void main() {
     );
     await tester.pump();
 
-    final bent = widest(await stroke(tester, 0.25));
+    final bent = widestOf(await strokeOnTheTrialPaper(tester, 0.25));
     expect(bent, greaterThan(light * 2));
     // To the step a dab's size is kept at.
     expect(bent, closeTo(heavy * softer.evaluate(0.25), 0.25));
+  });
+
+  // 🗣️유저 2026-12-22: 「켜져있는 브러시 그대로 사용하면되고 그런거 싹 다」.
+  testWidgets('🎯the brush in hand is the one that draws: its size and its '
+      'colour, and a change of them is the next stroke\'s', (tester) async {
+    final hand = ValueNotifier(
+      handBeforeTheLibrary.copyWith(size: 30, color: 0xFF2040C0),
+    );
+    addTearDown(hand.dispose);
+    await pump(tester, hand: hand);
+
+    final first = await strokeOnTheTrialPaper(tester, 1);
+    expect(widestOf(first), 30);
+    expect({for (final dab in first) dab.color}, {0xFF2040C0});
+
+    hand.value = hand.value.copyWith(size: 5, color: 0xFFC02040);
+    await tester.pump();
+
+    final next = await strokeOnTheTrialPaper(tester, 1, pointer: 8);
+    expect(widestOf(next), 5);
+    expect({for (final dab in next) dab.color}, {0xFFC02040});
   });
 
   testWidgets('it is white paper to its edges, with nothing over it', (
@@ -157,7 +136,12 @@ void main() {
       PointerDeviceKind.touch,
       PointerDeviceKind.mouse,
     ].indexed) {
-      final laid = await stroke(tester, 0.5, kind: kind, pointer: 20 + n);
+      final laid = await strokeOnTheTrialPaper(
+        tester,
+        0.5,
+        kind: kind,
+        pointer: 20 + n,
+      );
       expect(laid, isNotEmpty, reason: '$kind draws');
       expect(scroll.offset, 0, reason: '$kind');
     }
@@ -167,7 +151,7 @@ void main() {
         touchDragOneFinger: action,
       );
       await tester.pump();
-      await stroke(
+      await strokeOnTheTrialPaper(
         tester,
         0.5,
         kind: PointerDeviceKind.touch,
@@ -184,25 +168,25 @@ void main() {
     );
     await pump(tester);
     expect(
-      await stroke(tester, 0.5, kind: PointerDeviceKind.touch),
+      await strokeOnTheTrialPaper(tester, 0.5, kind: PointerDeviceKind.touch),
       isEmpty,
       reason: '⛔premise: the finger moves the view down the room',
     );
 
-    final first = (await stroke(tester, 1, pointer: 8)).first;
+    final first = (await strokeOnTheTrialPaper(tester, 1, pointer: 8)).first;
     final ratio = tester.view.devicePixelRatio;
     expect(first.center.x, closeTo(150 * ratio, 0.5));
     expect(first.center.y, closeTo(40 * ratio, 0.5));
   });
 
   testWidgets('the UI size picked beside it: the paper is the room\'s again, '
-      'what is drawn stands, and the brush is as wide as it was', (
+      'what is drawn stands, and the brush is the hand\'s still', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     await pump(tester);
-    expect(widest(await stroke(tester, 1)), 28);
+    expect(widestOf(await strokeOnTheTrialPaper(tester, 1)), 8);
     final coordinator = panel(tester).coordinator!;
 
     tester.view.devicePixelRatio = 1.25;
@@ -216,13 +200,13 @@ void main() {
       coordinator.shownSurfaceOf(coordinator.activeFrameKey).tiles,
       isNotEmpty,
     );
-    expect(widest(await stroke(tester, 1, pointer: 8)), 17.5);
+    expect(widestOf(await strokeOnTheTrialPaper(tester, 1, pointer: 8)), 8);
   });
 
   testWidgets('what is drawn goes with it: no project, no undo holds it, and '
       'the next one is blank', (tester) async {
     await pump(tester);
-    await stroke(tester, 1);
+    await strokeOnTheTrialPaper(tester, 1);
 
     final drawn = panel(tester);
     expect(drawn.historyManager, isNull);

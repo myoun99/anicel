@@ -20,6 +20,7 @@ import 'package:anicel/src/ui/ui_scale.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
 
 import '../../helpers/temp_dir.dart';
+import '../../helpers/the_pens_trial_paper.dart';
 
 /// A scale kept in memory — a widget test's clock finishes no real write.
 class _MemoryScaleStore extends AppUiScaleStore {
@@ -88,7 +89,11 @@ void main() {
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
-              onPressed: () => showFirstRunSettings(context, session),
+              onPressed: () => showFirstRunSettings(
+                context,
+                session,
+                paper: trialPaper(),
+              ),
               child: const Text('launch'),
             ),
           ),
