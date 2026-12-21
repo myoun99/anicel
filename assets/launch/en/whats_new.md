@@ -174,3 +174,4 @@ We heard that the Android app from our site would not open, and replaced the fil
 - On Windows, an MP4 written by a screen recorder or a streaming program now shows its picture at any frame. It used to stop when you went to the middle.
 - On Windows, some MP4s were read with fewer or more frames than they have, their pictures two frames off. They are now read as they are.
 - A floating window, such as "Brush Details", now stays under the cursor as you drag it. It used to move less than the cursor, and heavily.
+- A layer moved far by its "Transform" on the timeline can be drawn on wherever its picture shows. At some canvas zooms the pen used to leave no line there.

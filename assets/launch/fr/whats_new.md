@@ -174,3 +174,4 @@ Suite à un retour sur l'application Android de notre site, qui ne s'ouvrait pas
 - Sous Windows, un MP4 écrit par un logiciel de capture ou de streaming montre maintenant son image à chaque position. Elle se figeait dès qu'on allait au milieu.
 - Sous Windows, certains MP4 étaient lus avec moins ou plus d'images qu'ils n'en ont, décalées de deux. Ils sont maintenant lus tels quels.
 - Une fenêtre flottante, comme « Détails du pinceau », suit maintenant le curseur quand on la déplace. Elle bougeait moins que lui, et lourdement.
+- Un calque déplacé loin par sa « Transformation » dans la timeline se dessine maintenant partout où son image s'affiche. À certains zooms du canevas, le stylet n'y laissait aucun trait.
