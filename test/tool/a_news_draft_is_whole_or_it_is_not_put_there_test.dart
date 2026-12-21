@@ -153,7 +153,10 @@ void main() {
       File('${from.path}/en/whats_new.md').writeAsStringSync(
         '- words\n  ![it](../a-tab.png)\n',
       );
-      expect(put([from]).refusal, contains('../a-tab.png'));
+      expect(
+        put([from]).refusal,
+        contains('그림 이름이 아닙니다: ../a-tab.png'),
+      );
     });
 
     test('for a version no card tells of, or none at all', () {
