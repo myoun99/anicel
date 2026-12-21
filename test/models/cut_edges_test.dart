@@ -27,6 +27,11 @@ void main() {
     expect(edges.within(9, 31), [1, 21]);
     expect(edges.within(12, 20), isEmpty);
     expect(edges.within(40, 80), [5], reason: 'the last cut\'s end is one');
+    expect(
+      edges.within(-3, 12),
+      [3, 13],
+      reason: 'a block begun before the track reads its first edge too',
+    );
     expect(CutEdges.none.within(0, 100), isEmpty);
   });
 

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show listEquals;
 
 import '../core/frozen_collections.dart';
+import '../core/the_last_at_or_before.dart';
 import 'cut.dart';
 import 'storyboard_timeline_layout.dart' show cutSpansOfCuts;
 
@@ -48,20 +49,15 @@ class CutEdges {
   List<int> within(int start, int end) {
     final from = start + origin;
     final to = end + origin;
-    // The first edge past [from], halving: a film's track has thousands.
-    var low = 0;
-    var high = _onTheTrack.length;
-    while (low < high) {
-      final middle = (low + high) >> 1;
-      if (_onTheTrack[middle] <= from) {
-        low = middle + 1;
-      } else {
-        high = middle;
-      }
-    }
+    // Read from the last edge at or before [from] on: a film's track has
+    // thousands.
     return [
-      for (var at = low; at < _onTheTrack.length && _onTheTrack[at] < to; at += 1)
-        _onTheTrack[at] - from,
+      for (
+        var at = lastAtOrBefore(_onTheTrack, from);
+        at < _onTheTrack.length && _onTheTrack[at] < to;
+        at += 1
+      )
+        if (_onTheTrack[at] > from) _onTheTrack[at] - from,
     ];
   }
 
