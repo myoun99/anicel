@@ -740,6 +740,23 @@ void main() {
       expect([for (final layer in clip.layers) layer.name], ['M', 'B', 'C']);
       final again = layerNamed(clip, 'M');
       expect(again.enabled, isFalse);
+      // Seen where it stands as well, it is not seen a second time here.
+      final shown = compNamed(
+        compsOf([
+          row('m', blocks: {0: ('1', 6)}),
+          row('b', blocks: {0: ('1', 6)}),
+          row('c', blocks: {0: ('1', 6)}).copyWith(
+            clipsToBelow: true,
+            matte: const TrackMatte(row: LayerId('m')),
+          ),
+        ]),
+        'C1 canvas',
+      );
+      expect(layerNamed(shown, 'M').enabled, isTrue);
+      expect(
+        layerNamed(groupOf(layerNamed(shown, 'B')), 'M').enabled,
+        isFalse,
+      );
       final inside = clip.mattes.single;
       expect(inside.layer, same(layerNamed(clip, 'C')));
       expect(inside.by, same(again));
