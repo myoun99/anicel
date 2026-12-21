@@ -6,7 +6,10 @@ import 'package:anicel/src/models/cel_number_letters.dart';
 import 'package:anicel/src/models/inbetween_mark.dart';
 import 'package:anicel/src/ui/text/canvas_letter_shapes.dart';
 import 'package:anicel/src/ui/text/cel_number_paint.dart';
-import 'package:anicel/src/ui/timeline/head_ring.dart' show headRingBoxScaledTo;
+import 'package:anicel/src/ui/timeline/head_ring.dart'
+    show headRingBoxScaledTo, headRingBoxSize, headRingLineFor;
+import 'package:anicel/src/ui/timeline/inbetween_mark_painter.dart'
+    show inbetweenMarkRingWidth;
 import 'package:anicel/src/ui/timesheet/timesheet_words_in.dart';
 import 'package:flutter/widgets.dart' show Size;
 import 'package:flutter_test/flutter_test.dart';
@@ -119,6 +122,24 @@ void main() {
       return (inked.first, inked.last + 1);
     }))!;
     expect((top + foot) / 2, closeTo((first + last) / 2, 1.5));
+  });
+
+  test('the ring is the timeline\'s, scaled with its word: round letters four '
+      'times a block name\'s, four times its box and its line', () {
+    expect(
+      headRingBoxScaledTo(const Size(40, 48)),
+      headRingBoxSize(const Size(10, 12)) * 4,
+    );
+    expect(headRingLineFor(48), inbetweenMarkRingWidth * 4);
+    expect(headRingLineFor(12), inbetweenMarkRingWidth);
+  });
+
+  test('its edge is cut as its letters\' is', () {
+    final layers = celNumberShapes(
+      letters('A1', ring: (mark: InbetweenMark.one, start: 1, end: 2)),
+    )!.layers;
+    expect(layers.first.hard, layers.last.hard);
+    expect(layers.first.argb, layers.last.argb);
   });
 
   test('mark 2 is its triangle', () {

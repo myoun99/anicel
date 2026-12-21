@@ -1,4 +1,5 @@
 import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cel_number_letters.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -96,6 +97,28 @@ void main() {
       expect(writingOf(layer, '1').text, 'A1');
     });
 
+    test('nor does a repeat that leads in: the cel it begins with is still '
+        'the last', () {
+      final layer = rederiveRunBehaviors(
+        row({
+          2: const TimelineExposure.drawing(
+            FrameId('c1'),
+            length: 2,
+            startEdge: repeatMark,
+          ),
+          4: cel('2'),
+        }),
+        drawnFrameCount: 12,
+      );
+      expect(
+        layer.timeline[0]?.frameId,
+        const FrameId('c2'),
+        reason: '⛔premise: the lead-in shows the last cel first',
+      );
+      expect(writingOf(layer, '2').text, 'A2end');
+      expect(writingOf(layer, '1').text, 'A1');
+    });
+
     test('a frame drawn where nothing is exposed writes no end', () {
       final layer = row({0: cel('1')});
       expect(
@@ -120,6 +143,16 @@ void main() {
         drawnFrameCount: 12,
       ),
       'one cel from the third frame': row({2: cel('1', length: 4)}),
+      'one cel from the third frame, held on': rederiveRunBehaviors(
+        row({
+          2: const TimelineExposure.drawing(
+            FrameId('c1'),
+            length: 2,
+            endEdge: holdMark,
+          ),
+        }),
+        drawnFrameCount: 12,
+      ),
       'two cels': row({0: cel('1'), 4: cel('2')}),
       'one cel twice': row({0: cel('1'), 6: cel('1')}),
     };
@@ -164,6 +197,33 @@ void main() {
       expect(writingOf(layer, '1').holdIn, AppLanguage.ko);
       expect(celNumberReadsNow().$2, AppLanguage.ko);
     });
+  });
+
+  test('letters with another ring, or held in another notation, are other '
+      'letters — a plate kept for one is not the other\'s', () {
+    CelNumberLetters letters({CelNumberRing? ring, AppLanguage? holdIn}) =>
+        CelNumberLetters(
+          text: 'A1',
+          color: 0xFF000000,
+          center: CanvasPoint(x: 1, y: 2),
+          scale: CanvasPoint(x: 1, y: 1),
+          ring: ring,
+          holdIn: holdIn,
+        );
+    const one = (mark: InbetweenMark.one, start: 1, end: 2);
+    const two = (mark: InbetweenMark.two, start: 1, end: 2);
+    expect(letters(ring: one), letters(ring: one));
+    expect(letters(ring: one), isNot(letters(ring: two)));
+    expect(letters(ring: one), isNot(letters()));
+    expect(
+      letters(holdIn: AppLanguage.ja),
+      letters(holdIn: AppLanguage.ja),
+    );
+    expect(
+      letters(holdIn: AppLanguage.ja),
+      isNot(letters(holdIn: AppLanguage.ko)),
+    );
+    expect(letters(holdIn: AppLanguage.ja), isNot(letters()));
   });
 
   group('the number wears its head ring round it', () {
