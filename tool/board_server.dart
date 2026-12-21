@@ -251,26 +251,22 @@ final Future<Never> _relaunched = stepAside(
 Future<Never> stepAside(
   File up,
   String folder, {
-  Future<Object?> Function(String launcher, List<String> arguments) start =
-      _startDetached,
+  Future<Object?> Function(List<String> arguments) start = _bashDetached,
   Never Function() end = _endHere,
 }) async {
-  if (up.existsSync()) {
-    // ⚠️A bare `bash`, not [bashExecutable]: through the shell, cmd walks
-    // PATH itself, and it cuts a quoted path with a space at the space —
-    // `C:\Program Files\…` would start nothing (measured 2026-10-24).
-    await start('bash', [up.path, folder]);
-  }
+  if (up.existsSync()) await start([up.path, folder]);
   end();
 }
 
-Future<Process> _startDetached(String launcher, List<String> arguments) =>
-    Process.start(
-      launcher,
-      arguments,
-      mode: ProcessStartMode.detached,
-      runInShell: true,
-    );
+/// ⚠️A bare `bash`, not [bashExecutable]: through the shell, cmd walks PATH
+/// itself, and it cuts a quoted path with a space at the space —
+/// `C:\Program Files\…` would start nothing (measured 2026-10-24).
+Future<Process> _bashDetached(List<String> arguments) => Process.start(
+  'bash',
+  arguments,
+  mode: ProcessStartMode.detached,
+  runInShell: true,
+);
 
 Never _endHere() => exit(0);
 

@@ -25,8 +25,8 @@ void main() {
       stepAside(
         up,
         'the records',
-        start: (launcher, arguments) =>
-            Future(() => started.add([launcher, ...arguments])),
+        start: (arguments) =>
+            Future(() => started.add(arguments)),
         end: () {
           startedAtTheEnd = [...started];
           throw const _Ended();
@@ -36,7 +36,7 @@ void main() {
     );
 
     expect(startedAtTheEnd, [
-      ['bash', up.path, 'the records'],
+      [up.path, 'the records'],
     ], reason: 'the board ended before its launcher was started');
   });
 }
