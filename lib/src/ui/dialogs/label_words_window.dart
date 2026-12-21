@@ -148,8 +148,9 @@ class _LabelWordsWindowState extends State<LabelWordsWindow> {
     return taken ? AppText.strings.labelWordsSuffixTaken : null;
   }
 
-  bool get _savable =>
-      LayerRevise.values.every((correction) => _suffixWarning(correction) == null);
+  bool get _savable => LayerRevise.values.every(
+    (correction) => _suffixWarning(correction) == null,
+  );
 
   void _save() {
     widget.settings.setLabelWords(_words);
@@ -179,40 +180,8 @@ class _LabelWordsWindowState extends State<LabelWordsWindow> {
       titleIcon: Icons.settings_outlined,
       onClose: () => Navigator.of(context).pop(),
       width: 640,
-      leadingActions: [
-        AppWindowAction(
-          actionKey: const ValueKey<String>('label-words-reset-all'),
-          label: strings.labelWordsResetAll,
-          resets: true,
-          onPressed: _words.isNone
-              ? null
-              : () => setState(() => _show(LabelWords.none)),
-        ),
-        AppWindowAction(
-          actionKey: const ValueKey<String>('label-words-export'),
-          label: strings.keptPresetExport,
-          onPressed: () => unawaited(_export()),
-        ),
-        AppWindowAction(
-          actionKey: const ValueKey<String>('label-words-import'),
-          label: strings.keptPresetImport,
-          onPressed: () => unawaited(_import()),
-        ),
-      ],
-      actions: [
-        AppWindowAction(
-          actionKey: const ValueKey<String>('label-words-cancel'),
-          label: strings.commonCancel,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        AppWindowAction(
-          actionKey: const ValueKey<String>('label-words-save'),
-          label: strings.commonSave,
-          emphasis: AppWindowActionEmphasis.primary,
-          enters: true,
-          onPressed: _savable ? _save : null,
-        ),
-      ],
+      leadingActions: _fileActions(),
+      actions: _closeActions(),
       body: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -245,6 +214,49 @@ class _LabelWordsWindowState extends State<LabelWordsWindow> {
         ],
       ),
     );
+  }
+
+  /// All reset, and the words out to a file and in from one.
+  List<AppWindowAction> _fileActions() {
+    final strings = AppText.strings;
+    return [
+      AppWindowAction(
+        actionKey: const ValueKey<String>('label-words-reset-all'),
+        label: strings.labelWordsResetAll,
+        resets: true,
+        onPressed: _words.isNone
+            ? null
+            : () => setState(() => _show(LabelWords.none)),
+      ),
+      AppWindowAction(
+        actionKey: const ValueKey<String>('label-words-export'),
+        label: strings.keptPresetExport,
+        onPressed: () => unawaited(_export()),
+      ),
+      AppWindowAction(
+        actionKey: const ValueKey<String>('label-words-import'),
+        label: strings.keptPresetImport,
+        onPressed: () => unawaited(_import()),
+      ),
+    ];
+  }
+
+  List<AppWindowAction> _closeActions() {
+    final strings = AppText.strings;
+    return [
+      AppWindowAction(
+        actionKey: const ValueKey<String>('label-words-cancel'),
+        label: strings.commonCancel,
+        onPressed: () => Navigator.of(context).pop(),
+      ),
+      AppWindowAction(
+        actionKey: const ValueKey<String>('label-words-save'),
+        label: strings.commonSave,
+        emphasis: AppWindowActionEmphasis.primary,
+        enters: true,
+        onPressed: _savable ? _save : null,
+      ),
+    ];
   }
 
   /// A column under its caps: its kind of label, the short form, and — the
@@ -292,7 +304,10 @@ class _LabelWordsWindowState extends State<LabelWordsWindow> {
             width: _nameWidth,
             child: Padding(
               padding: const EdgeInsets.only(top: 10),
-              child: Text(layerStepLabel(step), overflow: TextOverflow.ellipsis),
+              child: Text(
+                layerStepLabel(step),
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
           Expanded(

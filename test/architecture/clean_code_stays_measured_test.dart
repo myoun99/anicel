@@ -1542,7 +1542,14 @@ void main() {
   /// those of their own block, and the last has no cut to say.
   /// 🔬`clean_code_diff` over master (`ebad3880d`) names that one added and
   /// nothing gone.
-  const wideSignatures = 495;
+  ///
+  /// 495 → 497 on 2026-12-22, two named (each-labels-short-form-and-suffix-
+  /// are-set-from-its-list): `parseCutFolder` (five) and `placedNamesOf`
+  /// (five) took `letters` — the work's own table a correction's letters
+  /// are read by, so a picture comes into a work by the letters that work
+  /// files its pictures under. 🔬`clean_code_diff` over master
+  /// (`4fdc57852`) names those two added and nothing gone.
+  const wideSignatures = 497;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
