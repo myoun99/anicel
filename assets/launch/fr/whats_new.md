@@ -10,6 +10,10 @@ Suite à un retour demandant d'ouvrir une feuille de temps numérique (XDTS) ave
 - **L'onglet « Cellulos » devient « Cellulos · Feuille de temps »** — L'onglet de la fenêtre d'export nomme aussi la feuille de temps, pour trouver plus facilement l'export XDTS et TDTS. Son contenu n'a pas changé.
   ![Maintenant](export-tabs.png)
 
+Suite à un retour demandant qu’un calque attaché s’affiche dans une couleur à lui, nous avons créé la couleur du calque.
+
+- **Couleur du calque** — Affiche un calque en deux couleurs : le noir dans sa couleur du calque, le blanc dans sa couleur secondaire, sans changer le dessin. Elle s’active depuis la pilule « Calque » de la timeline, et les deux couleurs que vous utilisez souvent se gardent en préréglage pour les appliquer d’un coup. Les préréglages s’échangent en fichiers (.anipreset).
+
 Suite à un retour sur des traits saccadés, nous avons changé deux choses.
 
 - **Correction de l'espacement des pinceaux** — Avant, les petits pinceaux étaient plus espacés que le réglage (un pinceau de 20 px réglé à 1 % était en réalité à 5 %). Toutes les tailles suivent maintenant exactement l'espacement choisi.

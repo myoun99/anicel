@@ -10,6 +10,10 @@ We heard that you want to open a digital timesheet (XDTS) together with its draw
 - **The "Cels" tab is now "Cels · Timesheet"** — The export window's tab names the timesheet too, so the XDTS and TDTS export is easier to find. What is inside it has not changed.
   ![Now](export-tabs.png)
 
+We heard that an attach layer should show in a color of its own, and made layer colors.
+
+- **Layer color** — Shows a layer in two colors: black in its layer color, white in its sub color, while the drawing itself stays as drawn. Turn it on from the "Layer" pill on the timeline, and keep the two colors you use often as a preset to apply them at once. Presets can be shared as files (.anipreset).
+
 We heard that lines come out jerky, and changed two things.
 
 - **Fixed how brush spacing works** — Small brushes used to be stamped wider apart than you set (a 20 px brush set to 1% was really 5%). Every size now uses exactly the spacing you set.
