@@ -289,6 +289,21 @@ void main() {
     expect(script, isNot(contains('L[1].guideLayer')));
   });
 
+  test('a layer over its base preserves the transparency under it', () {
+    final script = scriptOf([
+      compOf(const [
+        AeLayer(name: 'B', source: AeNullSource()),
+        AeLayer(
+          name: 'C',
+          source: AeNullSource(),
+          preservesTransparency: true,
+        ),
+      ]),
+    ]);
+    expect(script, contains('L[1].preserveTransparency = true;'));
+    expect(script, isNot(contains('L[0].preserveTransparency')));
+  });
+
   test('a sound is its file beside the script, laid as it is', () {
     final script = scriptOf([
       compOf(const [AeLayer(name: 'C1.wav', source: AeSound('C1.wav'))]),

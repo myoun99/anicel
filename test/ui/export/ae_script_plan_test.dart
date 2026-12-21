@@ -611,19 +611,155 @@ void main() {
     expect(canvas.leftOut, isEmpty);
   });
 
-  // 🗣️I-117-Q2: a row's clip to the layer below (I-92) is not handed to
-  // AE — the layer is laid whole — and is said by the row, as the clip
-  // law places it: clipped to a row, or clipping to nothing at its foot.
-  test('a laid row that clips to the layer below is said', () {
-    final comps = compsOf([
-      row('a', blocks: {0: ('1', 6)}).copyWith(clipsToBelow: true),
-      row('b', blocks: {0: ('1', 6)}),
-      row('c', blocks: {0: ('1', 6)}).copyWith(clipsToBelow: true),
-    ]);
-    expect(compNamed(comps, 'C1 canvas').leftOut, [
-      (row: 'A', what: AeLeftOut.clipping),
-      (row: 'C', what: AeLeftOut.clipping),
-    ]);
+  // Card a-clip-goes-to-after-effects-as-preserve-transparency (관제
+  // 2026-12-20): a clip to the layer below (I-92) is handed to After
+  // Effects as its own Preserve Underlying Transparency, in a comp of the
+  // group — the one picture the app paints it as.
+  group('a clipping group', () {
+    AeComp groupOf(AeLayer layer) => (layer.source as AeCompSource).comp;
+
+    test('🎯is a comp of its base and the rows clipped to it, each over '
+        'the base preserving the transparency under it — laid where the '
+        'base stood, at its blend and animated strength', () {
+      final fade = TransformTrack.empty().copyWith(
+        opacity: PropertyTrack<double>.empty().withKey(0, 1).withKey(4, 0.5),
+      );
+      final canvas = compNamed(
+        compsOf([
+          row('a', blocks: {0: ('1', 6)}).copyWith(clipsToBelow: true),
+          row(
+            'b',
+            blocks: {0: ('1', 6)},
+            blend: LayerBlendMode.multiply,
+            transformTrack: fade,
+          ),
+          row(
+            'c',
+            blocks: {0: ('1', 6)},
+            blend: LayerBlendMode.screen,
+          ).copyWith(clipsToBelow: true),
+          row('d', blocks: {0: ('1', 6)}).copyWith(clipsToBelow: true),
+          row('e', blocks: {0: ('1', 6)}),
+        ]),
+        'C1 canvas',
+      );
+      expect(
+        [for (final layer in canvas.layers) layer.name],
+        ['B', 'E'],
+        reason: 'A clips to nothing: the app paints it nowhere',
+      );
+      expect(canvas.leftOut, isEmpty);
+      final laid = layerNamed(canvas, 'B');
+      expect(laid.blend, LayerBlendMode.multiply);
+      expect(laid.transform!.opacity.frames![4], [50]);
+      expect(laid.preservesTransparency, isFalse);
+      final clip = groupOf(laid);
+      expect((clip.name, clip.tucked), ('B clipping', true));
+      expect(
+        [
+          for (final layer in clip.layers)
+            (layer.name, layer.preservesTransparency, layer.blend),
+        ],
+        [
+          ('B', false, LayerBlendMode.normal),
+          ('C', true, LayerBlendMode.screen),
+          ('D', true, LayerBlendMode.normal),
+        ],
+      );
+      final base = layerNamed(clip, 'B');
+      expect(base.transform!.opacity.value, [100]);
+      expect(groupOf(base).name, 'B cels');
+    });
+
+    test('wears the base\'s eye, a clipped row its own; a folder clips and '
+        'is clipped to as a row, and the folder passing them through is a '
+        'null in the group\'s comp', () {
+      final comps = compsOf([
+        row('b', blocks: {0: ('1', 6)}, folder: 'p').copyWith(
+          isVisible: false,
+        ),
+        row('x', blocks: {0: ('1', 6)}, folder: 'g'),
+        folder('g').copyWith(
+          folderId: const LayerId('p'),
+          clipsToBelow: true,
+        ),
+        row('c', blocks: {0: ('1', 6)}, folder: 'p').copyWith(
+          clipsToBelow: true,
+          isVisible: false,
+        ),
+        folder('p'),
+      ]);
+      final canvas = compNamed(comps, 'C1 canvas');
+      expect([for (final layer in canvas.layers) layer.name], ['B']);
+      final laid = layerNamed(canvas, 'B');
+      expect((laid.enabled, laid.parent), (false, null));
+      final clip = groupOf(laid);
+      expect(
+        [for (final layer in clip.layers) layer.name],
+        ['P', 'B', 'G', 'C'],
+      );
+      final p = layerNamed(clip, 'P');
+      expect(p.source, isA<AeNullSource>());
+      for (final (name, enabled, preserves) in const [
+        ('B', true, false),
+        ('G', true, true),
+        ('C', false, true),
+      ]) {
+        final layer = layerNamed(clip, name);
+        expect(layer.parent, same(p), reason: name);
+        expect(
+          (layer.enabled, layer.preservesTransparency),
+          (enabled, preserves),
+          reason: name,
+        );
+      }
+      expect(groupOf(layerNamed(clip, 'G')).name, 'G');
+    });
+
+    test('lays a clipped row\'s matte in its comp — the row again, its eye '
+        'off, where it is not of the group — and the base\'s on itself', () {
+      final canvas = compNamed(
+        compsOf([
+          row('m', blocks: {0: ('1', 6)}).copyWith(isVisible: false),
+          row('b', blocks: {0: ('1', 6)}).copyWith(
+            matte: const TrackMatte(row: LayerId('m'), inverted: true),
+          ),
+          row('c', blocks: {0: ('1', 6)}).copyWith(
+            clipsToBelow: true,
+            matte: const TrackMatte(row: LayerId('m'), byLuminance: true),
+          ),
+        ]),
+        'C1 canvas',
+      );
+      final laid = layerNamed(canvas, 'B');
+      final (:layer, :by, :luminance, :inverted) = canvas.mattes.single;
+      expect(layer, same(laid));
+      expect(by, same(layerNamed(canvas, 'M')));
+      expect((luminance, inverted), (false, true));
+      final clip = groupOf(laid);
+      expect([for (final layer in clip.layers) layer.name], ['M', 'B', 'C']);
+      final again = layerNamed(clip, 'M');
+      expect(again.enabled, isFalse);
+      final inside = clip.mattes.single;
+      expect(inside.layer, same(layerNamed(clip, 'C')));
+      expect(inside.by, same(again));
+      expect((inside.luminance, inside.inverted), (true, false));
+      expect(canvas.leftOut, isEmpty);
+    });
+
+    test('⛔has no row clipped to a row the comp lays nothing of: that one '
+        'is laid whole, and said', () {
+      final canvas = compNamed(
+        compsOf([
+          row('b', blocks: const {}),
+          row('c', blocks: {0: ('1', 6)}).copyWith(clipsToBelow: true),
+        ]),
+        'C1 canvas',
+      );
+      expect([for (final layer in canvas.layers) layer.name], ['C']);
+      expect(layerNamed(canvas, 'C').preservesTransparency, isFalse);
+      expect(canvas.leftOut, [(row: 'C', what: AeLeftOut.clipping)]);
+    });
   });
 
   // 🗣️fx-masks-and-mattes-Q1 (유저 2026-12): a track matte is After Effects'

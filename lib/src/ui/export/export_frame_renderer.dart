@@ -2082,8 +2082,14 @@ class ExportFrameRenderer {
       return null;
     }
     // The members clip as their cut clips them (I-92) — to a row of the
-    // cel's. ⚠️My call: one that clips to a row the cel does not hold
-    // shows nowhere, as over a base with no drawing here.
+    // cel's. One that clips to a row the cel does not hold is laid by
+    // itself ([_clipsPastTheCel]): that row is a cel of its own, and what
+    // lays the two clips it to it — the AE tab's clipping comp, by After
+    // Effects' Preserve Underlying Transparency.
+    // ↩️It showed nowhere (my call 2026-10-25, 「as over a base with no
+    // drawing here」): a clipped key row's cel came out empty, and the AE
+    // tab had nothing to clip (card
+    // a-clip-goes-to-after-effects-as-preserve-transparency).
     final clips = ClipPlacing<_CelLaid>(
       blendOf: (laid) => laid.paint.blendMode,
       asClipBase: (laid) => (
@@ -2106,7 +2112,11 @@ class ExportFrameRenderer {
         ),
         asOnePicture: meetsAClip(row.cut, row.layer),
       );
-      clips.place(row.cut, row.layer, standing, into: stack);
+      if (_clipsPastTheCel(task, row)) {
+        stack.add(standing);
+      } else {
+        clips.place(row.cut, row.layer, standing, into: stack);
+      }
       // The letters over a row that neither clips nor is clipped to — so
       // [clips] laid it last in [stack].
       stack.addAll(over);
@@ -2137,6 +2147,16 @@ class ExportFrameRenderer {
       over: _laidOver([cel.guides, cel.camera]),
     ));
   }
+
+  /// Whether [row] of [task]'s cel clips to a row its cut holds and the
+  /// cel does not ([clipTargetOf]).
+  static bool _clipsPastTheCel(ExportCelGroupTask task, _CelRow row) =>
+      switch (clipTargetOf(row.cut, row.layer)) {
+        (placed: ClipPlaced.clipped, :final base?) =>
+          row.cut.id != task.cut.id ||
+              !task.members.any((member) => member.id == base.id),
+        _ => false,
+      };
 
   /// [task]'s cel as the rows a layered file keeps apart, bottom-up — the
   /// ones [renderCelGroup] lays into one picture: the ground it lays them

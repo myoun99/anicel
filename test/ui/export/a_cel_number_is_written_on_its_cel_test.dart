@@ -388,6 +388,48 @@ void main() {
       return bytes!.buffer.asUint8List();
     }
 
+    // Card a-clip-goes-to-after-effects-as-preserve-transparency: what lays
+    // the cel with the row it clips to — the AE tab's clipping comp — clips
+    // it there. ↩️It was drawn nowhere: an empty cel.
+    testWidgets('a member clipped to a row the cel does not hold is drawn '
+        'as itself', (tester) async {
+      await tester.runAsync(() async {
+        final session = sessionOf(const [], clipped: true);
+        final cut = session.requireActiveCut;
+        final shade = cut.layers.firstWhere((layer) => layer.id == attachId);
+        final image =
+            await ExportFrameRenderer(
+              session: session,
+              layerFx: ExportLayerFx.on,
+              ground: const ui.Color(0x00000000),
+            ).renderCelGroup(
+              ExportCelGroupTask(
+                cut: cut,
+                baseLayer: shade,
+                members: [shade],
+                memberFrames: [drawing],
+                baseFrame: drawing,
+                celName: '1',
+                fileName: 'B1.png',
+              ),
+              ExportSizeMode.canvas,
+              guideColor: const ui.Color(0xFF000000),
+            );
+        final bytes = (await image!.toByteData(
+          format: ui.ImageByteFormat.rawStraightRgba,
+        ))!.buffer.asUint8List();
+        image.dispose();
+        var green = 0;
+        for (var at = 0; at < bytes.length; at += 4) {
+          if (bytes[at + 1] == 255 && bytes[at + 3] == 255) {
+            green += 1;
+          }
+        }
+        expect(green, bytes.length ~/ 4, reason: 'green all over, as drawn');
+      });
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('a blur after the number softens its letters; one before '
         'it leaves them as they were', (tester) async {
       await tester.runAsync(() async {

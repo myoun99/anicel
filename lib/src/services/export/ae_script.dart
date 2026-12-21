@@ -73,7 +73,8 @@ enum AeLeftOut {
   /// An effect, switched on, it has no kin of: not carried (Q2).
   effect,
 
-  /// Its clip to the layer below (I-92): the layer is laid whole.
+  /// Its clip to the layer below (I-92), to a row the comp it is laid in
+  /// has no layer of: the layer is laid whole.
   clipping,
 
   /// Its track matte, whose row the comp it is laid in has no layer of: the
@@ -144,12 +145,18 @@ class AeLayer {
     this.parent,
     this.timeRemap = const [],
     this.guide = false,
+    this.preservesTransparency = false,
     this.masks = const [],
     this.effects = const [],
   });
 
   final String name;
   final AeLayerSource source;
+
+  /// Whether it is laid only where what is under it in its comp is there,
+  /// that much — After Effects' Preserve Underlying Transparency: the clip
+  /// to the layer below (I-92) of a row laid over its base, `srcATop`.
+  final bool preservesTransparency;
 
   /// After Effects' masks on it, first laid first: they cut what it shows
   /// before its [effects].
@@ -176,6 +183,26 @@ class AeLayer {
   /// Which frame of an [AeCompSource] shows from each frame on, a HOLD key
   /// each — the frames where it changes. Empty plays the comp as it runs.
   final List<({int frame, int source})> timeRemap;
+
+  AeLayer copyWith({
+    AeTransform? transform,
+    LayerBlendMode? blend,
+    bool? enabled,
+    bool? guide,
+    bool? preservesTransparency,
+  }) => AeLayer(
+    name: name,
+    source: source,
+    transform: transform ?? this.transform,
+    blend: blend ?? this.blend,
+    enabled: enabled ?? this.enabled,
+    parent: parent,
+    timeRemap: timeRemap,
+    guide: guide ?? this.guide,
+    preservesTransparency: preservesTransparency ?? this.preservesTransparency,
+    masks: masks,
+    effects: effects,
+  );
 }
 
 /// A layer's transform, After Effects' five, each over the comp's frames.
@@ -194,6 +221,14 @@ class AeTransform {
   final AeChannel scale;
   final AeChannel rotation;
   final AeChannel opacity;
+
+  AeTransform copyWith({AeChannel? opacity}) => AeTransform(
+    anchor: anchor,
+    position: position,
+    scale: scale,
+    rotation: rotation,
+    opacity: opacity ?? this.opacity,
+  );
 }
 
 /// One of After Effects' effects on a layer, by its [matchName]: its
@@ -494,6 +529,9 @@ class _AeScriptWriter {
     }
     if (layer.guide) {
       _out.writeln('  $id.guideLayer = true;');
+    }
+    if (layer.preservesTransparency) {
+      _out.writeln('  $id.preserveTransparency = true;');
     }
   }
 
