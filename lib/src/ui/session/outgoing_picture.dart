@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import '../../core/on_a_worker.dart';
 import '../../core/turns.dart';
-import '../../models/bitmap_tile.dart' show inkBoundsOfWords;
+import '../../models/bitmap_tile.dart' show inkBoundsIn;
 import '../../models/brush_stamp_image.dart';
 import '../../native/engine_stamp_pictures.dart';
 import '../../native/os_clipboard.dart';
@@ -69,12 +69,8 @@ Future<StraightPicture?> _drawnPartOf(BrushStampImage stamp) async {
 }
 
 StraightPicture? _cutToInk(Uint8List rgba, int width, int height) {
-  final ink = inkBoundsOfWords(
-    rgba.buffer.asUint32List(rgba.offsetInBytes, width * height),
-    width: width,
-    height: height,
-  );
-  if (ink.rightExclusive <= ink.left) {
+  final ink = inkBoundsIn(rgba, width: width, height: height);
+  if (ink == null) {
     return null;
   }
   final box = (
