@@ -145,6 +145,25 @@ void main() {
     expect(held(lay(columns, [corrected('s')]).single), [(0, '2', 24)]);
   });
 
+  test('🎯a cel finds its drawing by the number it spells: a sheet\'s 1 is '
+      'the row\'s 0001, and a sheet\'s 0002 the row\'s 2', () {
+    // 🗣️F-741 (유저 2026-12-21): 「셀 이름이 A0001 일 경우도 프레임이름 1로서
+    // 인식하고 그거대로 배치되는지」 — a row drawn before, its frames named as
+    // their files were, against a sheet that writes the number alone; and
+    // a sheet that pads it, against frames named alone.
+    final laid = lay([
+      column('A', [('1', 12), ('0002', 12)]),
+    ], [
+      row('A', [('0001', 12)], more: ['2']),
+    ]).single;
+    expect(
+      [for (final frame in laid.frames) (frame.id.value, frame.name)],
+      [('A0001', '0001'), ('A2', '2')],
+      reason: 'no cel is made for a number the row already draws',
+    );
+    expect(held(laid), [(0, '0001', 12), (12, '2', 12)]);
+  });
+
   test('🚨a drawing the sheet does not place stays in the bank, and a number '
       'with no drawing is its name alone', () {
     final laid = lay([
