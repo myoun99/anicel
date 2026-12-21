@@ -78,7 +78,11 @@ void main() {
     expect(effectKindsAddedAlone, [
       for (final kind in EffectKind.values)
         // Nor one of a kind this build has no word for: it comes of a file.
-        if (kind != EffectKind.plugin && kind != EffectKind.unread) kind,
+        // Nor a row's layer colour: the row's own, kept beside its blend.
+        if (kind != EffectKind.plugin &&
+            kind != EffectKind.unread &&
+            kind != EffectKind.layerColor)
+          kind,
     ]);
     expect(
       () => LayerEffect(id: const EffectId('e'), kind: EffectKind.plugin),

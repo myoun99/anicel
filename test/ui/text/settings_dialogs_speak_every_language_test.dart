@@ -391,7 +391,13 @@ void main() {
   /// centre」 · 「Grab the text box while typing」 — each answered in the
   /// other four languages by id (`shortcutAction.tool-modifier-*`). The
   /// ceiling stood at the count (150) when they came.
-  const untranslatedElsewhere = 156;
+  ///
+  /// 158 (a-row-shows-in-one-colour, 2026-12-21): the English rows of two
+  /// new registry actions — 「Layer Color」 · 「Manage layer color presets」
+  /// — each answered in the other four languages by id
+  /// (`shortcutAction.layer-color-*`). The ceiling stood at the count (156)
+  /// when they came.
+  const untranslatedElsewhere = 158;
 
   test('🚨F-37: the rest of lib/src/ui only ever gets more translated', () {
     final hasLetter = RegExp('[A-Za-z]');
