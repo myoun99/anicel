@@ -262,6 +262,13 @@ void main() {
       );
     });
 
+    test('⛔a key that is part of a key held is not that key', () {
+      expect(
+        stillGreen(['test/a_test.dart'], {'test/a_test.dart': 'k10 k2'}, keys),
+        isEmpty,
+      );
+    });
+
     test('a run keeps its greens under their keys, drops its reds, and '
         'leaves what it could not say', () {
       expect(
