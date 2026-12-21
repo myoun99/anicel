@@ -57,7 +57,6 @@ import 'color/color_palettes.dart' show paletteSettingsEntries;
 import 'color/color_panels.dart'
     show ColorPickerKind, ColorPickerPanel, ColorPickerView, colorViewEntries;
 import 'color/color_slot_pair.dart';
-import 'color/palette_file_import.dart';
 import 'theme/app_theme.dart';
 import 'brush/brush_hand_settings_store.dart';
 import 'brush/brush_preset_panel.dart';
@@ -127,10 +126,7 @@ import 'dialogs/app_prompt_dialog.dart';
 import 'dialogs/behind_the_wait_window.dart';
 import 'dialogs/folder_pick_flow.dart';
 import 'dialogs/fx_plugin_install_flow.dart';
-import 'dialogs/fx_preset_window.dart' show fxPresetShelf;
-import 'dialogs/layer_color_preset_window.dart' show layerColorPresetShelf;
 import 'dialogs/preset_file_doors.dart';
-import 'dialogs/sheet_form_doors.dart' show sheetFormShelf;
 import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import 'dialogs/app_confirm_dialog.dart'
     show
@@ -2697,23 +2693,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       null => const [],
     },
     bringPresets: (name, bytes) =>
-        bringPresetFile(_presetShelves(), name, bytes),
+        bringPresetFile(PresetShelvesScope.of(context), name, bytes),
     bringFxPlugins: (name, bytes) =>
         installFxPluginFile(context, widget.session.fxPlugins, name, bytes),
   );
-
-  /// Where the app keeps each kind of preset a preset file brings
-  /// ([PresetShelf]) — the one list of them: a new kind is a line here.
-  List<PresetShelf> _presetShelves() => [
-    if ((widget.colorPalette, widget.onColorPaletteChanged)
-        case (final palettes?, final change?))
-      paletteShelf(palettes, change),
-    if (EditorShortcutScope.peek(context) case final bindings?)
-      shortcutPresetShelf(bindings),
-    sheetFormShelf(widget.session.sheetForms),
-    fxPresetShelf(widget.session.fxPresets),
-    layerColorPresetShelf(widget.session.layerColorPresets),
-  ];
 
   /// The top strip's 「파일 열기」 — and the media panel's ＋, which
   /// [toPool] says: the files it brings register.
@@ -2925,10 +2908,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
           // [PlaybackClockMount]).
           child: PlaybackClockMount(
             controller: widget.session.playbackRig.playback,
-            child: PresetShelvesScope(
-              shelves: _presetShelves,
-              child: _buildWorkspace(context),
-            ),
+            child: _buildWorkspace(context),
           ),
         ),
       ),

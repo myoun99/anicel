@@ -57,6 +57,9 @@ const ledger = <String, Why>{
   // A palette's lock (I-131, 10-28): it locks the palette whose name row it
   // stands on.
   "color/color_palettes.dart | 'palette-\${palette.id}-lock'": Why.aRow,
+  // A kept preset's rename, export and delete (I-224, 유저 2026-12-20 「각
+  // 항목마다 이름변경 삭제」): the preset whose row they end.
+  "dialogs/kept_preset_window.dart | _key('\${preset.id}-\$part')": Why.aRow,
   "menu/editor_top_strip.dart | 'project-tab-close-\$index'": Why.aRow,
   // A cut's link and sync buttons (I-150): its cut's, as the layer's
   // badges are its row's.

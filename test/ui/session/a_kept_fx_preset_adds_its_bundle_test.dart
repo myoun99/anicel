@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/fx_preset.dart';
@@ -9,8 +10,11 @@ import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/services/fx_preset_library.dart';
 import 'package:anicel/src/ui/dialogs/preset_file_doors.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
+import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
     show EditorActionIds;
+import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart';
 import 'package:anicel/src/ui/timeline/timeline_bar_menus.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
@@ -158,6 +162,33 @@ void main() {
     );
     expect(
       find.byKey(const ValueKey<String>('fx-preset-line-art')),
+      findsOneWidget,
+    );
+  });
+
+  // The app hands the shelves down to its workspace, and a key is heard by
+  // the page over it.
+  testWidgets('🎯the key of the window\'s row opens it in the app', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1900, 950));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(home: HomePage(initialProject: createDefaultProject())),
+    );
+    await tester.pumpAndSettle();
+    EditorShortcutScope.peek(
+      tester.element(find.byType(EditorWorkspace)),
+    )!.setActivators(EditorActionIds.effectPresetsManage, const [
+      SingleActivator(LogicalKeyboardKey.keyK),
+    ]);
+    await tester.pumpAndSettle();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('fx-preset-window')),
       findsOneWidget,
     );
   });

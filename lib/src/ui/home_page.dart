@@ -85,6 +85,7 @@ import 'brush/temporary_tool.dart';
 import 'brush/paint_tool_state_notifier.dart';
 import 'brush/tool_press.dart';
 import 'brush/transform_tool_options.dart';
+import 'color/palette_file_import.dart' show paletteShelf;
 import 'debug/debug_window.dart';
 import 'debug/input_inspector.dart';
 import 'input/contact_census.dart';
@@ -99,6 +100,10 @@ import 'brush/canvas_traces.dart';
 import 'brush/cel_text_commands.dart';
 import 'brush/canvas_view_commands.dart';
 import 'cut_command_group.dart' show landCanvasAdjust, newCutPress;
+import 'dialogs/fx_preset_window.dart' show fxPresetShelf;
+import 'dialogs/layer_color_preset_window.dart' show layerColorPresetShelf;
+import 'dialogs/preset_file_doors.dart' show PresetShelf, PresetShelvesScope;
+import 'dialogs/sheet_form_doors.dart' show sheetFormShelf;
 import 'editor_session_manager.dart';
 import 'editor_workspace.dart';
 import 'gpu_started_again_message.dart';
@@ -119,6 +124,7 @@ import 'shortcuts/editor_key_holds.dart';
 import 'shortcuts/editor_shortcut_bindings.dart';
 import 'shortcuts/editor_shortcut_scope.dart';
 import 'shortcuts/panel_keys.dart';
+import 'shortcuts/shortcut_file_import.dart' show shortcutPresetShelf;
 import 'shortcuts/shortcut_settings_store.dart';
 import 'timeline/frame_panel_transport.dart' show panelTransportFor;
 import 'timeline/instance_editor_commands.dart'
@@ -432,6 +438,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _colorPalette.value = next;
     unawaited(_paletteService?.save(next));
   }
+
+  /// The workspace's place: what stands in it finds there what is handed
+  /// down to it ([PresetShelvesScope]), and so must a key that presses a
+  /// row of its bars ([_act]).
+  ///
+  /// 🔬A key's row was built in this page's own place, over the shelves, so
+  /// the key of a preset window threw where the row opened it (12-20).
+  final GlobalKey _workspaceKey = GlobalKey(debugLabel: 'workspace');
+
+  /// Where the app keeps each kind of preset a preset file brings
+  /// ([PresetShelf]) — the one list of them: a new kind is a line here.
+  List<PresetShelf> _presetShelves() => [
+    paletteShelf(_colorPalette, _setColorPalette),
+    shortcutPresetShelf(_shortcuts),
+    sheetFormShelf(_session.sheetForms),
+    fxPresetShelf(_session.fxPresets),
+    layerColorPresetShelf(_session.layerColorPresets),
+  ];
 
   /// Recent colours record on COMMITTED work (P4): the colour actually drawn
   /// with, not every wheel drag sample. That is why it hangs off the history
@@ -1555,10 +1579,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (definition?.menuRow ?? false) {
       pressFlyoutRow([
         ..._topStrip().menuRows(context),
-        ...TimelineBarMenus(
-          session: _session,
-          panel: _workingPanel,
-        ).rows(context),
+        if (_workspaceKey.currentContext case final place?)
+          ...TimelineBarMenus(
+            session: _session,
+            panel: _workingPanel,
+          ).rows(place),
         // The rail legend's, as that panel's header opens them — counted
         // on the rows it shows (RailLegends).
         ..._session.railLegends.rowsOf(_session.workingPanel),
@@ -2124,40 +2149,44 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                 ),
                               ),
                               Expanded(
-                                child: EditorWorkspace(
-                                  session: _session,
-                                  onOpenProjects: _openProjectPicks,
-                                  projects: _projects,
-                                  layoutStore: widget.layoutStore,
-                                  presetFileService: widget.presetFileService,
-                                  tipLibraryService: widget.tipLibraryService,
-                                  fontLibraryService:
-                                      widget.fontLibraryService,
-                                  keepFontFiles: _keepFontFiles,
-                                  panelsMenu: _panelsMenu,
-                                  brushTool: _brushTool,
-                                  transformOptions: _transformOptions,
-                                  colorBackground: _colorWheelBackground,
-                                  colorPalette: _colorPalette,
-                                  onColorPaletteChanged: _setColorPalette,
-                                  canvasViewCommands: _canvasViewCommands,
-                                  canvasNavigationRegionKey:
-                                      _canvasNavigationRegionKey,
-                                  canvasSelectionCommands:
-                                      _canvasSelectionCommands,
-                                  viewerSelections: _viewerSelections,
-                                  canvasTraces: _traces,
-                                  canvasTextCommands: _canvasTextCommands,
-                                  lastStroke: _lastStroke,
-                                  toolHold: _toolHold,
-                                  confirm: _confirm,
-                                  history: _history,
-                                  layerNav: _timelineLayerNav,
-                                  barCommands: _workspaceBar,
-                                  doorCommands: _workspaceDoor,
-                                  flipHud: _flipHud,
-                                  brushKeys: _brushKeys,
-                                  onInvokeAction: _invokeAction,
+                                child: PresetShelvesScope(
+                                  shelves: _presetShelves,
+                                  child: EditorWorkspace(
+                                    key: _workspaceKey,
+                                    session: _session,
+                                    onOpenProjects: _openProjectPicks,
+                                    projects: _projects,
+                                    layoutStore: widget.layoutStore,
+                                    presetFileService: widget.presetFileService,
+                                    tipLibraryService: widget.tipLibraryService,
+                                    fontLibraryService:
+                                        widget.fontLibraryService,
+                                    keepFontFiles: _keepFontFiles,
+                                    panelsMenu: _panelsMenu,
+                                    brushTool: _brushTool,
+                                    transformOptions: _transformOptions,
+                                    colorBackground: _colorWheelBackground,
+                                    colorPalette: _colorPalette,
+                                    onColorPaletteChanged: _setColorPalette,
+                                    canvasViewCommands: _canvasViewCommands,
+                                    canvasNavigationRegionKey:
+                                        _canvasNavigationRegionKey,
+                                    canvasSelectionCommands:
+                                        _canvasSelectionCommands,
+                                    viewerSelections: _viewerSelections,
+                                    canvasTraces: _traces,
+                                    canvasTextCommands: _canvasTextCommands,
+                                    lastStroke: _lastStroke,
+                                    toolHold: _toolHold,
+                                    confirm: _confirm,
+                                    history: _history,
+                                    layerNav: _timelineLayerNav,
+                                    barCommands: _workspaceBar,
+                                    doorCommands: _workspaceDoor,
+                                    flipHud: _flipHud,
+                                    brushKeys: _brushKeys,
+                                    onInvokeAction: _invokeAction,
+                                  ),
                                 ),
                               ),
                             ],
