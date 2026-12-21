@@ -5,6 +5,7 @@ import '../../models/brush_blend_mode.dart';
 import '../../models/fx_basis.dart';
 import '../../models/key_path.dart' show KeyPathKind;
 import '../../models/key_side.dart' show KeySideKind;
+import '../../models/label_words.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_kind.dart';
@@ -133,10 +134,13 @@ extension LayerMarkWords on LayerMark {
   /// The plate's two abbreviations as one reading (「원화 작감」) — empty for
   /// no label: what the export window calls the label picked, in the
   /// program's language, and the tab it makes of a TDTS handed over, in the
-  /// sheet's (I-231).
-  String abbreviationFor(AppLanguage language) => [
-    ?process?.abbreviationFor(language),
-    ?shownStep?.abbreviationFor(language),
+  /// sheet's (I-231) — each in the work's [own] words where it has them.
+  String abbreviationFor(
+    AppLanguage language, [
+    LabelWords own = LabelWords.none,
+  ]) => [
+    ?process?.abbreviationFor(language, own),
+    ?shownStep?.abbreviationFor(language, own),
   ].join(' ');
 }
 
@@ -158,8 +162,16 @@ extension LabelStepWords on LabelStep {
     };
   }
 
-  /// What the label chip writes for it.
-  String abbreviationFor(AppLanguage language) {
+  /// What the label chip writes for it — the work's [own] short form
+  /// where it has one (each-labels-short-form-and-suffix-are-set-from-its-
+  /// list), else the app's table's.
+  String abbreviationFor(
+    AppLanguage language, [
+    LabelWords own = LabelWords.none,
+  ]) {
+    if (own.shortFormOf(this, language) case final text?) {
+      return text;
+    }
     final strings = AppStrings.of(language);
     return switch (this) {
       final LayerProcess stage => strings.layerProcessAbbrev(

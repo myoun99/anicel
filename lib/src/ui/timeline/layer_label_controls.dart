@@ -16,6 +16,8 @@ import '../theme/app_theme.dart';
 import '../theme/layer_mark_palette.dart';
 import '../widgets/panel_flyout.dart';
 import '../text/app_strings.dart';
+import '../../models/label_words.dart';
+import '../text/label_words_scope.dart';
 import '../text/model_vocabulary.dart';
 import '../text/text_measure.dart';
 // The fit math the band shares with the renderer (㉑): the cells a label
@@ -1477,7 +1479,11 @@ class LayerMarkPlate extends LeafRenderObjectWidget {
         null => null,
       },
     );
-    final (:process, :step) = layerMarkChipText(mark, writtenOut: writtenOut);
+    final (:process, :step) = layerMarkChipText(
+      mark,
+      writtenOut: writtenOut,
+      own: LabelWordsScope.of(context),
+    );
     return [
       for (final text in [process, step])
         if (text.isNotEmpty)
@@ -1908,8 +1914,8 @@ class LayerTakeText extends LeafRenderObjectWidget {
 /// would be the one place that never translates.
 String layerStepLabel(LabelStep step) => step.labelFor(AppText.language);
 
-String layerStepAbbrev(LabelStep step) =>
-    step.abbreviationFor(AppText.language);
+String layerStepAbbrev(LabelStep step, [LabelWords? own]) =>
+    step.abbreviationFor(AppText.language, own ?? LabelWordsScope.onScreen);
 
 /// What the chip writes, translated — the pair the plate stacks.
 ///
@@ -1926,8 +1932,10 @@ String layerStepAbbrev(LabelStep step) =>
 ({String process, String step}) layerMarkChipText(
   LayerMark mark, {
   bool writtenOut = false,
+  LabelWords? own,
 }) {
-  final word = writtenOut ? layerStepLabel : layerStepAbbrev;
+  String word(LabelStep step) =>
+      writtenOut ? layerStepLabel(step) : layerStepAbbrev(step, own);
   return (
     process: mark.process == null ? '' : word(mark.process!),
     step: switch (mark.shownStep) {

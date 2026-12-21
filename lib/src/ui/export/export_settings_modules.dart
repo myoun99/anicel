@@ -16,6 +16,7 @@ import '../timeline/layer_label_controls.dart'
 import '../widgets/app_window.dart';
 import '../widgets/number_pad.dart' show NumberPadField;
 import '../text/app_strings.dart';
+import '../text/label_words_scope.dart';
 import '../text/model_vocabulary.dart' show LayerMarkWords;
 import '../text/pixel_size_label.dart';
 import '../text/text_measure.dart';
@@ -412,7 +413,7 @@ class _ListButtons extends StatelessWidget {
 /// none. The rail's plate writes the same two texts in its two columns.
 String exportCelLabelText(LayerMark label) => label.isNone
     ? AppText.strings.tlLayerMarkNone
-    : label.abbreviationFor(AppText.language);
+    : label.abbreviationFor(AppText.language, LabelWordsScope.onScreen);
 
 /// The 선택 filters that are on, read as one line — 「기준 · 어태치」,
 /// 「어태치 · 시트」 — for a preset's summary. A dash when none is on (the

@@ -135,6 +135,7 @@ import 'tdts_handed_over.dart';
 import 'unread_cels_of_a_run.dart';
 import '../text/app_face.dart';
 import '../text/app_strings.dart';
+import '../text/label_words_scope.dart';
 import '../text/model_vocabulary.dart' show LayerMarkWords;
 import '../text/imported_fonts.dart' show ImportedFonts, LetterFaceFile;
 import '../text/printed_letter_faces.dart' show leftOutOfPrint;
@@ -4046,7 +4047,10 @@ class ExportDialogState extends State<ExportDialog> {
   /// What a timesheet's tab is called: the label picked, in the sheet's own
   /// language — empty for none ([tdtsSheetsCalled]).
   String get _tdtsTab =>
-      _specs.cels.label.abbreviationFor(_notationLanguage);
+      _specs.cels.label.abbreviationFor(
+        _notationLanguage,
+        LabelWordsScope.onScreen,
+      );
 
   /// The TDTS files the timesheets of the run under way go into — asked as
   /// its export was pressed ([_askIntoAndWhere]), or with its job.

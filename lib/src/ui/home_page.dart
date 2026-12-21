@@ -139,6 +139,7 @@ import 'timeline/frame_pill_windows.dart'
 import 'timeline/timeline_bar_menus.dart';
 import 'timeline/toolbar_panel_context.dart';
 import 'text/app_strings.dart';
+import 'text/label_words_scope.dart';
 import 'text/word_bake.dart' show BakedWords;
 import 'canvas/flip_hud_controller.dart' show FlipHudController;
 import 'layout/device_grid.dart';
@@ -1994,7 +1995,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) => PlaybackStillness(
     playing: _session.playbackRig.playback.isActiveListenable,
-    child: _editor(context),
+    // The work on screen's own label words, for every label it writes.
+    child: LabelWordsScope(
+      changes: Listenable.merge([_session, _session.historyManager]),
+      read: () => _session.projectSettings.labelWords,
+      child: _editor(context),
+    ),
   );
 
   Widget _editor(BuildContext context) {
