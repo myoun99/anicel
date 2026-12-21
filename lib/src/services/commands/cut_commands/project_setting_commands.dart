@@ -228,4 +228,16 @@ class _ProjectSettingCommands {
       read: read,
     ),
   );
+
+  /// The work's own words for its colour labels ([Project.labelWords]);
+  /// one undo step, no-op when unchanged.
+  void setProjectLabelWords(LabelWords words) => _coordinator._executeIfChanged(
+    subject: _project,
+    value: words,
+    read: (project) => project.labelWords,
+    command: (_) => UpdateProjectLabelWordsCommand(
+      repository: _coordinator.repository,
+      words: words,
+    ),
+  );
 }

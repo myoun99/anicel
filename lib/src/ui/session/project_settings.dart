@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
 import '../../models/cut_id.dart';
+import '../../models/label_words.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardSize;
 import '../../models/project_background.dart';
 import '../../models/project_frame_rate.dart';
@@ -146,6 +147,17 @@ class ProjectSettings {
   /// One undo step; no-op when unchanged (I-223-Q3).
   void setSeLinesRead(bool read) {
     _project.cutCommandCoordinator.setProjectSeLinesRead(read);
+    _changes.notifyChanged();
+  }
+
+  /// This work's own words for its colour labels ([Project.labelWords]).
+  LabelWords get labelWords =>
+      _project.repository.requireProject().labelWords;
+
+  /// One undo step; no-op when unchanged — what the colour labels'
+  /// settings window saves, and what a label words file brings in.
+  void setLabelWords(LabelWords words) {
+    _project.cutCommandCoordinator.setProjectLabelWords(words);
     _changes.notifyChanged();
   }
 

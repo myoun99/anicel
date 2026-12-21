@@ -36,6 +36,11 @@ class ReviseLetters {
 
   final Map<LayerRevise, String> _letters;
 
+  /// This table with [own] letters in place of its — a work's
+  /// (`LabelWords.letters`).
+  ReviseLetters over(Map<LayerRevise, String> own) =>
+      own.isEmpty ? this : ReviseLetters({..._letters, ...own});
+
   /// What a cel [revise] drew wears after its number — nothing where nobody
   /// corrected it.
   String of(LayerRevise? revise) => _letters[revise] ?? '';
