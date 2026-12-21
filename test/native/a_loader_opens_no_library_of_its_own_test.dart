@@ -61,11 +61,15 @@ void main() {
         // device_description.dart the OS's own (advapi32, libc, the process
         // for sysctl), for what the feedback forms are told (I-139), and
         // os_key_repeat.dart GNOME's gio, for the pace a key held repeats at
-        // (a-held-flip-key-steps-once-on-the-ipad-Q1).
+        // (a-held-flip-key-steps-once-on-the-ipad-Q1), and
+        // windows_clipboard.dart kernel32 again, for the heap a picture
+        // on the clipboard is held in (a-picture-copied-elsewhere-pastes-
+        // into-the-canvas).
         if (name == 'windows_user32.dart' ||
             name == 'device_battery.dart' ||
             name == 'device_description.dart' ||
-            name == 'os_key_repeat.dart') {
+            name == 'os_key_repeat.dart' ||
+            name == 'windows_clipboard.dart') {
           continue;
         }
         final source = file.readAsStringSync();

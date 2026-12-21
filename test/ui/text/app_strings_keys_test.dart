@@ -244,6 +244,7 @@ void main() {
     'closeProjectTitle': (s) => s.closeProjectTitle,
     'untitledProjectTab': (s) => s.untitledProjectTab,
     'fileOpenInAnotherTab': (s) => s.fileOpenInAnotherTab,
+    'clipboardName': (s) => s.clipboardName,
     'openNewerFormat': (s) => s.openNewerFormat,
     'openedNewerFormat': (s) => s.openedNewerFormat,
     'closeProjectBody': (s) => s.closeProjectBody,

@@ -1525,7 +1525,15 @@ void main() {
   /// over master (`2d24278c8`) names those two added and nothing
   /// gone. ⛔Not bundled to fit: what did travel together is one value now
   /// (the cut a camerawork is read for, a cut on its track's row).
-  const wideSignatures = 493;
+  ///
+  /// 493 → 494 on 2026-12-21, one named (a-picture-copied-elsewhere-pastes-
+  /// into-the-canvas): `ColourEditRows._behindTheWaitWindow` (five) took
+  /// `outside` — a paste of the picture copied in another program has
+  /// nothing to lay till that is read, so it waits for all of what is ahead,
+  /// where the other rows wait by the blocks they land on.
+  /// 🔬`clean_code_diff` over master (`7c14b9f39`) names that one added
+  /// and nothing gone.
+  const wideSignatures = 494;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took

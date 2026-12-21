@@ -25,7 +25,7 @@ import '../../services/media/viewer_document.dart' show cropStraightRgba;
 /// waits on, and Dart has no picture to hand it there without stopping the
 /// app.
 class OutgoingPicture {
-  ({int change, Future<BrushStampImage?> Function() picture})? _copied;
+  _Copy? _copied;
 
   /// One goes out at a time: a copy taken while the one before it is on its
   /// way out goes after it, and stays there.
@@ -36,7 +36,7 @@ class OutgoingPicture {
   void copied(Future<BrushStampImage?> Function()? picture) =>
       _copied = picture == null
       ? null
-      : (change: OsClipboard.here.change, picture: picture);
+      : _Copy(OsClipboard.here.change, picture);
 
   /// Puts the last copy's picture on the OS's clipboard — once, and not
   /// where something was copied elsewhere after it: whichever came last is
@@ -59,6 +59,16 @@ class OutgoingPicture {
       _copied = null;
     }
   });
+}
+
+/// A copy the app took: the OS clipboard's number then, and what makes its
+/// picture. ⛔Not a record: whether the last one is still this one is a
+/// question of identity, and a record has none to ask (AOT).
+final class _Copy {
+  _Copy(this.change, this.picture);
+
+  final int change;
+  final Future<BrushStampImage?> Function() picture;
 }
 
 /// [stamp]'s picture cut to its ink — null where it has none.
