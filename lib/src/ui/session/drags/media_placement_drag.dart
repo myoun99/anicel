@@ -12,6 +12,7 @@ import '../../../models/layer.dart';
 import '../../../models/layer_id.dart';
 import '../../../models/layer_kind.dart';
 import '../../../models/media_asset.dart';
+import '../../../models/revise_letters.dart';
 import '../../../models/movie_clock.dart' show ProjectClock;
 import '../../../models/timeline_coverage.dart'
     show TimelineDrawingBlock, drawingBlocks;
@@ -60,6 +61,7 @@ class MediaPlacementDrag {
     required MediaFacts? Function(String path) factsOf,
     required Layer? Function(LayerId layerId) seRowFor,
     required TrackSeWindow Function() seWindow,
+    required ReviseLetters Function() letters,
   }) : _preview = preview,
        _layerById = layerById,
        _cutFrameCount = cutFrameCount,
@@ -69,7 +71,8 @@ class MediaPlacementDrag {
        _clock = clock,
        _factsOf = factsOf,
        _seRowFor = seRowFor,
-       _seWindow = seWindow;
+       _seWindow = seWindow,
+       _letters = letters;
 
   final ValueNotifier<TimelineDragPreview?> _preview;
   final Layer? Function(LayerId layerId) _layerById;
@@ -95,6 +98,9 @@ class MediaPlacementDrag {
   /// is not in it.
   final Layer? Function(LayerId layerId) _seRowFor;
   final TrackSeWindow Function() _seWindow;
+
+  /// The letters the work reads a correction in a file's name by.
+  final ReviseLetters Function() _letters;
 
   /// The files at [paths] stand over [layerId]'s frame area at [frameIndex]:
   /// draw what letting go there would make — the files one after another,
@@ -293,7 +299,9 @@ class MediaPlacementDrag {
       mark: labelOfPickedPicture(
         mediaFileName(path),
         folderName: SessionScratch.personsFolderOf(path),
+        letters: _letters(),
       ),
+      letters: _letters(),
     ).row;
     return placesAStill(count, kind, ontoFrames: false)
         ? Layer(

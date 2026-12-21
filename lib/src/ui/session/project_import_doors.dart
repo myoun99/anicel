@@ -363,6 +363,7 @@ class ProjectImportDoors {
       name: arrival.displayName,
       pictures: allFrames.length,
       mark: mark,
+      letters: _project.repository.requireProject().labelWords.letters,
     );
     final Layer layer;
     final List<PlannedCelBake> bakes;

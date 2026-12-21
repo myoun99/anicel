@@ -1153,6 +1153,7 @@ extension _NamingRunFiles on _NamingRun {
       filed: filed,
       celName: celName,
       naming: namer.naming,
+      letters: project.labelWords.letters,
     ),
   );
 }
@@ -1414,13 +1415,15 @@ typedef CelFiledAs = ({
 ///
 /// The suffix is what was typed, or — where the naming asks the labels for
 /// it ([ExportCelSuffix.label]) — the letters of whose correction the cel's
-/// picture is by its label ([CelFiledAs.correctedBy]): `A1e`.
+/// picture is by its label ([CelFiledAs.correctedBy]): `A1e` — in the
+/// work's [letters], the same table its pictures are read back by.
 String celGroupFileBase({
   required String projectName,
   required String cutName,
   required CelFiledAs filed,
   required String celName,
   required ExportCelNaming naming,
+  required ReviseLetters letters,
 }) {
   final joined = StringBuffer(naming.prefixOf(filed.kind));
   if (naming.includeProjectName) {
@@ -1445,9 +1448,7 @@ String celGroupFileBase({
   }
   joined.write(switch (naming.suffixFrom) {
     ExportCelSuffix.custom => naming.suffix,
-    ExportCelSuffix.label => ReviseLetters.standard.of(
-      filed.correctedBy,
-    ),
+    ExportCelSuffix.label => letters.of(filed.correctedBy),
   });
   return joined.toString();
 }

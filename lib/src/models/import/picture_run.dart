@@ -4,6 +4,7 @@ import '../canvas_size.dart';
 import '../layer_mark.dart';
 import '../leading_zeros.dart';
 import '../media_asset.dart';
+import '../revise_letters.dart';
 import 'cut_folder_parse.dart' show suffixWithoutCorrection;
 
 /// THE PICTURES A PICKED ONE COMES IN WITH — its NUMBERED RUN, one layer's
@@ -81,6 +82,7 @@ PictureNames pictureNamesOf(
   String name, {
   required String? folderName,
   required LayerMark mark,
+  required ReviseLetters letters,
 }) {
   final read = _readName(name);
   if (read == null) {
@@ -89,7 +91,7 @@ PictureNames pictureNamesOf(
   final (:before, :digits, :after) = read;
   final unlabelled = mark.revise == null
       ? null
-      : suffixWithoutCorrection(after);
+      : suffixWithoutCorrection(after, letters);
   final around = _trimmed('$before${unlabelled ?? after}');
   return (
     row: around.isNotEmpty ? around : (folderName ?? name),

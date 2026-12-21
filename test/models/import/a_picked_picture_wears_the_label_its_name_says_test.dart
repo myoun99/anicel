@@ -4,6 +4,7 @@ import 'package:anicel/src/models/import/cut_folder_parse.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/revise_letters.dart';
 
 /// 🗣️H96 (유저 2026-11-26): 「s를 작감으로 한다던가 우리가 알아낸 규칙으로
 /// 기본값 지정시켜주도록. 생 기본은 라벨없음 그대로」 — a picked picture's
@@ -11,7 +12,11 @@ import 'package:anicel/src/models/layer_process.dart';
 /// neither says anything.
 void main() {
   LayerMark labelOf(String file, String folder) =>
-      labelOfPickedPicture(file, folderName: folder);
+      labelOfPickedPicture(
+        file,
+        folderName: folder,
+        letters: ReviseLetters.standard,
+      );
 
   test('a cel of a 원화 folder is 원화 소재, and its s is 원화 작감', () {
     expect(
@@ -56,7 +61,12 @@ void main() {
       'nothing speaks, as a new animation row is born; its folder and its '
       'letters still speak first', () {
     LayerMark inARun(String file, String folder) =>
-        labelOfPickedPicture(file, folderName: folder, inARun: true);
+        labelOfPickedPicture(
+          file,
+          folderName: folder,
+          letters: ReviseLetters.standard,
+          inARun: true,
+        );
     const born = LayerMark(process: LayerProcess.layout);
     expect(LayerMark.bornOfKind(LayerKind.animation), born);
 

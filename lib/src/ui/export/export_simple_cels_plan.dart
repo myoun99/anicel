@@ -90,6 +90,7 @@ List<ExportSimpleCel> buildExportSimpleCelsPlan({
                   ),
                   celName: celName,
                   naming: naming,
+                  letters: project.labelWords.letters,
                 ),
               ),
             ),

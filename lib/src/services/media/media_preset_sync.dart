@@ -11,6 +11,7 @@ import '../../models/media_reference.dart';
 import '../../models/movie_cel.dart' show isMovieReference;
 import '../../models/project.dart';
 import '../../models/property_track.dart';
+import '../../models/revise_letters.dart';
 import '../../models/se_take_placement.dart' show placedSoundBlockOf;
 import '../../models/timeline_exposure.dart';
 import '../import/placed_names.dart';
@@ -71,6 +72,7 @@ MediaSyncPreset syncPresetOf(
   MediaAsset entry, {
   required int? length,
   LayerMark mark = LayerMark.none,
+  ReviseLetters letters = ReviseLetters.standard,
 }) {
   final block = placedSoundBlockOf(entry, named: entry.name);
   final kept = length == null || length < 1
@@ -86,6 +88,7 @@ MediaSyncPreset syncPresetOf(
       name: entry.name,
       pictures: entry.pictures,
       mark: mark,
+      letters: letters,
     ).row,
     nameTag: block.seName,
     words: block.words,
@@ -274,7 +277,12 @@ MediaSyncPlace? _rowPlaceOf(
   if (reference == null) {
     return null;
   }
-  final placed = syncPresetOf(entry, length: length, mark: row.mark);
+  final placed = syncPresetOf(
+    entry,
+    length: length,
+    mark: row.mark,
+    letters: project.labelWords.letters,
+  );
   final movie = isMovieReference(row);
   return MediaSyncPlace(
     use: use,

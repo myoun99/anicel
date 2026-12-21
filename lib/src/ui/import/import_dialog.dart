@@ -25,6 +25,7 @@ import '../../models/layer_kind_choices.dart'
     show layerKindHolding, layerKindHolds;
 import '../../models/layer_mark.dart' show LayerMark;
 import '../../models/media_asset.dart';
+import '../../models/revise_letters.dart';
 import '../../models/movie_clock.dart'
     show ProjectClock, clockPulledBy, framePullOf, movieClockFor;
 import '../../models/project_frame_rate.dart';
@@ -724,6 +725,7 @@ class _ImportDialogState extends State<ImportDialog> {
       mark: labelOfPickedPicture(
         mediaFileName(path),
         folderName: SessionScratch.personsFolderOf(path),
+        letters: _letters,
         // By its names: whether it is placed is the seed's own answer. A
         // picture set apart from its run is a picture of its own.
         inARun:
@@ -878,9 +880,14 @@ class _ImportDialogState extends State<ImportDialog> {
       mediaFileNameParts(path).name,
       folderName: SessionScratch.personsFolderOf(path),
       mark: LayerMark.none,
+      letters: _letters,
     ).row,
     pictures,
   );
+
+  /// The letters the work these files come into reads a correction by.
+  ReviseLetters get _letters =>
+      widget.session.projectSettings.labelWords.letters;
 
   /// The run [path] is part of by the names around its number, as far as
   /// its pictures' sizes hold ([sameSizeRunOf]).
@@ -2408,6 +2415,7 @@ class _ImportDialogState extends State<ImportDialog> {
         mediaFileNameParts(path).name,
         folderName: SessionScratch.personsFolderOf(path),
         mark: into.settings.mark,
+        letters: into.session.projectSettings.labelWords.letters,
       ).row,
       settings: into.settings,
       spot: into.spot,

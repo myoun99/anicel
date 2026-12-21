@@ -1,7 +1,13 @@
+import 'package:anicel/src/models/export_cel_naming.dart';
+import 'package:anicel/src/models/export_spec.dart' show ExportCelKind;
 import 'package:anicel/src/models/import/cut_folder_parse.dart';
+import 'package:anicel/src/models/import/picture_run.dart';
+import 'package:anicel/src/models/label_words.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/revise_letters.dart';
+import 'package:anicel/src/ui/export/export_cel_group_plan.dart'
+    show celGroupFileBase;
 import 'package:flutter_test/flutter_test.dart';
 
 /// ONE TABLE OF LETTERS, READ BOTH WAYS ([ReviseLetters]): a cel that goes
@@ -23,7 +29,11 @@ void main() {
       expect(own, isNotEmpty, reason: revise.jsonValue);
       for (final name in ['A1$own.png', 'A1_$own.png', 'a12$own.png']) {
         expect(
-          labelOfPickedPicture(name, folderName: 'csm_13_074_gen'),
+          labelOfPickedPicture(
+            name,
+            folderName: 'csm_13_074_gen',
+            letters: letters,
+          ),
           LayerMark(process: LayerProcess.key, revise: revise),
           reason: name,
         );
@@ -51,5 +61,61 @@ void main() {
     expect(own, read());
     expect(own.hashCode, read().hashCode);
     expect(own, isNot(letters));
+  });
+
+  test('🎯letters a work sets its own (each-labels-short-form-and-suffix-'
+      'are-set-from-its-list) are what its pictures go out under, and what '
+      'they come in by — wearing the label, and the row\'s name without '
+      'them', () {
+    final work = LabelWords.none
+        .withSuffix(LayerRevise.direction, 'en')
+        .letters;
+    final name = celGroupFileBase(
+      projectName: 'p',
+      cutName: 'c',
+      filed: (
+        kind: ExportCelKind.cel,
+        label: 'A',
+        correctedBy: LayerRevise.direction,
+      ),
+      celName: '1',
+      naming: const ExportCelNaming(suffixFrom: ExportCelSuffix.label),
+      letters: work,
+    );
+    expect(name, 'A1en');
+    expect(
+      labelOfPickedPicture(
+        '$name.png',
+        folderName: 'csm_13_074_gen',
+        letters: work,
+      ),
+      const LayerMark(process: LayerProcess.key, revise: LayerRevise.direction),
+    );
+    expect(
+      pictureNamesOf(
+        name,
+        folderName: null,
+        mark: const LayerMark(
+          process: LayerProcess.key,
+          revise: LayerRevise.direction,
+        ),
+        letters: work,
+      ).row,
+      'A',
+    );
+    expect(
+      labelOfPickedPicture(
+        '$name.png',
+        folderName: 'csm_13_074_gen',
+        letters: letters,
+      ),
+      isNot(
+        const LayerMark(
+          process: LayerProcess.key,
+          revise: LayerRevise.direction,
+        ),
+      ),
+      reason: '⛔premise: the trade does not read en as 연출',
+    );
   });
 }

@@ -1,6 +1,7 @@
 import '../../models/import/picture_run.dart';
 import '../../models/layer_mark.dart';
 import '../../models/media_asset.dart';
+import '../../models/revise_letters.dart';
 import '../persistence/session_scratch.dart';
 
 /// What a placement of the file at [path], called [name], names: the row it
@@ -17,6 +18,7 @@ PictureNames placedNamesOf(
   required String name,
   required int? pictures,
   required LayerMark mark,
+  required ReviseLetters letters,
 }) =>
     mediaAssetKindForPath(path) == MediaAssetKind.image &&
         (pictures ?? 1) == 1
@@ -24,5 +26,6 @@ PictureNames placedNamesOf(
         name,
         folderName: SessionScratch.personsFolderOf(path),
         mark: mark,
+        letters: letters,
       )
     : (row: name, frame: null);

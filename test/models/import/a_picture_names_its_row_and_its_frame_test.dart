@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/import/picture_run.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/revise_letters.dart';
 
 /// 🗣️유저 2026-12-20: 「B1.png라는 이름이면 B1이라는 레이어가 되는거같은데,
 /// 숫자면 우리 규칙대로 프레임이름을 변경해야지. 레이어이름 B 프레임이름 1
@@ -13,7 +14,12 @@ void main() {
     String? folder = 'walk',
     LayerMark mark = LayerMark.none,
   }) {
-    final names = pictureNamesOf(name, folderName: folder, mark: mark);
+    final names = pictureNamesOf(
+      name,
+      folderName: folder,
+      mark: mark,
+      letters: ReviseLetters.standard,
+    );
     return (names.row, names.frame);
   }
 

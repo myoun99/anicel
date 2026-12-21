@@ -3064,6 +3064,7 @@ class EditorSessionManager extends ChangeNotifier
     // cut — never finds one. These are the doors `landSound` itself uses.
     seRowFor: trackSeGlobalLayerById,
     seWindow: () => trackSe.trackSeWindow,
+    letters: () => projectSettings.labelWords.letters,
   );
 
   /// Where files being dragged stand on a row — the answer the silhouette
