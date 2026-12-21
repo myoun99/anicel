@@ -120,7 +120,9 @@ void main() {
       final left = layout.halfLeft(0, half) + layout.columnLeftInHalf(column);
       if (at.dx >= left - 0.5 &&
           at.dx <= left + width + 0.5 &&
-          at.dy >= layout.halfRowsTop(0)) {
+          at.dy >= layout.halfRowsTop(0) &&
+          at.dy <
+              layout.halfRowsTop(0) + sheet.halfFrameCount * rowHeight) {
         return cutStart +
             half * sheet.halfFrameCount +
             (at.dy - layout.halfRowsTop(0)) / rowHeight;
@@ -292,7 +294,8 @@ void main() {
         ],
       ).writing,
       [for (final at in [16, 24, 28]) closeTo(at + 16 + 0.5, 0.02)],
-      reason: 'none to the four rows before the cut, its first eight to two',
+      reason: 'the first page: none to the four rows before the cut, its '
+          'first eight to two',
     );
   });
 
