@@ -10,7 +10,7 @@ import '../../models/camera_pose.dart';
 import '../../models/camera_work_marks.dart' show CameraMarkSizes;
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
-import '../../models/cel_number_letters.dart' show celNumberText;
+import '../../models/cel_number_letters.dart' show celNumberWriting;
 import '../../models/cut.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/project.dart';
@@ -1133,11 +1133,7 @@ class ExportFrameRenderer {
               placement: drawing.render.placement,
               effects: paint.effects,
             ),
-            text: celNumberText(
-              rowName: layer.name,
-              drawing: frame,
-              kind: layer.kind,
-            ),
+            writingOf: () => celNumberWriting(row: layer, drawing: frame),
             paper: cut.canvasSize,
             // By itself in its picture: the file clips the picture, not a
             // node — but its matte cuts it here, letters and all.
@@ -2314,11 +2310,7 @@ class ExportFrameRenderer {
   }) => celNumberedRow(
     paint: paint,
     rowOf: (paint) => (row: row, paint: paint),
-    text: celNumberText(
-      rowName: row.layer.name,
-      drawing: row.frame,
-      kind: row.layer.kind,
-    ),
+    writingOf: () => celNumberWriting(row: row.layer, drawing: row.frame),
     paper: row.cut.canvasSize,
     asOnePicture: asOnePicture,
   );

@@ -1,4 +1,5 @@
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -41,7 +42,10 @@ import 'package:anicel/src/ui/export/export_cel_group_plan.dart';
 import 'package:anicel/src/ui/export/export_frame_renderer.dart';
 import 'package:anicel/src/ui/export/export_plan.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
-import 'package:anicel/src/ui/text/cel_number_paint.dart' show celNumberExtent;
+import 'package:anicel/src/ui/text/canvas_letter_shapes.dart'
+    show CanvasLetterContours;
+import 'package:anicel/src/ui/text/cel_number_paint.dart'
+    show celNumberExtent, celNumberShapes;
 
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/placement_reading.dart';
@@ -131,6 +135,7 @@ void main() {
     Future<Uint8List> painted(
       WidgetTester tester, {
       LayerPlacement? placement,
+      CelNumberLetters? ringed,
     }) async {
       final row = CompositeLeaf<CanvasStackRow>(
         CanvasActiveLayerRow(opacity: 1, placement: placement),
@@ -149,7 +154,7 @@ void main() {
                     CompositeGroup(
                       children: [
                         row,
-                        CompositeCelNumber(on: row, letters: letters),
+                        CompositeCelNumber(on: row, letters: ringed ?? letters),
                       ],
                       opacity: 1,
                       blendMode: LayerBlendMode.normal,
@@ -216,6 +221,42 @@ void main() {
         canvas.width,
       ).middle;
       expect((there.x - rest.middle.x, there.y - rest.middle.y), (60, 30));
+    });
+
+    testWidgets('🗣️F-735: the number\'s head ring is drawn round it — its '
+        'line inked, what it closes round not', (tester) async {
+      for (final mark in InbetweenMark.values) {
+        final ringed = CelNumberLetters(
+          text: 'A1',
+          color: 0xFFFF0000,
+          center: CanvasPoint(x: 160, y: 120),
+          scale: CanvasPoint(x: 1, y: 1),
+          ring: (mark: mark, start: 1, end: 2),
+        );
+        final (:layers, :stand) = celNumberShapes(ringed)!;
+        final [shape as CanvasLetterContours] = layers.first.shapes;
+        final [outside, inside] = shape.contours;
+        final rgba = await painted(tester, ringed: ringed);
+        bool inkedAt(Offset at) {
+          final x = (at.dx + stand[4]).floor();
+          final y = (at.dy + stand[5]).floor();
+          final pixel = (y * canvas.width + x) * 4;
+          return rgba[pixel + 3] > 127 && rgba[pixel] > 127;
+        }
+
+        // Its foot — where no letter stands — down the ring's middle.
+        double foot(List<Offset> contour) =>
+            contour.map((corner) => corner.dy).reduce(math.max);
+        final middle =
+            (outside.map((corner) => corner.dx).reduce(math.min) +
+                outside.map((corner) => corner.dx).reduce(math.max)) /
+            2;
+        final (low, high) = (foot(outside), foot(inside));
+        expect(low - high, greaterThan(2), reason: '⛔premise: a line to hit');
+        expect(inkedAt(Offset(middle, (low + high) / 2)), isTrue);
+        expect(inkedAt(Offset(middle, high - 2)), isFalse, reason: '$mark');
+        expect(inkedAt(Offset(middle, low + 2)), isFalse, reason: '$mark');
+      }
     });
   });
 

@@ -1182,19 +1182,8 @@ class _LayerCellsPass {
   /// TIMELINE keeps the authored position untouched).
   final mergedBlockStarts = <int>{};
 
-  /// The 止め condition (UI-R11 #15): the layer DISPLAYS as one cel held
-  /// from row 1 — a single authored block whose visual start is frame 0
-  /// (its own start, or a front-hold lead-in reaching 0).
-  late final bool singleCelDisplay = () {
-    var authoredBlockCount = 0;
-    for (final entry in entries) {
-      if (!entry.value.ghost) {
-        authoredBlockCount += 1;
-      }
-    }
-    final displaysFromRowZero = entries.isNotEmpty && entries.first.key == 0;
-    return authoredBlockCount == 1 && displaysFromRowZero;
-  }();
+  /// The 止め condition (UI-R11 #15, [laneIsWrittenHeld]).
+  late final bool writtenHeld = laneIsWrittenHeld(entries);
 
   /// Every entry in row order: a ghost chain prints as one shape, a
   /// merged block prints nothing of its own, an authored block prints its
@@ -1266,7 +1255,7 @@ class _LayerCellsPass {
           chainEndExclusive: chainEndExclusive,
           rowsEnd: rowsEnd,
         );
-      } else if (singleCelDisplay && !dataSheet) {
+      } else if (writtenHeld && !dataSheet) {
         _writeHoldWord(rowsEnd: rowsEnd);
       } else {
         // 🗣️F-647 ③ (유저 2026-12-04): the NOTATION sheet held a layer's

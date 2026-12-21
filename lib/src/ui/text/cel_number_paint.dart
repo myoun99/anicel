@@ -8,6 +8,9 @@ import '../../models/canvas_size.dart';
 import '../../models/cel_number_letters.dart';
 import '../../models/text_cel_style.dart';
 import '../canvas/display_resample.dart' show wholeLevelPixelsOutward;
+import '../timeline/head_ring.dart'
+    show headRingBoxScaledTo, headRingContours, headRingLineFor, headRingWordAt;
+import '../timesheet/timesheet_words_in.dart';
 import 'canvas_letter_shapes.dart';
 import 'text_cel_render.dart';
 
@@ -41,49 +44,167 @@ import 'text_cel_render.dart';
   if (celNumberExtent(letters).isEmpty) {
     return null;
   }
-  final layout = _layoutOf(letters);
-  final stand = _standOf(letters, layout).storage;
+  final laid = _laidOf(letters);
+  final stand = _standOf(letters, laid).storage;
   return (
-    layers: layout.shapes,
+    layers: laid.shapes,
     stand: [stand[0], stand[1], stand[4], stand[5], stand[12], stand[13]],
   );
 }
 
+/// What [letters] say: their text, and after it the sheet's hold word in
+/// their notation ([CelNumberLetters.holdIn], F-735) — the word the sheet
+/// prints there ([timesheetWordsIn]).
+String celNumberSays(CelNumberLetters letters) => switch (letters.holdIn) {
+  final notation? => '${letters.text}${timesheetWordsIn(notation).hold}',
+  null => letters.text,
+};
+
 /// The rect of the row's paper [letters] may paint, on whole pixels — the
 /// plate they are drawn from, and what a buffer that holds them must cover.
 ui.Rect celNumberExtent(CelNumberLetters letters) => wholeLevelPixelsOutward(
-  _onThePaper(letters, (layout) => layout.paintBounds),
+  _onThePaper(letters, (laid) => laid.paintBounds),
   0,
 );
 
 /// The box of [letters]' ink on the row's paper, where they stand — what
 /// the canvas's box frames them by (F-477), as a row's box frames its ink.
 ui.Rect celNumberBox(CelNumberLetters letters) =>
-    _onThePaper(letters, (layout) => layout.inkBounds);
+    _onThePaper(letters, (laid) => laid.inkBounds);
 
 /// [rectOf] [letters]' layout, on the row's paper where they stand.
 ui.Rect _onThePaper(
   CelNumberLetters letters,
-  ui.Rect Function(TextCelLayout layout) rectOf,
+  ui.Rect Function(_Laid laid) rectOf,
 ) {
-  final layout = _layoutOf(letters);
-  return MatrixUtils.transformRect(_standOf(letters, layout), rectOf(layout));
+  final laid = _laidOf(letters);
+  return MatrixUtils.transformRect(_standOf(letters, laid), rectOf(laid));
 }
 
-/// The layout [letters] are drawn and measured by ([_layoutOf]).
+/// The layout of what [letters] say, whole ([_layoutOf]).
 @visibleForTesting
 TextCelLayout celNumberLayoutOf(CelNumberLetters letters) =>
-    _layoutOf(letters);
+    _layoutOf(celNumberSays(letters), letters.color);
 
-/// [letters] laid out with their anchor at the origin — once for each text
-/// and colour ([textCelLaidOut]): where they stand and how large is
-/// [_standOf]'s, not the layout's, so the buffer's bounds
+/// [letters] laid with their anchor at the origin: the shapes they cover,
+/// their ink's box and where they may paint.
+typedef _Laid = ({
+  List<CanvasLetterShapes> shapes,
+  ui.Rect inkBounds,
+  ui.Rect paintBounds,
+});
+
+/// [letters] laid ([_Laid]): what they say as one layout ([_layoutOf]) —
+/// or, where their drawing's number wears its head ring (I-185, F-735),
+/// the words before it, the number and the words after it each laid so,
+/// one after the other, the ring under the number and room made for it as
+/// a word in its ring takes on the timeline ([headRingBoxScaledTo]).
+_Laid _laidOf(CelNumberLetters letters) {
+  final says = celNumberSays(letters);
+  final ring = letters.ring;
+  if (ring == null) {
+    final whole = _layoutOf(says, letters.color);
+    return (
+      shapes: whole.shapes,
+      inkBounds: whole.inkBounds,
+      paintBounds: whole.paintBounds,
+    );
+  }
+  final number = _layoutOf(says.substring(ring.start, ring.end), letters.color);
+  final word = number.wordBox;
+  final box = headRingBoxScaledTo(word.size);
+  final inBox = headRingWordAt(box, word.size);
+  // Each piece, and its shift along the line: a piece's text box laid on
+  // from [reach], where the one before it ends.
+  final pieces = <(TextCelLayout, double)>[];
+  var reach = 0.0;
+  void lay(TextCelLayout piece) {
+    pieces.add((piece, reach - piece.topLeft.dx));
+    reach += piece.textSize.width;
+  }
+  if (ring.start > 0) {
+    lay(_layoutOf(says.substring(0, ring.start), letters.color));
+  }
+  final ringBox = ui.Offset(reach, word.top - inBox.dy) & box;
+  pieces.add((number, reach + inBox.dx - word.left));
+  reach += box.width;
+  if (ring.end < says.length) {
+    lay(_layoutOf(says.substring(ring.end), letters.color));
+  }
+  var inkBounds = ringBox;
+  var paintBounds = ringBox;
+  for (final (piece, dx) in pieces) {
+    final along = ui.Offset(dx, 0);
+    inkBounds = inkBounds.expandToInclude(piece.inkBounds.shift(along));
+    paintBounds = paintBounds.expandToInclude(piece.paintBounds.shift(along));
+  }
+  final layers = [
+    for (final (piece, dx) in pieces)
+      [for (final layer in piece.shapes) _shifted(layer, dx)],
+  ];
+  return (
+    shapes: [
+      // Under the letters: 🗣️유저 2026-12-08 「글자가 우선이니까 도형은
+      // 아래」 (head_ring.dart) — in their ink, cut as their fill is.
+      (
+        argb: letters.color,
+        hard: layers.first.last.hard,
+        outline: 0,
+        shapes: [
+          CanvasLetterContours(
+            headRingContours(ring.mark, ringBox, headRingLineFor(word.height)),
+          ),
+        ],
+      ),
+      for (var at = 0; at < layers.first.length; at += 1)
+        (
+          argb: layers.first[at].argb,
+          hard: layers.first[at].hard,
+          outline: layers.first[at].outline,
+          shapes: [for (final piece in layers) ...piece[at].shapes],
+        ),
+    ],
+    inkBounds: inkBounds,
+    paintBounds: paintBounds,
+  );
+}
+
+/// [layer] moved [dx] along its line.
+CanvasLetterShapes _shifted(CanvasLetterShapes layer, double dx) => (
+  argb: layer.argb,
+  hard: layer.hard,
+  outline: layer.outline,
+  shapes: [
+    for (final shape in layer.shapes)
+      switch (shape) {
+        CanvasLetterClusters(:final letters, :final size, :final clusters) =>
+          CanvasLetterClusters(
+            letters: letters,
+            size: size,
+            clusters: [
+              for (final (:text, :left, :baseline) in clusters)
+                (text: text, left: left + dx, baseline: baseline),
+            ],
+          ),
+        CanvasLetterRect(:final rect) =>
+          CanvasLetterRect(rect.shift(ui.Offset(dx, 0))),
+        CanvasLetterContours(:final contours) => CanvasLetterContours([
+          for (final contour in contours)
+            [for (final corner in contour) corner + ui.Offset(dx, 0)],
+        ]),
+      },
+  ],
+);
+
+/// [text] in [color] laid out with its anchor at the origin — once for
+/// each text and colour ([textCelLaidOut]): where it stands and how large
+/// is [_standOf]'s, not the layout's, so the buffer's bounds
 /// ([celNumberExtent]) and the letters themselves ask the one layout
 /// wherever a stroke's step is.
-TextCelLayout _layoutOf(CelNumberLetters letters) => textCelLaidOut(
+TextCelLayout _layoutOf(String text, int color) => textCelLaidOut(
   content: TextCelContent(
-    text: letters.text,
-    style: TextCelStyle(color: letters.color),
+    text: text,
+    style: TextCelStyle(color: color),
     position: ui.Offset.zero,
   ),
   // ⚠️Read only where a content stands nowhere, and this one stands at the
@@ -91,10 +212,10 @@ TextCelLayout _layoutOf(CelNumberLetters letters) => textCelLaidOut(
   canvas: const CanvasSize(width: 0, height: 0),
 );
 
-/// Where [layout] stands on the row's paper: its box's middle moved onto
+/// Where [laid] stands on the row's paper: its box's middle moved onto
 /// [CelNumberLetters.center], scaled about it.
-Matrix4 _standOf(CelNumberLetters letters, TextCelLayout layout) {
-  final middle = layout.inkBounds.center;
+Matrix4 _standOf(CelNumberLetters letters, _Laid laid) {
+  final middle = laid.inkBounds.center;
   return Matrix4.translationValues(letters.center.x, letters.center.y, 0)
     ..scaleByDouble(letters.scale.x, letters.scale.y, 1, 1)
     ..translateByDouble(-middle.dx, -middle.dy, 0, 1);

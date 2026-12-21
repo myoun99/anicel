@@ -48,6 +48,16 @@ final class CanvasLetterRect extends CanvasLetterShape {
   final ui.Rect rect;
 }
 
+/// A shape the letters wear round them, as closed polygons covered by
+/// their winding: a contour run as a box's is covered, one run the other
+/// way inside it a hole — a cel number's head ring (F-735,
+/// `headRingContours`).
+final class CanvasLetterContours extends CanvasLetterShape {
+  const CanvasLetterContours(this.contours);
+
+  final List<List<ui.Offset>> contours;
+}
+
 typedef CanvasLetterCluster = ({String text, double left, double baseline});
 
 /// Where [painter] set each grapheme cluster of its letters, a line's

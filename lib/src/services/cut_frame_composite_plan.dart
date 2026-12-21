@@ -1931,11 +1931,18 @@ List<CompositeNode<CutFrameCompositeRow>> filmTreeOf(
   Cut cut,
   int frameIndex,
 ) {
-  if (!identical(_filmTrees.cut, cut)) {
+  // What a row's cel number reads as it writes (F-735): picked anew, no row
+  // laid with the old is carried.
+  final reads = celNumberReadsNow();
+  if (!identical(_filmTrees.cut, cut) || _filmTrees.reads != reads) {
     _filmTrees = (
       cut: cut,
+      reads: reads,
       trees: {},
-      rows: _FilmRows(cut, carried: _filmTrees.rows),
+      rows: _FilmRows(
+        cut,
+        carried: _filmTrees.reads == reads ? _filmTrees.rows : null,
+      ),
     );
   }
   final rows = _filmTrees.rows!;
@@ -1951,10 +1958,11 @@ List<CompositeNode<CutFrameCompositeRow>> filmTreeOf(
 
 ({
   Cut? cut,
+  Object? reads,
   Map<int, List<CompositeNode<CutFrameCompositeRow>>> trees,
   _FilmRows? rows,
 })
-_filmTrees = (cut: null, trees: {}, rows: null);
+_filmTrees = (cut: null, reads: null, trees: {}, rows: null);
 
 /// Every cel [tree] draws, what its chains and mattes read among them
 /// ([preorderNodes]).
@@ -2193,8 +2201,8 @@ List<CompositeNode<CutFrameCompositeRow>> _rowNodes(
     },
   ),
   rowOf: row.withPaint,
-  text: celNumberText(
-    rowName: layer.name,
+  writingOf: () => celNumberWriting(
+    row: layer,
     drawing: switch (row) {
       CutFrameCompositeEntry(:final frame) => frame,
       // Drawn on where nothing is exposed yet: the drawing the pen
@@ -2203,7 +2211,6 @@ List<CompositeNode<CutFrameCompositeRow>> _rowNodes(
       // The drawing it ghosts, as the screen names it at its frame.
       CutFrameCompositeGhost(:final frameId) => layer.frameById(frameId),
     },
-    kind: layer.kind,
   ),
   paper: cut.canvasSize,
   asOnePicture: asOnePicture,

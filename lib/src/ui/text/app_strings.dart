@@ -19,8 +19,8 @@ import '../audio/sound_cannot_play.dart' show SoundCannotPlay;
 /// The session restores and persists this; it is never disposed, because
 /// it outlives any one session (tests build several).
 abstract final class AppText {
-  static final ValueNotifier<AppLanguageSettings> settings =
-      ValueNotifier<AppLanguageSettings>(const AppLanguageSettings());
+  static ValueNotifier<AppLanguageSettings> get settings =>
+      AppLanguageSettings.settings;
 
   /// The PROGRAM-language table, read at call time.
   static AppStrings get strings =>

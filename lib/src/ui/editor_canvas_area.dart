@@ -6,10 +6,11 @@ import 'package:flutter/material.dart';
 
 import '../models/app_camera_look_settings.dart';
 import '../models/app_frame_grid_settings.dart';
+import '../models/app_language.dart' show AppLanguageSettings;
 import '../models/attached_layer_resolve.dart'
     show attachRowWearsBaseComposite;
 import '../models/brush_frame_key.dart';
-import '../models/cel_number_letters.dart' show celNumberText;
+import '../models/cel_number_letters.dart' show celNumberWriting;
 import '../models/layer_effect.dart';
 import '../services/cel_numbered_row.dart' show celNumberLettersOf;
 import 'text/cel_number_paint.dart' show celNumberBox;
@@ -717,9 +718,11 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         widget.cameraViewEnabled,
         widget.cameraDimOpacity,
         ?widget.expandedLaneLayerIds,
-        // The mark an unnamed drawing's cel number writes (F-489): the
-        // letters ride the editing stack, which a pick does not notify.
+        // The mark an unnamed drawing's cel number writes (F-489), and the
+        // notation its hold word is in (F-735): the letters ride the
+        // editing stack, which a pick does not notify.
         AppFrameGridSettings.settings,
+        AppLanguageSettings.settings,
         // How a run seen through the camera view lands (F-652-Q2): the
         // camera shot reads it as the canvas builds.
         AppCameraLookSettings.settings,
@@ -1611,11 +1614,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     final session = frame.session;
     final letters = celNumberLettersOf(
       number,
-      text: celNumberText(
-        rowName: row.name,
-        drawing: session.selectedFrame,
-        kind: row.kind,
-      ),
+      writing: celNumberWriting(row: row, drawing: session.selectedFrame),
       paper: canvasSize,
     );
     final stand = effectStandPose(number.stand!, canvasSize);

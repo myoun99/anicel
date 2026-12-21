@@ -1127,6 +1127,56 @@ bool laneHoldsOnePictureAtMost(Layer layer) {
   return true;
 }
 
+/// Whether the sheet writes a lane of [entries] — its exposures in frame
+/// order — 止め (UI-R11 #15): it DISPLAYS as one cel held from its first
+/// frame — a single authored block whose visual start is frame 0 (its own
+/// start, or a front-hold lead-in reaching 0) — and its end hold holds
+/// that cel on. A cel held of its own length, with no hold after it, is
+/// written as a cel and its held rows.
+///
+/// 🚨ONE LAW for the sheet, which prints its hold word there, and a cel
+/// number, which writes that word after the cel (F-735, 유저 2026-12-20:
+/// 「타임시트에서 … 토메 라고 표기하는데, 그거랑 기준이 부합한다면. 법이나
+/// 규칙 통일할수있으면 통일」).
+bool laneIsWrittenHeld(Iterable<MapEntry<int, TimelineExposure>> entries) {
+  var authoredBlockCount = 0;
+  var heldOn = false;
+  for (final MapEntry(value: exposure) in entries) {
+    if (!exposure.ghost) {
+      authoredBlockCount += 1;
+    }
+    if (exposure.ghostOf case TimelineRunEdgeGhost(
+      mode: TimelineRunEdgeMode.hold,
+      side: TimelineRunEdgeSide.end,
+    )) {
+      heldOn = true;
+    }
+  }
+  return authoredBlockCount == 1 &&
+      heldOn &&
+      entries.isNotEmpty &&
+      entries.first.key == 0;
+}
+
+/// The cel [layer]'s lane shows last for the first time — the last of its
+/// sheets, the drawings in the order they first come in (a cut's cels are
+/// numbered so: 「A25end」) —, or null where it shows none. A block that
+/// shows a cel again, by hand or as a repeat, brings no new one.
+FrameId? lastCelShownFirstIn(Layer layer) {
+  final shown = <FrameId>{};
+  FrameId? last;
+  for (final exposure in layer.timeline.values) {
+    final cel = exposure.frameId;
+    if (exposure.isDrawing &&
+        !exposure.ghost &&
+        cel != null &&
+        shown.add(cel)) {
+      last = cel;
+    }
+  }
+  return last;
+}
+
 /// Whether [layer] is a PICTURE row with no picture — an image row whose
 /// lane holds no block (F-98, 유저 2026-09-12: 「이미지 레이어도 프레임이
 /// 없는 상태는 존재함. 생성하면 기본적으로 프레임 생성되는건 그대로지만

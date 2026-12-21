@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/tree_nodes.dart' show preorderNodes;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cel_number_letters.dart';
@@ -19,6 +20,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/rgba_color.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_repeat.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/cut_frame_composite_plan.dart';
 import 'package:anicel/src/services/playback/cut_frame_composite_signature.dart';
@@ -73,8 +75,14 @@ void main() {
         duration: 1,
         name: frameName,
       ),
+      // A cel after it: the one at frame 0 is no row's last (F-735 — that
+      // writes 「end」 after its number).
+      Frame(id: const FrameId('g'), duration: 1, name: '2'),
     ],
-    timeline: {0: const TimelineExposure.drawing(FrameId('f'), length: 4)},
+    timeline: {
+      0: const TimelineExposure.drawing(FrameId('f'), length: 4),
+      4: const TimelineExposure.drawing(FrameId('g'), length: 4),
+    },
     effects: effects,
     opacity: opacity,
     blendMode: blend,
@@ -320,11 +328,7 @@ void main() {
       'BG12',
     );
     expect(
-      celNumberText(
-        rowName: 'A',
-        drawing: null,
-        kind: LayerKind.animation,
-      ),
+      celNumberWriting(row: drawing(), drawing: null).text,
       'A${celNumberOrMark(null, kind: LayerKind.animation)}',
     );
     expect(
@@ -334,6 +338,60 @@ void main() {
           'the unnamed head\'s mark, mark 2 until another is picked (F-489) '
           '— ↩️「A○」 from F-469 「기본마크, 앞으로 마크1 사용」',
     );
+  });
+
+  test('🗣️F-735 (유저 2026-12-20): the row\'s last cel writes end after its '
+      'number, and its head ring round it', () {
+    CelNumberLetters lettersAt(Layer layer, int frameIndex) => preorderNodes(
+      planCutFrameCompositeTree(
+        cut: cutOf(layer),
+        frameIndex: frameIndex,
+        reading: (surfaces: (_, _) => surface, plugins: null),
+      ),
+    ).whereType<_Number>().single.letters;
+    final row = drawing(effects: [number('n')]);
+    expect(lettersAt(row, 0).text, 'A1');
+    expect(lettersAt(row, 4).text, 'A2end');
+    final ringed = row.copyWith(
+      frames: [
+        for (final frame in row.frames)
+          frame.copyWith(headMark: InbetweenMark.one),
+      ],
+    );
+    expect(lettersAt(ringed, 4).ring, (
+      mark: InbetweenMark.one,
+      start: 1,
+      end: 2,
+    ));
+  });
+
+  test('🗣️F-735: a held cel\'s film tree writes the sheet\'s hold word in the '
+      'notation picked now, kept trees too', () {
+    addTearDown(
+      () => AppLanguageSettings.settings.value = const AppLanguageSettings(),
+    );
+    final held = rederiveRunBehaviors(
+      drawing(effects: [number('n')]).copyWith(
+        timeline: {
+          0: const TimelineExposure.drawing(
+            FrameId('f'),
+            length: 4,
+            endEdge: TimelineRunEdgeMark(mode: TimelineRunEdgeMode.hold),
+          ),
+        },
+      ),
+      drawnFrameCount: 24,
+    );
+    final cut = cutOf(held);
+    CelNumberLetters read() => preorderNodes(filmTreeOf(cut, 0))
+        .whereType<CompositeCelNumber<CutFrameCompositeRow>>()
+        .single
+        .letters;
+    expect((read().text, read().holdIn), ('A1', AppLanguage.ja));
+    AppLanguageSettings.settings.value = const AppLanguageSettings(
+      notationLanguage: AppLanguage.ko,
+    );
+    expect((read().text, read().holdIn), ('A1', AppLanguage.ko));
   });
 
   test('unkeyed, the letters stand where a row stands at rest — the '

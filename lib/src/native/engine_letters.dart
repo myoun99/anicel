@@ -223,6 +223,14 @@ extension on GpuLetters {
             _inSixtyFourths(rect.right),
             _inSixtyFourths(rect.bottom),
           ));
+        case CanvasLetterContours(:final contours):
+          this.contours(_whereTheyStand, [
+            for (final contour in contours)
+              [
+                for (final corner in contour)
+                  (_inSixtyFourths(corner.dx), _inSixtyFourths(corner.dy)),
+              ],
+          ]);
       }
     }
   }
