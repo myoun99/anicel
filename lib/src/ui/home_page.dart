@@ -140,6 +140,7 @@ import 'timeline/timeline_bar_menus.dart';
 import 'timeline/toolbar_panel_context.dart';
 import 'text/app_strings.dart';
 import 'text/label_words_scope.dart';
+import 'dialogs/label_words_window.dart';
 import 'text/word_bake.dart' show BakedWords;
 import 'canvas/flip_hud_controller.dart' show FlipHudController;
 import 'layout/device_grid.dart';
@@ -458,7 +459,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     sheetFormShelf(_session.sheetForms),
     fxPresetShelf(_session.fxPresets),
     layerColorPresetShelf(_session.layerColorPresets),
+    labelWordsShelf(_session.projectSettings),
   ];
+
+  /// The work on screen's 「색 라벨 설정」 — the label list's gear.
+  void _openLabelWords() => unawaited(
+    showLabelWordsWindow(
+      context,
+      settings: _session.projectSettings,
+      workName: _session.repository.requireProject().name,
+      shelves: _presetShelves,
+    ),
+  );
 
   /// Recent colours record on COMMITTED work (P4): the colour actually drawn
   /// with, not every wheel drag sample. That is why it hangs off the history
@@ -1999,6 +2011,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     child: LabelWordsScope(
       changes: Listenable.merge([_session, _session.historyManager]),
       read: () => _session.projectSettings.labelWords,
+      openSettings: _openLabelWords,
       child: _editor(context),
     ),
   );

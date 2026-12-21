@@ -1403,6 +1403,15 @@ enum AppStrings {
   String get presetKindShortcuts => _s('presetKindShortcuts');
   String get presetKindSheetForm => _s('presetKindSheetForm');
   String get presetKindFx => _s('presetKindFx');
+  String get labelWordsTitle => _s('labelWordsTitle');
+  String get labelWordsLanguage => _s('labelWordsLanguage');
+  String get labelWordsStages => _s('labelWordsStages');
+  String get labelWordsCorrections => _s('labelWordsCorrections');
+  String get labelWordsShortForm => _s('labelWordsShortForm');
+  String get labelWordsResetAll => _s('labelWordsResetAll');
+  String get labelWordsBrought => _s('labelWordsBrought');
+  String get labelWordsSuffixLettersOnly => _s('labelWordsSuffixLettersOnly');
+  String get labelWordsSuffixTaken => _s('labelWordsSuffixTaken');
   String presetsUnread(String name) =>
       _s('presetsUnreadTemplate').replaceAll('{name}', name);
   String get tlAddEffectTemplate => _s('tlAddEffectTemplate');
@@ -4792,6 +4801,15 @@ enum AppStrings {
     'presetKindShortcuts': 'Shortcuts',
     'presetKindSheetForm': 'Company paper',
     'presetKindFx': 'Effects',
+    'labelWordsTitle': 'Colour label settings',
+    'labelWordsLanguage': 'Language',
+    'labelWordsStages': 'Stages',
+    'labelWordsCorrections': 'Corrections',
+    'labelWordsShortForm': 'Short form',
+    'labelWordsResetAll': 'Reset all',
+    'labelWordsBrought': 'Brought in the colour label settings.',
+    'labelWordsSuffixLettersOnly': 'A suffix is letters a–z only.',
+    'labelWordsSuffixTaken': 'Another correction has this suffix.',
     'presetsUnreadTemplate':
         '{name}: holds a preset this version of Anicel cannot read.',
     'tlAddEffectTemplate': 'Add {name}',
@@ -7198,6 +7216,15 @@ enum AppStrings {
     'presetKindShortcuts': 'ショートカット',
     'presetKindSheetForm': '会社用紙',
     'presetKindFx': 'エフェクト',
+    'labelWordsTitle': 'カラーラベル設定',
+    'labelWordsLanguage': '言語',
+    'labelWordsStages': '工程',
+    'labelWordsCorrections': '修正',
+    'labelWordsShortForm': '略称',
+    'labelWordsResetAll': 'すべてリセット',
+    'labelWordsBrought': 'カラーラベル設定を読み込みました。',
+    'labelWordsSuffixLettersOnly': '接尾辞は英字 a–z のみです。',
+    'labelWordsSuffixTaken': 'ほかの修正と同じ接尾辞です。',
     'presetsUnreadTemplate':
         '{name}: このバージョンの Anicel では読めないプリセットが入っています。',
     'tlAddEffectTemplate': '{name}を追加',
@@ -9600,6 +9627,15 @@ enum AppStrings {
     'presetKindShortcuts': '단축키',
     'presetKindSheetForm': '회사 용지',
     'presetKindFx': '이펙트',
+    'labelWordsTitle': '색 라벨 설정',
+    'labelWordsLanguage': '언어',
+    'labelWordsStages': '공정',
+    'labelWordsCorrections': '수정',
+    'labelWordsShortForm': '축약어',
+    'labelWordsResetAll': '모두 초기화',
+    'labelWordsBrought': '색 라벨 설정을 불러왔습니다.',
+    'labelWordsSuffixLettersOnly': '접미사는 영문자 a–z 만 쓸 수 있습니다.',
+    'labelWordsSuffixTaken': '다른 수정과 같은 접미사입니다.',
     'presetsUnreadTemplate':
         '{name}: 이 버전의 Anicel 에서 읽지 못하는 프리셋이 들어 있습니다.',
     'tlAddEffectTemplate': '{name} 추가',
@@ -12206,6 +12242,15 @@ enum AppStrings {
     'presetKindShortcuts': 'Raccourcis',
     'presetKindSheetForm': 'Papier de studio',
     'presetKindFx': 'Effets',
+    'labelWordsTitle': 'Réglages des étiquettes de couleur',
+    'labelWordsLanguage': 'Langue',
+    'labelWordsStages': 'Étapes',
+    'labelWordsCorrections': 'Corrections',
+    'labelWordsShortForm': 'Abréviation',
+    'labelWordsResetAll': 'Tout réinitialiser',
+    'labelWordsBrought': 'Réglages des étiquettes de couleur importés.',
+    'labelWordsSuffixLettersOnly': 'Un suffixe ne prend que les lettres a–z.',
+    'labelWordsSuffixTaken': 'Une autre correction a ce suffixe.',
     'presetsUnreadTemplate':
         '{name} : contient un préréglage que cette version d’Anicel ne peut '
         'pas lire.',
@@ -14509,6 +14554,15 @@ enum AppStrings {
     'presetKindShortcuts': '快捷键',
     'presetKindSheetForm': '公司用纸',
     'presetKindFx': '效果',
+    'labelWordsTitle': '颜色标签设置',
+    'labelWordsLanguage': '语言',
+    'labelWordsStages': '工序',
+    'labelWordsCorrections': '修改',
+    'labelWordsShortForm': '缩写',
+    'labelWordsResetAll': '全部重置',
+    'labelWordsBrought': '已导入颜色标签设置。',
+    'labelWordsSuffixLettersOnly': '后缀只能使用字母 a–z。',
+    'labelWordsSuffixTaken': '另一个修改已使用此后缀。',
     'presetsUnreadTemplate':
         '{name}：其中有此版本的 Anicel 无法读取的预设。',
     'tlAddEffectTemplate': '添加{name}',

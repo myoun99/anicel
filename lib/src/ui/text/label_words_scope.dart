@@ -15,6 +15,7 @@ class LabelWordsScope extends StatefulWidget {
     super.key,
     required this.changes,
     required this.read,
+    required this.openSettings,
     required this.child,
   });
 
@@ -24,11 +25,18 @@ class LabelWordsScope extends StatefulWidget {
   /// The work's words now.
   final LabelWords Function() read;
 
+  /// Opens the work on screen's 「색 라벨 설정」.
+  final VoidCallback openSettings;
+
   final Widget child;
 
   /// The words of the work on screen, as the scope last read them — for
   /// what is made outside it.
   static LabelWords onScreen = LabelWords.none;
+
+  /// Opens the work on screen's 「색 라벨 설정」 — the label list's gear,
+  /// wherever the list is opened from; null with no editor up.
+  static VoidCallback? settingsOnScreen;
 
   /// The words a label under [context] is written in.
   static LabelWords of(BuildContext context) =>
@@ -48,6 +56,7 @@ class _LabelWordsScopeState extends State<LabelWordsScope> {
   void initState() {
     super.initState();
     widget.changes.addListener(_heard);
+    LabelWordsScope.settingsOnScreen = widget.openSettings;
   }
 
   @override
@@ -56,12 +65,17 @@ class _LabelWordsScopeState extends State<LabelWordsScope> {
     // A merge is made anew on each build of the host: heard again.
     oldWidget.changes.removeListener(_heard);
     widget.changes.addListener(_heard);
+    LabelWordsScope.settingsOnScreen = widget.openSettings;
     _words = _read();
   }
 
   @override
   void dispose() {
     widget.changes.removeListener(_heard);
+    if (LabelWordsScope.settingsOnScreen == widget.openSettings) {
+      LabelWordsScope.settingsOnScreen = null;
+      LabelWordsScope.onScreen = LabelWords.none;
+    }
     super.dispose();
   }
 

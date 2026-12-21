@@ -1312,9 +1312,23 @@ class LayerMarkChip extends StatelessWidget {
 /// label picker both open THIS (유저 2026-09-09: 「타임라인에서 색라벨 고르는
 /// 피커창 … 그거 그대로 공용화해서 재사용」); each hands in only what to do
 /// with the pick.
+///
+/// Its head row's gear opens the work's 「색 라벨 설정」 (each-labels-short-
+/// form-and-suffix-are-set-from-its-list: 「색라벨리스트팝오버에서
+/// 설정버튼」), from every trigger alike.
 List<PanelFlyoutEntry> layerMarkFlyoutEntries({
   required void Function(LayerMark mark) onSelected,
 }) => [
+  PanelFlyoutHeader(
+    AppText.strings.tlLayerMark,
+    action: PanelFlyoutRowAction(
+      keyValue: 'layer-mark-settings',
+      icon: Icons.settings_outlined,
+      tooltip: AppText.strings.labelWordsTitle,
+      enabled: LabelWordsScope.settingsOnScreen != null,
+      onPressed: () => LabelWordsScope.settingsOnScreen?.call(),
+    ),
+  ),
   PanelFlyoutItem(
     keyValue: 'layer-mark-option-none',
     label: AppText.strings.tlLayerMarkNone,
