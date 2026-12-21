@@ -153,15 +153,6 @@ class LayerMark {
   /// at the widget and again at the test.
   static const List<int> takeChoices = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
-  /// What the chip writes: the stage's abbreviation, and the correction's
-  /// after it. 유저: 「공정이름+공정수정이름인데 축약어로」.
-  ///
-  /// ⚠️The chip stacks these vertically with the STAGE on the right, because
-  /// Japanese vertical writing reads right to left (유저 2026-08-27). The
-  /// widget does that with two columns; this getter only says what text.
-  String get processText => process?.abbreviation ?? '';
-  String get stepText => shownStep?.abbreviation ?? '';
-
   /// The unabbreviated reading, for tooltips and the flyout.
   String get displayName {
     final stage = process;

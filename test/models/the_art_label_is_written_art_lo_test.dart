@@ -64,7 +64,6 @@ void main() {
     expect(art.revise, isNull);
     expect(art.shownStep, LayerProcess.layout);
     expect(art.keySlug, 'art');
-    expect(art.stepText, LayerProcess.layout.abbreviation);
     expect(artAd.shownStep, LayerRevise.animationDirector);
     expect(artAd.keySlug, 'art-animation-director');
     for (final process in LayerProcess.values) {
