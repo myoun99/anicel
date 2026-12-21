@@ -11,6 +11,7 @@ import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_color_preset.dart';
 import 'package:anicel/src/ui/timeline/timeline_action_toolbar.dart';
 
+import '../helpers/panel_finders.dart' show visibleCanvasRect;
 import 'guide_shots.dart';
 
 /// The two presets a person makes first: a shadow and a highlight.
@@ -60,7 +61,17 @@ void guideLayerColorShots(AppLanguage language) {
       s.selectLayer(shadowLayer);
       s.selectFrameIndex(9);
       await settleReal(tester);
-      await shot(tester, 'layer-color');
+      await shot(
+        tester,
+        'layer-color',
+        rect: Rect.fromLTRB(
+          bottomDock(tester).left,
+          visibleCanvasRect(tester).top - 8,
+          bottomDock(tester).right,
+          timelineRows(tester).bottom,
+        ),
+        ratio: 2,
+      );
 
       // The layer pill's list, its layer colour level open.
       final pill = find
@@ -86,11 +97,21 @@ void guideLayerColorShots(AppLanguage language) {
 
       // The window the presets are kept in.
       await tester.tap(byKey('layer-color-preset-manage'));
+      // Past the window's fade in: caught early, the canvas showed through
+      // it.
+      await settle(tester, 10);
       await settleReal(tester, 4);
       await shot(
         tester,
         'layer-color-presets',
-        rect: tester.getRect(byKey('layer-color-preset-window')),
+        rect: tester.getRect(
+          find
+              .descendant(
+                of: byKey('layer-color-preset-window'),
+                matching: find.byType(Material),
+              )
+              .first,
+        ),
         ratio: 2,
       );
       await closeWindow(tester);
