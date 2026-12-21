@@ -1629,9 +1629,16 @@ final _bodies = cloneBodies('lib');
 /// again (81%) — all ten of Photoshop's ways are measured, so its reader
 /// too is a table and a word for a mode it has not. ⛔Not merged, by the
 /// rule of three, as their comments say.
+///
+/// 189 → 190 (2026-12-22, a-moved-row-takes-the-pen-anywhere). 🔬
+/// `near_clones.dart --top 1000` on the lane over master: one added, none
+/// gone — `RenderDrawThrough.hitTestChildren |
+/// RenderShiftedChildHitTest.hitTestChildren` (73%): alike in shape, not
+/// one algorithm — the shift hits its child through an offset where the
+/// press lands, the draw-through through a matrix at the nearest point of
+/// the child's box (F-737). Not shared.
 void _nearMissCopiesHoldTheirCeiling() {
-
-  const ceiling = 189;
+  const ceiling = 190;
 
   test(
     'near-miss copies across bodies do not grow past their count',
