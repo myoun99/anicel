@@ -16,6 +16,7 @@ import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/sheet_laying_settings.dart';
+import 'package:anicel/src/models/sheet_memo_side.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -296,6 +297,11 @@ void main() {
 
   testWidgets('🎯another sheet changes the cut as it says, in one undo step', (tester) async {
     final s = session();
+    s.cutVerbs.updateCutNote(
+      cutId: cut301,
+      side: SheetMemoSide.right,
+      note: 'its own',
+    );
     final before = s.repository.requireProject();
     final steps = s.historyManager.undoCount;
 
@@ -362,7 +368,11 @@ void main() {
     expect(s.historyManager.undoCount, steps + 1);
     final cut = cutOf(s);
     expect((cut.name, cut.metadata.scene), ('301A', '4'));
-    expect(cut.metadata.memo, 'リテイク');
+    expect(
+      (cut.metadata.memo, cut.metadata.rightMemo),
+      ('リテイク', ''),
+      reason: 'the sheet\'s one memo is all of the cut\'s',
+    );
     expect(cut.duration, 48, reason: 'it writes no O.L: as long as it says');
     expect(
       s.activeTrack.transitionLayer.instructions.keys,
