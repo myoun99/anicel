@@ -107,6 +107,7 @@ Suite à un retour sur l'application Android de notre site, qui ne s'ouvrait pas
 - **Les transformations sont plus légères dans les plans à nombreux calques** — Pendant que vous faites glisser une image avec « Transformation », les calques qui ne bougent pas ne sont dessinés qu'une fois. Dans un plan où beaucoup de calques se superposent, l'image suit la main avec moins de retard.
 - **Un seul fichier de préréglage, .anipreset** — Les palettes, raccourcis, papiers de studio et préréglages d'effets exportés sont maintenant tous des fichiers .anipreset. Ouvrez-en un avec « Ouvrir un fichier » ou déposez-le dans l'application : il rejoint la liste de son type. Les fichiers .anipalette, .anishortcut et .anisheet déjà exportés s'ouvrent toujours. Les pinceaux restent en .anibrush.
 - **Une image numérotée seule se nomme comme une série** — Même seule, B1.png arrive comme l'image « 1 » du calque « B », et A3e.png comme l'image « 3 » du calque « A » avec l'étiquette « Mise en scène ». Avant, le calque prenait tout le nom du fichier.
+- **« Réglages du plan », dans le menu « Plan », devient « Équipe du plan »** — C'est la fenêtre où l'on inscrit qui travaille sur chaque plan ; elle en porte maintenant le nom. « Modifier la note du plan » a été retiré : la note d'un plan s'écrit en appuyant sur la case mémo du panneau « Feuille de temps ».
 
 ## Corrections
 

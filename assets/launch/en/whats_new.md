@@ -107,6 +107,7 @@ We heard that the Android app from our site would not open, and replaced the fil
 - **Transform drags are lighter in cuts with many layers** — While you drag a picture with "Transform", the layers that do not move are drawn once and kept. In a cut of many overlapping layers, the picture trails your hand less.
 - **One preset file, .anipreset** — Exported palettes, shortcuts, company papers and effect presets are all .anipreset files now. Open one from the app or drop it there, and it joins the list of its kind. The .anipalette, .anishortcut and .anisheet files you exported before still open. Brushes stay .anibrush.
 - **A single numbered picture is named as a run is** — Even on its own, B1.png comes in as frame "1" of layer "B", and A3e.png as frame "3" of layer "A" with the "Direction" label. The layer used to take the whole file name.
+- **"Cut settings" in the "Cut" menu is now "Cut staff"** — The window is where you name who works on each cut, so it is called that. "Edit cut note" is gone: write a cut's memo by pressing the memo box in the "Timesheet" panel.
 
 ## Fixed
 
