@@ -210,9 +210,11 @@ void main() {
     expect(own[0].slot.topLeft, const Offset(4, 4), reason: 'below-right');
     expect(across[0].slot.bottomRight, const Offset(-4, -4));
     expect((across[0].h, across[0].v), (SheetAlign.end, SheetAlign.end));
-    expect([for (final words in across.skip(1)) words.slot], [
-      for (final words in own.skip(1)) words.slot,
-    ], reason: 'the other keys stand far off it');
+    expect(across[2].slot, own[2].slot, reason: 'the last key stands far off');
+    // The middle key's label, below-left of it, would cover the word's last
+    // four points: it goes where it covers none of it.
+    expect(own[1].slot.overlaps(own[0].slot), isTrue, reason: 'the premise');
+    expect(across[1].slot.overlaps(own[0].slot), isFalse);
 
     // A path that leaves through the quarter across: it stands above and
     // right, on neither that path nor the word's line.
