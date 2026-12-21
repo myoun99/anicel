@@ -245,20 +245,34 @@ final Future<Never> _relaunched = stepAside(
 /// some session's Stop hook found it so. Measured 2026-12-20: 0 of 3 started
 /// that way and 3 of 3 waited for, and the board had been gone from 14:56 to
 /// 15:03.
-Future<Never> stepAside(File up, String folder) async {
+///
+/// [start] and [end] are dart:io's by default; a test hands its own, since
+/// what it asks is the order of the two.
+Future<Never> stepAside(
+  File up,
+  String folder, {
+  Future<Object?> Function(String launcher, List<String> arguments) start =
+      _startDetached,
+  Never Function() end = _endHere,
+}) async {
   if (up.existsSync()) {
     // ⚠️A bare `bash`, not [bashExecutable]: through the shell, cmd walks
     // PATH itself, and it cuts a quoted path with a space at the space —
     // `C:\Program Files\…` would start nothing (measured 2026-10-24).
-    await Process.start(
-      'bash',
-      [up.path, folder],
+    await start('bash', [up.path, folder]);
+  }
+  end();
+}
+
+Future<Process> _startDetached(String launcher, List<String> arguments) =>
+    Process.start(
+      launcher,
+      arguments,
       mode: ProcessStartMode.detached,
       runInShell: true,
     );
-  }
-  exit(0);
-}
+
+Never _endHere() => exit(0);
 
 /// The one page a stale board serves: it says what is happening and comes back
 /// on its own when the new build answers. ⚠️Self-contained — the CSS and JS of

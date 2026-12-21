@@ -249,7 +249,8 @@ void main() {
         server,
         contains(r"File('$_gitRoot/tool/session_hooks/board_up.sh')"),
       );
-      expect(server, contains('[up.path, File(_recordsPath).parent.path],'));
+      expect(server, contains('  File(_recordsPath).parent.path,'));
+      expect(server, contains("await start('bash', [up.path, folder]);"));
     });
   });
 
