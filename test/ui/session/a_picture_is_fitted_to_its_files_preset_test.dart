@@ -75,7 +75,7 @@ Layer _row(LayerId id, {required int cels}) => Layer(
 );
 
 /// A free attach row of [cels] cels riding the row of one cel.
-Layer _rider({required int cels}) => Layer(
+Layer _rider({required int cels, required AttachedMode mode}) => Layer(
   id: const LayerId('r1'),
   name: 'r1',
   frames: [
@@ -88,7 +88,7 @@ Layer _rider({required int cels}) => Layer(
   },
   attachedToLayerId: _oneCel,
   attachedPlacement: AttachedPlacement.above,
-  attachedMode: AttachedMode.free,
+  attachedMode: mode,
 );
 
 /// The still on two animation rows: one of one cel — with [riders] on it —
@@ -311,6 +311,8 @@ void main() {
   // 🗣️F-708 (유저 2026-12-14): 「…싱크행의 아이콘이 안따라감」 — the sync
   // switches a row's kind as its type button does (Q8 same-switch), so the
   // rows riding it turn with it, and it asks what that button asks.
+  // 🗣️I-229 (유저 2026-12-20): a free attach row's kind is its own — the
+  // synced ones turn with their base, a free one stays and holds none back.
   group('a row with an attach row on it', () {
     Layer row(EditorSessionManager session, LayerId id) => requireLayer(
       session.repository.requireProject(),
@@ -319,9 +321,11 @@ void main() {
     );
     const rider = LayerId('r1');
 
-    test('🎯its kind synced turns its rider with it — one undo', () {
+    test('🎯its kind synced turns its synced rider with it — one undo', () {
       final session = EditorSessionManager(
-        initialProject: _project(riders: [_rider(cels: 1)]),
+        initialProject: _project(
+          riders: [_rider(cels: 1, mode: AttachedMode.synced)],
+        ),
       );
       addTearDown(session.dispose);
       final [one, _] = _placesIn(session.repository.requireProject());
@@ -335,22 +339,24 @@ void main() {
       expect(row(session, rider).kind, LayerKind.animation);
     });
 
-    test('🎯a rider of two cels keeps the row from the image, as its type '
-        'button is kept', () {
+    test('🎯a free rider of two cels holds the row back from nothing and '
+        'keeps its own kind, as its type button leaves it', () {
       final session = EditorSessionManager(
-        initialProject: _project(riders: [_rider(cels: 2)]),
+        initialProject: _project(
+          riders: [_rider(cels: 2, mode: AttachedMode.free)],
+        ),
       );
       addTearDown(session.dispose);
       final [one, _] = _placesIn(session.repository.requireProject());
       expect(
         session.layerSwitches.canChangeLayerKind(_oneCel, LayerKind.image),
-        isFalse,
-        reason: 'premise: its type button does not offer the image',
+        isTrue,
+        reason: 'premise: its type button offers the image',
       );
 
-      expect(one.canSetAt(_fitAndKind), isFalse);
+      expect(one.canSetAt(_fitAndKind), isTrue);
       session.mediaPool.syncPlaces(_cloud, fields: _fitAndKind, places: [one]);
-      expect(row(session, _oneCel).kind, LayerKind.animation);
+      expect(row(session, _oneCel).kind, LayerKind.image);
       expect(row(session, rider).kind, LayerKind.animation);
     });
   });
