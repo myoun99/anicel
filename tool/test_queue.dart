@@ -352,6 +352,14 @@ List<Standing> waitingInTurn(
 ///
 /// ⚠️A run of a tool from before ([Standing.takesWhatIsLeft] false) still
 /// takes all or waits, so what it would not take is not kept for it.
+///
+/// 🚨A BUILD'S RUN OF ONE FILE WAITS FOR NO SUITE (관제 2026-12-22, card
+/// a-releases-bake-stands-behind-every-test): it takes its one at once,
+/// one past the [machine]'s where none stands free. Standing first gave a
+/// release build the next suite to come free, and none came: the runs that
+/// held all twelve were in batches of ten to thirty minutes, and round
+/// 1113's DXIL bake — one suite, two and a half minutes — stood first for
+/// twenty-eight. Its nine models are nine such runs, one after another.
 int? suitesToRun(
   String mine,
   List<Standing> line, {
@@ -359,6 +367,7 @@ int? suitesToRun(
   DateTime? now,
   int machine = kMachineSuites,
 }) {
+  if (line.any((s) => s.name == mine && s.first && s.files == 1)) return 1;
   var left = machine - line.fold<int>(0, (n, s) => n + (s.suites ?? 0));
   final turn = waitingInTurn(line, now ?? DateTime.now(), machine: machine);
   for (final s in turn) {

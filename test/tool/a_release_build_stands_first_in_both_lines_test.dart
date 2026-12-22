@@ -70,6 +70,57 @@ void main() {
     );
   });
 
+  // 관제 12-22, card a-releases-bake-stands-behind-every-test: round 1113's
+  // bake stood first for twenty-eight minutes while the runs beside it held
+  // every suite in long batches.
+  group('a run of one file the build asks for', () {
+    Standing run(
+      String name, {
+      int? suites,
+      int? files,
+      bool first = false,
+    }) => (
+      name: name,
+      suites: suites,
+      files: files,
+      work: null,
+      since: null,
+      takesWhatIsLeft: true,
+      first: first,
+    );
+    final full = [
+      run('1.ticket', suites: 6, files: 300),
+      run('2.ticket', suites: 6, files: 400),
+    ];
+    int? given(Standing mine, [List<Standing> others = const []]) =>
+        suitesToRun(
+          mine.name,
+          [...full, ...others, mine],
+          now: DateTime(2026, 12, 22, 18, 15),
+          machine: 12,
+        );
+
+    test('takes its suite though none stands free', () {
+      expect(given(run('3.ticket', files: 1, first: true)), 1);
+    });
+
+    test('and beside another that waits first', () {
+      expect(
+        given(run('4.ticket', files: 1, first: true), [
+          run('3.ticket', files: 900, first: true),
+        ]),
+        1,
+      );
+    });
+
+    test('a lane of one file waits for a suite, and so does a build of '
+        'more', () {
+      expect(given(run('3.ticket', files: 1)), isNull);
+      expect(given(run('3.ticket', files: 2, first: true)), isNull);
+      expect(given(run('3.ticket', first: true)), isNull);
+    });
+  });
+
   test("the line's own command asks the mark where it runs", () {
     expect(
       read('tool/test_queue.dart'),
