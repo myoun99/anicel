@@ -280,6 +280,8 @@ void main() {
   const others = {
     // 🗣️F-278 (유저 2026-10-04): 「보이기만 독립적으로 하고」 (below).
     'toggleVisibility',
+    // An attach row's, and every row above rides none (below).
+    'toggleAttachSynced',
     // Shown, not written.
     'previewColor',
     'previewOpacity',
@@ -352,6 +354,29 @@ void main() {
 
       expect(r.worn(twin), before, reason: button);
     }
+  });
+
+  test('🚨the arrow of an attach row pressed in a 겸용 cut turns its twin too, '
+      'and one undo turns both back', () {
+    final r = _Rig()..linkACut();
+    final base = r.row(LayerKind.animation);
+    final rider = r.s.requireActiveCut.layers
+        .firstWhere((layer) => layer.attachedToLayerId == base)
+        .id;
+    final twin = r.twinOf(rider)!;
+    final before = r.layer(rider).attachedMode;
+    expect(r.layer(twin).attachedMode, before, reason: '⛔전제');
+    final depth = r.s.historyManager.undoCount;
+
+    r.presses.toggleAttachSynced(rider);
+
+    expect(r.layer(rider).attachedMode, isNot(before), reason: '⛔전제');
+    expect(r.layer(twin).attachedMode, r.layer(rider).attachedMode);
+    expect(r.worn(twin), r.worn(rider));
+    expect(r.s.historyManager.undoCount, depth + 1);
+
+    r.s.undo();
+    expect(r.layer(twin).attachedMode, before);
   });
 
   test('the EYE is each cut\'s own', () {
