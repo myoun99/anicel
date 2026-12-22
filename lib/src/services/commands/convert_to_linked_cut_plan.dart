@@ -7,6 +7,7 @@ import '../../models/layer_effect.dart'
     show LayerEffect, effectsWithRowsRenamed;
 import '../../models/layer_id.dart';
 import '../../models/project.dart';
+import 'one_key_a_name.dart';
 
 /// The 겸용 변경 plan: what linking [targetCutId] to [originCutId] will
 /// do, computed BEFORE executing — this is the data the friendly
@@ -26,6 +27,7 @@ class ConvertToLinkedCutPlan {
     required this.targetOnlyLayerIds,
     required this.replacedFrames,
     required this.replacedEffects,
+    required this.replacedKeys,
     required this.joiningFrameCount,
   });
 
@@ -51,6 +53,10 @@ class ConvertToLinkedCutPlan {
   /// wears the origin's chain from here on ([effectsReplacedByLinking]) — so
   /// the 안내문 names each, as it does the drawings.
   final Map<LayerId, List<LayerEffect>> replacedEffects;
+
+  /// The names on the target's rows whose key becomes the origin's, by
+  /// target row ([namesReplacedByLinking]) — so the 안내문 names each.
+  final Map<LayerId, NamesReplaced> replacedKeys;
 
   /// How many [replacedFrames] there are.
   int get replacedFrameCount => replacedFrames.values.fold(
@@ -133,6 +139,7 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
   final pairs = <({LayerId originLayerId, LayerId targetLayerId})>[];
   final replaced = <LayerId, List<FrameId>>{};
   final replacedEffects = <LayerId, List<LayerEffect>>{};
+  final replacedKeys = <LayerId, NamesReplaced>{};
   var joining = 0;
   for (final origin in originDrawing) {
     final target = partners[origin.id];
@@ -154,6 +161,14 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
     if (effects.isNotEmpty) {
       replacedEffects[target.id] = effects;
     }
+    final keys = namesReplacedByLinking(
+      project,
+      origin: (cutId: originCut.id, layerId: origin.id),
+      target: (cutId: targetCut.id, layerId: target.id),
+    );
+    if (keys.transform.isNotEmpty || keys.effects.isNotEmpty) {
+      replacedKeys[target.id] = keys;
+    }
     joining += resolution.joiningFrameIds.length;
   }
 
@@ -172,6 +187,7 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
     ],
     replacedFrames: replaced,
     replacedEffects: replacedEffects,
+    replacedKeys: replacedKeys,
     joiningFrameCount: joining,
   );
 }
@@ -254,6 +270,7 @@ class ConvertToLinkedCutPreviewData {
     required this.layerNamesAppearingInOrigin,
     required this.replacedDrawings,
     this.replacedEffects = const [],
+    this.replacedKeys = const [],
     required this.joiningFrameCount,
     required this.linksAnything,
     this.canvasSizesDiffer = false,
@@ -272,6 +289,10 @@ class ConvertToLinkedCutPreviewData {
   /// The target's effects that go, one line each
   /// ([ConvertToLinkedCutPlan.replacedEffects]).
   final List<String> replacedEffects;
+
+  /// The target's named keys that become the origin's, one line each
+  /// ([ConvertToLinkedCutPlan.replacedKeys]).
+  final List<String> replacedKeys;
   final int joiningFrameCount;
   final bool linksAnything;
 

@@ -213,6 +213,7 @@ void main() {
         s.convertLinkedCutReplacedTemplate,
     'convertLinkedCutReplacedHeading': (s) =>
         s.convertLinkedCutReplacedHeading,
+    'convertLinkedCutKeysHeading': (s) => s.convertLinkedCutKeysHeading,
     'convertLinkedCutJoiningTemplate': (s) => s.convertLinkedCutJoiningTemplate,
     'convertLinkedCutTargetGainsHeadingTemplate': (s) =>
         s.convertLinkedCutTargetGainsHeadingTemplate,

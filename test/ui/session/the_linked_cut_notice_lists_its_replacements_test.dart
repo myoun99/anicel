@@ -6,12 +6,15 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/cut_verbs.dart';
 
@@ -23,7 +26,12 @@ void main() {
 
   /// Cut [name] with one row 'A' showing a drawing named '1' (its own id)
   /// and, when [second], a drawing named '2' as well.
-  Cut cut(String name, {bool second = false}) => Cut(
+  Cut cut(
+    String name, {
+    bool second = false,
+    double? turned,
+    double? lit,
+  }) => Cut(
     id: CutId('cut-$name'),
     name: name,
     duration: 4,
@@ -50,27 +58,51 @@ void main() {
           if (second)
             1: TimelineExposure.drawing(FrameId('cut-$name-two'), length: 1),
         },
+        transformTrack: turned == null
+            ? null
+            : TransformTrack.properties(
+                anchorPoint: PropertyTrack.empty(),
+                position: PropertyTrack.empty(),
+                halves: null,
+                scale: PropertyTrack.empty(),
+                rotation: PropertyTrack(
+                  keys: {0: PropertyKey(turned, name: 'A')},
+                ),
+                opacity: PropertyTrack.empty(),
+              ),
+        effects: [
+          if (lit != null)
+            LayerEffect.defaults(
+              id: const EffectId('lit'),
+              kind: EffectKind.brightnessContrast,
+            ).withParameter(
+              'brightness',
+              EffectParameter(
+                value: 0,
+                track: PropertyTrack(keys: {0: PropertyKey(lit, name: 'A')}),
+              ),
+            ),
+        ],
       ),
     ],
   );
 
-  test('the drawings the origin\'s replace are listed by their place in the '
-      'target — cut, row, drawing, and the frame its block starts on', () {
+  EditorSessionManager opened(List<Cut> cuts) {
     final s = EditorSessionManager(
       initialProject: Project(
         id: const ProjectId('linked-notice'),
         name: 'Linked',
         createdAt: DateTime.utc(2026, 10, 1),
-        tracks: [
-          Track(
-            id: const TrackId('v'),
-            name: 'V',
-            cuts: [cut('1', second: true), cut('2', second: true)],
-          ),
-        ],
+        tracks: [Track(id: const TrackId('v'), name: 'V', cuts: cuts)],
       ),
     );
     addTearDown(s.dispose);
+    return s;
+  }
+
+  test('the drawings the origin\'s replace are listed by their place in the '
+      'target — cut, row, drawing, and the frame its block starts on', () {
+    final s = opened([cut('1', second: true), cut('2', second: true)]);
 
     List<String> replaced() => cutsOf(
       s,
@@ -87,6 +119,19 @@ void main() {
       ['2 · A · 1 · 0+1', '2 · A · 2 · 0+2'],
       reason: 'the frame is written the session\'s way, which follows the '
           'seconds display',
+    );
+  });
+
+  test('and its named keys that take the origin\'s value — cut, row, the '
+      'lane as its row calls it, and the name', () {
+    final s = opened([
+      cut('1', turned: 10, lit: 1),
+      cut('2', turned: 20, lit: 2),
+    ]);
+    expect(
+      cutsOf(s).convertToLinkedCutPreviewData(const CutId('cut-2'))!
+          .replacedKeys,
+      ['2 · A · Rotation · A', '2 · A · Brightness & Contrast · Brightness · A'],
     );
   });
 }

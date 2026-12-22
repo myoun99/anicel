@@ -2089,6 +2089,13 @@ class LayerEffect {
         spec.id,
   ];
 
+  /// Every lane of this effect that may be keyed, shown or not ([lanes]
+  /// leaves a mask's corners out while it is its box).
+  Iterable<String> get keyedLanes => {
+    ...lanes,
+    ...paths.keys,
+  }.where((lane) => !keepsNoKeysAt(lane));
+
   /// What every effect writes of itself, whatever its kind — all an
   /// [unread] one may be told here.
   Map<String, dynamic> get _toldOfAny => {
@@ -2863,6 +2870,21 @@ List<NamedEffectKeyChange> namedEffectKeyChanges(
   }
   return changes;
 }
+
+/// Every name [effects] use, with what it holds, lane by lane — what a row
+/// that joins their naming space takes ([effectsWithNamedValues]).
+List<NamedEffectKeyChange> effectNamesHeld(List<LayerEffect> effects) => [
+  for (final effect in effects)
+    for (final lane in effect.keyedLanes)
+      for (final MapEntry(key: name, value: held)
+          in effect.laneTrack(lane)!.heldByName.entries)
+        NamedEffectKeyChange(
+          effectId: effect.id,
+          lane: lane,
+          name: name,
+          held: held,
+        ),
+];
 
 /// The key [name] ALREADY holds in [effects], on one effect's one lane —
 /// null when the name is free there.

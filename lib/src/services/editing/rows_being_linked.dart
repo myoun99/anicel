@@ -34,15 +34,10 @@ typedef LinkingSide = ({
 /// this was), and a file from before direction rows linked, as it opens
 /// (`projectWithItsDirectionRowsLinked`, F-744).
 final class RowsBeingLinked {
-  RowsBeingLinked(this.project, [Map<CutId, List<Layer>>? before])
-    : _before = before ?? {};
+  RowsBeingLinked(this.project);
 
   /// The project as it stood before the linking.
   final Project project;
-
-  /// The rows each touched cut had then, kept the first time only — a redo
-  /// re-runs from the restored state.
-  final Map<CutId, List<Layer>> _before;
 
   /// Each touched cut's working rows — what the linking writes.
   final layersByCut = <CutId, List<Layer>>{};
@@ -59,11 +54,10 @@ final class RowsBeingLinked {
   final _joined = <({LayerLinkMember row, LayerLinkMember origin})>[];
 
   /// [cutId]'s working rows.
-  List<Layer> of(CutId cutId) => layersByCut.putIfAbsent(cutId, () {
-    final layers = requireCutPosition(project, cutId).cut.layers;
-    _before.putIfAbsent(cutId, () => [...layers]);
-    return [...layers];
-  });
+  List<Layer> of(CutId cutId) => layersByCut.putIfAbsent(
+    cutId,
+    () => [...requireCutPosition(project, cutId).cut.layers],
+  );
 
   /// [cutId] as a side a linking works on.
   LinkingSide sideOf(CutId cutId) {

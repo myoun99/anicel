@@ -171,6 +171,11 @@ class _PreviewSummary extends StatelessWidget {
         // In the delete window's words: they go, as they go from there.
         if (preview.replacedEffects.isNotEmpty)
           _listed(strings.deleteEffectsHeading, preview.replacedEffects),
+        if (preview.replacedKeys.isNotEmpty)
+          _listed(
+            strings.convertLinkedCutKeysHeading,
+            preview.replacedKeys,
+          ),
         if (preview.joiningFrameCount > 0)
           line(
             strings.convertLinkedCutJoiningTemplate.replaceAll(

@@ -13,6 +13,7 @@ import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
 import '../../models/separable_blend_mode.dart';
 import '../../models/sound_preset.dart';
+import '../../models/transform_track.dart' show TransformPropertyId;
 import '../../services/canvas_selection_region.dart';
 import 'app_strings.dart';
 import '../../models/import/cut_folder_parse.dart' show ExclusionReason;
@@ -195,6 +196,22 @@ extension EffectParameterSpecWords on EffectParameterSpec {
   String labelFor(AppLanguage language) => ownWords
       ? label
       : AppStrings.of(language).effectParameterName(id, label);
+}
+
+/// What a transform's lane is called on its row.
+extension TransformPropertyWords on TransformPropertyId {
+  String get laneLabel {
+    final strings = AppText.strings;
+    return switch (this) {
+      TransformPropertyId.anchorPoint => strings.tlLaneAnchorPoint,
+      TransformPropertyId.position => strings.tlLanePosition,
+      TransformPropertyId.positionX => strings.tlLanePositionX,
+      TransformPropertyId.positionY => strings.tlLanePositionY,
+      TransformPropertyId.scale => strings.tlLaneScale,
+      TransformPropertyId.rotation => strings.tlLaneRotation,
+      TransformPropertyId.opacity => strings.tlLaneOpacity,
+    };
+  }
 }
 
 /// A word of a menu parameter (I-132-Q6) — a plugin's in its own.

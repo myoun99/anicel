@@ -30,7 +30,12 @@ import '../../services/project_lookup.dart' show cutPositionOf;
 import '../../services/commands/set_cut_guides_command.dart';
 import '../../services/wait_window.dart' show drawingsOf;
 import '../text/place_lines.dart'
-    show cutPlaceLine, drawingPlaceLines, rowEffectLines, syncPartnerLines;
+    show
+        cutPlaceLine,
+        drawingPlaceLines,
+        rowEffectLines,
+        rowKeyNameLines,
+        syncPartnerLines;
 import 'active_cut_edits.dart';
 import 'cut_copies.dart';
 import 'cut_placement.dart';
@@ -729,6 +734,11 @@ class CutVerbs {
         for (final MapEntry(key: layerId, value: effects)
             in plan.replacedEffects.entries)
           ...rowEffectLines(project, layerId, effects),
+      ],
+      replacedKeys: [
+        for (final MapEntry(key: layerId, value: names)
+            in plan.replacedKeys.entries)
+          ...rowKeyNameLines(project, layerId, names),
       ],
       joiningFrameCount: plan.joiningFrameCount,
       linksAnything: plan.linksAnything,

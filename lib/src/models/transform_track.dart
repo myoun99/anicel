@@ -502,6 +502,19 @@ Map<String, NamedKeyValue<double>> _movedHalf(
   _ => const {},
 };
 
+/// Every name [track] uses, with what it holds, lane by lane — what a row
+/// that joins its naming space takes ([transformTrackWithNamedKeys]).
+TransformNamedChanges transformNamesHeld(TransformTrack track) =>
+    TransformNamedChanges(
+      anchorPoint: track.anchorPoint.heldByName,
+      position: track.position.heldByName,
+      positionX: track.halves?.x.heldByName ?? const {},
+      positionY: track.halves?.y.heldByName ?? const {},
+      scale: track.scale.heldByName,
+      rotation: track.rotation.heldByName,
+      opacity: track.opacity.heldByName,
+    );
+
 /// [track] with every name in [changes] set to its value and type — the
 /// other half of the link, applied to the written row AND to its 겸용
 /// siblings.
