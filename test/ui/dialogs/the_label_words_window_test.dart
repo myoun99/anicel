@@ -76,6 +76,32 @@ void main() {
     expect(written(tester), isNot(contains('LYT')));
   });
 
+  testWidgets('a row stands on one line: its name, its fields and its reset, '
+      'and a warning under a field moves none of them', (tester) async {
+    await openWindow(tester);
+    double middle(Finder of) => tester.getCenter(of).dy;
+    final field = find.byKey(
+      const ValueKey<String>('label-words-suffix-correction-direction'),
+    );
+    final reset = find.byKey(
+      const ValueKey<String>('label-words-reset-correction-direction'),
+    );
+    expect(middle(reset), closeTo(middle(field), 1));
+    // From the field, not the screen: the window stands in its middle, and a
+    // line more moves the whole of it.
+    Offset fromTheField() =>
+        tester.getTopLeft(reset) - tester.getTopLeft(field);
+    final stood = fromTheField();
+    await type(tester, 'label-words-suffix-correction-direction', 's');
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(field).height,
+      greaterThan(40),
+      reason: '⛔premise: the warning stands under it',
+    );
+    expect(fromTheField(), stood);
+  });
+
   testWidgets('a language picked at the top has short forms of its own, the '
       'others left as they were', (tester) async {
     final session = await openWindow(tester);

@@ -53,7 +53,11 @@ void main() {
               ),
             );
           },
-          child: const SizedBox.expand(),
+          // A page that takes a press wherever it is, as the app's does.
+          child: const ColoredBox(
+            color: Colors.black,
+            child: SizedBox.expand(),
+          ),
         ),
       ),
     );

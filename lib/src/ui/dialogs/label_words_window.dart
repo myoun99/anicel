@@ -13,6 +13,7 @@ import '../text/model_vocabulary.dart';
 import '../timeline/layer_label_controls.dart' show layerStepLabel;
 import '../widgets/app_icon_button.dart';
 import '../widgets/app_window.dart';
+import '../widgets/ellipsis_text.dart';
 import '../widgets/settings_rows.dart';
 import 'preset_file_doors.dart';
 
@@ -298,17 +299,14 @@ class _LabelWordsWindowState extends State<LabelWordsWindow> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        // By the words, not the boxes: a field with its warning under it is
+        // taller than its line.
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
         children: [
           SizedBox(
             width: _nameWidth,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text(
-                layerStepLabel(step),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
+            child: EllipsisText(layerStepLabel(step)),
           ),
           Expanded(
             child: AppWindowTextField(
@@ -335,12 +333,16 @@ class _LabelWordsWindowState extends State<LabelWordsWindow> {
             ),
           ],
           const SizedBox(width: _gap),
-          AppIconButton(
-            keyValue: 'label-words-reset-$slug',
-            tooltip: AppText.strings.commonReset,
-            icon: const Icon(Icons.restart_alt),
-            resets: true,
-            onPressed: own ? () => _resetRow(step) : null,
+          Baseline(
+            baseline: AppIconButtonSize.bar.height / 2 + _overTheLine,
+            baselineType: TextBaseline.alphabetic,
+            child: AppIconButton(
+              keyValue: 'label-words-reset-$slug',
+              tooltip: AppText.strings.commonReset,
+              icon: const Icon(Icons.restart_alt),
+              resets: true,
+              onPressed: own ? () => _resetRow(step) : null,
+            ),
           ),
         ],
       ),
@@ -351,3 +353,6 @@ class _LabelWordsWindowState extends State<LabelWordsWindow> {
 const double _nameWidth = 96;
 const double _gap = 8;
 const double _resetWidth = 32;
+
+/// How far over its baseline a field's words have their middle.
+const double _overTheLine = 5;

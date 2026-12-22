@@ -1637,8 +1637,14 @@ final _bodies = cloneBodies('lib');
 /// one algorithm — the shift hits its child through an offset where the
 /// press lands, the draw-through through a matrix at the nearest point of
 /// the child's box (F-737). Not shared.
+///
+/// 190 → 189 (2026-12-22, each-labels-short-form-and-suffix-are-set-from-
+/// its-list). 🔬`near_clones.dart --top 1000` on the lane over master
+/// (`385c2c390`): one gone, none added — `abbreviationFor | labelFor` of
+/// the model's vocabulary: a label's short form asks the work's own words
+/// first, which its whole name has none of.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 190;
+  const ceiling = 189;
 
   test(
     'near-miss copies across bodies do not grow past their count',
