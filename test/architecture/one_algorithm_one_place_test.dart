@@ -1643,8 +1643,14 @@ final _bodies = cloneBodies('lib');
 /// (`385c2c390`): one gone, none added — `abbreviationFor | labelFor` of
 /// the model's vocabulary: a label's short form asks the work's own words
 /// first, which its whole name has none of.
+///
+/// 189 → 188 (2026-12-23, a-front-edge-sweeps-both-ways). 🔬
+/// `near_clones.dart --top 2000` on the lane over master: one gone, none
+/// added — `leadEdgeLayerForBlock | _leadEdgeRoom`: a lead edge sweeps
+/// either way by one plan now (I-237), and what asked for a layer after it
+/// is the packing alone (`packedLayerForBlock`), which asks no room.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 189;
+  const ceiling = 188;
 
   test(
     'near-miss copies across bodies do not grow past their count',
