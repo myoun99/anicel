@@ -67,11 +67,51 @@ Future<ui.FrameInfo> Function(ui.Codec codec)? debugEngineFrameOf;
 /// The picture file [bytes] through the image package — its [frame] alone,
 /// or every frame.
 img.Image decodedByPackage(Uint8List bytes, {int? frame}) {
-  final decoded = _decoderFor(bytes)?.decode(bytes, frame: frame);
+  final decoder = _decoderFor(bytes);
+  final decoded = decoder?.decode(bytes, frame: frame);
   if (decoded == null) {
     throw const FormatException('Not a picture this reads.');
   }
+  if (decoder is img.TgaDecoder) {
+    _standAsItsHeadSays(decoded, bytes[17]);
+  }
   return decoded;
+}
+
+/// [tga] as the package decoded it, turned to stand as its file lays it:
+/// the head's last byte, its [descriptor], names the corner the first
+/// pixel is at — the top where bit 5 is up, the right where bit 4 is.
+///
+/// 🔬The package (4.9.1) reads the two bits and goes by neither: it lays
+/// every file from the bottom left, and one written from the top down came
+/// in upside down (검증/서피스 2026-12-22, card
+/// a-tga-written-from-the-top-down-comes-in-upside-down).
+void _standAsItsHeadSays(img.Image tga, int descriptor) {
+  if (descriptor & 0x20 != 0) {
+    _turnUpsideDown(tga);
+  }
+  if (descriptor & 0x10 != 0) {
+    img.flipHorizontal(tga);
+  }
+}
+
+/// [picture]'s rows in the other order, moved whole — 🔬an A4 sheet at
+/// 300 dpi: 12 ms, where the package's `flipVertical` moves each pixel's
+/// channels apart and takes 0.4 s, four times the file's own reading.
+void _turnUpsideDown(img.Image picture) {
+  final bytes = picture.toUint8List();
+  final stride = picture.rowStride;
+  final held = Uint8List(stride);
+  var top = 0;
+  var bottom = (picture.height - 1) * stride;
+  while (top < bottom) {
+    held.setRange(0, stride, bytes, top);
+    bytes
+      ..setRange(top, top + stride, bytes, bottom)
+      ..setRange(bottom, bottom + stride, held);
+    top += stride;
+    bottom -= stride;
+  }
 }
 
 /// How big the picture file [bytes] is and how many pictures it holds,
