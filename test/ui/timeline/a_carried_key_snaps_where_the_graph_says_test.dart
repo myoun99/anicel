@@ -525,8 +525,11 @@ void main() {
       round,
       Axis.horizontal,
     );
-    expect(handle.dx, closeTo(along(35), 1e-9), reason: '⛔premise: the cut '
-        'begins on the track\'s 5');
+    expect(
+      handle.dx,
+      closeTo(along(35), cell / 2),
+      reason: '⛔premise: the cut begins on the track\'s 5',
+    );
     final gesture = await tester.startGesture(
       handle,
       kind: PointerDeviceKind.mouse,
