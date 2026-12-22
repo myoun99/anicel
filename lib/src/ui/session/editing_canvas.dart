@@ -127,6 +127,17 @@ class EditingCanvas {
   final List<ResolvedLayerEffect> Function(CutId cutId, int frameIndex)
   _cutEffectsAt;
 
+  /// The V row's fx over the open cut at the playhead, as this canvas lays
+  /// them ([_underTheCutsFx]) — what a pick reads its picture through.
+  List<ResolvedLayerEffect> get cutEffectsAtThePlayhead =>
+      switch (_project.activeCutOrNull) {
+        null => const [],
+        final cut => _cutEffectsAt(
+          cut.id,
+          _controllers.timelineController.currentFrameIndex,
+        ),
+      };
+
   /// The tiles of the hot cels the frame at the playhead shows — each
   /// row's cel as the cut exposes it there ([resolveExposedFrameAt]),
   /// where [hotOf] answers it (`BrushFrameStore.hotBakedSurfaceOrNull`):

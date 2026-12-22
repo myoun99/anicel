@@ -13,6 +13,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/mask_outline.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
@@ -22,6 +23,7 @@ import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/services/canvas_color_sampler.dart';
 import 'package:anicel/src/services/canvas_read_source.dart';
 
+import '../helpers/an_effect_sampled.dart';
 import '../helpers/tiles_on_the_engine.dart';
 
 void main() {
@@ -609,6 +611,51 @@ void main() {
       ];
       expect(pick(1, clippedOver), 0xFF0000FF);
       expect(pick(2, clippedOver), isNull);
+    });
+  });
+
+  group('the V row\'s fx, laid over the cut\'s finished picture', () {
+    final red = surfaceWithPixels({
+      for (var at = 1; at < 7; at += 1) (at, at): [0xC8, 0x28, 0x0A, 0xFF],
+    });
+    int? pick(
+      List<ResolvedLayerEffect> overTheCut, {
+      int at = 2,
+      double opacity = 1,
+      CanvasReadSource source = CanvasReadSource.display,
+    }) => sampleCompositeColor(
+      cut: cut([layer('a', opacity: opacity)]),
+      frameIndex: 0,
+      surfaceResolver: (_, _) => red,
+      point: CanvasPoint(x: at.toDouble(), y: at.toDouble()),
+      source: source,
+      activeLayerId: const LayerId('a'),
+      overTheCut: overTheCut,
+    );
+    final white = fx(EffectKind.brightnessContrast, {'brightness': 100});
+
+    test('turn what is picked where something shows, and nothing where '
+        'nothing does — a half-shown picture\'s own colour', () {
+      expect(pick(const []), 0xFFC8280A, reason: '⛔premise');
+      expect(pick([white]), 0xFFFFFFFF);
+      expect(pick([white], opacity: 0.5), 0xFFFFFFFF);
+      expect(pick([white], at: 0), isNull);
+    });
+
+    test('are no part of a row read alone', () {
+      expect(pick([white], source: CanvasReadSource.layer), 0xFFC8280A);
+    });
+
+    test('leave nothing to pick where their mask leaves nothing', () {
+      // The paper's upper left quarter.
+      final quarter = fx(
+        EffectKind.mask,
+        const {maskWidthId: 4, maskHeightId: 4},
+        points: {maskCenterId: CanvasPoint(x: 2, y: 2)},
+        drawn: (shape: MaskShape.rect, path: MaskPath.none, laid: null),
+      );
+      expect(pick([quarter]), 0xFFC8280A);
+      expect(pick([quarter], at: 5), isNull);
     });
   });
 

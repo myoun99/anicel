@@ -565,24 +565,32 @@ class _InteractiveCanvasBuild {
       // A cel the canvas holds something open over reads as it shows it —
       // held, not landed, while a held eyedropper picks ([HeldCels]).
       // The cut as the canvas shows it, the edit in flight with it
-      // ([cutShowingDragPreview]) — as it was when the reading was opened
-      // ([CanvasColourSamplerOpener]). ↩️It read the cut as written: with a
-      // colour window open, a colour turned in it was on the screen and a
-      // pick there gave the one before it (검증/서피스 2026-12-22).
+      // ([cutShowingDragPreview]) and the V row's fx over it — as they are
+      // when the reading is opened ([CanvasColourSamplerOpener]). ↩️It read
+      // the cut as written: with a colour window open, a colour turned in it
+      // was on the screen and a pick there gave the one before it
+      // (검증/서피스 2026-12-22) — and never the V row's fx.
       openColourSampler: () {
-        final inFlight = session.dragPreview.value;
+        final cut = cutShowingDragPreview(
+          session.requireActiveCut,
+          session.dragPreview.value,
+        );
+        final frameIndex = session.currentFrameIndex;
+        final overTheCut = session.editingCanvas.cutEffectsAtThePlayhead;
         final paper = planes.shownPlanes.paper.paintedArgb;
+        final source =
+            _state.widget.eyedropperSource?.value ?? CanvasReadSource.display;
+        final activeLayerId = session.activeLayer?.id;
         return (point, held) => sampleCompositeColor(
-          cut: cutShowingDragPreview(session.requireActiveCut, inFlight),
-          frameIndex: session.currentFrameIndex,
+          cut: cut,
+          frameIndex: frameIndex,
+          overTheCut: overTheCut,
           surfaceResolver: session.renderCaches.brushSurfaceForLayerFrame,
           held: held,
           point: point,
           paperColor: paper,
-          source:
-              _state.widget.eyedropperSource?.value ??
-              CanvasReadSource.display,
-          activeLayerId: session.activeLayer?.id,
+          source: source,
+          activeLayerId: activeLayerId,
         );
       },
       // BOTH stage colors are PROJECT data now (R3b): they go out

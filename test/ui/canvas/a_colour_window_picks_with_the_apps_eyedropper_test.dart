@@ -9,6 +9,7 @@ import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/pixel_verb_settings.dart';
 import 'package:anicel/src/models/project.dart';
@@ -41,7 +42,7 @@ void main() {
   const dropper = ValueKey<String>('color-picker-eyedropper');
   const wheel = ValueKey<String>('color-picker-wheel');
 
-  Project fixture() {
+  Project fixture({List<LayerEffect> overTheCut = const []}) {
     final base = createDefaultProject();
     final track = base.tracks.first;
     final cut = track.cuts.first;
@@ -50,6 +51,7 @@ void main() {
     return base.copyWith(
       tracks: [
         track.copyWith(
+          effects: overTheCut,
           cuts: [
             cut.copyWith(
               layers: [
@@ -97,11 +99,16 @@ void main() {
 
   /// What is seen of the canvas inked in two halves, [left] and [right], the
   /// brush in hand holding [inHand].
-  Future<EditorSessionManager> openInked(WidgetTester tester) async {
+  Future<EditorSessionManager> openInked(
+    WidgetTester tester, {
+    List<LayerEffect> overTheCut = const [],
+  }) async {
     await tester.binding.setSurfaceSize(const Size(1700, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(home: HomePage(initialProject: fixture())),
+      MaterialApp(
+        home: HomePage(initialProject: fixture(overTheCut: overTheCut)),
+      ),
     );
     await tester.pumpAndSettle();
     final session = workspace(tester).session;
@@ -392,6 +399,33 @@ void main() {
         await tester.pumpAndSettle();
       });
     }
+  });
+
+  testWidgets('the V row\'s fx turn what a press picks, as they turn the '
+      'canvas', (tester) async {
+    await openInked(
+      tester,
+      overTheCut: [
+        LayerEffect(
+          id: const EffectId('over'),
+          kind: EffectKind.brightnessContrast,
+          parameters: {'brightness': EffectParameter(value: 100)},
+        ),
+      ],
+    );
+    workspace(tester).brushTool!.value = hand(
+      tester,
+    ).copyWith(tool: CanvasTool.eyedropper);
+    await tester.pump();
+
+    final press = await tester.startGesture(
+      onCanvas(tester, 0.3),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    expect(hand(tester).color, 0xFFFFFFFF);
+    await press.up();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('with no canvas to pick from it is there and dim', (
