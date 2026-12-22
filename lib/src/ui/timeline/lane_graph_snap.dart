@@ -72,6 +72,7 @@ class LaneGraphCarry {
     required this.playhead,
     required this.frameCount,
     required this.lands,
+    this.raises = true,
   });
 
   /// Which way the graph's frames run.
@@ -100,6 +101,11 @@ class LaneGraphCarry {
   /// flight says.
   final bool Function(int frames) lands;
 
+  /// Whether the hand carries it across the graph too: a value graph's key
+  /// goes up and down, a speed graph's — which stands as high as its two
+  /// sides are fast — along the frames alone.
+  final bool raises;
+
   /// How far a hand gone [moved] carries the key — with Shift held
   /// ([oneWay]) the one way it went further alone — and where it snaps,
   /// where [snapping] says it does: a time snapped to puts the key on that
@@ -114,13 +120,18 @@ class LaneGraphCarry {
     required bool oneWay,
     required bool snapping,
   }) {
-    final free = (partAlong(axis, moved), partAcross(axis, moved));
+    final free = (
+      partAlong(axis, moved),
+      raises ? partAcross(axis, moved) : 0.0,
+    );
     final (along, across) = oneWay ? keptToOneWay(free.$1, free.$2) : free;
     final alongFirst = wentFurtherAlongFirst(along, across);
     final snap = snapping
         ? (
             time: !oneWay || alongFirst ? _timeNear(along) : null,
-            across: !oneWay || !alongFirst ? _acrossNear(across) : null,
+            across: raises && (!oneWay || !alongFirst)
+                ? _acrossNear(across)
+                : null,
           )
         : laneGraphUnsnapped;
     return (
@@ -171,6 +182,11 @@ class LaneGraphCarry {
   ];
 }
 
+/// The level across a graph a hand at [across] snaps to, of [levels]: the
+/// nearest within [laneGraphSnapReach] — null where none is so near.
+double? laneGraphLevelNear(double across, Iterable<double> levels) =>
+    _nearest(levels, (level) => level - across);
+
 /// Of [targets], the one nearest the hand by how far [away] it says each
 /// stands — the first of the nearest, only within [laneGraphSnapReach]
 /// either way, and only where [taken] says it may be; null where none is
@@ -200,20 +216,28 @@ T? _nearest<T extends Object>(
 /// whole graph where across it snapped to — nothing where it snapped
 /// neither way. Over the picture, as AE's is over its graph; in
 /// [AppColors.snapLine].
+///
+/// A handle pulled across a speed graph draws it too ([laneGraphLevelNear]).
 class LaneGraphSnapLine extends CustomPainter {
-  LaneGraphSnapLine(this.carry, this.snap) : super(repaint: carry.frames);
+  LaneGraphSnapLine({
+    required this.axis,
+    required this.frames,
+    required this.alongOf,
+    required this.snap,
+  }) : super(repaint: frames);
 
-  final LaneGraphCarry carry;
+  final Axis axis;
+  final ValueListenable<TimelineFrameGeometry> frames;
+  final LaneGraphAlong alongOf;
   final LaneGraphSnap snap;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final axis = carry.axis;
     final ink = Paint()
       ..strokeWidth = _laneGraphSnapLineStroke
       ..color = AppColors.snapLine;
     if (snap.time case final time?) {
-      final along = carry.alongOf(time.toDouble(), carry.frames.value);
+      final along = alongOf(time.toDouble(), frames.value);
       canvas.drawLine(
         offsetAlong(axis, along: along, across: 0),
         offsetAlong(axis, along: along, across: extentAcross(axis, size)),
@@ -231,5 +255,8 @@ class LaneGraphSnapLine extends CustomPainter {
 
   @override
   bool shouldRepaint(LaneGraphSnapLine oldDelegate) =>
-      oldDelegate.carry != carry || oldDelegate.snap != snap;
+      oldDelegate.axis != axis ||
+      oldDelegate.frames != frames ||
+      oldDelegate.alongOf != alongOf ||
+      oldDelegate.snap != snap;
 }

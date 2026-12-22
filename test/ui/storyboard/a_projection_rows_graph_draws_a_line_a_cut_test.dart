@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -47,6 +49,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_lane_key_picked.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/storyboard_host.dart';
 
@@ -206,10 +209,11 @@ void main() {
   LaneGraphsView graphs(EditorSessionManager session) =>
       session.railView.laneGraphs.value;
 
-  /// The one handle [key]'s graph draws on [layer]'s [laneId] line, and
-  /// where it stands on the screen.
+  /// The one handle [key]'s graph draws on [layer]'s [laneId] line with the
+  /// first key of it picked in [session], and where it stands on the screen.
   (LaneGraphHandle, Offset) handleOn(
     WidgetTester tester,
+    EditorSessionManager session,
     String key,
     LayerId layer,
     String laneId,
@@ -224,13 +228,16 @@ void main() {
     final painter =
         tester.widget<CustomPaint>(paint).painter! as TimelineLaneGraphPainter;
     final box = tester.renderObject<RenderBox>(paint);
-    final handle = painter
-        .handlesIn(box.size)
-        .singleWhere(
-          (handle) =>
-              handle.line.layer.id == layer &&
-              handle.line.lane.laneId == laneId,
-        );
+    final line = painter.own.singleWhere(
+      (line) => line.layer.id == layer && line.lane.laneId == laneId,
+    );
+    session.laneRangeSelection.value = laneKeyPicked(
+      layer,
+      laneId,
+      line.lane.keyedFrames.reduce(math.min),
+    );
+    final handle = painter.handlesIn(box.size).single;
+    expect(handle.line, line, reason: '⛔전제: the pick\'s own line');
     return (handle, box.localToGlobal(handle.at));
   }
 
@@ -408,7 +415,13 @@ void main() {
     SessionRowButtonPresses(session).toggleLaneGraph(inHand);
     await tester.pumpAndSettle();
     expect(session.activeCutId, const CutId('a'), reason: '⛔전제');
-    final (handle, at) = handleOn(tester, cameraGraph, aCam, 'rotation');
+    final (handle, at) = handleOn(
+      tester,
+      session,
+      cameraGraph,
+      aCam,
+      'rotation',
+    );
     expect((handle.frame, handle.leaving), (0, true), reason: '⛔전제');
 
     await pull(tester, at);
@@ -434,6 +447,7 @@ void main() {
     expect(session.activeCutId, const CutId('a'), reason: '⛔전제');
     final (handle, at) = handleOn(
       tester,
+      session,
       cameraGraph,
       const LayerId('b-cam'),
       'rotation',
@@ -871,6 +885,7 @@ void main() {
       expect(session.activeCutId, const CutId('a'), reason: '⛔전제');
       final (handle, at) = handleOn(
         tester,
+        session,
         conteGraph,
         const LayerId('b-conte'),
         'rotation',

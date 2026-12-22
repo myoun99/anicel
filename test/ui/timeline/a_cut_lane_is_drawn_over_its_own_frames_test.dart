@@ -4,6 +4,8 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/property_track.dart';
+import 'package:anicel/src/models/timeline_frame_range.dart'
+    show TimelineLaneSelection;
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/ui/timeline/lane_graph.dart' show LaneGraphMode;
 import 'package:anicel/src/ui/timeline/lane_graph_seats.dart'
@@ -72,10 +74,12 @@ void main() {
   TimelineLaneGraphPainter painterOf(
     LaneGraphLine line, {
     LaneGraphMode mode = LaneGraphMode.value,
+    TimelineLaneSelection? picks,
   }) => TimelineLaneGraphPainter(
     own: [line],
     guests: const [],
     mode: mode,
+    selection: AlwaysStoppedAnimation(picks),
     frameAxis: (
       geometry: geometry,
       windowBucket: null,
@@ -198,8 +202,20 @@ void main() {
         (handle.frame, handle.leaving, handle.frames),
     ];
 
+    // Every key, 8's leaving side between two of them.
+    TimelineLaneSelection allOf(LaneGraphLine line) => TimelineLaneSelection(
+      layerId: line.layer.id,
+      laneId: line.lane.laneId,
+      startIndex: 0,
+      endIndexExclusive: 41,
+    );
+    List<LaneGraphHandle> handlesWith(PropertyTrack<double> rotation) {
+      final line = lineOf(rotation);
+      return painterOf(line, picks: allOf(line)).handlesIn(size);
+    }
+
     final rotation = leaving8At(0.25);
-    final handles = painterOf(lineOf(rotation)).handlesIn(size);
+    final handles = handlesWith(rotation);
     expect(handlesOf(handles), [
       (0, true, (from: 24, to: 32)),
       (8, false, (from: 24, to: 32)),
@@ -222,7 +238,7 @@ void main() {
     }
 
     expect(
-      handlesOf(painterOf(lineOf(leaving8At(0.75))).handlesIn(size)),
+      handlesOf(handlesWith(leaving8At(0.75))),
       [(0, true, (from: 24, to: 32)), (8, false, (from: 24, to: 32))],
       reason: '8\'s leaving handle stands past the cut\'s own frames',
     );

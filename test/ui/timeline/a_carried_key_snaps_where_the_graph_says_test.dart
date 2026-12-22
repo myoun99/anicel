@@ -17,7 +17,12 @@ import 'package:anicel/src/ui/timeline/lane_graph_box_stretch.dart'
 import 'package:anicel/src/ui/timeline/lane_graph_seats.dart'
     show LaneGraphLine;
 import 'package:anicel/src/ui/timeline/lane_graph_snap.dart'
-    show LaneGraphCarry, LaneGraphSnapLine, laneGraphUnsnapped;
+    show
+        LaneGraphCarried,
+        LaneGraphCarry,
+        LaneGraphSnap,
+        LaneGraphSnapLine,
+        laneGraphUnsnapped;
 import 'package:anicel/src/ui/timeline/property_lane_model.dart';
 import 'package:anicel/src/ui/timeline/property_lanes_for_row.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart';
@@ -500,6 +505,7 @@ void main() {
       List<({int time, double across})> keys = const [],
       int? playhead,
       bool Function(int frames)? lands,
+      bool raises = true,
     }) => LaneGraphCarry(
       axis: Axis.horizontal,
       frames: geometry,
@@ -509,7 +515,34 @@ void main() {
       playhead: ValueNotifier(playhead),
       frameCount: 0,
       lands: lands ?? (_) => true,
+      raises: raises,
     );
+
+    // A speed graph's key stands as high as its sides are fast: no hand
+    // raises it.
+    test('a key no hand raises goes along the frames alone, and snaps to no '
+        'height', () {
+      LaneGraphCarried by(Offset moved, {bool oneWay = false}) => carry(
+        keys: const [(time: 11, across: 20)],
+        raises: false,
+      ).carriedBy(moved, oneWay: oneWay, snapping: true);
+
+      expect(by(const Offset(cell, 20)), (
+        frames: 1,
+        rise: 0.0,
+        snap: laneGraphUnsnapped,
+      ));
+      expect(by(const Offset(3 * cell - 2, 20)), (
+        frames: 3,
+        rise: 0.0,
+        snap: (time: 11, across: null),
+      ));
+      expect(
+        by(const Offset(cell, 90), oneWay: true).frames,
+        1,
+        reason: 'Shift keeps it to the way it goes at all',
+      );
+    });
 
     test('of two times in reach it takes the nearest it can land on, and '
         'asks only of those in reach', () {
@@ -549,8 +582,15 @@ void main() {
 
     test('its line is drawn again where the frames pan, and where it snaps '
         'elsewhere — and only then', () {
-      final carried = carry();
-      final line = LaneGraphSnapLine(carried, (time: 10, across: null));
+      double alongOf(double time, TimelineFrameGeometry frames) =>
+          time * frames.frameCellExtent;
+      LaneGraphSnapLine at(LaneGraphSnap snap) => LaneGraphSnapLine(
+        axis: Axis.horizontal,
+        frames: geometry,
+        alongOf: alongOf,
+        snap: snap,
+      );
+      final line = at((time: 10, across: null));
       var told = 0;
       void tell() => told += 1;
       line.addListener(tell);
@@ -564,12 +604,8 @@ void main() {
       );
 
       expect(told, 1, reason: 'the frames panned');
-      expect(
-        line.shouldRepaint(LaneGraphSnapLine(carried, laneGraphUnsnapped)),
-        isTrue,
-      );
-      final again = LaneGraphSnapLine(carried, (time: 10, across: null));
-      expect(line.shouldRepaint(again), isFalse);
+      expect(line.shouldRepaint(at(laneGraphUnsnapped)), isTrue);
+      expect(line.shouldRepaint(at((time: 10, across: null))), isFalse);
     });
   });
 }

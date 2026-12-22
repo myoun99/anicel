@@ -306,21 +306,38 @@ void main() {
     expect(at(mark.width / 2 + 1), isNull, reason: 'beside it, no key');
   });
 
-  testWidgets('a speed graph marks no key, so it has none to pick', (
+  // 🔬After Effects 2027 marks its keys in its speed graph too (12-22).
+  // ↩️This one marked none, so none could be picked there.
+  testWidgets('a speed graph\'s key is picked on its mark and carried along '
+      'the frames alone: how high it stands is how fast it goes', (
     tester,
   ) async {
     final s = await _pump(tester);
     await _openTheGraph(tester, s);
-    _keyOnScreen(tester, 8); // ⛔전제: the value graph marks it
-
     SessionRowButtonPresses(s).plotLaneGraph(
       _transformGroup,
       LaneGraphMode.speed,
     );
     await tester.pumpAndSettle();
+    final cell = _cellExtent(tester);
 
-    final (:painter, :box) = _graphOf(tester);
-    expect(painter.keysIn(box.size), isEmpty);
+    final gesture = await tester.startGesture(
+      _keyOnScreen(tester, 8),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    expect(s.laneRangeSelection.value!.startIndex, 8);
+    for (var step = 0; step < 4; step += 1) {
+      await gesture.moveBy(Offset(cell / 2, 15));
+      await tester.pump();
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(_keyedFrames(s), [0, 10]);
+    expect(_rotationAt(s, 10), 45);
+    s.undo();
+    expect(_keyedFrames(s), [0, 8]);
   });
 
   // I-3 ② — 🗣️I-3-Q1 B (유저 2026-10-21): 「고른 키 전부 (AE)」. AE's value
