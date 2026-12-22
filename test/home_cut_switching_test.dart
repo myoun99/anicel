@@ -310,7 +310,9 @@ void main() {
       // START-edge drag across several cells in ONE gesture: the live
       // preview moves the block's start every step, and the drag must
       // survive it (regression: start grips died after one step). B grows
-      // backward through the gap until it touches A.
+      // backward through the gap's two cells until it touches A. ↩️It was
+      // pulled a third, and stood at A for want of anywhere to go: a front
+      // edge takes the cel ahead now (I-237).
       final frontDrag = await tester.startGesture(
         timelineRowChromeCenter(
           tester,
@@ -320,7 +322,7 @@ void main() {
       );
       await frontDrag.moveBy(const Offset(-19, 0));
       await tester.pump();
-      await frontDrag.moveBy(const Offset(-cell, 0));
+      await frontDrag.moveBy(const Offset(19 - cell, 0));
       await tester.pumpAndSettle();
       await frontDrag.moveBy(const Offset(-cell, 0));
       await tester.pumpAndSettle();
