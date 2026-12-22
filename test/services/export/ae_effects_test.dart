@@ -157,6 +157,37 @@ void main() {
     expect(ae.opacity!.value, [60]);
   });
 
+  test('Tint and Fill are AE\'s own, a colour as 0…1 and Fill\'s Opacity '
+      'as a share', () {
+    LayerEffect coloured(EffectKind kind, String id, double value) =>
+        LayerEffect(
+          id: const EffectId('e'),
+          kind: kind,
+          parameters: {id: EffectParameter(value: value)},
+          colors: {
+            for (final spec in kind.parameters)
+              if (spec.unit == EffectParameterUnit.color)
+                spec.id: PropertyTrack<int>(
+                  keys: {
+                    0: PropertyKey<int>(
+                      spec.id == 'mapBlackTo' ? 0xFF000033 : 0xFF336699,
+                    ),
+                  },
+                ),
+          },
+        );
+    final tint = aeOf(coloured(EffectKind.tint, 'amountToTint', 40));
+    expect(tint.matchName, 'ADBE Tint');
+    expect(still(tint, '0001'), [0, 0, 0.2, 1]);
+    expect(still(tint, '0002'), [0.2, 0.4, 0.6, 1]);
+    expect(still(tint, '0003'), [40]);
+    expect(tint.opacity!.value, [100]);
+    final fill = aeOf(coloured(EffectKind.fill, 'fillOpacity', 40));
+    expect(fill.matchName, 'ADBE Fill');
+    expect(still(fill, '0002'), [0.2, 0.4, 0.6, 1]);
+    expect(still(fill, '0005'), [0.4]);
+  });
+
   test('Radial Blur takes the app\'s values as they are, its centre at '
       'rest the paper\'s middle, Best AE\'s High', () {
     final ae = aeOf(

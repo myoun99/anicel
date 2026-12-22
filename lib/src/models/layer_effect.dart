@@ -147,6 +147,85 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
+  /// AE's Tint: black to `mapBlackTo`, white to `mapWhiteTo` and what lies
+  /// between to the mix its luminance says — a layer colour's own matrix
+  /// ([layerColor]) by AE's luminance — at `amountToTint` of it.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor-Q1 (유저 2026-12-22): 「AE 의 색
+  /// 바꾸기 fx 들부터」. Named and first set as AE's: it takes the hue out as
+  /// it is added, as a colour key keys (🗣️I-226-Q5 「넣자마자 … 전혀
+  /// 문제없음」).
+  tint(
+    'tint',
+    label: 'Tint',
+    parameters: [
+      EffectParameterSpec.color(
+        id: 'mapBlackTo',
+        label: 'Map Black To',
+        defaultValue: 0xFF000000,
+      ),
+      EffectParameterSpec.color(
+        id: 'mapWhiteTo',
+        label: 'Map White To',
+        defaultValue: LayerColor.white,
+      ),
+      EffectParameterSpec(
+        id: 'amountToTint',
+        label: 'Amount to Tint',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    strength: 'amountToTint',
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
+  /// AE's Fill: whatever is drawn, all of it in one Color, as opaque as its
+  /// Opacity leaves it — what it fills shows through at none. Red to begin
+  /// with, as AE's.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor-Q1 (유저 2026-12-22): 「AE 의 색
+  /// 바꾸기 fx 들부터」. AE's Fill Mask, All Masks, Invert Mask and the two
+  /// feathers say which of the layer's masks it fills: a mask here is an
+  /// effect that cuts the row before every other ([mask]), so there is none
+  /// to pick.
+  fill(
+    'fill',
+    label: 'Fill',
+    parameters: [
+      EffectParameterSpec.color(
+        id: 'fillColor',
+        label: 'Color',
+        defaultValue: 0xFFFF0000,
+      ),
+      EffectParameterSpec(
+        id: 'fillOpacity',
+        label: 'Opacity',
+        defaultValue: 100,
+        minimum: 0,
+        maximum: 100,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.generate,
+  ),
+
   /// AE's Gaussian Blur: `blurriness` each way along its `blurDimensions`.
   ///
   /// 🗣️I-132-Q3 (유저 2026-10-27): 「가우시안 · 방향 · 방사형 · 카메라 렌즈」 —
@@ -992,8 +1071,9 @@ enum EffectKind {
   /// Whether a sample at its parameters' defaults changes no pixel — every
   /// kind of the app's own is built so («an effect you just added must
   /// change nothing until you touch a value», [LayerEffect.defaults]) but
-  /// the cel number, whose letters are what it does, the colour key, which
-  /// keys as it is added as AE's does, the mask, which cuts by its shape
+  /// the cel number, whose letters are what it does, the colour key, the
+  /// tint and the fill, which do as they are added what AE's do, the mask,
+  /// which cuts by its shape
   /// once one is drawn, and a plugin's, whose defaults are the plugin's to
   /// mean ([ResolvedLayerEffect.isNoOp]).
   final bool changesNothingAtItsDefaults;
@@ -1053,6 +1133,8 @@ enum EffectKind {
   bool get takesEffectOpacity => switch (this) {
     brightnessContrast ||
     hueSaturation ||
+    tint ||
+    fill ||
     blur ||
     directionalBlur ||
     radialBlur ||
@@ -1073,8 +1155,9 @@ enum EffectKind {
   /// ([ResolvedLayerEffect.worn]).
   bool get runsApart => switch (this) {
     plugin || cameraLensBlur => true,
-    brightnessContrast || hueSaturation || blur || directionalBlur => false,
-    radialBlur || colorKey || celNumber || mask || layerColor => false,
+    brightnessContrast || hueSaturation || tint || fill => false,
+    blur || directionalBlur || radialBlur => false,
+    colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,
   };
 
@@ -1118,6 +1201,7 @@ enum EffectKind {
 enum EffectCategory {
   blurAndSharpen(label: 'Blur & Sharpen'),
   colorCorrection(label: 'Color Correction'),
+  generate(label: 'Generate'),
   keying(label: 'Keying'),
   text(label: 'Text');
 
@@ -2061,11 +2145,11 @@ class ResolvedLayerEffect {
     if (kind.takesEffectOpacity && effectOpacity <= 0) {
       return true;
     }
-    if (!kind.changesNothingAtItsDefaults) {
-      return false;
-    }
     if (kind.strength case final strength? when parameter(strength) <= 0) {
       return true;
+    }
+    if (!kind.changesNothingAtItsDefaults) {
+      return false;
     }
     for (
       var index = 0;

@@ -47,6 +47,8 @@ AeEffect? aeEffectOf(
   return switch (effect.kind) {
     EffectKind.brightnessContrast => kin.brightnessContrast(),
     EffectKind.hueSaturation => kin.hueSaturation(),
+    EffectKind.tint => kin.tint(),
+    EffectKind.fill => kin.fill(),
     EffectKind.blur => kin.gaussianBlur(),
     EffectKind.directionalBlur => kin.directionalBlur(),
     EffectKind.radialBlur => kin.radialBlur(),
@@ -158,6 +160,17 @@ class _AeKin {
     '0006': _same('lightness'),
   });
 
+  AeEffect tint() => _ae('ADBE Tint', {
+    '0001': _color('mapBlackTo'),
+    '0002': _color('mapWhiteTo'),
+    '0003': _same('amountToTint'),
+  });
+
+  AeEffect fill() => _ae('ADBE Fill', {
+    '0002': _color('fillColor'),
+    '0005': _number((at) => at.parameter('fillOpacity') / 100),
+  });
+
   AeEffect gaussianBlur() => _ae('ADBE Gaussian Blur 2', {
     '0001': _number(
       (at) => at.parameter('blurriness') * aeBlurrinessPerBlurriness,
@@ -204,7 +217,7 @@ class _AeKin {
   AeEffect linearColorKey() => _ae(
     'ADBE Linear Color Key2',
     {
-      '0003': _channel((at) => _aeColor(at.color('keyColor'))),
+      '0003': _color('keyColor'),
       '0005': _number((at) => at.parameter('tolerance') / 2.55),
       '0006': const AeChannel.still([0]),
       '0007': _menu('keyOperation'),
@@ -298,6 +311,8 @@ class _AeKin {
       _channel((at) => [value(at)]);
 
   AeChannel _same(String id) => _number((at) => at.parameter(id));
+
+  AeChannel _color(String id) => _channel((at) => _aeColor(at.color(id)));
 
   AeChannel _menu(String id) =>
       _number((at) => at.parameter(id).roundToDouble() + 1);

@@ -252,6 +252,7 @@ void main() {
     expect(keysOf(picture), [
       'fx-category-blurAndSharpen',
       'fx-category-colorCorrection',
+      'fx-category-generate',
       'fx-category-keying',
       'fx-category-text',
     ]);
@@ -282,7 +283,9 @@ void main() {
         'fx-category-colorCorrection': [
           'add-effect-brightnessContrast',
           'add-effect-hueSaturation',
+          'add-effect-tint',
         ],
+        'fx-category-generate': ['add-effect-fill'],
         'fx-category-keying': ['add-effect-linearColorKey', 'add-effect-mask'],
         'fx-category-text': ['add-effect-celNumber'],
       },
@@ -311,7 +314,7 @@ void main() {
         for (final category in EffectCategory.values)
           category.labelFor(AppLanguage.ja),
       ],
-      ['ブラー＆シャープ', 'カラー補正', 'キーイング', 'テキスト'],
+      ['ブラー＆シャープ', 'カラー補正', '描画', 'キーイング', 'テキスト'],
     );
   });
 

@@ -107,6 +107,7 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
           a.toDouble(),
         );
         (r, g, b) = (filtered.r, filtered.g, filtered.b);
+        a = _byte(filtered.a);
       }
     } else if (!key.isNoOp) {
       runInput ??= a;
@@ -137,7 +138,8 @@ final class _ColourPart extends _PaintPart {
   /// Whether it recolours the pixels as they SHOW — what the effects before
   /// it made, cut to what a pixel holds. Such a colour is never folded onto
   /// the one before: the fold carries a brightening past white, and white
-  /// itself came out past the sub colour ([EffectKind.layerColor]).
+  /// itself came out past the sub colour ([EffectKind.layerColor], a
+  /// [EffectKind.tint] or [EffectKind.fill] at part of its strength).
   final bool ofWhatShows;
 }
 
@@ -228,6 +230,29 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
         saturation: effect.parameter('saturation'),
         lightness: effect.parameter('lightness'),
       ),
+    ),
+    // AE's cuts to what a pixel holds between two effects, and a white
+    // brightened past white would come out past the colour white goes to —
+    // as under a layer colour ([_ColourPart.ofWhatShows]).
+    EffectKind.tint => _colourPart(
+      effect,
+      lerpColorMatrixFromIdentity(
+        layerColorMatrix(
+          main: effect.color('mapBlackTo'),
+          sub: effect.color('mapWhiteTo'),
+          luminance: rec601Luminance,
+        ),
+        effect.parameter('amountToTint') / 100,
+      ),
+      ofWhatShows: true,
+    ),
+    EffectKind.fill => _colourPart(
+      effect,
+      fillMatrix(
+        effect.color('fillColor'),
+        opacity: effect.parameter('fillOpacity') / 100,
+      ),
+      ofWhatShows: true,
     ),
     EffectKind.layerColor => _ColourPart(
       layerColorMatrix(
@@ -344,14 +369,18 @@ _PaintPart _pluginPart(ResolvedLayerEffect effect, ui.Rect? paper) {
 /// A colour kind's [matrix] at [effect]'s opacity
 /// ([ResolvedLayerEffect.effectOpacity]): the matrix itself where it lays
 /// all it makes, else the blend with the identity — its mix folded in, as
-/// an adjustment's is ([lerpColorMatrixFromIdentity]). A colour kind keeps
-/// alpha, so the fold is the mix wherever the matrix leaves a pixel in
-/// range, as AE's float mix is everywhere; where it would clip, the fold
-/// mixes before the clip.
-_ColourPart _colourPart(ResolvedLayerEffect effect, List<double> matrix) {
+/// an adjustment's is ([lerpColorMatrixFromIdentity]) — the mix wherever
+/// the matrix leaves a pixel in range, as AE's float mix is everywhere;
+/// where it would clip, the fold mixes before the clip.
+_ColourPart _colourPart(
+  ResolvedLayerEffect effect,
+  List<double> matrix, {
+  bool ofWhatShows = false,
+}) {
   final opacity = effect.effectOpacity;
   return _ColourPart(
     opacity >= 1 ? matrix : lerpColorMatrixFromIdentity(matrix, opacity),
+    ofWhatShows: ofWhatShows,
   );
 }
 

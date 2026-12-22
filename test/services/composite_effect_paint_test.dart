@@ -6,6 +6,8 @@ import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/services/composite_effect_paint.dart';
 
+import '../helpers/an_effect_sampled.dart';
+
 /// The ONE translation from resolved effect samples to what a draw paints
 /// (R6): what the engine lays (composite_tree_plan.dart), so its contract
 /// is where every row agrees — or would silently disagree.
@@ -104,6 +106,106 @@ void main() {
       [white.red.round(), white.green.round(), white.blue.round(), white.alpha],
       [0x80, 0x40, 0x20, 200],
     );
+  });
+
+  // 🗣️the-fx-list-grows-on-its-laid-floor-Q1 (유저 2026-12-22): 「AE 의 색
+  // 바꾸기 fx 들부터」.
+  group('Tint and Fill', () {
+    const ink = 0xFF201040;
+    const paper = 0xFFE0C060;
+    ResolvedLayerEffect tint({double amount = 100}) => fx(EffectKind.tint, {
+      'mapBlackTo': ink + 0.0,
+      'mapWhiteTo': paper + 0.0,
+      'amountToTint': amount,
+    });
+    ResolvedLayerEffect fill({double opacity = 100}) => fx(EffectKind.fill, {
+      'fillColor': ink + 0.0,
+      'fillOpacity': opacity,
+    });
+
+    List<int> through(List<ResolvedLayerEffect> chain, int r, int g, int b) {
+      final made = pixelThroughChain(
+        chain,
+        red: r,
+        green: g,
+        blue: b,
+        alpha: 90,
+      );
+      return [
+        made.red.round(),
+        made.green.round(),
+        made.blue.round(),
+        made.alpha,
+      ];
+    }
+
+    test('a tint takes black to the one colour and white to the other, what '
+        'lies between by its luminance, and keeps the alpha', () {
+      expect(through([tint()], 0, 0, 0), [0x20, 0x10, 0x40, 90]);
+      expect(through([tint()], 255, 255, 255), [0xE0, 0xC0, 0x60, 90]);
+      // Green shows 0.587 of the way, AE's luminance.
+      expect(through([tint()], 0, 255, 0), [145, 119, 83, 90]);
+    });
+
+    test('a tint just added takes the hue out, as AE\'s does', () {
+      expect(
+        through([fx(EffectKind.tint, const {})], 0, 255, 0),
+        [150, 150, 150, 90],
+      );
+    });
+
+    test('a fill is all one colour, whatever was there, and keeps the '
+        'alpha — red as it is added', () {
+      expect(through([fill()], 12, 200, 77), [0x20, 0x10, 0x40, 90]);
+      expect(
+        through([fx(EffectKind.fill, const {})], 12, 200, 77),
+        [255, 0, 0, 90],
+      );
+      expect(
+        (paintedEffectsOf([fill()]).single as PaintedColour).matrix.skip(15),
+        [0, 0, 0, 1, 0],
+        reason: 'what the engine is handed keeps it too',
+      );
+    });
+
+    test('a tint of an amount lies that far from what was there; a fill at '
+        'an opacity shows none of it, and is that much less there', () {
+      expect(through([tint(amount: 25)], 0, 0, 0), [8, 4, 16, 90]);
+      expect(through([fill(opacity: 50)], 0, 255, 0), [0x20, 0x10, 0x40, 45]);
+      expect(through([fill(opacity: 0)], 0, 255, 0).last, 0);
+    });
+
+    test('a fill at a share of its effect opacity is the two pictures '
+        'crossfaded, each by what it leaves of the alpha', () {
+      final half = fx(EffectKind.fill, {
+        'fillColor': ink + 0.0,
+        'fillOpacity': 50,
+      });
+      final shared = ResolvedLayerEffect(
+        kind: EffectKind.fill,
+        values: [...half.values, 40],
+      );
+      // 0.6 of the picture as it was over 0.4 of one half as there: 0.8
+      // there, a quarter of it the fill's.
+      expect(through([shared], 0, 200, 100), [8, 154, 91, 72]);
+      expect(
+        (paintedEffectsOf([shared]).single as PaintedColour).matrix[18],
+        closeTo(0.8, 1e-9),
+      );
+    });
+
+    test('🚨each is laid on what shows, never folded onto a brightening '
+        'past white', () {
+      final bright = colour(brightness: 60);
+      expect(
+        through([bright, tint()], 255, 255, 255),
+        [0xE0, 0xC0, 0x60, 90],
+      );
+      for (final shown in [tint(), fill()]) {
+        expect(paintedEffectsOf([bright, shown]), hasLength(2));
+        expect(resolveColorOnlyMatrix([bright, shown]), isNull);
+      }
+    });
   });
 
   // 🗣️I-226-Q1 (유저 2026-12-16): 「공통 바닥부터」 — an effect's opacity
