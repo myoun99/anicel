@@ -104,14 +104,19 @@ typedef RowBoxKnob = ({CanvasPoint at, RowBoxLanding<CanvasPoint> landing});
 /// where the box turns, and which presses are its.
 enum RowBoxPresses {
   /// Its cross, its handles — a shape's corners with them — and a path's
-  /// tangents alone — under the two
-  /// tools that draw an area on the empty canvas the rest is theirs
-  /// (F-222-box-Q4).
+  /// tangents alone: what is adjusted on the canvas leaves the rest to the
+  /// tool and the view (I-79, I-80).
   handles,
 
   /// Every press in the viewport: standing on the row, the box takes the
-  /// empty canvas under every other tool (F-222-box-Q4 「선택 · 잘라내기만
-  /// 빼고 모든 도구」), and a press it takes nothing by does nothing.
+  /// canvas whatever tool is in hand, and a press it takes nothing by does
+  /// nothing.
+  ///
+  /// 🗣️F-736 (유저 2026-12-20): 「선택도구 들고 해당 사각형 내 공간
+  /// 클릭하면 선택도구 작동하는데 그게 아니라 브러시도구일때처럼 내부는 이동
+  /// 밖은 회전 이런식으로 도구를 묻지않고 해당 동작이 우선으로 작동. 법 최대한
+  /// 단순화」. ↩️F-222-box-Q4 (유저 10-01) left the select and the cut tool
+  /// the empty canvas there — 「선택 · 잘라내기만 빼고 모든 도구」.
   viewport,
 
   /// The presses it takes something by — its cross, a handle, a tangent,

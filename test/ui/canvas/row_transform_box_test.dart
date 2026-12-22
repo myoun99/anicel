@@ -761,8 +761,7 @@ void main() {
     expect(moves, [CanvasPoint(x: 230, y: 140)]);
   });
 
-  group('whose press it is (F-222-box-Q4 「선택 · 잘라내기만 빼고 모든 '
-      '도구」)', () {
+  group('whose press it is ([RowBoxPresses])', () {
     Future<List<Offset>> pumpOverATool(
       WidgetTester tester, {
       required RowBoxPresses presses,

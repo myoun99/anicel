@@ -74,14 +74,8 @@ void main() {
     return (s, row);
   }
 
-  Future<void> pumpArea(
-    WidgetTester tester,
-    EditorSessionManager s, {
-    CanvasTool tool = CanvasTool.brush,
-  }) async {
-    final brushTool = ValueNotifier<BrushToolState>(
-      BrushToolState.defaults.copyWith(tool: tool),
-    );
+  Future<void> pumpArea(WidgetTester tester, EditorSessionManager s) async {
+    final brushTool = ValueNotifier<BrushToolState>(BrushToolState.defaults);
     final cameraView = ValueNotifier<bool>(true);
     final cameraDim = ValueNotifier<double>(0.5);
     addTearDown(brushTool.dispose);
@@ -374,23 +368,6 @@ void main() {
       isNot(before),
       reason: '⛔전제: the box took the press as its own',
     );
-
-    await drain(tester);
-  });
-
-  testWidgets('under a tool that draws an area on the empty canvas the knob '
-      'is still the box\'s, as its cross and its corners are', (tester) async {
-    final (s, _) = turning();
-    addTearDown(s.dispose);
-    await pumpArea(tester, s, tool: CanvasTool.select);
-    expect(tangents(tester), hasLength(1), reason: '⛔전제');
-
-    await carry(
-      tester,
-      tangents(tester).single.ahead!.at,
-      const Offset(30, -20),
-    );
-    expect(pathAt5(s), isA<JoinedPath>());
 
     await drain(tester);
   });

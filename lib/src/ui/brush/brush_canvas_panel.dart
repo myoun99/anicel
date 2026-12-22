@@ -3208,9 +3208,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     }
     // ★THE CEL QUESTION, NOT THE ROW'S (H19): a cut COPIES — it reads the
     // cel and writes nothing — so a lane, which refuses the STROKE, does
-    // not refuse it. 🗣️F-222-box-Q4 「선택 · 잘라내기만 빼고 모든 도구」
-    // leaves the cut its canvas on an fx row; through the verbs' guard it
-    // drew its outline there and silently cut nothing.
+    // not refuse it. A lane that stands no box on the canvas leaves the cut
+    // its presses (F-736); through the verbs' guard it drew its outline
+    // there and silently cut nothing.
     final coordinator = widget.celEditable ? widget.coordinator : null;
     // The outline is drawn on the canvas; the pixels are the row's own
     // (a-marquee-on-a-posed-row) — and the PIECE stays those pure pixels in
