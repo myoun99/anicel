@@ -12,6 +12,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
@@ -30,6 +31,7 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
 import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart';
+import 'package:anicel/src/ui/track_effect_paint_policy.dart';
 
 import '../../helpers/repaint_strays.dart';
 import '../timeline/timeline_cell_probe.dart';
@@ -339,6 +341,44 @@ void main() {
 
     session.dragPreview.value = null;
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('the V row\'s fx under the hand are on the canvas before the '
+      'release, and another track\'s wake nothing', (tester) async {
+    final session = await open(tester);
+    const track = TrackId('bd-track');
+    LayerEffect brightness(double value) => LayerEffect(
+      id: const EffectId('bd-fx'),
+      kind: EffectKind.brightnessContrast,
+      parameters: {'brightness': EffectParameter(value: value)},
+    );
+    session.effectsAndFx.updateTrackEffects(track, [brightness(20)]);
+    await tester.pumpAndSettle();
+    List<ResolvedLayerEffect> chain() => mountedStack(tester).nodes
+        .whereType<CompositeGroup<CanvasStackRow>>()
+        .single
+        .effects;
+    final written = chain();
+    final before = mountedStack(tester);
+
+    session.dragPreview.value = LaneEditPreview.track(
+      trackId: const TrackId('another'),
+      trackEffects: [brightness(70)],
+    );
+    await tester.pump();
+    expect(identical(mountedStack(tester), before), isTrue);
+
+    session.dragPreview.value = LaneEditPreview.track(
+      trackId: track,
+      trackEffects: [brightness(70)],
+    );
+    await tester.pump();
+    expect(chain(), isNot(written));
+    expect(chain(), trackEffectsAt([brightness(70)], 0, track: track));
+
+    session.dragPreview.value = null;
+    await tester.pumpAndSettle();
+    expect(chain(), written);
   });
 
   testWidgets('camera keys carried with a block move the camera frame on '

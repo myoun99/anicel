@@ -129,7 +129,8 @@ import 'timeline/timeline_drag_preview.dart'
         TimelineDragPreview,
         cutShowingDragPreview,
         timelineDragPreviewGlobalLayerFor,
-        timelineDragPreviewLayerFor;
+        timelineDragPreviewLayerFor,
+        timelineDragPreviewTrackEffectsFor;
 import '../models/layer.dart' show Layer;
 import '../models/layer_kind.dart';
 import '../models/reference_swap.dart' show referenceRedrawFor;
@@ -665,11 +666,11 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
 
   /// Every row of the open cut and of its track as a drag shows it, in both
   /// forms, the pictures it moves among cels with no row changing (F-330,
-  /// [celPixelsOf]), the camera the canvas draws and where the open cut
-  /// stands as the drag lays it — the fade reads the spans against that
-  /// ([Transitions.activeCutPlaceShown]) — equal while the drag changes
-  /// none of them (a movie's end, a sound's silhouette on an SE cell, a V
-  /// track's chain, another cut's rows).
+  /// [celPixelsOf]), the V row's chain over them, the camera the canvas
+  /// draws and where the open cut stands as the drag lays it — the fade
+  /// reads the spans against that ([Transitions.activeCutPlaceShown]) —
+  /// equal while the drag changes none of them (a movie's end, a sound's
+  /// silhouette on an SE cell, another track's chain, another cut's rows).
   ///
   /// ⚠️A new reader of the channel on the canvas reads rows by the same two
   /// functions ([timelineDragPreviewLayerFor], [timelineDragPreviewGlobalLayerFor])
@@ -689,6 +690,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         timelineDragPreviewLayerFor(preview, row.id),
         timelineDragPreviewGlobalLayerFor(preview, row.id),
       ],
+      timelineDragPreviewTrackEffectsFor(preview, track.id),
       if (preview case BlockMoveDragPreview(:final picturesMoved))
         picturesMoved,
       // The stage planes a colour window shows (F-620-Q1).

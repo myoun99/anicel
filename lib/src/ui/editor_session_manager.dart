@@ -2566,6 +2566,25 @@ class EditorSessionManager extends ChangeNotifier
       enabled: effectsAndFx.isCutFxEnabled(cutId),
       track: trackOwningCut(cutId)?.id,
     ),
+    // A drag in flight shows as it goes, the V row's as any row's (F-195,
+    // 유저 2026-09-27 「fx든 다 편집이 실시간으로 화면에 보이도록」): the
+    // chain the drag shows, read where the drag lays the cut — its keys
+    // stand on the track's frames, and a cut moved under them reads others.
+    // ↩️The canvas read both as they were written, and changed at the
+    // release (2026-12-22).
+    openCutEffectsShownAt: (frameIndex) => switch ((
+      activeCutId,
+      transitions.activeCutPlaceShown,
+    )) {
+      (final cutId?, final place?) => trackEffectsAt(
+        timelineDragPreviewTrackEffectsFor(dragPreview.value, activeTrack.id) ??
+            activeTrack.effects,
+        place.mediaStart + frameIndex,
+        enabled: effectsAndFx.isCutFxEnabled(cutId),
+        track: activeTrack.id,
+      ),
+      _ => const [],
+    },
     movieLaidAt: (key) => movieCels.laidAt(key),
     ghostsAt: (cut, frameIndex, dragPreview) =>
         onionSkin.ghostsAt(cut, frameIndex, dragPreview),

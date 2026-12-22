@@ -54,6 +54,8 @@ class EditingCanvas {
     required TrackSeDisplay trackSe,
     required List<ResolvedLayerEffect> Function(CutId cutId, int frameIndex)
     cutEffectsAt,
+    required List<ResolvedLayerEffect> Function(int frameIndex)
+    openCutEffectsShownAt,
     required TransformPose? Function(BrushFrameKey key) movieLaidAt,
     required Map<LayerId, List<CutFrameCompositeGhost>> Function(
       Cut cut,
@@ -73,6 +75,7 @@ class EditingCanvas {
        _pluginsIn = pluginsIn,
        _nameTagsAt = nameTagsAt,
        _cutEffectsAt = cutEffectsAt,
+       _openCutEffectsShownAt = openCutEffectsShownAt,
        _project = project,
        _selection = selection,
        _changes = changes,
@@ -127,16 +130,17 @@ class EditingCanvas {
   final List<ResolvedLayerEffect> Function(CutId cutId, int frameIndex)
   _cutEffectsAt;
 
+  /// The same over the open cut as a drag in flight shows it: the chain with
+  /// the keys and values under the hand, read where the drag lays the cut.
+  final List<ResolvedLayerEffect> Function(int frameIndex)
+  _openCutEffectsShownAt;
+
   /// The V row's fx over the open cut at the playhead, as this canvas lays
-  /// them ([_underTheCutsFx]) — what a pick reads its picture through.
+  /// them ([_stackAtThePlayhead]) — what a pick reads its picture through.
   List<ResolvedLayerEffect> get cutEffectsAtThePlayhead =>
-      switch (_project.activeCutOrNull) {
-        null => const [],
-        final cut => _cutEffectsAt(
-          cut.id,
-          _controllers.timelineController.currentFrameIndex,
-        ),
-      };
+      _openCutEffectsShownAt(
+        _controllers.timelineController.currentFrameIndex,
+      );
 
   /// The tiles of the hot cels the frame at the playhead shows — each
   /// row's cel as the cut exposes it there ([resolveExposedFrameAt]),
@@ -305,6 +309,7 @@ class EditingCanvas {
             drawingLayerId: null,
             ghosts: ghostsInPlace ? _ghostsAt(cut, frameIndex, null) : null,
           ).nodes,
+          _cutEffectsAt(cut.id, frameIndex),
         ),
         if (cut.id == _project.activeCutOrNull?.id)
           ..._trackSeDisplayNodes(
@@ -382,7 +387,12 @@ class EditingCanvas {
       ghosts: ghostsInPlace ? _ghostsAt(cut, frameIndex, dragPreview) : null,
     );
     final nodes = <CompositeNode<CanvasStackRow>>[
-      ..._underTheCutsFx(stackCut, frameIndex, drawn.nodes),
+      ..._underTheCutsFx(
+        stackCut,
+        frameIndex,
+        drawn.nodes,
+        cutEffectsAtThePlayhead,
+      ),
       // Track-owned SE rows join as their cut-local display clones — they
       // composite read-only like before the ownership move (their
       // transform tracks are stripped, so the plain resolve path
@@ -457,8 +467,8 @@ class EditingCanvas {
     );
   }
 
-  /// [cutNodes] under the V row's fx ([_cutEffectsAt]), as every route that
-  /// draws the cut lays it ([underTheCutsFx]).
+  /// [cutNodes] under the V row's fx [chain], as every route that draws the
+  /// cut lays it ([underTheCutsFx]).
   ///
   /// 🚨THE CANVAS WAS THE ONE ROUTE WITHOUT IT (playback-plays-the-screen-
   /// material, 10-09): playback, the parked track stack and both exports
@@ -476,10 +486,11 @@ class EditingCanvas {
     Cut cut,
     int frameIndex,
     List<CompositeNode<CanvasStackRow>> cutNodes,
+    List<ResolvedLayerEffect> chain,
   ) => underTheCutsFx(
     cutNodes,
     _pluginsIn(cut)(
-      _cutEffectsAt(cut.id, frameIndex),
+      chain,
       cut: cut,
       frameIndex: frameIndex,
     ),

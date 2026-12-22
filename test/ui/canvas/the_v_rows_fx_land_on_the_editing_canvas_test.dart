@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -11,13 +12,16 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/property_track.dart';
+import 'package:anicel/src/models/timeline_coverage.dart' show TimelineBlockEdge;
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/fx_plugins/installed_fx_plugins.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
+import 'package:anicel/src/ui/timeline/effect_lane_policy.dart';
 import 'package:anicel/src/ui/track_effect_paint_policy.dart';
 
 import '../../helpers/a_plugin_that_shifts.dart';
@@ -132,23 +136,25 @@ void main() {
     expect(groupOf(s.editingCanvas.playingStack.nodes), isNull);
   });
 
-  test('🚨the chain is sampled on the TRACK\'s axis: a cut that stands four '
-      'frames on reads its frame 0 where the track says 4', () {
-    final keyed = LayerEffect(
-      id: const EffectId('fx'),
-      kind: EffectKind.brightnessContrast,
-      parameters: {
-        'brightness': EffectParameter(
-          value: 0.1,
-          track: PropertyTrack<double>(
-            keys: const {
-              0: PropertyKey<double>(0.1),
-              4: PropertyKey<double>(0.9),
-            },
-          ),
+  final keyed = LayerEffect(
+    id: const EffectId('fx'),
+    kind: EffectKind.brightnessContrast,
+    parameters: {
+      'brightness': EffectParameter(
+        value: 0.1,
+        track: PropertyTrack<double>(
+          keys: const {
+            0: PropertyKey<double>(0.1),
+            4: PropertyKey<double>(0.9),
+          },
         ),
-      },
-    );
+      ),
+    },
+  );
+
+  /// Two cuts of four frames, one after the other, the V row wearing
+  /// [keyed], standing on frame 0 of the second.
+  EditorSessionManager onTheSecondCut() {
     Cut cut(String id) => Cut(
       id: CutId(id),
       name: id,
@@ -182,6 +188,12 @@ void main() {
     );
     addTearDown(s.dispose);
     s.selectCut(const CutId('second'));
+    return s;
+  }
+
+  test('🚨the chain is sampled on the TRACK\'s axis: a cut that stands four '
+      'frames on reads its frame 0 where the track says 4', () {
+    final s = onTheSecondCut();
 
     final group = groupOf(s.editingCanvas.stack.nodes)!;
     expect(group.effects, trackEffectsAt([keyed], 4, track: null));
@@ -190,6 +202,86 @@ void main() {
       isNot(trackEffectsAt([keyed], 0, track: null)),
       reason: '⛔the cut\'s own frame 0 is not the track\'s',
     );
+  });
+
+  test('a cut an O.L arrives into counts from where its material starts, '
+      'standing still as in a run', () {
+    final s = onTheSecondCut();
+    s.transitions.updateTransitionInstructions({
+      2: const InstructionEvent(instructionId: 'ol', length: 4),
+    });
+
+    final standing = groupOf(s.editingCanvas.stack.nodes)!.effects;
+    expect(standing, trackEffectsAt([keyed], 2, track: null));
+    expect(
+      groupOf(
+        s.editingCanvas.playedStackAt(s.requireActiveCut, 0),
+      )!.effects,
+      standing,
+    );
+  });
+
+  /// F-195 (유저 2026-09-27: 「fx든 다 편집이 실시간으로 화면에 보이도록」) on
+  /// the V row: what the canvas shows under the hand is what the release
+  /// leaves there.
+  group('a drag in flight', () {
+    List<ResolvedLayerEffect> chainOn(EditorSessionManager s) =>
+        groupOf(s.editingCanvas.stack.nodes)!.effects;
+
+    test('a value of the V row\'s fx shows as it is dragged, and goes back '
+        'with the drag', () {
+      final s = session();
+      addTearDown(s.dispose);
+      final written = chainOn(s);
+      final row = trackTransformLaneCarrierId(const TrackId('t'));
+      final lane = effectLaneId(brightness.id, 'brightness');
+
+      s.laneVerbs.previewLaneValueAt(
+        row,
+        lane,
+        0,
+        '80',
+        frameIsGlobal: true,
+        scaleLinked: false,
+      );
+      final shown = chainOn(s);
+      expect(shown, isNot(written));
+      expect(groupOf(s.editingCanvas.playingStack.nodes)!.effects, shown);
+      expect(s.editingCanvas.cutEffectsAtThePlayhead, shown);
+      expect(s.activeTrack.effects, [brightness], reason: 'DISPLAY only');
+
+      s.laneVerbs.endLaneEditPreview();
+      expect(chainOn(s), written);
+
+      s.laneVerbs.setLaneValueAt(
+        row,
+        lane,
+        0,
+        '80',
+        frameIsGlobal: true,
+        scaleLinked: false,
+        description: 'Set',
+      );
+      expect(chainOn(s), shown, reason: 'the release writes what was shown');
+    });
+
+    test('🐛a cut carried along the track reads the chain where the drag lays '
+        'it: the keys stand on the track\'s frames, and stay there', () {
+      final s = onTheSecondCut();
+      final written = chainOn(s);
+
+      s.edgeDrag.beginCutEdgeDrag(
+        cutId: const CutId('first'),
+        edge: TimelineBlockEdge.end,
+      );
+      s.edgeDrag.updateCutEdgeDrag(-2);
+      final shown = chainOn(s);
+      expect(shown, trackEffectsAt([keyed], 2, track: null));
+      expect(shown, isNot(written), reason: 'the premise: other keys there');
+
+      s.edgeDrag.endCutEdgeDrag();
+      expect(chainOn(s), shown, reason: 'the release leaves what was shown');
+    });
   });
 
   test('the cels the warmer makes a frame of are the cut\'s own — the V '
