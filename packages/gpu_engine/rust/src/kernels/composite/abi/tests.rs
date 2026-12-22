@@ -537,9 +537,14 @@ fn what_a_chain_s_call_refuses_says_why() {
         assert!(last_error().contains("33 keys"), "{}", last_error());
         assert_eq!(gpu_engine_plan_chain_matrix(plan, 0, matrix.as_ptr()), -1);
         assert!(last_error().contains("no effect chain 0"), "{}", last_error());
+        assert_eq!(gpu_engine_plan_chain_change(plan, 0, [0; 12].as_ptr()), -1);
+        assert!(last_error().contains("no effect chain 0"), "{}", last_error());
         assert_eq!(gpu_engine_plan_chain_keys(plan, 0, 1), -1);
         assert!(last_error().contains("no key chain 1"), "{}", last_error());
         gpu_engine_plan_chain(plan, 0, 0, 1, 1);
+        assert_eq!(gpu_engine_plan_chain_change(plan, 0, [1 << 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].as_ptr()), -1);
+        assert!(last_error().contains("a colour change word"), "{}", last_error());
+        assert_eq!(gpu_engine_plan_chain_change(plan, 0, [0; 12].as_ptr()), 0);
         let lensed = gpu_engine_plan_chain_lens(plan, 0, picture.as_ptr(), sides, lens.as_ptr(), false, std::ptr::null(), 0, 0);
         assert_eq!(lensed, -1);
         assert!(last_error().contains("no blur map 0"), "{}", last_error());

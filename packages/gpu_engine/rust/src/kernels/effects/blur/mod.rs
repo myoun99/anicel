@@ -10,8 +10,8 @@
 //!   of each pixel's iris over them.
 //! - `iris` — the lens blur's iris, the table its gather reads rows by.
 //! - `colour` — no blur: a chain's colour matrix where a blur hands it a
-//!   plane or it hands one to a blur, kept here as it reads and stores a
-//!   pixel as they do (I-226 ①).
+//!   plane or it hands one to a blur, and its colour changes wherever they
+//!   stand, kept here as it reads and stores a pixel as they do (I-226 ①).
 //! - `mix` — no blur: what an op of a chain put laid against what it was
 //!   handed, or what the chain was — AE's Effect Opacity, an adjustment's
 //!   mix (I-226 ②) —, kept here as `colour` is.

@@ -114,6 +114,7 @@ void main() {
               if (!kind.changesNothingAtItsDefaults) kind,
           ],
           [
+            EffectKind.changeToColor,
             EffectKind.tint,
             EffectKind.fill,
             EffectKind.colorKey,

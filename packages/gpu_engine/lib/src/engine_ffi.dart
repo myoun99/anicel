@@ -1200,6 +1200,15 @@ external int planChainMatrix(
   Pointer<Double> matrix,
 );
 
+@Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>)>(
+  symbol: 'gpu_engine_plan_chain_change',
+)
+external int planChainChange(
+  Pointer<Planned> plan,
+  int chain,
+  Pointer<Uint32> change,
+);
+
 @Native<Int32 Function(Pointer<Planned>, Uint32, Uint32, Uint32, Int32)>(
   symbol: 'gpu_engine_plan_chain_mix',
 )

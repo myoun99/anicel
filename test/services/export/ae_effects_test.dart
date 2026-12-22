@@ -188,6 +188,64 @@ void main() {
     expect(still(fill, '0005'), [0.4]);
   });
 
+  test('Change Color and Change to Color are AE\'s own, its tolerances of '
+      '2 and its softness of 1 for our hundred', () {
+    LayerEffect coloured(EffectKind kind, Map<String, double> values) =>
+        LayerEffect(
+          id: const EffectId('e'),
+          kind: kind,
+          parameters: {
+            for (final MapEntry(:key, :value) in values.entries)
+              key: EffectParameter(value: value),
+          },
+          colors: {
+            for (final spec in kind.parameters)
+              if (spec.unit == EffectParameterUnit.color)
+                spec.id: PropertyTrack<int>(
+                  keys: {
+                    0: PropertyKey<int>(
+                      spec.id == 'changeTo' ? 0xFF000033 : 0xFF336699,
+                    ),
+                  },
+                ),
+          },
+        );
+    List<double> all(AeEffect ae, int count) => [
+      for (var at = 1; at <= count; at += 1)
+        if (still(ae, '000$at') case [final value]) value else double.nan,
+    ];
+    final change = aeOf(
+      coloured(EffectKind.changeColor, {
+        'changeColorView': 1,
+        'hueTransform': 400,
+        'lightnessTransform': -20,
+        'saturationTransform': 30,
+        'matchingTolerance': 12,
+        'matchingSoftness': 34,
+        'matchColors': 2,
+        'invertColorCorrectionMask': 1,
+      }),
+    );
+    expect(change.matchName, 'ADBE Change Color');
+    expect(all(change, 9), [2, 400, -20, 30, isNaN, 12, 34, 3, 1]);
+    expect(still(change, '0005'), [0.2, 0.4, 0.6, 1]);
+    final to = aeOf(
+      coloured(EffectKind.changeToColor, {
+        'changeWhat': 3,
+        'changeBy': 1,
+        'hueTolerance': 5,
+        'lightnessTolerance': 50,
+        'saturationTolerance': 100,
+        'changeSoftness': 40,
+        'viewCorrectionMatte': 1,
+      }),
+    );
+    expect(to.matchName, 'ADBE Change To Color');
+    expect(all(to, 9), [isNaN, isNaN, 4, 2, 0.1, 1, 2, 0.4, 1]);
+    expect(still(to, '0001'), [0.2, 0.4, 0.6, 1]);
+    expect(still(to, '0002'), [0, 0, 0.2, 1]);
+  });
+
   test('Radial Blur takes the app\'s values as they are, its centre at '
       'rest the paper\'s middle, Best AE\'s High', () {
     final ae = aeOf(

@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/color_change.dart';
 import 'package:anicel/src/core/color_matrix.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
@@ -205,6 +206,155 @@ void main() {
         expect(paintedEffectsOf([bright, shown]), hasLength(2));
         expect(resolveColorOnlyMatrix([bright, shown]), isNull);
       }
+    });
+  });
+
+  // What each makes of a colour is pinned on After Effects' own answers
+  // (color_change_test), and the engine's on this one
+  // (the_engine_changes_a_colour_as_the_eyedropper_reads_it_test).
+  group('Change Color and Change to Color', () {
+    ResolvedLayerEffect turned({double degrees = 120, double? share}) {
+      final all = fx(EffectKind.changeColor, {
+        'colorToChange': 0xFFFF0000 + 0.0,
+        'hueTransform': degrees,
+      });
+      return ResolvedLayerEffect(
+        kind: all.kind,
+        values: [...all.values, ?share],
+      );
+    }
+
+    ({double red, double green, double blue, int alpha}) through(
+      List<ResolvedLayerEffect> chain,
+      int r,
+      int g,
+      int b,
+    ) => pixelThroughChain(chain, red: r, green: g, blue: b, alpha: 90);
+
+    test('a colour changed is an op of its own, between the colours either '
+        'side of it', () {
+      final painted = paintedEffectsOf([
+        colour(brightness: 20),
+        turned(),
+        colour(brightness: 10),
+        colour(contrast: 10),
+      ]);
+      expect(painted, [
+        isA<PaintedColour>(),
+        isA<PaintedChange>(),
+        isA<PaintedColour>(),
+      ]);
+      expect(resolveColorOnlyMatrix([turned()]), isNull);
+      expect(planOf([turned()]).finalEffects, hasLength(1));
+      expect(planOf([turned()]).outsetPixels, 0);
+    });
+
+    test('one that moves nothing, whatever it chooses, is no op', () {
+      expect(paintedEffectsOf([turned(degrees: 0)]), isEmpty);
+      expect(planOf([turned(degrees: 360)]).finalEffects, isEmpty);
+    });
+
+    test('at a share of its opacity it is mixed after it, and the '
+        'eyedropper reads the mix', () {
+      final painted = paintedEffectsOf([turned(share: 40)]);
+      expect(painted.first, isA<PaintedChange>());
+      expect((painted.last as PaintedMix).share, 0.4);
+      expect(through([turned()], 255, 0, 0), (
+        red: 0.0,
+        green: 255.0,
+        blue: 0.0,
+        alpha: 90,
+      ));
+      expect(through([turned(share: 40)], 255, 0, 0), (
+        red: 153.0,
+        green: 102.0,
+        blue: 0.0,
+        alpha: 90,
+      ));
+      expect(through([turned()], 0, 0, 255).blue, 255.0, reason: 'not red');
+    });
+
+    test('the mask shown is a grey of how much each colour is chosen', () {
+      final mask = fx(EffectKind.changeColor, {
+        'colorToChange': 0xFFFF0000 + 0.0,
+        'changeColorView': 1,
+      });
+      expect(through([mask], 250, 0, 0), (
+        red: 255.0,
+        green: 255.0,
+        blue: 255.0,
+        alpha: 90,
+      ));
+      expect(through([mask], 0, 0, 255).red, 0.0);
+    });
+
+    test('each of Change to Color\'s words says what is set and how', () {
+      ColorChange changeOf(Map<String, double> lanes) =>
+          (paintedEffectsOf([
+                fx(EffectKind.changeToColor, {
+                  'changeFrom': 0xFFCC4D33 + 0.0,
+                  'changeTo': 0xFF3366E6 + 0.0,
+                  ...lanes,
+                }),
+              ]).single
+              as PaintedChange).change;
+      ColorChange wanted({
+        bool light = false,
+        bool saturated = false,
+        bool transforms = false,
+        bool matte = false,
+      }) => ColorChange.to(
+        from: 0xFFCC4D33,
+        to: 0xFF3366E6,
+        // 5, 50 and 50 percent, as After Effects opens it.
+        hueTolerance: 0.1,
+        lightnessTolerance: 1,
+        saturationTolerance: 1,
+        softness: 0.5,
+        light: light,
+        saturated: saturated,
+        transforms: transforms,
+        showsTheChoice: matte,
+      );
+      expect(changeOf(const {}).words, wanted().words);
+      expect(changeOf({'changeWhat': 1}).words, wanted(light: true).words);
+      expect(changeOf({'changeWhat': 2}).words, wanted(saturated: true).words);
+      expect(
+        changeOf({'changeWhat': 3, 'changeBy': 1}).words,
+        wanted(light: true, saturated: true, transforms: true).words,
+      );
+      expect(
+        changeOf({'viewCorrectionMatte': 1}).words,
+        wanted(matte: true).words,
+      );
+    });
+
+    test('each of Change Color\'s lanes is its change\'s', () {
+      final painted = paintedEffectsOf([
+        fx(EffectKind.changeColor, {
+          'hueTransform': 30,
+          'lightnessTransform': -20,
+          'saturationTransform': 10,
+          'colorToChange': 0xFF3366E6 + 0.0,
+          'matchingTolerance': 25,
+          'matchingSoftness': 35,
+          'matchColors': 2,
+          'invertColorCorrectionMask': 1,
+        }),
+      ]);
+      expect(
+        (painted.single as PaintedChange).change.words,
+        ColorChange.by(
+          chosen: 0xFF3366E6,
+          choice: ColorChoice.chroma,
+          tolerance: 0.25,
+          softness: 0.35,
+          hueDegrees: 30,
+          lightness: -0.2,
+          saturation: 0.1,
+          inverted: true,
+        ).words,
+      );
     });
   });
 

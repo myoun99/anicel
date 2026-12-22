@@ -32,6 +32,9 @@ import 'ae_script.dart';
 /// - Linear Color Key cuts at Matching Tolerance × 2.55 off the key, one
 ///   channel off or all three — the app's tolerance; two channels off, AE
 ///   lets about 15 % more through.
+/// - Change Color, Change to Color, Tint and Fill are AE's own to a value a
+///   byte cannot tell (measured in After Effects 2027, 2026-12-22 —
+///   `color_change.dart`, `rec601Luminance`, `fillMatrix`).
 /// - Hue/Saturation, Radial Blur and Camera Lens Blur take the app's
 ///   values as they are: their names and ranges are AE's (I-132-Q4, their
 ///   forms the app's). Their menus are AE's words in AE's order, counted
@@ -47,6 +50,8 @@ AeEffect? aeEffectOf(
   return switch (effect.kind) {
     EffectKind.brightnessContrast => kin.brightnessContrast(),
     EffectKind.hueSaturation => kin.hueSaturation(),
+    EffectKind.changeColor => kin.changeColor(),
+    EffectKind.changeToColor => kin.changeToColor(),
     EffectKind.tint => kin.tint(),
     EffectKind.fill => kin.fill(),
     EffectKind.blur => kin.gaussianBlur(),
@@ -158,6 +163,31 @@ class _AeKin {
     '0004': _same('hue'),
     '0005': _same('saturation'),
     '0006': _same('lightness'),
+  });
+
+  AeEffect changeColor() => _ae('ADBE Change Color', {
+    '0001': _menu('changeColorView'),
+    '0002': _same('hueTransform'),
+    '0003': _same('lightnessTransform'),
+    '0004': _same('saturationTransform'),
+    '0005': _color('colorToChange'),
+    '0006': _same('matchingTolerance'),
+    '0007': _same('matchingSoftness'),
+    '0008': _menu('matchColors'),
+    '0009': _flag('invertColorCorrectionMask'),
+  });
+
+  /// Its tolerances are 0…2 to a script, whole at 2, and its softness 0…1.
+  AeEffect changeToColor() => _ae('ADBE Change To Color', {
+    '0001': _color('changeFrom'),
+    '0002': _color('changeTo'),
+    '0003': _menu('changeWhat'),
+    '0004': _menu('changeBy'),
+    '0005': _number((at) => at.parameter('hueTolerance') / 50),
+    '0006': _number((at) => at.parameter('lightnessTolerance') / 50),
+    '0007': _number((at) => at.parameter('saturationTolerance') / 50),
+    '0008': _number((at) => at.parameter('changeSoftness') / 100),
+    '0009': _flag('viewCorrectionMatte'),
   });
 
   AeEffect tint() => _ae('ADBE Tint', {

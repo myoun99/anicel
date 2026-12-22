@@ -282,6 +282,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 21] = [
             "gpu_engine_plan_chain_made",
             "gpu_engine_plan_chain_step_held",
             "gpu_engine_plan_chain_matrix",
+            "gpu_engine_plan_chain_change",
             "gpu_engine_plan_chain_mix",
             "gpu_engine_plan_chain_keys",
             "gpu_engine_plan_chain_gaussian",

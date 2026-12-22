@@ -26,6 +26,7 @@ import '../services/composite_effect_paint.dart'
         EffectStepLead,
         GaussianBlur,
         KeyRun,
+        PaintedChange,
         PaintedColour,
         PaintedEffect,
         PaintedMix,
@@ -1034,15 +1035,17 @@ class _TreePlan {
     }
   }
 
-  /// The op [painted] lays on a chain: a colour over its tiles, a Gaussian
-  /// reading [reads] and putting [puts], or a mix of what the one before
-  /// made.
+  /// The op [painted] lays on a chain: a colour or a colour change over its
+  /// tiles, a Gaussian reading [reads] and putting [puts], or a mix of what
+  /// the one before made.
   void Function(int chain) _paintedOp(
     PaintedEffect painted, {
     required (int, int, int, int) reads,
     required (int, int, int, int) puts,
   }) => switch (painted) {
     PaintedColour(:final matrix) => (chain) => plan.chainMatrix(chain, matrix),
+    PaintedChange(:final change) => (chain) =>
+        plan.chainChange(chain, change.words),
     GaussianBlur() => (chain) => _gaussian(
       chain,
       painted,

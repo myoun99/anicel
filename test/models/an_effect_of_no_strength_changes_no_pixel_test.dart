@@ -31,7 +31,6 @@ void main() {
       'amountToTint': 0,
       'mapWhiteTo': 0xFFFF0000 + 0.0,
     }),
-
     'a camera lens blur of no radius, its iris turned': fx(
       EffectKind.cameraLensBlur,
       {'blurRadius': 0, 'irisRotation': 30},

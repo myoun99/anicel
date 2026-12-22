@@ -28,7 +28,7 @@ use crate::kernels::effects::blur::gaussian::{Blur, Way};
 use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
-use crate::kernels::effects::{KEYS_PER_RUN, KeyRun, MATRIX_WORDS, matrix_words};
+use crate::kernels::effects::{CHANGE_WORDS, KEYS_PER_RUN, KeyRun, MATRIX_WORDS, change_words, matrix_words};
 use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::dab::abi::told_body;
 use crate::kernels::plugin::PluginMade;
@@ -1095,6 +1095,23 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_matrix(plan: *mut Planned, chain:
         return -1;
     };
     plan.op(chain, Op::Matrix(words), None)
+}
+
+/// Adds to effect chain `chain` the colour change of `change` — its twelve
+/// words as `change.wgsl` reads them. 0, or -1 where the plan has no such
+/// chain or a word is past what the change holds; see the last error.
+///
+/// # Safety
+/// `plan` is live and `change` holds twelve words.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_change(plan: *mut Planned, chain: u32, change: *const u32) -> i32 {
+    // SAFETY: see the function's contract.
+    let (plan, change) = unsafe { (&mut *plan, *change.cast::<[u32; CHANGE_WORDS]>()) };
+    let Some(words) = change_words(change) else {
+        fail::<()>("a colour change word past what the change holds");
+        return -1;
+    };
+    plan.op(chain, Op::Change(words), None)
 }
 
 /// Adds to effect chain `chain` its mix: what the op before put laid

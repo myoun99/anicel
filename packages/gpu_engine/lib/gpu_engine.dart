@@ -3580,6 +3580,21 @@ class GpuPlan implements _OfAnEngine {
     ),
   );
 
+  /// Adds to effect chain [chain] the colour change of [change] — its
+  /// twelve words, a word below nothing as the i32 it is.
+  void chainChange(int chain, List<int> change) {
+    if (change.length != 12) {
+      throw ArgumentError('a colour change of ${change.length} words, not 12');
+    }
+    _checked(
+      using((arena) {
+        final words = arena<Uint32>(change.length)
+          ..asTypedList(change.length).setAll(0, change);
+        return rust.planChainChange(_plan, chain, words);
+      }),
+    );
+  }
+
   /// Adds to effect chain [chain] its mix: what the op before put laid
   /// against what that op was handed — or, where [head], what the chain
   /// was: an adjustment's — at [mix] (65535 whole), and at each pixel as
