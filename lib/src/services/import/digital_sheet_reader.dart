@@ -176,7 +176,7 @@ typedef _Written = ({int frame, List<String> values, InbetweenMark? ring});
 /// What [track] writes up to the sheet's end, in frame order.
 ///
 /// What stands before the first frame is read too: what it holds may run on
-/// into the sheet ([_framesBefore]).
+/// into the sheet ([_onSheet]).
 List<_Written> _writtenOn(Map<String, dynamic> track, int duration) {
   final written = <_Written>[];
   for (final entry in _maps(track['frames'])) {
@@ -297,62 +297,64 @@ List<DigitalSheetCel> _celsOf(List<_Written> written, int duration) {
   return cels;
 }
 
-/// How many frames of a block that starts at [start] are before the sheet's
-/// first — which it is on the sheet without.
+/// What the sheet has, from its first frame on, of a block of [length] that
+/// starts at [start]: [rest], told where that starts, how long it is and how
+/// many frames went before the sheet. Null where all of them did.
 ///
 /// 🐛2026-12-22 (상담): a cel written at frame -3 was left out whole, and a row
 /// with no other was blank. OpenToonz lays such a value on the first frame,
 /// and says where it met one: 「Handle negative frame data (CSP export
 /// anomaly)」 (`xdtsio.cpp`, `getCellFrameIdTrack`).
-int _framesBefore(int start) => math.max(0, -start);
-
-/// [cel] as the sheet has it from its first frame on, null where it ended
-/// before.
-DigitalSheetCel? _celOnSheet(DigitalSheetCel cel) {
-  final before = _framesBefore(cel.start);
-  return before >= cel.length
-      ? null
-      : (
-          start: cel.start + before,
-          length: cel.length - before,
-          number: cel.number,
-          headMark: cel.headMark,
-          marks: {
-            for (final MapEntry(key: at, value: mark) in cel.marks.entries)
-              if (at > before) at - before: mark,
-          },
-        );
+T? _onSheet<T>(
+  int start,
+  int length,
+  T Function(int start, int length, int before) rest,
+) {
+  final before = math.max(0, -start);
+  return before >= length ? null : rest(start + before, length - before, before);
 }
 
-/// [line] as [_celOnSheet] has a cel.
-DigitalSheetLine? _lineOnSheet(DigitalSheetLine line) {
-  final before = _framesBefore(line.start);
-  return before >= line.length
-      ? null
-      : (
-          start: line.start + before,
-          length: line.length - before,
-          speaker: line.speaker,
-          words: line.words,
-        );
-}
+DigitalSheetCel? _celOnSheet(DigitalSheetCel cel) => _onSheet(
+  cel.start,
+  cel.length,
+  (start, length, before) => (
+    start: start,
+    length: length,
+    number: cel.number,
+    headMark: cel.headMark,
+    marks: {
+      for (final MapEntry(key: at, value: mark) in cel.marks.entries)
+        if (at > before) at - before: mark,
+    },
+  ),
+);
 
-/// [work] as [_celOnSheet] has a cel, the camera where it stands on the
-/// frames that are left.
-DigitalSheetCamerawork? _cameraworkOnSheet(DigitalSheetCamerawork work) {
-  final before = _framesBefore(work.start);
-  return before >= work.length
-      ? null
-      : (
-          start: work.start + before,
-          length: work.length - before,
-          term: work.term,
-          text: work.text,
-          endA: work.endA,
-          endB: work.endB,
-          camera: work.camera?.sublist(before),
-        );
-}
+DigitalSheetLine? _lineOnSheet(DigitalSheetLine line) => _onSheet(
+  line.start,
+  line.length,
+  (start, length, _) => (
+    start: start,
+    length: length,
+    speaker: line.speaker,
+    words: line.words,
+  ),
+);
+
+/// The camera of [work] is where it stands on the frames that are left.
+DigitalSheetCamerawork? _cameraworkOnSheet(DigitalSheetCamerawork work) =>
+    _onSheet(
+      work.start,
+      work.length,
+      (start, length, before) => (
+        start: start,
+        length: length,
+        term: work.term,
+        text: work.text,
+        endA: work.endA,
+        endB: work.endB,
+        camera: work.camera?.sublist(before),
+      ),
+    );
 
 /// One value of a dialog or camerawork track and the frames it lasts: its
 /// own and the hyphens right after it.
