@@ -16,6 +16,9 @@ void main() {
       ('c012', '012'),
       ('cut39A', '39A'),
       ('カット 7', '7'),
+      // The first of several marked as a cut's.
+      ('c007_009', '007'),
+      ('ep02_c014_015', '014'),
       // None, and more than one that no rule tells apart.
       ('LO', null),
       ('참고', null),
@@ -45,6 +48,17 @@ void main() {
     test('and the person\'s before either — none, too', () {
       expect(third.copyWith(numberSaid: '03A').numberWith(['57']), '03A');
       expect(third.copyWith(numberSaid: '').numberWith(['57']), '');
+    });
+
+    test('where nothing says one, its cut is called by the folder — but not '
+        'where the person said none', () {
+      const its = ImportBundle(1, folder: '참고');
+      expect(its.numberWith(const []), '');
+      expect(its.cutNameWith(const []), '참고');
+      expect(its.cutNameWith(const ['57']), '57');
+      expect(its.copyWith(numberSaid: '').cutNameWith(const []), '');
+      expect(third.cutNameWith(const []), '3');
+      expect(const ImportBundle(1).cutNameWith(const []), '');
     });
 
     test('⛔which is no name for the folder it is turned into', () {

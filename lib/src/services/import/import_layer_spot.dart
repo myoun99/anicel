@@ -227,6 +227,25 @@ final class ReferenceSwapSpot extends ImportLayerSpot {
   int get hashCode => Object.hash(ReferenceSwapSpot, layerId);
 }
 
+/// A new layer at the top of what the folder [folderId] holds — one an import
+/// made for a bundle's rows (I-233). No drop lands here.
+final class InFolderSpot extends ImportLayerSpot {
+  const InFolderSpot(this.folderId);
+
+  final LayerId folderId;
+
+  @override
+  ImportDestination? get answeredDestination =>
+      ImportDestination.activeCutLayer;
+
+  @override
+  bool operator ==(Object other) =>
+      other is InFolderSpot && other.folderId == folderId;
+
+  @override
+  int get hashCode => Object.hash(InFolderSpot, folderId);
+}
+
 /// A new layer at a gap between two rows of the layer area — where the
 /// rail's own caret showed the line (유저 2026-09-11, 미디어 배치 라운드:
 /// 「레이어 영역(가로선) → 새 레이어」). [insertionIndex] is the model index

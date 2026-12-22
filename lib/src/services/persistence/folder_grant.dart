@@ -264,6 +264,14 @@ FolderGrant handedPath(String path) => FolderGrant.granted(
       : GrantKind.file,
 );
 
+/// A folder the one door opened: its name, what it was granted by, and the
+/// files directly inside it, as each was handed on with the others.
+typedef OpenedFolder = ({
+  String name,
+  FolderGrant grant,
+  List<FolderGrant> files,
+});
+
 /// The one place that asks for a writable directory.
 ///
 /// Two platforms answer differently and the difference is not cosmetic:
@@ -565,24 +573,45 @@ abstract final class FolderPicker {
   /// [initialDirectory] is a hint only; every platform is free to ignore it,
   /// and iOS always does — its document picker reopens wherever the user
   /// last was, which is the behaviour they expect from Files.
-  static Future<FolderGrant> pick({String? initialDirectory}) async {
+  static Future<FolderGrant> pick({String? initialDirectory}) async =>
+      (await pickFolders(initialDirectory: initialDirectory)).first;
+
+  /// [pick], for one folder or — [allowMultiple] — as many as the window
+  /// lets the user take at once: Windows', macOS' and Linux' take several,
+  /// Android's (`ACTION_OPEN_DOCUMENT_TREE`) and iOS' one. Never empty, as
+  /// [pickFiles] is not.
+  ///
+  /// 🗣️I-233 (유저 2026-12-21): 「폴더열기, 단일선택밖에 안되는데 복수선택
+  /// 가능한가?」
+  ///
+  /// ⚠️UNVERIFIED ON DEVICE for macOS: its panel is told here to take
+  /// several, written on the Windows workstation.
+  static Future<List<FolderGrant>> pickFolders({
+    bool allowMultiple = false,
+    String? initialDirectory,
+  }) async {
     final override = debugFolderPicker;
     if (override != null) {
-      return override(initialDirectory: initialDirectory);
+      return [await override(initialDirectory: initialDirectory)];
     }
     if (!grantsAreScoped) {
       // Desktop: a folder path is a folder path. No grant, no bookmark.
-      final picked = await _pickedDirectory(initialDirectory);
-      if (picked == null) {
-        return const FolderGrant.unavailable();
-      }
-      return picked.isEmpty
-          ? const FolderGrant.cancelled()
-          : FolderGrant.granted(path: _normalize(picked));
+      return switch (await _pickedDirectories(
+        initialDirectory,
+        allowMultiple: allowMultiple,
+      )) {
+        null => const [FolderGrant.unavailable()],
+        [] => const [FolderGrant.cancelled()],
+        final picked => [
+          for (final path in picked)
+            FolderGrant.granted(path: _normalize(path)),
+        ],
+      };
     }
-    return (await _invoke('pickProjectFolder', {
+    return _invoke('pickProjectFolder', {
       'initialDirectory': initialDirectory,
-    }, GrantKind.folder)).first;
+      'allowMultiple': allowMultiple,
+    }, GrantKind.folder);
   }
 
   /// PICK-5: asks the user for FILES, in place, with a grant on each.
@@ -797,8 +826,8 @@ abstract final class FolderPicker {
     }
   }
 
-  /// The folder the user picked: `null` when the picker itself would not
-  /// open, an EMPTY string when they cancelled, the path otherwise.
+  /// The folders the user picked: `null` when the picker itself would not
+  /// open, NONE when they cancelled, their paths otherwise.
   ///
   /// 🚨F-14 (유저 2026-08-24): 「윈도우에서 저장 시 드라이브에 저장하려고하면
   /// **폴더선택을 열 수 없었다고 뜨고 저장안됨**」. The hint is what refused:
@@ -831,11 +860,17 @@ abstract final class FolderPicker {
     return ask(null);
   }
 
-  static Future<String?> _pickedDirectory(String? initialDirectory) async {
+  static Future<List<String>?> _pickedDirectories(
+    String? initialDirectory, {
+    required bool allowMultiple,
+  }) async {
     try {
       return await askingAgainWithoutHint(
-        (hint) async =>
-            await file_selector.getDirectoryPath(initialDirectory: hint) ?? '',
+        (hint) async => allowMultiple
+            ? (await file_selector.getDirectoryPaths(
+                initialDirectory: hint,
+              )).nonNulls.toList()
+            : [?await file_selector.getDirectoryPath(initialDirectory: hint)],
         initialDirectory,
       );
     } on Object {

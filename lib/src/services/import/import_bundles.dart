@@ -72,6 +72,13 @@ final class ImportBundle {
     return written.isEmpty || written.contains(named) ? named : written.first;
   }
 
+  /// What its cut is called: its number, as [numberWith] — or by the folder
+  /// it was opened from, where nothing says one.
+  String cutNameWith(Iterable<String> onSheets) {
+    final number = numberWith(onSheets);
+    return number.isEmpty && numberSaid == null ? folder : number;
+  }
+
   ImportBundle copyWith({
     ImportBundleKind? kind,
     String? numberSaid,

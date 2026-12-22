@@ -2254,6 +2254,29 @@ enum AppStrings {
 
   /// The import table's column a numbered run is set apart in (I-216).
   String get imBundle => _s('imBundle');
+
+  /// The bundles of the import table (I-233): the one made empty, to drag
+  /// rows into, how many there are and how many rows are in one, what its
+  /// number is asked for as, and where its rows go.
+  String get imEmptyBundle => _s('imEmptyBundle');
+  String imBundleCount(int count) =>
+      _s('imBundleCountTemplate').replaceAll('{n}', '$count');
+  String imBundleRows(int count) =>
+      _s('imBundleRowsTemplate').replaceAll('{n}', '$count');
+  String get imBundleNumber => _s('imBundleNumber');
+  String get imLetOutOfBundle => _s('imLetOutOfBundle');
+  String imIntoThatCut(String name) =>
+      _s('imIntoThatCutTemplate').replaceAll('{name}', name);
+  String imIntoNewCutOf(String name) =>
+      _s('imIntoNewCutTemplate').replaceAll('{name}', name);
+  String imIntoCutsFolder(String name) =>
+      _s('imIntoCutsFolderTemplate').replaceAll('{name}', name);
+  String get imIntoCutsNewFolder => _s('imIntoCutsNewFolder');
+  String imIntoMediaFolder(String name) =>
+      _s('imIntoMediaFolderTemplate').replaceAll('{name}', name);
+  String get imIntoMediaNewFolder => _s('imIntoMediaNewFolder');
+  String imFolderHasNoFile(String name) =>
+      _s('imFolderHasNoFileTemplate').replaceAll('{name}', name);
   String get imPictureAndSound => _s('imPictureAndSound');
   String get imPictureOnly => _s('imPictureOnly');
   String get imSoundOnly => _s('imSoundOnly');
@@ -4295,6 +4318,18 @@ enum AppStrings {
     'imBake': 'Rasterize',
     'imOptions': 'Options',
     'imBundle': 'Bundle',
+    'imEmptyBundle': 'Empty bundle',
+    'imBundleCountTemplate': '{n} bundles',
+    'imBundleRowsTemplate': '{n} rows',
+    'imBundleNumber': 'Number',
+    'imLetOutOfBundle': 'Unbundle',
+    'imIntoThatCutTemplate': 'Existing cut {name}',
+    'imIntoNewCutTemplate': 'New cut {name}',
+    'imIntoCutsFolderTemplate': 'Folder “{name}” in the current cut',
+    'imIntoCutsNewFolder': 'New folder in the current cut',
+    'imIntoMediaFolderTemplate': 'Media folder “{name}”',
+    'imIntoMediaNewFolder': 'New media folder',
+    'imFolderHasNoFileTemplate': '{name}: no files directly in this folder.',
     'imPictureAndSound': 'Picture + sound',
     'imPictureOnly': 'Picture only',
     'imSoundOnly': 'Sound only',
@@ -6681,6 +6716,18 @@ enum AppStrings {
     'imBake': 'ラスタライズ',
     'imOptions': 'オプション',
     'imBundle': 'まとめ',
+    'imEmptyBundle': '空のまとめ',
+    'imBundleCountTemplate': 'まとめ{n}個',
+    'imBundleRowsTemplate': '{n}行',
+    'imBundleNumber': '番号',
+    'imLetOutOfBundle': 'まとめを解除',
+    'imIntoThatCutTemplate': '既存のカット {name}',
+    'imIntoNewCutTemplate': '新規カット {name}',
+    'imIntoCutsFolderTemplate': '現在のカットの「{name}」フォルダー',
+    'imIntoCutsNewFolder': '現在のカットの新規フォルダー',
+    'imIntoMediaFolderTemplate': 'メディアの「{name}」フォルダー',
+    'imIntoMediaNewFolder': 'メディアの新規フォルダー',
+    'imFolderHasNoFileTemplate': '{name}: このフォルダーの直下にファイルがありません。',
     'imPictureAndSound': '絵 + 音',
     'imPictureOnly': '絵のみ',
     'imSoundOnly': '音のみ',
@@ -9205,6 +9252,18 @@ enum AppStrings {
     'imBake': '래스터라이즈',
     'imOptions': '옵션',
     'imBundle': '묶음',
+    'imEmptyBundle': '빈 묶음',
+    'imBundleCountTemplate': '묶음 {n}',
+    'imBundleRowsTemplate': '{n}줄',
+    'imBundleNumber': '번호',
+    'imLetOutOfBundle': '묶음 풀기',
+    'imIntoThatCutTemplate': '있는 컷 {name}에',
+    'imIntoNewCutTemplate': '새 컷 {name}',
+    'imIntoCutsFolderTemplate': '현재 컷의 「{name}」 폴더',
+    'imIntoCutsNewFolder': '현재 컷의 새 폴더',
+    'imIntoMediaFolderTemplate': '미디어의 「{name}」 폴더',
+    'imIntoMediaNewFolder': '미디어의 새 폴더',
+    'imFolderHasNoFileTemplate': '{name}: 이 폴더 바로 안에 파일이 없습니다.',
     'imPictureAndSound': '그림 + 소리',
     'imPictureOnly': '그림만',
     'imSoundOnly': '소리만',
@@ -11920,6 +11979,19 @@ enum AppStrings {
     'imBake': 'Pixelliser',
     'imOptions': 'Options',
     'imBundle': 'Groupe',
+    'imEmptyBundle': 'Groupe vide',
+    'imBundleCountTemplate': '{n} groupes',
+    'imBundleRowsTemplate': '{n} lignes',
+    'imBundleNumber': 'Numéro',
+    'imLetOutOfBundle': 'Dégrouper',
+    'imIntoThatCutTemplate': 'Plan existant {name}',
+    'imIntoNewCutTemplate': 'Nouveau plan {name}',
+    'imIntoCutsFolderTemplate': 'Dossier « {name} » du plan actuel',
+    'imIntoCutsNewFolder': 'Nouveau dossier du plan actuel',
+    'imIntoMediaFolderTemplate': 'Dossier « {name} » des médias',
+    'imIntoMediaNewFolder': 'Nouveau dossier des médias',
+    'imFolderHasNoFileTemplate':
+        '{name} : aucun fichier directement dans ce dossier.',
     'imPictureAndSound': 'Image + son',
     'imPictureOnly': 'Image seule',
     'imSoundOnly': 'Son seul',
@@ -14404,6 +14476,18 @@ enum AppStrings {
     'imBake': '栅格化',
     'imOptions': '选项',
     'imBundle': '成组',
+    'imEmptyBundle': '空分组',
+    'imBundleCountTemplate': '{n} 个分组',
+    'imBundleRowsTemplate': '{n} 行',
+    'imBundleNumber': '编号',
+    'imLetOutOfBundle': '解散分组',
+    'imIntoThatCutTemplate': '现有镜头 {name}',
+    'imIntoNewCutTemplate': '新镜头 {name}',
+    'imIntoCutsFolderTemplate': '当前镜头的“{name}”文件夹',
+    'imIntoCutsNewFolder': '当前镜头的新文件夹',
+    'imIntoMediaFolderTemplate': '媒体的“{name}”文件夹',
+    'imIntoMediaNewFolder': '媒体的新文件夹',
+    'imFolderHasNoFileTemplate': '{name}：该文件夹下没有直接存放的文件。',
     'imPictureAndSound': '画面 + 声音',
     'imPictureOnly': '仅画面',
     'imSoundOnly': '仅声音',

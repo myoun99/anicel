@@ -72,6 +72,11 @@ void main() {
           'boundary and paints nothing, the shown button wears none, and '
           'the import window stands over the editor, in no panel\'s bake.',
     ),
+    'lib/src/ui/import/import_bundle_line.dart': (
+      count: 1,
+      why: '`childWhenDragging` — the hole a row of the import window leaves '
+          'behind, for the length of the drag into a bundle.',
+    ),
     'lib/src/ui/media/media_pool_panel.dart': (
       count: 1,
       why: '`childWhenDragging` — the hole a dragged row leaves behind, for '

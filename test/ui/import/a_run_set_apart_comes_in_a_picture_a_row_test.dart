@@ -235,7 +235,8 @@ void main() {
     ))!;
     await openImportWindow(tester, [lone], size: wide);
     await importRowStandsAs(tester, lone, 'lone');
-    expect(find.byKey(const ValueKey<String>('import-column-bundle')),
-        findsNothing);
+    // The column stands all the same, for a bundle's line to let its rows
+    // out in (I-233).
+    expect(tester.widget<Text>(cell('bundle', lone)).data, '—');
   });
 }

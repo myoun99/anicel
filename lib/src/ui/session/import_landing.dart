@@ -15,6 +15,7 @@ import '../../models/cut_id.dart';
 import '../../models/drawing_block_move.dart' show planDrawingRangeMove;
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
+import '../../models/layer_folder.dart' show createFolderLayer;
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_mark.dart';
@@ -26,7 +27,7 @@ import '../../models/timeline_coverage.dart' show drawingBlocks;
 import '../../models/timeline_empty_gaps.dart' show emptyGapsBetween;
 import '../../models/timeline_repeat.dart' show rederiveRunBehaviors;
 import '../../services/commands/cut_command_input_planner.dart'
-    show planAddLayersCommandInput;
+    show nextFolderName, planAddLayersCommandInput, plannedAddLayerCommand;
 import '../../services/commands/cut_insertion.dart' show CutLanding;
 import '../../services/commands/import_media_command.dart';
 import '../../services/commands/track_se_layer_commands.dart';
@@ -247,6 +248,28 @@ class ImportLanding {
     );
   }
 
+  /// A folder called [name] made at the top of the open cut's rows, for the
+  /// rows of a bundle to land in ([InFolderSpot]) — one of no name takes the
+  /// next a new folder does. Null with no cut open.
+  LayerId? makeFolder(String name) {
+    final cut = _project.activeCutOrNull;
+    if (cut == null) {
+      return null;
+    }
+    final id = _layerIds.mint();
+    _project.historyManager.execute(
+      plannedAddLayerCommand(
+        repository: _project.repository,
+        cutId: cut.id,
+        layer: createFolderLayer(
+          id: id,
+          name: name.isEmpty ? nextFolderName(cut) : name,
+        ),
+      ),
+    );
+    return id;
+  }
+
   /// Where a NEW cut this import makes lands: where a drop on the
   /// storyboard put it ([NewCutSpot]), and from every other entrance where
   /// the Create Cut button's new cut would ([CutPlacement
@@ -410,6 +433,7 @@ class ImportLanding {
           stack,
           insertionIndex,
         ),
+        InFolderSpot(:final folderId) => newRowPlacementOn(stack, folderId),
         _ => null,
       };
       final folderId = placement?.folderId;

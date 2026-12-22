@@ -14,6 +14,7 @@ import 'package:flutter/gestures.dart'
         VerticalDragGestureRecognizer;
 
 import '../../services/input/pen_path.dart';
+import '../input/value_control_pointers.dart' show valueControlOwnsPointer;
 
 /// 🚨★★★ **THE LAW: A PRESS THAT LANDS ON A BAR BELONGS TO THAT BAR.**
 ///
@@ -162,6 +163,14 @@ class OwningMultiDragGestureRecognizer extends MultiDragGestureRecognizer {
   /// Null (the default) is 「start on the first movement」, which is what
   /// [F-126] bought and what every drag source without standing logic keeps.
   final bool Function(Offset globalPosition)? stillOnTheThing;
+
+  /// A press on a control with a drag verb of its own is that control's
+  /// ([valueControlOwnsPointer]): a drag source is lifted by none of its
+  /// swipe columns, as no pan starts from one ([isPointerAllowed] of the
+  /// eager pan says why it is asked here).
+  @override
+  bool isPointerAllowed(PointerDownEvent event) =>
+      !valueControlOwnsPointer(event.pointer) && super.isPointerAllowed(event);
 
   @override
   MultiDragPointerState createNewPointerState(PointerDownEvent event) =>

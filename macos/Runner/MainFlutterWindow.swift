@@ -100,8 +100,9 @@ final class PathGrantHandler {
     switch call.method {
     case "pickProjectFolder":
       pick(
-        initialDirectory: arguments?["initialDirectory"] as? String, host: host,
-        result: result)
+        initialDirectory: arguments?["initialDirectory"] as? String,
+        allowMultiple: arguments?["allowMultiple"] as? Bool ?? false,
+        host: host, result: result)
     case "pickFiles":
       pickFiles(
         utis: arguments?["utis"] as? [String] ?? [],
@@ -159,12 +160,13 @@ final class PathGrantHandler {
   }
 
   func pick(
-    initialDirectory: String?, host: NSWindow?, result: @escaping FlutterResult
+    initialDirectory: String?, allowMultiple: Bool, host: NSWindow?,
+    result: @escaping FlutterResult
   ) {
     let panel = NSOpenPanel()
     panel.canChooseDirectories = true
     panel.canChooseFiles = false
-    panel.allowsMultipleSelection = false
+    panel.allowsMultipleSelection = allowMultiple
     panel.canCreateDirectories = true
     if let initialDirectory, !initialDirectory.isEmpty {
       panel.directoryURL = URL(fileURLWithPath: initialDirectory)

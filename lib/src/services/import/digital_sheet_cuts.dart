@@ -171,9 +171,12 @@ String _asOne(String written) =>
 /// one that writes no number, its [place]: the file's name and where in the
 /// file it is.
 String sheetNumberOf(DigitalSheet sheet, {required String place}) =>
-    sheet.cut.trim().isEmpty
-    ? place
-    : '${_asOne(sheet.scene)}/${_asOne(sheet.cut)}';
+    cutNumberAsOne(sheet.cut, scene: sheet.scene) ?? place;
+
+/// The cut of [number] in [scene], as a word every way of writing it comes to
+/// — null for no number.
+String? cutNumberAsOne(String number, {String scene = ''}) =>
+    number.trim().isEmpty ? null : '${_asOne(scene)}/${_asOne(number)}';
 
 /// The files of the sheets brought by the folders they are in, for the
 /// pictures brought with them to find theirs in ([ofAPicture]).

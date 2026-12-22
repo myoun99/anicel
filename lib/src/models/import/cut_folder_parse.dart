@@ -957,18 +957,23 @@ CutFolderNameParts _walkNameTokens(List<String> tokens) {
 }
 
 /// The number of the cut a folder called [folderName] is of, as it is written
-/// there — by the rule a cut's folder is named by ([_walkNameTokens]), else
-/// the one number in the name, with the letter of a cut put in later
-/// (`c012` · `cut39A`). Null where it says none, or one of several.
+/// there — the first marked as a cut's (`c007_009`), else by the rule a cut's
+/// folder is named by ([_walkNameTokens]), else the one number in the name,
+/// with the letter of a cut put in later (`cut39A`). Null where it says none,
+/// or one of several.
 String? cutNumberInFolderName(String folderName) {
-  final byRule = _walkNameTokens(folderName.split('_')).cutNumber;
-  if (byRule != null) {
-    return byRule;
+  final tokens = folderName.split('_');
+  final marked = tokens.map(_markedACut.firstMatch).nonNulls.firstOrNull;
+  final said = marked?.group(1) ?? _walkNameTokens(tokens).cutNumber;
+  if (said != null) {
+    return said;
   }
   return _numbers.allMatches(folderName).length == 1
       ? _cutNumber.firstMatch(folderName)?.group(0)
       : null;
 }
+
+final RegExp _markedACut = RegExp(r'^[cC](\d+[A-Za-z]?)$');
 
 final RegExp _numbers = RegExp(r'\d+');
 

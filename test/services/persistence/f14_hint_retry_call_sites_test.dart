@@ -36,6 +36,21 @@ void main() {
     expect(grant.path, '/picked/folder');
   });
 
+  test('pickFolders takes as many as the window gave, and survives it too',
+      () async {
+    final grants = await FolderPicker.pickFolders(
+      allowMultiple: true,
+      initialDirectory: 'C:/refused',
+    );
+    expect(
+      [for (final grant in grants) (grant.status, grant.path)],
+      [
+        (FolderPickStatus.granted, '/picked/folder'),
+        (FolderPickStatus.granted, '/picked/other'),
+      ],
+    );
+  });
+
   test('pickSaveDestination survives a hint the platform refuses', () async {
     final grant = await FolderPicker.pickSaveDestination(
       suggestedName: 'scene.anicel',
@@ -113,6 +128,15 @@ class _HintRefusingSelector extends FileSelectorPlatform {
   }) async {
     if (initialDirectory != null) _refuse();
     return '/picked/folder';
+  }
+
+  @override
+  Future<List<String>> getDirectoryPaths({
+    String? initialDirectory,
+    String? confirmButtonText,
+  }) async {
+    if (initialDirectory != null) _refuse();
+    return ['/picked/folder', '/picked/other'];
   }
 }
 

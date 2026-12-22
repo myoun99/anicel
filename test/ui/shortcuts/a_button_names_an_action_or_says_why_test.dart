@@ -251,6 +251,9 @@ const ledger = <String, Why>{
   'dialogs/sheet_form_fitting_window.dart | '
           "'sheet-form-fitting-box\$box-remove'":
       Why.inAWindow,
+  // A bundle's 「묶음 풀기」 (I-233), on its line in the import window.
+  r"import/import_bundle_line.dart | 'import-bundle-let-out-$path'":
+      Why.inAWindow,
   // The import window's 「모두 선택」 (H91): its list's rows, in its window.
   "import/import_file_table.dart | 'import-select-all'": Why.inAWindow,
   // The ⌨ of a row, built by `_recordButton`. ↩️The search by key's too

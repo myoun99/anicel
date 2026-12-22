@@ -58,7 +58,7 @@ final class _SettingsRowsOfTheWindow extends _RowsOfTheirOwn {
   /// nowhere — nowhere alone, locked, for a row this build cannot read.
   @override
   List<Object> answersFor(String column, String key) => [
-    if (column == _intoColumnId) ...[
+    if (column == importIntoColumnId) ...[
       if (_reads(key)) const _IntoTheSettings(),
       const _LeftOut(),
     ],
@@ -66,7 +66,7 @@ final class _SettingsRowsOfTheWindow extends _RowsOfTheirOwn {
 
   @override
   List<Object> ownAnswersOf(String column) => [
-    if (column == _intoColumnId) const _IntoTheSettings(),
+    if (column == importIntoColumnId) const _IntoTheSettings(),
   ];
 
   @override
@@ -102,12 +102,12 @@ final class _SettingsRowsOfTheWindow extends _RowsOfTheirOwn {
   /// whatever is pressed.
   @override
   ImportRowSwitch switchOf(String key) => (
-    on: answerOf(_intoColumnId, key) is _IntoTheSettings,
+    on: answerOf(importIntoColumnId, key) is _IntoTheSettings,
     locked: !_reads(key),
   );
 
   @override
-  void switchRows(Iterable<String> keys, bool on) => pick(_intoColumnId, [
+  void switchRows(Iterable<String> keys, bool on) => pick(importIntoColumnId, [
     for (final key in keys)
       if (_reads(key)) key,
   ], on ? const _IntoTheSettings() : const _LeftOut());
@@ -120,7 +120,7 @@ final class _SettingsRowsOfTheWindow extends _RowsOfTheirOwn {
   @override
   List<String> get comingIn => [
     for (final key in _rows.keys)
-      if (answerOf(_intoColumnId, key) is _IntoTheSettings) key,
+      if (answerOf(importIntoColumnId, key) is _IntoTheSettings) key,
   ];
 
   /// The setting by its name — a row of the file, as a folder's are, so no

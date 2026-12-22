@@ -54,6 +54,14 @@ bool layerBlocksMove(Layer layer) =>
     layer.kind.holdsDrawings &&
     layer.kind != LayerKind.se;
 
+/// Whether pictures can be put on [layer] as frames of its own (유저
+/// 2026-09-11: 「이미지 · 참조 레이어의 프레임 영역 → 받지 않는다」): a row a
+/// dragged block may land on — that law, asked rather than restated, and it
+/// already turns an image row away — minus a reference row, whose cells come
+/// from its file.
+bool layerTakesPlacedFrames(Layer layer) =>
+    layerBlocksMove(layer) && layer.mediaReference == null;
+
 /// Whether [layer] can carry attach layers (v1: drawing kinds only, no
 /// nesting — an attach layer is never itself a base).
 bool canCarryAttachedLayers(Layer layer) =>
