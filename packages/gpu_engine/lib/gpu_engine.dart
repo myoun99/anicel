@@ -3604,6 +3604,29 @@ class GpuPlan implements _OfAnEngine {
     );
   }
 
+  /// Adds to effect chain [chain] a table a channel — [tables], the 512
+  /// words `tables.wgsl` reads —, a clear pixel showing as they make it on
+  /// [paper] alone.
+  void chainTables(
+    int chain,
+    List<int> tables, {
+    required (int, int, int, int) paper,
+  }) {
+    if (tables.length != 512) {
+      throw ArgumentError('tables of ${tables.length} words, not 512');
+    }
+    _checked(
+      using(
+        (arena) => rust.planChainTables(
+          _plan,
+          chain,
+          _words(arena, tables),
+          _rect(arena, paper),
+        ),
+      ),
+    );
+  }
+
   /// Adds to effect chain [chain] the bright part of what it reads, past
   /// the threshold of [bright] — its three words (`bright.wgsl`): what fx
   /// Glow blurs.

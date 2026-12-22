@@ -325,6 +325,207 @@ enum EffectKind {
     category: EffectCategory.colorCorrection,
   ),
 
+  /// AE's Levels (Individual Controls): what is in from Input Black to
+  /// Input White spread over all there is, bent by Gamma and put from
+  /// Output Black to Output White — red, green and blue together, each of
+  /// the three on its own, and the alpha (`ChannelTables.levels`), a
+  /// channel's five values by [LevelsChannel]'s ids.
+  ///
+  /// 🗣️the-fx-list-grows-on-its-laid-floor (유저 2026-12-22): 「최대한
+  /// 늘린다」. Its names and first values are AE's, a level 0…255 as an 8-bit
+  /// project shows it. Of AE's two it is the one each of whose values keys,
+  /// and a script may set: the other's are one value of its Histogram.
+  levels(
+    'levels',
+    label: 'Levels',
+    parameters: [
+      EffectParameterSpec(
+        id: 'rgbInputBlack',
+        label: 'Input Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'rgbInputWhite',
+        label: 'Input White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'rgbGamma',
+        label: 'Gamma',
+        defaultValue: 1,
+        minimum: 0,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'rgbOutputBlack',
+        label: 'Output Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'rgbOutputWhite',
+        label: 'Output White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'redInputBlack',
+        label: 'Red Input Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'redInputWhite',
+        label: 'Red Input White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'redGamma',
+        label: 'Red Gamma',
+        defaultValue: 1,
+        minimum: 0,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'redOutputBlack',
+        label: 'Red Output Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'redOutputWhite',
+        label: 'Red Output White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'greenInputBlack',
+        label: 'Green Input Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'greenInputWhite',
+        label: 'Green Input White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'greenGamma',
+        label: 'Green Gamma',
+        defaultValue: 1,
+        minimum: 0,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'greenOutputBlack',
+        label: 'Green Output Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'greenOutputWhite',
+        label: 'Green Output White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'blueInputBlack',
+        label: 'Blue Input Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'blueInputWhite',
+        label: 'Blue Input White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'blueGamma',
+        label: 'Blue Gamma',
+        defaultValue: 1,
+        minimum: 0,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'blueOutputBlack',
+        label: 'Blue Output Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'blueOutputWhite',
+        label: 'Blue Output White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'alphaInputBlack',
+        label: 'Alpha Input Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'alphaInputWhite',
+        label: 'Alpha Input White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'alphaGamma',
+        label: 'Alpha Gamma',
+        defaultValue: 1,
+        minimum: 0,
+        maximum: 5,
+      ),
+      EffectParameterSpec(
+        id: 'alphaOutputBlack',
+        label: 'Alpha Output Black',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 255,
+      ),
+      EffectParameterSpec(
+        id: 'alphaOutputWhite',
+        label: 'Alpha Output White',
+        defaultValue: 255,
+        minimum: 0,
+        maximum: 255,
+      ),
+    ],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
+    category: EffectCategory.colorCorrection,
+  ),
+
   /// AE's Tint: black to `mapBlackTo`, white to `mapWhiteTo` and what lies
   /// between to the mix its luminance says — a layer colour's own matrix
   /// ([layerColor]) by AE's luminance — at `amountToTint` of it.
@@ -1469,6 +1670,7 @@ enum EffectKind {
     changeColor ||
     changeToColor ||
     hueSaturation ||
+    levels ||
     tint ||
     fill ||
     blur ||
@@ -1493,7 +1695,7 @@ enum EffectKind {
   bool get runsApart => switch (this) {
     plugin || cameraLensBlur => true,
     brightnessContrast || hueSaturation || tint || fill => false,
-    changeColor || changeToColor => false,
+    changeColor || changeToColor || levels => false,
     blur || directionalBlur || radialBlur || glow => false,
     colorKey || celNumber || mask || layerColor => false,
     equalizer || compressor || noiseRemoval || unread => false,

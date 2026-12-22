@@ -6,6 +6,7 @@ import '../../core/color_matrix.dart' show luminanceB, luminanceG, luminanceR;
 import '../../models/canvas_size.dart';
 import '../../models/layer_color.dart';
 import '../../models/layer_effect.dart';
+import '../../models/levels_channel.dart';
 import '../../models/mask_outline.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardBounds;
 import '../../models/timeline_exposure.dart';
@@ -34,9 +35,10 @@ import 'ae_script.dart';
 /// - Linear Color Key cuts at Matching Tolerance × 2.55 off the key, one
 ///   channel off or all three — the app's tolerance; two channels off, AE
 ///   lets about 15 % more through.
-/// - Change Color, Change to Color, Tint and Fill are AE's own to a value a
-///   byte cannot tell (measured in After Effects 2027, 2026-12-22 —
-///   `color_change.dart`, `rec601Luminance`, `fillMatrix`), and so is Glow
+/// - Change Color, Change to Color, Levels, Tint and Fill are AE's own to a
+///   value a byte cannot tell (measured in After Effects 2027, 2026-12-22 —
+///   `color_change.dart`, `channel_tables.dart`, `rec601Luminance`,
+///   `fillMatrix`), and so is Glow
 ///   (2026-12-23, `glow.dart`) but for its two colours, which AE reads off
 ///   a table, up to three of 255 off.
 /// - Hue/Saturation, Radial Blur and Camera Lens Blur take the app's
@@ -54,6 +56,7 @@ AeEffect? aeEffectOf(
   return switch (effect.kind) {
     EffectKind.brightnessContrast => kin.brightnessContrast(),
     EffectKind.hueSaturation => kin.hueSaturation(),
+    EffectKind.levels => kin.levels(),
     EffectKind.changeColor => kin.changeColor(),
     EffectKind.changeToColor => kin.changeToColor(),
     EffectKind.tint => kin.tint(),
@@ -190,6 +193,20 @@ class _AeKin {
     '0004': _same('hue'),
     '0005': _same('saturation'),
     '0006': _same('lightness'),
+  });
+
+  /// AE's Levels (Individual Controls): a level is 0…1 to a script, and a
+  /// group's two marks stand between a channel's five and the next one's.
+  AeEffect levels() => _ae('ADBE Pro Levels2', {
+    for (final channel in LevelsChannel.values)
+      for (final (at, value) in [
+        _byte(channel.inputBlack),
+        _byte(channel.inputWhite),
+        _same(channel.gamma),
+        _byte(channel.outputBlack),
+        _byte(channel.outputWhite),
+      ].indexed)
+        '${4 + channel.index * 7 + at}'.padLeft(4, '0'): value,
   });
 
   AeEffect changeColor() => _ae('ADBE Change Color', {

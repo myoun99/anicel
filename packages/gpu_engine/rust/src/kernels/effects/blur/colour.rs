@@ -1,13 +1,15 @@
 //! A chain's colour matrix where a blur hands it a plane or it hands one
-//! to a blur, and its colour changes and a glow's bright part wherever they
-//! stand (colour.wgsl) — no blur, but kept with them, as it reads and
-//! stores a pixel as they do (held.wgsl).
+//! to a blur, and its colour changes, its tables and a glow's bright part
+//! wherever they stand (colour.wgsl) — no blur, but kept with them, as it
+//! reads and stores a pixel as they do (held.wgsl).
 
 use super::{Dispatch, GROUP, Hands, TileRect, compile, run};
 use crate::device::Engine;
 use crate::kernels::composite::{Lent, TILE};
-use crate::kernels::effects::{BRIGHT_WGSL, BRIGHT_WORDS, CHANGE_WGSL, CHANGE_WORDS, MATRIX_WGSL, MATRIX_WORDS};
-use crate::kernels::shared::{LUMA_WGSL, room};
+use crate::kernels::effects::{
+    BRIGHT_WGSL, BRIGHT_WORDS, CHANGE_WGSL, CHANGE_WORDS, MATRIX_WGSL, MATRIX_WORDS, TABLES_WGSL, Tables,
+};
+use crate::kernels::shared::{LUMA_WGSL, room, words_buffer};
 
 /// What a pass makes of each pixel's colour.
 #[derive(Clone, Copy)]
@@ -18,19 +20,27 @@ pub(crate) enum Colour<'a> {
     Change(&'a [u32; CHANGE_WORDS]),
     /// How bright it is past a threshold (`effects::bright_words`).
     Bright(&'a [u32; BRIGHT_WORDS]),
+    /// Each channel through a table of its own ([`Tables`]).
+    Tables(&'a Tables),
 }
 
 pub(crate) struct ColourPass {
     matrix: wgpu::ComputePipeline,
     change: wgpu::ComputePipeline,
     bright: wgpu::ComputePipeline,
+    tables: wgpu::ComputePipeline,
 }
 
 impl ColourPass {
     pub(crate) fn new(engine: &Engine) -> Self {
-        let more = [MATRIX_WGSL, CHANGE_WGSL, LUMA_WGSL, BRIGHT_WGSL];
+        let more = [MATRIX_WGSL, CHANGE_WGSL, LUMA_WGSL, BRIGHT_WGSL, TABLES_WGSL];
         let entry = |entry| compile(engine, &more, include_str!("colour.wgsl"), entry);
-        Self { matrix: entry("matrix_run"), change: entry("change_run"), bright: entry("bright_run") }
+        Self {
+            matrix: entry("matrix_run"),
+            change: entry("change_run"),
+            bright: entry("bright_run"),
+            tables: entry("tables_run"),
+        }
     }
 
     /// `colour` over what is handed in over `rect` (`hands[0]`), handed on
@@ -42,10 +52,16 @@ impl ColourPass {
         colour: Colour<'_>,
     ) -> Option<Lent> {
         let per_tile = TILE / GROUP;
+        let mut tables = None;
         let (pipeline, mut words) = match colour {
             Colour::Matrix(words) => (&self.matrix, words.to_vec()),
             Colour::Change(words) => (&self.change, words.to_vec()),
             Colour::Bright(words) => (&self.bright, words.to_vec()),
+            Colour::Tables(of) => {
+                let held = words_buffer(engine, "channel tables", &of.words[..], wgpu::BufferUsages::STORAGE);
+                tables = Some(held);
+                (&self.tables, of.paper.map(|side| side as u32).to_vec())
+            }
         };
         words.resize(MATRIX_WORDS, 0);
         let dispatch = Dispatch {
@@ -54,7 +70,7 @@ impl ColourPass {
             words,
             groups: (rect.columns * per_tile, rect.rows * per_tile),
         };
-        let room = room(engine);
-        run(engine, pipeline, (tiles, rect, hands), (0, room), &[dispatch], (&[], None))
+        let (room, more): (_, Vec<_>) = (room(engine), tables.iter().collect());
+        run(engine, pipeline, (tiles, rect, hands), (0, room), &[dispatch], (&more, None))
     }
 }

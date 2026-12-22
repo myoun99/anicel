@@ -32,6 +32,7 @@ import '../services/composite_effect_paint.dart'
         PaintedEffect,
         PaintedGlow,
         PaintedMix,
+        PaintedTables,
         PaperEdgeEffect,
         PluginEffect,
         ShadedEffect,
@@ -637,7 +638,7 @@ class _TreePlan {
       edge: BlurEdge.black,
     );
     final drawn = _pixelsOf(tileCoordsWorldRect(tiles.keys, gpuTileSide)!);
-    final faded = _grown(drawn, feather);
+    final faded = _spread(drawn, feather.wholeReach);
     final chain = reach <= 0
         ? null
         : _chainLaid([_paintedOp(feather, reads: drawn, puts: faded)], faded);
@@ -876,7 +877,7 @@ class _TreePlan {
   ///
   /// A step rasters on the picture, so what it makes is cut there. A
   /// Gaussian reads what is drawn so far and puts as far past it as it
-  /// reaches ([_grown]), the last as far as the picture goes: what is
+  /// reaches ([_drawnBy]), the last as far as the picture goes: what is
   /// clear round the ink is run over by none that does not reach it.
   /// ↩️Each read and put from the picture's end, from when a folder's was
   /// what its rows stood for alone and only what drew it grew it: the
@@ -934,7 +935,7 @@ class _TreePlan {
     void paint(Iterable<PaintedEffect> painted) {
       for (final each in painted) {
         final read = drawn;
-        drawn = _cutTo(picture, _grown(read, each));
+        drawn = _drawnBy(each.spread, read, picture);
         ops.add(_paintedOp(each, reads: read, puts: drawn));
       }
     }
@@ -945,7 +946,9 @@ class _TreePlan {
           when effectReadsRow(effect) != null) {
         madeOf.last = null;
       }
-      drawn = _drawnBy(lead, drawn, picture);
+      if (lead != null) {
+        drawn = _drawnBy(lead.spread, drawn, picture);
+      }
       switch (_apartOf(lead, picture, space: space, reads: reads)) {
         case (:final effect, :final run):
           final ran = run(madeOf.readBy(effect, _stepSourceOf));
@@ -1039,10 +1042,10 @@ class _TreePlan {
     }
   }
 
-  /// The op [painted] lays on a chain: a colour, a colour change or a
-  /// bright part over its tiles, a Gaussian reading [reads] and putting
-  /// [puts], or what the one before made laid with an earlier picture — a
-  /// glow, a mix.
+  /// The op [painted] lays on a chain: a colour, a colour change, tables —
+  /// what is clear showing as they make it on the paper alone — or a bright
+  /// part over its tiles, a Gaussian reading [reads] and putting [puts], or
+  /// what the one before made laid with an earlier picture — a glow, a mix.
   void Function(int chain) _paintedOp(
     PaintedEffect painted, {
     required (int, int, int, int) reads,
@@ -1056,6 +1059,11 @@ class _TreePlan {
       painted,
       reads: reads,
       puts: puts,
+    ),
+    PaintedTables(:final tables) => (chain) => plan.chainTables(
+      chain,
+      tables.words,
+      paper: _pixelsOf(paperOnWholePixels(paper)),
     ),
     PaintedBright(:final words) => (chain) => plan.chainBright(chain, words),
     PaintedGlow(:final glow, :final back) => (chain) => plan.chainGlow(
@@ -1774,29 +1782,14 @@ GpuLinePass _lineOf(LineBoxPass pass) => (
   each: pass.eachMap,
 );
 
-/// Where of [picture] what is drawn lies once [lead] has drawn on it, which
-/// lay in [drawn] before ([EffectStepLead.spread]).
+/// Where of [picture] what is drawn lies, which lay in [drawn] before, once
+/// what draws as far past it as [spread] has drawn — all over the picture
+/// where that is null ([EffectStepLead.spread], [PaintedEffect.spread]).
 (int, int, int, int) _drawnBy(
-  EffectStepLead? lead,
+  (int, int)? spread,
   (int, int, int, int) drawn,
   (int, int, int, int) picture,
-) => switch (lead) {
-  null => drawn,
-  EffectStepLead(:final spread?) => _cutTo(picture, _spread(drawn, spread)),
-  _ => picture,
-};
-
-/// [extent] grown by how far [painted] paints past it: a Gaussian's whole
-/// pixels each way, nothing for a colour.
-(int, int, int, int) _grown(
-  (int, int, int, int) extent,
-  PaintedEffect painted,
-) {
-  if (painted is! GaussianBlur) {
-    return extent;
-  }
-  return _spread(extent, painted.wholeReach);
-}
+) => spread == null ? picture : _cutTo(picture, _spread(drawn, spread));
 
 /// [extent] and [past] it, across and down, each way.
 (int, int, int, int) _spread(

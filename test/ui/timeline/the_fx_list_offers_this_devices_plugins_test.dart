@@ -296,6 +296,7 @@ void main() {
           'add-effect-changeColor',
           'add-effect-changeToColor',
           'add-effect-hueSaturation',
+          'add-effect-levels',
           'add-effect-tint',
         ],
         'fx-category-generate': ['add-effect-fill'],

@@ -5,10 +5,12 @@ import 'package:flutter/foundation.dart' show immutable;
 
 import '../core/alike_maths.dart';
 import '../core/argb_channels.dart';
+import '../core/channel_tables.dart';
 import '../core/color_change.dart';
 import '../core/color_matrix.dart';
 import '../models/canvas_size.dart';
 import '../models/layer_effect.dart';
+import '../models/levels_channel.dart';
 import '../models/layer_id.dart';
 import 'camera_lens_blur_passes.dart';
 import 'cel_source_effect_pass.dart';
@@ -112,6 +114,10 @@ List<double>? resolveColorOnlyMatrix(List<ResolvedLayerEffect> effects) {
         a = _byte(filtered.a);
       } else if (part is _ChangePart) {
         (r, g, b) = _changed((r, g, b), part.change, effect.effectOpacity);
+      } else if (part is _TablesPart) {
+        final laid = _tabled((r, g, b, a), part.tables, effect.effectOpacity);
+        (r, g, b) = laid.colour;
+        a = laid.alpha;
       }
     } else if (!key.isNoOp) {
       runInput ??= a;
@@ -131,10 +137,33 @@ int _byte(double channel) => channel.round().clamp(0, 255);
   double share,
 ) {
   final (r, g, b) = colour;
-  int wide(double channel) => (channel * 257).round().clamp(0, 65535);
-  final made = change.through(wide(r), wide(g), wide(b));
+  final made = change.through(_wide(r), _wide(g), _wide(b));
   double laid(double was, int is_) => was + (is_ / 257 - was) * share;
   return (laid(r, made.red), laid(g, made.green), laid(b, made.blue));
+}
+
+/// [channel] on the engine's 16-bit scale.
+int _wide(double channel) => (channel * 257).round().clamp(0, 65535);
+
+/// [pixel] through [tables], laid with what it was at [share] of it — each
+/// colour by how much its own alpha covers, as the engine mixes the two.
+({(double, double, double) colour, int alpha}) _tabled(
+  (double, double, double, int) pixel,
+  ChannelTables tables,
+  double share,
+) {
+  final (r, g, b, a) = pixel;
+  final made = tables.through(_wide(r), _wide(g), _wide(b), a * 257);
+  final (kept, laid) = (a * (1 - share), made.alpha / 257 * share);
+  if (kept + laid == 0) {
+    return (colour: (r, g, b), alpha: 0);
+  }
+  double mixed(double was, int is_) =>
+      (was * kept + is_ / 257 * laid) / (kept + laid);
+  return (
+    colour: (mixed(r, made.red), mixed(g, made.green), mixed(b, made.blue)),
+    alpha: _byte(kept + laid),
+  );
 }
 
 /// What ONE sampled effect is to a paint — the one place each kind's paint
@@ -167,6 +196,14 @@ final class _ChangePart extends _PaintPart {
   const _ChangePart(this.change);
 
   final ColorChange change;
+}
+
+/// Each channel through a table of its own: an op of its own
+/// ([PaintedTables]).
+final class _TablesPart extends _PaintPart {
+  const _TablesPart(this.tables);
+
+  final ChannelTables tables;
 }
 
 /// The part a paint carries past colour, one op after another: a Gaussian —
@@ -279,6 +316,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
       ),
     ),
     EffectKind.changeToColor => _changePart(_changeToColor(effect)),
+    EffectKind.levels => _levelsPart(effect),
     // AE's cuts to what a pixel holds between two effects, and a white
     // brightened past white would come out past the colour white goes to —
     // as under a layer colour ([_ColourPart.ofWhatShows]).
@@ -418,6 +456,25 @@ _PaintPart _pluginPart(ResolvedLayerEffect effect, ui.Rect? paper) {
 _PaintPart _changePart(ColorChange change) =>
     change.changesNothing ? const _NoPart() : _ChangePart(change);
 
+/// fx Levels' tables. A level is a byte's, 0…255.
+_PaintPart _levelsPart(ResolvedLayerEffect effect) {
+  ChannelLevels of(LevelsChannel channel) => ChannelLevels(
+    inputBlack: effect.parameter(channel.inputBlack) / 255,
+    inputWhite: effect.parameter(channel.inputWhite) / 255,
+    gamma: effect.parameter(channel.gamma),
+    outputBlack: effect.parameter(channel.outputBlack) / 255,
+    outputWhite: effect.parameter(channel.outputWhite) / 255,
+  );
+  final tables = ChannelTables.levels(
+    all: of(LevelsChannel.rgb),
+    red: of(LevelsChannel.red),
+    green: of(LevelsChannel.green),
+    blue: of(LevelsChannel.blue),
+    alpha: of(LevelsChannel.alpha),
+  );
+  return tables.changesNothing ? const _NoPart() : _TablesPart(tables);
+}
+
 /// fx Change to Color's change. Its tolerances are a percent of 2, as After
 /// Effects keeps them.
 ColorChange _changeToColor(ResolvedLayerEffect effect) {
@@ -490,6 +547,10 @@ _PaintPart _glowPart(ResolvedLayerEffect effect) {
 /// ([paintedEffectsOf]).
 sealed class PaintedEffect {
   const PaintedEffect();
+
+  /// How far past what is drawn it draws, as [EffectStepLead.spread] — null
+  /// where it shows what is clear, all over the paper.
+  (int, int)? get spread => (0, 0);
 }
 
 /// The colour effects standing together, folded into one 4×5 matrix.
@@ -506,6 +567,17 @@ final class PaintedChange extends PaintedEffect {
   const PaintedChange(this.change);
 
   final ColorChange change;
+}
+
+/// fx Levels ([ChannelTables]): what the engine runs (`Op::Tables`). As a
+/// colour change it works on what shows, and is folded with no colour.
+final class PaintedTables extends PaintedEffect {
+  const PaintedTables(this.tables);
+
+  final ChannelTables tables;
+
+  @override
+  (int, int)? get spread => tables.showsTheClear ? null : super.spread;
 }
 
 /// fx Gaussian Blur at a draw's scale ([_blurPart]) as the engine takes it:
@@ -565,6 +637,9 @@ final class GaussianBlur extends PaintedEffect {
   /// paints ([reach]) — one answer for both, or a reach put short leaves
   /// its last pixels out.
   (int, int) get wholeReach => (reachX.ceil(), reachY.ceil());
+
+  @override
+  (int, int) get spread => wholeReach;
 }
 
 /// The bright part of a picture, past the threshold of its three [words]
@@ -629,6 +704,8 @@ List<PaintedEffect> paintedEffectsOf(List<ResolvedLayerEffect> effects) {
         }
       case _ChangePart(:final change):
         painted.addAll(_mixedIn([PaintedChange(change)], effect));
+      case _TablesPart(:final tables):
+        painted.addAll(_mixedIn([PaintedTables(tables)], effect));
       case _SpatialPart(:final made):
         painted.addAll(_mixedIn(made, effect));
     }
@@ -955,6 +1032,7 @@ class CompositeEffectPlan {
     required this.preSteps,
     required this.finalEffects,
     required this.outsetPixels,
+    this.clearShown,
   });
 
   static const CompositeEffectPlan none = CompositeEffectPlan._(
@@ -975,18 +1053,29 @@ class CompositeEffectPlan {
   /// and removes every chance of a seam between two of them.
   final double outsetPixels;
 
+  /// Where the chain shows what is clear in its input — all of the paper,
+  /// whatever the input stands for; null where it shows none of it.
+  final ui.Rect? clearShown;
+
   /// True when the chain is what it always was: one draw, no shader.
   bool get isSingleDraw => preSteps.isEmpty;
 
-  /// [rect] as far as the chain paints past it — nothing past nothing.
-  ui.Rect grown(ui.Rect rect) =>
-      rect.isEmpty ? rect : effectBufferBounds(rect, outsetPixels);
+  /// [rect] as far as the chain paints past it, and all it shows of what is
+  /// clear ([clearShown]) — nothing past nothing.
+  ui.Rect grown(ui.Rect rect) => rect.isEmpty
+      ? rect
+      : effectBufferBounds(
+          rect.expandToInclude(clearShown ?? rect),
+          outsetPixels,
+        );
 
   /// Where what the chain makes of a picture lies, of all that [stands] for:
   /// as far past the [ink] drawn there as it paints, and anywhere where a
-  /// step of it may draw there ([EffectStepLead.spread]).
+  /// step of it may draw there ([EffectStepLead.spread]) or it shows what
+  /// is clear.
   ui.Rect inkPast(ui.Rect ink, {required ui.Rect stands}) =>
-      preSteps.any((step) => step.lead != null && step.lead?.spread == null)
+      clearShown != null ||
+          preSteps.any((step) => step.lead != null && step.lead?.spread == null)
       ? stands
       : grown(ink);
 }
@@ -1056,6 +1145,8 @@ CompositeEffectPlan resolveCompositeEffectPlan(
   final last = runs.length - 1;
   final carried = paintedEffectsOf(runs[last]);
   outset += _reachOf(carried);
+  var showsTheClear = _showsTheClear(carried);
+  ui.Rect? clearShown() => showsTheClear ? paper : null;
   if (last == 0) {
     // No lead survived: the chain is one draw, exactly as it always was.
     return _paints(carried)
@@ -1063,6 +1154,7 @@ CompositeEffectPlan resolveCompositeEffectPlan(
             preSteps: const [],
             finalEffects: runs[last],
             outsetPixels: outset,
+            clearShown: clearShown(),
           )
         : CompositeEffectPlan.none;
   }
@@ -1073,7 +1165,9 @@ CompositeEffectPlan resolveCompositeEffectPlan(
       // which is the ordinary shape.
       continue;
     }
-    outset += _reachOf(paintedEffectsOf(runs[i]));
+    final then = paintedEffectsOf(runs[i]);
+    outset += _reachOf(then);
+    showsTheClear |= _showsTheClear(then);
     steps.add(CompositeEffectStep(lead: leads[i], then: runs[i]));
   }
   // The last lead has to happen before the final draw carries what follows
@@ -1083,6 +1177,7 @@ CompositeEffectPlan resolveCompositeEffectPlan(
     preSteps: steps,
     finalEffects: runs[last],
     outsetPixels: outset,
+    clearShown: clearShown(),
   );
 }
 
@@ -1093,16 +1188,24 @@ double _reachOf(List<PaintedEffect> painted) => painted.fold(
   (reach, each) => each is GaussianBlur ? reach + each.reach : reach,
 );
 
-/// Whether [painted] changes a pixel: a Gaussian, a colour change and a
-/// glow do, a colour where it is not the identity — a bright part is there
-/// for its glow, and a mix lays over what one of those made.
+/// Whether [painted] changes a pixel: a Gaussian, a colour change, tables
+/// and a glow do, a colour where it is not the identity — a bright part is
+/// there for its glow, and a mix lays over what one of those made.
 bool _paints(List<PaintedEffect> painted) => painted.any(
   (each) => switch (each) {
-    GaussianBlur() || PaintedChange() || PaintedGlow() => true,
+    GaussianBlur() ||
+    PaintedChange() ||
+    PaintedTables() ||
+    PaintedGlow() => true,
     PaintedColour(:final matrix) => !colorMatrixIsIdentity(matrix),
     PaintedBright() || PaintedMix() => false,
   },
 );
+
+/// Whether [painted] shows what is clear — all of the paper, whatever its
+/// input stands for ([PaintedEffect.spread]).
+bool _showsTheClear(List<PaintedEffect> painted) =>
+    painted.any((each) => each.spread == null);
 
 /// The `saveLayer` bounds for a buffered group whose chain paints
 /// [outsetPixels] past its input: [bounds] grown by them, so a group blur is
@@ -1116,9 +1219,11 @@ ui.Rect effectBufferBounds(ui.Rect bounds, double outsetPixels) {
 
 /// The rect a row, a folder or an adjustment STANDS FOR — [content], all it
 /// holds and draws, a row's in its own space — grown by how far its own
-/// chain [effects] paints past it ([effectBufferBounds]): what a frame's
-/// world, the buffer of what holds it and its own chain take it to be. One
-/// that holds nothing stands for nothing, whatever its chain reaches.
+/// chain [effects] paints past it ([effectBufferBounds]), and all of
+/// [paper] with it where the chain shows what is clear
+/// ([CompositeEffectPlan.clearShown]): what a frame's world, the buffer
+/// of what holds it and its own chain take it to be. One that holds nothing
+/// stands for nothing, whatever its chain reaches.
 ///
 /// 🗣️pasteboard-blur-cut-at-row-extent-Q1 (유저 2026-11-08 19:56): 「행
 /// 범위에 그 행의 번짐을 넣는다」. ↩️A row stood for its content alone: a

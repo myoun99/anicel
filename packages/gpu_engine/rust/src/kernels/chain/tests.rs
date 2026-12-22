@@ -23,7 +23,8 @@ use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::blur::mix::Laying;
 use crate::kernels::effects::matrix_tests::{each, graded};
-use crate::kernels::effects::{CHANGE_WORDS, matrix_words};
+use crate::kernels::effects::tables_tests::tables;
+use crate::kernels::effects::{CHANGE_WORDS, Tables, matrix_words};
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::composite::abi::gpu_engine_lens_render_read_unwaited;
 use crate::kernels::plugin::abi::gpu_engine_plugin_made_free;
@@ -336,7 +337,10 @@ fn a_colour_a_blur_meets_is_handed_unrounded() {
         passes: vec![LinePass::along([1.5, 0.5], 7)],
     };
     let both = in_turn(&[gaussian.clone(), line.clone()]);
-    for identity in [matrix(graded(1.0, 0.0)), Op::Change(CHOOSES_NOTHING)] {
+    let same: fn(u32) -> u32 = |c| c * 257;
+    let turned: fn(u32) -> u32 = |c| (255 - c) * 257;
+    let laid = |channels| Op::Tables(Tables { words: tables(channels), paper: PICTURE });
+    for identity in [matrix(graded(1.0, 0.0)), Op::Change(CHOOSES_NOTHING), laid([same; 4])] {
         assert_same(&in_turn(&[gaussian.clone(), identity.clone(), line.clone()]), &both);
         for blurred in [&gaussian, &line] {
             let alone = in_turn(std::slice::from_ref(blurred));
@@ -344,7 +348,7 @@ fn a_colour_a_blur_meets_is_handed_unrounded() {
             assert_same(&in_turn(&[identity.clone(), blurred.clone()]), &alone);
         }
     }
-    for steep in [matrix(graded(3.0, -255.0)), Op::Change(GREENS_REDS)] {
+    for steep in [matrix(graded(3.0, -255.0)), Op::Change(GREENS_REDS), laid([turned, turned, turned, same])] {
         for blurred in [&gaussian, &line] {
             let ops = [blurred.clone(), steep.clone()];
             assert_ne!(in_turn(&ops), one_by_one(&ops), "the premise: a byte between the two is lost");
@@ -378,6 +382,31 @@ fn a_colour_change_leaves_what_it_does_not_choose() {
         let green = rgba(0, 255, 0, was >> 24);
         assert_eq!(kept, if is_clear { 0 } else { was }, "({x}, {y})");
         assert_eq!(greened, if is_clear { 0 } else if red { green } else { was }, "({x}, {y})");
+    }
+}
+
+/// Tables between tiles: each channel of a pixel by its own table, a clear
+/// pixel black, shown where the paper holds it — its first row and column
+/// in, its last ones the last it holds — and clear past it, whatever its
+/// bytes hold; ink past the paper goes through them as ink on it does.
+#[test]
+fn tables_show_what_is_clear_on_the_paper_alone() {
+    let paper = [-3, 5, 70, 200];
+    let ink = |x: i32, y: i32| (x + y).rem_euclid(3) == 0;
+    let picture = |x: i32, y: i32| if ink(x, y) { rgba(10, 20, 30, 128) } else { rgba(9, 9, 9, 0) };
+    let words = tables([|c| c * 257 + 257, |c| c * 514, |c| (255 - c) * 257, |c| 8 * 257 + c * 257 / 2]);
+    let ops = [Op::Tables(Tables { words, paper })];
+    let got = held(&chained(tiles(picture), &ops).expect("chain"));
+    for ((x, y), got) in pixels().zip(got) {
+        let on_paper = (-3..70).contains(&x) && (5..200).contains(&y);
+        let want = if ink(x, y) {
+            rgba(11, 40, 225, 72)
+        } else if on_paper {
+            rgba(1, 0, 255, 8)
+        } else {
+            0
+        };
+        assert_eq!(got, want, "({x}, {y})");
     }
 }
 

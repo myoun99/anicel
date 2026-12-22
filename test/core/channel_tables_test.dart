@@ -1,0 +1,123 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/channel_tables.dart';
+
+/// After Effects' Levels as tables (`channel_tables.dart`), each number
+/// here worked out by hand from the law read off it (관제 2026-12-22).
+void main() {
+  const plain = ChannelLevels();
+
+  ChannelTables tablesOf({
+    ChannelLevels all = plain,
+    ChannelLevels red = plain,
+    ChannelLevels green = plain,
+    ChannelLevels blue = plain,
+    ChannelLevels alpha = plain,
+  }) => ChannelTables.levels(
+    all: all,
+    red: red,
+    green: green,
+    blue: blue,
+    alpha: alpha,
+  );
+
+  test('what is in between the two input levels is spread over all, and '
+      'what lies past them held at the ends', () {
+    const levels = ChannelLevels(inputBlack: 0.1, inputWhite: 0.7);
+    expect(levels.of(0.4), closeTo(0.5, 1e-12));
+    expect(levels.of(0.25), closeTo(0.25, 1e-12));
+    expect([levels.of(0.05), levels.of(0.9)], [0, 1]);
+  });
+
+  test('inputs the other way about turn it over', () {
+    const levels = ChannelLevels(inputBlack: 0.8, inputWhite: 0.2);
+    expect(levels.of(0.35), closeTo(0.75, 1e-12));
+    expect([levels.of(0.1), levels.of(0.9)], [1, 0]);
+  });
+
+  test('inputs at one level cut there', () {
+    const levels = ChannelLevels(inputBlack: 0.5, inputWhite: 0.5);
+    expect([levels.of(0.49), levels.of(0.5), levels.of(1)], [0, 1, 1]);
+  });
+
+  test('the middle is raised to one over the gamma, the ends as they are',
+      () {
+    const lighter = ChannelLevels(gamma: 2);
+    expect(lighter.of(0.25), closeTo(0.5, 1e-12));
+    const darker = ChannelLevels(gamma: 0.5);
+    expect(darker.of(0.25), closeTo(0.0625, 1e-12));
+    const none = ChannelLevels(gamma: 0);
+    for (final levels in [lighter, darker, none]) {
+      expect([levels.of(0), levels.of(1)], [0, 1]);
+    }
+    expect(none.of(0.999), 0);
+  });
+
+  test('it is put between the two output levels, either way about', () {
+    const levels = ChannelLevels(outputBlack: 0.2, outputWhite: 0.9);
+    expect(levels.of(0.5), closeTo(0.55, 1e-12));
+    const over = ChannelLevels(outputBlack: 1, outputWhite: 0);
+    expect(over.of(0.25), 0.75);
+  });
+
+  test('each channel has its own, and the three together theirs before it',
+      () {
+    const half = ChannelLevels(outputWhite: 0.5);
+    const cut = ChannelLevels(inputBlack: 0.5);
+    ({int red, int green, int blue, int alpha}) white(ChannelTables tables) =>
+        tables.through(65535, 65535, 65535, 65535);
+    expect(
+      white(tablesOf(red: half)),
+      (red: 32768, green: 65535, blue: 65535, alpha: 65535),
+    );
+    expect(white(tablesOf(green: half)).green, 32768);
+    expect(white(tablesOf(blue: half)).blue, 32768);
+    expect(
+      white(tablesOf(alpha: half)),
+      (red: 65535, green: 65535, blue: 65535, alpha: 32768),
+    );
+    // White made half, then cut under a half: nothing. The other way about
+    // it would be the half.
+    expect(
+      white(tablesOf(all: half, red: cut)),
+      (red: 0, green: 32768, blue: 32768, alpha: 65535),
+    );
+  });
+
+  test('a value between two bytes lies as far between what they come out as',
+      () {
+    final tables = tablesOf(red: const ChannelLevels(outputWhite: 0.5));
+    // Bytes 1 and 2 come out as 129 (128.5) and 257; 100 of the 257
+    // between them is 178.8.
+    expect(tables.through(357, 357, 0, 65535).red, 179);
+    expect(tables.through(357, 357, 0, 65535).green, 357);
+  });
+
+  test('levels that change nothing say so', () {
+    expect(tablesOf().changesNothing, isTrue);
+    const barely = ChannelLevels(outputWhite: 0.99999);
+    for (final changed in [
+      tablesOf(all: barely),
+      tablesOf(red: barely),
+      tablesOf(blue: barely),
+      tablesOf(alpha: barely),
+      tablesOf(green: const ChannelLevels(gamma: 1.001)),
+    ]) {
+      expect(changed.changesNothing, isFalse);
+    }
+  });
+
+  test('a clear pixel is black before it shows, and shows where the alpha '
+      'of none comes out some', () {
+    const lifted = ChannelLevels(outputBlack: 0.2);
+    final shown = tablesOf(all: lifted, alpha: lifted);
+    expect(shown.showsTheClear, isTrue);
+    expect(
+      shown.through(65535, 300, 9, 0),
+      (red: 13107, green: 13107, blue: 13107, alpha: 13107),
+    );
+    for (final clear in [tablesOf(all: lifted), tablesOf(red: lifted)]) {
+      expect(clear.showsTheClear, isFalse);
+      expect(clear.through(65535, 300, 9, 0).alpha, 0);
+    }
+  });
+}

@@ -1211,6 +1211,16 @@ external int planChainChange(
   Pointer<Uint32> change,
 );
 
+@Native<
+  Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>, Pointer<Int32>)
+>(symbol: 'gpu_engine_plan_chain_tables')
+external int planChainTables(
+  Pointer<Planned> plan,
+  int chain,
+  Pointer<Uint32> tables,
+  Pointer<Int32> paper,
+);
+
 @Native<Int32 Function(Pointer<Planned>, Uint32, Pointer<Uint32>)>(
   symbol: 'gpu_engine_plan_chain_bright',
 )

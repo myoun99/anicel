@@ -13,6 +13,8 @@
 //!   folds them into, which Flutter's `ColorFilter.matrix` runs now;
 //! - the colour change (`change.wgsl`): fx Change Color and Change to
 //!   Color, a colour changed in HLS where it is chosen;
+//! - the tables (`tables.wgsl`): fx Levels, each channel through one of its
+//!   own;
 //! - the bright part (`bright.wgsl`): what of a picture fx Glow blurs, and
 //!   the glow (`blur::glow`): the light that comes of it laid with it;
 //! - the Gaussian (`blur::gaussian`): fx Gaussian Blur, the Gaussian itself
@@ -27,6 +29,8 @@ pub(crate) mod blur;
 pub(crate) mod change_tests;
 #[cfg(test)]
 pub(crate) mod matrix_tests;
+#[cfg(test)]
+pub(crate) mod tables_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -118,6 +122,22 @@ pub(crate) fn change_words(words: [u32; CHANGE_WORDS]) -> Option<[u32; CHANGE_WO
         && made(5, to_light, WHITE, WHITE)
         && made(6, to_saturation, ONE, ONE);
     whole.then_some(words)
+}
+
+/// Each channel of one straight pixel through a table of its own; its host
+/// defines `table_word` (the file's head has the tables' words).
+pub(crate) const TABLES_WGSL: &str = include_str!("tables.wgsl");
+
+/// The words of the four tables. Any word is two entries they may hold.
+pub(crate) const TABLES_WORDS: usize = 512;
+
+/// The four tables, and the `paper`: a clear pixel shows as they make it
+/// inside it alone — After Effects' layer ends there, and the app's row,
+/// which holds what is drawn past it, is not to end in an edge of its own.
+#[derive(Clone)]
+pub(crate) struct Tables {
+    pub words: Box<[u32; TABLES_WORDS]>,
+    pub paper: [i32; 4],
 }
 
 /// How bright one straight pixel is past a threshold; its host defines

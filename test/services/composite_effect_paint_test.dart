@@ -5,6 +5,7 @@ import 'package:anicel/src/core/color_change.dart';
 import 'package:anicel/src/core/color_matrix.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/levels_channel.dart';
 import 'package:anicel/src/services/composite_effect_paint.dart';
 
 import '../helpers/an_effect_sampled.dart';
@@ -355,6 +356,139 @@ void main() {
           inverted: true,
         ).words,
       );
+    });
+  });
+
+  group('Levels', () {
+    ResolvedLayerEffect levels(Map<String, double> lanes) =>
+        ResolvedLayerEffect(
+          kind: EffectKind.levels,
+          values: [
+            for (final spec in EffectKind.levels.specs)
+              lanes[spec.id] ?? spec.defaultValue,
+          ],
+        );
+
+    ({double red, double green, double blue, int alpha}) through(
+      Map<String, double> lanes, {
+      int alpha = 90,
+    }) => pixelThroughChain(
+      [levels(lanes)],
+      red: 51,
+      green: 104,
+      blue: 160,
+      alpha: alpha,
+    );
+
+    test('is an op of its own, between the colours either side of it', () {
+      final halved = levels({'rgbOutputWhite': 100});
+      expect(
+        paintedEffectsOf([
+          colour(brightness: 20),
+          halved,
+          colour(brightness: 10),
+        ]),
+        [isA<PaintedColour>(), isA<PaintedTables>(), isA<PaintedColour>()],
+      );
+      expect(resolveColorOnlyMatrix([halved]), isNull);
+      expect(planOf([halved]).finalEffects, hasLength(1));
+      expect(planOf([halved]).outsetPixels, 0);
+    });
+
+    test('that leave every byte as it was are no op', () {
+      expect(paintedEffectsOf([levels(const {})]), isEmpty);
+      // Moved, and no byte by it.
+      expect(paintedEffectsOf([levels({'rgbOutputWhite': 254.9999})]), isEmpty);
+    });
+
+    test('each lane is its channel\'s level, 255 the whole of one', () {
+      (int, int, int, int) of(Map<String, double> lanes) {
+        final read = through(lanes, alpha: 204);
+        return (
+          read.red.round(),
+          read.green.round(),
+          read.blue.round(),
+          read.alpha,
+        );
+      }
+
+      for (final (at, channel) in LevelsChannel.values.indexed) {
+        (int, int, int, int) only(int red, int green, int blue, int alpha) => (
+          at == 0 || at == 1 ? red : 51,
+          at == 0 || at == 2 ? green : 104,
+          at == 0 || at == 3 ? blue : 160,
+          at == 4 ? alpha : 204,
+        );
+        // (c − 51) of 204; c of 204 at most.
+        expect(of({channel.inputBlack: 51}), only(0, 66, 136, 191));
+        expect(of({channel.inputWhite: 204}), only(64, 130, 200, 255));
+        // The square of the share.
+        expect(of({channel.gamma: 0.5}), only(10, 42, 100, 163));
+        // 51 and what of 204 the share is; the share of 204.
+        expect(of({channel.outputBlack: 51}), only(92, 134, 179, 214));
+        expect(of({channel.outputWhite: 204}), only(41, 83, 128, 163));
+      }
+    });
+
+    test('at a share of its opacity it is mixed after it, each picture by how '
+        'much its own alpha covers', () {
+      final set = {'alphaOutputWhite': 0.0, 'effectOpacity': 40.0};
+      expect(paintedEffectsOf([levels(set)]), [
+        isA<PaintedTables>(),
+        isA<PaintedMix>()
+            .having((mix) => mix.share, 'share', 0.4)
+            .having((mix) => mix.back, 'back', 1),
+      ]);
+      // What it made covers nothing, so the colour is all what was there.
+      expect(through({...set, 'rgbOutputWhite': 0}, alpha: 100), (
+        red: 51.0,
+        green: 104.0,
+        blue: 160.0,
+        alpha: 60,
+      ));
+      // Both cover alike: two fifths of the way to black.
+      expect(
+        through({'rgbOutputWhite': 0, 'effectOpacity': 40}, alpha: 100).red,
+        closeTo(30.6, 1e-9),
+      );
+      // An alpha of 100 made whole: 60 of what was there to 102 of black.
+      final lifted = through({
+        'alphaInputWhite': 100,
+        'rgbOutputWhite': 0,
+        'effectOpacity': 40,
+      }, alpha: 100);
+      expect(lifted.alpha, 162);
+      expect(lifted.green, closeTo(104 * 60 / 162, 1e-9));
+    });
+
+    test('nothing of a pixel left is no colour lost', () {
+      expect(through({'alphaOutputWhite': 0}), (
+        red: 51.0,
+        green: 104.0,
+        blue: 160.0,
+        alpha: 0,
+      ));
+    });
+
+    test('a chain that shows what is clear stands for all of the paper, '
+        'whatever its picture is', () {
+      const paper = ui.Rect.fromLTWH(0, 0, 64, 48);
+      const picture = ui.Rect.fromLTWH(-10, 8, 20, 20);
+      ui.Rect standsFor(List<ResolvedLayerEffect> effects, ui.Rect content) =>
+          extentWithItsReach(content, effects, paper: paper);
+      final shows = levels({'alphaOutputBlack': 51});
+      const all = ui.Rect.fromLTRB(-10, 0, 64, 48);
+      expect(standsFor([shows], picture), all);
+      // Between two steps, and before one that reaches past it.
+      final keyed = fx(EffectKind.colorKey, const {});
+      expect(standsFor([shows, keyed], picture), all);
+      expect(standsFor([shows, blur(3)], picture), all.inflate(3));
+      expect(
+        standsFor([levels({'alphaInputBlack': 51})], picture),
+        picture,
+        reason: 'what is clear stays so',
+      );
+      expect(standsFor([shows], ui.Rect.zero), ui.Rect.zero);
     });
   });
 

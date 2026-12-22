@@ -246,6 +246,41 @@ void main() {
     expect(still(to, '0002'), [0, 0, 0.2, 1]);
   });
 
+  test('Levels is AE\'s own with a value a channel: a level of 1 for our '
+      '255, a gamma as it is, each channel\'s five after its group\'s mark',
+      () {
+    final levels = aeOf(
+      LayerEffect(
+        id: const EffectId('e'),
+        kind: EffectKind.levels,
+        parameters: {
+          for (final (at, spec) in EffectKind.levels.parameters.indexed)
+            spec.id: EffectParameter(
+              value: at % 5 == 2 ? 1 + at / 10 : at * 5.1,
+            ),
+        },
+      ),
+    );
+    expect(levels.matchName, 'ADBE Pro Levels2');
+    expect(
+      [
+        for (final MapEntry(:key, :value) in levels.values.entries)
+          (key, double.parse(value.value!.single.toStringAsFixed(6))),
+      ],
+      [
+        for (var at = 0; at < 25; at += 1)
+          (
+            'ADBE Pro Levels2-00'
+                '${'${4 + at + at ~/ 5 * 2}'.padLeft(2, '0')}',
+            double.parse(
+              (at % 5 == 2 ? 1 + at / 10 : at * 0.02).toStringAsFixed(6),
+            ),
+          ),
+      ],
+    );
+    expect(levels.values.keys.last, 'ADBE Pro Levels2-0036');
+  });
+
   test('Glow is AE\'s own: its threshold of 255 and its midpoint of 1 for '
       'our hundred, each operation the number AE has it at', () {
     final glow = aeOf(

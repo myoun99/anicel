@@ -29,8 +29,8 @@ use crate::kernels::effects::blur::iris::{Focus, Iris};
 use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::{
-    BRIGHT_WORDS, CHANGE_WORDS, GLOW_WORDS, KEYS_PER_RUN, KeyRun, MATRIX_WORDS, bright_words, change_words,
-    glow_words, matrix_words,
+    BRIGHT_WORDS, CHANGE_WORDS, GLOW_WORDS, KEYS_PER_RUN, KeyRun, MATRIX_WORDS, TABLES_WORDS, Tables,
+    bright_words, change_words, glow_words, matrix_words,
 };
 use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::dab::abi::told_body;
@@ -1115,6 +1115,26 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_change(plan: *mut Planned, chain:
         return -1;
     };
     plan.op(chain, Op::Change(words), None)
+}
+
+/// Adds to effect chain `chain` a table a channel: `tables`, 512 words as
+/// `tables.wgsl` reads them, and `paper` — left, top, right and bottom —,
+/// inside which alone a clear pixel shows as they make it. 0, or -1 where
+/// the plan has no such chain; see the last error.
+///
+/// # Safety
+/// `plan` is live, `tables` holds 512 words and `paper` four.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_chain_tables(
+    plan: *mut Planned,
+    chain: u32,
+    tables: *const u32,
+    paper: *const i32,
+) -> i32 {
+    // SAFETY: see the function's contract.
+    let (plan, words, paper) =
+        unsafe { (&mut *plan, *tables.cast::<[u32; TABLES_WORDS]>(), *paper.cast::<[i32; 4]>()) };
+    plan.op(chain, Op::Tables(Tables { words: Box::new(words), paper }), None)
 }
 
 /// Adds to effect chain `chain` the bright part of what it reads, for a

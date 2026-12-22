@@ -10,11 +10,10 @@
 //! A colour matrix and a key run are the executor's own row laid over
 //! nothing ([`Composite::copied_through`]) — a matrix a blur meets its own
 //! pass, unrounded (`effects::blur::colour`, I-226 ①), as a colour change
-//! always is; a blur is its kernel's (`effects::blur`). An effect of more
-//! ops than one — a glow's bright part, its blur, the light laid with the
-//! picture — lays against what its first was handed ([`Against::Back`]).
-//! A plan names a
-//! chain on a row or on a buffer's close
+//! and tables always are; a blur is its kernel's (`effects::blur`). An
+//! effect of more ops than one — a glow's bright part, its blur, the light
+//! laid with the picture — lays against what its first was handed
+//! ([`Against::Back`]). A plan names a chain on a row or on a buffer's close
 //! ([`Chained`]), and the executor runs it before it walks the steps,
 //! laying what it puts as a row ([`laid_as`]): a row's chain runs in the
 //! row's own space, before its pose, and a folder's on the canvas
@@ -45,7 +44,7 @@ use crate::kernels::composite::{
     Composite, KeyChain, Lent, Step, TILE, TILE_TEXELS, TileAt, TileSet, Through, WHOLE,
 };
 use crate::kernels::effects::blur::colour::{Colour, ColourPass};
-use crate::kernels::effects::{BRIGHT_WORDS, CHANGE_WORDS, GLOW_WORDS, MATRIX_WORDS};
+use crate::kernels::effects::{BRIGHT_WORDS, CHANGE_WORDS, GLOW_WORDS, MATRIX_WORDS, Tables};
 use crate::kernels::effects::blur::glow::GlowPass;
 use crate::kernels::effects::blur::mix::{Laying, MixPass};
 use crate::kernels::effects::blur::gaussian::{Blur, Gaussian};
@@ -62,6 +61,9 @@ pub(crate) enum Op<'a> {
     /// A colour change's words (`effects::change_words`): fx Change Color
     /// and Change to Color.
     Change([u32; CHANGE_WORDS]),
+    /// Each channel through a table of its own, the paper beside them: fx
+    /// Levels.
+    Tables(Tables),
     /// A threshold's words (`effects::bright_words`): the bright part of
     /// what it reads, for fx Glow to blur.
     Bright([u32; BRIGHT_WORDS]),
@@ -302,8 +304,9 @@ impl<'a> Op<'a> {
     /// ([`Hands::Plane`]): fx Gaussian Blur, Directional or Radial Blur and
     /// Camera Lens Blur, whose passes read and put through held.wgsl, a
     /// colour matrix, whose pass does where it meets one, and a colour
-    /// change and a bright part, whose pass always does ([`ColourPass`]), a
-    /// mix and a glow, which read what was put as it lies ([`Laying`]),
+    /// change, tables and a bright part, whose pass always does
+    /// ([`ColourPass`]), a mix and a glow, which read what was put as it
+    /// lies ([`Laying`]),
     /// a read for a lens run apart, which keeps what it is handed for the
     /// lens and hands it on as it is, and what that lens made, where it is
     /// held so ([`Put::Made`]) — it is handed nothing.
@@ -322,6 +325,7 @@ impl<'a> Op<'a> {
                 | Op::Lens { .. }
                 | Op::Matrix(_)
                 | Op::Change(_)
+                | Op::Tables(_)
                 | Op::Bright(_)
                 | Op::Glow { .. }
                 | Op::Mix { .. }
@@ -590,6 +594,7 @@ impl Chain {
             }
             Op::Matrix(matrix) => self.colour.run(engine, (tiles, rect, hands), Colour::Matrix(matrix)),
             Op::Change(change) => self.colour.run(engine, (tiles, rect, hands), Colour::Change(change)),
+            Op::Tables(tables) => self.colour.run(engine, (tiles, rect, hands), Colour::Tables(tables)),
             Op::Bright(bright) => self.colour.run(engine, (tiles, rect, hands), Colour::Bright(bright)),
             Op::Keys(keys) => coloured(Through { keys: Some(keys), matrix: None }),
             Op::Gaussian(blur) => self.gaussian.run(engine, (tiles, rect, hands), blur),
