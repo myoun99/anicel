@@ -2253,6 +2253,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
                         settings: settings,
                         viewport: viewport,
                         standing: frame.isCameraLayerActive,
+                        glossary: frame.session.camera.cameraInstructionSet,
                         printedAt: pose,
                       );
               }),
@@ -2305,6 +2306,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
           settings: settings,
           viewport: viewport,
           standing: true,
+          glossary: frame.session.camera.cameraInstructionSet,
           toCanvas: shown.space.toCanvas,
           look: canvasPathLookOf(laneId, frame.activeLayer!.effects),
           writtenFirst: drawn.lastOrNull,

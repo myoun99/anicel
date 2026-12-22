@@ -1,6 +1,7 @@
 import 'dart:ui' show Rect;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/camera_work_marks.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/property_track.dart';
@@ -26,6 +27,8 @@ void main() {
   CameraPath pathOf(PropertyTrack<CanvasPoint> lane, {int axisOffset = 0}) =>
       CameraPath.ofLane(lane, axisOffset: axisOffset)!;
 
+  // The canvas's: a row's path says no camera's move, though they have the
+  // letters for one (I-232).
   const sizes = CameraMarkSizes(
     frameWidth: 1.8,
     trailWidth: 1.4,
@@ -33,6 +36,8 @@ void main() {
     crossArm: 5,
     crossWidth: 1.6,
     labelInset: 4,
+    arrowHead: 6,
+    moveSize: 14,
   );
 
   Offset same(Offset point) => point;
@@ -46,6 +51,7 @@ void main() {
     place: same,
     sizes: at,
     layer: SheetPaintLayer.picture,
+    defById: CameraInstructionSet.standard.defById,
     written: written,
   ).toList();
 

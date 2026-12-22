@@ -2527,6 +2527,7 @@ class ExportFrameRenderer {
         place: (point) => point,
         sizes: sizes,
         layer: SheetPaintLayer.picture,
+        defById: session.camera.cameraInstructionSet.defById,
         from: from,
         to: to,
       ).toList(),

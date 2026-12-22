@@ -3,9 +3,13 @@ import 'dart:ui' show Offset, Rect;
 
 import 'package:flutter/foundation.dart' show listEquals;
 
+import '../models/camera_instruction.dart' show CameraInstructionDef;
+import '../models/camera_move_marks.dart';
+import '../models/camera_moves.dart';
 import '../models/camera_work_marks.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
+import '../models/conte/conte_camera_lines.dart' show cameraMoveLine;
 import '../models/cut.dart';
 import '../models/key_range_move.dart' show transformKeyAgreedNames;
 import '../models/property_track.dart';
@@ -35,7 +39,7 @@ typedef CameraPathKey = ({
 /// A layer's position and its anchor point walk one by the same code, a
 /// point where the camera has its frame ([CameraPath.ofLane]).
 class CameraPath {
-  CameraPath._(this._shownAt, this.keys)
+  CameraPath._(this._shownAt, this.keys, {this.moves = const []})
     : _frames = List<List<Offset>?>.filled(
         keys.last.frameIndex - keys.first.frameIndex + 1,
         null,
@@ -76,6 +80,7 @@ class CameraPath {
             name: names[frame.frameIndex],
           ),
       ],
+      moves: cameraMoves(cut.camera.track),
     );
   }
 
@@ -159,6 +164,10 @@ class CameraPath {
   /// Every key, first to last.
   final List<CameraPathKey> keys;
 
+  /// The moves it makes between them, as the sheet names them — none on a
+  /// point's path, which is no camera's.
+  final List<CameraMove> moves;
+
   /// The frames between the keys, read as they are asked for.
   final List<List<Offset>?> _frames;
 
@@ -196,6 +205,18 @@ class CameraPath {
       for (var corner = 0; corner < frames.first.length; corner += 1)
         [for (final frame in frames) frame[corner]],
     ];
+  }
+
+  /// Where [move] runs along the corners' trails over the frames [from] to
+  /// [to] ([cornerTrailsBetween]) — as far as those hold it; null where
+  /// they hold none of it.
+  CameraTrailStretch? stretchOf(CameraMove move, int from, int to) {
+    final first = math.max(from, firstFrame);
+    final begins = math.max(move.from, first);
+    final ends = math.min(move.to, math.min(to, lastFrame));
+    return begins < ends
+        ? (from: 2 * (begins - first), to: 2 * (ends - first))
+        : null;
   }
 
   /// The line the middle of the camera's frame walks over the frames [from]
@@ -247,6 +268,11 @@ class CameraPath {
 /// is a point with no frame, it stands beside the key's cross off the path
 /// either side of it (I-89-Q9).
 ///
+/// Each of a camera's moves ends in an arrowhead on every trail, and is
+/// called over one of them by its keys and its term in the glossary
+/// [defById] reads — moves of one term that follow on from each other once
+/// ([cameraMoveMarks], I-232). A point's path is no camera's, and has none.
+///
 /// [place] lays a point of the path on the surface. Only the frames [from]
 /// to [to] are written, where a surface keeps to some. [written] are the
 /// words its points' labels keep clear of ([cameraCrossLabel]).
@@ -255,17 +281,19 @@ Iterable<SheetMark> cameraPathMarks(
   required Offset Function(Offset point) place,
   required CameraMarkSizes sizes,
   required SheetPaintLayer layer,
+  required CameraInstructionDef? Function(String id) defById,
   int? from,
   int? to,
   Iterable<Rect> written = const [],
 }) {
   final first = math.max(path.firstFrame, from ?? path.firstFrame);
   final last = math.min(path.lastFrame, to ?? path.lastFrame);
-  return cameraWorkMarks(
-    trails: [
-      for (final trail in path.cornerTrailsBetween(first, last))
-        [for (final point in trail) place(point)],
-    ],
+  final trails = [
+    for (final trail in path.cornerTrailsBetween(first, last))
+      [for (final point in trail) place(point)],
+  ];
+  final work = cameraWorkMarks(
+    trails: trails,
     keys: [
       for (final key in path.keys)
         if (key.frameIndex >= first && key.frameIndex <= last)
@@ -280,7 +308,33 @@ Iterable<SheetMark> cameraPathMarks(
     layer: layer,
     crossed: true,
     written: written,
-  );
+  ).toList();
+  final keyNames = {for (final key in path.keys) key.frameIndex: ?key.name};
+  return [
+    ...work,
+    ...cameraMoveMarks(
+      trails: trails,
+      moves: [
+        for (final move in path.moves) ?path.stretchOf(move, first, last),
+      ],
+      said: [
+        for (final move in cameraMovesRunTogether(path.moves))
+          if (path.stretchOf(move, first, last) case final over?)
+            (
+              over: over,
+              text: cameraMoveLine(
+                move,
+                defById: defById,
+                keyNames: keyNames,
+                toward: '→',
+              ),
+            ),
+      ],
+      drawn: work,
+      sizes: sizes,
+      layer: layer,
+    ),
+  ];
 }
 
 /// Where [path] runs either side of [frame] on the surface [place] lays it

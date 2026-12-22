@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'dart:ui' show Offset, Rect, Size;
 
 import '../../core/contain_rect.dart';
+import '../camera_move_marks.dart';
 import '../camera_work_marks.dart';
 import '../project_frame_rate.dart'
     show runningTimeLabel, secondsPlusFramesLabel;
@@ -56,6 +57,8 @@ const CameraMarkSizes _cameraSizes = CameraMarkSizes(
   crossArm: 2.5,
   crossWidth: 0.8,
   labelInset: 2,
+  // As large beside its letters as the canvas's.
+  arrowHead: 4.5,
 );
 
 /// The length a cut is being dragged to, or null to print what the layout
@@ -553,6 +556,10 @@ int contePictureRenderWidth(
 /// drew no frame (「첫/끝 키 말고 중간키는 실루엣을 안그려」, kept 2026-10-12
 /// — I-89-Q14 B).
 ///
+/// The trails say which way the camera goes as the canvas's do, and only
+/// that: what each move is called is a line of the cell's ACTION words
+/// (I-93), where the canvas has no words to write it in (I-232).
+///
 /// ↩️Only a named key between was crossed, at its corner (유저 2026-10-01,
 /// H55: 「s가 어딨는지 … 알기어렵잖아. 그래서 무언가 s의 꼭짓점에
 /// 표시하고싶어서. 해당 위치 꼭짓점에 십자가」) — its label now stands at
@@ -569,8 +576,9 @@ Iterable<SheetMark> conteCameraMarksOf(
     for (final point in points)
       shown.topLeft + (point - work.field.topLeft) * scale,
   ];
+  final trails = [for (final trail in work.trails) onPaper(trail)];
   return cameraWorkMarks(
-    trails: [for (final trail in work.trails) onPaper(trail)],
+    trails: trails,
     keys: [
       for (final key in work.keys)
         CameraMarkedKey(
@@ -582,6 +590,13 @@ Iterable<SheetMark> conteCameraMarksOf(
     sizes: _cameraSizes,
     layer: SheetPaintLayer.picture,
     crossed: false,
+  ).followedBy(
+    cameraMoveMarks(
+      trails: trails,
+      moves: work.moves,
+      sizes: _cameraSizes,
+      layer: SheetPaintLayer.picture,
+    ),
   );
 }
 

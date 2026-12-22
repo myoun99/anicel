@@ -52,6 +52,32 @@ List<CameraMove> cameraMoves(TransformTrack track) {
   ];
 }
 
+/// [moves] as they are called once: one after another of one term — each
+/// from the key the last came to — is one move, from the first's key to
+/// the last's.
+///
+/// 🗣️I-232-Q1 (유저 2026-12-22): 「이어지면 생략할때 A->C PAN
+/// 이런식으로」.
+List<CameraMove> cameraMovesRunTogether(List<CameraMove> moves) {
+  final run = <CameraMove>[];
+  for (final move in moves) {
+    if (run.lastOrNull case final last?
+        when last.to == move.from &&
+            last.term == move.term &&
+            last.turning == move.turning) {
+      run.last = (
+        from: last.from,
+        to: move.to,
+        term: last.term,
+        turning: last.turning,
+      );
+    } else {
+      run.add(move);
+    }
+  }
+  return run;
+}
+
 /// What [move] is written as, in the glossary [defById] reads: its term's
 /// name, after 回転's where the turn changes along with it — the camera
 /// row's lane, the timesheet and the conte read this one word.

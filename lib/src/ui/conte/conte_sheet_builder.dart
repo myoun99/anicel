@@ -633,12 +633,10 @@ ConteCameraWork? _cameraWorkIn(
   if (corners.every((frame) => listEquals(frame, corners.first))) {
     return null;
   }
+  final (first, last) = (frames.first.frameIndex, frames.last.frameIndex);
+  final path = camera.path;
   final trails =
-      camera.path?.cornerTrailsBetween(
-        frames.first.frameIndex,
-        frames.last.frameIndex,
-      ) ??
-      const <List<Offset>>[];
+      path?.cornerTrailsBetween(first, last) ?? const <List<Offset>>[];
   return ConteCameraWork(
     screen: _widestFrame(corners),
     field: _wholePixelsAround(cameraFramesBounds([...corners, ...trails])),
@@ -652,6 +650,10 @@ ConteCameraWork? _cameraWorkIn(
         ),
     ],
     trails: trails,
+    moves: [
+      if (path != null)
+        for (final move in path.moves) ?path.stretchOf(move, first, last),
+    ],
   );
 }
 

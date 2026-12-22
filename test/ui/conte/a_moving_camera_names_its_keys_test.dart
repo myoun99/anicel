@@ -269,6 +269,11 @@ void main() {
     expect(second.field, const Rect.fromLTRB(240, 0, 580, 90));
     final topLeft = second.trails.first;
     expect(topLeft, hasLength(19), reason: 'frames 14 to 23, every half');
+    // 🗣️I-232-Q1 (유저 2026-12-22): 「궤도에 화살표같은 … 방향도
+    // 그려줄것. 꼭짓점의 궤도마다」 — each stretch the camera moves over is
+    // told, by the points of the trails.
+    expect(first.moves, [(from: 0, to: 20), (from: 20, to: 26)]);
+    expect(second.moves, [(from: 0, to: 18)]);
     expectPoints(
       [topLeft.first, topLeft[1], topLeft.last],
       const [Offset(240, 0), Offset(250, 0), Offset(420, 0)],

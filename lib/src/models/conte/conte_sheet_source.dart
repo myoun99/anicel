@@ -9,6 +9,7 @@ library;
 
 import 'dart:ui' show Offset, Rect, Size;
 
+import '../camera_move_marks.dart' show CameraTrailStretch;
 import '../camera_work_marks.dart' show CameraKeyRole;
 import '../cut_id.dart';
 import '../frame_id.dart';
@@ -78,6 +79,7 @@ class ConteCameraWork {
     required this.field,
     required this.keys,
     required this.trails,
+    this.moves = const [],
   });
 
   /// What one window shows, in canvas pixels: the widest of the key
@@ -97,6 +99,10 @@ class ConteCameraWork {
   /// draws it — four polylines, top-left first
   /// (`CameraPath.cornerTrailsBetween`).
   final List<List<Offset>> trails;
+
+  /// Where along [trails] the camera moves (`CameraPath.stretchOf`): each
+  /// ends in an arrowhead, as on the canvas (I-232).
+  final List<CameraTrailStretch> moves;
 }
 
 /// One camera frame the sheet marks: a key, or the camera at the cell's

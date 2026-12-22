@@ -6,7 +6,7 @@ import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/conte/conte_page_marks.dart';
 import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
 import 'package:anicel/src/models/camera_work_marks.dart'
-    show CameraKeyRole, cameraBetweenArgb;
+    show CameraKeyRole, cameraArrowArgb, cameraBetweenArgb;
 import 'package:anicel/src/models/conte/conte_sheet_source.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/sheet_marks.dart';
@@ -422,6 +422,39 @@ void main() {
         );
       }
     }
+  });
+
+  // 🗣️I-232-Q1 (유저 2026-12-22): 「궤도에 화살표같은 어디를 향하는건지
+  // 알려주는 방향도 그려줄것. 꼭짓점의 궤도마다」 — and 「이 궤도 시스템은
+  // 콘티용지패널이랑 정확히 동일」 (2026-10-12). What a move is called is
+  // the cell's ACTION words' (I-93).
+  test('each stretch the camera moves over ends in an arrowhead on every '
+      'corner\'s trail, as on the canvas — and is called nothing there', () {
+    final work = conteCameraPan(across: 1, moves: const [(from: 0, to: 1)]);
+    final marks = printed([moving(work)]).marks;
+    final picture = marks.whereType<SheetPicture>().single;
+    final heads = [
+      for (final stroke in marks.whereType<SheetStroke>())
+        if (stroke.argb == cameraArrowArgb) stroke,
+    ];
+    expect(heads, hasLength(4));
+    for (final (corner, head) in heads.indexed) {
+      final end = onPaper(picture, work, work.keys.last.corners[corner]);
+      expect(head.points, hasLength(3));
+      expect(head.points[1].dy, closeTo(end.dy, 1e-9));
+      expect(end.dx - head.points[1].dx, closeTo(2.25, 1e-9));
+    }
+    expect(
+      marks.whereType<SheetWords>().where((words) => words.text.contains('→')),
+      isEmpty,
+    );
+    expect(
+      printed([moving(conteCameraPan(across: 1))]).marks
+          .whereType<SheetStroke>()
+          .where((stroke) => stroke.argb == cameraArrowArgb),
+      isEmpty,
+      reason: 'a cell the camera jumps in',
+    );
   });
 
   test('every name stands inside its frame\'s top-left corner and turns with '

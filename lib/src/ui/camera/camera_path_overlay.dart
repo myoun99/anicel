@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
+import '../../models/camera_instruction.dart' show CameraInstructionSet;
 import '../../models/camera_path_settings.dart';
 import '../../models/camera_pose.dart';
 import '../../models/camera_work_marks.dart';
@@ -52,6 +53,7 @@ class CameraPathOverlay extends StatefulWidget {
     required this.settings,
     required this.viewport,
     required this.standing,
+    required this.glossary,
     this.printedAt,
     this.toCanvas,
     this.look = CameraPathLook.own,
@@ -69,6 +71,12 @@ class CameraPathOverlay extends StatefulWidget {
     crossArm: 5,
     crossWidth: 1.6,
     labelInset: 4,
+    // Read at a glance over a whole frame: three quarters of a key's
+    // letters. ⚠️Mine.
+    arrowHead: 18,
+    // A little over a key's label (I-232-Q1: 「비슷한거에서 살짝 더
+    // 큰정도」).
+    moveSize: 28,
   );
 
   /// [sizes] in canvas pixels, where the camera stands at [pose]: the
@@ -102,6 +110,9 @@ class CameraPathOverlay extends StatefulWidget {
   /// and the line its middle walks ([centreTrail]). Elsewhere the path is
   /// what the export writes of it (「출력할때랑 동일한 상태를 보여줌」).
   final bool standing;
+
+  /// The vocabulary a camera's moves are called in ([cameraPathMarks]).
+  final CameraInstructionSet glossary;
 
   /// The camera's pose where its path is printed — the frame the playhead
   /// stands on: the lines the export writes ([cameraPathMarks]) are drawn
@@ -165,9 +176,9 @@ class CameraPathOverlay extends StatefulWidget {
           ).withWordsOf(sizes).scaledBy(viewport.zoom);
   }
 
-  /// What the export writes of it: its trail, and at every key its cross
-  /// and its label, clear of the words already [written]
-  /// ([cameraPathMarks]).
+  /// What the export writes of it: its trail with the moves told along it,
+  /// and at every key its cross and its label, clear of the words already
+  /// [written] ([cameraPathMarks]).
   Iterable<SheetMark> _keyMarks(List<Rect> written) {
     final (:from, :to) = settings.framesShownAt(playhead);
     return cameraPathMarks(
@@ -175,6 +186,7 @@ class CameraPathOverlay extends StatefulWidget {
       place: _place,
       sizes: _shownSizes,
       layer: SheetPaintLayer.picture,
+      defById: glossary.defById,
       from: from,
       to: to,
       written: written,
@@ -250,6 +262,7 @@ class CameraPathOverlay extends StatefulWidget {
         : null,
     viewport: viewport,
     standing: standing,
+    glossary: ByIdentity(glossary),
     printedZoom: printedAt?.zoom,
     toCanvas: toCanvas,
     look: look,

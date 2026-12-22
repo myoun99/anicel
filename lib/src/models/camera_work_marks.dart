@@ -56,6 +56,10 @@ const int cameraBetweenArgb = 0xFF101010;
 /// trails stay as light as H47 made them.
 const int cameraTrailArgb = 0x805F5E5A;
 
+/// The arrowheads on a camera's trails (I-232): the trail's grey, whole —
+/// they are small, and say which way.
+const int cameraArrowArgb = 0xFF5F5E5A;
+
 /// The crosses a camera's path wears in time on the canvas (I-89 ④, the
 /// confirmed spec of 2026-10-10 and its mock, 5판): grey where the playhead
 /// has passed, blue where it is yet to go — the one it stands on wears a
@@ -171,6 +175,8 @@ class CameraMarkSizes {
     required this.crossWidth,
     required this.labelInset,
     this.crossRing = 0,
+    this.arrowHead = 0,
+    this.moveSize = 0,
   });
 
   final double frameWidth;
@@ -189,6 +195,13 @@ class CameraMarkSizes {
   /// none at 0.
   final double crossRing;
 
+  /// How long each side of an arrowhead on a trail is (I-232).
+  final double arrowHead;
+
+  /// The letters a move is called in over its trail (I-232) — none where
+  /// the surface calls it elsewhere: the conte, in its cell's ACTION words.
+  final double moveSize;
+
   /// These sizes with every key's cross in a ring.
   CameraMarkSizes get ringed => CameraMarkSizes(
     frameWidth: frameWidth,
@@ -198,6 +211,8 @@ class CameraMarkSizes {
     crossWidth: crossWidth,
     labelInset: labelInset,
     crossRing: crossArm + crossWidth,
+    arrowHead: arrowHead,
+    moveSize: moveSize,
   );
 
   /// These sizes [factor] times over — one surface's in another's units.
@@ -209,10 +224,12 @@ class CameraMarkSizes {
     crossWidth: crossWidth * factor,
     labelInset: labelInset * factor,
     crossRing: crossRing * factor,
+    arrowHead: arrowHead * factor,
+    moveSize: moveSize * factor,
   );
 
-  /// These sizes with [other]'s words: its labels' size, and how far they
-  /// sit in from where they stand.
+  /// These sizes with [other]'s words: its labels' size and its moves', and
+  /// how far they sit in from where they stand.
   CameraMarkSizes withWordsOf(CameraMarkSizes other) => CameraMarkSizes(
     frameWidth: frameWidth,
     trailWidth: trailWidth,
@@ -221,6 +238,8 @@ class CameraMarkSizes {
     crossWidth: crossWidth,
     labelInset: other.labelInset,
     crossRing: crossRing,
+    arrowHead: arrowHead,
+    moveSize: other.moveSize,
   );
 }
 

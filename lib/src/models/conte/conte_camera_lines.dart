@@ -120,15 +120,17 @@ String conteCameraLine(
 }
 
 /// [move] by the two keys it runs between and its word, in the glossary
-/// [defById] reads: `A-B T.U`, `1f-5f T.U`.
+/// [defById] reads: `A-B T.U`, `1f-5f T.U` — [toward] between the keys, an
+/// arrow over the picture (I-232-Q1: 「A->B PAN 이런식으로」).
 String cameraMoveLine(
   CameraMove move, {
   required CameraInstructionDef? Function(String id) defById,
   required Map<int, String> keyNames,
+  String toward = '-',
 }) {
   final from = cameraKeyLabel(keyNames[move.from], move.from);
   final to = cameraKeyLabel(keyNames[move.to], move.to);
-  return '$from-$to ${cameraMoveWord(move, defById)}';
+  return '$from$toward$to ${cameraMoveWord(move, defById)}';
 }
 
 /// [move] as a timesheet page writes it: [cameraMoveLine] and no length, the

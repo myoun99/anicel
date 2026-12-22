@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/camera_path_settings.dart';
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -48,6 +49,7 @@ void main() {
     CameraPose? printedAt,
     CanvasPoint Function(CanvasPoint point)? toCanvas,
     double ratio = 1,
+    CameraInstructionSet? glossary,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -62,6 +64,7 @@ void main() {
               settings: settings,
               viewport: viewport,
               standing: standing,
+              glossary: glossary ?? CameraInstructionSet.standard,
               printedAt: printedAt,
               toCanvas: toCanvas,
             ),
@@ -157,6 +160,16 @@ void main() {
       await drawnAt(tester, 4, ratio: 2),
       isNot(same(onOne)),
       reason: 'the window went to another screen',
+    );
+
+    expect(
+      await drawnAt(
+        tester,
+        4,
+        glossary: CameraInstructionSet(defs: const []),
+      ),
+      isNot(same(onOne)),
+      reason: 'the project calls a camera\'s moves by other words (I-232)',
     );
   });
 }
