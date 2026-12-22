@@ -453,6 +453,30 @@ void main() {
     expect([for (final stood in pan.camera!) stood.x], [0, 1]);
   });
 
+  test('🎯a mark the Toei\'s program spells as a cel of its column is the mark, '
+      'inside the cel before it — and any other is a cel', () {
+    // Its XDTS of a CELL block, 「セル名の書式を変換する」 on (2026-12-22).
+    expect(
+      celsOf(
+        sheetOf(xdtsFileIdentifier, {
+          0: [
+            (0, ['N00002']),
+            (3, ['N0CK_1']),
+            (5, ['N0CK_2']),
+            (7, ['ACK_1']),
+            (9, ['N0CK_3']),
+          ],
+        }).action,
+      ),
+      [
+        'N0:',
+        '0+7 N00002 null {3: InbetweenMark.one, 5: InbetweenMark.two}',
+        '7+2 ACK_1 null {}',
+        '9+3 N0CK_3 null {}',
+      ],
+    );
+  });
+
   test('a TDTS of several sheets is each of them, with its books', () {
     Map<String, dynamic> sheet(String name) => tdtsTimeSheet(
       cut: cut,

@@ -109,19 +109,31 @@ PictureNames pictureNamesOf(
 /// on either side, a's `6a` was laid as a second 6 (검증 2026-12-22, before it
 /// was in any build).
 ///
+/// The Toei's program writes the column's name whole and the number in four
+/// digits, in an XDTS of its CELL block (its own files, 검증/메인PC
+/// 2026-12-22): `A_10001` is A_1's 1, its name ending in a number or not. Only
+/// in four: column 1's `12` is 12.
+///
 /// 🗣️F-741 (유저 2026-12-21): 「셀 이름이 A0001 일 경우도 프레임이름 1로서
 /// 인식하고 그거대로 배치되는지」 — a cel called A0001 in Clip Studio is
 /// `A0001` in the XDTS it writes (its own file, read 2026-12-22). ↩️Only the
 /// zeros were taken off, and `A1` met no frame `1`.
 String frameNameOnColumn(String cel, {required String column}) {
   final name = cel.trim();
+  final row = column.trim();
+  if (name.startsWith(row)) {
+    final rest = name.substring(row.length);
+    if (_fourDigits.hasMatch(rest)) {
+      return withoutLeadingZeros(rest);
+    }
+  }
   final read = _readName(name);
   final wearsTheColumns =
-      read != null &&
-      read.after.isEmpty &&
-      _trimmed(read.before) == column.trim();
+      read != null && read.after.isEmpty && _trimmed(read.before) == row;
   return withoutLeadingZeros(wearsTheColumns ? read.digits : name);
 }
+
+final RegExp _fourDigits = RegExp(r'^\d{4}$');
 
 /// One picture of a [PictureRun].
 class RunPicture {

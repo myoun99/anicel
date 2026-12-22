@@ -129,7 +129,11 @@ DigitalSheet? _sheetOf(
             (
               name: name,
               cels: [
-                for (final cel in _celsOf(written, duration)) ?_celOnSheet(cel),
+                for (final cel in _celsOf(
+                  _withMarksOf(name, written),
+                  duration,
+                ))
+                  ?_celOnSheet(cel),
               ],
             ),
         ];
@@ -189,6 +193,23 @@ List<_Written> _writtenOn(Map<String, dynamic> track, int duration) {
   }
   return written..sort((a, b) => a.frame.compareTo(b.frame));
 }
+
+/// What is [written] on the column called [name], a mark spelled as a cel of
+/// it read as the mark: `ACK_1` on A is ○ and `ACK_2` ●, as the Toei's program
+/// writes them where it writes A's cel 1 `A0001` — the CELL block's XDTS
+/// (its own files, 검증/메인PC 2026-12-22).
+List<_Written> _withMarksOf(String name, List<_Written> written) => [
+  for (final (:frame, :values, :ring) in written)
+    (
+      frame: frame,
+      values: switch (values.firstOrNull) {
+        final value when value == '${name}CK_1' => const [xdtsTick1],
+        final value when value == '${name}CK_2' => const [xdtsTick2],
+        _ => values,
+      },
+      ring: ring,
+    ),
+];
 
 /// The ring [items] draw around a number, in either spelling: the number
 /// item's option, or the XDTS Viewer's item beside it ([xdtsCelMark1]).

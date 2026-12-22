@@ -83,6 +83,12 @@ void main() {
       // A column's own number is no frame's.
       ('BG2', 'BG2', 'BG2'),
       ('BG2_0003', 'BG2', '3'),
+      // The Toei's: the column's name whole, and four digits.
+      ('A_10001', 'A_1', '1'),
+      ('セル10012', ' セル1 ', '12'),
+      ('12', '1', '12'),
+      ('112', '1', '112'),
+      ('100012', '1', '100012'),
       ('x', 'A', 'x'),
       ('A', 'A', 'A'),
     ]) {
