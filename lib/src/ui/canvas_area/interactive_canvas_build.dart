@@ -564,18 +564,27 @@ class _InteractiveCanvasBuild {
       // gap state never offers (requireActiveCut = backstop).
       // A cel the canvas holds something open over reads as it shows it —
       // held, not landed, while a held eyedropper picks ([HeldCels]).
-      sampleColorAt: (point, held) => sampleCompositeColor(
-        cut: session.requireActiveCut,
-        frameIndex: session.currentFrameIndex,
-        surfaceResolver: session.renderCaches.brushSurfaceForLayerFrame,
-        held: held,
-        point: point,
-        paperColor: planes.shownPlanes.paper.paintedArgb,
-        source:
-            _state.widget.eyedropperSource?.value ??
-            CanvasReadSource.display,
-        activeLayerId: session.activeLayer?.id,
-      ),
+      // The cut as the canvas shows it, the edit in flight with it
+      // ([cutShowingDragPreview]) — as it was when the reading was opened
+      // ([CanvasColourSamplerOpener]). ↩️It read the cut as written: with a
+      // colour window open, a colour turned in it was on the screen and a
+      // pick there gave the one before it (검증/서피스 2026-12-22).
+      openColourSampler: () {
+        final inFlight = session.dragPreview.value;
+        final paper = planes.shownPlanes.paper.paintedArgb;
+        return (point, held) => sampleCompositeColor(
+          cut: cutShowingDragPreview(session.requireActiveCut, inFlight),
+          frameIndex: session.currentFrameIndex,
+          surfaceResolver: session.renderCaches.brushSurfaceForLayerFrame,
+          held: held,
+          point: point,
+          paperColor: paper,
+          source:
+              _state.widget.eyedropperSource?.value ??
+              CanvasReadSource.display,
+          activeLayerId: session.activeLayer?.id,
+        );
+      },
       // BOTH stage colors are PROJECT data now (R3b): they go out
       // in exports, so they undo with everything else — the
       // pasteboard's app-state era (R28 #9) survives only as the

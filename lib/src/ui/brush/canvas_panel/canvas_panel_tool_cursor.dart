@@ -59,7 +59,7 @@ class _CanvasPanelToolCursor {
   /// the eyedropper — picked, or held (a mapped button or Alt switches to it
   /// for as long as it is held, I-15).
   bool get eyedropperCursorActive =>
-      _state.widget.sampleColorAt != null &&
+      _state.widget.openColourSampler != null &&
       _state._brush.tool == CanvasTool.eyedropper &&
       _state.widget.onEyedropperPick != null;
 

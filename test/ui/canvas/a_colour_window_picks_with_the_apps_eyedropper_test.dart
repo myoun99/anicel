@@ -1,4 +1,5 @@
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kPrimaryButton, kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +27,7 @@ import 'package:anicel/src/ui/widgets/color_swatch_button.dart';
 import 'package:anicel/src/ui/widgets/over_the_page.dart';
 
 import '../../helpers/app_icon_button_probe.dart';
+import '../brush_canvas_test_helpers.dart' show eyedropperSwatchColor;
 
 /// 🗣️I-235-Q1 (유저 2026-12-22): 「색고르기창에 스포이트버튼도 추가. 그거누르면
 /// 스포이트 도구로 색 고르기 가능. 최대한 기존재료로 법 통일하면서.
@@ -94,11 +96,8 @@ void main() {
   }
 
   /// What is seen of the canvas inked in two halves, [left] and [right], the
-  /// brush in hand holding [inHand], and 대상 색 변환's colour window open over its list.
-  Future<EditorSessionManager> openTheWindow(WidgetTester tester) async {
-    addTearDown(
-      () => PixelVerbSettings.settings.value = const PixelVerbSettings(),
-    );
+  /// brush in hand holding [inHand].
+  Future<EditorSessionManager> openInked(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(1700, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -145,6 +144,16 @@ void main() {
     );
     workspace(tester).brushTool!.value = hand(tester).copyWith(color: inHand);
     await tester.pumpAndSettle();
+    return session;
+  }
+
+  /// The canvas inked ([openInked]), and 대상 색 변환's colour window open
+  /// over its list.
+  Future<EditorSessionManager> openTheWindow(WidgetTester tester) async {
+    addTearDown(
+      () => PixelVerbSettings.settings.value = const PixelVerbSettings(),
+    );
+    final session = await openInked(tester);
     final head = find.byKey(
       const ValueKey<String>('shared-colour-edit-button'),
     );
@@ -303,6 +312,86 @@ void main() {
     }
     await press.up();
     await tester.pumpAndSettle();
+  });
+
+  group('over a picture an edit in flight has turned, not yet written — a '
+      'colour window\'s, open', () {
+    const turned = 0xFF28A05A;
+
+    /// The row shown whole in [colour], as its layer colour's window shows a
+    /// colour turned in it.
+    void turnIt(EditorSessionManager session, int colour) =>
+        session.layerColors.previewLayersColor([a], main: colour, sub: colour);
+
+    for (final (name, buttons) in const [
+      ('the tool\'s press', kPrimaryButton),
+      ('a held button\'s press', kSecondaryButton),
+    ]) {
+      testWidgets('$name picks the colour the canvas shows', (tester) async {
+        final session = await openInked(tester);
+        final written = session.requireActiveCut;
+        turnIt(session, turned);
+        if (buttons == kPrimaryButton) {
+          workspace(tester).brushTool!.value = hand(
+            tester,
+          ).copyWith(tool: CanvasTool.eyedropper);
+        }
+        await tester.pump();
+
+        final press = await tester.startGesture(
+          onCanvas(tester, 0.3),
+          kind: PointerDeviceKind.mouse,
+          buttons: buttons,
+        );
+        await tester.pump();
+        expect(hand(tester).color, turned);
+        await press.up();
+        await tester.pump();
+        expect(session.requireActiveCut, same(written), reason: '⛔premise');
+      });
+
+      testWidgets('$name whose picks turn the picture reads it as it was '
+          'pressed on till it lifts, and so does the swatch', (tester) async {
+        final session = await openInked(tester);
+        final picked = <int>[];
+        LentEyedropper.takeUp((colour) {
+          picked.add(colour);
+          turnIt(session, colour == left ? turned : left);
+        });
+        addTearDown(LentEyedropper.putDown);
+        await tester.pump();
+
+        final press = await tester.startGesture(
+          onCanvas(tester, 0.3),
+          kind: PointerDeviceKind.mouse,
+          buttons: buttons,
+        );
+        await tester.pump();
+        for (final across in const [0.31, 0.32, 0.33]) {
+          await press.moveTo(onCanvas(tester, across));
+          await tester.pump();
+          expect(eyedropperSwatchColor(tester), left, reason: '$across');
+        }
+        expect(picked, [left, left, left, left]);
+        await press.up();
+        await tester.pump();
+
+        // The next press is on what is shown by then — a button let go has
+        // taken the eyedropper from the window, and picks for the brush.
+        final next = await tester.startGesture(
+          onCanvas(tester, 0.32),
+          kind: PointerDeviceKind.mouse,
+          buttons: buttons,
+        );
+        await tester.pump();
+        expect(
+          buttons == kPrimaryButton ? picked.last : hand(tester).color,
+          turned,
+        );
+        await next.up();
+        await tester.pumpAndSettle();
+      });
+    }
   });
 
   testWidgets('with no canvas to pick from it is there and dim', (

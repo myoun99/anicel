@@ -127,6 +127,7 @@ import 'timeline/timeline_drag_preview.dart'
         BlockMoveDragPreview,
         StagePlanesPreview,
         TimelineDragPreview,
+        cutShowingDragPreview,
         timelineDragPreviewGlobalLayerFor,
         timelineDragPreviewLayerFor;
 import '../models/layer.dart' show Layer;

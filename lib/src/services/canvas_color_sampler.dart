@@ -42,6 +42,16 @@ typedef HeldCels = CelPixels? Function(LayerId row, FrameId cel);
 /// canvas asking holds open ([HeldCels]). Null where there is none.
 typedef CanvasColourSampler = int? Function(CanvasPoint point, HeldCels held);
 
+/// Opens a [CanvasColourSampler] on the picture as the canvas shows it NOW
+/// — with the edit in flight it shows, a colour window's not yet written
+/// among them —, which it reads for as long as it is held.
+///
+/// ⛔HELD FOR A PRESS, opened anew for the next: what a press picks may be
+/// what the edit in flight shows — a window's own colour —, and read anew
+/// at each move it would be handed back the colour it had just turned the
+/// picture into, and the one before it at the move after.
+typedef CanvasColourSamplerOpener = CanvasColourSampler Function();
+
 /// The default blend base when the caller does not thread the project
 /// background (R10-⑥: production passes the project's paper; a
 /// transparent background blends over its opaque export-fallback color).

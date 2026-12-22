@@ -49,7 +49,7 @@ import '../../models/brush_edit_canvas_input_settings.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/dirty_region.dart';
 import '../../services/canvas_color_sampler.dart'
-    show CanvasColourSampler, HeldCels;
+    show CanvasColourSampler, CanvasColourSamplerOpener, HeldCels;
 import '../../services/canvas_selection.dart';
 import '../../services/canvas_selection_paint_clip.dart';
 import '../../services/canvas_read_source.dart';
@@ -393,7 +393,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.viewLimit,
     this.book,
     this.contentStrokeActive,
-    this.sampleColorAt,
+    this.openColourSampler,
     this.paperColor = ProjectBackground.defaultPaperArgb,
     this.paperNone = false,
     this.onPaperColorChanged,
@@ -953,9 +953,10 @@ class BrushCanvasPanel extends StatefulWidget {
   /// navigation exactly as it does for the panel's own strokes.
   final ValueListenable<bool>? contentStrokeActive;
 
-  /// Samples the VISIBLE composite color at a canvas point (P5); null
-  /// disables the eyedropper tool and Alt-picks.
-  final CanvasColourSampler? sampleColorAt;
+  /// Samples the VISIBLE composite color at a canvas point (P5), a press
+  /// through one reading ([CanvasColourSamplerOpener]); null disables the
+  /// eyedropper tool and Alt-picks.
+  final CanvasColourSamplerOpener? openColourSampler;
 
   /// R28 #9: the surface colors and their commit handlers. The paper is
   /// the PROJECT's (it goes out in exports); the pasteboard is the working
@@ -1805,13 +1806,40 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     return _anEditMayBegin();
   }
 
-  /// [BrushCanvasPanel.sampleColorAt] with the cels as this panel shows
-  /// them ([_celsAsShown]) — null where nothing samples.
+  /// [BrushCanvasPanel.openColourSampler] with the cels as this panel shows
+  /// them ([_celsAsShown]) — null where nothing samples. The reading of the
+  /// press under way where one picks ([_holdReadingFor]), for the pick and
+  /// for the swatch beside it alike, and one opened on what is shown now
+  /// everywhere else.
   int? Function(CanvasPoint point)? get _colourAt =>
-      switch (widget.sampleColorAt) {
+      switch (widget.openColourSampler) {
         null => null,
-        final sample => (point) => sample(point, _celsAsShown()),
+        final open => (point) =>
+            (_pressReading?.sample ?? open())(point, _celsAsShown()),
       };
+
+  /// What the press that is picking reads, from its first pick to its lift
+  /// — null while none picks.
+  ({int pointer, CanvasColourSampler sample})? _pressReading;
+
+  /// Holds the picture as it is shown now for [pointer]'s press to pick
+  /// from till it lifts, where it holds none yet.
+  void _holdReadingFor(int pointer) {
+    if (_pressReading?.pointer != pointer) {
+      _pressReading = switch (widget.openColourSampler) {
+        null => null,
+        final open => (pointer: pointer, sample: open()),
+      };
+    }
+  }
+
+  /// [pointer] lifted: the next press, and the swatch, read what is shown
+  /// then.
+  void _letGoOfReading(int pointer) {
+    if (_pressReading?.pointer == pointer) {
+      _pressReading = null;
+    }
+  }
 
   /// The cels this panel draws itself, as it draws them — read off what it
   /// hands the composite: the row in hand's painter with what floats over

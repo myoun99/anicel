@@ -19,7 +19,7 @@ import 'package:anicel/src/ui/widgets/app_icon_button.dart'
     show AppIconButtonFace;
 
 import 'package:anicel/src/services/canvas_color_sampler.dart'
-    show CanvasColourSampler;
+    show CanvasColourSamplerOpener;
 
 import '../helpers/app_icon_button_probe.dart';
 import '../helpers/brush_canvas_fixture.dart';
@@ -38,7 +38,7 @@ void main() {
 
   Future<CanvasViewCommands> pumpPanel(
     WidgetTester tester, {
-    CanvasColourSampler? sampleColorAt,
+    CanvasColourSamplerOpener? openColourSampler,
     ValueChanged<int>? onEyedropperPick,
     BrushToolState brushToolState = BrushToolState.defaults,
     bool onTheFloor = true,
@@ -52,7 +52,7 @@ void main() {
       // A canvas standing on its own IS the floor, and that is where the
       // view controls live (법: 뷰 컨트롤은 바닥에만).
       brushToolState: ValueNotifier(brushToolState),
-      sampleColorAt: sampleColorAt,
+      openColourSampler: openColourSampler,
       onEyedropperPick: onEyedropperPick,
     );
     await tester.pumpWidget(
@@ -400,7 +400,7 @@ void main() {
       brushToolState: BrushToolState.defaults.copyWith(
         tool: CanvasTool.eyedropper,
       ),
-      sampleColorAt: (point, _) {
+      openColourSampler: () => (point, _) {
         sampledPoints.add(point);
         return null;
       },

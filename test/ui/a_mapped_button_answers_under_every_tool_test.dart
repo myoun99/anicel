@@ -1514,7 +1514,7 @@ class _Shell {
             cutPieceSlot: CutPieceSlot(),
             toolInputEnabled: toolInput,
             viewportControlsBuilder: controls,
-            sampleColorAt: (CanvasPoint point, _) {
+            openColourSampler: () => (CanvasPoint point, _) {
               final color = 0xFF000000 | (sampled.length + 1);
               sampled[color] = Offset(point.x, point.y);
               return color;
