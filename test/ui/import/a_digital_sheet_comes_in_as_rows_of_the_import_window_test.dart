@@ -449,6 +449,56 @@ void main() {
     expect(session.repository.requireProject(), before);
   });
 
+  testWidgets('and its book stands over the A its column went on: the one with '
+      'the pictures, or the one that came in with it', (tester) async {
+    final a1 = (await tester.runAsync(() => writeSolidPng(temp, 'A1.png')))!;
+    final sheet = writeTdts('c012.tdts', [
+      cut('12', [
+        row('A', [('1', 24)]),
+        Layer(
+          id: const LayerId('book'),
+          name: 'BOOK1',
+          kind: LayerKind.image,
+          mark: const LayerMark(process: LayerProcess.art),
+          frames: const [],
+          timeline: const {},
+        ),
+      ]),
+    ]);
+    final blank = row('A', [('1', 24)]).copyWith(id: const LayerId('blank'));
+    for (final (paths, inked, order) in [
+      ([sheet], 'row-A', ['blank', 'row-A', 'BOOK1']),
+      ([a1, sheet], 'blank', ['blank', 'row-A', 'A', 'BOOK1']),
+    ]) {
+      final session = await open(
+        tester,
+        paths,
+        cuts: [
+          cut('1', [
+            blank,
+            row('A', [('1', 1)]),
+          ]),
+        ],
+        before: (session) {
+          session.selectLayer(LayerId(inked));
+          inkTheCurrentCel(session);
+          session.selectLayer(const LayerId('row-A'));
+        },
+      );
+      await import(tester);
+      expect(
+        [
+          for (final layer in session.requireActiveCut.layers)
+            {'blank', 'row-A'}.contains(layer.id.value)
+                ? layer.id.value
+                : layer.name,
+        ],
+        order,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   testWidgets('a sheet switched off leaves the pictures as they come in '
       'alone', (tester) async {
     final picture = (await tester.runAsync(
