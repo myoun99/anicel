@@ -346,21 +346,7 @@ class _BundleName extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final small = theme.textTheme.labelSmall;
-    final dim = ink(small?.copyWith(color: AppColors.textDim));
     final rename = enabled ? () => verbs.onRename(path) : null;
-    final name = EllipsisText(
-      line.name.isEmpty ? line.hint : line.name,
-      maxLines: 1,
-      style: line.name.isEmpty
-          ? dim
-          : ink(
-              small?.copyWith(
-                color: AppColors.text,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-    );
     return Row(
       children: [
         _kindChip(context, theme),
@@ -375,36 +361,52 @@ class _BundleName extends StatelessWidget {
               onTap: silentPress(rename),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 3),
-                child: line.note.isEmpty
-                    ? name
-                    : LayoutBuilder(
-                        builder: (context, room) => Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: math.min(_numberRoom, room.maxWidth),
-                              ),
-                              child: name,
-                            ),
-                            Flexible(
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 6),
-                                child: EllipsisText(
-                                  line.note,
-                                  maxLines: 1,
-                                  style: dim,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                child: _said(theme.textTheme.labelSmall),
               ),
             ),
           ),
         ),
       ],
+    );
+  }
+
+  /// What it is called, in [small] — and by a number the folder it is of,
+  /// which has the rest of the room.
+  Widget _said(TextStyle? small) {
+    final dim = ink(small?.copyWith(color: AppColors.textDim));
+    final name = EllipsisText(
+      line.name.isEmpty ? line.hint : line.name,
+      maxLines: 1,
+      style: line.name.isEmpty
+          ? dim
+          : ink(
+              small?.copyWith(
+                color: AppColors.text,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+    );
+    if (line.note.isEmpty) {
+      return name;
+    }
+    return LayoutBuilder(
+      builder: (context, room) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: math.min(_numberRoom, room.maxWidth),
+            ),
+            child: name,
+          ),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: EllipsisText(line.note, maxLines: 1, style: dim),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
