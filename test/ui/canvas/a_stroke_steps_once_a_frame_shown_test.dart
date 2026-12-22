@@ -216,6 +216,48 @@ void main() {
       await tester.pump();
     });
 
+    // 🗣️유저 2026-12-21 (card a-stroke-trails-three-times-tvpaints): 「일단
+    // 최우선항목은 선이 펜을 늦게 따라오는점이야」.
+    testWidgets('🚨where the canvas\'s picture is seen beneath the window, a '
+        'step waits for no frame of the app\'s — one at a time all the same '
+        '($line)', (tester) async {
+      final overlay = ActiveStrokeOverlayModel(tileSize: 128);
+      addTearDown(overlay.dispose);
+      final together = PicturesUpTogether();
+      final pen = await aPenOn(
+        tester,
+        overlay: overlay,
+        together: together,
+        correction: correction,
+      );
+      pen.move(const Offset(40, 20));
+      await tester.pump();
+      together.seenBeneath = true;
+
+      var steps = overlay.moveMark.count;
+      pen.move(const Offset(80, 20));
+      pen.move(const Offset(120, 20));
+      expect(overlay.moveMark.count, steps, reason: 'the turn is not over');
+      await tester.idle();
+      steps += 1;
+      expect(overlay.moveMark.count, steps, reason: 'one step, in no frame');
+
+      final drawn = Completer<void>();
+      unawaited(together.joined(drawn.future));
+      pen.move(const Offset(160, 20));
+      await tester.idle();
+      pen.move(const Offset(200, 20));
+      await tester.idle();
+      expect(overlay.moveMark.count, steps, reason: 'a frame is being drawn');
+      drawn.complete();
+      await tester.idle();
+      expect(overlay.moveMark.count, steps + 1, reason: 'as it goes up');
+
+      pen.lift(const Offset(200, 20));
+      await tester.pump();
+      await tester.pump();
+    });
+
     testWidgets('🚨a frame lays one step, the pen\'s samples and what the '
         'frame moves a steadied line on together ($line)', (tester) async {
       final overlay = ActiveStrokeOverlayModel(tileSize: 128);

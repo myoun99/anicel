@@ -21,8 +21,21 @@ class _BrushEditOverlay {
     }
     _state._pendingOverlayDabs.addAll(newDabs);
     StrokeSteps.queued();
-    _stepAtTheNextFrame();
+    _askTheNextStep();
   }
+
+  /// The stroke's next step asked for where it is seen soonest: at the next
+  /// frame's start — or, where the canvas's picture is seen beneath the
+  /// window ([PicturesUpTogether.seenBeneath]), at the end of this turn,
+  /// with every sample it brought.
+  ///
+  /// 🗣️유저 2026-12-21 (card a-stroke-trails-three-times-tvpaints): 「일단
+  /// 최우선항목은 선이 펜을 늦게 따라오는점이야」. One step at a time all the
+  /// same: what comes while a frame is being drawn is the next one's
+  /// ([_stepNow]).
+  void _askTheNextStep() => _state._picturesUp?.seenBeneath ?? false
+      ? _stepAtTheTurnsEnd()
+      : _stepAtTheNextFrame();
 
   /// The stroke's next step asked for at the next frame's start
   /// ([stepPendingOverlayDabs]).
@@ -88,16 +101,19 @@ class _BrushEditOverlay {
     if (_state._pendingOverlayDabs.isEmpty) {
       return;
     }
-    // Asked again in the frame, the first told lays every dab queued, and
-    // the rest find none.
-    scheduleMicrotask(() {
-      if (_state.mounted) {
-        _stepNow();
-      } else {
-        _state._pendingOverlayDabs.clear();
-      }
-    });
+    _stepAtTheTurnsEnd();
   }
+
+  /// The next step laid once all that this turn queues is in. Asked again
+  /// in the turn, the first told lays every dab queued, and the rest find
+  /// none.
+  void _stepAtTheTurnsEnd() => scheduleMicrotask(() {
+    if (_state.mounted) {
+      _stepNow();
+    } else {
+      _state._pendingOverlayDabs.clear();
+    }
+  });
 
   /// The dabs queued laid as the stroke's next step — or held while a frame
   /// of the canvas's pictures is being drawn, for the frame after the last
@@ -108,7 +124,7 @@ class _BrushEditOverlay {
     }
     // Each frame built meanwhile asks again, of the same frames: the first
     // told asks for the next frame's step, and the rest find it asked.
-    if (!_state._heldForTheFramesDrawn(_stepAtTheNextFrame)) {
+    if (!_state._heldForTheFramesDrawn(_askTheNextStep)) {
       flushPendingOverlayDabs();
       return;
     }

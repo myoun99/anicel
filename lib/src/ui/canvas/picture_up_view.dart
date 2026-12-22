@@ -165,6 +165,12 @@ final class PicturesUpTogether {
   /// What waits for every frame being drawn to be up ([beingDrawn]).
   Completer<void>? _allUp;
 
+  /// Whether the canvas's own picture is seen beneath the window
+  /// (`BeneathTheWindow`), told by the box that shows it: a step drawn is
+  /// seen then in no frame of the app's, so a stroke's waits for none
+  /// (`_BrushEditOverlay._askTheNextStep`).
+  bool seenBeneath = false;
+
   /// The frames of the canvas's pictures being drawn now, as one: ends
   /// once every one of them has gone up, or failed — null where none is
   /// being drawn. What a stroke's next step waits for

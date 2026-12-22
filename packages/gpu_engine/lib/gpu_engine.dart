@@ -4667,6 +4667,60 @@ class GpuSheets implements _OfAnEngine {
   }
 }
 
+/// A screen of the engine's own beneath the app's window
+/// (rust/src/platform/under.rs): a picture shown on it is seen from the
+/// compositor's next frame on, in no frame of Flutter's — wherever Flutter
+/// lays nothing over it.
+class GpuUnder implements _OfAnEngine {
+  /// One on [_engine], showing nothing yet. ⛔Refused where the platform has
+  /// none or the app shows no window ([GpuRefused]).
+  GpuUnder(this._engine) : _given = _Held(_made(_engine), _name) {
+    _live += 1;
+  }
+
+  static Pointer<rust.Under> _made(GpuEngine engine) {
+    final made = rust.underNew(engine._engine);
+    if (made == nullptr) {
+      throw GpuRefused(_lastError());
+    }
+    return made;
+  }
+
+  static const String _name = 'a screen beneath the window';
+
+  @override
+  final GpuEngine _engine;
+
+  final _Held<rust.Under> _given;
+
+  /// How many are not freed: what each test asks as it ends
+  /// (test/flutter_test_config.dart).
+  @visibleForTesting
+  static int get debugLive => _live;
+  static int _live = 0;
+
+  /// [picture] seen on it, its corner at ([x], [y]) of the window's own
+  /// pixels: copied whole as it stands once what was handed over before
+  /// has drawn it, so it may be drawn on again at once. Waited for by none;
+  /// a failure is told by the next [GpuEngine.done].
+  void show(GpuSurface picture, int x, int y) => rust.underShow(
+    _engine._engine,
+    _given.ofIt,
+    _engine._its(picture)._surface,
+    x,
+    y,
+  );
+
+  /// Nothing seen on it till it is shown on again; waited for as [show] is.
+  void hide() => rust.underHide(_engine._engine, _given.ofIt);
+
+  /// Frees it, behind what it was shown before.
+  void free() {
+    rust.underFree(_given.letGo());
+    _live -= 1;
+  }
+}
+
 /// A canvas's screen (rust/src/kernels/composite/screen.rs): the canvas's
 /// composite kept at its own pixels, made again where it changed
 /// ([compose]), and shown through the camera ([show]) — a pan or a zoom

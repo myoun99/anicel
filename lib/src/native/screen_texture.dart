@@ -18,12 +18,14 @@ import '../core/the_longest.dart';
 import '../core/the_newest_kept.dart';
 import '../core/ui_work_clock.dart';
 import '../ui/debug/playhead_trace.dart' show PlayheadTrace;
+import 'beneath_the_window.dart';
 import 'out_of_flutters_hands.dart';
 import 'screen_turns.dart';
 
-/// A frame of a screen, by the number it was asked for by, and what it was
-/// drawn for ([ScreenTexture.present]).
-typedef _Frame = ({int asked, Object? drawnFor});
+/// A frame of a screen, by the number it was asked for by, what it was
+/// drawn for, and where it is seen beneath the window — null in the app's
+/// own frames ([ScreenTexture.present]).
+typedef _Frame = ({int asked, Object? drawnFor, (int, int)? beneath});
 
 /// 🔬What a frame of a screen took on its way up, in microseconds
 /// ([ScreenTexture.upMicros]): its [draw] — handing it to the engine, on the
@@ -432,6 +434,14 @@ sealed class ScreenTexture with _DrawsAhead {
   /// one drawn was never finished and none is up.
   Object? get drawnLastFor => (_frames.laying ?? _frames.shown)?.drawnFor;
 
+  /// Where the frame up is seen beneath the window, its corner at that pixel
+  /// of the window's — null where Flutter shows it, or none is up.
+  (int, int)? get shownBeneath => _frames.shown?.beneath;
+
+  /// [shownBeneath], of the frame begun last.
+  (int, int)? get drawnLastBeneath =>
+      (_frames.laying ?? _frames.shown)?.beneath;
+
   /// What the target the frame begun last was drawn on holds of it, as who
   /// drew it said ([GpuSurface.kept]) — that frame's, the one
   /// [drawnLastFor] tells of, or nothing known: none where it was given up
@@ -510,8 +520,19 @@ sealed class ScreenTexture with _DrawsAhead {
   /// till the next is begun.
   GpuSurface? _drawnOnLast;
 
-  /// The frame being begun: its draw, and what it is drawn for.
-  ({void Function(GpuSurface next) draw, Object? drawnFor})? _beginning;
+  /// The frame being begun: its draw, what it is drawn for, and where it is
+  /// to be seen beneath the window.
+  ({
+    void Function(GpuSurface next) draw,
+    Object? drawnFor,
+    (int, int)? beneath,
+  })?
+  _beginning;
+
+  /// Whether the frame being begun is drawn on the very surface the one up
+  /// is: beneath the window both, where what is seen is a copy
+  /// ([GpuUnder.show]) and Flutter reads neither.
+  bool get _onTheOneUp => _beginning?.beneath != null && shownBeneath != null;
 
   /// Told once a frame the GPU finished is up — and whether another was
   /// asked for meanwhile: that one is drawn where it is asked for again
@@ -548,25 +569,32 @@ sealed class ScreenTexture with _DrawsAhead {
   /// finished by then goes up once it has, as every frame does. The grid's
   /// screen names it (`_RenderGridScreen._layAt`); the canvas keeps the law
   /// above.
+  ///
+  /// WHERE [beneath] IS NAMED, THE FRAME IS SEEN BENEATH THE WINDOW, its
+  /// corner at that pixel of the window's ([BeneathTheWindow], which says
+  /// whether one can be) — from the compositor's next frame on, whatever
+  /// the app's frames do. All else is as it was: one at a time, up once the
+  /// GPU has finished it, and Flutter shows the one before till then.
   void present(
     void Function(GpuSurface next) draw, {
     Object? drawnFor,
     Future<void> Function(Future<void> done)? upTogether,
     Duration? upWithin,
+    (int, int)? beneath,
   }) {
     assert(
       upWithin == null || upTogether == null,
       'a frame up in its paint is up alone',
     );
     StrokeByTheSpan.did(StrokeDid.asked);
-    if (_frames.laying == null && !_surfaceTaken()) {
-      // None Flutter is done reading: it is drawn where it is asked for
-      // again, once one is — told as a frame up behind ([putUp]).
-      return;
-    }
-    _beginning = (draw: draw, drawnFor: drawnFor);
+    _beginning = (draw: draw, drawnFor: drawnFor, beneath: beneath);
     final bool began;
     try {
+      if (_frames.laying == null && !_onTheOneUp && !_surfaceTaken()) {
+        // None Flutter is done reading: it is drawn where it is asked for
+        // again, once one is — told as a frame up behind ([putUp]).
+        return;
+      }
       began = UiWorkClock.timed(UiWork.screens, () => _frames.ask(++_asked));
     } on StateError catch (error, stack) {
       _report(error, stack);
@@ -616,6 +644,9 @@ sealed class ScreenTexture with _DrawsAhead {
         },
         onError: (Object error, StackTrace stack) {
           _report(error, stack);
+          if (_frames.laying?.beneath != null) {
+            BeneathTheWindow.refused();
+          }
           // What the GPU did of a frame it did not finish is not known:
           // the next drawn on its target is drawn whole.
           _drawnOnLast?.kept = null;
@@ -634,7 +665,7 @@ sealed class ScreenTexture with _DrawsAhead {
 
   _Frame _begin(int asked) {
     StrokeByTheSpan.did(StrokeDid.begun);
-    final (:draw, :drawnFor) = _beginning!;
+    final (:draw, :drawnFor, :beneath) = _beginning!;
     _engine?.timesItsPlaces(tookAsItWentUp != null);
     _sinceItsDraw
       ..reset()
@@ -646,10 +677,13 @@ sealed class ScreenTexture with _DrawsAhead {
       // texture than the one drawn on ([GpuSurface.settle]) — before the
       // done the frame goes up by.
       next.settle();
+      if (beneath != null) {
+        BeneathTheWindow.show(this, _engine, next, beneath);
+      }
     });
     _itsDrawMicros = _sinceItsDraw.elapsedMicroseconds;
     _itsFrameBegun = _AlternatedTextures._framesBegun;
-    return (asked: asked, drawnFor: drawnFor);
+    return (asked: asked, drawnFor: drawnFor, beneath: beneath);
   }
 
   void _putUp({required bool inItsPaint}) {
@@ -661,6 +695,9 @@ sealed class ScreenTexture with _DrawsAhead {
     ScreenFramesLate._up(_itsFrameBegun, inItsPaint: inItsPaint);
     final heard = _sinceItsDraw.elapsedMicroseconds;
     _show();
+    if (shownBeneath == null) {
+      BeneathTheWindow.left(this);
+    }
     _showsAFrame = true;
     final up = (
       draw: _itsDrawMicros,
@@ -709,7 +746,8 @@ sealed class ScreenTexture with _DrawsAhead {
   /// [draw] onto the surface taken.
   void _draw(void Function(GpuSurface next) draw);
 
-  /// What was drawn last is what Flutter shows.
+  /// What was drawn last is what Flutter shows — or what is seen beneath
+  /// the window ([shownBeneath]), Flutter showing none of it.
   void _show();
 
   /// Whether a frame has been presented: till one is, [textureId] shows
@@ -745,6 +783,7 @@ sealed class ScreenTexture with _DrawsAhead {
     _sheets?.sheets.free();
     _sheets = null;
     _freed = true;
+    BeneathTheWindow.left(this);
     _liveBytes -= _bytes;
     _freedInAll += 1;
     _came(_freedAt);
@@ -845,8 +884,13 @@ mixin _DrawsAhead {
     }
     _ahead = null;
     final asked = ++screen._asked;
-    screen._frames.stand((asked: asked, drawnFor: ahead.drawnFor), asked);
+    screen._frames.stand((
+      asked: asked,
+      drawnFor: ahead.drawnFor,
+      beneath: null,
+    ), asked);
     _showAhead();
+    BeneathTheWindow.left(screen);
     screen._showsAFrame = true;
     return true;
   }
@@ -984,9 +1028,11 @@ final class _AlternatedTextures extends ScreenTexture {
   void _show() => _showOn(_next);
 
   void _showOn(int surface) {
-    final texture = _textures[surface];
-    texture.show(0);
-    _shown.value = texture.id;
+    if (shownBeneath == null) {
+      final texture = _textures[surface];
+      texture.show(0);
+      _shown.value = texture.id;
+    }
     _turns.shown(surface, _framesBegun);
   }
 
@@ -1142,10 +1188,19 @@ final class _SurfaceTexture extends ScreenTexture {
 
   @override
   void _draw(void Function(GpuSurface next) draw) {
+    if (_onTheOneUp) {
+      _framesDrawn += 1;
+      draw(_surfaces[_turn]);
+      return;
+    }
     // In turn, past the one a frame ahead is on and the one up — a frame
     // drawn ahead goes up out of the turn —, as the app's turn passes them
     // (`ScreenTurns._pick`): on one surface, that one.
-    final up = showsAFrame ? _shownBy.indexOf(_id.value) : null;
+    final up = shownBeneath != null
+        ? _turn
+        : showsAFrame
+        ? _shownBy.indexOf(_id.value)
+        : null;
     var turn = _framesDrawn % _surfaces.length;
     for (var passed = 1; passed < _surfaces.length; passed += 1) {
       if (turn != _aheadTurn && turn != up) {
@@ -1159,7 +1214,11 @@ final class _SurfaceTexture extends ScreenTexture {
   }
 
   @override
-  void _show() => _id.value = _shownBy[_turn];
+  void _show() {
+    if (shownBeneath == null) {
+      _id.value = _shownBy[_turn];
+    }
+  }
 
   /// The surface the frame drawn ahead is on: the one after the frame
   /// drawn last, where there is another.

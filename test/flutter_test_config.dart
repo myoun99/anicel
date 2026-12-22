@@ -161,6 +161,11 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
           'for every test after it in the process',
     );
     expect(
+      GpuUnder.debugLive,
+      0,
+      reason: 'this test left a screen beneath the window unfreed',
+    );
+    expect(
       GpuSheets.debugLive,
       0,
       reason:

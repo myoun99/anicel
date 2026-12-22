@@ -32,6 +32,8 @@ final class Screen extends Opaque {}
 
 final class ShownSheets extends Opaque {}
 
+final class Under extends Opaque {}
+
 final class Export extends Opaque {}
 
 final class Readout extends Opaque {}
@@ -1559,6 +1561,30 @@ external void screenFree(Pointer<Screen> screen);
 
 @Native<Uint64 Function(Pointer<Screen>)>(symbol: 'gpu_engine_screen_bytes')
 external int screenBytes(Pointer<Screen> screen);
+
+@Native<Pointer<Under> Function(Pointer<Engine>)>(
+  symbol: 'gpu_engine_under_new',
+)
+external Pointer<Under> underNew(Pointer<Engine> engine);
+
+@Native<
+  Void Function(Pointer<Engine>, Pointer<Under>, Pointer<Surface>, Int32, Int32)
+>(symbol: 'gpu_engine_under_show')
+external void underShow(
+  Pointer<Engine> engine,
+  Pointer<Under> under,
+  Pointer<Surface> surface,
+  int x,
+  int y,
+);
+
+@Native<Void Function(Pointer<Engine>, Pointer<Under>)>(
+  symbol: 'gpu_engine_under_hide',
+)
+external void underHide(Pointer<Engine> engine, Pointer<Under> under);
+
+@Native<Void Function(Pointer<Under>)>(symbol: 'gpu_engine_under_free')
+external void underFree(Pointer<Under> under);
 
 @Native<Pointer<ShownSheets> Function(Pointer<Engine>)>(
   symbol: 'gpu_engine_shown_new',

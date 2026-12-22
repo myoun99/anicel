@@ -17,8 +17,10 @@ import '../../models/composite_tree.dart';
 import '../../models/cut_id.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardReach;
 import '../../models/project_background.dart' show ProjectBackground;
-import '../../native/app_gpu_engine.dart' show FrameKernelsToCome;
+import '../../native/app_gpu_engine.dart'
+    show FrameKernelsToCome, appGpuEngineOpen;
 import '../../native/app_kernels_ahead.dart' show appEngineGetsReady;
+import '../../native/beneath_the_window.dart';
 import '../../native/engine_frame_tools.dart';
 import '../../native/screen_texture.dart' show ScreenTexture;
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
@@ -349,6 +351,10 @@ abstract interface class _FrameFeed {
   /// frame's picture — null for a feed no run hands frames
   /// ([PlayheadTrace.screenPainted]).
   ScreenHanded? get _handed;
+
+  /// Whether what the frame to come shows is a step of what is in the hand
+  /// — a stroke's, a float's —, as [_catchUp] found it last.
+  bool get _showsAStep;
 }
 
 /// Reports [thrown], the first throw a cel's reading gave while [doing]
@@ -1359,6 +1365,9 @@ class _FramePictureViewState extends State<FramePictureView>
   })?
   _stepOfItsFrame;
 
+  @override
+  bool get _showsAStep => _stepOfItsFrame != null;
+
   /// Writes the step this paint found for its frame, which it draws
   /// ([_stepOfItsFrame]) — found anew by each paint ([_catchUp]), so
   /// written by the one that found it or by none.
@@ -2029,7 +2038,13 @@ class _RenderFrameScreen extends RenderBox
       _tellTheOverlays();
     },
     putUp: ({required behind}) {
-      behind ? markNeedsPaint() : _showWhatIsUp();
+      if (_theHoleShowsIt()) {
+        if (behind) {
+          _drawAgain();
+        }
+      } else {
+        behind ? markNeedsPaint() : _showWhatIsUp();
+      }
       _tellTheOverlays();
     },
     sideStep: _windowed || _floorsOwn ? _windowSideStep : null,
@@ -2207,6 +2222,12 @@ class _RenderFrameScreen extends RenderBox
   /// A window's frame — its box laid by the panel's view — stands moved by
   /// the pan of the panel's own view, [now] being that ([_standsMovedBy]).
   (double, double) _panStood(_DrawnFor shownFor, CanvasViewport now) {
+    // What is seen beneath the window is moved by no frame of the app's: it
+    // stands where it was shown, and all that is drawn with it, till the
+    // view's own is up.
+    if (_seen.now?.shownBeneath != null) {
+      return (0.0, 0.0);
+    }
     if (shownFor.laidAt != null) {
       return _stoodAt(
         shownFor,
@@ -2299,6 +2320,130 @@ class _RenderFrameScreen extends RenderBox
     super.markNeedsPaint();
   }
 
+  /// What this box's frames are drawn from moved ([_FrameScreen.repaint]):
+  /// painted again — or, its frame up being seen beneath the window, drawn
+  /// again there at the end of this turn, in no frame of the app's
+  /// ([_drawnBeneath]).
+  void _drawAgain() {
+    if (_laidBeneath == null) {
+      markNeedsPaint();
+      return;
+    }
+    if (_drawsAtTheTurnsEnd) {
+      return;
+    }
+    _drawsAtTheTurnsEnd = true;
+    scheduleMicrotask(() {
+      _drawsAtTheTurnsEnd = false;
+      if (attached && !_drawnBeneath()) {
+        markNeedsPaint();
+      }
+    });
+  }
+
+  bool _drawsAtTheTurnsEnd = false;
+
+  /// Where the frame the hole laid last is over is seen beneath the window
+  /// ([ScreenTexture.shownBeneath]) — null where the paint laid none.
+  (int, int)? _laidBeneath;
+
+  /// Whether the frame gone up is seen through the hole laid already: no
+  /// paint is asked for it. And the canvas's strokes are told how its
+  /// picture is seen ([PicturesUpTogether.seenBeneath]).
+  bool _theHoleShowsIt() {
+    final beneath = _shownThrough.texture?.shownBeneath;
+    if (beneath == null) {
+      _laidBeneath = null;
+    }
+    _tellTheStrokes();
+    return beneath != null && beneath == _laidBeneath;
+  }
+
+  void _tellTheStrokes() {
+    if (_overlays != null) {
+      _together?.seenBeneath = _laidBeneath != null;
+    }
+  }
+
+  /// Draws this box's frame as it is now, to be seen beneath the window —
+  /// false where it is to be seen in the app's own frames ([_beneathNow]).
+  bool _drawnBeneath() {
+    if (!hasSize || !_drawsAnything) {
+      return false;
+    }
+    _view._catchUp();
+    final texture = _shownThrough.texture!;
+    final corner = _cornerOn(texture);
+    final beneath = _beneathNow(texture, corner);
+    if (beneath == null) {
+      return false;
+    }
+    try {
+      _present(texture, corner, beneath: beneath);
+    } on FrameKernelsToCome {
+      // The paint waits for them ([_layerNow]).
+      return false;
+    }
+    _drawAsked = false;
+    _tellTheTrace();
+    return true;
+  }
+
+  /// Where a frame drawn now, its view's corner on the texel [corner] of
+  /// [texture], is seen beneath the window ([BeneathTheWindow]): the pixel
+  /// of the window's that texture's corner stands on. Null where it is seen
+  /// in the app's frames, as every frame is but the canvas's own picture
+  /// drawn again where it is seen: the same cut, at the same frame, through
+  /// the same view as the one up.
+  ///
+  /// 🚨WHAT MOVES THE VIEW, OR THE PLAYHEAD, GOES UP IN THE APP'S FRAMES:
+  /// what Flutter draws over the canvas moves with those, and nothing times
+  /// the two together. A step of what is in the hand moves neither: the
+  /// first drawn after the view came to rest is the first seen there, and
+  /// each after it, till the view moves again.
+  (int, int)? _beneathNow(ScreenTexture texture, (int, int) corner) {
+    if (_overlays == null ||
+        _stood == null ||
+        _ground != null ||
+        _cutAtCanvas != null ||
+        _panel != null ||
+        _placedOnPanel != null ||
+        (texture.shownBeneath == null && !_view._showsAStep) ||
+        !texture.showsAFrame ||
+        texture.shownFor != _drawnFor(corner) ||
+        !BeneathTheWindow.takes(texture, appGpuEngineOpen.value)) {
+      return null;
+    }
+    final (cornerX, cornerY) = corner;
+    final at = localToGlobal(Offset.zero) * _devicePixelRatio;
+    return (at.dx.round() - cornerX, at.dy.round() - cornerY);
+  }
+
+  /// Asked after each frame of the app's while a hole is laid: a box moved
+  /// in the window — its hole with it, and no paint asked of it — has its
+  /// frame shown where it stands now.
+  void _standsWhereItsHoleIs(Duration _) {
+    _watchesItsPlace = false;
+    if (!attached || _laidBeneath == null) {
+      return;
+    }
+    final texture = _shownThrough.texture;
+    if (texture != null &&
+        _beneathNow(texture, _cornerOn(texture)) != _laidBeneath) {
+      markNeedsPaint();
+    }
+    _watchItsPlace();
+  }
+
+  void _watchItsPlace() {
+    if (!_watchesItsPlace) {
+      _watchesItsPlace = true;
+      SchedulerBinding.instance.addPostFrameCallback(_standsWhereItsHoleIs);
+    }
+  }
+
+  bool _watchesItsPlace = false;
+
   /// A frame the GPU finished is up on the texture: painted again to show
   /// it ([EngineScreenTexture.standing]).
   void _showWhatIsUp() {
@@ -2389,7 +2534,7 @@ class _RenderFrameScreen extends RenderBox
       super.markNeedsPaint();
     }
     if (attached) {
-      rebindListener(_repaint, screen.repaint, markNeedsPaint);
+      rebindListener(_repaint, screen.repaint, _drawAgain);
     }
     _repaint = screen.repaint;
   }
@@ -2460,7 +2605,7 @@ class _RenderFrameScreen extends RenderBox
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _hearTheGuests(of: _overs, hear: true);
-    _repaint?.addListener(markNeedsPaint);
+    _repaint?.addListener(_drawAgain);
     appEngineGetsReady.addListener(markNeedsPaint);
     _overlays?.carriedBy(this);
     _stood?.canvas.shownOn(this);
@@ -2479,7 +2624,9 @@ class _RenderFrameScreen extends RenderBox
   @override
   void detach() {
     _hearTheGuests(of: _overs, hear: false);
-    _repaint?.removeListener(markNeedsPaint);
+    _repaint?.removeListener(_drawAgain);
+    _laidBeneath = null;
+    _tellTheStrokes();
     appEngineGetsReady.removeListener(markNeedsPaint);
     _overlays?.letGoOf(this);
     _stood?.canvas.letGoOf(this);
@@ -2600,6 +2747,11 @@ class _RenderFrameScreen extends RenderBox
     ) = drawnFor;
     final ratio = _devicePixelRatio;
     final now = landedViewport(_viewport, ratio, _landing);
+    // Seen beneath the window, it is moved by no frame of the app's
+    // ([_panStood]): it serves the view it was drawn for alone.
+    if (texture.drawnLastBeneath != null && viewport != now) {
+      return false;
+    }
     if (viewport.copyWith(panX: now.panX, panY: now.panY) != now) {
       return false;
     }
@@ -2732,24 +2884,11 @@ class _RenderFrameScreen extends RenderBox
   ({Layer? layer, bool refused}) _layerNow(Offset offset) {
     final texture = _shownThrough.texture!;
     final corner = _cornerOn(texture);
-    // Read before the frame is presented: its draw is the frame begun last
-    // from there on.
-    final last = texture.drawnOnLast;
     try {
-      final layer = _shownThrough.presented(
-        (next, size) => _showOn(next, size, (
-          viewport: _viewport,
-          devicePixelRatio: _devicePixelRatio,
-          landing: _landing,
-          corner: corner,
-          holding: _holdingOn(corner),
-          last: last,
-          sheetsOn: _drawnAsItsPrint ? null : texture.sheetsOn,
-        )),
-        drawnFor: _drawnFor(corner),
-        place: _placeAt(offset),
-        upTogether: _together?.joined,
-      );
+      _present(texture, corner, beneath: _beneathNow(texture, corner));
+      // After it is presented: a frame that failed, or is still being drawn,
+      // stands as it stood.
+      final layer = EngineScreenTexture.layerOf(texture, _placeAt(offset));
       // Up already, on a screen that shows a frame as soon as it is drawn.
       _tellTheOverlays();
       return (layer: layer, refused: false);
@@ -2757,6 +2896,33 @@ class _RenderFrameScreen extends RenderBox
       _paintOnceCompiled(wait.compiled);
       return (layer: _shownThrough.standing(_placeAt(offset)), refused: true);
     }
+  }
+
+  /// This box's frame as it is drawn now presented on [texture], its view's
+  /// corner on the texel [corner], to be seen [beneath] the window where
+  /// that is named ([ScreenTexture.present]).
+  void _present(
+    ScreenTexture texture,
+    (int, int) corner, {
+    required (int, int)? beneath,
+  }) {
+    // Read before the frame is presented: its draw is the frame begun last
+    // from there on.
+    final last = texture.drawnOnLast;
+    texture.present(
+      (next) => _showOn(next, (texture.width, texture.height), (
+        viewport: _viewport,
+        devicePixelRatio: _devicePixelRatio,
+        landing: _landing,
+        corner: corner,
+        holding: _holdingOn(corner),
+        last: last,
+        sheetsOn: _drawnAsItsPrint ? null : texture.sheetsOn,
+      )),
+      drawnFor: _drawnFor(corner),
+      upTogether: _together?.joined,
+      beneath: beneath,
+    );
   }
 
   /// The frame as it is drawn now onto [target] of [size] texels, laid [on]
@@ -2865,6 +3031,13 @@ class _RenderFrameScreen extends RenderBox
       _letGoOfTheStandIn();
     }
     final shown = _seen.ownUp ? layer : _standingIn(offset) ?? layer;
+    _laidBeneath = _seen.ownUp && shown != null
+        ? _shownThrough.texture?.shownBeneath
+        : null;
+    _tellTheStrokes();
+    if (_laidBeneath != null) {
+      _watchItsPlace();
+    }
     if (shown == null) {
       return;
     }
