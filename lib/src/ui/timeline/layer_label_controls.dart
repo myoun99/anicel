@@ -1287,7 +1287,7 @@ class LayerMarkChip extends StatelessWidget {
       // ⛔The revise list is not copied per process either: [revisesFor]
       // answers from the ONE [LayerRevise] set, so renaming a revise renames
       // it everywhere and 원화 can drop 동화검사 without the others noticing.
-      entriesBuilder: () => layerMarkFlyoutEntries(
+      entriesBuilder: () => layerMarkFlyoutList(
         onSelected: (option) => onMarkSelected(
           layerIdNow(context, layerId),
           (_) => option,
@@ -1303,20 +1303,11 @@ class LayerMarkChip extends StatelessWidget {
   }
 }
 
-/// The colour-label flyout's rows — 「라벨 없음」, then every stage, each
-/// opening its 上がり and corrections as a second level (유저 설계 I-4:
-/// 「호버하면 추가로 앵커팝오버로 수정라벨이 뜨도록. 즉 축으로서 2가지가
-/// 존재하도록」).
-///
-/// 🚨ONE LIST, TWO TRIGGERS. The rail's mark chip and the export window's
-/// label picker both open THIS (유저 2026-09-09: 「타임라인에서 색라벨 고르는
-/// 피커창 … 그거 그대로 공용화해서 재사용」); each hands in only what to do
-/// with the pick.
-///
-/// Its head row's gear opens the work's 「색 라벨 설정」 (each-labels-short-
-/// form-and-suffix-are-set-from-its-list: 「색라벨리스트팝오버에서
-/// 설정버튼」), from every trigger alike.
-List<PanelFlyoutEntry> layerMarkFlyoutEntries({
+/// The colour-label flyout as a list of its own: [layerMarkFlyoutEntries]
+/// under a head row whose gear opens the work's 「색 라벨 설정」 (each-labels-
+/// short-form-and-suffix-are-set-from-its-list: 「색라벨리스트팝오버에서
+/// 설정버튼」).
+List<PanelFlyoutEntry> layerMarkFlyoutList({
   required void Function(LayerMark mark) onSelected,
 }) => [
   PanelFlyoutHeader(
@@ -1329,6 +1320,25 @@ List<PanelFlyoutEntry> layerMarkFlyoutEntries({
       onPressed: () => LabelWordsScope.settingsOnScreen?.call(),
     ),
   ),
+  ...layerMarkFlyoutEntries(onSelected: onSelected),
+];
+
+/// The colour-label flyout's rows — 「라벨 없음」, then every stage, each
+/// opening its 上がり and corrections as a second level (유저 설계 I-4:
+/// 「호버하면 추가로 앵커팝오버로 수정라벨이 뜨도록. 즉 축으로서 2가지가
+/// 존재하도록」).
+///
+/// 🚨ONE LIST, TWO TRIGGERS. The rail's mark chip and the export window's
+/// label picker both open THIS (유저 2026-09-09: 「타임라인에서 색라벨 고르는
+/// 피커창 … 그거 그대로 공용화해서 재사용」); each hands in only what to do
+/// with the pick.
+///
+/// These are its rows, and all a list one level down has of it — the cut
+/// menu's 「색 라벨」. A list of its own has a head over them
+/// ([layerMarkFlyoutList]).
+List<PanelFlyoutEntry> layerMarkFlyoutEntries({
+  required void Function(LayerMark mark) onSelected,
+}) => [
   PanelFlyoutItem(
     keyValue: 'layer-mark-option-none',
     label: AppText.strings.tlLayerMarkNone,

@@ -5495,7 +5495,7 @@ class ExportDialogState extends State<ExportDialog> {
       fill: fill,
       labelColor: fill == null ? null : timelineTextOnColor(fill),
       enabled: !_isExporting,
-      entriesBuilder: () => layerMarkFlyoutEntries(
+      entriesBuilder: () => layerMarkFlyoutList(
         onSelected: (mark) => _applyCelFilter(
           spec.copyWith(label: mark.withTake(LayerMark.firstTake)),
         ),

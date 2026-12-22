@@ -14,9 +14,11 @@ import 'package:anicel/src/models/brush_preset.dart';
 import 'package:anicel/src/models/brush_preset_id.dart';
 import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/fx_preset.dart';
+import 'package:anicel/src/models/label_words.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_color_preset.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/native/app_kernels_ahead.dart';
 import 'package:anicel/src/native/handed_files.dart';
 import 'package:anicel/src/services/brush_pack_file.dart';
@@ -24,6 +26,7 @@ import 'package:anicel/src/services/brush_preset_file_service.dart';
 import 'package:anicel/src/services/brush_tip_library_service.dart';
 import 'package:anicel/src/services/color_palette_file_service.dart';
 import 'package:anicel/src/services/fx_preset_library.dart';
+import 'package:anicel/src/services/label_words_file.dart';
 import 'package:anicel/src/services/layer_color_preset_library.dart';
 import 'package:anicel/src/services/persistence/app_language_settings_store.dart';
 import 'package:anicel/src/services/persistence/file_type_groups.dart'
@@ -447,6 +450,7 @@ void main() {
   testWidgets('🎯a preset file of every kind goes to each of them, and what '
       'opens a window that brings one finds the same shelves', (tester) async {
     final picture = Uint8List.fromList([1, 2, 3, 4]);
+    final words = LabelWords.none.withSuffix(LayerRevise.direction, 'dr');
     final files = [
       for (final text in [
         paletteSettingsFile(
@@ -481,6 +485,7 @@ void main() {
             color: LayerColor(main: 0xFF1030C0, sub: 0xFFD0E0FF),
           ),
         ),
+        labelWordsSettingsFile(words),
       ])
         readSettingsFile(text)!,
     ];
@@ -509,6 +514,7 @@ void main() {
       strings.sheetFormBrought(aCompanyPaper.form.name),
       strings.fxPresetBrought('Handed effects'),
       strings.layerColorPresetBrought('Handed shadow'),
+      strings.labelWordsBrought,
     ]);
 
     final session = tester
@@ -518,6 +524,7 @@ void main() {
     expect(session.fxPresets.presets.single.name, 'Handed effects');
     expect(session.layerColorPresets.presets.single.name, 'Handed shadow');
     expect(session.sheetForms.forms.single.name, aCompanyPaper.form.name);
+    expect(session.projectSettings.labelWords, words);
 
     final kinds = [for (final file in files) file.documents.keys.single];
     for (final panel in [TimelinePanel, TimesheetTabHost]) {
