@@ -230,6 +230,10 @@ const ledger = <String, Why>{
   'dialogs/instruction_set_editor_dialog.dart | '
           "'instruction-def-edit-\${def.id}'":
       Why.inAWindow,
+  // A label's ↺ in 「색 라벨 설정」 (each-labels-short-form-and-suffix-are-
+  // set-from-its-list): a row a label, in its window.
+  "dialogs/label_words_window.dart | 'label-words-reset-\$slug'":
+      Why.inAWindow,
   "dialogs/memory_settings_section.dart | 'memory-allowance-automatic'":
       Why.inAWindow,
   // A header box's own 🗑 in the paper fitting window (I-197-Q5): a row a
@@ -249,6 +253,11 @@ const ledger = <String, Why>{
           "'shortcut-unassign-\${definition.id}'":
       Why.inAWindow,
   "widgets/app_window.dart | 'app-window-close'": Why.inAWindow,
+  // The colour window's 스포이트 (I-235-Q1). ⛔Not the eyedropper tool's
+  // action, though it takes that tool up: the tool's key picks for the
+  // brush, and this picks for the window it stands in.
+  "widgets/color_swatch_button.dart | 'color-picker-eyedropper'":
+      Why.inAWindow,
   // The number pad's keys (I-134): a window a value's pencil opens, whose
   // keys the keyboard's digits, minus, point, Enter and Escape press.
   "widgets/number_pad.dart | '\${widget.keyValue}-pad-\$name'":
