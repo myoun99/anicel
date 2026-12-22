@@ -275,6 +275,54 @@ void main() {
     expect(idsIn(repository, b).last, copyB, reason: 'the same row again');
   });
 
+  test('a link paste put down in a folder lands in the sibling\'s own copy of '
+      'it, above the row it copies', () {
+    List<Layer> rows(CutId id) => [
+      row('base-${id.value}', folder: 'org-${id.value}'),
+      createFolderLayer(id: LayerId('org-${id.value}'), name: 'Org'),
+    ];
+    LayerLinkGroup pair(String id, String row) => LayerLinkGroup(
+      id: id,
+      members: [member(a, '$row-a'), member(b, '$row-b')],
+    );
+    final repository = ProjectRepository(
+      initialProject: Project(
+        id: const ProjectId('p'),
+        name: 'P',
+        createdAt: DateTime.utc(2026, 12, 23),
+        tracks: [
+          Track(
+            id: const TrackId('t'),
+            name: 'V',
+            cuts: [cut(a, rows(a)), cut(b, rows(b))],
+          ),
+        ],
+        linkRegistry: LayerLinkRegistry(
+          groups: [pair('link-base', 'base'), pair('link-org', 'org')],
+        ),
+      ),
+    );
+
+    final copy = CutCommandCoordinator(
+      repository: repository,
+      editingSession: EditingSessionState(activeCutId: a),
+      historyManager: HistoryManager(),
+    ).linkDuplicateLayer(
+      cutId: a,
+      layerId: const LayerId('base-a'),
+      insertionIndex: 1,
+    );
+
+    final ids = idsIn(repository, b);
+    final copyB = ids[1];
+    expect(ids, [const LayerId('base-b'), copyB, const LayerId('org-b')]);
+    expect(
+      cutOf(repository, b).layers.byId(copyB)!.folderId,
+      const LayerId('org-b'),
+    );
+    expect(idsIn(repository, a)[1], copy, reason: 'as it stands here');
+  });
+
   test('a link paste of a group carrying its folder ties the copied folders '
       'to each other, never to the folder they copy — and no two of its '
       'groups share an id', () {

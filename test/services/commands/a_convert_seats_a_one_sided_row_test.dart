@@ -14,6 +14,7 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_matte.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/commands/convert_to_linked_cut_command.dart';
 import 'package:anicel/src/services/commands/convert_to_linked_cut_plan.dart';
@@ -533,6 +534,31 @@ void main() {
       );
 
       expect(plan.replacedEffects, isEmpty);
+    });
+
+    test('its matte too — but one lent by a row neither cut holds leaves the '
+        'row its own', () {
+      for (final (lent, kept) in [('m', 'tm'), ('gone', 'tn')]) {
+        final (:repository, convert: _, plan: _) = converted(
+          origin: [
+            cel('m', 'M'),
+            cel('n', 'N'),
+            cel('a', 'A').copyWith(matte: TrackMatte(row: LayerId(lent))),
+          ],
+          target: [
+            cel('tm', 'M'),
+            cel('tn', 'N'),
+            cel('ta', 'A').copyWith(
+              matte: const TrackMatte(row: LayerId('tn')),
+            ),
+          ],
+        );
+        expect(
+          rowsOf(repository, targetId).last.matte?.row,
+          LayerId(kept),
+          reason: lent,
+        );
+      }
     });
 
     test('any other row the chain\'s shape: an effect both hold keeps each '
