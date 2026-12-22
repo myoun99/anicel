@@ -50,15 +50,14 @@ Future<void> pasteLinkedAskingFirst(
     window: window,
     blocks: session.clipboard.drawingsPastedAt(place()),
   );
-  final asked = joins;
-  if (asked == null || !context.mounted) {
+  if (!context.mounted) {
     return;
   }
   await offerLink<LinkedPasteJoins>(
     context,
-    asked,
+    joins,
     onConflict: (
-      subject: asked.any((row) => row.held.isNotEmpty)
+      subject: (joins) => joins.any((row) => row.held.isNotEmpty)
           ? LinkSubject.pastedFrames
           : LinkSubject.keys,
       lines: (joins) => [
@@ -111,14 +110,14 @@ Future<void> pasteLinkedKeysAskingFirst(
 ) async {
   final asked = session.keyClipboard.pasteLinked();
   final lane = session.laneVerbs.laneVerbRange;
-  if (asked == null || lane == null || !context.mounted) {
+  if (lane == null || !context.mounted) {
     return;
   }
   await offerLink<Set<String>>(
     context,
     asked,
     onConflict: (
-      subject: LinkSubject.keys,
+      subject: (_) => LinkSubject.keys,
       lines: (_) =>
           rowPlaceLines(session.repository.requireProject(), lane.layerId),
       join: (_) => session.keyClipboard.pasteLinked(joinTakenNames: true),

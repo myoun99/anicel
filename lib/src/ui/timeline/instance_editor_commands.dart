@@ -733,14 +733,14 @@ Future<void> Function(InstructionEvent event) _instructionCommit(
     event,
     createLengthFrames: 1,
   );
-  if (held == null || shown == null || !context.mounted) {
+  if (shown == null || !context.mounted) {
     return;
   }
   await offerLink<FrameId>(
     context,
     held,
     onConflict: (
-      subject: LinkSubject.frames,
+      subject: (_) => LinkSubject.frames,
       lines: (_) => drawingPlaceLines(
         project,
         layerId,
@@ -1005,7 +1005,7 @@ Future<void> _renameLaneKey(
           : null;
     },
     onConflict: (
-      subject: LinkSubject.keys,
+      subject: (_) => LinkSubject.keys,
       // A key names no drawing of its own: the row its lanes are on is
       // where the keys the join re-values sit.
       lines: (_) => rowPlaceLines(
@@ -1045,7 +1045,7 @@ Future<void> _renameSelectedFrame(
     )),
     name: session.frameVerbs.renameSelectedFrame,
     onConflict: (
-      subject: LinkSubject.frames,
+      subject: (_) => LinkSubject.frames,
       // The one frame a single rename links: the one being renamed.
       lines: (_) => drawingPlaceLines(
         session.repository.requireProject(),
@@ -1083,7 +1083,7 @@ Future<void> stripLeadingZerosOn(
     context,
     plan,
     onConflict: (
-      subject: LinkSubject.frames,
+      subject: (_) => LinkSubject.frames,
       lines: (plan) => plan.joinLines,
       join: (plan) => naming.apply(plan, step: step),
       decline: null,
@@ -1134,7 +1134,7 @@ Future<void> autoNameWithWindow(
       return null;
     },
     onConflict: (
-      subject: LinkSubject.frames,
+      subject: (_) => LinkSubject.frames,
       lines: (plan) => plan.joinLines,
       join: naming.apply,
       decline: null,

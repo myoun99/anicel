@@ -95,7 +95,7 @@ class FrameNameConflictDialog extends StatelessWidget {
 /// user keeps things as they were (the part of the window that did not
 /// collide).
 typedef LinkOffer<C extends Object> = ({
-  LinkSubject subject,
+  LinkSubject Function(C conflict) subject,
   List<String> Function(C conflict) lines,
   void Function(C conflict) join,
   VoidCallback? decline,
@@ -103,7 +103,8 @@ typedef LinkOffer<C extends Object> = ({
 
 /// THE ONE GUARD BETWEEN A NAME AND ITS LINK: asks ONCE — never once per
 /// key, never once per drawing — whether to join what holds the names
-/// [conflict] stands for, listing what the join takes.
+/// [conflict] stands for, listing what the join takes. Null is no name
+/// taken, and nothing is asked.
 ///
 /// ↩️It was the tail of [nameThenOfferLink], private to the rename commands.
 /// A fourth press makes the offer since I-71 — 링크 붙여넣기 onto another row
@@ -114,14 +115,17 @@ typedef LinkOffer<C extends Object> = ({
 /// (`stripLeadingZerosOn`), its press its question as the paste's is.
 Future<void> offerLink<C extends Object>(
   BuildContext context,
-  C conflict, {
+  C? conflict, {
   required LinkOffer<C> onConflict,
 }) async {
+  if (conflict == null) {
+    return;
+  }
   final shouldLink = await showDialogVerb<bool>(
     context,
     (_) => FrameNameConflictDialog(
       targets: onConflict.lines(conflict),
-      subject: onConflict.subject,
+      subject: onConflict.subject(conflict),
     ),
   );
   if (shouldLink != true) {
@@ -152,7 +156,7 @@ Future<void> nameThenOfferLink<A extends Object, C extends Object>(
     return;
   }
   final conflict = name(answer);
-  if (conflict == null || !context.mounted) {
+  if (!context.mounted) {
     return;
   }
   await offerLink(context, conflict, onConflict: onConflict);
