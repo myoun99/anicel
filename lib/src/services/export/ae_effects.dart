@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import '../../models/canvas_point.dart';
 import '../../core/argb_channels.dart';
+import '../../core/color_matrix.dart' show luminanceB, luminanceG, luminanceR;
 import '../../models/canvas_size.dart';
 import '../../models/layer_color.dart';
 import '../../models/layer_effect.dart';
@@ -89,12 +90,34 @@ AeMask aeMaskOf(
 /// The colour a row shows in, as After Effects' Tint — Map Black To its
 /// main colour and Map White To its sub, all of it: what it is there, laid
 /// after every other effect of the layer as the app lays it.
-AeEffect aeLayerColorOf(LayerColor color) => AeEffect(
-  matchName: 'ADBE Tint',
+///
+/// The picture goes to the Tint in the app's own grey ([_aeAppGrey]): AE's
+/// Tint weighs a colour by Rec. 601, the app's layer colour by Rec. 709
+/// (`luminanceR` and its kin), and only of a grey do the two say the same.
+/// ↩️The Tint stood alone: a painted colour came out up to 33 of 255 off
+/// what the app shows (measured in After Effects 2027, 2026-12-22).
+List<AeEffect> aeLayerColorOf(LayerColor color) => [
+  _aeAppGrey,
+  AeEffect(
+    matchName: 'ADBE Tint',
+    values: {
+      'ADBE Tint-0001': AeChannel.still(_aeColor(color.main)),
+      'ADBE Tint-0002': AeChannel.still(_aeColor(color.sub)),
+      'ADBE Tint-0003': const AeChannel.still([100]),
+    },
+  ),
+];
+
+/// A picture in the app's grey: After Effects' Channel Mixer, Monochrome,
+/// its red the app's luminance in per cents — the app's grey within 2 of
+/// 65535 on 32,768 colours (measured in After Effects 2027, 2026-12-22).
+const _aeAppGrey = AeEffect(
+  matchName: 'ADBE CHANNEL MIXER',
   values: {
-    'ADBE Tint-0001': AeChannel.still(_aeColor(color.main)),
-    'ADBE Tint-0002': AeChannel.still(_aeColor(color.sub)),
-    'ADBE Tint-0003': const AeChannel.still([100]),
+    'ADBE CHANNEL MIXER-0001': AeChannel.still([luminanceR * 100]),
+    'ADBE CHANNEL MIXER-0002': AeChannel.still([luminanceG * 100]),
+    'ADBE CHANNEL MIXER-0003': AeChannel.still([luminanceB * 100]),
+    'ADBE CHANNEL MIXER-0013': AeChannel.still([1]),
   },
 );
 

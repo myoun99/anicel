@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/color_matrix.dart' show layerColorMatrix;
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -371,7 +372,9 @@ void main() {
 
   // a-row-shows-in-one-colour: After Effects' Tint is the app's layer
   // colour — black mapped to one colour, white to another — and stands
-  // after the layer's other effects, as the app lays it.
+  // after the layer's other effects, as the app lays it — handed the picture
+  // in the app's grey: the Tint's own weighs a colour otherwise
+  // (a-layer-colour-leaves-for-after-effects-as-it-shows).
   test('the colour a row shows in is a Tint, the last effect of its layer '
       '— a folder\'s its comp\'s; off, none', () {
     const color = LayerColor(main: 0xFFFF0000, sub: 0xFF0000FF);
@@ -390,18 +393,30 @@ void main() {
         effect.matchName,
     ];
 
-    expect(effectsOf('F', 'A'), ['ADBE Gaussian Blur 2', 'ADBE Tint']);
-    expect(effectsOf('C1 canvas', 'F'), ['ADBE Tint']);
+    const grey = 'ADBE CHANNEL MIXER';
+    expect(effectsOf('F', 'A'), ['ADBE Gaussian Blur 2', grey, 'ADBE Tint']);
+    expect(effectsOf('C1 canvas', 'F'), [grey, 'ADBE Tint']);
     expect(effectsOf('C1 canvas', 'B'), isEmpty);
-    final tint = layerNamed(compNamed(comps, 'C1 canvas'), 'F').effects.single;
-    expect(
-      {for (final entry in tint.values.entries) entry.key: entry.value.value},
-      {
-        'ADBE Tint-0001': [1, 0, 0, 1],
-        'ADBE Tint-0002': [0, 0, 1, 1],
-        'ADBE Tint-0003': [100],
-      },
-    );
+    final [mixer, tint] = layerNamed(
+      compNamed(comps, 'C1 canvas'),
+      'F',
+    ).effects;
+    Map<String, Object?> valuesOf(AeEffect effect) => {
+      for (final entry in effect.values.entries) entry.key: entry.value.value,
+    };
+    expect(valuesOf(tint), {
+      'ADBE Tint-0001': [1, 0, 0, 1],
+      'ADBE Tint-0002': [0, 0, 1, 1],
+      'ADBE Tint-0003': [100],
+    });
+    // The weights the screen's own matrix reads, in per cents.
+    final screen = layerColorMatrix(main: color.main, sub: color.sub);
+    expect(valuesOf(mixer), {
+      'ADBE CHANNEL MIXER-0001': [closeTo(-screen[0] * 100, 1e-6)],
+      'ADBE CHANNEL MIXER-0002': [closeTo(-screen[1] * 100, 1e-6)],
+      'ADBE CHANNEL MIXER-0003': [closeTo(-screen[2] * 100, 1e-6)],
+      'ADBE CHANNEL MIXER-0013': [1],
+    });
   });
 
   test('🎯a row\'s layer is laid at its animated opacity alone, its static '

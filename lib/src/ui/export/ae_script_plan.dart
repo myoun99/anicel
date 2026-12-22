@@ -711,7 +711,7 @@ class _CanvasLaying {
     masks: _masksOf(folder.effects, blocks: folder.fxBlocks),
     effects: [
       ..._effectsOf(folder, folder.effects, blocks: folder.fxBlocks),
-      ?_colorOf(folder),
+      ..._colorOf(folder),
     ],
   );
 
@@ -745,17 +745,18 @@ class _CanvasLaying {
       masks: _masksOf(chain, blocks: carrier.fxBlocks),
       effects: [
         ..._effectsOf(row, chain, blocks: carrier.fxBlocks),
-        ?_colorOf(row),
+        ..._colorOf(row),
       ],
     );
   }
 
-  /// The colour [row] shows in, after its chain — null for one that shows
-  /// as drawn.
-  static AeEffect? _colorOf(Layer row) => switch (layerColorShownBy(row)) {
-    final color? => aeLayerColorOf(color),
-    null => null,
-  };
+  /// The colour [row] shows in, after its chain — nothing for one that
+  /// shows as drawn.
+  static List<AeEffect> _colorOf(Layer row) =>
+      switch (layerColorShownBy(row)) {
+        final color? => aeLayerColorOf(color),
+        null => const [],
+      };
 
   /// An adjustment row: its effects over every layer under it in the comp,
   /// at its strength — their mix.
