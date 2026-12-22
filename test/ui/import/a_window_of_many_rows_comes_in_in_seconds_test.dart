@@ -112,7 +112,7 @@ void main() {
     expect(revise(), isNull);
 
     session.projectSettings.setLabelWords(
-      LabelWords.none.withSuffix(LayerRevise.animationDirector, 'x'),
+      LabelWords.none.withSuffixes(LayerRevise.animationDirector, ['x']),
     );
     tester.element(find.byType(ImportDialog)).markNeedsBuild();
     await tester.pump();

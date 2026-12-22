@@ -76,7 +76,7 @@ void main() {
 
   test('in a work of other letters a correction is read by those', () {
     final work = ReviseLetters.standard.over(const {
-      LayerRevise.animationDirector: 'x',
+      LayerRevise.animationDirector: ['x'],
     });
     PictureNames corrected(PickedFileNames names, ReviseLetters table) =>
         names.inWork(table, mark: keyCorrected);
