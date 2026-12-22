@@ -37,7 +37,7 @@ use windows::Win32::System::Threading::{
     SetWaitableTimer, TIMER_ALL_ACCESS, WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetClientRect, GetWindowThreadProcessId, IsWindow, IsWindowVisible,
+    EnumWindows, FindWindowExW, GetClassNameW, GetClientRect, GetWindowThreadProcessId, IsWindow, IsWindowVisible,
 };
 use windows::core::{BOOL, GUID, HRESULT, Interface, PCSTR, PCWSTR, s, w};
 
@@ -183,6 +183,82 @@ pub fn app_window() -> Option<HWND> {
     // SAFETY: the callback writes `window` alone, before this returns.
     let _ = unsafe { EnumWindows(Some(find_app_window), LPARAM(&mut window as *mut HWND as isize)) };
     (!window.is_invalid()).then_some(window)
+}
+
+/// The window Flutter draws the app in: the one its engine makes inside the
+/// app's (flutter_window.cc names its class) — or None where this process
+/// shows none.
+fn flutter_window() -> Option<HWND> {
+    // SAFETY: a window of this process, and the class's name.
+    unsafe { FindWindowExW(Some(app_window()?), None, w!("FLUTTERVIEW"), None) }.ok()
+}
+
+/// A place in a window beneath all the window draws itself, for a picture
+/// another draws: seen where the window draws nothing, and put up in no
+/// frame of the window's.
+///
+/// Its picture is what is set as [`Self::visual`]'s content — a swap
+/// chain, by whoever draws it —, seen once [`Self::stands`].
+pub struct Beneath {
+    device: IDCompositionDesktopDevice,
+    target: IDCompositionTarget,
+    visual: IDCompositionVisual2,
+    at: Option<(i32, i32)>,
+}
+
+// SAFETY: DirectComposition's objects are called on from any thread, and
+// this is in one's hands at a time.
+unsafe impl Send for Beneath {}
+
+impl Beneath {
+    /// Beneath what Flutter draws of the app — None where this process
+    /// shows no app, or the system has no compositor to ask.
+    pub fn the_app() -> Option<Self> {
+        Self::of(flutter_window()?)
+    }
+
+    /// Beneath what `window`, one of this process's, draws.
+    pub fn of(window: HWND) -> Option<Self> {
+        let device = composition_device()?;
+        // SAFETY: a window of this process's — beneath its children and
+        // what it draws, where the swaying visual ([`Composing`]) lies
+        // over: a window takes one of each.
+        let target = unsafe { device.CreateTargetForHwnd(window, false) }.ok()?;
+        // SAFETY: an object of this device.
+        let visual = unsafe { device.CreateVisual() }.ok()?;
+        Some(Self { device, target, visual, at: None })
+    }
+
+    /// The visual the picture is set on, live as long as this is.
+    pub fn visual(&self) -> *mut c_void {
+        self.visual.as_raw()
+    }
+
+    /// The picture's corner at `at`, in the window's pixels, from the
+    /// compositor's next frame on — or, with none, no picture. Whether the
+    /// compositor took it; nothing is asked of it where the picture stands
+    /// so already.
+    pub fn stands(&mut self, at: Option<(i32, i32)>) -> bool {
+        if at == self.at {
+            return true;
+        }
+        // SAFETY: objects of this device, each live while it is called.
+        let took = unsafe {
+            let laid = match at {
+                Some((x, y)) => self
+                    .visual
+                    .SetOffsetX2(x as f32)
+                    .and_then(|()| self.visual.SetOffsetY2(y as f32))
+                    .and_then(|()| self.target.SetRoot(&self.visual)),
+                None => self.target.SetRoot(None),
+            };
+            laid.and_then(|()| self.device.Commit())
+        };
+        if took.is_ok() {
+            self.at = at;
+        }
+        took.is_ok()
+    }
 }
 
 /// At most this many screens and the compositor's targets.
@@ -471,15 +547,21 @@ fn sway(kept: &Composing) -> bool {
     }
 }
 
-fn start() -> Option<Composing> {
+/// A device of the compositor's, whose visuals show what is handed them and
+/// draw nothing of their own: no rendering device stands behind it — or
+/// None where the system has no compositor to ask (before Windows 8.1).
+fn composition_device() -> Option<IDCompositionDesktopDevice> {
     let create = create_device()?;
-    let window = app_window()?;
     let mut raw = null_mut();
-    // No rendering device: the visual never has content to draw.
     // SAFETY: dcomp.h's contract — a device of the interface asked for.
     unsafe { create(null_mut(), &IDCompositionDesktopDevice::IID, &mut raw) }.ok().ok()?;
     // SAFETY: what the call above handed over, owned from here.
-    let device = unsafe { IDCompositionDesktopDevice::from_raw(raw) };
+    Some(unsafe { IDCompositionDesktopDevice::from_raw(raw) })
+}
+
+fn start() -> Option<Composing> {
+    let window = app_window()?;
+    let device = composition_device()?;
     // SAFETY: the app's window, in this process.
     let target = unsafe { device.CreateTargetForHwnd(window, true) }.ok()?;
     // SAFETY: objects of this device, each live while it is called.
