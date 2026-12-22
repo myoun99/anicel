@@ -61,7 +61,7 @@ void main() {
         for (var at = 0; at < width * height; at += 1) ...[
           10 + at * 20,
           200 - at * 9,
-          at.isEven ? 40 : 90,
+          if (at.isEven) 40 else 90,
           if (channels == 4) 255,
         ],
       ]),
