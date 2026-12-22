@@ -159,6 +159,14 @@ void main() {
         0x422121: 255,
       },
     ),
+    // AE's tolerance is a 255th wider than the number says.
+    'by hue, just past a quarter of the way round to the far side': (
+      by(ColorChoice.hue, tolerance: 0.25, softness: 0),
+      {
+        0x7B1952: 255, 0x847B10: 255, 0x9C3A73: 255, 0xA59C31: 255,
+        0x00FF00: 0,
+      },
+    ),
     "by a grey's hue, red's": (
       by(ColorChoice.hue, chosen: grey),
       {
