@@ -605,6 +605,20 @@ void main() {
       expect(down.effects.single.points['rampStart']!.isEmpty, isTrue);
       expect(down.effects.single.points['rampEnd']!.isEmpty, isFalse);
 
+      // Grown 200 up, the picture at the bottom: the end's edge goes with
+      // it — and 100 at either side, both ends go with theirs.
+      final up = resized(
+        row,
+        resizeWalk(dx: 0, dy: 200, centreDx: 0, centreDy: 100),
+      ).effects.single;
+      expect(up.points['rampStart']!.isEmpty, isFalse);
+      expect(up.points['rampEnd']!.isEmpty, isTrue);
+      final aside = resized(
+        row,
+        resizeWalk(dx: 100, dy: 0, centreDx: 100, centreDy: 0),
+      );
+      expect(identical(aside, row), isTrue);
+
       // Fitted, twice as large, both ends go with their edges.
       const twice = CanvasSize(width: 3840, height: 2160);
       final fitted = resized(

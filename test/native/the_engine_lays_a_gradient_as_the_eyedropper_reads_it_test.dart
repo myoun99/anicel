@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
@@ -140,4 +141,28 @@ void main() {
       }
     });
   }
+
+  test('on a paper that begins elsewhere it stands on that paper', () async {
+    final cel = BitmapSurface(
+      canvasSize: canvas,
+      tileSize: side,
+      tiles: {
+        TileCoord(x: 0, y: 0): BitmapTile(
+          size: side,
+          pixels: Uint8List(side * side * 4)..fillRange(0, side * side * 4, 255),
+        ),
+      },
+    );
+    final laid = await aRowLaidOnTheEngine(
+      composite,
+      letters,
+      cel,
+      [fx(EffectKind.gradientRamp, const {})],
+      paper: const Rect.fromLTWH(20, 14, 60, 100),
+    );
+    int greyAt(int x, int y) => laid[(y * side + x) * 4];
+    for (final (y, grey) in [(0, 0), (14, 0), (34, 51), (64, 128), (114, 255)]) {
+      expect((greyAt(3, y), greyAt(100, y)), (grey, grey), reason: 'at $y');
+    }
+  });
 }

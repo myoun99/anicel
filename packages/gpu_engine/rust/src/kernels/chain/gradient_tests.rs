@@ -74,6 +74,17 @@ fn a_gradient_starts_between_two_pixels() {
     assert_eq!([round(9, 0), round(10, 0), round(11, 0), round(12, 0)], [255, 64, 191, 255]);
 }
 
+/// Rounded to the nearest, as every colour of the engine's: a way a byte
+/// high has its byte from its middle on.
+#[test]
+fn a_gradient_is_rounded_to_the_nearest() {
+    let out = held(&chained(tiles(|_, _| WHITE | 255 << 24), &[
+        gradient([0, 0, 100 << 8, 0], [0, 0x010101], false, WHOLE),
+    ]).expect("chain"));
+    let at = |x: i32| out[pixels().position(|at| at == (x, 0)).expect("a pixel")] & 255;
+    assert_eq!([at(0), at(49), at(50), at(100)], [0, 0, 1, 1]);
+}
+
 /// Its ends as far away as it holds them, whose squares pass a word far.
 #[test]
 fn a_gradient_s_ends_lie_far_away() {
