@@ -205,6 +205,9 @@ List<LayerId> rowsNotNamed(
 /// Of several rows of its name a column is the one that came in with the
 /// sheet, and the one with a picture ([_rowsForColumns]).
 ///
+/// A row nobody has touched ([_isAsItWasBorn]) is labelled as one made for
+/// the sheet is.
+///
 /// An IMAGE row holds one picture to its cut's end, whatever its timeline is
 /// made (D22): one the sheet says more of is an animation row. 🐛2026-12-22
 /// (캔버스 베이스 패널): a picture brought in by itself is an image row, and a
@@ -238,7 +241,11 @@ List<Layer> layCelColumns(
     if (_sameOnSheet(shown, cels)) {
       return row;
     }
-    final laid = _withCels(row, cels, nextFrameId);
+    final laid = _withCels(
+      _isAsItWasBorn(row, on) ? row.copyWith(mark: theirs.bornLabel) : row,
+      cels,
+      nextFrameId,
+    );
     final onePicture = cels.every(
       (cel) => cel.start == 0 && cel.length >= drawnFrameCount,
     );
@@ -281,6 +288,21 @@ List<Layer> layCelColumns(
 
   return laid;
 }
+
+/// Whether [row], one of [on]'s, is as a row made from nothing is born: its
+/// kind's label on it ([LayerMark.bornOfKind]), nothing its sheet would print,
+/// and no cel in its bank with a name or a picture — a row of a 겸용 cut shows
+/// none of the cels the others do.
+///
+/// 🐛2026-12-22 (상담): a new project's own A stayed an LO under a 원화 sheet,
+/// beside the 원화 B the sheet made. ⚠️One the person called LO reads the same,
+/// and is the sheet's as well (판단 = 관제 2026-12-22).
+bool _isAsItWasBorn(Layer row, RowsUnderASheet on) =>
+    row.mark == LayerMark.bornOfKind(row.kind) &&
+    _asPrinted(row, on).timeline.isEmpty &&
+    row.frames.every(
+      (cel) => celNumberOf(cel.name) == null && !on.holdsAPicture(row.id, cel.id),
+    );
 
 /// [row], one of [on]'s, as the cut's own sheet has it
 /// ([withoutUnsaidDrawings]).

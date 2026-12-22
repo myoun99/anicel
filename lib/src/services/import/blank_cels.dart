@@ -136,10 +136,11 @@ final class BlankCelsWanted<K> {
 /// listed's — but one of a cel that another of them has.
 ///
 /// 🐛2026-12-22 (상담): the LO and the 원화 of a cut brought after its sheet,
-/// and the LO filled the 원화's cels. ⚠️Not by the row's label alone: the A a
-/// new cut has is an LO, and the 원화 sheet's A was laid on it — of 16 real
-/// cuts its A was the LO's and its B the 원화's (검증/서피스). Nor one of them
-/// for the row: an A1 and a larger A2 are no run, and each is its own cel's.
+/// and the LO filled the 원화's cels. ⚠️Not by the row's label alone: a 원화
+/// sheet is laid on an LO's row as well, where a hand has been on it — of 16
+/// real cuts the A they had was the LO's and the sheet's B the 원화's
+/// (검증/서피스). Nor one of them for the row: an A1 and a larger A2 are no run,
+/// and each is its own cel's.
 Set<K> fillersOf<K>(Layer row, Map<K, PicturesForBlankCels> all) {
   final stage = [
     for (final process in [

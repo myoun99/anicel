@@ -954,6 +954,72 @@ void main() {
     }
   });
 
+  // 🐛2026-12-22 (상담): a new project's own A stayed an LO under a 원화 sheet,
+  // beside the 원화 B the sheet made.
+  group('🎯a row nobody has touched is labelled as one the sheet makes', () {
+    const layout = LayerProcess.layout;
+    const key = LayerMark(process: LayerProcess.key);
+    final asBorn = row('A', const [], process: layout);
+    final itsFirstCel = row('A', [('', 1)], process: layout);
+    final sheet = [
+      column('A', [('1', 24)]),
+    ];
+
+    LayerMark under(Layer row, {bool pictured = false}) => lay(
+      sheet,
+      [row],
+      pictured: {if (pictured) row.id},
+    ).single.mark;
+
+    test('with its first cel or none, by either name of the sheet\'s block', () {
+      expect(asBorn.mark, LayerMark.bornOfKind(LayerKind.animation));
+      for (final row in [asBorn, itsFirstCel]) {
+        expect(under(row), key);
+        expect(lay(sheet, [row], block: null).single.mark, key);
+      }
+    });
+
+    test('but not one a hand has been on: labelled, written, or drawn', () {
+      for (final mark in [
+        const LayerMark(process: LayerProcess.roughKey),
+        const LayerMark(process: layout, revise: LayerRevise.direction),
+        const LayerMark(process: layout, take: 2),
+        LayerMark.none,
+      ]) {
+        final labelled = asBorn.copyWith(mark: mark);
+        expect(under(labelled), mark, reason: '$mark');
+      }
+      for (final (how, touched, pictured) in [
+        ('a named cel', row('A', [('1', 1)], process: layout), false),
+        ('a held cel', row('A', [('', 6)], process: layout), false),
+        (
+          'a named cel on no frame',
+          row('A', const [], process: layout, more: ['1']),
+          false,
+        ),
+        ('a picture', itsFirstCel, true),
+        (
+          'a picture on no frame',
+          row('A', const [], process: layout, more: ['']),
+          true,
+        ),
+      ]) {
+        expect(under(touched, pictured: pictured), asBorn.mark, reason: how);
+      }
+    });
+
+    test('nor one the sheet says nothing of', () {
+      for (final columns in [
+        [column('A', [])],
+        [
+          column('B', [('1', 24)]),
+        ],
+      ]) {
+        expect(lay(columns, [itsFirstCel]).first, same(itsFirstCel));
+      }
+    });
+  });
+
   test('a block the sheet leaves as it was keeps its note beside one that moved', () {
     final plain = row('A', [('1', 6), ('2', 6)]);
     final noted = plain.copyWith(

@@ -173,6 +173,38 @@ void main() {
     expect(sheets(), everyElement(contains('SYMBOL_TICK')));
   });
 
+  // 🐛2026-12-22 (상담): the A it had stayed an LO.
+  testWidgets('🎯a 원화 sheet laid in a new project makes 원화 rows of all of '
+      'them, the A it had and in the cut 겸용 with it too — in one undo step', (
+    tester,
+  ) async {
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    addTearDown(s.dispose);
+    final open = s.requireActiveCut.id;
+    final linked = s.digitalSheets.makeLinkedCut(of: open);
+    Map<String, LayerProcess?> labels(CutId cut) => {
+      for (final layer in s.cutById(cut)!.layers)
+        if (layer.kind == LayerKind.animation) layer.name: layer.mark.process,
+    };
+    expect(labels(open), {'A': LayerProcess.layout}, reason: 'premise');
+    final before = s.repository.requireProject();
+    s.digitalSheets.lay(
+      DigitalSheet(
+        cut: '',
+        duration: 24,
+        action: [
+          for (final name in ['A', 'B']) (name: name, cels: [cel(0, 24, '1')]),
+        ],
+      ),
+      cutId: open,
+    );
+    for (final cut in [open, linked]) {
+      expect(labels(cut), {'A': LayerProcess.key, 'B': LayerProcess.key});
+    }
+    s.historyManager.undo();
+    expect(s.repository.requireProject(), before);
+  });
+
   testWidgets('🎯a sheet of ours laid on its own cut changes nothing — in a cut an '
       'O.L leaves and in the one it arrives into', (tester) async {
     final s = session();

@@ -430,12 +430,15 @@ class DigitalSheetLaying {
         }
       } else if (was != layer) {
         // Its kind first, which the rows it is linked to and the ones riding
-        // it turn with (`UpdateLayerKindCommand`).
-        _project.cutCommandCoordinator.updateLayerKind(
-          cutId: cutId,
-          layerId: layer.id,
-          kind: layer.kind,
-        );
+        // it turn with (`UpdateLayerKindCommand`), and its label, which is
+        // theirs as well.
+        _project.cutCommandCoordinator
+          ..updateLayerKind(
+            cutId: cutId,
+            layerId: layer.id,
+            kind: layer.kind,
+          )
+          ..setLayerMark(cutId: cutId, layerId: layer.id, mark: layer.mark);
         if (on.brought.contains(layer.id)) {
           _untimeCopies(was, cutId);
         }
